@@ -1,5 +1,5 @@
 import type { ModelEvent, ModelProvider, ModelRequest, ModelTurn, StopReason, ToolCall, ToolSpec } from "../model/provider";
-import { NO_CALLS, type CallUsage } from "../model/usage";
+import { NO_CALLS, NO_TOKENS, type CallUsage, type TokenUse } from "../model/usage";
 
 export type Script = ModelEvent[] | Error | ((signal?: AbortSignal) => AsyncIterable<ModelEvent>);
 
@@ -14,6 +14,13 @@ export function says(...pieces: string[]): ModelEvent[] {
     ...pieces.map((delta): ModelEvent => ({ type: "text", delta })),
     { type: "turn", turn: turn(pieces.join("")) },
   ];
+}
+
+export const callOn = (some: Partial<TokenUse>, model = "claude-opus-5-5"): CallUsage => ({ model, tokens: { ...NO_TOKENS, ...some } });
+
+export function spends(calls: readonly CallUsage[], text: string, ...toolCalls: ToolCall[]): ModelEvent[] {
+  const said: ModelEvent[] = text ? [{ type: "text", delta: text }] : [];
+  return [...said, { type: "turn", turn: turn(text, toolCalls.length > 0 ? "tools" : "end", toolCalls, calls) }];
 }
 
 export function asks(...toolCalls: ToolCall[]): ModelEvent[] {

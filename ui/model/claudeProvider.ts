@@ -9,6 +9,7 @@ import {
   type ModelProvider,
   type ModelRequest,
   type ModelTurn,
+  spendingOn,
   type Picture,
   type StopReason,
   type ToolResult,
@@ -210,11 +211,11 @@ function callsSoFarOf(stream: MessageStream): readonly CallUsage[] {
   return soFar ? callsOf(soFar) : NO_CALLS;
 }
 
-async function* messageOrRestart(stream: MessageStream, brokenInputs: number): AsyncGenerator<ModelEvent, Attempt> {
+async function* messageOrRestart(stream: MessageStream, brokenInputs: number, abandonedBefore: readonly CallUsage[]): AsyncGenerator<ModelEvent, Attempt> {
   try {
     return { finished: yield* modelEventsOf(stream) };
   } catch (error) {
-    if (!asksAgainAfter(error, brokenInputs)) throw toModelError(error);
+    if (!asksAgainAfter(error, brokenInputs)) throw spendingOn(toModelError(error), [...abandonedBefore, ...callsSoFarOf(stream)]);
     yield { type: "restart" };
     return { abandoned: callsSoFarOf(stream) };
   }
@@ -231,7 +232,7 @@ export function createClaudeProvider(options: ClaudeProviderOptions): ModelProvi
     let abandoned: readonly CallUsage[] = NO_CALLS;
     for (let brokenInputs = 0; ; brokenInputs += 1) {
       const stream = client.beta.messages.stream(paramsOf(request), { signal });
-      const attempt = yield* messageOrRestart(stream, brokenInputs);
+      const attempt = yield* messageOrRestart(stream, brokenInputs, abandoned);
       if ("abandoned" in attempt) {
         abandoned = [...abandoned, ...attempt.abandoned];
         continue;

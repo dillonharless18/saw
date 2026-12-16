@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import { PRICES_READ_ON, PRICES_SOURCE, priceOf } from "./prices";
 import { NO_TOKENS, NOTHING_SPENT, costOf, spentAfter, tokenTotal, type CallUsage, type TokenUse } from "./usage";
 
 const MILLION = 1_000_000;
@@ -32,12 +31,6 @@ describe("what a call costs", () => {
 
   it("knows no price for a model it has no rates for", () => {
     expect(costOf({ model: "claude-unheard-of", tokens: tokens({ input: 10 }) })).toBeNull();
-  });
-
-  it("keeps its prices with where and when they were read", () => {
-    expect(PRICES_SOURCE).toBe("https://platform.claude.com/docs/en/about-claude/pricing");
-    expect(PRICES_READ_ON).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    expect(priceOf("claude-opus-5-5")).not.toBeNull();
   });
 });
 

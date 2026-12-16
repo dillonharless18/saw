@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
 
 import { createClaudeProvider, toModelError } from "./claudeProvider";
-import { BOTH_CACHE_WRITES, CUT_OFF, FALLBACK_REPLY, GARBLED_TOOL_INPUT, REFUSAL, TEXT_REPLY, TOOL_CALL, UNSPLIT_CACHE_WRITE } from "./fixtures/claudeStreams";
+import { BOTH_CACHE_WRITES, STARTED_ANSWERING, CUT_OFF, FALLBACK_REPLY, GARBLED_TOOL_INPUT, REFUSAL, TEXT_REPLY, TOOL_CALL, UNSPLIT_CACHE_WRITE } from "./fixtures/claudeStreams";
 import { ModelError, type ModelEvent, type ModelRequest, type ModelTurn, type ToolSpec } from "./provider";
 
 const READ_REGION: ToolSpec = {
@@ -361,6 +361,72 @@ describe("what each call cost, as the Claude adapter reports it", () => {
       { model: OPUS_5_5, tokens: { input: 30, cacheWritten5m: 0, cacheWritten1h: 600, cacheRead: 45_000, output: 1 } },
       { model: OPUS_5_5, tokens: { input: 12, cacheWritten5m: 0, cacheWritten1h: 45_000, cacheRead: 0, output: 250 } },
     ]);
+  });
+
+  const COLD_CALL = { model: OPUS_5_5, tokens: { input: 12, cacheWritten5m: 0, cacheWritten1h: 45_000, cacheRead: 0, output: 1 } };
+
+  function replyBreakingOffAfterItStarted(endsWith: (stream: ReadableStreamDefaultController<Uint8Array>, signal?: AbortSignal | null) => void) {
+    return createClaudeProvider({
+      apiKey: "sk-test",
+      fetch: async (_url, init) =>
+        new Response(
+          new ReadableStream<Uint8Array>({
+            start(stream) {
+              stream.enqueue(new TextEncoder().encode(STARTED_ANSWERING));
+              endsWith(stream, init?.signal);
+            },
+          }),
+          { status: 200, headers: { "content-type": "text/event-stream" } },
+        ),
+    });
+  }
+
+  async function failureOf(events: AsyncIterable<ModelEvent>, whenStarted: () => void = () => {}): Promise<ModelError> {
+    try {
+      for await (const event of events) if (event.type === "text") whenStarted();
+    } catch (error) {
+      return error as ModelError;
+    }
+    throw new Error("the stream did not fail");
+  }
+
+  it("carries every call it made on the error when it gives up after broken tool input", async () => {
+    const { provider } = replaying(GARBLED_TOOL_INPUT, GARBLED_TOOL_INPUT, GARBLED_TOOL_INPUT);
+
+    const failure = await failureOf(provider.streamTurn(request(QUESTION)));
+
+    expect(failure).toBeInstanceOf(ModelError);
+    expect(failure.spent.map((call) => call.tokens.cacheRead)).toEqual([45_000, 45_000, 45_000]);
+  });
+
+  it("carries the call it had started on the error when the reply is stopped partway", async () => {
+    const provider = replyBreakingOffAfterItStarted((stream, signal) =>
+      signal?.addEventListener("abort", () => stream.error(new DOMException("aborted", "AbortError"))),
+    );
+    const stop = new AbortController();
+
+    const failure = await failureOf(provider.streamTurn(request(QUESTION), stop.signal), () => stop.abort());
+
+    expect(failure.spent).toEqual([COLD_CALL]);
+  });
+
+  it("carries every call it had started on the error when the stream keeps breaking off, since it asks again as for broken input", async () => {
+    const provider = replyBreakingOffAfterItStarted((stream) => setTimeout(() => stream.error(new TypeError("network connection lost")), 0));
+
+    const failure = await failureOf(provider.streamTurn(request(QUESTION)));
+
+    expect(failure.spent).toEqual([COLD_CALL, COLD_CALL, COLD_CALL]);
+  });
+
+  it("carries no calls on an error the API sent before any reply began", async () => {
+    const unauthorised = new Response(JSON.stringify({ type: "error", error: { type: "authentication_error", message: "invalid x-api-key" } }), {
+      status: 401,
+      headers: { "content-type": "application/json" },
+    });
+
+    const failure = await failureOf(replaying(unauthorised).provider.streamTurn(request(QUESTION)));
+
+    expect(failure.spent).toEqual([]);
   });
 
   it("counts every call it asked again after", async () => {

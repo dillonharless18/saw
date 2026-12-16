@@ -168,8 +168,8 @@ export const GARBLED_TOOL_INPUT = sse([
   ...messageEnd("tool_use"),
 ]);
 
-/** Answers with a cache write whose lifetimes are not broken down. */
 export const UNSPLIT_CACHE_WRITE = sse([messageStart("claude-opus-5-5", UNSPLIT_WRITE_USAGE), ...textBlock(0, "Done."), ...messageEnd("end_turn")]);
 
-/** Answers with a cache write split between the 5-minute and the 1-hour cache. */
 export const BOTH_CACHE_WRITES = sse([messageStart("claude-opus-5-5", FIVE_MINUTE_WRITE_USAGE), ...textBlock(0, "Done."), ...messageEnd("end_turn")]);
+
+export const STARTED_ANSWERING = sse([messageStart("claude-opus-5-5"), { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } }, { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "Bar 1 " } }]);

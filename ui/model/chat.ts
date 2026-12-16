@@ -1,5 +1,5 @@
 import { messageOf } from "../errors";
-import { NO_PICTURES, type ModelEvent, type ModelMessage, type ModelProvider, type ModelRequest, type ModelTurn, type Picture, type ToolCall, type ToolResult, type ToolSpec, type UserMessage } from "./provider";
+import { ModelError, NO_PICTURES, type ModelEvent, type ModelMessage, type ModelProvider, type ModelRequest, type ModelTurn, type Picture, type ToolCall, type ToolResult, type ToolSpec, type UserMessage } from "./provider";
 import type { CallUsage } from "./usage";
 import { cutOffNote, workDoneIn, type WorkDone } from "./workDone";
 
@@ -109,6 +109,9 @@ function chatEventOf(event: ModelEvent): ChatEvent | null {
   if (event.type !== "turn") return event;
   return event.turn.usage.length > 0 ? { type: "spent", calls: event.turn.usage } : null;
 }
+
+const spentBy = (error: unknown): ChatEvent | null =>
+  error instanceof ModelError && error.spent.length > 0 ? { type: "spent", calls: error.spent } : null;
 
 const streamedAfter = (streamed: StreamedTurn, event: ModelEvent): StreamedTurn =>
   event.type === "turn"
@@ -230,6 +233,8 @@ async function streamOneTurn(
       if (isStopped(signal)) break;
     }
   } catch (error) {
+    const spent = spentBy(error);
+    if (spent) onEvent(spent);
     if (!isStopped(signal)) throw error;
   }
   return streamed;

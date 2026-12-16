@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useId, useMemo } from "react";
 
 import type { Bridge } from "../bridge";
 import { SpentSummary } from "../chat/SpentSummary";
@@ -14,6 +14,7 @@ export function ClaudePane({ bridge, spent }: { bridge: ClaudeBridge; spent: Spe
     () => ({ read: () => bridge.undoingClaudesMixChanges(), write: (on) => bridge.setUndoingClaudesMixChanges(on) }),
     [bridge],
   );
+  const costHeading = useId();
   const remembering = useKeptSwitch(
     useMemo<KeptSwitch>(() => ({ read: () => bridge.rememberingPreferences(), write: (on) => bridge.setRememberingPreferences(on) }), [bridge]),
   );
@@ -27,9 +28,9 @@ export function ClaudePane({ bridge, spent }: { bridge: ClaudeBridge; spent: Spe
         Claude is sent none and leans on its own knowledge of music.
       </SwitchRowView>
       {remembering.on !== null && <PreferencesList bridge={bridge} remembering={remembering.on} />}
-      <section aria-label="What Claude has cost" className="preferences">
-        <h3>What Claude Has Cost</h3>
-        <SpentSummary label="This session" name="What Claude cost this session" spent={spent} className="settings-spent" />
+      <section aria-labelledby={costHeading} className="claude-cost">
+        <h3 id={costHeading}>What Claude Has Cost</h3>
+        <SpentSummary label="This session" name="What Claude cost this session" spent={spent} />
       </section>
     </>
   );

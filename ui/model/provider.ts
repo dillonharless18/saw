@@ -1,4 +1,4 @@
-import type { CallUsage } from "./usage";
+import { NO_CALLS, type CallUsage } from "./usage";
 
 export type JsonObjectSchema = Record<string, unknown>;
 
@@ -90,8 +90,12 @@ export class ModelError extends Error {
   constructor(
     readonly kind: ModelErrorKind,
     messageForTheUser: string,
+    readonly spent: readonly CallUsage[] = NO_CALLS,
   ) {
     super(messageForTheUser);
     this.name = "ModelError";
   }
 }
+
+export const spendingOn = (error: ModelError, spent: readonly CallUsage[]): ModelError =>
+  spent.length === 0 ? error : new ModelError(error.kind, error.message, [...error.spent, ...spent]);

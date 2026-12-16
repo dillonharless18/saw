@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { asks, createScriptedProvider, says, stalls, turn } from "../testing/scriptedProvider";
 import { ask, createInbox, MAX_TOOL_CALLS, nextAfter, NOT_RUN, sentMidTask, stoppedNote, type ChatEvent, type Inbox, type Tool } from "./chat";
-import type { ModelEvent, ModelMessage, ToolCall } from "./provider";
+import { ModelError, type ModelEvent, type ModelMessage, type ToolCall } from "./provider";
 import { NO_TOKENS, type CallUsage } from "./usage";
 import { cutOffNote } from "./workDone";
 
@@ -554,6 +554,30 @@ describe("what each turn spent", () => {
     await ask({ provider, tools: [], system: SYSTEM }, [], "go", onEvent, stop.signal);
 
     expect(spentIn(events)).toEqual([spending(5)]);
+  });
+
+  it("reports the calls a failure carries, then lets the failure through", async () => {
+    const provider = createScriptedProvider(new ModelError("network", "Could not reach Anthropic.", spending(9)));
+    const { events, onEvent } = collect();
+
+    await expect(ask({ provider, tools: [], system: SYSTEM }, [], "go", onEvent)).rejects.toBeInstanceOf(ModelError);
+
+    expect(spentIn(events)).toEqual([spending(9)]);
+  });
+
+  it("reports the calls of a reply stopped partway, which the dropped request carries", async () => {
+    const stop = new AbortController();
+    const provider = createScriptedProvider(async function* () {
+      yield { type: "text", delta: "Bar 1 " } as const;
+      stop.abort();
+      throw new ModelError("other", "Request was aborted.", spending(4));
+    });
+    const { events, onEvent } = collect();
+
+    const result = await ask({ provider, tools: [], system: SYSTEM }, [], "go", onEvent, stop.signal);
+
+    expect(result.outcome.status).toBe("stopped");
+    expect(spentIn(events)).toEqual([spending(4)]);
   });
 
   it("reports nothing for a turn that spent nothing", async () => {

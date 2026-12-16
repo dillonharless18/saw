@@ -1,4 +1,4 @@
-import { PRICES_READ_ON } from "../model/prices";
+import { PRICES_READ_ON, PRICES_SOURCE } from "../model/prices";
 import type { Spent } from "../model/usage";
 import { spentBreakdown, spentSummary } from "./spentWords";
 
@@ -6,12 +6,12 @@ export interface SpentSummaryProps {
   label: string;
   name: string;
   spent: Spent;
-  className: string;
+  className?: string;
 }
 
-export function SpentSummary({ label, name, spent, className }: SpentSummaryProps) {
+export function SpentSummary({ label, name, spent, className = "" }: SpentSummaryProps) {
   return (
-    <details className={`spent ${className}`} aria-label={name}>
+    <details className={`spent ${className}`.trim()} aria-label={name}>
       <summary>{spentSummary(label, spent)}</summary>
       <dl>
         {spentBreakdown(spent).map(([kind, count]) => (
@@ -22,7 +22,8 @@ export function SpentSummary({ label, name, spent, className }: SpentSummaryProp
         ))}
       </dl>
       <p>
-        Priced at Anthropic's published rates, read <time dateTime={PRICES_READ_ON}>{PRICES_READ_ON}</time>.
+        Priced at Anthropic's published rates, read <time dateTime={PRICES_READ_ON}>{PRICES_READ_ON}</time> from{" "}
+        <span className="spent-source">{PRICES_SOURCE.replace("https://", "")}</span>.
       </p>
     </details>
   );

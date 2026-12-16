@@ -7,6 +7,12 @@ pub const MAX_BUSES: usize = 64;
 
 const BUS_WORD: &str = "Bus";
 
+pub(crate) const MASTER_WORD: &str = "Master";
+
+pub(crate) fn names_the_master(name: &str) -> bool {
+    name.trim().eq_ignore_ascii_case(MASTER_WORD)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct BusId(pub u32);
 

@@ -6,6 +6,7 @@ use std::time::SystemTime;
 
 use crate::commands::{BarSpan, FILE_STAYS, clip_at_bars_words, clip_words, clip_name_as_given, span_words, split_in_words};
 use crate::bars_and_beats::{AT_THE_BAR_LINE, BarsAndBeats, BeatRefused, STRAIGHT_AFTER_BAR, ticks_into_the_bar};
+use crate::buses::{MASTER_WORD, names_the_master};
 use crate::cut::Cut;
 use crate::effects_asked::{EffectsAsked, MoveRefused};
 use crate::words_put_on::{WordsError, WordsLeft};
@@ -1292,10 +1293,8 @@ fn effect_in_place(name: &str, place: usize) -> String {
     format!("{} in place {}", quoted_name(name), place + 1)
 }
 
-const MASTER_WORD: &str = "Master";
-
 fn is_the_master(name: &str) -> bool {
-    name.trim().is_empty() || name.trim().eq_ignore_ascii_case(MASTER_WORD)
+    name.trim().is_empty() || names_the_master(name)
 }
 
 fn bus_deleted_card(name: &str, routed: &[String]) -> String {

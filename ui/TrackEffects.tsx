@@ -1,14 +1,13 @@
-import type { PluginsView, TrackId, TrackView } from "./bridge";
+import type { EffectStrip, PluginsView } from "./bridge";
 import { NO_EFFECT_PICKED, effectChoiceOf, effectGroups, effectsLine, type EffectChain, type EffectChoice, type PlacedEffect } from "./effectsMenu";
 import { choiceGivingKeysBack, clickGivingKeysBack } from "./givingKeysBack";
 import { RESCAN_PLUGINS } from "./soundMenu";
 
 export interface EffectActions {
-  onEffect(track: TrackView, choice: EffectChoice): void;
-  onOpenEffect(trackId: TrackId, place: number): void;
-  onRemoveEffect(track: TrackView, place: number): void;
-  onMoveEffect(from: TrackView, place: number, onto: TrackView): void;
-  onSwitchEffect(track: TrackView, place: number, on: boolean): void;
+  onEffect(of: EffectStrip, choice: EffectChoice): void;
+  onOpen(of: EffectStrip, place: number): void;
+  onRemove(of: EffectStrip, place: number): void;
+  onSwitch(of: EffectStrip, place: number, on: boolean): void;
 }
 
 export interface ChainActions {
@@ -18,17 +17,18 @@ export interface ChainActions {
   onSwitch(place: number, on: boolean): void;
 }
 
-export interface MasterEffects {
+export interface StripEffects {
   chain: EffectChain;
   actions: ChainActions;
-  onMoveLast(place: number): void;
 }
 
-export const chainActionsOf = (track: TrackView, effectActions: EffectActions): ChainActions => ({
-  onEffect: (choice) => effectActions.onEffect(track, choice),
-  onOpen: (place) => effectActions.onOpenEffect(track.id, place),
-  onRemove: (place) => effectActions.onRemoveEffect(track, place),
-  onSwitch: (place, on) => effectActions.onSwitchEffect(track, place, on),
+export type MoveEffect = (from: EffectStrip, place: number, onto: EffectStrip, effectsOnto: number) => void;
+
+export const chainActionsOf = (of: EffectStrip, actions: EffectActions): ChainActions => ({
+  onEffect: (choice) => actions.onEffect(of, choice),
+  onOpen: (place) => actions.onOpen(of, place),
+  onRemove: (place) => actions.onRemove(of, place),
+  onSwitch: (place, on) => actions.onSwitch(of, place, on),
 });
 
 interface EffectsListProps {

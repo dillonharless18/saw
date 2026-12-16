@@ -10,7 +10,9 @@ import type { TrackMenuChoice, TrackMenuLook } from "./trackMenuBar";
 import type { Theme } from "./settings/theme";
 import type { ToolbarHidden } from "./toolbar/toolbarItems";
 
-export type PluginStopped = ({ strip: "track"; track: TrackId } | { strip: "master" }) & { notice: string };
+export type EffectStrip = { strip: "track"; track: TrackId } | { strip: "master" };
+
+export type PluginStopped = EffectStrip & { notice: string };
 
 export type FoundPlugin = { id: string; name: string; maker: string };
 
@@ -682,14 +684,10 @@ export type EditCommand =
   | { type: "setTrackColour"; trackId: TrackId; colour: TrackColour }
   | { type: "setTrackSound"; trackId: TrackId; sound: Sound }
   | { type: "setTrackPlugin"; trackId: TrackId; pluginId: string | null }
-  | { type: "addTrackEffect"; trackId: TrackId; pluginId: string }
-  | { type: "removeTrackEffect"; trackId: TrackId; place: number }
-  | { type: "moveTrackEffect"; trackId: TrackId; place: number; toTrackId: TrackId; toPlace: number }
-  | { type: "switchTrackEffect"; trackId: TrackId; place: number; on: boolean }
-  | { type: "addMasterEffect"; pluginId: string }
-  | { type: "removeMasterEffect"; place: number }
-  | { type: "moveMasterEffect"; place: number; toPlace: number }
-  | { type: "switchMasterEffect"; place: number; on: boolean }
+  | { type: "addEffect"; of: EffectStrip; pluginId: string }
+  | { type: "removeEffect"; of: EffectStrip; place: number }
+  | { type: "moveEffect"; of: EffectStrip; place: number; onto: EffectStrip; toPlace: number }
+  | { type: "switchEffect"; of: EffectStrip; place: number; on: boolean }
   | { type: "setGlideTime"; trackId: TrackId; ms: number }
   | { type: "setTrackPan"; trackId: TrackId; pan: number }
   | { type: "setTrackSend"; trackId: TrackId; send: number }
@@ -803,11 +801,9 @@ export interface Bridge {
   exportToLogic(includeSilent: boolean): Promise<string | null>;
   onExportFinished(callback: (notice: string) => void): Unsubscribe;
   onPluginStopped(callback: (stopped: PluginStopped) => void): Unsubscribe;
-  restartPlugin(trackId: TrackId): Promise<void>;
+  restartPlugin(of: EffectStrip): Promise<void>;
   openPluginWindow(trackId: TrackId): Promise<void>;
-  openEffectWindow(trackId: TrackId, place: number): Promise<void>;
-  openMasterEffectWindow(place: number): Promise<void>;
-  restartMasterEffects(): Promise<void>;
+  openEffectWindow(of: EffectStrip, place: number): Promise<void>;
   settleBeforeLeaving(): Promise<ProjectView>;
   onPluginEdited(callback: (project: ProjectView) => void): Unsubscribe;
   onPluginKey(callback: (key: PluginKey) => void): Unsubscribe;
@@ -1062,11 +1058,9 @@ export const tauriBridge: Bridge = {
   exportToLogic: (includeSilent) => invoke<string | null>("export_to_logic", { includeSilent }),
   onExportFinished: (callback) => subscribe<string>("export-finished", callback),
   onPluginStopped: (callback) => subscribe<PluginStopped>("plugin-stopped", callback),
-  restartPlugin: (trackId) => invoke<void>("restart_plugin", { track: trackId }),
+  restartPlugin: (of) => invoke<void>("restart_plugin", { of }),
   openPluginWindow: (trackId) => invoke<void>("open_plugin_window", { track: trackId }),
-  openEffectWindow: (trackId, place) => invoke<void>("open_effect_window", { track: trackId, place }),
-  openMasterEffectWindow: (place) => invoke<void>("open_master_effect_window", { place }),
-  restartMasterEffects: () => invoke<void>("restart_master_effects"),
+  openEffectWindow: (of, place) => invoke<void>("open_effect_window", { of, place }),
   settleBeforeLeaving: () => invoke<ProjectView>("settle_before_leaving"),
   onPluginEdited: (callback) => subscribe<ProjectView>("plugin-edited", callback),
   onPluginKey: (callback) => subscribe<PluginKey>("plugin-key", callback),

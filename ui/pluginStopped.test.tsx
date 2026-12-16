@@ -39,7 +39,7 @@ describe("a plugin that stopped", () => {
 
     await user.click(restart()!);
 
-    expect(bridge.restartPluginCalls).toEqual([2]);
+    expect(bridge.restartPluginCalls).toEqual([{ strip: "track", track: 2 }]);
     expect(notice()).toBeNull();
   });
 
@@ -49,8 +49,7 @@ describe("a plugin that stopped", () => {
 
     await user.click(restart()!);
 
-    expect(bridge.restartMasterEffectsCalls).toBe(1);
-    expect(bridge.restartPluginCalls).toEqual([]);
+    expect(bridge.restartPluginCalls).toEqual([{ strip: "master" }]);
     expect(notice()).toBeNull();
   });
 

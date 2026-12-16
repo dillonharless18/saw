@@ -1,4 +1,4 @@
-import { EFFECT_KINDS, type EditCommand, type EffectKind, type FoundEffect, type HandStep, type PluginsView, type ProjectView, type TrackView } from "./bridge";
+import { EFFECT_KINDS, type EditCommand, type EffectKind, type EffectStrip, type FoundEffect, type HandStep, type PluginsView, type ProjectView, type TrackView } from "./bridge";
 import { RESCAN_PLUGINS, pluginLabel } from "./soundMenu";
 
 export const NO_EFFECT_PICKED = "";
@@ -68,25 +68,23 @@ export const trackChainOf = (track: Pick<TrackView, "id" | "name" | "effects" | 
   ),
 });
 
-export const effectAdded = (track: Pick<TrackView, "id">, id: string): HandStep => ({
-  type: "command",
-  command: { type: "addTrackEffect", trackId: track.id, pluginId: id },
-});
+export const trackStrip = (track: Pick<TrackView, "id">): EffectStrip => ({ strip: "track", track: track.id });
 
-export const effectMoved = (from: Pick<TrackView, "id">, place: number, onto: Pick<TrackView, "id" | "effects">): HandStep => ({
-  type: "command",
-  command: { type: "moveTrackEffect", trackId: from.id, place, toTrackId: onto.id, toPlace: onto.effects.length - (onto.id === from.id ? 1 : 0) },
-});
+export const MASTER_STRIP: EffectStrip = { strip: "master" };
 
-export const effectSwitched = (track: Pick<TrackView, "id">, place: number, on: boolean): HandStep => ({
-  type: "command",
-  command: { type: "switchTrackEffect", trackId: track.id, place, on },
-});
+const sameStrip = (one: EffectStrip, other: EffectStrip): boolean =>
+  one.strip === other.strip && (one.strip === "master" || (other.strip === "track" && one.track === other.track));
 
-export const effectRemoved = (track: Pick<TrackView, "id">, place: number): HandStep => ({
-  type: "command",
-  command: { type: "removeTrackEffect", trackId: track.id, place },
-});
+const effectCommand = (command: EditCommand): HandStep => ({ type: "command", command });
+
+export const effectAdded = (of: EffectStrip, id: string): HandStep => effectCommand({ type: "addEffect", of, pluginId: id });
+
+export const effectMovedLast = (of: EffectStrip, place: number, onto: EffectStrip, effectsOnto: number): HandStep =>
+  effectCommand({ type: "moveEffect", of, place, onto, toPlace: effectsOnto - (sameStrip(of, onto) ? 1 : 0) });
+
+export const effectSwitched = (of: EffectStrip, place: number, on: boolean): HandStep => effectCommand({ type: "switchEffect", of, place, on });
+
+export const effectRemoved = (of: EffectStrip, place: number): HandStep => effectCommand({ type: "removeEffect", of, place });
 
 const MASTER = "Master";
 
@@ -94,14 +92,3 @@ export const masterChainOf = (project: Pick<ProjectView, "masterEffects" | "mast
   name: MASTER,
   effects: placedEffectsOf(project.masterEffects, project.masterEffectsOn, plugins, (place) => plugins.missingMasterEffects.includes(place)),
 });
-
-const masterCommand = (command: EditCommand): HandStep => ({ type: "command", command });
-
-export const masterEffectAdded = (id: string): HandStep => masterCommand({ type: "addMasterEffect", pluginId: id });
-
-export const masterEffectMovedLast = (place: number, chain: EffectChain): HandStep =>
-  masterCommand({ type: "moveMasterEffect", place, toPlace: chain.effects.length - 1 });
-
-export const masterEffectSwitched = (place: number, on: boolean): HandStep => masterCommand({ type: "switchMasterEffect", place, on });
-
-export const masterEffectRemoved = (place: number): HandStep => masterCommand({ type: "removeMasterEffect", place });

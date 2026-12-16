@@ -2,7 +2,7 @@ import type { MasterSideView, PluginsView } from "./bridge";
 import { FADER_STEPS, stepsInDecibels } from "./faderDecibels";
 import { MasterMeter } from "./LevelMeter";
 import { Slider } from "./Slider";
-import { EffectsList, EffectsMenu, type MasterEffects } from "./TrackEffects";
+import { EffectsList, EffectsMenu, type StripEffects } from "./TrackEffects";
 
 export const MASTER_AT_REST = FADER_STEPS;
 
@@ -19,7 +19,7 @@ export type MasterShownProps = MasterRowProps & { heard: readonly MasterSideView
 export const masterTitle = () =>
   "The master volume turns everything you hear down: all the way up is as written. Option-click to put it back there.";
 
-type MasterRowShownProps = MasterShownProps & { plugins: PluginsView; effects: MasterEffects };
+type MasterRowShownProps = MasterShownProps & { plugins: PluginsView; effects: StripEffects };
 
 export function MasterRow({ volume, setBy, heard, onVolume, onDragStart, onDragEnd, plugins, effects }: MasterRowShownProps) {
   return (

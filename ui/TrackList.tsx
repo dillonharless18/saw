@@ -16,8 +16,8 @@ import type { TrackHeads } from "./trackHeads";
 import type { TrackSliders } from "./trackSliders";
 import { clickGivingKeysBack, choiceGivingKeysBack } from "./givingKeysBack";
 import { NameBox, renamedUnlessKept } from "./NameBox";
-import { EffectsList, EffectsMenu, chainActionsOf, type EffectActions, type MasterEffects } from "./TrackEffects";
-import { trackChainOf } from "./effectsMenu";
+import { EffectsList, EffectsMenu, chainActionsOf, type EffectActions, type StripEffects } from "./TrackEffects";
+import { trackChainOf, trackStrip } from "./effectsMenu";
 import { PluginByName, TrackPlugin } from "./TrackPlugin";
 import { EditSound, SoundByName } from "./TrackSoundButtons";
 import { RESCAN_PLUGINS, choiceOf, editsSoundSettings, isAnotherChoice, showsChange, soundLineOf, pluginOptions, pluginValue, pluginsLine, soundValue, valueOf, type SoundChoice } from "./soundMenu";
@@ -60,7 +60,7 @@ export interface TrackListProps {
   onClipsShown(clipsShown: boolean): void;
   onSoundMenus(soundMenus: boolean): void;
   master: MasterRowProps;
-  masterEffects: MasterEffects;
+  masterEffects: StripEffects;
   reverb: ReverbRowProps;
   sliders: TrackSliders;
 }
@@ -220,16 +220,17 @@ type TrackSoundLinesProps = Pick<
 >;
 
 function TrackSoundLines({ track, sounds, plugins, soundMenus, onSound, onOpenPlugin, onRestartPlugin, onOpenSound, effectActions }: TrackSoundLinesProps) {
+  const actions = chainActionsOf(trackStrip(track), effectActions);
   return (
     <>
       <div className="track-menus">
         <TrackSound track={track} sounds={sounds} plugins={plugins} soundMenus={soundMenus} onSound={onSound} onOpenPlugin={onOpenPlugin} onRestartPlugin={onRestartPlugin} onOpenSound={onOpenSound} />
         {showsChange(soundLineOf(track, soundMenus)) && <ChangeSound track={track} sounds={sounds} plugins={plugins} onSound={onSound} />}
-        <EffectsMenu name={track.name} plugins={plugins} onEffect={(choice) => effectActions.onEffect(track, choice)} />
+        <EffectsMenu name={track.name} plugins={plugins} onEffect={actions.onEffect} />
       </div>
       {soundMenus && <TrackPlugin track={track} plugins={plugins} onOpenPlugin={onOpenPlugin} onRestartPlugin={onRestartPlugin} />}
       {soundMenus && editsSoundSettings(track) && <EditSound track={track} sounds={sounds} onOpenSound={onOpenSound} />}
-      <EffectsList chain={trackChainOf(track, plugins)} actions={chainActionsOf(track, effectActions)} />
+      <EffectsList chain={trackChainOf(track, plugins)} actions={actions} />
     </>
   );
 }

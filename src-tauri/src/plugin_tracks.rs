@@ -10,6 +10,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use crate::helper_bundle::{the_plugin_helper_at_launch, the_plugin_helper_now};
 use crate::helper_starts::Starts;
 use crate::effect_helpers::effects_of;
+use crate::view::StripDto;
 use crate::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers, PluginNotice, edits_into};
 use crate::plugin_controls::controls_followed;
 use crate::plugin_scan::{Find, NotRunning, PluginsView, name_of, rescan};
@@ -36,25 +37,13 @@ pub(crate) fn offline_helper_start(sample_rate: u32) -> HelperStart {
 #[serde(rename_all = "camelCase")]
 struct PluginStoppedView {
     #[serde(flatten)]
-    on: StoppedOn,
+    on: StripDto,
     notice: String,
-}
-
-#[derive(Serialize, Clone, Debug, PartialEq)]
-#[serde(tag = "strip", rename_all = "camelCase")]
-enum StoppedOn {
-    Track { track: u32 },
-    Master,
 }
 
 impl PluginStoppedView {
     fn of(notice: PluginNotice) -> Option<Self> {
-        let on = match notice.strip {
-            StripKey::Track(track) => StoppedOn::Track { track: track.0 },
-            StripKey::Master => StoppedOn::Master,
-            StripKey::Bus(_) => return None,
-        };
-        Some(PluginStoppedView { on, notice: notice.words })
+        Some(PluginStoppedView { on: StripDto::of(notice.strip)?, notice: notice.words })
     }
 }
 
@@ -261,27 +250,23 @@ pub fn effect_window_title(track: &str, effect: &str) -> String {
 }
 
 #[tauri::command]
-pub(crate) fn open_effect_window(state: tauri::State<'_, AppState>, track: u32, place: usize) -> Result<(), String> {
-    let track = TrackId(track);
+pub(crate) fn open_effect_window(state: tauri::State<'_, AppState>, of: StripDto, place: usize) -> Result<(), String> {
+    let strip = StripKey::from(of);
     let found = found_now(&state)?;
     let title = {
         let session = session_taken_now(&state.session)?;
-        let on = track_of(session.project(), track).ok_or_else(|| format!("there is no track {}", track.0))?;
-        let plugin = on.strip.effects.get(place).ok_or_else(|| format!("“{}” has no effect in place {}", on.name, place + 1))?;
-        effect_window_title(&on.name, name_of(&found, &plugin.id))
+        let (name, owner_words) = strip_named(session.project(), of)?;
+        let plugin = effects_of(session.project(), strip).get(place).ok_or_else(|| format!("{owner_words} has no effect in place {}", place + 1))?;
+        effect_window_title(&name, name_of(&found, &plugin.id))
     };
-    lock(&state.plugins, "plugins")?.open_effect_window(StripKey::Track(track), place, &title).map_err(|error| format!("The effect's window could not open: {error}"))
+    lock(&state.plugins, "plugins")?.open_effect_window(strip, place, &title).map_err(|error| format!("The effect's window could not open: {error}"))
 }
 
-#[tauri::command]
-pub(crate) fn open_master_effect_window(state: tauri::State<'_, AppState>, place: usize) -> Result<(), String> {
-    let found = found_now(&state)?;
-    let title = {
-        let session = session_taken_now(&state.session)?;
-        let plugin = effects_of(session.project(), StripKey::Master).get(place).ok_or_else(|| format!("Master has no effect in place {}", place + 1))?;
-        effect_window_title(MASTER, name_of(&found, &plugin.id))
-    };
-    lock(&state.plugins, "plugins")?.open_effect_window(StripKey::Master, place, &title).map_err(|error| format!("The effect's window could not open: {error}"))
+fn strip_named(project: &Project, of: StripDto) -> Result<(String, String), String> {
+    match of {
+        StripDto::Track { track } => track_of(project, TrackId(track)).map(|on| (on.name.clone(), format!("“{}”", on.name))).ok_or_else(|| format!("there is no track {track}")),
+        StripDto::Master => Ok((MASTER.to_string(), MASTER.to_string())),
+    }
 }
 
 pub(crate) fn settled_view(state: &AppState) -> Result<ProjectView, String> {
@@ -293,17 +278,12 @@ pub(crate) fn settled_view(state: &AppState) -> Result<ProjectView, String> {
 }
 
 #[tauri::command(async)]
-pub(crate) fn restart_plugin(state: tauri::State<'_, AppState>, track: u32) -> Result<(), String> {
-    restarted(&state, TrackId(track))
+pub(crate) fn restart_plugin(state: tauri::State<'_, AppState>, of: StripDto) -> Result<(), String> {
+    restarted(&state, of.into())
 }
 
-fn restarted(state: &AppState, track: TrackId) -> Result<(), String> {
-    started_then_handed_over(state, |plugins, project| plugins.planned_restart(project, StripKey::Track(track)))
-}
-
-#[tauri::command(async)]
-pub(crate) fn restart_master_effects(state: tauri::State<'_, AppState>) -> Result<(), String> {
-    started_then_handed_over(&state, |plugins, project| plugins.planned_restart(project, StripKey::Master))
+fn restarted(state: &AppState, strip: StripKey) -> Result<(), String> {
+    started_then_handed_over(state, |plugins, project| plugins.planned_restart(project, strip))
 }
 
 #[cfg(test)]
@@ -532,7 +512,7 @@ mod tests {
         hanging(&stand_in);
         helpers_starting(&state, &stand_in);
 
-        the_locks_are_free_while_the_plugin_starts(&state, &stand_in, |state| restarted(state, track));
+        the_locks_are_free_while_the_plugin_starts(&state, &stand_in, |state| restarted(state, StripKey::Track(track)));
 
         the_track_is_missing_once_given_up_on(&state, track);
     }
@@ -543,7 +523,7 @@ mod tests {
         let (state, _processor) = app_state_on_an_engine(Session::new(project), RATE);
         let stand_in = a_helper_that_never_loads("scan");
         helpers_starting(&state, &stand_in);
-        restarted(&state, track).expect("the locks");
+        restarted(&state, StripKey::Track(track)).expect("the locks");
         assert_eq!(not_running_now(&state).expect("the locks").missing, vec![track], "the stand-in refuses to start until told to hang");
         *state.scan.lock().unwrap() = crate::testing::scan_that_found(vec![dls()]);
         hanging(&stand_in);

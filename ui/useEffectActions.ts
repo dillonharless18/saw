@@ -1,19 +1,8 @@
 import { useMemo } from "react";
 import type { Bridge, HandStep, PluginsView, ProjectView } from "./bridge";
 import { messageOf } from "./errors";
-import {
-  effectAdded,
-  effectMoved,
-  effectRemoved,
-  effectSwitched,
-  masterChainOf,
-  masterEffectAdded,
-  masterEffectMovedLast,
-  masterEffectRemoved,
-  masterEffectSwitched,
-  type EffectChoice,
-} from "./effectsMenu";
-import type { EffectActions, MasterEffects } from "./TrackEffects";
+import { MASTER_STRIP, effectAdded, effectMovedLast, effectRemoved, effectSwitched, masterChainOf, type EffectChoice } from "./effectsMenu";
+import { chainActionsOf, type EffectActions, type MoveEffect, type StripEffects } from "./TrackEffects";
 
 const EFFECTS_NOT_CHANGED = "Could not change the effects";
 
@@ -27,39 +16,31 @@ export interface EffectsShell {
 }
 
 export function useEffectActions({ bridge, whole, plugins, stepOrSay, rescanPlugins, setNotice }: EffectsShell) {
-  const effectActions = useMemo<EffectActions>(() => {
+  const { effectActions, moveEffect } = useMemo(() => {
     const changeEffects = (step: HandStep) => stepOrSay(step, EFFECTS_NOT_CHANGED);
-    return {
-      onEffect: (track, choice) => whenChosen(choice, rescanPlugins, (id) => changeEffects(effectAdded(track, id))),
-      onOpenEffect: (trackId, place) => {
-        bridge.openEffectWindow(trackId, place).catch((error) => setNotice(messageOf(error)));
+    const effectActions: EffectActions = {
+      onEffect: (of, choice) => whenChosen(choice, rescanPlugins, (id) => changeEffects(effectAdded(of, id))),
+      onOpen: (of, place) => {
+        bridge.openEffectWindow(of, place).catch((error) => setNotice(messageOf(error)));
       },
-      onRemoveEffect: (track, place) => changeEffects(effectRemoved(track, place)),
-      onMoveEffect: (from, place, onto) => changeEffects(effectMoved(from, place, onto)),
-      onSwitchEffect: (track, place, on) => changeEffects(effectSwitched(track, place, on)),
+      onRemove: (of, place) => changeEffects(effectRemoved(of, place)),
+      onSwitch: (of, place, on) => changeEffects(effectSwitched(of, place, on)),
     };
+    const moveEffect: MoveEffect = (from, place, onto, effectsOnto) => changeEffects(effectMovedLast(from, place, onto, effectsOnto));
+    return { effectActions, moveEffect };
   }, [bridge, stepOrSay, rescanPlugins, setNotice]);
 
   const masterEffectsShown = whole?.masterEffects;
   const masterEffectsOn = whole?.masterEffectsOn;
-  const masterEffects = useMemo<MasterEffects>(() => {
-    const changeEffects = (step: HandStep) => stepOrSay(step, EFFECTS_NOT_CHANGED);
-    const chain = masterChainOf({ masterEffects: masterEffectsShown ?? [], masterEffectsOn: masterEffectsOn ?? [] }, plugins);
-    return {
-      chain,
-      actions: {
-        onEffect: (choice) => whenChosen(choice, rescanPlugins, (id) => changeEffects(masterEffectAdded(id))),
-        onOpen: (place) => {
-          bridge.openMasterEffectWindow(place).catch((error) => setNotice(messageOf(error)));
-        },
-        onRemove: (place) => changeEffects(masterEffectRemoved(place)),
-        onSwitch: (place, on) => changeEffects(masterEffectSwitched(place, on)),
-      },
-      onMoveLast: (place) => changeEffects(masterEffectMovedLast(place, chain)),
-    };
-  }, [masterEffectsShown, masterEffectsOn, plugins, bridge, stepOrSay, rescanPlugins, setNotice]);
+  const masterEffects = useMemo<StripEffects>(
+    () => ({
+      chain: masterChainOf({ masterEffects: masterEffectsShown ?? [], masterEffectsOn: masterEffectsOn ?? [] }, plugins),
+      actions: chainActionsOf(MASTER_STRIP, effectActions),
+    }),
+    [masterEffectsShown, masterEffectsOn, plugins, effectActions],
+  );
 
-  return { effectActions, masterEffects };
+  return { effectActions, masterEffects, moveEffect };
 }
 
 function whenChosen(choice: EffectChoice, rescan: () => void, add: (id: string) => void): void {

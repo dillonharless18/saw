@@ -1,4 +1,5 @@
 import type {
+  EffectStrip,
   Preference,
   PreferenceChange,
   AiAppsView,
@@ -935,14 +936,10 @@ const ALWAYS_LEAVES_THE_NOTES_ALONE: Record<EditCommand["type"], boolean> = {
   setTrackColour: true,
   setTrackSound: true,
   setTrackPlugin: true,
-  addTrackEffect: true,
-  removeTrackEffect: true,
-  moveTrackEffect: true,
-  switchTrackEffect: true,
-  addMasterEffect: true,
-  removeMasterEffect: true,
-  moveMasterEffect: true,
-  switchMasterEffect: true,
+  addEffect: true,
+  removeEffect: true,
+  moveEffect: true,
+  switchEffect: true,
   setGlideTime: true,
   setTrackPan: true,
   setTrackSend: true,
@@ -1694,21 +1691,13 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     onPluginStopped: listenedBy<PluginStopped>((emit) => {
       fake.stopPlugin = emit;
     }),
-    restartPluginCalls: [] as number[],
-    async restartPlugin(trackId: number) {
-      fake.restartPluginCalls.push(trackId);
+    restartPluginCalls: [] as EffectStrip[],
+    async restartPlugin(of: EffectStrip) {
+      fake.restartPluginCalls.push(of);
     },
-    openEffectWindowCalls: [] as [number, number][],
-    async openEffectWindow(trackId: number, place: number) {
-      fake.openEffectWindowCalls.push([trackId, place]);
-    },
-    openMasterEffectWindowCalls: [] as number[],
-    async openMasterEffectWindow(place: number) {
-      fake.openMasterEffectWindowCalls.push(place);
-    },
-    restartMasterEffectsCalls: 0,
-    async restartMasterEffects() {
-      fake.restartMasterEffectsCalls += 1;
+    openEffectWindowCalls: [] as [EffectStrip, number][],
+    async openEffectWindow(of: EffectStrip, place: number) {
+      fake.openEffectWindowCalls.push([of, place]);
     },
     openPluginWindowCalls: [] as number[],
     async openPluginWindow(trackId: number) {

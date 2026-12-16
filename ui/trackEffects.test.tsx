@@ -74,7 +74,7 @@ describe("the Effects menu on a track's row", () => {
 
     await user.selectOptions(effectsMenu(), "AUDelay (Apple)");
 
-    expect(bridge.commands).toEqual([{ type: "addTrackEffect", trackId: track.id, pluginId: DELAY.id }]);
+    expect(bridge.commands).toEqual([{ type: "addEffect", of: { strip: "track", track: track.id }, pluginId: DELAY.id }]);
     expect(bridge.batches).toEqual([]);
     expect(effectsMenu().value).toBe("");
     await user.keyboard(UNDO);
@@ -121,7 +121,7 @@ describe("the effects on a track", () => {
 
     await user.click(button("open effect 2, AUDelay (Apple)"));
 
-    expect(bridge.openEffectWindowCalls).toEqual([[track.id, 1]]);
+    expect(bridge.openEffectWindowCalls).toEqual([[{ strip: "track", track: track.id }, 1]]);
   });
 
   it("say why a window cannot open", async () => {
@@ -140,7 +140,7 @@ describe("the effects on a track", () => {
 
     await user.click(button("remove effect 2, AUDelay (Apple)"));
 
-    expect(bridge.commands).toEqual([{ type: "removeTrackEffect", trackId: track.id, place: 1 }]);
+    expect(bridge.commands).toEqual([{ type: "removeEffect", of: { strip: "track", track: track.id }, place: 1 }]);
     expect(bridge.batches).toEqual([]);
     await user.keyboard(UNDO);
     expect(bridge.undoCalls).toBe(1);
@@ -163,8 +163,8 @@ describe("the effects on a track", () => {
     await user.click(button("switch effect 2, AUDelay (Apple)"));
 
     expect(bridge.commands).toEqual([
-      { type: "switchTrackEffect", trackId: track.id, place: 0, on: false },
-      { type: "switchTrackEffect", trackId: track.id, place: 1, on: true },
+      { type: "switchEffect", of: { strip: "track", track: track.id }, place: 0, on: false },
+      { type: "switchEffect", of: { strip: "track", track: track.id }, place: 1, on: true },
     ]);
     expect(bridge.batches).toEqual([]);
     await user.keyboard(UNDO);

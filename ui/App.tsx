@@ -699,7 +699,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
   );
   const restartTrackPlugin = useCallback(
     (trackId: TrackId) => {
-      bridge.restartPlugin(trackId).catch((error) => setNotice(messageOf(error)));
+      bridge.restartPlugin({ strip: "track", track: trackId }).catch((error) => setNotice(messageOf(error)));
     },
     [bridge],
   );
@@ -707,8 +707,8 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
     (stopped: PluginStopped) => {
       setPluginStopped(null);
       setNotice(null);
-      const restarting = stopped.strip === "master" ? bridge.restartMasterEffects() : bridge.restartPlugin(stopped.track);
-      restarting.catch((error) => setNotice(messageOf(error)));
+      const { notice: _notice, ...of } = stopped;
+      bridge.restartPlugin(of).catch((error) => setNotice(messageOf(error)));
     },
     [bridge],
   );
@@ -954,7 +954,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
     [stepOrSay, rescanPlugins],
   );
 
-  const { effectActions, masterEffects } = useEffectActions({ bridge, whole, plugins, stepOrSay, rescanPlugins, setNotice });
+  const { effectActions, masterEffects, moveEffect } = useEffectActions({ bridge, whole, plugins, stepOrSay, rescanPlugins, setNotice });
 
   const setGlideTime = useCallback(
     (trackId: number, ms: number) => {
@@ -1693,6 +1693,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
                 sliders={sliders}
                 master={master}
                 masterEffects={masterEffects}
+                onMoveEffect={moveEffect}
                 reverb={reverb}
                 onTrackSetting={setTrackSetting}
                 onColour={setTrackColour}

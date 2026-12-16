@@ -150,7 +150,7 @@ describe("a track's strip", () => {
       { trackId: 2, setting: { type: "muted", on: true } },
       { trackId: 2, setting: { type: "soloed", on: true } },
     ]);
-    expect(app.bridge.commands).toEqual([{ type: "addTrackEffect", trackId: 2, pluginId: DELAY.id }]);
+    expect(app.bridge.commands).toEqual([{ type: "addEffect", of: { strip: "track", track: 2 }, pluginId: DELAY.id }]);
   });
 
   it("has an upright fader that reads in dB, under it and to a screen reader", async () => {
@@ -192,7 +192,7 @@ describe("an effect's slot in its strip", () => {
 
     await app.user.click(within(strip("Synth")).getByRole("button", { name: "Synth: open effect 1, AULowpass (Apple)" }));
 
-    expect(app.bridge.openEffectWindowCalls).toEqual([[1, 0]]);
+    expect(app.bridge.openEffectWindowCalls).toEqual([[{ strip: "track", track: 1 }, 0]]);
   });
 
   it("takes the effect off with its remove button", async () => {
@@ -201,7 +201,7 @@ describe("an effect's slot in its strip", () => {
 
     await app.user.click(within(strip("Synth")).getByRole("button", { name: "Synth: remove effect 1, AULowpass (Apple)" }));
 
-    await waitFor(() => expect(app.bridge.commands).toEqual([{ type: "removeTrackEffect", trackId: 1, place: 0 }]));
+    await waitFor(() => expect(app.bridge.commands).toEqual([{ type: "removeEffect", of: { strip: "track", track: 1 }, place: 0 }]));
   });
 
   it("says when the effect is missing, and can still take it off", async () => {
@@ -224,7 +224,7 @@ describe("an effect's On switch in its strip", () => {
 
     await app.user.click(within(strip("Synth")).getByRole("button", { name: "Synth: switch effect 1, AULowpass (Apple)" }));
 
-    await waitFor(() => expect(app.bridge.commands).toEqual([{ type: "switchTrackEffect", trackId: 1, place: 0, on: false }]));
+    await waitFor(() => expect(app.bridge.commands).toEqual([{ type: "switchEffect", of: { strip: "track", track: 1 }, place: 0, on: false }]));
   });
 });
 
@@ -238,7 +238,7 @@ describe("an effect dragged between strips", () => {
     fireEvent.dragOver(strip("Bass"));
     fireEvent.drop(strip("Bass"));
 
-    await waitFor(() => expect(app.bridge.commands).toEqual([{ type: "moveTrackEffect", trackId: 1, place: 0, toTrackId: 2, toPlace: 0 }]));
+    await waitFor(() => expect(app.bridge.commands).toEqual([{ type: "moveEffect", of: { strip: "track", track: 1 }, place: 0, onto: { strip: "track", track: 2 }, toPlace: 0 }]));
   });
 
   it("goes last on its own strip when dropped there, and a drop with nothing carried does nothing", async () => {
@@ -249,7 +249,7 @@ describe("an effect dragged between strips", () => {
     fireEvent.dragStart(within(strip("Synth")).getAllByRole("listitem")[0]);
     fireEvent.drop(strip("Synth"));
 
-    await waitFor(() => expect(app.bridge.commands).toEqual([{ type: "moveTrackEffect", trackId: 1, place: 0, toTrackId: 1, toPlace: 1 }]));
+    await waitFor(() => expect(app.bridge.commands).toEqual([{ type: "moveEffect", of: { strip: "track", track: 1 }, place: 0, onto: { strip: "track", track: 1 }, toPlace: 1 }]));
   });
 
   it("can be dragged only in Mix: a track head's effects are not draggable", async () => {
@@ -336,7 +336,7 @@ describe("the Master strip's effect slots", () => {
 
     await app.user.selectOptions(master().getByRole("combobox", { name: "Master: add an effect" }), "AUDelay (Apple)");
 
-    expect(app.bridge.commands).toEqual([{ type: "addMasterEffect", pluginId: DELAY.id }]);
+    expect(app.bridge.commands).toEqual([{ type: "addEffect", of: { strip: "master" }, pluginId: DELAY.id }]);
   });
 
   it("opens, switches and takes off the master's effects, each in its own place", async () => {
@@ -347,12 +347,11 @@ describe("the Master strip's effect slots", () => {
     await app.user.click(master().getByRole("button", { name: "Master: switch effect 2, AUDelay (Apple)" }));
     await app.user.click(master().getByRole("button", { name: "Master: remove effect 1, AULowpass (Apple)" }));
 
-    expect(app.bridge.openMasterEffectWindowCalls).toEqual([0]);
-    expect(app.bridge.openEffectWindowCalls).toEqual([]);
+    expect(app.bridge.openEffectWindowCalls).toEqual([[{ strip: "master" }, 0]]);
     await waitFor(() =>
       expect(app.bridge.commands).toEqual([
-        { type: "switchMasterEffect", place: 1, on: true },
-        { type: "removeMasterEffect", place: 0 },
+        { type: "switchEffect", of: { strip: "master" }, place: 1, on: true },
+        { type: "removeEffect", of: { strip: "master" }, place: 0 },
       ]),
     );
   });
@@ -376,7 +375,7 @@ describe("the Master strip's effect slots", () => {
     fireEvent.dragOver(strip("Master"));
     fireEvent.drop(strip("Master"));
 
-    await waitFor(() => expect(app.bridge.commands).toEqual([{ type: "moveMasterEffect", place: 0, toPlace: 1 }]));
+    await waitFor(() => expect(app.bridge.commands).toEqual([{ type: "moveEffect", of: { strip: "master" }, place: 0, onto: { strip: "master" }, toPlace: 1 }]));
   });
 
   it("keeps the master's effects on the master: none goes onto a track, and no track's effect onto the master", async () => {
@@ -405,11 +404,11 @@ describe("the Master row in Write", () => {
     await app.user.click(masterRow().getByRole("button", { name: "Master: switch effect 1, AULowpass (Apple)" }));
     await app.user.selectOptions(masterRow().getByRole("combobox", { name: "Master: add an effect" }), "AUDelay (Apple)");
 
-    expect(app.bridge.openMasterEffectWindowCalls).toEqual([0]);
+    expect(app.bridge.openEffectWindowCalls).toEqual([[{ strip: "master" }, 0]]);
     await waitFor(() =>
       expect(app.bridge.commands).toEqual([
-        { type: "switchMasterEffect", place: 0, on: true },
-        { type: "addMasterEffect", pluginId: DELAY.id },
+        { type: "switchEffect", of: { strip: "master" }, place: 0, on: true },
+        { type: "addEffect", of: { strip: "master" }, pluginId: DELAY.id },
       ]),
     );
   });

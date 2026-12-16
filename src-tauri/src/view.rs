@@ -686,6 +686,32 @@ impl From<NoteRef> for NoteRefDto {
     }
 }
 
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(tag = "strip", rename_all = "camelCase")]
+pub(crate) enum StripDto {
+    Track { track: u32 },
+    Master,
+}
+
+impl StripDto {
+    pub(crate) fn of(strip: StripKey) -> Option<Self> {
+        match strip {
+            StripKey::Track(track) => Some(StripDto::Track { track: track.0 }),
+            StripKey::Master => Some(StripDto::Master),
+            StripKey::Bus(_) => None,
+        }
+    }
+}
+
+impl From<StripDto> for StripKey {
+    fn from(strip: StripDto) -> Self {
+        match strip {
+            StripDto::Track { track } => StripKey::Track(TrackId(track)),
+            StripDto::Master => StripKey::Master,
+        }
+    }
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub(crate) enum CommandDto {
@@ -749,36 +775,22 @@ pub(crate) enum CommandDto {
         track_id: u32,
         plugin_id: Option<String>,
     },
-    AddTrackEffect {
-        track_id: u32,
+    AddEffect {
+        of: StripDto,
         plugin_id: String,
     },
-    RemoveTrackEffect {
-        track_id: u32,
+    RemoveEffect {
+        of: StripDto,
         place: usize,
     },
-    MoveTrackEffect {
-        track_id: u32,
+    MoveEffect {
+        of: StripDto,
         place: usize,
-        to_track_id: u32,
+        onto: StripDto,
         to_place: usize,
     },
-    SwitchTrackEffect {
-        track_id: u32,
-        place: usize,
-        on: bool,
-    },
-    AddMasterEffect {
-        plugin_id: String,
-    },
-    RemoveMasterEffect {
-        place: usize,
-    },
-    MoveMasterEffect {
-        place: usize,
-        to_place: usize,
-    },
-    SwitchMasterEffect {
+    SwitchEffect {
+        of: StripDto,
         place: usize,
         on: bool,
     },
@@ -1042,19 +1054,10 @@ impl TryFrom<CommandDto> for Command {
                 track: TrackId(track_id),
                 instrument: plugin_id.map(|id| saw_core::PluginRef { id, state: Vec::new() }),
             },
-            CommandDto::AddTrackEffect { track_id, plugin_id } => Command::AddEffect {
-                strip: StripKey::Track(TrackId(track_id)),
-                effect: saw_core::PluginRef { id: plugin_id, state: Vec::new() },
-            },
-            CommandDto::RemoveTrackEffect { track_id, place } => Command::RemoveEffect { strip: StripKey::Track(TrackId(track_id)), place },
-            CommandDto::MoveTrackEffect { track_id, place, to_track_id, to_place } => {
-                Command::MoveEffect { strip: StripKey::Track(TrackId(track_id)), place, to_strip: StripKey::Track(TrackId(to_track_id)), to_place }
-            }
-            CommandDto::SwitchTrackEffect { track_id, place, on } => Command::SwitchEffect { strip: StripKey::Track(TrackId(track_id)), place, on },
-            CommandDto::AddMasterEffect { plugin_id } => Command::AddEffect { strip: StripKey::Master, effect: saw_core::PluginRef { id: plugin_id, state: Vec::new() } },
-            CommandDto::RemoveMasterEffect { place } => Command::RemoveEffect { strip: StripKey::Master, place },
-            CommandDto::MoveMasterEffect { place, to_place } => Command::MoveEffect { strip: StripKey::Master, place, to_strip: StripKey::Master, to_place },
-            CommandDto::SwitchMasterEffect { place, on } => Command::SwitchEffect { strip: StripKey::Master, place, on },
+            CommandDto::AddEffect { of, plugin_id } => Command::AddEffect { strip: of.into(), effect: saw_core::PluginRef { id: plugin_id, state: Vec::new() } },
+            CommandDto::RemoveEffect { of, place } => Command::RemoveEffect { strip: of.into(), place },
+            CommandDto::MoveEffect { of, place, onto, to_place } => Command::MoveEffect { strip: of.into(), place, to_strip: onto.into(), to_place },
+            CommandDto::SwitchEffect { of, place, on } => Command::SwitchEffect { strip: of.into(), place, on },
             CommandDto::SetGlideTime { track_id, ms } => Command::SetGlideTime { track: TrackId(track_id), ms },
             CommandDto::SetTrackPan { track_id, pan } => Command::SetTrackPan { track: TrackId(track_id), pan },
             CommandDto::SetTrackSend { track_id, send } => Command::SetTrackSend { track: TrackId(track_id), send },

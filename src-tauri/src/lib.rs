@@ -773,8 +773,6 @@ pub fn run() {
             plugin_tracks::restart_plugin,
             plugin_tracks::open_plugin_window,
             plugin_tracks::open_effect_window,
-            plugin_tracks::open_master_effect_window,
-            plugin_tracks::restart_master_effects,
             leaving::settle_before_leaving,
             plugin_tracks::plugins,
             plugin_tracks::rescan_plugins,
@@ -1213,16 +1211,16 @@ mod tests {
     #[test]
     fn a_track_is_given_the_effect_the_page_picks_with_no_state_yet_or_loses_the_effect_in_the_place_the_page_names() {
         assert_eq!(
-            edit(r#"{"type":"addTrackEffect","trackId":1,"pluginId":"au:aufx:lpas:appl"}"#),
+            edit(r#"{"type":"addEffect","of":{"strip":"track","track":1},"pluginId":"au:aufx:lpas:appl"}"#),
             Ok(Command::AddEffect { strip: saw_core::StripKey::Track(TrackId(1)), effect: saw_core::PluginRef { id: "au:aufx:lpas:appl".to_string(), state: Vec::new() } })
         );
-        assert_eq!(edit(r#"{"type":"removeTrackEffect","trackId":1,"place":2}"#), Ok(Command::RemoveEffect { strip: saw_core::StripKey::Track(TrackId(1)), place: 2 }));
+        assert_eq!(edit(r#"{"type":"removeEffect","of":{"strip":"track","track":1},"place":2}"#), Ok(Command::RemoveEffect { strip: saw_core::StripKey::Track(TrackId(1)), place: 2 }));
         assert_eq!(
-            edit(r#"{"type":"moveTrackEffect","trackId":1,"place":2,"toTrackId":3,"toPlace":0}"#),
+            edit(r#"{"type":"moveEffect","of":{"strip":"track","track":1},"place":2,"onto":{"strip":"track","track":3},"toPlace":0}"#),
             Ok(Command::MoveEffect { strip: saw_core::StripKey::Track(TrackId(1)), place: 2, to_strip: saw_core::StripKey::Track(TrackId(3)), to_place: 0 })
         );
         assert_eq!(
-            edit(r#"{"type":"switchTrackEffect","trackId":1,"place":2,"on":false}"#),
+            edit(r#"{"type":"switchEffect","of":{"strip":"track","track":1},"place":2,"on":false}"#),
             Ok(Command::SwitchEffect { strip: saw_core::StripKey::Track(TrackId(1)), place: 2, on: false })
         );
     }
@@ -1255,12 +1253,12 @@ mod tests {
     #[test]
     fn the_master_is_given_moved_switched_or_loses_the_effect_the_page_names() {
         assert_eq!(
-            edit(r#"{"type":"addMasterEffect","pluginId":"au:aufx:lpas:appl"}"#),
+            edit(r#"{"type":"addEffect","of":{"strip":"master"},"pluginId":"au:aufx:lpas:appl"}"#),
             Ok(Command::AddEffect { strip: saw_core::StripKey::Master, effect: saw_core::PluginRef { id: "au:aufx:lpas:appl".to_string(), state: Vec::new() } })
         );
-        assert_eq!(edit(r#"{"type":"removeMasterEffect","place":2}"#), Ok(Command::RemoveEffect { strip: saw_core::StripKey::Master, place: 2 }));
-        assert_eq!(edit(r#"{"type":"moveMasterEffect","place":0,"toPlace":2}"#), Ok(Command::MoveEffect { strip: saw_core::StripKey::Master, place: 0, to_strip: saw_core::StripKey::Master, to_place: 2 }));
-        assert_eq!(edit(r#"{"type":"switchMasterEffect","place":1,"on":false}"#), Ok(Command::SwitchEffect { strip: saw_core::StripKey::Master, place: 1, on: false }));
+        assert_eq!(edit(r#"{"type":"removeEffect","of":{"strip":"master"},"place":2}"#), Ok(Command::RemoveEffect { strip: saw_core::StripKey::Master, place: 2 }));
+        assert_eq!(edit(r#"{"type":"moveEffect","of":{"strip":"master"},"place":0,"onto":{"strip":"master"},"toPlace":2}"#), Ok(Command::MoveEffect { strip: saw_core::StripKey::Master, place: 0, to_strip: saw_core::StripKey::Master, to_place: 2 }));
+        assert_eq!(edit(r#"{"type":"switchEffect","of":{"strip":"master"},"place":1,"on":false}"#), Ok(Command::SwitchEffect { strip: saw_core::StripKey::Master, place: 1, on: false }));
     }
 
     #[test]

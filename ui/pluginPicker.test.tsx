@@ -168,7 +168,7 @@ describe("a plugin that is starting, or did not start in time", () => {
 
     await user.click(await waitFor(() => restart()!));
 
-    expect(bridge.restartPluginCalls).toEqual([track.id]);
+    expect(bridge.restartPluginCalls).toEqual([{ strip: "track", track: track.id }]);
     expect(bridge.commands).toEqual([]);
   });
 

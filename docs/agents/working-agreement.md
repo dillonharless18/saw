@@ -18,12 +18,12 @@ The definition of done: every acceptance criterion is met by a passing test, or 
 
 The Rust tests run with `cargo nextest run`, which runs each test in its own process, across every crate at once. Each crate's integration tests are one test program, `tests/all/`, with one module per file.
 
-Every command runs from the whole workspace's build and picks tests with a filter (`-E`). Never select crates with `-p`: cargo then works out the dependencies' features for that selection alone, so shared dependencies build a second time (9 to 26 crates, up to 52 s, measured).
+Every command builds the whole workspace once and picks tests with a filter (`-E`). Never select crates with `-p`: cargo then works out the dependencies' features for that selection alone, so shared dependencies build a second time (9 to 26 crates, 18 to 52 s, measured).
 
 - **One file's tests:** `cargo nextest run --workspace -E 'package(<crate>) & binary(all) & test(/^<file>::/)'`, for example `cargo nextest run --workspace -E 'package(saw-core) & binary(all) & test(/^loop_repeats::/)'`. One test: `test(=<file>::<test>)` in place of the `test(...)` part.
 - **One crate's tests:** `cargo nextest run --workspace -E 'package(<crate>)'`. Several crates: join them with `|`, for example `-E 'package(saw-engine) | package(saw)'` (`src-tauri`'s package is `saw`).
 - **The affected tests:** the Rust tests of every crate the change touches, plus every crate that depends on one: `cargo nextest run --workspace -E 'rdeps(<crate>)'`, one `rdeps(...)` per crate touched, joined with `|`, for example `-E 'rdeps(saw-disk) | rdeps(saw-mcp)'`. `rdeps` includes the crate itself and finds its dependents from the `Cargo.toml` files. Add `npx tsc --noEmit -p .` and `npx vitest run` if the change touches a UI input. A change only to the UI runs no Rust. UI inputs are everything except Rust-only files and docs, and include the `.json` files under `crates/`, which `ui/` imports.
-- **A UI test that fails only in some file orders:** the UI tests share workers across files, so one file can leave state behind for the next. `npx vitest run --sequence.shuffle.files` runs the files in a random order and prints its seed; `--sequence.seed=<seed>` runs that order again.
+- **A UI test that fails only in some file orders:** the UI tests share workers across files, so one file can leave state behind for the next. `npx vitest run --sequence.shuffle.files` runs the files in a random order and prints its seed; add `--sequence.seed=<seed>` beside it to run that order again.
 - **The full suite:** `npm run test:all`. The coordinator runs it before each merge. A leg runs it only when it changes the test setup itself (a `Cargo.toml` profile, `package.json`'s scripts, the test layout or this section).
 - **Doctests:** nextest skips them. The workspace has none. If one is added, `test:all` also runs `cargo test --workspace --doc`.
 

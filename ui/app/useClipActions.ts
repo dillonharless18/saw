@@ -9,7 +9,9 @@ import { copyMade, duplicateAfter, pasteOf } from "../pianoRoll/clipDuplicate";
 import { clipNudge, type NudgeWay } from "../pianoRoll/clipMove";
 import type { Span } from "../pianoRoll/clipRoom";
 import { tracksToSendTo } from "../pianoRoll/clipToTrack";
-import type { EditResults, LatestRef, SetNotice } from "./appShell";
+import type { LatestRef } from "./latest";
+import type { SetNotice } from "./setNotice";
+import type { EditResults } from "./useEditResults";
 
 const CLIP_NOT_SPLIT = "Could not split the clip";
 const CLIP_NOT_RENAMED = "Could not rename the clip";

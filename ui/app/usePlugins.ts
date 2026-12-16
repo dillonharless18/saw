@@ -2,11 +2,17 @@ import { useCallback, useEffect, useState } from "react";
 
 import type { Bridge, PluginStopped, PluginsView, ProjectView, TrackId } from "../bridge";
 import { messageOf } from "../errors";
-import type { SetNotice } from "./appShell";
+import type { SetNotice } from "./setNotice";
 
 const NO_PLUGINS_YET: PluginsView = { scanning: true, found: [], effects: [], missing: [], missingEffects: [], slowToStart: [], starting: [] };
 
-export function usePlugins(bridge: Bridge, setWhole: (sent: ProjectView) => void, setNotice: SetNotice) {
+export interface PluginsShell {
+  readonly bridge: Bridge;
+  readonly setWhole: (sent: ProjectView) => void;
+  readonly setNotice: SetNotice;
+}
+
+export function usePlugins({ bridge, setWhole, setNotice }: PluginsShell) {
   const [pluginStopped, setPluginStopped] = useState<PluginStopped | null>(null);
   const [plugins, setPlugins] = useState<PluginsView>(NO_PLUGINS_YET);
 

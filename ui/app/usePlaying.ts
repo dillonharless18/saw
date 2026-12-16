@@ -8,7 +8,8 @@ import type { Shown } from "../pianoRoll/frameState";
 import { RECORDING_REFUSALS, recordingAsked, whyRecordingIsRefused } from "../recordRefusal";
 import { countsIn, recordsVoice } from "../toolbar/recordInputs";
 import { MIC_REFUSED, NO_MICROPHONE, USE_HEADPHONES, VOICE_NOTICES, forgetHeadphonesTold, headphonesTold, rememberHeadphonesTold } from "../voiceNotices";
-import type { LatestRef, SetNotice } from "./appShell";
+import type { LatestRef } from "./latest";
+import type { SetNotice } from "./setNotice";
 
 export interface PlayingShell {
   readonly bridge: Bridge;

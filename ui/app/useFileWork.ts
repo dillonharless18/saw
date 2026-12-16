@@ -1,9 +1,15 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useRef, type RefObject } from "react";
 
 import { messageOf } from "../errors";
-import type { SetNotice } from "./appShell";
+import type { SetNotice } from "./setNotice";
 
-export function useFileWork(setNotice: SetNotice) {
+export interface FileWork {
+  readonly projectWorkUnderWay: RefObject<boolean>;
+  readonly withFile: (work: () => Promise<void>) => void;
+  readonly claimingFileWork: <T>(whenBusy: () => Promise<T>, work: () => Promise<T>) => Promise<T>;
+}
+
+export function useFileWork(setNotice: SetNotice): FileWork {
   const projectWorkUnderWay = useRef(false);
 
   const withFile = useCallback((work: () => Promise<void>) => {

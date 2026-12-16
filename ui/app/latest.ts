@@ -1,8 +1,7 @@
-import type { Dispatch, RefObject, SetStateAction } from "react";
+import type { RefObject } from "react";
 
 import type { KeyboardName, ProjectView, TrackId } from "../bridge";
 import type { OnScreen } from "../editorAsked";
-import type { useEditResults } from "./useEditResults";
 
 export interface Latest {
   whole: ProjectView | null;
@@ -13,7 +12,3 @@ export interface Latest {
 }
 
 export type LatestRef = RefObject<Latest>;
-
-export type SetNotice = Dispatch<SetStateAction<string | null>>;
-
-export type EditResults = ReturnType<typeof useEditResults>;

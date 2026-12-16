@@ -5,7 +5,8 @@ import { isBringBackRefused, type Bridge, type Hearing, type ProjectView, type P
 import type { AcceptedProposal } from "../chat/ChatPanel";
 import { acceptedStep, changedRows, isPickedAlready } from "../chat/entries";
 import { messageOf } from "../errors";
-import type { EditResults, SetNotice } from "./appShell";
+import type { SetNotice } from "./setNotice";
+import type { EditResults } from "./useEditResults";
 
 const CANT_BRING_BACK = "Can't bring back";
 

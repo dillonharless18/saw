@@ -8,7 +8,9 @@ import { edgeCrossed, edgeCrossedWords, HELD_AT_AN_EDGE, heldAtEdgeWords, PAST_T
 import { repeatsUnderAStart, repeatWords } from "../pianoRoll/clipLoop";
 import { copyOf, duplicateShift, pasteAt, type PlacedNote } from "../pianoRoll/editing";
 import type { DragEffect } from "../pianoRoll/PianoRoll";
-import type { EditResults, LatestRef, SetNotice } from "./appShell";
+import type { LatestRef } from "./latest";
+import type { SetNotice } from "./setNotice";
+import type { EditResults } from "./useEditResults";
 
 const NOT_DUPLICATED = "Could not duplicate";
 const NOT_PASTED = "Could not paste";

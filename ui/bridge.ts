@@ -1079,6 +1079,8 @@ export interface LevelView {
 
 export const NO_LEVELS: readonly LevelView[] = [];
 
+export const STOPPED: TransportView = { playing: false, recording: false, countInBeat: null };
+
 export interface BusLevelView {
   bus: BusId;
   level: number;

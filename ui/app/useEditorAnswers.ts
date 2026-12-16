@@ -8,7 +8,7 @@ import type { Shown } from "../pianoRoll/frameState";
 import { appSettingsCallsFor, settingsCallsFor } from "../settingsCalls";
 import { planView, type ViewChange, type ViewChanged, type ViewPlan } from "../viewChange";
 import { viewToPlan } from "../viewLookup";
-import type { LatestRef } from "./appShell";
+import type { LatestRef } from "./latest";
 
 export interface EditorAnswersShell {
   readonly bridge: Bridge;

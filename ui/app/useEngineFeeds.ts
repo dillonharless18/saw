@@ -1,10 +1,8 @@
 import { useEffect, useState } from "react";
 
-import { NO_BUS_LEVELS, NO_LEVELS, NO_MASTER_SIDES, type Bridge, type BusLevelView, type LevelView, type MasterSideView, type ScaleInfo, type TransportView } from "../bridge";
+import { NO_BUS_LEVELS, STOPPED, NO_LEVELS, NO_MASTER_SIDES, type Bridge, type BusLevelView, type LevelView, type MasterSideView, type ScaleInfo, type TransportView } from "../bridge";
 import { messageOf } from "../errors";
-import type { SetNotice } from "./appShell";
-
-export const STOPPED: TransportView = { playing: false, recording: false, countInBeat: null };
+import type { SetNotice } from "./setNotice";
 
 export function useEngineFeeds(bridge: Bridge, setNotice: SetNotice) {
   const [transport, setTransport] = useState<TransportView>(STOPPED);

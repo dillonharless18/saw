@@ -4,7 +4,7 @@ import { clearedIfStartsWith } from "../appView";
 import type { Bridge, EditCommand, ProjectView, RecordInput, Tick } from "../bridge";
 import { messageOf } from "../errors";
 import { NONE_HIDDEN, type ToolbarHidden } from "../toolbar/toolbarItems";
-import type { SetNotice } from "./appShell";
+import type { SetNotice } from "./setNotice";
 
 const TRACK_NOT_CHANGED = "Could not change the track";
 const GRID_NOT_CHANGED = "Could not change the Grid";

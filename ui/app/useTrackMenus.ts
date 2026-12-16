@@ -3,12 +3,13 @@ import { useEffect, useRef } from "react";
 import type { Bridge, ProjectView, Sound, TrackId, TrackSetting } from "../bridge";
 import { messageOf } from "../errors";
 import { flippedPart, TRACK_HEADS_ALL_SHOWN, type TrackHeads } from "../trackHeads";
-import { trackMenuAction, trackMenuLook, type TrackMenuAction, type TrackMenuChoice, type TrackMenuLook } from "../trackMenuBar";
-import type { LatestRef, SetNotice } from "./appShell";
+import { ticksAsTheTrackHasIt, trackMenuAction, trackMenuLook, type TrackMenuAction, type TrackMenuLook } from "../trackMenuBar";
+import type { LatestRef } from "./latest";
+import type { SetNotice } from "./setNotice";
 
 const TRACK_HEADS_NOT_CHANGED = "Could not change the track heads";
 
-export interface TrackMenuDoes {
+export interface TrackMenuActions {
   readonly addTrack: (sound: Sound) => void;
   readonly newBus: () => Promise<unknown>;
   readonly duplicateTrack: (trackId: TrackId) => void;
@@ -21,21 +22,19 @@ export interface TrackMenusShell {
   readonly whole: ProjectView | null;
   readonly shownTrack: TrackId | null;
   readonly latest: LatestRef;
-  readonly does: TrackMenuDoes;
+  readonly actions: TrackMenuActions;
   readonly setWhole: (sent: ProjectView) => void;
   readonly setNotice: SetNotice;
 }
 
-export const ticksAsTheTrackHasIt = (choice: TrackMenuChoice) => choice.type === "shownOnOthers" || choice.type === "showsOthers";
-
-export function useTrackMenus({ bridge, whole, shownTrack, latest, does, setWhole, setNotice }: TrackMenusShell) {
+export function useTrackMenus({ bridge, whole, shownTrack, latest, actions, setWhole, setNotice }: TrackMenusShell) {
   const trackMenu = JSON.stringify(trackMenuLook(whole, shownTrack));
   useEffect(() => {
     const look = JSON.parse(trackMenu) as TrackMenuLook;
     bridge.showTrackMenu(look).catch((why: unknown) => console.error(`The Track menu could not be updated: ${messageOf(why)}`));
   }, [bridge, trackMenu]);
   const doTrackMenuAction = useRef(async (_: TrackMenuAction | null) => {});
-  const { addTrack, newBus, duplicateTrack, deleteTrack, setTrackSetting } = does;
+  const { addTrack, newBus, duplicateTrack, deleteTrack, setTrackSetting } = actions;
   doTrackMenuAction.current = async (action) => {
     if (action?.type === "addTrack") addTrack(action.sound);
     if (action?.type === "newBus") await newBus();

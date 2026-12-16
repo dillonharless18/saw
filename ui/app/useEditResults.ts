@@ -9,9 +9,23 @@ import { afterChange } from "../selection";
 import { neighbourAfter, trackToShowAfter, type TrackToShow } from "../tracks";
 import { useAskingSwitch } from "../useAskingSwitch";
 import { useDiscardQuestion } from "../useDiscardQuestion";
-import type { LatestRef, SetNotice } from "./appShell";
+import type { LatestRef } from "./latest";
+import type { SetNotice } from "./setNotice";
 
 export const TRACK_DELETED = "Deleted ";
+
+export interface EditResults {
+  readonly show: <Made extends EditResult>(result: Promise<Made>, after?: (made: Made) => void) => void;
+  readonly showOrSay: <Made extends EditResult>(result: Promise<Made>, refused: string, then: (made: Made) => void, settles?: string[]) => Promise<boolean>;
+  readonly showChangeMadeElsewhere: (project: ProjectView) => void;
+  readonly handStep: (step: HandStep) => Promise<EditResult>;
+  readonly edit: (command: EditCommand) => void;
+  readonly undoStep: (step: number) => void;
+  readonly stepOrSay: (step: HandStep, refused: string) => Promise<boolean>;
+  readonly editOrSay: (command: EditCommand, refused: string) => Promise<boolean>;
+  readonly discardAnswer: ((yes: boolean) => void) | null;
+  readonly stopAsking: () => void;
+}
 
 export interface EditResultsShell {
   readonly bridge: Bridge;
@@ -25,7 +39,7 @@ export interface EditResultsShell {
   readonly setNotice: SetNotice;
 }
 
-export function useEditResults({ bridge, latest, stepAnUndoWouldUndo, selectionBeforeStep, setWhole, setWantedTrack, setPicked, setCoreAnswers, setNotice }: EditResultsShell) {
+export function useEditResults({ bridge, latest, stepAnUndoWouldUndo, selectionBeforeStep, setWhole, setWantedTrack, setPicked, setCoreAnswers, setNotice }: EditResultsShell): EditResults {
   const isStale = useCallback((project: ProjectView) => isOlderThanShown(latest.current.whole, project), []);
 
   const followChange = useCallback((project: ProjectView, pickTrack: TrackToShow) => {

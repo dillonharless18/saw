@@ -5,15 +5,16 @@ import { messageOf } from "../errors";
 import { silentTrackCount } from "../silentTracks";
 import { useExportNotice } from "../useExportNotice";
 import { useQuestion } from "../useQuestion";
-import type { LatestRef, SetNotice } from "./appShell";
-import type { useFileWork } from "./useFileWork";
+import type { LatestRef } from "./latest";
+import type { SetNotice } from "./setNotice";
+import type { FileWork } from "./useFileWork";
 
 const FILE_WORK_UNDER_WAY = "A save, open or export panel is already open in SAW; ask again once the user has closed it.";
 
 export interface ExportsShell {
   readonly bridge: Bridge;
   readonly latest: LatestRef;
-  readonly fileWork: ReturnType<typeof useFileWork>;
+  readonly fileWork: FileWork;
   readonly notice: string | null;
   readonly setNotice: SetNotice;
 }

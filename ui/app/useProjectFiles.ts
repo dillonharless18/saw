@@ -8,8 +8,8 @@ import type { LeavingTheProjectFor } from "../leaving";
 import { useLeaving } from "../useLeaving";
 import { useOpeningNotice } from "../useOpeningNotice";
 import { useQuestion } from "../useQuestion";
-import type { SetNotice } from "./appShell";
-import type { useFileWork } from "./useFileWork";
+import type { SetNotice } from "./setNotice";
+import type { FileWork } from "./useFileWork";
 
 const CLAUDE_IS_ANSWERING =
   "Claude is answering. Stop it (⌘.) or wait for it to finish before starting or opening a project.";
@@ -17,7 +17,7 @@ const CLAUDE_IS_ANSWERING =
 export interface ProjectFilesShell {
   readonly bridge: Bridge;
   readonly chat: RefObject<ChatHandle | null>;
-  readonly fileWork: ReturnType<typeof useFileWork>;
+  readonly fileWork: FileWork;
   readonly startOn: (opened: ProjectView) => void;
   readonly setWhole: (sent: ProjectView) => void;
   readonly setNotice: SetNotice;

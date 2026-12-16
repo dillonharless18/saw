@@ -4,7 +4,7 @@ import { AUDIO, type ProjectView } from "./bridge";
 import { ON_OTHERS_WORDS, OTHERS_HERE_WORDS, OVERRULED_NOTE } from "./notesBehindWords";
 import { track } from "./testing/fakeBridge";
 import { project } from "./testing/rollFixture";
-import { trackMenuAction, trackMenuLook } from "./trackMenuBar";
+import { ticksAsTheTrackHasIt, trackMenuAction, trackMenuLook, type TrackMenuChoice } from "./trackMenuBar";
 
 const SYNTH = 1;
 const BASS = 2;
@@ -85,5 +85,15 @@ describe("what a Track menu choice does", () => {
     expect(trackMenuAction({ type: "shownOnOthers" }, oneTrack, SYNTH)).toBeNull();
     expect(trackMenuAction({ type: "showsOthers" }, null, null)).toBeNull();
     expect(trackMenuAction({ type: "duplicate" }, twoTracks, 99)).toBeNull();
+  });
+});
+
+describe("which Track menu choices are ticked again as the track has them", () => {
+  it.each<TrackMenuChoice>([{ type: "shownOnOthers" }, { type: "showsOthers" }])("ticks again after %j", (choice) => {
+    expect(ticksAsTheTrackHasIt(choice)).toBe(true);
+  });
+
+  it.each<TrackMenuChoice>([{ type: "newTrack", sound: "synth" }, { type: "newBus" }, { type: "duplicate" }, { type: "delete" }])("leaves the ticks after %j", (choice) => {
+    expect(ticksAsTheTrackHasIt(choice)).toBe(false);
   });
 });

@@ -56,6 +56,8 @@ const checkOf = (which: Switch, selected: TrackView | null, whole: ProjectView |
   enabled: mayChangeAmongOthers(selected, whole),
 });
 
+export const ticksAsTheTrackHasIt = (choice: TrackMenuChoice) => choice.type === "shownOnOthers" || choice.type === "showsOthers";
+
 export function trackMenuLook(whole: ProjectView | null, shownTrack: TrackId | null): TrackMenuLook {
   const selected = selectedOf(whole, shownTrack);
   return {

@@ -6,7 +6,9 @@ import type { AudioPicked, Sound, TrackView } from "../bridge";
 import { commandStep } from "../handStep";
 import { pluginPicked, soundPicked, type SoundChoice } from "../soundMenu";
 import type { TrackColour } from "../trackColours";
-import type { EditResults, LatestRef, SetNotice } from "./appShell";
+import type { LatestRef } from "./latest";
+import type { SetNotice } from "./setNotice";
+import type { EditResults } from "./useEditResults";
 import { TRACK_DELETED } from "./useEditResults";
 
 const TRACK_NOT_ADDED = "Could not add a track";

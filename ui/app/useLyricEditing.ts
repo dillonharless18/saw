@@ -6,7 +6,7 @@ import type { Shown } from "../pianoRoll/frameState";
 import type { LyricThen } from "../pianoRoll/LyricBox";
 import { firstInTime, lyricChange, neighbourNote } from "../pianoRoll/lyricEditing";
 import { viewBringing, type View } from "../pianoRoll/view";
-import type { LatestRef } from "./appShell";
+import type { LatestRef } from "./latest";
 
 export interface LyricShell {
   readonly project: ProjectView | null;

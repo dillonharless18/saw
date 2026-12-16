@@ -45,7 +45,6 @@ function RecordInputControls({
   );
 }
 
-
 const isTextEntry = (target: EventTarget) => target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
 
 const CYCLE_WORDS: SwitchWords = {

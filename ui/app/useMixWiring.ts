@@ -11,7 +11,7 @@ import { trackSliders } from "../trackSliders";
 import { useLiveSlider } from "../useLiveSlider";
 import { useSoundWindow } from "../useSoundWindow";
 import { useBusVolumes, useTrackVolumes } from "../useVolumesInTurn";
-import type { EditResults } from "./appShell";
+import type { EditResults } from "./useEditResults";
 import type { ShowSetting } from "./useSettingActions";
 
 export interface MixShell {

@@ -129,16 +129,16 @@ fn take_export(state: &AppState, folder: &Path, project_name: &str, silent: Sile
     Ok(ExportJob { export, project_folder, folder: folder.to_path_buf(), project_name: project_name.to_string(), helpers, _under_way: under_way })
 }
 
-struct RenderedStem {
+struct RenderedWav {
     file_name: String,
     rendered: PathBuf,
     frames: u64,
 }
 
-struct RenderedStems(Vec<RenderedStem>);
+struct RenderedWavs(Vec<RenderedWav>);
 
-impl RenderedStems {
-    fn each(&self) -> &[RenderedStem] {
+impl RenderedWavs {
+    fn each(&self) -> &[RenderedWav] {
         &self.0
     }
 
@@ -147,7 +147,7 @@ impl RenderedStems {
     }
 }
 
-impl Drop for RenderedStems {
+impl Drop for RenderedWavs {
     fn drop(&mut self) {
         for stem in self.each() {
             let _ = std::fs::remove_file(&stem.rendered);
@@ -155,19 +155,19 @@ impl Drop for RenderedStems {
     }
 }
 
-fn rendered_beside(folder: &Path, file_name: String, render: impl FnOnce(&mut WavFileWriter) -> io::Result<u64>) -> Result<RenderedStem, StorageError> {
+fn rendered_beside(folder: &Path, file_name: String, render: impl FnOnce(&mut WavFileWriter) -> io::Result<u64>) -> Result<RenderedWav, StorageError> {
     let mut frames = 0;
     let rendered = export_file(folder, &format!("{file_name}{RENDERING_SUFFIX}"), |unfinished| {
         let mut wav = WavFileWriter::create(unfinished, RENDER_SAMPLE_RATE)?;
         frames = render(&mut wav)?;
         wav.finish()
     })?;
-    Ok(RenderedStem { file_name, rendered, frames })
+    Ok(RenderedWav { file_name, rendered, frames })
 }
 
-fn rendered_stems(folder: &Path, export: &Export, regions: &[AudioRegion], helpers: &HelperStart) -> Result<RenderedStems, StorageError> {
+fn rendered_wavs(folder: &Path, export: &Export, regions: &[AudioRegion], helpers: &HelperStart) -> Result<RenderedWavs, StorageError> {
     let Export { project, stems, reverb } = export;
-    let mut rendered = RenderedStems(Vec::new());
+    let mut rendered = RenderedWavs(Vec::new());
     for stem in stems.iter().cloned() {
         let track_stem = |wav: &mut WavFileWriter| {
             let HeldWhileRendering { helpers: _held_until_rendered, through } = playing_through(project, &[stem.track], helpers)?;
@@ -225,7 +225,7 @@ fn run_export(job: ExportJob, put: impl Fn(&Path, u64, &Path) -> io::Result<()>)
     }
     export_midi(folder, project, project_name).map_err(failed)?;
     let audio = audio_at_the_render_rate(project, project_folder.as_deref());
-    let rendered = rendered_stems(folder, export, &audio.regions, helpers).map_err(failed)?;
+    let rendered = rendered_wavs(folder, export, &audio.regions, helpers).map_err(failed)?;
     let longest = rendered.longest();
     for stem in rendered.each() {
         export_file(folder, &stem.file_name, |unfinished| put(&stem.rendered, longest - stem.frames, unfinished)).map_err(failed)?;

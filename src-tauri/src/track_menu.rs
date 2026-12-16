@@ -10,6 +10,8 @@ const NEW_TRACK_TEXT: &str = "New Track";
 const NEW_TRACK_PREFIX: &str = "trackNew:";
 const NEW_BUS_ID: &str = "trackNewBus";
 const NEW_BUS_TEXT: &str = "New Bus";
+const BUS_SELECTED_ID: &str = "trackBusSelected";
+const BUS_SELECTED_TEXT: &str = "Bus Selected Tracks";
 const DUPLICATE_ID: &str = "trackDuplicate";
 const DUPLICATE_TEXT: &str = "Duplicate";
 const DELETE_ID: &str = "trackDelete";
@@ -23,6 +25,7 @@ const TRACK_MENU_CHOSEN: &str = "track-menu-chosen";
 pub(crate) enum TrackChoice<'a> {
     NewTrack { sound: &'a str },
     NewBus,
+    BusSelected,
     Duplicate,
     Delete,
     ShownOnOthers,
@@ -32,6 +35,7 @@ pub(crate) enum TrackChoice<'a> {
 pub(crate) fn track_choice_by(id: &str) -> Option<TrackChoice<'_>> {
     match id {
         NEW_BUS_ID => Some(TrackChoice::NewBus),
+        BUS_SELECTED_ID => Some(TrackChoice::BusSelected),
         DUPLICATE_ID => Some(TrackChoice::Duplicate),
         DELETE_ID => Some(TrackChoice::Delete),
         SHOWN_ON_OTHERS_ID => Some(TrackChoice::ShownOnOthers),
@@ -57,6 +61,7 @@ pub(crate) struct MenuCheck {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Look {
     sounds: Vec<MenuSound>,
+    bus_selected: bool,
     duplicate: bool,
     delete: bool,
     shown_on_others: MenuCheck,
@@ -83,6 +88,7 @@ fn entries(look: Option<&Look>) -> Vec<Entry> {
     let mut entries = vec![
         new_track(look.map_or(&[][..], |look| &look.sounds)),
         Entry::Item { id: NEW_BUS_ID, text: NEW_BUS_TEXT, enabled: look.is_some() },
+        Entry::Item { id: BUS_SELECTED_ID, text: BUS_SELECTED_TEXT, enabled: look.is_some_and(|look| look.bus_selected) },
         Entry::Separator,
         Entry::Item { id: DUPLICATE_ID, text: DUPLICATE_TEXT, enabled: look.is_some_and(|look| look.duplicate) },
         Entry::Item { id: DELETE_ID, text: DELETE_TEXT, enabled: look.is_some_and(|look| look.delete) },
@@ -144,7 +150,7 @@ fn switch_id(choice: &TrackChoice<'_>) -> Option<&'static str> {
     match choice {
         TrackChoice::ShownOnOthers => Some(SHOWN_ON_OTHERS_ID),
         TrackChoice::ShowsOthers => Some(SHOWS_OTHERS_ID),
-        TrackChoice::NewTrack { .. } | TrackChoice::NewBus | TrackChoice::Duplicate | TrackChoice::Delete => None,
+        TrackChoice::NewTrack { .. } | TrackChoice::NewBus | TrackChoice::BusSelected | TrackChoice::Duplicate | TrackChoice::Delete => None,
     }
 }
 
@@ -179,6 +185,7 @@ mod tests {
     fn look() -> Look {
         Look {
             sounds: vec![sound("synth", "Synth"), sound("audio", "Audio")],
+            bus_selected: true,
             duplicate: true,
             delete: false,
             shown_on_others: switch("On others", true, false),
@@ -187,8 +194,11 @@ mod tests {
     }
 
     #[test]
-    fn the_menu_is_track_with_new_track_new_bus_duplicate_and_delete() {
-        assert_eq!((MENU_TITLE, NEW_TRACK_TEXT, NEW_BUS_TEXT, DUPLICATE_TEXT, DELETE_TEXT), ("Track", "New Track", "New Bus", "Duplicate", "Delete"));
+    fn the_menu_is_track_with_new_track_new_bus_bus_selected_tracks_duplicate_and_delete() {
+        assert_eq!(
+            (MENU_TITLE, NEW_TRACK_TEXT, NEW_BUS_TEXT, BUS_SELECTED_TEXT, DUPLICATE_TEXT, DELETE_TEXT),
+            ("Track", "New Track", "New Bus", "Bus Selected Tracks", "Duplicate", "Delete")
+        );
     }
 
     #[test]
@@ -198,6 +208,7 @@ mod tests {
             [
                 Entry::NewTrack(vec![]),
                 Entry::Item { id: NEW_BUS_ID, text: NEW_BUS_TEXT, enabled: false },
+                Entry::Item { id: BUS_SELECTED_ID, text: BUS_SELECTED_TEXT, enabled: false },
                 Entry::Separator,
                 Entry::Item { id: DUPLICATE_ID, text: DUPLICATE_TEXT, enabled: false },
                 Entry::Item { id: DELETE_ID, text: DELETE_TEXT, enabled: false },
@@ -212,6 +223,7 @@ mod tests {
             [
                 Entry::NewTrack(vec![("trackNew:synth".to_string(), "Synth".to_string()), ("trackNew:audio".to_string(), "Audio".to_string())]),
                 Entry::Item { id: NEW_BUS_ID, text: NEW_BUS_TEXT, enabled: true },
+                Entry::Item { id: BUS_SELECTED_ID, text: BUS_SELECTED_TEXT, enabled: true },
                 Entry::Separator,
                 Entry::Item { id: DUPLICATE_ID, text: DUPLICATE_TEXT, enabled: true },
                 Entry::Item { id: DELETE_ID, text: DELETE_TEXT, enabled: false },
@@ -226,6 +238,7 @@ mod tests {
     fn each_items_id_names_its_choice_and_no_other_id_does() {
         assert_eq!(track_choice_by("trackNew:bass"), Some(TrackChoice::NewTrack { sound: "bass" }));
         assert_eq!(track_choice_by(NEW_BUS_ID), Some(TrackChoice::NewBus));
+        assert_eq!(track_choice_by(BUS_SELECTED_ID), Some(TrackChoice::BusSelected));
         assert_eq!(track_choice_by(DUPLICATE_ID), Some(TrackChoice::Duplicate));
         assert_eq!(track_choice_by(DELETE_ID), Some(TrackChoice::Delete));
         assert_eq!(track_choice_by(SHOWN_ON_OTHERS_ID), Some(TrackChoice::ShownOnOthers));
@@ -238,7 +251,10 @@ mod tests {
     fn only_the_switches_are_ticked_back_when_the_window_does_not_hear_them() {
         assert_eq!(switch_id(&TrackChoice::ShownOnOthers), Some(SHOWN_ON_OTHERS_ID));
         assert_eq!(switch_id(&TrackChoice::ShowsOthers), Some(SHOWS_OTHERS_ID));
-        assert_eq!([TrackChoice::NewTrack { sound: "bass" }, TrackChoice::NewBus, TrackChoice::Duplicate, TrackChoice::Delete].map(|choice| switch_id(&choice)), [None, None, None, None]);
+        assert_eq!(
+            [TrackChoice::NewTrack { sound: "bass" }, TrackChoice::NewBus, TrackChoice::BusSelected, TrackChoice::Duplicate, TrackChoice::Delete].map(|choice| switch_id(&choice)),
+            [None, None, None, None, None]
+        );
     }
 
     #[test]
@@ -246,8 +262,8 @@ mod tests {
         assert_eq!(TRACK_MENU_CHOSEN, "track-menu-chosen");
         assert_eq!(serde_json::to_value(TrackChoice::NewTrack { sound: "bass" }).unwrap(), serde_json::json!({ "type": "newTrack", "sound": "bass" }));
         assert_eq!(
-            [TrackChoice::NewBus, TrackChoice::Duplicate, TrackChoice::Delete, TrackChoice::ShownOnOthers, TrackChoice::ShowsOthers].map(|choice| serde_json::to_value(choice).unwrap()),
-            [serde_json::json!({ "type": "newBus" }), serde_json::json!({ "type": "duplicate" }), serde_json::json!({ "type": "delete" }), serde_json::json!({ "type": "shownOnOthers" }), serde_json::json!({ "type": "showsOthers" })]
+            [TrackChoice::NewBus, TrackChoice::BusSelected, TrackChoice::Duplicate, TrackChoice::Delete, TrackChoice::ShownOnOthers, TrackChoice::ShowsOthers].map(|choice| serde_json::to_value(choice).unwrap()),
+            [serde_json::json!({ "type": "newBus" }), serde_json::json!({ "type": "busSelected" }), serde_json::json!({ "type": "duplicate" }), serde_json::json!({ "type": "delete" }), serde_json::json!({ "type": "shownOnOthers" }), serde_json::json!({ "type": "showsOthers" })]
         );
     }
 
@@ -255,6 +271,7 @@ mod tests {
     fn the_look_is_read_by_the_names_the_page_sends() {
         let sent = serde_json::json!({
             "sounds": [{ "id": "synth", "name": "Synth" }, { "id": "audio", "name": "Audio" }],
+            "busSelected": true,
             "duplicate": true,
             "delete": false,
             "shownOnOthers": { "words": "On others", "ticked": true, "enabled": false },

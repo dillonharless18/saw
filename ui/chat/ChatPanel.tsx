@@ -143,6 +143,7 @@ export interface ChatPanelProps {
   bridge: Bridge;
   selected: Selected;
   showing: number | null;
+  tracksSelected: readonly string[];
   grid: number;
   inView: string | null;
   onView(change: ViewChange): Promise<ViewChanged>;
@@ -180,6 +181,7 @@ export function ChatPanel({
   bridge,
   selected,
   showing,
+  tracksSelected,
   grid,
   inView,
   onView,
@@ -526,7 +528,7 @@ export function ChatPanel({
     try {
       await Promise.race([whenLoaded(), whenStopped(signal)]);
       const told = await bridge.chatContext(selectedAsked.current, showing);
-      const context = questionContext({ told, grid: gridLabel(grid), inView, lyrics: lyricsCards.cards() });
+      const context = questionContext({ told, grid: gridLabel(grid), inView, lyrics: lyricsCards.cards(), tracksSelected });
       const remembering = await rememberingNow();
       const setup = { provider, tools: offersRemember(remembering) ? [...tools, remember] : tools, system: systemFor(remembering) };
       const history = await historyWithTheEarlierConversation(provider, signal);

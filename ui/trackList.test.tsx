@@ -18,7 +18,7 @@ const BAR = emptyProject.ticksPerBar;
 
 function renderList(props: Partial<TrackListProps> = {}) {
   const calls = {
-    onShow: vi.fn(),
+    onPick: vi.fn(),
     onAdd: vi.fn(),
     onRename: vi.fn(async () => true),
     onDuplicate: vi.fn(),
@@ -40,6 +40,7 @@ function renderList(props: Partial<TrackListProps> = {}) {
   const all: TrackListProps = {
     tracks: [track(SYNTH, "Synth"), track(BASS, "Bass", { sound: "bass" })],
     shown: SYNTH,
+    selected: [SYNTH],
     othersShown: true,
     clipsShown: false,
     soundMenus: false,
@@ -174,15 +175,15 @@ describe("a track's row", () => {
 
     const synth = screen.getByRole("button", { name: "Synth" });
     const bass = screen.getByRole("button", { name: "Bass" });
-    expect(synth.className).toBe("track is-shown");
+    expect(synth.className).toBe("track is-shown is-selected");
     expect(synth.getAttribute("aria-current")).toBe("true");
     expect(synth.title).toBe(
-      "Synth is showing in the editor. Double-click or press F2 to rename it. Drag it, or press \u2325\u2191 or \u2325\u2193, to move it up or down the tracks. Right-click, Control-click or press Shift-F10 for Duplicate, Delete and more.",
+      "Synth is showing in the editor. Double-click or press F2 to rename it. Drag it, or press \u2325\u2191 or \u2325\u2193, to move it up or down the tracks. \u21e7-click to select every track from the last one clicked to it, \u2318-click to add it to the selection or take it out. Right-click, Control-click or press Shift-F10 for Duplicate, Delete and more.",
     );
     expect(bass.className).toBe("track");
     expect(bass.getAttribute("aria-current")).toBeNull();
     expect(bass.title).toBe(
-      "Show Bass in the editor. Double-click or press F2 to rename it. Drag it, or press \u2325\u2191 or \u2325\u2193, to move it up or down the tracks. Right-click, Control-click or press Shift-F10 for Duplicate, Delete and more.",
+      "Show Bass in the editor. Double-click or press F2 to rename it. Drag it, or press \u2325\u2191 or \u2325\u2193, to move it up or down the tracks. \u21e7-click to select every track from the last one clicked to it, \u2318-click to add it to the selection or take it out. Right-click, Control-click or press Shift-F10 for Duplicate, Delete and more.",
     );
   });
 
@@ -265,14 +266,14 @@ describe("renaming a track from its row", () => {
   });
 
   it("opens the name on F2 while the name has the keyboard, and keeps the keyboard in the box", async () => {
-    const { onShow } = renderList();
+    const { onPick } = renderList();
 
     await renameFromKeys("Bass");
 
     const box = screen.getByRole("textbox", { name: "Track name" }) as HTMLInputElement;
     expect(box.value).toBe("Bass");
     expect(document.activeElement).toBe(box);
-    expect(onShow).not.toHaveBeenCalled();
+    expect(onPick).not.toHaveBeenCalled();
   });
 
   it("tells screen readers the name renames on F2, moves on Option and an arrow, and opens its menu on Shift-F10 or the menu key", () => {
@@ -282,12 +283,12 @@ describe("renaming a track from its row", () => {
   });
 
   it("still shows the track on Enter, without opening its name", async () => {
-    const { onShow } = renderList();
+    const { onPick } = renderList();
     screen.getByRole("button", { name: "Bass" }).focus();
 
     await userEvent.setup().keyboard("{Enter}");
 
-    expect(onShow.mock.calls).toEqual([[BASS]]);
+    expect(onPick.mock.calls).toEqual([[BASS, "only"]]);
     expect(screen.queryByRole("textbox", { name: "Track name" })).toBeNull();
   });
 
@@ -773,13 +774,40 @@ describe("folding a track", () => {
     ]);
   });
 
+  it("selects a track by a plain click, a range by \u21e7-click, and adds or takes one out by \u2318-click", async () => {
+    const { onPick } = renderList();
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "Bass" }));
+    await user.keyboard("{Shift>}");
+    await user.click(screen.getByRole("button", { name: "Bass" }));
+    await user.keyboard("{/Shift}{Meta>}");
+    await user.click(screen.getByRole("button", { name: "Synth" }));
+    await user.keyboard("{/Meta}");
+
+    expect(onPick.mock.calls).toEqual([
+      [BASS, "only"],
+      [BASS, "range"],
+      [SYNTH, "toggle"],
+    ]);
+  });
+
+  it("marks every selected head, the one showing besides", () => {
+    renderList({ shown: SYNTH, selected: [SYNTH, BASS] });
+
+    const [synth, bass] = ["Synth", "Bass"].map((name) => screen.getByRole("button", { name }));
+    expect([synth.classList.contains("is-selected"), bass.classList.contains("is-selected")]).toEqual([true, true]);
+    expect([synth.getAttribute("aria-current"), bass.getAttribute("aria-current")]).toEqual(["true", null]);
+    expect(bass.title.startsWith("Bass is selected.")).toBe(true);
+  });
+
   it("still shows and renames a folded track from its name", async () => {
-    const { onShow } = renderList({ tracks: [track(SYNTH, "Synth"), track(BASS, "Bass", { folded: true })] });
+    const { onPick } = renderList({ tracks: [track(SYNTH, "Synth"), track(BASS, "Bass", { folded: true })] });
 
     await userEvent.setup().click(screen.getByRole("button", { name: "Bass" }));
     await renameFromKeys("Bass");
 
-    expect(onShow).toHaveBeenCalledWith(BASS);
+    expect(onPick).toHaveBeenCalledWith(BASS, "only");
     expect(screen.getByRole("textbox", { name: "Track name" })).toBeTruthy();
   });
 });

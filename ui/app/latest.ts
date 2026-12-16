@@ -6,6 +6,7 @@ import type { OnScreen } from "../editorAsked";
 export interface Latest {
   whole: ProjectView | null;
   shownTrack: TrackId | null;
+  selectedTracks: readonly TrackId[];
   onDrumTrack: boolean;
   keyboards: KeyboardName[] | null;
   onScreen: OnScreen;

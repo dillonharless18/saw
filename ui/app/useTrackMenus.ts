@@ -11,7 +11,7 @@ const TRACK_HEADS_NOT_CHANGED = "Could not change the track heads";
 
 export interface TrackMenuActions {
   readonly addTrack: (sound: Sound) => void;
-  readonly newBus: () => Promise<unknown>;
+  readonly newBus: (trackIds: readonly TrackId[]) => Promise<unknown>;
   readonly duplicateTrack: (trackId: TrackId) => void;
   readonly deleteTrack: (trackId: TrackId) => void;
   readonly setTrackSetting: (trackId: TrackId, setting: TrackSetting) => Promise<void>;
@@ -21,14 +21,15 @@ export interface TrackMenusShell {
   readonly bridge: Bridge;
   readonly whole: ProjectView | null;
   readonly shownTrack: TrackId | null;
+  readonly selectedTracks: readonly TrackId[];
   readonly latest: LatestRef;
   readonly actions: TrackMenuActions;
   readonly setWhole: (sent: ProjectView) => void;
   readonly setNotice: SetNotice;
 }
 
-export function useTrackMenus({ bridge, whole, shownTrack, latest, actions, setWhole, setNotice }: TrackMenusShell) {
-  const trackMenu = JSON.stringify(trackMenuLook({ whole, shownTrack }));
+export function useTrackMenus({ bridge, whole, shownTrack, selectedTracks, latest, actions, setWhole, setNotice }: TrackMenusShell) {
+  const trackMenu = JSON.stringify(trackMenuLook({ whole, shownTrack, selectedTracks }));
   useEffect(() => {
     const look = JSON.parse(trackMenu) as TrackMenuLook;
     bridge.showTrackMenu(look).catch((why: unknown) => console.error(`The Track menu could not be updated: ${messageOf(why)}`));
@@ -37,7 +38,7 @@ export function useTrackMenus({ bridge, whole, shownTrack, latest, actions, setW
   const { addTrack, newBus, duplicateTrack, deleteTrack, setTrackSetting } = actions;
   doTrackMenuAction.current = async (action) => {
     if (action?.type === "addTrack") addTrack(action.sound);
-    if (action?.type === "newBus") await newBus();
+    if (action?.type === "newBus") await newBus(action.trackIds);
     if (action?.type === "duplicateTrack") duplicateTrack(action.trackId);
     if (action?.type === "deleteTrack") deleteTrack(action.trackId);
     if (action?.type === "trackSetting") await setTrackSetting(action.trackId, action.setting);

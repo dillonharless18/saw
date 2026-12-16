@@ -14,6 +14,7 @@ export interface MenuCheck {
 
 export interface TrackMenuLook {
   sounds: MenuSound[];
+  busSelected: boolean;
   duplicate: boolean;
   delete: boolean;
   shownOnOthers: MenuCheck;
@@ -23,6 +24,7 @@ export interface TrackMenuLook {
 export type TrackMenuChoice =
   | { type: "newTrack"; sound: Sound }
   | { type: "newBus" }
+  | { type: "busSelected" }
   | { type: "duplicate" }
   | { type: "delete" }
   | { type: "shownOnOthers" }
@@ -30,7 +32,7 @@ export type TrackMenuChoice =
 
 export type TrackMenuAction =
   | { type: "addTrack"; sound: Sound }
-  | { type: "newBus" }
+  | { type: "newBus"; trackIds: readonly TrackId[] }
   | { type: "duplicateTrack"; trackId: TrackId }
   | { type: "deleteTrack"; trackId: TrackId }
   | { type: "trackSetting"; trackId: TrackId; setting: TrackSetting };
@@ -61,12 +63,14 @@ export const ticksAsTheTrackHasIt = (choice: TrackMenuChoice) => choice.type ===
 export interface TrackFocus {
   readonly whole: ProjectView | null;
   readonly shownTrack: TrackId | null;
+  readonly selectedTracks: readonly TrackId[];
 }
 
-export function trackMenuLook({ whole, shownTrack }: TrackFocus): TrackMenuLook {
+export function trackMenuLook({ whole, shownTrack, selectedTracks }: TrackFocus): TrackMenuLook {
   const selected = selectedOf(whole, shownTrack);
   return {
     sounds: soundsToAdd(whole?.sounds ?? []),
+    busSelected: whole !== null && selectedTracks.length > 0,
     duplicate: selected !== null,
     delete: mayChangeAmongOthers(selected, whole),
     shownOnOthers: checkOf("shownOnOthers", selected, whole),
@@ -74,9 +78,10 @@ export function trackMenuLook({ whole, shownTrack }: TrackFocus): TrackMenuLook 
   };
 }
 
-export function trackMenuAction(choice: TrackMenuChoice, { whole, shownTrack }: TrackFocus): TrackMenuAction | null {
+export function trackMenuAction(choice: TrackMenuChoice, { whole, shownTrack, selectedTracks }: TrackFocus): TrackMenuAction | null {
   if (choice.type === "newTrack") return { type: "addTrack", sound: choice.sound };
-  if (choice.type === "newBus") return whole === null ? null : { type: "newBus" };
+  if (choice.type === "newBus") return whole === null ? null : { type: "newBus", trackIds: [] };
+  if (choice.type === "busSelected") return whole === null || selectedTracks.length === 0 ? null : { type: "newBus", trackIds: selectedTracks };
   const selected = selectedOf(whole, shownTrack);
   if (selected === null) return null;
   if (choice.type === "duplicate") return { type: "duplicateTrack", trackId: selected.id };

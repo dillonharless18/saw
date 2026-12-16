@@ -25,6 +25,7 @@ import { useProposalActions } from "./app/useProposalActions";
 import { useSettingActions } from "./app/useSettingActions";
 import { useTrackActions } from "./app/useTrackActions";
 import { useTrackMenus } from "./app/useTrackMenus";
+import { useTrackSelection } from "./app/useTrackSelection";
 import { NOTHING_SELECTED, STOPPED, type Bridge, type ClipId, type NoteRef, type ProjectView, type Selected, type SetAsideView, type TrackId } from "./bridge";
 import { keepDroppedFilesFromOpening } from "./chat/fileDrops";
 import { ChatPanel, type AcceptedProposal, type ChatHandle } from "./chat/ChatPanel";
@@ -90,7 +91,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   const proposalInRoll = Boolean(shown && proposal);
   const keyboards = useOpenedKeyboards(bridge);
   const liveNotes = useLiveNotesOn(bridge, shownTrack);
-  const latest = useRef<Latest>({ whole, shownTrack, onDrumTrack, keyboards, onScreen: NOTHING_ON_SCREEN });
+  const latest = useRef<Latest>({ whole, shownTrack, selectedTracks: [], onDrumTrack, keyboards, onScreen: NOTHING_ON_SCREEN });
   latest.current = { ...latest.current, whole, shownTrack, onDrumTrack, keyboards };
   const playheadNow = useRef(playheadTick);
   playheadNow.current = playheadTick;
@@ -177,6 +178,10 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     setPicked(NOTHING_SELECTED);
   }, []);
 
+  const trackSelection = useTrackSelection({ whole, shownTrack, projectsOpened, show: chooseTrack });
+  const selectedTracks = trackSelection.selected;
+  latest.current.selectedTracks = selectedTracks;
+
   const showClip = useCallback(
     (trackId: TrackId, clipId: ClipId) => {
       chooseTrack(trackId);
@@ -207,8 +212,9 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     bridge,
     whole,
     shownTrack,
+    selectedTracks,
     latest,
-    actions: { addTrack, newBus: () => buses.onNew([]), duplicateTrack, deleteTrack, setTrackSetting },
+    actions: { addTrack, newBus: (trackIds) => buses.onNew([...trackIds]), duplicateTrack, deleteTrack, setTrackSetting },
     setWhole,
     setNotice,
   });
@@ -445,6 +451,8 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
               onTrackSetting={setTrackSetting}
               onColour={setTrackColour}
               onWrite={writeWith}
+              selected={selectedTracks}
+              onPick={trackSelection.pick}
             />
           </div>
         )}
@@ -455,6 +463,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
             levels={levels}
             masterLevel={masterLevel}
             shown={shown.trackId}
+            selected={selectedTracks}
             othersShown={whole.othersShown}
             clipsShown={whole.clipsShown}
             soundMenus={whole.soundMenus}
@@ -463,7 +472,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
             sounds={whole.sounds}
             plugins={plugins}
             proposed={proposedTracks}
-            onShow={chooseTrack}
+            onPick={trackSelection.pick}
             onAdd={addTrack}
             onRename={renameTrack}
             onDuplicate={duplicateTrack}
@@ -547,6 +556,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
           bridge={bridge}
           selected={onScreenSelection}
           showing={shownTrack}
+          tracksSelected={trackSelection.names}
           grid={grid}
           inView={barsInView}
           onView={changeView}

@@ -16,6 +16,7 @@ import { trackChainOf, trackStrip } from "./effectsMenu";
 import { useCarrying, useDropTarget, type Carrying, type MixStrip } from "./mixCarrying";
 import { UprightFader } from "./UprightFader";
 import { choiceGivingKeysBack, clickGivingKeysBack } from "./givingKeysBack";
+import { howClicked, type SelectHow } from "./trackSelection";
 import { MuteAndSolo, PanControl, ReverbSendSlider, setByCurve } from "./trackMixControls";
 import type { TrackSliders } from "./trackSliders";
 
@@ -39,10 +40,13 @@ export interface MixViewProps {
   onTrackSetting(trackId: number, setting: TrackSetting): Promise<void>;
   onColour(trackId: number, colour: TrackColour): void;
   onWrite(trackId: number): void;
+  selected: readonly number[];
+  onPick(trackId: number, how: SelectHow): void;
 }
 
-type StripProps = Omit<MixViewProps, "tracks" | "levels" | "busLevels" | "masterLevel" | "master" | "masterEffects" | "onMoveEffect" | "reverb"> & {
+type StripProps = Omit<MixViewProps, "tracks" | "levels" | "busLevels" | "masterLevel" | "master" | "masterEffects" | "onMoveEffect" | "reverb" | "selected"> & {
   track: TrackView;
+  isSelected: boolean;
   heard: LevelView | undefined;
   carrying: Carrying;
 };
@@ -135,13 +139,18 @@ function MasterStrip({ volume, setBy, heard, onVolume, onDragStart, onDragEnd, p
   );
 }
 
-function ChannelStrip({ track, heard, restVolume, playheadTick, plugins, effectActions, sliders, buses, busActions, sendActions, onTrackSetting, onColour, onWrite, carrying }: StripProps) {
+const stripClass = (over: boolean, isSelected: boolean) => ["mix-strip", over && "is-drop-target", isSelected && "is-selected"].filter(Boolean).join(" ");
+
+const stripNameTitle = (track: TrackView, isSelected: boolean) =>
+  `${isSelected ? `${track.name} is selected. ` : ""}Show ${track.name} in the piano roll, in Write (\u23181). \u21e7-click to select every track from the last one clicked to it, \u2318-click to add it to the selection or take it out.`;
+
+function ChannelStrip({ track, isSelected, heard, restVolume, playheadTick, plugins, effectActions, sliders, buses, busActions, sendActions, onTrackSetting, onColour, onWrite, onPick, carrying }: StripProps) {
   const here: MixStrip = { strip: "track", track };
   const { over, ...dropTarget } = useDropTarget(carrying, here);
   const menu = useMenuOpener(false, ".mix-strip-name");
   return (
     <div
-      className={over ? "mix-strip is-drop-target" : "mix-strip"}
+      className={stripClass(over, isSelected)}
       role="group"
       aria-label={`${track.name} strip`}
       style={trackColourStyle(track.colour)}
@@ -166,9 +175,12 @@ function ChannelStrip({ track, heard, restVolume, playheadTick, plugins, effectA
           <button
             type="button"
             className="quiet mix-strip-name"
-            title={`Show ${track.name} in the piano roll, in Write (⌘1).`}
+            title={stripNameTitle(track, isSelected)}
             aria-keyshortcuts={MENU_KEYS}
-            onClick={clickGivingKeysBack(() => onWrite(track.id))}
+            onClick={(event) => {
+              const how = howClicked(event);
+              clickGivingKeysBack(() => (how === "only" ? onWrite(track.id) : onPick(track.id, how)))(event);
+            }}
           >
             {track.name}
           </button>
@@ -204,12 +216,12 @@ function Buses({ busLevels, busActions, ...strip }: BusesProps) {
   );
 }
 
-export function MixView({ tracks, levels, busLevels, masterLevel, master, masterEffects, onMoveEffect, reverb, ...strip }: MixViewProps) {
+export function MixView({ tracks, levels, busLevels, masterLevel, master, masterEffects, onMoveEffect, reverb, selected, ...strip }: MixViewProps) {
   const carrying = useCarrying(onMoveEffect, masterEffects.chain.effects.length);
   return (
     <section className="mixer" aria-label="Mixer" onDragEnd={() => carrying.onCarry(null)}>
       {tracks.map((track) => (
-        <ChannelStrip key={track.id} track={track} heard={levels.find((level) => level.track === track.id)} carrying={carrying} {...strip} />
+        <ChannelStrip key={track.id} track={track} isSelected={selected.includes(track.id)} heard={levels.find((level) => level.track === track.id)} carrying={carrying} {...strip} />
       ))}
       <Buses tracks={tracks} busLevels={busLevels} carrying={carrying} {...strip} />
       <ReverbStrip {...reverb} />

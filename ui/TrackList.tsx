@@ -26,6 +26,7 @@ import { anyWayFrom, usePointerDrag } from "./pianoRoll/pointerDrag";
 import { MENU_KEYS, TrackMenu, useMenuOpener } from "./TrackMenu";
 import { trackColourStyle, type TrackColour } from "./trackColours";
 import { soundsToAdd } from "./trackMenuBar";
+import { howClicked, type SelectHow } from "./trackSelection";
 import { exportTrackWords } from "./singers";
 import { ON_OTHERS_WORDS, OTHERS_HERE_WORDS, onOthersTitle, othersHereTitle } from "./notesBehindWords";
 import { MuteAndSolo, PanControl, ReverbSendControl, Switch, TrackMix, flipsOnASpaceTap, type MixControlProps } from "./trackMixControls";
@@ -34,6 +35,7 @@ import { dropLineAt, gapUnder, oneStepFrom, placeForGap, type DropLine, type Ste
 export interface TrackListProps {
   tracks: readonly TrackView[];
   shown: number | null;
+  selected: readonly number[];
   othersShown: boolean;
   clipsShown: boolean;
   soundMenus: boolean;
@@ -45,7 +47,7 @@ export interface TrackListProps {
   proposed: readonly number[];
   sounds: readonly SoundView[];
   plugins: PluginsView;
-  onShow(trackId: number): void;
+  onPick(trackId: number, how: SelectHow): void;
   onAdd(sound: Sound): void;
   onRename(trackId: number, name: string): Promise<boolean>;
   onDuplicate(trackId: number): void;
@@ -74,8 +76,15 @@ const MENU_HINT = " Right-click, Control-click or press Shift-F10 for Duplicate,
 
 const MOVE_HINT = " Drag it, or press \u2325\u2191 or \u2325\u2193, to move it up or down the tracks.";
 
-const showTitle = (name: string, isShown: boolean, movable: boolean) =>
-  `${isShown ? `${name} is showing in the editor` : `Show ${name} in the editor`}. Double-click or press F2 to rename it.${movable ? MOVE_HINT : ""}${MENU_HINT}`;
+const SELECT_HINT = " \u21e7-click to select every track from the last one clicked to it, \u2318-click to add it to the selection or take it out.";
+
+const shownWords = (name: string, isShown: boolean, isSelected: boolean) =>
+  isShown ? `${name} is showing in the editor` : isSelected ? `${name} is selected` : `Show ${name} in the editor`;
+
+const showTitle = (name: string, isShown: boolean, isSelected: boolean, several: boolean) =>
+  `${shownWords(name, isShown, isSelected)}. Double-click or press F2 to rename it.${several ? MOVE_HINT + SELECT_HINT : ""}${MENU_HINT}`;
+
+const nameClass = (isShown: boolean, isSelected: boolean) => ["track", isShown && "is-shown", isSelected && "is-selected"].filter(Boolean).join(" ");
 
 const RENAME_KEY = "F2";
 
@@ -124,13 +133,14 @@ const allTracksTitle = (allShown: boolean) =>
 interface TrackBlockProps {
   track: TrackView;
   isShown: boolean;
+  isSelected: boolean;
   isProposed: boolean;
   isRenaming: boolean;
   movable: boolean;
   sounds: readonly SoundView[];
   plugins: PluginsView;
   soundMenus: boolean;
-  onShow(): void;
+  onPick(how: SelectHow): void;
   onStep(step: Step): void;
   onGrab(event: React.MouseEvent): void;
   onStartRename(): void;
@@ -145,10 +155,10 @@ interface TrackBlockProps {
 
 type TrackNameProps = Pick<
   TrackBlockProps,
-  "track" | "isShown" | "isRenaming" | "movable" | "onShow" | "onStep" | "onStartRename" | "onRenamed" | "onRename"
+  "track" | "isShown" | "isSelected" | "isRenaming" | "movable" | "onPick" | "onStep" | "onStartRename" | "onRenamed" | "onRename"
 >;
 
-function TrackName({ track, isShown, isRenaming, movable, onShow, onStep, onStartRename, onRenamed, onRename }: TrackNameProps) {
+function TrackName({ track, isShown, isSelected, isRenaming, movable, onPick, onStep, onStartRename, onRenamed, onRename }: TrackNameProps) {
   if (isRenaming) {
     return (
       <NameBox
@@ -162,11 +172,11 @@ function TrackName({ track, isShown, isRenaming, movable, onShow, onStep, onStar
   return (
     <button
       type="button"
-      className={isShown ? "track is-shown" : "track"}
+      className={nameClass(isShown, isSelected)}
       data-track-id={track.id}
       aria-current={isShown ? "true" : undefined}
-      title={showTitle(track.name, isShown, movable)}
-      onClick={clickGivingKeysBack(onShow)}
+      title={showTitle(track.name, isShown, isSelected, movable)}
+      onClick={(event) => clickGivingKeysBack(() => onPick(howClicked(event)))(event)}
       onDoubleClick={onStartRename}
       aria-keyshortcuts={`${nameKeysOf(movable)} ${MENU_KEYS}`}
       onKeyDown={nameKeys(onStartRename, onStep)}
@@ -381,13 +391,13 @@ interface TrackRowProps
       TrackListProps,
       "restVolume" | "playheadTick" | "sounds" | "plugins" | "onRename" | "onSound" | "onOpenPlugin" | "onRestartPlugin" | "onOpenSound" | "effectActions" | "onTrackSetting" | "sliders" | "soundMenus" | "trackHeads"
     >,
-    Pick<TrackBlockProps, "track" | "isShown" | "isProposed" | "isRenaming" | "onStep" | "onGrab" | "onStartRename" | "onRenamed"> {
+    Pick<TrackBlockProps, "track" | "isShown" | "isSelected" | "isProposed" | "isRenaming" | "onStep" | "onGrab" | "onStartRename" | "onRenamed"> {
   heard: LevelView | undefined;
   isMoving: boolean;
   dropLine: DropLine;
   several: boolean;
   allShown: boolean;
-  onShow(trackId: number): void;
+  onPick(trackId: number, how: SelectHow): void;
   onDuplicate(trackId: number): void;
   onColour(trackId: number, colour: TrackColour): void;
   onDelete(trackId: number): void;
@@ -409,7 +419,7 @@ function TrackRow({
   isRenaming,
   restVolume,
   playheadTick,
-  onShow,
+  onPick,
   onDuplicate,
   onColour,
   onDelete,
@@ -419,6 +429,7 @@ function TrackRow({
   sliders,
   trackHeads,
   isShown,
+  isSelected,
   isProposed,
   onRenamed,
   onRename,
@@ -432,10 +443,11 @@ function TrackRow({
       <TrackNameLine
         track={track}
         isShown={isShown}
+        isSelected={isSelected}
         isProposed={isProposed}
         isRenaming={isRenaming}
         movable={several}
-        onShow={() => onShow(track.id)}
+        onPick={(how) => onPick(track.id, how)}
         onStep={onStep}
         onGrab={onGrab}
         onStartRename={onStartRename}
@@ -508,6 +520,7 @@ function useTrackMoves(tracks: readonly TrackView[], onMove: TrackListProps["onM
 export function TrackList({
   tracks,
   shown,
+  selected,
   othersShown,
   clipsShown,
   soundMenus,
@@ -519,7 +532,7 @@ export function TrackList({
   proposed,
   sounds,
   plugins,
-  onShow,
+  onPick,
   onAdd,
   onRename,
   onDuplicate,
@@ -569,6 +582,7 @@ export function TrackList({
             onGrab={(event) => grab(index, event)}
             heard={levels.find((level) => level.track === track.id)}
             isShown={track.id === shown}
+            isSelected={selected.includes(track.id)}
             isProposed={proposed.includes(track.id)}
             isRenaming={renaming === track.id}
             several={several}
@@ -579,7 +593,7 @@ export function TrackList({
             playheadTick={playheadTick}
             sounds={sounds}
             plugins={plugins}
-            onShow={onShow}
+            onPick={onPick}
             onRename={onRename}
             onDuplicate={onDuplicate}
             onColour={onColour}

@@ -116,7 +116,7 @@ pub(crate) struct Dictation {
 struct Live {
     listening: Listening,
     recognition: Box<dyn Recognition>,
-    kept: String,
+    transcript: Transcript,
     refusals: usize,
     failure: Option<Failure>,
     told: Option<String>,
@@ -186,6 +186,21 @@ fn joined_words(kept: &str, current: Option<&str>) -> Option<String> {
     }
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Transcript {
+    kept: String,
+}
+
+impl Transcript {
+    fn task_ended(self, last: Option<&str>) -> Self {
+        Self { kept: joined_words(&self.kept, last).unwrap_or_default() }
+    }
+
+    fn words(&self, now: Option<&str>) -> Option<String> {
+        joined_words(&self.kept, now)
+    }
+}
+
 fn ending(mic: MicState, failure: Option<&Failure>) -> Option<DictationEnded> {
     if mic == MicState::Refused {
         return Some(DictationEnded::MicRefused);
@@ -198,7 +213,7 @@ fn ending(mic: MicState, failure: Option<&Failure>) -> Option<DictationEnded> {
 
 impl Live {
     fn on(listening: Listening, recognition: Box<dyn Recognition>) -> Self {
-        Self { listening, recognition, kept: String::new(), refusals: 0, failure: None, told: None }
+        Self { listening, recognition, transcript: Transcript::default(), refusals: 0, failure: None, told: None }
     }
 
     fn hear(&mut self, samples: &[f32]) {
@@ -214,7 +229,7 @@ impl Live {
                 }
                 NextTask::StartAgain { refusals } => self.refusals = refusals,
             }
-            self.kept = joined_words(&self.kept, words.as_deref()).unwrap_or_default();
+            self.transcript = std::mem::take(&mut self.transcript).task_ended(words.as_deref());
             if self.recognition.start_again() == Availability::Unavailable {
                 self.failure = Some(Failure::Unavailable);
             }
@@ -223,7 +238,7 @@ impl Live {
     }
 
     fn words(&self) -> Option<String> {
-        joined_words(&self.kept, self.recognition.words().as_deref())
+        self.transcript.words(self.recognition.words().as_deref())
     }
 }
 

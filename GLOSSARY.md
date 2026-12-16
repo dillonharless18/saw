@@ -257,6 +257,10 @@ _Avoid_: Track bounce, track export, solo render
 The extra stem an export writes when any exported track's send reaches the reverb somewhere: its send curve has a point above 0, or, with no curve, its slider is above 0: the shared reverb's return alone, fed by the send of every track exported, as if nothing were muted or soloed (a track left out of the export feeds it nothing), at the project's size and mix, with none of the dry tracks and before the master volume. It is numbered after the whole track list ("04 Reverb.wav" after three tracks, even if one is left out) and padded to the same length. The track stems and the Reverb stem played together sound like the mix before the master. With every send at 0, by its slider or held there by its curve, there is none. The code names it in `export::export_of` and renders it with `render_reverb_stem_into`, playing `Sequence::for_the_reverb`: `Project::tracks_heard_alone`, every strip's dry path silenced, before the master. A track with a plugin feeds it through its own helper, as its own stem plays through one (`render_reverb_stem_playing_through_into`).
 _Avoid_: reverb bus bounce, wet stem, FX stem
 
+**Mix file**:
+The stereo WAV of the whole song an export writes beside the stems, named "<project> Mix.wav": every exported track through its instrument, effects, fader and pan, the buses with their effects and faders, the reverb, then the master's effects, master volume and limiter, as playback sounds, with a latent master effect's delay cut so bar 1 starts the file. It is rendered at 48 kHz like the stems and padded to their length. With silent tracks left out it is the exported project as heard; with them included, every track's mute and solo are off, so an included track is heard in it as in its stem. There is none when no track is exported. The code chooses its project in `export::export_of` (`Export::mix`), and renders it with `render_to_the_end_playing_through_into`, its plugins started by `playing_the_mix_through`, one that cannot start stopping the export.
+_Avoid_: bounce, mixdown file, master file
+
 ### Chat
 
 **API key**:

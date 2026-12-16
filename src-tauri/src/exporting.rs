@@ -147,8 +147,8 @@ impl RenderedWavs {
 
 impl Drop for RenderedWavs {
     fn drop(&mut self) {
-        for stem in self.each() {
-            let _ = std::fs::remove_file(&stem.rendered);
+        for wav in self.each() {
+            let _ = std::fs::remove_file(&wav.rendered);
         }
     }
 }
@@ -232,10 +232,10 @@ fn run_export(job: ExportJob, put: impl Fn(&Path, u64, &Path) -> io::Result<()>)
     let audio = audio_at_the_render_rate(project, project_folder.as_deref());
     let rendered = rendered_wavs(folder, export, project_name, &audio.regions, helpers).map_err(failed)?;
     let longest = rendered.longest();
-    for stem in rendered.each() {
-        export_file(folder, &stem.file_name, |unfinished| put(&stem.rendered, longest - stem.frames, unfinished)).map_err(failed)?;
+    for wav in rendered.each() {
+        export_file(folder, &wav.file_name, |unfinished| put(&wav.rendered, longest - wav.frames, unfinished)).map_err(failed)?;
     }
-    let stems = rendered.each().len() - usize::from(export.mix.is_some());
+    let stems = export.stems.len() + usize::from(export.reverb.is_some());
     Ok(finished_words(exported_words(folder, project_name, stems, export.mix.is_some()), missing_audio_in_export_notice(project, &audio.missing)))
 }
 

@@ -485,7 +485,7 @@ impl PluginHelpers {
 mod tests {
     use saw_core::{Command, PluginRef, Project, Session, Sound, TimeSignature, Track, TrackId};
 
-    use super::{HelperChanges, edits_into, helper_changes, not_started_notice, stopped_notice};
+    use super::{HelperChanges, HelperStart, PLUGINS_START_WITHIN, edits_into, helper_changes, not_started_notice, playing_the_mix_through, stopped_notice};
     use crate::kept_helper::NotStarted;
 
     fn strings(instrument: Option<PluginRef>) -> Track {
@@ -572,5 +572,33 @@ mod tests {
             helper_changes(&[(TrackId(1), &tone)], &[(TrackId(1), &louder)]),
             HelperChanges { stop: Vec::new(), start: Vec::new(), restate: vec![TrackId(1)] }
         );
+    }
+
+    fn with_no_helper_to_start() -> HelperStart {
+        HelperStart {
+            program: std::path::PathBuf::from("/no/such/saw-plugin-helper"),
+            sample_rate: 48_000,
+            deadline: saw_plugin_host::Deadline::Fixed(std::time::Duration::from_secs(1)),
+            starts_within: PLUGINS_START_WITHIN,
+        }
+    }
+
+    fn named_in_the_failure(project: &Project) -> String {
+        playing_the_mix_through(project, &with_no_helper_to_start()).err().map(|error| error.to_string()).unwrap_or_default()
+    }
+
+    #[test]
+    fn the_mix_starts_every_tracks_plugin_instrument_and_effect_and_needs_none_with_no_plugin_anywhere() {
+        let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+        let piano = project.add_track_playing("Piano", Sound::Synth);
+        let strings = project.add_track_playing("Strings", Sound::Synth);
+        assert!(playing_the_mix_through(&project, &with_no_helper_to_start()).is_ok());
+        let mut session = Session::new(project);
+        session.edit(vec![Command::SetTrackInstrument { track: piano, instrument: Some(PluginRef { id: "fake:tone".to_string(), state: Vec::new() }) }]).unwrap();
+        assert!(named_in_the_failure(session.project()).contains("the plugin “fake:tone” could not start"));
+
+        session.edit(vec![Command::SetTrackInstrument { track: piano, instrument: None }]).unwrap();
+        session.edit(vec![Command::AddTrackEffect { track: strings, effect: PluginRef { id: "AULowpass".to_string(), state: Vec::new() } }]).unwrap();
+        assert!(named_in_the_failure(session.project()).contains("the plugin “AULowpass” could not start"));
     }
 }

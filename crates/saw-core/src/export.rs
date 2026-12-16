@@ -57,10 +57,11 @@ pub fn export_of(project: &Project, silent: SilentTracks) -> Export {
 
 fn mix_of(exported: &Project, silent: SilentTracks) -> Option<Project> {
     let heard = match silent {
+        _ if exported.tracks().is_empty() => return None,
         SilentTracks::LeaveOut => exported.clone(),
         SilentTracks::Include => exported.with_no_track_muted_or_soloed(),
     };
-    (!exported.tracks().is_empty()).then_some(heard)
+    Some(heard)
 }
 
 fn stems_kept(project: &Project, left_out: &[TrackId]) -> Vec<StemToWrite> {

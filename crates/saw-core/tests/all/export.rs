@@ -177,10 +177,14 @@ fn the_mix_is_named_for_the_project_made_safe() {
 }
 
 #[test]
-fn with_no_track_exported_there_is_no_mix() {
-    let (mut project, [keys, vox, bass, kit]) = keys_vox_bass_kit();
+fn a_project_with_no_tracks_has_no_mix() {
     assert_eq!(export_of(&Project::new(120.0, TimeSignature::new(4, 4)), SilentTracks::Include).mix, None);
-    for track in [keys, vox, bass, kit] {
+}
+
+#[test]
+fn with_every_track_silent_and_left_out_there_is_no_mix_but_with_them_included_there_is() {
+    let (mut project, tracks) = keys_vox_bass_kit();
+    for track in tracks {
         set(&mut project, track, TrackSetting::Muted(true));
     }
 

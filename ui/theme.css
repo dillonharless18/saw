@@ -3036,6 +3036,7 @@ button.chat-picture {
 }
 
 .mix-strip-sends {
+  --send-label-width: 34px;
   display: flex;
   flex: none;
   flex-direction: column;
@@ -3051,25 +3052,12 @@ button.chat-picture {
   align-self: stretch;
 }
 
-.mix-strip-sends .mix-send .labelled-slider {
-  flex: 1;
-  min-width: 0;
-}
-
-.mix-strip-sends .slider-label {
-  flex: none;
-  width: 34px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .mix-send .mix-send-remove {
   position: absolute;
   top: 0;
-  right: 0;
   bottom: 0;
-  width: 3ch;
+  left: 0;
+  width: var(--send-label-width);
   min-height: 0;
   padding: 0;
   border: 0;
@@ -3083,17 +3071,6 @@ button.chat-picture {
 .mix-send:hover .mix-send-remove,
 .mix-send-remove:focus-visible {
   opacity: 1;
-}
-
-.mix-send-menu {
-  flex: none;
-  width: 100%;
-  height: var(--strip-slot-height);
-  min-height: 0;
-  padding-block: 0;
-  font-size: 12px;
-  text-align: center;
-  text-align-last: center;
 }
 
 .mix-strip-out {
@@ -3242,7 +3219,8 @@ button.chat-picture {
   color: var(--text-muted);
 }
 
-.mix-strip-effects .track-effects-menu {
+.mix-strip-effects .track-effects-menu,
+.mix-send-menu {
   flex: none;
   width: 100%;
   height: var(--strip-slot-height);
@@ -3266,6 +3244,19 @@ button.chat-picture {
 
 .mix-strip-effects .slider-label {
   width: 22px;
+}
+
+.mix-strip-sends .slider-label {
+  flex: none;
+  width: var(--send-label-width);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mix-strip-sends .mix-send .labelled-slider {
+  flex: 1;
+  min-width: 0;
 }
 
 .mix-strip-sends .slider-readout,

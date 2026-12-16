@@ -704,8 +704,6 @@ impl From<NoteRef> for NoteRefDto {
     }
 }
 
-const NOTHING_SENT_TO_A_NEW_SEND: u8 = 0;
-
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 #[serde(tag = "strip", rename_all = "camelCase")]
 pub(crate) enum StripDto {
@@ -1022,6 +1020,8 @@ pub(crate) fn lyric_of(text: &str) -> Result<Lyric, String> {
 pub(crate) fn refs(notes: Vec<NoteRefDto>) -> Vec<NoteRef> {
     notes.into_iter().map(Into::into).collect()
 }
+
+const NOTHING_SENT_TO_A_NEW_SEND: u8 = 0;
 
 impl TryFrom<CommandDto> for Command {
     type Error = String;

@@ -213,7 +213,7 @@ function withSendsChanged(project: ProjectView, command: EditCommand): ProjectVi
         ...project,
         tracks: withSendsOf(project.tracks, command.of, (shown) => ({
           sends: shown.sends.filter((send) => send.busId !== command.busId),
-          busesItMaySendTo: [...shown.busesItMaySendTo, command.busId],
+          busesItMaySendTo: project.buses.map((bus) => bus.id).filter((bus) => bus === command.busId || shown.busesItMaySendTo.includes(bus)),
         })),
       };
     default:

@@ -8,8 +8,8 @@ export const SEND_NOT_REMOVED = "Could not take the send off";
 
 export interface SendActions {
   onAmount(of: EffectStrip, busId: BusId, amount: number): Promise<void>;
-  onAdd(of: EffectStrip, busId: BusId, place: number): Promise<boolean>;
-  onRemove(of: EffectStrip, busId: BusId): Promise<boolean>;
+  onAdd(of: EffectStrip, busId: BusId, place: number): Promise<void>;
+  onRemove(of: EffectStrip, busId: BusId): Promise<void>;
   onDragStart(): void;
   onDragEnd(): void;
 }
@@ -24,8 +24,12 @@ export function sendActions(slider: LiveSlider, editOrSay: EditOrSay): SendActio
         step: { type: "setSend", of, busId, amount },
         refused: SEND_NOT_CHANGED,
       }),
-    onAdd: (of, busId, place) => editOrSay({ type: "addSend", of, place, busId }, SEND_NOT_ADDED),
-    onRemove: (of, busId) => editOrSay({ type: "removeSend", of, busId }, SEND_NOT_REMOVED),
+    onAdd: async (of, busId, place) => {
+      await editOrSay({ type: "addSend", of, place, busId }, SEND_NOT_ADDED);
+    },
+    onRemove: async (of, busId) => {
+      await editOrSay({ type: "removeSend", of, busId }, SEND_NOT_REMOVED);
+    },
     onDragStart: slider.onDragStart,
     onDragEnd: slider.onDragEnd,
   };
@@ -38,13 +42,15 @@ export interface SendShown {
   setBy: ((readout: string) => string) | undefined;
 }
 
-export const busName = (buses: readonly BusView[], busId: BusId) => buses.find((bus) => bus.id === busId)?.name ?? `Bus ${busId}`;
+const busName = (buses: readonly BusView[], busId: BusId) => buses.find((bus) => bus.id === busId)?.name ?? `Bus ${busId}`;
 
-export function sendsShown(strip: string, sends: readonly SendView[], buses: readonly BusView[], tick: Tick): SendShown[] {
+export const sendNamed = (stripName: string, bus: string) => `${stripName}’s send to ${bus}`;
+
+export function sendsShown(stripName: string, sends: readonly SendView[], buses: readonly BusView[], tick: Tick): SendShown[] {
   return sends.map(({ busId, amount, curve }) => {
     const bus = busName(buses, busId);
     const now = followed(amount, curve, tick);
-    return { busId, bus, amount: now.value, setBy: now.byCurve ? curveSetsIt(`${strip}’s send to ${bus}`) : undefined };
+    return { busId, bus, amount: now.value, setBy: now.byCurve ? curveSetsIt(sendNamed(stripName, bus)) : undefined };
   });
 }
 

@@ -107,7 +107,7 @@ describe("a track strip's Sends section", () => {
     expect(bridge.commands).toEqual([]);
   });
 
-  it("takes a send off with its × button, as one edit", async () => {
+  it("takes a send off with its × button, as one edit, and shows the sends the core sends back", async () => {
     const { bridge, user } = await renderApp(mixing([sent(DELAY, 30), sent(VERB, 15)], [DRUMS]));
 
     await user.click(synth().getByRole("button", { name: "Synth: take off the send to Delay" }));
@@ -125,7 +125,7 @@ describe("a track strip's Add send menu", () => {
     expect(addMenu().value).toBe("");
   });
 
-  it("adds a send to the chosen bus last among the sends, as one edit, and the bus leaves the menu", async () => {
+  it("adds a send to the chosen bus last among the sends, as one edit, and shows the sends and buses the core sends back", async () => {
     const { bridge, user } = await renderApp(mixing([sent(DELAY, 30)], [VERB, DRUMS]));
 
     await user.selectOptions(addMenu(), "Drums");

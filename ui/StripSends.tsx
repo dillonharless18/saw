@@ -2,7 +2,7 @@ import type { BusId, BusView, EffectStrip, SendView, Tick } from "./bridge";
 import { choiceGivingKeysBack, clickGivingKeysBack } from "./givingKeysBack";
 import { MOST_SENT, NOTHING_SENT } from "./reverbSend";
 import { Slider } from "./Slider";
-import { busesToAdd, sendsShown, type SendActions, type SendShown } from "./sendActions";
+import { busesToAdd, sendNamed, sendsShown, type SendActions, type SendShown } from "./sendActions";
 
 export interface StripSendsProps {
   name: string;
@@ -17,7 +17,7 @@ export interface StripSendsProps {
 const NO_BUS_PICKED = "";
 
 const sendTitle = (name: string, bus: string) => (readout: string) =>
-  `${name}’s send to ${bus}: ${readout}, taken after its fader. Drag left or right, or Option-click to send nothing.`;
+  `${sendNamed(name, bus)}: ${readout}, taken after its fader. Drag left or right, or Option-click to send nothing.`;
 
 function addTitle(name: string, offered: number, buses: number) {
   if (buses === 0) return `There is no bus yet to send ${name} to.`;
@@ -50,7 +50,7 @@ function SendLine({ name, of, actions, send }: SendLineProps) {
         type="button"
         className="quiet mix-send-remove"
         aria-label={`${name}: take off the send to ${send.bus}`}
-        title={`Take off ${name}’s send to ${send.bus}.`}
+        title={`Take off ${sendNamed(name, send.bus)}.`}
         onClick={clickGivingKeysBack(() => void actions.onRemove(of, send.busId))}
       >
         ×

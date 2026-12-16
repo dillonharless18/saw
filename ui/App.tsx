@@ -50,6 +50,7 @@ import { useBusVolumes, useTrackVolumes } from "./useVolumesInTurn";
 import { BUS_NOT_CHANGED, busActions as busActionsOf } from "./busActions";
 import { masterSlider } from "./masterSlider";
 import { followed } from "./automation";
+import { inputZoneHasControls, recordsVoice, snapsAHumToTheKey, takesARecordInput } from "./toolbar/recordInputs";
 import { reverbSliders } from "./reverbSliders";
 import { useLiveSlider } from "./useLiveSlider";
 import { PaneDivider } from "./PaneDivider";
@@ -60,7 +61,7 @@ import { NOTHING_SPENT, spentAfter, type CallUsage, type Spent } from "./model/u
 import { SoundSettingsWindow } from "./SoundSettingsWindow";
 import { trackSliders } from "./trackSliders";
 import { sendActions } from "./sendActions";
-import { firstNotShowing, neighbourAfter, showTrack, trackOf, trackToShowAfter, type TrackToShow } from "./tracks";
+import { firstNotShowing, neighbourAfter, showTrack, trackToShowAfter, type TrackToShow } from "./tracks";
 import { useLiveNotesOn } from "./useLiveNotes";
 import { useSoundWindow } from "./useSoundWindow";
 import { askingFirst, commandStep, inTurn, keptTheProposal } from "./handStep";
@@ -170,7 +171,6 @@ import {
   NO_MASTER_SIDES,
   type Bridge,
   type ClipId,
-  isAudioTrack,
   isBringBackRefused,
   NOTHING_SELECTED,
   type Selected,
@@ -232,15 +232,6 @@ export interface AppProps {
 
 const STOPPED: TransportView = { playing: false, recording: false, countInBeat: null };
 
-const takesARecordInput = (whole: ProjectView, shownTrack: TrackId | null) => {
-  const showing = trackOf(whole, shownTrack);
-  return showing !== undefined && !isAudioTrack(showing);
-};
-
-const recordsVoice = (whole: ProjectView, shownTrack: TrackId | null) => whole.recordInput === "voice" && takesARecordInput(whole, shownTrack);
-
-const snapsAHumToTheKey = (whole: ProjectView, onDrumTrack: boolean) => whole.recordInput === "voice" && !onDrumTrack;
-
 function RecordInputControls({
   bridge,
   whole,
@@ -266,10 +257,6 @@ function RecordInputControls({
     </>
   );
 }
-
-const inputZoneHasControls = (whole: ProjectView, shownTrack: TrackId | null, onDrumTrack: boolean, onToolbar: (item: ToolbarItem) => boolean) =>
-  onToolbar("record_snap") ||
-  (takesARecordInput(whole, shownTrack) && (onToolbar("record_input") || (onToolbar("key_snap") && snapsAHumToTheKey(whole, onDrumTrack))));
 
 const isTextEntry = (target: EventTarget) => target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement;
 

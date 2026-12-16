@@ -432,16 +432,16 @@ impl Track {
 
 impl Project {
     pub fn curve(&self, of: Automated) -> Option<&Curve> {
-        match of.track() {
-            None => Some(&self.master_volume_curve),
-            Some(track) => self.track_with(track)?.curve_for(of),
+        match of {
+            Automated::MasterVolume => Some(&self.master_volume_curve),
+            Automated::Volume(track) | Automated::Pan(track) | Automated::ReverbSend(track) => self.track_with(track)?.curve_for(of),
         }
     }
 
     fn curve_mut(&mut self, of: Automated) -> Result<&mut Curve, CommandError> {
-        match of.track() {
-            None => Ok(&mut self.master_volume_curve),
-            Some(track) => self
+        match of {
+            Automated::MasterVolume => Ok(&mut self.master_volume_curve),
+            Automated::Volume(track) | Automated::Pan(track) | Automated::ReverbSend(track) => self
                 .tracks
                 .iter_mut()
                 .find(|t| t.id == track)

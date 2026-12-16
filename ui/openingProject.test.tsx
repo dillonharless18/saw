@@ -5,10 +5,11 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import type { NamedProject } from "./bridge";
 import { createFakeBridge } from "./testing/fakeBridge";
-import { shownName } from "./testing/projectTitle";
 import { renderLoaded } from "./testing/renderLoaded";
-import { project } from "./testing/rollFixture";
-import { createScriptedProvider } from "./testing/scriptedProvider";
+import { click, onLow, project } from "./testing/rollFixture";
+import { createScriptedProvider, says } from "./testing/scriptedProvider";
+import { answerUnsavedPrompt, unsavedPrompt } from "./testing/unsavedPrompt";
+import { shownName, untilShownAsEdited } from "./testing/projectTitle";
 import { STILL_OPENING_AFTER_MS } from "./useOpeningNotice";
 
 afterEach(() => {
@@ -69,6 +70,27 @@ describe("opening a project whose plugins take a while", () => {
     await user.keyboard(OPEN);
     await act(async () => {});
 
+    expect(bridge.openCalls).toBe(1);
+  });
+
+  it("does nothing on a second open while the first is still opening, though the project left had unsaved changes", async () => {
+    const bridge = createFakeBridge(project);
+    await renderLoaded(<App bridge={bridge} createProvider={() => createScriptedProvider(says("Two notes."))} />);
+    const user = userEvent.setup({ delay: null });
+    await click(screen.getByLabelText("Piano roll"), onLow);
+    await user.type(screen.getByLabelText("Ask Claude"), "what is here?{Enter}");
+    await screen.findByText("Two notes.");
+    await untilShownAsEdited();
+    bridge.pickedInOpenPanel = dembow;
+    bridge.holdOpen = true;
+    await user.keyboard(OPEN);
+    await answerUnsavedPrompt(user, "Don't Save");
+    await waitFor(() => expect(bridge.openCalls).toBe(1));
+
+    await user.keyboard(OPEN);
+    await act(async () => {});
+
+    expect(unsavedPrompt()).toBeNull();
     expect(bridge.openCalls).toBe(1);
   });
 

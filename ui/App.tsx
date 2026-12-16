@@ -630,6 +630,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
   );
 
   const open = useCallback(() => {
+    if (projectWorkUnderWay.current) return;
     if (claudeBusy) return sayClaudeIsAnswering();
     leave("open");
   }, [claudeBusy, leave]);

@@ -30,13 +30,11 @@ export function newProjectBlockedBecause(opening: boolean, claudeBusy: boolean):
 const STILL_STARTING_A_PLUGIN =
   "Still starting a plugin. If it showed a window of its own, such as an update prompt, it may be waiting for your answer there.";
 
-const pluginsLeftToStart = ({ started, of }: ProjectOpening) => of - started > 0;
-
 export function openingWords(opening: ProjectOpening, longWhile: boolean): string {
   const named = `Opening “${opening.name}”…`;
   if (opening.of === 0) return named;
   const counted = `${named} starting plugins, ${opening.started} of ${opening.of}.`;
-  return longWhile && pluginsLeftToStart(opening) ? `${counted} ${STILL_STARTING_A_PLUGIN}` : counted;
+  return longWhile && opening.started < opening.of ? `${counted} ${STILL_STARTING_A_PLUGIN}` : counted;
 }
 
 export const windowTitle = (name: string, unsaved: boolean) => (unsaved ? `${name} — Edited` : name);

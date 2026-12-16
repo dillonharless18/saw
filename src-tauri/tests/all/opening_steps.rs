@@ -1,5 +1,5 @@
 use saw_core::{PluginRef, StripKey, TrackId};
-use saw_lib::helper_starts::{OpeningStep, Starts, Wanted};
+use saw_lib::helper_starts::{PluginsStarted, Starts, Wanted};
 use saw_lib::plugin_helpers::{HelperStart, StartsWithin};
 use saw_plugin_host::Deadline;
 
@@ -18,7 +18,7 @@ fn fake_helpers() -> HelperStart {
     }
 }
 
-fn steps_told(wanted: Vec<Wanted>) -> Vec<OpeningStep> {
+fn steps_told(wanted: Vec<Wanted>) -> Vec<PluginsStarted> {
     let start = fake_helpers();
     let mut told = Vec::new();
     let _what_started_is_not_needed_here = Starts::new(start.clone(), start.starting(), wanted).started_telling(|step| told.push(step));
@@ -32,12 +32,12 @@ fn each_plugin_started_is_told_from_none_of_them_counting_each_effect_of_a_chain
         Wanted::Effects(StripKey::Master, vec![plugin(FAKE_QUIETER), plugin(FAKE_QUIETER)]),
     ]);
 
-    assert_eq!(told, vec![OpeningStep { started: 0, of: 3 }, OpeningStep { started: 1, of: 3 }, OpeningStep { started: 3, of: 3 }]);
+    assert_eq!(told, vec![PluginsStarted { started: 0, of: 3 }, PluginsStarted { started: 1, of: 3 }, PluginsStarted { started: 3, of: 3 }]);
 }
 
 #[test]
 fn a_plugin_that_cannot_start_is_still_a_step() {
     let told = steps_told(vec![Wanted::Instrument(TrackId(1), plugin("fake:not-a-plugin")), Wanted::Instrument(TrackId(2), plugin(FAKE_TONE))]);
 
-    assert_eq!(told, vec![OpeningStep { started: 0, of: 2 }, OpeningStep { started: 1, of: 2 }, OpeningStep { started: 2, of: 2 }]);
+    assert_eq!(told, vec![PluginsStarted { started: 0, of: 2 }, PluginsStarted { started: 1, of: 2 }, PluginsStarted { started: 2, of: 2 }]);
 }

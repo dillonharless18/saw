@@ -189,7 +189,7 @@ fn replace_session_telling(
     replacement: Session,
     folder: Option<PathBuf>,
     audio: AudioPool,
-    on_step: impl FnMut(helper_starts::OpeningStep),
+    on_step: impl FnMut(helper_starts::PluginsStarted),
 ) -> Result<ProjectView, String> {
     let (view, starts) = {
         let mut session = session_taken_now(&state.session)?;

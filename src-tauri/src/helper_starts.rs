@@ -2,7 +2,6 @@ use std::io;
 
 use saw_core::{PluginRef, Project, StripKey, TrackId};
 use saw_plugin_host::link::Helper;
-use serde::Serialize;
 
 use crate::effect_helpers::{EffectBegun, chain_started, effects_of};
 use crate::plugin_helper::InAHelper;
@@ -90,18 +89,18 @@ impl Starts {
         self.started_telling(|_| {})
     }
 
-    pub fn started_telling(self, mut on_step: impl FnMut(OpeningStep)) -> Started {
+    pub fn started_telling(self, mut on_step: impl FnMut(PluginsStarted)) -> Started {
         let Starts { start, starting, wanted } = self;
         let of = wanted.iter().map(Wanted::plugins).sum();
         let mut started = 0;
-        on_step(OpeningStep { started, of });
+        on_step(PluginsStarted { started, of });
         Started(
             wanted
                 .into_iter()
                 .map(|wanted| {
                     started += wanted.plugins();
                     let begun = wanted.begun(&start, starting);
-                    on_step(OpeningStep { started, of });
+                    on_step(PluginsStarted { started, of });
                     begun
                 })
                 .collect(),
@@ -109,8 +108,8 @@ impl Starts {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-pub struct OpeningStep {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PluginsStarted {
     pub started: usize,
     pub of: usize,
 }

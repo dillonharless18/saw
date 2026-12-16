@@ -359,7 +359,7 @@ describe("what Claude can do to the project", () => {
     expect(TOOLS_OFFERED_IN_ORDER.join(" ")).not.toMatch(/brain|model|effort/);
   });
 
-    it("is offered tools that, taken together, are within what Anthropic's API will compile", async () => {
+  it("is offered tools that, taken together, are within what Anthropic's API will compile", async () => {
     const MOST_STRICT_TOOLS = 20;
     const MOST_FIELDS_OF_MORE_THAN_ONE_TYPE = 16;
     const MOST_STRICT_GRAMMAR_CHARACTERS = 3_000;

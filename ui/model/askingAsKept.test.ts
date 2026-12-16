@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { claudeAskingAsKept } from "./askingAsKept";
-import { TODAYS_BRAIN, type Brain } from "./brain";
+import { BRAIN_AS_BUILT, type Brain } from "./brain";
 import { TEXT_REPLY } from "./fixtures/claudeStreams";
 import { ModelError, type ModelEvent, type ModelRequest } from "./provider";
 
@@ -35,7 +35,7 @@ async function ask(events: AsyncIterable<ModelEvent>) {
 
 describe("asking with the model and effort kept in Settings", () => {
   it("sends today's request byte for byte with nothing chosen", async () => {
-    const { provider, sent } = askingWith(keeping(TODAYS_BRAIN));
+    const { provider, sent } = askingWith(keeping(BRAIN_AS_BUILT));
     await ask(provider.streamTurn(REQUEST));
 
     expect(sent[0].rawBody).toBe(CLAUDES_REQUEST_BEFORE_PROFILES);
@@ -60,7 +60,7 @@ describe("asking with the model and effort kept in Settings", () => {
   });
 
   it("reads the setting again for each call, so a change is heard by the next ask", async () => {
-    let kept: Brain = TODAYS_BRAIN;
+    let kept: Brain = BRAIN_AS_BUILT;
     const { provider, sent } = askingWith({ brain: async () => kept });
 
     await ask(provider.streamTurn(REQUEST));

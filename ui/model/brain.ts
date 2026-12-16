@@ -13,7 +13,7 @@ export interface Brain {
   readonly effort: Effort;
 }
 
-export const TODAYS_BRAIN: Brain = { provider: "anthropic", model: CLAUDE_OPUS_5_5, effort: "medium" };
+export const BRAIN_AS_BUILT: Brain = { provider: "anthropic", model: CLAUDE_OPUS_5_5, effort: "medium" };
 
 const FALLS_BACK: Record<ClaudeModel, boolean> = {
   [CLAUDE_OPUS_5_5]: true,
@@ -27,5 +27,5 @@ export const profileOf = ({ model, effort }: Brain): ProviderProfile => ({
   ...CLAUDE_PROFILE,
   model,
   effort,
-  ...(!FALLS_BACK[model] && WITHOUT_FALLBACKS),
+  ...(FALLS_BACK[model] ? {} : WITHOUT_FALLBACKS),
 });

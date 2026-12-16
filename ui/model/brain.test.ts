@@ -1,15 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { TODAYS_BRAIN, profileOf, type Brain } from "./brain";
+import { BRAIN_AS_BUILT, profileOf, type Brain } from "./brain";
 import { CLAUDE_HAIKU_5_5, CLAUDE_SONNET_5_5 } from "./claudeModels";
 import { CLAUDE_PROFILE } from "./providerProfile";
 
-const brain = (some: Partial<Brain>): Brain => ({ ...TODAYS_BRAIN, ...some });
+const brain = (some: Partial<Brain>): Brain => ({ ...BRAIN_AS_BUILT, ...some });
 
 describe("the profile a chosen model and effort ask with", () => {
   it("is Claude's profile as it was before the choice, with nothing chosen", () => {
-    expect(TODAYS_BRAIN).toEqual({ provider: "anthropic", model: "claude-opus-5-5", effort: "medium" });
-    expect(profileOf(TODAYS_BRAIN)).toEqual(CLAUDE_PROFILE);
+    expect(BRAIN_AS_BUILT).toEqual({ provider: "anthropic", model: "claude-opus-5-5", effort: "medium" });
+    expect(profileOf(BRAIN_AS_BUILT)).toEqual(CLAUDE_PROFILE);
   });
 
   it.each(["low", "high"] as const)("changes only the effort for effort %s", (effort) => {

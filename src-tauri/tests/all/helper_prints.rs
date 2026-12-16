@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::process::Stdio;
 
 use saw_core::Note;
-use saw_engine::{Instrument, NoteEvent, Stereo};
+use saw_engine::{AT_THE_RUNS_START, Instrument, NoteEvent, Stereo};
 use saw_plugin_host::fake::{CHATTY_SAYS_AS_IT_LOADS, CHATTY_SAYS_AS_IT_RENDERS};
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Reply, Request};
@@ -28,8 +28,8 @@ fn a_plugin_that_prints_to_stdout_as_it_loads_loads_in_the_helper_and_plays_as_t
 fn a_plugin_that_prints_on_every_block_it_renders_keeps_playing_and_the_helpers_replies_stay_whole() {
     let (mut helper, mut instrument) = in_a_helper(FAKE_CHATTY);
     let mut reference = the_fake_tone_in_this_process();
-    instrument.hear(NoteEvent::On { pitch: A4, velocity: LOUD });
-    reference.hear(NoteEvent::On { pitch: A4, velocity: LOUD });
+    instrument.hear(AT_THE_RUNS_START, NoteEvent::On { pitch: A4, velocity: LOUD });
+    reference.hear(AT_THE_RUNS_START, NoteEvent::On { pitch: A4, velocity: LOUD });
     let (mut through_the_helper, mut in_this_process) = ([Stereo::SILENCE; BLOCK_FRAMES], [Stereo::SILENCE; BLOCK_FRAMES]);
 
     for _ in 0..MANY_BLOCKS {

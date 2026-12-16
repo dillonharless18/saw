@@ -26,9 +26,9 @@ in every callback (bug 134).
   instruments do; an effect on an instrument's own track still waits
   for that instrument.
 - **The engine's run ends where the first instrument run begun in it
-  ends** (bug 151). Instrument runs end at every note start or end, at
-  cycle changes and at the callback's end, so the engine's next run
-  begins with the instrument's next run, and no instrument begins a
+  ends** (bug 151). Instrument runs end at a loop's end and at the
+  callback's end (before ADR 73, also at every note start or end), so
+  the engine's next run begins with the instrument's next run, and no instrument begins a
   second run inside the engine's run. A helper renders one run at a
   time, so an instrument's next run cannot be told before its last is
   collected; ending the engine's run there lets the effects be told
@@ -53,12 +53,13 @@ in every callback (bug 134).
 - A heavy plugin effect keeps sounding beside a heavy plugin
   instrument on another track, as far as the Mac has cores for both
   helpers.
-- A callback with a note boundary, or with more than eight plugin
-  instruments, is worked as several shorter engine runs, so each
+- A callback with a loop's end in it (before ADR 73, any note
+  boundary), or with more than eight plugin instruments, is worked as several shorter engine runs, so each
   effect is told and asked more than once in it. A plugin takes any run
   up to the largest block. Many plugin instruments whose notes start on
   different frames cut a callback into as many engine runs, each a
-  round trip to every plugin effect's helper; no real-time test covers
-  more than one instrument yet (bug 185).
+  round trip to every plugin effect's helper. Since ADR 73 an instrument
+  hears each note at its frame inside one run, so notes no longer cut
+  its runs (bug 185).
 - An owed sample is added after the rest of its frame, so the mix can
   differ from before in the last bits of a float.

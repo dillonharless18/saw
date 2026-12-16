@@ -41,7 +41,7 @@ fn named_from<'a>(found: &'a [Found]) -> impl Fn(&'a Track) -> Option<(&'a str, 
 struct Silent;
 
 impl Instrument for Silent {
-    fn hear(&mut self, _event: NoteEvent) {}
+    fn hear(&mut self, _at: usize, _event: NoteEvent) {}
 
     fn process(&mut self, out: &mut [Stereo]) {
         out.fill(Stereo::SILENCE);

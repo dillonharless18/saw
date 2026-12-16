@@ -5,7 +5,7 @@ use std::time::Duration;
 use saw_core::{Clip, Note, Project, Sound, TimeSignature, TrackId};
 use saw_engine::{Instrument, NoteEvent, RENDER_SAMPLE_RATE, Sequence, Stereo, create_engine};
 use saw_lib::helper_bundle::bundled_in_place_of_older_bundles;
-use saw_lib::plugin_helper::{InAHelper, at_the_runs_start, started_in_a_helper};
+use saw_lib::plugin_helper::{InAHelper, at_its_frame, started_in_a_helper};
 use saw_plugin_host::link::{Asker, Helper};
 use saw_plugin_host::{Deadline, Frame, Host, NoteAt, Reply, Request, Setup, fake};
 
@@ -63,8 +63,8 @@ pub fn the_fake_tone_in_this_process() -> InThisProcess {
 }
 
 impl Instrument for InThisProcess {
-    fn hear(&mut self, event: NoteEvent) {
-        self.heard.push(at_the_runs_start(event));
+    fn hear(&mut self, at: usize, event: NoteEvent) {
+        self.heard.push(at_its_frame(at, event));
     }
 
     fn process(&mut self, out: &mut [Stereo]) {

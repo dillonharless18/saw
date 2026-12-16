@@ -2,7 +2,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use saw_core::{Clip, Note, Sound};
-use saw_engine::{Instrument, NoteEvent, Stereo};
+use saw_engine::{AT_THE_RUNS_START, Instrument, NoteEvent, Stereo};
 use saw_lib::plugin_helper::InAHelper;
 use saw_plugin_host::Deadline;
 use saw_plugin_host::fake::LATE_FIRST_RENDER_TAKES;
@@ -35,7 +35,7 @@ fn sounds_once_the_helper_keeps_up(instrument: &mut InAHelper, block: &mut [Ster
 fn a_missed_deadline_silences_the_plugin_until_it_catches_up_and_is_waited_for_once() {
     let (_helper, mut instrument) = in_a_helper_with(A_LATE_PLUGIN, Deadline::Fixed(DEADLINE));
     let mut block = [Stereo::SILENCE; BLOCK_FRAMES];
-    instrument.hear(NoteEvent::On { pitch: A4, velocity: LOUD });
+    instrument.hear(AT_THE_RUNS_START, NoteEvent::On { pitch: A4, velocity: LOUD });
 
     let waited = timed(|| instrument.process(&mut block));
     assert!(waited >= DEADLINE && waited < LATE_FIRST_RENDER_TAKES, "waited {waited:?}");
@@ -53,7 +53,7 @@ fn notes_heard_while_the_helper_is_late_reach_it_with_the_next_slice() {
     let (_helper, mut instrument) = in_a_helper_with(A_LATE_PLUGIN, Deadline::Fixed(DEADLINE));
     let mut block = [Stereo::SILENCE; BLOCK_FRAMES];
     instrument.process(&mut block);
-    instrument.hear(NoteEvent::On { pitch: C5, velocity: LOUD });
+    instrument.hear(AT_THE_RUNS_START, NoteEvent::On { pitch: C5, velocity: LOUD });
     instrument.process(&mut block);
 
     assert!(sounds_once_the_helper_keeps_up(&mut instrument, &mut block));

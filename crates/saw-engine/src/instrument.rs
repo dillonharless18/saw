@@ -12,6 +12,7 @@ pub const MOST_FRAMES_A_BLOCK: usize = 512;
 const PEDAL_LET_GO: Control = Control { controller: SUSTAIN_PEDAL, value: 0 };
 const PITCHES: usize = 128;
 const HEARD_AFTER_A_RUN: usize = 2 * PITCHES;
+pub const AT_THE_RUNS_START: usize = 0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoteEvent {
@@ -27,7 +28,7 @@ impl From<Control> for NoteEvent {
 }
 
 pub trait Instrument: Send {
-    fn hear(&mut self, event: NoteEvent);
+    fn hear(&mut self, at: usize, event: NoteEvent);
     fn told(&mut self, _now: Transport) {}
     fn will_process(&mut self, _frames: usize) {}
     fn process(&mut self, out: &mut [Stereo]);
@@ -45,6 +46,8 @@ struct Sine {
 pub struct SinePerNote {
     sines: [Option<Sine>; PITCHES],
     sample_rate: f32,
+    heard_in_the_run: [(usize, NoteEvent); HEARD_AFTER_A_RUN],
+    heard_in_the_run_count: usize,
 }
 
 const A4_HZ: f32 = 440.0;
@@ -55,7 +58,7 @@ const MOST_VELOCITY: f32 = 127.0;
 
 impl SinePerNote {
     pub fn new(sample_rate: u32) -> Self {
-        Self { sines: [None; PITCHES], sample_rate: sample_rate as f32 }
+        Self { sines: [None; PITCHES], sample_rate: sample_rate as f32, heard_in_the_run: [(0, NoteEvent::Off { pitch: 0 }); HEARD_AFTER_A_RUN], heard_in_the_run_count: 0 }
     }
 
     pub fn sounding(&self) -> usize {
@@ -67,18 +70,7 @@ impl SinePerNote {
         Sine { phase: 0.0, step: hz / self.sample_rate, gain: LOUDEST_SINE * f32::from(velocity) / MOST_VELOCITY }
     }
 
-    fn next_sample(&mut self) -> f32 {
-        let mut sum = 0.0;
-        for sine in self.sines.iter_mut().flatten() {
-            sum += (sine.phase * TAU).sin() * sine.gain;
-            sine.phase = (sine.phase + sine.step).fract();
-        }
-        sum
-    }
-}
-
-impl Instrument for SinePerNote {
-    fn hear(&mut self, event: NoteEvent) {
+    fn takes(&mut self, event: NoteEvent) {
         match event {
             NoteEvent::On { pitch, velocity } => {
                 let sine = self.sine_of(pitch, velocity);
@@ -95,14 +87,42 @@ impl Instrument for SinePerNote {
         }
     }
 
+    fn next_sample(&mut self) -> f32 {
+        let mut sum = 0.0;
+        for sine in self.sines.iter_mut().flatten() {
+            sum += (sine.phase * TAU).sin() * sine.gain;
+            sine.phase = (sine.phase + sine.step).fract();
+        }
+        sum
+    }
+}
+
+impl Instrument for SinePerNote {
+    fn hear(&mut self, at: usize, event: NoteEvent) {
+        match self.heard_in_the_run.get_mut(self.heard_in_the_run_count).filter(|_| at > 0 || self.heard_in_the_run_count > 0) {
+            Some(in_the_run) => {
+                *in_the_run = (at, event);
+                self.heard_in_the_run_count += 1;
+            }
+            None => self.takes(event),
+        }
+    }
+
     fn process(&mut self, out: &mut [Stereo]) {
-        for frame in out {
+        let heard = self.heard_in_the_run;
+        let mut taken = heard[..std::mem::take(&mut self.heard_in_the_run_count)].iter().peekable();
+        for (at, frame) in out.iter_mut().enumerate() {
+            while let Some((_, event)) = taken.next_if(|(heard_at, _)| *heard_at <= at) {
+                self.takes(*event);
+            }
             *frame = Stereo::centred(self.next_sample());
         }
+        taken.for_each(|(_, event)| self.takes(*event));
     }
 
     fn reset(&mut self) {
         self.sines = [None; PITCHES];
+        self.heard_in_the_run_count = 0;
     }
 
     fn latency_frames(&self) -> u32 {
@@ -208,15 +228,15 @@ impl PlayedThrough {
         let Some(live) = self.live.get_mut(usize::from(pitch)) else { return };
         self.route = route;
         if std::mem::replace(live, true) {
-            self.hears(NoteEvent::Off { pitch });
+            self.hears(AT_THE_RUNS_START, NoteEvent::Off { pitch });
         }
-        self.hears(NoteEvent::On { pitch, velocity });
+        self.hears(AT_THE_RUNS_START, NoteEvent::On { pitch, velocity });
     }
 
     pub fn live_off(&mut self, pitch: u8) {
         let Some(live) = self.live.get_mut(usize::from(pitch)) else { return };
         if std::mem::replace(live, false) {
-            self.hears(NoteEvent::Off { pitch });
+            self.hears(AT_THE_RUNS_START, NoteEvent::Off { pitch });
         }
     }
 
@@ -224,13 +244,13 @@ impl PlayedThrough {
         if let Some(pedal) = control.pedal() {
             self.pedal_down = pedal == Pedal::Down;
         }
-        self.hears(NoteEvent::from(control));
+        self.hears(AT_THE_RUNS_START, NoteEvent::from(control));
     }
 
     pub fn let_go_of_every_live_note(&mut self) {
         for (pitch, place) in (0..PITCHES).filter_map(|place| Some((u8::try_from(place).ok()?, place))) {
             if std::mem::replace(&mut self.live[place], false) {
-                self.hears(NoteEvent::Off { pitch });
+                self.hears(AT_THE_RUNS_START, NoteEvent::Off { pitch });
             }
         }
         if self.pedal_down {
@@ -239,15 +259,19 @@ impl PlayedThrough {
     }
 
     pub fn note_on(&mut self, key: NoteKey, velocity: u8, heard_until: u64, route: Route) {
+        self.note_on_at(AT_THE_RUNS_START, key, velocity, heard_until, route);
+    }
+
+    fn note_on_at(&mut self, at: usize, key: NoteKey, velocity: u8, heard_until: u64, route: Route) {
         let Some(held) = self.held.get_mut(usize::from(key.pitch)) else { return };
         if held.is_some_and(|held| held.key == key) {
             return;
         }
         if held.replace(HeldNote { key, heard_until }).is_some() {
-            self.hears(NoteEvent::Off { pitch: key.pitch });
+            self.hears(at, NoteEvent::Off { pitch: key.pitch });
         }
         self.route = route;
-        self.hears(NoteEvent::On { pitch: key.pitch, velocity });
+        self.hears(at, NoteEvent::On { pitch: key.pitch, velocity });
     }
 
     pub fn ends_held(&self) -> impl Iterator<Item = u64> + '_ {
@@ -255,7 +279,7 @@ impl PlayedThrough {
     }
 
     pub fn let_go_of_every_note(&mut self) {
-        self.let_go_where(|_| true);
+        self.let_go_where(AT_THE_RUNS_START, |_| true);
     }
 
     pub fn keep(&mut self, heard_until_of: impl Fn(NoteKey) -> Option<u64>, rerouted: impl Fn(Route, u32) -> Route) {
@@ -264,7 +288,7 @@ impl PlayedThrough {
             let Some(note) = self.held[place] else { continue };
             self.held[place] = heard_until_of(note.key).map(|heard_until| HeldNote { heard_until, ..note });
             if self.held[place].is_none() {
-                self.hears(NoteEvent::Off { pitch: note.key.pitch });
+                self.hears(AT_THE_RUNS_START, NoteEvent::Off { pitch: note.key.pitch });
             }
         }
     }
@@ -277,23 +301,25 @@ impl PlayedThrough {
         self.next == self.run
     }
 
-    pub fn let_go_of_the_notes_ended_by(&mut self, position: u64) {
-        self.let_go_where(|held| held.heard_until <= position);
-    }
-
     pub fn play_a_run_of(&mut self, notes: &[SequenceNote], now: Transport, cycle: Cycle, frames_left: usize) {
         let position = now.frame;
-        self.hear_the_notes_reached_at(notes, cycle.heard_ahead(position, self.lead()));
-        let frames = frames_of_the_next_run(position, frames_left, self.next_changes(notes).chain(cycle.next_change_after(position)));
+        self.render_the_run_begun();
+        let frames = frames_of_the_next_run(position, frames_left, cycle.next_change_after(position));
+        let mut at = 0;
+        while at < frames {
+            let reached = position + at as u64;
+            self.hear_the_notes_reached_at(notes, cycle.heard_ahead(reached, self.lead()), at);
+            at += frames_of_the_next_run(reached, frames - at, self.next_changes(notes));
+        }
         let lead = i64::try_from(self.lead()).unwrap_or(i64::MAX);
         self.begin_a_run(frames, now.moved_by(lead));
     }
 
-    fn hear_the_notes_reached_at(&mut self, notes: &[SequenceNote], heard_ahead: u64) {
-        self.let_go_of_the_notes_ended_by(heard_ahead);
+    fn hear_the_notes_reached_at(&mut self, notes: &[SequenceNote], heard_ahead: u64, at: usize) {
+        self.let_go_where(at, |held| held.heard_until <= heard_ahead);
         while let Some(note) = notes.get(self.next_note).copied().filter(|note| note.start_frame <= heard_ahead) {
             if note.key.track == self.track && note.heard_until > note.start_frame {
-                self.note_on(note.key, note.velocity, note.heard_until, Route::Track(note.level_slot));
+                self.note_on_at(at, note.key, note.velocity, note.heard_until, Route::Track(note.level_slot));
             }
             self.next_note += 1;
         }
@@ -318,7 +344,7 @@ impl PlayedThrough {
             self.instrument.process(&mut self.rendered[..self.run]);
         }
         for event in &self.heard_after_the_run[..std::mem::take(&mut self.heard_after_the_run_count)] {
-            self.instrument.hear(*event);
+            self.instrument.hear(AT_THE_RUNS_START, *event);
         }
     }
 
@@ -337,7 +363,7 @@ impl PlayedThrough {
         self.rendered.get(at).copied().unwrap_or(Stereo::SILENCE)
     }
 
-    fn hears(&mut self, event: NoteEvent) {
+    fn hears(&mut self, at: usize, event: NoteEvent) {
         match self.heard_after_the_run.get_mut(self.heard_after_the_run_count).filter(|_| self.unrendered) {
             Some(after_the_run) => {
                 *after_the_run = event;
@@ -345,16 +371,16 @@ impl PlayedThrough {
             }
             None => {
                 self.render_the_run_begun();
-                self.instrument.hear(event);
+                self.instrument.hear(at, event);
             }
         }
     }
 
-    fn let_go_where(&mut self, ended: impl Fn(&HeldNote) -> bool) {
+    fn let_go_where(&mut self, at: usize, ended: impl Fn(&HeldNote) -> bool) {
         for place in 0..PITCHES {
             if let Some(note) = self.held[place].filter(|note| ended(note)) {
                 self.held[place] = None;
-                self.hears(NoteEvent::Off { pitch: note.key.pitch });
+                self.hears(at, NoteEvent::Off { pitch: note.key.pitch });
             }
         }
     }
@@ -371,8 +397,8 @@ mod tests {
 
     fn played_in_blocks(sizes: &[usize]) -> Vec<Stereo> {
         let mut sines = SinePerNote::new(SAMPLE_RATE);
-        sines.hear(NoteEvent::On { pitch: A4, velocity: LOUD });
-        sines.hear(NoteEvent::On { pitch: C5, velocity: LOUD / 2 });
+        sines.hear(AT_THE_RUNS_START, NoteEvent::On { pitch: A4, velocity: LOUD });
+        sines.hear(AT_THE_RUNS_START, NoteEvent::On { pitch: C5, velocity: LOUD / 2 });
         let mut out = vec![Stereo::SILENCE; sizes.iter().sum()];
         let mut from = 0;
         for size in sizes {
@@ -390,7 +416,7 @@ mod tests {
     #[test]
     fn the_test_instrument_sounds_a_sine_at_each_notes_pitch_and_velocity_until_its_note_off() {
         let mut sines = SinePerNote::new(SAMPLE_RATE);
-        sines.hear(NoteEvent::On { pitch: A4, velocity: LOUD });
+        sines.hear(AT_THE_RUNS_START, NoteEvent::On { pitch: A4, velocity: LOUD });
         let mut out = [Stereo::SILENCE; 200];
         sines.process(&mut out);
         let peak = out.iter().fold(0.0f32, |peak, frame| peak.max(frame.left.abs()));
@@ -398,30 +424,44 @@ mod tests {
         let crossings = out.windows(2).filter(|pair| pair[0].left < 0.0 && pair[1].left >= 0.0).count();
         assert_eq!(crossings, 1, "200 frames at 48 kHz hold one rising crossing of 440 Hz");
         assert!(out.iter().all(|frame| frame.left == frame.right));
-        sines.hear(NoteEvent::Off { pitch: A4 });
+        sines.hear(AT_THE_RUNS_START, NoteEvent::Off { pitch: A4 });
         sines.process(&mut out);
         assert!(out.iter().all(|frame| *frame == Stereo::SILENCE));
     }
 
     #[test]
+    fn the_test_instrument_plays_a_note_heard_some_frames_into_a_run_from_that_frame_and_lets_it_go_at_its_frame() {
+        let mut sines = SinePerNote::new(SAMPLE_RATE);
+        sines.hear(100, NoteEvent::On { pitch: A4, velocity: LOUD });
+        sines.hear(150, NoteEvent::Off { pitch: A4 });
+        let mut out = [Stereo::SILENCE; 200];
+
+        sines.process(&mut out);
+
+        let sounding: Vec<usize> = out.iter().enumerate().filter(|(_, frame)| **frame != Stereo::SILENCE).map(|(at, _)| at).collect();
+        assert_eq!(sounding.first(), Some(&101), "a sine starts at zero on its first frame");
+        assert_eq!(sounding.last(), Some(&149));
+    }
+
+    #[test]
     fn the_test_instrument_sounds_no_pitch_past_midis_highest() {
         let mut sines = SinePerNote::new(SAMPLE_RATE);
-        sines.hear(NoteEvent::On { pitch: 128, velocity: LOUD });
-        sines.hear(NoteEvent::On { pitch: u8::MAX, velocity: LOUD });
+        sines.hear(AT_THE_RUNS_START, NoteEvent::On { pitch: 128, velocity: LOUD });
+        sines.hear(AT_THE_RUNS_START, NoteEvent::On { pitch: u8::MAX, velocity: LOUD });
         assert_eq!(sines.sounding(), 0);
     }
 
     #[test]
     fn the_test_instrument_is_silent_after_a_reset() {
         let mut sines = SinePerNote::new(SAMPLE_RATE);
-        sines.hear(NoteEvent::On { pitch: A4, velocity: LOUD });
+        sines.hear(AT_THE_RUNS_START, NoteEvent::On { pitch: A4, velocity: LOUD });
         sines.reset();
         assert_eq!(sines.sounding(), 0);
     }
 
     #[derive(Debug, Clone, Copy, PartialEq)]
     enum Called {
-        Heard(NoteEvent),
+        Heard(usize, NoteEvent),
         Told(Transport),
         Processed(usize),
         Reset,
@@ -433,8 +473,8 @@ mod tests {
     struct SaysWhatItIsCalled(std::sync::Arc<std::sync::Mutex<Vec<Called>>>);
 
     impl Instrument for SaysWhatItIsCalled {
-        fn hear(&mut self, event: NoteEvent) {
-            self.0.lock().unwrap().push(Called::Heard(event));
+        fn hear(&mut self, at: usize, event: NoteEvent) {
+            self.0.lock().unwrap().push(Called::Heard(at, event));
         }
 
         fn told(&mut self, now: Transport) {
@@ -475,7 +515,7 @@ mod tests {
         assert_eq!(through.next_sample().1, Sampled::Owed(1));
 
         through.render_the_run_begun();
-        assert_eq!(*called.lock().unwrap(), [Called::Processed(A_RUN), Called::Heard(NoteEvent::Off { pitch: A4 })]);
+        assert_eq!(*called.lock().unwrap(), [Called::Processed(A_RUN), Called::Heard(AT_THE_RUNS_START, NoteEvent::Off { pitch: A4 })]);
     }
 
     #[test]
@@ -485,7 +525,7 @@ mod tests {
 
         through.begin_a_run(A_RUN, STOPPED);
 
-        assert_eq!(*called.lock().unwrap(), [Called::Processed(A_RUN), Called::Heard(NoteEvent::Off { pitch: A4 }), Called::Told(STOPPED)]);
+        assert_eq!(*called.lock().unwrap(), [Called::Processed(A_RUN), Called::Heard(AT_THE_RUNS_START, NoteEvent::Off { pitch: A4 }), Called::Told(STOPPED)]);
     }
 
     fn told_for_a_run_at(now: Transport, cycle: Cycle, ahead_for_effects: u64) -> Vec<Called> {
@@ -514,7 +554,7 @@ mod tests {
 
         through.swapped_for(Box::new(SinePerNote::new(SAMPLE_RATE)));
 
-        assert_eq!(*called.lock().unwrap(), [Called::Processed(A_RUN), Called::Heard(NoteEvent::Off { pitch: A4 }), Called::Reset]);
+        assert_eq!(*called.lock().unwrap(), [Called::Processed(A_RUN), Called::Heard(AT_THE_RUNS_START, NoteEvent::Off { pitch: A4 }), Called::Reset]);
     }
 
     #[test]
@@ -523,7 +563,7 @@ mod tests {
 
         drop(through.handed_back());
 
-        assert_eq!(*called.lock().unwrap(), [Called::Processed(A_RUN), Called::Heard(NoteEvent::Off { pitch: A4 })]);
+        assert_eq!(*called.lock().unwrap(), [Called::Processed(A_RUN), Called::Heard(AT_THE_RUNS_START, NoteEvent::Off { pitch: A4 })]);
     }
 
     #[test]

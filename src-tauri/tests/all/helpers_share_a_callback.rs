@@ -2,13 +2,13 @@ use std::{panic, thread};
 use std::time::{Duration, Instant};
 
 use saw_core::{Clip, Note, PluginRef, Project, Sound, TrackId};
-use saw_engine::{AudioProcessor, Effect, EngineHandle, Instrument, NoteEvent, ScaledAndRaised, Sequence, Stereo, create_engine};
+use saw_engine::{AT_THE_RUNS_START, AudioProcessor, Effect, EngineHandle, Instrument, NoteEvent, ScaledAndRaised, Sequence, Stereo, create_engine};
 use saw_lib::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN};
 use saw_plugin_host::{Deadline, SHARE_OF_A_CALLBACK, Setup, TimeConstraint, this_thread_is_kept_to_time, this_thread_kept_to, time_constraint_of};
 use saw_plugin_host::fake::SLOW_RENDER_SHARE_OF_A_RUN;
 use saw_plugin_host::link::Helper;
 
-use crate::common::{A4, BEAT, BLOCK_FRAMES, FRAMES_A_BEAT, LOUD, SAMPLE_RATE, TWO_BARS, TWO_CHANNELS, first_sounding, in_a_helper_with, played_back, project_playing, the_fake_helper, the_fake_tone_in_this_process};
+use crate::common::{A4, BEAT, BLOCK_FRAMES, FAKE_TONE, FRAMES_A_BEAT, LOUD, SAMPLE_RATE, TWO_BARS, TWO_CHANNELS, first_sounding, in_a_helper_with, played_back, project_playing, the_fake_helper, the_fake_tone_in_this_process};
 
 const SLOW_PLUGIN: &str = "fake:slow";
 const SLOW_EFFECT: &str = "fake:slow-through";
@@ -116,7 +116,7 @@ fn slow_plugins_told_their_run_ahead() -> Duration {
     let took = as_the_audio_thread(|| {
         let started = Instant::now();
         for (_helper, instrument) in &mut slow {
-            instrument.hear(NoteEvent::On { pitch: A4, velocity: LOUD });
+            instrument.hear(AT_THE_RUNS_START, NoteEvent::On { pitch: A4, velocity: LOUD });
             instrument.will_process(BLOCK_FRAMES);
         }
         for ((_helper, instrument), block) in slow.iter_mut().zip(&mut blocks) {
@@ -295,4 +295,72 @@ fn a_slow_effect_beside_a_slow_plugin_instrument_whose_notes_start_late_in_callb
     let silent = (0..TRIES_ON_A_BUSY_MACHINE).map(|_| callbacks_with_the_slow_effects_track_silent_beside_a_slow_plugin_instrument(notes.clone())).min().unwrap_or(CALLBACKS);
 
     assert_eq!(silent, 0, "a track was silent in {silent} of {CALLBACKS} callbacks");
+}
+
+const STAGGERED_INSTRUMENTS: usize = 20;
+const TICKS_BETWEEN_AN_INSTRUMENTS_NOTES: u64 = 20;
+const TICKS_EACH_INSTRUMENT_STARTS_AFTER_THE_LAST: u64 = 1;
+
+fn notes_starting_after_the_last_instruments(nth_instrument: u64) -> Vec<Note> {
+    (0..TWO_BARS / TICKS_BETWEEN_AN_INSTRUMENTS_NOTES - 1)
+        .map(|nth| Note::new(A4, nth * TICKS_BETWEEN_AN_INSTRUMENTS_NOTES + nth_instrument * TICKS_EACH_INSTRUMENT_STARTS_AFTER_THE_LAST, TICKS_BETWEEN_AN_INSTRUMENTS_NOTES / 2, LOUD))
+        .collect()
+}
+
+struct Timed {
+    silent: usize,
+    median: Duration,
+}
+
+fn many_instruments_with_staggered_notes_beside_a_slow_effect() -> Timed {
+    let (mut project, effect_track) = project_playing(vec![Note::new(A4, 0, TWO_BARS, LOUD)]);
+    let instrument_tracks: Vec<_> = (0..STAGGERED_INSTRUMENTS as u64)
+        .map(|nth| {
+            let track = project.add_track_playing("Staggered", Sound::Synth);
+            let clip = project.add_clip(Clip::midi(TWO_BARS, notes_starting_after_the_last_instruments(nth)));
+            project.place_clip(track, clip, 0);
+            track
+        })
+        .collect();
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    let _instrument_helpers: Vec<_> = instrument_tracks
+        .iter()
+        .map(|&track| {
+            let (helper, instrument) = in_a_helper_with(FAKE_TONE, Deadline::SharedInEachCallback);
+            handle.play_through(track, Box::new(instrument));
+            helper
+        })
+        .collect();
+    let (_effect_helper, effect) = a_slow_effect();
+    handle.put_effects_on(effect_track, vec![effect]);
+    handle.load(Sequence::from_project(&project, SAMPLE_RATE));
+    handle.play();
+    let tracks: Vec<_> = std::iter::once(effect_track).chain(instrument_tracks).collect();
+    as_the_audio_thread(move || {
+        let mut block = [0.0; BLOCK_FRAMES * TWO_CHANNELS];
+        let (mut silent, mut times) = (0, Vec::with_capacity(CALLBACKS));
+        for _ in 0..CALLBACKS {
+            let started = Instant::now();
+            processor.process(&mut block, TWO_CHANNELS);
+            times.push(started.elapsed());
+            let levels = handle.take_levels();
+            let peak_of = |track: TrackId| levels.iter().filter(|level| level.track == track).fold(0.0_f32, |loudest, level| loudest.max(level.peak));
+            silent += usize::from(tracks.iter().any(|&track| peak_of(track) == 0.0));
+        }
+        Timed { silent, median: median(times) }
+    })
+}
+
+#[test]
+fn many_plugin_instruments_whose_notes_start_on_different_frames_beside_a_slow_effect_keep_every_track_sounding_in_every_callback() {
+    let frames_a_tick = FRAMES_A_BEAT as u64 / BEAT;
+    assert!(STAGGERED_INSTRUMENTS as u64 * TICKS_EACH_INSTRUMENT_STARTS_AFTER_THE_LAST * frames_a_tick <= BLOCK_FRAMES as u64, "every instrument's note starts inside one callback");
+
+    let tries: Vec<Timed> = (0..TRIES_ON_A_BUSY_MACHINE).map(|_| many_instruments_with_staggered_notes_beside_a_slow_effect()).collect();
+    let silent = tries.iter().map(|tried| tried.silent).min().unwrap_or(CALLBACKS);
+    let quickest = tries.iter().map(|tried| tried.median).min().unwrap_or(Duration::MAX);
+    eprintln!("{STAGGERED_INSTRUMENTS} staggered instruments beside a slow effect: silent in {silent} of {CALLBACKS} callbacks, median callback {quickest:?}");
+
+    assert_eq!(silent, 0, "a track was silent in {silent} of {CALLBACKS} callbacks");
+    assert!(quickest < a_run(), "a callback took {quickest:?} of a {:?} run", a_run());
 }

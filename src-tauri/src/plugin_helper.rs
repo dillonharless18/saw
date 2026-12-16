@@ -56,13 +56,13 @@ impl Starting {
     }
 }
 
-pub fn at_the_runs_start(event: NoteEvent) -> NoteAt {
+pub fn at_its_frame(at: usize, event: NoteEvent) -> NoteAt {
     let event = match event {
         NoteEvent::On { pitch, velocity } => saw_plugin_host::NoteEvent::On { pitch, velocity },
         NoteEvent::Off { pitch } => saw_plugin_host::NoteEvent::Off { pitch },
         NoteEvent::Control { controller, value } => saw_plugin_host::NoteEvent::Control { controller, value },
     };
-    NoteAt { frame: 0, event }
+    NoteAt { frame: u32::try_from(at).unwrap_or(u32::MAX), event }
 }
 
 pub fn as_the_plugin_is_told(now: Transport) -> host_time::Transport {
@@ -171,8 +171,8 @@ impl InAHelper {
 }
 
 impl Instrument for InAHelper {
-    fn hear(&mut self, event: NoteEvent) {
-        self.asking.asker.hear(at_the_runs_start(event));
+    fn hear(&mut self, at: usize, event: NoteEvent) {
+        self.asking.asker.hear(at_its_frame(at, event));
     }
 
     fn told(&mut self, now: Transport) {

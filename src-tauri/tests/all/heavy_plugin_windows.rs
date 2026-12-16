@@ -2,7 +2,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use saw_engine::{Instrument, NoteEvent, Stereo};
+use saw_engine::{AT_THE_RUNS_START, Instrument, NoteEvent, Stereo};
 use saw_plugin_host::fake::HEAVY_STATE_BYTES;
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Deadline, Reply, Request};
@@ -24,7 +24,7 @@ fn played_while<T>(mut instrument: impl Instrument, work: impl FnOnce() -> T) ->
         let playing = scope.spawn(|| {
             let mut block = [Stereo::SILENCE; BLOCK_FRAMES];
             let mut played = Played { slices: 0, silent: 0 };
-            instrument.hear(NoteEvent::On { pitch: A4, velocity: LOUD });
+            instrument.hear(AT_THE_RUNS_START, NoteEvent::On { pitch: A4, velocity: LOUD });
             while !done.load(Ordering::Acquire) {
                 instrument.process(&mut block);
                 played.slices += 1;

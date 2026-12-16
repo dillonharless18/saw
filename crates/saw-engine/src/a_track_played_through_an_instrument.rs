@@ -59,14 +59,15 @@ impl Overheard {
 }
 
 impl Instrument for Overheard {
-    fn hear(&mut self, event: NoteEvent) {
+    fn hear(&mut self, at: usize, event: NoteEvent) {
         self.heard.events.lock().unwrap().push(event);
-        self.sines.hear(event);
+        self.sines.hear(at, event);
         self.count_what_sounds();
     }
 
     fn process(&mut self, out: &mut [Stereo]) {
         self.sines.process(out);
+        self.count_what_sounds();
     }
 
     fn reset(&mut self) {
@@ -101,7 +102,7 @@ fn played_through(p: &Project, track: TrackId, pan: Pan, instrument: Box<dyn Ins
 
 fn sines_alone(events: &[NoteEvent], count: usize) -> Vec<Stereo> {
     let mut sines = SinePerNote::new(SAMPLE_RATE);
-    events.iter().for_each(|event| sines.hear(*event));
+    events.iter().for_each(|event| sines.hear(0, *event));
     let mut out = vec![Stereo::SILENCE; count];
     sines.process(&mut out);
     out
@@ -240,15 +241,14 @@ impl LateBy {
 }
 
 impl Instrument for LateBy {
-    fn hear(&mut self, event: NoteEvent) {
-        self.sines.hear(event);
+    fn hear(&mut self, at: usize, event: NoteEvent) {
+        self.sines.hear(at, event);
     }
 
     fn process(&mut self, out: &mut [Stereo]) {
+        self.sines.process(out);
         for frame in out {
-            let mut now = [Stereo::SILENCE];
-            self.sines.process(&mut now);
-            self.line.push_back(now[0]);
+            self.line.push_back(*frame);
             *frame = self.line.pop_front().unwrap_or(Stereo::SILENCE);
         }
     }
@@ -325,8 +325,8 @@ struct Reporting<I> {
 }
 
 impl<I: Instrument> Instrument for Reporting<I> {
-    fn hear(&mut self, event: NoteEvent) {
-        self.inner.hear(event);
+    fn hear(&mut self, at: usize, event: NoteEvent) {
+        self.inner.hear(at, event);
     }
 
     fn process(&mut self, out: &mut [Stereo]) {
@@ -442,7 +442,7 @@ struct TellsWhatItIsTold {
 }
 
 impl Instrument for TellsWhatItIsTold {
-    fn hear(&mut self, _event: NoteEvent) {}
+    fn hear(&mut self, _at: usize, _event: NoteEvent) {}
 
     fn will_process(&mut self, frames: usize) {
         self.told.lock().unwrap().push(Told::WillProcess(self.which, frames));
@@ -505,7 +505,7 @@ struct InstrumentAsked {
 }
 
 impl Instrument for InstrumentAsked {
-    fn hear(&mut self, _event: NoteEvent) {}
+    fn hear(&mut self, _at: usize, _event: NoteEvent) {}
 
     fn process(&mut self, _out: &mut [Stereo]) {
         self.asked.lock().unwrap().push(Asked::InstrumentProcessed);
@@ -728,4 +728,91 @@ fn an_instrument_routed_to_a_bus_and_sending_beside_an_effect_on_another_track_i
     assert!(bus_peak > 0.1, "the bus meter reads the instrument: {bus_peak}");
     let most_apart = dry.iter().zip(&sent).map(|(dry, sent)| apart(*dry, *sent)).fold(0.0, f32::max);
     assert!(most_apart > ROUNDING, "the send reaches the reverb");
+}
+
+const TICKS_BETWEEN_AN_INSTRUMENTS_NOTES: u64 = 20;
+const TICKS_EACH_INSTRUMENT_STARTS_AFTER_THE_LAST: u64 = 2;
+const CALLBACKS_OF_STAGGERED_NOTES: usize = 40;
+
+fn notes_starting_after_the_last_instruments(nth_instrument: u64) -> Vec<Note> {
+    (0..TWO_BARS / TICKS_BETWEEN_AN_INSTRUMENTS_NOTES - 1)
+        .map(|nth| Note::new(C4, nth * TICKS_BETWEEN_AN_INSTRUMENTS_NOTES + nth_instrument * TICKS_EACH_INSTRUMENT_STARTS_AFTER_THE_LAST, 1, LOUD))
+        .collect()
+}
+
+fn effect_runs_beside_instruments_whose_notes_start_on_different_frames(instruments: usize) -> usize {
+    let (mut p, effect_track) = project_playing(a_long_c4(), TWO_BARS);
+    let instrument_tracks: Vec<_> = (0..instruments as u64)
+        .map(|nth| {
+            let track = p.add_track_playing("Staggered", Sound::Synth);
+            let clip = p.add_clip(Clip::midi(TWO_BARS, notes_starting_after_the_last_instruments(nth)));
+            p.place_clip(track, clip, 0);
+            track
+        })
+        .collect();
+    let asked = AskedLog::default();
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    for &track in &instrument_tracks {
+        handle.play_through(track, Box::new(InstrumentAsked { asked: Arc::clone(&asked) }));
+    }
+    handle.put_effects_on(effect_track, vec![Box::new(EffectAsked { asked: Arc::clone(&asked) })]);
+    handle.load(sequence_of(&p));
+    handle.play();
+    for _ in 0..CALLBACKS_OF_STAGGERED_NOTES {
+        on_two_channels(&mut processor, BLOCK_FRAMES);
+    }
+    let asked = asked.lock().unwrap();
+    asked.iter().filter(|asked| **asked == Asked::EffectTold).count()
+}
+
+#[test]
+fn instruments_whose_notes_start_and_end_on_different_frames_of_a_callback_leave_an_effect_on_another_track_one_run_a_callback() {
+    let instruments = crate::INSTRUMENT_RUNS_OWED_AT_ONCE;
+    let frames_a_tick = FRAMES_A_BEAT as u64 / BEAT;
+    assert!(instruments as u64 * TICKS_EACH_INSTRUMENT_STARTS_AFTER_THE_LAST * frames_a_tick < BLOCK_FRAMES as u64, "every instrument's note starts inside one callback");
+
+    let effect_runs = effect_runs_beside_instruments_whose_notes_start_on_different_frames(instruments);
+
+    assert_eq!(effect_runs, CALLBACKS_OF_STAGGERED_NOTES, "the effect was asked {effect_runs} times in {CALLBACKS_OF_STAGGERED_NOTES} callbacks");
+}
+
+type HeardAtLog = Arc<Mutex<Vec<(usize, NoteEvent)>>>;
+
+struct HeardAt {
+    heard: HeardAtLog,
+    processed: Arc<Mutex<Vec<usize>>>,
+}
+
+impl Instrument for HeardAt {
+    fn hear(&mut self, at: usize, event: NoteEvent) {
+        self.heard.lock().unwrap().push((at, event));
+    }
+
+    fn process(&mut self, out: &mut [Stereo]) {
+        self.processed.lock().unwrap().push(out.len());
+    }
+
+    fn reset(&mut self) {}
+
+    fn latency_frames(&self) -> u32 {
+        0
+    }
+}
+
+const TICKS_TO_A_NOTE_INSIDE_THE_SECOND_CALLBACK: u64 = 120;
+
+#[test]
+fn an_instrument_hears_a_note_starting_inside_a_callback_at_its_frame_in_the_callbacks_one_run() {
+    let start_frame = TICKS_TO_A_NOTE_INSIDE_THE_SECOND_CALLBACK as usize * FRAMES_A_BEAT / BEAT as usize;
+    assert!(BLOCK_FRAMES < start_frame && start_frame < 2 * BLOCK_FRAMES, "the note starts inside the second callback");
+    let (p, track) = project_playing(vec![Note::new(E4, TICKS_TO_A_NOTE_INSIDE_THE_SECOND_CALLBACK, BEAT, LOUD)], TWO_BARS);
+    let (heard, processed) = (HeardAtLog::default(), Arc::default());
+    let (_handle, mut processor) = played_through(&p, track, Pan::CENTRE, Box::new(HeardAt { heard: Arc::clone(&heard), processed: Arc::clone(&processed) }));
+
+    on_two_channels(&mut processor, BLOCK_FRAMES);
+    assert_eq!(*heard.lock().unwrap(), [], "nothing is heard in the first callback");
+    on_two_channels(&mut processor, BLOCK_FRAMES);
+
+    assert_eq!(*heard.lock().unwrap(), [(start_frame - BLOCK_FRAMES, NoteEvent::On { pitch: E4, velocity: LOUD })]);
+    assert_eq!(*processed.lock().unwrap(), [BLOCK_FRAMES, BLOCK_FRAMES], "one run a callback");
 }

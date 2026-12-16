@@ -34,7 +34,7 @@ struct ToldInstrument {
 }
 
 impl Instrument for ToldInstrument {
-    fn hear(&mut self, _event: NoteEvent) {}
+    fn hear(&mut self, _at: usize, _event: NoteEvent) {}
 
     fn told(&mut self, now: Transport) {
         self.now = now;
@@ -87,13 +87,13 @@ fn told_effect(log: &Log) -> Box<dyn Effect> {
     Box::new(ToldEffect { log: Arc::clone(log), now: Transport::STOPPED_AT_THE_START, latency: 0 })
 }
 
-fn notes_cutting_runs() -> Vec<Note> {
+fn notes_starting_inside_runs() -> Vec<Note> {
     (0..16).map(|eighth| Note::new(C4, eighth * BEAT / 2 + 7, BEAT / 3, LOUD)).collect()
 }
 
 fn a_song_at(tempo_bpm: f64) -> (Project, TrackId) {
     let mut p = Project::new(tempo_bpm, TimeSignature::new(3, 4));
-    let clip = p.add_clip(Clip::midi(2 * BAR, notes_cutting_runs()));
+    let clip = p.add_clip(Clip::midi(2 * BAR, notes_starting_inside_runs()));
     let track = p.add_track_playing("Track", Sound::Synth);
     p.place_clip(track, clip, 0);
     p.set_loop(0, 2 * BAR);
@@ -138,7 +138,7 @@ fn while_playing_each_run_is_told_playing_at_its_first_frame_with_the_tempo_time
     rendered(&mut processor, 3 * A_CALL);
 
     let runs = taken(&log);
-    assert!(runs.len() > 3 * A_CALL.div_ceil(512), "runs are cut at the notes, inside callbacks: {}", runs.len());
+    assert_eq!(runs.len(), 3 * A_CALL.div_ceil(512), "runs are cut inside callbacks at the most a block holds, not at the notes");
     assert_eq!(runs[0].now, Transport { playing: true, frame: 0, tempo_bpm: 120.0, meter: TimeSignature::new(3, 4), looped: Some(TWO_LOOPED_BARS) });
     each_run_starts_where_the_last_ended(&runs);
 }

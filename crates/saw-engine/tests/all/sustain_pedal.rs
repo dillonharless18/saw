@@ -183,7 +183,7 @@ fn the_cycles_end_ends_a_note_the_pedal_holds_and_starts_none_in_the_next_pass()
 struct Heard(Arc<Mutex<Vec<NoteEvent>>>);
 
 impl Instrument for Heard {
-    fn hear(&mut self, event: NoteEvent) {
+    fn hear(&mut self, _at: usize, event: NoteEvent) {
         self.0.lock().unwrap().push(event);
     }
 

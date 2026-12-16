@@ -1,5 +1,5 @@
 use saw_core::{Note, Project, TrackId};
-use saw_engine::{Instrument, NoteEvent, PlayingThrough, Stereo, render_to_the_end_through};
+use saw_engine::{AT_THE_RUNS_START, Instrument, NoteEvent, PlayingThrough, Stereo, render_to_the_end_through};
 use saw_lib::plugin_helper::started_in_a_helper;
 use saw_plugin_host::{Deadline, Reply, Request};
 
@@ -61,11 +61,25 @@ fn an_offline_render_through_the_helper_is_the_render_in_this_process() {
     assert!((FRAMES_A_BEAT..=FRAMES_A_BEAT + A_SINE_STARTS_AT_ZERO).contains(&sounding), "first heard at {sounding}");
 }
 
+const FRAMES_INTO_THE_RUN: usize = 300;
+
+#[test]
+fn a_note_heard_some_frames_into_a_run_sounds_from_that_frame_through_the_helper() {
+    let (_helper, mut instrument) = in_a_helper(FAKE_TONE);
+    let mut block = [Stereo::SILENCE; BLOCK_FRAMES];
+    instrument.hear(FRAMES_INTO_THE_RUN, NoteEvent::On { pitch: A4, velocity: LOUD });
+
+    instrument.process(&mut block);
+
+    let sounding = first_sounding(&block).expect("the note is heard");
+    assert!((FRAMES_INTO_THE_RUN..=FRAMES_INTO_THE_RUN + A_SINE_STARTS_AT_ZERO).contains(&sounding), "first heard at {sounding}");
+}
+
 #[test]
 fn a_reset_silences_what_the_helper_holds() {
     let (_helper, mut instrument) = in_a_helper(FAKE_TONE);
     let mut block = [Stereo::SILENCE; BLOCK_FRAMES];
-    instrument.hear(NoteEvent::On { pitch: A4, velocity: LOUD });
+    instrument.hear(AT_THE_RUNS_START, NoteEvent::On { pitch: A4, velocity: LOUD });
     instrument.process(&mut block);
     assert!(first_sounding(&block).is_some());
 
@@ -79,8 +93,8 @@ fn a_run_longer_than_the_link_carries_is_asked_for_in_pieces() {
     let (_helper, mut instrument) = in_a_helper(FAKE_TONE);
     let mut reference = the_fake_tone_in_this_process();
     let (mut through_the_helper, mut in_this_process) = ([Stereo::SILENCE; 3 * BLOCK_FRAMES + 5], [Stereo::SILENCE; 3 * BLOCK_FRAMES + 5]);
-    instrument.hear(NoteEvent::On { pitch: A4, velocity: LOUD });
-    reference.hear(NoteEvent::On { pitch: A4, velocity: LOUD });
+    instrument.hear(AT_THE_RUNS_START, NoteEvent::On { pitch: A4, velocity: LOUD });
+    reference.hear(AT_THE_RUNS_START, NoteEvent::On { pitch: A4, velocity: LOUD });
     instrument.process(&mut through_the_helper);
     reference.process(&mut in_this_process);
     assert_eq!(through_the_helper, in_this_process);
@@ -112,11 +126,11 @@ fn a_controller_heard_through_the_helper_changes_the_sound_from_the_run_it_is_he
     let mut in_this_process = Vec::new();
     for events in [vec![NoteEvent::On { pitch: A4, velocity: LOUD }], vec![channel_volume_off]] {
         let mut block = [Stereo::SILENCE; BLOCK_FRAMES];
-        events.iter().for_each(|event| instrument.hear(*event));
+        events.iter().for_each(|event| instrument.hear(AT_THE_RUNS_START, *event));
         instrument.process(&mut block);
         through_the_helper.push(block);
         let mut block = [Stereo::SILENCE; BLOCK_FRAMES];
-        events.iter().for_each(|event| reference.hear(*event));
+        events.iter().for_each(|event| reference.hear(AT_THE_RUNS_START, *event));
         reference.process(&mut block);
         in_this_process.push(block);
     }

@@ -321,6 +321,21 @@ pub(crate) struct TrackView {
     pub(crate) effects_on: Vec<bool>,
     pub(crate) clips: Vec<ClipView>,
     pub(crate) output_bus: Option<u32>,
+    pub(crate) sends: Vec<SendView>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SendView {
+    pub(crate) bus_id: u32,
+    pub(crate) amount: u8,
+    pub(crate) curve: Vec<CurvePointView>,
+}
+
+impl SendView {
+    fn all_of(strip: &saw_core::Strip) -> Vec<SendView> {
+        strip.sends.iter().map(|send| SendView { bus_id: send.bus.0, amount: send.amount.percent(), curve: CurvePointView::all_of(&send.curve) }).collect()
+    }
 }
 
 #[derive(Serialize)]
@@ -420,6 +435,7 @@ impl TrackView {
             effects: track.strip.effects.iter().map(|effect| effect.id.clone()).collect(),
             effects_on: track.strip.effects_on.clone(),
             output_bus: track.output.bus().map(|bus| bus.0),
+            sends: SendView::all_of(&track.strip),
             clips: project.clips_on(track).into_iter().map(|on| ClipView::of(project, on, missing)).collect(),
         }
     }
@@ -883,6 +899,7 @@ pub(crate) enum AutomatedDto {
     Pan { track_id: u32 },
     ReverbSend { track_id: u32 },
     MasterVolume,
+    Send { track_id: u32, bus_id: u32 },
 }
 
 impl From<AutomatedDto> for Automated {
@@ -892,6 +909,7 @@ impl From<AutomatedDto> for Automated {
             AutomatedDto::Pan { track_id } => Automated::Pan(TrackId(track_id)),
             AutomatedDto::ReverbSend { track_id } => Automated::ReverbSend(TrackId(track_id)),
             AutomatedDto::MasterVolume => Automated::MasterVolume,
+            AutomatedDto::Send { track_id, bus_id } => Automated::Send { from: StripKey::Track(TrackId(track_id)), to: saw_core::BusId(bus_id) },
         }
     }
 }

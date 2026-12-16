@@ -2,7 +2,7 @@ import { keptBend, type Curve } from "./automation";
 import {
   DELETING_KEYS,
   GRID_STEPS_SIDEWAYS,
-  LANES,
+  kindOf,
   MOST_POINTS_AT_ONCE,
   STEPS_UPWARDS,
   STEPS_WITH_SHIFT,
@@ -197,8 +197,8 @@ export function copiedFrom(curve: Curve, selection: Selection, setting: LaneSett
 const carried = (value: number, from: LaneKind, to: LaneKind) => valueFixed(to.low + ((value - from.low) / (from.high - from.low)) * (to.high - to.low), to);
 
 export function pasted(copied: Copied, setting: LaneSetting, at: Tick, lengthTicks: Tick): CurveEdit | null {
-  const from = LANES[copied.setting];
-  const to = LANES[setting];
+  const from = kindOf(copied.setting);
+  const to = kindOf(setting);
   const points = copied.points
     .map((point) => ({ tick: at + point.tick, value: carried(point.value, from, to), ...keptBend(point) }))
     .filter(({ tick }) => tick <= lengthTicks);

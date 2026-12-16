@@ -894,7 +894,7 @@ mod tests {
     use super::*;
     use crate::view::{KeyView, WhySetAsideDto};
     use crate::testing::{DEMO_BAR_1_REWRITE, demo_session, edit_result, keys_of, note, page_json, rewrite_bar_1};
-    use saw_core::{Automated, AutomationPoint, Clip, ClipId, ClipPlacement, CurveEdit, Cycling, Hearing, KINDS_OF_CHANGE, Key, Lyric, MissingAudio, Note, NotesWrite, PADS, SOUNDS, TrackChange, TrackColour, Transform, TransformTarget, Which, WhySetAside};
+    use saw_core::{Automated, AutomationPoint, BusId, Clip, ClipId, ClipPlacement, CurveEdit, Cycling, Hearing, KINDS_OF_CHANGE, Key, Lyric, MissingAudio, Note, NotesWrite, PADS, SOUNDS, StripKey, TrackChange, TrackColour, Transform, TransformTarget, Which, WhySetAside};
 
     fn edit(json: &str) -> Result<Command, String> {
         Command::try_from(serde_json::from_str::<CommandDto>(json).expect("the page's words for an edit"))
@@ -1396,8 +1396,8 @@ mod tests {
         assert_eq!(
             keys_of(&project["tracks"][0]),
             [
-                "clips", "colour", "effects", "effectsOn", "folded", "glideMs", "id", "muted", "name", "outputBus", "pan", "panCurve", "plugin", "pluginSound", "reverbSend", "reverbSendCurve", "shownOnOthers", "showsOthers", "soloed",
-                "sound", "soundSettings", "volume", "volumeCurve",
+                "clips", "colour", "effects", "effectsOn", "folded", "glideMs", "id", "muted", "name", "outputBus", "pan", "panCurve", "plugin", "pluginSound", "reverbSend", "reverbSendCurve", "sends", "shownOnOthers", "showsOthers",
+                "soloed", "sound", "soundSettings", "volume", "volumeCurve",
             ]
         );
         assert!(project["tracks"][0]["plugin"].is_null());
@@ -1431,6 +1431,10 @@ mod tests {
                 of: Automated::Volume(TrackId(2)),
                 edit: CurveEdit::MoveOnto { from_tick: 0, from_which: Which::First, onto_tick: 480, onto_which: Which::Second, value: 0.25 }
             })
+        );
+        assert_eq!(
+            curve(r#"{"setting":"send","trackId":2,"busId":7}"#, r#"{"type":"add","tick":0,"value":40}"#),
+            Ok(Command::EditCurve { of: Automated::Send { from: StripKey::Track(TrackId(2)), to: BusId(7) }, edit: CurveEdit::Add { tick: 0, value: 40.0 } })
         );
         assert_eq!(
             curve(r#"{"setting":"reverbSend","trackId":2}"#, r#"{"type":"delete","tick":960,"which":"first"}"#),

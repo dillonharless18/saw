@@ -1,4 +1,4 @@
-use saw_core::{Command, Output, Project, Session, StripSetting, TimeSignature, TrackSetting};
+use saw_core::{Automated, Command, CurveEdit, Output, Project, Session, StripKey, StripSetting, TimeSignature, TrackSetting};
 use serde_json::{Value, json};
 
 use crate::ProjectView;
@@ -31,4 +31,28 @@ fn the_page_lists_each_bus_with_its_strip_and_says_where_each_track_goes() {
     );
     assert_eq!(track_view(&view, "Snare")["outputBus"], json!(drums.0));
     assert_eq!(track_view(&view, "Synth")["outputBus"], Value::Null);
+}
+
+#[test]
+fn each_track_lists_its_sends_in_order_with_their_amounts_and_curves() {
+    let project = Project::empty_with_track_named("Synth", TimeSignature::new(4, 4));
+    let synth = project.tracks()[0].id;
+    let mut session = Session::new(project);
+    session.edit(vec![Command::AddBus { name: "Verb".into() }, Command::AddBus { name: "Delay".into() }]).unwrap();
+    let (verb, delay) = (session.project().buses()[0].id, session.project().buses()[1].id);
+    let strip = StripKey::Track(synth);
+    session
+        .edit(vec![
+            Command::AddSend { strip, place: 0, bus: delay, amount: 30 },
+            Command::AddSend { strip, place: 1, bus: verb, amount: 15 },
+            Command::EditCurve { of: Automated::Send { from: strip, to: verb }, edit: CurveEdit::Add { tick: 960, value: 60.0 } },
+        ])
+        .unwrap();
+
+    let view = page_json(ProjectView::of(&session));
+
+    assert_eq!(
+        track_view(&view, "Synth")["sends"],
+        json!([{"busId": delay.0, "amount": 30, "curve": []}, {"busId": verb.0, "amount": 15, "curve": [{"tick": 960, "value": 60.0}]}])
+    );
 }

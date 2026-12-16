@@ -58,6 +58,7 @@ export type Pitch = number;
 export type PitchClass = number;
 
 export type TrackId = number;
+export type BusId = number;
 
 export type StepId = number;
 
@@ -138,6 +139,7 @@ export interface ProjectView {
   arrangement: Arrangement;
   masterVolume: number;
   masterVolumeCurve: CurvePoint[];
+  buses: BusView[];
   masterEffects: string[];
   masterEffectsOn: boolean[];
   reverbSize: number;
@@ -154,6 +156,17 @@ export interface ProjectView {
   doneSteps: StepId[];
   redoStep: StepId | null;
   unsaved: boolean;
+}
+
+export interface BusView {
+  id: BusId;
+  name: string;
+}
+
+export interface SendView {
+  busId: BusId;
+  amount: number;
+  curve: CurvePoint[];
 }
 
 export interface SoundView {
@@ -208,6 +221,7 @@ export interface TrackView {
   panCurve: CurvePoint[];
   reverbSend: number;
   reverbSendCurve: CurvePoint[];
+  sends: SendView[];
   muted: boolean;
   soloed: boolean;
   volume: FaderLevel;
@@ -720,7 +734,7 @@ export type EditCommand =
 
 export type TrackSettingAutomated = "volume" | "pan" | "reverbSend";
 
-export type Automated = { setting: TrackSettingAutomated; trackId: TrackId } | { setting: "masterVolume" };
+export type Automated = { setting: TrackSettingAutomated; trackId: TrackId } | { setting: "send"; trackId: TrackId; busId: BusId } | { setting: "masterVolume" };
 
 export type Which = "first" | "second";
 

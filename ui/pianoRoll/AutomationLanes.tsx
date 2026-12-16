@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import {
-  LANES,
+  kindOf,
   addedAs,
   automatedOf,
   bendDragged,
@@ -165,7 +165,8 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
     }
   });
 
-  const settings = lanesFor(trackId);
+  const settings = lanesFor(project, trackId);
+  const kindIn = (setting: LaneSetting) => kindOf(setting, project.buses);
   const curveOf = (setting: LaneSetting) => laneOf(project, trackId, setting);
   const askedPoint = asked ? pointNamed(curveOf(asked.setting).curve, asked) : undefined;
 
@@ -231,7 +232,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
   }
 
   function followDrawing(row: Element, setting: LaneSetting, pressed: Pointer, onStill?: () => void) {
-    const kind = LANES[setting];
+    const kind = kindIn(setting);
     const start = pressedAt(row, pressed, kind);
     if (!start) return;
     let stroke = strokeStarted(start);
@@ -261,7 +262,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
 
   function rampUnder(row: Element, setting: LaneSetting, pointer: Pointer): PointId | null {
     const { viewport } = latest.current;
-    return viewport && rampAt(curveOf(setting).curve, gridPoint(pointer, row, gutter), viewport, LANES[setting], LANE_HEIGHT);
+    return viewport && rampAt(curveOf(setting).curve, gridPoint(pointer, row, gutter), viewport, kindIn(setting), LANE_HEIGHT);
   }
 
   function followBend(setting: LaneSetting, ramp: PointId, pressed: Pointer) {
@@ -287,7 +288,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
       onDrop(pointer) {
         const { viewport } = latest.current;
         if (!viewport) return;
-        const inBox = pointsInBox(curveOf(setting).curve, boxTo(pointer), viewport, LANES[setting], LANE_HEIGHT);
+        const inBox = pointsInBox(curveOf(setting).curve, boxTo(pointer), viewport, kindIn(setting), LANE_HEIGHT);
         const points = adding ? selectionJoined(chosenIn(setting), inBox) : inBox;
         setChosen({ setting, points });
         focusOnFirstOr(row, setting, points);
@@ -298,7 +299,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
   }
 
   function addPointAt(row: Element, setting: LaneSetting, pointer: Pointer) {
-    const at = pressedAt(row, pointer, LANES[setting]);
+    const at = pressedAt(row, pointer, kindIn(setting));
     if (at) sendAndFollow(setting, pointAdded(curveOf(setting).curve, at.tick, at.value, project));
   }
 
@@ -382,7 +383,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
   function setAskedValue(typed: TypedPoint) {
     if (!asked) return;
     const { curve } = curveOf(asked.setting);
-    const edit = pointSet(curve, asked, typed, { kind: LANES[asked.setting], lengthTicks: project.lengthTicks, meter: project });
+    const edit = pointSet(curve, asked, typed, { kind: kindIn(asked.setting), lengthTicks: project.lengthTicks, meter: project });
     if (edit?.type === "refused") return setValueRefusal(edit.words);
     setAsked(null);
     if (!edit) return closeAsked(true);
@@ -392,7 +393,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
   function dragView(setting: LaneSetting, pointer: MouseEvent) {
     const { viewport, grid, project } = latest.current;
     if (!viewport) return null;
-    return { axis: viewport, kind: LANES[setting], height: LANE_HEIGHT, grid, free: pointer.altKey, lengthTicks: project.lengthTicks, dotSize: POINT_SIZE };
+    return { axis: viewport, kind: kindIn(setting), height: LANE_HEIGHT, grid, free: pointer.altKey, lengthTicks: project.lengthTicks, dotSize: POINT_SIZE };
   }
 
   function draggedTo(row: Element, setting: LaneSetting, from: PointId, pointer: MouseEvent): Dragging | null {
@@ -452,7 +453,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
       return openMenu(setting, point, { x: right, y: bottom });
     }
     const { curve } = curveOf(setting);
-    const room = { grid, kind: LANES[setting], lengthTicks: project.lengthTicks, meter: project };
+    const room = { grid, kind: kindIn(setting), lengthTicks: project.lengthTicks, meter: project };
     const pressed = { key: event.key, shift: event.shiftKey };
     const several = severalChosenWith(setting, point);
     if (several) return keyed(event, groupKeyed(curve, several, pressed, room), (edit) => sendForSeveral(setting, edit));
@@ -506,10 +507,10 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
               aria-pressed={on}
               className="track-switch lane-switch"
               data-has-curve={hasCurve}
-              title={`${on ? "Hide" : "Show"} the ${LANES[setting].name.toLowerCase()} lane${hasCurve ? " (it has a curve)" : ""}`}
-              onClick={() => onShown(lanesToggled(shown, setting))}
+              title={`${on ? "Hide" : "Show"} the ${kindIn(setting).inWords} lane${hasCurve ? " (it has a curve)" : ""}`}
+              onClick={() => onShown(lanesToggled(shown, setting, settings))}
             >
-              {LANES[setting].name}
+              {kindIn(setting).name}
             </button>
           );
         })}
@@ -519,7 +520,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
       {settings
         .filter((setting) => shown.includes(setting))
         .map((setting) => {
-          const kind = LANES[setting];
+          const kind = kindIn(setting);
           const { curve } = curveOf(setting);
           const picture = lanePicture(setting, curve, { dragged, groupDrag, bending, drawing }, chosenIn(setting));
           return (
@@ -583,7 +584,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
                 <button
                   type="button"
                   className="automation-lane-clear"
-                  aria-label={`Clear the ${kind.name.toLowerCase()} curve`}
+                  aria-label={`Clear the ${kind.inWords} curve`}
                   onMouseDown={(event) => event.stopPropagation()}
                   onClick={() => send(setting, { type: "clear" })}
                   style={{ position: "absolute", right: 0, top: 0 }}
@@ -597,6 +598,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
       {asked && askedPoint && (
         <AskedAboutPoint
           asked={asked}
+          kind={kindIn(asked.setting)}
           point={askedPoint}
           meter={project}
           deleting={deleteWords(severalChosenWith(asked.setting, asked)?.length ?? 1)}
@@ -703,6 +705,7 @@ function DragReadout({ at, words, label = "Dragged point" }: { at: LinePoint; wo
 
 interface AskedAboutPointProps {
   asked: PointAsked;
+  kind: LaneKind;
   point: LanePoint;
   meter: Meter;
   deleting: string;
@@ -713,8 +716,7 @@ interface AskedAboutPointProps {
   onClose(): void;
 }
 
-function AskedAboutPoint({ asked, point, meter, deleting, refusal, onDelete, onAskValue, onSet, onClose }: AskedAboutPointProps) {
-  const kind = LANES[asked.setting];
+function AskedAboutPoint({ kind, point, meter, deleting, refusal, onDelete, onAskValue, onSet, onClose, asked }: AskedAboutPointProps) {
   if (asked.asking === "menu") return <PointMenu at={asked.at} words={pointWords(point, kind, meter)} deleting={deleting} onDelete={onDelete} onSetValue={onAskValue} onClose={onClose} />;
   return <SetPointValue at={asked.at} name={settingPointWords(point, kind, meter)} start={typedPointOf(point, kind, meter)} refusal={refusal} onSet={onSet} onClose={onClose} />;
 }

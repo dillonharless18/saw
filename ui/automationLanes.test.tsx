@@ -91,6 +91,47 @@ const twoPoints: CurvePoint[] = [
 const edit = (of: object, change: object): EditCommand => ({ type: "editCurve", of, edit: change }) as EditCommand;
 const synthVolume = { setting: "volume", trackId: SYNTH };
 
+const VERB = 5;
+const withASendToVerb = (curve: CurvePoint[] = []): ProjectView =>
+  withSynth({ sends: [{ busId: VERB, amount: 20, curve }] }, { buses: [{ id: VERB, name: "Verb" }] });
+const synthToVerb = { setting: "send", trackId: SYNTH, busId: VERB };
+
+describe("a send's own lane", () => {
+  it("is offered for each send as Send to its bus, and a click there draws on that send's curve", async () => {
+    const { bridge } = await renderApp(withASendToVerb());
+    await show("Send to Verb");
+
+    await click(laneArea("Send to Verb"), { clientX: xOf(BAR) + 2, clientY: HALF_WAY_UP });
+
+    expect(curveEdits(bridge)).toEqual([edit(synthToVerb, { type: "add", tick: BAR, value: 50 })]);
+  });
+
+  it("shows the send's curve and reads its points in percent", async () => {
+    await renderApp(withASendToVerb(twoPoints.map((each) => ({ ...each, value: each.value * 100 }))));
+    await show("Send to Verb");
+
+    expect(point(/^Send to Verb point at 2\.1.*: 50%$/)).toBeTruthy();
+  });
+
+  it("goes when its send is removed and comes back with it", async () => {
+    const { bridge } = await renderApp(withASendToVerb());
+    await show("Send to Verb");
+    await show("Volume");
+    bridge.respond = () => ({ project: withSynth({}, { buses: [{ id: VERB, name: "Verb" }] }), notes: [] });
+
+    await click(laneArea("Volume"), { clientX: xOf(BAR) + 2, clientY: HALF_WAY_UP });
+    await waitFor(() => expect(within(switches()).queryByRole("button", { name: "Send to Verb" })).toBeNull());
+    expect(screen.queryByRole("group", { name: "Send to Verb lane" })).toBeNull();
+
+    bridge.respondHistory = () => ({ project: withASendToVerb(), notes: [] });
+    await act(async () => {
+      fireEvent.keyDown(window, { key: "z", metaKey: true });
+    });
+
+    await waitFor(() => expect(lane("Send to Verb")).toBeTruthy());
+  });
+});
+
 describe("editing a lane's points by hand", () => {
   it("adds a point where you click, on the grid, as one edit", async () => {
     const { bridge } = await renderApp(withSynth());

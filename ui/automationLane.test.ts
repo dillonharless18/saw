@@ -4,6 +4,7 @@ import {
   LANES,
   addedAs,
   automatedOf,
+  kindOf,
   curveLine,
   dragDropped,
   dragPreview,
@@ -74,8 +75,23 @@ describe("a lane's setting", () => {
   });
 
   it("offers every lane with a track shown, and only the master's without one", () => {
-    expect(lanesFor(3)).toEqual(["volume", "pan", "reverbSend", "masterVolume"]);
-    expect(lanesFor(null)).toEqual(["masterVolume"]);
+    const project = { tracks: [track(3, "Synth")] };
+    expect(lanesFor(project, 3)).toEqual(["volume", "pan", "reverbSend", "masterVolume"]);
+    expect(lanesFor(project, null)).toEqual(["masterVolume"]);
+  });
+
+  it("offers a lane for each of the track's sends, in their order, named after its bus", () => {
+    const sends = [{ busId: 8, amount: 30, curve: [] }, { busId: 5, amount: 0, curve }];
+    const project = { ...emptyProject, buses: [{ id: 5, name: "Verb" }, { id: 8, name: "Delay" }], tracks: [track(3, "Synth", { sends })] };
+
+    expect(lanesFor(project, 3)).toEqual(["volume", "pan", "reverbSend", "send:8", "send:5", "masterVolume"]);
+    expect([kindOf("send:5", project.buses).name, kindOf("send:5", project.buses).inWords]).toEqual(["Send to Verb", "send to Verb"]);
+    expect([kindOf("send:5").low, kindOf("send:5").high, kindOf("send:5").rest]).toEqual([0, 100, 0]);
+    expect(automatedOf("send:5", 3)).toEqual({ setting: "send", trackId: 3, busId: 5 });
+    expect(automatedOf("send:5", null)).toBeNull();
+    expect(laneOf(project, 3, "send:5")).toEqual({ curve, own: 0 });
+    expect(laneOf(project, 3, "send:8")).toEqual({ curve: [], own: 30 });
+    expect(laneOf(project, 3, "send:9")).toEqual({ curve: [], own: 0 });
   });
 
   it("reads its curve and its own value from the track, or from the project for the master", () => {
@@ -330,8 +346,14 @@ describe("a point being dragged", () => {
 
 describe("showing and hiding lanes", () => {
   it("shows a hidden lane in its place among the shown ones and hides a shown one, leaving the others", () => {
-    expect(lanesToggled(["volume", "masterVolume"], "pan")).toEqual(["volume", "pan", "masterVolume"]);
-    expect(lanesToggled(["volume", "pan"], "volume")).toEqual(["pan"]);
+    const offered = ["volume", "pan", "reverbSend", "send:4", "masterVolume"] as const;
+    expect(lanesToggled(["volume", "masterVolume"], "pan", offered)).toEqual(["volume", "pan", "masterVolume"]);
+    expect(lanesToggled(["volume", "pan"], "volume", offered)).toEqual(["pan"]);
+    expect(lanesToggled(["volume", "masterVolume"], "send:4", offered)).toEqual(["volume", "send:4", "masterVolume"]);
+  });
+
+  it("keeps a shown send lane another track offers when a lane is shown on this one", () => {
+    expect(lanesToggled(["send:9"], "pan", ["volume", "pan", "masterVolume"])).toEqual(["pan", "send:9"]);
   });
 });
 

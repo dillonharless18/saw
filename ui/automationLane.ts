@@ -1,18 +1,29 @@
 import { MOST_BEND, STRAIGHT, bendOf, curveValueAt, keptBend, rampValue, type Curve } from "./automation";
-import type { Automated, CurvePoint, CurveEdit, NamedPoint, ProjectView, Tick, TrackId } from "./bridge";
+import type { Automated, BusId, BusView, CurvePoint, CurveEdit, NamedPoint, ProjectView, Tick, TrackId } from "./bridge";
 import { panInWords } from "./pan";
 import { clamp } from "./pianoRoll/extent";
 import { xToTick, tickToX, type TimeAxis } from "./pianoRoll/geometry";
 import { positionText, positionTyped, type Meter } from "./pianoRoll/noteText";
 import { snapNearest } from "./pianoRoll/snap";
 
-export type LaneSetting = Automated["setting"];
+export type FixedLane = Exclude<Automated["setting"], "send">;
 
-export const LANE_SETTINGS: readonly LaneSetting[] = ["volume", "pan", "reverbSend", "masterVolume"];
+export type SendLane = `send:${BusId}`;
+
+export type LaneSetting = FixedLane | SendLane;
+
+const TRACK_LANES: readonly FixedLane[] = ["volume", "pan", "reverbSend"];
+
+const SEND_LANE_PREFIX = "send:";
+
+export const sendLane = (busId: BusId): SendLane => `${SEND_LANE_PREFIX}${busId}`;
+
+export const busOfLane = (setting: LaneSetting): BusId | null => (setting.startsWith(SEND_LANE_PREFIX) ? Number(setting.slice(SEND_LANE_PREFIX.length)) : null);
 
 export interface LaneKind {
   setting: LaneSetting;
   name: string;
+  inWords: string;
   low: number;
   high: number;
   step: number;
@@ -46,33 +57,55 @@ const panTyped = (text: string): number | null => {
   return centre ? 0 : Number(signed);
 };
 
-export const LANES: Readonly<Record<LaneSetting, LaneKind>> = {
-  volume: { setting: "volume", name: "Volume", low: 0, high: 1, step: 0.01, rest: 1, reads: (value) => percentOf(value * 100), typed: fractionTyped },
-  pan: { setting: "pan", name: "Pan", low: -100, high: 100, step: 1, rest: 0, reads: (value) => panInWords(Math.round(value)), typed: panTyped },
-  reverbSend: { setting: "reverbSend", name: "Reverb send", low: 0, high: 100, step: 1, rest: 0, reads: percentOf, typed: percentTyped },
-  masterVolume: { setting: "masterVolume", name: "Master volume", low: 0, high: 100, step: 1, rest: 100, reads: percentOf, typed: percentTyped },
+export const LANES: Readonly<Record<FixedLane, LaneKind>> = {
+  volume: { setting: "volume", name: "Volume", inWords: "volume", low: 0, high: 1, step: 0.01, rest: 1, reads: (value) => percentOf(value * 100), typed: fractionTyped },
+  pan: { setting: "pan", name: "Pan", inWords: "pan", low: -100, high: 100, step: 1, rest: 0, reads: (value) => panInWords(Math.round(value)), typed: panTyped },
+  reverbSend: { setting: "reverbSend", name: "Reverb send", inWords: "reverb send", low: 0, high: 100, step: 1, rest: 0, reads: percentOf, typed: percentTyped },
+  masterVolume: { setting: "masterVolume", name: "Master volume", inWords: "master volume", low: 0, high: 100, step: 1, rest: 100, reads: percentOf, typed: percentTyped },
 };
+
+const SEND_WORD = "Send";
+
+function sendKind(setting: SendLane, busName: string | undefined): LaneKind {
+  const name = busName === undefined ? SEND_WORD : `${SEND_WORD} to ${busName}`;
+  return { setting, name, inWords: `${name.charAt(0).toLowerCase()}${name.slice(1)}`, low: 0, high: 100, step: 1, rest: 0, reads: percentOf, typed: percentTyped };
+}
+
+export function kindOf(setting: LaneSetting, buses: readonly BusView[] = []): LaneKind {
+  const busId = busOfLane(setting);
+  if (busId === null) return LANES[setting as FixedLane];
+  return sendKind(setting as SendLane, buses.find((bus) => bus.id === busId)?.name);
+}
 
 export interface Lane {
   curve: Curve;
   own: number;
 }
 
-export function lanesFor(trackId: TrackId | null): readonly LaneSetting[] {
-  return trackId === null ? LANE_SETTINGS.filter((setting) => setting === "masterVolume") : LANE_SETTINGS;
+export type LaneProject = Pick<ProjectView, "tracks" | "buses" | "masterVolume" | "masterVolumeCurve">;
+
+export function lanesFor(project: Pick<ProjectView, "tracks">, trackId: TrackId | null): readonly LaneSetting[] {
+  const track = project.tracks.find((each) => each.id === trackId);
+  if (!track) return ["masterVolume"];
+  return [...TRACK_LANES, ...track.sends.map((send) => sendLane(send.busId)), "masterVolume"];
 }
 
 export function automatedOf(setting: LaneSetting, trackId: TrackId | null): Automated | null {
   if (setting === "masterVolume") return { setting };
-  return trackId === null ? null : { setting, trackId };
+  if (trackId === null) return null;
+  const busId = busOfLane(setting);
+  return busId === null ? { setting: setting as Exclude<FixedLane, "masterVolume">, trackId } : { setting: "send", trackId, busId };
 }
-
-export type LaneProject = Pick<ProjectView, "tracks" | "masterVolume" | "masterVolumeCurve">;
 
 export function laneOf(project: LaneProject, trackId: TrackId | null, setting: LaneSetting): Lane {
   if (setting === "masterVolume") return { curve: project.masterVolumeCurve, own: project.masterVolume };
   const track = project.tracks.find((each) => each.id === trackId);
-  if (!track) return { curve: [], own: LANES[setting].rest };
+  if (!track) return { curve: [], own: kindOf(setting).rest };
+  const busId = busOfLane(setting);
+  if (busId !== null) {
+    const send = track.sends.find((each) => each.busId === busId);
+    return send ? { curve: send.curve, own: send.amount } : { curve: [], own: kindOf(setting).rest };
+  }
   if (setting === "volume") return { curve: track.volumeCurve, own: track.volume };
   if (setting === "pan") return { curve: track.panCurve, own: track.pan };
   return { curve: track.reverbSendCurve, own: track.reverbSend };
@@ -246,7 +279,7 @@ const rangeWords = (kind: LaneKind) => `${kind.name} takes ${kind.reads(kind.low
 
 function valueTyped(text: string, kind: LaneKind): number | Refused {
   const value = kind.typed(text);
-  if (value === null) return refused(`\u201c${text.trim()}\u201d isn't a ${kind.name.toLowerCase()} value. ${rangeWords(kind)}`);
+  if (value === null) return refused(`\u201c${text.trim()}\u201d isn't a ${kind.inWords} value. ${rangeWords(kind)}`);
   return value < kind.low || value > kind.high ? refused(rangeWords(kind)) : valueFixed(value, kind);
 }
 
@@ -316,7 +349,7 @@ const bendWords = (bend: number) => (bend === STRAIGHT ? "straight" : `bent ${be
 export const rampWords = (from: LanePoint, bend: number, kind: LaneKind, meter: Meter): string => `Ramp from ${pointWords(from, kind, meter)}, ${bendWords(bend)}`;
 
 export const settingPointWords = (point: LanePoint, kind: LaneKind, meter: Meter): string =>
-  `Set the ${kind.name.toLowerCase()} ${pointWords(point, kind, meter).slice(kind.name.length + 1)}`;
+  `Set the ${kind.inWords} ${pointWords(point, kind, meter).slice(kind.name.length + 1)}`;
 
 export interface DragView {
   axis: TimeAxis;
@@ -419,6 +452,8 @@ export function dragDropped(curve: Curve, from: PointId, { to, onto }: Dragging,
   return { type: "moveOnto", fromTick: from.tick, fromWhich: from.which, ontoTick: onto.tick, ontoWhich: onto.which, value: to.value };
 }
 
-export function lanesToggled(shown: readonly LaneSetting[], setting: LaneSetting): LaneSetting[] {
-  return shown.includes(setting) ? shown.filter((each) => each !== setting) : LANE_SETTINGS.filter((each) => each === setting || shown.includes(each));
+export function lanesToggled(shown: readonly LaneSetting[], setting: LaneSetting, offered: readonly LaneSetting[]): LaneSetting[] {
+  if (shown.includes(setting)) return shown.filter((each) => each !== setting);
+  const elsewhere = shown.filter((each) => !offered.includes(each));
+  return [...offered.filter((each) => each === setting || shown.includes(each)), ...elsewhere];
 }

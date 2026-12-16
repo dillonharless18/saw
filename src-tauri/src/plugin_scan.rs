@@ -171,7 +171,6 @@ mod tests {
     use std::sync::mpsc;
     use std::time::Duration;
 
-
     use super::*;
     use crate::testing::{dls_found as dls, lowpass_found as lowpass, page_json};
 

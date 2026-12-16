@@ -56,8 +56,9 @@ impl PluginsNotRunning {
             Some(Said { strip: StripKey::Track(track.id), called: quoted_name(&track.name), words: self.instrument_said(track.id)?.to_string() })
         });
         let effect = move |&(strip, place): &(StripKey, usize), why: EffectDown| Some(Said { strip, called: strip_called(project, strip)?, words: effect_said(strip, place, why) });
-        let missing = self.missing_effects.iter().filter_map(move |at| effect(at, if self.slow_effects.contains(at) { EffectDown::DidNotStartInTime } else { EffectDown::Missing }));
-        let starting = self.starting_effects.iter().filter(|at| !self.missing_effects.contains(at)).filter_map(move |at| effect(at, EffectDown::Starting));
+        let missing = self.missing_effects.iter().filter(|at| !self.starting_effects.contains(at));
+        let missing = missing.filter_map(move |at| effect(at, if self.slow_effects.contains(at) { EffectDown::DidNotStartInTime } else { EffectDown::Missing }));
+        let starting = self.starting_effects.iter().filter_map(move |at| effect(at, EffectDown::Starting));
         let stopped = self.stopped_effects.iter().filter_map(move |at| effect(at, EffectDown::Stopped));
         instruments.chain(missing).chain(starting).chain(stopped)
     }

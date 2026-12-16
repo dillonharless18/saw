@@ -1,7 +1,7 @@
 import type { EffectStrip, PluginsView } from "./bridge";
 import { NO_EFFECT_PICKED, effectChoiceOf, effectGroups, effectsLine, type EffectChain, type EffectChoice, type PlacedEffect } from "./effectsMenu";
 import { choiceGivingKeysBack, clickGivingKeysBack } from "./givingKeysBack";
-import { RESCAN_PLUGINS, type PluginState } from "./soundMenu";
+import { ANSWER_ITS_WINDOW, NOT_RUNNING_SPOKEN, RESCAN_PLUGINS, type NotRunning } from "./soundMenu";
 
 export interface EffectActions {
   onEffect(of: EffectStrip, choice: EffectChoice): void;
@@ -104,11 +104,8 @@ export const switchTitle = (name: string, effect: PlacedEffect) =>
     ? `${effect.label} is on. Click to switch it off: ${name} is then heard without it, and as late as with it.`
     : `${effect.label} is off: ${name} is heard without it, and as late as with it. Click to switch it on.`;
 
-type NotRunning = Exclude<PluginState, "running">;
-
 interface EffectShown {
   word: string;
-  spoken: string;
   restarts: boolean;
   title(name: string, effect: PlacedEffect): string;
 }
@@ -116,21 +113,18 @@ interface EffectShown {
 const EFFECT_SHOWN: Record<NotRunning, EffectShown> = {
   starting: {
     word: "Starting…",
-    spoken: "starting",
     restarts: false,
     title: (name, effect) =>
       `SAW is waiting for ${effect.label} to start, and ${name} plays without it until it has. If it opened a window of its own, such as an update prompt, it may be waiting for your answer there.`,
   },
   late: {
     word: "Didn't start",
-    spoken: "did not start",
     restarts: true,
     title: (name, effect) =>
-      `${effect.label} took too long to start, so ${name} plays without it. An effect that shows a window of its own while it loads, such as an update prompt, waits for your answer there. Restart it, then answer that window. Its settings are kept.`,
+      `${effect.label} took too long to start, so ${name} plays without it. ${ANSWER_ITS_WINDOW} Its settings are kept.`,
   },
   missing: {
     word: "Missing",
-    spoken: "missing",
     restarts: true,
     title: (name, effect) => `${effect.label} is not installed or could not load, so ${name} plays without it. Its settings are kept and come back once it starts.`,
   },
@@ -146,14 +140,14 @@ interface NotRunningEffectProps {
   children(word: string): React.ReactNode;
 }
 
-export const RESTART_IN_A_LINE = { className: "quiet track-plugin", text: "Restart" };
+const RESTART_IN_A_LINE = { className: "quiet track-plugin", text: "Restart" };
 
 export function NotRunningEffect({ name, effect, state, className, restart, onRestart, children }: NotRunningEffectProps) {
   const shown = EFFECT_SHOWN[state];
   const named = effectNamed(effect);
   return (
     <>
-      <span className={className} role="status" aria-label={`${name}: ${named}, ${shown.spoken}`} title={shown.title(name, effect)}>
+      <span className={className} role="status" aria-label={`${name}: ${named}, ${NOT_RUNNING_SPOKEN[state]}`} title={shown.title(name, effect)}>
         {children(shown.word)}
       </span>
       {shown.restarts && (

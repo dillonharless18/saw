@@ -70,12 +70,12 @@ fn a_missing_effect_is_said_by_its_place_with_the_strip_playing_without_it() {
 }
 
 #[test]
-fn an_effect_that_did_not_start_in_time_or_is_still_starting_is_said_so_with_the_strip_playing_without_it() {
+fn an_effect_that_did_not_start_in_time_or_is_still_starting_is_said_so_and_one_restarting_is_said_to_be_starting_as_its_slot_shows() {
     let band = a_band();
     let not_running = PluginsNotRunning {
-        missing_effects: vec![(StripKey::Track(band.keys), 0), (StripKey::Track(band.keys), 1)],
-        slow_effects: vec![(StripKey::Track(band.keys), 0)],
-        starting_effects: vec![(StripKey::Track(band.keys), 1), (band.drums, 0), (StripKey::Master, 0)],
+        missing_effects: vec![(StripKey::Track(band.keys), 0), (StripKey::Track(band.keys), 1), (band.drums, 0)],
+        slow_effects: vec![(StripKey::Track(band.keys), 0), (band.drums, 0)],
+        starting_effects: vec![(band.drums, 0), (StripKey::Master, 0)],
         ..PluginsNotRunning::default()
     };
     assert_eq!(

@@ -1,6 +1,6 @@
 import type { PluginsView, TrackId, TrackView } from "./bridge";
 import { clickGivingKeysBack } from "./givingKeysBack";
-import { NOT_RUNNING_WORD, pluginAndSound, pluginAndSoundSpoken, pluginName, pluginStateOf, type PluginState } from "./soundMenu";
+import { ANSWER_ITS_WINDOW, NOT_RUNNING_SPOKEN, NOT_RUNNING_WORD, pluginAndSound, pluginAndSoundSpoken, pluginName, pluginStateOf, type NotRunning } from "./soundMenu";
 
 interface TrackPluginProps {
   track: TrackView;
@@ -8,8 +8,6 @@ interface TrackPluginProps {
   onOpenPlugin(trackId: TrackId): void;
   onRestartPlugin(trackId: TrackId): void;
 }
-
-type NotRunning = Exclude<PluginState, "running">;
 
 interface Shown {
   onItsOwn: string;
@@ -19,14 +17,11 @@ interface Shown {
   whatHappened(name: string): string;
 }
 
-const ANSWER_ITS_WINDOW =
-  "A plugin that shows a window of its own while it loads, such as an update prompt, waits for your answer there. Restart it, then answer that window.";
-
 const SHOWN: Record<NotRunning, Shown> = {
   starting: {
     onItsOwn: "Starting…",
     byName: NOT_RUNNING_WORD.starting,
-    spoken: "starting",
+    spoken: NOT_RUNNING_SPOKEN.starting,
     restarts: false,
     whatHappened: (name) =>
       `SAW is waiting for the plugin ${name} plays through to start. If the plugin opened a window of its own, such as an update prompt, it may be waiting for your answer there.`,
@@ -34,14 +29,14 @@ const SHOWN: Record<NotRunning, Shown> = {
   late: {
     onItsOwn: "Didn't start",
     byName: NOT_RUNNING_WORD.late,
-    spoken: "did not start",
+    spoken: NOT_RUNNING_SPOKEN.late,
     restarts: true,
     whatHappened: (name) => `The plugin ${name} plays through took too long to start, so ${name} is silent. ${ANSWER_ITS_WINDOW} Its settings are kept.`,
   },
   missing: {
     onItsOwn: "Plugin missing",
     byName: NOT_RUNNING_WORD.missing,
-    spoken: "missing",
+    spoken: NOT_RUNNING_SPOKEN.missing,
     restarts: true,
     whatHappened: (name) => `The plugin ${name} plays through is not installed or could not load, so ${name} is silent. Its settings are kept and come back once it loads.`,
   },

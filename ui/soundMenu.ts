@@ -51,14 +51,31 @@ export const isAnotherChoice = (track: Pick<TrackView, "sound" | "plugin">, valu
 
 export type PluginState = "running" | "starting" | "late" | "missing";
 
-export function pluginStateOf(track: Pick<TrackView, "id" | "plugin">, plugins: PluginsView): PluginState {
-  if (track.plugin === null) return "running";
-  if (plugins.starting.includes(track.id)) return "starting";
-  if (!plugins.missing.includes(track.id)) return "running";
-  return plugins.slowToStart.includes(track.id) ? "late" : "missing";
+export interface ListedAs {
+  starting: boolean;
+  missing: boolean;
+  late: boolean;
 }
 
-export const NOT_RUNNING_WORD: Record<Exclude<PluginState, "running">, string> = { starting: "starting…", late: "didn't start", missing: "missing" };
+export function pluginStateFrom({ starting, missing, late }: ListedAs): PluginState {
+  if (starting) return "starting";
+  if (!missing) return "running";
+  return late ? "late" : "missing";
+}
+
+export function pluginStateOf(track: Pick<TrackView, "id" | "plugin">, plugins: PluginsView): PluginState {
+  if (track.plugin === null) return "running";
+  return pluginStateFrom({ starting: plugins.starting.includes(track.id), missing: plugins.missing.includes(track.id), late: plugins.slowToStart.includes(track.id) });
+}
+
+export type NotRunning = Exclude<PluginState, "running">;
+
+export const NOT_RUNNING_WORD: Record<NotRunning, string> = { starting: "starting…", late: "didn't start", missing: "missing" };
+
+export const NOT_RUNNING_SPOKEN: Record<NotRunning, string> = { starting: "starting", late: "did not start", missing: "missing" };
+
+export const ANSWER_ITS_WINDOW =
+  "A plugin that shows a window of its own while it loads, such as an update prompt, waits for your answer there. Restart it, then answer that window.";
 
 const labelledAs = (label: string, state: PluginState) => (state === "running" ? label : `${label} (${NOT_RUNNING_WORD[state]})`);
 

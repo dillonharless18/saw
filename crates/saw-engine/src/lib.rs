@@ -1647,6 +1647,11 @@ impl AudioProcessor {
         self.peaks.handed_to(&self.published.meters, self.sequence.tracks.iter().map(|mix| mix.track));
         self.bus_peaks.handed_to(&self.published.bus_meters, self.bus_slots.each_held().map(|held| held.unwrap_or(NO_TRACK)));
         self.master_peak.handed_to(&self.published.master_meter);
+        self.publish_the_transport();
+        self.published.runs.fetch_add(1, Ordering::Relaxed);
+    }
+
+    fn publish_the_transport(&self) {
         let published = &self.published;
         published.playhead_frame.store(self.position, Ordering::Relaxed);
         published.playhead_tick.store(self.sequence.tick_at(self.position), Ordering::Relaxed);
@@ -1655,7 +1660,6 @@ impl AudioProcessor {
         let beat = self.counting_in.map_or(NO_COUNT_IN_BEAT, |count_in| u64::from(count_in.beat()));
         published.count_in_beat.store(beat, Ordering::Relaxed);
         published.publish_ran_to_the_end(self.ran_to_the_end);
-        published.runs.fetch_add(1, Ordering::Relaxed);
     }
 
     fn apply_pending_commands(&mut self) {

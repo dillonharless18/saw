@@ -13,6 +13,7 @@ const THE_ID: &str = "stand-in:slow-to-settle";
 const SETTLES_AFTER: &str = "0.4";
 const SLACK_ON_A_BUSY_MACHINE: Duration = Duration::from_secs(2);
 const MORE_TRACKS_THAN_THE_TIME_ALLOWS: usize = 12;
+const HELPERS: usize = 2 * MORE_TRACKS_THAN_THE_TIME_ALLOWS;
 const SETTLED_STATE: [u8; 1] = [7];
 
 struct StandIn {
@@ -64,7 +65,7 @@ fn the_states_of(session: &Session) -> Vec<Vec<u8>> {
 fn many_helpers_slow_to_settle_are_asked_at_once_so_every_one_settles_in_the_time_of_one() {
     let settles_after = Duration::from_secs_f32(SETTLES_AFTER.parse().expect("seconds"));
     assert!(settles_after < A_HELPER_SETTLES_WITHIN, "each helper answers within its own time");
-    assert!(settles_after * 2 * MORE_TRACKS_THAN_THE_TIME_ALLOWS as u32 > ALL_HELPERS_SETTLE_WITHIN + SLACK_ON_A_BUSY_MACHINE, "settling every helper in turn takes longer than the time allowed");
+    assert!(settles_after * HELPERS as u32 > ALL_HELPERS_SETTLE_WITHIN + SLACK_ON_A_BUSY_MACHINE, "settling every helper in turn takes longer than the time allowed");
     let stand_in = a_helper_slow_to_settle("many");
     let mut session = session_with_an_instrument_and_an_effect_on(MORE_TRACKS_THAN_THE_TIME_ALLOWS);
     let start = HelperStart { program: stand_in.program.clone(), sample_rate: SAMPLE_RATE, deadline: Deadline::Fixed(LONG_ENOUGH_FOR_A_BUSY_MACHINE), starts_within: PLUGINS_START_WITHIN };
@@ -77,6 +78,6 @@ fn many_helpers_slow_to_settle_are_asked_at_once_so_every_one_settles_in_the_tim
     the_windows_settled_into(&mut session, &mut helpers);
     let took = began.elapsed();
 
-    assert_eq!(the_states_of(&session), vec![SETTLED_STATE.to_vec(); 2 * MORE_TRACKS_THAN_THE_TIME_ALLOWS], "every helper settled, the last as well as the first");
+    assert_eq!(the_states_of(&session), vec![SETTLED_STATE.to_vec(); HELPERS], "every helper settled, the last as well as the first");
     assert!(took < A_HELPER_SETTLES_WITHIN + SLACK_ON_A_BUSY_MACHINE, "settling took {took:?}");
 }

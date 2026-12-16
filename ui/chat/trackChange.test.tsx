@@ -1187,6 +1187,7 @@ describe("Claude and buses", () => {
 
   it("is told what the bus operations do and that a track goes to Master unless the track list names its bus", () => {
     expect(SYSTEM_PROMPT).toContain("add_bus makes a bus");
+    expect(SYSTEM_PROMPT).toContain('never "Master", which is the master\'s own name');
     expect(SYSTEM_PROMPT).toContain('route sends a track to a bus by its name, or back to Master with name ""');
     expect(SYSTEM_PROMPT).toContain("deleting a bus sends its tracks to Master in the same step");
     expect(SYSTEM_PROMPT).toContain('The track list says "out to the bus');

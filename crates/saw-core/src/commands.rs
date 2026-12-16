@@ -244,6 +244,10 @@ pub enum Command {
         bus: BusId,
         name: String,
     },
+    RestoreBusName {
+        bus: BusId,
+        name: String,
+    },
     RemoveBus {
         bus: BusId,
     },
@@ -325,6 +329,7 @@ impl Command {
             | Command::DuplicateTrack { .. }
             | Command::AddBus { .. }
             | Command::RenameBus { .. }
+            | Command::RestoreBusName { .. }
             | Command::RemoveBus { .. }
             | Command::RestoreBus { .. }
             | Command::RouteTrack { .. }
@@ -1313,6 +1318,7 @@ impl Project {
             Command::EditCurve { of, edit } => self.edit_curve(of, edit),
             Command::AddBus { name } => self.add_bus(name),
             Command::RenameBus { bus, name } => self.rename_bus(bus, name),
+            Command::RestoreBusName { bus, name } => self.restore_bus_name(bus, name),
             Command::RemoveBus { bus } => self.remove_bus(bus),
             Command::RestoreBus { index, bus, routed, sends } => self.restore_bus(index, bus, routed, sends),
             Command::RouteTrack { track, output } => self.route_track(track, output),

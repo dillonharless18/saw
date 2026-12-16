@@ -92,15 +92,39 @@ fn claude_routes_a_track_to_a_bus_and_back_to_master_each_as_one_undo_step() {
 }
 
 #[test]
-fn master_by_its_name_is_the_master_unless_a_bus_is_called_that() {
+fn master_by_its_name_is_the_master_unless_an_old_project_has_a_bus_called_that() {
     let mut band = with_a_drums_bus_taking_kick_and_snare();
 
     band.session.change_track(TrackChange::Route { track: "Kick", to: "master" }).unwrap();
     assert_eq!(output_of(&band.session, band.kick), Output::Master);
 
-    band.session.change_track(TrackChange::AddBus { name: Some("Master") }).unwrap();
-    band.session.change_track(TrackChange::Route { track: "Kick", to: "Master" }).unwrap();
-    assert_eq!(output_of(&band.session, band.kick), Output::Bus(bus_called(&band.session, "Master")));
+    let mut old = with_a_bus_named_master_from_an_old_project();
+    let synth = old.session.project().tracks()[0].id;
+    old.session.change_track(TrackChange::Route { track: "Synth", to: "Master" }).unwrap();
+    assert_eq!(output_of(&old.session, synth), Output::Bus(bus_called(&old.session, "Master")));
+}
+
+fn with_a_bus_named_master_from_an_old_project() -> Band {
+    let band = with_a_drums_bus_taking_kick_and_snare();
+    let mut file: serde_json::Value = serde_json::from_str(&band.session.project().to_file_text()).unwrap();
+    file["buses"][0]["name"] = serde_json::json!("Master");
+    Band { session: Session::new(Project::from_file_text(&file.to_string()).unwrap()), ..band }
+}
+
+#[test]
+fn claude_cannot_make_or_rename_a_bus_master_but_may_rename_an_old_one_away() {
+    let mut band = with_a_drums_bus_taking_kick_and_snare();
+    let master_is_taken = "nothing was changed: the master strip is already called \"Master\"";
+
+    assert_eq!(refusal(&mut band.session, TrackChange::AddBus { name: Some(" master ") }), master_is_taken);
+    assert_eq!(refusal(&mut band.session, TrackChange::RenameBus { bus: "Drums", name: "MASTER" }), master_is_taken);
+    assert_eq!(bus_names(&band.session), ["Drums"]);
+
+    let mut old = with_a_bus_named_master_from_an_old_project();
+    let renamed = old.session.change_track(TrackChange::RenameBus { bus: "Master", name: "Drums" }).unwrap();
+    assert_eq!(renamed.changes, vec!["Renamed the bus \"Master\" to \"Drums\"".to_string()]);
+    assert!(old.session.undo_step(renamed.step).unwrap());
+    assert_eq!(bus_names(&old.session), ["Master"]);
 }
 
 #[test]

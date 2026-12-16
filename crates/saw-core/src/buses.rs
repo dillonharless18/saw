@@ -43,6 +43,9 @@ pub(crate) fn bad_bus_name_words(name: &str) -> String {
     if name.is_empty() {
         return "a bus needs a name".to_string();
     }
+    if names_the_master(name) {
+        return format!("the master strip is already called {}", quoted_name(MASTER_WORD));
+    }
     format!("there is already a bus called {}", quoted_name(name))
 }
 
@@ -109,11 +112,20 @@ impl Project {
         Ok(wanted)
     }
 
+    fn new_bus_name(&self, name: &str, renaming: Option<BusId>) -> Result<String, CommandError> {
+        let wanted = self.usable_bus_name(name, renaming)?;
+        let unchanged = renaming.and_then(|bus| self.bus_with(bus)).is_some_and(|bus| bus.name == wanted);
+        if names_the_master(&wanted) && !unchanged {
+            return Err(CommandError::BadBusName { name: wanted });
+        }
+        Ok(wanted)
+    }
+
     pub(crate) fn add_bus(&mut self, name: String) -> Result<Applied, CommandError> {
         if self.buses.len() >= MAX_BUSES {
             return Err(CommandError::TooManyBuses { max: MAX_BUSES });
         }
-        let name = self.usable_bus_name(&name, None)?;
+        let name = self.new_bus_name(&name, None)?;
         self.check_ids_left(1)?;
         let id = BusId(self.fresh_id());
         self.buses.push(Bus { id, name, strip: Strip::AT_REST });
@@ -121,10 +133,19 @@ impl Project {
     }
 
     pub(crate) fn rename_bus(&mut self, bus: BusId, name: String) -> Result<Applied, CommandError> {
-        let index = self.bus_index(bus)?;
+        let wanted = self.new_bus_name(&name, Some(bus))?;
+        self.put_bus_name(bus, wanted)
+    }
+
+    pub(crate) fn restore_bus_name(&mut self, bus: BusId, name: String) -> Result<Applied, CommandError> {
         let wanted = self.usable_bus_name(&name, Some(bus))?;
-        let was = std::mem::replace(&mut self.buses[index].name, wanted);
-        Ok((Vec::new(), Command::RenameBus { bus, name: was }))
+        self.put_bus_name(bus, wanted)
+    }
+
+    fn put_bus_name(&mut self, bus: BusId, name: String) -> Result<Applied, CommandError> {
+        let index = self.bus_index(bus)?;
+        let was = std::mem::replace(&mut self.buses[index].name, name);
+        Ok((Vec::new(), Command::RestoreBusName { bus, name: was }))
     }
 
     pub(crate) fn remove_bus(&mut self, bus: BusId) -> Result<Applied, CommandError> {

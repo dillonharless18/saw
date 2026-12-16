@@ -93,6 +93,87 @@ fn a_bus_with_no_name_or_a_name_another_bus_has_is_refused() {
     assert_eq!(taken, CommandError::BadBusName { name: "Drums".into() }.to_string());
 }
 
+const MASTER_IS_TAKEN: &str = "the master strip is already called \"Master\"";
+
+#[test]
+fn a_bus_cannot_be_made_or_renamed_master_whatever_its_case_or_spaces() {
+    let mut band = a_synth_and_snare();
+    let drums = add_bus(&mut band.session, "Drums");
+
+    for name in ["Master", " master ", "MASTER", "\tmAsTeR"] {
+        let made = refused_changing_nothing(&mut band.session, vec![Command::AddBus { name: name.into() }]);
+        let renamed = refused_changing_nothing(&mut band.session, vec![Command::RenameBus { bus: drums, name: name.into() }]);
+        assert_eq!(made, MASTER_IS_TAKEN, "{name:?}");
+        assert_eq!(renamed, made, "{name:?}");
+    }
+    assert_eq!(CommandError::BadBusName { name: "master".into() }.to_string(), MASTER_IS_TAKEN);
+}
+
+#[test]
+fn a_bus_name_that_only_starts_or_ends_with_master_is_free() {
+    let mut band = a_synth_and_snare();
+    add_bus(&mut band.session, "Master Bus");
+    add_bus(&mut band.session, "Premaster");
+    assert_eq!(bus_names(band.session.project()), ["Master Bus", "Premaster"]);
+}
+
+fn opened_with_a_bus_named_master() -> (Session, BusId, TrackId) {
+    let (project, _, snare) = saved_with_a_bus();
+    let mut file: Value = serde_json::from_str(&project.to_file_text()).unwrap();
+    file["buses"][1]["name"] = json!("Master");
+    let opened = Project::from_file_text(&file.to_string()).expect("an old project with a bus named Master opens");
+    let master_bus = opened.buses()[1].id;
+    (Session::new(opened), master_bus, snare)
+}
+
+#[test]
+fn an_old_project_with_a_bus_named_master_opens_and_the_bus_keeps_working() {
+    let (mut session, master_bus, snare) = opened_with_a_bus_named_master();
+    assert_eq!(bus(&session, master_bus).name, "Master");
+
+    route(&mut session, snare, Output::Bus(master_bus));
+    session.set_bus_setting(master_bus, StripSetting::Muted(true)).unwrap();
+    session.edit(vec![Command::SetBusPan { bus: master_bus, pan: 20 }]).unwrap();
+
+    assert_eq!(output_of(&session, snare), Output::Bus(master_bus));
+    assert!(bus(&session, master_bus).strip.muted);
+    assert_eq!(Project::from_file_text(&session.project().to_file_text()).unwrap(), *session.project(), "it saves and opens again");
+}
+
+#[test]
+fn an_old_bus_named_master_keeps_its_name_unasked_but_takes_no_new_master_name() {
+    let (mut session, master_bus, _) = opened_with_a_bus_named_master();
+    let steps = session.done_step_ids().len();
+
+    session.edit(vec![Command::RenameBus { bus: master_bus, name: "Master".into() }]).unwrap();
+    assert_eq!(session.done_step_ids().len(), steps, "its own name is no change");
+
+    let refusal = refused_changing_nothing(&mut session, vec![Command::RenameBus { bus: master_bus, name: "MASTER".into() }]);
+    assert_eq!(refusal, MASTER_IS_TAKEN);
+}
+
+#[test]
+fn renaming_an_old_bus_named_master_undoes_back_to_master_and_redoes() {
+    let (mut session, master_bus, _) = opened_with_a_bus_named_master();
+
+    session.edit(vec![Command::RenameBus { bus: master_bus, name: "Group".into() }]).unwrap();
+    assert_eq!(bus(&session, master_bus).name, "Group");
+    session.undo().unwrap();
+    assert_eq!(bus(&session, master_bus).name, "Master");
+    session.redo().unwrap();
+    assert_eq!(bus(&session, master_bus).name, "Group");
+}
+
+#[test]
+fn deleting_an_old_bus_named_master_undoes_back_to_it() {
+    let (mut session, master_bus, _) = opened_with_a_bus_named_master();
+
+    session.edit(vec![Command::RemoveBus { bus: master_bus }]).unwrap();
+    session.undo().unwrap();
+
+    assert_eq!(bus(&session, master_bus).name, "Master");
+}
+
 #[test]
 fn a_bus_may_share_a_name_with_a_track() {
     let mut band = a_synth_and_snare();

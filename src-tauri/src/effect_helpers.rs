@@ -1,6 +1,6 @@
 use std::io;
 
-use saw_core::{Command, ControlsChanged, PluginPlace, PluginRef, Project, StripKey, Track, TrackId};
+use saw_core::{Command, ControlsChanged, PluginPlace, PluginRef, Project, StripKey, Track};
 use saw_engine::Effect;
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Found, Parameter, Pressed, Reply, Request, Setting};
@@ -178,31 +178,12 @@ fn no_setting_kept_for(strip: StripKey) -> io::Error {
     io::Error::new(io::ErrorKind::Unsupported, format!("{strip} keeps no effect settings yet"))
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum KeptSettings {
-    OnTheTrack(TrackId),
-    OnTheMaster,
-}
-
-impl KeptSettings {
-    fn of(strip: StripKey) -> Option<Self> {
-        match strip {
-            StripKey::Track(track) => Some(KeptSettings::OnTheTrack(track)),
-            StripKey::Master => Some(KeptSettings::OnTheMaster),
-            StripKey::Bus(_) => None,
-        }
-    }
-
-    fn setting(self, place: usize, effect: PluginRef) -> Command {
-        match self {
-            KeptSettings::OnTheTrack(track) => Command::SetEffect { strip: StripKey::Track(track), place, effect },
-            KeptSettings::OnTheMaster => Command::SetEffect { strip: StripKey::Master, place, effect },
-        }
-    }
+fn keeps_settings(strip: StripKey) -> bool {
+    !matches!(strip, StripKey::Bus(_))
 }
 
 fn setting_the_effect(strip: StripKey, place: usize, effect: PluginRef) -> Option<Command> {
-    KeptSettings::of(strip).map(|kept| kept.setting(place, effect))
+    keeps_settings(strip).then_some(Command::SetEffect { strip, place, effect })
 }
 
 #[derive(Default)]
@@ -284,11 +265,13 @@ impl EffectHelpers {
     }
 
     pub fn set_controls(&mut self, strip: StripKey, place: usize, settings: &[Setting]) -> io::Result<ControlsChanged> {
-        let kept = KeptSettings::of(strip).ok_or_else(|| no_setting_kept_for(strip))?;
+        if !keeps_settings(strip) {
+            return Err(no_setting_kept_for(strip));
+        }
         let chain = self.chain_on(strip).ok_or_else(|| no_effect_in(strip, place))?;
         let changed = chain.effects.get_mut(place).ok_or_else(|| no_effect_in(strip, place))?.controls_set(settings)?;
         chain.latency_changed |= changed.edits.reported_changed;
-        Ok(controls_changed(changed, |effect| kept.setting(place, effect)))
+        Ok(controls_changed(changed, |effect| Command::SetEffect { strip, place, effect }))
     }
 
     pub fn window_edits(&mut self) -> Vec<Command> {

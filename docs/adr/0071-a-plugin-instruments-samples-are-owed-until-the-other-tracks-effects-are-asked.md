@@ -56,6 +56,9 @@ in every callback (bug 134).
 - A callback with a note boundary, or with more than eight plugin
   instruments, is worked as several shorter engine runs, so each
   effect is told and asked more than once in it. A plugin takes any run
-  up to the largest block.
+  up to the largest block. Many plugin instruments whose notes start on
+  different frames cut a callback into as many engine runs, each a
+  round trip to every plugin effect's helper; no real-time test covers
+  more than one instrument yet (bug 185).
 - An owed sample is added after the rest of its frame, so the mix can
   differ from before in the last bits of a float.

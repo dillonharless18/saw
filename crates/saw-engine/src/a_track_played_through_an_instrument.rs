@@ -663,7 +663,7 @@ fn an_instrument_beside_effects_on_either_track_is_heard_and_metered_as_with_no_
     }
 }
 
-fn the_most_instruments() -> (Project, Vec<TrackId>) {
+fn more_instruments_than_the_owed_buffer_holds() -> (Project, Vec<TrackId>) {
     let (mut p, first) = project_playing(three_notes_starting_and_ending_inside_blocks(), BEAT * 3 + 11);
     let clip = p.add_clip(Clip::midi(TWO_BARS, three_notes_starting_and_ending_inside_blocks()));
     let others: Vec<_> = (1..crate::INSTRUMENTS_AT_ONCE).map(|_| p.add_track_playing("Another", Sound::Synth)).collect();
@@ -686,7 +686,7 @@ fn all_played_through_sines(p: &Project, tracks: &[TrackId]) -> AudioProcessor {
 
 #[test]
 fn the_most_instruments_the_engine_holds_sound_in_blocks_as_they_do_frame_by_frame() {
-    let (p, tracks) = the_most_instruments();
+    let (p, tracks) = more_instruments_than_the_owed_buffer_holds();
     let by_frame: Vec<Stereo> = frames(&mut all_played_through_sines(&p, &tracks), A_SECOND).into_iter().map(|frame| frame.out).collect();
     let mut in_blocks = all_played_through_sines(&p, &tracks);
     let by_block: Vec<Stereo> = (0..A_SECOND / BLOCK_FRAMES).flat_map(|_| on_two_channels(&mut in_blocks, BLOCK_FRAMES)).collect();

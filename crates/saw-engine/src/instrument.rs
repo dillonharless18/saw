@@ -226,8 +226,8 @@ impl PlayedThrough {
     }
 
     pub fn let_go_of_every_live_note(&mut self) {
-        for pitch in 0..=u8::MAX {
-            if self.live.get_mut(usize::from(pitch)).is_some_and(|live| std::mem::replace(live, false)) {
+        for (pitch, place) in (0..PITCHES).filter_map(|place| Some((u8::try_from(place).ok()?, place))) {
+            if std::mem::replace(&mut self.live[place], false) {
                 self.hears(NoteEvent::Off { pitch });
             }
         }

@@ -276,12 +276,13 @@ const PITCHES_TAKEN_IN_TURN: u8 = 12;
 
 fn notes_starting_late_in_most_callbacks() -> Vec<Note> {
     (0..TWO_BARS / TICKS_A_NOTE_APART)
-        .map(|nth| Note::new(A4 + (nth % u64::from(PITCHES_TAKEN_IN_TURN)) as u8, nth * TICKS_A_NOTE_APART + TICKS_INTO_THE_FIRST_CALLBACK_BEFORE_A_NOTE_STARTS, TICKS_A_NOTE_HELD, LOUD))
+        .map(|nth| Note::new(A4 + u8::try_from(nth % u64::from(PITCHES_TAKEN_IN_TURN)).expect("fewer than 256 pitches"), nth * TICKS_A_NOTE_APART + TICKS_INTO_THE_FIRST_CALLBACK_BEFORE_A_NOTE_STARTS, TICKS_A_NOTE_HELD, LOUD))
         .collect()
 }
 
 fn frames_into_its_callback(tick: u64) -> usize {
-    (tick as usize * FRAMES_A_BEAT / BEAT as usize) % BLOCK_FRAMES
+    let frames = u128::from(tick) * FRAMES_A_BEAT as u128 / u128::from(BEAT);
+    usize::try_from(frames % BLOCK_FRAMES as u128).expect("within a callback")
 }
 
 #[test]

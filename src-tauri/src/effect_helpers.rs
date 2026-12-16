@@ -1,6 +1,6 @@
 use std::io;
 
-use saw_core::{Command, ControlsChanged, PluginPlace, PluginRef, Project, StripKey, Track};
+use saw_core::{Bus, Command, ControlsChanged, PluginPlace, PluginRef, Project, StripKey, Track};
 use saw_engine::Effect;
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Found, Parameter, Pressed, Reply, Request, Setting};
@@ -22,6 +22,10 @@ pub struct EffectOn {
 impl EffectOn {
     pub fn track(track: &Track) -> Self {
         EffectOn { strip: format!("“{}”", track.name), when_stopped: "so that track is silent", without_it: "so the track plays without it" }
+    }
+
+    pub fn bus(bus: &Bus) -> Self {
+        EffectOn { strip: format!("“{}”", bus.name), when_stopped: "so that bus is silent", without_it: "so the bus plays without it" }
     }
 
     pub fn master() -> Self {
@@ -47,7 +51,7 @@ fn effect_on(project: &Project, strip: StripKey) -> Option<EffectOn> {
     match strip {
         StripKey::Track(track) => track_of(project, track).map(EffectOn::track),
         StripKey::Master => Some(EffectOn::master()),
-        StripKey::Bus(_) => None,
+        StripKey::Bus(bus) => project.bus_with(bus).map(EffectOn::bus),
     }
 }
 
@@ -85,6 +89,7 @@ pub fn effects_wanted(project: &Project) -> Vec<Chain<'_>> {
         .tracks()
         .iter()
         .map(|track| StripKey::Track(track.id))
+        .chain(project.buses().iter().map(|bus| StripKey::Bus(bus.id)))
         .chain([StripKey::Master])
         .map(|strip| (strip, effects_of(project, strip)))
         .filter(|(_, effects)| !effects.is_empty())
@@ -178,16 +183,8 @@ fn no_effect_in(strip: StripKey, place: usize) -> io::Error {
     io::Error::new(io::ErrorKind::NotFound, format!("{strip} has no effect in place {}", place + 1))
 }
 
-fn no_setting_kept_for(strip: StripKey) -> io::Error {
-    io::Error::new(io::ErrorKind::Unsupported, format!("{strip} keeps no effect settings yet"))
-}
-
-fn keeps_settings(strip: StripKey) -> bool {
-    !matches!(strip, StripKey::Bus(_))
-}
-
-fn setting_the_effect(strip: StripKey, place: usize, effect: PluginRef) -> Option<Command> {
-    keeps_settings(strip).then_some(Command::SetEffect { strip, place, effect })
+fn setting_the_effect(strip: StripKey, place: usize, effect: PluginRef) -> Command {
+    Command::SetEffect { strip, place, effect }
 }
 
 #[derive(Default)]
@@ -269,13 +266,10 @@ impl EffectHelpers {
     }
 
     pub fn set_controls(&mut self, strip: StripKey, place: usize, settings: &[Setting]) -> io::Result<ControlsChanged> {
-        if !keeps_settings(strip) {
-            return Err(no_setting_kept_for(strip));
-        }
         let chain = self.chain_on(strip).ok_or_else(|| no_effect_in(strip, place))?;
         let changed = chain.effects.get_mut(place).ok_or_else(|| no_effect_in(strip, place))?.controls_set(settings)?;
         chain.latency_changed |= changed.edits.reported_changed;
-        Ok(controls_changed(changed, |effect| Command::SetEffect { strip, place, effect }))
+        Ok(controls_changed(changed, |effect| setting_the_effect(strip, place, effect)))
     }
 
     pub fn window_edits(&mut self) -> Vec<Command> {
@@ -284,7 +278,7 @@ impl EffectHelpers {
             for (place, kept) in chain.effects.iter_mut().enumerate() {
                 let made = kept.edits();
                 chain.latency_changed |= made.reported_changed;
-                edits.extend(made.plugins.into_iter().filter_map(|effect| setting_the_effect(chain.strip, place, effect)));
+                edits.extend(made.plugins.into_iter().map(|effect| setting_the_effect(chain.strip, place, effect)));
             }
         }
         edits
@@ -403,10 +397,44 @@ mod tests {
     }
 
     #[test]
-    fn a_master_effect_set_in_its_window_is_kept_as_the_masters_and_a_bus_effect_is_not_kept_yet() {
-        assert_eq!(setting_the_effect(StripKey::Master, 1, lowpass()), Some(Command::SetEffect { strip: StripKey::Master, place: 1, effect: lowpass() }));
-        assert_eq!(setting_the_effect(TRACK_1, 1, lowpass()), Some(Command::SetEffect { strip: StripKey::Track(TrackId(1)), place: 1, effect: lowpass() }));
-        assert_eq!(setting_the_effect(StripKey::Bus(BusId(1)), 1, lowpass()), None);
+    fn every_bus_with_effects_is_wanted_between_the_tracks_and_the_master() {
+        let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+        let track = project.add_track_playing("Strings", Sound::Synth);
+        let mut session = Session::new(project);
+        session.edit(vec![Command::AddBus { name: "Drums".to_string() }, Command::AddBus { name: "Dry".to_string() }]).expect("the buses are made");
+        let (drums, dry) = (session.project().buses()[0].id, session.project().buses()[1].id);
+
+        session
+            .edit(vec![
+                Command::AddEffect { strip: StripKey::Master, effect: lowpass() },
+                Command::AddEffect { strip: StripKey::Bus(drums), effect: quieter(2) },
+                Command::AddEffect { strip: StripKey::Track(track), effect: quieter(1) },
+            ])
+            .expect("the effects are added");
+
+        let wanted: Vec<StripKey> = effects_wanted(session.project()).into_iter().map(|(strip, _)| strip).collect();
+        assert_eq!(wanted, vec![StripKey::Track(track), StripKey::Bus(drums), StripKey::Master]);
+        assert!(!wanted.contains(&StripKey::Bus(dry)));
+    }
+
+    #[test]
+    fn the_notice_for_a_bus_effect_names_the_bus_and_says_it_is_silent_or_plays_without_it() {
+        let mut session = Session::new(Project::new(120.0, TimeSignature::new(4, 4)));
+        session.edit(vec![Command::AddBus { name: "Drums".to_string() }]).expect("the bus is made");
+        let bus = &session.project().buses()[0];
+
+        assert_eq!(effect_stopped_notice("AULowpass", &EffectOn::bus(bus)), "The effect “AULowpass” on “Drums” stopped, so that bus is silent. Restart it to hear it again.");
+        assert_eq!(
+            effect_not_started_notice("AULowpass", &EffectOn::bus(bus), &NotStarted::Failed("no such plugin".to_string())),
+            "The effect “AULowpass” on “Drums” is missing or could not start (no such plugin), so the bus plays without it. Its settings are kept for when it can start. Restart it to try again."
+        );
+    }
+
+    #[test]
+    fn an_effect_set_in_its_window_is_kept_on_its_own_strip_whether_track_bus_or_master() {
+        for strip in [StripKey::Master, TRACK_1, StripKey::Bus(BusId(1))] {
+            assert_eq!(setting_the_effect(strip, 1, lowpass()), Command::SetEffect { strip, place: 1, effect: lowpass() });
+        }
     }
 
     #[test]

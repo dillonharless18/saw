@@ -384,6 +384,25 @@ mod tests {
         assert_eq!(page_json(plugins_view(&state).expect("the locks"))["missingEffects"], serde_json::json!([{ "of": { "strip": "master" }, "effect": 0 }]));
     }
 
+    #[test]
+    fn an_effect_added_to_a_bus_is_started_and_the_page_is_told_once_when_it_cannot_start_and_that_the_bus_misses_it() {
+        let mut session = Session::new(Project::new(120.0, TimeSignature::new(4, 4)));
+        session.edit(vec![Command::AddBus { name: "Drums".to_string() }]).expect("the bus is made");
+        let bus = session.project().buses()[0].id;
+        let (state, _processor) = app_state_on_an_engine(session, RATE);
+        with_no_helper_to_start(&state);
+
+        let effect = PluginRef { id: "fake:quieter".to_string(), state: Vec::new() };
+        crate::change(&state, |session| session.edit(vec![Command::AddEffect { strip: StripKey::Bus(bus), effect }])).expect("the effect is added");
+
+        let notices = notices_now(&state).expect("the locks");
+        assert_eq!(notices.len(), 1);
+        assert_eq!(notices[0].strip, StripKey::Bus(bus));
+        assert!(notices[0].words.contains("on “Drums” is missing or could not start"), "{}", notices[0].words);
+        assert_eq!(notices_now(&state).expect("the locks"), Vec::new());
+        assert_eq!(page_json(plugins_view(&state).expect("the locks"))["missingEffects"], serde_json::json!([{ "of": { "strip": "bus", "bus": bus.0 }, "effect": 0 }]));
+    }
+
     struct StandIn {
         folder: PathBuf,
         hangs: PathBuf,

@@ -372,6 +372,46 @@ select:disabled {
   gap: 10px;
 }
 
+.spent {
+  color: var(--text-muted);
+  font-size: 0.85em;
+}
+
+.spent summary {
+  cursor: pointer;
+}
+
+.spent dl {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: start;
+  column-gap: 16px;
+  margin: 6px 0 0;
+}
+
+.spent dl > div {
+  display: contents;
+}
+
+.spent dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.spent p {
+  margin: 6px 0 0;
+}
+
+.spent time {
+  white-space: nowrap;
+}
+
+.chat-spent {
+  padding: 4px 14px 6px;
+  border-top: 1px solid var(--divider);
+}
+
 .chat-new-below {
   position: sticky;
   bottom: 0;

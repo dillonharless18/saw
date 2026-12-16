@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ModelMessage, ToolCall, ToolResult } from "./provider";
+import { NO_CALLS } from "./usage";
 import { cutOffNote, workDoneIn, type WorkDone } from "./workDone";
 
 let ids = 0;
@@ -32,7 +33,7 @@ function exchange(...rounds: Step[][]): ModelMessage[] {
   return [
     { role: "user", text: "make me a track" },
     ...rounds.flatMap((round): ModelMessage[] => [
-      { role: "assistant", turn: { text: "", toolCalls: round.map((s) => s.call), stop: "tools", raw: null } },
+      { role: "assistant", turn: { text: "", toolCalls: round.map((s) => s.call), stop: "tools", usage: NO_CALLS, raw: null } },
       { role: "toolResults", results: round.map((s) => s.result) },
     ]),
   ];

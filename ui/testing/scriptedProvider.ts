@@ -1,11 +1,12 @@
 import type { ModelEvent, ModelProvider, ModelRequest, ModelTurn, StopReason, ToolCall, ToolSpec } from "../model/provider";
+import { NO_CALLS, type CallUsage } from "../model/usage";
 
 export type Script = ModelEvent[] | Error | ((signal?: AbortSignal) => AsyncIterable<ModelEvent>);
 
 let nextTurn = 1;
 
-export function turn(text: string, stop: StopReason = "end", toolCalls: ToolCall[] = []): ModelTurn {
-  return { text, toolCalls, stop, raw: { scriptedTurn: nextTurn++ } };
+export function turn(text: string, stop: StopReason = "end", toolCalls: ToolCall[] = [], usage: readonly CallUsage[] = NO_CALLS): ModelTurn {
+  return { text, toolCalls, stop, usage, raw: { scriptedTurn: nextTurn++ } };
 }
 
 export function says(...pieces: string[]): ModelEvent[] {

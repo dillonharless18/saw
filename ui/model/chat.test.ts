@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { asks, createScriptedProvider, says, stalls, turn } from "../testing/scriptedProvider";
 import { ask, createInbox, MAX_TOOL_CALLS, nextAfter, NOT_RUN, sentMidTask, stoppedNote, type ChatEvent, type Inbox, type Tool } from "./chat";
-import type { ModelMessage, ToolCall } from "./provider";
+import type { ModelEvent, ModelMessage, ToolCall } from "./provider";
+import { NO_TOKENS, type CallUsage } from "./usage";
 import { cutOffNote } from "./workDone";
 
 const SYSTEM = "You are a test.";
@@ -509,6 +510,61 @@ function heldTool(whileRunning: () => void): Tool {
 function putting(inbox: Inbox, ...texts: string[]) {
   return () => texts.forEach((text) => inbox.put({ role: "user", text }));
 }
+
+describe("what each turn spent", () => {
+  const spending = (cacheRead: number): CallUsage[] => [{ model: "claude-opus-5-5", tokens: { ...NO_TOKENS, cacheRead } }];
+  const spentIn = (events: ChatEvent[]) => events.flatMap((event) => (event.type === "spent" ? [event.calls] : []));
+  const turnSpending = (text: string, stop: Parameters<typeof turn>[1], calls: CallUsage[], toolCalls: ToolCall[] = []): ModelEvent[] => [
+    { type: "turn", turn: turn(text, stop, toolCalls, calls) },
+  ];
+
+  it("reports the calls of every turn of a tool loop, in order", async () => {
+    const provider = createScriptedProvider(
+      turnSpending("", "tools", spending(1), [call("a", { n: 1 })]),
+      turnSpending("", "tools", spending(2), [call("b", { n: 2 })]),
+      turnSpending("Done.", "end", spending(3)),
+    );
+    const { events, onEvent } = collect();
+
+    await ask({ provider, tools: [echoTool()], system: SYSTEM }, [], "go", onEvent);
+
+    expect(spentIn(events)).toEqual([spending(1), spending(2), spending(3)]);
+  });
+
+  it.each([
+    ["a refused turn", "refused" as const],
+    ["a turn cut off mid-output", "truncated" as const],
+  ])("reports the calls of %s, though the exchange is forgotten", async (_case, stop) => {
+    const provider = createScriptedProvider(turnSpending("", stop, spending(7)));
+    const { events, onEvent } = collect();
+
+    await ask({ provider, tools: [], system: SYSTEM }, [], "go", onEvent);
+
+    expect(spentIn(events)).toEqual([spending(7)]);
+  });
+
+  it("reports the calls of a turn that finished as the user stopped it", async () => {
+    const stop = new AbortController();
+    const provider = createScriptedProvider(async function* () {
+      stop.abort();
+      yield* turnSpending("Shown", "end", spending(5));
+    });
+    const { events, onEvent } = collect();
+
+    await ask({ provider, tools: [], system: SYSTEM }, [], "go", onEvent, stop.signal);
+
+    expect(spentIn(events)).toEqual([spending(5)]);
+  });
+
+  it("reports nothing for a turn that spent nothing", async () => {
+    const provider = createScriptedProvider(says("Free."));
+    const { events, onEvent } = collect();
+
+    await ask({ provider, tools: [], system: SYSTEM }, [], "go", onEvent);
+
+    expect(spentIn(events)).toEqual([]);
+  });
+});
 
 describe("a message sent while Claude works", () => {
   it("marks a message as sent mid-task, keeping its pictures", () => {

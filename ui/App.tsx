@@ -55,6 +55,7 @@ import { PaneDivider } from "./PaneDivider";
 import { usePaneSizes } from "./usePaneSizes";
 import { FIRST_PANE, TEACHING_PANE, type SettingsPane } from "./settings/settingsPanes";
 import { SettingsWindow } from "./settings/SettingsWindow";
+import { NOTHING_SPENT, spentAfter, type CallUsage, type Spent } from "./model/usage";
 import { SoundSettingsWindow } from "./SoundSettingsWindow";
 import { trackSliders } from "./trackSliders";
 import { firstNotShowing, neighbourAfter, showTrack, trackOf, trackToShowAfter, type TrackToShow } from "./tracks";
@@ -451,6 +452,8 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
   const [createError, setCreateError] = useState<string | null>(null);
   const [projectsOpened, setProjectsOpened] = useState(0);
   const [claudeBusy, setClaudeBusy] = useState(false);
+  const [sessionSpent, setSessionSpent] = useState<Spent>(NOTHING_SPENT);
+  const addSessionSpent = useCallback((calls: readonly CallUsage[]) => setSessionSpent((now) => spentAfter(now, calls)), []);
   const [opening, setOpening] = useState(false);
   const [conversationWaitingForFirstSave, setConversationWaitingForFirstSave] = useState(false);
   const blocked = newProjectBlockedBecause(opening, claudeBusy);
@@ -1801,6 +1804,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
           recording={takeUnderway}
           key={projectsOpened}
           onBusy={setClaudeBusy}
+          onSpent={addSessionSpent}
           musicUnsaved={project?.unsaved ?? false}
           onWaitingForFirstSave={setConversationWaitingForFirstSave}
           bridge={bridge}
@@ -1840,7 +1844,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
           onCancel={() => opening || setCreating(false)}
         />
       )}
-      {settingsRaised !== null && !askingToLeave && <SettingsWindow bridge={bridge} raised={settingsRaised} startOn={settingsStartOn} onTake={settingsOnTake} onClose={settingsClosed} />}
+      {settingsRaised !== null && !askingToLeave && <SettingsWindow bridge={bridge} spent={sessionSpent} raised={settingsRaised} startOn={settingsStartOn} onTake={settingsOnTake} onClose={settingsClosed} />}
       {customizing && !askingToLeave && <CustomizeToolbar hidden={toolbarHidden} onChange={setToolbarHidden} onClose={() => setCustomizing(false)} />}
       {savingLayout && !askingToLeave && <SaveLayoutSheet onSave={(name) => bridge.saveLayoutAs(name)} onClose={() => setSavingLayout(false)} />}
       {toolbarMenuAt && !dialogIsUp && <ToolbarMenu at={toolbarMenuAt} onCustomize={() => openCustomizeToolbar.current()} onClose={() => setToolbarMenuAt(null)} />}

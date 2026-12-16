@@ -1,3 +1,5 @@
+import type { CallUsage } from "./usage";
+
 export type JsonObjectSchema = Record<string, unknown>;
 
 export interface ToolSpec {
@@ -30,6 +32,7 @@ export interface ModelTurn {
   text: string;
   toolCalls: ToolCall[];
   stop: StopReason;
+  usage: readonly CallUsage[];
   raw: ProviderRecordSentBackAsItIs;
 }
 

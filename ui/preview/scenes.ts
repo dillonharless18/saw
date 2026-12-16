@@ -3,7 +3,9 @@ import type { ToolCall } from "../model/provider";
 import type { SettingsPane } from "../settings/settingsPanes";
 import type { TrackHeadPart } from "../trackHeads";
 import { clipOverBars, emptyProject, type FakeHit, NO_AI_APPS, track } from "../testing/fakeBridge";
-import { asks, says, stalls, type Script } from "../testing/scriptedProvider";
+import type { ModelEvent } from "../model/provider";
+import { NO_TOKENS, type CallUsage, type TokenUse } from "../model/usage";
+import { asks, says, stalls, turn, type Script } from "../testing/scriptedProvider";
 
 export type Opening =
   | { type: "none" }
@@ -193,6 +195,12 @@ const writeMelody: ToolCall = {
 };
 
 const STILL_WRITING_SAID = "Writing the melody now, then a second take";
+
+const onOpus55 = (some: Partial<TokenUse>): CallUsage[] => [{ model: "claude-opus-5-5", tokens: { ...NO_TOKENS, ...some } }];
+const FIRST_CALL = onOpus55({ input: 14, cacheWritten1h: 45_600, output: 2_350 });
+const SECOND_CALL = onOpus55({ input: 220, cacheWritten1h: 2_600, cacheRead: 45_600, output: 410 });
+const spendingAsks = (calls: CallUsage[], ...toolCalls: ToolCall[]): ModelEvent[] => [{ type: "turn", turn: turn("", "tools", toolCalls, calls) }];
+const spendingSays = (calls: CallUsage[], text: string): ModelEvent[] => [{ type: "text", delta: text }, { type: "turn", turn: turn(text, "end", [], calls) }];
 
 const pluckRow = (notes: number, removed: number) => ({
   name: "Synth",
@@ -489,6 +497,12 @@ const SCENES: Record<string, () => Scene> = {
     sceneOf("checklist", song(KEYS), {
       scripts: [asks(verseChecklist("preview-plan", "working", "not_started")), asks(verseChecklist("preview-plan-2", "done", "working")), stalls(VERSE_SO_FAR)],
       opening: { type: "ask", question: VERSE_ASKED, shows: VERSE_SO_FAR },
+    }),
+  "chat-cost": () =>
+    sceneOf("chat-cost", newProject, {
+      scripts: [spendingAsks(FIRST_CALL, writeMelody), spendingSays(SECOND_CALL, MELODY_SAID)],
+      proposal: { range: { startTick: 0, endTick: NEW_PROJECT_BARS * BAR }, removed: [], added: MELODY },
+      opening: { type: "ask", question: MELODY_ASKED, shows: MELODY_SAID },
     }),
 };
 

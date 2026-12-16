@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import type { Bridge } from "../bridge";
+import type { Spent } from "../model/usage";
 import { AiAppsPane, type ConnectBridge } from "../connect/AiAppsPane";
 import { AppearancePane, type AppearanceBridge } from "./AppearancePane";
 import { BeatboxPane, type BeatboxBridge } from "./beatbox/BeatboxPane";
@@ -19,13 +20,14 @@ export type SettingsBridge = ConnectBridge &
 
 export interface SettingsWindowProps {
   bridge: SettingsBridge;
+  spent: Spent;
   raised: number;
   startOn?: SettingsPane;
   onTake?: boolean;
   onClose(): void;
 }
 
-export function SettingsWindow({ bridge, raised, startOn = FIRST_PANE, onTake = false, onClose }: SettingsWindowProps) {
+export function SettingsWindow({ bridge, spent, raised, startOn = FIRST_PANE, onTake = false, onClose }: SettingsWindowProps) {
   const titleId = useId();
   const ids = useId();
   const [pane, setPane] = useState<SettingsPane>(startOn);
@@ -69,7 +71,7 @@ export function SettingsWindow({ bridge, raised, startOn = FIRST_PANE, onTake = 
           ))}
         </div>
         <div role="tabpanel" id={panelId} aria-labelledby={tabId(pane)} className="settings-pane">
-          <Pane key={pane} pane={pane} bridge={bridge} onTake={onTake} />
+          <Pane key={pane} pane={pane} bridge={bridge} spent={spent} onTake={onTake} />
         </div>
         <div className="dialog-actions">
           <button type="button" className="primary" onClick={onClose}>
@@ -81,7 +83,7 @@ export function SettingsWindow({ bridge, raised, startOn = FIRST_PANE, onTake = 
   );
 }
 
-function Pane({ pane, bridge, onTake }: { pane: SettingsPane; bridge: SettingsBridge; onTake: boolean }) {
+function Pane({ pane, bridge, spent, onTake }: { pane: SettingsPane; bridge: SettingsBridge; spent: Spent; onTake: boolean }) {
   const asking = useMemo<KeptSwitch>(
     () => ({
       read: () => bridge.askingBeforeDiscarding(),
@@ -99,7 +101,7 @@ function Pane({ pane, bridge, onTake }: { pane: SettingsPane; bridge: SettingsBr
     Sound: () => <SoundPane bridge={bridge} />,
     Appearance: () => <AppearancePane bridge={bridge} />,
     Beatbox: () => <BeatboxPane bridge={bridge} onTake={onTake} />,
-    Claude: () => <ClaudePane bridge={bridge} />,
+    Claude: () => <ClaudePane bridge={bridge} spent={spent} />,
     "AI Apps": () => <AiAppsPane bridge={bridge} />,
   };
   return panes[pane]();

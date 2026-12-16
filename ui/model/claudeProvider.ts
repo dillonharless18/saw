@@ -15,9 +15,13 @@ import {
   type ToolSpec,
   type UserMessage,
 } from "./provider";
+import { NO_CALLS, type CallUsage, type TokenUse } from "./usage";
 
 type BetaMessage = Anthropic.Beta.BetaMessage;
 type BetaMessageParam = Anthropic.Beta.BetaMessageParam;
+type BetaCacheCreation = Anthropic.Beta.BetaCacheCreation;
+type BetaAttemptUsage = Anthropic.Beta.BetaMessageIterationUsage | Anthropic.Beta.BetaFallbackMessageIterationUsage;
+type BetaIterationUsage = NonNullable<Anthropic.Beta.BetaUsage["iterations"]>[number];
 
 const MODEL = "claude-opus-5-5";
 const MAX_TOKENS = 64_000;
@@ -78,7 +82,36 @@ function spokenByTheModelThatFinished(message: BetaMessage) {
   return message.content.slice(handover + 1);
 }
 
-function toTurn(message: BetaMessage): ModelTurn {
+interface ReportedUsage {
+  input_tokens: number | null;
+  output_tokens: number | null;
+  cache_creation_input_tokens: number | null;
+  cache_read_input_tokens: number | null;
+  cache_creation?: BetaCacheCreation | null;
+}
+
+function cacheWritesOf(written: number, lifetimes: BetaCacheCreation | null | undefined) {
+  const fiveMinutes = Math.min(lifetimes?.ephemeral_5m_input_tokens ?? 0, written);
+  return { cacheWritten5m: fiveMinutes, cacheWritten1h: written - fiveMinutes };
+}
+
+const tokensOf = (usage: ReportedUsage): TokenUse => ({
+  input: usage.input_tokens ?? 0,
+  ...cacheWritesOf(usage.cache_creation_input_tokens ?? 0, usage.cache_creation),
+  cacheRead: usage.cache_read_input_tokens ?? 0,
+  output: usage.output_tokens ?? 0,
+});
+
+const isModelAttempt = (iteration: BetaIterationUsage): iteration is BetaAttemptUsage =>
+  iteration.type === "message" || iteration.type === "fallback_message";
+
+function callsOf(message: BetaMessage): CallUsage[] {
+  const attempts = (message.usage.iterations ?? []).filter(isModelAttempt);
+  if (attempts.length === 0) return [{ model: message.model, tokens: tokensOf(message.usage) }];
+  return attempts.map((attempt) => ({ model: attempt.model ?? MODEL, tokens: tokensOf(attempt) }));
+}
+
+function toTurn(message: BetaMessage, abandonedBefore: readonly CallUsage[]): ModelTurn {
   const spoken = spokenByTheModelThatFinished(message);
   return {
     text: spoken.flatMap((block) => (block.type === "text" ? [block.text] : [])).join(""),
@@ -86,6 +119,7 @@ function toTurn(message: BetaMessage): ModelTurn {
       block.type === "tool_use" ? [{ id: block.id, name: block.name, input: block.input }] : [],
     ),
     stop: stopOf(message),
+    usage: [...abandonedBefore, ...callsOf(message)],
     raw: message,
   };
 }
@@ -169,18 +203,20 @@ async function* modelEventsOf(stream: MessageStream): AsyncGenerator<ModelEvent,
 const asksAgainAfter = (error: unknown, brokenInputs: number) =>
   isBrokenToolInput(error) && brokenInputs < MAX_BROKEN_INPUT_RETRIES_IN_A_ROW;
 
-const ASKING_AGAIN = null;
+type Attempt = { finished: BetaMessage } | { abandoned: readonly CallUsage[] };
 
-async function* messageOrRestart(
-  stream: MessageStream,
-  brokenInputs: number,
-): AsyncGenerator<ModelEvent, BetaMessage | typeof ASKING_AGAIN> {
+function callsSoFarOf(stream: MessageStream): readonly CallUsage[] {
+  const soFar = stream.currentMessage;
+  return soFar ? callsOf(soFar) : NO_CALLS;
+}
+
+async function* messageOrRestart(stream: MessageStream, brokenInputs: number): AsyncGenerator<ModelEvent, Attempt> {
   try {
-    return yield* modelEventsOf(stream);
+    return { finished: yield* modelEventsOf(stream) };
   } catch (error) {
     if (!asksAgainAfter(error, brokenInputs)) throw toModelError(error);
     yield { type: "restart" };
-    return ASKING_AGAIN;
+    return { abandoned: callsSoFarOf(stream) };
   }
 }
 
@@ -192,11 +228,15 @@ export function createClaudeProvider(options: ClaudeProviderOptions): ModelProvi
   });
 
   async function* streamTurn(request: ModelRequest, signal?: AbortSignal): AsyncIterable<ModelEvent> {
+    let abandoned: readonly CallUsage[] = NO_CALLS;
     for (let brokenInputs = 0; ; brokenInputs += 1) {
       const stream = client.beta.messages.stream(paramsOf(request), { signal });
-      const message = yield* messageOrRestart(stream, brokenInputs);
-      if (message === ASKING_AGAIN) continue;
-      yield { type: "turn", turn: toTurn(message) };
+      const attempt = yield* messageOrRestart(stream, brokenInputs);
+      if ("abandoned" in attempt) {
+        abandoned = [...abandoned, ...attempt.abandoned];
+        continue;
+      }
+      yield { type: "turn", turn: toTurn(attempt.finished, abandoned) };
       return;
     }
   }

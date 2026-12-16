@@ -1,5 +1,6 @@
 import { messageOf } from "../errors";
 import { NO_PICTURES, type ModelEvent, type ModelMessage, type ModelProvider, type ModelRequest, type ModelTurn, type Picture, type ToolCall, type ToolResult, type ToolSpec, type UserMessage } from "./provider";
+import type { CallUsage } from "./usage";
 import { cutOffNote, workDoneIn, type WorkDone } from "./workDone";
 
 export interface ToolReply {
@@ -25,7 +26,8 @@ export type ChatEvent =
   | { type: "restart" }
   | { type: "tool"; call: ToolCall }
   | { type: "toolEnded"; call: ToolCall; outcome: ToolOutcome }
-  | { type: "thinking" };
+  | { type: "thinking" }
+  | { type: "spent"; calls: readonly CallUsage[] };
 
 export type Outcome =
   | { status: "answered"; text: string }
@@ -102,6 +104,11 @@ export const whenStopped = (signal: AbortSignal): Promise<void> =>
   new Promise((stopped) => (isStopped(signal) ? stopped() : signal.addEventListener("abort", () => stopped(), { once: true })));
 
 const textAfter = (textSoFar: string, event: StreamedText) => (event.type === "text" ? textSoFar + event.delta : "");
+
+function chatEventOf(event: ModelEvent): ChatEvent | null {
+  if (event.type !== "turn") return event;
+  return event.turn.usage.length > 0 ? { type: "spent", calls: event.turn.usage } : null;
+}
 
 const streamedAfter = (streamed: StreamedTurn, event: ModelEvent): StreamedTurn =>
   event.type === "turn"
@@ -218,7 +225,8 @@ async function streamOneTurn(
   try {
     for await (const event of setup.provider.streamTurn(request, signal)) {
       streamed = streamedAfter(streamed, event);
-      if (event.type !== "turn") onEvent(event);
+      const chatEvent = chatEventOf(event);
+      if (chatEvent) onEvent(chatEvent);
       if (isStopped(signal)) break;
     }
   } catch (error) {

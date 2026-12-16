@@ -10,9 +10,63 @@ function sse(events: Json[]): string {
   return events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join("");
 }
 
-const STARTING_USAGE: Json = { input_tokens: 100, output_tokens: 1 };
+const STARTING_USAGE: Json = {
+  input_tokens: 12,
+  cache_creation_input_tokens: 45_000,
+  cache_read_input_tokens: 0,
+  cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 45_000 },
+  output_tokens: 1,
+};
 
-const FINISHED_USAGE: Json = { output_tokens: 20 };
+const FINISHED_USAGE: Json = { output_tokens: 250 };
+
+const WARM_USAGE: Json = {
+  input_tokens: 30,
+  cache_creation_input_tokens: 600,
+  cache_read_input_tokens: 45_000,
+  cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 600 },
+  output_tokens: 1,
+};
+
+const TOOL_CALL_FINISHED_USAGE: Json = { output_tokens: 120 };
+
+const DECLINED_ATTEMPT: Json = {
+  type: "message",
+  model: "claude-opus-5-5",
+  input_tokens: 12,
+  cache_creation_input_tokens: 45_000,
+  cache_read_input_tokens: 0,
+  cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 45_000 },
+  output_tokens: 40,
+};
+
+const FALLBACK_ATTEMPT: Json = {
+  type: "fallback_message",
+  model: "claude-opus-5",
+  input_tokens: 15,
+  cache_creation_input_tokens: 45_000,
+  cache_read_input_tokens: 0,
+  cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 45_000 },
+  output_tokens: 60,
+};
+
+const FALLBACK_FINISHED_USAGE: Json = {
+  input_tokens: 15,
+  cache_creation_input_tokens: 45_000,
+  cache_read_input_tokens: 0,
+  output_tokens: 60,
+  iterations: [DECLINED_ATTEMPT, FALLBACK_ATTEMPT],
+};
+
+const UNSPLIT_WRITE_USAGE: Json = { input_tokens: 12, cache_creation_input_tokens: 900, cache_read_input_tokens: 0, output_tokens: 1 };
+
+const FIVE_MINUTE_WRITE_USAGE: Json = {
+  input_tokens: 12,
+  cache_creation_input_tokens: 900,
+  cache_read_input_tokens: 0,
+  cache_creation: { ephemeral_5m_input_tokens: 300, ephemeral_1h_input_tokens: 600 },
+  output_tokens: 1,
+};
 
 function messageStart(model: string, usage: Json = STARTING_USAGE): Json {
   return {
@@ -61,7 +115,7 @@ export const TEXT_REPLY = sse([
 
 /** Thinks, says a word, then calls `read_region` with its input split across deltas. */
 export const TOOL_CALL = sse([
-  messageStart("claude-opus-5-5"),
+  messageStart("claude-opus-5-5", WARM_USAGE),
   ...thinkingBlock,
   ...textBlock(1, "Let me look."),
   {
@@ -72,7 +126,7 @@ export const TOOL_CALL = sse([
   { type: "content_block_delta", index: 2, delta: { type: "input_json_delta", partial_json: '{"start_bar": 1, "end' } },
   { type: "content_block_delta", index: 2, delta: { type: "input_json_delta", partial_json: '_bar": 2}' } },
   { type: "content_block_stop", index: 2 },
-  ...messageEnd("tool_use"),
+  ...messageEnd("tool_use", TOOL_CALL_FINISHED_USAGE),
 ]);
 
 /** Declines before writing anything. */
@@ -94,7 +148,7 @@ export const FALLBACK_REPLY = sse([
   },
   { type: "content_block_stop", index: 1 },
   ...textBlock(2, "The fallback's ", "answer."),
-  ...messageEnd("end_turn"),
+  ...messageEnd("end_turn", FALLBACK_FINISHED_USAGE),
 ]);
 
 /** Runs out of output partway through an answer. */
@@ -102,7 +156,7 @@ export const CUT_OFF = sse([messageStart("claude-opus-5-5"), ...textBlock(0, "Th
 
 /** A tool call whose input is not JSON at all. */
 export const GARBLED_TOOL_INPUT = sse([
-  messageStart("claude-opus-5-5"),
+  messageStart("claude-opus-5-5", WARM_USAGE),
   ...textBlock(0, "Looking."),
   {
     type: "content_block_start",
@@ -113,3 +167,9 @@ export const GARBLED_TOOL_INPUT = sse([
   { type: "content_block_stop", index: 1 },
   ...messageEnd("tool_use"),
 ]);
+
+/** Answers with a cache write whose lifetimes are not broken down. */
+export const UNSPLIT_CACHE_WRITE = sse([messageStart("claude-opus-5-5", UNSPLIT_WRITE_USAGE), ...textBlock(0, "Done."), ...messageEnd("end_turn")]);
+
+/** Answers with a cache write split between the 5-minute and the 1-hour cache. */
+export const BOTH_CACHE_WRITES = sse([messageStart("claude-opus-5-5", FIVE_MINUTE_WRITE_USAGE), ...textBlock(0, "Done."), ...messageEnd("end_turn")]);

@@ -133,7 +133,7 @@ describe("AI Apps: Let AI Apps Connect and the apps allowed", () => {
 });
 
 describe("the keyboard and a screen reader", () => {
-  it("move between panes with the arrow keys, and Tab reaches the pane's switch and Done", async () => {
+  it("move between panes with the arrow keys, and Tab reaches the pane's switches, what Claude has cost, and Done", async () => {
     const { window, user } = await openSettings();
     await checkbox(window, "Ask Before Discarding a Proposal");
     within(window).getByRole("tab", { name: "General" }).focus();
@@ -148,6 +148,8 @@ describe("the keyboard and a screen reader", () => {
     expect(document.activeElement).toBe(box);
     await user.tab();
     expect(document.activeElement).toBe(remembering);
+    await user.tab();
+    expect(document.activeElement).toBe(within(within(window).getByRole("group", { name: "What Claude cost this session" })).getByText(/^This session:/));
     await user.tab();
     expect(document.activeElement).toBe(within(window).getByRole("button", { name: "Done" }));
   });

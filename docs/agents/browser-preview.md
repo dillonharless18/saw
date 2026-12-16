@@ -27,6 +27,7 @@ The scenes live in `ui/preview/scenes.ts`; add one there when a screen needs it.
 | `thinking` | Claude part-way through a reply, with Stop showing. |
 | `question-card` | The song after asking Claude for more lift in the chorus: a card asking two questions, the first showing with three choices, the recommended one first, and an Other box. Answer to see the next. |
 | `checklist` | The song part-way through Claude building a verse: its plan as a checklist, Drums done, Bass working on now, Chords not started, with Stop showing. |
+| `chat-cost` | The proposal scene with each scripted call carrying its token counts: the line under the chat says what the chat cost; click it for the breakdown. |
 | `settings` | No API key kept, so the chat shows the key form. |
 | `new-project` | The New project dialog, opened from the File menu, over the song. |
 | `effects` | The song with Keys showing, through three effects: two the scan found, the second switched off, and one missing. |

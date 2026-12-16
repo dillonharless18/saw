@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
 
 import { createClaudeProvider, toModelError } from "./claudeProvider";
-import { CUT_OFF, FALLBACK_REPLY, GARBLED_TOOL_INPUT, REFUSAL, TEXT_REPLY, TOOL_CALL } from "./fixtures/claudeStreams";
+import { BOTH_CACHE_WRITES, CUT_OFF, FALLBACK_REPLY, GARBLED_TOOL_INPUT, REFUSAL, TEXT_REPLY, TOOL_CALL, UNSPLIT_CACHE_WRITE } from "./fixtures/claudeStreams";
 import { ModelError, type ModelEvent, type ModelRequest, type ModelTurn, type ToolSpec } from "./provider";
 
 const READ_REGION: ToolSpec = {
@@ -303,6 +303,70 @@ describe("what the Claude adapter reports", () => {
 
     expect(await outcome).toBeInstanceOf(ModelError);
     expect(requests).toBe(1);
+  });
+});
+
+describe("what each call cost, as the Claude adapter reports it", () => {
+  const OPUS_5_5 = "claude-opus-5-5";
+
+  it("reads the call's input, cache writes, cache reads and final output count", async () => {
+    const { turn } = await run(replaying(TEXT_REPLY).provider.streamTurn(request(QUESTION)));
+
+    expect(turn.usage).toEqual([
+      { model: OPUS_5_5, tokens: { input: 12, cacheWritten5m: 0, cacheWritten1h: 45_000, cacheRead: 0, output: 250 } },
+    ]);
+  });
+
+  it("reads a tool-calling turn's usage too", async () => {
+    const { turn } = await run(replaying(TOOL_CALL).provider.streamTurn(request(QUESTION)));
+
+    expect(turn.usage).toEqual([
+      { model: OPUS_5_5, tokens: { input: 30, cacheWritten5m: 0, cacheWritten1h: 600, cacheRead: 45_000, output: 120 } },
+    ]);
+  });
+
+  it("splits a cache write between the 5-minute and 1-hour caches as the API reports it", async () => {
+    const { turn } = await run(replaying(BOTH_CACHE_WRITES).provider.streamTurn(request(QUESTION)));
+
+    expect(turn.usage[0].tokens).toMatchObject({ cacheWritten5m: 300, cacheWritten1h: 600 });
+  });
+
+  it("counts a cache write with no breakdown as the 1-hour cache every request asks for", async () => {
+    const { turn } = await run(replaying(UNSPLIT_CACHE_WRITE).provider.streamTurn(request(QUESTION)));
+
+    expect(turn.usage[0].tokens).toMatchObject({ cacheWritten5m: 0, cacheWritten1h: 900 });
+  });
+
+  it("counts the declined attempt and the fallback that answered, each under the model that ran it", async () => {
+    const { turn } = await run(replaying(FALLBACK_REPLY).provider.streamTurn(request(QUESTION)));
+
+    expect(turn.usage).toEqual([
+      { model: OPUS_5_5, tokens: { input: 12, cacheWritten5m: 0, cacheWritten1h: 45_000, cacheRead: 0, output: 40 } },
+      { model: "claude-opus-5", tokens: { input: 15, cacheWritten5m: 0, cacheWritten1h: 45_000, cacheRead: 0, output: 60 } },
+    ]);
+  });
+
+  it("counts a refused call", async () => {
+    const { turn } = await run(replaying(REFUSAL).provider.streamTurn(request(QUESTION)));
+
+    expect(turn.usage).toEqual([
+      { model: OPUS_5_5, tokens: { input: 12, cacheWritten5m: 0, cacheWritten1h: 45_000, cacheRead: 0, output: 250 } },
+    ]);
+  });
+
+  it("counts the call it asked again after, as far as that call got, on the turn that follows", async () => {
+    const { turn } = await run(replaying(GARBLED_TOOL_INPUT, TEXT_REPLY).provider.streamTurn(request(QUESTION)));
+
+    expect(turn.usage).toEqual([
+      { model: OPUS_5_5, tokens: { input: 30, cacheWritten5m: 0, cacheWritten1h: 600, cacheRead: 45_000, output: 1 } },
+      { model: OPUS_5_5, tokens: { input: 12, cacheWritten5m: 0, cacheWritten1h: 45_000, cacheRead: 0, output: 250 } },
+    ]);
+  });
+
+  it("counts every call it asked again after", async () => {
+    const { turn } = await run(replaying(GARBLED_TOOL_INPUT, GARBLED_TOOL_INPUT, TEXT_REPLY).provider.streamTurn(request(QUESTION)));
+
+    expect(turn.usage.map((call) => call.tokens.cacheRead)).toEqual([45_000, 45_000, 0]);
   });
 });
 

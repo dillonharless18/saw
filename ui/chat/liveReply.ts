@@ -29,5 +29,7 @@ export function pendingAfter(now: Pending, event: ChatEvent): Pending {
       return { ...now, status: describeToolCall(event.call), steps: isListedAsAStep(event.call) ? [...now.steps, stepWorded(event.call, "done")] : now.steps };
     case "toolEnded":
       return { ...now, steps: rewordedStep(now.steps, event.call, event.outcome) };
+    case "spent":
+      return now;
   }
 }

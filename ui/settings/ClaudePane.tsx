@@ -1,13 +1,15 @@
 import { useMemo } from "react";
 
 import type { Bridge } from "../bridge";
+import { SpentSummary } from "../chat/SpentSummary";
+import type { Spent } from "../model/usage";
 import { PreferencesList, type PreferencesBridge } from "./PreferencesList";
 import { SwitchRow, SwitchRowView } from "./SwitchRow";
 import { useKeptSwitch, type KeptSwitch } from "./useKeptSwitch";
 
 export type ClaudeBridge = PreferencesBridge & Pick<Bridge, "undoingClaudesMixChanges" | "setUndoingClaudesMixChanges" | "rememberingPreferences" | "setRememberingPreferences">;
 
-export function ClaudePane({ bridge }: { bridge: ClaudeBridge }) {
+export function ClaudePane({ bridge, spent }: { bridge: ClaudeBridge; spent: Spent }) {
   const mixUndo = useMemo<KeptSwitch>(
     () => ({ read: () => bridge.undoingClaudesMixChanges(), write: (on) => bridge.setUndoingClaudesMixChanges(on) }),
     [bridge],
@@ -25,6 +27,10 @@ export function ClaudePane({ bridge }: { bridge: ClaudeBridge }) {
         Claude is sent none and leans on its own knowledge of music.
       </SwitchRowView>
       {remembering.on !== null && <PreferencesList bridge={bridge} remembering={remembering.on} />}
+      <section aria-label="What Claude has cost" className="preferences">
+        <h3>What Claude Has Cost</h3>
+        <SpentSummary label="This session" name="What Claude cost this session" spent={spent} className="settings-spent" />
+      </section>
     </>
   );
 }

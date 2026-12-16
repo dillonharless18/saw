@@ -1198,7 +1198,7 @@ impl AudioProcessor {
     }
 
     fn tell_the_chains_where_the_run_begins(&mut self) {
-        let now = self.transport(self.playing || !self.music_is_silent());
+        let now = self.transport(self.playing);
         for chain in &mut self.chains {
             chain.told(now);
         }

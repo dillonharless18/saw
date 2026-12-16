@@ -103,6 +103,16 @@ fn changed_is_told_once_after_a_start_a_seek_a_loop_wrap_or_a_stop_and_not_while
 }
 
 #[test]
+fn a_loop_wrap_on_a_runs_last_frame_is_told_as_changed() {
+    let clock = Clock::new(SAMPLE_RATE);
+    let looping = Transport { cycle: Some(LOOPING_FROM_BEAT_2_TO_BEAT_8), sample: 192_000 - 512, ..PLAYING_AT_120 };
+    told_and_rendered(&clock, looping, 512);
+    transport_of(&clock);
+    clock.tell(Transport { sample: 48_000, ..looping });
+    assert_eq!(transport_of(&clock).changed, 1);
+}
+
+#[test]
 fn changed_is_kept_until_asked_even_across_renders() {
     let clock = Clock::new(SAMPLE_RATE);
     told_and_rendered(&clock, PLAYING_AT_120, 512);

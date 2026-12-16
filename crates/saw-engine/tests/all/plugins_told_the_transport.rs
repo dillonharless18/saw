@@ -15,7 +15,6 @@ const LOOP_FRAMES: u64 = 8 * FRAMES_A_BEAT;
 const LOUD: u8 = 100;
 const C4: u8 = 60;
 const A_CALL: usize = 700;
-const PAST_ANY_FADE: usize = SAMPLE_RATE as usize / 10;
 const LATENCY: u32 = 100;
 const SEEK_TO: u64 = 30_000;
 const TWO_LOOPED_BARS: Looped = Looped { start: 0, end: LOOP_FRAMES };
@@ -186,15 +185,18 @@ fn a_seek_while_playing_is_told_on_the_next_run() {
 }
 
 #[test]
-fn stop_is_told_once_the_music_has_faded() {
+fn stop_is_told_to_instruments_and_effects_on_the_next_run_while_the_music_fades() {
     let (project, track) = a_song_at(120.0);
-    let (mut handle, mut processor, log) = an_engine_through(&project, track);
+    let log = Log::default();
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    handle.play_through(track, told_instrument(&log));
+    handle.put_switched_effects_on_master(vec![told_effect(&log)], &[]);
+    handle.load(Sequence::from_project(&project, SAMPLE_RATE));
     handle.play();
     rendered(&mut processor, A_CALL);
-    handle.stop();
-    rendered(&mut processor, PAST_ANY_FADE);
     taken(&log);
 
+    handle.stop();
     rendered(&mut processor, A_CALL);
     assert!(taken(&log).iter().all(|run| !run.now.playing));
 }

@@ -32,6 +32,15 @@ pub struct Span {
     pub end: u64,
 }
 
+impl Span {
+    fn wrapped(self, sample: u64) -> u64 {
+        match self.end.checked_sub(self.start) {
+            Some(length) if length > 0 && sample >= self.end => self.start + (sample - self.end) % length,
+            _ => sample,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Transport {
     pub playing: bool,
@@ -45,7 +54,11 @@ impl Transport {
     pub const STOPPED: Transport = Transport { playing: false, sample: 0, tempo: 0.0, meter: Meter::FOUR_FOUR, cycle: None };
 
     pub fn after(self, frames: usize) -> Transport {
-        if self.playing { Transport { sample: self.sample.saturating_add(frames as u64), ..self } } else { self }
+        if !self.playing {
+            return self;
+        }
+        let moved = self.sample.saturating_add(frames as u64);
+        Transport { sample: self.cycle.map_or(moved, |span| span.wrapped(moved)), ..self }
     }
 }
 
@@ -137,6 +150,10 @@ pub fn position(now: &Transport, sample_rate: u32) -> Position {
 
 pub fn cycle_in_beats(now: &Transport, sample_rate: u32) -> Option<(f64, f64)> {
     now.cycle.map(|span| (beats_at(span.start as f64, now.tempo, sample_rate), beats_at(span.end as f64, now.tempo, sample_rate)))
+}
+
+pub fn played_on(told: Transport, frames: usize) -> Transport {
+    Transport { cycle: None, ..told }.after(frames)
 }
 
 pub fn jumped(expected: Option<Transport>, now: &Transport) -> bool {

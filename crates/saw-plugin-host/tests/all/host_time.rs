@@ -1,5 +1,5 @@
 use saw_plugin_host::Frame;
-use saw_plugin_host::host_time::{Asked, Meter, Pass, Played, Span, Transport, cycle_in_beats, heard, jumped, loudness_each_second, position, report, shows_in_state, state_report, wav};
+use saw_plugin_host::host_time::{Asked, Meter, Pass, Played, Span, Transport, cycle_in_beats, heard, jumped, played_on, loudness_each_second, position, report, shows_in_state, state_report, wav};
 
 const SAMPLE_RATE: u32 = 48_000;
 const PLAYING_AT_120: Transport = Transport { playing: true, sample: 0, tempo: 120.0, meter: Meter::FOUR_FOUR, cycle: None };
@@ -62,6 +62,13 @@ fn playing_moves_on_by_the_frames_rendered_and_stopped_stays_put() {
 }
 
 #[test]
+fn playing_on_past_the_loops_end_wraps_to_its_start() {
+    let looping = Transport { cycle: Some(Span { start: 1_000, end: 2_000 }), ..at(1_900) };
+    assert_eq!(looping.after(300).sample, 1_200);
+    assert_eq!(looping.after(50).sample, 1_950);
+}
+
+#[test]
 fn the_transport_changed_when_it_starts_stops_or_is_not_where_the_last_render_left_it() {
     let carried_on = at(1_000).after(512);
     assert!(!jumped(Some(carried_on), &at(1_512)));
@@ -70,6 +77,14 @@ fn the_transport_changed_when_it_starts_stops_or_is_not_where_the_last_render_le
     assert!(jumped(Some(Transport { playing: false, ..at(1_512) }), &at(1_512)), "started");
     assert!(!jumped(Some(Transport::STOPPED), &Transport::STOPPED));
     assert!(jumped(None, &Transport::STOPPED), "the first render");
+}
+
+#[test]
+fn a_render_reaching_the_loops_end_expects_to_run_on_so_the_wrap_reads_as_a_jump() {
+    let looping = Transport { cycle: Some(Span { start: 1_000, end: 2_000 }), ..at(1_488) };
+    let expected = played_on(looping, 512);
+    assert_eq!(expected.sample, 2_000);
+    assert!(jumped(Some(expected), &Transport { sample: 1_000, ..looping }));
 }
 
 #[test]

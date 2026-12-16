@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use objc2_audio_toolbox::HostCallbackInfo;
 
 use super::property::{NO_ERROR, OsStatus};
-use crate::host_time::{Asked, HeldTransport, Transport, cycle_in_beats, jumped, position};
+use crate::host_time::{Asked, HeldTransport, Transport, cycle_in_beats, jumped, played_on, position};
 
 type Boolean = u8;
 
@@ -47,7 +47,7 @@ impl Clock {
     }
 
     pub fn rendered(&self, frames: usize) {
-        self.expected.store(self.told.load().after(frames));
+        self.expected.store(played_on(self.told.load(), frames));
         self.rendered_before.store(true, Ordering::Relaxed);
     }
 

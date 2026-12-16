@@ -765,7 +765,7 @@ mod tests {
         session
             .edit(vec![
                 Command::RemoveBus { bus: bus.id },
-                Command::RestoreBus { index: 0, bus: with_an_effect, routed: Vec::new() },
+                Command::RestoreBus { index: 0, bus: with_an_effect, routed: Vec::new(), sends: Vec::new() },
                 Command::RouteTrack { track: kit, output: saw_core::Output::Bus(bus.id) },
             ])
             .unwrap();
@@ -811,7 +811,7 @@ mod tests {
         let mut session = with_an_effect_on_a_bus(keys_bass_and_kit());
         let bus = session.project().buses()[0].clone();
         let switched_off = saw_core::Bus { strip: saw_core::Strip { effects_on: vec![false], ..bus.strip.clone() }, ..bus.clone() };
-        session.edit(vec![Command::RemoveBus { bus: bus.id }, Command::RestoreBus { index: 0, bus: switched_off, routed: vec![session.project().tracks()[2].id] }]).unwrap();
+        session.edit(vec![Command::RemoveBus { bus: bus.id }, Command::RestoreBus { index: 0, bus: switched_off, routed: vec![session.project().tracks()[2].id], sends: Vec::new() }]).unwrap();
         let folder = scratch("mix-switched-off");
 
         let notice = export_with_no_plugin_helper(session, &folder).unwrap();

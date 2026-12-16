@@ -7,6 +7,7 @@ use crate::{
     SplitParts, SoundSettings, StripKey, clip_name, clip_spans, in_order, track_name,
 };
 use crate::buses::bad_bus_name_words;
+use crate::sends::{LOUDEST_SEND, SendPlaced, SendRefusal};
 use crate::strip::no_effect_there;
 use crate::glide::{GlideTime, MAX_GLIDE_MS};
 use crate::pan::{HARD_SIDE, Pan};
@@ -250,6 +251,7 @@ pub enum Command {
         index: usize,
         bus: Bus,
         routed: Vec<TrackId>,
+        sends: Vec<SendPlaced>,
     },
     RouteTrack {
         track: TrackId,
@@ -262,6 +264,21 @@ pub enum Command {
     SetBusSend {
         bus: BusId,
         send: u8,
+    },
+    AddSend {
+        strip: StripKey,
+        place: usize,
+        bus: BusId,
+        amount: u8,
+    },
+    RemoveSend {
+        strip: StripKey,
+        bus: BusId,
+    },
+    SetSend {
+        strip: StripKey,
+        bus: BusId,
+        amount: u8,
     },
 }
 
@@ -307,7 +324,10 @@ impl Command {
             | Command::RestoreBus { .. }
             | Command::RouteTrack { .. }
             | Command::SetBusPan { .. }
-            | Command::SetBusSend { .. } => true,
+            | Command::SetBusSend { .. }
+            | Command::AddSend { .. }
+            | Command::RemoveSend { .. }
+            | Command::SetSend { .. } => true,
             Command::DeleteClip { clip }
             | Command::MoveClip { clip, .. }
             | Command::DuplicateClip { clip, .. }
@@ -452,6 +472,10 @@ pub enum CommandError {
     NoBusPlace { place: usize, buses: usize },
     BadBusName { name: String },
     TooManyBuses { max: usize },
+    SendRefused(SendRefusal),
+    BadSendAmount { amount: u8 },
+    NoSendPlace { name: String, place: usize },
+    NoSendTo { name: String, bus: String },
     NoTrackPlace { place: usize, tracks: usize },
     TrackExists(TrackId),
     ClipsDoNotFit,
@@ -552,6 +576,10 @@ impl fmt::Display for CommandError {
             CommandError::NoBusPlace { place, buses } => write!(f, "there is no place {} among the {buses} buses", place + 1),
             CommandError::BadBusName { name } => f.write_str(&bad_bus_name_words(name)),
             CommandError::TooManyBuses { max } => write!(f, "a project holds at most {max} buses; delete one before adding another"),
+            CommandError::SendRefused(refusal) => refusal.fmt(f),
+            CommandError::BadSendAmount { amount } => write!(f, "a send is a whole number from 0 (nothing sent) to {LOUDEST_SEND} (got {amount})"),
+            CommandError::NoSendPlace { name, place } => write!(f, "{} has no send at place {}", quoted_name(name), place + 1),
+            CommandError::NoSendTo { name, bus } => write!(f, "{} sends nothing to {}", quoted_name(name), quoted_name(bus)),
             CommandError::NoTrackPlace { place, tracks } => write!(f, "there is no place {} among the {tracks} tracks", place + 1),
             CommandError::TrackExists(track) => write!(f, "track {} is already there", track.0),
             CommandError::LastTrack => f.write_str("a project keeps at least one track"),
@@ -1280,10 +1308,13 @@ impl Project {
             Command::AddBus { name } => self.add_bus(name),
             Command::RenameBus { bus, name } => self.rename_bus(bus, name),
             Command::RemoveBus { bus } => self.remove_bus(bus),
-            Command::RestoreBus { index, bus, routed } => self.restore_bus(index, bus, routed),
+            Command::RestoreBus { index, bus, routed, sends } => self.restore_bus(index, bus, routed, sends),
             Command::RouteTrack { track, output } => self.route_track(track, output),
             Command::SetBusPan { bus, pan } => self.set_bus_pan(bus, pan),
             Command::SetBusSend { bus, send } => self.set_bus_send(bus, send),
+            Command::AddSend { strip, place, bus, amount } => self.add_send(strip, place, bus, amount),
+            Command::RemoveSend { strip, bus } => self.remove_send(strip, bus),
+            Command::SetSend { strip, bus, amount } => self.set_send(strip, bus, amount),
         }
     }
 
@@ -2477,6 +2508,7 @@ impl Project {
             }
             Command::SwitchEffect { strip, place, on } => self.strip(*strip).is_some_and(|s| s.effects_on.get(*place) == Some(on)),
             Command::SetTrackSend { track, send } => self.track_with(*track).is_some_and(|t| t.strip.reverb_send.percent() == *send),
+            Command::SetSend { strip, bus, amount } => self.send_changes_nothing(*strip, *bus, *amount),
             Command::EditCurve { of, edit } => self.curve_edit_changes_nothing(*of, edit),
             Command::SetTrackSetting { track, setting } => self.track_with(*track).is_some_and(|t| t.setting_like(*setting) == *setting),
             Command::RenameClip { clip, name } => self.clip(*clip).is_some_and(|c| c.name() == clip_name_as_given(name)),

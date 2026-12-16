@@ -1,4 +1,4 @@
-use crate::{Command, ReverbPart, SoundSettings, TrackId};
+use crate::{BusId, Command, ReverbPart, SoundSettings, StripKey, TrackId};
 use crate::Project;
 use crate::history::changes_nothing_at_all;
 
@@ -9,6 +9,7 @@ pub enum LiveSetting {
     Reverb { part: ReverbPart, percent: u8 },
     TrackPan { track: TrackId, pan: i8 },
     TrackSend { track: TrackId, send: u8 },
+    Send { strip: StripKey, bus: BusId, amount: u8 },
     SoundSettings { track: TrackId, settings: Option<SoundSettings> },
 }
 
@@ -20,6 +21,7 @@ impl LiveSetting {
             LiveSetting::Reverb { part, percent } => Command::SetReverb { part, percent },
             LiveSetting::TrackPan { track, pan } => Command::SetTrackPan { track, pan },
             LiveSetting::TrackSend { track, send } => Command::SetTrackSend { track, send },
+            LiveSetting::Send { strip, bus, amount } => Command::SetSend { strip, bus, amount },
             LiveSetting::SoundSettings { track, settings } => Command::SetSoundSettings { track, settings },
         }
     }
@@ -35,6 +37,7 @@ impl LiveSetting {
             LiveSetting::Reverb { part, .. } => Control::Reverb(part),
             LiveSetting::TrackPan { track, .. } => Control::TrackPan(track),
             LiveSetting::TrackSend { track, .. } => Control::TrackSend(track),
+            LiveSetting::Send { strip, bus, .. } => Control::Send(strip, bus),
             LiveSetting::SoundSettings { track, .. } => Control::SoundSettings(track),
         }
     }
@@ -47,6 +50,7 @@ enum Control {
     Reverb(ReverbPart),
     TrackPan(TrackId),
     TrackSend(TrackId),
+    Send(StripKey, BusId),
     SoundSettings(TrackId),
 }
 

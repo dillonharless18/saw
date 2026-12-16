@@ -1,7 +1,7 @@
 use std::fmt;
 
 use crate::mix::{is_on_the_fader, set_reporting_change};
-use crate::{BusId, CommandError, Pan, PluginRef, Project, REST_VOLUME, ReverbSend, TrackId};
+use crate::{BusId, CommandError, Pan, PluginRef, Project, REST_VOLUME, ReverbSend, Send, TrackId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StripKey {
@@ -31,10 +31,14 @@ impl fmt::Display for StripKey {
 
 impl Project {
     pub fn strip(&self, key: StripKey) -> Option<&Strip> {
+        self.strip_named(key).map(|(_, strip)| strip)
+    }
+
+    pub(crate) fn strip_named(&self, key: StripKey) -> Option<(&str, &Strip)> {
         match key {
-            StripKey::Track(track) => self.tracks().iter().find(|there| there.id == track).map(|track| &track.strip),
-            StripKey::Bus(bus) => self.bus_with(bus).map(|bus| &bus.strip),
-            StripKey::Master => Some(&self.master),
+            StripKey::Track(track) => self.tracks().iter().find(|there| there.id == track).map(|track| (track.name.as_str(), &track.strip)),
+            StripKey::Bus(bus) => self.bus_with(bus).map(|bus| (bus.name.as_str(), &bus.strip)),
+            StripKey::Master => Some((MASTER_NAME, &self.master)),
         }
     }
 
@@ -88,6 +92,7 @@ pub struct Strip {
     pub reverb_send: ReverbSend,
     pub effects: Vec<PluginRef>,
     pub effects_on: Vec<bool>,
+    pub sends: Vec<Send>,
 }
 
 impl Strip {
@@ -99,6 +104,7 @@ impl Strip {
         reverb_send: ReverbSend::NONE,
         effects: Vec::new(),
         effects_on: Vec::new(),
+        sends: Vec::new(),
     };
 
     pub fn effects_switched(&self) -> impl Iterator<Item = (&PluginRef, bool)> {

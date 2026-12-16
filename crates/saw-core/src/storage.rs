@@ -23,14 +23,14 @@ use crate::reverb_settings::ReverbSettings;
 use crate::{
     Automated, AutomationPoint, Curve, CurveRefusal, Lyric, TrackAutomation, is_straight,
     AudioSource, Clip, ClipContent, ClipId, ClipPlacement, Cycling, GlideTime, Metronome, CountInSwitch, Key, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
-    HARD_SIDE, MASTER_AT_REST, MASTER_RANGE, MOST_REVERB, MOST_SENT, PADS, Pad, Pan, PluginRef, Project, ReverbSend, REST_VOLUME, Strip, Bus, BusId, MAX_BUSES, Output, REVERB_AT_REST, RecordInput, Grid, ToolbarItem, TrackHeads, PaneWidths, SONG_MAP_HEIGHT_AS_BUILT, ReverbPart, SINE_HARMONICS, Sound, SoundSettings, TimeSignature, Track, TrackColour, TrackId, TrackKind, Wave,
+    HARD_SIDE, LOUDEST_SEND, Send, SendAmount, MASTER_AT_REST, MASTER_RANGE, MOST_REVERB, MOST_SENT, PADS, Pad, Pan, PluginRef, Project, ReverbSend, REST_VOLUME, Strip, Bus, BusId, MAX_BUSES, Output, REVERB_AT_REST, RecordInput, Grid, ToolbarItem, TrackHeads, PaneWidths, SONG_MAP_HEIGHT_AS_BUILT, ReverbPart, SINE_HARMONICS, Sound, SoundSettings, TimeSignature, Track, TrackColour, TrackId, TrackKind, Wave,
 };
 
 pub const PROJECT_FILE: &str = "project.json";
 pub const FOLDER_EXTENSION: &str = "saw";
 
 const PROJECT_FORMAT: &str = "saw-project";
-const PROJECT_VERSION: u64 = 13;
+const PROJECT_VERSION: u64 = 14;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum StorageError {
@@ -177,6 +177,8 @@ struct TrackFile {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     output_bus: Option<u32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    sends: Vec<SendFile>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     volume_curve: Vec<PointFile>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pan_curve: Vec<PointFile>,
@@ -203,6 +205,14 @@ struct BusFile {
     reverb_send: u8,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     effects: Vec<EffectFile>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    sends: Vec<SendFile>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct SendFile {
+    bus: u32,
+    amount: u8,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy)]
@@ -639,6 +649,7 @@ impl From<&Track> for TrackFile {
             instrument: track.instrument.as_ref().map(PluginFile::from),
             effects: effect_files(&track.strip),
             output_bus: track.output.bus().map(|bus| bus.0),
+            sends: send_files(&track.strip),
             volume_curve: points_file(&track.automation.volume),
             pan_curve: points_file(&track.automation.pan),
             reverb_send_curve: points_file(&track.automation.reverb_send),
@@ -646,6 +657,24 @@ impl From<&Track> for TrackFile {
             placements: track.placements.iter().map(PlacementFile::from).collect(),
         }
     }
+}
+
+fn send_files(strip: &Strip) -> Vec<SendFile> {
+    strip.sends.iter().map(|send| SendFile { bus: send.bus.0, amount: send.amount.percent() }).collect()
+}
+
+fn strip_sends(what: &str, sends: &[SendFile], bus_ids: &HashSet<u32>) -> Result<Vec<Send>, StorageError> {
+    sends
+        .iter()
+        .map(|send| {
+            if !bus_ids.contains(&send.bus) {
+                return Err(damaged(format!("{what} sends to bus {}, which is not in the file", send.bus)));
+            }
+            let amount = SendAmount::of(send.amount)
+                .ok_or_else(|| damaged(format!("{what} has a send of {}, which is not from 0 to {LOUDEST_SEND}", send.amount)))?;
+            Ok(Send { bus: BusId(send.bus), amount })
+        })
+        .collect()
 }
 
 fn effect_files(strip: &Strip) -> Vec<EffectFile> {
@@ -663,6 +692,7 @@ impl From<&Bus> for BusFile {
             pan: bus.strip.pan.towards_the_right(),
             reverb_send: bus.strip.reverb_send.percent(),
             effects: effect_files(&bus.strip),
+            sends: send_files(&bus.strip),
         }
     }
 }
@@ -672,7 +702,7 @@ impl BusFile {
         format!("bus \"{}\"", self.name)
     }
 
-    fn into_bus(self) -> Result<Bus, StorageError> {
+    fn into_bus(self, bus_ids: &HashSet<u32>) -> Result<Bus, StorageError> {
         let what = self.what();
         if is_blank(&self.name) {
             return Err(damaged(format!("bus {} has no name", self.id)));
@@ -685,6 +715,7 @@ impl BusFile {
             reverb_send: strip_send(&what, self.reverb_send)?,
             effects: strip_effects(&what, &self.effects)?,
             effects_on: self.effects.iter().map(|effect| effect.on).collect(),
+            sends: strip_sends(&what, &self.sends, bus_ids)?,
         };
         Ok(Bus { id: BusId(self.id), name: crate::track_name(self.name.trim()), strip })
     }
@@ -695,13 +726,14 @@ fn into_buses(buses: Vec<BusFile>) -> Result<Vec<Bus>, StorageError> {
         return Err(damaged(format!("it has {} buses, and a project holds at most {MAX_BUSES}", buses.len())));
     }
     let mut names = HashSet::with_capacity(buses.len());
+    let bus_ids: HashSet<u32> = buses.iter().map(|bus| bus.id).collect();
     buses
         .into_iter()
         .map(|bus| {
             if !names.insert(crate::track_name(bus.name.trim())) {
                 return Err(damaged(format!("two buses are called \"{}\"", bus.name)));
             }
-            bus.into_bus()
+            bus.into_bus(&bus_ids)
         })
         .collect()
 }
@@ -1202,8 +1234,14 @@ impl ProjectFile {
             next_id: self.next_id,
         };
         check_times_heard(&project)?;
-        Ok(project)
+        with_sends_that_make_no_loop(project)
     }
+}
+
+fn with_sends_that_make_no_loop(mut project: Project) -> Result<Project, StorageError> {
+    let sends = project.all_sends_taken();
+    project.sends_put_on_one_by_one(sends).map_err(|refusal| damaged(refusal.to_string()))?;
+    Ok(project)
 }
 
 fn check_times_heard(project: &Project) -> Result<(), StorageError> {
@@ -1409,6 +1447,7 @@ fn kept_apart_once_cut(name: &str, earlier: &HashSet<String>) -> String {
 
 fn into_tracks(tracks: Vec<TrackFile>, clips: &[(ClipId, Clip)], buses: &[Bus]) -> Result<Vec<Track>, StorageError> {
     let clips: HashMap<u32, &Clip> = clips.iter().map(|(id, clip)| (id.0, clip)).collect();
+    let bus_ids: HashSet<u32> = buses.iter().map(|bus| bus.id.0).collect();
     let mut names = HashSet::with_capacity(tracks.len());
     let mut done: Vec<Track> = Vec::with_capacity(tracks.len());
     for (place, track) in tracks.into_iter().enumerate() {
@@ -1417,7 +1456,7 @@ fn into_tracks(tracks: Vec<TrackFile>, clips: &[(ClipId, Clip)], buses: &[Bus]) 
         track.check_name_tells_it_apart(&names)?;
         let output = output_of(&track, buses)?;
         let colour = track.colour.unwrap_or(TrackColour::in_turn(place));
-        let track = Track { output, ..track.into_track(&clips, colour)? };
+        let track = Track { output, ..track.into_track(&clips, &bus_ids, colour)? };
         names.insert(track.name.clone());
         done.push(track);
     }
@@ -1425,7 +1464,7 @@ fn into_tracks(tracks: Vec<TrackFile>, clips: &[(ClipId, Clip)], buses: &[Bus]) 
 }
 
 impl TrackFile {
-    fn into_track(self, clips: &HashMap<u32, &Clip>, colour: TrackColour) -> Result<Track, StorageError> {
+    fn into_track(self, clips: &HashMap<u32, &Clip>, bus_ids: &HashSet<u32>, colour: TrackColour) -> Result<Track, StorageError> {
         let placed = self.placed_clips(clips)?;
         self.check_volume()?;
         let glide_time = self.glide_time()?;
@@ -1436,13 +1475,14 @@ impl TrackFile {
         let instrument = self.instrument(kind)?;
         let effects = self.effects()?;
         let effects_on = self.effects.iter().map(|effect| effect.on).collect();
+        let sends = strip_sends(&self.what(), &self.sends, bus_ids)?;
         let automation = self.automation()?;
         let settings_tweaked = self.settings_tweaked(kind)?;
         Ok(Track {
             id: TrackId(self.id),
             name: self.name,
             kind,
-            strip: Strip { muted: self.muted, soloed: self.soloed, volume: self.volume, pan, reverb_send, effects, effects_on },
+            strip: Strip { muted: self.muted, soloed: self.soloed, volume: self.volume, pan, reverb_send, effects, effects_on, sends },
             output: Output::Master,
             shown_on_others: self.shown_on_others,
             shows_others: self.shows_others,

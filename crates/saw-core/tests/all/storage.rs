@@ -8,7 +8,7 @@ use saw_core::storage::{self, StorageError};
 use saw_core::{AudioSource, Clip, ClipId, ClipPlacement, Command, Key, Lyric, MASTER_AT_REST, MAX_CLIP_NAME_CHARS, MAX_HEARD_NOTES, MAX_TRACK_NAME_CHARS, Note, NotesWrite, PADS, Pad, Pan, Project, REVERB_AT_REST, ReverbPart, ReverbSend, Session, Sound, StripKey, TimeSignature, TrackColour, TrackId, TrackKind, TrackSetting};
 use serde_json::{Value, json};
 
-const NEWEST_PROJECT_VERSION: u64 = 13;
+const NEWEST_PROJECT_VERSION: u64 = 14;
 
 fn busy_project() -> Project {
     let mut p = Project::empty_with_track_named("Synth", TimeSignature::new(6, 8));
@@ -108,6 +108,7 @@ fn every_project_fixture_opens_from_its_bytes_in_memory_as_from_its_text() {
         include_str!("../fixtures/project-version-10.json"),
         include_str!("../fixtures/project-version-11.json"),
         include_str!("../fixtures/project-version-12.json"),
+        include_str!("../fixtures/project-version-13.json"),
         include_str!("../fixtures/project.json"),
     ];
     for text in fixtures {
@@ -347,6 +348,19 @@ fn a_version_12_file_from_before_master_effects_opens_under_the_newest_version_u
     assert_eq!(saved_json(&opened), expected);
     assert_eq!(opened, project_with_every_field_set());
     assert_eq!(opened.strip(StripKey::Master).map(|master| master.effects.len()), Some(0));
+}
+
+#[test]
+fn a_version_13_file_from_before_sends_opens_under_the_newest_version_unchanged_with_none() {
+    let fixture = include_str!("../fixtures/project-version-13.json");
+    assert!(fixture.contains("\"version\": 13,"), "{fixture}");
+    let opened = Project::from_file_text(fixture).unwrap();
+    let mut expected: Value = serde_json::from_str(fixture).unwrap();
+    expected["version"] = json!(NEWEST_PROJECT_VERSION);
+
+    assert_eq!(saved_json(&opened), expected);
+    assert_eq!(opened, project_with_every_field_set());
+    assert!(opened.tracks().iter().all(|track| track.strip.sends.is_empty()));
 }
 
 fn opened_saving_again_changed_only_in_its_version_and_colours(fixture: &str, version: u64) -> Project {

@@ -1,5 +1,6 @@
 use crate::commands::Applied;
 use crate::notation::quoted_name;
+use crate::sends::SendPlaced;
 use crate::{Command, CommandError, Pan, Project, ReverbSend, Strip, StripSetting, Track, TrackId, track_name};
 
 pub const MAX_BUSES: usize = 64;
@@ -58,11 +59,11 @@ impl Project {
     }
 
     pub fn buses_kept_heard_by_a_solo(&self) -> Vec<BusId> {
-        self.buses
-            .iter()
-            .filter(|bus| !bus.strip.soloed && self.tracks_going_to(bus.id).any(|t| t.strip.soloed))
-            .map(|bus| bus.id)
-            .collect()
+        let soloed_tracks = self.tracks.iter().filter(|t| t.strip.soloed);
+        let fed_by_soloed_tracks = soloed_tracks.flat_map(|t| t.output.bus().into_iter().chain(t.strip.sends.iter().map(|send| send.bus)));
+        let sent_from_soloed_buses = self.buses.iter().filter(|b| b.strip.soloed).flat_map(|b| b.strip.sends.iter().map(|send| send.bus));
+        let reached = self.buses_reached_by_sends_from(fed_by_soloed_tracks.chain(sent_from_soloed_buses));
+        self.buses.iter().filter(|bus| !bus.strip.soloed && reached.contains(&bus.id)).map(|bus| bus.id).collect()
     }
 
     pub fn set_bus_setting(&mut self, bus: BusId, setting: StripSetting) -> Result<bool, CommandError> {
@@ -124,7 +125,8 @@ impl Project {
         let index = self.bus_index(bus)?;
         let removed = self.buses.remove(index);
         let routed = self.tracks_sent_to_the_master_from(bus);
-        Ok((Vec::new(), Command::RestoreBus { index, bus: removed, routed }))
+        let sends = self.sends_to_the_bus_taken(bus);
+        Ok((Vec::new(), Command::RestoreBus { index, bus: removed, routed, sends }))
     }
 
     fn tracks_sent_to_the_master_from(&mut self, bus: BusId) -> Vec<TrackId> {
@@ -138,7 +140,7 @@ impl Project {
             .collect()
     }
 
-    pub(crate) fn restore_bus(&mut self, index: usize, bus: Bus, routed: Vec<TrackId>) -> Result<Applied, CommandError> {
+    pub(crate) fn restore_bus(&mut self, index: usize, bus: Bus, routed: Vec<TrackId>, sends: Vec<SendPlaced>) -> Result<Applied, CommandError> {
         if index > self.buses.len() {
             return Err(CommandError::NoBusPlace { place: index, buses: self.buses.len() });
         }
@@ -148,8 +150,13 @@ impl Project {
         if let Some(missing) = routed.iter().find(|track| self.track_with(**track).is_none()) {
             return Err(CommandError::UnknownTrack(*missing));
         }
+        if let Some(missing) = bus.strip.sends.iter().find(|send| self.bus_with(send.bus).is_none()) {
+            return Err(CommandError::UnknownBus(missing.bus));
+        }
+        self.check_sends_can_go_back(&sends)?;
         let id = bus.id;
         self.buses.insert(index, bus);
+        self.put_sends_back(sends)?;
         for track in self.tracks.iter_mut().filter(|t| routed.contains(&t.id)) {
             track.output = Output::Bus(id);
         }

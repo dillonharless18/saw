@@ -1270,11 +1270,7 @@ impl Project {
             Command::SetKey { key } => self.set_key(key),
             Command::SetLoop { start_tick, end_tick } => self.change_cycle(start_tick, end_tick),
             Command::SetCycling { cycling } => Ok((Vec::new(), self.set_cycling(cycling))),
-            Command::RestoreExtent {
-                bars,
-                loop_range,
-                clip_lengths,
-            } => Ok((Vec::new(), self.set_extent(bars, loop_range, clip_lengths))),
+            Command::RestoreExtent { bars, loop_range, clip_lengths } => self.restore_extent(bars, loop_range, clip_lengths),
             Command::DeleteNotes { notes } => self.delete_notes(notes),
             Command::RestoreNotes { notes } => self.restore_notes(notes),
             Command::SplitClip { clip, bar } => self.split_clip(clip, bar),
@@ -1309,6 +1305,10 @@ impl Project {
         }
         let cycle = self.cycle_for_length(bars);
         Ok((Vec::new(), self.set_extent(bars, cycle, Vec::new())))
+    }
+
+    fn restore_extent(&mut self, bars: u32, loop_range: (u64, u64), clip_lengths: Vec<(ClipId, u64)>) -> Result<Applied, CommandError> {
+        Ok((Vec::new(), self.set_extent(bars, loop_range, clip_lengths)))
     }
 
     fn set_tempo(&mut self, bpm: f64) -> Result<Applied, CommandError> {

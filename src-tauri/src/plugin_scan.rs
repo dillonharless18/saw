@@ -6,6 +6,8 @@ use saw_core::{EffectKind, PluginFound, PluginRef, PluginsFound, StripKey, Track
 use saw_plugin_host::{Found, PluginKind};
 use serde::Serialize;
 
+use crate::view::StripDto;
+
 pub type Find = Arc<dyn Fn() -> Vec<Found> + Send + Sync>;
 
 pub const SCAN_THREAD: &str = "plugin scan";
@@ -128,21 +130,12 @@ pub struct PluginsView {
     slow_to_start: Vec<u32>,
     starting: Vec<u32>,
     missing_effects: Vec<MissingEffectView>,
-    missing_bus_effects: Vec<MissingBusEffectView>,
-    missing_master_effects: Vec<usize>,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct MissingEffectView {
-    track: u32,
-    effect: usize,
-}
-
-#[derive(Serialize, Clone, Debug, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct MissingBusEffectView {
-    bus: u32,
+    of: StripDto,
     effect: usize,
 }
 
@@ -168,9 +161,7 @@ impl PluginsView {
             missing: numbered(missing),
             slow_to_start: numbered(slow_to_start),
             starting: numbered(starting),
-            missing_effects: missing_effects.iter().filter_map(|(strip, effect)| Some(MissingEffectView { track: strip.track()?.0, effect: *effect })).collect(),
-            missing_bus_effects: missing_effects.iter().filter_map(|(strip, effect)| Some(MissingBusEffectView { bus: strip.bus()?.0, effect: *effect })).collect(),
-            missing_master_effects: missing_effects.iter().filter(|(strip, _)| *strip == StripKey::Master).map(|(_, effect)| *effect).collect(),
+            missing_effects: missing_effects.iter().map(|(strip, effect)| MissingEffectView { of: StripDto::of(*strip), effect: *effect }).collect(),
         }
     }
 }
@@ -219,9 +210,11 @@ mod tests {
                 "missing": [3, 5],
                 "slowToStart": [5],
                 "starting": [4],
-                "missingEffects": [{ "track": 2, "effect": 1 }],
-                "missingBusEffects": [{ "bus": 9, "effect": 2 }],
-                "missingMasterEffects": [0],
+                "missingEffects": [
+                    { "of": { "strip": "track", "track": 2 }, "effect": 1 },
+                    { "of": { "strip": "master" }, "effect": 0 },
+                    { "of": { "strip": "bus", "bus": 9 }, "effect": 2 },
+                ],
             })
         );
     }

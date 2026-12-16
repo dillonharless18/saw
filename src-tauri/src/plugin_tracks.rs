@@ -381,7 +381,7 @@ mod tests {
         assert_eq!(notices[0].strip, StripKey::Master);
         assert!(notices[0].words.contains("on Master is missing or could not start"), "{}", notices[0].words);
         assert_eq!(notices_now(&state).expect("the locks"), Vec::new());
-        assert_eq!(page_json(plugins_view(&state).expect("the locks"))["missingMasterEffects"], serde_json::json!([0]));
+        assert_eq!(page_json(plugins_view(&state).expect("the locks"))["missingEffects"], serde_json::json!([{ "of": { "strip": "master" }, "effect": 0 }]));
     }
 
     struct StandIn {

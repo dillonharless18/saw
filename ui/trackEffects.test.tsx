@@ -20,7 +20,7 @@ const TAPE: FoundEffect = { id: "au:aufx:Tape:ACME", name: "Tape", maker: "ACME"
 const NOT_INSTALLED = "au:aufx:vrb1:none";
 const NEW = "{Meta>}n{/Meta}";
 const UNDO = "{Meta>}z{/Meta}";
-const found: PluginsView = { scanning: false, found: [], effects: [LOWPASS, DELAY], missing: [], missingEffects: [], missingBusEffects: [], missingMasterEffects: [], slowToStart: [], starting: [] };
+const found: PluginsView = { scanning: false, found: [], effects: [LOWPASS, DELAY], missing: [], missingEffects: [], slowToStart: [], starting: [] };
 const track = project.tracks[0];
 
 const withTrack = (changed: Partial<TrackView>): ProjectView => ({
@@ -175,7 +175,7 @@ describe("the effects on a track", () => {
     const { bridge } = await renderApp(through(NOT_INSTALLED, DELAY.id));
     expect(button(`open effect 1, ${NOT_INSTALLED}`)).toBeTruthy();
 
-    act(() => bridge.changePlugins({ ...found, missingEffects: [{ track: track.id, effect: 0 }] }));
+    act(() => bridge.changePlugins({ ...found, missingEffects: [{ of: { strip: "track", track: track.id }, effect: 0 }] }));
 
     const missing = await screen.findByRole("status", { name: `${track.name}: effect 1, ${NOT_INSTALLED}, missing` });
     expect(missing.textContent).toBe("Missing");

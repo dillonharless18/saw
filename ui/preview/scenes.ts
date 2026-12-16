@@ -35,7 +35,7 @@ const BEATS_PER_BAR = BAR / BEAT;
 const SONG_BARS = 8;
 const PREVIEW_KEY = "preview-key";
 const NO_OPENING: Opening = { type: "none" };
-const NO_PLUGINS: PluginsView = { scanning: false, found: [], effects: [], missing: [], missingEffects: [], missingBusEffects: [], missingMasterEffects: [], slowToStart: [], starting: [] };
+const NO_PLUGINS: PluginsView = { scanning: false, found: [], effects: [], missing: [], missingEffects: [], slowToStart: [], starting: [] };
 
 type Played = [pitch: number, beat: number, beats: number, velocity?: number];
 
@@ -308,9 +308,9 @@ const sceneOf = (name: string, project: ProjectView, rest: Partial<Omit<Scene, "
 const LOWPASS = { id: "au:aufx:lpas:appl", name: "AULowpass", maker: "Apple", kind: "Filter" } as const;
 const DELAY = { id: "au:aufx:dely:appl", name: "AUDelay", maker: "Apple", kind: "Delay" } as const;
 const NOT_INSTALLED = "au:aufx:Vrb1:Acme";
-const EFFECTS_FOUND: PluginsView = { ...NO_PLUGINS, effects: [LOWPASS, DELAY], missingEffects: [{ track: KEYS, effect: 2 }] };
+const EFFECTS_FOUND: PluginsView = { ...NO_PLUGINS, effects: [LOWPASS, DELAY], missingEffects: [{ of: { strip: "track", track: KEYS }, effect: 2 }] };
 const MASTER_THROUGH_EFFECTS = { masterEffects: [LOWPASS.id, DELAY.id, NOT_INSTALLED], masterEffectsOn: [true, false, true] };
-const MASTER_EFFECTS_FOUND: PluginsView = { ...EFFECTS_FOUND, missingMasterEffects: [2] };
+const MASTER_EFFECTS_FOUND: PluginsView = { ...EFFECTS_FOUND, missingEffects: [...EFFECTS_FOUND.missingEffects, { of: { strip: "master" }, effect: 2 }] };
 const INSTRUMENT = { id: "au:aumu:dls :appl", name: "DLSMusicDevice", maker: "Apple" };
 const INSTRUMENT_NOT_INSTALLED = "au:aumu:Smpl:Acme";
 const INSTRUMENTS_FOUND: PluginsView = { ...NO_PLUGINS, found: [INSTRUMENT], missing: [PAD_TRACK] };

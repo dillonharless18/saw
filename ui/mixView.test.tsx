@@ -14,7 +14,7 @@ afterEach(cleanup);
 
 const LOWPASS = { id: "au:aufx:lpas:appl", name: "AULowpass", maker: "Apple", kind: "Filter" } as const;
 const DELAY = { id: "au:aufx:dely:appl", name: "AUDelay", maker: "Apple", kind: "Delay" } as const;
-const found: PluginsView = { scanning: false, found: [], effects: [LOWPASS, DELAY], missing: [], missingEffects: [], missingBusEffects: [], missingMasterEffects: [], slowToStart: [], starting: [] };
+const found: PluginsView = { scanning: false, found: [], effects: [LOWPASS, DELAY], missing: [], missingEffects: [], slowToStart: [], starting: [] };
 
 const twoTracks: ProjectView = {
   ...project,
@@ -206,7 +206,7 @@ describe("an effect's slot in its strip", () => {
 
   it("says when the effect is missing, and can still take it off", async () => {
     const app = await renderApp();
-    act(() => app.bridge.changePlugins({ ...found, missingEffects: [{ track: 1, effect: 0 }] }));
+    act(() => app.bridge.changePlugins({ ...found, missingEffects: [{ of: { strip: "track", track: 1 }, effect: 0 }] }));
     await inMix(app);
     const synth = within(strip("Synth"));
 
@@ -358,7 +358,7 @@ describe("the Master strip's effect slots", () => {
 
   it("says when a master effect is missing, and can still take it off", async () => {
     const app = await renderApp(withMasterEffects);
-    act(() => app.bridge.changePlugins({ ...found, missingMasterEffects: [1] }));
+    act(() => app.bridge.changePlugins({ ...found, missingEffects: [{ of: { strip: "master" }, effect: 1 }] }));
     await inMix(app);
 
     await waitFor(() => master().getByRole("status", { name: "Master: effect 2, AUDelay (Apple), missing" }));

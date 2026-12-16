@@ -38,7 +38,7 @@ export type EffectKind = (typeof EFFECT_KINDS)[number];
 
 export type FoundEffect = FoundPlugin & { kind: EffectKind };
 
-export type MissingEffect = { track: TrackId; effect: number };
+export type MissingEffect = { of: EffectStrip; effect: number };
 
 export interface PluginsView {
   scanning: boolean;
@@ -48,13 +48,6 @@ export interface PluginsView {
   slowToStart: TrackId[];
   starting: TrackId[];
   missingEffects: MissingEffect[];
-  missingBusEffects: MissingBusEffect[];
-  missingMasterEffects: number[];
-}
-
-export interface MissingBusEffect {
-  bus: BusId;
-  effect: number;
 }
 
 export type Tick = number;

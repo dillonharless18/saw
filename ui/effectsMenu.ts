@@ -1,4 +1,5 @@
 import { EFFECT_KINDS, type BusView, type EditCommand, type EffectKind, type EffectStrip, type FoundEffect, type HandStep, type PluginsView, type ProjectView, type TrackView } from "./bridge";
+import { busStrip } from "./busActions";
 import { RESCAN_PLUGINS, pluginLabel } from "./soundMenu";
 
 export const NO_EFFECT_PICKED = "";
@@ -53,30 +54,6 @@ const labelOf = (id: string, plugins: PluginsView) => {
   return found === undefined ? id : pluginLabel(found);
 };
 
-const placedEffectsOf = (effects: readonly string[], effectsOn: readonly boolean[], plugins: PluginsView, isMissing: (place: number) => boolean): PlacedEffect[] =>
-  effects.map((id, place) => ({
-    place,
-    label: labelOf(id, plugins),
-    missing: isMissing(place),
-    on: effectsOn[place] ?? true,
-  }));
-
-export const trackChainOf = (track: Pick<TrackView, "id" | "name" | "effects" | "effectsOn">, plugins: PluginsView): EffectChain => ({
-  name: track.name,
-  effects: placedEffectsOf(track.effects, track.effectsOn, plugins, (place) =>
-    plugins.missingEffects.some((missing) => missing.track === track.id && missing.effect === place),
-  ),
-});
-
-export const busChainOf = (bus: Pick<BusView, "id" | "name" | "effects" | "effectsOn">, plugins: PluginsView): EffectChain => ({
-  name: bus.name,
-  effects: placedEffectsOf(bus.effects, bus.effectsOn, plugins, (place) => plugins.missingBusEffects.some((missing) => missing.bus === bus.id && missing.effect === place)),
-});
-
-export const trackStrip = (track: Pick<TrackView, "id">): EffectStrip => ({ strip: "track", track: track.id });
-
-export const MASTER_STRIP: EffectStrip = { strip: "master" };
-
 const stripKey = (strip: EffectStrip): string => {
   if (strip.strip === "track") return `track ${strip.track}`;
   if (strip.strip === "bus") return `bus ${strip.bus}`;
@@ -84,6 +61,31 @@ const stripKey = (strip: EffectStrip): string => {
 };
 
 const sameStrip = (one: EffectStrip, other: EffectStrip): boolean => stripKey(one) === stripKey(other);
+
+const isMissing = (plugins: PluginsView, strip: EffectStrip, place: number): boolean =>
+  plugins.missingEffects.some((missing) => sameStrip(missing.of, strip) && missing.effect === place);
+
+const placedEffectsOf = (effects: readonly string[], effectsOn: readonly boolean[], plugins: PluginsView, strip: EffectStrip): PlacedEffect[] =>
+  effects.map((id, place) => ({
+    place,
+    label: labelOf(id, plugins),
+    missing: isMissing(plugins, strip, place),
+    on: effectsOn[place] ?? true,
+  }));
+
+export const trackStrip = (track: Pick<TrackView, "id">): EffectStrip => ({ strip: "track", track: track.id });
+
+export const MASTER_STRIP: EffectStrip = { strip: "master" };
+
+export const trackChainOf = (track: Pick<TrackView, "id" | "name" | "effects" | "effectsOn">, plugins: PluginsView): EffectChain => ({
+  name: track.name,
+  effects: placedEffectsOf(track.effects, track.effectsOn, plugins, trackStrip(track)),
+});
+
+export const busChainOf = (bus: Pick<BusView, "id" | "name" | "effects" | "effectsOn">, plugins: PluginsView): EffectChain => ({
+  name: bus.name,
+  effects: placedEffectsOf(bus.effects, bus.effectsOn, plugins, busStrip(bus)),
+});
 
 const effectCommand = (command: EditCommand): HandStep => ({ type: "command", command });
 
@@ -100,5 +102,5 @@ const MASTER = "Master";
 
 export const masterChainOf = (project: Pick<ProjectView, "masterEffects" | "masterEffectsOn">, plugins: PluginsView): EffectChain => ({
   name: MASTER,
-  effects: placedEffectsOf(project.masterEffects, project.masterEffectsOn, plugins, (place) => plugins.missingMasterEffects.includes(place)),
+  effects: placedEffectsOf(project.masterEffects, project.masterEffectsOn, plugins, MASTER_STRIP),
 });

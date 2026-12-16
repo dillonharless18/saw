@@ -18,7 +18,9 @@ const SEND_LANE_PREFIX = "send:";
 
 export const sendLane = (busId: BusId): SendLane => `${SEND_LANE_PREFIX}${busId}`;
 
-export const busOfLane = (setting: LaneSetting): BusId | null => (setting.startsWith(SEND_LANE_PREFIX) ? Number(setting.slice(SEND_LANE_PREFIX.length)) : null);
+const isSendLane = (setting: LaneSetting): setting is SendLane => setting.startsWith(SEND_LANE_PREFIX);
+
+export const busOfLane = (setting: LaneSetting): BusId | null => (isSendLane(setting) ? Number(setting.slice(SEND_LANE_PREFIX.length)) : null);
 
 export interface LaneKind {
   setting: LaneSetting;
@@ -72,9 +74,9 @@ function sendKind(setting: SendLane, busName: string | undefined): LaneKind {
 }
 
 export function kindOf(setting: LaneSetting, buses: readonly BusView[] = []): LaneKind {
+  if (!isSendLane(setting)) return LANES[setting];
   const busId = busOfLane(setting);
-  if (busId === null) return LANES[setting as FixedLane];
-  return sendKind(setting as SendLane, buses.find((bus) => bus.id === busId)?.name);
+  return sendKind(setting, buses.find((bus) => bus.id === busId)?.name);
 }
 
 export interface Lane {
@@ -93,8 +95,8 @@ export function lanesFor(project: Pick<ProjectView, "tracks">, trackId: TrackId 
 export function automatedOf(setting: LaneSetting, trackId: TrackId | null): Automated | null {
   if (setting === "masterVolume") return { setting };
   if (trackId === null) return null;
-  const busId = busOfLane(setting);
-  return busId === null ? { setting: setting as Exclude<FixedLane, "masterVolume">, trackId } : { setting: "send", trackId, busId };
+  if (!isSendLane(setting)) return { setting, trackId };
+  return { setting: "send", trackId, busId: Number(setting.slice(SEND_LANE_PREFIX.length)) };
 }
 
 export function laneOf(project: LaneProject, trackId: TrackId | null, setting: LaneSetting): Lane {

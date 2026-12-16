@@ -140,13 +140,7 @@ impl Project {
         if let Some(refusal) = self.send_refusal(strip, bus) {
             return Err(CommandError::SendRefused(refusal));
         }
-        let amount = send_amount(amount)?;
-        let (name, on) = self.strip_mut(strip)?;
-        if place > on.sends.len() {
-            return Err(CommandError::NoSendPlace { name: name.to_string(), place });
-        }
-        on.sends.insert(place, Send::new(bus, amount));
-        Ok((Vec::new(), Command::RemoveSend { strip, bus }))
+        self.restore_send(strip, place, Send::new(bus, send_amount(amount)?))
     }
 
     pub(crate) fn remove_send(&mut self, strip: StripKey, bus: BusId) -> Result<Applied, CommandError> {

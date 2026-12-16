@@ -23,7 +23,7 @@ pub(crate) struct SendMix {
 
 impl SendMix {
     fn amount_at(&self, frame: u64) -> f32 {
-        self.curve.value_at(frame).map_or(self.amount, |percent| percent / f32::from(saw_core::LOUDEST_SEND))
+        self.curve.value_at(frame).map_or(self.amount, fraction_sent)
     }
 }
 
@@ -37,7 +37,11 @@ pub(crate) fn sends_of(project: &saw_core::Project, frame_at: impl Fn(u64) -> u6
 }
 
 fn amount_of(amount: saw_core::SendAmount) -> f32 {
-    f32::from(amount.percent()) / f32::from(saw_core::LOUDEST_SEND)
+    fraction_sent(f32::from(amount.percent()))
+}
+
+fn fraction_sent(percent: f32) -> f32 {
+    percent / f32::from(saw_core::LOUDEST_SEND)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

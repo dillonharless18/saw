@@ -131,6 +131,19 @@ fn a_send_with_a_curve_follows_the_curve_and_not_its_amount() {
 }
 
 #[test]
+fn a_buss_send_follows_its_curve_and_not_its_amount() {
+    let band = a_bar_of_two();
+    let mut project = band.project.track_alone(band.first);
+    let fed = a_bus(&mut project, "Fed");
+    let feeding = a_bus(&mut project, "Feeding");
+    route(&mut project, band.first, feeding);
+    send(&mut project, StripKey::Bus(feeding), fed, ALL);
+    send_curve(&mut project, StripKey::Bus(feeding), fed, &[(0, 25.0)]);
+
+    assert_close(&played(&project), &scaled(&first_alone(&band), 1.25));
+}
+
+#[test]
 fn a_send_follows_its_curve_up_while_playing() {
     let band = a_bar_of_two();
     let mut project = band.project.track_alone(band.first);

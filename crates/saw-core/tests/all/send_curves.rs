@@ -170,6 +170,30 @@ fn a_sends_curve_is_saved_with_the_send_and_comes_back() {
 }
 
 #[test]
+fn a_bus_sends_curve_is_saved_and_comes_back() {
+    let mut band = a_synth_sending_to_two_buses();
+    band.session.edit(vec![Command::AddSend { strip: StripKey::Bus(band.drums), place: 0, bus: band.verb, amount: 50 }]).unwrap();
+    drawn(&mut band.session, Automated::Send { from: StripKey::Bus(band.drums), to: band.verb }, &[(960, 25.0)]).unwrap();
+    let p = band.session.project();
+
+    let reopened = Project::from_file_text(&p.to_file_text()).unwrap();
+
+    assert_eq!(&reopened, p);
+    assert_eq!(reopened.curve(Automated::Send { from: StripKey::Bus(band.drums), to: band.verb }).map(|curve| curve.points().len()), Some(1));
+}
+
+#[test]
+fn a_duplicate_track_takes_its_sends_curves() {
+    let mut band = a_synth_sending_to_two_buses();
+    drawn(&mut band.session, send_lane(band.synth, band.verb), &[(0, 70.0)]).unwrap();
+
+    band.session.edit(vec![Command::DuplicateTrack { track: band.synth, name: "Synth copy".to_string() }]).unwrap();
+
+    let copy = band.session.project().tracks().iter().find(|t| t.name == "Synth copy").unwrap().id;
+    assert_eq!(points_of(&band.session, send_lane(copy, band.verb)), Some(vec![(0, 70.0)]));
+}
+
+#[test]
 fn a_file_with_a_send_curve_point_over_100_is_damaged() {
     let band = a_synth_sending_to_two_buses();
     let mut file = saved_json(band.session.project());

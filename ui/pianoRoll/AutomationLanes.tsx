@@ -716,7 +716,7 @@ interface AskedAboutPointProps {
   onClose(): void;
 }
 
-function AskedAboutPoint({ kind, point, meter, deleting, refusal, onDelete, onAskValue, onSet, onClose, asked }: AskedAboutPointProps) {
+function AskedAboutPoint({ asked, kind, point, meter, deleting, refusal, onDelete, onAskValue, onSet, onClose }: AskedAboutPointProps) {
   if (asked.asking === "menu") return <PointMenu at={asked.at} words={pointWords(point, kind, meter)} deleting={deleting} onDelete={onDelete} onSetValue={onAskValue} onClose={onClose} />;
   return <SetPointValue at={asked.at} name={settingPointWords(point, kind, meter)} start={typedPointOf(point, kind, meter)} refusal={refusal} onSet={onSet} onClose={onClose} />;
 }

@@ -1,4 +1,4 @@
-import { AUDIO, isBringBackRefused, type AudioPicked, type TrackExported, type Bridge, CURVE_SETTINGS, type Lyrics, type LyricsCard, type MixResult, type NoteRef, type ProjectView, type ScaleInfo, type Selected, type SettingsResult, type SoundView, type WriteResult } from "../bridge";
+import { AUDIO, isBringBackRefused, type AudioPicked, type Bridge, CURVE_SETTINGS, type Lyrics, type LyricsCard, type MixResult, type NoteRef, type ProjectView, type ScaleInfo, type Selected, type SettingsResult, type SoundView, type TrackExported, type WriteResult } from "../bridge";
 import { messageOf } from "../errors";
 import { HARD_SIDE } from "../pan";
 import { MOST_REVERB } from "../reverbSettings";
@@ -21,6 +21,7 @@ import {
   askedOf,
   lyricsAsked,
   lyricsListAsked,
+  trackToExportAsked,
   LYRICS_LIST_OPERATIONS,
   CLIP_OPERATIONS,
   COPY_SOURCES,
@@ -1634,8 +1635,7 @@ export function exportTrackTool(exportTrack: ExportTrack, onExported: (exported:
       },
     },
     async run(input) {
-      const track = typeof input === "object" && input !== null && "track" in input && typeof input.track === "string" ? input.track : "";
-      const exported = await fromCore(exportTrack(track));
+      const exported = await fromCore(exportTrack(requested(trackToExportAsked(input))));
       if (exported === null) return EXPORT_CANCELLED;
       onExported(exported);
       return exported.words;

@@ -2988,6 +2988,15 @@ describe("the export_track tool's how-to", () => {
     expect(description).toMatch(/For Vocaloid: [^]*unlock the phonetic symbols[^]*Job → Convert Phonemes to Match Language/);
   });
 
+  it("refuses a call that names no track, without opening the save panel", async () => {
+    const asked: string[] = [];
+    const tool = exportTrackTool(async (name) => (asked.push(name), null), () => {});
+
+    await expect(tool.run({ track: " " })).rejects.toThrow("INVALID_INPUT: track must name the track to export, exactly as listed.");
+    await expect(tool.run({})).rejects.toThrow("INVALID_INPUT");
+    expect(asked).toEqual([]);
+  });
+
   it("says what inside a singer's window is out of Claude's sight, and that it changes nothing", () => {
     expect(description).toMatch(/Everything inside a singer's window is out of your sight: the words, phonemes, language and tempo as set or edited there/);
     expect(description).toMatch(/It changes nothing in the project\.$/);

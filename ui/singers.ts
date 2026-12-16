@@ -15,6 +15,4 @@ export const singerPlaying = (pluginName: string): Singer | null => {
   return KNOWN_SINGERS.find((singer) => name.includes(singer.pluginNameHas)) ?? null;
 };
 
-export const exportTrackWords = (pluginName: string): string => {
-  return `${singerPlaying(pluginName)?.exportWords ?? SINGERS.plain}…`;
-};
+export const exportTrackWords = (pluginName: string): string => `${singerPlaying(pluginName)?.exportWords ?? SINGERS.plain}…`;

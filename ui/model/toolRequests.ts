@@ -228,6 +228,11 @@ const hasWords = (sections: readonly LyricsSection[]) => sections.some((section)
 
 const lyricsRefused = (why: string) => refused(`INVALID_INPUT: ${why}`);
 
+export function trackToExportAsked(input: unknown): Checked<string> {
+  const { track } = fieldsOf(input);
+  return typeof track === "string" && !isBlank(track) ? { request: track } : refused("INVALID_INPUT: track must name the track to export, exactly as listed.");
+}
+
 export function lyricsAsked(input: unknown): Checked<Lyrics> {
   const { title, sections } = fieldsOf(input);
   if (!isText(title)) return lyricsRefused("title must be text.");

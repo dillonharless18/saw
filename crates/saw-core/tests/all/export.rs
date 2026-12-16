@@ -252,9 +252,9 @@ fn a_track_exported_alone_is_named_after_the_track_and_follows_the_singer_its_pl
 fn a_track_playing_another_plugin_is_no_singer() {
     let mut project = Project::new(120.0, TimeSignature::new(4, 4));
     let keys = project.add_track("Keys");
-    singing_through(&mut project, keys, "au:aumu:dls :appl");
+    singing_through(&mut project, keys, "au:aumu:fake:othr");
 
-    assert_eq!(track_export(&project, keys, |_| "DLSMusicDevice".to_string()).unwrap().singer, None);
+    assert_eq!(track_export(&project, keys, |_| "Fake Piano".to_string()).unwrap().singer, None);
 }
 
 #[test]

@@ -1747,11 +1747,12 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     exportedTrack(track: TrackId | string): TrackExported | null {
       fake.tracksExported.push(track);
       if (fake.refuseTrackExport !== null) throw fake.refuseTrackExport;
-      if (fake.trackExported !== null) fake.finishExport({ words: fake.trackExported.words, inFinder: fake.trackExported.inFinder });
       return fake.trackExported;
     },
     async exportTrack(trackId: TrackId): Promise<TrackExported | null> {
-      return fake.exportedTrack(trackId);
+      const exported = fake.exportedTrack(trackId);
+      if (exported !== null) fake.finishExport({ words: exported.words, inFinder: exported.inFinder });
+      return exported;
     },
     async exportTrackNamed(name: string): Promise<TrackExported | null> {
       return fake.exportedTrack(name);

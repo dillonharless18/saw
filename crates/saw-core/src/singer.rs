@@ -25,8 +25,8 @@ pub fn singer_playing(plugin_name: &str) -> Option<&'static Singer> {
     SINGERS.singers.iter().find(|singer| name.contains(&singer.plugin_name_has))
 }
 
-pub fn export_words(singer: Option<&Singer>) -> String {
-    singer.map_or(&SINGERS.plain, |singer| &singer.export_words).clone()
+pub fn export_words(singer: Option<&'static Singer>) -> &'static str {
+    singer.map_or(&SINGERS.plain, |singer| &singer.export_words)
 }
 
 pub fn exported_words(file_name: &str, singer: Option<&Singer>) -> String {

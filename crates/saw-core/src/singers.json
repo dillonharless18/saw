@@ -12,7 +12,7 @@
       "singer": "Vocaloid",
       "exportWords": "Export for Vocaloid",
       "pluginNameHas": "vocaloid",
-      "steps": "in Vocaloid's window, choose File → Import, keep the lyrics encoding UTF-8, and pick the file. Set the part's language and an English voice, select all its notes, unlock the phonetic symbols (the lock beside PHONETIC SYMBOL in the NOTE inspector), then choose Job → Convert Phonemes to Match Language, or every note sings \"a\".",
+      "steps": "in Vocaloid's window, choose File → Import, pick the file, and keep \"Import tempo and time signature\" on and the lyrics encoding UTF-8. Set the part's language to English and pick an English voice, select all its notes, unlock the phonetic symbols (the lock beside PHONETIC SYMBOL in the NOTE inspector), then choose Job → Convert Phonemes to Match Language, or every note sings \"a\".",
       "ifTheWordsGoWrong": "If a word still sounds wrong, check its note's phonetic symbol is unlocked, then convert again."
     }
   ]

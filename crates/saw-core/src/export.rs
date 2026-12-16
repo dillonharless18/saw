@@ -3,7 +3,7 @@ use crate::singer::{self, Singer};
 use crate::storage::UNTITLED;
 use crate::{Project, ReverbSend, Track, TrackId, track_midi_file};
 
-const MIDI_ENDING: &str = "mid";
+pub const MIDI_ENDING: &str = "mid";
 const STEM_ENDING: &str = "wav";
 const REVERB_STEM_NAME: &str = "Reverb";
 const MIX_SUFFIX: &str = " Mix";

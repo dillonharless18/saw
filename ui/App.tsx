@@ -529,6 +529,16 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
       });
   }, []);
 
+  const claimingFileWork = useCallback(async <T,>(whenBusy: () => Promise<T>, work: () => Promise<T>): Promise<T> => {
+    if (projectWorkUnderWay.current) return whenBusy();
+    projectWorkUnderWay.current = true;
+    try {
+      return await work();
+    } finally {
+      projectWorkUnderWay.current = false;
+    }
+  }, []);
+
   const sayClaudeIsAnswering = useCallback(() => setNotice((now) => now ?? CLAUDE_IS_ANSWERING), []);
 
   const showSaved = useCallback(async (saved: NamedProject) => {
@@ -577,16 +587,12 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
     [bridge, withFile],
   );
   const exportTrackForClaude = useCallback(
-    async (name: string): Promise<TrackExported | null> => {
-      if (projectWorkUnderWay.current) throw new Error(FILE_WORK_UNDER_WAY);
-      projectWorkUnderWay.current = true;
-      try {
-        return await bridge.exportTrackNamed(name);
-      } finally {
-        projectWorkUnderWay.current = false;
-      }
-    },
-    [bridge],
+    (name: string): Promise<TrackExported | null> =>
+      claimingFileWork(
+        () => Promise.reject(new Error(FILE_WORK_UNDER_WAY)),
+        () => bridge.exportTrackNamed(name),
+      ),
+    [bridge, claimingFileWork],
   );
 
   const openAnother = useCallback(
@@ -612,15 +618,7 @@ export default function App({ bridge, createProvider = claudeProvider, pictureDr
     }
     return bridge.pickAudio();
   }, [askToSaveFirst, bridge, showSaved]);
-  const pickAudioForClaude = useCallback(async (): Promise<AudioPicked | null> => {
-    if (projectWorkUnderWay.current) return null;
-    projectWorkUnderWay.current = true;
-    try {
-      return await pickAudio();
-    } finally {
-      projectWorkUnderWay.current = false;
-    }
-  }, [pickAudio]);
+  const pickAudioForClaude = useCallback(() => claimingFileWork(async () => null, pickAudio), [claimingFileWork, pickAudio]);
 
   const showNewDialog = useCallback(() => {
     setCreateError(null);

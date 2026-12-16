@@ -42,6 +42,7 @@ describe("Claude exports a track alone", () => {
     expect(bridge.tracksExported).toEqual(["Vocal Guide"]);
     expect(resultSentBack(provider)).toMatchObject({ isError: false, content: SENT });
     const card = screen.getByRole("group", { name: "Exported Vocal Guide.mid" });
+    expect(screen.getAllByRole("button", { name: "Show in Finder" })).toEqual([within(card).getByRole("button", { name: "Show in Finder" })]);
     expect(card.textContent).toContain("“Vocal Guide.mid”");
     await user.click(within(card).getByRole("button", { name: "Show in Finder" }));
     expect(bridge.shownInFinder).toEqual(["/Songs/Vocal Guide.mid"]);

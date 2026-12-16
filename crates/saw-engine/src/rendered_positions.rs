@@ -43,10 +43,12 @@ impl RenderedPositions {
             return;
         }
         let before = newest.frame_at(rendered.saturating_sub(1));
-        let motion = match frame {
-            _ if frame == before + 1 => Motion::Runs,
-            _ if frame == before => Motion::HoldsStill,
-            _ => newest.motion,
+        let motion = if frame == before + 1 {
+            Motion::Runs
+        } else if frame == before {
+            Motion::HoldsStill
+        } else {
+            newest.motion
         };
         self.keep(Stretch { rendered_from: rendered, frame, motion });
     }

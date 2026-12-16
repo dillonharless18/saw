@@ -1658,16 +1658,14 @@ impl AudioProcessor {
         self.published.runs.fetch_add(1, Ordering::Relaxed);
     }
 
-    fn frame_heard_now(&mut self) -> u64 {
+    fn note_the_position_and_forget_what_is_heard(&mut self) {
         self.positions_rendered.rendered(self.frames_rendered, self.position);
-        let heard_now = self.rendered_frame_heard_now();
-        self.positions_rendered.forget_before(heard_now);
-        self.positions_rendered.heard_at(heard_now)
+        self.positions_rendered.forget_before(self.rendered_frame_heard_now());
     }
 
     fn publish_the_transport(&mut self) {
-        let frame_heard = self.frame_heard_now();
-        let tick_heard = self.sequence.tick_at(frame_heard);
+        self.note_the_position_and_forget_what_is_heard();
+        let tick_heard = self.sequence.tick_at(self.positions_rendered.heard_at(self.rendered_frame_heard_now()));
         let published = &self.published;
         published.playhead_frame.store(self.position, Ordering::Relaxed);
         published.playhead_tick.store(tick_heard, Ordering::Relaxed);

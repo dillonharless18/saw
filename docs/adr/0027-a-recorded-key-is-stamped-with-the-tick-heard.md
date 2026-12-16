@@ -51,6 +51,18 @@ a held key's start.
   short by the latency; keys pressed in that last latency are not kept.
   A hum with the cycle off is placed where it was heard, never wrapped
   into the cycle's bars.
+- **The playhead drawn is the one heard too** (bug 165, 2026-12-16).
+  The published `playhead_tick` is the tick of the frame heard now, not
+  the one rendered. A second pure tracker, `RenderedPositions`
+  (`crates/saw-engine/src/rendered_positions.rs`), keeps it, apart from
+  `HeardPlayhead` because it runs whether or not anything is recorded,
+  holds still while stopped, and needs no pass ends: it is fed the
+  position at every frame rendered and begins a stretch only where the
+  last one fails to predict it, so a seek, wrap, Stop's rewind, play or
+  load needs no call of its own. It is read at each callback's end, so
+  the drawn playhead can lead the sound by up to one callback, never by
+  the latency. Its 64 stretches, past which the oldest goes, are forgotten
+  as they are heard.
 - **Held starts are a table of 128, one per pitch,** in the processor
   and not the sequence, holding each held key's start tick and velocity.
   Ticks do not change at a load, so a held start needs nothing then; the

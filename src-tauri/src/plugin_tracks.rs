@@ -42,8 +42,8 @@ struct PluginStoppedView {
 }
 
 impl PluginStoppedView {
-    fn of(notice: PluginNotice) -> Option<Self> {
-        Some(PluginStoppedView { on: StripDto::of(notice.strip)?, notice: notice.words })
+    fn of(notice: PluginNotice) -> Self {
+        PluginStoppedView { on: StripDto::of(notice.strip), notice: notice.words }
     }
 }
 
@@ -195,7 +195,7 @@ fn watched_once(app: &AppHandle, shown: &mut NotRunning) -> Result<(), String> {
         return Err("a lock was poisoned".to_string());
     };
     controls_followed(&state, &found_now(&state)?)?;
-    for notice in notices.into_iter().filter_map(PluginStoppedView::of) {
+    for notice in notices.into_iter().map(PluginStoppedView::of) {
         if let Err(error) = app.emit(PLUGIN_STOPPED, notice) {
             eprintln!("a plugin's notice was not shown: {error}");
         }
@@ -265,6 +265,7 @@ pub(crate) fn open_effect_window(state: tauri::State<'_, AppState>, of: StripDto
 fn strip_named(project: &Project, of: StripDto) -> Result<(String, String), String> {
     match of {
         StripDto::Track { track } => track_of(project, TrackId(track)).map(|on| (on.name.clone(), format!("“{}”", on.name))).ok_or_else(|| format!("there is no track {track}")),
+        StripDto::Bus { bus } => project.bus_with(saw_core::BusId(bus)).map(|on| (on.name.clone(), format!("“{}”", on.name))).ok_or_else(|| format!("there is no bus {bus}")),
         StripDto::Master => Ok((MASTER.to_string(), MASTER.to_string())),
     }
 }
@@ -361,10 +362,11 @@ mod tests {
     }
 
     #[test]
-    fn the_page_is_told_a_master_effect_stopped_on_the_master_and_is_not_told_of_a_bus() {
+    fn the_page_is_told_an_effect_stopped_on_the_master_or_on_a_bus() {
         let on_the_master = PluginNotice { strip: StripKey::Master, words: "The effect stopped.".to_string() };
         assert_eq!(page_json(PluginStoppedView::of(on_the_master)), serde_json::json!({ "strip": "master", "notice": "The effect stopped." }));
-        assert_eq!(PluginStoppedView::of(PluginNotice { strip: StripKey::Bus(saw_core::BusId(1)), words: String::new() }), None);
+        let on_a_bus = PluginNotice { strip: StripKey::Bus(saw_core::BusId(1)), words: "The effect stopped.".to_string() };
+        assert_eq!(page_json(PluginStoppedView::of(on_a_bus)), serde_json::json!({ "strip": "bus", "bus": 1, "notice": "The effect stopped." }));
     }
 
     #[test]

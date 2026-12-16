@@ -2,11 +2,11 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use saw_engine::{EngineHandle, MasterLevel, TrackLevel};
+use saw_engine::{BusLevel, EngineHandle, MasterLevel, TrackLevel};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter};
 
-use crate::meter_hold::{Ballistics, MeterHold, Side};
+use crate::meter_hold::{Ballistics, BusKey, MeterHold, Side};
 
 pub(crate) const REPORT_INTERVAL: Duration = Duration::from_millis(33);
 
@@ -14,6 +14,7 @@ struct Report {
     tick: u64,
     transport: TransportView,
     heard: Vec<TrackLevel>,
+    buses_heard: Vec<BusLevel>,
     master_heard: MasterLevel,
     sound_stopped: bool,
 }
@@ -25,6 +26,7 @@ fn report_once(engine: &Mutex<EngineHandle>) -> Option<Report> {
         tick: engine.playhead_tick(),
         transport: TransportView::of(&engine),
         heard: engine.take_levels(),
+        buses_heard: engine.take_bus_levels(),
         master_heard: engine.take_master_level(),
         sound_stopped: engine.sound_stopped_at(Instant::now()),
     })
@@ -38,6 +40,8 @@ pub(crate) fn spawn_engine_reporter(app: AppHandle, engine: Arc<Mutex<EngineHand
         let mut levels_sent = LastSent::default();
         let mut sound_stopped = LastSent::default();
         let mut levels = MeterHold::default();
+        let mut buses_sent = LastSent::default();
+        let mut buses = MeterHold::<BusKey>::default();
         let mut master_sent = LastSent::default();
         let mut master = MeterHold::<Side>::default();
         loop {
@@ -46,10 +50,12 @@ pub(crate) fn spawn_engine_reporter(app: AppHandle, engine: Arc<Mutex<EngineHand
                 return;
             };
             levels = levels.after(&report.heard, ballistics);
+            buses = buses.after_the_buses(&report.buses_heard, ballistics);
             master = master.after_the_master(report.master_heard, ballistics);
             emit_if_changed(&app, TRANSPORT_EVENT, &mut transport, report.transport);
             emit_if_changed(&app, PLAYHEAD_EVENT, &mut playhead, report.tick);
             emit_if_changed(&app, LEVELS_EVENT, &mut levels_sent, levels.view());
+            emit_if_changed(&app, BUS_LEVELS_EVENT, &mut buses_sent, buses.buses_view());
             emit_if_changed(&app, MASTER_LEVEL_EVENT, &mut master_sent, master.sides_view());
             emit_if_changed(&app, SOUND_STOPPED_EVENT, &mut sound_stopped, report.sound_stopped);
         }
@@ -65,6 +71,7 @@ fn emit_if_changed<T: PartialEq + Clone + Serialize>(app: &AppHandle, event: &st
 const PLAYHEAD_EVENT: &str = "playhead";
 const TRANSPORT_EVENT: &str = "transport";
 const LEVELS_EVENT: &str = "levels";
+const BUS_LEVELS_EVENT: &str = "bus-levels";
 const MASTER_LEVEL_EVENT: &str = "master-level";
 const SOUND_STOPPED_EVENT: &str = "sound-stopped";
 
@@ -117,6 +124,7 @@ mod tests {
         assert!(playhead.changed_to(0), "back at the cycle's start");
         assert_eq!(PLAYHEAD_EVENT, "playhead");
         assert_eq!(LEVELS_EVENT, "levels");
+        assert_eq!(BUS_LEVELS_EVENT, "bus-levels");
         assert_eq!(MASTER_LEVEL_EVENT, "master-level");
         assert_eq!(REPORT_INTERVAL, Duration::from_millis(33));
     }

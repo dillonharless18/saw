@@ -34,6 +34,10 @@ impl Project {
         self.strip_named(key).map(|(_, strip)| strip)
     }
 
+    pub fn strip_name(&self, key: StripKey) -> Option<&str> {
+        self.strip_named(key).map(|(name, _)| name)
+    }
+
     pub(crate) fn strip_named(&self, key: StripKey) -> Option<(&str, &Strip)> {
         match key {
             StripKey::Track(track) => self.tracks().iter().find(|there| there.id == track).map(|track| (track.name.as_str(), &track.strip)),

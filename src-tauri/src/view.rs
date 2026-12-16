@@ -1,4 +1,4 @@
-use saw_core::{Arrangement, Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, Lyric, MissingAudio, Note, NoteId, NoteRef, PADS, Pad, PaneWidths, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SOUNDS, Session, Sound, StripKey, TimeSignature, TimelineNote, ToolbarItem, Track, TrackColour, TrackHeads, TrackId, TrackSetting, Variation, Which, WhySetAside};
+use saw_core::{Arrangement, Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, Lyric, MissingAudio, Note, NoteId, NoteRef, Output, PADS, Pad, PaneWidths, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, ReverbPart, SOUNDS, Session, Sound, StripKey, TimeSignature, TimelineNote, ToolbarItem, Track, TrackColour, TrackHeads, TrackId, TrackSetting, Variation, Which, WhySetAside};
 use serde::{Deserialize, Serialize};
 
 use crate::effect_helpers::{effects_of, switches_of};
@@ -454,17 +454,20 @@ pub(crate) struct BusView {
     pub(crate) muted: bool,
     pub(crate) soloed: bool,
     pub(crate) kept_heard_by_solo: bool,
+    pub(crate) kept_heard_by: Vec<String>,
     pub(crate) effects: Vec<String>,
     pub(crate) effects_on: Vec<bool>,
+    pub(crate) sends: Vec<SendView>,
+    pub(crate) buses_it_may_send_to: Vec<u32>,
 }
 
 impl BusView {
     fn all_of(project: &Project) -> Vec<BusView> {
-        let kept_heard = project.buses_kept_heard_by_a_solo();
         project
             .buses()
             .iter()
-            .map(|bus| BusView {
+            .map(|bus| (bus, strips_named(project, &project.soloed_strips_keeping_heard(bus.id))))
+            .map(|(bus, kept_heard_by)| BusView {
                 id: bus.id.0,
                 name: bus.name.clone(),
                 volume: bus.strip.volume,
@@ -472,12 +475,19 @@ impl BusView {
                 reverb_send: bus.strip.reverb_send.percent(),
                 muted: bus.strip.muted,
                 soloed: bus.strip.soloed,
-                kept_heard_by_solo: kept_heard.contains(&bus.id),
+                kept_heard_by_solo: !kept_heard_by.is_empty(),
+                kept_heard_by,
                 effects: bus.strip.effects.iter().map(|effect| effect.id.clone()).collect(),
                 effects_on: bus.strip.effects_on.clone(),
+                sends: SendView::all_of(&bus.strip),
+                buses_it_may_send_to: project.buses_it_may_send_to(StripKey::Bus(bus.id)).into_iter().map(|to| to.0).collect(),
             })
             .collect()
     }
+}
+
+fn strips_named(project: &Project, strips: &[StripKey]) -> Vec<String> {
+    strips.iter().filter_map(|&strip| project.strip_name(strip)).map(str::to_string).collect()
 }
 
 #[derive(Serialize)]
@@ -708,15 +718,16 @@ impl From<NoteRef> for NoteRefDto {
 #[serde(tag = "strip", rename_all = "camelCase")]
 pub(crate) enum StripDto {
     Track { track: u32 },
+    Bus { bus: u32 },
     Master,
 }
 
 impl StripDto {
-    pub(crate) fn of(strip: StripKey) -> Option<Self> {
+    pub(crate) fn of(strip: StripKey) -> Self {
         match strip {
-            StripKey::Track(track) => Some(StripDto::Track { track: track.0 }),
-            StripKey::Master => Some(StripDto::Master),
-            StripKey::Bus(_) => None,
+            StripKey::Track(track) => StripDto::Track { track: track.0 },
+            StripKey::Bus(bus) => StripDto::Bus { bus: bus.0 },
+            StripKey::Master => StripDto::Master,
         }
     }
 }
@@ -725,6 +736,7 @@ impl From<StripDto> for StripKey {
     fn from(strip: StripDto) -> Self {
         match strip {
             StripDto::Track { track } => StripKey::Track(TrackId(track)),
+            StripDto::Bus { bus } => StripKey::Bus(saw_core::BusId(bus)),
             StripDto::Master => StripKey::Master,
         }
     }
@@ -906,6 +918,25 @@ pub(crate) enum CommandDto {
         bus_id: u32,
         amount: u8,
     },
+    RenameBus {
+        bus_id: u32,
+        name: String,
+    },
+    RemoveBus {
+        bus_id: u32,
+    },
+    RouteTrack {
+        track_id: u32,
+        bus_id: Option<u32>,
+    },
+    SetBusPan {
+        bus_id: u32,
+        pan: i8,
+    },
+    SetBusSend {
+        bus_id: u32,
+        send: u8,
+    },
 }
 
 #[derive(Deserialize)]
@@ -1022,6 +1053,10 @@ pub(crate) fn refs(notes: Vec<NoteRefDto>) -> Vec<NoteRef> {
 }
 
 const NOTHING_SENT_TO_A_NEW_SEND: u8 = 0;
+
+fn output_to(bus: Option<u32>) -> Output {
+    bus.map_or(Output::Master, |bus| Output::Bus(saw_core::BusId(bus)))
+}
 
 impl TryFrom<CommandDto> for Command {
     type Error = String;
@@ -1140,6 +1175,11 @@ impl TryFrom<CommandDto> for Command {
             CommandDto::AddSend { of, place, bus_id } => Command::AddSend { strip: of.into(), place, bus: saw_core::BusId(bus_id), amount: NOTHING_SENT_TO_A_NEW_SEND },
             CommandDto::RemoveSend { of, bus_id } => Command::RemoveSend { strip: of.into(), bus: saw_core::BusId(bus_id) },
             CommandDto::SetSend { of, bus_id, amount } => Command::SetSend { strip: of.into(), bus: saw_core::BusId(bus_id), amount },
+            CommandDto::RenameBus { bus_id, name } => Command::RenameBus { bus: saw_core::BusId(bus_id), name },
+            CommandDto::RemoveBus { bus_id } => Command::RemoveBus { bus: saw_core::BusId(bus_id) },
+            CommandDto::RouteTrack { track_id, bus_id } => Command::RouteTrack { track: TrackId(track_id), output: output_to(bus_id) },
+            CommandDto::SetBusPan { bus_id, pan } => Command::SetBusPan { bus: saw_core::BusId(bus_id), pan },
+            CommandDto::SetBusSend { bus_id, send } => Command::SetBusSend { bus: saw_core::BusId(bus_id), send },
             CommandDto::SetKey { key: None } => Command::SetKey { key: None },
             CommandDto::SetKey {
                 key: Some(KeyDto { root, scale }),

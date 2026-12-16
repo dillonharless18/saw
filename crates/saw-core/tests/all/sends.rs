@@ -374,3 +374,37 @@ fn a_file_with_a_bus_sending_to_itself_twice_to_one_bus_or_round_a_loop_is_damag
     assert!(round.starts_with("it is damaged: a send from "), "{round}");
     assert!(round.contains("would make a loop"), "{round}");
 }
+
+#[test]
+fn a_soloed_bus_keeping_another_heard_by_its_send_is_named_for_it() {
+    let mut band = a_band_with_two_buses();
+    add_send(&mut band.session, StripKey::Bus(band.drums), band.verb, 10);
+    add_send(&mut band.session, StripKey::Track(band.snare), band.verb, 10);
+
+    band.session.set_bus_setting(band.drums, saw_core::StripSetting::Soloed(true)).unwrap();
+    band.session.set_track_setting(band.snare, TrackSetting::Soloed(true)).unwrap();
+
+    assert_eq!(band.session.project().soloed_strips_keeping_heard(band.verb), [StripKey::Track(band.snare), StripKey::Bus(band.drums)]);
+}
+
+#[test]
+fn a_buss_pan_and_reverb_send_drag_as_one_undo_step_each() {
+    let mut band = a_band_with_two_buses();
+    let steps_before = band.session.done_step_ids().len();
+
+    for pan in [-10, -20, -30] {
+        band.session.drag(LiveSetting::BusPan { bus: band.drums, pan }).unwrap();
+    }
+    for send in [10, 20] {
+        band.session.drag(LiveSetting::BusSend { bus: band.drums, send }).unwrap();
+    }
+    band.session.end_drag();
+
+    let strip = &band.session.project().bus_with(band.drums).unwrap().strip;
+    assert_eq!((strip.pan.towards_the_right(), strip.reverb_send.percent()), (-30, 20));
+    assert_eq!(band.session.done_step_ids().len(), steps_before + 2);
+    band.session.undo().unwrap();
+    assert_eq!(band.session.project().bus_with(band.drums).unwrap().strip.reverb_send.percent(), 0);
+    band.session.undo().unwrap();
+    assert_eq!(band.session.project().bus_with(band.drums).unwrap().strip.pan.towards_the_right(), 0);
+}

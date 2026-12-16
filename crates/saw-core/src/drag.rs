@@ -10,6 +10,8 @@ pub enum LiveSetting {
     TrackPan { track: TrackId, pan: i8 },
     TrackSend { track: TrackId, send: u8 },
     Send { strip: StripKey, bus: BusId, amount: u8 },
+    BusPan { bus: BusId, pan: i8 },
+    BusSend { bus: BusId, send: u8 },
     SoundSettings { track: TrackId, settings: Option<SoundSettings> },
 }
 
@@ -22,6 +24,8 @@ impl LiveSetting {
             LiveSetting::TrackPan { track, pan } => Command::SetTrackPan { track, pan },
             LiveSetting::TrackSend { track, send } => Command::SetTrackSend { track, send },
             LiveSetting::Send { strip, bus, amount } => Command::SetSend { strip, bus, amount },
+            LiveSetting::BusPan { bus, pan } => Command::SetBusPan { bus, pan },
+            LiveSetting::BusSend { bus, send } => Command::SetBusSend { bus, send },
             LiveSetting::SoundSettings { track, settings } => Command::SetSoundSettings { track, settings },
         }
     }
@@ -38,6 +42,8 @@ impl LiveSetting {
             LiveSetting::TrackPan { track, .. } => Control::TrackPan(track),
             LiveSetting::TrackSend { track, .. } => Control::TrackSend(track),
             LiveSetting::Send { strip, bus, .. } => Control::Send(strip, bus),
+            LiveSetting::BusPan { bus, .. } => Control::BusPan(bus),
+            LiveSetting::BusSend { bus, .. } => Control::BusSend(bus),
             LiveSetting::SoundSettings { track, .. } => Control::SoundSettings(track),
         }
     }
@@ -51,6 +57,8 @@ enum Control {
     TrackPan(TrackId),
     TrackSend(TrackId),
     Send(StripKey, BusId),
+    BusPan(BusId),
+    BusSend(BusId),
     SoundSettings(TrackId),
 }
 

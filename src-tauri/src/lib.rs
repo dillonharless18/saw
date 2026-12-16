@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use saw_core::{Command, CommandError, Grid, HandStep, LiveSetting, CountInSwitch, Metronome, NoteRef, Pad, Project, RecordInput, ReverbPart, SCALES, Session, Sound, TrackKind, TimeSignature, Track, TrackId, TrackSetting};
+use saw_core::{BusId, Command, CommandError, Grid, HandStep, LiveSetting, CountInSwitch, Metronome, NoteRef, Pad, Project, RecordInput, ReverbPart, SCALES, Session, Sound, StripSetting, TrackKind, TimeSignature, Track, TrackId, TrackSetting};
 use saw_engine::output::{OutputInfo, start_default_output};
 use saw_engine::{AudioPool, DefaultMic, EngineHandle, Keyboards, KeysShowing, Sent, Sequence, audio_regions};
 use security_framework::passwords::{get_generic_password, set_generic_password};
@@ -403,6 +403,32 @@ fn track_setting_set(state: &AppState, track: TrackId, setting: TrackSetting) ->
 }
 
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
+#[serde(tag = "type", rename_all = "camelCase")]
+enum BusSettingDto {
+    Muted { on: bool },
+    Soloed { on: bool },
+    Volume { volume: f32 },
+}
+
+impl From<BusSettingDto> for StripSetting {
+    fn from(dto: BusSettingDto) -> Self {
+        match dto {
+            BusSettingDto::Muted { on } => StripSetting::Muted(on),
+            BusSettingDto::Soloed { on } => StripSetting::Soloed(on),
+            BusSettingDto::Volume { volume } => StripSetting::Volume(volume),
+        }
+    }
+}
+
+#[tauri::command]
+fn set_bus_setting(state: tauri::State<'_, AppState>, bus_id: u32, setting: BusSettingDto) -> Result<ProjectView, String> {
+    let mut session = session_taken_now(&state.session)?;
+    session.set_bus_setting(BusId(bus_id), setting.into()).map_err(|e| e.to_string())?;
+    let session = play_session(&state, session)?;
+    Ok(ProjectView::of(&session))
+}
+
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
 #[serde(rename_all = "camelCase")]
 enum ReverbPartDto {
     Size,
@@ -431,6 +457,10 @@ enum LiveSettingDto {
     SoundSettings { track_id: u32, settings: Option<sound_settings_page::SoundSettingsDto> },
     #[serde(rename_all = "camelCase")]
     Send { of: view::StripDto, bus_id: u32, amount: u8 },
+    #[serde(rename_all = "camelCase")]
+    BusPan { bus_id: u32, pan: i8 },
+    #[serde(rename_all = "camelCase")]
+    BusSend { bus_id: u32, send: u8 },
 }
 
 impl From<LiveSettingDto> for LiveSetting {
@@ -445,6 +475,8 @@ impl From<LiveSettingDto> for LiveSetting {
                 settings: settings.map(Into::into),
             },
             LiveSettingDto::Send { of, bus_id, amount } => LiveSetting::Send { strip: of.into(), bus: saw_core::BusId(bus_id), amount },
+            LiveSettingDto::BusPan { bus_id, pan } => LiveSetting::BusPan { bus: BusId(bus_id), pan },
+            LiveSettingDto::BusSend { bus_id, send } => LiveSetting::BusSend { bus: BusId(bus_id), send },
         }
     }
 }
@@ -617,6 +649,7 @@ enum HandStepDto {
     UndoStep { step: u64 },
     AddTrack { sound: String },
     DuplicateTrack { track_id: u32 },
+    NewBus { track_ids: Vec<u32> },
     ImportAudio { pick: u32, track_id: Option<u32>, bar: u32 },
 }
 
@@ -629,6 +662,7 @@ fn hand_step(project: &Project, picks: &importing::AudioPicks, step: HandStepDto
         HandStepDto::UndoStep { step } => HandStep::UndoStep(step),
         HandStepDto::AddTrack { sound } => HandStep::Edit(vec![track_added(project, kind_called(&sound)?)]),
         HandStepDto::DuplicateTrack { track_id } => HandStep::Edit(vec![track_duplicated(project, TrackId(track_id))]),
+        HandStepDto::NewBus { track_ids } => HandStep::Edit(project.commands_making_a_bus_for(&track_ids.into_iter().map(TrackId).collect::<Vec<_>>())),
         HandStepDto::ImportAudio { pick, track_id, bar } => {
             HandStep::Edit(vec![project.audio_placed(track_id.map(TrackId), bar, importing::waiting(picks, pick)?).map_err(|e| e.to_string())?])
         }
@@ -845,6 +879,7 @@ pub fn run() {
             outside_apps::connect::install_in_claude_desktop,
             scales,
             set_track_setting,
+            set_bus_setting,
             drag_setting,
             end_drag,
             set_others_shown,
@@ -1109,6 +1144,61 @@ mod tests {
         assert!(session.project().tracks()[0].strip.sends.is_empty());
         session.undo().unwrap();
         assert_eq!(session.project().tracks()[0].strip.sends.len(), 1);
+    }
+
+    #[test]
+    fn the_pages_words_for_a_bus_are_the_ones_read_here() {
+        let bus = BusId(7);
+
+        assert_eq!(edit(r#"{"type":"renameBus","busId":7,"name":"Drums"}"#), Ok(Command::RenameBus { bus, name: "Drums".into() }));
+        assert_eq!(edit(r#"{"type":"removeBus","busId":7}"#), Ok(Command::RemoveBus { bus }));
+        assert_eq!(edit(r#"{"type":"routeTrack","trackId":2,"busId":7}"#), Ok(Command::RouteTrack { track: TrackId(2), output: saw_core::Output::Bus(bus) }));
+        assert_eq!(edit(r#"{"type":"routeTrack","trackId":2,"busId":null}"#), Ok(Command::RouteTrack { track: TrackId(2), output: saw_core::Output::Master }));
+        assert_eq!(edit(r#"{"type":"setBusPan","busId":7,"pan":-20}"#), Ok(Command::SetBusPan { bus, pan: -20 }));
+        assert_eq!(edit(r#"{"type":"setBusSend","busId":7,"send":30}"#), Ok(Command::SetBusSend { bus, send: 30 }));
+        assert_eq!(LiveSetting::from(live(r#"{"type":"busPan","busId":7,"pan":-20}"#)), LiveSetting::BusPan { bus, pan: -20 });
+        assert_eq!(LiveSetting::from(live(r#"{"type":"busSend","busId":7,"send":30}"#)), LiveSetting::BusSend { bus, send: 30 });
+        assert_eq!(
+            edit(r#"{"type":"addEffect","of":{"strip":"bus","bus":7},"pluginId":"au:x"}"#),
+            Ok(Command::AddEffect { strip: StripKey::Bus(bus), effect: saw_core::PluginRef { id: "au:x".into(), state: Vec::new() } })
+        );
+        assert_eq!(edit(r#"{"type":"setSend","of":{"strip":"bus","bus":7},"busId":8,"amount":5}"#), Ok(Command::SetSend { strip: StripKey::Bus(bus), bus: BusId(8), amount: 5 }));
+    }
+
+    #[test]
+    fn a_buss_fader_mute_and_solo_are_read_as_its_strip_settings() {
+        let read = |json: &str| StripSetting::from(serde_json::from_str::<BusSettingDto>(json).expect("the page's words for a bus setting"));
+
+        assert_eq!(read(r#"{"type":"muted","on":true}"#), StripSetting::Muted(true));
+        assert_eq!(read(r#"{"type":"soloed","on":false}"#), StripSetting::Soloed(false));
+        assert_eq!(read(r#"{"type":"volume","volume":0.5}"#), StripSetting::Volume(0.5));
+    }
+
+    #[test]
+    fn a_new_bus_for_a_track_is_made_and_routed_in_one_undo_step() {
+        let mut session = demo_session();
+        let track = session.project().tracks()[0].id;
+
+        let HandStep::Edit(commands) = hand_step_read(session.project(), &format!(r#"{{"type":"newBus","trackIds":[{}]}}"#, track.0)).unwrap() else {
+            panic!("a new bus is an edit")
+        };
+        session.edit(commands).unwrap();
+
+        let view = page_json(ProjectView::of(&session));
+        assert_eq!(view["buses"][0]["name"], "Bus 1");
+        assert_eq!(view["tracks"][0]["outputBus"], view["buses"][0]["id"]);
+        assert_eq!(view["doneSteps"].as_array().map(Vec::len), Some(1));
+    }
+
+    #[test]
+    fn a_buss_pan_drag_reaches_the_core_as_one_step() {
+        let (mut session, _, bus) = session_with_a_bus();
+
+        let mid_drag = page_json(dragged(&mut session, live(&format!(r#"{{"type":"busPan","busId":{bus},"pan":-40}}"#))).unwrap());
+        assert_eq!(mid_drag["buses"][0]["pan"], -40, "heard at once");
+
+        let ended = page_json(drag_ended(&mut session));
+        assert_eq!(ended["doneSteps"].as_array().map(Vec::len), Some(2), "making the bus, then the drag");
     }
 
     #[test]

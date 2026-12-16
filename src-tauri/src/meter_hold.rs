@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use saw_engine::{MasterLevel, TrackLevel};
+use saw_engine::{BusLevel, MasterLevel, TrackLevel};
 use serde::Serialize;
 
 const HOLD: Duration = Duration::from_millis(500);
@@ -63,6 +63,28 @@ impl MeterHold {
 
     pub(crate) fn view(&self) -> Vec<LevelView> {
         self.shown.iter().map(|shown| LevelView { track: shown.key, level: shown.level, clipped: shown.lit_for > 0 }).collect()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct BusKey(u32);
+
+#[derive(Debug, Serialize, Clone, Copy, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct BusLevelView {
+    bus: u32,
+    level: f32,
+    clipped: bool,
+}
+
+impl MeterHold<BusKey> {
+    pub(crate) fn after_the_buses(&self, heard: &[BusLevel], ballistics: Ballistics) -> MeterHold<BusKey> {
+        let heard: Vec<(BusKey, f32)> = heard.iter().map(|level| (BusKey(level.bus.0), level.peak)).collect();
+        self.after_hearing(&heard, ballistics)
+    }
+
+    pub(crate) fn buses_view(&self) -> Vec<BusLevelView> {
+        self.shown.iter().map(|shown| BusLevelView { bus: shown.key.0, level: shown.level, clipped: shown.lit_for > 0 }).collect()
     }
 }
 
@@ -156,6 +178,20 @@ mod tests {
 
     fn clipped(hold: &MeterHold, track: u32) -> bool {
         hold.view().iter().any(|view| view.track == track && view.clipped)
+    }
+
+    #[test]
+    fn a_bus_is_metered_as_a_track_is_and_named_by_its_id() {
+        let heard = [BusLevel { bus: saw_engine::BusId(7), peak: HALF }, BusLevel { bus: saw_engine::BusId(9), peak: 1.0 }];
+
+        let hold = MeterHold::<BusKey>::default().after_the_buses(&heard, ballistics());
+
+        assert_eq!(
+            page_json(hold.buses_view()),
+            serde_json::json!([{ "bus": 7, "level": HALF, "clipped": false }, { "bus": 9, "level": 1.0, "clipped": true }])
+        );
+        let held = (0..15).fold(hold, |hold, _| hold.after_the_buses(&[], ballistics()));
+        assert_eq!(held.buses_view()[0].level, HALF, "held as a track's peak is");
     }
 
     #[test]

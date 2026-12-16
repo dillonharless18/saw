@@ -14,7 +14,7 @@ afterEach(cleanup);
 
 const LOWPASS = { id: "au:aufx:lpas:appl", name: "AULowpass", maker: "Apple", kind: "Filter" } as const;
 const DELAY = { id: "au:aufx:dely:appl", name: "AUDelay", maker: "Apple", kind: "Delay" } as const;
-const found: PluginsView = { scanning: false, found: [], effects: [LOWPASS, DELAY], missing: [], missingEffects: [], missingMasterEffects: [], slowToStart: [], starting: [] };
+const found: PluginsView = { scanning: false, found: [], effects: [LOWPASS, DELAY], missing: [], missingEffects: [], missingBusEffects: [], missingMasterEffects: [], slowToStart: [], starting: [] };
 
 const twoTracks: ProjectView = {
   ...project,

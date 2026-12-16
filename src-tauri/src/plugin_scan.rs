@@ -128,6 +128,7 @@ pub struct PluginsView {
     slow_to_start: Vec<u32>,
     starting: Vec<u32>,
     missing_effects: Vec<MissingEffectView>,
+    missing_bus_effects: Vec<MissingBusEffectView>,
     missing_master_effects: Vec<usize>,
 }
 
@@ -135,6 +136,13 @@ pub struct PluginsView {
 #[serde(rename_all = "camelCase")]
 pub struct MissingEffectView {
     track: u32,
+    effect: usize,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct MissingBusEffectView {
+    bus: u32,
     effect: usize,
 }
 
@@ -161,6 +169,13 @@ impl PluginsView {
             slow_to_start: numbered(slow_to_start),
             starting: numbered(starting),
             missing_effects: missing_effects.iter().filter_map(|(strip, effect)| Some(MissingEffectView { track: strip.track()?.0, effect: *effect })).collect(),
+            missing_bus_effects: missing_effects
+                .iter()
+                .filter_map(|(strip, effect)| match strip {
+                    StripKey::Bus(bus) => Some(MissingBusEffectView { bus: bus.0, effect: *effect }),
+                    _ => None,
+                })
+                .collect(),
             missing_master_effects: missing_effects.iter().filter(|(strip, _)| *strip == StripKey::Master).map(|(_, effect)| *effect).collect(),
         }
     }
@@ -199,10 +214,10 @@ mod tests {
     }
 
     #[test]
-    fn the_page_is_told_whether_a_scan_runs_what_it_found_each_effects_kind_which_tracks_start_their_plugin_or_took_too_long_and_which_tracks_and_master_miss_their_plugin_or_an_effect() {
+    fn the_page_is_told_whether_a_scan_runs_what_it_found_each_effects_kind_which_tracks_start_their_plugin_or_took_too_long_and_which_tracks_buses_and_master_miss_their_plugin_or_an_effect() {
         let scan = PluginScan { scanning: true, found: vec![lowpass(), dls()] };
         assert_eq!(
-            page_json(PluginsView::of(&scan, &NotRunning { missing: vec![TrackId(3), TrackId(5)], slow_to_start: vec![TrackId(5)], starting: vec![TrackId(4)], missing_effects: vec![(StripKey::Track(TrackId(2)), 1), (StripKey::Master, 0)] })),
+            page_json(PluginsView::of(&scan, &NotRunning { missing: vec![TrackId(3), TrackId(5)], slow_to_start: vec![TrackId(5)], starting: vec![TrackId(4)], missing_effects: vec![(StripKey::Track(TrackId(2)), 1), (StripKey::Master, 0), (StripKey::Bus(saw_core::BusId(9)), 2)] })),
             serde_json::json!({
                 "scanning": true,
                 "found": [{ "id": "au:aumu:dls :appl", "name": "DLSMusicDevice", "maker": "Apple" }],
@@ -211,6 +226,7 @@ mod tests {
                 "slowToStart": [5],
                 "starting": [4],
                 "missingEffects": [{ "track": 2, "effect": 1 }],
+                "missingBusEffects": [{ "bus": 9, "effect": 2 }],
                 "missingMasterEffects": [0],
             })
         );

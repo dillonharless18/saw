@@ -35,7 +35,7 @@ const BEATS_PER_BAR = BAR / BEAT;
 const SONG_BARS = 8;
 const PREVIEW_KEY = "preview-key";
 const NO_OPENING: Opening = { type: "none" };
-const NO_PLUGINS: PluginsView = { scanning: false, found: [], effects: [], missing: [], missingEffects: [], missingMasterEffects: [], slowToStart: [], starting: [] };
+const NO_PLUGINS: PluginsView = { scanning: false, found: [], effects: [], missing: [], missingEffects: [], missingBusEffects: [], missingMasterEffects: [], slowToStart: [], starting: [] };
 
 type Played = [pitch: number, beat: number, beats: number, velocity?: number];
 

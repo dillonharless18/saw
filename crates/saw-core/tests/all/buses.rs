@@ -564,3 +564,56 @@ fn a_bus_name_read_from_a_file_is_trimmed_as_a_given_one_is() {
 
     assert_eq!(bus_names(&opened), ["Drums", "Keys"]);
 }
+
+#[test]
+fn a_bus_made_for_tracks_is_the_next_free_bus_n_with_them_routed_to_it_in_one_undo_step() {
+    let mut band = a_synth_and_snare();
+    add_bus(&mut band.session, "Bus 1");
+    let steps_before = band.session.done_step_ids().len();
+
+    let commands = band.session.project().commands_making_a_bus_for(&[band.synth, band.snare]);
+    band.session.edit(commands).unwrap();
+
+    let made = band.session.project().buses().last().unwrap().clone();
+    assert_eq!(made.name, "Bus 2");
+    assert_eq!([output_of(&band.session, band.synth), output_of(&band.session, band.snare)], [Output::Bus(made.id); 2]);
+    assert_eq!(band.session.done_step_ids().len(), steps_before + 1);
+    band.session.undo().unwrap();
+    assert_eq!(bus_names(band.session.project()), ["Bus 1"]);
+    assert_eq!(output_of(&band.session, band.snare), Output::Master);
+}
+
+#[test]
+fn a_bus_made_for_no_track_is_only_the_new_bus() {
+    let band = a_synth_and_snare();
+
+    assert_eq!(band.session.project().commands_making_a_bus_for(&[]), [Command::AddBus { name: "Bus 1".into() }]);
+}
+
+#[test]
+fn a_bus_kept_heard_names_the_soloed_tracks_that_keep_it_heard() {
+    let mut band = a_synth_and_snare();
+    let drums = add_bus(&mut band.session, "Drums");
+    let keys = add_bus(&mut band.session, "Keys");
+    route(&mut band.session, band.snare, Output::Bus(drums));
+    route(&mut band.session, band.synth, Output::Bus(drums));
+    band.session.set_track_setting(band.snare, TrackSetting::Soloed(true)).unwrap();
+    band.session.set_track_setting(band.synth, TrackSetting::Soloed(true)).unwrap();
+
+    let p = band.session.project();
+    assert_eq!(p.soloed_strips_keeping_heard(drums), [saw_core::StripKey::Track(band.synth), saw_core::StripKey::Track(band.snare)]);
+    assert!(p.soloed_strips_keeping_heard(keys).is_empty());
+}
+
+#[test]
+fn a_soloed_bus_is_kept_heard_by_nothing_but_itself() {
+    let mut band = a_synth_and_snare();
+    let drums = add_bus(&mut band.session, "Drums");
+    route(&mut band.session, band.snare, Output::Bus(drums));
+    band.session.set_track_setting(band.snare, TrackSetting::Soloed(true)).unwrap();
+
+    band.session.set_bus_setting(drums, StripSetting::Soloed(true)).unwrap();
+
+    assert!(band.session.project().soloed_strips_keeping_heard(drums).is_empty());
+    assert!(band.session.project().soloed_strips_keeping_heard(BusId(9_999)).is_empty());
+}

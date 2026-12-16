@@ -1,7 +1,7 @@
 use crate::commands::Applied;
 use crate::notation::quoted_name;
 use crate::sends::TakenSend;
-use crate::{Command, CommandError, Pan, Project, ReverbSend, Strip, StripSetting, Track, TrackId, track_name};
+use crate::{Command, CommandError, Pan, Project, ReverbSend, Strip, StripKey, StripSetting, Track, TrackId, track_name};
 
 pub const MAX_BUSES: usize = 64;
 
@@ -68,11 +68,23 @@ impl Project {
     }
 
     pub fn buses_kept_heard_by_a_solo(&self) -> Vec<BusId> {
-        let soloed_tracks = self.tracks.iter().filter(|t| t.strip.soloed);
-        let fed_by_soloed_tracks = soloed_tracks.flat_map(|t| t.output.bus().into_iter().chain(t.strip.buses_sent_to()));
-        let sent_from_soloed_buses = self.buses.iter().filter(|b| b.strip.soloed).flat_map(|b| b.strip.buses_sent_to());
-        let reached = self.buses_reached_by_sends_from(fed_by_soloed_tracks.chain(sent_from_soloed_buses));
-        self.buses.iter().filter(|bus| !bus.strip.soloed && reached.contains(&bus.id)).map(|bus| bus.id).collect()
+        self.buses.iter().filter(|bus| !self.soloed_strips_keeping_heard(bus.id).is_empty()).map(|bus| bus.id).collect()
+    }
+
+    pub fn soloed_strips_keeping_heard(&self, bus: BusId) -> Vec<StripKey> {
+        if self.bus_with(bus).is_none_or(|b| b.strip.soloed) {
+            return Vec::new();
+        }
+        let reaches = |start: Vec<BusId>| self.buses_reached_by_sends_from(start).contains(&bus);
+        let tracks = self.tracks.iter().filter(|t| t.strip.soloed && reaches(t.output.bus().into_iter().chain(t.strip.buses_sent_to()).collect())).map(|t| StripKey::Track(t.id));
+        let buses = self.buses.iter().filter(|b| b.strip.soloed && reaches(b.strip.buses_sent_to().collect())).map(|b| StripKey::Bus(b.id));
+        tracks.chain(buses).collect()
+    }
+
+    pub fn commands_making_a_bus_for(&self, tracks: &[TrackId]) -> Vec<Command> {
+        let made = Output::Bus(BusId(self.next_id));
+        let routed = tracks.iter().map(|&track| Command::RouteTrack { track, output: made });
+        std::iter::once(Command::AddBus { name: self.first_free_bus_name() }).chain(routed).collect()
     }
 
     pub fn set_bus_setting(&mut self, bus: BusId, setting: StripSetting) -> Result<bool, CommandError> {

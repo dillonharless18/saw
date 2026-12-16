@@ -123,11 +123,19 @@ impl Project {
     pub(crate) fn remove_bus(&mut self, bus: BusId) -> Result<Applied, CommandError> {
         let index = self.bus_index(bus)?;
         let removed = self.buses.remove(index);
-        let routed: Vec<TrackId> = self.tracks.iter_mut().filter(|t| t.output == Output::Bus(bus)).map(|t| {
-            t.output = Output::Master;
-            t.id
-        }).collect();
+        let routed = self.tracks_sent_to_the_master_from(bus);
         Ok((Vec::new(), Command::RestoreBus { index, bus: removed, routed }))
+    }
+
+    fn tracks_sent_to_the_master_from(&mut self, bus: BusId) -> Vec<TrackId> {
+        self.tracks
+            .iter_mut()
+            .filter(|t| t.output == Output::Bus(bus))
+            .map(|t| {
+                t.output = Output::Master;
+                t.id
+            })
+            .collect()
     }
 
     pub(crate) fn restore_bus(&mut self, index: usize, bus: Bus, routed: Vec<TrackId>) -> Result<Applied, CommandError> {

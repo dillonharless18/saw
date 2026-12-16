@@ -25,29 +25,37 @@ in every callback (bug 134).
   effect on a track with no plugin instrument renders while the
   instruments do; an effect on an instrument's own track still waits
   for that instrument.
-- **An instrument is collected before it hears anything** (a note on or
-  off inside the run, a cycle wrap, a stop), and what it owes is settled
-  before it begins another run, which reuses its buffer. So each
-  instrument still hears and renders in the same order as before.
+- **The engine's run ends where the first instrument run begun in it
+  ends** (bug 151). Instrument runs end at every note start or end, at
+  cycle changes and at the callback's end, so the engine's next run
+  begins with the instrument's next run, and no instrument begins a
+  second run inside the engine's run. A helper renders one run at a
+  time, so an instrument's next run cannot be told before its last is
+  collected; ending the engine's run there lets the effects be told
+  beside both runs instead.
+- **An event an instrument hears while its run is unrendered is held**
+  (a cycle wrap, a stop or rewind letting its notes go), in a fixed
+  array of 256 events, and heard as soon as the run renders. So each
+  instrument still hears and renders in the same order as before, and
+  hearing does not make the engine wait. A full array, a new run, a swap
+  and a hand-back render the run first.
 - **The owed frames share one buffer, allocated with the engine**, room
   for eight instruments' runs; nothing is allocated on the audio
-  thread. When more instruments are owed than that, everything owed is
-  settled at once mid-gather, and the rest of the run is collected as
-  before.
+  thread. When it has no room for another frame's owed samples, the
+  engine's run ends there (bug 151): the effects are still told their
+  shorter run before the instruments are collected, and the rest of the
+  instruments' runs, rendered by then, is heard in the next engine run.
+  Room for every instrument's run (64) would hold about 3 MiB with
+  every engine, offline renders included.
 
 ## Consequences
 
 - A heavy plugin effect keeps sounding beside a heavy plugin
   instrument on another track, as far as the Mac has cores for both
   helpers.
-- An instrument that begins a second run inside a run (a note starting
-  or ending mid-callback), or hears an event inside one (a cycle wrap,
-  a stop), is waited for at that frame, before any effect is asked;
-  past eight plugin instruments, the same. Those runs take turns as
-  before ADR 71 (bug 151).
-- Settling one instrument's owed frames mid-run walks the shared
-  buffer (at most eight runs' frames) once, and only when that
-  instrument owes something; at worst once per instrument run begun
-  inside the run.
+- A callback with a note boundary, or with more than eight plugin
+  instruments, is worked as several shorter engine runs, so each
+  effect is told and asked more than once in it. A plugin takes any run
+  up to the largest block.
 - An owed sample is added after the rest of its frame, so the mix can
   differ from before in the last bits of a float.

@@ -8,7 +8,7 @@ use saw_plugin_host::{Deadline, SHARE_OF_A_CALLBACK, Setup, TimeConstraint, this
 use saw_plugin_host::fake::SLOW_RENDER_SHARE_OF_A_RUN;
 use saw_plugin_host::link::Helper;
 
-use crate::common::{A4, BEAT, BLOCK_FRAMES, LOUD, SAMPLE_RATE, TWO_BARS, TWO_CHANNELS, first_sounding, in_a_helper_with, played_back, project_playing, the_fake_helper, the_fake_tone_in_this_process};
+use crate::common::{A4, BEAT, BLOCK_FRAMES, FRAMES_A_BEAT, LOUD, SAMPLE_RATE, TWO_BARS, TWO_CHANNELS, first_sounding, in_a_helper_with, played_back, project_playing, the_fake_helper, the_fake_tone_in_this_process};
 
 const SLOW_PLUGIN: &str = "fake:slow";
 const SLOW_EFFECT: &str = "fake:slow-through";
@@ -245,8 +245,8 @@ fn slow_effects_told_their_run_ahead_render_it_side_by_side_and_all_pass_it_thro
     assert!(took < a_run(), "the slow effects took {took:?} of a {:?} run, or one did not answer in time", a_run());
 }
 
-fn callbacks_with_the_slow_effects_track_silent_beside_a_slow_plugin_instrument() -> usize {
-    let (mut project, instrument_track) = project_playing(vec![Note::new(A4, 0, BEAT, LOUD)]);
+fn callbacks_with_the_slow_effects_track_silent_beside_a_slow_plugin_instrument(instrument_plays: Vec<Note>) -> usize {
+    let (mut project, instrument_track) = project_playing(instrument_plays);
     let clip = project.add_clip(Clip::midi(TWO_BARS, vec![Note::new(A4, 0, BEAT, LOUD)]));
     let effect_track = project.add_track_playing("Slow effect", Sound::Synth);
     project.place_clip(effect_track, clip, 0);
@@ -264,7 +264,34 @@ fn callbacks_with_the_slow_effects_track_silent_beside_a_slow_plugin_instrument(
 fn a_slow_effect_beside_a_slow_plugin_instrument_on_another_track_renders_with_it_so_both_tracks_sound_in_every_callback() {
     const { assert!(SLOW_RENDER_SHARE_OF_A_RUN * 2.0 > SHARE_OF_A_CALLBACK, "the slow instrument and effect together take more than the callback's share") };
 
-    let silent = (0..TRIES_ON_A_BUSY_MACHINE).map(|_| callbacks_with_the_slow_effects_track_silent_beside_a_slow_plugin_instrument()).min().unwrap_or(CALLBACKS);
+    let silent = (0..TRIES_ON_A_BUSY_MACHINE).map(|_| callbacks_with_the_slow_effects_track_silent_beside_a_slow_plugin_instrument(vec![Note::new(A4, 0, BEAT, LOUD)])).min().unwrap_or(CALLBACKS);
+
+    assert_eq!(silent, 0, "a track was silent in {silent} of {CALLBACKS} callbacks");
+}
+
+const TICKS_A_NOTE_APART: u64 = 41;
+const TICKS_INTO_THE_FIRST_CALLBACK_BEFORE_A_NOTE_STARTS: u64 = 19;
+const TICKS_A_NOTE_HELD: u64 = 200;
+const PITCHES_TAKEN_IN_TURN: u8 = 12;
+
+fn notes_starting_late_in_most_callbacks() -> Vec<Note> {
+    (0..TWO_BARS / TICKS_A_NOTE_APART)
+        .map(|nth| Note::new(A4 + (nth % u64::from(PITCHES_TAKEN_IN_TURN)) as u8, nth * TICKS_A_NOTE_APART + TICKS_INTO_THE_FIRST_CALLBACK_BEFORE_A_NOTE_STARTS, TICKS_A_NOTE_HELD, LOUD))
+        .collect()
+}
+
+fn frames_into_its_callback(tick: u64) -> usize {
+    (tick as usize * FRAMES_A_BEAT / BEAT as usize) % BLOCK_FRAMES
+}
+
+#[test]
+fn a_slow_effect_beside_a_slow_plugin_instrument_whose_notes_start_late_in_callbacks_still_renders_with_it_so_both_tracks_sound_in_every_callback() {
+    let notes = notes_starting_late_in_most_callbacks();
+    let starting_late = notes.iter().take(CALLBACKS / 2).filter(|note| frames_into_its_callback(note.start_tick) > BLOCK_FRAMES * 7 / 8).count();
+    assert_eq!(starting_late, CALLBACKS / 2, "a note starts in the last eighth of every other callback");
+    assert!(PITCHES_TAKEN_IN_TURN as u64 * TICKS_A_NOTE_APART > TICKS_A_NOTE_HELD, "each pitch ends before it starts again");
+
+    let silent = (0..TRIES_ON_A_BUSY_MACHINE).map(|_| callbacks_with_the_slow_effects_track_silent_beside_a_slow_plugin_instrument(notes.clone())).min().unwrap_or(CALLBACKS);
 
     assert_eq!(silent, 0, "a track was silent in {silent} of {CALLBACKS} callbacks");
 }

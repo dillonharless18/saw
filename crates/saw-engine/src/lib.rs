@@ -137,7 +137,7 @@ use heading::{Destination, Heading};
 use frame_curve::FrameCurve;
 use gains::Gains;
 use heartbeat::Heartbeat;
-use instrument::{PlayedThrough, Sampled};
+use instrument::{PlayedThrough, Sampled, frames_of_the_engines_run};
 use master::MasterBus;
 use meters::{MasterMeter, Meters, NO_TRACK, PeaksSoFar};
 use metronome::{Click, Count, count_on};
@@ -1159,8 +1159,7 @@ impl AudioProcessor {
     fn each_run_of_a_call<F>(&mut self, mut frames: impl ExactSizeIterator<Item = F>, mut write: impl FnMut(F, Stereo)) {
         let mut frames_left = frames.len();
         while frames_left > 0 {
-            let run = frames_left.min(MOST_FRAMES_A_RUN);
-            self.gather_a_run(run, frames_left);
+            let run = self.gather_a_run(frames_left.min(MOST_FRAMES_A_RUN), frames_left);
             self.work_the_track_chains_beside_the_instruments(run);
             self.through_the_buses(run);
             work_side_by_side(&mut self.chains, |chain| chain.bus().is_some(), run);
@@ -1246,7 +1245,7 @@ impl AudioProcessor {
                 through.begin_a_run(frames_left);
             }
         }
-        if self.owed.len() + self.instruments.len() > self.owed.capacity() {
+        if !self.room_for_a_frame_owed() {
             self.settle_what_is_owed(None, None);
         }
         for place in 0..self.instruments.len() {
@@ -1271,11 +1270,20 @@ impl AudioProcessor {
         owed_slots
     }
 
-    fn gather_a_run(&mut self, run: usize, frames_left: usize) {
+    fn gather_a_run(&mut self, most: usize, frames_left: usize) -> usize {
         let slots = self.place_the_chains_on_their_slots();
-        for at in 0..run {
-            self.run[at] = self.gathered(at, frames_left - at, &slots);
+        self.run[0] = self.gathered(0, frames_left, &slots);
+        let run = frames_of_the_engines_run(most, self.instruments.iter().map(PlayedThrough::frames_left_in_its_run));
+        let mut gathered = 1;
+        while gathered < run && self.room_for_a_frame_owed() {
+            self.run[gathered] = self.gathered(gathered, frames_left - gathered, &slots);
+            gathered += 1;
         }
+        gathered
+    }
+
+    fn room_for_a_frame_owed(&self) -> bool {
+        self.owed.len() + self.instruments.len() <= self.owed.capacity()
     }
 
     fn place_the_chains_on_their_slots(&mut self) -> [Option<usize>; CHAINS_HELD] {

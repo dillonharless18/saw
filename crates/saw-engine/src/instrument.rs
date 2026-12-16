@@ -10,6 +10,7 @@ use crate::synth::NoteKey;
 pub const MOST_FRAMES_A_BLOCK: usize = 512;
 const PEDAL_LET_GO: Control = Control { controller: SUSTAIN_PEDAL, value: 0 };
 const PITCHES: usize = 128;
+const HEARD_AFTER_A_RUN: usize = 2 * PITCHES;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoteEvent {
@@ -113,6 +114,10 @@ pub fn frames_of_the_next_run(position: u64, frames_left: usize, changes_at: imp
     usize::try_from(until_a_change).map_or(most, |until| until.clamp(1, most.max(1)))
 }
 
+pub fn frames_of_the_engines_run(most: usize, left_in_each_run_past_the_first_frame: impl IntoIterator<Item = usize>) -> usize {
+    left_in_each_run_past_the_first_frame.into_iter().min().map_or(most, |left| left.saturating_add(1)).min(most)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct HeldNote {
     key: NoteKey,
@@ -139,6 +144,8 @@ pub struct PlayedThrough {
     run: usize,
     next: usize,
     unrendered: bool,
+    heard_after_the_run: [NoteEvent; HEARD_AFTER_A_RUN],
+    heard_after_the_run_count: usize,
 }
 
 impl PlayedThrough {
@@ -157,6 +164,8 @@ impl PlayedThrough {
             run: 0,
             next: 0,
             unrendered: false,
+            heard_after_the_run: [NoteEvent::Off { pitch: 0 }; HEARD_AFTER_A_RUN],
+            heard_after_the_run_count: 0,
         }
     }
 
@@ -167,6 +176,7 @@ impl PlayedThrough {
     pub fn swapped_for(&mut self, instrument: Box<dyn Instrument>) -> Box<dyn Instrument> {
         self.let_go_of_every_note();
         self.let_go_of_every_live_note();
+        self.render_the_run_begun();
         self.instrument.reset();
         self.run_out();
         self.latency = u64::from(instrument.latency_frames());
@@ -184,6 +194,7 @@ impl PlayedThrough {
     pub fn handed_back(mut self) -> Box<dyn Instrument> {
         self.let_go_of_every_note();
         self.let_go_of_every_live_note();
+        self.render_the_run_begun();
         self.instrument
     }
 
@@ -215,10 +226,9 @@ impl PlayedThrough {
     }
 
     pub fn let_go_of_every_live_note(&mut self) {
-        self.render_the_run_begun();
-        for (pitch, live) in (0u8..).zip(self.live.iter_mut()) {
-            if std::mem::replace(live, false) {
-                self.instrument.hear(NoteEvent::Off { pitch });
+        for pitch in 0..=u8::MAX {
+            if self.live.get_mut(usize::from(pitch)).is_some_and(|live| std::mem::replace(live, false)) {
+                self.hears(NoteEvent::Off { pitch });
             }
         }
         if self.pedal_down {
@@ -247,13 +257,12 @@ impl PlayedThrough {
     }
 
     pub fn keep(&mut self, heard_until_of: impl Fn(NoteKey) -> Option<u64>, rerouted: impl Fn(Route, u32) -> Route) {
-        self.render_the_run_begun();
         self.route = rerouted(self.route, self.track);
-        for held in self.held.iter_mut() {
-            let Some(note) = *held else { continue };
-            *held = heard_until_of(note.key).map(|heard_until| HeldNote { heard_until, ..note });
-            if held.is_none() {
-                self.instrument.hear(NoteEvent::Off { pitch: note.key.pitch });
+        for place in 0..PITCHES {
+            let Some(note) = self.held[place] else { continue };
+            self.held[place] = heard_until_of(note.key).map(|heard_until| HeldNote { heard_until, ..note });
+            if self.held[place].is_none() {
+                self.hears(NoteEvent::Off { pitch: note.key.pitch });
             }
         }
     }
@@ -286,6 +295,7 @@ impl PlayedThrough {
     }
 
     pub fn begin_a_run(&mut self, frames: usize) {
+        self.render_the_run_begun();
         self.run = frames.min(MOST_FRAMES_A_BLOCK);
         self.next = 0;
         self.unrendered = true;
@@ -296,6 +306,13 @@ impl PlayedThrough {
         if std::mem::take(&mut self.unrendered) {
             self.instrument.process(&mut self.rendered[..self.run]);
         }
+        for event in &self.heard_after_the_run[..std::mem::take(&mut self.heard_after_the_run_count)] {
+            self.instrument.hear(*event);
+        }
+    }
+
+    pub fn frames_left_in_its_run(&self) -> usize {
+        self.run - self.next
     }
 
     pub fn next_sample(&mut self) -> (Route, Sampled) {
@@ -310,16 +327,23 @@ impl PlayedThrough {
     }
 
     fn hears(&mut self, event: NoteEvent) {
-        self.render_the_run_begun();
-        self.instrument.hear(event);
+        match self.heard_after_the_run.get_mut(self.heard_after_the_run_count).filter(|_| self.unrendered) {
+            Some(after_the_run) => {
+                *after_the_run = event;
+                self.heard_after_the_run_count += 1;
+            }
+            None => {
+                self.render_the_run_begun();
+                self.instrument.hear(event);
+            }
+        }
     }
 
     fn let_go_where(&mut self, ended: impl Fn(&HeldNote) -> bool) {
-        self.render_the_run_begun();
-        for held in self.held.iter_mut() {
-            if let Some(note) = held.filter(|note| ended(note)) {
-                self.instrument.hear(NoteEvent::Off { pitch: note.key.pitch });
-                *held = None;
+        for place in 0..PITCHES {
+            if let Some(note) = self.held[place].filter(|note| ended(note)) {
+                self.held[place] = None;
+                self.hears(NoteEvent::Off { pitch: note.key.pitch });
             }
         }
     }
@@ -384,12 +408,99 @@ mod tests {
         assert_eq!(sines.sounding(), 0);
     }
 
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Called {
+        Heard(NoteEvent),
+        Processed(usize),
+        Reset,
+    }
+
+    struct SaysWhatItIsCalled(std::sync::Arc<std::sync::Mutex<Vec<Called>>>);
+
+    impl Instrument for SaysWhatItIsCalled {
+        fn hear(&mut self, event: NoteEvent) {
+            self.0.lock().unwrap().push(Called::Heard(event));
+        }
+
+        fn process(&mut self, out: &mut [Stereo]) {
+            self.0.lock().unwrap().push(Called::Processed(out.len()));
+        }
+
+        fn reset(&mut self) {
+            self.0.lock().unwrap().push(Called::Reset);
+        }
+
+        fn latency_frames(&self) -> u32 {
+            0
+        }
+    }
+
+    const A_RUN: usize = 64;
+
+    fn holding_a4_in_a_run_begun() -> (PlayedThrough, std::sync::Arc<std::sync::Mutex<Vec<Called>>>) {
+        let called = std::sync::Arc::default();
+        let mut through = PlayedThrough::new(0, Route::Track(0), Box::new(SaysWhatItIsCalled(std::sync::Arc::clone(&called))));
+        through.note_on(NoteKey { track: 0, pitch: A4, start_tick: 0 }, LOUD, u64::MAX, Route::Track(0));
+        through.begin_a_run(A_RUN);
+        through.next_sample();
+        called.lock().unwrap().clear();
+        (through, called)
+    }
+
+    #[test]
+    fn a_note_let_go_inside_a_run_begun_is_heard_only_once_the_run_is_rendered_and_after_it() {
+        let (mut through, called) = holding_a4_in_a_run_begun();
+
+        through.let_go_of_every_note();
+        assert_eq!(*called.lock().unwrap(), [], "letting go does not wait for the run");
+        assert_eq!(through.next_sample().1, Sampled::Owed(1));
+
+        through.render_the_run_begun();
+        assert_eq!(*called.lock().unwrap(), [Called::Processed(A_RUN), Called::Heard(NoteEvent::Off { pitch: A4 })]);
+    }
+
+    #[test]
+    fn the_next_run_begins_only_once_the_last_is_rendered_and_what_it_held_is_heard() {
+        let (mut through, called) = holding_a4_in_a_run_begun();
+        through.let_go_of_every_note();
+
+        through.begin_a_run(A_RUN);
+
+        assert_eq!(*called.lock().unwrap(), [Called::Processed(A_RUN), Called::Heard(NoteEvent::Off { pitch: A4 })]);
+    }
+
+    #[test]
+    fn an_instrument_swapped_out_inside_a_run_renders_it_and_hears_what_it_held_before_it_is_reset() {
+        let (mut through, called) = holding_a4_in_a_run_begun();
+
+        through.swapped_for(Box::new(SinePerNote::new(SAMPLE_RATE)));
+
+        assert_eq!(*called.lock().unwrap(), [Called::Processed(A_RUN), Called::Heard(NoteEvent::Off { pitch: A4 }), Called::Reset]);
+    }
+
+    #[test]
+    fn an_instrument_handed_back_inside_a_run_has_rendered_it_and_heard_what_it_held() {
+        let (through, called) = holding_a4_in_a_run_begun();
+
+        drop(through.handed_back());
+
+        assert_eq!(*called.lock().unwrap(), [Called::Processed(A_RUN), Called::Heard(NoteEvent::Off { pitch: A4 })]);
+    }
+
     #[test]
     fn a_run_lasts_until_the_next_change_and_never_past_the_frames_left_or_the_largest_block() {
         assert_eq!(frames_of_the_next_run(1_000, 512, [1_100, 1_300]), 100);
         assert_eq!(frames_of_the_next_run(1_000, 50, [1_100]), 50);
         assert_eq!(frames_of_the_next_run(1_000, 4_096, []), MOST_FRAMES_A_BLOCK);
         assert_eq!(frames_of_the_next_run(1_000, 4_096, [u64::MAX]), MOST_FRAMES_A_BLOCK);
+    }
+
+    #[test]
+    fn the_engines_run_holds_its_first_frame_and_ends_where_the_first_instruments_run_ends() {
+        assert_eq!(frames_of_the_engines_run(512, [100, 40, 511]), 41);
+        assert_eq!(frames_of_the_engines_run(512, [0, 300]), 1);
+        assert_eq!(frames_of_the_engines_run(200, [511]), 200);
+        assert_eq!(frames_of_the_engines_run(200, []), 200);
     }
 
     #[test]

@@ -6,6 +6,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::host::Format;
+use crate::host_time::Transport;
 use crate::keys::{KeyDown, Pressed, SPACE_KEY_CODE, sent_to_saw};
 use crate::plugin::{Alongside, Frame, NoteAt, NoteEvent, Parameter, Plugin, Preset, Probed, Refused, Setup, preset_numbered};
 use crate::steps::Edit;
@@ -36,6 +37,7 @@ const CONTROLS: &str = "controls";
 const KEEPS_TIME: &str = "keeps-time";
 const SLOW: &str = "slow";
 const SLOW_THROUGH: &str = "slow-through";
+const TOLD_TIME: &str = "told-time";
 pub const SLOW_RENDER_SHARE_OF_A_RUN: f64 = 0.4;
 const LEVEL_CONTROL: u32 = 0;
 const UNNAMED_CONTROL: u32 = 1;
@@ -88,6 +90,7 @@ fn load(name: &str, setup: Setup) -> Result<Box<dyn Plugin>, Refused> {
         KEEPS_TIME => Ok(Box::new(KeepsTime { tone: Tone::new(setup) })),
         SLOW => Ok(Box::new(Slow { tone: Tone::new(setup), sample_rate: setup.sample_rate })),
         SLOW_THROUGH => Ok(Box::new(SlowThrough { sample_rate: setup.sample_rate })),
+        TOLD_TIME => Ok(Box::new(ToldTime { now: Transport::STOPPED })),
         _ => Err(Refused(format!("the fake format has only {}, not {name:?}", quoted_and_joined(&NAMES)))),
     }
 }
@@ -103,7 +106,7 @@ pub fn probed(name: &str, setup: Setup) -> Result<Box<dyn Probed>, Refused> {
 
 const PROBED: [&str; 3] = [SOUNDS, PROGRAMS, CONTROLS];
 
-const NAMES: [&str; 19] = [TONE, LATE, FRAGILE, DELAYED, KNOB, STUCK, QUIETER, NEEDS_AN_APP, BRITTLE, LAGGING, CHATTY, SOUNDS, TYPIST, PROGRAMS, HEAVY, CONTROLS, KEEPS_TIME, SLOW, SLOW_THROUGH];
+const NAMES: [&str; 20] = [TONE, LATE, FRAGILE, DELAYED, KNOB, STUCK, QUIETER, NEEDS_AN_APP, BRITTLE, LAGGING, CHATTY, SOUNDS, TYPIST, PROGRAMS, HEAVY, CONTROLS, KEEPS_TIME, SLOW, SLOW_THROUGH, TOLD_TIME];
 
 fn quoted_and_joined(names: &[&str]) -> String {
     let quoted: Vec<String> = names.iter().map(|name| format!("{name:?}")).collect();
@@ -648,6 +651,44 @@ impl Plugin for Quieter {
 
     fn set_state(&mut self, state: &[u8]) -> Result<(), Refused> {
         self.level = level_from(state)?;
+        Ok(())
+    }
+
+    fn latency_frames(&self) -> u32 {
+        0
+    }
+
+    fn tail_frames(&self) -> u32 {
+        0
+    }
+
+    fn reset(&mut self) {}
+}
+
+struct ToldTime {
+    now: Transport,
+}
+
+pub fn told_time_frame(now: Transport) -> Frame {
+    Frame { left: now.sample as f32, right: if now.playing { now.tempo as f32 } else { 0.0 } }
+}
+
+impl Plugin for ToldTime {
+    fn render(&mut self, _notes: &[NoteAt], audio: &mut [Frame]) {
+        for (offset, frame) in audio.iter_mut().enumerate() {
+            *frame = told_time_frame(self.now.after(offset));
+        }
+    }
+
+    fn told(&mut self, now: Transport) {
+        self.now = now;
+    }
+
+    fn state(&self) -> Result<Vec<u8>, Refused> {
+        Ok(Vec::new())
+    }
+
+    fn set_state(&mut self, _state: &[u8]) -> Result<(), Refused> {
         Ok(())
     }
 

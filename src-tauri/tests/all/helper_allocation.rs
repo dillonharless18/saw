@@ -17,7 +17,8 @@ const BLOCKS: usize = 40;
 const RUNS_THROUGH_THE_EFFECT: usize = 40;
 const A_SECOND_IN: u64 = SAMPLE_RATE as u64;
 const WHAT_THE_AUDIO_THREAD_RUNS: [&str; 2] = ["../crates/saw-plugin-host/src/link/asker.rs", "src/plugin_helper.rs"];
-const WHAT_BOTH_SIDES_RUN: [&str; 1] = ["../crates/saw-plugin-host/src/link/region.rs"];
+const WHAT_BOTH_SIDES_RUN: [&str; 2] = ["../crates/saw-plugin-host/src/link/region.rs", "../crates/saw-plugin-host/src/host_time.rs"];
+const WHAT_A_PLUGIN_ASKS_ON_ITS_AUDIO_THREAD: [&str; 1] = ["../crates/saw-plugin-host/src/audio_unit/host_time.rs"];
 const WAYS_TO_TAKE_A_LOCK: [&str; 4] = ["Mutex", "RwLock", "Condvar", ".lock("];
 const WAYS_TO_WAIT_FOR_THE_HELPER: [&str; 2] = ["sleep_until_woken", "thread::sleep"];
 const A_FORMATS_WORDS: [&str; 6] = ["AudioUnit", "Audio Unit", "audio_unit", "au:", "objc2", "AudioToolbox"];
@@ -103,6 +104,13 @@ fn nothing_the_audio_thread_runs_for_the_helper_takes_a_lock_or_waits_but_for_th
         holds_none_of(file, &WAYS_TO_WAIT_FOR_THE_HELPER);
     }
     for file in WHAT_BOTH_SIDES_RUN {
+        holds_none_of(file, &WAYS_TO_TAKE_A_LOCK);
+    }
+}
+
+#[test]
+fn the_clock_a_plugin_asks_the_time_of_takes_no_lock() {
+    for file in WHAT_A_PLUGIN_ASKS_ON_ITS_AUDIO_THREAD {
         holds_none_of(file, &WAYS_TO_TAKE_A_LOCK);
     }
 }

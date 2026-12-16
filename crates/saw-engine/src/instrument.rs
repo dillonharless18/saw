@@ -6,6 +6,7 @@ use crate::midi::{Control, Pedal, SUSTAIN_PEDAL};
 use crate::route::Route;
 use crate::stereo::Stereo;
 use crate::synth::NoteKey;
+use crate::transport::Transport;
 
 pub const MOST_FRAMES_A_BLOCK: usize = 512;
 const PEDAL_LET_GO: Control = Control { controller: SUSTAIN_PEDAL, value: 0 };
@@ -27,6 +28,7 @@ impl From<Control> for NoteEvent {
 
 pub trait Instrument: Send {
     fn hear(&mut self, event: NoteEvent);
+    fn told(&mut self, _now: Transport) {}
     fn will_process(&mut self, _frames: usize) {}
     fn process(&mut self, out: &mut [Stereo]);
     fn reset(&mut self);
@@ -279,7 +281,8 @@ impl PlayedThrough {
         self.let_go_where(|held| held.heard_until <= position);
     }
 
-    pub fn play_a_run_of(&mut self, notes: &[SequenceNote], position: u64, cycle: Cycle, frames_left: usize) {
+    pub fn play_a_run_of(&mut self, notes: &[SequenceNote], now: Transport, cycle: Cycle, frames_left: usize) {
+        let position = now.frame;
         let heard_ahead = cycle.heard_ahead(position, self.lead());
         self.let_go_of_the_notes_ended_by(heard_ahead);
         while let Some(note) = notes.get(self.next_note).copied().filter(|note| note.start_frame <= heard_ahead) {
@@ -291,14 +294,16 @@ impl PlayedThrough {
         let next_start = notes.get(self.next_note).map(|note| note.start_frame);
         let changes = next_start.into_iter().chain(self.ends_held()).map(|frame| frame.saturating_sub(self.lead())).chain(cycle.next_change_after(position));
         let frames = frames_of_the_next_run(position, frames_left, changes);
-        self.begin_a_run(frames);
+        let lead = i64::try_from(self.lead()).unwrap_or(i64::MAX);
+        self.begin_a_run(frames, now.moved_by(lead));
     }
 
-    pub fn begin_a_run(&mut self, frames: usize) {
+    pub fn begin_a_run(&mut self, frames: usize, now: Transport) {
         self.render_the_run_begun();
         self.run = frames.min(MOST_FRAMES_A_BLOCK);
         self.next = 0;
         self.unrendered = true;
+        self.instrument.told(now);
         self.instrument.will_process(self.run);
     }
 
@@ -408,18 +413,26 @@ mod tests {
         assert_eq!(sines.sounding(), 0);
     }
 
-    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    #[derive(Debug, Clone, Copy, PartialEq)]
     enum Called {
         Heard(NoteEvent),
+        Told(Transport),
         Processed(usize),
         Reset,
     }
+
+    const PLAYING: Transport = Transport { playing: true, frame: 900, tempo_bpm: 120.0, meter: saw_core::TimeSignature { numerator: 4, denominator: 4 }, looped: None };
+    const STOPPED: Transport = Transport { playing: false, ..PLAYING };
 
     struct SaysWhatItIsCalled(std::sync::Arc<std::sync::Mutex<Vec<Called>>>);
 
     impl Instrument for SaysWhatItIsCalled {
         fn hear(&mut self, event: NoteEvent) {
             self.0.lock().unwrap().push(Called::Heard(event));
+        }
+
+        fn told(&mut self, now: Transport) {
+            self.0.lock().unwrap().push(Called::Told(now));
         }
 
         fn process(&mut self, out: &mut [Stereo]) {
@@ -441,7 +454,7 @@ mod tests {
         let called = std::sync::Arc::default();
         let mut through = PlayedThrough::new(0, Route::Track(0), Box::new(SaysWhatItIsCalled(std::sync::Arc::clone(&called))));
         through.note_on(NoteKey { track: 0, pitch: A4, start_tick: 0 }, LOUD, u64::MAX, Route::Track(0));
-        through.begin_a_run(A_RUN);
+        through.begin_a_run(A_RUN, STOPPED);
         through.next_sample();
         called.lock().unwrap().clear();
         (through, called)
@@ -464,9 +477,29 @@ mod tests {
         let (mut through, called) = holding_a4_in_a_run_begun();
         through.let_go_of_every_note();
 
-        through.begin_a_run(A_RUN);
+        through.begin_a_run(A_RUN, STOPPED);
 
-        assert_eq!(*called.lock().unwrap(), [Called::Processed(A_RUN), Called::Heard(NoteEvent::Off { pitch: A4 })]);
+        assert_eq!(*called.lock().unwrap(), [Called::Processed(A_RUN), Called::Heard(NoteEvent::Off { pitch: A4 }), Called::Told(STOPPED)]);
+    }
+
+    fn told_for_a_run_at(now: Transport, cycle: Cycle, ahead_for_effects: u64) -> Vec<Called> {
+        let called = std::sync::Arc::default();
+        let mut through = PlayedThrough::new(0, Route::Track(0), Box::new(SaysWhatItIsCalled(std::sync::Arc::clone(&called))));
+        through.ahead_also_by(ahead_for_effects);
+        through.play_a_run_of(&[], now, cycle, A_RUN);
+        called.lock().unwrap().clone()
+    }
+
+    #[test]
+    fn an_instrument_is_told_the_frame_its_notes_are_taken_from_before_it_hears_of_the_run() {
+        assert_eq!(told_for_a_run_at(PLAYING, Cycle::OFF, 0), [Called::Told(PLAYING)]);
+        assert_eq!(told_for_a_run_at(PLAYING, Cycle::OFF, 40), [Called::Told(Transport { frame: 940, ..PLAYING })]);
+    }
+
+    #[test]
+    fn an_instrument_led_past_the_end_of_a_loop_is_told_the_frame_after_the_wrap() {
+        let looped = Transport { looped: Cycle::between(100, 1_000).looped(), ..PLAYING };
+        assert_eq!(told_for_a_run_at(looped, Cycle::between(100, 1_000), 150), [Called::Told(Transport { frame: 150, ..looped })]);
     }
 
     #[test]

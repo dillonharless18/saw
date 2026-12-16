@@ -7,13 +7,14 @@ mod on_a_mac {
     use std::thread;
     use std::time::{Duration, Instant};
 
-    use saw_plugin_host::audio_unit::{self, AudioUnitPlugin, Clock};
-    use saw_plugin_host::host_time::{Pass, Played, Song, loudness_each_second, report, state_report, wav};
+    use saw_plugin_host::audio_unit::{self, AudioUnitPlugin};
+    use saw_plugin_host::host_time::{Meter, Pass, Played, Transport, loudness_each_second, report, state_report, wav};
     use saw_plugin_host::sounds::chosen;
     use saw_plugin_host::{Found, Frame, Plugin, Setup, app};
 
     const SETUP: Setup = Setup { sample_rate: 48_000, most_frames_a_block: 512 };
-    const SONG: Song = Song { tempo: 120.0, beats_a_bar: 4, sample_rate: SETUP.sample_rate };
+    const PLAYING_FROM_BAR_1: Transport = Transport { playing: true, sample: 0, tempo: 120.0, meter: Meter::FOUR_FOUR, cycle: None };
+    const STOPPED_AT_BAR_1: Transport = Transport { playing: false, ..PLAYING_FROM_BAR_1 };
     const PLUGIN: &str = "VOCALOID AU";
     const PUMPED_EVERY: Duration = Duration::from_millis(10);
     const SETTLED_FOR: Duration = Duration::from_secs(2);
@@ -70,16 +71,18 @@ mod on_a_mac {
         Ok((plugin, started.elapsed().as_secs_f64()))
     }
 
-    fn played(plugin: &mut AudioUnitPlugin, clock: &Clock, seconds: u64) -> Vec<Frame> {
+    fn played(plugin: &mut AudioUnitPlugin, from: Transport, seconds: u64) -> Vec<Frame> {
         let frames_wanted = SETUP.sample_rate as usize * seconds as usize;
         let block = SETUP.most_frames_a_block;
         let block_lasts = Duration::from_secs_f64(block as f64 / f64::from(SETUP.sample_rate));
         let mut audio = Vec::with_capacity(frames_wanted);
         let mut buffer = vec![Frame::SILENCE; block];
         let started = Instant::now();
+        let mut now = from;
         while audio.len() < frames_wanted {
+            plugin.told(now);
             plugin.render(&[], &mut buffer);
-            clock.advance(block);
+            now = now.after(block);
             audio.extend_from_slice(&buffer);
             (audio_unit::FORMAT.pump)();
             let due = block_lasts * u32::try_from(audio.len() / block).unwrap_or(u32::MAX);
@@ -105,23 +108,20 @@ mod on_a_mac {
             pumped_for(SETTLED_FOR);
         }
         let state_bytes = plugin.state().map(|state| state.len()).unwrap_or(0);
-        eprintln!("Playing {} s telling no time, then {} s telling {} bpm and playing.", asked.seconds, asked.seconds, SONG.tempo);
-        let untold = Clock::new(SONG);
-        let silent = played(&mut plugin, &untold, asked.seconds);
-        written(&asked.out, "vocaloid-told-no-time.wav", &silent)?;
+        eprintln!("Playing {} s telling it SAW is stopped, then {} s telling {} bpm and playing.", asked.seconds, asked.seconds, PLAYING_FROM_BAR_1.tempo);
+        let silent = played(&mut plugin, STOPPED_AT_BAR_1, asked.seconds);
+        let asked_while_stopped = plugin.clock().asked();
+        written(&asked.out, "vocaloid-told-stopped.wav", &silent)?;
         plugin.reset();
-        let clock: &'static Clock = Box::leak(Box::new(Clock::new(SONG)));
-        plugin.tell_time(clock).map_err(|refused| refused.to_string())?;
-        clock.play_from_the_start();
-        let told = played(&mut plugin, clock, asked.seconds);
+        let told = played(&mut plugin, PLAYING_FROM_BAR_1, asked.seconds);
         written(&asked.out, "vocaloid-told-the-time.wav", &told)?;
         Ok(report(&Played {
             plugin: found.name,
             initialised_in_seconds,
             state_bytes,
             passes: vec![
-                Pass { told: None, loudness: loudness_each_second(&silent, SETUP.sample_rate) },
-                Pass { told: Some((SONG, clock.asked())), loudness: loudness_each_second(&told, SETUP.sample_rate) },
+                Pass { told: Some((STOPPED_AT_BAR_1, asked_while_stopped)), loudness: loudness_each_second(&silent, SETUP.sample_rate) },
+                Pass { told: Some((PLAYING_FROM_BAR_1, plugin.clock().asked().since(asked_while_stopped))), loudness: loudness_each_second(&told, SETUP.sample_rate) },
             ],
         }))
     }

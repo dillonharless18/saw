@@ -19,6 +19,7 @@ mod keyboard;
 mod levels;
 mod master_volume;
 mod midi;
+mod plugins_told_the_transport;
 mod recorded_takes;
 mod render;
 mod sample_buffers;

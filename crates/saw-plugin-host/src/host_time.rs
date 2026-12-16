@@ -1,4 +1,5 @@
 use std::fmt::Write;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
 use crate::plugin::Frame;
 
@@ -11,11 +12,93 @@ const CHANNELS: u16 = 2;
 const BITS: u16 = 16;
 const BYTES_A_SAMPLE: u32 = BITS as u32 / 8;
 
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct Song {
-    pub tempo: f64,
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Meter {
     pub beats_a_bar: u32,
-    pub sample_rate: u32,
+    pub note_value: u32,
+}
+
+impl Meter {
+    pub const FOUR_FOUR: Meter = Meter { beats_a_bar: 4, note_value: QUARTER_NOTE };
+
+    fn quarter_beats_a_bar(self) -> f64 {
+        f64::from(self.beats_a_bar.max(1)) * f64::from(QUARTER_NOTE) / f64::from(self.note_value.max(1))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Span {
+    pub start: u64,
+    pub end: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Transport {
+    pub playing: bool,
+    pub sample: u64,
+    pub tempo: f64,
+    pub meter: Meter,
+    pub cycle: Option<Span>,
+}
+
+impl Transport {
+    pub const STOPPED: Transport = Transport { playing: false, sample: 0, tempo: 0.0, meter: Meter::FOUR_FOUR, cycle: None };
+
+    pub fn after(self, frames: usize) -> Transport {
+        if self.playing { Transport { sample: self.sample.saturating_add(frames as u64), ..self } } else { self }
+    }
+}
+
+#[repr(C)]
+pub(crate) struct HeldTransport {
+    playing: AtomicBool,
+    sample: AtomicU64,
+    tempo: AtomicU64,
+    beats_a_bar: AtomicU32,
+    note_value: AtomicU32,
+    cycling: AtomicBool,
+    cycle_start: AtomicU64,
+    cycle_end: AtomicU64,
+}
+
+impl HeldTransport {
+    pub(crate) fn holding(now: Transport) -> HeldTransport {
+        let held = HeldTransport {
+            playing: AtomicBool::new(false),
+            sample: AtomicU64::new(0),
+            tempo: AtomicU64::new(0),
+            beats_a_bar: AtomicU32::new(0),
+            note_value: AtomicU32::new(0),
+            cycling: AtomicBool::new(false),
+            cycle_start: AtomicU64::new(0),
+            cycle_end: AtomicU64::new(0),
+        };
+        held.store(now);
+        held
+    }
+
+    pub(crate) fn store(&self, now: Transport) {
+        let cycle = now.cycle.unwrap_or(Span { start: 0, end: 0 });
+        self.playing.store(now.playing, Ordering::Relaxed);
+        self.sample.store(now.sample, Ordering::Relaxed);
+        self.tempo.store(now.tempo.to_bits(), Ordering::Relaxed);
+        self.beats_a_bar.store(now.meter.beats_a_bar, Ordering::Relaxed);
+        self.note_value.store(now.meter.note_value, Ordering::Relaxed);
+        self.cycling.store(now.cycle.is_some(), Ordering::Relaxed);
+        self.cycle_start.store(cycle.start, Ordering::Relaxed);
+        self.cycle_end.store(cycle.end, Ordering::Relaxed);
+    }
+
+    pub(crate) fn load(&self) -> Transport {
+        let cycle = Span { start: self.cycle_start.load(Ordering::Relaxed), end: self.cycle_end.load(Ordering::Relaxed) };
+        Transport {
+            playing: self.playing.load(Ordering::Relaxed),
+            sample: self.sample.load(Ordering::Relaxed),
+            tempo: f64::from_bits(self.tempo.load(Ordering::Relaxed)),
+            meter: Meter { beats_a_bar: self.beats_a_bar.load(Ordering::Relaxed), note_value: self.note_value.load(Ordering::Relaxed) },
+            cycle: self.cycling.load(Ordering::Relaxed).then_some(cycle),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -29,20 +112,35 @@ pub struct Position {
     pub sample: f64,
 }
 
-pub fn position(song: Song, sample: f64) -> Position {
-    let beat = sample / f64::from(song.sample_rate) * song.tempo / SECONDS_A_MINUTE;
-    let beats_a_bar = f64::from(song.beats_a_bar.max(1));
-    let bar_downbeat = (beat / beats_a_bar).floor() * beats_a_bar;
-    let samples_a_beat = f64::from(song.sample_rate) * SECONDS_A_MINUTE / song.tempo;
+fn beats_at(sample: f64, tempo: f64, sample_rate: u32) -> f64 {
+    if tempo > 0.0 && sample_rate > 0 { sample / f64::from(sample_rate) * tempo / SECONDS_A_MINUTE } else { 0.0 }
+}
+
+fn samples_to_the_beat_after(beat: f64, tempo: f64, sample_rate: u32) -> u32 {
+    if tempo > 0.0 { ((beat.ceil() - beat) * f64::from(sample_rate) * SECONDS_A_MINUTE / tempo).round() as u32 } else { 0 }
+}
+
+pub fn position(now: &Transport, sample_rate: u32) -> Position {
+    let sample = now.sample as f64;
+    let beat = beats_at(sample, now.tempo, sample_rate);
+    let bar = now.meter.quarter_beats_a_bar();
     Position {
         beat,
-        tempo: song.tempo,
-        bar_downbeat,
-        samples_to_next_beat: ((beat.ceil() - beat) * samples_a_beat).round() as u32,
-        beats_a_bar: song.beats_a_bar.max(1),
-        note_value: QUARTER_NOTE,
+        tempo: now.tempo,
+        bar_downbeat: (beat / bar).floor() * bar,
+        samples_to_next_beat: samples_to_the_beat_after(beat, now.tempo, sample_rate),
+        beats_a_bar: now.meter.beats_a_bar.max(1),
+        note_value: now.meter.note_value.max(1),
         sample,
     }
+}
+
+pub fn cycle_in_beats(now: &Transport, sample_rate: u32) -> Option<(f64, f64)> {
+    now.cycle.map(|span| (beats_at(span.start as f64, now.tempo, sample_rate), beats_at(span.end as f64, now.tempo, sample_rate)))
+}
+
+pub fn jumped(expected: Option<Transport>, now: &Transport) -> bool {
+    expected.is_none_or(|expected| expected.playing != now.playing || expected.sample != now.sample)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -54,6 +152,15 @@ pub struct Asked {
 }
 
 impl Asked {
+    pub fn since(self, before: Asked) -> Asked {
+        Asked {
+            beat_and_tempo: self.beat_and_tempo.saturating_sub(before.beat_and_tempo),
+            musical_time: self.musical_time.saturating_sub(before.musical_time),
+            transport: self.transport.saturating_sub(before.transport),
+            transport_2: self.transport_2.saturating_sub(before.transport_2),
+        }
+    }
+
     pub fn anything(&self) -> bool {
         self.beat_and_tempo + self.musical_time + self.transport + self.transport_2 > 0
     }
@@ -126,7 +233,7 @@ pub fn shows_in_state(state: &[u8], word: &str) -> bool {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Pass {
-    pub told: Option<(Song, Asked)>,
+    pub told: Option<(Transport, Asked)>,
     pub loudness: Vec<f32>,
 }
 
@@ -152,10 +259,13 @@ fn asked_words(asked: Asked) -> String {
     )
 }
 
-fn told_words(told: Option<(Song, Asked)>) -> String {
+fn told_words(told: Option<(Transport, Asked)>) -> String {
     told.map_or_else(
         || "Told no time".to_string(),
-        |(song, asked)| format!("Told {} bpm, {}/4, playing from bar 1: {}", song.tempo, song.beats_a_bar, asked_words(asked)),
+        |(now, asked)| {
+            let going = if now.playing { "playing from" } else { "stopped at" };
+            format!("Told {} bpm, {}/{}, {going} bar 1: {}", now.tempo, now.meter.beats_a_bar, now.meter.note_value, asked_words(asked))
+        },
     )
 }
 

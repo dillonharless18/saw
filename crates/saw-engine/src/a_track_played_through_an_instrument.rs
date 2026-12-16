@@ -53,7 +53,7 @@ struct Overheard {
 }
 
 impl Overheard {
-    fn told(&self) {
+    fn count_what_sounds(&self) {
         self.heard.sounding.store(self.sines.sounding(), Ordering::Relaxed);
     }
 }
@@ -62,7 +62,7 @@ impl Instrument for Overheard {
     fn hear(&mut self, event: NoteEvent) {
         self.heard.events.lock().unwrap().push(event);
         self.sines.hear(event);
-        self.told();
+        self.count_what_sounds();
     }
 
     fn process(&mut self, out: &mut [Stereo]) {
@@ -71,7 +71,7 @@ impl Instrument for Overheard {
 
     fn reset(&mut self) {
         self.sines.reset();
-        self.told();
+        self.count_what_sounds();
     }
 
     fn latency_frames(&self) -> u32 {

@@ -45,6 +45,7 @@ mod sound_files;
 mod sounds_report;
 mod state;
 mod steps;
+mod told_time;
 mod window;
 mod which_sound;
 mod wire;

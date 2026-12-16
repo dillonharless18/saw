@@ -54,6 +54,7 @@ mod stereo;
 mod strip_mix;
 mod strips;
 mod synth;
+mod transport;
 mod taught_sounds_kept;
 mod voice;
 mod voice_take;
@@ -119,6 +120,7 @@ pub use regions::AudioRegion;
 pub use sample_buffer::SampleBuffer;
 pub use samples::EDGE_FADE_SECONDS;
 pub use stereo::Stereo;
+pub use transport::{Looped, Transport};
 pub use voice::{FakeVoice, InputInfo, Listening, PreparedBlock, VoiceInput};
 pub use voice_take::{SungPass, after_the_count_in, heard_lately, passes_sung, sung_in_frames};
 pub use taught_sounds_kept::{CLIPS_FOLDER, KeptSounds, TAUGHT_SOUNDS_FOLDER, clip_of, clips_in_step, clips_of, keep_split, keep_taught_sounds, taught_sounds_in};
@@ -342,6 +344,7 @@ pub struct Sequence {
     master: FrameCurve,
     cycle: Cycle,
     clock: Option<FrameClock>,
+    tempo_bpm: f64,
     meter: TimeSignature,
 }
 
@@ -416,6 +419,7 @@ impl Sequence {
             master: curve_in_frames(project.curve(Automated::MasterVolume), frame),
             cycle,
             clock: Some(clock).filter(FrameClock::has_frames),
+            tempo_bpm: project.tempo_bpm(),
             meter: project.time_signature(),
         }
         .through_buses(&buses::buses_of(project), &buses::outputs_of(project))
@@ -468,6 +472,7 @@ impl Sequence {
             master: FrameCurve::NONE,
             cycle: Cycle::OFF,
             clock: None,
+            tempo_bpm: NO_TEMPO,
             meter: METER_OF_AN_EMPTY_SEQUENCE,
         }
     }
@@ -650,6 +655,7 @@ fn slots_of(tracks: &[TrackMix]) -> HashMap<u32, usize> {
 pub(crate) const SILENT: f32 = 0.0;
 const NO_COUNT_IN_BEAT: u64 = 0;
 const METER_OF_AN_EMPTY_SEQUENCE: TimeSignature = TimeSignature { numerator: 4, denominator: 4 };
+const NO_TEMPO: f64 = 0.0;
 
 const AUDITION_SLOT: usize = 0;
 const AUDITION: NoteKey = NoteKey {
@@ -1175,6 +1181,7 @@ impl AudioProcessor {
     fn each_run_of_a_call<F>(&mut self, mut frames: impl ExactSizeIterator<Item = F>, mut write: impl FnMut(F, Stereo)) {
         let mut frames_left = frames.len();
         while frames_left > 0 {
+            self.tell_the_chains_where_the_run_begins();
             let run = self.gather_a_run(frames_left.min(MOST_FRAMES_A_RUN), frames_left);
             self.work_the_track_chains_beside_the_instruments(run);
             self.through_the_buses(run);
@@ -1187,6 +1194,13 @@ impl AudioProcessor {
                 write(frame, self.past_the_master_fader(at));
             }
             frames_left -= run;
+        }
+    }
+
+    fn tell_the_chains_where_the_run_begins(&mut self) {
+        let now = self.transport(self.playing || !self.music_is_silent());
+        for chain in &mut self.chains {
+            chain.told(now);
         }
     }
 
@@ -1248,7 +1262,13 @@ impl AudioProcessor {
         }
     }
 
+    fn transport(&self, playing: bool) -> Transport {
+        let sequence = &self.sequence;
+        Transport { playing, frame: self.position, tempo_bpm: sequence.tempo_bpm, meter: sequence.meter, looped: sequence.cycle.looped() }
+    }
+
     fn take_the_instruments(&mut self, playing: bool, frames_left: usize) {
+        let now = self.transport(playing);
         for place in 0..self.instruments.len() {
             if !self.instruments[place].needs_a_run() {
                 continue;
@@ -1256,9 +1276,9 @@ impl AudioProcessor {
             self.settle_what_is_owed(Some(place), None);
             let through = &mut self.instruments[place];
             if playing {
-                through.play_a_run_of(&self.sequence.notes, self.position, self.sequence.cycle, frames_left);
+                through.play_a_run_of(&self.sequence.notes, now, self.sequence.cycle, frames_left);
             } else {
-                through.begin_a_run(frames_left);
+                through.begin_a_run(frames_left, now);
             }
         }
         if !self.room_for_a_frame_owed() {

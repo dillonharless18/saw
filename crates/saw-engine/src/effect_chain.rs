@@ -5,6 +5,7 @@ use crate::instrument::MOST_FRAMES_A_BLOCK;
 use crate::sources::Sources;
 use crate::stereo::Stereo;
 use crate::strips::StripLevels;
+use crate::transport::Transport;
 use crate::{FADE_SECONDS, faded_towards};
 
 pub const MOST_FRAMES_A_RUN: usize = MOST_FRAMES_A_BLOCK;
@@ -43,8 +44,9 @@ impl Switched {
         self.on || self.through_it != OFF
     }
 
-    fn will_work(&mut self, run: &[Stereo]) {
+    fn will_work(&mut self, run: &[Stereo], now: Transport) {
         if self.processes() {
+            self.effect.told(now);
             self.effect.will_process(run);
         }
     }
@@ -82,6 +84,7 @@ pub struct EffectChain {
     levels: [StripLevels; MOST_FRAMES_A_RUN],
     sends_passed_on: [Stereo; MOST_FRAMES_A_RUN],
     sends_as_late: HeardLater,
+    now: Transport,
 }
 
 impl EffectChain {
@@ -108,6 +111,7 @@ impl EffectChain {
             levels: [StripLevels::SILENT; MOST_FRAMES_A_RUN],
             sends_passed_on: [Stereo::SILENCE; MOST_FRAMES_A_RUN],
             sends_as_late,
+            now: Transport::STOPPED_AT_THE_START,
         })
     }
 
@@ -141,6 +145,24 @@ impl EffectChain {
 
     pub fn lead(&self) -> u64 {
         self.lead
+    }
+
+    pub fn told(&mut self, now: Transport) {
+        self.now = now;
+    }
+
+    fn ahead_of_the_run(&self) -> u64 {
+        match self.strip {
+            Strip::Track(_) => self.lead,
+            Strip::Bus(_) => self.latency,
+            Strip::Master => NO_LEAD,
+        }
+    }
+
+    fn told_to_the_effect_at(&self, place: usize) -> Transport {
+        let before_it: u64 = self.effects[..place].iter().map(|switched| u64::from(switched.effect.latency_frames())).sum();
+        let ahead = i128::from(self.ahead_of_the_run()) - i128::from(before_it);
+        self.now.moved_by(i64::try_from(ahead).unwrap_or(if ahead > 0 { i64::MAX } else { i64::MIN }))
     }
 
     pub fn leads_also_by(&mut self, latency_after_it: u64) -> bool {
@@ -237,9 +259,11 @@ impl EffectChain {
     }
 
     fn tells_the_next_effect(&mut self, frames: usize) {
-        if let Some(switched) = self.effects.get_mut(self.next_effect) {
-            switched.will_work(&self.run[..frames]);
+        if self.next_effect >= self.effects.len() {
+            return;
         }
+        let now = self.told_to_the_effect_at(self.next_effect);
+        self.effects[self.next_effect].will_work(&self.run[..frames], now);
     }
 
     pub fn passes_on_nothing_yet(&mut self, at: usize) {

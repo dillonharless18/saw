@@ -1,21 +1,21 @@
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-use objc2_audio_toolbox::{HostCallbackInfo, kAudioUnitProperty_HostCallbacks, kAudioUnitScope_Global};
+use objc2_audio_toolbox::HostCallbackInfo;
 
 use super::property::{NO_ERROR, OsStatus};
-use super::unit::AudioUnitPlugin;
-use crate::host_time::{Asked, Position, Song, position};
-use crate::plugin::Refused;
+use crate::host_time::{Asked, HeldTransport, Transport, cycle_in_beats, jumped, position};
 
 type Boolean = u8;
 
 const NOT_TOLD: OsStatus = -1;
+const NOT_RECORDING: Boolean = 0;
 
 pub struct Clock {
-    song: Song,
-    sample: AtomicU64,
-    playing: AtomicBool,
+    sample_rate: u32,
+    told: HeldTransport,
+    expected: HeldTransport,
+    rendered_before: AtomicBool,
     changed: AtomicBool,
     beat_and_tempo: AtomicU64,
     musical_time: AtomicU64,
@@ -24,11 +24,12 @@ pub struct Clock {
 }
 
 impl Clock {
-    pub fn new(song: Song) -> Clock {
+    pub fn new(sample_rate: u32) -> Clock {
         Clock {
-            song,
-            sample: AtomicU64::new(0),
-            playing: AtomicBool::new(false),
+            sample_rate,
+            told: HeldTransport::holding(Transport::STOPPED),
+            expected: HeldTransport::holding(Transport::STOPPED),
+            rendered_before: AtomicBool::new(false),
             changed: AtomicBool::new(false),
             beat_and_tempo: AtomicU64::new(0),
             musical_time: AtomicU64::new(0),
@@ -37,16 +38,21 @@ impl Clock {
         }
     }
 
-    pub fn play_from_the_start(&self) {
-        self.sample.store(0, Ordering::Relaxed);
-        self.playing.store(true, Ordering::Release);
-        self.changed.store(true, Ordering::Release);
+    pub fn tell(&self, now: Transport) {
+        let expected = self.rendered_before.load(Ordering::Relaxed).then(|| self.expected.load());
+        if jumped(expected, &now) {
+            self.changed.store(true, Ordering::Relaxed);
+        }
+        self.told.store(now);
     }
 
-    pub fn advance(&self, frames: usize) {
-        if self.playing.load(Ordering::Relaxed) {
-            self.sample.fetch_add(frames as u64, Ordering::Relaxed);
-        }
+    pub fn rendered(&self, frames: usize) {
+        self.expected.store(self.told.load().after(frames));
+        self.rendered_before.store(true, Ordering::Relaxed);
+    }
+
+    pub fn told(&self) -> Transport {
+        self.told.load()
     }
 
     pub fn asked(&self) -> Asked {
@@ -58,20 +64,12 @@ impl Clock {
         }
     }
 
-    fn now(&self) -> Position {
-        position(self.song, self.sample.load(Ordering::Relaxed) as f64)
-    }
-
-    fn playing(&self) -> Boolean {
-        Boolean::from(self.playing.load(Ordering::Acquire))
-    }
-
     fn changed_since_last_asked(&self) -> Boolean {
-        Boolean::from(self.changed.swap(false, Ordering::AcqRel))
+        Boolean::from(self.changed.swap(false, Ordering::Relaxed))
     }
 }
 
-unsafe fn clock(user_data: *mut c_void) -> Option<&'static Clock> {
+unsafe fn clock<'a>(user_data: *mut c_void) -> Option<&'a Clock> {
     unsafe { user_data.cast::<Clock>().as_ref() }
 }
 
@@ -84,7 +82,7 @@ unsafe fn put<T>(at: *mut T, value: T) {
 unsafe extern "C-unwind" fn beat_and_tempo(user_data: *mut c_void, beat: *mut f64, tempo: *mut f64) -> OsStatus {
     let Some(clock) = (unsafe { clock(user_data) }) else { return NOT_TOLD };
     clock.beat_and_tempo.fetch_add(1, Ordering::Relaxed);
-    let now = clock.now();
+    let now = position(&clock.told(), clock.sample_rate);
     unsafe {
         put(beat, now.beat);
         put(tempo, now.tempo);
@@ -101,7 +99,7 @@ unsafe extern "C-unwind" fn musical_time(
 ) -> OsStatus {
     let Some(clock) = (unsafe { clock(user_data) }) else { return NOT_TOLD };
     clock.musical_time.fetch_add(1, Ordering::Relaxed);
-    let now = clock.now();
+    let now = position(&clock.told(), clock.sample_rate);
     unsafe {
         put(to_next_beat, now.samples_to_next_beat);
         put(beats_a_bar, now.beats_a_bar as f32);
@@ -122,7 +120,7 @@ unsafe extern "C-unwind" fn transport(
 ) -> OsStatus {
     let Some(clock) = (unsafe { clock(user_data) }) else { return NOT_TOLD };
     clock.transport.fetch_add(1, Ordering::Relaxed);
-    unsafe { told_transport(clock, playing, changed, sample, cycling, cycle_start, cycle_end) }
+    unsafe { told_transport(clock, playing, changed, sample, (cycling, cycle_start, cycle_end)) }
     NO_ERROR
 }
 
@@ -139,48 +137,33 @@ unsafe extern "C-unwind" fn transport_2(
     let Some(clock) = (unsafe { clock(user_data) }) else { return NOT_TOLD };
     clock.transport_2.fetch_add(1, Ordering::Relaxed);
     unsafe {
-        put(recording, 0);
-        told_transport(clock, playing, changed, sample, cycling, cycle_start, cycle_end);
+        put(recording, NOT_RECORDING);
+        told_transport(clock, playing, changed, sample, (cycling, cycle_start, cycle_end));
     }
     NO_ERROR
 }
 
-unsafe fn told_transport(
-    clock: &Clock,
-    playing: *mut Boolean,
-    changed: *mut Boolean,
-    sample: *mut f64,
-    cycling: *mut Boolean,
-    cycle_start: *mut f64,
-    cycle_end: *mut f64,
-) {
+type CycleOut = (*mut Boolean, *mut f64, *mut f64);
+
+unsafe fn told_transport(clock: &Clock, playing: *mut Boolean, changed: *mut Boolean, sample: *mut f64, (cycling, cycle_start, cycle_end): CycleOut) {
+    let now = clock.told();
+    let (start, end) = cycle_in_beats(&now, clock.sample_rate).unwrap_or((0.0, 0.0));
     unsafe {
-        put(playing, clock.playing());
+        put(playing, Boolean::from(now.playing));
         put(changed, clock.changed_since_last_asked());
-        put(sample, clock.now().sample);
-        put(cycling, 0);
-        put(cycle_start, 0.0);
-        put(cycle_end, 0.0);
+        put(sample, now.sample as f64);
+        put(cycling, Boolean::from(now.cycle.is_some()));
+        put(cycle_start, start);
+        put(cycle_end, end);
     }
 }
 
-pub fn callbacks_for(clock: &'static Clock) -> HostCallbackInfo {
+pub fn callbacks_for(clock: &Clock) -> HostCallbackInfo {
     HostCallbackInfo {
         hostUserData: std::ptr::from_ref(clock).cast_mut().cast::<c_void>(),
         beatAndTempoProc: Some(beat_and_tempo),
         musicalTimeLocationProc: Some(musical_time),
         transportStateProc: Some(transport),
         transportStateProc2: Some(transport_2),
-    }
-}
-
-impl AudioUnitPlugin {
-    pub fn tell_time(&mut self, clock: &'static Clock) -> Result<(), Refused> {
-        let status = self.set_property(kAudioUnitProperty_HostCallbacks, kAudioUnitScope_Global, &callbacks_for(clock));
-        if status == NO_ERROR {
-            Ok(())
-        } else {
-            Err(Refused(format!("the Audio Unit refused the host's clock (OSStatus {status})")))
-        }
     }
 }

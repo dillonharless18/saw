@@ -1,6 +1,7 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
+use crate::host_time::Transport;
 use crate::keys::Pressed;
 use crate::plugin::{Alongside, BlockTooLong, Frame, NoteAt, Parameter, Plugin, Refused, Setup};
 use crate::settings::{Setting, checked, settable_only};
@@ -148,13 +149,26 @@ impl Alongside for UnderTheRenderLock {
 
 impl Renderer {
     pub fn render(&self, notes: &[NoteAt], audio: &mut [Frame]) -> Result<(), BlockTooLong> {
+        self.rendered(None, notes, audio)
+    }
+
+    pub fn render_at(&self, now: Transport, notes: &[NoteAt], audio: &mut [Frame]) -> Result<(), BlockTooLong> {
+        self.rendered(Some(now), notes, audio)
+    }
+
+    fn rendered(&self, now: Option<Transport>, notes: &[NoteAt], audio: &mut [Frame]) -> Result<(), BlockTooLong> {
         let most = self.most_frames_a_block;
         if audio.len() > most {
             audio.fill(Frame::SILENCE);
             return Err(BlockTooLong { frames: audio.len(), most });
         }
         match held(&self.plugin).as_mut() {
-            Some(plugin) => plugin.render(notes, audio),
+            Some(plugin) => {
+                if let Some(now) = now {
+                    plugin.told(now);
+                }
+                plugin.render(notes, audio);
+            }
             None => audio.fill(Frame::SILENCE),
         }
         Ok(())
@@ -270,6 +284,10 @@ impl Host {
 
     pub fn render(&mut self, notes: &[NoteAt], audio: &mut [Frame]) -> Result<(), BlockTooLong> {
         self.renderer.render(notes, audio)
+    }
+
+    pub fn render_at(&mut self, now: Transport, notes: &[NoteAt], audio: &mut [Frame]) -> Result<(), BlockTooLong> {
+        self.renderer.render_at(now, notes, audio)
     }
 
     fn loaded(&mut self, id: &str) -> Result<(), Refused> {

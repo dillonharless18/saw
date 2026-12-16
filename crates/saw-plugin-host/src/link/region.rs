@@ -3,6 +3,8 @@ use std::io;
 use std::ptr;
 use std::sync::atomic::AtomicU32;
 
+use crate::host_time::HeldTransport;
+
 pub const MOST_FRAMES: usize = 512;
 pub(crate) const MOST_NOTES: usize = 1024;
 
@@ -14,6 +16,7 @@ pub(crate) struct Shared {
     pub notes: AtomicU32,
     pub reset_first: AtomicU32,
     pub audio_in: AtomicU32,
+    pub transport: HeldTransport,
     pub note_frames: [AtomicU32; MOST_NOTES],
     pub note_words: [AtomicU32; MOST_NOTES],
     pub left: [AtomicU32; MOST_FRAMES],

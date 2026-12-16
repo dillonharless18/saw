@@ -5,6 +5,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use objc2_audio_toolbox::{AudioComponentInstanceDispose, AudioUnit, AudioUnitUninitialize};
 
 use super::audio_in::AudioIn;
+use super::host_time::Clock;
 use super::listening::Listening;
 use super::window::Window;
 use crate::plugin::Refused;
@@ -23,14 +24,19 @@ pub(super) struct Instance {
     audio_in: NonNull<AudioIn>,
     initialised: AtomicBool,
     seen: Mutex<Seen>,
+    clock: Box<Clock>,
 }
 
 unsafe impl Send for Instance {}
 unsafe impl Sync for Instance {}
 
 impl Instance {
-    pub(super) fn new(unit: AudioUnit, audio_in: NonNull<AudioIn>) -> Instance {
-        Instance { unit, audio_in, initialised: AtomicBool::new(false), seen: Mutex::new(Seen::default()) }
+    pub(super) fn new(unit: AudioUnit, audio_in: NonNull<AudioIn>, clock: Clock) -> Instance {
+        Instance { unit, audio_in, initialised: AtomicBool::new(false), seen: Mutex::new(Seen::default()), clock: Box::new(clock) }
+    }
+
+    pub(super) fn clock(&self) -> &Clock {
+        &self.clock
     }
 
     pub(super) fn unit(&self) -> AudioUnit {

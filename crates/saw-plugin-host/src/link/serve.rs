@@ -49,7 +49,7 @@ fn answered(renderer: &Renderer, question: Question<'_>, audio: &mut [Frame]) {
     if question.reset_first {
         renderer.reset();
     }
-    let _a_block_within_the_most_is_never_too_long = renderer.render(question.notes, audio);
+    let _a_block_within_the_most_is_never_too_long = renderer.render_at(question.now, question.notes, audio);
 }
 
 fn answer_line(host: &mut Host, line: &str) -> Reply {

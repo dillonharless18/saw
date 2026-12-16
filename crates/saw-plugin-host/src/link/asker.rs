@@ -5,6 +5,7 @@ use std::sync::atomic::Ordering::{Acquire, Relaxed, Release};
 use std::time::{Duration, Instant};
 
 use super::region::{MOST_FRAMES, MOST_NOTES, Region, Shared};
+use crate::host_time::Transport;
 use crate::plugin::{Frame, NoteAt, NoteEvent};
 use crate::wire::note_words;
 
@@ -16,6 +17,7 @@ pub struct Asker {
     kept: Box<[NoteAt; MOST_NOTES]>,
     kept_count: usize,
     reset_first: bool,
+    now: Transport,
     asked: u32,
 }
 
@@ -37,7 +39,7 @@ impl Answer<'_> {
 impl Asker {
     pub(super) fn new(region: Arc<Region>) -> Asker {
         let asked = region.shared().asked.load(Acquire);
-        Asker { region, kept: Box::new([NO_NOTE; MOST_NOTES]), kept_count: 0, reset_first: false, asked }
+        Asker { region, kept: Box::new([NO_NOTE; MOST_NOTES]), kept_count: 0, reset_first: false, now: Transport::STOPPED, asked }
     }
 
     pub fn hear(&mut self, note: NoteAt) {
@@ -50,6 +52,10 @@ impl Asker {
     pub fn reset(&mut self) {
         self.kept_count = 0;
         self.reset_first = true;
+    }
+
+    pub fn told(&mut self, now: Transport) {
+        self.now = now;
     }
 
     pub fn is_answering(&self) -> bool {
@@ -122,6 +128,8 @@ impl Asker {
         shared.frames.store(frames as u32, Relaxed);
         shared.audio_in.store(audio_in as u32, Relaxed);
         shared.reset_first.store(u32::from(self.reset_first), Relaxed);
+        shared.transport.store(self.now);
+        self.now = self.now.after(frames);
         self.kept_count = 0;
         self.reset_first = false;
         self.asked = self.asked.wrapping_add(1);

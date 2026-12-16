@@ -1,6 +1,8 @@
 use crate::stereo::Stereo;
+use crate::transport::Transport;
 
 pub trait Effect: Send {
+    fn told(&mut self, _now: Transport) {}
     fn will_process(&mut self, _audio: &[Stereo]) {}
     fn process(&mut self, audio: &mut [Stereo]);
     fn reset(&mut self);

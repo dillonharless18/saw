@@ -2,6 +2,7 @@ use std::io;
 use std::sync::atomic::Ordering::{Acquire, Relaxed, Release};
 
 use super::region::{MOST_FRAMES, MOST_NOTES, Region, Shared};
+use crate::host_time::Transport;
 use crate::plugin::{Frame, NoteAt, NoteEvent};
 use crate::wire::note_from_words;
 
@@ -9,6 +10,7 @@ const NO_NOTE: NoteAt = NoteAt { frame: 0, event: NoteEvent::Off { pitch: 0 } };
 
 pub(crate) struct Question<'a> {
     pub reset_first: bool,
+    pub now: Transport,
     pub notes: &'a [NoteAt],
 }
 
@@ -57,7 +59,7 @@ impl Answerer {
         let count = notes_asked(shared, &mut self.notes);
         let audio = &mut self.audio[..frames];
         take_the_audio_in(shared, audio);
-        render(Question { reset_first, notes: &self.notes[..count] }, audio);
+        render(Question { reset_first, now: shared.transport.load(), notes: &self.notes[..count] }, audio);
         for (index, frame) in audio.iter().enumerate() {
             shared.left[index].store(frame.left.to_bits(), Relaxed);
             shared.right[index].store(frame.right.to_bits(), Relaxed);

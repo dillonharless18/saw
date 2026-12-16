@@ -29,6 +29,7 @@ mod helper_prints;
 mod helper_settle_deadline;
 #[cfg(target_os = "macos")]
 mod helper_start_deadline;
+mod helper_told_time;
 #[cfg(target_os = "macos")]
 mod helpers_share_a_callback;
 #[cfg(target_os = "macos")]

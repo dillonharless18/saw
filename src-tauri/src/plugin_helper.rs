@@ -3,8 +3,9 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use saw_core::PluginRef;
-use saw_engine::{Effect, Instrument, NoteEvent, Stereo, this_callback_so_far};
+use saw_engine::{Effect, Instrument, NoteEvent, Stereo, Transport, this_callback_so_far};
 use saw_plugin_host::link::{Answer, Asker, Helper, MOST_FRAMES};
+use saw_plugin_host::host_time::{self, Meter, Span};
 use saw_plugin_host::{Deadline, Frame, InACallback, NoteAt, Reply, Request};
 
 struct Asking {
@@ -62,6 +63,16 @@ pub fn at_the_runs_start(event: NoteEvent) -> NoteAt {
         NoteEvent::Control { controller, value } => saw_plugin_host::NoteEvent::Control { controller, value },
     };
     NoteAt { frame: 0, event }
+}
+
+pub fn as_the_plugin_is_told(now: Transport) -> host_time::Transport {
+    host_time::Transport {
+        playing: now.playing,
+        sample: now.frame,
+        tempo: now.tempo_bpm,
+        meter: Meter { beats_a_bar: u32::from(now.meter.numerator), note_value: u32::from(now.meter.denominator) },
+        cycle: now.looped.map(|looped| Span { start: looped.start, end: looped.end }),
+    }
 }
 
 fn unexpected(reply: Reply) -> io::Error {
@@ -147,6 +158,10 @@ impl Asking {
         self.asked_ahead = None;
         self.asker.reset();
     }
+
+    fn told(&mut self, now: Transport) {
+        self.asker.told(as_the_plugin_is_told(now));
+    }
 }
 
 impl InAHelper {
@@ -158,6 +173,10 @@ impl InAHelper {
 impl Instrument for InAHelper {
     fn hear(&mut self, event: NoteEvent) {
         self.asking.asker.hear(at_the_runs_start(event));
+    }
+
+    fn told(&mut self, now: Transport) {
+        self.asking.told(now);
     }
 
     fn will_process(&mut self, frames: usize) {
@@ -205,6 +224,10 @@ fn heard_as_asked_ahead_or_in_turn(asker: &mut Asker, asked_ahead: Option<usize>
 }
 
 impl Effect for EffectInAHelper {
+    fn told(&mut self, now: Transport) {
+        self.asking.told(now);
+    }
+
     fn will_process(&mut self, audio: &[Stereo]) {
         let asking = &mut self.asking;
         let fits = audio.len() <= MOST_FRAMES && time_left(asking.deadline, audio.len(), asking.sample_rate).is_some();

@@ -9,7 +9,7 @@ use objc2_audio_toolbox::{
     AudioComponentInstanceNew, AudioUnit, AudioUnitInitialize,
     AudioUnitPropertyID, AudioUnitRender, AudioUnitRenderActionFlags, AudioUnitReset,
     AudioUnitScope, AudioUnitSetParameter, AudioUnitSetProperty,
-    MusicDeviceMIDIEvent, kAudioUnitProperty_ClassInfo, kAudioUnitProperty_Latency,
+    HostCallbackInfo, MusicDeviceMIDIEvent, kAudioUnitProperty_ClassInfo, kAudioUnitProperty_HostCallbacks, kAudioUnitProperty_Latency,
     kAudioUnitProperty_MaximumFramesPerSlice, kAudioUnitProperty_SetRenderCallback, kAudioUnitProperty_StreamFormat,
     kAudioUnitProperty_TailTime, kAudioUnitScope_Global, kAudioUnitScope_Input,
     kAudioUnitScope_Output,
@@ -27,12 +27,14 @@ use objc2_core_foundation::{
 use super::audio_in::{AudioIn, give_audio_in};
 use super::codes::{ComponentCodes, codes_of, frames_of, interleave, midi_of, offset_within, program_change_of};
 use super::finding::kind_of;
+use super::host_time::{Clock, callbacks_for};
 use super::instance::Instance;
 use super::listening::turned;
 use super::parameters::parameters;
 use super::presets::{factory_presets, picked, present_preset};
 use super::property::{FIRST_ELEMENT, NO_ERROR, OsStatus, read, size_of_u32, write};
 use crate::found::PluginKind;
+use crate::host_time::Transport;
 use crate::plugin::{Alongside, Frame, NoteAt, Parameter, Plugin, Preset, Probed, Refused, Setup, preset_numbered};
 use crate::steps::Edit;
 
@@ -173,7 +175,7 @@ impl AudioUnitPlugin {
         )?;
         let audio_in = NonNull::from(Box::leak(Box::new(AudioIn::holding(setup.most_frames_a_block))));
         let mut plugin = AudioUnitPlugin {
-            instance: Arc::new(Instance::new(unit, audio_in)),
+            instance: Arc::new(Instance::new(unit, audio_in, Clock::new(setup.sample_rate))),
             unit,
             sample_rate: setup.sample_rate,
             most_frames: setup.most_frames_a_block,
@@ -203,6 +205,7 @@ impl AudioUnitPlugin {
             succeeded(input_format, "take stereo float in at this sample rate")?;
             succeeded(self.feed_audio_in(), "take audio in")?;
         }
+        let _a_plugin_that_refuses_the_clock_still_plays = self.set_property(kAudioUnitProperty_HostCallbacks, kAudioUnitScope_Global, &callbacks_for(self.instance.clock()));
         let most = u32::try_from(self.most_frames).unwrap_or(u32::MAX);
         succeeded(
             self.set_property(kAudioUnitProperty_MaximumFramesPerSlice, kAudioUnitScope_Global, &most),
@@ -273,6 +276,15 @@ impl AudioUnitPlugin {
         rendered_whole(status, &self.list, byte_size)
     }
 
+    pub fn clock(&self) -> &Clock {
+        self.instance.clock()
+    }
+
+    pub fn takes_saws_clock(&self) -> bool {
+        let mut given: HostCallbackInfo = unsafe { zeroed() };
+        self.get_property(kAudioUnitProperty_HostCallbacks, &mut given) == NO_ERROR && given.hostUserData == callbacks_for(self.clock()).hostUserData
+    }
+
     fn channel(&self, which: usize, frames: usize) -> &[f32] {
         unsafe { slice::from_raw_parts(self.list.buffers[which].mData.cast::<f32>(), frames) }
     }
@@ -295,6 +307,11 @@ impl Plugin for AudioUnitPlugin {
             audio.fill(Frame::SILENCE);
         }
         self.sample_time += frames as f64;
+        self.instance.clock().rendered(frames);
+    }
+
+    fn told(&mut self, now: Transport) {
+        self.instance.clock().tell(now);
     }
 
     fn state(&self) -> Result<Vec<u8>, Refused> {

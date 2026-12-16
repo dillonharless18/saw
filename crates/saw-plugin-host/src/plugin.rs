@@ -1,5 +1,6 @@
 use std::fmt;
 
+use crate::host_time::Transport;
 use crate::steps::Edit;
 
 pub const WINDOWS_OUT_OF_SIGHT: &str = "SAW_PLUGIN_WINDOWS_OUT_OF_SIGHT";
@@ -124,6 +125,8 @@ pub trait Plugin: Send {
     fn latency_frames(&self) -> u32;
     fn tail_frames(&self) -> u32;
     fn reset(&mut self);
+
+    fn told(&mut self, _now: Transport) {}
 
     fn open_window(&mut self, _title: &str) -> Result<(), Refused> {
         Err(Refused("this plugin has no window".to_string()))

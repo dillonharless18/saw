@@ -1,3 +1,5 @@
+use crate::transport::Looped;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum AtTheEnd {
     WrapToTheStart,
@@ -37,6 +39,10 @@ impl Cycle {
 
     pub fn end(self) -> u64 {
         self.end
+    }
+
+    pub fn looped(self) -> Option<Looped> {
+        (self.at_the_end == AtTheEnd::WrapToTheStart).then_some(Looped { start: self.start, end: self.end })
     }
 
     pub fn reachable(self, frame: u64) -> u64 {
@@ -96,6 +102,13 @@ mod tests {
 
     fn from_100_to_1_000() -> Cycle {
         Cycle::between(START, END)
+    }
+
+    #[test]
+    fn only_a_cycle_that_wraps_is_a_loop() {
+        assert_eq!(from_100_to_1_000().looped(), Some(Looped { start: START, end: END }));
+        assert_eq!(Cycle::stopping_at(END).looped(), None);
+        assert_eq!(Cycle::OFF.looped(), None);
     }
 
     #[test]

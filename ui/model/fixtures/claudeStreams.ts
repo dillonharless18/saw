@@ -10,7 +10,11 @@ function sse(events: Json[]): string {
   return events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join("");
 }
 
-function messageStart(model: string): Json {
+const STARTING_USAGE: Json = { input_tokens: 100, output_tokens: 1 };
+
+const FINISHED_USAGE: Json = { output_tokens: 20 };
+
+function messageStart(model: string, usage: Json = STARTING_USAGE): Json {
   return {
     type: "message_start",
     message: {
@@ -21,14 +25,14 @@ function messageStart(model: string): Json {
       content: [],
       stop_reason: null,
       stop_sequence: null,
-      usage: { input_tokens: 100, output_tokens: 1 },
+      usage,
     },
   };
 }
 
-function messageEnd(stopReason: string): Json[] {
+function messageEnd(stopReason: string, usage: Json = FINISHED_USAGE): Json[] {
   return [
-    { type: "message_delta", delta: { stop_reason: stopReason, stop_sequence: null }, usage: { output_tokens: 20 } },
+    { type: "message_delta", delta: { stop_reason: stopReason, stop_sequence: null }, usage },
     { type: "message_stop" },
   ];
 }

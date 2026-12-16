@@ -23,7 +23,7 @@ const MODEL = "claude-opus-5-5";
 const MAX_TOKENS = 64_000;
 const FALLBACK_BETA = "server-side-fallback-2026-07-01";
 const MAX_BROKEN_INPUT_RETRIES_IN_A_ROW = 2;
-const PROMPT_CACHE: Anthropic.Beta.BetaCacheControlEphemeral = { type: "ephemeral" };
+const PROMPT_CACHE: Anthropic.Beta.BetaCacheControlEphemeral = { type: "ephemeral", ttl: "1h" };
 
 export interface ClaudeProviderOptions {
   apiKey: string;

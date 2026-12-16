@@ -1,4 +1,4 @@
-use saw_core::{Automated, Clip, Command, CurveEdit, Note, Output, Pad, Project, ReverbPart, Sound, StripSetting, TimeSignature, TrackId, TrackSetting};
+use saw_core::{Automated, Clip, Command, CurveEdit, MASTER_AT_REST, Note, Output, Pad, Project, ReverbPart, Sound, StripSetting, TimeSignature, TrackId, TrackSetting};
 use saw_engine::{
     AudioRegion, RENDER_SAMPLE_RATE, Render, SampleBuffer, Instrument, Sequence, SinePerNote, Stereo, create_engine, most_frames_a_stem_runs, render_reverb_stem, render_reverb_stem_into, render_reverb_stem_playing_through_into, render_stem, render_stem_into, render_stem_playing_through_into,
     render_stems, render_to_the_end, render_to_the_end_through, BusId, Effect, HeardLater, PlayingThrough, ScaledAndRaised,
@@ -683,7 +683,7 @@ fn through_the_master(effect: impl Effect + 'static) -> PlayingThrough {
 }
 
 fn with_the_master_faded_out_over(mut project: Project, from: u64, to: u64) -> Project {
-    for (tick, value) in [(from, f32::from(saw_core::MASTER_AT_REST)), (to, 0.0)] {
+    for (tick, value) in [(from, f32::from(MASTER_AT_REST)), (to, 0.0)] {
         project.apply(Command::EditCurve { of: Automated::MasterVolume, edit: CurveEdit::Add { tick, value } }).expect("a point on the master curve");
     }
     project

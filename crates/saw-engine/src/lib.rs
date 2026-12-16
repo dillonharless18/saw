@@ -1660,7 +1660,7 @@ impl AudioProcessor {
 
     fn note_the_position_and_forget_what_is_heard(&mut self) {
         self.positions_rendered.rendered(self.frames_rendered, self.position);
-        self.positions_rendered.forget_before(self.rendered_frame_heard_now().min(self.rendered_frame_past_the_master()));
+        self.positions_rendered.forget_before(self.earliest_rendered_frame_still_heard());
     }
 
     fn publish_the_transport(&mut self) {
@@ -1889,9 +1889,9 @@ impl AudioProcessor {
     }
 
     fn carry_the_positions_rendered_over_from(&mut self, old: &Sequence) {
-        let heard_now = self.rendered_frame_heard_now();
+        let still_heard = self.earliest_rendered_frame_still_heard();
         let sequence = &self.sequence;
-        self.positions_rendered.carried(heard_now, |frame| sequence.carried_from(old, frame));
+        self.positions_rendered.carried(still_heard, |frame| sequence.carried_from(old, frame));
     }
 
     fn play_through(&mut self, track: u32, instrument: Box<dyn Instrument>) {
@@ -2007,6 +2007,10 @@ impl AudioProcessor {
 
     fn position_heard_past_the_master(&self) -> u64 {
         self.positions_rendered.heard_at(self.rendered_frame_past_the_master())
+    }
+
+    fn earliest_rendered_frame_still_heard(&self) -> u64 {
+        self.rendered_frame_heard_now().min(self.rendered_frame_past_the_master())
     }
 
     fn rendered_frame_past_the_master(&self) -> u64 {

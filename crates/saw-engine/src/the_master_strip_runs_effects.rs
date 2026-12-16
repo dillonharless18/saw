@@ -1,4 +1,4 @@
-use saw_core::{Automated, Command, CurveEdit, MASTER_AT_REST, Pad, Project, Sound, TrackId};
+use saw_core::{Automated, Command, CurveEdit, MASTER_AT_REST, Pad, Project, Sound, TrackId, level_of_the_master};
 
 use crate::each_track_on_its_own_strip::{
     A_QUARTER_SECOND, C4, HALF_A_SECOND, HEARD, LOUD, ROUNDING, SAMPLE_RATE, apart, looping_two_bars, on_two_channels, peak, sequence_of, two_tracks,
@@ -21,7 +21,7 @@ const CHANNELS: usize = 2;
 const NOW: Moment = Moment::from_nanos(1_000_000_000);
 const THE_LOOPS_TICKS: u64 = 7_680;
 const THE_LOOPS_FRAMES: usize = 4 * SAMPLE_RATE as usize;
-const NEARLY_AT_REST: f32 = 90.0;
+const NEARLY_AT_REST_PERCENT: f32 = 90.0;
 
 fn chain(effects: &[ScaledAndRaised]) -> Vec<Box<dyn Effect>> {
     effects.iter().map(|&effect| Box::new(effect) as Box<dyn Effect>).collect()
@@ -238,17 +238,20 @@ fn heard_call_by_call(frames: usize, mut call: impl FnMut(&mut [f32])) -> Vec<St
 }
 
 fn assert_the_loops_last_frames_are_heard_at_the_level_drawn_for_them(heard: &[Stereo]) {
-    let nearly_at_rest = ONLY_A_QUARTER.then_raised_by * saw_core::level_of_the_master(NEARLY_AT_REST);
+    let nearly_at_rest = ONLY_A_QUARTER.then_raised_by * level_of_the_master(NEARLY_AT_REST_PERCENT);
     let quietest = heard[THE_LOOPS_FRAMES..].iter().map(|frame| frame.left).fold(f32::INFINITY, f32::min);
     assert!(quietest > nearly_at_rest, "the loop's last frames are heard at {quietest} at the quietest, under {nearly_at_rest}");
 }
 
 fn the_loop_played_behind_a_lookahead() -> AudioProcessor {
+    the_loop_played_behind_a_lookahead_by_its_handle().1
+}
+
+fn the_loop_played_behind_a_lookahead_by_its_handle() -> (EngineHandle, AudioProcessor) {
     let a_quarter_behind_the_lookahead: Vec<Box<dyn Effect>> = vec![Box::new(HeardLater::by(A_LOOKAHEAD)), Box::new(ONLY_A_QUARTER)];
-    let (_, processor) = engine_through_the_master_chain(&the_master_turned_up_over_the_loop(), a_quarter_behind_the_lookahead, |handle| {
+    engine_through_the_master_chain(&the_master_turned_up_over_the_loop(), a_quarter_behind_the_lookahead, |handle| {
         handle.play();
-    });
-    processor
+    })
 }
 
 #[test]
@@ -265,6 +268,22 @@ fn past_the_loops_end_a_latent_master_effect_hands_out_the_loops_last_frames_at_
     let mut processor = the_loop_played_behind_a_lookahead();
 
     let heard = heard_call_by_call(THE_LOOPS_FRAMES + A_LOOKAHEAD, |out| processor.process(out, CHANNELS));
+
+    assert_the_loops_last_frames_are_heard_at_the_level_drawn_for_them(&heard);
+}
+
+#[test]
+fn the_song_reloaded_just_past_the_loops_end_still_hands_out_the_loops_last_frames_at_their_level_behind_a_latent_master_effect() {
+    let (mut handle, mut processor) = the_loop_played_behind_a_lookahead_by_its_handle();
+    let mut calls = 0;
+
+    let heard = heard_call_by_call(THE_LOOPS_FRAMES + A_LOOKAHEAD, |out| {
+        if calls == THE_LOOPS_FRAMES / A_CALL + 1 {
+            handle.load(sequence_of(&the_master_turned_up_over_the_loop()));
+        }
+        calls += 1;
+        processor.process(out, CHANNELS);
+    });
 
     assert_the_loops_last_frames_are_heard_at_the_level_drawn_for_them(&heard);
 }

@@ -44,6 +44,8 @@ const selectedOf = (whole: ProjectView | null, shownTrack: TrackId | null): Trac
 
 const hasSeveral = (whole: ProjectView | null) => (whole?.tracks.length ?? 0) > 1;
 
+const mayChangeAmongOthers = (selected: TrackView | null, whole: ProjectView | null) => selected !== null && hasSeveral(whole);
+
 type Switch = "shownOnOthers" | "showsOthers";
 
 const SWITCH_WORDS: Record<Switch, string> = { shownOnOthers: ON_OTHERS_WORDS, showsOthers: OTHERS_HERE_WORDS };
@@ -51,7 +53,7 @@ const SWITCH_WORDS: Record<Switch, string> = { shownOnOthers: ON_OTHERS_WORDS, s
 const checkOf = (which: Switch, selected: TrackView | null, whole: ProjectView | null): MenuCheck => ({
   words: withOverruledNote(SWITCH_WORDS[which], whole?.othersShown === false),
   ticked: selected?.[which] ?? false,
-  enabled: selected !== null && hasSeveral(whole),
+  enabled: mayChangeAmongOthers(selected, whole),
 });
 
 export function trackMenuLook(whole: ProjectView | null, shownTrack: TrackId | null): TrackMenuLook {
@@ -59,7 +61,7 @@ export function trackMenuLook(whole: ProjectView | null, shownTrack: TrackId | n
   return {
     sounds: soundsToAdd(whole?.sounds ?? []),
     duplicate: selected !== null,
-    delete: selected !== null && hasSeveral(whole),
+    delete: mayChangeAmongOthers(selected, whole),
     shownOnOthers: checkOf("shownOnOthers", selected, whole),
     showsOthers: checkOf("showsOthers", selected, whole),
   };
@@ -70,8 +72,8 @@ export function trackMenuAction(choice: TrackMenuChoice, whole: ProjectView | nu
   if (choice.type === "newBus") return whole === null ? null : { type: "newBus" };
   const selected = selectedOf(whole, shownTrack);
   if (selected === null) return null;
-  const look = trackMenuLook(whole, shownTrack);
   if (choice.type === "duplicate") return { type: "duplicateTrack", trackId: selected.id };
-  if (choice.type === "delete") return look.delete ? { type: "deleteTrack", trackId: selected.id } : null;
-  return look[choice.type].enabled ? { type: "trackSetting", trackId: selected.id, setting: { type: choice.type, on: !selected[choice.type] } } : null;
+  if (!mayChangeAmongOthers(selected, whole)) return null;
+  if (choice.type === "delete") return { type: "deleteTrack", trackId: selected.id };
+  return { type: "trackSetting", trackId: selected.id, setting: { type: choice.type, on: !selected[choice.type] } };
 }

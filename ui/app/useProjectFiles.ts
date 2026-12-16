@@ -1,0 +1,204 @@
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+
+import { clearedIf, hasUnsavedWork, newProjectBlockedBecause, playsAPlugin, UNTITLED, windowTitle } from "../appView";
+import type { AudioPicked, Bridge, NamedProject, OpenedProject, ProjectView } from "../bridge";
+import type { ChatHandle } from "../chat/ChatPanel";
+import { messageOf } from "../errors";
+import type { LeavingTheProjectFor } from "../leaving";
+import { useLeaving } from "../useLeaving";
+import { useOpeningNotice } from "../useOpeningNotice";
+import { useQuestion } from "../useQuestion";
+import type { SetNotice } from "./appShell";
+import type { useFileWork } from "./useFileWork";
+
+const CLAUDE_IS_ANSWERING =
+  "Claude is answering. Stop it (⌘.) or wait for it to finish before starting or opening a project.";
+
+export interface ProjectFilesShell {
+  readonly bridge: Bridge;
+  readonly chat: RefObject<ChatHandle | null>;
+  readonly fileWork: ReturnType<typeof useFileWork>;
+  readonly startOn: (opened: ProjectView) => void;
+  readonly setWhole: (sent: ProjectView) => void;
+  readonly setNotice: SetNotice;
+  readonly whole: ProjectView | null;
+  readonly unsaved: boolean;
+  readonly conversationWaitingForFirstSave: boolean;
+  readonly claudeBusy: boolean;
+  readonly takeUnderway: boolean;
+  readonly takeAskedFor: RefObject<boolean>;
+}
+
+export function useProjectFiles({
+  bridge,
+  chat,
+  fileWork,
+  startOn,
+  setWhole,
+  setNotice,
+  whole,
+  unsaved,
+  conversationWaitingForFirstSave,
+  claudeBusy,
+  takeUnderway,
+  takeAskedFor,
+}: ProjectFilesShell) {
+  const { projectWorkUnderWay, withFile, claimingFileWork } = fileWork;
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [opening, setOpening] = useState(false);
+  const blocked = newProjectBlockedBecause(opening, claudeBusy);
+
+  const [savedAs, setSavedAs] = useState<string | null>(null);
+  const savedAsNow = useRef(savedAs);
+  savedAsNow.current = savedAs;
+  const projectName = savedAs ?? UNTITLED;
+  useEffect(() => {
+    const title = windowTitle(projectName, unsaved);
+    document.title = title;
+    bridge.setWindowTitle(title).catch(() => {});
+  }, [bridge, projectName, unsaved]);
+
+  const replaceProject = useCallback((open: () => Promise<ProjectView>) => {
+    if (projectWorkUnderWay.current) return;
+    projectWorkUnderWay.current = true;
+    setCreateError(null);
+    setOpening(true);
+    open()
+      .then((opened) => {
+        startOn(opened);
+        setSavedAs(null);
+        setNotice(null);
+        setCreating(false);
+      })
+      .catch((error) => setCreateError(messageOf(error)))
+      .finally(() => {
+        projectWorkUnderWay.current = false;
+        setOpening(false);
+      });
+  }, [startOn]);
+
+  const sayClaudeIsAnswering = useCallback(() => setNotice((now) => now ?? CLAUDE_IS_ANSWERING), []);
+
+  const showSaved = useCallback(async (saved: NamedProject) => {
+    setSavedAs(saved.name);
+    setWhole(saved.project);
+    setNotice(null);
+    return (await chat.current?.save()) ?? "notNow";
+  }, []);
+
+  const save = useCallback(
+    (saveAs: boolean) =>
+      withFile(async () => {
+        const saved = await bridge.saveProject(saveAs);
+        if (saved === null) return;
+        await showSaved(saved);
+      }),
+    [bridge, showSaved, withFile],
+  );
+
+  const openingNotice = useOpeningNotice(bridge, setNotice);
+  const showOpened = useCallback(
+    (open: () => Promise<OpenedProject | null>) =>
+      withFile(async () => {
+        openingNotice.began();
+        const opened = await open().finally(openingNotice.ended);
+        if (opened === null) return;
+        startOn(opened.project);
+        setSavedAs(opened.name);
+        setNotice(opened.notice);
+      }),
+    [startOn, withFile, openingNotice.began, openingNotice.ended],
+  );
+  const openAnother = useCallback(() => showOpened(() => bridge.openProject()), [bridge, showOpened]);
+  const reopenLast = useCallback(() => showOpened(() => bridge.reopenLastProject()), [bridge, showOpened]);
+
+  const { answer: saveFirstAnswer, ask: askToSaveFirst } = useQuestion();
+  const pickAudio = useCallback(async (): Promise<AudioPicked | null> => {
+    if (savedAsNow.current === null) {
+      if (!(await askToSaveFirst())) return null;
+      const saved = await bridge.saveProject(false);
+      if (saved === null) return null;
+      await showSaved(saved);
+    }
+    return bridge.pickAudio();
+  }, [askToSaveFirst, bridge, showSaved]);
+  const pickAudioForClaude = useCallback(() => claimingFileWork(async () => null, pickAudio), [claimingFileWork, pickAudio]);
+
+  const showNewDialog = useCallback(() => {
+    setCreateError(null);
+    setCreating(true);
+  }, []);
+
+  const leaving = useLeaving({
+    bridge,
+    projectWorkUnderWay,
+    showNewDialog,
+    openAnother,
+    setWhole,
+    showSaved,
+  });
+  const { stepLeaving } = leaving;
+  const leave = useCallback(
+    (leavingFor: LeavingTheProjectFor) => {
+      const ask = (unsaved: boolean) => stepLeaving({ kind: "asked", for: leavingFor, unsaved });
+      if (!playsAPlugin(whole) && !takeUnderway && !takeAskedFor.current) return ask(unsaved);
+      takeAskedFor.current = false;
+      bridge
+        .settleBeforeLeaving()
+        .then((settled) => {
+          setWhole(settled);
+          ask(hasUnsavedWork(settled, conversationWaitingForFirstSave));
+        })
+        .catch(() => ask(unsaved));
+    },
+    [bridge, stepLeaving, whole, takeUnderway, unsaved, conversationWaitingForFirstSave, setWhole],
+  );
+
+  const open = useCallback(() => {
+    if (projectWorkUnderWay.current) return;
+    if (claudeBusy) return sayClaudeIsAnswering();
+    leave("open");
+  }, [claudeBusy, leave]);
+
+  const openNewDialog = useCallback(() => {
+    if (projectWorkUnderWay.current) return;
+    if (claudeBusy) return sayClaudeIsAnswering();
+    leave("new");
+  }, [claudeBusy, leave]);
+
+  useEffect(() => {
+    if (!claudeBusy) setNotice(clearedIf(CLAUDE_IS_ANSWERING));
+  }, [claudeBusy]);
+
+  const reopenAtLaunch = useRef(reopenLast);
+  useEffect(() => {
+    let mounted = true;
+    Promise.all([bridge.getProject(), bridge.projectName()]).then(([launched, name]) => {
+      if (!mounted) return;
+      setWhole(launched);
+      setSavedAs(name);
+      reopenAtLaunch.current();
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [bridge]);
+
+  return {
+    creating,
+    setCreating,
+    createError,
+    opening,
+    blocked,
+    projectName,
+    replaceProject,
+    save,
+    open,
+    openNewDialog,
+    pickAudio,
+    pickAudioForClaude,
+    saveFirstAnswer,
+    leaving,
+  };
+}

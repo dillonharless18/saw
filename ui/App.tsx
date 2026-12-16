@@ -1,211 +1,68 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { keyOutcome, runKeyAction, type KeyHandlers, type KeyPress } from "./appKeys";
-import { clipOnTrack, clipsOf, emptyClipOver, noteStep, oneEditOfNotes, splitAtThePlayhead } from "./clipCommands";
-import {
-  anyStartsFrom,
-  barsInViewText,
-  clearedIf,
-  clearedIfStartsWith,
-  hasUnsavedWork,
-  latestStepOf,
-  onScreenOf,
-  proposedTracksOf,
-  soundsOf,
-  kindsOf,
-  mixOf,
-  undoHistoryOf,
-  gridLabel,
-  newProjectBlockedBecause,
-  noteRefsOf,
-  onlyNotesThere,
-  playsAPlugin,
-  shiftedLater,
-  tookBackStep,
-  trackNameOf,
-  UNTITLED,
-  whereDraggedTo,
-  windowTitle,
-} from "./appView";
+import { barsInViewText, hasUnsavedWork, kindsOf, latestStepOf, noteRefsOf, onlyNotesThere, onScreenOf, proposedTracksOf, soundsOf, undoHistoryOf, whereDraggedTo } from "./appView";
+import { AppDialogs } from "./app/AppDialogs";
+import { AppNotice } from "./app/AppNotice";
+import type { Latest } from "./app/appShell";
+import { aSheetIsUp, fileMenuAnswers } from "./app/appWindows";
+import { useAppWindows } from "./app/useAppWindows";
+import { useClipActions } from "./app/useClipActions";
+import { useEditorAnswers } from "./app/useEditorAnswers";
+import { useEditResults } from "./app/useEditResults";
+import { useEngineFeeds, STOPPED } from "./app/useEngineFeeds";
+import { useExports } from "./app/useExports";
+import { useFileMenu } from "./app/useFileMenu";
+import { useFileWork } from "./app/useFileWork";
+import { useLyricEditing } from "./app/useLyricEditing";
+import { useMixWiring } from "./app/useMixWiring";
+import { useNoteActions } from "./app/useNoteActions";
+import { usePlaying } from "./app/usePlaying";
+import { usePlugins } from "./app/usePlugins";
+import { useProjectFiles } from "./app/useProjectFiles";
+import { useProposalActions } from "./app/useProposalActions";
+import { useSettingActions } from "./app/useSettingActions";
+import { useTrackActions } from "./app/useTrackActions";
+import { useTrackMenus } from "./app/useTrackMenus";
+import { NOTHING_SELECTED, type Bridge, type ClipId, type NoteRef, type ProjectView, type Selected, type SetAsideView, type TrackId } from "./bridge";
 import { keepDroppedFilesFromOpening } from "./chat/fileDrops";
-import { BROWSER_DRAWING, readPicture, type PictureDrawing } from "./chat/readPicture";
-import { messageOf, withFailureWords } from "./errors";
-import { NewProjectDialog } from "./NewProjectDialog";
-import { textIsSelectedOnPage } from "./keyPress";
-import { useKeysOnWhatIsShown } from "./useKeysOnWhatIsShown";
-import { MixView } from "./MixView";
-import { TrackList } from "./TrackList";
-import { pluginPicked, soundPicked, type SoundChoice } from "./soundMenu";
-import { useEffectActions } from "./useEffectActions";
-import { useBusVolumes, useTrackVolumes } from "./useVolumesInTurn";
-import { BUS_NOT_CHANGED, busActions as busActionsOf } from "./busActions";
-import { masterSlider } from "./masterSlider";
-import { followed } from "./automation";
-import { countsIn, recordsVoice } from "./toolbar/recordInputs";
-import { AppToolbar, type ToolbarActions } from "./toolbar/AppToolbar";
-import { reverbSliders } from "./reverbSliders";
-import { useLiveSlider } from "./useLiveSlider";
-import { PaneDivider } from "./PaneDivider";
-import { usePaneSizes } from "./usePaneSizes";
-import { FIRST_PANE, TEACHING_PANE, type SettingsPane } from "./settings/settingsPanes";
-import { SettingsWindow } from "./settings/SettingsWindow";
-import { NOTHING_SPENT, spentAfter, type CallUsage, type Spent } from "./model/usage";
-import { SoundSettingsWindow } from "./SoundSettingsWindow";
-import { trackSliders } from "./trackSliders";
-import { sendActions } from "./sendActions";
-import { firstNotShowing, neighbourAfter, showTrack, trackToShowAfter, type TrackToShow } from "./tracks";
-import { useLiveNotesOn } from "./useLiveNotes";
-import { useSoundWindow } from "./useSoundWindow";
-import { askingFirst, commandStep, inTurn, keptTheProposal } from "./handStep";
-import { clipCopied, EMPTY_CLIPBOARD, forAnotherProject, notesCopied, notesOn, type Clipboard } from "./clipboard";
-import { planView, type ViewChange, type ViewChanged, type ViewPlan } from "./viewChange";
-import { viewToPlan } from "./viewLookup";
-import { answerTo, NOTHING_ON_SCREEN } from "./editorAsked";
-import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
-import type { LeavingTheProjectFor } from "./leaving";
-import { useLeaving } from "./useLeaving";
-import { appSettingsCallsFor, settingsCallsFor } from "./settingsCalls";
-import { useTheme } from "./useTheme";
-import { DiscardProposalDialog } from "./DiscardProposalDialog";
-import { useAskingSwitch } from "./useAskingSwitch";
-import { useDiscardQuestion } from "./useDiscardQuestion";
-import { useQuestion } from "./useQuestion";
-import { SaveFirstDialog } from "./SaveFirstDialog";
-import { ExportSilentDialog } from "./ExportSilentDialog";
-import { silentTrackCount } from "./silentTracks";
-import { importPlace } from "./audioImport";
-import { useOpenedKeyboards } from "./useOpenedKeyboards";
-import { RECORDING_REFUSALS, recordingAsked, whyRecordingIsRefused } from "./recordRefusal";
-import { CustomizeToolbar } from "./toolbar/CustomizeToolbar";
-import { SaveLayoutSheet } from "./layouts/SaveLayoutSheet";
-import { flippedPart, TRACK_HEADS_ALL_SHOWN, type TrackHeads } from "./trackHeads";
-import { colourOfTheShownTrack, type TrackColour } from "./trackColours";
-import { trackMenuAction, trackMenuLook, type TrackMenuAction, type TrackMenuLook } from "./trackMenuBar";
-import { ToolbarMenu } from "./toolbar/ToolbarMenu";
-import { NONE_HIDDEN, type ToolbarHidden } from "./toolbar/toolbarItems";
-import type { MenuAt } from "./useKeptOnScreen";
-import { afterTheTake } from "./beatboxNotices";
-import { aTakeIsUnderway } from "./PlayControls";
-import { noticeShown } from "./soundStopped";
-import { useExportNotice } from "./useExportNotice";
-import { useOpeningNotice } from "./useOpeningNotice";
-import { MIC_REFUSED, NO_MICROPHONE, USE_HEADPHONES, VOICE_NOTICES, forgetHeadphonesTold, headphonesTold, rememberHeadphonesTold } from "./voiceNotices";
-import { afterChange, clipIn, notesIn, selectedOnScreen } from "./selection";
-import { firstInTime, lyricChange, neighbourNote } from "./pianoRoll/lyricEditing";
-import type { LyricThen } from "./pianoRoll/LyricBox";
 import { ChatPanel, type AcceptedProposal, type ChatHandle } from "./chat/ChatPanel";
-import { acceptedStep, changedRows, isPickedAlready } from "./chat/entries";
+import { BROWSER_DRAWING, readPicture, type PictureDrawing } from "./chat/readPicture";
+import { clipOnTrack } from "./clipCommands";
+import { EMPTY_CLIPBOARD, forAnotherProject, type Clipboard } from "./clipboard";
+import { NOTHING_ON_SCREEN } from "./editorAsked";
+import { textIsSelectedOnPage } from "./keyPress";
 import { claudeAskingAsKept } from "./model/askingAsKept";
 import type { ModelProvider } from "./model/provider";
-import {
-  copyOf,
-  duplicateShift,
-  pasteAt,
-  refOf,
-  type PlacedNote,
-} from "./pianoRoll/editing";
-import { edgeCrossed, edgeCrossedWords, HELD_AT_AN_EDGE, heldAtEdgeWords, PAST_THE_PROJECT_END, type Span } from "./pianoRoll/clipRoom";
-import { copyMade, duplicateAfter, pasteOf } from "./pianoRoll/clipDuplicate";
-import { repeatsUnderAStart, repeatWords } from "./pianoRoll/clipLoop";
-import { clipNudge, type NudgeWay } from "./pianoRoll/clipMove";
-import { tracksToSendTo } from "./pianoRoll/clipToTrack";
-import type { LaneSetting } from "./automationLane";
-import { ProposalBar } from "./pianoRoll/ProposalBar";
-import { NO_VIEW_REQUEST, PianoRoll, type DragEffect, type ViewRequest } from "./pianoRoll/PianoRoll";
-import { SongMap } from "./SongMap";
 import { notesForWords as notesForWordsOf } from "./model/toolRequests";
-import { START_TICK, viewBringing, viewFromBarLineBefore, type View } from "./pianoRoll/view";
+import { NOTHING_SPENT, spentAfter, type CallUsage, type Spent } from "./model/usage";
+import { MixView } from "./MixView";
+import { newerProjectOf } from "./newerProject";
+import { PaneDivider } from "./PaneDivider";
+import type { LaneSetting } from "./automationLane";
 import type { Shown } from "./pianoRoll/frameState";
-import { isOlderThanShown, newerProjectOf } from "./newerProject";
-import {
-  type AddNote,
-  type AudioPicked,
-  type EditCommand,
-  type FileMenuItem,
-  type ScaleInfo,
-  type Sound,
-  type TrackSetting,
-  type EditResult,
-  type HandStep,
-  type Hearing,
-  type DuplicateClip,
-  type MoveClip,
-  type LoopClip,
-  type ResizeClip,
-  type NamedProject,
-  type OpenedProject,
-  type NoteRef,
-  sameNote,
-  type NoteView,
-  type PluginStopped,
-  type PluginsView,
-  type Arrangement,
-  type LayoutChosen,
-  type ProjectView,
-  type RecordInput,
-  type TransportView,
-  type LevelView,
-  NO_LEVELS,
-  type BusLevelView,
-  type BusSetting,
-  type BusId,
-  NO_BUS_LEVELS,
-  type MasterSideView,
-  NO_MASTER_SIDES,
-  type Bridge,
-  type ClipId,
-  isBringBackRefused,
-  NOTHING_SELECTED,
-  type Selected,
-  type SetAsideView,
-  type TrackExported,
-  type TrackId,
-  type TrackView,
-} from "./bridge";
+import { NO_VIEW_REQUEST, PianoRoll, type DragEffect, type ViewRequest } from "./pianoRoll/PianoRoll";
+import { ProposalBar } from "./pianoRoll/ProposalBar";
+import { viewFromBarLineBefore, type View } from "./pianoRoll/view";
+import { aTakeIsUnderway } from "./PlayControls";
+import { selectedOnScreen, clipIn, notesIn } from "./selection";
+import { afterTheTake } from "./beatboxNotices";
+import { SongMap } from "./SongMap";
+import { noticeShown } from "./soundStopped";
+import { SoundSettingsWindow } from "./SoundSettingsWindow";
+import { AppToolbar, type ToolbarActions } from "./toolbar/AppToolbar";
+import { colourOfTheShownTrack } from "./trackColours";
+import { TrackList } from "./TrackList";
+import { firstNotShowing, showTrack } from "./tracks";
+import { useEffectActions } from "./useEffectActions";
+import { useKeysOnWhatIsShown } from "./useKeysOnWhatIsShown";
+import { useLiveNotesOn } from "./useLiveNotes";
+import { useOpenedKeyboards } from "./useOpenedKeyboards";
+import { usePaneSizes } from "./usePaneSizes";
+import { useTheme } from "./useTheme";
 
 const DEFAULT_GRID = 240;
-
-const NOT_DUPLICATED = "Could not duplicate";
-const FILE_WORK_UNDER_WAY = "A save, open or export panel is already open in SAW; ask again once the user has closed it.";
-const NOT_PASTED = "Could not paste";
-const CLIP_NOT_SPLIT = "Could not split the clip";
-const CLIP_NOT_RENAMED = "Could not rename the clip";
-const CLIP_NOT_DELETED = "Could not delete the clip";
-const CLIP_NOT_MOVED = "Could not move the clip";
-const CLIP_NOT_COPIED = "Could not copy the clip";
-const CLIP_NOT_DUPLICATED = "Could not duplicate the clip";
-const CLIP_NOT_PASTED = "Could not paste the clip";
-const CLIP_NOT_RESIZED = "Could not resize the clip";
-const CLIP_NOT_MADE = "Could not make the clip";
-const CLIP_NOT_LOOPED = "Could not loop the clip";
-const NOTE_NOT_ADDED = "Could not add the note";
-const NOTES_NOT_MOVED = "Could not move the notes";
-const CANT_BRING_BACK = "Can't bring back";
 const NONE_SET_ASIDE: SetAsideView[] = [];
-const TRACK_NOT_ADDED = "Could not add a track";
-const AUDIO_NOT_IMPORTED = "Could not import the audio";
-const TRACK_NOT_RENAMED = "Could not rename the track";
-const TRACK_NOT_COLOURED = "Could not change the track's colour";
-const TRACK_NOT_DELETED = "Could not delete the track";
-const TRACK_NOT_DUPLICATED = "Could not duplicate the track";
-const TRACK_NOT_MOVED = "Could not move the track";
-const SOUND_NOT_CHANGED = "Could not change the sound";
-const NO_PLUGINS_YET: PluginsView = { scanning: true, found: [], effects: [], missing: [], missingEffects: [], slowToStart: [], starting: [] };
-const GLIDE_NOT_CHANGED = "Could not change the glide time";
-const TRACK_NOT_CHANGED = "Could not change the track";
-const GRID_NOT_CHANGED = "Could not change the Grid";
-const TOOLBAR_NOT_CHANGED = "Could not change the toolbar";
-const TRACK_HEADS_NOT_CHANGED = "Could not change the track heads";
-const LAYOUT_NOT_APPLIED = "Could not apply the layout";
-const ARRANGEMENT_NOT_SHOWN = "Could not switch between Write and Mix";
-const METRONOME_NOT_SWITCHED = "Could not switch the metronome";
-const COUNT_IN_NOT_SWITCHED = "Could not switch the count-in";
-const SNAP_NOT_SWITCHED = "Could not switch Snap";
-const SNAP_STEP_NOT_SENT = "Could not tell Snap the new Grid step: a recording may snap to the step before it, or keep its timing if none was sent";
-const TRACK_DELETED = "Deleted ";
-const CLAUDE_IS_ANSWERING =
-  "Claude is answering. Stop it (⌘.) or wait for it to finish before starting or opening a project.";
-const ADD_REFUSALS = [NOT_DUPLICATED, NOT_PASTED];
 
 export interface AppProps {
   bridge: Bridge;
@@ -213,27 +70,17 @@ export interface AppProps {
   pictureDrawing?: PictureDrawing;
 }
 
-const STOPPED: TransportView = { playing: false, recording: false, countInBeat: null };
-
-const clipNamed = (whole: ProjectView | null, trackId: TrackId, clipId: ClipId) =>
-  whole?.tracks.find((track) => track.id === trackId)?.clips.find((clip) => clip.id === clipId);
-
 export default function App({ bridge, createProvider: givenProvider, pictureDrawing = BROWSER_DRAWING }: AppProps) {
   const createProvider = useMemo(() => givenProvider ?? claudeAskingAsKept(bridge), [givenProvider, bridge]);
   const readPictureHere = useCallback((file: File) => readPicture(file, pictureDrawing), [pictureDrawing]);
   useEffect(() => keepDroppedFilesFromOpening(window), []);
   const chatInput = useRef<HTMLTextAreaElement | HTMLInputElement>(null);
   const chat = useRef<ChatHandle>(null);
-  const [transport, setTransport] = useState<TransportView>(STOPPED);
-  const [levels, setLevels] = useState<readonly LevelView[]>(NO_LEVELS);
-  const [busLevels, setBusLevels] = useState<readonly BusLevelView[]>(NO_BUS_LEVELS);
-  const [masterLevel, setMasterLevel] = useState<readonly MasterSideView[]>(NO_MASTER_SIDES);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [teachingNudge, setTeachingNudge] = useState<string | null>(null);
+  const { transport, setTransport, levels, busLevels, masterLevel, playheadTick, setPlayheadTick, scales, soundStopped } = useEngineFeeds(bridge, setNotice);
   const { playing } = transport;
   const takeUnderway = aTakeIsUnderway(transport);
-  const takeAskedFor = useRef(false);
-  useEffect(() => {
-    if (takeUnderway) takeAskedFor.current = false;
-  }, [takeUnderway]);
   const [whole, setWholeShown] = useState<ProjectView | null>(null);
   const setWhole = useCallback((sent: ProjectView) => setWholeShown((shown) => newerProjectOf(shown, sent)), []);
   const [wantedTrack, setWantedTrack] = useState<number | null>(null);
@@ -242,9 +89,8 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   const proposalInRoll = Boolean(shown && proposal);
   const keyboards = useOpenedKeyboards(bridge);
   const liveNotes = useLiveNotesOn(bridge, shownTrack);
-  const latest = useRef({ whole, shownTrack, onDrumTrack, keyboards, onScreen: NOTHING_ON_SCREEN });
+  const latest = useRef<Latest>({ whole, shownTrack, onDrumTrack, keyboards, onScreen: NOTHING_ON_SCREEN });
   latest.current = { ...latest.current, whole, shownTrack, onDrumTrack, keyboards };
-  const [playheadTick, setPlayheadTick] = useState(0);
   const playheadNow = useRef(playheadTick);
   playheadNow.current = playheadTick;
   const [picked, setPicked] = useState<Selected>(NOTHING_SELECTED);
@@ -261,7 +107,6 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   const [pencil, setPencil] = useState(false);
   const [lanesShown, setLanesShown] = useState<readonly LaneSetting[]>([]);
   const togglePencil = useCallback(() => setPencil((on) => !on), []);
-  const [scales, setScales] = useState<ScaleInfo[]>([]);
   const [coreAnswers, setCoreAnswers] = useState(0);
   const [viewRequest, setViewRequest] = useState<ViewRequest>(NO_VIEW_REQUEST);
   const [inView, setInView] = useState<View | null>(null);
@@ -269,22 +114,11 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   const fit = useCallback(() => requestView("all"), [requestView]);
   const [dragEffect, setDragEffect] = useState<DragEffect | null>(null);
   const [acceptedProposals, setAcceptedProposals] = useState<AcceptedProposal[]>([]);
-  const [creating, setCreating] = useState(false);
-  const [settingsRaised, setSettingsRaised] = useState<number | null>(null);
-  const [settingsStartOn, setSettingsStartOn] = useState<SettingsPane>(FIRST_PANE);
-  const [settingsOnTake, setSettingsOnTake] = useState(false);
-  const inSettings = settingsRaised !== null;
-  const [customizing, setCustomizing] = useState(false);
-  const [savingLayout, setSavingLayout] = useState(false);
-  const [toolbarMenuAt, setToolbarMenuAt] = useState<MenuAt | null>(null);
-  const [createError, setCreateError] = useState<string | null>(null);
   const [projectsOpened, setProjectsOpened] = useState(0);
   const [claudeBusy, setClaudeBusy] = useState(false);
   const [sessionSpent, setSessionSpent] = useState<Spent>(NOTHING_SPENT);
   const addSessionSpent = useCallback((calls: readonly CallUsage[]) => setSessionSpent((now) => spentAfter(now, calls)), []);
-  const [opening, setOpening] = useState(false);
   const [conversationWaitingForFirstSave, setConversationWaitingForFirstSave] = useState(false);
-  const blocked = newProjectBlockedBecause(opening, claudeBusy);
 
   const selectionBeforeStep = useRef(new Map<number, NoteRef[]>());
   const stepAnUndoWouldUndo = useRef<number | undefined>(undefined);
@@ -308,393 +142,22 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     clipboard.current = forAnotherProject(clipboard.current);
   }, []);
 
-  const [savedAs, setSavedAs] = useState<string | null>(null);
-  const savedAsNow = useRef(savedAs);
-  savedAsNow.current = savedAs;
-  const projectName = savedAs ?? UNTITLED;
-  const [notice, setNotice] = useState<string | null>(null);
-  const [teachingNudge, setTeachingNudge] = useState<string | null>(null);
-  const [pluginStopped, setPluginStopped] = useState<PluginStopped | null>(null);
-  const [plugins, setPlugins] = useState<PluginsView>(NO_PLUGINS_YET);
   const unsaved = hasUnsavedWork(project, conversationWaitingForFirstSave);
-  useEffect(() => {
-    const title = windowTitle(projectName, unsaved);
-    document.title = title;
-    bridge.setWindowTitle(title).catch(() => {});
-  }, [bridge, projectName, unsaved]);
-
-  const projectWorkUnderWay = useRef(false);
-  const replaceProject = useCallback((open: () => Promise<ProjectView>) => {
-    if (projectWorkUnderWay.current) return;
-    projectWorkUnderWay.current = true;
-    setCreateError(null);
-    setOpening(true);
-    open()
-      .then((opened) => {
-        startOn(opened);
-        setSavedAs(null);
-        setNotice(null);
-        setCreating(false);
-      })
-      .catch((error) => setCreateError(messageOf(error)))
-      .finally(() => {
-        projectWorkUnderWay.current = false;
-        setOpening(false);
-      });
-  }, [startOn]);
-
-  const withFile = useCallback((work: () => Promise<void>) => {
-    if (projectWorkUnderWay.current) return;
-    projectWorkUnderWay.current = true;
-    work()
-      .catch((error) => setNotice(messageOf(error)))
-      .finally(() => {
-        projectWorkUnderWay.current = false;
-      });
-  }, []);
-
-  const claimingFileWork = useCallback(async <T,>(whenBusy: () => Promise<T>, work: () => Promise<T>): Promise<T> => {
-    if (projectWorkUnderWay.current) return whenBusy();
-    projectWorkUnderWay.current = true;
-    try {
-      return await work();
-    } finally {
-      projectWorkUnderWay.current = false;
-    }
-  }, []);
-
-  const sayClaudeIsAnswering = useCallback(() => setNotice((now) => now ?? CLAUDE_IS_ANSWERING), []);
-
-  const showSaved = useCallback(async (saved: NamedProject) => {
-    setSavedAs(saved.name);
-    setWhole(saved.project);
-    setNotice(null);
-    return (await chat.current?.save()) ?? "notNow";
-  }, []);
-
-  const save = useCallback(
-    (saveAs: boolean) =>
-      withFile(async () => {
-        const saved = await bridge.saveProject(saveAs);
-        if (saved === null) return;
-        await showSaved(saved);
-      }),
-    [bridge, showSaved, withFile],
-  );
-
-  const exportNotice = useExportNotice(bridge, setNotice);
-  const { answer: includeSilentAnswer, ask: askToIncludeSilent } = useQuestion();
-  const [silentCount, setSilentCount] = useState(0);
-  const exportToLogic = useCallback(
-    () =>
-      withFile(async () => {
-        const silent = silentTrackCount(latest.current.whole?.tracks ?? []);
-        setSilentCount(silent);
-        const includeSilent = silent > 0 && (await askToIncludeSilent());
-        const newsBefore = exportNotice.starting();
-        let exporting: string | null = null;
-        try {
-          exporting = await bridge.exportToLogic(includeSilent);
-        } finally {
-          exportNotice.replied(newsBefore, exporting);
-        }
-      }),
-    [askToIncludeSilent, bridge, withFile, exportNotice.starting, exportNotice.replied],
-  );
-
-  const openingNotice = useOpeningNotice(bridge, setNotice);
-  const exportTrack = useCallback(
-    (trackId: number) =>
-      withFile(async () => {
-        await bridge.exportTrack(trackId);
-      }),
-    [bridge, withFile],
-  );
-  const exportTrackForClaude = useCallback(
-    (name: string): Promise<TrackExported | null> =>
-      claimingFileWork(
-        () => Promise.reject(new Error(FILE_WORK_UNDER_WAY)),
-        () => bridge.exportTrackNamed(name),
-      ),
-    [bridge, claimingFileWork],
-  );
-
-  const showOpened = useCallback(
-    (open: () => Promise<OpenedProject | null>) =>
-      withFile(async () => {
-        openingNotice.began();
-        const opened = await open().finally(openingNotice.ended);
-        if (opened === null) return;
-        startOn(opened.project);
-        setSavedAs(opened.name);
-        setNotice(opened.notice);
-      }),
-    [startOn, withFile, openingNotice.began, openingNotice.ended],
-  );
-  const openAnother = useCallback(() => showOpened(() => bridge.openProject()), [bridge, showOpened]);
-  const reopenLast = useCallback(() => showOpened(() => bridge.reopenLastProject()), [bridge, showOpened]);
-
-  const { answer: saveFirstAnswer, ask: askToSaveFirst } = useQuestion();
-  const pickAudio = useCallback(async (): Promise<AudioPicked | null> => {
-    if (savedAsNow.current === null) {
-      if (!(await askToSaveFirst())) return null;
-      const saved = await bridge.saveProject(false);
-      if (saved === null) return null;
-      await showSaved(saved);
-    }
-    return bridge.pickAudio();
-  }, [askToSaveFirst, bridge, showSaved]);
-  const pickAudioForClaude = useCallback(() => claimingFileWork(async () => null, pickAudio), [claimingFileWork, pickAudio]);
-
-  const showNewDialog = useCallback(() => {
-    setCreateError(null);
-    setCreating(true);
-  }, []);
-
-  const { leaving, stepLeaving, cancelLeaving, saveThenLeave, leaveWithoutSaving } = useLeaving({
-    bridge,
-    projectWorkUnderWay,
-    showNewDialog,
-    openAnother,
-    setWhole,
-    showSaved,
-  });
-  const askingToLeave = leaving.asking;
-  const leave = useCallback(
-    (leavingFor: LeavingTheProjectFor) => {
-      const ask = (unsaved: boolean) => stepLeaving({ kind: "asked", for: leavingFor, unsaved });
-      if (!playsAPlugin(whole) && !takeUnderway && !takeAskedFor.current) return ask(unsaved);
-      takeAskedFor.current = false;
-      bridge
-        .settleBeforeLeaving()
-        .then((settled) => {
-          setWhole(settled);
-          ask(hasUnsavedWork(settled, conversationWaitingForFirstSave));
-        })
-        .catch(() => ask(unsaved));
-    },
-    [bridge, stepLeaving, whole, takeUnderway, unsaved, conversationWaitingForFirstSave, setWhole],
-  );
-
-  const open = useCallback(() => {
-    if (projectWorkUnderWay.current) return;
-    if (claudeBusy) return sayClaudeIsAnswering();
-    leave("open");
-  }, [claudeBusy, leave]);
-
-  const openNewDialog = useCallback(() => {
-    if (projectWorkUnderWay.current) return;
-    if (claudeBusy) return sayClaudeIsAnswering();
-    leave("new");
-  }, [claudeBusy, leave]);
-
-  useEffect(() => {
-    if (!claudeBusy) setNotice(clearedIf(CLAUDE_IS_ANSWERING));
-  }, [claudeBusy]);
-
-  const chooseFromFileMenu = useRef((_item: FileMenuItem) => {});
-  chooseFromFileMenu.current = (item) => {
-    if (askingToLeave || creating || inSettings || customizing || savingLayout) return;
-    const choices: Record<FileMenuItem, () => void> = {
-      new: openNewDialog,
-      open,
-      save: () => save(false),
-      saveAs: () => save(true),
-      exportToLogic,
-      importAudio: () => importAudio.current(),
-    };
-    choices[item]?.();
-  };
-  useEffect(() => bridge.onFileMenu((item) => chooseFromFileMenu.current(item)), [bridge]);
-  const openSettings = useRef(() => {});
-  useEffect(() => bridge.onOpenSettings(() => openSettings.current()), [bridge]);
-  const openCustomizeToolbar = useRef(() => {});
-  useEffect(() => bridge.onOpenCustomizeToolbar(() => openCustomizeToolbar.current()), [bridge]);
-  const chooseLayout = useRef((_chosen: LayoutChosen) => {});
-  useEffect(() => bridge.onLayoutChosen((chosen) => chooseLayout.current(chosen)), [bridge]);
-  const chooseArrangement = useRef((_arrangement: Arrangement) => {});
-  useEffect(() => bridge.onArrangementChosen((arrangement) => chooseArrangement.current(arrangement)), [bridge]);
-  useEffect(
-    () =>
-      bridge.onPluginStopped((stopped) => {
-        setPluginStopped(stopped);
-        setNotice(stopped.notice);
-      }),
-    [bridge],
-  );
-  useEffect(() => bridge.onPluginEdited(setWhole), [bridge]);
-  useEffect(() => {
-    let changedSince = false;
-    const unsubscribe = bridge.onPluginsChanged((changed) => {
-      changedSince = true;
-      setPlugins(changed);
-    });
-    bridge
-      .plugins()
-      .then((asked) => changedSince || setPlugins(asked))
-      .catch((error) => setNotice(messageOf(error)));
-    return unsubscribe;
-  }, [bridge]);
-  const rescanPlugins = useCallback(() => {
-    bridge
-      .rescanPlugins()
-      .then(setPlugins)
-      .catch((error) => setNotice(messageOf(error)));
-  }, [bridge]);
-  const showExportInFinder = useCallback(
-    (shown: string) => {
-      bridge.showInFinder(shown).catch((error) => setNotice(messageOf(error)));
-    },
-    [bridge],
-  );
-  const openPlugin = useCallback(
-    (trackId: number) => {
-      bridge.openPluginWindow(trackId).catch((error) => setNotice(messageOf(error)));
-    },
-    [bridge],
-  );
-  const restartTrackPlugin = useCallback(
-    (trackId: TrackId) => {
-      bridge.restartPlugin({ strip: "track", track: trackId }).catch((error) => setNotice(messageOf(error)));
-    },
-    [bridge],
-  );
-  const restartPlugin = useCallback(
-    (stopped: PluginStopped) => {
-      setPluginStopped(null);
-      setNotice(null);
-      const { notice: _notice, ...of } = stopped;
-      bridge.restartPlugin(of).catch((error) => setNotice(messageOf(error)));
-    },
-    [bridge],
-  );
-
-  const seek = useCallback(
-    (tick: number) => {
-      setPlayheadTick(tick);
-      bridge.seek(tick).catch((error) => console.error("could not move the playhead:", error));
-    },
-    [bridge],
-  );
-
-  const goToStart = useCallback(() => {
-    seek(START_TICK);
-    requestView("start");
-  }, [seek, requestView]);
-
-  const reopenAtLaunch = useRef(reopenLast);
-  useEffect(() => {
-    let mounted = true;
-    Promise.all([bridge.getProject(), bridge.projectName()]).then(([launched, name]) => {
-      if (!mounted) return;
-      setWhole(launched);
-      setSavedAs(name);
-      reopenAtLaunch.current();
-    });
-    bridge
-      .scales()
-      .then(setScales)
-      .catch((error) => setNotice(`Could not list the scales, so the key cannot be changed: ${messageOf(error)}`));
-    const stopFollowingThePlayhead = bridge.onPlayhead(setPlayheadTick);
-    return () => {
-      mounted = false;
-      stopFollowingThePlayhead();
-    };
-  }, [bridge]);
-
-  useEffect(() => bridge.onTransport(setTransport), [bridge]);
-
-  useEffect(() => bridge.onLevels(setLevels), [bridge]);
-  useEffect(() => bridge.onBusLevels(setBusLevels), [bridge]);
-  useEffect(() => bridge.onMasterLevel(setMasterLevel), [bridge]);
-
-  const [soundStopped, setSoundStopped] = useState(false);
-  useEffect(() => bridge.onSoundStopped(setSoundStopped), [bridge]);
+  const { takeAskedFor, seek, goToStart, toggle, record } = usePlaying({ bridge, chat, latest, takeUnderway, setPlayheadTick, requestView, setNotice });
+  const fileWork = useFileWork(setNotice);
+  const files = useProjectFiles({ bridge, chat, fileWork, startOn, setWhole, setNotice, whole, unsaved, conversationWaitingForFirstSave, claudeBusy, takeUnderway, takeAskedFor });
+  const { creating, opening, leaving: leavingNow } = files;
+  const { leaving, cancelLeaving } = leavingNow;
+  const exports = useExports({ bridge, latest, fileWork, notice, setNotice });
+  const { plugins, pluginStopped, rescanPlugins, openPlugin, restartTrackPlugin, restartPlugin } = usePlugins(bridge, setWhole, setNotice);
   const shownNotice = noticeShown(notice, soundStopped);
-  const exportInFinder = exportNotice.finished?.words === notice ? exportNotice.finished.inFinder : null;
 
   useEffect(() => {
     bridge.trackShowing(shownTrack).catch((error) => console.error("could not tell the keyboard which track shows:", error));
   }, [bridge, shownTrack]);
 
-  const toggle = useCallback(() => {
-    chat.current?.stopDictation();
-    bridge.toggle().catch((error) => console.error("could not start or stop playback:", error));
-  }, [bridge]);
-
-  const record = useCallback(() => {
-    chat.current?.stopDictation();
-    const { whole, shownTrack, onDrumTrack, keyboards } = latest.current;
-    if (shownTrack === null) return;
-    const refusal = whyRecordingIsRefused(recordingAsked(whole, shownTrack, onDrumTrack, keyboards));
-    if (refusal) return setNotice(refusal);
-    setNotice(clearedIfStartsWith(...RECORDING_REFUSALS, ...VOICE_NOTICES));
-    const hums = whole !== null && recordsVoice(whole, shownTrack);
-    takeAskedFor.current = true;
-    bridge
-      .record(shownTrack, countsIn(whole))
-      .then((answer) => {
-        if (answer === "noMicrophone") {
-          takeAskedFor.current = false;
-          return setNotice(NO_MICROPHONE);
-        }
-        if (!hums || headphonesTold()) return;
-        rememberHeadphonesTold();
-        setNotice(USE_HEADPHONES);
-      })
-      .catch((error) => {
-        takeAskedFor.current = false;
-        console.error("could not start recording:", error);
-      });
-  }, [bridge]);
-
-  useEffect(
-    () =>
-      bridge.onMicRefused(() => {
-        forgetHeadphonesTold();
-        setNotice(MIC_REFUSED);
-      }),
-    [bridge],
-  );
-
-  const isStale = useCallback((project: ProjectView) => isOlderThanShown(latest.current.whole, project), []);
-
-  const followChange = useCallback((project: ProjectView, pickTrack: TrackToShow) => {
-    const { whole: was, shownTrack } = latest.current;
-    if (isOlderThanShown(was, project)) return;
-    setWhole(project);
-    const next = was ? pickTrack(was, project, shownTrack) : null;
-    if (next !== null) setWantedTrack(next);
-  }, []);
-
-  const show = useCallback(<Made extends EditResult>(result: Promise<Made>, after?: (made: Made) => void) => {
-    result
-      .finally(() => setCoreAnswers((count) => count + 1))
-      .then((made) => {
-        const { project, notes } = made;
-        const step = stepAnUndoWouldUndo.current;
-        const undone = tookBackStep(step, project.doneSteps);
-        followChange(project, (was, now, shownTrack) => trackToShowAfter(was, now, shownTrack, undone));
-        setNotice(clearedIfStartsWith(TRACK_DELETED));
-        const selectedBeforeUndone = undone ? selectionBeforeStep.current.get(step) : undefined;
-        if (!isStale(project)) setPicked((current) => afterChange(current, { made: notes, selectedBeforeUndone, notesNow: project.notes }));
-        after?.(made);
-      })
-      .catch((error) => {
-        if (keptTheProposal(error)) return;
-        console.error("edit rejected:", error);
-        bridge.getProject().then(setWhole);
-      });
-  }, [bridge, followChange, isStale]);
-
-  const showChangeMadeElsewhere = useCallback(
-    (project: ProjectView) => {
-      if (isStale(project)) return;
-      followChange(project, neighbourAfter);
-      setPicked((current) => afterChange(current, { made: [], selectedBeforeUndone: undefined, notesNow: project.notes }));
-    },
-    [followChange, isStale],
-  );
+  const edits = useEditResults({ bridge, latest, stepAnUndoWouldUndo, selectionBeforeStep, setWhole, setWantedTrack, setPicked, setCoreAnswers, setNotice });
+  const { show, showOrSay, showChangeMadeElsewhere, handStep, edit, undoStep, stepOrSay, editOrSay, discardAnswer } = edits;
 
   useEffect(
     () =>
@@ -717,224 +180,20 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     (trackId: TrackId, clipId: ClipId) => {
       chooseTrack(trackId);
       selectClip(clipId);
-      const clip = clipNamed(whole, trackId, clipId);
+      const clip = clipOnTrack(whole, trackId, clipId);
       const atItsBar = clip && whole && viewFromBarLineBefore(clip.startTick, inView, whole.ticksPerBar);
       if (atItsBar) requestView(atItsBar);
     },
     [chooseTrack, selectClip, inView, whole, requestView],
   );
 
-  const showOrSay = useCallback(
-    <Made extends EditResult>(result: Promise<Made>, refused: string, then: (made: Made) => void, settles: string[] = [refused]) => {
-      show(result, (made) => {
-        setNotice(clearedIfStartsWith(...settles));
-        then(made);
-      });
-      return result.then(
-        () => true,
-        (error) => {
-          if (!keptTheProposal(error)) setNotice(`${refused}: ${messageOf(error)}`);
-          return false;
-        },
-      );
-    },
-    [show],
-  );
-
-  const { discardAnswer, askToDiscard } = useDiscardQuestion();
-  const { askingIsOn, stopAsking } = useAskingSwitch(bridge);
-  const handStep = useMemo(
-    () =>
-      inTurn(
-        askingFirst(bridge, {
-          askingIsOn,
-          proposalOpen: () => Boolean(latest.current.whole?.proposal),
-          toDiscard: askToDiscard,
-        }),
-      ),
-    [bridge, askToDiscard, askingIsOn],
-  );
-  const edit = useCallback((command: EditCommand) => show(handStep(commandStep(command))), [handStep, show]);
-  const toggleCycle = useCallback(() => {
-    if (whole) edit({ type: "setCycling", on: !whole.cycleOn });
-  }, [whole, edit]);
-  const undoStep = useCallback((step: number) => show(handStep({ type: "undoStep", step })), [handStep, show]);
-
-  const addTrack = useCallback(
-    (sound: Sound) => {
-      showOrSay(handStep({ type: "addTrack", sound }), TRACK_NOT_ADDED, (added) => {
-        const track = added.project.tracks.at(-1);
-        if (track) chooseTrack(track.id);
-      });
-    },
-    [handStep, showOrSay, chooseTrack],
-  );
-
-  const importAudio = useRef(() => {});
-  importAudio.current = () =>
-    withFile(async () => {
-      const picked = await pickAudio();
-      const { whole, shownTrack } = latest.current;
-      if (picked === null || whole === null) return;
-      const { trackId, bar } = importPlace(whole, shownTrack, playheadNow.current);
-      await showOrSay(handStep({ type: "importAudio", pick: picked.pick, trackId, bar }), AUDIO_NOT_IMPORTED, (made) => {
-        const added = made.project.tracks.at(-1);
-        if (trackId === null && added) chooseTrack(added.id);
-      });
-    });
-
-  const stepOrSay = useCallback(
-    (step: HandStep, refused: string) => showOrSay(handStep(step), refused, () => {}),
-    [handStep, showOrSay],
-  );
-  const editOrSay = useCallback(
-    (command: EditCommand, refused: string) => stepOrSay(commandStep(command), refused),
-    [stepOrSay],
-  );
-
-  const setTrackColour = useCallback(
-    (trackId: number, colour: TrackColour) => editOrSay({ type: "setTrackColour", trackId, colour }, TRACK_NOT_COLOURED),
-    [editOrSay],
-  );
-
-  const renameTrack = useCallback(
-    (trackId: number, name: string) => editOrSay({ type: "renameTrack", trackId, name }, TRACK_NOT_RENAMED),
-    [editOrSay],
-  );
-
-  const moveTrack = useCallback(
-    (trackId: number, place: number) => editOrSay({ type: "moveTrack", trackId, place }, TRACK_NOT_MOVED),
-    [editOrSay],
-  );
-
-  const renameClip = useCallback(
-    (clipId: number, name: string) => editOrSay({ type: "renameClip", clipId, name }, CLIP_NOT_RENAMED),
-    [editOrSay],
-  );
-
-  const setTrackSound = useCallback(
-    (track: TrackView, choice: SoundChoice) => {
-      if (choice.kind === "rescan") return rescanPlugins();
-      const step = choice.kind === "sound" ? soundPicked(track, choice.sound) : pluginPicked(track, choice.id);
-      stepOrSay(step, SOUND_NOT_CHANGED);
-    },
-    [stepOrSay, rescanPlugins],
-  );
-
+  const tracks = useTrackActions({ latest, playheadNow, handStep, showOrSay, stepOrSay, editOrSay, chooseTrack, rescanPlugins, withFile: fileWork.withFile, pickAudio: files.pickAudio, setNotice });
+  const { addTrack, setTrackColour, renameTrack, moveTrack, setTrackSound, setGlideTime, duplicateTrack, deleteTrack } = tracks;
   const { effectActions, masterEffects, moveEffect } = useEffectActions({ bridge, whole, plugins, stepOrSay, rescanPlugins, setNotice });
-
-  const setGlideTime = useCallback(
-    (trackId: number, ms: number) => {
-      editOrSay({ type: "setGlideTime", trackId, ms }, GLIDE_NOT_CHANGED);
-    },
-    [editOrSay],
-  );
-
-  const duplicateTrack = useCallback(
-    (trackId: number) => {
-      stepOrSay({ type: "duplicateTrack", trackId }, TRACK_NOT_DUPLICATED);
-    },
-    [stepOrSay],
-  );
-
-  const deleteTrack = useCallback(
-    (trackId: number) => {
-      const name = trackNameOf(latest.current.whole, trackId);
-      showOrSay(handStep(commandStep({ type: "removeTrack", trackId })), TRACK_NOT_DELETED, () =>
-        setNotice(`${TRACK_DELETED}\u201c${name}\u201d. \u2318Z brings it back.`),
-      );
-    },
-    [handStep, showOrSay],
-  );
-
-  const showSetting = useCallback((result: Promise<ProjectView>, refused: string = TRACK_NOT_CHANGED): Promise<void> => {
-    return result
-      .then((project) => {
-        setWhole(project);
-        setNotice(clearedIfStartsWith(refused));
-      })
-      .catch((error) => setNotice(`${refused}: ${messageOf(error)}`));
-  }, []);
-
-  const slider = useLiveSlider({ bridge, showSetting, editOrSay });
+  const settings = useSettingActions({ bridge, whole, grid, edit, setWhole, setNotice });
+  const { showSetting, toggleCycle, toggleMetronome, setOthersShown, setClipsShown, setSoundMenus, toolbarHidden } = settings;
   const paneSizes = usePaneSizes(whole, bridge, showSetting);
-  const soundWindow = useSoundWindow(whole, slider, editOrSay);
-  const { masterVolume, reverbSize, reverbMix } = mixOf(whole);
-  const masterNow = followed(masterVolume, whole?.masterVolumeCurve ?? [], playheadTick);
-  const master = useMemo(() => masterSlider(masterNow.value, masterNow.byCurve, slider), [masterNow.value, masterNow.byCurve, slider]);
-  const reverb = useMemo(() => reverbSliders(reverbSize, reverbMix, slider), [reverbSize, reverbMix, slider]);
-  const sliders = useMemo(() => trackSliders(slider), [slider]);
-  const sends = useMemo(() => sendActions(slider, editOrSay), [slider, editOrSay]);
-
-  const pickRecordInput = useCallback((input: RecordInput) => showSetting(bridge.setRecordInput(input)), [bridge, showSetting]);
-
-  const setKeySnap = useCallback((on: boolean) => showSetting(bridge.setKeySnap(on)), [bridge, showSetting]);
-
-  const toggleMetronome = useCallback(() => {
-    if (whole) void showSetting(bridge.setMetronome(!whole.metronomeOn), METRONOME_NOT_SWITCHED);
-  }, [whole, bridge, showSetting]);
-
-  const toggleCountIn = useCallback(() => {
-    if (whole) void showSetting(bridge.setCountIn(!whole.countInOn), COUNT_IN_NOT_SWITCHED);
-  }, [whole, bridge, showSetting]);
-
-  const toggleRecordSnap = useCallback(() => {
-    if (whole) void showSetting(bridge.setRecordSnap(!whole.recordSnap), SNAP_NOT_SWITCHED);
-  }, [whole, bridge, showSetting]);
-
-  const recordSnapOn = whole?.recordSnap ?? false;
-  useEffect(() => {
-    if (recordSnapOn) bridge.setGridStep(grid).catch(() => setNotice(SNAP_STEP_NOT_SENT));
-  }, [bridge, recordSnapOn, grid]);
-
-  const setTrackVolume = useTrackVolumes(bridge, showSetting);
-
-  const setTrackSetting = useCallback(
-    (trackId: number, setting: TrackSetting): Promise<void> =>
-      setting.type === "volume"
-        ? setTrackVolume(trackId, setting.volume)
-        : showSetting(bridge.setTrackSetting(trackId, setting)),
-    [bridge, showSetting, setTrackVolume],
-  );
-
-  const showBusSetting = useCallback((result: Promise<ProjectView>) => showSetting(result, BUS_NOT_CHANGED), [showSetting]);
-  const setBusVolume = useBusVolumes(bridge, showBusSetting);
-  const setBusSetting = useCallback(
-    (busId: BusId, setting: BusSetting): Promise<void> =>
-      setting.type === "volume" ? setBusVolume(busId, setting.volume) : showBusSetting(bridge.setBusSetting(busId, setting)),
-    [bridge, showBusSetting, setBusVolume],
-  );
-  const buses = useMemo(() => busActionsOf(slider, stepOrSay, setBusSetting), [slider, stepOrSay, setBusSetting]);
-
-  const setOthersShown = useCallback(
-    (othersShown: boolean) => showSetting(bridge.setOthersShown(othersShown)),
-    [bridge, showSetting],
-  );
-
-  const setClipsShown = useCallback(
-    (clipsShown: boolean) => showSetting(bridge.setClipsShown(clipsShown)),
-    [bridge, showSetting],
-  );
-
-  const setSoundMenus = useCallback(
-    (soundMenus: boolean) => showSetting(bridge.setSoundMenus(soundMenus)),
-    [bridge, showSetting],
-  );
-
-  const setGrid = useCallback((ticks: number) => showSetting(bridge.setGrid(ticks), GRID_NOT_CHANGED), [bridge, showSetting]);
-  const [toolbarAsked, setToolbarAsked] = useState<{ hidden: ToolbarHidden; asking: number } | null>(null);
-  const toolbarAsking = useRef(0);
-  const toolbarHidden = toolbarAsked?.hidden ?? whole?.toolbarHidden ?? NONE_HIDDEN;
-  const setToolbarHidden = useCallback(
-    (hidden: ToolbarHidden) => {
-      const asking = ++toolbarAsking.current;
-      setToolbarAsked({ hidden, asking });
-      return showSetting(bridge.setToolbarHidden(hidden), TOOLBAR_NOT_CHANGED).finally(() =>
-        setToolbarAsked((asked) => (asked?.asking === asking ? null : asked)),
-      );
-    },
-    [bridge, showSetting],
-  );
+  const { soundWindow, master, reverb, sliders, sends, buses, setTrackSetting } = useMixWiring({ bridge, whole, playheadTick, showSetting, stepOrSay, editOrSay });
 
   const proposedTracks = proposedTracksOf(whole);
   const proposalId = whole?.proposal?.id;
@@ -943,99 +202,18 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     if (bringIntoView !== null) setWantedTrack(bringIntoView);
   }, [proposalId]);
 
-  const pickAtOnce = useCallback((selected: Selected) => {
-    setPicked(selected);
-    latest.current.onScreen = { ...latest.current.onScreen, selected };
-  }, []);
-
-  const showAtOnce = useCallback(
-    (trackId: TrackId) => {
-      chooseTrack(trackId);
-      latest.current = { ...latest.current, shownTrack: trackId, onScreen: { ...latest.current.onScreen, showing: trackId } };
-    },
-    [chooseTrack],
-  );
-
-  const showPlannedView = useCallback(
-    (plan: ViewPlan) => {
-      if (plan.showTrack !== null) showAtOnce(plan.showTrack);
-      const range = plan.range;
-      if (range !== null) requestView(range);
-      if (plan.selection !== null) pickAtOnce(plan.selection);
-    },
-    [showAtOnce, requestView, pickAtOnce],
-  );
-
-  const trackMenu = JSON.stringify(trackMenuLook(whole, shownTrack));
-  useEffect(() => {
-    const look = JSON.parse(trackMenu) as TrackMenuLook;
-    bridge.showTrackMenu(look).catch((why: unknown) => console.error(`The Track menu could not be updated: ${messageOf(why)}`));
-  }, [bridge, trackMenu]);
-  const doTrackMenuAction = useRef(async (_: TrackMenuAction | null) => {});
-  doTrackMenuAction.current = async (action) => {
-    if (action?.type === "addTrack") addTrack(action.sound);
-    if (action?.type === "newBus") await buses.onNew([]);
-    if (action?.type === "duplicateTrack") duplicateTrack(action.trackId);
-    if (action?.type === "deleteTrack") deleteTrack(action.trackId);
-    if (action?.type === "trackSetting") await setTrackSetting(action.trackId, action.setting);
-  };
-  useEffect(
-    () =>
-      bridge.onTrackMenuChosen((choice) => {
-        const tickedAsTheTrackHasIt = () => bridge.showTrackMenu(trackMenuLook(latest.current.whole, latest.current.shownTrack));
-        const done = doTrackMenuAction.current(trackMenuAction(choice, latest.current.whole, latest.current.shownTrack));
-        if (choice.type === "shownOnOthers" || choice.type === "showsOthers")
-          void done.then(tickedAsTheTrackHasIt).catch((why: unknown) => console.error(`The Track menu could not be ticked: ${messageOf(why)}`));
-      }),
-    [bridge],
-  );
-
-  const trackHeads = whole?.trackHeads ?? TRACK_HEADS_ALL_SHOWN;
-  useEffect(() => {
-    bridge.tickTrackHeads(trackHeads).catch((why: unknown) => console.error(`View ▸ Track Heads could not be ticked: ${messageOf(why)}`));
-  }, [bridge, trackHeads.pan, trackHeads.send, trackHeads.notesBehind]);
-  const headsAsked = useRef<TrackHeads | null>(null);
-  useEffect(
-    () =>
-      bridge.onTrackHeadChosen((part) => {
-        const now = headsAsked.current ?? latest.current.whole?.trackHeads;
-        const tickAsShown = () => bridge.tickTrackHeads(latest.current.whole?.trackHeads ?? TRACK_HEADS_ALL_SHOWN);
-        if (!now) return void tickAsShown();
-        const asked = flippedPart(now, part);
-        headsAsked.current = asked;
-        void bridge
-          .setTrackHeads(asked)
-          .then(setWhole)
-          .catch((error: unknown) => {
-            setNotice(`${TRACK_HEADS_NOT_CHANGED}: ${messageOf(error)}`);
-            return tickAsShown();
-          })
-          .finally(() => {
-            if (headsAsked.current === asked) headsAsked.current = null;
-          });
-      }),
-    [bridge],
-  );
+  const trackHeads = useTrackMenus({
+    bridge,
+    whole,
+    shownTrack,
+    latest,
+    does: { addTrack, newBus: () => buses.onNew([]), duplicateTrack, deleteTrack, setTrackSetting },
+    setWhole,
+    setNotice,
+  });
   useTheme(bridge);
 
-  const changeView = useCallback(
-    async (change: ViewChange): Promise<ViewChanged> => {
-      const { whole: now, shownTrack, onScreen } = latest.current;
-      if (!now) throw new Error("nothing was changed: no project is open");
-      const plan = planView(await viewToPlan(change, now, shownTrack, bridge), now, shownTrack, onScreen.selected, gridLabel);
-      const told = plan.selectionToTell === null ? [] : [(await bridge.selectionInWords(plan.selectionToTell)).trim()];
-      let shown = now;
-      for (const set of settingsCallsFor(plan, bridge)) {
-        const before = shown;
-        shown = await withFailureWords("nothing more was changed", () => set(before));
-        setWhole(shown);
-      }
-      for (const { notChanged, set } of appSettingsCallsFor(plan, bridge)) await withFailureWords(notChanged, set);
-      showPlannedView(plan);
-      return { done: [...plan.done, ...told], selection: plan.selection };
-    },
-    [bridge, showPlannedView],
-  );
+  const changeView = useEditorAnswers({ bridge, latest, chooseTrack, requestView, setPicked, setWhole });
 
   const notesForWords = useMemo(
     () => notesForWordsOf(onScreenSelection, project?.tracks.find((track) => track.id === shownTrack), project?.lengthBars ?? 0),
@@ -1044,301 +222,71 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   const barsInView = useMemo(() => barsInViewText(inView, whole?.ticksPerBar ?? null), [inView, whole]);
 
   latest.current.onScreen = { selected: onScreenSelection, showing: shownTrack, inView };
-  useEffect(
-    () =>
-      bridge.onEditorAsked(({ id, ask }) => {
-        void answerTo(ask, () => latest.current.onScreen, changeView).then((answer) => bridge.answerEditor(id, answer));
-      }),
-    [bridge, changeView],
-  );
 
-  const intoRepeats = useCallback((starts: readonly number[], trackId: TrackId, refused: string) => {
-    const { whole } = latest.current;
-    const looped = whole ? repeatsUnderAStart(starts, clipsOf(whole, trackId)) : undefined;
-    if (!whole || !looped) return false;
-    setNotice(`${refused}: ${repeatWords(looped, whole.ticksPerBar)}.`);
-    return true;
-  }, []);
+  const notes = useNoteActions({ bridge, project, chosenNotes, selection, grid, latest, playheadNow, clipboard, selectionBeforeStep, handStep, showOrSay, stepOrSay, edit, setDragEffect, setNotice });
+  const { copy, editOnRoll, showDragEffect, auditionPad, setVelocities } = notes;
+  const { lyricOf, openLyric, lyricDone, editLyric } = useLyricEditing({ project, chosenNotes, inView, latest, selectNotes, requestView, edit });
+  const clips = useClipActions({ whole, shownTrack, selectedClip, latest, playheadNow, clipboard, handStep, showOrSay, editOrSay, selectClip, setNotice });
+  const { renameClip, dropClip, copyClipToTrack, clipSendTargets, resizeClip, loopClip, drawClip } = clips;
+  const { acceptProposal, rejectProposal, bringBack, hear, pickVariation } = useProposalActions({
+    bridge,
+    proposal,
+    claudeBusy,
+    stepAnUndoWouldUndo,
+    show,
+    setAcceptedProposals,
+    setWhole,
+    setNotice,
+  });
 
-  const addAsOneEdit = useCallback(
-    (notes: PlacedNote[], refused: string) => {
-      if (!project || project.trackId === null) return;
-      const { trackId, lengthTicks } = project;
-      if (anyStartsFrom(notes, lengthTicks)) {
-        setNotice(`${refused}: ${PAST_THE_PROJECT_END}`);
-        return;
-      }
-      if (intoRepeats(notes.map((note) => note.startTick), trackId, refused)) return;
-      const adds: AddNote[] = notes.map((note) => ({ type: "addNote", trackId, ...note }));
-      const result = handStep(oneEditOfNotes(adds, clipsOf(latest.current.whole, trackId), lengthTicks));
-      const remember = (made: EditResult) => {
-        const step = made.project.doneSteps.at(-1);
-        if (step !== undefined) selectionBeforeStep.current.set(step, selection);
-      };
-      showOrSay(result, refused, remember, ADD_REFUSALS);
+  const windows = useAppWindows({
+    bridge,
+    whole,
+    othersUp: {
+      creating,
+      askingToLeave: leaving.asking !== null,
+      askingToDiscard: discardAnswer !== null,
+      askingToSaveFirst: files.saveFirstAnswer !== null,
+      askingToIncludeSilent: exports.includeSilentAnswer !== null,
     },
-    [handStep, intoRepeats, project, selection, showOrSay],
-  );
+    teachingNudge,
+    setTeachingNudge,
+    chooseTrack,
+    showSetting,
+    showChangeMadeElsewhere,
+    setNotice,
+  });
+  const { dialogIsUp, writeWith } = windows;
+  useFileMenu(bridge, fileMenuAnswers(windows.up), {
+    new: files.openNewDialog,
+    open: files.open,
+    save: () => files.save(false),
+    saveAs: () => files.save(true),
+    exportToLogic: exports.exportToLogic,
+    importAudio: tracks.importAudio,
+  });
 
-  const duplicate = useCallback(() => {
-    const originals = chosenNotes;
-    if (originals.length === 0) return;
-    const shift = duplicateShift(originals, grid);
-    addAsOneEdit(shiftedLater(originals, shift), NOT_DUPLICATED);
-  }, [chosenNotes, grid, addAsOneEdit]);
-
-  const latestPlayhead = useRef(playheadTick);
-  latestPlayhead.current = playheadTick;
-
-  const copy = useCallback(() => {
-    if (chosenNotes.length === 0) return false;
-    clipboard.current = notesCopied(copyOf(chosenNotes, grid));
-    return true;
-  }, [chosenNotes, grid]);
-
-  const paste = useCallback(
-    () => addAsOneEdit(pasteAt(notesOn(clipboard.current), latestPlayhead.current, grid), NOT_PASTED),
-    [addAsOneEdit, grid],
-  );
-
-  const [lyricOf, setLyricOf] = useState<NoteRef | null>(null);
-  const lyricNoteThere = lyricOf !== null && (project?.notes ?? []).some((note) => sameNote(note, lyricOf));
+  const mixing = whole?.arrangement === "mix";
   useEffect(() => {
-    if (lyricOf !== null && !lyricNoteThere) setLyricOf(null);
-  }, [lyricOf, lyricNoteThere]);
-
-  const openLyric = useCallback(
-    (note: NoteView) => {
-      selectNotes([refOf(note)]);
-      setLyricOf(refOf(note));
-      const ticksPerBar = latest.current.whole?.ticksPerBar;
-      const bringing = ticksPerBar === undefined ? null : viewBringing(note.startTick, inView, ticksPerBar);
-      if (bringing) requestView(bringing);
-    },
-    [selectNotes, inView, requestView],
-  );
-
-  const lyricDone = useCallback(
-    (note: NoteView, typed: string | null, then: LyricThen) => {
-      const change = typed === null ? null : lyricChange(note, typed);
-      if (change) edit(change);
-      const next = then === "close" ? null : neighbourNote(project?.notes ?? [], note, then);
-      if (next) openLyric(next);
-      else setLyricOf(null);
-    },
-    [edit, openLyric, project],
-  );
-
-  const editLyric = useCallback(() => {
-    const first = firstInTime(chosenNotes);
-    if (first) openLyric(first);
-  }, [chosenNotes, openLyric]);
-
-  const splitClip = useCallback(() => {
-    const ticksPerBar = latest.current.whole?.ticksPerBar;
-    if (selectedClip === null || ticksPerBar === undefined) return;
-    const split = splitAtThePlayhead(selectedClip, latestPlayhead.current, ticksPerBar);
-    editOrSay(split, CLIP_NOT_SPLIT);
-  }, [editOrSay, selectedClip]);
-
-  const dropClip = useCallback((move: MoveClip) => editOrSay(move, CLIP_NOT_MOVED), [editOrSay]);
-
-  const copyClipToTrack = useCallback((copy: DuplicateClip) => editOrSay(copy, CLIP_NOT_COPIED), [editOrSay]);
-
-  const clipSendTargets = useMemo(() => tracksToSendTo(whole?.tracks ?? [], shownTrack), [whole, shownTrack]);
-
-  const resizeClip = useCallback((resize: ResizeClip) => editOrSay(resize, CLIP_NOT_RESIZED), [editOrSay]);
-
-  const loopClip = useCallback(
-    (loop: LoopClip, stopped: string | null) => {
-      void editOrSay(loop, CLIP_NOT_LOOPED).then((done) => {
-        if (done && stopped) setNotice(stopped);
-      });
-    },
-    [editOrSay],
-  );
-
-  const nudgeClip = useCallback(
-    (way: NudgeWay) => {
-      const { whole, shownTrack: onTrack } = latest.current;
-      const clip = clipOnTrack(whole, onTrack, selectedClip);
-      if (!whole || !clip) return;
-      const nudge = clipNudge(clip, way, whole);
-      if (nudge.type === "held") return setNotice(`${CLIP_NOT_MOVED}: ${nudge.why}`);
-      setNotice(clearedIfStartsWith(CLIP_NOT_MOVED));
-      editOrSay(nudge, CLIP_NOT_MOVED);
-    },
-    [editOrSay, selectedClip],
-  );
-
-  const copyClip = useCallback(() => {
-    if (selectedClip !== null) clipboard.current = clipCopied(selectedClip);
-  }, [selectedClip]);
-
-  const pasteClip = useCallback(() => {
-    const { whole, shownTrack: onTrack } = latest.current;
-    const held = clipboard.current;
-    if (!whole || onTrack === null || held.holds !== "clip") return;
-    const copy = pasteOf(whole, held.clipId, latestPlayhead.current, onTrack);
-    if (copy.type === "refused") return setNotice(`${CLIP_NOT_PASTED}: ${copy.why}`);
-    const clipsBefore = clipsOf(whole, onTrack);
-    showOrSay(handStep(commandStep(copy)), CLIP_NOT_PASTED, (made) => {
-      const pasted = copyMade(clipsBefore, clipsOf(made.project, onTrack), copy.startTick);
-      if (pasted) selectClip(pasted.id);
-    });
-  }, [handStep, selectClip, showOrSay]);
-
-  const duplicateClip = useCallback(() => {
-    const { whole, shownTrack: onTrack } = latest.current;
-    const clip = clipOnTrack(whole, onTrack, selectedClip);
-    if (!clip || onTrack === null) return;
-    const copy = duplicateAfter(clip);
-    const clipsBefore = clipsOf(whole, onTrack);
-    showOrSay(handStep(commandStep(copy)), CLIP_NOT_DUPLICATED, (made) => {
-      const copyOnTrack = copyMade(clipsBefore, clipsOf(made.project, onTrack), copy.startTick);
-      if (copyOnTrack) selectClip(copyOnTrack.id);
-    });
-  }, [handStep, selectClip, selectedClip, showOrSay]);
-
-  const drawClip = useCallback(
-    (drawn: Span) => {
-      if (shownTrack !== null) editOrSay(emptyClipOver(shownTrack, drawn), CLIP_NOT_MADE);
-    },
-    [editOrSay, shownTrack],
-  );
-
-  const deleteClip = useCallback(() => {
-    if (selectedClip !== null) editOrSay({ type: "deleteClip", clipId: selectedClip }, CLIP_NOT_DELETED);
-  }, [editOrSay, selectedClip]);
-
-  const editOnRoll = useCallback(
-    (command: EditCommand) => {
-      if (command.type !== "addNote") return edit(command);
-      if (intoRepeats([command.startTick], command.trackId, NOTE_NOT_ADDED)) return;
-      stepOrSay(noteStep(command, clipsOf(latest.current.whole, command.trackId)), NOTE_NOT_ADDED);
-    },
-    [edit, intoRepeats, stepOrSay],
-  );
-
-  const showDragEffect = useCallback(
-    (effect: DragEffect | null) => {
-      setDragEffect(effect);
-      const edge = effect?.heldAt;
-      setNotice(project && edge ? heldAtEdgeWords(edge, project.ticksPerBar) : clearedIfStartsWith(HELD_AT_AN_EDGE));
-    },
-    [project],
-  );
-
-  const moveSelection = useCallback(
-    (deltaTicks: number, deltaPitch: number) => {
-      const edge = project && edgeCrossed(chosenNotes, deltaTicks, project);
-      if (project && edge) return setNotice(`${NOTES_NOT_MOVED}: ${edgeCrossedWords(edge, project.ticksPerBar)}`);
-      setNotice(clearedIfStartsWith(NOTES_NOT_MOVED));
-      edit({ type: "moveNotes", notes: selection, deltaTicks, deltaPitch });
-    },
-    [chosenNotes, edit, project, selection],
-  );
-
-  const auditionPad = useCallback((pitch: number) => void bridge.auditionPad(pitch).catch(console.error), [bridge]);
-
-  const setVelocities = useCallback(
-    (notes: readonly (NoteRef & { velocity: number })[]) =>
-      edit({ type: "setVelocities", notes: notes.map(({ clipId, noteId, velocity }) => ({ clipId, noteId, velocity })) }),
-    [edit],
-  );
-
-  const acceptProposal = useCallback(() => {
-    if (!proposal || claudeBusy) return;
-    const { id } = proposal;
-    const newestStepBefore = stepAnUndoWouldUndo.current;
-    show(bridge.acceptProposal(id), ({ accepted, variation, notes, project, tracks }) => {
-      if (!accepted) return;
-      const step = acceptedStep(newestStepBefore, project.doneSteps);
-      setAcceptedProposals((all) => [...all, { id, variation, added: notes.length, step, tracks: changedRows(tracks) }]);
-    });
-  }, [bridge, claudeBusy, proposal, show]);
-
-  const rejectProposal = useCallback(() => {
-    if (!proposal) return;
-    bridge
-      .rejectProposal()
-      .then(setWhole)
-      .catch((error) => console.error("reject failed:", error));
-  }, [bridge, proposal]);
-
-  const bringBack = useCallback(
-    (id: number) =>
-      bridge.bringBack(id).then(
-        ({ project }) => {
-          setWhole(project);
-          setNotice(clearedIfStartsWith(CANT_BRING_BACK));
-          return project;
-        },
-        (error) => {
-          setNotice(isBringBackRefused(error) ? error.shown : messageOf(error));
-          return null;
-        },
-      ),
-    [bridge],
-  );
-
-  const hear = useCallback(
-    (side: Hearing) => {
-      if (!proposal || proposal.hearing === side) return;
-      bridge
-        .hear(side)
-        .then(setWhole)
-        .catch((error) => console.error("could not switch what is playing:", error));
-    },
-    [bridge, proposal],
-  );
-
-  const pickVariation = useCallback(
-    (trackId: TrackId | null, index: number) => {
-      if (!proposal || index >= proposal.variations.length) return;
-      if (isPickedAlready(proposal, trackId, index) && proposal.hearing === "proposal") return;
-      bridge
-        .pickVariation(proposal.id, trackId, index)
-        .then(setWhole)
-        .catch((error) => console.error("could not switch variation:", error));
-    },
-    [bridge, proposal],
-  );
-
-  const settingsClosed = () => {
-    setSettingsRaised(null);
-    if (!settingsOnTake) return;
-    setSettingsOnTake(false);
-    setTeachingNudge(null);
-    setNotice((now) => (now === teachingNudge ? null : now));
-    bridge.takeFixed().then(
-      (project) => {
-        if (project !== null) showChangeMadeElsewhere(project);
-      },
-      (why: unknown) => setNotice(messageOf(why)),
-    );
-  };
+    if (mixing) setPicked((current) => ("notes" in current ? NOTHING_SELECTED : current));
+  }, [mixing]);
 
   const keyHandlers: KeyHandlers = {
     stopClaude: () => chat.current?.stop(),
     keepProposal: () => discardAnswer?.(false),
     cancelLeaving,
-    closeNewDialog: () => setCreating(false),
-    closeSettings: () => {
-      if (inSettings) settingsClosed();
-      setCustomizing(false);
-      setSavingLayout(false);
-    },
-    newProject: () => openNewDialog(),
-    save: ({ saveAs }) => save(saveAs),
-    open: () => open(),
+    closeNewDialog: () => files.setCreating(false),
+    closeSettings: windows.closeSheets,
+    newProject: () => files.openNewDialog(),
+    save: ({ saveAs }) => files.save(saveAs),
+    open: () => files.open(),
     focusChat: () => chatInput.current?.focus(),
     dictate: () => {
       if (!chatInput.current) return;
       chatInput.current.focus();
       chat.current?.toggleDictation();
     },
-    duplicate: () => duplicate(),
+    duplicate: () => notes.duplicate(),
     selectAll: () => {
       window.getSelection()?.removeAllRanges();
       selectNotes(noteRefsOf(project?.notes ?? []));
@@ -1347,12 +295,12 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     cut: () => {
       if (copy()) edit({ type: "deleteNotes", notes: selection });
     },
-    paste: () => paste(),
-    copyClip: () => copyClip(),
-    pasteClip: () => pasteClip(),
+    paste: () => notes.paste(),
+    copyClip: () => clips.copyClip(),
+    pasteClip: () => clips.pasteClip(),
     acceptProposal: () => acceptProposal(),
     rejectProposal: () => rejectProposal(),
-    moveNotes: ({ deltaTicks, deltaPitch }) => moveSelection(deltaTicks, deltaPitch),
+    moveNotes: ({ deltaTicks, deltaPitch }) => notes.moveSelection(deltaTicks, deltaPitch),
     setVelocities: ({ notes }) => setVelocities(notes),
     selectVariation: ({ index }) => pickVariation(null, index),
     quantise: ({ stepTicks }) => edit({ type: "quantiseNotes", notes: selection, stepTicks }),
@@ -1360,10 +308,10 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     fit: () => fit(),
     hear: ({ side }) => hear(side),
     deleteNotes: () => edit({ type: "deleteNotes", notes: selection }),
-    splitClip: () => splitClip(),
-    deleteClip: () => deleteClip(),
-    nudgeClip: ({ way }) => nudgeClip(way),
-    duplicateClip: () => duplicateClip(),
+    splitClip: () => clips.splitClip(),
+    deleteClip: () => clips.deleteClip(),
+    nudgeClip: ({ way }) => clips.nudgeClip(way),
+    duplicateClip: () => clips.duplicateClip(),
     undo: () => show(handStep({ type: "undo" })),
     redo: () => show(handStep({ type: "redo" })),
     clearSelection: () => setPicked(NOTHING_SELECTED),
@@ -1378,10 +326,10 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   function keyTakenOnScreenNow(press: KeyPress) {
     const { preventDefault, action } = keyOutcome(press, {
       askingToDiscard: discardAnswer !== null,
-      leaving: askingToLeave !== null,
+      leaving: leaving.asking !== null,
       savingToLeave: leaving.saving,
       creating,
-      inSettings: inSettings || customizing || savingLayout,
+      inSettings: aSheetIsUp(windows.up),
       opening,
       selected: mixing ? 0 : selection.length,
       chosenNotes: mixing ? [] : chosenNotes,
@@ -1401,58 +349,21 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
 
   const selectedNotes = whereDraggedTo(chosenNotes, dragEffect?.landedNotes);
 
-  const dialogIsUp = creating || inSettings || customizing || savingLayout || askingToLeave !== null || discardAnswer !== null || saveFirstAnswer !== null || includeSilentAnswer !== null;
-  const raiseSettings = (startOn: SettingsPane) => {
-    if (inSettings || !dialogIsUp) {
-      if (!inSettings) setSettingsStartOn(startOn);
-      setSettingsRaised((raised) => (raised ?? 0) + 1);
-    }
-  };
-  openSettings.current = () => raiseSettings(FIRST_PANE);
-  const teachOnTheTake = () => {
-    if (dialogIsUp) return;
-    setSettingsOnTake(true);
-    raiseSettings(TEACHING_PANE);
-  };
-  useEffect(() => {
-    if (dialogIsUp) setToolbarMenuAt(null);
-  }, [dialogIsUp]);
-  openCustomizeToolbar.current = () => {
-    if (!dialogIsUp && whole) setCustomizing(true);
-  };
-  chooseArrangement.current = (arrangement) => {
-    if (dialogIsUp || !whole) return;
-    void showSetting(bridge.setArrangement(arrangement), ARRANGEMENT_NOT_SHOWN);
-  };
-  const writeWith = (trackId: number) => {
-    chooseTrack(trackId);
-    void showSetting(bridge.setArrangement("write"), ARRANGEMENT_NOT_SHOWN);
-  };
-  const mixing = whole?.arrangement === "mix";
-  useEffect(() => {
-    if (mixing) setPicked((current) => ("notes" in current ? NOTHING_SELECTED : current));
-  }, [mixing]);
-  chooseLayout.current = (chosen) => {
-    if (dialogIsUp || !whole) return;
-    if (chosen.type === "saveAs") setSavingLayout(true);
-    else void showSetting(bridge.applyLayout(chosen.name), LAYOUT_NOT_APPLIED);
-  };
-
   const toolbarActions: ToolbarActions = {
     toggle,
     record,
     toggleCycle,
     toggleMetronome,
-    toggleCountIn,
-    pickRecordInput,
-    setKeySnap,
-    toggleRecordSnap,
+    toggleCountIn: settings.toggleCountIn,
+    pickRecordInput: settings.pickRecordInput,
+    setKeySnap: settings.setKeySnap,
+    toggleRecordSnap: settings.toggleRecordSnap,
     togglePencil,
     fit,
-    setGrid,
+    setGrid: settings.setGrid,
     edit,
     setVelocities,
-    setToolbarMenuAt,
+    setToolbarMenuAt: windows.setToolbarMenuAt,
   };
 
   const proposalBar = proposalInRoll && proposal && (
@@ -1497,31 +408,18 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
         dialogIsUp={dialogIsUp}
         actions={toolbarActions}
       />
-      {shownNotice && (
-        <div className="app-notice" inert={dialogIsUp}>
-          <p role="alert">{shownNotice}</p>
-          {teachingNudge !== null && teachingNudge === notice && (
-            <button type="button" onClick={teachOnTheTake}>
-              Teach Your Sounds…
-            </button>
-          )}
-          {exportInFinder !== null && (
-            <button type="button" onClick={() => showExportInFinder(exportInFinder)}>
-              Show in Finder
-            </button>
-          )}
-          {pluginStopped?.notice === notice && (
-            <button type="button" onClick={() => restartPlugin(pluginStopped)}>
-              Restart
-            </button>
-          )}
-          {notice && (
-            <button type="button" className="quiet" onClick={() => setNotice(null)}>
-              Dismiss
-            </button>
-          )}
-        </div>
-      )}
+      <AppNotice
+        shownNotice={shownNotice}
+        notice={notice}
+        teachingNudge={teachingNudge}
+        exportInFinder={exports.exportInFinder}
+        pluginStopped={pluginStopped}
+        dialogIsUp={dialogIsUp}
+        onTeach={windows.teachOnTheTake}
+        onShowInFinder={exports.showExportInFinder}
+        onRestart={restartPlugin}
+        onDismiss={() => setNotice(null)}
+      />
       <div inert={dialogIsUp} className="workspace" style={paneSizes.style}>
           {mixing && whole && (
             <div className="mix-column">
@@ -1577,7 +475,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
               onOpenSound={soundWindow.open}
               effectActions={effectActions}
               onDelete={deleteTrack}
-              onExport={exportTrack}
+              onExport={exports.exportTrack}
               onTrackSetting={setTrackSetting}
               onOthersShown={setOthersShown}
               onClipsShown={setClipsShown}
@@ -1669,48 +567,22 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
           onReject={rejectProposal}
           onHear={hear}
           onPickVariation={pickVariation}
-          onPickAudio={pickAudioForClaude}
-          onExportTrack={exportTrackForClaude}
+          onPickAudio={files.pickAudioForClaude}
+          onExportTrack={exports.exportTrackForClaude}
           proposalInRoll={proposalInRoll}
           notesForWords={notesForWords}
         />
       </div>
-      {creating && !askingToLeave && (
-        <NewProjectDialog
-          error={createError}
-          blocked={blocked}
-          onCreate={(meter) => blocked || replaceProject(() => bridge.newProject(meter))}
-          onDemo={() => blocked || replaceProject(() => bridge.newFromDemo())}
-          onCancel={() => opening || setCreating(false)}
-        />
-      )}
-      {settingsRaised !== null && !askingToLeave && <SettingsWindow bridge={bridge} spent={sessionSpent} raised={settingsRaised} startOn={settingsStartOn} onTake={settingsOnTake} onClose={settingsClosed} />}
-      {customizing && !askingToLeave && <CustomizeToolbar hidden={toolbarHidden} onChange={setToolbarHidden} onClose={() => setCustomizing(false)} />}
-      {savingLayout && !askingToLeave && <SaveLayoutSheet onSave={(name) => bridge.saveLayoutAs(name)} onClose={() => setSavingLayout(false)} />}
-      {toolbarMenuAt && !dialogIsUp && <ToolbarMenu at={toolbarMenuAt} onCustomize={() => openCustomizeToolbar.current()} onClose={() => setToolbarMenuAt(null)} />}
-      {saveFirstAnswer && <SaveFirstDialog onSave={() => saveFirstAnswer(true)} onCancel={() => saveFirstAnswer(false)} />}
-      {includeSilentAnswer && (
-        <ExportSilentDialog count={silentCount} onLeaveOut={() => includeSilentAnswer(false)} onInclude={() => includeSilentAnswer(true)} />
-      )}
-      {discardAnswer && (
-        <DiscardProposalDialog
-          onDiscard={(dontAskAgain) => {
-            if (dontAskAgain) stopAsking();
-            discardAnswer(true);
-          }}
-          onCancel={() => discardAnswer(false)}
-        />
-      )}
-      {askingToLeave && (
-        <UnsavedChangesDialog
-          name={projectName}
-          error={leaving.error}
-          saving={leaving.saving}
-          onSave={saveThenLeave}
-          onDiscard={leaveWithoutSaving}
-          onCancel={cancelLeaving}
-        />
-      )}
+      <AppDialogs
+        bridge={bridge}
+        files={files}
+        exports={exports}
+        windows={windows}
+        edits={edits}
+        sessionSpent={sessionSpent}
+        toolbarHidden={toolbarHidden}
+        setToolbarHidden={settings.setToolbarHidden}
+      />
     </main>
   );
 }

@@ -1,9 +1,10 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
 
-import { createClaudeProvider, toModelError } from "./claudeProvider";
+import { createClaudeProvider, paramsOf, toModelError } from "./claudeProvider";
 import { BOTH_CACHE_WRITES, STARTED_ANSWERING, CUT_OFF, FALLBACK_REPLY, GARBLED_TOOL_INPUT, REFUSAL, TEXT_REPLY, TOOL_CALL, UNSPLIT_CACHE_WRITE } from "./fixtures/claudeStreams";
 import { ModelError, type ModelEvent, type ModelRequest, type ModelTurn, type ToolSpec } from "./provider";
+import { CLAUDE_PROFILE, type ProviderProfile } from "./providerProfile";
 
 const READ_REGION: ToolSpec = {
   name: "read_region",
@@ -20,17 +21,20 @@ const READ_REGION: ToolSpec = {
 interface Sent {
   url: string;
   headers: Headers;
+  rawBody: string;
   body: Record<string, any>;
 }
 
-function replaying(...replies: (string | Response)[]) {
+function replayingAs(profile: ProviderProfile, ...replies: (string | Response)[]) {
   const sent: Sent[] = [];
   const provider = createClaudeProvider({
     apiKey: "sk-test",
+    profile,
     fetch: async (url, init) => {
       sent.push({
         url: String(url),
         headers: new Headers(Object.fromEntries(init?.headers as Iterable<[string, string]>)),
+        rawBody: String(init?.body),
         body: JSON.parse(String(init?.body)),
       });
       const reply = replies.shift();
@@ -41,6 +45,8 @@ function replaying(...replies: (string | Response)[]) {
   });
   return { provider, sent };
 }
+
+const replaying = (...replies: (string | Response)[]) => replayingAs(CLAUDE_PROFILE, ...replies);
 
 const request = (messages: ModelRequest["messages"]): ModelRequest => ({
   system: "You read music.",
@@ -67,6 +73,57 @@ const overloadedResponse = () =>
     status: 529,
     headers: { "content-type": "application/json", "retry-after-ms": "1" },
   });
+
+const CLAUDES_REQUEST_BEFORE_PROFILES =
+  '{"model":"claude-opus-5-5","max_tokens":64000,"fallbacks":"default","thinking":{"type":"adaptive"},"output_config":{"effort":"medium"},' +
+  '"cache_control":{"type":"ephemeral","ttl":"1h"},"system":"You read music.","tools":[{"name":"read_region","description":"Read notes",' +
+  '"input_schema":{"type":"object","properties":{"start_bar":{"type":"integer"},"end_bar":{"type":"integer"}},"required":["start_bar","end_bar"],"additionalProperties":false},' +
+  '"strict":true,"eager_input_streaming":true}],"messages":[{"role":"user","content":"what is in bar 1?"}],"stream":true}';
+
+const LOCAL_PROFILE: ProviderProfile = {
+  model: "gpt-oss:20b",
+  maxTokens: 8_000,
+  betas: [],
+  fallbacks: false,
+  promptCache: false,
+  effort: null,
+  thinking: true,
+  strictTools: false,
+  eagerToolInput: false,
+};
+
+describe("the request each provider profile sends", () => {
+  it("sends Claude's request byte for byte as it was before profiles, the 1-hour cache and fallback beta included", async () => {
+    const { provider, sent } = replaying(TEXT_REPLY);
+    await run(provider.streamTurn(request(QUESTION)));
+
+    expect(sent[0].rawBody).toBe(CLAUDES_REQUEST_BEFORE_PROFILES);
+    expect(sent[0].headers.get("anthropic-beta")).toBe("server-side-fallback-2026-07-01");
+  });
+
+  it("leaves out betas, fallbacks, the cache, effort and strict tools for a local model, and asks for fewer tokens", async () => {
+    const { provider, sent } = replayingAs(LOCAL_PROFILE, TEXT_REPLY);
+    await run(provider.streamTurn(request(QUESTION)));
+
+    expect(sent[0].headers.get("anthropic-beta")).toBeNull();
+    expect(sent[0].body).toEqual({
+      model: "gpt-oss:20b",
+      max_tokens: 8_000,
+      thinking: { type: "adaptive" },
+      system: "You read music.",
+      tools: [{ name: "read_region", description: "Read notes", input_schema: READ_REGION.inputSchema }],
+      messages: [{ role: "user", content: "what is in bar 1?" }],
+      stream: true,
+    });
+  });
+
+  it("changes only the model and effort a profile changes", () => {
+    const claudes = paramsOf(request(QUESTION), CLAUDE_PROFILE);
+    const sonnetAtLow = paramsOf(request(QUESTION), { ...CLAUDE_PROFILE, model: "claude-sonnet-5-5", effort: "low" });
+
+    expect(sonnetAtLow).toEqual({ ...claudes, model: "claude-sonnet-5-5", output_config: { effort: "low" } });
+  });
+});
 
 describe("what the Claude adapter sends", () => {
   it("sends a message's pictures as base64 images before its words", async () => {
@@ -296,7 +353,7 @@ describe("what the Claude adapter reports", () => {
         init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
       });
     };
-    const provider = createClaudeProvider({ apiKey: "sk-test", fetch: replyEndingOnlyWhenDropped });
+    const provider = createClaudeProvider({ apiKey: "sk-test", profile: CLAUDE_PROFILE, fetch: replyEndingOnlyWhenDropped });
     const stop = new AbortController();
 
     const outcome = run(provider.streamTurn(request(QUESTION), stop.signal)).catch((e) => e);
@@ -369,6 +426,7 @@ describe("what each call cost, as the Claude adapter reports it", () => {
   function replyBreakingOffAfterItStarted(endsWith: (stream: ReadableStreamDefaultController<Uint8Array>, signal?: AbortSignal | null) => void) {
     return createClaudeProvider({
       apiKey: "sk-test",
+      profile: CLAUDE_PROFILE,
       fetch: async (_url, init) =>
         new Response(
           new ReadableStream<Uint8Array>({
@@ -493,6 +551,7 @@ describe("the errors the Claude adapter reports", () => {
   it("reports a stopped reply as the request it dropped", async () => {
     const provider = createClaudeProvider({
       apiKey: "sk-test",
+      profile: CLAUDE_PROFILE,
       fetch: (_url, init) =>
         new Promise<Response>((_, reject) => {
           init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "../App";
 import { toolParam } from "../model/claudeProvider";
 import type { ToolCall, ToolSpec } from "../model/provider";
+import { CLAUDE_PROFILE } from "../model/providerProfile";
 import { askClaude } from "../testing/askClaude";
 import { createFakeBridge, emptyProject, settingsAsked } from "../testing/fakeBridge";
 import { comesBefore } from "../testing/comesBefore";
@@ -48,7 +49,7 @@ const withoutDescriptions = (schema: Record<string, unknown>): Record<string, un
   );
 
 function whatTheApiCounts(tools: readonly ToolSpec[]) {
-  const sent = tools.map((tool) => toolParam(tool) as SentTool);
+  const sent = tools.map((tool) => toolParam(tool, CLAUDE_PROFILE) as SentTool);
   const strict = sent.filter((tool) => tool.strict === true);
   const strictFields = strict.flatMap((tool) => Object.values(tool.input_schema.properties));
   return {

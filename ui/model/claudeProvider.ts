@@ -16,6 +16,7 @@ import {
   type ToolSpec,
   type UserMessage,
 } from "./provider";
+import type { ProviderProfile } from "./providerProfile";
 import { NO_CALLS, type CallUsage, type TokenUse } from "./usage";
 
 type BetaMessage = Anthropic.Beta.BetaMessage;
@@ -24,14 +25,12 @@ type BetaCacheCreation = Anthropic.Beta.BetaCacheCreation;
 type BetaAttemptUsage = Anthropic.Beta.BetaMessageIterationUsage | Anthropic.Beta.BetaFallbackMessageIterationUsage;
 type BetaIterationUsage = NonNullable<Anthropic.Beta.BetaUsage["iterations"]>[number];
 
-const MODEL = "claude-opus-5-5";
-const MAX_TOKENS = 64_000;
-const FALLBACK_BETA = "server-side-fallback-2026-07-01";
 const MAX_BROKEN_INPUT_RETRIES_IN_A_ROW = 2;
 const PROMPT_CACHE: Anthropic.Beta.BetaCacheControlEphemeral = { type: "ephemeral", ttl: "1h" };
 
 export interface ClaudeProviderOptions {
   apiKey: string;
+  profile: ProviderProfile;
   fetch?: (url: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 }
 
@@ -106,13 +105,13 @@ const tokensOf = (usage: ReportedUsage): TokenUse => ({
 const isModelAttempt = (iteration: BetaIterationUsage): iteration is BetaAttemptUsage =>
   iteration.type === "message" || iteration.type === "fallback_message";
 
-function callsOf(message: BetaMessage): CallUsage[] {
+function callsOf(message: BetaMessage, askedModel: string): CallUsage[] {
   const attempts = (message.usage.iterations ?? []).filter(isModelAttempt);
   if (attempts.length === 0) return [{ model: message.model, tokens: tokensOf(message.usage) }];
-  return attempts.map((attempt) => ({ model: attempt.model ?? MODEL, tokens: tokensOf(attempt) }));
+  return attempts.map((attempt) => ({ model: attempt.model ?? askedModel, tokens: tokensOf(attempt) }));
 }
 
-function toTurn(message: BetaMessage, abandonedBefore: readonly CallUsage[]): ModelTurn {
+function toTurn(message: BetaMessage, askedModel: string, abandonedBefore: readonly CallUsage[]): ModelTurn {
   const spoken = spokenByTheModelThatFinished(message);
   return {
     text: spoken.flatMap((block) => (block.type === "text" ? [block.text] : [])).join(""),
@@ -120,7 +119,7 @@ function toTurn(message: BetaMessage, abandonedBefore: readonly CallUsage[]): Mo
       block.type === "tool_use" ? [{ id: block.id, name: block.name, input: block.input }] : [],
     ),
     stop: stopOf(message),
-    usage: [...abandonedBefore, ...callsOf(message)],
+    usage: [...abandonedBefore, ...callsOf(message, askedModel)],
     raw: message,
   };
 }
@@ -163,24 +162,24 @@ type StreamParams = Parameters<Anthropic["beta"]["messages"]["stream"]>[0];
 type MessageStream = ReturnType<Anthropic["beta"]["messages"]["stream"]>;
 type StreamEvent = Anthropic.Beta.BetaRawMessageStreamEvent;
 
-export const toolParam = (tool: ToolSpec): Anthropic.Beta.BetaToolUnion => ({
+export const toolParam = (tool: ToolSpec, profile: ProviderProfile): Anthropic.Beta.BetaToolUnion => ({
   name: tool.name,
   description: tool.description,
   input_schema: tool.inputSchema as Anthropic.Beta.BetaTool.InputSchema,
-  strict: tool.strict,
-  eager_input_streaming: true,
+  ...(profile.strictTools && { strict: tool.strict }),
+  ...(profile.eagerToolInput && { eager_input_streaming: true }),
 });
 
-const paramsOf = (request: ModelRequest): StreamParams => ({
-  model: MODEL,
-  max_tokens: MAX_TOKENS,
-  betas: [FALLBACK_BETA],
-  fallbacks: "default",
-  thinking: { type: "adaptive" },
-  output_config: { effort: "medium" },
-  cache_control: PROMPT_CACHE,
+export const paramsOf = (request: ModelRequest, profile: ProviderProfile): StreamParams => ({
+  model: profile.model,
+  max_tokens: profile.maxTokens,
+  ...(profile.betas.length > 0 && { betas: [...profile.betas] }),
+  ...(profile.fallbacks && { fallbacks: "default" as const }),
+  ...(profile.thinking && { thinking: { type: "adaptive" as const } }),
+  ...(profile.effort && { output_config: { effort: profile.effort } }),
+  ...(profile.promptCache && { cache_control: PROMPT_CACHE }),
   system: request.system,
-  tools: request.tools.map(toolParam),
+  tools: request.tools.map((tool) => toolParam(tool, profile)),
   messages: request.messages.map(toParam),
 });
 
@@ -206,22 +205,28 @@ const asksAgainAfter = (error: unknown, brokenInputs: number) =>
 
 type Attempt = { finished: BetaMessage } | { abandoned: readonly CallUsage[] };
 
-function callsSoFarOf(stream: MessageStream): readonly CallUsage[] {
+function callsSoFarOf(stream: MessageStream, askedModel: string): readonly CallUsage[] {
   const soFar = stream.currentMessage;
-  return soFar ? callsOf(soFar) : NO_CALLS;
+  return soFar ? callsOf(soFar, askedModel) : NO_CALLS;
 }
 
-async function* messageOrRestart(stream: MessageStream, brokenInputs: number, abandonedBefore: readonly CallUsage[]): AsyncGenerator<ModelEvent, Attempt> {
+async function* messageOrRestart(
+  stream: MessageStream,
+  askedModel: string,
+  brokenInputs: number,
+  abandonedBefore: readonly CallUsage[],
+): AsyncGenerator<ModelEvent, Attempt> {
   try {
     return { finished: yield* modelEventsOf(stream) };
   } catch (error) {
-    if (!asksAgainAfter(error, brokenInputs)) throw spendingOn(toModelError(error), [...abandonedBefore, ...callsSoFarOf(stream)]);
+    if (!asksAgainAfter(error, brokenInputs)) throw spendingOn(toModelError(error), [...abandonedBefore, ...callsSoFarOf(stream, askedModel)]);
     yield { type: "restart" };
-    return { abandoned: callsSoFarOf(stream) };
+    return { abandoned: callsSoFarOf(stream, askedModel) };
   }
 }
 
 export function createClaudeProvider(options: ClaudeProviderOptions): ModelProvider {
+  const { profile } = options;
   const client = new Anthropic({
     apiKey: options.apiKey,
     fetch: options.fetch,
@@ -231,13 +236,13 @@ export function createClaudeProvider(options: ClaudeProviderOptions): ModelProvi
   async function* streamTurn(request: ModelRequest, signal?: AbortSignal): AsyncIterable<ModelEvent> {
     let abandoned: readonly CallUsage[] = NO_CALLS;
     for (let brokenInputs = 0; ; brokenInputs += 1) {
-      const stream = client.beta.messages.stream(paramsOf(request), { signal });
-      const attempt = yield* messageOrRestart(stream, brokenInputs, abandoned);
+      const stream = client.beta.messages.stream(paramsOf(request, profile), { signal });
+      const attempt = yield* messageOrRestart(stream, profile.model, brokenInputs, abandoned);
       if ("abandoned" in attempt) {
         abandoned = [...abandoned, ...attempt.abandoned];
         continue;
       }
-      yield { type: "turn", turn: toTurn(attempt.finished, abandoned) };
+      yield { type: "turn", turn: toTurn(attempt.finished, profile.model, abandoned) };
       return;
     }
   }

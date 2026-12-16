@@ -111,6 +111,7 @@ import { ChatPanel, type AcceptedProposal, type ChatHandle } from "./chat/ChatPa
 import { acceptedStep, changedRows, isPickedAlready } from "./chat/entries";
 import { createClaudeProvider } from "./model/claudeProvider";
 import type { ModelProvider } from "./model/provider";
+import { CLAUDE_PROFILE } from "./model/providerProfile";
 import {
   copyOf,
   duplicateShift,
@@ -230,7 +231,7 @@ export interface AppProps {
   pictureDrawing?: PictureDrawing;
 }
 
-const claudeProvider = (apiKey: string) => createClaudeProvider({ apiKey });
+const claudeProvider = (apiKey: string) => createClaudeProvider({ apiKey, profile: CLAUDE_PROFILE });
 
 const STOPPED: TransportView = { playing: false, recording: false, countInBeat: null };
 

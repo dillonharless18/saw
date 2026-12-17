@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use crate::scale::NOTES_IN_AN_OCTAVE;
 use crate::{ClipId, Project, SYNTH_TRACK_NAME, TrackId};
@@ -263,18 +263,6 @@ impl Project {
         self.clips_placed([clip]).sound_of(clip)
     }
 
-    pub(crate) fn sounds_of_clips(&self) -> HashMap<ClipId, Sound> {
-        let mut sounds: HashMap<ClipId, Sound> = HashMap::new();
-        for (track, sound) in self.tracks().iter().filter_map(|track| Some((track, track.sound()?))) {
-            for placed in &track.placements {
-                sounds
-                    .entry(placed.clip)
-                    .and_modify(|held| *held = Sound::strictest_of([*held, sound].into_iter()))
-                    .or_insert(sound);
-            }
-        }
-        sounds
-    }
 }
 
 impl Sound {
@@ -385,10 +373,10 @@ mod tests {
         }
         clips.push(shared);
 
-        let at_once = p.sounds_of_clips();
+        let at_once = p.clips_placed(clips.iter().copied());
 
         for clip in clips {
-            assert_eq!(at_once.get(&clip).copied().unwrap_or_default(), p.sound_of_clip(clip), "clip {}", clip.0);
+            assert_eq!(at_once.sound_of(clip), p.sound_of_clip(clip), "clip {}", clip.0);
         }
     }
 

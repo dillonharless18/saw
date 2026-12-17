@@ -683,7 +683,7 @@ fn a_saved_bar_of_keys_beside_clicks_of_one_tick(clicks: u64) -> (Project, Track
 }
 
 #[test]
-fn many_notes_in_a_saved_project_of_many_clips_are_added_moved_and_quantised_without_stalling() {
+fn many_notes_in_a_saved_project_of_many_clips_are_added_moved_quantised_resized_undone_and_redone_without_stalling() {
     let (mut p, keys) = a_saved_bar_of_keys_beside_clicks_of_one_tick(200_000);
     let mut history = History::new();
     let adds = (0..20_000).map(|i| add_sixteenth(keys, C4, i % (BAR - SIXTEENTH))).collect();
@@ -695,15 +695,22 @@ fn many_notes_in_a_saved_project_of_many_clips_are_added_moved_and_quantised_wit
     let started = std::time::Instant::now();
     history.apply(&mut p, vec![Command::MoveNotes { notes: every.clone(), delta_ticks: 0, delta_pitch: 1 }]).unwrap();
     history.apply(&mut p, vec![Command::QuantiseNotes { notes: every.clone(), step_ticks: SIXTEENTH }]).unwrap();
+    history.apply(&mut p, vec![Command::ResizeNotes { notes: every.clone(), delta_ticks: -1 }]).unwrap();
     let editing_took = started.elapsed();
+    let edited = summary(&p);
     let started = std::time::Instant::now();
     while history.undo(&mut p).unwrap().is_some() {}
     let undoing_took = started.elapsed();
+    assert!(summary(&p).is_empty());
+    let started = std::time::Instant::now();
+    while history.redo(&mut p).unwrap().is_some() {}
+    let redoing_took = started.elapsed();
 
     assert_eq!(every.len(), 20_000);
-    assert!(summary(&p).is_empty());
+    assert_eq!(summary(&p), edited);
     let budget = std::time::Duration::from_secs(5);
-    assert!(adding_took < budget && editing_took < budget && undoing_took < budget, "adding {adding_took:?}, editing {editing_took:?}, undoing {undoing_took:?}");
+    let took = [adding_took, editing_took, undoing_took, redoing_took];
+    assert!(took.iter().all(|step| *step < budget), "adding, editing, undoing and redoing took {took:?}");
 }
 
 #[test]

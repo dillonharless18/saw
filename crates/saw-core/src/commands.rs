@@ -1130,7 +1130,7 @@ pub(crate) struct Resizing {
 #[derive(Debug)]
 pub(crate) struct ClipLookup {
     by_start: HashMap<TrackId, Option<SpansInOrder>>,
-    sounds: HashMap<ClipId, Sound>,
+    placed: ClipsPlaced,
 }
 
 impl ClipLookup {
@@ -1141,7 +1141,7 @@ impl ClipLookup {
         }
         ClipLookup {
             by_start,
-            sounds: project.sounds_of_clips(),
+            placed: project.clips_placed(project.clips.iter().map(|(id, _)| *id)),
         }
     }
 
@@ -1153,7 +1153,7 @@ impl ClipLookup {
     }
 
     fn sound_of(&self, clip: ClipId) -> Sound {
-        self.sounds.get(&clip).copied().unwrap_or_default()
+        self.placed.sound_of(clip)
     }
 }
 

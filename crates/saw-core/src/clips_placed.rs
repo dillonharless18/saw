@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 
 use crate::{ClipId, ClipPlacement, Sound, Track};
 
+#[derive(Debug)]
 pub(crate) struct ClipsPlaced {
     first: HashMap<ClipId, ClipPlacement>,
     sounds: HashMap<ClipId, Sound>,
@@ -13,9 +14,10 @@ impl ClipsPlaced {
         let mut first: HashMap<ClipId, ClipPlacement> = HashMap::with_capacity(wanted.len());
         let mut sounds: HashMap<ClipId, Sound> = HashMap::with_capacity(wanted.len());
         for track in tracks {
+            let sound = track.sound();
             for placed in track.placements.iter().filter(|placed| wanted.contains(&placed.clip)) {
                 first.entry(placed.clip).and_modify(|held| *held = earlier_of(*held, *placed)).or_insert(*placed);
-                if let Some(sound) = track.sound() {
+                if let Some(sound) = sound {
                     sounds.entry(placed.clip).and_modify(|held| *held = Sound::strictest_of([*held, sound].into_iter())).or_insert(sound);
                 }
             }
@@ -44,13 +46,14 @@ mod tests {
     const BAR: u64 = 3_840;
 
     #[test]
-    fn a_clip_is_found_at_its_earliest_placement_on_any_track_and_the_first_track_wins_a_tie() {
+    fn a_clip_is_found_at_its_earliest_placement_on_any_track_and_the_first_placed_wins_a_tie() {
         let mut p = Project::new(120.0, TimeSignature::new(4, 4));
         let clip = p.add_clip(Clip::midi(BAR, Vec::new()));
         let upper = p.add_track("Upper");
         let lower = p.add_track("Lower");
         p.place_clip(upper, clip, 3 * BAR);
         p.place(upper, ClipPlacement { offset_ticks: 1, ..ClipPlacement::at(clip, BAR) });
+        p.place(upper, ClipPlacement { offset_ticks: 3, ..ClipPlacement::at(clip, BAR) });
         p.place(lower, ClipPlacement { offset_ticks: 2, ..ClipPlacement::at(clip, BAR) });
         p.place_clip(lower, clip, 2 * BAR);
 

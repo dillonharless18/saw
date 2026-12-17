@@ -2,7 +2,7 @@ use crate::{BusId, Command, SoundSettings, StripKey, TrackId};
 use crate::Project;
 use crate::history::changes_nothing_at_all;
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum LiveSetting {
     Tempo { bpm: f64 },
     MasterVolume { percent: u8 },
@@ -13,8 +13,8 @@ pub enum LiveSetting {
 }
 
 impl LiveSetting {
-    pub(crate) fn command(self) -> Command {
-        match self {
+    pub(crate) fn command(&self) -> Command {
+        match *self {
             LiveSetting::Tempo { bpm } => Command::SetTempo { bpm },
             LiveSetting::MasterVolume { percent } => Command::SetMasterVolume { percent },
             LiveSetting::TrackPan { track, pan } => Command::SetTrackPan { track, pan },
@@ -24,12 +24,12 @@ impl LiveSetting {
         }
     }
 
-    fn moves_the_same_control_as(self, other: LiveSetting) -> bool {
+    fn moves_the_same_control_as(&self, other: &LiveSetting) -> bool {
         self.control() == other.control()
     }
 
-    fn control(self) -> Control {
-        match self {
+    fn control(&self) -> Control {
+        match *self {
             LiveSetting::Tempo { .. } => Control::Tempo,
             LiveSetting::MasterVolume { .. } => Control::MasterVolume,
             LiveSetting::TrackPan { track, .. } => Control::TrackPan(track),
@@ -68,7 +68,7 @@ impl Drag {
         Drag { now_at: setting, ..self }
     }
 
-    pub(crate) fn moves_the_same_control_as(&self, setting: LiveSetting) -> bool {
+    pub(crate) fn moves_the_same_control_as(&self, setting: &LiveSetting) -> bool {
         self.now_at.moves_the_same_control_as(setting)
     }
 

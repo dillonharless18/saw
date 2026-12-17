@@ -1756,7 +1756,7 @@ impl Session {
     }
 
     pub fn drag(&mut self, setting: LiveSetting) -> Result<(), CommandError> {
-        if !self.open_drag_moves_the_same_control_as(setting) {
+        if !self.open_drag_moves_the_same_control_as(&setting) {
             self.end_drag();
         }
         let back_to_start = apply_outside_history(&mut self.project, vec![setting.command()])?;
@@ -1767,7 +1767,7 @@ impl Session {
         Ok(())
     }
 
-    fn open_drag_moves_the_same_control_as(&self, setting: LiveSetting) -> bool {
+    fn open_drag_moves_the_same_control_as(&self, setting: &LiveSetting) -> bool {
         self.drag.as_ref().is_some_and(|open| open.moves_the_same_control_as(setting))
     }
 

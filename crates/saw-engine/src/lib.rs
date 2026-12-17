@@ -68,6 +68,8 @@ mod wav;
 mod when_heard;
 
 #[cfg(test)]
+mod a_seek_as_the_stop_fade_ends;
+#[cfg(test)]
 mod a_plugin_hears_the_controllers;
 #[cfg(test)]
 mod a_track_played_through_an_instrument;
@@ -1368,11 +1370,12 @@ impl AudioProcessor {
         let master_level = self.master_level_heard_past_the_master();
         self.frames_rendered += 1;
         self.strips.clear();
+        let was_silent = self.music_is_silent();
         self.advance_fade();
         let click = self.next_click();
         if self.music_is_silent() {
             self.take_the_instruments(false, frames_left);
-            self.rewind_when_silent();
+            self.rewind_when_silent(!was_silent);
             self.glide_the_mix();
         } else {
             self.fill_the_strips_from_the_sequence(frames_left);
@@ -2297,13 +2300,17 @@ impl AudioProcessor {
         self.position = next;
     }
 
-    fn rewind_when_silent(&mut self) {
+    fn rewind_when_silent(&mut self, just_gone_silent: bool) {
         let home = self.home();
-        if !self.playing && self.position != home {
+        if rewinds(self.playing, just_gone_silent, self.position == home) {
             self.place_at(home);
             self.reset_every_source();
         }
     }
+}
+
+fn rewinds(playing: bool, just_gone_silent: bool, at_home: bool) -> bool {
+    !playing && (just_gone_silent || !at_home)
 }
 
 fn played_by_the_sources(instruments: &[PlayedThrough], chains: &[Box<EffectChain>], track: u32) -> bool {
@@ -2391,6 +2398,16 @@ mod tests {
         assert_eq!(faded_towards(0.5, SILENT, 0.25), 0.25);
         assert_eq!(faded_towards(0.1, SILENT, 0.25), SILENT);
         assert_eq!(faded_towards(0.5, 0.5, 0.25), 0.5);
+    }
+
+    #[test]
+    fn a_silent_stopped_engine_rewinds_home_when_away_from_it_and_starts_afresh_as_the_music_goes_silent_even_at_home() {
+        assert!(rewinds(false, false, false));
+        assert!(rewinds(false, true, true));
+        assert!(rewinds(false, true, false));
+        assert!(!rewinds(false, false, true));
+        assert!(!rewinds(true, true, false));
+        assert!(!rewinds(true, false, false));
     }
 
     #[test]

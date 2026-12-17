@@ -685,26 +685,31 @@ fn part_written_on<'a>(written: &'a Variation, tracks: &[Track], track: &str) ->
     written.parts.iter().find(|part| track_name(tracks, part.track) == track)
 }
 
-fn write_summary(proposal: Option<&Proposal>, tracks: &[Track], write: &NotesWriteDto) -> Result<String, String> {
-    let proposal = proposal.ok_or("the write left no proposal open")?;
+fn write_summary(proposal: Option<&Proposal>, tracks: &[Track], write: &NotesWriteDto) -> String {
+    let Some(proposal) = proposal else {
+        return format!(
+            "Written for the track {}, but no proposal is open now, so there is no card to describe. The music has not changed.",
+            quoted_name(&write.track)
+        );
+    };
     let written = variation_written(proposal, write.variation_label());
     let what_the_user_has = what_the_user_has(written, proposal.variations.len());
-    let part = part_written_on(written, tracks, &write.track).ok_or("the write left no part for its track")?;
+    let part = part_written_on(written, tracks, &write.track);
     let with_others = with_other_tracks(written, tracks);
-    Ok(format!(
+    format!(
         "Proposed on the track {}: {} note(s) in place of the {} that start there now.{with_others} \
          {what_the_user_has} The music has not changed.{}",
         quoted_name(&write.track),
-        part.added.len(),
-        part.removed.len(),
+        part.map_or(0, |part| part.added.len()),
+        part.map_or(0, |part| part.removed.len()),
         on_the_card(written)
-    ))
+    )
 }
 
 fn notes_written(session: &mut Session, write: &NotesWriteDto) -> Result<String, String> {
     proposed_telling_what_was_set_aside(session, |session| {
         session.write_notes(write.as_write()).map_err(|e| e.to_string())?;
-        write_summary(session.proposal(), session.project().tracks(), write)
+        Ok(write_summary(session.proposal(), session.project().tracks(), write))
     })
 }
 
@@ -717,8 +722,20 @@ fn write_asked(state: &AppState, write: NotesWriteDto) -> Result<WriteResult, St
     claude_waits(state)?;
     let mut session = session_taken_now(&state.session)?;
     let summary = notes_written(&mut session, &write)?;
-    let session = play_session(state, session)?;
-    Ok(WriteResult::of(summary, &session))
+    match play_session(state, session) {
+        Ok(session) => Ok(WriteResult::of(summary, &session)),
+        Err(unplayed) => {
+            let told = with_the_play_problem(summary, &unplayed);
+            match session_taken_now(&state.session) {
+                Ok(session) => Ok(WriteResult::of(told, &session)),
+                Err(_) => Err(told),
+            }
+        }
+    }
+}
+
+fn with_the_play_problem(summary: String, problem: &str) -> String {
+    format!("{summary} The proposal was made, but the app could not load the project to play it: {problem}.")
 }
 
 #[derive(Serialize)]
@@ -2240,22 +2257,82 @@ mod tests {
     }
 
     #[test]
-    fn known_bug_12_a_write_summary_with_no_proposal_open_is_an_error_though_the_write_was_made() {
+    fn a_write_summary_with_no_proposal_open_still_says_the_notes_were_written() {
         let session = demo_session();
         assert_eq!(
             write_summary(session.proposal(), session.project().tracks(), &notes_write("Synth", 1, DEMO_BAR_1_REWRITE, None, None)),
-            Err("the write left no proposal open".to_string())
+            "Written for the track \"Synth\", but no proposal is open now, so there is no card to describe. The music has not changed."
         );
     }
 
     #[test]
-    fn known_bug_12_a_write_summary_with_no_part_for_the_written_track_is_an_error_though_the_write_was_made() {
+    fn a_write_summary_with_no_part_for_the_written_track_counts_no_notes_there() {
         let mut session = demo_session();
         rewrite_bar_1(&mut session);
-        assert_eq!(
-            write_summary(session.proposal(), session.project().tracks(), &notes_write("Bass", 1, DEMO_BAR_1_REWRITE, None, None)),
-            Err("the write left no part for its track".to_string())
+        assert!(
+            write_summary(session.proposal(), session.project().tracks(), &notes_write("Bass", 1, DEMO_BAR_1_REWRITE, None, None))
+                .starts_with("Proposed on the track \"Bass\": 0 note(s) in place of the 0 that start there now. The user sees the proposal"),
         );
+    }
+
+    #[test]
+    fn the_play_problem_follows_what_was_written() {
+        assert_eq!(
+            with_the_play_problem("Proposed on the track \"Synth\".".to_string(), "audio lock poisoned"),
+            "Proposed on the track \"Synth\". The proposal was made, but the app could not load the project to play it: audio lock poisoned."
+        );
+    }
+
+    mod writing_through_the_app {
+        use std::panic::{AssertUnwindSafe, catch_unwind};
+
+        use super::*;
+        use crate::testing::app_state_on_an_engine;
+
+        const RATE: u32 = 48_000;
+
+        fn synth_bar_1() -> NotesWriteDto {
+            notes_write("Synth", 1, DEMO_BAR_1_REWRITE, None, None)
+        }
+
+        fn poisoned<T>(mutex: &Mutex<T>) {
+            let _ = catch_unwind(AssertUnwindSafe(|| {
+                let _held = mutex.lock();
+                panic!("a crash elsewhere while holding the lock");
+            }));
+        }
+
+        #[test]
+        fn a_write_the_app_cannot_play_is_told_as_made_with_the_problem_and_the_proposal_shown() {
+            let (state, _processor) = app_state_on_an_engine(demo_session(), RATE);
+            let told = notes_written(&mut demo_session(), &synth_bar_1()).unwrap();
+            poisoned(&state.audio);
+
+            let result = page_json(write_asked(&state, synth_bar_1()).expect("a write that was made"));
+
+            assert_eq!(result["summary"], format!("{told} The proposal was made, but the app could not load the project to play it: audio lock poisoned."));
+            assert!(result["project"]["proposal"].is_object(), "{result}");
+        }
+
+        #[test]
+        fn a_write_the_app_plays_is_told_as_before() {
+            let (state, _processor) = app_state_on_an_engine(demo_session(), RATE);
+            let told = notes_written(&mut demo_session(), &synth_bar_1()).unwrap();
+
+            let result = page_json(write_asked(&state, synth_bar_1()).unwrap());
+
+            assert_eq!(result["summary"], told);
+        }
+
+        #[test]
+        fn a_refused_write_is_still_refused() {
+            let (state, _processor) = app_state_on_an_engine(demo_session(), RATE);
+
+            let answer = write_asked(&state, notes_write("Nowhere", 1, DEMO_BAR_1_REWRITE, None, None)).map(|_| ());
+
+            assert_eq!(answer, Err("there is no track named \"Nowhere\". Tracks: \"Synth\".".to_string()));
+            assert!(session_taken_now(&state.session).unwrap().proposal().is_none());
+        }
     }
 
     #[test]

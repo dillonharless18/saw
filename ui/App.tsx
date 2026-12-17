@@ -158,6 +158,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   const { leaving, cancelLeaving } = leavingNow;
   const exports = useExports({ bridge, latest, fileWork, notice, setNotice });
   const lyricStress = useLyricStress(whole, project);
+  const wholeNow = useCallback(() => latest.current.whole, []);
   const { plugins, pluginStopped, rescanPlugins, openPlugin, restartTrackPlugin, restartPlugin } = usePlugins({ bridge, setWhole, setNotice });
   const shownNotice = noticeShown(notice, soundStopped);
 
@@ -587,6 +588,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
             onPickAudio={files.pickAudioForClaude}
             onExportTrack={exports.exportTrackForClaude}
             onCheckLyricStress={lyricStress.check}
+            wholeNow={wholeNow}
             proposalInRoll={proposalInRoll}
             notesForWords={notesForWords}
           />

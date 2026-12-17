@@ -29,7 +29,7 @@ import { wordsOf, wordsSummary } from "../model/lyrics";
 import type { Checked } from "../model/toolRequests";
 import { ask, createInbox, userMessageOf, whenStopped, type ChatEvent, type Inbox } from "../model/chat";
 import type { ModelMessage, ModelProvider, Picture, UserMessage } from "../model/provider";
-import { claudeTools, rememberTool, type CheckLyricStress, type ExportTrack } from "../model/tools";
+import { claudeTools, rememberTool, type CheckLyricStress, type ExportTrack, type ProjectNow } from "../model/tools";
 import { ExportedCards } from "./ExportedCards";
 import {
   acceptedCardOf,
@@ -173,6 +173,7 @@ export interface ChatPanelProps {
   onPickAudio(): Promise<AudioPicked | null>;
   onExportTrack: ExportTrack;
   onCheckLyricStress: CheckLyricStress;
+  wholeNow: ProjectNow;
   recording: boolean;
   proposalInRoll: boolean;
   notesForWords: Checked<NotesForWords>;
@@ -212,6 +213,7 @@ export function ChatPanel({
   onPickAudio,
   onExportTrack,
   onCheckLyricStress,
+  wholeNow,
   recording,
   proposalInRoll,
   notesForWords,
@@ -288,6 +290,7 @@ export function ChatPanel({
   const pickAudio = useLatest(onPickAudio);
   const exportTrack = useLatest(onExportTrack);
   const checkLyricStress = useLatest(onCheckLyricStress);
+  const projectNow = useLatest(wholeNow);
   const openProposal = useLatest(proposal);
   const lyricsCards = useLyricsCards(lyrics, changeLyrics, bridge);
   const carded = useRef(new Set<number>());
@@ -341,6 +344,7 @@ export function ChatPanel({
       exportTrack: (name) => exportTrack.current(name),
       onExported: (exported) => hold((now) => ({ exported: [...now.exported, exported] })),
       checkLyricStress: (asked) => checkLyricStress.current(asked),
+      projectNow: () => projectNow.current(),
     });
   }, [bridge, scales, sounds, lyricsCards.addCard, lyricsCards.cards, lyricsCards.makeCurrent, questionCards.ask, readPicture]);
   const remember = useMemo(

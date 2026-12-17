@@ -1,0 +1,28 @@
+export type Pitch = number;
+export type PitchClass = number;
+
+export const OCTAVE = 12;
+const HIGHEST_PITCH = 127;
+
+const LETTERS: Readonly<Record<string, PitchClass>> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+const ACCIDENTALS: Readonly<Record<string, number>> = { "": 0, "#": 1, b: -1 };
+const NOTE_NAME = /^([A-G])(#|b|)(-?\d)$/;
+
+export const pitchClassOf = (pitch: Pitch): PitchClass => ((pitch % OCTAVE) + OCTAVE) % OCTAVE;
+
+export function letterClassOf(letter: string, accidental: string): PitchClass {
+  return pitchClassOf(LETTERS[letter] + ACCIDENTALS[accidental]);
+}
+
+export function pitchOf(name: string): Pitch | null {
+  const parts = NOTE_NAME.exec(name.trim());
+  if (!parts) return null;
+  const pitch = (Number(parts[3]) + 1) * OCTAVE + LETTERS[parts[1]] + ACCIDENTALS[parts[2]];
+  return pitch >= 0 && pitch <= HIGHEST_PITCH ? pitch : null;
+}
+
+export const pitchesOf = (names: string): Pitch[] =>
+  names
+    .split(/\s+/)
+    .filter((name) => name !== "")
+    .map((name) => pitchOf(name) ?? Number.NaN);

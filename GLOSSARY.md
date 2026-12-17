@@ -283,6 +283,10 @@ _Avoid_: sung note (a note heard in a hum), syllable event
 Matching words onto a melody's notes, a syllable to each, a run held with `-` or a long note shared, as a proposal (ADR 58): the lyrics card's button and Claude's `put_words_on_notes`.
 _Avoid_: align, auto-lyric
 
+**Voicing group**:
+Ted Greene's sorting of a four-note chord of four different notes by how its notes are spread, V-1 (close position) to V-14 (ADR 76). Claude's `voice_chords` gives each voicing's group, and its `style` can ask for one. A triad, with its root doubled, has none. The code calls it `VoicingGroup`.
+_Avoid_: drop voicing (drop-2 is one way to reach V-2), density
+
 **Preference**:
 One short fact about the user's taste that Claude remembers across projects, at most 200 characters, with the day it was added ("Likes swung drums"). Preferences are kept only while **Remember My Preferences** is on in Settings → Claude, which lists them to edit or delete; they live in `preferences.json` in SAW's own folder, never in a project, and with the switch on each message sends them to Claude (ADR 66). Claude proposes one with its `remember` tool (whose field is `fact`) as a **remember card**, a "Remember this?" card in the chat kept only if the user presses Accept. The code calls one a `Preference`.
 _Avoid_: memory, fact (except the tool's field), Preferences (for the Settings window)

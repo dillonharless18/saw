@@ -1708,6 +1708,7 @@ describe("every tool the model is offered", () => {
     exportTrack: async () => null,
     onExported: () => {},
     checkLyricStress: async () => "",
+    projectNow: () => null,
   });
 
   it("ends with the tool for proposals set aside", () => {

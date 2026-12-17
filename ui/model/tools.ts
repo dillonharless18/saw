@@ -16,6 +16,8 @@ import type { Picture } from "./provider";
 import { lyricsListed, lyricsMadeCurrent, lyricsVersionRead } from "./lyrics";
 import { stressCheckAsked, type StressCheckAsked } from "./lyricStressRun";
 import { LANGUAGES } from "./wordStress/port";
+import { barsAsked, STYLES, substitutionsTold, voiceChordsAsked, voicedWrite } from "./voicing/voiceChordsRun";
+import { INSTRUMENTS } from "./voicing/voicings";
 import { preferenceAsked, MOST_PREFERENCE_CHARACTERS } from "./preferences";
 import { FEWEST_CHOICES, MOST_CHOICES, MOST_QUESTIONS, questionsAsked, type Question } from "./questions";
 import {
@@ -1691,6 +1693,109 @@ export function checkLyricStressTool(check: CheckLyricStress): Tool {
   };
 }
 
+export type ProjectNow = () => ProjectView | null;
+
+function projectFrom(projectNow: ProjectNow): ProjectView {
+  const project = projectNow();
+  if (!project) throw new Error("No project is open.");
+  return project;
+}
+
+const TALK_ABOUT_VOICINGS =
+  "Explain the result in plain words: which notes hold over, which voice steps where, how close or open the chords sound. " +
+  "Name the method behind it (Ted Greene's voicing groups such as V-2, his chord families and substitutions) only when the " +
+  "user asks why or uses those words.";
+
+const barFields = (what: string) => ({
+  track: { type: "string", description: `The track ${what}, named exactly as listed.` },
+  start_bar: { type: "integer", description: "First bar, counted from 1, or 0 with end_bar 0 for the whole track." },
+  end_bar: { type: "integer", description: "Last bar, inclusive, or 0 with start_bar 0 for the whole track." },
+});
+
+export function voiceChordsTool(
+  bridge: Pick<Bridge, "writeNotes">,
+  projectNow: ProjectNow,
+  onProposed: (project: ProjectView) => void,
+  proposals: Proposals = NO_PROPOSALS,
+): Tool {
+  return {
+    spec: {
+      name: "voice_chords",
+      strict: false,
+      description:
+        "Propose new voicings for chords, each moving to the next by the smallest steps and holding the notes two chords share: " +
+        "the chords already on a track (three or more different notes struck together), or a chord list written onto it. " +
+        "Every four-note voicing is sorted into Ted Greene's voicing groups by how its notes are spread: V-1 is close position, " +
+        "V-2 and V-4 the common open voicings, higher numbers ever wider. Triads double their root; bigger chords leave out " +
+        "the 5th, then the root. Other notes in the bars (a melody, a bass line) stay as they are. Like write_notes it opens a " +
+        "proposal the user hears and accepts or rejects, joined to any proposal you made while answering this message; it " +
+        "never changes the project outright. The result lists each chord's notes, its group and, for guitar, its frets. " +
+        TALK_ABOUT_VOICINGS,
+      inputSchema: {
+        type: "object",
+        properties: {
+          ...barFields("whose chords are voiced, or that the chord list is written onto"),
+          chords: {
+            type: "string",
+            description:
+              '"" to voice the chords already on the track. Otherwise a chord list, one chord per line: bar.beat, the chord ' +
+              'symbol and its length in beats, for example "5.1 Dm7 4" then "6.1 G7 2". Symbols such as C, Am, G7, Cmaj7, ' +
+              "Dm9, F#m7b5, Bbdim7, G7#5, C6/9, C/E. Chords already on the track in those bars are replaced.",
+          },
+          instrument: {
+            type: "string",
+            enum: [...INSTRUMENTS],
+            description: "any: only the range limits the voicings (the usual choice). keyboard: two hands of an octave each. guitar: playable shapes in standard tuning.",
+          },
+          style: {
+            type: "string",
+            enum: [...STYLES],
+            description:
+              "smooth: whatever voicing moves least. close: close position (V-1). open: V-2 and V-4. wide: V-5 and wider. " +
+              "moving_line: smooth, and inside a major or minor triad held two beats or more one inner voice steps down by " +
+              "half steps (root, major 7th, 7th, 6th). V-1 to V-14: that group only, where the range allows.",
+          },
+          lowest: { type: "string", description: 'Lowest note allowed, such as C3, or "" for the instrument\'s usual range.' },
+          highest: { type: "string", description: 'Highest note allowed, such as G5, or "" for the instrument\'s usual range.' },
+          summary: summaryField("Say how the voicings change, in words the user knows."),
+        },
+        required: ["track", "start_bar", "end_bar", "chords", "instrument", "style", "lowest", "highest", "summary"],
+        additionalProperties: false,
+      },
+    },
+    async run(input) {
+      const { write, told } = requested(voicedWrite(projectFrom(projectNow), requested(voiceChordsAsked(input))));
+      const result = await fromCore(bridge.writeNotes({ ...write, into: joinedProposal(proposals, false) }));
+      onProposed(result.project);
+      return `${result.summary}\n${told}`;
+    },
+  };
+}
+
+export function suggestSubstitutionsTool(projectNow: ProjectNow): Tool {
+  return {
+    spec: {
+      name: "suggest_substitutions",
+      strict: false,
+      description:
+        "List the chords on a track in a range of bars and, for each, chords that could stand in for it, each with its reason: " +
+        "a richer chord of the same family, the dominant a flat fifth away, chords with the same notes heard from another root. " +
+        "It changes nothing. To try one, propose it with voice_chords and a chord list, so the user hears it and accepts or " +
+        "rejects it. " +
+        TALK_ABOUT_VOICINGS,
+      inputSchema: {
+        type: "object",
+        properties: barFields("whose chords are looked at"),
+        required: ["track", "start_bar", "end_bar"],
+        additionalProperties: false,
+      },
+    },
+    async run(input) {
+      return requested(substitutionsTold(projectFrom(projectNow), requested(barsAsked(input))));
+    },
+  };
+}
+
 export interface ToolWiring {
   bridge: Pick<
     Bridge,
@@ -1734,9 +1839,10 @@ export interface ToolWiring {
   exportTrack: ExportTrack;
   onExported: (exported: TrackExported) => void;
   checkLyricStress: CheckLyricStress;
+  projectNow: ProjectNow;
 }
 
-export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user" | "update_checklist" | "look_at_window" | "remember" | "export_track" | "restart_plugin" | "check_lyric_stress";
+export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user" | "update_checklist" | "look_at_window" | "remember" | "export_track" | "restart_plugin" | "check_lyric_stress" | "voice_chords" | "suggest_substitutions";
 
 export function claudeTools({
   bridge,
@@ -1762,6 +1868,7 @@ export function claudeTools({
   exportTrack,
   onExported,
   checkLyricStress,
+  projectNow,
 }: ToolWiring): Tool[] {
   return [
     readRegionTool(bridge),
@@ -1785,6 +1892,8 @@ export function claudeTools({
     exportTrackTool(exportTrack, onExported),
     restartPluginTool(bridge),
     checkLyricStressTool(checkLyricStress),
+    voiceChordsTool(bridge, projectNow, onProposed, proposals),
+    suggestSubstitutionsTool(projectNow),
     setAsideProposalsTool(bridge, onBroughtBack),
   ];
 }

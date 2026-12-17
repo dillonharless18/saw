@@ -1,14 +1,5 @@
 import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-import App from "./App";
-import { overviewBlocks } from "./pianoRoll/clipBlocks";
-import { openScene } from "./preview/openScene";
-import { previewProps } from "./preview/previewProps";
-import { sceneNamed, type Scene } from "./preview/scenes";
-import { renderLoaded } from "./testing/renderLoaded";
-import { useFixedRollSize } from "./testing/rollFixture";
-import { TrackMix } from "./trackMixControls";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 vi.mock("./trackMixControls", async (actualModule) => {
   const actual = await actualModule<typeof import("./trackMixControls")>();
@@ -20,24 +11,47 @@ vi.mock("./pianoRoll/clipBlocks", async (actualModule) => {
   return { ...actual, overviewBlocks: vi.fn(actual.overviewBlocks) };
 });
 
-beforeEach(useFixedRollSize);
+const freshlyLoaded = async () => {
+  vi.resetModules();
+  return {
+    App: (await import("./App")).default,
+    TrackMix: vi.mocked((await import("./trackMixControls")).TrackMix),
+    overviewBlocks: vi.mocked((await import("./pianoRoll/clipBlocks")).overviewBlocks),
+    openScene: (await import("./preview/openScene")).openScene,
+    previewProps: (await import("./preview/previewProps")).previewProps,
+    sceneNamed: (await import("./preview/scenes")).sceneNamed,
+    renderLoaded: (await import("./testing/renderLoaded")).renderLoaded,
+    useFixedRollSize: (await import("./testing/rollFixture")).useFixedRollSize,
+  };
+};
+
+let loaded: Awaited<ReturnType<typeof freshlyLoaded>>;
+
+beforeAll(async () => {
+  loaded = await freshlyLoaded();
+});
 afterEach(cleanup);
 
-const scene = sceneNamed("song-map") as Scene;
+const SCENE = "song-map";
 
-const trackHolding = (clipId: number) => scene.project.tracks.find((track) => track.clips.some((clip) => clip.id === clipId))?.name;
+const trackHolding = (clipId: number) => loaded.sceneNamed(SCENE)?.project.tracks.find((track) => track.clips.some((clip) => clip.id === clipId))?.name;
 
 const redrawn = () => ({
-  rows: new Set(vi.mocked(TrackMix).mock.calls.map(([props]) => props.track.name)),
-  lanes: new Set(vi.mocked(overviewBlocks).mock.calls.map(([clips]) => trackHolding(clips[0].id))),
+  rows: new Set(loaded.TrackMix.mock.calls.map(([props]) => props.track.name)),
+  lanes: new Set(loaded.overviewBlocks.mock.calls.map(([clips]) => trackHolding(clips[0].id))),
 });
 
 async function showSong() {
+  const { App, openScene, previewProps, sceneNamed, renderLoaded, useFixedRollSize, TrackMix, overviewBlocks } = loaded;
+  useFixedRollSize();
+  const scene = sceneNamed(SCENE);
+  if (scene === null) throw new Error(`no scene ${SCENE}`);
   const props = previewProps(scene);
   await renderLoaded(<App {...props} />);
   await openScene(scene, props.bridge);
-  vi.mocked(TrackMix).mockClear();
-  vi.mocked(overviewBlocks).mockClear();
+  expect(TrackMix).toHaveBeenCalled();
+  TrackMix.mockClear();
+  overviewBlocks.mockClear();
 }
 
 describe("a click on one track of a song", () => {

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { NoteView, ProjectView } from "../bridge";
 import { emptyProject, track } from "../testing/fakeBridge";
-import { checkLyricStress, stressCheckAsked, WHOLE_TRACK, type StressCheckAsked } from "./lyricStressRun";
+import { WHOLE_TRACK } from "./barRange";
+import { checkLyricStress, stressCheckAsked, type StressCheckAsked } from "./lyricStressRun";
 import { chainOf, known, UNKNOWN, type StressSource } from "./wordStress/port";
 import { spanishRules } from "./wordStress/spanish";
 

@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { pitchesOf } from "../../testing/chordsForTests";
 import type { NoteView, ProjectView } from "../../bridge";
 import { emptyProject, track } from "../../testing/fakeBridge";
-import { substitutionsTold, voiceChordsAsked, voicedWrite, WHOLE_TRACK, type VoiceChordsAsked } from "./voiceChordsRun";
+import { WHOLE_TRACK } from "../barRange";
+import { substitutionsTold, voiceChordsAsked, voicedWrite, type VoiceChordsAsked } from "./voiceChordsRun";
 
 const BEAT = emptyProject.ticksPerBeat;
 const BAR = emptyProject.ticksPerBar;

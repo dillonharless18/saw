@@ -1,5 +1,6 @@
-import type { NotesWrite, NoteView, ProjectView, TrackView } from "../../bridge";
+import type { NotesWrite, NoteView, ProjectView } from "../../bridge";
 import { lengthName, pitchName, positionText, positionTyped, type Meter } from "../../pianoRoll/noteText";
+import { barRangeAsked, barSpanIn, invalidInput, type BarRefusals, type Bars, type BarSpan } from "../barRange";
 import type { Checked } from "../toolRequests";
 import { chordName, chordNamed, chordOf, fourTones, type Chord } from "./chords";
 import { substitutionsFor, substitutionsText } from "./families";
@@ -8,7 +9,6 @@ import { firstVoicing, largestMove, movingLine, nextVoicing, type Choices } from
 import { DEFAULT_RANGES, fretsText, INSTRUMENTS, type Instrument, type Range, type Voicing } from "./voicings";
 import { groupName, type VoicingGroup } from "./vSystem";
 
-export const WHOLE_TRACK = 0;
 export const FROM_THE_TRACK = "";
 export const DEFAULT_PITCH = "";
 const GROUP_COUNT = 14;
@@ -24,12 +24,6 @@ const SHORTEST_LINE_BEATS = 2;
 const OPEN_GROUPS: ReadonlySet<VoicingGroup> = new Set([2, 4]);
 const FIRST_WIDE_GROUP = 5;
 
-export interface Bars {
-  track: string;
-  startBar: number;
-  endBar: number;
-}
-
 export interface VoiceChordsAsked extends Bars {
   chords: string;
   instrument: Instrument;
@@ -39,50 +33,28 @@ export interface VoiceChordsAsked extends Bars {
   summary: string;
 }
 
-const refused = (why: string) => ({ refusal: `INVALID_INPUT: ${why}` });
-
-const isBar = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= WHOLE_TRACK;
 const isOneOf = <T extends string>(choices: readonly T[], value: unknown): value is T => choices.some((choice) => choice === value);
 
-export function barsAsked(input: unknown): Checked<Bars> {
-  const { track, start_bar: startBar, end_bar: endBar } = (input ?? {}) as Record<string, unknown>;
-  if (typeof track !== "string" || track.trim() === "") return refused("track must name a track exactly as listed.");
-  if (!isBar(startBar) || !isBar(endBar)) return refused("start_bar and end_bar must be bars counted from 1, or both 0 for the whole track.");
-  if ((startBar === WHOLE_TRACK) !== (endBar === WHOLE_TRACK)) return refused("give both start_bar and end_bar, or 0 for both for the whole track.");
-  if (endBar < startBar) return refused("end_bar must not come before start_bar.");
-  return { request: { track, startBar, endBar } };
-}
+const VOICING_BAR_REFUSALS: BarRefusals = {
+  unnamedTrack: "track must name a track exactly as listed.",
+  onlyOneBar: "give both start_bar and end_bar, or 0 for both for the whole track.",
+};
+
+export const barsAsked = (input: unknown): Checked<Bars> => barRangeAsked(input, VOICING_BAR_REFUSALS);
 
 export function voiceChordsAsked(input: unknown): Checked<VoiceChordsAsked> {
   const bars = barsAsked(input);
   if ("refusal" in bars) return bars;
   const { chords, instrument, style, lowest, highest, summary } = (input ?? {}) as Record<string, unknown>;
-  if (typeof chords !== "string") return refused('chords must be a chord list, or "" to voice the chords already on the track.');
-  if (!isOneOf(INSTRUMENTS, instrument)) return refused(`instrument must be one of: ${INSTRUMENTS.join(", ")}.`);
-  if (!isOneOf(STYLES, style)) return refused(`style must be one of: ${STYLES.join(", ")}.`);
-  if (typeof lowest !== "string" || typeof highest !== "string") return refused('lowest and highest must be note names such as C3, or "" for the instrument\'s usual range.');
-  if (typeof summary !== "string" || summary.trim() === "") return refused("summary must say in plain words what the proposal changes.");
+  if (typeof chords !== "string") return invalidInput('chords must be a chord list, or "" to voice the chords already on the track.');
+  if (!isOneOf(INSTRUMENTS, instrument)) return invalidInput(`instrument must be one of: ${INSTRUMENTS.join(", ")}.`);
+  if (!isOneOf(STYLES, style)) return invalidInput(`style must be one of: ${STYLES.join(", ")}.`);
+  if (typeof lowest !== "string" || typeof highest !== "string") return invalidInput('lowest and highest must be note names such as C3, or "" for the instrument\'s usual range.');
+  if (typeof summary !== "string" || summary.trim() === "") return invalidInput("summary must say in plain words what the proposal changes.");
   return { request: { ...bars.request, chords, instrument, style, lowest, highest, summary } };
 }
 
 const meterOf = (project: ProjectView): Meter => ({ ticksPerBeat: project.ticksPerBeat, ticksPerBar: project.ticksPerBar });
-
-interface Span {
-  track: TrackView;
-  startBar: number;
-  endBar: number;
-  fromTick: number;
-  toTick: number;
-}
-
-export function spanOf(project: ProjectView, bars: Bars): Checked<Span> {
-  const track = project.tracks.find((each) => each.name === bars.track);
-  if (!track) return refused(`there is no track named ${bars.track}. Name a track exactly as listed.`);
-  if (bars.startBar > project.lengthBars) return refused(`the song has ${project.lengthBars} bars, so bar ${bars.startBar} is past its end.`);
-  const startBar = bars.startBar === WHOLE_TRACK ? 1 : bars.startBar;
-  const endBar = bars.startBar === WHOLE_TRACK ? project.lengthBars : Math.min(bars.endBar, project.lengthBars);
-  return { request: { track, startBar, endBar, fromTick: (startBar - 1) * project.ticksPerBar, toTick: endBar * project.ticksPerBar } };
-}
 
 export interface ChordEvent {
   startTick: number;
@@ -124,7 +96,7 @@ function heardAsChord(notes: NoteView[]): ChordEvent | null {
   };
 }
 
-export function chordsHeard(notes: readonly NoteView[], span: Pick<Span, "fromTick" | "toTick">): ChordEvent[] {
+export function chordsHeard(notes: readonly NoteView[], span: Pick<BarSpan, "fromTick" | "toTick">): ChordEvent[] {
   const struck = new Map<number, NoteView[]>();
   for (const note of notes) {
     if (note.startTick < span.fromTick || note.startTick >= span.toTick) continue;
@@ -140,20 +112,20 @@ export function chordsHeard(notes: readonly NoteView[], span: Pick<Span, "fromTi
 
 const LISTED_CHORD = /^(\S+)\s+(\S+)\s+(\d+(?:\.\d+)?)$/;
 
-function chordListed(line: string, project: ProjectView, span: Span): Checked<ChordEvent> {
+function chordListed(line: string, project: ProjectView, span: BarSpan): Checked<ChordEvent> {
   const parts = LISTED_CHORD.exec(line.trim());
-  if (!parts) return refused(`"${line.trim()}" isn't a chord line: write bar.beat, the chord and its length in beats, such as "5.1 Dm7 4".`);
+  if (!parts) return invalidInput(`"${line.trim()}" isn't a chord line: write bar.beat, the chord and its length in beats, such as "5.1 Dm7 4".`);
   const at = positionTyped(parts[1], meterOf(project), project.lengthTicks);
-  if ("refused" in at) return refused(`"${line.trim()}": ${at.refused}`);
-  if (at.tick < span.fromTick || at.tick >= span.toTick) return refused(`"${line.trim()}" starts outside bars ${span.startBar} to ${span.endBar}.`);
+  if ("refused" in at) return invalidInput(`"${line.trim()}": ${at.refused}`);
+  if (at.tick < span.fromTick || at.tick >= span.toTick) return invalidInput(`"${line.trim()}" starts outside bars ${span.startBar} to ${span.endBar}.`);
   const read = chordOf(parts[2]);
-  if ("refused" in read) return refused(read.refused);
+  if ("refused" in read) return invalidInput(read.refused);
   const durationTicks = Math.round(Number(parts[3]) * project.ticksPerBeat);
-  if (durationTicks <= 0) return refused(`"${line.trim()}" needs a length of more than 0 beats.`);
+  if (durationTicks <= 0) return invalidInput(`"${line.trim()}" needs a length of more than 0 beats.`);
   return { request: { startTick: at.tick, durationTicks, velocity: LISTED_VELOCITY, chord: read.chord, tones: fourTones(read.chord), played: null, notes: [] } };
 }
 
-export function chordsListed(text: string, project: ProjectView, span: Span): Checked<ChordEvent[]> {
+export function chordsListed(text: string, project: ProjectView, span: BarSpan): Checked<ChordEvent[]> {
   const events: ChordEvent[] = [];
   for (const line of text.split(/[\n;]/).filter((each) => each.trim() !== "")) {
     const listed = chordListed(line, project, span);
@@ -167,8 +139,8 @@ export function rangeAsked(asked: Pick<VoiceChordsAsked, "instrument" | "lowest"
   const usual = DEFAULT_RANGES[asked.instrument];
   const lowest = asked.lowest === DEFAULT_PITCH ? usual.lowest : pitchOf(asked.lowest);
   const highest = asked.highest === DEFAULT_PITCH ? usual.highest : pitchOf(asked.highest);
-  if (lowest === null || highest === null) return refused('lowest and highest must be note names such as C3 or F#5, or "".');
-  if (highest - lowest < OCTAVE) return refused("the range from lowest to highest must be at least an octave.");
+  if (lowest === null || highest === null) return invalidInput('lowest and highest must be note names such as C3 or F#5, or "".');
+  if (highest - lowest < OCTAVE) return invalidInput("the range from lowest to highest must be at least an octave.");
   return { request: { lowest, highest } };
 }
 
@@ -269,7 +241,7 @@ function replacedNotes(heard: readonly ChordEvent[], voiced: readonly Voiced[], 
   return new Set(heard.filter(fromTheTrack ? wasVoiced : underAListedChord).flatMap((event) => event.notes));
 }
 
-function keptLines(onTrack: readonly NoteView[], span: Span, replaced: ReadonlySet<NoteView>, meter: Meter): string[] {
+function keptLines(onTrack: readonly NoteView[], span: BarSpan, replaced: ReadonlySet<NoteView>, meter: Meter): string[] {
   return onTrack
     .filter((note) => note.startTick >= span.fromTick && note.startTick < span.toTick && !replaced.has(note))
     .map((note) => noteLine(note.startTick, note.pitch, note.durationTicks, note.velocity, meter, note.lyric));
@@ -282,7 +254,7 @@ function toldText(voiced: readonly Voiced[], where: string, asked: VoiceChordsAs
 }
 
 export function voicedWrite(project: ProjectView, asked: VoiceChordsAsked): Checked<VoicedWrite> {
-  const span = spanOf(project, asked);
+  const span = barSpanIn(project, asked);
   if ("refusal" in span) return span;
   const range = rangeAsked(asked);
   if ("refusal" in range) return range;
@@ -293,7 +265,7 @@ export function voicedWrite(project: ProjectView, asked: VoiceChordsAsked): Chec
   const events = fromTheTrack ? { request: heard } : chordsListed(asked.chords, project, span.request);
   if ("refusal" in events) return events;
   const where = `${track.name}, bars ${startBar} to ${endBar}`;
-  if (events.request.length === 0) return refused(`there are no chords (three or more different notes struck together) on ${where}. Give a chord list instead.`);
+  if (events.request.length === 0) return invalidInput(`there are no chords (three or more different notes struck together) on ${where}. Give a chord list instead.`);
   const choices: Choices = { instrument: asked.instrument, range: range.request, fits: fitsStyle(asked.style) };
   const voiced = voiceEvents(events.request, choices, asked.style, project.ticksPerBeat);
   const meter = meterOf(project);
@@ -310,7 +282,7 @@ export function voicedWrite(project: ProjectView, asked: VoiceChordsAsked): Chec
 const MOST_CHORDS_SUGGESTED = 24;
 
 export function substitutionsTold(project: ProjectView, bars: Bars): Checked<string> {
-  const span = spanOf(project, bars);
+  const span = barSpanIn(project, bars);
   if ("refusal" in span) return span;
   const { track, startBar, endBar } = span.request;
   const heard = chordsHeard(project.notes.filter((note) => note.trackId === track.id), span.request);

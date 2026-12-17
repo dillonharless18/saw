@@ -30,7 +30,7 @@ impl ReverbSetting {
     pub const AS_ADDED: ReverbSetting = ReverbSetting { size: 0.5, mix: 0.4 };
 
     pub fn from_state(state: &[u8]) -> ReverbSetting {
-        let fraction = |at: usize, at_rest: f32| state.get(at).copied().filter(|&value| value <= MOST).map_or(at_rest, |value| f32::from(value) / f32::from(MOST));
+        let fraction = |at: usize, without_state: f32| state.get(at).copied().filter(|&value| value <= MOST).map_or(without_state, |value| f32::from(value) / f32::from(MOST));
         ReverbSetting { size: fraction(0, ReverbSetting::WITHOUT_STATE.size), mix: fraction(1, ReverbSetting::WITHOUT_STATE.mix) }
     }
 

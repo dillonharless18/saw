@@ -1,6 +1,7 @@
 use saw_core::{Arrangement, Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, Lyric, MissingAudio, Note, NoteId, NoteRef, Output, PADS, Pad, PaneWidths, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, SOUNDS, Session, Sound, StripKey, TimeSignature, TimelineNote, ToolbarItem, Track, TrackColour, TrackHeads, TrackId, TrackSetting, Variation, Which, WhySetAside};
 use serde::{Deserialize, Serialize};
 
+use crate::built_in_effects::as_added;
 use crate::effect_helpers::{effects_of, switches_of};
 use crate::{editions, sound_called, sound_settings_page, waveforms};
 
@@ -1100,7 +1101,7 @@ impl TryFrom<CommandDto> for Command {
                 track: TrackId(track_id),
                 instrument: plugin_id.map(|id| saw_core::PluginRef { id, state: Vec::new() }),
             },
-            CommandDto::AddEffect { of, plugin_id } => Command::AddEffect { strip: of.into(), effect: crate::built_in_effects::as_added(plugin_id) },
+            CommandDto::AddEffect { of, plugin_id } => Command::AddEffect { strip: of.into(), effect: as_added(plugin_id) },
             CommandDto::RemoveEffect { of, place } => Command::RemoveEffect { strip: of.into(), place },
             CommandDto::MoveEffect { of, place, onto, to_place } => {
                 if (of == StripDto::Master) != (onto == StripDto::Master) {

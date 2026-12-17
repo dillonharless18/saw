@@ -3,6 +3,8 @@ use serde::de::IgnoredAny;
 
 use crate::quoted_name;
 
+pub(crate) const THE_OLD_REVERB_IS_GONE: &str = "SAW no longer has a reverb of its own";
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StripSending {
     Track,
@@ -59,7 +61,7 @@ impl ReverbLeftBehind {
         (!self.sent.is_empty()).then(|| {
             let sent: Vec<String> = self.sent.iter().map(SentToTheReverb::in_words).collect();
             format!(
-                "SAW no longer has a reverb of its own, so this project plays drier than it did. What sent to it: {}. \
+                "{THE_OLD_REVERB_IS_GONE}, so this project plays drier than it did. What sent to it: {}. \
                  To hear reverb again, put a reverb plugin on a bus and send these to that bus.",
                 sent.join(", ")
             )

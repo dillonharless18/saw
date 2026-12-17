@@ -1,5 +1,5 @@
 use saw_core::{Automated, ClickSound, Clip, Command, CurveEdit, Note, Pad, Project, Sound, SoundSettings, StripKey, TimeSignature, TrackId};
-use saw_engine::{AudioProcessor, AudioRegion, Bus, BusId, Effect, HeardLater, KeyEvent, LiveKeys, MasterLevel, Metronome, Moment, OutputTimestamp, SampleBuffer, ScaledAndRaised, Sequence, SinePerNote, Stereo, create_engine, voice_ring};
+use saw_engine::{AudioProcessor, AudioRegion, Bus, BusId, Effect, HeardLater, KeyEvent, LiveKeys, MasterLevel, Metronome, Moment, OutputTimestamp, SampleBuffer, Reverb, ScaledAndRaised, Sequence, SinePerNote, Stereo, create_engine, voice_ring};
 
 use crate::counting;
 
@@ -144,6 +144,35 @@ fn the_audio_thread_neither_allocates_nor_frees_while_effects_run_through_play_l
 
     handle.stop();
     assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");
+}
+
+fn saws_reverb() -> Vec<Box<dyn Effect>> {
+    vec![Box::new(Reverb::from_state(SAMPLE_RATE, &[]))]
+}
+
+#[test]
+fn the_audio_thread_neither_allocates_nor_frees_running_saws_reverb_through_play_load_seek_stop_and_its_ring_out() {
+    let p = synth_bass_and_drums();
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    let mut buffer = a_block();
+    for track in p.tracks() {
+        handle.put_effects_on(track.id, saws_reverb());
+    }
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "taken in");
+
+    handle.load(sequence_of(&p));
+    handle.play();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "play");
+
+    handle.load(sequence_of(&p));
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "load");
+
+    handle.seek(A_SECOND_IN);
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "seek");
+
+    handle.stop();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "ringing out after stop");
 }
 
 #[test]

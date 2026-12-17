@@ -24,6 +24,7 @@ mod recorded_takes;
 mod render;
 mod sample_buffers;
 mod samples;
+mod saws_reverb;
 mod sends;
 mod sound_settings;
 mod stereo;

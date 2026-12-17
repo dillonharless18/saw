@@ -13,7 +13,7 @@ import { useEditorAnswers } from "./app/useEditorAnswers";
 import { useEditResults } from "./app/useEditResults";
 import { useEngineFeeds } from "./app/useEngineFeeds";
 import { useExports } from "./app/useExports";
-import { useLyricStress } from "./app/useLyricStress";
+import { useChecks } from "./app/useChecks";
 import { useFileMenu } from "./app/useFileMenu";
 import { useFileWork } from "./app/useFileWork";
 import { useLyricEditing } from "./app/useLyricEditing";
@@ -159,7 +159,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   useFocusKeptUnder(covered);
   const { leaving, cancelLeaving } = leavingNow;
   const exports = useExports({ bridge, latest, fileWork, notice, setNotice });
-  const lyricStress = useLyricStress(whole, project);
+  const checks = useChecks(whole, project);
   const wholeNow = useCallback(() => latest.current.whole, []);
   const { plugins, pluginStopped, rescanPlugins, openPlugin, restartTrackPlugin, restartPlugin } = usePlugins({ bridge, setWhole, setNotice });
   const shownNotice = noticeShown(notice, soundStopped);
@@ -517,7 +517,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
                   key={projectsOpened}
                   project={shown.onRoll}
                   behind={shown.behind}
-                  marked={lyricStress.marked}
+                  marked={checks.marked}
                   live={liveNotes}
                   clips={shown.clips}
                   pads={shown.pads}
@@ -589,7 +589,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
             onReject={rejectProposal}
             onHear={hear}
             onPickVariation={pickVariation}
-            fromTheApp={{ pickAudio: files.pickAudioForClaude, exportTrack: exports.exportTrackForClaude, checkLyricStress: lyricStress.check, projectNow: wholeNow }}
+            fromTheApp={{ pickAudio: files.pickAudioForClaude, exportTrack: exports.exportTrackForClaude, checkLyricStress: checks.checkLyricStress, projectNow: wholeNow }}
             proposalInRoll={proposalInRoll}
             notesForWords={notesForWords}
             lens={whole?.lens ?? null}

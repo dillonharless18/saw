@@ -1,6 +1,7 @@
 use tauri::menu::{IsMenuItem, Menu, MenuItemKind, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Wry};
 
+pub(crate) const APP_MENU_TITLE: &str = "SAW";
 pub(crate) const VIEW_MENU_TITLE: &str = "View";
 pub(crate) const VIEW_MENU_POSITION_AFTER_EDIT: usize = 3;
 
@@ -10,6 +11,10 @@ fn titled(item: &MenuItemKind<Wry>, title: &str) -> bool {
 
 pub(crate) fn submenu_titled(menu: &Menu<Wry>, title: &str) -> tauri::Result<Option<Submenu<Wry>>> {
     Ok(menu.items()?.into_iter().find(|item| titled(item, title)).and_then(|item| item.as_submenu().cloned()))
+}
+
+pub(crate) fn app_submenu(menu: &Menu<Wry>) -> tauri::Result<Option<Submenu<Wry>>> {
+    Ok(menu.items()?.into_iter().next().and_then(|item| item.as_submenu().cloned()))
 }
 
 pub(crate) fn position_after(menu: &Menu<Wry>, title: &str, otherwise: usize) -> tauri::Result<usize> {
@@ -48,4 +53,16 @@ pub(crate) fn prepend_to_view_menu(app: &AppHandle, menu: &Menu<Wry>, item: &dyn
 
 pub(crate) fn view_menu(app: &AppHandle) -> Option<Submenu<Wry>> {
     submenu_titled(&app.menu()?, VIEW_MENU_TITLE).ok()?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_app_menu_is_titled_with_the_apps_name() {
+        let config: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+
+        assert_eq!(config["productName"], serde_json::json!(APP_MENU_TITLE));
+    }
 }

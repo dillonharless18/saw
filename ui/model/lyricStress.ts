@@ -237,30 +237,43 @@ export interface StressCheckInput {
   meter: Meter;
 }
 
+type Verdict =
+  | { readonly kind: "shared" }
+  | { readonly kind: "unknown" }
+  | { readonly kind: "notLinedUp"; readonly told: string }
+  | { readonly kind: "judged"; readonly stresses: readonly Stress[] };
+
+function verdictOn(word: SungWord, answer: StressAnswer | undefined): Verdict {
+  if (word.syllables.some((syllable) => syllable.shared)) return { kind: "shared" };
+  if (!isKnown(answer)) return { kind: "unknown" };
+  const stresses = stressesSung(word, answer.stresses);
+  if (!stresses) return { kind: "notLinedUp", told: `${word.key} (${answer.stresses.length} syllables on ${word.syllables.length} notes)` };
+  return { kind: "judged", stresses };
+}
+
+function tallied(check: StressCheck, word: SungWord, verdict: Verdict): void {
+  if (verdict.kind === "shared") {
+    check.shared++;
+    return;
+  }
+  check.words++;
+  if (verdict.kind === "unknown" && !check.unknown.includes(word.key)) check.unknown.push(word.key);
+  if (verdict.kind === "notLinedUp") check.notLinedUp.push(verdict.told);
+}
+
+function sungAs(word: SungWord, verdict: Verdict): SungStress[] {
+  if (verdict.kind !== "judged") return word.syllables.map((syllable) => ({ syllable, stress: null, judged: null }));
+  const judgedWord = { word, stresses: verdict.stresses };
+  return word.syllables.map((syllable, place) => ({ syllable, stress: verdict.stresses[place], judged: judgedWord }));
+}
+
 function judged(words: readonly SungWord[], answers: ReadonlyMap<string, StressAnswer>): { check: StressCheck; sung: SungStress[] } {
   const check: StressCheck = { findings: [], unknown: [], notLinedUp: [], shared: 0, words: 0 };
   const sung: SungStress[] = [];
-  const unjudged = (word: SungWord) => word.syllables.forEach((syllable) => sung.push({ syllable, stress: null, judged: null }));
   for (const word of words) {
-    if (word.syllables.some((syllable) => syllable.shared)) {
-      check.shared++;
-      unjudged(word);
-      continue;
-    }
-    check.words++;
-    const answer = answers.get(word.key);
-    const stresses = isKnown(answer) ? stressesSung(word, answer.stresses) : null;
-    if (!isKnown(answer)) {
-      if (!check.unknown.includes(word.key)) check.unknown.push(word.key);
-    } else if (!stresses) {
-      check.notLinedUp.push(`${word.key} (${answer.stresses.length} syllables on ${word.syllables.length} notes)`);
-    }
-    if (!stresses) {
-      unjudged(word);
-      continue;
-    }
-    const judgedWord = { word, stresses };
-    word.syllables.forEach((syllable, place) => sung.push({ syllable, stress: stresses[place], judged: judgedWord }));
+    const verdict = verdictOn(word, answers.get(word.key));
+    tallied(check, word, verdict);
+    sung.push(...sungAs(word, verdict));
   }
   return { check, sung };
 }

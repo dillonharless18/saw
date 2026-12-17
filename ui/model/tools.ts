@@ -1895,7 +1895,7 @@ export function rewriteChordsTool(
 }
 
 const NUMBER_MARKS =
-  "Each number is a bar, counted from the key's tonic: 6m minor, b7 a root outside the key, 4/1 a bass, 2m7 any chord " +
+  "Each number, or each bracket, is a bar; numbers count from the key's tonic: 6m minor, b7 a root outside the key, 4/1 a bass, 2m7 any chord " +
   "quality. (1 4) shares a bar evenly, (1... 4.) counts its beats with dots, ^4 is pushed an eighth note early, <1> is a " +
   "diamond (struck and held), NC no chord. A minor key counts from its own tonic (in Am, C is b3); name the relative major " +
   "to count from it.";

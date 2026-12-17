@@ -1,12 +1,14 @@
 import type { Chord } from "./chords";
 import { pitchClassOf, spreadOf, type Pitch, type PitchClass } from "./pitches";
-import { voicingKey, voicingsOf, type Instrument, type Range, type Voicing } from "./voicings";
+import { DEFAULT_RANGES, voicingKey, voicingsOf, type Instrument, type Range, type Voicing } from "./voicings";
 
 export interface Choices {
   instrument: Instrument;
   range: Range;
   fits: (voicing: Voicing) => boolean;
 }
+
+export const ANY_VOICING: Choices = { instrument: "any", range: DEFAULT_RANGES.any, fits: () => true };
 
 export interface ChordToVoice {
   tones: readonly PitchClass[];
@@ -76,3 +78,6 @@ export function movingLine(pitches: readonly Pitch[], chord: Chord): Pitch[][] {
   }
   return steps;
 }
+
+export const voicingAfter = (previous: readonly Pitch[] | null, chord: ChordToVoice, choices: Choices): Voicing | null =>
+  previous ? nextVoicing(previous, chord, choices) : firstVoicing(chord, choices, null);

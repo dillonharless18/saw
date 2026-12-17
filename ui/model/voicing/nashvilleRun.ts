@@ -1,5 +1,5 @@
 import type { NotesWrite, NoteView, ProjectView } from "../../bridge";
-import { pitchName, positionText, type Meter } from "../../pianoRoll/noteText";
+import { pitchName, positionText, TICKS_PER_QUARTER, type Meter } from "../../pianoRoll/noteText";
 import { barSpanIn, type Bars, type TrackBars } from "../barRange";
 import { invalidInput, type Checked } from "../toolRequests";
 import { chordName, fourTones, rootName, type Chord } from "./chords";
@@ -7,13 +7,11 @@ import { isKeyAsked, KEY_REFUSAL, keyOf } from "./keys";
 import { chartNamed, fromNumbers, toNumbers, type Chart, type ChartBar, type Charted, type Sounding } from "./nashville";
 import type { Pitch } from "./pitches";
 import { barsAsked, capped, chordsHeard, eventName, keptLines, meterOf, noteLine, type ChordEvent } from "./voiceChordsRun";
-import { firstVoicing, nextVoicing, type Choices } from "./voiceLead";
-import { DEFAULT_RANGES } from "./voicings";
+import { ANY_VOICING, voicingAfter } from "./voiceLead";
 
 const WRITTEN_VELOCITY = 80;
 const MOST_UNNAMED_TOLD = 24;
 const MOST_BARS_ON_THE_CARD = 16;
-const CHOICES: Choices = { instrument: "any", range: DEFAULT_RANGES.any, fits: () => true };
 
 export interface ChartAsked extends Bars {
   key: string;
@@ -44,8 +42,11 @@ export function fromNumbersAsked(input: unknown): Checked<FromNumbersAsked> {
 }
 
 const beatsPerBarOf = (meter: Meter) => Math.round(meter.ticksPerBar / meter.ticksPerBeat);
-const halfBeatOf = (meter: Meter) => meter.ticksPerBeat / 2;
+const EIGHTH = TICKS_PER_QUARTER / 2;
+const ON_THE_BEAT = TICKS_PER_QUARTER / 8;
+const pushOf = (meter: Meter) => Math.min(EIGHTH, meter.ticksPerBeat);
 const barLineAfter = (tick: number, meter: Meter) => Math.ceil(tick / meter.ticksPerBar) * meter.ticksPerBar;
+const beatAfter = (tick: number, meter: Meter) => Math.ceil(tick / meter.ticksPerBeat) * meter.ticksPerBeat;
 
 interface Ruling {
   event: ChordEvent;
@@ -55,10 +56,16 @@ interface Ruling {
 }
 
 function startOf(event: ChordEvent, meter: Meter): { from: number; push: boolean } {
-  const barLine = barLineAfter(event.startTick, meter);
-  const early = barLine - event.startTick;
-  if (early > 0 && early <= halfBeatOf(meter) && event.startTick + event.durationTicks > barLine) return { from: barLine, push: true };
-  return { from: Math.round(event.startTick / meter.ticksPerBeat) * meter.ticksPerBeat, push: false };
+  const start = event.startTick;
+  const heldOver = (tick: number) => start + event.durationTicks > tick;
+  const pushedOnto = (tick: number) => tick - start > ON_THE_BEAT && tick - start <= pushOf(meter) && heldOver(tick);
+  const barLine = barLineAfter(start, meter);
+  if (pushedOnto(barLine)) return { from: barLine, push: true };
+  const nearest = Math.round(start / meter.ticksPerBeat) * meter.ticksPerBeat;
+  if (Math.abs(start - nearest) <= ON_THE_BEAT) return { from: nearest, push: false };
+  const beat = beatAfter(start, meter);
+  if (pushedOnto(beat)) return { from: beat, push: true };
+  return { from: beat - meter.ticksPerBeat, push: false };
 }
 
 function rulings(heard: readonly ChordEvent[], meter: Meter): Ruling[] {
@@ -70,16 +77,25 @@ function rulings(heard: readonly ChordEvent[], meter: Meter): Ruling[] {
   });
 }
 
-const soundingOf = (event: ChordEvent): Sounding => (event.chord ? { chord: event.chord } : { unnamed: eventName(event) });
+const FROM_THE_START = 0;
+
+function rulingsIn(onTrack: readonly NoteView[], span: Pick<TrackBars, "fromTick" | "toTick">, meter: Meter): Ruling[] {
+  return rulings(chordsHeard(onTrack, { fromTick: FROM_THE_START, toTick: span.toTick }), meter).filter(
+    (each) => each.until > each.from && each.until > span.fromTick && each.from < span.toTick,
+  );
+}
+
+const soundingOfEvent = (event: ChordEvent): Sounding => (event.chord ? { chord: event.chord } : { unnamed: eventName(event) });
 const sameSounding = (one: Sounding, other: Sounding) =>
   "chord" in one && "chord" in other ? chordName(one.chord) === chordName(other.chord) : "noChord" in one ? "noChord" in other : "unnamed" in one && "unnamed" in other && one.unnamed === other.unnamed;
 
 function barOf(barStart: number, ruled: readonly Ruling[], meter: Meter): ChartBar {
   const slots: Charted[] = [];
+  const latestFirst = [...ruled].reverse();
   for (let beat = 0; beat < beatsPerBarOf(meter); beat += 1) {
     const tick = barStart + beat * meter.ticksPerBeat;
-    const ruling = [...ruled].reverse().find((each) => each.from <= tick && tick < each.until);
-    const sounding: Sounding = ruling ? soundingOf(ruling.event) : { noChord: true };
+    const ruling = latestFirst.find((each) => each.from <= tick && tick < each.until);
+    const sounding: Sounding = ruling ? soundingOfEvent(ruling.event) : { noChord: true };
     const push = ruling !== undefined && ruling.push && ruling.from === tick;
     const last = slots.at(-1);
     if (last && !push && sameSounding(last.sounding, sounding)) slots[slots.length - 1] = { ...last, beats: last.beats + 1 };
@@ -88,9 +104,8 @@ function barOf(barStart: number, ruled: readonly Ruling[], meter: Meter): ChartB
   return slots;
 }
 
-export function chartOfTrack(onTrack: readonly NoteView[], span: Pick<TrackBars, "fromTick" | "toTick">, meter: Meter): { chart: Chart; heard: ChordEvent[] } {
-  const heard = chordsHeard(onTrack, { fromTick: span.fromTick - halfBeatOf(meter), toTick: span.toTick });
-  const ruled = rulings(heard, meter).filter((each) => each.from >= span.fromTick);
+function chartOfTrack(onTrack: readonly NoteView[], span: Pick<TrackBars, "fromTick" | "toTick">, meter: Meter): { chart: Chart; heard: ChordEvent[] } {
+  const ruled = rulingsIn(onTrack, span, meter).map((each) => (each.from < span.fromTick ? { ...each, from: span.fromTick, push: false } : each));
   const chart: ChartBar[] = [];
   for (let barStart = span.fromTick; barStart < span.toTick; barStart += meter.ticksPerBar) chart.push(barOf(barStart, ruled, meter));
   return { chart, heard: ruled.map((each) => each.event) };
@@ -125,28 +140,26 @@ interface Strike {
   chord: Chord;
 }
 
-function strikesOf(chart: Chart, fromTick: number, meter: Meter): { strikes: Strike[]; pushIntoTheStart: boolean } {
+function strikesOf(chart: Chart, fromTick: number, earliest: number, meter: Meter): Strike[] {
   const strikes: Strike[] = [];
   let tick = fromTick;
-  let pushIntoTheStart = false;
   for (const slot of chart.flat()) {
     const durationTicks = slot.beats * meter.ticksPerBeat;
-    if (slot.push && tick === fromTick) pushIntoTheStart = true;
-    const early = slot.push && tick > fromTick ? halfBeatOf(meter) : 0;
+    const early = slot.push && tick - pushOf(meter) >= earliest ? pushOf(meter) : 0;
     const before = strikes.at(-1);
     if (early > 0 && before && before.startTick + before.durationTicks === tick) before.durationTicks -= early;
     if ("chord" in slot.sounding) strikes.push({ startTick: tick - early, durationTicks: durationTicks + early, chord: slot.sounding.chord });
     tick += durationTicks;
   }
-  return { strikes, pushIntoTheStart };
+  return strikes;
 }
 
 function voicedLines(strikes: readonly Strike[], before: Pitch[] | null, meter: Meter): string[] | null {
   let previous = before;
   const lines: string[] = [];
   for (const strike of strikes) {
-    const toVoice = { tones: fourTones(strike.chord), bass: strike.chord.bass };
-    const voicing = previous ? nextVoicing(previous, toVoice, CHOICES) : firstVoicing(toVoice, CHOICES, null);
+    const toVoice = { tones: fourTones(strike.chord), bass: strike.chord.bass ?? strike.chord.root };
+    const voicing = voicingAfter(previous, toVoice, ANY_VOICING);
     if (!voicing) return null;
     previous = voicing.pitches;
     lines.push(...voicing.pitches.map((pitch) => noteLine(strike.startTick, pitch, strike.durationTicks, WRITTEN_VELOCITY, meter)));
@@ -155,11 +168,45 @@ function voicedLines(strikes: readonly Strike[], before: Pitch[] | null, meter: 
 }
 
 const chordBefore = (onTrack: readonly NoteView[], fromTick: number, meter: Meter): Pitch[] | null =>
-  chordsHeard(onTrack, { fromTick: Math.max(0, fromTick - meter.ticksPerBar), toTick: fromTick }).at(-1)?.played ?? null;
+  chordsHeard(onTrack, { fromTick: Math.max(FROM_THE_START, fromTick - meter.ticksPerBar), toTick: fromTick }).at(-1)?.played ?? null;
 
 function cardLine(chart: Chart): string {
   const shown = chartNamed(chart.slice(0, MOST_BARS_ON_THE_CARD)).replace(/\n/g, " ");
   return chart.length > MOST_BARS_ON_THE_CARD ? `${shown} …` : shown;
+}
+
+interface Edges {
+  writeFrom: number;
+  cutAt: number;
+  removed: ChordEvent[];
+  cut: ChordEvent[];
+  pushedOut: ChordEvent[];
+  pushIntoTheStart: boolean;
+}
+
+function edgesOf(onTrack: readonly NoteView[], span: TrackBars, chart: Chart, meter: Meter): Edges {
+  const pushIntoTheStart = chart[0][0].push;
+  const canPushEarly = pushIntoTheStart && span.fromTick > FROM_THE_START;
+  const cutAt = canPushEarly ? span.fromTick - pushOf(meter) : span.fromTick;
+  const before = chordsHeard(onTrack, { fromTick: FROM_THE_START, toTick: span.fromTick });
+  const pushedIn = before.filter((event) => startOf(event, meter).from >= span.fromTick);
+  const cut = before.filter((event) => !pushedIn.includes(event) && event.startTick + event.durationTicks > cutAt);
+  const inSpan = chordsHeard(onTrack, span);
+  const pushedOut = inSpan.filter((event) => startOf(event, meter).from >= span.toTick);
+  const removed = [...pushedIn, ...inSpan.filter((event) => !pushedOut.includes(event))];
+  const earliest = Math.min(cutAt, ...[...pushedIn, ...cut].map((event) => event.startTick));
+  const writeFrom = Math.floor(earliest / meter.ticksPerBar) * meter.ticksPerBar;
+  return { writeFrom, cutAt, removed, cut, pushedOut, pushIntoTheStart: pushIntoTheStart && !canPushEarly };
+}
+
+const cutLines = (events: readonly ChordEvent[], cutAt: number, meter: Meter) =>
+  events.flatMap((event) =>
+    event.notes.filter((note) => note.startTick < cutAt).map((note) => noteLine(note.startTick, note.pitch, Math.min(note.durationTicks, cutAt - note.startTick), note.velocity, meter, note.lyric)),
+  );
+
+function endedBeforePushes(strikes: Strike[], pushedOut: readonly ChordEvent[], toTick: number): Strike[] {
+  const firstPushed = Math.min(toTick, ...pushedOut.map((event) => event.startTick));
+  return strikes.map((strike) => (strike.startTick + strike.durationTicks > firstPushed ? { ...strike, durationTicks: firstPushed - strike.startTick } : strike));
 }
 
 export interface NumbersWritten {
@@ -181,15 +228,18 @@ export function numbersWrite(project: ProjectView, asked: FromNumbersAsked): Che
   if ("refusal" in span) return span;
   const { track } = span.request;
   const onTrack = project.notes.filter((note) => note.trackId === track.id);
-  const { strikes, pushIntoTheStart } = strikesOf(read.chart, span.request.fromTick, meter);
+  const edges = edgesOf(onTrack, span.request, read.chart, meter);
+  const strikes = endedBeforePushes(strikesOf(read.chart, span.request.fromTick, edges.cutAt, meter), edges.pushedOut, span.request.toTick);
   const lines = voicedLines(strikes, chordBefore(onTrack, span.request.fromTick, meter), meter);
-  if (!lines) return invalidInput(`no voicing of the chords fits from ${pitchName(CHOICES.range.lowest)} to ${pitchName(CHOICES.range.highest)}.`);
-  const replaced = new Set(chordsHeard(onTrack, span.request).flatMap((event) => event.notes));
+  if (!lines) return invalidInput(`no voicing of the chords fits from ${pitchName(ANY_VOICING.range.lowest)} to ${pitchName(ANY_VOICING.range.highest)}.`);
+  const replaced = new Set([...edges.removed, ...edges.cut].flatMap((event) => event.notes));
+  const writeSpan = { ...span.request, fromTick: edges.writeFrom, startBar: edges.writeFrom / meter.ticksPerBar + 1 };
+  const kept = keptLines(onTrack, writeSpan, replaced, meter);
   const summary = `From numbers in ${rootName(key.request.tonic)}: ${cardLine(read.chart)}`;
-  const pushNote = pushIntoTheStart ? [`The push into bar ${asked.startBar} is written on its bar line: start the chart a bar earlier to hear it early.`] : [];
+  const pushNote = edges.pushIntoTheStart ? [`The push into bar ${asked.startBar} is written on its bar line: start the chart a bar earlier to hear it early.`] : [];
   return {
     request: {
-      write: { track: track.name, startBar: asked.startBar, endBar, notes: [...keptLines(onTrack, span.request, replaced, meter), ...lines].join("\n"), variation: null, summary },
+      write: { track: track.name, startBar: writeSpan.startBar, endBar, notes: [...kept, ...cutLines(edges.cut, edges.cutAt, meter), ...lines].join("\n"), variation: null, summary },
       told: [`Proposed on ${track.name}, bars ${asked.startBar} to ${endBar}:`, chartNamed(read.chart), ...pushNote].join("\n"),
     },
   };

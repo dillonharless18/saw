@@ -9,7 +9,7 @@ export function pitchName(pitch: number): string {
   return `${NOTE_NAMES[pitch % 12]}${Math.floor(pitch / 12) - 1}`;
 }
 
-const TICKS_PER_QUARTER = 960;
+export const TICKS_PER_QUARTER = 960;
 const TICKS_PER_WHOLE = TICKS_PER_QUARTER * 4;
 const NOTE_VALUES = [1, 2, 4, 8, 16, 32, 64];
 

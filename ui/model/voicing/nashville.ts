@@ -13,8 +13,8 @@ export interface Charted {
 export type ChartBar = readonly Charted[];
 export type Chart = readonly ChartBar[];
 
-export type NumberRead = { chord: Chord } | { refused: string };
-export type ChartRead = { chart: Chart } | { refused: string };
+type NumberRead = { chord: Chord } | { refused: string };
+type ChartRead = { chart: Chart } | { refused: string };
 
 const DEGREE_NAMES = ["1", "b2", "2", "b3", "3", "4", "#4", "5", "b6", "6", "b7", "7"];
 const MAJOR_SCALE = [0, 2, 4, 5, 7, 9, 11];
@@ -50,9 +50,9 @@ export function chordOfNumber(text: string, tonic: PitchClass): NumberRead {
 
 const soundingText = (sounding: Sounding, name: (chord: Chord) => string) => ("chord" in sounding ? name(sounding.chord) : "noChord" in sounding ? NO_CHORD : UNNAMED);
 
-function slotText(slot: Charted, name: (chord: Chord) => string, beats: string): string {
+function slotText(slot: Charted, name: (chord: Chord) => string, dots: string): string {
   const shown = soundingText(slot.sounding, name);
-  return `${slot.push ? PUSH : ""}${slot.diamond ? `<${shown}>` : shown}${beats}`;
+  return `${slot.push ? PUSH : ""}${slot.diamond ? `<${shown}>` : shown}${dots}`;
 }
 
 function barText(bar: ChartBar, name: (chord: Chord) => string): string {
@@ -80,7 +80,7 @@ interface SlotRead {
 
 type Read<T> = { read: T } | { refused: string };
 
-function soundingOf(text: string, tonic: PitchClass): Read<Sounding> {
+function soundingOfText(text: string, tonic: PitchClass): Read<Sounding> {
   if (text === NO_CHORD) return { read: { noChord: true } };
   const found = chordOfNumber(text, tonic);
   return "refused" in found ? found : { read: { chord: found.chord } };
@@ -89,7 +89,7 @@ function soundingOf(text: string, tonic: PitchClass): Read<Sounding> {
 function slotOf(token: string, tonic: PitchClass): Read<SlotRead> {
   const parts = SLOT.exec(token);
   if (!parts || parts[2].length !== parts[4].length) return { refused: `"${token}" isn't a chart mark: a diamond is <1>, a push ^4` };
-  const sounding = soundingOf(parts[3], tonic);
+  const sounding = soundingOfText(parts[3], tonic);
   if ("refused" in sounding) return sounding;
   return { read: { slot: { sounding: sounding.read, push: parts[1] === PUSH, diamond: parts[2] !== "" }, dots: parts[5].length } };
 }

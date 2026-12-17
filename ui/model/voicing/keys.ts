@@ -3,7 +3,7 @@ import { invalidInput, type Checked } from "../toolRequests";
 import { letterClassOf, pitchClassOf } from "./pitches";
 import { MAJOR_THIRD, MINOR_THIRD, type Key } from "./rewrites";
 
-export const PROJECT_KEY = "";
+const PROJECT_KEY = "";
 const KEY_NAME = /^([A-G])(#|b|)(m?)$/;
 
 export const isKeyAsked = (key: unknown): key is string => typeof key === "string" && (key === PROJECT_KEY || KEY_NAME.test(key.trim()));
@@ -17,6 +17,8 @@ export function keyOf(project: ProjectView, asked: string): Checked<Key> {
     const has = (interval: number) => pitchClasses.includes(pitchClassOf(root + interval));
     return { request: { tonic: root, minor: has(MINOR_THIRD) && !has(MAJOR_THIRD) } };
   }
-  const [, letter, accidental, minor] = KEY_NAME.exec(asked)!;
+  const named = KEY_NAME.exec(asked.trim());
+  if (!named) return invalidInput(KEY_REFUSAL);
+  const [, letter, accidental, minor] = named;
   return { request: { tonic: letterClassOf(letter, accidental), minor: minor === "m" } };
 }

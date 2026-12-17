@@ -7,8 +7,7 @@ import { isKeyAsked, KEY_REFUSAL, keyOf } from "./keys";
 import type { Pitch } from "./pitches";
 import { barryHarrisUnder, coltraneChanges, diminishedUnder, negativeHarmony, sixthOf, sixthOfKey, stepDownInto, tritoneSub, type Key, type Rewrite } from "./rewrites";
 import { barsAsked, capped, chordsHeard, eventName, keptLines, meterOf, noteLine, type ChordEvent } from "./voiceChordsRun";
-import { firstVoicing, nextVoicing, type Choices } from "./voiceLead";
-import { DEFAULT_RANGES } from "./voicings";
+import { ANY_VOICING, voicingAfter } from "./voiceLead";
 
 export const METHODS = ["tritone_sub", "negative_harmony", "coltrane_changes", "barry_harris_chords", "barry_harris_melody"] as const;
 export type Method = (typeof METHODS)[number];
@@ -142,7 +141,6 @@ function stepsOf(planned: Planned, pitches: Pitch[], velocity: number, meter: Me
   );
 }
 
-const CHOICES: Choices = { instrument: "any", range: DEFAULT_RANGES.any, fits: () => true };
 
 function voicedSteps(heard: readonly ChordEvent[], changes: readonly Change[], meter: Meter): Step[] | null {
   const changeOf = new Map(changes.map((change) => [change.from[0], change]));
@@ -156,7 +154,7 @@ function voicedSteps(heard: readonly ChordEvent[], changes: readonly Change[], m
     }
     for (const planned of change.to) {
       const toVoice = { tones: fourTones(planned.chord), bass: planned.chord.bass };
-      const voicing = previous ? nextVoicing(previous, toVoice, CHOICES) : firstVoicing(toVoice, CHOICES, null);
+      const voicing = voicingAfter(previous, toVoice, ANY_VOICING);
       if (!voicing) return null;
       previous = voicing.pitches;
       steps.push(...stepsOf(planned, voicing.pitches, change.from[0].velocity, meter));
@@ -212,7 +210,7 @@ function chordsWritten(method: Exclude<Method, "barry_harris_melody">, project: 
   const leftLines = left.map((each) => leftLine(each, meter));
   if (changes.length === 0) return { request: { unchanged: leftLines } };
   const steps = voicedSteps(heard, changes, meter);
-  if (!steps) return invalidInput(`no voicing of the new chords fits from ${pitchName(CHOICES.range.lowest)} to ${pitchName(CHOICES.range.highest)}.`);
+  if (!steps) return invalidInput(`no voicing of the new chords fits from ${pitchName(ANY_VOICING.range.lowest)} to ${pitchName(ANY_VOICING.range.highest)}.`);
   return {
     request: {
       written: {

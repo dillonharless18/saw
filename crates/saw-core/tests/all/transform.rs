@@ -696,10 +696,10 @@ fn every_refusal_of_a_change_that_is_no_change_is_worded_exactly() {
 }
 
 #[test]
-fn known_bug_15_too_many_notes_says_nothing_was_proposed_twice() {
+fn too_many_notes_says_nothing_was_proposed_once() {
     assert_eq!(
         words(TransformError::TooManyNotes { gained: 24_900, max: 20_000 }),
-        "nothing was proposed: nothing was proposed: a proposal adds at most 20000 notes more than it takes away, and this \
+        "nothing was proposed: a proposal adds at most 20000 notes more than it takes away, and this \
          one would add 24900. Propose fewer bars, or fewer copies, at a time."
     );
 }

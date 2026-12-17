@@ -31,7 +31,7 @@ use crate::notation::{AN_AUDIO_TRACK, SettingsInWords, bars, bars_long, beat_nam
 use crate::{
     AUDIO_WORD, Automated, CardedCurveEdit, Curve, CurveAsked, PointAsked, Changed, ClipId, ClipPlacement, CurveAskRefusal, CurveSetting, Cycling, CountInSwitch, Metronome, Picks, Command, CommandError, History, Key, MAX_BARS, MAX_COUNTER, NoNotesOnAudio, Note, NoteRef, NotesError, Pan, Project, RegionError, RepeatsHeard, SOUNDS, Sound,
     REST_VOLUME, TimeSignature, TimelineNote, Track, TrackId, TrackKind,
-    TrackSetting, Transform, TransformError, TransformTarget, track_name,
+    TrackSetting, Transform, TransformError, TransformTarget, track_name, transform::NOTHING_PROPOSED,
 };
 
 pub const MAX_VARIATIONS: usize = 9;
@@ -437,7 +437,7 @@ fn no_longer_applies_words(not_proposed: NotProposed) -> String {
 
 pub(crate) fn too_many_notes_words(gained: usize, max: usize) -> String {
     format!(
-        "nothing was proposed: a proposal adds at most {max} notes more than it takes away, and this one would add {gained}. \
+        "a proposal adds at most {max} notes more than it takes away, and this one would add {gained}. \
          Propose fewer bars, or fewer copies, at a time."
     )
 }
@@ -630,7 +630,7 @@ impl fmt::Display for WriteError {
                  variation label. To add to it, write with variation null. To offer variations in its place, start \
                  again: label every write, the first of them with extend false as the first write of your answer."
             ),
-            WriteError::TooManyNotes { gained, max } => f.write_str(&too_many_notes_words(*gained, *max)),
+            WriteError::TooManyNotes { gained, max } => write!(f, "{NOTHING_PROPOSED}{}", too_many_notes_words(*gained, *max)),
             WriteError::TooManyVariations { max } => write!(
                 f,
                 "nothing was written: the proposal already has {max} variations, the most it can hold. \

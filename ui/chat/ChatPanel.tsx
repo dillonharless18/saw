@@ -349,6 +349,10 @@ export function ChatPanel({
     );
   }
 
+  function setupFor(provider: ModelProvider, remembering: Remembering) {
+    return { provider, tools: offersRemember(remembering) ? [...tools, remember] : tools, system: systemFor(remembering) };
+  }
+
   const answering = pending !== null;
   const reportBusy = useLatest(onBusy);
   useLayoutEffect(function tellTheAppWhileAnswering() {
@@ -520,8 +524,7 @@ export function ChatPanel({
       await Promise.race([whenLoaded(), whenStopped(signal)]);
       const told = await bridge.chatContext(selectedAsked.current, showing);
       const context = questionContext({ told, grid: gridLabel(grid), inView, lyrics: lyricsCards.cards(), tracksSelected });
-      const remembering = await rememberingNow();
-      const setup = { provider, tools: offersRemember(remembering) ? [...tools, remember] : tools, system: systemFor(remembering) };
+      const setup = setupFor(provider, await rememberingNow());
       const history = await historyWithTheEarlierConversation(provider, signal);
       const result = await ask(setup, history, { text: withContext(context, forModel(question)), pictures }, onEvent, signal, inbox);
       modelHistory.current = result.history;

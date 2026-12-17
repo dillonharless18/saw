@@ -15,6 +15,7 @@ import { checklistAsked, checklistTold, MOST_CHECKLIST_STEPS, STEP_STATES, type 
 import type { Picture } from "./provider";
 import { lyricsListed, lyricsMadeCurrent, lyricsVersionRead } from "./lyrics";
 import { stressCheckAsked, type StressCheckAsked } from "./lyricStressRun";
+import { MIX_TARGETS, mixCheckAsked } from "./mixCheck";
 import { LANGUAGES } from "./wordStress/port";
 import { METHODS, rewriteAsked, rewrittenWrite } from "./voicing/rewriteChordsRun";
 import { barsAsked, STYLES, substitutionsTold, voiceChordsAsked, voicedWrite } from "./voicing/voiceChordsRun";
@@ -1694,6 +1695,45 @@ export function checkLyricStressTool(check: CheckLyricStress): Tool {
   };
 }
 
+export function checkMixTool(bridge: Pick<Bridge, "checkMix">): Tool {
+  return {
+    spec: {
+      name: "check_mix",
+      strict: false,
+      description:
+        "Measure the mix in some bars, since you cannot hear it, and check it: SAW renders the mix and each heard track alone " +
+        "and measures them. It finds two tracks strong in the same octave band at the same time (they mask each other, such as " +
+        "bass and kick around 63 Hz), the mix too loud or too quiet for the target (more than 1 LU off, integrated loudness in " +
+        "LUFS as ITU BS.1770 and EBU R 128 measure it), and its true peak over a -1 dBTP ceiling. The result gives each finding " +
+        "with its numbers and where it starts, then the mix's and each track's numbers: integrated and loudest 3-second " +
+        "loudness, true peak, crest factor, and the band a track is strongest in. Muted tracks are left out. It takes a few " +
+        "seconds and plays nothing; playback goes on. It changes nothing in the project. Explain the findings in plain words " +
+        "with the numbers; name the method behind one only when the user asks why. To fix one, propose it with mix_track or " +
+        "change_track (a track's level, pan or an EQ effect) as the user would; never claim to have heard the mix.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          start_bar: { type: "integer", description: "First bar to check, counted from 1, or 0 with end_bar 0 for the whole song." },
+          end_bar: { type: "integer", description: "Last bar to check, inclusive, or 0 with start_bar 0 for the whole song." },
+          target: {
+            type: "string",
+            enum: [...MIX_TARGETS],
+            description:
+              "The level to check against. streaming: -14 LUFS, as streaming services play back (the usual choice for a song). " +
+              "broadcast: EBU R 128's -23 LUFS. k20, k14, k12: Bob Katz's K-System levels, read as -20, -14 and -12 LUFS " +
+              "(k20 for film and classical, k14 for pop and rock, k12 for broadcast).",
+          },
+        },
+        required: ["start_bar", "end_bar", "target"],
+        additionalProperties: false,
+      },
+    },
+    async run(input) {
+      return fromCore(bridge.checkMix(requested(mixCheckAsked(input))));
+    },
+  };
+}
+
 export type ProjectNow = () => ProjectView | null;
 
 function projectFrom(projectNow: ProjectNow): ProjectView {
@@ -1870,6 +1910,7 @@ export interface ToolWiring {
     | "claudeMayChange"
     | "pickVariationNamed"
     | "restartPluginNamed"
+    | "checkMix"
     | "toolRequest"
   >;
   scales: readonly ScaleInfo[];
@@ -1899,7 +1940,7 @@ export interface ToolWiring {
 
 export type FromTheApp = Pick<ToolWiring, "pickAudio" | "exportTrack" | "checkLyricStress" | "projectNow">;
 
-export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user" | "update_checklist" | "look_at_window" | "remember" | "export_track" | "restart_plugin" | "check_lyric_stress" | "voice_chords" | "suggest_substitutions" | "rewrite_chords";
+export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user" | "update_checklist" | "look_at_window" | "remember" | "export_track" | "restart_plugin" | "check_lyric_stress" | "voice_chords" | "suggest_substitutions" | "rewrite_chords" | "check_mix";
 
 export function claudeTools({
   bridge,
@@ -1952,6 +1993,7 @@ export function claudeTools({
     voiceChordsTool(bridge, projectNow, onProposed, proposals),
     suggestSubstitutionsTool(projectNow),
     rewriteChordsTool(bridge, projectNow, onProposed, proposals),
+    checkMixTool(bridge),
     setAsideProposalsTool(bridge, onBroughtBack),
   ];
 }

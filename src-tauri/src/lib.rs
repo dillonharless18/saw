@@ -26,6 +26,7 @@ mod track_heads;
 mod pane_widths;
 mod song_map_height;
 mod track_menu;
+mod mix_checking;
 mod mix_undo;
 mod preferences;
 mod summaries_made;
@@ -854,6 +855,7 @@ pub fn run() {
             exporting::show_in_finder,
             track_export::export_track,
             track_export::export_track_named,
+            mix_checking::check_mix,
             files::open_saved_project,
             importing::pick_audio,
             importing::import_audio,

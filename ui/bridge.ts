@@ -3,6 +3,7 @@ import { listen } from "@tauri-apps/api/event";
 import type { Brain } from "./model/brain";
 import type { ChatOnReopen } from "./model/chatOnReopen";
 import type { Checklist } from "./model/checklist";
+import type { MixCheckAsked } from "./model/mixCheck";
 import type { Picture } from "./model/provider";
 import type { ClickSound } from "./settings/click";
 import type { PaneWidths } from "./paneSizes";
@@ -858,6 +859,7 @@ export interface Bridge {
   onPluginStopped(callback: (stopped: PluginStopped) => void): Unsubscribe;
   restartPlugin(of: EffectStrip): Promise<void>;
   restartPluginNamed(track: string): Promise<string>;
+  checkMix(asked: MixCheckAsked): Promise<string>;
   openPluginWindow(trackId: TrackId): Promise<void>;
   openEffectWindow(of: EffectStrip, place: number): Promise<void>;
   settleBeforeLeaving(): Promise<ProjectView>;
@@ -1141,6 +1143,7 @@ export const tauriBridge: Bridge = {
   onPluginStopped: (callback) => subscribe<PluginStopped>("plugin-stopped", callback),
   restartPlugin: (of) => invoke<void>("restart_plugin", { of }),
   restartPluginNamed: (track) => invoke<string>("restart_plugin_named", { track }),
+  checkMix: ({ startBar, endBar, target }) => invoke<string>("check_mix", { startBar, endBar, target }),
   openPluginWindow: (trackId) => invoke<void>("open_plugin_window", { track: trackId }),
   openEffectWindow: (of, place) => invoke<void>("open_effect_window", { of, place }),
   settleBeforeLeaving: () => invoke<ProjectView>("settle_before_leaving"),

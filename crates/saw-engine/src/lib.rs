@@ -8,7 +8,9 @@ pub use saw_core::{Cycling, Metronome};
 use saw_core::{Automated, ClickSound, FrameClock, GlideTime, Pad, Project, Sound, SoundSettings, TimeSignature, TimelineNote, TrackId};
 
 mod audio_clips;
+mod bands;
 mod beatbox;
+mod biquad;
 mod buses;
 mod by_tick;
 mod callback;
@@ -29,11 +31,13 @@ mod instrument;
 mod keyboard;
 mod limiter;
 mod live;
+mod loudness;
 mod master;
 mod meters;
 mod metronome;
 mod mic;
 mod midi;
+mod mix_check;
 mod offline;
 mod owed;
 pub mod output;
@@ -104,9 +108,12 @@ pub use heartbeat::STALLED_AFTER;
 pub use hum::{Heard, SungNote, hear, hear_analysed_at, hear_latest};
 pub use instrument::{AT_THE_RUNS_START, Instrument, MOST_FRAMES_A_BLOCK, NoteEvent, SinePerNote};
 pub use keyboard::{FakeKeyboard, InputId, KeptOpen, KeyboardInput, Keyboards, KeysHeard, KeysRouted, KeysShowing, Listed, LiveEvent, MidiInputs, Port, play_keys};
+pub use bands::{BandLevels, frames_a_window};
 pub use live::LiveKeys;
+pub use loudness::Loudness;
 pub use meters::{BusLevel, MasterLevel, TrackLevel};
 pub use mic::DefaultMic;
+pub use mix_check::{Finding, MixMeasured, Target, TrackMeasured, findings, mix_check_words};
 pub use midi::{Control, KeyEvent, MidiEvent, MidiReader, Pedal};
 pub use offline::{
     PlayingThrough, RENDER_SAMPLE_RATE, Render, most_frames_a_stem_runs, render_offline, render_stem,

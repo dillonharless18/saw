@@ -1,8 +1,9 @@
-const STARTERS: [(&str, &str, &[&str]); 4] = [
+const STARTERS: [(&str, &str, &[&str]); 5] = [
     ("lib.rs", include_str!("lib.rs"), &["apply_command", "apply_commands", "duplicate_track", "undo", "redo", "undo_step"]),
     ("tools.rs", include_str!("tools.rs"), &["change_track"]),
     ("plugin_tracks.rs", include_str!("plugin_tracks.rs"), &["restart_plugin"]),
     ("files.rs", include_str!("files.rs"), &["open_saved_project", "reopen_last_project"]),
+    ("mix_checking.rs", include_str!("mix_checking.rs"), &["check_mix"]),
 ];
 
 fn declares(line: &str, command: &str) -> bool {

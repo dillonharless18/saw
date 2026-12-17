@@ -102,6 +102,7 @@ import { MOST_SENT, NOTHING_SENT } from "../sendAmount";
 import { AUDIO, playsOneNoteAtATime } from "../bridge";
 import SOUND_DEFAULTS from "./soundDefaults.json";
 import type { ToolName } from "../model/toolRequests";
+import type { MixCheckAsked } from "../model/mixCheck";
 import { copyOf, duplicateShift, pasteAt } from "../pianoRoll/editing";
 import { pitchName, positionText, positionTyped, type Meter } from "../pianoRoll/noteText";
 import { withTrackAt } from "../trackOrder";
@@ -2404,6 +2405,12 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async restartPluginNamed(track: string): Promise<string> {
       fake.restartPluginNamedCalls.push(track);
       return fake.restartPluginTold;
+    },
+    checkMixCalls: [] as MixCheckAsked[],
+    mixChecked: "Masking around 63 Hz (45 Hz–89 Hz): “Bass” (−18.0 dB) and “Kick” (−19.5 dB) are both strong there at once for 3.6 s of the 4.0 s either is heard, from bar 1 beat 1." as string,
+    async checkMix(asked: MixCheckAsked): Promise<string> {
+      fake.checkMixCalls.push(asked);
+      return fake.mixChecked;
     },
     pluginControlsCalls: [] as { track: string; place: number; words: string }[],
     pluginControlsListed: "\"Fake EQ\", effect 1 on \"Bass\", has 1 control:\nGain: -24 to 24 dB, now 0\n" as string,

@@ -69,6 +69,7 @@ export const TOOLS_OFFERED_IN_ORDER: readonly string[] = [
   "voice_chords",
   "suggest_substitutions",
   "rewrite_chords",
+  "check_mix",
   "set_aside_proposals",
 ];
 

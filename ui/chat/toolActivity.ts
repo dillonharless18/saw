@@ -189,6 +189,7 @@ const ACTIVITY: Record<ChatToolName, Describe> = {
   voice_chords: (input) => step(VOICING, `the chords on ${input.track}`),
   suggest_substitutions: (input) => step(FINDING, `chords to stand in on ${input.track}`),
   rewrite_chords: (input) => step(REWRITING, `the chords on ${input.track}`),
+  check_mix: (input) => step(CHECKING, input.start_bar === 0 ? "the mix" : `the mix, ${barRange(input)}`),
 };
 
 const SHOWN_IN_THE_CHAT_ITSELF: ReadonlySet<string> = new Set<ChatToolName>(["update_checklist"]);

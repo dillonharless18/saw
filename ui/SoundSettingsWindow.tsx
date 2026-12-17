@@ -1,5 +1,3 @@
-import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
-
 import type { SoundSettings, SoundView, TrackId, TrackView } from "./bridge";
 import { choiceGivingKeysBack, clickGivingKeysBack } from "./givingKeysBack";
 import { MOST_GLIDE_MS } from "./model/toolRequests";
@@ -21,7 +19,8 @@ import {
   type WaveKind,
 } from "./soundSettings";
 import type { SoundSettingsSends } from "./soundSettingsSends";
-import { placedWithin, type Place } from "./windowPlace";
+import { useMovedWindow } from "./useMovedWindow";
+import type { Place } from "./windowPlace";
 
 export interface SoundSettingsWindowProps {
   track: TrackView;
@@ -36,34 +35,7 @@ export interface SoundSettingsWindowProps {
 const FIRST_PLACE: Place = { left: 120, top: 90 };
 
 export function SoundSettingsWindow({ track, settings, sound, defaults, sends, onGlide, onClose }: SoundSettingsWindowProps) {
-  const [place, setPlace] = useState(FIRST_PLACE);
-  const own = useRef<HTMLElement>(null);
-  const stopMoving = useRef<(() => void) | null>(null);
-  useEffect(() => () => stopMoving.current?.(), []);
-  useEffect(() => own.current?.focus(), []);
-
-  const startMoving = (event: ReactMouseEvent) => {
-    if (event.button !== 0 || (event.target as HTMLElement).closest("button")) return;
-    event.preventDefault();
-    const from = { x: event.clientX, y: event.clientY, place };
-    const size = own.current?.getBoundingClientRect() ?? { width: 0, height: 0 };
-    const onMove = (move: MouseEvent) =>
-      setPlace(
-        placedWithin(
-          { left: from.place.left + move.clientX - from.x, top: from.place.top + move.clientY - from.y },
-          size,
-          { width: window.innerWidth, height: window.innerHeight },
-        ),
-      );
-    const stop = () => {
-      window.removeEventListener("mousemove", onMove);
-      window.removeEventListener("mouseup", stop);
-      stopMoving.current = null;
-    };
-    window.addEventListener("mousemove", onMove);
-    window.addEventListener("mouseup", stop);
-    stopMoving.current = stop;
-  };
+  const { place, own, startMoving } = useMovedWindow(FIRST_PLACE);
 
   const put = (to: SoundSettings | null) => sends.onPut(track.id, to);
   const controls = controlsOf(settings);

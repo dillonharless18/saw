@@ -91,12 +91,21 @@ export function fourTones(chord: Chord): PitchClass[] {
 
 const sameSet = (one: readonly PitchClass[], other: ReadonlySet<PitchClass>) => one.length === other.size && one.every((each) => other.has(each));
 
-export function chordNamed(pitchClasses: readonly PitchClass[], bass: PitchClass): Chord | null {
+export function chordWithRootIn(pitchClasses: readonly PitchClass[], roots: readonly PitchClass[]): Pick<Chord, "root" | "quality"> | null {
   const heard = new Set(pitchClasses);
-  const roots = [bass, ...[...heard].filter((each) => each !== bass).sort((one, other) => one - other)];
   for (const root of roots) {
     const found = QUALITIES.find((each) => sameSet(toneClassesOf({ root, quality: each }), heard));
-    if (found) return { root, quality: found, bass: root === bass ? null : bass };
+    if (found) return { root, quality: found };
   }
   return null;
+}
+
+export const rootsFrom = (first: PitchClass, pitchClasses: readonly PitchClass[]): PitchClass[] => [
+  first,
+  ...[...new Set(pitchClasses)].filter((each) => each !== first).sort((one, other) => one - other),
+];
+
+export function chordNamed(pitchClasses: readonly PitchClass[], bass: PitchClass): Chord | null {
+  const found = chordWithRootIn(pitchClasses, rootsFrom(bass, pitchClasses));
+  return found && { ...found, bass: found.root === bass ? null : bass };
 }

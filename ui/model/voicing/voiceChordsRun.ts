@@ -54,7 +54,7 @@ export function voiceChordsAsked(input: unknown): Checked<VoiceChordsAsked> {
   return { request: { ...bars.request, chords, instrument, style, lowest, highest, summary } };
 }
 
-const meterOf = (project: ProjectView): Meter => ({ ticksPerBeat: project.ticksPerBeat, ticksPerBar: project.ticksPerBar });
+export const meterOf = (project: ProjectView): Meter => ({ ticksPerBeat: project.ticksPerBeat, ticksPerBar: project.ticksPerBar });
 
 export interface ChordEvent {
   startTick: number;
@@ -66,7 +66,7 @@ export interface ChordEvent {
   notes: NoteView[];
 }
 
-const byPitch = (one: Pitch, other: Pitch) => one - other;
+export const byPitch = (one: Pitch, other: Pitch) => one - other;
 const distinctClasses = (pitches: readonly Pitch[]) => [...new Set(pitches.map(pitchClassOf))];
 
 const hasThreeClasses = (notes: readonly NoteView[]) => distinctClasses(notes.map((note) => note.pitch)).length >= FEWEST_CHORD_TONES;
@@ -192,7 +192,7 @@ export function voiceEvents(events: readonly ChordEvent[], choices: Choices, sty
 
 const quoted = (lyric: string) => (lyric === "" ? "" : ` "${lyric.replace(/["\\]/g, (found) => `\\${found}`)}"`);
 
-const noteLine = (startTick: number, pitch: Pitch, durationTicks: number, velocity: number, meter: Meter, lyric = "") =>
+export const noteLine = (startTick: number, pitch: Pitch, durationTicks: number, velocity: number, meter: Meter, lyric = "") =>
   `${positionText(startTick, meter)} ${pitchName(pitch)} ${lengthName(durationTicks)} v${velocity}${quoted(lyric)}`;
 
 function linesOf({ event, steps }: Voiced, meter: Meter): string[] {
@@ -207,7 +207,7 @@ function linesOf({ event, steps }: Voiced, meter: Meter): string[] {
   });
 }
 
-const eventName = (event: ChordEvent) => (event.chord ? chordName(event.chord) : event.notes.map((note) => note.pitch).sort(byPitch).map(pitchName).join(" "));
+export const eventName = (event: ChordEvent) => (event.chord ? chordName(event.chord) : event.notes.map((note) => note.pitch).sort(byPitch).map(pitchName).join(" "));
 
 function toldOf({ event, steps, voicing }: Voiced, meter: Meter, fits: (voicing: Voicing) => boolean): string {
   const where = positionText(event.startTick, meter);
@@ -230,7 +230,7 @@ export interface VoicedWrite {
   told: string;
 }
 
-const capped = (lines: readonly string[], most: number, what: string) =>
+export const capped = (lines: readonly string[], most: number, what: string) =>
   lines.length > most ? [...lines.slice(0, most), `and ${lines.length - most} more ${what}`] : [...lines];
 
 const within = (event: ChordEvent, listed: ChordEvent) => event.startTick >= listed.startTick && event.startTick < listed.startTick + listed.durationTicks;

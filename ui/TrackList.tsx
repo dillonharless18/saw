@@ -386,8 +386,11 @@ interface TrackRowProps
       TrackListProps,
       "restVolume" | "playheadTick" | "sounds" | "plugins" | "onRename" | "onSound" | "onOpenPlugin" | "onRestartPlugin" | "onOpenSound" | "effectActions" | "onTrackSetting" | "sliders" | "soundMenus" | "trackHeads"
     >,
-    Pick<TrackBlockProps, "track" | "isShown" | "isSelected" | "isProposed" | "isRenaming" | "onStep" | "onGrab" | "onStartRename" | "onRenamed"> {
+    Pick<TrackBlockProps, "track" | "isShown" | "isSelected" | "isProposed" | "isRenaming" | "onRenamed"> {
   heard: LevelView | undefined;
+  onStep(trackId: number, step: Step): void;
+  onGrab(trackId: number, event: React.MouseEvent): void;
+  onStartRename(trackId: number): void;
   isMoving: boolean;
   dropLine: DropLine;
   several: boolean;
@@ -443,9 +446,9 @@ function TrackRow({
         isRenaming={isRenaming}
         movable={several}
         onPick={(how) => onPick(track.id, how)}
-        onStep={onStep}
-        onGrab={onGrab}
-        onStartRename={onStartRename}
+        onStep={(way) => onStep(track.id, way)}
+        onGrab={(event) => onGrab(track.id, event)}
+        onStartRename={() => onStartRename(track.id)}
         onRenamed={onRenamed}
         onRename={onRename}
         onTrackSetting={onTrackSetting}
@@ -487,10 +490,12 @@ function useTrackMoves(tracks: readonly TrackView[], onMove: TrackListProps["onM
   const [moving, setMoving] = useState<TrackMove | null>(null);
   const followPointer = usePointerDrag();
 
-  function grab(from: number, event: React.MouseEvent) {
+  const placeOf = (trackId: number) => tracks.findIndex((track) => track.id === trackId);
+
+  function grab(trackId: number, event: React.MouseEvent) {
     if (event.button !== 0 || event.ctrlKey || tracks.length < 2) return;
     const middles = rowMiddles(rows.current);
-    const trackId = tracks[from].id;
+    const from = placeOf(trackId);
     followPointer(anyWayFrom(event.clientX, event.clientY), {
       onDrag: (pointer) => setMoving({ from, gap: gapUnder(pointer.clientY, middles) }),
       onDrop(pointer) {
@@ -501,10 +506,9 @@ function useTrackMoves(tracks: readonly TrackView[], onMove: TrackListProps["onM
     });
   }
 
-  async function step(from: number, way: Step) {
-    const place = oneStepFrom(from, way, tracks.length);
+  async function step(trackId: number, way: Step) {
+    const place = oneStepFrom(placeOf(trackId), way, tracks.length);
     if (place === null) return;
-    const trackId = tracks[from].id;
     await onMove(trackId, place);
     nameButtonOf(rows.current, trackId)?.focus();
   }
@@ -549,6 +553,7 @@ export function TrackList({
   sliders,
 }: TrackListProps) {
   const [renaming, setRenaming] = useState<number | null>(null);
+  const stopRenaming = () => setRenaming(null);
   const several = tracks.length > 1;
   const { rows, moving, grab, step } = useTrackMoves(tracks, onMove);
   return (
@@ -572,8 +577,8 @@ export function TrackList({
             track={track}
             isMoving={moving?.from === index}
             dropLine={dropLineAt(index, moving, tracks.length)}
-            onStep={(way) => step(index, way)}
-            onGrab={(event) => grab(index, event)}
+            onStep={step}
+            onGrab={grab}
             heard={levels.find((level) => level.track === track.id)}
             isShown={track.id === shown}
             isSelected={selected.includes(track.id)}
@@ -600,8 +605,8 @@ export function TrackList({
             onExport={onExport}
             onTrackSetting={onTrackSetting}
             sliders={sliders}
-            onStartRename={() => setRenaming(track.id)}
-            onRenamed={() => setRenaming(null)}
+            onStartRename={setRenaming}
+            onRenamed={stopRenaming}
           />
         ))}
       </ul>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { lensBlock, lensOf, NO_LENS } from "../model/lenses";
 import { cardOf, lyricsContext } from "../model/lyrics";
 import { questionContext } from "./questionContext";
 import { withContext } from "./systemPrompt";
@@ -46,6 +47,18 @@ describe("a question as Claude receives it", () => {
   it("is the app's context in a project_context block, then the user's words", () => {
     expect(withContext("  Tempo 120 bpm.\n", "what is here?")).toBe(
       "<project_context>\nTempo 120 bpm.\n</project_context>\n\nwhat is here?",
+    );
+  });
+
+  it("is the same with no lens picked", () => {
+    expect(withContext("Tempo 120 bpm.", "what is here?", NO_LENS)).toBe(withContext("Tempo 120 bpm.", "what is here?"));
+  });
+
+  it("carries the picked lens's card after the project_context block and before the user's words", () => {
+    const jazz = lensOf("jazz")!;
+
+    expect(withContext("Tempo 120 bpm.", "what is here?", jazz)).toBe(
+      `<project_context>\nTempo 120 bpm.\n</project_context>\n\n${lensBlock(jazz)}\n\nwhat is here?`,
     );
   });
 });

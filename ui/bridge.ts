@@ -144,6 +144,7 @@ export interface ProjectView {
   metronomeOn: boolean;
   countInOn: boolean;
   recordSnap: boolean;
+  lens: string | null;
   clipsShown: boolean;
   soundMenus: boolean;
   gridTicks: Tick;
@@ -827,6 +828,7 @@ export interface Bridge {
   setMetronome(on: boolean): Promise<ProjectView>;
   setCountIn(on: boolean): Promise<ProjectView>;
   setRecordSnap(on: boolean): Promise<ProjectView>;
+  setLens(lens: string | null): Promise<ProjectView>;
   setClipsShown(shown: boolean): Promise<ProjectView>;
   setSoundMenus(shown: boolean): Promise<ProjectView>;
   setGrid(ticks: Tick): Promise<ProjectView>;
@@ -1127,6 +1129,7 @@ export const tauriBridge: Bridge = {
   setMetronome: (on) => invoke<ProjectView>("set_metronome", { on }),
   setCountIn: (on) => invoke<ProjectView>("set_count_in", { on }),
   setRecordSnap: (on) => invoke<ProjectView>("set_record_snap", { on }),
+  setLens: (lens) => invoke<ProjectView>("set_lens", { lens }),
   setClipsShown: (shown) => invoke<ProjectView>("set_clips_shown", { shown }),
   setSoundMenus: (shown) => invoke<ProjectView>("set_sound_menus", { shown }),
   setGrid: (ticks) => invoke<ProjectView>("set_grid", { ticks }),

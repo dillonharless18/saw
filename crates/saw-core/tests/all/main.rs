@@ -60,6 +60,7 @@ mod import_audio;
 mod history;
 mod key;
 mod key_snap;
+mod lens;
 mod kinds_of_change;
 mod landing_on_audio_clips;
 mod layouts;

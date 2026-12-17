@@ -68,6 +68,8 @@ import {
 import { useFollowNewest } from "./followNewest";
 import { LyricsCards, type LyricsEditing } from "./LyricsCardView";
 import { LyricsList } from "./LyricsList";
+import { LensList } from "./LensList";
+import { lensCostWorded, lensOf, NO_LENS } from "../model/lenses";
 import { EarlierConversation, type KeptFromEarlier } from "./EarlierConversation";
 import { NOTHING_YET, pendingAfter, type Pending } from "./liveReply";
 import { nothing, ProposalCard, type ProposalAnswers } from "./ProposalCard";
@@ -174,6 +176,7 @@ export interface ChatPanelProps {
   recording: boolean;
   proposalInRoll: boolean;
   notesForWords: Checked<NotesForWords>;
+  lens: string | null;
 }
 
 export function ChatPanel({
@@ -211,6 +214,7 @@ export function ChatPanel({
   recording,
   proposalInRoll,
   notesForWords,
+  lens,
 }: ChatPanelProps) {
   const { key, apiKey, keyDraft, keyError, setKeyDraft, saveKey, keepKey, changeKey, askForAnotherKey } = useApiKey(bridge);
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -288,6 +292,8 @@ export function ChatPanel({
   const carded = useRef(new Set<number>());
   const selectedAsked = useRef<Selected>(NOTHING_SELECTED);
   const gridNow = useLatest(grid);
+  const lensNow = useLatest(lens);
+  const [lensesShown, setLensesShown] = useState(false);
   const tools = useMemo(() => {
     const onProposed = (project: ProjectView) => {
       const opened = project.proposal;
@@ -347,6 +353,10 @@ export function ChatPanel({
       (kept): Remembering => ({ now: "on", kept }),
       (): Remembering => ({ now: "unreadable" }),
     );
+  }
+
+  function pickLens(picked: string | null) {
+    bridge.setLens(picked).then(reportProject.current, (error: unknown) => add("notice", `The lens was not changed: ${messageOf(error)}`));
   }
 
   function setupFor(provider: ModelProvider, remembering: Remembering) {
@@ -526,7 +536,7 @@ export function ChatPanel({
       const context = questionContext({ told, grid: gridLabel(grid), inView, lyrics: lyricsCards.cards(), tracksSelected });
       const setup = setupFor(provider, await rememberingNow());
       const history = await historyWithTheEarlierConversation(provider, signal);
-      const result = await ask(setup, history, { text: withContext(context, forModel(question)), pictures }, onEvent, signal, inbox);
+      const result = await ask(setup, history, { text: withContext(context, forModel(question), lensOf(lensNow.current)), pictures }, onEvent, signal, inbox);
       modelHistory.current = result.history;
       unread = result.unread;
       const { text, steps } = replySoFar.current;
@@ -634,13 +644,23 @@ export function ChatPanel({
         onClear={() => setConfirmingClear(true)}
         onChangeKey={changeKey}
         showingLyrics={lyricsCards.listShown}
-        onLyrics={lyricsCards.toggleList}
+        onLyrics={() => {
+          setLensesShown(false);
+          lyricsCards.toggleList();
+        }}
+        lens={lensOf(lens) === NO_LENS ? "Lens" : `Lens: ${lensOf(lens)?.name}`}
+        showingLenses={lensesShown && !lyricsCards.listShown}
+        onLenses={() => {
+          if (lyricsCards.listShown) lyricsCards.toggleList();
+          setLensesShown((shown) => !shown || lyricsCards.listShown);
+        }}
       />
 
       {confirmingClear && <ClearConfirm answering={answering} onClear={clear} onCancel={() => setConfirmingClear(false)} />}
 
       {lyricsCards.listShown && <LyricsList lyrics={lyrics} actions={lyricsCards.listActions} />}
-      <div className="chat-messages" ref={listRef} hidden={lyricsCards.listShown} onMouseUp={offerReply} onKeyUp={offerReply} onScroll={() => setOffered(null)}>
+      {lensesShown && !lyricsCards.listShown && <LensList picked={lens} onPick={pickLens} onClose={() => setLensesShown(false)} />}
+      <div className="chat-messages" ref={listRef} hidden={lyricsCards.listShown || lensesShown} onMouseUp={offerReply} onKeyUp={offerReply} onScroll={() => setOffered(null)}>
         {storageError && (
           <p role="alert" className="chat-entry from-notice">
             {storageError}
@@ -689,10 +709,10 @@ export function ChatPanel({
       </div>
 
       {tokenTotal(spentInChat.spent.tokens) > 0 && (
-        <SpentSummary label="This chat" name="What this chat cost" spent={spentInChat.spent} className="chat-spent" restored={spentInChat.restored} />
+        <SpentSummary label="This chat" name="What this chat cost" spent={spentInChat.spent} className="chat-spent" restored={spentInChat.restored} lensCost={lensCostWorded(lensOf(lens))} />
       )}
 
-      {key.status === "ready" && !lyricsCards.listShown && <ReplyButton offered={offered} onReply={replyToOffered} />}
+      {key.status === "ready" && !lyricsCards.listShown && !lensesShown && <ReplyButton offered={offered} onReply={replyToOffered} />}
 
       {key.status === "entering" && (
         <KeyForm

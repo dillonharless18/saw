@@ -592,6 +592,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
             fromTheApp={{ pickAudio: files.pickAudioForClaude, exportTrack: exports.exportTrackForClaude, checkLyricStress: lyricStress.check, projectNow: wholeNow }}
             proposalInRoll={proposalInRoll}
             notesForWords={notesForWords}
+            lens={whole?.lens ?? null}
           />
         </div>
         <AppDialogs

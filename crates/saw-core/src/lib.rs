@@ -661,6 +661,7 @@ pub struct Project {
     metronome: Metronome,
     count_in: CountInSwitch,
     record_snap: bool,
+    lens: Option<LensId>,
     master_volume: u8,
     master_volume_curve: Curve,
     master: Strip,
@@ -693,6 +694,7 @@ impl Project {
             metronome: Metronome::Off,
             count_in: CountInSwitch::On,
             record_snap: false,
+            lens: None,
             master_volume: MASTER_AT_REST,
             master_volume_curve: Curve::EMPTY,
             master: Strip::AT_REST,
@@ -1091,6 +1093,7 @@ mod plugin_controls;
 mod plugin_sound;
 mod plugins_not_running;
 mod key_snap;
+mod lens;
 mod layout;
 mod lenient_read;
 mod lyric;
@@ -1128,6 +1131,7 @@ pub use change::{Changed, KINDS_OF_CHANGE, KindCount, KindOfChange};
 pub use claudes_curves::{CardedCurveEdit, CurveAskRefusal, CurveAsked, CurveSetting, LAST_BAR_OF_A_CURVE, PointAsked};
 pub use clock::FrameClock;
 pub use cycling::Cycling;
+pub use lens::{LONGEST_LENS_ID, LensId};
 pub use metronome::{CLICK_LENGTHS_MS, CLICK_SEMITONES, CLICK_VOLUMES, ClickSound, Metronome};
 pub use count_in::CountInSwitch;
 pub use commands::{BarSpan, Command, CommandError, NoNotesOnAudio};

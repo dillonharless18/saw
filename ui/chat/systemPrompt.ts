@@ -1,5 +1,6 @@
 import type { Preference } from "../bridge";
 import { preferencesBlock, preferencesSent } from "../model/preferences";
+import { lensBlock, NO_LENS, type PickedLens } from "../model/lenses";
 import { SUMMARY_EXAMPLE } from "../model/toolRequests";
 
 export const SYSTEM_PROMPT = `You are the assistant inside SAW, a music composing app. The user is working on a piece made of tracks, one of which shows in their editor at a time, and asks you about it.
@@ -98,6 +99,7 @@ export function systemFor(remembering: Remembering): string {
 
 export const offersRemember = (remembering: Remembering) => remembering.now === "on";
 
-export function withContext(context: string, question: string): string {
-  return `<project_context>\n${context.trim()}\n</project_context>\n\n${question}`;
+export function withContext(context: string, question: string, lens: PickedLens = NO_LENS): string {
+  const looking = lens === NO_LENS ? "" : `${lensBlock(lens)}\n\n`;
+  return `<project_context>\n${context.trim()}\n</project_context>\n\n${looking}${question}`;
 }

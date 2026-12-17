@@ -22,6 +22,7 @@ import { METHODS, rewriteAsked, rewrittenWrite } from "./voicing/rewriteChordsRu
 import { barsAsked, STYLES, substitutionsTold, voiceChordsAsked, voicedWrite } from "./voicing/voiceChordsRun";
 import { INSTRUMENTS } from "./voicing/voicings";
 import { preferenceAsked, MOST_PREFERENCE_CHARACTERS } from "./preferences";
+import { LENSES, lensBlock, lensOf, NO_LENS } from "./lenses";
 import { FEWEST_CHOICES, MOST_CHOICES, MOST_QUESTIONS, questionsAsked, type Question } from "./questions";
 import {
   askedOf,
@@ -58,6 +59,7 @@ import {
   SWITCH,
   TRACK_OPERATIONS,
   UNCHANGED,
+  type Checked,
   type ToolName,
 } from "./toolRequests";
 
@@ -1962,6 +1964,52 @@ export function writeFromNumbersTool(
   };
 }
 
+export const NO_LENS_WORD = "none";
+
+export const LENS_TAKEN_AWAY = "The project has no lens now.";
+
+const lensChoices = LENSES.map(({ id, name }) => `${id} (${name})`).join(", ");
+
+export function lensAsked(input: unknown): Checked<string | null> {
+  const lens = (input as { lens?: unknown } | null)?.lens;
+  if (lens === NO_LENS_WORD) return { request: null };
+  if (typeof lens === "string" && lensOf(lens) !== NO_LENS) return { request: lens };
+  return { refusal: `lens must be one of: ${LENSES.map(({ id }) => id).join(", ")}, or "${NO_LENS_WORD}".` };
+}
+
+export function lensTold(id: string | null): string {
+  const lens = lensOf(id);
+  return lens === NO_LENS ? LENS_TAKEN_AWAY : `The project's lens is now ${lens.name}. From the user's next message on it comes with each one:\n${lensBlock(lens)}`;
+}
+
+export function setLensTool(bridge: Pick<Bridge, "setLens">, onLensSet: (project: ProjectView) => void): Tool {
+  return {
+    spec: {
+      name: "set_lens",
+      strict: false,
+      description:
+        "Set the project's lens: a genre's way of working that you follow while it is picked. Its card, which says which " +
+        "rules and suggestions fit the genre, comes with each of the user's messages; the user reads every card under " +
+        `Lens in the chat. Lenses: ${lensChoices}. Set one when the user asks, or when the song's genre becomes clear ` +
+        "and no lens is picked, and always tell the user you set it. If the user picked a lens, suggest another rather " +
+        "than switching it yourself. It changes no music.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          lens: { type: "string", enum: [...LENSES.map(({ id }) => id), NO_LENS_WORD], description: `A lens, or "${NO_LENS_WORD}" to take it away.` },
+        },
+        required: ["lens"],
+        additionalProperties: false,
+      },
+    },
+    async run(input) {
+      const lens = requested(lensAsked(input));
+      onLensSet(await fromCore(bridge.setLens(lens)));
+      return lensTold(lens);
+    },
+  };
+}
+
 export interface ToolWiring {
   bridge: Pick<
     Bridge,
@@ -1982,6 +2030,7 @@ export interface ToolWiring {
     | "pickVariationNamed"
     | "restartPluginNamed"
     | "checkMix"
+    | "setLens"
     | "toolRequest"
   >;
   scales: readonly ScaleInfo[];
@@ -2011,7 +2060,7 @@ export interface ToolWiring {
 
 export type FromTheApp = Pick<ToolWiring, "pickAudio" | "exportTrack" | "checkLyricStress" | "projectNow">;
 
-export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user" | "update_checklist" | "look_at_window" | "remember" | "export_track" | "restart_plugin" | "check_lyric_stress" | "voice_chords" | "suggest_substitutions" | "rewrite_chords" | "check_mix" | "chart_in_numbers" | "write_from_numbers";
+export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user" | "update_checklist" | "look_at_window" | "remember" | "export_track" | "restart_plugin" | "check_lyric_stress" | "voice_chords" | "suggest_substitutions" | "rewrite_chords" | "check_mix" | "chart_in_numbers" | "write_from_numbers" | "set_lens";
 
 export function claudeTools({
   bridge,
@@ -2067,6 +2116,7 @@ export function claudeTools({
     chartInNumbersTool(projectNow),
     writeFromNumbersTool(bridge, projectNow, onProposed, proposals),
     checkMixTool(bridge),
+    setLensTool(bridge, onMixed),
     setAsideProposalsTool(bridge, onBroughtBack),
   ];
 }

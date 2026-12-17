@@ -410,6 +410,7 @@ export const emptyProject: ProjectView = {
   metronomeOn: false,
   countInOn: true,
   recordSnap: false,
+  lens: null,
   clipsShown: false,
   soundMenus: false,
   gridTicks: 240,
@@ -1306,6 +1307,12 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async setRecordSnap(on: boolean): Promise<ProjectView> {
       fake.recordSnapCalls.push(on);
       afterMixing = { ...afterMixing, unsaved: true, recordSnap: on };
+      return afterMixing;
+    },
+    lensCalls: [] as (string | null)[],
+    async setLens(lens: string | null): Promise<ProjectView> {
+      fake.lensCalls.push(lens);
+      afterMixing = { ...afterMixing, unsaved: true, lens };
       return afterMixing;
     },
     clipsShownCalls: [] as boolean[],

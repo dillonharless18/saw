@@ -1,6 +1,7 @@
 import type { ToolOutcome } from "../model/chat";
 import type { ToolCall } from "../model/provider";
-import type { ChatToolName } from "../model/tools";
+import { NO_LENS_WORD, type ChatToolName } from "../model/tools";
+import { lensNamed } from "../model/lenses";
 import { everyListedOperation } from "../model/toolRequests";
 
 type ToolInput = Record<string, unknown>;
@@ -192,6 +193,7 @@ const ACTIVITY: Record<ChatToolName, Describe> = {
   chart_in_numbers: (input) => step(READING, `the chords on ${input.track} as numbers`),
   write_from_numbers: (input) => step(WRITING, `chords from numbers on ${input.track}`),
   check_mix: (input) => step(CHECKING, input.start_bar === 0 ? "the mix" : `the mix, ${barRange(input)}`),
+  set_lens: (input) => (input.lens === NO_LENS_WORD ? step(REMOVING, "the project's lens") : step(SETTING, `the project's lens to ${lensNamed(String(input.lens))}`)),
 };
 
 const SHOWN_IN_THE_CHAT_ITSELF: ReadonlySet<string> = new Set<ChatToolName>(["update_checklist"]);

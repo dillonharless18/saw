@@ -10,12 +10,16 @@ export interface SpentSummaryProps {
   spent: Spent;
   className?: string;
   restored?: Spent;
+  lensCost?: string | null;
 }
 
-export function SpentSummary({ label, name, spent, className = "", restored }: SpentSummaryProps) {
+export function SpentSummary({ label, name, spent, className = "", restored, lensCost = null }: SpentSummaryProps) {
   return (
     <details className={`spent ${className}`.trim()} aria-label={name}>
-      <summary>{spentSummary(label, spent)}</summary>
+      <summary>
+        {spentSummary(label, spent)}
+        {lensCost && ` · ${lensCost}`}
+      </summary>
       <dl>
         {spentBreakdown(spent).map(([kind, count]) => (
           <div key={kind}>

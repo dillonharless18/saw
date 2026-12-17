@@ -72,6 +72,7 @@ export const TOOLS_OFFERED_IN_ORDER: readonly string[] = [
   "chart_in_numbers",
   "write_from_numbers",
   "check_mix",
+  "set_lens",
   "set_aside_proposals",
 ];
 

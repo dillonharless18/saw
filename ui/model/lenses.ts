@@ -1,0 +1,115 @@
+import type { ChatToolName } from "./tools";
+
+export interface Lens {
+  id: string;
+  name: string;
+  card: string;
+  leansOn: readonly ChatToolName[];
+}
+
+export const NO_LENS = null;
+
+export type PickedLens = Lens | typeof NO_LENS;
+
+const CHARACTERS_A_TOKEN = 4;
+
+export const LENSES: readonly Lens[] = [
+  {
+    id: "jazz",
+    name: "Jazz",
+    leansOn: ["voice_chords", "suggest_substitutions", "rewrite_chords"],
+    card:
+      "Harmony is built on seventh chords and their extensions (9ths, 11ths, 13ths); a plain triad sounds unfinished " +
+      "unless the tune is older in style. Progressions move by fifths, above all ii–V–I in major and minor, and a tune " +
+      "visits other keys briefly through ii–Vs of their own. Voices move by guide tones: each chord's 3rd and 7th step " +
+      "or hold into the next chord's, and voicings may leave the root to the bass. Substitutes are welcome: a tritone " +
+      "substitute for a dominant, altered tensions (b9, #9, #11, b13) on a dominant that resolves, a ii placed before a " +
+      "V. Parallel voices are no fault here. A walking bass plays quarter notes, chord tones on the strong beats and a " +
+      "half-step approach into each new chord. Eighth notes swing unless the user says straight. Comping puts chords off " +
+      "the beat and leaves room for the melody, and a melody lands chord tones on strong beats, reaching them through " +
+      "enclosures and chromatic passing notes.",
+  },
+  {
+    id: "classical",
+    name: "Classical",
+    leansOn: ["voice_chords"],
+    card:
+      "Write as common-practice harmony does, in four parts (soprano, alto, tenor, bass), each in its own range, with " +
+      "no more than an octave between neighbouring upper voices. Avoid parallel fifths and octaves between any two " +
+      "voices, and hidden ones into the outer voices. The leading tone rises to the tonic, a chord's seventh falls by " +
+      "step, and a dissonance is prepared and resolved. Prefer contrary motion between bass and melody, and inner voices " +
+      "that step and hold common tones. Phrases end in cadences: authentic for a full stop, half for a comma, deceptive " +
+      "to carry on. Progressions reach the dominant through a predominant (ii or IV). Modulate to closely related keys " +
+      "through a pivot chord. A melody moves mostly by step, follows a leap with a step the other way, and climbs to " +
+      "one high point. The stock phrase patterns of the galant style (a set bass line with its usual upper voices) are " +
+      "good building blocks.",
+  },
+  {
+    id: "pop",
+    name: "Pop",
+    leansOn: ["check_lyric_stress", "check_mix"],
+    card:
+      "A song is sections that contrast: a verse that tells, a pre-chorus that lifts, and a chorus that lands the title " +
+      "and repeats it. The chorus sits higher than the verse, with longer notes and more repetition. A hook is short, " +
+      "repeated and easy to sing, and the title falls on its strongest note. Words should sound spoken when sung: " +
+      "stressed syllables on strong beats and long notes, weak ones on short notes off the beat. Rhyme at line ends, " +
+      "and give each section's lines a rhythm of their own. A verse melody keeps to a small range; the chorus holds " +
+      "the peak; phrases leave space between them. Harmony can be a loop of four diatonic chords, as the interest is " +
+      "in the melody and rhythm. The arrangement adds and takes away parts so each chorus is the biggest moment, often " +
+      "with a breakdown before the last one. In the mix the vocal sits on top and clear, and the whole is loud and " +
+      "even, as streaming expects.",
+  },
+  {
+    id: "rock",
+    name: "Rock",
+    leansOn: ["check_mix", "transform_notes"],
+    card:
+      "Riffs and power chords drive it: root and fifth, often with the octave, so parallel fifths are the sound itself, " +
+      "never a fault. Progressions borrow from the minor and mixolydian side of a major key (bVII, bVI, bIII) and from " +
+      "the blues. The bass locks to the kick drum, mostly roots in eighth notes, and the drums keep a backbeat on 2 and " +
+      "4. Guitars double a riff an octave apart, or play it with the bass in unison. Melodies and leads use the minor " +
+      "pentatonic and blue notes over major chords. Sections are marked by dynamics: quieter verses, full choruses, a " +
+      "bridge or solo for contrast. Drums and bass stay tight to the grid while vocals and leads may push and pull. In " +
+      "the mix the guitars go wide, kick and bass stay centred with room for each, and the vocal stays forward.",
+  },
+  {
+    id: "country",
+    name: "Country",
+    leansOn: ["chart_in_numbers", "write_from_numbers", "check_lyric_stress"],
+    card:
+      "A song tells a story in plain, specific words, turns it in the chorus, and makes the title the hook. Harmony is " +
+      "diatonic and simple (I, IV, V, vi and ii), with a secondary dominant (II7 going to V) for colour. Think and talk " +
+      "in Nashville numbers, so a chart moves to any key the singer needs. Verse melodies sit in the voice's speaking " +
+      "range and the chorus climbs. The bass plays root and fifth on alternate beats, walking up or down into chord " +
+      "changes. The feel is a train beat, a shuffle, a two-step or a straight ballad. Fills from fiddle, steel or " +
+      "guitar answer the vocal between its lines, never over them. Each stressed syllable falls on a strong beat, so " +
+      "the words read as speech.",
+  },
+  {
+    id: "electronic",
+    name: "Electronic",
+    leansOn: ["check_mix", "copy_bars"],
+    card:
+      "Music is built from loops and sections of 8, 16 or 32 bars, and the arrangement shapes the energy: build, drop, " +
+      "breakdown, build again. Change comes from adding and taking away parts, filters and automation more than from " +
+      "new chords, and a progression of two to four chords may loop for a whole section. The kick sets the grid (four " +
+      "on the floor for house and techno), and the bass is placed around the kick so they don't sound together in the " +
+      "low end. Give each part its own range of frequencies. Hooks are short repeated motifs or sounds. Tension rises " +
+      "into a drop with risers, snare rolls and opening filters, and the bar before a drop often empties. The mix is " +
+      "loud and steady, with the kick and bass kept clear of each other.",
+  },
+];
+
+export const lensOf = (id: string | null): PickedLens => LENSES.find((lens) => lens.id === id) ?? NO_LENS;
+
+export const lensNamed = (id: string | null): string => lensOf(id)?.name ?? "No lens";
+
+export const lensBlock = ({ name, card, leansOn }: Lens): string =>
+  `<lens name="${name}">\nThe user picked the ${name} lens for this project: read the music and suggest changes as ` +
+  `this genre's musicians work, where it applies. What the user asks for wins over the lens.\n${card}\nTools this lens ` +
+  `leans on: ${leansOn.join(", ")}.\n</lens>`;
+
+export const lensTokens = (lens: Lens): number => Math.ceil(lensBlock(lens).length / CHARACTERS_A_TOKEN);
+
+export const lensCostWorded = (lens: PickedLens): string | null =>
+  lens === NO_LENS ? null : `${lens.name} lens: about ${lensTokens(lens).toLocaleString("en-US")} tokens a message`;

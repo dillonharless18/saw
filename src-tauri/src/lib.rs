@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use saw_core::{BusId, Command, CommandError, Grid, HandStep, LiveSetting, CountInSwitch, Metronome, NoteRef, Pad, Project, RecordInput, SCALES, Session, Sound, StripSetting, TrackKind, TimeSignature, Track, TrackId, TrackSetting};
+use saw_core::{BusId, Command, CommandError, Grid, HandStep, LensId, LiveSetting, CountInSwitch, Metronome, NoteRef, Pad, Project, RecordInput, SCALES, Session, Sound, StripSetting, TrackKind, TimeSignature, Track, TrackId, TrackSetting};
 use saw_engine::output::{OutputInfo, start_default_output};
 use saw_engine::{AudioPool, DefaultMic, EngineHandle, Keyboards, KeysShowing, Sent, Sequence, audio_regions};
 use security_framework::passwords::{get_generic_password, set_generic_password};
@@ -104,6 +104,8 @@ mod the_helpers_ship;
 mod the_plugin_starters_run_off_the_main_thread;
 #[cfg(test)]
 mod the_record_snap_switch;
+#[cfg(test)]
+mod the_lens;
 #[cfg(test)]
 mod the_metronome_switch;
 mod tools;
@@ -579,6 +581,18 @@ fn record_snap_set(state: &AppState, on: bool) -> Result<ProjectView, String> {
 }
 
 #[tauri::command]
+fn set_lens(state: tauri::State<'_, AppState>, lens: Option<String>) -> Result<ProjectView, String> {
+    lens_set(&state, lens.as_deref())
+}
+
+fn lens_set(state: &AppState, lens: Option<&str>) -> Result<ProjectView, String> {
+    let lens = lens.map(LensId::new).transpose()?;
+    let mut session = session_taken_now(&state.session)?;
+    session.set_lens(lens);
+    Ok(ProjectView::of(&session))
+}
+
+#[tauri::command]
 fn set_clips_shown(app: AppHandle, state: tauri::State<'_, AppState>, shown: bool) -> Result<ProjectView, String> {
     layouts::kept_as_last_used(&app, &state, clips_shown_set(&state, shown))
 }
@@ -915,6 +929,7 @@ pub fn run() {
             set_metronome,
             set_count_in,
             set_record_snap,
+            set_lens,
             set_clips_shown,
             set_sound_menus,
             set_grid,
@@ -1516,7 +1531,7 @@ mod tests {
         assert_eq!(
             keys_of(&project),
             [
-                "arrangement", "buses", "clipsShown", "countInOn", "cycleOn", "cycleRange", "doneSteps", "edition", "gridTicks", "key", "keySnap", "kindsOfChange", "lengthBars", "lengthTicks", "masterEffects", "masterEffectsOn", "masterVolume", "masterVolumeCurve", "metronomeOn", "notes", "othersShown", "pads", "paneWidths", "proposal",
+                "arrangement", "buses", "clipsShown", "countInOn", "cycleOn", "cycleRange", "doneSteps", "edition", "gridTicks", "key", "keySnap", "kindsOfChange", "lengthBars", "lengthTicks", "lens", "masterEffects", "masterEffectsOn", "masterVolume", "masterVolumeCurve", "metronomeOn", "notes", "othersShown", "pads", "paneWidths", "proposal",
                 "recordInput", "recordSnap", "redoStep", "repeats", "restVolume", "setAside", "songMapHeight", "soundMenus", "sounds", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "toolbarHidden", "trackHeads", "trackId",
                 "tracks", "unsaved",
             ]

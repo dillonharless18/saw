@@ -10,17 +10,23 @@ interface ChatHeaderProps {
   keyReady: boolean;
   answering: boolean;
   showingLyrics: boolean;
+  lens: string;
+  showingLenses: boolean;
   onClear(): void;
   onChangeKey(): void;
   onLyrics(): void;
+  onLenses(): void;
 }
 
-export function ChatHeader({ canClear, keyReady, answering, showingLyrics, onClear, onChangeKey, onLyrics }: ChatHeaderProps) {
+export function ChatHeader({ canClear, keyReady, answering, showingLyrics, lens, showingLenses, onClear, onChangeKey, onLyrics, onLenses }: ChatHeaderProps) {
   return (
     <header className="chat-header">
       <strong>Claude</strong>
       <button type="button" className="quiet" aria-pressed={showingLyrics} title="Every lyrics card in the project, with its saved versions" onClick={onLyrics}>
         Lyrics
+      </button>
+      <button type="button" className="quiet" aria-pressed={showingLenses} title="The genre lens Claude reads, and what each lens tells Claude" onClick={onLenses}>
+        {lens}
       </button>
       <button
         type="button"

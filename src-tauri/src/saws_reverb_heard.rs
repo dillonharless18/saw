@@ -94,6 +94,11 @@ impl Playing {
     }
 }
 
+fn claude_asks(playing: &Playing, change: serde_json::Value) {
+    let change: TrackChangeAsked = serde_json::from_value(change).expect("Claude's words");
+    crate::tools::track_change_asked(&playing.state, change).expect("Claude's change is taken");
+}
+
 fn heard_with(project: Project) -> Vec<f32> {
     Playing::opened_with_nothing_scanned_and_no_plugin_helper(project).heard_for_a_second_and_a_second_after_stop()
 }
@@ -234,19 +239,14 @@ fn claude_sets_saws_reverbs_size_and_mix_on_a_bus_by_the_bus_name() {
     assert_eq!(session.project().strip(room).expect("the bus").effects[0].state, vec![50, 100]);
 }
 
-fn claude_asks(playing: &Playing, change: serde_json::Value) {
-    let change: TrackChangeAsked = serde_json::from_value(change).expect("Claude's words");
-    crate::tools::track_change_asked(&playing.state, change).expect("Claude's change is taken");
-}
-
 #[test]
 fn with_no_reverb_plugin_scanned_claudes_recipe_makes_a_reverb_bus_with_saws_reverb_all_wet_and_sends_keys_to_it() {
     let mut playing = Playing::opened_with_nothing_scanned_and_no_plugin_helper(keys_and_kit());
 
     claude_asks(&playing, serde_json::json!({ "type": "addBus", "name": "Reverb" }));
     claude_asks(&playing, serde_json::json!({ "type": "addEffect", "track": "Reverb", "plugin": SAWS_REVERB }));
-    claude_asks(&playing, serde_json::json!({ "type": "setSend", "track": "Keys", "to": "Reverb", "amount": 25 }));
     claude_asks(&playing, serde_json::json!({ "type": "setPluginControls", "track": "Reverb", "place": 1, "controls": "Mix 100" }));
+    claude_asks(&playing, serde_json::json!({ "type": "setSend", "track": "Keys", "to": "Reverb", "amount": 25 }));
 
     let project = crate::session_taken_now(&playing.state.session).unwrap().project().clone();
     let reverb = project.buses()[0].clone();

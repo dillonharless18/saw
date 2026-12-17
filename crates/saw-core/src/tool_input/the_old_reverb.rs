@@ -1,11 +1,11 @@
 use super::fields::{Fields, text};
-use crate::reverb_left_behind::THE_OLD_REVERB_IS_GONE;
+use crate::reverb_left_behind::THE_OLD_REVERB_WAS_TAKEN_OUT;
 
 const OLD_REVERB_FIELDS: [(&str, &str); 3] = [("reverb_size", "the reverb's size"), ("reverb_mix", "the reverb's mix"), ("send_knobs", "the reverb send knob")];
 
 fn refusal(what: &str) -> String {
     format!(
-        "INVALID_INPUT: nothing was changed: {THE_OLD_REVERB_IS_GONE}, so {what} is gone. \
+        "INVALID_INPUT: nothing was changed: {THE_OLD_REVERB_WAS_TAKEN_OUT}, so {what} is gone. \
          For reverb, put a reverb on a bus, SAW's Reverb with its Mix at 100 or a reverb plugin, and send tracks to that bus with sends."
     )
 }

@@ -1,5 +1,8 @@
+use std::sync::Mutex;
+
 use saw_core::tool_input::PluginControlsAsked;
 use saw_core::{ControlsChanged, ControlsOf, ControlsToSet, PluginControl, PluginControls, PluginPlace, Session, StripKey};
+
 use saw_plugin_host::{Found, Parameter};
 
 use crate::plugin_helpers::{PlaceRead, PluginHelpers};
@@ -40,8 +43,12 @@ pub fn told_unless_known(session: &mut Session, controls: PluginControls) {
 }
 
 pub(crate) fn controls_followed(state: &AppState, found: &[Found]) -> Result<(), String> {
-    let read = lock(&state.plugins, "plugins")?.controls_known();
-    told_unless_known(&mut *session_taken_now(&state.session)?, controls_for_the_core(read, found));
+    controls_followed_into(&mut *session_taken_now(&state.session)?, &state.plugins, found)
+}
+
+pub(crate) fn controls_followed_into(session: &mut Session, plugins: &Mutex<PluginHelpers>, found: &[Found]) -> Result<(), String> {
+    let read = lock(plugins, "plugins")?.controls_known();
+    told_unless_known(session, controls_for_the_core(read, found));
     Ok(())
 }
 

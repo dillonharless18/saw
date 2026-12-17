@@ -1329,7 +1329,7 @@ describe("Claude and sends", () => {
   });
 
   it("is told to use a reverb plugin SAW found before SAW's own Reverb, and to set SAW's Reverb all wet on a send bus", () => {
-    expect(SYSTEM_PROMPT).toContain("For reverb, use a reverb plugin not by SAW when SAW has found one, and SAW's own Reverb when it has found none or is still looking for plugins.");
+    expect(SYSTEM_PROMPT).toContain("For reverb, use a reverb plugin not by SAW when SAW has found one, even while it is still looking for more, and SAW's own Reverb only when it has found none so far.");
     expect(SYSTEM_PROMPT).toContain('set its Mix to 100 with set_plugin_controls: the bus\'s name in track, the effect\'s place in amount, and "Mix 100" in controls');
     expect(SYSTEM_PROMPT).toContain("naming the reverb you used");
   });

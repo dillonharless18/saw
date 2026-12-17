@@ -10,7 +10,7 @@ use saw_core::{
 use serde::{Deserialize, Serialize};
 
 use crate::humming::{BeatboxLanded, HitsCounted, Listens};
-use crate::plugin_controls::{controls_for_the_core, controls_set_through, told_unless_known};
+use crate::plugin_controls::{controls_followed_into, controls_set_through};
 use crate::plugin_helpers::{PluginHelpers, the_windows_settled_into};
 use crate::while_recording::{claude_waits, claude_waits_unless};
 use crate::{AppState, EditResult, HearingDto, importing, NoteRefDto, PickRowView, ProjectView, change, lock, session_taken_now, play_session, refs, rows_of, track_of};
@@ -401,7 +401,7 @@ pub(crate) fn track_change_asked(state: &AppState, change: TrackChangeAsked) -> 
     }
     let (summary, made) = track_changed_through(&mut session, &change, &found, &state.plugins)?;
     let mut session = play_session(state, session)?;
-    told_unless_known(&mut session, controls_for_the_core(lock(&state.plugins, "plugins")?.controls_known(), &scanned));
+    controls_followed_into(&mut session, &state.plugins, &scanned)?;
     Ok(SettingsResult::of(summary, made, &session))
 }
 

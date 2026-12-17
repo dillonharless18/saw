@@ -3,7 +3,6 @@ import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, 
 import type { ViewChange, ViewChanged } from "../viewChange";
 import {
   NOTHING_SELECTED,
-  type AudioPicked,
   type Bridge,
   type ChatSummary,
   type Hearing,
@@ -22,14 +21,14 @@ import {
   type TrackId,
 } from "../bridge";
 import { gridLabel } from "../appView";
-import { useLatest } from "../useLatest";
+import { callsThrough, useLatest } from "../useLatest";
 import { notesIn } from "../selection";
 import { messageOf } from "../errors";
 import { wordsOf, wordsSummary } from "../model/lyrics";
 import type { Checked } from "../model/toolRequests";
 import { ask, createInbox, userMessageOf, whenStopped, type ChatEvent, type Inbox } from "../model/chat";
 import type { ModelMessage, ModelProvider, Picture, UserMessage } from "../model/provider";
-import { claudeTools, rememberTool, type CheckLyricStress, type ExportTrack, type ProjectNow } from "../model/tools";
+import { claudeTools, rememberTool, type FromTheApp } from "../model/tools";
 import { ExportedCards } from "./ExportedCards";
 import {
   acceptedCardOf,
@@ -170,10 +169,7 @@ export interface ChatPanelProps {
   onReject(): void;
   onHear(side: Hearing): void;
   onPickVariation(trackId: TrackId | null, index: number): void;
-  onPickAudio(): Promise<AudioPicked | null>;
-  onExportTrack: ExportTrack;
-  onCheckLyricStress: CheckLyricStress;
-  wholeNow: ProjectNow;
+  fromTheApp: FromTheApp;
   recording: boolean;
   proposalInRoll: boolean;
   notesForWords: Checked<NotesForWords>;
@@ -210,10 +206,7 @@ export function ChatPanel({
   onReject,
   onHear,
   onPickVariation,
-  onPickAudio,
-  onExportTrack,
-  onCheckLyricStress,
-  wholeNow,
+  fromTheApp,
   recording,
   proposalInRoll,
   notesForWords,
@@ -287,10 +280,7 @@ export function ChatPanel({
   };
   const reportProject = useLatest(onProject);
   const changeView = useLatest(onView);
-  const pickAudio = useLatest(onPickAudio);
-  const exportTrack = useLatest(onExportTrack);
-  const checkLyricStress = useLatest(onCheckLyricStress);
-  const projectNow = useLatest(wholeNow);
+  const fromApp = useLatest(fromTheApp);
   const openProposal = useLatest(proposal);
   const lyricsCards = useLyricsCards(lyrics, changeLyrics, bridge);
   const carded = useRef(new Set<number>());
@@ -311,6 +301,7 @@ export function ChatPanel({
       open: () => openProposal.current?.id ?? null,
     };
     return claudeTools({
+      ...callsThrough(fromApp),
       bridge,
       scales,
       sounds,
@@ -321,7 +312,6 @@ export function ChatPanel({
       onApplied,
       onMixed: (project) => reportProject.current(project),
       onView: (change) => changeView.current(change),
-      pickAudio: () => pickAudio.current(),
       onSelected: (selected) => (selectedAsked.current = selected),
       onBroughtBack: (from, project) => {
         setBroughtBack((already) => new Set(already).add(from));
@@ -341,10 +331,7 @@ export function ChatPanel({
         hold((now) => ({ lookedAt: [...now.lookedAt, picture] }));
         return picture;
       },
-      exportTrack: (name) => exportTrack.current(name),
       onExported: (exported) => hold((now) => ({ exported: [...now.exported, exported] })),
-      checkLyricStress: (asked) => checkLyricStress.current(asked),
-      projectNow: () => projectNow.current(),
     });
   }, [bridge, scales, sounds, lyricsCards.addCard, lyricsCards.cards, lyricsCards.makeCurrent, questionCards.ask, readPicture]);
   const remember = useMemo(

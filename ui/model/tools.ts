@@ -1844,6 +1844,8 @@ export interface ToolWiring {
   projectNow: ProjectNow;
 }
 
+export type FromTheApp = Pick<ToolWiring, "pickAudio" | "exportTrack" | "checkLyricStress" | "projectNow">;
+
 export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user" | "update_checklist" | "look_at_window" | "remember" | "export_track" | "restart_plugin" | "check_lyric_stress" | "voice_chords" | "suggest_substitutions";
 
 export function claudeTools({

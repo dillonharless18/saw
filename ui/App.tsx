@@ -585,10 +585,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
             onReject={rejectProposal}
             onHear={hear}
             onPickVariation={pickVariation}
-            onPickAudio={files.pickAudioForClaude}
-            onExportTrack={exports.exportTrackForClaude}
-            onCheckLyricStress={lyricStress.check}
-            wholeNow={wholeNow}
+            fromTheApp={{ pickAudio: files.pickAudioForClaude, exportTrack: exports.exportTrackForClaude, checkLyricStress: lyricStress.check, projectNow: wholeNow }}
             proposalInRoll={proposalInRoll}
             notesForWords={notesForWords}
           />

@@ -138,6 +138,13 @@ impl HelperStart {
     }
 }
 
+impl StartsEffects for HelperStart {
+    fn effect_started(&self, plugin: &PluginRef, starting: Starting) -> io::Result<RunningEffect> {
+        let (helper, effect) = self.started_effect_within(plugin, starting)?;
+        Ok(RunningEffect { effect: Box::new(effect), held_by: HeldBy::AHelper(helper) })
+    }
+}
+
 pub struct HeldWhileRendering {
     pub helpers: Vec<Helper>,
     pub through: PlayingThrough,
@@ -182,7 +189,7 @@ pub fn playing_the_mix_through(project: &Project, start: &HelperStart) -> io::Re
 }
 
 impl HeldWhileRendering {
-    fn held(&mut self, held_by: HeldBy) {
+    fn keep(&mut self, held_by: HeldBy) {
         match held_by {
             HeldBy::AHelper(helper) => self.helpers.push(helper),
         }
@@ -192,7 +199,7 @@ impl HeldWhileRendering {
         let mut chain: Vec<Box<dyn Effect>> = Vec::new();
         for plugin in effects_heard(project, strip) {
             let RunningEffect { effect, held_by } = start.effect_started(plugin, starting).map_err(could_not_start(plugin))?;
-            self.held(held_by);
+            self.keep(held_by);
             chain.push(effect);
         }
         Ok(chain)

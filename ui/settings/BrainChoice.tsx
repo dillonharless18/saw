@@ -3,38 +3,10 @@ import { useEffect, useId, useState } from "react";
 import type { Bridge } from "../bridge";
 import { messageOf } from "../errors";
 import { CLAUDE_MODELS, EFFORTS, type Brain } from "../model/brain";
-import { BRAIN_HINT, EFFORT_WORDS, MODEL_WORDS, type ChoiceWords } from "./brainWords";
+import { BRAIN_HINT, EFFORT_WORDS, MODEL_WORDS } from "./brainWords";
+import { ChoiceGroup } from "./ChoiceGroup";
 
 export type BrainBridge = Pick<Bridge, "brain" | "setBrain">;
-
-interface ChoiceGroupProps<T extends string> {
-  legend: string;
-  choices: readonly T[];
-  words: Record<T, ChoiceWords>;
-  picked: T;
-  hintId: string;
-  onPick(choice: T): void;
-}
-
-function ChoiceGroup<T extends string>({ legend, choices, words, picked, hintId, onPick }: ChoiceGroupProps<T>) {
-  const ids = useId();
-  return (
-    <fieldset className="settings-choice" aria-describedby={hintId}>
-      <legend>{legend}</legend>
-      {choices.map((each) => (
-        <div key={each}>
-          <label className="dialog-check">
-            <input type="radio" name={ids} value={each} checked={each === picked} aria-describedby={`${ids}-${each}`} onChange={() => onPick(each)} />
-            {words[each].label}
-          </label>
-          <p id={`${ids}-${each}`} className="settings-hint">
-            {words[each].line}
-          </p>
-        </div>
-      ))}
-    </fieldset>
-  );
-}
 
 export function BrainChoice({ bridge }: { bridge: BrainBridge }) {
   const hintId = useId();

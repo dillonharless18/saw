@@ -2402,11 +2402,8 @@ impl Project {
     }
 
     fn first_placement_or_at_tick_0(&self, clip: ClipId) -> ClipPlacement {
-        self.placements_of(clip).min_by_key(|p| p.start_tick).copied().unwrap_or(ClipPlacement::at(clip, 0))
-    }
-
-    fn placements_of(&self, clip: ClipId) -> impl Iterator<Item = &ClipPlacement> {
-        self.tracks.iter().flat_map(|t| &t.placements).filter(move |p| p.clip == clip)
+        let placements = self.tracks.iter().flat_map(|t| &t.placements).filter(|p| p.clip == clip);
+        placements.min_by_key(|p| p.start_tick).copied().unwrap_or(ClipPlacement::at(clip, 0))
     }
 
     fn set_extent(&mut self, bars: u32, loop_range: (u64, u64), clip_lengths: Vec<(ClipId, u64)>) -> Command {

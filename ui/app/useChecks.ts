@@ -3,7 +3,9 @@ import type { NoteRef, NoteView, ProjectView, TrackId } from "../bridge";
 import { findingsStillTrue, NO_FINDINGS, type Finding } from "../model/findings";
 import { LYRIC_STRESS } from "../model/lyricStress";
 import { checkLyricStress as lyricStressChecked } from "../model/lyricStressRun";
-import type { CheckLyricStress } from "../model/tools";
+import { VOICE_LEADING, voiceLeadingChecked } from "../model/counterpoint/checkRun";
+import { requested } from "../model/toolRequests";
+import type { CheckLyricStress, CheckVoiceLeading } from "../model/tools";
 import { WORD_STRESS } from "../model/wordStress/chain";
 
 export const withFindingsFor = (kept: readonly Finding[], checker: string, trackIds: readonly TrackId[], found: readonly Finding[]): Finding[] => [
@@ -36,6 +38,14 @@ export function useChecks(whole: ProjectView | null, shown: ProjectView | null) 
     },
     [found],
   );
+  const checkVoiceLeading: CheckVoiceLeading = useCallback(
+    async (asked) => {
+      const checked = requested(voiceLeadingChecked(projectOpen(wholeNow.current), asked));
+      found(VOICE_LEADING, checked.trackIds, checked.findings);
+      return checked.told;
+    },
+    [found],
+  );
   const marked = useMemo(() => (shown ? markedNotes(findings, shown.trackId, shown.notes) : NO_MARKS), [findings, shown]);
-  return { checkLyricStress, marked };
+  return { checkLyricStress, checkVoiceLeading, marked };
 }

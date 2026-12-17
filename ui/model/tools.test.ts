@@ -1708,6 +1708,7 @@ describe("every tool the model is offered", () => {
     exportTrack: async () => null,
     onExported: () => {},
     checkLyricStress: async () => "",
+    checkVoiceLeading: async () => "",
     projectNow: () => null,
     onLensSet: () => {},
   });

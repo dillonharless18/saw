@@ -15,6 +15,7 @@ import { checklistAsked, checklistTold, MOST_CHECKLIST_STEPS, STEP_STATES, type 
 import type { Picture } from "./provider";
 import { lyricsListed, lyricsMadeCurrent, lyricsVersionRead } from "./lyrics";
 import { stressCheckAsked, type StressCheckAsked } from "./lyricStressRun";
+import { RULE_SET_CHOICES, voiceLeadingAsked, type VoiceLeadingAsked } from "./counterpoint/checkRun";
 import { MIX_TARGETS, mixCheckAsked } from "./mixCheck";
 import { LANGUAGES } from "./wordStress/port";
 import { chartAsked, fromNumbersAsked, numbersTold, numbersWrite } from "./voicing/nashvilleRun";
@@ -1698,6 +1699,40 @@ export function checkLyricStressTool(check: CheckLyricStress): Tool {
   };
 }
 
+export type CheckVoiceLeading = (asked: VoiceLeadingAsked) => Promise<string>;
+
+export function checkVoiceLeadingTool(check: CheckVoiceLeading): Tool {
+  return {
+    spec: {
+      name: "check_voice_leading",
+      strict: false,
+      description:
+        "Check how voices move against each other: parallel and hidden fifths and octaves, crossing, overlap, leaps over an " +
+        "octave, a large leap with no step back, the leading tone not rising, and singers' ranges in four parts. Give several " +
+        "tracks (a voice each), or one track whose chords split into voices from the top. Rule sets: strict (species " +
+        "counterpoint), common_practice (four-part harmony), loose (parallels in the outer voices only), or \"\" for the " +
+        "project's lens to choose. Rules the lens sets aside (parallel fifths in rock) are never checked. The result lists " +
+        "each finding by bar, beat, voices and rule; the piano roll marks its notes. It changes nothing. Explain in plain " +
+        "words; name the method behind a rule only when the user asks why. To fix one, propose it with transform_notes, " +
+        "write_notes or voice_chords, each a proposal the user accepts or rejects.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          tracks: { type: "array", items: { type: "string" }, description: "The tracks to check, named exactly as listed." },
+          start_bar: { type: "integer", description: "First bar, counted from 1, or 0 with end_bar 0 for the whole song." },
+          end_bar: { type: "integer", description: "Last bar, inclusive, or 0 with start_bar 0 for the whole song." },
+          rule_set: { type: "string", enum: [...RULE_SET_CHOICES], description: 'A rule set, or "" for the lens\'s choice.' },
+        },
+        required: ["tracks", "start_bar", "end_bar", "rule_set"],
+        additionalProperties: false,
+      },
+    },
+    async run(input) {
+      return fromCore(check(requested(voiceLeadingAsked(input))));
+    },
+  };
+}
+
 export function checkMixTool(bridge: Pick<Bridge, "checkMix">): Tool {
   return {
     spec: {
@@ -2053,13 +2088,14 @@ export interface ToolWiring {
   exportTrack: ExportTrack;
   onExported: (exported: TrackExported) => void;
   checkLyricStress: CheckLyricStress;
+  checkVoiceLeading: CheckVoiceLeading;
   projectNow: ProjectNow;
   onLensSet: (project: ProjectView) => void;
 }
 
-export type FromTheApp = Pick<ToolWiring, "pickAudio" | "exportTrack" | "checkLyricStress" | "projectNow">;
+export type FromTheApp = Pick<ToolWiring, "pickAudio" | "exportTrack" | "checkLyricStress" | "checkVoiceLeading" | "projectNow">;
 
-export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user" | "update_checklist" | "look_at_window" | "remember" | "export_track" | "restart_plugin" | "check_lyric_stress" | "voice_chords" | "suggest_substitutions" | "rewrite_chords" | "check_mix" | "chart_in_numbers" | "write_from_numbers" | "set_lens";
+export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user" | "update_checklist" | "look_at_window" | "remember" | "export_track" | "restart_plugin" | "check_lyric_stress" | "check_voice_leading" | "voice_chords" | "suggest_substitutions" | "rewrite_chords" | "check_mix" | "chart_in_numbers" | "write_from_numbers" | "set_lens";
 
 export function claudeTools({
   bridge,
@@ -2085,6 +2121,7 @@ export function claudeTools({
   exportTrack,
   onExported,
   checkLyricStress,
+  checkVoiceLeading,
   projectNow,
   onLensSet,
 }: ToolWiring): Tool[] {
@@ -2110,6 +2147,7 @@ export function claudeTools({
     exportTrackTool(exportTrack, onExported),
     restartPluginTool(bridge),
     checkLyricStressTool(checkLyricStress),
+    checkVoiceLeadingTool(checkVoiceLeading),
     voiceChordsTool(bridge, projectNow, onProposed, proposals),
     suggestSubstitutionsTool(projectNow),
     rewriteChordsTool(bridge, projectNow, onProposed, proposals),

@@ -1,0 +1,31 @@
+import { describe, expect, it } from "vitest";
+import { LENSES } from "../lenses";
+import { LENS_DEFAULT, LENS_RULES, RULE_IDS, RULE_SETS, rulesFor } from "./rules";
+
+describe("which voice-leading rules apply", () => {
+  it("has rules for every lens", () => {
+    expect(LENSES.map(({ id }) => id).filter((id) => LENS_RULES[id] === undefined)).toEqual([]);
+  });
+
+  it("takes the lens's rule set when none is asked for, and common practice with no lens", () => {
+    expect(rulesFor(LENS_DEFAULT, "classical").ruleSet.id).toBe("common_practice");
+    expect(rulesFor(LENS_DEFAULT, "pop").ruleSet.id).toBe("loose");
+    expect(rulesFor(LENS_DEFAULT, null)).toMatchObject({ ruleSet: { id: "common_practice" }, lensName: null, setAside: [] });
+    expect(rulesFor(LENS_DEFAULT, "no such lens").lensName).toBeNull();
+  });
+
+  it("never applies a rule the lens sets aside, whatever rule set is asked for", () => {
+    const rock = rulesFor("strict", "rock");
+    expect(rock.setAside).toEqual(["parallel_fifths", "parallel_octaves", "hidden_fifths", "hidden_octaves"]);
+    expect(Object.keys(rock.rules.scopes)).not.toContain("parallel_fifths");
+    expect(Object.keys(rock.rules.scopes)).toContain("voice_crossing");
+    expect(rulesFor("loose", "jazz")).toMatchObject({ setAside: ["parallel_fifths", "parallel_octaves"], rules: { scopes: {} } });
+  });
+
+  it("reads the rule sets as data", () => {
+    expect(Object.keys(RULE_SETS.strict.scopes)).toEqual([...RULE_IDS]);
+    expect(RULE_SETS.loose.scopes).toEqual({ parallel_fifths: "outer", parallel_octaves: "outer" });
+    const onlyCrossing = { ...RULE_SETS, loose: { ...RULE_SETS.loose, scopes: { voice_crossing: "every" as const } } };
+    expect(rulesFor("loose", null, onlyCrossing).rules.scopes).toEqual({ voice_crossing: "every" });
+  });
+});

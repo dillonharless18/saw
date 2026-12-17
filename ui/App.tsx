@@ -589,7 +589,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
             onReject={rejectProposal}
             onHear={hear}
             onPickVariation={pickVariation}
-            fromTheApp={{ pickAudio: files.pickAudioForClaude, exportTrack: exports.exportTrackForClaude, checkLyricStress: checks.checkLyricStress, projectNow: wholeNow }}
+            fromTheApp={{ pickAudio: files.pickAudioForClaude, exportTrack: exports.exportTrackForClaude, checkLyricStress: checks.checkLyricStress, checkVoiceLeading: checks.checkVoiceLeading, projectNow: wholeNow }}
             proposalInRoll={proposalInRoll}
             notesForWords={notesForWords}
             lens={whole?.lens ?? null}

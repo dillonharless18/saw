@@ -86,6 +86,8 @@ const THE_TRACKS = step(CHANGING, "the tracks");
 
 const MASTER = "Master";
 
+const tracksNamed = (tracks: unknown) => (Array.isArray(tracks) ? tracks.join(" and ") : "the tracks");
+
 const effectsOwner = (named: unknown) => (typeof named === "string" && named.trim() !== "" ? named : MASTER);
 
 const TRACK_CHANGES = everyListedOperation<Record<string, Describe>>("the chat's words for", "change_track", {
@@ -187,6 +189,7 @@ const ACTIVITY: Record<ChatToolName, Describe> = {
   export_track: (input) => step(EXPORTING, `${input.track} as MIDI`),
   restart_plugin: (input) => step(RESTARTING, `the plugins on ${effectsOwner(input.track)}`),
   check_lyric_stress: (input) => step(CHECKING, `the stress of the words on ${input.track}`),
+  check_voice_leading: (input) => step(CHECKING, `the voice leading on ${tracksNamed(input.tracks)}`),
   voice_chords: (input) => step(VOICING, `the chords on ${input.track}`),
   suggest_substitutions: (input) => step(FINDING, `chords to stand in on ${input.track}`),
   rewrite_chords: (input) => step(REWRITING, `the chords on ${input.track}`),

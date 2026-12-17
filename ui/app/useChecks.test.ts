@@ -26,3 +26,12 @@ describe("findings kept for the marks", () => {
     expect(markedNotes(findings, 2, notes)).toEqual([]);
   });
 });
+
+describe("findings of a check over several tracks", () => {
+  it("replace that checker's findings on each track checked, and keep the rest", () => {
+    const onOne = finding("voice leading", 1, [note(1)]);
+    const onTwo = finding("voice leading", 2, [note(5, 2)]);
+    const onThree = finding("voice leading", 3, [note(6, 3)]);
+    expect(withFindingsFor([onOne, onTwo, onThree], "voice leading", [1, 2], [])).toEqual([onThree]);
+  });
+});

@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::scale::NOTES_IN_AN_OCTAVE;
-use crate::{ClipId, Project, SYNTH_TRACK_NAME, Track, TrackId};
+use crate::{ClipId, Project, SYNTH_TRACK_NAME, TrackId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Sound {
@@ -260,12 +260,7 @@ impl Project {
     }
 
     pub(crate) fn sound_of_clip(&self, clip: ClipId) -> Sound {
-        let sounds = self
-            .tracks()
-            .iter()
-            .filter(|track| track.placements.iter().any(|placed| placed.clip == clip))
-            .filter_map(Track::sound);
-        Sound::strictest_of(sounds)
+        self.clips_placed([clip]).sound_of(clip)
     }
 
     pub(crate) fn sounds_of_clips(&self) -> HashMap<ClipId, Sound> {
@@ -283,7 +278,7 @@ impl Project {
 }
 
 impl Sound {
-    fn strictest_of(mut sounds: impl Iterator<Item = Sound>) -> Sound {
+    pub(crate) fn strictest_of(mut sounds: impl Iterator<Item = Sound>) -> Sound {
         let first = sounds.next().unwrap_or_default();
         if first.is_kit() { first } else { sounds.find(|sound| sound.is_kit()).unwrap_or(first) }
     }

@@ -19,6 +19,7 @@ use crate::notation::{its_notes, join_with_and, pads_with_pitches, quoted_name};
 use crate::sound::{kit_pitches, pad_stepped};
 use crate::sound_settings::tweak_kept;
 use crate::quantise::nearest_step_within;
+use crate::clips_placed::ClipsPlaced;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Command {
@@ -2288,11 +2289,12 @@ impl Project {
         if step_ticks == 0 {
             return Err(CommandError::NoStep);
         }
+        let placed = self.clips_placed(notes.iter().map(|r| r.clip));
         let mut quantised = Vec::with_capacity(notes.len());
         for r in &notes {
             let note = self.note(*r).ok_or(CommandError::UnknownNote(*r))?;
-            let start_tick = self.quantised_start(*r, note.start_tick, step_ticks);
-            self.check_note(*r, Note { start_tick, ..note }, NoteChange::Edit { was: note })?;
+            let start_tick = self.quantised_start(&placed, *r, note.start_tick, step_ticks);
+            self.check_note(&placed, *r, Note { start_tick, ..note }, NoteChange::Edit { was: note })?;
             quantised.push((*r, start_tick));
         }
         let previous = self.set_starts(quantised);
@@ -2300,9 +2302,10 @@ impl Project {
     }
 
     fn restore_starts(&mut self, notes: Vec<(NoteRef, u64)>) -> Result<Applied, CommandError> {
+        let placed = self.clips_placed(notes.iter().map(|(r, _)| r.clip));
         for (r, start_tick) in &notes {
             let note = self.note(*r).ok_or(CommandError::UnknownNote(*r))?;
-            self.check_note(*r, Note { start_tick: *start_tick, ..note }, NoteChange::PutBack)?;
+            self.check_note(&placed, *r, Note { start_tick: *start_tick, ..note }, NoteChange::PutBack)?;
         }
         let restored = notes.iter().map(|(r, _)| *r).collect();
         let previous = self.set_starts(notes);
@@ -2357,6 +2360,7 @@ impl Project {
     }
 
     fn restore_notes(&mut self, notes: Vec<(NoteRef, Note)>) -> Result<Applied, CommandError> {
+        let placed = self.clips_placed(notes.iter().map(|(r, _)| r.clip));
         let mut earlier = HashSet::with_capacity(notes.len());
         for (r, note) in &notes {
             self.clip(r.clip).ok_or(CommandError::UnknownNote(*r))?;
@@ -2364,7 +2368,7 @@ impl Project {
             if repeated || self.note(*r).is_some() {
                 return Err(CommandError::NoteExists(*r));
             }
-            self.check_note(*r, *note, NoteChange::PutBack)?;
+            self.check_note(&placed, *r, *note, NoteChange::PutBack)?;
         }
         let restored: Vec<NoteRef> = notes.iter().map(|(r, _)| *r).collect();
         for (clip, notes) in by_clip(notes) {
@@ -2373,9 +2377,9 @@ impl Project {
         Ok((restored.clone(), Command::DeleteNotes { notes: restored }))
     }
 
-    fn quantised_start(&self, r: NoteRef, clip_start: u64, step: u64) -> u64 {
-        let placed = self.first_placement_or_at_tick_0(r.clip);
-        let clip_ticks = self.clip_ticks_of(r.clip);
+    fn quantised_start(&self, clips_placed: &ClipsPlaced, r: NoteRef, clip_start: u64, step: u64) -> u64 {
+        let placed = clips_placed.first_placement(r.clip);
+        let clip_ticks = self.clip_ticks_of(clips_placed, r.clip);
         if clip_start < clip_ticks.start {
             return clip_start;
         }
@@ -2388,7 +2392,7 @@ impl Project {
 
     pub(crate) fn quantise_shift(&self, r: NoteRef, step: u64) -> Option<i64> {
         let note = self.note(r)?;
-        let quantised = self.quantised_start(r, note.start_tick, step);
+        let quantised = self.quantised_start(&self.clips_placed([r.clip]), r, note.start_tick, step);
         Some(quantised as i64 - note.start_tick as i64)
     }
 
@@ -2401,9 +2405,8 @@ impl Project {
         previous
     }
 
-    fn first_placement_or_at_tick_0(&self, clip: ClipId) -> ClipPlacement {
-        let placements = self.tracks.iter().flat_map(|t| &t.placements).filter(|p| p.clip == clip);
-        placements.min_by_key(|p| p.start_tick).copied().unwrap_or(ClipPlacement::at(clip, 0))
+    pub(crate) fn clips_placed(&self, clips: impl IntoIterator<Item = ClipId>) -> ClipsPlaced {
+        ClipsPlaced::of(&self.tracks, clips)
     }
 
     fn set_extent(&mut self, bars: u32, loop_range: (u64, u64), clip_lengths: Vec<(ClipId, u64)>) -> Command {
@@ -2499,10 +2502,11 @@ impl Project {
                 self.track_index(*track).is_ok_and(|index| self.gaps_on(index, *start_tick..*end_tick).is_empty())
             }
             Command::QuantiseNotes { notes, step_ticks } => {
+                let placed = self.clips_placed(notes.iter().map(|r| r.clip));
                 *step_ticks != 0
                     && notes.iter().all(|r| {
                         self.note(*r)
-                            .is_some_and(|n| self.quantised_start(*r, n.start_tick, *step_ticks) == n.start_tick)
+                            .is_some_and(|n| self.quantised_start(&placed, *r, n.start_tick, *step_ticks) == n.start_tick)
                     })
             }
             Command::SetVelocities { notes } => notes
@@ -2560,12 +2564,12 @@ impl Project {
         refs: Vec<NoteRef>,
         edit: impl Fn(NoteRef, Note, Sound) -> Result<Note, CommandError>,
     ) -> Result<Vec<NoteRef>, CommandError> {
+        let placed = self.clips_placed(refs.iter().map(|r| r.clip));
         let mut edited = Vec::with_capacity(refs.len());
         for r in &refs {
             let note = self.note(*r).ok_or(CommandError::UnknownNote(*r))?;
-            let sound = self.sound_of_clip(r.clip);
-            let edited_note = self.check_note(*r, edit(*r, note, sound)?, NoteChange::Edit { was: note })?;
-            if self.carries_out_of_the_project(*r, note, edited_note) {
+            let edited_note = self.check_note(&placed, *r, edit(*r, note, placed.sound_of(r.clip))?, NoteChange::Edit { was: note })?;
+            if self.carries_out_of_the_project(placed.first_placement(r.clip), note, edited_note) {
                 return Err(CommandError::OutOfRange(Some(*r)));
             }
             edited.push((*r, edited_note));
@@ -2576,19 +2580,18 @@ impl Project {
         Ok(refs)
     }
 
-    fn carries_out_of_the_project(&self, r: NoteRef, was: Note, now: Note) -> bool {
-        let placed = self.first_placement_or_at_tick_0(r.clip);
+    fn carries_out_of_the_project(&self, placed: ClipPlacement, was: Note, now: Note) -> bool {
         let end = self.length_ticks();
         placed.to_timeline(now.start_tick) >= end && placed.to_timeline(was.start_tick) < end
     }
 
-    fn check_note(&self, r: NoteRef, note: Note, change: NoteChange) -> Result<Note, CommandError> {
-        keep_note_rules(note, &self.clip_ticks_of(r.clip), self.sound_of_clip(r.clip), Some(r), change)
+    fn check_note(&self, placed: &ClipsPlaced, r: NoteRef, note: Note, change: NoteChange) -> Result<Note, CommandError> {
+        keep_note_rules(note, &self.clip_ticks_of(placed, r.clip), placed.sound_of(r.clip), Some(r), change)
     }
 
-    fn clip_ticks_of(&self, clip: ClipId) -> Range<u64> {
+    fn clip_ticks_of(&self, placed: &ClipsPlaced, clip: ClipId) -> Range<u64> {
         let length = self.clip(clip).expect("the note's clip exists").length_ticks;
-        self.first_placement_or_at_tick_0(clip).clip_ticks(length)
+        placed.first_placement(clip).clip_ticks(length)
     }
 
     pub(crate) fn note_ids_in(&self, clip: ClipId) -> HashSet<NoteId> {

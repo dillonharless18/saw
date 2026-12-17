@@ -669,6 +669,43 @@ fn undoing_many_notes_added_one_by_one_to_a_crowded_clip_does_not_stall() {
     assert!(took < std::time::Duration::from_secs(5), "took {took:?}");
 }
 
+fn a_saved_bar_of_keys_beside_clicks_of_one_tick(clicks: u64) -> (Project, TrackId) {
+    let mut many = four_four();
+    let click_track = many.add_track("Clicks");
+    for n in 0..clicks {
+        let click = many.add_clip(Clip::midi(1, Vec::new()));
+        many.place_clip(click_track, click, BAR + n);
+    }
+    let keys = many.add_track("Keys");
+    let bar = many.add_clip(Clip::midi(BAR, Vec::new()));
+    many.place_clip(keys, bar, 0);
+    (Project::from_file_text(&many.to_file_text()).unwrap(), keys)
+}
+
+#[test]
+fn many_notes_in_a_saved_project_of_many_clips_are_added_moved_and_quantised_without_stalling() {
+    let (mut p, keys) = a_saved_bar_of_keys_beside_clicks_of_one_tick(200_000);
+    let mut history = History::new();
+    let adds = (0..20_000).map(|i| add_sixteenth(keys, C4, i % (BAR - SIXTEENTH))).collect();
+
+    let started = std::time::Instant::now();
+    history.apply(&mut p, adds).unwrap();
+    let adding_took = started.elapsed();
+    let every = refs(&p);
+    let started = std::time::Instant::now();
+    history.apply(&mut p, vec![Command::MoveNotes { notes: every.clone(), delta_ticks: 0, delta_pitch: 1 }]).unwrap();
+    history.apply(&mut p, vec![Command::QuantiseNotes { notes: every.clone(), step_ticks: SIXTEENTH }]).unwrap();
+    let editing_took = started.elapsed();
+    let started = std::time::Instant::now();
+    while history.undo(&mut p).unwrap().is_some() {}
+    let undoing_took = started.elapsed();
+
+    assert_eq!(every.len(), 20_000);
+    assert!(summary(&p).is_empty());
+    let budget = std::time::Duration::from_secs(5);
+    assert!(adding_took < budget && editing_took < budget && undoing_took < budget, "adding {adding_took:?}, editing {editing_took:?}, undoing {undoing_took:?}");
+}
+
 #[test]
 fn clip_at_finds_the_clip_playing_at_a_tick_of_a_track() {
     let mut p = four_four();

@@ -1063,6 +1063,7 @@ mod buses;
 mod bring_back;
 mod change;
 mod claudes_curves;
+mod clips_placed;
 mod clock;
 mod commands;
 mod cut;

@@ -3,7 +3,7 @@ use serde::de::IgnoredAny;
 
 use crate::quoted_name;
 
-pub(crate) const THE_OLD_REVERB_IS_GONE: &str = "SAW no longer has a reverb of its own";
+pub(crate) const THE_OLD_REVERB_IS_GONE: &str = "SAW's old shared reverb was taken out";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StripSending {
@@ -62,7 +62,7 @@ impl ReverbLeftBehind {
             let sent: Vec<String> = self.sent.iter().map(SentToTheReverb::in_words).collect();
             format!(
                 "{THE_OLD_REVERB_IS_GONE}, so this project plays drier than it did. What sent to it: {}. \
-                 To hear reverb again, put a reverb plugin on a bus and send these to that bus.",
+                 To hear reverb again, put a reverb on a bus, SAW's Reverb with its Mix at 100 or a reverb plugin, and send these to that bus.",
                 sent.join(", ")
             )
         })
@@ -113,9 +113,9 @@ mod tests {
         assert_eq!(
             left.notice().as_deref(),
             Some(
-                "SAW no longer has a reverb of its own, so this project plays drier than it did. What sent to it: \"Keys\" at 30, \
-                 \"Pad\", by an amount that changed over the song, the bus \"Drums\" at 20. To hear reverb again, put a reverb plugin \
-                 on a bus and send these to that bus."
+                "SAW's old shared reverb was taken out, so this project plays drier than it did. What sent to it: \"Keys\" at 30, \
+                 \"Pad\", by an amount that changed over the song, the bus \"Drums\" at 20. To hear reverb again, put a reverb on a bus, \
+                 SAW's Reverb with its Mix at 100 or a reverb plugin, and send these to that bus."
             )
         );
     }

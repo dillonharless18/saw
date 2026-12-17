@@ -6,7 +6,7 @@ const OLD_REVERB_FIELDS: [(&str, &str); 3] = [("reverb_size", "the reverb's size
 fn refusal(what: &str) -> String {
     format!(
         "INVALID_INPUT: nothing was changed: {THE_OLD_REVERB_IS_GONE}, so {what} is gone. \
-         For reverb, put a reverb plugin on a bus and send tracks to that bus with sends."
+         For reverb, put a reverb on a bus, SAW's Reverb with its Mix at 100 or a reverb plugin, and send tracks to that bus with sends."
     )
 }
 
@@ -42,7 +42,7 @@ mod tests {
         ] {
             let refusal = refused(input).unwrap_or_else(|| panic!("{what} is refused"));
             assert!(refusal.contains(&format!("so {what} is gone")), "{refusal}");
-            assert!(refusal.contains("put a reverb plugin on a bus and send tracks to that bus with sends"), "{refusal}");
+            assert!(refusal.contains("put a reverb on a bus, SAW's Reverb with its Mix at 100 or a reverb plugin, and send tracks to that bus with sends"), "{refusal}");
         }
     }
 

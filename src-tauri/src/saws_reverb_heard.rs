@@ -1,5 +1,5 @@
-use saw_core::tool_input::PluginControlsAsked;
-use saw_core::{Clip, Command, Note, Output, PPQ, PluginRef, Project, Session, Sound, StripKey, StripRunning, TimeSignature, TrackChange};
+use saw_core::tool_input::{PluginControlsAsked, TrackChangeAsked};
+use saw_core::{Clip, Command, Note, Output, PPQ, PluginRef, Project, SendAmount, Session, Sound, StripKey, StripRunning, TimeSignature, TrackChange};
 use saw_engine::{AudioPool, AudioProcessor};
 
 use crate::AppState;
@@ -232,4 +232,29 @@ fn claude_sets_saws_reverbs_size_and_mix_on_a_bus_by_the_bus_name() {
     session.change_track_with(change, |to_set| crate::plugin_controls::controls_set_through(&mut playing.state.plugins.lock().unwrap(), to_set)).expect("Claude's change is taken");
 
     assert_eq!(session.project().strip(room).expect("the bus").effects[0].state, vec![50, 100]);
+}
+
+fn claude_asks(playing: &Playing, change: serde_json::Value) {
+    let change: TrackChangeAsked = serde_json::from_value(change).expect("Claude's words");
+    crate::tools::track_change_asked(&playing.state, change).expect("Claude's change is taken");
+}
+
+#[test]
+fn with_no_reverb_plugin_scanned_claudes_recipe_makes_a_reverb_bus_with_saws_reverb_all_wet_and_sends_keys_to_it() {
+    let mut playing = Playing::opened_with_nothing_scanned_and_no_plugin_helper(keys_and_kit());
+
+    claude_asks(&playing, serde_json::json!({ "type": "addBus", "name": "Reverb" }));
+    claude_asks(&playing, serde_json::json!({ "type": "addEffect", "track": "Reverb", "plugin": SAWS_REVERB }));
+    claude_asks(&playing, serde_json::json!({ "type": "setSend", "track": "Keys", "to": "Reverb", "amount": 25 }));
+    claude_asks(&playing, serde_json::json!({ "type": "setPluginControls", "track": "Reverb", "place": 1, "controls": "Mix 100" }));
+
+    let project = crate::session_taken_now(&playing.state.session).unwrap().project().clone();
+    let reverb = project.buses()[0].clone();
+    assert_eq!(reverb.name, "Reverb");
+    let bus = project.strip(StripKey::Bus(reverb.id)).expect("the bus");
+    assert_eq!(bus.effects, vec![PluginRef { state: vec![50, 100], ..saws_reverb() }], "SAW's Reverb, all wet");
+    let keys = project.strip(StripKey::Track(project.tracks()[0].id)).expect("Keys");
+    assert_eq!(keys.sends.iter().map(|send| (send.bus, send.amount)).collect::<Vec<_>>(), vec![(reverb.id, SendAmount::of(25).unwrap())]);
+    assert_eq!(playing.state.plugins.lock().unwrap().running_on(&project, StripKey::Bus(reverb.id)), StripRunning::Running);
+    assert_ne!(playing.heard_for_a_second_and_a_second_after_stop(), heard_with(keys_and_kit()), "the reverb is heard");
 }

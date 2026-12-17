@@ -260,7 +260,7 @@ fn a_call_naming_the_old_reverb_is_refused_pointing_to_sends_whichever_tool_name
         ("set_view", json!({ "send_knobs": "on" })),
     ] {
         let words = refusal(tool, fields.clone());
-        assert!(words.starts_with("INVALID_INPUT: nothing was changed: SAW no longer has a reverb of its own"), "{tool} {fields}: {words}");
+        assert!(words.starts_with("INVALID_INPUT: nothing was changed: SAW's old shared reverb was taken out"), "{tool} {fields}: {words}");
         assert!(words.ends_with("send tracks to that bus with sends."), "{tool} {fields}: {words}");
     }
 }

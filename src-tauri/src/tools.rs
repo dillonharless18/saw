@@ -10,7 +10,7 @@ use saw_core::{
 use serde::{Deserialize, Serialize};
 
 use crate::humming::{BeatboxLanded, HitsCounted, Listens};
-use crate::plugin_controls::controls_set_through;
+use crate::plugin_controls::{controls_for_the_core, controls_set_through, told_unless_known};
 use crate::plugin_helpers::{PluginHelpers, the_windows_settled_into};
 use crate::while_recording::{claude_waits, claude_waits_unless};
 use crate::{AppState, EditResult, HearingDto, importing, NoteRefDto, PickRowView, ProjectView, change, lock, session_taken_now, play_session, refs, rows_of, track_of};
@@ -389,15 +389,19 @@ pub(crate) fn change_track(state: tauri::State<'_, AppState>, change: TrackChang
     track_change_asked(&state, change)
 }
 
-fn track_change_asked(state: &AppState, change: TrackChangeAsked) -> Result<SettingsResult, String> {
+pub(crate) fn track_change_asked(state: &AppState, change: TrackChangeAsked) -> Result<SettingsResult, String> {
     claude_waits_unless(change.is_only_mix(), state)?;
-    let found = lock(&state.scan, "plugin scan")?.for_the_core();
+    let (found, scanned) = {
+        let scan = lock(&state.scan, "plugin scan")?;
+        (scan.for_the_core(), scan.found().to_vec())
+    };
     let mut session = session_taken_now(&state.session)?;
     if settles_the_windows_first(&change) {
         the_windows_settled_into(&mut session, &mut *lock(&state.plugins, "plugins")?);
     }
     let (summary, made) = track_changed_through(&mut session, &change, &found, &state.plugins)?;
-    let session = play_session(state, session)?;
+    let mut session = play_session(state, session)?;
+    told_unless_known(&mut session, controls_for_the_core(lock(&state.plugins, "plugins")?.controls_known(), &scanned));
     Ok(SettingsResult::of(summary, made, &session))
 }
 

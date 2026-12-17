@@ -831,9 +831,9 @@ const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: E
     if (tweaked.soundSettings === null) throw `nothing was changed: "${change.track}" has no sound settings`;
     return { tracks, notes, line: `Sound settings of "${change.track}": ${change.settings}` };
   },
-  setPluginControls: ({ tracks, notes }, change) => {
-    const played = trackNamedOrRefused(tracks, change.track);
-    const plugin = change.place === 0 ? played.plugin : played.effects[change.place - 1];
+  setPluginControls: ({ tracks, buses, notes }, change) => {
+    const played = stripNamedOrRefused({ tracks, buses }, change.track);
+    const plugin = change.place === 0 ? ("plugin" in played ? played.plugin : null) : played.effects[change.place - 1];
     if (plugin === null || plugin === undefined) throw `nothing was changed: "${change.track}" has no plugin in place ${change.place}.`;
     return { tracks, notes, line: `Controls of "${plugin}" on "${change.track}": ${change.controls}` };
   },

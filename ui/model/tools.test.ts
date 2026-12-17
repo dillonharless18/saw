@@ -520,7 +520,7 @@ describe("the set_project tool and the old reverb", () => {
     const tool = setProjectTool(bridge, () => {});
 
     for (const field of ["reverb_size", "reverb_mix"]) {
-      await expect(tool.run({ master_volume: 70, [field]: 80 })).rejects.toThrow("SAW no longer has a reverb of its own");
+      await expect(tool.run({ master_volume: 70, [field]: 80 })).rejects.toThrow("SAW's old shared reverb was taken out");
     }
     expect(bridge.settingsCalls).toEqual([]);
   });
@@ -1063,7 +1063,7 @@ describe("the change_track tool", () => {
     const { bridge, run } = tool();
 
     await expect(run(call({ operation: "set_send", track: "Synth", amount: 25 }))).rejects.toThrow(
-      "so the reverb send is gone. For reverb, put a reverb plugin on a bus and send tracks to that bus with sends.",
+      "so the reverb send is gone. For reverb, put a reverb on a bus, SAW's Reverb with its Mix at 100 or a reverb plugin, and send tracks to that bus with sends.",
     );
     await expect(run(call({ operation: "set_curve", track: "Synth", setting: "send", points: [] }))).rejects.toThrow("so the reverb send's curve is gone");
     expect(bridge.trackChanges).toEqual([]);

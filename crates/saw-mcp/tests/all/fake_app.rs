@@ -1614,7 +1614,7 @@ async fn an_app_pans_a_track_and_sets_the_master_volume_and_is_refused_the_old_r
     assert!(!pan_refused && panned.starts_with("Done: Panned \"Synth\""), "{panned}");
     assert!(!mix_refused && mixed.starts_with("Done: "), "{mixed}");
     for (refused, told) in [(send_refused, &sent), (size_refused, &sized)] {
-        assert!(refused && told.contains("SAW no longer has a reverb of its own") && told.contains("send tracks to that bus with sends"), "{told}");
+        assert!(refused && told.contains("SAW's old shared reverb was taken out") && told.contains("send tracks to that bus with sends"), "{told}");
     }
     let s = session.lock().unwrap();
     assert_eq!(s.project().tracks()[0].strip.pan, Pan::of(-50).unwrap());

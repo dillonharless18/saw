@@ -8,6 +8,7 @@ import { askClaude } from "../testing/askClaude";
 import { clipOverBars, createFakeBridge, PADS, SOUNDS, track } from "../testing/fakeBridge";
 import { renderLoaded, renderLoadedInMix } from "../testing/renderLoaded";
 import { addNoteByHand, click, GUTTER, high, low, onLow, pressKey, project, ref, useFixedRollSize } from "../testing/rollFixture";
+import { SAWS_REVERB } from "../drawnEffects";
 import { SYSTEM_PROMPT } from "./systemPrompt";
 import { asks, createScriptedProvider, offeredTool, says, type Script } from "../testing/scriptedProvider";
 
@@ -1297,13 +1298,49 @@ describe("Claude and sends", () => {
     expect(screen.queryByRole("group", { name: "Project changed" })).toBeNull();
   });
 
-  it("is told how to give reverb or delay through a bus and sends, and to say so when no reverb plugin is found", () => {
+  it("sets up reverb through SAW's Reverb when no reverb plugin is found: a bus, SAW's Reverb on it all wet, and a send, each a line on the card", async () => {
+    const bridge = createFakeBridge({ ...project, arrangement: "mix" });
+    const provider = createScriptedProvider(
+      asks(trackCall("w1", { operation: "add_bus", name: "Reverb" })),
+      asks(trackCall("w2", { operation: "add_effect", track: "Reverb", plugin: SAWS_REVERB })),
+      asks(trackCall("w3", { operation: "set_plugin_controls", track: "Reverb", amount: 1, controls: "Mix 100" })),
+      asks(trackCall("w4", { operation: "set_send", track: "Synth", name: "Reverb", amount: 25 })),
+      says("The synth sends to a Reverb bus through SAW's Reverb now."),
+    );
+    await renderLoadedInMix(<App bridge={bridge} createProvider={() => provider} />);
+    const user = userEvent.setup();
+
+    await askClaude(user, "add some reverb to the synth", "The synth sends to a Reverb bus through SAW's Reverb now.");
+
+    expect(bridge.trackChanges).toEqual([
+      { type: "addBus", name: "Reverb" },
+      { type: "addEffect", track: "Reverb", plugin: SAWS_REVERB },
+      { type: "setPluginControls", track: "Reverb", place: 1, controls: "Mix 100" },
+      { type: "setSend", track: "Synth", to: "Reverb", amount: 25 },
+    ]);
+    expect(within(await card()).getAllByRole("list").map((change) => change.textContent)).toEqual([
+      'Made the bus "Reverb"',
+      `Added the effect "${SAWS_REVERB}" to the bus "Reverb", in place 1`,
+      `Controls of "${SAWS_REVERB}" on "Reverb": Mix 100`,
+      '"Synth" sends 25% to the bus "Reverb"',
+    ]);
+    const mixer = within(screen.getByRole("region", { name: "Mixer" }));
+    expect(mixer.getByRole("slider", { name: "Synth: send to Reverb" }).getAttribute("aria-valuenow")).toBe("25");
+  });
+
+  it("is told to use a reverb plugin SAW found before SAW's own Reverb, and to set SAW's Reverb all wet on a send bus", () => {
+    expect(SYSTEM_PROMPT).toContain("For reverb, use a reverb plugin not by SAW when SAW has found one, and SAW's own Reverb when it has found none or is still looking for plugins.");
+    expect(SYSTEM_PROMPT).toContain('set its Mix to 100 with set_plugin_controls: the bus\'s name in track, the effect\'s place in amount, and "Mix 100" in controls');
+    expect(SYSTEM_PROMPT).toContain("naming the reverb you used");
+  });
+
+  it("is told how to give reverb or delay through a bus and sends, and to say so when no delay plugin is found", () => {
     expect(SYSTEM_PROMPT).toContain("change_track's set_send has the track or bus in track send amount, 0 to 100, to the bus in name");
     expect(SYSTEM_PROMPT).toContain("a send that would come back round to the strip sending is refused as a loop");
     expect(SYSTEM_PROMPT).toContain("send it to a bus that already has a reverb (or a delay) among its effects");
     expect(SYSTEM_PROMPT).toContain('make one named for it (add_bus with name "Reverb" or "Delay", or "Reverb Bus" or "Delay Bus" when a track already has that name), put one of the effect plugins SAW has found on it with add_effect');
     expect(SYSTEM_PROMPT).toContain("A name in track is read as a track's first");
-    expect(SYSTEM_PROMPT).toContain("When SAW has found no reverb (or delay) effect plugin, or is still looking for plugins, say so plainly and make no bus and no send");
+    expect(SYSTEM_PROMPT).toContain("When SAW has found no delay effect plugin, or is still looking for plugins, say so plainly and make no bus and no send for a delay");
     expect(SYSTEM_PROMPT).toContain("A bus takes effects as a track does");
     expect(SYSTEM_PROMPT).toContain("A send's curve is set_curve or change_point with setting send");
     expect(SYSTEM_PROMPT).not.toContain("You cannot yet change a bus's fader, mute, solo, pan or effects");

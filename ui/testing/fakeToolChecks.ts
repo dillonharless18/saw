@@ -928,7 +928,7 @@ function refusedIfNamingTheOldReverb<Request>(check: (fields: Fields, said: stri
     const what = namedOfTheOldReverb(fields);
     if (what === null) return check(fields, said);
     return {
-      refusal: `INVALID_INPUT: nothing was changed: SAW no longer has a reverb of its own, so ${what} is gone. For reverb, put a reverb plugin on a bus and send tracks to that bus with sends.`,
+      refusal: `INVALID_INPUT: nothing was changed: SAW's old shared reverb was taken out, so ${what} is gone. For reverb, put a reverb on a bus, SAW's Reverb with its Mix at 100 or a reverb plugin, and send tracks to that bus with sends.`,
     };
   };
 }

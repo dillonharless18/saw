@@ -21,6 +21,9 @@ use crate::sound_settings::tweak_kept;
 use crate::quantise::nearest_step_within;
 use crate::clips_placed::ClipsPlaced;
 
+mod clip_order;
+use clip_order::clip_ids_after;
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Command {
     AddNote {
@@ -981,19 +984,6 @@ fn distinct_clips(placements: &[ClipPlacement]) -> usize {
 
 fn crosses_the_kit(was: Sound, now: Sound) -> bool {
     was.is_kit() != now.is_kit()
-}
-
-fn clip_ids_after(mut ids: Vec<ClipId>, clips: &[MaybeClipAt]) -> Result<Vec<ClipId>, CommandError> {
-    for (index, id, clip) in clips {
-        ids.retain(|other| other != id);
-        if clip.is_some() {
-            if *index > ids.len() {
-                return Err(CommandError::ClipsDoNotFit);
-            }
-            ids.insert(*index, *id);
-        }
-    }
-    Ok(ids)
 }
 
 fn placements_once_set<'a>(track: &'a Track, tracks: &'a [TrackPlacements]) -> &'a [ClipPlacement] {

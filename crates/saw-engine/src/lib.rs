@@ -82,7 +82,6 @@ mod live_notes;
 #[cfg(test)]
 mod recording_stamps_what_is_played;
 #[cfg(test)]
-#[cfg(test)]
 mod the_master_volume;
 #[cfg(test)]
 mod the_metronome;

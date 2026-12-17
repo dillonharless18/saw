@@ -9,6 +9,7 @@ use crate::bars_and_beats::{AT_THE_BAR_LINE, BarsAndBeats, BeatRefused, STRAIGHT
 use crate::buses::{MASTER_WORD, names_the_master};
 use crate::cut::Cut;
 use crate::effects_asked::{EffectsAsked, MoveRefused};
+use crate::transform::NOTHING_PROPOSED;
 use crate::words_put_on::{WordsError, WordsLeft};
 use crate::tool_input::PluginControlsAsked;
 use crate::{AudioOnto, Clip, ControlsChanged, ControlsNotSet, ControlsToSet, MissingAudio, PickedAudio, PluginControls, PluginPlace, PluginControlsRefused, PluginsOn, PluginNotPlayable, PluginRef, PluginsFound, PluginsNotRunning, PositionRefused, SoundSettingsRefusal, sound_settings_applied, sound_settings_asked, sound_settings_differing};
@@ -31,7 +32,7 @@ use crate::notation::{AN_AUDIO_TRACK, SettingsInWords, bars, bars_long, beat_nam
 use crate::{
     AUDIO_WORD, Automated, CardedCurveEdit, Curve, CurveAsked, PointAsked, Changed, ClipId, ClipPlacement, CurveAskRefusal, CurveSetting, Cycling, CountInSwitch, Metronome, Picks, Command, CommandError, History, Key, MAX_BARS, MAX_COUNTER, NoNotesOnAudio, Note, NoteRef, NotesError, Pan, Project, RegionError, RepeatsHeard, SOUNDS, Sound,
     REST_VOLUME, TimeSignature, TimelineNote, Track, TrackId, TrackKind,
-    TrackSetting, Transform, TransformError, TransformTarget, track_name, transform::NOTHING_PROPOSED,
+    TrackSetting, Transform, TransformError, TransformTarget, track_name,
 };
 
 pub const MAX_VARIATIONS: usize = 9;
@@ -630,7 +631,9 @@ impl fmt::Display for WriteError {
                  variation label. To add to it, write with variation null. To offer variations in its place, start \
                  again: label every write, the first of them with extend false as the first write of your answer."
             ),
-            WriteError::TooManyNotes { gained, max } => write!(f, "{NOTHING_PROPOSED}{}", too_many_notes_words(*gained, *max)),
+            WriteError::TooManyNotes { gained, max } => {
+                write!(f, "{NOTHING_PROPOSED}{}", too_many_notes_words(*gained, *max))
+            }
             WriteError::TooManyVariations { max } => write!(
                 f,
                 "nothing was written: the proposal already has {max} variations, the most it can hold. \

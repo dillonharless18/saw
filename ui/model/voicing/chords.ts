@@ -56,6 +56,12 @@ export const qualityOf = (suffix: string): Quality | undefined => QUALITIES.find
 
 export const toneClassesOf = (chord: Pick<Chord, "root" | "quality">): PitchClass[] => chord.quality.intervals.map((interval) => pitchClassOf(chord.root + interval));
 
+const TRIAD_TONES = 3;
+
+export const bassFits = (chord: Chord): boolean => chord.bass === null || toneClassesOf(chord).includes(chord.bass) || chord.quality.intervals.length <= TRIAD_TONES;
+
+export const BASS_OF_ITS_OWN = "a bass of its own is allowed only under a three-note chord";
+
 export type ChordRead = { chord: Chord } | { refused: string };
 
 export function chordOf(symbol: string): ChordRead {
@@ -65,14 +71,16 @@ export function chordOf(symbol: string): ChordRead {
   const root = letterClassOf(parts[1], parts[2]);
   const bass = parts[4] ? letterClassOf(parts[4], parts[5]) : null;
   const chord = { root, quality: found, bass };
-  if (bass !== null && !toneClassesOf(chord).includes(bass) && found.intervals.length > 3) {
-    return { refused: `in ${symbol.trim()} the bass note is not in the chord; a bass of its own is allowed only under a three-note chord.` };
+  if (!bassFits(chord)) {
+    return { refused: `in ${symbol.trim()} the bass note is not in the chord; ${BASS_OF_ITS_OWN}.` };
   }
   return { chord };
 }
 
+export const rootName = (pitchClass: PitchClass): string => ROOT_NAMES[pitchClass];
+
 export const chordName = (chord: Chord): string =>
-  `${ROOT_NAMES[chord.root]}${chord.quality.suffix}${chord.bass === null || chord.bass === chord.root ? "" : `/${ROOT_NAMES[chord.bass]}`}`;
+  `${rootName(chord.root)}${chord.quality.suffix}${chord.bass === null || chord.bass === chord.root ? "" : `/${rootName(chord.bass)}`}`;
 
 function fourOf(intervals: readonly number[], keep: number | null): number[] {
   const leftOut = (dropped: number) => (each: number) => each !== dropped || each === keep;

@@ -17,6 +17,7 @@ import { lyricsListed, lyricsMadeCurrent, lyricsVersionRead } from "./lyrics";
 import { stressCheckAsked, type StressCheckAsked } from "./lyricStressRun";
 import { MIX_TARGETS, mixCheckAsked } from "./mixCheck";
 import { LANGUAGES } from "./wordStress/port";
+import { chartAsked, fromNumbersAsked, numbersTold, numbersWrite } from "./voicing/nashvilleRun";
 import { METHODS, rewriteAsked, rewrittenWrite } from "./voicing/rewriteChordsRun";
 import { barsAsked, STYLES, substitutionsTold, voiceChordsAsked, voicedWrite } from "./voicing/voiceChordsRun";
 import { INSTRUMENTS } from "./voicing/voicings";
@@ -1893,6 +1894,73 @@ export function rewriteChordsTool(
   };
 }
 
+const NUMBER_MARKS =
+  "Each number is a bar, counted from the key's tonic: 6m minor, b7 a root outside the key, 4/1 a bass, 2m7 any chord " +
+  "quality. (1 4) shares a bar evenly, (1... 4.) counts its beats with dots, ^4 is pushed an eighth note early, <1> is a " +
+  "diamond (struck and held), NC no chord. A minor key counts from its own tonic (in Am, C is b3); name the relative major " +
+  "to count from it.";
+
+export function chartInNumbersTool(projectNow: ProjectNow): Tool {
+  return {
+    spec: {
+      name: "chart_in_numbers",
+      strict: false,
+      description:
+        "Read the chords on a track in a range of bars as a Nashville number chart, with the same chart in letters. It " +
+        "changes nothing. " + NUMBER_MARKS + " SAW reads no diamonds off a track. Talk in numbers when the user does.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          ...barFields("whose chords are charted"),
+          key: { type: "string", description: 'The key the numbers count from, such as C, Bb or F#m; "" for the project\'s key.' },
+        },
+        required: ["track", "start_bar", "end_bar", "key"],
+        additionalProperties: false,
+      },
+    },
+    async run(input) {
+      return requested(numbersTold(projectFrom(projectNow), requested(chartAsked(input))));
+    },
+  };
+}
+
+export function writeFromNumbersTool(
+  bridge: Pick<Bridge, "writeNotes">,
+  projectNow: ProjectNow,
+  onProposed: (project: ProjectView) => void,
+  proposals: Proposals = NO_PROPOSALS,
+): Tool {
+  return {
+    spec: {
+      name: "write_from_numbers",
+      strict: false,
+      description:
+        "Propose a Nashville number chart written onto a track in a key, as block chords voice-led from the chord before, one " +
+        "bar per number from start_bar; chords already in those bars are replaced, other notes stay. To change key, chart the " +
+        "bars with chart_in_numbers and write the same chart in the new key. " + NUMBER_MARKS + " A diamond is written as " +
+        "any chord is. Like write_notes it opens a proposal the user hears and accepts or rejects, joined to any proposal you " +
+        "made while answering this message.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          track: { type: "string", description: "The track the chords are written onto, named exactly as listed." },
+          start_bar: { type: "integer", description: "The bar the chart's first number falls on, counted from 1." },
+          chart: { type: "string", description: 'The chart in numbers, such as "1 6m 4 5" or "1 (4 5) ^1 b7".' },
+          key: { type: "string", description: 'The key, such as C, Bb or F#m; "" for the project\'s key.' },
+        },
+        required: ["track", "start_bar", "chart", "key"],
+        additionalProperties: false,
+      },
+    },
+    async run(input) {
+      const { write, told } = requested(numbersWrite(projectFrom(projectNow), requested(fromNumbersAsked(input))));
+      const result = await fromCore(bridge.writeNotes({ ...write, into: joinedProposal(proposals, false) }));
+      onProposed(result.project);
+      return `${result.summary}\n${told}`;
+    },
+  };
+}
+
 export interface ToolWiring {
   bridge: Pick<
     Bridge,
@@ -1942,7 +2010,7 @@ export interface ToolWiring {
 
 export type FromTheApp = Pick<ToolWiring, "pickAudio" | "exportTrack" | "checkLyricStress" | "projectNow">;
 
-export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user" | "update_checklist" | "look_at_window" | "remember" | "export_track" | "restart_plugin" | "check_lyric_stress" | "voice_chords" | "suggest_substitutions" | "rewrite_chords" | "check_mix";
+export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user" | "update_checklist" | "look_at_window" | "remember" | "export_track" | "restart_plugin" | "check_lyric_stress" | "voice_chords" | "suggest_substitutions" | "rewrite_chords" | "check_mix" | "chart_in_numbers" | "write_from_numbers";
 
 export function claudeTools({
   bridge,
@@ -1995,6 +2063,8 @@ export function claudeTools({
     voiceChordsTool(bridge, projectNow, onProposed, proposals),
     suggestSubstitutionsTool(projectNow),
     rewriteChordsTool(bridge, projectNow, onProposed, proposals),
+    chartInNumbersTool(projectNow),
+    writeFromNumbersTool(bridge, projectNow, onProposed, proposals),
     checkMixTool(bridge),
     setAsideProposalsTool(bridge, onBroughtBack),
   ];

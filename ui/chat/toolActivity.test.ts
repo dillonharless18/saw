@@ -24,6 +24,8 @@ describe("what the panel says Claude is doing while a tool runs", () => {
     expect(describeToolCall(call("voice_chords", { track: "Keys" }))).toBe("Voicing the chords on Keys…");
     expect(stepWorded(call("suggest_substitutions", { track: "Keys" }), "done")).toBe("Found chords to stand in on Keys");
     expect(stepWorded(call("rewrite_chords", { track: "Keys" }), "done")).toBe("Rewrote the chords on Keys");
+    expect(stepWorded(call("chart_in_numbers", { track: "Keys" }), "done")).toBe("Read the chords on Keys as numbers");
+    expect(describeToolCall(call("write_from_numbers", { track: "Keys" }))).toBe("Writing chords from numbers on Keys…");
     expect(describeToolCall(call("check_mix", { start_bar: 0, end_bar: 0, target: "streaming" }))).toBe("Checking the mix…");
     expect(stepWorded(call("check_mix", { start_bar: 5, end_bar: 8, target: "k14" }), "done")).toBe("Checked the mix, bars 5 to 8");
   });

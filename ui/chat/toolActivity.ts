@@ -189,6 +189,8 @@ const ACTIVITY: Record<ChatToolName, Describe> = {
   voice_chords: (input) => step(VOICING, `the chords on ${input.track}`),
   suggest_substitutions: (input) => step(FINDING, `chords to stand in on ${input.track}`),
   rewrite_chords: (input) => step(REWRITING, `the chords on ${input.track}`),
+  chart_in_numbers: (input) => step(READING, `the chords on ${input.track} as numbers`),
+  write_from_numbers: (input) => step(WRITING, `chords from numbers on ${input.track}`),
   check_mix: (input) => step(CHECKING, input.start_bar === 0 ? "the mix" : `the mix, ${barRange(input)}`),
 };
 

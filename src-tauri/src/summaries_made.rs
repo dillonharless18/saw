@@ -32,11 +32,29 @@ fn fingerprint(key: [u64; 2], summary: &ChatSummary) -> u64 {
     hasher.finish()
 }
 
-fn read_made(file: &Path) -> std::io::Result<MadeFile> {
-    if fs::metadata(file)?.len() > MOST_BYTES {
-        return Err(std::io::Error::new(ErrorKind::InvalidData, "it is larger than SAW writes it"));
+impl MadeFile {
+    fn fresh(key: [u64; 2]) -> MadeFile {
+        MadeFile { format: FORMAT.to_string(), version: VERSION, key, made: Vec::new() }
     }
-    let made: MadeFile = serde_json::from_str(&fs::read_to_string(file)?).map_err(|e| std::io::Error::new(ErrorKind::InvalidData, e))?;
+
+    fn trusts(&self, summary: &ChatSummary) -> bool {
+        self.made.contains(&fingerprint(self.key, summary))
+    }
+
+    fn remembering(mut self, summary: &ChatSummary) -> Option<MadeFile> {
+        let print = fingerprint(self.key, summary);
+        if self.made.contains(&print) {
+            return None;
+        }
+        self.made.push(print);
+        let over = self.made.len().saturating_sub(MOST_REMEMBERED);
+        self.made.drain(..over);
+        Some(self)
+    }
+}
+
+fn made_from_text(text: &str) -> std::io::Result<MadeFile> {
+    let made: MadeFile = serde_json::from_str(text).map_err(|e| std::io::Error::new(ErrorKind::InvalidData, e))?;
     if made.format != FORMAT {
         return Err(std::io::Error::new(ErrorKind::InvalidData, "it is not a file SAW wrote"));
     }
@@ -46,21 +64,26 @@ fn read_made(file: &Path) -> std::io::Result<MadeFile> {
     Ok(made)
 }
 
+fn made_or_fresh(read: std::io::Result<MadeFile>, new_key: impl FnOnce() -> std::io::Result<[u64; 2]>) -> std::io::Result<MadeFile> {
+    match read {
+        Ok(made) => Ok(made),
+        Err(error) if error.kind() == ErrorKind::NotFound || error.kind() == ErrorKind::InvalidData => Ok(MadeFile::fresh(new_key()?)),
+        Err(error) => Err(error),
+    }
+}
+
+fn read_made(file: &Path) -> std::io::Result<MadeFile> {
+    if fs::metadata(file)?.len() > MOST_BYTES {
+        return Err(std::io::Error::new(ErrorKind::InvalidData, "it is larger than SAW writes it"));
+    }
+    made_from_text(&fs::read_to_string(file)?)
+}
+
 fn new_key() -> std::io::Result<[u64; 2]> {
     let mut bytes = [0u8; 16];
     File::open("/dev/urandom")?.read_exact(&mut bytes)?;
     let (first, second) = bytes.split_at(8);
     Ok([u64::from_le_bytes(first.try_into().expect("eight bytes")), u64::from_le_bytes(second.try_into().expect("eight bytes"))])
-}
-
-fn made_or_new(file: &Path) -> std::io::Result<MadeFile> {
-    match read_made(file) {
-        Ok(made) => Ok(made),
-        Err(error) if error.kind() == ErrorKind::NotFound || error.kind() == ErrorKind::InvalidData => {
-            Ok(MadeFile { format: FORMAT.to_string(), version: VERSION, key: new_key()?, made: Vec::new() })
-        }
-        Err(error) => Err(error),
-    }
 }
 
 fn written(file: &Path, made: &MadeFile) -> std::io::Result<()> {
@@ -77,21 +100,15 @@ fn written(file: &Path, made: &MadeFile) -> std::io::Result<()> {
 }
 
 pub(crate) fn remember_made(file: &Path, summary: &ChatSummary) -> std::io::Result<()> {
-    let mut made = made_or_new(file)?;
-    let print = fingerprint(made.key, summary);
-    if made.made.contains(&print) {
-        return Ok(());
+    match made_or_fresh(read_made(file), new_key)?.remembering(summary) {
+        Some(made) => written(file, &made),
+        None => Ok(()),
     }
-    made.made.push(print);
-    let over = made.made.len().saturating_sub(MOST_REMEMBERED);
-    made.made.drain(..over);
-    written(file, &made)
 }
 
 pub(crate) fn made_here(file: Option<&Path>, summary: Option<ChatSummary>) -> Option<ChatSummary> {
     let summary = summary?;
-    let made = read_made(file?).ok()?;
-    made.made.contains(&fingerprint(made.key, &summary)).then_some(summary)
+    read_made(file?).ok()?.trusts(&summary).then_some(summary)
 }
 
 #[cfg(test)]
@@ -165,20 +182,55 @@ mod tests {
         assert_eq!(made_here(None, summary_in(SENT_CHAT)), None);
     }
 
+    const KEY: [u64; 2] = [3, 5];
+
+    fn remembered(made: MadeFile, summary: &ChatSummary) -> MadeFile {
+        made.remembering(summary).expect("not remembered before")
+    }
+
     #[test]
     fn the_summaries_remembered_stay_within_a_bound_and_the_newest_are_kept() {
-        let file = summaries_file_in(&scratch("bounded"));
         let first = summary("the first", 1);
-        remember_made(&file, &first).unwrap();
-        let mut made = read_made(&file).unwrap();
+        let mut made = remembered(MadeFile::fresh(KEY), &first);
         made.made.extend((1..MOST_REMEMBERED as u64).map(|n| u64::MAX - n));
-        fs::write(&file, serde_json::to_string(&made).unwrap()).unwrap();
         let newest = summary("the newest", 1);
-        remember_made(&file, &newest).unwrap();
-        assert_eq!(read_made(&file).unwrap().made.len(), MOST_REMEMBERED);
-        assert_eq!(made_here(Some(&file), Some(first)), None);
-        assert_eq!(made_here(Some(&file), Some(newest.clone())), Some(newest));
-        assert!(fs::metadata(&file).unwrap().len() <= MOST_BYTES);
+        let made = remembered(made, &newest);
+        assert_eq!(made.made.len(), MOST_REMEMBERED);
+        assert!(!made.trusts(&first));
+        assert!(made.trusts(&newest));
+        assert!(serde_json::to_string(&made).unwrap().len() as u64 <= MOST_BYTES);
+    }
+
+    #[test]
+    fn a_summary_is_remembered_once_and_trusted_only_under_the_key_it_was_remembered_with() {
+        let own = summary("The user asked you for a bass line.", 1);
+        let made = remembered(MadeFile::fresh(KEY), &own);
+        assert!(made.trusts(&own));
+        assert!(!made.trusts(&summary("The user asked you for a bass line.", 2)));
+        assert!(made.remembering(&own).is_none());
+        let elsewhere = remembered(MadeFile::fresh([KEY[1], KEY[0]]), &summary("Something else.", 1));
+        assert!(!elsewhere.trusts(&own));
+    }
+
+    #[test]
+    fn a_remembered_file_is_read_only_when_saw_wrote_it_at_this_version_or_before() {
+        let written = serde_json::to_string(&MadeFile::fresh(KEY)).unwrap();
+        assert_eq!(made_from_text(&written).unwrap().key, KEY);
+        let kind = |text: &str| made_from_text(text).err().map(|error| error.kind());
+        assert_eq!(kind("not a file SAW wrote"), Some(ErrorKind::InvalidData));
+        assert_eq!(kind(r#"{"format":"saw-other","version":1,"key":[1,2],"made":[]}"#), Some(ErrorKind::InvalidData));
+        assert_eq!(kind(&written.replace(&format!("\"version\":{VERSION}"), &format!("\"version\":{}", VERSION + 1))), Some(ErrorKind::Unsupported));
+    }
+
+    #[test]
+    fn a_remembered_file_not_there_or_unreadable_is_begun_afresh_with_a_new_key_and_one_a_newer_saw_wrote_is_not() {
+        let refused = |kind: ErrorKind| Err(std::io::Error::new(kind, "refused"));
+        for kind in [ErrorKind::NotFound, ErrorKind::InvalidData] {
+            let fresh = made_or_fresh(refused(kind), || Ok(KEY)).unwrap();
+            assert_eq!((fresh.key, fresh.made.len()), (KEY, 0));
+        }
+        assert_eq!(made_or_fresh(refused(ErrorKind::Unsupported), || Ok(KEY)).err().map(|error| error.kind()), Some(ErrorKind::Unsupported));
+        assert_eq!(made_or_fresh(Ok(MadeFile::fresh([7, 7])), || panic!("no key is drawn for a file read")).unwrap().key, [7, 7]);
     }
 
     #[test]

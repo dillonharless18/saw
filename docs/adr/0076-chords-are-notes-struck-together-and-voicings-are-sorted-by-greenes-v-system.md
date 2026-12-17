@@ -37,4 +37,7 @@ card.
 
 - A strummed or arpeggiated chord whose notes start at different ticks isn't
   read as a chord. A later ticket could group notes that overlap in time.
+- Chord symbols spell roots the way charts usually do (B♭7 as Bb7, D♭ as Db),
+  while note names keep the piano roll's sharps, so a line can read
+  "Db7: C#4 F4 …". Both name the same pitches.
 - No book text is in SAW: the data and descriptions are SAW's own.

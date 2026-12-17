@@ -1,12 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { chordName, chordOf, QUALITIES, type Chord } from "./chords";
+import { chordFrom } from "../../testing/chordsForTests";
+import { chordName, QUALITIES, type Chord } from "./chords";
 import { substitutionsFor } from "./families";
 
-const read = (symbol: string): Chord => {
-  const read = chordOf(symbol);
-  if ("refused" in read) throw new Error(read.refused);
-  return read.chord;
-};
+const read = chordFrom;
 
 const namesFor = (symbol: string) => substitutionsFor(read(symbol)).map((each) => chordName(each.chord));
 

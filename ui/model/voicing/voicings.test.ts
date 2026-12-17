@@ -1,13 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { chordOf, fourTones, toneClassesOf, type Chord } from "./chords";
-import { pitchClassOf, pitchesOf } from "./pitches";
+import { chordFrom, pitchesOf } from "../../testing/chordsForTests";
+import { fourTones, toneClassesOf } from "./chords";
+import { pitchClassOf } from "./pitches";
 import { DEFAULT_RANGES, fretsText, guitarFrets, HIGHEST_FRET, MUTED, STANDARD_TUNING, twoHandsReach, voicingsOf, WIDEST_FRET_SPAN, type Instrument } from "./voicings";
 
-const read = (symbol: string): Chord => {
-  const read = chordOf(symbol);
-  if ("refused" in read) throw new Error(read.refused);
-  return read.chord;
-};
+const read = chordFrom;
 
 const SYMBOLS = ["Dm7", "G7", "Cmaj7", "F#m7b5", "C", "Am", "C13", "Bbmaj9", "Ebdim7", "C/E"];
 const INSTRUMENTS: readonly Instrument[] = ["any", "keyboard", "guitar"];

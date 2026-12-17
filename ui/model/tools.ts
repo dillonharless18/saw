@@ -1727,7 +1727,9 @@ export function voiceChordsTool(
         "the chords already on a track (three or more different notes struck together), or a chord list written onto it. " +
         "Every four-note voicing is sorted into Ted Greene's voicing groups by how its notes are spread: V-1 is close position, " +
         "V-2 and V-4 the common open voicings, higher numbers ever wider. Triads double their root; bigger chords leave out " +
-        "the 5th, then the root. Other notes in the bars (a melody, a bass line) stay as they are. Like write_notes it opens a " +
+        "the 5th, then the root. Other notes in the bars stay as they are: a melody, a bass line, a note sung to a lyric, or a " +
+        "top note struck with a chord but held for its own length. It reads the notes as they " +
+        "are, not an open proposal's: accept that first to voice its chords. Like write_notes it opens a " +
         "proposal the user hears and accepts or rejects, joined to any proposal you made while answering this message; it " +
         "never changes the project outright. The result lists each chord's notes, its group and, for guitar, its frets. " +
         TALK_ABOUT_VOICINGS,
@@ -1740,7 +1742,7 @@ export function voiceChordsTool(
             description:
               '"" to voice the chords already on the track. Otherwise a chord list, one chord per line: bar.beat, the chord ' +
               'symbol and its length in beats, for example "5.1 Dm7 4" then "6.1 G7 2". Symbols such as C, Am, G7, Cmaj7, ' +
-              "Dm9, F#m7b5, Bbdim7, G7#5, C6/9, C/E. Chords already on the track in those bars are replaced.",
+              "Dm9, F#m7b5, Bbdim7, G7#5, C6/9, C/E. Chords already on the track under a listed chord are replaced; the rest stay.",
           },
           instrument: {
             type: "string",

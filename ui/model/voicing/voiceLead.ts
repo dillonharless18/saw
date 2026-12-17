@@ -1,5 +1,5 @@
 import type { Chord } from "./chords";
-import type { Pitch, PitchClass } from "./pitches";
+import { pitchClassOf, spreadOf, type Pitch, type PitchClass } from "./pitches";
 import { voicingKey, voicingsOf, type Instrument, type Range, type Voicing } from "./voicings";
 
 export interface Choices {
@@ -42,7 +42,6 @@ export function nextVoicing(from: readonly Pitch[], chord: ChordToVoice, choices
 
 const middleOf = (range: Range) => (range.lowest + range.highest) / 2;
 const centreOf = (pitches: readonly Pitch[]) => pitches.reduce((total, pitch) => total + pitch, 0) / pitches.length;
-const spreadOf = (pitches: readonly Pitch[]) => pitches[pitches.length - 1] - pitches[0];
 const SPREAD_WEIGHT = 0.5;
 const awayFrom = (middle: number) => (pitches: readonly Pitch[]) => Math.abs(centreOf(pitches) - middle) + SPREAD_WEIGHT * spreadOf(pitches);
 
@@ -60,30 +59,19 @@ export function firstVoicing(chord: ChordToVoice, choices: Choices, current: rea
   );
 }
 
-export function voiceLead(progression: readonly ChordToVoice[], start: Voicing, choices: Choices): (Voicing | null)[] {
-  const led: (Voicing | null)[] = [start];
-  let from = start.pitches;
-  for (const chord of progression.slice(1)) {
-    const next = nextVoicing(from, chord, choices);
-    led.push(next);
-    if (next) from = next.pitches;
-  }
-  return led;
-}
-
 const LINE_STEPS = 4;
-const INNER_FIRST = [1, 2, 3, 0];
+const INNER_VOICES = [1, 2];
 const TRIAD_FAMILIES = new Set(["", "m"]);
 
 export function movingLine(pitches: readonly Pitch[], chord: Chord): Pitch[][] {
   if (!TRIAD_FAMILIES.has(chord.quality.suffix) || chord.bass !== null) return [[...pitches]];
-  const roots = INNER_FIRST.filter((at) => at < pitches.length && pitches[at] % 12 === chord.root);
-  const doubled = roots.length > 1 ? roots[0] : null;
+  const rootsAt = pitches.flatMap((pitch, at) => (pitchClassOf(pitch) === chord.root ? [at] : []));
+  const doubled = rootsAt.length > 1 ? (INNER_VOICES.find((at) => rootsAt.includes(at)) ?? null) : null;
   if (doubled === null) return [[...pitches]];
   const steps: Pitch[][] = [];
   for (let step = 0; step < LINE_STEPS; step++) {
     const moved = pitches[doubled] - step;
-    if (doubled > 0 && moved <= pitches[doubled - 1]) break;
+    if (moved <= pitches[doubled - 1]) break;
     steps.push(pitches.map((pitch, at) => (at === doubled ? moved : pitch)));
   }
   return steps;

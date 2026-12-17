@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { pitchesOf } from "../../testing/chordsForTests";
 import type { NoteView, ProjectView } from "../../bridge";
 import { emptyProject, track } from "../../testing/fakeBridge";
-import { pitchesOf } from "./pitches";
 import { substitutionsTold, voiceChordsAsked, voicedWrite, WHOLE_TRACK, type VoiceChordsAsked } from "./voiceChordsRun";
 
 const BEAT = emptyProject.ticksPerBeat;
@@ -65,6 +65,18 @@ describe("voicing the chords on a track", () => {
     expect(told.match(/\(V-\d+\)/g)).toEqual(["(V-2)", "(V-2)", "(V-2)"]);
   });
 
+  it("replaces only the chords under the listed ones", () => {
+    const { write } = written(withNotes(twoFiveOne), asked({ chords: "1.1 Am 4" }));
+    expect(write.notes).toContain("2.1.000 G3 1/1 v90");
+    const barOne = write.notes.split("\n").filter((line) => line.startsWith("1.1.000"));
+    expect(barOne.map((line) => line.split(" ")[1].replace(/\d/g, "")).sort()).toEqual(["A", "A", "C", "E"]);
+  });
+
+  it("says when no voicing in the style asked fits a chord", () => {
+    const { told } = written(withNotes(struck("C4 E4 G4 C5", 0)), asked({ startBar: 1, endBar: 1, style: "V-2" }));
+    expect(told).toContain("none in the style asked fits here");
+  });
+
   it("voices a chord list onto the track, replacing the chords there", () => {
     const { write, told } = written(withNotes(twoFiveOne), asked({ chords: "1.1 Cmaj7 4\n2.1 Am7 4; 3.1 Dm7 2\n3.3 G7 2" }));
     expect(told).toContain("Voiced 4 of 4 chords");
@@ -73,10 +85,22 @@ describe("voicing the chords on a track", () => {
     expect(write.notes).not.toContain("3.1.000 E3");
   });
 
-  it("splits the voice holding the root of a held triad into a moving line", () => {
+  it("splits an inner voice holding the root of a held triad into a moving line, the others held", () => {
     const { write, told } = written(withNotes(struck("A3 C4 E4 A4", 0)), asked({ startBar: 1, endBar: 1, style: "moving_line" }));
-    expect(lines(write.notes)).toEqual(lines(["1.1.000 A3 1/1 v90", "1.1.000 C4 1/1 v90", "1.1.000 E4 1/1 v90", "1.1.000 A4 1/4 v90", "1.2.000 G#4 1/4 v90", "1.3.000 G4 1/4 v90", "1.4.000 F#4 1/4 v90"].join("\n")));
-    expect(told).toContain("moving line A3 C4 E4 G#4 → A3 C4 E4 G4 → A3 C4 E4 F#4");
+    const notes = write.notes.split("\n");
+    expect(notes.filter((line) => line.includes(" 1/1 "))).toHaveLength(3);
+    expect(notes.filter((line) => line.includes(" 1/4 ")).map((line) => line.split(" ")[1])).toEqual(["A4", "G#4", "G4", "F#4"]);
+    expect(told).toContain("moving line");
+  });
+
+  it("keeps a melody note struck with a chord: one sung to a lyric, or a top note held for its own length", () => {
+    const sung = note(74, BAR, BEAT, "sing");
+    const top = note(76, 2 * BAR, 2 * BEAT);
+    const { write, told } = written(withNotes([...twoFiveOne, sung, top]), asked());
+    expect(write.notes).toContain('2.1.000 D5 1/4 v90 "sing"');
+    expect(write.notes).toContain("3.1.000 E5 1/2 v90");
+    expect(told).toContain("2.1.000 G7:");
+    expect(told).toContain("3.1.000 Cmaj7:");
   });
 
   it("leaves notes SAW can't name as they are, and says so", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pitchesOf } from "./pitches";
+import { pitchesOf } from "../../testing/chordsForTests";
 import { voicingGroupOf } from "./vSystem";
 
 const groupOf = (notes: string) => voicingGroupOf(pitchesOf(notes));

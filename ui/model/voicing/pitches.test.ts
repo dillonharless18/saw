@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pitchOf, pitchesOf } from "./pitches";
+import { pitchOf } from "./pitches";
 
 describe("note names as pitches", () => {
   it("reads names the way the piano roll writes them, with sharps or flats", () => {
@@ -8,7 +8,6 @@ describe("note names as pitches", () => {
     expect(pitchOf("Db4")).toBe(61);
     expect(pitchOf("B-1")).toBe(11);
     expect(pitchOf("Cb4")).toBe(59);
-    expect(pitchesOf("E2 A2")).toEqual([40, 45]);
   });
 
   it("refuses what isn't a note name", () => {

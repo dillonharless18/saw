@@ -74,13 +74,16 @@ export function chordOf(symbol: string): ChordRead {
 export const chordName = (chord: Chord): string =>
   `${ROOT_NAMES[chord.root]}${chord.quality.suffix}${chord.bass === null || chord.bass === chord.root ? "" : `/${ROOT_NAMES[chord.bass]}`}`;
 
-function fourOf(intervals: readonly number[]): number[] {
-  const withoutFifth = intervals.length > MOST_TONES ? intervals.filter((interval) => interval !== FIFTH) : [...intervals];
-  return withoutFifth.length > MOST_TONES ? withoutFifth.filter((interval) => interval !== ROOT) : withoutFifth;
+function fourOf(intervals: readonly number[], keep: number | null): number[] {
+  const leftOut = (dropped: number) => (each: number) => each !== dropped || each === keep;
+  const withoutFifth = intervals.length > MOST_TONES ? intervals.filter(leftOut(FIFTH)) : [...intervals];
+  return withoutFifth.length > MOST_TONES ? withoutFifth.filter(leftOut(ROOT)) : withoutFifth;
 }
 
 export function fourTones(chord: Chord): PitchClass[] {
-  const tones = fourOf(chord.quality.intervals).map((interval) => pitchClassOf(chord.root + interval));
+  const keep = chord.bass === null ? null : pitchClassOf(chord.bass - chord.root);
+  const kept = fourOf(chord.quality.intervals, keep);
+  const tones = (kept.length > MOST_TONES ? fourOf(chord.quality.intervals, null) : kept).map((interval) => pitchClassOf(chord.root + interval));
   if (tones.length === MOST_TONES) return tones;
   const added = chord.bass !== null && !tones.includes(chord.bass) ? chord.bass : chord.root;
   return [added, ...tones];

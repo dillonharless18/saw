@@ -8,6 +8,10 @@ const LETTERS: Readonly<Record<string, PitchClass>> = { C: 0, D: 2, E: 4, F: 5, 
 const ACCIDENTALS: Readonly<Record<string, number>> = { "": 0, "#": 1, b: -1 };
 const NOTE_NAME = /^([A-G])(#|b|)(-?\d)$/;
 
+export const spreadOf = (lowToHigh: readonly Pitch[]): number => lowToHigh[lowToHigh.length - 1] - lowToHigh[0];
+
+export const isDoubled = (pitches: readonly Pitch[]): boolean => new Set(pitches.map(pitchClassOf)).size < pitches.length;
+
 export const pitchClassOf = (pitch: Pitch): PitchClass => ((pitch % OCTAVE) + OCTAVE) % OCTAVE;
 
 export function letterClassOf(letter: string, accidental: string): PitchClass {
@@ -20,9 +24,3 @@ export function pitchOf(name: string): Pitch | null {
   const pitch = (Number(parts[3]) + 1) * OCTAVE + LETTERS[parts[1]] + ACCIDENTALS[parts[2]];
   return pitch >= 0 && pitch <= HIGHEST_PITCH ? pitch : null;
 }
-
-export const pitchesOf = (names: string): Pitch[] =>
-  names
-    .split(/\s+/)
-    .filter((name) => name !== "")
-    .map((name) => pitchOf(name) ?? Number.NaN);

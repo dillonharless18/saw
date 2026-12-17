@@ -3,7 +3,7 @@ import { lengthName, pitchName, positionText, positionTyped, type Meter } from "
 import type { Checked } from "../toolRequests";
 import { chordName, chordNamed, chordOf, fourTones, type Chord } from "./chords";
 import { substitutionsFor, substitutionsText } from "./families";
-import { OCTAVE, pitchClassOf, pitchOf, type Pitch, type PitchClass } from "./pitches";
+import { isDoubled, OCTAVE, pitchClassOf, pitchOf, spreadOf, type Pitch, type PitchClass } from "./pitches";
 import { firstVoicing, largestMove, movingLine, nextVoicing, type Choices } from "./voiceLead";
 import { DEFAULT_RANGES, fretsText, INSTRUMENTS, type Instrument, type Range, type Voicing } from "./voicings";
 import { groupName, type VoicingGroup } from "./vSystem";
@@ -12,7 +12,8 @@ export const WHOLE_TRACK = 0;
 export const FROM_THE_TRACK = "";
 export const DEFAULT_PITCH = "";
 const GROUP_COUNT = 14;
-const GROUPS = Array.from({ length: GROUP_COUNT }, (_, at) => `V-${at + 1}`);
+const GROUP_PREFIX = "V-";
+const GROUPS = Array.from({ length: GROUP_COUNT }, (_, at) => `${GROUP_PREFIX}${at + 1}`);
 export const STYLES = ["smooth", "close", "open", "wide", "moving_line", ...GROUPS] as const;
 export type Style = (typeof STYLES)[number];
 
@@ -96,6 +97,16 @@ export interface ChordEvent {
 const byPitch = (one: Pitch, other: Pitch) => one - other;
 const distinctClasses = (pitches: readonly Pitch[]) => [...new Set(pitches.map(pitchClassOf))];
 
+const hasThreeClasses = (notes: readonly NoteView[]) => distinctClasses(notes.map((note) => note.pitch)).length >= FEWEST_CHORD_TONES;
+
+export function chordNotesOf(together: readonly NoteView[]): NoteView[] {
+  const unsung = together.filter((note) => note.lyric === "").sort((one, other) => byPitch(one.pitch, other.pitch));
+  const top = unsung[unsung.length - 1];
+  const below = unsung.slice(0, -1);
+  const topIsAMelody = below.length > 0 && below.every((note) => note.durationTicks !== top.durationTicks) && hasThreeClasses(below);
+  return topIsAMelody ? below : unsung;
+}
+
 function heardAsChord(notes: NoteView[]): ChordEvent | null {
   const pitches = notes.map((note) => note.pitch).sort(byPitch);
   const classes = distinctClasses(pitches);
@@ -122,7 +133,7 @@ export function chordsHeard(notes: readonly NoteView[], span: Pick<Span, "fromTi
   return [...struck.entries()]
     .sort(([one], [other]) => one - other)
     .flatMap(([, together]) => {
-      const event = heardAsChord(together);
+      const event = heardAsChord(chordNotesOf(together));
       return event ? [event] : [];
     });
 }
@@ -161,22 +172,28 @@ export function rangeAsked(asked: Pick<VoiceChordsAsked, "instrument" | "lowest"
   return { request: { lowest, highest } };
 }
 
-const isDoubled = (voicing: Voicing) => new Set(voicing.pitches.map(pitchClassOf)).size < voicing.pitches.length;
-const spread = (voicing: Voicing) => voicing.pitches[voicing.pitches.length - 1] - voicing.pitches[0];
+const doubled = (voicing: Voicing) => isDoubled(voicing.pitches);
+const spread = (voicing: Voicing) => spreadOf(voicing.pitches);
+const doubledInside = (voicing: Voicing) => {
+  const [bass, tenor, alto, soprano] = voicing.pitches.map(pitchClassOf);
+  return tenor === bass || tenor === alto || tenor === soprano || alto === bass || alto === soprano;
+};
+const groupOfStyle = (style: Style): VoicingGroup => Number(style.slice(GROUP_PREFIX.length));
 
 export function fitsStyle(style: Style): (voicing: Voicing) => boolean {
   switch (style) {
     case "smooth":
-    case "moving_line":
       return () => true;
+    case "moving_line":
+      return (voicing) => !doubled(voicing) || doubledInside(voicing);
     case "close":
-      return (voicing) => (isDoubled(voicing) ? spread(voicing) <= OCTAVE : voicing.group === 1);
+      return (voicing) => (doubled(voicing) ? spread(voicing) <= OCTAVE : voicing.group === 1);
     case "open":
-      return (voicing) => (isDoubled(voicing) ? spread(voicing) > OCTAVE : voicing.group !== null && OPEN_GROUPS.has(voicing.group));
+      return (voicing) => (doubled(voicing) ? spread(voicing) > OCTAVE : voicing.group !== null && OPEN_GROUPS.has(voicing.group));
     case "wide":
-      return (voicing) => (isDoubled(voicing) ? spread(voicing) > OCTAVE : voicing.group !== null && voicing.group >= FIRST_WIDE_GROUP);
+      return (voicing) => (doubled(voicing) ? spread(voicing) > OCTAVE : voicing.group !== null && voicing.group >= FIRST_WIDE_GROUP);
     default:
-      return (voicing) => voicing.group === Number(style.slice(2));
+      return (voicing) => voicing.group === groupOfStyle(style);
   }
 }
 
@@ -186,16 +203,16 @@ export interface Voiced {
   voicing: Voicing | null;
 }
 
-const lineFits = (event: ChordEvent, project: ProjectView) => event.durationTicks >= SHORTEST_LINE_BEATS * project.ticksPerBeat;
+const lineFits = (event: ChordEvent, ticksPerBeat: number) => event.durationTicks >= SHORTEST_LINE_BEATS * ticksPerBeat;
 
-export function voiceEvents(events: readonly ChordEvent[], choices: Choices, style: Style, project: ProjectView): Voiced[] {
+export function voiceEvents(events: readonly ChordEvent[], choices: Choices, style: Style, ticksPerBeat: number): Voiced[] {
   let from: Pitch[] | null = null;
   return events.map((event) => {
     if (!event.tones) return { event, steps: [], voicing: null };
     const toVoice = { tones: event.tones, bass: event.chord?.bass ?? null };
     const voicing = from ? nextVoicing(from, toVoice, choices) : firstVoicing(toVoice, choices, event.played);
     if (!voicing) return { event, steps: [], voicing: null };
-    const steps = style === "moving_line" && event.chord && lineFits(event, project) ? movingLine(voicing.pitches, event.chord) : [voicing.pitches];
+    const steps = style === "moving_line" && event.chord && lineFits(event, ticksPerBeat) ? movingLine(voicing.pitches, event.chord) : [voicing.pitches];
     from = lastOf(steps);
     return { event, steps, voicing };
   });
@@ -220,12 +237,13 @@ function linesOf({ event, steps }: Voiced, meter: Meter): string[] {
 
 const eventName = (event: ChordEvent) => (event.chord ? chordName(event.chord) : event.notes.map((note) => note.pitch).sort(byPitch).map(pitchName).join(" "));
 
-function toldOf({ event, steps, voicing }: Voiced, meter: Meter): string {
+function toldOf({ event, steps, voicing }: Voiced, meter: Meter, fits: (voicing: Voicing) => boolean): string {
   const where = positionText(event.startTick, meter);
   if (!voicing) return `${where} ${eventName(event)}: left as it is (${event.tones ? "no voicing fits the range and instrument" : "SAW can't name these notes as a chord"})`;
   const frets = voicing.frets ? `, frets ${fretsText(voicing.frets)}` : "";
   const line = steps.length > 1 ? `, moving line ${steps.map((step) => step.map(pitchName).join(" ")).slice(1).join(" → ")}` : "";
-  return `${where} ${eventName(event)}: ${voicing.pitches.map(pitchName).join(" ")} (${groupName(voicing.group)}${frets})${line}`;
+  const outside = fits(voicing) ? "" : ", none in the style asked fits here";
+  return `${where} ${eventName(event)}: ${voicing.pitches.map(pitchName).join(" ")} (${groupName(voicing.group)}${frets}${outside})${line}`;
 }
 
 const lastOf = <T>(items: readonly T[]) => items[items.length - 1];
@@ -240,34 +258,51 @@ export interface VoicedWrite {
   told: string;
 }
 
+const capped = (lines: readonly string[], most: number, what: string) =>
+  lines.length > most ? [...lines.slice(0, most), `and ${lines.length - most} more ${what}`] : [...lines];
+
+const within = (event: ChordEvent, listed: ChordEvent) => event.startTick >= listed.startTick && event.startTick < listed.startTick + listed.durationTicks;
+
+function replacedNotes(heard: readonly ChordEvent[], voiced: readonly Voiced[], fromTheTrack: boolean): Set<NoteView> {
+  const wasVoiced = (event: ChordEvent) => voiced.some((each) => each.event === event && each.voicing);
+  const underAListedChord = (event: ChordEvent) => voiced.some((each) => within(event, each.event));
+  return new Set(heard.filter(fromTheTrack ? wasVoiced : underAListedChord).flatMap((event) => event.notes));
+}
+
+function keptLines(onTrack: readonly NoteView[], span: Span, replaced: ReadonlySet<NoteView>, meter: Meter): string[] {
+  return onTrack
+    .filter((note) => note.startTick >= span.fromTick && note.startTick < span.toTick && !replaced.has(note))
+    .map((note) => noteLine(note.startTick, note.pitch, note.durationTicks, note.velocity, meter, note.lyric));
+}
+
+function toldText(voiced: readonly Voiced[], where: string, asked: VoiceChordsAsked, meter: Meter, fits: (voicing: Voicing) => boolean): string {
+  const count = voiced.filter((each) => each.voicing).length;
+  const head = `Voiced ${count} of ${voiced.length} chords on ${where} (${asked.instrument}, ${asked.style}); the largest move of any voice between chords is ${largestMoveOf(voiced)} semitones.`;
+  return [head, ...capped(voiced.map((each) => toldOf(each, meter, fits)), MOST_CHORDS_TOLD, "chords")].join("\n");
+}
+
 export function voicedWrite(project: ProjectView, asked: VoiceChordsAsked): Checked<VoicedWrite> {
   const span = spanOf(project, asked);
   if ("refusal" in span) return span;
   const range = rangeAsked(asked);
   if ("refusal" in range) return range;
   const { track, startBar, endBar } = span.request;
+  const fromTheTrack = asked.chords === FROM_THE_TRACK;
   const onTrack = project.notes.filter((note) => note.trackId === track.id);
   const heard = chordsHeard(onTrack, span.request);
-  const listed = asked.chords === FROM_THE_TRACK ? { request: heard } : chordsListed(asked.chords, project, span.request);
-  if ("refusal" in listed) return listed;
+  const events = fromTheTrack ? { request: heard } : chordsListed(asked.chords, project, span.request);
+  if ("refusal" in events) return events;
   const where = `${track.name}, bars ${startBar} to ${endBar}`;
-  if (listed.request.length === 0) return refused(`there are no chords (three or more different notes struck together) on ${where}. Give a chord list instead.`);
+  if (events.request.length === 0) return refused(`there are no chords (three or more different notes struck together) on ${where}. Give a chord list instead.`);
   const choices: Choices = { instrument: asked.instrument, range: range.request, fits: fitsStyle(asked.style) };
-  const voiced = voiceEvents(listed.request, choices, asked.style, project);
+  const voiced = voiceEvents(events.request, choices, asked.style, project.ticksPerBeat);
   const meter = meterOf(project);
-  const replaced = new Set(heard.filter((event) => asked.chords !== FROM_THE_TRACK || voiced.some((each) => each.event === event && each.voicing)).flatMap((event) => event.notes));
-  const kept = onTrack
-    .filter((note) => note.startTick >= span.request.fromTick && note.startTick < span.request.toTick && !replaced.has(note))
-    .map((note) => noteLine(note.startTick, note.pitch, note.durationTicks, note.velocity, meter, note.lyric));
+  const kept = keptLines(onTrack, span.request, replacedNotes(heard, voiced, fromTheTrack), meter);
   const voicedLines = voiced.flatMap((each) => (each.voicing ? linesOf(each, meter) : []));
-  const toldLines = voiced.map((each) => toldOf(each, meter));
-  const shown = toldLines.slice(0, MOST_CHORDS_TOLD);
-  const more = toldLines.length > shown.length ? [`and ${toldLines.length - shown.length} more`] : [];
-  const head = `Voiced ${voiced.filter((each) => each.voicing).length} of ${voiced.length} chords on ${where} (${asked.instrument}, ${asked.style}); the largest move of any voice between chords is ${largestMoveOf(voiced)} semitones.`;
   return {
     request: {
       write: { track: track.name, startBar, endBar, notes: [...kept, ...voicedLines].join("\n"), variation: null, summary: asked.summary },
-      told: [head, ...shown, ...more].join("\n"),
+      told: toldText(voiced, where, asked, meter, choices.fits),
     },
   };
 }
@@ -288,12 +323,10 @@ export function substitutionsTold(project: ProjectView, bars: Bars): Checked<str
     const entry = byName.get(name) ?? { chord: event.chord, at: [] };
     byName.set(name, { ...entry, at: [...entry.at, positionText(event.startTick, meter)] });
   }
-  const entries = [...byName.entries()];
-  const lines = entries.slice(0, MOST_CHORDS_SUGGESTED).map(([name, { chord, at }]) => {
+  const lines = [...byName.entries()].map(([name, { chord, at }]) => {
     const subs = chord ? substitutionsFor(chord) : [];
     const offered = subs.length > 0 ? substitutionsText(subs) : chord ? "none SAW knows" : "SAW can't name these notes as a chord";
     return `${name} at ${at.join(", ")}: ${offered}`;
   });
-  const more = entries.length > lines.length ? [`and ${entries.length - lines.length} more chords`] : [];
-  return { request: [`Chords on ${where} and what could stand in for each:`, ...lines, ...more].join("\n") };
+  return { request: [`Chords on ${where} and what could stand in for each:`, ...capped(lines, MOST_CHORDS_SUGGESTED, "chords")].join("\n") };
 }

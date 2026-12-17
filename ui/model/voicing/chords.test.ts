@@ -1,11 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { chordName, chordNamed, chordOf, fourTones, type Chord } from "./chords";
+import { chordFrom } from "../../testing/chordsForTests";
+import { chordName, chordNamed, chordOf, fourTones } from "./chords";
 
-const read = (symbol: string): Chord => {
-  const read = chordOf(symbol);
-  if ("refused" in read) throw new Error(read.refused);
-  return read.chord;
-};
+const read = chordFrom;
 
 describe("chord symbols", () => {
   it("read a root, a quality and a bass", () => {
@@ -28,6 +25,7 @@ describe("chord symbols", () => {
     expect(fourTones(read("Cmaj9")).sort((a, b) => a - b)).toEqual([0, 2, 4, 11]);
     expect(fourTones(read("C"))).toEqual([0, 0, 4, 7]);
     expect(fourTones(read("C/D"))).toEqual([2, 0, 4, 7]);
+    expect(fourTones(read("C9/G")).sort((a, b) => a - b)).toEqual([2, 4, 7, 10]);
   });
 
   it("are named from the notes heard, the bass taken as the root first", () => {

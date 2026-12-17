@@ -1,4 +1,4 @@
-import { OCTAVE, pitchClassOf, type Pitch, type PitchClass } from "./pitches";
+import { isDoubled, OCTAVE, pitchClassOf, spreadOf, type Pitch, type PitchClass } from "./pitches";
 import { voicingGroupOf, type VoicingGroup } from "./vSystem";
 
 export const INSTRUMENTS = ["any", "keyboard", "guitar"] as const;
@@ -23,9 +23,13 @@ export const HIGHEST_FRET = 15;
 export const WIDEST_FRET_SPAN = 4;
 export const HAND_SPAN = OCTAVE;
 
+const C3 = 48;
+const C6 = 84;
+const THREE_OCTAVES_FROM_C3: Range = { lowest: C3, highest: C6 };
+
 export const DEFAULT_RANGES: Readonly<Record<Instrument, Range>> = {
-  any: { lowest: 48, highest: 84 },
-  keyboard: { lowest: 48, highest: 84 },
+  any: THREE_OCTAVES_FROM_C3,
+  keyboard: THREE_OCTAVES_FROM_C3,
   guitar: { lowest: STANDARD_TUNING[0], highest: STANDARD_TUNING[STANDARD_TUNING.length - 1] + HIGHEST_FRET },
 };
 
@@ -46,14 +50,10 @@ const isRising = (pitches: readonly Pitch[]) => pitches.every((pitch, at) => at 
 
 const neighboursWithinAnOctave = (pitches: readonly Pitch[]) => pitches.every((pitch, at) => at === 0 || pitch - pitches[at - 1] <= OCTAVE);
 
-const isDoubled = (pitches: readonly Pitch[]) => new Set(pitches.map(pitchClassOf)).size < pitches.length;
-
 const keepsTogether = (pitches: readonly Pitch[], group: VoicingGroup | null) => (isDoubled(pitches) ? neighboursWithinAnOctave(pitches) : group !== null);
 
-const spanOf = (pitches: readonly Pitch[]) => pitches[pitches.length - 1] - pitches[0];
-
 export function twoHandsReach(pitches: readonly Pitch[]): boolean {
-  return pitches.some((_, split) => split > 0 && spanOf(pitches.slice(0, split)) <= HAND_SPAN && spanOf(pitches.slice(split)) <= HAND_SPAN);
+  return pitches.some((_, split) => split > 0 && spreadOf(pitches.slice(0, split)) <= HAND_SPAN && spreadOf(pitches.slice(split)) <= HAND_SPAN);
 }
 
 function stringSets(count: number, strings: number, from = 0): number[][] {

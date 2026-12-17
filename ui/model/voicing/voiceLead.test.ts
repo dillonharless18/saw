@@ -1,22 +1,41 @@
 import { describe, expect, it } from "vitest";
-import { chordOf, fourTones, type Chord } from "./chords";
-import { pitchesOf } from "./pitches";
-import { candidatesFor, firstVoicing, largestMove, movingLine, STEP, voiceLead, type Choices, type ChordToVoice } from "./voiceLead";
+import { chordFrom, pitchesOf } from "../../testing/chordsForTests";
+import { fourTones } from "./chords";
+import { voiceEvents, type ChordEvent } from "./voiceChordsRun";
+import { candidatesFor, firstVoicing, largestMove, movingLine, STEP, type Choices, type ChordToVoice } from "./voiceLead";
 import { DEFAULT_RANGES, voicingsOf, type Voicing } from "./voicings";
 
-const read = (symbol: string): Chord => {
-  const read = chordOf(symbol);
-  if ("refused" in read) throw new Error(read.refused);
-  return read.chord;
-};
+const read = chordFrom;
 
 const toVoice = (symbol: string): ChordToVoice => ({ tones: fourTones(read(symbol)), bass: read(symbol).bass });
+
+const TICKS_PER_BEAT = 960;
+const BAR = 4 * TICKS_PER_BEAT;
+
+const eventOf = (symbol: string, at: number, played: readonly number[] | null): ChordEvent => ({
+  startTick: at * BAR,
+  durationTicks: BAR,
+  velocity: 90,
+  chord: read(symbol),
+  tones: fourTones(read(symbol)),
+  played: played ? [...played] : null,
+  notes: [],
+});
+
+const voiceLead = (symbols: readonly string[], start: Voicing, choices: Choices): (Voicing | null)[] =>
+  voiceEvents(
+    symbols.map((symbol, at) => eventOf(symbol, at, at === 0 ? start.pitches : null)),
+    choices,
+    "smooth",
+    TICKS_PER_BEAT,
+  ).map(({ steps }) => (steps.length > 0 ? ({ pitches: steps[0] } as Voicing) : null));
 
 const anyVoicing: Choices = { instrument: "any", range: DEFAULT_RANGES.any, fits: () => true };
 
 describe("voice-leading a progression", () => {
   it("over ii–V–I moves no voice more than a step wherever such a choice is playable, from every close and drop-2 start", () => {
-    const twoFiveOne = ["Dm7", "G7", "Cmaj7"].map(toVoice);
+    const symbols = ["Dm7", "G7", "Cmaj7"];
+    const twoFiveOne = symbols.map(toVoice);
     for (const instrument of ["any", "keyboard", "guitar"] as const) {
       const choices: Choices = { instrument, range: DEFAULT_RANGES[instrument], fits: () => true };
       const starts = voicingsOf(twoFiveOne[0].tones, instrument, choices.range).filter(
@@ -24,7 +43,7 @@ describe("voice-leading a progression", () => {
       );
       expect(starts.length).toBeGreaterThan(0);
       for (const start of starts) {
-        const led = voiceLead(twoFiveOne, start, choices);
+        const led = voiceLead(symbols, start, choices);
         led.slice(1).forEach((voicing, at) => {
           const from = (led[at] as Voicing).pitches;
           expect(voicing, `${start.pitches} on ${instrument}`).not.toBeNull();
@@ -39,7 +58,7 @@ describe("voice-leading a progression", () => {
 
   it("keeps the notes two chords share where it can", () => {
     const start = firstVoicing(toVoice("Dm7"), anyVoicing, pitchesOf("D4 F4 A4 C5"));
-    const [, g7] = voiceLead([toVoice("Dm7"), toVoice("G7")], start as Voicing, anyVoicing);
+    const [, g7] = voiceLead(["Dm7", "G7"], start as Voicing, anyVoicing);
     expect(g7?.pitches).toEqual(pitchesOf("D4 F4 G4 B4"));
   });
 
@@ -47,7 +66,8 @@ describe("voice-leading a progression", () => {
     const closeOnly: Choices = { ...anyVoicing, fits: (voicing) => voicing.group === 2 };
     const start = firstVoicing(toVoice("Dm7"), closeOnly, null) as Voicing;
     expect(start.group).toBe(2);
-    expect(voiceLead([toVoice("Dm7"), toVoice("G7"), toVoice("Cmaj7")], start, closeOnly).map((voicing) => voicing?.group)).toEqual([2, 2, 2]);
+    const groups = voiceEvents(["Dm7", "G7", "Cmaj7"].map((symbol, at) => eventOf(symbol, at, at === 0 ? start.pitches : null)), closeOnly, "smooth", TICKS_PER_BEAT).map(({ voicing }) => voicing?.group);
+    expect(groups).toEqual([2, 2, 2]);
   });
 
   it("starts from the chord as it is played when that already fits, or else compact and near the middle of the range", () => {
@@ -61,8 +81,12 @@ describe("voice-leading a progression", () => {
 
 describe("a moving line inside a held chord", () => {
   it("steps the inner voice holding the root down by half steps while the others hold: minor, minor-major 7, minor 7, minor 6", () => {
-    expect(movingLine(pitchesOf("A3 C4 E4 A4"), read("Am"))).toEqual(["A3 C4 E4 A4", "A3 C4 E4 G#4", "A3 C4 E4 G4", "A3 C4 E4 F#4"].map(pitchesOf));
+    expect(movingLine(pitchesOf("A3 A4 C5 E5"), read("Am"))).toEqual(["A3 A4 C5 E5", "A3 G#4 C5 E5", "A3 G4 C5 E5", "A3 F#4 C5 E5"].map(pitchesOf));
     expect(movingLine(pitchesOf("C3 C4 E4 G4"), read("C"))).toEqual(["C3 C4 E4 G4", "C3 B3 E4 G4", "C3 Bb3 E4 G4", "C3 A3 E4 G4"].map(pitchesOf));
+  });
+
+  it("moves only an inner voice, never the top line or the bass", () => {
+    expect(movingLine(pitchesOf("A3 C4 E4 A4"), read("Am"))).toEqual([pitchesOf("A3 C4 E4 A4")]);
   });
 
   it("stops before the line would reach the voice below it", () => {

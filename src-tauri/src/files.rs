@@ -25,6 +25,8 @@ mod import_audio;
 mod reverb_left_behind_on_open;
 #[cfg(test)]
 mod save_carries_audio;
+#[cfg(test)]
+mod summaries_given_back;
 
 const PROJECTS_FOLDER_IN_MUSIC: &str = "SAW";
 
@@ -318,20 +320,23 @@ pub(crate) fn load_lyrics(state: tauri::State<'_, AppState>) -> Result<Vec<Lyric
 
 #[tauri::command]
 pub(crate) fn load_chat_summary(app: AppHandle, state: tauri::State<'_, AppState>) -> Result<Option<ChatSummary>, String> {
-    let made = summaries_file(&app);
-    saved_chat_part(&state, |saved| summaries_made::made_here(made.as_deref(), saved.summary))
+    chat_summary_made_here(&state, summaries_file(&app).as_deref())
+}
+
+fn chat_summary_made_here(state: &AppState, made: Option<&Path>) -> Result<Option<ChatSummary>, String> {
+    saved_chat_part(state, |saved| summaries_made::made_here(made, saved.summary))
 }
 
 fn summaries_file(app: &AppHandle) -> Option<PathBuf> {
     config_folder(app).map(|config| summaries_made::summaries_file_in(&config))
 }
 
-fn remember_made(app: &AppHandle, summary: &ChatSummary) {
-    let Some(file) = summaries_file(app) else {
+fn remember_made(made: Option<&Path>, summary: &ChatSummary) {
+    let Some(file) = made else {
         eprintln!("the conversation's summary will be made again when it is next needed, as SAW has no folder of its own");
         return;
     };
-    if let Err(error) = summaries_made::remember_made(&file, summary) {
+    if let Err(error) = summaries_made::remember_made(file, summary) {
         eprintln!("the conversation's summary will be made again when it is next needed, as SAW could not note that it made it: {error}");
     }
 }
@@ -379,13 +384,23 @@ pub(crate) fn save_chat(
     lyrics: Vec<LyricsCard>,
     summary: Option<ChatSummary>,
 ) -> Result<ChatSaved, String> {
-    let chat = match where_the_conversation_sent_goes(&state, ChatHolds::of(&entries, &lyrics))? {
+    chat_saved_remembering(&state, summaries_file(&app).as_deref(), &entries, &lyrics, summary.as_ref())
+}
+
+fn chat_saved_remembering(
+    state: &AppState,
+    made: Option<&Path>,
+    entries: &[ChatEntry],
+    lyrics: &[LyricsCard],
+    summary: Option<&ChatSummary>,
+) -> Result<ChatSaved, String> {
+    let chat = match where_the_conversation_sent_goes(state, ChatHolds::of(entries, lyrics))? {
         Ok(chat) => chat,
         Err(waits) => return Ok(waits.into()),
     };
-    chat.write(&entries, &lyrics, summary.as_ref())?;
-    if let Some(summary) = &summary {
-        remember_made(&app, summary);
+    chat.write(entries, lyrics, summary)?;
+    if let Some(summary) = summary {
+        remember_made(made, summary);
     }
     Ok(ChatSaved::Written)
 }

@@ -37,8 +37,11 @@ fn read_made(file: &Path) -> std::io::Result<MadeFile> {
         return Err(std::io::Error::new(ErrorKind::InvalidData, "it is larger than SAW writes it"));
     }
     let made: MadeFile = serde_json::from_str(&fs::read_to_string(file)?).map_err(|e| std::io::Error::new(ErrorKind::InvalidData, e))?;
-    if made.format != FORMAT || made.version != VERSION {
-        return Err(std::io::Error::new(ErrorKind::InvalidData, "it is not a file this SAW wrote"));
+    if made.format != FORMAT {
+        return Err(std::io::Error::new(ErrorKind::InvalidData, "it is not a file SAW wrote"));
+    }
+    if made.version > VERSION {
+        return Err(std::io::Error::new(ErrorKind::Unsupported, "a newer SAW wrote it"));
     }
     Ok(made)
 }
@@ -199,6 +202,20 @@ mod tests {
             remember_made(&file, &own).unwrap();
             assert_eq!(made_here(Some(&file), Some(own.clone())), Some(own.clone()));
         }
+    }
+
+    #[test]
+    fn a_remembered_file_a_newer_saw_wrote_is_trusted_for_nothing_and_left_as_it_is() {
+        let file = summaries_file_in(&scratch("newer"));
+        let own = summary("The user asked you for a bass line.", 1);
+        remember_made(&file, &own).unwrap();
+        let mut made = read_made(&file).unwrap();
+        made.version = VERSION + 1;
+        let newer = serde_json::to_string(&made).unwrap();
+        fs::write(&file, &newer).unwrap();
+        assert_eq!(made_here(Some(&file), Some(own.clone())), None);
+        assert!(remember_made(&file, &own).is_err());
+        assert_eq!(fs::read_to_string(&file).unwrap(), newer);
     }
 
     #[test]

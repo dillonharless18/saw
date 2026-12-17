@@ -13,6 +13,7 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::helper_starts::PluginsStarted;
 use crate::menus;
+use crate::summaries_made;
 use crate::where_saved::{ChatHolds, ConversationWaits, Music, WhereSaved};
 use crate::{AppState, ProjectView, layouts, lock, replace_session_telling, session_taken_now};
 
@@ -316,8 +317,20 @@ pub(crate) fn load_lyrics(state: tauri::State<'_, AppState>) -> Result<Vec<Lyric
 }
 
 #[tauri::command]
-pub(crate) fn load_chat_summary(state: tauri::State<'_, AppState>) -> Result<Option<ChatSummary>, String> {
-    saved_chat_part(&state, |saved| saved.summary)
+pub(crate) fn load_chat_summary(app: AppHandle, state: tauri::State<'_, AppState>) -> Result<Option<ChatSummary>, String> {
+    let made = summaries_file(&app);
+    saved_chat_part(&state, |saved| summaries_made::made_here(made.as_deref(), saved.summary))
+}
+
+fn summaries_file(app: &AppHandle) -> Option<PathBuf> {
+    config_folder(app).map(|config| summaries_made::summaries_file_in(&config))
+}
+
+fn remember_made(app: &AppHandle, summary: &ChatSummary) {
+    let remembered = summaries_file(app).ok_or_else(|| std::io::Error::other("SAW has no folder of its own")).and_then(|file| summaries_made::remember_made(&file, summary));
+    if let Err(error) = remembered {
+        eprintln!("the conversation's summary will be made again when it is next needed, as SAW could not note that it made it: {error}");
+    }
 }
 
 fn saved_chat_part<T: Default>(state: &AppState, part: impl FnOnce(SavedChat) -> T) -> Result<T, String> {
@@ -357,6 +370,7 @@ impl From<ConversationWaits> for ChatSaved {
 
 #[tauri::command]
 pub(crate) fn save_chat(
+    app: AppHandle,
     state: tauri::State<'_, AppState>,
     entries: Vec<ChatEntry>,
     lyrics: Vec<LyricsCard>,
@@ -367,6 +381,9 @@ pub(crate) fn save_chat(
         Err(waits) => return Ok(waits.into()),
     };
     chat.write(&entries, &lyrics, summary.as_ref())?;
+    if let Some(summary) = &summary {
+        remember_made(&app, summary);
+    }
     Ok(ChatSaved::Written)
 }
 

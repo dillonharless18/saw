@@ -27,6 +27,7 @@ mod song_map_height;
 mod track_menu;
 mod mix_undo;
 mod preferences;
+mod summaries_made;
 mod dictating;
 mod dictation;
 mod editions;

@@ -251,7 +251,7 @@ function verdictOn(word: SungWord, answer: StressAnswer | undefined): Verdict {
   return { kind: "judged", stresses };
 }
 
-function tallied(check: StressCheck, word: SungWord, verdict: Verdict): void {
+function tally(check: StressCheck, word: SungWord, verdict: Verdict): void {
   if (verdict.kind === "shared") {
     check.shared++;
     return;
@@ -272,7 +272,7 @@ function judged(words: readonly SungWord[], answers: ReadonlyMap<string, StressA
   const sung: SungStress[] = [];
   for (const word of words) {
     const verdict = verdictOn(word, answers.get(word.key));
-    tallied(check, word, verdict);
+    tally(check, word, verdict);
     sung.push(...sungAs(word, verdict));
   }
   return { check, sung };

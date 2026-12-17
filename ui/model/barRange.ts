@@ -1,5 +1,5 @@
 import type { ProjectView, TrackView } from "../bridge";
-import type { Checked } from "./toolRequests";
+import { invalidInput, type Checked } from "./toolRequests";
 
 export const WHOLE_TRACK = 0;
 
@@ -14,15 +14,13 @@ export interface BarRefusals {
   onlyOneBar: string;
 }
 
-export interface BarSpan {
+export interface TrackBars {
   track: TrackView;
   startBar: number;
   endBar: number;
   fromTick: number;
   toTick: number;
 }
-
-export const invalidInput = (why: string) => ({ refusal: `INVALID_INPUT: ${why}` });
 
 const isBar = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= WHOLE_TRACK;
 
@@ -35,7 +33,7 @@ export function barRangeAsked(input: unknown, refusals: BarRefusals): Checked<Ba
   return { request: { track, startBar, endBar } };
 }
 
-export function barSpanIn(project: ProjectView, bars: Bars): Checked<BarSpan> {
+export function barSpanIn(project: ProjectView, bars: Bars): Checked<TrackBars> {
   const track = project.tracks.find((each) => each.name === bars.track);
   if (!track) return invalidInput(`there is no track named ${bars.track}. Name a track exactly as listed.`);
   if (bars.startBar > project.lengthBars) return invalidInput(`the song has ${project.lengthBars} bars, so bar ${bars.startBar} is past its end.`);

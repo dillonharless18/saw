@@ -1,7 +1,7 @@
 import type { NotesWrite, NoteView, ProjectView } from "../../bridge";
 import { lengthName, pitchName, positionText, positionTyped, type Meter } from "../../pianoRoll/noteText";
-import { barRangeAsked, barSpanIn, invalidInput, type BarRefusals, type Bars, type BarSpan } from "../barRange";
-import type { Checked } from "../toolRequests";
+import { barRangeAsked, barSpanIn, type BarRefusals, type Bars, type TrackBars } from "../barRange";
+import { invalidInput, type Checked } from "../toolRequests";
 import { chordName, chordNamed, chordOf, fourTones, type Chord } from "./chords";
 import { substitutionsFor, substitutionsText } from "./families";
 import { isDoubled, OCTAVE, pitchClassOf, pitchOf, spreadOf, type Pitch, type PitchClass } from "./pitches";
@@ -96,7 +96,7 @@ function heardAsChord(notes: NoteView[]): ChordEvent | null {
   };
 }
 
-export function chordsHeard(notes: readonly NoteView[], span: Pick<BarSpan, "fromTick" | "toTick">): ChordEvent[] {
+export function chordsHeard(notes: readonly NoteView[], span: Pick<TrackBars, "fromTick" | "toTick">): ChordEvent[] {
   const struck = new Map<number, NoteView[]>();
   for (const note of notes) {
     if (note.startTick < span.fromTick || note.startTick >= span.toTick) continue;
@@ -112,7 +112,7 @@ export function chordsHeard(notes: readonly NoteView[], span: Pick<BarSpan, "fro
 
 const LISTED_CHORD = /^(\S+)\s+(\S+)\s+(\d+(?:\.\d+)?)$/;
 
-function chordListed(line: string, project: ProjectView, span: BarSpan): Checked<ChordEvent> {
+function chordListed(line: string, project: ProjectView, span: TrackBars): Checked<ChordEvent> {
   const parts = LISTED_CHORD.exec(line.trim());
   if (!parts) return invalidInput(`"${line.trim()}" isn't a chord line: write bar.beat, the chord and its length in beats, such as "5.1 Dm7 4".`);
   const at = positionTyped(parts[1], meterOf(project), project.lengthTicks);
@@ -125,7 +125,7 @@ function chordListed(line: string, project: ProjectView, span: BarSpan): Checked
   return { request: { startTick: at.tick, durationTicks, velocity: LISTED_VELOCITY, chord: read.chord, tones: fourTones(read.chord), played: null, notes: [] } };
 }
 
-export function chordsListed(text: string, project: ProjectView, span: BarSpan): Checked<ChordEvent[]> {
+export function chordsListed(text: string, project: ProjectView, span: TrackBars): Checked<ChordEvent[]> {
   const events: ChordEvent[] = [];
   for (const line of text.split(/[\n;]/).filter((each) => each.trim() !== "")) {
     const listed = chordListed(line, project, span);
@@ -241,7 +241,7 @@ function replacedNotes(heard: readonly ChordEvent[], voiced: readonly Voiced[], 
   return new Set(heard.filter(fromTheTrack ? wasVoiced : underAListedChord).flatMap((event) => event.notes));
 }
 
-function keptLines(onTrack: readonly NoteView[], span: BarSpan, replaced: ReadonlySet<NoteView>, meter: Meter): string[] {
+function keptLines(onTrack: readonly NoteView[], span: TrackBars, replaced: ReadonlySet<NoteView>, meter: Meter): string[] {
   return onTrack
     .filter((note) => note.startTick >= span.fromTick && note.startTick < span.toTick && !replaced.has(note))
     .map((note) => noteLine(note.startTick, note.pitch, note.durationTicks, note.velocity, meter, note.lyric));

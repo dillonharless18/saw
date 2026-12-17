@@ -1,5 +1,5 @@
 import type { ProjectView, TrackId } from "../bridge";
-import { barRangeAsked, barSpanIn, invalidInput, type BarRefusals, type Bars } from "./barRange";
+import { barRangeAsked, barSpanIn, type BarRefusals, type Bars } from "./barRange";
 import type { Finding } from "./findings";
 import {
   lyricStressCheck,
@@ -11,7 +11,7 @@ import {
   type SungSyllable,
   type SungWord,
 } from "./lyricStress";
-import { requested, type Checked } from "./toolRequests";
+import { invalidInput, requested, type Checked } from "./toolRequests";
 import { LANGUAGES, type Language, type StressAnswer, type StressSource } from "./wordStress/port";
 
 export interface StressCheckAsked extends Bars {

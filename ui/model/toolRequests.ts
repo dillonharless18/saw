@@ -7,6 +7,8 @@ export type Checked<Request> = { readonly request: Request } | { readonly refusa
 
 const refused = (refusal: string) => ({ refusal });
 
+export const invalidInput = (why: string) => ({ refusal: `INVALID_INPUT: ${why}` });
+
 export function requested<Request>(checked: Checked<Request>): Request {
   if ("refusal" in checked) throw new Error(checked.refusal);
   return checked.request;

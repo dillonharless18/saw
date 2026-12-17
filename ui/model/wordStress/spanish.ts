@@ -20,22 +20,17 @@ const isVowelAt = (word: string, at: number): boolean => {
 
 const isOpenOrAccented = (letter: string) => OPEN.includes(letter) || ACCENTED.includes(letter);
 
+const isHiatus = (nucleus: string, letter: string) => isOpenOrAccented(nucleus.at(-1) ?? "") && isOpenOrAccented(letter);
+
 export function spanishNuclei(word: string): string[] {
   const nuclei: string[] = [];
-  let open: string | null = null;
+  let afterAVowel = false;
   for (let at = 0; at < word.length; at++) {
-    const letter = word[at];
-    if (!isVowelAt(word, at)) {
-      if (open !== null) nuclei.push(open);
-      open = null;
-    } else if (open !== null && !(isOpenOrAccented(open.at(-1) ?? "") && isOpenOrAccented(letter))) {
-      open += letter;
-    } else {
-      if (open !== null) nuclei.push(open);
-      open = letter;
-    }
+    const isVowel = isVowelAt(word, at);
+    if (isVowel && afterAVowel && !isHiatus(nuclei[nuclei.length - 1], word[at])) nuclei[nuclei.length - 1] += word[at];
+    else if (isVowel) nuclei.push(word[at]);
+    afterAVowel = isVowel;
   }
-  if (open !== null) nuclei.push(open);
   return nuclei;
 }
 

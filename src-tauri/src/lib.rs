@@ -337,7 +337,11 @@ fn change_with_the_windows_settled(
     edit_answered(state, session, outcome)
 }
 
-fn edit_answered(state: &AppState, session: MutexGuard<'_, Session>, outcome: Result<Vec<NoteRef>, CommandError>) -> Result<EditResult, String> {
+fn edit_answered(
+    state: &AppState,
+    session: MutexGuard<'_, Session>,
+    outcome: Result<Vec<NoteRef>, CommandError>,
+) -> Result<EditResult, String> {
     let project_now = played_or_taken_again(state, session).map(|session| ProjectView::of(&session));
     EditResult::answered(outcome, project_now)
 }
@@ -2114,7 +2118,7 @@ mod tests {
     }
 
     #[test]
-    fn an_applied_edit_answers_with_the_error_only_when_the_project_cannot_be_read_back() {
+    fn an_applied_edit_answers_with_the_read_back_error_when_the_project_cannot_be_read_back() {
         assert_eq!(EditResult::answered(Ok(vec![]), Err("session lock poisoned".to_string())).map(|_| ()), Err("session lock poisoned".to_string()));
     }
 
@@ -2143,9 +2147,10 @@ mod tests {
         let (state, _processor) = crate::testing::app_state_on_an_engine(demo_session(), 44_100);
         audio_lock_poisoned(&state);
 
-        let refusal = demo_session().edit(vec![Command::RemoveTrack { track: TrackId(99) }]).unwrap_err();
+        let refused = || vec![Command::RemoveTrack { track: TrackId(99) }];
+        let refusal = demo_session().edit(refused()).unwrap_err();
 
-        let answer = change(&state, |session| session.edit(vec![Command::RemoveTrack { track: TrackId(99) }]));
+        let answer = change(&state, |session| session.edit(refused()));
 
         assert_eq!(answer.map(|_| ()), Err(refusal.to_string()));
     }

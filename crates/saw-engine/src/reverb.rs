@@ -12,10 +12,9 @@ const DAMPING: f32 = 0.2;
 const ALLPASS_FEEDBACK: f32 = 0.5;
 const FEEDBACK_AT_THE_SMALLEST_SIZE: f32 = 0.7;
 const FEEDBACK_GAINED_ACROSS_THE_SIZES: f32 = 0.28;
-const RETURN_AT_FULL_MIX: f32 = 2.0;
+const WET_AT_FULL_MIX: f32 = 2.0;
 const FLUSHED_BELOW: f32 = 1e-20;
 const MOST: u8 = 100;
-const AT_REST_IN_STATE: u8 = 50;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ReverbSetting {
@@ -27,12 +26,12 @@ impl ReverbSetting {
     pub const AT_REST: ReverbSetting = ReverbSetting { size: 0.5, mix: 0.5 };
 
     pub fn from_state(state: &[u8]) -> ReverbSetting {
-        let fraction = |at: usize| f32::from(state.get(at).copied().filter(|&value| value <= MOST).unwrap_or(AT_REST_IN_STATE)) / f32::from(MOST);
-        ReverbSetting { size: fraction(0), mix: fraction(1) }
+        let fraction = |at: usize, at_rest: f32| state.get(at).copied().filter(|&value| value <= MOST).map_or(at_rest, |value| f32::from(value) / f32::from(MOST));
+        ReverbSetting { size: fraction(0, ReverbSetting::AT_REST.size), mix: fraction(1, ReverbSetting::AT_REST.mix) }
     }
 
-    pub fn state(self) -> Vec<u8> {
-        [self.size, self.mix].map(in_state).to_vec()
+    pub fn state(self) -> [u8; 2] {
+        [self.size, self.mix].map(in_state)
     }
 
     fn glided_to(self, aim: ReverbSetting, glide: f32) -> ReverbSetting {
@@ -44,7 +43,7 @@ impl ReverbSetting {
     }
 
     fn wet_gain(self) -> f32 {
-        RETURN_AT_FULL_MIX * self.mix
+        WET_AT_FULL_MIX * self.mix
     }
 
     fn dry_gain(self) -> f32 {
@@ -76,8 +75,12 @@ impl Reverb {
     }
 
     pub fn from_state(sample_rate: u32, state: &[u8]) -> Self {
+        Reverb::at(sample_rate, ReverbSetting::from_state(state))
+    }
+
+    pub fn at(sample_rate: u32, setting: ReverbSetting) -> Self {
         let mut reverb = Reverb::new(sample_rate);
-        reverb.aim_at(ReverbSetting::from_state(state));
+        reverb.aim_at(setting);
         reverb.reset();
         reverb
     }
@@ -117,8 +120,8 @@ fn blended(dry: Stereo, tank: Stereo, setting: ReverbSetting) -> Stereo {
     dry * setting.dry_gain() + tank * setting.wet_gain()
 }
 
-fn heard_in(sent: Stereo) -> f32 {
-    let summed = (sent.left + sent.right) * INPUT_GAIN;
+fn heard_in(dry: Stereo) -> f32 {
+    let summed = (dry.left + dry.right) * INPUT_GAIN;
     if summed.is_finite() { summed } else { 0.0 }
 }
 
@@ -274,10 +277,7 @@ mod tests {
     const ROUNDING: f32 = 1e-6;
 
     fn at(setting: ReverbSetting) -> Reverb {
-        let mut reverb = Reverb::new(SAMPLE_RATE);
-        reverb.aim_at(setting);
-        reverb.reset();
-        reverb
+        Reverb::at(SAMPLE_RATE, setting)
     }
 
     fn an_impulse_through(reverb: &mut Reverb, frames: usize) -> Vec<Stereo> {
@@ -407,7 +407,7 @@ mod tests {
         for setting in [ReverbSetting::AT_REST, SMALL, LARGE, SILENT_MIX, LARGE_AND_LOUD, ReverbSetting { size: 0.37, mix: 0.81 }] {
             assert_eq!(ReverbSetting::from_state(&setting.state()), setting);
         }
-        assert_eq!(ReverbSetting { size: -1.0, mix: 2.0 }.state(), vec![0, 100]);
+        assert_eq!(ReverbSetting { size: -1.0, mix: 2.0 }.state(), [0, 100]);
     }
 
     #[test]

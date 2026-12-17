@@ -100,7 +100,6 @@ pub use callback::{CallbackSoFar, this_callback_so_far};
 pub use clip_heard::clip_at_rate;
 pub use capture::{Capture, Captured, CapturedBlock, voice_ring};
 pub use effect::{Effect, HeardLater, ScaledAndRaised};
-pub use reverb::{Reverb, ReverbSetting};
 pub use heartbeat::STALLED_AFTER;
 pub use hum::{Heard, SungNote, hear, hear_analysed_at, hear_latest};
 pub use instrument::{AT_THE_RUNS_START, Instrument, MOST_FRAMES_A_BLOCK, NoteEvent, SinePerNote};
@@ -118,6 +117,7 @@ pub use pool::{AudioId, AudioPool, FilePeaks, FileToRead, READERS_AT_ONCE, Readi
 pub use recording::{HeldNote, Recorded, RecordedNote, RecordedNotes};
 pub use refused::MicState;
 pub use regions::AudioRegion;
+pub use reverb::{Reverb, ReverbSetting};
 pub use sample_buffer::SampleBuffer;
 pub use samples::EDGE_FADE_SECONDS;
 pub use stereo::Stereo;

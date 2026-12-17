@@ -1,6 +1,6 @@
-use saw_core::Down::{Late, Missing, Starting, Stopped};
+use saw_core::NotRunning::{Late, Missing, Starting, Stopped};
 use saw_core::PluginAt::{Effect, Instrument};
-use saw_core::{Command, Down, PluginAt, PluginRef, PluginsNotRunning, Project, Session, Sound, StripKey, StripRunning, TimeSignature, TrackId, plugins_to_restart};
+use saw_core::{Command, NotRunning, PluginAt, PluginRef, PluginsNotRunning, Project, Session, Sound, StripKey, StripRunning, TimeSignature, TrackId, plugins_to_restart};
 
 const NOTHING_DOWN: fn(StripKey) -> StripRunning = |_| StripRunning::Running;
 const ALL_DOWN: fn(StripKey) -> StripRunning = |_| StripRunning::Down;
@@ -14,8 +14,8 @@ struct Band {
     drums: StripKey,
 }
 
-fn down<const N: usize>(listed: [(PluginAt, Down); N]) -> PluginsNotRunning {
-    PluginsNotRunning::from_iter(listed)
+fn listed<const N: usize>(not_running: [(PluginAt, NotRunning); N]) -> PluginsNotRunning {
+    PluginsNotRunning::from_iter(not_running)
 }
 
 fn plugin(id: &str) -> PluginRef {
@@ -52,7 +52,7 @@ fn nothing_is_said_while_every_plugin_runs() {
 #[test]
 fn a_track_whose_plugin_is_missing_did_not_start_in_time_or_is_starting_is_said_to_be_silent_and_why() {
     let band = a_band();
-    let not_running = down([(Instrument(band.singer), Late), (Instrument(band.keys), Missing), (Instrument(band.bass), Starting)]);
+    let not_running = listed([(Instrument(band.singer), Late), (Instrument(band.keys), Missing), (Instrument(band.bass), Starting)]);
     assert_eq!(
         not_running.in_words(band.session.project()),
         "Plugins not running, as the user sees on their strips, where each can be restarted:\n\
@@ -65,7 +65,7 @@ fn a_track_whose_plugin_is_missing_did_not_start_in_time_or_is_starting_is_said_
 #[test]
 fn a_missing_effect_is_said_by_its_place_with_the_strip_playing_without_it() {
     let band = a_band();
-    let not_running = down([(Effect(StripKey::Track(band.keys), 1), Missing), (Effect(band.drums, 0), Missing), (Effect(StripKey::Master, 0), Missing)]);
+    let not_running = listed([(Effect(StripKey::Track(band.keys), 1), Missing), (Effect(band.drums, 0), Missing), (Effect(StripKey::Master, 0), Missing)]);
     assert_eq!(
         not_running.in_words(band.session.project()),
         "Plugins not running, as the user sees on their strips, where each can be restarted:\n\
@@ -78,7 +78,7 @@ fn a_missing_effect_is_said_by_its_place_with_the_strip_playing_without_it() {
 #[test]
 fn an_effect_that_did_not_start_in_time_or_is_still_starting_is_said_so_and_one_restarting_is_said_to_be_starting_as_its_slot_shows() {
     let band = a_band();
-    let not_running = down([
+    let not_running = listed([
         (Effect(StripKey::Track(band.keys), 0), Late),
         (Effect(StripKey::Track(band.keys), 1), Missing),
         (Effect(band.drums, 0), Late),
@@ -98,7 +98,7 @@ fn an_effect_that_did_not_start_in_time_or_is_still_starting_is_said_so_and_one_
 #[test]
 fn a_plugin_or_effect_that_stopped_is_said_to_leave_its_strip_silent() {
     let band = a_band();
-    let not_running = down([
+    let not_running = listed([
         (Instrument(band.singer), Stopped),
         (Effect(StripKey::Track(band.keys), 0), Stopped),
         (Effect(band.drums, 0), Stopped),
@@ -117,7 +117,7 @@ fn a_plugin_or_effect_that_stopped_is_said_to_leave_its_strip_silent() {
 #[test]
 fn a_track_no_longer_in_the_project_is_left_unsaid() {
     let band = a_band();
-    let not_running = down([(Instrument(TrackId(999)), Missing), (Effect(StripKey::Track(TrackId(999)), 0), Missing)]);
+    let not_running = listed([(Instrument(TrackId(999)), Missing), (Effect(StripKey::Track(TrackId(999)), 0), Missing)]);
     assert_eq!(not_running.in_words(band.session.project()), "");
 }
 
@@ -125,7 +125,7 @@ fn a_track_no_longer_in_the_project_is_left_unsaid() {
 fn claude_is_told_in_its_context_once_the_session_knows_and_so_are_outside_apps() {
     let mut band = a_band();
     assert!(!band.session.chat_context(&[], None).contains("Plugins not running"));
-    band.session.know_plugins_not_running(down([(Instrument(band.singer), Missing)]));
+    band.session.know_plugins_not_running(listed([(Instrument(band.singer), Missing)]));
     assert!(band.session.chat_context(&[], None).contains("\"Vocal Guide\": its plugin is missing or could not start, so the track is silent\n"), "{}", band.session.chat_context(&[], None));
     assert!(band.session.plugins_not_running_in_words().contains("\"Vocal Guide\": its plugin is missing"));
 }
@@ -182,7 +182,7 @@ fn after_a_restart_claude_is_told_whether_the_strip_now_runs_or_what_is_still_do
         PluginsNotRunning::default().restarted_in_words(project, StripKey::Track(band.keys), true),
         "Restarted the plugins on \"Keys\", but not all of them are running: one stopped again. Tell the user rather than restarting it again."
     );
-    let still = down([(Instrument(band.singer), Late), (Instrument(band.keys), Missing), (Effect(StripKey::Master, 0), Missing)]);
+    let still = listed([(Instrument(band.singer), Late), (Instrument(band.keys), Missing), (Effect(StripKey::Master, 0), Missing)]);
     assert_eq!(
         still.restarted_in_words(project, StripKey::Track(band.singer), true),
         "Restarted the plugins on \"Vocal Guide\", but not all of them are running: its plugin did not start in time, so the track is silent; a window of the plugin's own, such as an update prompt, may be waiting for the user's answer."
@@ -192,19 +192,19 @@ fn after_a_restart_claude_is_told_whether_the_strip_now_runs_or_what_is_still_do
 #[test]
 fn a_plugin_listed_as_down_in_several_ways_is_starting_before_late_before_missing_before_stopped() {
     let band = a_band();
-    let (singer, keys, bass) = (Instrument(band.singer), Instrument(band.keys), Effect(band.drums, 0));
-    let not_running = down([(singer, Stopped), (singer, Missing), (keys, Stopped), (keys, Late), (bass, Late), (bass, Starting), (Effect(StripKey::Master, 0), Stopped)]);
+    let (singer, keys, drums_effect) = (Instrument(band.singer), Instrument(band.keys), Effect(band.drums, 0));
+    let not_running = listed([(singer, Stopped), (singer, Missing), (keys, Stopped), (keys, Late), (drums_effect, Late), (drums_effect, Starting), (Effect(StripKey::Master, 0), Stopped)]);
     assert_eq!(not_running.state_of(singer), Some(Missing));
     assert_eq!(not_running.state_of(keys), Some(Late));
-    assert_eq!(not_running.state_of(bass), Some(Starting));
+    assert_eq!(not_running.state_of(drums_effect), Some(Starting));
     assert_eq!(not_running.state_of(Instrument(band.bass)), None);
-    assert_eq!(not_running.states().collect::<Vec<_>>(), vec![(singer, Missing), (keys, Late), (bass, Starting), (Effect(StripKey::Master, 0), Stopped)]);
+    assert_eq!(not_running.states().collect::<Vec<_>>(), vec![(singer, Missing), (keys, Late), (drums_effect, Starting), (Effect(StripKey::Master, 0), Stopped)]);
 }
 
 #[test]
 fn known_bug_301_a_restarting_instrument_is_told_as_not_started() {
     let band = a_band();
-    let not_running = down([(Instrument(band.singer), Late), (Instrument(band.keys), Missing), (Instrument(band.singer), Starting), (Instrument(band.keys), Starting)]);
+    let not_running = listed([(Instrument(band.singer), Late), (Instrument(band.keys), Missing), (Instrument(band.singer), Starting), (Instrument(band.keys), Starting)]);
     assert_eq!(not_running.state_of(Instrument(band.singer)), Some(Starting));
     assert_eq!(
         not_running.in_words(band.session.project()),
@@ -217,7 +217,7 @@ fn known_bug_301_a_restarting_instrument_is_told_as_not_started() {
 #[test]
 fn known_bug_326_a_restarting_stopped_effect_is_told_both_starting_and_stopped() {
     let band = a_band();
-    let not_running = down([(Effect(StripKey::Master, 0), Starting), (Effect(StripKey::Master, 0), Stopped)]);
+    let not_running = listed([(Effect(StripKey::Master, 0), Starting), (Effect(StripKey::Master, 0), Stopped)]);
     assert_eq!(not_running.state_of(Effect(StripKey::Master, 0)), Some(Starting));
     assert_eq!(
         not_running.in_words(band.session.project()),

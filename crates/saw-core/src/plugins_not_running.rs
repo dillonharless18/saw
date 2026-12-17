@@ -24,7 +24,7 @@ struct Said {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Down {
+pub enum NotRunning {
     Starting,
     Late,
     Missing,
@@ -39,27 +39,27 @@ pub enum PluginAt {
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PluginsNotRunning {
-    down: Vec<(PluginAt, Down)>,
+    listed: Vec<(PluginAt, NotRunning)>,
 }
 
-impl FromIterator<(PluginAt, Down)> for PluginsNotRunning {
-    fn from_iter<T: IntoIterator<Item = (PluginAt, Down)>>(down: T) -> Self {
-        PluginsNotRunning { down: down.into_iter().collect() }
+impl FromIterator<(PluginAt, NotRunning)> for PluginsNotRunning {
+    fn from_iter<T: IntoIterator<Item = (PluginAt, NotRunning)>>(listed: T) -> Self {
+        PluginsNotRunning { listed: listed.into_iter().collect() }
     }
 }
 
 impl PluginsNotRunning {
-    pub fn state_of(&self, at: PluginAt) -> Option<Down> {
-        self.downs_at(at).min()
+    pub fn state_of(&self, at: PluginAt) -> Option<NotRunning> {
+        self.listed_at(at).min()
     }
 
-    pub fn states(&self) -> impl Iterator<Item = (PluginAt, Down)> + '_ {
-        let first_listed = |(index, (at, _)): &(usize, &(PluginAt, Down))| self.down[..*index].iter().all(|(earlier, _)| earlier != at);
-        self.down.iter().enumerate().filter(first_listed).filter_map(|(_, &(at, _))| Some((at, self.state_of(at)?)))
+    pub fn states(&self) -> impl Iterator<Item = (PluginAt, NotRunning)> + '_ {
+        let first_listed = |(index, (at, _)): &(usize, &(PluginAt, NotRunning))| self.listed[..*index].iter().all(|(earlier, _)| earlier != at);
+        self.listed.iter().enumerate().filter(first_listed).filter_map(|(_, &(at, _))| Some((at, self.state_of(at)?)))
     }
 
-    fn downs_at(&self, at: PluginAt) -> impl Iterator<Item = Down> + '_ {
-        self.down.iter().filter(move |(listed, _)| *listed == at).map(|&(_, down)| down)
+    fn listed_at(&self, at: PluginAt) -> impl Iterator<Item = NotRunning> + '_ {
+        self.listed.iter().filter(move |(place, _)| *place == at).map(|&(_, state)| state)
     }
 
     pub fn in_words(&self, project: &Project) -> String {
@@ -81,44 +81,44 @@ impl PluginsNotRunning {
         let instruments = project.tracks().iter().filter_map(|track| {
             Some(Said { strip: StripKey::Track(track.id), called: quoted_name(&track.name), words: instrument_said(self.not_started_before_starting(track.id)?).to_string() })
         });
-        let effects = self.down.iter().filter_map(move |&(at, down)| match at {
-            PluginAt::Effect(strip, place) if self.effect_told(at, down) => Some(Said { strip, called: strip_called(project, strip)?, words: effect_said(strip, place, down) }),
+        let effects = self.listed.iter().filter_map(move |&(at, listed_as)| match at {
+            PluginAt::Effect(strip, place) if self.effect_told(at, listed_as) => Some(Said { strip, called: strip_called(project, strip)?, words: effect_said(strip, place, listed_as) }),
             PluginAt::Effect(..) | PluginAt::Instrument(_) => None,
         });
         instruments.chain(effects)
     }
 
-    fn not_started_before_starting(&self, track: TrackId) -> Option<Down> {
+    fn not_started_before_starting(&self, track: TrackId) -> Option<NotRunning> {
         let at = PluginAt::Instrument(track);
-        self.downs_at(at).find(|down| matches!(down, Down::Late | Down::Missing)).or_else(|| self.state_of(at))
+        self.listed_at(at).find(|state| matches!(state, NotRunning::Late | NotRunning::Missing)).or_else(|| self.state_of(at))
     }
 
-    fn effect_told(&self, at: PluginAt, down: Down) -> bool {
-        down == Down::Stopped || self.state_of(at) == Some(down)
-    }
-}
-
-fn instrument_said(down: Down) -> &'static str {
-    match down {
-        Down::Late => DID_NOT_START_IN_TIME,
-        Down::Missing => MISSING,
-        Down::Starting => STARTING,
-        Down::Stopped => STOPPED,
+    fn effect_told(&self, at: PluginAt, listed_as: NotRunning) -> bool {
+        listed_as == NotRunning::Stopped || self.state_of(at) == Some(listed_as)
     }
 }
 
-fn effect_said(strip: StripKey, place: usize, down: Down) -> String {
+fn instrument_said(state: NotRunning) -> &'static str {
+    match state {
+        NotRunning::Late => DID_NOT_START_IN_TIME,
+        NotRunning::Missing => MISSING,
+        NotRunning::Starting => STARTING,
+        NotRunning::Stopped => STOPPED,
+    }
+}
+
+fn effect_said(strip: StripKey, place: usize, state: NotRunning) -> String {
     let (silent, plays) = match strip {
         StripKey::Track(_) => ("the track is silent", "the track plays"),
         StripKey::Bus(_) => ("the bus is silent", "the bus plays"),
         StripKey::Master => ("nothing is heard", "everything plays"),
     };
     let effect = place + 1;
-    match down {
-        Down::Missing => format!("its effect {effect} is missing or could not start, so {plays} without it"),
-        Down::Late => format!("its effect {effect} did not start in time, so {plays} without it; {EFFECTS_WINDOW_MAY_WAIT}"),
-        Down::Starting => format!("its effect {effect} is still starting, so {plays} without it until it has"),
-        Down::Stopped => format!("its effect {effect} stopped, so {silent}"),
+    match state {
+        NotRunning::Missing => format!("its effect {effect} is missing or could not start, so {plays} without it"),
+        NotRunning::Late => format!("its effect {effect} did not start in time, so {plays} without it; {EFFECTS_WINDOW_MAY_WAIT}"),
+        NotRunning::Starting => format!("its effect {effect} is still starting, so {plays} without it until it has"),
+        NotRunning::Stopped => format!("its effect {effect} stopped, so {silent}"),
     }
 }
 

@@ -1,7 +1,8 @@
 import { EFFECT_KINDS, type BusView, type EditCommand, type EffectKind, type EffectStrip, type FoundEffect, type HandStep, type PluginsView, type ProjectView, type TrackView } from "./bridge";
 import { busStrip } from "./busActions";
-import { pluginStateAt, sameStrip, type PluginState } from "./pluginsNotRunning";
+import { pluginStateAt, type PluginState } from "./pluginsNotRunning";
 import { RESCAN_PLUGINS, pluginLabel } from "./soundMenu";
+import { sameStrip } from "./strips";
 
 export const NO_EFFECT_PICKED = "";
 

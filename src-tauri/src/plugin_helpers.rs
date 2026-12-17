@@ -2,7 +2,7 @@ use std::io;
 use std::path::PathBuf;
 use std::time::Instant;
 
-use saw_core::{Command, ControlsChanged, Down, PluginAt, PluginPlace, PluginRef, PluginsNotRunning, Project, Session, StripKey, StripRunning, Track, TrackId};
+use saw_core::{Command, ControlsChanged, NotRunning, PluginAt, PluginPlace, PluginRef, PluginsNotRunning, Project, Session, StripKey, StripRunning, Track, TrackId};
 use saw_engine::{BusId, Effect, Instrument, NoteEvent, PlayingThrough, Stereo};
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Deadline, Found, Parameter, Pressed, Reply, Request, Setting};
@@ -465,16 +465,15 @@ impl PluginHelpers {
         let (missing, late, starting) = (self.missing(), self.slow_to_start(), self.starting());
         let (missing_effects, late_effects, starting_effects) = (self.missing_effects(), self.slow_effects(), self.starting_effects());
         let (stopped, stopped_effects) = (self.stopped(), self.stopped_effects());
-        let instrument = |track: TrackId| PluginAt::Instrument(track);
         let effect = |(strip, place): (StripKey, usize)| PluginAt::Effect(strip, place);
-        let instruments_not_started = missing.into_iter().map(|track| (instrument(track), not_started_as(late.contains(&track))));
+        let instruments_not_started = missing.into_iter().map(|track| (PluginAt::Instrument(track), not_started_as(late.contains(&track))));
         let effects_not_started = missing_effects.into_iter().map(|at| (effect(at), not_started_as(late_effects.contains(&at))));
         instruments_not_started
-            .chain(starting.into_iter().map(|track| (instrument(track), Down::Starting)))
-            .chain(stopped.into_iter().map(|track| (instrument(track), Down::Stopped)))
+            .chain(starting.into_iter().map(|track| (PluginAt::Instrument(track), NotRunning::Starting)))
+            .chain(stopped.into_iter().map(|track| (PluginAt::Instrument(track), NotRunning::Stopped)))
             .chain(effects_not_started)
-            .chain(starting_effects.into_iter().map(|at| (effect(at), Down::Starting)))
-            .chain(stopped_effects.into_iter().map(|at| (effect(at), Down::Stopped)))
+            .chain(starting_effects.into_iter().map(|at| (effect(at), NotRunning::Starting)))
+            .chain(stopped_effects.into_iter().map(|at| (effect(at), NotRunning::Stopped)))
             .collect()
     }
 
@@ -506,8 +505,8 @@ impl PluginHelpers {
     }
 }
 
-fn not_started_as(took_too_long: bool) -> Down {
-    if took_too_long { Down::Late } else { Down::Missing }
+fn not_started_as(took_too_long: bool) -> NotRunning {
+    if took_too_long { NotRunning::Late } else { NotRunning::Missing }
 }
 
 #[cfg(test)]

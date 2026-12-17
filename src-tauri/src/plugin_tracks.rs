@@ -316,18 +316,24 @@ fn restarted_named(state: &AppState, track: &str) -> Result<String, String> {
 mod tests {
     use std::path::PathBuf;
 
-    use saw_core::{Command, Down, PluginAt, PluginRef, Project, Session, Sound, TimeSignature};
+    use saw_core::{Command, NotRunning, PluginAt, PluginRef, Project, Session, Sound, TimeSignature};
 
     use super::*;
     use crate::plugin_helpers::PluginHelpers;
     use crate::testing::{app_state_on_an_engine, dls_found as dls, page_json};
 
     const RATE: u32 = 48_000;
-    const NOT_STARTED: &[Down] = &[Down::Late, Down::Missing];
+    const NOT_STARTED: &[NotRunning] = &[NotRunning::Late, NotRunning::Missing];
 
-    fn instruments_now(state: &AppState, listed_as: &[Down]) -> Vec<TrackId> {
+    fn instruments_now(state: &AppState, listed_as: &[NotRunning]) -> Vec<TrackId> {
         let not_running = not_running_now(state).expect("the locks");
-        not_running.states().filter_map(|(at, down)| (listed_as.contains(&down)).then_some(at)).filter_map(|at| if let PluginAt::Instrument(track) = at { Some(track) } else { None }).collect()
+        not_running
+            .states()
+            .filter_map(|(at, state)| match at {
+                PluginAt::Instrument(track) if listed_as.contains(&state) => Some(track),
+                PluginAt::Instrument(_) | PluginAt::Effect(..) => None,
+            })
+            .collect()
     }
 
     fn with_no_helper_to_start(state: &AppState) {
@@ -782,7 +788,7 @@ mod tests {
 
     fn stopped_within(state: &AppState, track: TrackId, within: Duration) -> bool {
         let by = std::time::Instant::now() + within;
-        while instruments_now(state, &[Down::Stopped]) != vec![track] {
+        while instruments_now(state, &[NotRunning::Stopped]) != vec![track] {
             if std::time::Instant::now() >= by {
                 return false;
             }

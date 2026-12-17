@@ -280,7 +280,7 @@ export function ChatPanel({
   };
   const reportProject = useLatest(onProject);
   const changeView = useLatest(onView);
-  const fromApp = useLatest(fromTheApp);
+  const latestFromTheApp = useLatest(fromTheApp);
   const openProposal = useLatest(proposal);
   const lyricsCards = useLyricsCards(lyrics, changeLyrics, bridge);
   const carded = useRef(new Set<number>());
@@ -301,7 +301,7 @@ export function ChatPanel({
       open: () => openProposal.current?.id ?? null,
     };
     return claudeTools({
-      ...callsThrough(fromApp),
+      ...callsThrough(latestFromTheApp),
       bridge,
       scales,
       sounds,

@@ -2,7 +2,7 @@ use std::io;
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use saw_core::{Down, EffectKind, PluginAt, PluginFound, PluginRef, PluginsFound, PluginsNotRunning, StripKey, TrackId};
+use saw_core::{NotRunning, EffectKind, PluginAt, PluginFound, PluginRef, PluginsFound, PluginsNotRunning, StripKey, TrackId};
 use saw_plugin_host::{Found, PluginKind};
 use serde::Serialize;
 
@@ -147,12 +147,12 @@ pub struct NotRunningView {
 }
 
 impl NotRunningView {
-    fn of(at: PluginAt, down: Down) -> Option<NotRunningView> {
-        let state = match down {
-            Down::Starting => NotRunningState::Starting,
-            Down::Late => NotRunningState::Late,
-            Down::Missing => NotRunningState::Missing,
-            Down::Stopped => return None,
+    fn of(at: PluginAt, listed_as: NotRunning) -> Option<NotRunningView> {
+        let state = match listed_as {
+            NotRunning::Starting => NotRunningState::Starting,
+            NotRunning::Late => NotRunningState::Late,
+            NotRunning::Missing => NotRunningState::Missing,
+            NotRunning::Stopped => return None,
         };
         let (of, effect) = match at {
             PluginAt::Instrument(track) => (StripKey::Track(track), None),
@@ -168,7 +168,7 @@ impl PluginsView {
             scanning: scan.is_scanning(),
             found: scan.of_kind(PluginKind::Instrument).map(FoundView::from).collect(),
             effects: scan.of_kind(PluginKind::Effect).map(EffectView::from).collect(),
-            not_running: not_running.states().filter_map(|(at, down)| NotRunningView::of(at, down)).collect(),
+            not_running: not_running.states().filter_map(|(at, state)| NotRunningView::of(at, state)).collect(),
         }
     }
 }
@@ -212,15 +212,16 @@ mod tests {
             page_json(PluginsView::of(
                 &scan,
                 &PluginsNotRunning::from_iter([
-                    (PluginAt::Instrument(TrackId(3)), Down::Missing),
-                    (PluginAt::Instrument(TrackId(5)), Down::Late),
-                    (PluginAt::Instrument(TrackId(4)), Down::Starting),
-                    (PluginAt::Instrument(TrackId(3)), Down::Starting),
-                    (PluginAt::Instrument(TrackId(6)), Down::Stopped),
-                    (PluginAt::Effect(StripKey::Track(TrackId(2)), 1), Down::Missing),
-                    (PluginAt::Effect(StripKey::Master, 0), Down::Late),
-                    (PluginAt::Effect(StripKey::Bus(saw_core::BusId(9)), 2), Down::Missing),
-                    (PluginAt::Effect(StripKey::Track(TrackId(2)), 0), Down::Starting),
+                    (PluginAt::Instrument(TrackId(3)), NotRunning::Missing),
+                    (PluginAt::Instrument(TrackId(5)), NotRunning::Late),
+                    (PluginAt::Instrument(TrackId(4)), NotRunning::Starting),
+                    (PluginAt::Instrument(TrackId(3)), NotRunning::Starting),
+                    (PluginAt::Instrument(TrackId(6)), NotRunning::Stopped),
+                    (PluginAt::Effect(StripKey::Track(TrackId(2)), 1), NotRunning::Missing),
+                    (PluginAt::Effect(StripKey::Master, 0), NotRunning::Late),
+                    (PluginAt::Effect(StripKey::Bus(saw_core::BusId(9)), 2), NotRunning::Missing),
+                    (PluginAt::Effect(StripKey::Track(TrackId(2)), 0), NotRunning::Late),
+                    (PluginAt::Effect(StripKey::Track(TrackId(2)), 0), NotRunning::Starting),
                 ])
             )),
             serde_json::json!({

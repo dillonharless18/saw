@@ -2,6 +2,7 @@ import type { NoteView, ProjectView, TrackId } from "../../bridge";
 import { pitchName } from "../../pianoRoll/noteText";
 import { barRangeAsked, barSpanIn, type BarRefusals, type TrackBars } from "../barRange";
 import { asChecked, type Finding } from "../findings";
+import { MOST_FINDINGS_TOLD } from "../lyricStress";
 import { meterOf } from "../lyricStressRun";
 import { invalidInput, type Checked } from "../toolRequests";
 import { rangesApply, voiceLeadingCheck, type VoiceLeadingFinding } from "./check";
@@ -44,8 +45,6 @@ export function voiceLeadingAsked(input: unknown): Checked<VoiceLeadingAsked> {
   return { request: { tracks, startBar: range.request.startBar, endBar: range.request.endBar, ruleSet } };
 }
 
-const MOST_FINDINGS_TOLD = 24;
-
 const listed = (items: readonly string[]) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
@@ -61,7 +60,7 @@ function spansOf(project: ProjectView, asked: VoiceLeadingAsked): Checked<TrackB
 }
 
 const notesIn = (project: ProjectView, { track, fromTick, toTick }: TrackBars): NoteView[] =>
-  project.notes.filter((note) => note.trackId === track.id && note.startTick >= fromTick && note.startTick < toTick);
+  project.notes.filter((note) => note.trackId === track.id && note.startTick + note.durationTicks > fromTick && note.startTick < toTick);
 
 const rulesSaid = ({ ruleSet, lensName, fromTheLens }: RulesApplied) => {
   if (!fromTheLens) return `by ${ruleSet.name} rules`;
@@ -90,7 +89,7 @@ function toldOf(found: readonly VoiceLeadingFinding[], voices: readonly Voice[],
   const rules = [...new Set(found.map(({ rule }) => rule))];
   return [
     `Checked ${plural(voices.length, "voice")} ${where}, ${rulesSaid(applied)}: ${count}.`,
-    `Voices, top to bottom, lowest to highest: ${voices.map(rangeSaid).join("; ")}.`,
+    `Voices from the top, each lowest to highest note: ${voices.map(rangeSaid).join("; ")}.`,
     ...found.slice(0, MOST_FINDINGS_TOLD).map(findingSaid),
     ...(found.length > MOST_FINDINGS_TOLD ? [`and ${found.length - MOST_FINDINGS_TOLD} more`] : []),
     ...rules.map((rule: RuleId) => `Why ${RULE_NAMES[rule]}: ${RULE_WHY[rule]}.`),
@@ -113,12 +112,12 @@ const asFindings = (found: VoiceLeadingFinding): Finding[] =>
 export function voiceLeadingChecked(project: ProjectView, asked: VoiceLeadingAsked): Checked<VoiceLeadingChecked> {
   const spans = spansOf(project, asked);
   if ("refusal" in spans) return spans;
-  const [{ startBar, endBar }] = spans.request;
+  const [{ startBar, endBar, fromTick }] = spans.request;
   const trackIds = spans.request.map(({ track }) => track.id);
   const where = `on ${listed(asked.tracks)}, bars ${startBar} to ${endBar}`;
   const voices = voicesOf(spans.request.map((span) => ({ id: span.track.id, name: span.track.name, notes: notesIn(project, span) })));
   if (voices.length === 0) return { request: { told: `No notes ${where}.`, trackIds, findings: [] } };
   const applied = rulesFor(asked.ruleSet, project.lens);
-  const found = voiceLeadingCheck({ voices, meter: meterOf(project), keyRoot: project.key?.root ?? null, rules: applied.rules });
+  const found = voiceLeadingCheck({ voices, meter: meterOf(project), keyRoot: project.key?.root ?? null, rules: applied.rules }).filter(({ tick }) => tick >= fromTick);
   return { request: { told: toldOf(found, voices, applied, where, project), trackIds, findings: found.flatMap(asFindings) } };
 }

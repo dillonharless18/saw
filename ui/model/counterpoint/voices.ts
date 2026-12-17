@@ -1,4 +1,5 @@
 import type { NoteView, TrackId } from "../../bridge";
+import { OCTAVE } from "../voicing/pitches";
 
 export interface TrackNotes {
   id: TrackId;
@@ -46,9 +47,11 @@ function* choices(from: readonly number[], count: number): Generator<number[]> {
 
 const lastPitch = (slot: Slot) => slot.notes.at(-1)?.note.pitch;
 
+const OPENING_A_VOICE = 24;
+
 const distance = (slot: Slot, pitch: number) => {
   const last = lastPitch(slot);
-  return last === undefined ? 0 : Math.abs(pitch - last);
+  return last === undefined ? OPENING_A_VOICE : Math.abs(pitch - last);
 };
 
 const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
@@ -67,11 +70,12 @@ const holding = (slot: Slot, tick: number) => {
   return current !== undefined && current.endTick > tick;
 };
 
-function cutAt(slots: readonly Slot[], tick: number): void {
-  for (const slot of slots) {
-    const current = slot.notes.at(-1);
-    if (current && current.endTick > tick) current.endTick = tick;
-  }
+const nearestNew = (slot: Slot, group: readonly NoteView[]) => Math.min(...group.map((note) => distance(slot, note.pitch)));
+
+function cutNearest(slots: readonly Slot[], held: readonly number[], group: readonly NoteView[], count: number, tick: number): number[] {
+  const cut = [...held].sort((a, b) => nearestNew(slots[a], group) - nearestNew(slots[b], group) || a - b).slice(0, count);
+  for (const slot of cut) slots[slot].notes[slots[slot].notes.length - 1].endTick = tick;
+  return cut;
 }
 
 function slotsOf(notes: readonly NoteView[]): Slot[] {
@@ -79,19 +83,41 @@ function slotsOf(notes: readonly NoteView[]): Slot[] {
   const slots: Slot[] = Array.from({ length: Math.max(0, ...groups.map((group) => group.length)) }, () => ({ notes: [] }));
   for (const group of groups) {
     const tick = group[0].startTick;
-    let free = slots.flatMap((slot, at) => (holding(slot, tick) ? [] : [at]));
-    if (free.length < group.length) {
-      cutAt(slots, tick);
-      free = slots.map((_, at) => at);
-    }
+    const held = slots.flatMap((slot, at) => (holding(slot, tick) ? [at] : []));
+    const open = slots.flatMap((_, at) => (held.includes(at) ? [] : [at]));
+    const free = [...open, ...cutNearest(slots, held, group, Math.max(0, group.length - open.length), tick)].sort((a, b) => a - b);
     nearestSlots(slots, free, group).forEach((slot, at) => slots[slot].notes.push({ note: group[at], endTick: group[at].startTick + group[at].durationTicks }));
   }
   return slots;
 }
 
+interface Line {
+  notes: VoiceNote[];
+  inOctaves: boolean;
+}
+
+const doubles = (upper: readonly VoiceNote[], lower: readonly VoiceNote[]) =>
+  upper.length === lower.length &&
+  upper.every(({ note }, at) => note.startTick === lower[at].note.startTick && (note.pitch - lower[at].note.pitch) % OCTAVE === 0);
+
+function linesOf(fromTheTop: readonly Slot[]): Line[] {
+  const lines: Line[] = [];
+  for (const { notes } of fromTheTop) {
+    const above = lines.at(-1);
+    if (above && doubles(above.notes, notes)) above.inOctaves = true;
+    else lines.push({ notes, inOctaves: false });
+  }
+  return lines;
+}
+
+const lineName = (track: string, at: number, lines: readonly Line[]) => {
+  const parts = [...(lines.length === 1 ? [] : [partName(at, lines.length)]), ...(lines[at].inOctaves ? ["in octaves"] : [])];
+  return parts.length === 0 ? track : `${track} (${parts.join(", ")})`;
+};
+
 function voicesOfTrack({ id, name, notes }: TrackNotes): Voice[] {
-  const fromTheTop = slotsOf(notes).reverse();
-  return fromTheTop.map((slot, at) => ({ name: fromTheTop.length === 1 ? name : `${name} (${partName(at, fromTheTop.length)})`, trackId: id, notes: slot.notes }));
+  const lines = linesOf(slotsOf(notes).reverse());
+  return lines.map((line, at) => ({ name: lineName(name, at, lines), trackId: id, notes: line.notes }));
 }
 
 const averagePitch = (voice: Voice) => sum(voice.notes.map((each) => each.note.pitch)) / voice.notes.length;

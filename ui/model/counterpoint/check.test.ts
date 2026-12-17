@@ -60,10 +60,28 @@ describe("the voice-leading checker, on textbook examples written for SAW", () =
   });
 
   it("finds notes out of a singer's range in four parts, once per voice", () => {
-    expect(said({ S: [81, 84, 79], A: [64, 64, 64], T: [55, 55, 55], B: [48, 50, 52] })).toEqual([
+    expect(said({ S: [81, 84, 79], A: [64, 64, 64], T: [55, 55, 55], B: [48, 50, 52] }, RULE_SETS.strict)).toEqual([
       { rule: "out_of_range", bar: 1, beat: 1, voices: ["S"], what: "A5 to C6, 2 notes; soprano range C4 to G5" },
     ]);
-    expect(rulesFound({ S: [84, 86], B: [36, 38] })).not.toContain("out_of_range");
+    expect(rulesFound({ S: [84, 86], B: [36, 38] }, RULE_SETS.strict)).not.toContain("out_of_range");
+  });
+
+  it("lets a falling scale pass through the leading tone, and starts a new line after a rest", () => {
+    expect(said({ S: [72, 71, 69, 67] })).toEqual([]);
+    const afterRest = [...line(1, [71]), ...line(1, [62]).map((note) => ({ ...note, startTick: 4 * BEAT }))];
+    expect(voiceLeadingCheck({ voices: voicesOf([{ id: 1, name: "S", notes: afterRest }]), meter: METER, keyRoot: C, rules: RULE_SETS.strict })).toEqual([]);
+  });
+
+  it("still hears parallels when another voice moves between them", () => {
+    const lead = line(1, [67, 69]);
+    const bass = line(2, [48, 50]).map((note) => ({ ...note, durationTicks: BEAT / 2 }));
+    const pad = [{ ...line(3, [60])[0], startTick: BEAT / 2 }];
+    const voices = voicesOf([
+      { id: 1, name: "Lead", notes: lead },
+      { id: 2, name: "Bass", notes: bass },
+      { id: 3, name: "Pad", notes: pad },
+    ]);
+    expect(voiceLeadingCheck({ voices, meter: METER, keyRoot: C, rules: RULE_SETS.loose }).map(({ rule }) => rule)).toEqual(["parallel_fifths"]);
   });
 
   it("finds nothing in a well-led I–IV–V–I in four parts", () => {

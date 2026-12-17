@@ -29,7 +29,7 @@ describe("the check_voice_leading tool", () => {
     expect((inputSchema as { required: string[] }).required).toEqual(["tracks", "start_bar", "end_bar", "rule_set"]);
   });
 
-  it("costs under 450 tokens with every request", () => {
+  it("costs under 400 tokens with every request", () => {
     const { spec } = checkVoiceLeadingTool(async () => "");
     expect(Math.ceil(JSON.stringify(spec).length / CHARACTERS_A_TOKEN)).toBeLessThan(400);
   });

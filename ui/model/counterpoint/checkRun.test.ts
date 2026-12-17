@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { NoteView, ProjectView } from "../../bridge";
 import { emptyProject, track } from "../../testing/fakeBridge";
 import { WHOLE_TRACK } from "../barRange";
+import { MOST_RESULT_CHARACTERS } from "../lyricStress";
 import { requested } from "../toolRequests";
 import { voiceLeadingAsked, voiceLeadingChecked, type VoiceLeadingAsked } from "./checkRun";
 
@@ -48,16 +49,17 @@ describe("checking the voice leading of a project", () => {
     expect(told(fifths)).toBe(
       [
         `Checked 2 voices on Lead and Bass, bars 1 to ${emptyProject.lengthBars}, by common-practice rules, as no lens is picked: 1 finding.`,
-        "Voices, top to bottom, lowest to highest: Lead G4–A4; Bass C3–D3.",
+        "Voices from the top, each lowest to highest note: Lead G4–A4; Bass C3–D3.",
         "bar 1 beat 2, parallel fifths, Lead and Bass: G4→A4 over C3→D3",
         "Why parallel fifths: two voices a fifth apart that move the same way blend into one and lose their independence.",
-        "Ranges are checked only in four parts.",
       ].join("\n"),
     );
   });
 
   it("follows the project's lens: its rule set, and never a rule it sets aside", () => {
-    expect(told(fifths, {}, { lens: "classical" })).toContain("by common-practice rules, the Classical lens's choice: 1 finding.");
+    const classical = told(fifths, {}, { lens: "classical" });
+    expect(classical).toContain("by common-practice rules, the Classical lens's choice: 1 finding.");
+    expect(classical).toContain("Ranges are checked only in four parts.");
     const rock = told(fifths, { ruleSet: "strict" }, { lens: "rock" });
     expect(rock).toContain("by strict counterpoint rules: no voice-leading faults.");
     expect(rock).toContain("The Rock lens sets aside parallel fifths, parallel octaves, hidden fifths and hidden octaves, so they were not checked.");
@@ -76,6 +78,14 @@ describe("checking the voice leading of a project", () => {
     const later = [...line(1, [67, 69], BAR), ...line(2, [48, 50], BAR)];
     expect(told(later, { startBar: 1, endBar: 1 })).toBe("No notes on Lead and Bass, bars 1 to 1.");
     expect(told(later, { startBar: 2, endBar: 2 })).toContain("bar 2 beat 2, parallel fifths");
+  });
+
+  it("hears notes held into the bars asked, and tells only findings inside them", () => {
+    const heldBass = [{ ...line(2, [48])[0], startTick: BAR - BEAT, durationTicks: 2 * BEAT }, ...line(2, [50], BAR + BEAT)];
+    const lead = [...line(1, [60], BAR - BEAT), ...line(1, [67, 69], BAR)];
+    const result = told([...heldBass, ...lead], { startBar: 2, endBar: 2 });
+    expect(result).toContain("bar 2 beat 2, parallel fifths");
+    expect(result).not.toContain("bar 1");
   });
 
   it("says when the leading tone could not be checked", () => {
@@ -97,6 +107,14 @@ describe("checking the voice leading of a project", () => {
     const result = told(notes, {}, { lengthBars: 16 });
     expect(result).toContain("and 35 more");
     expect(result.length).toBeLessThan(4800);
+  });
+
+  it("stays short in the worst case: nine voices, every rule broken, a long song", () => {
+    const wild = Array.from({ length: 120 }, (_, at) => (at % 3) * 9);
+    const notes = [1, 2, 3].flatMap((trackId) => [0, 1, 2].flatMap((part) => line(trackId, wild.map((leap) => 40 + 7 * part + 12 * trackId + leap - (trackId === 2 ? 30 : 0)))));
+    const result = requested(voiceLeadingChecked(project(notes, { lengthBars: 32 }), asked({ tracks: ["Lead", "Bass", "Choir"], ruleSet: "strict" }))).told;
+    expect(result).toContain("more");
+    expect(result.length).toBeLessThan(MOST_RESULT_CHARACTERS);
   });
 
   it("refuses a track that isn't there", () => {

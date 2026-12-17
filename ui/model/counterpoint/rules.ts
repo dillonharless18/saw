@@ -80,7 +80,6 @@ export const RULE_SETS: Readonly<Record<RuleSetId, RuleSet>> = {
       leap_over_octave: "every",
       leap_not_recovered: "every",
       leading_tone: "outer",
-      out_of_range: "every",
     },
     recoverLeapsFrom: MINOR_SIXTH,
   },
@@ -95,19 +94,20 @@ export const RULE_SETS: Readonly<Record<RuleSetId, RuleSet>> = {
 export interface LensRules {
   ruleSet: RuleSetId;
   setsAside: readonly RuleId[];
+  alsoChecks: Partial<Record<RuleId, Scope>>;
 }
 
 const PARALLELS: readonly RuleId[] = ["parallel_fifths", "parallel_octaves", "hidden_fifths", "hidden_octaves"];
 
-export const NO_LENS_RULES: LensRules = { ruleSet: "common_practice", setsAside: [] };
+export const NO_LENS_RULES: LensRules = { ruleSet: "common_practice", setsAside: [], alsoChecks: {} };
 
 export const LENS_RULES: Readonly<Record<string, LensRules>> = {
-  classical: { ruleSet: "common_practice", setsAside: [] },
-  pop: { ruleSet: "loose", setsAside: [] },
-  country: { ruleSet: "loose", setsAside: [] },
-  jazz: { ruleSet: "common_practice", setsAside: [...PARALLELS, "leading_tone"] },
-  rock: { ruleSet: "loose", setsAside: PARALLELS },
-  electronic: { ruleSet: "loose", setsAside: PARALLELS },
+  classical: { ruleSet: "common_practice", setsAside: [], alsoChecks: { out_of_range: "every" } },
+  pop: { ruleSet: "loose", setsAside: [], alsoChecks: {} },
+  country: { ruleSet: "loose", setsAside: [], alsoChecks: {} },
+  jazz: { ruleSet: "common_practice", setsAside: [...PARALLELS, "leading_tone"], alsoChecks: {} },
+  rock: { ruleSet: "loose", setsAside: PARALLELS, alsoChecks: {} },
+  electronic: { ruleSet: "loose", setsAside: PARALLELS, alsoChecks: {} },
 };
 
 export interface RulesApplied {
@@ -125,6 +125,6 @@ export function rulesFor(asked: RuleSetId | typeof LENS_DEFAULT, lensId: string 
   const lensRules = (lens && LENS_RULES[lens.id]) ?? NO_LENS_RULES;
   const ruleSet = ruleSets[asked === LENS_DEFAULT ? lensRules.ruleSet : asked];
   const setAside = lensRules.setsAside.filter((rule) => ruleSet.scopes[rule] !== undefined);
-  const scopes = Object.fromEntries(Object.entries(ruleSet.scopes).filter(([rule]) => !setAside.some((aside) => aside === rule)));
+  const scopes = Object.fromEntries(Object.entries({ ...lensRules.alsoChecks, ...ruleSet.scopes }).filter(([rule]) => !setAside.some((aside) => aside === rule)));
   return { ruleSet, lensName: lens?.name ?? null, fromTheLens: asked === LENS_DEFAULT, setAside, rules: { scopes, recoverLeapsFrom: ruleSet.recoverLeapsFrom } };
 }

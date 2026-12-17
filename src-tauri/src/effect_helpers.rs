@@ -9,10 +9,10 @@ use crate::effect_start::{HeldBy, RunningEffect, StartsEffects};
 use crate::for_the_engine::PlaysPlugins;
 use crate::helper_starts::Wanted;
 use crate::kept_helper::{Helping, KeptHelper, Latency, News, NotStarted, Restating};
-use crate::plugin_helper::asked_within;
-use crate::plugin_helpers::{A_WINDOW_OPENS_WITHIN, ANSWER_ITS_WINDOW, HelperChanges, PlaceRead, PluginNotice, Starting, controls_changed};
+use crate::plugin_helper::{Starting, asked_within};
 use crate::plugin_scan::name_of;
 use crate::track_of;
+use crate::what_helpers_share::{A_WINDOW_OPENS_WITHIN, ANSWER_ITS_WINDOW, HelperChanges, PlaceRead, PluginNotice, controls_changed};
 
 pub struct EffectOn {
     called: String,
@@ -371,7 +371,7 @@ mod tests {
         EffectOn, Switch, chain_changes, places_starting, effect_not_started_notice, effect_stopped_notice, effects_wanted, switched, switches_kept,
     };
     use crate::kept_helper::NotStarted;
-    use crate::plugin_helpers::HelperChanges;
+    use crate::what_helpers_share::HelperChanges;
 
     const TRACK_1: StripKey = StripKey::Track(TrackId(1));
     const TRACK_2: StripKey = StripKey::Track(TrackId(2));

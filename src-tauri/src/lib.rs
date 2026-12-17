@@ -103,6 +103,7 @@ mod the_metronome_switch;
 mod tools;
 mod view;
 mod waveforms;
+mod what_helpers_share;
 mod where_saved;
 mod while_recording;
 #[cfg(target_os = "macos")]

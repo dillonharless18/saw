@@ -1,6 +1,6 @@
 use std::io;
 use std::path::PathBuf;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use saw_core::{Command, ControlsChanged, PluginPlace, PluginRef, Project, Session, StripKey, StripRunning, Track, TrackId};
 use saw_engine::{BusId, Effect, Instrument, NoteEvent, PlayingThrough, Stereo};
@@ -12,18 +12,17 @@ use crate::effect_start::{HeldBy, RunningEffect, StartsEffects};
 use crate::for_the_engine::PlaysPlugins;
 use crate::helper_starts::{Begun, Started, Starts, Wanted, not_pending};
 pub use crate::kept_helper::{A_HELPER_SETTLES_WITHIN, ALL_HELPERS_SETTLE_WITHIN, CONTROLS_ANSWERED_WITHIN};
-use crate::kept_helper::{ControlsSet, Helping, KeptHelper, LatencyAndTail, News, NotStarted, Restating, settled_together, settling_by};
+use crate::kept_helper::{Helping, KeptHelper, LatencyAndTail, News, NotStarted, Restating, settled_together, settling_by};
 pub use crate::plugin_helper::{PLUGINS_START_WITHIN, Starting, StartsWithin};
 use crate::plugin_helper::{EffectInAHelper, InAHelper, asked, asked_within, effect_started_with_state, started_with_state};
 use crate::plugin_scan::{name_of, now_found};
 use crate::track_of;
+pub use crate::what_helpers_share::{A_WINDOW_OPENS_WITHIN, ANSWER_ITS_WINDOW, HelperChanges, PlaceRead, PluginNotice};
+use crate::what_helpers_share::controls_changed;
 
 pub fn stopped_notice(plugin: &str, track: &Track) -> String {
     format!("The plugin “{plugin}” on “{}” stopped, so that track is silent. Restart it to hear it again.", track.name)
 }
-
-pub const ANSWER_ITS_WINDOW: &str =
-    "A plugin that shows a window of its own while it loads, such as an update prompt, waits for your answer there. Restart it, then answer that window. Its settings are kept.";
 
 pub fn not_started_notice(plugin: &str, track: &Track, why: &NotStarted) -> String {
     match why {
@@ -52,25 +51,6 @@ impl Instrument for Silent {
 
     fn latency_frames(&self) -> u32 {
         0
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PluginNotice {
-    pub strip: StripKey,
-    pub words: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct HelperChanges<Key> {
-    pub stop: Vec<Key>,
-    pub start: Vec<Key>,
-    pub restate: Vec<Key>,
-}
-
-impl<Key> Default for HelperChanges<Key> {
-    fn default() -> Self {
-        HelperChanges { stop: Vec::new(), start: Vec::new(), restate: Vec::new() }
     }
 }
 
@@ -206,24 +186,10 @@ impl HeldWhileRendering {
     }
 }
 
-pub const A_WINDOW_OPENS_WITHIN: Duration = Duration::from_secs(2);
-
 struct Kept {
     track: TrackId,
     helper: KeptHelper<LatencyAndTail>,
     reported_changed: bool,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub struct PlaceRead {
-    pub strip: StripKey,
-    pub place: PluginPlace,
-    pub plugin: String,
-    pub controls: Vec<Parameter>,
-}
-
-pub(crate) fn controls_changed(changed: ControlsSet, recorded: impl Fn(PluginRef) -> Command) -> ControlsChanged {
-    ControlsChanged { window_edits: changed.edits.plugins.into_iter().map(&recorded).collect(), set: recorded(changed.set) }
 }
 
 fn no_window_for(track: TrackId) -> io::Error {

@@ -1,6 +1,6 @@
 use crate::common;
 
-use common::{a_note_not_in_the_clip_of, add_sixteenth, four_four, one_clip_project, quarter_note, OneClip, project_with, refs, refs_of, set_clip_length, summary, BAR, C4, E4, FIXTURE_CLIP_END, FIXTURE_CLIP_LENGTH, FIXTURE_CLIP_START, QUARTER, SIXTEENTH};
+use common::{a_note_not_in_the_clip_of, add_sixteenth, clip_ids_in_list_order, four_four, one_clip_project, quarter_note, OneClip, project_with, refs, refs_of, set_clip_length, summary, BAR, C4, E4, FIXTURE_CLIP_END, FIXTURE_CLIP_LENGTH, FIXTURE_CLIP_START, QUARTER, SIXTEENTH};
 use saw_core::{Clip, Command, CommandError, History, Lyric, Note, NoteRef, NotesStartingInError, Project, TrackId};
 
 const LAST_QUARTER: u64 = 3 * QUARTER;
@@ -618,6 +618,32 @@ fn an_edit_in_a_saved_project_of_many_clips_does_not_stall() {
     opened.apply(add_sixteenth(track, C4, 0)).unwrap();
     let took = started.elapsed();
 
+    assert!(took < std::time::Duration::from_secs(5), "took {took:?}");
+}
+
+#[test]
+fn putting_back_half_the_clips_of_a_project_of_many_clips_does_not_stall() {
+    let mut many = four_four();
+    let track = many.add_track("Synth");
+    let ids: Vec<_> = (0..100_000).map(|n| {
+        let clip = many.add_clip(Clip::midi(BAR, Vec::new()));
+        many.place_clip(track, clip, n * BAR);
+        clip
+    }).collect();
+    let mut p = Project::from_file_text(&many.to_file_text()).unwrap();
+    let before = p.clone();
+    let every_other: Vec<_> = ids.iter().enumerate().step_by(2).map(|(place, id)| (place, *id, Some(Clip::midi(2 * BAR, Vec::new())))).collect();
+    let mut history = History::new();
+
+    let started = std::time::Instant::now();
+    history.apply(&mut p, vec![Command::RestoreClips { tracks: Vec::new(), clips: every_other }]).unwrap();
+    let after = p.clone();
+    history.undo(&mut p).unwrap();
+    let took = started.elapsed();
+
+    assert_eq!(p, before);
+    assert_eq!(clip_ids_in_list_order(&after), ids);
+    assert!(ids.iter().enumerate().all(|(place, id)| after.clip(*id).unwrap().length_ticks == if place % 2 == 0 { 2 * BAR } else { BAR }));
     assert!(took < std::time::Duration::from_secs(5), "took {took:?}");
 }
 

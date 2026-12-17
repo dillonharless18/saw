@@ -858,12 +858,6 @@ impl Project {
         self.clip_places.get(&id).copied()
     }
 
-    fn take_clip_at(&mut self, index: usize) -> (ClipId, Clip) {
-        let taken = self.clips.remove(index);
-        self.clip_places = places_of(&self.clips);
-        taken
-    }
-
     fn put_clip_at(&mut self, index: usize, id: ClipId, clip: Clip) {
         self.clips.insert(index, (id, clip));
         self.clip_places = places_of(&self.clips);

@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use crate::{
     AudioOnto, Bus, BusId, Clip, ClipAt, ClipId, ClipPlacement, Cycling, Key, Lyric, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Output, PluginRef, Project, Sound, TimeSignature, Track, TrackColour, TrackId, TrackKind,
-    SplitParts, SoundSettings, StripKey, any_overlap, clip_name, clip_spans, in_order, track_name,
+    SplitParts, SoundSettings, StripKey, any_overlap, clip_name, clip_spans, in_order, places_of, track_name,
 };
 use crate::buses::bad_bus_name_words;
 use crate::sends::{LOUDEST_SEND, Send, SendRefusal, TakenSend};
@@ -22,7 +22,7 @@ use crate::quantise::nearest_step_within;
 use crate::clips_placed::ClipsPlaced;
 
 mod clip_order;
-use clip_order::clip_ids_after;
+use clip_order::{ClipOrder, clip_order_after, clips_after};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Command {
@@ -1612,14 +1612,14 @@ impl Project {
 
     fn restore_clips(&mut self, tracks: Vec<TrackPlacements>, clips: Vec<MaybeClipAt>) -> Result<Applied, CommandError> {
         let (tracks, clips) = audio_trims_in_frames(tracks, clips, |ticks, rate| self.frame_at_tick(ticks, rate));
-        let ids = clip_ids_after(self.clips.iter().map(|(id, _)| *id).collect(), &clips)?;
+        let order = clip_order_after(self.clips.iter().map(|(id, _)| *id).collect(), &clips)?;
         for (track, _) in &tracks {
             self.track_index(*track)?;
         }
-        if self.plays_a_gone_clip(&tracks, &ids) {
+        if self.plays_a_gone_clip(&tracks, order.ids()) {
             return Err(CommandError::ClipsDoNotFit);
         }
-        let previous_clips = self.replace_clips(clips);
+        let previous_clips = self.replace_clips(clips, order);
         let previous_tracks = self.replace_placements(tracks);
         debug_assert!(self.every_audio_placement_plays_from_its_clips_start(), "an audio clip's trim is held in frames of its file (ADR 52)");
         Ok((
@@ -2147,20 +2147,10 @@ impl Project {
             .any(|t| placements_once_set(t, tracks).iter().any(|p| !ids.contains(&p.clip)))
     }
 
-    fn replace_clips(&mut self, clips: Vec<MaybeClipAt>) -> Vec<MaybeClipAt> {
-        let mut previous_clips: Vec<MaybeClipAt> = Vec::with_capacity(clips.len());
-        for (index, id, clip) in clips {
-            let at = self.place_of_clip(id);
-            let (was_at, was) = match at {
-                Some(at) => (at, Some(self.take_clip_at(at).1)),
-                None => (index, None),
-            };
-            previous_clips.push((was_at, id, was));
-            if let Some(clip) = clip {
-                self.put_clip_at(index, id, clip);
-            }
-        }
-        previous_clips.reverse();
+    fn replace_clips(&mut self, clips: Vec<MaybeClipAt>, order: ClipOrder) -> Vec<MaybeClipAt> {
+        let (list, previous_clips) = clips_after(std::mem::take(&mut self.clips), clips, order);
+        self.clips = list;
+        self.clip_places = places_of(&self.clips);
         previous_clips
     }
 

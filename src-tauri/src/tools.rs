@@ -1145,7 +1145,11 @@ mod tests {
     fn claudes_context_ends_with_the_instrument_and_effect_plugins_the_scan_found_and_their_ids() {
         let (state, _processor) = crate::testing::app_state_on_an_engine(demo_session(), 48_000);
         let nothing_selected = || serde_json::from_str::<SelectedDto>(r#"{"notes":[]}"#).expect("the page's words for a selection");
-        assert!(context_asked(&state, nothing_selected(), None).expect("a context").ends_with("SAW has found no instrument plugins.\nSAW has found no effect plugins.\n"));
+        assert!(context_asked(&state, nothing_selected(), None).expect("a context").ends_with(
+            "SAW has found no instrument plugins.\n\
+             Effect plugins SAW has found, each by name, maker and kind, with the id change_track's add_effect takes: \
+             \"Reverb\" by \"SAW\", kind Reverb (id \"saw:reverb\").\n"
+        ));
 
         *state.scan.lock().expect("the scan") = crate::testing::scan_that_found(vec![crate::testing::lowpass_found(), crate::testing::dls_found()]);
         let context = context_asked(&state, nothing_selected(), None).expect("a context");
@@ -1155,7 +1159,7 @@ mod tests {
                 "Instrument plugins SAW has found, each by name and maker, with the id change_track's set_plugin takes: \
                  \"DLSMusicDevice\" by \"Apple\" (id \"au:aumu:dls :appl\").\n\
                  Effect plugins SAW has found, each by name, maker and kind, with the id change_track's add_effect takes: \
-                 \"AULowpass\" by \"Apple\", kind EQ (id \"au:aufx:lpas:appl\").\n"
+                 \"Reverb\" by \"SAW\", kind Reverb (id \"saw:reverb\"); \"AULowpass\" by \"Apple\", kind EQ (id \"au:aufx:lpas:appl\").\n"
             ),
             "{context}"
         );

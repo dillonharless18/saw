@@ -66,39 +66,58 @@ function sharedLinedUp(syllable: SungSyllable, keys: readonly string[], from: nu
   return sung.every((key, place) => keys[from + place] === key) ? from + sung.length : null;
 }
 
+interface Place {
+  syllableAt: number;
+  keyAt: number;
+}
+
+interface Step {
+  word: SungWord;
+  after: Place;
+}
+
+function syllablesSpelling(key: string, syllables: readonly SungSyllable[], from: number): SungSyllable[] | null {
+  const run: SungSyllable[] = [];
+  let heard = "";
+  for (let at = from; heard !== key && at < syllables.length; at++) {
+    const syllable = syllables[at];
+    const longer = heard + wordKey(syllable.text);
+    if (syllable.shared || !key.startsWith(longer)) break;
+    heard = longer;
+    run.push(syllable);
+  }
+  return heard === key ? run : null;
+}
+
+function sharedStep(syllable: SungSyllable, keys: readonly string[], { syllableAt, keyAt }: Place): Step | null {
+  const after = sharedLinedUp(syllable, keys, keyAt);
+  return after === null ? null : { word: { key: wordKey(syllable.text), syllables: [syllable] }, after: { syllableAt: syllableAt + 1, keyAt: after } };
+}
+
+function spelledStep(syllables: readonly SungSyllable[], keys: readonly string[], { syllableAt, keyAt }: Place): Step | null {
+  const key = keys[keyAt];
+  const run = syllablesSpelling(key, syllables, syllableAt);
+  return run === null ? null : { word: { key, syllables: run }, after: { syllableAt: syllableAt + run.length, keyAt: keyAt + 1 } };
+}
+
+const stepFrom = (syllables: readonly SungSyllable[], keys: readonly string[], place: Place): Step | null =>
+  syllables[place.syllableAt].shared ? sharedStep(syllables[place.syllableAt], keys, place) : spelledStep(syllables, keys, place);
+
 export function wordsLinedUp(syllables: readonly SungSyllable[], text: string, meter: Meter): LinedUp {
   const keys = keysOfText(text);
   const words: SungWord[] = [];
-  let next = 0;
-  let at = 0;
-  while (next < syllables.length && at < keys.length) {
-    const first = syllables[next];
-    const mismatch = { mismatch: `the word "${keys[at]}" does not match the syllables sung from ${barBeatOf(first.startTick, meter)} ("${first.text}")` };
-    if (first.shared) {
-      const after = sharedLinedUp(first, keys, at);
-      if (after === null) return mismatch;
-      words.push({ key: wordKey(first.text), syllables: [first] });
-      next++;
-      at = after;
-      continue;
+  let place: Place = { syllableAt: 0, keyAt: 0 };
+  while (place.syllableAt < syllables.length && place.keyAt < keys.length) {
+    const step = stepFrom(syllables, keys, place);
+    if (!step) {
+      const first = syllables[place.syllableAt];
+      return { mismatch: `the word "${keys[place.keyAt]}" does not match the syllables sung from ${barBeatOf(first.startTick, meter)} ("${first.text}")` };
     }
-    const key = keys[at];
-    let heard = "";
-    const run: SungSyllable[] = [];
-    while (heard !== key && next < syllables.length && !syllables[next].shared && key.startsWith(heard + wordKey(syllables[next].text))) {
-      heard += wordKey(syllables[next].text);
-      run.push(syllables[next]);
-      next++;
-    }
-    if (heard !== key) return mismatch;
-    words.push({ key, syllables: run });
-    at++;
+    words.push(step.word);
+    place = step.after;
   }
-  if (next < syllables.length) {
-    const left = syllables[next];
-    return { mismatch: `the words ran out before the syllable "${left.text}" at ${barBeatOf(left.startTick, meter)}` };
-  }
-  return { words };
+  const left = syllables.at(place.syllableAt);
+  return left ? { mismatch: `the words ran out before the syllable "${left.text}" at ${barBeatOf(left.startTick, meter)}` } : { words };
 }
 
 export const barOf = (tick: number, meter: Meter) => Math.floor(tick / meter.ticksPerBar) + 1;

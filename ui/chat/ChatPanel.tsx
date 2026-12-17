@@ -22,6 +22,7 @@ import {
   type TrackId,
 } from "../bridge";
 import { gridLabel } from "../appView";
+import { useLatest } from "../useLatest";
 import { notesIn } from "../selection";
 import { messageOf } from "../errors";
 import { wordsOf, wordsSummary } from "../model/lyrics";
@@ -282,23 +283,16 @@ export function ChatPanel({
   const hold = (more: (now: HeldCards) => Partial<HeldCards>) => {
     heldThisAnswer.current = { ...heldThisAnswer.current, ...more(heldThisAnswer.current) };
   };
-  const reportProject = useRef(onProject);
-  reportProject.current = onProject;
-  const changeView = useRef(onView);
-  changeView.current = onView;
-  const pickAudio = useRef(onPickAudio);
-  pickAudio.current = onPickAudio;
-  const exportTrack = useRef(onExportTrack);
-  exportTrack.current = onExportTrack;
-  const checkLyricStress = useRef(onCheckLyricStress);
-  checkLyricStress.current = onCheckLyricStress;
-  const openProposal = useRef(proposal);
-  openProposal.current = proposal;
+  const reportProject = useLatest(onProject);
+  const changeView = useLatest(onView);
+  const pickAudio = useLatest(onPickAudio);
+  const exportTrack = useLatest(onExportTrack);
+  const checkLyricStress = useLatest(onCheckLyricStress);
+  const openProposal = useLatest(proposal);
   const lyricsCards = useLyricsCards(lyrics, changeLyrics, bridge);
   const carded = useRef(new Set<number>());
   const selectedAsked = useRef<Selected>(NOTHING_SELECTED);
-  const gridNow = useRef(grid);
-  gridNow.current = grid;
+  const gridNow = useLatest(grid);
   const tools = useMemo(() => {
     const onProposed = (project: ProjectView) => {
       const opened = project.proposal;
@@ -363,8 +357,7 @@ export function ChatPanel({
   }
 
   const answering = pending !== null;
-  const reportBusy = useRef(onBusy);
-  reportBusy.current = onBusy;
+  const reportBusy = useLatest(onBusy);
   useLayoutEffect(function tellTheAppWhileAnswering() {
     reportBusy.current?.(answering);
     return () => reportBusy.current?.(false);

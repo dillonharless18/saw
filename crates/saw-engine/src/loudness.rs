@@ -1,7 +1,7 @@
 use std::f64::consts::PI;
 
 use crate::Stereo;
-use crate::biquad::{Biquad, through, warped};
+use crate::biquad::{Biquad, filtered_through, power_in_spans, warped};
 
 const SHELF_HZ: f64 = 1_681.974_450_955_533;
 const SHELF_GAIN_DB: f64 = 3.999_843_853_973_347;
@@ -18,10 +18,15 @@ const STEPS_A_MOMENTARY_BLOCK: usize = 4;
 const STEPS_A_SHORT_TERM_WINDOW: usize = 30;
 
 const OVERSAMPLED: usize = 4;
-const TAPS_EACH_SIDE: i64 = 12;
+const TAPS_EACH_SIDE: usize = 12;
+const BETWEEN_SAMPLES_RISES_AT_MOST_DB: f64 = 6.0;
+const SOUNDING_ABOVE_DBFS: f64 = -70.0;
+pub const SECONDS_A_BLOCK: f64 = 0.4;
+pub const SECONDS_SHORT_TERM: f64 = 3.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Loudness {
+    pub seconds: f64,
     pub integrated_lufs: Option<f64>,
     pub loudest_short_term_lufs: Option<f64>,
     pub true_peak_dbtp: Option<f64>,
@@ -32,23 +37,28 @@ pub struct Loudness {
 impl Loudness {
     pub fn of(frames: &[Stereo], sample_rate: u32) -> Loudness {
         let channels = channels_of(frames);
-        let steps = weighted_power_in_steps(&channels, sample_rate);
+        let step = frames_a_step(sample_rate);
+        let weighted = weighted_power_in_steps(&channels, sample_rate);
+        let plain: Vec<f64> = power_in_steps(&channels, step).collect();
         let sample_peak = channels.iter().flatten().fold(0.0, |most: f64, x| most.max(x.abs()));
-        let true_peak = channels.iter().map(|channel| true_peak_of(channel)).fold(0.0, f64::max);
-        let samples = channels.iter().map(Vec::len).sum::<usize>();
-        let mean_square = channels.iter().flatten().map(|x| x * x).sum::<f64>() / samples.max(1) as f64;
+        let true_peak = channels.iter().map(|channel| true_peak_of(channel, sample_peak)).fold(0.0, f64::max);
         Loudness {
-            integrated_lufs: integrated(&windows(&steps, STEPS_A_MOMENTARY_BLOCK)),
-            loudest_short_term_lufs: windows(&steps, STEPS_A_SHORT_TERM_WINDOW).into_iter().map(loudness_of).reduce(f64::max).filter(|l| l.is_finite()),
+            seconds: frames.len() as f64 / f64::from(sample_rate),
+            integrated_lufs: integrated(&windows(&weighted, STEPS_A_MOMENTARY_BLOCK)),
+            loudest_short_term_lufs: windows(&weighted, STEPS_A_SHORT_TERM_WINDOW).into_iter().map(loudness_of).reduce(f64::max).filter(|l| l.is_finite()),
             true_peak_dbtp: decibels_of(true_peak),
             sample_peak_dbfs: decibels_of(sample_peak),
-            rms_dbfs: power_decibels_of(mean_square),
+            rms_dbfs: mean(&above_silence(&plain)).and_then(power_decibels_of),
         }
     }
 
     pub fn crest_db(&self) -> Option<f64> {
         Some(self.sample_peak_dbfs? - self.rms_dbfs?)
     }
+}
+
+fn above_silence(powers: &[f64]) -> Vec<f64> {
+    powers.iter().copied().filter(|&power| power_decibels_of(power).is_some_and(|db| db > SOUNDING_ABOVE_DBFS)).collect()
 }
 
 fn decibels_of(amplitude: f64) -> Option<f64> {
@@ -82,12 +92,18 @@ fn frames_a_step(sample_rate: u32) -> usize {
     (f64::from(sample_rate) * STEP_SECONDS).round() as usize
 }
 
+fn power_in_steps(channels: &[Vec<f64>; 2], step: usize) -> impl Iterator<Item = f64> + '_ {
+    power_in_spans(&channels[0], step).zip(power_in_spans(&channels[1], step)).map(|(left, right)| (left + right) / 2.0)
+}
+
 fn weighted_power_in_steps(channels: &[Vec<f64>; 2], sample_rate: u32) -> Vec<f64> {
-    let step = frames_a_step(sample_rate);
     let filters = k_weighting(sample_rate);
-    let weighted: Vec<Vec<f64>> = channels.iter().map(|channel| through(&filters, channel)).collect();
-    let whole_steps = channels[0].len() / step;
-    (0..whole_steps).map(|at| weighted.iter().map(|channel| channel[at * step..(at + 1) * step].iter().map(|x| x * x).sum::<f64>()).sum::<f64>() / step as f64).collect()
+    let step = frames_a_step(sample_rate);
+    let left = filtered_through(&filters, &channels[0]);
+    let left_steps: Vec<f64> = power_in_spans(&left, step).collect();
+    drop(left);
+    let right = filtered_through(&filters, &channels[1]);
+    left_steps.into_iter().zip(power_in_spans(&right, step)).map(|(left, right)| left + right).collect()
 }
 
 fn windows(steps: &[f64], long: usize) -> Vec<f64> {
@@ -122,12 +138,20 @@ fn windowed_sinc(at: f64) -> f64 {
     sinc * hann
 }
 
-fn true_peak_of(channel: &[f64]) -> f64 {
-    let taps: Vec<Vec<f64>> = (0..OVERSAMPLED).map(|phase| (-TAPS_EACH_SIDE + 1..=TAPS_EACH_SIDE).map(|j| windowed_sinc(j as f64 - phase as f64 / OVERSAMPLED as f64)).collect()).collect();
-    let sample = |n: i64| usize::try_from(n).ok().and_then(|n| channel.get(n)).copied().unwrap_or(0.0);
-    (0..channel.len() as i64)
-        .flat_map(|n| taps.iter().map(move |phase| phase.iter().zip(-TAPS_EACH_SIDE + 1..).map(|(tap, j)| tap * sample(n + j)).sum::<f64>().abs()))
-        .fold(0.0, f64::max)
+fn between_sample_taps() -> Vec<Vec<f64>> {
+    (1..OVERSAMPLED).map(|phase| (0..2 * TAPS_EACH_SIDE).map(|tap| windowed_sinc(tap as f64 - (TAPS_EACH_SIDE - 1) as f64 - phase as f64 / OVERSAMPLED as f64)).collect()).collect()
+}
+
+fn true_peak_of(channel: &[f64], sample_peak: f64) -> f64 {
+    let worth_a_look = sample_peak * 10f64.powf(-BETWEEN_SAMPLES_RISES_AT_MOST_DB / 20.0);
+    let taps = between_sample_taps();
+    let padded: Vec<f64> = std::iter::repeat_n(0.0, TAPS_EACH_SIDE - 1).chain(channel.iter().copied()).chain(std::iter::repeat_n(0.0, TAPS_EACH_SIDE + 1)).collect();
+    let between = |n: usize| {
+        let around = &padded[n..n + 2 * TAPS_EACH_SIDE];
+        taps.iter().map(|phase| phase.iter().zip(around).map(|(tap, x)| tap * x).sum::<f64>().abs()).fold(0.0, f64::max)
+    };
+    let near_the_peaks = (0..channel.len()).filter(|&n| channel[n].abs() >= worth_a_look || channel.get(n + 1).is_some_and(|next| next.abs() >= worth_a_look));
+    near_the_peaks.map(between).fold(sample_peak, f64::max)
 }
 
 #[cfg(test)]
@@ -161,6 +185,24 @@ mod tests {
         for (ours, tabulated) in ours(shelf).iter().chain(&ours(high_pass)).zip(tabulated_shelf.iter().chain(&tabulated_high_pass)) {
             assert!((ours - tabulated).abs() < 1e-8, "{ours} against {tabulated}");
         }
+    }
+
+    #[test]
+    fn a_tone_where_the_k_weighting_cuts_or_lifts_reads_its_level_moved_by_that_much() {
+        let [shelf, high_pass] = k_weighting(RATE);
+        for hz in [40.0, 100.0, 4_000.0] {
+            let weighting_db = 20.0 * (shelf.gain_at(hz, RATE) * high_pass.gain_at(hz, RATE)).log10();
+            let as_a_1_khz_tone_would_read = -23.0 + weighting_db - 20.0 * (shelf.gain_at(1_000.0, RATE) * high_pass.gain_at(1_000.0, RATE)).log10();
+            close(Loudness::of(&tone(hz, -23.0, 10.0), RATE).integrated_lufs, as_a_1_khz_tone_would_read, WITHIN);
+        }
+        assert!((20.0 * shelf.gain_at(4_000.0, RATE).log10() - 3.5).abs() < 0.5);
+        assert!(20.0 * high_pass.gain_at(20.0, RATE).log10() < -6.0);
+    }
+
+    #[test]
+    fn the_crest_factor_counts_only_where_the_track_sounds() {
+        let half_silent: Vec<Stereo> = tone(997.0, -10.0, 2.0).into_iter().chain(vec![Stereo::SILENCE; RATE as usize * 2]).collect();
+        close(Loudness::of(&half_silent, RATE).crest_db(), 3.01, 0.05);
     }
 
     #[test]
@@ -202,7 +244,7 @@ mod tests {
     #[test]
     fn silence_has_no_loudness_and_no_peak() {
         let measured = Loudness::of(&vec![Stereo::SILENCE; RATE as usize * 4], RATE);
-        assert_eq!(measured, Loudness { integrated_lufs: None, loudest_short_term_lufs: None, true_peak_dbtp: None, sample_peak_dbfs: None, rms_dbfs: None });
+        assert_eq!(measured, Loudness { seconds: 4.0, integrated_lufs: None, loudest_short_term_lufs: None, true_peak_dbtp: None, sample_peak_dbfs: None, rms_dbfs: None });
         assert_eq!(measured.crest_db(), None);
     }
 }

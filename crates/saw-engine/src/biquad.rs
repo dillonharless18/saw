@@ -30,18 +30,16 @@ impl Biquad {
         at(self.b) / at([1.0, self.a[0], self.a[1]])
     }
 
-    pub(crate) fn filtered(self, input: &[f64]) -> Vec<f64> {
+    pub(crate) fn filter_in_place(self, signal: &mut [f64]) {
         let mut was_in = [0.0; 2];
         let mut was_out = [0.0; 2];
-        input
-            .iter()
-            .map(|&x| {
-                let y = self.b[0] * x + self.b[1] * was_in[0] + self.b[2] * was_in[1] - self.a[0] * was_out[0] - self.a[1] * was_out[1];
-                was_in = [x, was_in[0]];
-                was_out = [y, was_out[0]];
-                y
-            })
-            .collect()
+        for sample in signal {
+            let x = *sample;
+            let y = self.b[0] * x + self.b[1] * was_in[0] + self.b[2] * was_in[1] - self.a[0] * was_out[0] - self.a[1] * was_out[1];
+            was_in = [x, was_in[0]];
+            was_out = [y, was_out[0]];
+            *sample = y;
+        }
     }
 }
 
@@ -49,8 +47,16 @@ pub(crate) fn warped(corner_hz: f64, sample_rate: u32) -> f64 {
     (PI * corner_hz / f64::from(sample_rate)).tan()
 }
 
-pub(crate) fn through(filters: &[Biquad], input: &[f64]) -> Vec<f64> {
-    filters.iter().fold(input.to_vec(), |signal, filter| filter.filtered(&signal))
+pub(crate) fn filtered_through(filters: &[Biquad], input: &[f64]) -> Vec<f64> {
+    let mut signal = input.to_vec();
+    for filter in filters {
+        filter.filter_in_place(&mut signal);
+    }
+    signal
+}
+
+pub(crate) fn power_in_spans(signal: &[f64], span: usize) -> impl Iterator<Item = f64> + '_ {
+    signal.chunks_exact(span).map(move |chunk| chunk.iter().map(|x| x * x).sum::<f64>() / span as f64)
 }
 
 #[cfg(test)]
@@ -63,6 +69,10 @@ mod tests {
         (0..frames).map(|n| (2.0 * PI * hz * n as f64 / f64::from(RATE)).sin()).collect()
     }
 
+    fn filtered(filter: Biquad, input: &[f64]) -> Vec<f64> {
+        filtered_through(&[filter], input)
+    }
+
     fn gain_db(filtered: &[f64]) -> f64 {
         let settled = &filtered[filtered.len() / 2..];
         let mean_square = settled.iter().map(|x| x * x).sum::<f64>() / settled.len() as f64;
@@ -72,17 +82,17 @@ mod tests {
     #[test]
     fn a_butterworth_low_or_high_pass_is_3_db_down_at_its_corner_and_passes_far_from_it() {
         let frames = RATE as usize;
-        assert!((gain_db(&Biquad::low_pass(1_000.0, RATE).filtered(&sine(1_000.0, frames))) + 3.01).abs() < 0.05);
-        assert!((gain_db(&Biquad::high_pass(1_000.0, RATE).filtered(&sine(1_000.0, frames))) + 3.01).abs() < 0.05);
-        assert!(gain_db(&Biquad::low_pass(1_000.0, RATE).filtered(&sine(50.0, frames))).abs() < 0.05);
-        assert!(gain_db(&Biquad::high_pass(1_000.0, RATE).filtered(&sine(10_000.0, frames))).abs() < 0.05);
+        assert!((gain_db(&filtered(Biquad::low_pass(1_000.0, RATE), &sine(1_000.0, frames))) + 3.01).abs() < 0.05);
+        assert!((gain_db(&filtered(Biquad::high_pass(1_000.0, RATE), &sine(1_000.0, frames))) + 3.01).abs() < 0.05);
+        assert!(gain_db(&filtered(Biquad::low_pass(1_000.0, RATE), &sine(50.0, frames))).abs() < 0.05);
+        assert!(gain_db(&filtered(Biquad::high_pass(1_000.0, RATE), &sine(10_000.0, frames))).abs() < 0.05);
     }
 
     #[test]
     fn the_gain_worked_out_is_the_gain_heard() {
         let filter = Biquad::low_pass(1_000.0, RATE);
         for hz in [300.0, 1_000.0, 2_500.0] {
-            let heard = gain_db(&filter.filtered(&sine(hz, RATE as usize)));
+            let heard = gain_db(&filtered(filter, &sine(hz, RATE as usize)));
             assert!((20.0 * filter.gain_at(hz, RATE).log10() - heard).abs() < 0.05, "{hz} Hz");
         }
     }

@@ -1,13 +1,18 @@
 use crate::bands::{BandLevels, OCTAVE_BANDS_HZ, WINDOW_SECONDS, band_edges_hz};
-use crate::loudness::Loudness;
+use crate::loudness::{Loudness, SECONDS_A_BLOCK, SECONDS_SHORT_TERM};
 
 const HEARD_ABOVE_DB: f64 = -50.0;
 const STRONG_WITHIN_DB: f64 = 6.0;
 const TOGETHER_AT_LEAST_ONE_IN: usize = 4;
+const TOGETHER_AT_LEAST_WINDOWS: usize = 2;
 const LEVEL_TOLERANCE_LU: f64 = 1.0;
 const STREAMING_LUFS: f64 = -14.0;
 const BROADCAST_LUFS: f64 = -23.0;
-const CEILING_DBTP: f64 = -1.0;
+const K20_LUFS: f64 = -20.0;
+const K14_LUFS: f64 = -14.0;
+const K12_LUFS: f64 = -12.0;
+pub const CEILING_DBTP: f64 = -1.0;
+const MASKING_TOLD_AT_MOST: usize = 8;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Target {
@@ -34,14 +39,10 @@ impl Target {
         match self {
             Target::Streaming => STREAMING_LUFS,
             Target::Broadcast => BROADCAST_LUFS,
-            Target::K20 => -20.0,
-            Target::K14 => -14.0,
-            Target::K12 => -12.0,
+            Target::K20 => K20_LUFS,
+            Target::K14 => K14_LUFS,
+            Target::K12 => K12_LUFS,
         }
-    }
-
-    pub fn ceiling_dbtp(self) -> f64 {
-        CEILING_DBTP
     }
 
     fn words(self) -> &'static str {
@@ -70,10 +71,10 @@ pub struct MixMeasured {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Finding {
-    Masking { band_hz: f64, tracks: [String; 2], levels_db: [f64; 2], windows_together: usize, windows_heard: usize, first_window: usize },
+    Masking { band_hz: f64, tracks: [String; 2], levels_db: [f64; 2], windows_together: usize, windows_both_heard: usize, first_window: usize },
     TooLoud { integrated_lufs: f64, target: Target },
     TooQuiet { integrated_lufs: f64, target: Target },
-    OverTheCeiling { true_peak_dbtp: f64, target: Target },
+    OverTheCeiling { true_peak_dbtp: f64 },
 }
 
 fn strong_bands(window: &[Option<f64>; OCTAVE_BANDS_HZ.len()]) -> [Option<f64>; OCTAVE_BANDS_HZ.len()] {
@@ -91,19 +92,19 @@ fn mean(levels: &[f64]) -> f64 {
 
 fn masking_between(one: &TrackMeasured, other: &TrackMeasured) -> Vec<Finding> {
     let windows: Vec<_> = one.bands.windows.iter().zip(&other.bands.windows).collect();
-    let windows_heard = windows.iter().filter(|(a, b)| heard(a) || heard(b)).count();
+    let windows_both_heard = windows.iter().filter(|(a, b)| heard(a) && heard(b)).count();
     let strong: Vec<_> = windows.iter().map(|(a, b)| (strong_bands(a), strong_bands(b))).collect();
     (0..OCTAVE_BANDS_HZ.len())
         .filter_map(|band| {
             let together: Vec<(usize, f64, f64)> =
                 strong.iter().enumerate().filter_map(|(at, (a, b))| Some((at, a[band]?, b[band]?))).collect();
             let first_window = together.first()?.0;
-            (together.len() * TOGETHER_AT_LEAST_ONE_IN >= windows_heard).then(|| Finding::Masking {
+            (together.len() >= TOGETHER_AT_LEAST_WINDOWS && together.len() * TOGETHER_AT_LEAST_ONE_IN >= windows_both_heard).then(|| Finding::Masking {
                 band_hz: OCTAVE_BANDS_HZ[band],
                 tracks: [one.name.clone(), other.name.clone()],
                 levels_db: [mean(&together.iter().map(|t| t.1).collect::<Vec<_>>()), mean(&together.iter().map(|t| t.2).collect::<Vec<_>>())],
                 windows_together: together.len(),
-                windows_heard,
+                windows_both_heard,
                 first_window,
             })
         })
@@ -122,18 +123,18 @@ fn level_against(mix: &Loudness, target: Target) -> Option<Finding> {
     }
 }
 
-fn peak_against(mix: &Loudness, target: Target) -> Option<Finding> {
-    mix.true_peak_dbtp.filter(|&peak| peak > target.ceiling_dbtp()).map(|true_peak_dbtp| Finding::OverTheCeiling { true_peak_dbtp, target })
+fn peak_against(mix: &Loudness) -> Option<Finding> {
+    mix.true_peak_dbtp.filter(|&peak| peak > CEILING_DBTP).map(|true_peak_dbtp| Finding::OverTheCeiling { true_peak_dbtp })
 }
 
 pub fn findings(measured: &MixMeasured, target: Target) -> Vec<Finding> {
     let tracks = &measured.tracks;
     let masking = tracks.iter().enumerate().flat_map(|(at, one)| tracks[at + 1..].iter().flat_map(move |other| masking_between(one, other)));
-    level_against(&measured.mix, target).into_iter().chain(peak_against(&measured.mix, target)).chain(masking).collect()
+    level_against(&measured.mix, target).into_iter().chain(peak_against(&measured.mix)).chain(masking).collect()
 }
 
 fn hz_words(hz: f64) -> String {
-    if hz >= 1_000.0 { format!("{} kHz", hz / 1_000.0) } else { format!("{} Hz", hz.round()) }
+    if hz >= 1_000.0 { format!("{} kHz", format!("{:.1}", hz / 1_000.0).trim_end_matches(".0")) } else { format!("{} Hz", hz.round()) }
 }
 
 fn one_place(value: f64) -> String {
@@ -142,18 +143,21 @@ fn one_place(value: f64) -> String {
 
 pub fn finding_words(finding: &Finding, where_window: impl Fn(usize) -> String) -> String {
     match finding {
-        Finding::Masking { band_hz, tracks: [one, other], levels_db: [one_level, other_level], windows_together, windows_heard, first_window } => {
+        Finding::Masking { band_hz, tracks: [one, other], levels_db: [one_level, other_level], windows_together, windows_both_heard, first_window } => {
             let (low, high) = band_edges_hz(*band_hz);
+            let (louder, quieter) = if one_level >= other_level { (one, other) } else { (other, one) };
             format!(
-                "Masking around {} ({}–{}): “{one}” ({} dB) and “{other}” ({} dB) are both strong there at once for {} s of the {} s either is heard, from {}.",
+                "Masking around {} ({}–{}): this band is among the loudest of both “{one}” ({} dB in the band) and “{other}” ({} dB), \
+                 at once for {} s of the {} s both are heard, from {}; “{quieter}” is {} dB under “{louder}” there.",
                 hz_words(*band_hz),
                 hz_words(low),
                 hz_words(high),
                 one_place(*one_level),
                 one_place(*other_level),
                 one_place(*windows_together as f64 * WINDOW_SECONDS),
-                one_place(*windows_heard as f64 * WINDOW_SECONDS),
+                one_place(*windows_both_heard as f64 * WINDOW_SECONDS),
                 where_window(*first_window),
+                one_place((one_level - other_level).abs()),
             )
         }
         Finding::TooLoud { integrated_lufs, target } => {
@@ -162,26 +166,30 @@ pub fn finding_words(finding: &Finding, where_window: impl Fn(usize) -> String) 
         Finding::TooQuiet { integrated_lufs, target } => {
             format!("Too quiet: the mix is {} LUFS integrated, {} LU under {}.", one_place(*integrated_lufs), one_place(target.lufs() - integrated_lufs), target.words())
         }
-        Finding::OverTheCeiling { true_peak_dbtp, target } => format!(
+        Finding::OverTheCeiling { true_peak_dbtp } => format!(
             "Peaks over the ceiling: the mix's true peak is {} dBTP, {} dB over the {} dBTP ceiling.",
             one_place(*true_peak_dbtp),
-            one_place(true_peak_dbtp - target.ceiling_dbtp()),
-            one_place(target.ceiling_dbtp()),
+            one_place(true_peak_dbtp - CEILING_DBTP),
+            one_place(CEILING_DBTP),
         ),
     }
 }
 
-fn measure_words(value: Option<f64>, unit: &str) -> String {
-    value.map_or_else(|| "none (silent)".to_string(), |value| format!("{} {unit}", one_place(value)))
+fn measure_words(value: Option<f64>, unit: &str, loudness: &Loudness, needs_seconds: f64) -> String {
+    match value {
+        Some(value) => format!("{} {unit}", one_place(value)),
+        None if loudness.seconds < needs_seconds => format!("not measured (needs {needs_seconds} s)"),
+        None => "none (silent)".to_string(),
+    }
 }
 
 pub fn loudness_words(loudness: &Loudness) -> String {
     format!(
         "{} integrated, loudest 3 s {}, true peak {}, crest factor {}",
-        measure_words(loudness.integrated_lufs, "LUFS"),
-        measure_words(loudness.loudest_short_term_lufs, "LUFS"),
-        measure_words(loudness.true_peak_dbtp, "dBTP"),
-        measure_words(loudness.crest_db(), "dB"),
+        measure_words(loudness.integrated_lufs, "LUFS", loudness, SECONDS_A_BLOCK),
+        measure_words(loudness.loudest_short_term_lufs, "LUFS", loudness, SECONDS_SHORT_TERM),
+        measure_words(loudness.true_peak_dbtp, "dBTP", loudness, 0.0),
+        measure_words(loudness.crest_db(), "dB", loudness, 0.0),
     )
 }
 
@@ -197,15 +205,41 @@ fn strongest_band_words(bands: &BandLevels) -> String {
         .map_or_else(String::new, |(band, level)| format!(", strongest around {} ({} dB)", hz_words(OCTAVE_BANDS_HZ[band]), one_place(level)))
 }
 
+fn level_fine_words(mix: &Loudness, target: Target) -> String {
+    match mix.integrated_lufs {
+        Some(integrated_lufs) => format!("The level is fine: {} LUFS integrated, within 1 LU of {}.", one_place(integrated_lufs), target.words()),
+        None if mix.true_peak_dbtp.is_none() => "The mix is silent in these bars.".to_string(),
+        None => format!("These bars are too short to measure loudness (it needs {SECONDS_A_BLOCK} s)."),
+    }
+}
+
+fn masking_told(masking: Vec<&Finding>, where_window: impl Fn(usize) -> String) -> Vec<String> {
+    if masking.is_empty() {
+        return vec!["No masking found.".to_string()];
+    }
+    let more = masking.len().saturating_sub(MASKING_TOLD_AT_MOST);
+    let told = masking.iter().take(MASKING_TOLD_AT_MOST).map(|finding| finding_words(finding, &where_window));
+    let and_more = (more > 0).then(|| format!("…and masking in {more} more pairs of tracks and bands, each heard together for less time than those above."));
+    told.chain(and_more).collect()
+}
+
+fn together_for(finding: &Finding) -> usize {
+    match finding {
+        Finding::Masking { windows_together, .. } => *windows_together,
+        _ => 0,
+    }
+}
+
 pub fn mix_check_words(measured: &MixMeasured, target: Target, where_window: impl Fn(usize) -> String) -> String {
     let found = findings(measured, target);
-    let findings_words = if found.is_empty() {
-        format!("No masking, and the level and peaks are fine for {}.", target.words())
-    } else {
-        found.iter().map(|finding| finding_words(finding, &where_window)).collect::<Vec<_>>().join("\n")
-    };
+    let (mut masking, level_and_peaks): (Vec<&Finding>, Vec<&Finding>) = found.iter().partition(|finding| matches!(finding, Finding::Masking { .. }));
+    masking.sort_by_key(|finding| std::cmp::Reverse(together_for(finding)));
+    let level_is_off = level_and_peaks.iter().any(|finding| matches!(finding, Finding::TooLoud { .. } | Finding::TooQuiet { .. }));
+    let level_fine = (!level_is_off).then(|| level_fine_words(&measured.mix, target));
+    let level_and_peaks = level_and_peaks.into_iter().map(|finding| finding_words(finding, &where_window));
+    let mix = format!("The mix: {}.", loudness_words(&measured.mix));
     let tracks = measured.tracks.iter().map(|track| format!("“{}”: {}{}.", track.name, loudness_words(&track.loudness), strongest_band_words(&track.bands)));
-    std::iter::once(findings_words).chain(std::iter::once(format!("The mix: {}.", loudness_words(&measured.mix)))).chain(tracks).collect::<Vec<_>>().join("\n")
+    level_and_peaks.chain(level_fine).chain(masking_told(masking, &where_window)).chain(std::iter::once(mix)).chain(tracks).collect::<Vec<_>>().join("\n")
 }
 
 #[cfg(test)]
@@ -291,9 +325,49 @@ mod tests {
     #[test]
     fn the_words_give_the_numbers_and_where() {
         let words = mix_check_words(&measured(&[("Bass", sine(55.0, -20.0, 4.0)), ("Kick", sine(65.0, -20.0, 4.0))]), Target::Streaming, |window| format!("window {window}"));
-        assert!(words.contains("Masking around 63 Hz (45 Hz–89 Hz): “Bass” (−23.4 dB) and “Kick” (−23.0 dB) are both strong there at once for 4.0 s of the 4.0 s either is heard, from window 0."), "{words}");
+        assert!(
+            words.contains(
+                "Masking around 63 Hz (45 Hz–89 Hz): this band is among the loudest of both “Bass” (−23.4 dB in the band) and “Kick” (−23.0 dB), \
+                 at once for 4.0 s of the 4.0 s both are heard, from window 0; “Bass” is 0.4 dB under “Kick” there."
+            ),
+            "{words}"
+        );
         assert!(words.contains("Too quiet: the mix is "), "{words}");
         assert!(words.contains("“Bass”: "), "{words}");
         assert!(words.contains("strongest around 63 Hz"), "{words}");
+    }
+
+    #[test]
+    fn bands_from_1_khz_up_are_named_in_khz_to_one_place() {
+        let words = mix_check_words(&measured(&[("Lead", sine(2_000.0, -20.0, 4.0)), ("Keys", sine(2_100.0, -20.0, 4.0))]), Target::Streaming, |_| String::new());
+        assert!(words.contains("Masking around 2 kHz (1.4 kHz–2.8 kHz)"), "{words}");
+    }
+
+    #[test]
+    fn a_part_heard_only_now_and_then_still_masks_what_it_plays_over() {
+        let silence = |seconds: f64| vec![Stereo::SILENCE; (seconds * f64::from(RATE)) as usize];
+        let now_and_then: Vec<Stereo> = sine(65.0, -20.0, 2.0).into_iter().chain(silence(14.0)).collect();
+        let found = findings(&measured(&[("Bass", sine(55.0, -20.0, 16.0)), ("Stab", now_and_then)]), Target::Streaming);
+        assert_eq!(masking(&found), vec![(63.0, ["Bass".to_string(), "Stab".to_string()])]);
+    }
+
+    #[test]
+    fn silent_bars_and_bars_too_short_to_measure_say_so_rather_than_that_the_level_is_fine() {
+        let silent = mix_check_words(&measured(&[("Keys", vec![Stereo::SILENCE; RATE as usize * 4])]), Target::Streaming, |_| String::new());
+        assert!(silent.starts_with("The mix is silent in these bars.\nNo masking found."), "{silent}");
+        let short = mix_check_words(&measured(&[("Keys", sine(1_000.0, -14.0, 0.3))]), Target::Streaming, |_| String::new());
+        assert!(short.contains("These bars are too short to measure loudness (it needs 0.4 s)."), "{short}");
+        assert!(short.contains("loudest 3 s not measured (needs 3 s)"), "{short}");
+        let fine = mix_check_words(&measured(&[("Keys", sine(1_000.0, -14.0, 4.0))]), Target::Streaming, |_| String::new());
+        assert!(fine.starts_with("The level is fine: −14.0 LUFS integrated, within 1 LU of streaming"), "{fine}");
+    }
+
+    #[test]
+    fn at_most_8_maskings_are_told_the_longest_first_and_the_rest_counted() {
+        let tracks: Vec<(String, Vec<Stereo>)> = (0..6).map(|n| (format!("Bass {n}"), sine(50.0 + 5.0 * f64::from(n), -20.0, 4.0))).collect();
+        let named: Vec<(&str, Vec<Stereo>)> = tracks.iter().map(|(name, frames)| (name.as_str(), frames.clone())).collect();
+        let words = mix_check_words(&measured(&named), Target::Streaming, |_| String::new());
+        assert_eq!(words.matches("Masking around").count(), 8, "{words}");
+        assert!(words.contains("…and masking in 7 more pairs of tracks and bands"), "{words}");
     }
 }

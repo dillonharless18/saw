@@ -15,8 +15,9 @@ const isTarget = (value: unknown): value is MixTarget => MIX_TARGETS.some((targe
 
 export function mixCheckAsked(input: unknown): Checked<MixCheckAsked> {
   const { start_bar: startBar, end_bar: endBar, target } = (input ?? {}) as Record<string, unknown>;
-  if (!isBar(startBar) || !isBar(endBar)) return invalidInput("start_bar and end_bar must be bars counted from 1, or both 0 for the whole song.");
-  if ((startBar === WHOLE_TRACK) !== (endBar === WHOLE_TRACK)) return invalidInput("give both start_bar and end_bar, or both 0 for the whole song.");
+  if (!isBar(startBar) || !isBar(endBar) || (startBar === WHOLE_TRACK) !== (endBar === WHOLE_TRACK)) {
+    return invalidInput("start_bar and end_bar must both be bars counted from 1, or both 0 for the whole song.");
+  }
   if (endBar < startBar) return invalidInput("end_bar must not come before start_bar.");
   if (!isTarget(target)) return invalidInput(`target must be one of: ${MIX_TARGETS.join(", ")}.`);
   return { request: { startBar, endBar, target } };

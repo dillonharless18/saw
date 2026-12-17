@@ -98,6 +98,7 @@ mod the_strips_meet_on_the_master_bus;
 mod the_master_strip_runs_effects;
 
 pub use audio_clips::{AudioWindow, audio_files, audio_missing, audio_regions, audio_window, grouped_by_file};
+pub use bands::{BandLevels, frames_a_window};
 pub use beatbox::{Hit, HitSound, hits};
 pub use buses::{Bus, BusId};
 pub use callback::{CallbackSoFar, this_callback_so_far};
@@ -108,13 +109,12 @@ pub use heartbeat::STALLED_AFTER;
 pub use hum::{Heard, SungNote, hear, hear_analysed_at, hear_latest};
 pub use instrument::{AT_THE_RUNS_START, Instrument, MOST_FRAMES_A_BLOCK, NoteEvent, SinePerNote};
 pub use keyboard::{FakeKeyboard, InputId, KeptOpen, KeyboardInput, Keyboards, KeysHeard, KeysRouted, KeysShowing, Listed, LiveEvent, MidiInputs, Port, play_keys};
-pub use bands::{BandLevels, frames_a_window};
 pub use live::LiveKeys;
 pub use loudness::Loudness;
 pub use meters::{BusLevel, MasterLevel, TrackLevel};
 pub use mic::DefaultMic;
-pub use mix_check::{Finding, MixMeasured, Target, TrackMeasured, findings, mix_check_words};
 pub use midi::{Control, KeyEvent, MidiEvent, MidiReader, Pedal};
+pub use mix_check::{MixMeasured, Target, TrackMeasured, mix_check_words};
 pub use offline::{
     PlayingThrough, RENDER_SAMPLE_RATE, Render, most_frames_a_stem_runs, render_offline, render_stem,
     render_stem_into, render_stem_playing_through_into, render_stems, render_to_the_end, render_to_the_end_playing_through_into, render_to_the_end_through,

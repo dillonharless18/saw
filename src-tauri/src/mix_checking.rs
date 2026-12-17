@@ -3,7 +3,7 @@ use std::ops::Range;
 use std::path::Path;
 
 use saw_core::export::{Export, SilentTracks, export_of};
-use saw_core::{FrameClock, Project, TrackId};
+use saw_core::{Project, TrackId};
 use saw_engine::{
     AudioRegion, BandLevels, Loudness, MixMeasured, RENDER_SAMPLE_RATE, Stereo, Target, TrackMeasured, mix_check_words, render_stem_playing_through_into,
     render_to_the_end_playing_through_into,
@@ -28,6 +28,7 @@ pub(crate) struct BarsAsked {
 struct BarsChecked {
     first: u32,
     last: u32,
+    whole_song: bool,
     frames: Range<u64>,
 }
 
@@ -47,7 +48,8 @@ fn bars_checked(project: &Project, asked: BarsAsked) -> Result<BarsChecked, Stri
     };
     let clock = project.clock(RENDER_SAMPLE_RATE);
     let frame_of_bar_start = |bar: u32| clock.frame_at(u64::from(bar - 1) * ticks_a_bar);
-    Ok(BarsChecked { first, last, frames: frame_of_bar_start(first)..frame_of_bar_start(last + 1) })
+    let whole_song = first == 1 && last == bars_in_the_song;
+    Ok(BarsChecked { first, last, whole_song, frames: frame_of_bar_start(first)..frame_of_bar_start(last + 1) })
 }
 
 struct PastTheBars;
@@ -102,7 +104,8 @@ fn measured(job: &MixCheckJob, mix: &Project) -> io::Result<MixMeasured> {
     Ok(MixMeasured { mix: Loudness::of(&frames, RENDER_SAMPLE_RATE), tracks })
 }
 
-fn place_of_window(clock: FrameClock, project: &Project, first_frame: u64) -> impl Fn(usize) -> String {
+fn place_of_window(project: &Project, first_frame: u64) -> impl Fn(usize) -> String {
+    let clock = project.clock(RENDER_SAMPLE_RATE);
     let signature = project.time_signature();
     let frames_a_window = saw_engine::frames_a_window(RENDER_SAMPLE_RATE) as u64;
     move |window| {
@@ -119,8 +122,13 @@ fn checked_words(job: &MixCheckJob) -> Result<String, String> {
     };
     let measured = measured(job, mix).map_err(|error| format!("Could not render the mix to check it: {error}"))?;
     let project = &job.export.project;
-    let where_window = place_of_window(project.clock(RENDER_SAMPLE_RATE), project, job.bars.frames.start);
-    let bars = format!("Bars {} to {}, as heard (muted tracks left out; each track measured alone after its own effects, the mix after the master's).", job.bars.first, job.bars.last);
+    let where_window = place_of_window(project, job.bars.frames.start);
+    let bars = format!(
+        "Bars {} to {}, as heard (muted tracks left out; each track measured alone after its own effects, the mix after the master's).{}",
+        job.bars.first,
+        job.bars.last,
+        if job.bars.whole_song { "" } else { " A loudness target is for a whole song; some bars alone may read louder or quieter than the song does." },
+    );
     Ok(format!("{bars}\n{}", mix_check_words(&measured, job.target, where_window)))
 }
 
@@ -186,7 +194,7 @@ mod tests {
     fn two_low_notes_in_the_same_band_on_two_tracks_are_reported_as_masking() {
         let project = with_a_held_note(with_a_held_note(four_bars_at_120_bpm(), "Bass", Sound::SubBass, A1), "Kick", Sound::SubBass, C2);
         let words = checked(&project, WHOLE);
-        assert!(words.contains("Masking around 63 Hz (45 Hz–89 Hz): “Bass” ("), "{words}");
+        assert!(words.contains("Masking around 63 Hz (45 Hz–89 Hz): this band is among the loudest of both “Bass” ("), "{words}");
         assert!(words.contains("and “Kick” ("), "{words}");
     }
 
@@ -203,6 +211,8 @@ mod tests {
         let project = with_a_held_note(four_bars_at_120_bpm(), "Organ", Sound::Organ, A1);
         let words = checked(&project, BarsAsked { first: 2, last: 3 });
         assert!(words.starts_with("Bars 2 to 3, as heard"), "{words}");
+        assert!(words.contains("A loudness target is for a whole song"), "{words}");
+        assert!(!checked(&project, WHOLE).contains("A loudness target is for a whole song"));
         assert!(words.contains("The mix: −"), "{words}");
         assert!(words.contains("Too quiet: the mix is "), "{words}");
     }
@@ -216,9 +226,9 @@ mod tests {
     fn the_bars_asked_become_the_frames_from_the_first_bars_start_to_the_last_bars_end() {
         let project = four_bars_at_120_bpm();
         let frames = |first: u64, after: u64| first * BAR_FRAMES_AT_120_BPM..after * BAR_FRAMES_AT_120_BPM;
-        assert_eq!(bars_checked(&project, WHOLE), Ok(BarsChecked { first: 1, last: 4, frames: frames(0, 4) }));
-        assert_eq!(bars_checked(&project, BarsAsked { first: 2, last: 3 }), Ok(BarsChecked { first: 2, last: 3, frames: frames(1, 3) }));
-        assert_eq!(bars_checked(&project, BarsAsked { first: 3, last: 9 }), Ok(BarsChecked { first: 3, last: 4, frames: frames(2, 4) }));
+        assert_eq!(bars_checked(&project, WHOLE), Ok(BarsChecked { first: 1, last: 4, whole_song: true, frames: frames(0, 4) }));
+        assert_eq!(bars_checked(&project, BarsAsked { first: 2, last: 3 }), Ok(BarsChecked { first: 2, last: 3, whole_song: false, frames: frames(1, 3) }));
+        assert_eq!(bars_checked(&project, BarsAsked { first: 3, last: 9 }), Ok(BarsChecked { first: 3, last: 4, whole_song: false, frames: frames(2, 4) }));
         assert!(bars_checked(&project, BarsAsked { first: 5, last: 6 }).unwrap_err().contains("past its end"));
         assert!(bars_checked(&project, BarsAsked { first: 3, last: 2 }).is_err());
         assert!(bars_checked(&project, BarsAsked { first: 0, last: 2 }).is_err());

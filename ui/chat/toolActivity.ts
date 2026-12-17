@@ -46,6 +46,7 @@ const REMOVING = verb("Removing", "Removed", "remove");
 const CHECKING = verb("Checking", "Checked", "check");
 const VOICING = verb("Voicing", "Voiced", "voice");
 const FINDING = verb("Finding", "Found", "find");
+const REWRITING = verb("Rewriting", "Rewrote", "rewrite");
 const SWITCHING_OFF = verb("Switching off", "Switched off", "switch off");
 const SWITCHING_ON = verb("Switching on", "Switched on", "switch on");
 const ASKING = verb("Asking", "Asked", "ask");
@@ -187,6 +188,7 @@ const ACTIVITY: Record<ChatToolName, Describe> = {
   check_lyric_stress: (input) => step(CHECKING, `the stress of the words on ${input.track}`),
   voice_chords: (input) => step(VOICING, `the chords on ${input.track}`),
   suggest_substitutions: (input) => step(FINDING, `chords to stand in on ${input.track}`),
+  rewrite_chords: (input) => step(REWRITING, `the chords on ${input.track}`),
 };
 
 const SHOWN_IN_THE_CHAT_ITSELF: ReadonlySet<string> = new Set<ChatToolName>(["update_checklist"]);

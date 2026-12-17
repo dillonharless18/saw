@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { suggestSubstitutionsTool, voiceChordsTool } from "./tools";
+import { rewriteChordsTool, suggestSubstitutionsTool, voiceChordsTool } from "./tools";
 
-describe("the voicing tools", () => {
+describe("the voicing and rewriting tools", () => {
   it("change nothing outright, ask for every field, and name the method only when asked why", () => {
-    for (const tool of [voiceChordsTool({ writeNotes: async () => Promise.reject(new Error("unused")) }, () => null, () => {}), suggestSubstitutionsTool(() => null)]) {
+    const unused = { writeNotes: async () => Promise.reject(new Error("unused")) };
+    for (const tool of [voiceChordsTool(unused, () => null, () => {}), suggestSubstitutionsTool(() => null), rewriteChordsTool(unused, () => null, () => {})]) {
       expect(tool.spec.strict).toBe(false);
       expect(tool.spec.description).toContain("only when the user asks why");
       const schema = tool.spec.inputSchema as { properties: Record<string, unknown>; required: string[] };

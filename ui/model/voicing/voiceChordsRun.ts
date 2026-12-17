@@ -241,7 +241,7 @@ function replacedNotes(heard: readonly ChordEvent[], voiced: readonly Voiced[], 
   return new Set(heard.filter(fromTheTrack ? wasVoiced : underAListedChord).flatMap((event) => event.notes));
 }
 
-function keptLines(onTrack: readonly NoteView[], span: TrackBars, replaced: ReadonlySet<NoteView>, meter: Meter): string[] {
+export function keptLines(onTrack: readonly NoteView[], span: TrackBars, replaced: ReadonlySet<NoteView>, meter: Meter): string[] {
   return onTrack
     .filter((note) => note.startTick >= span.fromTick && note.startTick < span.toTick && !replaced.has(note))
     .map((note) => noteLine(note.startTick, note.pitch, note.durationTicks, note.velocity, meter, note.lyric));

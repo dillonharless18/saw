@@ -23,6 +23,7 @@ describe("what the panel says Claude is doing while a tool runs", () => {
     expect(describeToolCall(call("check_lyric_stress", { track: "Vocals" }))).toBe("Checking the stress of the words on Vocals…");
     expect(describeToolCall(call("voice_chords", { track: "Keys" }))).toBe("Voicing the chords on Keys…");
     expect(stepWorded(call("suggest_substitutions", { track: "Keys" }), "done")).toBe("Found chords to stand in on Keys");
+    expect(stepWorded(call("rewrite_chords", { track: "Keys" }), "done")).toBe("Rewrote the chords on Keys");
   });
 
   it("names the plugin whose controls Claude reads by its place and track", () => {

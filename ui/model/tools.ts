@@ -16,6 +16,7 @@ import type { Picture } from "./provider";
 import { lyricsListed, lyricsMadeCurrent, lyricsVersionRead } from "./lyrics";
 import { stressCheckAsked, type StressCheckAsked } from "./lyricStressRun";
 import { LANGUAGES } from "./wordStress/port";
+import { METHODS, rewriteAsked, rewrittenWrite } from "./voicing/rewriteChordsRun";
 import { barsAsked, STYLES, substitutionsTold, voiceChordsAsked, voicedWrite } from "./voicing/voiceChordsRun";
 import { INSTRUMENTS } from "./voicing/voicings";
 import { preferenceAsked, MOST_PREFERENCE_CHARACTERS } from "./preferences";
@@ -1798,6 +1799,57 @@ export function suggestSubstitutionsTool(projectNow: ProjectNow): Tool {
   };
 }
 
+export function rewriteChordsTool(
+  bridge: Pick<Bridge, "writeNotes">,
+  projectNow: ProjectNow,
+  onProposed: (project: ProjectView) => void,
+  proposals: Proposals = NO_PROPOSALS,
+): Tool {
+  return {
+    spec: {
+      name: "rewrite_chords",
+      strict: false,
+      description:
+        "Propose the chords on a track rewritten by one known method, voice-led from the chord before; other notes in the bars " +
+        "stay. The card shows each chord before → after with the method named. Chords a method doesn't apply to are left alone, " +
+        "and the result says which and why; if nothing changes, no proposal opens. Like write_notes it opens a proposal the user " +
+        "hears and accepts or rejects, joined to any proposal you made while answering this message; accepted, one undo takes " +
+        "it back. In your own words say what changed in sound; name the method's history only when the user asks why.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          ...barFields("whose chords (or melody) are rewritten"),
+          method: {
+            type: "string",
+            enum: [...METHODS],
+            description:
+              "tritone_sub: each dominant 7th becomes the one a flat fifth away (G7 → Db7). negative_harmony: each chord " +
+              "mirrored round the axis between the key's minor and major 3rd (in C, G7 → Fm6, C → Cm). coltrane_changes: the " +
+              "chords before the last major chord in the bars become a cycle through keys a major third apart, each led in by " +
+              "its V7, keeping a ii (Dm7 G7 Cmaj7 → Dm7 Eb7 Abmaj7 B7 Emaj7 G7 Cmaj7). barry_harris_chords: each major or minor " +
+              "chord becomes its 6th chord on beats 1 and 3 and the diminished 7th a half step below on 2 and 4. " +
+              "barry_harris_melody: under each melody note (the top note at each moment) three notes close below from the " +
+              "key's 6th chord or its diminished.",
+          },
+          key: {
+            type: "string",
+            description: 'The key, such as C, Bb or F#m, for negative_harmony and barry_harris_melody; "" for the project\'s key.',
+          },
+        },
+        required: ["track", "start_bar", "end_bar", "method", "key"],
+        additionalProperties: false,
+      },
+    },
+    async run(input) {
+      const { write, told } = requested(rewrittenWrite(projectFrom(projectNow), requested(rewriteAsked(input))));
+      if (!write) return told;
+      const result = await fromCore(bridge.writeNotes({ ...write, into: joinedProposal(proposals, false) }));
+      onProposed(result.project);
+      return `${result.summary}\n${told}`;
+    },
+  };
+}
+
 export interface ToolWiring {
   bridge: Pick<
     Bridge,
@@ -1846,7 +1898,7 @@ export interface ToolWiring {
 
 export type FromTheApp = Pick<ToolWiring, "pickAudio" | "exportTrack" | "checkLyricStress" | "projectNow">;
 
-export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user" | "update_checklist" | "look_at_window" | "remember" | "export_track" | "restart_plugin" | "check_lyric_stress" | "voice_chords" | "suggest_substitutions";
+export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user" | "update_checklist" | "look_at_window" | "remember" | "export_track" | "restart_plugin" | "check_lyric_stress" | "voice_chords" | "suggest_substitutions" | "rewrite_chords";
 
 export function claudeTools({
   bridge,
@@ -1898,6 +1950,7 @@ export function claudeTools({
     checkLyricStressTool(checkLyricStress),
     voiceChordsTool(bridge, projectNow, onProposed, proposals),
     suggestSubstitutionsTool(projectNow),
+    rewriteChordsTool(bridge, projectNow, onProposed, proposals),
     setAsideProposalsTool(bridge, onBroughtBack),
   ];
 }

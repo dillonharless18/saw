@@ -1,14 +1,11 @@
-use std::path::PathBuf;
-
 use saw_core::{Clip, Command, Note, Output, PPQ, PluginRef, Project, Session, Sound, StripKey, StripRunning, TimeSignature};
 use saw_engine::{AudioPool, AudioProcessor};
-use saw_plugin_host::Deadline;
 
 use crate::AppState;
 use crate::built_in_effects::SAWS_REVERB;
-use crate::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers};
+use crate::plugin_helpers::PluginHelpers;
 use crate::plugin_scan::PluginsView;
-use crate::testing::{app_state_on_an_engine, page_json};
+use crate::testing::{app_state_on_an_engine, page_json, saws_reverb, with_no_plugin_helper};
 
 const RATE: u32 = 48_000;
 const STEREO: usize = 2;
@@ -22,10 +19,6 @@ const HEARD: f32 = 1e-3;
 
 fn is_heard(samples: &[f32]) -> bool {
     samples.iter().any(|sample| sample.abs() > HEARD)
-}
-
-fn saws_reverb() -> PluginRef {
-    PluginRef { id: SAWS_REVERB.to_string(), state: Vec::new() }
 }
 
 fn keys_and_kit() -> Project {
@@ -73,8 +66,7 @@ struct Playing {
 impl Playing {
     fn opened_with_nothing_scanned_and_no_plugin_helper(project: Project) -> Playing {
         let (state, processor) = app_state_on_an_engine(Session::new(Project::new(120.0, TimeSignature::new(4, 4))), RATE);
-        let start = HelperStart { program: PathBuf::from("/no/such/saw-plugin-helper"), sample_rate: RATE, deadline: Deadline::SharedInEachCallback, starts_within: PLUGINS_START_WITHIN };
-        *state.plugins.lock().unwrap() = PluginHelpers::new(start);
+        *state.plugins.lock().unwrap() = PluginHelpers::new(with_no_plugin_helper(RATE));
         crate::replace_session(&state, Session::new(project), None, AudioPool::new(RATE)).expect("the project opens");
         Playing { state, processor }
     }
@@ -140,7 +132,7 @@ fn saws_reverb_given_new_settings_is_heard_with_them() {
     let mut playing = Playing::opened_with_nothing_scanned_and_no_plugin_helper(project.clone());
 
     crate::change(&playing.state, |session| {
-        session.edit(the_strips(&project).map(|strip| Command::SetEffect { strip, place: 0, effect: PluginRef { id: SAWS_REVERB.to_string(), state: HALF_SIZE_DRY.to_vec() } }).to_vec())
+        session.edit(the_strips(&project).map(|strip| Command::SetEffect { strip, place: 0, effect: PluginRef { state: HALF_SIZE_DRY.to_vec(), ..saws_reverb() } }).to_vec())
     })
     .expect("the settings are taken");
 

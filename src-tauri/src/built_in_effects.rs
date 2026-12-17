@@ -41,27 +41,22 @@ impl<S: StartsEffects> StartsEffects for BuiltInsFirst<'_, S> {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
+    use std::io;
 
     use saw_core::PluginRef;
-    use saw_plugin_host::Deadline;
 
-    use super::{BuiltInsFirst, SAWS_REVERB};
+    use super::BuiltInsFirst;
     use crate::effect_start::{HeldBy, StartsEffects};
-    use crate::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN};
+    use crate::testing::{saws_reverb, with_no_plugin_helper};
 
     const RATE: u32 = 48_000;
 
-    fn with_no_helper_program() -> HelperStart {
-        HelperStart { program: PathBuf::from("/no/such/saw-plugin-helper"), sample_rate: RATE, deadline: Deadline::SharedInEachCallback, starts_within: PLUGINS_START_WITHIN }
-    }
-
     #[test]
     fn saws_reverb_starts_in_process_with_no_plugin_helper() {
-        let helpers = with_no_helper_program();
+        let helpers = with_no_plugin_helper(RATE);
         let start = BuiltInsFirst { sample_rate: RATE, otherwise: &helpers };
 
-        let started = start.effect_started(&PluginRef { id: SAWS_REVERB.to_string(), state: vec![30, 100] }, helpers.starting()).expect("SAW's Reverb needs no helper");
+        let started = start.effect_started(&PluginRef { state: vec![30, 100], ..saws_reverb() }, helpers.starting()).expect("SAW's Reverb needs no helper");
 
         assert!(matches!(started.held_by, HeldBy::InProcess));
         assert_eq!(started.effect.latency_frames(), 0);
@@ -69,11 +64,11 @@ mod tests {
 
     #[test]
     fn any_other_effect_is_started_by_the_plugin_helper() {
-        let helpers = with_no_helper_program();
+        let helpers = with_no_plugin_helper(RATE);
         let start = BuiltInsFirst { sample_rate: RATE, otherwise: &helpers };
 
         let started = start.effect_started(&PluginRef { id: "fake:quieter".to_string(), state: Vec::new() }, helpers.starting());
 
-        assert!(started.is_err(), "with no helper program, a plugin cannot start");
+        assert_eq!(started.err().map(|error| error.kind()), Some(io::ErrorKind::NotFound), "the helper's program is missing");
     }
 }

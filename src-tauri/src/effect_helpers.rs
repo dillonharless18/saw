@@ -172,7 +172,7 @@ fn given_the_state(kept: &mut KeptEffect, wanted: &PluginRef, starting: Starting
     }
     match kept.restated(wanted, starting.a_plugin_by()) {
         Restating::Taken => true,
-        Restating::Refused => false,
+        Restating::Refused | Restating::StartsAgainWithIt => false,
         Restating::NotRunning => {
             kept.plugin = wanted.clone();
             true

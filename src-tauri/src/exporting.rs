@@ -371,7 +371,7 @@ mod tests {
     use saw_core::{AudioSource, Clip, Command, Hearing, Note, Session, Sound, TimeSignature, TrackId, TrackKind, TrackSetting, midi_file};
     use saw_engine::{AudioId, AudioPool, EDGE_FADE_SECONDS, Render, Stereo, audio_regions, render_stems, render_to_the_end, wav_file, wav_shape};
 
-    use crate::testing::{app_state_on_an_engine, demo_session, rewrite_bar_1};
+    use crate::testing::{app_state_on_an_engine, demo_session, rewrite_bar_1, saws_reverb};
     use crate::where_saved::WhereSaved;
 
     const RATE: u32 = 44_100;
@@ -865,15 +865,11 @@ mod tests {
         assert!(notice.contains("“Song Mix.wav”"), "{notice}");
     }
 
-    fn saws_reverb() -> saw_core::PluginRef {
-        saw_core::PluginRef { id: crate::built_in_effects::SAWS_REVERB.to_string(), state: Vec::new() }
-    }
-
     fn the_strips_saws_reverb_goes_on(project: &Project) -> [saw_core::StripKey; 3] {
         [saw_core::StripKey::Track(project.tracks()[0].id), saw_core::StripKey::Bus(project.buses()[0].id), saw_core::StripKey::Master]
     }
 
-    fn with_saws_reverb_on_keys_the_kits_bus_and_the_master(session: Session) -> Session {
+    fn with_saws_reverb_on_keys_the_drum_bus_and_the_master(session: Session) -> Session {
         let mut session = with_an_effect_on_a_bus(session);
         let bus = session.project().buses()[0].id;
         session.edit(vec![Command::RemoveEffect { strip: saw_core::StripKey::Bus(bus), place: 0 }]).unwrap();
@@ -884,7 +880,7 @@ mod tests {
 
     #[test]
     fn saws_reverb_on_a_track_a_bus_and_the_master_is_heard_in_the_export_with_no_plugin_helper_and_saved_and_reopened_renders_the_same() {
-        let session = with_saws_reverb_on_keys_the_kits_bus_and_the_master(keys_bass_and_kit());
+        let session = with_saws_reverb_on_keys_the_drum_bus_and_the_master(keys_bass_and_kit());
         let reopened = Project::from_file_text(&session.project().to_file_text()).unwrap();
         for strip in the_strips_saws_reverb_goes_on(&reopened) {
             assert_eq!(reopened.strip(strip).unwrap().effects, vec![saws_reverb()], "{strip}");

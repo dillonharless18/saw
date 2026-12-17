@@ -320,7 +320,7 @@ mod tests {
 
     use super::*;
     use crate::plugin_helpers::PluginHelpers;
-    use crate::testing::{app_state_on_an_engine, dls_found as dls, page_json};
+    use crate::testing::{app_state_on_an_engine, dls_found as dls, page_json, with_no_plugin_helper};
 
     const RATE: u32 = 48_000;
     const NOT_STARTED: &[NotRunning] = &[NotRunning::Late, NotRunning::Missing];
@@ -337,8 +337,7 @@ mod tests {
     }
 
     fn with_no_helper_to_start(state: &AppState) {
-        let start = HelperStart { program: PathBuf::from("/no/such/saw-plugin-helper"), sample_rate: RATE, deadline: Deadline::SharedInEachCallback, starts_within: PLUGINS_START_WITHIN };
-        *state.plugins.lock().unwrap() = PluginHelpers::new(start);
+        *state.plugins.lock().unwrap() = PluginHelpers::new(with_no_plugin_helper(RATE));
     }
 
     #[test]

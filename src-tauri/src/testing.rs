@@ -99,6 +99,19 @@ pub(crate) fn app_state_on(mut handle: EngineHandle, keyboard: FakeKeyboard, ses
     }
 }
 
+pub(crate) fn with_no_plugin_helper(sample_rate: u32) -> crate::plugin_helpers::HelperStart {
+    crate::plugin_helpers::HelperStart {
+        program: std::path::PathBuf::from("/no/such/saw-plugin-helper"),
+        sample_rate,
+        deadline: saw_plugin_host::Deadline::SharedInEachCallback,
+        starts_within: crate::plugin_helpers::PLUGINS_START_WITHIN,
+    }
+}
+
+pub(crate) fn saws_reverb() -> saw_core::PluginRef {
+    saw_core::PluginRef { id: crate::built_in_effects::SAWS_REVERB.to_string(), state: Vec::new() }
+}
+
 pub(crate) fn dls_found() -> saw_plugin_host::Found {
     saw_plugin_host::Found { id: "au:aumu:dls :appl".to_string(), name: "DLSMusicDevice".to_string(), maker: "Apple".to_string(), kind: saw_plugin_host::PluginKind::Instrument, declared: vec![] }
 }

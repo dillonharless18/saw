@@ -99,6 +99,7 @@ pub enum Restating {
     Taken,
     Refused,
     NotRunning,
+    StartsAgainWithIt,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -229,7 +230,7 @@ impl<R: Reported> KeptHelper<R> {
         let (helper, reported) = match &mut self.helping {
             Helping::Running { helper, reported } => (helper, reported),
             Helping::NotStarted(_) => return Restating::NotRunning,
-            Helping::InProcess => return Restating::Refused,
+            Helping::InProcess => return Restating::StartsAgainWithIt,
         };
         let _edits_made_before_the_state_given_back_are_overtaken = helper.edits();
         if !restated::<R>(helper, &wanted.state, by).is_ok_and(|now| now == *reported) {

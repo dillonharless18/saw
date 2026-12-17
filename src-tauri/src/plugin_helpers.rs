@@ -102,7 +102,7 @@ impl HelperStart {
         self.starts_within.for_a_restart().from_now()
     }
 
-    pub fn with_the_built_ins(&self) -> BuiltInsFirst<'_, HelperStart> {
+    pub fn built_ins_first(&self) -> BuiltInsFirst<'_, HelperStart> {
         BuiltInsFirst { sample_rate: self.sample_rate, otherwise: self }
     }
 
@@ -151,7 +151,7 @@ fn tracks_playing_through(project: &Project, tracks: &[TrackId], start: &HelperS
             held.helpers.push(helper);
             held.through.instruments.push((track, Box::new(instrument)));
         }
-        let chain = held.chain_started(project, StripKey::Track(track), &start.with_the_built_ins(), starting)?;
+        let chain = held.chain_started(project, StripKey::Track(track), &start.built_ins_first(), starting)?;
         if !chain.is_empty() {
             held.through.effects.push((track, chain));
         }
@@ -164,12 +164,12 @@ pub fn playing_the_mix_through(project: &Project, start: &HelperStart) -> io::Re
     let starting = start.starting();
     let mut held = tracks_playing_through(project, &tracks, start, starting)?;
     for bus in project.buses() {
-        let chain = held.chain_started(project, StripKey::Bus(bus.id), &start.with_the_built_ins(), starting)?;
+        let chain = held.chain_started(project, StripKey::Bus(bus.id), &start.built_ins_first(), starting)?;
         if !chain.is_empty() {
             held.through.bus_effects.push((BusId(bus.id.0), chain));
         }
     }
-    held.through.master_effects = held.chain_started(project, StripKey::Master, &start.with_the_built_ins(), starting)?;
+    held.through.master_effects = held.chain_started(project, StripKey::Master, &start.built_ins_first(), starting)?;
     Ok(held)
 }
 

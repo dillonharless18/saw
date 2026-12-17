@@ -865,6 +865,45 @@ mod tests {
         assert!(notice.contains("“Song Mix.wav”"), "{notice}");
     }
 
+    fn saws_reverb() -> saw_core::PluginRef {
+        saw_core::PluginRef { id: crate::built_in_effects::SAWS_REVERB.to_string(), state: Vec::new() }
+    }
+
+    fn the_strips_saws_reverb_goes_on(project: &Project) -> [saw_core::StripKey; 3] {
+        [saw_core::StripKey::Track(project.tracks()[0].id), saw_core::StripKey::Bus(project.buses()[0].id), saw_core::StripKey::Master]
+    }
+
+    fn with_saws_reverb_on_keys_the_kits_bus_and_the_master(session: Session) -> Session {
+        let mut session = with_an_effect_on_a_bus(session);
+        let bus = session.project().buses()[0].id;
+        session.edit(vec![Command::RemoveEffect { strip: saw_core::StripKey::Bus(bus), place: 0 }]).unwrap();
+        let reverbs = the_strips_saws_reverb_goes_on(session.project()).map(|strip| Command::AddEffect { strip, effect: saws_reverb() });
+        session.edit(reverbs.to_vec()).unwrap();
+        session
+    }
+
+    #[test]
+    fn saws_reverb_on_a_track_a_bus_and_the_master_is_heard_in_the_export_with_no_plugin_helper_and_saved_and_reopened_renders_the_same() {
+        let session = with_saws_reverb_on_keys_the_kits_bus_and_the_master(keys_bass_and_kit());
+        let reopened = Project::from_file_text(&session.project().to_file_text()).unwrap();
+        for strip in the_strips_saws_reverb_goes_on(&reopened) {
+            assert_eq!(reopened.strip(strip).unwrap().effects, vec![saws_reverb()], "{strip}");
+        }
+        let mut without = Session::new(session.project().clone());
+        without.edit(the_strips_saws_reverb_goes_on(session.project()).map(|strip| Command::RemoveEffect { strip, place: 0 }).to_vec()).unwrap();
+        let (as_made, as_reopened, as_without) = (scratch("saws-reverb"), scratch("saws-reverb-reopened"), scratch("saws-reverb-without"));
+
+        export_with_no_plugin_helper(session, &as_made).unwrap();
+        export_with_no_plugin_helper(Session::new(reopened), &as_reopened).unwrap();
+        export_with_no_plugin_helper(without, &as_without).unwrap();
+
+        assert_eq!(mix_in(&as_reopened), mix_in(&as_made));
+        assert_ne!(mix_in(&as_without), mix_in(&as_made), "the reverb is heard in the mix");
+        let keys = |folder: &Path| std::fs::read(folder.join("01 Keys.wav")).unwrap();
+        assert_eq!(keys(&as_reopened), keys(&as_made));
+        assert_ne!(keys(&as_without), keys(&as_made), "the reverb on Keys is heard in its stem");
+    }
+
     fn scratch(test: &str) -> PathBuf {
         let folder = std::env::temp_dir().join(format!("saw-exporting-{}-{test}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);

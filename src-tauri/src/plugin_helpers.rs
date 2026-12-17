@@ -7,6 +7,7 @@ use saw_engine::{BusId, Effect, Instrument, NoteEvent, PlayingThrough, Stereo};
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Deadline, Found, Parameter, Pressed, Reply, Request, Setting};
 
+use crate::built_in_effects::BuiltInsFirst;
 use crate::effect_helpers::{EffectHelpers, effects_heard, effects_of, switches_of};
 use crate::effect_start::{HeldBy, RunningEffect, StartsEffects};
 use crate::for_the_engine::PlaysPlugins;
@@ -101,6 +102,10 @@ impl HelperStart {
         self.starts_within.for_a_restart().from_now()
     }
 
+    pub fn with_the_built_ins(&self) -> BuiltInsFirst<'_, HelperStart> {
+        BuiltInsFirst { sample_rate: self.sample_rate, otherwise: self }
+    }
+
     pub fn started(&self, plugin: &PluginRef) -> io::Result<(Helper, InAHelper)> {
         self.started_within(plugin, self.starting())
     }
@@ -146,7 +151,7 @@ fn tracks_playing_through(project: &Project, tracks: &[TrackId], start: &HelperS
             held.helpers.push(helper);
             held.through.instruments.push((track, Box::new(instrument)));
         }
-        let chain = held.chain_started(project, StripKey::Track(track), start, starting)?;
+        let chain = held.chain_started(project, StripKey::Track(track), &start.with_the_built_ins(), starting)?;
         if !chain.is_empty() {
             held.through.effects.push((track, chain));
         }
@@ -159,12 +164,12 @@ pub fn playing_the_mix_through(project: &Project, start: &HelperStart) -> io::Re
     let starting = start.starting();
     let mut held = tracks_playing_through(project, &tracks, start, starting)?;
     for bus in project.buses() {
-        let chain = held.chain_started(project, StripKey::Bus(bus.id), start, starting)?;
+        let chain = held.chain_started(project, StripKey::Bus(bus.id), &start.with_the_built_ins(), starting)?;
         if !chain.is_empty() {
             held.through.bus_effects.push((BusId(bus.id.0), chain));
         }
     }
-    held.through.master_effects = held.chain_started(project, StripKey::Master, start, starting)?;
+    held.through.master_effects = held.chain_started(project, StripKey::Master, &start.with_the_built_ins(), starting)?;
     Ok(held)
 }
 
@@ -172,6 +177,7 @@ impl HeldWhileRendering {
     fn keep(&mut self, held_by: HeldBy) {
         match held_by {
             HeldBy::AHelper(helper) => self.helpers.push(helper),
+            HeldBy::InProcess => {}
         }
     }
 

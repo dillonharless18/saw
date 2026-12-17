@@ -8,6 +8,7 @@ use crate::plugin_helper::Starting;
 
 pub enum HeldBy {
     AHelper(Helper),
+    InProcess,
 }
 
 pub struct RunningEffect {

@@ -6,16 +6,23 @@ use saw_core::{NotRunning, EffectKind, PluginAt, PluginFound, PluginRef, Plugins
 use saw_plugin_host::{Found, PluginKind};
 use serde::Serialize;
 
+use crate::built_in_effects::{built_in_effects, with_the_built_ins};
 use crate::view::StripDto;
 
 pub type Find = Arc<dyn Fn() -> Vec<Found> + Send + Sync>;
 
 pub const SCAN_THREAD: &str = "plugin scan";
 
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct PluginScan {
     scanning: bool,
     found: Vec<Found>,
+}
+
+impl Default for PluginScan {
+    fn default() -> Self {
+        PluginScan { scanning: false, found: built_in_effects() }
+    }
 }
 
 impl PluginScan {
@@ -41,7 +48,7 @@ impl PluginScan {
     }
 
     pub(crate) fn ended(&mut self, found: Vec<Found>) {
-        self.found = found;
+        self.found = with_the_built_ins(found);
         self.scanning = false;
     }
 
@@ -179,6 +186,7 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
+    use crate::built_in_effects::SAWS_REVERB;
     use crate::testing::{dls_found as dls, lowpass_found as lowpass, page_json};
 
     const A_WHILE: Duration = Duration::from_secs(5);
@@ -259,6 +267,32 @@ mod tests {
         );
     }
 
+    fn saws_reverb_listed() -> serde_json::Value {
+        serde_json::json!({ "id": SAWS_REVERB, "name": "Reverb", "maker": "SAW", "kind": "Reverb" })
+    }
+
+    #[test]
+    fn saws_reverb_is_listed_under_reverb_by_saw_before_any_scan_and_before_what_each_scan_finds() {
+        let mut scan = PluginScan::default();
+        assert_eq!(page_json(PluginsView::of(&scan, &PluginsNotRunning::default()))["effects"], serde_json::json!([saws_reverb_listed()]));
+
+        scan.ended(vec![lowpass(), dls()]);
+
+        let view = page_json(PluginsView::of(&scan, &PluginsNotRunning::default()));
+        assert_eq!(view["effects"], serde_json::json!([saws_reverb_listed(), { "id": "au:aufx:lpas:appl", "name": "AULowpass", "maker": "Apple", "kind": "EQ" }]));
+        assert_eq!(view["found"], serde_json::json!([{ "id": "au:aumu:dls :appl", "name": "DLSMusicDevice", "maker": "Apple" }]));
+    }
+
+    #[test]
+    fn claude_can_put_saws_reverb_on_a_strip_with_nothing_scanned() {
+        let found = PluginScan::default().for_the_core();
+
+        let asked = found.effect_asked(SAWS_REVERB).expect("SAW's Reverb is always there");
+
+        assert_eq!((asked.name.as_str(), asked.maker.as_str(), asked.kind), ("Reverb", "SAW", Some(EffectKind::Reverb)));
+        assert!(found.in_words().contains("\"Reverb\" by \"SAW\", kind Reverb (id \"saw:reverb\")"), "{}", found.in_words());
+    }
+
     struct Held {
         scan: Arc<Mutex<PluginScan>>,
         let_go: mpsc::Sender<()>,
@@ -293,7 +327,7 @@ mod tests {
         held.ended.recv_timeout(A_WHILE).expect("the scan ends");
         let scan = held.scan.lock().expect("the lock");
         assert!(!scan.is_scanning());
-        assert_eq!(scan.found(), [dls()]);
+        assert_eq!(scan.found(), [built_in_effects(), vec![dls()]].concat());
     }
 
     #[test]

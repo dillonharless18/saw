@@ -213,6 +213,10 @@ impl EffectHelpers {
                     chain.push(effect);
                     Helping::Running { helper, reported }
                 }
+                Ok(RunningEffect { effect, held_by: HeldBy::InProcess }) => {
+                    chain.push(effect);
+                    Helping::InProcess
+                }
                 Err(error) => Helping::NotStarted(NotStarted::of(&error)),
             };
             kept.push(KeptEffect::new(plugin, helping));

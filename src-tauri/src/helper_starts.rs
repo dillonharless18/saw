@@ -41,7 +41,7 @@ impl Wanted {
                 let started = start.started_within(&plugin, starting);
                 Begun::Instrument(track, plugin, started)
             }
-            Wanted::Effects(strip, effects) => Begun::Effects(strip, chain_started(start, &effects, starting)),
+            Wanted::Effects(strip, effects) => Begun::Effects(strip, chain_started(&start.with_the_built_ins(), &effects, starting)),
         }
     }
 }

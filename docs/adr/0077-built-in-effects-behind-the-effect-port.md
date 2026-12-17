@@ -1,0 +1,43 @@
+# 77. Built-in effects behind the effect port
+
+## Context
+
+Mixer tickets 44 to 47. The user wants SAW's own reverb back, "exactly like
+a reverb plugin": in any effect slot, on a track, a bus or the master, and
+saved with the project, after ADR 74 removed the shared reverb. A strip's
+effects are `PluginRef`s, which saving, undo, the picker, Claude's effect
+operations and moving between strips all handle. Until now every effect ran
+in a plugin helper process.
+
+## Decision
+
+- **A built-in effect is a `PluginRef` with a reserved id.** SAW's Reverb is
+  `saw:reverb`. No scan makes a `saw:` id. Its settings are the same `state`
+  bytes a plugin keeps (`[size, mix]`, read by the engine's `ReverbSetting`).
+  So saving, undo, Claude's add, remove, move and switch, and moving between
+  strips need no case for it.
+- **It is listed as if a scan had found it.** The plugin scan always holds
+  the built-ins, ahead of what it finds, before the first scan and through
+  every rescan (`built_in_effects`). The picker, slot labels, notices and
+  Claude's list of effects read that one list, so it shows as "Reverb (SAW)"
+  under Reverb, and Claude can add it, with nothing installed.
+- **Only the starting port tells a built-in from a plugin.** The port
+  `StartsEffects` (mixer 45) has a second adapter, `BuiltInsFirst`, which
+  starts a built-in id in process and hands any other id to the plugin
+  helper. Live play and export both start effects through it. What keeps a
+  started effect running is `HeldBy::InProcess` rather than a helper; a kept
+  in-process effect is never down or missing.
+- **A built-in's new state starts its chain again.** There is no helper to
+  hand the new state to, so the strip's chain is started again with it, as
+  for a plugin that refuses a state. Live control changes are ticket 48's.
+
+## Consequences
+
+- A project using SAW's Reverb opens, plays and exports with no plugin
+  scanned and no plugin helper.
+- A second built-in effect is one more `Found` value and one more arm in
+  `built_in_started`.
+- "No effects found" never shows in the picker, since SAW's Reverb is always
+  there.
+- Its window and its controls for Claude (ticket 48) are not built yet:
+  opening its slot finds no plugin window to show.

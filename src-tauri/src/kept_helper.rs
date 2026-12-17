@@ -70,6 +70,7 @@ pub fn settled_together<'a>(helpers: impl IntoIterator<Item = &'a mut Helper>, b
 pub enum Helping<R> {
     Running { helper: Helper, reported: R },
     NotStarted(NotStarted),
+    InProcess,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -160,7 +161,7 @@ impl<R: Reported> KeptHelper<R> {
     pub fn running(&mut self) -> Option<&mut Helper> {
         match &mut self.helping {
             Helping::Running { helper, .. } => Some(helper),
-            Helping::NotStarted(_) => None,
+            Helping::NotStarted(_) | Helping::InProcess => None,
         }
     }
 
@@ -180,6 +181,7 @@ impl<R: Reported> KeptHelper<R> {
         match &mut self.helping {
             Helping::Running { helper, .. } => helper.has_stopped(),
             Helping::NotStarted(_) => true,
+            Helping::InProcess => false,
         }
     }
 
@@ -224,7 +226,11 @@ impl<R: Reported> KeptHelper<R> {
     }
 
     pub fn restated(&mut self, wanted: &PluginRef, by: Instant) -> Restating {
-        let Helping::Running { helper, reported } = &mut self.helping else { return Restating::NotRunning };
+        let (helper, reported) = match &mut self.helping {
+            Helping::Running { helper, reported } => (helper, reported),
+            Helping::NotStarted(_) => return Restating::NotRunning,
+            Helping::InProcess => return Restating::Refused,
+        };
         let _edits_made_before_the_state_given_back_are_overtaken = helper.edits();
         if !restated::<R>(helper, &wanted.state, by).is_ok_and(|now| now == *reported) {
             return Restating::Refused;
@@ -240,7 +246,7 @@ impl<R: Reported> KeptHelper<R> {
         }
         self.told = true;
         let news = match &self.helping {
-            Helping::Running { .. } => News::Stopped,
+            Helping::Running { .. } | Helping::InProcess => News::Stopped,
             Helping::NotStarted(why) => News::NotStarted(why),
         };
         Some((&self.plugin, news))

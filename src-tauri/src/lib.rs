@@ -47,6 +47,7 @@ mod menus;
 mod meter_hold;
 mod outside_apps;
 mod playback;
+pub mod built_in_effects;
 pub mod effect_helpers;
 pub mod effect_start;
 pub mod for_the_engine;
@@ -85,6 +86,8 @@ mod the_pane_widths;
 mod the_song_map_height;
 #[cfg(test)]
 mod the_toolbar_choice;
+#[cfg(test)]
+mod saws_reverb_heard;
 #[cfg(test)]
 mod the_sound_menus_switch;
 #[cfg(test)]

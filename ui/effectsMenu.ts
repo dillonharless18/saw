@@ -1,6 +1,7 @@
-import { EFFECT_KINDS, type BusView, type EditCommand, type EffectKind, type EffectPlace, type EffectStrip, type FoundEffect, type HandStep, type PluginsView, type ProjectView, type TrackView } from "./bridge";
+import { EFFECT_KINDS, type BusView, type EditCommand, type EffectKind, type EffectStrip, type FoundEffect, type HandStep, type PluginsView, type ProjectView, type TrackView } from "./bridge";
 import { busStrip } from "./busActions";
-import { RESCAN_PLUGINS, pluginLabel, pluginStateFrom, type PluginState } from "./soundMenu";
+import { pluginStateAt, sameStrip, type PluginState } from "./pluginsNotRunning";
+import { RESCAN_PLUGINS, pluginLabel } from "./soundMenu";
 
 export const NO_EFFECT_PICKED = "";
 
@@ -54,23 +55,7 @@ const labelOf = (id: string, plugins: PluginsView) => {
   return found === undefined ? id : pluginLabel(found);
 };
 
-const stripKey = (strip: EffectStrip): string => {
-  if (strip.strip === "track") return `track ${strip.track}`;
-  if (strip.strip === "bus") return `bus ${strip.bus}`;
-  return "master";
-};
-
-const sameStrip = (one: EffectStrip, other: EffectStrip): boolean => stripKey(one) === stripKey(other);
-
-const listsThe = (places: readonly EffectPlace[], strip: EffectStrip, place: number): boolean =>
-  places.some((listed) => sameStrip(listed.of, strip) && listed.effect === place);
-
-export const effectStateOf = (plugins: PluginsView, strip: EffectStrip, place: number): PluginState =>
-  pluginStateFrom({
-    starting: listsThe(plugins.startingEffects, strip, place),
-    missing: listsThe(plugins.missingEffects, strip, place),
-    late: listsThe(plugins.slowEffects, strip, place),
-  });
+export const effectStateOf = (plugins: PluginsView, strip: EffectStrip, place: number): PluginState => pluginStateAt(plugins, strip, place);
 
 const placedEffectsOf = (effects: readonly string[], effectsOn: readonly boolean[], plugins: PluginsView, strip: EffectStrip): PlacedEffect[] =>
   effects.map((id, place) => ({

@@ -88,17 +88,7 @@ fn found_now(state: &AppState) -> Result<Vec<Found>, String> {
 }
 
 fn not_running_now(state: &AppState) -> Result<PluginsNotRunning, String> {
-    let mut plugins = lock(&state.plugins, "plugins")?;
-    Ok(PluginsNotRunning {
-        missing: plugins.missing(),
-        slow_to_start: plugins.slow_to_start(),
-        starting: plugins.starting(),
-        missing_effects: plugins.missing_effects(),
-        slow_effects: plugins.slow_effects(),
-        starting_effects: plugins.starting_effects(),
-        stopped: plugins.stopped(),
-        stopped_effects: plugins.stopped_effects(),
-    })
+    Ok(lock(&state.plugins, "plugins")?.not_running())
 }
 
 fn not_running_followed(state: &AppState) -> Result<PluginsNotRunning, String> {
@@ -326,13 +316,19 @@ fn restarted_named(state: &AppState, track: &str) -> Result<String, String> {
 mod tests {
     use std::path::PathBuf;
 
-    use saw_core::{Command, PluginRef, Project, Session, Sound, TimeSignature};
+    use saw_core::{Command, Down, PluginAt, PluginRef, Project, Session, Sound, TimeSignature};
 
     use super::*;
     use crate::plugin_helpers::PluginHelpers;
     use crate::testing::{app_state_on_an_engine, dls_found as dls, page_json};
 
     const RATE: u32 = 48_000;
+    const NOT_STARTED: &[Down] = &[Down::Late, Down::Missing];
+
+    fn instruments_now(state: &AppState, listed_as: &[Down]) -> Vec<TrackId> {
+        let not_running = not_running_now(state).expect("the locks");
+        not_running.states().filter_map(|(at, down)| (listed_as.contains(&down)).then_some(at)).filter_map(|at| if let PluginAt::Instrument(track) = at { Some(track) } else { None }).collect()
+    }
 
     fn with_no_helper_to_start(state: &AppState) {
         let start = HelperStart { program: PathBuf::from("/no/such/saw-plugin-helper"), sample_rate: RATE, deadline: Deadline::SharedInEachCallback, starts_within: PLUGINS_START_WITHIN };
@@ -363,7 +359,7 @@ mod tests {
         assert_eq!(notices[0].strip, StripKey::Track(track));
         assert!(notices[0].words.contains("“Piano” is missing or could not start"), "{}", notices[0].words);
         assert_eq!(notices_now(&state).expect("the locks"), Vec::new());
-        assert_eq!(page_json(plugins_view(&state).expect("the locks"))["missing"], serde_json::json!([track.0]));
+        assert_eq!(page_json(plugins_view(&state).expect("the locks"))["notRunning"], serde_json::json!([{ "of": { "strip": "track", "track": track.0 }, "state": "missing" }]));
     }
 
     fn piano_with_a_plugin_that_cannot_start() -> (AppState, saw_engine::AudioProcessor) {
@@ -456,7 +452,7 @@ mod tests {
         assert_eq!(notices[0].strip, StripKey::Master);
         assert!(notices[0].words.contains("on Master is missing or could not start"), "{}", notices[0].words);
         assert_eq!(notices_now(&state).expect("the locks"), Vec::new());
-        assert_eq!(page_json(plugins_view(&state).expect("the locks"))["missingEffects"], serde_json::json!([{ "of": { "strip": "master" }, "effect": 0 }]));
+        assert_eq!(page_json(plugins_view(&state).expect("the locks"))["notRunning"], serde_json::json!([{ "of": { "strip": "master" }, "effect": 0, "state": "missing" }]));
     }
 
     #[test]
@@ -475,7 +471,7 @@ mod tests {
         assert_eq!(notices[0].strip, StripKey::Bus(bus));
         assert!(notices[0].words.contains("on “Drums” is missing or could not start"), "{}", notices[0].words);
         assert_eq!(notices_now(&state).expect("the locks"), Vec::new());
-        assert_eq!(page_json(plugins_view(&state).expect("the locks"))["missingEffects"], serde_json::json!([{ "of": { "strip": "bus", "bus": bus.0 }, "effect": 0 }]));
+        assert_eq!(page_json(plugins_view(&state).expect("the locks"))["notRunning"], serde_json::json!([{ "of": { "strip": "bus", "bus": bus.0 }, "effect": 0, "state": "missing" }]));
     }
 
     struct StandIn {
@@ -620,7 +616,7 @@ mod tests {
     }
 
     fn the_track_is_missing_once_given_up_on(state: &AppState, track: TrackId) {
-        assert_eq!(not_running_now(state).expect("the locks").missing, vec![track], "the plugin that never loaded was given up on and the engine told");
+        assert_eq!(instruments_now(state, NOT_STARTED), vec![track], "the plugin that never loaded was given up on and the engine told");
     }
 
     #[test]
@@ -683,7 +679,7 @@ mod tests {
             let (state, _processor) = app_state_on_an_engine(Session::new(project), RATE);
             helpers_starting(&state, stand_in, within);
             restarted(&state, StripKey::Track(track)).expect("the locks");
-            assert_eq!(not_running_now(&state).expect("the locks").missing, vec![track], "the stand-in refuses to start until told to hang");
+            assert_eq!(instruments_now(&state, NOT_STARTED), vec![track], "the stand-in refuses to start until told to hang");
             *state.scan.lock().unwrap() = crate::testing::scan_that_found(vec![dls()]);
             hanging(stand_in);
 
@@ -708,7 +704,7 @@ mod tests {
                 },
             )
             .once_given_up_on(|()| {
-                assert_eq!(not_running_now(&state).expect("the locks").missing, Vec::<TrackId>::new(), "the start given up on was for a plugin no longer wanted");
+                assert_eq!(instruments_now(&state, NOT_STARTED), Vec::<TrackId>::new(), "the start given up on was for a plugin no longer wanted");
             })
         });
     }
@@ -786,7 +782,7 @@ mod tests {
 
     fn stopped_within(state: &AppState, track: TrackId, within: Duration) -> bool {
         let by = std::time::Instant::now() + within;
-        while not_running_now(state).expect("the locks").stopped != vec![track] {
+        while instruments_now(state, &[Down::Stopped]) != vec![track] {
             if std::time::Instant::now() >= by {
                 return false;
             }

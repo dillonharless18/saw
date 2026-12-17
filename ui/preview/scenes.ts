@@ -37,7 +37,7 @@ const BEATS_PER_BAR = BAR / BEAT;
 const SONG_BARS = 8;
 const PREVIEW_KEY = "preview-key";
 const NO_OPENING: Opening = { type: "none" };
-const NO_PLUGINS: PluginsView = { scanning: false, found: [], effects: [], missing: [], missingEffects: [], slowEffects: [], startingEffects: [], slowToStart: [], starting: [] };
+const NO_PLUGINS: PluginsView = { scanning: false, found: [], effects: [], notRunning: [] };
 
 type Played = [pitch: number, beat: number, beats: number, velocity?: number];
 
@@ -310,7 +310,7 @@ const sceneOf = (name: string, project: ProjectView, rest: Partial<Omit<Scene, "
 const LOWPASS = { id: "au:aufx:lpas:appl", name: "AULowpass", maker: "Apple", kind: "Filter" } as const;
 const DELAY = { id: "au:aufx:dely:appl", name: "AUDelay", maker: "Apple", kind: "Delay" } as const;
 const NOT_INSTALLED = "au:aufx:Vrb1:Acme";
-const EFFECTS_FOUND: PluginsView = { ...NO_PLUGINS, effects: [LOWPASS, DELAY], missingEffects: [{ of: { strip: "track", track: KEYS }, effect: 2 }] };
+const EFFECTS_FOUND: PluginsView = { ...NO_PLUGINS, effects: [LOWPASS, DELAY], notRunning: [{ of: { strip: "track", track: KEYS }, effect: 2, state: "missing" }] };
 const MATRIX_REVERB = { id: "au:aufx:mrev:appl", name: "AUMatrixReverb", maker: "Apple", kind: "Reverb" } as const;
 const REVERB_FOUND: PluginsView = { ...NO_PLUGINS, effects: [LOWPASS, DELAY, MATRIX_REVERB] };
 const REVERB_ASKED = "Put some reverb on the keys.";
@@ -321,10 +321,10 @@ const settingUpReverb = (id: string, input: object): ToolCall => ({
   input: { operation: "add_bus", track: "", name: "", sound: "none", amount: 0, setting: "none", points: [], plugin: "", sound_settings: "", controls: "", ...input },
 });
 const MASTER_THROUGH_EFFECTS = { masterEffects: [LOWPASS.id, DELAY.id, NOT_INSTALLED], masterEffectsOn: [true, false, true] };
-const MASTER_EFFECTS_FOUND: PluginsView = { ...EFFECTS_FOUND, missingEffects: [...EFFECTS_FOUND.missingEffects, { of: { strip: "master" }, effect: 2 }] };
+const MASTER_EFFECTS_FOUND: PluginsView = { ...EFFECTS_FOUND, notRunning: [...EFFECTS_FOUND.notRunning, { of: { strip: "master" }, effect: 2, state: "missing" }] };
 const INSTRUMENT = { id: "au:aumu:dls :appl", name: "DLSMusicDevice", maker: "Apple" };
 const INSTRUMENT_NOT_INSTALLED = "au:aumu:Smpl:Acme";
-const INSTRUMENTS_FOUND: PluginsView = { ...NO_PLUGINS, found: [INSTRUMENT], missing: [PAD_TRACK] };
+const INSTRUMENTS_FOUND: PluginsView = { ...NO_PLUGINS, found: [INSTRUMENT], notRunning: [{ of: { strip: "track", track: PAD_TRACK }, state: "missing" }] };
 const PLAYING_PLUGINS: TrackView[] = SONG_TRACKS.map((shown) =>
   shown.id === KEYS ? { ...shown, plugin: INSTRUMENT.id, pluginSound: "80's Sci-Fi Movie" } : shown.id === PAD_TRACK ? { ...shown, plugin: INSTRUMENT_NOT_INSTALLED } : shown,
 );

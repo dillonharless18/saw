@@ -1,7 +1,8 @@
 import type { EffectStrip, PluginsView } from "./bridge";
 import { NO_EFFECT_PICKED, effectChoiceOf, effectGroups, effectsLine, type EffectChain, type EffectChoice, type PlacedEffect } from "./effectsMenu";
 import { choiceGivingKeysBack, clickGivingKeysBack } from "./givingKeysBack";
-import { ANSWER_ITS_WINDOW, NOT_RUNNING_SPOKEN, RESCAN_PLUGINS, type NotRunning } from "./soundMenu";
+import type { NotRunning } from "./pluginsNotRunning";
+import { ANSWER_ITS_WINDOW, NOT_RUNNING_SPOKEN, RESCAN_PLUGINS } from "./soundMenu";
 
 export interface EffectActions {
   onEffect(of: EffectStrip, choice: EffectChoice): void;

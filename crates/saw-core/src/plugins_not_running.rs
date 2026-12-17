@@ -23,19 +23,45 @@ struct Said {
     words: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Down {
+    Starting,
+    Late,
+    Missing,
+    Stopped,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PluginAt {
+    Instrument(TrackId),
+    Effect(StripKey, usize),
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PluginsNotRunning {
-    pub missing: Vec<TrackId>,
-    pub slow_to_start: Vec<TrackId>,
-    pub starting: Vec<TrackId>,
-    pub missing_effects: Vec<(StripKey, usize)>,
-    pub slow_effects: Vec<(StripKey, usize)>,
-    pub starting_effects: Vec<(StripKey, usize)>,
-    pub stopped: Vec<TrackId>,
-    pub stopped_effects: Vec<(StripKey, usize)>,
+    down: Vec<(PluginAt, Down)>,
+}
+
+impl FromIterator<(PluginAt, Down)> for PluginsNotRunning {
+    fn from_iter<T: IntoIterator<Item = (PluginAt, Down)>>(down: T) -> Self {
+        PluginsNotRunning { down: down.into_iter().collect() }
+    }
 }
 
 impl PluginsNotRunning {
+    pub fn state_of(&self, at: PluginAt) -> Option<Down> {
+        self.downs_at(at).min()
+    }
+
+    pub fn states(&self) -> impl Iterator<Item = (PluginAt, Down)> + '_ {
+        let first_listed = |(index, (at, _)): &(usize, &(PluginAt, Down))| self.down[..*index].iter().all(|(earlier, _)| earlier != at);
+        self.down.iter().enumerate().filter(first_listed).filter_map(|(_, &(at, _))| Some((at, self.state_of(at)?)))
+    }
+
+    fn downs_at(&self, at: PluginAt) -> impl Iterator<Item = Down> + '_ {
+        self.down.iter().filter(move |(listed, _)| *listed == at).map(|&(_, down)| down)
+    }
+
     pub fn in_words(&self, project: &Project) -> String {
         let lines: String = self.said_of_every_strip(project).map(|said| format!("{}: {}\n", said.called, said.words)).collect();
         if lines.is_empty() { String::new() } else { format!("{CONTEXT_HEADING}{lines}") }
@@ -53,51 +79,46 @@ impl PluginsNotRunning {
 
     fn said_of_every_strip<'a>(&'a self, project: &'a Project) -> impl Iterator<Item = Said> + 'a {
         let instruments = project.tracks().iter().filter_map(|track| {
-            Some(Said { strip: StripKey::Track(track.id), called: quoted_name(&track.name), words: self.instrument_said(track.id)?.to_string() })
+            Some(Said { strip: StripKey::Track(track.id), called: quoted_name(&track.name), words: instrument_said(self.not_started_before_starting(track.id)?).to_string() })
         });
-        let effect = move |&(strip, place): &(StripKey, usize), why: EffectDown| Some(Said { strip, called: strip_called(project, strip)?, words: effect_said(strip, place, why) });
-        let missing = self.missing_effects.iter().filter(|at| !self.starting_effects.contains(at));
-        let missing = missing.filter_map(move |at| effect(at, if self.slow_effects.contains(at) { EffectDown::DidNotStartInTime } else { EffectDown::Missing }));
-        let starting = self.starting_effects.iter().filter_map(move |at| effect(at, EffectDown::Starting));
-        let stopped = self.stopped_effects.iter().filter_map(move |at| effect(at, EffectDown::Stopped));
-        instruments.chain(missing).chain(starting).chain(stopped)
+        let effects = self.down.iter().filter_map(move |&(at, down)| match at {
+            PluginAt::Effect(strip, place) if self.effect_told(at, down) => Some(Said { strip, called: strip_called(project, strip)?, words: effect_said(strip, place, down) }),
+            PluginAt::Effect(..) | PluginAt::Instrument(_) => None,
+        });
+        instruments.chain(effects)
     }
 
-    fn instrument_said(&self, track: TrackId) -> Option<&'static str> {
-        if self.slow_to_start.contains(&track) {
-            Some(DID_NOT_START_IN_TIME)
-        } else if self.missing.contains(&track) {
-            Some(MISSING)
-        } else if self.starting.contains(&track) {
-            Some(STARTING)
-        } else if self.stopped.contains(&track) {
-            Some(STOPPED)
-        } else {
-            None
-        }
+    fn not_started_before_starting(&self, track: TrackId) -> Option<Down> {
+        let at = PluginAt::Instrument(track);
+        self.downs_at(at).find(|down| matches!(down, Down::Late | Down::Missing)).or_else(|| self.state_of(at))
+    }
+
+    fn effect_told(&self, at: PluginAt, down: Down) -> bool {
+        down == Down::Stopped || self.state_of(at) == Some(down)
     }
 }
 
-#[derive(Clone, Copy)]
-enum EffectDown {
-    Missing,
-    DidNotStartInTime,
-    Starting,
-    Stopped,
+fn instrument_said(down: Down) -> &'static str {
+    match down {
+        Down::Late => DID_NOT_START_IN_TIME,
+        Down::Missing => MISSING,
+        Down::Starting => STARTING,
+        Down::Stopped => STOPPED,
+    }
 }
 
-fn effect_said(strip: StripKey, place: usize, why: EffectDown) -> String {
+fn effect_said(strip: StripKey, place: usize, down: Down) -> String {
     let (silent, plays) = match strip {
         StripKey::Track(_) => ("the track is silent", "the track plays"),
         StripKey::Bus(_) => ("the bus is silent", "the bus plays"),
         StripKey::Master => ("nothing is heard", "everything plays"),
     };
     let effect = place + 1;
-    match why {
-        EffectDown::Missing => format!("its effect {effect} is missing or could not start, so {plays} without it"),
-        EffectDown::DidNotStartInTime => format!("its effect {effect} did not start in time, so {plays} without it; {EFFECTS_WINDOW_MAY_WAIT}"),
-        EffectDown::Starting => format!("its effect {effect} is still starting, so {plays} without it until it has"),
-        EffectDown::Stopped => format!("its effect {effect} stopped, so {silent}"),
+    match down {
+        Down::Missing => format!("its effect {effect} is missing or could not start, so {plays} without it"),
+        Down::Late => format!("its effect {effect} did not start in time, so {plays} without it; {EFFECTS_WINDOW_MAY_WAIT}"),
+        Down::Starting => format!("its effect {effect} is still starting, so {plays} without it until it has"),
+        Down::Stopped => format!("its effect {effect} stopped, so {silent}"),
     }
 }
 

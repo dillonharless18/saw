@@ -210,12 +210,7 @@ describe("a bus strip's effects", () => {
     scanning: false,
     found: [],
     effects: [LOWPASS],
-    missing: [],
-    missingEffects: [{ of: { strip: "bus", bus: VERB }, effect: 0 }],
-    slowEffects: [],
-    startingEffects: [],
-    slowToStart: [],
-    starting: [],
+    notRunning: [{ of: { strip: "bus", bus: VERB }, effect: 0, state: "missing" }],
   };
 
   it("says when an effect is missing on that bus alone, not on another bus through the same effect", async () => {

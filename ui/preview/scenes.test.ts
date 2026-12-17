@@ -53,14 +53,14 @@ describe("the preview's scenes", () => {
     const keys = scene.project.tracks.find((t) => t.name === "Keys")!;
     const pad = scene.project.tracks.find((t) => t.name === "Pad")!;
     expect(scene.plugins.found.map((plugin) => plugin.id)).toEqual([keys.plugin]);
-    expect(scene.plugins.missing).toEqual([pad.id]);
+    expect(scene.plugins.notRunning).toEqual([{ of: { strip: "track", track: pad.id }, state: "missing" }]);
   });
 
   it("gives Keys three effects in effects, the last missing, and finds the first two", () => {
     const scene = sceneNamed("effects")!;
     expect(scene.project.tracks.find((t) => t.name === "Keys")?.effects).toHaveLength(3);
     expect(scene.plugins.effects).toHaveLength(2);
-    expect(scene.plugins.missingEffects).toHaveLength(1);
+    expect(scene.plugins.notRunning).toHaveLength(1);
   });
 
   it("opens meters with Drums clipping, three more tracks heard and muted Vox Hook left silent", () => {

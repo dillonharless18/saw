@@ -1,4 +1,5 @@
 import { isAudioTrack, type FoundPlugin, type HandStep, type PluginsView, type Sound, type SoundView, type TrackView } from "./bridge";
+import { pluginStateAt, type NotRunning, type PluginState } from "./pluginsNotRunning";
 
 export const RESCAN_PLUGINS = "rescan plugins";
 const PLUGIN = "plugin:";
@@ -49,26 +50,10 @@ export const showsChange = (line: SoundLine) => line === "pluginName" || line ==
 
 export const isAnotherChoice = (track: Pick<TrackView, "sound" | "plugin">, value: string) => value !== valueOf(track);
 
-export type PluginState = "running" | "starting" | "late" | "missing";
-
-export interface ListedAs {
-  starting: boolean;
-  missing: boolean;
-  late: boolean;
-}
-
-export function pluginStateFrom({ starting, missing, late }: ListedAs): PluginState {
-  if (starting) return "starting";
-  if (!missing) return "running";
-  return late ? "late" : "missing";
-}
-
 export function pluginStateOf(track: Pick<TrackView, "id" | "plugin">, plugins: PluginsView): PluginState {
   if (track.plugin === null) return "running";
-  return pluginStateFrom({ starting: plugins.starting.includes(track.id), missing: plugins.missing.includes(track.id), late: plugins.slowToStart.includes(track.id) });
+  return pluginStateAt(plugins, { strip: "track", track: track.id });
 }
-
-export type NotRunning = Exclude<PluginState, "running">;
 
 export const NOT_RUNNING_WORD: Record<NotRunning, string> = { starting: "starting…", late: "didn't start", missing: "missing" };
 

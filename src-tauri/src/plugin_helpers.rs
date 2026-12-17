@@ -2,7 +2,7 @@ use std::io;
 use std::path::PathBuf;
 use std::time::Instant;
 
-use saw_core::{Command, ControlsChanged, PluginPlace, PluginRef, Project, Session, StripKey, StripRunning, Track, TrackId};
+use saw_core::{Command, ControlsChanged, Down, PluginAt, PluginPlace, PluginRef, PluginsNotRunning, Project, Session, StripKey, StripRunning, Track, TrackId};
 use saw_engine::{BusId, Effect, Instrument, NoteEvent, PlayingThrough, Stereo};
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Deadline, Found, Parameter, Pressed, Reply, Request, Setting};
@@ -461,6 +461,23 @@ impl PluginHelpers {
         self.effects.starting(chains)
     }
 
+    pub fn not_running(&mut self) -> PluginsNotRunning {
+        let (missing, late, starting) = (self.missing(), self.slow_to_start(), self.starting());
+        let (missing_effects, late_effects, starting_effects) = (self.missing_effects(), self.slow_effects(), self.starting_effects());
+        let (stopped, stopped_effects) = (self.stopped(), self.stopped_effects());
+        let instrument = |track: TrackId| PluginAt::Instrument(track);
+        let effect = |(strip, place): (StripKey, usize)| PluginAt::Effect(strip, place);
+        let instruments_not_started = missing.into_iter().map(|track| (instrument(track), not_started_as(late.contains(&track))));
+        let effects_not_started = missing_effects.into_iter().map(|at| (effect(at), not_started_as(late_effects.contains(&at))));
+        instruments_not_started
+            .chain(starting.into_iter().map(|track| (instrument(track), Down::Starting)))
+            .chain(stopped.into_iter().map(|track| (instrument(track), Down::Stopped)))
+            .chain(effects_not_started)
+            .chain(starting_effects.into_iter().map(|at| (effect(at), Down::Starting)))
+            .chain(stopped_effects.into_iter().map(|at| (effect(at), Down::Stopped)))
+            .collect()
+    }
+
     pub fn start_found(&mut self, project: &Project, found: &[Found], engine: &mut impl PlaysPlugins) {
         let starts = self.planned_found(project, found);
         self.handed_over(project, starts.started(), engine);
@@ -487,6 +504,10 @@ impl PluginHelpers {
         notices.extend(self.effects.newly_stopped(project, found));
         notices
     }
+}
+
+fn not_started_as(took_too_long: bool) -> Down {
+    if took_too_long { Down::Late } else { Down::Missing }
 }
 
 #[cfg(test)]

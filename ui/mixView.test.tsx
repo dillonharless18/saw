@@ -14,7 +14,7 @@ afterEach(cleanup);
 
 const LOWPASS = { id: "au:aufx:lpas:appl", name: "AULowpass", maker: "Apple", kind: "Filter" } as const;
 const DELAY = { id: "au:aufx:dely:appl", name: "AUDelay", maker: "Apple", kind: "Delay" } as const;
-const found: PluginsView = { scanning: false, found: [], effects: [LOWPASS, DELAY], missing: [], missingEffects: [], slowEffects: [], startingEffects: [], slowToStart: [], starting: [] };
+const found: PluginsView = { scanning: false, found: [], effects: [LOWPASS, DELAY], notRunning: [] };
 
 const twoTracks: ProjectView = {
   ...project,
@@ -204,7 +204,7 @@ describe("an effect's slot in its strip", () => {
 
   it("says when the effect is missing, and can still take it off", async () => {
     const app = await renderApp();
-    act(() => app.bridge.changePlugins({ ...found, missingEffects: [{ of: { strip: "track", track: 1 }, effect: 0 }] }));
+    act(() => app.bridge.changePlugins({ ...found, notRunning: [{ of: { strip: "track", track: 1 }, effect: 0, state: "missing" }] }));
     await inMix(app);
     const synth = within(strip("Synth"));
 
@@ -216,14 +216,14 @@ describe("an effect's slot in its strip", () => {
 
   it("says when the effect is still starting or took too long, and offers Restart in the slot for the late one", async () => {
     const app = await renderApp();
-    const synthEffect = [{ of: { strip: "track", track: 1 }, effect: 0 }] as const;
-    act(() => app.bridge.changePlugins({ ...found, startingEffects: [...synthEffect] }));
+    const synthEffect = { of: { strip: "track", track: 1 }, effect: 0 } as const;
+    act(() => app.bridge.changePlugins({ ...found, notRunning: [{ ...synthEffect, state: "starting" }] }));
     await inMix(app);
     const synth = within(strip("Synth"));
     const starting = await waitFor(() => synth.getByRole("status", { name: "Synth: effect 1, AULowpass (Apple), starting" }));
     expect(starting.textContent).toContain("Starting…");
 
-    act(() => app.bridge.changePlugins({ ...found, missingEffects: [...synthEffect], slowEffects: [...synthEffect] }));
+    act(() => app.bridge.changePlugins({ ...found, notRunning: [{ ...synthEffect, state: "late" }] }));
     const late = await waitFor(() => synth.getByRole("status", { name: "Synth: effect 1, AULowpass (Apple), did not start" }));
     expect(late.textContent).toContain("Didn't start");
     await app.user.click(synth.getByRole("button", { name: "Synth: restart effect 1, AULowpass (Apple)" }));
@@ -371,7 +371,7 @@ describe("the Master strip's effect slots", () => {
 
   it("says when a master effect is missing, and can still take it off", async () => {
     const app = await renderApp(withMasterEffects);
-    act(() => app.bridge.changePlugins({ ...found, missingEffects: [{ of: { strip: "master" }, effect: 1 }] }));
+    act(() => app.bridge.changePlugins({ ...found, notRunning: [{ of: { strip: "master" }, effect: 1, state: "missing" }] }));
     await inMix(app);
 
     await waitFor(() => master().getByRole("status", { name: "Master: effect 2, AUDelay (Apple), missing" }));
@@ -382,7 +382,7 @@ describe("the Master strip's effect slots", () => {
 
   it("offers Restart in a missing master effect's slot, which restarts the Master's effects", async () => {
     const app = await renderApp(withMasterEffects);
-    act(() => app.bridge.changePlugins({ ...found, missingEffects: [{ of: { strip: "master" }, effect: 1 }] }));
+    act(() => app.bridge.changePlugins({ ...found, notRunning: [{ of: { strip: "master" }, effect: 1, state: "missing" }] }));
     await inMix(app);
 
     await app.user.click(await waitFor(() => master().getByRole("button", { name: "Master: restart effect 2, AUDelay (Apple)" })));

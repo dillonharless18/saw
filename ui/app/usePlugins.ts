@@ -4,7 +4,7 @@ import type { Bridge, PluginStopped, PluginsView, ProjectView, TrackId } from ".
 import { messageOf } from "../errors";
 import type { SetNotice } from "./setNotice";
 
-const NO_PLUGINS_YET: PluginsView = { scanning: true, found: [], effects: [], missing: [], missingEffects: [], slowEffects: [], startingEffects: [], slowToStart: [], starting: [] };
+const NO_PLUGINS_YET: PluginsView = { scanning: true, found: [], effects: [], notRunning: [] };
 
 export interface PluginsShell {
   readonly bridge: Bridge;

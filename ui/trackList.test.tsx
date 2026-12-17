@@ -51,7 +51,7 @@ function renderList(props: Partial<TrackListProps> = {}) {
     masterLevel: [],
     proposed: [],
     sounds: SOUNDS,
-    plugins: { scanning: false, found: [], effects: [], missing: [], missingEffects: [], slowEffects: [], startingEffects: [], slowToStart: [], starting: [] },
+    plugins: { scanning: false, found: [], effects: [], notRunning: [] },
     master: { volume: MASTER_AT_REST, onVolume: async () => {}, onDragStart: () => {}, onDragEnd: () => {} },
     masterEffects: { chain: { name: "Master", effects: [] }, actions: { onEffect: () => {}, onOpen: () => {}, onRemove: () => {}, onSwitch: () => {}, onRestart: () => {} } },
     sliders: { onPan: async () => {}, onDragStart: () => {}, onDragEnd: () => {} },
@@ -476,7 +476,7 @@ describe("a track that plays a plugin, with the sound menus showing", () => {
 });
 
 const DLS = { id: "au:aumu:dls :appl", name: "DLSMusicDevice", maker: "Apple" };
-const DLS_FOUND = { scanning: false, found: [DLS], effects: [], missing: [], missingEffects: [], slowEffects: [], startingEffects: [], slowToStart: [], starting: [] };
+const DLS_FOUND = { scanning: false, found: [DLS], effects: [], notRunning: [] };
 const optionLines = (menu: HTMLElement) => [...menu.querySelectorAll("option")].filter((option) => !option.hidden).map((option) => option.textContent);
 
 describe("a track that plays a plugin, picked by its name", () => {
@@ -533,7 +533,7 @@ describe("a track that plays a plugin, picked by its name", () => {
   });
 
   it("shows a missing plugin by its name as missing, with no button to open it, and Change beside it", () => {
-    renderList({ ...withAPlugin, plugins: { ...DLS_FOUND, missing: [SYNTH] } });
+    renderList({ ...withAPlugin, plugins: { ...DLS_FOUND, notRunning: [{ of: { strip: "track", track: SYNTH }, state: "missing" }] } });
 
     const missing = screen.getByRole("status", { name: "Synth: plugin DLSMusicDevice missing" });
     expect(missing.textContent).toBe("DLSMusicDevice (missing)");
@@ -553,7 +553,7 @@ describe("a track that plays a plugin, picked by its name", () => {
   });
 
   it("names the sound of a missing plugin too, from what the track keeps", () => {
-    renderList({ ...withAPlugin, plugins: { ...DLS_FOUND, missing: [SYNTH] }, tracks: [track(SYNTH, "Synth", { plugin: DLS.id, pluginSound: "Warm Pad" })] });
+    renderList({ ...withAPlugin, plugins: { ...DLS_FOUND, notRunning: [{ of: { strip: "track", track: SYNTH }, state: "missing" }] }, tracks: [track(SYNTH, "Synth", { plugin: DLS.id, pluginSound: "Warm Pad" })] });
 
     const missing = screen.getByRole("status", { name: "Synth: plugin DLSMusicDevice, on the sound Warm Pad missing" });
     expect(missing.textContent).toBe("DLSMusicDevice · Warm Pad (missing)");

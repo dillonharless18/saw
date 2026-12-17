@@ -2,7 +2,7 @@ use std::io;
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use saw_core::{EffectKind, PluginFound, PluginRef, PluginsFound, PluginsNotRunning, StripKey, TrackId};
+use saw_core::{Down, EffectKind, PluginAt, PluginFound, PluginRef, PluginsFound, PluginsNotRunning, StripKey, TrackId};
 use saw_plugin_host::{Found, PluginKind};
 use serde::Serialize;
 
@@ -126,42 +126,49 @@ pub struct PluginsView {
     scanning: bool,
     found: Vec<FoundView>,
     effects: Vec<EffectView>,
-    missing: Vec<u32>,
-    slow_to_start: Vec<u32>,
-    starting: Vec<u32>,
-    missing_effects: Vec<EffectPlaceView>,
-    slow_effects: Vec<EffectPlaceView>,
-    starting_effects: Vec<EffectPlaceView>,
+    not_running: Vec<NotRunningView>,
+}
+
+#[derive(Serialize, Clone, Copy, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+enum NotRunningState {
+    Starting,
+    Late,
+    Missing,
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
-pub struct EffectPlaceView {
+pub struct NotRunningView {
     of: StripDto,
-    effect: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    effect: Option<usize>,
+    state: NotRunningState,
 }
 
-fn placed(effects: &[(StripKey, usize)]) -> Vec<EffectPlaceView> {
-    effects.iter().map(|(strip, effect)| EffectPlaceView { of: StripDto::of(*strip), effect: *effect }).collect()
-}
-
-fn numbered(tracks: &[TrackId]) -> Vec<u32> {
-    tracks.iter().map(|track| track.0).collect()
+impl NotRunningView {
+    fn of(at: PluginAt, down: Down) -> Option<NotRunningView> {
+        let state = match down {
+            Down::Starting => NotRunningState::Starting,
+            Down::Late => NotRunningState::Late,
+            Down::Missing => NotRunningState::Missing,
+            Down::Stopped => return None,
+        };
+        let (of, effect) = match at {
+            PluginAt::Instrument(track) => (StripKey::Track(track), None),
+            PluginAt::Effect(strip, place) => (strip, Some(place)),
+        };
+        Some(NotRunningView { of: StripDto::of(of), effect, state })
+    }
 }
 
 impl PluginsView {
     pub fn of(scan: &PluginScan, not_running: &PluginsNotRunning) -> PluginsView {
-        let PluginsNotRunning { missing, slow_to_start, starting, missing_effects, slow_effects, starting_effects, .. } = not_running;
         PluginsView {
             scanning: scan.is_scanning(),
             found: scan.of_kind(PluginKind::Instrument).map(FoundView::from).collect(),
             effects: scan.of_kind(PluginKind::Effect).map(EffectView::from).collect(),
-            missing: numbered(missing),
-            slow_to_start: numbered(slow_to_start),
-            starting: numbered(starting),
-            missing_effects: placed(missing_effects),
-            slow_effects: placed(slow_effects),
-            starting_effects: placed(starting_effects),
+            not_running: not_running.states().filter_map(|(at, down)| NotRunningView::of(at, down)).collect(),
         }
     }
 }
@@ -199,24 +206,36 @@ mod tests {
     }
 
     #[test]
-    fn the_page_is_told_whether_a_scan_runs_what_it_found_each_effects_kind_which_tracks_start_their_plugin_or_took_too_long_and_which_tracks_buses_and_master_miss_start_or_were_late_to_start_a_plugin_or_an_effect() {
+    fn the_page_is_told_whether_a_scan_runs_what_it_found_each_effects_kind_and_each_plugin_or_effect_that_starts_was_late_or_is_missing_but_not_those_that_stopped() {
         let scan = PluginScan { scanning: true, found: vec![lowpass(), dls()] };
         assert_eq!(
-            page_json(PluginsView::of(&scan, &PluginsNotRunning { missing: vec![TrackId(3), TrackId(5)], slow_to_start: vec![TrackId(5)], starting: vec![TrackId(4)], missing_effects: vec![(StripKey::Track(TrackId(2)), 1), (StripKey::Master, 0), (StripKey::Bus(saw_core::BusId(9)), 2)], slow_effects: vec![(StripKey::Master, 0)], starting_effects: vec![(StripKey::Track(TrackId(2)), 0)], ..PluginsNotRunning::default() })),
+            page_json(PluginsView::of(
+                &scan,
+                &PluginsNotRunning::from_iter([
+                    (PluginAt::Instrument(TrackId(3)), Down::Missing),
+                    (PluginAt::Instrument(TrackId(5)), Down::Late),
+                    (PluginAt::Instrument(TrackId(4)), Down::Starting),
+                    (PluginAt::Instrument(TrackId(3)), Down::Starting),
+                    (PluginAt::Instrument(TrackId(6)), Down::Stopped),
+                    (PluginAt::Effect(StripKey::Track(TrackId(2)), 1), Down::Missing),
+                    (PluginAt::Effect(StripKey::Master, 0), Down::Late),
+                    (PluginAt::Effect(StripKey::Bus(saw_core::BusId(9)), 2), Down::Missing),
+                    (PluginAt::Effect(StripKey::Track(TrackId(2)), 0), Down::Starting),
+                ])
+            )),
             serde_json::json!({
                 "scanning": true,
                 "found": [{ "id": "au:aumu:dls :appl", "name": "DLSMusicDevice", "maker": "Apple" }],
                 "effects": [{ "id": "au:aufx:lpas:appl", "name": "AULowpass", "maker": "Apple", "kind": "EQ" }],
-                "missing": [3, 5],
-                "slowToStart": [5],
-                "starting": [4],
-                "missingEffects": [
-                    { "of": { "strip": "track", "track": 2 }, "effect": 1 },
-                    { "of": { "strip": "master" }, "effect": 0 },
-                    { "of": { "strip": "bus", "bus": 9 }, "effect": 2 },
+                "notRunning": [
+                    { "of": { "strip": "track", "track": 3 }, "state": "starting" },
+                    { "of": { "strip": "track", "track": 5 }, "state": "late" },
+                    { "of": { "strip": "track", "track": 4 }, "state": "starting" },
+                    { "of": { "strip": "track", "track": 2 }, "effect": 1, "state": "missing" },
+                    { "of": { "strip": "master" }, "effect": 0, "state": "late" },
+                    { "of": { "strip": "bus", "bus": 9 }, "effect": 2, "state": "missing" },
+                    { "of": { "strip": "track", "track": 2 }, "effect": 0, "state": "starting" },
                 ],
-                "slowEffects": [{ "of": { "strip": "master" }, "effect": 0 }],
-                "startingEffects": [{ "of": { "strip": "track", "track": 2 }, "effect": 0 }],
             })
         );
     }

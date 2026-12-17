@@ -1,6 +1,7 @@
 import type { PluginsView, TrackId, TrackView } from "./bridge";
 import { clickGivingKeysBack } from "./givingKeysBack";
-import { ANSWER_ITS_WINDOW, NOT_RUNNING_SPOKEN, NOT_RUNNING_WORD, pluginAndSound, pluginAndSoundSpoken, pluginName, pluginStateOf, type NotRunning } from "./soundMenu";
+import { ANSWER_ITS_WINDOW, NOT_RUNNING_SPOKEN, NOT_RUNNING_WORD, pluginAndSound, pluginAndSoundSpoken, pluginName, pluginStateOf } from "./soundMenu";
+import type { NotRunning } from "./pluginsNotRunning";
 
 interface TrackPluginProps {
   track: TrackView;

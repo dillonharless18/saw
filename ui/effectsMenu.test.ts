@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import type { FoundEffect, PluginsView } from "./bridge";
 import { busChainOf, effectGroups, effectStateOf, masterChainOf, trackChainOf } from "./effectsMenu";
-import type { PluginState } from "./soundMenu";
+import type { NotRunning, PluginState } from "./pluginsNotRunning";
 
 const effect = (name: string, kind: string) => ({ id: `au:aufx:${name}:ACME`, name, maker: "ACME", kind }) as FoundEffect;
-const plugins = (...effects: FoundEffect[]): PluginsView => ({ scanning: false, found: [], effects, missing: [], missingEffects: [], slowEffects: [], startingEffects: [], slowToStart: [], starting: [] });
+const plugins = (...effects: FoundEffect[]): PluginsView => ({ scanning: false, found: [], effects, notRunning: [] });
 const shown = (view: PluginsView) => effectGroups(view).map((group) => [group.kind, group.effects.map((each) => each.label)]);
 
 describe("the effects menu's groups", () => {
@@ -35,9 +35,9 @@ describe("a chain's missing effects", () => {
   const chained = { effects: ["a", "b"], effectsOn: [true, true] };
   const missingOnBus7AndTrack7: PluginsView = {
     ...plugins(),
-    missingEffects: [
-      { of: { strip: "bus", bus: 7 }, effect: 1 },
-      { of: { strip: "track", track: 7 }, effect: 0 },
+    notRunning: [
+      { of: { strip: "bus", bus: 7 }, effect: 1, state: "missing" },
+      { of: { strip: "track", track: 7 }, effect: 0, state: "missing" },
     ],
   };
   const missingPlaces = (effects: { place: number; state: PluginState }[]) => effects.filter((each) => each.state === "missing").map((each) => each.place);
@@ -52,15 +52,15 @@ describe("a chain's missing effects", () => {
 
 describe("which state an effect is in", () => {
   const keys = { strip: "track", track: 7 } as const;
-  const at = (effect: number) => ({ of: keys, effect });
+  const at = (effect: number, state: NotRunning) => ({ of: keys, effect, state });
   const cases: { name: string; view: Partial<PluginsView>; state: PluginState }[] = [
     { name: "running when nothing names it", view: {}, state: "running" },
-    { name: "missing when it could not start", view: { missingEffects: [at(0)] }, state: "missing" },
-    { name: "late when its start took too long", view: { missingEffects: [at(0)], slowEffects: [at(0)] }, state: "late" },
-    { name: "starting while SAW waits for it", view: { startingEffects: [at(0)] }, state: "starting" },
-    { name: "starting while a restart of a late one runs", view: { missingEffects: [at(0)], slowEffects: [at(0)], startingEffects: [at(0)] }, state: "starting" },
-    { name: "running when another place is starting", view: { startingEffects: [at(1)] }, state: "running" },
-    { name: "running when the same place on another kind of strip is late", view: { missingEffects: [{ of: { strip: "bus", bus: 7 }, effect: 0 }], slowEffects: [{ of: { strip: "bus", bus: 7 }, effect: 0 }] }, state: "running" },
+    { name: "missing when it could not start", view: { notRunning: [at(0, "missing")] }, state: "missing" },
+    { name: "late when its start took too long", view: { notRunning: [at(0, "late")] }, state: "late" },
+    { name: "starting while SAW waits for it", view: { notRunning: [at(0, "starting")] }, state: "starting" },
+    { name: "running when another place is starting", view: { notRunning: [at(1, "starting")] }, state: "running" },
+    { name: "running when the same place on another kind of strip is late", view: { notRunning: [{ of: { strip: "bus", bus: 7 }, effect: 0, state: "late" }] }, state: "running" },
+    { name: "running when only the track's instrument is late", view: { notRunning: [{ of: keys, state: "late" }] }, state: "running" },
   ];
 
   it.each(cases)("is $name", ({ view, state }) => {

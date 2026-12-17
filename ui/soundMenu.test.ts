@@ -5,7 +5,7 @@ import { RESCAN_PLUGINS, choiceOf, pluginOptions, pluginStateOf, pluginsLine, pl
 
 const DLS = { id: "au:aumu:dls :appl", name: "DLSMusicDevice", maker: "Apple" };
 const CHOIR = "au:aumu:choi:none";
-const found: PluginsView = { scanning: false, found: [DLS], effects: [], missing: [], missingEffects: [], slowEffects: [], startingEffects: [], slowToStart: [], starting: [] };
+const found: PluginsView = { scanning: false, found: [DLS], effects: [], notRunning: [] };
 
 describe("the sound menu", () => {
   it("holds a track's plugin when it has one, and its built-in sound when not", () => {
@@ -24,23 +24,25 @@ describe("the sound menu", () => {
   });
 
   it("marks a track's own plugin as starting, or as not started in time, in place of missing", () => {
-    expect(pluginOptions({ id: 1, plugin: DLS.id }, { ...found, missing: [1], slowToStart: [1] })).toEqual([{ id: DLS.id, label: "DLSMusicDevice (Apple) (didn't start)" }]);
-    expect(pluginOptions({ id: 1, plugin: CHOIR }, { ...found, missing: [1], starting: [1] }).at(-1)).toEqual({ id: CHOIR, label: `${CHOIR} (starting…)` });
+    expect(pluginOptions({ id: 1, plugin: DLS.id }, { ...found, notRunning: [{ of: { strip: "track", track: 1 }, state: "late" }] })).toEqual([{ id: DLS.id, label: "DLSMusicDevice (Apple) (didn't start)" }]);
+    expect(pluginOptions({ id: 1, plugin: CHOIR }, { ...found, notRunning: [{ of: { strip: "track", track: 1 }, state: "starting" }] }).at(-1)).toEqual({ id: CHOIR, label: `${CHOIR} (starting…)` });
   });
 
-  it("tells a track's plugin running, starting, late or missing, starting first", () => {
+  it("tells a track's plugin running, starting, late or missing, as listed for the track itself", () => {
     const track = { id: 1, plugin: CHOIR };
     expect(pluginStateOf(track, found)).toBe("running");
-    expect(pluginStateOf({ id: 1, plugin: null }, { ...found, missing: [1] })).toBe("running");
-    expect(pluginStateOf(track, { ...found, missing: [1] })).toBe("missing");
-    expect(pluginStateOf(track, { ...found, missing: [1], slowToStart: [1] })).toBe("late");
-    expect(pluginStateOf(track, { ...found, missing: [1], slowToStart: [1], starting: [1] })).toBe("starting");
+    expect(pluginStateOf({ id: 1, plugin: null }, { ...found, notRunning: [{ of: { strip: "track", track: 1 }, state: "missing" }] })).toBe("running");
+    expect(pluginStateOf(track, { ...found, notRunning: [{ of: { strip: "track", track: 1 }, state: "missing" }] })).toBe("missing");
+    expect(pluginStateOf(track, { ...found, notRunning: [{ of: { strip: "track", track: 1 }, state: "late" }] })).toBe("late");
+    expect(pluginStateOf(track, { ...found, notRunning: [{ of: { strip: "track", track: 1 }, state: "starting" }] })).toBe("starting");
+    expect(pluginStateOf(track, { ...found, notRunning: [{ of: { strip: "track", track: 1 }, effect: 0, state: "missing" }] })).toBe("running");
+    expect(pluginStateOf(track, { ...found, notRunning: [{ of: { strip: "track", track: 2 }, state: "missing" }] })).toBe("running");
   });
 
   it("lists a track's own plugin even when the scan did not find it, marked missing once it fails to load", () => {
     expect(pluginOptions({ id: 1, plugin: CHOIR }, found).at(-1)).toEqual({ id: CHOIR, label: CHOIR });
-    expect(pluginOptions({ id: 1, plugin: CHOIR }, { ...found, missing: [1] }).at(-1)).toEqual({ id: CHOIR, label: `${CHOIR} (missing)` });
-    expect(pluginOptions({ id: 1, plugin: DLS.id }, { ...found, missing: [1] })).toEqual([{ id: DLS.id, label: "DLSMusicDevice (Apple) (missing)" }]);
+    expect(pluginOptions({ id: 1, plugin: CHOIR }, { ...found, notRunning: [{ of: { strip: "track", track: 1 }, state: "missing" }] }).at(-1)).toEqual({ id: CHOIR, label: `${CHOIR} (missing)` });
+    expect(pluginOptions({ id: 1, plugin: DLS.id }, { ...found, notRunning: [{ of: { strip: "track", track: 1 }, state: "missing" }] })).toEqual([{ id: DLS.id, label: "DLSMusicDevice (Apple) (missing)" }]);
   });
 
   it("says when a scan is running or found nothing", () => {

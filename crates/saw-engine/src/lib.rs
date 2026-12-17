@@ -68,9 +68,9 @@ mod wav;
 mod when_heard;
 
 #[cfg(test)]
-mod a_seek_as_the_stop_fade_ends;
-#[cfg(test)]
 mod a_plugin_hears_the_controllers;
+#[cfg(test)]
+mod a_seek_as_the_stop_fade_ends;
 #[cfg(test)]
 mod a_track_played_through_an_instrument;
 #[cfg(test)]
@@ -2400,14 +2400,29 @@ mod tests {
         assert_eq!(faded_towards(0.5, 0.5, 0.25), 0.5);
     }
 
+    const PLAYING: bool = true;
+    const STOPPED: bool = false;
+    const JUST_GONE_SILENT: bool = true;
+    const SILENT_A_WHILE: bool = false;
+    const AT_HOME: bool = true;
+    const AWAY: bool = false;
+
     #[test]
-    fn a_silent_stopped_engine_rewinds_home_when_away_from_it_and_starts_afresh_as_the_music_goes_silent_even_at_home() {
-        assert!(rewinds(false, false, false));
-        assert!(rewinds(false, true, true));
-        assert!(rewinds(false, true, false));
-        assert!(!rewinds(false, false, true));
-        assert!(!rewinds(true, true, false));
-        assert!(!rewinds(true, false, false));
+    fn a_silent_stopped_engine_rewinds_when_away_from_home() {
+        assert!(rewinds(STOPPED, SILENT_A_WHILE, AWAY));
+        assert!(!rewinds(STOPPED, SILENT_A_WHILE, AT_HOME));
+    }
+
+    #[test]
+    fn the_music_going_silent_after_stop_starts_afresh_even_at_home() {
+        assert!(rewinds(STOPPED, JUST_GONE_SILENT, AT_HOME));
+        assert!(rewinds(STOPPED, JUST_GONE_SILENT, AWAY));
+    }
+
+    #[test]
+    fn a_playing_engine_never_rewinds() {
+        assert!(!rewinds(PLAYING, JUST_GONE_SILENT, AWAY));
+        assert!(!rewinds(PLAYING, SILENT_A_WHILE, AWAY));
     }
 
     #[test]

@@ -247,12 +247,12 @@ fn too_long_for_a_wav(export: &Export) -> bool {
     !export.stems.is_empty() && most_frames_a_stem_runs(&export.project) > MOST_FRAMES_A_WAV_FILE_HOLDS
 }
 
-struct AudioToRender {
-    regions: Vec<AudioRegion>,
+pub(crate) struct AudioToRender {
+    pub(crate) regions: Vec<AudioRegion>,
     missing: MissingAudio,
 }
 
-fn audio_at_the_render_rate(project: &Project, project_folder: Option<&Path>) -> AudioToRender {
+pub(crate) fn audio_at_the_render_rate(project: &Project, project_folder: Option<&Path>) -> AudioToRender {
     let files = project_folder.map_or_else(|| AudioPool::new(RENDER_SAMPLE_RATE), |project_folder| audio_read_for(project, project_folder, RENDER_SAMPLE_RATE));
     AudioToRender {
         regions: audio_regions(project, RENDER_SAMPLE_RATE, |id| files.buffer(id)),

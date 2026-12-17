@@ -4,7 +4,7 @@ use std::time::SystemTime;
 
 use saw_core::tool_input::{ClipChangeAsked, MixAsked, SettingsAsked, TrackChangeAsked};
 use saw_core::{
-    BarsAndBeats, BarsCopied, BarsCopy, BringBackError, BroughtBack, ClipChange, ClipId, KeyChange, MixDone, NoteRef, NotesCopy, NotesWrite, Picked, PickedAudio, PluginsFound, Proposal, Session, SettingsChange, Track, TrackChangeError, TrackId, Transform,
+    BarsAndBeats, BarsCopied, BarsCopy, BringBackError, BroughtBack, ClipChange, ClipId, KeyChange, MixDone, NoteRef, NotesCopy, NotesWrite, Part, Picked, PickedAudio, PluginsFound, Proposal, Session, SettingsChange, Track, TrackChangeError, TrackId, Transform,
     TransformTarget, Variation, WordsLeft, open_proposal_set_aside_in_words, quoted_name,
 };
 use serde::{Deserialize, Serialize};
@@ -681,15 +681,15 @@ fn with_other_tracks(written: &Variation, tracks: &[Track]) -> String {
     }
 }
 
+fn part_written_on<'a>(written: &'a Variation, tracks: &[Track], track: &str) -> Option<&'a Part> {
+    written.parts.iter().find(|part| track_name(tracks, part.track) == track)
+}
+
 fn write_summary(proposal: Option<&Proposal>, tracks: &[Track], write: &NotesWriteDto) -> Result<String, String> {
     let proposal = proposal.ok_or("the write left no proposal open")?;
     let written = variation_written(proposal, write.variation_label());
     let what_the_user_has = what_the_user_has(written, proposal.variations.len());
-    let part = written
-        .parts
-        .iter()
-        .find(|part| track_name(tracks, part.track) == write.track)
-        .ok_or("the write left no part for its track")?;
+    let part = part_written_on(written, tracks, &write.track).ok_or("the write left no part for its track")?;
     let with_others = with_other_tracks(written, tracks);
     Ok(format!(
         "Proposed on the track {}: {} note(s) in place of the {} that start there now.{with_others} \

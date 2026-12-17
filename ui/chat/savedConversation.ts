@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { Bridge, ChatSaved, ChatSummary, LyricsCard, SavedChatEntry } from "../bridge";
 import { messageOf } from "../errors";
+import { CHAT_ON_REOPEN_AS_BUILT, type ChatOnReopen } from "../model/chatOnReopen";
 import { savedEntry, whenToWrite, type AcceptedProposal, type Entry, type WhenToWrite } from "./entries";
 import { isWaitingForFirstSave } from "./waitingForFirstSave";
 import { MOST_PICTURE_DATA_KEPT, newestPicturesWithin } from "./pictures";
@@ -35,6 +36,7 @@ export interface SavedConversationInputs {
 export interface SavedConversation {
   earlier: SavedChatEntry[] | null;
   summary: ChatSummary | null;
+  onReopen: ChatOnReopen;
   earlierOnScreen: boolean;
   storageError: string | null;
   conversationLength: number;
@@ -72,6 +74,7 @@ export function useSavedConversation({
   const [earlier, setEarlier] = useState<SavedChatEntry[] | null>(null);
   const [lyrics, setLyrics] = useState<LyricsCard[]>([]);
   const [summary, setSummary] = useState<ChatSummary | null>(null);
+  const [onReopen, setOnReopen] = useState<ChatOnReopen>(CHAT_ON_REOPEN_AS_BUILT);
   const [storageError, setStorageError] = useState<string | null>(null);
   const lastSent = useRef<string | null>(null);
   const keptNow = useRef(keptKey);
@@ -81,9 +84,11 @@ export function useSavedConversation({
 
   useEffect(function loadTheSavedConversation() {
     let current = true;
-    Promise.all([bridge.loadChat(), bridge.loadLyrics(), bridge.loadChatSummary()])
-      .then(([saved, savedLyrics, savedSummary]) => {
+    const choice = bridge.chatOnReopen().catch(() => CHAT_ON_REOPEN_AS_BUILT);
+    Promise.all([bridge.loadChat(), bridge.loadLyrics(), bridge.loadChatSummary(), choice])
+      .then(([saved, savedLyrics, savedSummary, chosen]) => {
         if (!current) return;
+        setOnReopen(chosen);
         lastSent.current = sentTextOf(saved, savedLyrics, savedSummary);
         keptLastSent.current = keptNow.current;
         setEarlier(saved);
@@ -180,6 +185,7 @@ export function useSavedConversation({
   return {
     earlier,
     summary,
+    onReopen,
     earlierOnScreen,
     storageError,
     conversationLength: conversation.length,

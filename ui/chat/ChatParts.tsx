@@ -2,6 +2,7 @@ import type { KeyboardEvent, ReactNode, RefObject } from "react";
 
 import { DICTATION_KEY_NAME } from "../appKeys";
 import { stepsSummary } from "./stepList";
+import type { WhatClaudeHas } from "./restoredHistory";
 import { carriesFiles, carriesText } from "./fileDrops";
 
 interface ChatHeaderProps {
@@ -257,10 +258,16 @@ export function EmptyHint() {
   );
 }
 
-export function EarlierDivider({ summarised }: { summarised: boolean }) {
+const WHAT_CLAUDE_HAS_WORDS: Record<WhatClaudeHas, string> = {
+  all: "Earlier session · Claude has this conversation",
+  recentAndSummary: "Earlier session · Claude has the recent part and a summary of the rest",
+  none: "Earlier session · Claude starts fresh from here",
+};
+
+export function EarlierDivider({ claudeHas }: { claudeHas: WhatClaudeHas }) {
   return (
     <div role="separator" aria-label="Earlier session" className="chat-divider">
-      {summarised ? "Earlier session · Claude has the recent part and a summary of the rest" : "Earlier session · Claude has this conversation"}
+      {WHAT_CLAUDE_HAS_WORDS[claudeHas]}
     </div>
   );
 }

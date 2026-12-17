@@ -25,6 +25,7 @@ import { callsThrough, useLatest } from "../useLatest";
 import { notesIn } from "../selection";
 import { messageOf } from "../errors";
 import { wordsOf, wordsSummary } from "../model/lyrics";
+import type { ChatOnReopen } from "../model/chatOnReopen";
 import type { Checked } from "../model/toolRequests";
 import { ask, createInbox, userMessageOf, whenStopped, type ChatEvent, type Inbox } from "../model/chat";
 import type { ModelMessage, ModelProvider, Picture, UserMessage } from "../model/provider";
@@ -86,7 +87,7 @@ import { useLyricsCards } from "./useLyricsCards";
 import { draftKey, draftPlaceholder, keepsEnterOutOfTheBox, type DraftKeyAction } from "./draftKeys";
 import { canClear, showsEmptyHint, type PanelState } from "./panelRules";
 import { questionContext } from "./questionContext";
-import { comesBackSummarised, restoredHistory, restoring } from "./restoredHistory";
+import { fallsBackToSummary, restoredHistory, restoring, TOO_LONG_TO_READ_WHOLE, whatClaudeHas } from "./restoredHistory";
 import { summaryOf } from "./summariseEarlier";
 import { CARRY_ON, failureSaid, outcomeSaid, type Said } from "./replyOutcome";
 import { withSteps } from "./stepList";
@@ -235,7 +236,7 @@ export function ChatPanel({
   const nextId = useRef(1);
   const listRef = useRef<HTMLDivElement>(null);
 
-  const { earlier, summary, earlierOnScreen, storageError, conversationLength, whenLoaded, save, forget, keepSummary, lyrics, changeLyrics } = useSavedConversation({
+  const { earlier, summary, onReopen, earlierOnScreen, storageError, conversationLength, whenLoaded, save, forget, keepSummary, lyrics, changeLyrics } = useSavedConversation({
     bridge,
     entries,
     accepted,
@@ -244,11 +245,12 @@ export function ChatPanel({
     musicUnsaved,
     onWaitingForFirstSave,
   });
-  const earlierNow = useRef({ earlier, summary });
-  earlierNow.current = { earlier, summary };
+  const earlierNow = useRef({ earlier, summary, onReopen });
+  earlierNow.current = { earlier, summary, onReopen };
   const restoredOnce = useRef(false);
+  const saidTooLongToReadWhole = useRef(false);
   const carryingEarlier = useRef(false);
-  const earlierSummarised = useMemo(() => comesBackSummarised(earlier ?? [], summary), [earlier, summary]);
+  const claudeHasEarlier = useMemo(() => whatClaudeHas(earlier ?? [], summary, onReopen), [earlier, summary, onReopen]);
   const inFlight = useRef<Reply | null>(null);
   const replySoFar = useRef<Pending>(NOTHING_YET);
   const stop = () => inFlight.current?.stop();
@@ -541,8 +543,8 @@ export function ChatPanel({
 
   async function historyWithTheEarlierConversation(provider: ModelProvider, signal: AbortSignal): Promise<ModelMessage[]> {
     if (restoredOnce.current) return modelHistory.current;
-    const { earlier: saved, summary: kept } = earlierNow.current;
-    const restored = await earlierHistory(provider, saved ?? [], kept, signal);
+    const { earlier: saved, summary: kept, onReopen: choice } = earlierNow.current;
+    const restored = await earlierHistory(provider, saved ?? [], kept, choice, signal);
     if (restored === null) return modelHistory.current;
     restoredOnce.current = true;
     carryingEarlier.current = restored.length > 0;
@@ -550,8 +552,18 @@ export function ChatPanel({
     return modelHistory.current;
   }
 
-  async function earlierHistory(provider: ModelProvider, saved: SavedChatEntry[], kept: ChatSummary | null, signal: AbortSignal): Promise<ModelMessage[] | null> {
-    const plan = restoring(saved, kept);
+  async function earlierHistory(
+    provider: ModelProvider,
+    saved: SavedChatEntry[],
+    kept: ChatSummary | null,
+    choice: ChatOnReopen,
+    signal: AbortSignal,
+  ): Promise<ModelMessage[] | null> {
+    if (fallsBackToSummary(saved, choice) && !saidTooLongToReadWhole.current) {
+      saidTooLongToReadWhole.current = true;
+      add("notice", TOO_LONG_TO_READ_WHOLE);
+    }
+    const plan = restoring(saved, kept, choice);
     if (plan.now === "ready") return plan.history;
     carryingEarlier.current = true;
     try {
@@ -632,7 +644,7 @@ export function ChatPanel({
           </p>
         )}
         <EarlierConversation earlier={earlier} kinds={kindsOfChange} kept={keptFromEarlier} lyrics={lyrics} editing={lyricsEditing} />
-        {earlierOnScreen && <EarlierDivider summarised={earlierSummarised} />}
+        {earlierOnScreen && <EarlierDivider claudeHas={claudeHasEarlier} />}
         {showsEmptyHint(panel) && <EmptyHint />}
         {entries.map((entry) => (
           <CurrentEntry

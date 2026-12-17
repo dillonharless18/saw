@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Brain } from "./model/brain";
+import type { ChatOnReopen } from "./model/chatOnReopen";
 import type { Checklist } from "./model/checklist";
 import type { Picture } from "./model/provider";
 import type { ClickSound } from "./settings/click";
@@ -913,6 +914,8 @@ export interface Bridge {
   onTheme(callback: (theme: Theme) => void): Unsubscribe;
   brain(): Promise<Brain>;
   setBrain(brain: Brain): Promise<void>;
+  chatOnReopen(): Promise<ChatOnReopen>;
+  setChatOnReopen(choice: ChatOnReopen): Promise<void>;
   onOpenSettings(callback: () => void): Unsubscribe;
   onOpenCustomizeToolbar(callback: () => void): Unsubscribe;
   onOpenAbout(callback: () => void): Unsubscribe;
@@ -1208,6 +1211,8 @@ export const tauriBridge: Bridge = {
   onTheme: (callback) => subscribe<Theme>("theme", callback),
   brain: () => invoke<Brain>("brain"),
   setBrain: (brain) => invoke<void>("set_brain", { brain }),
+  chatOnReopen: () => invoke<ChatOnReopen>("chat_on_reopen"),
+  setChatOnReopen: (choice) => invoke<void>("set_chat_on_reopen", { choice }),
   onOpenSettings: (callback) => subscribe("open-settings", () => callback()),
   onOpenCustomizeToolbar: (callback) => subscribe("open-customize-toolbar", () => callback()),
   onOpenAbout: (callback) => subscribe("open-about", () => callback()),

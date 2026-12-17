@@ -112,6 +112,7 @@ import type { TrackMenuChoice, TrackMenuLook } from "../trackMenuBar";
 import { TRACK_COLOURS } from "../trackColours";
 import { THEME_AS_BUILT, type Theme } from "../settings/theme";
 import { BRAIN_AS_BUILT, type Brain } from "../model/brain";
+import { CHAT_ON_REOPEN_AS_BUILT, type ChatOnReopen } from "../model/chatOnReopen";
 import { DEFAULT_PANE_WIDTHS, SONG_MAP_HEIGHT_AS_BUILT, withinLimits, type PaneWidths } from "../paneSizes";
 
 export const REST_VOLUME = 1;
@@ -1710,6 +1711,15 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async setBrain(brain: Brain): Promise<void> {
       if (fake.brainRefusal !== null) throw new Error(fake.brainRefusal);
       fake.keptBrain = brain;
+    },
+    keptChatOnReopen: CHAT_ON_REOPEN_AS_BUILT as ChatOnReopen,
+    chatOnReopenRefusal: null as string | null,
+    async chatOnReopen(): Promise<ChatOnReopen> {
+      return fake.keptChatOnReopen;
+    },
+    async setChatOnReopen(choice: ChatOnReopen): Promise<void> {
+      if (fake.chatOnReopenRefusal !== null) throw new Error(fake.chatOnReopenRefusal);
+      fake.keptChatOnReopen = choice;
     },
     taughtSoundsKept: [] as TaughtView["sounds"],
     taughtSoundsRefused: null as string | null,

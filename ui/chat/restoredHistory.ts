@@ -1,8 +1,10 @@
 import type { ChatSummary, PastProposal, SavedChatEntry, TrackRow } from "../bridge";
 import type { Checklist } from "../model/checklist";
+import type { ChatOnReopen } from "../model/chatOnReopen";
 import type { ModelMessage } from "../model/provider";
 
 export const RESTORED_TOKEN_LIMIT = 24_000;
+export const WHOLE_TOKEN_LIMIT = 100_000;
 export const RECENT_TOKENS = 12_000;
 const CHARACTERS_PER_TOKEN_AT_MOST = 3;
 
@@ -98,13 +100,28 @@ function recentWithin(entries: readonly SavedChatEntry[], tokens: number): numbe
   return from;
 }
 
-export function restoring(saved: readonly SavedChatEntry[], summary: ChatSummary | null): Restoring {
+function summarisedRestoring(saved: readonly SavedChatEntry[], summary: ChatSummary | null): Restoring {
   const { kept, after } = summaryAndAfter(saved, summary);
   if (tokensAbout(restoredText(kept, after)) <= RESTORED_TOKEN_LIMIT) {
     return { now: "ready", history: restoredMessages(kept, after), summarised: kept !== null };
   }
   const recentFrom = Math.max(recentWithin(after, RECENT_TOKENS), 1);
   return { now: "summarise", before: kept, older: after.slice(0, recentFrom), covers: (kept?.covers ?? 0) + recentFrom };
+}
+
+const NOTHING_BACK: Restoring = { now: "ready", history: [], summarised: false };
+
+const tooLongToReadWhole = (saved: readonly SavedChatEntry[]) => tokensAbout(restoredText(null, saved)) > WHOLE_TOKEN_LIMIT;
+
+export const TOO_LONG_TO_READ_WHOLE =
+  "This conversation is too long for Claude to read whole, so Claude has the recent part and a summary of the rest.";
+
+export const fallsBackToSummary = (saved: readonly SavedChatEntry[], choice: ChatOnReopen) => choice === "whole" && tooLongToReadWhole(saved);
+
+export function restoring(saved: readonly SavedChatEntry[], summary: ChatSummary | null, choice: ChatOnReopen): Restoring {
+  if (choice === "nothing") return NOTHING_BACK;
+  if (choice === "whole" && !tooLongToReadWhole(saved)) return { now: "ready", history: restoredMessages(null, saved), summarised: false };
+  return summarisedRestoring(saved, summary);
 }
 
 export const SUMMARY_SYSTEM =
@@ -117,7 +134,10 @@ export function summaryRequestText(before: ChatSummary | null, older: readonly S
   return `<conversation>\n${earlier}${older.map(entryInWords).join("\n\n")}\n</conversation>\n\nSummarise this conversation.`;
 }
 
-export function comesBackSummarised(saved: readonly SavedChatEntry[], summary: ChatSummary | null): boolean {
-  const restored = restoring(saved, summary);
-  return restored.now === "summarise" || restored.summarised;
+export type WhatClaudeHas = "all" | "recentAndSummary" | "none";
+
+export function whatClaudeHas(saved: readonly SavedChatEntry[], summary: ChatSummary | null, choice: ChatOnReopen): WhatClaudeHas {
+  if (choice === "nothing") return "none";
+  const restored = restoring(saved, summary, choice);
+  return restored.now === "summarise" || restored.summarised ? "recentAndSummary" : "all";
 }

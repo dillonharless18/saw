@@ -143,6 +143,7 @@ describe("the keyboard and a screen reader", () => {
     expect(within(window).getByRole("tabpanel", { name: "Claude" })).toBeTruthy();
     const model = await within(window).findByRole("radio", { name: "Opus 5.5" });
     const effort = within(window).getByRole("radio", { name: "Medium" });
+    const onReopen = await within(window).findByRole("radio", { name: "Summary" });
     const box = await checkbox(window, "Undo Claude's Mix Changes");
     const remembering = await checkbox(window, "Remember My Preferences");
 
@@ -150,6 +151,8 @@ describe("the keyboard and a screen reader", () => {
     expect(document.activeElement).toBe(model);
     await user.tab();
     expect(document.activeElement).toBe(effort);
+    await user.tab();
+    expect(document.activeElement).toBe(onReopen);
     await user.tab();
     expect(document.activeElement).toBe(box);
     await user.tab();

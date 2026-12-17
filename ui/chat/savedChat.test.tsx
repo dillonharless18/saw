@@ -13,7 +13,7 @@ import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
 import { asks, callOn, createScriptedProvider, says, spends, stalls, type Script } from "../testing/scriptedProvider";
 import { RESTORED_LABEL } from "./SpentSummary";
-import { RESTORED_TOKEN_LIMIT, SUMMARY_SYSTEM, tokensAbout } from "./restoredHistory";
+import { RESTORED_TOKEN_LIMIT, SUMMARY_SYSTEM, tokensAbout, TOO_LONG_TO_READ_WHOLE, WHOLE_TOKEN_LIMIT } from "./restoredHistory";
 import { answerUnsavedPrompt } from "../testing/unsavedPrompt";
 import { proposalBar } from "../testing/proposalBar";
 
@@ -412,6 +412,75 @@ describe("a saved conversation too long for Claude to get back whole", () => {
     await askClaude(user, "what next?", "Carrying on.");
     expect(provider.requests[1].system).toBe(SUMMARY_SYSTEM);
     expect(sentText(provider.requests[2].messages[0])).toContain(SUMMARY);
+  });
+});
+
+describe("what Claude remembers when a project reopens, as chosen in Settings", () => {
+  it("whole conversation: gives Claude every saved message, none summarised, past the summary's limit and with a summary saved", async () => {
+    const long: SavedChatEntry[] = [
+      { from: "user", text: `Oldest. ${"la ".repeat(RESTORED_TOKEN_LIMIT * 3)}` },
+      { from: "claude", text: "Older." },
+      { from: "user", text: "Recent." },
+    ];
+    const { provider, user } = await renderApp([says("Carrying on.")], (bridge) => {
+      inSong(bridge);
+      bridge.chats[SONG] = long;
+      bridge.summariesIn[SONG] = { text: "A summary saved before.", covers: 2 };
+      bridge.keptChatOnReopen = "whole";
+    });
+    await screen.findByText("Recent.");
+    expect(divider()!.textContent).toBe("Earlier session · Claude has this conversation");
+    await askClaude(user, "what next?", "Carrying on.");
+
+    expect(provider.requests).toHaveLength(1);
+    const restored = sentText(provider.requests[0].messages[0]);
+    for (const said of ["User: Oldest.", "You: Older.", "User: Recent."]) expect(restored).toContain(said);
+    expect(restored).not.toContain("A summary saved before.");
+  });
+
+  it("nothing: gives Claude none of the earlier messages, and the divider says Claude starts fresh", async () => {
+    const { provider, user } = await renderApp([says("Fresh.")], (bridge) => {
+      withEarlier(bridge);
+      bridge.keptChatOnReopen = "nothing";
+    });
+    await screen.findByText("Two takes for you.");
+    expect(divider()!.textContent).toBe("Earlier session · Claude starts fresh from here");
+    await askClaude(user, "and now?", "Fresh.");
+
+    const sent = JSON.stringify(provider.requests[0].messages);
+    expect(sent).not.toContain("make it busier");
+    expect(sent).not.toContain("earlier_conversation");
+    expect(provider.requests[0].messages).toHaveLength(1);
+  });
+
+  it("whole conversation, on a chat too long for Claude to read at once: falls back to a summary and says so once", async () => {
+    const tooLong: SavedChatEntry[] = Array.from({ length: 6 }, (_, turn) => ({
+      from: turn % 2 === 0 ? "user" : "claude",
+      text: `Turn ${turn}. ${"la ".repeat(WHOLE_TOKEN_LIMIT / 3)}`,
+    }));
+    const { provider, user } = await renderApp([says("A summary."), says("Carrying on."), says("Still.")], (bridge) => {
+      inSong(bridge);
+      bridge.chats[SONG] = tooLong;
+      bridge.keptChatOnReopen = "whole";
+    });
+    await screen.findByText(/^Turn 0\./);
+    expect(divider()!.textContent).toBe("Earlier session · Claude has the recent part and a summary of the rest");
+    await askClaude(user, "what next?", "Carrying on.");
+
+    expect(provider.requests[0].system).toBe(SUMMARY_SYSTEM);
+    expect(sentText(provider.requests[1].messages[0])).toContain("A summary.");
+    expect(screen.getAllByText(TOO_LONG_TO_READ_WHOLE)).toHaveLength(1);
+    await askClaude(user, "and then?", "Still.");
+    expect(screen.getAllByText(TOO_LONG_TO_READ_WHOLE)).toHaveLength(1);
+  });
+
+  it("is read when the project opens, so a change applies the next time a project opens", async () => {
+    const { bridge, provider, user } = await renderApp([says("Fresh.")], withEarlier);
+    await screen.findByText("Two takes for you.");
+    bridge.keptChatOnReopen = "nothing";
+    await askClaude(user, "and now?", "Fresh.");
+
+    expect(sentText(provider.requests[0].messages[0])).toContain("make it busier");
   });
 });
 

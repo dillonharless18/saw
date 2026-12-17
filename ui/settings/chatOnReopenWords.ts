@@ -1,5 +1,5 @@
 import type { ChatOnReopen } from "../model/chatOnReopen";
-import type { ChoiceWords } from "./brainWords";
+import type { ChoiceWords } from "./ChoiceGroup";
 
 export const CHAT_ON_REOPEN_LEGEND = "When a Project Reopens";
 
@@ -10,7 +10,7 @@ export const CHAT_ON_REOPEN_WORDS: Record<ChatOnReopen, ChoiceWords> = {
   },
   summary: {
     label: "Summary",
-    line: "A short chat comes back whole; a long one as a summary of the older part and the recent turns in full.",
+    line: "A short chat comes back whole; a long one as the recent turns in full and a summary of the rest, so Claude keeps only the gist of the older part.",
   },
   nothing: {
     label: "Nothing",
@@ -18,4 +18,4 @@ export const CHAT_ON_REOPEN_WORDS: Record<ChatOnReopen, ChoiceWords> = {
   },
 };
 
-export const CHAT_ON_REOPEN_HINT = "What Claude is given of a project's earlier chat. A change is heard the next time a project opens.";
+export const CHAT_ON_REOPEN_HINT = "What Claude is given of a project's earlier chat. A change applies the next time a project opens.";

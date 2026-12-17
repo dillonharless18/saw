@@ -43,7 +43,7 @@ describe("Claude: what it remembers when a project reopens", () => {
     const { window } = await openClaudePane();
 
     expect(lineOf(await radio(window, "Whole conversation"))).toContain("more on every message");
-    expect(lineOf(await radio(window, "Summary"))).toContain("summary");
+    expect(lineOf(await radio(window, "Summary"))).toContain("only the gist of the older part");
     expect(lineOf(await radio(window, "Nothing"))).toContain("forgets");
     const group = await within(window).findByRole("group", { name: GROUP });
     expect(document.getElementById(group.getAttribute("aria-describedby") ?? "")?.textContent).toContain("next time a project opens");

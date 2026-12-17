@@ -1,11 +1,7 @@
 import type { ClaudeModel } from "../model/brain";
 import { CLAUDE_HAIKU_5_5, CLAUDE_OPUS_5_5, CLAUDE_SONNET_5_5 } from "../model/claudeModels";
 import type { Effort } from "../model/providerProfile";
-
-export interface ChoiceWords {
-  label: string;
-  line: string;
-}
+import type { ChoiceWords } from "./ChoiceGroup";
 
 export const MODEL_WORDS: Record<ClaudeModel, ChoiceWords> = {
   [CLAUDE_OPUS_5_5]: { label: "Opus 5.5", line: "Writes and arranges with the most care, and costs the most." },

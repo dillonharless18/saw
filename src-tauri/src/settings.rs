@@ -59,7 +59,7 @@ impl Default for AppSettings {
             layouts: Vec::new(),
             arrangement: Arrangement::Write,
             brain: Brain::default(),
-            chat_on_reopen: ChatOnReopen::Summary,
+            chat_on_reopen: ChatOnReopen::default(),
         }
     }
 }

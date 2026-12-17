@@ -120,7 +120,7 @@ export const fallsBackToSummary = (saved: readonly SavedChatEntry[], choice: Cha
 
 export function restoring(saved: readonly SavedChatEntry[], summary: ChatSummary | null, choice: ChatOnReopen): Restoring {
   if (choice === "nothing") return NOTHING_BACK;
-  if (choice === "whole" && !tooLongToReadWhole(saved)) return { now: "ready", history: restoredMessages(null, saved), summarised: false };
+  if (choice === "whole" && !fallsBackToSummary(saved, choice)) return { now: "ready", history: restoredMessages(null, saved), summarised: false };
   return summarisedRestoring(saved, summary);
 }
 

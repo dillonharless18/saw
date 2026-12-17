@@ -475,12 +475,21 @@ describe("what Claude remembers when a project reopens, as chosen in Settings", 
   });
 
   it("is read when the project opens, so a change applies the next time a project opens", async () => {
-    const { bridge, provider, user } = await renderApp([says("Fresh.")], withEarlier);
+    const { bridge, provider, user } = await renderApp([says("Remembered."), says("Fresh.")], withEarlier);
     await screen.findByText("Two takes for you.");
     bridge.keptChatOnReopen = "nothing";
-    await askClaude(user, "and now?", "Fresh.");
-
+    await askClaude(user, "and now?", "Remembered.");
     expect(sentText(provider.requests[0].messages[0])).toContain("make it busier");
+
+    bridge.pickedInOpenPanel = { name: "Waltz", project };
+    await user.keyboard("{Meta>}o{/Meta}");
+    await waitFor(() => expect(shownName()).toBe("Waltz"));
+    bridge.pickedInOpenPanel = { name: SONG, project };
+    await user.keyboard("{Meta>}o{/Meta}");
+    await waitFor(() => expect(shownName()).toBe(SONG));
+    await waitFor(() => expect(divider()!.textContent).toBe("Earlier session · Claude starts fresh from here"));
+    await askClaude(user, "and after?", "Fresh.");
+    expect(JSON.stringify(provider.requests[1].messages)).not.toContain("make it busier");
   });
 });
 

@@ -1,6 +1,9 @@
 import { useId } from "react";
 
-import type { ChoiceWords } from "./brainWords";
+export interface ChoiceWords {
+  label: string;
+  line: string;
+}
 
 interface ChoiceGroupProps<T extends string> {
   legend: string;

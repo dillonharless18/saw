@@ -28,7 +28,7 @@ pub const SET_VIEW: &str = "set_view";
 pub const SET_NOTES_BEHIND: &str = "set_notes_behind";
 pub const PLUGIN_CONTROLS: &str = "plugin_controls";
 
-const PLUGIN_CONTROLS_SAYS: &str = "The controls of one plugin on a track that SAW may set, as the plugin names them, each \
+const PLUGIN_CONTROLS_SAYS: &str = "The controls of one plugin on a track, or an effect on a bus, that SAW may set, as the plugin names them, each \
 with its range and unit, its named values or on or off, and where it is now, one per line: for example \"Cutoff: 20 to \
 20000 Hz, now 1200\". Controls that share a name are numbered (\"Frequency 2\"). Slots whose names say nothing of what \
 they do are counted, not listed: a plugin may name a control only once the user assigns it to a slot in its window. \
@@ -230,7 +230,7 @@ fn bar_range() -> Arc<JsonObject> {
 fn plugin_place_fields() -> Arc<JsonObject> {
     listed_fields(PLUGIN_CONTROLS, &["track", "place"], |field| {
         Some(match field {
-            "track" => text("The plugin's track, named as the overview gives it."),
+            "track" => text("The plugin's track, or a bus for its effects, named as the overview gives it."),
             "place" => json!({ "type": "integer", "minimum": 0, "description": "0 for the track's instrument plugin, n for its effect n." }),
             "words" => text("Words to narrow the list to controls named with any of them, or \"\" (or left out) for every control."),
             _ => return None,

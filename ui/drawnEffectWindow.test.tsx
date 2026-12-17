@@ -117,6 +117,17 @@ describe("SAW's Reverb's window", () => {
     expect(reverbWindow()).toBeNull();
   });
 
+  it("follows a change made elsewhere, such as an undo or Claude's", async () => {
+    const app = await renderApp();
+    await opened(app);
+
+    app.bridge.drawnControls.set(`${JSON.stringify(SYNTH)}:1`, sawsReverbControls(75, 60));
+    act(() => app.bridge.editInPlugin({ ...throughSawsReverb, unsaved: true }));
+
+    await waitFor(() => expect(screen.getByRole("slider", { name: "Synth: Reverb: Size" }).getAttribute("aria-valuetext")).toBe("75"));
+    expect(screen.getByRole("slider", { name: "Synth: Reverb: Mix" }).getAttribute("aria-valuetext")).toBe("60%");
+  });
+
   it("closes when SAW's Reverb is no longer in its place", async () => {
     const app = await renderApp();
     await opened(app);

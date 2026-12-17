@@ -2327,7 +2327,11 @@ impl Session {
         if name.trim().is_empty() {
             return Ok(PluginsOn::master(&self.project.master));
         }
-        Ok(PluginsOn::track(self.track_for_change(name)?))
+        match (self.track_for_change(name), self.project.bus_called(name)) {
+            (Ok(track), _) => Ok(PluginsOn::track(track)),
+            (Err(_), Some(bus)) => Ok(PluginsOn::bus(bus)),
+            (Err(unknown), None) => Err(unknown),
+        }
     }
 
     fn plugin_controls_to_set(&self, name: &str, place: u32, said: &str) -> Result<(ControlsToSet, String), TrackChangeError> {

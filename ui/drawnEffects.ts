@@ -18,7 +18,9 @@ function effectsOf(whole: Strips, of: EffectStrip): readonly string[] {
 
 export const effectIdAt = (whole: Strips | null, at: DrawnAt): string | undefined => (whole ? effectsOf(whole, at.of)[at.place] : undefined);
 
-export const isDrawnBySaw = (id: string | undefined): boolean => id === SAWS_REVERB;
+const DRAWN_NAMES: ReadonlyMap<string, string> = new Map([[SAWS_REVERB, "Reverb"]]);
+
+export const isDrawnBySaw = (id: string | undefined): boolean => id !== undefined && DRAWN_NAMES.has(id);
 
 export function stripNameOf(whole: Strips | null, of: EffectStrip): string {
   if (of.strip === "master") return "Master";
@@ -26,6 +28,6 @@ export function stripNameOf(whole: Strips | null, of: EffectStrip): string {
   return whole?.buses.find((bus) => bus.id === of.bus)?.name ?? "";
 }
 
-export const drawnWindowTitle = (whole: Strips | null, at: DrawnAt): string => `${stripNameOf(whole, at.of)}: Reverb`;
+export const drawnWindowTitle = (whole: Strips | null, at: DrawnAt): string => `${stripNameOf(whole, at.of)}: ${DRAWN_NAMES.get(effectIdAt(whole, at) ?? "") ?? ""}`;
 
 export const controlReadout = (control: Pick<EffectControl, "unit">) => (value: number) => `${value}${control.unit}`;

@@ -897,7 +897,7 @@ function pluginControls(fields: Fields, said: string): Checked<ToolRequests["plu
   if (!isTrackOrMaster(track) || !isPlace(place) || !isWordsOrNone(words)) {
     return refusedQuoting(
       said,
-      `INVALID_INPUT: plugin_controls needs track (a track's name, or "" for the master), place (0 for the track's instrument plugin, ` +
+      `INVALID_INPUT: plugin_controls needs track (a track's or a bus's name, or "" for the master), place (0 for the track's instrument plugin, ` +
         `n for its effect n) and words (words to narrow the list, or "" for every control).`,
     );
   }

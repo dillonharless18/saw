@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { Bridge, EffectControl, ProjectView } from "./bridge";
 import type { DrawnEffectSends } from "./DrawnEffectWindow";
@@ -33,6 +33,7 @@ export function useDrawnEffectWindow({ bridge, whole, showSetting }: DrawnEffect
   const [at, setAt] = useState<DrawnAt | null>(null);
   const [controls, setControls] = useState<EffectControl[] | null>(null);
   const stillThere = at !== null && isDrawnBySaw(effectIdAt(whole, at));
+  const dragging = useRef(false);
 
   useEffect(() => {
     if (at !== null && !stillThere) setAt(null);
@@ -43,6 +44,7 @@ export function useDrawnEffectWindow({ bridge, whole, showSetting }: DrawnEffect
       setControls(null);
       return;
     }
+    if (dragging.current) return;
     let current = true;
     bridge.effectControls(at.of, at.place).then(
       (read) => current && setControls(read),
@@ -55,7 +57,6 @@ export function useDrawnEffectWindow({ bridge, whole, showSetting }: DrawnEffect
 
   const atNow = useRef(at);
   atNow.current = at;
-  const dragging = useRef(false);
   const sends = useMemo<DrawnEffectSends>(() => {
     const drag = liveDrag<Move>({
       live: ({ at, control, value }) => showSetting(bridge.dragEffectControl(at.of, at.place, control, value), DRAWN_EFFECT_NOT_CHANGED),
@@ -80,5 +81,6 @@ export function useDrawnEffectWindow({ bridge, whole, showSetting }: DrawnEffect
   }, [bridge, showSetting]);
 
   const shown = at !== null && stillThere && controls !== null ? { title: drawnWindowTitle(whole, at), controls } : null;
-  return { shown, sends, open: setAt, close: () => setAt(null) };
+  const close = useCallback(() => setAt(null), []);
+  return { shown, sends, open: setAt, close };
 }

@@ -2844,7 +2844,8 @@ button.track-plugin-name {
   padding: 1px 6px;
 }
 
-.sound-window {
+.sound-window,
+.drawn-window {
   position: fixed;
   z-index: 5;
   display: flex;
@@ -2858,7 +2859,8 @@ button.track-plugin-name {
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.35);
 }
 
-.sound-window-bar {
+.sound-window-bar,
+.drawn-window-bar {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -2868,7 +2870,8 @@ button.track-plugin-name {
   user-select: none;
 }
 
-.sound-window-title {
+.sound-window-title,
+.drawn-window-title {
   flex: 1;
   min-width: 0;
   margin: 0;
@@ -2879,7 +2882,8 @@ button.track-plugin-name {
   white-space: nowrap;
 }
 
-button.sound-window-close {
+button.sound-window-close,
+button.drawn-window-close {
   min-width: 24px;
   min-height: 24px;
   padding: 0;
@@ -2946,53 +2950,13 @@ button.sound-window-default {
   border-top: 1px solid var(--divider);
 }
 
-.sound-window:focus:not(:focus-visible) {
-  outline: none;
-}
-
-.drawn-window {
-  position: fixed;
-  z-index: 5;
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface-raised);
-  color: var(--text);
-  box-shadow: 0 12px 32px rgb(0 0 0 / 0.35);
-}
-
+.sound-window:focus:not(:focus-visible),
 .drawn-window:focus:not(:focus-visible) {
   outline: none;
 }
 
-.drawn-window-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 6px 6px 12px;
-  border-bottom: 1px solid var(--divider);
-  cursor: grab;
-  user-select: none;
-}
-
-.drawn-window-title {
-  flex: 1;
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  font-size: 13px;
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-button.drawn-window-close {
-  min-width: 24px;
-  min-height: 24px;
-  padding: 0;
-  font-size: 16px;
-  line-height: 1;
+.drawn-window {
+  width: auto;
 }
 
 .drawn-window-knobs {

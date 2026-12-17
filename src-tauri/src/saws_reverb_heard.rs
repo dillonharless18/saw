@@ -215,3 +215,21 @@ fn claude_reads_saws_reverbs_size_and_mix_and_sets_them_as_one_undo_step_with_a_
     session.undo().expect("the change undoes");
     assert_eq!(reverb_on_the_master(&session), Vec::<u8>::new());
 }
+
+#[test]
+fn claude_sets_saws_reverbs_size_and_mix_on_a_bus_by_the_bus_name() {
+    let playing = Playing::opened_with_nothing_scanned_and_no_plugin_helper(with_saws_reverb_on_a_track_a_bus_and_the_master());
+    let found = playing.state.scan.lock().unwrap().found().to_vec();
+    crate::plugin_controls::controls_followed(&playing.state, &found).expect("the controls are followed");
+    let mut session = crate::session_taken_now(&playing.state.session).unwrap();
+    let room = StripKey::Bus(session.project().buses()[0].id);
+
+    let listed = session.plugin_controls(&PluginControlsAsked { track: "Room".to_string(), place: 1, words: String::new() }).expect("the bus's effect is listed");
+    assert!(listed.contains("Size") && listed.contains("Mix"), "{listed}");
+    assert!(session.plugin_controls_in_words().contains("the bus \"Room\""), "{}", session.plugin_controls_in_words());
+
+    let change = TrackChange::SetPluginControls { track: "Room", place: 1, said: "Mix 100" };
+    session.change_track_with(change, |to_set| crate::plugin_controls::controls_set_through(&mut playing.state.plugins.lock().unwrap(), to_set)).expect("Claude's change is taken");
+
+    assert_eq!(session.project().strip(room).expect("the bus").effects[0].state, vec![50, 100]);
+}

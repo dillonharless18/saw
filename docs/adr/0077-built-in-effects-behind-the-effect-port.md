@@ -27,7 +27,8 @@ in a plugin helper process.
   helper. Live play and export both start effects through it. What keeps a
   started effect running is `HeldBy::InProcess` rather than a helper; a kept
   in-process effect is never down or missing.
-- **A built-in's new state starts its chain again.** There is no helper to
+- **A built-in's new state starts its chain again** (superseded by the
+  update below). There is no helper to
   hand the new state to, so the strip's chain is started again with it, as
   for a plugin that refuses a state. Live control changes are ticket 48's.
 
@@ -39,8 +40,8 @@ in a plugin helper process.
   `built_in_started`.
 - "No effects found" never shows in the picker, since SAW's Reverb is always
   there.
-- Its window and its controls for Claude (ticket 48) are not built yet:
-  opening its slot finds no plugin window to show.
+- Its window and its controls for Claude came with ticket 48 (see the
+  update below).
 
 ## Update, mixer 48
 

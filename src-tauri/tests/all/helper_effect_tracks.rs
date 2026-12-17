@@ -184,6 +184,26 @@ fn a_held_note(pitch: u8) -> (Project, TrackId) {
     project_playing(vec![Note::new(pitch, 0, TWO_BARS, LOUD)])
 }
 
+fn with_saws_reverb_at(project: &Project, track: TrackId, state: Vec<u8>) -> Project {
+    let mut session = Session::new(project.clone());
+    session.edit(vec![Command::SetEffect { strip: StripKey::Track(track), place: 1, effect: PluginRef { id: "saw:reverb".to_string(), state } }]).expect("the reverb's settings are taken");
+    session.project().clone()
+}
+
+#[test]
+fn saws_reverb_given_new_settings_starts_nothing_again_not_even_the_plugin_beside_it() {
+    let (plain, track) = a_tune();
+    let effected = opened_with_effects("beside", &plain, track, &[quieter_at(A_QUARTER), plugin("saw:reverb")]);
+    let mut playing = following(&effected);
+    playing.next(BLOCK_FRAMES);
+
+    let Playing { handle, helpers, .. } = &mut playing;
+    let starts = helpers.planned(&with_saws_reverb_at(&effected, track, vec![80, 30]), handle);
+
+    assert!(starts.is_empty(), "nothing is started again");
+    assert_eq!(helpers.newly_stopped(&effected, &[]), Vec::new(), "the plugin beside it still runs");
+}
+
 fn a_tune() -> (Project, TrackId) {
     project_playing(vec![Note::new(A4, 0, BEAT, LOUD), Note::new(C5, BEAT, BEAT, LOUD)])
 }

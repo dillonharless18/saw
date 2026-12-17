@@ -1,4 +1,5 @@
 import type { AiAppsView, BusLevelView, BusView, FileMenuItem, LevelView, MasterSideView, NoteView, PluginsView, ProjectOpening, ProjectView, ProposalPart, ProposedNote, SavedChatEntry, SendView, SetAsideView, TakeHitView, TakeView, TaughtSoundView, TrackView } from "../bridge";
+import { SAWS_REVERB } from "../drawnEffects";
 import type { SettingsPane } from "../settings/settingsPanes";
 import type { TrackHeadPart } from "../trackHeads";
 import { bus, clipOverBars, emptyProject, type FakeHit, NO_AI_APPS, track } from "../testing/fakeBridge";
@@ -341,7 +342,7 @@ const SEND_BUSES: BusView[] = [
   bus(PLATE_BUS, "Plate"),
 ];
 const ALL_SEND_BUSES = SEND_BUSES.map((bus) => bus.id);
-const SAWS_REVERB_FOUND = { id: "saw:reverb", name: "Reverb", maker: "SAW", kind: "Reverb" } as const;
+const SAWS_REVERB_FOUND = { id: SAWS_REVERB, name: "Reverb", maker: "SAW", kind: "Reverb" } as const;
 const ROOM_THROUGH_SAWS_REVERB: BusView[] = SEND_BUSES.map((shown) => (shown.id === ROOM_BUS ? { ...shown, effects: [SAWS_REVERB_FOUND.id], effectsOn: [true] } : shown));
 
 const SENDING_TRACKS: TrackView[] = MIXED_THROUGH_EFFECTS.map((mixed) => {

@@ -4,7 +4,7 @@ use std::fmt;
 use crate::notation::{quoted, quoted_name};
 use crate::tool_input::PluginControlsAsked;
 use crate::strip::MASTER_WORDS;
-use crate::{Command, PluginRef, Project, Strip, StripKey, Track};
+use crate::{Bus, Command, PluginRef, Project, Strip, StripKey, Track};
 
 pub const ON_OR_OFF: &str = "on or off";
 const WORDS_THAT_NAME_NOTHING: [&str; 13] =
@@ -62,6 +62,10 @@ pub(crate) struct PluginsOn<'p> {
 impl<'p> PluginsOn<'p> {
     pub(crate) fn track(track: &'p Track) -> Self {
         PluginsOn { key: StripKey::Track(track.id), words: quoted_name(&track.name), instrument: track.instrument.as_ref(), effects: &track.strip.effects }
+    }
+
+    pub(crate) fn bus(bus: &'p Bus) -> Self {
+        PluginsOn { key: StripKey::Bus(bus.id), words: format!("the bus {}", quoted_name(&bus.name)), instrument: None, effects: &bus.strip.effects }
     }
 
     pub(crate) fn master(strip: &'p Strip) -> Self {
@@ -234,11 +238,13 @@ fn strip_asked<'a>(project: &'a Project, name: &str) -> Result<PluginsOn<'a>, Pl
     if name.trim().is_empty() {
         return Ok(PluginsOn::master(&project.master));
     }
-    let track = project.tracks().iter().find(|track| track.name == name).ok_or_else(|| PluginControlsRefused::UnknownTrack {
+    if let Some(track) = project.tracks().iter().find(|track| track.name == name) {
+        return Ok(PluginsOn::track(track));
+    }
+    project.bus_called(name).map(PluginsOn::bus).ok_or_else(|| PluginControlsRefused::UnknownTrack {
         name: name.to_string(),
         known: project.tracks().iter().map(|track| track.name.clone()).collect(),
-    })?;
-    Ok(PluginsOn::track(track))
+    })
 }
 
 fn plugin_asked<'p>(strip: &PluginsOn<'p>, place: PluginPlace) -> Result<&'p PluginRef, PluginControlsRefused> {
@@ -290,6 +296,7 @@ impl PluginControls {
             .tracks()
             .iter()
             .map(PluginsOn::track)
+            .chain(project.buses().iter().map(PluginsOn::bus))
             .chain([PluginsOn::master(&project.master)])
             .map(|strip| self.counted_lines(&strip))
             .collect();

@@ -127,7 +127,7 @@ export function pluginControlsTool(bridge: Pick<Bridge, "pluginControls" | "tool
       name: "plugin_controls",
       strict: false,
       description:
-        "Read the controls of one plugin on a track, or of an effect on the master, that you could set, as the plugin names them, one per line, each " +
+        "Read the controls of one plugin on a track, or of an effect on a bus or the master, that you could set, as the plugin names them, one per line, each " +
         'with its range and unit, its named values or on or off, and where it is now: for example "Cutoff: 20 to ' +
         '20000 Hz, now 1200". Controls that share a name are numbered ("Frequency 2"). Slots whose names say nothing ' +
         "of what they do are counted, not listed: a plugin may name a control only once the user assigns it to a slot in " +
@@ -136,7 +136,7 @@ export function pluginControlsTool(bridge: Pick<Bridge, "pluginControls" | "tool
       inputSchema: {
         type: "object",
         properties: propertiesOf("plugin_controls", {
-          track: { type: "string", description: 'The plugin\'s track, named exactly as <project_context> lists it, or "" for an effect on the master.' },
+          track: { type: "string", description: 'The plugin\'s track, or a bus for its effects, named exactly as <project_context> lists it, or "" for an effect on the master.' },
           place: { type: "integer", description: "0 for the track's instrument plugin, n for its effect n (the master's effect n, with track \"\"), in the order <project_context> gives them." },
           words: {
             type: "string",
@@ -546,7 +546,7 @@ export function changeTrackTool(
         'fader, as the user adds them on the Master strip; a master effect moves only along the master\'s effects (track and name both ""), never onto a track. ' +
         "set_sound_settings changes the settings of the built-in sound a track plays, as the user can in its sound settings window: " +
         "one or more at once, as one step, or puts them back to the sound's own; it keeps an open proposal open. " +
-        "set_plugin_controls sets controls of a plugin on a track, or of an effect on the master with track \"\", as the user can turn them in the plugin's window: one or more at once, " +
+        "set_plugin_controls sets controls of a plugin on a track, or of an effect on a bus (by its name in track) or on the master with track \"\", as the user can turn them in the plugin's window: one or more at once, " +
         "as one step; the window follows, and it keeps an open proposal open. " +
         "add_bus, rename_bus and delete_bus make, rename and delete a bus, a strip that tracks go to and that goes to Master; route sends " +
         "a track to one bus or to Master. Deleting a bus sends its tracks to Master in the same step. The effect operations take a bus by its name in track too. " +

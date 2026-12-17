@@ -1179,10 +1179,10 @@ impl TimeSignatureDto {
 }
 
 impl EditResult {
-    pub(crate) fn after(session: &Session, outcome: Result<Vec<NoteRef>, CommandError>) -> Result<EditResult, String> {
+    pub(crate) fn answered(outcome: Result<Vec<NoteRef>, CommandError>, project_now: Result<ProjectView, String>) -> Result<EditResult, String> {
         let touched = outcome.map_err(|e| e.to_string())?;
         Ok(EditResult {
-            project: ProjectView::of(session),
+            project: project_now?,
             notes: touched.into_iter().map(Into::into).collect(),
         })
     }

@@ -338,8 +338,15 @@ fn change_with_the_windows_settled(
 }
 
 fn edit_answered(state: &AppState, session: MutexGuard<'_, Session>, outcome: Result<Vec<NoteRef>, CommandError>) -> Result<EditResult, String> {
-    let session = play_session(state, session)?;
-    EditResult::after(&session, outcome)
+    let project_now = played_or_taken_again(state, session).map(|session| ProjectView::of(&session));
+    EditResult::answered(outcome, project_now)
+}
+
+fn played_or_taken_again<'a>(state: &'a AppState, session: MutexGuard<'a, Session>) -> Result<MutexGuard<'a, Session>, String> {
+    play_session(state, session).or_else(|problem| {
+        eprintln!("an edit was made but could not be got ready to play: {problem}");
+        session_taken_now(&state.session)
+    })
 }
 
 #[tauri::command(async)]
@@ -2088,7 +2095,7 @@ mod tests {
     #[test]
     fn an_edit_answers_with_the_project_and_the_notes_it_touched() {
         let session = demo_session();
-        let answer = EditResult::after(&session, Ok(vec![note(1, 2), note(1, 3)])).unwrap();
+        let answer = EditResult::answered(Ok(vec![note(1, 2), note(1, 3)]), Ok(ProjectView::of(&session))).unwrap();
         assert_eq!(page_json(answer.notes), serde_json::json!([{ "clipId": 1, "noteId": 2 }, { "clipId": 1, "noteId": 3 }]));
     }
 
@@ -2096,7 +2103,51 @@ mod tests {
     fn a_refused_edit_answers_with_the_cores_refusal() {
         let mut session = demo_session();
         let refusal = session.edit(vec![Command::RemoveTrack { track: TrackId(99) }]).unwrap_err();
-        assert_eq!(EditResult::after(&session, Err(refusal.clone())).map(|_| ()), Err(refusal.to_string()));
+        assert_eq!(EditResult::answered(Err(refusal.clone()), Ok(ProjectView::of(&session))).map(|_| ()), Err(refusal.to_string()));
+    }
+
+    #[test]
+    fn a_refused_edit_answers_with_its_refusal_even_when_the_project_cannot_be_read_back() {
+        let mut session = demo_session();
+        let refusal = session.edit(vec![Command::RemoveTrack { track: TrackId(99) }]).unwrap_err();
+        assert_eq!(EditResult::answered(Err(refusal.clone()), Err("session lock poisoned".to_string())).map(|_| ()), Err(refusal.to_string()));
+    }
+
+    #[test]
+    fn an_applied_edit_answers_with_the_error_only_when_the_project_cannot_be_read_back() {
+        assert_eq!(EditResult::answered(Ok(vec![]), Err("session lock poisoned".to_string())).map(|_| ()), Err("session lock poisoned".to_string()));
+    }
+
+    fn audio_lock_poisoned(state: &AppState) {
+        let audio = std::sync::Arc::clone(&state.audio);
+        let _ = std::thread::spawn(move || {
+            let _held = audio.lock().unwrap();
+            panic!("poisoning the audio lock");
+        })
+        .join();
+    }
+
+    #[test]
+    fn an_edit_that_cannot_be_got_ready_to_play_still_answers_with_the_changed_project() {
+        let (state, _processor) = crate::testing::app_state_on_an_engine(demo_session(), 44_100);
+        audio_lock_poisoned(&state);
+
+        let answer = change(&state, |session| session.edit(vec![Command::SetTempo { bpm: 90.0 }])).expect("the edit was made");
+
+        assert_eq!(answer.project.tempo_bpm, 90.0);
+        assert_eq!(state.session.lock().unwrap().project().tempo_bpm(), 90.0);
+    }
+
+    #[test]
+    fn a_refused_edit_that_cannot_be_got_ready_to_play_answers_with_its_refusal() {
+        let (state, _processor) = crate::testing::app_state_on_an_engine(demo_session(), 44_100);
+        audio_lock_poisoned(&state);
+
+        let refusal = demo_session().edit(vec![Command::RemoveTrack { track: TrackId(99) }]).unwrap_err();
+
+        let answer = change(&state, |session| session.edit(vec![Command::RemoveTrack { track: TrackId(99) }]));
+
+        assert_eq!(answer.map(|_| ()), Err(refusal.to_string()));
     }
 
     fn hand_step_read(project: &Project, json: &str) -> Result<HandStep, String> {

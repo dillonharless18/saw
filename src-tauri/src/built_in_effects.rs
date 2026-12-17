@@ -41,7 +41,8 @@ fn built_in_started(plugin: &PluginRef, sample_rate: u32) -> Option<(Box<dyn Eff
 }
 
 pub fn as_added(id: String) -> PluginRef {
-    PluginRef { id, state: Vec::new() }
+    let state = if id == SAWS_REVERB { ReverbSetting::AS_ADDED.state().to_vec() } else { Vec::new() };
+    PluginRef { id, state }
 }
 
 fn hundredths_control(id: u32, name: &str, unit: &str, fraction: f32) -> Parameter {
@@ -95,7 +96,7 @@ mod tests {
 
     use saw_core::PluginRef;
 
-    use super::{BuiltInsFirst, MIX, SIZE, built_in_controls, built_in_with};
+    use super::{BuiltInsFirst, MIX, SAWS_REVERB, SIZE, as_added, built_in_controls, built_in_with};
     use crate::effect_start::{HeldBy, StartsEffects};
     use crate::testing::{saws_reverb, with_no_plugin_helper};
 
@@ -135,6 +136,17 @@ mod tests {
         assert_eq!(values_of(&reverb_at(vec![30, 70])), vec![(SIZE, "Size".to_string(), 30.0, String::new()), (MIX, "Mix".to_string(), 70.0, "%".to_string())]);
         let size = &built_in_controls(&saws_reverb()).expect("listed")[0];
         assert_eq!((size.least, size.most, size.writable, size.value), (0.0, 100.0, true, 50.0));
+    }
+
+    #[test]
+    fn a_new_saws_reverb_starts_at_size_50_and_mix_40_and_a_new_plugin_with_no_state() {
+        assert_eq!(values_of(&as_added(SAWS_REVERB.to_string())), vec![(SIZE, "Size".to_string(), 50.0, String::new()), (MIX, "Mix".to_string(), 40.0, "%".to_string())]);
+        assert_eq!(as_added("fake:quieter".to_string()), PluginRef { id: "fake:quieter".to_string(), state: Vec::new() });
+    }
+
+    #[test]
+    fn saws_reverb_saved_before_it_had_state_bytes_reads_as_size_50_and_mix_50() {
+        assert_eq!(values_of(&saws_reverb()).into_iter().map(|(_, _, value, _)| value).collect::<Vec<_>>(), vec![50.0, 50.0]);
     }
 
     #[test]

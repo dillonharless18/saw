@@ -81,7 +81,7 @@ mod tests {
 
         assert_eq!(controls, json!([
             { "id": SIZE, "name": "Size", "unit": "", "least": 0.0, "most": 100.0, "value": 50.0, "rest": 50.0 },
-            { "id": MIX, "name": "Mix", "unit": "%", "least": 0.0, "most": 100.0, "value": 50.0, "rest": 50.0 },
+            { "id": MIX, "name": "Mix", "unit": "%", "least": 0.0, "most": 100.0, "value": 50.0, "rest": 40.0 },
         ]));
     }
 

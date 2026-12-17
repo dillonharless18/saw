@@ -102,7 +102,7 @@ describe("SAW's Reverb's window", () => {
       fireEvent.mouseDown(mix, { button: 0, altKey: true, clientY: 300 });
     });
 
-    await waitFor(() => expect(app.bridge.dragEffectControlCalls).toEqual([[SYNTH, 1, 1, 50]]));
+    await waitFor(() => expect(app.bridge.dragEffectControlCalls).toEqual([[SYNTH, 1, 1, 40]]));
   });
 
   it("closes from its × and with Escape", async () => {

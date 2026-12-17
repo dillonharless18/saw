@@ -1355,6 +1355,14 @@ mod tests {
     }
 
     #[test]
+    fn saws_reverb_picked_on_the_page_starts_at_size_50_and_mix_40() {
+        assert_eq!(
+            edit(r#"{"type":"addEffect","of":{"strip":"master"},"pluginId":"saw:reverb"}"#),
+            Ok(Command::AddEffect { strip: saw_core::StripKey::Master, effect: saw_core::PluginRef { id: "saw:reverb".to_string(), state: vec![50, 40] } })
+        );
+    }
+
+    #[test]
     fn a_track_is_given_the_effect_the_page_picks_with_no_state_yet_or_loses_the_effect_in_the_place_the_page_names() {
         assert_eq!(
             edit(r#"{"type":"addEffect","of":{"strip":"track","track":1},"pluginId":"au:aufx:lpas:appl"}"#),

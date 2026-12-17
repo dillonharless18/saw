@@ -1240,7 +1240,7 @@ const drawnAt = (of: EffectStrip, place: number) => `${JSON.stringify(of)}:${pla
 export function sawsReverbControls(size: number, mix: number): EffectControl[] {
   return [
     { id: 0, name: "Size", unit: "", least: 0, most: 100, value: size, rest: 50 },
-    { id: 1, name: "Mix", unit: "%", least: 0, most: 100, value: mix, rest: 50 },
+    { id: 1, name: "Mix", unit: "%", least: 0, most: 100, value: mix, rest: 40 },
   ];
 }
 
@@ -1965,7 +1965,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     },
     drawnControls: new Map<string, EffectControl[]>(),
     async effectControls(of: EffectStrip, place: number): Promise<EffectControl[]> {
-      return fake.drawnControls.get(drawnAt(of, place)) ?? sawsReverbControls(50, 50);
+      return fake.drawnControls.get(drawnAt(of, place)) ?? sawsReverbControls(50, 40);
     },
     dragEffectControlCalls: [] as [EffectStrip, number, number, number][],
     async dragEffectControl(of: EffectStrip, place: number, control: number, value: number): Promise<ProjectView> {

@@ -218,6 +218,18 @@ fn claude_adds_a_found_effect_at_the_end_of_a_track_as_one_step_with_a_card_keep
 }
 
 #[test]
+fn an_effect_claude_adds_starts_with_the_state_its_finding_gives() {
+    let mut band = a_synth_drums_and_vocals();
+    let mut scan = the_scan();
+    scan.effects.iter_mut().filter(|found| found.id == ECHO).for_each(|found| found.starts_with = vec![50, 40]);
+
+    band.session.change_track(TrackChange::AddEffect { track: "Synth", effect: ECHO, found: &scan }).unwrap();
+
+    let synth = band.session.project().tracks().iter().find(|t| t.id == band.synth).unwrap();
+    assert_eq!(synth.strip.effects, vec![PluginRef { id: ECHO.to_string(), state: vec![50, 40] }]);
+}
+
+#[test]
 fn claude_adds_the_same_effect_twice_and_effects_on_an_audio_or_drum_track() {
     let mut band = a_synth_drums_and_vocals();
     let scan = the_scan();

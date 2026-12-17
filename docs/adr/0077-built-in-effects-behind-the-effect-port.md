@@ -58,3 +58,14 @@ in a plugin helper process.
 - **SAW draws its window in the page**, a small floating window like the
   sound settings window, rather than a plugin window: the slot's click opens
   it for a built-in id and asks the shell for a plugin window otherwise.
+
+## Update, mixer 51
+
+- **A new built-in is added with its starting state written.** SAW's Reverb
+  starts at Size 50 and Mix 40 (the user, 2026-12-17), written as its bytes
+  `[50, 40]` when it is added (`as_added`), by the picker and by Claude, whose
+  core learns the bytes as `PluginFound::starts_with`. Empty bytes still read
+  as Size 50 and Mix 50 (`ReverbSetting::WITHOUT_STATE`), because a reverb
+  added before this and never turned was saved with none: reading them as 40
+  would change how those projects sound. The window's knob rest is the
+  starting value.

@@ -240,6 +240,32 @@ fn claude_sets_saws_reverbs_size_and_mix_on_a_bus_by_the_bus_name() {
 }
 
 #[test]
+fn saws_reverb_added_by_claude_starts_at_size_50_and_mix_40() {
+    let playing = Playing::opened_with_nothing_scanned_and_no_plugin_helper(keys_and_kit());
+
+    claude_asks(&playing, serde_json::json!({ "type": "addEffect", "track": "Keys", "plugin": SAWS_REVERB }));
+
+    let project = crate::session_taken_now(&playing.state.session).unwrap().project().clone();
+    let keys = project.strip(StripKey::Track(project.tracks()[0].id)).expect("Keys");
+    assert_eq!(keys.effects, vec![PluginRef { state: vec![50, 40], ..saws_reverb() }]);
+}
+
+#[test]
+fn saws_reverb_saved_untouched_or_at_another_mix_reopens_with_the_mix_it_was_saved_with() {
+    for saved in [saws_reverb(), PluginRef { state: vec![50, 70], ..saws_reverb() }, PluginRef { state: vec![50, 40], ..saws_reverb() }] {
+        let mut project = keys_and_kit();
+        project.apply(Command::AddEffect { strip: StripKey::Master, effect: saved.clone() }).expect("the effect goes on");
+
+        let reopened = saved_and_opened_again(&project);
+
+        let effect = &reopened.strip(StripKey::Master).expect("the master").effects[0];
+        let mix = |plugin: &PluginRef| crate::built_in_effects::built_in_controls(plugin).expect("SAW's Reverb")[1].value;
+        assert_eq!(mix(effect), mix(&saved), "{saved:?}");
+        assert_eq!(effect, &saved);
+    }
+}
+
+#[test]
 fn with_no_reverb_plugin_scanned_claudes_recipe_makes_a_reverb_bus_with_saws_reverb_all_wet_and_sends_keys_to_it() {
     let mut playing = Playing::opened_with_nothing_scanned_and_no_plugin_helper(keys_and_kit());
 

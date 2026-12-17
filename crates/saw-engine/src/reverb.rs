@@ -27,6 +27,7 @@ pub struct ReverbSetting {
 
 impl ReverbSetting {
     pub const WITHOUT_STATE: ReverbSetting = ReverbSetting { size: 0.5, mix: 0.5 };
+    pub const AS_ADDED: ReverbSetting = ReverbSetting { size: 0.5, mix: 0.4 };
 
     pub fn from_state(state: &[u8]) -> ReverbSetting {
         let fraction = |at: usize, at_rest: f32| state.get(at).copied().filter(|&value| value <= MOST).map_or(at_rest, |value| f32::from(value) / f32::from(MOST));
@@ -402,8 +403,13 @@ mod tests {
     }
 
     #[test]
-    fn empty_state_bytes_give_the_setting_at_rest() {
-        assert_eq!(ReverbSetting::from_state(&[]), ReverbSetting::WITHOUT_STATE);
+    fn empty_state_bytes_saved_before_a_new_reverb_had_any_read_as_size_50_and_mix_50() {
+        assert_eq!(ReverbSetting::from_state(&[]), ReverbSetting { size: 0.5, mix: 0.5 });
+    }
+
+    #[test]
+    fn a_reverb_as_added_is_size_50_and_mix_40_in_its_state_bytes() {
+        assert_eq!(ReverbSetting::AS_ADDED.state(), [50, 40]);
     }
 
     #[test]

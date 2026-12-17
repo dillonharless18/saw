@@ -77,6 +77,31 @@ describe("rewriting the chords on a track", () => {
     expect(beat(2).map((name) => name.replace(/\d/, ""))).toEqual(expect.arrayContaining(["B", "D", "F", "G#"]));
   });
 
+  it("keeps the alternation on the bar's beats when a chord starts on beat 2, opening on the sixth chord", () => {
+    const { write } = rewritten(withNotes(struck("C4 E4 G4 B4", BEAT, 3 * BEAT)), asked({ method: "barry_harris_chords" }));
+
+    const starts = [...new Set(write!.notes.split("\n").map((line) => line.split(" ")[0]))];
+    expect(starts).toEqual(["1.2.000", "1.4.000"]);
+    expect(write!.notes).toContain("1.2.000 C4 1/2");
+  });
+
+  it("gives each rewritten chord the loudness of the chord it replaces", () => {
+    const loud = struck("G3 B3 D4 F4", BAR).map((each) => ({ ...each, velocity: 110 }));
+    const { write } = rewritten(withNotes([...struck("D4 F4 A4 C5", 0), ...loud]), asked());
+
+    expect(write!.notes.split("\n").filter((line) => line.startsWith("2.1.000")).every((line) => line.includes("v110"))).toBe(true);
+  });
+
+  it("takes the top sounding note as the melody, and takes out held notes under it but never a sung one", () => {
+    const pad = [note(48, 0, BAR), note(55, 0, BAR), note(52, 0, BAR, "oh")];
+    const melody = [note(72, BEAT, BEAT), note(74, 2 * BEAT, BEAT)];
+    const { write, told } = rewritten(withNotes([...pad, ...melody]), asked({ method: "barry_harris_melody" }));
+
+    expect(write?.summary).toBe("Barry Harris's sixth and diminished: 2 melody notes harmonised with C6 and Bdim7");
+    expect(pitchesAt(write!.notes, "1.1.000")).toEqual(["E3"]);
+    expect(told).toContain("2 notes sounding under the harmonised melody taken out");
+  });
+
   it("harmonises each melody note with the sixth chord or the diminished under it, keeping the melody and its lyric", () => {
     const melody = [note(69, 0, BEAT, "la"), note(74, BEAT, BEAT), note(73, 2 * BEAT, BEAT)];
     const { write, told } = rewritten(withNotes(melody), asked({ method: "barry_harris_melody" }));

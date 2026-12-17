@@ -3,14 +3,15 @@ import { pitchClassOf, type Pitch, type PitchClass } from "./pitches";
 
 export type Rewrite = { chord: Chord } | { leftAlone: string };
 
-const MINOR_THIRD = 3;
-const MAJOR_THIRD = 4;
+export const MINOR_THIRD = 3;
+export const MAJOR_THIRD = 4;
 const TRITONE = 6;
 const FIFTH = 7;
 const MAJOR_SECOND = 2;
 const MINOR_SEVENTH = 10;
 const HALF_STEP = 1;
 const VOICES_BELOW = 3;
+const LOWEST_PITCH = 0;
 
 const known = (suffix: string): Quality => {
   const found = qualityOf(suffix);
@@ -27,7 +28,7 @@ const MAJOR_SEVENTH = known("maj7");
 const chordOn = (root: PitchClass, quality: Quality): Chord => ({ root: pitchClassOf(root), quality, bass: null });
 const has = (chord: Chord, interval: number) => chord.quality.intervals.includes(interval);
 
-export const isDominantSeventh = (chord: Chord): boolean => has(chord, MAJOR_THIRD) && has(chord, MINOR_SEVENTH);
+const isDominantSeventh = (chord: Chord): boolean => has(chord, MAJOR_THIRD) && has(chord, MINOR_SEVENTH);
 
 const bassUnder = (root: PitchClass, bass: PitchClass | null) => (bass === null || bass === root ? null : bass);
 
@@ -39,7 +40,7 @@ export function tritoneSub(chord: Chord): Rewrite {
 
 const axisSum = (tonic: PitchClass) => 2 * tonic + MINOR_THIRD + MAJOR_THIRD;
 
-export const mirrored = (tonic: PitchClass) => (pitchClass: PitchClass): PitchClass => pitchClassOf(axisSum(tonic) - pitchClass);
+const mirrored = (tonic: PitchClass) => (pitchClass: PitchClass): PitchClass => pitchClassOf(axisSum(tonic) - pitchClass);
 
 export const negativeHarmony = (tonic: PitchClass) => (chord: Chord): Rewrite => {
   const mirror = mirrored(tonic);
@@ -71,10 +72,16 @@ export const sixthOfKey = (key: Key): Chord => chordOn(key.tonic, key.minor ? MI
 
 export type Harmonised = { pitches: Pitch[]; chord: Chord } | { leftAlone: string };
 
+export const stepDownInto = (tones: readonly PitchClass[]) => (pitch: Pitch): Pitch => {
+  let below = pitch - 1;
+  while (!tones.includes(pitchClassOf(below))) below -= 1;
+  return below;
+};
+
 function closeBelow(melody: Pitch, tones: readonly PitchClass[]): Pitch[] {
-  const below: Pitch[] = [];
-  for (let pitch = melody - 1; below.length < VOICES_BELOW; pitch -= 1) if (tones.includes(pitchClassOf(pitch))) below.unshift(pitch);
-  return [...below, melody];
+  const voices = [melody];
+  while (voices.length <= VOICES_BELOW) voices.unshift(stepDownInto(tones)(voices[0]));
+  return voices;
 }
 
 export function barryHarrisUnder(melody: Pitch, key: Key): Harmonised {
@@ -82,7 +89,9 @@ export function barryHarrisUnder(melody: Pitch, key: Key): Harmonised {
   const diminished = diminishedUnder(sixth);
   const chord = [sixth, diminished].find((each) => toneClassesOf(each).includes(pitchClassOf(melody)));
   if (!chord) return { leftAlone: `not in the ${chordName({ ...sixth, quality: known("") })}${key.minor ? " minor" : ""} sixth diminished scale` };
-  return { pitches: closeBelow(melody, toneClassesOf(chord)), chord };
+  const pitches = closeBelow(melody, toneClassesOf(chord));
+  if (pitches[0] < LOWEST_PITCH) return { leftAlone: "too low for three notes under it" };
+  return { pitches, chord };
 }
 
 export interface TimedChord {
@@ -91,9 +100,18 @@ export interface TimedChord {
   chord: Chord | null;
 }
 
-export type Cycle = { replaced: readonly TimedChord[]; into: TimedChord[] } | { refused: string };
+export interface CycleChord extends TimedChord {
+  chord: Chord;
+}
 
-const isArrival = (chord: Chord | null) => chord !== null && chord.quality.family === "major" && has(chord, MAJOR_THIRD);
+export type Cycle = { replaced: readonly TimedChord[]; into: CycleChord[]; arrival: CycleChord } | { refused: string };
+
+export interface Meter {
+  ticksPerBeat: number;
+  ticksPerBar: number;
+}
+
+const isArrival = (chord: Chord | null): chord is Chord => chord !== null && chord.quality.family === "major" && has(chord, MAJOR_THIRD);
 
 function cycleTo(home: PitchClass): Chord[] {
   const lower = home - MAJOR_THIRD;
@@ -107,19 +125,39 @@ function cycleTo(home: PitchClass): Chord[] {
   ];
 }
 
-const isTheTwo = (chord: Chord | null, home: PitchClass) => chord !== null && chord.quality.family === "minor" && chord.root === pitchClassOf(home + MAJOR_SECOND);
+const isTheTwo = (chord: Chord | null, home: PitchClass): chord is Chord => chord !== null && chord.quality.family === "minor" && chord.root === pitchClassOf(home + MAJOR_SECOND);
 
-export function coltraneChanges(progression: readonly TimedChord[], ticksPerBeat: number): Cycle {
-  const arrivalAt = progression.map((each) => isArrival(each.chord)).lastIndexOf(true);
-  if (arrivalAt < 0) return { refused: "Coltrane changes need a major chord to arrive at in these bars" };
-  if (arrivalAt === 0) return { refused: "Coltrane changes need chords before the major chord they arrive at" };
-  const arrival = progression[arrivalAt];
-  const home = arrival.chord!.root;
-  const replaced = progression.slice(0, arrivalAt);
+const LEAD_IN_REFUSED = "Coltrane changes lead into one major chord";
+
+function arrivalIn(progression: readonly TimedChord[]): { at: number; arrival: CycleChord } | { refused: string } {
+  const at = progression.map((each) => isArrival(each.chord)).lastIndexOf(true);
+  const found = progression.at(at);
+  if (at < 0 || !found || !isArrival(found.chord)) return { refused: `${LEAD_IN_REFUSED}, and these bars have no major chord to arrive at` };
+  if (at === 0) return { refused: `${LEAD_IN_REFUSED}, and these bars have no chords before it` };
+  const arrival = { ...found, chord: found.chord };
+  const earlier = progression.slice(0, at).find((each) => isArrival(each.chord) && each.chord.root !== arrival.chord.root);
+  if (earlier?.chord) return { refused: `${LEAD_IN_REFUSED}: these bars arrive at ${chordName(earlier.chord)} before ${chordName(arrival.chord)}; give bars that end on one arrival` };
+  return { at, arrival };
+}
+
+function lastBarOf(arrival: CycleChord, meter: Meter): CycleChord {
+  if (arrival.durationTicks <= meter.ticksPerBar) return arrival;
+  const end = arrival.startTick + arrival.durationTicks;
+  return { ...arrival, startTick: end - meter.ticksPerBar, durationTicks: meter.ticksPerBar };
+}
+
+export function coltraneChanges(progression: readonly TimedChord[], meter: Meter): Cycle {
+  const found = arrivalIn(progression);
+  if ("refused" in found) return found;
+  const arrival = lastBarOf(found.arrival, meter);
+  const held = arrival !== found.arrival;
+  const home = arrival.chord.root;
+  const replaced = progression.slice(0, held ? found.at + 1 : found.at);
   const first = replaced[0];
-  const chords = [...(isTheTwo(first.chord, home) ? [first.chord!] : []), ...cycleTo(home)];
-  const beats = Math.floor((arrival.startTick - first.startTick) / ticksPerBeat);
+  const chords = [...(isTheTwo(first.chord, home) ? [first.chord] : []), ...cycleTo(home)];
+  const beats = Math.floor((arrival.startTick - first.startTick) / meter.ticksPerBeat);
   if (beats < chords.length) return { refused: `Coltrane changes need a beat for each of their ${chords.length} chords before the arrival; give more bars` };
-  const startOf = (at: number) => (at === chords.length ? arrival.startTick : first.startTick + Math.floor((at * beats) / chords.length) * ticksPerBeat);
-  return { replaced, into: chords.map((chord, at) => ({ startTick: startOf(at), durationTicks: startOf(at + 1) - startOf(at), chord })) };
+  const startOf = (at: number) => (at === chords.length ? arrival.startTick : first.startTick + Math.floor((at * beats) / chords.length) * meter.ticksPerBeat);
+  const cycle = chords.map((chord, at) => ({ startTick: startOf(at), durationTicks: startOf(at + 1) - startOf(at), chord }));
+  return { replaced, into: held ? [...cycle, arrival] : cycle, arrival };
 }

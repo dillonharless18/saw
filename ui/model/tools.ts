@@ -1811,10 +1811,11 @@ export function rewriteChordsTool(
       strict: false,
       description:
         "Propose the chords on a track rewritten by one known method, voice-led from the chord before; other notes in the bars " +
-        "stay. The card shows each chord before → after with the method named. Chords a method doesn't apply to are left alone, " +
-        "and the result says which and why; if nothing changes, no proposal opens. Like write_notes it opens a proposal the user " +
-        "hears and accepts or rejects, joined to any proposal you made while answering this message; accepted, one undo takes " +
-        "it back. In your own words say what changed in sound; name the method's history only when the user asks why.",
+        "stay. The card shows each chord before → after with the method named. Chords a method doesn't apply to are left alone; " +
+        "only the result says which and why, so tell the user. If nothing changes, no proposal opens; a refusal may ask for more " +
+        "bars. Like write_notes it opens a proposal the user hears and accepts or rejects, joined to any proposal you made while " +
+        "answering this message; accepted, one undo takes it back. Say what changed in sound in plain words; name the method " +
+        "only when the user asks why or named it.",
       inputSchema: {
         type: "object",
         properties: {
@@ -1827,9 +1828,9 @@ export function rewriteChordsTool(
               "mirrored round the axis between the key's minor and major 3rd (in C, G7 → Fm6, C → Cm). coltrane_changes: the " +
               "chords before the last major chord in the bars become a cycle through keys a major third apart, each led in by " +
               "its V7, keeping a ii (Dm7 G7 Cmaj7 → Dm7 Eb7 Abmaj7 B7 Emaj7 G7 Cmaj7). barry_harris_chords: each major or minor " +
-              "chord becomes its 6th chord on beats 1 and 3 and the diminished 7th a half step below on 2 and 4. " +
-              "barry_harris_melody: under each melody note (the top note at each moment) three notes close below from the " +
-              "key's 6th chord or its diminished.",
+              "chord becomes its 6th chord where it starts and on beats 1 and 3, the diminished 7th a half step below on 2 and 4. " +
+              "barry_harris_melody: on the melody's own track, three notes close below each melody note (a note with nothing " +
+              "higher sounding over it) from the key's 6th chord or its diminished; unsung notes held under it are taken out.",
           },
           key: {
             type: "string",

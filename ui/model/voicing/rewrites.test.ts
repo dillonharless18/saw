@@ -81,21 +81,31 @@ describe("Barry Harris's sixth chords", () => {
 describe("Coltrane changes", () => {
   const BEAT = 480;
   const BAR = 4 * BEAT;
+  const METER = { ticksPerBeat: BEAT, ticksPerBar: BAR };
   const at = (bar: number, symbol: string, bars = 1): TimedChord => ({ startTick: bar * BAR, durationTicks: bars * BAR, chord: chord(symbol) });
   const sequence = (found: ReturnType<typeof coltraneChanges>) =>
     "into" in found ? found.into.map((each) => `${each.startTick / BEAT}:${each.chord ? chordName(each.chord) : "?"}`) : found.refused;
 
   it("turns Tune Up's ii–V–I into Countdown's cycle of major thirds", () => {
     const tuneUp = [at(0, "Em7"), at(1, "A7"), at(2, "Dmaj7"), at(3, "Dmaj7")];
-    expect(sequence(coltraneChanges(tuneUp, BEAT))).toEqual(["0:Em7", "2:F7", "4:Bbmaj7", "6:Db7", "8:F#maj7", "10:A7"]);
+    expect(sequence(coltraneChanges(tuneUp, METER))).toEqual(["0:Em7", "2:F7", "4:Bbmaj7", "6:Db7", "8:F#maj7", "10:A7"]);
+  });
+
+  it("takes all but the last bar of a held arrival into the cycle, as Countdown does", () => {
+    const heldI = [at(0, "Em7"), at(1, "A7"), at(2, "Dmaj7", 2)];
+    expect(sequence(coltraneChanges(heldI, METER))).toEqual(["0:Em7", "2:F7", "4:Bbmaj7", "6:Db7", "8:F#maj7", "10:A7", "12:Dmaj7"]);
+  });
+
+  it("refuses to run an earlier cadence into a later one", () => {
+    expect(sequence(coltraneChanges([at(0, "Dm7"), at(1, "G7"), at(2, "Cmaj7"), at(3, "Fmaj7")], METER))).toMatch(/arrive at Cmaj7 before Fmaj7/);
   });
 
   it("leads a bare V–I in C through Ab and E", () => {
-    expect(sequence(coltraneChanges([at(0, "G7", 2), at(2, "C")], BEAT))).toEqual(["0:Eb7", "1:Abmaj7", "3:B7", "4:Emaj7", "6:G7"]);
+    expect(sequence(coltraneChanges([at(0, "G7", 2), at(2, "C")], METER))).toEqual(["0:Eb7", "1:Abmaj7", "3:B7", "4:Emaj7", "6:G7"]);
   });
 
   it("refuses without a major chord to arrive at, or without a beat for each chord", () => {
-    expect(sequence(coltraneChanges([at(0, "Dm7"), at(1, "G7")], BEAT))).toMatch(/major chord to arrive at/);
-    expect(sequence(coltraneChanges([{ ...at(0, "G7"), durationTicks: BEAT }, { ...at(0, "C"), startTick: BEAT }], BEAT))).toMatch(/beat/);
+    expect(sequence(coltraneChanges([at(0, "Dm7"), at(1, "G7")], METER))).toMatch(/no major chord to arrive at/);
+    expect(sequence(coltraneChanges([{ ...at(0, "G7"), durationTicks: BEAT }, { ...at(0, "C"), startTick: BEAT }], METER))).toMatch(/beat/);
   });
 });

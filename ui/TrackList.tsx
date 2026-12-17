@@ -1,4 +1,4 @@
-import { memo, useRef, useState } from "react";
+import { memo, useCallback, useRef, useState } from "react";
 
 import {
   isAudioTrack,
@@ -554,14 +554,13 @@ export function TrackList({
   sliders,
 }: TrackListProps) {
   const [renaming, setRenaming] = useState<number | null>(null);
-  const stopRenaming = () => setRenaming(null);
+  const stopRenaming = useCallback(() => setRenaming(null), []);
   const several = tracks.length > 1;
   const moves = useTrackMoves(tracks, onMove);
   const { rows, moving } = moves;
   const steady = {
     step: useSteady(moves.step),
     grab: useSteady(moves.grab),
-    stopRenaming: useSteady(stopRenaming),
     onPick: useSteady(onPick),
     onRename: useSteady(onRename),
     onDuplicate: useSteady(onDuplicate),
@@ -624,7 +623,7 @@ export function TrackList({
             onTrackSetting={steady.onTrackSetting}
             sliders={sliders}
             onStartRename={setRenaming}
-            onRenamed={steady.stopRenaming}
+            onRenamed={stopRenaming}
           />
         ))}
       </ul>

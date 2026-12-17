@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { isChatToolName } from "../chat/toolActivity";
-import { LENSES, NO_LENS, lensBlock, lensNamed, lensOf, lensTokens } from "./lenses";
+import { LENS_SET_ASIDE, LENSES, NO_LENS, lensBlock, lensNamed, lensOf, lensToSend, lensTokens } from "./lenses";
+import type { ModelMessage } from "./provider";
 
 const LIVING_PEOPLE_THE_FEATURE_DRAWS_ON = ["Pattison", "Katz", "Senior", "Gjerdingen"];
 const IMITATION = /in the style of|sound(s)? like|imitat|copy the|à la/i;
@@ -54,8 +55,37 @@ describe("lenses", () => {
     expect(block.startsWith('<lens name="Jazz">\n')).toBe(true);
     expect(block.endsWith("\n</lens>")).toBe(true);
     expect(block).toContain(jazz.card);
+    expect(block).toContain("This project's lens is Jazz, replacing any lens in earlier messages");
     expect(block).toContain("What the user asks for wins over the lens");
     expect(block).toContain("voice_chords");
     expect(lensTokens(jazz)).toBe(Math.ceil(block.length / 4));
+  });
+
+  describe("are sent once, when the conversation has not yet been told", () => {
+    const jazz = lensOf("jazz")!;
+    const rock = lensOf("rock")!;
+    const asked = (text: string): ModelMessage => ({ role: "user", text });
+    const told = (content: string): ModelMessage => ({ role: "toolResults", results: [{ callId: "1", content, isError: false }] });
+
+    it("send nothing when no lens was ever picked", () => {
+      expect(lensToSend([], NO_LENS)).toBe("");
+      expect(lensToSend([asked("hello")], NO_LENS)).toBe("");
+    });
+
+    it("send the card when the lens is new to the conversation, and not again", () => {
+      expect(lensToSend([asked("hello")], jazz)).toBe(lensBlock(jazz));
+      expect(lensToSend([asked(lensBlock(jazz)), asked("more")], jazz)).toBe("");
+      expect(lensToSend([told(lensBlock(jazz))], jazz)).toBe("");
+    });
+
+    it("send the new card when the lens changes, as the latest block wins", () => {
+      expect(lensToSend([asked(lensBlock(jazz))], rock)).toBe(lensBlock(rock));
+      expect(lensToSend([asked(lensBlock(rock)), asked(lensBlock(jazz))], rock)).toBe(lensBlock(rock));
+    });
+
+    it("say once that there is no lens now, when one was taken away", () => {
+      expect(lensToSend([asked(lensBlock(jazz))], NO_LENS)).toBe(LENS_SET_ASIDE);
+      expect(lensToSend([asked(lensBlock(jazz)), told(LENS_SET_ASIDE)], NO_LENS)).toBe("");
+    });
   });
 });

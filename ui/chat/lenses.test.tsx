@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { ProjectView } from "../bridge";
-import { lensBlock, lensOf, lensTokens } from "../model/lenses";
+import { LENS_SET_ASIDE, lensBlock, lensOf, lensTokens } from "../model/lenses";
 import type { ModelRequest, ToolCall } from "../model/provider";
 import { askClaude } from "../testing/askClaude";
 import { createFakeBridge } from "../testing/fakeBridge";
@@ -43,7 +43,7 @@ describe("a project's lens", () => {
   it("with none picked sends no lens text at all", async () => {
     const request = await firstRequestWith(null);
 
-    expect(JSON.stringify(request)).not.toMatch(/<lens|lens is now/);
+    expect(JSON.stringify(request.messages)).not.toMatch(/<lens|lens is now/);
     expect(userText(request)).toMatch(/^<project_context>\n[\s\S]*\n<\/project_context>\n\nwhat is here\?$/);
   });
 
@@ -68,7 +68,7 @@ describe("a project's lens", () => {
     expect(bridge.lensCalls).toEqual(["jazz"]);
     expect(await chat().findByRole("button", { name: "Lens: Jazz" })).toBeTruthy();
     expect((within(lenses).getByRole("radio", { name: "Jazz" }) as HTMLInputElement).checked).toBe(true);
-    expect(within(lenses).getByText(new RegExp(`Adds about ${lensTokens(jazz)} tokens to each message`))).toBeTruthy();
+    expect(within(lenses).getByText(new RegExp(`About ${lensTokens(jazz)} tokens, sent once`))).toBeTruthy();
   });
 
   it("can be set by Claude, which gets the card at once, and the chat says it was set", async () => {
@@ -85,7 +85,23 @@ describe("a project's lens", () => {
 
     await askClaude(user, "and the chorus?", "Sure.");
 
-    expect(userText(provider.requests[2])).toContain(lensBlock(country));
+    expect(JSON.stringify(provider.requests[2].messages).split("Tools this lens leans on").length).toBe(2);
+    expect(userText(provider.requests[2])).not.toContain("<lens");
+  });
+
+  it("sends the card once, and says once that it was taken away when the user picks no lens", async () => {
+    const { user, provider } = await renderApp({ ...project, lens: "jazz" }, [says("One."), says("Two."), says("Three.")]);
+
+    await askClaude(user, "first", "One.");
+    await askClaude(user, "second", "Two.");
+    await user.click(chat().getByRole("button", { name: "Lens: Jazz" }));
+    await user.click(within(screen.getByRole("region", { name: "Lenses" })).getByRole("radio", { name: "No lens" }));
+    await user.click(await chat().findByRole("button", { name: "Lens" }));
+    await askClaude(user, "third", "Three.");
+
+    expect(userText(provider.requests[0])).toContain(lensBlock(jazz));
+    expect(userText(provider.requests[1])).not.toContain("<lens");
+    expect(userText(provider.requests[2])).toContain(LENS_SET_ASIDE);
   });
 
   it("is taken away by Claude with none, and an unknown lens is refused", async () => {
@@ -100,7 +116,7 @@ describe("a project's lens", () => {
     const results = told && "results" in told ? told.results : [];
     expect(results[0]).toMatchObject({ isError: true });
     expect(String(results[0].content)).toContain("lens must be one of");
-    expect(results[1].content).toBe("The project has no lens now.");
+    expect(results[1].content).toBe(LENS_SET_ASIDE);
     expect(chat().getByText("Removed the project's lens")).toBeTruthy();
   });
 
@@ -109,6 +125,6 @@ describe("a project's lens", () => {
 
     await askClaude(user, "what is here?", "Here.");
 
-    expect(chat().getByLabelText("What this chat cost").textContent).toContain(`Jazz lens: about ${lensTokens(jazz)} tokens a message`);
+    expect(chat().getByLabelText("What this chat cost").textContent).toContain(`Jazz lens: about ${lensTokens(jazz)} tokens, sent when picked`);
   });
 });

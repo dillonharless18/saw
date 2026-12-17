@@ -1709,6 +1709,7 @@ describe("every tool the model is offered", () => {
     onExported: () => {},
     checkLyricStress: async () => "",
     projectNow: () => null,
+    onLensSet: () => {},
   });
 
   it("ends with the tool for proposals set aside", () => {

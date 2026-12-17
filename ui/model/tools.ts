@@ -22,7 +22,7 @@ import { METHODS, rewriteAsked, rewrittenWrite } from "./voicing/rewriteChordsRu
 import { barsAsked, STYLES, substitutionsTold, voiceChordsAsked, voicedWrite } from "./voicing/voiceChordsRun";
 import { INSTRUMENTS } from "./voicing/voicings";
 import { preferenceAsked, MOST_PREFERENCE_CHARACTERS } from "./preferences";
-import { LENSES, lensBlock, lensOf, NO_LENS } from "./lenses";
+import { LENS_SET_ASIDE, LENSES, lensBlock, lensOf, NO_LENS } from "./lenses";
 import { FEWEST_CHOICES, MOST_CHOICES, MOST_QUESTIONS, questionsAsked, type Question } from "./questions";
 import {
   askedOf,
@@ -1966,8 +1966,6 @@ export function writeFromNumbersTool(
 
 export const NO_LENS_WORD = "none";
 
-export const LENS_TAKEN_AWAY = "The project has no lens now.";
-
 const lensChoices = LENSES.map(({ id, name }) => `${id} (${name})`).join(", ");
 
 export function lensAsked(input: unknown): Checked<string | null> {
@@ -1979,7 +1977,7 @@ export function lensAsked(input: unknown): Checked<string | null> {
 
 export function lensTold(id: string | null): string {
   const lens = lensOf(id);
-  return lens === NO_LENS ? LENS_TAKEN_AWAY : `The project's lens is now ${lens.name}. From the user's next message on it comes with each one:\n${lensBlock(lens)}`;
+  return lens === NO_LENS ? LENS_SET_ASIDE : `The project's lens is now ${lens.name}:\n${lensBlock(lens)}`;
 }
 
 export function setLensTool(bridge: Pick<Bridge, "setLens">, onLensSet: (project: ProjectView) => void): Tool {
@@ -1989,10 +1987,10 @@ export function setLensTool(bridge: Pick<Bridge, "setLens">, onLensSet: (project
       strict: false,
       description:
         "Set the project's lens: a genre's way of working that you follow while it is picked. Its card, which says which " +
-        "rules and suggestions fit the genre, comes with each of the user's messages; the user reads every card under " +
+        "rules and suggestions fit the genre, comes in a <lens> block when it is picked; the user reads every card under " +
         `Lens in the chat. Lenses: ${lensChoices}. Set one when the user asks, or when the song's genre becomes clear ` +
-        "and no lens is picked, and always tell the user you set it. If the user picked a lens, suggest another rather " +
-        "than switching it yourself. It changes no music.",
+        "and no lens is picked, and always tell the user you set it. Once a lens is picked, suggest another rather " +
+        "than switching it yourself, unless the user asks. It changes no music.",
       inputSchema: {
         type: "object",
         properties: {
@@ -2056,6 +2054,7 @@ export interface ToolWiring {
   onExported: (exported: TrackExported) => void;
   checkLyricStress: CheckLyricStress;
   projectNow: ProjectNow;
+  onLensSet: (project: ProjectView) => void;
 }
 
 export type FromTheApp = Pick<ToolWiring, "pickAudio" | "exportTrack" | "checkLyricStress" | "projectNow">;
@@ -2087,6 +2086,7 @@ export function claudeTools({
   onExported,
   checkLyricStress,
   projectNow,
+  onLensSet,
 }: ToolWiring): Tool[] {
   return [
     readRegionTool(bridge),
@@ -2116,7 +2116,7 @@ export function claudeTools({
     chartInNumbersTool(projectNow),
     writeFromNumbersTool(bridge, projectNow, onProposed, proposals),
     checkMixTool(bridge),
-    setLensTool(bridge, onMixed),
+    setLensTool(bridge, onLensSet),
     setAsideProposalsTool(bridge, onBroughtBack),
   ];
 }

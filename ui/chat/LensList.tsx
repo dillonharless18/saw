@@ -6,7 +6,8 @@ export interface LensListProps {
   onClose(): void;
 }
 
-const tokensWorded = (lens: Lens) => `Adds about ${lensTokens(lens).toLocaleString("en-US")} tokens to each message.`;
+const tokensWorded = (lens: Lens) =>
+  `About ${lensTokens(lens).toLocaleString("en-US")} tokens, sent once when the lens is picked and then kept in the conversation.`;
 
 function LensChoice({ name, checked, onPick, children }: { name: string; checked: boolean; onPick(): void; children: React.ReactNode }) {
   return (
@@ -30,12 +31,12 @@ export function LensList({ picked, onPick, onClose }: LensListProps) {
         </button>
       </div>
       <p className="lens-note">
-        A lens is a genre's way of working, kept with this project. While one is picked, Claude reads its card, below, with each
-        of your messages and follows it where it applies. Claude may pick one when the genre comes up, and says so when it does.
+        A lens is a genre's way of working, kept with this project. When one is picked, Claude reads its card, below, with your
+        next message and follows it where it applies. Claude may pick one when the genre comes up, and says so when it does.
       </p>
       <ul aria-label="Every lens" className="lens-list">
         <LensChoice name="No lens" checked={now === NO_LENS} onPick={() => onPick(null)}>
-          <p className="lens-cost">Claude reads no card. Adds nothing to a message.</p>
+          <p className="lens-cost">Claude reads no card.</p>
         </LensChoice>
         {LENSES.map((lens) => (
           <LensChoice key={lens.id} name={lens.name} checked={now?.id === lens.id} onPick={() => onPick(lens.id)}>

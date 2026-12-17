@@ -1,3 +1,4 @@
+import type { ModelMessage } from "./provider";
 import type { ChatToolName } from "./tools";
 
 export interface Lens {
@@ -19,11 +20,11 @@ export const LENSES: readonly Lens[] = [
     name: "Jazz",
     leansOn: ["voice_chords", "suggest_substitutions", "rewrite_chords"],
     card:
-      "Harmony is built on seventh chords and their extensions (9ths, 11ths, 13ths); a plain triad sounds unfinished " +
-      "unless the tune is older in style. Progressions move by fifths, above all ii–V–I in major and minor, and a tune " +
+      "Harmony is built on seventh chords and their extensions (9ths, 11ths, 13ths); a major triad usually takes its " +
+      "6th or major 7th. Progressions move by fifths, above all ii–V–I in major and minor, and a tune " +
       "visits other keys briefly through ii–Vs of their own. Voices move by guide tones: each chord's 3rd and 7th step " +
       "or hold into the next chord's, and voicings may leave the root to the bass. Substitutes are welcome: a tritone " +
-      "substitute for a dominant, altered tensions (b9, #9, #11, b13) on a dominant that resolves, a ii placed before a " +
+      "substitute for a dominant, altered tensions (b9, #9, b13) and #11 on a dominant that resolves, a ii placed before a " +
       "V. Parallel voices are no fault here. A walking bass plays quarter notes, chord tones on the strong beats and a " +
       "half-step approach into each new chord. Eighth notes swing unless the user says straight. Comping puts chords off " +
       "the beat and leaves room for the melody, and a melody lands chord tones on strong beats, reaching them through " +
@@ -36,7 +37,7 @@ export const LENSES: readonly Lens[] = [
     card:
       "Write as common-practice harmony does, in four parts (soprano, alto, tenor, bass), each in its own range, with " +
       "no more than an octave between neighbouring upper voices. Avoid parallel fifths and octaves between any two " +
-      "voices, and hidden ones into the outer voices. The leading tone rises to the tonic, a chord's seventh falls by " +
+      "voices, and hidden ones into the outer voices when the top voice leaps. The leading tone rises to the tonic, a chord's seventh falls by " +
       "step, and a dissonance is prepared and resolved. Prefer contrary motion between bass and melody, and inner voices " +
       "that step and hold common tones. Phrases end in cadences: authentic for a full stop, half for a comma, deceptive " +
       "to carry on. Progressions reach the dominant through a predominant (ii or IV). Modulate to closely related keys " +
@@ -104,12 +105,35 @@ export const lensOf = (id: string | null): PickedLens => LENSES.find((lens) => l
 
 export const lensNamed = (id: string | null): string => lensOf(id)?.name ?? "No lens";
 
+const NO_LENS_NAME = "none";
+
 export const lensBlock = ({ name, card, leansOn }: Lens): string =>
-  `<lens name="${name}">\nThe user picked the ${name} lens for this project: read the music and suggest changes as ` +
-  `this genre's musicians work, where it applies. What the user asks for wins over the lens.\n${card}\nTools this lens ` +
-  `leans on: ${leansOn.join(", ")}.\n</lens>`;
+  `<lens name="${name}">\nThis project's lens is ${name}, replacing any lens in earlier messages, until a later lens ` +
+  `block says otherwise: read the music and suggest changes as this genre's musicians work, where it applies. What ` +
+  `the user asks for wins over the lens.\n${card}\nTools this lens leans on: ${leansOn.join(", ")}.\n</lens>`;
+
+export const LENS_SET_ASIDE = `<lens name="${NO_LENS_NAME}">\nThis project has no lens now: set aside any lens in earlier messages.\n</lens>`;
+
+const LENS_NAMED = /<lens name="([^"]+)">/g;
+
+const textsOf = (history: readonly ModelMessage[]): string[] =>
+  history.flatMap((message) => {
+    if (message.role === "user") return [message.text];
+    return message.role === "toolResults" ? message.results.map((result) => result.content) : [];
+  });
+
+const lastLensSaid = (history: readonly ModelMessage[]): string | null =>
+  textsOf(history)
+    .flatMap((text) => [...text.matchAll(LENS_NAMED)].map((match) => match[1]))
+    .at(-1) ?? null;
+
+export function lensToSend(history: readonly ModelMessage[], lens: PickedLens): string {
+  const said = lastLensSaid(history);
+  if (lens === NO_LENS) return said === null || said === NO_LENS_NAME ? "" : LENS_SET_ASIDE;
+  return said === lens.name ? "" : lensBlock(lens);
+}
 
 export const lensTokens = (lens: Lens): number => Math.ceil(lensBlock(lens).length / CHARACTERS_A_TOKEN);
 
 export const lensCostWorded = (lens: PickedLens): string | null =>
-  lens === NO_LENS ? null : `${lens.name} lens: about ${lensTokens(lens).toLocaleString("en-US")} tokens a message`;
+  lens === NO_LENS ? null : `${lens.name} lens: about ${lensTokens(lens).toLocaleString("en-US")} tokens, sent when picked`;

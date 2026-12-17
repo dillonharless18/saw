@@ -69,7 +69,7 @@ import { useFollowNewest } from "./followNewest";
 import { LyricsCards, type LyricsEditing } from "./LyricsCardView";
 import { LyricsList } from "./LyricsList";
 import { LensList } from "./LensList";
-import { lensCostWorded, lensOf, NO_LENS } from "../model/lenses";
+import { lensCostWorded, lensNamed, lensOf, lensToSend, NO_LENS } from "../model/lenses";
 import { EarlierConversation, type KeptFromEarlier } from "./EarlierConversation";
 import { NOTHING_YET, pendingAfter, type Pending } from "./liveReply";
 import { nothing, ProposalCard, type ProposalAnswers } from "./ProposalCard";
@@ -326,6 +326,7 @@ export function ChatPanel({
         onProposed(project);
       },
       onPicked: (project) => reportProject.current(project),
+      onLensSet: (project) => reportProject.current(project),
       onLyrics: (words) => {
         hold((now) => ({ lyrics: [...now.lyrics, lyricsCards.addCard(words)] }));
       },
@@ -356,7 +357,10 @@ export function ChatPanel({
   }
 
   function pickLens(picked: string | null) {
-    bridge.setLens(picked).then(reportProject.current, (error: unknown) => add("notice", `The lens was not changed: ${messageOf(error)}`));
+    bridge.setLens(picked).then(
+      (project) => reportProject.current(project),
+      (error: unknown) => add("notice", `The lens was not changed: ${messageOf(error)}`),
+    );
   }
 
   function setupFor(provider: ModelProvider, remembering: Remembering) {
@@ -536,7 +540,7 @@ export function ChatPanel({
       const context = questionContext({ told, grid: gridLabel(grid), inView, lyrics: lyricsCards.cards(), tracksSelected });
       const setup = setupFor(provider, await rememberingNow());
       const history = await historyWithTheEarlierConversation(provider, signal);
-      const result = await ask(setup, history, { text: withContext(context, forModel(question), lensOf(lensNow.current)), pictures }, onEvent, signal, inbox);
+      const result = await ask(setup, history, { text: withContext(context, forModel(question), lensToSend(history, lensOf(lensNow.current))), pictures }, onEvent, signal, inbox);
       modelHistory.current = result.history;
       unread = result.unread;
       const { text, steps } = replySoFar.current;
@@ -648,18 +652,18 @@ export function ChatPanel({
           setLensesShown(false);
           lyricsCards.toggleList();
         }}
-        lens={lensOf(lens) === NO_LENS ? "Lens" : `Lens: ${lensOf(lens)?.name}`}
-        showingLenses={lensesShown && !lyricsCards.listShown}
+        lens={lensOf(lens) === NO_LENS ? "Lens" : `Lens: ${lensNamed(lens)}`}
+        showingLenses={lensesShown}
         onLenses={() => {
           if (lyricsCards.listShown) lyricsCards.toggleList();
-          setLensesShown((shown) => !shown || lyricsCards.listShown);
+          setLensesShown(!lensesShown || lyricsCards.listShown);
         }}
       />
 
       {confirmingClear && <ClearConfirm answering={answering} onClear={clear} onCancel={() => setConfirmingClear(false)} />}
 
       {lyricsCards.listShown && <LyricsList lyrics={lyrics} actions={lyricsCards.listActions} />}
-      {lensesShown && !lyricsCards.listShown && <LensList picked={lens} onPick={pickLens} onClose={() => setLensesShown(false)} />}
+      {lensesShown && <LensList picked={lens} onPick={pickLens} onClose={() => setLensesShown(false)} />}
       <div className="chat-messages" ref={listRef} hidden={lyricsCards.listShown || lensesShown} onMouseUp={offerReply} onKeyUp={offerReply} onScroll={() => setOffered(null)}>
         {storageError && (
           <p role="alert" className="chat-entry from-notice">

@@ -327,8 +327,11 @@ fn summaries_file(app: &AppHandle) -> Option<PathBuf> {
 }
 
 fn remember_made(app: &AppHandle, summary: &ChatSummary) {
-    let remembered = summaries_file(app).ok_or_else(|| std::io::Error::other("SAW has no folder of its own")).and_then(|file| summaries_made::remember_made(&file, summary));
-    if let Err(error) = remembered {
+    let Some(file) = summaries_file(app) else {
+        eprintln!("the conversation's summary will be made again when it is next needed, as SAW has no folder of its own");
+        return;
+    };
+    if let Err(error) = summaries_made::remember_made(&file, summary) {
         eprintln!("the conversation's summary will be made again when it is next needed, as SAW could not note that it made it: {error}");
     }
 }

@@ -86,8 +86,9 @@ pub(crate) fn remember_made(file: &Path, summary: &ChatSummary) -> std::io::Resu
 }
 
 pub(crate) fn made_here(file: Option<&Path>, summary: Option<ChatSummary>) -> Option<ChatSummary> {
+    let summary = summary?;
     let made = read_made(file?).ok()?;
-    summary.filter(|summary| made.made.contains(&fingerprint(made.key, summary)))
+    made.made.contains(&fingerprint(made.key, &summary)).then_some(summary)
 }
 
 #[cfg(test)]
@@ -119,6 +120,7 @@ mod tests {
     #[test]
     fn a_summary_in_a_chat_file_this_install_did_not_write_is_not_given_back() {
         let file = summaries_file_in(&scratch("sent"));
+        remember_made(&file, &summary("The user asked you for a bass line.", 2)).unwrap();
         let sent = summary_in(SENT_CHAT);
         assert!(sent.is_some());
         assert_eq!(made_here(Some(&file), sent), None);
@@ -163,14 +165,40 @@ mod tests {
     #[test]
     fn the_summaries_remembered_stay_within_a_bound_and_the_newest_are_kept() {
         let file = summaries_file_in(&scratch("bounded"));
-        let first = summary("summary 0", 1);
-        for n in 0..=MOST_REMEMBERED {
-            remember_made(&file, &summary(&format!("summary {n}"), 1)).unwrap();
-        }
-        let newest = summary(&format!("summary {MOST_REMEMBERED}"), 1);
+        let first = summary("the first", 1);
+        remember_made(&file, &first).unwrap();
+        let mut made = read_made(&file).unwrap();
+        made.made.extend((1..MOST_REMEMBERED as u64).map(|n| u64::MAX - n));
+        fs::write(&file, serde_json::to_string(&made).unwrap()).unwrap();
+        let newest = summary("the newest", 1);
+        remember_made(&file, &newest).unwrap();
+        assert_eq!(read_made(&file).unwrap().made.len(), MOST_REMEMBERED);
         assert_eq!(made_here(Some(&file), Some(first)), None);
         assert_eq!(made_here(Some(&file), Some(newest.clone())), Some(newest));
         assert!(fs::metadata(&file).unwrap().len() <= MOST_BYTES);
+    }
+
+    #[test]
+    fn a_summary_saved_again_is_remembered_once() {
+        let file = summaries_file_in(&scratch("again"));
+        let own = summary("The user asked you for a bass line.", 1);
+        remember_made(&file, &own).unwrap();
+        remember_made(&file, &own).unwrap();
+        assert_eq!(read_made(&file).unwrap().made.len(), 1);
+        assert_eq!(made_here(Some(&file), Some(own.clone())), Some(own));
+    }
+
+    #[test]
+    fn a_remembered_file_saw_cannot_read_is_trusted_for_nothing_and_begun_afresh() {
+        let own = summary("The user asked you for a bass line.", 1);
+        for (name, text) in [("damaged", "not a file SAW wrote".to_string()), ("other", r#"{"format":"saw-other","version":1,"key":[1,2],"made":[]}"#.to_string())] {
+            let file = summaries_file_in(&scratch(name));
+            remember_made(&file, &own).unwrap();
+            fs::write(&file, &text).unwrap();
+            assert_eq!(made_here(Some(&file), Some(own.clone())), None);
+            remember_made(&file, &own).unwrap();
+            assert_eq!(made_here(Some(&file), Some(own.clone())), Some(own.clone()));
+        }
     }
 
     #[test]

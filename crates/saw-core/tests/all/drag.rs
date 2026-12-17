@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::{C4, FIXTURE_CLIP_START, QUARTER, project_with};
-use saw_core::{Command, Key, KeyChange, LiveSetting, Lyric, Note, NotesWrite, ProjectSettings, Session};
+use saw_core::{Command, Key, KeyChange, LiveSetting, Lyric, Note, NotesWrite, PluginRef, ProjectSettings, Session, StripKey};
 
 const AT_START_BPM: f64 = 120.0;
 const BAR_3: &str = "3.1.000 C4 1/4 v100";
@@ -225,4 +225,37 @@ fn a_refused_live_change_changes_nothing_and_the_drag_goes_on() {
     assert_eq!(s.done_step_ids().len(), 1);
     s.undo().unwrap();
     assert_eq!(s.project().tempo_bpm(), AT_START_BPM);
+}
+
+fn a_reverb(state: Vec<u8>) -> PluginRef {
+    PluginRef { id: "saw:reverb".to_string(), state }
+}
+
+fn reverb_dragged(s: &mut Session, place: usize, state: Vec<u8>) {
+    s.drag(LiveSetting::Effect { strip: StripKey::Master, place, effect: a_reverb(state) }).unwrap();
+}
+
+fn master_effect_states(s: &Session) -> Vec<Vec<u8>> {
+    s.project().strip(StripKey::Master).expect("the master").effects.iter().map(|effect| effect.state.clone()).collect()
+}
+
+#[test]
+fn an_effects_control_dragged_is_heard_as_it_moves_and_is_one_undo_step() {
+    let mut s = saved_session_at_120_bpm_with_c4_in_bar_3();
+    s.edit(vec![Command::AddEffect { strip: StripKey::Master, effect: a_reverb(Vec::new()) }, Command::AddEffect { strip: StripKey::Master, effect: a_reverb(Vec::new()) }]).unwrap();
+    let before = s.done_step_ids().len();
+
+    reverb_dragged(&mut s, 0, vec![40, 50]);
+    reverb_dragged(&mut s, 0, vec![30, 50]);
+    assert_eq!(master_effect_states(&s), vec![vec![30, 50], Vec::new()]);
+    assert_eq!(s.done_step_ids().len(), before, "not yet a step");
+
+    reverb_dragged(&mut s, 1, vec![50, 10]);
+    assert_eq!(s.done_step_ids().len(), before + 1, "another effect's control ends the first drag");
+    s.end_drag();
+    assert_eq!(s.done_step_ids().len(), before + 2);
+
+    s.undo().unwrap();
+    s.undo().unwrap();
+    assert_eq!(master_effect_states(&s), vec![Vec::<u8>::new(), Vec::new()]);
 }

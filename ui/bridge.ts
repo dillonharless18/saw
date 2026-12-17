@@ -17,6 +17,16 @@ export type EffectStrip = { strip: "track"; track: TrackId } | { strip: "bus"; b
 
 export type PluginStopped = EffectStrip & { notice: string };
 
+export interface EffectControl {
+  id: number;
+  name: string;
+  unit: string;
+  least: number;
+  most: number;
+  value: number;
+  rest: number;
+}
+
 export interface ExportProgress {
   now: string;
   still: string;
@@ -862,6 +872,8 @@ export interface Bridge {
   checkMix(asked: MixCheckAsked): Promise<string>;
   openPluginWindow(trackId: TrackId): Promise<void>;
   openEffectWindow(of: EffectStrip, place: number): Promise<void>;
+  effectControls(of: EffectStrip, place: number): Promise<EffectControl[]>;
+  dragEffectControl(of: EffectStrip, place: number, control: number, value: number): Promise<ProjectView>;
   settleBeforeLeaving(): Promise<ProjectView>;
   onPluginEdited(callback: (project: ProjectView) => void): Unsubscribe;
   onPluginKey(callback: (key: PluginKey) => void): Unsubscribe;
@@ -1146,6 +1158,8 @@ export const tauriBridge: Bridge = {
   checkMix: ({ startBar, endBar, target }) => invoke<string>("check_mix", { startBar, endBar, target }),
   openPluginWindow: (trackId) => invoke<void>("open_plugin_window", { track: trackId }),
   openEffectWindow: (of, place) => invoke<void>("open_effect_window", { of, place }),
+  effectControls: (of, place) => invoke<EffectControl[]>("effect_controls", { of, place }),
+  dragEffectControl: (of, place, control, value) => invoke<ProjectView>("drag_effect_control", { of, place, control, value }),
   settleBeforeLeaving: () => invoke<ProjectView>("settle_before_leaving"),
   onPluginEdited: (callback) => subscribe<ProjectView>("plugin-edited", callback),
   onPluginKey: (callback) => subscribe<PluginKey>("plugin-key", callback),

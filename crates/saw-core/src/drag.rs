@@ -1,4 +1,4 @@
-use crate::{BusId, Command, SoundSettings, StripKey, TrackId};
+use crate::{BusId, Command, PluginRef, SoundSettings, StripKey, TrackId};
 use crate::Project;
 use crate::history::changes_nothing_at_all;
 
@@ -10,6 +10,7 @@ pub enum LiveSetting {
     Send { strip: StripKey, bus: BusId, amount: u8 },
     BusPan { bus: BusId, pan: i8 },
     SoundSettings { track: TrackId, settings: Option<SoundSettings> },
+    Effect { strip: StripKey, place: usize, effect: PluginRef },
 }
 
 impl LiveSetting {
@@ -21,6 +22,7 @@ impl LiveSetting {
             LiveSetting::Send { strip, bus, amount } => Command::SetSend { strip, bus, amount },
             LiveSetting::BusPan { bus, pan } => Command::SetBusPan { bus, pan },
             LiveSetting::SoundSettings { track, settings } => Command::SetSoundSettings { track, settings },
+            LiveSetting::Effect { strip, place, ref effect } => Command::SetEffect { strip, place, effect: effect.clone() },
         }
     }
 
@@ -36,6 +38,7 @@ impl LiveSetting {
             LiveSetting::Send { strip, bus, .. } => Control::Send(strip, bus),
             LiveSetting::BusPan { bus, .. } => Control::BusPan(bus),
             LiveSetting::SoundSettings { track, .. } => Control::SoundSettings(track),
+            LiveSetting::Effect { strip, place, .. } => Control::Effect(strip, place),
         }
     }
 }
@@ -48,6 +51,7 @@ enum Control {
     Send(StripKey, BusId),
     BusPan(BusId),
     SoundSettings(TrackId),
+    Effect(StripKey, usize),
 }
 
 #[derive(Debug)]

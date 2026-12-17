@@ -4,11 +4,12 @@ use saw_core::PluginRef;
 use saw_engine::Effect;
 use saw_plugin_host::link::Helper;
 
+use crate::built_in_effects::BuiltInDial;
 use crate::plugin_helper::Starting;
 
 pub enum HeldBy {
     AHelper(Helper),
-    InProcess,
+    InProcess(BuiltInDial),
 }
 
 pub struct RunningEffect {

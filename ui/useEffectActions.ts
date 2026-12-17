@@ -1,5 +1,6 @@
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import type { Bridge, HandStep, PluginsView, ProjectView } from "./bridge";
+import { effectIdAt, isDrawnBySaw, type DrawnAt } from "./drawnEffects";
 import { messageOf } from "./errors";
 import { MASTER_STRIP, effectAdded, effectMovedLast, effectRemoved, effectSwitched, masterChainOf, type EffectChoice } from "./effectsMenu";
 import { chainActionsOf, type EffectActions, type MoveEffect, type StripEffects } from "./TrackEffects";
@@ -13,14 +14,18 @@ export interface EffectsShell {
   readonly stepOrSay: (step: HandStep, refused: string) => void;
   readonly rescanPlugins: () => void;
   readonly setNotice: (notice: string) => void;
+  readonly openDrawn: (at: DrawnAt) => void;
 }
 
-export function useEffectActions({ bridge, whole, plugins, stepOrSay, rescanPlugins, setNotice }: EffectsShell) {
+export function useEffectActions({ bridge, whole, plugins, stepOrSay, rescanPlugins, setNotice, openDrawn }: EffectsShell) {
+  const wholeNow = useRef(whole);
+  wholeNow.current = whole;
   const { effectActions, moveEffect } = useMemo(() => {
     const changeEffects = (step: HandStep) => stepOrSay(step, EFFECTS_NOT_CHANGED);
     const effectActions: EffectActions = {
       onEffect: (of, choice) => whenChosen(choice, rescanPlugins, (id) => changeEffects(effectAdded(of, id))),
       onOpen: (of, place) => {
+        if (isDrawnBySaw(effectIdAt(wholeNow.current, { of, place }))) return openDrawn({ of, place });
         bridge.openEffectWindow(of, place).catch((error) => setNotice(messageOf(error)));
       },
       onRemove: (of, place) => changeEffects(effectRemoved(of, place)),
@@ -31,7 +36,7 @@ export function useEffectActions({ bridge, whole, plugins, stepOrSay, rescanPlug
     };
     const moveEffect: MoveEffect = (from, place, onto, effectsOnto) => changeEffects(effectMovedLast(from, place, onto, effectsOnto));
     return { effectActions, moveEffect };
-  }, [bridge, stepOrSay, rescanPlugins, setNotice]);
+  }, [bridge, stepOrSay, rescanPlugins, setNotice, openDrawn]);
 
   const masterEffectsShown = whole?.masterEffects;
   const masterEffectsOn = whole?.masterEffectsOn;

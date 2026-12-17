@@ -177,7 +177,7 @@ impl HeldWhileRendering {
     fn keep(&mut self, held_by: HeldBy) {
         match held_by {
             HeldBy::AHelper(helper) => self.helpers.push(helper),
-            HeldBy::InProcess => {}
+            HeldBy::InProcess(_) => {}
         }
     }
 

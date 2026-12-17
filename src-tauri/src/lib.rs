@@ -49,6 +49,7 @@ mod meter_hold;
 mod outside_apps;
 mod playback;
 pub mod built_in_effects;
+mod built_in_windows;
 pub mod effect_helpers;
 pub mod effect_start;
 pub mod for_the_engine;
@@ -839,6 +840,8 @@ pub fn run() {
             plugin_tracks::restart_plugin_named,
             plugin_tracks::open_plugin_window,
             plugin_tracks::open_effect_window,
+            built_in_windows::effect_controls,
+            built_in_windows::drag_effect_control,
             leaving::settle_before_leaving,
             plugin_tracks::plugins,
             plugin_tracks::rescan_plugins,

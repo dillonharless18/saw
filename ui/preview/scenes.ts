@@ -15,7 +15,8 @@ export type Opening =
   | { type: "levels"; levels: LevelView[]; master: MasterSideView[]; buses?: BusLevelView[] }
   | { type: "trackHeads"; hidden: TrackHeadPart[] }
   | { type: "takeNudge"; take: Omit<TakeView, "taught"> }
-  | { type: "projectOpening"; opening: ProjectOpening };
+  | { type: "projectOpening"; opening: ProjectOpening }
+  | { type: "drawnEffect"; strip: string; effect: string };
 
 export interface Scene {
   name: string;
@@ -340,6 +341,8 @@ const SEND_BUSES: BusView[] = [
   bus(PLATE_BUS, "Plate"),
 ];
 const ALL_SEND_BUSES = SEND_BUSES.map((bus) => bus.id);
+const SAWS_REVERB_FOUND = { id: "saw:reverb", name: "Reverb", maker: "SAW", kind: "Reverb" } as const;
+const ROOM_THROUGH_SAWS_REVERB: BusView[] = SEND_BUSES.map((shown) => (shown.id === ROOM_BUS ? { ...shown, effects: [SAWS_REVERB_FOUND.id], effectsOn: [true] } : shown));
 
 const SENDING_TRACKS: TrackView[] = MIXED_THROUGH_EFFECTS.map((mixed) => {
   const sends: Record<number, SendView[]> = {
@@ -515,6 +518,11 @@ const SCENES: Record<string, () => Scene> = {
     sceneOf("mix-sends", song(BASS, { tracks: SENDING_TRACKS, buses: SEND_BUSES, masterVolume: 85, arrangement: "mix" }), {
       plugins: EFFECTS_FOUND,
       opening: { type: "levels", levels: PLAYING_LEVELS, master: PLAYING_MASTER },
+    }),
+  "saws-reverb-window": () =>
+    sceneOf("saws-reverb-window", song(BASS, { tracks: SENDING_TRACKS, buses: ROOM_THROUGH_SAWS_REVERB, masterVolume: 85, arrangement: "mix" }), {
+      plugins: { ...EFFECTS_FOUND, effects: [SAWS_REVERB_FOUND, ...EFFECTS_FOUND.effects] },
+      opening: { type: "drawnEffect", strip: "Room", effect: "Reverb" },
     }),
   "mix-buses": () =>
     sceneOf("mix-buses", song(BASS, { tracks: ROUTED_TRACKS, buses: ROUTED_BUSES, masterVolume: 85, arrangement: "mix" }), {

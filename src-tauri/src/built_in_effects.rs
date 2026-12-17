@@ -1,14 +1,17 @@
 use std::io;
 
 use saw_core::PluginRef;
-use saw_engine::{Effect, Reverb};
-use saw_plugin_host::{Found, PluginKind};
+use saw_engine::{Effect, Reverb, ReverbDial, ReverbSetting};
+use saw_plugin_host::{Found, Parameter, PluginKind, Setting};
 
 use crate::effect_start::{HeldBy, RunningEffect, StartsEffects};
 use crate::plugin_helper::Starting;
 
 pub const SAWS_REVERB: &str = "saw:reverb";
 const SAW: &str = "SAW";
+pub const SIZE: u32 = 0;
+pub const MIX: u32 = 1;
+const HUNDREDTHS: f32 = 100.0;
 
 pub fn built_in_effects() -> Vec<Found> {
     vec![Found { id: SAWS_REVERB.to_string(), name: "Reverb".to_string(), maker: SAW.to_string(), kind: PluginKind::Effect, declared: vec!["Reverb".to_string()] }]
@@ -18,11 +21,54 @@ pub fn with_the_built_ins(found: Vec<Found>) -> Vec<Found> {
     built_in_effects().into_iter().chain(found).collect()
 }
 
-fn built_in_started(plugin: &PluginRef, sample_rate: u32) -> Option<Box<dyn Effect>> {
+pub struct BuiltInDial(ReverbDial);
+
+impl BuiltInDial {
+    pub fn turned_to(&self, plugin: &PluginRef) {
+        self.0.turn_to(ReverbSetting::from_state(&plugin.state));
+    }
+}
+
+fn built_in_started(plugin: &PluginRef, sample_rate: u32) -> Option<(Box<dyn Effect>, BuiltInDial)> {
     match plugin.id.as_str() {
-        SAWS_REVERB => Some(Box::new(Reverb::from_state(sample_rate, &plugin.state))),
+        SAWS_REVERB => {
+            let reverb = Reverb::from_state(sample_rate, &plugin.state);
+            let dial = BuiltInDial(reverb.dial());
+            Some((Box::new(reverb), dial))
+        }
         _ => None,
     }
+}
+
+fn hundredths_control(id: u32, name: &str, unit: &str, fraction: f32) -> Parameter {
+    Parameter { id, name: name.to_string(), value: (fraction * HUNDREDTHS).round(), least: 0.0, most: HUNDREDTHS, unit: unit.to_string(), writable: true, value_names: Vec::new() }
+}
+
+pub fn built_in_controls(plugin: &PluginRef) -> Option<Vec<Parameter>> {
+    (plugin.id == SAWS_REVERB).then(|| {
+        let setting = ReverbSetting::from_state(&plugin.state);
+        vec![hundredths_control(SIZE, "Size", "", setting.size), hundredths_control(MIX, "Mix", "%", setting.mix)]
+    })
+}
+
+fn fraction_of(value: f32) -> f32 {
+    (value / HUNDREDTHS).clamp(0.0, 1.0)
+}
+
+fn reverb_set(setting: ReverbSetting, &(id, value): &Setting) -> io::Result<ReverbSetting> {
+    match id {
+        SIZE => Ok(ReverbSetting { size: fraction_of(value), ..setting }),
+        MIX => Ok(ReverbSetting { mix: fraction_of(value), ..setting }),
+        _ => Err(io::Error::new(io::ErrorKind::InvalidInput, format!("SAW's Reverb has no control {id}"))),
+    }
+}
+
+pub fn built_in_with(plugin: &PluginRef, settings: &[Setting]) -> io::Result<PluginRef> {
+    if plugin.id != SAWS_REVERB {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, format!("{} is not built into SAW", plugin.id)));
+    }
+    let setting = settings.iter().try_fold(ReverbSetting::from_state(&plugin.state), reverb_set)?;
+    Ok(PluginRef { id: plugin.id.clone(), state: setting.state().to_vec() })
 }
 
 pub struct BuiltInsFirst<'a, S> {
@@ -33,7 +79,7 @@ pub struct BuiltInsFirst<'a, S> {
 impl<S: StartsEffects> StartsEffects for BuiltInsFirst<'_, S> {
     fn effect_started(&self, plugin: &PluginRef, starting: Starting) -> io::Result<RunningEffect> {
         match built_in_started(plugin, self.sample_rate) {
-            Some(effect) => Ok(RunningEffect { effect, held_by: HeldBy::InProcess }),
+            Some((effect, dial)) => Ok(RunningEffect { effect, held_by: HeldBy::InProcess(dial) }),
             None => self.otherwise.effect_started(plugin, starting),
         }
     }
@@ -45,7 +91,7 @@ mod tests {
 
     use saw_core::PluginRef;
 
-    use super::BuiltInsFirst;
+    use super::{BuiltInsFirst, MIX, SIZE, built_in_controls, built_in_with};
     use crate::effect_start::{HeldBy, StartsEffects};
     use crate::testing::{saws_reverb, with_no_plugin_helper};
 
@@ -58,7 +104,7 @@ mod tests {
 
         let started = start.effect_started(&PluginRef { state: vec![30, 100], ..saws_reverb() }, helpers.starting()).expect("SAW's Reverb needs no helper");
 
-        assert!(matches!(started.held_by, HeldBy::InProcess));
+        assert!(matches!(started.held_by, HeldBy::InProcess(_)));
         assert_eq!(started.effect.latency_frames(), 0);
     }
 
@@ -70,5 +116,38 @@ mod tests {
         let started = start.effect_started(&PluginRef { id: "fake:quieter".to_string(), state: Vec::new() }, helpers.starting());
 
         assert_eq!(started.err().map(|error| error.kind()), Some(io::ErrorKind::NotFound), "the helper's program is missing");
+    }
+
+    fn reverb_at(state: Vec<u8>) -> PluginRef {
+        PluginRef { state, ..saws_reverb() }
+    }
+
+    fn values_of(plugin: &PluginRef) -> Vec<(u32, String, f32, String)> {
+        built_in_controls(plugin).expect("SAW's Reverb has controls").into_iter().map(|control| (control.id, control.name, control.value, control.unit)).collect()
+    }
+
+    #[test]
+    fn saws_reverbs_controls_are_size_and_mix_from_0_to_100_read_from_its_state() {
+        assert_eq!(values_of(&reverb_at(vec![30, 70])), vec![(SIZE, "Size".to_string(), 30.0, String::new()), (MIX, "Mix".to_string(), 70.0, "%".to_string())]);
+        let size = &built_in_controls(&saws_reverb()).expect("listed")[0];
+        assert_eq!((size.least, size.most, size.writable, size.value), (0.0, 100.0, true, 50.0));
+    }
+
+    #[test]
+    fn an_effect_not_built_into_saw_has_no_controls_known_here() {
+        assert_eq!(built_in_controls(&PluginRef { id: "fake:quieter".to_string(), state: vec![30, 70] }), None);
+    }
+
+    #[test]
+    fn controls_set_on_saws_reverb_give_its_new_state_kept_within_range() {
+        assert_eq!(built_in_with(&saws_reverb(), &[(MIX, 25.0)]).expect("set").state, vec![50, 25]);
+        assert_eq!(built_in_with(&reverb_at(vec![10, 20]), &[(SIZE, 140.0), (MIX, -3.0)]).expect("set").state, vec![100, 0]);
+        assert_eq!(built_in_with(&reverb_at(vec![10, 20]), &[(SIZE, 33.4)]).expect("set").state, vec![33, 20]);
+    }
+
+    #[test]
+    fn a_control_saws_reverb_does_not_have_or_another_effect_is_refused() {
+        assert_eq!(built_in_with(&saws_reverb(), &[(7, 1.0)]).err().map(|error| error.kind()), Some(io::ErrorKind::InvalidInput));
+        assert!(built_in_with(&PluginRef { id: "fake:quieter".to_string(), state: Vec::new() }, &[(SIZE, 1.0)]).is_err());
     }
 }

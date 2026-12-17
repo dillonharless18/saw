@@ -244,7 +244,7 @@ An effect of the Reverb kind: a plugin, or SAW's Reverb, put on a bus that track
 _Avoid_: room, echo (an echo is a delay), FX return, reverb send (gone with SAW's own reverb)
 
 **SAW's Reverb**:
-SAW's own reverb, an effect like a reverb plugin that needs nothing installed: listed as "Reverb (SAW)" under Reverb in the effect picker, kept on a strip as a plugin reference with the reserved id `saw:reverb` and its Size and Mix in the reference's state, and run inside SAW (ADR 77).
+SAW's own reverb, an effect like a reverb plugin that needs nothing installed: listed as "Reverb (SAW)" under Reverb in the effect picker, kept on a strip as a plugin reference with the reserved id `saw:reverb` and its Size and Mix in the reference's state, and run inside SAW (ADR 77). Clicking its slot opens a small window SAW draws, with a Size knob and a Mix knob; Claude reads and sets the same two as an effect's controls.
 _Avoid_: the built-in reverb (any strip's reverb could be called that), the shared reverb (the one taken out in file version 16)
 
 **Send**:

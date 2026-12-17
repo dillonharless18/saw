@@ -2950,6 +2950,93 @@ button.sound-window-default {
   outline: none;
 }
 
+.drawn-window {
+  position: fixed;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface-raised);
+  color: var(--text);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.35);
+}
+
+.drawn-window:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.drawn-window-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 12px;
+  border-bottom: 1px solid var(--divider);
+  cursor: grab;
+  user-select: none;
+}
+
+.drawn-window-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+button.drawn-window-close {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.drawn-window-knobs {
+  display: grid;
+  grid-auto-columns: 72px;
+  grid-auto-flow: column;
+  gap: 24px;
+  justify-content: center;
+  padding: 20px 28px 18px;
+}
+
+.drawn-knob {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.drawn-knob .knob,
+.drawn-knob .knob svg {
+  width: 52px;
+  height: 52px;
+}
+
+.drawn-knob .knob-track,
+.drawn-knob .knob-value {
+  stroke-width: 1.5;
+}
+
+.drawn-knob .knob-pointer {
+  stroke-width: 1.1;
+}
+
+.drawn-knob-name {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.drawn-knob-value {
+  margin-top: 2px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
 .automation-lane-box {
   box-sizing: border-box;
   border: 1px dashed var(--accent);

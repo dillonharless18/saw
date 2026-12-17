@@ -41,3 +41,19 @@ in a plugin helper process.
   there.
 - Its window and its controls for Claude (ticket 48) are not built yet:
   opening its slot finds no plugin window to show.
+
+## Update, mixer 48
+
+- **A built-in's new state is taken in place.** Starting the chain again
+  restarted every plugin beside it at each knob move, and cut its tail. A
+  built-in now hands out a dial when it starts (`BuiltInDial`, over the
+  engine's lock-free `ReverbDial`), held as `HeldBy::InProcess(dial)`. A new
+  state, from an undo, Claude or a knob, turns the dial; the reverb glides
+  there as it already glides between settings, and nothing starts again.
+- **Its controls are read from its state bytes.** `built_in_controls` lists
+  Size and Mix and `built_in_with` writes new bytes, so Claude's
+  plugin_controls and set_plugin_controls reach it by the path every plugin
+  takes, and the undo card comes with it.
+- **SAW draws its window in the page**, a small floating window like the
+  sound settings window, rather than a plugin window: the slot's click opens
+  it for a built-in id and asks the shell for a plugin window otherwise.

@@ -56,6 +56,8 @@ import { afterTheTake } from "./beatboxNotices";
 import { SongMap } from "./SongMap";
 import { noticeShown } from "./soundStopped";
 import { SoundSettingsWindow } from "./SoundSettingsWindow";
+import { DrawnEffectWindow } from "./DrawnEffectWindow";
+import { useDrawnEffectWindow } from "./useDrawnEffectWindow";
 import { AppToolbar, type ToolbarActions } from "./toolbar/AppToolbar";
 import { colourOfTheShownTrack } from "./trackColours";
 import { TrackList } from "./TrackList";
@@ -202,11 +204,12 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
 
   const tracks = useTrackActions({ latest, playheadNow, handStep, showOrSay, stepOrSay, editOrSay, chooseTrack, rescanPlugins, withFile: fileWork.withFile, pickAudio: files.pickAudio, setNotice });
   const { addTrack, setTrackColour, renameTrack, moveTrack, setTrackSound, setGlideTime, duplicateTrack, deleteTrack } = tracks;
-  const { effectActions, masterEffects, moveEffect } = useEffectActions({ bridge, whole, plugins, stepOrSay, rescanPlugins, setNotice });
   const settings = useSettingActions({ bridge, whole, grid, edit, setWhole, setNotice });
   const { showSetting, toggleCycle, toggleMetronome, setOthersShown, setClipsShown, setSoundMenus, toolbarHidden } = settings;
   const paneSizes = usePaneSizes(whole, bridge, showSetting);
   const { soundWindow, master, sliders, sends, buses, setTrackSetting } = useMixWiring({ bridge, whole, playheadTick, showSetting, stepOrSay, editOrSay });
+  const drawnWindow = useDrawnEffectWindow({ bridge, whole, showSetting });
+  const { effectActions, masterEffects, moveEffect } = useEffectActions({ bridge, whole, plugins, stepOrSay, rescanPlugins, setNotice, openDrawn: drawnWindow.open });
 
   const proposedTracks = proposedTracksOf(whole);
   const proposalId = whole?.proposal?.id;
@@ -503,6 +506,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
             />
           )}
           {!mixing && shown && whole && <PaneDivider {...paneSizes.divider("trackList")} />}
+          {drawnWindow.shown && <DrawnEffectWindow {...drawnWindow.shown} sends={drawnWindow.sends} onClose={drawnWindow.close} />}
           {soundWindow.shown && <SoundSettingsWindow key={soundWindow.shown.track.id} {...soundWindow.shown} sends={soundWindow.sends} onGlide={setGlideTime} onClose={soundWindow.close} />}
           {!mixing && (
             <div className="roll-column" style={colourOfTheShownTrack(whole?.tracks, shown?.trackId)}>

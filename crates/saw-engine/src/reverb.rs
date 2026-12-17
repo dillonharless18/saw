@@ -1,3 +1,6 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+
 use crate::effect::Effect;
 use crate::gains::{glided, level_glide};
 use crate::stereo::Stereo;
@@ -55,11 +58,29 @@ fn in_state(fraction: f32) -> u8 {
     (fraction.clamp(0.0, 1.0) * f32::from(MOST)).round() as u8
 }
 
+#[derive(Debug, Clone)]
+pub struct ReverbDial(Arc<[AtomicU32; 2]>);
+
+impl ReverbDial {
+    fn at(setting: ReverbSetting) -> ReverbDial {
+        ReverbDial(Arc::new([AtomicU32::new(setting.size.to_bits()), AtomicU32::new(setting.mix.to_bits())]))
+    }
+
+    pub fn turn_to(&self, setting: ReverbSetting) {
+        self.0[0].store(setting.size.to_bits(), Ordering::Relaxed);
+        self.0[1].store(setting.mix.to_bits(), Ordering::Relaxed);
+    }
+
+    pub fn setting(&self) -> ReverbSetting {
+        ReverbSetting { size: f32::from_bits(self.0[0].load(Ordering::Relaxed)), mix: f32::from_bits(self.0[1].load(Ordering::Relaxed)) }
+    }
+}
+
 pub struct Reverb {
     left: Tank,
     right: Tank,
     now: ReverbSetting,
-    aim: ReverbSetting,
+    aim: ReverbDial,
     glide: f32,
 }
 
@@ -69,7 +90,7 @@ impl Reverb {
             left: Tank::new(sample_rate, 0),
             right: Tank::new(sample_rate, RIGHT_SIDE_LONGER_BY_AS_TUNED),
             now: ReverbSetting::AT_REST,
-            aim: ReverbSetting::AT_REST,
+            aim: ReverbDial::at(ReverbSetting::AT_REST),
             glide: level_glide(sample_rate),
         }
     }
@@ -86,11 +107,15 @@ impl Reverb {
     }
 
     pub fn aim_at(&mut self, setting: ReverbSetting) {
-        self.aim = setting;
+        self.aim.turn_to(setting);
     }
 
-    fn next(&mut self, dry: Stereo) -> Stereo {
-        self.now = self.now.glided_to(self.aim, self.glide);
+    pub fn dial(&self) -> ReverbDial {
+        self.aim.clone()
+    }
+
+    fn next(&mut self, dry: Stereo, aim: ReverbSetting) -> Stereo {
+        self.now = self.now.glided_to(aim, self.glide);
         let input = heard_in(dry);
         let feedback = self.now.feedback();
         let tank = Stereo { left: self.left.next(input, feedback), right: self.right.next(input, feedback) };
@@ -100,15 +125,16 @@ impl Reverb {
 
 impl Effect for Reverb {
     fn process(&mut self, audio: &mut [Stereo]) {
+        let aim = self.aim.setting();
         for frame in audio {
-            *frame = self.next(*frame);
+            *frame = self.next(*frame, aim);
         }
     }
 
     fn reset(&mut self) {
         self.left.clear();
         self.right.clear();
-        self.now = self.aim;
+        self.now = self.aim.setting();
     }
 
     fn latency_frames(&self) -> u32 {
@@ -413,7 +439,7 @@ mod tests {
     #[test]
     fn a_reverb_from_state_bytes_starts_at_that_setting_with_no_glide() {
         let reverb = Reverb::from_state(SAMPLE_RATE, &[100, 0]);
-        assert_eq!((reverb.now, reverb.aim), (ReverbSetting { size: 1.0, mix: 0.0 }, ReverbSetting { size: 1.0, mix: 0.0 }));
+        assert_eq!((reverb.now, reverb.dial().setting()), (ReverbSetting { size: 1.0, mix: 0.0 }, ReverbSetting { size: 1.0, mix: 0.0 }));
     }
 
     fn ringing_then_changed(to: ReverbSetting) -> (Vec<Stereo>, Vec<Stereo>) {
@@ -437,6 +463,23 @@ mod tests {
             let steps_allowed = steps_allowed_after_a_change(&unchanged, ReverbSetting::AT_REST, to);
             assert!(largest_step(&changed) <= steps_allowed, "{to:?} steps by {} against {steps_allowed}", largest_step(&changed));
         }
+    }
+
+    #[test]
+    fn a_dial_turned_from_another_thread_is_heard_as_aiming_the_reverb_is() {
+        let (_, aimed) = ringing_then_changed(LARGE_AND_LOUD);
+        let mut turned = at(ReverbSetting::AT_REST);
+        tail_of_an_impulse(&mut turned, A_TENTH);
+        let dial = turned.dial();
+        std::thread::spawn(move || dial.turn_to(LARGE_AND_LOUD)).join().expect("the dial turns");
+        assert_eq!(silence_through(&mut turned, A_TENTH), aimed);
+    }
+
+    #[test]
+    fn a_dial_reads_back_where_it_was_turned() {
+        let dial = at(ReverbSetting::AT_REST).dial();
+        dial.turn_to(ReverbSetting { size: 0.37, mix: 0.81 });
+        assert_eq!(dial.setting(), ReverbSetting { size: 0.37, mix: 0.81 });
     }
 
     #[test]

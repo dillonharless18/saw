@@ -1,4 +1,5 @@
-use saw_core::{Clip, Command, Note, Output, PPQ, PluginRef, Project, Session, Sound, StripKey, StripRunning, TimeSignature};
+use saw_core::tool_input::PluginControlsAsked;
+use saw_core::{Clip, Command, Note, Output, PPQ, PluginRef, Project, Session, Sound, StripKey, StripRunning, TimeSignature, TrackChange};
 use saw_engine::{AudioPool, AudioProcessor};
 
 use crate::AppState;
@@ -138,15 +139,79 @@ fn saws_reverb_given_new_settings_is_heard_with_them() {
 
     let heard = playing.heard_for_a_second_and_a_second_after_stop();
     assert!(is_heard(&heard));
-    assert_eq!(heard, heard_with(without_saws_reverb()), "at Mix 0 it is dry");
+    let once_glided = A_SECOND / 2 * STEREO..A_SECOND * STEREO;
+    let dry = heard_with(without_saws_reverb());
+    assert!(heard[once_glided.clone()].iter().zip(&dry[once_glided]).all(|(heard, dry)| (heard - dry).abs() < HEARD), "at Mix 0 it is dry once it has glided there");
+}
+
+fn a_tenth_of_a_second_after(playing: &mut Playing) -> Vec<f32> {
+    let mut heard = vec![0.0; A_SECOND / 10 * STEREO];
+    playing.processor.process(&mut heard, STEREO);
+    heard
+}
+
+fn a_kick_through(master_effects: Vec<PluginRef>) -> Project {
+    let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+    let clip = project.add_clip(Clip::midi(BAR, vec![Note::new(KICK, 0, BAR / 4, MODERATE)]));
+    let kit = project.add_track_playing("Kit", Sound::DrumKit);
+    project.place_clip(kit, clip, 0);
+    for effect in master_effects {
+        project.apply(Command::AddEffect { strip: StripKey::Master, effect }).expect("the effect goes on");
+    }
+    project
+}
+
+fn the_last_frame(heard: &[f32]) -> &[f32] {
+    &heard[heard.len() - STEREO..]
 }
 
 #[test]
-fn opening_saws_reverbs_window_says_it_has_none_yet_rather_than_that_it_is_not_running() {
+fn saws_reverb_given_new_settings_while_ringing_takes_them_in_place_with_its_tail_ringing_on() {
+    let largest = PluginRef { state: vec![100, 100], ..saws_reverb() };
+    let mut playing = Playing::opened_with_nothing_scanned_and_no_plugin_helper(a_kick_through(vec![largest]));
+    let ringing = playing.heard_for_a_second_and_a_second_after_stop();
+    assert!(is_heard(the_last_frame(&ringing)), "the reverb rings on after stop");
+    assert!(!is_heard(the_last_frame(&heard_with(a_kick_through(Vec::new())))), "the dry kick has died away by then");
+
+    let changed = {
+        let mut session = crate::session_taken_now(&playing.state.session).unwrap();
+        session.edit(vec![Command::SetEffect { strip: StripKey::Master, place: 0, effect: PluginRef { state: vec![90, 100], ..saws_reverb() } }]).expect("the settings are taken");
+        session.project().clone()
+    };
+    playing.state.plugins.lock().unwrap().follow(&changed, &mut *playing.state.engine.lock().unwrap());
+
+    assert!(is_heard(&a_tenth_of_a_second_after(&mut playing)), "the tail rings on: the reverb was not started again");
+}
+
+#[test]
+fn the_shell_opens_no_plugin_window_for_saws_reverb_since_saw_draws_its_window() {
     let project = with_saws_reverb_on_a_track_a_bus_and_the_master();
     let playing = Playing::opened_with_nothing_scanned_and_no_plugin_helper(project);
 
     let opened = playing.state.plugins.lock().unwrap().open_effect_window(StripKey::Master, 0, "Master: Reverb");
 
-    assert_eq!(opened.map_err(|error| error.to_string()), Err("it is built into SAW and has no window of its own yet".to_string()));
+    assert_eq!(opened.map_err(|error| error.to_string()), Err("SAW draws its window itself".to_string()));
+}
+
+fn reverb_on_the_master(session: &Session) -> Vec<u8> {
+    session.project().strip(StripKey::Master).expect("the master").effects[0].state.clone()
+}
+
+#[test]
+fn claude_reads_saws_reverbs_size_and_mix_and_sets_them_as_one_undo_step_with_a_card() {
+    let playing = Playing::opened_with_nothing_scanned_and_no_plugin_helper(a_kick_through(vec![saws_reverb()]));
+    let found = playing.state.scan.lock().unwrap().found().to_vec();
+    crate::plugin_controls::controls_followed(&playing.state, &found).expect("the controls are followed");
+    let mut session = crate::session_taken_now(&playing.state.session).unwrap();
+
+    let listed = session.plugin_controls(&PluginControlsAsked { track: String::new(), place: 1, words: String::new() }).expect("the master's effect is listed");
+    assert!(listed.contains("Size") && listed.contains("Mix") && listed.contains("50"), "{listed}");
+
+    let change = TrackChange::SetPluginControls { track: "", place: 1, said: "Size 30, Mix 20" };
+    let made = session.change_track_with(change, |to_set| crate::plugin_controls::controls_set_through(&mut playing.state.plugins.lock().unwrap(), to_set)).expect("Claude's change is taken");
+
+    assert_eq!(reverb_on_the_master(&session), vec![30, 20]);
+    assert!(made.changes.iter().any(|line| line.contains("Size 30") && line.contains("Mix 20")), "{:?}", made.changes);
+    session.undo().expect("the change undoes");
+    assert_eq!(reverb_on_the_master(&session), Vec::<u8>::new());
 }

@@ -454,6 +454,10 @@ describe("what Claude can do to the project", () => {
     for (const gone of ["shared reverb", "reverb_size", "reverb_mix", "reverb send", "Reverb stem"]) expect(SYSTEM_PROMPT).not.toContain(gone);
   });
 
+  it("is told SAW's Reverb's Size and Mix are read and set as any effect's controls are", () => {
+    expect(SYSTEM_PROMPT).toContain("Its two controls are Size (0, a small room, to 100, a large hall) and Mix (0, dry, to 100, all reverb); plugin_controls reads them and set_plugin_controls sets them");
+  });
+
   it("is told the master volume turns the whole song down, no higher than as written, only when the user asks, and never for one track", () => {
     expect(SYSTEM_PROMPT).toContain("it turns the whole song down");
     expect(SYSTEM_PROMPT).toContain("It runs from 0 (silent) to 100, where the song plays as written, and it cannot go above 100");

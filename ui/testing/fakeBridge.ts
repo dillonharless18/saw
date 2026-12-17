@@ -1,4 +1,5 @@
 import type {
+  EffectControl,
   EffectStrip,
   Preference,
   PreferenceChange,
@@ -1233,6 +1234,15 @@ export interface FakeHit {
   like?: number;
 }
 
+const drawnAt = (of: EffectStrip, place: number) => `${JSON.stringify(of)}:${place}`;
+
+export function sawsReverbControls(size: number, mix: number): EffectControl[] {
+  return [
+    { id: 0, name: "Size", unit: "", least: 0, most: 100, value: size, rest: 50 },
+    { id: 1, name: "Mix", unit: "%", least: 0, most: 100, value: mix, rest: 50 },
+  ];
+}
+
 export function createFakeBridge(project: ProjectView = emptyProject) {
   let transport: TransportView = { playing: false, recording: false, countInBeat: null };
   let afterSteps = project;
@@ -1945,6 +1955,21 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     openEffectWindowCalls: [] as [EffectStrip, number][],
     async openEffectWindow(of: EffectStrip, place: number) {
       fake.openEffectWindowCalls.push([of, place]);
+    },
+    drawnControls: new Map<string, EffectControl[]>(),
+    async effectControls(of: EffectStrip, place: number): Promise<EffectControl[]> {
+      return fake.drawnControls.get(drawnAt(of, place)) ?? sawsReverbControls(50, 50);
+    },
+    dragEffectControlCalls: [] as [EffectStrip, number, number, number][],
+    async dragEffectControl(of: EffectStrip, place: number, control: number, value: number): Promise<ProjectView> {
+      fake.dragEffectControlCalls.push([of, place, control, value]);
+      const now = await fake.effectControls(of, place);
+      fake.drawnControls.set(
+        drawnAt(of, place),
+        now.map((shown) => (shown.id === control ? { ...shown, value: Math.round(Math.min(shown.most, Math.max(shown.least, value))) } : shown)),
+      );
+      afterMixing = { ...afterMixing, unsaved: true };
+      return { ...afterMixing, proposal: fake.openProposal };
     },
     openPluginWindowCalls: [] as number[],
     async openPluginWindow(trackId: number) {

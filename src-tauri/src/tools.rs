@@ -686,22 +686,24 @@ fn part_written_on<'a>(written: &'a Variation, tracks: &[Track], track: &str) ->
 }
 
 fn write_summary(proposal: Option<&Proposal>, tracks: &[Track], write: &NotesWriteDto) -> String {
-    let Some(proposal) = proposal else {
+    let read_back = proposal.and_then(|proposal| {
+        let written = variation_written(proposal, write.variation_label());
+        part_written_on(written, tracks, &write.track).map(|part| (proposal, written, part))
+    });
+    let Some((proposal, written, part)) = read_back else {
         return format!(
-            "Written for the track {}, but no proposal is open now, so there is no card to describe. The music has not changed.",
+            "Written for the track {}, but the app cannot read back what the proposal does there. The music has not changed.",
             quoted_name(&write.track)
         );
     };
-    let written = variation_written(proposal, write.variation_label());
     let what_the_user_has = what_the_user_has(written, proposal.variations.len());
-    let part = part_written_on(written, tracks, &write.track);
     let with_others = with_other_tracks(written, tracks);
     format!(
         "Proposed on the track {}: {} note(s) in place of the {} that start there now.{with_others} \
          {what_the_user_has} The music has not changed.{}",
         quoted_name(&write.track),
-        part.map_or(0, |part| part.added.len()),
-        part.map_or(0, |part| part.removed.len()),
+        part.added.len(),
+        part.removed.len(),
         on_the_card(written)
     )
 }
@@ -735,7 +737,7 @@ fn write_asked(state: &AppState, write: NotesWriteDto) -> Result<WriteResult, St
 }
 
 fn with_the_play_problem(summary: String, problem: &str) -> String {
-    format!("{summary} The proposal was made, but the app could not load the project to play it: {problem}.")
+    format!("{summary} The notes were written, but the app could not get the project ready to play, so the user may not hear the proposal: {problem}.")
 }
 
 #[derive(Serialize)]
@@ -2261,17 +2263,17 @@ mod tests {
         let session = demo_session();
         assert_eq!(
             write_summary(session.proposal(), session.project().tracks(), &notes_write("Synth", 1, DEMO_BAR_1_REWRITE, None, None)),
-            "Written for the track \"Synth\", but no proposal is open now, so there is no card to describe. The music has not changed."
+            "Written for the track \"Synth\", but the app cannot read back what the proposal does there. The music has not changed."
         );
     }
 
     #[test]
-    fn a_write_summary_with_no_part_for_the_written_track_counts_no_notes_there() {
+    fn a_write_summary_with_no_part_for_the_written_track_still_says_the_notes_were_written() {
         let mut session = demo_session();
         rewrite_bar_1(&mut session);
-        assert!(
-            write_summary(session.proposal(), session.project().tracks(), &notes_write("Bass", 1, DEMO_BAR_1_REWRITE, None, None))
-                .starts_with("Proposed on the track \"Bass\": 0 note(s) in place of the 0 that start there now. The user sees the proposal"),
+        assert_eq!(
+            write_summary(session.proposal(), session.project().tracks(), &notes_write("Bass", 1, DEMO_BAR_1_REWRITE, None, None)),
+            "Written for the track \"Bass\", but the app cannot read back what the proposal does there. The music has not changed."
         );
     }
 
@@ -2279,7 +2281,7 @@ mod tests {
     fn the_play_problem_follows_what_was_written() {
         assert_eq!(
             with_the_play_problem("Proposed on the track \"Synth\".".to_string(), "audio lock poisoned"),
-            "Proposed on the track \"Synth\". The proposal was made, but the app could not load the project to play it: audio lock poisoned."
+            "Proposed on the track \"Synth\". The notes were written, but the app could not get the project ready to play, so the user may not hear the proposal: audio lock poisoned."
         );
     }
 
@@ -2310,7 +2312,7 @@ mod tests {
 
             let result = page_json(write_asked(&state, synth_bar_1()).expect("a write that was made"));
 
-            assert_eq!(result["summary"], format!("{told} The proposal was made, but the app could not load the project to play it: audio lock poisoned."));
+            assert_eq!(result["summary"], format!("{told} The notes were written, but the app could not get the project ready to play, so the user may not hear the proposal: audio lock poisoned."));
             assert!(result["project"]["proposal"].is_object(), "{result}");
         }
 

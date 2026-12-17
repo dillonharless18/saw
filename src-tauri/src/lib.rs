@@ -324,8 +324,7 @@ fn change(
 ) -> Result<EditResult, String> {
     let mut session = session_taken_now(&state.session)?;
     let outcome = change(&mut session);
-    let session = play_session(state, session)?;
-    EditResult::after(&session, outcome)
+    edit_answered(state, session, outcome)
 }
 
 fn change_with_the_windows_settled(
@@ -335,6 +334,10 @@ fn change_with_the_windows_settled(
     let mut session = session_taken_now(&state.session)?;
     plugin_helpers::the_windows_settled_into(&mut session, &mut *lock(&state.plugins, "plugins")?);
     let outcome = change(&mut session);
+    edit_answered(state, session, outcome)
+}
+
+fn edit_answered(state: &AppState, session: MutexGuard<'_, Session>, outcome: Result<Vec<NoteRef>, CommandError>) -> Result<EditResult, String> {
     let session = play_session(state, session)?;
     EditResult::after(&session, outcome)
 }

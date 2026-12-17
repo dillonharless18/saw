@@ -1,5 +1,7 @@
 # 74. SAW has no reverb of its own
 
+Partly superseded by ADR 77: SAW's Reverb is back, as an effect in any slot, not as the shared reverb.
+
 ## Context
 
 Mixer ticket 30. The user, 2026-12-15: "you should drop saw's reverb and

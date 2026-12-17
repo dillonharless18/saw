@@ -240,8 +240,12 @@ Where a track sits between the left and right speakers: a whole number from -100
 _Avoid_: balance (the engine's name for how an audio track is panned), position, stereo width
 
 **Reverb**:
-An effect plugin of the Reverb kind, put on a bus that tracks send to. SAW has no reverb of its own: the shared reverb, with its Size and Mix and a reverb send on every track, was taken out in file version 16. A project saved before then opens without it, sounding drier, and tells once which tracks and buses sent to it and how much (the code reads that as `ReverbLeftBehind`, apart from the project); saving it again leaves the old reverb out for good.
+An effect of the Reverb kind: a plugin, or SAW's Reverb, put on a bus that tracks send to, or on any strip. The shared reverb, with its Size and Mix and a reverb send on every track, was taken out in file version 16. A project saved before then opens without it, sounding drier, and tells once which tracks and buses sent to it and how much (the code reads that as `ReverbLeftBehind`, apart from the project); saving it again leaves the old reverb out for good.
 _Avoid_: room, echo (an echo is a delay), FX return, reverb send (gone with SAW's own reverb)
+
+**SAW's Reverb**:
+SAW's own reverb, an effect like a reverb plugin that needs nothing installed: listed as "Reverb (SAW)" under Reverb in the effect picker, kept on a strip as a plugin reference with the reserved id `saw:reverb` and its Size and Mix in the reference's state, and run inside SAW (ADR 77).
+_Avoid_: the built-in reverb (any strip's reverb could be called that), the shared reverb (the one taken out in file version 16)
 
 **Send**:
 A strip's feed to a bus, taken after its fader: a track or a bus keeps a list of them, each to a different bus with an amount from 0 to 100, and a send that would reach back to its own bus is refused. A track on a muted bus sends nothing until the bus is unmuted; the bus's fader leaves its sends as they are. The code calls it `Send`.

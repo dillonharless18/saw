@@ -184,6 +184,10 @@ fn no_effect_window(strip: StripKey, place: usize) -> io::Error {
     io::Error::new(io::ErrorKind::NotFound, format!("{strip} has no running effect in place {} to show", place + 1))
 }
 
+fn no_window_of_its_own() -> io::Error {
+    io::Error::new(io::ErrorKind::Unsupported, "it is built into SAW and has no window of its own yet")
+}
+
 fn no_effect_in(strip: StripKey, place: usize) -> io::Error {
     io::Error::new(io::ErrorKind::NotFound, format!("{strip} has no effect in place {}", place + 1))
 }
@@ -265,6 +269,9 @@ impl EffectHelpers {
     }
 
     pub fn open_window(&mut self, strip: StripKey, place: usize, title: &str) -> io::Result<()> {
+        if self.kept_effect(strip, place).is_some_and(|kept| kept.is_in_process()) {
+            return Err(no_window_of_its_own());
+        }
         let Some(helper) = self.kept_effect(strip, place).and_then(KeptEffect::running) else { return Err(no_effect_window(strip, place)) };
         let opening = Request::OpenWindow { title: title.to_string() };
         asked_within(helper, &opening, A_WINDOW_OPENS_WITHIN, |reply| matches!(reply, Reply::WindowOpened).then_some(()))

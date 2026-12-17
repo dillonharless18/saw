@@ -140,3 +140,13 @@ fn saws_reverb_given_new_settings_is_heard_with_them() {
     assert!(is_heard(&heard));
     assert_eq!(heard, heard_with(without_saws_reverb()), "at Mix 0 it is dry");
 }
+
+#[test]
+fn opening_saws_reverbs_window_says_it_has_none_yet_rather_than_that_it_is_not_running() {
+    let project = with_saws_reverb_on_a_track_a_bus_and_the_master();
+    let playing = Playing::opened_with_nothing_scanned_and_no_plugin_helper(project);
+
+    let opened = playing.state.plugins.lock().unwrap().open_effect_window(StripKey::Master, 0, "Master: Reverb");
+
+    assert_eq!(opened.map_err(|error| error.to_string()), Err("it is built into SAW and has no window of its own yet".to_string()));
+}

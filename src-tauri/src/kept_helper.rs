@@ -166,6 +166,10 @@ impl<R: Reported> KeptHelper<R> {
         }
     }
 
+    pub fn is_in_process(&self) -> bool {
+        matches!(self.helping, Helping::InProcess)
+    }
+
     pub fn is_not_started(&self) -> bool {
         matches!(self.helping, Helping::NotStarted(_))
     }

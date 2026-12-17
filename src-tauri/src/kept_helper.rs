@@ -177,7 +177,10 @@ impl<R: Reported> KeptHelper<R> {
     }
 
     pub fn is_down(&mut self) -> bool {
-        self.running().is_none_or(Helper::has_stopped)
+        match &mut self.helping {
+            Helping::Running { helper, .. } => helper.has_stopped(),
+            Helping::NotStarted(_) => true,
+        }
     }
 
     pub fn keys(&mut self) -> Vec<Pressed> {

@@ -3,8 +3,9 @@ import { pitchName, positionText, type Meter } from "../../pianoRoll/noteText";
 import { barSpanIn, type Bars, type TrackBars } from "../barRange";
 import { invalidInput, type Checked } from "../toolRequests";
 import { chordName, fourTones, toneClassesOf, type Chord } from "./chords";
-import { letterClassOf, pitchClassOf, type Pitch } from "./pitches";
-import { barryHarrisUnder, coltraneChanges, diminishedUnder, MAJOR_THIRD, MINOR_THIRD, negativeHarmony, sixthOf, sixthOfKey, stepDownInto, tritoneSub, type Key, type Rewrite } from "./rewrites";
+import { isKeyAsked, KEY_REFUSAL, keyOf } from "./keys";
+import type { Pitch } from "./pitches";
+import { barryHarrisUnder, coltraneChanges, diminishedUnder, negativeHarmony, sixthOf, sixthOfKey, stepDownInto, tritoneSub, type Key, type Rewrite } from "./rewrites";
 import { barsAsked, capped, chordsHeard, eventName, keptLines, meterOf, noteLine, type ChordEvent } from "./voiceChordsRun";
 import { firstVoicing, nextVoicing, type Choices } from "./voiceLead";
 import { DEFAULT_RANGES } from "./voicings";
@@ -21,11 +22,9 @@ const METHOD_NAMES: Readonly<Record<Method, string>> = {
   barry_harris_melody: BARRY_HARRIS,
 };
 
-const PROJECT_KEY = "";
 const FEWEST_BEATS_TO_ALTERNATE = 2;
 const BEATS_PER_ALTERNATION = 2;
 const MOST_LINES_TOLD = 48;
-const KEY_NAME = /^([A-G])(#|b|)(m?)$/;
 
 export interface RewriteAsked extends Bars {
   method: Method;
@@ -39,21 +38,8 @@ export function rewriteAsked(input: unknown): Checked<RewriteAsked> {
   if ("refusal" in bars) return bars;
   const { method, key } = (input ?? {}) as Record<string, unknown>;
   if (!isMethod(method)) return invalidInput(`method must be one of: ${METHODS.join(", ")}.`);
-  if (typeof key !== "string" || (key !== PROJECT_KEY && !KEY_NAME.test(key.trim()))) {
-    return invalidInput('key must be a key such as C, Bb or F#m (m for minor), or "" for the project\'s key.');
-  }
+  if (!isKeyAsked(key)) return invalidInput(KEY_REFUSAL);
   return { request: { ...bars.request, method, key: key.trim() } };
-}
-
-function keyOf(project: ProjectView, asked: string): Checked<Key> {
-  if (asked === PROJECT_KEY) {
-    if (!project.key) return invalidInput("the project has no key set; name one, such as C or Am.");
-    const { root, pitchClasses } = project.key;
-    const has = (interval: number) => pitchClasses.includes(pitchClassOf(root + interval));
-    return { request: { tonic: root, minor: has(MINOR_THIRD) && !has(MAJOR_THIRD) } };
-  }
-  const [, letter, accidental, minor] = KEY_NAME.exec(asked)!;
-  return { request: { tonic: letterClassOf(letter, accidental), minor: minor === "m" } };
 }
 
 interface Planned {

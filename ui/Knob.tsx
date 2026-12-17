@@ -3,6 +3,8 @@ import { useState } from "react";
 import { stepAfterDrag } from "./sliderSteps";
 import { useStepper, type DragFrom, type Pointer, type StepperProps } from "./Slider";
 
+export type Stepper = ReturnType<typeof useStepper>;
+
 export type KnobArc = "fromCentre" | "fromStart";
 
 interface KnobProps extends StepperProps {
@@ -37,31 +39,46 @@ function arcPath(fromDegrees: number, toDegrees: number) {
 
 const knobCaption = (label: string, readout: string, touched: boolean) => (touched ? readout : label);
 
+export interface KnobFaceProps {
+  arc: KnobArc;
+  stepper: Stepper;
+  onFocusChange?(focused: boolean): void;
+}
+
+export function KnobFace({ arc, stepper, onFocusChange }: KnobFaceProps) {
+  const { setElsewhere, along, sliderProps } = stepper;
+  const at = angleAt(along);
+  const from = arc === "fromCentre" ? 0 : START_DEGREES;
+  const tip = pointAt(at, RADIUS - 3);
+  return (
+    <div
+      className={setElsewhere ? "knob slider-set-elsewhere" : "knob"}
+      {...sliderProps}
+      aria-orientation="vertical"
+      onFocus={() => onFocusChange?.(true)}
+      onBlur={() => onFocusChange?.(false)}
+    >
+      <svg viewBox="0 0 22 22" aria-hidden="true" focusable="false">
+        <path className="knob-track" d={arcPath(START_DEGREES, -START_DEGREES)} />
+        {at !== from && <path className="knob-value" d={arcPath(from, at)} />}
+        <line className="knob-pointer" x1={CENTRE} y1={CENTRE} x2={tip.x} y2={tip.y} />
+      </svg>
+    </div>
+  );
+}
+
+export const useKnobStepper = (props: StepperProps): Stepper => useStepper(props, upAndDown);
+
 export function Knob(props: KnobProps) {
-  const { setElsewhere, shownReadout, along, held, sliderProps } = useStepper(props, upAndDown);
+  const stepper = useKnobStepper(props);
   const [pointedAt, setPointedAt] = useState(false);
   const [focused, setFocused] = useState(false);
-  const at = angleAt(along);
-  const from = props.arc === "fromCentre" ? 0 : START_DEGREES;
-  const tip = pointAt(at, RADIUS - 3);
   return (
     <div className="labelled-knob" onMouseEnter={() => setPointedAt(true)} onMouseLeave={() => setPointedAt(false)}>
       <span className="knob-label" aria-hidden="true">
-        {knobCaption(props.label, shownReadout, held || pointedAt || focused)}
+        {knobCaption(props.label, stepper.shownReadout, stepper.held || pointedAt || focused)}
       </span>
-      <div
-        className={setElsewhere ? "knob slider-set-elsewhere" : "knob"}
-        {...sliderProps}
-        aria-orientation="vertical"
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-      >
-        <svg viewBox="0 0 22 22" aria-hidden="true" focusable="false">
-          <path className="knob-track" d={arcPath(START_DEGREES, -START_DEGREES)} />
-          {at !== from && <path className="knob-value" d={arcPath(from, at)} />}
-          <line className="knob-pointer" x1={CENTRE} y1={CENTRE} x2={tip.x} y2={tip.y} />
-        </svg>
-      </div>
+      <KnobFace arc={props.arc} stepper={stepper} onFocusChange={setFocused} />
     </div>
   );
 }

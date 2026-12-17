@@ -1936,7 +1936,8 @@ export function writeFromNumbersTool(
       strict: false,
       description:
         "Propose a Nashville number chart written onto a track in a key, as block chords voice-led from the chord before, one " +
-        "bar per number from start_bar; chords already in those bars are replaced, other notes stay. To change key, chart the " +
+        "bar per number or bracket from start_bar, each chord's root in the bass unless the chart names another; chords " +
+        "already in those bars are replaced (NC leaves its bar without one), other notes stay. To change key, chart the " +
         "bars with chart_in_numbers and write the same chart in the new key. " + NUMBER_MARKS + " A diamond is written as " +
         "any chord is. Like write_notes it opens a proposal the user hears and accepts or rejects, joined to any proposal you " +
         "made while answering this message.",

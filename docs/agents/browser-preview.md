@@ -49,6 +49,7 @@ The scenes live in `ui/preview/scenes.ts`; add one there when a screen needs it.
 | `appearance` | Settings' Appearance pane, opened from SAW ▸ Settings… over the song: the Theme choice, System picked, so the page follows the browser's colour scheme. |
 | `song-map` | The song with Keys showing and the song map above the piano roll: a row per track, the Keys row lit, the cycle on over bars 5 to 8. |
 | `tall-song-map` | The song map scene with its five tracks three times over, fifteen rows, and the map dragged taller, to 240 px, so every row shows. Drag its bottom edge, double-click it, or focus it and press Up/Down, to resize it. |
+| `big-song` | The song map scene's five tracks twenty times over, a hundred tracks with their notes, for timing clicks on a large project. |
 | `wide-panes` | The song with Keys showing, the track list dragged to 400 px and the chat to 460 px. Drag either pane's edge, double-click it, or focus it and press the arrows, to resize it. |
 | `lyrics` | The song with Vox Hook showing, a word sung on each of its notes. Double-click a note, or choose one and press L, to type its lyric; Tab moves to the next note. |
 | `teach-sounds` | Settings' Beatbox pane, opened from SAW ▸ Settings… over the song: a phrase taught as four sounds (one renamed "pencil tap", two sharing the snare), shown as Track, Kit or Stacks. Record a Phrase, then Stop, teaches a second phrase whose kicks and hats join the sounds taught and adds one new sound, on the open hat. |

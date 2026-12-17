@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { emptyProject } from "./testing/fakeBridge";
-import { isOlderThanShown, newerProjectOf } from "./newerProject";
+import { isOlderThanShown, newerProjectOf, projectToShow } from "./newerProject";
+import { emptyProject, track } from "./testing/fakeBridge";
 
 const edition = (n: number) => ({ ...emptyProject, edition: n });
 
@@ -28,5 +28,26 @@ describe("the project the window shows", () => {
 
   it("is never older than nothing shown", () => {
     expect(isOlderThanShown(null, edition(0))).toBe(false);
+  });
+
+  it("keeps the tracks that did not change as the same values, and shows the one that did", () => {
+    const shown = { ...edition(5), tracks: [track(1, "Drums"), track(2, "Bass")] };
+    const sent = { ...edition(6), tracks: [track(1, "Drums"), track(2, "Bass", { muted: true })] };
+    const next = projectToShow(shown, sent);
+    expect(next).toEqual(sent);
+    expect(next.tracks[0]).toBe(shown.tracks[0]);
+    expect(next.tracks[1]).not.toBe(shown.tracks[1]);
+  });
+
+  it("is a fresh value even when the one sent equals the one shown", () => {
+    const shown = edition(5);
+    const next = projectToShow(shown, structuredClone(shown));
+    expect(next).not.toBe(shown);
+    expect(next).toEqual(shown);
+  });
+
+  it("stays the very one shown when an older edition is sent", () => {
+    const shown = edition(5);
+    expect(projectToShow(shown, edition(4))).toBe(shown);
   });
 });

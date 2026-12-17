@@ -395,12 +395,23 @@ const ARRANGED_THREE_TIMES: TrackView[] = [1, 2, 3].flatMap((take) =>
     take === 1 ? each : { ...each, id: each.id + 100 * take, name: `${each.name} ${take}`, clips: each.clips.map((clip) => ({ ...clip, id: clip.id + 1000 * take })) },
   ),
 );
+const BIG_SONG_COPIES = 20;
+const copyId = (id: number, take: number) => id + 1000 * take;
+const BIG_SONG_TRACKS: TrackView[] = Array.from({ length: BIG_SONG_COPIES }, (_, take) =>
+  ARRANGED_TRACKS.map((each) =>
+    take === 0 ? each : { ...each, id: copyId(each.id, take), name: `${each.name} ${take + 1}`, clips: each.clips.map((clip) => ({ ...clip, id: copyId(clip.id, take) })) },
+  ),
+).flat();
 const holdingClip = (note: NoteView) =>
   ARRANGED_TRACKS.find((each) => each.id === note.trackId)?.clips.find((clip) => note.startTick >= clip.startTick && note.startTick < clip.endTick);
 const ARRANGED_NOTES: NoteView[] = SONG_NOTES.flatMap((note) => {
   const clip = holdingClip(note);
   return clip ? [{ ...note, clipId: clip.id }] : [];
 });
+
+const BIG_SONG_NOTES: NoteView[] = Array.from({ length: BIG_SONG_COPIES }, (_, take) =>
+  ARRANGED_NOTES.map((note) => (take === 0 ? note : { ...note, trackId: copyId(note.trackId, take), clipId: copyId(note.clipId, take), noteId: copyId(note.noteId, take) })),
+).flat();
 
 const TWO_APPS_ALLOWED: AiAppsView = {
   ...NO_AI_APPS,
@@ -546,6 +557,7 @@ const SCENES: Record<string, () => Scene> = {
     sceneOf("song-map", song(KEYS, { tracks: ARRANGED_TRACKS, notes: ARRANGED_NOTES, clipsShown: true, cycleOn: true, cycleRange: { startTick: 4 * BAR, endTick: SONG_BARS * BAR } })),
   "tall-song-map": () =>
     sceneOf("tall-song-map", song(KEYS, { tracks: ARRANGED_THREE_TIMES, notes: ARRANGED_NOTES, clipsShown: true, songMapHeight: 240, cycleOn: true, cycleRange: { startTick: 4 * BAR, endTick: SONG_BARS * BAR } })),
+  "big-song": () => sceneOf("big-song", song(KEYS, { tracks: BIG_SONG_TRACKS, notes: BIG_SONG_NOTES, clipsShown: true })),
   "wide-panes": () => sceneOf("wide-panes", song(KEYS, { paneWidths: { trackList: 400, chat: 460 } })),
   lyrics: () => sceneOf("lyrics", song(HOOK_TRACK, { notes: SUNG_HOOK })),
   "teach-sounds": () =>

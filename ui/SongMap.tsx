@@ -1,3 +1,5 @@
+import { memo } from "react";
+
 import type { ClipId, Tick, TrackId, TrackView } from "./bridge";
 import { clickGivingKeysBack } from "./givingKeysBack";
 import { SILENT_UNTIL_ITS_FILE_IS_BACK, overviewBlocks, placedClipName, type ClipBlock } from "./pianoRoll/clipBlocks";
@@ -5,6 +7,7 @@ import type { TickRange } from "./pianoRoll/geometry";
 import { barOf, barsText } from "./pianoRoll/noteText";
 import { songShare, songSpan, type SongSpan } from "./songMapPlaces";
 import { trackColourStyle } from "./trackColours";
+import { useSteady } from "./useSteady";
 
 export interface SongMapProps {
   tracks: readonly TrackView[];
@@ -33,23 +36,25 @@ const blockTitle = (block: ClipBlock, trackName: string) => {
   return block.missing ? `${SILENT_UNTIL_ITS_FILE_IS_BACK} ${show}` : show;
 };
 
-interface LaneProps {
-  track: TrackView;
+interface LaneProps extends Pick<TrackView, "id" | "name" | "colour" | "clips"> {
   isShowing: boolean;
   lengthTicks: Tick;
   ticksPerBar: number;
   selectedClip: ClipId | null;
-  onShowClip(clip: ClipId): void;
+  onShowClip(trackId: TrackId, clip: ClipId): void;
 }
 
-function Lane({ track, isShowing, lengthTicks, ticksPerBar, selectedClip, onShowClip }: LaneProps) {
+const selectedOnTrack = ({ clips }: TrackView, selectedClip: ClipId | null): ClipId | null =>
+  clips.some((clip) => clip.id === selectedClip) ? selectedClip : null;
+
+const Lane = memo(function Lane({ id, name, colour, clips, isShowing, lengthTicks, ticksPerBar, selectedClip, onShowClip }: LaneProps) {
   return (
-    <li className={isShowing ? "song-map-row is-showing" : "song-map-row"} aria-current={isShowing || undefined} style={trackColourStyle(track.colour)}>
-      <span className="song-map-name" title={track.name}>
-        {track.name}
+    <li className={isShowing ? "song-map-row is-showing" : "song-map-row"} aria-current={isShowing || undefined} style={trackColourStyle(colour)}>
+      <span className="song-map-name" title={name}>
+        {name}
       </span>
-      <ul className="song-map-lane" aria-label={`${track.name}: clips`}>
-        {overviewBlocks(track.clips, lengthTicks, ticksPerBar).map((block) => {
+      <ul className="song-map-lane" aria-label={`${name}: clips`}>
+        {overviewBlocks(clips, lengthTicks, ticksPerBar).map((block) => {
           const selected = block.id === selectedClip;
           return (
             <li key={block.id} className="song-map-clip" style={placed(block)}>
@@ -58,8 +63,8 @@ function Lane({ track, isShowing, lengthTicks, ticksPerBar, selectedClip, onShow
                 className={blockClass(block, selected)}
                 aria-label={placedClipName(block)}
                 aria-current={selected || undefined}
-                title={blockTitle(block, track.name)}
-                onClick={clickGivingKeysBack(() => onShowClip(block.id))}
+                title={blockTitle(block, name)}
+                onClick={clickGivingKeysBack(() => onShowClip(id, block.id))}
               />
             </li>
           );
@@ -67,7 +72,7 @@ function Lane({ track, isShowing, lengthTicks, ticksPerBar, selectedClip, onShow
       </ul>
     </li>
   );
-}
+});
 
 const cycleName = (cycle: TickRange, ticksPerBar: number) =>
   `Cycle, ${barsText(barOf(cycle.startTick, { ticksPerBar }), barOf(cycle.endTick - 1, { ticksPerBar }))}`;
@@ -80,6 +85,7 @@ function CycleBracket({ cycle, cycling, lengthTicks, ticksPerBar }: Pick<SongMap
 }
 
 export function SongMap({ tracks, showing, lengthTicks, ticksPerBar, cycle, cycling, playheadTick, selectedClip, onShowClip }: SongMapProps) {
+  const showClip = useSteady(onShowClip);
   return (
     <section className="song-map" aria-label="Song map">
       <div className="song-map-body">
@@ -87,12 +93,15 @@ export function SongMap({ tracks, showing, lengthTicks, ticksPerBar, cycle, cycl
           {tracks.map((track) => (
             <Lane
               key={track.id}
-              track={track}
+              id={track.id}
+              name={track.name}
+              colour={track.colour}
+              clips={track.clips}
               isShowing={track.id === showing}
               lengthTicks={lengthTicks}
               ticksPerBar={ticksPerBar}
-              selectedClip={selectedClip}
-              onShowClip={(clip) => onShowClip(track.id, clip)}
+              selectedClip={selectedOnTrack(track, selectedClip)}
+              onShowClip={showClip}
             />
           ))}
         </ul>

@@ -40,7 +40,7 @@ import type { ModelProvider } from "./model/provider";
 import { notesForWords as notesForWordsOf } from "./model/toolRequests";
 import { NOTHING_SPENT, spentAfter, type CallUsage, type Spent } from "./model/usage";
 import { MixView } from "./MixView";
-import { newerProjectOf } from "./newerProject";
+import { projectToShow } from "./newerProject";
 import { OpeningScreen } from "./OpeningScreen";
 import { coversTheProject } from "./openingState";
 import { useFocusKeptUnder } from "./useFocusKeptUnder";
@@ -88,7 +88,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   const { playing } = transport;
   const takeUnderway = aTakeIsUnderway(transport);
   const [whole, setWholeShown] = useState<ProjectView | null>(null);
-  const setWhole = useCallback((sent: ProjectView) => setWholeShown((shown) => newerProjectOf(shown, sent)), []);
+  const setWhole = useCallback((sent: ProjectView) => setWholeShown((shown) => projectToShow(shown, sent)), []);
   const [wantedTrack, setWantedTrack] = useState<number | null>(null);
   const shown = useMemo(() => (whole ? showTrack(whole, wantedTrack) : null), [whole, wantedTrack]);
   const { project, trackId: shownTrack, pads, onDrumTrack, proposal } = onScreenOf(shown);

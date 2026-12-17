@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { memo, useRef, useState } from "react";
 
 import {
   isAudioTrack,
@@ -29,6 +29,7 @@ import { howClicked, SELECT_HINT, type SelectHow } from "./trackSelection";
 import { exportTrackWords } from "./singers";
 import { ON_OTHERS_WORDS, OTHERS_HERE_WORDS, onOthersTitle, othersHereTitle } from "./notesBehindWords";
 import { MuteAndSolo, PanControl, Switch, TrackMix, flipsOnASpaceTap, type MixControlProps } from "./trackMixControls";
+import { useSteady } from "./useSteady";
 import { dropLineAt, gapUnder, oneStepFrom, placeForGap, type DropLine, type Step, type TrackMove } from "./trackOrder";
 
 export interface TrackListProps {
@@ -405,7 +406,7 @@ interface TrackRowProps
 const rowClass = (folded: boolean, isMoving: boolean, dropLine: DropLine) =>
   ["track-row", folded && "is-folded", isMoving && "is-moving", dropLine && `drops-${dropLine}`].filter(Boolean).join(" ");
 
-function TrackRow({
+const TrackRow = memo(function TrackRow({
   track,
   heard,
   isMoving,
@@ -474,7 +475,7 @@ function TrackRow({
       )}
     </li>
   );
-}
+});
 
 const rowMiddles = (list: HTMLUListElement | null): number[] =>
   [...(list?.children ?? [])].map((row) => {
@@ -555,7 +556,24 @@ export function TrackList({
   const [renaming, setRenaming] = useState<number | null>(null);
   const stopRenaming = () => setRenaming(null);
   const several = tracks.length > 1;
-  const { rows, moving, grab, step } = useTrackMoves(tracks, onMove);
+  const moves = useTrackMoves(tracks, onMove);
+  const { rows, moving } = moves;
+  const steady = {
+    step: useSteady(moves.step),
+    grab: useSteady(moves.grab),
+    stopRenaming: useSteady(stopRenaming),
+    onPick: useSteady(onPick),
+    onRename: useSteady(onRename),
+    onDuplicate: useSteady(onDuplicate),
+    onColour: useSteady(onColour),
+    onSound: useSteady(onSound),
+    onOpenPlugin: useSteady(onOpenPlugin),
+    onRestartPlugin: useSteady(onRestartPlugin),
+    onOpenSound: useSteady(onOpenSound),
+    onDelete: useSteady(onDelete),
+    onExport: useSteady(onExport),
+    onTrackSetting: useSteady(onTrackSetting),
+  };
   return (
     <nav className="track-list" aria-label="Tracks">
       <div className="track-list-switches">
@@ -577,8 +595,8 @@ export function TrackList({
             track={track}
             isMoving={moving?.from === index}
             dropLine={dropLineAt(index, moving, tracks.length)}
-            onStep={step}
-            onGrab={grab}
+            onStep={steady.step}
+            onGrab={steady.grab}
             heard={levels.find((level) => level.track === track.id)}
             isShown={track.id === shown}
             isSelected={selected.includes(track.id)}
@@ -592,21 +610,21 @@ export function TrackList({
             playheadTick={playheadTick}
             sounds={sounds}
             plugins={plugins}
-            onPick={onPick}
-            onRename={onRename}
-            onDuplicate={onDuplicate}
-            onColour={onColour}
-            onSound={onSound}
-            onOpenPlugin={onOpenPlugin}
-            onRestartPlugin={onRestartPlugin}
-            onOpenSound={onOpenSound}
+            onPick={steady.onPick}
+            onRename={steady.onRename}
+            onDuplicate={steady.onDuplicate}
+            onColour={steady.onColour}
+            onSound={steady.onSound}
+            onOpenPlugin={steady.onOpenPlugin}
+            onRestartPlugin={steady.onRestartPlugin}
+            onOpenSound={steady.onOpenSound}
             effectActions={effectActions}
-            onDelete={onDelete}
-            onExport={onExport}
-            onTrackSetting={onTrackSetting}
+            onDelete={steady.onDelete}
+            onExport={steady.onExport}
+            onTrackSetting={steady.onTrackSetting}
             sliders={sliders}
             onStartRename={setRenaming}
-            onRenamed={stopRenaming}
+            onRenamed={steady.stopRenaming}
           />
         ))}
       </ul>

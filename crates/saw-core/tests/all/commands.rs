@@ -632,17 +632,20 @@ fn putting_back_half_the_clips_of_a_project_of_many_clips_does_not_stall() {
     }).collect();
     let mut p = Project::from_file_text(&many.to_file_text()).unwrap();
     let before = p.clone();
-    let every_other: Vec<_> = ids.iter().enumerate().step_by(2).map(|(place, id)| (place, *id, Some(Clip::midi(2 * BAR, Vec::new())))).collect();
+    let every_other = ids.iter().enumerate().step_by(2).map(|(place, id)| (place, *id, Some(Clip::midi(2 * BAR, Vec::new()))));
+    let two_moved_to_the_front = [(0, ids[1], Some(Clip::midi(BAR, Vec::new()))), (0, ids[3], Some(Clip::midi(BAR, Vec::new())))];
+    let clips = every_other.chain(two_moved_to_the_front).collect();
     let mut history = History::new();
 
     let started = std::time::Instant::now();
-    history.apply(&mut p, vec![Command::RestoreClips { tracks: Vec::new(), clips: every_other }]).unwrap();
+    history.apply(&mut p, vec![Command::RestoreClips { tracks: Vec::new(), clips }]).unwrap();
     let after = p.clone();
     history.undo(&mut p).unwrap();
     let took = started.elapsed();
 
     assert_eq!(p, before);
-    assert_eq!(clip_ids_in_list_order(&after), ids);
+    let moved_first: Vec<_> = [ids[3], ids[1]].into_iter().chain(ids.iter().copied().filter(|id| *id != ids[1] && *id != ids[3])).collect();
+    assert_eq!(clip_ids_in_list_order(&after), moved_first);
     assert!(ids.iter().enumerate().all(|(place, id)| after.clip(*id).unwrap().length_ticks == if place % 2 == 0 { 2 * BAR } else { BAR }));
     assert!(took < std::time::Duration::from_secs(5), "took {took:?}");
 }

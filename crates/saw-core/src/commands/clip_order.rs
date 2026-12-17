@@ -50,7 +50,7 @@ const BLOCK: usize = 256;
 
 struct Blocks {
     blocks: Vec<Vec<ClipId>>,
-    order: Vec<usize>,
+    block_order: Vec<usize>,
     block_of: HashMap<ClipId, usize>,
     len: usize,
 }
@@ -62,7 +62,7 @@ impl Blocks {
             blocks.push(Vec::new());
         }
         let block_of = blocks.iter().enumerate().flat_map(|(block, ids)| ids.iter().map(move |id| (*id, block))).collect();
-        Blocks { order: (0..blocks.len()).collect(), len: ids.len(), blocks, block_of }
+        Blocks { block_order: (0..blocks.len()).collect(), len: ids.len(), blocks, block_of }
     }
 
     fn take(&mut self, id: ClipId) -> Option<usize> {
@@ -78,7 +78,7 @@ impl Blocks {
             return false;
         }
         let (slot, within) = self.slot_holding(at);
-        let block = self.order[slot];
+        let block = self.block_order[slot];
         self.blocks[block].insert(within, id);
         self.block_of.insert(id, block);
         self.len += 1;
@@ -89,12 +89,12 @@ impl Blocks {
     }
 
     fn ids_before(&self, block: usize) -> usize {
-        self.order.iter().take_while(|other| **other != block).map(|other| self.blocks[*other].len()).sum()
+        self.block_order.iter().take_while(|other| **other != block).map(|other| self.blocks[*other].len()).sum()
     }
 
     fn slot_holding(&self, at: usize) -> (usize, usize) {
         let mut before = 0;
-        for (slot, block) in self.order.iter().enumerate() {
+        for (slot, block) in self.block_order.iter().enumerate() {
             let here = self.blocks[*block].len();
             if at <= before + here {
                 return (slot, at - before);
@@ -105,16 +105,16 @@ impl Blocks {
     }
 
     fn split(&mut self, slot: usize) {
-        let tail = self.blocks[self.order[slot]].split_off(BLOCK);
-        let new = self.blocks.len();
-        self.block_of.extend(tail.iter().map(|id| (*id, new)));
+        let tail = self.blocks[self.block_order[slot]].split_off(BLOCK);
+        let new_block = self.blocks.len();
+        self.block_of.extend(tail.iter().map(|id| (*id, new_block)));
         self.blocks.push(tail);
-        self.order.insert(slot + 1, new);
+        self.block_order.insert(slot + 1, new_block);
     }
 
     fn into_ids(self) -> Vec<ClipId> {
         let mut blocks = self.blocks;
-        self.order.into_iter().flat_map(|block| std::mem::take(&mut blocks[block])).collect()
+        self.block_order.into_iter().flat_map(|block| std::mem::take(&mut blocks[block])).collect()
     }
 }
 
@@ -163,6 +163,13 @@ mod tests {
         for seed in 0..20 {
             agrees_with_one_by_one(2_000, &scattered(3_000, 2_000, seed));
         }
+    }
+
+    #[test]
+    fn a_block_grown_past_twice_its_size_splits_and_the_list_keeps_its_order() {
+        let grown: Vec<MaybeClipAt> = (0..3 * BLOCK as u32).map(|k| entry(BLOCK / 2, 10_000 + k, true)).collect();
+        let across_the_splits: Vec<MaybeClipAt> = (0..BLOCK as u32).map(|k| entry(BLOCK + 3 * k as usize, 10_000 + 2 * k, true)).collect();
+        agrees_with_one_by_one(BLOCK as u32, &[grown, across_the_splits, scattered(2_000, 1_000, 7)].concat());
     }
 
     #[test]

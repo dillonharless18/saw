@@ -29,6 +29,10 @@ export async function openScene(scene: Scene, bridge: PreviewBridge): Promise<vo
       fireEvent.click(await screen.findByRole("tab", { name: opening.pane }));
       await screen.findByRole("tabpanel", { name: opening.pane });
       return;
+    case "about":
+      await withinAct(() => bridge.chooseAboutFromMenu());
+      await screen.findByRole("dialog", { name: "About SAW" });
+      return;
     case "takeNudge": {
       const unclear = opening.take.hits.filter((hit) => hit.unclear).length;
       await withinAct(() => bridge.emitRecorded({ project: scene.project, leftOut: "", beatbox: { hits: opening.take.hits.length, unclear } }));

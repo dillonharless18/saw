@@ -53,6 +53,7 @@ The scenes live in `ui/preview/scenes.ts`; add one there when a screen needs it.
 | `lyrics` | The song with Vox Hook showing, a word sung on each of its notes. Double-click a note, or choose one and press L, to type its lyric; Tab moves to the next note. |
 | `teach-sounds` | Settings' Beatbox pane, opened from SAW ▸ Settings… over the song: a phrase taught as four sounds (one renamed "pencil tap", two sharing the snare), shown as Track, Kit or Stacks. Record a Phrase, then Stop, teaches a second phrase whose kicks and hats join the sounds taught and adds one new sound, on the open hat. |
 | `teach-take` | The song after a beatbox take on Drums with two unclear hits: its nudge's Teach Your Sounds… opens Settings' Beatbox pane on the take, its ten hits on their drums, the unclear two with a dashed edge, above the sounds taught. Drag a hit to another drum, or right-click it, to teach it there. |
+| `about` | SAW ▸ About SAW over the song: the version, and under Licences each notice SAW ships, CMUdict's in full. |
 | `opening-project` | File ▸ Open on the song, with “totoro house” held opening: the loading screen over the window, its name, a bar at 3 of 10 plugins started, and Open's words. Nothing behind it can be clicked or keyed. |
 
 Asking Claude anything after a scene's script gets one fixed reply saying the replies are scripted. No API key and no network are used.

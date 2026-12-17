@@ -53,6 +53,7 @@ pub mod helper_starts;
 #[cfg(target_os = "macos")]
 pub mod plugin_helper;
 pub mod plugin_controls;
+mod about_window;
 pub mod plugin_helpers;
 pub mod plugin_scan;
 mod plugin_tracks;
@@ -246,6 +247,7 @@ fn new_from_demo(state: tauri::State<'_, AppState>) -> Result<ProjectView, Strin
 #[derive(Debug, PartialEq)]
 enum MenuChoice<'a> {
     FileItem(&'a str),
+    About,
     Settings,
     CustomizeToolbar,
     TrackHead(track_heads::Part),
@@ -257,6 +259,8 @@ enum MenuChoice<'a> {
 fn menu_choice(id: &str) -> MenuChoice<'_> {
     if files::is_a_file_item(id) {
         MenuChoice::FileItem(id)
+    } else if id == about_window::MENU_ID {
+        MenuChoice::About
     } else if id == settings_window::MENU_ID {
         MenuChoice::Settings
     } else if id == toolbar::MENU_ID {
@@ -275,6 +279,7 @@ fn menu_choice(id: &str) -> MenuChoice<'_> {
 fn on_menu_event(app: &AppHandle, event: MenuEvent) {
     match menu_choice(event.id().as_ref()) {
         MenuChoice::FileItem(id) => files::file_item_chosen(app, id),
+        MenuChoice::About => about_window::about_chosen(app),
         MenuChoice::Settings => settings_window::settings_chosen(app),
         MenuChoice::CustomizeToolbar => toolbar::customize_toolbar_chosen(app),
         MenuChoice::TrackHead(part) => track_heads::part_chosen(app, part),
@@ -287,6 +292,7 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
 fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::default(app)?;
     files::add_file_items(app, &menu)?;
+    about_window::replace_macos_about_item(app, &menu)?;
     settings_window::add_settings_item(app, &menu)?;
     track_heads::add_track_heads_menu(app, &menu)?;
     toolbar::add_customize_toolbar_item(app, &menu)?;
@@ -2046,6 +2052,7 @@ mod tests {
         for id in files::file_item_ids() {
             assert_eq!(menu_choice(id), MenuChoice::FileItem(id));
         }
+        assert_eq!(menu_choice("aboutSaw"), MenuChoice::About);
         assert_eq!(menu_choice("settings"), MenuChoice::Settings);
         assert_eq!(menu_choice("customizeToolbar"), MenuChoice::CustomizeToolbar);
         assert_eq!(menu_choice("trackHeadPan"), MenuChoice::TrackHead(track_heads::Part::Pan));

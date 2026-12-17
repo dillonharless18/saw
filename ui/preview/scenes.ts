@@ -10,6 +10,7 @@ export type Opening =
   | { type: "ask"; question: string; shows: string }
   | { type: "fileMenu"; item: FileMenuItem }
   | { type: "settings"; pane: SettingsPane }
+  | { type: "about" }
   | { type: "soundSettings"; track: string }
   | { type: "levels"; levels: LevelView[]; master: MasterSideView[]; buses?: BusLevelView[] }
   | { type: "trackHeads"; hidden: TrackHeadPart[] }
@@ -574,6 +575,7 @@ const SCENES: Record<string, () => Scene> = {
       proposal: { range: { startTick: 0, endTick: NEW_PROJECT_BARS * BAR }, removed: [], added: MELODY },
       opening: { type: "ask", question: MELODY_ASKED, shows: MELODY_SAID },
     }),
+  about: () => sceneOf("about", song(KEYS), { opening: { type: "about" } }),
   "opening-project": () => sceneOf("opening-project", song(KEYS), { opening: { type: "projectOpening", opening: { name: "totoro house", started: 3, of: 10 } } }),
 };
 

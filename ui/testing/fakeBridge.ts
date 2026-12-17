@@ -1851,6 +1851,10 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     onOpenCustomizeToolbar: listenedBy<void>((emit) => {
       fake.chooseCustomizeToolbarFromMenu = emit;
     }),
+    chooseAboutFromMenu: () => {},
+    onOpenAbout: listenedBy<void>((emit) => {
+      fake.chooseAboutFromMenu = emit;
+    }),
     chooseFromFileMenu: (_item: FileMenuItem) => {},
     onFileMenu: listenedBy<FileMenuItem>((emit) => {
       fake.chooseFromFileMenu = emit;

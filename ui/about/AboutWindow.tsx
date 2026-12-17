@@ -1,0 +1,41 @@
+import { useEffect, useId, useRef } from "react";
+
+import tauriConfig from "../../src-tauri/tauri.conf.json";
+import type { Notice } from "./notices";
+
+export const ABOUT_TITLE = "About SAW";
+
+export interface AboutWindowProps {
+  notices: readonly Notice[];
+  onClose(): void;
+}
+
+export function AboutWindow({ notices, onClose }: AboutWindowProps) {
+  const titleId = useId();
+  const licencesId = useId();
+  const dialog = useRef<HTMLElement>(null);
+  useEffect(() => dialog.current?.focus(), []);
+
+  return (
+    <div className="dialog-backdrop">
+      <section ref={dialog} role="dialog" aria-modal="true" aria-labelledby={titleId} className="dialog about-saw" tabIndex={-1}>
+        <h2 id={titleId}>{ABOUT_TITLE}</h2>
+        <p className="muted">Version {tauriConfig.version}</p>
+        <section aria-labelledby={licencesId} className="about-licences">
+          <h3 id={licencesId}>Licences</h3>
+          {notices.map(({ name, text }) => (
+            <article key={name} aria-label={name}>
+              <h4>{name}</h4>
+              <pre>{text}</pre>
+            </article>
+          ))}
+        </section>
+        <div className="dialog-actions">
+          <button type="button" className="primary" onClick={onClose}>
+            Done
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}

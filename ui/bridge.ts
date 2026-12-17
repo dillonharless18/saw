@@ -920,6 +920,7 @@ export interface Bridge {
   setBrain(brain: Brain): Promise<void>;
   onOpenSettings(callback: () => void): Unsubscribe;
   onOpenCustomizeToolbar(callback: () => void): Unsubscribe;
+  onOpenAbout(callback: () => void): Unsubscribe;
   scales(): Promise<ScaleInfo[]>;
   setTrackSetting(trackId: TrackId, setting: TrackSetting): Promise<ProjectView>;
   setBusSetting(busId: BusId, setting: BusSetting): Promise<ProjectView>;
@@ -1214,6 +1215,7 @@ export const tauriBridge: Bridge = {
   setBrain: (brain) => invoke<void>("set_brain", { brain }),
   onOpenSettings: (callback) => subscribe("open-settings", () => callback()),
   onOpenCustomizeToolbar: (callback) => subscribe("open-customize-toolbar", () => callback()),
+  onOpenAbout: (callback) => subscribe("open-about", () => callback()),
   scales: () => invoke<ScaleInfo[]>("scales"),
   setTrackSetting: (trackId, setting) => invoke<ProjectView>("set_track_setting", { trackId, setting }),
   setBusSetting: (busId, setting) => invoke<ProjectView>("set_bus_setting", { busId, setting }),

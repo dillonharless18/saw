@@ -7,7 +7,7 @@ import type { MenuAt } from "../useKeptOnScreen";
 import type { SetNotice } from "./setNotice";
 import { aDialogIsUp, type WindowsUp } from "./appWindows";
 
-type OthersUp = Omit<WindowsUp, "inSettings" | "customizing" | "savingLayout">;
+type OthersUp = Omit<WindowsUp, "inSettings" | "customizing" | "savingLayout" | "inAbout">;
 
 export interface WindowsShell {
   readonly bridge: Bridge;
@@ -26,13 +26,16 @@ export function useAppWindows({ bridge, whole, othersUp, teachingNudge, setTeach
   const inSettings = settingsRaised !== null;
   const [customizing, setCustomizing] = useState(false);
   const [savingLayout, setSavingLayout] = useState(false);
+  const [inAbout, setInAbout] = useState(false);
   const [toolbarMenuAt, setToolbarMenuAt] = useState<MenuAt | null>(null);
-  const up: WindowsUp = { ...othersUp, inSettings, customizing, savingLayout };
+  const up: WindowsUp = { ...othersUp, inSettings, customizing, savingLayout, inAbout };
 
   const openSettings = useRef(() => {});
   useEffect(() => bridge.onOpenSettings(() => openSettings.current()), [bridge]);
   const openCustomizeToolbar = useRef(() => {});
   useEffect(() => bridge.onOpenCustomizeToolbar(() => openCustomizeToolbar.current()), [bridge]);
+  const openAbout = useRef(() => {});
+  useEffect(() => bridge.onOpenAbout(() => openAbout.current()), [bridge]);
 
   const settingsClosed = () => {
     setSettingsRaised(null);
@@ -52,6 +55,7 @@ export function useAppWindows({ bridge, whole, othersUp, teachingNudge, setTeach
     if (inSettings) settingsClosed();
     setCustomizing(false);
     setSavingLayout(false);
+    setInAbout(false);
   };
 
   const dialogIsUp = aDialogIsUp(up);
@@ -73,6 +77,9 @@ export function useAppWindows({ bridge, whole, othersUp, teachingNudge, setTeach
   openCustomizeToolbar.current = () => {
     if (!dialogIsUp && whole) setCustomizing(true);
   };
+  openAbout.current = () => {
+    if (!dialogIsUp) setInAbout(true);
+  };
 
   return {
     up,
@@ -86,6 +93,8 @@ export function useAppWindows({ bridge, whole, othersUp, teachingNudge, setTeach
     setCustomizing,
     savingLayout,
     setSavingLayout,
+    inAbout,
+    setInAbout,
     toolbarMenuAt,
     setToolbarMenuAt,
     openCustomizeToolbar: () => openCustomizeToolbar.current(),

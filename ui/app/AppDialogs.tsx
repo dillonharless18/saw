@@ -1,3 +1,5 @@
+import { AboutWindow } from "../about/AboutWindow";
+import { noticesShown, SHIPPED_NOTICES } from "../about/notices";
 import type { Bridge, ProjectView } from "../bridge";
 import { DiscardProposalDialog } from "../DiscardProposalDialog";
 import { ExportSilentDialog } from "../ExportSilentDialog";
@@ -48,6 +50,8 @@ export interface WindowDialogs {
   readonly setCustomizing: (customizing: boolean) => void;
   readonly savingLayout: boolean;
   readonly setSavingLayout: (saving: boolean) => void;
+  readonly inAbout: boolean;
+  readonly setInAbout: (inAbout: boolean) => void;
   readonly toolbarMenuAt: MenuAt | null;
   readonly setToolbarMenuAt: (at: MenuAt | null) => void;
   readonly dialogIsUp: boolean;
@@ -70,7 +74,7 @@ export function AppDialogs({ bridge, files, exports, windows, edits, sessionSpen
   const { leaving, cancelLeaving, saveThenLeave, leaveWithoutSaving } = files.leaving;
   const askingToLeave = leaving.asking;
   const { includeSilentAnswer, silentCount } = exports;
-  const { settingsRaised, settingsStartOn, settingsOnTake, settingsClosed, customizing, setCustomizing, savingLayout, setSavingLayout, toolbarMenuAt, setToolbarMenuAt, dialogIsUp, openCustomizeToolbar } = windows;
+  const { settingsRaised, settingsStartOn, settingsOnTake, settingsClosed, customizing, setCustomizing, savingLayout, setSavingLayout, inAbout, setInAbout, toolbarMenuAt, setToolbarMenuAt, dialogIsUp, openCustomizeToolbar } = windows;
   const { discardAnswer, stopAsking } = edits;
   return (
     <>
@@ -86,6 +90,7 @@ export function AppDialogs({ bridge, files, exports, windows, edits, sessionSpen
       {settingsRaised !== null && !askingToLeave && <SettingsWindow bridge={bridge} spent={sessionSpent} raised={settingsRaised} startOn={settingsStartOn} onTake={settingsOnTake} onClose={settingsClosed} />}
       {customizing && !askingToLeave && <CustomizeToolbar hidden={toolbarHidden} onChange={setToolbarHidden} onClose={() => setCustomizing(false)} />}
       {savingLayout && !askingToLeave && <SaveLayoutSheet onSave={(name) => bridge.saveLayoutAs(name)} onClose={() => setSavingLayout(false)} />}
+      {inAbout && !askingToLeave && <AboutWindow notices={noticesShown(SHIPPED_NOTICES)} onClose={() => setInAbout(false)} />}
       {toolbarMenuAt && !dialogIsUp && <ToolbarMenu at={toolbarMenuAt} onCustomize={openCustomizeToolbar} onClose={() => setToolbarMenuAt(null)} />}
       {saveFirstAnswer && <SaveFirstDialog onSave={() => saveFirstAnswer(true)} onCancel={() => saveFirstAnswer(false)} />}
       {includeSilentAnswer && (

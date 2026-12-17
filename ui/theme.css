@@ -900,6 +900,40 @@ select:disabled {
   font-size: 1.15em;
 }
 
+.about-saw {
+  width: min(560px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+}
+
+.about-saw h2 {
+  margin: 0;
+  font-size: 1.15em;
+}
+
+.about-licences {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.about-licences h3,
+.about-licences h4 {
+  margin: 0;
+  font-size: 0.95em;
+}
+
+.about-licences pre {
+  margin: 4px 0 0;
+  padding: 8px 10px;
+  border: 1px solid var(--divider);
+  border-radius: 8px;
+  font-size: 0.8em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .customize-toolbar-zone {
   display: flex;
   flex-wrap: wrap;

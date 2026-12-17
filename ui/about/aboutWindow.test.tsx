@@ -1,0 +1,56 @@
+import { act, cleanup, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import App from "../App";
+import tauriConfig from "../../src-tauri/tauri.conf.json";
+import { createFakeBridge } from "../testing/fakeBridge";
+import { renderLoaded } from "../testing/renderLoaded";
+import { project, useFixedRollSize } from "../testing/rollFixture";
+
+beforeEach(useFixedRollSize);
+afterEach(cleanup);
+
+const CMUDICT_NOTICE = readFileSync(join(__dirname, "../model/wordStress/cmudict/LICENSE"), "utf8");
+
+async function openFromTheSawMenu() {
+  const bridge = createFakeBridge(project);
+  await renderLoaded(<App bridge={bridge} />);
+  act(() => bridge.chooseAboutFromMenu());
+  const about = await screen.findByRole("dialog", { name: "About SAW" });
+  return { bridge, about, user: userEvent.setup() };
+}
+
+describe("SAW ▸ About SAW", () => {
+  it("shows SAW's version, the one Tauri stamps on the app", async () => {
+    const { about } = await openFromTheSawMenu();
+
+    expect(within(about).getByText(`Version ${tauriConfig.version}`)).toBeTruthy();
+  });
+
+  it("lists CMUdict under Licences with its full notice, as its file reads", async () => {
+    const { about } = await openFromTheSawMenu();
+
+    const licences = within(about).getByRole("region", { name: "Licences" });
+    const cmudict = within(licences).getByRole("article", { name: "cmudict" });
+    expect(cmudict.querySelector("pre")?.textContent).toBe(CMUDICT_NOTICE);
+  });
+
+  it("closes on Done", async () => {
+    const { about, user } = await openFromTheSawMenu();
+
+    await user.click(within(about).getByRole("button", { name: "Done" }));
+
+    expect(screen.queryByRole("dialog", { name: "About SAW" })).toBeNull();
+  });
+
+  it("closes on Escape, as the other sheets do", async () => {
+    const { user } = await openFromTheSawMenu();
+
+    await user.keyboard("{Escape}");
+
+    expect(screen.queryByRole("dialog", { name: "About SAW" })).toBeNull();
+  });
+});

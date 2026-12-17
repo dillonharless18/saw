@@ -3,13 +3,14 @@ export interface WindowsUp {
   readonly inSettings: boolean;
   readonly customizing: boolean;
   readonly savingLayout: boolean;
+  readonly inAbout: boolean;
   readonly askingToLeave: boolean;
   readonly askingToDiscard: boolean;
   readonly askingToSaveFirst: boolean;
   readonly askingToIncludeSilent: boolean;
 }
 
-export const aSheetIsUp = ({ inSettings, customizing, savingLayout }: WindowsUp) => inSettings || customizing || savingLayout;
+export const aSheetIsUp = ({ inSettings, customizing, savingLayout, inAbout }: WindowsUp) => inSettings || customizing || savingLayout || inAbout;
 
 export const fileMenuAnswers = (up: WindowsUp) => !(up.askingToLeave || up.creating || aSheetIsUp(up));
 

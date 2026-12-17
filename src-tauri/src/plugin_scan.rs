@@ -6,7 +6,7 @@ use saw_core::{NotRunning, EffectKind, PluginAt, PluginFound, PluginRef, Plugins
 use saw_plugin_host::{Found, PluginKind};
 use serde::Serialize;
 
-use crate::built_in_effects::{built_in_effects, with_the_built_ins};
+use crate::built_in_effects::{as_added, built_in_effects, with_the_built_ins};
 use crate::view::StripDto;
 
 pub type Find = Arc<dyn Fn() -> Vec<Found> + Send + Sync>;
@@ -66,7 +66,7 @@ fn effect_kind_of(found: &Found) -> Option<EffectKind> {
 }
 
 fn found_for_the_core(found: &Found) -> PluginFound {
-    PluginFound { id: found.id.clone(), name: found.name.clone(), maker: found.maker.clone(), kind: effect_kind_of(found) }
+    PluginFound { id: found.id.clone(), name: found.name.clone(), maker: found.maker.clone(), kind: effect_kind_of(found), starts_with: as_added(found.id.clone()).state }
 }
 
 pub fn rescan(scan: &Arc<Mutex<PluginScan>>, find: &Find, ended: impl FnOnce() + Send + 'static) -> io::Result<bool> {
@@ -256,12 +256,13 @@ mod tests {
             scan.for_the_core(),
             PluginsFound {
                 scanning: true,
-                instruments: vec![PluginFound { id: "au:aumu:dls :appl".to_string(), name: "DLSMusicDevice".to_string(), maker: "Apple".to_string(), kind: None }],
+                instruments: vec![PluginFound { id: "au:aumu:dls :appl".to_string(), name: "DLSMusicDevice".to_string(), maker: "Apple".to_string(), kind: None, starts_with: Vec::new() }],
                 effects: vec![PluginFound {
                     id: "au:aufx:lpas:appl".to_string(),
                     name: "AULowpass".to_string(),
                     maker: "Apple".to_string(),
                     kind: Some(EffectKind::Eq),
+                    starts_with: Vec::new(),
                 }],
             }
         );

@@ -9,7 +9,7 @@ const ORGAN: &str = "au:aumu:Orgn:ACME";
 const MASTER: &str = "";
 
 fn found(id: &str, name: &str, kind: Option<EffectKind>) -> PluginFound {
-    PluginFound { id: id.to_string(), name: name.to_string(), maker: "ACME".to_string(), kind }
+    PluginFound { id: id.to_string(), name: name.to_string(), maker: "ACME".to_string(), kind, starts_with: Vec::new() }
 }
 
 fn the_scan() -> PluginsFound {

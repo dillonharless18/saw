@@ -170,7 +170,7 @@ fn the_scan() -> PluginsFound {
     PluginsFound {
         scanning: false,
         instruments: Vec::new(),
-        effects: vec![PluginFound { id: PLATE.to_string(), name: "Fake Plate".to_string(), maker: "ACME".to_string(), kind: Some(EffectKind::Reverb) }],
+        effects: vec![PluginFound { id: PLATE.to_string(), name: "Fake Plate".to_string(), maker: "ACME".to_string(), kind: Some(EffectKind::Reverb), starts_with: Vec::new() }],
     }
 }
 

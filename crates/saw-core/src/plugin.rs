@@ -22,6 +22,7 @@ pub struct PluginFound {
     pub name: String,
     pub maker: String,
     pub kind: Option<EffectKind>,
+    pub starts_with: Vec<u8>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

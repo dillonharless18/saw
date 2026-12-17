@@ -1100,7 +1100,7 @@ impl TryFrom<CommandDto> for Command {
                 track: TrackId(track_id),
                 instrument: plugin_id.map(|id| saw_core::PluginRef { id, state: Vec::new() }),
             },
-            CommandDto::AddEffect { of, plugin_id } => Command::AddEffect { strip: of.into(), effect: saw_core::PluginRef { id: plugin_id, state: Vec::new() } },
+            CommandDto::AddEffect { of, plugin_id } => Command::AddEffect { strip: of.into(), effect: crate::built_in_effects::as_added(plugin_id) },
             CommandDto::RemoveEffect { of, place } => Command::RemoveEffect { strip: of.into(), place },
             CommandDto::MoveEffect { of, place, onto, to_place } => {
                 if (of == StripDto::Master) != (onto == StripDto::Master) {

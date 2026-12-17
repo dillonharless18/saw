@@ -40,6 +40,10 @@ fn built_in_started(plugin: &PluginRef, sample_rate: u32) -> Option<(Box<dyn Eff
     }
 }
 
+pub fn as_added(id: String) -> PluginRef {
+    PluginRef { id, state: Vec::new() }
+}
+
 fn hundredths_control(id: u32, name: &str, unit: &str, fraction: f32) -> Parameter {
     Parameter { id, name: name.to_string(), value: (fraction * HUNDREDTHS).round(), least: 0.0, most: HUNDREDTHS, unit: unit.to_string(), writable: true, value_names: Vec::new() }
 }

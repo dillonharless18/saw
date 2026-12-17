@@ -24,7 +24,7 @@ fn a_synth_drums_and_vocals() -> Band {
 }
 
 fn found(id: &str, name: &str) -> PluginFound {
-    PluginFound { id: id.to_string(), name: name.to_string(), maker: "ACME".to_string(), kind: None }
+    PluginFound { id: id.to_string(), name: name.to_string(), maker: "ACME".to_string(), kind: None, starts_with: Vec::new() }
 }
 
 fn effect(id: &str, name: &str, kind: EffectKind) -> PluginFound {

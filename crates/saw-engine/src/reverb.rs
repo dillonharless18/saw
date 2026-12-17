@@ -26,11 +26,11 @@ pub struct ReverbSetting {
 }
 
 impl ReverbSetting {
-    pub const AT_REST: ReverbSetting = ReverbSetting { size: 0.5, mix: 0.5 };
+    pub const WITHOUT_STATE: ReverbSetting = ReverbSetting { size: 0.5, mix: 0.5 };
 
     pub fn from_state(state: &[u8]) -> ReverbSetting {
         let fraction = |at: usize, at_rest: f32| state.get(at).copied().filter(|&value| value <= MOST).map_or(at_rest, |value| f32::from(value) / f32::from(MOST));
-        ReverbSetting { size: fraction(0, ReverbSetting::AT_REST.size), mix: fraction(1, ReverbSetting::AT_REST.mix) }
+        ReverbSetting { size: fraction(0, ReverbSetting::WITHOUT_STATE.size), mix: fraction(1, ReverbSetting::WITHOUT_STATE.mix) }
     }
 
     pub fn state(self) -> [u8; 2] {
@@ -89,8 +89,8 @@ impl Reverb {
         Self {
             left: Tank::new(sample_rate, 0),
             right: Tank::new(sample_rate, RIGHT_SIDE_LONGER_BY_AS_TUNED),
-            now: ReverbSetting::AT_REST,
-            aim: ReverbDial::at(ReverbSetting::AT_REST),
+            now: ReverbSetting::WITHOUT_STATE,
+            aim: ReverbDial::at(ReverbSetting::WITHOUT_STATE),
             glide: level_glide(sample_rate),
         }
     }
@@ -337,12 +337,12 @@ mod tests {
 
     #[test]
     fn silence_in_gives_exact_silence_out() {
-        assert!(is_exact_silence(&silence_through(&mut at(ReverbSetting::AT_REST), A_SECOND)));
+        assert!(is_exact_silence(&silence_through(&mut at(ReverbSetting::WITHOUT_STATE), A_SECOND)));
     }
 
     #[test]
     fn an_impulse_leaves_a_tail_on_both_sides_that_differ_and_die_away() {
-        let tail = tail_of_an_impulse(&mut at(ReverbSetting::AT_REST), 4 * A_SECOND);
+        let tail = tail_of_an_impulse(&mut at(ReverbSetting::WITHOUT_STATE), 4 * A_SECOND);
         let first_half_second = &tail[..A_SECOND / 2];
         assert!(peak_of(first_half_second, |s| s.left) > HEARD, "the left rings");
         assert!(peak_of(first_half_second, |s| s.right) > HEARD, "the right rings");
@@ -353,7 +353,7 @@ mod tests {
 
     #[test]
     fn nothing_comes_out_before_the_shortest_comb_has_passed_the_impulse_on() {
-        let tail = tail_of_an_impulse(&mut at(ReverbSetting::AT_REST), A_TENTH);
+        let tail = tail_of_an_impulse(&mut at(ReverbSetting::WITHOUT_STATE), A_TENTH);
         let shortest_after_the_impulse = frames_at(COMB_FRAMES_AS_TUNED[0], SAMPLE_RATE) - 1;
         assert!(is_exact_silence(&tail[..shortest_after_the_impulse]));
         assert!(peak(&tail[shortest_after_the_impulse..]) > 0.0);
@@ -382,14 +382,14 @@ mod tests {
     #[test]
     fn the_dry_sound_is_heard_less_the_mix() {
         for (mix, dry) in [(0.25, 0.75), (0.5, 0.5), (1.0, 0.0)] {
-            let heard = an_impulse_through(&mut at(ReverbSetting { mix, ..ReverbSetting::AT_REST }), A_TENTH);
+            let heard = an_impulse_through(&mut at(ReverbSetting { mix, ..ReverbSetting::WITHOUT_STATE }), A_TENTH);
             assert_eq!(heard[0], IMPULSE * dry, "mix {mix}");
         }
     }
 
     #[test]
     fn the_wet_sound_is_the_mix_times_twice_the_tank() {
-        let half = tail_of_an_impulse(&mut at(ReverbSetting::AT_REST), A_TENTH);
+        let half = tail_of_an_impulse(&mut at(ReverbSetting::WITHOUT_STATE), A_TENTH);
         let full = tail_of_an_impulse(&mut at(FULLY_WET), A_TENTH);
         assert!(peak(&full) > HEARD);
         assert!(half.iter().zip(&full).all(|(half, full)| *full == *half * 2.0));
@@ -403,7 +403,7 @@ mod tests {
 
     #[test]
     fn empty_state_bytes_give_the_setting_at_rest() {
-        assert_eq!(ReverbSetting::from_state(&[]), ReverbSetting::AT_REST);
+        assert_eq!(ReverbSetting::from_state(&[]), ReverbSetting::WITHOUT_STATE);
     }
 
     #[test]
@@ -430,7 +430,7 @@ mod tests {
 
     #[test]
     fn a_setting_written_to_state_bytes_reads_back_the_same() {
-        for setting in [ReverbSetting::AT_REST, SMALL, LARGE, SILENT_MIX, LARGE_AND_LOUD, ReverbSetting { size: 0.37, mix: 0.81 }] {
+        for setting in [ReverbSetting::WITHOUT_STATE, SMALL, LARGE, SILENT_MIX, LARGE_AND_LOUD, ReverbSetting { size: 0.37, mix: 0.81 }] {
             assert_eq!(ReverbSetting::from_state(&setting.state()), setting);
         }
         assert_eq!(ReverbSetting { size: -1.0, mix: 2.0 }.state(), [0, 100]);
@@ -443,8 +443,8 @@ mod tests {
     }
 
     fn ringing_then_changed(to: ReverbSetting) -> (Vec<Stereo>, Vec<Stereo>) {
-        let mut unchanged = at(ReverbSetting::AT_REST);
-        let mut changed = at(ReverbSetting::AT_REST);
+        let mut unchanged = at(ReverbSetting::WITHOUT_STATE);
+        let mut changed = at(ReverbSetting::WITHOUT_STATE);
         tail_of_an_impulse(&mut unchanged, A_TENTH);
         tail_of_an_impulse(&mut changed, A_TENTH);
         changed.aim_at(to);
@@ -460,7 +460,7 @@ mod tests {
             let difference = apart(&changed, &unchanged);
             assert!(peak(&difference) > HEARD, "{to:?} is heard");
             assert!(difference[0].left.abs().max(difference[0].right.abs()) < SMOOTH, "{to:?} starts from where it was");
-            let steps_allowed = steps_allowed_after_a_change(&unchanged, ReverbSetting::AT_REST, to);
+            let steps_allowed = steps_allowed_after_a_change(&unchanged, ReverbSetting::WITHOUT_STATE, to);
             assert!(largest_step(&changed) <= steps_allowed, "{to:?} steps by {} against {steps_allowed}", largest_step(&changed));
         }
     }
@@ -468,7 +468,7 @@ mod tests {
     #[test]
     fn a_dial_turned_from_another_thread_is_heard_as_aiming_the_reverb_is() {
         let (_, aimed) = ringing_then_changed(LARGE_AND_LOUD);
-        let mut turned = at(ReverbSetting::AT_REST);
+        let mut turned = at(ReverbSetting::WITHOUT_STATE);
         tail_of_an_impulse(&mut turned, A_TENTH);
         let dial = turned.dial();
         std::thread::spawn(move || dial.turn_to(LARGE_AND_LOUD)).join().expect("the dial turns");
@@ -477,14 +477,14 @@ mod tests {
 
     #[test]
     fn a_dial_reads_back_where_it_was_turned() {
-        let dial = at(ReverbSetting::AT_REST).dial();
+        let dial = at(ReverbSetting::WITHOUT_STATE).dial();
         dial.turn_to(ReverbSetting { size: 0.37, mix: 0.81 });
         assert_eq!(dial.setting(), ReverbSetting { size: 0.37, mix: 0.81 });
     }
 
     #[test]
     fn a_reset_clears_the_tail_and_takes_the_aim_at_once() {
-        let mut reverb = at(ReverbSetting::AT_REST);
+        let mut reverb = at(ReverbSetting::WITHOUT_STATE);
         tail_of_an_impulse(&mut reverb, A_TENTH);
         reverb.aim_at(LARGE);
         reverb.reset();
@@ -494,7 +494,7 @@ mod tests {
 
     #[test]
     fn a_side_that_is_not_a_finite_number_is_taken_as_silence_and_the_tail_stays_finite() {
-        let mut reverb = at(ReverbSetting::AT_REST);
+        let mut reverb = at(ReverbSetting::WITHOUT_STATE);
         for side in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
             through(&mut reverb, Stereo { left: side, right: 0.5 });
         }

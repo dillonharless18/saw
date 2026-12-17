@@ -1,7 +1,7 @@
 use saw_core::{LiveSetting, PluginRef, Project, Session, StripKey};
 use serde::Serialize;
 
-use crate::built_in_effects::{built_in_controls, built_in_with};
+use crate::built_in_effects::{as_added, built_in_controls, built_in_with};
 use crate::effect_helpers::effects_of;
 use crate::view::StripDto;
 use crate::{AppState, ProjectView, play_session, session_taken_now};
@@ -25,7 +25,7 @@ fn effect_at(project: &Project, strip: StripKey, place: usize) -> Result<&Plugin
 pub(crate) fn controls_drawn(project: &Project, strip: StripKey, place: usize) -> Result<Vec<EffectControlView>, String> {
     let effect = effect_at(project, strip, place)?;
     let drawn = |plugin: &PluginRef| built_in_controls(plugin).ok_or_else(|| "SAW draws no window for this effect".to_string());
-    let at_rest = drawn(&PluginRef { id: effect.id.clone(), state: Vec::new() })?;
+    let at_rest = drawn(&as_added(effect.id.clone()))?;
     Ok(drawn(effect)?
         .into_iter()
         .zip(at_rest)

@@ -2582,7 +2582,7 @@ impl Session {
         let asked = self.effects_asked(name)?;
         let effect = found.effect_asked(id).map_err(TrackChangeError::Plugin)?;
         Ok(CardedStep {
-            command: asked.adding(PluginRef { id: effect.id.clone(), state: Vec::new() }),
+            command: asked.adding(PluginRef { id: effect.id.clone(), state: effect.starts_with.clone() }),
             lines: vec![format!("Added the effect {} to {}, in place {}", quoted_name(&effect.name), asked.words, asked.next_place() + 1)],
         })
     }

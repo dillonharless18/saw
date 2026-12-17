@@ -1,5 +1,5 @@
 import { AboutWindow } from "../about/AboutWindow";
-import { noticesShown, SHIPPED_NOTICES } from "../about/notices";
+import { NOTICES_SHIPPED } from "../about/notices";
 import type { Bridge, ProjectView } from "../bridge";
 import { DiscardProposalDialog } from "../DiscardProposalDialog";
 import { ExportSilentDialog } from "../ExportSilentDialog";
@@ -90,7 +90,7 @@ export function AppDialogs({ bridge, files, exports, windows, edits, sessionSpen
       {settingsRaised !== null && !askingToLeave && <SettingsWindow bridge={bridge} spent={sessionSpent} raised={settingsRaised} startOn={settingsStartOn} onTake={settingsOnTake} onClose={settingsClosed} />}
       {customizing && !askingToLeave && <CustomizeToolbar hidden={toolbarHidden} onChange={setToolbarHidden} onClose={() => setCustomizing(false)} />}
       {savingLayout && !askingToLeave && <SaveLayoutSheet onSave={(name) => bridge.saveLayoutAs(name)} onClose={() => setSavingLayout(false)} />}
-      {inAbout && !askingToLeave && <AboutWindow notices={noticesShown(SHIPPED_NOTICES)} onClose={() => setInAbout(false)} />}
+      {inAbout && !askingToLeave && <AboutWindow notices={NOTICES_SHIPPED} onClose={() => setInAbout(false)} />}
       {toolbarMenuAt && !dialogIsUp && <ToolbarMenu at={toolbarMenuAt} onCustomize={openCustomizeToolbar} onClose={() => setToolbarMenuAt(null)} />}
       {saveFirstAnswer && <SaveFirstDialog onSave={() => saveFirstAnswer(true)} onCancel={() => saveFirstAnswer(false)} />}
       {includeSilentAnswer && (

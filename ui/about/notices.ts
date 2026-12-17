@@ -11,3 +11,5 @@ export const noticesShown = (files: Readonly<Record<string, string>>): Notice[] 
   Object.entries(files)
     .map(([path, text]) => ({ name: folderOf(path), text }))
     .sort((a, b) => a.name.localeCompare(b.name));
+
+export const NOTICES_SHIPPED: readonly Notice[] = noticesShown(SHIPPED_NOTICES);

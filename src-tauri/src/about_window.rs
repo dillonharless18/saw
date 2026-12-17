@@ -1,4 +1,4 @@
-use tauri::menu::{Menu, MenuItem};
+use tauri::menu::{Menu, MenuItem, MenuItemKind};
 use tauri::{AppHandle, Emitter, Wry};
 
 use crate::menus::{app_submenu, APP_MENU_TITLE};
@@ -10,6 +10,9 @@ const POSITION_OF_MACOS_ABOUT: usize = 0;
 
 pub(crate) fn replace_macos_about_item(app: &AppHandle, menu: &Menu<Wry>) -> tauri::Result<()> {
     let Some(app_menu) = app_submenu(menu)? else {
+        return Ok(());
+    };
+    let Some(MenuItemKind::Predefined(_)) = app_menu.items()?.into_iter().nth(POSITION_OF_MACOS_ABOUT) else {
         return Ok(());
     };
     app_menu.remove_at(POSITION_OF_MACOS_ABOUT)?;

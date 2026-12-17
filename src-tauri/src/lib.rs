@@ -46,6 +46,7 @@ mod meter_hold;
 mod outside_apps;
 mod playback;
 pub mod effect_helpers;
+pub mod effect_start;
 pub mod for_the_engine;
 pub mod helper_bundle;
 pub mod helper_starts;

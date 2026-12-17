@@ -8,6 +8,7 @@ use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Deadline, Found, Parameter, Pressed, Reply, Request, Setting};
 
 use crate::effect_helpers::{EffectHelpers, effects_heard, effects_of, switches_of};
+use crate::effect_start::{HeldBy, RunningEffect, StartsEffects};
 use crate::for_the_engine::PlaysPlugins;
 use crate::helper_starts::{Begun, Started, Starts, Wanted, not_pending};
 pub use crate::kept_helper::{A_HELPER_SETTLES_WITHIN, ALL_HELPERS_SETTLE_WITHIN, CONTROLS_ANSWERED_WITHIN};
@@ -181,12 +182,18 @@ pub fn playing_the_mix_through(project: &Project, start: &HelperStart) -> io::Re
 }
 
 impl HeldWhileRendering {
-    fn chain_started(&mut self, project: &Project, strip: StripKey, start: &HelperStart, starting: Starting) -> io::Result<Vec<Box<dyn Effect>>> {
+    fn held(&mut self, held_by: HeldBy) {
+        match held_by {
+            HeldBy::AHelper(helper) => self.helpers.push(helper),
+        }
+    }
+
+    fn chain_started(&mut self, project: &Project, strip: StripKey, start: &impl StartsEffects, starting: Starting) -> io::Result<Vec<Box<dyn Effect>>> {
         let mut chain: Vec<Box<dyn Effect>> = Vec::new();
         for plugin in effects_heard(project, strip) {
-            let (helper, effect) = start.started_effect_within(plugin, starting).map_err(could_not_start(plugin))?;
-            self.helpers.push(helper);
-            chain.push(Box::new(effect));
+            let RunningEffect { effect, held_by } = start.effect_started(plugin, starting).map_err(could_not_start(plugin))?;
+            self.held(held_by);
+            chain.push(effect);
         }
         Ok(chain)
     }

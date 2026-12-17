@@ -5,11 +5,12 @@ use saw_engine::Effect;
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Found, Parameter, Pressed, Reply, Request, Setting};
 
+use crate::effect_start::{HeldBy, RunningEffect, StartsEffects};
 use crate::for_the_engine::PlaysPlugins;
 use crate::helper_starts::Wanted;
 use crate::kept_helper::{Helping, KeptHelper, Latency, News, NotStarted, Restating};
-use crate::plugin_helper::{EffectInAHelper, asked_within};
-use crate::plugin_helpers::{A_WINDOW_OPENS_WITHIN, ANSWER_ITS_WINDOW, HelperChanges, HelperStart, PlaceRead, PluginNotice, Starting, controls_changed};
+use crate::plugin_helper::asked_within;
+use crate::plugin_helpers::{A_WINDOW_OPENS_WITHIN, ANSWER_ITS_WINDOW, HelperChanges, PlaceRead, PluginNotice, Starting, controls_changed};
 use crate::plugin_scan::name_of;
 use crate::track_of;
 
@@ -141,10 +142,10 @@ pub fn places_starting(wanted: &[PluginRef], running: &[Option<String>]) -> Vec<
 
 type KeptEffect = KeptHelper<Latency>;
 
-pub type EffectBegun = (PluginRef, io::Result<(Helper, EffectInAHelper)>);
+pub type EffectBegun = (PluginRef, io::Result<RunningEffect>);
 
-pub fn chain_started(start: &HelperStart, effects: &[PluginRef], starting: Starting) -> Vec<EffectBegun> {
-    effects.iter().map(|plugin| (plugin.clone(), start.started_effect_within(plugin, starting))).collect()
+pub fn chain_started(start: &impl StartsEffects, effects: &[PluginRef], starting: Starting) -> Vec<EffectBegun> {
+    effects.iter().map(|plugin| (plugin.clone(), start.effect_started(plugin, starting))).collect()
 }
 
 struct KeptChain {
@@ -207,9 +208,9 @@ impl EffectHelpers {
         let mut kept = Vec::new();
         for (plugin, started) in begun {
             let helping = match started {
-                Ok((helper, effect)) => {
+                Ok(RunningEffect { effect, held_by: HeldBy::AHelper(helper) }) => {
                     let reported = effect.latency_frames();
-                    chain.push(Box::new(effect));
+                    chain.push(effect);
                     Helping::Running { helper, reported }
                 }
                 Err(error) => Helping::NotStarted(NotStarted::of(&error)),

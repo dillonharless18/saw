@@ -29,10 +29,13 @@ file other than `project.json`, marked unsaved, with its conversation.
   12 opens a safety copy: `Session::brought_back` (marked unsaved), the
   backup's conversation served to the page, the song still saved where it
   was. Nothing on disk changes until Save, which then keeps the version
-  reverted from as a backup. A native alert asks first, and says when
-  unsaved changes would be lost; they are not routed through Save / Don't
-  Save, as a Save first would itself make a backup and could push out the one
-  chosen.
+  reverted from as a backup. With unsaved changes the page first asks Save /
+  Don't Save / Cancel, as Open does (settling a take or a plugin first); then
+  a native alert asks to revert.
+- **A backup is finished only after the Save.** The copies are put aside
+  before the new `project.json` is written, and named and pruned only once
+  it is; a Save that fails gives the backup up, so it pushes no real backup
+  out. The backup just made is never the one pruned.
 - **Backups read the song's own audio.** A Save never deletes audio from the
   `.saw` folder, so a backup's clips are still there. Anything that ever
   cleans up unused audio must keep the audio any backup's `project.json`
@@ -45,3 +48,5 @@ file other than `project.json`, marked unsaved, with its conversation.
 - Save As to another folder keeps the old song's backups with the old song.
 - Within a daylight-saving fall-back hour two backups can sort the wrong way
   round.
+- Choosing Save in the unsaved-changes question makes a backup too, so with
+  ten kept, reverting to the oldest after Save finds it gone and says so.

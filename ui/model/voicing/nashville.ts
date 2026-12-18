@@ -106,34 +106,42 @@ function beatsOf(reads: readonly SlotRead[], token: string, beatsPerBar: number)
   return { read: reads.map((each) => each.dots) };
 }
 
-function barOf(token: string, tonic: PitchClass, beatsPerBar: number): Read<ChartBar> {
-  const split = token.startsWith("(");
-  const inside = split ? token.slice(1, -1).split(/\s+/).filter((each) => each !== "") : [token];
-  const reads: SlotRead[] = [];
-  for (const each of inside) {
-    const read = slotOf(each, tonic);
-    if ("refused" in read) return read;
-    reads.push(read.read);
+function everyRead<T, U>(items: readonly T[], read: (item: T) => Read<U>): Read<U[]> {
+  const reads: U[] = [];
+  for (const item of items) {
+    const each = read(item);
+    if ("refused" in each) return each;
+    reads.push(each.read);
   }
-  if (!split) {
-    if (reads[0].dots > 0) return { refused: `"${token}": dots count beats only inside a bracketed bar, such as (1... 4.)` };
-    return { read: [{ ...reads[0].slot, beats: beatsPerBar }] };
-  }
-  if (reads.length === 0) return { refused: "() is an empty bar; write NC for a bar with no chord" };
-  const beats = beatsOf(reads, token, beatsPerBar);
-  if ("refused" in beats) return beats;
-  return { read: reads.map((each, at) => ({ ...each.slot, beats: beats.read[at] })) };
+  return { read: reads };
 }
+
+function wholeBar(token: string, tonic: PitchClass, beatsPerBar: number): Read<ChartBar> {
+  const read = slotOf(token, tonic);
+  if ("refused" in read) return read;
+  if (read.read.dots > 0) return { refused: `"${token}": dots count beats only inside a bracketed bar, such as (1... 4.)` };
+  return { read: [{ ...read.read.slot, beats: beatsPerBar }] };
+}
+
+function splitBar(token: string, tonic: PitchClass, beatsPerBar: number): Read<ChartBar> {
+  const slots = token.slice(1, -1).split(/\s+/).filter((each) => each !== "");
+  const reads = everyRead(slots, (slot) => slotOf(slot, tonic));
+  if ("refused" in reads) return reads;
+  if (reads.read.length === 0) return { refused: "() is an empty bar; write NC for a bar with no chord" };
+  const beats = beatsOf(reads.read, token, beatsPerBar);
+  if ("refused" in beats) return beats;
+  return { read: reads.read.map((each, at) => ({ ...each.slot, beats: beats.read[at] })) };
+}
+
+const isSplitBar = (token: string) => token.startsWith("(");
+
+const barOf = (token: string, tonic: PitchClass, beatsPerBar: number): Read<ChartBar> => (isSplitBar(token) ? splitBar : wholeBar)(token, tonic, beatsPerBar);
+
+const isLoneBracket = (token: string) => token === "(" || token === ")";
 
 export function fromNumbers(text: string, tonic: PitchClass, beatsPerBar: number): ChartRead {
   const tokens = (text.match(TOKENS) ?? []).filter((token) => token !== BAR_LINE);
   if (tokens.length === 0) return { refused: `the chart is empty; write one number per bar, ${NUMBER_EXAMPLES}` };
-  const chart: ChartBar[] = [];
-  for (const token of tokens) {
-    if (token === "(" || token === ")") return { refused: `a bracket in the chart is left open; a split bar is written (1 4)` };
-    const bar = barOf(token, tonic, beatsPerBar);
-    if ("refused" in bar) return bar;
-    chart.push(bar.read);
-  }
-  return { chart };
+  const bars = everyRead(tokens, (token) => (isLoneBracket(token) ? { refused: `a bracket in the chart is left open; a split bar is written (1 4)` } : barOf(token, tonic, beatsPerBar)));
+  return "refused" in bars ? bars : { chart: bars.read };
 }

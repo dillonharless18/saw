@@ -1,5 +1,6 @@
 use crate::common;
 
+use common::timing::fastest_of_each;
 use common::{a_note_not_in_the_clip_of, add_sixteenth, clip_ids_in_list_order, four_four, one_clip_project, quarter_note, OneClip, project_with, refs, refs_of, set_clip_length, summary, BAR, C4, E4, FIXTURE_CLIP_END, FIXTURE_CLIP_LENGTH, FIXTURE_CLIP_START, QUARTER, SIXTEENTH};
 use saw_core::{Clip, Command, CommandError, History, Lyric, Note, NoteRef, NotesStartingInError, Project, TrackId};
 
@@ -669,18 +670,23 @@ fn edit_delete_and_put_back(p: &mut Project, history: &mut History, every: &[Not
 }
 
 #[test]
-fn every_note_of_a_saved_clip_of_many_notes_is_edited_deleted_and_put_back_without_stalling() {
+fn every_note_of_a_saved_clip_of_many_notes_is_edited_deleted_and_put_back() {
     let (mut p, every) = a_saved_clip_of(50_000);
     let before = summary(&p);
     let mut history = History::new();
 
-    let started = std::time::Instant::now();
     edit_delete_and_put_back(&mut p, &mut history, &every);
-    let took = started.elapsed();
-
     history.undo(&mut p).unwrap();
+
     assert_eq!(summary(&p), before);
-    assert!(took < std::time::Duration::from_secs(5), "took {took:?}");
+}
+
+#[test]
+fn editing_deleting_and_putting_back_ten_times_the_notes_takes_far_less_than_a_hundred_times_as_long() {
+    let [few, many] = fastest_of_each(3, [5_000, 50_000], a_saved_clip_of, |(mut p, every)| edit_delete_and_put_back(&mut p, &mut History::new(), &every));
+
+    let ratio = many.as_secs_f64() / few.as_secs_f64();
+    assert!(ratio < 40.0, "5,000 notes took {few:?} and 50,000 took {many:?}, {ratio:.0} times as long");
 }
 
 #[test]

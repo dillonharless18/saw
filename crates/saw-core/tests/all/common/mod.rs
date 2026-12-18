@@ -2,6 +2,7 @@
 
 pub mod audio_takes;
 pub mod counting;
+pub mod timing;
 pub mod verse_and_chorus;
 
 use saw_core::{Clip, ClipId, ClipOnTimeline, Command, Lyric, Note, NoteId, NoteRef, NotesWrite, Part, Project, Proposal, Session, TimeSignature, TrackId, WhySetAside};

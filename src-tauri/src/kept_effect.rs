@@ -34,14 +34,14 @@ impl KeptEffect {
         matches!(self, KeptEffect::InProcess { .. })
     }
 
-    fn helped(&mut self) -> Option<&mut KeptHelper<Latency>> {
+    fn helped_mut(&mut self) -> Option<&mut KeptHelper<Latency>> {
         match self {
             KeptEffect::Helped(kept) => Some(kept),
             KeptEffect::InProcess { .. } => None,
         }
     }
 
-    fn helped_ref(&self) -> Option<&KeptHelper<Latency>> {
+    fn helped(&self) -> Option<&KeptHelper<Latency>> {
         match self {
             KeptEffect::Helped(kept) => Some(kept),
             KeptEffect::InProcess { .. } => None,
@@ -49,35 +49,35 @@ impl KeptEffect {
     }
 
     pub fn running(&mut self) -> Option<&mut Helper> {
-        self.helped().and_then(KeptHelper::running)
+        self.helped_mut().and_then(KeptHelper::running)
     }
 
     pub fn is_not_started(&self) -> bool {
-        self.helped_ref().is_some_and(KeptHelper::is_not_started)
+        self.helped().is_some_and(KeptHelper::is_not_started)
     }
 
     pub fn took_too_long(&self) -> bool {
-        self.helped_ref().is_some_and(KeptHelper::took_too_long)
+        self.helped().is_some_and(KeptHelper::took_too_long)
     }
 
     pub fn has_stopped(&mut self) -> bool {
-        self.helped().is_some_and(KeptHelper::has_stopped)
+        self.helped_mut().is_some_and(KeptHelper::has_stopped)
     }
 
     pub fn is_down(&mut self) -> bool {
-        self.helped().is_some_and(KeptHelper::is_down)
+        self.helped_mut().is_some_and(KeptHelper::is_down)
     }
 
     pub fn keys(&mut self) -> Vec<Pressed> {
-        self.helped().map(KeptHelper::keys).unwrap_or_default()
+        self.helped_mut().map(KeptHelper::keys).unwrap_or_default()
     }
 
     pub fn edits(&mut self) -> Edits {
-        self.helped().map_or_else(no_edits, KeptHelper::edits)
+        self.helped_mut().map_or_else(no_edits, KeptHelper::edits)
     }
 
     pub fn untold(&mut self) -> Option<(&PluginRef, News<'_>)> {
-        self.helped().and_then(KeptHelper::untold)
+        self.helped_mut().and_then(KeptHelper::untold)
     }
 
     pub fn controls_known(&mut self) -> Option<Vec<Parameter>> {
@@ -106,6 +106,9 @@ impl KeptEffect {
     }
 
     pub fn given_the_state(&mut self, wanted: &PluginRef, by: Instant) -> bool {
+        if self.plugin().state == wanted.state {
+            return true;
+        }
         match self {
             KeptEffect::Helped(kept) => match kept.restated(wanted, by) {
                 Restating::Taken => true,
@@ -129,6 +132,7 @@ mod tests {
     use std::time::Instant;
 
     use saw_core::PluginRef;
+    use saw_plugin_host::Parameter;
 
     use super::KeptEffect;
     use crate::built_in_effects::{BuiltInsFirst, MIX, SIZE};
@@ -148,7 +152,7 @@ mod tests {
         KeptEffect::of(plugin, started.map(|running| (running.held_by, running.effect.latency_frames())))
     }
 
-    fn values(controls: Option<Vec<saw_plugin_host::Parameter>>) -> Vec<f32> {
+    fn values(controls: Option<Vec<Parameter>>) -> Vec<f32> {
         controls.expect("SAW's Reverb has controls").into_iter().map(|control| control.value).collect()
     }
 

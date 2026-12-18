@@ -165,10 +165,6 @@ impl KeptChain {
     }
 }
 
-fn given_the_state(kept: &mut KeptEffect, wanted: &PluginRef, starting: Starting) -> bool {
-    kept.plugin().state == wanted.state || kept.given_the_state(wanted, starting.a_plugin_by())
-}
-
 fn no_effect_window(strip: StripKey, place: usize) -> io::Error {
     io::Error::new(io::ErrorKind::NotFound, format!("{strip} has no running effect in place {} to show", place + 1))
 }
@@ -233,7 +229,7 @@ impl EffectHelpers {
 
     fn restated(&mut self, project: &Project, strip: StripKey, starting: Starting) -> bool {
         let Some(chain) = self.chain_on(strip) else { return true };
-        chain.effects.iter_mut().zip(effects_of(project, strip)).fold(true, |taken, (kept, wanted)| given_the_state(kept, wanted, starting) && taken)
+        chain.effects.iter_mut().zip(effects_of(project, strip)).fold(true, |taken, (kept, wanted)| kept.given_the_state(wanted, starting.a_plugin_by()) && taken)
     }
 
     pub fn already_running(&mut self, strip: StripKey, effects: &[PluginRef]) -> bool {

@@ -1663,7 +1663,7 @@ export function restartPluginTool(bridge: Pick<Bridge, "restartPluginNamed">): T
   };
 }
 
-export type CheckLyricStress = (asked: StressCheckAsked) => Promise<string>;
+type CheckLyricStress = (asked: StressCheckAsked) => Promise<string>;
 
 export function checkLyricStressTool(check: CheckLyricStress): Tool {
   return {
@@ -1704,7 +1704,7 @@ export function checkLyricStressTool(check: CheckLyricStress): Tool {
   };
 }
 
-export type CheckVoiceLeading = (asked: VoiceLeadingAsked) => Promise<string>;
+type CheckVoiceLeading = (asked: VoiceLeadingAsked) => Promise<string>;
 
 export function checkVoiceLeadingTool(check: CheckVoiceLeading): Tool {
   return {
@@ -1738,7 +1738,7 @@ export function checkVoiceLeadingTool(check: CheckVoiceLeading): Tool {
   };
 }
 
-export type FindSchemata = (asked: FindAsked) => Promise<string>;
+type FindSchemata = (asked: FindAsked) => Promise<string>;
 
 const SCHEMATA_LISTED = SCHEMATA.map(({ id, stages }) => `${id} ${stages.map((stage) => stage.melody).join(" ")} over ${stages.map((stage) => stage.bass).join(" ")}`).join(", ");
 
@@ -1882,7 +1882,7 @@ export function checkReported<Asked>(checker: string, run: CheckRun<Asked>, proj
   };
 }
 
-const stressCheckedWith =
+const lyricStressRun =
   (stressSource: () => StressSource): CheckRun<StressCheckAsked> =>
   async (project, asked) => {
     const { told, trackId, findings } = await lyricStressChecked(project, asked, stressSource());
@@ -2258,7 +2258,7 @@ export function claudeTools({
     lookAtWindowTool(lookAtWindow),
     exportTrackTool(exportTrack, onExported),
     restartPluginTool(bridge),
-    checkLyricStressTool(reported(LYRIC_STRESS, stressCheckedWith(stressSource))),
+    checkLyricStressTool(reported(LYRIC_STRESS, lyricStressRun(stressSource))),
     checkVoiceLeadingTool(reported(VOICE_LEADING, voiceLeadingRun)),
     voiceChordsTool(bridge, projectNow, onProposed, proposals),
     suggestSubstitutionsTool(projectNow),

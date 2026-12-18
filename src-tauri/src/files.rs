@@ -248,12 +248,17 @@ fn opened_choosing(
     let file = disk::open_with_what_was_left_behind(folder).map_err(refused)?;
     safety_copy::leaving(state, || match safety_copy::chosen_on_open(folder, ask) {
         Opening::AsSaved => replace_with_opened_telling(state, file, folder, on_step),
-        Opening::BroughtBack(copy) => replace_with_brought_back(state, copy, Some(folder), on_step),
+        Opening::BroughtBack(SafetyCopy { opened, chat }) => replace_with_brought_back(state, opened, chat, Some(folder), on_step),
     })
 }
 
-fn replace_with_brought_back(state: &AppState, copy: SafetyCopy, folder: Option<&Path>, on_step: impl FnMut(PluginsStarted)) -> Result<OpenedSession, String> {
-    let SafetyCopy { opened: OpenedFile { project, reverb_left_behind }, chat } = copy;
+fn replace_with_brought_back(
+    state: &AppState,
+    OpenedFile { project, reverb_left_behind }: OpenedFile,
+    chat: SavedChat,
+    folder: Option<&Path>,
+    on_step: impl FnMut(PluginsStarted),
+) -> Result<OpenedSession, String> {
     let audio = match folder {
         Some(folder) => audio_read_for(&project, folder, state.sample_rate),
         None => AudioPool::new(state.sample_rate),
@@ -516,8 +521,8 @@ pub(crate) fn reopen_last_project(app: AppHandle, state: tauri::State<'_, AppSta
     })
 }
 
-fn never_saved_brought_back(app: &AppHandle, state: &AppState, copy: SafetyCopy) -> Result<OpenedProject, String> {
-    let opened = safety_copy::leaving(state, || replace_with_brought_back(state, copy, None, |_| {}))?;
+fn never_saved_brought_back(app: &AppHandle, state: &AppState, SafetyCopy { opened, chat }: SafetyCopy) -> Result<OpenedProject, String> {
+    let opened = safety_copy::leaving(state, || replace_with_brought_back(state, opened, chat, None, |_| {}))?;
     layouts::keep_the_window_layout(app, state);
     Ok(OpenedProject { project: opened.view, name: None, notice: opened.notice })
 }

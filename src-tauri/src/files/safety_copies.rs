@@ -279,7 +279,7 @@ fn a_never_saved_songs_safety_copy_is_offered_at_launch_with_its_conversation() 
         true
     })
     .expect("the copy is chosen");
-    safety_copy::leaving(&relaunched, || replace_with_brought_back(&relaunched, copy, None, |_| {})).unwrap();
+    safety_copy::leaving(&relaunched, || replace_with_brought_back(&relaunched, copy.opened, copy.chat, None, |_| {})).unwrap();
 
     assert_eq!(asked, Some(KeptFor::NeverSaved));
     assert_eq!(relaunched.session.lock().unwrap().project().tempo_bpm(), 97.0);

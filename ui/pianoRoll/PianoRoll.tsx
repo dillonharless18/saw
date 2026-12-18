@@ -59,6 +59,8 @@ const NO_LYRIC_EDITING = () => {};
 
 export { WHEEL_ZOOM_RATE } from "./view";
 
+type ClientPoint = { clientX: number; clientY: number };
+
 type TakenPress = Exclude<PressOutcome, { kind: "ignore" }>;
 
 function blurFocusedField() {
@@ -244,6 +246,11 @@ export function PianoRoll({
     return vp && { x: gridPoint(event).x, width: vp.width };
   }
 
+  const pointer = useRef<ClientPoint | null>(null);
+  function rememberPointer({ clientX, clientY }: ClientPoint) {
+    pointer.current = { clientX, clientY };
+  }
+
   const dragRef = useRef<Drag | null>(null);
   const stopGesture = useRef<() => void>(() => {});
   useEffect(() => () => stopGesture.current(), []);
@@ -259,6 +266,7 @@ export function PianoRoll({
     }
     function onUp(event: MouseEvent) {
       stopGesture.current();
+      if (pointer.current) rememberPointer(event);
       const done = dragRef.current && { ...dragRef.current, current: gridPoint(event) };
       dragRef.current = null;
       dragUnderway.current = false;
@@ -314,6 +322,7 @@ export function PianoRoll({
 
   function onMouseDown(event: React.MouseEvent<HTMLCanvasElement>) {
     if (event.button !== 0 || !vp) return;
+    rememberPointer(event);
     const point = gridPoint(event);
     const press = pressOutcome(point, { shift: event.shiftKey, pencil }, project, selection, vp, pads);
     if (press.kind === "ignore") return;
@@ -347,13 +356,23 @@ export function PianoRoll({
 
   function onHover(event: React.MouseEvent<HTMLCanvasElement>) {
     if (vp) setHoveredPitch(pitchUnder(gridPoint(event), vp));
+    rememberPointer(event);
     showCursorAt(event);
   }
 
-  function showCursorAt(pointer: { clientX: number; clientY: number }) {
-    if (drag || !vp || !canvasRef.current) return;
-    canvasRef.current.style.cursor = cursorAt(gridPoint(pointer), project.notes, vp, pads, pencil);
+  function onLeave() {
+    setHoveredPitch(null);
+    pointer.current = null;
   }
+
+  function showCursorAt(at: ClientPoint) {
+    if (drag || !vp || !canvasRef.current) return;
+    canvasRef.current.style.cursor = cursorAt(gridPoint(at), project.notes, vp, pads, pencil);
+  }
+
+  useEffect(() => {
+    if (pointer.current) showCursorAt(pointer.current);
+  }, [pencil, project.notes, pads, drag, view, size, gutter]);
 
   function seekWithinReach(tick: number) {
     onSeek(reachableTick(tick, playRange(project)));
@@ -416,7 +435,7 @@ export function PianoRoll({
             onMouseDown={onMouseDown}
             onDoubleClick={openLyricUnder}
             onMouseMove={onHover}
-            onMouseLeave={() => setHoveredPitch(null)}
+            onMouseLeave={onLeave}
             style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
           />
         )}

@@ -1,11 +1,12 @@
-import { cleanup, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
-import { click, drag, GRID_STEP, GUTTER, low, onLow, pressKey, project, ref, useFixedRollSize } from "../testing/rollFixture";
+import { PENCIL_CURSOR } from "./cursor";
+import { click, drag, GRID_STEP, GUTTER, high, low, onLow, pressKey, project, ref, useFixedRollSize } from "../testing/rollFixture";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -115,5 +116,51 @@ describe("drawing with the pencil", () => {
     await click(canvas, emptyCell, { detail: 1 });
 
     expect(bridge.commands.map((command) => command.type)).toEqual(["addNote", "addNote"]);
+  });
+});
+
+describe("the cursor, with the pointer held still over the roll", () => {
+  async function restOn(canvas: HTMLElement, at: object) {
+    await act(async () => {
+      fireEvent.mouseMove(canvas, at);
+    });
+  }
+
+  it("becomes the pencil when P picks it up, and the crosshair when P or Escape puts it down", async () => {
+    const { canvas } = await renderApp();
+    await restOn(canvas, emptyCell);
+    expect(canvas.style.cursor).toBe("crosshair");
+
+    await pressKey("p");
+    expect(canvas.style.cursor).toBe(PENCIL_CURSOR);
+
+    await pressKey("p");
+    expect(canvas.style.cursor).toBe("crosshair");
+
+    await pressKey("p");
+    await pressKey("Escape");
+    expect(canvas.style.cursor).toBe("crosshair");
+  });
+
+  it("matches what is under the pointer when a drag ends", async () => {
+    const { bridge, canvas } = await renderApp();
+    const dropped = { clientX: onLow.clientX + 30, clientY: onLow.clientY };
+    bridge.respond = () => ({ project: { ...project, notes: [{ ...low, startTick: low.startTick + GRID_STEP }, high] }, notes: [] });
+
+    await drag(canvas, onLow, dropped);
+
+    await waitFor(() => expect(canvas.style.cursor).toBe("grab"));
+  });
+
+  it("becomes the crosshair when the note under it is deleted from the keyboard", async () => {
+    const { bridge, canvas } = await renderApp();
+    bridge.respond = () => ({ project: { ...project, notes: [high] }, notes: [] });
+    await click(canvas, onLow);
+    await restOn(canvas, onLow);
+    expect(canvas.style.cursor).toBe("grab");
+
+    await pressKey("Delete");
+
+    await waitFor(() => expect(canvas.style.cursor).toBe("crosshair"));
   });
 });

@@ -28,6 +28,7 @@ export type LeavingEvent =
   | { readonly kind: "cancelled" }
   | { readonly kind: "saveAsked"; readonly anotherUnderWay: boolean }
   | { readonly kind: "musicSaveEnded"; readonly outcome: MusicSaveOutcome }
+  | { readonly kind: "quitIfSavedAnswered"; readonly quitting: boolean }
   | {
       readonly kind: "conversationSaved";
       readonly startedFor: Asking | null;
@@ -39,6 +40,7 @@ export type LeavingAction =
   | { readonly kind: "none" }
   | { readonly kind: "goAhead"; readonly for: LeavingFor }
   | { readonly kind: "callOffQuit" }
+  | { readonly kind: "quitIfSaved" }
   | { readonly kind: "saveMusic" }
   | { readonly kind: "reloadProject" };
 
@@ -72,6 +74,8 @@ export function leavingStep(state: Leaving, event: LeavingEvent): LeavingStep {
       return leadsTo({ ...state, saving: false, error: "failed" in event.outcome ? event.outcome.failed : state.error });
     case "conversationSaved":
       return afterTheConversationSaved(state, event);
+    case "quitIfSavedAnswered":
+      return quitIfSavedAnswered(state, event);
   }
 }
 
@@ -94,9 +98,22 @@ function afterTheConversationSaved(
   { startedFor, musicStillUnsaved, conversation }: Extract<LeavingEvent, { kind: "conversationSaved" }>,
 ): LeavingStep {
   const after = afterSavingToLeave(musicStillUnsaved, conversation);
-  if (after === "goAhead") return state.asking && state.asking === startedFor ? goAhead(state, state.asking) : leadsTo(state);
-  if (after === "somethingChanged") return leadsTo({ ...state, error: SOMETHING_CHANGED_WHILE_SAVING }, { kind: "reloadProject" });
+  if (after === "goAhead") return state.asking && state.asking === startedFor ? goAheadOnceSaved(state, state.asking) : leadsTo(state);
+  if (after === "somethingChanged") return somethingChanged(state);
   return leadsTo({ ...state, error: after.failed });
 }
+
+function goAheadOnceSaved(state: Leaving, asking: Asking): LeavingStep {
+  if (asking.for === "quit") return leadsTo({ ...state, saving: true }, { kind: "quitIfSaved" });
+  return goAhead(state, asking);
+}
+
+function quitIfSavedAnswered(state: Leaving, { quitting }: Extract<LeavingEvent, { kind: "quitIfSavedAnswered" }>): LeavingStep {
+  if (!state.asking) return leadsTo(state);
+  return quitting ? leadsTo({ ...state, asking: null, saving: false }) : somethingChanged(state);
+}
+
+const somethingChanged = (state: Leaving): LeavingStep =>
+  leadsTo({ ...state, saving: false, error: SOMETHING_CHANGED_WHILE_SAVING }, { kind: "reloadProject" });
 
 export const tellsTheShellWhenShown = (leavingFor: LeavingFor): boolean => leavingFor === "quit";

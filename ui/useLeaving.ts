@@ -32,6 +32,8 @@ export function useLeaving({ bridge, projectWorkUnderWay, showNewDialog, openAno
     }
   }, [bridge, projectWorkUnderWay]);
 
+  const musicUnsavedNow = useCallback(() => bridge.musicUnsavedNow().catch(() => true), [bridge]);
+
   const stepLeaving = useCallback(
     function step(event: LeavingEvent) {
       const { next, action } = leavingStep(leavingNow.current, event);
@@ -49,20 +51,27 @@ export function useLeaving({ bridge, projectWorkUnderWay, showNewDialog, openAno
         step({ kind: "musicSaveEnded", outcome: { saved: saved !== null } });
         if (saved === null) return;
         const conversation = await showSaved(saved);
-        step({ kind: "conversationSaved", startedFor, musicStillUnsaved: saved.project.unsaved, conversation });
+        const musicStillUnsaved = saved.project.unsaved || (await musicUnsavedNow());
+        step({ kind: "conversationSaved", startedFor, musicStillUnsaved, conversation });
+      };
+      const quitIfSaved = async () => {
+        const quitting = await bridge.quitIfSaved().catch(() => false);
+        step({ kind: "quitIfSavedAnswered", quitting });
       };
       switch (action.kind) {
         case "goAhead":
           return goAheadWith[action.for]();
         case "callOffQuit":
           return void bridge.callOffQuit();
+        case "quitIfSaved":
+          return void quitIfSaved();
         case "saveMusic":
           return void saveToLeave(next.asking);
         case "reloadProject":
           return void bridge.getProject().then(setWhole);
       }
     },
-    [bridge, openAnother, revertToChosen, saveMusic, setWhole, showNewDialog, showSaved],
+    [bridge, musicUnsavedNow, openAnother, revertToChosen, saveMusic, setWhole, showNewDialog, showSaved],
   );
 
   useEffect(() => bridge.onQuitRequested(() => stepLeaving({ kind: "quitRequested" })), [bridge, stepLeaving]);

@@ -277,6 +277,23 @@ pub(crate) fn quit(app: AppHandle) {
 }
 
 #[tauri::command]
+pub(crate) fn quit_if_saved(app: AppHandle) -> bool {
+    go_ahead_unless(unsaved_work_now(&app), || page_answer(&app, Answer::GoAhead))
+}
+
+fn go_ahead_unless(unsaved: bool, go_ahead: impl FnOnce()) -> bool {
+    if !unsaved {
+        go_ahead();
+    }
+    !unsaved
+}
+
+#[tauri::command]
+pub(crate) fn music_unsaved_now(state: tauri::State<'_, AppState>) -> bool {
+    has_unsaved_changes_in(&state.session)
+}
+
+#[tauri::command]
 pub(crate) fn call_off_quit(app: AppHandle) {
     page_answer(&app, Answer::CallOff);
 }
@@ -364,6 +381,20 @@ mod tests {
         assert!(asks(Session::new(Project::demo()), WhereSaved::NotYetWithAConversationWaiting));
         assert!(asks(edited(), WhereSaved::NotYetWithAConversationWaiting));
         assert!(!asks(Session::new(Project::demo()), WhereSaved::In(PathBuf::from("/Music/SAW/Song.saw"))));
+    }
+
+    #[test]
+    fn a_quit_only_if_saved_goes_ahead_with_nothing_unsaved_and_says_so() {
+        let mut went_ahead = 0;
+        assert!(go_ahead_unless(false, || went_ahead += 1));
+        assert_eq!(went_ahead, 1);
+    }
+
+    #[test]
+    fn a_quit_only_if_saved_with_work_unsaved_does_not_go_ahead_and_says_so() {
+        let mut went_ahead = 0;
+        assert!(!go_ahead_unless(true, || went_ahead += 1));
+        assert_eq!(went_ahead, 0);
     }
 
     #[test]

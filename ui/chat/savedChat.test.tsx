@@ -150,10 +150,10 @@ describe("saving the conversation", () => {
     const { bridge, user } = await renderApp([says("Two notes.")], () => {}, edited);
     await askClaude(user, "what is here?", "Two notes.");
     let chatWhenQuitting: SavedChatEntry[] | undefined;
-    const quit = bridge.quit;
-    bridge.quit = async () => {
+    const quitIfSaved = bridge.quitIfSaved;
+    bridge.quitIfSaved = async () => {
       chatWhenQuitting = bridge.chats["My Song"];
-      return quit();
+      return quitIfSaved();
     };
 
     await act(async () => bridge.requestQuit());

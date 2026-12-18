@@ -1651,6 +1651,18 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async quit() {
       fake.quitCalls += 1;
     },
+    refusedQuits: 0,
+    async quitIfSaved(): Promise<boolean> {
+      if (fake.musicUnsaved || fake.conversationWaiting) {
+        fake.refusedQuits += 1;
+        return false;
+      }
+      fake.quitCalls += 1;
+      return true;
+    },
+    async musicUnsavedNow(): Promise<boolean> {
+      return fake.musicUnsaved;
+    },
     callOffQuitCalls: 0,
     async callOffQuit() {
       fake.callOffQuitCalls += 1;

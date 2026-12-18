@@ -903,6 +903,8 @@ export interface Bridge {
   reopenLastProject(): Promise<OpenedProject | null>;
   setWindowTitle(title: string): Promise<void>;
   quit(): Promise<void>;
+  quitIfSaved(): Promise<boolean>;
+  musicUnsavedNow(): Promise<boolean>;
   callOffQuit(): Promise<void>;
   quitPromptShown(): Promise<void>;
   onQuitRequested(callback: () => void): Unsubscribe;
@@ -1195,6 +1197,8 @@ export const tauriBridge: Bridge = {
   reopenLastProject: () => invoke<OpenedProject | null>("reopen_last_project"),
   setWindowTitle: (title) => invoke<void>("set_window_title", { title }),
   quit: () => invoke<void>("quit"),
+  quitIfSaved: () => invoke<boolean>("quit_if_saved"),
+  musicUnsavedNow: () => invoke<boolean>("music_unsaved_now"),
   callOffQuit: () => invoke<void>("call_off_quit"),
   quitPromptShown: () => invoke<void>("quit_prompt_shown"),
   onQuitRequested: (callback) => subscribe("quit-requested", () => callback()),

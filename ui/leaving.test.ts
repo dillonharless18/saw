@@ -45,13 +45,21 @@ const conversation = (startedFor: Leaving["asking"], musicStillUnsaved: boolean,
 
 const callsOff = (leavingFor: LeavingFor): LeavingAction[] => (leavingFor === "quit" ? [{ kind: "callOffQuit" }] : []);
 
-const answers: { answer: string; events: Answer; actions: (leavingFor: LeavingFor) => LeavingAction[]; up: boolean; error: string | null }[] = [
+const answers: {
+  answer: string;
+  events: Answer;
+  actions: (leavingFor: LeavingFor) => LeavingAction[];
+  up: boolean;
+  error: string | null;
+  notForQuit?: true;
+}[] = [
   {
     answer: "Save, with the music and the conversation written",
     events: (asking) => save(musicSaved, conversation(asking, false, "written")),
     actions: (leavingFor) => [{ kind: "saveMusic" }, { kind: "goAhead", for: leavingFor }],
     up: false,
     error: null,
+    notForQuit: true,
   },
   {
     answer: "Save, with the music edited while it was written",
@@ -113,7 +121,8 @@ const answers: { answer: string; events: Answer; actions: (leavingFor: LeavingFo
 
 describe("the unsaved prompt's answers, for each way of leaving", () => {
   for (const leavingFor of ["new", "open", "quit"] as const) {
-    for (const { answer, events, actions, up, error } of answers) {
+    for (const { answer, events, actions, up, error, notForQuit } of answers) {
+      if (notForQuit && leavingFor === "quit") continue;
       it(`${leavingFor}: ${answer}`, () => {
         const done = askThenAnswer(leavingFor, events);
         expect(done.actions).toEqual(actions(leavingFor));
@@ -123,6 +132,36 @@ describe("the unsaved prompt's answers, for each way of leaving", () => {
       });
     }
   }
+});
+
+describe("Save from the prompt to quit, once the music and the conversation are written", () => {
+  const savedForQuit = () => askThenAnswer("quit", (asking) => save(musicSaved, conversation(asking, false, "written")));
+
+  it("asks Rust to quit only if nothing is unsaved, with the prompt still up and saving", () => {
+    const done = savedForQuit();
+    expect(done.actions).toEqual([{ kind: "saveMusic" }, { kind: "quitIfSaved" }]);
+    expect(done.state.asking).toBe(done.asked);
+    expect(done.state.saving).toBe(true);
+    expect(done.state.error).toBeNull();
+  });
+
+  it("stays, says something changed and reads the project again when Rust refuses", () => {
+    const done = savedForQuit();
+    const refused = run(done.state, [{ kind: "quitIfSavedAnswered", quitting: false }]);
+    expect(refused.actions).toEqual([{ kind: "reloadProject" }]);
+    expect(refused.state).toEqual({ asking: done.asked, saving: false, error: SOMETHING_CHANGED_WHILE_SAVING });
+  });
+
+  it("takes the prompt down when Rust quits", () => {
+    const done = savedForQuit();
+    expect(run(done.state, [{ kind: "quitIfSavedAnswered", quitting: true }])).toEqual({ state: NOT_LEAVING, actions: [] });
+  });
+
+  it("does nothing when Rust answers with no prompt up", () => {
+    for (const quitting of [true, false]) {
+      expect(run(NOT_LEAVING, [{ kind: "quitIfSavedAnswered", quitting }])).toEqual({ state: NOT_LEAVING, actions: [] });
+    }
+  });
 });
 
 describe("asking to leave", () => {

@@ -921,6 +921,8 @@ pub fn run() {
             files::reopen_last_project,
             files::set_window_title,
             quit::quit,
+            quit::quit_if_saved,
+            quit::music_unsaved_now,
             quit::call_off_quit,
             quit::quit_prompt_shown,
             asking::asking_before_discarding,

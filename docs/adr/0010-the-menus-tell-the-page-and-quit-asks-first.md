@@ -20,7 +20,11 @@ opened from either side.
   the same shortcuts.
 - Closing the only window quits at once when nothing would be lost.
   Otherwise the shell emits `quit-requested`, keeps the app open, and the
-  page calls the `quit` command once the user has answered its prompt. If
+  page calls the `quit` command once the user has answered its prompt
+  with Don't Save. After Save it calls `quit_if_saved` instead, which runs
+  the same check again and quits only if nothing is unsaved, so an edit
+  that landed after the save (an outside app's, or a tool call in flight)
+  keeps the prompt up rather than being lost (bugs 35). If
   that event cannot be sent, no one could answer the prompt, so the shell
   quits at once, unsaved work and all.
 - The app menu keeps the stock Quit (⌘Q), which sends `terminate:`. It

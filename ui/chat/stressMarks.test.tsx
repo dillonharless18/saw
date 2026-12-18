@@ -125,3 +125,65 @@ describe("Claude's stress marks", () => {
     expect(toolResultOf(provider.requests.at(-1)!)).toContain("Stressed as the user marked them by hand, which wins over any dictionary: the.");
   });
 });
+
+describe("a word's typed syllables", () => {
+  const SKY_STRONG = 'Stress of "sky", syllable 1 of 1: strong';
+
+  async function skyMarked(scripts: Script[] = []) {
+    const app = await checked(scripts);
+    await app.user.click(screen.getByRole("button", { name: SKY_STRONG }));
+    await waitFor(() => expect(screen.getByRole("button", { name: 'Stress of "sky", syllable 1 of 1: weak, as you marked it' })).toBeTruthy());
+    await app.user.click(screen.getByRole("button", { name: "Lyrics" }));
+    return app;
+  }
+
+  it("are typed in the word's entry under Lyrics, and a split the notes don't match can't be clicked in the roll", async () => {
+    const { bridge, user } = await skyMarked();
+    expect(screen.getByRole("list", { name: "Every stress mark" }).textContent).toContain("sky (English): weak; syllables from the notes");
+
+    await user.type(screen.getByRole("textbox", { name: 'Syllables of "sky", split by hyphens' }), "Sk-y");
+    await user.click(screen.getByRole("button", { name: 'Type the syllables of "sky"' }));
+
+    expect(bridge.syllableSplitCalls).toEqual([{ language: "en", word: "sky", syllables: "sk-y" }]);
+    await waitFor(() => expect(screen.getByRole("list", { name: "Every stress mark" }).textContent).toContain("sky (English): weak; syllables typed sk-y"));
+    const mark = await screen.findByRole("button", { name: /^Stress of "sky", syllable 1 of 1: typed as sk-y, 2 syllables, not the 1 notes/ });
+    expect((mark as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("switch back to the notes, and the roll's mark can be clicked again", async () => {
+    const { bridge, user } = await skyMarked();
+    await user.type(screen.getByRole("textbox", { name: 'Syllables of "sky", split by hyphens' }), "sk-y");
+    await user.click(screen.getByRole("button", { name: 'Type the syllables of "sky"' }));
+    await screen.findByRole("button", { name: /typed as sk-y/ });
+
+    await user.click(screen.getByRole("button", { name: 'Take the syllables of "sky" from the notes' }));
+
+    expect(bridge.syllableSplitCalls.at(-1)).toEqual({ language: "en", word: "sky", syllables: "" });
+    await screen.findByRole("button", { name: 'Stress of "sky", syllable 1 of 1: weak, as you marked it' });
+  });
+
+  it("that don't spell the word are refused in place, and nothing is set", async () => {
+    const { bridge, user } = await skyMarked();
+    await user.type(screen.getByRole("textbox", { name: 'Syllables of "sky", split by hyphens' }), "sc-y");
+    await user.click(screen.getByRole("button", { name: 'Type the syllables of "sky"' }));
+
+    expect(screen.getByRole("alert").textContent).toContain('"sc-y" is not "sky" split by hyphens');
+    expect(bridge.syllableSplitCalls).toEqual([]);
+  });
+
+  it("are typed by Claude too, and Claude's next check says plainly that the split and the notes don't match", async () => {
+    const split: ToolCall = { id: "p1", name: "mark_word_stress", input: { action: "split", language: "en", word: "sky", stresses: "", syllables: "sk-y" } };
+    const again: ToolCall = { ...check, id: "s2" };
+    const { provider, bridge, user } = await checked([asks(split), says("Typed."), asks(again), says("They don't match.")]);
+    await askClaude(user, "I sing sky as sk-y", "Typed.");
+    await screen.findByRole("button", { name: /typed as sk-y/ });
+
+    await askClaude(user, "check the line again", "They don't match.");
+
+    expect(bridge.syllableSplitCalls).toEqual([{ language: "en", word: "sky", syllables: "sk-y" }]);
+    expect(toolResultOf(provider.requests.at(-3)!)).toContain('"sky" (en) has the syllables sk-y now');
+    expect(toolResultOf(provider.requests.at(-1)!)).toContain(
+      'Typed syllables that don\'t match the notes they are sung on, not judged: "sky" typed sk-y, 2 syllables, but sung on 1 note (sky).',
+    );
+  });
+});

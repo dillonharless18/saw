@@ -27,6 +27,7 @@ use crate::commands::{clip_lengths, clips_overlap_on, looped_clip_shorter_than_a
 use crate::sound_settings::tweak_kept;
 use crate::saved_set_aside::{KeptFile, items_held, kept_from_files};
 use crate::set_aside::SetAside;
+use crate::syllable_splits::SyllableSplits;
 use crate::word_stresses::WordStresses;
 use crate::{
     Automated, AutomationPoint, Curve, CurveRefusal, Lyric, ReverbLeftBehind, TrackAutomation, is_straight,
@@ -120,6 +121,8 @@ struct ProjectFile {
     word_stresses: WordStresses,
     #[serde(default, deserialize_with = "crate::lenient_read::read_or_default", skip_serializing_if = "WordStresses::is_empty")]
     stress_overrides: WordStresses,
+    #[serde(default, deserialize_with = "crate::lenient_read::read_or_default", skip_serializing_if = "SyllableSplits::is_empty")]
+    syllable_splits: SyllableSplits,
     #[serde(default = "master_at_rest", skip_serializing_if = "master_is_at_rest")]
     master_volume: u8,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -581,6 +584,7 @@ impl Project {
             lens: self.lens.clone(),
             word_stresses: self.word_stresses_to_move.clone(),
             stress_overrides: self.stress_overrides.clone(),
+            syllable_splits: self.syllable_splits.clone(),
             master_volume: self.master_volume,
             master_volume_curve: points_file(&self.master_volume_curve),
             master_effects: effect_files(&self.master),
@@ -1217,6 +1221,7 @@ impl ProjectFile {
             lens: self.lens.clone(),
             word_stresses_to_move: self.word_stresses.clone(),
             stress_overrides: self.stress_overrides.clone(),
+            syllable_splits: self.syllable_splits.clone(),
             master_volume: self.master_volume,
             master_volume_curve,
             master,

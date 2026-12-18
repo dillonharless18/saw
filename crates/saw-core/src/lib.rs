@@ -664,6 +664,7 @@ pub struct Project {
     lens: Option<LensId>,
     word_stresses_to_move: word_stresses::WordStresses,
     stress_overrides: word_stresses::WordStresses,
+    syllable_splits: syllable_splits::SyllableSplits,
     master_volume: u8,
     master_volume_curve: Curve,
     master: Strip,
@@ -699,6 +700,7 @@ impl Project {
             lens: None,
             word_stresses_to_move: word_stresses::WordStresses::default(),
             stress_overrides: word_stresses::WordStresses::default(),
+            syllable_splits: syllable_splits::SyllableSplits::default(),
             master_volume: MASTER_AT_REST,
             master_volume_curve: Curve::EMPTY,
             master: Strip::AT_REST,
@@ -1102,6 +1104,7 @@ mod lenient_read;
 mod lens;
 mod lyric;
 mod words_by_language;
+mod syllable_splits;
 mod quantise;
 mod cycling;
 mod metronome;
@@ -1138,6 +1141,7 @@ pub use claudes_curves::{CardedCurveEdit, CurveAskRefusal, CurveAsked, CurveSett
 pub use clock::FrameClock;
 pub use cycling::Cycling;
 pub use lens::{LONGEST_LENS_ID, LensId};
+pub use syllable_splits::{SyllableSplit, SyllableSplits};
 pub use word_stresses::{LONGEST_STRESSED_WORD, MOST_KEPT_WORD_STRESSES, MOST_STRESSED_SYLLABLES, StressOverride, StressesToKeep, WordStresses};
 pub use metronome::{CLICK_LENGTHS_MS, CLICK_SEMITONES, CLICK_VOLUMES, ClickSound, Metronome};
 pub use count_in::CountInSwitch;

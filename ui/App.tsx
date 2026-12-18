@@ -15,6 +15,7 @@ import { useEngineFeeds } from "./app/useEngineFeeds";
 import { useExports } from "./app/useExports";
 import { useChecks } from "./app/useChecks";
 import { NO_OVERRIDES } from "./model/wordStress/overrides";
+import { NO_SYLLABLE_SPLITS } from "./model/wordStress/splits";
 import { useFileMenu } from "./app/useFileMenu";
 import { useFileWork } from "./app/useFileWork";
 import { useLyricEditing } from "./app/useLyricEditing";
@@ -596,8 +597,12 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
             proposalInRoll={proposalInRoll}
             notesForWords={notesForWords}
             lens={whole?.lens ?? null}
-            stressOverrides={whole?.stressOverrides ?? NO_OVERRIDES}
-            onClearMark={checks.onClearMark}
+            marks={{
+              overrides: whole?.stressOverrides ?? NO_OVERRIDES,
+              splits: whole?.syllableSplits ?? NO_SYLLABLE_SPLITS,
+              onClear: checks.onClearMark,
+              onSplit: checks.onSplit,
+            }}
           />
         </div>
         <AppDialogs

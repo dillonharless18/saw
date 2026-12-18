@@ -298,8 +298,12 @@ Matching words onto a melody's notes, a syllable to each, a run held with `-` or
 _Avoid_: align, auto-lyric
 
 **Stress mark**:
-The user's own word for how a word is said in this song: its syllables, as many as the notes it is sung on, and which one is stressed. After Claude checks a line's stress, a mark sits over each sung syllable in the piano roll; clicking it makes that syllable the word's strong one, or weak if it was. Marks are kept with the project, per language, outside undo, listed and cleared under Lyrics, and win over every dictionary and Claude (ADR 83). Claude's `mark_word_stress` lists, sets and clears them. The code calls them `StressOverride` and `stress_overrides`, and the clickable marks `StressMark`.
+The user's own word for how a word is said in this song: its syllables, as many as the notes it is sung on unless the user typed them (see Typed syllables), and which one is stressed. After Claude checks a line's stress, a mark sits over each sung syllable in the piano roll; clicking it makes that syllable the word's strong one, or weak if it was. Marks are kept with the project, per language, outside undo, listed and cleared under Lyrics, and win over every dictionary and Claude (ADR 83). Claude's `mark_word_stress` lists, sets and clears them. The code calls them `StressOverride` and `stress_overrides`, and the clickable marks `StressMark`.
 _Avoid_: override (in words for the user), stress edit
+
+**Typed syllables**:
+How the user says a word splits into syllables, typed with hyphens ("to-mor-row"), in place of the notes it is sung on. Set per word under Lyrics or by Claude (`mark_word_stress`'s `split`), kept with the project beside the stress marks, removed by switching back to the notes. The check judges the word by them and says plainly where they don't match its notes (ADR 85). The code calls them `SyllableSplit` and `syllable_splits`.
+_Avoid_: hyphenation, syllable override
 
 **Voicing group**:
 Ted Greene's sorting of a four-note chord of four different notes by how its notes are spread, V-1 (close position) to V-14 (ADR 76). Claude's `voice_chords` gives each voicing's group, and its `style` can ask for one. A triad, with its root doubled, has none. The code calls it `VoicingGroup`.

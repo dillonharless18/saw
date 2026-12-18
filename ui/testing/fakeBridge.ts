@@ -166,6 +166,15 @@ export const SOUNDS: SoundView[] = [
   { id: "drums", name: "Drums", kit: true, oneNoteAtATime: false, lowPitch: 36, highPitch: 50, defaults: defaultsOf("drums") },
 ];
 
+type WordsByLanguage = Readonly<Record<string, Readonly<Record<string, string>>>>;
+
+function withWord(all: WordsByLanguage, language: string, word: string, value: string): WordsByLanguage {
+  const { [word]: _was, ...others } = all[language] ?? {};
+  const words = value === "" ? others : { ...others, [word]: value };
+  const { [language]: _before, ...otherLanguages } = all;
+  return Object.keys(words).length === 0 ? otherLanguages : { ...otherLanguages, [language]: words };
+}
+
 const FAKE_PROJECT_BARS = 2;
 const GLIDE_AT_REST_MS = 50;
 const FAKE_TICKS_PER_BAR = 3_840;
@@ -412,6 +421,7 @@ export const emptyProject: ProjectView = {
   recordSnap: false,
   lens: null,
   stressOverrides: {},
+  syllableSplits: {},
   clipsShown: false,
   soundMenus: false,
   gridTicks: 240,
@@ -1328,10 +1338,13 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     stressOverrideCalls: [] as { language: string; word: string; stresses: string }[],
     async setStressOverride(language: string, word: string, stresses: string): Promise<ProjectView> {
       fake.stressOverrideCalls.push({ language, word, stresses });
-      const { [word]: _was, ...others } = afterMixing.stressOverrides[language] ?? {};
-      const words = stresses === "" ? others : { ...others, [word]: stresses };
-      const { [language]: _before, ...otherLanguages } = afterMixing.stressOverrides;
-      afterMixing = { ...afterMixing, unsaved: true, stressOverrides: Object.keys(words).length === 0 ? otherLanguages : { ...otherLanguages, [language]: words } };
+      afterMixing = { ...afterMixing, unsaved: true, stressOverrides: withWord(afterMixing.stressOverrides, language, word, stresses) };
+      return afterMixing;
+    },
+    syllableSplitCalls: [] as { language: string; word: string; syllables: string }[],
+    async setSyllableSplit(language: string, word: string, syllables: string): Promise<ProjectView> {
+      fake.syllableSplitCalls.push({ language, word, syllables });
+      afterMixing = { ...afterMixing, unsaved: true, syllableSplits: withWord(afterMixing.syllableSplits, language, word, syllables) };
       return afterMixing;
     },
     clipsShownCalls: [] as boolean[],

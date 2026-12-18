@@ -2,9 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Bridge, NoteRef, NoteView, ProjectView, TrackId } from "../bridge";
 import { findingsStillTrue, NO_FINDINGS, type Finding, type OnFindings } from "../model/findings";
 import { LYRIC_STRESS } from "../model/lyricStress";
-import { isJudgedWith, markCycled, rechecked, stressMarksOnRoll, type KeptStressCheck, type StressMark } from "../model/stressMarks";
+import { isJudgedWith, markCycled, rechecked, stressMarksOnRoll, wordMarksKey, type KeptStressCheck, type StressMark } from "../model/stressMarks";
 import { WORD_STRESS } from "../model/wordStress/chain";
-import { NO_OVERRIDES, overridesKey, overridesOf } from "../model/wordStress/overrides";
+import { NO_OVERRIDES, overridesOf } from "../model/wordStress/overrides";
+import { NO_SYLLABLE_SPLITS } from "../model/wordStress/splits";
 import { thenAskingTheRest, type StressBatch } from "../model/wordStress/port";
 import { messageOf } from "../errors";
 import { useLatest } from "../useLatest";
@@ -41,7 +42,7 @@ export interface ChecksShell {
   shown: ProjectView | null;
   whole: ProjectView | null;
   projectsOpened: number;
-  bridge: Pick<Bridge, "setStressOverride">;
+  bridge: Pick<Bridge, "setStressOverride" | "setSyllableSplit">;
   onProject(project: ProjectView): void;
   onRefused(why: string): void;
 }
@@ -65,11 +66,11 @@ export function useChecks({ shown, whole, projectsOpened, bridge, onProject, onR
     setFindings(NO_FINDINGS);
   }, [projectsOpened]);
 
-  const marksNow = overridesKey(whole?.stressOverrides ?? NO_OVERRIDES);
+  const marksNow = wordMarksKey({ stressOverrides: whole?.stressOverrides ?? NO_OVERRIDES, syllableSplits: whole?.syllableSplits ?? NO_SYLLABLE_SPLITS });
   useEffect(() => {
     const project = wholeNow.current;
     if (!project) return;
-    const judgedWithOthers = [...stressChecks.values()].filter((check) => !isJudgedWith(check, project.stressOverrides));
+    const judgedWithOthers = [...stressChecks.values()].filter((check) => !isJudgedWith(check, project));
     if (judgedWithOthers.length === 0) return;
     Promise.all(judgedWithOthers.map(async (check) => [check, await rechecked(project, check, WORD_STRESS)] as const)).then(
       (again) => {
@@ -81,22 +82,35 @@ export function useChecks({ shown, whole, projectsOpened, bridge, onProject, onR
     );
   }, [marksNow, stressChecks, wholeNow, checksNow, shell, onFindings]);
 
-  const setMark = useCallback(
-    (language: string, word: string, stresses: string, refused: string) => {
+  const setWordMark = useCallback(
+    (set: (bridge: ChecksShell["bridge"]) => Promise<ProjectView>, refused: string) => {
       if (marking.current) return;
       marking.current = true;
       const { bridge: now, onProject: show, onRefused: say } = shell.current;
-      now
-        .setStressOverride(language, word, stresses)
+      set(now)
         .then(show, (error: unknown) => say(`${refused}: ${messageOf(error)}`))
         .finally(() => (marking.current = false));
     },
     [shell],
   );
-  const onStressMark = useCallback((mark: StressMark) => setMark(mark.language, mark.word, markCycled(mark), `The stress of "${mark.word}" was not marked`), [setMark]);
-  const onClearMark = useCallback((language: string, word: string) => setMark(language, word, "", `The mark on "${word}" was not cleared`), [setMark]);
+  const onStressMark = useCallback(
+    (mark: StressMark) => {
+      if (mark.splitNotSung) return;
+      setWordMark((now) => now.setStressOverride(mark.language, mark.word, markCycled(mark)), `The stress of "${mark.word}" was not marked`);
+    },
+    [setWordMark],
+  );
+  const onClearMark = useCallback(
+    (language: string, word: string) => setWordMark((now) => now.setStressOverride(language, word, ""), `The mark on "${word}" was not cleared`),
+    [setWordMark],
+  );
+  const onSplit = useCallback(
+    (language: string, word: string, syllables: string) =>
+      setWordMark((now) => now.setSyllableSplit(language, word, syllables), `The syllables of "${word}" were not ${syllables === "" ? "taken from the notes" : "typed"}`),
+    [setWordMark],
+  );
 
   const marked = useMemo(() => (shown ? markedNotes(findings, shown.trackId, shown.notes) : NO_MARKS), [findings, shown]);
   const stressMarks = useMemo(() => (shown ? stressMarksOnRoll(stressChecks, shown.trackId, shown.notes) : NO_STRESS_MARKS), [stressChecks, shown]);
-  return { onFindings, stressSource, onStressChecked, marked, stressMarks, onStressMark, onClearMark };
+  return { onFindings, stressSource, onStressChecked, marked, stressMarks, onStressMark, onClearMark, onSplit };
 }

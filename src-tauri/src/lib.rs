@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use saw_core::{BusId, Command, CommandError, Grid, HandStep, LensId, StressOverride, LiveSetting, CountInSwitch, Metronome, NoteRef, Pad, Project, RecordInput, SCALES, Session, Sound, StripSetting, TrackKind, TimeSignature, Track, TrackId, TrackSetting};
+use saw_core::{BusId, Command, CommandError, Grid, HandStep, LensId, StressOverride, SyllableSplit, LiveSetting, CountInSwitch, Metronome, NoteRef, Pad, Project, RecordInput, SCALES, Session, Sound, StripSetting, TrackKind, TimeSignature, Track, TrackId, TrackSetting};
 use saw_engine::output::{OutputInfo, start_default_output};
 use saw_engine::{AudioPool, DefaultMic, EngineHandle, Keyboards, KeysShowing, Sent, Sequence, audio_regions};
 use security_framework::passwords::{get_generic_password, set_generic_password};
@@ -625,6 +625,18 @@ fn stress_override_set(state: &AppState, language: &str, word: &str, stresses: &
 }
 
 #[tauri::command]
+fn set_syllable_split(state: tauri::State<'_, AppState>, language: String, word: String, syllables: String) -> Result<ProjectView, String> {
+    syllable_split_set(&state, &language, &word, &syllables)
+}
+
+fn syllable_split_set(state: &AppState, language: &str, word: &str, syllables: &str) -> Result<ProjectView, String> {
+    let typed = SyllableSplit::new(language, word, syllables)?;
+    let mut session = session_taken_now(&state.session)?;
+    session.set_syllable_split(typed)?;
+    Ok(ProjectView::of(&session))
+}
+
+#[tauri::command]
 fn set_clips_shown(app: AppHandle, state: tauri::State<'_, AppState>, shown: bool) -> Result<ProjectView, String> {
     layouts::kept_as_last_used(&app, &state, clips_shown_set(&state, shown))
 }
@@ -972,6 +984,7 @@ pub fn run() {
             learned_stresses::word_stresses,
             learned_stresses::keep_word_stresses,
             set_stress_override,
+            set_syllable_split,
             set_clips_shown,
             set_sound_menus,
             set_grid,
@@ -1583,7 +1596,7 @@ mod tests {
             keys_of(&project),
             [
                 "arrangement", "buses", "clipsShown", "countInOn", "cycleOn", "cycleRange", "doneSteps", "edition", "gridTicks", "key", "keySnap", "kindsOfChange", "lengthBars", "lengthTicks", "lens", "masterEffects", "masterEffectsOn", "masterVolume", "masterVolumeCurve", "metronomeOn", "notes", "othersShown", "pads", "paneWidths", "proposal",
-                "recordInput", "recordSnap", "redoStep", "repeats", "restVolume", "setAside", "songMapHeight", "soundMenus", "sounds", "stressOverrides", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "toolbarHidden", "trackHeads", "trackId",
+                "recordInput", "recordSnap", "redoStep", "repeats", "restVolume", "setAside", "songMapHeight", "soundMenus", "sounds", "stressOverrides", "syllableSplits", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "toolbarHidden", "trackHeads", "trackId",
                 "tracks", "unsaved",
             ]
         );

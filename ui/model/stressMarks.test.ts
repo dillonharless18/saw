@@ -4,8 +4,8 @@ import { emptyProject, track } from "../testing/fakeBridge";
 import { WHOLE_TRACK } from "./barRange";
 import { checkLyricStress, type StressCheckAsked } from "./lyricStressRun";
 import { isJudgedWith, keptCheck, markCycled, rechecked, stressMarksOf, type KeptStressCheck, type StressMark } from "./stressMarks";
-import { YOUR_MARK } from "./wordStress/overrides";
-import { askedOneByOne, known, UNKNOWN, type Stress, type StressBatch } from "./wordStress/port";
+import { overridesOf, YOUR_MARK } from "./wordStress/overrides";
+import { askedOneByOne, known, thenAskingTheRest, UNKNOWN, type Stress, type StressBatch } from "./wordStress/port";
 
 const BEAT = emptyProject.ticksPerBeat;
 
@@ -21,18 +21,23 @@ const sung = (lyric: string, startTick: number, durationTicks: number): NoteView
   lyric,
 });
 
-const withNotes = (notes: readonly NoteView[], stressOverrides = {}): ProjectView => ({
+const withNotes = (notes: readonly NoteView[], stressOverrides = {}, syllableSplits = {}): ProjectView => ({
   ...emptyProject,
   tracks: [track(1, "Vocals")],
   trackId: 1,
   notes: [...notes],
   stressOverrides,
+  syllableSplits,
 });
+
+const marksOnly = (stressOverrides = {}, syllableSplits = {}) => ({ stressOverrides, syllableSplits });
 
 const asked = (words: string): StressCheckAsked => ({ track: "Vocals", startBar: WHOLE_TRACK, endBar: WHOLE_TRACK, language: "en", words });
 
 const dictionary = (words: Record<string, Stress[]>): StressBatch =>
   askedOneByOne({ name: "fake", stressOf: async (word) => (words[word] ? known("fake", words[word]) : UNKNOWN) });
+
+const overridesFirst = (project: ProjectView) => thenAskingTheRest(overridesOf(project.stressOverrides), DICTIONARY);
 
 const DICTIONARY = dictionary({ the: ["unstressed"], desert: ["primary", "unstressed"] });
 
@@ -40,7 +45,7 @@ const desertSungDeSERT = () => withNotes([sung("the", BEAT / 2, BEAT / 2), sung(
 
 async function checked(project: ProjectView, words: string, source: StressBatch = DICTIONARY): Promise<KeptStressCheck> {
   const ask = asked(words);
-  return keptCheck(ask, await checkLyricStress(project, ask, source), project.stressOverrides);
+  return keptCheck(ask, await checkLyricStress(project, ask, source), project);
 }
 
 const mark = (more: Partial<StressMark>): StressMark => ({
@@ -52,6 +57,7 @@ const mark = (more: Partial<StressMark>): StressMark => ({
   wordStresses: ["primary", "unstressed"],
   answered: true,
   yours: false,
+  splitNotSung: null,
   note: sung("de", 0, BEAT),
   ...more,
 });
@@ -156,10 +162,11 @@ describe("a check run again after a mark", () => {
   it("knows which marks it was judged with", async () => {
     const project = desertSungDeSERT();
     const before = await checked(project, "the desert");
-    expect(isJudgedWith(before, {})).toBe(true);
-    expect(isJudgedWith(before, { en: { desert: "01" } })).toBe(false);
+    expect(isJudgedWith(before, marksOnly())).toBe(true);
+    expect(isJudgedWith(before, marksOnly({ en: { desert: "01" } }))).toBe(false);
+    expect(isJudgedWith(before, marksOnly({}, { en: { desert: "de-sert" } }))).toBe(false);
     const after = await rechecked(withNotes(project.notes, { en: { desert: "01" } }), before, DICTIONARY);
-    expect(isJudgedWith(after!, { en: { desert: "01" } })).toBe(true);
+    expect(isJudgedWith(after!, marksOnly({ en: { desert: "01" } }))).toBe(true);
   });
 
   it("gives nothing when the words no longer line up with the notes", async () => {
@@ -168,3 +175,32 @@ describe("a check run again after a mark", () => {
     expect(await rechecked(withNotes([sung("hey", 0, BEAT)]), before, DICTIONARY)).toBeNull();
   });
 });
+
+describe("a check run again after a word's syllables are typed", () => {
+  const sungOnTwoNotes = () => [sung("to", 0, BEAT), sung("morrow", BEAT, 2 * BEAT)];
+  const TOMORROW = dictionary({ tomorrow: ["unstressed", "primary", "unstressed"] });
+
+  it("follows the split, and goes back to the notes once it is removed", async () => {
+    const before = await checked(withNotes(sungOnTwoNotes()), "tomorrow", TOMORROW);
+    expect(stressMarksOf(before).every((each) => each.splitNotSung === null)).toBe(true);
+
+    const typed = await rechecked(withNotes(sungOnTwoNotes(), {}, { en: { tomorrow: "to-mor-row" } }), before, TOMORROW);
+    const back = await rechecked(withNotes(sungOnTwoNotes()), typed!, TOMORROW);
+
+    expect(stressMarksOf(typed!).map((each) => [each.stress, each.splitNotSung])).toEqual([
+      [null, ["to", "mor", "row"]],
+      [null, ["to", "mor", "row"]],
+    ]);
+    expect(stressMarksOf(back!).every((each) => each.splitNotSung === null)).toBe(true);
+  });
+
+  it("judges a mark's stresses against the split when the split matches the notes", async () => {
+    const project = withNotes(sungOnTwoNotes(), { en: { tomorrow: "01" } }, { en: { tomorrow: "tom-orrow" } });
+    const marks = stressMarksOf(await checked(project, "tomorrow", overridesFirst(project)));
+    expect(marks.map((each) => [each.stress, each.yours, each.splitNotSung])).toEqual([
+      ["unstressed", true, null],
+      ["primary", true, null],
+    ]);
+  });
+});
+

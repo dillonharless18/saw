@@ -11,7 +11,6 @@ import {
   type Lyrics,
   type NotesForWords,
   type ProjectView,
-  type StressOverrides,
   type ProposalView,
   type SavedChatEntry,
   type ScaleInfo,
@@ -72,6 +71,7 @@ import {
 import { useFollowNewest } from "./followNewest";
 import { LyricsCards, type LyricsEditing } from "./LyricsCardView";
 import { LyricsList } from "./LyricsList";
+import type { StressMarkListProps } from "./StressMarkList";
 import { LensList } from "./LensList";
 import { lensCostWorded, lensNamed, lensOf, lensToSend, NO_LENS } from "../model/lenses";
 import { EarlierConversation, type KeptFromEarlier } from "./EarlierConversation";
@@ -181,8 +181,7 @@ export interface ChatPanelProps {
   proposalInRoll: boolean;
   notesForWords: Checked<NotesForWords>;
   lens: string | null;
-  stressOverrides: StressOverrides;
-  onClearMark(language: string, word: string): void;
+  marks: StressMarkListProps;
 }
 
 export function ChatPanel({
@@ -221,8 +220,7 @@ export function ChatPanel({
   proposalInRoll,
   notesForWords,
   lens,
-  stressOverrides,
-  onClearMark,
+  marks,
 }: ChatPanelProps) {
   const { key, apiKey, keyDraft, keyError, setKeyDraft, saveKey, keepKey, changeKey, askForAnotherKey } = useApiKey(bridge);
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -682,7 +680,7 @@ export function ChatPanel({
 
       {confirmingClear && <ClearConfirm answering={answering} onClear={clear} onCancel={() => setConfirmingClear(false)} />}
 
-      {lyricsCards.listShown && <LyricsList lyrics={lyrics} actions={lyricsCards.listActions} marks={{ overrides: stressOverrides, onClear: onClearMark }} />}
+      {lyricsCards.listShown && <LyricsList lyrics={lyrics} actions={lyricsCards.listActions} marks={marks} />}
       {lensesShown && <LensList picked={lens} onPick={pickLens} onClose={() => setLensesShown(false)} />}
       <div className="chat-messages" ref={listRef} hidden={lyricsCards.listShown || lensesShown} onMouseUp={offerReply} onKeyUp={offerReply} onScroll={() => setOffered(null)}>
         {storageError && (

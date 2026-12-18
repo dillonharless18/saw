@@ -13,6 +13,7 @@ import {
 } from "./lyricStress";
 import { invalidInput, isOneOf, requested, type Checked } from "./toolRequests";
 import { LANGUAGES, type Language, type StressAnswers, type StressBatch } from "./wordStress/port";
+import { NO_SPLITS, splitsIn, type Splits } from "./wordStress/splits";
 
 export interface StressCheckAsked extends Bars {
   language: Language;
@@ -25,6 +26,7 @@ export interface StressChecked {
   findings: Finding[];
   words: readonly SungWord[];
   answers: StressAnswers;
+  splits: Splits;
 }
 
 const STRESS_BAR_REFUSALS: BarRefusals = {
@@ -66,9 +68,10 @@ export function wordsToAsk(plan: StressCheckPlan, asked: StressCheckAsked): Chec
 
 export async function checkLyricStress(project: ProjectView, asked: StressCheckAsked, source: StressBatch): Promise<StressChecked> {
   const plan = requested(stressCheckPlan(project, asked));
-  if (plan.syllables.length === 0) return { told: `No sung syllables ${plan.where}: put words on the notes first.`, trackId: plan.trackId, findings: [], words: [], answers: new Map() };
+  if (plan.syllables.length === 0) return { told: `No sung syllables ${plan.where}: put words on the notes first.`, trackId: plan.trackId, findings: [], words: [], answers: new Map(), splits: NO_SPLITS };
   const words = requested(wordsToAsk(plan, asked));
   const answers = await source.stressesOf(words.map((word) => word.key), asked.language);
-  const check = lyricStressCheck({ trackId: plan.trackId, words, answers, meter: plan.meter });
-  return { told: stressCheckTold(check, plan.where), trackId: plan.trackId, findings: check.findings, words, answers };
+  const splits = splitsIn(project.syllableSplits, asked.language);
+  const check = lyricStressCheck({ trackId: plan.trackId, words, answers, splits, meter: plan.meter });
+  return { told: stressCheckTold(check, plan.where), trackId: plan.trackId, findings: check.findings, words, answers, splits };
 }

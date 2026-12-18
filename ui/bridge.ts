@@ -128,6 +128,8 @@ export type Arrangement = "write" | "mix";
 
 export type StressOverrides = Readonly<Record<string, Readonly<Record<string, string>>>>;
 
+export type SyllableSplits = Readonly<Record<string, Readonly<Record<string, string>>>>;
+
 export interface ProjectView {
   edition: number;
   tempoBpm: number;
@@ -148,6 +150,7 @@ export interface ProjectView {
   recordSnap: boolean;
   lens: string | null;
   stressOverrides: StressOverrides;
+  syllableSplits: SyllableSplits;
   clipsShown: boolean;
   soundMenus: boolean;
   gridTicks: Tick;
@@ -837,6 +840,7 @@ export interface Bridge {
   wordStressesKept(language: string): Promise<Record<string, string>>;
   keepWordStresses(language: string, stresses: Record<string, string>): Promise<void>;
   setStressOverride(language: string, word: string, stresses: string): Promise<ProjectView>;
+  setSyllableSplit(language: string, word: string, syllables: string): Promise<ProjectView>;
   setClipsShown(shown: boolean): Promise<ProjectView>;
   setSoundMenus(shown: boolean): Promise<ProjectView>;
   setGrid(ticks: Tick): Promise<ProjectView>;
@@ -1145,6 +1149,7 @@ export const tauriBridge: Bridge = {
   wordStressesKept: (language) => invoke<Record<string, string>>("word_stresses", { language }),
   keepWordStresses: (language, stresses) => invoke<void>("keep_word_stresses", { language, stresses }),
   setStressOverride: (language, word, stresses) => invoke<ProjectView>("set_stress_override", { language, word, stresses }),
+  setSyllableSplit: (language, word, syllables) => invoke<ProjectView>("set_syllable_split", { language, word, syllables }),
   setClipsShown: (shown) => invoke<ProjectView>("set_clips_shown", { shown }),
   setSoundMenus: (shown) => invoke<ProjectView>("set_sound_menus", { shown }),
   setGrid: (ticks) => invoke<ProjectView>("set_grid", { ticks }),

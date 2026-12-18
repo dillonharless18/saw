@@ -1,15 +1,21 @@
-import type { NoteView, ProjectView, StressOverrides, TrackId } from "../bridge";
+import type { NoteView, ProjectView, TrackId } from "../bridge";
 import { stillAsChecked, type Finding, type NoteAsChecked } from "./findings";
-import { stressesSung, type SungWord } from "./lyricStress";
+import { splitDisagrees, stressesJudged, type SungWord } from "./lyricStress";
 import { checkLyricStress, stressCheckPlan, wordsToAsk, type StressCheckAsked, type StressChecked } from "./lyricStressRun";
 import { overridesKey, overridesOf, YOUR_MARK } from "./wordStress/overrides";
 import { isKnown, stressDigits, thenAskingTheRest, UNKNOWN, type Language, type Stress, type StressAnswer, type StressAnswers, type StressBatch } from "./wordStress/port";
+import type { Splits } from "./wordStress/splits";
+
+export type WordMarks = Pick<ProjectView, "stressOverrides" | "syllableSplits">;
+
+export const wordMarksKey = ({ stressOverrides, syllableSplits }: WordMarks): string => `${overridesKey(stressOverrides)} ${JSON.stringify(syllableSplits)}`;
 
 export interface KeptStressCheck {
   trackId: TrackId;
   asked: StressCheckAsked;
   words: readonly SungWord[];
   answers: StressAnswers;
+  splits: Splits;
   beneath: StressAnswers;
   judgedWith: string;
   findings: readonly Finding[];
@@ -24,6 +30,7 @@ export interface StressMark {
   wordStresses: readonly Stress[] | null;
   answered: boolean;
   yours: boolean;
+  splitNotSung: readonly string[] | null;
   note: NoteAsChecked;
 }
 
@@ -34,26 +41,29 @@ const answersBeneath = (before: StressAnswers, answers: StressAnswers): StressAn
 
 export const keptCheck = (
   asked: StressCheckAsked,
-  { trackId, words, answers, findings }: StressChecked,
-  overrides: StressOverrides,
+  { trackId, words, answers, splits, findings }: StressChecked,
+  marks: WordMarks,
   before: StressAnswers = new Map(),
 ): KeptStressCheck => ({
   trackId,
   asked,
   words,
   answers,
+  splits,
   beneath: answersBeneath(before, answers),
-  judgedWith: overridesKey(overrides),
+  judgedWith: wordMarksKey(marks),
   findings,
 });
 
-export const isJudgedWith = (check: KeptStressCheck, overrides: StressOverrides): boolean => check.judgedWith === overridesKey(overrides);
+export const isJudgedWith = (check: KeptStressCheck, marks: WordMarks): boolean => check.judgedWith === wordMarksKey(marks);
 
 const isSharedWord = (word: SungWord) => word.syllables.some((syllable) => syllable.shared);
 
 function marksOfWord(word: SungWord, check: KeptStressCheck): StressMark[] {
   const answer = check.answers.get(word.key);
-  const wordStresses = isKnown(answer) ? stressesSung(word, answer.stresses) : null;
+  const split = check.splits.get(word.key);
+  const splitNotSung = split && splitDisagrees(word, split) ? split : null;
+  const wordStresses = isKnown(answer) && !splitNotSung ? stressesJudged(word, answer.stresses, split) : null;
   const yours = isYours(answer);
   return word.syllables.map((syllable, at) => ({
     language: check.asked.language,
@@ -64,6 +74,7 @@ function marksOfWord(word: SungWord, check: KeptStressCheck): StressMark[] {
     wordStresses,
     answered: isKnown(answer),
     yours,
+    splitNotSung,
     note: syllable.notes[0],
   }));
 }
@@ -102,5 +113,5 @@ export function stillLinedUp(project: ProjectView, asked: StressCheckAsked): boo
 export async function rechecked(project: ProjectView, kept: KeptStressCheck, dictionaries: StressBatch): Promise<KeptStressCheck | null> {
   if (!stillLinedUp(project, kept.asked)) return null;
   const source = thenAskingTheRest(overridesOf(project.stressOverrides), thenAskingTheRest(answeredBefore(kept.beneath), dictionaries));
-  return keptCheck(kept.asked, await checkLyricStress(project, kept.asked, source), project.stressOverrides, kept.beneath);
+  return keptCheck(kept.asked, await checkLyricStress(project, kept.asked, source), project, kept.beneath);
 }

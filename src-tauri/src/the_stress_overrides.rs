@@ -1,7 +1,7 @@
 use saw_core::{Project, Session, TimeSignature};
 use serde_json::json;
 
-use crate::stress_override_set;
+use crate::{stress_override_set, syllable_split_set};
 use crate::testing::{app_state_on_an_engine, page_json};
 
 const SAMPLE_RATE: u32 = 48_000;
@@ -51,4 +51,26 @@ fn a_mark_that_is_not_a_language_word_and_stresses_is_refused_and_nothing_change
     assert!(language.contains("is not a language"), "{language}");
     assert!(stresses.contains("cannot be marked"), "{stresses}");
     assert!(state.session.lock().unwrap().project().stress_overrides().is_empty());
+}
+
+#[test]
+fn a_typed_split_shows_in_the_view_leaves_the_project_unsaved_and_from_the_notes_removes_it() {
+    let (state, _processor) = app_state_on_an_engine(a_new_project(), SAMPLE_RATE);
+
+    let typed = page_json(syllable_split_set(&state, "en", "tomorrow", "to-mor-row").unwrap());
+    let back = page_json(syllable_split_set(&state, "en", "tomorrow", "").unwrap());
+
+    assert_eq!(typed["syllableSplits"], json!({ "en": { "tomorrow": "to-mor-row" } }));
+    assert_eq!(typed["unsaved"], true);
+    assert_eq!(back["syllableSplits"], json!({}));
+}
+
+#[test]
+fn a_split_that_does_not_spell_its_word_is_refused_and_nothing_changes() {
+    let (state, _processor) = app_state_on_an_engine(a_new_project(), SAMPLE_RATE);
+
+    let Err(refused) = syllable_split_set(&state, "en", "tomorrow", "to-mo-row") else { panic!("a bad split was taken") };
+
+    assert!(refused.contains("cannot be the syllables of"), "{refused}");
+    assert!(state.session.lock().unwrap().project().syllable_splits().is_empty());
 }

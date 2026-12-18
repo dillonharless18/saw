@@ -8,6 +8,15 @@ describe("what Claude asks of the user's stress marks", () => {
     expect(markAsked({ action: "list", language: "en", word: "", stresses: "" })).toEqual({ request: { action: "list" } });
   });
 
+  it("takes a word's typed syllables split by hyphens, or none to take them from the notes", () => {
+    expect(markAsked({ action: "split", language: "en", word: "Tomorrow", stresses: "", syllables: "To-mor-row" })).toEqual({
+      request: { action: "split", language: "en", word: "tomorrow", syllables: "to-mor-row" },
+    });
+    expect(markAsked({ action: "from_notes", language: "en", word: "tomorrow", stresses: "", syllables: "" })).toEqual({
+      request: { action: "from_notes", language: "en", word: "tomorrow", syllables: "" },
+    });
+  });
+
   it.each([
     [{ action: "mark", language: "en", word: "desert", stresses: "01" }, "action"],
     [{ action: "set", language: "fr", word: "desert", stresses: "01" }, "language"],
@@ -15,13 +24,18 @@ describe("what Claude asks of the user's stress marks", () => {
     [{ action: "set", language: "en", word: "", stresses: "1" }, "word"],
     [{ action: "set", language: "en", word: "desert", stresses: "" }, "stresses"],
     [{ action: "set", language: "en", word: "desert", stresses: "/u" }, "stresses"],
+    [{ action: "split", language: "en", word: "tomorrow", stresses: "", syllables: "to-mo-row" }, "syllables"],
+    [{ action: "split", language: "en", word: "tomorrow", stresses: "", syllables: "" }, "syllables"],
   ])("refuses %o, naming %s", (input, field) => {
     const checked = markAsked(input);
     expect("refusal" in checked && checked.refusal).toContain(`${field} must`);
   });
 
   it("tells the marks, or that there are none", () => {
-    expect(marksTold({})).toBe("The user has marked no word's stress in this project.");
-    expect(marksTold({ en: { desert: "01" } })).toBe('The user\'s stress marks in this project:\nen "desert": 01 (2 syllables, stressed on the 2nd)');
+    expect(marksTold({}, {})).toBe("The user has marked no word's stress in this project.\nEvery word's syllables come from the notes it is sung on.");
+    expect(marksTold({ en: { desert: "01" } }, { en: { tomorrow: "to-mor-row" } })).toBe(
+      'The user\'s stress marks in this project:\nen "desert": 01 (2 syllables, stressed on the 2nd)\n' +
+        'Words whose syllables the user typed, used in place of the notes they are sung on:\nen "tomorrow": to-mor-row',
+    );
   });
 });

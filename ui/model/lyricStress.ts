@@ -2,6 +2,7 @@ import type { NoteView, TrackId } from "../bridge";
 import { asChecked, type Finding, type NoteAsChecked } from "./findings";
 import { YOUR_MARK } from "./wordStress/overrides";
 import { isKnown, wordKey, type Stress, type StressAnswer } from "./wordStress/port";
+import { splitShown, type Splits } from "./wordStress/splits";
 
 export const LYRIC_STRESS = "lyric stress";
 
@@ -30,6 +31,7 @@ export interface StressCheck {
   findings: Finding[];
   unknown: string[];
   notLinedUp: string[];
+  splitNotSung: string[];
   yours: string[];
   shared: number;
   words: number;
@@ -232,10 +234,32 @@ export const stressesSung = (word: SungWord, stresses: readonly Stress[]): reado
   return word.syllables.length === 1 ? [stresses.includes("primary") ? "primary" : "unstressed"] : null;
 };
 
+export const splitDisagrees = (word: SungWord, split: readonly string[] | undefined): boolean => split !== undefined && split.length !== word.syllables.length;
+
+export const stressesJudged = (word: SungWord, stresses: readonly Stress[], split: readonly string[] | undefined): readonly Stress[] | null => {
+  if (split === undefined) return stressesSung(word, stresses);
+  return !splitDisagrees(word, split) && stresses.length === split.length ? stresses : null;
+};
+
+const sungShown = (word: SungWord) => word.syllables.map((syllable) => syllable.text).join("-");
+
+const syllablesCounted = (count: number) => `${count} syllable${count === 1 ? "" : "s"}`;
+
+const notesCounted = (count: number) => `${count} note${count === 1 ? "" : "s"}`;
+
+const splitNotSungTold = (word: SungWord, split: readonly string[]) =>
+  `"${word.key}" typed ${splitShown(split)}, ${syllablesCounted(split.length)}, but sung on ${notesCounted(word.syllables.length)} (${sungShown(word)})`;
+
+const notLinedUpTold = (word: SungWord, stresses: readonly Stress[], split: readonly string[] | undefined) =>
+  split === undefined
+    ? `${word.key} (${stresses.length} syllables on ${word.syllables.length} notes)`
+    : `${word.key} (${syllablesCounted(stresses.length)} known, typed ${splitShown(split)})`;
+
 export interface StressCheckInput {
   trackId: TrackId;
   words: readonly SungWord[];
   answers: ReadonlyMap<string, StressAnswer>;
+  splits: Splits;
   meter: Meter;
 }
 
@@ -243,13 +267,15 @@ type Verdict =
   | { readonly kind: "shared" }
   | { readonly kind: "unknown" }
   | { readonly kind: "notLinedUp"; readonly told: string }
+  | { readonly kind: "splitNotSung"; readonly told: string }
   | { readonly kind: "judged"; readonly stresses: readonly Stress[] };
 
-function verdictOn(word: SungWord, answer: StressAnswer | undefined): Verdict {
+function verdictOn(word: SungWord, answer: StressAnswer | undefined, split: readonly string[] | undefined): Verdict {
   if (word.syllables.some((syllable) => syllable.shared)) return { kind: "shared" };
+  if (split && splitDisagrees(word, split)) return { kind: "splitNotSung", told: splitNotSungTold(word, split) };
   if (!isKnown(answer)) return { kind: "unknown" };
-  const stresses = stressesSung(word, answer.stresses);
-  if (!stresses) return { kind: "notLinedUp", told: `${word.key} (${answer.stresses.length} syllables on ${word.syllables.length} notes)` };
+  const stresses = stressesJudged(word, answer.stresses, split);
+  if (!stresses) return { kind: "notLinedUp", told: notLinedUpTold(word, answer.stresses, split) };
   return { kind: "judged", stresses };
 }
 
@@ -264,6 +290,7 @@ function tally(check: StressCheck, word: SungWord, answer: StressAnswer | undefi
   if (isYours(answer) && !check.yours.includes(word.key)) check.yours.push(word.key);
   if (verdict.kind === "unknown" && !check.unknown.includes(word.key)) check.unknown.push(word.key);
   if (verdict.kind === "notLinedUp") check.notLinedUp.push(verdict.told);
+  if (verdict.kind === "splitNotSung") check.splitNotSung.push(verdict.told);
 }
 
 function sungAs(word: SungWord, verdict: Verdict): SungStress[] {
@@ -272,20 +299,20 @@ function sungAs(word: SungWord, verdict: Verdict): SungStress[] {
   return word.syllables.map((syllable, place) => ({ syllable, stress: verdict.stresses[place], judged: judgedWord }));
 }
 
-function judged(words: readonly SungWord[], answers: ReadonlyMap<string, StressAnswer>): { check: StressCheck; sung: SungStress[] } {
-  const check: StressCheck = { findings: [], unknown: [], notLinedUp: [], yours: [], shared: 0, words: 0 };
+function judged(words: readonly SungWord[], answers: ReadonlyMap<string, StressAnswer>, splits: Splits): { check: StressCheck; sung: SungStress[] } {
+  const check: StressCheck = { findings: [], unknown: [], notLinedUp: [], splitNotSung: [], yours: [], shared: 0, words: 0 };
   const sung: SungStress[] = [];
   for (const word of words) {
     const answer = answers.get(word.key);
-    const verdict = verdictOn(word, answer);
+    const verdict = verdictOn(word, answer, splits.get(word.key));
     tally(check, word, answer, verdict);
     sung.push(...sungAs(word, verdict));
   }
   return { check, sung };
 }
 
-export function lyricStressCheck({ trackId, words, answers, meter }: StressCheckInput): StressCheck {
-  const { check, sung } = judged(words, answers);
+export function lyricStressCheck({ trackId, words, answers, splits, meter }: StressCheckInput): StressCheck {
+  const { check, sung } = judged(words, answers, splits);
   const found: Found[] = [];
   const wordsFound = new Set<SungWord>();
   sung.forEach(({ judged: judgedWord }, at) => {
@@ -308,7 +335,7 @@ const listed = (items: readonly string[]) =>
   items.length > MOST_WORDS_LISTED ? `${items.slice(0, MOST_WORDS_LISTED).join(", ")} and ${items.length - MOST_WORDS_LISTED} more` : items.join(", ");
 
 export function stressCheckTold(check: StressCheck, where: string): string {
-  const { findings, unknown, notLinedUp, yours, shared, words } = check;
+  const { findings, unknown, notLinedUp, splitNotSung, yours, shared, words } = check;
   const head = `Checked ${words} sung words ${where}: ${findings.length === 0 ? "no stress mismatches" : `${findings.length} stress mismatch${findings.length === 1 ? "" : "es"}`}.`;
   const lines = findings.slice(0, MOST_FINDINGS_TOLD).map(({ bar, beat, about, what }) => `bar ${bar} beat ${beat} "${about}": ${what}`);
   const more = findings.length > MOST_FINDINGS_TOLD ? [`and ${findings.length - MOST_FINDINGS_TOLD} more`] : [];
@@ -316,6 +343,7 @@ export function stressCheckTold(check: StressCheck, where: string): string {
   const aboutTheWords = [
     yours.length > 0 ? `Stressed as the user marked them by hand, which wins over any dictionary: ${listed(yours)}.` : "",
     unknown.length > 0 ? `Unknown words, not judged: ${listed(unknown)}.` : "",
+    splitNotSung.length > 0 ? `Typed syllables that don't match the notes they are sung on, not judged: ${listed(splitNotSung)}.` : "",
     notLinedUp.length > 0 ? `Not lined up with their notes, not judged: ${listed(notLinedUp)}.` : "",
     shared > 0 ? `${shared} note${shared === 1 ? "" : "s"} sing several words at once, not judged.` : "",
   ].filter((line) => line !== "");

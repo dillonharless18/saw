@@ -1678,7 +1678,7 @@ export function checkLyricStressTool(check: CheckLyricStress): Tool {
         'beat (such as "the" held on beat 1) and a word whose weak syllable the music leans on while its stressed one passes ' +
         'by ("singing" sung sing-ING). The result lists each mismatch by bar, beat and word, then any words SAW could not ' +
         "judge. A word no dictionary knows is looked up once, in a short separate ask to Claude, and kept in SAW's own list for every song; " +
-        "a word still not known is listed as unknown, never guessed. A word the user marked (mark_word_stress) is judged by their mark. The mismatches are also marked on their notes in " +
+        "a word still not known is listed as unknown, never guessed. A word the user marked (mark_word_stress) is judged by their mark, and a word whose syllables they typed by those syllables in place of its notes; where the two disagree the result says so. The mismatches are also marked on their notes in " +
         "the piano roll when that track is shown. It reads the notes as they are, not an open proposal's. It changes " +
         "nothing in the song. Explain what it finds in plain words; name the songwriting method behind it only when " +
         "the user asks why. To fix a mismatch, propose it, never change it outright: other words with put_words_on_notes, or the " +
@@ -1889,7 +1889,7 @@ const lyricStressRun =
   (stressSource: () => StressBatch, onStressChecked: (kept: KeptStressCheck) => void): CheckRun<StressCheckAsked> =>
   async (project, asked) => {
     const checked = await lyricStressChecked(project, asked, stressSource());
-    onStressChecked(keptCheck(asked, checked, project.stressOverrides));
+    onStressChecked(keptCheck(asked, checked, project));
     return { told: checked.told, trackIds: [checked.trackId], findings: checked.findings };
   };
 
@@ -2158,7 +2158,7 @@ export function setLensTool(bridge: Pick<Bridge, "setLens">, onLensSet: (project
   };
 }
 
-export function markWordStressTool(bridge: Pick<Bridge, "setStressOverride">, projectNow: ProjectNow, onMarked: (project: ProjectView) => void): Tool {
+export function markWordStressTool(bridge: Pick<Bridge, "setStressOverride" | "setSyllableSplit">, projectNow: ProjectNow, onMarked: (project: ProjectView) => void): Tool {
   return {
     spec: {
       name: "mark_word_stress",
@@ -2166,26 +2166,37 @@ export function markWordStressTool(bridge: Pick<Bridge, "setStressOverride">, pr
       description:
         "List, set or clear the user's own stress marks: how a word is said in this song, kept with the project. A mark wins " +
         "over every dictionary in check_lyric_stress. The user marks a word by clicking the marks over its sung syllables in " +
-        "the piano roll after a check, and sees and clears marks under Lyrics in the chat. Set one only when the user says " +
-        "how a word is said, and tell them you did. It changes no music.",
+        "the piano roll after a check, and sees and clears marks under Lyrics in the chat. A word's syllables come from the " +
+        "notes it is sung on, unless the user types them (split), which the check then uses in place of the notes and says " +
+        "where they don't match; from_notes goes back. Set either only when the user says how a word is said or split, and " +
+        "tell them you did. It changes no music.",
       inputSchema: {
         type: "object",
         properties: {
-          action: { type: "string", enum: [...MARK_ACTIONS], description: "list every mark, set a word's mark, or clear it." },
+          action: {
+            type: "string",
+            enum: [...MARK_ACTIONS],
+            description: "list every mark and split, set or clear a word's mark, split a word into typed syllables, or take them from_notes again.",
+          },
           language: { type: "string", enum: [...LANGUAGES], description: "The word's language: en for English, es for Spanish. Any with list." },
           word: { type: "string", description: 'One word, as written. "" with list.' },
           stresses: { type: "string", description: 'With set: one digit per syllable as sung, 1 stressed, 0 weak, 2 secondary, such as "01". "" otherwise.' },
+          syllables: { type: "string", description: 'With split: the word split by hyphens, such as "to-mor-row". "" otherwise.' },
         },
-        required: ["action", "language", "word", "stresses"],
+        required: ["action", "language", "word", "stresses", "syllables"],
         additionalProperties: false,
       },
     },
     async run(input) {
       const asked = requested(markAsked(input));
-      if (asked.action === "list") return markDoneTold(asked, projectFrom(projectNow).stressOverrides);
-      const project = await fromCore(bridge.setStressOverride(asked.language, asked.word, asked.stresses));
+      if (asked.action === "list") {
+        const { stressOverrides, syllableSplits } = projectFrom(projectNow);
+        return markDoneTold(asked, stressOverrides, syllableSplits);
+      }
+      const set = "stresses" in asked ? bridge.setStressOverride(asked.language, asked.word, asked.stresses) : bridge.setSyllableSplit(asked.language, asked.word, asked.syllables);
+      const project = await fromCore(set);
       onMarked(project);
-      return markDoneTold(asked, project.stressOverrides);
+      return markDoneTold(asked, project.stressOverrides, project.syllableSplits);
     },
   };
 }
@@ -2212,6 +2223,7 @@ export interface ToolWiring {
     | "checkMix"
     | "setLens"
     | "setStressOverride"
+    | "setSyllableSplit"
     | "toolRequest"
   >;
   scales: readonly ScaleInfo[];

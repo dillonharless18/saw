@@ -202,8 +202,11 @@ const ACTIVITY: Record<ChatToolName, Describe> = {
   find_schemata: (input) => step(LOOKING, `for galant schemata on ${tracksSaid(String(input.melody_track), String(input.bass_track))}`),
   insert_schema: (input) => step(WRITING, `${withArticle(schemaNamed(input.schema))} on ${tracksSaid(String(input.melody_track), String(input.bass_track))}`),
   check_mix: (input) => step(CHECKING, input.start_bar === 0 ? "the mix" : `the mix, ${barRange(input)}`),
-  mark_word_stress: (input) =>
-    input.action === "list" ? step(LOOKING, "at your stress marks") : step(input.action === "clear" ? REMOVING : SETTING, `your stress mark on "${input.word}"`),
+  mark_word_stress: (input) => {
+    if (input.action === "list") return step(LOOKING, "at your stress marks");
+    if (input.action === "split" || input.action === "from_notes") return step(SETTING, `the syllables of "${input.word}" ${input.action === "split" ? "as you typed them" : "from its notes"}`);
+    return step(input.action === "clear" ? REMOVING : SETTING, `your stress mark on "${input.word}"`);
+  },
   set_lens: (input) => (input.lens === NO_LENS_WORD ? step(REMOVING, "the project's lens") : step(SETTING, `the project's lens to ${lensNamed(String(input.lens))}`)),
 };
 

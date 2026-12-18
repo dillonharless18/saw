@@ -12,6 +12,7 @@ import {
   type SungWord,
 } from "./lyricStress";
 import { known, UNKNOWN, type Stress, type StressAnswer } from "./wordStress/port";
+import { NO_SPLITS, type Splits } from "./wordStress/splits";
 
 const BEAT = 480;
 const BAR = 4 * BEAT;
@@ -45,8 +46,8 @@ function wordsOf(notes: readonly NoteView[], text: string): SungWord[] {
   return linedUp.words;
 }
 
-const checked = (notes: readonly NoteView[], text: string, answers = FAKE_WORDS) =>
-  lyricStressCheck({ trackId: TRACK, words: wordsOf(notes, text), answers, meter: FOUR_FOUR });
+const checked = (notes: readonly NoteView[], text: string, answers = FAKE_WORDS, splits: Splits = NO_SPLITS) =>
+  lyricStressCheck({ trackId: TRACK, words: wordsOf(notes, text), answers, splits, meter: FOUR_FOUR });
 
 describe("the lyric stress checker", () => {
   it('flags "the" on beat 1 held a half note', () => {
@@ -101,6 +102,40 @@ describe("the lyric stress checker", () => {
     const check = checked([sung("sk", 0, BEAT), sung("y", BEAT, BEAT)], "sky");
     expect(check.notLinedUp).toEqual(["sky (1 syllables on 2 notes)"]);
     expect(checked([sung("in the", 0, 2 * BEAT)], "in the").shared).toBe(1);
+  });
+});
+
+describe("a word's typed syllables", () => {
+  const tomorrow = fakeAnswers({ tomorrow: [U, P, U] });
+  const sungOnTwoNotes = () => [sung("to", BAR - BEAT, BEAT), sung("morrow", BAR, 2 * BEAT)];
+  const typed = (syllables: string[]): Splits => new Map([["tomorrow", syllables]]);
+
+  it("are used by the check in place of the note count: three typed syllables on two notes are not judged", () => {
+    const check = checked(sungOnTwoNotes(), "tomorrow", fakeAnswers({ tomorrow: [U, P] }), typed(["to", "mor", "row"]));
+    expect(check.splitNotSung).toEqual(['"tomorrow" typed to-mor-row, 3 syllables, but sung on 2 notes (to-morrow)']);
+    expect(check.notLinedUp).toEqual([]);
+    expect(check.findings).toEqual([]);
+  });
+
+  it("judge a word whose syllables match the split, and not one whose stresses don't fit the split", () => {
+    const threeNotes = [sung("to", BEAT, BEAT), sung("mor", 2 * BEAT, BEAT), sung("row", BAR, 2 * BEAT)];
+    expect(checked(threeNotes, "tomorrow", tomorrow, typed(["to", "mor", "row"])).findings).toHaveLength(1);
+    const notFitting = checked(threeNotes, "tomorrow", fakeAnswers({ tomorrow: [P, U] }), typed(["to", "mor", "row"]));
+    expect(notFitting.notLinedUp).toEqual(["tomorrow (2 syllables known, typed to-mor-row)"]);
+  });
+
+  it("switched back to the notes, the word has as many syllables as notes again", () => {
+    const check = checked(sungOnTwoNotes(), "tomorrow", fakeAnswers({ tomorrow: [U, P] }));
+    expect(check.splitNotSung).toEqual([]);
+    expect(check.words).toBe(1);
+    expect(check.notLinedUp).toEqual([]);
+  });
+
+  it("that don't match the notes are told plainly", () => {
+    const check = checked(sungOnTwoNotes(), "tomorrow", tomorrow, typed(["to", "mor", "row"]));
+    expect(stressCheckTold(check, "on Vocals")).toContain(
+      'Typed syllables that don\'t match the notes they are sung on, not judged: "tomorrow" typed to-mor-row, 3 syllables, but sung on 2 notes (to-morrow).',
+    );
   });
 });
 

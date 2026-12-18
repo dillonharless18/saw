@@ -3857,3 +3857,17 @@ button.chat-picture {
 .stress-mark.is-yours {
   color: var(--accent);
 }
+
+.stress-mark:disabled {
+  cursor: default;
+}
+
+.stress-mark-split {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.stress-mark-split input {
+  width: 10em;
+}

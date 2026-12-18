@@ -32,7 +32,6 @@ const VOICE_LEADING_BAR_REFUSALS: BarRefusals = {
 
 export const RULE_SET_CHOICES = [...RULE_SET_IDS, LENS_DEFAULT] as const;
 
-
 const isTrackList = (value: unknown): value is string[] => Array.isArray(value) && value.length > 0 && value.every((name) => typeof name === "string" && name.trim() !== "");
 
 export function voiceLeadingAsked(input: unknown): Checked<VoiceLeadingAsked> {

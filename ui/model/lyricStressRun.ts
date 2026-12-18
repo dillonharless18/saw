@@ -30,7 +30,6 @@ const STRESS_BAR_REFUSALS: BarRefusals = {
   onlyOneBar: "give both start_bar and end_bar, or 0 for both to check the whole track.",
 };
 
-
 export function stressCheckAsked(input: unknown): Checked<StressCheckAsked> {
   const bars = barRangeAsked(input, STRESS_BAR_REFUSALS);
   if ("refusal" in bars) return bars;

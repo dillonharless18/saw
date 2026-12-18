@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { chordFrom, pitchesOf } from "../../testing/chordsForTests";
 import { fourTones } from "./chords";
 import { voiceEvents, type ChordEvent } from "./voiceChordsRun";
-import { ANY_VOICING, candidatesFor, firstVoicing, largestMove, movingLine, STEP, voicingAfter, voicingsInTurn, type Choices, type ChordToVoice } from "./voiceLead";
+import { ANY_VOICING, candidatesFor, firstVoicing, largestMove, movingLine, STEP, voicingsInTurn, type Choices, type ChordToVoice } from "./voiceLead";
 import { DEFAULT_RANGES, voicingsOf, type Voicing } from "./voicings";
 
 const read = chordFrom;
@@ -81,14 +81,11 @@ describe("voice-leading a progression", () => {
 
 describe("voicings in turn", () => {
   it("leads each chord from the voicing before it, the first from the chord given before them all", () => {
-    const before = pitchesOf("C4 E4 G4 B4");
-    const chords = ["Dm7", "G7", "Cmaj7"].map(toVoice);
-    const led = chords.reduce<number[][]>((voiced, chord) => [...voiced, voicingAfter(voiced.at(-1) ?? before, chord, ANY_VOICING)?.pitches ?? []], []);
-    expect(voicingsInTurn(chords, before, ANY_VOICING)).toEqual(led);
+    expect(voicingsInTurn(["Dm7", "G7", "Cmaj7"].map(toVoice), pitchesOf("C4 E4 G4 B4"), ANY_VOICING)).toEqual([pitchesOf("C4 D4 F4 A4"), pitchesOf("B3 D4 F4 G4"), pitchesOf("B3 C4 E4 G4")]);
   });
 
   it("starts from nothing when no chord is given before them", () => {
-    expect(voicingsInTurn([toVoice("Cmaj7")], null, ANY_VOICING)).toEqual([voicingAfter(null, toVoice("Cmaj7"), ANY_VOICING)?.pitches]);
+    expect(voicingsInTurn([toVoice("Cmaj7")], null, ANY_VOICING)).toEqual([pitchesOf("C4 E4 G4 B4")]);
   });
 
   it("is none at all when any chord has no voicing that fits", () => {

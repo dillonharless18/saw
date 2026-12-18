@@ -135,13 +135,15 @@ function splitBar(token: string, tonic: PitchClass, beatsPerBar: number): Read<C
 
 const isSplitBar = (token: string) => token.startsWith("(");
 
-const barOf = (token: string, tonic: PitchClass, beatsPerBar: number): Read<ChartBar> => (isSplitBar(token) ? splitBar : wholeBar)(token, tonic, beatsPerBar);
+const barOf = (token: string, tonic: PitchClass, beatsPerBar: number): Read<ChartBar> => (isSplitBar(token) ? splitBar(token, tonic, beatsPerBar) : wholeBar(token, tonic, beatsPerBar));
 
 const isLoneBracket = (token: string) => token === "(" || token === ")";
+
+const LONE_BRACKET: Read<ChartBar> = { refused: "a bracket in the chart is left open; a split bar is written (1 4)" };
 
 export function fromNumbers(text: string, tonic: PitchClass, beatsPerBar: number): ChartRead {
   const tokens = (text.match(TOKENS) ?? []).filter((token) => token !== BAR_LINE);
   if (tokens.length === 0) return { refused: `the chart is empty; write one number per bar, ${NUMBER_EXAMPLES}` };
-  const bars = everyRead(tokens, (token) => (isLoneBracket(token) ? { refused: `a bracket in the chart is left open; a split bar is written (1 4)` } : barOf(token, tonic, beatsPerBar)));
+  const bars = everyRead(tokens, (token) => (isLoneBracket(token) ? LONE_BRACKET : barOf(token, tonic, beatsPerBar)));
   return "refused" in bars ? bars : { chart: bars.read };
 }

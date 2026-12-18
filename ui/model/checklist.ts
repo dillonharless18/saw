@@ -22,7 +22,6 @@ const fieldsOf = (input: unknown) => (input ?? {}) as Record<string, unknown>;
 
 const isWords = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 
-
 function stepAsked(value: unknown): Checked<ChecklistStep> {
   const { step, state } = fieldsOf(value);
   if (!isWords(step)) return refused("each step needs its words.");

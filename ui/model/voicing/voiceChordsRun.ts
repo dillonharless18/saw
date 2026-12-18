@@ -94,6 +94,8 @@ function heardAsChord(notes: NoteView[]): ChordEvent | null {
   };
 }
 
+export const endOf = ({ startTick, durationTicks }: { startTick: number; durationTicks: number }) => startTick + durationTicks;
+
 export const noChordsOn = (where: string) => `No chords (three or more different notes struck together) on ${where}.`;
 
 export const noVoicingFits = (what: string) => `no voicing of ${what} fits from ${pitchName(ANY_VOICING.range.lowest)} to ${pitchName(ANY_VOICING.range.highest)}.`;

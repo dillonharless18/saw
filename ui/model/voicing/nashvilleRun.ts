@@ -6,7 +6,7 @@ import { chordName, fourTones, rootName, type Chord } from "./chords";
 import { isKeyAsked, KEY_REFUSAL, keyOf } from "./keys";
 import { chartNamed, fromNumbers, toNumbers, type Chart, type ChartBar, type Charted, type Sounding } from "./nashville";
 import type { Pitch } from "./pitches";
-import { barsAsked, capped, chordsHeard, eventName, keptLines, meterOf, noChordsOn, noteLine, noVoicingFits, type ChordEvent } from "./voiceChordsRun";
+import { barsAsked, capped, chordsHeard, endOf, eventName, keptLines, meterOf, noChordsOn, noteLine, noVoicingFits, type ChordEvent } from "./voiceChordsRun";
 import { ANY_VOICING, voicingsInTurn } from "./voiceLead";
 
 const WRITTEN_VELOCITY = 80;
@@ -47,7 +47,6 @@ const ON_THE_BEAT = TICKS_PER_QUARTER / 8;
 const pushOf = (meter: Meter) => Math.min(EIGHTH, meter.ticksPerBeat);
 const barLineAfter = (tick: number, meter: Meter) => Math.ceil(tick / meter.ticksPerBar) * meter.ticksPerBar;
 const beatAfter = (tick: number, meter: Meter) => Math.ceil(tick / meter.ticksPerBeat) * meter.ticksPerBeat;
-const endOf = ({ startTick, durationTicks }: { startTick: number; durationTicks: number }) => startTick + durationTicks;
 
 interface Ruling {
   event: ChordEvent;

@@ -7,7 +7,7 @@ import { chordName, fourTones, toneClassesOf, type Chord } from "./chords";
 import { isKeyAsked, KEY_REFUSAL, keyOf } from "./keys";
 import type { Pitch } from "./pitches";
 import { barryHarrisUnder, coltraneChanges, diminishedUnder, negativeHarmony, sixthOf, sixthOfKey, stepDownInto, tritoneSub, type Key, type Rewrite } from "./rewrites";
-import { barsAsked, capped, chordsHeard, eventName, keptLines, meterOf, noChordsOn, noteLine, noVoicingFits, type ChordEvent } from "./voiceChordsRun";
+import { barsAsked, capped, chordsHeard, endOf, eventName, keptLines, meterOf, noChordsOn, noteLine, noVoicingFits, type ChordEvent } from "./voiceChordsRun";
 import { ANY_VOICING, voicingsInTurn } from "./voiceLead";
 
 export const METHODS = ["tritone_sub", "negative_harmony", "coltrane_changes", "barry_harris_chords", "barry_harris_melody"] as const;
@@ -152,12 +152,12 @@ function voicedChange(change: Change, before: Pitch[] | null, meter: Meter): Voi
   return { steps, last: voiced.at(-1) ?? before };
 }
 
-interface Changes {
+interface ChangeLookup {
   changeOf: Map<ChordEvent, Change>;
   replaced: Set<ChordEvent>;
 }
 
-function afterEvent(voiced: Voiced, event: ChordEvent, { changeOf, replaced }: Changes, meter: Meter): Voiced | null {
+function voicedThrough(voiced: Voiced, event: ChordEvent, { changeOf, replaced }: ChangeLookup, meter: Meter): Voiced | null {
   const change = changeOf.get(event);
   if (!change) return replaced.has(event) ? voiced : { ...voiced, last: event.played };
   const next = voicedChange(change, voiced.last, meter);
@@ -165,10 +165,10 @@ function afterEvent(voiced: Voiced, event: ChordEvent, { changeOf, replaced }: C
 }
 
 function voicedSteps(heard: readonly ChordEvent[], changes: readonly Change[], meter: Meter): Step[] | null {
-  const lookup: Changes = { changeOf: new Map(changes.map((change) => [change.from[0], change])), replaced: new Set(changes.flatMap((change) => change.from)) };
+  const lookup: ChangeLookup = { changeOf: new Map(changes.map((change) => [change.from[0], change])), replaced: new Set(changes.flatMap((change) => change.from)) };
   let voiced: Voiced = { steps: [], last: null };
   for (const event of heard) {
-    const next = afterEvent(voiced, event, lookup, meter);
+    const next = voicedThrough(voiced, event, lookup, meter);
     if (!next) return null;
     voiced = next;
   }
@@ -235,19 +235,18 @@ function chordsWritten(method: Exclude<Method, "barry_harris_melody">, project: 
   };
 }
 
-const endOf = (note: NoteView) => note.startTick + note.durationTicks;
 const overlaps = (one: NoteView, other: NoteView) => one.startTick < endOf(other) && other.startTick < endOf(one);
 
 const melodyOf = (notes: readonly NoteView[]): NoteView[] =>
   notes.filter((note) => !notes.some((other) => other.pitch > note.pitch && overlaps(note, other)));
 
-interface Harmonising {
+interface MelodyHarmonised {
   lines: string[];
   left: string[];
   harmonised: NoteView[];
 }
 
-function harmonisedMelody(melody: readonly NoteView[], key: Key, meter: Meter): Harmonising {
+function harmonisedMelody(melody: readonly NoteView[], key: Key, meter: Meter): MelodyHarmonised {
   const lines: string[] = [];
   const left: string[] = [];
   const harmonised: NoteView[] = [];

@@ -375,6 +375,13 @@ fn set_aside_with_three_variations_each(s: &mut Session, proposals: usize) {
     }
 }
 
+fn an_edit_that_changes_nothing(s: &mut Session) {
+    let length_bars = s.project().length_bars();
+    let point = s.save_point();
+    s.edit(vec![Command::SetLength { bars: length_bars }]).unwrap();
+    assert_eq!(s.save_point(), point, "the edit changed nothing");
+}
+
 #[test]
 fn among_half_a_million_clips_ten_set_aside_proposals_are_answered_for_again_at_once_when_nothing_changed() {
     let (small, track) = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
@@ -384,8 +391,7 @@ fn among_half_a_million_clips_ten_set_aside_proposals_are_answered_for_again_at_
     let mut s = Session::new(grown_past_the_end_by_one_tick_clips(asked.project().clone(), track, 500_000));
     s.keep_set_aside(kept, []);
     let first: Vec<bool> = s.set_aside_now().iter().map(|now| now.kept.proposal.variations.len() == 3 && now.can_bring_back.is_ok()).collect();
-    let length_bars = s.project().length_bars();
-    s.edit(vec![Command::SetLength { bars: length_bars }]).unwrap();
+    an_edit_that_changes_nothing(&mut s);
 
     let started = std::time::Instant::now();
     let again = s.set_aside_now().len();

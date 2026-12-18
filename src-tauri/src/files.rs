@@ -301,10 +301,15 @@ pub(crate) fn audio_read_for(project: &Project, folder: &Path, sample_rate: u32)
 }
 
 fn session_opened_from(project: Project, folder: &Path) -> Session {
-    let mut session = Session::new(project);
-    if let Ok(saved) = disk::open_chat(folder, &session.project().kit_tracks()) {
-        session.keep_set_aside(saved.set_aside, saved.ids_named);
+    let session = Session::new(project);
+    match disk::open_chat(folder, &session.project().kit_tracks()) {
+        Ok(saved) => with_the_set_aside_of(session, saved),
+        Err(_) => session,
     }
+}
+
+fn with_the_set_aside_of(mut session: Session, saved: SavedChat) -> Session {
+    session.keep_set_aside(saved.set_aside, saved.ids_named);
     session
 }
 

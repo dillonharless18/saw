@@ -7,7 +7,7 @@ import { isKeyAsked, KEY_REFUSAL, keyOf } from "./keys";
 import type { Pitch } from "./pitches";
 import { barryHarrisUnder, coltraneChanges, diminishedUnder, negativeHarmony, sixthOf, sixthOfKey, stepDownInto, tritoneSub, type Key, type Rewrite } from "./rewrites";
 import { barsAsked, capped, chordsHeard, eventName, keptLines, meterOf, noteLine, type ChordEvent } from "./voiceChordsRun";
-import { ANY_VOICING, voicingAfter } from "./voiceLead";
+import { ANY_VOICING, voicingsInTurn } from "./voiceLead";
 
 export const METHODS = ["tritone_sub", "negative_harmony", "coltrane_changes", "barry_harris_chords", "barry_harris_melody"] as const;
 export type Method = (typeof METHODS)[number];
@@ -141,24 +141,33 @@ function stepsOf(planned: Planned, pitches: Pitch[], velocity: number, meter: Me
   );
 }
 
+interface Voiced {
+  steps: Step[];
+  last: Pitch[] | null;
+}
+
+function voicedChange(change: Change, before: Pitch[] | null, meter: Meter): Voiced | null {
+  const voiced = voicingsInTurn(change.to.map(({ chord }) => ({ tones: fourTones(chord), bass: chord.bass })), before, ANY_VOICING);
+  if (!voiced) return null;
+  const steps = change.to.flatMap((planned, at) => stepsOf(planned, voiced[at], change.from[0].velocity, meter));
+  return { steps, last: voiced.at(-1) ?? before };
+}
 
 function voicedSteps(heard: readonly ChordEvent[], changes: readonly Change[], meter: Meter): Step[] | null {
   const changeOf = new Map(changes.map((change) => [change.from[0], change]));
+  const replaced = new Set(changes.flatMap((change) => change.from));
   let previous: Pitch[] | null = null;
   const steps: Step[] = [];
   for (const event of heard) {
     const change = changeOf.get(event);
     if (!change) {
-      if (!changes.some((each) => each.from.includes(event))) previous = event.played;
+      if (!replaced.has(event)) previous = event.played;
       continue;
     }
-    for (const planned of change.to) {
-      const toVoice = { tones: fourTones(planned.chord), bass: planned.chord.bass };
-      const voicing = voicingAfter(previous, toVoice, ANY_VOICING);
-      if (!voicing) return null;
-      previous = voicing.pitches;
-      steps.push(...stepsOf(planned, voicing.pitches, change.from[0].velocity, meter));
-    }
+    const voiced = voicedChange(change, previous, meter);
+    if (!voiced) return null;
+    previous = voiced.last;
+    steps.push(...voiced.steps);
   }
   return steps;
 }

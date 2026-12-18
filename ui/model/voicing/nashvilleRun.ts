@@ -7,7 +7,7 @@ import { isKeyAsked, KEY_REFUSAL, keyOf } from "./keys";
 import { chartNamed, fromNumbers, toNumbers, type Chart, type ChartBar, type Charted, type Sounding } from "./nashville";
 import type { Pitch } from "./pitches";
 import { barsAsked, capped, chordsHeard, eventName, keptLines, meterOf, noteLine, type ChordEvent } from "./voiceChordsRun";
-import { ANY_VOICING, voicingAfter } from "./voiceLead";
+import { ANY_VOICING, voicingsInTurn } from "./voiceLead";
 
 const WRITTEN_VELOCITY = 80;
 const MOST_UNNAMED_TOLD = 24;
@@ -155,16 +155,8 @@ function strikesOf(chart: Chart, fromTick: number, earliest: number, meter: Mete
 }
 
 function voicedLines(strikes: readonly Strike[], before: Pitch[] | null, meter: Meter): string[] | null {
-  let previous = before;
-  const lines: string[] = [];
-  for (const strike of strikes) {
-    const toVoice = { tones: fourTones(strike.chord), bass: strike.chord.bass ?? strike.chord.root };
-    const voicing = voicingAfter(previous, toVoice, ANY_VOICING);
-    if (!voicing) return null;
-    previous = voicing.pitches;
-    lines.push(...voicing.pitches.map((pitch) => noteLine(strike.startTick, pitch, strike.durationTicks, WRITTEN_VELOCITY, meter)));
-  }
-  return lines;
+  const voiced = voicingsInTurn(strikes.map(({ chord }) => ({ tones: fourTones(chord), bass: chord.bass ?? chord.root })), before, ANY_VOICING);
+  return voiced && strikes.flatMap((strike, at) => voiced[at].map((pitch) => noteLine(strike.startTick, pitch, strike.durationTicks, WRITTEN_VELOCITY, meter)));
 }
 
 const chordBefore = (onTrack: readonly NoteView[], fromTick: number, meter: Meter): Pitch[] | null =>

@@ -81,3 +81,13 @@ export function movingLine(pitches: readonly Pitch[], chord: Chord): Pitch[][] {
 
 export const voicingAfter = (previous: readonly Pitch[] | null, chord: ChordToVoice, choices: Choices): Voicing | null =>
   previous ? nextVoicing(previous, chord, choices) : firstVoicing(chord, choices, null);
+
+export function voicingsInTurn(chords: readonly ChordToVoice[], before: readonly Pitch[] | null, choices: Choices): Pitch[][] | null {
+  const voiced: Pitch[][] = [];
+  for (const chord of chords) {
+    const voicing = voicingAfter(voiced.at(-1) ?? before, chord, choices);
+    if (!voicing) return null;
+    voiced.push(voicing.pitches);
+  }
+  return voiced;
+}

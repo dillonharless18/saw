@@ -8,14 +8,13 @@ import { edgeCrossed, edgeCrossedWords, HELD_AT_AN_EDGE, heldAtEdgeWords, PAST_T
 import { repeatsUnderAStart, repeatWords } from "../pianoRoll/clipLoop";
 import { copyOf, duplicateShift, pasteAt, type PlacedNote } from "../pianoRoll/editing";
 import type { DragEffect } from "../pianoRoll/PianoRoll";
+import { NOTE_NOT_ADDED, NOTES_NOT_MOVED } from "../refusedEdit";
 import type { LatestRef } from "./latest";
 import type { SetNotice } from "./setNotice";
 import type { EditResults } from "./useEditResults";
 
 const NOT_DUPLICATED = "Could not duplicate";
 const NOT_PASTED = "Could not paste";
-const NOTE_NOT_ADDED = "Could not add the note";
-const NOTES_NOT_MOVED = "Could not move the notes";
 const ADD_REFUSALS = [NOT_DUPLICATED, NOT_PASTED];
 
 export interface NoteActionsShell {

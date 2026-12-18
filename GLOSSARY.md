@@ -298,7 +298,7 @@ Ted Greene's sorting of a four-note chord of four different notes by how its not
 _Avoid_: drop voicing (drop-2 is one way to reach V-2), density
 
 **Galant schema**:
-A stock phrase pattern of the galant style, as Robert Gjerdingen names them: a melody over a bass, each a short line of scale degrees, such as the Prinner (6 5 4 3 over 4 3 2 1). Claude's `find_schemata` finds them on tracks in any key and rhythm, and `insert_schema` proposes one as notes (ADR 79). Offered only under a lens they fit. The code calls it `Schema`; each step of the pattern is a `Stage`.
+A stock phrase pattern of the galant style, as Robert Gjerdingen names them: a melody over a bass, each a short line of scale degrees, such as the Prinner (6 5 4 3 over 4 3 2 1). Claude's `find_schemata` finds them on tracks in any key and rhythm, and `insert_schema` proposes one as notes (ADR 80). Offered only under a lens they fit. The code calls it `Schema`; each step of the pattern is a `Stage`.
 _Avoid_: galant pattern, formula
 
 **Preference**:

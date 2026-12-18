@@ -70,7 +70,7 @@ function userWho(answers: "discards" | "cancels", { proposalOpen = true, askingI
   const asked: true[] = [];
   const ask: AskFirst = {
     askingIsOn: () => askingIsOn,
-    proposalOpen: () => proposalOpen,
+    openProposal: () => (proposalOpen ? 1 : null),
     toDiscard: async () => {
       asked.push(true);
       return answers === "discards";

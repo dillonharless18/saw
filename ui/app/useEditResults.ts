@@ -103,7 +103,7 @@ export function useEditResults({ bridge, latest, stepAnUndoWouldUndo, selectionB
       inTurn(
         askingFirst(bridge, {
           askingIsOn,
-          proposalOpen: () => Boolean(latest.current.whole?.proposal),
+          openProposal: () => latest.current.whole?.proposal?.id ?? null,
           toDiscard: askToDiscard,
         }),
       ),

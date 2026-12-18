@@ -62,7 +62,7 @@ export const SCHEMATA: readonly Schema[] = [
   {
     id: "quiescenza",
     name: "Quiescenza",
-    stages: [stage("b7", "1", "I7"), stage("6", "1", "IV6/4"), stage("7", "1", "viio7 over the tonic"), stage("1", "1", "I")],
+    stages: [stage("b7", "1", "V7/IV over the tonic"), stage("6", "1", "IV6/4"), stage("7", "1", "viiø7 over the tonic"), stage("1", "1", "I")],
     purpose: "a settling after a cadence, over a held tonic in the bass",
     majorOnly: true,
   },
@@ -70,6 +70,6 @@ export const SCHEMATA: readonly Schema[] = [
 
 export const SCHEMA_IDS = SCHEMATA.map(({ id }) => id);
 
-export const keysFor = <Key extends { minor: boolean }>(schema: Schema, keys: readonly Key[]): Key[] => keys.filter((key) => !(schema.majorOnly && key.minor));
+export const fitsKey = (schema: Schema, key: { minor: boolean }) => !(schema.majorOnly && key.minor);
 
 export const schemaOf = (id: string): Schema | undefined => SCHEMATA.find((schema) => schema.id === id);

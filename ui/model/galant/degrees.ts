@@ -45,6 +45,4 @@ export const keyPitchClasses = (key: Key): PitchClass[] => [
   ...(key.minor ? [pitchClassOf(key.tonic + MINOR_STEPS[SEVENTH - 1] + RAISED)] : []),
 ];
 
-export const isChromatic = (name: DegreeName) => degreeOf(name).shift !== 0;
-
 export const EVERY_KEY: readonly Key[] = [false, true].flatMap((minor) => Array.from({ length: OCTAVE }, (_, tonic) => ({ tonic, minor })));

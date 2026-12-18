@@ -1,7 +1,7 @@
 import { pitchClassOf } from "../voicing/pitches";
 import type { Key } from "../voicing/rewrites";
 import { heardAs } from "./degrees";
-import { keysFor, type Schema, type Stage } from "./schemata";
+import { fitsKey, type Schema, type Stage } from "./schemata";
 
 export interface Sounding {
   pitch: number;
@@ -34,9 +34,9 @@ const extremeAt = <Note extends Sounding>(notes: readonly Note[], tick: number, 
   notes.filter(soundsAt(tick)).reduce<Note | null>((kept, note) => (kept === null || higher(note, kept) ? note : kept), null);
 
 export function momentsOf<Note extends Sounding>({ melody, bass, fromTick, toTick }: Lines<Note>): Moment<Note>[] {
-  const starts = [...melody, ...bass].flatMap((note) => [Math.max(note.startTick, fromTick), note.startTick + note.durationTicks]).filter((tick) => tick < toTick);
+  const changes = [...melody, ...bass].flatMap((note) => [Math.max(note.startTick, fromTick), note.startTick + note.durationTicks]).filter((tick) => tick < toTick);
   const moments: Moment<Note>[] = [];
-  for (const tick of [...new Set(starts)].sort((one, other) => one - other)) {
+  for (const tick of [...new Set(changes)].sort((one, other) => one - other)) {
     const top = extremeAt(melody, tick, (one, other) => one.pitch > other.pitch);
     const low = extremeAt(bass, tick, (one, other) => one.pitch < other.pitch);
     const last = moments.at(-1);
@@ -74,16 +74,16 @@ function stagesFrom<Note extends Sounding>(moments: readonly Moment<Note>[], sta
 
 function foundIn<Note extends Sounding>(moments: readonly Moment<Note>[], schema: Schema, key: Key, mostApart: number): Found<Note>[] {
   const found: Found<Note>[] = [];
-  for (let start = 0; start < moments.length; start += 1) {
+  let start = 0;
+  while (start < moments.length) {
     const at = stagesFrom(moments, start, schema, key, mostApart);
-    if (!at) continue;
-    found.push({ schema, key, stages: at.map((index) => moments[index]) });
-    start = at[at.length - 1];
+    if (at) found.push({ schema, key, stages: at.map((index) => moments[index]) });
+    start = at ? at[at.length - 1] + 1 : start + 1;
   }
   return found;
 }
 
 export function findSchemata<Note extends Sounding>(lines: Lines<Note>, schemata: readonly Schema[], keys: readonly Key[], mostApart: number): Found<Note>[] {
   const moments = momentsOf(lines);
-  return keys.flatMap((key) => schemata.filter((schema) => keysFor(schema, [key]).length > 0).flatMap((schema) => foundIn(moments, schema, key, mostApart))).sort((one, other) => one.stages[0].tick - other.stages[0].tick);
+  return keys.flatMap((key) => schemata.filter((schema) => fitsKey(schema, key)).flatMap((schema) => foundIn(moments, schema, key, mostApart))).sort((one, other) => one.stages[0].tick - other.stages[0].tick);
 }

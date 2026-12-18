@@ -3,9 +3,8 @@ import type { ToolCall } from "../model/provider";
 import { NO_LENS_WORD, type ChatToolName } from "../model/tools";
 import { lensNamed } from "../model/lenses";
 import { everyListedOperation } from "../model/toolRequests";
+import { tracksSaid } from "../model/galant/run";
 import { schemaOf } from "../model/galant/schemata";
-
-const schemaNamed = (id: unknown) => (typeof id === "string" ? schemaOf(id)?.name : undefined) ?? "schema";
 
 type ToolInput = Record<string, unknown>;
 
@@ -69,6 +68,8 @@ const barRange = (input: ToolInput) => bars(input.start_bar, input.end_bar);
 const timesOver = (input: ToolInput) => (input.times === 1 ? "" : `, ${input.times} times`);
 
 const inVariation = (input: ToolInput) => (typeof input.variation === "string" && input.variation !== "" ? ` (${input.variation})` : "");
+
+const schemaNamed = (id: unknown) => (typeof id === "string" ? schemaOf(id)?.name : undefined) ?? "schema";
 
 const withArticle = (word: string) => `${/^[aeiou]/i.test(word) ? "an" : "a"} ${word}`;
 
@@ -198,8 +199,8 @@ const ACTIVITY: Record<ChatToolName, Describe> = {
   rewrite_chords: (input) => step(REWRITING, `the chords on ${input.track}`),
   chart_in_numbers: (input) => step(READING, `the chords on ${input.track} as numbers`),
   write_from_numbers: (input) => step(WRITING, `chords from numbers on ${input.track}`),
-  find_schemata: (input) => step(LOOKING, `for galant schemata on ${input.melody_track === input.bass_track ? input.melody_track : `${input.melody_track} over ${input.bass_track}`}`),
-  insert_schema: (input) => step(WRITING, `${withArticle(schemaNamed(input.schema))} on ${input.melody_track === input.bass_track ? input.melody_track : `${input.melody_track} and ${input.bass_track}`}`),
+  find_schemata: (input) => step(LOOKING, `for galant schemata on ${tracksSaid(String(input.melody_track), String(input.bass_track))}`),
+  insert_schema: (input) => step(WRITING, `${withArticle(schemaNamed(input.schema))} on ${tracksSaid(String(input.melody_track), String(input.bass_track))}`),
   check_mix: (input) => step(CHECKING, input.start_bar === 0 ? "the mix" : `the mix, ${barRange(input)}`),
   set_lens: (input) => (input.lens === NO_LENS_WORD ? step(REMOVING, "the project's lens") : step(SETTING, `the project's lens to ${lensNamed(String(input.lens))}`)),
 };

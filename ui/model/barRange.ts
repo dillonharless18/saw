@@ -42,5 +42,15 @@ export function barSpanIn(project: ProjectView, bars: Bars): Checked<TrackBars> 
   return { request: { track, startBar, endBar, fromTick: (startBar - 1) * project.ticksPerBar, toTick: endBar * project.ticksPerBar } };
 }
 
+export function spansIn(project: ProjectView, tracks: readonly string[], startBar: number, endBar: number): Checked<TrackBars[]> {
+  const spans: TrackBars[] = [];
+  for (const track of tracks) {
+    const span = barSpanIn(project, { track, startBar, endBar });
+    if ("refusal" in span) return span;
+    spans.push(span.request);
+  }
+  return { request: spans };
+}
+
 export const notesIn = (project: ProjectView, { track, fromTick, toTick }: TrackBars): NoteView[] =>
   project.notes.filter((note) => note.trackId === track.id && note.startTick + note.durationTicks > fromTick && note.startTick < toTick);

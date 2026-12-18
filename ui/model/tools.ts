@@ -1751,7 +1751,7 @@ export function findSchemataTool(find: FindSchemata): Tool {
       strict: false,
       description:
         "Find galant schemata (stock phrase patterns, a melody over a bass in scale degrees) in a melody track over a bass " +
-        "track, or one track's top and bottom notes, in any key and rhythm. The result gives each by bars, key, notes and " +
+        "track, or one track's top and bottom notes, in any key and rhythm; a bass broken into arpeggios between stages is missed. The result gives each by bars, key, notes and " +
         "typical harmony; the piano roll marks its notes. It changes nothing. " + SCHEMATA_OFFERED + " Name the method " +
         "only when the user asks why.",
       inputSchema: {

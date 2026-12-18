@@ -23,7 +23,9 @@ lens fits, and that findings go through ADR 75's seam.
 - **Written by nearest steps, then placed.** Each line moves to the nearest
   pitch of its next degree, is moved by octaves to sit in its track's range
   (the notes already on it, widened to an octave), and any note still outside
-  is folded in by an octave. In minor, the 7th is raised unless it steps down
+  is folded in by an octave. When melody and bass share one track, its range
+  is widened to two octaves and split: the bass takes the lower half, the
+  melody the upper, so the lines never cross. In minor, the 7th is raised unless it steps down
   to the 6th.
 - **The lens decides whether they are offered.** Classical, Pop and no lens
   offer them; under any other lens both tools do nothing and say so.

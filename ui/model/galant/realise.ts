@@ -1,4 +1,6 @@
-import { OCTAVE, type Pitch, type PitchClass } from "../voicing/pitches";
+import { OCTAVE, pitchClassOf, type Pitch, type PitchClass } from "../voicing/pitches";
+import type { Range } from "../voicing/voicings";
+import { TICKS_PER_QUARTER } from "../../pianoRoll/noteText";
 import type { Key } from "../voicing/rewrites";
 import { writtenAs } from "./degrees";
 import type { DegreeName, Schema } from "./schemata";
@@ -6,11 +8,6 @@ import type { DegreeName, Schema } from "./schemata";
 export const STYLES = ["held", "beats", "eighths"] as const;
 
 export type Style = (typeof STYLES)[number];
-
-export interface Range {
-  lowest: Pitch;
-  highest: Pitch;
-}
 
 export interface Placed {
   pitch: Pitch;
@@ -31,7 +28,6 @@ export interface Realising {
   ticksPerBeat: number;
   style: Style;
   ranges: { melody: Range; bass: Range };
-  oneTrack: boolean;
 }
 
 const MIDDLE_C = 60;
@@ -44,7 +40,7 @@ function contourOf(pitchClasses: readonly PitchClass[]): Pitch[] {
   const line: Pitch[] = [MIDDLE_C + pitchClasses[0]];
   for (const pitchClass of pitchClasses.slice(1)) {
     const from = line[line.length - 1];
-    const below = from - ((from - pitchClass + OCTAVE * OCTAVE) % OCTAVE);
+    const below = from - pitchClassOf(from - pitchClass);
     const above = below + OCTAVE;
     const tie = above - from === from - below;
     const nearer = tie ? Math.abs(above - line[0]) < Math.abs(below - line[0]) : above - from < from - below;
@@ -61,8 +57,6 @@ const middleOf = (line: readonly Pitch[]) => (Math.min(...line) + Math.max(...li
 
 const offCentre = (line: readonly Pitch[], range: Range) => Math.abs(middleOf(line) - (range.lowest + range.highest) / HALF);
 
-type Placing = "centred" | "lowest" | "highest";
-
 function foldedInto({ lowest, highest }: Range) {
   return (pitch: Pitch): Pitch => {
     if (pitch < lowest) return pitch + Math.ceil((lowest - pitch) / OCTAVE) * OCTAVE;
@@ -71,16 +65,14 @@ function foldedInto({ lowest, highest }: Range) {
   };
 }
 
-function placed(line: readonly Pitch[], range: Range, placing: Placing): Pitch[] {
-  return octavePlaced(line, range, placing).map(foldedInto(range));
+function placed(line: readonly Pitch[], range: Range): Pitch[] {
+  return octavePlaced(line, range).map(foldedInto(range));
 }
 
-function octavePlaced(line: readonly Pitch[], range: Range, placing: Placing): Pitch[] {
+function octavePlaced(line: readonly Pitch[], range: Range): Pitch[] {
   const tried = Array.from({ length: OCTAVES_TRIED * 2 + 1 }, (_, at) => shifted(line, at - OCTAVES_TRIED));
   const leastOutside = Math.min(...tried.map((each) => outside(each, range)));
   const best = tried.filter((each) => outside(each, range) === leastOutside);
-  if (placing === "lowest") return best[0];
-  if (placing === "highest") return best[best.length - 1];
   return best.reduce((kept, each) => (offCentre(each, range) < offCentre(kept, range) ? each : kept));
 }
 
@@ -92,12 +84,13 @@ function struck(pitch: Pitch, fromTick: number, toTick: number, every: number): 
   return notes;
 }
 
-const bassEvery = (style: Style, ticksPerBeat: number, stageTicks: number) =>
-  style === "held" ? stageTicks : style === "beats" ? ticksPerBeat : Math.max(1, Math.floor(ticksPerBeat / HALF));
+const EIGHTH = TICKS_PER_QUARTER / HALF;
 
-export function realiseSchema({ schema, key, beats, ticksPerBeat, style, ranges, oneTrack }: Realising): Realised {
-  const melodyLine = placed(contourOf(writtenLine(key, schema.stages.map((stage) => stage.melody))), ranges.melody, oneTrack ? "highest" : "centred");
-  const bassLine = placed(contourOf(writtenLine(key, schema.stages.map((stage) => stage.bass))), ranges.bass, oneTrack ? "lowest" : "centred");
+const bassEvery = (style: Style, ticksPerBeat: number, stageTicks: number) => (style === "held" ? stageTicks : style === "beats" ? ticksPerBeat : EIGHTH);
+
+export function realiseSchema({ schema, key, beats, ticksPerBeat, style, ranges }: Realising): Realised {
+  const melodyLine = placed(contourOf(writtenLine(key, schema.stages.map((stage) => stage.melody))), ranges.melody);
+  const bassLine = placed(contourOf(writtenLine(key, schema.stages.map((stage) => stage.bass))), ranges.bass);
   const starts = stageStarts(schema.stages.length, beats).map((beat) => beat * ticksPerBeat);
   const spans = schema.stages.map((_, at) => ({ from: starts[at], to: starts[at + 1] }));
   return {

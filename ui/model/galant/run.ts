@@ -1,20 +1,21 @@
 import type { NotesWrite, NoteView, ProjectView, TrackId, TrackView } from "../../bridge";
-import { pitchName, type Meter } from "../../pianoRoll/noteText";
-import { barRangeAsked, barSpanIn, notesIn, type TrackBars } from "../barRange";
+import { pitchName } from "../../pianoRoll/noteText";
+import { barRangeAsked, notesIn, spansIn, type TrackBars } from "../barRange";
 import { asChecked, type Finding } from "../findings";
 import { lensOf, NO_LENS } from "../lenses";
-import { MOST_FINDINGS_TOLD } from "../lyricStress";
+import { barOf, beatOf, MOST_FINDINGS_TOLD, type Meter } from "../lyricStress";
 import { meterOf } from "../lyricStressRun";
 import { listed, plural } from "../toldWords";
 import { invalidInput, type Checked } from "../toolRequests";
 import { rootName } from "../voicing/chords";
 import { isKeyAsked, KEY_REFUSAL, keyOf } from "../voicing/keys";
 import { noteLine } from "../voicing/voiceChordsRun";
-import type { Pitch } from "../voicing/pitches";
+import { OCTAVE, type Pitch } from "../voicing/pitches";
 import type { Key } from "../voicing/rewrites";
 import { EVERY_KEY } from "./degrees";
 import { findSchemata, type Found } from "./find";
-import { realiseSchema, STYLES, type Placed, type Range, type Style } from "./realise";
+import type { Range } from "../voicing/voicings";
+import { realiseSchema, STYLES, type Placed, type Style } from "./realise";
 import { SCHEMA_IDS, SCHEMATA, schemaOf, type Schema } from "./schemata";
 
 export const GALANT_SCHEMATA = "galant schemata";
@@ -23,8 +24,8 @@ export const LENSES_THAT_FIT: readonly string[] = ["classical", "pop"];
 
 const STAGES_MOST_APART_IN_BARS = 2;
 const WRITTEN_VELOCITY = 80;
-const OCTAVE = 12;
 const HALF = 2;
+const TWO_OCTAVES = 2 * OCTAVE;
 const DEFAULT_RANGES = { melody: { lowest: 60, highest: 84 }, bass: { lowest: 36, highest: 60 } };
 
 export interface FindAsked {
@@ -41,7 +42,7 @@ export interface SchemataFound {
 }
 
 export interface InsertAsked {
-  schema: string;
+  schema: Schema;
   key: string;
   melodyTrack: string;
   bassTrack: string;
@@ -80,16 +81,17 @@ const isCount = (value: unknown): value is number => typeof value === "number" &
 
 export function insertAsked(input: unknown): Checked<InsertAsked> {
   const { schema, key, melody_track: melodyTrack, bass_track: bassTrack, start_bar: startBar, bars, style } = (input ?? {}) as Record<string, unknown>;
-  if (typeof schema !== "string" || !schemaOf(schema)) return invalidInput(`schema must be one of: ${SCHEMA_IDS.join(", ")}.`);
+  const known = typeof schema === "string" ? schemaOf(schema) : undefined;
+  if (!known) return invalidInput(`schema must be one of: ${SCHEMA_IDS.join(", ")}.`);
   if (!isKeyAsked(key)) return invalidInput(KEY_REFUSAL);
   if (!isTrackName(melodyTrack) || !isTrackName(bassTrack)) return invalidInput(TRACK_REFUSAL);
   if (!isCount(startBar)) return invalidInput("start_bar must be the bar the schema starts on, counted from 1.");
   if (!isCount(bars)) return invalidInput("bars must be how many bars the schema takes, 1 or more.");
   if (!isStyle(style)) return invalidInput(`style must be one of: ${STYLES.join(", ")}.`);
-  return { request: { schema, key: key.trim(), melodyTrack, bassTrack, startBar, bars, style } };
+  return { request: { schema: known, key: key.trim(), melodyTrack, bassTrack, startBar, bars, style } };
 }
 
-export const keyName = ({ tonic, minor }: Key) => `${rootName(tonic)}${minor ? "m" : ""}`;
+const keyName = ({ tonic, minor }: Key) => `${rootName(tonic)}${minor ? "m" : ""}`;
 
 const sameKey = (one: Key, other: Key) => one.tonic === other.tonic && one.minor === other.minor;
 
@@ -99,12 +101,9 @@ function keysToTry(project: ProjectView): Key[] {
   return [projectKey.request, ...EVERY_KEY.filter((key) => !sameKey(key, projectKey.request))];
 }
 
-const positionOf = (tick: number, meter: Meter) => ({ bar: Math.floor(tick / meter.ticksPerBar) + 1, beat: Math.floor((tick % meter.ticksPerBar) / meter.ticksPerBeat) + 1 });
+const placeSaid = (tick: number, meter: Meter) => `bar ${barOf(tick, meter)} beat ${beatOf(tick, meter)}`;
 
-const placeSaid = (tick: number, meter: Meter) => {
-  const { bar, beat } = positionOf(tick, meter);
-  return `bar ${bar} beat ${beat}`;
-};
+export const tracksSaid = (melodyTrack: string, bassTrack: string) => (melodyTrack === bassTrack ? melodyTrack : `${melodyTrack} over ${bassTrack}`);
 
 const degreesSaid = (schema: Schema) => `${schema.stages.map((stage) => stage.melody).join(" ")} over ${schema.stages.map((stage) => stage.bass).join(" ")}`;
 
@@ -120,13 +119,13 @@ function foundSaid({ schema, key, stages }: Found<NoteView>, meter: Meter): stri
 
 function asFindings(found: Found<NoteView>, melodyId: TrackId, bassId: TrackId, meter: Meter): Finding[] {
   const notes = found.stages.flatMap((stage) => [stage.top, stage.low]).filter((note): note is NoteView => note !== null);
-  const { bar, beat } = positionOf(found.stages[0].tick, meter);
+  const tick = found.stages[0].tick;
   return [...new Set([melodyId, bassId])].map((trackId) => ({
     checker: GALANT_SCHEMATA,
     trackId,
     notes: [...new Set(notes.filter((note) => note.trackId === trackId))].map(asChecked),
-    bar,
-    beat,
+    bar: barOf(tick, meter),
+    beat: beatOf(tick, meter),
     about: `${found.schema.name} in ${keyName(found.key)}`,
     what: `${found.schema.name} in ${keyName(found.key)}: ${degreesSaid(found.schema)}`,
     why: found.schema.purpose,
@@ -144,38 +143,36 @@ function toldOfFound(found: readonly Found<NoteView>[], where: string, meter: Me
   ].join("\n");
 }
 
-function spansOf(project: ProjectView, tracks: readonly string[], startBar: number, endBar: number): Checked<TrackBars[]> {
-  const spans: TrackBars[] = [];
-  for (const track of tracks) {
-    const span = barSpanIn(project, { track, startBar, endBar });
-    if ("refusal" in span) return span;
-    spans.push(span.request);
-  }
-  return { request: spans };
-}
-
 export function schemataFound(project: ProjectView, asked: FindAsked): Checked<SchemataFound> {
-  const spans = spansOf(project, [asked.melodyTrack, asked.bassTrack], asked.startBar, asked.endBar);
+  const spans = spansIn(project, [asked.melodyTrack, asked.bassTrack], asked.startBar, asked.endBar);
   if ("refusal" in spans) return spans;
   const [melody, bass] = spans.request;
   const trackIds = [...new Set([melody.track.id, bass.track.id])];
   const leftOut = schemataLeftOut(project.lens);
   if (leftOut) return { request: { told: leftOut, trackIds, findings: [] } };
   const meter = meterOf(project);
-  const where = `on ${asked.melodyTrack === asked.bassTrack ? asked.melodyTrack : `${asked.melodyTrack} over ${asked.bassTrack}`}, bars ${melody.startBar} to ${melody.endBar}`;
+  const where = `on ${tracksSaid(asked.melodyTrack, asked.bassTrack)}, bars ${melody.startBar} to ${melody.endBar}`;
   const lines = { melody: notesIn(project, melody), bass: notesIn(project, bass), fromTick: melody.fromTick, toTick: melody.toTick };
   const found = findSchemata(lines, SCHEMATA, keysToTry(project), STAGES_MOST_APART_IN_BARS * meter.ticksPerBar);
   return { request: { told: toldOfFound(found, where, meter), trackIds, findings: found.flatMap((each) => asFindings(each, melody.track.id, bass.track.id, meter)) } };
 }
 
+function widenedTo(span: number, { lowest, highest }: Range): Range {
+  if (highest - lowest >= span) return { lowest, highest };
+  const widenedFrom = Math.round((lowest + highest - span) / HALF);
+  return { lowest: widenedFrom, highest: widenedFrom + span };
+}
+
 export function rangeOfTrack(project: ProjectView, track: TrackView, fallback: Range): Range {
   const pitches = project.notes.filter((note) => note.trackId === track.id).map((note) => note.pitch);
   if (pitches.length === 0) return fallback;
-  const lowest = Math.min(...pitches);
-  const highest = Math.max(...pitches);
-  if (highest - lowest >= OCTAVE) return { lowest, highest };
-  const widenedFrom = Math.round((lowest + highest - OCTAVE) / HALF);
-  return { lowest: widenedFrom, highest: widenedFrom + OCTAVE };
+  return widenedTo(OCTAVE, { lowest: Math.min(...pitches), highest: Math.max(...pitches) });
+}
+
+export function rangesOnOneTrack(range: Range): { melody: Range; bass: Range } {
+  const { lowest, highest } = widenedTo(TWO_OCTAVES, range);
+  const lowerHalf = Math.floor((highest - lowest + 1) / HALF);
+  return { bass: { lowest, highest: lowest + lowerHalf - 1 }, melody: { lowest: lowest + lowerHalf, highest } };
 }
 
 const linesOf = (notes: readonly Placed[], fromTick: number, meter: Meter) =>
@@ -184,26 +181,43 @@ const linesOf = (notes: readonly Placed[], fromTick: number, meter: Meter) =>
 const melodyBelowBass = (melody: readonly Placed[], bass: readonly Placed[]) =>
   melody.some((note) => bass.some((low) => low.startTick < note.startTick + note.durationTicks && note.startTick < low.startTick + low.durationTicks && low.pitch >= note.pitch));
 
-export function schemaWritten(project: ProjectView, asked: InsertAsked): Checked<SchemaWritten> {
+interface Placing {
+  schema: Schema;
+  key: Key;
+  endBar: number;
+  melody: TrackBars;
+  bass: TrackBars;
+  beats: number;
+}
+
+function placingOf(project: ProjectView, asked: InsertAsked, meter: Meter): Checked<Placing> {
   const leftOut = schemataLeftOut(project.lens);
   if (leftOut) return { refusal: `${leftOut} Tell the user; change the lens only if they ask.` };
-  const schema = schemaOf(asked.schema);
-  if (!schema) return invalidInput(`schema must be one of: ${SCHEMA_IDS.join(", ")}.`);
+  const { schema } = asked;
   const key = keyOf(project, asked.key);
   if ("refusal" in key) return key;
   if (schema.majorOnly && key.request.minor) return invalidInput(`the ${schema.name} is written in major keys only; name a major key.`);
   const endBar = asked.startBar + asked.bars - 1;
   if (endBar > project.lengthBars) return invalidInput(`bars ${asked.startBar} to ${endBar} run past the song's end at bar ${project.lengthBars}; make the song longer with set_project first.`);
-  const spans = spansOf(project, [asked.melodyTrack, asked.bassTrack], asked.startBar, endBar);
+  const spans = spansIn(project, [asked.melodyTrack, asked.bassTrack], asked.startBar, endBar);
   if ("refusal" in spans) return spans;
-  const [melodySpan, bassSpan] = spans.request;
-  const meter = meterOf(project);
   const beats = asked.bars * Math.round(meter.ticksPerBar / meter.ticksPerBeat);
   if (beats < schema.stages.length) return invalidInput(`the ${schema.name} has ${schema.stages.length} stages, more than the ${beats} beats in ${plural(asked.bars, "bar")}; give it more bars.`);
+  const [melody, bass] = spans.request;
+  return { request: { schema, key: key.request, endBar, melody, bass, beats } };
+}
+
+export function schemaWritten(project: ProjectView, asked: InsertAsked): Checked<SchemaWritten> {
+  const meter = meterOf(project);
+  const placing = placingOf(project, asked, meter);
+  if ("refusal" in placing) return placing;
+  const { schema, key, endBar, melody: melodySpan, bass: bassSpan, beats } = placing.request;
   const oneTrack = melodySpan.track.id === bassSpan.track.id;
-  const ranges = { melody: rangeOfTrack(project, melodySpan.track, DEFAULT_RANGES.melody), bass: rangeOfTrack(project, bassSpan.track, DEFAULT_RANGES.bass) };
-  const { melody, bass, stages } = realiseSchema({ schema, key: key.request, beats, ticksPerBeat: meter.ticksPerBeat, style: asked.style, ranges, oneTrack });
-  const named = `${schema.name} in ${keyName(key.request)}`;
+  const ranges = oneTrack
+    ? rangesOnOneTrack(rangeOfTrack(project, melodySpan.track, { lowest: DEFAULT_RANGES.bass.lowest, highest: DEFAULT_RANGES.melody.highest }))
+    : { melody: rangeOfTrack(project, melodySpan.track, DEFAULT_RANGES.melody), bass: rangeOfTrack(project, bassSpan.track, DEFAULT_RANGES.bass) };
+  const { melody, bass, stages } = realiseSchema({ schema, key, beats, ticksPerBeat: meter.ticksPerBeat, style: asked.style, ranges });
+  const named = `${schema.name} in ${keyName(key)}`;
   const melodySaid = pitchesSaid(stages.map((stage) => ({ pitch: stage.melody })));
   const bassSaid = pitchesSaid(stages.map((stage) => ({ pitch: stage.bass })));
   const write = (track: TrackView, notes: readonly Placed[], lineSaid: string): NotesWrite => ({
@@ -214,17 +228,10 @@ export function schemaWritten(project: ProjectView, asked: InsertAsked): Checked
     variation: null,
     summary: `A ${named}: ${lineSaid}`,
   });
-  const writes = oneTrack ? [write(melodySpan.track, [...bass, ...melody], `melody ${melodySaid} over bass ${bassSaid}`)]
+  const writes = oneTrack
+    ? [write(melodySpan.track, [...bass, ...melody], `melody ${melodySaid} over bass ${bassSaid}`)]
     : [write(melodySpan.track, melody, `melody ${melodySaid}`), write(bassSpan.track, bass, `bass ${bassSaid}`)];
-  const where = oneTrack ? `on ${melodySpan.track.name}` : `on ${melodySpan.track.name} over ${bassSpan.track.name}`;
   const below = melodyBelowBass(melody, bass) ? ["The tracks' ranges put the melody at or under the bass somewhere; say so, or pick other tracks."] : [];
-  return {
-    request: {
-      writes,
-      told: [
-        `Proposed a ${named} ${where}, bars ${asked.startBar} to ${endBar} (${asked.style}): melody ${melodySaid} over bass ${bassSaid}; ${harmonySaid(schema)}. The notes already on those tracks in those bars are replaced.`,
-        ...below,
-      ].join("\n"),
-    },
-  };
+  const told = `Proposed a ${named} on ${tracksSaid(melodySpan.track.name, bassSpan.track.name)}, bars ${asked.startBar} to ${endBar} (${asked.style}): melody ${melodySaid} over bass ${bassSaid}; ${harmonySaid(schema)}. The notes already on those tracks in those bars are replaced.`;
+  return { request: { writes, told: [told, ...below].join("\n") } };
 }

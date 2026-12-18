@@ -1,6 +1,6 @@
 import type { ProjectView, TrackId } from "../../bridge";
 import { pitchName } from "../../pianoRoll/noteText";
-import { barRangeAsked, barSpanIn, notesIn, type BarRefusals, type TrackBars } from "../barRange";
+import { barRangeAsked, notesIn, spansIn, type BarRefusals } from "../barRange";
 import { asChecked, type Finding } from "../findings";
 import { MOST_FINDINGS_TOLD } from "../lyricStress";
 import { meterOf } from "../lyricStressRun";
@@ -44,16 +44,6 @@ export function voiceLeadingAsked(input: unknown): Checked<VoiceLeadingAsked> {
   if ("refusal" in range) return range;
   if (!isRuleSetChoice(ruleSet)) return invalidInput(`rule_set must be one of: ${RULE_SET_IDS.join(", ")}, or "" for the lens's choice.`);
   return { request: { tracks, startBar: range.request.startBar, endBar: range.request.endBar, ruleSet } };
-}
-
-function spansOf(project: ProjectView, asked: VoiceLeadingAsked): Checked<TrackBars[]> {
-  const spans: TrackBars[] = [];
-  for (const track of asked.tracks) {
-    const span = barSpanIn(project, { track, startBar: asked.startBar, endBar: asked.endBar });
-    if ("refusal" in span) return span;
-    spans.push(span.request);
-  }
-  return { request: spans };
 }
 
 const rulesSaid = ({ ruleSet, lensName, fromTheLens }: RulesApplied) => {
@@ -104,7 +94,7 @@ const asFindings = (found: VoiceLeadingFinding): Finding[] =>
   }));
 
 export function voiceLeadingChecked(project: ProjectView, asked: VoiceLeadingAsked): Checked<VoiceLeadingChecked> {
-  const spans = spansOf(project, asked);
+  const spans = spansIn(project, asked.tracks, asked.startBar, asked.endBar);
   if ("refusal" in spans) return spans;
   const [{ startBar, endBar, fromTick }] = spans.request;
   const trackIds = spans.request.map(({ track }) => track.id);

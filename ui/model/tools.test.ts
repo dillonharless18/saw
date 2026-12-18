@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { AudioPicked, NoteRef, Selected } from "../bridge";
 import { CLAUDE_WAITS, createFakeBridge, emptyProject, settingsAsked, SOUNDS, track } from "../testing/fakeBridge";
 import { NO_VIEW_CHANGE, type ViewChange } from "../viewChange";
-import { changeClipTool, changeTrackTool, claudeTools, copyBarsTool, exportTrackTool, NO_PROPOSALS, mixTrackTool, pickVariationTool, pluginControlsTool, readRegionTool, restartPluginTool, setAsideProposalsTool, setNotesBehindTool, setViewTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
+import { changeClipTool, changeTrackTool, checkReported, claudeTools, copyBarsTool, exportTrackTool, NO_PROPOSALS, mixTrackTool, pickVariationTool, pluginControlsTool, readRegionTool, restartPluginTool, setAsideProposalsTool, setNotesBehindTool, setViewTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
 import { TRANSFORM_OPERATION_TABLE } from "../testing/fakeToolChecks";
 import { SYSTEM_PROMPT } from "../chat/systemPrompt";
 import { isChatToolName } from "../chat/toolActivity";
@@ -1707,9 +1707,8 @@ describe("every tool the model is offered", () => {
     lookAtWindow: async () => ({ mediaType: "image/png", data: "V0lORE9X" }),
     exportTrack: async () => null,
     onExported: () => {},
-    checkLyricStress: async () => "",
-    checkVoiceLeading: async () => "",
-    findSchemata: async () => "",
+    onFindings: () => {},
+    stressSource: () => ({ name: "none", stressOf: async () => "unknown" }),
     projectNow: () => null,
     onLensSet: () => {},
   });
@@ -2969,5 +2968,30 @@ describe("the export_track tool's how-to", () => {
   it("says what inside a singer's window is out of Claude's sight, and that it changes nothing", () => {
     expect(description).toMatch(/Everything inside a singer's window is out of your sight: the words, phonemes, language and tempo as set or edited there/);
     expect(description).toMatch(/It changes nothing in the project\.$/);
+  });
+});
+
+describe("a check reported to the app", () => {
+  const found = { checker: "voice leading", trackId: 2, notes: [], bar: 1, beat: 1, about: "", what: "", why: "" };
+
+  it("runs on the open project, records its findings on the tracks checked and gives its words", async () => {
+    const recorded: unknown[] = [];
+    const check = checkReported(
+      "voice leading",
+      (project, asked: string) => ({ told: `${asked} on ${project.lengthBars} bars`, trackIds: [1, 2], findings: [found] }),
+      () => emptyProject,
+      (...reported) => recorded.push(reported),
+    );
+
+    expect(await check("checked")).toBe(`checked on ${emptyProject.lengthBars} bars`);
+    expect(recorded).toEqual([["voice leading", [1, 2], [found]]]);
+  });
+
+  it("refuses with no project open and records nothing", async () => {
+    const recorded: unknown[] = [];
+    const check = checkReported("voice leading", () => ({ told: "", trackIds: [], findings: [] }), () => null, (...reported) => recorded.push(reported));
+
+    await expect(check("checked")).rejects.toThrow("No project is open.");
+    expect(recorded).toEqual([]);
   });
 });

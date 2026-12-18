@@ -159,7 +159,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   useFocusKeptUnder(covered);
   const { leaving, cancelLeaving } = leavingNow;
   const exports = useExports({ bridge, latest, fileWork, notice, setNotice });
-  const checks = useChecks(whole, project);
+  const checks = useChecks(project);
   const wholeNow = useCallback(() => latest.current.whole, []);
   const { plugins, pluginStopped, rescanPlugins, openPlugin, restartTrackPlugin, restartPlugin } = usePlugins({ bridge, setWhole, setNotice });
   const shownNotice = noticeShown(notice, soundStopped);
@@ -589,7 +589,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
             onReject={rejectProposal}
             onHear={hear}
             onPickVariation={pickVariation}
-            fromTheApp={{ pickAudio: files.pickAudioForClaude, exportTrack: exports.exportTrackForClaude, checkLyricStress: checks.checkLyricStress, checkVoiceLeading: checks.checkVoiceLeading, findSchemata: checks.findSchemata, projectNow: wholeNow }}
+            fromTheApp={{ pickAudio: files.pickAudioForClaude, exportTrack: exports.exportTrackForClaude, onFindings: checks.onFindings, stressSource: checks.stressSource, projectNow: wholeNow }}
             proposalInRoll={proposalInRoll}
             notesForWords={notesForWords}
             lens={whole?.lens ?? null}

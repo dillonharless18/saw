@@ -2,6 +2,8 @@ import { noteKey, type NoteView, type TrackId } from "../bridge";
 
 export type NoteAsChecked = Pick<NoteView, "clipId" | "noteId" | "pitch" | "startTick" | "durationTicks" | "lyric">;
 
+export type OnFindings = (checker: string, trackIds: readonly TrackId[], findings: readonly Finding[]) => void;
+
 export interface Finding {
   checker: string;
   trackId: TrackId;

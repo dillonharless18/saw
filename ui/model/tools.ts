@@ -1,4 +1,4 @@
-import { AUDIO, isBringBackRefused, type AudioPicked, type Bridge, CURVE_SETTINGS, type Lyrics, type LyricsCard, type MixResult, type NoteRef, type ProjectView, type ScaleInfo, type Selected, type SettingsResult, type SoundView, type TrackExported, type WriteResult } from "../bridge";
+import { AUDIO, isBringBackRefused, type AudioPicked, type Bridge, CURVE_SETTINGS, type Lyrics, type LyricsCard, type MixResult, type NoteRef, type ProjectView, type ScaleInfo, type Selected, type SettingsResult, type SoundView, type TrackExported, type TrackId, type WriteResult } from "../bridge";
 import { MOST_SENT } from "../sendAmount";
 import { messageOf } from "../errors";
 import { HARD_SIDE } from "../pan";
@@ -14,13 +14,15 @@ import type { Tool } from "./chat";
 import { checklistAsked, checklistTold, MOST_CHECKLIST_STEPS, STEP_STATES, type Checklist } from "./checklist";
 import type { Picture } from "./provider";
 import { lyricsListed, lyricsMadeCurrent, lyricsVersionRead } from "./lyrics";
-import { stressCheckAsked, type StressCheckAsked } from "./lyricStressRun";
-import { RULE_SET_CHOICES, voiceLeadingAsked, type VoiceLeadingAsked } from "./counterpoint/checkRun";
+import type { Finding, OnFindings } from "./findings";
+import { LYRIC_STRESS } from "./lyricStress";
+import { checkLyricStress as lyricStressChecked, stressCheckAsked, type StressCheckAsked } from "./lyricStressRun";
+import { RULE_SET_CHOICES, VOICE_LEADING, voiceLeadingAsked, voiceLeadingChecked, type VoiceLeadingAsked } from "./counterpoint/checkRun";
 import { MIX_TARGETS, mixCheckAsked } from "./mixCheck";
-import { LANGUAGES } from "./wordStress/port";
+import { LANGUAGES, type StressSource } from "./wordStress/port";
 import { chartAsked, fromNumbersAsked, numbersTold, numbersWrite } from "./voicing/nashvilleRun";
 import { STYLES as SCHEMA_STYLES } from "./galant/realise";
-import { findAsked, insertAsked, schemaWritten, type FindAsked } from "./galant/run";
+import { findAsked, GALANT_SCHEMATA, insertAsked, schemaWritten, schemataFound, type FindAsked } from "./galant/run";
 import { SCHEMA_IDS, SCHEMATA } from "./galant/schemata";
 import { METHODS, rewriteAsked, rewrittenWrite } from "./voicing/rewriteChordsRun";
 import { barsAsked, STYLES, substitutionsTold, voiceChordsAsked, voicedWrite } from "./voicing/voiceChordsRun";
@@ -1864,6 +1866,33 @@ function projectFrom(projectNow: ProjectNow): ProjectView {
   return project;
 }
 
+interface CheckDone {
+  told: string;
+  trackIds: readonly TrackId[];
+  findings: readonly Finding[];
+}
+
+type CheckRun<Asked> = (project: ProjectView, asked: Asked) => CheckDone | Promise<CheckDone>;
+
+export function checkReported<Asked>(checker: string, run: CheckRun<Asked>, projectNow: ProjectNow, onFindings: OnFindings): (asked: Asked) => Promise<string> {
+  return async (asked) => {
+    const checked = await run(projectFrom(projectNow), asked);
+    onFindings(checker, checked.trackIds, checked.findings);
+    return checked.told;
+  };
+}
+
+const stressCheckedWith =
+  (stressSource: () => StressSource): CheckRun<StressCheckAsked> =>
+  async (project, asked) => {
+    const { told, trackId, findings } = await lyricStressChecked(project, asked, stressSource());
+    return { told, trackIds: [trackId], findings };
+  };
+
+const voiceLeadingRun: CheckRun<VoiceLeadingAsked> = (project, asked) => requested(voiceLeadingChecked(project, asked));
+
+const schemataRun: CheckRun<FindAsked> = (project, asked) => requested(schemataFound(project, asked));
+
 const TALK_ABOUT_VOICINGS =
   "Explain the result in plain words: which notes hold over, which voice steps where, how close or open the chords sound. " +
   "Name the method behind it (Ted Greene's voicing groups such as V-2, his chord families and substitutions) only when the " +
@@ -2169,14 +2198,13 @@ export interface ToolWiring {
   lookAtWindow: () => Promise<Picture>;
   exportTrack: ExportTrack;
   onExported: (exported: TrackExported) => void;
-  checkLyricStress: CheckLyricStress;
-  checkVoiceLeading: CheckVoiceLeading;
-  findSchemata: FindSchemata;
+  onFindings: OnFindings;
+  stressSource: () => StressSource;
   projectNow: ProjectNow;
   onLensSet: (project: ProjectView) => void;
 }
 
-export type FromTheApp = Pick<ToolWiring, "pickAudio" | "exportTrack" | "checkLyricStress" | "checkVoiceLeading" | "findSchemata" | "projectNow">;
+export type FromTheApp = Pick<ToolWiring, "pickAudio" | "exportTrack" | "onFindings" | "stressSource" | "projectNow">;
 
 export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user" | "update_checklist" | "look_at_window" | "remember" | "export_track" | "restart_plugin" | "check_lyric_stress" | "check_voice_leading" | "voice_chords" | "suggest_substitutions" | "rewrite_chords" | "check_mix" | "chart_in_numbers" | "write_from_numbers" | "find_schemata" | "insert_schema" | "set_lens";
 
@@ -2203,12 +2231,12 @@ export function claudeTools({
   lookAtWindow,
   exportTrack,
   onExported,
-  checkLyricStress,
-  checkVoiceLeading,
-  findSchemata,
+  onFindings,
+  stressSource,
   projectNow,
   onLensSet,
 }: ToolWiring): Tool[] {
+  const reported = <Asked>(checker: string, run: CheckRun<Asked>) => checkReported(checker, run, projectNow, onFindings);
   return [
     readRegionTool(bridge),
     pluginControlsTool(bridge),
@@ -2230,14 +2258,14 @@ export function claudeTools({
     lookAtWindowTool(lookAtWindow),
     exportTrackTool(exportTrack, onExported),
     restartPluginTool(bridge),
-    checkLyricStressTool(checkLyricStress),
-    checkVoiceLeadingTool(checkVoiceLeading),
+    checkLyricStressTool(reported(LYRIC_STRESS, stressCheckedWith(stressSource))),
+    checkVoiceLeadingTool(reported(VOICE_LEADING, voiceLeadingRun)),
     voiceChordsTool(bridge, projectNow, onProposed, proposals),
     suggestSubstitutionsTool(projectNow),
     rewriteChordsTool(bridge, projectNow, onProposed, proposals),
     chartInNumbersTool(projectNow),
     writeFromNumbersTool(bridge, projectNow, onProposed, proposals),
-    findSchemataTool(findSchemata),
+    findSchemataTool(reported(GALANT_SCHEMATA, schemataRun)),
     insertSchemaTool(bridge, projectNow, onProposed, proposals),
     checkMixTool(bridge),
     setLensTool(bridge, onLensSet),

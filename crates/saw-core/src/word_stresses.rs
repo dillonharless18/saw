@@ -3,8 +3,8 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::Project;
-use crate::lenient_read::ReadOrNot;
 use crate::mix::set_reporting_change;
+use crate::words_by_language::{ReadByLanguage, holds_word, readable_by, with_word, words_count};
 
 pub const MOST_KEPT_WORD_STRESSES: usize = 5_000;
 pub const LONGEST_STRESSED_WORD: usize = 48;
@@ -49,7 +49,7 @@ impl StressOverride {
     }
 }
 
-fn language_checked(language: &str) -> Result<String, String> {
+pub(crate) fn language_checked(language: &str) -> Result<String, String> {
     if is_language(language) {
         Ok(language.to_string())
     } else {
@@ -57,7 +57,7 @@ fn language_checked(language: &str) -> Result<String, String> {
     }
 }
 
-fn is_language(language: &str) -> bool {
+pub(crate) fn is_language(language: &str) -> bool {
     (2..=3).contains(&language.len()) && language.chars().all(|c| c.is_ascii_lowercase())
 }
 
@@ -65,7 +65,7 @@ fn is_stressable(word: &str, digits: &str) -> bool {
     is_stressable_word(word) && are_stress_digits(digits)
 }
 
-fn is_stressable_word(word: &str) -> bool {
+pub(crate) fn is_stressable_word(word: &str) -> bool {
     (1..=LONGEST_STRESSED_WORD).contains(&word.chars().count()) && word.chars().all(|c| c.is_alphanumeric() || c == '\'')
 }
 
@@ -79,7 +79,7 @@ impl WordStresses {
     }
 
     fn count(&self) -> usize {
-        self.0.values().map(BTreeMap::len).sum()
+        words_count(&self.0)
     }
 
     pub fn in_language(&self, language: &str) -> Stresses {
@@ -111,36 +111,15 @@ impl WordStresses {
     }
 
     fn has_room_for(&self, marked: &StressOverride) -> bool {
-        let already = self.0.get(&marked.language).is_some_and(|words| words.contains_key(&marked.word));
-        already || marked.digits.is_none() || self.count() < MOST_KEPT_WORD_STRESSES
+        holds_word(&self.0, &marked.language, &marked.word) || marked.digits.is_none() || self.count() < MOST_KEPT_WORD_STRESSES
     }
 
     fn overridden(&self, marked: StressOverride) -> WordStresses {
-        let mut overridden = self.clone();
-        let words = overridden.0.entry(marked.language).or_default();
-        match marked.digits {
-            Some(digits) => words.insert(marked.word, digits),
-            None => words.remove(&marked.word),
-        };
-        overridden.0.retain(|_, words| !words.is_empty());
-        overridden
+        WordStresses(with_word(&self.0, &marked.language, &marked.word, marked.digits.as_deref()))
     }
 
-    fn readable(read: BTreeMap<String, ReadOrNot<BTreeMap<String, ReadOrNot<String>>>>) -> WordStresses {
-        let readable = read
-            .into_iter()
-            .filter(|(language, _)| is_language(language))
-            .filter_map(|(language, words)| words.read().map(|words| (language, words)))
-            .map(|(language, words)| {
-                let words: Stresses = words
-                    .into_iter()
-                    .filter_map(|(word, digits)| digits.read().filter(|digits| is_stressable(&word, digits)).map(|digits| (word, digits)))
-                    .collect();
-                (language, words)
-            })
-            .filter(|(_, words)| !words.is_empty())
-            .collect();
-        WordStresses(readable)
+    fn readable(read: ReadByLanguage) -> WordStresses {
+        WordStresses(readable_by(read, is_language, is_stressable))
     }
 }
 

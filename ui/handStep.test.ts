@@ -159,7 +159,7 @@ function userWhoDiscardsWhile(openProposals: (number | null)[]) {
     openProposal: () => open,
     toDiscard: async () => {
       asked.push(open);
-      open = openProposals[asked.length] ?? open;
+      if (asked.length < openProposals.length) open = openProposals[asked.length];
       return true;
     },
   };
@@ -212,7 +212,7 @@ describe("a proposal that changes while the user is asked is not the one their a
     expect(bridge.commands).toEqual([addNote]);
   });
 
-  it("asks the core again about a proposal that changed while the core was being asked", async () => {
+  it("asks the core again, and the user once, about a proposal that changed while the core was being asked", async () => {
     const bridge = createFakeBridge(twoTracks);
     let open: number | null = 1;
     bridge.respondWouldSetAside = () => {
@@ -231,7 +231,8 @@ describe("a proposal that changes while the user is asked is not the one their a
 
     await askingFirst(bridge, ask)(commandStep(addNote));
 
-    expect(asked).toEqual([2, 2]);
+    expect(asked).toEqual([2]);
+    expect(bridge.wouldSetAsideCalls).toEqual([commandStep(addNote), commandStep(addNote)]);
     expect(bridge.commands).toEqual([addNote]);
   });
 });

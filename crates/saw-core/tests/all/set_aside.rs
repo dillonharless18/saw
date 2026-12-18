@@ -2,7 +2,7 @@ use crate::common;
 
 use std::time::{Duration, SystemTime};
 
-use common::{BAR, C4, E4, FIXTURE_CLIP_START, G4, QUARTER, add_sixteenth, four_four, ids_set_aside, project_with};
+use common::{BAR, C4, E4, FIXTURE_CLIP_START, G4, QUARTER, add_sixteenth, four_four, ids_set_aside, labelled, project_with};
 use saw_core::{
     BarsCopy, Clip, Command, Hearing, MAX_SET_ASIDE, MAX_SET_ASIDE_NOTES, Note, NotesWrite, Project, Proposal, ProjectSettings, Session, Takes, TrackChange, TrackId,
     Transform, TransformTarget, WhySetAside,
@@ -355,6 +355,45 @@ fn a_write_among_many_clips_past_the_end_is_heard_and_kept_aside_without_stallin
     assert_eq!(open_listed, 0);
     assert_eq!(kept, vec![(id, true)]);
     assert!(heard_after.timeline_notes().is_empty());
+}
+
+fn grown_past_the_end_by_one_tick_clips(mut p: Project, track: TrackId, clips: u64) -> Project {
+    let end = p.length_ticks();
+    for n in 0..clips {
+        let one_tick = p.add_clip(Clip::midi(1, Vec::new()));
+        p.place_clip(track, one_tick, end + n);
+    }
+    Project::from_file_text(&p.to_file_text()).expect("the project opens again")
+}
+
+fn set_aside_with_three_variations_each(s: &mut Session, proposals: usize) {
+    for _ in 0..proposals {
+        let id = s.write_notes(labelled("Synth", "3.1.000 C4 1/4 v100", "busy", None)).unwrap().id;
+        s.write_notes(labelled("Synth", "3.2.000 E4 1/4 v100", "sparse", Some(id))).unwrap();
+        s.write_notes(labelled("Synth", "3.3.000 G4 1/4 v100", "high", Some(id))).unwrap();
+        assert!(s.reject());
+    }
+}
+
+#[test]
+fn among_half_a_million_clips_ten_set_aside_proposals_are_answered_for_again_at_once_when_nothing_changed() {
+    let (small, track) = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+    let mut asked = small;
+    set_aside_with_three_variations_each(&mut asked, MAX_SET_ASIDE);
+    let kept = asked.set_aside_to_save(SystemTime::now());
+    let mut s = Session::new(grown_past_the_end_by_one_tick_clips(asked.project().clone(), track, 500_000));
+    s.keep_set_aside(kept, []);
+    let first: Vec<bool> = s.set_aside_now().iter().map(|now| now.kept.proposal.variations.len() == 3 && now.can_bring_back.is_ok()).collect();
+    let length_bars = s.project().length_bars();
+    s.edit(vec![Command::SetLength { bars: length_bars }]).unwrap();
+
+    let started = std::time::Instant::now();
+    let again = s.set_aside_now().len();
+    let answered_in = started.elapsed();
+
+    assert_eq!(first, vec![true; MAX_SET_ASIDE]);
+    assert_eq!(again, MAX_SET_ASIDE);
+    assert!(answered_in < Duration::from_millis(100), "answered again in {answered_in:?}");
 }
 
 fn ids_of(kept: &[saw_core::SetAside]) -> Vec<u32> {

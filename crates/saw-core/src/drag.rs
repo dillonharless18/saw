@@ -76,6 +76,10 @@ impl Drag {
         self.now_at.moves_the_same_control_as(setting)
     }
 
+    pub(crate) fn now_at(&self) -> &LiveSetting {
+        &self.now_at
+    }
+
     pub(crate) fn has_moved_from_its_start(&self, project: &Project) -> bool {
         !changes_nothing_at_all(project, &self.back_to_start)
     }

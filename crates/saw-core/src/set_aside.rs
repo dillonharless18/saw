@@ -1,3 +1,4 @@
+use std::cell::RefCell;
 use std::time::SystemTime;
 
 use crate::{BringBackError, Proposal};
@@ -51,6 +52,32 @@ pub struct KeptNow<'a> {
     pub can_bring_back: Result<(), BringBackError>,
 }
 
+#[derive(Debug)]
+pub(crate) struct KeptAnswers<At> {
+    answered: RefCell<Option<(At, Vec<Result<(), BringBackError>>)>>,
+}
+
+impl<At> Default for KeptAnswers<At> {
+    fn default() -> Self {
+        Self { answered: RefCell::new(None) }
+    }
+}
+
+impl<At: PartialEq> KeptAnswers<At> {
+    pub(crate) fn asked_at(&self, at: At, work_out: impl FnOnce() -> Vec<Result<(), BringBackError>>) -> Vec<Result<(), BringBackError>> {
+        if let Some(answers) = answers_still_holding(self.answered.borrow().as_ref(), &at) {
+            return answers;
+        }
+        let answers = work_out();
+        *self.answered.borrow_mut() = Some((at, answers.clone()));
+        answers
+    }
+}
+
+fn answers_still_holding<At: PartialEq, Answers: Clone>(answered: Option<&(At, Answers)>, at: &At) -> Option<Answers> {
+    answered.filter(|(answered_at, _)| answered_at == at).map(|(_, answers)| answers.clone())
+}
+
 pub(crate) fn kept_with_newest(newest: SetAside, older: Vec<SetAside>) -> Vec<SetAside> {
     let mut kept: Vec<SetAside> = std::iter::once(newest).chain(older).collect();
     while kept.len() > 1 && over_a_cap(&kept) {
@@ -80,8 +107,8 @@ fn over_a_cap(kept: &[SetAside]) -> bool {
 mod tests {
     use std::time::SystemTime;
 
-    use super::{MAX_SET_ASIDE, MAX_SET_ASIDE_NOTES, SetAside, WhySetAside, kept_with_newest};
-    use crate::{Changed, ClipId, Note, NoteId, NoteRef, Part, Picks, Proposal, Proposer, Takes, TrackId, Variation};
+    use super::{KeptAnswers, MAX_SET_ASIDE, MAX_SET_ASIDE_NOTES, SetAside, WhySetAside, kept_with_newest};
+    use crate::{BringBackError, Changed, ClipId, Note, NoteId, NoteRef, Part, Picks, Proposal, Proposer, Takes, TrackId, Variation};
 
     fn adding_and_removing(id: u32, added: usize, removed: usize) -> SetAside {
         let part = Part {
@@ -112,6 +139,27 @@ mod tests {
 
     fn set_aside_in_turn(entries: impl IntoIterator<Item = SetAside>) -> Vec<SetAside> {
         entries.into_iter().fold(Vec::new(), |kept, newest| kept_with_newest(newest, kept))
+    }
+
+    #[test]
+    fn answers_asked_at_the_same_point_are_given_back_without_working_them_out_again() {
+        let kept = KeptAnswers::default();
+        kept.asked_at(1, || vec![Ok(())]);
+
+        let again = kept.asked_at(1, || unreachable!("worked out again"));
+
+        assert_eq!(again, vec![Ok(())]);
+    }
+
+    #[test]
+    fn answers_asked_at_another_point_are_worked_out_again_and_kept_for_it() {
+        let kept = KeptAnswers::default();
+        kept.asked_at(1, || vec![Ok(())]);
+
+        let moved = kept.asked_at(2, || vec![Err(BringBackError::WouldChangeNothing)]);
+        let again = kept.asked_at(2, || unreachable!("worked out again"));
+
+        assert_eq!((moved, again), (vec![Err(BringBackError::WouldChangeNothing)], vec![Err(BringBackError::WouldChangeNothing)]));
     }
 
     #[test]

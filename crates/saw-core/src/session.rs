@@ -26,7 +26,7 @@ use crate::change::rows_in_words;
 use crate::bring_back::{BringBackError, BroughtBack, first_seen, listed, rebuilt};
 use crate::outside_agent::AppChange;
 use crate::proposer::{Became, LastProposal, Proposer};
-use crate::set_aside::{KeptNow, SetAside, WhySetAside, kept_in_turn, kept_with_newest, to_save};
+use crate::set_aside::{KeptAnswers, KeptNow, SetAside, WhySetAside, kept_in_turn, kept_with_newest, to_save};
 use crate::notation::{AN_AUDIO_TRACK, SettingsInWords, bars, bars_long, beat_name, its_notes, join_with_and, kept_on_one_line_inside_the_context, no_track_named, quoted, quoted_name};
 use crate::{
     AUDIO_WORD, Automated, CardedCurveEdit, Curve, CurveAsked, PointAsked, Changed, ClipId, ClipPlacement, CurveAskRefusal, CurveSetting, Cycling, CountInSwitch, Metronome, Picks, Command, CommandError, History, Key, MAX_BARS, MAX_COUNTER, NoNotesOnAudio, Note, NoteRef, NotesError, Pan, Project, RegionError, RepeatsHeard, SOUNDS, Sound,
@@ -1660,6 +1660,7 @@ pub struct Session {
     proposal: Option<Proposal>,
     refused_accept: Option<RefusedAccept>,
     set_aside: Vec<SetAside>,
+    bring_back_answers: KeptAnswers<AskedAt>,
     joining: Option<u32>,
     lasts: HashMap<Proposer, LastProposal>,
     app_changes: Vec<AppChange>,
@@ -1674,6 +1675,14 @@ pub struct Session {
     plugin_controls: PluginControls,
     plugins_not_running: PluginsNotRunning,
     acting_at: SystemTime,
+}
+
+#[derive(Debug, PartialEq)]
+struct AskedAt {
+    project: SavePoint,
+    dragged_to: Option<LiveSetting>,
+    next_proposal_id: u32,
+    set_aside: Vec<Proposal>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1697,6 +1706,7 @@ impl Session {
             proposal: None,
             refused_accept: None,
             set_aside: Vec::new(),
+            bring_back_answers: KeptAnswers::default(),
             joining: None,
             lasts: HashMap::new(),
             app_changes: Vec::new(),
@@ -2010,7 +2020,18 @@ impl Session {
     }
 
     fn whether_each_can_come_back(&self) -> Vec<Result<(), BringBackError>> {
-        self.set_aside.iter().map(|kept| self.rebuilt(&kept.proposal).map(drop)).collect()
+        self.bring_back_answers.asked_at(self.asked_at(), || {
+            self.set_aside.iter().map(|kept| self.rebuilt(&kept.proposal).map(drop)).collect()
+        })
+    }
+
+    fn asked_at(&self) -> AskedAt {
+        AskedAt {
+            project: self.point_as_it_stands(),
+            dragged_to: self.drag.as_ref().map(|open| open.now_at().clone()),
+            next_proposal_id: self.next_proposal_id,
+            set_aside: self.set_aside.iter().map(|kept| kept.proposal.clone()).collect(),
+        }
     }
 
     pub fn set_aside_in_words(&self, now: SystemTime) -> String {

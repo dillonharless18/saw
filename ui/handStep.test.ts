@@ -235,6 +235,50 @@ describe("a proposal that changes while the user is asked is not the one their a
     expect(bridge.wouldSetAsideCalls).toEqual([commandStep(addNote), commandStep(addNote)]);
     expect(bridge.commands).toEqual([addNote]);
   });
+
+  it("asks the core again about a proposal that opened while the core said the step keeps none aside", async () => {
+    const bridge = createFakeBridge(twoTracks);
+    let open: number | null = 1;
+    const answers = [false, true];
+    bridge.respondWouldSetAside = () => {
+      open = 2;
+      return answers.shift() ?? true;
+    };
+    const asked: (number | null)[] = [];
+    const ask: AskFirst = {
+      askingIsOn: () => true,
+      openProposal: () => open,
+      toDiscard: async () => {
+        asked.push(open);
+        return false;
+      },
+    };
+
+    await expect(askingFirst(bridge, ask)(commandStep(addNote))).rejects.toBe(KEPT_THE_PROPOSAL);
+
+    expect(asked).toEqual([2]);
+    expect(bridge.commands).toEqual([]);
+  });
+
+  it("sends the step without asking again when the user turned asking off with their Discard, even if the proposal was replaced", async () => {
+    const bridge = createFakeBridge(twoTracks);
+    let open: number | null = 1;
+    let asking = true;
+    const ask: AskFirst = {
+      askingIsOn: () => asking,
+      openProposal: () => open,
+      toDiscard: async () => {
+        open = 2;
+        asking = false;
+        return true;
+      },
+    };
+
+    await askingFirst(bridge, ask)(commandStep(addNote));
+
+    expect(bridge.wouldSetAsideCalls).toEqual([commandStep(addNote)]);
+    expect(bridge.commands).toEqual([addNote]);
+  });
 });
 
 const pageSources = import.meta.glob<string>(

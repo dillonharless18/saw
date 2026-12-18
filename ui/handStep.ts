@@ -43,8 +43,9 @@ export const askingFirst =
   async (step: HandStep): Promise<EditResult> => {
     const askedAbout = ask.openProposal();
     const changedSince = () => ask.openProposal() !== askedAbout;
-    if (await wouldSetItAside(bridge, step, ask)) {
-      if (changedSince()) return askingFirst(bridge, ask)(step);
+    const setsItAside = await wouldSetItAside(bridge, step, ask);
+    if (changedSince()) return askingFirst(bridge, ask)(step);
+    if (setsItAside) {
       if (!(await ask.toDiscard())) throw KEPT_THE_PROPOSAL;
       if (changedSince()) return askingFirst(bridge, ask)(step);
     }

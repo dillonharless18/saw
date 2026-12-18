@@ -682,11 +682,12 @@ fn every_note_of_a_saved_clip_of_many_notes_is_edited_deleted_and_put_back() {
 }
 
 #[test]
-fn editing_deleting_and_putting_back_ten_times_the_notes_takes_far_less_than_a_hundred_times_as_long() {
-    let [few, many] = fastest_of_each(3, [5_000, 50_000], a_saved_clip_of, |(mut p, every)| edit_delete_and_put_back(&mut p, &mut History::new(), &every));
+fn editing_deleting_and_putting_back_ten_times_the_notes_takes_less_than_forty_times_as_long() {
+    let (few, many) = (10_000, 100_000);
+    let [few_took, many_took] = fastest_of_each(3, [few, many], a_saved_clip_of, |(p, every)| edit_delete_and_put_back(p, &mut History::new(), every));
 
-    let ratio = many.as_secs_f64() / few.as_secs_f64();
-    assert!(ratio < 40.0, "5,000 notes took {few:?} and 50,000 took {many:?}, {ratio:.0} times as long");
+    let ratio = many_took.as_secs_f64() / few_took.as_secs_f64();
+    assert!(ratio < 40.0, "{few} notes took {few_took:?} and {many} took {many_took:?}, {ratio:.0} times as long");
 }
 
 #[test]

@@ -165,6 +165,22 @@ describe("an arrow move the core refuses", () => {
 
     expect(screen.queryByRole("alert")).toBeNull();
   });
+
+  it("takes the notice away when the next hand edit of another kind goes through", async () => {
+    const bridge = createFakeBridge(project);
+    const { canvas } = await renderApp(bridge);
+    await click(canvas, onLow);
+    const answers = bridge.respond;
+    bridge.respond = () => refusedAsTauriRefuses("note 1 would be out of range");
+    await pressKey("ArrowUp");
+    await screen.findByRole("alert");
+    bridge.respond = answers;
+
+    await pressKey("Delete");
+
+    expect(bridge.commands.at(-1)).toEqual({ type: "deleteNotes", notes: [ref(low)] });
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
 });
 
 describe("an arrow move that would take a note out of its clip", () => {

@@ -20,7 +20,8 @@ import { checkLyricStress as lyricStressChecked, stressCheckAsked, type StressCh
 import { RULE_SET_CHOICES, VOICE_LEADING, voiceLeadingAsked, voiceLeadingChecked, type VoiceLeadingAsked } from "./counterpoint/checkRun";
 import { MIX_TARGETS, mixCheckAsked } from "./mixCheck";
 import { LANGUAGES, type StressBatch } from "./wordStress/port";
-import { keptCheck, MARK_ACTIONS, markAsked, markDoneTold, type KeptStressCheck } from "./stressMarks";
+import { keptCheck, type KeptStressCheck } from "./stressMarks";
+import { MARK_ACTIONS, markAsked, markDoneTold } from "./stressMarkRun";
 import { chartAsked, fromNumbersAsked, numbersTold, numbersWrite } from "./voicing/nashvilleRun";
 import { STYLES as SCHEMA_STYLES } from "./galant/realise";
 import { findAsked, GALANT_SCHEMATA, insertAsked, schemaWritten, schemataFound, type FindAsked } from "./galant/run";
@@ -1888,7 +1889,7 @@ const lyricStressRun =
   (stressSource: () => StressBatch, onStressChecked: (kept: KeptStressCheck) => void): CheckRun<StressCheckAsked> =>
   async (project, asked) => {
     const checked = await lyricStressChecked(project, asked, stressSource());
-    onStressChecked(keptCheck(asked, checked));
+    onStressChecked(keptCheck(asked, checked, project.stressOverrides));
     return { told: checked.told, trackIds: [checked.trackId], findings: checked.findings };
   };
 

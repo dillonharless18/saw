@@ -39,14 +39,13 @@ pub struct StressOverride {
 impl StressOverride {
     pub fn new(language: &str, word: &str, digits: &str) -> Result<StressOverride, String> {
         let language = language_checked(language)?;
-        let marked = if digits.is_empty() { "1" } else { digits };
-        if !is_stressable(word, marked) {
+        let clears = digits.is_empty();
+        if !is_stressable_word(word) || !(clears || are_stress_digits(digits)) {
             return Err(format!(
                 "\"{word}\" stressed \"{digits}\" cannot be marked: a word is one word of up to {LONGEST_STRESSED_WORD} letters, its stresses up to {MOST_STRESSED_SYLLABLES} digits of 1, 2 or 0"
             ));
         }
-        let digits = (!digits.is_empty()).then(|| digits.to_string());
-        Ok(StressOverride { language, word: word.to_string(), digits })
+        Ok(StressOverride { language, word: word.to_string(), digits: (!clears).then(|| digits.to_string()) })
     }
 }
 
@@ -63,11 +62,15 @@ fn is_language(language: &str) -> bool {
 }
 
 fn is_stressable(word: &str, digits: &str) -> bool {
-    let letters = word.chars().count();
-    (1..=LONGEST_STRESSED_WORD).contains(&letters)
-        && word.chars().all(|c| c.is_alphanumeric() || c == '\'')
-        && (1..=MOST_STRESSED_SYLLABLES).contains(&digits.len())
-        && digits.chars().all(|c| matches!(c, '0' | '1' | '2'))
+    is_stressable_word(word) && are_stress_digits(digits)
+}
+
+fn is_stressable_word(word: &str) -> bool {
+    (1..=LONGEST_STRESSED_WORD).contains(&word.chars().count()) && word.chars().all(|c| c.is_alphanumeric() || c == '\'')
+}
+
+fn are_stress_digits(digits: &str) -> bool {
+    (1..=MOST_STRESSED_SYLLABLES).contains(&digits.len()) && digits.chars().all(|c| matches!(c, '0' | '1' | '2'))
 }
 
 impl WordStresses {

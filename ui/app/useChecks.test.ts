@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { NoteView } from "../bridge";
 import type { Finding } from "../model/findings";
-import { markedNotes, withFindingsFor } from "./useChecks";
+import type { KeptStressCheck } from "../model/stressMarks";
+import { markedNotes, stillKept, stressChecksAfter, withFindingsFor } from "./useChecks";
 
 const note = (noteId: number, trackId = 1): NoteView => ({ clipId: 1, noteId, trackId, pitch: 60, startTick: noteId * 480, durationTicks: 480, velocity: 100, lyric: "la" });
 const finding = (checker: string, trackId: number, notes: readonly NoteView[]): Finding => ({ checker, trackId, notes, bar: 1, beat: 1, about: "la", what: "", why: "" });
@@ -33,5 +34,36 @@ describe("findings of a check over several tracks", () => {
     const onTwo = finding("voice leading", 2, [note(5, 2)]);
     const onThree = finding("voice leading", 3, [note(6, 3)]);
     expect(withFindingsFor([onOne, onTwo, onThree], "voice leading", [1, 2], [])).toEqual([onThree]);
+  });
+});
+
+describe("kept stress checks after a re-check", () => {
+  const check = (trackId: number, words: string): KeptStressCheck => ({
+    trackId,
+    asked: { track: "Vocals", startBar: 0, endBar: 0, language: "en", words },
+    words: [],
+    answers: new Map(),
+    beneath: new Map(),
+    judgedWith: "[]",
+    findings: [],
+  });
+
+  it("takes the new check, or drops one whose words no longer line up, only where the re-checked one is still kept", () => {
+    const one = check(1, "the sky");
+    const two = check(2, "the sea");
+    const newer = check(2, "the sea again");
+    const oneAgain = { ...check(1, "the sky"), judgedWith: "marked" };
+    const checks = new Map([
+      [1, one],
+      [2, newer],
+    ]);
+    const again = [
+      [one, oneAgain],
+      [two, null],
+    ] as const;
+
+    expect(stillKept(checks, again)).toEqual([[one, oneAgain]]);
+    expect(stressChecksAfter(checks, again)).toEqual(new Map([[1, oneAgain], [2, newer]]));
+    expect(stressChecksAfter(checks, [[newer, null]])).toEqual(new Map([[1, one]]));
   });
 });

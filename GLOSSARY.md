@@ -297,6 +297,10 @@ _Avoid_: sung note (a note heard in a hum), syllable event
 Matching words onto a melody's notes, a syllable to each, a run held with `-` or a long note shared, as a proposal (ADR 58): the lyrics card's button and Claude's `put_words_on_notes`.
 _Avoid_: align, auto-lyric
 
+**Stress mark**:
+The user's own word for how a word is said in this song: its syllables, as many as the notes it is sung on, and which one is stressed. After Claude checks a line's stress, a mark sits over each sung syllable in the piano roll; clicking it makes that syllable the word's strong one, or weak if it was. Marks are kept with the project, per language, outside undo, listed and cleared under Lyrics, and win over every dictionary and Claude (ADR 83). Claude's `mark_word_stress` lists, sets and clears them. The code calls them `StressOverride` and `stress_overrides`, and the clickable marks `StressMark`.
+_Avoid_: override (in words for the user), stress edit
+
 **Voicing group**:
 Ted Greene's sorting of a four-note chord of four different notes by how its notes are spread, V-1 (close position) to V-14 (ADR 76). Claude's `voice_chords` gives each voicing's group, and its `style` can ask for one. A triad, with its root doubled, has none. The code calls it `VoicingGroup`.
 _Avoid_: drop voicing (drop-2 is one way to reach V-2), density

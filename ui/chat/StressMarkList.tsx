@@ -1,6 +1,7 @@
 import type { StressOverrides } from "../bridge";
 import { overridesListed, type ListedOverride } from "../model/wordStress/overrides";
-import { LANGUAGE_NAMES } from "../model/wordStress/port";
+import { isOneOf } from "../model/toolRequests";
+import { LANGUAGE_NAMES, LANGUAGES } from "../model/wordStress/port";
 
 export interface StressMarkListProps {
   overrides: StressOverrides;
@@ -11,7 +12,7 @@ const STRESS_SHOWN = { primary: "STRONG", secondary: "second", unstressed: "weak
 
 const patternOf = ({ stresses }: ListedOverride) => stresses.map((stress) => STRESS_SHOWN[stress]).join(" · ");
 
-const languageNamed = (language: string) => (Object.hasOwn(LANGUAGE_NAMES, language) ? LANGUAGE_NAMES[language as keyof typeof LANGUAGE_NAMES] : language);
+const languageNamed = (language: string) => (isOneOf(LANGUAGES, language) ? LANGUAGE_NAMES[language] : language);
 
 export function StressMarkList({ overrides, onClear }: StressMarkListProps) {
   const marks = overridesListed(overrides);

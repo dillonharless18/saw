@@ -35,4 +35,5 @@ This adds a source to ADR 75's port, before ADR 81's.
 - No marks show before Claude has checked a line.
 - A mark is per project and per language; the same word in another song is
   judged by the dictionaries again.
-- Claude gets one more tool, `mark_word_stress`, sent with every request.
+- Claude gets one more tool, `mark_word_stress`, sent with every request,
+  about 270 tokens. It is not strict (ADR 31): it changes no music.

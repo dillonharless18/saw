@@ -3,7 +3,7 @@ import type { NoteView, ProjectView } from "../bridge";
 import { emptyProject, track } from "../testing/fakeBridge";
 import { WHOLE_TRACK } from "./barRange";
 import { checkLyricStress, type StressCheckAsked } from "./lyricStressRun";
-import { keptCheck, markAsked, markCycled, marksTold, rechecked, stressMarksOf, type KeptStressCheck, type StressMark } from "./stressMarks";
+import { isJudgedWith, keptCheck, markCycled, rechecked, stressMarksOf, type KeptStressCheck, type StressMark } from "./stressMarks";
 import { YOUR_MARK } from "./wordStress/overrides";
 import { askedOneByOne, known, UNKNOWN, type Stress, type StressBatch } from "./wordStress/port";
 
@@ -40,7 +40,7 @@ const desertSungDeSERT = () => withNotes([sung("the", BEAT / 2, BEAT / 2), sung(
 
 async function checked(project: ProjectView, words: string, source: StressBatch = DICTIONARY): Promise<KeptStressCheck> {
   const ask = asked(words);
-  return keptCheck(ask, await checkLyricStress(project, ask, source));
+  return keptCheck(ask, await checkLyricStress(project, ask, source), project.stressOverrides);
 }
 
 const mark = (more: Partial<StressMark>): StressMark => ({
@@ -50,6 +50,7 @@ const mark = (more: Partial<StressMark>): StressMark => ({
   syllablesSung: 2,
   stress: "primary",
   wordStresses: ["primary", "unstressed"],
+  answered: true,
   yours: false,
   note: sung("de", 0, BEAT),
   ...more,
@@ -139,34 +140,31 @@ describe("a check run again after a mark", () => {
     expect(again?.answers.get("glimmer")).toEqual(known("fake", ["primary", "unstressed"]));
   });
 
+  it("brings back an earlier answer, such as Claude's, once a mark on that word is cleared", async () => {
+    const project = withNotes([sung("glim", BEAT / 2, BEAT / 2), sung("mer", BEAT, 2 * BEAT)]);
+    const claudeKnew = await checked(project, "glimmer", dictionary({ glimmer: ["primary", "unstressed"] }));
+    expect(claudeKnew.findings.map((finding) => finding.about)).toEqual(["glimmer"]);
+    const marked = await rechecked(withNotes(project.notes, { en: { glimmer: "01" } }), claudeKnew, DICTIONARY);
+    expect(marked?.findings).toEqual([]);
+
+    const cleared = await rechecked(project, marked!, DICTIONARY);
+
+    expect(cleared?.answers.get("glimmer")).toEqual(known("fake", ["primary", "unstressed"]));
+    expect(cleared?.findings.map((finding) => finding.about)).toEqual(["glimmer"]);
+  });
+
+  it("knows which marks it was judged with", async () => {
+    const project = desertSungDeSERT();
+    const before = await checked(project, "the desert");
+    expect(isJudgedWith(before, {})).toBe(true);
+    expect(isJudgedWith(before, { en: { desert: "01" } })).toBe(false);
+    const after = await rechecked(withNotes(project.notes, { en: { desert: "01" } }), before, DICTIONARY);
+    expect(isJudgedWith(after!, { en: { desert: "01" } })).toBe(true);
+  });
+
   it("gives nothing when the words no longer line up with the notes", async () => {
     const project = desertSungDeSERT();
     const before = await checked(project, "the desert");
     expect(await rechecked(withNotes([sung("hey", 0, BEAT)]), before, DICTIONARY)).toBeNull();
-  });
-});
-
-describe("what Claude asks of the user's stress marks", () => {
-  it("takes a word as its key, and stresses as digits", () => {
-    expect(markAsked({ action: "set", language: "en", word: "Desert,", stresses: "01" })).toEqual({ request: { action: "set", language: "en", word: "desert", stresses: "01" } });
-    expect(markAsked({ action: "clear", language: "es", word: "vamo", stresses: "" })).toEqual({ request: { action: "clear", language: "es", word: "vamo", stresses: "" } });
-    expect(markAsked({ action: "list", language: "en", word: "", stresses: "" })).toEqual({ request: { action: "list" } });
-  });
-
-  it.each([
-    [{ action: "mark", language: "en", word: "desert", stresses: "01" }, "action"],
-    [{ action: "set", language: "fr", word: "desert", stresses: "01" }, "language"],
-    [{ action: "set", language: "en", word: "two words", stresses: "11" }, "word"],
-    [{ action: "set", language: "en", word: "", stresses: "1" }, "word"],
-    [{ action: "set", language: "en", word: "desert", stresses: "" }, "stresses"],
-    [{ action: "set", language: "en", word: "desert", stresses: "/u" }, "stresses"],
-  ])("refuses %o, naming %s", (input, field) => {
-    const checked = markAsked(input);
-    expect("refusal" in checked && checked.refusal).toContain(`${field} must`);
-  });
-
-  it("tells the marks, or that there are none", () => {
-    expect(marksTold({})).toBe("The user has marked no word's stress in this project.");
-    expect(marksTold({ en: { desert: "01" } })).toBe('The user\'s stress marks in this project:\nen "desert": 01 (2 syllables, stressed on the 2nd)');
   });
 });

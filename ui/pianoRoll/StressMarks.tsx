@@ -13,12 +13,17 @@ const MARK_SIZE = 14;
 
 const GLYPH = { primary: "´", secondary: "`", unstressed: "˘", unknown: "?" } as const;
 
-const STRESS_WORD = { primary: "strong", secondary: "secondary", unstressed: "weak", unknown: "not known" } as const;
+const STRESS_WORD = { primary: "strong", secondary: "secondary", unstressed: "weak" } as const;
 
 const stressOf = (mark: StressMark) => mark.stress ?? "unknown";
 
+const stressWorded = (mark: StressMark) => {
+  if (mark.stress) return STRESS_WORD[mark.stress];
+  return mark.answered ? `its stresses don't fit its ${mark.syllablesSung} notes` : "not known";
+};
+
 const named = (mark: StressMark) =>
-  `Stress of "${mark.word}", syllable ${mark.syllable + 1} of ${mark.syllablesSung}: ${STRESS_WORD[stressOf(mark)]}${mark.yours ? ", as you marked it" : ""}`;
+  `Stress of "${mark.word}", syllable ${mark.syllable + 1} of ${mark.syllablesSung}: ${stressWorded(mark)}${mark.yours ? ", as you marked it" : ""}`;
 
 const told = (mark: StressMark) => (mark.stress === "primary" ? "Click to make it weak" : "Click to make it the word's strong syllable");
 

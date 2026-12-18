@@ -182,6 +182,7 @@ export interface ChatPanelProps {
   notesForWords: Checked<NotesForWords>;
   lens: string | null;
   stressOverrides: StressOverrides;
+  onClearMark(language: string, word: string): void;
 }
 
 export function ChatPanel({
@@ -221,6 +222,7 @@ export function ChatPanel({
   notesForWords,
   lens,
   stressOverrides,
+  onClearMark,
 }: ChatPanelProps) {
   const { key, apiKey, keyDraft, keyError, setKeyDraft, saveKey, keepKey, changeKey, askForAnotherKey } = useApiKey(bridge);
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -380,13 +382,6 @@ export function ChatPanel({
     bridge.setLens(picked).then(
       (project) => reportProject.current(project),
       (error: unknown) => add("notice", `The lens was not changed: ${messageOf(error)}`),
-    );
-  }
-
-  function clearMark(language: string, word: string) {
-    bridge.setStressOverride(language, word, "").then(
-      (project) => reportProject.current(project),
-      (error: unknown) => add("notice", `The mark on "${word}" was not cleared: ${messageOf(error)}`),
     );
   }
 
@@ -689,7 +684,7 @@ export function ChatPanel({
 
       {confirmingClear && <ClearConfirm answering={answering} onClear={clear} onCancel={() => setConfirmingClear(false)} />}
 
-      {lyricsCards.listShown && <LyricsList lyrics={lyrics} actions={lyricsCards.listActions} marks={{ overrides: stressOverrides, onClear: clearMark }} />}
+      {lyricsCards.listShown && <LyricsList lyrics={lyrics} actions={lyricsCards.listActions} marks={{ overrides: stressOverrides, onClear: onClearMark }} />}
       {lensesShown && <LensList picked={lens} onPick={pickLens} onClose={() => setLensesShown(false)} />}
       <div className="chat-messages" ref={listRef} hidden={lyricsCards.listShown || lensesShown} onMouseUp={offerReply} onKeyUp={offerReply} onScroll={() => setOffered(null)}>
         {storageError && (

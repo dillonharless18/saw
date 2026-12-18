@@ -98,6 +98,19 @@ describe("Claude's stress marks", () => {
     await waitFor(() => expect(markedInTheRoll()).toBe(0));
   });
 
+  it("clears a mark, and the line's marks follow", async () => {
+    const clear: ToolCall = { id: "m1", name: "mark_word_stress", input: { action: "clear", language: "en", word: "the", stresses: "" } };
+    const { provider, bridge, user } = await checked([asks(clear), says("Cleared.")]);
+    await user.click(screen.getByRole("button", { name: 'Stress of "the", syllable 1 of 1: weak' }));
+    await waitFor(() => expect(markedInTheRoll()).toBe(0));
+
+    await askClaude(user, "forget how I said 'the'", "Cleared.");
+
+    expect(bridge.stressOverrideCalls.at(-1)).toEqual({ language: "en", word: "the", stresses: "" });
+    expect(toolResultOf(provider.requests.at(-1)!)).toContain('"the" (en) has no mark now; the dictionaries judge it.');
+    await waitFor(() => expect(markedInTheRoll()).toBe(1));
+  });
+
   it("lists the marks, and a later check judges a marked word by its mark", async () => {
     const list: ToolCall = { id: "m1", name: "mark_word_stress", input: { action: "list", language: "en", word: "", stresses: "" } };
     const again: ToolCall = { ...check, id: "s2" };

@@ -5,6 +5,8 @@ export const YOUR_MARK = "your mark";
 
 export const NO_OVERRIDES: StressOverrides = {};
 
+export const overridesKey = (overrides: StressOverrides): string => JSON.stringify(overridesListed(overrides));
+
 export function overridesOf(overrides: StressOverrides): StressBatch {
   return {
     name: "your marks",

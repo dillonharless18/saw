@@ -170,7 +170,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
 
   const edits = useEditResults({ bridge, latest, stepAnUndoWouldUndo, selectionBeforeStep, setWhole, setWantedTrack, setPicked, setCoreAnswers, setNotice });
   const { show, showOrSay, showChangeMadeElsewhere, handStep, edit, undoStep, stepOrSay, editOrSay, discardAnswer } = edits;
-  const checks = useChecks({ shown: project, whole, bridge, onProject: showChangeMadeElsewhere, onRefused: setNotice });
+  const checks = useChecks({ shown: project, whole, projectsOpened, bridge, onProject: showChangeMadeElsewhere, onRefused: setNotice });
 
   useEffect(
     () =>
@@ -597,6 +597,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
             notesForWords={notesForWords}
             lens={whole?.lens ?? null}
             stressOverrides={whole?.stressOverrides ?? NO_OVERRIDES}
+            onClearMark={checks.onClearMark}
           />
         </div>
         <AppDialogs

@@ -44,8 +44,10 @@ const STRESS_DIGITS = /^[012]{1,16}$/;
 
 export const stressDigits = (stresses: readonly Stress[]): string => stresses.map((stress) => DIGIT_OF_STRESS[stress]).join("");
 
+export const isStressDigits = (digits: unknown): digits is string => typeof digits === "string" && STRESS_DIGITS.test(digits);
+
 export const stressesOfDigits = (source: string, digits: unknown): StressAnswer =>
-  typeof digits === "string" && STRESS_DIGITS.test(digits) ? known(source, [...digits].map((digit) => STRESS_OF_DIGIT[digit])) : UNKNOWN;
+  isStressDigits(digits) ? known(source, [...digits].map((digit) => STRESS_OF_DIGIT[digit])) : UNKNOWN;
 
 export function chainOf(sources: readonly StressSource[]): StressSource {
   return {

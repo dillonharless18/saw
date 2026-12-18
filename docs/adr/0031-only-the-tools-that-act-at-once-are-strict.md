@@ -32,7 +32,9 @@ its grammar.
   `lyrics_list`, though `lyrics_list` can make an old lyrics version
   current: lyrics are kept with the chat (ADR 44), not in the music.
   Nor does `set_lens`: the project's lens is guidance for Claude, kept
-  with the project outside undo, and its one field is a checked enum. The three smallest of these
+  with the project outside undo, and its one field is a checked enum.
+  Nor does `mark_word_stress` (ADR 83): a stress mark is kept with the
+  project outside undo, and its fields are checked before anything is set. The three smallest of these
   (`read_region`, `pick_variation`, `set_aside_proposals`, about 490
   characters together) would fit the budget too, and are left out so
   that the room goes to the strict tools the clips work keeps growing.

@@ -28,7 +28,7 @@ use crate::bring_back::{BringBackError, BroughtBack, first_seen, listed, rebuilt
 use crate::outside_agent::AppChange;
 use crate::proposer::{Became, LastProposal, Proposer};
 use crate::set_aside::{KeptNow, SetAside, WhySetAside, kept_in_turn, kept_with_newest, to_save};
-use crate::notation::{AN_AUDIO_TRACK, SettingsInWords, bars, bars_long, beat_name, its_notes, join_with_and, kept_on_one_line_inside_the_context, quoted, quoted_name};
+use crate::notation::{AN_AUDIO_TRACK, SettingsInWords, bars, bars_long, beat_name, its_notes, join_with_and, kept_on_one_line_inside_the_context, no_track_named, quoted, quoted_name};
 use crate::{
     AUDIO_WORD, Automated, CardedCurveEdit, Curve, CurveAsked, PointAsked, Changed, ClipId, ClipPlacement, CurveAskRefusal, CurveSetting, Cycling, CountInSwitch, Metronome, Picks, Command, CommandError, History, Key, MAX_BARS, MAX_COUNTER, NoNotesOnAudio, Note, NoteRef, NotesError, Pan, Project, RegionError, RepeatsHeard, SOUNDS, Sound,
     REST_VOLUME, TimeSignature, TimelineNote, Track, TrackId, TrackKind,
@@ -871,7 +871,7 @@ impl fmt::Display for CopyError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             CopyError::UnknownTrack { name, known } => {
-                write!(f, "nothing was copied: there is no track named {}. The tracks are: {}.", quoted_name(name), quoted(known))
+                write!(f, "nothing was copied: {}", no_track_named(name, known))
             }
             CopyError::Region(e) => write!(f, "nothing was copied: {e}"),
             CopyError::AudioTrack(refusal) => write!(f, "nothing was copied: {refusal}"),
@@ -1243,7 +1243,7 @@ impl fmt::Display for MixError {
         f.write_str(NOTHING_CHANGED)?;
         match self {
             MixError::UnknownTrack { name, known } => {
-                write!(f, "there is no track named {}. The tracks are: {}.", quoted_name(name), quoted(known))
+                f.write_str(&no_track_named(name, known))
             }
             MixError::NothingAsked => write!(f, "give at least one of muted, soloed and volume"),
             MixError::BadVolume { percent } => write!(
@@ -1372,7 +1372,7 @@ impl fmt::Display for TrackChangeError {
         f.write_str(NOTHING_CHANGED)?;
         match self {
             TrackChangeError::UnknownTrack { name, known } => {
-                write!(f, "there is no track named {}. The tracks are: {}.", quoted_name(name), quoted(known))
+                f.write_str(&no_track_named(name, known))
             }
             TrackChangeError::UnknownBus { name, known } if known.is_empty() => write!(f, "there is no bus named {}. There are no buses.", quoted_name(name)),
             TrackChangeError::UnknownBus { name, known } => {
@@ -1488,7 +1488,7 @@ impl fmt::Display for ClipChangeError {
         f.write_str(NOTHING_CHANGED)?;
         match self {
             ClipChangeError::UnknownTrack { name, known } => {
-                write!(f, "there is no track named {}. The tracks are: {}.", quoted_name(name), quoted(known))
+                f.write_str(&no_track_named(name, known))
             }
             ClipChangeError::NoBarZero => PositionRefused::BarZero.fmt(f),
             ClipChangeError::AlreadyNamed { at, name } => write!(f, "{at} is already named {}", quoted_name(name)),

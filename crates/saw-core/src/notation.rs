@@ -463,6 +463,10 @@ pub(crate) fn quoted(names: &[String]) -> String {
     names.iter().map(|name| quoted_name(name)).collect::<Vec<_>>().join(", ")
 }
 
+pub(crate) fn no_track_named(name: &str, known: &[String]) -> String {
+    format!("there is no track named {}. The tracks are: {}.", quoted_name(name), quoted(known))
+}
+
 pub(crate) fn bars_long(length_bars: u32) -> String {
     match length_bars {
         1 => "1 bar".to_string(),

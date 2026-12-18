@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
-use crate::notation::{quoted, quoted_name};
+use crate::notation::{no_track_named, quoted_name};
 use crate::tool_input::PluginControlsAsked;
 use crate::strip::MASTER_WORDS;
 use crate::{Bus, Command, PluginRef, Project, Strip, StripKey, Track};
@@ -108,7 +108,7 @@ pub enum PluginControlsRefused {
 impl fmt::Display for PluginControlsRefused {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            PluginControlsRefused::UnknownTrack { name, known } => write!(f, "there is no track named {}. The tracks are: {}.", quoted_name(name), quoted(known)),
+            PluginControlsRefused::UnknownTrack { name, known } => f.write_str(&no_track_named(name, known)),
             PluginControlsRefused::NoInstrument { strip } => write!(f, "{strip} plays no instrument plugin, so it has no place 0."),
             PluginControlsRefused::NoEffect { strip, effects, asked } => {
                 write!(f, "{strip} has {}, so it has no effect {asked}.", counted(*effects, "effect", "effects"))

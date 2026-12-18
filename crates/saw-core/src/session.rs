@@ -18,7 +18,7 @@ use crate::layout::{Arrangement, Layout, PaneWidths, TrackHeads};
 use crate::mix::set_reporting_change;
 use crate::toolbar::ToolbarItem;
 use crate::beatboxed::relanding;
-use crate::{BeatboxedPass, Bus, BusId, LandedBeatbox, LensId, Output, StressesToKeep, Strip, StripKey, StripSetting, TaughtSounds};
+use crate::{BeatboxedPass, Bus, BusId, LandedBeatbox, LensId, MOST_KEPT_WORD_STRESSES, Output, StressOverride, StressesToKeep, Strip, StripKey, StripSetting, TaughtSounds};
 use crate::recorded::{PassCommands, PassJoined, pass_commands, placed_as_played, snapped};
 use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
@@ -1908,6 +1908,13 @@ impl Session {
 
     pub fn keep_word_stresses(&mut self, keep: StressesToKeep) -> bool {
         self.set_outside_undo(|project| project.keep_word_stresses(keep))
+    }
+
+    pub fn set_stress_override(&mut self, marked: StressOverride) -> Result<bool, String> {
+        if !self.project.has_room_for_stress_override(&marked) {
+            return Err(format!("At most {MOST_KEPT_WORD_STRESSES} words can be marked: clear some first"));
+        }
+        Ok(self.set_outside_undo(|project| project.set_stress_override(marked)))
     }
 
     pub fn set_clips_shown(&mut self, shown: bool) -> bool {

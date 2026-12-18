@@ -111,6 +111,7 @@ mod sounds;
 mod split;
 mod split_audio_clip;
 mod storage;
+mod stress_overrides;
 mod strip_keys;
 mod summaries;
 mod taught_sounds_file;

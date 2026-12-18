@@ -663,6 +663,7 @@ pub struct Project {
     record_snap: bool,
     lens: Option<LensId>,
     word_stresses: word_stresses::WordStresses,
+    stress_overrides: word_stresses::WordStresses,
     master_volume: u8,
     master_volume_curve: Curve,
     master: Strip,
@@ -697,6 +698,7 @@ impl Project {
             record_snap: false,
             lens: None,
             word_stresses: word_stresses::WordStresses::default(),
+            stress_overrides: word_stresses::WordStresses::default(),
             master_volume: MASTER_AT_REST,
             master_volume_curve: Curve::EMPTY,
             master: Strip::AT_REST,
@@ -1135,7 +1137,7 @@ pub use claudes_curves::{CardedCurveEdit, CurveAskRefusal, CurveAsked, CurveSett
 pub use clock::FrameClock;
 pub use cycling::Cycling;
 pub use lens::{LONGEST_LENS_ID, LensId};
-pub use word_stresses::{LONGEST_STRESSED_WORD, MOST_KEPT_WORD_STRESSES, MOST_STRESSED_SYLLABLES, StressesToKeep};
+pub use word_stresses::{LONGEST_STRESSED_WORD, MOST_KEPT_WORD_STRESSES, MOST_STRESSED_SYLLABLES, StressOverride, StressesToKeep};
 pub use metronome::{CLICK_LENGTHS_MS, CLICK_SEMITONES, CLICK_VOLUMES, ClickSound, Metronome};
 pub use count_in::CountInSwitch;
 pub use commands::{BarSpan, Command, CommandError, NoNotesOnAudio};

@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use saw_core::{BusId, Command, CommandError, Grid, HandStep, LensId, StressesToKeep, LiveSetting, CountInSwitch, Metronome, NoteRef, Pad, Project, RecordInput, SCALES, Session, Sound, StripSetting, TrackKind, TimeSignature, Track, TrackId, TrackSetting};
+use saw_core::{BusId, Command, CommandError, Grid, HandStep, LensId, StressOverride, StressesToKeep, LiveSetting, CountInSwitch, Metronome, NoteRef, Pad, Project, RecordInput, SCALES, Session, Sound, StripSetting, TrackKind, TimeSignature, Track, TrackId, TrackSetting};
 use saw_engine::output::{OutputInfo, start_default_output};
 use saw_engine::{AudioPool, DefaultMic, EngineHandle, Keyboards, KeysShowing, Sent, Sequence, audio_regions};
 use security_framework::passwords::{get_generic_password, set_generic_password};
@@ -112,6 +112,8 @@ mod the_record_snap_switch;
 mod the_lens;
 #[cfg(test)]
 mod the_word_stresses;
+#[cfg(test)]
+mod the_stress_overrides;
 #[cfg(test)]
 mod the_metronome_switch;
 mod tools;
@@ -629,6 +631,18 @@ fn word_stresses_keep(state: &AppState, language: &str, stresses: BTreeMap<Strin
 }
 
 #[tauri::command]
+fn set_stress_override(state: tauri::State<'_, AppState>, language: String, word: String, stresses: String) -> Result<ProjectView, String> {
+    stress_override_set(&state, &language, &word, &stresses)
+}
+
+fn stress_override_set(state: &AppState, language: &str, word: &str, stresses: &str) -> Result<ProjectView, String> {
+    let marked = StressOverride::new(language, word, stresses)?;
+    let mut session = session_taken_now(&state.session)?;
+    session.set_stress_override(marked)?;
+    Ok(ProjectView::of(&session))
+}
+
+#[tauri::command]
 fn set_clips_shown(app: AppHandle, state: tauri::State<'_, AppState>, shown: bool) -> Result<ProjectView, String> {
     layouts::kept_as_last_used(&app, &state, clips_shown_set(&state, shown))
 }
@@ -971,6 +985,7 @@ pub fn run() {
             set_lens,
             word_stresses,
             keep_word_stresses,
+            set_stress_override,
             set_clips_shown,
             set_sound_menus,
             set_grid,

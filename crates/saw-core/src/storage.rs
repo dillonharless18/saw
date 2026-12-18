@@ -118,6 +118,8 @@ struct ProjectFile {
     lens: Option<LensId>,
     #[serde(default, deserialize_with = "crate::lenient_read::read_or_default", skip_serializing_if = "WordStresses::is_empty")]
     word_stresses: WordStresses,
+    #[serde(default, deserialize_with = "crate::lenient_read::read_or_default", skip_serializing_if = "WordStresses::is_empty")]
+    stress_overrides: WordStresses,
     #[serde(default = "master_at_rest", skip_serializing_if = "master_is_at_rest")]
     master_volume: u8,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -578,6 +580,7 @@ impl Project {
             record_snap: self.record_snap,
             lens: self.lens.clone(),
             word_stresses: self.word_stresses.clone(),
+            stress_overrides: self.stress_overrides.clone(),
             master_volume: self.master_volume,
             master_volume_curve: points_file(&self.master_volume_curve),
             master_effects: effect_files(&self.master),
@@ -1213,6 +1216,7 @@ impl ProjectFile {
             record_snap: self.record_snap,
             lens: self.lens.clone(),
             word_stresses: self.word_stresses.clone(),
+            stress_overrides: self.stress_overrides.clone(),
             master_volume: self.master_volume,
             master_volume_curve,
             master,

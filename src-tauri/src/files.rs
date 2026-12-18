@@ -300,8 +300,12 @@ fn replace_with_opened_telling(state: &AppState, file: OpenedFile, folder: &Path
     let audio = audio_read_for(&project, folder, state.sample_rate);
     let missing = audio_missing(&project, |id| audio.buffer(id).is_some());
     let notice = notices_joined([missing_audio_notice(&project, &missing), reverb_left_behind.notice()]);
-    let session = session_opened_from(project, folder).with_audio_missing(missing);
+    let chat = disk::open_chat(folder, &project.kit_tracks()).ok();
+    let session = session_with_the_chat(Session::new(project), chat.clone()).with_audio_missing(missing);
     let view = replace_session_telling(state, session, Some(folder.to_path_buf()), audio, on_step)?;
+    if let Some(chat) = chat {
+        safety_copy::hold_conversation(state, &chat.entries, &chat.lyrics, chat.summary.as_ref());
+    }
     Ok(OpenedSession { view, notice })
 }
 
@@ -332,11 +336,16 @@ pub(crate) fn audio_read_for(project: &Project, folder: &Path, sample_rate: u32)
     pool
 }
 
+#[cfg(test)]
 fn session_opened_from(project: Project, folder: &Path) -> Session {
-    let session = Session::new(project);
-    match disk::open_chat(folder, &session.project().kit_tracks()) {
-        Ok(saved) => with_the_set_aside_of(session, saved),
-        Err(_) => session,
+    let chat = disk::open_chat(folder, &project.kit_tracks()).ok();
+    session_with_the_chat(Session::new(project), chat)
+}
+
+fn session_with_the_chat(session: Session, chat: Option<SavedChat>) -> Session {
+    match chat {
+        Some(saved) => with_the_set_aside_of(session, saved),
+        None => session,
     }
 }
 

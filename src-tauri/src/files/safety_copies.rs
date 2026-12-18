@@ -319,3 +319,33 @@ fn imported_audio_comes_back_with_the_safety_copy_of_a_song_saved_for_it() {
     let file = saw_core::storage::audio_files_named(session.project()).first().map(|file| file.to_string()).expect("its clip names its file");
     assert!(relaunched.state.audio.lock().unwrap().buffer(&AudioId::new(&file)).is_some(), "the audio of {} is heard", audio_track.name);
 }
+
+#[test]
+fn an_open_that_fails_leaves_the_song_open_with_its_conversation_still_copied() {
+    let song = a_saved_song("open-fails");
+    song.edit(97.0);
+    song.say("keep this");
+    song.pause();
+
+    let failed: Result<(), String> = safety_copy::leaving(&song.state, || Err("the other song could not be read".to_string()));
+    song.pause();
+
+    assert!(failed.is_err());
+    let copy = song.copy_at(&song.folder).expect("the song still open is copied again");
+    assert_eq!(copy.chat.entries, said("keep this"));
+    assert_eq!(copy.opened.project.tempo_bpm(), 97.0);
+}
+
+#[test]
+fn a_song_opened_and_changed_only_in_its_music_keeps_its_conversation_in_the_copy() {
+    let song = a_saved_song("conversation-from-the-file");
+    song.say("the whole story so far");
+    let relaunched = Working { state: after_a_crash(&song), app_data: song.app_data.clone(), folder: song.folder.clone() };
+    relaunched.open(&song.folder, true);
+
+    relaunched.edit(97.0);
+    relaunched.pause();
+
+    let copy = relaunched.copy_at(&song.folder).expect("a safety copy");
+    assert_eq!(copy.chat.entries, said("the whole story so far"));
+}

@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
@@ -25,6 +25,7 @@ const DONT_USE: &str = "Don\u{2019}t Use";
 pub(crate) struct SafetyCopies {
     never_saved_place: OnceLock<PathBuf>,
     copying: Mutex<Copying>,
+    ended: AtomicBool,
     conversation: Mutex<HeldConversation>,
     brought_back: Mutex<Option<SavedChat>>,
 }
@@ -33,7 +34,6 @@ pub(crate) struct SafetyCopies {
 struct Copying {
     watch: Watch,
     kept_at: Option<PathBuf>,
-    ended: bool,
 }
 
 #[derive(Clone, Default)]
@@ -168,7 +168,7 @@ fn snapshot_if_still_at(state: &AppState, mark: Mark) -> Result<Option<Snapshot>
 
 pub(crate) fn look(state: &AppState, now: Instant) -> Result<(), String> {
     let mut copying = lock(&state.safety_copies.copying, "safety copy")?;
-    if copying.ended {
+    if state.safety_copies.ended.load(Ordering::SeqCst) {
         return Ok(());
     }
     let unsaved = has_unsaved_work_in(&state.session, &state.where_saved);
@@ -208,36 +208,38 @@ fn forget_kept(copying: &mut Copying) -> Result<(), String> {
     disk::forget_safety_copy(&place).map_err(|error| format!("the safety copy in {} was not removed: {error}", place.display()))
 }
 
-fn told(result: Result<(), String>) {
+fn tell_if_failed(result: Result<(), String>) {
     if let Err(words) = result {
         eprintln!("{words}");
     }
 }
 
 pub(crate) fn forget_after_saving(state: &AppState) {
-    match lock(&state.safety_copies.copying, "safety copy") {
-        Ok(mut copying) => told(forget_kept(&mut copying)),
-        Err(words) => eprintln!("{words}"),
-    }
+    tell_if_failed(lock(&state.safety_copies.copying, "safety copy").and_then(|mut copying| forget_kept(&mut copying)));
 }
 
 pub(crate) fn end(state: &AppState) {
-    match lock(&state.safety_copies.copying, "safety copy") {
-        Ok(mut copying) => {
-            copying.ended = true;
-            told(forget_kept(&mut copying));
-        }
-        Err(words) => eprintln!("{words}"),
+    state.safety_copies.ended.store(true, Ordering::SeqCst);
+    match state.safety_copies.copying.try_lock() {
+        Ok(mut copying) => tell_if_failed(forget_kept(&mut copying)),
+        Err(_) => eprintln!("SAW quit while a song was opening, so its safety copy is left to be offered next time"),
     }
 }
 
 pub(crate) fn leaving<T>(state: &AppState, open: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     let mut copying = lock(&state.safety_copies.copying, "safety copy")?;
-    told(forget_kept(&mut copying));
+    tell_if_failed(forget_kept(&mut copying));
+    let brought_back = std::mem::take(&mut *lock(&state.safety_copies.brought_back, "brought back conversation")?);
+    let held = std::mem::take(&mut *lock(&state.safety_copies.conversation, "held conversation")?);
+    let opened = open().inspect_err(|_| {
+        if let Ok(mut kept) = lock(&state.safety_copies.brought_back, "brought back conversation") {
+            *kept = brought_back;
+        }
+        if let Ok(mut kept) = lock(&state.safety_copies.conversation, "held conversation") {
+            *kept = held;
+        }
+    })?;
     copying.watch = Watch::default();
-    *lock(&state.safety_copies.brought_back, "brought back conversation")? = None;
-    *lock(&state.safety_copies.conversation, "held conversation")? = HeldConversation::default();
-    let opened = open()?;
     if lock(&state.safety_copies.brought_back, "brought back conversation")?.is_some() {
         copying.kept_at = lock(&state.where_saved, "where saved").ok().and_then(|where_saved| place_of(&where_saved, state.safety_copies.never_saved_place()));
     }
@@ -250,7 +252,7 @@ pub(crate) fn hold_brought_back(state: &AppState, chat: SavedChat) -> Result<(),
     Ok(())
 }
 
-fn forgotten_at(place: &Path) {
+fn forget_at(place: &Path) {
     if let Err(error) = disk::forget_safety_copy(place) {
         eprintln!("the safety copy in {} was not removed: {error}", place.display());
     }
@@ -260,18 +262,18 @@ fn chosen_at(place: &Path, saved_written: Option<SystemTime>, kept_for: KeptFor,
     match offer(disk::safety_copy_written(place), saved_written) {
         Offer::Nothing => None,
         Offer::RemoveAsOlder => {
-            forgotten_at(place);
+            forget_at(place);
             None
         }
         Offer::Ask => match disk::open_safety_copy(place) {
             Ok(copy) if ask(&kept_for) => Some(copy),
             Ok(_) => {
-                forgotten_at(place);
+                forget_at(place);
                 None
             }
             Err(error) => {
                 eprintln!("the safety copy in {} could not be read, so it was removed: {error}", place.display());
-                forgotten_at(place);
+                forget_at(place);
                 None
             }
         },
@@ -319,7 +321,7 @@ fn start_watching(app: &AppHandle) {
     thread::spawn(move || {
         loop {
             thread::sleep(LOOK_EVERY);
-            told(look(&app.state::<AppState>(), Instant::now()));
+            tell_if_failed(look(&app.state::<AppState>(), Instant::now()));
         }
     });
 }

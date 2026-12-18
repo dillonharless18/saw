@@ -67,6 +67,7 @@ mod usage_descriptions;
 mod quit;
 mod recorder;
 mod reporter;
+mod safety_copy;
 mod settings;
 mod settings_window;
 mod sound_settings_page;
@@ -112,7 +113,6 @@ mod tools;
 mod view;
 mod waveforms;
 mod what_helpers_share;
-mod safety_copy;
 mod where_saved;
 mod while_recording;
 #[cfg(target_os = "macos")]

@@ -2,7 +2,7 @@ use std::collections::{BTreeSet, HashSet};
 use std::fmt;
 use std::ops::Range;
 
-use crate::notation::{bars, bars_long, pad_hit_or_else_pitch, pad_word, pitch_name, quoted, quoted_name};
+use crate::notation::{bars, bars_long, no_track_named, pad_hit_or_else_pitch, pad_word, pitch_name, quoted, quoted_name};
 use crate::pitches_named::{Aim, Pitches, pitches_in_words, pitches_named_in, write_bad_names};
 use crate::quantise::nearest_step_within;
 use crate::session::PLAIN;
@@ -135,9 +135,7 @@ impl fmt::Display for TransformError {
                 "one of those notes is no longer in the project. Read the bars again and name them by track and bars.",
             ),
             TransformError::SeveralTracks => f.write_str("those notes are on more than one track; change one track at a time"),
-            TransformError::UnknownTrack { name, known } => {
-                write!(f, "there is no track named {}. Tracks: {}.", quoted_name(name), quoted(known))
-            }
+            TransformError::UnknownTrack { name, known } => f.write_str(&no_track_named(name, known)),
             TransformError::Region(e) => write!(f, "{e}"),
             TransformError::BeyondProject { bars, length_bars } => {
                 write!(f, "{bars} reaches beyond the end of the project, which is {} long", bars_long(*length_bars))

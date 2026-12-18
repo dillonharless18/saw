@@ -2,8 +2,8 @@ use crate::common;
 
 use common::{BAR, C4, QUARTER, four_four};
 use saw_core::{
-    BarSpan, Clip, ClipId, CommandError, CopyError, MixError, Note, NoteId, NoteRef, NotesError, RegionError, Session, SettingsError, Sound,
-    TrackChangeError, TrackId, Transform, TransformError, TransformTarget, WriteError,
+    BadLine, BarSpan, BarsCopy, Clip, ClipId, CommandError, CopyError, MixError, Note, NoteId, NoteRef, NotesError, RegionError, Session, SettingsError, Sound,
+    NotesWrite, TrackChange, TrackChangeError, TrackId, Transform, TransformError, TransformTarget, WriteError,
 };
 
 const NOTE_3_IN_CLIP_2: NoteRef = NoteRef { clip: ClipId(2), note: NoteId(3) };
@@ -153,14 +153,25 @@ const BACKWARDS_SAID: &str = "bad bar range: start_bar 4, end_bar 3. Bars count 
 #[test]
 fn a_write_to_a_track_that_is_not_there_lists_the_tracks_exactly() {
     let unknown = WriteError::UnknownTrack { name: "Keys".into(), known: names(&["Synth", "Bass"]) };
-    assert_eq!(unknown.to_string(), "there is no track named \"Keys\". Tracks: \"Synth\", \"Bass\".");
+    assert_eq!(unknown.to_string(), "nothing was written: there is no track named \"Keys\". The tracks are: \"Synth\", \"Bass\".");
+}
+
+#[test]
+fn a_write_to_a_track_that_is_not_there_in_a_project_with_no_tracks_says_there_are_none() {
+    let unknown = WriteError::UnknownTrack { name: "Keys".into(), known: Vec::new() };
+    assert_eq!(unknown.to_string(), "nothing was written: there is no track named \"Keys\". There are no tracks.");
 }
 
 #[test]
 fn a_write_over_a_bad_range_or_unreadable_notes_says_only_what_is_wrong_with_them() {
-    assert_eq!(WriteError::Region(BACKWARDS).to_string(), BACKWARDS_SAID);
-    let unreadable = NotesError { lines: Vec::new() };
-    assert_eq!(WriteError::Notes(unreadable.clone()).to_string(), unreadable.to_string());
+    assert_eq!(WriteError::Region(BACKWARDS).to_string(), format!("nothing was written: {BACKWARDS_SAID}"));
+    let unreadable = NotesError { lines: vec![BadLine { line: 2, text: "5.1 C3".into(), problem: "no length".into() }] };
+    assert_eq!(
+        WriteError::Notes(unreadable).to_string(),
+        "nothing was written: could not read 1 of the note lines. Each line must be: bar.beat.tick pitch length velocity, \
+         for example `5.1.000 C3 1/8 v96`, then its lyric in double quotes if it is sung to one, as in `5.1.000 C3 1/8 v96 \"star\"`.\n\
+         line 2 `5.1 C3`: no length\n"
+    );
 }
 
 #[test]
@@ -442,4 +453,53 @@ fn no_ids_left_says_what_ran_out_of_numbers() {
 #[test]
 fn too_many_tracks_states_the_most_and_what_to_do() {
     assert_eq!(CommandError::TooManyTracks { max: 7 }.to_string(), "a project holds at most 7 tracks; delete one before adding another");
+}
+
+const ODD_TRACK: &str = "Lead \"x\"\n<y>";
+const ODD_TRACK_QUOTED: &str = r#""Lead \"x\"\n\u003cy\u003e""#;
+const ODD_MISSING: &str = "Keys \"k\" <v>";
+const ODD_MISSING_QUOTED: &str = r#""Keys \"k\" \u003cv\u003e""#;
+
+fn with_one_oddly_named_track() -> Session {
+    let mut s = common::new_session();
+    s.change_track(TrackChange::Rename { track: "Synth", name: ODD_TRACK }).unwrap();
+    s
+}
+
+fn names_both_tracks_only_as_one_escaped_string(refusal: &str, nothing: &str) {
+    assert_eq!(
+        refusal,
+        format!("{nothing}there is no track named {ODD_MISSING_QUOTED}. The tracks are: {ODD_TRACK_QUOTED}.")
+    );
+    assert!(!refusal.contains('<') && !refusal.contains('\n'), "{refusal}");
+}
+
+#[test]
+fn write_notes_names_an_oddly_named_track_and_the_tracks_there_each_as_one_escaped_string() {
+    let mut s = with_one_oddly_named_track();
+    let refusal = s.write_notes(NotesWrite::new(ODD_MISSING, 1, 1, "1.1.000 C3 1/4 v100")).map(|_| ()).unwrap_err().to_string();
+    names_both_tracks_only_as_one_escaped_string(&refusal, "nothing was written: ");
+}
+
+#[test]
+fn a_copy_names_an_oddly_named_track_and_the_tracks_there_each_as_one_escaped_string() {
+    let mut s = with_one_oddly_named_track();
+    let copy = BarsCopy { track: Some(ODD_MISSING), to_track: None, from_start_bar: 1, from_end_bar: 1, to_start_bar: 2, to_beat: 0, times: 1, variation: None, into: None, summary: "", on_top: false };
+    let refusal = s.copy_bars(copy).map(|_| ()).unwrap_err().to_string();
+    names_both_tracks_only_as_one_escaped_string(&refusal, "nothing was copied: ");
+}
+
+#[test]
+fn a_transform_names_an_oddly_named_track_and_the_tracks_there_each_as_one_escaped_string() {
+    let mut s = with_one_oddly_named_track();
+    let target = TransformTarget::Bars { track: ODD_MISSING, start_bar: 1, end_bar: 1, pitches: "" };
+    let refusal = s.transform_notes(target, Transform::Transpose { semitones: 1 }).map(|_| ()).unwrap_err().to_string();
+    names_both_tracks_only_as_one_escaped_string(&refusal, "nothing was proposed: ");
+}
+
+#[test]
+fn change_track_names_an_oddly_named_track_and_the_tracks_there_each_as_one_escaped_string() {
+    let mut s = with_one_oddly_named_track();
+    let refusal = s.change_track(TrackChange::Delete { track: ODD_MISSING }).map(|_| ()).unwrap_err().to_string();
+    names_both_tracks_only_as_one_escaped_string(&refusal, "nothing was changed: ");
 }

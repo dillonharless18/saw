@@ -111,7 +111,7 @@ fn a_write_the_core_refuses_gets_the_cores_words() {
 
     let refused = called(&mut s, "write_notes", json!({ "track": "Bass", "start_bar": 1, "end_bar": 1, "notes": "", "summary": "Bass." })).unwrap_err();
 
-    assert_eq!(refused, "there is no track named \"Bass\". Tracks: \"Synth\".");
+    assert_eq!(refused, "nothing was written: there is no track named \"Bass\". The tracks are: \"Synth\".");
 }
 
 #[test]

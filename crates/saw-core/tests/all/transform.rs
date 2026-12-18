@@ -576,11 +576,11 @@ fn every_refusal_of_the_notes_asked_about_is_worded_exactly() {
     );
     assert_eq!(
         words(TransformError::UnknownTrack { name: "Keys".into(), known: vec!["Synth".into(), "Bass".into()] }),
-        "nothing was proposed: there is no track named \"Keys\". Tracks: \"Synth\", \"Bass\"."
+        "nothing was proposed: there is no track named \"Keys\". The tracks are: \"Synth\", \"Bass\"."
     );
     assert_eq!(
         words(TransformError::UnknownTrack { name: "Keys".into(), known: vec![] }),
-        "nothing was proposed: there is no track named \"Keys\". Tracks: ."
+        "nothing was proposed: there is no track named \"Keys\". There are no tracks."
     );
     assert_eq!(
         words(TransformError::Region(RegionError::BadBarRange { start_bar: 4, end_bar: 3 })),

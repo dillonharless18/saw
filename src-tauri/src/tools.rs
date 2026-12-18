@@ -2340,7 +2340,7 @@ mod tests {
 
             let answer = write_asked(&state, notes_write("Nowhere", 1, DEMO_BAR_1_REWRITE, None, None)).map(|_| ());
 
-            assert_eq!(answer, Err("there is no track named \"Nowhere\". Tracks: \"Synth\".".to_string()));
+            assert_eq!(answer, Err("nothing was written: there is no track named \"Nowhere\". The tracks are: \"Synth\".".to_string()));
             assert!(session_taken_now(&state.session).unwrap().proposal().is_none());
         }
     }

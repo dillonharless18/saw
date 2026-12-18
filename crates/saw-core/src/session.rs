@@ -9,7 +9,6 @@ use crate::bars_and_beats::{AT_THE_BAR_LINE, BarsAndBeats, BeatRefused, STRAIGHT
 use crate::buses::{MASTER_WORD, names_the_master};
 use crate::cut::Cut;
 use crate::effects_asked::{EffectsAsked, MoveRefused};
-use crate::transform::NOTHING_PROPOSED;
 use crate::words_put_on::{WordsError, WordsLeft};
 use crate::tool_input::PluginControlsAsked;
 use crate::{AudioOnto, Clip, ControlsChanged, ControlsNotSet, ControlsToSet, MissingAudio, PickedAudio, PluginControls, PluginPlace, PluginControlsRefused, PluginsOn, PluginNotPlayable, PluginRef, PluginsFound, PluginsNotRunning, PositionRefused, SoundSettingsRefusal, sound_settings_applied, sound_settings_asked, sound_settings_differing};
@@ -569,6 +568,8 @@ impl fmt::Display for PickError {
 
 impl std::error::Error for PickError {}
 
+const NOTHING_WRITTEN: &str = "nothing was written: ";
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum WriteError {
     UnknownTrack { name: String, known: Vec<String> },
@@ -588,38 +589,37 @@ pub enum WriteError {
 
 impl fmt::Display for WriteError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(NOTHING_WRITTEN)?;
         match self {
-            WriteError::UnknownTrack { name, known } => {
-                write!(f, "there is no track named {}. Tracks: {}.", quoted_name(name), quoted(known))
-            }
-            WriteError::Region(e) => write!(f, "{e}"),
-            WriteError::Notes(e) => write!(f, "{e}"),
-            WriteError::AudioTrack(refusal) => write!(f, "nothing was written: {refusal}; write the notes on another track, or add one"),
-            WriteError::InRepeats(repeats) => write!(f, "nothing was written: {}.", repeats.changed_by("write")),
+            WriteError::UnknownTrack { name, known } => f.write_str(&no_track_named(name, known)),
+            WriteError::Region(e) => e.fmt(f),
+            WriteError::Notes(e) => e.fmt(f),
+            WriteError::AudioTrack(refusal) => write!(f, "{refusal}; write the notes on another track, or add one"),
+            WriteError::InRepeats(repeats) => write!(f, "{}.", repeats.changed_by("write")),
             WriteError::OutsideBars { positions, bars } => write!(
                 f,
-                "nothing was written: every note must start in {bars}, the bars being replaced, \
+                "every note must start in {bars}, the bars being replaced, \
                  but these do not: {}. Widen the range or move the notes.",
                 positions.join(", ")
             ),
             WriteError::Refused {
                 position,
                 reason: reason @ CommandError::NoClipAt { .. },
-            } => write!(f, "nothing was written: the note at {position} cannot be placed: {reason}"),
-            WriteError::Refused { reason, .. } if reason.names_no_note() => write!(f, "nothing was written: {reason}."),
+            } => write!(f, "the note at {position} cannot be placed: {reason}"),
+            WriteError::Refused { reason, .. } if reason.names_no_note() => write!(f, "{reason}."),
             WriteError::Refused { position, reason } => write!(
                 f,
-                "nothing was written: the note at {position} cannot be placed ({reason})."
+                "the note at {position} cannot be placed ({reason})."
             ),
             WriteError::BeyondProject { bars, length_bars } => write!(
                 f,
-                "nothing was written: {bars} reaches beyond the end of the project, which is {} long. \
+                "{bars} reaches beyond the end of the project, which is {} long. \
                  Write within it, or make the project longer first.",
                 bars_long(*length_bars)
             ),
             WriteError::PlainAmongVariations { labels } => write!(
                 f,
-                "nothing was written: the open proposal offers variations ({}), and this write has no variation \
+                "the open proposal offers variations ({}), and this write has no variation \
                  label. To add to them, give it the label of the variation it belongs to (write it once for each \
                  variation that should have it), or a new label for one more variation. To replace them all with a \
                  single change, call again with extend false as the first write of your answer.",
@@ -627,21 +627,19 @@ impl fmt::Display for WriteError {
             ),
             WriteError::VariationBesidePlain => write!(
                 f,
-                "nothing was written: the open proposal is a single change with no variations, and this write has a \
+                "the open proposal is a single change with no variations, and this write has a \
                  variation label. To add to it, write with variation null. To offer variations in its place, start \
                  again: label every write, the first of them with extend false as the first write of your answer."
             ),
-            WriteError::TooManyNotes { gained, max } => {
-                write!(f, "{NOTHING_PROPOSED}{}", too_many_notes_words(*gained, *max))
-            }
+            WriteError::TooManyNotes { gained, max } => write!(f, "{}", too_many_notes_words(*gained, *max)),
             WriteError::TooManyVariations { max } => write!(
                 f,
-                "nothing was written: the proposal already has {max} variations, the most it can hold. \
+                "the proposal already has {max} variations, the most it can hold. \
                  Reuse an existing label to replace one of them."
             ),
             WriteError::NothingToChange { bars } => write!(
                 f,
-                "nothing was written: no notes were given and no notes start in {bars}, so there is nothing to change."
+                "no notes were given and no notes start in {bars}, so there is nothing to change."
             ),
         }
     }

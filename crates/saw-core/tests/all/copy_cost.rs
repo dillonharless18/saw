@@ -13,7 +13,7 @@ fn a_copy_refused_for_adding_too_many_notes_is_refused_before_any_copy_is_made()
 
     let (refused, grew) = growth_while(|| s.copy_bars(copy).map(|_| ()).unwrap_err().to_string());
 
-    assert!(refused.starts_with("nothing was proposed: a proposal adds at most 20000 notes"), "{refused}");
+    assert!(refused.starts_with("nothing was written: a proposal adds at most 20000 notes"), "{refused}");
     assert!(refused.contains("would add 8000000"), "{refused}");
     assert!(s.proposal().is_none());
     assert!(grew < 16 * MIB, "grew by {} MiB", grew / MIB);

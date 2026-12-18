@@ -464,7 +464,10 @@ pub(crate) fn quoted(names: &[String]) -> String {
 }
 
 pub(crate) fn no_track_named(name: &str, known: &[String]) -> String {
-    format!("there is no track named {}. The tracks are: {}.", quoted_name(name), quoted(known))
+    match known {
+        [] => format!("there is no track named {}. There are no tracks.", quoted_name(name)),
+        _ => format!("there is no track named {}. The tracks are: {}.", quoted_name(name), quoted(known)),
+    }
 }
 
 pub(crate) fn bars_long(length_bars: u32) -> String {
@@ -930,7 +933,7 @@ impl fmt::Display for NotesError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         writeln!(
             f,
-            "Could not read {} of the note lines; nothing was written. Each line must be: bar.beat.tick pitch length velocity, \
+            "could not read {} of the note lines. Each line must be: bar.beat.tick pitch length velocity, \
              for example `5.1.000 C3 1/8 v96`, then its lyric in double quotes if it is sung to one, as in `5.1.000 C3 1/8 v96 \"star\"`.",
             self.lines.len()
         )?;

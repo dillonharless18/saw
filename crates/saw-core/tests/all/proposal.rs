@@ -1421,7 +1421,7 @@ fn a_copy_that_would_add_more_notes_than_a_proposal_may_is_refused_and_the_open_
 
     assert_eq!(
         refused.map(|_| ()).unwrap_err().to_string(),
-        "nothing was proposed: a proposal adds at most 20000 notes more than it takes away, and this one would add 24900. \
+        "nothing was written: a proposal adds at most 20000 notes more than it takes away, and this one would add 24900. \
          Propose fewer bars, or fewer copies, at a time."
     );
     assert_eq!(s.proposal().cloned(), before);
@@ -1431,7 +1431,7 @@ fn a_copy_that_would_add_more_notes_than_a_proposal_may_is_refused_and_the_open_
 fn a_write_may_add_as_many_notes_as_a_proposal_may_and_no_more() {
     let (mut s, _, _) = fixture_with_empty_bass_and_drums();
     let refused = write_bar_3_of(&mut s, "Bass", None, None, &lines_in_bar_3(20_001)).map(|_| ());
-    assert!(refused.unwrap_err().to_string().starts_with("nothing was proposed: a proposal adds at most 20000 notes"));
+    assert!(refused.unwrap_err().to_string().starts_with("nothing was written: a proposal adds at most 20000 notes"));
     assert!(s.proposal().is_none());
 
     assert!(write_bar_3_of(&mut s, "Bass", None, None, &lines_in_bar_3(20_000)).is_ok());

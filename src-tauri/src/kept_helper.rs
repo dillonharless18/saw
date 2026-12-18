@@ -5,7 +5,6 @@ use saw_core::PluginRef;
 use saw_plugin_host::link::{Asked, Helper};
 use saw_plugin_host::{Edited, Parameter, Pressed, Reply, Request, Setting};
 
-use crate::built_in_effects::{BuiltInDial, built_in_controls, built_in_with};
 use crate::plugin_helper::{asked_by, asked_within};
 
 pub const A_HELPER_SETTLES_WITHIN: Duration = Duration::from_millis(500);
@@ -71,7 +70,6 @@ pub fn settled_together<'a>(helpers: impl IntoIterator<Item = &'a mut Helper>, b
 pub enum Helping<R> {
     Running { helper: Helper, reported: R },
     NotStarted(NotStarted),
-    InProcess(BuiltInDial),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -114,11 +112,11 @@ pub struct ControlsSet {
     pub set: PluginRef,
 }
 
-fn no_edits() -> Edits {
+pub fn no_edits() -> Edits {
     Edits { plugins: Vec::new(), reported_changed: false }
 }
 
-fn not_running() -> io::Error {
+pub fn not_running() -> io::Error {
     io::Error::new(io::ErrorKind::NotFound, "the plugin is not running")
 }
 
@@ -166,12 +164,8 @@ impl<R: Reported> KeptHelper<R> {
     pub fn running(&mut self) -> Option<&mut Helper> {
         match &mut self.helping {
             Helping::Running { helper, .. } => Some(helper),
-            Helping::NotStarted(_) | Helping::InProcess(_) => None,
+            Helping::NotStarted(_) => None,
         }
-    }
-
-    pub fn is_in_process(&self) -> bool {
-        matches!(self.helping, Helping::InProcess(_))
     }
 
     pub fn is_not_started(&self) -> bool {
@@ -190,7 +184,6 @@ impl<R: Reported> KeptHelper<R> {
         match &mut self.helping {
             Helping::Running { helper, .. } => helper.has_stopped(),
             Helping::NotStarted(_) => true,
-            Helping::InProcess(_) => false,
         }
     }
 
@@ -206,9 +199,6 @@ impl<R: Reported> KeptHelper<R> {
     }
 
     pub fn controls_known(&mut self) -> Option<Vec<Parameter>> {
-        if self.is_in_process() {
-            return built_in_controls(&self.plugin);
-        }
         if self.is_down() {
             self.controls = None;
             return None;
@@ -222,9 +212,6 @@ impl<R: Reported> KeptHelper<R> {
     }
 
     pub fn controls(&mut self) -> io::Result<Vec<Parameter>> {
-        if self.is_in_process() {
-            return built_in_controls(&self.plugin).ok_or_else(not_running);
-        }
         let helper = self.running().ok_or_else(not_running)?;
         asked_within(helper, &Request::Controls, CONTROLS_ANSWERED_WITHIN, controls_of)
     }
@@ -233,11 +220,6 @@ impl<R: Reported> KeptHelper<R> {
         let (helper, reported) = match &mut self.helping {
             Helping::Running { helper, reported } => (helper, reported),
             Helping::NotStarted(_) => return Err(not_running()),
-            Helping::InProcess(dial) => {
-                self.plugin = built_in_with(&self.plugin, settings)?;
-                dial.turned_to(&self.plugin);
-                return Ok(ControlsSet { edits: no_edits(), set: self.plugin.clone() });
-            }
         };
         let setting = Request::SetControls { settings: settings.to_vec() };
         let set = asked_within(helper, &setting, CONTROLS_ANSWERED_WITHIN, controls_set_of)?;
@@ -252,11 +234,6 @@ impl<R: Reported> KeptHelper<R> {
         let (helper, reported) = match &mut self.helping {
             Helping::Running { helper, reported } => (helper, reported),
             Helping::NotStarted(_) => return Restating::NotRunning,
-            Helping::InProcess(dial) => {
-                dial.turned_to(wanted);
-                self.plugin = wanted.clone();
-                return Restating::Taken;
-            }
         };
         let _edits_made_before_the_state_given_back_are_overtaken = helper.edits();
         if !restated::<R>(helper, &wanted.state, by).is_ok_and(|now| now == *reported) {
@@ -273,7 +250,7 @@ impl<R: Reported> KeptHelper<R> {
         }
         self.told = true;
         let news = match &self.helping {
-            Helping::Running { .. } | Helping::InProcess(_) => News::Stopped,
+            Helping::Running { .. } => News::Stopped,
             Helping::NotStarted(why) => News::NotStarted(why),
         };
         Some((&self.plugin, news))

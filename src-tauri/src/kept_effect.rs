@@ -1,0 +1,196 @@
+use std::io;
+use std::time::Instant;
+
+use saw_core::PluginRef;
+use saw_plugin_host::link::Helper;
+use saw_plugin_host::{Parameter, Pressed, Setting};
+
+use crate::built_in_effects::{BuiltInDial, built_in_controls, built_in_with};
+use crate::effect_start::HeldBy;
+use crate::kept_helper::{ControlsSet, Edits, Helping, KeptHelper, Latency, News, NotStarted, Restating, no_edits, not_running};
+
+pub enum KeptEffect {
+    Helped(KeptHelper<Latency>),
+    InProcess { plugin: PluginRef, dial: BuiltInDial },
+}
+
+impl KeptEffect {
+    pub fn of(plugin: PluginRef, held: io::Result<(HeldBy, Latency)>) -> KeptEffect {
+        match held {
+            Ok((HeldBy::AHelper(helper), reported)) => KeptEffect::Helped(KeptHelper::new(plugin, Helping::Running { helper, reported })),
+            Ok((HeldBy::InProcess(dial), _)) => KeptEffect::InProcess { plugin, dial },
+            Err(error) => KeptEffect::Helped(KeptHelper::new(plugin, Helping::NotStarted(NotStarted::of(&error)))),
+        }
+    }
+
+    pub fn plugin(&self) -> &PluginRef {
+        match self {
+            KeptEffect::Helped(kept) => &kept.plugin,
+            KeptEffect::InProcess { plugin, .. } => plugin,
+        }
+    }
+
+    pub fn is_drawn_by_saw(&self) -> bool {
+        matches!(self, KeptEffect::InProcess { .. })
+    }
+
+    fn helped(&mut self) -> Option<&mut KeptHelper<Latency>> {
+        match self {
+            KeptEffect::Helped(kept) => Some(kept),
+            KeptEffect::InProcess { .. } => None,
+        }
+    }
+
+    fn helped_ref(&self) -> Option<&KeptHelper<Latency>> {
+        match self {
+            KeptEffect::Helped(kept) => Some(kept),
+            KeptEffect::InProcess { .. } => None,
+        }
+    }
+
+    pub fn running(&mut self) -> Option<&mut Helper> {
+        self.helped().and_then(KeptHelper::running)
+    }
+
+    pub fn is_not_started(&self) -> bool {
+        self.helped_ref().is_some_and(KeptHelper::is_not_started)
+    }
+
+    pub fn took_too_long(&self) -> bool {
+        self.helped_ref().is_some_and(KeptHelper::took_too_long)
+    }
+
+    pub fn has_stopped(&mut self) -> bool {
+        self.helped().is_some_and(KeptHelper::has_stopped)
+    }
+
+    pub fn is_down(&mut self) -> bool {
+        self.helped().is_some_and(KeptHelper::is_down)
+    }
+
+    pub fn keys(&mut self) -> Vec<Pressed> {
+        self.helped().map(KeptHelper::keys).unwrap_or_default()
+    }
+
+    pub fn edits(&mut self) -> Edits {
+        self.helped().map_or_else(no_edits, KeptHelper::edits)
+    }
+
+    pub fn untold(&mut self) -> Option<(&PluginRef, News<'_>)> {
+        self.helped().and_then(KeptHelper::untold)
+    }
+
+    pub fn controls_known(&mut self) -> Option<Vec<Parameter>> {
+        match self {
+            KeptEffect::Helped(kept) => kept.controls_known(),
+            KeptEffect::InProcess { plugin, .. } => built_in_controls(plugin),
+        }
+    }
+
+    pub fn controls(&mut self) -> io::Result<Vec<Parameter>> {
+        match self {
+            KeptEffect::Helped(kept) => kept.controls(),
+            KeptEffect::InProcess { plugin, .. } => built_in_controls(plugin).ok_or_else(not_running),
+        }
+    }
+
+    pub fn controls_set(&mut self, settings: &[Setting]) -> io::Result<ControlsSet> {
+        match self {
+            KeptEffect::Helped(kept) => kept.controls_set(settings),
+            KeptEffect::InProcess { plugin, dial } => {
+                *plugin = built_in_with(plugin, settings)?;
+                dial.turned_to(plugin);
+                Ok(ControlsSet { edits: no_edits(), set: plugin.clone() })
+            }
+        }
+    }
+
+    pub fn given_the_state(&mut self, wanted: &PluginRef, by: Instant) -> bool {
+        match self {
+            KeptEffect::Helped(kept) => match kept.restated(wanted, by) {
+                Restating::Taken => true,
+                Restating::Refused => false,
+                Restating::NotRunning => {
+                    kept.plugin = wanted.clone();
+                    true
+                }
+            },
+            KeptEffect::InProcess { plugin, dial } => {
+                dial.turned_to(wanted);
+                *plugin = wanted.clone();
+                true
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Instant;
+
+    use saw_core::PluginRef;
+
+    use super::KeptEffect;
+    use crate::built_in_effects::{BuiltInsFirst, MIX, SIZE};
+    use crate::effect_start::StartsEffects;
+    use crate::kept_helper::Edits;
+    use crate::testing::{saws_reverb, with_no_plugin_helper};
+
+    const RATE: u32 = 48_000;
+
+    fn reverb_at(state: Vec<u8>) -> PluginRef {
+        PluginRef { state, ..saws_reverb() }
+    }
+
+    fn kept(plugin: PluginRef) -> KeptEffect {
+        let helpers = with_no_plugin_helper(RATE);
+        let started = BuiltInsFirst { sample_rate: RATE, otherwise: &helpers }.effect_started(&plugin, helpers.starting());
+        KeptEffect::of(plugin, started.map(|running| (running.held_by, running.effect.latency_frames())))
+    }
+
+    fn values(controls: Option<Vec<saw_plugin_host::Parameter>>) -> Vec<f32> {
+        controls.expect("SAW's Reverb has controls").into_iter().map(|control| control.value).collect()
+    }
+
+    #[test]
+    fn saws_reverb_is_kept_in_process_drawn_by_saw_and_never_down_running_or_told_of() {
+        let mut reverb = kept(reverb_at(vec![30, 70]));
+        assert!(reverb.is_drawn_by_saw());
+        assert!(!reverb.is_down() && !reverb.is_not_started() && !reverb.took_too_long() && !reverb.has_stopped());
+        assert!(reverb.running().is_none());
+        assert!(reverb.keys().is_empty());
+        assert_eq!(reverb.edits(), Edits { plugins: Vec::new(), reported_changed: false });
+        assert!(reverb.untold().is_none());
+    }
+
+    #[test]
+    fn saws_reverbs_controls_are_read_from_its_state_and_set_controls_give_its_new_state() {
+        let mut reverb = kept(reverb_at(vec![30, 70]));
+        assert_eq!(values(reverb.controls_known()), vec![30.0, 70.0]);
+        assert_eq!(values(reverb.controls().ok()), vec![30.0, 70.0]);
+
+        let set = reverb.controls_set(&[(SIZE, 60.0), (MIX, 20.0)]).expect("set");
+
+        assert_eq!(set.set.state, vec![60, 20]);
+        assert_eq!(set.edits, Edits { plugins: Vec::new(), reported_changed: false });
+        assert_eq!(reverb.plugin().state, vec![60, 20]);
+        assert!(reverb.controls_set(&[(7, 1.0)]).is_err());
+        assert_eq!(reverb.plugin().state, vec![60, 20]);
+    }
+
+    #[test]
+    fn saws_reverb_takes_any_state_given_back() {
+        let mut reverb = kept(reverb_at(vec![30, 70]));
+        assert!(reverb.given_the_state(&reverb_at(vec![10, 90]), Instant::now()));
+        assert_eq!(reverb.plugin().state, vec![10, 90]);
+    }
+
+    #[test]
+    fn an_effect_that_did_not_start_is_helped_not_started_and_takes_a_state_given_back_for_when_it_can() {
+        let mut quieter = kept(PluginRef { id: "fake:quieter".to_string(), state: vec![1] });
+        assert!(!quieter.is_drawn_by_saw());
+        assert!(quieter.is_not_started() && quieter.is_down());
+        assert!(quieter.given_the_state(&PluginRef { id: "fake:quieter".to_string(), state: vec![2] }, Instant::now()));
+        assert_eq!(quieter.plugin().state, vec![2]);
+    }
+}

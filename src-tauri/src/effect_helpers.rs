@@ -5,10 +5,11 @@ use saw_engine::Effect;
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Found, Parameter, Pressed, Reply, Request, Setting};
 
-use crate::effect_start::{HeldBy, RunningEffect, StartsEffects};
+use crate::effect_start::{RunningEffect, StartsEffects};
 use crate::for_the_engine::PlaysPlugins;
 use crate::helper_starts::Wanted;
-use crate::kept_helper::{Helping, KeptHelper, Latency, News, NotStarted, Restating};
+use crate::kept_effect::KeptEffect;
+use crate::kept_helper::{News, NotStarted};
 use crate::plugin_helper::{Starting, asked_within};
 use crate::plugin_scan::name_of;
 use crate::track_of;
@@ -140,8 +141,6 @@ pub fn places_starting(wanted: &[PluginRef], running: &[Option<String>]) -> Vec<
     wanted.iter().enumerate().filter(|(place, plugin)| running.get(*place).and_then(Option::as_deref) != Some(plugin.id.as_str())).map(|(place, _)| place).collect()
 }
 
-type KeptEffect = KeptHelper<Latency>;
-
 pub type EffectBegun = (PluginRef, io::Result<RunningEffect>);
 
 pub fn chain_started(start: &impl StartsEffects, effects: &[PluginRef], starting: Starting) -> Vec<EffectBegun> {
@@ -167,17 +166,7 @@ impl KeptChain {
 }
 
 fn given_the_state(kept: &mut KeptEffect, wanted: &PluginRef, starting: Starting) -> bool {
-    if kept.plugin.state == wanted.state {
-        return true;
-    }
-    match kept.restated(wanted, starting.a_plugin_by()) {
-        Restating::Taken => true,
-        Restating::Refused => false,
-        Restating::NotRunning => {
-            kept.plugin = wanted.clone();
-            true
-        }
-    }
+    kept.plugin().state == wanted.state || kept.given_the_state(wanted, starting.a_plugin_by())
 }
 
 fn no_effect_window(strip: StripKey, place: usize) -> io::Error {
@@ -211,19 +200,12 @@ impl EffectHelpers {
         let mut chain: Vec<Box<dyn Effect>> = Vec::new();
         let mut kept = Vec::new();
         for (plugin, started) in begun {
-            let helping = match started {
-                Ok(RunningEffect { effect, held_by: HeldBy::AHelper(helper) }) => {
-                    let reported = effect.latency_frames();
-                    chain.push(effect);
-                    Helping::Running { helper, reported }
-                }
-                Ok(RunningEffect { effect, held_by: HeldBy::InProcess(dial) }) => {
-                    chain.push(effect);
-                    Helping::InProcess(dial)
-                }
-                Err(error) => Helping::NotStarted(NotStarted::of(&error)),
-            };
-            kept.push(KeptEffect::new(plugin, helping));
+            let held = started.map(|RunningEffect { effect, held_by }| {
+                let reported = effect.latency_frames();
+                chain.push(effect);
+                (held_by, reported)
+            });
+            kept.push(KeptEffect::of(plugin, held));
         }
         let on_in_the_engine = switches.iter().filter(|switch| switch.in_the_engine.is_some()).map(|switch| switch.on).collect();
         engine.put_switched_effects_on(strip, chain, on_in_the_engine);
@@ -234,7 +216,7 @@ impl EffectHelpers {
     }
 
     pub fn planned(&mut self, project: &Project, engine: &mut impl PlaysPlugins, starting: Starting) -> Vec<Wanted> {
-        let kept: Vec<(StripKey, Vec<PluginRef>)> = self.chains.iter().map(|chain| (chain.strip, chain.effects.iter().map(|kept| kept.plugin.clone()).collect())).collect();
+        let kept: Vec<(StripKey, Vec<PluginRef>)> = self.chains.iter().map(|chain| (chain.strip, chain.effects.iter().map(|kept| kept.plugin().clone()).collect())).collect();
         let kept: Vec<Chain<'_>> = kept.iter().map(|(strip, effects)| (*strip, effects.as_slice())).collect();
         let changes = chain_changes(&kept, &effects_wanted(project));
         for strip in changes.stop {
@@ -256,7 +238,7 @@ impl EffectHelpers {
 
     pub fn already_running(&mut self, strip: StripKey, effects: &[PluginRef]) -> bool {
         self.chain_on(strip).is_some_and(|chain| {
-            !chain.latency_changed && chain.effects.iter().map(|kept| &kept.plugin).eq(effects) && !chain.effects.iter_mut().any(KeptEffect::is_down)
+            !chain.latency_changed && chain.effects.iter().map(KeptEffect::plugin).eq(effects) && !chain.effects.iter_mut().any(KeptEffect::is_down)
         })
     }
 
@@ -269,7 +251,7 @@ impl EffectHelpers {
     }
 
     pub fn open_window(&mut self, strip: StripKey, place: usize, title: &str) -> io::Result<()> {
-        if self.kept_effect(strip, place).is_some_and(|kept| kept.is_in_process()) {
+        if self.kept_effect(strip, place).is_some_and(|kept| kept.is_drawn_by_saw()) {
             return Err(drawn_by_saw());
         }
         let Some(helper) = self.kept_effect(strip, place).and_then(KeptEffect::running) else { return Err(no_effect_window(strip, place)) };
@@ -305,7 +287,7 @@ impl EffectHelpers {
         for chain in &mut self.chains {
             for (place, kept) in chain.effects.iter_mut().enumerate() {
                 if let Some(controls) = kept.controls_known() {
-                    known.push(PlaceRead { strip: chain.strip, place: PluginPlace::Effect(place), plugin: kept.plugin.id.clone(), controls });
+                    known.push(PlaceRead { strip: chain.strip, place: PluginPlace::Effect(place), plugin: kept.plugin().id.clone(), controls });
                 }
             }
         }
@@ -346,7 +328,7 @@ impl EffectHelpers {
 
     fn running_ids(&mut self, strip: StripKey) -> Vec<Option<String>> {
         let Some(chain) = self.chain_on(strip) else { return Vec::new() };
-        chain.effects.iter_mut().map(|kept| (!kept.is_down()).then(|| kept.plugin.id.clone())).collect()
+        chain.effects.iter_mut().map(|kept| (!kept.is_down()).then(|| kept.plugin().id.clone())).collect()
     }
 
     pub fn starting<'a>(&mut self, chains: impl IntoIterator<Item = (StripKey, &'a [PluginRef])>) -> Vec<(StripKey, usize)> {
@@ -355,7 +337,7 @@ impl EffectHelpers {
 
     pub fn found(&self, project: &Project, found: &[Found]) -> Vec<Wanted> {
         let is_found = |plugin: &PluginRef| found.iter().any(|found| found.id == plugin.id);
-        let now_found = self.chains.iter().filter(|chain| chain.effects.iter().any(|kept| kept.is_not_started() && is_found(&kept.plugin))).map(|chain| chain.strip);
+        let now_found = self.chains.iter().filter(|chain| chain.effects.iter().any(|kept| kept.is_not_started() && is_found(kept.plugin()))).map(|chain| chain.strip);
         chains_wanted(project, now_found)
     }
 

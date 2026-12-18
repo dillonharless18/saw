@@ -42,6 +42,7 @@ mod humming;
 mod importing;
 mod keyboard;
 mod layouts;
+mod kept_effect;
 mod kept_helper;
 mod leaving;
 mod menus;

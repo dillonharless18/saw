@@ -1137,7 +1137,7 @@ pub use claudes_curves::{CardedCurveEdit, CurveAskRefusal, CurveAsked, CurveSett
 pub use clock::FrameClock;
 pub use cycling::Cycling;
 pub use lens::{LONGEST_LENS_ID, LensId};
-pub use word_stresses::{LONGEST_STRESSED_WORD, MOST_KEPT_WORD_STRESSES, MOST_STRESSED_SYLLABLES, StressOverride, StressesToKeep};
+pub use word_stresses::{LONGEST_STRESSED_WORD, MOST_KEPT_WORD_STRESSES, MOST_STRESSED_SYLLABLES, StressOverride, StressesToKeep, WordStresses};
 pub use metronome::{CLICK_LENGTHS_MS, CLICK_SEMITONES, CLICK_VOLUMES, ClickSound, Metronome};
 pub use count_in::CountInSwitch;
 pub use commands::{BarSpan, Command, CommandError, NoNotesOnAudio};

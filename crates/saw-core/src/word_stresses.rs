@@ -13,7 +13,7 @@ pub const MOST_STRESSED_SYLLABLES: usize = 16;
 type Stresses = BTreeMap<String, String>;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
-pub(crate) struct WordStresses(BTreeMap<String, Stresses>);
+pub struct WordStresses(BTreeMap<String, Stresses>);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StressesToKeep {
@@ -74,7 +74,7 @@ fn are_stress_digits(digits: &str) -> bool {
 }
 
 impl WordStresses {
-    pub(crate) fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.0.is_empty()
     }
 
@@ -82,11 +82,11 @@ impl WordStresses {
         self.0.values().map(BTreeMap::len).sum()
     }
 
-    fn in_language(&self, language: &str) -> Stresses {
+    pub fn in_language(&self, language: &str) -> Stresses {
         self.0.get(language).cloned().unwrap_or_default()
     }
 
-    fn kept(&self, keep: StressesToKeep) -> WordStresses {
+    pub fn kept(&self, keep: StressesToKeep) -> WordStresses {
         let room = MOST_KEPT_WORD_STRESSES.saturating_sub(self.count());
         let mut kept = self.clone();
         let words = kept.0.entry(keep.language).or_default();

@@ -1580,6 +1580,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       return fake.savedAs === null ? none : (keptByName[fake.savedAs] ?? none);
     },
     async loadChat(): Promise<SavedChatEntry[]> {
+      if (fake.broughtBackConversation !== null) return fake.broughtBackConversation;
       return fake.readFromTheChatFile(fake.chats, []);
     },
     async saveChat(entries: SavedChatEntry[], lyrics: LyricsCard[], summary: ChatSummary | null): Promise<ChatSaved> {
@@ -1602,10 +1603,19 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     reopenCalls: 0,
     holdReopen: false,
     finishReopen: () => {},
+    broughtBackAtLaunch: null as { project: ProjectView; conversation: SavedChatEntry[] } | null,
+    broughtBackConversation: null as SavedChatEntry[] | null,
     async reopenLastProject(): Promise<OpenedProject | null> {
       fake.reopenCalls += 1;
       if (fake.reopenForgone) return null;
       fake.reopenForgone = true;
+      const broughtBack = fake.broughtBackAtLaunch;
+      if (broughtBack !== null) {
+        savedIn(null);
+        fake.broughtBackConversation = broughtBack.conversation;
+        fake.musicUnsaved = true;
+        return { project: broughtBack.project, name: null, notice: null };
+      }
       if (fake.holdReopen) await new Promise<void>((finished) => (fake.finishReopen = finished));
       if (fake.notReopened !== null) throw fake.notReopened;
       const last = fake.lastProject;

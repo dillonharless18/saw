@@ -305,3 +305,20 @@ describe("reopening the last project at launch", () => {
     expect(behindTheCover()).toBe(false);
   });
 });
+
+describe("a never-saved song's safety copy, brought back at launch", () => {
+  it("opens untitled and marked unsaved, with its conversation", async () => {
+    const bridge = createFakeBridge(project);
+    bridge.broughtBackAtLaunch = {
+      project: { ...project, unsaved: true },
+      conversation: [{ from: "user", text: "make the bass line busier" }],
+    };
+
+    await renderLoaded(<App bridge={bridge} createProvider={() => createScriptedProvider()} />);
+
+    await waitFor(() => expect(bridge.reopenCalls).toBe(1));
+    await untilShownAsEdited();
+    expect(shownName()).toBe("Untitled");
+    expect(await screen.findByText("make the bass line busier")).toBeTruthy();
+  });
+});

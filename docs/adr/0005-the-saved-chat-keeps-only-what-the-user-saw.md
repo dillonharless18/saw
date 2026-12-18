@@ -76,10 +76,11 @@ session, which numbers new proposals after every number the file names.
   the saved project file (dont-lose-work 06). While the music is unsaved
   the conversation waits in the page, and it is written once the music is
   saved again, by Save or by undo back to the saved state. So Don't Save
-  leaves the conversation as it stood when the music was last saved, and a
-  force quit or crash with unsaved music loses the conversation since then.
-  The set-aside proposals are in the same file, so they roll back and are
-  lost the same way.
+  leaves the conversation as it stood when the music was last saved. A
+  force quit or crash with unsaved music no longer loses the conversation
+  since then: the safety copy (ADR 79) keeps it with the music, and it is
+  offered back on the next open. The set-aside proposals are in the same
+  file, so they roll back with Don't Save and come back with the copy.
 - The step list (claude-long-requests 04) is an optional `steps` field on
   a `ChatEntry`, added with no version bump: a file without it reads as no
   steps, and an entry without steps saves byte for byte as before. Each

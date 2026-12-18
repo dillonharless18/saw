@@ -5,7 +5,12 @@ use std::time::SystemTime;
 use serde::de::{IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 
+mod safety_copy;
 mod taught_sounds;
+
+pub use safety_copy::{
+    ConversationKept, SAFETY_COPY_FILE, SAFETY_COPY_FILE_LIMIT, SAFETY_COPY_FOLDER, SafetyCopy, safety_copy_from_saved_bytes, safety_copy_text,
+};
 
 pub use taught_sounds::{
     TAUGHT_SOUNDS_FILE, TaughtSoundsRead, taught_sounds_from_text, taught_sounds_read_from_bytes, taught_sounds_read_from_text,

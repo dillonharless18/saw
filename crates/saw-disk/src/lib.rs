@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use saw_core::storage::{
-    CHAT_FILE, CHAT_FILE_LIMIT, ChatEntry, ChatSummary, FileLimit, LyricsCard, PROJECT_FILE, PROJECT_FILE_LIMIT, SavedChat, StorageError, audio_files_named,
+    CHAT_FILE, CHAT_FILE_LIMIT, SAFETY_COPY_FILE, SAFETY_COPY_FILE_LIMIT, SAFETY_COPY_FOLDER, SafetyCopy, safety_copy_from_saved_bytes, ChatEntry, ChatSummary, FileLimit, LyricsCard, PROJECT_FILE, PROJECT_FILE_LIMIT, SavedChat, StorageError, audio_files_named,
     TAUGHT_SOUNDS_FILE, TAUGHT_SOUNDS_FILE_LIMIT, TaughtSoundsRead, chat_from_saved_bytes, chat_text_to_save, OpenedFile, opened_from_saved_bytes,
     project_text_to_save, taught_sounds_read_from_bytes, taught_sounds_text_to_keep,
 };
@@ -331,6 +331,54 @@ fn read_if_there(folder: &Path, file_name: &str, limit: &FileLimit) -> Result<Op
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
         Err(e) => Err(not_read(e)),
     }
+}
+
+const KEEPING_SAFE: Writing = Writing {
+    a_folder: "a folder",
+    place_words: "the folder SAW keeps its safety copy in",
+    retry_words: "edit again",
+};
+
+pub fn safety_copy_folder(place: &Path) -> PathBuf {
+    place.join(SAFETY_COPY_FOLDER)
+}
+
+pub fn keep_safety_copy(place: &Path, text: &str) -> Result<(), StorageError> {
+    if !place.is_dir() {
+        return Err(StorageError::NotWritten(format!("{} is no longer there", place.display())));
+    }
+    write_into_folder(&safety_copy_folder(place), SAFETY_COPY_FILE, &KEEPING_SAFE, |unfinished| write_and_flush_to_disk(unfinished, text.as_bytes()))
+}
+
+pub fn safety_copy_written(place: &Path) -> Option<SystemTime> {
+    written_at(&safety_copy_folder(place).join(SAFETY_COPY_FILE))
+}
+
+pub fn project_written(folder: &Path) -> Option<SystemTime> {
+    written_at(&folder.join(PROJECT_FILE))
+}
+
+fn written_at(file: &Path) -> Option<SystemTime> {
+    fs::metadata(file).ok().filter(fs::Metadata::is_file).and_then(|found| found.modified().ok())
+}
+
+pub fn open_safety_copy(place: &Path) -> Result<SafetyCopy, StorageError> {
+    let folder = safety_copy_folder(place);
+    let bytes = read_whole(&folder, SAFETY_COPY_FILE, &SAFETY_COPY_FILE_LIMIT).map_err(not_read)?;
+    safety_copy_from_saved_bytes(bytes, last_written(&folder.join(SAFETY_COPY_FILE)))
+}
+
+pub fn forget_safety_copy(place: &Path) -> std::io::Result<()> {
+    let folder = safety_copy_folder(place);
+    clear_away(&folder.join(SAFETY_COPY_FILE))?;
+    match fs::remove_dir(&folder) {
+        Err(e) if e.kind() != ErrorKind::NotFound && !is_a_folder_with_more_in_it(&folder) => Err(e),
+        _ => Ok(()),
+    }
+}
+
+fn is_a_folder_with_more_in_it(folder: &Path) -> bool {
+    fs::read_dir(folder).is_ok_and(|mut inside| inside.next().is_some())
 }
 
 const KEEPING: Writing = Writing {

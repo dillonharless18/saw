@@ -251,6 +251,12 @@ _Avoid_: the built-in reverb (any strip's reverb could be called that), the shar
 A strip's feed to a bus, taken after its fader: a track or a bus keeps a list of them, each to a different bus with an amount from 0 to 100, and a send that would reach back to its own bus is refused. A track on a muted bus sends nothing until the bus is unmuted; the bus's fader leaves its sends as they are. The code calls it `Send`.
 _Avoid_: aux, wet amount
 
+### Saving
+
+**Safety copy**:
+A copy of a song's music and its conversation together, written a few seconds after you stop changing an unsaved song, so a crash, force quit or power cut loses no more than that (ADR 79). It is never the song itself: Save still means "keep this". A saved song's is inside its `.saw` folder, in `Autosave/`, which an open ignores; a never-saved song's is in SAW's own folder. Save, Don't Save and a quit with nothing unsaved remove it. Opening a song whose safety copy is newer than its saved file asks **Use the autosaved version?**: Use It opens the copy, marked unsaved; Don't Use opens the saved song and removes the copy. A never-saved song's is offered at launch. The code calls it `SafetyCopy`, and bringing one back `brought_back`.
+_Avoid_: Autosave file, backup (a saved older version), recovery file
+
 ### Export
 
 **Stem**:

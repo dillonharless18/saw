@@ -81,6 +81,7 @@ pub(crate) fn app_state_on(mut handle: EngineHandle, keyboard: FakeKeyboard, ses
         opened: Arc::default(),
         outside_apps: Mutex::new(None),
         reopen_forgone: AtomicBool::default(),
+        safety_copies: Default::default(),
         voice: Mutex::new(Voice::from(Box::new(NoMic))),
         keeping_taught_sounds: Mutex::default(),
         takes: Mutex::default(),

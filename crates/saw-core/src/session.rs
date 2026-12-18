@@ -1715,6 +1715,14 @@ impl Session {
         }
     }
 
+    pub fn brought_back(project: Project) -> Self {
+        Self { changes_outside_undo: 1, ..Self::new(project) }
+    }
+
+    pub fn change_point(&self) -> SavePoint {
+        self.point_as_it_stands()
+    }
+
     pub fn act_at(&mut self, at: SystemTime) {
         self.acting_at = at;
     }

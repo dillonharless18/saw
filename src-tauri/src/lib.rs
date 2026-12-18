@@ -112,6 +112,7 @@ mod tools;
 mod view;
 mod waveforms;
 mod what_helpers_share;
+mod safety_copy;
 mod where_saved;
 mod while_recording;
 #[cfg(target_os = "macos")]
@@ -127,6 +128,7 @@ struct AppState {
     opened: Arc<AtomicU64>,
     outside_apps: Mutex<Option<saw_channel::Listening>>,
     reopen_forgone: AtomicBool,
+    safety_copies: safety_copy::SafetyCopies,
     voice: Mutex<humming::Voice>,
     keeping_taught_sounds: Mutex<()>,
     takes: Mutex<takes::Takes>,
@@ -246,7 +248,7 @@ fn new_project(state: tauri::State<'_, AppState>, time_signature: TimeSignatureD
 
 fn made_new(state: &AppState, project: Project) -> Result<ProjectView, String> {
     let project = layouts::with_the_layout_of(&*session_taken_now(&state.session)?, project);
-    replace_session(state, Session::new(project), None, AudioPool::new(state.sample_rate))
+    safety_copy::leaving(state, || replace_session(state, Session::new(project), None, AudioPool::new(state.sample_rate)))
 }
 
 #[tauri::command]
@@ -790,6 +792,7 @@ pub fn run() {
         opened: Arc::default(),
         outside_apps: Mutex::new(None),
         reopen_forgone: AtomicBool::default(),
+        safety_copies: safety_copy::SafetyCopies::default(),
         voice: Mutex::new(humming::Voice::from(Box::new(DefaultMic::default()))),
         keeping_taught_sounds: Mutex::default(),
         takes: Mutex::default(),
@@ -831,6 +834,7 @@ pub fn run() {
             plugin_tracks::spawn_plugin_key_watcher(app.handle().clone());
             plugin_tracks::start_scan(app.handle());
             outside_apps::start_as_kept(app.handle());
+            safety_copy::start_as_kept(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -979,8 +983,9 @@ pub fn run() {
             get_api_key,
             set_api_key
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(safety_copy::on_run_event);
 }
 
 #[cfg(test)]

@@ -409,7 +409,9 @@ export interface NamedProject {
   name: string;
 }
 
-export interface OpenedProject extends NamedProject {
+export interface OpenedProject {
+  project: ProjectView;
+  name: string | null;
   notice: string | null;
 }
 

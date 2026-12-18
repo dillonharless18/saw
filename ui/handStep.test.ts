@@ -151,6 +151,91 @@ describe("a hand step with a proposal open asks first, when the core says it wou
   });
 });
 
+function userWhoDiscardsWhile(openProposals: (number | null)[]) {
+  const asked: (number | null)[] = [];
+  let open = openProposals[0];
+  const ask: AskFirst = {
+    askingIsOn: () => true,
+    openProposal: () => open,
+    toDiscard: async () => {
+      asked.push(open);
+      open = openProposals[asked.length] ?? open;
+      return true;
+    },
+  };
+  return { ask, asked };
+}
+
+describe("a proposal that changes while the user is asked is not the one their answer discards", () => {
+  it("asks again about the new proposal when Claude replaces it while the prompt is up, and sends the step on that answer", async () => {
+    const bridge = createFakeBridge(twoTracks);
+    const { ask, asked } = userWhoDiscardsWhile([1, 2]);
+
+    await askingFirst(bridge, ask)(commandStep(addNote));
+
+    expect(asked).toEqual([1, 2]);
+    expect(bridge.wouldSetAsideCalls).toEqual([commandStep(addNote), commandStep(addNote)]);
+    expect(bridge.commands).toEqual([addNote]);
+  });
+
+  it("sends nothing on the first answer about a proposal that was replaced", async () => {
+    const bridge = createFakeBridge(twoTracks);
+    let commandsWhenAskedAgain: EditCommand[] | undefined;
+    let open: number | null = 1;
+    const ask: AskFirst = {
+      askingIsOn: () => true,
+      openProposal: () => open,
+      toDiscard: async () => {
+        if (open === 2) {
+          commandsWhenAskedAgain = [...bridge.commands];
+          return false;
+        }
+        open = 2;
+        return true;
+      },
+    };
+
+    await expect(askingFirst(bridge, ask)(commandStep(addNote))).rejects.toBe(KEPT_THE_PROPOSAL);
+
+    expect(commandsWhenAskedAgain).toEqual([]);
+    expect(bridge.commands).toEqual([]);
+  });
+
+  it("sends the step without asking again when the proposal closed while the prompt was up", async () => {
+    const bridge = createFakeBridge(twoTracks);
+    const { ask, asked } = userWhoDiscardsWhile([1, null]);
+
+    await askingFirst(bridge, ask)(commandStep(addNote));
+
+    expect(asked).toEqual([1]);
+    expect(bridge.wouldSetAsideCalls).toEqual([commandStep(addNote)]);
+    expect(bridge.commands).toEqual([addNote]);
+  });
+
+  it("asks the core again about a proposal that changed while the core was being asked", async () => {
+    const bridge = createFakeBridge(twoTracks);
+    let open: number | null = 1;
+    bridge.respondWouldSetAside = () => {
+      open = 2;
+      return true;
+    };
+    const asked: (number | null)[] = [];
+    const ask: AskFirst = {
+      askingIsOn: () => true,
+      openProposal: () => open,
+      toDiscard: async () => {
+        asked.push(open);
+        return true;
+      },
+    };
+
+    await askingFirst(bridge, ask)(commandStep(addNote));
+
+    expect(asked).toEqual([2, 2]);
+    expect(bridge.commands).toEqual([addNote]);
+  });
+});
+
 const pageSources = import.meta.glob<string>(
   ["./**/*.{ts,tsx}", "!./**/*.test.{ts,tsx}", "!./testing/**", "!./node_modules/**"],
   { query: "?raw", import: "default", eager: true },

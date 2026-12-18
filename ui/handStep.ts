@@ -41,7 +41,11 @@ const wouldSetItAside = async (bridge: Bridge, step: HandStep, ask: AskFirst) =>
 export const askingFirst =
   (bridge: Bridge, ask: AskFirst) =>
   async (step: HandStep): Promise<EditResult> => {
-    if ((await wouldSetItAside(bridge, step, ask)) && !(await ask.toDiscard())) throw KEPT_THE_PROPOSAL;
+    const askedAbout = ask.openProposal();
+    if (await wouldSetItAside(bridge, step, ask)) {
+      if (!(await ask.toDiscard())) throw KEPT_THE_PROPOSAL;
+      if (ask.openProposal() !== askedAbout) return askingFirst(bridge, ask)(step);
+    }
     return sendHandStep(bridge, step);
   };
 

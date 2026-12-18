@@ -3,6 +3,9 @@ import type { ToolCall } from "../model/provider";
 import { NO_LENS_WORD, type ChatToolName } from "../model/tools";
 import { lensNamed } from "../model/lenses";
 import { everyListedOperation } from "../model/toolRequests";
+import { schemaOf } from "../model/galant/schemata";
+
+const schemaNamed = (id: unknown) => (typeof id === "string" ? schemaOf(id)?.name : undefined) ?? "schema";
 
 type ToolInput = Record<string, unknown>;
 
@@ -195,6 +198,8 @@ const ACTIVITY: Record<ChatToolName, Describe> = {
   rewrite_chords: (input) => step(REWRITING, `the chords on ${input.track}`),
   chart_in_numbers: (input) => step(READING, `the chords on ${input.track} as numbers`),
   write_from_numbers: (input) => step(WRITING, `chords from numbers on ${input.track}`),
+  find_schemata: (input) => step(LOOKING, `for galant schemata on ${input.melody_track === input.bass_track ? input.melody_track : `${input.melody_track} over ${input.bass_track}`}`),
+  insert_schema: (input) => step(WRITING, `${withArticle(schemaNamed(input.schema))} on ${input.melody_track === input.bass_track ? input.melody_track : `${input.melody_track} and ${input.bass_track}`}`),
   check_mix: (input) => step(CHECKING, input.start_bar === 0 ? "the mix" : `the mix, ${barRange(input)}`),
   set_lens: (input) => (input.lens === NO_LENS_WORD ? step(REMOVING, "the project's lens") : step(SETTING, `the project's lens to ${lensNamed(String(input.lens))}`)),
 };

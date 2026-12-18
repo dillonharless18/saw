@@ -1,0 +1,129 @@
+import { describe, expect, it } from "vitest";
+import type { NoteView, ProjectView } from "../../bridge";
+import { emptyProject, track } from "../../testing/fakeBridge";
+import { WHOLE_TRACK } from "../barRange";
+import { requested } from "../toolRequests";
+import { findAsked, insertAsked, rangeOfTrack, schemaWritten, schemataFound, schemataLeftOut, type InsertAsked } from "./run";
+
+const BEAT = emptyProject.ticksPerBeat;
+const BAR = emptyProject.ticksPerBar;
+const SONG_BARS = 16;
+const IN_C = { root: 0, scale: "major", pitchClasses: [0, 2, 4, 5, 7, 9, 11] } as ProjectView["key"];
+
+let nextId = 1;
+const line = (trackId: number, pitches: readonly number[], fromTick = 0, length = BEAT): NoteView[] =>
+  pitches.map((pitch, at) => ({ clipId: trackId, noteId: nextId++, trackId, pitch, startTick: fromTick + at * length, durationTicks: length, velocity: 100, lyric: "" }));
+
+const project = (notes: readonly NoteView[], more: Partial<ProjectView> = {}): ProjectView => ({
+  ...emptyProject,
+  key: IN_C,
+  tracks: [track(1, "Lead"), track(2, "Bass"), track(3, "Piano")],
+  trackId: 1,
+  lengthBars: SONG_BARS,
+  lengthTicks: SONG_BARS * BAR,
+  notes: [...notes],
+  ...more,
+});
+
+const prinnerInEb = [...line(1, [72, 70, 68, 67], BAR, BAR), ...line(2, [44, 43, 41, 39], BAR, BAR)];
+
+const look = (notes: readonly NoteView[], more: Partial<ProjectView> = {}) =>
+  requested(schemataFound(project(notes, more), { melodyTrack: "Lead", bassTrack: "Bass", startBar: WHOLE_TRACK, endBar: WHOLE_TRACK }));
+
+const insert = (more: Partial<InsertAsked> = {}, notes: readonly NoteView[] = [], projectMore: Partial<ProjectView> = {}) =>
+  schemaWritten(project(notes, projectMore), { schema: "prinner", key: "", melodyTrack: "Lead", bassTrack: "Bass", startBar: 2, bars: 2, style: "held", ...more });
+
+describe("find_schemata and insert_schema's input", () => {
+  it("takes a melody and a bass track and bars", () => {
+    expect(findAsked({ melody_track: "Lead", bass_track: "Bass", start_bar: 0, end_bar: 0 })).toEqual({ request: { melodyTrack: "Lead", bassTrack: "Bass", startBar: 0, endBar: 0 } });
+    expect(findAsked({ melody_track: "", bass_track: "Bass", start_bar: 0, end_bar: 0 })).toEqual({ refusal: expect.stringContaining("melody_track") });
+  });
+
+  it("takes a schema, key, tracks, bars and style, and refuses what it doesn't know", () => {
+    const asked = { schema: "monte", key: "Bb", melody_track: "Lead", bass_track: "Bass", start_bar: 3, bars: 4, style: "beats" };
+    expect(insertAsked(asked)).toEqual({ request: { schema: "monte", key: "Bb", melodyTrack: "Lead", bassTrack: "Bass", startBar: 3, bars: 4, style: "beats" } });
+    expect(insertAsked({ ...asked, schema: "ponte" })).toEqual({ refusal: expect.stringContaining("schema must be one of: do_re_mi, romanesca") });
+    expect(insertAsked({ ...asked, style: "swung" })).toEqual({ refusal: expect.stringContaining("style must be") });
+    expect(insertAsked({ ...asked, bars: 0 })).toEqual({ refusal: expect.stringContaining("bars must be") });
+  });
+});
+
+describe("finding schemata in a project", () => {
+  it("finds a Prinner in another key than the project's, tells it with its notes and harmony, and marks its notes on both tracks", () => {
+    const { told, trackIds, findings } = look(prinnerInEb);
+    expect(told).toBe(
+      [
+        "Looked for galant schemata on Lead over Bass, bars 1 to 16, in every key: 1 found.",
+        "bar 2 beat 1 to bar 5 beat 1: Prinner in Eb, melody C5 A#4 G#4 G4 over bass G#2 G2 F2 D#2 (6 5 4 3 over 4 3 2 1; typical harmony IV, I6, viio6, I)",
+        "What a Prinner is: an answer to an opening: melody and bass step down together in tenths to the tonic.",
+      ].join("\n"),
+    );
+    expect(trackIds).toEqual([1, 2]);
+    expect(findings.map(({ trackId, notes, bar, about }) => [trackId, notes.length, bar, about])).toEqual([
+      [1, 4, 2, "Prinner in Eb"],
+      [2, 4, 2, "Prinner in Eb"],
+    ]);
+  });
+
+  it("says when none is found, and which it looked for", () => {
+    expect(look(line(1, [60, 62])).told).toContain("none found. Looked for: Do-Re-Mi, Romanesca, Meyer, Prinner, Monte, Fonte and Quiescenza.");
+  });
+
+  it("looks for none under a lens that leaves them out, and says so", () => {
+    const { told, findings } = look(prinnerInEb, { lens: "rock" });
+    expect(told).toBe("The Rock lens leaves the galant schemata out, so they are not offered; they are offered under the Classical or Pop lens, or with no lens.");
+    expect(findings).toEqual([]);
+    expect(look(prinnerInEb, { lens: "classical" }).findings).toHaveLength(2);
+    expect(look(prinnerInEb, { lens: "pop" }).findings).toHaveLength(2);
+  });
+
+  it("offers schemata under Classical, Pop or no lens only", () => {
+    expect([null, "classical", "pop", "jazz", "rock", "country", "electronic"].map((lens) => schemataLeftOut(lens) === null)).toEqual([true, true, true, false, false, false, false]);
+  });
+});
+
+describe("inserting a schema", () => {
+  it("proposes the melody and the bass on their tracks, in the project's key, replacing those bars", () => {
+    const { writes, told } = requested(insert());
+    expect(writes.map(({ track, startBar, endBar, summary }) => [track, startBar, endBar, summary])).toEqual([
+      ["Lead", 2, 3, "A Prinner in C: melody A4 G4 F4 E4"],
+      ["Bass", 2, 3, "A Prinner in C: bass F3 E3 D3 C3"],
+    ]);
+    expect(writes[0].notes.split("\n")).toEqual(["2.1.000 A4 1/2 v80", "2.3.000 G4 1/2 v80", "3.1.000 F4 1/2 v80", "3.3.000 E4 1/2 v80"]);
+    expect(told).toBe(
+      "Proposed a Prinner in C on Lead over Bass, bars 2 to 3 (held): melody A4 G4 F4 E4 over bass F3 E3 D3 C3; typical harmony IV, I6, viio6, I. The notes already on those tracks in those bars are replaced.",
+    );
+  });
+
+  it("keeps the notes in key and in the range of the notes already on each track", () => {
+    const lead = line(1, [74, 86], 8 * BAR);
+    const bass = line(2, [31, 43], 8 * BAR);
+    const { writes } = requested(insert({ key: "D", style: "eighths" }, [...lead, ...bass]));
+    const pitchesOf = (notes: string) => notes.split("\n").map((each) => each.split(" ")[1]);
+    expect(pitchesOf(writes[0].notes)).toEqual(["B5", "A5", "G5", "F#5"]);
+    expect(new Set(pitchesOf(writes[1].notes))).toEqual(new Set(["G2", "F#2", "E2", "D2"]));
+  });
+
+  it("writes both lines on one track when melody and bass name it", () => {
+    const { writes } = requested(insert({ melodyTrack: "Piano", bassTrack: "Piano" }));
+    expect(writes).toHaveLength(1);
+    expect(writes[0].summary).toBe("A Prinner in C: melody A5 G5 F5 E5 over bass F2 E2 D2 C2");
+  });
+
+  it("refuses under a lens that leaves schemata out, a sequence in a minor key, too few beats, and bars past the end", () => {
+    expect(insert({}, [], { lens: "jazz" })).toEqual({ refusal: expect.stringContaining("The Jazz lens leaves the galant schemata out") });
+    expect(insert({ schema: "fonte", key: "Am" })).toEqual({ refusal: expect.stringContaining("the Fonte is written in major keys only") });
+    expect(insert({ bars: 1 }, [], { timeSignature: { numerator: 3, denominator: 4 }, ticksPerBar: 3 * BEAT })).toEqual({ refusal: expect.stringContaining("has 4 stages, more than the 3 beats") });
+    expect(insert({ startBar: SONG_BARS })).toEqual({ refusal: expect.stringContaining("past the song's end") });
+  });
+
+  it("widens a track's range to an octave when its notes are closer together", () => {
+    expect(rangeOfTrack(project(line(1, [64, 67])), track(1, "Lead"), { lowest: 0, highest: 127 })).toEqual({ lowest: 60, highest: 72 });
+    expect(rangeOfTrack(project([]), track(1, "Lead"), { lowest: 60, highest: 84 })).toEqual({ lowest: 60, highest: 84 });
+  });
+
+  it("writes a Prinner in a minor key with the key's own sixth and third", () => {
+    const { writes } = requested(insert({ key: "Am" }));
+    expect(writes.map(({ summary }) => summary)).toEqual(["A Prinner in Am: melody F5 E5 D5 C5", "A Prinner in Am: bass D3 C3 B2 A2"]);
+  });
+});

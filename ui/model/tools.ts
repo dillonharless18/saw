@@ -19,6 +19,9 @@ import { RULE_SET_CHOICES, voiceLeadingAsked, type VoiceLeadingAsked } from "./c
 import { MIX_TARGETS, mixCheckAsked } from "./mixCheck";
 import { LANGUAGES } from "./wordStress/port";
 import { chartAsked, fromNumbersAsked, numbersTold, numbersWrite } from "./voicing/nashvilleRun";
+import { STYLES as SCHEMA_STYLES } from "./galant/realise";
+import { findAsked, insertAsked, schemaWritten, type FindAsked } from "./galant/run";
+import { SCHEMA_IDS, SCHEMATA } from "./galant/schemata";
 import { METHODS, rewriteAsked, rewrittenWrite } from "./voicing/rewriteChordsRun";
 import { barsAsked, STYLES, substitutionsTold, voiceChordsAsked, voicedWrite } from "./voicing/voiceChordsRun";
 import { INSTRUMENTS } from "./voicing/voicings";
@@ -1733,6 +1736,85 @@ export function checkVoiceLeadingTool(check: CheckVoiceLeading): Tool {
   };
 }
 
+export type FindSchemata = (asked: FindAsked) => Promise<string>;
+
+const SCHEMATA_LISTED = SCHEMATA.map(({ id, stages }) => `${id} ${stages.map((stage) => stage.melody).join(" ")} over ${stages.map((stage) => stage.bass).join(" ")}`).join(", ");
+
+const SCHEMATA_OFFERED =
+  "Schemata are offered only under the Classical or Pop lens, or with no lens; under another the tool does nothing: tell " +
+  "the user, and change the lens only if asked.";
+
+export function findSchemataTool(find: FindSchemata): Tool {
+  return {
+    spec: {
+      name: "find_schemata",
+      strict: false,
+      description:
+        "Find galant schemata (stock phrase patterns, a melody over a bass in scale degrees) in a melody track over a bass " +
+        "track, or one track's top and bottom notes, in any key and rhythm. The result gives each by bars, key, notes and " +
+        "typical harmony; the piano roll marks its notes. It changes nothing. " + SCHEMATA_OFFERED + " Name the method " +
+        "only when the user asks why.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          melody_track: { type: "string", description: "The melody's track, named exactly as listed." },
+          bass_track: { type: "string", description: "The bass's track, or the melody's again for one track." },
+          start_bar: { type: "integer", description: "First bar, counted from 1, or 0 with end_bar 0 for the whole song." },
+          end_bar: { type: "integer", description: "Last bar, inclusive, or 0 with start_bar 0 for the whole song." },
+        },
+        required: ["melody_track", "bass_track", "start_bar", "end_bar"],
+        additionalProperties: false,
+      },
+    },
+    async run(input) {
+      return fromCore(find(requested(findAsked(input))));
+    },
+  };
+}
+
+export function insertSchemaTool(
+  bridge: Pick<Bridge, "writeNotes">,
+  projectNow: ProjectNow,
+  onProposed: (project: ProjectView) => void,
+  proposals: Proposals = NO_PROPOSALS,
+): Tool {
+  return {
+    spec: {
+      name: "insert_schema",
+      strict: false,
+      description:
+        "Propose a galant schema as a melody over a bass, in key, each line in the range of the notes already on its track; " +
+        "the stages share the bars evenly. Melody over bass in degrees: " + SCHEMATA_LISTED + ". Monte, Fonte and " +
+        "Quiescenza are for major keys. The tracks' notes in those bars are replaced. Like write_notes it opens a proposal " +
+        "the user hears and accepts or rejects, joined to any proposal you made while answering this message. " + SCHEMATA_OFFERED,
+      inputSchema: {
+        type: "object",
+        properties: {
+          schema: { type: "string", enum: [...SCHEMA_IDS], description: "The schema." },
+          key: { type: "string", description: 'The key, such as C, Bb or F#m; "" for the project\'s key.' },
+          melody_track: { type: "string", description: "The track for the melody, named exactly as listed." },
+          bass_track: { type: "string", description: "The track for the bass, or the melody's again for one track." },
+          start_bar: { type: "integer", description: "The bar it starts on, counted from 1." },
+          bars: { type: "integer", description: "How many bars it takes." },
+          style: { type: "string", enum: [...SCHEMA_STYLES], description: "held: a note a stage; beats or eighths: the bass repeats on each." },
+        },
+        required: ["schema", "key", "melody_track", "bass_track", "start_bar", "bars", "style"],
+        additionalProperties: false,
+      },
+    },
+    async run(input) {
+      const { writes, told } = requested(schemaWritten(projectFrom(projectNow), requested(insertAsked(input))));
+      const summaries: string[] = [];
+      for (const write of writes) {
+        const result = await fromCore(bridge.writeNotes({ ...write, into: joinedProposal(proposals, false) }));
+        onProposed(result.project);
+        summaries.push(result.summary);
+      }
+      return [...summaries, told].join("\n");
+    },
+  };
+}
+
 export function checkMixTool(bridge: Pick<Bridge, "checkMix">): Tool {
   return {
     spec: {
@@ -2089,13 +2171,14 @@ export interface ToolWiring {
   onExported: (exported: TrackExported) => void;
   checkLyricStress: CheckLyricStress;
   checkVoiceLeading: CheckVoiceLeading;
+  findSchemata: FindSchemata;
   projectNow: ProjectNow;
   onLensSet: (project: ProjectView) => void;
 }
 
-export type FromTheApp = Pick<ToolWiring, "pickAudio" | "exportTrack" | "checkLyricStress" | "checkVoiceLeading" | "projectNow">;
+export type FromTheApp = Pick<ToolWiring, "pickAudio" | "exportTrack" | "checkLyricStress" | "checkVoiceLeading" | "findSchemata" | "projectNow">;
 
-export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user" | "update_checklist" | "look_at_window" | "remember" | "export_track" | "restart_plugin" | "check_lyric_stress" | "check_voice_leading" | "voice_chords" | "suggest_substitutions" | "rewrite_chords" | "check_mix" | "chart_in_numbers" | "write_from_numbers" | "set_lens";
+export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user" | "update_checklist" | "look_at_window" | "remember" | "export_track" | "restart_plugin" | "check_lyric_stress" | "check_voice_leading" | "voice_chords" | "suggest_substitutions" | "rewrite_chords" | "check_mix" | "chart_in_numbers" | "write_from_numbers" | "find_schemata" | "insert_schema" | "set_lens";
 
 export function claudeTools({
   bridge,
@@ -2122,6 +2205,7 @@ export function claudeTools({
   onExported,
   checkLyricStress,
   checkVoiceLeading,
+  findSchemata,
   projectNow,
   onLensSet,
 }: ToolWiring): Tool[] {
@@ -2153,6 +2237,8 @@ export function claudeTools({
     rewriteChordsTool(bridge, projectNow, onProposed, proposals),
     chartInNumbersTool(projectNow),
     writeFromNumbersTool(bridge, projectNow, onProposed, proposals),
+    findSchemataTool(findSchemata),
+    insertSchemaTool(bridge, projectNow, onProposed, proposals),
     checkMixTool(bridge),
     setLensTool(bridge, onLensSet),
     setAsideProposalsTool(bridge, onBroughtBack),

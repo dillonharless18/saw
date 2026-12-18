@@ -5,7 +5,8 @@ import { LYRIC_STRESS } from "../model/lyricStress";
 import { checkLyricStress as lyricStressChecked } from "../model/lyricStressRun";
 import { VOICE_LEADING, voiceLeadingChecked } from "../model/counterpoint/checkRun";
 import { requested } from "../model/toolRequests";
-import type { CheckLyricStress, CheckVoiceLeading } from "../model/tools";
+import type { CheckLyricStress, CheckVoiceLeading, FindSchemata } from "../model/tools";
+import { GALANT_SCHEMATA, schemataFound } from "../model/galant/run";
 import { WORD_STRESS } from "../model/wordStress/chain";
 
 export const withFindingsFor = (kept: readonly Finding[], checker: string, trackIds: readonly TrackId[], found: readonly Finding[]): Finding[] => [
@@ -46,6 +47,14 @@ export function useChecks(whole: ProjectView | null, shown: ProjectView | null) 
     },
     [found],
   );
+  const findSchemata: FindSchemata = useCallback(
+    async (asked) => {
+      const checked = requested(schemataFound(projectOpen(wholeNow.current), asked));
+      found(GALANT_SCHEMATA, checked.trackIds, checked.findings);
+      return checked.told;
+    },
+    [found],
+  );
   const marked = useMemo(() => (shown ? markedNotes(findings, shown.trackId, shown.notes) : NO_MARKS), [findings, shown]);
-  return { checkLyricStress, checkVoiceLeading, marked };
+  return { checkLyricStress, checkVoiceLeading, findSchemata, marked };
 }

@@ -1709,6 +1709,7 @@ describe("every tool the model is offered", () => {
     onExported: () => {},
     checkLyricStress: async () => "",
     checkVoiceLeading: async () => "",
+    findSchemata: async () => "",
     projectNow: () => null,
     onLensSet: () => {},
   });

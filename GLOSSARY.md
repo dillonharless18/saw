@@ -291,6 +291,10 @@ _Avoid_: align, auto-lyric
 Ted Greene's sorting of a four-note chord of four different notes by how its notes are spread, V-1 (close position) to V-14 (ADR 76). Claude's `voice_chords` gives each voicing's group, and its `style` can ask for one. A triad, with its root doubled, has none. The code calls it `VoicingGroup`.
 _Avoid_: drop voicing (drop-2 is one way to reach V-2), density
 
+**Galant schema**:
+A stock phrase pattern of the galant style, as Robert Gjerdingen names them: a melody over a bass, each a short line of scale degrees, such as the Prinner (6 5 4 3 over 4 3 2 1). Claude's `find_schemata` finds them on tracks in any key and rhythm, and `insert_schema` proposes one as notes (ADR 79). Offered only under a lens they fit. The code calls it `Schema`; each step of the pattern is a `Stage`.
+_Avoid_: galant pattern, formula
+
 **Preference**:
 One short fact about the user's taste that Claude remembers across projects, at most 200 characters, with the day it was added ("Likes swung drums"). Preferences are kept only while **Remember My Preferences** is on in Settings → Claude, which lists them to edit or delete; they live in `preferences.json` in SAW's own folder, never in a project, and with the switch on each message sends them to Claude (ADR 66). Claude proposes one with its `remember` tool (whose field is `fact`) as a **remember card**, a "Remember this?" card in the chat kept only if the user presses Accept. The code calls one a `Preference`.
 _Avoid_: memory, fact (except the tool's field), Preferences (for the Settings window)

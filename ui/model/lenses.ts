@@ -33,7 +33,7 @@ export const LENSES: readonly Lens[] = [
   {
     id: "classical",
     name: "Classical",
-    leansOn: ["voice_chords", "check_voice_leading"],
+    leansOn: ["voice_chords", "check_voice_leading", "find_schemata", "insert_schema"],
     card:
       "Write as common-practice harmony does, in four parts (soprano, alto, tenor, bass), each in its own range, with " +
       "no more than an octave between neighbouring upper voices. Avoid parallel fifths and octaves between any two " +

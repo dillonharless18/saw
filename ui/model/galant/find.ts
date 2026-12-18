@@ -1,0 +1,89 @@
+import { pitchClassOf } from "../voicing/pitches";
+import type { Key } from "../voicing/rewrites";
+import { heardAs } from "./degrees";
+import { keysFor, type Schema, type Stage } from "./schemata";
+
+export interface Sounding {
+  pitch: number;
+  startTick: number;
+  durationTicks: number;
+}
+
+export interface Moment<Note extends Sounding> {
+  tick: number;
+  top: Note | null;
+  low: Note | null;
+}
+
+export interface Found<Note extends Sounding> {
+  schema: Schema;
+  key: Key;
+  stages: Moment<Note>[];
+}
+
+export interface Lines<Note extends Sounding> {
+  melody: readonly Note[];
+  bass: readonly Note[];
+  fromTick: number;
+  toTick: number;
+}
+
+const soundsAt = (tick: number) => (note: Sounding) => note.startTick <= tick && tick < note.startTick + note.durationTicks;
+
+const extremeAt = <Note extends Sounding>(notes: readonly Note[], tick: number, higher: (one: Note, other: Note) => boolean) =>
+  notes.filter(soundsAt(tick)).reduce<Note | null>((kept, note) => (kept === null || higher(note, kept) ? note : kept), null);
+
+export function momentsOf<Note extends Sounding>({ melody, bass, fromTick, toTick }: Lines<Note>): Moment<Note>[] {
+  const starts = [...melody, ...bass].flatMap((note) => [Math.max(note.startTick, fromTick), note.startTick + note.durationTicks]).filter((tick) => tick < toTick);
+  const moments: Moment<Note>[] = [];
+  for (const tick of [...new Set(starts)].sort((one, other) => one - other)) {
+    const top = extremeAt(melody, tick, (one, other) => one.pitch > other.pitch);
+    const low = extremeAt(bass, tick, (one, other) => one.pitch < other.pitch);
+    const last = moments.at(-1);
+    if (!last || last.top !== top || last.low !== low) moments.push({ tick, top, low });
+  }
+  return moments;
+}
+
+const holds = (note: Sounding | null, key: Key, degree: string) => note !== null && heardAs(key, degree).includes(pitchClassOf(note.pitch));
+
+const reaches = <Note extends Sounding>(moment: Moment<Note>, key: Key, stage: Stage) => holds(moment.top, key, stage.melody) && holds(moment.low, key, stage.bass);
+
+const bassAllowedBetween = <Note extends Sounding>(moment: Moment<Note>, key: Key, from: Stage, to: Stage) =>
+  moment.low === null || holds(moment.low, key, from.bass) || holds(moment.low, key, to.bass);
+
+function nextStageAt<Note extends Sounding>(moments: readonly Moment<Note>[], after: number, key: Key, from: Stage, to: Stage, mostApart: number): number | null {
+  const fromTick = moments[after].tick;
+  for (let at = after + 1; at < moments.length && moments[at].tick - fromTick <= mostApart; at += 1) {
+    if (reaches(moments[at], key, to)) return at;
+    if (!bassAllowedBetween(moments[at], key, from, to)) return null;
+  }
+  return null;
+}
+
+function stagesFrom<Note extends Sounding>(moments: readonly Moment<Note>[], start: number, schema: Schema, key: Key, mostApart: number): number[] | null {
+  if (!reaches(moments[start], key, schema.stages[0])) return null;
+  const at = [start];
+  for (let stage = 1; stage < schema.stages.length; stage += 1) {
+    const next = nextStageAt(moments, at[at.length - 1], key, schema.stages[stage - 1], schema.stages[stage], mostApart);
+    if (next === null) return null;
+    at.push(next);
+  }
+  return at;
+}
+
+function foundIn<Note extends Sounding>(moments: readonly Moment<Note>[], schema: Schema, key: Key, mostApart: number): Found<Note>[] {
+  const found: Found<Note>[] = [];
+  for (let start = 0; start < moments.length; start += 1) {
+    const at = stagesFrom(moments, start, schema, key, mostApart);
+    if (!at) continue;
+    found.push({ schema, key, stages: at.map((index) => moments[index]) });
+    start = at[at.length - 1];
+  }
+  return found;
+}
+
+export function findSchemata<Note extends Sounding>(lines: Lines<Note>, schemata: readonly Schema[], keys: readonly Key[], mostApart: number): Found<Note>[] {
+  const moments = momentsOf(lines);
+  return keys.flatMap((key) => schemata.filter((schema) => keysFor(schema, [key]).length > 0).flatMap((schema) => foundIn(moments, schema, key, mostApart))).sort((one, other) => one.stages[0].tick - other.stages[0].tick);
+}

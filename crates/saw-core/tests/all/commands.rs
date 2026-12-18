@@ -658,6 +658,16 @@ fn a_saved_clip_of(notes: u64) -> (Project, Vec<NoteRef>) {
     (opened, every)
 }
 
+fn edit_delete_and_put_back(p: &mut Project, history: &mut History, every: &[NoteRef]) {
+    history.apply(p, vec![Command::MoveNotes { notes: every.to_vec(), delta_ticks: 0, delta_pitch: 1 }]).unwrap();
+    history.apply(p, vec![Command::SetVelocities { notes: every.iter().map(|r| (*r, 90)).collect() }]).unwrap();
+    history.apply(p, vec![Command::QuantiseNotes { notes: every.to_vec(), step_ticks: SIXTEENTH }]).unwrap();
+    history.apply(p, vec![Command::DeleteNotes { notes: every.to_vec() }]).unwrap();
+    assert!(summary(p).is_empty());
+    while history.undo(p).unwrap().is_some() {}
+    history.redo(p).unwrap();
+}
+
 #[test]
 fn every_note_of_a_saved_clip_of_many_notes_is_edited_deleted_and_put_back_without_stalling() {
     let (mut p, every) = a_saved_clip_of(50_000);
@@ -665,13 +675,7 @@ fn every_note_of_a_saved_clip_of_many_notes_is_edited_deleted_and_put_back_witho
     let mut history = History::new();
 
     let started = std::time::Instant::now();
-    history.apply(&mut p, vec![Command::MoveNotes { notes: every.clone(), delta_ticks: 0, delta_pitch: 1 }]).unwrap();
-    history.apply(&mut p, vec![Command::SetVelocities { notes: every.iter().map(|r| (*r, 90)).collect() }]).unwrap();
-    history.apply(&mut p, vec![Command::QuantiseNotes { notes: every.clone(), step_ticks: SIXTEENTH }]).unwrap();
-    history.apply(&mut p, vec![Command::DeleteNotes { notes: every.clone() }]).unwrap();
-    assert!(summary(&p).is_empty());
-    while history.undo(&mut p).unwrap().is_some() {}
-    history.redo(&mut p).unwrap();
+    edit_delete_and_put_back(&mut p, &mut history, &every);
     let took = started.elapsed();
 
     history.undo(&mut p).unwrap();

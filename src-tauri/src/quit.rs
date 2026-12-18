@@ -48,10 +48,13 @@ fn conversation_waiting_in(where_saved: &Mutex<WhereSaved>) -> bool {
     where_saved.lock().is_ok_and(|where_saved| where_saved.conversation_waiting())
 }
 
-fn asked_before_quitting(app: &AppHandle) -> bool {
+fn unsaved_work_now(app: &AppHandle) -> bool {
     plugin_windows_settled(app);
-    let unsaved = unsaved_once_the_take_is_kept(&app.state::<AppState>(), waiting_up_to(GIVE_UP_ON_THE_TAKE_AFTER), |handed_over| emit_handed_over(app, handed_over));
-    unsaved && asked_the_page(app)
+    unsaved_once_the_take_is_kept(&app.state::<AppState>(), waiting_up_to(GIVE_UP_ON_THE_TAKE_AFTER), |handed_over| emit_handed_over(app, handed_over))
+}
+
+fn asked_before_quitting(app: &AppHandle) -> bool {
+    unsaved_work_now(app) && asked_the_page(app)
 }
 
 fn asked_the_page(app: &AppHandle) -> bool {

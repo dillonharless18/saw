@@ -2004,8 +2004,13 @@ impl Session {
     pub fn set_aside_now(&self) -> Vec<KeptNow<'_>> {
         self.set_aside
             .iter()
-            .map(|kept| KeptNow { kept, can_bring_back: self.rebuilt(&kept.proposal).map(drop) })
+            .zip(self.whether_each_can_come_back())
+            .map(|(kept, can_bring_back)| KeptNow { kept, can_bring_back })
             .collect()
+    }
+
+    fn whether_each_can_come_back(&self) -> Vec<Result<(), BringBackError>> {
+        self.set_aside.iter().map(|kept| self.rebuilt(&kept.proposal).map(drop)).collect()
     }
 
     pub fn set_aside_in_words(&self, now: SystemTime) -> String {

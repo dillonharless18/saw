@@ -1675,7 +1675,8 @@ export function checkLyricStressTool(check: CheckLyricStress): Tool {
         "against where its note falls in the bar and how long it is held. It flags a weak syllable or word held on a strong " +
         'beat (such as "the" held on beat 1) and a word whose weak syllable the music leans on while its stressed one passes ' +
         'by ("singing" sung sing-ING). The result lists each mismatch by bar, beat and word, then any words SAW could not ' +
-        "judge: words it does not know are listed as unknown, never guessed. The mismatches are also marked on their notes in " +
+        "judge. A word no dictionary knows is looked up once, in a short separate ask to Claude, and kept with the project; " +
+        "a word still not known is listed as unknown, never guessed. The mismatches are also marked on their notes in " +
         "the piano roll when that track is shown. It reads the notes as they are, not an open proposal's. It changes " +
         "nothing in the project. Explain what it finds in plain words; name the songwriting method behind it only when " +
         "the user asks why. To fix a mismatch, propose it, never change it outright: other words with put_words_on_notes, or the " +

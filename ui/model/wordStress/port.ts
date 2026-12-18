@@ -59,3 +59,16 @@ export function askedOneByOne(source: StressSource): StressBatch {
     },
   };
 }
+
+export function thenAskingTheRest(first: StressBatch, rest: StressBatch): StressBatch {
+  return {
+    name: `${first.name}, then ${rest.name}`,
+    async stressesOf(words, language) {
+      const firstAnswers = await first.stressesOf(words, language);
+      const unknown = [...new Set(words)].filter((word) => !isKnown(firstAnswers.get(word)));
+      if (unknown.length === 0) return firstAnswers;
+      const restAnswers = await rest.stressesOf(unknown, language);
+      return new Map([...firstAnswers, ...restAnswers]);
+    },
+  };
+}

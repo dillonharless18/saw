@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chainOf, known, UNKNOWN, wordKey, type StressSource } from "./port";
+import { askedOneByOne, chainOf, known, thenAskingTheRest, UNKNOWN, wordKey, type StressBatch, type StressSource } from "./port";
 
 const sourceKnowing = (name: string, words: Record<string, ReturnType<typeof known>["stresses"]>): StressSource => ({
   name,
@@ -16,6 +16,44 @@ describe("the chain of word stress sources", () => {
   it("reports a word no source knows as unknown", async () => {
     expect(await chainOf([sourceKnowing("dictionary", {})]).stressOf("glorp", "en")).toBe(UNKNOWN);
     expect(await chainOf([]).stressOf("sing", "en")).toBe(UNKNOWN);
+  });
+});
+
+const batchKnowing = (name: string, words: Record<string, ReturnType<typeof known>["stresses"]>) => {
+  const asked: string[][] = [];
+  const batch: StressBatch = {
+    name,
+    async stressesOf(wanted) {
+      asked.push([...wanted]);
+      return new Map(wanted.map((word) => [word, words[word] ? known(name, words[word]) : UNKNOWN]));
+    },
+  };
+  return { asked, batch };
+};
+
+describe("asking the rest of the words of a later source", () => {
+  it("asks the later source once, for only the words the first left unknown", async () => {
+    const first = askedOneByOne(sourceKnowing("dictionary", { the: ["unstressed"], sky: ["primary"] }));
+    const later = batchKnowing("Claude", { gonna: ["primary", "unstressed"] });
+
+    const answers = await thenAskingTheRest(first, later.batch).stressesOf(["the", "gonna", "sky", "zzx", "gonna"], "en");
+
+    expect(later.asked).toEqual([["gonna", "zzx"]]);
+    expect(answers.get("the")).toEqual(known("dictionary", ["unstressed"]));
+    expect(answers.get("gonna")).toEqual(known("Claude", ["primary", "unstressed"]));
+    expect(answers.get("zzx")).toBe(UNKNOWN);
+  });
+
+  it("asks the later source nothing when the first knew every word", async () => {
+    const later = batchKnowing("Claude", {});
+
+    await thenAskingTheRest(askedOneByOne(sourceKnowing("dictionary", { the: ["unstressed"] })), later.batch).stressesOf(["the"], "en");
+
+    expect(later.asked).toEqual([]);
+  });
+
+  it("is named for both, in order", () => {
+    expect(thenAskingTheRest(batchKnowing("dictionary", {}).batch, batchKnowing("Claude", {}).batch).name).toBe("dictionary, then Claude");
   });
 });
 

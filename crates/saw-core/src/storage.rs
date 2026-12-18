@@ -24,6 +24,7 @@ use crate::commands::{clip_lengths, clips_overlap_on, looped_clip_shorter_than_a
 use crate::sound_settings::tweak_kept;
 use crate::saved_set_aside::{KeptFile, items_held, kept_from_files};
 use crate::set_aside::SetAside;
+use crate::word_stresses::WordStresses;
 use crate::{
     Automated, AutomationPoint, Curve, CurveRefusal, Lyric, ReverbLeftBehind, TrackAutomation, is_straight,
     AudioSource, Clip, LensId, ClipContent, ClipId, ClipPlacement, Cycling, GlideTime, Metronome, CountInSwitch, Key, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
@@ -112,6 +113,8 @@ struct ProjectFile {
     record_snap: bool,
     #[serde(default, deserialize_with = "crate::lenient_read::read_or_default", skip_serializing_if = "Option::is_none")]
     lens: Option<LensId>,
+    #[serde(default, deserialize_with = "crate::lenient_read::read_or_default", skip_serializing_if = "WordStresses::is_empty")]
+    word_stresses: WordStresses,
     #[serde(default = "master_at_rest", skip_serializing_if = "master_is_at_rest")]
     master_volume: u8,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -571,6 +574,7 @@ impl Project {
             count_in_off: !self.count_in.is_on(),
             record_snap: self.record_snap,
             lens: self.lens.clone(),
+            word_stresses: self.word_stresses.clone(),
             master_volume: self.master_volume,
             master_volume_curve: points_file(&self.master_volume_curve),
             master_effects: effect_files(&self.master),
@@ -1205,6 +1209,7 @@ impl ProjectFile {
             count_in: CountInSwitch::on_if(!self.count_in_off),
             record_snap: self.record_snap,
             lens: self.lens.clone(),
+            word_stresses: self.word_stresses.clone(),
             master_volume: self.master_volume,
             master_volume_curve,
             master,

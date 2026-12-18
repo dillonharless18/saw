@@ -4,12 +4,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { NoteView, ProjectView } from "../bridge";
-import type { ToolCall } from "../model/provider";
+import type { ModelRequest, ToolCall } from "../model/provider";
 import { askClaude } from "../testing/askClaude";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
+import { STRESS_SYSTEM } from "../model/wordStress/claude";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -36,20 +37,28 @@ const check: ToolCall = { id: "s1", name: "check_lyric_stress", input: WHOLE_TRA
 
 async function renderApp(scripts: Script[]) {
   const provider = createScriptedProvider(...scripts);
-  await renderLoaded(<App bridge={createFakeBridge(theSkyIsGlimmerous)} createProvider={() => provider} />);
-  return { provider, user: userEvent.setup() };
+  const bridge = createFakeBridge(theSkyIsGlimmerous);
+  await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
+  return { provider, bridge, user: userEvent.setup() };
 }
+
+const toolResultOf = (request: ModelRequest) => {
+  const told = request.messages.at(-1);
+  return told && "results" in told ? String(told.results[0].content) : "";
+};
+
+const isStressAsk = (request: ModelRequest) => request.system === STRESS_SYSTEM;
 
 const markedInTheRoll = () => Number(screen.getByLabelText("Piano roll").getAttribute("data-marked-notes"));
 
 describe("Claude's lyric stress check", () => {
   it("tells Claude each mismatch and each unknown word, and marks the mismatched notes in the piano roll", async () => {
-    const { provider, user } = await renderApp([asks(check), says("The word 'the' lands on beat 1.")]);
+    const { provider, user } = await renderApp([asks(check), says('{"glimmerousish": "?"}'), says("The word 'the' lands on beat 1.")]);
     expect(markedInTheRoll()).toBe(0);
 
     await askClaude(user, "do my words sit right?", "The word 'the' lands on beat 1.");
 
-    const told = provider.requests[1].messages.at(-1);
+    const told = provider.requests[2].messages.at(-1);
     expect(told).toMatchObject({ role: "toolResults", results: [{ callId: "s1", isError: false }] });
     const content = told && "results" in told ? String(told.results[0].content) : "";
     expect(content).toContain(`bar 1 beat 1 "the": weak word on the bar's first beat, held 2 beats, outweighing the stressed syllables beside it`);
@@ -65,5 +74,39 @@ describe("Claude's lyric stress check", () => {
 
     expect(provider.requests[1].messages.at(-1)).toMatchObject({ role: "toolResults", results: [{ callId: "s1", isError: true }] });
     expect(markedInTheRoll()).toBe(0);
+  });
+});
+
+describe("words the dictionaries don't know", () => {
+  it("are asked of Claude in one side request with only those words, and its answers are kept with the project", async () => {
+    const { provider, bridge, user } = await renderApp([asks(check), says('{"glimmerousish": "1000"}'), says("All good.")]);
+
+    await askClaude(user, "do my words sit right?", "All good.");
+
+    expect(provider.requests.map(isStressAsk)).toEqual([false, true, false]);
+    const stressAsk = provider.requests[1];
+    expect(stressAsk.tools).toEqual([]);
+    expect(stressAsk.messages).toEqual([{ role: "user", text: 'Language: English.\nWords: ["glimmerousish"]' }]);
+    expect(bridge.keepWordStressesCalls).toEqual([{ language: "en", stresses: { glimmerousish: "1000" } }]);
+    expect(toolResultOf(provider.requests[2])).not.toContain("Unknown words");
+  });
+
+  it("are not asked again once Claude has answered them in this project", async () => {
+    const { provider, user } = await renderApp([asks(check), says('{"glimmerousish": "1000"}'), asks({ ...check, id: "s2" }), says("Checked twice.")]);
+
+    await askClaude(user, "check it twice", "Checked twice.");
+
+    expect(provider.requests.map(isStressAsk)).toEqual([false, true, false, false]);
+    expect(toolResultOf(provider.requests[3])).not.toContain("Unknown words");
+  });
+
+  it("stay unknown, and the check still runs, when Claude can't be reached for them", async () => {
+    const { provider, bridge, user } = await renderApp([asks(check), new Error("Could not reach Anthropic."), says("The word 'the' lands on beat 1.")]);
+
+    await askClaude(user, "do my words sit right?", "The word 'the' lands on beat 1.");
+
+    expect(toolResultOf(provider.requests[2])).toContain("Unknown words, not judged: glimmerousish.");
+    expect(bridge.keepWordStressesCalls).toEqual([]);
+    await waitFor(() => expect(markedInTheRoll()).toBe(1));
   });
 });

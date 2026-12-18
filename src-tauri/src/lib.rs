@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use saw_core::{BusId, Command, CommandError, Grid, HandStep, LensId, LiveSetting, CountInSwitch, Metronome, NoteRef, Pad, Project, RecordInput, SCALES, Session, Sound, StripSetting, TrackKind, TimeSignature, Track, TrackId, TrackSetting};
+use saw_core::{BusId, Command, CommandError, Grid, HandStep, LensId, StressesToKeep, LiveSetting, CountInSwitch, Metronome, NoteRef, Pad, Project, RecordInput, SCALES, Session, Sound, StripSetting, TrackKind, TimeSignature, Track, TrackId, TrackSetting};
 use saw_engine::output::{OutputInfo, start_default_output};
 use saw_engine::{AudioPool, DefaultMic, EngineHandle, Keyboards, KeysShowing, Sent, Sequence, audio_regions};
 use security_framework::passwords::{get_generic_password, set_generic_password};
@@ -108,6 +108,8 @@ mod the_plugin_starters_run_off_the_main_thread;
 mod the_record_snap_switch;
 #[cfg(test)]
 mod the_lens;
+#[cfg(test)]
+mod the_word_stresses;
 #[cfg(test)]
 mod the_metronome_switch;
 mod tools;
@@ -596,6 +598,27 @@ fn lens_set(state: &AppState, lens: Option<&str>) -> Result<ProjectView, String>
 }
 
 #[tauri::command]
+fn word_stresses(state: tauri::State<'_, AppState>, language: String) -> Result<std::collections::BTreeMap<String, String>, String> {
+    word_stresses_kept(&state, &language)
+}
+
+fn word_stresses_kept(state: &AppState, language: &str) -> Result<std::collections::BTreeMap<String, String>, String> {
+    Ok(session_taken_now(&state.session)?.project().word_stresses(language))
+}
+
+#[tauri::command]
+fn keep_word_stresses(state: tauri::State<'_, AppState>, language: String, stresses: std::collections::BTreeMap<String, String>) -> Result<ProjectView, String> {
+    word_stresses_keep(&state, &language, stresses)
+}
+
+fn word_stresses_keep(state: &AppState, language: &str, stresses: std::collections::BTreeMap<String, String>) -> Result<ProjectView, String> {
+    let keep = StressesToKeep::new(language, stresses)?;
+    let mut session = session_taken_now(&state.session)?;
+    session.keep_word_stresses(keep);
+    Ok(ProjectView::of(&session))
+}
+
+#[tauri::command]
 fn set_clips_shown(app: AppHandle, state: tauri::State<'_, AppState>, shown: bool) -> Result<ProjectView, String> {
     layouts::kept_as_last_used(&app, &state, clips_shown_set(&state, shown))
 }
@@ -935,6 +958,8 @@ pub fn run() {
             set_count_in,
             set_record_snap,
             set_lens,
+            word_stresses,
+            keep_word_stresses,
             set_clips_shown,
             set_sound_menus,
             set_grid,

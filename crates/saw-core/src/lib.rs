@@ -662,6 +662,7 @@ pub struct Project {
     count_in: CountInSwitch,
     record_snap: bool,
     lens: Option<LensId>,
+    word_stresses: WordStresses,
     master_volume: u8,
     master_volume_curve: Curve,
     master: Strip,
@@ -695,6 +696,7 @@ impl Project {
             count_in: CountInSwitch::On,
             record_snap: false,
             lens: None,
+            word_stresses: WordStresses::default(),
             master_volume: MASTER_AT_REST,
             master_volume_curve: Curve::EMPTY,
             master: Strip::AT_REST,
@@ -1095,6 +1097,7 @@ mod plugins_not_running;
 mod key_snap;
 mod layout;
 mod lenient_read;
+mod word_stresses;
 mod lens;
 mod lyric;
 mod quantise;
@@ -1132,6 +1135,8 @@ pub use claudes_curves::{CardedCurveEdit, CurveAskRefusal, CurveAsked, CurveSett
 pub use clock::FrameClock;
 pub use cycling::Cycling;
 pub use lens::{LONGEST_LENS_ID, LensId};
+pub use word_stresses::{LONGEST_STRESSED_WORD, MOST_KEPT_WORD_STRESSES, MOST_STRESSED_SYLLABLES, StressesToKeep};
+use word_stresses::WordStresses;
 pub use metronome::{CLICK_LENGTHS_MS, CLICK_SEMITONES, CLICK_VOLUMES, ClickSound, Metronome};
 pub use count_in::CountInSwitch;
 pub use commands::{BarSpan, Command, CommandError, NoNotesOnAudio};

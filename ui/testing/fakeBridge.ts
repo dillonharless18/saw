@@ -1315,6 +1315,17 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       afterMixing = { ...afterMixing, unsaved: true, lens };
       return afterMixing;
     },
+    wordStresses: {} as Record<string, Record<string, string>>,
+    async wordStressesKept(language: string): Promise<Record<string, string>> {
+      return { ...fake.wordStresses[language] };
+    },
+    keepWordStressesCalls: [] as { language: string; stresses: Record<string, string> }[],
+    async keepWordStresses(language: string, stresses: Record<string, string>): Promise<ProjectView> {
+      fake.keepWordStressesCalls.push({ language, stresses });
+      fake.wordStresses = { ...fake.wordStresses, [language]: { ...stresses, ...fake.wordStresses[language] } };
+      afterMixing = { ...afterMixing, unsaved: true };
+      return afterMixing;
+    },
     clipsShownCalls: [] as boolean[],
     async setClipsShown(shown: boolean): Promise<ProjectView> {
       fake.clipsShownCalls.push(shown);

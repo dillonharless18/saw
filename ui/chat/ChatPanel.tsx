@@ -30,6 +30,9 @@ import type { Checked } from "../model/toolRequests";
 import { ask, createInbox, userMessageOf, whenStopped, type ChatEvent, type Inbox } from "../model/chat";
 import type { ModelMessage, ModelProvider, Picture, UserMessage } from "../model/provider";
 import { claudeTools, rememberTool, type FromTheApp } from "../model/tools";
+import { oneTurnOf } from "../model/oneTurn";
+import { claudeStresses, type AskClaude, type KeptStresses } from "../model/wordStress/claude";
+import { thenAskingTheRest } from "../model/wordStress/port";
 import { ExportedCards } from "./ExportedCards";
 import {
   acceptedCardOf,
@@ -286,6 +289,7 @@ export function ChatPanel({
   };
   const reportProject = useLatest(onProject);
   const changeView = useLatest(onView);
+  const onEventNow = useLatest(onEvent);
   const latestFromTheApp = useLatest(fromTheApp);
   const openProposal = useLatest(proposal);
   const lyricsCards = useLyricsCards(lyrics, changeLyrics, bridge);
@@ -308,8 +312,18 @@ export function ChatPanel({
       answering: () => heldThisAnswer.current.written?.id ?? null,
       open: () => openProposal.current?.id ?? null,
     };
+    const askClaudeAside: AskClaude = async (request) => {
+      const now = providerNow.current;
+      return now ? oneTurnOf(now, request, (event) => onEventNow.current(event)) : null;
+    };
+    const keptStresses: KeptStresses = {
+      read: (language) => bridge.wordStressesKept(language),
+      keep: (language, stresses) => bridge.keepWordStresses(language, stresses).then((project) => reportProject.current(project)),
+    };
+    const fromTheAppNow = callsThrough(latestFromTheApp);
     return claudeTools({
-      ...callsThrough(latestFromTheApp),
+      ...fromTheAppNow,
+      stressSource: () => thenAskingTheRest(fromTheAppNow.stressSource(), claudeStresses(askClaudeAside, keptStresses)),
       bridge,
       scales,
       sounds,

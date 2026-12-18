@@ -18,7 +18,7 @@ use crate::layout::{Arrangement, Layout, PaneWidths, TrackHeads};
 use crate::mix::set_reporting_change;
 use crate::toolbar::ToolbarItem;
 use crate::beatboxed::relanding;
-use crate::{BeatboxedPass, Bus, BusId, LandedBeatbox, LensId, Output, Strip, StripKey, StripSetting, TaughtSounds};
+use crate::{BeatboxedPass, Bus, BusId, LandedBeatbox, LensId, Output, StressesToKeep, Strip, StripKey, StripSetting, TaughtSounds};
 use crate::recorded::{PassCommands, PassJoined, pass_commands, placed_as_played, snapped};
 use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
@@ -1904,6 +1904,10 @@ impl Session {
 
     pub fn set_lens(&mut self, lens: Option<LensId>) -> bool {
         self.set_outside_undo(|project| project.set_lens(lens))
+    }
+
+    pub fn keep_word_stresses(&mut self, keep: StressesToKeep) -> bool {
+        self.set_outside_undo(|project| project.keep_word_stresses(keep))
     }
 
     pub fn set_clips_shown(&mut self, shown: bool) -> bool {

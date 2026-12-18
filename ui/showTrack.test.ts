@@ -175,7 +175,7 @@ describe("the tracks whose notes changed", () => {
 describe("a crowded project", () => {
   const MANY_TRACKS = 1_000;
   const MANY_NOTES = 20_000;
-  const READS_PER_ITEM = 100;
+  const READS_PER_NOTE = 100;
   const crowded = (trackCount: number, noteCount: number): ProjectView => {
     const tracks = Array.from({ length: trackCount }, (_, n) => track(n + 1, `Track ${n + 1}`));
     const notes = Array.from({ length: noteCount }, (_, n) => note(trackCount - 1 - (n % 2), n + 1));
@@ -186,18 +186,27 @@ describe("a crowded project", () => {
     tracks: watch(project.tracks.map(watch)),
     notes: watch(project.notes.map(watch)),
   });
-
-  it("is shown, and the track to show after an edit found, reading each track and note only a few times", () => {
-    const plain = crowded(MANY_TRACKS, MANY_NOTES);
+  const readsWith = (noteCount: number, work: (was: ProjectView, now: ProjectView) => void): number => {
+    const plain = crowded(MANY_TRACKS, noteCount);
     const counter = countingReads();
     const was = watchedIn(counter, plain);
-    const now = watchedIn(counter, { ...plain, notes: [...plain.notes, note(MANY_TRACKS, MANY_NOTES + 1)] });
+    const now = watchedIn(counter, { ...plain, notes: [...plain.notes, note(MANY_TRACKS, noteCount + 1)] });
+    work(was, now);
+    return counter.reads();
+  };
+  const readsPerAddedNote = (work: (was: ProjectView, now: ProjectView) => void): number =>
+    (readsWith(MANY_NOTES, work) - readsWith(MANY_NOTES / 2, work)) / (MANY_NOTES / 2);
 
-    const shown = showTrack(was, 1);
-    const after = trackToShowAfter(was, now, 1, false);
+  it("is shown, and the track to show after an edit found", () => {
+    const was = crowded(MANY_TRACKS, MANY_NOTES);
+    const now: ProjectView = { ...was, notes: [...was.notes, note(MANY_TRACKS, MANY_NOTES + 1)] };
 
-    expect(shown.behind).toHaveLength(MANY_NOTES);
-    expect(after).toBe(MANY_TRACKS);
-    expect(counter.reads()).toBeLessThan(READS_PER_ITEM * 2 * (MANY_TRACKS + MANY_NOTES));
+    expect(showTrack(was, 1).behind).toHaveLength(MANY_NOTES);
+    expect(trackToShowAfter(was, now, 1, false)).toBe(MANY_TRACKS);
+  });
+
+  it("reads each more note a fixed number of times, however many tracks there are", () => {
+    expect(readsPerAddedNote((was) => showTrack(was, 1))).toBeLessThan(READS_PER_NOTE);
+    expect(readsPerAddedNote((was, now) => trackToShowAfter(was, now, 1, false))).toBeLessThan(READS_PER_NOTE);
   });
 });

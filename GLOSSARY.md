@@ -254,7 +254,7 @@ _Avoid_: aux, wet amount
 ### Saving
 
 **Backup**:
-A saved version of a song that a later Save replaced, kept with its conversation inside the song's `.saw` folder, in `Backups/`, named by the date and time it was saved (ADR 81). The newest 10 are kept. File ▸ Revert to lists them newest first; choosing one asks, then opens the song as it was, marked unsaved, leaving the saved song as it is until you save. The code calls it `Backup`.
+A saved version of a song that a later Save replaced, kept with its conversation inside the song's `.saw` folder, in `Backups/`, named by the date and time it was saved (ADR 82). The newest 10 are kept. File ▸ Revert to lists them newest first; choosing one asks, then opens the song as it was, marked unsaved, leaving the saved song as it is until you save. The code calls it `Backup`.
 _Avoid_: version history, snapshot, safety copy (written before a save, for a crash)
 
 **Safety copy**:

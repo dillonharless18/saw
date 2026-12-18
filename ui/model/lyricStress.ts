@@ -1,7 +1,7 @@
 import type { NoteView, TrackId } from "../bridge";
 import { asChecked, type Finding, type NoteAsChecked } from "./findings";
 import { YOUR_MARK } from "./wordStress/overrides";
-import { isKnown, wordKey, type Stress, type StressAnswer } from "./wordStress/port";
+import { isKnown, wordKey, type Stress, type StressAnswer, type WordStress } from "./wordStress/port";
 import { splitShown, type Splits } from "./wordStress/splits";
 
 export const LYRIC_STRESS = "lyric stress";
@@ -234,7 +234,7 @@ export const stressesSung = (word: SungWord, stresses: readonly Stress[]): reado
   return word.syllables.length === 1 ? [stresses.includes("primary") ? "primary" : "unstressed"] : null;
 };
 
-export const splitDisagrees = (word: SungWord, split: readonly string[] | undefined): boolean => split !== undefined && split.length !== word.syllables.length;
+export const splitDisagrees = (word: SungWord, split: readonly string[]): boolean => split.length !== word.syllables.length;
 
 export const stressesJudged = (word: SungWord, stresses: readonly Stress[], split: readonly string[] | undefined): readonly Stress[] | null => {
   if (split === undefined) return stressesSung(word, stresses);
@@ -250,10 +250,11 @@ const notesCounted = (count: number) => `${count} note${count === 1 ? "" : "s"}`
 const splitNotSungTold = (word: SungWord, split: readonly string[]) =>
   `"${word.key}" typed ${splitShown(split)}, ${syllablesCounted(split.length)}, but sung on ${notesCounted(word.syllables.length)} (${sungShown(word)})`;
 
-const notLinedUpTold = (word: SungWord, stresses: readonly Stress[], split: readonly string[] | undefined) =>
-  split === undefined
-    ? `${word.key} (${stresses.length} syllables on ${word.syllables.length} notes)`
-    : `${word.key} (${syllablesCounted(stresses.length)} known, typed ${splitShown(split)})`;
+function notLinedUpTold(word: SungWord, { stresses, source }: WordStress, split: readonly string[] | undefined): string {
+  if (split === undefined) return `${word.key} (${stresses.length} syllables on ${word.syllables.length} notes)`;
+  const known = source === YOUR_MARK ? `your mark has ${syllablesCounted(stresses.length)}` : `${syllablesCounted(stresses.length)} known`;
+  return `${word.key} (${known}, typed ${splitShown(split)})`;
+}
 
 export interface StressCheckInput {
   trackId: TrackId;
@@ -272,10 +273,10 @@ type Verdict =
 
 function verdictOn(word: SungWord, answer: StressAnswer | undefined, split: readonly string[] | undefined): Verdict {
   if (word.syllables.some((syllable) => syllable.shared)) return { kind: "shared" };
-  if (split && splitDisagrees(word, split)) return { kind: "splitNotSung", told: splitNotSungTold(word, split) };
+  if (split !== undefined && splitDisagrees(word, split)) return { kind: "splitNotSung", told: splitNotSungTold(word, split) };
   if (!isKnown(answer)) return { kind: "unknown" };
   const stresses = stressesJudged(word, answer.stresses, split);
-  if (!stresses) return { kind: "notLinedUp", told: notLinedUpTold(word, answer.stresses, split) };
+  if (!stresses) return { kind: "notLinedUp", told: notLinedUpTold(word, answer, split) };
   return { kind: "judged", stresses };
 }
 

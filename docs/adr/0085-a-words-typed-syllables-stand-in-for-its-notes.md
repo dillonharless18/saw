@@ -20,7 +20,10 @@ marks (2026-12-17).
   judged and the result says so in its own line ("typed to-mor-row, 3
   syllables, but sung on 2 notes"). Only the count is compared: how the notes'
   lyrics break the word is the singer's spelling. An answer whose syllables
-  don't fit the split is "not lined up", named with the split.
+  don't fit the split is "not lined up", named with the split (and as the
+  user's mark, when it is theirs). A one-syllable split also stops a longer
+  dictionary word being folded onto its one note: the user said how many
+  syllables it has.
 - **Switching back to the notes removes the split.** Every kept check runs
   again when the splits change, as for the marks (ADR 83).
 - **Set from the word's entry under Lyrics, and by Claude** through

@@ -13,6 +13,7 @@ import {
 } from "./lyricStress";
 import { known, UNKNOWN, type Stress, type StressAnswer } from "./wordStress/port";
 import { NO_SPLITS, type Splits } from "./wordStress/splits";
+import { YOUR_MARK } from "./wordStress/overrides";
 
 const BEAT = 480;
 const BAR = 4 * BEAT;
@@ -125,10 +126,22 @@ describe("a word's typed syllables", () => {
   });
 
   it("switched back to the notes, the word has as many syllables as notes again", () => {
-    const check = checked(sungOnTwoNotes(), "tomorrow", fakeAnswers({ tomorrow: [U, P] }));
-    expect(check.splitNotSung).toEqual([]);
-    expect(check.words).toBe(1);
-    expect(check.notLinedUp).toEqual([]);
+    const typedThenBack = checked(sungOnTwoNotes(), "tomorrow", tomorrow, NO_SPLITS);
+    expect(typedThenBack.splitNotSung).toEqual([]);
+    expect(typedThenBack.notLinedUp).toEqual(["tomorrow (3 syllables on 2 notes)"]);
+    expect(checked(sungOnTwoNotes(), "tomorrow", fakeAnswers({ tomorrow: [P, U] })).findings).toHaveLength(1);
+  });
+
+  it("whose count differs from the user's own mark say so, naming the mark", () => {
+    const marked = new Map<string, StressAnswer>([["tomorrow", known(YOUR_MARK, [U, P, U])]]);
+    const check = checked(sungOnTwoNotes(), "tomorrow", marked, typed(["tomor", "row"]));
+    expect(check.notLinedUp).toEqual(["tomorrow (your mark has 3 syllables, typed tomor-row)"]);
+  });
+
+  it("of one syllable keep a word of more syllables in the dictionary from being judged on its one note", () => {
+    const fire = fakeAnswers({ fire: [P, U] });
+    expect(checked([sung("fire", 0, BEAT)], "fire", fire).notLinedUp).toEqual([]);
+    expect(checked([sung("fire", 0, BEAT)], "fire", fire, new Map([["fire", ["fire"]]])).notLinedUp).toEqual(["fire (2 syllables known, typed fire)"]);
   });
 
   it("that don't match the notes are told plainly", () => {

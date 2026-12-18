@@ -171,6 +171,19 @@ describe("a word's typed syllables", () => {
     expect(bridge.syllableSplitCalls).toEqual([]);
   });
 
+  it("Claude typed for a word with no mark show in the list with no Clear, and go once taken from the notes", async () => {
+    const split: ToolCall = { id: "p1", name: "mark_word_stress", input: { action: "split", language: "en", word: "sky", stresses: "", syllables: "sk-y" } };
+    const { user } = await checked([asks(split), says("Typed.")]);
+    await askClaude(user, "I sing sky as sk-y", "Typed.");
+    await user.click(screen.getByRole("button", { name: "Lyrics" }));
+
+    expect(screen.getByRole("list", { name: "Every stress mark" }).textContent).toContain("sky (English): no stress mark; syllables typed sk-y");
+    expect(screen.queryByRole("button", { name: 'Clear the mark on "sky"' })).toBeNull();
+    await user.click(screen.getByRole("button", { name: 'Take the syllables of "sky" from the notes' }));
+
+    await waitFor(() => expect(screen.queryByRole("list", { name: "Every stress mark" })).toBeNull());
+  });
+
   it("are typed by Claude too, and Claude's next check says plainly that the split and the notes don't match", async () => {
     const split: ToolCall = { id: "p1", name: "mark_word_stress", input: { action: "split", language: "en", word: "sky", stresses: "", syllables: "sk-y" } };
     const again: ToolCall = { ...check, id: "s2" };

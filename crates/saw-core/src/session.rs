@@ -18,7 +18,7 @@ use crate::layout::{Arrangement, Layout, PaneWidths, TrackHeads};
 use crate::mix::set_reporting_change;
 use crate::toolbar::ToolbarItem;
 use crate::beatboxed::relanding;
-use crate::{BeatboxedPass, Bus, BusId, LandedBeatbox, LensId, MOST_KEPT_WORD_STRESSES, Output, StressOverride, Strip, SyllableSplit, StripKey, StripSetting, TaughtSounds};
+use crate::{BeatboxedPass, Bus, BusId, LandedBeatbox, LensId, MOST_KEPT_WORD_STRESSES, Output, StressOverride, Strip, SyllableSplit, MOST_SPLIT_WORDS, StripKey, StripSetting, TaughtSounds};
 use crate::recorded::{PassCommands, PassJoined, pass_commands, placed_as_played, snapped};
 use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
@@ -1929,7 +1929,7 @@ impl Session {
 
     pub fn set_syllable_split(&mut self, typed: SyllableSplit) -> Result<bool, String> {
         if !self.project.has_room_for_syllable_split(&typed) {
-            return Err(format!("At most {MOST_KEPT_WORD_STRESSES} words can have typed syllables: switch some back to the notes first"));
+            return Err(format!("At most {MOST_SPLIT_WORDS} words can have typed syllables: switch some back to the notes first"));
         }
         Ok(self.set_outside_undo(|project| project.set_syllable_split(typed)))
     }

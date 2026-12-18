@@ -4,11 +4,11 @@ import { splitDisagrees, stressesJudged, type SungWord } from "./lyricStress";
 import { checkLyricStress, stressCheckPlan, wordsToAsk, type StressCheckAsked, type StressChecked } from "./lyricStressRun";
 import { overridesKey, overridesOf, YOUR_MARK } from "./wordStress/overrides";
 import { isKnown, stressDigits, thenAskingTheRest, UNKNOWN, type Language, type Stress, type StressAnswer, type StressAnswers, type StressBatch } from "./wordStress/port";
-import type { Splits } from "./wordStress/splits";
+import { splitsListed, type Splits } from "./wordStress/splits";
 
 export type WordMarks = Pick<ProjectView, "stressOverrides" | "syllableSplits">;
 
-export const wordMarksKey = ({ stressOverrides, syllableSplits }: WordMarks): string => `${overridesKey(stressOverrides)} ${JSON.stringify(syllableSplits)}`;
+export const wordMarksKey = ({ stressOverrides, syllableSplits }: WordMarks): string => `${overridesKey(stressOverrides)} ${JSON.stringify(splitsListed(syllableSplits))}`;
 
 export interface KeptStressCheck {
   trackId: TrackId;
@@ -62,8 +62,8 @@ const isSharedWord = (word: SungWord) => word.syllables.some((syllable) => sylla
 function marksOfWord(word: SungWord, check: KeptStressCheck): StressMark[] {
   const answer = check.answers.get(word.key);
   const split = check.splits.get(word.key);
-  const splitNotSung = split && splitDisagrees(word, split) ? split : null;
-  const wordStresses = isKnown(answer) && !splitNotSung ? stressesJudged(word, answer.stresses, split) : null;
+  const splitNotSung = split !== undefined && splitDisagrees(word, split) ? split : null;
+  const wordStresses = isKnown(answer) ? stressesJudged(word, answer.stresses, split) : null;
   const yours = isYours(answer);
   return word.syllables.map((syllable, at) => ({
     language: check.asked.language,

@@ -12,7 +12,9 @@ export interface WordMarked {
 
 const entryKey = ({ language, word }: { language: string; word: string }) => `${language} ${word}`;
 
-const inOrder = (a: WordMarked, b: WordMarked) => (a.language === b.language ? (a.word < b.word ? -1 : a.word > b.word ? 1 : 0) : a.language < b.language ? -1 : 1);
+const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+const inOrder = (a: WordMarked, b: WordMarked) => byText(a.language, b.language) || byText(a.word, b.word);
 
 export function wordsMarked(overrides: StressOverrides, splits: SyllableSplits): WordMarked[] {
   const marked = new Map<string, WordMarked>();

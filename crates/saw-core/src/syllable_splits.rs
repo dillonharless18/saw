@@ -2,10 +2,14 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::Project;
 use crate::mix::set_reporting_change;
-use crate::word_stresses::{LONGEST_STRESSED_WORD, MOST_KEPT_WORD_STRESSES, MOST_STRESSED_SYLLABLES, is_language, is_stressable_word, language_checked};
+use crate::word_stresses::{LONGEST_STRESSED_WORD, MOST_KEPT_WORD_STRESSES, MOST_STRESSED_SYLLABLES, is_language, is_keepable_word, language_checked};
 use crate::words_by_language::{ByLanguage, holds_word, readable_by, with_word, words_count};
 
 const SYLLABLE_MARK: char = '-';
+
+pub const MOST_SPLIT_WORDS: usize = MOST_KEPT_WORD_STRESSES;
+
+const MOST_TYPED_SYLLABLES: usize = MOST_STRESSED_SYLLABLES;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct SyllableSplits(ByLanguage);
@@ -21,9 +25,9 @@ impl SyllableSplit {
     pub fn new(language: &str, word: &str, syllables: &str) -> Result<SyllableSplit, String> {
         let language = language_checked(language)?;
         let from_the_notes = syllables.is_empty();
-        if !is_stressable_word(word) || !(from_the_notes || spells(word, syllables)) {
+        if !is_keepable_word(word) || !(from_the_notes || spells(word, syllables)) {
             return Err(format!(
-                "\"{syllables}\" cannot be the syllables of \"{word}\": a word is one word of up to {LONGEST_STRESSED_WORD} letters, split by hyphens into up to {MOST_STRESSED_SYLLABLES} syllables that spell it"
+                "\"{syllables}\" cannot be the syllables of \"{word}\": a word is one word of up to {LONGEST_STRESSED_WORD} letters, split by hyphens into up to {MOST_TYPED_SYLLABLES} syllables that spell it"
             ));
         }
         Ok(SyllableSplit { language, word: word.to_string(), syllables: (!from_the_notes).then(|| syllables.to_string()) })
@@ -32,11 +36,11 @@ impl SyllableSplit {
 
 fn spells(word: &str, syllables: &str) -> bool {
     let parts: Vec<&str> = syllables.split(SYLLABLE_MARK).collect();
-    parts.len() <= MOST_STRESSED_SYLLABLES && parts.iter().all(|part| !part.is_empty()) && parts.concat() == word
+    parts.len() <= MOST_TYPED_SYLLABLES && parts.iter().all(|part| !part.is_empty()) && parts.concat() == word
 }
 
 fn is_split(word: &str, syllables: &str) -> bool {
-    is_stressable_word(word) && spells(word, syllables)
+    is_keepable_word(word) && spells(word, syllables)
 }
 
 impl SyllableSplits {
@@ -45,7 +49,7 @@ impl SyllableSplits {
     }
 
     fn has_room_for(&self, typed: &SyllableSplit) -> bool {
-        holds_word(&self.0, &typed.language, &typed.word) || typed.syllables.is_none() || words_count(&self.0) < MOST_KEPT_WORD_STRESSES
+        holds_word(&self.0, &typed.language, &typed.word) || typed.syllables.is_none() || words_count(&self.0) < MOST_SPLIT_WORDS
     }
 
     fn typed(&self, typed: SyllableSplit) -> SyllableSplits {

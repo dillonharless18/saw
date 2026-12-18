@@ -1,5 +1,6 @@
 import { noteKey } from "../bridge";
 import type { StressMark } from "../model/stressMarks";
+import { splitShown } from "../model/wordStress/splits";
 import { noteRect, type Viewport } from "./geometry";
 
 export interface StressMarksProps {
@@ -18,7 +19,7 @@ const STRESS_WORD = { primary: "strong", secondary: "secondary", unstressed: "we
 const stressOf = (mark: StressMark) => mark.stress ?? "unknown";
 
 const stressWorded = (mark: StressMark) => {
-  if (mark.splitNotSung) return `typed as ${mark.splitNotSung.join("-")}, ${mark.splitNotSung.length} syllables, not the ${mark.syllablesSung} notes it is sung on`;
+  if (mark.splitNotSung) return `typed as ${splitShown(mark.splitNotSung)}, ${mark.splitNotSung.length} syllables, not the ${mark.syllablesSung} notes it is sung on`;
   if (mark.stress) return STRESS_WORD[mark.stress];
   return mark.answered ? `its stresses don't fit its ${mark.syllablesSung} notes` : "not known";
 };

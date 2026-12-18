@@ -28,7 +28,8 @@ This adds a source to ADR 75's port, before ADR 81's.
   answers (Claude's included, not old marks), then the dictionaries. Its
   findings replace the old ones. Nothing is asked of Claude.
 - **A word marked has as many syllables as notes it is sung on**, so a mark
-  also settles a word the dictionary syllabifies differently.
+  also settles a word the dictionary syllabifies differently, unless the user
+  typed its syllables (ADR 85).
 
 ## Consequences
 

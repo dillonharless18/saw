@@ -159,7 +159,7 @@ impl Voice {
     }
 
     fn take_over(&mut self, key: NoteKey, settings: SoundSettings, level_slot: usize, velocity: u8, end_frame: u64, sample_rate: f32) {
-        let loudness = (self.env * self.velocity_gain.now()).min(FULL);
+        let (env, gain) = envelope_within_full(self.env, self.velocity_gain.now());
         let opening_left = self.opening_left;
         *self = Voice {
             key,
@@ -170,7 +170,7 @@ impl Voice {
             ..*self
         };
         self.strike(key, settings, velocity, sample_rate);
-        (self.stage, self.env) = attack_from(loudness, self.velocity_gain.now());
+        (self.stage, self.env) = attack_from(env * gain, self.velocity_gain.now());
         self.opening_left = opening_from(opening_left, self.env);
     }
 

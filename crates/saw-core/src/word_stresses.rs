@@ -102,6 +102,10 @@ impl WordStresses {
         })
     }
 
+    pub fn holds_every_word_of(&self, other: &WordStresses) -> bool {
+        other.0.iter().all(|(language, words)| self.0.get(language).is_some_and(|held| words.keys().all(|word| held.contains_key(word))))
+    }
+
     pub(crate) fn by_language(&self) -> &BTreeMap<String, Stresses> {
         &self.0
     }

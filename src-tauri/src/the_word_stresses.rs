@@ -106,6 +106,18 @@ fn a_songs_answers_that_cannot_be_moved_stay_in_the_song() {
 }
 
 #[test]
+fn a_songs_answers_stay_in_the_song_when_the_list_is_too_full_to_take_them_all() {
+    let (state, _processor) = state_keeping_in(&scratch_file("full-move"), a_new_project());
+    let many: BTreeMap<String, String> = (0..MOST_KEPT_WORD_STRESSES - 1).map(|n| (format!("w{n}"), "1".to_string())).collect();
+    word_stresses_keep(&state, "en", many).unwrap();
+
+    opened(&state, a_song_from_ticket_10_with(serde_json::json!({ "en": { "gonna": "10", "yeah": "1" } })));
+
+    assert!(!is_unsaved(&state));
+    assert!(state.session.lock().unwrap().project().to_file_text().contains("word_stresses"));
+}
+
+#[test]
 fn a_word_that_cannot_be_kept_is_dropped_and_the_rest_are_kept() {
     let (state, _processor) = state_keeping_in(&scratch_file("dropped"), a_new_project());
 

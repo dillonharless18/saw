@@ -51,6 +51,16 @@ fn a_list_joined_into_another_adds_its_words_and_the_first_answer_for_a_word_sta
 }
 
 #[test]
+fn a_list_holds_every_word_of_another_when_each_has_an_answer_in_it_whatever_the_answer() {
+    let shared = list_of([english(&[("gonna", "10"), ("yeah", "1")])]);
+
+    assert!(shared.holds_every_word_of(&list_of([english(&[("gonna", "01")])])));
+    assert!(shared.holds_every_word_of(&WordStresses::default()));
+    assert!(!shared.holds_every_word_of(&list_of([english(&[("gonna", "10"), ("vamo", "10")])])));
+    assert!(!shared.holds_every_word_of(&list_of([StressesToKeep::new("es", stresses(&[("gonna", "10")])).unwrap()])));
+}
+
+#[test]
 fn only_a_short_language_can_be_kept() {
     assert!(StressesToKeep::new("English", stresses(&[("yeah", "1")])).is_err());
     assert!(StressesToKeep::new("e", stresses(&[("yeah", "1")])).is_err());

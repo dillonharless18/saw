@@ -17,17 +17,21 @@ This amends ADR 81's "kept in the project file".
   "learned": {language: {word: digits}}}`. It is read entry by entry with
   saw-core's rules (`WordStresses`): an unreadable entry is dropped, the rest
   read. A file that isn't SAW's, is too large, or was written by a newer SAW is
-  refused in words and left as it is. It is written beside and renamed, as the
-  preferences are. The 5,000-word cap applies to the list.
+  refused in words and left as it is. The 5,000-word cap applies to the list.
 - **A check changes nothing in the song.** Keeping answers touches only the
   list, so the song stays saved and nothing is added to undo.
 - **Songs from ticket 10 move their answers on open.** The project file's
   `word_stresses` is still read, as answers to move. Every open (and revert and
   new) joins them into the list, the list's own answer for a word staying, and
-  only once that is written empties them from the song without counting a
-  change. So the song opens saved, and its next save leaves them out. If the
-  list can't be written, they stay in the song and are saved with it, so
-  nothing is lost.
+  only once that is written and holds every one of them empties them from the
+  song without counting a change. So the song opens saved, and its next save
+  leaves them out. If the list can't be written, or is too full to take them
+  all, they stay in the song and are saved with it, so nothing is lost. The
+  move runs before the open takes any of the app's locks, so a slow disk holds
+  up only the open itself.
+- **One safe way to keep a file in SAW's folder.** The list and the
+  preferences share `kept_file`: a size cap on reading, and writing beside,
+  reading back and renaming.
 - **Order of trust is unchanged (ADR 83).** The user's marks in the song come
   first, then the dictionaries, then the list.
 - **Room for a shipped list beneath.** The user's answers sit under `learned`.

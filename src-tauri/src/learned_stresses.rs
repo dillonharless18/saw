@@ -1,6 +1,5 @@
 use std::collections::BTreeMap;
-use std::fs::{self, File};
-use std::io::{ErrorKind, Write};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
@@ -8,6 +7,7 @@ use saw_core::{Session, StressesToKeep, WordStresses};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
+use crate::kept_file::{text_within, text_written};
 use crate::{AppState, files, lock};
 
 const LEARNED_FILE: &str = "word-stresses.json";
@@ -51,15 +51,15 @@ impl LearnedStresses {
         learned_in(self.file()?)
     }
 
-    fn changed(&self, change: impl FnOnce(&WordStresses) -> WordStresses) -> Result<(), String> {
+    fn kept_with(&self, change: impl FnOnce(&WordStresses) -> WordStresses) -> Result<WordStresses, String> {
         let file = self.file()?;
         let _keeping = lock(&self.keeping, "word stresses")?;
         let now = learned_in(file)?;
         let changed = change(&now);
-        if changed == now {
-            return Ok(());
+        if changed != now {
+            text_written(file, &learned_text(&changed)).map_err(|error| format!("SAW could not keep the word stresses Claude gave: {error}"))?;
         }
-        written(file, &changed).map_err(|error| format!("SAW could not keep the word stresses Claude gave: {error}"))
+        Ok(changed)
     }
 }
 
@@ -86,36 +86,12 @@ pub(crate) fn learned_text(learned: &WordStresses) -> String {
         .expect("word stresses always turn into JSON")
 }
 
-fn text_in(file: &Path) -> std::io::Result<String> {
-    if fs::metadata(file)?.len() > MOST_BYTES {
-        return Err(std::io::Error::new(ErrorKind::InvalidData, "it is larger than a word stress file can be"));
-    }
-    fs::read_to_string(file)
-}
-
 fn learned_in(file: &Path) -> Result<WordStresses, String> {
-    match text_in(file) {
+    match text_within(file, MOST_BYTES, "a word stress file") {
         Ok(text) => learned_from(&text).map_err(|why| unreadable(file, &why)),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(WordStresses::default()),
         Err(error) => Err(unreadable(file, &error.to_string())),
     }
-}
-
-fn written(file: &Path, learned: &WordStresses) -> std::io::Result<()> {
-    if let Some(folder) = file.parent() {
-        fs::create_dir_all(folder)?;
-    }
-    let beside = file.with_extension("json.new");
-    let text = learned_text(learned);
-    let _ = fs::remove_file(&beside);
-    let mut written = File::create_new(&beside)?;
-    written.write_all(text.as_bytes())?;
-    written.sync_all()?;
-    if fs::read_to_string(&beside)? != text {
-        let _ = fs::remove_file(&beside);
-        return Err(std::io::Error::other("it did not read back as written"));
-    }
-    fs::rename(&beside, file)
 }
 
 pub(crate) fn start_as_kept(app: &AppHandle) {
@@ -130,7 +106,7 @@ pub(crate) fn word_stresses_kept(state: &AppState, language: &str) -> Result<BTr
 
 pub(crate) fn word_stresses_keep(state: &AppState, language: &str, stresses: BTreeMap<String, String>) -> Result<(), String> {
     let keep = StressesToKeep::new(language, stresses)?;
-    state.learned_stresses.changed(|learned| learned.kept(keep))
+    state.learned_stresses.kept_with(|learned| learned.kept(keep)).map(|_| ())
 }
 
 pub(crate) fn moved_out_of_the_song(learned: &LearnedStresses, session: &mut Session) {
@@ -138,8 +114,9 @@ pub(crate) fn moved_out_of_the_song(learned: &LearnedStresses, session: &mut Ses
     if to_move.is_empty() {
         return;
     }
-    match learned.changed(|learned| learned.joined(to_move)) {
-        Ok(()) => session.word_stresses_moved_out(),
+    match learned.kept_with(|learned| learned.joined(to_move)) {
+        Ok(kept) if kept.holds_every_word_of(to_move) => session.word_stresses_moved_out(),
+        Ok(_) => eprintln!("the song's word stresses stay in it: SAW's list of them is full"),
         Err(why) => eprintln!("the song's word stresses stay in it: {why}"),
     }
 }

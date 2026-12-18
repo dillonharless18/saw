@@ -1,11 +1,11 @@
-use std::fs::{self, File};
-use std::io::{ErrorKind, Write};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 
 use crate::files;
+use crate::kept_file::{text_within, text_written};
 use crate::settings::{SettingChange, keep_setting, settings_file, settings_in};
 
 const PREFERENCES_FILE: &str = "preferences.json";
@@ -101,41 +101,17 @@ pub(crate) fn changed(preferences: Vec<Preference>, change: PreferenceChange) ->
     }
 }
 
-fn text_in(file: &Path) -> std::io::Result<String> {
-    if fs::metadata(file)?.len() > MOST_BYTES {
-        return Err(std::io::Error::new(ErrorKind::InvalidData, "it is larger than a preferences file can be"));
-    }
-    fs::read_to_string(file)
-}
-
 pub(crate) fn preferences_in(file: &Path) -> Result<Vec<Preference>, String> {
-    match text_in(file) {
+    match text_within(file, MOST_BYTES, "a preferences file") {
         Ok(text) => preferences_from(&text).map_err(|why| unreadable(file, &why)),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(Vec::new()),
         Err(error) => Err(unreadable(file, &error.to_string())),
     }
 }
 
-fn written(file: &Path, preferences: &[Preference]) -> std::io::Result<()> {
-    if let Some(folder) = file.parent() {
-        fs::create_dir_all(folder)?;
-    }
-    let beside = file.with_extension("json.new");
-    let text = preferences_text(preferences);
-    let _ = fs::remove_file(&beside);
-    let mut written = File::create_new(&beside)?;
-    written.write_all(text.as_bytes())?;
-    written.sync_all()?;
-    if fs::read_to_string(&beside)? != text {
-        let _ = fs::remove_file(&beside);
-        return Err(std::io::Error::other("it did not read back as written"));
-    }
-    fs::rename(&beside, file)
-}
-
 pub(crate) fn change_preferences_in(file: &Path, change: PreferenceChange) -> Result<Vec<Preference>, String> {
     let now = changed(preferences_in(file)?, change)?;
-    written(file, &now).map_err(|error| format!("SAW could not keep the preferences Claude remembers: {error}"))?;
+    text_written(file, &preferences_text(&now)).map_err(|error| format!("SAW could not keep the preferences Claude remembers: {error}"))?;
     Ok(now)
 }
 
@@ -167,6 +143,8 @@ pub(crate) fn set_remembering_preferences(app: AppHandle, on: bool) -> Result<()
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
+
     use super::*;
 
     fn scratch(name: &str) -> PathBuf {

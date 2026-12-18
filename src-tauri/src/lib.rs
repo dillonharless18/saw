@@ -41,6 +41,7 @@ mod files;
 mod fixing_the_take;
 mod humming;
 mod importing;
+mod kept_file;
 mod keyboard;
 mod layouts;
 mod learned_stresses;
@@ -210,11 +211,12 @@ fn replace_session(state: &AppState, replacement: Session, folder: Option<PathBu
 
 fn replace_session_telling(
     state: &AppState,
-    replacement: Session,
+    mut replacement: Session,
     folder: Option<PathBuf>,
     audio: AudioPool,
     on_step: impl FnMut(helper_starts::PluginsStarted),
 ) -> Result<ProjectView, String> {
+    learned_stresses::moved_out_of_the_song(&state.learned_stresses, &mut replacement);
     state.reopen_forgone.store(true, Ordering::SeqCst);
     let (view, starts) = {
         let mut session = session_taken_now(&state.session)?;
@@ -229,7 +231,6 @@ fn replace_session_telling(
         let mut pool = lock(&state.audio, "audio")?;
         let mut picks = lock(&state.audio_picks, "audio picks")?;
         *session = with_the_switch_of(&session, replacement);
-        learned_stresses::moved_out_of_the_song(&state.learned_stresses, &mut session);
         *where_saved = WhereSaved::from(folder);
         state.opened.fetch_add(1, Ordering::SeqCst);
         state.keys.take_ended();

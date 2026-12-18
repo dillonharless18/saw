@@ -52,9 +52,11 @@ pub struct KeptNow<'a> {
     pub can_bring_back: Result<(), BringBackError>,
 }
 
+type Answers = Vec<Result<(), BringBackError>>;
+
 #[derive(Debug)]
 pub(crate) struct KeptAnswers<At> {
-    answered: RefCell<Option<(At, Vec<Result<(), BringBackError>>)>>,
+    answered: RefCell<Option<(At, Answers)>>,
 }
 
 impl<At> Default for KeptAnswers<At> {
@@ -64,7 +66,7 @@ impl<At> Default for KeptAnswers<At> {
 }
 
 impl<At: PartialEq> KeptAnswers<At> {
-    pub(crate) fn asked_at(&self, at: At, work_out: impl FnOnce() -> Vec<Result<(), BringBackError>>) -> Vec<Result<(), BringBackError>> {
+    pub(crate) fn asked_at(&self, at: At, work_out: impl FnOnce() -> Answers) -> Answers {
         if let Some(answers) = answers_still_holding(self.answered.borrow().as_ref(), &at) {
             return answers;
         }
@@ -74,7 +76,7 @@ impl<At: PartialEq> KeptAnswers<At> {
     }
 }
 
-fn answers_still_holding<At: PartialEq, Answers: Clone>(answered: Option<&(At, Answers)>, at: &At) -> Option<Answers> {
+fn answers_still_holding<At: PartialEq>(answered: Option<&(At, Answers)>, at: &At) -> Option<Answers> {
     answered.filter(|(answered_at, _)| answered_at == at).map(|(_, answers)| answers.clone())
 }
 

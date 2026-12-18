@@ -5,8 +5,11 @@ use std::time::SystemTime;
 use serde::de::{IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 
+mod backups;
 mod safety_copy;
 mod taught_sounds;
+
+pub use backups::{BACKUPS_FOLDER, BACKUPS_KEPT, BackupName, LocalTime, backup_label, backup_name_free, backups_beyond_kept, backups_newest_first};
 
 pub use safety_copy::{
     ConversationKept, SAFETY_COPY_FILE, SAFETY_COPY_FILE_LIMIT, SAFETY_COPY_FOLDER, SafetyCopy, safety_copy_from_saved_bytes, safety_copy_text,

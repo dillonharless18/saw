@@ -9,6 +9,7 @@ use saw_core::storage::{
     TAUGHT_SOUNDS_FILE, TAUGHT_SOUNDS_FILE_LIMIT, TaughtSoundsRead, chat_from_saved_bytes, chat_text_to_save, OpenedFile, opened_from_saved_bytes,
     project_text_to_save, taught_sounds_read_from_bytes, taught_sounds_text_to_keep,
 };
+use saw_core::storage::{BACKUPS_FOLDER, BackupName, LocalTime, backup_name_free, backups_beyond_kept, backups_newest_first};
 use saw_core::storage::{SAFETY_COPY_FILE, SAFETY_COPY_FILE_LIMIT, SAFETY_COPY_FOLDER, SafetyCopy, safety_copy_from_saved_bytes};
 use saw_core::{Project, SetAside, TaughtSounds, TrackId};
 
@@ -380,6 +381,81 @@ pub fn forget_safety_copy(place: &Path) -> std::io::Result<()> {
 
 fn is_a_folder_with_more_in_it(folder: &Path) -> bool {
     fs::read_dir(folder).is_ok_and(|mut inside| inside.next().is_some())
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Backup {
+    pub opened: OpenedFile,
+    pub chat: SavedChat,
+}
+
+pub fn keep_a_backup(folder: &Path, project: &Project, local: impl FnOnce(SystemTime) -> LocalTime) -> Result<Option<String>, StorageError> {
+    let saved = folder.join(PROJECT_FILE);
+    let text = project_text_to_save(project)?;
+    if !saved.is_file() || fs::read(&saved).is_ok_and(|bytes| bytes == text.as_bytes()) {
+        return Ok(None);
+    }
+    let backups = folder.join(BACKUPS_FOLDER);
+    let name = backup_name_free(local(last_written(&saved)), |name| backups.join(name).exists());
+    copied_as_a_backup(folder, &backups, &name).map_err(|e| StorageError::NotWritten(format!("the backup could not be made: {e}")))?;
+    let beyond = backups_beyond_kept(names_in(&backups).iter().map(String::as_str));
+    beyond
+        .iter()
+        .try_for_each(|old| fs::remove_dir_all(backups.join(old)))
+        .map_err(|e| StorageError::NotWritten(format!("the oldest backup could not be removed: {e}")))?;
+    Ok(Some(name))
+}
+
+fn copied_as_a_backup(folder: &Path, backups: &Path, name: &str) -> std::io::Result<()> {
+    fs::create_dir_all(backups)?;
+    inside(folder, backups, "backups folder")?;
+    let unfinished = backups.join(format!("{name}{UNFINISHED_SUFFIX}"));
+    if is_a_folder(&unfinished) {
+        fs::remove_dir_all(&unfinished)?;
+    }
+    fs::create_dir(&unfinished)?;
+    let copied = [PROJECT_FILE, CHAT_FILE]
+        .into_iter()
+        .filter(|file| folder.join(file).is_file())
+        .try_for_each(|file| {
+            fs::copy(folder.join(file), unfinished.join(file))?;
+            File::open(unfinished.join(file))?.sync_all()
+        })
+        .and_then(|()| flush_folder_to_disk(&unfinished))
+        .and_then(|()| fs::rename(&unfinished, backups.join(name)))
+        .and_then(|()| flush_folder_to_disk(backups));
+    if copied.is_err() {
+        let _ = fs::remove_dir_all(&unfinished);
+    }
+    copied
+}
+
+fn names_in(folder: &Path) -> Vec<String> {
+    let Ok(inside) = fs::read_dir(folder) else {
+        return Vec::new();
+    };
+    inside
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .collect()
+}
+
+pub fn backups(folder: &Path) -> Vec<String> {
+    backups_newest_first(names_in(&folder.join(BACKUPS_FOLDER)).iter().map(String::as_str))
+}
+
+pub fn open_backup(folder: &Path, name: &str) -> Result<Backup, StorageError> {
+    if BackupName::read(name).is_none() {
+        return Err(StorageError::NotRead(format!("“{name}” is not one of the song's backups")));
+    }
+    let backup = folder.join(BACKUPS_FOLDER).join(name);
+    let opened = open_with_what_was_left_behind(&backup).map_err(|e| match e {
+        StorageError::NotAProject => StorageError::NotRead("that backup is no longer there".to_string()),
+        e => e,
+    })?;
+    let chat = open_chat(&backup, &opened.project.kit_tracks())?;
+    Ok(Backup { opened, chat })
 }
 
 const KEEPING: Writing = Writing {

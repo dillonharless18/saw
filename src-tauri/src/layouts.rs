@@ -1,6 +1,6 @@
 use saw_core::{Arrangement, Layout, LayoutRefused, Project, SavedLayout, Session, layout_named, layout_names, ready_made, with_layout_saved_as, with_layout_updated, without_layout};
 use serde::Serialize;
-use tauri::menu::{IsMenuItem, Menu, MenuItem, MenuItemKind, PredefinedMenuItem, Submenu};
+use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Manager, Wry};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
@@ -295,16 +295,7 @@ fn layouts_submenu(app: &AppHandle) -> Option<Submenu<Wry>> {
 fn listed_in_the_menu(app: &AppHandle, names: &[String]) -> Result<(), String> {
     let layouts = layouts_submenu(app).ok_or("the submenu is not there")?;
     let fresh = layout_items(app, names).map_err(|error| error.to_string())?;
-    for item in layouts.items().map_err(|error| error.to_string())? {
-        let removed = match &item {
-            MenuItemKind::MenuItem(each) => layouts.remove(each),
-            MenuItemKind::Submenu(each) => layouts.remove(each),
-            MenuItemKind::Predefined(each) => layouts.remove(each),
-            MenuItemKind::Check(each) => layouts.remove(each),
-            MenuItemKind::Icon(each) => layouts.remove(each),
-        };
-        removed.map_err(|error| error.to_string())?;
-    }
+    menus::emptied(&layouts).map_err(|error| error.to_string())?;
     layouts.append_items(&as_refs(&fresh)).map_err(|error| error.to_string())
 }
 

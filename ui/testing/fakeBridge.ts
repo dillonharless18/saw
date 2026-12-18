@@ -1908,6 +1908,22 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     onFileMenu: listenedBy<FileMenuItem>((emit) => {
       fake.chooseFromFileMenu = emit;
     }),
+    chooseRevertToFromMenu: (_backup: string) => {},
+    onRevertTo: listenedBy<string>((emit) => {
+      fake.chooseRevertToFromMenu = emit;
+    }),
+    revertCalls: [] as string[],
+    backupsKept: {} as Record<string, { project: ProjectView; conversation: SavedChatEntry[] }>,
+    revertConfirmed: true,
+    async revertToBackup(backup: string): Promise<OpenedProject | null> {
+      fake.revertCalls.push(backup);
+      const kept = fake.backupsKept[backup];
+      if (kept === undefined) throw `Could not revert: “${backup}” is not one of the song's backups`;
+      if (!fake.revertConfirmed) return null;
+      fake.broughtBackConversation = kept.conversation;
+      fake.musicUnsaved = true;
+      return { project: kept.project, name: fake.savedAs, notice: null };
+    },
     openCalls: 0,
     pickedInOpenPanel: null as NamedProject | null,
     refuseOpen: null as string | null,

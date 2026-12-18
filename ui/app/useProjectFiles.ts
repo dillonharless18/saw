@@ -161,6 +161,15 @@ export function useProjectFiles({
     leave("open");
   }, [claudeBusy, leave]);
 
+  const revertTo = useCallback(
+    (backup: string) => {
+      if (projectWorkUnderWay.current) return;
+      if (claudeBusy) return sayClaudeIsAnswering();
+      showOpened(() => bridge.revertToBackup(backup));
+    },
+    [bridge, claudeBusy, showOpened],
+  );
+
   const openNewDialog = useCallback(() => {
     if (projectWorkUnderWay.current) return;
     if (claudeBusy) return sayClaudeIsAnswering();
@@ -201,6 +210,7 @@ export function useProjectFiles({
     replaceProject,
     save,
     open,
+    revertTo,
     openNewDialog,
     pickAudio,
     pickAudioForClaude,

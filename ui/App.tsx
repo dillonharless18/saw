@@ -280,7 +280,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     saveAs: () => files.save(true),
     exportToLogic: exports.exportToLogic,
     importAudio: tracks.importAudio,
-  });
+  }, files.revertTo);
 
   const mixing = whole?.arrangement === "mix";
   useEffect(() => {

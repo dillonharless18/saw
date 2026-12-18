@@ -18,6 +18,7 @@ pub(crate) use editor_route::PageEditor;
 
 #[cfg(target_os = "macos")]
 mod apple_speech;
+mod backups;
 mod asking;
 mod brain;
 mod chat_on_reopen;
@@ -246,8 +247,10 @@ fn replace_session_telling(
 }
 
 #[tauri::command]
-fn new_project(state: tauri::State<'_, AppState>, time_signature: TimeSignatureDto) -> Result<ProjectView, String> {
-    made_new(&state, Project::empty(time_signature.asked()?))
+fn new_project(app: AppHandle, state: tauri::State<'_, AppState>, time_signature: TimeSignatureDto) -> Result<ProjectView, String> {
+    let made = made_new(&state, Project::empty(time_signature.asked()?));
+    backups::show_in_the_menu(&app);
+    made
 }
 
 fn made_new(state: &AppState, project: Project) -> Result<ProjectView, String> {
@@ -256,13 +259,16 @@ fn made_new(state: &AppState, project: Project) -> Result<ProjectView, String> {
 }
 
 #[tauri::command]
-fn new_from_demo(state: tauri::State<'_, AppState>) -> Result<ProjectView, String> {
-    made_new(&state, Project::demo())
+fn new_from_demo(app: AppHandle, state: tauri::State<'_, AppState>) -> Result<ProjectView, String> {
+    let made = made_new(&state, Project::demo());
+    backups::show_in_the_menu(&app);
+    made
 }
 
 #[derive(Debug, PartialEq)]
 enum MenuChoice<'a> {
     FileItem(&'a str),
+    RevertTo(&'a str),
     About,
     Settings,
     CustomizeToolbar,
@@ -275,6 +281,8 @@ enum MenuChoice<'a> {
 fn menu_choice(id: &str) -> MenuChoice<'_> {
     if files::is_a_file_item(id) {
         MenuChoice::FileItem(id)
+    } else if let Some(backup) = backups::backup_chosen_by(id) {
+        MenuChoice::RevertTo(backup)
     } else if id == about_window::MENU_ID {
         MenuChoice::About
     } else if id == settings_window::MENU_ID {
@@ -295,6 +303,7 @@ fn menu_choice(id: &str) -> MenuChoice<'_> {
 fn on_menu_event(app: &AppHandle, event: MenuEvent) {
     match menu_choice(event.id().as_ref()) {
         MenuChoice::FileItem(id) => files::file_item_chosen(app, id),
+        MenuChoice::RevertTo(backup) => backups::backup_chosen(app, backup),
         MenuChoice::About => about_window::about_chosen(app),
         MenuChoice::Settings => settings_window::settings_chosen(app),
         MenuChoice::CustomizeToolbar => toolbar::customize_toolbar_chosen(app),
@@ -903,6 +912,7 @@ pub fn run() {
             track_export::export_track_named,
             mix_checking::check_mix,
             files::open_saved_project,
+            backups::revert_to_backup,
             importing::pick_audio,
             importing::import_audio,
             waveforms::audio_peaks,
@@ -2134,6 +2144,8 @@ mod tests {
         for id in files::file_item_ids() {
             assert_eq!(menu_choice(id), MenuChoice::FileItem(id));
         }
+        assert_eq!(menu_choice("revertTo:2026-12-17 14.03.22"), MenuChoice::RevertTo("2026-12-17 14.03.22"));
+        assert_eq!(menu_choice("revertTo"), MenuChoice::NotOurs, "the submenu itself");
         assert_eq!(menu_choice("aboutSaw"), MenuChoice::About);
         assert_eq!(menu_choice("settings"), MenuChoice::Settings);
         assert_eq!(menu_choice("customizeToolbar"), MenuChoice::CustomizeToolbar);

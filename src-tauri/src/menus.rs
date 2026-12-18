@@ -51,6 +51,19 @@ pub(crate) fn prepend_to_view_menu(app: &AppHandle, menu: &Menu<Wry>, item: &dyn
     add_to_view_menu(app, menu, item, |view| view.prepend_items(&[item, &PredefinedMenuItem::separator(app)?]))
 }
 
+pub(crate) fn emptied(submenu: &Submenu<Wry>) -> tauri::Result<()> {
+    for item in submenu.items()? {
+        match &item {
+            MenuItemKind::MenuItem(each) => submenu.remove(each),
+            MenuItemKind::Submenu(each) => submenu.remove(each),
+            MenuItemKind::Predefined(each) => submenu.remove(each),
+            MenuItemKind::Check(each) => submenu.remove(each),
+            MenuItemKind::Icon(each) => submenu.remove(each),
+        }?;
+    }
+    Ok(())
+}
+
 pub(crate) fn view_menu(app: &AppHandle) -> Option<Submenu<Wry>> {
     submenu_titled(&app.menu()?, VIEW_MENU_TITLE).ok()?
 }

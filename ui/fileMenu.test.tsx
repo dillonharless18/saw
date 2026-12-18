@@ -327,6 +327,63 @@ describe("Export to Logic with tracks you can't hear", () => {
   });
 });
 
+describe("File ▸ Revert to", () => {
+  const backup = "2026-12-17 14.03.22";
+
+  async function aSavedSongWithABackup() {
+    const app = await renderApp();
+    await app.choose("save");
+    await waitFor(() => expect(shownName()).toBe("My Song"));
+    app.bridge.backupsKept[backup] = {
+      project: { ...project, tempoBpm: 95, unsaved: true },
+      conversation: [{ from: "user", text: "slower, like before" }],
+    };
+    const chooseBackup = (name: string) => act(async () => app.bridge.chooseRevertToFromMenu(name));
+    return { ...app, chooseBackup };
+  }
+
+  it("opens the backup chosen, under the song's own name, marked unsaved, with its conversation", async () => {
+    const { bridge, chooseBackup } = await aSavedSongWithABackup();
+
+    await chooseBackup(backup);
+
+    expect(bridge.revertCalls).toEqual([backup]);
+    await waitFor(() => expect(shownAsEdited()).toBe(true));
+    expect(shownName()).toBe("My Song");
+    expect(await screen.findByText("slower, like before")).toBeTruthy();
+  });
+
+  it("changes nothing when the revert is cancelled", async () => {
+    const { bridge, chooseBackup } = await aSavedSongWithABackup();
+    bridge.revertConfirmed = false;
+
+    await chooseBackup(backup);
+
+    expect(bridge.revertCalls).toEqual([backup]);
+    expect(shownAsEdited()).toBe(false);
+    expect(screen.queryByText("slower, like before")).toBeNull();
+  });
+
+  it("says why when the backup cannot be opened", async () => {
+    const { chooseBackup } = await aSavedSongWithABackup();
+
+    await chooseBackup("2020-01-01 00.00.00");
+
+    await waitFor(() => expect(notice()).toMatch(/Could not revert/));
+  });
+
+  it("waits while Claude is answering, and says why", async () => {
+    const { bridge, provider, user, chooseBackup } = await aSavedSongWithABackup();
+    provider.gate = new Promise<void>(() => {});
+    await user.type(screen.getByLabelText("Ask Claude"), "hello{Enter}");
+
+    await chooseBackup(backup);
+
+    expect(bridge.revertCalls).toEqual([]);
+    expect(notice()).toMatch(/Claude is answering/);
+  });
+});
+
 describe("a File menu choice that cannot go ahead", () => {
   it("New and Open say why while Claude is answering, and once it has answered New goes ahead and the reason is gone; Save still saves", async () => {
     const { bridge, provider, choose, user } = await renderApp(project, [says("Done thinking.")]);

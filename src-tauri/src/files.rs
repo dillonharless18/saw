@@ -7,10 +7,11 @@ use saw_core::storage::{self, ChatEntry, ChatSummary, LyricsCard, OpenedFile, Sa
 use saw_core::{Project, SavePoint, Session, SetAside, missing_audio_notice};
 use saw_engine::{AudioPool, audio_files, audio_missing, grouped_by_file};
 use serde::Serialize;
-use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 
+use crate::backups::{self, RevertAsked};
 use crate::helper_starts::PluginsStarted;
 use crate::menus;
 use crate::safety_copy::{self, KeptFor, Opening};
@@ -20,6 +21,8 @@ use crate::{AppState, ProjectView, layouts, lock, replace_session_telling, sessi
 
 #[cfg(test)]
 mod audio_on_open;
+#[cfg(test)]
+mod backups_kept;
 #[cfg(test)]
 mod import_audio;
 #[cfg(test)]
@@ -158,6 +161,7 @@ pub(crate) fn save_project(
     };
     let saved = save_in(&state, folder.clone())?;
     remember_as_last(&app, &folder);
+    backups::show_in_the_menu(&app);
     Ok(Some(saved))
 }
 
@@ -166,6 +170,7 @@ fn save_in(state: &AppState, folder: PathBuf) -> Result<NamedProject, String> {
     let name = storage::project_name(&folder);
     let saved_before = known_folder(state)?;
     let (project, point) = end_drag_and_copy_to_save(&mut *session_taken_now(&state.session)?);
+    backups::keep_the_version_replaced(&folder, &project);
     disk::save_carrying_audio(saved_before.as_deref(), &folder, &project).map_err(|e| could_not_save_words(&name, &e))?;
     let project = mark_saved_in(state, point, folder)?;
     safety_copy::forget_after_saving(state);
@@ -218,7 +223,9 @@ pub(crate) fn open_saved_project(
     let Some(folder) = folder_chosen_to_open(&app, &window) else {
         return Ok(None);
     };
-    let opened = opened_telling(&app, &state, &folder, |name, e| could_not_open_words(name, &e), safety_copy::asked_with_an_alert(&app))?;
+    let opened = opened_telling(&app, &state, &folder, |name, e| could_not_open_words(name, &e), safety_copy::asked_with_an_alert(&app));
+    backups::show_in_the_menu(&app);
+    let opened = opened?;
     remember_as_last(&app, &folder);
     Ok(Some(opened))
 }
@@ -250,6 +257,38 @@ fn opened_choosing(
         Opening::AsSaved => replace_with_opened_telling(state, file, folder, on_step),
         Opening::BroughtBack(SafetyCopy { opened, chat }) => replace_with_brought_back(state, opened, chat, Some(folder), on_step),
     })
+}
+
+pub(crate) fn reverted_telling(app: &AppHandle, state: &AppState, backup: &str, ask: impl FnOnce(&RevertAsked) -> bool) -> Result<Option<OpenedProject>, String> {
+    let folder = known_folder(state)?.ok_or_else(|| could_not_revert_words(&NOT_SAVED_YET))?;
+    let name = storage::project_name(&folder);
+    let Some(opened) = reverted(state, &folder, backup, ask, |step| tell_opening(app, &name, step))? else {
+        return Ok(None);
+    };
+    layouts::keep_the_window_layout(app, state);
+    Ok(Some(OpenedProject { project: opened.view, name: Some(name), notice: opened.notice }))
+}
+
+const NOT_SAVED_YET: &str = "the song has not been saved yet, so it has no backups";
+
+fn reverted(
+    state: &AppState,
+    folder: &Path,
+    backup: &str,
+    ask: impl FnOnce(&RevertAsked) -> bool,
+    on_step: impl FnMut(PluginsStarted),
+) -> Result<Option<OpenedSession>, String> {
+    let disk::Backup { opened, chat } = disk::open_backup(folder, backup).map_err(|e| could_not_revert_words(&e))?;
+    let label = storage::backup_label(backup).unwrap_or_else(|| backup.to_string());
+    let unsaved = crate::quit::has_unsaved_work_in(&state.session, &state.where_saved);
+    if !ask(&RevertAsked { label, unsaved }) {
+        return Ok(None);
+    }
+    safety_copy::leaving(state, || replace_with_brought_back(state, opened, chat, Some(folder), on_step)).map(Some)
+}
+
+fn could_not_revert_words(why: &dyn std::fmt::Display) -> String {
+    format!("Could not revert: {why}")
 }
 
 fn replace_with_brought_back(
@@ -507,15 +546,21 @@ fn not_reopened_notice(name: &str, why: &str) -> String {
 
 #[tauri::command(async)]
 pub(crate) fn reopen_last_project(app: AppHandle, state: tauri::State<'_, AppState>) -> Result<Option<OpenedProject>, String> {
+    let reopened = reopened_at_launch(&app, &state);
+    backups::show_in_the_menu(&app);
+    reopened
+}
+
+fn reopened_at_launch(app: &AppHandle, state: &AppState) -> Result<Option<OpenedProject>, String> {
     reopen_once(&state.reopen_forgone, || {
-        if let Some(copy) = safety_copy::never_saved_chosen_at_launch(&state, safety_copy::asked_with_an_alert(&app)) {
-            return never_saved_brought_back(&app, &state, copy).map(Some);
+        if let Some(copy) = safety_copy::never_saved_chosen_at_launch(state, safety_copy::asked_with_an_alert(app)) {
+            return never_saved_brought_back(app, &state, copy).map(Some);
         }
-        let Some(marker) = last_project_marker(&app) else {
+        let Some(marker) = last_project_marker(app) else {
             return Ok(None);
         };
         reopened_as_noted(&marker, |folder| {
-            opened_telling(&app, &state, folder, |_, e| why_not_reopened(e, folder, || folder.exists()), safety_copy::asked_with_an_alert(&app))
+            opened_telling(app, &state, folder, |_, e| why_not_reopened(e, folder, || folder.exists()), safety_copy::asked_with_an_alert(app))
         })
         .transpose()
     })
@@ -573,6 +618,7 @@ pub(crate) fn file_item_ids() -> impl Iterator<Item = &'static str> {
 
 enum FileMenuEntry {
     Item(MenuItem<tauri::Wry>),
+    Submenu(Submenu<tauri::Wry>),
     Separator(PredefinedMenuItem<tauri::Wry>),
 }
 
@@ -580,6 +626,7 @@ impl FileMenuEntry {
     fn as_menu_item(&self) -> &dyn IsMenuItem<tauri::Wry> {
         match self {
             FileMenuEntry::Item(item) => item,
+            FileMenuEntry::Submenu(submenu) => submenu,
             FileMenuEntry::Separator(separator) => separator,
         }
     }
@@ -612,6 +659,9 @@ fn file_menu_entries(app: &AppHandle) -> tauri::Result<Vec<FileMenuEntry>> {
     for group in FILE_MENU_GROUPS {
         for (id, text, shortcut) in group {
             entries.push(FileMenuEntry::Item(MenuItem::with_id(app, *id, *text, true, *shortcut)?));
+            if *id == REVERT_TO_COMES_AFTER {
+                entries.push(FileMenuEntry::Submenu(backups::revert_submenu(app)?));
+            }
         }
         entries.push(FileMenuEntry::Separator(PredefinedMenuItem::separator(app)?));
     }
@@ -619,6 +669,12 @@ fn file_menu_entries(app: &AppHandle) -> tauri::Result<Vec<FileMenuEntry>> {
 }
 
 const FILE_MENU_TITLE: &str = "File";
+const REVERT_TO_COMES_AFTER: &str = "saveAs";
+
+pub(crate) fn file_submenu_item(app: &AppHandle, id: &str) -> Option<Submenu<tauri::Wry>> {
+    let file = menus::submenu_titled(&app.menu()?, FILE_MENU_TITLE).ok()??;
+    file.get(id)?.as_submenu().cloned()
+}
 const FILE_MENU_POSITION_AFTER_THE_APP_MENU: usize = 1;
 
 fn all_but_the_foot_separator<T>(items: &[T]) -> &[T] {

@@ -253,6 +253,10 @@ _Avoid_: aux, wet amount
 
 ### Saving
 
+**Backup**:
+A saved version of a song that a later Save replaced, kept with its conversation inside the song's `.saw` folder, in `Backups/`, named by the date and time it was saved (ADR 81). The newest 10 are kept. File ▸ Revert to lists them newest first; choosing one asks, then opens the song as it was, marked unsaved, leaving the saved song as it is until you save. The code calls it `Backup`.
+_Avoid_: version history, snapshot, safety copy (written before a save, for a crash)
+
 **Safety copy**:
 A copy of a song's music and its conversation together, written a few seconds after you stop changing an unsaved song, so a crash, force quit or power cut loses no more than that (ADR 79). It is never the song itself: Save still means "keep this". A saved song's is inside its `.saw` folder, in `Autosave/`, which an open ignores; a never-saved song's is in SAW's own folder. Save, Don't Save and a quit with nothing unsaved remove it. Opening a song whose safety copy is newer than its saved file asks **Use the autosaved version?**: Use It opens the copy, marked unsaved; Don't Use opens the saved song and removes the copy. A never-saved song's is offered at launch. The code calls it `SafetyCopy`, and bringing one back `brought_back`.
 _Avoid_: Autosave file, backup (a saved older version), recovery file

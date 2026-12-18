@@ -21,7 +21,8 @@ describe("the check_lyric_stress tool", () => {
   it("changes nothing at once: fixes go through proposals, and the method is named only when asked why", () => {
     const { description, strict, inputSchema } = checkLyricStressTool(async () => "").spec;
     expect(strict).toBe(false);
-    expect(description).toContain("It changes no notes or settings; only the looked-up stresses are kept.");
+    expect(description).toContain("It changes nothing in the song.");
+    expect(description).toContain("kept in SAW's own list for every song");
     expect(description).toContain("name the songwriting method behind it only when the user asks why");
     expect(description).toContain("each a proposal the user accepts or rejects");
     expect((inputSchema as { required: string[] }).required).toEqual(["track", "start_bar", "end_bar", "language", "words"]);

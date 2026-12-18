@@ -96,6 +96,12 @@ impl WordStresses {
         kept
     }
 
+    pub fn joined(&self, other: &WordStresses) -> WordStresses {
+        other.0.iter().fold(self.clone(), |joined, (language, stresses)| {
+            joined.kept(StressesToKeep { language: language.clone(), stresses: stresses.clone() })
+        })
+    }
+
     pub(crate) fn by_language(&self) -> &BTreeMap<String, Stresses> {
         &self.0
     }
@@ -141,13 +147,12 @@ impl<'de> Deserialize<'de> for WordStresses {
 }
 
 impl Project {
-    pub fn word_stresses(&self, language: &str) -> BTreeMap<String, String> {
-        self.word_stresses.in_language(language)
+    pub fn word_stresses_to_move(&self) -> &WordStresses {
+        &self.word_stresses_to_move
     }
 
-    pub fn keep_word_stresses(&mut self, keep: StressesToKeep) -> bool {
-        let kept = self.word_stresses.kept(keep);
-        set_reporting_change(&mut self.word_stresses, kept)
+    pub(crate) fn word_stresses_moved_out(&mut self) {
+        self.word_stresses_to_move = WordStresses::default();
     }
 
     pub fn stress_overrides(&self) -> &BTreeMap<String, BTreeMap<String, String>> {

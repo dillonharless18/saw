@@ -1,5 +1,7 @@
 # 81. Claude answers the word stresses the dictionaries don't know, once per project
 
+Amended by ADR 84: the answers are kept in one list in SAW's own folder, not in the song.
+
 ## Context
 
 Musician systems ticket 10. The lyric stress checker (ADR 75) reports slang,

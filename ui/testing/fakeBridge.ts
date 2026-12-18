@@ -1321,11 +1321,9 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       return { ...fake.wordStresses[language] };
     },
     keepWordStressesCalls: [] as { language: string; stresses: Record<string, string> }[],
-    async keepWordStresses(language: string, stresses: Record<string, string>): Promise<ProjectView> {
+    async keepWordStresses(language: string, stresses: Record<string, string>): Promise<void> {
       fake.keepWordStressesCalls.push({ language, stresses });
       fake.wordStresses = { ...fake.wordStresses, [language]: { ...stresses, ...fake.wordStresses[language] } };
-      afterMixing = { ...afterMixing, unsaved: true };
-      return afterMixing;
     },
     stressOverrideCalls: [] as { language: string; word: string; stresses: string }[],
     async setStressOverride(language: string, word: string, stresses: string): Promise<ProjectView> {

@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use crate::common;
 
 use common::{new_session, saved_json};
-use saw_core::{MOST_KEPT_WORD_STRESSES, Project, StressOverride, StressesToKeep};
+use saw_core::{MOST_KEPT_WORD_STRESSES, Project, Session, StressOverride};
 use serde_json::json;
 
 type ByLanguage = BTreeMap<String, BTreeMap<String, String>>;
@@ -63,13 +63,14 @@ fn no_stresses_clears_the_word_and_a_language_left_empty_goes() {
 }
 
 #[test]
-fn the_stresses_claude_kept_are_not_overrides_and_are_left_alone() {
-    let mut s = new_session();
-    s.keep_word_stresses(StressesToKeep::new("en", BTreeMap::from([("desert".to_string(), "10".to_string())])).unwrap());
+fn the_stresses_claude_kept_in_the_song_are_not_overrides_and_are_left_alone() {
+    let mut file = saved_json(&Project::demo());
+    file["word_stresses"] = json!({ "en": { "desert": "10" } });
+    let mut s = Session::new(Project::from_file_text(&file.to_string()).unwrap());
 
     s.set_stress_override(marked("en", "desert", "01")).unwrap();
 
-    assert_eq!(s.project().word_stresses("en"), BTreeMap::from([("desert".to_string(), "10".to_string())]));
+    assert_eq!(s.project().word_stresses_to_move().in_language("en"), BTreeMap::from([("desert".to_string(), "10".to_string())]));
     assert_eq!(s.project().stress_overrides(), &by_language(&[("en", "desert", "01")]));
 }
 

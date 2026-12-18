@@ -1,9 +1,8 @@
-use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use saw_core::{BusId, Command, CommandError, Grid, HandStep, LensId, StressOverride, StressesToKeep, LiveSetting, CountInSwitch, Metronome, NoteRef, Pad, Project, RecordInput, SCALES, Session, Sound, StripSetting, TrackKind, TimeSignature, Track, TrackId, TrackSetting};
+use saw_core::{BusId, Command, CommandError, Grid, HandStep, LensId, StressOverride, LiveSetting, CountInSwitch, Metronome, NoteRef, Pad, Project, RecordInput, SCALES, Session, Sound, StripSetting, TrackKind, TimeSignature, Track, TrackId, TrackSetting};
 use saw_engine::output::{OutputInfo, start_default_output};
 use saw_engine::{AudioPool, DefaultMic, EngineHandle, Keyboards, KeysShowing, Sent, Sequence, audio_regions};
 use security_framework::passwords::{get_generic_password, set_generic_password};
@@ -44,6 +43,7 @@ mod humming;
 mod importing;
 mod keyboard;
 mod layouts;
+mod learned_stresses;
 mod kept_effect;
 mod kept_helper;
 mod leaving;
@@ -150,6 +150,7 @@ struct AppState {
     plugins: Arc<Mutex<plugin_helpers::PluginHelpers>>,
     scan: Arc<Mutex<plugin_scan::PluginScan>>,
     find: plugin_scan::Find,
+    learned_stresses: learned_stresses::LearnedStresses,
     sample_rate: u32,
 }
 
@@ -228,6 +229,7 @@ fn replace_session_telling(
         let mut pool = lock(&state.audio, "audio")?;
         let mut picks = lock(&state.audio_picks, "audio picks")?;
         *session = with_the_switch_of(&session, replacement);
+        learned_stresses::moved_out_of_the_song(&state.learned_stresses, &mut session);
         *where_saved = WhereSaved::from(folder);
         state.opened.fetch_add(1, Ordering::SeqCst);
         state.keys.take_ended();
@@ -610,27 +612,6 @@ fn lens_set(state: &AppState, lens: Option<&str>) -> Result<ProjectView, String>
 }
 
 #[tauri::command]
-fn word_stresses(state: tauri::State<'_, AppState>, language: String) -> Result<BTreeMap<String, String>, String> {
-    word_stresses_kept(&state, &language)
-}
-
-fn word_stresses_kept(state: &AppState, language: &str) -> Result<BTreeMap<String, String>, String> {
-    Ok(session_taken_now(&state.session)?.project().word_stresses(language))
-}
-
-#[tauri::command]
-fn keep_word_stresses(state: tauri::State<'_, AppState>, language: String, stresses: BTreeMap<String, String>) -> Result<ProjectView, String> {
-    word_stresses_keep(&state, &language, stresses)
-}
-
-fn word_stresses_keep(state: &AppState, language: &str, stresses: BTreeMap<String, String>) -> Result<ProjectView, String> {
-    let keep = StressesToKeep::new(language, stresses)?;
-    let mut session = session_taken_now(&state.session)?;
-    session.keep_word_stresses(keep);
-    Ok(ProjectView::of(&session))
-}
-
-#[tauri::command]
 fn set_stress_override(state: tauri::State<'_, AppState>, language: String, word: String, stresses: String) -> Result<ProjectView, String> {
     stress_override_set(&state, &language, &word, &stresses)
 }
@@ -855,6 +836,7 @@ pub fn run() {
         plugins: Arc::new(Mutex::new(plugin_helpers::PluginHelpers::new(plugin_tracks::live_helper_start(info.sample_rate)))),
         scan: Arc::default(),
         find: plugin_tracks::plugins_installed(),
+        learned_stresses: learned_stresses::LearnedStresses::default(),
         sample_rate: info.sample_rate,
     };
     let engine = Arc::clone(&state.engine);
@@ -868,6 +850,7 @@ pub fn run() {
         .on_menu_event(on_menu_event)
         .on_window_event(quit::on_window_event)
         .setup(move |app| {
+            learned_stresses::start_as_kept(app.handle());
             layouts::start_as_kept(app.handle(), launch_project());
             mix_undo::start_as_kept(app.handle());
             click::start_as_kept(app.handle());
@@ -983,8 +966,8 @@ pub fn run() {
             set_count_in,
             set_record_snap,
             set_lens,
-            word_stresses,
-            keep_word_stresses,
+            learned_stresses::word_stresses,
+            learned_stresses::keep_word_stresses,
             set_stress_override,
             set_clips_shown,
             set_sound_menus,

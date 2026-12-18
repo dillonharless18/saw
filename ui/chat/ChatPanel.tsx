@@ -323,9 +323,7 @@ export function ChatPanel({
     };
     const keptStresses: KeptStresses = {
       read: (language) => bridge.wordStressesKept(language),
-      keep: async (language, stresses) => {
-        reportProject.current(await bridge.keepWordStresses(language, stresses));
-      },
+      keep: (language, stresses) => bridge.keepWordStresses(language, stresses),
     };
     const fromTheAppNow = callsThrough(latestFromTheApp);
     return claudeTools({

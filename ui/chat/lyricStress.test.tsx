@@ -37,9 +37,10 @@ const theSkyIsGlimmerous: ProjectView = {
 const WHOLE_TRACK = { track: "Synth", start_bar: 0, end_bar: 0, language: "en", words: "the sky glimmerousish" };
 const check: ToolCall = { id: "s1", name: "check_lyric_stress", input: WHOLE_TRACK };
 
-async function renderApp(scripts: Script[]) {
+async function renderApp(scripts: Script[], song: ProjectView = theSkyIsGlimmerous, keptInSaw: Record<string, Record<string, string>> = {}) {
   const provider = createScriptedProvider(...scripts);
-  const bridge = createFakeBridge(theSkyIsGlimmerous);
+  const bridge = createFakeBridge(song);
+  bridge.wordStresses = keptInSaw;
   await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
   return { provider, bridge, user: userEvent.setup() };
 }
@@ -80,7 +81,7 @@ describe("Claude's lyric stress check", () => {
 });
 
 describe("words the dictionaries don't know", () => {
-  it("are asked of Claude in one side request with only those words, and its answers are kept with the project", async () => {
+  it("are asked of Claude in one side request with only those words, and its answers are kept in SAW's own list, leaving the song saved", async () => {
     const { provider, bridge, user } = await renderApp([asks(check), says('{"glimmerousish": "1000"}'), says("All good.")]);
 
     await askClaude(user, "do my words sit right?", "All good.");
@@ -91,6 +92,27 @@ describe("words the dictionaries don't know", () => {
     expect(stressAsk.messages).toEqual([{ role: "user", text: 'Language: English.\nWords: ["glimmerousish"]' }]);
     expect(bridge.keepWordStressesCalls).toEqual([{ language: "en", stresses: { glimmerousish: "1000" } }]);
     expect(toolResultOf(provider.requests[2])).not.toContain("Unknown words");
+    expect((await bridge.getProject()).unsaved).toBe(false);
+  });
+
+  it("are not asked again when Claude answered them for another song", async () => {
+    const { provider, bridge, user } = await renderApp([asks(check), says("All good.")], theSkyIsGlimmerous, { en: { glimmerousish: "1000" } });
+
+    await askClaude(user, "do my words sit right?", "All good.");
+
+    expect(provider.requests.map(isStressAsk)).toEqual([false, false]);
+    expect(toolResultOf(provider.requests[1])).not.toContain("Unknown words");
+    expect(bridge.keepWordStressesCalls).toEqual([]);
+  });
+
+  it("are judged by the user's own mark in the song before SAW's list of Claude's answers", async () => {
+    const marked: ProjectView = { ...theSkyIsGlimmerous, stressOverrides: { en: { glimmerousish: "0100" } } };
+    const { provider, user } = await renderApp([asks(check), says("All good.")], marked, { en: { glimmerousish: "1000" } });
+
+    await askClaude(user, "do my words sit right?", "All good.");
+
+    expect(provider.requests.map(isStressAsk)).toEqual([false, false]);
+    expect(toolResultOf(provider.requests[1])).toContain("Stressed as the user marked them by hand, which wins over any dictionary: glimmerousish.");
   });
 
   it("are not asked again once Claude has answered them in this project", async () => {

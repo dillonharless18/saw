@@ -835,7 +835,7 @@ export interface Bridge {
   setRecordSnap(on: boolean): Promise<ProjectView>;
   setLens(lens: string | null): Promise<ProjectView>;
   wordStressesKept(language: string): Promise<Record<string, string>>;
-  keepWordStresses(language: string, stresses: Record<string, string>): Promise<ProjectView>;
+  keepWordStresses(language: string, stresses: Record<string, string>): Promise<void>;
   setStressOverride(language: string, word: string, stresses: string): Promise<ProjectView>;
   setClipsShown(shown: boolean): Promise<ProjectView>;
   setSoundMenus(shown: boolean): Promise<ProjectView>;
@@ -1141,7 +1141,7 @@ export const tauriBridge: Bridge = {
   setRecordSnap: (on) => invoke<ProjectView>("set_record_snap", { on }),
   setLens: (lens) => invoke<ProjectView>("set_lens", { lens }),
   wordStressesKept: (language) => invoke<Record<string, string>>("word_stresses", { language }),
-  keepWordStresses: (language, stresses) => invoke<ProjectView>("keep_word_stresses", { language, stresses }),
+  keepWordStresses: (language, stresses) => invoke<void>("keep_word_stresses", { language, stresses }),
   setStressOverride: (language, word, stresses) => invoke<ProjectView>("set_stress_override", { language, word, stresses }),
   setClipsShown: (shown) => invoke<ProjectView>("set_clips_shown", { shown }),
   setSoundMenus: (shown) => invoke<ProjectView>("set_sound_menus", { shown }),

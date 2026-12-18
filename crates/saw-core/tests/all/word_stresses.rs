@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use crate::common;
 
 use common::{new_session, saved_json};
-use saw_core::{MOST_KEPT_WORD_STRESSES, Project, StressesToKeep};
+use saw_core::{MOST_KEPT_WORD_STRESSES, Project, Session, StressesToKeep, WordStresses};
 use serde_json::json;
 
 fn stresses(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
@@ -14,76 +14,40 @@ fn english(pairs: &[(&str, &str)]) -> StressesToKeep {
     StressesToKeep::new("en", stresses(pairs)).unwrap()
 }
 
-#[test]
-fn a_new_project_keeps_no_word_stresses() {
-    assert!(new_session().project().word_stresses("en").is_empty());
+fn list_of(keeps: impl IntoIterator<Item = StressesToKeep>) -> WordStresses {
+    keeps.into_iter().fold(WordStresses::default(), |list, keep| list.kept(keep))
 }
 
-#[test]
-fn kept_stresses_are_read_back_by_language_and_are_no_step_to_undo() {
-    let mut s = new_session();
-    let saved = s.save_point();
-    s.mark_saved(saved);
-
-    assert!(s.keep_word_stresses(english(&[("yeah", "1"), ("gonna", "10")])));
-
-    assert_eq!(s.project().word_stresses("en"), stresses(&[("gonna", "10"), ("yeah", "1")]));
-    assert!(s.project().word_stresses("es").is_empty());
-    assert!(s.has_unsaved_changes());
-    assert_eq!(s.undo().unwrap(), None, "no step to undo");
-    assert_eq!(s.project().word_stresses("en").len(), 2);
-}
-
-#[test]
-fn a_word_already_kept_keeps_its_first_answer_and_keeping_it_again_is_no_change() {
-    let mut s = new_session();
-    s.keep_word_stresses(english(&[("gonna", "10")]));
-    let saved = s.save_point();
-    s.mark_saved(saved);
-
-    assert!(!s.keep_word_stresses(english(&[("gonna", "01")])));
-
-    assert_eq!(s.project().word_stresses("en"), stresses(&[("gonna", "10")]));
-    assert!(!s.has_unsaved_changes());
-}
-
-#[test]
-fn the_stresses_are_saved_with_the_project_and_come_back() {
-    let mut s = new_session();
-    s.keep_word_stresses(english(&[("gonna", "10")]));
-    s.keep_word_stresses(StressesToKeep::new("es", stresses(&[("vamo", "10")])).unwrap());
-
-    let back = Project::from_file_text(&s.project().to_file_text()).unwrap();
-
-    assert_eq!(saved_json(s.project())["word_stresses"], json!({ "en": { "gonna": "10" }, "es": { "vamo": "10" } }));
-    assert_eq!(&back, s.project());
-}
-
-#[test]
-fn none_kept_is_left_out_of_the_file() {
-    assert_eq!(saved_json(&Project::demo()).get("word_stresses"), None);
-}
-
-#[test]
-fn an_unreadable_entry_is_dropped_when_the_file_opens_and_the_rest_are_kept() {
+fn opened_with_stresses_from_ticket_10(kept: serde_json::Value) -> Project {
     let mut file = saved_json(&Project::demo());
-    file["word_stresses"] = json!({ "en": { "gonna": "10", "bad": "13", "two words": "11", "n": 7 }, "English": { "yeah": "1" }, "es": "x" });
-
-    let opened = Project::from_file_text(&file.to_string()).unwrap();
-
-    assert_eq!(opened.word_stresses("en"), stresses(&[("gonna", "10")]));
-    assert!(opened.word_stresses("English").is_empty());
-    assert!(opened.word_stresses("es").is_empty());
+    file["word_stresses"] = kept;
+    Project::from_file_text(&file.to_string()).unwrap()
 }
 
 #[test]
-fn stresses_that_are_not_a_map_open_as_none() {
-    let mut file = saved_json(&Project::demo());
-    file["word_stresses"] = json!(["gonna"]);
+fn kept_stresses_are_read_back_by_language() {
+    let list = list_of([english(&[("yeah", "1"), ("gonna", "10")])]);
 
-    let opened = Project::from_file_text(&file.to_string()).unwrap();
+    assert_eq!(list.in_language("en"), stresses(&[("gonna", "10"), ("yeah", "1")]));
+    assert!(list.in_language("es").is_empty());
+}
 
-    assert!(opened.word_stresses("en").is_empty());
+#[test]
+fn a_word_already_kept_keeps_its_first_answer() {
+    let list = list_of([english(&[("gonna", "10")]), english(&[("gonna", "01"), ("yeah", "1")])]);
+
+    assert_eq!(list.in_language("en"), stresses(&[("gonna", "10"), ("yeah", "1")]));
+}
+
+#[test]
+fn a_list_joined_into_another_adds_its_words_and_the_first_answer_for_a_word_stays() {
+    let shared = list_of([english(&[("gonna", "10")])]);
+    let moved = list_of([english(&[("gonna", "01"), ("yeah", "1")]), StressesToKeep::new("es", stresses(&[("vamo", "10")])).unwrap()]);
+
+    let joined = shared.joined(&moved);
+
+    assert_eq!(joined.in_language("en"), stresses(&[("gonna", "10"), ("yeah", "1")]));
+    assert_eq!(joined.in_language("es"), stresses(&[("vamo", "10")]));
 }
 
 #[test]
@@ -94,25 +58,69 @@ fn only_a_short_language_can_be_kept() {
 
 #[test]
 fn only_words_with_their_stress_digits_are_kept_and_the_others_dropped() {
-    let mut project = Project::demo();
     let mut asked = stresses(&[("rock'n'roll", "102"), ("añejo", "010")]);
     for (word, digits) in [("", "1"), ("two words", "11"), ("yeah", ""), ("oops", "3"), ("long", &"1".repeat(17)), (&"a".repeat(49), "1")] {
         asked.insert(word.to_string(), digits.to_string());
     }
 
-    project.keep_word_stresses(StressesToKeep::new("en", asked).unwrap());
+    let list = list_of([StressesToKeep::new("en", asked).unwrap()]);
 
-    assert_eq!(project.word_stresses("en"), stresses(&[("añejo", "010"), ("rock'n'roll", "102")]));
+    assert_eq!(list.in_language("en"), stresses(&[("añejo", "010"), ("rock'n'roll", "102")]));
 }
 
 #[test]
-fn no_more_than_the_most_kept_are_kept() {
-    let mut project = Project::demo();
+fn no_more_than_the_most_kept_are_kept_however_they_arrive() {
     let many: BTreeMap<String, String> = (0..MOST_KEPT_WORD_STRESSES + 10).map(|n| (format!("w{n}"), "1".to_string())).collect();
+    let full = list_of([StressesToKeep::new("en", many).unwrap()]);
+    let spanish = list_of([StressesToKeep::new("es", stresses(&[("vamo", "10")])).unwrap()]);
 
-    project.keep_word_stresses(StressesToKeep::new("en", many).unwrap());
-    project.keep_word_stresses(StressesToKeep::new("es", stresses(&[("vamo", "10")])).unwrap());
+    assert_eq!(full.in_language("en").len(), MOST_KEPT_WORD_STRESSES);
+    assert!(full.kept(StressesToKeep::new("es", stresses(&[("vamo", "10")])).unwrap()).in_language("es").is_empty());
+    assert!(full.joined(&spanish).in_language("es").is_empty());
+}
 
-    assert_eq!(project.word_stresses("en").len(), MOST_KEPT_WORD_STRESSES);
-    assert!(project.word_stresses("es").is_empty());
+#[test]
+fn a_list_is_written_by_language_and_read_back_dropping_what_it_cannot_read() {
+    let list = list_of([english(&[("gonna", "10")]), StressesToKeep::new("es", stresses(&[("vamo", "10")])).unwrap()]);
+
+    assert_eq!(serde_json::to_value(&list).unwrap(), json!({ "en": { "gonna": "10" }, "es": { "vamo": "10" } }));
+    let read: WordStresses = serde_json::from_value(json!({ "en": { "gonna": "10", "bad": "13", "two words": "11", "n": 7 }, "English": { "yeah": "1" }, "es": "x" })).unwrap();
+    assert_eq!(read, list_of([english(&[("gonna", "10")])]));
+}
+
+#[test]
+fn a_new_project_has_no_word_stresses_to_move() {
+    assert!(new_session().project().word_stresses_to_move().is_empty());
+    assert_eq!(saved_json(&Project::demo()).get("word_stresses"), None);
+}
+
+#[test]
+fn a_song_saved_with_claudes_answers_in_it_opens_with_them_to_move_and_the_unreadable_ones_dropped() {
+    let opened = opened_with_stresses_from_ticket_10(json!({ "en": { "gonna": "10", "bad": "13" }, "English": { "yeah": "1" }, "es": "x" }));
+
+    assert_eq!(opened.word_stresses_to_move(), &list_of([english(&[("gonna", "10")])]));
+}
+
+#[test]
+fn stresses_that_are_not_a_map_open_as_none_to_move() {
+    assert!(opened_with_stresses_from_ticket_10(json!(["gonna"])).word_stresses_to_move().is_empty());
+}
+
+#[test]
+fn answers_not_yet_moved_stay_in_the_file() {
+    let opened = opened_with_stresses_from_ticket_10(json!({ "en": { "gonna": "10" } }));
+
+    assert_eq!(saved_json(&opened)["word_stresses"], json!({ "en": { "gonna": "10" } }));
+}
+
+#[test]
+fn moving_the_answers_out_leaves_the_song_saved_with_no_step_to_undo_and_its_next_save_without_them() {
+    let mut s = Session::new(opened_with_stresses_from_ticket_10(json!({ "en": { "gonna": "10" } })));
+
+    s.word_stresses_moved_out();
+
+    assert!(s.project().word_stresses_to_move().is_empty());
+    assert!(!s.has_unsaved_changes());
+    assert_eq!(s.undo().unwrap(), None, "no step to undo");
+    assert_eq!(saved_json(s.project()).get("word_stresses"), None);
 }

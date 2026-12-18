@@ -153,23 +153,27 @@ function voicedChange(change: Change, before: Pitch[] | null, meter: Meter): Voi
   return { steps, last: voiced.at(-1) ?? before };
 }
 
+interface Changes {
+  changeOf: Map<ChordEvent, Change>;
+  replaced: Set<ChordEvent>;
+}
+
+function afterEvent(voiced: Voiced, event: ChordEvent, { changeOf, replaced }: Changes, meter: Meter): Voiced | null {
+  const change = changeOf.get(event);
+  if (!change) return replaced.has(event) ? voiced : { ...voiced, last: event.played };
+  const next = voicedChange(change, voiced.last, meter);
+  return next && { steps: [...voiced.steps, ...next.steps], last: next.last };
+}
+
 function voicedSteps(heard: readonly ChordEvent[], changes: readonly Change[], meter: Meter): Step[] | null {
-  const changeOf = new Map(changes.map((change) => [change.from[0], change]));
-  const replaced = new Set(changes.flatMap((change) => change.from));
-  let previous: Pitch[] | null = null;
-  const steps: Step[] = [];
+  const lookup: Changes = { changeOf: new Map(changes.map((change) => [change.from[0], change])), replaced: new Set(changes.flatMap((change) => change.from)) };
+  let voiced: Voiced = { steps: [], last: null };
   for (const event of heard) {
-    const change = changeOf.get(event);
-    if (!change) {
-      if (!replaced.has(event)) previous = event.played;
-      continue;
-    }
-    const voiced = voicedChange(change, previous, meter);
-    if (!voiced) return null;
-    previous = voiced.last;
-    steps.push(...voiced.steps);
+    const next = afterEvent(voiced, event, lookup, meter);
+    if (!next) return null;
+    voiced = next;
   }
-  return steps;
+  return voiced.steps;
 }
 
 const names = (chords: readonly Chord[]) => chords.map(chordName).join(" ");

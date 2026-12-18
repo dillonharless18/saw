@@ -391,14 +391,16 @@ fn among_half_a_million_clips_ten_set_aside_proposals_are_answered_for_again_at_
     let mut s = Session::new(grown_past_the_end_by_one_tick_clips(asked.project().clone(), track, 500_000));
     s.keep_set_aside(kept, []);
     let first: Vec<bool> = s.set_aside_now().iter().map(|now| now.kept.proposal.variations.len() == 3 && now.can_bring_back.is_ok()).collect();
-    an_edit_that_changes_nothing(&mut s);
 
     let started = std::time::Instant::now();
+    an_edit_that_changes_nothing(&mut s);
     let again = s.set_aside_now().len();
+    let in_words = s.set_aside_in_words(SystemTime::now());
     let answered_in = started.elapsed();
 
     assert_eq!(first, vec![true; MAX_SET_ASIDE]);
     assert_eq!(again, MAX_SET_ASIDE);
+    assert_eq!(in_words.matches("can be brought back").count(), MAX_SET_ASIDE);
     assert!(answered_in < Duration::from_millis(100), "answered again in {answered_in:?}");
 }
 

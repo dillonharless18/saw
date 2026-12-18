@@ -163,7 +163,7 @@ fn a_write_to_a_track_that_is_not_there_in_a_project_with_no_tracks_says_there_a
 }
 
 #[test]
-fn a_write_over_a_bad_range_or_unreadable_notes_says_only_what_is_wrong_with_them() {
+fn a_write_over_a_bad_range_or_unreadable_notes_says_nothing_was_written_and_what_is_wrong_with_them() {
     assert_eq!(WriteError::Region(BACKWARDS).to_string(), format!("nothing was written: {BACKWARDS_SAID}"));
     let unreadable = NotesError { lines: vec![BadLine { line: 2, text: "5.1 C3".into(), problem: "no length".into() }] };
     assert_eq!(

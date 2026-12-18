@@ -1,4 +1,4 @@
-use crate::notation::{quoted, quoted_name};
+use crate::notation::{capitalised, no_track_named};
 use crate::singer::{self, Singer};
 use crate::storage::UNTITLED;
 use crate::{Project, TrackId, track_midi_file};
@@ -98,5 +98,5 @@ pub fn track_export(project: &Project, track: TrackId, plugin_name: impl FnOnce(
 }
 
 pub fn track_named(project: &Project, name: &str) -> Result<TrackId, String> {
-    project.track_called(name).map(|track| track.id).map_err(|known| format!("There is no track named {}. The tracks are: {}.", quoted_name(name), quoted(&known)))
+    project.track_called(name).map(|track| track.id).map_err(|known| capitalised(&no_track_named(name, &known)))
 }

@@ -631,7 +631,7 @@ impl fmt::Display for WriteError {
                  variation label. To add to it, write with variation null. To offer variations in its place, start \
                  again: label every write, the first of them with extend false as the first write of your answer."
             ),
-            WriteError::TooManyNotes { gained, max } => write!(f, "{}", too_many_notes_words(*gained, *max)),
+            WriteError::TooManyNotes { gained, max } => f.write_str(&too_many_notes_words(*gained, *max)),
             WriteError::TooManyVariations { max } => write!(
                 f,
                 "the proposal already has {max} variations, the most it can hold. \
@@ -955,7 +955,8 @@ impl fmt::Display for CopyError {
                 joined_in_words(label),
                 reason.to_string().trim_end_matches('.')
             ),
-            CopyError::Proposal(e) => write!(f, "{e}"),
+            CopyError::Proposal(WriteError::TooManyNotes { gained, max }) => write!(f, "nothing was copied: {}", too_many_notes_words(*gained, *max)),
+            CopyError::Proposal(e) => e.fmt(f),
             CopyError::EveryTrackOntoOne { to_track } => write!(
                 f,
                 "nothing was copied: a copy of every track goes on those same tracks, so it cannot go onto {}. Copy one \

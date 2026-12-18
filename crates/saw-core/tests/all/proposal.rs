@@ -1421,7 +1421,7 @@ fn a_copy_that_would_add_more_notes_than_a_proposal_may_is_refused_and_the_open_
 
     assert_eq!(
         refused.map(|_| ()).unwrap_err().to_string(),
-        "nothing was written: a proposal adds at most 20000 notes more than it takes away, and this one would add 24900. \
+        "nothing was copied: a proposal adds at most 20000 notes more than it takes away, and this one would add 24900. \
          Propose fewer bars, or fewer copies, at a time."
     );
     assert_eq!(s.proposal().cloned(), before);

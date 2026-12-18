@@ -136,7 +136,7 @@ impl fmt::Display for TransformError {
             ),
             TransformError::SeveralTracks => f.write_str("those notes are on more than one track; change one track at a time"),
             TransformError::UnknownTrack { name, known } => f.write_str(&no_track_named(name, known)),
-            TransformError::Region(e) => write!(f, "{e}"),
+            TransformError::Region(e) => e.fmt(f),
             TransformError::BeyondProject { bars, length_bars } => {
                 write!(f, "{bars} reaches beyond the end of the project, which is {} long", bars_long(*length_bars))
             }

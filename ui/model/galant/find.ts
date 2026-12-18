@@ -17,9 +17,12 @@ export interface Moment<Note extends Sounding> {
 
 export interface Found<Note extends Sounding> {
   schema: Schema;
+  heard: Schema;
   key: Key;
   stages: Moment<Note>[];
 }
+
+export type Readings<Note extends Sounding> = [Found<Note>, ...Found<Note>[]];
 
 export interface Lines<Note extends Sounding> {
   melody: readonly Note[];
@@ -77,14 +80,14 @@ function foundIn<Note extends Sounding>(moments: readonly Moment<Note>[], schema
   let start = 0;
   while (start < moments.length) {
     const at = stagesFrom(moments, start, schema, key, mostApart);
-    if (at) found.push({ schema, key, stages: at.map((index) => moments[index]) });
+    if (at) found.push({ schema, heard: schema, key, stages: at.map((index) => moments[index]) });
     start = at ? at[at.length - 1] + 1 : start + 1;
   }
   return found;
 }
 
 const foundHeard = <Note extends Sounding>(moments: readonly Moment<Note>[], schema: Schema, key: Key, mostApart: number): Found<Note>[] =>
-  heardForms(schema).flatMap((form) => foundIn(moments, form, key, mostApart).map((found) => ({ ...found, schema })));
+  heardForms(schema).flatMap((form) => foundIn(moments, form, key, mostApart).map((found) => ({ ...found, schema, heard: form })));
 
 const inKey = <Note extends Sounding>(moments: readonly Moment<Note>[], schemata: readonly Schema[], mostApart: number) => (key: Key) =>
   schemata.filter((schema) => fitsKey(schema, key)).flatMap((schema) => foundHeard(moments, schema, key, mostApart));
@@ -98,17 +101,20 @@ export function findSchemata<Note extends Sounding>(lines: Lines<Note>, schemata
 const onSameNotes = <Note extends Sounding>(one: Found<Note>, other: Found<Note>) =>
   one.stages.length === other.stages.length && one.stages.every((stage, at) => stage === other.stages[at]);
 
-const inKeyIfAny = <Note extends Sounding>(readings: Found<Note>[], key: Key | null) => {
-  const inThatKey = key ? readings.filter((reading) => sameKey(reading.key, key)) : [];
-  return inThatKey.length > 0 ? inThatKey : readings;
-};
+const inSongKey = <Note extends Sounding>(songKey: Key | null) => (reading: Found<Note>) => songKey !== null && sameKey(reading.key, songKey);
 
-export function readingsOf<Note extends Sounding>(found: readonly Found<Note>[], songKey: Key | null): Found<Note>[][] {
-  const groups: Found<Note>[][] = [];
+function songKeyFirst<Note extends Sounding>([first, ...rest]: Readings<Note>, songKey: Key | null): Readings<Note> {
+  const inKey = inSongKey<Note>(songKey);
+  const leading = [first, ...rest].find(inKey) ?? first;
+  return [leading, ...[first, ...rest].filter((reading) => reading !== leading)];
+}
+
+export function readingsOf<Note extends Sounding>(found: readonly Found<Note>[], songKey: Key | null): Readings<Note>[] {
+  const byPlace: Readings<Note>[] = [];
   for (const each of found) {
-    const group = groups.find((readings) => onSameNotes(readings[0], each));
-    if (group) group.push(each);
-    else groups.push([each]);
+    const readings = byPlace.find(([first]) => onSameNotes(first, each));
+    if (readings) readings.push(each);
+    else byPlace.push([each]);
   }
-  return groups.map((readings) => inKeyIfAny(readings, songKey));
+  return byPlace.map((readings) => songKeyFirst(readings, songKey));
 }

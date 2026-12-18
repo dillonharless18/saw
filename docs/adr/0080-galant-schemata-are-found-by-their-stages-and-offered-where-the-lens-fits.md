@@ -25,20 +25,21 @@ lens fits, and that findings go through ADR 75's seam.
   (the notes already on it, widened to an octave), and any note still outside
   is folded in by an octave. When melody and bass share one track, its range
   is widened to two octaves and split: the bass takes the lower half, the
-  melody the upper, so the lines never cross. In minor, the 7th is raised unless it steps down
-  to the 6th.
+  melody the upper, so the lines never cross. In minor, the 7th is raised only
+  when it leads on to a degree other than the 6th: one that steps down to the
+  6th, or ends its line, stays as the key has it.
 - **A schema may be heard with more than one melody** (ticket 18). The
   Romanesca has three kinds, each its own schema named by its bass: the
   galant kind (1 7 6 3), the Pachelbel kind (1 5 6 3, leaping) and the
   stepwise kind (1 7 6 5). The two new kinds are written with the melody
   3 2 1 7 and also found under the sources' other common line (1 7 6 5 over
-  the leaping bass, 3 5 1 3 over the stepwise). In minor, a line that ends on
-  the 7th leaves it unraised, as it leads nowhere within the schema.
+  the leaping bass, 3 5 1 3 over the stepwise); a find tells the line it heard.
 - **The same notes may read as two schemata in different keys.** Melody and
   bass falling together in tenths are a Prinner in one key and a stepwise
-  Romanesca a fourth lower. Such readings are told as one find; when one is in
-  the song's key only that one is told, otherwise both are, and Claude says
-  the key around them decides.
+  Romanesca a fourth lower. Such readings are told and marked as one find,
+  every reading kept, the one in the song's key first; Claude is told the key
+  of the music around them decides. None is dropped, as a Prinner that has
+  moved to the dominant is common.
 - **The lens decides whether they are offered.** Classical, Pop and no lens
   offer them; under any other lens both tools do nothing and say so.
 

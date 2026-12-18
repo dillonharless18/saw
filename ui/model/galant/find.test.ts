@@ -36,9 +36,9 @@ describe("finding galant schemata", () => {
     const inEb = prinnerIn(3);
     const inFSharp = prinnerIn(6);
     const inB = prinnerIn(11);
-    expect(found(line(inEb.melody), line(inEb.bass))).toContain("Prinner in Eb");
-    expect(found(line(inFSharp.melody), line(inFSharp.bass))).toContain("Prinner in F#");
-    expect(found(line(inB.melody), line(inB.bass))).toContain("Prinner in B");
+    expect(found(line(inEb.melody), line(inEb.bass))).toEqual(["Prinner in Eb", "Romanesca (the stepwise kind) in Ab"]);
+    expect(found(line(inFSharp.melody), line(inFSharp.bass))).toEqual(["Prinner in F#", "Romanesca (the stepwise kind) in B"]);
+    expect(found(line(inB.melody), line(inB.bass))).toEqual(["Romanesca (the stepwise kind) in E", "Prinner in B"]);
   });
 
   it("finds a Prinner in another rhythm: stages a bar apart, the melody ornamented and the bass arriving off the beat", () => {
@@ -56,7 +56,7 @@ describe("finding galant schemata", () => {
       { pitch: 38, startTick: 2 * BAR, durationTicks: BAR / 2 },
       { pitch: 36, startTick: 2 * BAR + BAR / 2, durationTicks: BAR / 2 },
     ];
-    expect(found(melody, bass)).toContain("Prinner in C");
+    expect(found(melody, bass)).toEqual(["Prinner in C", "Romanesca (the stepwise kind) in F"]);
   });
 
   it("finds none when the bass goes elsewhere between two stages", () => {
@@ -73,7 +73,7 @@ describe("finding galant schemata", () => {
   it("finds one track's top and bottom notes, when melody and bass are the same notes", () => {
     const { melody, bass } = prinnerIn(0);
     const both = [...line(melody), ...line(bass)];
-    expect(found(both, both)).toContain("Prinner in C");
+    expect(found(both, both)).toEqual(["Prinner in C", "Romanesca (the stepwise kind) in F"]);
   });
 
   it("finds the sequences and the pedal by their own altered notes", () => {
@@ -153,6 +153,19 @@ describe("finding the Romanesca's three basses", () => {
     expect(findSchemata(lines, [schemaNamed("romanesca_pachelbel")], minor, TWO_BARS)).toHaveLength(1);
   });
 
+  it("finds the stepwise kind in a minor key, as the lament's A G F E under C B A G", () => {
+    const minor = [{ tonic: 9, minor: true }];
+    const lines = { melody: line([72, 71, 69, 67]), bass: line([57, 55, 53, 52]), fromTick: 0, toTick: BAR };
+    expect(findSchemata(lines, [schemaNamed("romanesca_stepwise")], minor, TWO_BARS)).toHaveLength(1);
+  });
+
+  it("finds each new kind in one track's top and bottom notes", () => {
+    const pachelbel = [...line([76, 74, 72, 71]), ...line(PACHELBEL_BASS)];
+    const stepwise = [...line([76, 74, 72, 71]), ...line(STEPWISE_BASS)];
+    expect(romanescas(pachelbel, pachelbel)).toEqual(["Romanesca (the Pachelbel kind) in C"]);
+    expect(romanescas(stepwise, stepwise)).toEqual(["Romanesca (the stepwise kind) in C"]);
+  });
+
   it("still finds the galant kind, 1 5 1 1 over 1 7 6 3, as before, and only that kind", () => {
     for (const tonic of IN_KEYS) {
       expect(romanescas(line(transposed([72, 79, 72, 72], tonic)), line(transposed([48, 47, 45, 40], tonic)))).toEqual([`Romanesca (the galant kind) in ${keyNamed({ tonic, minor: false })}`]);
@@ -171,9 +184,9 @@ describe("the same notes read two ways", () => {
       group.map(({ schema, key }) => `${schema.name} in ${keyNamed(key)}`),
     );
 
-  it("are told once, read in the song's key when one reading is in it", () => {
-    expect(readings({ tonic: 3, minor: false })).toEqual([["Prinner in Eb"]]);
-    expect(readings({ tonic: 8, minor: false })).toEqual([["Romanesca (the stepwise kind) in Ab"]]);
+  it("are told once with every reading, the one in the song's key first", () => {
+    expect(readings({ tonic: 3, minor: false })).toEqual([["Prinner in Eb", "Romanesca (the stepwise kind) in Ab"]]);
+    expect(readings({ tonic: 8, minor: false })).toEqual([["Romanesca (the stepwise kind) in Ab", "Prinner in Eb"]]);
   });
 
   it("are told once with both readings when neither is in the song's key, or the song has none", () => {

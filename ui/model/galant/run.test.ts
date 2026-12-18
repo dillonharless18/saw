@@ -59,39 +59,43 @@ describe("find_schemata and insert_schema's input", () => {
 });
 
 describe("finding schemata in a project", () => {
-  it("finds a Prinner in the project's key, tells it with its notes and harmony, and marks its notes on both tracks", () => {
+  it("finds a Prinner, tells it with its notes and harmony and its other reading, the project's key first, and marks its notes once on both tracks", () => {
     const { told, trackIds, findings } = look(prinnerInEb, { key: IN_EB });
     expect(told).toBe(
       [
         "Looked for galant schemata on Lead over Bass, bars 1 to 16, in every key: 1 found.",
-        "bar 2 beat 1 to bar 5 beat 1: Prinner in Eb, melody C5 A#4 G#4 G4 over bass G#2 G2 F2 D#2 (6 5 4 3 over 4 3 2 1; typical harmony IV, I6, viio6, I)",
+        "bar 2 beat 1 to bar 5 beat 1: melody C5 A#4 G#4 G4 over bass G#2 G2 F2 D#2, the same notes read as a Prinner in Eb (6 5 4 3 over 4 3 2 1; typical harmony IV, I6, viio6, I) or as a Romanesca (the stepwise kind) in Ab (3 2 1 7 over 1 7 6 5; typical harmony I, V6, vi, iii6); which it is depends on the key of the music around it (the song is in Eb)",
         "What a Prinner is: an answer to an opening: melody and bass step down together in tenths to the tonic.",
+        "What a Romanesca (the stepwise kind) is: an opening: the bass walks down the scale from the tonic, a step at a time, under a melody walking down with it.",
       ].join("\n"),
     );
     expect(trackIds).toEqual([1, 2]);
     expect(findings.map(({ trackId, notes, bar, about }) => [trackId, notes.length, bar, about])).toEqual([
-      [1, 4, 2, "Prinner in Eb"],
-      [2, 4, 2, "Prinner in Eb"],
+      [1, 4, 2, "Prinner in Eb or Romanesca (the stepwise kind) in Ab"],
+      [2, 4, 2, "Prinner in Eb or Romanesca (the stepwise kind) in Ab"],
     ]);
   });
 
-  it("tells notes that read two ways in keys other than the project's once, with both readings, and marks them once", () => {
-    const { told, findings } = look(prinnerInEb);
-    expect(told).toContain(
-      "bar 2 beat 1 to bar 5 beat 1: melody C5 A#4 G#4 G4 over bass G#2 G2 F2 D#2, the same notes read as a Prinner in Eb (6 5 4 3 over 4 3 2 1; typical harmony IV, I6, viio6, I) or as a Romanesca (the stepwise kind) in Ab (3 2 1 7 over 1 7 6 5; typical harmony I, V6, vi, iii6); which it is depends on the key of the music around it",
-    );
-    expect(told).toContain("in every key: 1 found.");
-    expect(findings.map(({ trackId, about }) => [trackId, about])).toEqual([
-      [1, "Prinner in Eb or Romanesca (the stepwise kind) in Ab"],
-      [2, "Prinner in Eb or Romanesca (the stepwise kind) in Ab"],
-    ]);
+  it("keeps a Prinner that has moved to the dominant, read second in a song in its home key", () => {
+    const prinnerInG = [...line(1, [76, 74, 72, 71], BAR, BAR), ...line(2, [48, 47, 45, 43], BAR, BAR)];
+    const { told, findings } = look(prinnerInG);
+    expect(told).toContain("the same notes read as a Romanesca (the stepwise kind) in C (3 2 1 7 over 1 7 6 5; typical harmony I, V6, vi, iii6) or as a Prinner in G (6 5 4 3 over 4 3 2 1;");
+    expect(told).toContain("(the song is in C)");
+    expect(findings[0].about).toBe("Romanesca (the stepwise kind) in C or Prinner in G");
+  });
+
+  it("tells the melody it heard: D C# B A over Pachelbel's bass is 1 7 6 5 over 1 5 6 3", () => {
+    const pachelbel = [...line(1, [74, 73, 71, 69], 0, BAR), ...line(2, [50, 45, 47, 42], 0, BAR)];
+    const { told, findings } = look(pachelbel, { key: IN_D });
+    expect(told).toContain("Romanesca (the Pachelbel kind) in D, melody D5 C#5 B4 A4 over bass D3 A2 B2 F#2 (1 7 6 5 over 1 5 6 3; typical harmony I, V, vi, iii)");
+    expect(findings[0].what).toBe("Romanesca (the Pachelbel kind) in D: 1 7 6 5 over 1 5 6 3");
   });
 
   it("names which Romanesca it found, in a song in D: Pachelbel's opening is the Pachelbel kind", () => {
     const pachelbel = [...line(1, [78, 76, 74, 73], 0, BAR), ...line(2, [50, 45, 47, 42], 0, BAR)];
     const { told, findings } = look(pachelbel, { key: IN_D });
     expect(told).toContain("bar 1 beat 1 to bar 4 beat 1: Romanesca (the Pachelbel kind) in D, melody F#5 E5 D5 C#5 over bass D3 A2 B2 F#2 (3 2 1 7 over 1 5 6 3; typical harmony I, V, vi, iii)");
-    expect(told).toContain("What a Romanesca (the Pachelbel kind) is: an opening: the bass drops four steps and climbs one, twice, while the melody walks down the scale; the bass of Pachelbel's Canon and many pop songs.");
+    expect(told).toContain("What a Romanesca (the Pachelbel kind) is: an opening: the bass drops a fourth and climbs a step, over and over, while the melody walks down the scale; the bass of Pachelbel's Canon and many pop songs.");
     expect(findings.map(({ about }) => about)).toEqual(["Romanesca (the Pachelbel kind) in D", "Romanesca (the Pachelbel kind) in D"]);
   });
 

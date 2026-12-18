@@ -13,7 +13,7 @@ import { noteLine } from "../voicing/voiceChordsRun";
 import { OCTAVE, type Pitch } from "../voicing/pitches";
 import type { Key } from "../voicing/rewrites";
 import { EVERY_KEY, sameKey } from "./degrees";
-import { findSchemata, readingsOf, type Found } from "./find";
+import { findSchemata, readingsOf, type Found, type Readings } from "./find";
 import type { Range } from "../voicing/voicings";
 import { realiseSchema, STYLES, type Placed, type Style } from "./realise";
 import { SCHEMA_IDS, SCHEMATA, schemaOf, type Schema } from "./schemata";
@@ -110,19 +110,21 @@ const pitchesSaid = (notes: readonly ({ pitch: Pitch } | null)[]) => notes.map((
 
 const readingSaid = ({ schema, key }: Found<NoteView>) => `${schema.name} in ${keyName(key)}`;
 
-const readingDetails = ({ schema }: Found<NoteView>) => `${degreesSaid(schema)}; ${harmonySaid(schema)}`;
+const readingDetails = ({ heard }: Found<NoteView>) => `${degreesSaid(heard)}; ${harmonySaid(heard)}`;
 
-function foundSaid(readings: readonly Found<NoteView>[], meter: Meter): string {
+const songKeySaid = (songKey: Key | null) => (songKey ? ` (the song is in ${keyName(songKey)})` : "");
+
+function foundSaid(readings: Readings<NoteView>, songKey: Key | null, meter: Meter): string {
   const { stages } = readings[0];
   const from = placeSaid(stages[0].tick, meter);
   const to = placeSaid(stages[stages.length - 1].tick, meter);
   const notes = `melody ${pitchesSaid(stages.map((stage) => stage.top))} over bass ${pitchesSaid(stages.map((stage) => stage.low))}`;
   if (readings.length === 1) return `${from} to ${to}: ${readingSaid(readings[0])}, ${notes} (${readingDetails(readings[0])})`;
   const said = readings.map((reading) => `a ${readingSaid(reading)} (${readingDetails(reading)})`);
-  return `${from} to ${to}: ${notes}, the same notes read as ${listed(said, "or as")}; which it is depends on the key of the music around it`;
+  return `${from} to ${to}: ${notes}, the same notes read as ${listed(said, "or as")}; which it is depends on the key of the music around it${songKeySaid(songKey)}`;
 }
 
-function asFindings(readings: readonly Found<NoteView>[], melodyId: TrackId, bassId: TrackId, meter: Meter): Finding[] {
+function asFindings(readings: Readings<NoteView>, melodyId: TrackId, bassId: TrackId, meter: Meter): Finding[] {
   const { stages } = readings[0];
   const notes = stages.flatMap((stage) => [stage.top, stage.low]).filter((note): note is NoteView => note !== null);
   const tick = stages[0].tick;
@@ -133,18 +135,18 @@ function asFindings(readings: readonly Found<NoteView>[], melodyId: TrackId, bas
     bar: barOf(tick, meter),
     beat: beatOf(tick, meter),
     about: listed(readings.map(readingSaid), "or"),
-    what: listed(readings.map((reading) => `${readingSaid(reading)}: ${degreesSaid(reading.schema)}`), "or"),
+    what: listed(readings.map((reading) => `${readingSaid(reading)}: ${degreesSaid(reading.heard)}`), "or"),
     why: listed(readings.map((reading) => reading.schema.purpose), "or"),
   }));
 }
 
-function toldOfFound(found: readonly Found<NoteView>[][], where: string, meter: Meter): string {
-  if (found.length === 0) return `Looked for galant schemata ${where}, in every key: none found. Looked for: ${listed(SCHEMATA.map((schema) => schema.name))}.`;
-  const schemata = [...new Set(found.flat().map((each) => each.schema))];
+function toldOfFound(readingsByPlace: readonly Readings<NoteView>[], where: string, songKey: Key | null, meter: Meter): string {
+  if (readingsByPlace.length === 0) return `Looked for galant schemata ${where}, in every key: none found. Looked for: ${listed(SCHEMATA.map((schema) => schema.name))}.`;
+  const schemata = [...new Set(readingsByPlace.flat().map((reading) => reading.schema))];
   return [
-    `Looked for galant schemata ${where}, in every key: ${found.length} found.`,
-    ...found.slice(0, MOST_FINDINGS_TOLD).map((readings) => foundSaid(readings, meter)),
-    ...(found.length > MOST_FINDINGS_TOLD ? [`and ${found.length - MOST_FINDINGS_TOLD} more`] : []),
+    `Looked for galant schemata ${where}, in every key: ${readingsByPlace.length} found.`,
+    ...readingsByPlace.slice(0, MOST_FINDINGS_TOLD).map((readings) => foundSaid(readings, songKey, meter)),
+    ...(readingsByPlace.length > MOST_FINDINGS_TOLD ? [`and ${readingsByPlace.length - MOST_FINDINGS_TOLD} more`] : []),
     ...schemata.map((schema) => `What a ${schema.name} is: ${schema.purpose}.`),
   ].join("\n");
 }
@@ -160,8 +162,9 @@ export function schemataFound(project: ProjectView, asked: FindAsked): Checked<S
   const where = `on ${tracksSaid(asked.melodyTrack, asked.bassTrack)}, bars ${melody.startBar} to ${melody.endBar}`;
   const lines = { melody: notesIn(project, melody), bass: notesIn(project, bass), fromTick: melody.fromTick, toTick: melody.toTick };
   const songKey = songKeyOf(project);
-  const found = readingsOf(findSchemata(lines, SCHEMATA, keysToTry(songKey), STAGES_MOST_APART_IN_BARS * meter.ticksPerBar), songKey);
-  return { request: { told: toldOfFound(found, where, meter), trackIds, findings: found.flatMap((each) => asFindings(each, melody.track.id, bass.track.id, meter)) } };
+  const readingsByPlace = readingsOf(findSchemata(lines, SCHEMATA, keysToTry(songKey), STAGES_MOST_APART_IN_BARS * meter.ticksPerBar), songKey);
+  const findings = readingsByPlace.flatMap((readings) => asFindings(readings, melody.track.id, bass.track.id, meter));
+  return { request: { told: toldOfFound(readingsByPlace, where, songKey, meter), trackIds, findings } };
 }
 
 function widenedTo(span: number, { lowest, highest }: Range): Range {

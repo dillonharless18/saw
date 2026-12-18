@@ -38,7 +38,7 @@ export const SCHEMATA: readonly Schema[] = [
     id: "romanesca_pachelbel",
     name: "Romanesca (the Pachelbel kind)",
     stages: [stage("3", "1", "I"), stage("2", "5", "V"), stage("1", "6", "vi"), stage("7", "3", "iii")],
-    purpose: "an opening: the bass drops four steps and climbs one, twice, while the melody walks down the scale; the bass of Pachelbel's Canon and many pop songs",
+    purpose: "an opening: the bass drops a fourth and climbs a step, over and over, while the melody walks down the scale; the bass of Pachelbel's Canon and many pop songs",
     majorOnly: false,
     alsoHeard: [["1", "7", "6", "5"]],
   },

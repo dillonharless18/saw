@@ -11,6 +11,7 @@ import {
   type Lyrics,
   type NotesForWords,
   type ProjectView,
+  type StressOverrides,
   type ProposalView,
   type SavedChatEntry,
   type ScaleInfo,
@@ -180,6 +181,7 @@ export interface ChatPanelProps {
   proposalInRoll: boolean;
   notesForWords: Checked<NotesForWords>;
   lens: string | null;
+  stressOverrides: StressOverrides;
 }
 
 export function ChatPanel({
@@ -218,6 +220,7 @@ export function ChatPanel({
   proposalInRoll,
   notesForWords,
   lens,
+  stressOverrides,
 }: ChatPanelProps) {
   const { key, apiKey, keyDraft, keyError, setKeyDraft, saveKey, keepKey, changeKey, askForAnotherKey } = useApiKey(bridge);
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -343,6 +346,7 @@ export function ChatPanel({
       },
       onPicked: (project) => reportProject.current(project),
       onLensSet: (project) => reportProject.current(project),
+      onMarked: (project) => reportProject.current(project),
       onLyrics: (words) => {
         hold((now) => ({ lyrics: [...now.lyrics, lyricsCards.addCard(words)] }));
       },
@@ -376,6 +380,13 @@ export function ChatPanel({
     bridge.setLens(picked).then(
       (project) => reportProject.current(project),
       (error: unknown) => add("notice", `The lens was not changed: ${messageOf(error)}`),
+    );
+  }
+
+  function clearMark(language: string, word: string) {
+    bridge.setStressOverride(language, word, "").then(
+      (project) => reportProject.current(project),
+      (error: unknown) => add("notice", `The mark on "${word}" was not cleared: ${messageOf(error)}`),
     );
   }
 
@@ -678,7 +689,7 @@ export function ChatPanel({
 
       {confirmingClear && <ClearConfirm answering={answering} onClear={clear} onCancel={() => setConfirmingClear(false)} />}
 
-      {lyricsCards.listShown && <LyricsList lyrics={lyrics} actions={lyricsCards.listActions} />}
+      {lyricsCards.listShown && <LyricsList lyrics={lyrics} actions={lyricsCards.listActions} marks={{ overrides: stressOverrides, onClear: clearMark }} />}
       {lensesShown && <LensList picked={lens} onPick={pickLens} onClose={() => setLensesShown(false)} />}
       <div className="chat-messages" ref={listRef} hidden={lyricsCards.listShown || lensesShown} onMouseUp={offerReply} onKeyUp={offerReply} onScroll={() => setOffered(null)}>
         {storageError && (

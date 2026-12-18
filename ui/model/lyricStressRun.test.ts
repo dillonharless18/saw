@@ -3,7 +3,8 @@ import type { NoteView, ProjectView } from "../bridge";
 import { emptyProject, track } from "../testing/fakeBridge";
 import { WHOLE_TRACK } from "./barRange";
 import { checkLyricStress, stressCheckAsked, type StressCheckAsked } from "./lyricStressRun";
-import { askedOneByOne, chainOf, known, UNKNOWN, type StressSource } from "./wordStress/port";
+import { overridesOf } from "./wordStress/overrides";
+import { askedOneByOne, chainOf, known, thenAskingTheRest, UNKNOWN, type StressSource } from "./wordStress/port";
 import { spanishRules } from "./wordStress/spanish";
 
 const BEAT = emptyProject.ticksPerBeat;
@@ -51,6 +52,13 @@ describe("checking a track's lyric stress", () => {
       ["canción", "said can-CIÓN, sung CAN-ción"],
     ]);
     expect(told).not.toContain("Unknown");
+  });
+
+  it("judges a word the user marked by its mark, and says so", async () => {
+    const project = withNotes([sung("the", 0, 2 * BEAT), sung("sky", 2 * BEAT, 2 * BEAT), sung("sing", BAR, BEAT), sung("ing", BAR + BEAT, BEAT)]);
+    const { told, findings } = await checkLyricStress(project, asked("the sky singing"), thenAskingTheRest(overridesOf({ en: { the: "1" } }), fakeEnglish));
+    expect(findings).toEqual([]);
+    expect(told).toContain("Stressed as the user marked them by hand, which wins over any dictionary: the.");
   });
 
   it("checks only the bars asked for", async () => {

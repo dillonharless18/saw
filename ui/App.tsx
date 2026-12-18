@@ -14,6 +14,7 @@ import { useEditResults } from "./app/useEditResults";
 import { useEngineFeeds } from "./app/useEngineFeeds";
 import { useExports } from "./app/useExports";
 import { useChecks } from "./app/useChecks";
+import { NO_OVERRIDES } from "./model/wordStress/overrides";
 import { useFileMenu } from "./app/useFileMenu";
 import { useFileWork } from "./app/useFileWork";
 import { useLyricEditing } from "./app/useLyricEditing";
@@ -159,7 +160,6 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   useFocusKeptUnder(covered);
   const { leaving, cancelLeaving } = leavingNow;
   const exports = useExports({ bridge, latest, fileWork, notice, setNotice });
-  const checks = useChecks(project);
   const wholeNow = useCallback(() => latest.current.whole, []);
   const { plugins, pluginStopped, rescanPlugins, openPlugin, restartTrackPlugin, restartPlugin } = usePlugins({ bridge, setWhole, setNotice });
   const shownNotice = noticeShown(notice, soundStopped);
@@ -170,6 +170,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
 
   const edits = useEditResults({ bridge, latest, stepAnUndoWouldUndo, selectionBeforeStep, setWhole, setWantedTrack, setPicked, setCoreAnswers, setNotice });
   const { show, showOrSay, showChangeMadeElsewhere, handStep, edit, undoStep, stepOrSay, editOrSay, discardAnswer } = edits;
+  const checks = useChecks({ shown: project, whole, bridge, onProject: showChangeMadeElsewhere, onRefused: setNotice });
 
   useEffect(
     () =>
@@ -518,6 +519,8 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
                   project={shown.onRoll}
                   behind={shown.behind}
                   marked={checks.marked}
+                  stressMarks={checks.stressMarks}
+                  onStressMark={checks.onStressMark}
                   live={liveNotes}
                   clips={shown.clips}
                   pads={shown.pads}
@@ -589,10 +592,11 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
             onReject={rejectProposal}
             onHear={hear}
             onPickVariation={pickVariation}
-            fromTheApp={{ pickAudio: files.pickAudioForClaude, exportTrack: exports.exportTrackForClaude, onFindings: checks.onFindings, stressSource: checks.stressSource, projectNow: wholeNow }}
+            fromTheApp={{ pickAudio: files.pickAudioForClaude, exportTrack: exports.exportTrackForClaude, onFindings: checks.onFindings, stressSource: checks.stressSource, onStressChecked: checks.onStressChecked, projectNow: wholeNow }}
             proposalInRoll={proposalInRoll}
             notesForWords={notesForWords}
             lens={whole?.lens ?? null}
+            stressOverrides={whole?.stressOverrides ?? NO_OVERRIDES}
           />
         </div>
         <AppDialogs

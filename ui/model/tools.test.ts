@@ -1709,8 +1709,10 @@ describe("every tool the model is offered", () => {
     onExported: () => {},
     onFindings: () => {},
     stressSource: () => ({ name: "none", stressesOf: async () => new Map() }),
+    onStressChecked: () => {},
     projectNow: () => null,
     onLensSet: () => {},
+    onMarked: () => {},
   });
 
   it("ends with the tool for proposals set aside", () => {

@@ -20,6 +20,7 @@ import { checkLyricStress as lyricStressChecked, stressCheckAsked, type StressCh
 import { RULE_SET_CHOICES, VOICE_LEADING, voiceLeadingAsked, voiceLeadingChecked, type VoiceLeadingAsked } from "./counterpoint/checkRun";
 import { MIX_TARGETS, mixCheckAsked } from "./mixCheck";
 import { LANGUAGES, type StressBatch } from "./wordStress/port";
+import { keptCheck, MARK_ACTIONS, markAsked, markDoneTold, type KeptStressCheck } from "./stressMarks";
 import { chartAsked, fromNumbersAsked, numbersTold, numbersWrite } from "./voicing/nashvilleRun";
 import { STYLES as SCHEMA_STYLES } from "./galant/realise";
 import { findAsked, GALANT_SCHEMATA, insertAsked, schemaWritten, schemataFound, type FindAsked } from "./galant/run";
@@ -1676,7 +1677,7 @@ export function checkLyricStressTool(check: CheckLyricStress): Tool {
         'beat (such as "the" held on beat 1) and a word whose weak syllable the music leans on while its stressed one passes ' +
         'by ("singing" sung sing-ING). The result lists each mismatch by bar, beat and word, then any words SAW could not ' +
         "judge. A word no dictionary knows is looked up once, in a short separate ask to Claude, and kept with the project; " +
-        "a word still not known is listed as unknown, never guessed. The mismatches are also marked on their notes in " +
+        "a word still not known is listed as unknown, never guessed. A word the user marked (mark_word_stress) is judged by their mark. The mismatches are also marked on their notes in " +
         "the piano roll when that track is shown. It reads the notes as they are, not an open proposal's. It changes " +
         "no notes or settings; only the looked-up stresses are kept. Explain what it finds in plain words; name the songwriting method behind it only when " +
         "the user asks why. To fix a mismatch, propose it, never change it outright: other words with put_words_on_notes, or the " +
@@ -1884,10 +1885,11 @@ export function checkReported<Asked>(checker: string, run: CheckRun<Asked>, proj
 }
 
 const lyricStressRun =
-  (stressSource: () => StressBatch): CheckRun<StressCheckAsked> =>
+  (stressSource: () => StressBatch, onStressChecked: (kept: KeptStressCheck) => void): CheckRun<StressCheckAsked> =>
   async (project, asked) => {
-    const { told, trackId, findings } = await lyricStressChecked(project, asked, stressSource());
-    return { told, trackIds: [trackId], findings };
+    const checked = await lyricStressChecked(project, asked, stressSource());
+    onStressChecked(keptCheck(asked, checked));
+    return { told: checked.told, trackIds: [checked.trackId], findings: checked.findings };
   };
 
 const voiceLeadingRun: CheckRun<VoiceLeadingAsked> = (project, asked) => requested(voiceLeadingChecked(project, asked));
@@ -2155,6 +2157,38 @@ export function setLensTool(bridge: Pick<Bridge, "setLens">, onLensSet: (project
   };
 }
 
+export function markWordStressTool(bridge: Pick<Bridge, "setStressOverride">, projectNow: ProjectNow, onMarked: (project: ProjectView) => void): Tool {
+  return {
+    spec: {
+      name: "mark_word_stress",
+      strict: false,
+      description:
+        "List, set or clear the user's own stress marks: how a word is said in this song, kept with the project. A mark wins " +
+        "over every dictionary in check_lyric_stress. The user marks a word by clicking the marks over its sung syllables in " +
+        "the piano roll after a check, and sees and clears marks under Lyrics in the chat. Set one only when the user says " +
+        "how a word is said, and tell them you did. It changes no music.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          action: { type: "string", enum: [...MARK_ACTIONS], description: "list every mark, set a word's mark, or clear it." },
+          language: { type: "string", enum: [...LANGUAGES], description: "The word's language: en for English, es for Spanish. Any with list." },
+          word: { type: "string", description: 'One word, as written. "" with list.' },
+          stresses: { type: "string", description: 'With set: one digit per syllable as sung, 1 stressed, 0 weak, 2 secondary, such as "01". "" otherwise.' },
+        },
+        required: ["action", "language", "word", "stresses"],
+        additionalProperties: false,
+      },
+    },
+    async run(input) {
+      const asked = requested(markAsked(input));
+      if (asked.action === "list") return markDoneTold(asked, projectFrom(projectNow).stressOverrides);
+      const project = await fromCore(bridge.setStressOverride(asked.language, asked.word, asked.stresses));
+      onMarked(project);
+      return markDoneTold(asked, project.stressOverrides);
+    },
+  };
+}
+
 export interface ToolWiring {
   bridge: Pick<
     Bridge,
@@ -2176,6 +2210,7 @@ export interface ToolWiring {
     | "restartPluginNamed"
     | "checkMix"
     | "setLens"
+    | "setStressOverride"
     | "toolRequest"
   >;
   scales: readonly ScaleInfo[];
@@ -2201,13 +2236,15 @@ export interface ToolWiring {
   onExported: (exported: TrackExported) => void;
   onFindings: OnFindings;
   stressSource: () => StressBatch;
+  onStressChecked: (kept: KeptStressCheck) => void;
   projectNow: ProjectNow;
   onLensSet: (project: ProjectView) => void;
+  onMarked: (project: ProjectView) => void;
 }
 
-export type FromTheApp = Pick<ToolWiring, "pickAudio" | "exportTrack" | "onFindings" | "stressSource" | "projectNow">;
+export type FromTheApp = Pick<ToolWiring, "pickAudio" | "exportTrack" | "onFindings" | "stressSource" | "onStressChecked" | "projectNow">;
 
-export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user" | "update_checklist" | "look_at_window" | "remember" | "export_track" | "restart_plugin" | "check_lyric_stress" | "check_voice_leading" | "voice_chords" | "suggest_substitutions" | "rewrite_chords" | "check_mix" | "chart_in_numbers" | "write_from_numbers" | "find_schemata" | "insert_schema" | "set_lens";
+export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user" | "update_checklist" | "look_at_window" | "remember" | "export_track" | "restart_plugin" | "check_lyric_stress" | "check_voice_leading" | "voice_chords" | "suggest_substitutions" | "rewrite_chords" | "check_mix" | "chart_in_numbers" | "write_from_numbers" | "find_schemata" | "insert_schema" | "set_lens" | "mark_word_stress";
 
 export function claudeTools({
   bridge,
@@ -2234,8 +2271,10 @@ export function claudeTools({
   onExported,
   onFindings,
   stressSource,
+  onStressChecked,
   projectNow,
   onLensSet,
+  onMarked,
 }: ToolWiring): Tool[] {
   const reported = <Asked>(checker: string, run: CheckRun<Asked>) => checkReported(checker, run, projectNow, onFindings);
   return [
@@ -2259,7 +2298,8 @@ export function claudeTools({
     lookAtWindowTool(lookAtWindow),
     exportTrackTool(exportTrack, onExported),
     restartPluginTool(bridge),
-    checkLyricStressTool(reported(LYRIC_STRESS, lyricStressRun(stressSource))),
+    checkLyricStressTool(reported(LYRIC_STRESS, lyricStressRun(stressSource, onStressChecked))),
+    markWordStressTool(bridge, projectNow, onMarked),
     checkVoiceLeadingTool(reported(VOICE_LEADING, voiceLeadingRun)),
     voiceChordsTool(bridge, projectNow, onProposed, proposals),
     suggestSubstitutionsTool(projectNow),

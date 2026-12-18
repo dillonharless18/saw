@@ -1,0 +1,49 @@
+import { noteKey } from "../bridge";
+import type { StressMark } from "../model/stressMarks";
+import { noteRect, type Viewport } from "./geometry";
+
+export interface StressMarksProps {
+  marks: readonly StressMark[];
+  viewport: Viewport;
+  gutter: number;
+  onMark(mark: StressMark): void;
+}
+
+const MARK_SIZE = 14;
+
+const GLYPH = { primary: "´", secondary: "`", unstressed: "˘", unknown: "?" } as const;
+
+const STRESS_WORD = { primary: "strong", secondary: "secondary", unstressed: "weak", unknown: "not known" } as const;
+
+const stressOf = (mark: StressMark) => mark.stress ?? "unknown";
+
+const named = (mark: StressMark) =>
+  `Stress of "${mark.word}", syllable ${mark.syllable + 1} of ${mark.syllablesSung}: ${STRESS_WORD[stressOf(mark)]}${mark.yours ? ", as you marked it" : ""}`;
+
+const told = (mark: StressMark) => (mark.stress === "primary" ? "Click to make it weak" : "Click to make it the word's strong syllable");
+
+const inView = (x: number, viewport: Viewport) => x >= 0 && x < viewport.width;
+
+export function StressMarks({ marks, viewport, gutter, onMark }: StressMarksProps) {
+  return (
+    <>
+      {marks.map((mark) => {
+        const { x, y } = noteRect(mark.note, viewport);
+        if (!inView(x, viewport) || y < MARK_SIZE) return null;
+        return (
+          <button
+            key={noteKey(mark.note)}
+            type="button"
+            className={`stress-mark is-${stressOf(mark)}${mark.yours ? " is-yours" : ""}`}
+            aria-label={named(mark)}
+            title={`${named(mark)}. ${told(mark)}.`}
+            onClick={() => onMark(mark)}
+            style={{ left: gutter + x, top: y - MARK_SIZE, width: MARK_SIZE, height: MARK_SIZE }}
+          >
+            {GLYPH[stressOf(mark)]}
+          </button>
+        );
+      })}
+    </>
+  );
+}

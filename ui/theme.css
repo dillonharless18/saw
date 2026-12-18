@@ -3830,3 +3830,30 @@ button.chat-picture {
   font-size: 12px;
   line-height: 1.45;
 }
+
+.stress-mark {
+  position: absolute;
+  z-index: 1;
+  box-sizing: border-box;
+  padding: 0;
+  font: 600 12px/1 system-ui;
+  color: var(--text-muted);
+  background: transparent;
+  border: none;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.stress-mark:hover,
+.stress-mark:focus-visible {
+  background: var(--bg);
+  outline: 1px solid var(--accent);
+}
+
+.stress-mark.is-primary {
+  color: var(--text);
+}
+
+.stress-mark.is-yours {
+  color: var(--accent);
+}

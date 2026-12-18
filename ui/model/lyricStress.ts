@@ -1,5 +1,6 @@
 import type { NoteView, TrackId } from "../bridge";
 import { asChecked, type Finding, type NoteAsChecked } from "./findings";
+import { YOUR_MARK } from "./wordStress/overrides";
 import { isKnown, wordKey, type Stress, type StressAnswer } from "./wordStress/port";
 
 export const LYRIC_STRESS = "lyric stress";
@@ -29,6 +30,7 @@ export interface StressCheck {
   findings: Finding[];
   unknown: string[];
   notLinedUp: string[];
+  yours: string[];
   shared: number;
   words: number;
 }
@@ -225,7 +227,7 @@ function weakOnStrongBeat(sung: readonly SungStress[], at: number, meter: Meter)
   };
 }
 
-const stressesSung = (word: SungWord, stresses: readonly Stress[]): readonly Stress[] | null => {
+export const stressesSung = (word: SungWord, stresses: readonly Stress[]): readonly Stress[] | null => {
   if (stresses.length === word.syllables.length) return stresses;
   return word.syllables.length === 1 ? [stresses.includes("primary") ? "primary" : "unstressed"] : null;
 };
@@ -251,12 +253,15 @@ function verdictOn(word: SungWord, answer: StressAnswer | undefined): Verdict {
   return { kind: "judged", stresses };
 }
 
-function tally(check: StressCheck, word: SungWord, verdict: Verdict): void {
+const isYours = (answer: StressAnswer | undefined) => isKnown(answer) && answer.source === YOUR_MARK;
+
+function tally(check: StressCheck, word: SungWord, answer: StressAnswer | undefined, verdict: Verdict): void {
   if (verdict.kind === "shared") {
     check.shared++;
     return;
   }
   check.words++;
+  if (isYours(answer) && !check.yours.includes(word.key)) check.yours.push(word.key);
   if (verdict.kind === "unknown" && !check.unknown.includes(word.key)) check.unknown.push(word.key);
   if (verdict.kind === "notLinedUp") check.notLinedUp.push(verdict.told);
 }
@@ -268,11 +273,12 @@ function sungAs(word: SungWord, verdict: Verdict): SungStress[] {
 }
 
 function judged(words: readonly SungWord[], answers: ReadonlyMap<string, StressAnswer>): { check: StressCheck; sung: SungStress[] } {
-  const check: StressCheck = { findings: [], unknown: [], notLinedUp: [], shared: 0, words: 0 };
+  const check: StressCheck = { findings: [], unknown: [], notLinedUp: [], yours: [], shared: 0, words: 0 };
   const sung: SungStress[] = [];
   for (const word of words) {
-    const verdict = verdictOn(word, answers.get(word.key));
-    tally(check, word, verdict);
+    const answer = answers.get(word.key);
+    const verdict = verdictOn(word, answer);
+    tally(check, word, answer, verdict);
     sung.push(...sungAs(word, verdict));
   }
   return { check, sung };
@@ -302,15 +308,16 @@ const listed = (items: readonly string[]) =>
   items.length > MOST_WORDS_LISTED ? `${items.slice(0, MOST_WORDS_LISTED).join(", ")} and ${items.length - MOST_WORDS_LISTED} more` : items.join(", ");
 
 export function stressCheckTold(check: StressCheck, where: string): string {
-  const { findings, unknown, notLinedUp, shared, words } = check;
+  const { findings, unknown, notLinedUp, yours, shared, words } = check;
   const head = `Checked ${words} sung words ${where}: ${findings.length === 0 ? "no stress mismatches" : `${findings.length} stress mismatch${findings.length === 1 ? "" : "es"}`}.`;
   const lines = findings.slice(0, MOST_FINDINGS_TOLD).map(({ bar, beat, about, what }) => `bar ${bar} beat ${beat} "${about}": ${what}`);
   const more = findings.length > MOST_FINDINGS_TOLD ? [`and ${findings.length - MOST_FINDINGS_TOLD} more`] : [];
   const reasons = [...new Set(findings.map((finding) => finding.why))].map((why) => `Why: ${why}.`);
-  const notJudged = [
+  const aboutTheWords = [
+    yours.length > 0 ? `Stressed as the user marked them by hand, which wins over any dictionary: ${listed(yours)}.` : "",
     unknown.length > 0 ? `Unknown words, not judged: ${listed(unknown)}.` : "",
     notLinedUp.length > 0 ? `Not lined up with their notes, not judged: ${listed(notLinedUp)}.` : "",
     shared > 0 ? `${shared} note${shared === 1 ? "" : "s"} sing several words at once, not judged.` : "",
   ].filter((line) => line !== "");
-  return [head, ...lines, ...more, ...reasons, ...notJudged].join("\n");
+  return [head, ...lines, ...more, ...reasons, ...aboutTheWords].join("\n");
 }

@@ -126,6 +126,8 @@ export type LayoutChosen = { type: "apply"; name: string } | { type: "saveAs" };
 
 export type Arrangement = "write" | "mix";
 
+export type StressOverrides = Readonly<Record<string, Readonly<Record<string, string>>>>;
+
 export interface ProjectView {
   edition: number;
   tempoBpm: number;
@@ -145,6 +147,7 @@ export interface ProjectView {
   countInOn: boolean;
   recordSnap: boolean;
   lens: string | null;
+  stressOverrides: StressOverrides;
   clipsShown: boolean;
   soundMenus: boolean;
   gridTicks: Tick;
@@ -833,6 +836,7 @@ export interface Bridge {
   setLens(lens: string | null): Promise<ProjectView>;
   wordStressesKept(language: string): Promise<Record<string, string>>;
   keepWordStresses(language: string, stresses: Record<string, string>): Promise<ProjectView>;
+  setStressOverride(language: string, word: string, stresses: string): Promise<ProjectView>;
   setClipsShown(shown: boolean): Promise<ProjectView>;
   setSoundMenus(shown: boolean): Promise<ProjectView>;
   setGrid(ticks: Tick): Promise<ProjectView>;
@@ -1138,6 +1142,7 @@ export const tauriBridge: Bridge = {
   setLens: (lens) => invoke<ProjectView>("set_lens", { lens }),
   wordStressesKept: (language) => invoke<Record<string, string>>("word_stresses", { language }),
   keepWordStresses: (language, stresses) => invoke<ProjectView>("keep_word_stresses", { language, stresses }),
+  setStressOverride: (language, word, stresses) => invoke<ProjectView>("set_stress_override", { language, word, stresses }),
   setClipsShown: (shown) => invoke<ProjectView>("set_clips_shown", { shown }),
   setSoundMenus: (shown) => invoke<ProjectView>("set_sound_menus", { shown }),
   setGrid: (ticks) => invoke<ProjectView>("set_grid", { ticks }),

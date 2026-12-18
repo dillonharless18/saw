@@ -14,6 +14,8 @@ import { useThemeVersion } from "./useThemeVersion";
 import { showsFirstStep } from "./firstStep";
 import { FirstStepHint } from "./FirstStepHint";
 import { LyricBox, type LyricThen } from "./LyricBox";
+import { StressMarks } from "./StressMarks";
+import type { StressMark } from "../model/stressMarks";
 import { dragEffect, gestureOutcome, isEmptyGridGesture, pressOutcome, type Drag, type DragEffect, type PressOutcome } from "./editing";
 import {
   gridPoint as pointOnGrid,
@@ -51,6 +53,8 @@ const KEY_GUTTER = 44;
 export const PAD_GUTTER = 76;
 const NONE_BEHIND: readonly NoteView[] = [];
 const NONE_MARKED: readonly NoteRef[] = [];
+const NO_STRESS_MARKS: readonly StressMark[] = [];
+const NO_STRESS_MARKING = () => {};
 const NO_CLIPS: readonly ClipView[] = [];
 const NO_PEAKS: PeaksOf = async () => null;
 const NO_LANES: readonly LaneSetting[] = [];
@@ -75,6 +79,8 @@ export interface PianoRollProps {
   project: ProjectView;
   behind?: readonly NoteView[];
   marked?: readonly NoteRef[];
+  stressMarks?: readonly StressMark[];
+  onStressMark?(mark: StressMark): void;
   live?: readonly LiveNoteView[];
   clips?: readonly ClipView[];
   pads?: readonly PadView[] | null;
@@ -121,6 +127,8 @@ export function PianoRoll({
   project,
   behind = NONE_BEHIND,
   marked = NONE_MARKED,
+  stressMarks = NO_STRESS_MARKS,
+  onStressMark = NO_STRESS_MARKING,
   live = NONE_LIVE,
   clips = NO_CLIPS,
   pads = null,
@@ -440,6 +448,7 @@ export function PianoRoll({
             style={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
           />
         )}
+        {!audio && !pads && vp && <StressMarks marks={stressMarks} viewport={vp} gutter={gutter} onMark={onStressMark} />}
         {!audio && lyricBox()}
         {showsFirstStep({ project, onPads, audio, gestureUnderWay: drag !== null }) && <FirstStepHint left={gutter} />}
       </div>

@@ -2,6 +2,8 @@ export const LANGUAGES = ["en", "es"] as const;
 
 export type Language = (typeof LANGUAGES)[number];
 
+export const LANGUAGE_NAMES: Readonly<Record<Language, string>> = { en: "English", es: "Spanish" };
+
 export type Stress = "primary" | "secondary" | "unstressed";
 
 export interface WordStress {

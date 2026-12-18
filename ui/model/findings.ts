@@ -29,7 +29,12 @@ export const asChecked = ({ clipId, noteId, pitch, startTick, durationTicks, lyr
 const unchanged = (was: NoteAsChecked, now: NoteAsChecked | undefined) =>
   now !== undefined && now.pitch === was.pitch && now.startTick === was.startTick && now.durationTicks === was.durationTicks && now.lyric === was.lyric;
 
-export function findingsStillTrue(findings: readonly Finding[], trackId: TrackId | null, notes: readonly NoteView[]): Finding[] {
+export function stillAsChecked(notes: readonly NoteView[]): (was: NoteAsChecked) => boolean {
   const byKey = new Map(notes.map((note) => [noteKey(note), note]));
-  return findings.filter((finding) => finding.trackId === trackId && finding.notes.every((was) => unchanged(was, byKey.get(noteKey(was)))));
+  return (was) => unchanged(was, byKey.get(noteKey(was)));
+}
+
+export function findingsStillTrue(findings: readonly Finding[], trackId: TrackId | null, notes: readonly NoteView[]): Finding[] {
+  const unchangedNow = stillAsChecked(notes);
+  return findings.filter((finding) => finding.trackId === trackId && finding.notes.every(unchangedNow));
 }

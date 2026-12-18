@@ -3,6 +3,7 @@ import { useState } from "react";
 import type { Lyrics, LyricsCard } from "../bridge";
 import { cardNumbered, currentVersion, historyOf, newestFirst, sameLyrics, type KeptVersion } from "../model/lyrics";
 import { ReadOnlySections } from "./LyricsCardView";
+import { StressMarkList, type StressMarkListProps } from "./StressMarkList";
 
 export const whenText = (ms: number): string => new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
@@ -57,7 +58,7 @@ function CardHistory({ card, actions, onBack }: { card: LyricsCard; actions: Lyr
   );
 }
 
-export function LyricsList({ lyrics, actions }: { lyrics: readonly LyricsCard[]; actions: LyricsListActions }) {
+export function LyricsList({ lyrics, actions, marks }: { lyrics: readonly LyricsCard[]; actions: LyricsListActions; marks: StressMarkListProps }) {
   const [open, setOpen] = useState<number | null>(null);
   const card = open === null ? undefined : cardNumbered(lyrics, open);
   return (
@@ -85,6 +86,7 @@ export function LyricsList({ lyrics, actions }: { lyrics: readonly LyricsCard[];
               ))}
             </ul>
           )}
+          <StressMarkList {...marks} />
         </>
       )}
     </section>

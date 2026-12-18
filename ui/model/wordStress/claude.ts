@@ -1,5 +1,5 @@
 import type { ModelRequest, ModelTurn } from "../provider";
-import { stressDigits, stressesOfDigits, UNKNOWN, type Language, type StressAnswer, type StressAnswers, type StressBatch } from "./port";
+import { LANGUAGE_NAMES, stressDigits, stressesOfDigits, UNKNOWN, type Language, type StressAnswer, type StressAnswers, type StressBatch } from "./port";
 
 export const CLAUDE = "Claude";
 
@@ -9,8 +9,6 @@ export interface KeptStresses {
   read(language: Language): Promise<Record<string, string>>;
   keep(language: Language, stresses: Record<string, string>): Promise<void>;
 }
-
-const LANGUAGE_NAMES: Record<Language, string> = { en: "English", es: "Spanish" };
 
 export const STRESS_SYSTEM =
   "You give the stress of words as they are said, for a songwriting app that checks lyrics against music. " +

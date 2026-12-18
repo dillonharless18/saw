@@ -22,7 +22,7 @@ export function ChatHeader({ canClear, keyReady, answering, showingLyrics, lens,
   return (
     <header className="chat-header">
       <strong>Claude</strong>
-      <button type="button" className="quiet" aria-pressed={showingLyrics} title="Every lyrics card in the project, with its saved versions" onClick={onLyrics}>
+      <button type="button" className="quiet" aria-pressed={showingLyrics} title="Every lyrics card in the project, with its saved versions, and your stress marks" onClick={onLyrics}>
         Lyrics
       </button>
       <button type="button" className="quiet" aria-pressed={showingLenses} title="The genre lens Claude reads, and what each lens tells Claude" onClick={onLenses}>

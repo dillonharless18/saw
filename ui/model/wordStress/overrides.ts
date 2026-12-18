@@ -1,0 +1,36 @@
+import type { StressOverrides } from "../../bridge";
+import { isKnown, stressesOfDigits, UNKNOWN, type Stress, type StressBatch } from "./port";
+
+export const YOUR_MARK = "your mark";
+
+export const NO_OVERRIDES: StressOverrides = {};
+
+export function overridesOf(overrides: StressOverrides): StressBatch {
+  return {
+    name: "your marks",
+    async stressesOf(words, language) {
+      const marked = overrides[language] ?? {};
+      return new Map([...new Set(words)].map((word) => [word, Object.hasOwn(marked, word) ? stressesOfDigits(YOUR_MARK, marked[word]) : UNKNOWN]));
+    },
+  };
+}
+
+export interface ListedOverride {
+  language: string;
+  word: string;
+  stresses: readonly Stress[];
+}
+
+const inOrder = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+export const overridesListed = (overrides: StressOverrides): ListedOverride[] =>
+  Object.entries(overrides)
+    .sort(([a], [b]) => inOrder(a, b))
+    .flatMap(([language, words]) =>
+      Object.entries(words)
+        .sort(([a], [b]) => inOrder(a, b))
+        .flatMap(([word, digits]) => {
+          const answer = stressesOfDigits(YOUR_MARK, digits);
+          return isKnown(answer) ? [{ language, word, stresses: answer.stresses }] : [];
+        }),
+    );

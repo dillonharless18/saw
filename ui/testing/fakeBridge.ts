@@ -411,6 +411,7 @@ export const emptyProject: ProjectView = {
   countInOn: true,
   recordSnap: false,
   lens: null,
+  stressOverrides: {},
   clipsShown: false,
   soundMenus: false,
   gridTicks: 240,
@@ -1324,6 +1325,15 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.keepWordStressesCalls.push({ language, stresses });
       fake.wordStresses = { ...fake.wordStresses, [language]: { ...stresses, ...fake.wordStresses[language] } };
       afterMixing = { ...afterMixing, unsaved: true };
+      return afterMixing;
+    },
+    stressOverrideCalls: [] as { language: string; word: string; stresses: string }[],
+    async setStressOverride(language: string, word: string, stresses: string): Promise<ProjectView> {
+      fake.stressOverrideCalls.push({ language, word, stresses });
+      const { [word]: _was, ...others } = afterMixing.stressOverrides[language] ?? {};
+      const words = stresses === "" ? others : { ...others, [word]: stresses };
+      const { [language]: _before, ...otherLanguages } = afterMixing.stressOverrides;
+      afterMixing = { ...afterMixing, unsaved: true, stressOverrides: Object.keys(words).length === 0 ? otherLanguages : { ...otherLanguages, [language]: words } };
       return afterMixing;
     },
     clipsShownCalls: [] as boolean[],

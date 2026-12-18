@@ -1,4 +1,4 @@
-import type { ProjectView, TrackView } from "../bridge";
+import type { NoteView, ProjectView, TrackView } from "../bridge";
 import { invalidInput, type Checked } from "./toolRequests";
 
 export const WHOLE_TRACK = 0;
@@ -41,3 +41,6 @@ export function barSpanIn(project: ProjectView, bars: Bars): Checked<TrackBars> 
   const endBar = bars.startBar === WHOLE_TRACK ? project.lengthBars : Math.min(bars.endBar, project.lengthBars);
   return { request: { track, startBar, endBar, fromTick: (startBar - 1) * project.ticksPerBar, toTick: endBar * project.ticksPerBar } };
 }
+
+export const notesIn = (project: ProjectView, { track, fromTick, toTick }: TrackBars): NoteView[] =>
+  project.notes.filter((note) => note.trackId === track.id && note.startTick + note.durationTicks > fromTick && note.startTick < toTick);

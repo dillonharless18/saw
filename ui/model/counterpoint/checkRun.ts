@@ -1,9 +1,10 @@
-import type { NoteView, ProjectView, TrackId } from "../../bridge";
+import type { ProjectView, TrackId } from "../../bridge";
 import { pitchName } from "../../pianoRoll/noteText";
-import { barRangeAsked, barSpanIn, type BarRefusals, type TrackBars } from "../barRange";
+import { barRangeAsked, barSpanIn, notesIn, type BarRefusals, type TrackBars } from "../barRange";
 import { asChecked, type Finding } from "../findings";
 import { MOST_FINDINGS_TOLD } from "../lyricStress";
 import { meterOf } from "../lyricStressRun";
+import { listed, plural } from "../toldWords";
 import { invalidInput, type Checked } from "../toolRequests";
 import { rangesApply, voiceLeadingCheck, type VoiceLeadingFinding } from "./check";
 import { LENS_DEFAULT, RULE_NAMES, RULE_SET_IDS, RULE_WHY, rulesFor, type RuleId, type RuleSetId, type RulesApplied } from "./rules";
@@ -45,10 +46,6 @@ export function voiceLeadingAsked(input: unknown): Checked<VoiceLeadingAsked> {
   return { request: { tracks, startBar: range.request.startBar, endBar: range.request.endBar, ruleSet } };
 }
 
-const listed = (items: readonly string[]) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
-
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
-
 function spansOf(project: ProjectView, asked: VoiceLeadingAsked): Checked<TrackBars[]> {
   const spans: TrackBars[] = [];
   for (const track of asked.tracks) {
@@ -58,9 +55,6 @@ function spansOf(project: ProjectView, asked: VoiceLeadingAsked): Checked<TrackB
   }
   return { request: spans };
 }
-
-const notesIn = (project: ProjectView, { track, fromTick, toTick }: TrackBars): NoteView[] =>
-  project.notes.filter((note) => note.trackId === track.id && note.startTick + note.durationTicks > fromTick && note.startTick < toTick);
 
 const rulesSaid = ({ ruleSet, lensName, fromTheLens }: RulesApplied) => {
   if (!fromTheLens) return `by ${ruleSet.name} rules`;

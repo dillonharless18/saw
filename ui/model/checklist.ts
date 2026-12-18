@@ -1,4 +1,4 @@
-import type { Checked } from "./toolRequests";
+import { isOneOf, type Checked } from "./toolRequests";
 
 export const STEP_STATES = ["not_started", "working", "done"] as const;
 
@@ -22,12 +22,11 @@ const fieldsOf = (input: unknown) => (input ?? {}) as Record<string, unknown>;
 
 const isWords = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 
-const isChecklistStepState = (value: unknown): value is ChecklistStepState => STEP_STATES.some((state) => state === value);
 
 function stepAsked(value: unknown): Checked<ChecklistStep> {
   const { step, state } = fieldsOf(value);
   if (!isWords(step)) return refused("each step needs its words.");
-  if (!isChecklistStepState(state)) return refused(`a step's state is ${STEP_STATES.slice(0, -1).join(", ")} or ${STEP_STATES.at(-1)}.`);
+  if (!isOneOf(STEP_STATES, state)) return refused(`a step's state is ${STEP_STATES.slice(0, -1).join(", ")} or ${STEP_STATES.at(-1)}.`);
   return { request: { step: step.trim(), state } };
 }
 

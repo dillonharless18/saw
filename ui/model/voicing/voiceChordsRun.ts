@@ -1,7 +1,7 @@
 import type { NotesWrite, NoteView, ProjectView } from "../../bridge";
 import { lengthName, pitchName, positionText, positionTyped, type Meter } from "../../pianoRoll/noteText";
 import { barRangeAsked, barSpanIn, type BarRefusals, type Bars, type TrackBars } from "../barRange";
-import { invalidInput, type Checked } from "../toolRequests";
+import { invalidInput, isOneOf, type Checked } from "../toolRequests";
 import { chordName, chordNamed, chordOf, fourTones, type Chord } from "./chords";
 import { substitutionsFor, substitutionsText } from "./families";
 import { isDoubled, OCTAVE, pitchClassOf, pitchOf, spreadOf, type Pitch, type PitchClass } from "./pitches";
@@ -32,8 +32,6 @@ export interface VoiceChordsAsked extends Bars {
   highest: string;
   summary: string;
 }
-
-const isOneOf = <T extends string>(choices: readonly T[], value: unknown): value is T => choices.some((choice) => choice === value);
 
 const VOICING_BAR_REFUSALS: BarRefusals = {
   unnamedTrack: "track must name a track exactly as listed.",

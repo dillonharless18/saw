@@ -11,7 +11,7 @@ import {
   type SungSyllable,
   type SungWord,
 } from "./lyricStress";
-import { invalidInput, requested, type Checked } from "./toolRequests";
+import { invalidInput, isOneOf, requested, type Checked } from "./toolRequests";
 import { LANGUAGES, type Language, type StressAnswer, type StressSource } from "./wordStress/port";
 
 export interface StressCheckAsked extends Bars {
@@ -30,13 +30,12 @@ const STRESS_BAR_REFUSALS: BarRefusals = {
   onlyOneBar: "give both start_bar and end_bar, or 0 for both to check the whole track.",
 };
 
-const isLanguage = (value: unknown): value is Language => LANGUAGES.some((language) => language === value);
 
 export function stressCheckAsked(input: unknown): Checked<StressCheckAsked> {
   const bars = barRangeAsked(input, STRESS_BAR_REFUSALS);
   if ("refusal" in bars) return bars;
   const { language, words } = (input ?? {}) as Record<string, unknown>;
-  if (!isLanguage(language)) return invalidInput(`language must be one of: ${LANGUAGES.join(", ")}.`);
+  if (!isOneOf(LANGUAGES, language)) return invalidInput(`language must be one of: ${LANGUAGES.join(", ")}.`);
   if (typeof words !== "string" || words.trim() === "") return invalidInput("words must be the words sung on these notes, as written, in order.");
   return { request: { ...bars.request, language, words } };
 }

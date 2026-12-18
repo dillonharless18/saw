@@ -6,7 +6,7 @@ import { lensOf, NO_LENS } from "../lenses";
 import { barOf, beatOf, MOST_FINDINGS_TOLD, type Meter } from "../lyricStress";
 import { meterOf } from "../lyricStressRun";
 import { listed, plural } from "../toldWords";
-import { invalidInput, type Checked } from "../toolRequests";
+import { invalidInput, isOneOf, type Checked } from "../toolRequests";
 import { rootName } from "../voicing/chords";
 import { isKeyAsked, KEY_REFUSAL, keyOf } from "../voicing/keys";
 import { noteLine } from "../voicing/voiceChordsRun";
@@ -75,8 +75,6 @@ export function findAsked(input: unknown): Checked<FindAsked> {
   return { request: { melodyTrack, bassTrack, startBar: range.request.startBar, endBar: range.request.endBar } };
 }
 
-const isStyle = (value: unknown): value is Style => STYLES.some((style) => style === value);
-
 const isCount = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value) && value >= 1;
 
 export function insertAsked(input: unknown): Checked<InsertAsked> {
@@ -87,7 +85,7 @@ export function insertAsked(input: unknown): Checked<InsertAsked> {
   if (!isTrackName(melodyTrack) || !isTrackName(bassTrack)) return invalidInput(TRACK_REFUSAL);
   if (!isCount(startBar)) return invalidInput("start_bar must be the bar the schema starts on, counted from 1.");
   if (!isCount(bars)) return invalidInput("bars must be how many bars the schema takes, 1 or more.");
-  if (!isStyle(style)) return invalidInput(`style must be one of: ${STYLES.join(", ")}.`);
+  if (!isOneOf(STYLES, style)) return invalidInput(`style must be one of: ${STYLES.join(", ")}.`);
   return { request: { schema: known, key: key.trim(), melodyTrack, bassTrack, startBar, bars, style } };
 }
 

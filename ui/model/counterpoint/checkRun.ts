@@ -5,7 +5,7 @@ import { asChecked, type Finding } from "../findings";
 import { MOST_FINDINGS_TOLD } from "../lyricStress";
 import { meterOf } from "../lyricStressRun";
 import { listed, plural } from "../toldWords";
-import { invalidInput, type Checked } from "../toolRequests";
+import { invalidInput, isOneOf, type Checked } from "../toolRequests";
 import { rangesApply, voiceLeadingCheck, type VoiceLeadingFinding } from "./check";
 import { LENS_DEFAULT, RULE_NAMES, RULE_SET_IDS, RULE_WHY, rulesFor, type RuleId, type RuleSetId, type RulesApplied } from "./rules";
 import { voicesOf, type Voice } from "./voices";
@@ -32,7 +32,6 @@ const VOICE_LEADING_BAR_REFUSALS: BarRefusals = {
 
 export const RULE_SET_CHOICES = [...RULE_SET_IDS, LENS_DEFAULT] as const;
 
-const isRuleSetChoice = (value: unknown): value is VoiceLeadingAsked["ruleSet"] => RULE_SET_CHOICES.some((choice) => choice === value);
 
 const isTrackList = (value: unknown): value is string[] => Array.isArray(value) && value.length > 0 && value.every((name) => typeof name === "string" && name.trim() !== "");
 
@@ -42,7 +41,7 @@ export function voiceLeadingAsked(input: unknown): Checked<VoiceLeadingAsked> {
   if (new Set(tracks).size !== tracks.length) return invalidInput("name each track once.");
   const range = barRangeAsked({ ...bars, track: tracks[0] }, VOICE_LEADING_BAR_REFUSALS);
   if ("refusal" in range) return range;
-  if (!isRuleSetChoice(ruleSet)) return invalidInput(`rule_set must be one of: ${RULE_SET_IDS.join(", ")}, or "" for the lens's choice.`);
+  if (!isOneOf(RULE_SET_CHOICES, ruleSet)) return invalidInput(`rule_set must be one of: ${RULE_SET_IDS.join(", ")}, or "" for the lens's choice.`);
   return { request: { tracks, startBar: range.request.startBar, endBar: range.request.endBar, ruleSet } };
 }
 

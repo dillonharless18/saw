@@ -5,6 +5,8 @@ import { CURRENT_WORDS } from "./lyrics";
 
 export type Checked<Request> = { readonly request: Request } | { readonly refusal: string };
 
+export const isOneOf = <T extends string>(choices: readonly T[], value: unknown): value is T => choices.some((choice) => choice === value);
+
 const refused = (refusal: string) => ({ refusal });
 
 export const invalidInput = (why: string) => ({ refusal: `INVALID_INPUT: ${why}` });

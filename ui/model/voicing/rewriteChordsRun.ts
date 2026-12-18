@@ -2,7 +2,7 @@ import type { NotesWrite, NoteView, ProjectView } from "../../bridge";
 import { pitchName, positionText, type Meter } from "../../pianoRoll/noteText";
 import { barSpanIn, type Bars, type TrackBars } from "../barRange";
 import { plural } from "../toldWords";
-import { invalidInput, type Checked } from "../toolRequests";
+import { invalidInput, isOneOf, type Checked } from "../toolRequests";
 import { chordName, fourTones, toneClassesOf, type Chord } from "./chords";
 import { isKeyAsked, KEY_REFUSAL, keyOf } from "./keys";
 import type { Pitch } from "./pitches";
@@ -31,13 +31,11 @@ export interface RewriteAsked extends Bars {
   key: string;
 }
 
-const isMethod = (value: unknown): value is Method => METHODS.some((method) => method === value);
-
 export function rewriteAsked(input: unknown): Checked<RewriteAsked> {
   const bars = barsAsked(input);
   if ("refusal" in bars) return bars;
   const { method, key } = (input ?? {}) as Record<string, unknown>;
-  if (!isMethod(method)) return invalidInput(`method must be one of: ${METHODS.join(", ")}.`);
+  if (!isOneOf(METHODS, method)) return invalidInput(`method must be one of: ${METHODS.join(", ")}.`);
   if (!isKeyAsked(key)) return invalidInput(KEY_REFUSAL);
   return { request: { ...bars.request, method, key: key.trim() } };
 }

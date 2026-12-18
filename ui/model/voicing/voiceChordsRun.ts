@@ -5,7 +5,7 @@ import { invalidInput, isOneOf, type Checked } from "../toolRequests";
 import { chordName, chordNamed, chordOf, fourTones, type Chord } from "./chords";
 import { substitutionsFor, substitutionsText } from "./families";
 import { isDoubled, OCTAVE, pitchClassOf, pitchOf, spreadOf, type Pitch, type PitchClass } from "./pitches";
-import { firstVoicing, largestMove, movingLine, nextVoicing, type Choices } from "./voiceLead";
+import { ANY_VOICING, firstVoicing, largestMove, movingLine, nextVoicing, type Choices } from "./voiceLead";
 import { DEFAULT_RANGES, fretsText, INSTRUMENTS, type Instrument, type Range, type Voicing } from "./voicings";
 import { groupName, type VoicingGroup } from "./vSystem";
 
@@ -93,6 +93,10 @@ function heardAsChord(notes: NoteView[]): ChordEvent | null {
     notes,
   };
 }
+
+export const noChordsOn = (where: string) => `No chords (three or more different notes struck together) on ${where}.`;
+
+export const noVoicingFits = (what: string) => `no voicing of ${what} fits from ${pitchName(ANY_VOICING.range.lowest)} to ${pitchName(ANY_VOICING.range.highest)}.`;
 
 export function chordsHeard(notes: readonly NoteView[], span: Pick<TrackBars, "fromTick" | "toTick">): ChordEvent[] {
   const struck = new Map<number, NoteView[]>();
@@ -285,7 +289,7 @@ export function substitutionsTold(project: ProjectView, bars: Bars): Checked<str
   const { track, startBar, endBar } = span.request;
   const heard = chordsHeard(project.notes.filter((note) => note.trackId === track.id), span.request);
   const where = `${track.name}, bars ${startBar} to ${endBar}`;
-  if (heard.length === 0) return { request: `No chords (three or more different notes struck together) on ${where}.` };
+  if (heard.length === 0) return { request: noChordsOn(where) };
   const meter = meterOf(project);
   const byName = new Map<string, { chord: Chord | null; at: string[] }>();
   for (const event of heard) {

@@ -1,12 +1,12 @@
 import type { NotesWrite, NoteView, ProjectView } from "../../bridge";
-import { pitchName, positionText, TICKS_PER_QUARTER, type Meter } from "../../pianoRoll/noteText";
+import { positionText, TICKS_PER_QUARTER, type Meter } from "../../pianoRoll/noteText";
 import { barSpanIn, type Bars, type TrackBars } from "../barRange";
 import { invalidInput, type Checked } from "../toolRequests";
 import { chordName, fourTones, rootName, type Chord } from "./chords";
 import { isKeyAsked, KEY_REFUSAL, keyOf } from "./keys";
 import { chartNamed, fromNumbers, toNumbers, type Chart, type ChartBar, type Charted, type Sounding } from "./nashville";
 import type { Pitch } from "./pitches";
-import { barsAsked, capped, chordsHeard, eventName, keptLines, meterOf, noteLine, type ChordEvent } from "./voiceChordsRun";
+import { barsAsked, capped, chordsHeard, eventName, keptLines, meterOf, noChordsOn, noteLine, noVoicingFits, type ChordEvent } from "./voiceChordsRun";
 import { ANY_VOICING, voicingsInTurn } from "./voiceLead";
 
 const WRITTEN_VELOCITY = 80;
@@ -121,7 +121,7 @@ export function numbersTold(project: ProjectView, asked: ChartAsked): Checked<st
   const where = `${track.name}, bars ${startBar} to ${endBar}`;
   const meter = meterOf(project);
   const { chart, heard } = chartOfTrack(project.notes.filter((note) => note.trackId === track.id), span.request, meter);
-  if (heard.length === 0) return { request: `No chords (three or more different notes struck together) on ${where}.` };
+  if (heard.length === 0) return { request: noChordsOn(where) };
   const unnamed = heard.filter((event) => !event.chord).map((event) => `${positionText(event.startTick, meter)} ${eventName(event)}`);
   const unnamedLines = unnamed.length > 0 ? ["Shown as ?, notes SAW can't name as a chord:", ...capped(unnamed, MOST_UNNAMED_TOLD, "chords")] : [];
   return {
@@ -226,7 +226,7 @@ export function numbersWrite(project: ProjectView, asked: FromNumbersAsked): Che
   const edges = edgesOf(onTrack, span.request, read.chart, meter);
   const strikes = endedBeforePushes(strikesOf(read.chart, span.request.fromTick, edges.cutAt, meter), edges.pushedOut, span.request.toTick);
   const lines = voicedLines(strikes, chordBefore(onTrack, span.request.fromTick, meter), meter);
-  if (!lines) return invalidInput(`no voicing of the chords fits from ${pitchName(ANY_VOICING.range.lowest)} to ${pitchName(ANY_VOICING.range.highest)}.`);
+  if (!lines) return invalidInput(noVoicingFits("the chords"));
   const replaced = new Set([...edges.removed, ...edges.cut].flatMap((event) => event.notes));
   const writeSpan = { ...span.request, fromTick: edges.writeFrom, startBar: edges.writeFrom / meter.ticksPerBar + 1 };
   const kept = keptLines(onTrack, writeSpan, replaced, meter);

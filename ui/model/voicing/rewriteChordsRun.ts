@@ -7,7 +7,7 @@ import { chordName, fourTones, toneClassesOf, type Chord } from "./chords";
 import { isKeyAsked, KEY_REFUSAL, keyOf } from "./keys";
 import type { Pitch } from "./pitches";
 import { barryHarrisUnder, coltraneChanges, diminishedUnder, negativeHarmony, sixthOf, sixthOfKey, stepDownInto, tritoneSub, type Key, type Rewrite } from "./rewrites";
-import { barsAsked, capped, chordsHeard, eventName, keptLines, meterOf, noteLine, type ChordEvent } from "./voiceChordsRun";
+import { barsAsked, capped, chordsHeard, eventName, keptLines, meterOf, noChordsOn, noteLine, noVoicingFits, type ChordEvent } from "./voiceChordsRun";
 import { ANY_VOICING, voicingsInTurn } from "./voiceLead";
 
 export const METHODS = ["tritone_sub", "negative_harmony", "coltrane_changes", "barry_harris_chords", "barry_harris_melody"] as const;
@@ -222,7 +222,7 @@ function chordsWritten(method: Exclude<Method, "barry_harris_melody">, project: 
   const leftLines = left.map((each) => leftLine(each, meter));
   if (changes.length === 0) return { request: { unchanged: leftLines } };
   const steps = voicedSteps(heard, changes, meter);
-  if (!steps) return invalidInput(`no voicing of the new chords fits from ${pitchName(ANY_VOICING.range.lowest)} to ${pitchName(ANY_VOICING.range.highest)}.`);
+  if (!steps) return invalidInput(noVoicingFits("the new chords"));
   return {
     request: {
       written: {
@@ -290,7 +290,7 @@ export function rewrittenWrite(project: ProjectView, asked: RewriteAsked): Check
   const where = `${track.name}, bars ${startBar} to ${endBar}`;
   const onTrack = project.notes.filter((note) => note.trackId === track.id);
   if (asked.method !== "barry_harris_melody" && chordsHeard(onTrack, span.request).length === 0) {
-    return { request: { write: null, told: `No chords (three or more different notes struck together) on ${where}.` } };
+    return { request: { write: null, told: noChordsOn(where) } };
   }
   const outcome = outcomeOf(project, asked, span.request, onTrack);
   if ("refusal" in outcome) return outcome;

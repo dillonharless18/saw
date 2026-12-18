@@ -176,14 +176,14 @@ describe("a crowded project", () => {
   const MANY_NOTES = 200_000;
   const SHOWN_WITHIN = 150;
   const FOUND_WITHIN = 500;
-  const crowded = (): ProjectView => {
-    const tracks = Array.from({ length: MANY_TRACKS }, (_, n) => track(n + 1, `Track ${n + 1}`));
-    const notes = Array.from({ length: MANY_NOTES }, (_, n) => note(MANY_TRACKS - 1 - (n % 2), n + 1));
+  const crowded = (trackCount: number, noteCount: number): ProjectView => {
+    const tracks = Array.from({ length: trackCount }, (_, n) => track(n + 1, `Track ${n + 1}`));
+    const notes = Array.from({ length: noteCount }, (_, n) => note(trackCount - 1 - (n % 2), n + 1));
     return { ...emptyProject, tracks, notes, trackId: 1 };
   };
 
   it("is shown, and the track to show after an edit found, within a moment", () => {
-    const was = crowded();
+    const was = crowded(MANY_TRACKS, MANY_NOTES);
     const now: ProjectView = { ...was, notes: [...was.notes, note(MANY_TRACKS, MANY_NOTES + 1)] };
     const timed = <T,>(work: () => T): [T, number] => {
       const started = Date.now();

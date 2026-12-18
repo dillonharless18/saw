@@ -139,6 +139,34 @@ describe("moving the selection with the arrow keys", () => {
   });
 });
 
+describe("an arrow move the core refuses", () => {
+  it("says why in the notice line", async () => {
+    const bridge = createFakeBridge(project);
+    const { canvas } = await renderApp(bridge);
+    await click(canvas, onLow);
+    bridge.respond = () => refusedAsTauriRefuses("note 1 would be out of range");
+
+    await pressKey("ArrowUp");
+
+    expect((await screen.findByRole("alert")).textContent).toBe("Could not move the notes: note 1 would be out of range");
+  });
+
+  it("takes the notice away when the next move goes through", async () => {
+    const bridge = createFakeBridge(project);
+    const { canvas } = await renderApp(bridge);
+    await click(canvas, onLow);
+    const answers = bridge.respond;
+    bridge.respond = () => refusedAsTauriRefuses("note 1 would be out of range");
+    await pressKey("ArrowUp");
+    await screen.findByRole("alert");
+    bridge.respond = answers;
+
+    await pressKey("ArrowDown");
+
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
 describe("an arrow move that would take a note out of its clip", () => {
   const BAR = project.ticksPerBar;
   const verse = clipOverBars(1, "Verse", 1, 1, BAR);

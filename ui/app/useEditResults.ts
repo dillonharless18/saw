@@ -5,6 +5,7 @@ import type { Bridge, EditCommand, EditResult, HandStep, NoteRef, ProjectView, S
 import { messageOf } from "../errors";
 import { askingFirst, commandStep, inTurn, keptTheProposal } from "../handStep";
 import { isOlderThanShown } from "../newerProject";
+import { refusedWords } from "../refusedEdit";
 import { afterChange } from "../selection";
 import { neighbourAfter, trackToShowAfter, type TrackToShow } from "../tracks";
 import { useAskingSwitch } from "../useAskingSwitch";
@@ -109,7 +110,6 @@ export function useEditResults({ bridge, latest, stepAnUndoWouldUndo, selectionB
       ),
     [bridge, askToDiscard, askingIsOn],
   );
-  const edit = useCallback((command: EditCommand) => show(handStep(commandStep(command))), [handStep, show]);
   const undoStep = useCallback((step: number) => show(handStep({ type: "undoStep", step })), [handStep, show]);
 
   const stepOrSay = useCallback(
@@ -120,6 +120,7 @@ export function useEditResults({ bridge, latest, stepAnUndoWouldUndo, selectionB
     (command: EditCommand, refused: string) => stepOrSay(commandStep(command), refused),
     [stepOrSay],
   );
+  const edit = useCallback((command: EditCommand) => void editOrSay(command, refusedWords(command)), [editOrSay]);
 
   return { show, showOrSay, showChangeMadeElsewhere, handStep, edit, undoStep, stepOrSay, editOrSay, discardAnswer, stopAsking };
 }

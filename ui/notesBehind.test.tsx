@@ -240,3 +240,17 @@ describe("the switches", () => {
     expect(bridge.commands).toEqual([{ type: "deleteNotes", notes: [ref(low), ref(high)] }]);
   });
 });
+
+describe("a delete the core refuses", () => {
+  it("says why in the notice line", async () => {
+    const { bridge } = await renderApp();
+    await pressKey("a", { metaKey: true });
+    bridge.respond = () => {
+      throw "no note 4 in clip 2";
+    };
+
+    await pressKey("Delete");
+
+    expect((await screen.findByRole("alert")).textContent).toBe("Could not delete the notes: no note 4 in clip 2");
+  });
+});

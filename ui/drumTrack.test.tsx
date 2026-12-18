@@ -94,7 +94,7 @@ describe("a drum track in the roll", () => {
     ]);
   });
 
-  it("keeps the hit selected, and says nothing, when the core refuses a move off the top pad", async () => {
+  it("keeps the hit selected, and says why, when the core refuses a move off the top pad", async () => {
     const { bridge, canvas, user } = await renderApp();
     await user.click(button("Drums"));
     await click(canvas, onKick);
@@ -105,7 +105,9 @@ describe("a drum track in the roll", () => {
     await pressKey("ArrowUp");
 
     expect(screen.getByText("1 note selected")).toBeTruthy();
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Could not move the notes: the note would be on a drum track, which takes only hits on its pads",
+    );
   });
 
   it("still makes a hit louder with Option and Up", async () => {

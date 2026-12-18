@@ -1150,39 +1150,72 @@ fn a_bass_track_with_a_glide_of_200_ms_is_still_between_the_two_notes_100_ms_in_
 
 const SOFTEST_HEARD: u8 = 20;
 const FIVE_CYCLES_OF_A1: usize = SECOND * 5 / A1_HZ;
-const ITS_OWN_LEVEL: f32 = 0.1;
+const A1_CYCLE: usize = SECOND / A1_HZ;
+const CYCLES_OF_A1_IN_100_MS: usize = A1_HZ / 10;
+const CLOSE_TO_ITS_OWN_LEVEL: f32 = 0.1;
+const A_FADE: usize = SECOND / 50;
+const LOUD_NOTE_ENDS: u64 = BEAT / 2;
 
 fn a1_level_at(samples: &[f32], from: usize) -> f32 {
     rms(samples[from..from + FIVE_CYCLES_OF_A1].iter().copied())
 }
 
-fn a_soft_a1_touching_a_loud_one(glide_ms: u32) -> (Vec<f32>, Vec<f32>, Vec<f32>) {
-    let (eighth, bar) = (BEAT / 2, 4 * BEAT);
-    let soft = Note::new(A1, eighth, bar, SOFTEST_HEARD);
-    let frames = frame_of(eighth) + SECOND;
+struct SoftAfterLoud {
+    heard: Vec<f32>,
+    soft_alone: Vec<f32>,
+    loud_alone: Vec<f32>,
+    soft_starts: usize,
+}
+
+fn a_soft_a1_after_a_loud_one(glide_ms: u32, soft_starts: u64) -> SoftAfterLoud {
+    let (loud, soft) = (Note::new(A1, 0, LOUD_NOTE_ENDS, HARD), Note::new(A1, soft_starts, 4 * BEAT, SOFTEST_HEARD));
+    let frames = frame_of(soft_starts) + SECOND;
     let heard = |notes: Vec<Note>| played_from_its_start(&gliding_for(&playing(Sound::Bass, notes), glide_ms), frames);
-    (heard(vec![Note::new(A1, 0, eighth, HARD), soft]), heard(vec![soft]), heard(vec![Note::new(A1, 0, eighth, HARD)]))
+    SoftAfterLoud { heard: heard(vec![loud, soft]), soft_alone: heard(vec![soft]), loud_alone: heard(vec![loud]), soft_starts: frame_of(soft_starts) }
 }
 
-#[test]
-fn a_soft_bass_note_taking_over_a_loud_one_is_at_its_own_level_after_the_glide_time_without_a_click() {
-    let (heard, soft_alone, loud_alone) = a_soft_a1_touching_a_loud_one(GlideTime::AT_REST.ms());
-
-    let starts = frame_of(BEAT / 2);
-    for (when, at) in [("after the glide time", starts + GLIDE_FRAMES), ("a quarter-second in", starts + SECOND / 4)] {
-        let (level, own) = (a1_level_at(&heard, at), a1_level_at(&soft_alone, at));
-        assert!((level / own - 1.0).abs() < ITS_OWN_LEVEL, "{when} it is at {level} against {own} for the soft note alone");
+impl SoftAfterLoud {
+    fn assert_at_its_own_level_at(&self, when: &str, at: usize) {
+        let (level, own) = (a1_level_at(&self.heard, at), a1_level_at(&self.soft_alone, at));
+        assert!((level / own - 1.0).abs() < CLOSE_TO_ITS_OWN_LEVEL, "{when} it is at {level} against {own} for the soft note alone");
     }
-    let steepest = max_step(&heard);
-    let alone = max_step(&soft_alone).max(max_step(&loud_alone));
-    assert!(steepest <= alone, "a step of {steepest} against {alone} of one note alone");
+
+    fn assert_no_steeper_than_either_alone(&self) {
+        let steepest = max_step(&self.heard);
+        let alone = max_step(&self.soft_alone).max(max_step(&self.loud_alone));
+        assert!(steepest <= alone, "a step of {steepest} against {alone} of one note alone");
+    }
+
+    fn assert_never_louder_than_just_before(&self) {
+        let cycle_at = |from: usize| rms(self.heard[from..from + A1_CYCLE].iter().copied());
+        let before = cycle_at(self.soft_starts - A1_CYCLE);
+        let loudest = (0..CYCLES_OF_A1_IN_100_MS).map(|n| cycle_at(self.soft_starts + n * A1_CYCLE)).fold(0.0, f32::max);
+        assert!(loudest <= before, "a cycle after it starts is {loudest} against {before} the cycle before");
+    }
 }
 
 #[test]
-fn a_soft_bass_note_taking_over_a_loud_one_on_a_track_with_a_glide_of_0_ms_does_not_click() {
-    let (heard, soft_alone, loud_alone) = a_soft_a1_touching_a_loud_one(0);
+fn a_soft_bass_note_taking_over_a_loud_one_is_at_its_own_level_after_the_glide_time_without_a_click_or_a_swell() {
+    let played = a_soft_a1_after_a_loud_one(GlideTime::AT_REST.ms(), LOUD_NOTE_ENDS);
 
-    let steepest = max_step(&heard);
-    let alone = max_step(&soft_alone).max(max_step(&loud_alone));
-    assert!(steepest <= alone, "a step of {steepest} against {alone} of one note alone");
+    played.assert_at_its_own_level_at("after the glide time", played.soft_starts + GLIDE_FRAMES);
+    played.assert_at_its_own_level_at("a quarter-second in", played.soft_starts + SECOND / 4);
+    played.assert_no_steeper_than_either_alone();
+    played.assert_never_louder_than_just_before();
+}
+
+#[test]
+fn a_soft_bass_note_taking_over_a_loud_ones_release_tail_does_not_swell_above_it() {
+    let played = a_soft_a1_after_a_loud_one(GlideTime::AT_REST.ms(), LOUD_NOTE_ENDS + A_RELEASE_TAIL_IN);
+
+    played.assert_never_louder_than_just_before();
+    played.assert_no_steeper_than_either_alone();
+}
+
+#[test]
+fn a_soft_bass_note_taking_over_a_loud_one_on_a_track_with_a_glide_of_0_ms_is_at_its_own_level_after_a_fade_without_a_click() {
+    let played = a_soft_a1_after_a_loud_one(0, LOUD_NOTE_ENDS);
+
+    played.assert_at_its_own_level_at("after a fade", played.soft_starts + A_FADE);
+    played.assert_no_steeper_than_either_alone();
 }

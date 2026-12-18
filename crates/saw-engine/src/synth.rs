@@ -159,7 +159,7 @@ impl Voice {
         self.tune(key.pitch as f32, settings, sr);
     }
 
-    fn take_over(&mut self, key: NoteKey, settings: SoundSettings, level_slot: usize, velocity: u8, end_frame: u64, settle_steps: u32, sample_rate: f32) {
+    fn take_over(&mut self, key: NoteKey, settings: SoundSettings, level_slot: usize, velocity: u8, end_frame: u64, steps: u32, sample_rate: f32) {
         let (env, gain) = envelope_within_full(self.env, self.velocity_gain.now());
         let opening_left = self.opening_left;
         *self = Voice {
@@ -171,7 +171,7 @@ impl Voice {
             ..*self
         };
         self.strike(key, settings, velocity, sample_rate);
-        (self.stage, self.env, self.velocity_gain) = taken_over_from(env, gain, self.velocity_gain.now(), settle_steps);
+        (self.stage, self.env, self.velocity_gain) = taken_over_from(env * gain, self.velocity_gain.now(), steps);
         self.opening_left = opening_from(opening_left, self.env);
     }
 
@@ -341,10 +341,10 @@ fn settle_steps(glide_frames: u32, sample_rate: f32) -> u32 {
     glide_frames.max((FADE_SECONDS * sample_rate).round() as u32)
 }
 
-fn taken_over_from(env: f32, gain: f32, own_gain: f32, settle_steps: u32) -> (Stage, f32, Slide) {
-    let starting_gain = gain.max(own_gain);
-    let (stage, env) = attack_from(env * gain, starting_gain);
-    (stage, env, Slide::over(starting_gain, own_gain, settle_steps))
+fn taken_over_from(loudness: f32, own_gain: f32, steps: u32) -> (Stage, f32, Slide) {
+    let starting_gain = loudness.max(own_gain);
+    let (stage, env) = attack_from(loudness, starting_gain);
+    (stage, env, Slide::over(starting_gain, own_gain, steps))
 }
 
 fn envelope_within_full(env: f32, velocity_gain: f32) -> (f32, f32) {
@@ -741,19 +741,22 @@ mod tests {
     }
 
     #[test]
-    fn a_softer_note_taking_over_starts_at_the_voices_velocity_gain_and_slides_to_its_own_and_a_harder_one_starts_at_its_own() {
-        assert_eq!(taken_over_from(0.8, 1.0, 0.25, GLIDE_STEPS), (Stage::Attack, 0.8, Slide::over(1.0, 0.25, GLIDE_STEPS)));
-        assert_eq!(taken_over_from(1.0, 0.5, 0.25, GLIDE_STEPS), (Stage::Decay, 1.0, Slide::over(0.5, 0.25, GLIDE_STEPS)));
-        assert_eq!(taken_over_from(0.4, 0.5, 1.0, GLIDE_STEPS), (Stage::Attack, 0.2, Slide::over(1.0, 1.0, GLIDE_STEPS)));
-        assert_eq!(taken_over_from(0.0, 0.0, 0.5, GLIDE_STEPS), (Stage::Attack, 0.0, Slide::over(0.5, 0.5, GLIDE_STEPS)));
-        assert_eq!(taken_over_from(0.8, 1.0, 0.25, 0).2.now(), 0.25);
+    fn a_note_taking_over_from_a_voice_louder_than_it_starts_full_at_that_loudness_and_slides_to_its_own_and_otherwise_attacks_from_it() {
+        assert_eq!(taken_over_from(0.8, 0.25, GLIDE_STEPS), (Stage::Decay, 1.0, Slide::over(0.8, 0.25, GLIDE_STEPS)));
+        assert_eq!(taken_over_from(0.2, 1.0, GLIDE_STEPS), (Stage::Attack, 0.2, Slide::over(1.0, 1.0, GLIDE_STEPS)));
+        assert_eq!(taken_over_from(0.5, 0.5, GLIDE_STEPS), (Stage::Decay, 1.0, Slide::over(0.5, 0.5, GLIDE_STEPS)));
+        assert_eq!(taken_over_from(0.0, 0.5, GLIDE_STEPS), (Stage::Attack, 0.0, Slide::over(0.5, 0.5, GLIDE_STEPS)));
+        assert_eq!(taken_over_from(0.8, 0.25, 0).2.now(), 0.25);
     }
+
+    const A_FADE_AT_48_KHZ: u32 = 960;
+    const A_FADE_AT_44_1_KHZ: u32 = 882;
 
     #[test]
     fn a_take_over_settles_over_the_glide_time_but_never_faster_than_a_fade() {
         assert_eq!(settle_steps(2_400, 48_000.0), 2_400);
-        assert_eq!(settle_steps(0, 48_000.0), 960);
-        assert_eq!(settle_steps(0, 44_100.0), 882);
+        assert_eq!(settle_steps(0, 48_000.0), A_FADE_AT_48_KHZ);
+        assert_eq!(settle_steps(0, 44_100.0), A_FADE_AT_44_1_KHZ);
     }
 
     #[test]

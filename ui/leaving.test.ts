@@ -152,6 +152,13 @@ describe("Save from the prompt to quit, once the music and the conversation are 
     expect(refused.state).toEqual({ asking: done.asked, saving: false, error: SOMETHING_CHANGED_WHILE_SAVING });
   });
 
+  it("stays and says why when the quit could not be asked for", () => {
+    const done = savedForQuit();
+    const failed = run(done.state, [{ kind: "quitIfSavedAnswered", quitting: { failed: "the shell did not answer" } }]);
+    expect(failed.actions).toEqual([]);
+    expect(failed.state).toEqual({ asking: done.asked, saving: false, error: "the shell did not answer" });
+  });
+
   it("takes the prompt down when Rust quits", () => {
     const done = savedForQuit();
     expect(run(done.state, [{ kind: "quitIfSavedAnswered", quitting: true }])).toEqual({ state: NOT_LEAVING, actions: [] });

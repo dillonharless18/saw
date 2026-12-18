@@ -654,6 +654,19 @@ describe("Save from the prompt in a saved project with unsaved music", () => {
     expect(bridge.chats[SAVED_AS]).toEqual(conversation);
   });
 
+  it("stays and says to save again when it cannot tell whether the music is still saved", async () => {
+    const { bridge, user } = await talkedTo();
+    bridge.musicUnsavedNow = async () => {
+      throw "the session's lock is poisoned";
+    };
+    await act(async () => bridge.requestQuit());
+    await answer(user, "Save");
+
+    const alert = await within(prompt()!).findByRole("alert");
+    expect(alert.textContent).toBe("Something changed while saving. Save again.");
+    expect([bridge.quitCalls, bridge.refusedQuits]).toEqual([0, 0]);
+  });
+
   it("does not open another project when the music is edited after the conversation is written", async () => {
     const { bridge, user } = await talkedTo();
     bridge.pickedInOpenPanel = waltz;

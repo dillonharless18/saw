@@ -55,7 +55,7 @@ export function useLeaving({ bridge, projectWorkUnderWay, showNewDialog, openAno
         step({ kind: "conversationSaved", startedFor, musicStillUnsaved, conversation });
       };
       const quitIfSaved = async () => {
-        const quitting = await bridge.quitIfSaved().catch(() => false);
+        const quitting = await bridge.quitIfSaved().catch((error: unknown) => ({ failed: messageOf(error) }));
         step({ kind: "quitIfSavedAnswered", quitting });
       };
       switch (action.kind) {

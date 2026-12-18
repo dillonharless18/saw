@@ -28,7 +28,7 @@ export type LeavingEvent =
   | { readonly kind: "cancelled" }
   | { readonly kind: "saveAsked"; readonly anotherUnderWay: boolean }
   | { readonly kind: "musicSaveEnded"; readonly outcome: MusicSaveOutcome }
-  | { readonly kind: "quitIfSavedAnswered"; readonly quitting: boolean }
+  | { readonly kind: "quitIfSavedAnswered"; readonly quitting: boolean | { readonly failed: string } }
   | {
       readonly kind: "conversationSaved";
       readonly startedFor: Asking | null;
@@ -110,6 +110,7 @@ function goAheadOnceSaved(state: Leaving, asking: Asking): LeavingStep {
 
 function quitIfSavedAnswered(state: Leaving, { quitting }: Extract<LeavingEvent, { kind: "quitIfSavedAnswered" }>): LeavingStep {
   if (!state.asking) return leadsTo(state);
+  if (typeof quitting === "object") return leadsTo({ ...state, saving: false, error: quitting.failed });
   return quitting ? leadsTo({ ...state, asking: null, saving: false }) : somethingChanged(state);
 }
 

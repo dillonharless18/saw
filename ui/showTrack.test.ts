@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { NoteView, ProjectView } from "./bridge";
 import { emptyProject, PADS, SOUNDS, track } from "./testing/fakeBridge";
+import { countingReads, type CountingReads } from "./testing/countingReads";
 import { low, project } from "./testing/rollFixture";
 import { changedTracks, firstNotShowing, neighbourOf, showTrack, trackToShowAfter } from "./tracks";
 
@@ -173,30 +174,30 @@ describe("the tracks whose notes changed", () => {
 
 describe("a crowded project", () => {
   const MANY_TRACKS = 1_000;
-  const MANY_NOTES = 200_000;
-  const SHOWN_WITHIN = 150;
-  const FOUND_WITHIN = 500;
+  const MANY_NOTES = 20_000;
+  const READS_PER_ITEM = 100;
   const crowded = (trackCount: number, noteCount: number): ProjectView => {
     const tracks = Array.from({ length: trackCount }, (_, n) => track(n + 1, `Track ${n + 1}`));
     const notes = Array.from({ length: noteCount }, (_, n) => note(trackCount - 1 - (n % 2), n + 1));
     return { ...emptyProject, tracks, notes, trackId: 1 };
   };
+  const watchedIn = ({ watch }: CountingReads, project: ProjectView): ProjectView => ({
+    ...project,
+    tracks: watch(project.tracks.map(watch)),
+    notes: watch(project.notes.map(watch)),
+  });
 
-  it("is shown, and the track to show after an edit found, within a moment", () => {
-    const was = crowded(MANY_TRACKS, MANY_NOTES);
-    const now: ProjectView = { ...was, notes: [...was.notes, note(MANY_TRACKS, MANY_NOTES + 1)] };
-    const timed = <T,>(work: () => T): [T, number] => {
-      const started = Date.now();
-      const done = work();
-      return [done, Date.now() - started];
-    };
+  it("is shown, and the track to show after an edit found, reading each track and note only a few times", () => {
+    const plain = crowded(MANY_TRACKS, MANY_NOTES);
+    const counter = countingReads();
+    const was = watchedIn(counter, plain);
+    const now = watchedIn(counter, { ...plain, notes: [...plain.notes, note(MANY_TRACKS, MANY_NOTES + 1)] });
 
-    const [shown, shownIn] = timed(() => showTrack(was, 1));
-    const [after, foundIn] = timed(() => trackToShowAfter(was, now, 1, false));
+    const shown = showTrack(was, 1);
+    const after = trackToShowAfter(was, now, 1, false);
 
     expect(shown.behind).toHaveLength(MANY_NOTES);
     expect(after).toBe(MANY_TRACKS);
-    expect(shownIn).toBeLessThan(SHOWN_WITHIN);
-    expect(foundIn).toBeLessThan(FOUND_WITHIN);
+    expect(counter.reads()).toBeLessThan(READS_PER_ITEM * 2 * (MANY_TRACKS + MANY_NOTES));
   });
 });

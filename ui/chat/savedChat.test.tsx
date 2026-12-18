@@ -9,6 +9,7 @@ import { askClaude } from "../testing/askClaude";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { shownAsEdited, shownName, untilShownAsEdited } from "../testing/projectTitle";
 import { comesBefore } from "../testing/comesBefore";
+import { countingReads } from "../testing/countingReads";
 import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
 import { asks, callOn, createScriptedProvider, says, spends, stalls, type Script } from "../testing/scriptedProvider";
@@ -593,20 +594,22 @@ describe("clearing the chat", () => {
 
 describe("a long saved conversation", () => {
   const lines = 40_000;
-  const long: SavedChatEntry[] = [{ from: "claude", text: "Many changes.", settings: [{ changes: Array.from({ length: lines }, (_, i) => `Change ${i}`), undone: false }] }];
 
-  it("leaves typing and playing as quick as beside a short one", async () => {
+  it("is not drawn again for each key typed or tick played", async () => {
+    const counter = countingReads();
+    const changes = counter.watch(Array.from({ length: lines }, (_, i) => `Change ${i}`));
+    const long: SavedChatEntry[] = [{ from: "claude", text: "Many changes.", settings: [{ changes, undone: false }] }];
     const { bridge, user } = await renderApp([], (b) => {
       inSong(b);
       b.chats[SONG] = long;
     });
     await waitFor(() => expect(screen.getByText(`Change ${lines - 1}`)).toBeTruthy());
+    expect(counter.reads()).toBeGreaterThanOrEqual(lines);
 
-    const started = Date.now();
+    const drawn = counter.reads();
     await user.type(screen.getByLabelText("Ask Claude"), "can it be a bit slower");
     for (let tick = 0; tick < 30; tick++) act(() => bridge.emitPlayhead(tick * 96));
-    const took = Date.now() - started;
 
-    expect(took).toBeLessThan(1_000);
+    expect(counter.reads() - drawn).toBeLessThan(lines);
   }, 60_000);
 });

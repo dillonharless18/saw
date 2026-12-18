@@ -90,19 +90,24 @@ const soundingOfEvent = (event: ChordEvent): Sounding => (event.chord ? { chord:
 const sameSounding = (one: Sounding, other: Sounding) =>
   "chord" in one && "chord" in other ? chordName(one.chord) === chordName(other.chord) : "noChord" in one ? "noChord" in other : "unnamed" in one && "unnamed" in other && one.unnamed === other.unnamed;
 
+function slotAt(tick: number, latestFirst: readonly Ruling[]): Charted {
+  const ruling = latestFirst.find((each) => each.from <= tick && tick < each.until);
+  if (!ruling) return { sounding: { noChord: true }, beats: 1, push: false, diamond: false };
+  return { sounding: soundingOfEvent(ruling.event), beats: 1, push: ruling.push && ruling.from === tick, diamond: false };
+}
+
+const heldOn = (last: Charted | undefined, slot: Charted): last is Charted => last !== undefined && !slot.push && sameSounding(last.sounding, slot.sounding);
+
+function joinedHeld(slots: readonly Charted[]): Charted[] {
+  return slots.reduce<Charted[]>((joined, slot) => {
+    const last = joined.at(-1);
+    return heldOn(last, slot) ? [...joined.slice(0, -1), { ...last, beats: last.beats + slot.beats }] : [...joined, slot];
+  }, []);
+}
+
 function barOf(barStart: number, ruled: readonly Ruling[], meter: Meter): ChartBar {
-  const slots: Charted[] = [];
   const latestFirst = [...ruled].reverse();
-  for (let beat = 0; beat < beatsPerBarOf(meter); beat += 1) {
-    const tick = barStart + beat * meter.ticksPerBeat;
-    const ruling = latestFirst.find((each) => each.from <= tick && tick < each.until);
-    const sounding: Sounding = ruling ? soundingOfEvent(ruling.event) : { noChord: true };
-    const push = ruling !== undefined && ruling.push && ruling.from === tick;
-    const last = slots.at(-1);
-    if (last && !push && sameSounding(last.sounding, sounding)) slots[slots.length - 1] = { ...last, beats: last.beats + 1 };
-    else slots.push({ sounding, beats: 1, push, diamond: false });
-  }
-  return slots;
+  return joinedHeld(Array.from({ length: beatsPerBarOf(meter) }, (_, beat) => slotAt(barStart + beat * meter.ticksPerBeat, latestFirst)));
 }
 
 function chartOfTrack(onTrack: readonly NoteView[], span: Pick<TrackBars, "fromTick" | "toTick">, meter: Meter): { chart: Chart; heard: ChordEvent[] } {

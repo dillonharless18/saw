@@ -47,6 +47,7 @@ const ON_THE_BEAT = TICKS_PER_QUARTER / 8;
 const pushOf = (meter: Meter) => Math.min(EIGHTH, meter.ticksPerBeat);
 const barLineAfter = (tick: number, meter: Meter) => Math.ceil(tick / meter.ticksPerBar) * meter.ticksPerBar;
 const beatAfter = (tick: number, meter: Meter) => Math.ceil(tick / meter.ticksPerBeat) * meter.ticksPerBeat;
+const endOf = ({ startTick, durationTicks }: { startTick: number; durationTicks: number }) => startTick + durationTicks;
 
 interface Ruling {
   event: ChordEvent;
@@ -57,7 +58,7 @@ interface Ruling {
 
 function startOf(event: ChordEvent, meter: Meter): { from: number; push: boolean } {
   const start = event.startTick;
-  const heldOver = (tick: number) => start + event.durationTicks > tick;
+  const heldOver = (tick: number) => endOf(event) > tick;
   const pushedOnto = (tick: number) => tick - start > ON_THE_BEAT && tick - start <= pushOf(meter) && heldOver(tick);
   const barLine = barLineAfter(start, meter);
   if (pushedOnto(barLine)) return { from: barLine, push: true };
@@ -72,7 +73,7 @@ function rulings(heard: readonly ChordEvent[], meter: Meter): Ruling[] {
   const started = heard.map((event) => ({ event, ...startOf(event, meter) }));
   return started.map((each, at) => {
     const next = started.slice(at + 1).find((other) => other.from > each.from);
-    const ringsTo = barLineAfter(each.event.startTick + each.event.durationTicks, meter);
+    const ringsTo = barLineAfter(endOf(each.event), meter);
     return { ...each, until: Math.min(next?.from ?? Infinity, ringsTo) };
   });
 }
@@ -140,14 +141,16 @@ interface Strike {
   chord: Chord;
 }
 
+const pushedEarlyBy = (slot: Charted, tick: number, earliest: number, meter: Meter) => (slot.push && tick - pushOf(meter) >= earliest ? pushOf(meter) : 0);
+
 function strikesOf(chart: Chart, fromTick: number, earliest: number, meter: Meter): Strike[] {
   const strikes: Strike[] = [];
   let tick = fromTick;
   for (const slot of chart.flat()) {
     const durationTicks = slot.beats * meter.ticksPerBeat;
-    const early = slot.push && tick - pushOf(meter) >= earliest ? pushOf(meter) : 0;
+    const early = pushedEarlyBy(slot, tick, earliest, meter);
     const before = strikes.at(-1);
-    if (early > 0 && before && before.startTick + before.durationTicks === tick) before.durationTicks -= early;
+    if (before && endOf(before) === tick) before.durationTicks -= early;
     if ("chord" in slot.sounding) strikes.push({ startTick: tick - early, durationTicks: durationTicks + early, chord: slot.sounding.chord });
     tick += durationTicks;
   }
@@ -182,7 +185,7 @@ function edgesOf(onTrack: readonly NoteView[], span: TrackBars, chart: Chart, me
   const cutAt = canPushEarly ? span.fromTick - pushOf(meter) : span.fromTick;
   const before = chordsHeard(onTrack, { fromTick: FROM_THE_START, toTick: span.fromTick });
   const pushedIn = before.filter((event) => startOf(event, meter).from >= span.fromTick);
-  const cut = before.filter((event) => !pushedIn.includes(event) && event.startTick + event.durationTicks > cutAt);
+  const cut = before.filter((event) => !pushedIn.includes(event) && endOf(event) > cutAt);
   const inSpan = chordsHeard(onTrack, span);
   const pushedOut = inSpan.filter((event) => startOf(event, meter).from >= span.toTick);
   const removed = [...pushedIn, ...inSpan.filter((event) => !pushedOut.includes(event))];
@@ -198,7 +201,7 @@ const cutLines = (events: readonly ChordEvent[], cutAt: number, meter: Meter) =>
 
 function endedBeforePushes(strikes: Strike[], pushedOut: readonly ChordEvent[], toTick: number): Strike[] {
   const firstPushed = Math.min(toTick, ...pushedOut.map((event) => event.startTick));
-  return strikes.map((strike) => (strike.startTick + strike.durationTicks > firstPushed ? { ...strike, durationTicks: firstPushed - strike.startTick } : strike));
+  return strikes.map((strike) => (endOf(strike) > firstPushed ? { ...strike, durationTicks: firstPushed - strike.startTick } : strike));
 }
 
 export interface NumbersWritten {

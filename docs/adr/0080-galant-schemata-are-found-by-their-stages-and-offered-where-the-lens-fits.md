@@ -1,4 +1,4 @@
-# 79. Galant schemata are found by their stages and offered where the lens fits
+# 80. Galant schemata are found by their stages and offered where the lens fits
 
 ## Context
 

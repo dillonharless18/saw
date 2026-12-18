@@ -83,7 +83,11 @@ function foundIn<Note extends Sounding>(moments: readonly Moment<Note>[], schema
   return found;
 }
 
+const inKey = <Note extends Sounding>(moments: readonly Moment<Note>[], schemata: readonly Schema[], mostApart: number) => (key: Key) =>
+  schemata.filter((schema) => fitsKey(schema, key)).flatMap((schema) => foundIn(moments, schema, key, mostApart));
+
+const byStart = <Note extends Sounding>(one: Found<Note>, other: Found<Note>) => one.stages[0].tick - other.stages[0].tick;
+
 export function findSchemata<Note extends Sounding>(lines: Lines<Note>, schemata: readonly Schema[], keys: readonly Key[], mostApart: number): Found<Note>[] {
-  const moments = momentsOf(lines);
-  return keys.flatMap((key) => schemata.filter((schema) => fitsKey(schema, key)).flatMap((schema) => foundIn(moments, schema, key, mostApart))).sort((one, other) => one.stages[0].tick - other.stages[0].tick);
+  return keys.flatMap(inKey(momentsOf(lines), schemata, mostApart)).sort(byStart);
 }

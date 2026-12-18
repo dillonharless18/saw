@@ -1,6 +1,7 @@
 import type { NotesWrite, NoteView, ProjectView } from "../../bridge";
 import { pitchName, positionText, type Meter } from "../../pianoRoll/noteText";
 import { barSpanIn, type Bars, type TrackBars } from "../barRange";
+import { plural } from "../toldWords";
 import { invalidInput, type Checked } from "../toolRequests";
 import { chordName, fourTones, toneClassesOf, type Chord } from "./chords";
 import { isKeyAsked, KEY_REFUSAL, keyOf } from "./keys";
@@ -242,10 +243,13 @@ const overlaps = (one: NoteView, other: NoteView) => one.startTick < endOf(other
 const melodyOf = (notes: readonly NoteView[]): NoteView[] =>
   notes.filter((note) => !notes.some((other) => other.pitch > note.pitch && overlaps(note, other)));
 
-function melodyWritten(project: ProjectView, onTrack: readonly NoteView[], span: TrackBars, key: Key): Checked<Outcome> {
-  const meter = meterOf(project);
-  const inSpan = onTrack.filter((note) => note.startTick >= span.fromTick && note.startTick < span.toTick);
-  const melody = melodyOf(inSpan).sort((one, other) => one.startTick - other.startTick);
+interface Harmonising {
+  lines: string[];
+  left: string[];
+  harmonised: NoteView[];
+}
+
+function harmonisedMelody(melody: readonly NoteView[], key: Key, meter: Meter): Harmonising {
   const lines: string[] = [];
   const left: string[] = [];
   const harmonised: NoteView[] = [];
@@ -253,18 +257,25 @@ function melodyWritten(project: ProjectView, onTrack: readonly NoteView[], span:
     const found = barryHarrisUnder(note.pitch, key);
     if ("leftAlone" in found) {
       left.push(`${positionText(note.startTick, meter)} ${pitchName(note.pitch)}: left alone (${found.leftAlone})`);
-      continue;
+    } else {
+      harmonised.push(note);
+      lines.push(...found.pitches.slice(0, -1).map((pitch) => noteLine(note.startTick, pitch, note.durationTicks, note.velocity, meter)));
     }
-    harmonised.push(note);
-    lines.push(...found.pitches.slice(0, -1).map((pitch) => noteLine(note.startTick, pitch, note.durationTicks, note.velocity, meter)));
   }
+  return { lines, left, harmonised };
+}
+
+function melodyWritten(project: ProjectView, onTrack: readonly NoteView[], span: TrackBars, key: Key): Checked<Outcome> {
+  const meter = meterOf(project);
+  const inSpan = onTrack.filter((note) => note.startTick >= span.fromTick && note.startTick < span.toTick);
+  const melody = melodyOf(inSpan).sort((one, other) => one.startTick - other.startTick);
+  const { lines, left, harmonised } = harmonisedMelody(melody, key, meter);
   if (harmonised.length === 0) return { request: { unchanged: left } };
   const underneath = (note: NoteView) => !melody.includes(note) && note.lyric === "" && harmonised.some((each) => overlaps(each, note));
   const replaced = new Set(inSpan.filter(underneath));
-  const removed = replaced.size > 0 ? [`${replaced.size} note${replaced.size === 1 ? "" : "s"} sounding under the harmonised melody taken out`] : [];
-  const count = harmonised.length;
+  const removed = replaced.size > 0 ? [`${plural(replaced.size, "note")} sounding under the harmonised melody taken out`] : [];
   const sixth = sixthOfKey(key);
-  const summary = `${BARRY_HARRIS}: ${count} melody note${count === 1 ? "" : "s"} harmonised with ${chordName(sixth)} and ${chordName(diminishedUnder(sixth))}`;
+  const summary = `${BARRY_HARRIS}: ${plural(harmonised.length, "melody note")} harmonised with ${chordName(sixth)} and ${chordName(diminishedUnder(sixth))}`;
   return { request: { written: { replaced, lines, summary, left: [...removed, ...left] } } };
 }
 

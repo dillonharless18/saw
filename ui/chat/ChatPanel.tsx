@@ -314,11 +314,13 @@ export function ChatPanel({
     };
     const askClaudeAside: AskClaude = async (request) => {
       const now = providerNow.current;
-      return now ? oneTurnOf(now, request, (event) => onEventNow.current(event)) : null;
+      return now ? oneTurnOf(now, request, (event) => onEventNow.current(event), inFlight.current?.stopped) : null;
     };
     const keptStresses: KeptStresses = {
       read: (language) => bridge.wordStressesKept(language),
-      keep: (language, stresses) => bridge.keepWordStresses(language, stresses).then((project) => reportProject.current(project)),
+      keep: async (language, stresses) => {
+        reportProject.current(await bridge.keepWordStresses(language, stresses));
+      },
     };
     const fromTheAppNow = callsThrough(latestFromTheApp);
     return claudeTools({

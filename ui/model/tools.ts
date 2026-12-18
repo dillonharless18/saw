@@ -1678,7 +1678,7 @@ export function checkLyricStressTool(check: CheckLyricStress): Tool {
         "judge. A word no dictionary knows is looked up once, in a short separate ask to Claude, and kept with the project; " +
         "a word still not known is listed as unknown, never guessed. The mismatches are also marked on their notes in " +
         "the piano roll when that track is shown. It reads the notes as they are, not an open proposal's. It changes " +
-        "nothing in the project. Explain what it finds in plain words; name the songwriting method behind it only when " +
+        "no notes or settings; only the looked-up stresses are kept. Explain what it finds in plain words; name the songwriting method behind it only when " +
         "the user asks why. To fix a mismatch, propose it, never change it outright: other words with put_words_on_notes, or the " +
         "notes moved with transform_notes or write_notes, each a proposal the user accepts or rejects.",
       inputSchema: {

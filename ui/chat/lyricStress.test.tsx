@@ -9,7 +9,9 @@ import { askClaude } from "../testing/askClaude";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
-import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
+import { asks, callOn, createScriptedProvider, says, spends, type Script } from "../testing/scriptedProvider";
+import { NOTHING_SPENT, spentAfter } from "../model/usage";
+import { spentSummary } from "./spentWords";
 import { STRESS_SYSTEM } from "../model/wordStress/claude";
 
 beforeEach(useFixedRollSize);
@@ -108,5 +110,16 @@ describe("words the dictionaries don't know", () => {
     expect(toolResultOf(provider.requests[2])).toContain("Unknown words, not judged: glimmerousish.");
     expect(bridge.keepWordStressesCalls).toEqual([]);
     await waitFor(() => expect(markedInTheRoll()).toBe(1));
+  });
+
+  it("are counted in what the chat cost", async () => {
+    const chat = callOn({ input: 40, output: 20 });
+    const lookup = callOn({ input: 90, output: 8 });
+    const { user } = await renderApp([spends([chat], "", check), spends([lookup], '{"glimmerousish": "1000"}'), spends([chat], "All good.")]);
+
+    await askClaude(user, "do my words sit right?", "All good.");
+
+    const chatCost = () => screen.queryByRole("group", { name: "What this chat cost" })?.querySelector("summary")?.textContent;
+    await waitFor(() => expect(chatCost()).toBe(spentSummary("This chat", spentAfter(NOTHING_SPENT, [chat, lookup, chat]))));
   });
 });

@@ -9,6 +9,9 @@ the same port, with answers kept per project so a word is asked once.
 
 ## Decision
 
+This amends ADR 75's port: the checker now asks a batch, and the word-by-word
+chain is lifted into it.
+
 - **The port answers a batch of words.** `StressBatch` takes every word of a
   check at once. `askedOneByOne` lifts a word-by-word source into it, and
   `thenAskingTheRest` asks a later source only for the words the earlier ones
@@ -21,8 +24,21 @@ the same port, with answers kept per project so a word is asked once.
 - **Answers are kept in the project file, apart from the dictionaries.**
   saw-core keeps them by language and word, as digits, outside undo (a check is
   no step to undo), capped at 5,000 words. An unreadable entry is dropped when
-  the file opens. Only answers Claude gave are kept; a word it couldn't tell is
-  asked again next time.
+  the file opens, and a word that can't be kept is dropped while the rest are
+  kept. Only answers Claude gave are kept; a word it couldn't tell is asked
+  again next time.
 - **Without Claude the check still runs.** With no API key, offline or on any
   failure, Claude's words stay unknown, and words already kept are still
   answered from the project.
+- **Stopping the reply stops the lookup.** The side request uses the reply's
+  stop signal, and a stopped lookup keeps nothing.
+
+## Consequences
+
+- The unknown words, and only they, are sent to Anthropic.
+- A check that finds new unknown words costs one small request, at the chat's
+  model and settings, thinking included.
+- Keeping answers marks the project unsaved, though no note or setting changed.
+- A wrong answer from Claude stays with the project; nothing clears or corrects
+  it until the user's overrides (ticket 11) come first in the chain.
+- Once 5,000 words are kept, new answers are no longer kept and are asked again.

@@ -4,6 +4,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::Project;
 use crate::lenient_read::ReadOrNot;
+use crate::mix::set_reporting_change;
 
 pub const MOST_KEPT_WORD_STRESSES: usize = 5_000;
 pub const LONGEST_STRESSED_WORD: usize = 48;
@@ -25,12 +26,7 @@ impl StressesToKeep {
         if !is_language(language) {
             return Err(format!("\"{language}\" is not a language: a language is named by two or three lowercase letters"));
         }
-        if let Some((word, digits)) = stresses.iter().find(|(word, digits)| !is_stressable(word, digits)) {
-            return Err(format!(
-                "\"{word}\": \"{digits}\" is not a word's stresses: a word of up to {LONGEST_STRESSED_WORD} letters, numbers and apostrophes, \
-                 and up to {MOST_STRESSED_SYLLABLES} digits, 1 stressed, 2 half stressed, 0 unstressed"
-            ));
-        }
+        let stresses = stresses.into_iter().filter(|(word, digits)| is_stressable(word, digits)).collect();
         Ok(StressesToKeep { language: language.to_string(), stresses })
     }
 }
@@ -70,10 +66,11 @@ impl WordStresses {
         kept
     }
 
-    fn readable(read: BTreeMap<String, BTreeMap<String, ReadOrNot<String>>>) -> WordStresses {
+    fn readable(read: BTreeMap<String, ReadOrNot<BTreeMap<String, ReadOrNot<String>>>>) -> WordStresses {
         let readable = read
             .into_iter()
             .filter(|(language, _)| is_language(language))
+            .filter_map(|(language, words)| words.read().map(|words| (language, words)))
             .map(|(language, words)| {
                 let words: Stresses = words
                     .into_iter()
@@ -100,8 +97,6 @@ impl Project {
 
     pub fn keep_word_stresses(&mut self, keep: StressesToKeep) -> bool {
         let kept = self.word_stresses.kept(keep);
-        let changed = kept != self.word_stresses;
-        self.word_stresses = kept;
-        changed
+        set_reporting_change(&mut self.word_stresses, kept)
     }
 }

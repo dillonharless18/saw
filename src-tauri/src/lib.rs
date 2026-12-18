@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -598,20 +599,20 @@ fn lens_set(state: &AppState, lens: Option<&str>) -> Result<ProjectView, String>
 }
 
 #[tauri::command]
-fn word_stresses(state: tauri::State<'_, AppState>, language: String) -> Result<std::collections::BTreeMap<String, String>, String> {
+fn word_stresses(state: tauri::State<'_, AppState>, language: String) -> Result<BTreeMap<String, String>, String> {
     word_stresses_kept(&state, &language)
 }
 
-fn word_stresses_kept(state: &AppState, language: &str) -> Result<std::collections::BTreeMap<String, String>, String> {
+fn word_stresses_kept(state: &AppState, language: &str) -> Result<BTreeMap<String, String>, String> {
     Ok(session_taken_now(&state.session)?.project().word_stresses(language))
 }
 
 #[tauri::command]
-fn keep_word_stresses(state: tauri::State<'_, AppState>, language: String, stresses: std::collections::BTreeMap<String, String>) -> Result<ProjectView, String> {
+fn keep_word_stresses(state: tauri::State<'_, AppState>, language: String, stresses: BTreeMap<String, String>) -> Result<ProjectView, String> {
     word_stresses_keep(&state, &language, stresses)
 }
 
-fn word_stresses_keep(state: &AppState, language: &str, stresses: std::collections::BTreeMap<String, String>) -> Result<ProjectView, String> {
+fn word_stresses_keep(state: &AppState, language: &str, stresses: BTreeMap<String, String>) -> Result<ProjectView, String> {
     let keep = StressesToKeep::new(language, stresses)?;
     let mut session = session_taken_now(&state.session)?;
     session.keep_word_stresses(keep);

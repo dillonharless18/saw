@@ -67,12 +67,13 @@ fn none_kept_is_left_out_of_the_file() {
 #[test]
 fn an_unreadable_entry_is_dropped_when_the_file_opens_and_the_rest_are_kept() {
     let mut file = saved_json(&Project::demo());
-    file["word_stresses"] = json!({ "en": { "gonna": "10", "bad": "13", "two words": "11", "n": 7 }, "English": { "yeah": "1" } });
+    file["word_stresses"] = json!({ "en": { "gonna": "10", "bad": "13", "two words": "11", "n": 7 }, "English": { "yeah": "1" }, "es": "x" });
 
     let opened = Project::from_file_text(&file.to_string()).unwrap();
 
     assert_eq!(opened.word_stresses("en"), stresses(&[("gonna", "10")]));
     assert!(opened.word_stresses("English").is_empty());
+    assert!(opened.word_stresses("es").is_empty());
 }
 
 #[test]
@@ -86,13 +87,22 @@ fn stresses_that_are_not_a_map_open_as_none() {
 }
 
 #[test]
-fn only_a_short_language_and_words_with_their_stress_digits_can_be_kept() {
-    assert!(StressesToKeep::new("en", stresses(&[("rock'n'roll", "102"), ("añejo", "010")])).is_ok());
+fn only_a_short_language_can_be_kept() {
     assert!(StressesToKeep::new("English", stresses(&[("yeah", "1")])).is_err());
     assert!(StressesToKeep::new("e", stresses(&[("yeah", "1")])).is_err());
-    for (word, digits) in [("", "1"), ("two words", "11"), ("yeah", ""), ("yeah", "3"), ("yeah", &"1".repeat(17)), (&"a".repeat(49), "1")] {
-        assert!(StressesToKeep::new("en", stresses(&[(word, digits)])).is_err(), "{word:?} {digits:?}");
+}
+
+#[test]
+fn only_words_with_their_stress_digits_are_kept_and_the_others_dropped() {
+    let mut project = Project::demo();
+    let mut asked = stresses(&[("rock'n'roll", "102"), ("añejo", "010")]);
+    for (word, digits) in [("", "1"), ("two words", "11"), ("yeah", ""), ("oops", "3"), ("long", &"1".repeat(17)), (&"a".repeat(49), "1")] {
+        asked.insert(word.to_string(), digits.to_string());
     }
+
+    project.keep_word_stresses(StressesToKeep::new("en", asked).unwrap());
+
+    assert_eq!(project.word_stresses("en"), stresses(&[("añejo", "010"), ("rock'n'roll", "102")]));
 }
 
 #[test]

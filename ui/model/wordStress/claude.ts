@@ -7,7 +7,7 @@ export type AskClaude = (request: ModelRequest) => Promise<ModelTurn | null>;
 
 export interface KeptStresses {
   read(language: Language): Promise<Record<string, string>>;
-  keep(language: Language, stresses: Record<string, string>): Promise<unknown>;
+  keep(language: Language, stresses: Record<string, string>): Promise<void>;
 }
 
 const LANGUAGE_NAMES: Record<Language, string> = { en: "English", es: "Spanish" };

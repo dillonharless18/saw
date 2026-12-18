@@ -18,6 +18,13 @@ export interface StressSource {
   stressOf(word: string, language: Language): Promise<StressAnswer>;
 }
 
+export type StressAnswers = ReadonlyMap<string, StressAnswer>;
+
+export interface StressBatch {
+  name: string;
+  stressesOf(words: readonly string[], language: Language): Promise<StressAnswers>;
+}
+
 export const isKnown = (answer: StressAnswer | undefined): answer is WordStress => answer !== undefined && answer !== UNKNOWN;
 
 export const wordKey = (word: string): string =>
@@ -38,6 +45,17 @@ export function chainOf(sources: readonly StressSource[]): StressSource {
         if (isKnown(answer)) return answer;
       }
       return UNKNOWN;
+    },
+  };
+}
+
+export function askedOneByOne(source: StressSource): StressBatch {
+  return {
+    name: source.name,
+    async stressesOf(words, language) {
+      const unique = [...new Set(words)];
+      const answers = await Promise.all(unique.map((word) => source.stressOf(word, language)));
+      return new Map(unique.map((word, at) => [word, answers[at]]));
     },
   };
 }

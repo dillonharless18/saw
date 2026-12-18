@@ -12,7 +12,7 @@ import {
   type SungWord,
 } from "./lyricStress";
 import { invalidInput, isOneOf, requested, type Checked } from "./toolRequests";
-import { LANGUAGES, type Language, type StressAnswer, type StressSource } from "./wordStress/port";
+import { LANGUAGES, type Language, type StressBatch } from "./wordStress/port";
 
 export interface StressCheckAsked extends Bars {
   language: Language;
@@ -62,17 +62,11 @@ export function wordsToAsk(plan: StressCheckPlan, asked: StressCheckAsked): Chec
   return "mismatch" in linedUp ? invalidInput(`${linedUp.mismatch}. Give the words exactly as they are sung on these notes.`) : { request: linedUp.words };
 }
 
-async function answersFor(keys: readonly string[], language: Language, source: StressSource): Promise<Map<string, StressAnswer>> {
-  const unique = [...new Set(keys)];
-  const answers = await Promise.all(unique.map((key) => source.stressOf(key, language)));
-  return new Map(unique.map((key, at) => [key, answers[at]]));
-}
-
-export async function checkLyricStress(project: ProjectView, asked: StressCheckAsked, source: StressSource): Promise<StressChecked> {
+export async function checkLyricStress(project: ProjectView, asked: StressCheckAsked, source: StressBatch): Promise<StressChecked> {
   const plan = requested(stressCheckPlan(project, asked));
   if (plan.syllables.length === 0) return { told: `No sung syllables ${plan.where}: put words on the notes first.`, trackId: plan.trackId, findings: [] };
   const words = requested(wordsToAsk(plan, asked));
-  const answers = await answersFor(words.map((word) => word.key), asked.language, source);
+  const answers = await source.stressesOf(words.map((word) => word.key), asked.language);
   const check = lyricStressCheck({ trackId: plan.trackId, words, answers, meter: plan.meter });
   return { told: stressCheckTold(check, plan.where), trackId: plan.trackId, findings: check.findings };
 }

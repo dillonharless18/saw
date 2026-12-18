@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import type { NoteRef, NoteView, ProjectView, TrackId } from "../bridge";
 import { findingsStillTrue, NO_FINDINGS, type Finding, type OnFindings } from "../model/findings";
-import type { StressSource } from "../model/wordStress/port";
+import type { StressBatch } from "../model/wordStress/port";
 import { WORD_STRESS } from "../model/wordStress/chain";
 
 export const withFindingsFor = (kept: readonly Finding[], checker: string, trackIds: readonly TrackId[], found: readonly Finding[]): Finding[] => [
@@ -14,7 +14,7 @@ export const markedNotes = (findings: readonly Finding[], trackId: TrackId | nul
 
 const NO_MARKS: NoteRef[] = [];
 
-const stressSource = (): StressSource => WORD_STRESS;
+const stressSource = (): StressBatch => WORD_STRESS;
 
 export function useChecks(shown: ProjectView | null) {
   const [findings, setFindings] = useState<readonly Finding[]>(NO_FINDINGS);

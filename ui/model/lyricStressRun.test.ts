@@ -3,7 +3,7 @@ import type { NoteView, ProjectView } from "../bridge";
 import { emptyProject, track } from "../testing/fakeBridge";
 import { WHOLE_TRACK } from "./barRange";
 import { checkLyricStress, stressCheckAsked, type StressCheckAsked } from "./lyricStressRun";
-import { chainOf, known, UNKNOWN, type StressSource } from "./wordStress/port";
+import { askedOneByOne, chainOf, known, UNKNOWN, type StressSource } from "./wordStress/port";
 import { spanishRules } from "./wordStress/spanish";
 
 const BEAT = emptyProject.ticksPerBeat;
@@ -25,13 +25,14 @@ const withNotes = (notes: readonly NoteView[]): ProjectView => ({ ...emptyProjec
 
 const asked = (words: string, more: Partial<StressCheckAsked> = {}): StressCheckAsked => ({ track: "Vocals", startBar: WHOLE_TRACK, endBar: WHOLE_TRACK, language: "en", words, ...more });
 
-const fakeEnglish: StressSource = {
+const fakeEnglishWord: StressSource = {
   name: "fake English",
   stressOf: async (word, language) => {
     const words: Record<string, ReturnType<typeof known>["stresses"]> = { the: ["unstressed"], sky: ["primary"], singing: ["primary", "unstressed"] };
     return language === "en" && words[word] ? known("fake English", words[word]) : UNKNOWN;
   },
 };
+const fakeEnglish = askedOneByOne(fakeEnglishWord);
 
 describe("checking a track's lyric stress", () => {
   it("lines the words up with the syllables on the notes and tells what it finds", async () => {
@@ -44,7 +45,7 @@ describe("checking a track's lyric stress", () => {
 
   it("checks a Spanish line by the Spanish spelling rules", async () => {
     const project = withNotes([sung("ca", BEAT, BEAT), sung("sa", 2 * BEAT, 2 * BEAT), sung("can", BAR, BEAT), sung("ción", BAR + BEAT, BEAT)]);
-    const { told, findings } = await checkLyricStress(project, asked("casa, canción", { language: "es" }), chainOf([fakeEnglish, spanishRules]));
+    const { told, findings } = await checkLyricStress(project, asked("casa, canción", { language: "es" }), askedOneByOne(chainOf([fakeEnglishWord, spanishRules])));
     expect(findings.map(({ about, what }) => [about, what])).toEqual([
       ["casa", "said CA-sa, sung ca-SA"],
       ["canción", "said can-CIÓN, sung CAN-ción"],

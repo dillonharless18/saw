@@ -19,7 +19,7 @@ import { LYRIC_STRESS } from "./lyricStress";
 import { checkLyricStress as lyricStressChecked, stressCheckAsked, type StressCheckAsked } from "./lyricStressRun";
 import { RULE_SET_CHOICES, VOICE_LEADING, voiceLeadingAsked, voiceLeadingChecked, type VoiceLeadingAsked } from "./counterpoint/checkRun";
 import { MIX_TARGETS, mixCheckAsked } from "./mixCheck";
-import { LANGUAGES, type StressSource } from "./wordStress/port";
+import { LANGUAGES, type StressBatch } from "./wordStress/port";
 import { chartAsked, fromNumbersAsked, numbersTold, numbersWrite } from "./voicing/nashvilleRun";
 import { STYLES as SCHEMA_STYLES } from "./galant/realise";
 import { findAsked, GALANT_SCHEMATA, insertAsked, schemaWritten, schemataFound, type FindAsked } from "./galant/run";
@@ -1883,7 +1883,7 @@ export function checkReported<Asked>(checker: string, run: CheckRun<Asked>, proj
 }
 
 const lyricStressRun =
-  (stressSource: () => StressSource): CheckRun<StressCheckAsked> =>
+  (stressSource: () => StressBatch): CheckRun<StressCheckAsked> =>
   async (project, asked) => {
     const { told, trackId, findings } = await lyricStressChecked(project, asked, stressSource());
     return { told, trackIds: [trackId], findings };
@@ -2199,7 +2199,7 @@ export interface ToolWiring {
   exportTrack: ExportTrack;
   onExported: (exported: TrackExported) => void;
   onFindings: OnFindings;
-  stressSource: () => StressSource;
+  stressSource: () => StressBatch;
   projectNow: ProjectNow;
   onLensSet: (project: ProjectView) => void;
 }

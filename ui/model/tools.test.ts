@@ -1708,7 +1708,7 @@ describe("every tool the model is offered", () => {
     exportTrack: async () => null,
     onExported: () => {},
     onFindings: () => {},
-    stressSource: () => ({ name: "none", stressOf: async () => "unknown" }),
+    stressSource: () => ({ name: "none", stressesOf: async () => new Map() }),
     projectNow: () => null,
     onLensSet: () => {},
   });

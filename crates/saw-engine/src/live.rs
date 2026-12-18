@@ -81,7 +81,7 @@ impl LiveVoices {
         let (slot, velocity) = (press.level_slot, press.velocity);
         match press.played {
             Played::Hit(pad) => self.drums.strike(pad, key, slot, velocity, heard_at),
-            Played::Held(settings) => self.chords.note_on(key, settings, slot, velocity, HELD_UNTIL_ITS_KEY_UP),
+            Played::Held(settings) => self.chords.note_on(key, settings, slot, velocity, HELD_UNTIL_ITS_KEY_UP, press.glide_frames),
             Played::OneAtATime(settings) => {
                 self.one_note.glide_on(key, settings, slot, velocity, HELD_UNTIL_ITS_KEY_UP, press.glide_frames)
             }

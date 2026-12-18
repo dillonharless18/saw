@@ -1147,3 +1147,42 @@ fn a_bass_track_with_a_glide_of_200_ms_is_still_between_the_two_notes_100_ms_in_
     let after_200_ms = pitch_hz(&heard[AFTER_IT..AFTER_IT + SECOND / 10], A3_HZ);
     assert!(in_tune(after_200_ms, A3_HZ), "after 200 ms it is A3 ({after_200_ms} Hz)");
 }
+
+const SOFTEST_HEARD: u8 = 20;
+const FIVE_CYCLES_OF_A1: usize = SECOND * 5 / A1_HZ;
+const ITS_OWN_LEVEL: f32 = 0.1;
+
+fn a1_level_at(samples: &[f32], from: usize) -> f32 {
+    rms(samples[from..from + FIVE_CYCLES_OF_A1].iter().copied())
+}
+
+fn a_soft_a1_touching_a_loud_one(glide_ms: u32) -> (Vec<f32>, Vec<f32>, Vec<f32>) {
+    let (eighth, bar) = (BEAT / 2, 4 * BEAT);
+    let soft = Note::new(A1, eighth, bar, SOFTEST_HEARD);
+    let frames = frame_of(eighth) + SECOND;
+    let heard = |notes: Vec<Note>| played_from_its_start(&gliding_for(&playing(Sound::Bass, notes), glide_ms), frames);
+    (heard(vec![Note::new(A1, 0, eighth, HARD), soft]), heard(vec![soft]), heard(vec![Note::new(A1, 0, eighth, HARD)]))
+}
+
+#[test]
+fn a_soft_bass_note_taking_over_a_loud_one_is_at_its_own_level_after_the_glide_time_without_a_click() {
+    let (heard, soft_alone, loud_alone) = a_soft_a1_touching_a_loud_one(GlideTime::AT_REST.ms());
+
+    let starts = frame_of(BEAT / 2);
+    for (when, at) in [("after the glide time", starts + GLIDE_FRAMES), ("a quarter-second in", starts + SECOND / 4)] {
+        let (level, own) = (a1_level_at(&heard, at), a1_level_at(&soft_alone, at));
+        assert!((level / own - 1.0).abs() < ITS_OWN_LEVEL, "{when} it is at {level} against {own} for the soft note alone");
+    }
+    let steepest = max_step(&heard);
+    let alone = max_step(&soft_alone).max(max_step(&loud_alone));
+    assert!(steepest <= alone, "a step of {steepest} against {alone} of one note alone");
+}
+
+#[test]
+fn a_soft_bass_note_taking_over_a_loud_one_on_a_track_with_a_glide_of_0_ms_does_not_click() {
+    let (heard, soft_alone, loud_alone) = a_soft_a1_touching_a_loud_one(0);
+
+    let steepest = max_step(&heard);
+    let alone = max_step(&soft_alone).max(max_step(&loud_alone));
+    assert!(steepest <= alone, "a step of {steepest} against {alone} of one note alone");
+}

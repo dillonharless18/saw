@@ -2,6 +2,7 @@ use std::f32::consts::TAU;
 
 use saw_core::{MIDI_MAX, SINE_HARMONICS, Sound, SoundSettings, Wave};
 
+use crate::FADE_SECONDS;
 use crate::gains::kept_each_frame;
 use crate::route::Route;
 use crate::stereo::Stereo;
@@ -158,7 +159,7 @@ impl Voice {
         self.tune(key.pitch as f32, settings, sr);
     }
 
-    fn take_over(&mut self, key: NoteKey, settings: SoundSettings, level_slot: usize, velocity: u8, end_frame: u64, sample_rate: f32) {
+    fn take_over(&mut self, key: NoteKey, settings: SoundSettings, level_slot: usize, velocity: u8, end_frame: u64, settle_steps: u32, sample_rate: f32) {
         let (env, gain) = envelope_within_full(self.env, self.velocity_gain.now());
         let opening_left = self.opening_left;
         *self = Voice {
@@ -170,7 +171,7 @@ impl Voice {
             ..*self
         };
         self.strike(key, settings, velocity, sample_rate);
-        (self.stage, self.env) = attack_from(env * gain, self.velocity_gain.now());
+        (self.stage, self.env, self.velocity_gain) = taken_over_from(env, gain, self.velocity_gain.now(), settle_steps);
         self.opening_left = opening_from(opening_left, self.env);
     }
 
@@ -336,6 +337,16 @@ fn attack_from(loudness: f32, velocity_gain: f32) -> (Stage, f32) {
     if env >= FULL { (Stage::Decay, env) } else { (Stage::Attack, env) }
 }
 
+fn settle_steps(glide_frames: u32, sample_rate: f32) -> u32 {
+    glide_frames.max((FADE_SECONDS * sample_rate).round() as u32)
+}
+
+fn taken_over_from(env: f32, gain: f32, own_gain: f32, settle_steps: u32) -> (Stage, f32, Slide) {
+    let starting_gain = gain.max(own_gain);
+    let (stage, env) = attack_from(env * gain, starting_gain);
+    (stage, env, Slide::over(starting_gain, own_gain, settle_steps))
+}
+
 fn envelope_within_full(env: f32, velocity_gain: f32) -> (f32, f32) {
     if env > FULL { (FULL, (env * velocity_gain).min(FULL)) } else { (env, velocity_gain) }
 }
@@ -381,10 +392,10 @@ impl<const VOICES: usize> Synth<VOICES> {
         }
     }
 
-    pub fn note_on(&mut self, key: NoteKey, settings: SoundSettings, level_slot: usize, velocity: u8, end_frame: u64) {
+    pub fn note_on(&mut self, key: NoteKey, settings: SoundSettings, level_slot: usize, velocity: u8, end_frame: u64, glide_frames: u32) {
         match self.voicing {
             Voicing::Chords => self.strike_a_free_voice(key, settings, level_slot, velocity, end_frame),
-            Voicing::OneNotePerTrack => self.take_the_tracks_voice(key, settings, level_slot, velocity, end_frame),
+            Voicing::OneNotePerTrack => self.take_the_tracks_voice(key, settings, level_slot, velocity, end_frame, glide_frames),
         }
     }
 
@@ -407,10 +418,10 @@ impl<const VOICES: usize> Synth<VOICES> {
         voice.strike(key, settings, velocity, self.sample_rate);
     }
 
-    fn take_the_tracks_voice(&mut self, key: NoteKey, settings: SoundSettings, level_slot: usize, velocity: u8, end_frame: u64) {
+    fn take_the_tracks_voice(&mut self, key: NoteKey, settings: SoundSettings, level_slot: usize, velocity: u8, end_frame: u64, glide_frames: u32) {
         let voice = &mut self.voices[voice_of_track(&self.voices, key.track)];
         if takes_over(voice.held_on(key.track), key) {
-            voice.take_over(key, settings, level_slot, velocity, end_frame, self.sample_rate);
+            voice.take_over(key, settings, level_slot, velocity, end_frame, settle_steps(glide_frames, self.sample_rate), self.sample_rate);
         }
     }
 
@@ -420,7 +431,7 @@ impl<const VOICES: usize> Synth<VOICES> {
         if self.voicing == Voicing::OneNotePerTrack && voice.can_glide_to(key, settings) && takes_over(voice.held_on(key.track), key) {
             self.voices[slot].glide_to(key, level_slot, velocity, end_frame, glide_frames, self.sample_rate);
         } else {
-            self.note_on(key, settings, level_slot, velocity, end_frame);
+            self.note_on(key, settings, level_slot, velocity, end_frame, glide_frames);
         }
     }
 
@@ -730,6 +741,22 @@ mod tests {
     }
 
     #[test]
+    fn a_softer_note_taking_over_starts_at_the_voices_velocity_gain_and_slides_to_its_own_and_a_harder_one_starts_at_its_own() {
+        assert_eq!(taken_over_from(0.8, 1.0, 0.25, GLIDE_STEPS), (Stage::Attack, 0.8, Slide::over(1.0, 0.25, GLIDE_STEPS)));
+        assert_eq!(taken_over_from(1.0, 0.5, 0.25, GLIDE_STEPS), (Stage::Decay, 1.0, Slide::over(0.5, 0.25, GLIDE_STEPS)));
+        assert_eq!(taken_over_from(0.4, 0.5, 1.0, GLIDE_STEPS), (Stage::Attack, 0.2, Slide::over(1.0, 1.0, GLIDE_STEPS)));
+        assert_eq!(taken_over_from(0.0, 0.0, 0.5, GLIDE_STEPS), (Stage::Attack, 0.0, Slide::over(0.5, 0.5, GLIDE_STEPS)));
+        assert_eq!(taken_over_from(0.8, 1.0, 0.25, 0).2.now(), 0.25);
+    }
+
+    #[test]
+    fn a_take_over_settles_over_the_glide_time_but_never_faster_than_a_fade() {
+        assert_eq!(settle_steps(2_400, 48_000.0), 2_400);
+        assert_eq!(settle_steps(0, 48_000.0), 960);
+        assert_eq!(settle_steps(0, 44_100.0), 882);
+    }
+
+    #[test]
     fn an_envelope_over_full_goes_into_the_velocity_gain_before_a_glide_and_the_loudness_never_passes_full() {
         assert_eq!(envelope_within_full(0.5, 0.8), (0.5, 0.8));
         assert_eq!(envelope_within_full(1.0, 0.8), (1.0, 0.8));
@@ -822,11 +849,12 @@ mod tests {
 
     const HELD_UNTIL_LET_GO: u64 = u64::MAX;
     const MIDDLING: u8 = 100;
+    const NO_GLIDE: u32 = 0;
 
     fn holding(keys: &[NoteKey]) -> Synth<4> {
         let mut synth = Synth::new(SAMPLE_RATE as u32, Voicing::Chords);
         for &key in keys {
-            synth.note_on(key, SYNTH, 0, MIDDLING, HELD_UNTIL_LET_GO);
+            synth.note_on(key, SYNTH, 0, MIDDLING, HELD_UNTIL_LET_GO, NO_GLIDE);
         }
         synth
     }

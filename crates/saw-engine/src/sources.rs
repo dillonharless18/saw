@@ -106,8 +106,8 @@ impl Sources {
 
     pub fn hold(&mut self, note: SequenceNote) {
         match note.played {
-            Played::Held(settings) => self.synth.note_on(note.key, settings, note.level_slot, note.velocity, note.end_frame),
-            Played::OneAtATime(settings) => self.one_note.note_on(note.key, settings, note.level_slot, note.velocity, note.end_frame),
+            Played::Held(settings) => self.synth.note_on(note.key, settings, note.level_slot, note.velocity, note.end_frame, note.glide_frames),
+            Played::OneAtATime(settings) => self.one_note.note_on(note.key, settings, note.level_slot, note.velocity, note.end_frame, note.glide_frames),
             Played::Hit(_) => {}
         }
     }

@@ -383,7 +383,7 @@ mod tests {
         let held = NoteKey { track: TRACK, pitch: 60, start_tick: 0 };
         let settings = saw_core::Sound::Synth.default_settings().unwrap();
         let sources = chain.sources_heard().unwrap();
-        sources.synth.note_on(held, settings, 0, 100, u64::MAX);
+        sources.synth.note_on(held, settings, 0, 100, u64::MAX, 0);
         (0..RUN).for_each(|frame| sources.next_samples(frame as u64, 1.0).for_each(drop));
 
         assert!(chain.leads_also_by(20));

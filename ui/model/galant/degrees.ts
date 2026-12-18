@@ -36,8 +36,8 @@ export function heardAs(key: Key, name: DegreeName): PitchClass[] {
 export function writtenAs(key: Key, name: DegreeName, next: DegreeName | null): PitchClass {
   const degree = degreeOf(name);
   const pitchClass = scalePitchClass(key, degree);
-  const stepsDownToSix = next !== null && degreeOf(next).step === SIXTH;
-  return isMinorSeventh(key, degree) && !stepsDownToSix ? pitchClassOf(pitchClass + RAISED) : pitchClass;
+  const leads = next !== null && degreeOf(next).step !== SIXTH;
+  return isMinorSeventh(key, degree) && leads ? pitchClassOf(pitchClass + RAISED) : pitchClass;
 }
 
 export const keyPitchClasses = (key: Key): PitchClass[] => [
@@ -46,3 +46,5 @@ export const keyPitchClasses = (key: Key): PitchClass[] => [
 ];
 
 export const EVERY_KEY: readonly Key[] = [false, true].flatMap((minor) => Array.from({ length: OCTAVE }, (_, tonic) => ({ tonic, minor })));
+
+export const sameKey = (one: Key, other: Key) => one.tonic === other.tonic && one.minor === other.minor;

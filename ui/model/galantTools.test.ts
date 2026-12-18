@@ -28,6 +28,8 @@ describe("the insert_schema tool", () => {
     const { description, strict, inputSchema } = insertSchemaTool(createFakeBridge(), () => null, () => {}).spec;
     expect(strict).toBe(false);
     expect(description).toContain("prinner 6 5 4 3 over 4 3 2 1");
+    expect(description).toContain("romanesca 1 5 1 1 over 1 7 6 3, romanesca_pachelbel 3 2 1 7 over 1 5 6 3, romanesca_stepwise 3 2 1 7 over 1 7 6 5");
+    expect((inputSchema as { properties: { schema: { enum: string[] } } }).properties.schema.enum).toEqual(expect.arrayContaining(["romanesca_pachelbel", "romanesca_stepwise"]));
     expect(description).toContain("opens a proposal the user hears and accepts or rejects");
     expect((inputSchema as { required: string[] }).required).toEqual(["schema", "key", "melody_track", "bass_track", "start_bar", "bars", "style"]);
   });

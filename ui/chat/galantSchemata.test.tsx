@@ -62,7 +62,18 @@ describe("Claude and galant schemata", () => {
       ["Synth", 1, 2],
       ["Bass", 1, 2],
     ]);
-    expect(toolResult(provider)).toContain("Proposed a Romanesca in G on Synth over Bass, bars 1 to 2 (beats)");
+    expect(toolResult(provider)).toContain("Proposed a Romanesca (the galant kind) in G on Synth over Bass, bars 1 to 2 (beats)");
+  });
+
+  it("names the Pachelbel kind of Romanesca under Pachelbel's bass, D A B F# in D, with the Pop lens", async () => {
+    const pachelbel: ProjectView = { ...prinnerInD, lens: "pop", notes: [...line(1, [78, 76, 74, 73]), ...line(2, [50, 45, 47, 42])] };
+    const { bridge, provider, user } = await renderApp(pachelbel, [asks(find), says("That's a Romanesca, the Pachelbel kind.")]);
+
+    await askClaude(user, "any stock patterns here?", "That's a Romanesca, the Pachelbel kind.");
+
+    expect(toolResult(provider)).toContain("Romanesca (the Pachelbel kind) in D");
+    expect(bridge.writeCalls).toHaveLength(0);
+    await waitFor(() => expect(markedInTheRoll()).toBe(4));
   });
 
   it("offers none under a lens that leaves them out", async () => {

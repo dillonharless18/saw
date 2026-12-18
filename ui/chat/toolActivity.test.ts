@@ -29,6 +29,7 @@ describe("what the panel says Claude is doing while a tool runs", () => {
     expect(describeToolCall(call("check_mix", { start_bar: 0, end_bar: 0, target: "streaming" }))).toBe("Checking the mix…");
     expect(stepWorded(call("find_schemata", { melody_track: "Lead", bass_track: "Bass" }), "done")).toBe("Looked for galant schemata on Lead over Bass");
     expect(describeToolCall(call("insert_schema", { schema: "prinner", melody_track: "Piano", bass_track: "Piano" }))).toBe("Writing a Prinner on Piano…");
+    expect(describeToolCall(call("insert_schema", { schema: "romanesca_pachelbel", melody_track: "Lead", bass_track: "Bass" }))).toBe("Writing a Romanesca (the Pachelbel kind) on Lead over Bass…");
     expect(stepWorded(call("check_mix", { start_bar: 5, end_bar: 8, target: "k14" }), "done")).toBe("Checked the mix, bars 5 to 8");
   });
 

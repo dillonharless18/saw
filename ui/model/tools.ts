@@ -1755,8 +1755,8 @@ export function findSchemataTool(find: FindSchemata): Tool {
       name: "find_schemata",
       strict: false,
       description:
-        "Find galant schemata (stock phrase patterns, a melody over a bass in scale degrees) in a melody track over a bass " +
-        "track, or one track's top and bottom notes, in any key and rhythm; a bass broken into arpeggios between stages is missed. The result gives each by bars, key, notes and " +
+        "Find galant schemata (stock melody-over-bass patterns) in a melody track over a bass " +
+        "track, or one track's top and bottom notes, in any key and rhythm; an arpeggiated bass between stages is missed. The result gives each by bars, key, notes and " +
         "typical harmony; the piano roll marks its notes. It changes nothing. " + SCHEMATA_OFFERED + " Name the method " +
         "only when the user asks why.",
       inputSchema: {
@@ -1789,8 +1789,8 @@ export function insertSchemaTool(
       strict: false,
       description:
         "Propose a galant schema as a melody over a bass, in key, each line in the range of the notes already on its track; " +
-        "the stages share the bars evenly. Melody over bass in degrees: " + SCHEMATA_LISTED + ". Monte, Fonte and " +
-        "Quiescenza are for major keys. The tracks' notes in those bars are replaced. Like write_notes it opens a proposal " +
+        "the stages share the bars evenly. Melody over bass in degrees: " + SCHEMATA_LISTED + ". Monte, Fonte, Quiescenza: " +
+        "major keys only. The tracks' notes in those bars are replaced. Like write_notes it opens a proposal " +
         "the user hears and accepts or rejects, joined to any proposal you made while answering this message. " + SCHEMATA_OFFERED,
       inputSchema: {
         type: "object",

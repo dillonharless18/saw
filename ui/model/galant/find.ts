@@ -1,7 +1,7 @@
 import { pitchClassOf } from "../voicing/pitches";
 import type { Key } from "../voicing/rewrites";
-import { heardAs } from "./degrees";
-import { fitsKey, type Schema, type Stage } from "./schemata";
+import { heardAs, sameKey } from "./degrees";
+import { fitsKey, heardForms, type Schema, type Stage } from "./schemata";
 
 export interface Sounding {
   pitch: number;
@@ -83,11 +83,32 @@ function foundIn<Note extends Sounding>(moments: readonly Moment<Note>[], schema
   return found;
 }
 
+const foundHeard = <Note extends Sounding>(moments: readonly Moment<Note>[], schema: Schema, key: Key, mostApart: number): Found<Note>[] =>
+  heardForms(schema).flatMap((form) => foundIn(moments, form, key, mostApart).map((found) => ({ ...found, schema })));
+
 const inKey = <Note extends Sounding>(moments: readonly Moment<Note>[], schemata: readonly Schema[], mostApart: number) => (key: Key) =>
-  schemata.filter((schema) => fitsKey(schema, key)).flatMap((schema) => foundIn(moments, schema, key, mostApart));
+  schemata.filter((schema) => fitsKey(schema, key)).flatMap((schema) => foundHeard(moments, schema, key, mostApart));
 
 const byStart = <Note extends Sounding>(one: Found<Note>, other: Found<Note>) => one.stages[0].tick - other.stages[0].tick;
 
 export function findSchemata<Note extends Sounding>(lines: Lines<Note>, schemata: readonly Schema[], keys: readonly Key[], mostApart: number): Found<Note>[] {
   return keys.flatMap(inKey(momentsOf(lines), schemata, mostApart)).sort(byStart);
+}
+
+const onSameNotes = <Note extends Sounding>(one: Found<Note>, other: Found<Note>) =>
+  one.stages.length === other.stages.length && one.stages.every((stage, at) => stage === other.stages[at]);
+
+const inKeyIfAny = <Note extends Sounding>(readings: Found<Note>[], key: Key | null) => {
+  const inThatKey = key ? readings.filter((reading) => sameKey(reading.key, key)) : [];
+  return inThatKey.length > 0 ? inThatKey : readings;
+};
+
+export function readingsOf<Note extends Sounding>(found: readonly Found<Note>[], songKey: Key | null): Found<Note>[][] {
+  const groups: Found<Note>[][] = [];
+  for (const each of found) {
+    const group = groups.find((readings) => onSameNotes(readings[0], each));
+    if (group) group.push(each);
+    else groups.push([each]);
+  }
+  return groups.map((readings) => inKeyIfAny(readings, songKey));
 }

@@ -9,7 +9,10 @@ import { findAsked, insertAsked, rangeOfTrack, rangesOnOneTrack, schemaWritten, 
 const BEAT = emptyProject.ticksPerBeat;
 const BAR = emptyProject.ticksPerBar;
 const SONG_BARS = 16;
-const IN_C = { root: 0, scale: "major", pitchClasses: [0, 2, 4, 5, 7, 9, 11] } as ProjectView["key"];
+const majorKey = (root: number) => ({ root, scale: "major", pitchClasses: [0, 2, 4, 5, 7, 9, 11].map((step) => (root + step) % 12) }) as ProjectView["key"];
+const IN_C = majorKey(0);
+const IN_D = majorKey(2);
+const IN_EB = majorKey(3);
 
 let nextId = 1;
 const line = (trackId: number, pitches: readonly number[], fromTick = 0, length = BEAT): NoteView[] =>
@@ -56,8 +59,8 @@ describe("find_schemata and insert_schema's input", () => {
 });
 
 describe("finding schemata in a project", () => {
-  it("finds a Prinner in another key than the project's, tells it with its notes and harmony, and marks its notes on both tracks", () => {
-    const { told, trackIds, findings } = look(prinnerInEb);
+  it("finds a Prinner in the project's key, tells it with its notes and harmony, and marks its notes on both tracks", () => {
+    const { told, trackIds, findings } = look(prinnerInEb, { key: IN_EB });
     expect(told).toBe(
       [
         "Looked for galant schemata on Lead over Bass, bars 1 to 16, in every key: 1 found.",
@@ -72,8 +75,28 @@ describe("finding schemata in a project", () => {
     ]);
   });
 
+  it("tells notes that read two ways in keys other than the project's once, with both readings, and marks them once", () => {
+    const { told, findings } = look(prinnerInEb);
+    expect(told).toContain(
+      "bar 2 beat 1 to bar 5 beat 1: melody C5 A#4 G#4 G4 over bass G#2 G2 F2 D#2, the same notes read as a Prinner in Eb (6 5 4 3 over 4 3 2 1; typical harmony IV, I6, viio6, I) or as a Romanesca (the stepwise kind) in Ab (3 2 1 7 over 1 7 6 5; typical harmony I, V6, vi, iii6); which it is depends on the key of the music around it",
+    );
+    expect(told).toContain("in every key: 1 found.");
+    expect(findings.map(({ trackId, about }) => [trackId, about])).toEqual([
+      [1, "Prinner in Eb or Romanesca (the stepwise kind) in Ab"],
+      [2, "Prinner in Eb or Romanesca (the stepwise kind) in Ab"],
+    ]);
+  });
+
+  it("names which Romanesca it found, in a song in D: Pachelbel's opening is the Pachelbel kind", () => {
+    const pachelbel = [...line(1, [78, 76, 74, 73], 0, BAR), ...line(2, [50, 45, 47, 42], 0, BAR)];
+    const { told, findings } = look(pachelbel, { key: IN_D });
+    expect(told).toContain("bar 1 beat 1 to bar 4 beat 1: Romanesca (the Pachelbel kind) in D, melody F#5 E5 D5 C#5 over bass D3 A2 B2 F#2 (3 2 1 7 over 1 5 6 3; typical harmony I, V, vi, iii)");
+    expect(told).toContain("What a Romanesca (the Pachelbel kind) is: an opening: the bass drops four steps and climbs one, twice, while the melody walks down the scale; the bass of Pachelbel's Canon and many pop songs.");
+    expect(findings.map(({ about }) => about)).toEqual(["Romanesca (the Pachelbel kind) in D", "Romanesca (the Pachelbel kind) in D"]);
+  });
+
   it("says when none is found, and which it looked for", () => {
-    expect(look(line(1, [60, 62])).told).toContain("none found. Looked for: Do-Re-Mi, Romanesca, Meyer, Prinner, Monte, Fonte and Quiescenza.");
+    expect(look(line(1, [60, 62])).told).toContain("none found. Looked for: Do-Re-Mi, Romanesca (the galant kind), Romanesca (the Pachelbel kind), Romanesca (the stepwise kind), Meyer, Prinner, Monte, Fonte and Quiescenza.");
   });
 
   it("looks for none under a lens that leaves them out, and says so", () => {
@@ -124,7 +147,7 @@ describe("inserting a schema", () => {
 
   it("keeps the melody over the bass on one narrow track", () => {
     const piano = line(3, [48, 60], 8 * BAR);
-    for (const schema of ["do_re_mi", "romanesca", "meyer", "prinner"]) {
+    for (const schema of ["do_re_mi", "romanesca", "romanesca_pachelbel", "romanesca_stepwise", "meyer", "prinner"]) {
       const { writes, told } = requested(insert({ schema: schemaNamed(schema), melodyTrack: "Piano", bassTrack: "Piano" }, piano));
       expect(told, schema).not.toContain("under the bass");
       const written = writes[0].notes.split("\n").length;
@@ -142,6 +165,25 @@ describe("inserting a schema", () => {
   it("widens a track's range to an octave when its notes are closer together", () => {
     expect(rangeOfTrack(project(line(1, [64, 67])), track(1, "Lead"), { lowest: 0, highest: 127 })).toEqual({ lowest: 60, highest: 72 });
     expect(rangeOfTrack(project([]), track(1, "Lead"), { lowest: 60, highest: 84 })).toEqual({ lowest: 60, highest: 84 });
+  });
+
+  it("proposes each new Romanesca in key and in the range of the notes already on each track, named by its kind", () => {
+    const lead = line(1, [72, 86], 8 * BAR);
+    const bass = line(2, [36, 52], 8 * BAR);
+    const pitchesOf = (notes: string) => notes.split("\n").map((each) => each.split(" ")[1]);
+    const pachelbel = requested(insert({ schema: schemaNamed("romanesca_pachelbel"), key: "D" }, [...lead, ...bass]));
+    expect(pitchesOf(pachelbel.writes[0].notes)).toEqual(["F#5", "E5", "D5", "C#5"]);
+    expect(pitchesOf(pachelbel.writes[1].notes)).toEqual(["D3", "A2", "B2", "F#2"]);
+    expect(pachelbel.told).toContain("Proposed a Romanesca (the Pachelbel kind) in D on Lead over Bass, bars 2 to 3 (held)");
+    const stepwise = requested(insert({ schema: schemaNamed("romanesca_stepwise"), key: "Bb" }, [...lead, ...bass]));
+    expect(pitchesOf(stepwise.writes[0].notes)).toEqual(["D6", "C6", "A#5", "A5"]);
+    expect(pitchesOf(stepwise.writes[1].notes)).toEqual(["A#2", "A2", "G2", "F2"]);
+    expect(stepwise.told).toContain("Proposed a Romanesca (the stepwise kind) in Bb");
+  });
+
+  it("writes the Pachelbel kind in a minor key with the seventh it ends on unraised, as Am Em F C", () => {
+    const { writes } = requested(insert({ schema: schemaNamed("romanesca_pachelbel"), key: "Am" }));
+    expect(writes.map(({ summary }) => summary)).toEqual(["A Romanesca (the Pachelbel kind) in Am: melody C5 B4 A4 G4", "A Romanesca (the Pachelbel kind) in Am: bass A3 E3 F3 C3"]);
   });
 
   it("writes a Prinner in a minor key with the key's own sixth and third", () => {

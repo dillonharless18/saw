@@ -228,3 +228,19 @@ fn a_backup_that_uses_an_audio_clip_since_deleted_from_the_song_still_plays_it_a
     let bar_2 = song.loudest_over(BAR_FRAMES);
     assert!((bar_2 - LEVEL).abs() < NEAR, "heard on bar 2: {bar_2}");
 }
+
+#[test]
+fn a_save_that_fails_keeps_no_backup_and_pushes_none_out() {
+    let song = a_new_song("save-fails");
+    song.saved_at(100.0);
+    song.saved_at(110.0);
+    let before = song.backups();
+    let in_the_way = std::iter::once(format!("{PROJECT_FILE}.saving")).chain((1..8).map(|n| format!("{PROJECT_FILE}.saving-{n}")));
+    in_the_way.for_each(|name| std::fs::create_dir_all(song.folder.join(name)).unwrap());
+    song.set_tempo(120.0);
+
+    assert!(save_in(&song.state, song.folder.clone()).is_err());
+
+    assert_eq!(song.backups(), before);
+    assert_eq!(std::fs::read_dir(song.folder.join(BACKUPS_FOLDER)).unwrap().count(), 1, "nothing half-made is left");
+}

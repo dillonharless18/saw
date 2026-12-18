@@ -14,6 +14,7 @@ use tauri_plugin_dialog::DialogExt;
 use crate::backups::{self, RevertAsked};
 use crate::helper_starts::PluginsStarted;
 use crate::menus;
+use crate::quit::has_unsaved_work_in;
 use crate::safety_copy::{self, KeptFor, Opening};
 use crate::summaries_made;
 use crate::where_saved::{ChatHolds, ConversationWaits, Music, WhereSaved};
@@ -170,8 +171,10 @@ fn save_in(state: &AppState, folder: PathBuf) -> Result<NamedProject, String> {
     let name = storage::project_name(&folder);
     let saved_before = known_folder(state)?;
     let (project, point) = end_drag_and_copy_to_save(&mut *session_taken_now(&state.session)?);
-    backups::keep_the_version_replaced(&folder, &project);
-    disk::save_carrying_audio(saved_before.as_deref(), &folder, &project).map_err(|e| could_not_save_words(&name, &e))?;
+    let backup = backups::start_keeping_the_version_replaced(&folder, &project);
+    let saved = disk::save_carrying_audio(saved_before.as_deref(), &folder, &project);
+    backups::kept_once_saved(backup, saved.is_ok());
+    saved.map_err(|e| could_not_save_words(&name, &e))?;
     let project = mark_saved_in(state, point, folder)?;
     safety_copy::forget_after_saving(state);
     Ok(NamedProject { project, name })
@@ -259,7 +262,14 @@ fn opened_choosing(
     })
 }
 
-pub(crate) fn reverted_telling(app: &AppHandle, state: &AppState, backup: &str, ask: impl FnOnce(&RevertAsked) -> bool) -> Result<Option<OpenedProject>, String> {
+#[tauri::command(async)]
+pub(crate) fn revert_to_backup(app: AppHandle, state: tauri::State<'_, AppState>, backup: String) -> Result<Option<OpenedProject>, String> {
+    let reverted = reverted_telling(&app, &state, &backup, backups::asked_with_an_alert(&app));
+    backups::show_in_the_menu(&app);
+    reverted
+}
+
+fn reverted_telling(app: &AppHandle, state: &AppState, backup: &str, ask: impl FnOnce(&RevertAsked) -> bool) -> Result<Option<OpenedProject>, String> {
     let folder = known_folder(state)?.ok_or_else(|| could_not_revert_words(&NOT_SAVED_YET))?;
     let name = storage::project_name(&folder);
     let Some(opened) = reverted(state, &folder, backup, ask, |step| tell_opening(app, &name, step))? else {
@@ -280,7 +290,7 @@ fn reverted(
 ) -> Result<Option<OpenedSession>, String> {
     let disk::Backup { opened, chat } = disk::open_backup(folder, backup).map_err(|e| could_not_revert_words(&e))?;
     let label = storage::backup_label(backup).unwrap_or_else(|| backup.to_string());
-    let unsaved = crate::quit::has_unsaved_work_in(&state.session, &state.where_saved);
+    let unsaved = has_unsaved_work_in(&state.session, &state.where_saved);
     if !ask(&RevertAsked { label, unsaved }) {
         return Ok(None);
     }
@@ -671,11 +681,12 @@ fn file_menu_entries(app: &AppHandle) -> tauri::Result<Vec<FileMenuEntry>> {
 const FILE_MENU_TITLE: &str = "File";
 const REVERT_TO_COMES_AFTER: &str = "saveAs";
 
+const FILE_MENU_POSITION_AFTER_THE_APP_MENU: usize = 1;
+
 pub(crate) fn file_submenu_item(app: &AppHandle, id: &str) -> Option<Submenu<tauri::Wry>> {
     let file = menus::submenu_titled(&app.menu()?, FILE_MENU_TITLE).ok()??;
     file.get(id)?.as_submenu().cloned()
 }
-const FILE_MENU_POSITION_AFTER_THE_APP_MENU: usize = 1;
 
 fn all_but_the_foot_separator<T>(items: &[T]) -> &[T] {
     &items[..items.len() - 1]
@@ -685,7 +696,6 @@ fn all_but_the_foot_separator<T>(items: &[T]) -> &[T] {
 mod tests {
     use super::*;
     use std::collections::HashSet;
-    use crate::quit::has_unsaved_work_in;
     use crate::testing::{app_state_on_an_engine, demo_session, keys_of, page_json, rewrite_bar_1};
     use saw_core::storage::{PastProposal, Speaker};
     use saw_core::{Command, LiveSetting, MAX_SET_ASIDE_NOTES, NotesWrite, WhySetAside};

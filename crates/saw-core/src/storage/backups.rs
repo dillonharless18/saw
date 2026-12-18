@@ -52,8 +52,12 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
     (year, month, day)
 }
 
+fn number(text: &str) -> Option<u32> {
+    text.chars().all(|c| c.is_ascii_digit()).then(|| text.parse().ok()).flatten()
+}
+
 fn numbers_split<const N: usize>(text: &str, between: char) -> Option<[u32; N]> {
-    let parts: Vec<u32> = text.split(between).map(|part| part.chars().all(|c| c.is_ascii_digit()).then(|| part.parse().ok()).flatten()).collect::<Option<_>>()?;
+    let parts: Vec<u32> = text.split(between).map(number).collect::<Option<_>>()?;
     parts.try_into().ok()
 }
 
@@ -69,7 +73,7 @@ impl BackupName {
         let at = LocalTime::read(parts.next()?, parts.next()?)?;
         let nth = match parts.next() {
             None => 1,
-            Some(nth) => Some(numbers_split::<1>(nth, ' ')?[0]).filter(|nth| *nth >= 2)?,
+            Some(nth) => number(nth).filter(|nth| *nth >= 2)?,
         };
         parts.next().is_none().then_some(BackupName { at, nth })
     }
@@ -114,9 +118,9 @@ pub fn backups_newest_first<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec
     read.into_iter().map(|(_, name)| name.to_string()).collect()
 }
 
-pub fn backups_beyond_kept<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<String> {
-    let mut newest = backups_newest_first(names);
-    newest.split_off(BACKUPS_KEPT.min(newest.len()))
+pub fn backups_beyond_kept<'a>(names: impl IntoIterator<Item = &'a str>, made: &str) -> Vec<String> {
+    let mut others: Vec<String> = backups_newest_first(names).into_iter().filter(|name| name != made).collect();
+    others.split_off((BACKUPS_KEPT - 1).min(others.len()))
 }
 
 pub fn backup_label(name: &str) -> Option<String> {
@@ -172,8 +176,14 @@ mod tests {
     #[test]
     fn the_newest_ten_are_kept_and_the_older_ones_go() {
         let names: Vec<String> = (0..12).map(|n| backup_name_free(at(DEC_17_2026_14_03_22_UTC + n * 60), |_| false)).collect();
-        assert_eq!(backups_beyond_kept(names.iter().map(String::as_str)), [names[1].clone(), names[0].clone()]);
-        assert_eq!(backups_beyond_kept(names[..10].iter().map(String::as_str)), Vec::<String>::new());
+        assert_eq!(backups_beyond_kept(names.iter().map(String::as_str), &names[11]), [names[1].clone(), names[0].clone()]);
+        assert_eq!(backups_beyond_kept(names[..10].iter().map(String::as_str), &names[9]), Vec::<String>::new());
+    }
+
+    #[test]
+    fn the_backup_just_made_is_kept_even_when_its_name_is_the_oldest() {
+        let names: Vec<String> = (0..11).map(|n| backup_name_free(at(DEC_17_2026_14_03_22_UTC + n * 60), |_| false)).collect();
+        assert_eq!(backups_beyond_kept(names.iter().map(String::as_str), &names[0]), [names[1].clone()]);
         assert_eq!(BACKUPS_KEPT, 10);
     }
 

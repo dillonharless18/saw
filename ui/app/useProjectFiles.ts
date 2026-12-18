@@ -130,11 +130,18 @@ export function useProjectFiles({
     setCreating(true);
   }, []);
 
+  const chosenBackup = useRef<string | null>(null);
+  const revertToChosen = useCallback(() => {
+    const backup = chosenBackup.current;
+    if (backup !== null) showOpened(() => bridge.revertToBackup(backup));
+  }, [bridge, showOpened]);
+
   const leaving = useLeaving({
     bridge,
     projectWorkUnderWay,
     showNewDialog,
     openAnother,
+    revertToChosen,
     setWhole,
     showSaved,
   });
@@ -165,9 +172,10 @@ export function useProjectFiles({
     (backup: string) => {
       if (projectWorkUnderWay.current) return;
       if (claudeBusy) return sayClaudeIsAnswering();
-      showOpened(() => bridge.revertToBackup(backup));
+      chosenBackup.current = backup;
+      leave("revert");
     },
-    [bridge, claudeBusy, showOpened],
+    [claudeBusy, leave],
   );
 
   const openNewDialog = useCallback(() => {

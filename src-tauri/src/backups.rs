@@ -3,13 +3,12 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use saw_core::Project;
 use saw_core::storage::{LocalTime, backup_label};
-use saw_disk as disk;
+use saw_disk::{self as disk, BackupStarted};
 use tauri::menu::{IsMenuItem, MenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Manager, Wry};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
-use crate::files::{self, OpenedProject};
-use crate::{AppState, menus};
+use crate::{AppState, files, menus};
 
 pub(crate) const SUBMENU_ID: &str = "revertTo";
 const SUBMENU_TEXT: &str = "Revert to";
@@ -38,9 +37,24 @@ fn offset_from_utc_at(_seconds: i64) -> i64 {
     0
 }
 
-pub(crate) fn keep_the_version_replaced(folder: &Path, project: &Project) {
-    if let Err(error) = disk::keep_a_backup(folder, project, local_time_of) {
-        eprintln!("the song was saved without a backup of the version it replaced: {error}");
+const NO_BACKUP: &str = "warning: the song was saved without a backup of the version it replaced";
+
+pub(crate) fn start_keeping_the_version_replaced(folder: &Path, project: &Project) -> Option<BackupStarted> {
+    disk::start_a_backup(folder, project, local_time_of).unwrap_or_else(|error| {
+        eprintln!("{NO_BACKUP}: {error}");
+        None
+    })
+}
+
+pub(crate) fn kept_once_saved(started: Option<BackupStarted>, saved: bool) {
+    match started {
+        Some(started) if saved => {
+            if let Err(error) = started.finish() {
+                eprintln!("{NO_BACKUP}: {error}");
+            }
+        }
+        Some(started) => started.give_up(),
+        None => {}
     }
 }
 
@@ -90,13 +104,6 @@ pub(crate) fn asked_with_an_alert(app: &AppHandle) -> impl FnOnce(&RevertAsked) 
             .buttons(MessageDialogButtons::OkCancelCustom(REVERT.to_string(), CANCEL.to_string()))
             .blocking_show()
     }
-}
-
-#[tauri::command(async)]
-pub(crate) fn revert_to_backup(app: AppHandle, state: tauri::State<'_, AppState>, backup: String) -> Result<Option<OpenedProject>, String> {
-    let reverted = files::reverted_telling(&app, &state, &backup, asked_with_an_alert(&app));
-    show_in_the_menu(&app);
-    reverted
 }
 
 pub(crate) fn backup_chosen(app: &AppHandle, backup: &str) {

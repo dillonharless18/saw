@@ -12,11 +12,12 @@ export interface LeavingShell {
   readonly projectWorkUnderWay: { current: boolean };
   readonly showNewDialog: () => void;
   readonly openAnother: () => void;
+  readonly revertToChosen: () => void;
   readonly setWhole: (sent: ProjectView) => void;
   readonly showSaved: (saved: NamedProject) => Promise<ConversationSaved>;
 }
 
-export function useLeaving({ bridge, projectWorkUnderWay, showNewDialog, openAnother, setWhole, showSaved }: LeavingShell) {
+export function useLeaving({ bridge, projectWorkUnderWay, showNewDialog, openAnother, revertToChosen, setWhole, showSaved }: LeavingShell) {
   const [leaving, setLeaving] = useState<Leaving>(NOT_LEAVING);
   const leavingNow = useRef(leaving);
 
@@ -39,6 +40,7 @@ export function useLeaving({ bridge, projectWorkUnderWay, showNewDialog, openAno
       const goAheadWith: Record<LeavingFor, () => void> = {
         new: showNewDialog,
         open: openAnother,
+        revert: revertToChosen,
         quit: () => void bridge.quit(),
       };
       const saveToLeave = async (startedFor: Asking | null) => {
@@ -60,7 +62,7 @@ export function useLeaving({ bridge, projectWorkUnderWay, showNewDialog, openAno
           return void bridge.getProject().then(setWhole);
       }
     },
-    [bridge, openAnother, saveMusic, setWhole, showNewDialog, showSaved],
+    [bridge, openAnother, revertToChosen, saveMusic, setWhole, showNewDialog, showSaved],
   );
 
   useEffect(() => bridge.onQuitRequested(() => stepLeaving({ kind: "quitRequested" })), [bridge, stepLeaving]);

@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use saw_core::storage::{BACKUPS_FOLDER, CHAT_FILE, ChatEntry, LocalTime, PROJECT_FILE, Speaker};
-use saw_disk::{backups, keep_a_backup, open_backup};
+use saw_disk::{backups, open_backup, start_a_backup};
 
 use crate::common::{four_four_bars_long, open_chat_beside_no_drums, save_chat};
 
@@ -19,9 +19,9 @@ fn minute(n: i64) -> impl FnOnce(std::time::SystemTime) -> LocalTime {
 
 fn saved_with_a_backup(folder: &Path, bars: u32, n: i64) -> Option<String> {
     let project = four_four_bars_long(bars);
-    let kept = keep_a_backup(folder, &project, minute(n)).unwrap();
+    let started = start_a_backup(folder, &project, minute(n)).unwrap();
     saw_disk::save(folder, &project).unwrap();
-    kept
+    started.map(|started| started.finish().unwrap())
 }
 
 #[test]
@@ -120,4 +120,30 @@ fn what_else_is_in_the_backups_folder_is_left_alone() {
     assert_eq!(backups(&folder).len(), 10);
     assert!(folder.join(BACKUPS_FOLDER).join("mine").is_dir());
     assert!(folder.join(BACKUPS_FOLDER).join("notes.txt").is_file());
+}
+
+#[test]
+fn a_backup_given_up_leaves_nothing_behind_and_pushes_nothing_out() {
+    let folder = scratch_song("given-up");
+    saved_with_a_backup(&folder, 1, 0);
+    let kept: Vec<String> = (2..=11).filter_map(|bars| saved_with_a_backup(&folder, bars, i64::from(bars))).collect();
+
+    start_a_backup(&folder, &four_four_bars_long(20), minute(30)).unwrap().unwrap().give_up();
+
+    assert_eq!(backups(&folder), kept.iter().rev().cloned().collect::<Vec<_>>());
+    assert_eq!(std::fs::read_dir(folder.join(BACKUPS_FOLDER)).unwrap().count(), 10);
+}
+
+#[test]
+fn a_backup_named_older_than_the_ten_kept_is_still_kept() {
+    let folder = scratch_song("named-older");
+    saved_with_a_backup(&folder, 1, 0);
+    (2..=11).for_each(|bars| {
+        saved_with_a_backup(&folder, bars, 100 + i64::from(bars));
+    });
+
+    let made = saved_with_a_backup(&folder, 12, -100).unwrap();
+
+    assert_eq!(backups(&folder).len(), 10);
+    assert!(backups(&folder).contains(&made));
 }

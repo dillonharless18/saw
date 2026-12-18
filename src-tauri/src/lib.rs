@@ -912,7 +912,7 @@ pub fn run() {
             track_export::export_track_named,
             mix_checking::check_mix,
             files::open_saved_project,
-            backups::revert_to_backup,
+            files::revert_to_backup,
             importing::pick_audio,
             importing::import_audio,
             waveforms::audio_peaks,

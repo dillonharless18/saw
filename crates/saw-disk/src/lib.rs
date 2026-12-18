@@ -389,7 +389,13 @@ pub struct Backup {
     pub chat: SavedChat,
 }
 
-pub fn keep_a_backup(folder: &Path, project: &Project, local: impl FnOnce(SystemTime) -> LocalTime) -> Result<Option<String>, StorageError> {
+#[must_use]
+pub struct BackupStarted {
+    backups: PathBuf,
+    name: String,
+}
+
+pub fn start_a_backup(folder: &Path, project: &Project, local: impl FnOnce(SystemTime) -> LocalTime) -> Result<Option<BackupStarted>, StorageError> {
     let saved = folder.join(PROJECT_FILE);
     let text = project_text_to_save(project)?;
     if !saved.is_file() || fs::read(&saved).is_ok_and(|bytes| bytes == text.as_bytes()) {
@@ -398,12 +404,28 @@ pub fn keep_a_backup(folder: &Path, project: &Project, local: impl FnOnce(System
     let backups = folder.join(BACKUPS_FOLDER);
     let name = backup_name_free(local(last_written(&saved)), |name| backups.join(name).exists());
     copied_as_a_backup(folder, &backups, &name).map_err(|e| StorageError::NotWritten(format!("the backup could not be made: {e}")))?;
-    let beyond = backups_beyond_kept(names_in(&backups).iter().map(String::as_str));
-    beyond
-        .iter()
-        .try_for_each(|old| fs::remove_dir_all(backups.join(old)))
-        .map_err(|e| StorageError::NotWritten(format!("the oldest backup could not be removed: {e}")))?;
-    Ok(Some(name))
+    Ok(Some(BackupStarted { backups, name }))
+}
+
+impl BackupStarted {
+    fn unfinished(&self) -> PathBuf {
+        self.backups.join(format!("{}{UNFINISHED_SUFFIX}", self.name))
+    }
+
+    pub fn finish(self) -> Result<String, StorageError> {
+        fs::rename(self.unfinished(), self.backups.join(&self.name))
+            .and_then(|()| flush_folder_to_disk(&self.backups))
+            .map_err(|e| StorageError::NotWritten(format!("the backup could not be made: {e}")))?;
+        backups_beyond_kept(names_in(&self.backups).iter().map(String::as_str), &self.name)
+            .iter()
+            .try_for_each(|old| fs::remove_dir_all(self.backups.join(old)))
+            .map_err(|e| StorageError::NotWritten(format!("the oldest backup could not be removed: {e}")))?;
+        Ok(self.name)
+    }
+
+    pub fn give_up(self) {
+        let _ = fs::remove_dir_all(self.unfinished());
+    }
 }
 
 fn copied_as_a_backup(folder: &Path, backups: &Path, name: &str) -> std::io::Result<()> {
@@ -421,9 +443,7 @@ fn copied_as_a_backup(folder: &Path, backups: &Path, name: &str) -> std::io::Res
             fs::copy(folder.join(file), unfinished.join(file))?;
             File::open(unfinished.join(file))?.sync_all()
         })
-        .and_then(|()| flush_folder_to_disk(&unfinished))
-        .and_then(|()| fs::rename(&unfinished, backups.join(name)))
-        .and_then(|()| flush_folder_to_disk(backups));
+        .and_then(|()| flush_folder_to_disk(&unfinished));
     if copied.is_err() {
         let _ = fs::remove_dir_all(&unfinished);
     }

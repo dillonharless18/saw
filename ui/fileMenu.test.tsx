@@ -372,6 +372,39 @@ describe("File ▸ Revert to", () => {
     await waitFor(() => expect(notice()).toMatch(/Could not revert/));
   });
 
+  it("asks about unsaved changes first, as Open does, and reverts after Don't Save", async () => {
+    const bridge = createFakeBridge({ ...project, unsaved: true });
+    bridge.savedAs = "My Song";
+    bridge.backupsKept[backup] = { project: { ...project, tempoBpm: 95, unsaved: true }, conversation: [] };
+    await renderLoaded(<App bridge={bridge} createProvider={() => createScriptedProvider()} />);
+    const user = userEvent.setup();
+
+    await act(async () => bridge.chooseRevertToFromMenu(backup));
+
+    expect(unsavedPrompt()).not.toBeNull();
+    expect(bridge.revertCalls).toEqual([]);
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(bridge.revertCalls).toEqual([]);
+
+    await act(async () => bridge.chooseRevertToFromMenu(backup));
+    await user.click(screen.getByRole("button", { name: "Don't Save" }));
+
+    await waitFor(() => expect(bridge.revertCalls).toEqual([backup]));
+    expect(bridge.saveCalls).toEqual([]);
+  });
+
+  it("does nothing while a save is under way", async () => {
+    const { bridge, choose, chooseBackup } = await aSavedSongWithABackup();
+    let finish = () => {};
+    bridge.saveGate = new Promise<void>((resolve) => (finish = resolve));
+    await choose("save");
+
+    await chooseBackup(backup);
+
+    expect(bridge.revertCalls).toEqual([]);
+    await act(async () => finish());
+  });
+
   it("waits while Claude is answering, and says why", async () => {
     const { bridge, provider, user, chooseBackup } = await aSavedSongWithABackup();
     provider.gate = new Promise<void>(() => {});

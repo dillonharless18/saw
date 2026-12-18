@@ -237,11 +237,11 @@ export function PianoRoll({
   }, [drag]);
   useEffect(() => () => reportPreview(null), []);
 
-  function gridPoint(event: { clientX: number; clientY: number }): Point {
+  function gridPoint(event: ClientPoint): Point {
     return pointOnGrid(event, canvasRef.current, gutter);
   }
 
-  function gridAt(event: { clientX: number; clientY: number }): GridSpot | null {
+  function gridAt(event: ClientPoint): GridSpot | null {
     const { vp } = latest.current;
     return vp && { x: gridPoint(event).x, width: vp.width };
   }
@@ -250,6 +250,7 @@ export function PianoRoll({
   function rememberPointer({ clientX, clientY }: ClientPoint) {
     pointer.current = { clientX, clientY };
   }
+  const pointerIsOverRoll = () => pointer.current !== null;
 
   const dragRef = useRef<Drag | null>(null);
   const stopGesture = useRef<() => void>(() => {});
@@ -266,7 +267,7 @@ export function PianoRoll({
     }
     function onUp(event: MouseEvent) {
       stopGesture.current();
-      if (pointer.current) rememberPointer(event);
+      if (pointerIsOverRoll()) rememberPointer(event);
       const done = dragRef.current && { ...dragRef.current, current: gridPoint(event) };
       dragRef.current = null;
       dragUnderway.current = false;
@@ -372,7 +373,7 @@ export function PianoRoll({
 
   useEffect(() => {
     if (pointer.current) showCursorAt(pointer.current);
-  }, [pencil, project.notes, pads, drag, view, size, gutter]);
+  }, [pencil, project.notes, pads, drag, view, size, gutter, pianoRange.lowPitch, pianoRange.highPitch]);
 
   function seekWithinReach(tick: number) {
     onSeek(reachableTick(tick, playRange(project)));

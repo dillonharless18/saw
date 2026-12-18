@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "../App";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
-import { PENCIL_CURSOR } from "./cursor";
 import { click, drag, GRID_STEP, GUTTER, high, low, onLow, pressKey, project, ref, useFixedRollSize } from "../testing/rollFixture";
+import { PENCIL_CURSOR } from "./cursor";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -138,6 +138,7 @@ describe("the cursor, with the pointer held still over the roll", () => {
     expect(canvas.style.cursor).toBe("crosshair");
 
     await pressKey("p");
+    expect(canvas.style.cursor).toBe(PENCIL_CURSOR);
     await pressKey("Escape");
     expect(canvas.style.cursor).toBe("crosshair");
   });
@@ -150,6 +151,21 @@ describe("the cursor, with the pointer held still over the roll", () => {
     await drag(canvas, onLow, dropped);
 
     await waitFor(() => expect(canvas.style.cursor).toBe("grab"));
+  });
+
+  it("becomes the grab hand when a box drawn from empty grid is let go over a note", async () => {
+    const { canvas } = await renderApp();
+    await act(async () => {
+      fireEvent.mouseDown(canvas, { button: 0, ...emptyCell });
+    });
+    await act(async () => {
+      fireEvent.mouseMove(window, onLow);
+    });
+    await act(async () => {
+      fireEvent.mouseUp(window, onLow);
+    });
+
+    expect(canvas.style.cursor).toBe("grab");
   });
 
   it("becomes the crosshair when the note under it is deleted from the keyboard", async () => {

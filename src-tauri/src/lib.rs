@@ -1597,7 +1597,7 @@ mod tests {
             keys_of(&project),
             [
                 "arrangement", "buses", "clipsShown", "countInOn", "cycleOn", "cycleRange", "doneSteps", "edition", "gridTicks", "key", "keySnap", "kindsOfChange", "lengthBars", "lengthTicks", "lens", "masterEffects", "masterEffectsOn", "masterVolume", "masterVolumeCurve", "metronomeOn", "notes", "othersShown", "pads", "paneWidths", "proposal",
-                "recordInput", "recordSnap", "redoStep", "repeats", "restVolume", "setAside", "songMapHeight", "soundMenus", "sounds", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "toolbarHidden", "trackHeads", "trackId",
+                "recordInput", "recordSnap", "redoStep", "repeats", "restVolume", "setAside", "songMapHeight", "soundMenus", "sounds", "stressOverrides", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "toolbarHidden", "trackHeads", "trackId",
                 "tracks", "unsaved",
             ]
         );

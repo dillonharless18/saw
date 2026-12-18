@@ -23,11 +23,17 @@ pub struct StressesToKeep {
 
 impl StressesToKeep {
     pub fn new(language: &str, stresses: Stresses) -> Result<StressesToKeep, String> {
-        if !is_language(language) {
-            return Err(format!("\"{language}\" is not a language: a language is named by two or three lowercase letters"));
-        }
+        let language = language_checked(language)?;
         let stresses = stresses.into_iter().filter(|(word, digits)| is_stressable(word, digits)).collect();
-        Ok(StressesToKeep { language: language.to_string(), stresses })
+        Ok(StressesToKeep { language, stresses })
+    }
+}
+
+fn language_checked(language: &str) -> Result<String, String> {
+    if is_language(language) {
+        Ok(language.to_string())
+    } else {
+        Err(format!("\"{language}\" is not a language: a language is named by two or three lowercase letters"))
     }
 }
 

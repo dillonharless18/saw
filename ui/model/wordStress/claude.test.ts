@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { ModelRequest, ModelTurn } from "../provider";
 import { turn } from "../../testing/scriptedProvider";
-import { CLAUDE, claudeStresses, stressDigits, stressesAnswered, stressRequest, type AskClaude, type KeptStresses } from "./claude";
-import { known, UNKNOWN } from "./port";
+import { CLAUDE, claudeStresses, stressesAnswered, stressRequest, type AskClaude, type KeptStresses } from "./claude";
+import { known, stressDigits, UNKNOWN } from "./port";
 
 const keptIn = (start: Record<string, Record<string, string>> = {}) => {
   const store = { ...start };

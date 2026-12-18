@@ -36,6 +36,15 @@ export const wordKey = (word: string): string =>
 
 export const known = (source: string, stresses: readonly Stress[]): WordStress => ({ stresses, source });
 
+const STRESS_OF_DIGIT: Readonly<Record<string, Stress>> = { "1": "primary", "2": "secondary", "0": "unstressed" };
+const DIGIT_OF_STRESS: Readonly<Record<Stress, string>> = { primary: "1", secondary: "2", unstressed: "0" };
+const STRESS_DIGITS = /^[012]{1,16}$/;
+
+export const stressDigits = (stresses: readonly Stress[]): string => stresses.map((stress) => DIGIT_OF_STRESS[stress]).join("");
+
+export const stressesOfDigits = (source: string, digits: unknown): StressAnswer =>
+  typeof digits === "string" && STRESS_DIGITS.test(digits) ? known(source, [...digits].map((digit) => STRESS_OF_DIGIT[digit])) : UNKNOWN;
+
 export function chainOf(sources: readonly StressSource[]): StressSource {
   return {
     name: sources.map((source) => source.name).join(", then "),

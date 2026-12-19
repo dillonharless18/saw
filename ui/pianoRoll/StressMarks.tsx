@@ -1,5 +1,6 @@
 import { noteKey } from "../bridge";
 import { nextOnClick, type StressMark } from "../model/stressMarks";
+import { STRESS_IN_WORDS, type Stress } from "../model/wordStress/port";
 import { splitShown } from "../model/wordStress/splits";
 import { noteRect, type Viewport } from "./geometry";
 
@@ -14,17 +15,15 @@ const MARK_SIZE = 14;
 
 const GLYPH = { primary: "´", secondary: "`", unstressed: "˘", unknown: "?" } as const;
 
-const STRESS_WORD = { primary: "strong", secondary: "a bit hard", unstressed: "weak" } as const;
+const LEGEND = `Marks: ${GLYPH.primary} ${STRESS_IN_WORDS.primary}, ${GLYPH.secondary} ${STRESS_IN_WORDS.secondary}, ${GLYPH.unstressed} ${STRESS_IN_WORDS.unstressed}`;
 
-const CLICK_MAKES = { primary: "the word's strong syllable", secondary: "a bit hard", unstressed: "weak" } as const;
-
-const LEGEND = `Marks: ${GLYPH.primary} ${STRESS_WORD.primary}, ${GLYPH.secondary} ${STRESS_WORD.secondary}, ${GLYPH.unstressed} ${STRESS_WORD.unstressed}`;
+const clickMakes = (next: Stress) => (next === "primary" ? "the word's strong syllable" : STRESS_IN_WORDS[next]);
 
 const stressOf = (mark: StressMark) => mark.stress ?? "unknown";
 
 const stressWorded = (mark: StressMark) => {
   if (mark.splitNotSung) return `typed as ${splitShown(mark.splitNotSung)}, ${mark.splitNotSung.length} syllables, not the ${mark.syllablesSung} notes it is sung on`;
-  if (mark.stress) return STRESS_WORD[mark.stress];
+  if (mark.stress) return STRESS_IN_WORDS[mark.stress];
   return mark.answered ? `its stresses don't fit its ${mark.syllablesSung} notes` : "not known";
 };
 
@@ -33,7 +32,7 @@ const named = (mark: StressMark) =>
 
 const told = (mark: StressMark) => {
   if (mark.splitNotSung) return "Change its syllables, or take them from the notes, under Lyrics in the chat";
-  return `Click to make it ${CLICK_MAKES[nextOnClick(mark.stress)]}`;
+  return `Click to make it ${clickMakes(nextOnClick(mark.stress))}`;
 };
 
 const inView = (x: number, viewport: Viewport) => x >= 0 && x < viewport.width;

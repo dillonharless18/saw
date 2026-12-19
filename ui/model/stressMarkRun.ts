@@ -45,7 +45,7 @@ function splitAsked(language: Language, word: string, syllables: unknown): Check
 
 function setAsked(language: Language, word: string, stresses: unknown): Checked<MarkAsked> {
   if (!isStressDigits(stresses))
-    return invalidInput("stresses must be one digit per syllable as sung: 1 for the stressed syllable, 0 for a weak one, 2 for a secondary stress.");
+    return invalidInput("stresses must be one digit per syllable as sung: 1 for the stressed syllable, 2 for a bit hard (a secondary stress), 0 for a weak one.");
   return { request: { action: "set", language, word, stresses } };
 }
 

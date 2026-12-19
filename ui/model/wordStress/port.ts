@@ -6,6 +6,8 @@ export const LANGUAGE_NAMES: Readonly<Record<Language, string>> = { en: "English
 
 export type Stress = "primary" | "secondary" | "unstressed";
 
+export const STRESS_IN_WORDS: Readonly<Record<Stress, string>> = { primary: "strong", secondary: "a bit hard", unstressed: "weak" };
+
 export interface WordStress {
   stresses: readonly Stress[];
   source: string;

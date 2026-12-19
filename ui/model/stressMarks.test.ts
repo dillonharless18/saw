@@ -5,7 +5,7 @@ import { WHOLE_TRACK } from "./barRange";
 import { checkLyricStress, type StressCheckAsked } from "./lyricStressRun";
 import { isJudgedWith, keptCheck, markCycled, rechecked, stressMarksOf, type KeptStressCheck, type StressMark } from "./stressMarks";
 import { overridesOf, YOUR_MARK } from "./wordStress/overrides";
-import { askedOneByOne, known, thenAskingTheRest, UNKNOWN, type Stress, type StressBatch } from "./wordStress/port";
+import { askedOneByOne, isKnown, known, stressesOfDigits, thenAskingTheRest, UNKNOWN, type Stress, type StressBatch } from "./wordStress/port";
 
 const BEAT = emptyProject.ticksPerBeat;
 
@@ -62,18 +62,16 @@ const mark = (more: Partial<StressMark>): StressMark => ({
   ...more,
 });
 
-const STRESS_OF_DIGIT: Readonly<Record<string, Stress>> = { "1": "primary", "2": "secondary", "0": "unstressed" };
-
-const clickedOn = (word: StressMark, times: number): string[] => {
-  const steps: string[] = [];
-  let stresses = word.wordStresses ?? [];
-  for (let click = 0; click < times; click += 1) {
-    const digits = markCycled({ ...word, wordStresses: stresses, stress: stresses[word.syllable] ?? null });
-    steps.push(digits);
-    stresses = [...digits].map((digit) => STRESS_OF_DIGIT[digit]);
-  }
-  return steps;
+const stressesOf = (digits: string): readonly Stress[] => {
+  const answer = stressesOfDigits("clicked", digits);
+  return isKnown(answer) ? answer.stresses : [];
 };
+
+const clickedOn = (word: StressMark, times: number): string[] =>
+  Array.from({ length: times }).reduce<string[]>((steps) => {
+    const before = steps.at(-1);
+    return [...steps, markCycled({ ...word, wordStresses: before === undefined ? word.wordStresses : stressesOf(before) })];
+  }, []);
 
 describe("a syllable's mark, clicked", () => {
   it("steps the strong syllable to a bit hard, then weak, then strong again", () => {

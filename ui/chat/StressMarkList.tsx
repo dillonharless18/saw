@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import type { StressOverrides, SyllableSplits } from "../bridge";
 import { isOneOf } from "../model/toolRequests";
-import { LANGUAGE_NAMES, LANGUAGES, type Stress } from "../model/wordStress/port";
+import { LANGUAGE_NAMES, LANGUAGES, STRESS_IN_WORDS, type Stress } from "../model/wordStress/port";
 import { splitShown, splitTyped } from "../model/wordStress/splits";
 import { wordsMarked, type WordMarked } from "../model/wordStress/wordsMarked";
 
@@ -12,9 +12,9 @@ export interface StressMarkListProps {
   onSplit(language: string, word: string, syllables: string): void;
 }
 
-const STRESS_SHOWN = { primary: "STRONG", secondary: "a bit hard", unstressed: "weak" } as const;
+const stressShown = (stress: Stress) => (stress === "primary" ? STRESS_IN_WORDS.primary.toUpperCase() : STRESS_IN_WORDS[stress]);
 
-const patternOf = (stresses: readonly Stress[] | null) => (stresses ? stresses.map((stress) => STRESS_SHOWN[stress]).join(" · ") : "no stress mark");
+const patternOf = (stresses: readonly Stress[] | null) => (stresses ? stresses.map((stress) => stressShown(stress)).join(" · ") : "no stress mark");
 
 const syllablesShown = (syllables: readonly string[] | null) => (syllables ? `syllables typed ${splitShown(syllables)}` : "syllables from the notes");
 

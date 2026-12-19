@@ -2181,7 +2181,7 @@ export function markWordStressTool(bridge: Pick<Bridge, "setStressOverride" | "s
           },
           language: { type: "string", enum: [...LANGUAGES], description: "The word's language: en for English, es for Spanish. Any with list." },
           word: { type: "string", description: 'One word, as written. "" with list.' },
-          stresses: { type: "string", description: 'With set: one digit per syllable as sung, 1 stressed, 0 weak, 2 secondary, such as "01". "" otherwise.' },
+          stresses: { type: "string", description: 'With set: one digit per syllable as sung, 1 strong, 2 a bit hard (secondary), 0 weak, such as "01". "" otherwise.' },
           syllables: { type: "string", description: 'With split: the word split by hyphens, such as "to-mor-row". "" otherwise.' },
         },
         required: ["action", "language", "word", "stresses", "syllables"],

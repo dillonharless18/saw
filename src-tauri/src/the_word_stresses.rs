@@ -118,6 +118,21 @@ fn a_songs_answers_stay_in_the_song_when_the_list_is_too_full_to_take_them_all()
 }
 
 #[test]
+fn a_songs_answers_stay_in_the_song_when_moving_them_would_make_the_list_larger_than_saw_reads() {
+    let (state, _processor) = state_keeping_in(&scratch_file("too-many-bytes"), a_new_project());
+    word_stresses_keep(&state, "en", stresses(&[("gonna", "10")])).unwrap();
+    let longest_letters = |n: u32| "\u{20000}".repeat(47) + &char::from_u32(0x20000 + n).unwrap().to_string();
+    let heavy: serde_json::Map<String, serde_json::Value> = (0..MOST_KEPT_WORD_STRESSES as u32 - 1).map(|n| (longest_letters(n), "1111111111111111".into())).collect();
+
+    opened(&state, a_song_from_ticket_10_with(serde_json::json!({ "en": heavy })));
+
+    assert_eq!(word_stresses_kept(&state, "en").unwrap(), stresses(&[("gonna", "10")]));
+    assert!(state.session.lock().unwrap().project().to_file_text().contains("word_stresses"));
+    word_stresses_keep(&state, "en", stresses(&[("yeah", "1")])).unwrap();
+    assert_eq!(word_stresses_kept(&state, "en").unwrap(), stresses(&[("gonna", "10"), ("yeah", "1")]));
+}
+
+#[test]
 fn a_word_that_cannot_be_kept_is_dropped_and_the_rest_are_kept() {
     let (state, _processor) = state_keeping_in(&scratch_file("dropped"), a_new_project());
 

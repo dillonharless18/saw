@@ -56,11 +56,19 @@ impl LearnedStresses {
         let _keeping = lock(&self.keeping, "word stresses")?;
         let now = learned_in(file)?;
         let changed = change(&now);
-        if changed != now {
-            text_written(file, &learned_text(&changed)).map_err(|error| format!("SAW could not keep the word stresses Claude gave: {error}"))?;
+        if changed == now {
+            return Ok(now);
         }
+        let Some(text) = text_read_back_whole(&changed) else {
+            return Ok(now);
+        };
+        text_written(file, &text).map_err(|error| format!("SAW could not keep the word stresses Claude gave: {error}"))?;
         Ok(changed)
     }
+}
+
+fn text_read_back_whole(learned: &WordStresses) -> Option<String> {
+    Some(learned_text(learned)).filter(|text| text.len() as u64 <= MOST_BYTES)
 }
 
 const NO_FOLDER: &str = "SAW cannot find its own folder, where it keeps the word stresses Claude gave. Check that SAW was opened from your own Mac account, then try again.";

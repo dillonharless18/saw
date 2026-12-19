@@ -1,7 +1,7 @@
 use std::f64::consts::SQRT_2;
 
 use crate::Stereo;
-use crate::biquad::{Biquad, filtered_through, power_in_spans};
+use crate::biquad::{Biquad, Filtering, power_of};
 
 pub const OCTAVE_BANDS_HZ: [f64; 10] = [31.5, 63.0, 125.0, 250.0, 500.0, 1_000.0, 2_000.0, 4_000.0, 8_000.0, 16_000.0];
 pub const WINDOW_SECONDS: f64 = 0.4;
@@ -22,11 +22,27 @@ fn band_filters(centre_hz: f64, sample_rate: u32) -> [Biquad; 4] {
     [high_pass, high_pass, low_pass, low_pass]
 }
 
-fn band_powers(centre_hz: f64, sample_rate: u32, mono: &[f64]) -> Vec<Option<f64>> {
-    let filters = band_filters(centre_hz, sample_rate);
-    let gain_at_centre: f64 = filters.iter().map(|filter| filter.gain_at(centre_hz, sample_rate)).product();
-    let banded = filtered_through(&filters, mono);
-    power_in_spans(&banded, frames_a_window(sample_rate)).map(|power| (power > 0.0).then(|| 10.0 * (power / (gain_at_centre * gain_at_centre)).log10())).collect()
+struct BandFiltering {
+    cascade: [Filtering; 4],
+    gain_at_centre: f64,
+}
+
+impl BandFiltering {
+    fn of(centre_hz: f64, sample_rate: u32) -> BandFiltering {
+        let filters = band_filters(centre_hz, sample_rate);
+        let gain_at_centre = filters.iter().map(|filter| filter.gain_at(centre_hz, sample_rate)).product();
+        BandFiltering { cascade: filters.map(Filtering::from_rest), gain_at_centre }
+    }
+
+    fn level_of(&mut self, span: &[f64], banded: &mut Vec<f64>) -> Option<f64> {
+        banded.clear();
+        banded.extend_from_slice(span);
+        for filtering in &mut self.cascade {
+            filtering.through(banded);
+        }
+        let power = power_of(banded);
+        (power > 0.0).then(|| 10.0 * (power / (self.gain_at_centre * self.gain_at_centre)).log10())
+    }
 }
 
 pub fn frames_a_window(sample_rate: u32) -> usize {
@@ -35,9 +51,17 @@ pub fn frames_a_window(sample_rate: u32) -> usize {
 
 impl BandLevels {
     pub fn of(frames: &[Stereo], sample_rate: u32) -> BandLevels {
-        let mono: Vec<f64> = frames.iter().map(|frame| 0.5 * (f64::from(frame.left) + f64::from(frame.right))).collect();
-        let by_band: Vec<Vec<Option<f64>>> = OCTAVE_BANDS_HZ.iter().map(|&centre| band_powers(centre, sample_rate, &mono)).collect();
-        let windows = (0..mono.len() / frames_a_window(sample_rate)).map(|at| std::array::from_fn(|band| by_band[band][at])).collect();
+        let mut bands = OCTAVE_BANDS_HZ.map(|centre| BandFiltering::of(centre, sample_rate));
+        let mut mono = Vec::new();
+        let mut banded = Vec::new();
+        let windows = frames
+            .chunks_exact(frames_a_window(sample_rate))
+            .map(|window| {
+                mono.clear();
+                mono.extend(window.iter().map(|frame| 0.5 * (f64::from(frame.left) + f64::from(frame.right))));
+                std::array::from_fn(|band| bands[band].level_of(&mono, &mut banded))
+            })
+            .collect();
         BandLevels { windows }
     }
 }

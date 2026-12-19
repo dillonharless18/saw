@@ -31,13 +31,29 @@ impl Biquad {
     }
 
     pub(crate) fn filter_in_place(self, signal: &mut [f64]) {
-        let mut was_in = [0.0; 2];
-        let mut was_out = [0.0; 2];
-        for sample in signal {
+        Filtering::from_rest(self).through(signal);
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Filtering {
+    biquad: Biquad,
+    was_in: [f64; 2],
+    was_out: [f64; 2],
+}
+
+impl Filtering {
+    pub(crate) fn from_rest(biquad: Biquad) -> Filtering {
+        Filtering { biquad, was_in: [0.0; 2], was_out: [0.0; 2] }
+    }
+
+    pub(crate) fn through(&mut self, span: &mut [f64]) {
+        let Biquad { b, a } = self.biquad;
+        for sample in span {
             let x = *sample;
-            let y = self.b[0] * x + self.b[1] * was_in[0] + self.b[2] * was_in[1] - self.a[0] * was_out[0] - self.a[1] * was_out[1];
-            was_in = [x, was_in[0]];
-            was_out = [y, was_out[0]];
+            let y = b[0] * x + b[1] * self.was_in[0] + b[2] * self.was_in[1] - a[0] * self.was_out[0] - a[1] * self.was_out[1];
+            self.was_in = [x, self.was_in[0]];
+            self.was_out = [y, self.was_out[0]];
             *sample = y;
         }
     }
@@ -55,8 +71,12 @@ pub(crate) fn filtered_through(filters: &[Biquad], input: &[f64]) -> Vec<f64> {
     signal
 }
 
+pub(crate) fn power_of(span: &[f64]) -> f64 {
+    span.iter().map(|x| x * x).sum::<f64>() / span.len() as f64
+}
+
 pub(crate) fn power_in_spans(signal: &[f64], span: usize) -> impl Iterator<Item = f64> + '_ {
-    signal.chunks_exact(span).map(move |chunk| chunk.iter().map(|x| x * x).sum::<f64>() / span as f64)
+    signal.chunks_exact(span).map(power_of)
 }
 
 #[cfg(test)]

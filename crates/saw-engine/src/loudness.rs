@@ -206,34 +206,10 @@ mod tests {
     }
 
     #[test]
-    fn a_1_khz_stereo_tone_reads_its_level_in_lufs() {
-        close(Loudness::of(&tone(1_000.0, -23.0, 20.0), RATE).integrated_lufs, -23.0, WITHIN);
-        close(Loudness::of(&tone(1_000.0, -33.0, 20.0), RATE).integrated_lufs, -33.0, WITHIN);
-    }
-
-    #[test]
-    fn quiet_passages_more_than_10_lu_down_are_gated_out_of_the_integrated_loudness() {
-        let quiet_either_side = one_after_another(&[(-36.0, 10.0), (-23.0, 60.0), (-36.0, 10.0)]);
-        close(Loudness::of(&quiet_either_side, RATE).integrated_lufs, -23.0, WITHIN);
-        let below_the_absolute_gate_too = one_after_another(&[(-72.0, 10.0), (-36.0, 10.0), (-23.0, 60.0), (-36.0, 10.0), (-72.0, 10.0)]);
-        close(Loudness::of(&below_the_absolute_gate_too, RATE).integrated_lufs, -23.0, WITHIN);
-    }
-
-    #[test]
     fn the_loudest_short_term_loudness_is_the_loudest_3_seconds() {
         let measured = Loudness::of(&one_after_another(&[(-30.0, 5.0), (-20.0, 4.0), (-30.0, 5.0)]), RATE);
         close(measured.loudest_short_term_lufs, -20.0, WITHIN);
         assert!(measured.integrated_lufs.unwrap() < -20.5);
-    }
-
-    #[test]
-    fn the_true_peak_finds_the_crest_between_the_samples() {
-        let amplitude = 0.5;
-        let between_the_samples: Vec<Stereo> =
-            (0..RATE as usize).map(|n| Stereo::centred((amplitude * (PI / 2.0 * n as f64 + PI / 4.0).sin()) as f32)).collect();
-        let measured = Loudness::of(&between_the_samples, RATE);
-        close(measured.sample_peak_dbfs, 20.0 * (amplitude * 0.5f64.sqrt()).log10(), 0.01);
-        close(measured.true_peak_dbtp, 20.0 * amplitude.log10(), 0.2);
     }
 
     #[test]

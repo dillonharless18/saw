@@ -113,7 +113,7 @@ fn an_unreadable_override_is_dropped_when_the_file_opens_and_the_rest_are_kept()
 }
 
 #[test]
-fn a_new_word_past_the_most_kept_is_refused_but_a_kept_one_can_still_change_or_go() {
+fn a_new_word_past_the_most_marked_is_refused_but_a_marked_one_can_still_change_or_go() {
     let mut s = new_session();
     for at in 0..MOST_STRESS_OVERRIDES {
         s.set_stress_override(marked("en", &format!("w{at}"), "1")).unwrap();

@@ -97,25 +97,27 @@ describe("a hand edit that would set the open proposal aside", () => {
     expect(discardPrompt()).toBeNull();
   });
 
-  it("leaves the File menu quiet while it asks, so Discard proposal sends the edit to the project it was made in", async () => {
+  it.each([
+    ["File ▸ Open", (bridge: Fake) => bridge.chooseFromFileMenu("open")],
+    ["File ▸ New", (bridge: Fake) => bridge.chooseFromFileMenu("new")],
+    ["File ▸ Revert to", (bridge: Fake) => bridge.chooseRevertToFromMenu("2026-12-17 14.03.22")],
+  ])("ignores %s while it asks, so Discard proposal still sends the edit to the project it is in", async (_choice, choose) => {
     const { bridge, canvas, user } = await withAProposalOpen();
     theCoreSetsTheProposalAsideOnTheStep(bridge);
     await addNoteByHand(canvas, EMPTY_SPACE);
     await findDiscardPrompt();
 
-    await act(async () => bridge.chooseFromFileMenu("open"));
-    await act(async () => bridge.chooseFromFileMenu("new"));
-    await act(async () => bridge.chooseRevertToFromMenu("2026-12-17 14.03.22"));
+    await act(async () => choose(bridge));
 
-    expect(bridge.openCalls).toBe(0);
-    expect(bridge.revertCalls).toEqual([]);
     expect(screen.queryByRole("alertdialog", { name: "Unsaved changes" })).toBeNull();
     expect(screen.queryByRole("dialog", { name: "New project" })).toBeNull();
     expect(discardPrompt()).not.toBeNull();
 
     await answerDiscardPrompt(user, "Discard proposal");
 
+    expect(screen.queryByRole("alertdialog", { name: "Unsaved changes" })).toBeNull();
     expect(bridge.openCalls).toBe(0);
+    expect(bridge.revertCalls).toEqual([]);
     expect(bridge.commands).toEqual([expect.objectContaining({ type: "addNote" })]);
   });
 

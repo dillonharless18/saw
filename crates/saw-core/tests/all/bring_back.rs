@@ -918,3 +918,41 @@ fn a_kept_proposal_that_cannot_come_back_lists_the_card_it_was_set_aside_with() 
     assert_eq!(now.card(), &kept);
     assert_eq!(the_card_listed(&s), kept.picked_in_words());
 }
+
+fn c4_up_a_tone_joined_by_a_write_over_bar_4(s: &mut Session, synth: TrackId) -> Proposal {
+    let c4 = ref_of_note_at(s, synth, BAR_3);
+    let id = s.transform_notes(TransformTarget::Notes(&[c4]), UP_A_TONE).unwrap().id;
+    written(s, joining("Synth", 4, 4, "4.1.000 C5 1/4 v100", id))
+}
+
+#[test]
+fn a_transform_of_one_note_joined_by_a_write_comes_back_taking_only_that_note_in_its_bar() {
+    let Fixture { mut s, synth, .. } = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4_beside_empty_keys();
+    let open = c4_up_a_tone_joined_by_a_write_over_bar_4(&mut s, synth);
+    let Fixture { s: mut accepted_open, .. } = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4_beside_empty_keys();
+    let id = c4_up_a_tone_joined_by_a_write_over_bar_4(&mut accepted_open, synth).id;
+    accepted_open.accept(id).unwrap();
+    s.reject();
+
+    let back = s.bring_back(open.id).unwrap().id;
+
+    let taken = |part: &Part| part.removed.iter().copied().collect::<std::collections::HashSet<NoteRef>>();
+    assert_eq!(taken(&open_parts(&s)[0]), taken(open.picked()[0]), "it takes the notes it took when proposed");
+    s.accept(back).unwrap();
+    assert_eq!(pitches_and_starts_on(&s, synth), [(D4, BAR_3), (E4, QUARTER + BAR_3), (C5, BAR_4)]);
+    assert_eq!(pitches_and_starts_on(&s, synth), pitches_and_starts_on(&accepted_open, synth));
+}
+
+#[test]
+fn a_joined_transform_whose_clip_was_deleted_since_comes_back_with_a_clip_for_its_note() {
+    let Fixture { mut s, synth, .. } = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4_beside_empty_keys();
+    let open = c4_up_a_tone_joined_by_a_write_over_bar_4(&mut s, synth);
+    s.reject();
+    let clip = ref_of_note_at(&s, synth, BAR_3).clip;
+    s.edit(vec![Command::DeleteClip { clip }]).unwrap();
+
+    let back = s.bring_back(open.id).unwrap().id;
+    s.accept(back).unwrap();
+
+    assert_eq!(pitches_and_starts_on(&s, synth), [(D4, BAR_3), (C5, BAR_4)]);
+}

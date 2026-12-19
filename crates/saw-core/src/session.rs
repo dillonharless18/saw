@@ -103,13 +103,6 @@ impl Part {
         self.changed.notes > 0
     }
 
-    pub(crate) fn stretches_rewritten(&self) -> Vec<(u64, u64)> {
-        match self.takes {
-            Takes::Bars => self.bars_taken.clone(),
-            Takes::Notes => vec![(self.start_tick, self.end_tick)],
-        }
-    }
-
     pub(crate) fn takes_every_note_at(&self, tick: u64) -> bool {
         self.bars_taken.iter().any(|&(start, end)| (start..end).contains(&tick))
     }
@@ -131,7 +124,7 @@ impl Part {
 
     fn clips_needed(&self) -> Vec<Command> {
         match self.takes {
-            Takes::Bars => self.clips_for_the_bars_taken(),
+            Takes::Bars => self.clips_for_the_bars_taken().into_iter().chain(self.clips_for_the_notes_brought_back()).collect(),
             Takes::Notes => self.clips_for_the_notes_brought_back().into_iter().collect(),
         }
     }

@@ -792,7 +792,7 @@ impl Project {
     }
 
     pub(crate) fn with_bars_rewritten(&self, earlier: Part, later: Part) -> Part {
-        let bars_taken = session::stretches_joined(&earlier.stretches_rewritten(), &later.stretches_rewritten());
+        let bars_taken = session::stretches_joined(&earlier.bars_taken, &later.bars_taken);
         let rewritten = later.start_tick..later.end_tick;
         let rewritten_notes = self.notes_starting_within(&rewritten);
         let mut removed: Vec<NoteRef> = earlier.removed.into_iter().filter(|r| !rewritten_notes.contains(r)).collect();

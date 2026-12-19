@@ -3,8 +3,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::Project;
-use crate::stress_overrides::StressOverride;
-use crate::words_by_language::{ReadByLanguage, holds_word, readable_by, with_word, words_count};
+use crate::words_by_language::{ReadByLanguage, readable_by, words_count};
 
 pub const MOST_KEPT_WORD_STRESSES: usize = 5_000;
 pub const LONGEST_STRESSED_WORD: usize = 48;
@@ -41,7 +40,7 @@ pub(crate) fn is_language(language: &str) -> bool {
     (2..=3).contains(&language.len()) && language.chars().all(|c| c.is_ascii_lowercase())
 }
 
-fn is_stressable(word: &str, digits: &str) -> bool {
+pub(crate) fn is_stressable(word: &str, digits: &str) -> bool {
     is_keepable_word(word) && are_stress_digits(digits)
 }
 
@@ -84,18 +83,6 @@ impl WordStresses {
 
     pub fn holds_every_word_of(&self, other: &WordStresses) -> bool {
         other.0.iter().all(|(language, words)| self.0.get(language).is_some_and(|held| words.keys().all(|word| held.contains_key(word))))
-    }
-
-    pub(crate) fn by_language(&self) -> &BTreeMap<String, Stresses> {
-        &self.0
-    }
-
-    pub(crate) fn has_room_for(&self, marked: &StressOverride) -> bool {
-        holds_word(&self.0, &marked.language, &marked.word) || marked.digits.is_none() || self.count() < MOST_KEPT_WORD_STRESSES
-    }
-
-    pub(crate) fn overridden(&self, marked: StressOverride) -> WordStresses {
-        WordStresses(with_word(&self.0, &marked.language, &marked.word, marked.digits.as_deref()))
     }
 
     fn readable(read: ReadByLanguage) -> WordStresses {

@@ -27,6 +27,7 @@ use crate::commands::{clip_lengths, clips_overlap_on, looped_clip_shorter_than_a
 use crate::sound_settings::tweak_kept;
 use crate::saved_set_aside::{KeptFile, items_held, kept_from_files};
 use crate::set_aside::SetAside;
+use crate::stress_overrides::StressOverrides;
 use crate::syllable_splits::SyllableSplits;
 use crate::word_stresses::WordStresses;
 use crate::{
@@ -119,8 +120,8 @@ struct ProjectFile {
     lens: Option<LensId>,
     #[serde(default, deserialize_with = "crate::lenient_read::read_or_default", skip_serializing_if = "WordStresses::is_empty")]
     word_stresses: WordStresses,
-    #[serde(default, deserialize_with = "crate::lenient_read::read_or_default", skip_serializing_if = "WordStresses::is_empty")]
-    stress_overrides: WordStresses,
+    #[serde(default, deserialize_with = "crate::lenient_read::read_or_default", skip_serializing_if = "StressOverrides::is_empty")]
+    stress_overrides: StressOverrides,
     #[serde(default, deserialize_with = "crate::lenient_read::read_or_default", skip_serializing_if = "SyllableSplits::is_empty")]
     syllable_splits: SyllableSplits,
     #[serde(default = "master_at_rest", skip_serializing_if = "master_is_at_rest")]

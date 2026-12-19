@@ -19,7 +19,7 @@ use crate::layout::{Arrangement, Layout, PaneWidths, TrackHeads};
 use crate::mix::set_reporting_change;
 use crate::toolbar::ToolbarItem;
 use crate::beatboxed::relanding;
-use crate::{BeatboxedPass, Bus, BusId, LandedBeatbox, LensId, MOST_KEPT_WORD_STRESSES, Output, StressOverride, Strip, SyllableSplit, MOST_SPLIT_WORDS, StripKey, StripSetting, TaughtSounds};
+use crate::{BeatboxedPass, Bus, BusId, LandedBeatbox, LensId, MOST_STRESS_OVERRIDES, Output, StressOverride, Strip, SyllableSplit, MOST_SPLIT_WORDS, StripKey, StripSetting, TaughtSounds};
 use crate::recorded::{PassCommands, PassJoined, pass_commands, placed_as_played, snapped};
 use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
@@ -1920,7 +1920,7 @@ impl Session {
 
     pub fn set_stress_override(&mut self, marked: StressOverride) -> Result<bool, String> {
         if !self.project.has_room_for_stress_override(&marked) {
-            return Err(format!("At most {MOST_KEPT_WORD_STRESSES} words can be marked: clear some first"));
+            return Err(format!("At most {MOST_STRESS_OVERRIDES} words can be marked: clear some first"));
         }
         Ok(self.set_outside_undo(|project| project.set_stress_override(marked)))
     }

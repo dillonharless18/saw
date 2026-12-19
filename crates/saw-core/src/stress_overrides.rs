@@ -1,14 +1,20 @@
-use std::collections::BTreeMap;
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::Project;
 use crate::mix::set_reporting_change;
-use crate::word_stresses::{LONGEST_STRESSED_WORD, MOST_STRESSED_SYLLABLES, are_stress_digits, is_keepable_word, language_checked};
+use crate::word_stresses::{LONGEST_STRESSED_WORD, MOST_KEPT_WORD_STRESSES, MOST_STRESSED_SYLLABLES, are_stress_digits, is_keepable_word, is_language, is_stressable, language_checked};
+use crate::words_by_language::{ByLanguage, holds_word, readable_by, with_word, words_count};
+
+pub const MOST_STRESS_OVERRIDES: usize = MOST_KEPT_WORD_STRESSES;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct StressOverrides(ByLanguage);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StressOverride {
-    pub(crate) language: String,
-    pub(crate) word: String,
-    pub(crate) digits: Option<String>,
+    language: String,
+    word: String,
+    digits: Option<String>,
 }
 
 impl StressOverride {
@@ -24,9 +30,29 @@ impl StressOverride {
     }
 }
 
+impl StressOverrides {
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    fn has_room_for(&self, marked: &StressOverride) -> bool {
+        holds_word(&self.0, &marked.language, &marked.word) || marked.digits.is_none() || words_count(&self.0) < MOST_STRESS_OVERRIDES
+    }
+
+    fn overridden(&self, marked: StressOverride) -> StressOverrides {
+        StressOverrides(with_word(&self.0, &marked.language, &marked.word, marked.digits.as_deref()))
+    }
+}
+
+impl<'de> Deserialize<'de> for StressOverrides {
+    fn deserialize<D: Deserializer<'de>>(kept: D) -> Result<StressOverrides, D::Error> {
+        Ok(StressOverrides(readable_by(Deserialize::deserialize(kept)?, is_language, is_stressable)))
+    }
+}
+
 impl Project {
-    pub fn stress_overrides(&self) -> &BTreeMap<String, BTreeMap<String, String>> {
-        self.stress_overrides.by_language()
+    pub fn stress_overrides(&self) -> &ByLanguage {
+        &self.stress_overrides.0
     }
 
     pub fn has_room_for_stress_override(&self, marked: &StressOverride) -> bool {

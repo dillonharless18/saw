@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use crate::common;
 
 use common::{new_session, saved_json};
-use saw_core::{MOST_KEPT_WORD_STRESSES, Project, Session, StressOverride};
+use saw_core::{MOST_STRESS_OVERRIDES, Project, Session, StressOverride};
 use serde_json::json;
 
 type ByLanguage = BTreeMap<String, BTreeMap<String, String>>;
@@ -115,7 +115,7 @@ fn an_unreadable_override_is_dropped_when_the_file_opens_and_the_rest_are_kept()
 #[test]
 fn a_new_word_past_the_most_kept_is_refused_but_a_kept_one_can_still_change_or_go() {
     let mut s = new_session();
-    for at in 0..MOST_KEPT_WORD_STRESSES {
+    for at in 0..MOST_STRESS_OVERRIDES {
         s.set_stress_override(marked("en", &format!("w{at}"), "1")).unwrap();
     }
 

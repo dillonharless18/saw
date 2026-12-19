@@ -16,6 +16,7 @@ use crate::plugin_tracks::offline_helper_start;
 use crate::{AppState, session_taken_now};
 
 const WHOLE_SONG: u32 = 0;
+const MOST_MINUTES_CHECKED_AT_ONCE: u64 = 20;
 const NOTHING_HEARD: &str = "Every track is silent or muted, so there is no mix to check.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,7 +50,13 @@ fn bars_checked(project: &Project, asked: BarsAsked) -> Result<BarsChecked, Stri
     let clock = project.clock(RENDER_SAMPLE_RATE);
     let frame_of_bar_start = |bar: u32| clock.frame_at(u64::from(bar - 1) * ticks_a_bar);
     let whole_song = first == 1 && last == bars_in_the_song;
-    Ok(BarsChecked { first, last, whole_song, frames: frame_of_bar_start(first)..frame_of_bar_start(last + 1) })
+    let frames = frame_of_bar_start(first)..frame_of_bar_start(last + 1);
+    if frames.end - frames.start > MOST_MINUTES_CHECKED_AT_ONCE * 60 * u64::from(RENDER_SAMPLE_RATE) {
+        return Err(format!(
+            "Bars {first} to {last} last longer than the {MOST_MINUTES_CHECKED_AT_ONCE} minutes SAW checks at once. Check fewer bars at a time, with start_bar and end_bar."
+        ));
+    }
+    Ok(BarsChecked { first, last, whole_song, frames })
 }
 
 struct PastTheBars;
@@ -248,6 +255,16 @@ mod tests {
         assert!(bars_checked(&project, BarsAsked { first: 5, last: 6 }).unwrap_err().contains("past its end"));
         assert!(bars_checked(&project, BarsAsked { first: 3, last: 2 }).is_err());
         assert!(bars_checked(&project, BarsAsked { first: 0, last: 2 }).is_err());
+    }
+
+    #[test]
+    fn bars_lasting_longer_than_a_check_takes_at_once_are_refused_and_fewer_of_them_are_checked() {
+        let mut project = Project::new(20.0, TimeSignature::new(32, 2));
+        project.apply(Command::SetLength { bars: 999 }).expect("the longest song a file may hold");
+        let refused = bars_checked(&project, WHOLE).unwrap_err();
+        assert_eq!(refused, "Bars 1 to 999 last longer than the 20 minutes SAW checks at once. Check fewer bars at a time, with start_bar and end_bar.");
+        assert!(bars_checked(&project, BarsAsked { first: 990, last: 999 }).is_err());
+        assert!(bars_checked(&project, BarsAsked { first: 990, last: 995 }).is_ok());
     }
 
     #[test]

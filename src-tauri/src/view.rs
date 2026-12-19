@@ -211,7 +211,7 @@ impl PickRowView {
 
 impl SetAsideView {
     pub(crate) fn of(kept_now: &KeptNow) -> Self {
-        let KeptNow { kept, can_bring_back } = kept_now;
+        let kept = kept_now.kept;
         let proposal = kept_now.card();
         SetAsideView {
             id: proposal.id,
@@ -219,7 +219,7 @@ impl SetAsideView {
             picked_for_all: proposal.picked_for_every_track(),
             variations: proposal.variations.iter().map(VariationView::of).collect(),
             tracks: rows_of(proposal),
-            cant_bring_back: can_bring_back.as_ref().err().map(BringBackError::shown),
+            cant_bring_back: kept_now.as_it_would_come_back.as_ref().err().map(BringBackError::shown),
         }
     }
 }

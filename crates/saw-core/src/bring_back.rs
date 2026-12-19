@@ -214,7 +214,7 @@ pub(crate) fn listed(kept: &[KeptNow], ticks_per_bar: u64, now: SystemTime) -> S
 }
 
 fn kept_in_words(kept_now: &KeptNow, ticks_per_bar: u64, now: SystemTime) -> String {
-    let KeptNow { kept, can_bring_back } = kept_now;
+    let kept = kept_now.kept;
     let proposal = kept_now.card();
     let parts: Vec<&Part> = proposal.all_parts().collect();
     let labels: Vec<String> = proposal.variations.iter().filter(|v| v.label != PLAIN).map(|v| quoted_name(&v.label)).collect();
@@ -223,7 +223,7 @@ fn kept_in_words(kept_now: &KeptNow, ticks_per_bar: u64, now: SystemTime) -> Str
     let bars = bar_spans_in_words(parts.iter().map(|part| bars_of(part, ticks_per_bar)).collect());
     let why = kept.why.in_words();
     let ago = ago_in_words(kept.set_aside_at, now);
-    let whether = whether_in_words(can_bring_back);
+    let whether = whether_in_words(&kept_now.can_bring_back());
     let shown = proposal.picked_in_words();
     let from = proposal.by.app_in_words().map_or_else(String::new, |app| format!("from {app}, "));
     format!("{}: {from}{variations}{tracks}, {bars}; the card shows {shown}; {why} {ago}; {whether}", proposal.id)

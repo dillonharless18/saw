@@ -343,7 +343,7 @@ fn a_write_among_many_clips_past_the_end_is_heard_and_kept_aside_without_stallin
     let while_open = started.elapsed();
     assert!(s.reject());
     let started = std::time::Instant::now();
-    let kept: Vec<(u32, bool)> = s.set_aside_now().iter().map(|now| (now.kept.proposal.id, now.can_bring_back.is_ok())).collect();
+    let kept: Vec<(u32, bool)> = s.set_aside_now().iter().map(|now| (now.kept.proposal.id, now.can_bring_back().is_ok())).collect();
     let heard_after = s.audible();
     let once_aside = started.elapsed();
 
@@ -390,7 +390,7 @@ fn among_half_a_million_clips_ten_set_aside_proposals_are_answered_for_again_at_
     let kept = asked.set_aside_to_save(SystemTime::now());
     let mut s = Session::new(grown_past_the_end_by_one_tick_clips(asked.project().clone(), track, 500_000));
     s.keep_set_aside(kept, []);
-    let first: Vec<bool> = s.set_aside_now().iter().map(|now| now.kept.proposal.variations.len() == 3 && now.can_bring_back.is_ok()).collect();
+    let first: Vec<bool> = s.set_aside_now().iter().map(|now| now.kept.proposal.variations.len() == 3 && now.can_bring_back().is_ok()).collect();
 
     let started = std::time::Instant::now();
     an_edit_that_changes_nothing(&mut s);

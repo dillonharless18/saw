@@ -49,30 +49,32 @@ impl SetAside {
 #[derive(Debug, Clone, PartialEq)]
 pub struct KeptNow<'a> {
     pub kept: &'a SetAside,
-    pub can_bring_back: Result<(), BringBackError>,
+    pub as_it_would_come_back: Result<Proposal, BringBackError>,
 }
 
 impl KeptNow<'_> {
     pub fn card(&self) -> &Proposal {
-        &self.kept.proposal
+        self.as_it_would_come_back.as_ref().unwrap_or(&self.kept.proposal)
+    }
+
+    pub fn can_bring_back(&self) -> Result<(), BringBackError> {
+        self.as_it_would_come_back.as_ref().map(drop).map_err(Clone::clone)
     }
 }
 
-type Answers = Vec<Result<(), BringBackError>>;
-
 #[derive(Debug)]
-pub(crate) struct KeptAnswers<At> {
-    answered: RefCell<Option<(At, Answers)>>,
+pub(crate) struct KeptAnswers<At, Answer> {
+    answered: RefCell<Option<(At, Vec<Answer>)>>,
 }
 
-impl<At> Default for KeptAnswers<At> {
+impl<At, Answer> Default for KeptAnswers<At, Answer> {
     fn default() -> Self {
         Self { answered: RefCell::new(None) }
     }
 }
 
-impl<At: PartialEq> KeptAnswers<At> {
-    pub(crate) fn asked_at(&self, at: At, work_out: impl FnOnce() -> Answers) -> Answers {
+impl<At: PartialEq, Answer: Clone> KeptAnswers<At, Answer> {
+    pub(crate) fn asked_at(&self, at: At, work_out: impl FnOnce() -> Vec<Answer>) -> Vec<Answer> {
         if let Some(answers) = answers_still_holding(self.answered.borrow().as_ref(), &at) {
             return answers;
         }
@@ -82,7 +84,7 @@ impl<At: PartialEq> KeptAnswers<At> {
     }
 }
 
-fn answers_still_holding<At: PartialEq>(answered: Option<&(At, Answers)>, at: &At) -> Option<Answers> {
+fn answers_still_holding<At: PartialEq, Answer: Clone>(answered: Option<&(At, Vec<Answer>)>, at: &At) -> Option<Vec<Answer>> {
     answered.filter(|(answered_at, _)| answered_at == at).map(|(_, answers)| answers.clone())
 }
 
@@ -151,7 +153,7 @@ mod tests {
 
     #[test]
     fn answers_asked_at_the_same_point_are_given_back_without_working_them_out_again() {
-        let kept = KeptAnswers::default();
+        let kept: KeptAnswers<u32, Result<(), BringBackError>> = KeptAnswers::default();
         kept.asked_at(1, || vec![Ok(())]);
 
         let again = kept.asked_at(1, || unreachable!("worked out again"));
@@ -161,7 +163,7 @@ mod tests {
 
     #[test]
     fn answers_asked_at_another_point_are_worked_out_again_and_kept_for_it() {
-        let kept = KeptAnswers::default();
+        let kept: KeptAnswers<u32, Result<(), BringBackError>> = KeptAnswers::default();
         kept.asked_at(1, || vec![Ok(())]);
 
         let moved = kept.asked_at(2, || vec![Err(BringBackError::WouldChangeNothing)]);

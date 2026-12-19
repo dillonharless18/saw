@@ -304,7 +304,7 @@ fn a_kept_part_taking_notes_with_none_paired_would_change_nothing_and_is_listed_
     let mut opened = Session::new(s.project().clone());
     opened.keep_set_aside(kept, []);
 
-    let listed: Vec<(u32, Result<(), BringBackError>)> = opened.set_aside_now().into_iter().map(|now| (now.kept.proposal.id, now.can_bring_back)).collect();
+    let listed: Vec<(u32, Result<(), BringBackError>)> = opened.set_aside_now().into_iter().map(|now| (now.kept.proposal.id, now.can_bring_back())).collect();
     let refusal = refusal_and_nothing_changed(&mut opened, id);
 
     assert_eq!(listed, [(id, Err(BringBackError::WouldChangeNothing))]);
@@ -736,7 +736,7 @@ fn the_list_gives_each_kept_proposal_newest_first_with_its_variations_tracks_bar
 }
 
 fn whether_each_can_come_back(s: &Session) -> Vec<(u32, Result<(), BringBackError>)> {
-    s.set_aside_now().iter().map(|now| (now.kept.proposal.id, now.can_bring_back.clone())).collect()
+    s.set_aside_now().iter().map(|now| (now.kept.proposal.id, now.can_bring_back())).collect()
 }
 
 #[test]
@@ -883,4 +883,38 @@ fn a_brought_back_write_joined_by_a_copy_takes_only_the_bars_written_and_copied_
     assert_eq!(bars_2_and_3(&s), kept_between);
     assert!(summary(s.project()).contains(&(C4, 0, QUARTER, 100)));
     assert!(summary(s.project()).contains(&(E4, 3 * BAR, QUARTER, 90)));
+}
+
+fn the_card_listed(s: &Session) -> String {
+    let listed = s.set_aside_in_words(std::time::SystemTime::now());
+    let shows = listed.split("the card shows ").nth(1).expect("one kept proposal is listed");
+    shows.split("; ").next().unwrap().to_string()
+}
+
+#[test]
+fn a_kept_proposals_card_counts_a_note_added_by_hand_since_as_bring_back_would() {
+    let Fixture { mut s, synth, .. } = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4_beside_empty_keys();
+    let id = written_and_rejected(&mut s, NotesWrite::new("Synth", 3, 3, BAR_3_REWRITE)).id;
+    let before_the_edit = the_card_listed(&s);
+    s.edit(vec![add_sixteenth(synth, G4, BAR_3 + 3 * QUARTER)]).unwrap();
+
+    let listed = the_card_listed(&s);
+    let row = s.set_aside_now()[0].card().picked_in_words();
+    s.bring_back(id).unwrap();
+    let opened = s.proposal().unwrap().picked_in_words();
+
+    assert_ne!(listed, before_the_edit);
+    assert_eq!((listed.as_str(), row.as_str()), (opened.as_str(), opened.as_str()));
+}
+
+#[test]
+fn a_kept_proposal_that_cannot_come_back_lists_the_card_it_was_set_aside_with() {
+    let Fixture { mut s, keys, .. } = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4_beside_empty_keys();
+    let kept = written_and_rejected(&mut s, NotesWrite::new("Keys", 3, 3, "3.1.000 C4 1/4 v100"));
+    s.edit(vec![Command::RemoveTrack { track: keys }]).unwrap();
+
+    let now = &s.set_aside_now()[0];
+
+    assert_eq!(now.card(), &kept);
+    assert_eq!(the_card_listed(&s), kept.picked_in_words());
 }

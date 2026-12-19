@@ -515,6 +515,24 @@ fn a_kept_part_brought_back_counts_on_its_card_every_note_its_accept_takes_away_
 }
 
 #[test]
+fn a_kept_parts_row_and_claudes_list_count_what_bringing_it_back_would_change_not_what_its_file_says() {
+    let project = Project::demo();
+    let before = project.timeline_notes().len();
+    let part = kept_bars_part_of(&project, 3, (0, project.length_ticks()));
+    let mut session = Session::new(project);
+    session.keep_set_aside(chat_keeping(part).unwrap().set_aside, []);
+
+    let row = session.set_aside_now()[0].card().picked_in_words();
+    let listed = session.set_aside_in_words(SystemTime::UNIX_EPOCH);
+    session.bring_back(1).unwrap();
+    let opened = session.proposal().unwrap().picked_in_words();
+
+    assert_eq!(row, format!("\"Synth\": {before} note(s) ({} removed, 1 harder)", before - 1));
+    assert_eq!(row, opened);
+    assert!(listed.contains(&format!("the card shows {opened};")), "{listed}");
+}
+
+#[test]
 fn a_kept_part_taking_bars_past_its_own_end_is_damage_on_open() {
     let project = Project::demo();
     let part = kept_bars_part_of(&project, 3, (0, project.length_ticks() + BAR));

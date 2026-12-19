@@ -2098,6 +2098,25 @@ mod tests {
     }
 
     #[test]
+    fn a_set_aside_proposals_rows_count_a_note_added_by_hand_since_as_the_card_brought_back_does() {
+        let mut session = demo_session();
+        let first_track = session.project().tracks()[0].clone();
+        let id = session.write_notes(NotesWrite::new(&first_track.name, 2, 2, "2.1.000 C4 1/4 v100")).unwrap().id;
+        session.reject();
+        let bar_2 = session.project().time_signature().ticks_per_bar();
+        let added = Command::AddNote { track: first_track.id, pitch: 90, start_tick: bar_2 + 7, duration_ticks: 30, velocity: 100, lyric: Lyric::NONE };
+        let before_the_edit = page_json(ProjectView::of(&session))["setAside"][0]["tracks"].clone();
+        session.edit(vec![added]).unwrap();
+
+        let rows = page_json(ProjectView::of(&session))["setAside"][0]["tracks"].clone();
+        session.bring_back(id).unwrap();
+        let opened = page_json(ProjectView::of(&session))["proposal"]["tracks"].clone();
+
+        assert_ne!(rows, before_the_edit);
+        assert_eq!(rows, opened);
+    }
+
+    #[test]
     fn a_set_aside_transform_whose_notes_were_all_deleted_is_shown_as_able_to_come_back() {
         let mut session = demo_session();
         let first_track = session.project().tracks()[0].clone();

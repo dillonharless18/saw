@@ -1660,7 +1660,7 @@ pub struct Session {
     proposal: Option<Proposal>,
     refused_accept: Option<RefusedAccept>,
     set_aside: Vec<SetAside>,
-    bring_back_answers: KeptAnswers<AskedAt>,
+    bring_back_answers: KeptAnswers<AskedAt, Result<Proposal, BringBackError>>,
     joining: Option<u32>,
     lasts: HashMap<Proposer, LastProposal>,
     app_changes: Vec<AppChange>,
@@ -2021,15 +2021,20 @@ impl Session {
     pub fn set_aside_now(&self) -> Vec<KeptNow<'_>> {
         self.set_aside
             .iter()
-            .zip(self.whether_each_can_come_back())
-            .map(|(kept, can_bring_back)| KeptNow { kept, can_bring_back })
+            .zip(self.each_as_it_would_come_back())
+            .map(|(kept, as_it_would_come_back)| KeptNow { kept, as_it_would_come_back })
             .collect()
     }
 
-    fn whether_each_can_come_back(&self) -> Vec<Result<(), BringBackError>> {
+    fn each_as_it_would_come_back(&self) -> Vec<Result<Proposal, BringBackError>> {
         self.bring_back_answers.asked_at(self.asked_at(), || {
-            self.set_aside.iter().map(|kept| self.rebuilt(&kept.proposal).map(drop)).collect()
+            self.set_aside.iter().map(|kept| self.rebuilt_whole(&kept.proposal)).collect()
         })
+    }
+
+    fn rebuilt_whole(&self, kept: &Proposal) -> Result<Proposal, BringBackError> {
+        let variations = self.rebuilt(kept)?;
+        Ok(Proposal { variations, ..kept.clone() })
     }
 
     fn asked_at(&self) -> AskedAt {

@@ -205,13 +205,16 @@ pub fn open_with_what_was_left_behind(folder: &Path) -> Result<OpenedFile, Stora
 }
 
 fn read_whole(folder: &Path, file_name: &str, limit: &FileLimit) -> std::io::Result<Vec<u8>> {
-    let path = folder.join(file_name);
-    let found = ordinary_file_at(&path, limit.called)?;
-    let path = inside(folder, &path, limit.called)?;
+    let (found, path) = ordinary_file_inside(folder, &folder.join(file_name), limit.called)?;
     check_held(found.len(), limit)?;
     let bytes = read_enough_to_tell_it_is_too_large(&path, limit.largest_bytes)?;
     check_held(bytes.len() as u64, limit)?;
     Ok(bytes)
+}
+
+fn ordinary_file_inside(folder: &Path, path: &Path, called: &str) -> std::io::Result<(fs::Metadata, PathBuf)> {
+    let found = ordinary_file_at(path, called)?;
+    Ok((found, inside(folder, path, called)?))
 }
 
 fn ordinary_file_at(path: &Path, called: &str) -> std::io::Result<fs::Metadata> {
@@ -276,8 +279,7 @@ pub struct AudioFileFound {
 
 pub fn audio_file_to_read(folder: &Path, file: &str) -> std::io::Result<AudioFileFound> {
     let named = audio_file_in(folder, file);
-    let found = ordinary_file_at(&named, AUDIO_FILE_CALLED)?;
-    let path = inside(folder, &named, AUDIO_FILE_CALLED)?;
+    let (found, path) = ordinary_file_inside(folder, &named, AUDIO_FILE_CALLED)?;
     Ok(AudioFileFound { identity: identity_of(&found, &path), path })
 }
 
@@ -358,7 +360,7 @@ const SAFETY_COPY_FOLDER_CALLED: &str = "safety copy folder";
 fn safety_copy_folder_inside(place: &Path) -> std::io::Result<PathBuf> {
     let folder = safety_copy_folder(place);
     if fs::symlink_metadata(&folder).is_ok() {
-        inside(place, &folder, SAFETY_COPY_FOLDER_CALLED).map_err(|e| std::io::Error::other(format!("the {SAFETY_COPY_FOLDER_CALLED} is not inside the song: {e}")))?;
+        inside(place, &folder, SAFETY_COPY_FOLDER_CALLED).map_err(|e| std::io::Error::other(e.to_string()))?;
     }
     Ok(folder)
 }
@@ -451,7 +453,7 @@ fn copied_as_a_backup(folder: &Path, backups: &Path, name: &str) -> std::io::Res
     fs::create_dir(&unfinished)?;
     let copied = [PROJECT_FILE, CHAT_FILE]
         .into_iter()
-        .filter(|file| is_an_ordinary_file_inside(folder, file))
+        .filter(|file| ordinary_file_inside(folder, &folder.join(file), BACKED_UP_FILE_CALLED).is_ok())
         .try_for_each(|file| {
             fs::copy(folder.join(file), unfinished.join(file))?;
             File::open(unfinished.join(file))?.sync_all()
@@ -463,10 +465,7 @@ fn copied_as_a_backup(folder: &Path, backups: &Path, name: &str) -> std::io::Res
     copied
 }
 
-fn is_an_ordinary_file_inside(folder: &Path, file: &str) -> bool {
-    let path = folder.join(file);
-    ordinary_file_at(&path, file).is_ok() && inside(folder, &path, file).is_ok()
-}
+const BACKED_UP_FILE_CALLED: &str = "file to back up";
 
 fn names_in(folder: &Path) -> Vec<String> {
     let Ok(inside) = fs::read_dir(folder) else {

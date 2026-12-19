@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use saw_core::{MOST_KEPT_WORD_STRESSES, Project, Session, TimeSignature};
+use saw_core::{LONGEST_STRESSED_WORD, MOST_KEPT_WORD_STRESSES, MOST_STRESSED_SYLLABLES, Project, Session, TimeSignature};
 use saw_engine::{AudioPool, AudioProcessor};
 
 use crate::learned_stresses::{learned_file_in, word_stresses_keep, word_stresses_kept};
@@ -121,8 +121,9 @@ fn a_songs_answers_stay_in_the_song_when_the_list_is_too_full_to_take_them_all()
 fn a_songs_answers_stay_in_the_song_when_moving_them_would_make_the_list_larger_than_saw_reads() {
     let (state, _processor) = state_keeping_in(&scratch_file("too-many-bytes"), a_new_project());
     word_stresses_keep(&state, "en", stresses(&[("gonna", "10")])).unwrap();
-    let longest_letters = |n: u32| "\u{20000}".repeat(47) + &char::from_u32(0x20000 + n).unwrap().to_string();
-    let heavy: serde_json::Map<String, serde_json::Value> = (0..MOST_KEPT_WORD_STRESSES as u32 - 1).map(|n| (longest_letters(n), "1111111111111111".into())).collect();
+    let longest_letters = |n: u32| "\u{20000}".repeat(LONGEST_STRESSED_WORD - 1) + &char::from_u32(0x20000 + n).unwrap().to_string();
+    let heavy: serde_json::Map<String, serde_json::Value> =
+        (0..MOST_KEPT_WORD_STRESSES as u32 - 1).map(|n| (longest_letters(n), "1".repeat(MOST_STRESSED_SYLLABLES).into())).collect();
 
     opened(&state, a_song_from_ticket_10_with(serde_json::json!({ "en": heavy })));
 

@@ -59,7 +59,7 @@ impl LearnedStresses {
         if changed == now {
             return Ok(now);
         }
-        let Some(text) = text_read_back_whole(&changed) else {
+        let Some(text) = text_within_what_saw_reads(&changed) else {
             return Ok(now);
         };
         text_written(file, &text).map_err(|error| format!("SAW could not keep the word stresses Claude gave: {error}"))?;
@@ -67,7 +67,7 @@ impl LearnedStresses {
     }
 }
 
-fn text_read_back_whole(learned: &WordStresses) -> Option<String> {
+fn text_within_what_saw_reads(learned: &WordStresses) -> Option<String> {
     Some(learned_text(learned)).filter(|text| text.len() as u64 <= MOST_BYTES)
 }
 

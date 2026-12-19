@@ -54,7 +54,7 @@ interface Assigned {
   takesThisSlot: boolean;
 }
 
-const isNearer = (one: Assigned, other: Assigned) => one.cost < other.cost || (one.cost === other.cost && one.slotsSum > other.slotsSum);
+const isNearerOrHigher = (one: Assigned, other: Assigned) => one.cost < other.cost || (one.cost === other.cost && one.slotsSum > other.slotsSum);
 
 export function nearestSlots(slots: readonly Slot[], free: readonly number[], group: readonly NoteView[]): number[] {
   const done: Assigned = { cost: 0, slotsSum: 0, takesThisSlot: false };
@@ -64,7 +64,7 @@ export function nearestSlots(slots: readonly Slot[], free: readonly number[], gr
       const rest = best[at + 1][tone + 1] as Assigned;
       const taking = { cost: distance(slots[free[at]], group[tone].pitch) + rest.cost, slotsSum: free[at] + rest.slotsSum, takesThisSlot: true };
       const skipping = best[at + 1][tone];
-      best[at][tone] = skipping && isNearer(skipping, taking) ? { ...skipping, takesThisSlot: false } : taking;
+      best[at][tone] = skipping && isNearerOrHigher(skipping, taking) ? { ...skipping, takesThisSlot: false } : taking;
     }
   }
   if (!best[0][0]) return [];

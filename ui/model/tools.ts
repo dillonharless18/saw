@@ -1831,8 +1831,9 @@ export function checkMixTool(bridge: Pick<Bridge, "checkMix">): Tool {
         "bass and kick around 63 Hz), the mix too loud or too quiet for the target (more than 1 LU off, integrated loudness in " +
         "LUFS as ITU BS.1770 and EBU R 128 measure it), and its true peak over a -1 dBTP ceiling. The result gives each finding " +
         "with its numbers and where it starts, then the mix's and each track's numbers: integrated and loudest 3-second " +
-        "loudness, true peak, crest factor, and the band a track is strongest in. Muted tracks are left out; tracks are " +
-        "summed to mono, so panning is not taken into account. It renders the song up to the last bar asked, which can take " +
+        "loudness, true peak, crest factor, and the band a track is strongest in. Muted tracks are left out; masking is " +
+        "measured in mono; a finding says when panning keeps the pair apart. When it does, give the clash, then the note, and suggest " +
+        "EQ or the arrangement if the song must work in mono. It renders the song up to the last bar asked, which can take " +
         "a while for a long song with many tracks; it plays nothing and playback goes on. It changes nothing in the project. " +
         "Explain the findings in plain words with the numbers; name the method behind one only when the user asks why. " +
         "Suggest a fix in words (a track's level, pan or an EQ); change a track only when the user asks you to. Never " +

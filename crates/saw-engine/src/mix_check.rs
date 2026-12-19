@@ -1,5 +1,6 @@
 use crate::bands::{BandLevels, OCTAVE_BANDS_HZ, WINDOW_SECONDS, band_edges_hz};
 use crate::loudness::{Loudness, SECONDS_A_BLOCK, SECONDS_SHORT_TERM};
+use crate::sides::{Placed, apart, averaged, on_a_side};
 
 const HEARD_ABOVE_DB: f64 = -50.0;
 const STRONG_WITHIN_DB: f64 = 6.0;
@@ -69,9 +70,23 @@ pub struct MixMeasured {
     pub tracks: Vec<TrackMeasured>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InStereo {
+    Together,
+    Apart { left: String, right: String },
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Finding {
-    Masking { band_hz: f64, tracks: [String; 2], levels_db: [f64; 2], windows_together: usize, windows_both_heard: usize, first_window: usize },
+    Masking {
+        band_hz: f64,
+        tracks: [String; 2],
+        levels_db: [f64; 2],
+        windows_together: usize,
+        windows_both_heard: usize,
+        first_window: usize,
+        in_stereo: InStereo,
+    },
     TooLoud { integrated_lufs: f64, target: Target },
     TooQuiet { integrated_lufs: f64, target: Target },
     OverTheCeiling { true_peak_dbtp: f64 },
@@ -90,6 +105,16 @@ fn mean(levels: &[f64]) -> f64 {
     levels.iter().sum::<f64>() / levels.len() as f64
 }
 
+fn placed_in(track: &TrackMeasured, band: usize, windows: &[usize]) -> Placed {
+    on_a_side(averaged(windows.iter().map(|&at| track.bands.sides[at][band])))
+}
+
+fn in_stereo(one: &TrackMeasured, other: &TrackMeasured, band: usize, windows: &[usize]) -> InStereo {
+    let (one_placed, other_placed) = (placed_in(one, band, windows), placed_in(other, band, windows));
+    let (left, right) = if one_placed == Placed::Left { (one, other) } else { (other, one) };
+    if apart(one_placed, other_placed) { InStereo::Apart { left: left.name.clone(), right: right.name.clone() } } else { InStereo::Together }
+}
+
 fn masking_between(one: &TrackMeasured, other: &TrackMeasured) -> Vec<Finding> {
     let windows: Vec<_> = one.bands.windows.iter().zip(&other.bands.windows).collect();
     let windows_both_heard = windows.iter().filter(|(a, b)| heard(a) && heard(b)).count();
@@ -106,6 +131,7 @@ fn masking_between(one: &TrackMeasured, other: &TrackMeasured) -> Vec<Finding> {
                 windows_together: together.len(),
                 windows_both_heard,
                 first_window,
+                in_stereo: in_stereo(one, other, band, &together.iter().map(|t| t.0).collect::<Vec<_>>()),
             })
         })
         .collect()
@@ -141,14 +167,23 @@ fn one_place(value: f64) -> String {
     format!("{value:.1}").replace('-', "−")
 }
 
+fn in_stereo_words(in_stereo: &InStereo) -> String {
+    match in_stereo {
+        InStereo::Together => String::new(),
+        InStereo::Apart { left, right } => {
+            format!(" In stereo, panning keeps them apart: “{left}” sits left and “{right}” right in this band, so the clash is heard mostly in mono.")
+        }
+    }
+}
+
 pub fn finding_words(finding: &Finding, where_window: impl Fn(usize) -> String) -> String {
     match finding {
-        Finding::Masking { band_hz, tracks: [one, other], levels_db: [one_level, other_level], windows_together, windows_both_heard, first_window } => {
+        Finding::Masking { band_hz, tracks: [one, other], levels_db: [one_level, other_level], windows_together, windows_both_heard, first_window, in_stereo } => {
             let (low, high) = band_edges_hz(*band_hz);
             let (louder, quieter) = if one_level >= other_level { (one, other) } else { (other, one) };
             format!(
                 "Masking around {} ({}–{}): this band is among the loudest of both “{one}” ({} dB in the band) and “{other}” ({} dB), \
-                 at once for {} s of the {} s both are heard, from {}; “{quieter}” is {} dB under “{louder}” there.",
+                 at once for {} s of the {} s both are heard, from {}; “{quieter}” is {} dB under “{louder}” there.{}",
                 hz_words(*band_hz),
                 hz_words(low),
                 hz_words(high),
@@ -158,6 +193,7 @@ pub fn finding_words(finding: &Finding, where_window: impl Fn(usize) -> String) 
                 one_place(*windows_both_heard as f64 * WINDOW_SECONDS),
                 where_window(*first_window),
                 one_place((one_level - other_level).abs()),
+                in_stereo_words(in_stereo),
             )
         }
         Finding::TooLoud { integrated_lufs, target } => {
@@ -248,6 +284,7 @@ mod tests {
 
     use super::*;
     use crate::Stereo;
+    use crate::pan::{Pan, PanLaw};
 
     const RATE: u32 = 48_000;
 
@@ -255,6 +292,31 @@ mod tests {
         let amplitude = 10f64.powf(dbfs / 20.0);
         (0..(seconds * f64::from(RATE)) as usize).map(|n| Stereo::centred((amplitude * (2.0 * PI * hz * n as f64 / f64::from(RATE)).sin()) as f32)).collect()
     }
+
+    fn panned(law: PanLaw, towards_the_right: f32, frames: Vec<Stereo>) -> Vec<Stereo> {
+        let gains = law.gains(Pan::new(towards_the_right));
+        frames.into_iter().map(|frame| Stereo { left: frame.left * gains.left, right: frame.right * gains.right }).collect()
+    }
+
+    fn in_stereo_of_bass_and_kick(law: PanLaw, bass_pan: f32, kick_pan: f32) -> Vec<InStereo> {
+        let bass = panned(law, bass_pan, sine(55.0, -20.0, 4.0));
+        let kick = panned(law, kick_pan, sine(65.0, -20.0, 4.0));
+        findings(&measured(&[("Bass", bass), ("Kick", kick)]), Target::Streaming)
+            .into_iter()
+            .filter_map(|finding| match finding {
+                Finding::Masking { in_stereo, .. } => Some(in_stereo),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn apart(left: &str, right: &str) -> Vec<InStereo> {
+        vec![InStereo::Apart { left: left.to_string(), right: right.to_string() }]
+    }
+
+    const HARD_LEFT: f32 = -1.0;
+    const HARD_RIGHT: f32 = 1.0;
+    const CENTRE: f32 = 0.0;
 
     fn track(name: &str, frames: &[Stereo]) -> TrackMeasured {
         TrackMeasured { name: name.to_string(), loudness: Loudness::of(frames, RATE), bands: BandLevels::of(frames, RATE) }
@@ -280,6 +342,46 @@ mod tests {
     fn two_tones_in_the_same_band_on_two_tracks_mask_each_other() {
         let found = findings(&measured(&[("Bass", sine(55.0, -20.0, 4.0)), ("Kick", sine(65.0, -20.0, 4.0))]), Target::Streaming);
         assert_eq!(masking(&found), vec![(63.0, ["Bass".to_string(), "Kick".to_string()])]);
+    }
+
+    #[test]
+    fn two_tones_in_one_band_hard_left_and_hard_right_are_one_masking_apart_in_stereo() {
+        assert_eq!(in_stereo_of_bass_and_kick(PanLaw::ConstantPower, HARD_LEFT, HARD_RIGHT), apart("Bass", "Kick"));
+        assert_eq!(in_stereo_of_bass_and_kick(PanLaw::ConstantPower, HARD_RIGHT, HARD_LEFT), apart("Kick", "Bass"));
+    }
+
+    #[test]
+    fn a_pair_that_shares_a_side_is_together() {
+        assert_eq!(in_stereo_of_bass_and_kick(PanLaw::ConstantPower, CENTRE, CENTRE), vec![InStereo::Together]);
+        assert_eq!(in_stereo_of_bass_and_kick(PanLaw::ConstantPower, -0.6, -0.6), vec![InStereo::Together]);
+        assert_eq!(in_stereo_of_bass_and_kick(PanLaw::ConstantPower, CENTRE, HARD_RIGHT), vec![InStereo::Together]);
+    }
+
+    #[test]
+    fn instrument_tracks_are_apart_past_about_40_percent_each_way() {
+        assert_eq!(in_stereo_of_bass_and_kick(PanLaw::ConstantPower, -0.35, 0.35), vec![InStereo::Together]);
+        assert_eq!(in_stereo_of_bass_and_kick(PanLaw::ConstantPower, -0.45, 0.45), apart("Bass", "Kick"));
+    }
+
+    #[test]
+    fn audio_tracks_are_apart_past_about_55_percent_each_way() {
+        assert_eq!(in_stereo_of_bass_and_kick(PanLaw::Balance, -0.5, 0.5), vec![InStereo::Together]);
+        assert_eq!(in_stereo_of_bass_and_kick(PanLaw::Balance, -0.6, 0.6), apart("Bass", "Kick"));
+    }
+
+    #[test]
+    fn a_masking_panning_keeps_apart_says_so_after_the_clash() {
+        let bass = panned(PanLaw::ConstantPower, HARD_LEFT, sine(55.0, -20.0, 4.0));
+        let kick = panned(PanLaw::ConstantPower, HARD_RIGHT, sine(65.0, -20.0, 4.0));
+        let words = mix_check_words(&measured(&[("Bass", bass), ("Kick", kick)]), Target::Streaming, |_| String::new());
+        assert!(
+            words.contains(
+                " there. In stereo, panning keeps them apart: “Bass” sits left and “Kick” right in this band, so the clash is heard mostly in mono."
+            ),
+            "{words}"
+        );
+        let centred = mix_check_words(&measured(&[("Bass", sine(55.0, -20.0, 4.0)), ("Kick", sine(65.0, -20.0, 4.0))]), Target::Streaming, |_| String::new());
+        assert!(!centred.contains("In stereo"), "{centred}");
     }
 
     #[test]

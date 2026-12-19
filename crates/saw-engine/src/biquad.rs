@@ -59,6 +59,32 @@ impl Filtering {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct PairFiltering {
+    biquad: Biquad,
+    was_in: [[f64; 2]; 2],
+    was_out: [[f64; 2]; 2],
+}
+
+impl PairFiltering {
+    pub(crate) fn from_rest(biquad: Biquad) -> PairFiltering {
+        PairFiltering { biquad, was_in: [[0.0; 2]; 2], was_out: [[0.0; 2]; 2] }
+    }
+
+    pub(crate) fn through(&mut self, span: &mut [[f64; 2]]) {
+        let Biquad { b, a } = self.biquad;
+        for pair in span {
+            let x = *pair;
+            let y = std::array::from_fn(|side| {
+                b[0] * x[side] + b[1] * self.was_in[0][side] + b[2] * self.was_in[1][side] - a[0] * self.was_out[0][side] - a[1] * self.was_out[1][side]
+            });
+            self.was_in = [x, self.was_in[0]];
+            self.was_out = [y, self.was_out[0]];
+            *pair = y;
+        }
+    }
+}
+
 pub(crate) fn warped(corner_hz: f64, sample_rate: u32) -> f64 {
     (PI * corner_hz / f64::from(sample_rate)).tan()
 }

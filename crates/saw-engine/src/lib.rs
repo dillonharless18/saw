@@ -54,6 +54,7 @@ mod route;
 mod sample_buffer;
 mod samples;
 mod sends;
+mod sides;
 mod solos;
 mod sources;
 mod stereo;
@@ -100,6 +101,7 @@ mod the_master_strip_runs_effects;
 
 pub use audio_clips::{AudioWindow, audio_files, audio_missing, audio_regions, audio_window, grouped_by_file};
 pub use bands::{BandLevels, frames_a_window};
+pub use sides::Sides;
 pub use beatbox::{Hit, HitSound, hits};
 pub use buses::{Bus, BusId};
 pub use callback::{CallbackSoFar, this_callback_so_far};

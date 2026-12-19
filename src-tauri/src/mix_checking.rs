@@ -196,6 +196,22 @@ mod tests {
         let words = checked(&project, WHOLE);
         assert!(words.contains("Masking around 63 Hz (45 Hz–89 Hz): this band is among the loudest of both “Bass” ("), "{words}");
         assert!(words.contains("and “Kick” ("), "{words}");
+        assert!(!words.contains("In stereo"), "{words}");
+    }
+
+    fn panned(mut project: Project, name: &str, pan: i8) -> Project {
+        let track = project.tracks().iter().find(|track| track.name == name).expect("the track").id;
+        project.apply(Command::SetTrackPan { track, pan }).expect("a pan in range");
+        project
+    }
+
+    #[test]
+    fn two_low_notes_panned_hard_apart_are_still_masking_and_the_finding_says_panning_keeps_them_apart() {
+        let project = with_a_held_note(with_a_held_note(four_bars_at_120_bpm(), "Bass", Sound::SubBass, A1), "Kick", Sound::SubBass, C2);
+        let project = panned(panned(project, "Bass", -100), "Kick", 100);
+        let words = checked(&project, WHOLE);
+        assert_eq!(words.matches("Masking around 63 Hz").count(), 1, "{words}");
+        assert!(words.contains("In stereo, panning keeps them apart: “Bass” sits left and “Kick” right in this band, so the clash is heard mostly in mono."), "{words}");
     }
 
     #[test]

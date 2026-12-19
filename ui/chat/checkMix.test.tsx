@@ -54,4 +54,16 @@ describe("Claude checking the mix", () => {
 
     expect(offeredTool(provider.requests[0], "check_mix")).toMatchObject({ strict: false });
   });
+
+  it("tells Claude masking is measured in mono, that a finding says when panning keeps the pair apart, and what to say then", async () => {
+    const { provider, user } = await renderApp([says("Hi.")]);
+
+    await askClaude(user, "hello", "Hi.");
+
+    const { description } = offeredTool(provider.requests[0], "check_mix");
+    expect(description).toContain("masking is measured in mono; a finding says when panning keeps the pair apart");
+    expect(description).toContain("give the clash, then the note");
+    expect(description).toContain("EQ or the arrangement if the song must work in mono");
+    expect(description).not.toContain("panning is not taken into account");
+  });
 });

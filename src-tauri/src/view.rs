@@ -210,8 +210,9 @@ impl PickRowView {
 }
 
 impl SetAsideView {
-    pub(crate) fn of(KeptNow { kept, can_bring_back }: &KeptNow) -> Self {
-        let proposal = &kept.proposal;
+    pub(crate) fn of(kept_now: &KeptNow) -> Self {
+        let KeptNow { kept, can_bring_back } = kept_now;
+        let proposal = kept_now.card();
         SetAsideView {
             id: proposal.id,
             why: kept.why.into(),

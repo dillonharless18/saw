@@ -213,8 +213,9 @@ pub(crate) fn listed(kept: &[KeptNow], ticks_per_bar: u64, now: SystemTime) -> S
     format!("Set aside, newest first:\n{}", lines.join("\n"))
 }
 
-fn kept_in_words(KeptNow { kept, can_bring_back }: &KeptNow, ticks_per_bar: u64, now: SystemTime) -> String {
-    let proposal = &kept.proposal;
+fn kept_in_words(kept_now: &KeptNow, ticks_per_bar: u64, now: SystemTime) -> String {
+    let KeptNow { kept, can_bring_back } = kept_now;
+    let proposal = kept_now.card();
     let parts: Vec<&Part> = proposal.all_parts().collect();
     let labels: Vec<String> = proposal.variations.iter().filter(|v| v.label != PLAIN).map(|v| quoted_name(&v.label)).collect();
     let variations = if labels.is_empty() { String::new() } else { format!("{}, ", join_with_and(&labels)) };

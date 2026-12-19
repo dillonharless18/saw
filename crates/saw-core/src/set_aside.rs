@@ -52,6 +52,12 @@ pub struct KeptNow<'a> {
     pub can_bring_back: Result<(), BringBackError>,
 }
 
+impl KeptNow<'_> {
+    pub fn card(&self) -> &Proposal {
+        &self.kept.proposal
+    }
+}
+
 type Answers = Vec<Result<(), BringBackError>>;
 
 #[derive(Debug)]

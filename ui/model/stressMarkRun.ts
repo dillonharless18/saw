@@ -57,9 +57,9 @@ const syllablesWorded = (digits: string) => {
 
 const ORDINAL_SUFFIXES: Readonly<Record<number, string>> = { 1: "st", 2: "nd", 3: "rd" };
 
-const isTeen = (n: number) => n % 100 >= 11 && n % 100 <= 13;
+const endsInElevenToThirteen = (n: number) => n % 100 >= 11 && n % 100 <= 13;
 
-const ordinal = (n: number) => `${n}${isTeen(n) ? "th" : (ORDINAL_SUFFIXES[n % 10] ?? "th")}`;
+const ordinal = (n: number) => `${n}${endsInElevenToThirteen(n) ? "th" : (ORDINAL_SUFFIXES[n % 10] ?? "th")}`;
 
 export function marksTold(overrides: StressOverrides, splits: SyllableSplits): string {
   const marks = overridesListed(overrides).map(({ language, word, stresses }) => `${language} "${word}": ${stressDigits(stresses)} (${syllablesWorded(stressDigits(stresses))})`);

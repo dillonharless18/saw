@@ -56,26 +56,26 @@ interface Assigned {
 
 const isNearerOrHigher = (one: Assigned, other: Assigned) => one.cost < other.cost || (one.cost === other.cost && one.slotsSum > other.slotsSum);
 
-type BestFrom = (Assigned | null)[][];
+type AssignmentTable = (Assigned | null)[][];
 
-function bestTaking(best: BestFrom, at: number, tone: number, slot: number, cost: number): Assigned {
+function takeOrSkip(best: AssignmentTable, at: number, tone: number, slot: number, cost: number): Assigned {
   const rest = best[at + 1][tone + 1] as Assigned;
   const taking = { cost: cost + rest.cost, slotsSum: slot + rest.slotsSum, takesThisSlot: true };
   const skipping = best[at + 1][tone];
   return skipping && isNearerOrHigher(skipping, taking) ? { ...skipping, takesThisSlot: false } : taking;
 }
 
-function bestAssignments(slots: readonly Slot[], free: readonly number[], group: readonly NoteView[]): BestFrom {
+function bestAssignments(slots: readonly Slot[], free: readonly number[], group: readonly NoteView[]): AssignmentTable {
   const done: Assigned = { cost: 0, slotsSum: 0, takesThisSlot: false };
-  const best: BestFrom = Array.from({ length: free.length + 1 }, () => [...Array<null>(group.length).fill(null), done]);
+  const best: AssignmentTable = Array.from({ length: free.length + 1 }, () => [...Array<null>(group.length).fill(null), done]);
   const enoughSlotsLeft = (at: number, tone: number) => free.length - at >= group.length - tone;
   for (let at = free.length - 1; at >= 0; at--)
     for (let tone = group.length - 1; tone >= 0 && enoughSlotsLeft(at, tone); tone--)
-      best[at][tone] = bestTaking(best, at, tone, free[at], distance(slots[free[at]], group[tone].pitch));
+      best[at][tone] = takeOrSkip(best, at, tone, free[at], distance(slots[free[at]], group[tone].pitch));
   return best;
 }
 
-function slotsTaken(best: BestFrom, free: readonly number[], tones: number): number[] {
+function slotsTaken(best: AssignmentTable, free: readonly number[], tones: number): number[] {
   const picked: number[] = [];
   for (let at = 0; picked.length < tones; at++) if (best[at][picked.length]?.takesThisSlot) picked.push(free[at]);
   return picked;

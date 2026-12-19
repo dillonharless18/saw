@@ -152,7 +152,7 @@ const CLEARLY_HEAVIER = 2;
 
 const beatsHeld = (syllable: SungSyllable, meter: Meter) => {
   const beats = Math.round((syllable.heldTicks / meter.ticksPerBeat) * 100) / 100;
-  return beats === 1 ? "1 beat" : `${beats} beats`;
+  return plural(beats, "beat");
 };
 
 const strongBeatName = (tick: number, meter: Meter) => (tick % meter.ticksPerBar === 0 ? "the bar's first beat" : `beat ${beatOf(tick, meter)}, a strong beat`);

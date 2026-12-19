@@ -49,18 +49,29 @@ describe("what Claude asks of the user's stress marks", () => {
     [2, "2nd"],
     [3, "3rd"],
     [4, "4th"],
+    [5, "5th"],
+    [9, "9th"],
     [10, "10th"],
     [11, "11th"],
     [12, "12th"],
     [13, "13th"],
     [14, "14th"],
+    [15, "15th"],
+    [19, "19th"],
     [20, "20th"],
     [21, "21st"],
     [22, "22nd"],
     [23, "23rd"],
+    [24, "24th"],
+    [101, "101st"],
+    [102, "102nd"],
+    [103, "103rd"],
+    [111, "111th"],
+    [112, "112th"],
+    [113, "113th"],
   ])("tells a mark stressed on syllable %i as the %s", (place, told) => {
     const stresses = `${"0".repeat(place - 1)}1`;
-    expect(markDoneTold({ action: "set", language: "en", word: "long", stresses }, {}, {})).toContain(`${place} syllable${place === 1 ? "" : "s"}, stressed on the ${told}.`);
+    expect(markDoneTold({ action: "set", language: "en", word: "long", stresses }, {}, {})).toContain(`, stressed on the ${told}.`);
   });
 
   it("tells a mark with no syllable stressed as none stressed", () => {

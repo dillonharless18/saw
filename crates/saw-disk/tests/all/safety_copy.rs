@@ -77,3 +77,24 @@ fn a_song_folder_that_is_no_longer_there_is_not_made_again_for_a_safety_copy() {
     assert!(keep_safety_copy(&folder, &kept_text(5, "lost")).is_err());
     assert!(!folder.exists());
 }
+
+#[test]
+fn an_autosave_folder_outside_the_song_is_neither_written_nor_read_nor_emptied() {
+    let place = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("safety-copy-outside");
+    let _ = std::fs::remove_dir_all(&place);
+    let other = place.join("Other.saw");
+    saw_disk::save(&other, &four_four_bars_long(4)).unwrap();
+    keep_safety_copy(&other, &kept_text(9, "the other song's")).unwrap();
+    let others_copy = other.join(SAFETY_COPY_FOLDER).join(SAFETY_COPY_FILE);
+    let before = std::fs::read(&others_copy).unwrap();
+    let folder = place.join("Song.saw");
+    saw_disk::save(&folder, &four_four_bars_long(4)).unwrap();
+    std::os::unix::fs::symlink(std::path::Path::new("..").join("Other.saw").join(SAFETY_COPY_FOLDER), folder.join(SAFETY_COPY_FOLDER)).unwrap();
+
+    assert!(keep_safety_copy(&folder, &kept_text(5, "this song's")).is_err());
+    assert_eq!(safety_copy_written(&folder), None);
+    assert!(open_safety_copy(&folder).is_err());
+    forget_safety_copy(&folder).unwrap();
+
+    assert_eq!(std::fs::read(&others_copy).unwrap(), before);
+}

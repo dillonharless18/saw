@@ -349,11 +349,22 @@ pub fn keep_safety_copy(place: &Path, text: &str) -> Result<(), StorageError> {
     if !place.is_dir() {
         return Err(StorageError::NotWritten(format!("{} is no longer there", place.display())));
     }
-    write_into_folder(&safety_copy_folder(place), SAFETY_COPY_FILE, &KEEPING_SAFE, |unfinished| write_and_flush_to_disk(unfinished, text.as_bytes()))
+    let folder = safety_copy_folder_inside(place).map_err(not_written)?;
+    write_into_folder(&folder, SAFETY_COPY_FILE, &KEEPING_SAFE, |unfinished| write_and_flush_to_disk(unfinished, text.as_bytes()))
+}
+
+const SAFETY_COPY_FOLDER_CALLED: &str = "safety copy folder";
+
+fn safety_copy_folder_inside(place: &Path) -> std::io::Result<PathBuf> {
+    let folder = safety_copy_folder(place);
+    if fs::symlink_metadata(&folder).is_ok() {
+        inside(place, &folder, SAFETY_COPY_FOLDER_CALLED).map_err(|e| std::io::Error::other(format!("the {SAFETY_COPY_FOLDER_CALLED} is not inside the song: {e}")))?;
+    }
+    Ok(folder)
 }
 
 pub fn safety_copy_written(place: &Path) -> Option<SystemTime> {
-    written_at(&safety_copy_folder(place).join(SAFETY_COPY_FILE))
+    written_at(&safety_copy_folder_inside(place).ok()?.join(SAFETY_COPY_FILE))
 }
 
 pub fn project_written(folder: &Path) -> Option<SystemTime> {
@@ -365,13 +376,15 @@ fn written_at(file: &Path) -> Option<SystemTime> {
 }
 
 pub fn open_safety_copy(place: &Path) -> Result<SafetyCopy, StorageError> {
-    let folder = safety_copy_folder(place);
+    let folder = safety_copy_folder_inside(place).map_err(not_read)?;
     let bytes = read_whole(&folder, SAFETY_COPY_FILE, &SAFETY_COPY_FILE_LIMIT).map_err(not_read)?;
     safety_copy_from_saved_bytes(bytes, last_written(&folder.join(SAFETY_COPY_FILE)))
 }
 
 pub fn forget_safety_copy(place: &Path) -> std::io::Result<()> {
-    let folder = safety_copy_folder(place);
+    let Ok(folder) = safety_copy_folder_inside(place) else {
+        return Ok(());
+    };
     clear_away(&folder.join(SAFETY_COPY_FILE))?;
     match fs::remove_dir(&folder) {
         Err(e) if e.kind() != ErrorKind::NotFound && !is_a_folder_with_more_in_it(&folder) => Err(e),

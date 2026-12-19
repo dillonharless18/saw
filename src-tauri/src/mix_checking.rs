@@ -5,7 +5,7 @@ use std::path::Path;
 use saw_core::export::{Export, SilentTracks, export_of};
 use saw_core::{Project, TrackId};
 use saw_engine::{
-    AudioRegion, BandLevels, Loudness, MixMeasured, RENDER_SAMPLE_RATE, Stereo, Target, TrackMeasured, mix_check_words, render_stem_playing_through_into,
+    AudioRegion, BandLevels, Loudness, MOST_FRAMES_A_WAV_FILE_HOLDS, MixMeasured, RENDER_SAMPLE_RATE, Stereo, Target, TrackMeasured, mix_check_words, render_stem_playing_through_into,
     render_to_the_end_playing_through_into,
 };
 
@@ -17,6 +17,8 @@ use crate::{AppState, session_taken_now};
 
 const WHOLE_SONG: u32 = 0;
 const MOST_MINUTES_CHECKED_AT_ONCE: u64 = 20;
+const SECONDS_A_MINUTE: u64 = 60;
+const SECONDS_AN_HOUR: u64 = 60 * SECONDS_A_MINUTE;
 const NOTHING_HEARD: &str = "Every track is silent or muted, so there is no mix to check.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,12 +53,23 @@ fn bars_checked(project: &Project, asked: BarsAsked) -> Result<BarsChecked, Stri
     let frame_of_bar_start = |bar: u32| clock.frame_at(u64::from(bar - 1) * ticks_a_bar);
     let whole_song = first == 1 && last == bars_in_the_song;
     let frames = frame_of_bar_start(first)..frame_of_bar_start(last + 1);
-    if frames.end - frames.start > MOST_MINUTES_CHECKED_AT_ONCE * 60 * u64::from(RENDER_SAMPLE_RATE) {
-        return Err(format!(
+    if let Some(refused) = too_long_to_check(first, last, &frames) {
+        return Err(refused);
+    }
+    Ok(BarsChecked { first, last, whole_song, frames })
+}
+
+fn too_long_to_check(first: u32, last: u32, frames: &Range<u64>) -> Option<String> {
+    let frames_a_second = u64::from(RENDER_SAMPLE_RATE);
+    if frames.end - frames.start > MOST_MINUTES_CHECKED_AT_ONCE * SECONDS_A_MINUTE * frames_a_second {
+        return Some(format!(
             "Bars {first} to {last} last longer than the {MOST_MINUTES_CHECKED_AT_ONCE} minutes SAW checks at once. Check fewer bars at a time, with start_bar and end_bar."
         ));
     }
-    Ok(BarsChecked { first, last, whole_song, frames })
+    (frames.end > MOST_FRAMES_A_WAV_FILE_HOLDS).then(|| {
+        let hours = MOST_FRAMES_A_WAV_FILE_HOLDS / frames_a_second / SECONDS_AN_HOUR;
+        format!("Bar {last} ends more than {hours} hours into the song, further than SAW renders a song to check or export it.")
+    })
 }
 
 struct PastTheBars;
@@ -264,7 +277,16 @@ mod tests {
         let refused = bars_checked(&project, WHOLE).unwrap_err();
         assert_eq!(refused, "Bars 1 to 999 last longer than the 20 minutes SAW checks at once. Check fewer bars at a time, with start_bar and end_bar.");
         assert!(bars_checked(&project, BarsAsked { first: 990, last: 999 }).is_err());
-        assert!(bars_checked(&project, BarsAsked { first: 990, last: 995 }).is_ok());
+        assert!(bars_checked(&project, BarsAsked { first: 72, last: 77 }).is_ok());
+    }
+
+    #[test]
+    fn bars_ending_further_into_the_song_than_saw_renders_are_refused() {
+        let mut project = Project::new(20.0, TimeSignature::new(32, 2));
+        project.apply(Command::SetLength { bars: 999 }).expect("the longest song a file may hold");
+        let refused = bars_checked(&project, BarsAsked { first: 73, last: 78 }).unwrap_err();
+        assert_eq!(refused, "Bar 78 ends more than 4 hours into the song, further than SAW renders a song to check or export it.");
+        assert!(bars_checked(&project, BarsAsked { first: 990, last: 995 }).is_err());
     }
 
     #[test]

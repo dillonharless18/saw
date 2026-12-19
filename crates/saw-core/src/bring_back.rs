@@ -156,8 +156,7 @@ impl NotesNow {
     }
 
     fn over_its_bars(&self, part: &Part) -> Repaired {
-        let in_its_bars = |n: &&TimelineNote| part.bars_taken.iter().any(|&(start, end)| (start..end).contains(&n.start_tick));
-        let taken_now: Vec<TimelineNote> = self.notes.iter().filter(|n| n.track == part.track).filter(in_its_bars).copied().collect();
+        let taken_now: Vec<TimelineNote> = self.notes.iter().filter(|n| n.track == part.track && part.takes_every_note_at(n.start_tick)).copied().collect();
         let removed: Vec<NoteRef> = taken_now.iter().map(|n| n.id).collect();
         let still_there: HashSet<NoteRef> = removed.iter().copied().collect();
         let paired = part.paired.iter().filter(|(old, _)| still_there.contains(old)).copied().collect();

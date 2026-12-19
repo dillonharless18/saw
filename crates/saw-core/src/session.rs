@@ -110,6 +110,10 @@ impl Part {
         }
     }
 
+    pub(crate) fn takes_every_note_at(&self, tick: u64) -> bool {
+        self.bars_taken.iter().any(|&(start, end)| (start..end).contains(&tick))
+    }
+
     fn clips_for_the_bars_taken(&self) -> Vec<Command> {
         self.bars_taken
             .iter()

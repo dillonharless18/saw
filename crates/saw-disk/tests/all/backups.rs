@@ -147,3 +147,22 @@ fn a_backup_named_older_than_the_ten_kept_is_still_kept() {
     assert_eq!(backups(&folder).len(), 10);
     assert!(backups(&folder).contains(&made));
 }
+
+#[test]
+fn a_backup_copies_no_file_that_lies_outside_the_song() {
+    let place = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("backups-outside");
+    let _ = std::fs::remove_dir_all(&place);
+    let elsewhere = place.join("elsewhere");
+    std::fs::create_dir_all(&elsewhere).unwrap();
+    std::fs::write(elsewhere.join("private"), "not the song's").unwrap();
+    let folder = place.join("Song.saw");
+    saw_disk::save(&folder, &four_four_bars_long(4)).unwrap();
+    std::os::unix::fs::symlink(Path::new("..").join("elsewhere").join("private"), folder.join(CHAT_FILE)).unwrap();
+    assert!(open_chat_beside_no_drums(&folder).is_err(), "the song's own read refuses it");
+
+    let name = saved_with_a_backup(&folder, 8, 1).unwrap();
+
+    let backup = folder.join(BACKUPS_FOLDER).join(name);
+    assert!(backup.join(PROJECT_FILE).is_file());
+    assert!(!backup.join(CHAT_FILE).exists());
+}

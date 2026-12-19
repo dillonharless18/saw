@@ -438,7 +438,7 @@ fn copied_as_a_backup(folder: &Path, backups: &Path, name: &str) -> std::io::Res
     fs::create_dir(&unfinished)?;
     let copied = [PROJECT_FILE, CHAT_FILE]
         .into_iter()
-        .filter(|file| folder.join(file).is_file())
+        .filter(|file| is_an_ordinary_file_inside(folder, file))
         .try_for_each(|file| {
             fs::copy(folder.join(file), unfinished.join(file))?;
             File::open(unfinished.join(file))?.sync_all()
@@ -448,6 +448,11 @@ fn copied_as_a_backup(folder: &Path, backups: &Path, name: &str) -> std::io::Res
         let _ = fs::remove_dir_all(&unfinished);
     }
     copied
+}
+
+fn is_an_ordinary_file_inside(folder: &Path, file: &str) -> bool {
+    let path = folder.join(file);
+    ordinary_file_at(&path, file).is_ok() && inside(folder, &path, file).is_ok()
 }
 
 fn names_in(folder: &Path) -> Vec<String> {

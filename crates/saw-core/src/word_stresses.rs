@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::Project;
-use crate::mix::set_reporting_change;
+use crate::stress_overrides::StressOverride;
 use crate::words_by_language::{ReadByLanguage, holds_word, readable_by, with_word, words_count};
 
 pub const MOST_KEPT_WORD_STRESSES: usize = 5_000;
@@ -29,26 +29,6 @@ impl StressesToKeep {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct StressOverride {
-    language: String,
-    word: String,
-    digits: Option<String>,
-}
-
-impl StressOverride {
-    pub fn new(language: &str, word: &str, digits: &str) -> Result<StressOverride, String> {
-        let language = language_checked(language)?;
-        let clears = digits.is_empty();
-        if !is_keepable_word(word) || !(clears || are_stress_digits(digits)) {
-            return Err(format!(
-                "\"{word}\" stressed \"{digits}\" cannot be marked: a word is one word of up to {LONGEST_STRESSED_WORD} letters, its stresses up to {MOST_STRESSED_SYLLABLES} digits of 1, 2 or 0"
-            ));
-        }
-        Ok(StressOverride { language, word: word.to_string(), digits: (!clears).then(|| digits.to_string()) })
-    }
-}
-
 pub(crate) fn language_checked(language: &str) -> Result<String, String> {
     if is_language(language) {
         Ok(language.to_string())
@@ -69,7 +49,7 @@ pub(crate) fn is_keepable_word(word: &str) -> bool {
     (1..=LONGEST_STRESSED_WORD).contains(&word.chars().count()) && word.chars().all(|c| c.is_alphanumeric() || c == '\'')
 }
 
-fn are_stress_digits(digits: &str) -> bool {
+pub(crate) fn are_stress_digits(digits: &str) -> bool {
     (1..=MOST_STRESSED_SYLLABLES).contains(&digits.len()) && digits.chars().all(|c| matches!(c, '0' | '1' | '2'))
 }
 
@@ -110,11 +90,11 @@ impl WordStresses {
         &self.0
     }
 
-    fn has_room_for(&self, marked: &StressOverride) -> bool {
+    pub(crate) fn has_room_for(&self, marked: &StressOverride) -> bool {
         holds_word(&self.0, &marked.language, &marked.word) || marked.digits.is_none() || self.count() < MOST_KEPT_WORD_STRESSES
     }
 
-    fn overridden(&self, marked: StressOverride) -> WordStresses {
+    pub(crate) fn overridden(&self, marked: StressOverride) -> WordStresses {
         WordStresses(with_word(&self.0, &marked.language, &marked.word, marked.digits.as_deref()))
     }
 
@@ -136,18 +116,5 @@ impl Project {
 
     pub(crate) fn word_stresses_moved_out(&mut self) {
         self.word_stresses_to_move = WordStresses::default();
-    }
-
-    pub fn stress_overrides(&self) -> &BTreeMap<String, BTreeMap<String, String>> {
-        self.stress_overrides.by_language()
-    }
-
-    pub fn has_room_for_stress_override(&self, marked: &StressOverride) -> bool {
-        self.stress_overrides.has_room_for(marked)
-    }
-
-    pub fn set_stress_override(&mut self, marked: StressOverride) -> bool {
-        let overridden = self.stress_overrides.overridden(marked);
-        set_reporting_change(&mut self.stress_overrides, overridden)
     }
 }

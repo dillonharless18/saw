@@ -1,5 +1,5 @@
 import { noteKey } from "../bridge";
-import type { StressMark } from "../model/stressMarks";
+import { nextOnClick, type StressMark } from "../model/stressMarks";
 import { splitShown } from "../model/wordStress/splits";
 import { noteRect, type Viewport } from "./geometry";
 
@@ -14,7 +14,11 @@ const MARK_SIZE = 14;
 
 const GLYPH = { primary: "´", secondary: "`", unstressed: "˘", unknown: "?" } as const;
 
-const STRESS_WORD = { primary: "strong", secondary: "secondary", unstressed: "weak" } as const;
+const STRESS_WORD = { primary: "strong", secondary: "a bit hard", unstressed: "weak" } as const;
+
+const CLICK_MAKES = { primary: "the word's strong syllable", secondary: "a bit hard", unstressed: "weak" } as const;
+
+const LEGEND = `Marks: ${GLYPH.primary} ${STRESS_WORD.primary}, ${GLYPH.secondary} ${STRESS_WORD.secondary}, ${GLYPH.unstressed} ${STRESS_WORD.unstressed}`;
 
 const stressOf = (mark: StressMark) => mark.stress ?? "unknown";
 
@@ -29,7 +33,7 @@ const named = (mark: StressMark) =>
 
 const told = (mark: StressMark) => {
   if (mark.splitNotSung) return "Change its syllables, or take them from the notes, under Lyrics in the chat";
-  return mark.stress === "primary" ? "Click to make it weak" : "Click to make it the word's strong syllable";
+  return `Click to make it ${CLICK_MAKES[nextOnClick(mark.stress)]}`;
 };
 
 const inView = (x: number, viewport: Viewport) => x >= 0 && x < viewport.width;
@@ -46,7 +50,7 @@ export function StressMarks({ marks, viewport, gutter, onMark }: StressMarksProp
             type="button"
             className={`stress-mark is-${stressOf(mark)}${mark.yours ? " is-yours" : ""}`}
             aria-label={named(mark)}
-            title={`${named(mark)}. ${told(mark)}.`}
+            title={`${named(mark)}. ${told(mark)}. ${LEGEND}.`}
             disabled={mark.splitNotSung !== null}
             onClick={() => onMark(mark)}
             style={{ left: gutter + x, top: y - MARK_SIZE, width: MARK_SIZE, height: MARK_SIZE }}

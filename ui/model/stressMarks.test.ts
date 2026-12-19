@@ -62,19 +62,32 @@ const mark = (more: Partial<StressMark>): StressMark => ({
   ...more,
 });
 
+const STRESS_OF_DIGIT: Readonly<Record<string, Stress>> = { "1": "primary", "2": "secondary", "0": "unstressed" };
+
+const clickedOn = (word: StressMark, times: number): string[] => {
+  const steps: string[] = [];
+  let stresses = word.wordStresses ?? [];
+  for (let click = 0; click < times; click += 1) {
+    const digits = markCycled({ ...word, wordStresses: stresses, stress: stresses[word.syllable] ?? null });
+    steps.push(digits);
+    stresses = [...digits].map((digit) => STRESS_OF_DIGIT[digit]);
+  }
+  return steps;
+};
+
 describe("a syllable's mark, clicked", () => {
-  it("makes a weak syllable the strong one, and the word's strong one weak", () => {
-    expect(markCycled(mark({ syllable: 1, stress: "unstressed" }))).toBe("01");
+  it("steps the strong syllable to a bit hard, then weak, then strong again", () => {
+    expect(clickedOn(mark({ syllable: 0 }), 3)).toEqual(["20", "00", "10"]);
   });
 
-  it("makes the strong syllable weak", () => {
-    expect(markCycled(mark({ syllable: 0 }))).toBe("00");
+  it("steps a weak syllable to strong, then a bit hard, then weak again, and the word's strong one goes weak", () => {
+    expect(clickedOn(mark({ syllable: 1, stress: "unstressed" }), 3)).toEqual(["01", "02", "00"]);
   });
 
-  it("keeps a secondary stress it was not clicked on, and makes a clicked secondary strong", () => {
+  it("keeps a middle stress it was not clicked on, and makes a clicked middle stress weak", () => {
     const threeSyllables = { syllablesSung: 3, wordStresses: ["primary", "unstressed", "secondary"] as Stress[] };
     expect(markCycled(mark({ ...threeSyllables, syllable: 1, stress: "unstressed" }))).toBe("012");
-    expect(markCycled(mark({ ...threeSyllables, syllable: 2, stress: "secondary" }))).toBe("001");
+    expect(markCycled(mark({ ...threeSyllables, syllable: 2, stress: "secondary" }))).toBe("100");
   });
 
   it("gives a word the dictionary could not line up as many syllables as notes it is sung on", () => {
@@ -173,6 +186,20 @@ describe("a check run again after a mark", () => {
     const project = desertSungDeSERT();
     const before = await checked(project, "the desert");
     expect(await rechecked(withNotes([sung("hey", 0, BEAT)]), before, DICTIONARY)).toBeNull();
+  });
+});
+
+describe("a middle mark", () => {
+  const findingsOf = async (project: ProjectView, source: StressBatch) =>
+    (await checked(project, "the desert", thenAskingTheRest(overridesOf(project.stressOverrides), source))).findings.map(({ about, what, why }) => [about, what, why]);
+
+  it("is judged like the dictionaries' secondary stress", async () => {
+    const dictionarySaysSecondary = await findingsOf(desertSungDeSERT(), dictionary({ the: ["unstressed"], desert: ["primary", "secondary"] }));
+    const markedABitHard = await findingsOf(withNotes(desertSungDeSERT().notes, { en: { desert: "12" } }), DICTIONARY);
+    const markedWeak = await findingsOf(withNotes(desertSungDeSERT().notes, { en: { desert: "10" } }), DICTIONARY);
+
+    expect(markedABitHard).toEqual(dictionarySaysSecondary);
+    expect(markedWeak).not.toEqual(dictionarySaysSecondary);
   });
 });
 

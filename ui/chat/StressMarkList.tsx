@@ -12,7 +12,7 @@ export interface StressMarkListProps {
   onSplit(language: string, word: string, syllables: string): void;
 }
 
-const STRESS_SHOWN = { primary: "STRONG", secondary: "second", unstressed: "weak" } as const;
+const STRESS_SHOWN = { primary: "STRONG", secondary: "a bit hard", unstressed: "weak" } as const;
 
 const patternOf = (stresses: readonly Stress[] | null) => (stresses ? stresses.map((stress) => STRESS_SHOWN[stress]).join(" · ") : "no stress mark");
 

@@ -70,6 +70,24 @@ describe("marking a syllable's stress by hand", () => {
     expect(screen.getByRole("button", { name: 'Stress of "the", syllable 1 of 1: strong, as you marked it' })).toBeTruthy();
   });
 
+  it("steps a mark through strong, a bit hard and weak, one click each, re-checking the line each time", async () => {
+    const { bridge, user } = await checked();
+    const theMark = (stress: string) => screen.getByRole("button", { name: `Stress of "the", syllable 1 of 1: ${stress}, as you marked it` });
+    await user.click(screen.getByRole("button", { name: 'Stress of "the", syllable 1 of 1: weak' }));
+    await waitFor(() => expect(markedInTheRoll()).toBe(0));
+    expect(theMark("strong").textContent).toBe("´");
+
+    await user.click(theMark("strong"));
+    await waitFor(() => expect(theMark("a bit hard").textContent).toBe("`"));
+    expect(markedInTheRoll()).toBe(0);
+    expect(theMark("a bit hard").title).toContain("Click to make it weak. Marks: ´ strong, ` a bit hard, ˘ weak.");
+
+    await user.click(theMark("a bit hard"));
+    await waitFor(() => expect(markedInTheRoll()).toBe(1));
+    expect(theMark("weak").textContent).toBe("˘");
+    expect(bridge.stressOverrideCalls.map(({ stresses }) => stresses)).toEqual(["1", "2", "0"]);
+  });
+
   it("lists the marks under Lyrics, and clearing one brings the dictionary's stress and its mismatch back", async () => {
     const { bridge, user } = await checked();
     await user.click(screen.getByRole("button", { name: 'Stress of "the", syllable 1 of 1: weak' }));
@@ -132,20 +150,20 @@ describe("a word's typed syllables", () => {
   async function skyMarked(scripts: Script[] = []) {
     const app = await checked(scripts);
     await app.user.click(screen.getByRole("button", { name: SKY_STRONG }));
-    await waitFor(() => expect(screen.getByRole("button", { name: 'Stress of "sky", syllable 1 of 1: weak, as you marked it' })).toBeTruthy());
+    await waitFor(() => expect(screen.getByRole("button", { name: 'Stress of "sky", syllable 1 of 1: a bit hard, as you marked it' })).toBeTruthy());
     await app.user.click(screen.getByRole("button", { name: "Lyrics" }));
     return app;
   }
 
   it("are typed in the word's entry under Lyrics, and a split the notes don't match can't be clicked in the roll", async () => {
     const { bridge, user } = await skyMarked();
-    expect(screen.getByRole("list", { name: "Every stress mark" }).textContent).toContain("sky (English): weak; syllables from the notes");
+    expect(screen.getByRole("list", { name: "Every stress mark" }).textContent).toContain("sky (English): a bit hard; syllables from the notes");
 
     await user.type(screen.getByRole("textbox", { name: 'Syllables of "sky", split by hyphens' }), "Sk-y");
     await user.click(screen.getByRole("button", { name: 'Type the syllables of "sky"' }));
 
     expect(bridge.syllableSplitCalls).toEqual([{ language: "en", word: "sky", syllables: "sk-y" }]);
-    await waitFor(() => expect(screen.getByRole("list", { name: "Every stress mark" }).textContent).toContain("sky (English): weak; syllables typed sk-y"));
+    await waitFor(() => expect(screen.getByRole("list", { name: "Every stress mark" }).textContent).toContain("sky (English): a bit hard; syllables typed sk-y"));
     const mark = await screen.findByRole("button", { name: /^Stress of "sky", syllable 1 of 1: typed as sk-y, 2 syllables, not the 1 notes/ });
     expect((mark as HTMLButtonElement).disabled).toBe(true);
   });
@@ -159,7 +177,7 @@ describe("a word's typed syllables", () => {
     await user.click(screen.getByRole("button", { name: 'Take the syllables of "sky" from the notes' }));
 
     expect(bridge.syllableSplitCalls.at(-1)).toEqual({ language: "en", word: "sky", syllables: "" });
-    await screen.findByRole("button", { name: 'Stress of "sky", syllable 1 of 1: weak, as you marked it' });
+    await screen.findByRole("button", { name: 'Stress of "sky", syllable 1 of 1: a bit hard, as you marked it' });
   });
 
   it("that don't spell the word are refused in place, and nothing is set", async () => {

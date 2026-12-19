@@ -89,7 +89,11 @@ const allWeak = (syllables: number): Stress[] => Array.from({ length: syllables 
 const withStressAt = (stresses: readonly Stress[], at: number, set: Stress): Stress[] =>
   stresses.map((stress, place) => (place === at ? set : set === "primary" && stress === "primary" ? "unstressed" : stress));
 
-const cycledAt = (stresses: readonly Stress[], at: number): Stress[] => withStressAt(stresses, at, stresses[at] === "primary" ? "unstressed" : "primary");
+const NEXT_ON_CLICK: Readonly<Record<Stress, Stress>> = { primary: "secondary", secondary: "unstressed", unstressed: "primary" };
+
+export const nextOnClick = (stress: Stress | null): Stress => NEXT_ON_CLICK[stress ?? "unstressed"];
+
+const cycledAt = (stresses: readonly Stress[], at: number): Stress[] => withStressAt(stresses, at, nextOnClick(stresses[at]));
 
 export const markCycled = ({ wordStresses, syllablesSung, syllable }: StressMark): string =>
   stressDigits(cycledAt(wordStresses ?? allWeak(syllablesSung), syllable));

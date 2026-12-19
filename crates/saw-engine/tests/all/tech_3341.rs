@@ -10,6 +10,8 @@ const TRUE_PEAK_OVER_AT_MOST_DB: f64 = 0.2;
 const TRUE_PEAK_UNDER_AT_MOST_DB: f64 = 0.4;
 const FADE_SECONDS: f64 = 0.01;
 const SINE_SECONDS: f64 = 1.0;
+const EITHER_SIDE_OF_THE_PEAK_SECONDS: f64 = 0.25;
+const SAMPLES_A_QUARTER_RATE_PERIOD: usize = 4;
 const CUTOFF_OF_FS: f64 = 0.45;
 const LOW_PASS_TAPS_EACH_SIDE: usize = 96;
 
@@ -73,17 +75,16 @@ fn low_passed(signal: &[f64], taps: &[f64]) -> Vec<f64> {
         .collect()
 }
 
-fn every_fourth_from(signal: &[f64], offset: usize) -> Vec<f64> {
+fn decimated_from(signal: &[f64], offset: usize) -> Vec<f64> {
     signal.iter().skip(offset).step_by(OVERSAMPLED).copied().collect()
 }
 
-fn a_peak_between_samples(offset: usize) -> Vec<f64> {
+fn a_full_scale_peak_taken_at(offset: usize) -> Vec<f64> {
     let rate = FS * OVERSAMPLED as f64;
-    let quarter_second = (0.25 * rate) as usize;
-    let fs_over_4_period = 4 * OVERSAMPLED;
-    let around = || sine(FS / 6.0, 1.0, 0.0, quarter_second, rate);
-    let oversampled = faded_in_and_out(around().into_iter().chain(sine(FS / 4.0, 1.0, 0.0, fs_over_4_period, rate)).chain(around()).collect(), rate);
-    every_fourth_from(&low_passed(&oversampled, &low_pass_taps(CUTOFF_OF_FS / OVERSAMPLED as f64, LOW_PASS_TAPS_EACH_SIDE)), offset)
+    let sixth_rate_either_side = || sine(FS / 6.0, 1.0, 0.0, (EITHER_SIDE_OF_THE_PEAK_SECONDS * rate).round() as usize, rate);
+    let one_quarter_rate_period = sine(FS / 4.0, 1.0, 0.0, SAMPLES_A_QUARTER_RATE_PERIOD * OVERSAMPLED, rate);
+    let oversampled = faded_in_and_out(sixth_rate_either_side().into_iter().chain(one_quarter_rate_period).chain(sixth_rate_either_side()).collect(), rate);
+    decimated_from(&low_passed(&oversampled, &low_pass_taps(CUTOFF_OF_FS / OVERSAMPLED as f64, LOW_PASS_TAPS_EACH_SIDE)), offset)
 }
 
 fn a_faded_sine(hz: f64, amplitude: f64, phase_degrees: f64) -> Vec<f64> {
@@ -91,8 +92,12 @@ fn a_faded_sine(hz: f64, amplitude: f64, phase_degrees: f64) -> Vec<f64> {
 }
 
 fn loudness_close(measured: Option<f64>, expected: f64) {
+    loudness_close_for(measured, expected, "");
+}
+
+fn loudness_close_for(measured: Option<f64>, expected: f64, signal: &str) {
     let measured = measured.expect("a reading");
-    assert!((measured - expected).abs() <= LOUDNESS_WITHIN_LU, "measured {measured} LUFS, expected {expected} ±{LOUDNESS_WITHIN_LU}");
+    assert!((measured - expected).abs() <= LOUDNESS_WITHIN_LU, "{signal}measured {measured} LUFS, expected {expected} ±{LOUDNESS_WITHIN_LU}");
 }
 
 fn true_peak_close(measured: Option<f64>, expected: f64) {
@@ -144,8 +149,7 @@ fn tech_3341_case_9_alternating_levels_read_minus_23_as_the_loudest_short_term()
 fn tech_3341_case_10_a_3_second_tone_reads_minus_23_wherever_it_starts() {
     for i in 0..20 {
         let delayed: Vec<f64> = [silence(i as f64 * 0.15), khz_tone(-23.0, 3.0), silence(1.0)].concat();
-        let reading = measured(&delayed).loudest_short_term_lufs.expect("a reading");
-        assert!((reading + 23.0).abs() <= LOUDNESS_WITHIN_LU, "after {} s of silence: measured {reading} LUFS", i as f64 * 0.15);
+        loudness_close_for(measured(&delayed).loudest_short_term_lufs, -23.0, &format!("after {} s of silence: ", i as f64 * 0.15));
     }
 }
 
@@ -156,7 +160,10 @@ fn tech_3341_case_15_a_quarter_rate_sine_at_phase_0_reads_minus_6_dbtp() {
 
 #[test]
 fn tech_3341_case_16_a_quarter_rate_sine_at_45_degrees_reads_minus_6_dbtp() {
-    true_peak_close(measured(&a_faded_sine(FS / 4.0, 0.5, 45.0)).true_peak_dbtp, -6.0);
+    let reading = measured(&a_faded_sine(FS / 4.0, 0.5, 45.0));
+    true_peak_close(reading.true_peak_dbtp, -6.0);
+    let samples_at_45_degrees_dbfs = 20.0 * (0.5 * 45f64.to_radians().sin()).log10();
+    assert!((reading.sample_peak_dbfs.expect("a reading") - samples_at_45_degrees_dbfs).abs() < 0.01, "the samples sit at {samples_at_45_degrees_dbfs} dBFS");
 }
 
 #[test]
@@ -172,26 +179,26 @@ fn tech_3341_case_18_an_eighth_rate_sine_at_67_5_degrees_reads_minus_6_dbtp() {
 #[test]
 fn tech_3341_case_19_samples_under_full_scale_read_3_dbtp() {
     let signal = a_faded_sine(FS / 4.0, 1.41, 45.0);
-    assert!(signal.iter().all(|x| x.abs() < 1.0));
+    assert!(signal.iter().all(|x| x.abs() < 1.0), "every sample under full scale");
     true_peak_close(measured(&signal).true_peak_dbtp, 3.0);
 }
 
 #[test]
-fn tech_3341_case_20_a_peak_between_samples_reads_0_dbtp() {
-    true_peak_close(measured(&a_peak_between_samples(0)).true_peak_dbtp, 0.0);
+fn tech_3341_case_20_a_full_scale_peak_taken_at_offset_0_reads_0_dbtp() {
+    true_peak_close(measured(&a_full_scale_peak_taken_at(0)).true_peak_dbtp, 0.0);
 }
 
 #[test]
-fn tech_3341_case_21_a_peak_between_samples_reads_0_dbtp() {
-    true_peak_close(measured(&a_peak_between_samples(1)).true_peak_dbtp, 0.0);
+fn tech_3341_case_21_a_full_scale_peak_taken_at_offset_1_reads_0_dbtp() {
+    true_peak_close(measured(&a_full_scale_peak_taken_at(1)).true_peak_dbtp, 0.0);
 }
 
 #[test]
-fn tech_3341_case_22_a_peak_between_samples_reads_0_dbtp() {
-    true_peak_close(measured(&a_peak_between_samples(2)).true_peak_dbtp, 0.0);
+fn tech_3341_case_22_a_full_scale_peak_taken_at_offset_2_reads_0_dbtp() {
+    true_peak_close(measured(&a_full_scale_peak_taken_at(2)).true_peak_dbtp, 0.0);
 }
 
 #[test]
-fn tech_3341_case_23_a_peak_between_samples_reads_0_dbtp() {
-    true_peak_close(measured(&a_peak_between_samples(3)).true_peak_dbtp, 0.0);
+fn tech_3341_case_23_a_full_scale_peak_taken_at_offset_3_reads_0_dbtp() {
+    true_peak_close(measured(&a_full_scale_peak_taken_at(3)).true_peak_dbtp, 0.0);
 }

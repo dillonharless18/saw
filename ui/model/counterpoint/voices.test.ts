@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { NoteView } from "../../bridge";
-import { voicesOf, type TrackNotes } from "./voices";
+import { nearestSlots, voicesOf, type Slot, type TrackNotes } from "./voices";
 
 const BEAT = 480;
 let nextId = 1;
@@ -76,5 +76,52 @@ describe("tracks' notes as voices", () => {
       [BEAT, 2 * BEAT],
       [BEAT, 2 * BEAT],
     ]);
+  });
+
+  it("assign a chord of 40 notes and then one of 20 within a second", () => {
+    const chord = (size: number, beat: number) => Array.from({ length: size }, (_, at) => note(20 + 2 * at, beat));
+    const started = performance.now();
+    const voices = voicesOf([track("Cluster", [...chord(40, 0), ...chord(20, 1)])]);
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(voices).toHaveLength(40);
+  });
+});
+
+function* everyChoice(from: readonly number[], count: number): Generator<number[]> {
+  if (count === 0) {
+    yield [];
+    return;
+  }
+  for (let at = 0; at <= from.length - count; at++) for (const rest of everyChoice(from.slice(at + 1), count - 1)) yield [from[at], ...rest];
+}
+
+const total = (values: readonly number[]) => values.reduce((sum, value) => sum + value, 0);
+
+function nearestByTryingEveryChoice(slots: readonly Slot[], free: readonly number[], group: readonly NoteView[]): number[] {
+  const away = (slot: Slot, pitch: number) => {
+    const last = slot.notes.at(-1)?.note.pitch;
+    return last === undefined ? 24 : Math.abs(pitch - last);
+  };
+  let best: { picked: number[]; cost: number } | null = null;
+  for (const picked of everyChoice(free, group.length)) {
+    const cost = total(picked.map((slot, at) => away(slots[slot], group[at].pitch)));
+    if (!best || cost < best.cost || (cost === best.cost && total(picked) > total(best.picked))) best = { picked, cost };
+  }
+  return best?.picked ?? [];
+}
+
+describe("the slots a chord's notes take", () => {
+  it("are those trying every choice would pick: the nearest, then the highest", () => {
+    let seed = 14;
+    const random = (below: number) => {
+      seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+      return seed % below;
+    };
+    for (let tried = 0; tried < 2_000; tried++) {
+      const slots: Slot[] = Array.from({ length: 1 + random(8) }, () => (random(4) === 0 ? { notes: [] } : { notes: [{ note: note(60 + random(4), 0), endTick: 0 }] }));
+      const free = slots.map((_, at) => at).filter(() => random(3) !== 0);
+      const group = Array.from({ length: random(free.length + 1) }, () => note(60 + random(4), 1)).sort((a, b) => a.pitch - b.pitch);
+      expect(nearestSlots(slots, free, group)).toEqual(nearestByTryingEveryChoice(slots, free, group));
+    }
   });
 });

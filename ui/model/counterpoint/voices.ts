@@ -18,7 +18,7 @@ export interface Voice {
   notes: VoiceNote[];
 }
 
-interface Slot {
+export interface Slot {
   notes: VoiceNote[];
 }
 
@@ -37,14 +37,6 @@ function groupedByStart(notes: readonly NoteView[]): NoteView[][] {
   return [...groups.values()];
 }
 
-function* choices(from: readonly number[], count: number): Generator<number[]> {
-  if (count === 0) {
-    yield [];
-    return;
-  }
-  for (let at = 0; at <= from.length - count; at++) for (const rest of choices(from.slice(at + 1), count - 1)) yield [from[at], ...rest];
-}
-
 const lastPitch = (slot: Slot) => slot.notes.at(-1)?.note.pitch;
 
 const OPENING_A_VOICE = 24;
@@ -56,13 +48,29 @@ const distance = (slot: Slot, pitch: number) => {
 
 const sum = (values: readonly number[]) => values.reduce((total, value) => total + value, 0);
 
-function nearestSlots(slots: readonly Slot[], free: readonly number[], group: readonly NoteView[]): number[] {
-  let best: { picked: number[]; cost: number } | null = null;
-  for (const picked of choices(free, group.length)) {
-    const cost = sum(picked.map((slot, at) => distance(slots[slot], group[at].pitch)));
-    if (!best || cost < best.cost || (cost === best.cost && sum(picked) > sum(best.picked))) best = { picked, cost };
+interface Assigned {
+  cost: number;
+  slotsSum: number;
+  takesThisSlot: boolean;
+}
+
+const isNearer = (one: Assigned, other: Assigned) => one.cost < other.cost || (one.cost === other.cost && one.slotsSum > other.slotsSum);
+
+export function nearestSlots(slots: readonly Slot[], free: readonly number[], group: readonly NoteView[]): number[] {
+  const done: Assigned = { cost: 0, slotsSum: 0, takesThisSlot: false };
+  const best: (Assigned | null)[][] = Array.from({ length: free.length + 1 }, () => [...Array<null>(group.length).fill(null), done]);
+  for (let at = free.length - 1; at >= 0; at--) {
+    for (let tone = group.length - 1; tone >= 0 && free.length - at >= group.length - tone; tone--) {
+      const rest = best[at + 1][tone + 1] as Assigned;
+      const taking = { cost: distance(slots[free[at]], group[tone].pitch) + rest.cost, slotsSum: free[at] + rest.slotsSum, takesThisSlot: true };
+      const skipping = best[at + 1][tone];
+      best[at][tone] = skipping && isNearer(skipping, taking) ? { ...skipping, takesThisSlot: false } : taking;
+    }
   }
-  return best?.picked ?? [];
+  if (!best[0][0]) return [];
+  const picked: number[] = [];
+  for (let at = 0; picked.length < group.length; at++) if (best[at][picked.length]?.takesThisSlot) picked.push(free[at]);
+  return picked;
 }
 
 const holding = (slot: Slot, tick: number) => {

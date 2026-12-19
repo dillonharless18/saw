@@ -219,7 +219,7 @@ impl SetAsideView {
             picked_for_all: proposal.picked_for_every_track(),
             variations: proposal.variations.iter().map(VariationView::of).collect(),
             tracks: rows_of(proposal),
-            cant_bring_back: kept_now.as_it_would_come_back.as_ref().err().map(BringBackError::shown),
+            cant_bring_back: kept_now.refusal().map(BringBackError::shown),
         }
     }
 }

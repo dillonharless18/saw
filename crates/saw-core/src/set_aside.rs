@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::sync::Arc;
 use std::time::SystemTime;
 
 use crate::{BringBackError, Proposal};
@@ -49,16 +50,20 @@ impl SetAside {
 #[derive(Debug, Clone, PartialEq)]
 pub struct KeptNow<'a> {
     pub kept: &'a SetAside,
-    pub as_it_would_come_back: Result<Proposal, BringBackError>,
+    pub(crate) as_it_would_come_back: Result<Arc<Proposal>, BringBackError>,
 }
 
 impl KeptNow<'_> {
     pub fn card(&self) -> &Proposal {
-        self.as_it_would_come_back.as_ref().unwrap_or(&self.kept.proposal)
+        self.as_it_would_come_back.as_deref().unwrap_or(&self.kept.proposal)
+    }
+
+    pub fn refusal(&self) -> Option<&BringBackError> {
+        self.as_it_would_come_back.as_ref().err()
     }
 
     pub fn can_bring_back(&self) -> Result<(), BringBackError> {
-        self.as_it_would_come_back.as_ref().map(drop).map_err(Clone::clone)
+        self.refusal().cloned().map_or(Ok(()), Err)
     }
 }
 
@@ -151,9 +156,11 @@ mod tests {
         entries.into_iter().fold(Vec::new(), |kept, newest| kept_with_newest(newest, kept))
     }
 
+    type Answers = KeptAnswers<u32, Result<(), BringBackError>>;
+
     #[test]
     fn answers_asked_at_the_same_point_are_given_back_without_working_them_out_again() {
-        let kept: KeptAnswers<u32, Result<(), BringBackError>> = KeptAnswers::default();
+        let kept = Answers::default();
         kept.asked_at(1, || vec![Ok(())]);
 
         let again = kept.asked_at(1, || unreachable!("worked out again"));
@@ -163,7 +170,7 @@ mod tests {
 
     #[test]
     fn answers_asked_at_another_point_are_worked_out_again_and_kept_for_it() {
-        let kept: KeptAnswers<u32, Result<(), BringBackError>> = KeptAnswers::default();
+        let kept = Answers::default();
         kept.asked_at(1, || vec![Ok(())]);
 
         let moved = kept.asked_at(2, || vec![Err(BringBackError::WouldChangeNothing)]);

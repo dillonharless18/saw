@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::num::NonZeroU64;
 use std::ops::Range;
+use std::sync::Arc;
 use std::time::SystemTime;
 
 use crate::commands::{BarSpan, FILE_STAYS, clip_at_bars_words, clip_words, clip_name_as_given, span_words, split_in_words};
@@ -1660,7 +1661,7 @@ pub struct Session {
     proposal: Option<Proposal>,
     refused_accept: Option<RefusedAccept>,
     set_aside: Vec<SetAside>,
-    bring_back_answers: KeptAnswers<AskedAt, Result<Proposal, BringBackError>>,
+    bring_back_answers: KeptAnswers<AskedAt, Result<Arc<Proposal>, BringBackError>>,
     joining: Option<u32>,
     lasts: HashMap<Proposer, LastProposal>,
     app_changes: Vec<AppChange>,
@@ -2026,15 +2027,15 @@ impl Session {
             .collect()
     }
 
-    fn each_as_it_would_come_back(&self) -> Vec<Result<Proposal, BringBackError>> {
+    fn each_as_it_would_come_back(&self) -> Vec<Result<Arc<Proposal>, BringBackError>> {
         self.bring_back_answers.asked_at(self.asked_at(), || {
             self.set_aside.iter().map(|kept| self.rebuilt_whole(&kept.proposal)).collect()
         })
     }
 
-    fn rebuilt_whole(&self, kept: &Proposal) -> Result<Proposal, BringBackError> {
+    fn rebuilt_whole(&self, kept: &Proposal) -> Result<Arc<Proposal>, BringBackError> {
         let variations = self.rebuilt(kept)?;
-        Ok(Proposal { variations, ..kept.clone() })
+        Ok(Arc::new(Proposal { id: kept.id, variations, picks: kept.picks.clone(), by: kept.by.clone() }))
     }
 
     fn asked_at(&self) -> AskedAt {

@@ -98,6 +98,12 @@ describe("what is kept with the chat", () => {
     expect(whatIsKeptWithTheChat(null, [])).not.toBe(now);
   });
 
+  it("does not change with the rows a kept one shows now, which are worked out afresh from the project", () => {
+    const counted = { trackId: 2, picked: 0, name: "Synth", notes: 18, kinds: [{ kind: "removed", notes: 17 }], summary: "" };
+
+    expect(whatIsKeptWithTheChat(null, [{ ...kept, tracks: [counted] }])).toBe(whatIsKeptWithTheChat(null, [kept]));
+  });
+
   it("does not change with whether a kept one can come back now, which is worked out afresh", () => {
     expect(whatIsKeptWithTheChat(null, [{ ...kept, cantBringBack: "Can't bring back: the track “Bass” is gone" }])).toBe(whatIsKeptWithTheChat(null, [kept]));
   });

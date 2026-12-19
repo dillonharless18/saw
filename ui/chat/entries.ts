@@ -269,15 +269,15 @@ export function writtenButNotCarded(proposal: ProposalView, written: ProposalLin
   return written?.id === proposal.id && !carded.has(proposal.id);
 }
 
-const keptAsSaved = ({ id, pickedForAll, variations, tracks }: ProposalView | SetAsideView) => [
-  id,
-  pickedForAll,
-  variations.map((variation) => variation.label),
-  tracks.map(({ trackId, picked, name, notes, kinds, summary }) => [trackId, picked, name, notes, kinds, summary]),
+const proposalAsSaved = ({ id, pickedForAll, variations }: ProposalView | SetAsideView) => [id, pickedForAll, variations.map((variation) => variation.label)];
+
+const openAsSaved = (open: ProposalView) => [
+  ...proposalAsSaved(open),
+  open.tracks.map(({ trackId, picked, name, notes, kinds, summary }) => [trackId, picked, name, notes, kinds, summary]),
 ];
 
 export const whatIsKeptWithTheChat = (open: ProposalView | null, setAside: readonly SetAsideView[]): string =>
-  JSON.stringify([open && keptAsSaved(open), setAside.map((kept) => [kept.why, keptAsSaved(kept)])]);
+  JSON.stringify([open && openAsSaved(open), setAside.map((kept) => [kept.why, proposalAsSaved(kept)])]);
 
 export type WhenToWrite = "onceLoaded" | "notNow" | "now";
 

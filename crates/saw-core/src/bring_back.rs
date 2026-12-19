@@ -223,16 +223,16 @@ fn kept_in_words(kept_now: &KeptNow, ticks_per_bar: u64, now: SystemTime) -> Str
     let bars = bar_spans_in_words(parts.iter().map(|part| bars_of(part, ticks_per_bar)).collect());
     let why = kept.why.in_words();
     let ago = ago_in_words(kept.set_aside_at, now);
-    let whether = whether_in_words(&kept_now.can_bring_back());
+    let whether = whether_in_words(kept_now.refusal());
     let shown = proposal.picked_in_words();
     let from = proposal.by.app_in_words().map_or_else(String::new, |app| format!("from {app}, "));
     format!("{}: {from}{variations}{tracks}, {bars}; the card shows {shown}; {why} {ago}; {whether}", proposal.id)
 }
 
-fn whether_in_words(can_bring_back: &Result<(), BringBackError>) -> String {
-    match can_bring_back {
-        Ok(()) => "can be brought back".to_string(),
-        Err(refusal) => format!("can't be brought back: {}", refusal.reason_worded(&|name: &str| quoted_name(name))),
+fn whether_in_words(refusal: Option<&BringBackError>) -> String {
+    match refusal {
+        None => "can be brought back".to_string(),
+        Some(refusal) => format!("can't be brought back: {}", refusal.reason_worded(&|name: &str| quoted_name(name))),
     }
 }
 

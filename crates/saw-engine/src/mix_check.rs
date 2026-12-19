@@ -106,7 +106,7 @@ fn mean(levels: &[f64]) -> f64 {
 }
 
 fn placed_in(track: &TrackMeasured, band: usize, windows: &[usize]) -> Placed {
-    on_a_side(averaged(windows.iter().map(|&at| track.bands.sides[at][band])))
+    on_a_side(averaged(track.bands.sides_over(band, windows)))
 }
 
 fn in_stereo(one: &TrackMeasured, other: &TrackMeasured, band: usize, windows: &[usize]) -> InStereo {

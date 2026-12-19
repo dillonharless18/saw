@@ -1,4 +1,4 @@
-pub const ON_A_SIDE_WITHIN_DB: f64 = 6.0;
+const ON_A_SIDE_WITHIN_DB: f64 = 6.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Sides {

@@ -101,7 +101,6 @@ mod the_master_strip_runs_effects;
 
 pub use audio_clips::{AudioWindow, audio_files, audio_missing, audio_regions, audio_window, grouped_by_file};
 pub use bands::{BandLevels, frames_a_window};
-pub use sides::Sides;
 pub use beatbox::{Hit, HitSound, hits};
 pub use buses::{Bus, BusId};
 pub use callback::{CallbackSoFar, this_callback_so_far};
@@ -130,6 +129,7 @@ pub use regions::AudioRegion;
 pub use reverb::{Reverb, ReverbDial, ReverbSetting};
 pub use sample_buffer::SampleBuffer;
 pub use samples::EDGE_FADE_SECONDS;
+pub use sides::Sides;
 pub use stereo::Stereo;
 pub use transport::{Looped, Transport};
 pub use voice::{FakeVoice, InputInfo, Listening, PreparedBlock, VoiceInput};

@@ -31,56 +31,33 @@ impl Biquad {
     }
 
     pub(crate) fn filter_in_place(self, signal: &mut [f64]) {
-        Filtering::from_rest(self).through(signal);
+        let (each_alone, _) = signal.as_chunks_mut::<1>();
+        Filtering::from_rest(self).through(each_alone);
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct Filtering {
+pub(crate) struct Filtering<const CHANNELS: usize> {
     biquad: Biquad,
-    was_in: [f64; 2],
-    was_out: [f64; 2],
+    was_in: [[f64; CHANNELS]; 2],
+    was_out: [[f64; CHANNELS]; 2],
 }
 
-impl Filtering {
-    pub(crate) fn from_rest(biquad: Biquad) -> Filtering {
-        Filtering { biquad, was_in: [0.0; 2], was_out: [0.0; 2] }
+impl<const CHANNELS: usize> Filtering<CHANNELS> {
+    pub(crate) fn from_rest(biquad: Biquad) -> Filtering<CHANNELS> {
+        Filtering { biquad, was_in: [[0.0; CHANNELS]; 2], was_out: [[0.0; CHANNELS]; 2] }
     }
 
-    pub(crate) fn through(&mut self, span: &mut [f64]) {
+    pub(crate) fn through(&mut self, span: &mut [[f64; CHANNELS]]) {
         let Biquad { b, a } = self.biquad;
-        for sample in span {
-            let x = *sample;
-            let y = b[0] * x + b[1] * self.was_in[0] + b[2] * self.was_in[1] - a[0] * self.was_out[0] - a[1] * self.was_out[1];
-            self.was_in = [x, self.was_in[0]];
-            self.was_out = [y, self.was_out[0]];
-            *sample = y;
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct PairFiltering {
-    biquad: Biquad,
-    was_in: [[f64; 2]; 2],
-    was_out: [[f64; 2]; 2],
-}
-
-impl PairFiltering {
-    pub(crate) fn from_rest(biquad: Biquad) -> PairFiltering {
-        PairFiltering { biquad, was_in: [[0.0; 2]; 2], was_out: [[0.0; 2]; 2] }
-    }
-
-    pub(crate) fn through(&mut self, span: &mut [[f64; 2]]) {
-        let Biquad { b, a } = self.biquad;
-        for pair in span {
-            let x = *pair;
-            let y = std::array::from_fn(|side| {
-                b[0] * x[side] + b[1] * self.was_in[0][side] + b[2] * self.was_in[1][side] - a[0] * self.was_out[0][side] - a[1] * self.was_out[1][side]
+        for frame in span {
+            let x = *frame;
+            let y = std::array::from_fn(|channel| {
+                b[0] * x[channel] + b[1] * self.was_in[0][channel] + b[2] * self.was_in[1][channel] - a[0] * self.was_out[0][channel] - a[1] * self.was_out[1][channel]
             });
             self.was_in = [x, self.was_in[0]];
             self.was_out = [y, self.was_out[0]];
-            *pair = y;
+            *frame = y;
         }
     }
 }
@@ -97,12 +74,13 @@ pub(crate) fn filtered_through(filters: &[Biquad], input: &[f64]) -> Vec<f64> {
     signal
 }
 
-pub(crate) fn power_of(span: &[f64]) -> f64 {
-    span.iter().map(|x| x * x).sum::<f64>() / span.len() as f64
+pub(crate) fn power_of(span: impl ExactSizeIterator<Item = f64>) -> f64 {
+    let count = span.len();
+    span.map(|x| x * x).sum::<f64>() / count as f64
 }
 
 pub(crate) fn power_in_spans(signal: &[f64], span: usize) -> impl Iterator<Item = f64> + '_ {
-    signal.chunks_exact(span).map(power_of)
+    signal.chunks_exact(span).map(|chunk| power_of(chunk.iter().copied()))
 }
 
 #[cfg(test)]

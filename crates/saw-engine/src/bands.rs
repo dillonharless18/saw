@@ -1,7 +1,7 @@
 use std::f64::consts::SQRT_2;
 
 use crate::Stereo;
-use crate::biquad::{Biquad, PairFiltering};
+use crate::biquad::{Biquad, Filtering, power_of};
 use crate::sides::Sides;
 
 pub const OCTAVE_BANDS_HZ: [f64; 10] = [31.5, 63.0, 125.0, 250.0, 500.0, 1_000.0, 2_000.0, 4_000.0, 8_000.0, 16_000.0];
@@ -25,19 +25,15 @@ fn band_filters(centre_hz: f64, sample_rate: u32) -> [Biquad; 4] {
 }
 
 struct BandFiltering {
-    cascade: [PairFiltering; 4],
+    cascade: [Filtering<2>; 4],
     gain_at_centre: f64,
-}
-
-fn power_of_each(pairs: &[[f64; 2]], side: impl Fn([f64; 2]) -> f64) -> f64 {
-    pairs.iter().map(|&pair| side(pair) * side(pair)).sum::<f64>() / pairs.len() as f64
 }
 
 impl BandFiltering {
     fn of(centre_hz: f64, sample_rate: u32) -> BandFiltering {
         let filters = band_filters(centre_hz, sample_rate);
         let gain_at_centre = filters.iter().map(|filter| filter.gain_at(centre_hz, sample_rate)).product();
-        BandFiltering { cascade: filters.map(PairFiltering::from_rest), gain_at_centre }
+        BandFiltering { cascade: filters.map(Filtering::from_rest), gain_at_centre }
     }
 
     fn measured(&mut self, window: &[[f64; 2]], banded: &mut Vec<[f64; 2]>) -> (Option<f64>, Sides) {
@@ -47,8 +43,8 @@ impl BandFiltering {
             filtering.through(banded);
         }
         let at_centre = |power: f64| power / (self.gain_at_centre * self.gain_at_centre);
-        let mono = at_centre(power_of_each(banded, |[left, right]| 0.5 * (left + right)));
-        let sides = Sides { left: at_centre(power_of_each(banded, |[left, _]| left)), right: at_centre(power_of_each(banded, |[_, right]| right)) };
+        let mono = at_centre(power_of(banded.iter().map(|[left, right]| 0.5 * (left + right))));
+        let sides = Sides { left: at_centre(power_of(banded.iter().map(|[left, _]| *left))), right: at_centre(power_of(banded.iter().map(|[_, right]| *right))) };
         ((mono > 0.0).then(|| 10.0 * mono.log10()), sides)
     }
 }
@@ -58,16 +54,20 @@ pub fn frames_a_window(sample_rate: u32) -> usize {
 }
 
 impl BandLevels {
+    pub fn sides_over<'a>(&'a self, band: usize, windows: &'a [usize]) -> impl Iterator<Item = Sides> + 'a {
+        windows.iter().map(move |&at| self.sides[at][band])
+    }
+
     pub fn of(frames: &[Stereo], sample_rate: u32) -> BandLevels {
         let mut bands = OCTAVE_BANDS_HZ.map(|centre| BandFiltering::of(centre, sample_rate));
-        let mut window_now = Vec::new();
+        let mut stereo_window = Vec::new();
         let mut banded = Vec::new();
         let (windows, sides) = frames
             .chunks_exact(frames_a_window(sample_rate))
             .map(|window| {
-                window_now.clear();
-                window_now.extend(window.iter().map(|frame| [f64::from(frame.left), f64::from(frame.right)]));
-                let measured: [(Option<f64>, Sides); OCTAVE_BANDS_HZ.len()] = std::array::from_fn(|band| bands[band].measured(&window_now, &mut banded));
+                stereo_window.clear();
+                stereo_window.extend(window.iter().map(|frame| [f64::from(frame.left), f64::from(frame.right)]));
+                let measured: [(Option<f64>, Sides); OCTAVE_BANDS_HZ.len()] = std::array::from_fn(|band| bands[band].measured(&stereo_window, &mut banded));
                 (measured.map(|(mono, _)| mono), measured.map(|(_, sides)| sides))
             })
             .unzip();
@@ -136,14 +136,14 @@ mod tests {
             })
             .collect();
         let frames: Vec<Stereo> = lead_in.into_iter().chain(tones).collect();
-        let today = levels_folded_to_mono_before_filtering(&frames);
-        let now = BandLevels::of(&frames, RATE).windows;
-        assert_eq!(now.len(), today.len());
-        for (at, (now, today)) in now.iter().zip(&today).enumerate() {
+        let folded_first = levels_folded_to_mono_before_filtering(&frames);
+        let by_side = BandLevels::of(&frames, RATE).windows;
+        assert_eq!(by_side.len(), folded_first.len());
+        for (at, (by_side, folded_first)) in by_side.iter().zip(&folded_first).enumerate() {
             for band in 0..OCTAVE_BANDS_HZ.len() {
-                match (now[band], today[band]) {
-                    (Some(now), Some(today)) => assert!((now - today).abs() < 0.01, "window {at} band {band}: {now} against {today}"),
-                    (now, today) => assert_eq!(now.is_some(), today.is_some(), "window {at} band {band}"),
+                match (by_side[band], folded_first[band]) {
+                    (Some(by_side), Some(folded_first)) => assert!((by_side - folded_first).abs() < 0.01, "window {at} band {band}: {by_side} against {folded_first}"),
+                    (by_side, folded_first) => assert_eq!(by_side.is_some(), folded_first.is_some(), "window {at} band {band}"),
                 }
             }
         }

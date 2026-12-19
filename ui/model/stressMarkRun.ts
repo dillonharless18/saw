@@ -3,6 +3,7 @@ import { invalidInput, isOneOf, type Checked } from "./toolRequests";
 import { overridesListed } from "./wordStress/overrides";
 import { isStressDigits, LANGUAGES, stressDigits, wordKey, type Language } from "./wordStress/port";
 import { splitShown, splitsListed, splitTyped } from "./wordStress/splits";
+import { plural } from "./toldWords";
 
 export const MARK_ACTIONS = ["list", "set", "clear", "split", "from_notes"] as const;
 
@@ -50,7 +51,7 @@ function setAsked(language: Language, word: string, stresses: unknown): Checked<
 
 const syllablesWorded = (digits: string) => {
   const strong = digits.indexOf("1");
-  const count = `${digits.length} syllable${digits.length === 1 ? "" : "s"}`;
+  const count = plural(digits.length, "syllable");
   return strong < 0 ? `${count}, none stressed` : `${count}, stressed on the ${ordinal(strong + 1)}`;
 };
 

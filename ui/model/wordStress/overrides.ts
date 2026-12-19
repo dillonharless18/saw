@@ -1,7 +1,9 @@
 import type { StressOverrides } from "../../bridge";
-import { isKnown, stressesOfDigits, UNKNOWN, type Stress, type StressBatch } from "./port";
+import { isKnown, stressesOfDigits, UNKNOWN, type Stress, type StressAnswer, type StressBatch } from "./port";
 
 export const YOUR_MARK = "your mark";
+
+export const isYourMark = (answer: StressAnswer | undefined): boolean => isKnown(answer) && answer.source === YOUR_MARK;
 
 export const NO_OVERRIDES: StressOverrides = {};
 

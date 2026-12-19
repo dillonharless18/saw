@@ -1,8 +1,9 @@
 import type { NoteView, TrackId } from "../bridge";
 import { asChecked, type Finding, type NoteAsChecked } from "./findings";
-import { YOUR_MARK } from "./wordStress/overrides";
+import { isYourMark, YOUR_MARK } from "./wordStress/overrides";
 import { isKnown, wordKey, type Stress, type StressAnswer, type WordStress } from "./wordStress/port";
 import { splitShown, type Splits } from "./wordStress/splits";
+import { plural } from "./toldWords";
 
 export const LYRIC_STRESS = "lyric stress";
 
@@ -243,16 +244,12 @@ export const stressesJudged = (word: SungWord, stresses: readonly Stress[], spli
 
 const sungShown = (word: SungWord) => word.syllables.map((syllable) => syllable.text).join("-");
 
-const syllablesCounted = (count: number) => `${count} syllable${count === 1 ? "" : "s"}`;
-
-const notesCounted = (count: number) => `${count} note${count === 1 ? "" : "s"}`;
-
 const splitNotSungTold = (word: SungWord, split: readonly string[]) =>
-  `"${word.key}" typed ${splitShown(split)}, ${syllablesCounted(split.length)}, but sung on ${notesCounted(word.syllables.length)} (${sungShown(word)})`;
+  `"${word.key}" typed ${splitShown(split)}, ${plural(split.length, "syllable")}, but sung on ${plural(word.syllables.length, "note")} (${sungShown(word)})`;
 
 function notLinedUpTold(word: SungWord, { stresses, source }: WordStress, split: readonly string[] | undefined): string {
   if (split === undefined) return `${word.key} (${stresses.length} syllables on ${word.syllables.length} notes)`;
-  const known = source === YOUR_MARK ? `your mark has ${syllablesCounted(stresses.length)}` : `${syllablesCounted(stresses.length)} known`;
+  const known = source === YOUR_MARK ? `your mark has ${plural(stresses.length, "syllable")}` : `${plural(stresses.length, "syllable")} known`;
   return `${word.key} (${known}, typed ${splitShown(split)})`;
 }
 
@@ -271,8 +268,10 @@ type Verdict =
   | { readonly kind: "splitNotSung"; readonly told: string }
   | { readonly kind: "judged"; readonly stresses: readonly Stress[] };
 
+export const isSharedWord = (word: SungWord): boolean => word.syllables.some((syllable) => syllable.shared);
+
 function verdictOn(word: SungWord, answer: StressAnswer | undefined, split: readonly string[] | undefined): Verdict {
-  if (word.syllables.some((syllable) => syllable.shared)) return { kind: "shared" };
+  if (isSharedWord(word)) return { kind: "shared" };
   if (split !== undefined && splitDisagrees(word, split)) return { kind: "splitNotSung", told: splitNotSungTold(word, split) };
   if (!isKnown(answer)) return { kind: "unknown" };
   const stresses = stressesJudged(word, answer.stresses, split);
@@ -280,15 +279,13 @@ function verdictOn(word: SungWord, answer: StressAnswer | undefined, split: read
   return { kind: "judged", stresses };
 }
 
-const isYours = (answer: StressAnswer | undefined) => isKnown(answer) && answer.source === YOUR_MARK;
-
 function tally(check: StressCheck, word: SungWord, answer: StressAnswer | undefined, verdict: Verdict): void {
   if (verdict.kind === "shared") {
     check.shared++;
     return;
   }
   check.words++;
-  if (isYours(answer) && !check.yours.includes(word.key)) check.yours.push(word.key);
+  if (isYourMark(answer) && !check.yours.includes(word.key)) check.yours.push(word.key);
   if (verdict.kind === "unknown" && !check.unknown.includes(word.key)) check.unknown.push(word.key);
   if (verdict.kind === "notLinedUp") check.notLinedUp.push(verdict.told);
   if (verdict.kind === "splitNotSung") check.splitNotSung.push(verdict.told);
@@ -346,7 +343,7 @@ export function stressCheckTold(check: StressCheck, where: string): string {
     unknown.length > 0 ? `Unknown words, not judged: ${listed(unknown)}.` : "",
     splitNotSung.length > 0 ? `Typed syllables that don't match the notes they are sung on, not judged: ${listed(splitNotSung)}.` : "",
     notLinedUp.length > 0 ? `Not lined up with their notes, not judged: ${listed(notLinedUp)}.` : "",
-    shared > 0 ? `${shared} note${shared === 1 ? "" : "s"} sing several words at once, not judged.` : "",
+    shared > 0 ? `${plural(shared, "note")} sing several words at once, not judged.` : "",
   ].filter((line) => line !== "");
   return [head, ...lines, ...more, ...reasons, ...aboutTheWords].join("\n");
 }

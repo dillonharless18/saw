@@ -1,9 +1,9 @@
 import type { NoteView, ProjectView, TrackId } from "../bridge";
 import { stillAsChecked, type Finding, type NoteAsChecked } from "./findings";
-import { splitDisagrees, stressesJudged, type SungWord } from "./lyricStress";
+import { isSharedWord, splitDisagrees, stressesJudged, type SungWord } from "./lyricStress";
 import { checkLyricStress, stressCheckPlan, wordsToAsk, type StressCheckAsked, type StressChecked } from "./lyricStressRun";
-import { overridesKey, overridesOf, YOUR_MARK } from "./wordStress/overrides";
-import { isKnown, stressDigits, thenAskingTheRest, UNKNOWN, type Language, type Stress, type StressAnswer, type StressAnswers, type StressBatch } from "./wordStress/port";
+import { isYourMark, overridesKey, overridesOf } from "./wordStress/overrides";
+import { isKnown, stressDigits, thenAskingTheRest, UNKNOWN, type Language, type Stress, type StressAnswers, type StressBatch } from "./wordStress/port";
 import { splitsListed, type Splits } from "./wordStress/splits";
 
 export type WordMarks = Pick<ProjectView, "stressOverrides" | "syllableSplits">;
@@ -34,10 +34,8 @@ export interface StressMark {
   note: NoteAsChecked;
 }
 
-const isYours = (answer: StressAnswer | undefined) => isKnown(answer) && answer.source === YOUR_MARK;
-
 const answersBeneath = (before: StressAnswers, answers: StressAnswers): StressAnswers =>
-  new Map([...before, ...[...answers].filter(([, answer]) => isKnown(answer) && !isYours(answer))]);
+  new Map([...before, ...[...answers].filter(([, answer]) => isKnown(answer) && !isYourMark(answer))]);
 
 export const keptCheck = (
   asked: StressCheckAsked,
@@ -57,14 +55,12 @@ export const keptCheck = (
 
 export const isJudgedWith = (check: KeptStressCheck, marks: WordMarks): boolean => check.judgedWith === wordMarksKey(marks);
 
-const isSharedWord = (word: SungWord) => word.syllables.some((syllable) => syllable.shared);
-
 function marksOfWord(word: SungWord, check: KeptStressCheck): StressMark[] {
   const answer = check.answers.get(word.key);
   const split = check.splits.get(word.key);
   const splitNotSung = split !== undefined && splitDisagrees(word, split) ? split : null;
   const wordStresses = isKnown(answer) ? stressesJudged(word, answer.stresses, split) : null;
-  const yours = isYours(answer);
+  const yours = isYourMark(answer);
   return word.syllables.map((syllable, at) => ({
     language: check.asked.language,
     word: word.key,

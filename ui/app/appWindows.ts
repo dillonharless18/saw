@@ -12,7 +12,7 @@ export interface WindowsUp {
 
 export const aSheetIsUp = ({ inSettings, customizing, savingLayout, inAbout }: WindowsUp) => inSettings || customizing || savingLayout || inAbout;
 
-export const fileMenuAnswers = (up: WindowsUp) => !(up.askingToLeave || up.creating || aSheetIsUp(up));
+export const fileMenuAnswers = (up: WindowsUp) => !(up.askingToLeave || up.askingToDiscard || up.creating || aSheetIsUp(up));
 
 export const aDialogIsUp = (up: WindowsUp) =>
   up.creating || aSheetIsUp(up) || up.askingToLeave || up.askingToDiscard || up.askingToSaveFirst || up.askingToIncludeSilent;

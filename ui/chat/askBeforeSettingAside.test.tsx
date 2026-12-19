@@ -97,6 +97,28 @@ describe("a hand edit that would set the open proposal aside", () => {
     expect(discardPrompt()).toBeNull();
   });
 
+  it("leaves the File menu quiet while it asks, so Discard proposal sends the edit to the project it was made in", async () => {
+    const { bridge, canvas, user } = await withAProposalOpen();
+    theCoreSetsTheProposalAsideOnTheStep(bridge);
+    await addNoteByHand(canvas, EMPTY_SPACE);
+    await findDiscardPrompt();
+
+    await act(async () => bridge.chooseFromFileMenu("open"));
+    await act(async () => bridge.chooseFromFileMenu("new"));
+    await act(async () => bridge.chooseRevertToFromMenu("2026-12-17 14.03.22"));
+
+    expect(bridge.openCalls).toBe(0);
+    expect(bridge.revertCalls).toEqual([]);
+    expect(screen.queryByRole("alertdialog", { name: "Unsaved changes" })).toBeNull();
+    expect(screen.queryByRole("dialog", { name: "New project" })).toBeNull();
+    expect(discardPrompt()).not.toBeNull();
+
+    await answerDiscardPrompt(user, "Discard proposal");
+
+    expect(bridge.openCalls).toBe(0);
+    expect(bridge.commands).toEqual([expect.objectContaining({ type: "addNote" })]);
+  });
+
   it("sends nothing on Cancel, and the proposal stays open", async () => {
     const { bridge, canvas, card, user } = await withAProposalOpen();
 

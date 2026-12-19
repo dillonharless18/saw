@@ -36,11 +36,11 @@ describe("which windows are up over the project", () => {
     expect(aSheetIsUp(withUp(window))).toBe(false);
   });
 
-  it.each(["creating", "inSettings", "customizing", "savingLayout", "inAbout", "askingToLeave"] as const)("keeps the File menu quiet while %s", (window) => {
+  it.each(["creating", "inSettings", "customizing", "savingLayout", "inAbout", "askingToLeave", "askingToDiscard"] as const)("keeps the File menu quiet while %s", (window) => {
     expect(fileMenuAnswers(withUp(window))).toBe(false);
   });
 
-  it.each(["askingToDiscard", "askingToSaveFirst", "askingToIncludeSilent"] as const)("lets the File menu answer while %s", (window) => {
+  it.each(["askingToSaveFirst", "askingToIncludeSilent"] as const)("lets the File menu answer while %s", (window) => {
     expect(fileMenuAnswers(withUp(window))).toBe(true);
   });
 });

@@ -279,14 +279,18 @@ function verdictOn(word: SungWord, answer: StressAnswer | undefined, split: read
   return { kind: "judged", stresses };
 }
 
+const addOnce = (words: string[], word: string) => {
+  if (!words.includes(word)) words.push(word);
+};
+
 function tally(check: StressCheck, word: SungWord, answer: StressAnswer | undefined, verdict: Verdict): void {
   if (verdict.kind === "shared") {
     check.shared++;
     return;
   }
   check.words++;
-  if (isYourMark(answer) && !check.yours.includes(word.key)) check.yours.push(word.key);
-  if (verdict.kind === "unknown" && !check.unknown.includes(word.key)) check.unknown.push(word.key);
+  if (isYourMark(answer)) addOnce(check.yours, word.key);
+  if (verdict.kind === "unknown") addOnce(check.unknown, word.key);
   if (verdict.kind === "notLinedUp") check.notLinedUp.push(verdict.told);
   if (verdict.kind === "splitNotSung") check.splitNotSung.push(verdict.told);
 }
@@ -332,18 +336,24 @@ const MOST_WORDS_LISTED = 30;
 const listed = (items: readonly string[]) =>
   items.length > MOST_WORDS_LISTED ? `${items.slice(0, MOST_WORDS_LISTED).join(", ")} and ${items.length - MOST_WORDS_LISTED} more` : items.join(", ");
 
-export function stressCheckTold(check: StressCheck, where: string): string {
-  const { findings, unknown, notLinedUp, splitNotSung, yours, shared, words } = check;
-  const head = `Checked ${words} sung words ${where}: ${findings.length === 0 ? "no stress mismatches" : `${findings.length} stress mismatch${findings.length === 1 ? "" : "es"}`}.`;
-  const lines = findings.slice(0, MOST_FINDINGS_TOLD).map(({ bar, beat, about, what }) => `bar ${bar} beat ${beat} "${about}": ${what}`);
-  const more = findings.length > MOST_FINDINGS_TOLD ? [`and ${findings.length - MOST_FINDINGS_TOLD} more`] : [];
-  const reasons = [...new Set(findings.map((finding) => finding.why))].map((why) => `Why: ${why}.`);
-  const aboutTheWords = [
+const mismatchesCounted = (count: number) => (count === 0 ? "no stress mismatches" : `${count} stress mismatch${count === 1 ? "" : "es"}`);
+
+const findingLines = (findings: readonly Finding[]): string[] => [
+  ...findings.slice(0, MOST_FINDINGS_TOLD).map(({ bar, beat, about, what }) => `bar ${bar} beat ${beat} "${about}": ${what}`),
+  ...(findings.length > MOST_FINDINGS_TOLD ? [`and ${findings.length - MOST_FINDINGS_TOLD} more`] : []),
+  ...[...new Set(findings.map((finding) => finding.why))].map((why) => `Why: ${why}.`),
+];
+
+const wordsNotJudgedLines = ({ unknown, notLinedUp, splitNotSung, yours, shared }: StressCheck): string[] =>
+  [
     yours.length > 0 ? `Stressed as the user marked them by hand, which wins over any dictionary: ${listed(yours)}.` : "",
     unknown.length > 0 ? `Unknown words, not judged: ${listed(unknown)}.` : "",
     splitNotSung.length > 0 ? `Typed syllables that don't match the notes they are sung on, not judged: ${listed(splitNotSung)}.` : "",
     notLinedUp.length > 0 ? `Not lined up with their notes, not judged: ${listed(notLinedUp)}.` : "",
     shared > 0 ? `${plural(shared, "note")} sing several words at once, not judged.` : "",
   ].filter((line) => line !== "");
-  return [head, ...lines, ...more, ...reasons, ...aboutTheWords].join("\n");
+
+export function stressCheckTold(check: StressCheck, where: string): string {
+  const head = `Checked ${check.words} sung words ${where}: ${mismatchesCounted(check.findings.length)}.`;
+  return [head, ...findingLines(check.findings), ...wordsNotJudgedLines(check)].join("\n");
 }

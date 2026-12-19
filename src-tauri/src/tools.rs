@@ -504,10 +504,6 @@ fn as_picked_on_the_card(open: Option<&Proposal>) -> String {
     open.map(|open| card_shows(&open.picked_in_words())).unwrap_or_default()
 }
 
-fn copied_on_the_card(proposal: Option<&Proposal>, variation: Option<&str>) -> String {
-    proposal.map(|open| on_the_card(variation_written(open, label_of(variation)))).unwrap_or_default()
-}
-
 const COPY_IS_PROPOSED: &str = "It is in the proposal with your other calls; the user hears the whole and decides whether to \
      accept it. The music has not changed. To vary a copy, write_notes the bars that should differ: it rewrites those bars and \
      keeps the rest.";
@@ -552,7 +548,7 @@ fn copy_summary(copied: &BarsCopied) -> String {
 fn bars_copied(session: &mut Session, copy: &BarsCopyDto) -> Result<String, String> {
     proposed_telling_what_was_set_aside(session, |session| {
         let copied = session.copy_bars(copy.as_copy()).map_err(|e| e.to_string())?;
-        Ok(copy_summary(&copied) + &copied_on_the_card(session.proposal(), copy.variation.as_deref()))
+        Ok(copy_summary(&copied) + &as_picked_on_the_card(session.proposal()))
     })
 }
 
@@ -600,7 +596,7 @@ fn notes_copied(session: &mut Session, copy: NotesCopyDto) -> Result<String, Str
     };
     proposed_telling_what_was_set_aside(session, |session| {
         let copied = session.copy_notes(asked).map_err(|e| e.to_string())?;
-        Ok(copy_summary(&copied) + &copied_on_the_card(session.proposal(), asked.variation))
+        Ok(copy_summary(&copied) + &as_picked_on_the_card(session.proposal()))
     })
 }
 
@@ -708,7 +704,7 @@ fn write_summary(proposal: Option<&Proposal>, tracks: &[Track], write: &NotesWri
         quoted_name(&write.track),
         part.added.len(),
         part.removed.len(),
-        on_the_card(written)
+        as_picked_on_the_card(Some(proposal))
     )
 }
 
@@ -2092,7 +2088,7 @@ mod tests {
             second,
             "Proposed on the track \"Synth\": 1 note(s) in place of the 9 that start there now. It is variation \"Sparse\" \
              of 2 in the proposal so far; the user switches between the variations, hears each, and decides whether to \
-             accept one. The music has not changed. The card shows: \"Synth\": 10 note(s) (1 new, 9 removed)."
+             accept one. The music has not changed. The card shows: \"Synth\": 11 note(s) (2 new, 9 removed)."
         );
     }
 
@@ -2200,16 +2196,41 @@ mod tests {
         assert!(serde_json::from_str::<NotesCopyDto>(copy).is_err());
     }
 
+    fn bars_copy(variation: Option<&str>, into: Option<u32>) -> BarsCopyDto {
+        BarsCopyDto {
+            track: Some("Synth".to_string()),
+            to_track: None,
+            from_start_bar: 1,
+            from_end_bar: 1,
+            to_start_bar: 2,
+            to_beat: 0,
+            times: 1,
+            variation: variation.map(str::to_string),
+            into,
+            summary: String::new(),
+            on_top: false,
+        }
+    }
+
     #[test]
-    fn a_copy_is_told_what_the_card_shows_for_the_variation_it_joins() {
+    fn a_copy_is_told_what_the_card_shows() {
         let mut session = demo_session();
-        let copy = |variation| BarsCopy { track: Some("Synth"), to_track: None, from_start_bar: 1, from_end_bar: 1, to_start_bar: 2, to_beat: 0, times: 1, variation, into: None, summary: "", on_top: false };
-        session.copy_bars(copy(None)).unwrap();
 
-        let told = copied_on_the_card(session.proposal(), None);
+        let told = bars_copied(&mut session, &bars_copy(None, None)).unwrap();
 
-        assert_eq!(told, " The card shows: \"Synth\": 18 note(s) (9 new, 9 removed).");
-        assert_eq!(copied_on_the_card(None, None), "");
+        assert!(told.ends_with(" The card shows: \"Synth\": 18 note(s) (9 new, 9 removed)."), "{told}");
+    }
+
+    #[test]
+    fn a_copy_into_a_new_variation_is_told_what_the_card_shows_as_picked() {
+        let mut session = demo_session();
+        notes_written(&mut session, &notes_write("Synth", 1, DEMO_BAR_1_REWRITE, Some("Busy"), None)).unwrap();
+        let id = session.proposal().unwrap().id;
+
+        let told = bars_copied(&mut session, &bars_copy(Some("Copied"), Some(id))).unwrap();
+
+        assert_eq!(session.proposal().unwrap().variations.len(), 2);
+        assert!(told.ends_with(" The card shows: \"Synth\": 11 note(s) (2 new, 9 removed)."), "{told}");
     }
 
     #[test]

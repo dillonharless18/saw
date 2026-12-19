@@ -262,14 +262,14 @@ impl NotesChosen {
     }
 }
 
-fn transform_summary(proposed: &Variation, done: &str, missed: Option<&str>) -> String {
+fn transform_summary(proposed: &Proposal, done: &str, missed: Option<&str>) -> String {
     format!(
         "Proposed: {} note(s) {done}; every other note is untouched.{}{} The user sees the proposal in their editor, \
          can hear it, and decides whether to accept it. The music has not changed, so another \
          transform_notes call would start again from the music as it is and set this proposal aside.",
-        proposed.notes_changed(),
+        proposed.variations[0].notes_changed(),
         missed.map(|words| format!(" {words}")).unwrap_or_default(),
-        on_the_card(proposed),
+        as_picked_on_the_card(Some(proposed)),
     )
 }
 
@@ -277,7 +277,7 @@ fn notes_transformed(session: &mut Session, chosen: &NotesChosen, transform: Tra
     proposed_telling_what_was_set_aside(session, |session| {
         let missed = session.project().pitches_starting_nowhere_in_words(chosen.target()).map_err(|e| e.to_string())?;
         let proposed = session.transform_notes_with_summary(chosen.target(), transform, summary).map_err(|e| e.to_string())?;
-        Ok(transform_summary(&proposed.variations[0], &what_the_transform_did(transform), missed.as_deref()))
+        Ok(transform_summary(proposed, &what_the_transform_did(transform), missed.as_deref()))
     })
 }
 
@@ -318,21 +318,21 @@ fn left_over_in_words(left: WordsLeft) -> String {
     syllables + &notes
 }
 
-fn words_put_summary(proposed: &Variation, left: WordsLeft) -> String {
+fn words_put_summary(proposed: &Proposal, left: WordsLeft) -> String {
     format!(
         "Proposed: the words on {} note(s), a syllable on each, \"-\" holding a syllable on over the notes after it; every other \
          note is untouched.{}{} The user sees the proposal in their editor, can hear it, and decides whether to accept it. \
          The music has not changed.",
-        proposed.notes_changed(),
+        proposed.variations[0].notes_changed(),
         left_over_in_words(left),
-        on_the_card(proposed),
+        as_picked_on_the_card(Some(proposed)),
     )
 }
 
 fn words_put(session: &mut Session, chosen: &NotesChosen, words: &str, summary: &str) -> Result<String, String> {
     proposed_telling_what_was_set_aside(session, |session| {
         let (proposed, left) = session.put_words_on_notes(chosen.target(), words, summary).map_err(|e| e.to_string())?;
-        Ok(words_put_summary(&proposed.variations[0], left))
+        Ok(words_put_summary(proposed, left))
     })
 }
 
@@ -490,10 +490,6 @@ impl BarsCopyDto {
             on_top: self.on_top,
         }
     }
-}
-
-fn on_the_card(variation: &Variation) -> String {
-    card_shows(&variation.changes_in_words())
 }
 
 fn card_shows(rows: &str) -> String {
@@ -1767,7 +1763,7 @@ mod tests {
         let done = what_the_transform_did(transform);
         let mut session = demo_session();
         let bar_1 = TransformTarget::Bars { track: "Synth", start_bar: 1, end_bar: 1, pitches: "" };
-        let proposed = session.transform_notes(bar_1, transform).unwrap().variations[0].clone();
+        let proposed = session.transform_notes(bar_1, transform).unwrap().clone();
         assert_eq!(
             transform_summary(&proposed, &done, None),
             "Proposed: 9 note(s) transposed down by 3 semitone(s); every other note is untouched. The card shows: \
@@ -2196,29 +2192,14 @@ mod tests {
         assert!(serde_json::from_str::<NotesCopyDto>(copy).is_err());
     }
 
-    fn bars_copy(variation: Option<&str>, into: Option<u32>) -> BarsCopyDto {
-        BarsCopyDto {
-            track: Some("Synth".to_string()),
-            to_track: None,
-            from_start_bar: 1,
-            from_end_bar: 1,
-            to_start_bar: 2,
-            to_beat: 0,
-            times: 1,
-            variation: variation.map(str::to_string),
-            into,
-            summary: String::new(),
-            on_top: false,
-        }
-    }
-
     #[test]
     fn a_copy_is_told_what_the_card_shows() {
         let mut session = demo_session();
 
-        let told = bars_copied(&mut session, &bars_copy(None, None)).unwrap();
+        let told = bars_copied(&mut session, &copy_bar_1_to_bar_2(None)).unwrap();
 
         assert!(told.ends_with(" The card shows: \"Synth\": 18 note(s) (9 new, 9 removed)."), "{told}");
+        assert_eq!(as_picked_on_the_card(None), "");
     }
 
     #[test]
@@ -2227,7 +2208,7 @@ mod tests {
         notes_written(&mut session, &notes_write("Synth", 1, DEMO_BAR_1_REWRITE, Some("Busy"), None)).unwrap();
         let id = session.proposal().unwrap().id;
 
-        let told = bars_copied(&mut session, &bars_copy(Some("Copied"), Some(id))).unwrap();
+        let told = bars_copied(&mut session, &BarsCopyDto { variation: Some("Copied".to_string()), ..copy_bar_1_to_bar_2(Some(id)) }).unwrap();
 
         assert_eq!(session.proposal().unwrap().variations.len(), 2);
         assert!(told.ends_with(" The card shows: \"Synth\": 11 note(s) (2 new, 9 removed)."), "{told}");

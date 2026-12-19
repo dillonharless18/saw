@@ -207,10 +207,6 @@ impl Variation {
         self.parts.iter().map(|part| part.changed.notes).sum()
     }
 
-    pub fn changes_in_words(&self) -> String {
-        rows_in_words(self.parts_changed())
-    }
-
     fn notes_gained(&self) -> usize {
         let added: usize = self.parts.iter().map(|p| p.added.len()).sum();
         let removed: usize = self.parts.iter().map(|p| p.removed.len()).sum();

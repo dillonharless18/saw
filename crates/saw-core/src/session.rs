@@ -122,9 +122,13 @@ impl Part {
         Some(Command::FillGaps { track: self.track, start_tick: first_start, end_tick: last_start + 1 })
     }
 
+    fn clips_where_the_paired_notes_go(&self) -> impl Iterator<Item = Command> + '_ {
+        self.paired.iter().map(|(_, proposed)| Command::FillGaps { track: self.track, start_tick: proposed.start_tick, end_tick: proposed.start_tick + 1 })
+    }
+
     fn clips_needed(&self) -> Vec<Command> {
         match self.takes {
-            Takes::Bars => self.clips_for_the_bars_taken().into_iter().chain(self.clips_for_the_notes_brought_back()).collect(),
+            Takes::Bars => self.clips_for_the_bars_taken().into_iter().chain(self.clips_where_the_paired_notes_go()).collect(),
             Takes::Notes => self.clips_for_the_notes_brought_back().into_iter().collect(),
         }
     }

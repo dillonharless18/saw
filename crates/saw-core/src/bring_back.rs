@@ -156,11 +156,10 @@ impl NotesNow {
     }
 
     fn over_its_bars(&self, part: &Part) -> Repaired {
-        let in_its_bars = self.notes.iter().filter(|n| n.track == part.track && part.takes_every_note_at(n.start_tick)).copied();
-        let mut taken_now: Vec<TimelineNote> = in_its_bars.collect();
-        let mut still_there: HashSet<NoteRef> = taken_now.iter().map(|n| n.id).collect();
-        let paired_elsewhere: Vec<TimelineNote> = part.paired.iter().filter_map(|(note, _)| self.first_heard(note, part)).filter(|n| still_there.insert(n.id)).collect();
-        taken_now.extend(paired_elsewhere);
+        let mut taken_now: Vec<TimelineNote> = self.notes.iter().filter(|n| n.track == part.track && part.takes_every_note_at(n.start_tick)).copied().collect();
+        let taken_in_its_bars: HashSet<NoteRef> = taken_now.iter().map(|n| n.id).collect();
+        let paired_heard: Vec<TimelineNote> = part.paired.iter().filter_map(|(note, _)| self.first_heard(note, part)).collect();
+        taken_now.extend(unique_by_id(paired_heard.into_iter().filter(|n| !taken_in_its_bars.contains(&n.id))));
         let removed: Vec<NoteRef> = taken_now.iter().map(|n| n.id).collect();
         Repaired { part: Part { removed, ..part.clone() }.retallied(&taken_now), taken_now }
     }
@@ -174,6 +173,15 @@ impl NotesNow {
         let part = Part { start_tick, end_tick, removed, added: proposed, ..part.clone() };
         Repaired { part: part.retallied(&taken_now), taken_now }
     }
+}
+
+fn unique_by_id(notes: impl Iterator<Item = TimelineNote>) -> Vec<TimelineNote> {
+    notes.fold(Vec::new(), |mut unique: Vec<TimelineNote>, note| {
+        if unique.iter().all(|kept| kept.id != note.id) {
+            unique.push(note);
+        }
+        unique
+    })
 }
 
 type Played = (u64, u8, u64, u8, String);

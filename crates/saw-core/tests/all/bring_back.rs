@@ -1,5 +1,6 @@
 use crate::common;
 
+use std::collections::HashSet;
 use std::time::Duration;
 
 use common::{
@@ -936,8 +937,9 @@ fn a_transform_of_one_note_joined_by_a_write_comes_back_taking_only_that_note_in
 
     let back = s.bring_back(open.id).unwrap().id;
 
-    let taken = |part: &Part| part.removed.iter().copied().collect::<std::collections::HashSet<NoteRef>>();
+    let taken = |part: &Part| part.removed.iter().copied().collect::<HashSet<NoteRef>>();
     assert_eq!(taken(&open_parts(&s)[0]), taken(open.picked()[0]), "it takes the notes it took when proposed");
+    assert_eq!(open_parts(&s)[0].changed, open.picked()[0].changed, "and the card counts what it counted then");
     s.accept(back).unwrap();
     assert_eq!(pitches_and_starts_on(&s, synth), [(D4, BAR_3), (E4, QUARTER + BAR_3), (C5, BAR_4)]);
     assert_eq!(pitches_and_starts_on(&s, synth), pitches_and_starts_on(&accepted_open, synth));
@@ -955,4 +957,20 @@ fn a_joined_transform_whose_clip_was_deleted_since_comes_back_with_a_clip_for_it
     s.accept(back).unwrap();
 
     assert_eq!(pitches_and_starts_on(&s, synth), [(D4, BAR_3), (C5, BAR_4)]);
+}
+
+#[test]
+fn a_joined_transform_whose_clip_was_moved_since_comes_back_with_a_clip_where_its_note_goes() {
+    let Fixture { mut s, synth, .. } = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4_beside_empty_keys();
+    let open = c4_up_a_tone_joined_by_a_write_over_bar_4(&mut s, synth);
+    s.reject();
+    let clip = ref_of_note_at(&s, synth, BAR_3).clip;
+    s.edit(vec![Command::MoveClip { clip, start_tick: 0, to_track: None }]).unwrap();
+
+    let back = s.bring_back(open.id).unwrap().id;
+    s.accept(back).unwrap();
+
+    let mut notes = pitches_and_starts_on(&s, synth);
+    notes.sort_by_key(|&(_, start)| start);
+    assert_eq!(notes, [(E4, QUARTER), (G4, BAR), (D4, BAR_3), (C5, BAR_4)]);
 }

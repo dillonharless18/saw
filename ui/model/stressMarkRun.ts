@@ -16,17 +16,36 @@ export function markAsked(input: unknown): Checked<MarkAsked> {
   if (!isOneOf(MARK_ACTIONS, action)) return invalidInput(`action must be one of: ${MARK_ACTIONS.join(", ")}.`);
   if (action === "list") return { request: { action } };
   if (!isOneOf(LANGUAGES, language)) return invalidInput(`language must be one of: ${LANGUAGES.join(", ")}.`);
-  const key = typeof word === "string" ? wordKey(word) : "";
-  if (key === "" || /\s/.test(String(word).trim())) return invalidInput("word must be one word, as it is written.");
-  if (action === "clear") return { request: { action, language, word: key, stresses: "" } };
-  if (action === "from_notes") return { request: { action, language, word: key, syllables: "" } };
-  if (action === "split") {
-    const split = splitTyped(key, typeof syllables === "string" ? syllables : "");
-    return "refused" in split ? invalidInput(`syllables must be ${split.refused}`) : { request: { action, language, word: key, syllables: split.syllables } };
+  const key = oneWordKey(word);
+  if (key === null) return invalidInput("word must be one word, as it is written.");
+  switch (action) {
+    case "clear":
+      return { request: { action, language, word: key, stresses: "" } };
+    case "from_notes":
+      return { request: { action, language, word: key, syllables: "" } };
+    case "split":
+      return splitAsked(language, key, syllables);
+    case "set":
+      return setAsked(language, key, stresses);
   }
+}
+
+function oneWordKey(word: unknown): string | null {
+  if (typeof word !== "string") return null;
+  const key = wordKey(word);
+  return key === "" || /\s/.test(word.trim()) ? null : key;
+}
+
+function splitAsked(language: Language, word: string, syllables: unknown): Checked<MarkAsked> {
+  const split = splitTyped(word, typeof syllables === "string" ? syllables : "");
+  if ("refused" in split) return invalidInput(`syllables must be ${split.refused}`);
+  return { request: { action: "split", language, word, syllables: split.syllables } };
+}
+
+function setAsked(language: Language, word: string, stresses: unknown): Checked<MarkAsked> {
   if (!isStressDigits(stresses))
     return invalidInput("stresses must be one digit per syllable as sung: 1 for the stressed syllable, 0 for a weak one, 2 for a secondary stress.");
-  return { request: { action, language, word: key, stresses } };
+  return { request: { action: "set", language, word, stresses } };
 }
 
 const syllablesWorded = (digits: string) => {
@@ -35,7 +54,11 @@ const syllablesWorded = (digits: string) => {
   return strong < 0 ? `${count}, none stressed` : `${count}, stressed on the ${ordinal(strong + 1)}`;
 };
 
-const ordinal = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? "st" : n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th"}`;
+const ORDINAL_SUFFIXES: Readonly<Record<number, string>> = { 1: "st", 2: "nd", 3: "rd" };
+
+const isTeen = (n: number) => n % 100 >= 11 && n % 100 <= 13;
+
+const ordinal = (n: number) => `${n}${isTeen(n) ? "th" : (ORDINAL_SUFFIXES[n % 10] ?? "th")}`;
 
 export function marksTold(overrides: StressOverrides, splits: SyllableSplits): string {
   const marks = overridesListed(overrides).map(({ language, word, stresses }) => `${language} "${word}": ${stressDigits(stresses)} (${syllablesWorded(stressDigits(stresses))})`);

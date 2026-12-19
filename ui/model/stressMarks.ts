@@ -86,10 +86,10 @@ export function stressMarksOnRoll(checks: ReadonlyMap<TrackId, KeptStressCheck>,
 
 const allWeak = (syllables: number): Stress[] => Array.from({ length: syllables }, () => "unstressed");
 
-function cycledAt(stresses: readonly Stress[], at: number): Stress[] {
-  if (stresses[at] === "primary") return stresses.map((stress, place) => (place === at ? "unstressed" : stress));
-  return stresses.map((stress, place) => (place === at ? "primary" : stress === "primary" ? "unstressed" : stress));
-}
+const withStressAt = (stresses: readonly Stress[], at: number, set: Stress): Stress[] =>
+  stresses.map((stress, place) => (place === at ? set : set === "primary" && stress === "primary" ? "unstressed" : stress));
+
+const cycledAt = (stresses: readonly Stress[], at: number): Stress[] => withStressAt(stresses, at, stresses[at] === "primary" ? "unstressed" : "primary");
 
 export const markCycled = ({ wordStresses, syllablesSung, syllable }: StressMark): string =>
   stressDigits(cycledAt(wordStresses ?? allWeak(syllablesSung), syllable));

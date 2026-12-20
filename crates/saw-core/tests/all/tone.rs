@@ -256,3 +256,12 @@ fn no_tone_is_left_out_of_the_file_and_a_damaged_one_opens_as_none() {
 
     assert_eq!(opened.tone(), None);
 }
+
+#[test]
+fn drum_habits_combine_every_example_each_on_its_own_grid_whatever_its_tempo() {
+    let reading = ToneReading::of(&[with_drums(92.0, &[0], &[], &[]), with_drums(93.0, &[0], &[], &[]), with_drums(140.0, &[0, 8], &[], &[])]);
+
+    let drums = reading.tempo[reading.tempo_selected.unwrap()].drums.clone().unwrap();
+    assert_eq!(drums.examples, vec![0, 1, 2]);
+    assert!((drums.low[8].share - 1.0 / 3.0).abs() < 1e-9);
+}

@@ -83,8 +83,9 @@ fn read_words(error: ReadError) -> String {
 }
 
 #[tauri::command]
-pub(crate) fn tone_reading(examples: Vec<ToneExample>) -> ToneReading {
-    ToneReading::of(&examples)
+pub(crate) fn tone_reading(examples: Vec<ToneExample>) -> Result<ToneReading, String> {
+    ToneExample::check(&examples)?;
+    Ok(ToneReading::of(&examples))
 }
 
 #[derive(Debug, Serialize)]
@@ -180,6 +181,18 @@ mod tests {
 
     fn asked(value: serde_json::Value) -> ToneAcceptedDto {
         serde_json::from_value(value).expect("the page's words for accept_tone")
+    }
+
+    #[test]
+    fn examples_that_do_not_hold_together_are_refused_before_they_are_combined() {
+        let mut short_bands = example(92.0);
+        short_bands.drums.as_read = Some(saw_core::DrumShares { low: vec![1.0; 16], mid: vec![0.0; 2], high: vec![0.0; 16] });
+        let mut past_the_twelve = example(92.0);
+        past_the_twelve.key = Some(saw_core::ToneKey { root: 250, minor: true, strength: 0.5, relative_strength: 0.4 });
+
+        assert!(tone_reading(vec![example(92.0), short_bands]).unwrap_err().starts_with("example 2 "));
+        assert!(tone_reading(vec![past_the_twelve]).is_err());
+        assert!(tone_reading(vec![example(92.0)]).is_ok());
     }
 
     #[test]

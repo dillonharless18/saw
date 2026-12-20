@@ -23,6 +23,7 @@ use crate::wav::{Decoded, ReadError, in_frames, wav_frames};
 pub const EXAMPLE_ENDINGS: [&str; 6] = ["wav", "wave", "mp3", "m4a", "aac", "mp4"];
 const WAV_ENDINGS: [&str; 2] = ["wav", "wave"];
 const CENTROID_FRAME: usize = 2_048;
+pub const MOST_EXAMPLE_SECONDS: u32 = 600;
 
 pub fn decoded_example(path: &Path) -> Result<Decoded, ReadError> {
     let file = File::open(path).map_err(|e| ReadError::CannotOpen(e.to_string()))?;
@@ -51,7 +52,9 @@ fn compressed_frames(file: File, ending: &str) -> Result<Decoded, ReadError> {
     let mut decoder = symphonia::default::get_codecs().make(&track.codec_params, &DecoderOptions::default()).map_err(cannot_decode)?;
     let mut samples: Vec<f32> = Vec::new();
     let mut channels = 0;
-    loop {
+    let mut buffer: Option<SampleBuffer<f32>> = None;
+    let most_samples = |channels: usize| channels * (MOST_EXAMPLE_SECONDS * rate) as usize;
+    while channels == 0 || samples.len() < most_samples(channels) {
         let packet = match format.next_packet() {
             Ok(packet) => packet,
             Err(SymphoniaError::IoError(error)) if error.kind() == ErrorKind::UnexpectedEof => break,
@@ -63,9 +66,16 @@ fn compressed_frames(file: File, ending: &str) -> Result<Decoded, ReadError> {
         match decoder.decode(&packet) {
             Ok(decoded) => {
                 let spec = *decoded.spec();
-                let mut buffer = SampleBuffer::<f32>::new(decoded.capacity() as u64, spec);
-                buffer.copy_interleaved_ref(decoded);
+                if channels != 0 && channels != spec.channels.count() {
+                    return Err(ReadError::CannotDecode("its number of channels changes part way through".to_string()));
+                }
                 channels = spec.channels.count();
+                let room = buffer.as_ref().map_or(0, SampleBuffer::capacity);
+                if room < decoded.capacity() * channels {
+                    buffer = Some(SampleBuffer::<f32>::new(decoded.capacity() as u64, spec));
+                }
+                let buffer = buffer.as_mut().expect("a buffer with room was made");
+                buffer.copy_interleaved_ref(decoded);
                 samples.extend_from_slice(buffer.samples());
             }
             Err(SymphoniaError::DecodeError(_)) => continue,
@@ -75,6 +85,7 @@ fn compressed_frames(file: File, ending: &str) -> Result<Decoded, ReadError> {
     if samples.is_empty() || channels == 0 || rate == 0 {
         return Err(ReadError::CannotDecode("it holds no sound".to_string()));
     }
+    samples.truncate(most_samples(channels));
     Ok(Decoded { frames: in_frames(&samples, channels as u16), rate })
 }
 

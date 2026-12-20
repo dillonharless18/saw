@@ -42,9 +42,7 @@ impl Tone {
         if examples.is_empty() || examples.len() > MOST_EXAMPLES {
             return Err(format!("a tone is measured from 1 to {MOST_EXAMPLES} examples, not {}", examples.len()));
         }
-        if let Some((number, why)) = examples.iter().enumerate().find_map(|(at, example)| example.unsound().map(|why| (at + 1, why))) {
-            return Err(format!("example {number} {why}"));
-        }
+        ToneExample::check(&examples)?;
         if let Some(swing) = swing {
             swing.check()?;
         }
@@ -79,6 +77,13 @@ pub struct ToneExample {
 }
 
 impl ToneExample {
+    pub fn check(examples: &[ToneExample]) -> Result<(), String> {
+        match examples.iter().enumerate().find_map(|(at, example)| example.unsound().map(|why| (at + 1, why))) {
+            Some((number, why)) => Err(format!("example {number} {why}")),
+            None => Ok(()),
+        }
+    }
+
     fn unsound(&self) -> Option<String> {
         let numbers = [Some(self.seconds), self.tempo_bpm, self.integrated_lufs, self.crest_db, self.centroid_hz];
         if numbers.iter().flatten().chain(self.bands_db.iter().flatten()).any(|n| !n.is_finite()) {
@@ -378,9 +383,10 @@ fn tempo_choices(examples: &[ToneExample], groups: &[TempoGroup]) -> Vec<TempoCh
 }
 
 fn drums_at(examples: &[ToneExample], members: &[(usize, f64)], fold: Fold) -> Option<DrumsReading> {
-    let shares: Vec<(usize, &DrumShares)> = members
-        .iter()
-        .filter_map(|(at, factor)| Fold::of_factor(factor * fold.factor()).and_then(|each| examples[*at].drums.at(each)).map(|shares| (*at, shares)))
+    let factor_of = |at: usize| members.iter().find(|(member, _)| *member == at).map_or(1.0, |(_, factor)| *factor);
+    let shares: Vec<(usize, &DrumShares)> = (0..examples.len())
+        .map(|at| (at, factor_of(at)))
+        .filter_map(|(at, factor)| Fold::of_factor(factor * fold.factor()).and_then(|each| examples[at].drums.at(each)).map(|shares| (at, shares)))
         .collect();
     let steps = most_common(shares.iter().map(|(_, each)| each.steps()))?;
     let alike: Vec<(usize, &DrumShares)> = shares.into_iter().filter(|(_, each)| each.steps() == steps).collect();
@@ -419,6 +425,7 @@ fn key_groups(examples: &[ToneExample]) -> Vec<KeyGroup> {
 const MINOR_ROOT_ABOVE_ITS_RELATIVE_MAJOR: u8 = 9;
 
 fn relative_root(root: u8, minor: bool) -> u8 {
+    let root = root % 12;
     if minor { (root + 12 - MINOR_ROOT_ABOVE_ITS_RELATIVE_MAJOR) % 12 } else { (root + MINOR_ROOT_ABOVE_ITS_RELATIVE_MAJOR) % 12 }
 }
 

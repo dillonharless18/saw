@@ -3596,7 +3596,6 @@ impl Session {
     }
 }
 
-
 fn tone_commands(accepted: ToneAccepted) -> Vec<Command> {
     let tempo = accepted.tempo_bpm.map(|bpm| Command::SetTempo { bpm });
     let key = accepted.key.map(|key| Command::SetKey { key: Some(key) });

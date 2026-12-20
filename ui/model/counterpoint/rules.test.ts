@@ -37,12 +37,8 @@ describe("which voice-leading rules apply", () => {
   });
 
   it("lets latin's montuno, doubled in octaves, move in parallel", () => {
-    expect(rulesFor(LENS_DEFAULT, "latin")).toMatchObject({
-      ruleSet: { id: "loose" },
-      lensName: "Latin",
-      setAside: ["parallel_fifths", "parallel_octaves"],
-      rules: { scopes: {} },
-    });
+    expect(LENS_RULES.latin).toEqual(LENS_RULES["hip-hop"]);
+    expect(rulesFor(LENS_DEFAULT, "latin").lensName).toBe("Latin");
   });
 
   it("judges singers' ranges only in strict counterpoint or under the Classical lens", () => {

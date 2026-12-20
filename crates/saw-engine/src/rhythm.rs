@@ -13,6 +13,7 @@ const SHORTEST_GAP_OF_PERIOD: f32 = 0.5;
 const LONGEST_GAP_OF_PERIOD: f32 = 2.0;
 const TIGHTNESS: f32 = 100.0;
 const FEWEST_BEATS: usize = 4;
+const WEAKEST_END_BEAT_SHARE: f32 = 0.5;
 const PEAK_SPREAD_FRAMES: usize = 3;
 const LAG_SEARCH_FRAMES: usize = 2;
 const HIT_SHARE_OF_BEATS: f32 = 0.15;
@@ -149,10 +150,20 @@ fn beat_frames(strength: &[f32], period: f32) -> Vec<f32> {
         score[frame] = onsets[frame] + best.map_or(0.0, |(_, carried)| carried);
         previous[frame] = best.map(|(from, _)| from);
     }
-    let last = (0..score.len()).max_by(|&a, &b| score[a].total_cmp(&score[b]));
+    let last = (0..score.len()).filter(|&frame| onsets[frame] > 0.0).max_by(|&a, &b| score[a].total_cmp(&score[b]));
     let mut chain: Vec<usize> = std::iter::successors(last, |&frame| previous[frame]).collect();
     chain.reverse();
-    chain.into_iter().map(|frame| peak_at(strength, frame)).collect()
+    trimmed(&chain, strength).iter().map(|&frame| peak_at(strength, frame)).collect()
+}
+
+fn trimmed<'a>(chain: &'a [usize], strength: &[f32]) -> &'a [usize] {
+    let Some(typical) = median(chain.iter().map(|&frame| strength[frame]).collect()) else {
+        return chain;
+    };
+    let strong = |frame: &&usize| strength[**frame] >= WEAKEST_END_BEAT_SHARE * typical;
+    let first = chain.iter().position(|frame| strong(&frame)).unwrap_or(chain.len());
+    let last = chain.iter().rposition(|frame| strong(&frame)).map_or(first, |last| last + 1);
+    &chain[first..last.max(first)]
 }
 
 fn peak_at(strength: &[f32], frame: usize) -> f32 {

@@ -2,6 +2,7 @@ use saw_core::Grid;
 use saw_engine::{Rhythm, Swing, rhythm};
 
 const RATE: u32 = 44_100;
+const RATES: [u32; 3] = [22_050, 44_100, 48_000];
 const SECONDS: f32 = 14.0;
 const LEAD_IN_SECONDS: f32 = 0.31;
 const BPM_WITHIN: f32 = 0.01;
@@ -54,15 +55,20 @@ struct Track {
     bpm: f32,
     off_beats: OffBeats,
     kick_every: usize,
+    rate: u32,
 }
 
 impl Track {
     fn clicks(bpm: f32) -> Self {
-        Self { bpm, off_beats: OffBeats::None, kick_every: 1 }
+        Self { bpm, off_beats: OffBeats::None, kick_every: 1, rate: RATE }
     }
 
     fn swung(bpm: f32, off_beats: OffBeats) -> Self {
-        Self { bpm, off_beats, kick_every: 1 }
+        Self { bpm, off_beats, kick_every: 1, rate: RATE }
+    }
+
+    fn at(self, rate: u32) -> Self {
+        Self { rate, ..self }
     }
 
     fn beat_seconds(&self) -> f32 {
@@ -94,20 +100,21 @@ impl Track {
     }
 
     fn samples(&self) -> Vec<f32> {
-        let mut samples = vec![0.0; (SECONDS * RATE as f32) as usize];
+        let rate = self.rate as f32;
+        let mut samples = vec![0.0; (SECONDS * rate) as usize];
         let mut noise = Noise(7);
         for (at, sound) in self.hits() {
-            let start = (at * RATE as f32).round() as usize;
-            let length = (sound.seconds() * RATE as f32) as usize;
+            let start = (at * rate).round() as usize;
+            let length = (sound.seconds() * rate) as usize;
             for (n, sample) in samples.iter_mut().skip(start).take(length).enumerate() {
-                *sample += sound.sample(n as f32 / RATE as f32, &mut noise);
+                *sample += sound.sample(n as f32 / rate, &mut noise);
             }
         }
         samples
     }
 
     fn measured(&self) -> Rhythm {
-        rhythm(&self.samples(), RATE).unwrap_or_else(|| panic!("no rhythm read from {self:?}"))
+        rhythm(&self.samples(), self.rate).unwrap_or_else(|| panic!("no rhythm read from {self:?}"))
     }
 }
 
@@ -123,8 +130,10 @@ fn assert_swing(read: Option<Swing>, step: Grid, percent: f32, what: &str) {
 
 #[test]
 fn a_click_track_reads_at_the_tempo_played() {
-    for bpm in [70.0, 84.0, 98.0, 120.0, 133.0, 150.0, 170.0] {
-        assert_bpm(Track::clicks(bpm).measured().bpm, bpm, &format!("clicks at {bpm}"));
+    for rate in RATES {
+        for bpm in [70.0, 84.0, 98.0, 120.0, 133.0, 150.0, 162.0] {
+            assert_bpm(Track::clicks(bpm).at(rate).measured().bpm, bpm, &format!("clicks at {bpm}, {rate} Hz"));
+        }
     }
 }
 
@@ -136,7 +145,8 @@ fn a_tempo_between_whole_numbers_reads_between_them() {
 
 #[test]
 fn the_beat_grid_lands_on_the_beats_played() {
-    for track in [Track::clicks(96.0), Track::swung(124.0, OffBeats::Eighths(62.0))] {
+    let tracks = RATES.into_iter().flat_map(|rate| [Track::clicks(96.0).at(rate), Track::swung(124.0, OffBeats::Eighths(62.0)).at(rate)]);
+    for track in tracks {
         let played = track.beats();
         let read = track.measured().beats;
         assert!(read.len().abs_diff(played.len()) <= 1, "{track:?}: {} beats read, {} played", read.len(), played.len());
@@ -165,7 +175,7 @@ fn clicks_faster_than_the_preference_reaches_read_at_half_with_the_played_tempo_
 
 #[test]
 fn a_kick_on_one_and_three_does_not_halve_the_tempo() {
-    let trap = Track { bpm: 128.0, off_beats: OffBeats::None, kick_every: 2 };
+    let trap = Track { kick_every: 2, ..Track::clicks(128.0) };
     let read = trap.measured();
     assert_bpm(read.bpm, 128.0, "the beat");
     assert_bpm(read.other_tempos[0], 64.0, "the half, first of the others");

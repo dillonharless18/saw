@@ -212,7 +212,7 @@ fn transform_notes_refuses_saying_every_operation_with_its_fields_and_values() {
         refusal("transform_notes", json!({ "target": "everything", "operation": "transpose", "semitones": 2 })),
         "INVALID_INPUT: transform_notes needs target (\"selection\", or \"bars\" with track, start_bar and end_bar, and pitches naming the pitches or pads \
 to keep to, separated by commas, or \"\" for every pitch; pitches is \"\" unless target is \"bars\"), and operation with its own value: \
-transpose with semitones (a whole number, not 0, at most 127 either way), quantise with step (1/4, 1/8, 1/16, 1/32), snap_ends with step (1/4, 1/8, 1/16, 1/32), \
+transpose with semitones (a whole number, not 0, at most 127 either way), quantise with step (1/4, 1/8, 1/16, 1/32), swing with step and percent (step 1/8 or 1/16, percent a whole number from 50 (straight) to 75), snap_ends with step (1/4, 1/8, 1/16, 1/32), \
 set_velocity with velocity (1 to 127), scale_velocity with percent (a whole number above 0), change_velocity with velocity (a whole number, not 0, at most 126 either way, \
 negative for softer), move with step and count (a whole number, not 0, negative for earlier), set_length with step and count (a whole number from 1), \
 change_length with step and count (a whole number, not 0, negative for shorter), scale_length with percent (a whole number above 0), \
@@ -711,6 +711,7 @@ fn each_transform_asked_for_becomes_the_cores_transform_of_the_same_name_and_amo
     let pairs = [
         (TransformAsked::Transpose { semitones: -3 }, Transform::Transpose { semitones: -3 }),
         (TransformAsked::Quantise { step_ticks: 240 }, Transform::Quantise { step_ticks: 240 }),
+        (TransformAsked::Swing { step_ticks: 480, percent: 60 }, Transform::Swing { step_ticks: 480, percent: 60 }),
         (TransformAsked::SnapEnds { step_ticks: 480 }, Transform::SnapEnds { step_ticks: 480 }),
         (TransformAsked::SetVelocity { velocity: 90 }, Transform::SetVelocity { velocity: 90 }),
         (TransformAsked::ScaleVelocity { percent: 120 }, Transform::ScaleVelocity { percent: 120 }),
@@ -909,4 +910,13 @@ fn a_change_track_operation_is_about_plugins_exactly_when_the_plugin_operations_
         let change = change_track(Fields::of(&fields), &fields.to_string()).unwrap_or_else(|refused| panic!("{operation} was refused: {refused}"));
         assert_eq!(change.is_about_plugins(), PLUGIN_OPERATIONS.contains(&operation.as_str()), "{operation}");
     }
+}
+
+#[test]
+fn swing_is_asked_with_a_step_and_a_percent_and_the_core_judges_which_it_can_swing() {
+    let swing = |step: &str, percent: i64| json!({ "target": "selection", "operation": "swing", "step": step, "percent": percent, "summary": "The hats swing." });
+
+    assert_eq!(asked("transform_notes", swing("1/8", 60))["transform"], json!({ "type": "swing", "stepTicks": 480, "percent": 60 }));
+    assert_eq!(asked("transform_notes", swing("1/4", 80))["transform"], json!({ "type": "swing", "stepTicks": 960, "percent": 80 }));
+    assert!(refusal("transform_notes", swing("1/8", -1)).starts_with("INVALID_INPUT: transform_notes needs"));
 }

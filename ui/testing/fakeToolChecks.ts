@@ -110,6 +110,14 @@ export const TRANSFORM_OPERATION_TABLE = everyListedOperation<Readonly<Record<st
     ...transformOperation({ step: "needed" }, ({ step }) => ({ type: "quantise", stepTicks: STEP_TICKS[step] })),
     values: STEP_NAMES,
   },
+  swing: {
+    ...transformOperation(
+      { step: "needed", percent: "needed" },
+      ({ step, percent }) => ({ type: "swing", stepTicks: STEP_TICKS[step], percent }),
+      ({ percent }) => percent >= 0 && percent <= MAX_PERCENT,
+    ),
+    values: "step 1/8 or 1/16, percent a whole number from 50 (straight) to 75",
+  },
   snap_ends: {
     ...transformOperation({ step: "needed" }, ({ step }) => ({ type: "snapEnds", stepTicks: STEP_TICKS[step] })),
     values: STEP_NAMES,

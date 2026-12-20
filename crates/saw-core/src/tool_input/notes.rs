@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-use crate::Transform;
+use crate::{SWING_PERCENTS, Transform};
 use crate::bars_and_beats::{AT_THE_BAR_LINE, STRAIGHT_AFTER_BAR};
 
 use super::fields::{Fields, bar_number, refused_quoting, step_names, step_ticks, text, trimmed, whole, whole_in, yes_or_no};
@@ -222,6 +222,7 @@ fn copied_to(
 pub enum TransformAsked {
     Transpose { semitones: i32 },
     Quantise { step_ticks: u64 },
+    Swing { step_ticks: u64, percent: u32 },
     SnapEnds { step_ticks: u64 },
     SetVelocity { velocity: u8 },
     ScaleVelocity { percent: u32 },
@@ -238,6 +239,7 @@ impl From<TransformAsked> for Transform {
         match asked {
             TransformAsked::Transpose { semitones } => Transform::Transpose { semitones },
             TransformAsked::Quantise { step_ticks } => Transform::Quantise { step_ticks },
+            TransformAsked::Swing { step_ticks, percent } => Transform::Swing { step_ticks, percent },
             TransformAsked::SnapEnds { step_ticks } => Transform::SnapEnds { step_ticks },
             TransformAsked::SetVelocity { velocity } => Transform::SetVelocity { velocity },
             TransformAsked::ScaleVelocity { percent } => Transform::ScaleVelocity { percent },
@@ -275,7 +277,7 @@ fn percent_values() -> String {
     "a whole number above 0".to_string()
 }
 
-pub(super) const OPERATIONS: [Operation; 11] = [
+pub(super) const OPERATIONS: [Operation; 12] = [
     Operation {
         name: "transpose",
         field_names: &["semitones"],
@@ -287,6 +289,23 @@ pub(super) const OPERATIONS: [Operation; 11] = [
         field_names: &["step"],
         values: step_names,
         asked: |fields| Some(TransformAsked::Quantise { step_ticks: fields.needed("step", step_ticks)? }),
+    },
+    Operation {
+        name: "swing",
+        field_names: &["step", "percent"],
+        values: || {
+            format!(
+                "step 1/8 or 1/16, percent a whole number from {} (straight) to {}",
+                SWING_PERCENTS.start(),
+                SWING_PERCENTS.end()
+            )
+        },
+        asked: |fields| {
+            Some(TransformAsked::Swing {
+                step_ticks: fields.needed("step", step_ticks)?,
+                percent: fields.needed("percent", |value| whole_in(value, 0, MAX_PERCENT))? as u32,
+            })
+        },
     },
     Operation {
         name: "snap_ends",

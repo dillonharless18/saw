@@ -1271,6 +1271,14 @@ mod tests {
                 step_ticks: 240,
             })
         );
+        assert_eq!(
+            edit(r#"{"type":"swingNotes","notes":[{"clipId":1,"noteId":2}],"stepTicks":480,"percent":60}"#),
+            Ok(Command::SwingNotes {
+                notes: vec![note(1, 2)],
+                step_ticks: 480,
+                percent: 60,
+            })
+        );
         assert_eq!(edit(r#"{"type":"setLength","bars":16}"#), Ok(Command::SetLength { bars: 16 }));
         assert_eq!(
             edit(r#"{"type":"setCycle","startTick":960,"endTick":7680}"#),

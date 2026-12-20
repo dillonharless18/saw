@@ -64,7 +64,8 @@ variation and summary as for write_notes.";
 const TRANSFORM_NOTES_SAYS: &str = "Propose a change to some notes without writing them out: target \"selection\" for \
 the notes the user has selected in SAW (\"make these softer\"), or target \"bars\" for the notes on one track that start \
 in bars start_bar to end_bar; and an operation with its value. transpose (semitones), quantise or snap_ends \
-(step), set_velocity (velocity 1 to 127), scale_velocity (percent), change_velocity (velocity, negative for softer), \
+(step), swing (step 1/8 or 1/16 and percent 50 to 75: every start snaps to a swung grid whose second step of each pair \
+sits at percent of the pair, 50 straight, about 67 triplets; ends stay put where they can), set_velocity (velocity 1 to 127), scale_velocity (percent), change_velocity (velocity, negative for softer), \
 move, set_length or change_length (step and count, negative for earlier or shorter), scale_length (percent), shift_pad on \
 a drum kit (count). Velocity is for \"softer\", \"harder\" or \"play less hard\"; a plain \"quieter\" or \"louder\", \
 \"turn it down\" or \"turn it up\", about a track means its fader, with mix_track, and about the whole song \
@@ -305,10 +306,10 @@ fn transform_fields() -> Arc<JsonObject> {
             ),
             "operation" => operations(TRANSFORM_NOTES),
             "semitones" => json!({ "type": "integer", "description": "For transpose: not 0, at most 127 either way." }),
-            "step" => json!({ "type": "string", "enum": ["1/4", "1/8", "1/16", "1/32"], "description": "For quantise, snap_ends, move, set_length and change_length." }),
+            "step" => json!({ "type": "string", "enum": ["1/4", "1/8", "1/16", "1/32"], "description": "For quantise, snap_ends, swing (1/8 or 1/16), move, set_length and change_length." }),
             "count" => json!({ "type": "integer", "description": "Steps for move, set_length and change_length; pads for shift_pad." }),
             "velocity" => json!({ "type": "integer", "description": "For set_velocity (1 to 127) and change_velocity (not 0)." }),
-            "percent" => json!({ "type": "integer", "minimum": 1, "description": "For scale_velocity and scale_length." }),
+            "percent" => json!({ "type": "integer", "minimum": 1, "description": "For scale_velocity and scale_length; for swing, 50 to 75." }),
             "summary" => text(SUMMARY),
             _ => return None,
         })

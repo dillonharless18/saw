@@ -152,6 +152,7 @@ pub(crate) struct WordsPutDto {
 enum TransformDto {
     Transpose { semitones: i32 },
     Quantise { step_ticks: u64 },
+    Swing { step_ticks: u64, percent: u32 },
     SetVelocity { velocity: u8 },
     ScaleVelocity { percent: u32 },
     ChangeVelocity { amount: i32 },
@@ -168,6 +169,7 @@ impl From<TransformDto> for Transform {
         match dto {
             TransformDto::Transpose { semitones } => Transform::Transpose { semitones },
             TransformDto::Quantise { step_ticks } => Transform::Quantise { step_ticks },
+            TransformDto::Swing { step_ticks, percent } => Transform::Swing { step_ticks, percent },
             TransformDto::SetVelocity { velocity } => Transform::SetVelocity { velocity },
             TransformDto::ScaleVelocity { percent } => Transform::ScaleVelocity { percent },
             TransformDto::ChangeVelocity { amount } => Transform::ChangeVelocity { amount },
@@ -196,6 +198,9 @@ fn what_the_transform_did(transform: Transform) -> String {
             semitones.unsigned_abs()
         ),
         Transform::Quantise { .. } => "moved to the nearest step".to_string(),
+        Transform::Swing { step_ticks, percent } => {
+            format!("swung at {percent}% on steps of {step_ticks} tick(s) ({QUARTER_NOTE_IN_TICKS_WORDS})")
+        }
         Transform::SetVelocity { velocity } => format!("set to velocity {velocity}"),
         Transform::ScaleVelocity { percent } => format!("played {percent}% as hard"),
         Transform::ChangeVelocity { amount } => {
@@ -1301,6 +1306,7 @@ mod tests {
     fn the_pages_words_for_each_transform_are_the_ones_read_here() {
         assert_eq!(transform(r#"{"type":"transpose","semitones":-12}"#), Transform::Transpose { semitones: -12 });
         assert_eq!(transform(r#"{"type":"quantise","stepTicks":240}"#), Transform::Quantise { step_ticks: 240 });
+        assert_eq!(transform(r#"{"type":"swing","stepTicks":480,"percent":60}"#), Transform::Swing { step_ticks: 480, percent: 60 });
         assert_eq!(transform(r#"{"type":"snapEnds","stepTicks":480}"#), Transform::SnapEnds { step_ticks: 480 });
         assert_eq!(transform(r#"{"type":"setVelocity","velocity":90}"#), Transform::SetVelocity { velocity: 90 });
         assert_eq!(transform(r#"{"type":"scaleVelocity","percent":80}"#), Transform::ScaleVelocity { percent: 80 });
@@ -1861,6 +1867,7 @@ mod tests {
         let done = |json: &str| what_the_transform_did(serde_json::from_str::<TransformDto>(json).unwrap().into());
         assert_eq!(done(r#"{"type":"transpose","semitones":7}"#), "transposed up by 7 semitone(s)");
         assert_eq!(done(r#"{"type":"quantise","stepTicks":240}"#), "moved to the nearest step");
+        assert_eq!(done(r#"{"type":"swing","stepTicks":480,"percent":60}"#), "swung at 60% on steps of 480 tick(s) (960 ticks to a quarter note)");
         assert_eq!(done(r#"{"type":"snapEnds","stepTicks":240}"#), "ended on the nearest step");
         assert_eq!(done(r#"{"type":"setVelocity","velocity":90}"#), "set to velocity 90");
         assert_eq!(done(r#"{"type":"scaleVelocity","percent":80}"#), "played 80% as hard");

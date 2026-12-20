@@ -262,7 +262,7 @@ export function transformNotesTool(
       strict: false,
       description:
         "Change notes that are already there, all in the same way, without writing them out: transpose them, " +
-        "quantise their starts to the grid, move them earlier or later, change their length, or change how hard " +
+        "quantise or swing their starts to the grid, move them earlier or later, change their length, or change how hard " +
         'they are played ("softer", "harder", "play less hard"; a plain "quieter" or "louder", "turn it down" or ' +
         '"turn it up", about a track or the mix means the fader, with mix_track, not velocity). Use it in place of ' +
         "write_notes " +
@@ -316,7 +316,9 @@ export function transformNotesTool(
               "as now (50 for staccato, 200 for twice as long). snap_ends: move every end to the nearest step, keeping " +
               "every start; an end whose nearest step is on or before its start goes to the first step after the start. " +
               "The four length operations are refused on a drum kit's track, where a hit's length changes nothing. " +
-              "quantise: move every start to the nearest step (lengths are kept). set_velocity: play every note " +
+              "quantise: move every start to the nearest step (lengths are kept). swing: quantise onto a swung grid, " +
+              "the second step of each pair from the bar line at percent of the pair (50 straight, about 67 triplets); " +
+              "every start, hand nudges included, snaps to it and ends stay put where they can. set_velocity: play every note " +
               "at velocity. scale_velocity: play every note percent per cent as hard as now, keeping them in " +
               "proportion. change_velocity: make every note velocity " +
               "harder or (negative velocity) softer, keeping their differences; each note stops at " +
@@ -332,7 +334,8 @@ export function transformNotesTool(
             type: "string",
             enum: [...Object.keys(STEP_TICKS), NO_STEP],
             description:
-              "For quantise and snap_ends: the step to snap to, as a note value. For move, set_length and change_length: the " +
+              "For quantise and snap_ends: the step to snap to, as a note value. For swing: 1/8 or 1/16. " +
+              "For move, set_length and change_length: the " +
               `note value that count is in. Otherwise "${NO_STEP}".`,
           },
           count: {
@@ -355,7 +358,7 @@ export function transformNotesTool(
             description:
               "For scale_velocity: 100 leaves the notes as they are, 80 makes them a little softer, 120 a little " +
               `harder; each stays within ${MIN_VELOCITY} to ${MAX_VELOCITY}. For scale_length: 100 leaves the ` +
-              "lengths as they are, 50 halves them. Otherwise 0.",
+              "lengths as they are, 50 halves them. For swing: 50 (straight) to 75. Otherwise 0.",
           },
           summary: summaryField("Every track the change reaches is given it, so with a selection on several tracks say it for them all."),
         }),

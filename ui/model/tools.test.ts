@@ -790,7 +790,8 @@ describe("the transform_notes tool", () => {
       'INVALID_INPUT: transform_notes needs target ("selection", or "bars" with track, start_bar and end_bar, and pitches naming the ' +
         'pitches or pads to keep to, separated by commas, or "" for every pitch; pitches is "" unless target is "bars"), ' +
         "and operation with its own value: transpose with semitones (a whole number, not 0, at most 127 either way), " +
-        "quantise with step (1/4, 1/8, 1/16, 1/32), snap_ends with step (1/4, 1/8, 1/16, 1/32), " +
+        "quantise with step (1/4, 1/8, 1/16, 1/32), swing with step and percent (step 1/8 or 1/16, percent a whole number from 50 " +
+        "(straight) to 75), snap_ends with step (1/4, 1/8, 1/16, 1/32), " +
         "set_velocity with velocity (1 to 127), " +
         "scale_velocity with percent (a whole number above 0), change_velocity with velocity (a whole number, " +
         "not 0, at most 126 either way, negative for softer), move with step and count (a whole number, not " +

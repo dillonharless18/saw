@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use crate::notation::{bars, bars_long, no_track_named, pad_hit_or_else_pitch, pad_word, pitch_name, quoted, quoted_name};
 use crate::pitches_named::{Aim, Pitches, pitches_in_words, pitches_named_in, write_bad_names};
-use crate::quantise::{SnapGrid, nearest_step_within};
+use crate::quantise::{SnapGrid, SwingRefusal, length_keeping_its_end, nearest_step_within, swing_allowed, swung_grid};
 use crate::session::PLAIN;
 use crate::sound::{kit_pitches, pad_stepped};
 use crate::{
@@ -21,6 +21,7 @@ pub enum TransformTarget<'a> {
 pub enum Transform {
     Transpose { semitones: i32 },
     Quantise { step_ticks: u64 },
+    Swing { step_ticks: u64, percent: u32 },
     SetVelocity { velocity: u8 },
     ScaleVelocity { percent: u32 },
     ChangeVelocity { amount: i32 },
@@ -47,6 +48,7 @@ impl Transform {
     fn refused_whatever_the_notes(self) -> Result<(), TransformError> {
         match self {
             Transform::Quantise { step_ticks: 0 } | Transform::SnapEnds { step_ticks: 0 } => Err(TransformError::NoStep),
+            Transform::Swing { step_ticks, percent } => swing_allowed(step_ticks, percent).map_err(TransformError::BadSwing),
             Transform::SetVelocity { velocity } if !(QUIETEST_SOUNDING_VELOCITY..=MIDI_MAX).contains(&velocity) => {
                 Err(TransformError::BadVelocity { velocity })
             }
@@ -71,6 +73,7 @@ pub enum TransformError {
     PadsOnPitches,
     PastTheLastPad { hit: String, position: String, above: bool },
     NoStep,
+    BadSwing(SwingRefusal),
     BadVelocity { velocity: u8 },
     BadPercent,
     NoLength,
@@ -164,6 +167,7 @@ impl fmt::Display for TransformError {
                 )
             }
             TransformError::NoStep => f.write_str("the step to snap to has no length"),
+            TransformError::BadSwing(refusal) => write!(f, "{refusal}"),
             TransformError::BadVelocity { velocity } => {
                 write!(f, "a velocity is {QUIETEST_SOUNDING_VELOCITY} to {MIDI_MAX} (got {velocity})")
             }
@@ -340,6 +344,7 @@ impl Project {
         match transform {
             Transform::Transpose { semitones } => self.transposed(note, semitones),
             Transform::Quantise { step_ticks } => self.quantised(note, step_ticks),
+            Transform::Swing { step_ticks, percent } => self.swung(note, step_ticks, percent),
             Transform::SetVelocity { velocity } => Ok(Note { velocity, ..unchanged }),
             Transform::ScaleVelocity { percent } => Ok(Note {
                 velocity: scaled_velocity(note.velocity, percent),
@@ -394,6 +399,17 @@ impl Project {
         let shift_of_every_hearing = self.quantise_shift(note.id, SnapGrid::Straight { step: step_ticks }).ok_or(TransformError::NotThere)?;
         let start_tick = note.start_tick.checked_add_signed(shift_of_every_hearing).ok_or(TransformError::NotThere)?;
         Ok(Note { start_tick, ..note.as_played() })
+    }
+
+    fn swung(&self, note: &TimelineNote, step_ticks: u64, percent: u32) -> Result<Note, TransformError> {
+        let grid = swung_grid(step_ticks, percent, self.time_signature().ticks_per_bar()).map_err(TransformError::BadSwing)?;
+        let shift_of_every_hearing = self.quantise_shift(note.id, grid).ok_or(TransformError::NotThere)?;
+        let start_tick = note.start_tick.checked_add_signed(shift_of_every_hearing).ok_or(TransformError::NotThere)?;
+        Ok(Note {
+            start_tick,
+            duration_ticks: length_keeping_its_end(note.start_tick, note.duration_ticks, start_tick),
+            ..note.as_played()
+        })
     }
 
     fn moved(&self, note: &TimelineNote, ticks: i64) -> Result<Note, TransformError> {

@@ -50,6 +50,8 @@ import type { LaneSetting } from "./automationLane";
 import type { Shown } from "./pianoRoll/frameState";
 import { NO_VIEW_REQUEST, PianoRoll, type DragEffect, type ViewRequest } from "./pianoRoll/PianoRoll";
 import { ProposalBar } from "./pianoRoll/ProposalBar";
+import { FIRST_SWING_PERCENT, swingCommand } from "./pianoRoll/swing";
+import { SwingBox } from "./pianoRoll/SwingBox";
 import { viewFromBarLineBefore, type View } from "./pianoRoll/view";
 import { aTakeIsUnderway } from "./PlayControls";
 import { selectedOnScreen, clipIn, notesIn } from "./selection";
@@ -114,6 +116,8 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   const chosenNotes = useMemo(() => onlyNotesThere(project?.notes ?? [], selection), [project, selection]);
   const grid = whole?.gridTicks ?? DEFAULT_GRID;
   const [pencil, setPencil] = useState(false);
+  const [swingOpen, setSwingOpen] = useState(false);
+  const [swingPercent, setSwingPercent] = useState(FIRST_SWING_PERCENT);
   const [lanesShown, setLanesShown] = useState<readonly LaneSetting[]>([]);
   const togglePencil = useCallback(() => setPencil((on) => !on), []);
   const [coreAnswers, setCoreAnswers] = useState(0);
@@ -321,6 +325,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     setVelocities: ({ notes }) => setVelocities(notes),
     selectVariation: ({ index }) => pickVariation(null, index),
     quantise: ({ stepTicks }) => edit({ type: "quantiseNotes", notes: selection, stepTicks }),
+    swing: () => setSwingOpen(true),
     editLyric: () => editLyric(),
     fit: () => fit(),
     hear: ({ side }) => hear(side),
@@ -384,6 +389,19 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     setToolbarMenuAt: windows.setToolbarMenuAt,
   };
 
+  const swingBox = swingOpen && selection.length > 0 && (
+    <SwingBox
+      grid={grid}
+      percent={swingPercent}
+      onSwing={(percent) => {
+        setSwingPercent(percent);
+        setSwingOpen(false);
+        const command = swingCommand(selection, grid, percent);
+        if (command) edit(command);
+      }}
+      onClose={() => setSwingOpen(false)}
+    />
+  );
   const proposalBar = proposalInRoll && proposal && (
     <ProposalBar open={proposal} stillWriting={claudeBusy} onAccept={acceptProposal} onReject={rejectProposal} onHear={hear} onPick={pickVariation} />
   );
@@ -512,6 +530,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
           {!mixing && (
             <div className="roll-column" style={colourOfTheShownTrack(whole?.tracks, shown?.trackId)}>
               {proposalBar}
+              {swingBox}
               {shown && whole?.clipsShown && songMap}
               {shown && (
                 <PianoRoll

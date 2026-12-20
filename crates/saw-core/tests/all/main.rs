@@ -108,6 +108,7 @@ mod sends;
 mod set_aside;
 mod settings;
 mod sounds;
+mod swing;
 mod split;
 mod split_audio_clip;
 mod storage;

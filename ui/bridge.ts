@@ -633,6 +633,7 @@ export interface MixChange {
 export type NoteTransform =
   | { type: "transpose"; semitones: number }
   | { type: "quantise"; stepTicks: Tick }
+  | { type: "swing"; stepTicks: Tick; percent: number }
   | { type: "snapEnds"; stepTicks: Tick }
   | { type: "setVelocity"; velocity: Velocity }
   | { type: "scaleVelocity"; percent: number }
@@ -739,6 +740,7 @@ export type EditCommand =
   | { type: "resizeNotes"; notes: NoteRef[]; deltaTicks: Tick }
   | { type: "deleteNotes"; notes: NoteRef[] }
   | { type: "quantiseNotes"; notes: NoteRef[]; stepTicks: Tick }
+  | { type: "swingNotes"; notes: NoteRef[]; stepTicks: Tick; percent: number }
   | { type: "setVelocities"; notes: (NoteRef & { velocity: Velocity })[] }
   | { type: "setLyrics"; notes: (NoteRef & { lyric: string })[] }
   | { type: "setLength"; bars: number }

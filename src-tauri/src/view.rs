@@ -768,6 +768,11 @@ pub(crate) enum CommandDto {
         notes: Vec<NoteRefDto>,
         step_ticks: u64,
     },
+    SwingNotes {
+        notes: Vec<NoteRefDto>,
+        step_ticks: u64,
+        percent: u32,
+    },
     SetVelocities {
         notes: Vec<NoteVelocityDto>,
     },
@@ -1079,6 +1084,11 @@ impl TryFrom<CommandDto> for Command {
             CommandDto::QuantiseNotes { notes, step_ticks } => Command::QuantiseNotes {
                 notes: refs(notes),
                 step_ticks,
+            },
+            CommandDto::SwingNotes { notes, step_ticks, percent } => Command::SwingNotes {
+                notes: refs(notes),
+                step_ticks,
+                percent,
             },
             CommandDto::SetVelocities { notes } => Command::SetVelocities {
                 notes: notes.into_iter().map(|n| (n.note.into(), n.velocity)).collect(),

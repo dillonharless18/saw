@@ -18,7 +18,7 @@ use crate::repeats::RepeatsHeard;
 use crate::notation::{its_notes, join_with_and, pads_with_pitches, quoted_name};
 use crate::sound::{kit_pitches, pad_stepped};
 use crate::sound_settings::tweak_kept;
-use crate::quantise::{SnapGrid, nearest_within};
+use crate::quantise::{SnapGrid, SwingRefusal, length_keeping_its_end, nearest_within, swung_grid};
 use crate::clips_placed::ClipsPlaced;
 
 mod clip_order;
@@ -52,6 +52,14 @@ pub enum Command {
     },
     RestoreStarts {
         notes: Vec<(NoteRef, u64)>,
+    },
+    SwingNotes {
+        notes: Vec<NoteRef>,
+        step_ticks: u64,
+        percent: u32,
+    },
+    RestoreTimes {
+        notes: Vec<(NoteRef, NoteTimes)>,
     },
     SetVelocities {
         notes: Vec<(NoteRef, u8)>,
@@ -339,6 +347,8 @@ impl Command {
             | Command::DeleteNotes { .. }
             | Command::QuantiseNotes { .. }
             | Command::RestoreStarts { .. }
+            | Command::SwingNotes { .. }
+            | Command::RestoreTimes { .. }
             | Command::SetVelocities { .. }
             | Command::SetLyrics { .. }
             | Command::AddTrack { .. }
@@ -462,6 +472,7 @@ pub enum CommandError {
     BadLength { bars: u32 },
     BadTempo,
     NoStep,
+    BadSwing(SwingRefusal),
     BadTrackName { name: String },
     NoClipName,
     UnknownTrack(TrackId),
@@ -563,6 +574,7 @@ impl fmt::Display for CommandError {
             CommandError::TooLong(r) => write!(f, "{} would be longer than {MAX_TICKS} ticks", describe(r)),
             CommandError::BadLength { bars } => write!(f, "a project must be 1 to {MAX_BARS} bars long (got {bars})"),
             CommandError::NoStep => f.write_str("notes cannot be quantised to a step of no length"),
+            CommandError::BadSwing(refusal) => write!(f, "{refusal}"),
             CommandError::ClipsDoNotFit => f.write_str(CLIPS_DO_NOT_FIT),
             CommandError::ClipsWouldOverlap { track } => write!(f, "clips on {} would then overlap", quoted_name(track)),
             CommandError::NoClipLength { clip } => write!(f, "{} would then last no time at all", quoted_name(clip)),
@@ -1058,6 +1070,22 @@ fn quantise_end(start: u64, clip_end: u64, project_end: u64) -> u64 {
     if hidden_past_the_project { clip_end } else { clip_end.min(project_end) }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NoteTimes {
+    pub start_tick: u64,
+    pub duration_ticks: u64,
+}
+
+impl NoteTimes {
+    fn of(note: Note) -> Self {
+        NoteTimes { start_tick: note.start_tick, duration_ticks: note.duration_ticks }
+    }
+
+    fn on(self, note: Note) -> Note {
+        Note { start_tick: self.start_tick, duration_ticks: self.duration_ticks, ..note }
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 enum NoteChange {
     Add,
@@ -1236,6 +1264,8 @@ impl Project {
             Command::ResizeNotes { notes, delta_ticks } => self.resize_notes(notes, delta_ticks),
             Command::QuantiseNotes { notes, step_ticks } => self.quantise_notes(notes, step_ticks),
             Command::RestoreStarts { notes } => self.restore_starts(notes),
+            Command::SwingNotes { notes, step_ticks, percent } => self.swing_notes(notes, step_ticks, percent),
+            Command::RestoreTimes { notes } => self.restore_times(notes),
             Command::SetVelocities { notes } => self.set_velocities(notes),
             Command::SetLyrics { notes } => self.set_lyrics(notes),
             Command::SetLength { bars } => self.set_length(bars),
@@ -2281,6 +2311,47 @@ impl Project {
         Ok((notes, Command::RestoreStarts { notes: previous }))
     }
 
+    fn swing_notes(&mut self, notes: Vec<NoteRef>, step_ticks: u64, percent: u32) -> Result<Applied, CommandError> {
+        let grid = swung_grid(step_ticks, percent, self.time_signature().ticks_per_bar()).map_err(CommandError::BadSwing)?;
+        let placed = self.clips_placed(notes.iter().map(|r| r.clip));
+        let mut swung = Vec::with_capacity(notes.len());
+        for r in &notes {
+            let note = self.note(*r).ok_or(CommandError::UnknownNote(*r))?;
+            let times = self.swung_times(&placed, *r, note, grid);
+            self.check_note(&placed, *r, times.on(note), NoteChange::Edit { was: note })?;
+            swung.push((*r, times));
+        }
+        let previous = self.set_times(swung);
+        Ok((notes, Command::RestoreTimes { notes: previous }))
+    }
+
+    fn swung_times(&self, placed: &ClipsPlaced, r: NoteRef, note: Note, grid: SnapGrid) -> NoteTimes {
+        let start_tick = self.quantised_start(placed, r, note.start_tick, grid);
+        NoteTimes { start_tick, duration_ticks: length_keeping_its_end(note.start_tick, note.duration_ticks, start_tick) }
+    }
+
+    fn restore_times(&mut self, notes: Vec<(NoteRef, NoteTimes)>) -> Result<Applied, CommandError> {
+        let placed = self.clips_placed(notes.iter().map(|(r, _)| r.clip));
+        for (r, times) in &notes {
+            let note = self.note(*r).ok_or(CommandError::UnknownNote(*r))?;
+            self.check_note(&placed, *r, times.on(note), NoteChange::PutBack)?;
+        }
+        let restored = notes.iter().map(|(r, _)| *r).collect();
+        let previous = self.set_times(notes);
+        Ok((restored, Command::RestoreTimes { notes: previous }))
+    }
+
+    fn set_times(&mut self, notes: Vec<(NoteRef, NoteTimes)>) -> Vec<(NoteRef, NoteTimes)> {
+        let had = notes.iter().map(|(r, _)| (*r, NoteTimes::of(self.note(*r).expect("the caller checked the note exists")))).collect();
+        let previous = once_per_note(had);
+        for (r, times) in notes {
+            let note = self.note_mut(r).expect("the caller checked the note exists");
+            note.start_tick = times.start_tick;
+            note.duration_ticks = times.duration_ticks;
+        }
+        previous
+    }
+
     fn restore_starts(&mut self, notes: Vec<(NoteRef, u64)>) -> Result<Applied, CommandError> {
         let placed = self.clips_placed(notes.iter().map(|(r, _)| r.clip));
         for (r, start_tick) in &notes {
@@ -2488,6 +2559,12 @@ impl Project {
                         self.note(*r)
                             .is_some_and(|n| self.quantised_start(&placed, *r, n.start_tick, SnapGrid::Straight { step: *step_ticks }) == n.start_tick)
                     })
+            }
+            Command::SwingNotes { notes, step_ticks, percent } => {
+                let placed = self.clips_placed(notes.iter().map(|r| r.clip));
+                swung_grid(*step_ticks, *percent, self.time_signature().ticks_per_bar()).is_ok_and(|grid| {
+                    notes.iter().all(|r| self.note(*r).is_some_and(|n| self.swung_times(&placed, *r, n, grid) == NoteTimes::of(n)))
+                })
             }
             Command::SetVelocities { notes } => notes
                 .iter()

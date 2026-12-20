@@ -11,6 +11,7 @@ describe("the words a refused hand edit starts with", () => {
     [{ type: "resizeNotes", notes, deltaTicks: 120 }, "Could not resize the notes"],
     [{ type: "deleteNotes", notes }, "Could not delete the notes"],
     [{ type: "quantiseNotes", notes, stepTicks: 120 }, "Could not quantise the notes"],
+    [{ type: "swingNotes", notes, stepTicks: 240, percent: 60 }, "Could not swing the notes"],
     [{ type: "setVelocities", notes: [{ clipId: 1, noteId: 1, velocity: 90 }] }, "Could not change the velocity"],
     [{ type: "setLyrics", notes: [{ clipId: 1, noteId: 1, lyric: "la" }] }, "Could not change the lyric"],
     [{ type: "setCycling", on: true }, "Could not switch the cycle"],

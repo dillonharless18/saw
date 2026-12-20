@@ -2520,6 +2520,26 @@ button.track-plugin-name {
   padding: 0 4px;
 }
 
+.swing-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  font: 12px system-ui;
+  color: var(--text);
+  background: var(--surface);
+  border-bottom: 1px solid var(--divider);
+}
+
+.swing-box input {
+  width: 3em;
+}
+
+.swing-hint {
+  flex: 1;
+  color: var(--text-muted);
+}
+
 .clip-block.is-selected {
   border-color: var(--note-selected);
   background: color-mix(in srgb, var(--note-selected) 32%, transparent);

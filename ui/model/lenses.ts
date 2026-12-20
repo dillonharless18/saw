@@ -159,19 +159,19 @@ export const LENSES: readonly Lens[] = [
     leansOn: ["write_notes", "transform_notes", "change_track", "check_mix"],
     card:
       "Riffs carry it, mostly in natural minor or phrygian, whose flat 2nd over the root is its tension; locrian's " +
-      "flat 5th turns up in riffs, but its own chord rarely holds a song. Power chords are root and fifth, often with " +
-      "the octave and no third, so parallel fifths are the sound; chromatic passing notes link them. A riff keeps " +
-      "returning to a low pedal note between higher notes or chords, tritones and minor 2nds among them. Low tunings " +
-      "put the pedal a whole step to a fourth below a guitar's usual lowest note. Muted chugs are short: write them " +
+      "flat 5th turns up now and then in riffs, but its own chord rarely holds a song. Power chords are root and " +
+      "fifth, often with the octave and no third, so parallel fifths are the sound; chromatic passing notes link " +
+      "them. A riff keeps returning to a low pedal note between higher notes or chords, tritones and minor 2nds among " +
+      "them. Low tunings put the pedal a whole step to a fourth below a guitar's usual lowest note. Write muted chugs " +
       "as short notes on the pedal, with longer accented chords between. A gallop is an 8th and two 16ths, or the " +
-      "reverse. Thrash and speed metal drive straight 8ths at about 175 bpm and up. Death metal is chromatic and " +
+      "reverse. Thrash and speed metal drive straight 8ths, often at 175 bpm or more. Death metal is chromatic and " +
       "fast, broken by half-time slams. Black metal repeats each note of arpeggios and runs in fast 16ths, left to " +
       "ring, over blast beats. A blast beat alternates evenly, cymbal and kick together, then snare, at about 160–200 " +
       "bpm. Double kick runs 16ths with bursts of 16th triplets, in flurries with gaps; even or varied hits are a " +
-      "choice. The kit here has no ride, crash or china and there is no guitar sound: say so; use hats and the lead " +
-      "synth. Play tight to the grid. In the mix the rhythm parts are doubled and panned hard apart, the bass fills " +
-      "the low mids they leave, and the kick has a bright click, higher for fast double kick, and no boost in its " +
-      "deepest lows.",
+      "choice. The kit here has no ride, crash or china and there is no guitar sound: say so; use hats, and the bass " +
+      "or the lead an octave up. Play tight to the grid. In the mix the rhythm parts are doubled and panned hard " +
+      "apart, the bass fills the low mids they leave, and the kick has a bright click (higher for fast double kick) " +
+      "and no boost in its deepest lows.",
   },
 ];
 

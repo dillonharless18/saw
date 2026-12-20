@@ -44,7 +44,7 @@ describe("lenses", () => {
     { id: "hip-hop", asks: "the drum patterns, swing and glide", leansOn: ["write_pattern", "transform_notes", "change_track"] },
     { id: "rnb-gospel", asks: "the voicings, the gospel chord moves and swing", leansOn: ["voice_chords", "rewrite_chords", "transform_notes"] },
     { id: "latin", asks: "the dembow pattern and the sounds it names", leansOn: ["write_pattern", "change_track"] },
-    { id: "metal", asks: "riffs and drums written as notes, a riff moved lower or tightened, the sounds it names and the mix", leansOn: ["write_notes", "transform_notes", "change_track", "check_mix"] },
+    { id: "metal", asks: "riffs and drums as notes, sounds and the mix", leansOn: ["write_notes", "transform_notes", "change_track", "check_mix"] },
   ])("$id leans on what its card asks for: $asks", ({ id, leansOn }) => {
     expect(lensOf(id)?.leansOn).toEqual(leansOn);
   });

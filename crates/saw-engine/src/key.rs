@@ -1,5 +1,6 @@
 use saw_core::Key;
 
+use crate::decibels::amplitude;
 use crate::fft::fft;
 
 const FRAME_SECONDS: f32 = 0.37;
@@ -9,6 +10,8 @@ const A4_HZ: f32 = 440.0;
 const A4_MIDI: f32 = 69.0;
 const PITCH_CLASSES: usize = 12;
 const SILENT: f32 = 1e-6;
+const QUIETEST_HEARD_DB: f32 = -90.0;
+const HANN_PEAK_GAIN: f32 = 0.5;
 const MAJOR_PROFILE: Chroma = [
     6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88,
 ];
@@ -90,9 +93,13 @@ impl Candidate {
     }
 
     fn strength(self, chroma: &Chroma) -> f32 {
-        let as_peaked_as_the_profile = (spread(chroma) / spread(self.mode.profile())).min(1.0);
-        self.fit(chroma) * as_peaked_as_the_profile
+        let as_peaked_as_a_key = (spread(chroma) / spread_of_a_key()).min(1.0);
+        self.fit(chroma) * as_peaked_as_a_key
     }
+}
+
+fn spread_of_a_key() -> f32 {
+    spread(&MAJOR_PROFILE).max(spread(&MINOR_PROFILE))
 }
 
 fn shifted(root: u8, by: u8) -> u8 {
@@ -119,35 +126,36 @@ struct Spectrum {
 
 impl Spectrum {
     fn averaged_over(samples: &[f32], rate: u32) -> Option<Spectrum> {
-        let size = ((FRAME_SECONDS * rate as f32) as usize).next_power_of_two();
-        if samples.len() < size {
+        let size = frame_size(rate);
+        if size < 2 || samples.len() < size {
             return None;
         }
         let window = hann(size);
+        let (mut re, mut im) = (vec![0.0; size], vec![0.0; size]);
         let mut magnitude = vec![0.0; size / 2 + 1];
-        for start in (0..=samples.len() - size).step_by(size / 2) {
-            let mut re: Vec<f32> = samples[start..start + size]
-                .iter()
+        let starts = (0..samples.len() - size + 1).step_by(size / 2);
+        let frames = starts.len() as f32;
+        for start in starts {
+            re.iter_mut()
+                .zip(&samples[start..start + size])
                 .zip(&window)
-                .map(|(s, w)| s * w)
-                .collect();
-            let mut im = vec![0.0; size];
+                .for_each(|((re, s), w)| *re = s * w);
+            im.fill(0.0);
             fft(&mut re, &mut im);
             magnitude
                 .iter_mut()
                 .zip(re.iter().zip(&im))
-                .for_each(|(sum, (re, im))| *sum += re.hypot(*im));
+                .for_each(|(sum, (re, im))| *sum += re.hypot(*im) / frames);
         }
         let spectrum = Spectrum {
             hz_per_bin: rate as f32 / size as f32,
             magnitude,
         };
-        (spectrum
+        let quietest_heard = size as f32 / 2.0 * HANN_PEAK_GAIN * amplitude(QUIETEST_HEARD_DB);
+        let heard = spectrum
             .heard()
-            .map(|(_, magnitude)| magnitude)
-            .sum::<f32>()
-            > SILENT)
-            .then_some(spectrum)
+            .any(|(_, magnitude)| magnitude > quietest_heard);
+        heard.then_some(spectrum)
     }
 
     fn heard(&self) -> impl Iterator<Item = (f32, f32)> + '_ {
@@ -177,6 +185,20 @@ impl Spectrum {
             chroma[pitch_class(semitones_from_a4(hz) - tuning)] += magnitude;
         }
         chroma
+    }
+}
+
+fn frame_size(rate: u32) -> usize {
+    let samples = FRAME_SECONDS * rate as f32;
+    if samples < 1.0 {
+        return 0;
+    }
+    let above = (samples as usize).next_power_of_two();
+    let below = above / 2;
+    if below > 0 && (samples / below as f32) < (above as f32 / samples) {
+        below
+    } else {
+        above
     }
 }
 

@@ -173,9 +173,9 @@ fn a_scale_over_a_tonic_drone_reads_its_key_in_all_24_keys() {
 }
 
 #[test]
-fn the_key_reads_the_same_at_every_rate() {
+fn a_cadence_reads_its_key_at_every_rate_in_all_24_keys() {
     for rate in RATES {
-        for (root, mode) in [(2, Mode::Major), (9, Mode::Minor), (6, Mode::Minor)] {
+        for (root, mode) in every_key() {
             assert_reads(
                 measure_key(&played(&cadence(root, mode), rate), rate),
                 root,
@@ -183,6 +183,27 @@ fn the_key_reads_the_same_at_every_rate() {
                 &format!("at {rate}"),
             );
         }
+    }
+}
+
+#[test]
+fn a_natural_minor_scale_reads_its_key_or_offers_it_as_the_relative() {
+    for root in 0..12 {
+        let steps = [0, 2, 3, 5, 7, 8, 10, 12];
+        let up_and_down: Vec<Vec<u8>> = steps
+            .iter()
+            .chain(steps.iter().rev().skip(1))
+            .map(|&step| vec![root + 36, root + 60 + step])
+            .collect();
+        let measured = measure_key(&played(&up_and_down, RATE), RATE).unwrap();
+        let minor = key(root, Mode::Minor);
+        assert!(
+            measured.key == minor || measured.relative == minor,
+            "{}: read {:?} with {:?}",
+            named(root, Mode::Minor),
+            measured.key,
+            measured.relative
+        );
     }
 }
 
@@ -213,4 +234,24 @@ fn silence_and_audio_too_short_to_hear_have_no_key() {
     assert_eq!(measure_key(&vec![0.0; RATE as usize * 3], RATE), None);
     assert_eq!(measure_key(&played(&[vec![60]], RATE)[..100], RATE), None);
     assert_eq!(measure_key(&[], RATE), None);
+}
+
+#[test]
+fn noise_far_below_hearing_has_no_key() {
+    let mut seed = 1u32;
+    let faint: Vec<f32> = (0..RATE * 3)
+        .map(|_| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            ((seed >> 8) as f32 / (1 << 23) as f32 - 1.0) * 1e-6
+        })
+        .collect();
+    assert_eq!(measure_key(&faint, RATE), None);
+}
+
+#[test]
+fn a_rate_too_low_to_hold_a_frame_has_no_key() {
+    let samples = played(&cadence(0, Mode::Major), RATE);
+    for rate in [0, 1, 5] {
+        assert_eq!(measure_key(&samples, rate), None, "at {rate}");
+    }
 }

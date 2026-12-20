@@ -1,5 +1,8 @@
 pub(crate) fn fft(re: &mut [f32], im: &mut [f32]) {
     let size = re.len();
+    if size < 2 {
+        return;
+    }
     let bits = size.trailing_zeros();
     for n in 0..size {
         let reversed = n.reverse_bits() >> (usize::BITS - bits);
@@ -11,9 +14,9 @@ pub(crate) fn fft(re: &mut [f32], im: &mut [f32]) {
     let mut span = 2;
     while span <= size {
         let step = -std::f32::consts::TAU / span as f32;
-        for start in (0..size).step_by(span) {
-            for k in 0..span / 2 {
-                let (sin, cos) = (step * k as f32).sin_cos();
+        for k in 0..span / 2 {
+            let (sin, cos) = (step * k as f32).sin_cos();
+            for start in (0..size).step_by(span) {
                 let (a, b) = (start + k, start + k + span / 2);
                 let (b_re, b_im) = (re[b] * cos - im[b] * sin, re[b] * sin + im[b] * cos);
                 re[b] = re[a] - b_re;
@@ -54,5 +57,13 @@ mod tests {
             "{}",
             power[8]
         );
+    }
+
+    #[test]
+    fn an_fft_of_one_sample_or_none_leaves_it_as_it_is() {
+        let (mut re, mut im) = (vec![0.5], vec![0.0]);
+        fft(&mut re, &mut im);
+        assert_eq!((re, im), (vec![0.5], vec![0.0]));
+        fft(&mut [], &mut []);
     }
 }

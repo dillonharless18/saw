@@ -9,7 +9,7 @@ import type { Pitch } from "./pitches";
 import { barryHarrisUnder, coltraneChanges, diminishedUnder, negativeHarmony, sixthOf, sixthOfKey, stepDownInto, tritoneSub, type Key, type Rewrite } from "./rewrites";
 import { noteLine } from "../noteLines";
 import { barsAsked, capped, chordsHeard, endOf, eventName, keptLines, meterOf, noChordsOn, noVoicingFits, type ChordEvent } from "./voiceChordsRun";
-import { ANY_VOICING, voicingsInTurn } from "./voiceLead";
+import { ANY_VOICING, voicingAfter } from "./voiceLead";
 
 export const METHODS = ["tritone_sub", "negative_harmony", "coltrane_changes", "barry_harris_chords", "barry_harris_melody"] as const;
 export type Method = (typeof METHODS)[number];
@@ -46,6 +46,7 @@ interface Planned {
   durationTicks: number;
   chord: Chord;
   passing: Chord | null;
+  played: Pitch[] | null;
 }
 
 interface Change {
@@ -74,7 +75,7 @@ function eachChord(heard: readonly ChordEvent[], rewrite: (chord: Chord) => Rewr
   for (const event of heard) {
     const found = event.chord ? rewrite(event.chord) : { leftAlone: NOT_A_CHORD };
     if ("leftAlone" in found) plan.left.push(leftAlone(event, found.leftAlone));
-    else plan.changes.push({ from: [event], to: [{ startTick: event.startTick, durationTicks: event.durationTicks, chord: found.chord, passing: passing(found.chord) }] });
+    else plan.changes.push({ from: [event], to: [{ startTick: event.startTick, durationTicks: event.durationTicks, chord: found.chord, passing: passing(found.chord), played: null }] });
   }
   return plan;
 }
@@ -83,7 +84,7 @@ function coltranePlan(heard: readonly ChordEvent[], meter: Meter): Checked<Plan>
   const cycle = coltraneChanges(heard, meter);
   if ("refused" in cycle) return invalidInput(`${cycle.refused}.`);
   const from = heard.slice(0, cycle.replaced.length);
-  const to = cycle.into.map((each) => ({ ...each, passing: null }));
+  const to = cycle.into.map((each) => ({ ...each, passing: null, played: null }));
   return { request: { changes: [{ from, to }], left: [], arrival: cycle.arrival } };
 }
 
@@ -146,8 +147,18 @@ interface Voiced {
   last: Pitch[] | null;
 }
 
+function voicingsOf(to: readonly Planned[], before: Pitch[] | null): Pitch[][] | null {
+  const voiced: Pitch[][] = [];
+  for (const { chord, played } of to) {
+    const pitches = played ?? voicingAfter(voiced.at(-1) ?? before, { tones: fourTones(chord), bass: chord.bass }, ANY_VOICING)?.pitches;
+    if (!pitches) return null;
+    voiced.push(pitches);
+  }
+  return voiced;
+}
+
 function voicedChange(change: Change, before: Pitch[] | null, meter: Meter): Voiced | null {
-  const voiced = voicingsInTurn(change.to.map(({ chord }) => ({ tones: fourTones(chord), bass: chord.bass })), before, ANY_VOICING);
+  const voiced = voicingsOf(change.to, before);
   if (!voiced) return null;
   const steps = change.to.flatMap((planned, at) => stepsOf(planned, voiced[at], change.from[0].velocity, meter));
   return { steps, last: voiced.at(-1) ?? before };

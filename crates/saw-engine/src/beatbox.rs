@@ -53,9 +53,9 @@ pub fn hits(samples: &[f32], sample_rate: u32) -> Vec<Hit> {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-struct Envelope {
+pub(crate) struct Envelope {
     rate: u32,
-    hop: usize,
+    pub(crate) hop: usize,
     levels: Vec<f32>,
     quick: Vec<f32>,
     high: Vec<f32>,
@@ -65,7 +65,7 @@ struct Envelope {
 }
 
 impl Envelope {
-    fn of(samples: &[f32], rate: u32) -> Self {
+    pub(crate) fn of(samples: &[f32], rate: u32) -> Self {
         let hop = samples_in(HOP_SECONDS, rate).max(1);
         let energy = running_energy(samples);
         let high_energy = running_energy(&high_passed(samples, ONSET_BAND_ABOVE_HZ, rate));
@@ -88,7 +88,7 @@ impl Envelope {
         }
     }
 
-    fn onset_bands(&self) -> [&[f32]; 4] {
+    pub(crate) fn onset_bands(&self) -> [&[f32]; 4] {
         [&self.quick, &self.high, &self.hiss, &self.boom]
     }
 
@@ -96,7 +96,7 @@ impl Envelope {
         (samples_in(seconds, self.rate) as f32 / self.hop as f32).round() as usize
     }
 
-    fn quiet_level(&self) -> f32 {
+    pub(crate) fn quiet_level(&self) -> f32 {
         let loudest = self.levels.iter().copied().fold(f32::MIN, f32::max);
         let floor = percentile(&self.levels, FLOOR_PERCENTILE);
         (loudest - QUIET_DB_BELOW_LOUDEST).max(floor + QUIET_DB_ABOVE_THE_FLOOR).max(QUIETEST_DBFS)

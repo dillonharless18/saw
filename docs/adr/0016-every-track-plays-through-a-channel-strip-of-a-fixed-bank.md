@@ -17,6 +17,9 @@ holds its slot.
   `ChannelStrips` (`crates/saw-engine/src/strips.rs`) holds 64 strips,
   each a level and the signal written into it this frame. It is a field
   of `AudioProcessor`, made by `create_engine`, and holds only arrays.
+  Every track from the 64th on is heard through the last strip, at that
+  strip's level, and a load that moves one of them carries over what
+  the last strip was heard at, as it does for every other strip.
 - **The strips own the level.** A strip glides to its track's level and
   applies it; the processor no longer keeps the levels or the glide.
   Since ADR 22 that level is a gain for each side, the track's panning

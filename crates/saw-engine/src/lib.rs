@@ -2384,7 +2384,7 @@ fn carried<T: Copy>(
 }
 
 fn what_it_had<T: Copy>(old: &Sequence, was: &[T; LEVEL_SLOTS], track: u32) -> Option<T> {
-    place_among(&old.tracks, track).filter(|place| *place < LEVEL_SLOTS).map(|slot| was[slot])
+    slot_among(&old.tracks, track).map(|slot| was[slot])
 }
 
 #[cfg(test)]
@@ -2608,6 +2608,39 @@ mod tests {
         assert_eq!(sounding[..3], [Gains { left: 0.3, right: 0.15 }, Gains::both(0.25), Gains::SILENT]);
         let silent = carried(&new, &old, &was, true, |slot| new.gains_for(slot, 0));
         assert_eq!(silent[..3], [Gains::both(0.5), Gains::both(0.25), Gains::SILENT]);
+    }
+
+    fn sixty_six_tracks_the_last_two_quieter() -> Sequence {
+        let levels: Vec<(u32, f32)> = (0..LEVEL_SLOTS as u32 + 2).map(|place| (place + 10, if place < LEVEL_SLOTS as u32 { 1.0 } else { 0.25 })).collect();
+        with_levels(&levels)
+    }
+
+    fn without_the_first(old: &Sequence) -> Sequence {
+        Sequence { tracks: old.tracks[1..].to_vec(), ..Sequence::empty() }
+    }
+
+    #[test]
+    fn a_track_that_reaches_the_last_slot_from_past_the_64th_while_sounding_glides_from_the_gain_that_slot_was_heard_at() {
+        let old = sixty_six_tracks_the_last_two_quieter();
+        let new = without_the_first(&old);
+        let was = [Gains::both(0.9); LEVEL_SLOTS];
+
+        let sounding = carried(&new, &old, &was, false, |slot| new.gains_for(slot, 0));
+
+        assert_eq!(new.gains_for(LAST_SLOT, 0), Gains::both(0.25));
+        assert_eq!(sounding[LAST_SLOT - 1], Gains::both(0.9));
+        assert_eq!(sounding[LAST_SLOT], Gains::both(0.9));
+    }
+
+    #[test]
+    fn a_track_that_reaches_the_last_slot_from_past_the_64th_while_sounding_keeps_the_heading_that_slot_was_heard_on() {
+        let old = sixty_six_tracks_the_last_two_quieter();
+        let new = without_the_first(&old);
+        let was = [Heading::settled_at(Destination::Bus(1)); LEVEL_SLOTS];
+
+        let sounding = carried(&new, &old, &was, false, |_| Heading::TO_THE_MASTER);
+
+        assert_eq!(sounding[LAST_SLOT], Heading::settled_at(Destination::Bus(1)));
     }
 
     #[test]

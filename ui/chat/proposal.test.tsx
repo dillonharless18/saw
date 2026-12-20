@@ -7,6 +7,7 @@ import type { ModelEvent, ModelProvider, ToolCall } from "../model/provider";
 import { askClaude } from "../testing/askClaude";
 import { answersOn, rowsOn, unfold } from "../testing/cardRows";
 import { createFakeBridge } from "../testing/fakeBridge";
+import { expectSetAsideByAnEdit, respondSettingTheProposalAside } from "../testing/barOneProposal";
 import { answerDiscardPrompt } from "../testing/discardPrompt";
 import { renderLoaded } from "../testing/renderLoaded";
 import { addNoteByHand, click, GUTTER, low, onLow, pressKey, project, ref, useFixedRollSize } from "../testing/rollFixture";
@@ -703,7 +704,7 @@ describe("keys that must not accept by accident", () => {
     expect(within(card).queryByText(/Accepted/)).toBeNull();
   });
 
-  it("looks at the project again when a hand edit the user let set it aside is refused, since the core set the proposal aside first", async () => {
+  it("looks at the project again when a hand edit the user let discard it is refused, since the core set the proposal aside first", async () => {
     const { bridge, canvas, user } = await renderApp();
     const card = await askForEdit(user);
     const fetchedBefore = bridge.projectCalls;
@@ -715,26 +716,22 @@ describe("keys that must not accept by accident", () => {
     await addNoteByHand(canvas, { clientX: GUTTER + 250, clientY: 230 });
     await answerDiscardPrompt(user, "Discard proposal");
 
-    expect(await within(card).findByText(/Set aside by an edit/)).toBeTruthy();
+    await expectSetAsideByAnEdit(card);
     expect(bridge.projectCalls).toBe(fetchedBefore + 1);
   });
 });
 
 describe("a proposal that is overtaken", () => {
-  it("is shown as set aside by an edit once a hand edit the user let discard it has set it aside in the core, and Enter no longer accepts it", async () => {
+  it("is set aside by a hand edit the user let discard it, and Enter no longer accepts it", async () => {
     const { bridge, canvas, user } = await renderApp();
     const card = await askForEdit(user);
-    const answerAsTheFakeDoes = bridge.respond;
-    bridge.respond = (command) => {
-      bridge.setOpenProposalAside("handEdit");
-      return answerAsTheFakeDoes(command);
-    };
+    respondSettingTheProposalAside(bridge, project);
 
     await addNoteByHand(canvas, { clientX: GUTTER + 250, clientY: 230 });
     await answerDiscardPrompt(user, "Discard proposal");
 
     expect(bridge.commands).toHaveLength(1);
-    expect(await within(card).findByText(/Set aside by an edit/)).toBeTruthy();
+    await expectSetAsideByAnEdit(card);
     fireEvent.keyDown(window, { key: "Enter" });
     expect(bridge.acceptCalls).toEqual([]);
   });

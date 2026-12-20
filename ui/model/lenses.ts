@@ -117,6 +117,25 @@ export const LENSES: readonly Lens[] = [
       "a phrase's last note builds tension. Dropping the drums at a section's start and bringing them in on beat 3 " +
       "makes an edit. The genre is sparse: few parts, with a dark synth line or a dramatic brass part on top.",
   },
+  {
+    id: "rnb-gospel",
+    name: "R&B & Gospel",
+    leansOn: ["voice_chords", "rewrite_chords", "transform_notes"],
+    card:
+      "Harmony is seventh chords and their extensions: a major 7th takes its 9th and 13th, a minor 7th its 9th and 11th, " +
+      "and a dominant its 9th or an altered 5th or 9th. A minor 11th can stand in for any minor chord, and a voicing may " +
+      "leave out the 3rd or 5th to make room. Holding one top note across chords, borrowed ones too, is common practice. " +
+      "Roots may also move by thirds to chords outside the key. The keyboard is an electric piano, often with tremolo; " +
+      "in gospel, the organ. Gospel ends a form with the turnaround iii–vi–ii–V into I, and may turn some of its minor " +
+      "chords into dominants. Passing chords are brief: a chord a half step above or below the next, on the beat before " +
+      "it, often a dominant 7th; a diminished 7th on the raised 4th leading to I over its 5th; a chain of dominant 7ths " +
+      "walking up by half steps into IV is common practice too. A phrase is often a call and a shorter answer, between " +
+      "the lead and a group or an instrument, and a repeated vamp may lift up a key, a minor third or a whole step, to " +
+      "build. The bass locks with the kick. Drum-machine grooves run about 95–115 bpm, their 16ths straight or swung up " +
+      "to about 70 %, the clap on 2 and 4 or, in half time, on beat 3; slower grooves take a busier, syncopated kick, " +
+      "and the snare may add soft hits between the backbeats. Ballads are slow, a hair behind the beat, often felt in " +
+      "6/8 or 3/4, and build from sparse to full.",
+  },
 ];
 
 export const lensOf = (id: string | null): PickedLens => LENSES.find((lens) => lens.id === id) ?? NO_LENS;

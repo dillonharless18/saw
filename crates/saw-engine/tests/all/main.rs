@@ -22,6 +22,7 @@ mod midi;
 mod plugins_told_the_transport;
 mod recorded_takes;
 mod render;
+mod rhythm;
 mod sample_buffers;
 mod samples;
 mod saws_reverb;

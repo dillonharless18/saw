@@ -48,6 +48,7 @@ mod recording;
 mod refused;
 mod regions;
 mod rendered_positions;
+mod rhythm;
 mod resample;
 mod reverb;
 mod route;
@@ -126,6 +127,7 @@ pub use pool::{AudioId, AudioPool, FilePeaks, FileToRead, READERS_AT_ONCE, Readi
 pub use recording::{HeldNote, Recorded, RecordedNote, RecordedNotes};
 pub use refused::MicState;
 pub use regions::AudioRegion;
+pub use rhythm::{Rhythm, Swing, rhythm};
 pub use reverb::{Reverb, ReverbDial, ReverbSetting};
 pub use sample_buffer::SampleBuffer;
 pub use samples::EDGE_FADE_SECONDS;

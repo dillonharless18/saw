@@ -1,0 +1,234 @@
+use std::ops::Range;
+
+use saw_core::Grid;
+
+use crate::beatbox::Envelope;
+use crate::decibels::amplitude;
+
+const SLOWEST_BPM: f32 = 40.0;
+const FASTEST_BPM: f32 = 240.0;
+const PREFERRED_BPM: f32 = 120.0;
+const PREFERENCE_OCTAVES: f32 = 0.7;
+const SHORTEST_GAP_OF_PERIOD: f32 = 0.5;
+const LONGEST_GAP_OF_PERIOD: f32 = 2.0;
+const TIGHTNESS: f32 = 100.0;
+const FEWEST_BEATS: usize = 4;
+const PEAK_SPREAD_FRAMES: usize = 3;
+const LAG_SEARCH_FRAMES: usize = 2;
+const HIT_SHARE_OF_BEATS: f32 = 0.15;
+const SWUNG_IN_HALF_THE_BEATS: f32 = 0.5;
+const EIGHTH_OFF_BEAT: Range<f32> = 0.42..0.82;
+const SIXTEENTH_OFF_BEATS: [Range<f32>; 2] = [0.21..0.41, 0.71..0.91];
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Rhythm {
+    pub bpm: f32,
+    pub other_tempos: [f32; 2],
+    pub beats: Vec<f32>,
+    pub swing: Option<Swing>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Swing {
+    pub step: Grid,
+    pub percent: f32,
+}
+
+pub fn rhythm(samples: &[f32], rate: u32) -> Option<Rhythm> {
+    let envelope = Envelope::of(samples, rate);
+    let accents = accents(&envelope);
+    let frame_seconds = envelope.hop as f32 / rate as f32;
+    let period = beat_period(&accents, frame_seconds)?;
+    let beats = beat_frames(&accents, period);
+    if beats.len() < FEWEST_BEATS {
+        return None;
+    }
+    let bpm = 60.0 / (steady_gap(&beats) * frame_seconds);
+    Some(Rhythm {
+        bpm,
+        other_tempos: other_tempos(&accents, period, bpm),
+        swing: swing(&rises(&envelope), &beats),
+        beats: beats.iter().map(|frame| frame * frame_seconds).collect(),
+    })
+}
+
+fn onset_strength(envelope: &Envelope, rise: impl Fn(f32, f32) -> f32) -> Vec<f32> {
+    let quiet = envelope.quiet_level();
+    let bands = envelope.onset_bands();
+    (0..bands[0].len())
+        .map(|frame| {
+            bands
+                .iter()
+                .map(|band| rise(band[frame].max(quiet), envelope.loudest_recently(band, frame).max(quiet)).max(0.0))
+                .sum()
+        })
+        .collect()
+}
+
+fn accents(envelope: &Envelope) -> Vec<f32> {
+    onset_strength(envelope, |now, before| amplitude(now) - amplitude(before))
+}
+
+fn rises(envelope: &Envelope) -> Vec<f32> {
+    onset_strength(envelope, |now, before| now - before)
+}
+
+fn lag_of(bpm: f32, frame_seconds: f32) -> f32 {
+    60.0 / (bpm * frame_seconds)
+}
+
+fn preference(lag: f32, frame_seconds: f32) -> f32 {
+    let octaves = (lag_of(PREFERRED_BPM, frame_seconds) / lag).log2() / PREFERENCE_OCTAVES;
+    (-0.5 * octaves * octaves).exp()
+}
+
+fn centred(strength: &[f32]) -> Vec<f32> {
+    let mean = strength.iter().sum::<f32>() / strength.len().max(1) as f32;
+    strength.iter().map(|s| s - mean).collect()
+}
+
+fn autocorrelation(centred: &[f32], lag: usize) -> f32 {
+    if lag >= centred.len() {
+        return 0.0;
+    }
+    centred.iter().zip(&centred[lag..]).map(|(a, b)| a * b).sum::<f32>() / centred.len() as f32
+}
+
+fn beat_period(strength: &[f32], frame_seconds: f32) -> Option<f32> {
+    let centred = centred(strength);
+    let lags = lag_of(FASTEST_BPM, frame_seconds).floor() as usize..lag_of(SLOWEST_BPM, frame_seconds).ceil() as usize + 1;
+    let correlations: Vec<f32> = lags.clone().map(|lag| autocorrelation(&centred, lag)).collect();
+    let best = (1..correlations.len().saturating_sub(1)).max_by(|&a, &b| {
+        let weighted = |n: usize| correlations[n] * preference((lags.start + n) as f32, frame_seconds);
+        weighted(a).total_cmp(&weighted(b))
+    })?;
+    (correlations[best] > 0.0).then(|| lags.start as f32 + best as f32 + peak_offset(&correlations[best - 1..=best + 1]))
+}
+
+fn peak_offset(around: &[f32]) -> f32 {
+    let (before, at, after) = (around[0], around[1], around[2]);
+    let curve = before - 2.0 * at + after;
+    if curve >= 0.0 { 0.0 } else { (0.5 * (before - after) / curve).clamp(-0.5, 0.5) }
+}
+
+fn correlation_near(centred: &[f32], lag: f32) -> f32 {
+    let lag = lag.round() as usize;
+    (lag.saturating_sub(LAG_SEARCH_FRAMES)..=lag + LAG_SEARCH_FRAMES)
+        .map(|lag| autocorrelation(centred, lag))
+        .fold(f32::MIN, f32::max)
+}
+
+fn other_tempos(strength: &[f32], period: f32, bpm: f32) -> [f32; 2] {
+    let centred = centred(strength);
+    let (half, double) = (bpm / 2.0, bpm * 2.0);
+    if correlation_near(&centred, period * 2.0) >= correlation_near(&centred, period / 2.0) {
+        [half, double]
+    } else {
+        [double, half]
+    }
+}
+
+fn normalised(strength: &[f32]) -> Vec<f32> {
+    let centred = centred(strength);
+    let spread = (centred.iter().map(|s| s * s).sum::<f32>() / centred.len().max(1) as f32).sqrt();
+    if spread <= 0.0 { vec![0.0; strength.len()] } else { strength.iter().map(|s| s / spread).collect() }
+}
+
+fn beat_frames(strength: &[f32], period: f32) -> Vec<f32> {
+    let onsets = normalised(strength);
+    let gaps = (period * SHORTEST_GAP_OF_PERIOD).round().max(1.0) as usize..(period * LONGEST_GAP_OF_PERIOD).round() as usize + 1;
+    let mut score = vec![0.0f32; onsets.len()];
+    let mut previous: Vec<Option<usize>> = vec![None; onsets.len()];
+    for frame in 0..onsets.len() {
+        let best = gaps
+            .clone()
+            .take_while(|&gap| gap <= frame)
+            .map(|gap| (frame - gap, score[frame - gap] - TIGHTNESS * (gap as f32 / period).ln().powi(2)))
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .filter(|&(_, carried)| carried > 0.0);
+        score[frame] = onsets[frame] + best.map_or(0.0, |(_, carried)| carried);
+        previous[frame] = best.map(|(from, _)| from);
+    }
+    let last = (0..score.len()).max_by(|&a, &b| score[a].total_cmp(&score[b]));
+    let mut chain: Vec<usize> = std::iter::successors(last, |&frame| previous[frame]).collect();
+    chain.reverse();
+    chain.into_iter().map(|frame| peak_at(strength, frame)).collect()
+}
+
+fn peak_at(strength: &[f32], frame: usize) -> f32 {
+    let around = frame.saturating_sub(PEAK_SPREAD_FRAMES)..(frame + PEAK_SPREAD_FRAMES + 1).min(strength.len());
+    let total: f32 = strength[around.clone()].iter().sum();
+    if total <= 0.0 {
+        return frame as f32;
+    }
+    around.map(|n| n as f32 * strength[n]).sum::<f32>() / total
+}
+
+fn median(mut values: Vec<f32>) -> Option<f32> {
+    values.sort_by(f32::total_cmp);
+    values.get(values.len() / 2).copied()
+}
+
+fn steady_gap(beats: &[f32]) -> f32 {
+    let typical = median(beats.windows(2).map(|pair| pair[1] - pair[0]).collect()).unwrap_or(1.0);
+    let counts: Vec<f32> = beats.iter().map(|beat| ((beat - beats[0]) / typical).round()).collect();
+    let count_mean = counts.iter().sum::<f32>() / counts.len() as f32;
+    let beat_mean = beats.iter().sum::<f32>() / beats.len() as f32;
+    let spread: f32 = counts.iter().map(|count| (count - count_mean).powi(2)).sum();
+    if spread <= 0.0 {
+        return typical;
+    }
+    counts.iter().zip(beats).map(|(count, beat)| (count - count_mean) * (beat - beat_mean)).sum::<f32>() / spread
+}
+
+fn loudest_between(strength: &[f32], from: f32, until: f32) -> Option<(f32, f32)> {
+    let frames = (from.ceil() as usize).min(strength.len())..(until.floor() as usize + 1).min(strength.len());
+    let loudest = frames.max_by(|&a, &b| strength[a].total_cmp(&strength[b]))?;
+    Some((peak_at(strength, loudest), strength[loudest]))
+}
+
+struct OffBeat {
+    place: f32,
+    strength: f32,
+}
+
+fn off_beats(strength: &[f32], beats: &[f32], window: &Range<f32>) -> Vec<Option<OffBeat>> {
+    beats
+        .windows(2)
+        .map(|pair| {
+            let gap = pair[1] - pair[0];
+            loudest_between(strength, pair[0] + window.start * gap, pair[0] + window.end * gap)
+                .map(|(at, strength)| OffBeat { place: (at - pair[0]) / gap, strength })
+        })
+        .collect()
+}
+
+fn hits_in_half_the_beats(found: &[Option<OffBeat>], hit_strength: f32) -> bool {
+    let hits = found.iter().flatten().filter(|off| off.strength >= hit_strength).count();
+    hits as f32 >= SWUNG_IN_HALF_THE_BEATS * found.len() as f32
+}
+
+fn percents(found: Vec<Option<OffBeat>>, hit_strength: f32, pair_starts_at: f32, pair_length: f32) -> Vec<f32> {
+    found
+        .into_iter()
+        .flatten()
+        .filter(|off| off.strength >= hit_strength)
+        .map(|off| 100.0 * (off.place - pair_starts_at) / pair_length)
+        .collect()
+}
+
+fn swing(strength: &[f32], beats: &[f32]) -> Option<Swing> {
+    let beat_strength = median(beats.iter().map(|&beat| strength[(beat.round() as usize).min(strength.len() - 1)]).collect())?;
+    let hit_strength = HIT_SHARE_OF_BEATS * beat_strength;
+    let [first, second] = SIXTEENTH_OFF_BEATS.map(|window| off_beats(strength, beats, &window));
+    if hits_in_half_the_beats(&first, hit_strength) {
+        let mut both = percents(first, hit_strength, 0.0, 0.5);
+        both.extend(percents(second, hit_strength, 0.5, 0.5));
+        return median(both).map(|percent| Swing { step: Grid::Sixteenth, percent });
+    }
+    let eighths = off_beats(strength, beats, &EIGHTH_OFF_BEAT);
+    if hits_in_half_the_beats(&eighths, hit_strength) {
+        return median(percents(eighths, hit_strength, 0.0, 1.0)).map(|percent| Swing { step: Grid::Eighth, percent });
+    }
+    None
+}

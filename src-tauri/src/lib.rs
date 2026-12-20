@@ -1038,7 +1038,7 @@ pub fn run() {
             tools::reject_proposal,
             tools::bring_back,
             tools::claude_brings_back,
-            tools::claude_may_change,
+            tools::claude_may_import,
             tools::list_set_aside,
             tools::set_hearing,
             tools::pick_variation,

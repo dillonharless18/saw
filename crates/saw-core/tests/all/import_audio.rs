@@ -156,8 +156,40 @@ fn claudes_import_is_refused_onto_an_unknown_or_instrument_track_and_with_nothin
     let mut refused = |track, audio| session.change_clip(ClipChange::Import { track, bar: 1, audio }).map_err(|e| e.to_string()).unwrap_err();
 
     assert!(refused(Some("Pads"), Some(&picked)).contains("there is no track named \"Pads\""));
-    assert!(refused(Some("Synth"), Some(&picked)).contains("put it on an audio track"));
+    assert!(refused(Some("Synth"), Some(&picked)).contains("put audio on an audio track"));
     assert!(refused(None, None).contains("only the user can pick an audio file"));
+}
+
+#[test]
+fn claudes_import_is_checked_for_its_track_and_bar_before_any_file_is_picked() {
+    let Song { session, .. } = a_song_with_a_vocal_track();
+    let checked = |track, bar| session.import_checked(track, bar).map_err(|e| e.to_string());
+
+    assert_eq!(checked(None, 5), Ok(()));
+    assert_eq!(checked(Some("Vocals"), 16), Ok(()));
+    assert_eq!(
+        checked(Some("Pads"), 1),
+        Err("nothing was changed: there is no track named \"Pads\". The tracks are: \"Synth\", \"Vocals\".".to_string())
+    );
+    assert_eq!(
+        checked(Some("Synth"), 1),
+        Err("nothing was changed: \"Synth\" is an instrument track, which holds notes alone; put audio on an audio track, or on a new one with track \"\"".to_string())
+    );
+    assert!(checked(None, 17).unwrap_err().contains("bar 17"));
+    assert!(checked(Some("Vocals"), 17).unwrap_err().contains("bar 17"));
+    assert!(checked(None, 0).is_err());
+}
+
+#[test]
+fn claudes_import_with_a_file_picked_is_refused_in_the_same_words_as_the_check_before_it() {
+    let Song { mut session, .. } = a_song_with_a_vocal_track();
+    let picked = vox(1);
+
+    for (track, bar) in [(Some("Pads"), 1), (Some("Synth"), 1), (None, 17), (Some("Vocals"), 17), (None, 0)] {
+        let checked = session.import_checked(track, bar).unwrap_err().to_string();
+        let imported = session.change_clip(ClipChange::Import { track, bar, audio: Some(&picked) }).unwrap_err().to_string();
+        assert_eq!(imported, checked);
+    }
 }
 
 #[test]

@@ -2530,8 +2530,12 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       }
       return fake.bringBack(id);
     },
-    async claudeMayChange(): Promise<void> {
+    importChecks: [] as { track: string | null; bar: number }[],
+    refuseImport: null as string | null,
+    async claudeMayImport(track: string | null, bar: number): Promise<void> {
+      fake.importChecks.push({ track, bar });
       fake.claudeWaits();
+      if (fake.refuseImport !== null) throw fake.refuseImport;
     },
     async listSetAside(): Promise<string> {
       fake.listCalls += 1;

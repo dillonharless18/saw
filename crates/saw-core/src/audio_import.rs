@@ -89,7 +89,8 @@ impl Project {
     }
 
     pub(crate) fn audio_start_tick(&self, bar: u32) -> Result<u64, CommandError> {
-        self.tick_of_bar(bar).ok_or(CommandError::StartsPastTheEnd { bar, length_bars: self.length_bars })
+        let past_the_end = CommandError::StartsPastTheEnd { bar, length_bars: self.length_bars };
+        self.tick_of_bar(bar).filter(|tick| *tick < self.length_ticks()).ok_or(past_the_end)
     }
 
     fn audio_landing(&self, onto: &AudioOnto, start_tick: u64, clip: &Clip) -> Result<AudioLanding, CommandError> {

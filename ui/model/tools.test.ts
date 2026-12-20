@@ -1142,12 +1142,25 @@ describe("the change_clip tool", () => {
       expect(result).toBe('Done: Imported "Vox" onto a new audio track "Audio", bar 5.');
     });
 
-    it("imports onto the audio track named", async () => {
+    it("imports onto the audio track named, once the core has checked that track and bar", async () => {
       const { bridge, run } = importing({ pick: 2, name: "Vox" });
 
       await run(strictCall({ operation: "import", track: "Vocals", bar: 1 }));
 
+      expect(bridge.importChecks).toEqual([{ track: "Vocals", bar: 1 }]);
       expect(bridge.clipChanges).toEqual([{ type: "import", track: "Vocals", bar: 1, pick: 2 }]);
+    });
+
+    it("opens no panel, and imports nothing, when the core refuses the track or bar", async () => {
+      const { bridge, applied, panelsOpened, run } = importing({ pick: 1, name: "Vox" });
+      bridge.refuseImport = 'nothing was changed: "Synth" is an instrument track, which holds notes alone; put audio on an audio track, or on a new one with track ""';
+
+      await expect(run(strictCall({ operation: "import", track: "Synth", bar: 1 }))).rejects.toThrow('"Synth" is an instrument track');
+
+      expect(bridge.importChecks).toEqual([{ track: "Synth", bar: 1 }]);
+      expect(panelsOpened).toEqual([]);
+      expect(bridge.clipChanges).toEqual([]);
+      expect(applied).toEqual([]);
     });
 
     it("returns cancelled and changes nothing when the user picks no file", async () => {

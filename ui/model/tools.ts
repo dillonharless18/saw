@@ -678,7 +678,7 @@ export const IMPORT_CANCELLED =
 const NO_AUDIO_PICKED = async (): Promise<AudioPicked | null> => null;
 
 export function changeClipTool(
-  bridge: Pick<Bridge, "changeClip" | "claudeMayChange" | "toolRequest">,
+  bridge: Pick<Bridge, "changeClip" | "claudeMayImport" | "toolRequest">,
   onApplied: (result: SettingsResult) => void,
   pickAudio: () => Promise<AudioPicked | null> = NO_AUDIO_PICKED,
 ): Tool {
@@ -792,7 +792,7 @@ export function changeClipTool(
     async run(input) {
       const asked = await fromCore(askedOf(bridge, "change_clip", input));
       if (asked.type !== "import") return summaryOnceDone(bridge.changeClip(asked), onApplied);
-      await fromCore(bridge.claudeMayChange());
+      await fromCore(bridge.claudeMayImport(asked.track, asked.bar));
       const picked = await fromCore(pickAudio());
       if (picked === null) return IMPORT_CANCELLED;
       return summaryOnceDone(bridge.changeClip({ ...asked, pick: picked.pick }), onApplied);
@@ -2299,7 +2299,7 @@ export interface ToolWiring {
     | "mixTrack"
     | "listSetAside"
     | "claudeBringsBack"
-    | "claudeMayChange"
+    | "claudeMayImport"
     | "pickVariationNamed"
     | "restartPluginNamed"
     | "checkMix"

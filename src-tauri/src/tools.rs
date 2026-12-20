@@ -842,8 +842,13 @@ fn claude_brought_back(state: &AppState, id: u32) -> Result<WriteResult, BringBa
 }
 
 #[tauri::command]
-pub(crate) fn claude_may_change(state: tauri::State<'_, AppState>) -> Result<(), String> {
-    claude_waits(&state)
+pub(crate) fn claude_may_import(state: tauri::State<'_, AppState>, track: Option<String>, bar: u32) -> Result<(), String> {
+    import_may_land(&state, track.as_deref(), bar)
+}
+
+fn import_may_land(state: &AppState, track: Option<&str>, bar: u32) -> Result<(), String> {
+    claude_waits(state)?;
+    lock(&state.session, "session")?.import_checked(track, bar).map_err(|e| e.to_string())
 }
 
 fn brought_back(state: &AppState, id: u32) -> Result<WriteResult, BringBackRefused> {
@@ -1718,6 +1723,17 @@ mod tests {
     }
 
     #[test]
+    fn claudes_import_onto_an_instrument_track_is_refused_before_the_file_panel_and_a_new_track_is_not() {
+        let (state, _processor) = crate::testing::app_state_on_an_engine(demo_session(), 48_000);
+
+        assert_eq!(import_may_land(&state, None, 1), Ok(()));
+        assert_eq!(
+            import_may_land(&state, Some("Synth"), 1),
+            Err("nothing was changed: \"Synth\" is an instrument track, which holds notes alone; put audio on an audio track, or on a new one with track \"\"".to_string())
+        );
+    }
+
+    #[test]
     fn claudes_clip_change_on_a_track_the_project_does_not_have_is_refused_in_the_cores_words() {
         let (_, refused) = clip_changed_over_an_open_proposal(r#"{"type":"rename","track":"Nope","bar":1,"name":"Fill"}"#);
         assert_eq!(refused, Err("nothing was changed: there is no track named \"Nope\". The tracks are: \"Synth\".".to_string()));
@@ -2563,6 +2579,7 @@ mod tests {
                 "copy_bars",
             );
             refused_and_unchanged(&state, |state| clip_change_asked(state, asked(json!({ "type": "split", "track": "Synth", "bar": 1 }))), "change_clip");
+            refused_and_unchanged(&state, |state| import_may_land(state, None, 1), "change_clip import, before the file panel");
             for change in [
                 json!({ "type": "add", "name": null, "sound": "pad" }),
                 json!({ "type": "duplicate", "track": "Synth", "name": null }),

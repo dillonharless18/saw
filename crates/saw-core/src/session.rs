@@ -1491,6 +1491,7 @@ pub enum ClipChangeError {
     DoesNotLoop { clip: String, track: String },
     NoRoomToLoop { clip: String, track: String, next: String },
     NoAudioPicked,
+    ImportOntoAnInstrument { track: String },
     Refused(CommandError),
 }
 
@@ -1540,6 +1541,11 @@ impl fmt::Display for ClipChangeError {
             ClipChangeError::NoAudioPicked => {
                 f.write_str("only the user can pick an audio file to import, in SAW's own file panel, and none was picked")
             }
+            ClipChangeError::ImportOntoAnInstrument { track } => write!(
+                f,
+                "{} is an instrument track, which holds notes alone; put audio on an audio track, or on a new one with track \"\"",
+                quoted_name(track)
+            ),
             ClipChangeError::Refused(reason) => write!(f, "{reason}"),
         }
     }
@@ -3038,11 +3044,29 @@ impl Session {
         })
     }
 
-    fn importing_audio(&self, track: Option<&str>, bar: u32, audio: &PickedAudio) -> Result<CardedStep, ClipChangeError> {
+    pub fn import_checked(&self, track: Option<&str>, bar: u32) -> Result<(), ClipChangeError> {
+        self.import_landing(track, bar).map(|_| ())
+    }
+
+    fn import_landing(&self, track: Option<&str>, bar: u32) -> Result<Option<TrackId>, ClipChangeError> {
         if bar == 0 {
             return Err(ClipChangeError::NoBarZero);
         }
-        let onto = track.map(|name| self.track_for_clip_change(name)).transpose()?.map(|on| on.id);
+        let onto = track.map(|name| self.audio_track_to_import_onto(name)).transpose()?;
+        self.project.audio_start_tick(bar).map_err(ClipChangeError::Refused)?;
+        Ok(onto)
+    }
+
+    fn audio_track_to_import_onto(&self, name: &str) -> Result<TrackId, ClipChangeError> {
+        let on = self.track_for_clip_change(name)?;
+        match on.sound() {
+            Some(_) => Err(ClipChangeError::ImportOntoAnInstrument { track: on.name.clone() }),
+            None => Ok(on.id),
+        }
+    }
+
+    fn importing_audio(&self, track: Option<&str>, bar: u32, audio: &PickedAudio) -> Result<CardedStep, ClipChangeError> {
+        let onto = self.import_landing(track, bar)?;
         let import = self.project.audio_import(onto, bar, audio).map_err(ClipChangeError::Refused)?;
         let onto_words = match &import.onto {
             AudioOnto::Track(id) => quoted_name(self.project.track_with(*id).map_or("", |on| on.name.as_str())),

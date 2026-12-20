@@ -17,8 +17,6 @@ afterEach(cleanup);
 
 const jazz = lensOf("jazz")!;
 const country = lensOf("country")!;
-const hipHop = lensOf("hip-hop")!;
-const rnbGospel = lensOf("rnb-gospel")!;
 
 async function renderApp(start: ProjectView, scripts: Script[]) {
   const bridge = createFakeBridge(start);
@@ -95,32 +93,22 @@ describe("a project's lens", () => {
     expect(userText(provider.requests[2])).not.toContain("<lens");
   });
 
-  it("is set to hip-hop by Claude, which gets the Hip-hop card, also readable in the Lenses panel", async () => {
-    const setHipHop: ToolCall = { id: "l1", name: "set_lens", input: { lens: "hip-hop" } };
-    const { bridge, provider, user } = await renderApp(project, [asks(setHipHop), says("I set the lens to Hip-hop.")]);
+  it.each([
+    { id: "hip-hop", asked: "a trap beat please" },
+    { id: "rnb-gospel", asked: "a neo-soul progression please" },
+  ])("is set to $id by Claude, which gets its card, also readable in the Lenses panel", async ({ id, asked }) => {
+    const lens = lensOf(id)!;
+    const setLens: ToolCall = { id: "l1", name: "set_lens", input: { lens: id } };
+    const { bridge, provider, user } = await renderApp(project, [asks(setLens), says(`I set the lens to ${lens.name}.`)]);
 
-    await askClaude(user, "a trap beat please", "I set the lens to Hip-hop.");
+    await askClaude(user, asked, `I set the lens to ${lens.name}.`);
 
-    expect(bridge.lensCalls).toEqual(["hip-hop"]);
-    expect(toolResultsOf(provider.requests[1])[0]?.content).toContain(lensBlock(hipHop));
-    await user.click(chat().getByRole("button", { name: "Lens: Hip-hop" }));
+    expect(bridge.lensCalls).toEqual([id]);
+    expect(toolResultsOf(provider.requests[1])[0]?.content).toContain(lensBlock(lens));
+    await user.click(chat().getByRole("button", { name: `Lens: ${lens.name}` }));
     const lenses = screen.getByRole("region", { name: "Lenses" });
-    expect(within(lenses).getByLabelText("What the Hip-hop lens tells Claude").textContent).toContain(hipHop.card);
-    expect((within(lenses).getByRole("radio", { name: "Hip-hop" }) as HTMLInputElement).checked).toBe(true);
-  });
-
-  it("is set to rnb-gospel by Claude, which gets the R&B & Gospel card, also readable in the Lenses panel", async () => {
-    const setRnbGospel: ToolCall = { id: "l1", name: "set_lens", input: { lens: "rnb-gospel" } };
-    const { bridge, provider, user } = await renderApp(project, [asks(setRnbGospel), says("I set the lens to R&B & Gospel.")]);
-
-    await askClaude(user, "a neo-soul progression please", "I set the lens to R&B & Gospel.");
-
-    expect(bridge.lensCalls).toEqual(["rnb-gospel"]);
-    expect(toolResultsOf(provider.requests[1])[0].content).toContain(lensBlock(rnbGospel));
-    await user.click(chat().getByRole("button", { name: "Lens: R&B & Gospel" }));
-    const lenses = screen.getByRole("region", { name: "Lenses" });
-    expect(within(lenses).getByLabelText("What the R&B & Gospel lens tells Claude").textContent).toContain(rnbGospel.card);
-    expect((within(lenses).getByRole("radio", { name: "R&B & Gospel" }) as HTMLInputElement).checked).toBe(true);
+    expect(within(lenses).getByLabelText(`What the ${lens.name} lens tells Claude`).textContent).toContain(lens.card);
+    expect((within(lenses).getByRole("radio", { name: lens.name }) as HTMLInputElement).checked).toBe(true);
   });
 
   it("sends the card once, and says once that it was taken away when the user picks no lens", async () => {

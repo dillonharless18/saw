@@ -1,6 +1,6 @@
 use serde::Serialize;
 
-use crate::{SWING_PERCENTS, Transform};
+use crate::{SWING_PERCENTS, Transform, swing_step_names};
 use crate::bars_and_beats::{AT_THE_BAR_LINE, STRAIGHT_AFTER_BAR};
 
 use super::fields::{Fields, bar_number, refused_quoting, step_names, step_ticks, text, trimmed, whole, whole_in, yes_or_no};
@@ -295,7 +295,8 @@ pub(super) const OPERATIONS: [Operation; 12] = [
         field_names: &["step", "percent"],
         values: || {
             format!(
-                "step 1/8 or 1/16, percent a whole number from {} (straight) to {}",
+                "step {}, percent a whole number from {} (straight) to {}",
+                swing_step_names(),
                 SWING_PERCENTS.start(),
                 SWING_PERCENTS.end()
             )

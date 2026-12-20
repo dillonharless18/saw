@@ -1141,7 +1141,7 @@ pub use change::{Changed, KINDS_OF_CHANGE, KindCount, KindOfChange};
 pub use claudes_curves::{CardedCurveEdit, CurveAskRefusal, CurveAsked, CurveSetting, LAST_BAR_OF_A_CURVE, PointAsked};
 pub use clock::FrameClock;
 pub use cycling::Cycling;
-pub use quantise::{SWING_PERCENTS, SwingRefusal};
+pub use quantise::{SWING_PERCENTS, SWING_STEPS, SwingRefusal, swing_step_names};
 pub use lens::{LONGEST_LENS_ID, LensId};
 pub use syllable_splits::{MOST_SPLIT_WORDS, SyllableSplit, SyllableSplits};
 pub use stress_overrides::{MOST_STRESS_OVERRIDES, StressOverride, StressOverrides};

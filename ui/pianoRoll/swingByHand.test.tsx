@@ -19,7 +19,7 @@ const swung = (notes: NoteView[], percent: number, stepTicks = GRID_STEP) => ({ 
 
 const percentBox = () => screen.getByLabelText("Swing percent") as HTMLInputElement;
 
-async function type(into: HTMLInputElement, text: string, key = "Enter") {
+async function typeInto(into: HTMLInputElement, text: string, key = "Enter") {
   await act(async () => {
     fireEvent.change(into, { target: { value: text } });
     fireEvent.keyDown(into, { key });
@@ -37,7 +37,7 @@ describe("swinging the selection by hand", () => {
     expect(event.defaultPrevented).toBe(true);
     expect(bridge.commands).toEqual([]);
     expect(percentBox().value).toBe("60");
-    await type(percentBox(), "67");
+    await typeInto(percentBox(), "67");
     expect(bridge.commands).toEqual([swung([low, high], 67)]);
     expect(screen.queryByRole("dialog", { name: "Swing" })).toBeNull();
   });
@@ -46,7 +46,7 @@ describe("swinging the selection by hand", () => {
     const { canvas } = await renderApp();
     await click(canvas, onLow);
     await pressKey("Q", { shiftKey: true });
-    await type(percentBox(), "54");
+    await typeInto(percentBox(), "54");
 
     await pressKey("Q", { shiftKey: true });
 
@@ -58,7 +58,7 @@ describe("swinging the selection by hand", () => {
     await click(canvas, onLow);
     await pressKey("Q", { shiftKey: true });
 
-    await type(percentBox(), "70", "Escape");
+    await typeInto(percentBox(), "70", "Escape");
 
     expect(screen.queryByRole("dialog", { name: "Swing" })).toBeNull();
     expect(bridge.commands).toEqual([]);
@@ -69,7 +69,7 @@ describe("swinging the selection by hand", () => {
     await click(canvas, onLow);
     await pressKey("Q", { shiftKey: true });
 
-    await type(percentBox(), "80");
+    await typeInto(percentBox(), "80");
 
     expect(bridge.commands).toEqual([]);
     expect(screen.getByText(/A whole percent from 50 \(straight\) to 75/)).toBeTruthy();
@@ -81,10 +81,22 @@ describe("swinging the selection by hand", () => {
     await setTheGrid(960);
     await pressKey("Q", { shiftKey: true });
 
-    await type(percentBox(), "60");
+    await typeInto(percentBox(), "60");
 
     expect(bridge.commands).toEqual([]);
     expect(screen.getByText(/set the Grid to 1\/8 or 1\/16 first/)).toBeTruthy();
+  });
+
+  it("closes when the selection goes, and stays closed when notes are selected again", async () => {
+    const { canvas } = await renderApp();
+    await click(canvas, onLow);
+    await pressKey("Q", { shiftKey: true });
+
+    await click(canvas, { clientX: 300, clientY: 250 });
+    expect(screen.queryByRole("dialog", { name: "Swing" })).toBeNull();
+    await click(canvas, onLow);
+
+    expect(screen.queryByRole("dialog", { name: "Swing" })).toBeNull();
   });
 
   it("does nothing with no selection", async () => {

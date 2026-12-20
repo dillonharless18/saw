@@ -1,8 +1,9 @@
 use std::fmt;
 use std::ops::{RangeBounds, RangeInclusive};
 
-const EIGHTH_TICKS: u64 = 480;
-const SIXTEENTH_TICKS: u64 = 240;
+use crate::Grid;
+
+pub const SWING_STEPS: [Grid; 2] = [Grid::Eighth, Grid::Sixteenth];
 pub const SWING_PERCENTS: RangeInclusive<u32> = 50..=75;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -14,10 +15,10 @@ pub enum SwingRefusal {
 impl fmt::Display for SwingRefusal {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            SwingRefusal::Step { step_ticks } => write!(
-                f,
-                "swing plays every second 1/8 or 1/16 late, so its step is 1/8 or 1/16, not a step of {step_ticks} ticks"
-            ),
+            SwingRefusal::Step { step_ticks } => {
+                let steps = swing_step_names();
+                write!(f, "swing plays every second {steps} late, so its step is {steps}, not a step of {step_ticks} ticks")
+            }
             SwingRefusal::Percent { percent } => write!(
                 f,
                 "swing is {} (straight) to {} percent, not {percent}; 67 is close to triplets",
@@ -28,8 +29,12 @@ impl fmt::Display for SwingRefusal {
     }
 }
 
+pub fn swing_step_names() -> String {
+    SWING_STEPS.map(Grid::name).join(" or ")
+}
+
 pub(crate) fn swing_allowed(step_ticks: u64, percent: u32) -> Result<(), SwingRefusal> {
-    if ![EIGHTH_TICKS, SIXTEENTH_TICKS].contains(&step_ticks) {
+    if !SWING_STEPS.iter().any(|grid| grid.ticks() == step_ticks) {
         return Err(SwingRefusal::Step { step_ticks });
     }
     if !SWING_PERCENTS.contains(&percent) {

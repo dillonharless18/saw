@@ -4,7 +4,7 @@ use std::time::SystemTime;
 
 use saw_core::tool_input::{ClipChangeAsked, MixAsked, SettingsAsked, TrackChangeAsked};
 use saw_core::{
-    BarsAndBeats, BarsCopied, BarsCopy, BringBackError, BroughtBack, ClipChange, ClipId, KeyChange, MixDone, NoteRef, NotesCopy, NotesWrite, Part, Picked, PickedAudio, PluginsFound, Proposal, Session, SettingsChange, Track, TrackChangeError, TrackId, Transform,
+    BarsAndBeats, BarsCopied, BarsCopy, BringBackError, Grid, BroughtBack, ClipChange, ClipId, KeyChange, MixDone, NoteRef, NotesCopy, NotesWrite, Part, Picked, PickedAudio, PluginsFound, Proposal, Session, SettingsChange, Track, TrackChangeError, TrackId, Transform,
     TransformTarget, Variation, WordsLeft, open_proposal_set_aside_in_words, quoted_name,
 };
 use serde::{Deserialize, Serialize};
@@ -199,7 +199,8 @@ fn what_the_transform_did(transform: Transform) -> String {
         ),
         Transform::Quantise { .. } => "moved to the nearest step".to_string(),
         Transform::Swing { step_ticks, percent } => {
-            format!("swung at {percent}% on steps of {step_ticks} tick(s) ({QUARTER_NOTE_IN_TICKS_WORDS})")
+            let step = Grid::of_ticks(step_ticks).map_or_else(|| format!("{step_ticks}-tick"), |grid| grid.name().to_string());
+            format!("swung at {percent}% on {step} steps")
         }
         Transform::SetVelocity { velocity } => format!("set to velocity {velocity}"),
         Transform::ScaleVelocity { percent } => format!("played {percent}% as hard"),
@@ -1867,7 +1868,7 @@ mod tests {
         let done = |json: &str| what_the_transform_did(serde_json::from_str::<TransformDto>(json).unwrap().into());
         assert_eq!(done(r#"{"type":"transpose","semitones":7}"#), "transposed up by 7 semitone(s)");
         assert_eq!(done(r#"{"type":"quantise","stepTicks":240}"#), "moved to the nearest step");
-        assert_eq!(done(r#"{"type":"swing","stepTicks":480,"percent":60}"#), "swung at 60% on steps of 480 tick(s) (960 ticks to a quarter note)");
+        assert_eq!(done(r#"{"type":"swing","stepTicks":480,"percent":60}"#), "swung at 60% on 1/8 steps");
         assert_eq!(done(r#"{"type":"snapEnds","stepTicks":240}"#), "ended on the nearest step");
         assert_eq!(done(r#"{"type":"setVelocity","velocity":90}"#), "set to velocity 90");
         assert_eq!(done(r#"{"type":"scaleVelocity","percent":80}"#), "played 80% as hard");

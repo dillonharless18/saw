@@ -1,13 +1,13 @@
 import type { EditCommand, NoteRef, Tick } from "../bridge";
+import { STEP_TICKS } from "../model/toolRequests";
 
 export const FIRST_SWING_PERCENT = 60;
 const LEAST_SWING_PERCENT = 50;
 const MOST_SWING_PERCENT = 75;
 
-const SWING_STEPS: ReadonlyMap<Tick, string> = new Map([
-  [480, "1/8"],
-  [240, "1/16"],
-]);
+const SWING_STEP_NAMES = ["1/8", "1/16"] as const;
+const SWING_STEPS: ReadonlyMap<Tick, string> = new Map(SWING_STEP_NAMES.map((name) => [STEP_TICKS[name], name]));
+export const SWING_STEPS_WORDS = SWING_STEP_NAMES.join(" or ");
 
 export const swingStepName = (grid: Tick): string | null => SWING_STEPS.get(grid) ?? null;
 

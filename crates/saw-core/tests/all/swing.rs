@@ -1,7 +1,7 @@
 use crate::common;
 
-use common::{C4, EIGHTH, FIXTURE_CLIP_START, QUARTER, SIXTEENTH, project_with, refs, summary};
-use saw_core::{Command, CommandError, Lyric, Note, Session, Sound, TimeSignature, TrackKind, Transform, TransformError, TransformTarget};
+use common::{BAR, C4, EIGHTH, FIXTURE_CLIP_START, QUARTER, SIXTEENTH, project_with, refs, summary};
+use saw_core::{Clip, Command, CommandError, Lyric, Note, Session, Sound, TimeSignature, TrackKind, Transform, TransformError, TransformTarget};
 
 const BAR_3: u64 = FIXTURE_CLIP_START;
 const TRIPLET_EIGHTH: u64 = 320;
@@ -142,4 +142,50 @@ fn swing_by_hand_on_a_grid_it_cannot_swing_is_refused_and_changes_nothing() {
     assert!(matches!(refused, CommandError::BadSwing(_)), "{refused:?}");
     assert!(refused.to_string().contains("1/8 or 1/16"), "{refused}");
     assert_eq!(summary(s.project()), before);
+}
+
+fn one_clip_of(length: u64, notes: Vec<Note>, placed_at: &[u64], meter: TimeSignature) -> Session {
+    let mut p = saw_core::Project::new(120.0, meter);
+    let clip = p.add_clip(Clip::midi(length, notes));
+    let track = p.add_track("Synth");
+    for at in placed_at {
+        p.place_clip(track, clip, *at);
+    }
+    Session::new(p)
+}
+
+fn synth_bars(start_bar: u32, end_bar: u32) -> TransformTarget<'static> {
+    TransformTarget::Bars { track: "Synth", start_bar, end_bar, pitches: "" }
+}
+
+#[test]
+fn a_note_heard_in_two_places_swings_alike_in_both() {
+    let mut s = one_clip_of(BAR, vec![Note::new(C4, EIGHTH, EIGHTH, 100)], &[0, BAR], TimeSignature::new(4, 4));
+
+    let id = s.transform_notes(synth_bars(1, 2), swing(EIGHTH, 60)).unwrap().id;
+    s.accept(id).unwrap();
+
+    assert_eq!(summary(s.project()).iter().map(|n| n.1).collect::<Vec<_>>(), [576, BAR + 576]);
+}
+
+#[test]
+fn in_seven_eight_pairs_start_again_each_bar_and_the_seventh_eighth_stays_straight() {
+    const BAR_OF_SEVEN_EIGHTHS: u64 = 7 * EIGHTH;
+    let eighths = (0..14).map(|n| Note::new(C4, n * EIGHTH, SIXTEENTH, 100)).collect();
+    let mut s = one_clip_of(2 * BAR_OF_SEVEN_EIGHTHS, eighths, &[0], TimeSignature::new(7, 8));
+
+    s.transform_notes(synth_bars(1, 2), swing(EIGHTH, 60)).unwrap();
+
+    let in_each_bar: Vec<u64> = [0, 576, 960, 960 + 576, 1920, 1920 + 576, 2880].to_vec();
+    let expected: Vec<u64> = in_each_bar.iter().chain(&in_each_bar).enumerate().map(|(n, at)| if n < 7 { *at } else { BAR_OF_SEVEN_EIGHTHS + at }).collect();
+    assert_eq!(summary(&s.audible()).iter().map(|n| n.1).collect::<Vec<_>>(), expected);
+}
+
+#[test]
+fn a_swung_point_past_the_clips_end_sends_the_note_to_the_pairs_start_instead() {
+    let mut s = one_clip_of(3_450, vec![Note::new(C4, 3_400, 40, 100)], &[0], TimeSignature::new(4, 4));
+
+    s.transform_notes(synth_bars(1, 1), swing(EIGHTH, 60)).unwrap();
+
+    assert_eq!(summary(&s.audible()).iter().map(|n| (n.1, n.2)).collect::<Vec<_>>(), [(3 * QUARTER, 3_440 - 3 * QUARTER)]);
 }

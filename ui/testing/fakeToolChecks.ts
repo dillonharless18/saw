@@ -25,6 +25,7 @@ import {
 } from "../model/toolRequests";
 import { changeFrom, operationsChecking, type Operation } from "./operationFields";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
+import { SWING_RANGE_WORDS, SWING_STEPS_WORDS } from "../pianoRoll/swing";
 import { HARD_SIDE } from "../pan";
 import { REPLACE, SELECT_HOWS, type Bars, type LayoutAction, type SelectHow, type ViewChange } from "../viewChange";
 import { SOUNDS } from "./fakeBridge";
@@ -116,7 +117,7 @@ export const TRANSFORM_OPERATION_TABLE = everyListedOperation<Readonly<Record<st
       ({ step, percent }) => ({ type: "swing", stepTicks: STEP_TICKS[step], percent }),
       ({ percent }) => percent >= 0 && percent <= MAX_PERCENT,
     ),
-    values: "step 1/8 or 1/16, percent a whole number from 50 (straight) to 75",
+    values: `step ${SWING_STEPS_WORDS}, percent a whole number from ${SWING_RANGE_WORDS}`,
   },
   snap_ends: {
     ...transformOperation({ step: "needed" }, ({ step }) => ({ type: "snapEnds", stepTicks: STEP_TICKS[step] })),

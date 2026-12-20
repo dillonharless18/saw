@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import type { Tick } from "../bridge";
 import { isComposing } from "../keyPress";
-import { SWING_RANGE_WORDS, swingPercentTyped, swingStepName } from "./swing";
+import { SWING_RANGE_WORDS, SWING_STEPS_WORDS, swingPercentTyped, swingStepName } from "./swing";
 
 export interface SwingBoxProps {
   grid: Tick;
@@ -12,7 +12,7 @@ export interface SwingBoxProps {
 }
 
 function hint(step: string | null, percent: number | null): string {
-  if (step === null) return "Swing plays every second 1/8 or 1/16 late: set the Grid to 1/8 or 1/16 first.";
+  if (step === null) return `Swing plays every second ${SWING_STEPS_WORDS} late: set the Grid to ${SWING_STEPS_WORDS} first.`;
   if (percent === null) return `A whole percent from ${SWING_RANGE_WORDS}; 67 is close to triplets.`;
   return `Every second ${step} moves to ${percent}% of its pair; ${SWING_RANGE_WORDS}.`;
 }

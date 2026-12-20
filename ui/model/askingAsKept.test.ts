@@ -14,12 +14,14 @@ const CLAUDES_REQUEST_BEFORE_PROFILES =
   '{"model":"claude-opus-5-5","max_tokens":64000,"fallbacks":"default","thinking":{"type":"adaptive"},"output_config":{"effort":"medium"},' +
   '"cache_control":{"type":"ephemeral","ttl":"1h"},"system":"You read music.","tools":[],"messages":[{"role":"user","content":"what is in bar 1?"}],"stream":true}';
 
+const OPUS_AT_MEDIUM_UNCACHED = '{"model":"claude-opus-5-5","max_tokens":64000,"fallbacks":"default","thinking":{"type":"adaptive"},"output_config":{"effort":"medium"},';
+
 const WORD_STRESS_LOOKUP =
-  '{"model":"claude-opus-5-5","max_tokens":64000,"fallbacks":"default","thinking":{"type":"adaptive"},"output_config":{"effort":"medium"},' +
+  OPUS_AT_MEDIUM_UNCACHED +
   `"system":${JSON.stringify(STRESS_SYSTEM)},"tools":[],"messages":[{"role":"user","content":"Language: English.\\nWords: [\\"glimmerous\\"]"}],"stream":true}`;
 
 const SUMMARY_OF_THE_EARLIER_CHAT =
-  '{"model":"claude-opus-5-5","max_tokens":64000,"fallbacks":"default","thinking":{"type":"adaptive"},"output_config":{"effort":"medium"},' +
+  OPUS_AT_MEDIUM_UNCACHED +
   `"system":${JSON.stringify(SUMMARY_SYSTEM)},"tools":[],` +
   '"messages":[{"role":"user","content":"<conversation>\\nUser: Write a waltz.\\n</conversation>\\n\\nSummarise this conversation."}],"stream":true}';
 

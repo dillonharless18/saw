@@ -87,7 +87,7 @@ fn at_full_scale(sample: i32, bits: u16) -> f32 {
     (f64::from(sample) / f64::from(1u32 << (bits - 1))) as f32
 }
 
-fn in_frames(samples: &[f32], channels: u16) -> Vec<Stereo> {
+pub(crate) fn in_frames(samples: &[f32], channels: u16) -> Vec<Stereo> {
     samples.chunks_exact(usize::from(channels)).map(as_stereo).collect()
 }
 

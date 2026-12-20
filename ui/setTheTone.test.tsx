@@ -146,4 +146,41 @@ describe("Set the Tone… from the File menu", () => {
     expect(bridge.forgetToneExamplesCalls).toBe(1);
     expect(theCard()).toBeNull();
   });
+
+  it("says why when the tone cannot be set, and keeps the card up", async () => {
+    const { bridge, setTheTone, user } = await renderApp();
+    bridge.refuseAcceptTone = "the project is recording";
+    await setTheTone();
+
+    await user.click(inTheCard().getByRole("button", { name: "Accept" }));
+
+    expect(await screen.findByText("Could not set the tone: the project is recording")).toBeTruthy();
+    expect(theCard()).not.toBeNull();
+  });
+
+  it("takes the card down while a new pick is made, so the old one cannot be accepted over it", async () => {
+    const { bridge, setTheTone } = await renderApp();
+    await setTheTone();
+    let pick = () => {};
+    bridge.examplesPanelGate = new Promise((resolve) => (pick = resolve));
+
+    bridge.chooseFromFileMenu("setTheTone");
+
+    await waitFor(() => expect(theCard()).toBeNull());
+    await act(async () => pick());
+    await waitFor(() => expect(theCard()).not.toBeNull());
+    expect(bridge.acceptToneCalls).toEqual([]);
+  });
+
+  it("takes the card down and lets the files go when another project opens", async () => {
+    const { bridge, setTheTone } = await renderApp();
+    bridge.pickedInOpenPanel = { name: "Other", project: { ...project, tempoBpm: 77 } };
+    await setTheTone();
+
+    await act(async () => bridge.chooseFromFileMenu("open"));
+
+    await waitFor(() => expect(theCard()).toBeNull());
+    expect(bridge.forgetToneExamplesCalls).toBe(1);
+    expect(bridge.acceptToneCalls).toEqual([]);
+  });
 });

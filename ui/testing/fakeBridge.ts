@@ -2143,8 +2143,10 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.forgetToneExamplesCalls += 1;
     },
     acceptToneCalls: [] as ToneAccepted[],
+    refuseAcceptTone: null as string | null,
     async acceptTone(accepted: ToneAccepted): Promise<SettingsResult> {
       fake.acceptToneCalls.push(accepted);
+      if (fake.refuseAcceptTone !== null) throw fake.refuseAcceptTone;
       const changes: string[] = [];
       let after = afterSteps;
       if (accepted.tempoBpm !== null) {

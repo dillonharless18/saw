@@ -2,10 +2,11 @@ import { useState } from "react";
 
 import type { DrumsReading } from "./bridge";
 import { LENSES } from "./model/lenses";
-import { brightnessWords, drumsShown, exampleNames, firstChoices, loudnessWords, percentOf, type Ticked, type ToneCard, type ToneChoices, type ToneRow } from "./model/tone";
+import { brightnessWords, DRUM_BANDS, drumsShown, exampleNames, firstChoices, lensPicked, loudnessWords, percentOf, type Ticked, type ToneCard, type ToneChoices, type ToneRow } from "./model/tone";
 
 export interface ToneCardViewProps {
   readonly card: ToneCard;
+  readonly accepting: boolean;
   readonly onAccept: (choices: ToneChoices) => void;
   readonly onDismiss: () => void;
 }
@@ -55,18 +56,12 @@ function ChoiceRow({ name, row, ticked, onChange }: ChoiceRowProps) {
   );
 }
 
-const BANDS = [
-  ["low", "Low (kick-like)"],
-  ["mid", "Mid (snare-like)"],
-  ["high", "High (hat-like)"],
-] as const;
-
 function DrumHabits({ drums }: { readonly drums: DrumsReading | null }) {
   if (drums === null) return <span className="muted">None read</span>;
   return (
     <table className="tone-drums" aria-label="Drum habits">
       <tbody>
-        {BANDS.map(([band, label]) => (
+        {DRUM_BANDS.map(({ band, label }) => (
           <tr key={band}>
             <th scope="row">{label}</th>
             {drums[band].map(({ share, faint }, step) => (
@@ -84,7 +79,7 @@ function DrumHabits({ drums }: { readonly drums: DrumsReading | null }) {
   );
 }
 
-export function ToneCardView({ card, onAccept, onDismiss }: ToneCardViewProps) {
+export function ToneCardView({ card, accepting, onAccept, onDismiss }: ToneCardViewProps) {
   const [choices, setChoices] = useState<ToneChoices>(() => firstChoices(card));
   const loudness = loudnessWords(card.reading);
   const brightness = brightnessWords(card.reading);
@@ -96,9 +91,9 @@ export function ToneCardView({ card, onAccept, onDismiss }: ToneCardViewProps) {
           <li key={name}>{name}</li>
         ))}
       </ul>
-      <ChoiceRow name="Tempo" row={card.tempo} ticked={choices.tempo} onChange={(tempo) => setChoices({ ...choices, tempo })} />
-      <ChoiceRow name="Key" row={card.key} ticked={choices.key} onChange={(key) => setChoices({ ...choices, key })} />
-      <ChoiceRow name="Swing" row={card.swing} ticked={choices.swing} onChange={(swing) => setChoices({ ...choices, swing })} />
+      <ChoiceRow name="Tempo" row={card.tempo} ticked={choices.tempo} onChange={(tempo) => setChoices((now) => ({ ...now, tempo }))} />
+      <ChoiceRow name="Key" row={card.key} ticked={choices.key} onChange={(key) => setChoices((now) => ({ ...now, key }))} />
+      <ChoiceRow name="Swing" row={card.swing} ticked={choices.swing} onChange={(swing) => setChoices((now) => ({ ...now, swing }))} />
       <div className="tone-row">
         <label className="tone-row-name">
           <input
@@ -106,14 +101,20 @@ export function ToneCardView({ card, onAccept, onDismiss }: ToneCardViewProps) {
             aria-label="Set the lens"
             checked={choices.lens.ticked}
             disabled={choices.lens.id === null}
-            onChange={(event) => setChoices({ ...choices, lens: { ...choices.lens, ticked: event.target.checked } })}
+            onChange={(event) => {
+              const ticked = event.target.checked;
+              setChoices((now) => ({ ...now, lens: { ...now.lens, ticked } }));
+            }}
           />{" "}
           Lens
         </label>
         <select
           aria-label="Lens"
           value={choices.lens.id ?? ""}
-          onChange={(event) => setChoices({ ...choices, lens: event.target.value === "" ? { ticked: false, id: null } : { ticked: true, id: event.target.value } })}
+          onChange={(event) => {
+            const lens = lensPicked(event.target.value);
+            setChoices((now) => ({ ...now, lens }));
+          }}
         >
           <option value="">Keep the project's lens</option>
           {LENSES.map((lens) => (
@@ -137,7 +138,7 @@ export function ToneCardView({ card, onAccept, onDismiss }: ToneCardViewProps) {
       </div>
       <p className="muted">Accepting sets the ticked rows and keeps these measurements with the project, never the files or their names. One Undo takes it all back.</p>
       <div className="tone-buttons">
-        <button type="button" onClick={() => onAccept(choices)}>
+        <button type="button" disabled={accepting} onClick={() => onAccept(choices)}>
           Accept
         </button>
         <button type="button" className="quiet" onClick={onDismiss}>

@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "../App";
 import type { KeptTone, ProjectView } from "../bridge";
 import type { ModelRequest, ToolCall } from "../model/provider";
-import { NO_TONE_KEPT, TONE_CANCELLED, toneBlock } from "../model/tone";
+import { NO_TONE_KEPT, TONE_BUSY, TONE_CANCELLED, toneBlock } from "../model/tone";
 import { askClaude } from "../testing/askClaude";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
@@ -87,6 +87,40 @@ describe("Claude's set_the_tone", () => {
     expect(bridge.pickExamplesCalls).toBe(0);
     expect(toolResultsOf(provider.requests[1])[0].content).toContain("The tone card is showing");
     expect(within(screen.getByRole("region", { name: "The tone" })).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["Example 1", "Example 2"]);
+  });
+
+  it("again starts from what the project holds, so accepting it untouched sets the same again", async () => {
+    const swung = aReading({
+      ...reading,
+      tempo: [
+        { bpm: 92, group: 0, fold: "asRead", examples: [0, 1], drums: null },
+        { bpm: 46, group: 0, fold: "half", examples: [0, 1], drums: null },
+      ],
+      swing: [
+        { step: "1/16", percent: 58, low: 58, high: 58, examples: [0] },
+        { step: "1/8", percent: 62, low: 62, high: 62, examples: [1] },
+      ],
+      swingSelected: null,
+    });
+    const held = { ...project, tempoBpm: 46, key: { root: 0, scale: "major", pitchClasses: [] }, tone: { examples, swing: { step: "1/8", percent: 62 }, reading: swung } } as ProjectView;
+    const { bridge, user } = await renderApp(held, [asks(setTheTone("again")), says("Here it is.")]);
+    bridge.readingOf = () => swung;
+
+    await askClaude(user, "show me the tone again", "Here it is.");
+    await user.click(within(screen.getByRole("region", { name: "The tone" })).getByRole("button", { name: "Accept" }));
+
+    expect(bridge.acceptToneCalls).toEqual([{ tempoBpm: 46, key: { root: 0, scale: "major" }, lensChanged: false, lens: null, examples, swing: { step: "1/8", percent: 62 } }]);
+  });
+
+  it("start says SAW is busy while another file panel is up, and picks nothing", async () => {
+    const { bridge, provider, user } = await renderApp(project, [asks(setTheTone("start")), says("Busy, then.")]);
+    bridge.examplesPanelGate = new Promise(() => {});
+    bridge.chooseFromFileMenu("setTheTone");
+
+    await askClaude(user, "match these songs", "Busy, then.");
+
+    expect(toolResultsOf(provider.requests[1])[0].content).toBe(TONE_BUSY);
+    expect(bridge.pickExamplesCalls).toBe(1);
   });
 
   it("again with no tone kept says so", async () => {

@@ -2207,11 +2207,12 @@ export function setLensTool(bridge: Pick<Bridge, "setLens">, onLensSet: (project
 }
 
 export const TONE_OPERATIONS = ["start", "again"] as const;
-export type SetTheTone = (operation: (typeof TONE_OPERATIONS)[number]) => Promise<string>;
+export type ToneOperation = (typeof TONE_OPERATIONS)[number];
+export type SetTheTone = (operation: ToneOperation) => Promise<string>;
 
-export function toneOperationAsked(input: unknown): Checked<(typeof TONE_OPERATIONS)[number]> {
-  const operation = (input as { operation?: unknown } | null)?.operation;
-  return TONE_OPERATIONS.find((each) => each === operation) ? { request: operation as (typeof TONE_OPERATIONS)[number] } : { refusal: 'operation must be "start" or "again".' };
+export function toneOperationAsked(input: unknown): Checked<ToneOperation> {
+  const operation = TONE_OPERATIONS.find((each) => each === (input as { operation?: unknown } | null)?.operation);
+  return operation ? { request: operation } : { refusal: 'operation must be "start" or "again".' };
 }
 
 export function setTheToneTool(setTheTone: SetTheTone): Tool {
@@ -2220,14 +2221,10 @@ export function setTheToneTool(setTheTone: SetTheTone): Tool {
       name: "set_the_tone",
       strict: false,
       description:
-        "Set the Tone, as the user can from File ▸ Set the Tone…: measure 1 to 8 example songs the user picks (never imported, never " +
-        "heard by you) for tempo, key, swing, drum habits, loudness and brightness, and show The tone card, where the user ticks what " +
-        "to set and accepts or dismisses it. start: open SAW's file panel for the user to pick the examples; the call waits while " +
-        "they pick and SAW measures them, then the result says what was read and that the card is showing, or says cancelled when " +
-        "they picked none, in which case nothing changed. again: show the card of the tone the project keeps, its examples numbered. " +
-        "Use it only when the user asks to set the tone or match example songs. Nothing changes until the user accepts the card, " +
-        "which sets tempo, key, the tone's swing and a lens as one Undo; you never accept it. Once accepted, the tone comes in a " +
-        "<tone> block with the user's messages.",
+        "Set the Tone (File ▸ Set the Tone…): show The tone card, measured from 1 to 8 example songs. start: the user picks the " +
+        "files in SAW's file panel while the call waits; the result says what was read, or says cancelled when none were picked " +
+        "and nothing changed. again: show the card of the tone the project keeps. Only the user accepts or dismisses the card; " +
+        "nothing changes before that.",
       inputSchema: {
         type: "object",
         properties: {

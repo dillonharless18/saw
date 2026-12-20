@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { KeptTone, ToneReading } from "../bridge";
 import { anExample, aReading, drumsAt } from "../testing/toneFixture";
 import type { ModelMessage } from "./provider";
-import { brightnessWords, exampleNames, firstChoices, loudnessWords, toneAccepted, toneBlock, toneCard, toneShownWords, toneToSend } from "./tone";
+import { brightnessWords, cardAsHeld, drumsShown, exampleNames, firstChoices, loudnessWords, toneAccepted, toneBlock, toneCard, toneShownWords, toneToSend } from "./tone";
 
 const disagreeing: ToneReading = aReading({
   examples: 5,
@@ -84,6 +84,20 @@ describe("The tone card's rows", () => {
   it("words loudness and brightness as information", () => {
     expect(loudnessWords(disagreeing)).toBe("−9 LUFS integrated (−10 to −8), crest 8 dB");
     expect(brightnessWords(disagreeing)).toBe("centroid 1.9 kHz; most energy in the 63 Hz octave");
+  });
+});
+
+describe("A card shown again", () => {
+  it("selects what the project holds: its tempo, its key and the tone's swing, none where nothing matches", () => {
+    const card = cardAsHeld(toneCard(disagreeing, fiveExamples, []), { tempoBpm: 46, key: { root: 0, scale: "major" }, swing: null });
+
+    expect([card.tempo.selected, card.key.selected, card.swing.selected]).toEqual([1, 1, null]);
+  });
+
+  it("shows no drums for a tempo picked that has none, rather than another tempo's", () => {
+
+    expect(drumsShown(disagreeing, 2)).toBeNull();
+    expect(drumsShown(disagreeing, null)).toBe(disagreeing.tempo[0].drums);
   });
 });
 

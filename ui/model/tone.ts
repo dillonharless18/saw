@@ -127,8 +127,23 @@ export function toneAccepted(card: ToneCard, choices: ToneChoices): ToneAccepted
 }
 
 export function drumsShown(reading: ToneReading, tempoChosen: number | null): DrumsReading | null {
-  const chosen = tempoChosen === null ? null : reading.tempo[tempoChosen];
-  return chosen?.drums ?? reading.tempo.find((choice) => choice.drums !== null)?.drums ?? null;
+  if (tempoChosen !== null) return reading.tempo[tempoChosen]?.drums ?? null;
+  return reading.tempo.find((choice) => choice.drums !== null)?.drums ?? null;
+}
+
+export interface HeldNow {
+  readonly tempoBpm: number;
+  readonly key: { readonly root: PitchClass; readonly scale: string } | null;
+  readonly swing: ToneSwing | null;
+}
+
+const atOrNone = (at: number): number | null => (at < 0 ? null : at);
+
+export function cardAsHeld(card: ToneCard, held: HeldNow): ToneCard {
+  const tempo = atOrNone(card.tempo.choices.findIndex(({ value }) => tenths(value) === tenths(held.tempoBpm)));
+  const key = held.key === null ? -1 : card.key.choices.findIndex(({ value }) => value.root === held.key?.root && value.scale === held.key.scale);
+  const swing = held.swing === null ? -1 : card.swing.choices.findIndex(({ value }) => value.step === held.swing?.step && tenths(value.percent) === tenths(held.swing.percent));
+  return { ...card, tempo: { ...card.tempo, selected: tempo }, key: { ...card.key, selected: atOrNone(key) }, swing: { ...card.swing, selected: atOrNone(swing) } };
 }
 
 export const percentOf = (share: number): number => Math.round(share * 100);
@@ -158,8 +173,16 @@ const nearestChoice = (reading: ToneReading, tempoBpm: number): number | null =>
     null,
   );
 
+export const DRUM_BANDS = [
+  { band: "low", label: "Low (kick-like)" },
+  { band: "mid", label: "Mid (snare-like)" },
+  { band: "high", label: "High (hat-like)" },
+] as const;
+
+export const lensPicked = (id: string): ToneChoices["lens"] => (id === "" ? { ticked: false, id: null } : { ticked: true, id });
+
 const drumLines = (drums: DrumsReading): string =>
-  (["low", "mid", "high"] as const).map((band) => `${band}: ${drums[band].map(({ share }) => percentOf(share)).join(" ")}`).join("\n");
+  DRUM_BANDS.map(({ band }) => `${band}: ${drums[band].map(({ share }) => percentOf(share)).join(" ")}`).join("\n");
 
 function tempoLine(reading: ToneReading): string {
   const asRead = reading.tempo.filter((choice) => choice.fold === "asRead");
@@ -235,7 +258,7 @@ export function toneShownWords(card: ToneCard): string {
 function selectedWords(card: ToneCard): string {
   const picked = (name: string, row: ToneRow<unknown>) => {
     if (row.choices.length === 0) return `${name} none read`;
-    return `${name} ${row.selected === null ? "none (the examples tie)" : row.choices[row.selected].words}`;
+    return `${name} ${row.selected === null ? "none (the examples tie)" : (row.choices[row.selected]?.words ?? "none")}`;
   };
   return [picked("tempo", card.tempo), picked("key", card.key), picked("swing", card.swing)].join("; ");
 }

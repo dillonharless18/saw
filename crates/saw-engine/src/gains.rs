@@ -53,7 +53,11 @@ pub(crate) fn level_glide(sample_rate: u32) -> f32 {
 }
 
 pub(crate) fn glided(gain: f32, target: f32, glide: f32) -> f32 {
-    if arrived(gain, target) { target } else { gain + (target - gain) * glide }
+    if arrived(gain, target) { target } else { a_share_of_the_way(gain, target, glide) }
+}
+
+fn a_share_of_the_way(gain: f32, target: f32, glide: f32) -> f32 {
+    gain + (target - gain) * glide
 }
 
 pub(crate) fn arrived(gain: f32, target: f32) -> bool {

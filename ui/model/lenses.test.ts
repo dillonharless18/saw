@@ -16,7 +16,7 @@ const midSentenceCapitals = (text: string): string[] =>
     .filter((word) => /^\p{Lu}/u.test(word) && !NUMERALS_AND_PLACES.test(word));
 
 describe("lenses", () => {
-  it("are seven genres, each a card of a few hundred tokens", () => {
+  it("are genres, each a card of a few hundred tokens", () => {
     expect(LENSES.map((lens) => lens.id)).toEqual(["jazz", "classical", "pop", "rock", "country", "electronic", "hip-hop"]);
     for (const lens of LENSES) {
       expect(lensTokens(lens), lens.id).toBeGreaterThan(150);

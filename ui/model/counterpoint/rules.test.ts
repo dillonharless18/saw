@@ -32,11 +32,8 @@ describe("which voice-leading rules apply", () => {
   });
 
   it("lets r&b and gospel's chromatic chains of dominant 7ths move in parallel, as jazz does", () => {
-    expect(rulesFor(LENS_DEFAULT, "rnb-gospel")).toMatchObject({
-      ruleSet: { id: "common_practice" },
-      lensName: "R&B & Gospel",
-      setAside: ["parallel_fifths", "parallel_octaves", "hidden_fifths", "hidden_octaves", "leading_tone"],
-    });
+    expect(LENS_RULES["rnb-gospel"]).toEqual(LENS_RULES.jazz);
+    expect(rulesFor(LENS_DEFAULT, "rnb-gospel").lensName).toBe("R&B & Gospel");
   });
 
   it("judges singers' ranges only in strict counterpoint or under the Classical lens", () => {

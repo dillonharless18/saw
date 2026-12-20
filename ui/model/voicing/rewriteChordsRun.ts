@@ -7,7 +7,8 @@ import { chordName, fourTones, toneClassesOf, type Chord } from "./chords";
 import { isKeyAsked, KEY_REFUSAL, keyOf } from "./keys";
 import type { Pitch } from "./pitches";
 import { barryHarrisUnder, coltraneChanges, diminishedUnder, negativeHarmony, sixthOf, sixthOfKey, stepDownInto, tritoneSub, type Key, type Rewrite } from "./rewrites";
-import { barsAsked, capped, chordsHeard, endOf, eventName, keptLines, meterOf, noChordsOn, noteLine, noVoicingFits, type ChordEvent } from "./voiceChordsRun";
+import { noteLine } from "../noteLines";
+import { barsAsked, capped, chordsHeard, endOf, eventName, keptLines, meterOf, noChordsOn, noVoicingFits, type ChordEvent } from "./voiceChordsRun";
 import { ANY_VOICING, voicingsInTurn } from "./voiceLead";
 
 export const METHODS = ["tritone_sub", "negative_harmony", "coltrane_changes", "barry_harris_chords", "barry_harris_melody"] as const;

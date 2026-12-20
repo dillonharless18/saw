@@ -6,7 +6,8 @@ import { chordName, fourTones, rootName, type Chord } from "./chords";
 import { isKeyAsked, KEY_REFUSAL, keyOf } from "./keys";
 import { chartNamed, fromNumbers, toNumbers, type Chart, type ChartBar, type Charted, type Sounding } from "./nashville";
 import type { Pitch } from "./pitches";
-import { barsAsked, capped, chordsHeard, endOf, eventName, keptLines, meterOf, noChordsOn, noteLine, noVoicingFits, type ChordEvent } from "./voiceChordsRun";
+import { noteLine } from "../noteLines";
+import { barsAsked, capped, chordsHeard, endOf, eventName, keptLines, meterOf, noChordsOn, noVoicingFits, type ChordEvent } from "./voiceChordsRun";
 import { ANY_VOICING, voicingsInTurn } from "./voiceLead";
 
 const WRITTEN_VELOCITY = 80;

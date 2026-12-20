@@ -1,5 +1,6 @@
 import type { NotesWrite, NoteView, ProjectView } from "../../bridge";
-import { lengthName, pitchName, positionText, positionTyped, type Meter } from "../../pianoRoll/noteText";
+import { pitchName, positionText, positionTyped, type Meter } from "../../pianoRoll/noteText";
+import { noteLine } from "../noteLines";
 import { barRangeAsked, barSpanIn, type BarRefusals, type Bars, type TrackBars } from "../barRange";
 import { invalidInput, isOneOf, type Checked } from "../toolRequests";
 import { chordName, chordNamed, chordOf, fourTones, type Chord } from "./chords";
@@ -194,10 +195,6 @@ export function voiceEvents(events: readonly ChordEvent[], choices: Choices, sty
   });
 }
 
-const quoted = (lyric: string) => (lyric === "" ? "" : ` "${lyric.replace(/["\\]/g, (found) => `\\${found}`)}"`);
-
-export const noteLine = (startTick: number, pitch: Pitch, durationTicks: number, velocity: number, meter: Meter, lyric = "") =>
-  `${positionText(startTick, meter)} ${pitchName(pitch)} ${lengthName(durationTicks)} v${velocity}${quoted(lyric)}`;
 
 function linesOf({ event, steps }: Voiced, meter: Meter): string[] {
   const moving = steps[0].findIndex((pitch, at) => steps.some((step) => step[at] !== pitch));

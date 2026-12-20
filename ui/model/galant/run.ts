@@ -9,7 +9,7 @@ import { listed, plural } from "../toldWords";
 import { invalidInput, isOneOf, type Checked } from "../toolRequests";
 import { rootName } from "../voicing/chords";
 import { isKeyAsked, KEY_REFUSAL, keyOf } from "../voicing/keys";
-import { noteLine } from "../voicing/voiceChordsRun";
+import { noteLine } from "../noteLines";
 import { OCTAVE, type Pitch } from "../voicing/pitches";
 import type { Key } from "../voicing/rewrites";
 import { EVERY_KEY, sameKey } from "./degrees";

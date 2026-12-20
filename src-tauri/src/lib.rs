@@ -41,6 +41,7 @@ mod files;
 mod fixing_the_take;
 mod humming;
 mod importing;
+mod setting_the_tone;
 mod kept_file;
 mod keyboard;
 mod layouts;
@@ -147,6 +148,7 @@ struct AppState {
     audio: Arc<Mutex<AudioPool>>,
     in_edit_order: Arc<Mutex<()>>,
     audio_picks: Mutex<importing::AudioPicks>,
+    example_picks: Mutex<setting_the_tone::ExamplePicks>,
     exporting: Arc<AtomicBool>,
     grid_step_sent: AtomicU64,
     plugins: Arc<Mutex<plugin_helpers::PluginHelpers>>,
@@ -845,6 +847,7 @@ pub fn run() {
         audio: Arc::new(Mutex::new(AudioPool::new(info.sample_rate))),
         in_edit_order: Arc::default(),
         audio_picks: Mutex::default(),
+        example_picks: Mutex::default(),
         exporting: Arc::default(),
         grid_step_sent: AtomicU64::default(),
         plugins: Arc::new(Mutex::new(plugin_helpers::PluginHelpers::new(plugin_tracks::live_helper_start(info.sample_rate)))),
@@ -925,6 +928,12 @@ pub fn run() {
             files::open_saved_project,
             files::revert_to_backup,
             importing::pick_audio,
+            setting_the_tone::pick_examples,
+            setting_the_tone::measure_tone_example,
+            setting_the_tone::tone_reading,
+            setting_the_tone::kept_tone,
+            setting_the_tone::forget_tone_examples,
+            setting_the_tone::accept_tone,
             importing::import_audio,
             waveforms::audio_peaks,
             files::load_chat,

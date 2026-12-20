@@ -34,6 +34,7 @@ mod sound_settings;
 mod stereo;
 mod sustain_pedal;
 mod taught_sounds_kept;
+mod tone_example;
 mod tech_3341;
 mod transport;
 mod voice;

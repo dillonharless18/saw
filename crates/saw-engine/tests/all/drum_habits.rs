@@ -1,5 +1,5 @@
 use saw_core::TimeSignature;
-use saw_engine::{DrumHabits, Rhythm, drum_habits, rhythm};
+use saw_engine::{DrumHabits, Rhythm, drum_habits, drum_habits_at_each_tempo, rhythm};
 
 use crate::built_signals::Noise;
 
@@ -245,4 +245,45 @@ fn known_bug_343_a_rock_groove_reads_at_two_thirds_or_four_thirds_of_its_tempo()
     assert!((at_136 - 136.0 * 2.0 / 3.0).abs() <= 3.0, "groove at 136 read {at_136}");
     let busy_at_110 = read(vec![busy], 110.0);
     assert!((busy_at_110 - 110.0 * 4.0 / 3.0).abs() <= 3.0, "busy groove at 110 read {busy_at_110}");
+}
+
+fn shares_on(steps: &[usize], share: f32) -> Vec<f32> {
+    let mut shares = vec![0.0; 16];
+    for step in steps {
+        shares[*step] = share;
+    }
+    shares
+}
+
+#[test]
+fn at_half_the_tempo_read_a_bar_spans_two_played_bars_on_eighth_steps() {
+    let kit = Kit::new(100.0, four_four(), vec![groove()]);
+    let samples = kit.samples();
+    let rhythm = rhythm(&samples, RATE).unwrap();
+
+    let half = drum_habits_at_each_tempo(&samples, RATE, &rhythm, kit.meter).half.expect("habits at half the tempo");
+
+    assert_shares(&half.low, &shares_on(&[0, 5, 8, 13], 1.0), SHARE_WITHIN, "kick at half");
+    assert_shares(&half.mid, &shares_on(&[2, 6, 10, 14], 1.0), SHARE_WITHIN, "snare at half");
+}
+
+#[test]
+fn at_double_the_tempo_read_a_bar_is_half_a_played_bar_on_thirty_second_steps() {
+    let kit = Kit::new(100.0, four_four(), vec![groove()]);
+    let samples = kit.samples();
+    let rhythm = rhythm(&samples, RATE).unwrap();
+
+    let double = drum_habits_at_each_tempo(&samples, RATE, &rhythm, kit.meter).double.expect("habits at double the tempo");
+
+    assert_shares(&double.low, &shares_on(&[0, 4], 0.5), 0.07, "kick at double, alternating halves of the played bar");
+    assert_shares(&double.mid, &shares_on(&[8], 1.0), 0.07, "snare at double");
+}
+
+#[test]
+fn as_read_the_habits_at_each_tempo_are_the_habits() {
+    let kit = Kit::new(100.0, four_four(), vec![groove()]);
+    let samples = kit.samples();
+    let rhythm = rhythm(&samples, RATE).unwrap();
+
+    assert_eq!(drum_habits_at_each_tempo(&samples, RATE, &rhythm, kit.meter).as_read, drum_habits(&samples, RATE, &rhythm, kit.meter));
 }

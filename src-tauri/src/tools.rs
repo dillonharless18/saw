@@ -44,7 +44,7 @@ impl MixResult {
     }
 }
 
-fn done_words(changes: &[String]) -> String {
+pub(crate) fn done_words(changes: &[String]) -> String {
     format!(
         "Done: {}. It took effect at once; the user sees it in the chat and can undo it.",
         changes.join("; ")
@@ -84,7 +84,7 @@ fn settings_summary(change: &SettingsChange, key: Option<KeyChange>) -> String {
 }
 
 impl SettingsResult {
-    fn of(summary: String, change: SettingsChange, session: &Session) -> Self {
+    pub(crate) fn of(summary: String, change: SettingsChange, session: &Session) -> Self {
         SettingsResult {
             summary,
             changes: change.changes,

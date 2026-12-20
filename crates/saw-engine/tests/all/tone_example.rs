@@ -1,0 +1,90 @@
+use std::f32::consts::TAU;
+use std::path::PathBuf;
+
+use saw_core::{OCTAVE_BANDS, TimeSignature};
+use saw_engine::{ReadError, Stereo, centroid_hz, decoded_example, measure_example, wav_file};
+
+use crate::built_signals::Noise;
+
+const RATE: u32 = 44_100;
+const A_MINOR_HZ: [f32; 3] = [220.0, 261.63, 329.63];
+
+fn clicks_over_a_chord(bpm: f32, seconds: f32) -> Vec<Stereo> {
+    let beat = 60.0 / bpm;
+    let mut noise = Noise(3);
+    (0..(seconds * RATE as f32) as usize)
+        .map(|n| {
+            let t = n as f32 / RATE as f32;
+            let since_beat = t % beat;
+            let click = 0.8 * (-since_beat / 0.01).exp() * noise.next();
+            let chord: f32 = A_MINOR_HZ.iter().map(|hz| 0.1 * (TAU * hz * t).sin() + 0.03 * (TAU * 2.0 * hz * t).sin()).sum();
+            Stereo::centred(click + chord)
+        })
+        .collect()
+}
+
+fn scratch(test: &str) -> PathBuf {
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(format!("tone-example-{test}"));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).unwrap();
+    folder
+}
+
+#[test]
+fn an_example_reads_its_tempo_key_loudness_and_bands() {
+    let example = measure_example(&clicks_over_a_chord(100.0, 20.0), RATE, TimeSignature::new(4, 4));
+
+    let bpm = example.tempo_bpm.expect("a tempo");
+    assert!((bpm - 100.0).abs() < 1.0, "{bpm}");
+    let key = example.key.expect("a key");
+    assert_eq!((key.root, key.minor), (9, true), "{key:?}");
+    assert!((example.seconds - 20.0).abs() < 0.01);
+    assert!(example.integrated_lufs.is_some() && example.crest_db.is_some());
+    assert_eq!(example.bands_db.len(), OCTAVE_BANDS);
+    assert!(example.bands_db.iter().any(Option::is_some));
+    assert!(example.centroid_hz.is_some());
+}
+
+#[test]
+fn silence_reads_no_tempo_no_key_and_no_drums() {
+    let example = measure_example(&vec![Stereo::SILENCE; RATE as usize * 5], RATE, TimeSignature::new(4, 4));
+
+    assert_eq!(example.tempo_bpm, None);
+    assert_eq!(example.key, None);
+    assert_eq!(example.drums.as_read, None);
+    assert_eq!(example.centroid_hz, None);
+}
+
+#[test]
+fn the_centroid_of_a_sine_is_its_frequency() {
+    let sine: Vec<f32> = (0..RATE as usize * 2).map(|n| (TAU * 1_000.0 * n as f32 / RATE as f32).sin()).collect();
+
+    let centroid = centroid_hz(&sine, RATE).unwrap();
+
+    assert!((centroid - 1_000.0).abs() < 30.0, "{centroid}");
+}
+
+#[test]
+fn a_wav_example_is_decoded_through_the_wav_reader() {
+    let folder = scratch("wav");
+    let path = folder.join("Example.WAV");
+    let frames = clicks_over_a_chord(100.0, 1.0);
+    std::fs::write(&path, wav_file(&frames, RATE)).unwrap();
+
+    let decoded = decoded_example(&path).unwrap();
+
+    assert_eq!(decoded.rate, RATE);
+    assert_eq!(decoded.frames.len(), frames.len());
+}
+
+#[test]
+fn a_file_that_is_not_audio_is_refused_as_not_decodable() {
+    let folder = scratch("not-audio");
+    for name in ["song.mp3", "song.m4a"] {
+        let path = folder.join(name);
+        std::fs::write(&path, b"these words are not a song").unwrap();
+
+        assert!(matches!(decoded_example(&path), Err(ReadError::CannotDecode(_))), "{name}");
+    }
+    assert!(matches!(decoded_example(&folder.join("missing.mp3")), Err(ReadError::CannotOpen(_))));
+}

@@ -22,9 +22,53 @@ pub struct DrumHabits {
 }
 
 pub fn drum_habits(samples: &[f32], rate: u32, rhythm: &Rhythm, meter: TimeSignature) -> Option<DrumHabits> {
-    let banded: Vec<BandedHit> =
-        hits(samples, rate).iter().map(|hit| BandedHit { seconds: hit.start as f32 / rate as f32, band: drum_band(&hit.sound) }).collect();
-    habits_on_grid(&banded, &rhythm.beats, rhythm.swing, BarShape::of(meter))
+    habits_on_grid(&banded_hits(samples, rate), &rhythm.beats, rhythm.swing, BarShape::of(meter))
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct DrumHabitsAtEachTempo {
+    pub as_read: Option<DrumHabits>,
+    pub half: Option<DrumHabits>,
+    pub double: Option<DrumHabits>,
+}
+
+pub fn drum_habits_at_each_tempo(samples: &[f32], rate: u32, rhythm: &Rhythm, meter: TimeSignature) -> DrumHabitsAtEachTempo {
+    let banded = banded_hits(samples, rate);
+    let shape = BarShape::of(meter);
+    DrumHabitsAtEachTempo {
+        as_read: habits_on_grid(&banded, &rhythm.beats, rhythm.swing, shape),
+        half: habits_on_grid(&banded, &half_grid(&banded, &rhythm.beats), swing_at_half(rhythm.swing), shape),
+        double: habits_on_grid(&banded, &double_grid(&rhythm.beats, rhythm.swing), swing_at_double(rhythm.swing), shape),
+    }
+}
+
+fn banded_hits(samples: &[f32], rate: u32) -> Vec<BandedHit> {
+    hits(samples, rate).iter().map(|hit| BandedHit { seconds: hit.start as f32 / rate as f32, band: drum_band(&hit.sound) }).collect()
+}
+
+const BEATS_A_HALF_TEMPO_BEAT: usize = 2;
+
+fn half_grid(hits: &[BandedHit], beats: &[f32]) -> Vec<f32> {
+    let phase = downbeat_phase(hits, beats, BEATS_A_HALF_TEMPO_BEAT);
+    beats.iter().skip(phase).step_by(BEATS_A_HALF_TEMPO_BEAT).copied().collect()
+}
+
+fn double_grid(beats: &[f32], swing: Option<Swing>) -> Vec<f32> {
+    let between = match swing {
+        Some(Swing { step: Grid::Eighth, percent }) => percent.clamp(STRAIGHTEST_SWING_PERCENT, MOST_SWING_PERCENT) / 100.0,
+        _ => 0.5,
+    };
+    let mut doubled: Vec<f32> = beats.windows(2).flat_map(|pair| [pair[0], pair[0] + between * (pair[1] - pair[0])]).collect();
+    doubled.extend(beats.last());
+    doubled
+}
+
+fn swing_at_half(swing: Option<Swing>) -> Option<Swing> {
+    swing.filter(|swing| swing.step == Grid::Eighth).map(|swing| Swing { step: Grid::Sixteenth, ..swing })
+}
+
+fn swing_at_double(swing: Option<Swing>) -> Option<Swing> {
+    swing.filter(|swing| swing.step == Grid::Sixteenth).map(|swing| Swing { step: Grid::Eighth, ..swing })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

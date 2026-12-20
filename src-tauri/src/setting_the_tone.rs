@@ -1,0 +1,245 @@
+use std::path::{Path, PathBuf};
+
+use saw_core::{Key, LensAccepted, LensId, MOST_EXAMPLES, Session, Tone, ToneAccepted, ToneExample, ToneReading, ToneSwing};
+use saw_engine::{EXAMPLE_ENDINGS, ReadError, decoded_example, measure_example};
+use serde::{Deserialize, Serialize};
+use tauri::AppHandle;
+use tauri_plugin_dialog::DialogExt;
+
+use crate::tools::{SettingsResult, done_words};
+use crate::{AppState, lock, play_session, session_taken_now};
+
+const NOTHING_WAITING: &str = "The examples are no longer waiting to be measured: choose Set the Tone again.";
+
+#[derive(Default)]
+pub(crate) struct ExamplePicks {
+    count: u32,
+    last: Option<(u32, Vec<PathBuf>)>,
+}
+
+impl ExamplePicks {
+    fn keep(&mut self, paths: Vec<PathBuf>) -> u32 {
+        self.count += 1;
+        self.last = Some((self.count, paths));
+        self.count
+    }
+
+    fn path(&self, pick: u32, index: usize) -> Option<&Path> {
+        self.last.as_ref().filter(|(kept, _)| *kept == pick).and_then(|(_, paths)| paths.get(index)).map(PathBuf::as_path)
+    }
+
+    fn forget(&mut self) {
+        self.last = None;
+    }
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ExamplesPicked {
+    pick: u32,
+    names: Vec<String>,
+}
+
+#[tauri::command(async)]
+pub(crate) fn pick_examples(app: AppHandle, window: tauri::WebviewWindow, state: tauri::State<'_, AppState>) -> Result<Option<ExamplesPicked>, String> {
+    let panel = app.dialog().file().set_parent(&window).set_title(format!("Set the Tone: pick 1 to {MOST_EXAMPLES} examples")).add_filter("Audio", &EXAMPLE_ENDINGS);
+    let chosen: Vec<PathBuf> = panel.blocking_pick_files().unwrap_or_default().into_iter().filter_map(|chosen| chosen.into_path().ok()).collect();
+    examples_kept(&state, chosen)
+}
+
+pub(crate) fn examples_kept(state: &AppState, chosen: Vec<PathBuf>) -> Result<Option<ExamplesPicked>, String> {
+    if chosen.is_empty() {
+        return Ok(None);
+    }
+    if chosen.len() > MOST_EXAMPLES {
+        return Err(format!("Set the Tone takes 1 to {MOST_EXAMPLES} examples, and {} were picked: pick again.", chosen.len()));
+    }
+    let names = chosen.iter().map(|path| name_of(path)).collect();
+    let pick = lock(&state.example_picks, "example picks")?.keep(chosen);
+    Ok(Some(ExamplesPicked { pick, names }))
+}
+
+fn name_of(path: &Path) -> String {
+    path.file_name().unwrap_or_default().to_string_lossy().to_string()
+}
+
+#[tauri::command(async)]
+pub(crate) fn measure_tone_example(state: tauri::State<'_, AppState>, pick: u32, index: usize) -> Result<ToneExample, String> {
+    example_measured(&state, pick, index)
+}
+
+pub(crate) fn example_measured(state: &AppState, pick: u32, index: usize) -> Result<ToneExample, String> {
+    let path = lock(&state.example_picks, "example picks")?.path(pick, index).map(Path::to_path_buf).ok_or(NOTHING_WAITING)?;
+    let meter = session_taken_now(&state.session)?.project().time_signature();
+    let decoded = decoded_example(&path).map_err(|why| format!("Could not measure “{}”: {}", name_of(&path), read_words(why)))?;
+    Ok(measure_example(&decoded.frames, decoded.rate, meter))
+}
+
+fn read_words(error: ReadError) -> String {
+    match error {
+        ReadError::CannotOpen(why) => format!("it could not be opened: {why}"),
+        ReadError::CannotDecode(why) => format!("it is not a WAV, MP3, AAC or ALAC file SAW can read: {why}"),
+    }
+}
+
+#[tauri::command]
+pub(crate) fn tone_reading(examples: Vec<ToneExample>) -> ToneReading {
+    ToneReading::of(&examples)
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct KeptTone {
+    examples: Vec<ToneExample>,
+    swing: Option<ToneSwing>,
+    reading: ToneReading,
+}
+
+#[tauri::command]
+pub(crate) fn kept_tone(state: tauri::State<'_, AppState>) -> Result<Option<KeptTone>, String> {
+    Ok(tone_kept(&*session_taken_now(&state.session)?))
+}
+
+pub(crate) fn tone_kept(session: &Session) -> Option<KeptTone> {
+    session.project().tone().map(|tone| KeptTone { examples: tone.examples().to_vec(), swing: tone.swing(), reading: ToneReading::of(tone.examples()) })
+}
+
+#[tauri::command]
+pub(crate) fn forget_tone_examples(state: tauri::State<'_, AppState>) -> Result<(), String> {
+    lock(&state.example_picks, "example picks").map(|mut picks| picks.forget())
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ToneAcceptedDto {
+    tempo_bpm: Option<f64>,
+    key: Option<KeyChosen>,
+    lens_changed: bool,
+    lens: Option<String>,
+    examples: Vec<ToneExample>,
+    swing: Option<ToneSwing>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct KeyChosen {
+    root: u8,
+    scale: String,
+}
+
+impl ToneAcceptedDto {
+    fn accepted(self) -> Result<ToneAccepted, String> {
+        let key = self.key.map(|key| Key::named(key.root, &key.scale)).transpose().map_err(|e| e.to_string())?;
+        let lens = if self.lens_changed { LensAccepted::Set(self.lens.as_deref().map(LensId::new).transpose()?) } else { LensAccepted::Unchanged };
+        Ok(ToneAccepted { tempo_bpm: self.tempo_bpm, key, lens, tone: Tone::new(self.examples, self.swing)? })
+    }
+}
+
+#[tauri::command]
+pub(crate) fn accept_tone(state: tauri::State<'_, AppState>, accepted: ToneAcceptedDto) -> Result<SettingsResult, String> {
+    tone_accepted(&state, accepted)
+}
+
+pub(crate) fn tone_accepted(state: &AppState, accepted: ToneAcceptedDto) -> Result<SettingsResult, String> {
+    let accepted = accepted.accepted()?;
+    let examples = accepted.tone.examples().len();
+    let mut session = session_taken_now(&state.session)?;
+    let mut change = session.accept_tone(accepted).map_err(|e| e.to_string())?;
+    change.changes.push(format!("the tone kept, measured from {examples} example{}", if examples == 1 { "" } else { "s" }));
+    let session = play_session(state, session)?;
+    lock(&state.example_picks, "example picks")?.forget();
+    Ok(SettingsResult::of(done_words(&change.changes), change, &session))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use saw_core::{DrumsAtEachTempo, OCTAVE_BANDS, Project, TimeSignature};
+    use serde_json::json;
+
+    use crate::testing::{app_state_on_an_engine, page_json};
+
+    const SAMPLE_RATE: u32 = 48_000;
+
+    fn a_state() -> AppState {
+        app_state_on_an_engine(Session::new(Project::new(120.0, TimeSignature::new(4, 4))), SAMPLE_RATE).0
+    }
+
+    fn example(bpm: f64) -> ToneExample {
+        ToneExample {
+            seconds: 30.0,
+            tempo_bpm: Some(bpm),
+            key: None,
+            swing: None,
+            drums: DrumsAtEachTempo::default(),
+            integrated_lufs: Some(-9.0),
+            crest_db: Some(8.0),
+            centroid_hz: Some(1_900.0),
+            bands_db: vec![Some(-20.0); OCTAVE_BANDS],
+        }
+    }
+
+    fn asked(value: serde_json::Value) -> ToneAcceptedDto {
+        serde_json::from_value(value).expect("the page's words for accept_tone")
+    }
+
+    #[test]
+    fn no_file_picked_is_no_pick_and_more_than_eight_are_refused() {
+        let state = a_state();
+
+        assert_eq!(examples_kept(&state, Vec::new()), Ok(None));
+        let Err(refused) = examples_kept(&state, (0..9).map(|n| PathBuf::from(format!("/songs/{n}.mp3"))).collect()) else { panic!("nine were taken") };
+        assert!(refused.contains("1 to 8 examples"), "{refused}");
+    }
+
+    #[test]
+    fn the_names_picked_are_shown_but_never_reach_the_project() {
+        let state = a_state();
+
+        let picked = examples_kept(&state, vec![PathBuf::from("/songs/First Song.m4a"), PathBuf::from("/songs/second.wav")]).unwrap().unwrap();
+        tone_accepted(&state, asked(json!({ "tempoBpm": null, "key": null, "lensChanged": false, "lens": null, "examples": [example(92.0), example(93.0)], "swing": null }))).unwrap();
+
+        assert_eq!(picked.names, vec!["First Song.m4a", "second.wav"]);
+        let file = state.session.lock().unwrap().project().to_file_text();
+        assert!(!file.contains("First Song") && !file.contains("second.wav"), "{file}");
+    }
+
+    #[test]
+    fn measuring_a_pick_that_is_no_longer_waiting_says_to_choose_again() {
+        let state = a_state();
+        let picked = examples_kept(&state, vec![PathBuf::from("/songs/one.wav")]).unwrap().unwrap();
+
+        assert_eq!(example_measured(&state, picked.pick + 1, 0), Err(NOTHING_WAITING.to_string()));
+        assert_eq!(example_measured(&state, picked.pick, 1), Err(NOTHING_WAITING.to_string()));
+        assert!(example_measured(&state, picked.pick, 0).unwrap_err().contains("Could not measure “one.wav”"));
+    }
+
+    #[test]
+    fn accepting_is_one_step_that_undo_takes_back_with_the_lens() {
+        let state = a_state();
+
+        let result = page_json(
+            tone_accepted(&state, asked(json!({ "tempoBpm": 92.0, "key": { "root": 9, "scale": "minor" }, "lensChanged": true, "lens": "jazz", "examples": [example(92.0)], "swing": { "step": "1/16", "percent": 58.0 } })))
+                .unwrap(),
+        );
+
+        assert_eq!(result["project"]["tempoBpm"], json!(92.0));
+        assert_eq!(result["project"]["lens"], json!("jazz"));
+        assert!(result["summary"].as_str().unwrap().contains("the tone kept, measured from 1 example"), "{}", result["summary"]);
+        let mut session = state.session.lock().unwrap();
+        assert_eq!(tone_kept(&session).unwrap().swing, Some(ToneSwing { step: saw_core::Grid::Sixteenth, percent: 58.0 }));
+        session.undo().unwrap();
+        assert_eq!(session.project().tempo_bpm(), 120.0);
+        assert_eq!(session.project().key(), None);
+        assert_eq!(session.project().lens(), None);
+        assert!(tone_kept(&session).is_none());
+    }
+
+    #[test]
+    fn a_tone_of_no_examples_or_a_bad_lens_is_refused_and_nothing_changes() {
+        let state = a_state();
+
+        assert!(tone_accepted(&state, asked(json!({ "tempoBpm": 92.0, "key": null, "lensChanged": false, "lens": null, "examples": [], "swing": null }))).is_err());
+        assert!(tone_accepted(&state, asked(json!({ "tempoBpm": 92.0, "key": null, "lensChanged": true, "lens": "Jazz!", "examples": [example(92.0)], "swing": null }))).is_err());
+        assert_eq!(state.session.lock().unwrap().project().tempo_bpm(), 120.0);
+    }
+}

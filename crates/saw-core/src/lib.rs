@@ -662,6 +662,7 @@ pub struct Project {
     count_in: CountInSwitch,
     record_snap: bool,
     lens: Option<LensId>,
+    tone: Option<Tone>,
     word_stresses_to_move: word_stresses::WordStresses,
     stress_overrides: stress_overrides::StressOverrides,
     syllable_splits: syllable_splits::SyllableSplits,
@@ -698,6 +699,7 @@ impl Project {
             count_in: CountInSwitch::On,
             record_snap: false,
             lens: None,
+            tone: None,
             word_stresses_to_move: word_stresses::WordStresses::default(),
             stress_overrides: stress_overrides::StressOverrides::default(),
             syllable_splits: syllable_splits::SyllableSplits::default(),
@@ -1102,6 +1104,7 @@ mod key_snap;
 mod layout;
 mod lenient_read;
 mod lens;
+mod tone;
 mod lyric;
 mod words_by_language;
 mod syllable_splits;
@@ -1143,6 +1146,7 @@ pub use clock::FrameClock;
 pub use cycling::Cycling;
 pub use quantise::{SWING_PERCENTS, SWING_STEPS, SwingRefusal, swing_step_names};
 pub use lens::{LONGEST_LENS_ID, LensId};
+pub use tone::{DrumShares, DrumsAtEachTempo, DrumsReading, Fold, KeyGroup, LensAccepted, MOST_EXAMPLES, OCTAVE_BANDS, Spread, StepShare, SwingGroup, TONE_MEASURED_WITH, TempoChoice, Tone, ToneAccepted, ToneExample, ToneKey, ToneReading, ToneSwing};
 pub use syllable_splits::{MOST_SPLIT_WORDS, SyllableSplit, SyllableSplits};
 pub use stress_overrides::{MOST_STRESS_OVERRIDES, StressOverride, StressOverrides};
 pub use word_stresses::{LONGEST_STRESSED_WORD, MOST_KEPT_WORD_STRESSES, MOST_STRESSED_SYLLABLES, StressesToKeep, WordStresses};

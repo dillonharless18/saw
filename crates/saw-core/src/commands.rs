@@ -3,7 +3,7 @@ use std::fmt;
 use std::ops::Range;
 
 use crate::{
-    AudioOnto, Bus, BusId, Clip, ClipAt, ClipId, ClipPlacement, Cycling, Key, Lyric, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Output, PluginRef, Project, Sound, TimeSignature, Track, TrackColour, TrackId, TrackKind,
+    AudioOnto, Bus, BusId, Clip, ClipAt, ClipId, ClipPlacement, Cycling, Key, LensId, Lyric, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Output, PluginRef, Project, Sound, TimeSignature, Tone, Track, TrackColour, TrackId, TrackKind,
     SplitParts, SoundSettings, StripKey, any_overlap, clip_name, clip_spans, in_order, places_of, track_name,
 };
 use crate::buses::bad_bus_name_words;
@@ -170,6 +170,12 @@ pub enum Command {
     SetKey {
         key: Option<Key>,
     },
+    SetTone {
+        tone: Option<Tone>,
+    },
+    SetLens {
+        lens: Option<LensId>,
+    },
     SetLoop {
         start_tick: u64,
         end_tick: u64,
@@ -303,6 +309,8 @@ impl Command {
             | Command::SetLength { .. }
             | Command::RestoreExtent { .. }
             | Command::SetKey { .. }
+            | Command::SetTone { .. }
+            | Command::SetLens { .. }
             | Command::RenameTrack { .. }
             | Command::SetTrackColour { .. }
             | Command::RenameClip { .. }
@@ -1293,6 +1301,8 @@ impl Project {
             Command::RestoreTrack { index, track, clips } => self.restore_track(index, track, clips),
             Command::RestoreClips { tracks, clips } => self.restore_clips(tracks, clips),
             Command::SetKey { key } => self.set_key(key),
+            Command::SetTone { tone } => Ok((Vec::new(), Command::SetTone { tone: self.replace_tone(tone) })),
+            Command::SetLens { lens } => Ok((Vec::new(), Command::SetLens { lens: self.replace_lens(lens) })),
             Command::SetLoop { start_tick, end_tick } => self.change_cycle(start_tick, end_tick),
             Command::SetCycling { cycling } => Ok((Vec::new(), self.set_cycling(cycling))),
             Command::RestoreExtent { bars, loop_range, clip_lengths } => self.restore_extent(bars, loop_range, clip_lengths),
@@ -2514,6 +2524,8 @@ impl Project {
             Command::SetTempo { bpm } => *bpm == self.tempo_bpm,
             Command::SetMasterVolume { percent } => *percent == self.master_volume(),
             Command::SetKey { key } => *key == self.key,
+            Command::SetTone { tone } => *tone == self.tone,
+            Command::SetLens { lens } => *lens == self.lens,
             Command::RenameTrack { track, name } => {
                 self.track_with(*track).is_some_and(|t| t.name == track_name(name.trim()))
             }

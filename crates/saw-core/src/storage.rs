@@ -32,7 +32,7 @@ use crate::syllable_splits::SyllableSplits;
 use crate::word_stresses::WordStresses;
 use crate::{
     Automated, AutomationPoint, Curve, CurveRefusal, Lyric, ReverbLeftBehind, TrackAutomation, is_straight,
-    AudioSource, Clip, LensId, ClipContent, ClipId, ClipPlacement, Cycling, GlideTime, Metronome, CountInSwitch, Key, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
+    AudioSource, Clip, LensId, Tone, ClipContent, ClipId, ClipPlacement, Cycling, GlideTime, Metronome, CountInSwitch, Key, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
     HARD_SIDE, LOUDEST_SEND, Send, SendAmount, MASTER_AT_REST, MASTER_RANGE, PADS, Pad, Pan, PluginRef, Project, REST_VOLUME, Strip, StripKey, Bus, BusId, MAX_BUSES, Output, RecordInput, Grid, ToolbarItem, TrackHeads, PaneWidths, SONG_MAP_HEIGHT_AS_BUILT, SINE_HARMONICS, Sound, SoundSettings, TimeSignature, Track, TrackColour, TrackId, TrackKind, Wave,
 };
 
@@ -118,6 +118,8 @@ struct ProjectFile {
     record_snap: bool,
     #[serde(default, deserialize_with = "crate::lenient_read::read_or_default", skip_serializing_if = "Option::is_none")]
     lens: Option<LensId>,
+    #[serde(default, deserialize_with = "crate::lenient_read::read_or_default", skip_serializing_if = "Option::is_none")]
+    tone: Option<Tone>,
     #[serde(default, deserialize_with = "crate::lenient_read::read_or_default", skip_serializing_if = "WordStresses::is_empty")]
     word_stresses: WordStresses,
     #[serde(default, deserialize_with = "crate::lenient_read::read_or_default", skip_serializing_if = "StressOverrides::is_empty")]
@@ -583,6 +585,7 @@ impl Project {
             count_in_off: !self.count_in.is_on(),
             record_snap: self.record_snap,
             lens: self.lens.clone(),
+            tone: self.tone.clone(),
             word_stresses: self.word_stresses_to_move.clone(),
             stress_overrides: self.stress_overrides.clone(),
             syllable_splits: self.syllable_splits.clone(),
@@ -1220,6 +1223,7 @@ impl ProjectFile {
             count_in: CountInSwitch::on_if(!self.count_in_off),
             record_snap: self.record_snap,
             lens: self.lens.clone(),
+            tone: self.tone.clone(),
             word_stresses_to_move: self.word_stresses.clone(),
             stress_overrides: self.stress_overrides.clone(),
             syllable_splits: self.syllable_splits.clone(),

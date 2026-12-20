@@ -19,7 +19,7 @@ use crate::layout::{Arrangement, Layout, PaneWidths, TrackHeads};
 use crate::mix::set_reporting_change;
 use crate::toolbar::ToolbarItem;
 use crate::beatboxed::relanding;
-use crate::{BeatboxedPass, Bus, BusId, LandedBeatbox, LensId, MOST_STRESS_OVERRIDES, Output, StressOverride, Strip, SyllableSplit, MOST_SPLIT_WORDS, StripKey, StripSetting, TaughtSounds};
+use crate::{BeatboxedPass, Bus, BusId, LandedBeatbox, LensAccepted, LensId, ToneAccepted, MOST_STRESS_OVERRIDES, Output, StressOverride, Strip, SyllableSplit, MOST_SPLIT_WORDS, StripKey, StripSetting, TaughtSounds};
 use crate::recorded::{PassCommands, PassJoined, pass_commands, placed_as_played, snapped};
 use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
@@ -2315,6 +2315,17 @@ impl Session {
         Ok(SettingsChange { step, changes, proposal_set_aside })
     }
 
+    pub fn accept_tone(&mut self, accepted: ToneAccepted) -> Result<SettingsChange, SettingsError> {
+        self.end_drag();
+        let before = self.project.settings_in_words();
+        let audio_before = self.project.audio_on_its_bars();
+        let step = self.apply_as_new_step(tone_commands(accepted))?;
+        let proposal_set_aside = self.close_proposal_if_cut_off();
+        let mut changes = self.settings_changed_since(before);
+        changes.extend(self.project.audio_moved_on_its_bars_since(&audio_before));
+        Ok(SettingsChange { step, changes, proposal_set_aside })
+    }
+
     fn settings_commands(&self, settings: ProjectSettings) -> Result<Vec<Command>, SettingsError> {
         let length = settings.length_bars.map(length_that_will_stand).transpose()?;
         let length_after = settings.length_bars.unwrap_or(self.project.length_bars());
@@ -3583,6 +3594,17 @@ impl Session {
         self.end_drag();
         self.close_proposal(WhySetAside::Rejected).is_some()
     }
+}
+
+
+fn tone_commands(accepted: ToneAccepted) -> Vec<Command> {
+    let tempo = accepted.tempo_bpm.map(|bpm| Command::SetTempo { bpm });
+    let key = accepted.key.map(|key| Command::SetKey { key: Some(key) });
+    let lens = match accepted.lens {
+        LensAccepted::Unchanged => None,
+        LensAccepted::Set(lens) => Some(Command::SetLens { lens }),
+    };
+    [tempo, key, Some(Command::SetTone { tone: Some(accepted.tone) }), lens].into_iter().flatten().collect()
 }
 
 #[cfg(test)]

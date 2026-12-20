@@ -91,6 +91,7 @@ pub(crate) fn app_state_on(mut handle: EngineHandle, keyboard: FakeKeyboard, ses
         audio: Arc::new(Mutex::new(AudioPool::new(sample_rate))),
         in_edit_order: Arc::default(),
         audio_picks: Mutex::default(),
+        example_picks: Mutex::default(),
         exporting: Arc::default(),
         grid_step_sent: AtomicU64::default(),
         plugins: Arc::new(Mutex::new(crate::plugin_helpers::PluginHelpers::new(crate::plugin_tracks::live_helper_start(sample_rate)))),

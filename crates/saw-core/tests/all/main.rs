@@ -66,6 +66,7 @@ mod landing_on_audio_clips;
 mod layouts;
 mod length;
 mod lens;
+mod tone;
 mod loop_a_clip;
 mod loop_audio_clip;
 mod loop_repeats;

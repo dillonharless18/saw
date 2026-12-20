@@ -1392,10 +1392,14 @@ impl AudioProcessor {
         self.record_once_counted_in();
         self.bus_inputs[at] = [Stereo::SILENCE; BUS_SLOTS];
         let mixed = self.strips.each_headed().fold(Stereo::SILENCE, |mixed, (to, heard)| headed_to(to, heard, mixed, &mut self.bus_inputs[at]));
+        self.send_what_each_track_heard(at);
+        RunFrame { mixed, beside_the_strips, master_level }
+    }
+
+    fn send_what_each_track_heard(&mut self, at: usize) {
         for (slot, to, amount) in self.sends.sent_by_each_track(at) {
             sent_into(&mut self.bus_inputs[at], self.strips.heard(slot), std::iter::once((to, amount)));
         }
-        RunFrame { mixed, beside_the_strips, master_level }
     }
 
     fn through_the_buses(&mut self, run: usize) {

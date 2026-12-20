@@ -1,4 +1,4 @@
-use saw_core::{Example, HeardAt, HitSound, MatchedTake, Pad, TaughtSounds, matched_take, sounds_heard, starting_guess};
+use saw_core::{DrumBand, Example, HeardAt, HitSound, MatchedTake, PADS, Pad, TaughtSounds, drum_band, matched_take, sounds_heard, starting_guess};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
@@ -307,4 +307,33 @@ fn the_next_phrase_follows_the_last_one_heard() {
     let (taught, _) = taught.taught(Pad::Kick, [in_phrase(0), in_phrase(4)]).unwrap();
 
     assert_eq!(taught.next_phrase(), 5);
+}
+
+#[test]
+fn each_pad_sits_in_one_drum_band() {
+    let bands: Vec<(Pad, DrumBand)> = PADS.into_iter().map(|pad| (pad, pad.band())).collect();
+    assert_eq!(
+        bands,
+        [
+            (Pad::Kick, DrumBand::Low),
+            (Pad::Snare, DrumBand::Mid),
+            (Pad::Clap, DrumBand::Mid),
+            (Pad::LowTom, DrumBand::Low),
+            (Pad::MidTom, DrumBand::Mid),
+            (Pad::HighTom, DrumBand::Mid),
+            (Pad::ClosedHat, DrumBand::High),
+            (Pad::OpenHat, DrumBand::High),
+        ]
+    );
+}
+
+#[test]
+fn a_hit_sorts_into_the_band_of_the_pad_it_is_first_guessed_as() {
+    for (kind, band) in [(Kind::Boom, DrumBand::Low), (Kind::LipKick, DrumBand::Low), (Kind::Burst, DrumBand::Mid), (Kind::Ts, DrumBand::High), (Kind::Tsss, DrumBand::High)] {
+        for variant in 0..4 {
+            let sound = heard(kind, variant);
+            assert_eq!(drum_band(&sound), band, "{kind:?} {variant}");
+            assert_eq!(drum_band(&sound), starting_guess(&sound).band(), "{kind:?} {variant}");
+        }
+    }
 }

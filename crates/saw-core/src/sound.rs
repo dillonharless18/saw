@@ -225,6 +225,21 @@ impl Pad {
     pub fn at_pitch(pitch: u8) -> Option<Pad> {
         PADS.into_iter().find(|pad| pad.pitch() == pitch)
     }
+
+    pub const fn band(self) -> DrumBand {
+        match self {
+            Pad::Kick | Pad::LowTom => DrumBand::Low,
+            Pad::Snare | Pad::Clap | Pad::MidTom | Pad::HighTom => DrumBand::Mid,
+            Pad::ClosedHat | Pad::OpenHat => DrumBand::High,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DrumBand {
+    Low,
+    Mid,
+    High,
 }
 
 const fn lowest_and_highest_pad_pitch() -> (u8, u8) {

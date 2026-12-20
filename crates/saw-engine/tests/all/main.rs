@@ -10,6 +10,7 @@ mod beatbox;
 mod built_signals;
 mod buses;
 mod cycle_off;
+mod drum_habits;
 mod drums;
 mod effect_latency;
 mod effects;

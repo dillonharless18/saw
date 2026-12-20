@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use crate::Pad;
+use crate::{DrumBand, Pad};
 
 const LOWEST_BRIGHTNESS_HZ: f32 = 20.0;
 const SHORTEST_DECAY_SECONDS: f32 = 0.002;
@@ -67,6 +67,10 @@ impl HitSound {
 
 pub fn starting_guess(sound: &HitSound) -> Pad {
     nearest_starting_sound(sound).0
+}
+
+pub fn drum_band(sound: &HitSound) -> DrumBand {
+    starting_guess(sound).band()
 }
 
 fn nearest_starting_sound(hit: &HitSound) -> (Pad, f32) {

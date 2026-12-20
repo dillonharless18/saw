@@ -12,6 +12,8 @@ import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
 import { anExample, aReading } from "../testing/toneFixture";
+import { smallJobsProfile, type CreateProvider } from "../model/askingAsKept";
+import { LENS_SYSTEM } from "../model/lensSuggestion";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -26,14 +28,18 @@ const reading = aReading({
 const examples = [anExample(92), anExample(93)];
 const kept: KeptTone = { examples, swing: null, reading };
 
-async function renderApp(start: ProjectView, scripts: Script[]) {
+const LENS_SUGGESTED = says('{"lenses": ["jazz", "rnb-gospel"], "why": "Swung 16ths."}');
+
+async function renderApp(start: ProjectView, scripts: Script[], lensReplies: Script[] = [LENS_SUGGESTED]) {
   const bridge = createFakeBridge(start);
   bridge.pickedExamples = { pick: 1, names: ["Song A.mp3", "Song B.m4a"] };
   bridge.measuredExamples = examples;
   bridge.readingOf = () => reading;
   const provider = createScriptedProvider(...scripts);
-  await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
-  return { bridge, provider, user: userEvent.setup() };
+  const aside = createScriptedProvider(...lensReplies);
+  const createProvider: CreateProvider = (_apiKey, readProfile) => (readProfile === smallJobsProfile ? aside : provider);
+  await renderLoaded(<App bridge={bridge} createProvider={createProvider} />);
+  return { bridge, provider, aside, user: userEvent.setup() };
 }
 
 const toolResultsOf = (request: ModelRequest) => {
@@ -66,6 +72,26 @@ describe("Claude's set_the_tone", () => {
     expect(result.content).not.toMatch(/Song A|Song B/);
     expect(bridge.acceptToneCalls).toEqual([]);
     expect(within(screen.getByRole("complementary", { name: "Chat" })).getByText("Measured the example songs you pick for The tone")).toBeTruthy();
+  });
+
+  it("start has Claude suggest a lens on the card, on a request of its own", async () => {
+    const { aside, provider, user } = await renderApp(project, [asks(setTheTone("start")), says("The card is up.")]);
+
+    await askClaude(user, "match these songs", "The card is up.");
+
+    const card = within(screen.getByRole("region", { name: "The tone" }));
+    expect(await card.findByRole("radio", { name: "Jazz, Claude's suggestion" })).toHaveProperty("checked", true);
+    expect(aside.requests.map((request) => request.system)).toEqual([LENS_SYSTEM]);
+    expect(provider.requests.map((request) => request.system)).not.toContain(LENS_SYSTEM);
+  });
+
+  it("again asks for no lens", async () => {
+    const { aside, user } = await renderApp({ ...project, tone: kept }, [asks(setTheTone("again")), says("Here it is.")]);
+
+    await askClaude(user, "show me the tone again", "Here it is.");
+
+    expect(aside.requests).toEqual([]);
+    expect(within(screen.getByRole("region", { name: "The tone" })).getByRole("combobox", { name: "Lens" })).toBeTruthy();
   });
 
   it("start says cancelled when the user picks no file, and nothing changes", async () => {

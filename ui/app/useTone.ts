@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { clearedIfStartsWith } from "../appView";
-import type { Bridge, ProjectView, ToneExample } from "../bridge";
+import type { Bridge, ProjectView, ToneExample, ToneReading } from "../bridge";
 import { messageOf } from "../errors";
 import { cardAsHeld, NO_TONE_KEPT, TONE_BUSY, TONE_CANCELLED, toneAccepted, toneCard, toneShownWords, type ToneCard, type ToneChoices } from "../model/tone";
 import type { ToneOperation } from "../model/tools";
+import { ASKING_FOR_A_LENS, NO_LENS_ASKED, suggestLens, type LensAsked } from "../model/lensSuggestion";
+import type { AskClaude } from "../model/wordStress/claude";
 import type { FileWork } from "./useFileWork";
 import type { SetNotice } from "./setNotice";
 
@@ -21,16 +23,35 @@ export interface ToneShell {
   readonly showChangeMadeElsewhere: (project: ProjectView) => void;
   readonly setNotice: SetNotice;
   readonly projectsOpened: number;
+  readonly askerAside: () => AskClaude | null;
 }
 
-export function useTone({ bridge, fileWork, wholeNow, showChangeMadeElsewhere, setNotice, projectsOpened }: ToneShell) {
+interface LensAskedFor {
+  readonly serial: number;
+  readonly asked: LensAsked;
+}
+
+export function useTone({ bridge, fileWork, wholeNow, showChangeMadeElsewhere, setNotice, projectsOpened, askerAside }: ToneShell) {
   const [shown, setShown] = useState<{ readonly card: ToneCard; readonly serial: number } | null>(null);
   const cardsShown = useRef(0);
   const card = shown?.card ?? null;
-  const setCard = useCallback((next: ToneCard | null) => {
+  const setCard = useCallback((next: ToneCard | null): number => {
     if (next !== null) cardsShown.current += 1;
     setShown(next === null ? null : { card: next, serial: cardsShown.current });
+    return cardsShown.current;
   }, []);
+
+  const [lensAsked, setLensAsked] = useState<LensAskedFor>({ serial: 0, asked: NO_LENS_ASKED });
+  const askForALens = useCallback(
+    (serial: number, reading: ToneReading) => {
+      const ask = askerAside();
+      if (ask === null) return;
+      setLensAsked({ serial, asked: ASKING_FOR_A_LENS });
+      void suggestLens(ask, reading).then((asked) => setLensAsked((now) => (now.serial === serial ? { serial, asked } : now)));
+    },
+    [askerAside],
+  );
+  const showPicked = useCallback((picked: ToneCard) => askForALens(setCard(picked), picked.reading), [askForALens, setCard]);
 
   const measured = useCallback(async (): Promise<ToneCard | null> => {
     setShown(null);
@@ -55,9 +76,9 @@ export function useTone({ bridge, fileWork, wholeNow, showChangeMadeElsewhere, s
     () =>
       fileWork.withFile(async () => {
         const shown = await measured();
-        if (shown !== null) setCard(shown);
+        if (shown !== null) showPicked(shown);
       }),
-    [fileWork, measured, setCard],
+    [fileWork, measured, showPicked],
   );
 
   const forClaude = useCallback(
@@ -75,12 +96,12 @@ export function useTone({ bridge, fileWork, wholeNow, showChangeMadeElsewhere, s
         async () => {
           const shown = await measured();
           if (shown === null) return TONE_CANCELLED;
-          setCard(shown);
+          showPicked(shown);
           return toneShownWords(shown);
         },
       );
     },
-    [fileWork, measured, wholeNow, setCard],
+    [fileWork, measured, wholeNow, setCard, showPicked],
   );
 
   const [accepting, setAccepting] = useState(false);
@@ -118,5 +139,7 @@ export function useTone({ bridge, fileWork, wholeNow, showChangeMadeElsewhere, s
     bridge.forgetToneExamples().catch((error) => console.error("could not forget the examples picked:", error));
   }, [bridge, projectsOpened]);
 
-  return { card, serial: shown?.serial ?? 0, accepting, startByHand, forClaude, accept, dismiss };
+  const serial = shown?.serial ?? 0;
+  const lens = lensAsked.serial === serial ? lensAsked.asked : NO_LENS_ASKED;
+  return { card, serial, lens, accepting, startByHand, forClaude, accept, dismiss };
 }

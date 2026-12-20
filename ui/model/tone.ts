@@ -201,6 +201,11 @@ function swingLine(kept: KeptTone): string {
   return `Swing: ${keptWords}${measured === "" ? "" : `; measured ${measured}`}.`;
 }
 
+export function measuredSwingLine(reading: ToneReading): string {
+  const measured = reading.swing.map(swingWords).join(" · ");
+  return measured === "" ? "Swing: none read." : `Swing: measured ${measured}.`;
+}
+
 export function measuredLines(reading: ToneReading, tempoBpm: number, swing: string): string[] {
   const at = nearestChoice(reading, tempoBpm);
   const choice = at === null ? null : reading.tempo[at];

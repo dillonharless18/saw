@@ -176,7 +176,8 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
 
   const edits = useEditResults({ bridge, latest, stepAnUndoWouldUndo, selectionBeforeStep, setWhole, setWantedTrack, setPicked, setCoreAnswers, setNotice });
   const { show, showOrSay, showChangeMadeElsewhere, handStep, edit, undoStep, stepOrSay, editOrSay, discardAnswer } = edits;
-  const tone = useTone({ bridge, fileWork, wholeNow, showChangeMadeElsewhere, setNotice, projectsOpened });
+  const askerAside = useCallback(() => chat.current?.askerAside() ?? null, []);
+  const tone = useTone({ bridge, fileWork, wholeNow, showChangeMadeElsewhere, setNotice, projectsOpened, askerAside });
   const checks = useChecks({ shown: project, whole, projectsOpened, bridge, onProject: showChangeMadeElsewhere, onRefused: setNotice });
 
   useEffect(
@@ -455,7 +456,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
         />
         {tone.card && (
           <div inert={dialogIsUp}>
-            <ToneCardView key={tone.serial} card={tone.card} accepting={tone.accepting} onAccept={tone.accept} onDismiss={tone.dismiss} />
+            <ToneCardView key={tone.serial} card={tone.card} lens={tone.lens} accepting={tone.accepting} onAccept={tone.accept} onDismiss={tone.dismiss} />
           </div>
         )}
         <div inert={dialogIsUp} className="workspace" style={paneSizes.style}>

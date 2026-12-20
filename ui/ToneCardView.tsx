@@ -1,11 +1,13 @@
 import { useState } from "react";
 
 import type { DrumsReading } from "./bridge";
-import { LENSES } from "./model/lenses";
+import { LENSES, lensNamed } from "./model/lenses";
+import { lensesBeside, lensFromClaude, type LensAsked } from "./model/lensSuggestion";
 import { brightnessWords, DRUM_BANDS, drumsShown, exampleNames, firstChoices, lensPicked, loudnessWords, percentOf, type Ticked, type ToneCard, type ToneChoices, type ToneRow } from "./model/tone";
 
 export interface ToneCardViewProps {
   readonly card: ToneCard;
+  readonly lens: LensAsked;
   readonly accepting: boolean;
   readonly onAccept: (choices: ToneChoices) => void;
   readonly onDismiss: () => void;
@@ -56,6 +58,65 @@ function ChoiceRow({ name, row, ticked, onChange }: ChoiceRowProps) {
   );
 }
 
+type LensChoice = ToneChoices["lens"];
+
+interface LensRowProps {
+  readonly asked: LensAsked;
+  readonly lens: LensChoice;
+  readonly onChange: (lens: LensChoice) => void;
+}
+
+const LENS_WORDS: Partial<Record<LensAsked["state"], string>> = {
+  asking: "Asking Claude for a lens…",
+  failed: "Claude didn't suggest a lens.",
+};
+
+function LensRow({ asked, lens, onChange }: LensRowProps) {
+  const [allShown, setAllShown] = useState(false);
+  const beside = lensesBeside(asked);
+  const listShown = beside.length === 0 || allShown || (lens.id !== null && !beside.includes(lens.id));
+  const said = asked.state === "suggested" ? asked.suggestion.why : (LENS_WORDS[asked.state] ?? "");
+  return (
+    <div className="tone-row">
+      <label className="tone-row-name">
+        <input
+          type="checkbox"
+          aria-label="Set the lens"
+          checked={lens.ticked}
+          disabled={lens.id === null}
+          onChange={(event) => onChange({ ...lens, ticked: event.target.checked })}
+        />{" "}
+        Lens
+      </label>
+      {beside.length > 0 && (
+        <span className="tone-choices" role="radiogroup" aria-label="Lens choices">
+          {beside.map((id, at) => (
+            <label key={id}>
+              <input type="radio" name="Lens" checked={lens.id === id} onChange={() => onChange({ ticked: true, id })} /> {lensNamed(id)}
+              {at === 0 ? ", Claude's suggestion" : ""}
+            </label>
+          ))}
+        </span>
+      )}
+      {listShown ? (
+        <select aria-label="Lens" value={lens.id ?? ""} onChange={(event) => onChange(lensPicked(event.target.value))}>
+          <option value="">Keep the project's lens</option>
+          {LENSES.map((each) => (
+            <option key={each.id} value={each.id}>
+              {each.name}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <button type="button" className="quiet" onClick={() => setAllShown(true)}>
+          See all
+        </button>
+      )}
+      {said !== "" && <span className="muted">{said}</span>}
+    </div>
+  );
+}
+
 function DrumHabits({ drums }: { readonly drums: DrumsReading | null }) {
   if (drums === null) return <span className="muted">None read</span>;
   return (
@@ -79,8 +140,11 @@ function DrumHabits({ drums }: { readonly drums: DrumsReading | null }) {
   );
 }
 
-export function ToneCardView({ card, accepting, onAccept, onDismiss }: ToneCardViewProps) {
-  const [choices, setChoices] = useState<ToneChoices>(() => firstChoices(card));
+export function ToneCardView({ card, lens, accepting, onAccept, onDismiss }: ToneCardViewProps) {
+  const [rows, setChoices] = useState<ToneChoices>(() => firstChoices(card));
+  const [lensByHand, setLensByHand] = useState<LensChoice | null>(null);
+  const lensNow = lensByHand ?? lensFromClaude(lens);
+  const choices: ToneChoices = { ...rows, lens: lensNow };
   const loudness = loudnessWords(card.reading);
   const brightness = brightnessWords(card.reading);
   return (
@@ -94,36 +158,7 @@ export function ToneCardView({ card, accepting, onAccept, onDismiss }: ToneCardV
       <ChoiceRow name="Tempo" row={card.tempo} ticked={choices.tempo} onChange={(tempo) => setChoices((now) => ({ ...now, tempo }))} />
       <ChoiceRow name="Key" row={card.key} ticked={choices.key} onChange={(key) => setChoices((now) => ({ ...now, key }))} />
       <ChoiceRow name="Swing" row={card.swing} ticked={choices.swing} onChange={(swing) => setChoices((now) => ({ ...now, swing }))} />
-      <div className="tone-row">
-        <label className="tone-row-name">
-          <input
-            type="checkbox"
-            aria-label="Set the lens"
-            checked={choices.lens.ticked}
-            disabled={choices.lens.id === null}
-            onChange={(event) => {
-              const ticked = event.target.checked;
-              setChoices((now) => ({ ...now, lens: { ...now.lens, ticked } }));
-            }}
-          />{" "}
-          Lens
-        </label>
-        <select
-          aria-label="Lens"
-          value={choices.lens.id ?? ""}
-          onChange={(event) => {
-            const lens = lensPicked(event.target.value);
-            setChoices((now) => ({ ...now, lens }));
-          }}
-        >
-          <option value="">Keep the project's lens</option>
-          {LENSES.map((lens) => (
-            <option key={lens.id} value={lens.id}>
-              {lens.name}
-            </option>
-          ))}
-        </select>
-      </div>
+      <LensRow asked={lens} lens={lensNow} onChange={setLensByHand} />
       <div className="tone-row">
         <span className="tone-row-name">Drum habits</span>
         <DrumHabits drums={drumsShown(card.reading, choices.tempo.chosen)} />

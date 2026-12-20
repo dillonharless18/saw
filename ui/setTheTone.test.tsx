@@ -8,6 +8,10 @@ import { createFakeBridge } from "./testing/fakeBridge";
 import { renderLoaded } from "./testing/renderLoaded";
 import { project, useFixedRollSize } from "./testing/rollFixture";
 import { anExample, aReading, drumsAt } from "./testing/toneFixture";
+import { smallJobsProfile, type CreateProvider } from "./model/askingAsKept";
+import { LENSES } from "./model/lenses";
+import { LENS_SYSTEM } from "./model/lensSuggestion";
+import { createScriptedProvider, says, type Script } from "./testing/scriptedProvider";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -29,14 +33,20 @@ const reading: ToneReading = aReading({
 
 const examples = [92, 93, 140].map(anExample);
 
-async function renderApp(open: ProjectView = project) {
+const LENS_UNREADABLE = says("A lens? Hard to say.");
+
+async function renderApp(open: ProjectView = project, lensReply: Script = LENS_UNREADABLE, apiKey: string | null = "test-key") {
   const bridge = createFakeBridge(open);
+  bridge.apiKey = apiKey;
   bridge.pickedExamples = { pick: 4, names: ["First Song.mp3", "second.m4a", "Third.wav"] };
   bridge.measuredExamples = examples;
   bridge.readingOf = () => reading;
-  await renderLoaded(<App bridge={bridge} />);
+  const aside = createScriptedProvider(lensReply);
+  const chat = createScriptedProvider();
+  const createProvider: CreateProvider = (_apiKey, readProfile) => (readProfile === smallJobsProfile ? aside : chat);
+  await renderLoaded(<App bridge={bridge} createProvider={createProvider} />);
   const setTheTone = () => act(async () => bridge.chooseFromFileMenu("setTheTone"));
-  return { bridge, setTheTone, user: userEvent.setup() };
+  return { bridge, aside, chat, setTheTone, user: userEvent.setup() };
 }
 
 const theCard = () => screen.queryByRole("region", { name: "The tone" });
@@ -182,5 +192,129 @@ describe("Set the Tone… from the File menu", () => {
     await waitFor(() => expect(theCard()).toBeNull());
     expect(bridge.forgetToneExamplesCalls).toBe(1);
     expect(bridge.acceptToneCalls).toEqual([]);
+  });
+});
+
+const SUGGESTED = says('{"lenses": ["rnb-gospel", "hip-hop", "pop"], "why": "Swung 16ths at 92 bpm with the snare on 2 and 4."}');
+
+const lensTicked = () => (inTheCard().getByRole("checkbox", { name: "Set the lens" }) as HTMLInputElement).checked;
+
+const lensChoices = () => inTheCard().queryByRole("radiogroup", { name: "Lens choices" });
+
+describe("Claude's lens suggestion on The tone", () => {
+  it("shows Claude's lens ticked, two others beside it, why, and See all", async () => {
+    const { setTheTone } = await renderApp(project, SUGGESTED);
+
+    await setTheTone();
+
+    await waitFor(() => expect(lensChoices()).not.toBeNull());
+    const radios = within(lensChoices() as HTMLElement).getAllByRole("radio") as HTMLInputElement[];
+    expect(radios.map((radio) => radio.parentElement?.textContent?.trim())).toEqual(["R&B & Gospel, Claude's suggestion", "Hip-hop", "Pop"]);
+    expect(radios.map((radio) => radio.checked)).toEqual([true, false, false]);
+    expect(lensTicked()).toBe(true);
+    expect(inTheCard().getByText("Swung 16ths at 92 bpm with the snare on 2 and 4.")).toBeTruthy();
+    expect(inTheCard().getByRole("button", { name: "See all" })).toBeTruthy();
+    expect(inTheCard().queryByRole("combobox", { name: "Lens" })).toBeNull();
+  });
+
+  it("asks once, with the measurements and no file names, on its own small request", async () => {
+    const { aside, chat, setTheTone } = await renderApp(project, SUGGESTED);
+
+    await setTheTone();
+
+    await waitFor(() => expect(lensChoices()).not.toBeNull());
+    expect(aside.requests).toHaveLength(1);
+    expect(aside.requests[0].system).toBe(LENS_SYSTEM);
+    expect(aside.requests[0].tools).toEqual([]);
+    expect(JSON.stringify(aside.requests[0])).not.toMatch(/First Song|second\.m4a|Third\.wav/);
+    expect(chat.requests).toEqual([]);
+  });
+
+  it("accepts Claude's lens when left as it is", async () => {
+    const { bridge, setTheTone, user } = await renderApp(project, SUGGESTED);
+    await setTheTone();
+    await waitFor(() => expect(lensChoices()).not.toBeNull());
+
+    await user.click(inTheCard().getByRole("button", { name: "Accept" }));
+
+    expect(bridge.acceptToneCalls[0]).toMatchObject({ lensChanged: true, lens: "rnb-gospel" });
+  });
+
+  it("accepts one of the two others when picked", async () => {
+    const { bridge, setTheTone, user } = await renderApp(project, SUGGESTED);
+    await setTheTone();
+    await waitFor(() => expect(lensChoices()).not.toBeNull());
+
+    await user.click(inTheCard().getByRole("radio", { name: "Hip-hop" }));
+    await user.click(inTheCard().getByRole("button", { name: "Accept" }));
+
+    expect(bridge.acceptToneCalls[0]).toMatchObject({ lensChanged: true, lens: "hip-hop" });
+  });
+
+  it("changes no lens when the lens row is unticked", async () => {
+    const { bridge, setTheTone, user } = await renderApp(project, SUGGESTED);
+    await setTheTone();
+    await waitFor(() => expect(lensChoices()).not.toBeNull());
+
+    await user.click(inTheCard().getByRole("checkbox", { name: "Set the lens" }));
+    await user.click(inTheCard().getByRole("button", { name: "Accept" }));
+
+    expect(bridge.acceptToneCalls[0]).toMatchObject({ lensChanged: false, lens: null });
+  });
+
+  it("See all opens every lens to pick from", async () => {
+    const { bridge, setTheTone, user } = await renderApp(project, SUGGESTED);
+    await setTheTone();
+    await waitFor(() => expect(lensChoices()).not.toBeNull());
+
+    await user.click(inTheCard().getByRole("button", { name: "See all" }));
+    const all = inTheCard().getByRole("combobox", { name: "Lens" });
+    expect(within(all).getAllByRole("option").map((option) => option.getAttribute("value"))).toEqual(["", ...LENSES.map((lens) => lens.id)]);
+    await user.selectOptions(all, "latin");
+
+    expect(lensTicked()).toBe(true);
+    expect((within(lensChoices() as HTMLElement).getAllByRole("radio") as HTMLInputElement[]).some((radio) => radio.checked)).toBe(false);
+    await user.click(inTheCard().getByRole("button", { name: "Accept" }));
+    expect(bridge.acceptToneCalls[0]).toMatchObject({ lensChanged: true, lens: "latin" });
+  });
+
+  it("with Claude off, the row is the plain picker and nothing is asked", async () => {
+    const { aside, setTheTone } = await renderApp(project, SUGGESTED, null);
+
+    await setTheTone();
+
+    expect(inTheCard().getByRole("combobox", { name: "Lens" })).toBeTruthy();
+    expect(lensChoices()).toBeNull();
+    expect(inTheCard().queryByRole("button", { name: "See all" })).toBeNull();
+    expect(inTheCard().queryByText(/Claude/)).toBeNull();
+    expect(lensTicked()).toBe(false);
+    expect(aside.requests).toEqual([]);
+  });
+
+  it("when Claude's answer can't be had, the row is the plain picker and says so", async () => {
+    const { setTheTone } = await renderApp(project, new Error("offline"));
+
+    await setTheTone();
+
+    expect(await inTheCard().findByText("Claude didn't suggest a lens.")).toBeTruthy();
+    expect(inTheCard().getByRole("combobox", { name: "Lens" })).toBeTruthy();
+    expect(lensChoices()).toBeNull();
+    expect(lensTicked()).toBe(false);
+  });
+
+  it("keeps a lens picked by hand while Claude is still asked", async () => {
+    const { aside, bridge, setTheTone, user } = await renderApp(project, SUGGESTED);
+    let answer = () => {};
+    aside.gate = new Promise((resolve) => (answer = resolve));
+    await setTheTone();
+
+    expect(inTheCard().getByText("Asking Claude for a lens…")).toBeTruthy();
+    await user.selectOptions(inTheCard().getByRole("combobox", { name: "Lens" }), "jazz");
+    await act(async () => answer());
+
+    await waitFor(() => expect(lensChoices()).not.toBeNull());
+    expect((inTheCard().getByRole("combobox", { name: "Lens" }) as HTMLSelectElement).value).toBe("jazz");
+    await user.click(inTheCard().getByRole("button", { name: "Accept" }));
+    expect(bridge.acceptToneCalls[0]).toMatchObject({ lensChanged: true, lens: "jazz" });
   });
 });

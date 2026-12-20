@@ -151,6 +151,7 @@ const askingWith = (createProvider: CreateProvider, apiKey: string): Asking => (
 });
 
 export interface ChatHandle {
+  askerAside(): AskClaude | null;
   save(): Promise<ConversationSaved>;
   stop(): void;
   stopDictation(): void;
@@ -276,7 +277,8 @@ export function ChatPanel({
   const inFlight = useRef<Reply | null>(null);
   const replySoFar = useRef<Pending>(NOTHING_YET);
   const stop = () => inFlight.current?.stop();
-  useImperativeHandle(ref, (): ChatHandle => ({ save, stop, stopDictation: dictation.stop, toggleDictation: dictation.toggle }), []);
+  const askerAside = () => (askingNow.current === null ? null : askClaudeAside);
+  useImperativeHandle(ref, (): ChatHandle => ({ askerAside, save, stop, stopDictation: dictation.stop, toggleDictation: dictation.toggle }), []);
   useEffect(function stopTheReplyWhenThePanelGoes() {
     return () => inFlight.current?.stop();
   }, []);
@@ -305,6 +307,10 @@ export function ChatPanel({
   const reportProject = useLatest(onProject);
   const changeView = useLatest(onView);
   const onEventNow = useLatest(onEvent);
+  const askClaudeAside: AskClaude = useCallback(async (request) => {
+    const now = askingNow.current?.aside;
+    return now ? oneTurnOf(now, request, (event) => onEventNow.current(event), inFlight.current?.stopped) : null;
+  }, [onEventNow]);
   const latestFromTheApp = useLatest(fromTheApp);
   const openProposal = useLatest(proposal);
   const lyricsCards = useLyricsCards(lyrics, changeLyrics, bridge);
@@ -326,10 +332,6 @@ export function ChatPanel({
     const joinable = {
       answering: () => heldThisAnswer.current.written?.id ?? null,
       open: () => openProposal.current?.id ?? null,
-    };
-    const askClaudeAside: AskClaude = async (request) => {
-      const now = askingNow.current?.aside;
-      return now ? oneTurnOf(now, request, (event) => onEventNow.current(event), inFlight.current?.stopped) : null;
     };
     const keptStresses: KeptStresses = {
       read: (language) => bridge.wordStressesKept(language),
@@ -372,7 +374,7 @@ export function ChatPanel({
       },
       onExported: (exported) => hold((now) => ({ exported: [...now.exported, exported] })),
     });
-  }, [bridge, scales, sounds, lyricsCards.addCard, lyricsCards.cards, lyricsCards.makeCurrent, questionCards.ask, readPicture]);
+  }, [askClaudeAside, bridge, scales, sounds, lyricsCards.addCard, lyricsCards.cards, lyricsCards.makeCurrent, questionCards.ask, readPicture]);
   const remember = useMemo(
     () => rememberTool((fact) => hold((now) => ({ remembered: [...now.remembered, rememberCards.propose(fact)] }))),
     [rememberCards.propose],

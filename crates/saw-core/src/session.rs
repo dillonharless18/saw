@@ -107,30 +107,34 @@ impl Part {
         self.bars_taken.iter().any(|&(start, end)| (start..end).contains(&tick))
     }
 
-    fn clips_for_the_bars_taken(&self) -> Vec<Command> {
-        self.bars_taken
-            .iter()
-            .map(|&(start_tick, end_tick)| Command::FillGaps { track: self.track, start_tick, end_tick })
-            .collect()
+    fn stretches_of_the_bars_taken(&self) -> impl Iterator<Item = Range<u64>> + '_ {
+        self.bars_taken.iter().map(|&(start_tick, end_tick)| start_tick..end_tick)
     }
 
-    fn clips_for_the_notes_brought_back(&self) -> Option<Command> {
+    fn stretch_of_the_notes_brought_back(&self) -> Option<Range<u64>> {
         let taken: HashSet<&NoteRef> = self.removed.iter().collect();
         let starts = self.paired.iter().filter(|(note, _)| !taken.contains(note)).map(|(_, proposed)| proposed.start_tick);
         let first_start = starts.clone().min()?;
         let last_start = starts.max()?;
-        Some(Command::FillGaps { track: self.track, start_tick: first_start, end_tick: last_start + 1 })
+        Some(first_start..last_start + 1)
     }
 
-    fn clips_where_the_paired_notes_go(&self) -> impl Iterator<Item = Command> + '_ {
-        self.paired.iter().map(|(_, proposed)| Command::FillGaps { track: self.track, start_tick: proposed.start_tick, end_tick: proposed.start_tick + 1 })
+    fn stretches_where_the_paired_notes_go(&self) -> impl Iterator<Item = Range<u64>> + '_ {
+        self.paired.iter().map(|(_, proposed)| proposed.start_tick..proposed.start_tick + 1)
+    }
+
+    fn stretches_to_fill(&self) -> Vec<Range<u64>> {
+        match self.takes {
+            Takes::Bars => self.stretches_of_the_bars_taken().chain(self.stretches_where_the_paired_notes_go()).collect(),
+            Takes::Notes => self.stretch_of_the_notes_brought_back().into_iter().collect(),
+        }
     }
 
     fn clips_needed(&self) -> Vec<Command> {
-        match self.takes {
-            Takes::Bars => self.clips_for_the_bars_taken().into_iter().chain(self.clips_where_the_paired_notes_go()).collect(),
-            Takes::Notes => self.clips_for_the_notes_brought_back().into_iter().collect(),
-        }
+        self.stretches_to_fill()
+            .into_iter()
+            .map(|stretch| Command::FillGaps { track: self.track, start_tick: stretch.start, end_tick: stretch.end })
+            .collect()
     }
 
     fn notes_held(&self) -> usize {

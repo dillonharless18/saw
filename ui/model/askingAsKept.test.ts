@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { claudeAskingAsKept } from "./askingAsKept";
 import { BRAIN_AS_BUILT, type Brain } from "./brain";
+import type { ClaudeProviderOptions } from "./claudeProvider";
 import { TEXT_REPLY } from "./fixtures/claudeStreams";
 import { ModelError, type ModelEvent, type ModelRequest } from "./provider";
 
@@ -17,13 +18,17 @@ interface Sent {
   beta: string | null;
 }
 
-function askingWith(kept: { brain(): Promise<Brain> }) {
-  const sent: Sent[] = [];
-  const createProvider = claudeAskingAsKept(kept, async (_url, init) => {
+const recordingInto =
+  (sent: Sent[]): ClaudeProviderOptions["fetch"] =>
+  async (_url, init) => {
     const headers = new Headers(Object.fromEntries(init?.headers as Iterable<[string, string]>));
     sent.push({ rawBody: String(init?.body), body: JSON.parse(String(init?.body)), beta: headers.get("anthropic-beta") });
     return new Response(TEXT_REPLY, { status: 200, headers: { "content-type": "text/event-stream" } });
-  });
+  };
+
+function askingWith(kept: { brain(): Promise<Brain> }) {
+  const sent: Sent[] = [];
+  const createProvider = claudeAskingAsKept(kept, recordingInto(sent));
   return { provider: createProvider("sk-test"), sent };
 }
 

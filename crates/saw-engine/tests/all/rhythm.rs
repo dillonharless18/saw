@@ -1,6 +1,8 @@
 use saw_core::Grid;
 use saw_engine::{Rhythm, Swing, rhythm};
 
+use crate::built_signals::Noise;
+
 const RATE: u32 = 44_100;
 const RATES: [u32; 3] = [22_050, 44_100, 48_000];
 const SECONDS: f32 = 14.0;
@@ -8,15 +10,6 @@ const LEAD_IN_SECONDS: f32 = 0.31;
 const BPM_WITHIN: f32 = 0.01;
 const BEAT_WITHIN_SECONDS: f32 = 0.012;
 const PERCENT_WITHIN: f32 = 2.5;
-
-struct Noise(u32);
-
-impl Noise {
-    fn next(&mut self) -> f32 {
-        self.0 = self.0.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
-        (self.0 >> 8) as f32 / (1 << 23) as f32 - 1.0
-    }
-}
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Sound {

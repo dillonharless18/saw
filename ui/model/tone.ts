@@ -201,25 +201,32 @@ function swingLine(kept: KeptTone): string {
   return `Swing: ${keptWords}${measured === "" ? "" : `; measured ${measured}`}.`;
 }
 
-export function toneBlock(kept: KeptTone, tempoBpm: number): string {
-  const { reading } = kept;
+export function measuredLines(reading: ToneReading, tempoBpm: number, swing: string): string[] {
   const at = nearestChoice(reading, tempoBpm);
   const choice = at === null ? null : reading.tempo[at];
   const drums = choice?.drums ?? null;
   const loudness = loudnessWords(reading);
   const brightness = brightnessWords(reading);
   const lines = [
-    `This project's tone, measured from ${reading.examples} example song${reading.examples === 1 ? "" : "s"} the user picked (numbers only: you never hear them), replacing any tone in earlier messages until a later tone block says otherwise. Write and reshape parts in it where it applies; what the user asks for wins over it.`,
     tempoLine(reading),
     keyLine(reading),
-    swingLine(kept),
+    swing,
     drums === null || choice === null
       ? "Drums: no habits read."
       : `Drums at ${wholeOrTenths(choice.bpm)} bpm, per step of a bar, % of bars with a hit (${examplesWords(drums.examples)}):\n${drumLines(drums)}`,
     loudness === null ? null : `Loudness: ${loudness}.`,
     brightness === null ? null : `Brightness: ${brightness}.`,
   ];
-  return `<tone examples="${reading.examples}">\n${lines.filter((line) => line !== null).join("\n")}\n</tone>`;
+  return lines.filter((line) => line !== null);
+}
+
+export function toneBlock(kept: KeptTone, tempoBpm: number): string {
+  const { reading } = kept;
+  const lines = [
+    `This project's tone, measured from ${reading.examples} example song${reading.examples === 1 ? "" : "s"} the user picked (numbers only: you never hear them), replacing any tone in earlier messages until a later tone block says otherwise. Write and reshape parts in it where it applies; what the user asks for wins over it.`,
+    ...measuredLines(reading, tempoBpm, swingLine(kept)),
+  ];
+  return `<tone examples="${reading.examples}">\n${lines.join("\n")}\n</tone>`;
 }
 
 const TONE_SAID = /<tone examples="\d+">[\s\S]*?<\/tone>/g;

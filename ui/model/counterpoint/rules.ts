@@ -110,6 +110,7 @@ export const LENS_RULES: Readonly<Record<string, LensRules>> = {
   electronic: { ruleSet: "loose", setsAside: PARALLELS, alsoChecks: {} },
   "hip-hop": { ruleSet: "loose", setsAside: PARALLELS, alsoChecks: {} },
   "rnb-gospel": { ruleSet: "common_practice", setsAside: [...PARALLELS, "leading_tone"], alsoChecks: {} },
+  latin: { ruleSet: "loose", setsAside: PARALLELS, alsoChecks: {} },
 };
 
 export interface RulesApplied {

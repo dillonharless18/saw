@@ -36,6 +36,15 @@ describe("which voice-leading rules apply", () => {
     expect(rulesFor(LENS_DEFAULT, "rnb-gospel").lensName).toBe("R&B & Gospel");
   });
 
+  it("lets latin's montuno, doubled in octaves, move in parallel", () => {
+    expect(rulesFor(LENS_DEFAULT, "latin")).toMatchObject({
+      ruleSet: { id: "loose" },
+      lensName: "Latin",
+      setAside: ["parallel_fifths", "parallel_octaves"],
+      rules: { scopes: {} },
+    });
+  });
+
   it("judges singers' ranges only in strict counterpoint or under the Classical lens", () => {
     expect(rulesFor("common_practice", null).rules.scopes.out_of_range).toBeUndefined();
     expect(rulesFor("strict", null).rules.scopes.out_of_range).toBe("every");

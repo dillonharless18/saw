@@ -135,6 +135,24 @@ export const LENSES: readonly Lens[] = [
       "beat 3; slower grooves take a busier, syncopated kick, and the snare may add soft hits between the backbeats. " +
       "Ballads are slow, a hair behind the beat, often felt in 6/8 or 3/4, and build from sparse to full.",
   },
+  {
+    id: "latin",
+    name: "Latin",
+    leansOn: ["write_pattern", "change_track"],
+    card:
+      "Two styles, salsa and reggaeton: tell them by the groove, or ask. Salsa rests on clave, a two-bar rhythm of five " +
+      "strokes, a three-side and a two-side. Son clave 3–2 strikes 1, the and of 2 and 4, then 2 and 3; 2–3 starts on " +
+      "its two-side; rumba clave moves the three-side's last stroke to the and of 4. The three-side's 3+3+2 is the " +
+      "tresillo. Keep every part in one direction through a song, though clave direction is a guide, not a rule. The " +
+      "clave is often only implied by the other parts; the drum kit here has no clave, cowbell or timbales, so salsa's " +
+      "clave, cascara and bell parts can't be played as written: say so. The piano repeats a syncopated montuno of two " +
+      "to four bars that fits the clave, often in octaves over the chord's root, third and fifth, on a loop such as " +
+      "I–IV–V–IV; the electric piano is the nearest sound here. The bass anticipates: it lands on the and of 2 and on " +
+      "4, held across beat 3 and into the next bar, mostly on roots and fifths. Brass and saxes fill out the band. " +
+      "Reggaeton runs at about 85–100 bpm, some tracks faster. Its dembow is a kick on every beat with the snare three " +
+      "and six 16ths after beats 1 and 3, so each half bar groups 3+3+2; the vocal is sung or rapped. Vary the beat " +
+      "with one or two additions, such as a tom fill or a snare fill closing each four bars, rather than many.",
+  },
 ];
 
 export const lensOf = (id: string | null): PickedLens => LENSES.find((lens) => lens.id === id) ?? NO_LENS;

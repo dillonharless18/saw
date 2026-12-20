@@ -621,7 +621,7 @@ fn headed_to(to: Destination, heard: Stereo, mixed: Stereo, bus_inputs: &mut [St
     }
 }
 
-fn slot_of_the_track(sequence: &Sequence, track: u32) -> Option<usize> {
+fn own_slot_of_the_track(sequence: &Sequence, track: u32) -> Option<usize> {
     place_among(&sequence.tracks, track).filter(|place| *place < LEVEL_SLOTS)
 }
 
@@ -2096,7 +2096,7 @@ impl AudioProcessor {
         let gains = carried(seq, old, self.strips.gains(), nothing_sounding, |slot| seq.gains_for(slot, position));
         self.strips.carry_over_to(gains);
         let bus_slots = &self.bus_slots;
-        self.sends.left_behind_by_the_tracks_gone(|track| slot_of_the_track(old, track), |track| slot_of_the_track(seq, track), |bus| bus_slots.slot_of(bus), self.strips.loads());
+        self.sends.left_behind_by_the_tracks_gone(|track| own_slot_of_the_track(old, track), |track| own_slot_of_the_track(seq, track), |bus| bus_slots.slot_of(bus), self.strips.loads());
         self.bus_slots = self.bus_slots.holding(seq.buses.iter().map(|mix| mix.bus));
         self.sends.aimed_at(&seq.sends);
         let headings = carried(seq, old, self.strips.headings(), nothing_sounding, |slot| Heading::settled_at(self.destination_of(slot)));
@@ -2134,7 +2134,7 @@ impl AudioProcessor {
 
     fn place_the_sends(&mut self) {
         let (sequence, bus_slots) = (&self.sequence, &self.bus_slots);
-        self.sends.placed_by(|track| slot_of_the_track(sequence, track), |bus| bus_slots.slot_of(bus));
+        self.sends.placed_by(|track| own_slot_of_the_track(sequence, track), |bus| bus_slots.slot_of(bus));
     }
 
     fn move_to(&mut self, frame: u64) {
@@ -2610,7 +2610,7 @@ mod tests {
         assert_eq!(silent[..3], [Gains::both(0.5), Gains::both(0.25), Gains::SILENT]);
     }
 
-    fn sixty_six_tracks_the_last_two_quieter() -> Sequence {
+    fn two_tracks_past_the_last_slot_quieter() -> Sequence {
         let levels: Vec<(u32, f32)> = (0..LEVEL_SLOTS as u32 + 2).map(|place| (place + 10, if place < LEVEL_SLOTS as u32 { 1.0 } else { 0.25 })).collect();
         with_levels(&levels)
     }
@@ -2620,8 +2620,8 @@ mod tests {
     }
 
     #[test]
-    fn a_track_that_reaches_the_last_slot_from_past_the_64th_while_sounding_glides_from_the_gain_that_slot_was_heard_at() {
-        let old = sixty_six_tracks_the_last_two_quieter();
+    fn a_track_that_reaches_the_last_slot_from_past_the_64th_while_sounding_starts_from_the_gain_that_slot_was_heard_at() {
+        let old = two_tracks_past_the_last_slot_quieter();
         let new = without_the_first(&old);
         let was = [Gains::both(0.9); LEVEL_SLOTS];
 
@@ -2634,7 +2634,7 @@ mod tests {
 
     #[test]
     fn a_track_that_reaches_the_last_slot_from_past_the_64th_while_sounding_keeps_the_heading_that_slot_was_heard_on() {
-        let old = sixty_six_tracks_the_last_two_quieter();
+        let old = two_tracks_past_the_last_slot_quieter();
         let new = without_the_first(&old);
         let was = [Heading::settled_at(Destination::Bus(1)); LEVEL_SLOTS];
 

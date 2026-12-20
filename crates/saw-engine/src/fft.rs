@@ -33,15 +33,26 @@ mod tests {
     #[test]
     fn the_fft_of_a_sine_peaks_at_its_bin() {
         let size = 256;
-        let mut re: Vec<f32> =
-            (0..size).map(|n| (std::f32::consts::TAU * 8.0 * n as f32 / size as f32).cos()).collect();
+        let mut re: Vec<f32> = (0..size)
+            .map(|n| (std::f32::consts::TAU * 8.0 * n as f32 / size as f32).cos())
+            .collect();
         let mut im = vec![0.0; size];
 
         fft(&mut re, &mut im);
 
-        let power: Vec<f32> = re.iter().zip(&im).map(|(re, im)| re * re + im * im).collect();
-        let loudest = (0..size / 2).max_by(|&a, &b| power[a].total_cmp(&power[b])).unwrap();
+        let power: Vec<f32> = re
+            .iter()
+            .zip(&im)
+            .map(|(re, im)| re * re + im * im)
+            .collect();
+        let loudest = (0..size / 2)
+            .max_by(|&a, &b| power[a].total_cmp(&power[b]))
+            .unwrap();
         assert_eq!(loudest, 8);
-        assert!((power[8].sqrt() - size as f32 / 2.0).abs() < 0.01, "{}", power[8]);
+        assert!(
+            (power[8].sqrt() - size as f32 / 2.0).abs() < 0.01,
+            "{}",
+            power[8]
+        );
     }
 }

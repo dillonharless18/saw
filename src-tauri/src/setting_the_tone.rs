@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use saw_core::{Key, LensAccepted, LensId, MOST_EXAMPLES, Session, Tone, ToneAccepted, ToneExample, ToneReading, ToneSwing};
+use saw_core::{Key, LensAccepted, LensId, MOST_EXAMPLES, Project, Tone, ToneAccepted, ToneExample, ToneReading, ToneSwing};
 use saw_engine::{EXAMPLE_ENDINGS, ReadError, decoded_example, measure_example};
 use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
@@ -98,11 +98,13 @@ pub(crate) struct KeptTone {
 
 #[tauri::command]
 pub(crate) fn kept_tone(state: tauri::State<'_, AppState>) -> Result<Option<KeptTone>, String> {
-    Ok(tone_kept(&*session_taken_now(&state.session)?))
+    Ok(KeptTone::of(session_taken_now(&state.session)?.project()))
 }
 
-pub(crate) fn tone_kept(session: &Session) -> Option<KeptTone> {
-    session.project().tone().map(|tone| KeptTone { examples: tone.examples().to_vec(), swing: tone.swing(), reading: ToneReading::of(tone.examples()) })
+impl KeptTone {
+    pub(crate) fn of(project: &Project) -> Option<KeptTone> {
+        project.tone().map(|tone| KeptTone { examples: tone.examples().to_vec(), swing: tone.swing(), reading: ToneReading::of(tone.examples()) })
+    }
 }
 
 #[tauri::command]
@@ -154,7 +156,7 @@ pub(crate) fn tone_accepted(state: &AppState, accepted: ToneAcceptedDto) -> Resu
 #[cfg(test)]
 mod tests {
     use super::*;
-    use saw_core::{DrumsAtEachTempo, OCTAVE_BANDS, Project, TimeSignature};
+    use saw_core::{DrumsAtEachTempo, OCTAVE_BANDS, Session, TimeSignature};
     use serde_json::json;
 
     use crate::testing::{app_state_on_an_engine, page_json};
@@ -239,12 +241,12 @@ mod tests {
         assert_eq!(result["project"]["lens"], json!("jazz"));
         assert!(result["summary"].as_str().unwrap().contains("the tone kept, measured from 1 example"), "{}", result["summary"]);
         let mut session = state.session.lock().unwrap();
-        assert_eq!(tone_kept(&session).unwrap().swing, Some(ToneSwing { step: saw_core::Grid::Sixteenth, percent: 58.0 }));
+        assert_eq!(KeptTone::of(session.project()).unwrap().swing, Some(ToneSwing { step: saw_core::Grid::Sixteenth, percent: 58.0 }));
         session.undo().unwrap();
         assert_eq!(session.project().tempo_bpm(), 120.0);
         assert_eq!(session.project().key(), None);
         assert_eq!(session.project().lens(), None);
-        assert!(tone_kept(&session).is_none());
+        assert!(KeptTone::of(session.project()).is_none());
     }
 
     #[test]

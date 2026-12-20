@@ -84,6 +84,7 @@ impl HeldSend {
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct LeftBehind {
     slot: usize,
+    at_load: u32,
     to: usize,
     amount: f32,
 }
@@ -105,7 +106,7 @@ impl HeldSends {
             so_far *= kept_each_frame;
             *at = so_far;
         }
-        let nothing_left = LeftBehind { slot: 0, to: 0, amount: NOTHING };
+        let nothing_left = LeftBehind { slot: 0, at_load: 0, to: 0, amount: NOTHING };
         HeldSends { held: [HeldSend::NONE; MOST_SENDS], len: 0, left_behind: [nothing_left; MOST_SENDS], left_behind_len: 0, kept }
     }
 
@@ -136,10 +137,13 @@ impl HeldSends {
         }
     }
 
-    pub fn left_behind_by_the_tracks_gone(&mut self, track_slot: impl Fn(u32) -> Option<usize>) {
-        let gone = self.held[..self.len].iter().filter_map(|held| match (held.from, held.placed) {
-            (Sender::Track(track), Some((FromSlot::Track(slot), to))) if track_slot(track).is_none() => Some(LeftBehind { slot, to, amount: held.start }),
-            _ => None,
+    pub fn left_behind_by_the_tracks_gone(&mut self, slot_before: impl Fn(u32) -> Option<usize>, slot_now: impl Fn(u32) -> Option<usize>, bus_slot: impl Fn(u32) -> Option<usize>, at_load: u32) {
+        let gone = self.held[..self.len].iter().filter_map(|held| match held.from {
+            Sender::Track(track) if slot_now(track).is_none() => {
+                let (slot, to) = slot_before(track).zip(bus_slot(held.to))?;
+                Some(LeftBehind { slot, at_load, to, amount: held.start })
+            }
+            Sender::Track(_) | Sender::Bus(_) => None,
         });
         let mut len = 0;
         for (kept, left) in self.left_behind.iter_mut().zip(gone) {
@@ -204,10 +208,10 @@ impl HeldSends {
         let (live, deleted) = match sent_as {
             SentAs::Nowhere => (None, None),
             SentAs::Track(slot) => (Some(FromSlot::Track(slot)), None),
-            SentAs::Deleted { slot, .. } => (None, Some(slot)),
+            SentAs::Deleted { slot, at_load } => (None, Some((slot, at_load))),
         };
         let from_a_track = self.placed_at(at).filter(move |(from, _, _)| Some(*from) == live).map(|(_, to, amount)| (to, amount));
-        let left_behind = self.left_behind[..self.left_behind_len].iter().filter(move |left| Some(left.slot) == deleted).map(|left| (left.to, left.amount));
+        let left_behind = self.left_behind[..self.left_behind_len].iter().filter(move |left| Some((left.slot, left.at_load)) == deleted).map(|left| (left.to, left.amount));
         from_a_track.chain(left_behind)
     }
 
@@ -355,23 +359,25 @@ mod tests {
     }
 
     #[test]
-    fn a_track_gone_from_the_sequence_leaves_behind_its_sends_as_they_had_reached_until_the_next_time_tracks_go() {
+    fn a_track_gone_from_the_sequence_leaves_behind_its_sends_as_they_had_reached_at_its_slot_before_the_load_until_the_next_load() {
         let mut sends = HeldSends::new(SAMPLE_RATE);
         sends.aimed_at(&[to(4, HALF), to(5, 1.0), SendMix { from: Sender::Track(8), ..to(4, HALF) }]);
         sends.settle();
-        sends.placed_by(|track| Some(track as usize - 5), |bus| Some(bus as usize));
-        sends.left_behind_by_the_tracks_gone(|track| (track == 8).then_some(0));
+        let before = |track: u32| Some(track as usize - 5);
+        let bus_slot = |bus: u32| Some(bus as usize);
+        sends.left_behind_by_the_tracks_gone(before, |track| (track == 8).then_some(0), bus_slot, 0);
         sends.aimed_at(&[]);
-        sends.placed_by(|track| (track == 8).then_some(0), |bus| Some(bus as usize));
 
         let deleted = |slot| SentAs::Deleted { slot, at_load: 0 };
         assert_eq!(sends.sent_as(deleted(2), 0).collect::<Vec<_>>(), vec![(4, HALF), (5, 1.0)]);
         assert_eq!(sends.sent_as(deleted(2), A_RUN - 1).collect::<Vec<_>>(), vec![(4, HALF), (5, 1.0)], "held, not glided");
         assert!(sends.sent_as(deleted(3), 0).next().is_none());
+        assert!(sends.sent_as(SentAs::Deleted { slot: 2, at_load: 1 }, 0).next().is_none(), "deleted at another load");
         assert!(sends.sent_as(SentAs::Nowhere, 0).next().is_none());
 
-        sends.left_behind_by_the_tracks_gone(|_| None);
+        sends.left_behind_by_the_tracks_gone(|track| (track == 7).then_some(1), |_| None, bus_slot, 1);
         assert!(sends.sent_as(deleted(2), 0).next().is_none());
+        assert_eq!(sends.sent_as(SentAs::Deleted { slot: 1, at_load: 1 }, 0).collect::<Vec<_>>(), vec![(4, HALF), (5, 1.0)], "at the slot the sequence before the load gave it");
     }
 
     #[test]

@@ -2089,7 +2089,8 @@ impl AudioProcessor {
         let nothing_sounding = self.nothing_is_sounding();
         let gains = carried(seq, old, self.strips.gains(), nothing_sounding, |slot| seq.gains_for(slot, position));
         self.strips.carry_over_to(gains);
-        self.sends.left_behind_by_the_tracks_gone(|track| slot_of_the_track(seq, track));
+        let bus_slots = &self.bus_slots;
+        self.sends.left_behind_by_the_tracks_gone(|track| slot_of_the_track(old, track), |track| slot_of_the_track(seq, track), |bus| bus_slots.slot_of(bus), self.strips.loads());
         self.bus_slots = self.bus_slots.holding(seq.buses.iter().map(|mix| mix.bus));
         self.sends.aimed_at(&seq.sends);
         let headings = carried(seq, old, self.strips.headings(), nothing_sounding, |slot| Heading::settled_at(self.destination_of(slot)));

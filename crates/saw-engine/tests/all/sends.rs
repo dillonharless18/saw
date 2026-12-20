@@ -1,5 +1,5 @@
 use saw_core::{Automated, AutomationPoint, BusId, Clip, Command, CurveEdit, Note, Output, Project, Sound, StripKey, StripSetting, TimeSignature, TrackId, TrackSetting};
-use saw_engine::{AudioProcessor, Effect, EngineHandle, HeardLater, ScaledAndRaised, Sequence, SinePerNote, create_engine};
+use saw_engine::{AudioProcessor, Effect, EngineHandle, HeardLater, Instrument, NoteEvent, ScaledAndRaised, Sequence, SinePerNote, Stereo, create_engine};
 
 const SAMPLE_RATE: u32 = 48_000;
 const CHANNELS: usize = 2;
@@ -420,48 +420,112 @@ fn a_muted_bus_sends_nothing_of_its_own_to_another_bus() {
 const KICKED_SOFTLY: u8 = 40;
 const WHILE_THE_FIRST_RINGS: u64 = 60;
 
-fn kicks_sent_to_a_bus(at_ticks: &[u64], amount: u8) -> (Project, TrackId) {
-    let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+fn kicks_sent_to_a_bus(project: &mut Project, at_ticks: &[u64], amount: u8) -> TrackId {
     let kicks = at_ticks.iter().map(|tick| Note::new(saw_core::Pad::Kick.pitch(), *tick, BAR / 4, KICKED_SOFTLY)).collect();
     let clip = project.add_clip(Clip::midi(BAR, kicks));
     let track = project.add_track_playing("Drums", Sound::DrumKit);
     project.place_clip(track, clip, 0);
-    let bus = a_bus(&mut project, "Room");
-    send(&mut project, StripKey::Track(track), bus, amount);
-    (project, track)
+    let bus = a_bus(project, "Room");
+    send(project, StripKey::Track(track), bus, amount);
+    track
 }
 
-fn through_the_bus_and_dry(play: impl Fn(&Project) -> Vec<f32>, at_ticks: &[u64]) -> (Vec<f32>, Vec<f32>) {
-    let dry = play(&kicks_sent_to_a_bus(at_ticks, 0).0);
-    let with_the_send = play(&kicks_sent_to_a_bus(at_ticks, ALL).0);
-    let through_the_bus = with_the_send.iter().zip(&dry).map(|(both, dry)| both - dry).collect();
+fn through_the_bus_and_dry(play_sending: impl Fn(u8) -> Vec<f32>) -> (Vec<f32>, Vec<f32>) {
+    let dry = play_sending(0);
+    let through_the_bus = play_sending(ALL).iter().zip(&dry).map(|(both, dry)| both - dry).collect();
     (through_the_bus, dry)
 }
 
 #[test]
 fn a_sending_kick_struck_again_while_it_rings_fades_out_of_the_bus_as_it_fades_out_of_the_mix() {
-    let (through_the_bus, dry) = through_the_bus_and_dry(played, &[0, WHILE_THE_FIRST_RINGS]);
+    let (through_the_bus, dry) = through_the_bus_and_dry(|amount| {
+        let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+        kicks_sent_to_a_bus(&mut project, &[0, WHILE_THE_FIRST_RINGS], amount);
+        played(&project)
+    });
 
     assert!(sounds(&dry));
     assert_close(&through_the_bus, &dry);
 }
 
-#[test]
-fn a_sending_track_deleted_while_it_sounds_fades_out_of_the_bus_as_it_fades_out_of_the_mix() {
-    let deleted_while_it_sounds = |kicks: &Project| {
-        let mut project = kicks.clone();
-        project.add_track_playing("Kept", Sound::Synth);
-        let (mut handle, mut processor) = engine_playing(&project, Vec::new(), Vec::new());
-        let mut heard = next(&mut processor);
-        let mut without = project.clone();
-        without.apply(Command::RemoveTrack { track: kicks.tracks()[0].id }).unwrap();
-        handle.load(Sequence::from_project(&without, SAMPLE_RATE));
-        heard.extend(next(&mut processor));
-        heard
-    };
-    let (through_the_bus, dry) = through_the_bus_and_dry(deleted_while_it_sounds, &[0]);
+fn deleted_while_it_kicks(amount: u8, a_track_before_it_deleted_a_load_earlier: bool) -> Vec<f32> {
+    let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+    let before_it = project.add_track_playing("Before", Sound::Synth);
+    let drums = kicks_sent_to_a_bus(&mut project, &[0], amount);
+    project.add_track_playing("Kept", Sound::Synth);
+    let (mut handle, mut processor) = engine_playing(&project, Vec::new(), Vec::new());
+    let mut heard = next(&mut processor);
+    if a_track_before_it_deleted_a_load_earlier {
+        project.apply(Command::RemoveTrack { track: before_it }).unwrap();
+        handle.load(Sequence::from_project(&project, SAMPLE_RATE));
+    }
+    project.apply(Command::RemoveTrack { track: drums }).unwrap();
+    handle.load(Sequence::from_project(&project, SAMPLE_RATE));
+    heard.extend(next(&mut processor));
+    heard
+}
+
+fn assert_the_bus_hears_the_tail_as_the_mix_does(a_track_before_it_deleted_a_load_earlier: bool) {
+    let (through_the_bus, dry) = through_the_bus_and_dry(|amount| deleted_while_it_kicks(amount, a_track_before_it_deleted_a_load_earlier));
 
     let after_the_delete = CALLS * A_CALL * CHANNELS;
     assert!(sounds(&dry[after_the_delete..]), "the kick still rings once its track is deleted");
+    assert_close(&through_the_bus, &dry);
+}
+
+#[test]
+fn a_sending_track_deleted_while_it_sounds_fades_out_of_the_bus_as_it_fades_out_of_the_mix() {
+    assert_the_bus_hears_the_tail_as_the_mix_does(false);
+}
+
+#[test]
+fn a_sending_track_moved_by_a_load_and_deleted_before_the_next_callback_fades_out_of_the_bus_as_it_fades_out_of_the_mix() {
+    assert_the_bus_hears_the_tail_as_the_mix_does(true);
+}
+
+struct RingsOn(SinePerNote);
+
+impl Instrument for RingsOn {
+    fn hear(&mut self, at: usize, event: NoteEvent) {
+        if let NoteEvent::On { .. } = event {
+            self.0.hear(at, event);
+        }
+    }
+
+    fn process(&mut self, out: &mut [Stereo]) {
+        self.0.process(out);
+    }
+
+    fn reset(&mut self) {
+        self.0.reset();
+    }
+
+    fn latency_frames(&self) -> u32 {
+        self.0.latency_frames()
+    }
+}
+
+#[test]
+fn a_track_played_through_an_instrument_and_deleted_while_it_sounds_fades_out_of_the_bus_as_it_fades_out_of_the_mix() {
+    let deleted_while_it_plays = |amount: u8| {
+        let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+        let played_through = track_playing(&mut project, Sound::Synth, A3);
+        project.add_track_playing("Kept", Sound::Synth);
+        let bus = a_bus(&mut project, "Room");
+        send(&mut project, StripKey::Track(played_through), bus, amount);
+        let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+        handle.play_through(played_through, Box::new(RingsOn(SinePerNote::new(SAMPLE_RATE))));
+        handle.load(Sequence::from_project(&project, SAMPLE_RATE));
+        handle.play();
+        let mut heard = next(&mut processor);
+        project.apply(Command::RemoveTrack { track: played_through }).unwrap();
+        handle.load(Sequence::from_project(&project, SAMPLE_RATE));
+        heard.extend(next(&mut processor));
+        heard
+    };
+    let (through_the_bus, dry) = through_the_bus_and_dry(deleted_while_it_plays);
+
+    let after_the_delete = CALLS * A_CALL * CHANNELS;
+    assert!(sounds(&dry[after_the_delete..]), "the instrument still sounds once its track is deleted");
     assert_close(&through_the_bus, &dry);
 }

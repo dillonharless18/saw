@@ -23,7 +23,7 @@ impl StripLevels {
     }
 }
 
-const LEFT_TO_SEND_AT_ONCE: usize = 16;
+const LEFT_TO_SEND_AT_ONCE: usize = 2 * LEVEL_SLOTS;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct LeftToSend {
@@ -102,7 +102,6 @@ impl ChannelStrips {
         self.loads = self.loads.wrapping_add(1);
     }
 
-    #[cfg(test)]
     pub fn loads(&self) -> u32 {
         self.loads
     }
@@ -137,7 +136,7 @@ impl ChannelStrips {
     pub fn clear(&mut self) {
         self.signals = [Stereo::SILENCE; LEVEL_SLOTS];
         self.leftover = Stereo::SILENCE;
-        self.left_to_send = LeftToSend::NONE;
+        self.left_to_send.len = 0;
     }
 
     pub fn take(&mut self, route: Route, sample: Stereo) {

@@ -393,6 +393,23 @@ mod tests {
     }
 
     #[test]
+    fn a_replaced_reading_fades_out_sent_as_its_own_track_sends_and_a_load_reroutes_it_as_that_track() {
+        let buffer = loud();
+        let mut player = SamplePlayer::new(SAMPLE_RATE);
+        player.voices = std::array::from_fn(|_| reading(true, FULL, 1));
+        let taking_over = &regions(2, &buffer)[1];
+        player.start(taking_over, taking_over.start_frame, heard_at(&AT_REST));
+
+        let heard: Vec<(Route, Stereo)> = player.voices[0].next_sample(&fade()).into();
+        assert_eq!(heard[1].0, Route::Leftover(Gains::UNITY, SentAs::Track(SLOT)));
+
+        player.retain(&[], 0, every_track_rerouted(Some(3), &[Gains::UNITY]));
+        assert_eq!(player.voices[0].replaced_by.route, Route::Leftover(Gains::UNITY, SentAs::Track(3)));
+        player.retain(&[], 0, every_track_rerouted(None, &[Gains::UNITY; 4]));
+        assert_eq!(player.voices[0].replaced_by.route, Route::Leftover(Gains::UNITY, SentAs::Deleted { slot: 3, at_load: LOAD }));
+    }
+
+    #[test]
     fn a_voice_whose_region_a_load_took_away_dies_away_at_the_level_its_track_had() {
         let buffer = loud();
         let regions = regions(1, &buffer);

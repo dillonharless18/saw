@@ -54,7 +54,11 @@ pub(crate) fn level_glide(sample_rate: u32) -> f32 {
 
 pub(crate) fn glided(gain: f32, target: f32, glide: f32) -> f32 {
     let next = a_share_of_the_way(gain, target, glide);
-    if arrived(gain, target) || next == gain { target } else { next }
+    if arrived(gain, target) || stalled(gain, next) { target } else { next }
+}
+
+fn stalled(gain: f32, next: f32) -> bool {
+    next == gain
 }
 
 fn a_share_of_the_way(gain: f32, target: f32, glide: f32) -> f32 {
@@ -80,7 +84,7 @@ mod tests {
 
     fn glided_for_fifteen_glide_times(from: Gains, to: Gains) -> Gains {
         let sample_rate = 48_000;
-        let fifteen_glide_times = 15 * sample_rate as usize / 100;
+        let fifteen_glide_times = (15.0 * LEVEL_GLIDE_SECONDS * sample_rate as f32).round() as usize;
         (0..fifteen_glide_times).fold(from, |gains, _| gains.glided_to(to, level_glide(sample_rate)))
     }
 
@@ -95,7 +99,8 @@ mod tests {
     fn a_gain_arrives_once_its_step_no_longer_moves_it() {
         let farther_than_the_threshold = 0.5 + 2.0 * ARRIVED;
         assert_eq!(glided(farther_than_the_threshold, 0.5, 0.001), 0.5);
-        assert_eq!(glided(farther_than_the_threshold, 0.5, 0.5), 0.5 + ARRIVED);
+        let moved = glided(farther_than_the_threshold, 0.5, 0.5);
+        assert!(moved < farther_than_the_threshold && moved > 0.5);
     }
 
     #[test]

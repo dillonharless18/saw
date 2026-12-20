@@ -615,6 +615,10 @@ fn headed_to(to: Destination, heard: Stereo, mixed: Stereo, bus_inputs: &mut [St
     }
 }
 
+fn slot_of_the_track(sequence: &Sequence, track: u32) -> Option<usize> {
+    sequence.tracks.iter().position(|mix| mix.track == track).filter(|place| *place < LEVEL_SLOTS)
+}
+
 fn rerouted_after_a_load<'a>(sequence: &'a Sequence, strips: &'a ChannelStrips) -> impl Fn(Route, u32) -> Route + Copy + 'a {
     |route, track| strips.after_a_load(route, slot_among(&sequence.tracks, track))
 }
@@ -1241,8 +1245,8 @@ impl AudioProcessor {
                 let settled = settled_on_a_strip(route, levels, besides, played);
                 let frame = &mut self.run[owed.at];
                 frame.mixed = settled.headed.into_iter().fold(frame.mixed, |mixed, (to, heard)| headed_to(to, heard, mixed, &mut self.bus_inputs[owed.at]));
-                if let Route::Track(slot) = route {
-                    sent_into(&mut self.bus_inputs[owed.at], levels.heard(played), self.sends.sent_by(FromSlot::Track(slot), owed.at));
+                if let Some(sent_as) = self.strips.still_sent(route.sent_as()) {
+                    sent_into(&mut self.bus_inputs[owed.at], levels.heard(played), self.sends.sent_as(sent_as, owed.at));
                 }
                 if let Some((slot, heard)) = settled.metered.filter(|(slot, _)| *slot < self.sequence.tracks.len().min(LEVEL_SLOTS)) {
                     self.peaks.reach(slot, heard);
@@ -1399,6 +1403,9 @@ impl AudioProcessor {
     fn send_what_each_track_heard(&mut self, at: usize) {
         for (slot, to, amount) in self.sends.sent_by_each_track(at) {
             sent_into(&mut self.bus_inputs[at], self.strips.heard(slot), std::iter::once((to, amount)));
+        }
+        for &(sent_as, heard) in self.strips.left_to_send() {
+            sent_into(&mut self.bus_inputs[at], heard, self.sends.sent_as(sent_as, at));
         }
     }
 
@@ -2082,6 +2089,7 @@ impl AudioProcessor {
         let nothing_sounding = self.nothing_is_sounding();
         let gains = carried(seq, old, self.strips.gains(), nothing_sounding, |slot| seq.gains_for(slot, position));
         self.strips.carry_over_to(gains);
+        self.sends.left_behind_by_the_tracks_gone(|track| slot_of_the_track(seq, track));
         self.bus_slots = self.bus_slots.holding(seq.buses.iter().map(|mix| mix.bus));
         self.sends.aimed_at(&seq.sends);
         let headings = carried(seq, old, self.strips.headings(), nothing_sounding, |slot| Heading::settled_at(self.destination_of(slot)));
@@ -2119,8 +2127,7 @@ impl AudioProcessor {
 
     fn place_the_sends(&mut self) {
         let (sequence, bus_slots) = (&self.sequence, &self.bus_slots);
-        let track_slot = |track: u32| sequence.tracks.iter().position(|mix| mix.track == track).filter(|place| *place < LEVEL_SLOTS);
-        self.sends.placed_by(track_slot, |bus| bus_slots.slot_of(bus));
+        self.sends.placed_by(|track| slot_of_the_track(sequence, track), |bus| bus_slots.slot_of(bus));
     }
 
     fn move_to(&mut self, frame: u64) {

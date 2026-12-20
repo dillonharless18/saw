@@ -1,6 +1,6 @@
 use crate::gains::Gains;
 use crate::heading::{Destination, Heading};
-use crate::route::Route;
+use crate::route::{Route, SentAs};
 use crate::stereo::Stereo;
 use crate::strips::StripLevels;
 
@@ -25,8 +25,8 @@ pub struct SettledOnAStrip {
 }
 
 impl OwedTo {
-    pub fn to_the_leftover(gains: Gains) -> OwedTo {
-        OwedTo::Strip { route: Route::Leftover(gains), levels: StripLevels { gains, heading: Heading::TO_THE_MASTER }, besides: Stereo::SILENCE }
+    pub fn to_the_leftover(gains: Gains, sent_as: SentAs) -> OwedTo {
+        OwedTo::Strip { route: Route::Leftover(gains, sent_as), levels: StripLevels { gains, heading: Heading::TO_THE_MASTER }, besides: Stereo::SILENCE }
     }
 }
 
@@ -39,14 +39,14 @@ pub fn owed_to(route: Route, chain_of_slot: &[Option<usize>], on_the_strip: impl
                 OwedTo::Strip { route, levels, besides }
             }
         },
-        Route::Leftover(gains) => OwedTo::to_the_leftover(gains),
+        Route::Leftover(gains, sent_as) => OwedTo::to_the_leftover(gains, sent_as),
     }
 }
 
 pub fn settled_on_a_strip(route: Route, levels: StripLevels, besides: Stereo, played: Stereo) -> SettledOnAStrip {
     let metered = match route {
         Route::Track(slot) => Some((slot, levels.heard(besides + played))),
-        Route::Leftover(_) => None,
+        Route::Leftover(..) => None,
     };
     SettledOnAStrip { headed: levels.headed(played), metered }
 }
@@ -66,7 +66,7 @@ mod tests {
 
         assert_eq!(owed_to(Route::Track(1), &chain_of_slot, on_the_strip), OwedTo::Chain(4));
         assert_eq!(owed_to(Route::Track(2), &chain_of_slot, on_the_strip), OwedTo::Strip { route: Route::Track(2), levels: LEVELS, besides: BESIDES * 2.0 });
-        assert_eq!(owed_to(Route::Leftover(Gains::UNITY), &chain_of_slot, on_the_strip), OwedTo::to_the_leftover(Gains::UNITY));
+        assert_eq!(owed_to(Route::AS_HEARD, &chain_of_slot, on_the_strip), OwedTo::to_the_leftover(Gains::UNITY, SentAs::Nowhere));
     }
 
     #[test]
@@ -80,7 +80,7 @@ mod tests {
     #[test]
     fn a_sample_owed_to_the_leftover_is_heard_at_its_gains_on_the_master_and_unmetered() {
         let gains = Gains::both(0.5);
-        let OwedTo::Strip { route, levels, besides } = OwedTo::to_the_leftover(gains) else { unreachable!() };
+        let OwedTo::Strip { route, levels, besides } = OwedTo::to_the_leftover(gains, SentAs::Nowhere) else { unreachable!() };
 
         let settled = settled_on_a_strip(route, levels, besides, PLAYED);
 

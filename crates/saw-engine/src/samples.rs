@@ -1,6 +1,6 @@
 use crate::gains::Gains;
 use crate::regions::{RegionKey, SequenceRegion, the_region_read_as};
-use crate::route::Route;
+use crate::route::{LeftBy, Route};
 use crate::sample_buffer::SampleBuffer;
 use crate::stereo::Stereo;
 
@@ -114,6 +114,7 @@ struct Voice {
     reading: Option<Reading>,
     replaced: Stereo,
     replaced_left: f32,
+    replaced_by: LeftBy,
 }
 
 impl Voice {
@@ -121,6 +122,7 @@ impl Voice {
         reading: None,
         replaced: Stereo::SILENCE,
         replaced_left: GONE,
+        replaced_by: LeftBy::NOTHING,
     };
 
     fn sounds(&self) -> bool {
@@ -144,6 +146,7 @@ impl Voice {
         *self = Voice {
             replaced: self.heard_in_the_mix(heard_at),
             replaced_left: FULL,
+            replaced_by: self.reading.as_ref().map_or(self.replaced_by, |r| LeftBy::sound_on(r.route, r.key.track)),
             reading: Some(Reading::of(region, frame)),
         };
     }
@@ -155,7 +158,7 @@ impl Voice {
         }
         let replaced = self.replaced * self.replaced_left;
         self.replaced_left = fade.fallen_once(self.replaced_left);
-        [reading_heard, (Route::AS_HEARD, replaced)]
+        [reading_heard, (self.replaced_by.route, replaced)]
     }
 }
 
@@ -232,9 +235,12 @@ impl SamplePlayer {
     }
 
     pub fn retain(&mut self, regions: &[SequenceRegion], frame: u64, rerouted: impl Fn(Route, u32) -> Route + Copy) {
-        for reading in self.readings_mut() {
-            let region = the_region_read_as(regions, reading.key, &reading.buffer);
-            reading.kept_as(region, frame, rerouted);
+        for voice in self.voices.iter_mut() {
+            voice.replaced_by = voice.replaced_by.rerouted(rerouted);
+            if let Some(reading) = voice.reading.as_mut() {
+                let region = the_region_read_as(regions, reading.key, &reading.buffer);
+                reading.kept_as(region, frame, rerouted);
+            }
         }
     }
 
@@ -268,7 +274,8 @@ impl SamplePlayer {
 mod tests {
     use super::*;
     use crate::regions::{AudioRegion, regions_in_frames};
-    use crate::route::given::{every_track_rerouted, heard_at};
+    use crate::route::SentAs;
+    use crate::route::given::{LOAD, every_track_rerouted, heard_at};
     use saw_core::TrackId;
 
     const SAMPLE_RATE: u32 = 48_000;
@@ -395,7 +402,7 @@ mod tests {
         player.retain(&[], 0, every_track_rerouted(None, &[Gains::both(0.5)]));
 
         let reading = player.voices[0].reading.as_ref().unwrap();
-        assert_eq!((reading.held, reading.route), (false, Route::Leftover(Gains::both(0.5))));
+        assert_eq!((reading.held, reading.route), (false, Route::Leftover(Gains::both(0.5), SentAs::Deleted { slot: 0, at_load: LOAD })));
     }
 
     fn ends_at(region: &mut SequenceRegion, frame: u64) {

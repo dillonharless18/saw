@@ -2,6 +2,7 @@ use crate::buses::BUS_SLOTS;
 use crate::effect_chain::MOST_FRAMES_A_RUN;
 use crate::frame_curve::FrameCurve;
 use crate::gains::{arrived, level_glide};
+use crate::route::SentAs;
 use crate::stereo::Stereo;
 
 pub(crate) const MOST_SENDS: usize = 256;
@@ -80,9 +81,18 @@ impl HeldSend {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct LeftBehind {
+    slot: usize,
+    to: usize,
+    amount: f32,
+}
+
 pub(crate) struct HeldSends {
     held: [HeldSend; MOST_SENDS],
     len: usize,
+    left_behind: [LeftBehind; MOST_SENDS],
+    left_behind_len: usize,
     kept: [f32; MOST_FRAMES_A_RUN],
 }
 
@@ -95,7 +105,8 @@ impl HeldSends {
             so_far *= kept_each_frame;
             *at = so_far;
         }
-        HeldSends { held: [HeldSend::NONE; MOST_SENDS], len: 0, kept }
+        let nothing_left = LeftBehind { slot: 0, to: 0, amount: NOTHING };
+        HeldSends { held: [HeldSend::NONE; MOST_SENDS], len: 0, left_behind: [nothing_left; MOST_SENDS], left_behind_len: 0, kept }
     }
 
     fn each(&self) -> &[HeldSend] {
@@ -123,6 +134,19 @@ impl HeldSends {
                 held.target = send.amount_at(frame);
             }
         }
+    }
+
+    pub fn left_behind_by_the_tracks_gone(&mut self, track_slot: impl Fn(u32) -> Option<usize>) {
+        let gone = self.held[..self.len].iter().filter_map(|held| match (held.from, held.placed) {
+            (Sender::Track(track), Some((FromSlot::Track(slot), to))) if track_slot(track).is_none() => Some(LeftBehind { slot, to, amount: held.start }),
+            _ => None,
+        });
+        let mut len = 0;
+        for (kept, left) in self.left_behind.iter_mut().zip(gone) {
+            *kept = left;
+            len += 1;
+        }
+        self.left_behind_len = len;
     }
 
     pub fn placed_by(&mut self, track_slot: impl Fn(u32) -> Option<usize>, bus_slot: impl Fn(u32) -> Option<usize>) {
@@ -174,6 +198,17 @@ impl HeldSends {
 
     pub fn sent_by(&self, sender: FromSlot, at: usize) -> impl Iterator<Item = (usize, f32)> + '_ {
         self.placed_at(at).filter(move |(from, _, _)| *from == sender).map(|(_, to, amount)| (to, amount))
+    }
+
+    pub fn sent_as(&self, sent_as: SentAs, at: usize) -> impl Iterator<Item = (usize, f32)> + '_ {
+        let (live, deleted) = match sent_as {
+            SentAs::Nowhere => (None, None),
+            SentAs::Track(slot) => (Some(FromSlot::Track(slot)), None),
+            SentAs::Deleted { slot, .. } => (None, Some(slot)),
+        };
+        let from_a_track = self.placed_at(at).filter(move |(from, _, _)| Some(*from) == live).map(|(_, to, amount)| (to, amount));
+        let left_behind = self.left_behind[..self.left_behind_len].iter().filter(move |left| Some(left.slot) == deleted).map(|left| (left.to, left.amount));
+        from_a_track.chain(left_behind)
     }
 
     pub fn between_buses(&self) -> impl Iterator<Item = (usize, usize)> + Clone + '_ {
@@ -317,6 +352,35 @@ mod tests {
         sends.settle();
         sends.placed_by(|_| Some(0), |_| Some(0));
         assert_eq!(sends.sent_by_each_track(0).count(), MOST_SENDS);
+    }
+
+    #[test]
+    fn a_track_gone_from_the_sequence_leaves_behind_its_sends_as_they_had_reached_until_the_next_time_tracks_go() {
+        let mut sends = HeldSends::new(SAMPLE_RATE);
+        sends.aimed_at(&[to(4, HALF), to(5, 1.0), SendMix { from: Sender::Track(8), ..to(4, HALF) }]);
+        sends.settle();
+        sends.placed_by(|track| Some(track as usize - 5), |bus| Some(bus as usize));
+        sends.left_behind_by_the_tracks_gone(|track| (track == 8).then_some(0));
+        sends.aimed_at(&[]);
+        sends.placed_by(|track| (track == 8).then_some(0), |bus| Some(bus as usize));
+
+        let deleted = |slot| SentAs::Deleted { slot, at_load: 0 };
+        assert_eq!(sends.sent_as(deleted(2), 0).collect::<Vec<_>>(), vec![(4, HALF), (5, 1.0)]);
+        assert_eq!(sends.sent_as(deleted(2), A_RUN - 1).collect::<Vec<_>>(), vec![(4, HALF), (5, 1.0)], "held, not glided");
+        assert!(sends.sent_as(deleted(3), 0).next().is_none());
+        assert!(sends.sent_as(SentAs::Nowhere, 0).next().is_none());
+
+        sends.left_behind_by_the_tracks_gone(|_| None);
+        assert!(sends.sent_as(deleted(2), 0).next().is_none());
+    }
+
+    #[test]
+    fn a_sound_sent_as_a_track_sends_reads_that_tracks_sends_now() {
+        let mut sends = HeldSends::new(SAMPLE_RATE);
+        sends.aimed_at(&[to(4, HALF), SendMix { from: Sender::Track(8), ..to(5, HALF) }]);
+        sends.settle();
+        sends.placed_by(|track| Some(track as usize - 5), |bus| Some(bus as usize));
+        assert_eq!(sends.sent_as(SentAs::Track(2), 0).collect::<Vec<_>>(), vec![(4, HALF)]);
     }
 
     #[test]

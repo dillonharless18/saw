@@ -3,7 +3,7 @@ use std::f32::consts::TAU;
 use saw_core::Pad;
 
 use crate::gains::Gains;
-use crate::route::Route;
+use crate::route::{LeftBy, Route};
 use crate::stereo::Stereo;
 use crate::synth::{NoteKey, TOP_VELOCITY, lowpass_coeff_at};
 
@@ -113,6 +113,7 @@ struct Hit {
     last_sound: f32,
     replaced_sound: Stereo,
     replaced_sound_falls_by: Stereo,
+    replaced_by: LeftBy,
 }
 
 impl Hit {
@@ -135,6 +136,7 @@ impl Hit {
         last_sound: 0.0,
         replaced_sound: Stereo::SILENCE,
         replaced_sound_falls_by: Stereo::SILENCE,
+        replaced_by: LeftBy::NOTHING,
     };
 
     fn next_noise(&mut self) -> f32 {
@@ -215,6 +217,10 @@ impl Hit {
         if self.ringing { Stereo::centred(self.last_sound) * heard_at(self.route) + self.replaced_sound } else { Stereo::SILENCE }
     }
 
+    fn left_by(&self) -> LeftBy {
+        if self.ringing { LeftBy::sound_on(self.route, self.key.track) } else { LeftBy::NOTHING }
+    }
+
     fn struck_before_now(&self) -> bool {
         self.age_in_samples > 0
     }
@@ -232,7 +238,7 @@ impl Hit {
         self.replaced_sound = faded(self.replaced_sound, self.replaced_sound_falls_by);
         self.last_sound = sound * left * attack * self.left_uncut * self.strength;
         self.age_in_samples += 1;
-        let heard = [(self.route, Stereo::centred(self.last_sound)), (Route::AS_HEARD, self.replaced_sound)];
+        let heard = [(self.route, Stereo::centred(self.last_sound)), (self.replaced_by.route, self.replaced_sound)];
         if is_over(left, self.left_uncut, self.replaced_sound) {
             *self = Hit::NONE;
         }
@@ -321,6 +327,7 @@ impl DrumKit {
         }
         let place = place_for(&self.hits, pad, key.track);
         let replaced_sound = self.hits[place].sound_in_the_mix(heard_at);
+        let replaced_by = self.hits[place].left_by();
         self.hits[place] = Hit {
             ringing: true,
             pad,
@@ -330,6 +337,7 @@ impl DrumKit {
             noise: SAME_NOISE_EVERY_STRIKE,
             replaced_sound,
             replaced_sound_falls_by: falling_in_one_cut(replaced_sound, self.tuning.cut_step),
+            replaced_by,
             ..Hit::NONE
         };
     }
@@ -345,6 +353,7 @@ impl DrumKit {
     pub fn reroute(&mut self, rerouted: impl Fn(Route, u32) -> Route) {
         for hit in self.hits.iter_mut().filter(|hit| hit.ringing) {
             hit.route = rerouted(hit.route, hit.key.track);
+            hit.replaced_by = hit.replaced_by.rerouted(&rerouted);
         }
     }
 
@@ -368,6 +377,7 @@ impl DrumKit {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::route::SentAs;
     use crate::route::given::heard_at;
 
     fn ringing(pad: Pad, track: u32, age_in_samples: u32) -> Hit {
@@ -441,19 +451,37 @@ mod tests {
         assert!(clap_left(tail + CLAP_BURST_S) > 0.8);
     }
 
+    fn every_hit_ringing_and_the_first_longest(first: Hit) -> [Hit; HITS] {
+        let mut hits = [ringing(Pad::Snare, 3, 1); HITS];
+        hits[0] = first;
+        hits
+    }
+
     #[test]
-    fn a_replaced_hit_fades_out_on_the_leftover_path_at_the_loudness_it_had_in_the_mix() {
+    fn a_replaced_hit_fades_out_on_the_leftover_path_at_the_loudness_it_had_in_the_mix_sent_as_its_track_sends() {
         const TURNED_DOWN: f32 = 0.5;
         const LAST_SOUND: f32 = 0.4;
         let mut kit = DrumKit::new(48_000);
-        kit.hits[0] = Hit { last_sound: LAST_SOUND, ..ringing(Pad::Kick, 1, 100) };
-        kit.strike(Pad::Kick, NoteKey { track: 1, ..Hit::NONE.key }, 0, 100, heard_at(&[TURNED_DOWN]));
+        kit.hits = every_hit_ringing_and_the_first_longest(Hit { last_sound: LAST_SOUND, route: Route::Track(1), ..ringing(Pad::Kick, 1, 100) });
+        kit.strike(Pad::Kick, NoteKey { track: 2, ..Hit::NONE.key }, 0, 100, heard_at(&[1.0, TURNED_DOWN]));
         let falls_by = kit.hits[0].replaced_sound_falls_by;
 
         let heard: Vec<(Route, Stereo)> = kit.next_samples().collect();
 
         assert_eq!(heard[0].0, Route::Track(0));
-        assert_eq!(heard[1], (Route::AS_HEARD, faded(Stereo::centred(LAST_SOUND * TURNED_DOWN), falls_by)));
+        assert_eq!(heard[1], (Route::Leftover(Gains::UNITY, SentAs::Track(1)), faded(Stereo::centred(LAST_SOUND * TURNED_DOWN), falls_by)));
+    }
+
+    #[test]
+    fn a_replaced_hit_is_rerouted_after_a_load_as_its_own_track_and_not_the_hit_that_replaced_it() {
+        let mut kit = DrumKit::new(48_000);
+        kit.hits = every_hit_ringing_and_the_first_longest(Hit { last_sound: 0.4, route: Route::Track(1), ..ringing(Pad::Kick, 1, 100) });
+        kit.strike(Pad::Kick, NoteKey { track: 2, ..Hit::NONE.key }, 0, 100, heard_at(&[1.0, 1.0]));
+
+        kit.reroute(|route, track| if track == 1 { route.moved_to(5) } else { route.moved_to(7) });
+
+        assert_eq!(kit.hits[0].route, Route::Track(7));
+        assert_eq!(kit.hits[0].replaced_by.route, Route::Leftover(Gains::UNITY, SentAs::Track(5)));
     }
 
     #[test]

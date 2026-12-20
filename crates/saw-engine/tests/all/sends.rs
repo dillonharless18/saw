@@ -416,3 +416,52 @@ fn a_muted_bus_sends_nothing_of_its_own_to_another_bus() {
 
     assert!(!sounds(&played(&project)));
 }
+
+const KICKED_SOFTLY: u8 = 40;
+const WHILE_THE_FIRST_RINGS: u64 = 60;
+
+fn kicks_sent_to_a_bus(at_ticks: &[u64], amount: u8) -> (Project, TrackId) {
+    let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+    let kicks = at_ticks.iter().map(|tick| Note::new(saw_core::Pad::Kick.pitch(), *tick, BAR / 4, KICKED_SOFTLY)).collect();
+    let clip = project.add_clip(Clip::midi(BAR, kicks));
+    let track = project.add_track_playing("Drums", Sound::DrumKit);
+    project.place_clip(track, clip, 0);
+    let bus = a_bus(&mut project, "Room");
+    send(&mut project, StripKey::Track(track), bus, amount);
+    (project, track)
+}
+
+fn through_the_bus_and_dry(play: impl Fn(&Project) -> Vec<f32>, at_ticks: &[u64]) -> (Vec<f32>, Vec<f32>) {
+    let dry = play(&kicks_sent_to_a_bus(at_ticks, 0).0);
+    let with_the_send = play(&kicks_sent_to_a_bus(at_ticks, ALL).0);
+    let through_the_bus = with_the_send.iter().zip(&dry).map(|(both, dry)| both - dry).collect();
+    (through_the_bus, dry)
+}
+
+#[test]
+fn a_sending_kick_struck_again_while_it_rings_fades_out_of_the_bus_as_it_fades_out_of_the_mix() {
+    let (through_the_bus, dry) = through_the_bus_and_dry(played, &[0, WHILE_THE_FIRST_RINGS]);
+
+    assert!(sounds(&dry));
+    assert_close(&through_the_bus, &dry);
+}
+
+#[test]
+fn a_sending_track_deleted_while_it_sounds_fades_out_of_the_bus_as_it_fades_out_of_the_mix() {
+    let deleted_while_it_sounds = |kicks: &Project| {
+        let mut project = kicks.clone();
+        project.add_track_playing("Kept", Sound::Synth);
+        let (mut handle, mut processor) = engine_playing(&project, Vec::new(), Vec::new());
+        let mut heard = next(&mut processor);
+        let mut without = project.clone();
+        without.apply(Command::RemoveTrack { track: kicks.tracks()[0].id }).unwrap();
+        handle.load(Sequence::from_project(&without, SAMPLE_RATE));
+        heard.extend(next(&mut processor));
+        heard
+    };
+    let (through_the_bus, dry) = through_the_bus_and_dry(deleted_while_it_sounds, &[0]);
+
+    let after_the_delete = CALLS * A_CALL * CHANNELS;
+    assert!(sounds(&dry[after_the_delete..]), "the kick still rings once its track is deleted");
+    assert_close(&through_the_bus, &dry);
+}

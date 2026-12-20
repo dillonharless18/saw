@@ -9,7 +9,11 @@ export const isOneOf = <T extends string>(choices: readonly T[], value: unknown)
 
 const refused = (refusal: string) => ({ refusal });
 
-export const invalidInput = (why: string) => ({ refusal: `INVALID_INPUT: ${why}` });
+const INVALID_INPUT = "INVALID_INPUT: ";
+
+export const invalidInput = (why: string) => ({ refusal: `${INVALID_INPUT}${why}` });
+
+export const inPlainWords = (refusal: string) => (refusal.startsWith(INVALID_INPUT) ? refusal.slice(INVALID_INPUT.length) : refusal);
 
 export function requested<Request>(checked: Checked<Request>): Request {
   if ("refusal" in checked) throw new Error(checked.refusal);

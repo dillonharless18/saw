@@ -1,21 +1,10 @@
 import type { TimeSignature } from "../../bridge";
 import { TICKS_PER_QUARTER } from "../../pianoRoll/noteText";
+import type { Checked } from "../toolRequests";
 
-export const PAD_PITCHES = {
-  kick: 36,
-  snare: 38,
-  clap: 39,
-  "low-tom": 45,
-  "mid-tom": 47,
-  "high-tom": 50,
-  "closed-hat": 42,
-  "open-hat": 46,
-} as const;
+export const PAD_WORDS = ["kick", "snare", "clap", "low-tom", "mid-tom", "high-tom", "closed-hat", "open-hat"] as const;
 
-export type PadWord = keyof typeof PAD_PITCHES;
-
-export const padAt = (pitch: number): PadWord | undefined =>
-  (Object.keys(PAD_PITCHES) as PadWord[]).find((pad) => PAD_PITCHES[pad] === pitch);
+export type PadWord = (typeof PAD_WORDS)[number];
 
 export const PATTERN_IDS = ["dembow", "one_drop", "trap_hats", "boom_bap", "four_on_the_floor"] as const;
 export type PatternId = (typeof PATTERN_IDS)[number];
@@ -42,7 +31,7 @@ interface Swing {
 export interface DrumPattern {
   id: PatternId;
   name: string;
-  genre: string;
+  listedAs: string;
   bars: number;
   hits: readonly Hit[];
   swing: Swing | null;
@@ -67,7 +56,7 @@ const EVERY_EIGHTH = [1, 3, 5, 7, 9, 11, 13, 15];
 const FOUR_ON_THE_FLOOR: DrumPattern = {
   id: "four_on_the_floor",
   name: "four on the floor",
-  genre: "house",
+  listedAs: "house",
   bars: 1,
   hits: [
     ...on("kick", UNNAMED_VELOCITY, EVERY_BEAT),
@@ -84,7 +73,7 @@ const FOUR_ON_THE_FLOOR: DrumPattern = {
 const DEMBOW: DrumPattern = {
   id: "dembow",
   name: "dembow",
-  genre: "reggaeton",
+  listedAs: "reggaeton",
   bars: 1,
   hits: [
     ...on("kick", UNNAMED_VELOCITY, EVERY_BEAT),
@@ -101,7 +90,7 @@ const DEMBOW: DrumPattern = {
 const ONE_DROP: DrumPattern = {
   id: "one_drop",
   name: "one drop",
-  genre: "reggae",
+  listedAs: "reggae",
   bars: 1,
   hits: [
     ...on("kick", 127, [9]),
@@ -119,7 +108,7 @@ const ONE_DROP: DrumPattern = {
 const BOOM_BAP: DrumPattern = {
   id: "boom_bap",
   name: "boom bap",
-  genre: "90s hip-hop, 4 bars",
+  listedAs: "90s hip-hop, 4 bars",
   bars: 4,
   hits: [
     { pad: "kick", bar: 1, step: 1, velocity: 110 },
@@ -153,7 +142,7 @@ const BOOM_BAP: DrumPattern = {
 const TRAP_HATS: DrumPattern = {
   id: "trap_hats",
   name: "trap hats",
-  genre: "trap, 8th hats rolling into 16ths and 32nds",
+  listedAs: "trap, 8th hats rolling into 16ths and 32nds",
   bars: 2,
   hits: [
     ...on("kick", UNNAMED_VELOCITY, [1, 7, 13]),
@@ -189,10 +178,16 @@ function timeOf(hit: Hit, swing: Swing | null): number {
   return swing && swing.pads.includes(hit.pad) ? swungInTheBar(straight, swing) : straight;
 }
 
-const lengthOf = (hit: Hit) => (Number.isInteger(hit.step) ? SIXTEENTH : SIXTEENTH / 2);
+function lengthsCutAtTheNextHit(hits: readonly Struck[]): Struck[] {
+  return hits.map((hit) => {
+    const next = hits.find((other) => other.pad === hit.pad && other.tick > hit.tick);
+    return next && next.tick - hit.tick < hit.lengthTicks ? { ...hit, lengthTicks: next.tick - hit.tick } : hit;
+  });
+}
 
 function onePass({ hits, swing }: DrumPattern): Struck[] {
-  return hits.map((hit) => ({ pad: hit.pad, tick: (hit.bar - 1) * BAR + timeOf(hit, swing), lengthTicks: lengthOf(hit), velocity: hit.velocity }));
+  const struck = hits.map((hit) => ({ pad: hit.pad, tick: (hit.bar - 1) * BAR + timeOf(hit, swing), lengthTicks: SIXTEENTH, velocity: hit.velocity }));
+  return lengthsCutAtTheNextHit([...struck].sort((one, other) => one.tick - other.tick));
 }
 
 const fitsTheMeter = ({ numerator, denominator }: TimeSignature) => numerator === 4 && denominator === 4;
@@ -201,14 +196,13 @@ const meterRefusal = (pattern: DrumPattern, { numerator, denominator }: TimeSign
   `${pattern.id} is a pattern of 4/4 bars, and this song is in ${numerator}/${denominator}, where it doesn't fit. ` +
   "Change the time signature to 4/4 first, or write the beat note by note.";
 
-export function patternHits(id: PatternId, bars: number, meter: TimeSignature): { hits: Struck[] } | { refused: string } {
+export function patternHits(id: PatternId, bars: number, meter: TimeSignature): Checked<Struck[]> {
   const pattern = DRUM_PATTERNS[id];
-  if (!fitsTheMeter(meter)) return { refused: meterRefusal(pattern, meter) };
+  if (!fitsTheMeter(meter)) return { refusal: meterRefusal(pattern, meter) };
   const pass = onePass(pattern);
   const passes = Math.ceil(bars / pattern.bars);
   const hits = Array.from({ length: passes }, (_, at) => pass.map((hit) => ({ ...hit, tick: hit.tick + at * pattern.bars * BAR })))
     .flat()
-    .filter((hit) => hit.tick < bars * BAR)
-    .sort((one, other) => one.tick - other.tick);
-  return { hits };
+    .filter((hit) => hit.tick < bars * BAR);
+  return { request: hits };
 }

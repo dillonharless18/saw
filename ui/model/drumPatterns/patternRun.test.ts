@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import type { NoteView, ProjectView } from "../../bridge";
-import { emptyProject, track } from "../../testing/fakeBridge";
+import type { ClipView, NoteView, ProjectView } from "../../bridge";
+import { emptyProject, PADS, track } from "../../testing/fakeBridge";
 import { patternAsked, patternHandStep, patternWrite, type PatternAsked } from "./patternRun";
-import { PAD_PITCHES } from "./patterns";
 
 const BAR = 3840;
 const BARS = 8;
 const SYNTH = 1;
+const padPitch = (name: string) => PADS.find((pad) => pad.name === name)?.pitch ?? -1;
+const KICK = padPitch("kick");
 const DRUMS = 2;
 
 const drumHit = (noteId: number, pitch: number, startTick: number): NoteView => ({ clipId: 2, noteId, trackId: DRUMS, pitch, startTick, durationTicks: 240, velocity: 90, lyric: "" });
@@ -17,8 +18,10 @@ const song: ProjectView = {
   lengthBars: BARS,
   lengthTicks: BARS * BAR,
   tracks: [track(SYNTH, "Synth"), track(DRUMS, "Drums", { sound: "drums" })],
-  notes: [drumHit(1, PAD_PITCHES.kick, BAR + 480), drumHit(2, PAD_PITCHES["high-tom"], BAR + 3600), drumHit(3, PAD_PITCHES.kick, 3 * BAR)],
+  notes: [drumHit(1, KICK, BAR + 480), drumHit(2, padPitch("high tom"), BAR + 3600), drumHit(3, KICK, 3 * BAR)],
 };
+
+const beatLoopedToBar4: ClipView = { id: 2, name: "Beat", startTick: 0, lengthTicks: BAR, endTick: BAR, loopEndTick: 4 * BAR, offsetTicks: 0, kind: "midi", waveform: null, audioReachTick: null };
 
 const asked = (changes: Partial<PatternAsked> = {}): PatternAsked => ({ track: "Drums", startBar: 2, endBar: 2, pattern: "dembow", ...changes });
 
@@ -80,6 +83,14 @@ describe("a pattern written as a proposal", () => {
     expect(patternWrite(song, asked({ startBar: 9, endBar: 9 }))).toHaveProperty("refusal");
   });
 
+  it("is refused where a looped clip repeats, saying which bars to change instead", () => {
+    const looped = { ...song, tracks: [song.tracks[0], { ...song.tracks[1], clips: [beatLoopedToBar4] }] };
+    expect(patternWrite(looped, asked({ startBar: 1, endBar: 4 }))).toEqual({
+      refusal: "INVALID_INPUT: bars 2 to 4 repeat bar 1 of “Beat”: change bar 1 to change every repeat, or unloop it first.",
+    });
+    expect(patternWrite(looped, asked({ startBar: 5, endBar: 6 }))).toHaveProperty("request");
+  });
+
   it("is refused, with words, in a meter it doesn't fit", () => {
     const inSixEight = { ...song, timeSignature: { numerator: 6, denominator: 8 }, ticksPerBar: 2880 };
     expect(patternWrite(inSixEight, asked())).toEqual({
@@ -97,13 +108,20 @@ describe("a pattern written by hand", () => {
     expect(first).toEqual({ type: "deleteNotes", notes: [{ clipId: 2, noteId: 1 }, { clipId: 2, noteId: 3 }] });
     const adds = rest.filter((command) => command.type === "addNote");
     expect(adds).toHaveLength(3 * (4 + 5 + 1 + 4));
-    expect(adds[0]).toEqual({ type: "addNote", trackId: DRUMS, pitch: PAD_PITCHES.kick, startTick: BAR, durationTicks: 240, velocity: 100 });
+    expect(adds[0]).toEqual({ type: "addNote", trackId: DRUMS, pitch: KICK, startTick: BAR, durationTicks: 240, velocity: 100 });
   });
 
   it("deletes nothing when nothing is replaced", () => {
     const step = patternHandStep(song, DRUMS, asked({ startBar: 6, endBar: 6 }));
     if ("refusal" in step) throw new Error(step.refusal);
     expect(step.request.type === "commands" && step.request.commands.some((command) => command.type === "deleteNotes")).toBe(false);
+  });
+
+  it("is refused where a looped clip repeats, in plain words", () => {
+    const looped = { ...song, tracks: [song.tracks[0], { ...song.tracks[1], clips: [beatLoopedToBar4] }] };
+    expect(patternHandStep(looped, DRUMS, asked({ startBar: 1, endBar: 4 }))).toEqual({
+      refusal: "bars 2 to 4 repeat bar 1 of “Beat”: change bar 1 to change every repeat, or unloop it first.",
+    });
   });
 
   it("is refused, with the same words, on a track that isn't a drum kit", () => {

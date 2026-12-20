@@ -4,8 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { ProjectView } from "../bridge";
-import { PAD_PITCHES } from "../model/drumPatterns/patterns";
-import { createFakeBridge, track } from "../testing/fakeBridge";
+import { createFakeBridge, PADS, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { pressKey, project, useFixedRollSize } from "../testing/rollFixture";
 import { createScriptedProvider } from "../testing/scriptedProvider";
@@ -48,7 +47,7 @@ describe("writing a genre's drum pattern by hand", () => {
     expect(bridge.batches).toHaveLength(1);
     const adds = bridge.batches[0].filter((command) => command.type === "addNote");
     expect(adds).toHaveLength(2 * 14);
-    expect(adds[0]).toMatchObject({ trackId: DRUMS, pitch: PAD_PITCHES.kick, startTick: 0 });
+    expect(adds[0]).toMatchObject({ trackId: DRUMS, pitch: PADS[0].pitch, startTick: 0 });
     expect(patternBox()).toBeNull();
   });
 

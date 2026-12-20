@@ -8,8 +8,8 @@ const SIXTEENTH = 240;
 
 const struck = (id: PatternId, bars: number): Struck[] => {
   const written = patternHits(id, bars, FOUR_FOUR);
-  if ("refused" in written) throw new Error(written.refused);
-  return written.hits;
+  if ("refusal" in written) throw new Error(written.refusal);
+  return written.request;
 };
 
 const inTheBar = (tick: number) => tick % BAR;
@@ -105,9 +105,17 @@ describe("trap hats, as Future Music's hip-hop, trap and grime lesson programs t
     expect(heard("trap_hats", "closed-hat", 2, 2)).toEqual(at(100, 1, 3, 5, 7, 9, 11, 13, 13.5, 14, 14.5, 15, 16));
   });
 
-  it("writes 32nds a 32nd long and every other hit a 16th long", () => {
-    const lengths = new Set(struck("trap_hats", 2).map((hit) => hit.lengthTicks));
-    expect(lengths).toEqual(new Set([SIXTEENTH / 2, SIXTEENTH]));
+  it("writes each hit of the roll a 32nd long, so none runs into the next, and every other hit a 16th long", () => {
+    const roll = struck("trap_hats", 2).filter((hit) => barOf(hit.tick) === 2 && hit.pad === "closed-hat" && inTheBar(hit.tick) >= onStep(13));
+    expect(roll.map((hit) => [inTheBar(hit.tick), hit.lengthTicks])).toEqual([
+      [onStep(13), SIXTEENTH / 2],
+      [onStep(13.5), SIXTEENTH / 2],
+      [onStep(14), SIXTEENTH / 2],
+      [onStep(14.5), SIXTEENTH / 2],
+      [onStep(15), SIXTEENTH],
+      [onStep(16), SIXTEENTH],
+    ]);
+    expect(struck("dembow", 1).every((hit) => hit.lengthTicks === SIXTEENTH)).toBe(true);
   });
 });
 
@@ -127,14 +135,14 @@ describe("a pattern over the bars asked for", () => {
 
   it("is refused, with words, in a meter it doesn't fit", () => {
     expect(patternHits("dembow", 4, { numerator: 6, denominator: 8 })).toEqual({
-      refused: "dembow is a pattern of 4/4 bars, and this song is in 6/8, where it doesn't fit. Change the time signature to 4/4 first, or write the beat note by note.",
+      refusal: "dembow is a pattern of 4/4 bars, and this song is in 6/8, where it doesn't fit. Change the time signature to 4/4 first, or write the beat note by note.",
     });
     for (const meter of [
       { numerator: 3, denominator: 4 },
       { numerator: 7, denominator: 8 },
       { numerator: 2, denominator: 2 },
     ]) {
-      for (const id of PATTERN_IDS) expect(patternHits(id, 1, meter)).toHaveProperty("refused");
+      for (const id of PATTERN_IDS) expect(patternHits(id, 1, meter)).toHaveProperty("refusal");
     }
   });
 });

@@ -195,7 +195,6 @@ export function voiceEvents(events: readonly ChordEvent[], choices: Choices, sty
   });
 }
 
-
 function linesOf({ event, steps }: Voiced, meter: Meter): string[] {
   const moving = steps[0].findIndex((pitch, at) => steps.some((step) => step[at] !== pitch));
   const part = Math.floor(event.durationTicks / steps.length);

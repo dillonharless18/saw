@@ -2120,7 +2120,7 @@ export function writeFromNumbersTool(
   };
 }
 
-const PATTERNS_LISTED = PATTERN_IDS.map((id) => `${id} (${DRUM_PATTERNS[id].genre})`).join(", ");
+const PATTERNS_LISTED = PATTERN_IDS.map((id) => `${id} (${DRUM_PATTERNS[id].listedAs})`).join(", ");
 
 export function writePatternTool(
   bridge: Pick<Bridge, "writeNotes">,

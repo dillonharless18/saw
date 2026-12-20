@@ -1,13 +1,12 @@
 import type { AddNote, EditCommand, HandStep, NotesWrite, NoteView, ProjectView, TrackId } from "../../bridge";
-import { oneEditOfNotes, clipsOf } from "../../clipCommands";
+import { clipsOf, oneEditOfNotes } from "../../clipCommands";
+import { repeatsUnderAStart, repeatWords } from "../../pianoRoll/clipLoop";
 import { pitchName } from "../../pianoRoll/noteText";
 import { barRangeAsked, barSpanIn, type Bars, type TrackBars } from "../barRange";
 import { lineOf } from "../noteLines";
-import { invalidInput, isOneOf, type Checked } from "../toolRequests";
+import { inPlainWords, invalidInput, isOneOf, type Checked } from "../toolRequests";
 import { meterOf } from "../voicing/voiceChordsRun";
-import { DRUM_PATTERNS, PAD_PITCHES, padAt, padsOf, patternHits, PATTERN_IDS, type PatternId, type Struck } from "./patterns";
-
-const INVALID = "INVALID_INPUT: ";
+import { DRUM_PATTERNS, PAD_WORDS, padsOf, patternHits, PATTERN_IDS, type PatternId, type Struck } from "./patterns";
 
 export interface PatternAsked extends Bars {
   pattern: PatternId;
@@ -31,40 +30,61 @@ export function patternAsked(input: unknown): Checked<PatternAsked> {
 
 const isKit = (project: ProjectView, span: TrackBars) => project.sounds.some((sound) => sound.id === span.track.sound && sound.kit);
 
+const wordOfPadName = (name: string): string => name.replace(/ /g, "-");
+
+const pitchesOfPads = (project: ProjectView): ReadonlyMap<string, number> => new Map(project.pads.map((pad) => [wordOfPadName(pad.name), pad.pitch]));
+
+const padWordAt = (project: ProjectView, pitch: number): string | undefined => {
+  const pad = project.pads.find((each) => each.pitch === pitch);
+  return pad && wordOfPadName(pad.name);
+};
+
+interface Played extends Struck {
+  pitch: number;
+}
+
 interface Planned {
   span: TrackBars;
-  hits: Struck[];
+  hits: Played[];
   replaced: NoteView[];
   kept: NoteView[];
+}
+
+function pitched(project: ProjectView, hits: readonly Struck[]): Checked<Played[]> {
+  const pitches = pitchesOfPads(project);
+  const missing = hits.find((hit) => !pitches.has(hit.pad));
+  if (missing) return invalidInput(`the kit has no ${missing.pad} pad.`);
+  return { request: hits.map((hit) => ({ ...hit, pitch: pitches.get(hit.pad) ?? 0 })) };
 }
 
 function planned(project: ProjectView, asked: PatternAsked): Checked<Planned> {
   const span = barSpanIn(project, asked);
   if ("refusal" in span) return span;
+  const { track, fromTick, toTick, startBar, endBar } = span.request;
   if (!isKit(project, span.request)) {
-    return invalidInput(`${span.request.track.name} isn't a drum kit, and a pattern is written on a drum kit's pads. Name a drum kit's track, or make one with change_track.`);
+    return invalidInput(`${track.name} isn't a drum kit, and a pattern is written on a drum kit's pads. Name a drum kit's track, or make one with change_track.`);
   }
-  const { fromTick, toTick, startBar, endBar } = span.request;
   const written = patternHits(asked.pattern, endBar - startBar + 1, project.timeSignature);
-  if ("refused" in written) return invalidInput(written.refused);
+  if ("refusal" in written) return invalidInput(written.refusal);
+  const placed = written.request.map((hit) => ({ ...hit, tick: hit.tick + fromTick }));
+  const looped = repeatsUnderAStart(
+    placed.map((hit) => hit.tick),
+    clipsOf(project, track.id),
+  );
+  if (looped) return invalidInput(`${repeatWords(looped, project.ticksPerBar)}.`);
+  const hits = pitched(project, placed);
+  if ("refusal" in hits) return hits;
   const pads = padsOf(asked.pattern);
-  const inTheBars = project.notes.filter((note) => note.trackId === span.request.track.id && note.startTick >= fromTick && note.startTick < toTick);
-  const playsOnAPatternPad = (note: NoteView) => {
-    const pad = padAt(note.pitch);
-    return pad !== undefined && pads.has(pad);
+  const inTheBars = project.notes.filter((note) => note.trackId === track.id && note.startTick >= fromTick && note.startTick < toTick);
+  const onAPatternPad = (note: NoteView) => {
+    const word = padWordAt(project, note.pitch);
+    return isOneOf(PAD_WORDS, word) && pads.has(word);
   };
-  return {
-    request: {
-      span: span.request,
-      hits: written.hits.map((hit) => ({ ...hit, tick: hit.tick + fromTick })),
-      replaced: inTheBars.filter(playsOnAPatternPad),
-      kept: inTheBars.filter((note) => !playsOnAPatternPad(note)),
-    },
-  };
+  return { request: { span: span.request, hits: hits.request, replaced: inTheBars.filter(onAPatternPad), kept: inTheBars.filter((note) => !onAPatternPad(note)) } };
 }
 
 const padsText = (id: PatternId) => {
-  const pads = [...padsOf(id)].sort((one, other) => Object.keys(PAD_PITCHES).indexOf(one) - Object.keys(PAD_PITCHES).indexOf(other));
+  const pads = PAD_WORDS.filter((pad) => padsOf(id).has(pad));
   return `${pads.slice(0, -1).join(", ")} and ${pads.at(-1)}`;
 };
 
@@ -80,7 +100,7 @@ export function patternWrite(project: ProjectView, asked: PatternAsked): Checked
   if ("refusal" in plan) return plan;
   const meter = meterOf(project);
   const { span, hits, kept } = plan.request;
-  const keptLines = kept.map((note) => lineOf(note.startTick, padAt(note.pitch) ?? pitchName(note.pitch), note.durationTicks, note.velocity, meter));
+  const keptLines = kept.map((note) => lineOf(note.startTick, padWordAt(project, note.pitch) ?? pitchName(note.pitch), note.durationTicks, note.velocity, meter));
   const hitLines = hits.map((hit) => lineOf(hit.tick, hit.pad, hit.lengthTicks, hit.velocity, meter));
   return {
     request: {
@@ -97,17 +117,14 @@ export function patternWrite(project: ProjectView, asked: PatternAsked): Checked
   };
 }
 
-const inPlainWords = (refusal: string) => (refusal.startsWith(INVALID) ? refusal.slice(INVALID.length) : refusal);
-
 export function patternHandStep(project: ProjectView, trackId: TrackId, asked: Omit<PatternAsked, "track">): Checked<HandStep> {
   const track = project.tracks.find((each) => each.id === trackId);
   if (!track) return { refusal: "There is no such track." };
   const plan = planned(project, { ...asked, track: track.name });
   if ("refusal" in plan) return { refusal: inPlainWords(plan.refusal) };
   const { hits, replaced } = plan.request;
-  const adds: AddNote[] = hits.map((hit) => ({ type: "addNote", trackId, pitch: PAD_PITCHES[hit.pad], startTick: hit.tick, durationTicks: hit.lengthTicks, velocity: hit.velocity }));
+  const adds: AddNote[] = hits.map((hit) => ({ type: "addNote", trackId, pitch: hit.pitch, startTick: hit.tick, durationTicks: hit.lengthTicks, velocity: hit.velocity }));
   const deletes: EditCommand[] = replaced.length === 0 ? [] : [{ type: "deleteNotes", notes: replaced.map(({ clipId, noteId }) => ({ clipId, noteId })) }];
-  const step = oneEditOfNotes(adds, clipsOf(project, trackId), project.lengthTicks);
-  const commands = step.type === "commands" ? step.commands : [];
+  const { commands } = oneEditOfNotes(adds, clipsOf(project, trackId), project.lengthTicks);
   return { request: { type: "commands", commands: [...deletes, ...commands] } };
 }

@@ -37,7 +37,7 @@ const spanInTheProject = (adds: readonly AddNote[], lengthTicks: Tick): Span => 
   endTick: Math.min(lengthTicks, Math.max(...adds.map(endOf))),
 });
 
-export function oneEditOfNotes(adds: readonly AddNote[], clips: readonly ClipView[], lengthTicks: Tick): HandStep {
+export function oneEditOfNotes(adds: readonly AddNote[], clips: readonly ClipView[], lengthTicks: Tick): Extract<HandStep, { type: "commands" }> {
   const [first] = adds;
   const fills = first === undefined ? [] : fillsFor(first.trackId, spanInTheProject(adds, lengthTicks), clips);
   return { type: "commands", commands: [...fills, ...adds] };

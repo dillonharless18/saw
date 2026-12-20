@@ -1,14 +1,27 @@
 import { describe, expect, it } from "vitest";
 
+import { summaryOf } from "../chat/summariseEarlier";
+import { SUMMARY_SYSTEM } from "../chat/restoredHistory";
 import { claudeAskingAsKept } from "./askingAsKept";
-import { BRAIN_AS_BUILT, type Brain } from "./brain";
+import { BRAIN_AS_BUILT, profileOf, smallJobsProfileOf, type Brain } from "./brain";
 import type { ClaudeProviderOptions } from "./claudeProvider";
 import { TEXT_REPLY } from "./fixtures/claudeStreams";
+import { oneTurnOf } from "./oneTurn";
 import { ModelError, type ModelEvent, type ModelRequest } from "./provider";
+import { STRESS_SYSTEM, stressRequest } from "./wordStress/claude";
 
 const CLAUDES_REQUEST_BEFORE_PROFILES =
   '{"model":"claude-opus-5-5","max_tokens":64000,"fallbacks":"default","thinking":{"type":"adaptive"},"output_config":{"effort":"medium"},' +
   '"cache_control":{"type":"ephemeral","ttl":"1h"},"system":"You read music.","tools":[],"messages":[{"role":"user","content":"what is in bar 1?"}],"stream":true}';
+
+const WORD_STRESS_LOOKUP =
+  '{"model":"claude-opus-5-5","max_tokens":64000,"fallbacks":"default","thinking":{"type":"adaptive"},"output_config":{"effort":"medium"},' +
+  `"system":${JSON.stringify(STRESS_SYSTEM)},"tools":[],"messages":[{"role":"user","content":"Language: English.\\nWords: [\\"glimmerous\\"]"}],"stream":true}`;
+
+const SUMMARY_OF_THE_EARLIER_CHAT =
+  '{"model":"claude-opus-5-5","max_tokens":64000,"fallbacks":"default","thinking":{"type":"adaptive"},"output_config":{"effort":"medium"},' +
+  `"system":${JSON.stringify(SUMMARY_SYSTEM)},"tools":[],` +
+  '"messages":[{"role":"user","content":"<conversation>\\nUser: Write a waltz.\\n</conversation>\\n\\nSummarise this conversation."}],"stream":true}';
 
 const REQUEST: ModelRequest = { system: "You read music.", tools: [], messages: [{ role: "user", text: "what is in bar 1?" }] };
 
@@ -29,7 +42,7 @@ const recordingInto =
 function askingWith(kept: { brain(): Promise<Brain> }) {
   const sent: Sent[] = [];
   const createProvider = claudeAskingAsKept(kept, recordingInto(sent));
-  return { provider: createProvider("sk-test"), sent };
+  return { provider: createProvider("sk-test", profileOf), sent };
 }
 
 const keeping = (brain: Brain) => ({ brain: async () => brain });
@@ -83,5 +96,29 @@ describe("asking with the model and effort kept in Settings", () => {
     await expect(asking).rejects.toThrow(ModelError);
     await expect(asking).rejects.toThrow("SAW could not read which Claude model to ask, in Settings ▸ Claude: disk unreadable");
     expect(sent).toEqual([]);
+  });
+});
+
+describe("asking small one-off jobs, which nothing asks again", () => {
+  function askingSmallJobs() {
+    const sent: Sent[] = [];
+    const provider = claudeAskingAsKept(keeping(BRAIN_AS_BUILT), recordingInto(sent))("sk-test", smallJobsProfileOf);
+    return { provider, sent };
+  }
+
+  it("looks up a word's stress with no prompt cache to write", async () => {
+    const { provider, sent } = askingSmallJobs();
+    await oneTurnOf(provider, stressRequest(["glimmerous"], "en"), () => {});
+
+    expect(sent[0].rawBody).toBe(WORD_STRESS_LOOKUP);
+    expect(sent[0].beta).toBe("server-side-fallback-2026-07-01");
+  });
+
+  it("summarises the earlier chat with no prompt cache to write", async () => {
+    const { provider, sent } = askingSmallJobs();
+    await summaryOf(provider, { before: null, older: [{ from: "user", text: "Write a waltz." }], covers: 1 }, () => {});
+
+    expect(sent[0].rawBody).toBe(SUMMARY_OF_THE_EARLIER_CHAT);
+    expect(sent[0].beta).toBe("server-side-fallback-2026-07-01");
   });
 });

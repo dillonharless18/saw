@@ -1,5 +1,5 @@
 import { messageOf } from "../errors";
-import { profileOf, type Brain } from "./brain";
+import type { Brain, ProfileOf } from "./brain";
 import { createClaudeProvider, type ClaudeProviderOptions } from "./claudeProvider";
 import { ModelError, type ModelProvider } from "./provider";
 import type { ProviderProfile } from "./providerProfile";
@@ -18,14 +18,16 @@ async function brainOrSay(kept: KeptBrain): Promise<Brain> {
   }
 }
 
-export const askingAsKept = (kept: KeptBrain, providerFor: (profile: ProviderProfile) => ModelProvider): ModelProvider => ({
+export type CreateProvider = (apiKey: string, profileFor: ProfileOf) => ModelProvider;
+
+export const askingAsKept = (kept: KeptBrain, profileFor: ProfileOf, providerFor: (profile: ProviderProfile) => ModelProvider): ModelProvider => ({
   async *streamTurn(request, signal) {
     const brain = await brainOrSay(kept);
-    yield* providerFor(profileOf(brain)).streamTurn(request, signal);
+    yield* providerFor(profileFor(brain)).streamTurn(request, signal);
   },
 });
 
 export const claudeAskingAsKept =
-  (kept: KeptBrain, fetch?: ClaudeProviderOptions["fetch"]) =>
-  (apiKey: string): ModelProvider =>
-    askingAsKept(kept, (profile) => createClaudeProvider({ apiKey, profile, fetch }));
+  (kept: KeptBrain, fetch?: ClaudeProviderOptions["fetch"]): CreateProvider =>
+  (apiKey, profileFor) =>
+    askingAsKept(kept, profileFor, (profile) => createClaudeProvider({ apiKey, profile, fetch }));

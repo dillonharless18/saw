@@ -23,9 +23,13 @@ const FALLS_BACK: Record<ClaudeModel, boolean> = {
 
 const WITHOUT_FALLBACKS = { fallbacks: false, betas: [] } as const satisfies Partial<ProviderProfile>;
 
-export const profileOf = ({ model, effort }: Brain): ProviderProfile => ({
+export const profileOf: ProfileOf = ({ model, effort }) => ({
   ...CLAUDE_PROFILE,
   model,
   effort,
   ...(FALLS_BACK[model] ? {} : WITHOUT_FALLBACKS),
 });
+
+export type ProfileOf = (brain: Brain) => ProviderProfile;
+
+export const smallJobsProfileOf: ProfileOf = (brain) => ({ ...profileOf(brain), promptCache: false });

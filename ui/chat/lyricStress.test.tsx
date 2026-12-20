@@ -6,6 +6,7 @@ import App from "../App";
 import type { NoteView, ProjectView } from "../bridge";
 import type { ModelRequest, ToolCall } from "../model/provider";
 import { askClaude } from "../testing/askClaude";
+import { providingWithCacheNoted } from "../testing/cacheNoted";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
@@ -39,10 +40,11 @@ const check: ToolCall = { id: "s1", name: "check_lyric_stress", input: WHOLE_TRA
 
 async function renderApp(scripts: Script[], song: ProjectView = theSkyIsGlimmerous, keptInSaw: Record<string, Record<string, string>> = {}) {
   const provider = createScriptedProvider(...scripts);
+  const { createProvider, cached } = providingWithCacheNoted(provider);
   const bridge = createFakeBridge(song);
   bridge.wordStresses = keptInSaw;
-  await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
-  return { provider, bridge, user: userEvent.setup() };
+  await renderLoaded(<App bridge={bridge} createProvider={createProvider} />);
+  return { provider, cached, bridge, user: userEvent.setup() };
 }
 
 const toolResultOf = (request: ModelRequest) => {
@@ -93,6 +95,15 @@ describe("words the dictionaries don't know", () => {
     expect(bridge.keepWordStressesCalls).toEqual([{ language: "en", stresses: { glimmerousish: "1000" } }]);
     expect(toolResultOf(provider.requests[2])).not.toContain("Unknown words");
     expect((await bridge.getProject()).unsaved).toBe(false);
+  });
+
+  it("are asked with no prompt cache to write, while the chat keeps its own", async () => {
+    const { provider, cached, user } = await renderApp([asks(check), says('{"glimmerousish": "1000"}'), says("All good.")]);
+
+    await askClaude(user, "do my words sit right?", "All good.");
+
+    expect(provider.requests.map(isStressAsk)).toEqual([false, true, false]);
+    expect(cached).toEqual([true, false, true]);
   });
 
   it("are not asked again when Claude answered them for another song", async () => {

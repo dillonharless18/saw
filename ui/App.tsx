@@ -37,8 +37,7 @@ import { clipOnTrack } from "./clipCommands";
 import { EMPTY_CLIPBOARD, forAnotherProject, type Clipboard } from "./clipboard";
 import { NOTHING_ON_SCREEN } from "./editorAsked";
 import { textIsSelectedOnPage } from "./keyPress";
-import { claudeAskingAsKept } from "./model/askingAsKept";
-import type { ModelProvider } from "./model/provider";
+import { claudeAskingAsKept, type CreateProvider } from "./model/askingAsKept";
 import { notesForWords as notesForWordsOf } from "./model/toolRequests";
 import { NOTHING_SPENT, spentAfter, type CallUsage, type Spent } from "./model/usage";
 import { MixView } from "./MixView";
@@ -76,7 +75,7 @@ const NONE_SET_ASIDE: SetAsideView[] = [];
 
 export interface AppProps {
   bridge: Bridge;
-  createProvider?: (apiKey: string) => ModelProvider;
+  createProvider?: CreateProvider;
   pictureDrawing?: PictureDrawing;
 }
 

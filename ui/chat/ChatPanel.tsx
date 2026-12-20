@@ -31,6 +31,8 @@ import { ask, createInbox, userMessageOf, whenStopped, type ChatEvent, type Inbo
 import type { ModelMessage, ModelProvider, Picture, UserMessage } from "../model/provider";
 import { claudeTools, rememberTool, type FromTheApp } from "../model/tools";
 import { oneTurnOf } from "../model/oneTurn";
+import type { CreateProvider } from "../model/askingAsKept";
+import { profileOf, smallJobsProfileOf } from "../model/brain";
 import { claudeStresses, type AskClaude, type KeptStresses } from "../model/wordStress/claude";
 import { thenAskingTheRest } from "../model/wordStress/port";
 import { ExportedCards } from "./ExportedCards";
@@ -138,6 +140,16 @@ function askedNext(unread: readonly UserMessage[], afterStop: readonly Asked[]):
   return afterStop.length > 0 ? askedTogether(afterStop) : null;
 }
 
+interface Asking {
+  chat: ModelProvider;
+  aside: ModelProvider;
+}
+
+const askingWith = (createProvider: CreateProvider, apiKey: string): Asking => ({
+  chat: createProvider(apiKey, profileOf),
+  aside: createProvider(apiKey, smallJobsProfileOf),
+});
+
 export interface ChatHandle {
   save(): Promise<ConversationSaved>;
   stop(): void;
@@ -154,7 +166,7 @@ export interface ChatPanelProps {
   grid: number;
   inView: string | null;
   onView(change: ViewChange): Promise<ViewChanged>;
-  createProvider(apiKey: string): ModelProvider;
+  createProvider: CreateProvider;
   readPicture: ReadPicture;
   scales: readonly ScaleInfo[];
   sounds: readonly SoundView[];
@@ -283,9 +295,9 @@ export function ChatPanel({
     jumpToNewest();
   }
 
-  const provider = useMemo(() => (apiKey ? createProvider(apiKey) : null), [apiKey, createProvider]);
-  const providerNow = useRef(provider);
-  providerNow.current = provider;
+  const asking = useMemo(() => (apiKey ? askingWith(createProvider, apiKey) : null), [apiKey, createProvider]);
+  const askingNow = useRef(asking);
+  askingNow.current = asking;
   const heldThisAnswer = useRef<HeldCards>(NOTHING_HELD);
   const hold = (more: (now: HeldCards) => Partial<HeldCards>) => {
     heldThisAnswer.current = { ...heldThisAnswer.current, ...more(heldThisAnswer.current) };
@@ -316,7 +328,7 @@ export function ChatPanel({
       open: () => openProposal.current?.id ?? null,
     };
     const askClaudeAside: AskClaude = async (request) => {
-      const now = providerNow.current;
+      const now = askingNow.current?.aside;
       return now ? oneTurnOf(now, request, (event) => onEventNow.current(event), inFlight.current?.stopped) : null;
     };
     const keptStresses: KeptStresses = {
@@ -467,7 +479,7 @@ export function ChatPanel({
   function send() {
     const question = sentParts(quoted, draft);
     const sentPictures = pictures;
-    if ((question.length === 0 && sentPictures.length === 0) || !provider) return;
+    if ((question.length === 0 && sentPictures.length === 0) || !asking) return;
     dictation.stop();
     setDraft("");
     setQuoted(NOTHING_QUOTED);
@@ -477,7 +489,7 @@ export function ChatPanel({
     picturesSent.current = [...picturesSent.current, ...sentPictures];
     const running = inFlight.current;
     const asked: Asked = { question, pictures: sentPictures, alreadyShown: false };
-    if (!running) return startReply(asked, provider, false);
+    if (!running) return startReply(asked, asking, false);
     if (running.stopped.aborted) return void running.afterStop.push(asked);
     questionCards.passOver();
     running.inbox.put(userMessageOf({ text: forModel(question), pictures: sentPictures }));
@@ -486,7 +498,7 @@ export function ChatPanel({
   }
 
   function carryOn() {
-    if (provider) startReply({ question: sentParts(NOTHING_QUOTED, CARRY_ON), pictures: NO_PICTURES, alreadyShown: false }, provider, true);
+    if (asking) startReply({ question: sentParts(NOTHING_QUOTED, CARRY_ON), pictures: NO_PICTURES, alreadyShown: false }, asking, true);
   }
 
   async function addFiles(files: readonly File[]) {
@@ -523,14 +535,14 @@ export function ChatPanel({
     inputRef.current?.focus();
   }
 
-  function startReply(asked: Asked, provider: ModelProvider, carriesOn: boolean) {
+  function startReply(asked: Asked, asking: Asking, carriesOn: boolean) {
     setConfirmingClear(false);
     jumpToNewest();
     setPending(NOTHING_YET);
     const stopper = new AbortController();
     const reply: Reply = { stop: () => stopper.abort(), stopped: stopper.signal, inbox: createInbox(), afterStop: [] };
     inFlight.current = reply;
-    void answer(asked, provider, reply, carriesOn);
+    void answer(asked, asking, reply, carriesOn);
   }
   const startLatestReply = useRef(startReply);
   startLatestReply.current = startReply;
@@ -541,7 +553,7 @@ export function ChatPanel({
 
   async function answer(
     { question, pictures, alreadyShown }: Asked,
-    provider: ModelProvider,
+    asking: Asking,
     { stopped: signal, inbox, afterStop }: Reply,
     carriesOn: boolean,
   ) {
@@ -556,8 +568,8 @@ export function ChatPanel({
       await Promise.race([whenLoaded(), whenStopped(signal)]);
       const told = await bridge.chatContext(selectedAsked.current, showing);
       const context = questionContext({ told, grid: gridLabel(grid), inView, lyrics: lyricsCards.cards(), tracksSelected });
-      const setup = setupFor(provider, await rememberingNow());
-      const history = await historyWithTheEarlierConversation(provider, signal);
+      const setup = setupFor(asking.chat, await rememberingNow());
+      const history = await historyWithTheEarlierConversation(asking.aside, signal);
       const result = await ask(setup, history, { text: withContext(context, forModel(question), lensToSend(history, lensOf(lensNow.current))), pictures }, onEvent, signal, inbox);
       modelHistory.current = result.history;
       unread = result.unread;
@@ -572,14 +584,14 @@ export function ChatPanel({
       inFlight.current = null;
       setPending(null);
       const next = askedNext(unread, afterStop);
-      if (next) startLatestReply.current(next, providerNow.current ?? provider, false);
+      if (next) startLatestReply.current(next, askingNow.current ?? asking, false);
     }
   }
 
-  async function historyWithTheEarlierConversation(provider: ModelProvider, signal: AbortSignal): Promise<ModelMessage[]> {
+  async function historyWithTheEarlierConversation(summariser: ModelProvider, signal: AbortSignal): Promise<ModelMessage[]> {
     if (restoredOnce.current) return modelHistory.current;
     const { earlier: saved, summary: kept, onReopen: choice } = earlierNow.current;
-    const restored = await earlierHistory(provider, saved ?? [], kept, choice, signal);
+    const restored = await earlierHistory(summariser, saved ?? [], kept, choice, signal);
     if (restored === null) return modelHistory.current;
     restoredOnce.current = true;
     carryingEarlier.current = restored.length > 0;
@@ -588,7 +600,7 @@ export function ChatPanel({
   }
 
   async function earlierHistory(
-    provider: ModelProvider,
+    summariser: ModelProvider,
     saved: SavedChatEntry[],
     kept: ChatSummary | null,
     choice: ChatOnReopen,
@@ -602,7 +614,7 @@ export function ChatPanel({
     if (plan.now === "ready") return plan.history;
     carryingEarlier.current = true;
     try {
-      const made = await summaryOf(provider, plan, onEvent, signal);
+      const made = await summaryOf(summariser, plan, onEvent, signal);
       keepSummary(made);
       return restoredHistory(saved, made);
     } catch (error) {

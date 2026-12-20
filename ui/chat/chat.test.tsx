@@ -56,7 +56,7 @@ describe("asking about the music", () => {
     expect(await screen.findByText("Two notes, a fifth apart.")).toBeTruthy();
     expect(screen.getByText("what is going on here?")).toBeTruthy();
     expect((await chatBox()).value).toBe("");
-    expect(keysUsed).toEqual(["test-key"]);
+    expect(new Set(keysUsed)).toEqual(new Set(["test-key"]));
   });
 
   it("tells Claude which track is showing with each question: the first, then the one the user moves to", async () => {
@@ -250,7 +250,7 @@ describe("the API key", () => {
     await send(user, "hi");
     expect(await screen.findByText("Hello.")).toBeTruthy();
     expect(bridge.apiKey).toBe("sk-new-key");
-    expect(keysUsed).toEqual(["sk-new-key"]);
+    expect(new Set(keysUsed)).toEqual(new Set(["sk-new-key"]));
   });
 
   it("asks for a key and says why when the Keychain cannot be read", async () => {

@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "../App";
 import type { ProjectView, SavedChatEntry } from "../bridge";
 import { ModelError, type ModelMessage, type ToolCall } from "../model/provider";
+import { NOTHING_SPENT, spentAfter } from "../model/usage";
 import { askClaude } from "../testing/askClaude";
+import { providingWithCacheNoted } from "../testing/cacheNoted";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { shownAsEdited, shownName, untilShownAsEdited } from "../testing/projectTitle";
 import { comesBefore } from "../testing/comesBefore";
@@ -14,6 +16,7 @@ import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
 import { asks, callOn, createScriptedProvider, says, spends, stalls, type Script } from "../testing/scriptedProvider";
 import { RESTORED_LABEL } from "./SpentSummary";
+import { spentSummary } from "./spentWords";
 import { RESTORED_TOKEN_LIMIT, SUMMARY_SYSTEM, tokensAbout, TOO_LONG_TO_READ_WHOLE, WHOLE_TOKEN_LIMIT } from "./restoredHistory";
 import { answerUnsavedPrompt } from "../testing/unsavedPrompt";
 import { proposalBar } from "../testing/proposalBar";
@@ -30,8 +33,9 @@ async function renderApp(scripts: Script[] = [], setUp: (bridge: Fake) => void =
   const bridge = createFakeBridge(open);
   setUp(bridge);
   const provider = createScriptedProvider(...scripts);
-  await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
-  return { bridge, provider, user: userEvent.setup() };
+  const { createProvider, cached } = providingWithCacheNoted(provider);
+  await renderLoaded(<App bridge={bridge} createProvider={createProvider} />);
+  return { bridge, provider, cached, user: userEvent.setup() };
 }
 
 const writeCall: ToolCall = {
@@ -384,6 +388,26 @@ describe("a saved conversation too long for Claude to get back whole", () => {
     await askClaude(user, "and now?", "Again.");
     expect(provider.requests).toHaveLength(3);
     expect(sentText(provider.requests[2].messages[0])).toContain(SUMMARY);
+  });
+
+  it("is made with no prompt cache to write, while the chat keeps its own", async () => {
+    const { provider, cached, user } = await renderApp([says(SUMMARY), says("Carrying on.")], withLongEarlier);
+    await screen.findByText(/^Turn 0\./);
+    await askClaude(user, "what next?", "Carrying on.");
+
+    expect(provider.requests.map(({ system }) => system === SUMMARY_SYSTEM)).toEqual([true, false]);
+    expect(cached).toEqual([false, true]);
+  });
+
+  it("is counted in what the chat cost", async () => {
+    const summarising = callOn({ input: 12_000, output: 700 });
+    const chat = callOn({ input: 40, output: 20 });
+    const { user } = await renderApp([spends([summarising], SUMMARY), spends([chat], "Carrying on.")], withLongEarlier);
+    await screen.findByText(/^Turn 0\./);
+    await askClaude(user, "what next?", "Carrying on.");
+
+    const chatCost = () => screen.queryByRole("group", { name: "What this chat cost" })?.querySelector("summary")?.textContent;
+    await waitFor(() => expect(chatCost()).toBe(spentSummary("This chat", spentAfter(NOTHING_SPENT, [summarising, chat]))));
   });
 
   it("stops while the summary is being made without a failure, and makes it with the next question", async () => {

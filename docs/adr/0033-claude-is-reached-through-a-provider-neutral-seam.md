@@ -24,10 +24,16 @@ changing.
   Anthropic Messages API's own options (betas, fallbacks, the prompt
   cache, effort, thinking, strict tools, streamed tool input) a request
   carries. The Claude adapter's pure `paramsOf(request, profile)` leaves
-  out what the profile does not send. Claude's profile is the only one
-  wired in; a local server that speaks the same API (api-cost spike 02)
-  would be another profile on the same adapter. The file imports no SDK,
-  so a setting can name a model or effort without reaching the adapter.
+  out what the profile does not send. A local server that speaks the
+  same API (api-cost spike 02) would be another profile on the same
+  adapter. The file imports no SDK, so a setting can name a model or
+  effort without reaching the adapter.
+- **Each kind of request picks its profile from the user's brain.** A
+  `CreateProvider` takes the API key and a function from brain to
+  profile. The chat asks with `profileOf`. The one-off side requests,
+  the word-stress lookup and the summary of an earlier conversation, ask
+  with `smallJobsProfileOf`: the same, without the prompt cache, since
+  nothing reads a cache they write and writing it costs more input.
 - **One `streamTurn` call is one model turn.** It yields a
   `MoreReplyText` event (`type: "text"`) as each piece of the reply's
   text arrives, and a `FinishedTurn` event (`type: "turn"`) with the

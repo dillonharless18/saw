@@ -8,7 +8,7 @@ import { isKeyAsked, KEY_REFUSAL, keyOf } from "./keys";
 import type { Pitch } from "./pitches";
 import { appliedDominants, barryHarrisUnder, coltraneChanges, diminishedUnder, gospelTurnaround, negativeHarmony, sixthOf, sixthOfKey, stepDownInto, tritoneSub, type Key, type Rewrite } from "./rewrites";
 import { noteLine } from "../noteLines";
-import { barsAsked, byPitch, capped, chordsHeard, endOf, eventName, keptLines, meterOf, noChordsOn, noVoicingFits, type ChordEvent } from "./voiceChordsRun";
+import { barsAsked, byPitch, capped, chordsHeard, endOf, eventName, keptLines, leadFrom, meterOf, noChordsOn, noVoicingFits, type ChordEvent } from "./voiceChordsRun";
 import { ANY_VOICING, voicingAfter } from "./voiceLead";
 
 export const METHODS = ["tritone_sub", "negative_harmony", "coltrane_changes", "barry_harris_chords", "barry_harris_melody", "applied_dominants", "gospel_turnaround"] as const;
@@ -48,7 +48,7 @@ interface Planned {
   durationTicks: number;
   chord: Chord;
   passing: Chord | null;
-  played: Pitch[] | null;
+  keeps: Pitch[] | null;
 }
 
 interface Change {
@@ -77,7 +77,7 @@ function eachChord(heard: readonly ChordEvent[], rewrite: (chord: Chord) => Rewr
   for (const event of heard) {
     const found = event.chord ? rewrite(event.chord) : { leftAlone: NOT_A_CHORD };
     if ("leftAlone" in found) plan.left.push(leftAlone(event, found.leftAlone));
-    else plan.changes.push({ from: [event], to: [{ startTick: event.startTick, durationTicks: event.durationTicks, chord: found.chord, passing: passing(found.chord), played: null }] });
+    else plan.changes.push({ from: [event], to: [{ startTick: event.startTick, durationTicks: event.durationTicks, chord: found.chord, passing: passing(found.chord), keeps: null }] });
   }
   return plan;
 }
@@ -86,20 +86,21 @@ function coltranePlan(heard: readonly ChordEvent[], meter: Meter): Checked<Plan>
   const cycle = coltraneChanges(heard, meter);
   if ("refused" in cycle) return invalidInput(`${cycle.refused}.`);
   const from = heard.slice(0, cycle.replaced.length);
-  const to = cycle.into.map((each) => ({ ...each, passing: null, played: null }));
+  const to = cycle.into.map((each) => ({ ...each, passing: null, keeps: null }));
   return { request: { changes: [{ from, to }], left: [], arrival: cycle.arrival } };
 }
 
 function leadInPlan(heard: readonly ChordEvent[], meter: Meter): Plan {
   const plan: Plan = { changes: [], left: [], arrival: null };
   for (const leadIn of appliedDominants(heard, meter)) {
-    const before = heard[leadIn.target - 1];
-    if ("leftAlone" in leadIn) plan.left.push(leftAlone(heard[leadIn.target], leadIn.leftAlone));
-    else if (before.chord) {
-      const kept = { startTick: before.startTick, durationTicks: leadIn.splitTick - before.startTick, chord: before.chord, passing: null, played: before.notes.map((note) => note.pitch).sort(byPitch) };
-      const dominant = { startTick: leadIn.splitTick, durationTicks: endOf(before) - leadIn.splitTick, chord: leadIn.dominant, passing: null, played: null };
-      plan.changes.push({ from: [before], to: [kept, dominant] });
+    if ("leftAlone" in leadIn) {
+      plan.left.push(leftAlone(leadIn.target, leadIn.leftAlone));
+      continue;
     }
+    const { before, splitTick } = leadIn;
+    const kept = { startTick: before.startTick, durationTicks: splitTick - before.startTick, chord: leadIn.kept, passing: null, keeps: before.notes.map((note) => note.pitch).sort(byPitch) };
+    const dominant = { startTick: splitTick, durationTicks: endOf(before) - splitTick, chord: leadIn.dominant, passing: null, keeps: null };
+    plan.changes.push({ from: [before], to: [kept, dominant] });
   }
   return plan;
 }
@@ -108,7 +109,7 @@ function turnaroundPlan(heard: readonly ChordEvent[], key: Key): Checked<Plan> {
   const turnaround = gospelTurnaround(heard, key);
   if ("refused" in turnaround) return invalidInput(`${turnaround.refused}.`);
   if ("leftAlone" in turnaround) return { request: { changes: [], left: [leftAlone(turnaround.first, turnaround.leftAlone)], arrival: null } };
-  const to = turnaround.into.map((each) => ({ ...each, passing: null, played: null }));
+  const to = turnaround.into.map((each) => ({ ...each, passing: null, keeps: null }));
   return { request: { changes: [{ from: [...turnaround.replaced], to }], left: [], arrival: turnaround.arrival } };
 }
 
@@ -175,16 +176,14 @@ interface Voiced {
   last: Pitch[] | null;
 }
 
-const VOICES_LED = 4;
-
 function voicingsOf(to: readonly Planned[], before: Pitch[] | null): Pitch[][] | null {
   const voiced: Pitch[][] = [];
   let leading = before;
-  for (const { chord, played } of to) {
-    const pitches = played ?? voicingAfter(leading, { tones: fourTones(chord), bass: chord.bass }, ANY_VOICING)?.pitches;
+  for (const { chord, keeps } of to) {
+    const pitches = keeps ?? voicingAfter(leading, { tones: fourTones(chord), bass: chord.bass }, ANY_VOICING)?.pitches;
     if (!pitches) return null;
     voiced.push(pitches);
-    if (pitches.length === VOICES_LED) leading = pitches;
+    leading = leadFrom(pitches) ?? leading;
   }
   return voiced;
 }

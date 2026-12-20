@@ -66,6 +66,13 @@ export interface ChordEvent {
 }
 
 export const byPitch = (one: Pitch, other: Pitch) => one - other;
+
+const VOICES_LED = 4;
+
+export const ledVoicing = (pitches: Pitch[]): Pitch[] | null => (pitches.length === VOICES_LED ? pitches : null);
+
+export const leadFrom = (pitches: Pitch[]): Pitch[] | null =>
+  ledVoicing(pitches) ?? (pitches.length === VOICES_LED - 1 ? [...pitches, pitches[0] + OCTAVE] : null);
 const distinctClasses = (pitches: readonly Pitch[]) => [...new Set(pitches.map(pitchClassOf))];
 
 const hasThreeClasses = (notes: readonly NoteView[]) => distinctClasses(notes.map((note) => note.pitch)).length >= FEWEST_CHORD_TONES;
@@ -90,7 +97,7 @@ function heardAsChord(notes: NoteView[]): ChordEvent | null {
     velocity: Math.round(notes.reduce((total, note) => total + note.velocity, 0) / notes.length),
     chord,
     tones,
-    played: pitches.length === 4 ? pitches : null,
+    played: ledVoicing(pitches),
     notes,
   };
 }

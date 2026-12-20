@@ -135,7 +135,7 @@ describe("applied dominants", () => {
     const threeBeats = { ...at(0, "C"), durationTicks: 3 * BEAT };
     expect(leadIns([threeBeats, { ...at(0, "F"), startTick: 3 * BEAT }])).toEqual(["1:C7"]);
     const oneBeat = { ...at(0, "C"), durationTicks: BEAT };
-    expect(leadIns([oneBeat, { ...at(0, "F"), startTick: BEAT }])).toEqual([expect.stringMatching(/left alone: .*under two beats/)]);
+    expect(leadIns([oneBeat, { ...at(0, "F"), startTick: BEAT }])).toEqual([expect.stringMatching(/left alone: .*under 2 beats/)]);
   });
 });
 

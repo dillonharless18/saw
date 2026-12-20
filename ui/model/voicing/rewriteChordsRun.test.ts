@@ -113,13 +113,13 @@ describe("rewriting the chords on a track", () => {
     expect(told).toContain("1.3.000 C#5: left alone (not in the C sixth diminished scale)");
   });
 
-  it("leads F in with C7 in the second half of the C bar, keeping the C as played: | C C7 | F |", () => {
+  it("leads F in with C7 in the second half of the C bar, keeping the C's notes: | C C7 | F |", () => {
     const { write } = rewritten(withNotes([...struck("C4 E4 G4", 0), ...struck("F4 A4 C5", BAR)]), asked({ method: "applied_dominants", key: "" }));
 
     expect(write?.summary).toBe("Applied dominants: C → C C7 at 1.1.000");
     expect(write!.notes).toContain("1.1.000 C4 1/2");
     expect(pitchesAt(write!.notes, "1.1.000")).toEqual(["C4", "E4", "G4"]);
-    expect(pitchesAt(write!.notes, "1.3.000").map((name) => name.replace(/\d/, "")).sort()).toEqual(["A#", "C", "E", "G"]);
+    expect(pitchesAt(write!.notes, "1.3.000")).toEqual(["A#3", "E4", "G4", "C5"]);
     expect(pitchesAt(write!.notes, "2.1.000")).toEqual(["F4", "A4", "C5"]);
   });
 

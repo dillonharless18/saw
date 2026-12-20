@@ -9,6 +9,7 @@ const TRITONE = 6;
 const FIFTH = 7;
 const MAJOR_SECOND = 2;
 const MINOR_SEVENTH = 10;
+const MAJOR_SIXTH = 9;
 const HALF_STEP = 1;
 const VOICES_BELOW = 3;
 const LOWEST_PITCH = 0;
@@ -24,7 +25,7 @@ const MINOR_SIXTH = known("m6");
 const DIMINISHED_SEVENTH = known("dim7");
 const DOMINANT_SEVENTH = known("7");
 const MAJOR_SEVENTH = known("maj7");
-const MINOR_SEVENTH_CHORD = known("m7");
+const MINOR_SEVENTH_QUALITY = known("m7");
 
 const chordOn = (root: PitchClass, quality: Quality): Chord => ({ root: pitchClassOf(root), quality, bass: null });
 const has = (chord: Chord, interval: number) => chord.quality.intervals.includes(interval);
@@ -163,32 +164,36 @@ export function coltraneChanges(progression: readonly TimedChord[], meter: Meter
   return { replaced, into: held ? [...cycle, arrival] : cycle, arrival };
 }
 
-export type LeadIn = { target: number; dominant: Chord; splitTick: number } | { target: number; leftAlone: string };
+export type LeadIn<T extends TimedChord> = { target: T; before: T; kept: Chord; dominant: Chord; splitTick: number } | { target: T; leftAlone: string };
 
 const FEWEST_BEATS_TO_SHARE = 2;
 
-const leadInto = (before: TimedChord, next: TimedChord, meter: Meter): { dominant: Chord; splitTick: number } | { leftAlone: string } => {
+const leadInto = (before: TimedChord, next: TimedChord, meter: Meter): { kept: Chord; dominant: Chord; splitTick: number } | { leftAlone: string } => {
   if (!before.chord || !next.chord) return { leftAlone: "SAW can't name it or the chord before it as a chord" };
   if (!has(next.chord, FIFTH)) return { leftAlone: "it has no perfect fifth, so no dominant of its own" };
   const fifth = pitchClassOf(next.chord.root + FIFTH);
   if (before.chord.root === fifth && isDominantSeventh(before.chord)) return { leftAlone: `already led in by its dominant, ${chordName(before.chord)}` };
   const beats = Math.floor(before.durationTicks / meter.ticksPerBeat);
-  if (beats < FEWEST_BEATS_TO_SHARE) return { leftAlone: "the chord before it is under two beats, too short to share" };
-  return { dominant: chordOn(fifth, DOMINANT_SEVENTH), splitTick: before.startTick + Math.floor(beats / 2) * meter.ticksPerBeat };
+  if (beats < FEWEST_BEATS_TO_SHARE) return { leftAlone: `the chord before it is under ${FEWEST_BEATS_TO_SHARE} beats, too short to share` };
+  return { kept: before.chord, dominant: chordOn(fifth, DOMINANT_SEVENTH), splitTick: before.startTick + Math.floor(beats / 2) * meter.ticksPerBeat };
 };
 
-export const appliedDominants = (progression: readonly TimedChord[], meter: Meter): LeadIn[] =>
-  progression.slice(1).map((next, at) => ({ target: at + 1, ...leadInto(progression[at], next, meter) }));
+export function appliedDominants<T extends TimedChord>(progression: readonly T[], meter: Meter): LeadIn<T>[] {
+  return progression.slice(1).map((target, at) => {
+    const before = progression[at];
+    const found = leadInto(before, target, meter);
+    return "leftAlone" in found ? { target, ...found } : { target, before, ...found };
+  });
+}
 
 export type Turnaround<T extends TimedChord> = { replaced: readonly T[]; into: CycleChord[]; arrival: CycleChord } | { refused: string } | { leftAlone: string; first: T };
 
 const TURNAROUND_LENGTH = 4;
-const MAJOR_SIXTH = 9;
 
 const turnaroundIn = (tonic: PitchClass): Chord[] => [
-  chordOn(tonic + MAJOR_THIRD, MINOR_SEVENTH_CHORD),
-  chordOn(tonic + MAJOR_SIXTH, MINOR_SEVENTH_CHORD),
-  chordOn(tonic + MAJOR_SECOND, MINOR_SEVENTH_CHORD),
+  chordOn(tonic + MAJOR_THIRD, MINOR_SEVENTH_QUALITY),
+  chordOn(tonic + MAJOR_SIXTH, MINOR_SEVENTH_QUALITY),
+  chordOn(tonic + MAJOR_SECOND, MINOR_SEVENTH_QUALITY),
   chordOn(tonic + FIFTH, DOMINANT_SEVENTH),
 ];
 
@@ -197,9 +202,10 @@ const sameChord = (one: Chord | null, other: Chord) => one !== null && chordName
 export function gospelTurnaround<T extends TimedChord>(progression: readonly T[], key: Key): Turnaround<T> {
   if (key.minor) return { refused: "the gospel turnaround is iii–vi–ii–V in a major key; name a major key" };
   const tonic = rootName(key.tonic);
-  const at = progression.map((each) => each.chord?.root === key.tonic).lastIndexOf(true);
+  const isTonic = (chord: Chord | null): chord is Chord => chord?.root === key.tonic;
+  const at = progression.map((each) => isTonic(each.chord)).lastIndexOf(true);
   const found = progression.at(at);
-  if (at < 0 || !found?.chord) return { refused: `these bars have no ${tonic} chord for the turnaround to arrive at` };
+  if (at < 0 || !found || !isTonic(found.chord)) return { refused: `these bars have no ${tonic} chord for the turnaround to arrive at` };
   if (at < TURNAROUND_LENGTH) return { refused: `the turnaround needs four chords before the last ${tonic} chord; give more bars` };
   const replaced = progression.slice(at - TURNAROUND_LENGTH, at);
   const chords = turnaroundIn(key.tonic);

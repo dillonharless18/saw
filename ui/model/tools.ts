@@ -2033,8 +2033,9 @@ export function rewriteChordsTool(
               "barry_harris_melody: on the melody's own track, three notes close below each melody note (a note with nothing " +
               "higher sounding over it) from the key's 6th chord or its diminished; unsung notes held under it are taken out. " +
               "applied_dominants: each chord after the first is led in by its own V7 in the second half of the chord before " +
-              "(C F → C C7 F). gospel_turnaround: in a major key, the four chords before the last tonic chord become iii–vi–ii–V " +
-              "(in C: Em7 Am7 Dm7 G7).",
+              "(C F → C C7 F); not before a chord already led in by its V7, one with no perfect 5th, or after one under 2 beats. " +
+              "gospel_turnaround: in a major key, the four chords before the last tonic chord become iii–vi–ii–V (in C: Em7 Am7 " +
+              "Dm7 G7); the tonic and what follows stay.",
           },
           key: {
             type: "string",

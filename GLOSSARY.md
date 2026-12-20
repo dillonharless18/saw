@@ -313,6 +313,10 @@ _Avoid_: drop voicing (drop-2 is one way to reach V-2), density
 A stock phrase pattern of the galant style, as Robert Gjerdingen names them: a melody over a bass, each a short line of scale degrees, such as the Prinner (6 5 4 3 over 4 3 2 1). The Romanesca comes in three kinds, told apart by the bass: the galant kind (1 7 6 3), the Pachelbel kind (1 5 6 3) and the stepwise kind (1 7 6 5). Claude's `find_schemata` finds them on tracks in any key and rhythm, and `insert_schema` proposes one as notes (ADR 80). Offered only under a lens they fit. The code calls it `Schema`; each step of the pattern is a `Stage`.
 _Avoid_: galant pattern, formula
 
+**Drum pattern**:
+A genre's standard beat on a drum kit's eight pads, as a magazine lesson programs it, with its accents and soft hits as velocities and any swing written into the times: dembow, one drop, trap hats, boom bap and four on the floor, each in 4/4 and one to four bars long, repeating over the bars asked for. Written over bars, it replaces the hits on the pads it plays there and leaves the other pads alone. Claude's `write_pattern` proposes one; by hand, B on a drum kit's track opens the Pattern box, which writes it as one step. The code calls it `DrumPattern`; each hit of it is a `Hit`.
+_Avoid_: Groove, preset, loop
+
 **Preference**:
 One short fact about the user's taste that Claude remembers across projects, at most 200 characters, with the day it was added ("Likes swung drums"). Preferences are kept only while **Remember My Preferences** is on in Settings → Claude, which lists them to edit or delete; they live in `preferences.json` in SAW's own folder, never in a project, and with the switch on each message sends them to Claude (ADR 66). Claude proposes one with its `remember` tool (whose field is `fact`) as a **remember card**, a "Remember this?" card in the chat kept only if the user presses Accept. The code calls one a `Preference`.
 _Avoid_: memory, fact (except the tool's field), Preferences (for the Settings window)

@@ -2,9 +2,10 @@ import type { ToolOutcome } from "../model/chat";
 import type { ToolCall } from "../model/provider";
 import { NO_LENS_WORD, type ChatToolName } from "../model/tools";
 import { lensNamed } from "../model/lenses";
-import { everyListedOperation } from "../model/toolRequests";
+import { everyListedOperation, isOneOf } from "../model/toolRequests";
 import { tracksSaid } from "../model/galant/run";
 import { schemaOf } from "../model/galant/schemata";
+import { DRUM_PATTERNS, PATTERN_IDS } from "../model/drumPatterns/patterns";
 
 type ToolInput = Record<string, unknown>;
 
@@ -69,6 +70,7 @@ const timesOver = (input: ToolInput) => (input.times === 1 ? "" : `, ${input.tim
 
 const inVariation = (input: ToolInput) => (typeof input.variation === "string" && input.variation !== "" ? ` (${input.variation})` : "");
 
+const patternNamed = (id: unknown) => (isOneOf(PATTERN_IDS, id) ? `the ${DRUM_PATTERNS[id].name} pattern` : "a drum pattern");
 const schemaNamed = (id: unknown) => (typeof id === "string" ? schemaOf(id)?.name : undefined) ?? "schema";
 
 const withArticle = (word: string) => `${/^[aeiou]/i.test(word) ? "an" : "a"} ${word}`;
@@ -199,6 +201,7 @@ const ACTIVITY: Record<ChatToolName, Describe> = {
   rewrite_chords: (input) => step(REWRITING, `the chords on ${input.track}`),
   chart_in_numbers: (input) => step(READING, `the chords on ${input.track} as numbers`),
   write_from_numbers: (input) => step(WRITING, `chords from numbers on ${input.track}`),
+  write_pattern: (input) => step(WRITING, `${patternNamed(input.pattern)} on ${input.track}`),
   find_schemata: (input) => step(LOOKING, `for galant schemata on ${tracksSaid(String(input.melody_track), String(input.bass_track))}`),
   insert_schema: (input) => step(WRITING, `${withArticle(schemaNamed(input.schema))} on ${tracksSaid(String(input.melody_track), String(input.bass_track))}`),
   check_mix: (input) => step(CHECKING, input.start_bar === 0 ? "the mix" : `the mix, ${barRange(input)}`),

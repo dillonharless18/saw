@@ -73,6 +73,7 @@ export const TOOLS_OFFERED_IN_ORDER: readonly string[] = [
   "rewrite_chords",
   "chart_in_numbers",
   "write_from_numbers",
+  "write_pattern",
   "find_schemata",
   "insert_schema",
   "check_mix",

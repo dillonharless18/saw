@@ -73,6 +73,7 @@ export type KeyAction =
   | { type: "selectVariation"; index: number }
   | { type: "quantise"; stepTicks: number }
   | { type: "swing" }
+  | { type: "drumPattern" }
   | { type: "editLyric" }
   | { type: "fit" }
   | { type: "hear"; side: Hearing }
@@ -256,6 +257,7 @@ const changeLoudness: Rule = (press, state) => {
 
 const NOTE_PLAIN_LETTERS = new Map<string, Rule>([
   ["q", (press, state) => (notesSelected(state) ? takenOnce(press, press.shiftKey ? { type: "swing" } : { type: "quantise", stepTicks: state.grid }) : NEXT_RULE)],
+  ["b", (press, state) => (state.onDrumTrack ? takenOnce(press, { type: "drumPattern" }) : NEXT_RULE)],
   [LYRIC_LETTER, (press, state) => (notesSelected(state) && !state.onDrumTrack ? takenOnce(press, { type: "editLyric" }) : NEXT_RULE)],
 ]);
 

@@ -50,7 +50,9 @@ import type { LaneSetting } from "./automationLane";
 import type { Shown } from "./pianoRoll/frameState";
 import { NO_VIEW_REQUEST, PianoRoll, type DragEffect, type ViewRequest } from "./pianoRoll/PianoRoll";
 import { ProposalBar } from "./pianoRoll/ProposalBar";
+import { usePattern } from "./app/usePattern";
 import { useSwing } from "./app/useSwing";
+import { PatternBox } from "./pianoRoll/PatternBox";
 import { SwingBox } from "./pianoRoll/SwingBox";
 import { viewFromBarLineBefore, type View } from "./pianoRoll/view";
 import { aTakeIsUnderway } from "./PlayControls";
@@ -246,6 +248,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   const notes = useNoteActions({ bridge, project, chosenNotes, selection, grid, latest, playheadNow, clipboard, selectionBeforeStep, handStep, showOrSay, stepOrSay, edit, setDragEffect, setNotice });
   const { copy, editOnRoll, showDragEffect, auditionPad, setVelocities } = notes;
   const swing = useSwing({ selection, grid, edit });
+  const drumPattern = usePattern({ latest, shownTrack, onDrumTrack, playheadNow, stepOrSay, setNotice });
   const { lyricOf, openLyric, lyricDone, editLyric } = useLyricEditing({ project, chosenNotes, inView, latest, selectNotes, requestView, edit });
   const clips = useClipActions({ whole, shownTrack, selectedClip, latest, playheadNow, clipboard, handStep, showOrSay, editOrSay, selectClip, setNotice });
   const { renameClip, dropClip, copyClipToTrack, clipSendTargets, resizeClip, loopClip, drawClip } = clips;
@@ -325,6 +328,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     selectVariation: ({ index }) => pickVariation(null, index),
     quantise: ({ stepTicks }) => edit({ type: "quantiseNotes", notes: selection, stepTicks }),
     swing: () => swing.openSwing(),
+    drumPattern: () => drumPattern.openPattern(),
     editLyric: () => editLyric(),
     fit: () => fit(),
     hear: ({ side }) => hear(side),
@@ -389,6 +393,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   };
 
   const swingBox = swing.shown && <SwingBox grid={grid} percent={swing.percent} onSwing={swing.swing} onClose={swing.closeSwing} />;
+  const patternBox = drumPattern.shown && <PatternBox {...drumPattern.shown} onWrite={drumPattern.write} onClose={drumPattern.closePattern} />;
   const proposalBar = proposalInRoll && proposal && (
     <ProposalBar open={proposal} stillWriting={claudeBusy} onAccept={acceptProposal} onReject={rejectProposal} onHear={hear} onPick={pickVariation} />
   );
@@ -518,6 +523,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
             <div className="roll-column" style={colourOfTheShownTrack(whole?.tracks, shown?.trackId)}>
               {proposalBar}
               {swingBox}
+              {patternBox}
               {shown && whole?.clipsShown && songMap}
               {shown && (
                 <PianoRoll

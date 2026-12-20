@@ -23,6 +23,8 @@ import { LANGUAGES, type StressBatch } from "./wordStress/port";
 import { keptCheck, type KeptStressCheck } from "./stressMarks";
 import { MARK_ACTIONS, markAsked, markDoneTold } from "./stressMarkRun";
 import { chartAsked, fromNumbersAsked, numbersTold, numbersWrite } from "./voicing/nashvilleRun";
+import { DRUM_PATTERNS, PATTERN_IDS } from "./drumPatterns/patterns";
+import { patternAsked, patternWrite } from "./drumPatterns/patternRun";
 import { STYLES as SCHEMA_STYLES } from "./galant/realise";
 import { findAsked, GALANT_SCHEMATA, insertAsked, schemaWritten, schemataFound, type FindAsked } from "./galant/run";
 import { SCHEMA_IDS, SCHEMATA } from "./galant/schemata";
@@ -2118,6 +2120,44 @@ export function writeFromNumbersTool(
   };
 }
 
+const PATTERNS_LISTED = PATTERN_IDS.map((id) => `${id} (${DRUM_PATTERNS[id].genre})`).join(", ");
+
+export function writePatternTool(
+  bridge: Pick<Bridge, "writeNotes">,
+  projectNow: ProjectNow,
+  onProposed: (project: ProjectView) => void,
+  proposals: Proposals = NO_PROPOSALS,
+): Tool {
+  return {
+    spec: {
+      name: "write_pattern",
+      strict: false,
+      description:
+        "Propose a genre's drum pattern on a drum kit's track, 4/4 only, programmed as a magazine lesson does it, accents and " +
+        "swing included: " + PATTERNS_LISTED + ". It repeats from start_bar to end_bar, replacing the pads it plays there; other " +
+        "pads stay. Like write_notes it opens a proposal the user hears and accepts or rejects, joined to any proposal you made " +
+        "while answering this message.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          track: { type: "string", description: "The drum kit's track, named exactly as listed." },
+          start_bar: { type: "integer", description: "The first bar, from 1; 0 with end_bar 0 for the whole song." },
+          end_bar: { type: "integer", description: "The last bar." },
+          pattern: { type: "string", enum: [...PATTERN_IDS], description: "The pattern." },
+        },
+        required: ["track", "start_bar", "end_bar", "pattern"],
+        additionalProperties: false,
+      },
+    },
+    async run(input) {
+      const { write, told } = requested(patternWrite(projectFrom(projectNow), requested(patternAsked(input))));
+      const result = await fromCore(bridge.writeNotes({ ...write, into: joinedProposal(proposals, false) }));
+      onProposed(result.project);
+      return `${result.summary}\n${told}`;
+    },
+  };
+}
+
 export const NO_LENS_WORD = "none";
 
 const lensChoices = LENSES.map(({ id, name }) => `${id} (${name})`).join(", ");
@@ -2261,7 +2301,7 @@ export interface ToolWiring {
 
 export type FromTheApp = Pick<ToolWiring, "pickAudio" | "exportTrack" | "onFindings" | "stressSource" | "onStressChecked" | "projectNow">;
 
-export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user" | "update_checklist" | "look_at_window" | "remember" | "export_track" | "restart_plugin" | "check_lyric_stress" | "check_voice_leading" | "voice_chords" | "suggest_substitutions" | "rewrite_chords" | "check_mix" | "chart_in_numbers" | "write_from_numbers" | "find_schemata" | "insert_schema" | "set_lens" | "mark_word_stress";
+export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user" | "update_checklist" | "look_at_window" | "remember" | "export_track" | "restart_plugin" | "check_lyric_stress" | "check_voice_leading" | "voice_chords" | "suggest_substitutions" | "rewrite_chords" | "check_mix" | "chart_in_numbers" | "write_from_numbers" | "write_pattern" | "find_schemata" | "insert_schema" | "set_lens" | "mark_word_stress";
 
 export function claudeTools({
   bridge,
@@ -2323,6 +2363,7 @@ export function claudeTools({
     rewriteChordsTool(bridge, projectNow, onProposed, proposals),
     chartInNumbersTool(projectNow),
     writeFromNumbersTool(bridge, projectNow, onProposed, proposals),
+    writePatternTool(bridge, projectNow, onProposed, proposals),
     findSchemataTool(reported(GALANT_SCHEMATA, schemataRun)),
     insertSchemaTool(bridge, projectNow, onProposed, proposals),
     checkMixTool(bridge),

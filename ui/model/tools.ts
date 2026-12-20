@@ -2031,11 +2031,14 @@ export function rewriteChordsTool(
               "its V7, keeping a ii (Dm7 G7 Cmaj7 → Dm7 Eb7 Abmaj7 B7 Emaj7 G7 Cmaj7). barry_harris_chords: each major or minor " +
               "chord becomes its 6th chord where it starts and on beats 1 and 3, the diminished 7th a half step below on 2 and 4. " +
               "barry_harris_melody: on the melody's own track, three notes close below each melody note (a note with nothing " +
-              "higher sounding over it) from the key's 6th chord or its diminished; unsung notes held under it are taken out.",
+              "higher sounding over it) from the key's 6th chord or its diminished; unsung notes held under it are taken out. " +
+              "applied_dominants: each chord after the first is led in by its own V7 in the second half of the chord before " +
+              "(C F → C C7 F). gospel_turnaround: in a major key, the four chords before the last tonic chord become iii–vi–ii–V " +
+              "(in C: Em7 Am7 Dm7 G7).",
           },
           key: {
             type: "string",
-            description: 'The key, such as C, Bb or F#m, for negative_harmony and barry_harris_melody; "" for the project\'s key.',
+            description: 'The key, such as C, Bb or F#m, for negative_harmony, gospel_turnaround and barry_harris_melody; "" for the project\'s key.',
           },
         },
         required: ["track", "start_bar", "end_bar", "method", "key"],

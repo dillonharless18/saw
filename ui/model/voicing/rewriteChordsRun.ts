@@ -6,12 +6,12 @@ import { invalidInput, isOneOf, type Checked } from "../toolRequests";
 import { chordName, fourTones, toneClassesOf, type Chord } from "./chords";
 import { isKeyAsked, KEY_REFUSAL, keyOf } from "./keys";
 import type { Pitch } from "./pitches";
-import { barryHarrisUnder, coltraneChanges, diminishedUnder, negativeHarmony, sixthOf, sixthOfKey, stepDownInto, tritoneSub, type Key, type Rewrite } from "./rewrites";
+import { appliedDominants, barryHarrisUnder, coltraneChanges, diminishedUnder, gospelTurnaround, negativeHarmony, sixthOf, sixthOfKey, stepDownInto, tritoneSub, type Key, type Rewrite } from "./rewrites";
 import { noteLine } from "../noteLines";
-import { barsAsked, capped, chordsHeard, endOf, eventName, keptLines, meterOf, noChordsOn, noVoicingFits, type ChordEvent } from "./voiceChordsRun";
+import { barsAsked, byPitch, capped, chordsHeard, endOf, eventName, keptLines, meterOf, noChordsOn, noVoicingFits, type ChordEvent } from "./voiceChordsRun";
 import { ANY_VOICING, voicingAfter } from "./voiceLead";
 
-export const METHODS = ["tritone_sub", "negative_harmony", "coltrane_changes", "barry_harris_chords", "barry_harris_melody"] as const;
+export const METHODS = ["tritone_sub", "negative_harmony", "coltrane_changes", "barry_harris_chords", "barry_harris_melody", "applied_dominants", "gospel_turnaround"] as const;
 export type Method = (typeof METHODS)[number];
 
 const BARRY_HARRIS = "Barry Harris's sixth and diminished";
@@ -21,6 +21,8 @@ const METHOD_NAMES: Readonly<Record<Method, string>> = {
   coltrane_changes: "Coltrane changes",
   barry_harris_chords: BARRY_HARRIS,
   barry_harris_melody: BARRY_HARRIS,
+  applied_dominants: "Applied dominants",
+  gospel_turnaround: "Gospel turnaround (iii–vi–ii–V)",
 };
 
 const FEWEST_BEATS_TO_ALTERNATE = 2;
@@ -88,6 +90,28 @@ function coltranePlan(heard: readonly ChordEvent[], meter: Meter): Checked<Plan>
   return { request: { changes: [{ from, to }], left: [], arrival: cycle.arrival } };
 }
 
+function leadInPlan(heard: readonly ChordEvent[], meter: Meter): Plan {
+  const plan: Plan = { changes: [], left: [], arrival: null };
+  for (const leadIn of appliedDominants(heard, meter)) {
+    const before = heard[leadIn.target - 1];
+    if ("leftAlone" in leadIn) plan.left.push(leftAlone(heard[leadIn.target], leadIn.leftAlone));
+    else if (before.chord) {
+      const kept = { startTick: before.startTick, durationTicks: leadIn.splitTick - before.startTick, chord: before.chord, passing: null, played: before.notes.map((note) => note.pitch).sort(byPitch) };
+      const dominant = { startTick: leadIn.splitTick, durationTicks: endOf(before) - leadIn.splitTick, chord: leadIn.dominant, passing: null, played: null };
+      plan.changes.push({ from: [before], to: [kept, dominant] });
+    }
+  }
+  return plan;
+}
+
+function turnaroundPlan(heard: readonly ChordEvent[], key: Key): Checked<Plan> {
+  const turnaround = gospelTurnaround(heard, key);
+  if ("refused" in turnaround) return invalidInput(`${turnaround.refused}.`);
+  if ("leftAlone" in turnaround) return { request: { changes: [], left: [leftAlone(turnaround.first, turnaround.leftAlone)], arrival: null } };
+  const to = turnaround.into.map((each) => ({ ...each, passing: null, played: null }));
+  return { request: { changes: [{ from: [...turnaround.replaced], to }], left: [], arrival: turnaround.arrival } };
+}
+
 function chordPlan(method: Exclude<Method, "barry_harris_melody">, heard: readonly ChordEvent[], key: Checked<Key>, meter: Meter): Checked<Plan> {
   switch (method) {
     case "tritone_sub":
@@ -98,6 +122,10 @@ function chordPlan(method: Exclude<Method, "barry_harris_melody">, heard: readon
       return { request: eachChord(heard, sixthOf, diminishedUnder) };
     case "coltrane_changes":
       return coltranePlan(heard, meter);
+    case "applied_dominants":
+      return { request: leadInPlan(heard, meter) };
+    case "gospel_turnaround":
+      return "refusal" in key ? key : turnaroundPlan(heard, key.request);
   }
 }
 
@@ -147,12 +175,16 @@ interface Voiced {
   last: Pitch[] | null;
 }
 
+const VOICES_LED = 4;
+
 function voicingsOf(to: readonly Planned[], before: Pitch[] | null): Pitch[][] | null {
   const voiced: Pitch[][] = [];
+  let leading = before;
   for (const { chord, played } of to) {
-    const pitches = played ?? voicingAfter(voiced.at(-1) ?? before, { tones: fourTones(chord), bass: chord.bass }, ANY_VOICING)?.pitches;
+    const pitches = played ?? voicingAfter(leading, { tones: fourTones(chord), bass: chord.bass }, ANY_VOICING)?.pitches;
     if (!pitches) return null;
     voiced.push(pitches);
+    if (pitches.length === VOICES_LED) leading = pitches;
   }
   return voiced;
 }

@@ -113,6 +113,37 @@ describe("rewriting the chords on a track", () => {
     expect(told).toContain("1.3.000 C#5: left alone (not in the C sixth diminished scale)");
   });
 
+  it("leads F in with C7 in the second half of the C bar, keeping the C as played: | C C7 | F |", () => {
+    const { write } = rewritten(withNotes([...struck("C4 E4 G4", 0), ...struck("F4 A4 C5", BAR)]), asked({ method: "applied_dominants", key: "" }));
+
+    expect(write?.summary).toBe("Applied dominants: C → C C7 at 1.1.000");
+    expect(write!.notes).toContain("1.1.000 C4 1/2");
+    expect(pitchesAt(write!.notes, "1.1.000")).toEqual(["C4", "E4", "G4"]);
+    expect(pitchesAt(write!.notes, "1.3.000").map((name) => name.replace(/\d/, "")).sort()).toEqual(["A#", "C", "E", "G"]);
+    expect(pitchesAt(write!.notes, "2.1.000")).toEqual(["F4", "A4", "C5"]);
+  });
+
+  it("leaves a chord already led in by its dominant and says why", () => {
+    const { write, told } = rewritten(withNotes([...struck("G3 B3 D4 F4", 0), ...struck("C4 E4 G4", BAR)]), asked({ method: "applied_dominants", key: "" }));
+
+    expect(write).toBeNull();
+    expect(told).toContain("2.1.000 C: left alone (already led in by its dominant, G7)");
+  });
+
+  it("turns the four chords before the last C into the gospel iii–vi–ii–V, naming the method on the card", () => {
+    const chords = ["C4 E4 G4", "F4 A4 C5", "A3 C4 E4", "D4 F4 A4", "G3 B3 D4", "C4 E4 G4"].flatMap((names, bar) => struck(names, bar * BAR));
+    const { write } = rewritten(withNotes(chords), asked({ method: "gospel_turnaround", endBar: 6 }));
+
+    expect(write?.summary).toBe("Gospel turnaround (iii–vi–ii–V): F Am Dm G → Em7 Am7 Dm7 G7 at 2.1.000, arriving at C at 6.1.000");
+    expect(pitchesAt(write!.notes, "1.1.000")).toEqual(["C4", "E4", "G4"]);
+    expect(pitchesAt(write!.notes, "3.1.000").map((name) => name.replace(/\d/, "")).sort()).toEqual(["A", "C", "E", "G"]);
+    expect(pitchesAt(write!.notes, "6.1.000")).toEqual(["C4", "E4", "G4"]);
+  });
+
+  it("refuses the gospel turnaround in a minor key", () => {
+    expect(rewrittenWrite(withNotes(twoFiveOne), asked({ method: "gospel_turnaround", key: "Am" }))).toEqual({ refusal: expect.stringContaining("major key") });
+  });
+
   it("asks for a key when the project has none", () => {
     expect(rewrittenWrite(withNotes(twoFiveOne), asked({ method: "negative_harmony", key: "" }))).toEqual({
       refusal: expect.stringContaining("the project has no key"),

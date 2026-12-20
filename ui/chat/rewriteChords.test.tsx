@@ -47,6 +47,15 @@ describe("Claude rewriting chords", () => {
     expect(toolResult(provider)).toContain("Dm7: left alone (not a dominant seventh, so it has no tritone substitute)");
   });
 
+  it("leads the second chord in with its own dominant, named on the card", async () => {
+    const cThenF: ProjectView = { ...project, notes: [...struck([60, 64, 67], 0), ...struck([65, 69, 72], BAR)] };
+    const { bridge, user } = await renderApp(cThenF, [asks(rewrite("applied_dominants")), says("A C7 leads into the F now.")]);
+
+    await askClaude(user, "lead into the F", "A C7 leads into the F now.");
+
+    expect(bridge.writeCalls[0]).toMatchObject({ track: "Synth", summary: "Applied dominants: C → C C7 at 1.1.000" });
+  });
+
   it("opens no proposal when nothing would change, and tells Claude why", async () => {
     const { bridge, provider, user } = await renderApp(onlyTheTwo, [asks(rewrite("tritone_sub")), says("There is no dominant to swap.")]);
 

@@ -1,4 +1,4 @@
-import { chordName, chordWithRootIn, qualityOf, rootsFrom, toneClassesOf, type Chord, type Quality } from "./chords";
+import { chordName, chordWithRootIn, qualityOf, rootName, rootsFrom, toneClassesOf, type Chord, type Quality } from "./chords";
 import { pitchClassOf, type Pitch, type PitchClass } from "./pitches";
 
 export type Rewrite = { chord: Chord } | { leftAlone: string };
@@ -24,6 +24,7 @@ const MINOR_SIXTH = known("m6");
 const DIMINISHED_SEVENTH = known("dim7");
 const DOMINANT_SEVENTH = known("7");
 const MAJOR_SEVENTH = known("maj7");
+const MINOR_SEVENTH_CHORD = known("m7");
 
 const chordOn = (root: PitchClass, quality: Quality): Chord => ({ root: pitchClassOf(root), quality, bass: null });
 const has = (chord: Chord, interval: number) => chord.quality.intervals.includes(interval);
@@ -160,4 +161,49 @@ export function coltraneChanges(progression: readonly TimedChord[], meter: Meter
   const startOf = (at: number) => (at === chords.length ? arrival.startTick : first.startTick + Math.floor((at * beats) / chords.length) * meter.ticksPerBeat);
   const cycle = chords.map((chord, at) => ({ startTick: startOf(at), durationTicks: startOf(at + 1) - startOf(at), chord }));
   return { replaced, into: held ? [...cycle, arrival] : cycle, arrival };
+}
+
+export type LeadIn = { target: number; dominant: Chord; splitTick: number } | { target: number; leftAlone: string };
+
+const FEWEST_BEATS_TO_SHARE = 2;
+
+const leadInto = (before: TimedChord, next: TimedChord, meter: Meter): { dominant: Chord; splitTick: number } | { leftAlone: string } => {
+  if (!before.chord || !next.chord) return { leftAlone: "SAW can't name it or the chord before it as a chord" };
+  if (!has(next.chord, FIFTH)) return { leftAlone: "it has no perfect fifth, so no dominant of its own" };
+  const fifth = pitchClassOf(next.chord.root + FIFTH);
+  if (before.chord.root === fifth && isDominantSeventh(before.chord)) return { leftAlone: `already led in by its dominant, ${chordName(before.chord)}` };
+  const beats = Math.floor(before.durationTicks / meter.ticksPerBeat);
+  if (beats < FEWEST_BEATS_TO_SHARE) return { leftAlone: "the chord before it is under two beats, too short to share" };
+  return { dominant: chordOn(fifth, DOMINANT_SEVENTH), splitTick: before.startTick + Math.floor(beats / 2) * meter.ticksPerBeat };
+};
+
+export const appliedDominants = (progression: readonly TimedChord[], meter: Meter): LeadIn[] =>
+  progression.slice(1).map((next, at) => ({ target: at + 1, ...leadInto(progression[at], next, meter) }));
+
+export type Turnaround<T extends TimedChord> = { replaced: readonly T[]; into: CycleChord[]; arrival: CycleChord } | { refused: string } | { leftAlone: string; first: T };
+
+const TURNAROUND_LENGTH = 4;
+const MAJOR_SIXTH = 9;
+
+const turnaroundIn = (tonic: PitchClass): Chord[] => [
+  chordOn(tonic + MAJOR_THIRD, MINOR_SEVENTH_CHORD),
+  chordOn(tonic + MAJOR_SIXTH, MINOR_SEVENTH_CHORD),
+  chordOn(tonic + MAJOR_SECOND, MINOR_SEVENTH_CHORD),
+  chordOn(tonic + FIFTH, DOMINANT_SEVENTH),
+];
+
+const sameChord = (one: Chord | null, other: Chord) => one !== null && chordName(one) === chordName(other);
+
+export function gospelTurnaround<T extends TimedChord>(progression: readonly T[], key: Key): Turnaround<T> {
+  if (key.minor) return { refused: "the gospel turnaround is iii–vi–ii–V in a major key; name a major key" };
+  const tonic = rootName(key.tonic);
+  const at = progression.map((each) => each.chord?.root === key.tonic).lastIndexOf(true);
+  const found = progression.at(at);
+  if (at < 0 || !found?.chord) return { refused: `these bars have no ${tonic} chord for the turnaround to arrive at` };
+  if (at < TURNAROUND_LENGTH) return { refused: `the turnaround needs four chords before the last ${tonic} chord; give more bars` };
+  const replaced = progression.slice(at - TURNAROUND_LENGTH, at);
+  const chords = turnaroundIn(key.tonic);
+  if (replaced.every((each, place) => sameChord(each.chord, chords[place]))) return { leftAlone: "already a iii–vi–ii–V into the last tonic chord", first: replaced[0] };
+  const into = replaced.map((each, place) => ({ startTick: each.startTick, durationTicks: each.durationTicks, chord: chords[place] }));
+  return { replaced, into, arrival: { ...found, chord: found.chord } };
 }

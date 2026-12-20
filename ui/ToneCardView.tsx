@@ -68,6 +68,7 @@ interface LensRowProps {
 
 const LENS_WORDS: Partial<Record<LensAsked["state"], string>> = {
   asking: "Asking Claude for a lens…",
+  off: "Claude didn't suggest a lens.",
   failed: "Claude didn't suggest a lens.",
 };
 
@@ -141,7 +142,7 @@ function DrumHabits({ drums }: { readonly drums: DrumsReading | null }) {
 }
 
 export function ToneCardView({ card, lens, accepting, onAccept, onDismiss }: ToneCardViewProps) {
-  const [rows, setChoices] = useState<ToneChoices>(() => firstChoices(card));
+  const [rows, setRows] = useState<ToneChoices>(() => firstChoices(card));
   const [lensByHand, setLensByHand] = useState<LensChoice | null>(null);
   const lensNow = lensByHand ?? lensFromClaude(lens);
   const choices: ToneChoices = { ...rows, lens: lensNow };
@@ -155,9 +156,9 @@ export function ToneCardView({ card, lens, accepting, onAccept, onDismiss }: Ton
           <li key={name}>{name}</li>
         ))}
       </ul>
-      <ChoiceRow name="Tempo" row={card.tempo} ticked={choices.tempo} onChange={(tempo) => setChoices((now) => ({ ...now, tempo }))} />
-      <ChoiceRow name="Key" row={card.key} ticked={choices.key} onChange={(key) => setChoices((now) => ({ ...now, key }))} />
-      <ChoiceRow name="Swing" row={card.swing} ticked={choices.swing} onChange={(swing) => setChoices((now) => ({ ...now, swing }))} />
+      <ChoiceRow name="Tempo" row={card.tempo} ticked={choices.tempo} onChange={(tempo) => setRows((now) => ({ ...now, tempo }))} />
+      <ChoiceRow name="Key" row={card.key} ticked={choices.key} onChange={(key) => setRows((now) => ({ ...now, key }))} />
+      <ChoiceRow name="Swing" row={card.swing} ticked={choices.swing} onChange={(swing) => setRows((now) => ({ ...now, swing }))} />
       <LensRow asked={lens} lens={lensNow} onChange={setLensByHand} />
       <div className="tone-row">
         <span className="tone-row-name">Drum habits</span>

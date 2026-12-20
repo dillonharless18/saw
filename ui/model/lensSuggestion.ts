@@ -1,4 +1,5 @@
 import type { ToneReading } from "../bridge";
+import { jsonObjectIn } from "./jsonObjectIn";
 import { LENSES } from "./lenses";
 import type { ModelRequest } from "./provider";
 import { measuredLines, measuredSwingLine, type ToneChoices } from "./tone";
@@ -12,12 +13,14 @@ export interface LensSuggestion {
 
 export type LensAsked =
   | { readonly state: "none" }
+  | { readonly state: "off" }
   | { readonly state: "asking" }
   | { readonly state: "failed" }
   | { readonly state: "suggested"; readonly suggestion: LensSuggestion };
 
 export const NO_LENS_ASKED: LensAsked = { state: "none" };
 export const ASKING_FOR_A_LENS: LensAsked = { state: "asking" };
+export const CLAUDE_OFF: LensAsked = { state: "off" };
 const LENS_NOT_SUGGESTED: LensAsked = { state: "failed" };
 
 const OTHERS_AT_MOST = 2;
@@ -42,24 +45,12 @@ export function lensSuggestionRequest(reading: ToneReading): ModelRequest {
   };
 }
 
-function objectIn(text: string): Record<string, unknown> | null {
-  const from = text.indexOf("{");
-  const to = text.lastIndexOf("}");
-  if (from < 0 || to < from) return null;
-  try {
-    const read: unknown = JSON.parse(text.slice(from, to + 1));
-    return read !== null && typeof read === "object" && !Array.isArray(read) ? (read as Record<string, unknown>) : null;
-  } catch {
-    return null;
-  }
-}
-
 const isLensId = (id: unknown): id is string => typeof id === "string" && LENSES.some((lens) => lens.id === id);
 
 const whyOf = (why: unknown): string => (typeof why === "string" ? why.trim().slice(0, WHY_AT_MOST).trim() : "");
 
 export function lensSuggested(text: string): LensSuggestion | null {
-  const read = objectIn(text);
+  const read = jsonObjectIn(text);
   if (read === null || !Array.isArray(read.lenses)) return null;
   const [lens, ...others] = [...new Set(read.lenses.filter(isLensId))];
   if (lens === undefined) return null;
@@ -67,7 +58,7 @@ export function lensSuggested(text: string): LensSuggestion | null {
 }
 
 export async function suggestLens(ask: AskClaude | null, reading: ToneReading): Promise<LensAsked> {
-  if (ask === null) return NO_LENS_ASKED;
+  if (ask === null) return CLAUDE_OFF;
   try {
     const turn = await ask(lensSuggestionRequest(reading));
     const suggestion = turn?.stop === "end" ? lensSuggested(turn.text) : null;

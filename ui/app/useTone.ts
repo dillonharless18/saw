@@ -5,7 +5,7 @@ import type { Bridge, ProjectView, ToneExample, ToneReading } from "../bridge";
 import { messageOf } from "../errors";
 import { cardAsHeld, NO_TONE_KEPT, TONE_BUSY, TONE_CANCELLED, toneAccepted, toneCard, toneShownWords, type ToneCard, type ToneChoices } from "../model/tone";
 import type { ToneOperation } from "../model/tools";
-import { ASKING_FOR_A_LENS, NO_LENS_ASKED, suggestLens, type LensAsked } from "../model/lensSuggestion";
+import { ASKING_FOR_A_LENS, CLAUDE_OFF, NO_LENS_ASKED, suggestLens, type LensAsked } from "../model/lensSuggestion";
 import type { AskClaude } from "../model/wordStress/claude";
 import type { FileWork } from "./useFileWork";
 import type { SetNotice } from "./setNotice";
@@ -45,8 +45,8 @@ export function useTone({ bridge, fileWork, wholeNow, showChangeMadeElsewhere, s
   const askForALens = useCallback(
     (serial: number, reading: ToneReading) => {
       const ask = askerAside();
+      setLensAsked({ serial, asked: ask === null ? CLAUDE_OFF : ASKING_FOR_A_LENS });
       if (ask === null) return;
-      setLensAsked({ serial, asked: ASKING_FOR_A_LENS });
       void suggestLens(ask, reading).then((asked) => setLensAsked((now) => (now.serial === serial ? { serial, asked } : now)));
     },
     [askerAside],

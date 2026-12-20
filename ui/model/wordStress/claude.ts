@@ -1,3 +1,4 @@
+import { jsonObjectIn } from "../jsonObjectIn";
 import type { ModelRequest, ModelTurn } from "../provider";
 import { LANGUAGE_NAMES, stressDigits, stressesOfDigits, UNKNOWN, type Language, type StressAnswer, type StressAnswers, type StressBatch } from "./port";
 
@@ -22,17 +23,7 @@ export const stressRequest = (words: readonly string[], language: Language): Mod
   tools: [],
 });
 
-function objectIn(text: string): Record<string, unknown> {
-  const from = text.indexOf("{");
-  const to = text.lastIndexOf("}");
-  if (from < 0 || to < from) return {};
-  try {
-    const read: unknown = JSON.parse(text.slice(from, to + 1));
-    return read !== null && typeof read === "object" && !Array.isArray(read) ? (read as Record<string, unknown>) : {};
-  } catch {
-    return {};
-  }
-}
+const objectIn = (text: string): Record<string, unknown> => jsonObjectIn(text) ?? {};
 
 const answersFrom = (digitsByWord: Record<string, unknown>, words: readonly string[]): Map<string, StressAnswer> =>
   new Map(words.map((word) => [word, Object.hasOwn(digitsByWord, word) ? stressesOfDigits(CLAUDE, digitsByWord[word]) : UNKNOWN]));

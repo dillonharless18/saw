@@ -278,7 +278,7 @@ describe("Claude's lens suggestion on The tone", () => {
     expect(bridge.acceptToneCalls[0]).toMatchObject({ lensChanged: true, lens: "latin" });
   });
 
-  it("with Claude off, the row is the plain picker and nothing is asked", async () => {
+  it("with Claude off, the row is the plain picker, says Claude didn't suggest one, and nothing is asked", async () => {
     const { aside, setTheTone } = await renderApp(project, SUGGESTED, null);
 
     await setTheTone();
@@ -286,7 +286,7 @@ describe("Claude's lens suggestion on The tone", () => {
     expect(inTheCard().getByRole("combobox", { name: "Lens" })).toBeTruthy();
     expect(lensChoices()).toBeNull();
     expect(inTheCard().queryByRole("button", { name: "See all" })).toBeNull();
-    expect(inTheCard().queryByText(/Claude/)).toBeNull();
+    expect(inTheCard().getByText("Claude didn't suggest a lens.")).toBeTruthy();
     expect(lensTicked()).toBe(false);
     expect(aside.requests).toEqual([]);
   });

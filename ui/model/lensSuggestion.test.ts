@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { turn } from "../testing/scriptedProvider";
 import { aReading, drumsAt } from "../testing/toneFixture";
 import { LENSES } from "./lenses";
-import { LENS_SYSTEM, lensFromClaude, lensSuggested, lensSuggestionRequest, suggestLens, ASKING_FOR_A_LENS, NO_LENS_ASKED } from "./lensSuggestion";
+import { CLAUDE_OFF, LENS_SYSTEM, lensFromClaude, lensSuggested, lensSuggestionRequest, suggestLens, ASKING_FOR_A_LENS, NO_LENS_ASKED } from "./lensSuggestion";
 import type { ModelRequest } from "./provider";
 import type { AskClaude } from "./wordStress/claude";
 
@@ -106,7 +106,7 @@ describe("reading Claude's lens suggestion", () => {
 
 describe("asking Claude for a lens", () => {
   it("asks nothing with Claude off", async () => {
-    expect(await suggestLens(null, reading)).toEqual(NO_LENS_ASKED);
+    expect(await suggestLens(null, reading)).toEqual(CLAUDE_OFF);
   });
 
   it("asks once and gives Claude's suggestion", async () => {
@@ -134,6 +134,6 @@ describe("the lens the row starts on", () => {
   });
 
   it("is the project's lens kept, unticked, without a suggestion", () => {
-    for (const asked of [NO_LENS_ASKED, ASKING_FOR_A_LENS, { state: "failed" } as const]) expect(lensFromClaude(asked)).toEqual({ ticked: false, id: null });
+    for (const asked of [NO_LENS_ASKED, CLAUDE_OFF, ASKING_FOR_A_LENS, { state: "failed" } as const]) expect(lensFromClaude(asked)).toEqual({ ticked: false, id: null });
   });
 });

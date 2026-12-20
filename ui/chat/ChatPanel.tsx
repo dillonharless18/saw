@@ -277,7 +277,6 @@ export function ChatPanel({
   const inFlight = useRef<Reply | null>(null);
   const replySoFar = useRef<Pending>(NOTHING_YET);
   const stop = () => inFlight.current?.stop();
-  const askerAside = () => (askingNow.current === null ? null : askClaudeAside);
   useImperativeHandle(ref, (): ChatHandle => ({ askerAside, save, stop, stopDictation: dictation.stop, toggleDictation: dictation.toggle }), []);
   useEffect(function stopTheReplyWhenThePanelGoes() {
     return () => inFlight.current?.stop();
@@ -311,6 +310,11 @@ export function ChatPanel({
     const now = askingNow.current?.aside;
     return now ? oneTurnOf(now, request, (event) => onEventNow.current(event), inFlight.current?.stopped) : null;
   }, [onEventNow]);
+  const askOutsideAnyReply: AskClaude = useCallback(async (request) => {
+    const now = askingNow.current?.aside;
+    return now ? oneTurnOf(now, request, (event) => onEventNow.current(event)) : null;
+  }, [onEventNow]);
+  const askerAside = (): AskClaude | null => (askingNow.current === null ? null : askOutsideAnyReply);
   const latestFromTheApp = useLatest(fromTheApp);
   const openProposal = useLatest(proposal);
   const lyricsCards = useLyricsCards(lyrics, changeLyrics, bridge);

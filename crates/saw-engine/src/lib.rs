@@ -599,9 +599,12 @@ impl Sequence {
     }
 }
 
+fn place_among(tracks: &[TrackMix], track: u32) -> Option<usize> {
+    tracks.iter().position(|mix| mix.track == track)
+}
+
 fn slot_among(tracks: &[TrackMix], track: u32) -> Option<usize> {
-    let place = tracks.iter().position(|mix| mix.track == track)?;
-    Some(place.min(LAST_SLOT))
+    place_among(tracks, track).map(|place| place.min(LAST_SLOT))
 }
 
 fn stand_in_chains_wanted(on_buses: &[(u32, u32)], latent_buses: &HashSet<u32>, with_effects: &HashSet<u32>) -> HashSet<u32> {
@@ -619,7 +622,7 @@ fn headed_to(to: Destination, heard: Stereo, mixed: Stereo, bus_inputs: &mut [St
 }
 
 fn slot_of_the_track(sequence: &Sequence, track: u32) -> Option<usize> {
-    sequence.tracks.iter().position(|mix| mix.track == track).filter(|place| *place < LEVEL_SLOTS)
+    place_among(&sequence.tracks, track).filter(|place| *place < LEVEL_SLOTS)
 }
 
 fn rerouted_after_a_load<'a>(sequence: &'a Sequence, strips: &'a ChannelStrips) -> impl Fn(Route, u32) -> Route + Copy + 'a {
@@ -2381,8 +2384,7 @@ fn carried<T: Copy>(
 }
 
 fn what_it_had<T: Copy>(old: &Sequence, was: &[T; LEVEL_SLOTS], track: u32) -> Option<T> {
-    let old_slot = old.tracks.iter().position(|mix| mix.track == track)?;
-    (old_slot < LEVEL_SLOTS).then(|| was[old_slot])
+    place_among(&old.tracks, track).filter(|place| *place < LEVEL_SLOTS).map(|slot| was[slot])
 }
 
 #[cfg(test)]

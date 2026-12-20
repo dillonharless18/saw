@@ -7,7 +7,7 @@ import type { ProjectView, SavedChatEntry } from "../bridge";
 import { ModelError, type ModelMessage, type ToolCall } from "../model/provider";
 import { NOTHING_SPENT, spentAfter } from "../model/usage";
 import { askClaude } from "../testing/askClaude";
-import { BRAIN_UNCACHED, CHAT_AS_BUILT, HELPER_UNCACHED, providingWithProfilesNoted } from "../testing/profilesNoted";
+import { BRAIN_UNCACHED, CHAT_AS_BUILT, HAIKU_AT_LOW_UNCACHED, providingWithProfilesNoted } from "../testing/profilesNoted";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { shownAsEdited, shownName, untilShownAsEdited } from "../testing/projectTitle";
 import { comesBefore } from "../testing/comesBefore";
@@ -391,7 +391,7 @@ describe("a saved conversation too long for Claude to get back whole", () => {
   });
 
   it.each([
-    ["Haiku 5.5 at effort low", true, HELPER_UNCACHED],
+    ["Haiku 5.5 at effort low", true, HAIKU_AT_LOW_UNCACHED],
     ["the brain's own model and effort", false, BRAIN_UNCACHED],
   ])("is made by %s with no prompt cache to write, while the chat keeps its own", async (_, smallJobsCheaper, summarising) => {
     const { provider, profiles, user } = await renderApp([says(SUMMARY), says("Carrying on.")], (bridge) => {

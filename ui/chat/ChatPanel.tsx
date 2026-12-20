@@ -31,8 +31,7 @@ import { ask, createInbox, userMessageOf, whenStopped, type ChatEvent, type Inbo
 import type { ModelMessage, ModelProvider, Picture, UserMessage } from "../model/provider";
 import { claudeTools, rememberTool, type FromTheApp } from "../model/tools";
 import { oneTurnOf } from "../model/oneTurn";
-import type { CreateProvider } from "../model/askingAsKept";
-import { helperProfileOf, profileOf } from "../model/brain";
+import { chatProfile, smallJobsProfile, type CreateProvider } from "../model/askingAsKept";
 import { claudeStresses, type AskClaude, type KeptStresses } from "../model/wordStress/claude";
 import { thenAskingTheRest } from "../model/wordStress/port";
 import { ExportedCards } from "./ExportedCards";
@@ -146,8 +145,8 @@ interface Asking {
 }
 
 const askingWith = (createProvider: CreateProvider, apiKey: string): Asking => ({
-  chat: createProvider(apiKey, profileOf),
-  aside: createProvider(apiKey, helperProfileOf),
+  chat: createProvider(apiKey, chatProfile),
+  aside: createProvider(apiKey, smallJobsProfile),
 });
 
 export interface ChatHandle {

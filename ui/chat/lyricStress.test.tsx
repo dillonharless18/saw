@@ -6,7 +6,7 @@ import App from "../App";
 import type { NoteView, ProjectView } from "../bridge";
 import type { ModelRequest, ToolCall } from "../model/provider";
 import { askClaude } from "../testing/askClaude";
-import { BRAIN_UNCACHED, CHAT_AS_BUILT, HELPER_UNCACHED, providingWithProfilesNoted } from "../testing/profilesNoted";
+import { BRAIN_UNCACHED, CHAT_AS_BUILT, HAIKU_AT_LOW_UNCACHED, providingWithProfilesNoted } from "../testing/profilesNoted";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
@@ -99,7 +99,7 @@ describe("words the dictionaries don't know", () => {
   });
 
   it.each([
-    ["Haiku 5.5 at effort low", true, HELPER_UNCACHED],
+    ["Haiku 5.5 at effort low", true, HAIKU_AT_LOW_UNCACHED],
     ["the brain's own model and effort", false, BRAIN_UNCACHED],
   ])("are asked of %s with no prompt cache to write, while the chat keeps its own", async (_, smallJobsCheaper, lookUp) => {
     const { provider, profiles, user } = await renderApp([asks(check), says('{"glimmerousish": "1000"}'), says("All good.")], theSkyIsGlimmerous, {}, smallJobsCheaper);

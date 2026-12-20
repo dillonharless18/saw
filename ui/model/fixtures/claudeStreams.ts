@@ -129,9 +129,9 @@ export const TOOL_CALL = sse([
   ...messageEnd("tool_use", TOOL_CALL_FINISHED_USAGE),
 ]);
 
-/** Declines before writing anything. */
 export const HAIKU_REPLY = sse([messageStart("claude-haiku-5-5"), ...textBlock(0, "Done."), ...messageEnd("end_turn")]);
 
+/** Declines before writing anything. */
 export const REFUSAL = sse([messageStart("claude-opus-5-5"), ...messageEnd("refusal")]);
 
 /** Starts answering, declines, and a fallback model answers instead. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { BRAIN_AS_BUILT, HELPER, helperBrainOf, helperProfileOf, profileOf, type Brain } from "./brain";
+import { BRAIN_AS_BUILT, profileOf, SMALL_JOBS_BRAIN, smallJobsBrainOf, smallJobsProfileOf, type Brain } from "./brain";
 import { CLAUDE_HAIKU_5_5, CLAUDE_SONNET_5_5 } from "./claudeModels";
 import { CLAUDE_PROFILE } from "./providerProfile";
 
@@ -29,8 +29,8 @@ describe("the profile small jobs ask with", () => {
   const SONNET_AT_HIGH = brain({ model: CLAUDE_SONNET_5_5, effort: "high" });
 
   it("is Haiku 5.5 at effort low, with no cache mark and no fallbacks, for a Claude brain with the switch on", () => {
-    expect(HELPER).toEqual({ provider: "anthropic", model: CLAUDE_HAIKU_5_5, effort: "low" });
-    expect(helperProfileOf(SONNET_AT_HIGH, true)).toEqual({
+    expect(SMALL_JOBS_BRAIN).toEqual({ provider: "anthropic", model: CLAUDE_HAIKU_5_5, effort: "low" });
+    expect(smallJobsProfileOf(SONNET_AT_HIGH, true)).toEqual({
       ...CLAUDE_PROFILE,
       model: CLAUDE_HAIKU_5_5,
       effort: "low",
@@ -41,11 +41,11 @@ describe("the profile small jobs ask with", () => {
   });
 
   it("is the brain's own model and effort, with no cache mark, with the switch off", () => {
-    expect(helperProfileOf(SONNET_AT_HIGH, false)).toEqual({ ...profileOf(SONNET_AT_HIGH), promptCache: false });
+    expect(smallJobsProfileOf(SONNET_AT_HIGH, false)).toEqual({ ...profileOf(SONNET_AT_HIGH), promptCache: false });
   });
 
   it.each([true, false])("never moves a brain that is not Claude's to Claude, with the switch %s", (cheaper) => {
     const local = { provider: "ollama", model: "qwen3:8b", effort: "low" } as const;
-    expect(helperBrainOf(local, cheaper)).toBe(local);
+    expect(smallJobsBrainOf(local, cheaper)).toBe(local);
   });
 });

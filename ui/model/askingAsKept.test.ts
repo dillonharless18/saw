@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { summaryOf } from "../chat/summariseEarlier";
 import { SUMMARY_SYSTEM } from "../chat/restoredHistory";
-import { claudeAskingAsKept, type KeptBrain } from "./askingAsKept";
-import { BRAIN_AS_BUILT, helperProfileOf, profileOf, type Brain } from "./brain";
+import { chatProfile, claudeAskingAsKept, smallJobsProfile, type KeptAsking } from "./askingAsKept";
+import { BRAIN_AS_BUILT, type Brain } from "./brain";
 import type { ClaudeProviderOptions } from "./claudeProvider";
 import { HAIKU_REPLY, TEXT_REPLY } from "./fixtures/claudeStreams";
 import { oneTurnOf } from "./oneTurn";
@@ -41,17 +41,18 @@ const recordingInto =
     return new Response(reply, { status: 200, headers: { "content-type": "text/event-stream" } });
   };
 
-function askingWith(kept: KeptBrain) {
+function askingWith(kept: KeptAsking) {
   const sent: Sent[] = [];
   const createProvider = claudeAskingAsKept(kept, recordingInto(sent));
-  return { provider: createProvider("sk-test", profileOf), sent };
+  return { provider: createProvider("sk-test", chatProfile), sent };
 }
 
-const keeping = (brain: Brain, smallJobsCheaper = true): KeptBrain => ({ brain: async () => brain, smallJobsCheaper: async () => smallJobsCheaper });
+const keeping = (brain: Brain, smallJobsCheaper = true): KeptAsking => ({ brain: async () => brain, smallJobsCheaper: async () => smallJobsCheaper });
 
 async function ask(events: AsyncIterable<ModelEvent>) {
   for await (const _ of events);
 }
+
 describe("asking with the model and effort kept in Settings", () => {
   it("sends today's request byte for byte with nothing chosen", async () => {
     const { provider, sent } = askingWith(keeping(BRAIN_AS_BUILT));
@@ -98,12 +99,19 @@ describe("asking with the model and effort kept in Settings", () => {
     await expect(asking).rejects.toThrow("SAW could not read which Claude model to ask, in Settings ▸ Claude: disk unreadable");
     expect(sent).toEqual([]);
   });
+
+  it("asks the chat's own question even when the small jobs' switch cannot be read", async () => {
+    const { provider, sent } = askingWith({ brain: async () => BRAIN_AS_BUILT, smallJobsCheaper: () => Promise.reject(new Error("disk unreadable")) });
+    await ask(provider.streamTurn(REQUEST));
+
+    expect(sent[0].rawBody).toBe(CLAUDES_REQUEST_BEFORE_PROFILES);
+  });
 });
 
 describe("asking small one-off jobs, which nothing asks again", () => {
-  function askingSmallJobs(kept: KeptBrain, reply = TEXT_REPLY) {
+  function askingSmallJobs(kept: KeptAsking, reply = TEXT_REPLY) {
     const sent: Sent[] = [];
-    const provider = claudeAskingAsKept(kept, recordingInto(sent, reply))("sk-test", helperProfileOf);
+    const provider = claudeAskingAsKept(kept, recordingInto(sent, reply))("sk-test", smallJobsProfile);
     return { provider, sent };
   }
 
@@ -152,8 +160,10 @@ describe("asking small one-off jobs, which nothing asks again", () => {
   });
 
   it("counts a helper's call at Haiku 5.5's prices", async () => {
-    const { provider } = askingSmallJobs(keeping(BRAIN_AS_BUILT), HAIKU_REPLY);
+    const { provider, sent } = askingSmallJobs(keeping(BRAIN_AS_BUILT), HAIKU_REPLY);
     const turn = await lookUpStress(provider);
+
+    expect(sent[0].body.model).toBe("claude-haiku-5-5");
 
     const [call, ...others] = turn?.usage ?? [];
     expect(others).toEqual([]);

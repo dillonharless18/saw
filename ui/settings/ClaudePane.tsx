@@ -9,17 +9,19 @@ import { PreferencesList, type PreferencesBridge } from "./PreferencesList";
 import { SwitchRow, SwitchRowView } from "./SwitchRow";
 import { useKeptSwitch, type KeptSwitch } from "./useKeptSwitch";
 
-export type ClaudeBridge = PreferencesBridge & BrainBridge & ChatOnReopenBridge & Pick<
-    Bridge,
-    "undoingClaudesMixChanges" | "setUndoingClaudesMixChanges" | "rememberingPreferences" | "setRememberingPreferences" | "smallJobsCheaper" | "setSmallJobsCheaper"
-  >;
+type ClaudeSwitches = "undoingClaudesMixChanges" | "setUndoingClaudesMixChanges" | "rememberingPreferences" | "setRememberingPreferences" | "smallJobsCheaper" | "setSmallJobsCheaper";
+
+export type ClaudeBridge = PreferencesBridge & BrainBridge & ChatOnReopenBridge & Pick<Bridge, ClaudeSwitches>;
 
 export function ClaudePane({ bridge, spent }: { bridge: ClaudeBridge; spent: Spent }) {
   const mixUndo = useMemo<KeptSwitch>(
     () => ({ read: () => bridge.undoingClaudesMixChanges(), write: (on) => bridge.setUndoingClaudesMixChanges(on) }),
     [bridge],
   );
-  const smallJobs = useMemo<KeptSwitch>(() => ({ read: () => bridge.smallJobsCheaper(), write: (on) => bridge.setSmallJobsCheaper(on) }), [bridge]);
+  const smallJobs = useMemo<KeptSwitch>(
+    () => ({ read: () => bridge.smallJobsCheaper(), write: (on) => bridge.setSmallJobsCheaper(on) }),
+    [bridge],
+  );
   const costHeading = useId();
   const remembering = useKeptSwitch(
     useMemo<KeptSwitch>(() => ({ read: () => bridge.rememberingPreferences(), write: (on) => bridge.setRememberingPreferences(on) }), [bridge]),

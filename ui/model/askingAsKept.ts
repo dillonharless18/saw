@@ -1,10 +1,10 @@
 import { messageOf } from "../errors";
-import type { Brain, ProfileOf } from "./brain";
+import { profileOf, smallJobsProfileOf, type Brain } from "./brain";
 import { createClaudeProvider, type ClaudeProviderOptions } from "./claudeProvider";
 import { ModelError, type ModelProvider } from "./provider";
 import type { ProviderProfile } from "./providerProfile";
 
-export interface KeptBrain {
+export interface KeptAsking {
   brain(): Promise<Brain>;
   smallJobsCheaper(): Promise<boolean>;
 }
@@ -21,17 +21,24 @@ async function readOrSay<T>(read: () => Promise<T>, notRead: string): Promise<T>
   }
 }
 
-export type CreateProvider = (apiKey: string, profileFor: ProfileOf) => ModelProvider;
+export type ReadProfile = (kept: KeptAsking) => Promise<ProviderProfile>;
 
-export const askingAsKept = (kept: KeptBrain, profileFor: ProfileOf, providerFor: (profile: ProviderProfile) => ModelProvider): ModelProvider => ({
+const brainKept = (kept: KeptAsking) => readOrSay(() => kept.brain(), BRAIN_NOT_READ);
+
+export const chatProfile: ReadProfile = async (kept) => profileOf(await brainKept(kept));
+
+export const smallJobsProfile: ReadProfile = async (kept) =>
+  smallJobsProfileOf(await brainKept(kept), await readOrSay(() => kept.smallJobsCheaper(), SWITCH_NOT_READ));
+
+export type CreateProvider = (apiKey: string, readProfile: ReadProfile) => ModelProvider;
+
+export const askingAsKept = (kept: KeptAsking, readProfile: ReadProfile, providerFor: (profile: ProviderProfile) => ModelProvider): ModelProvider => ({
   async *streamTurn(request, signal) {
-    const brain = await readOrSay(() => kept.brain(), BRAIN_NOT_READ);
-    const smallJobsCheaper = await readOrSay(() => kept.smallJobsCheaper(), SWITCH_NOT_READ);
-    yield* providerFor(profileFor(brain, smallJobsCheaper)).streamTurn(request, signal);
+    yield* providerFor(await readProfile(kept)).streamTurn(request, signal);
   },
 });
 
 export const claudeAskingAsKept =
-  (kept: KeptBrain, fetch?: ClaudeProviderOptions["fetch"]): CreateProvider =>
-  (apiKey, profileFor) =>
-    askingAsKept(kept, profileFor, (profile) => createClaudeProvider({ apiKey, profile, fetch }));
+  (kept: KeptAsking, fetch?: ClaudeProviderOptions["fetch"]): CreateProvider =>
+  (apiKey, readProfile) =>
+    askingAsKept(kept, readProfile, (profile) => createClaudeProvider({ apiKey, profile, fetch }));

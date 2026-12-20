@@ -107,11 +107,11 @@ impl Part {
         self.bars_taken.iter().any(|&(start, end)| (start..end).contains(&tick))
     }
 
-    fn stretches_of_the_bars_taken(&self) -> impl Iterator<Item = Range<u64>> + '_ {
+    fn spans_of_the_bars_taken(&self) -> impl Iterator<Item = Range<u64>> + '_ {
         self.bars_taken.iter().map(|&(start_tick, end_tick)| start_tick..end_tick)
     }
 
-    fn stretch_of_the_notes_brought_back(&self) -> Option<Range<u64>> {
+    fn span_of_the_notes_brought_back(&self) -> Option<Range<u64>> {
         let taken: HashSet<&NoteRef> = self.removed.iter().collect();
         let starts = self.paired.iter().filter(|(note, _)| !taken.contains(note)).map(|(_, proposed)| proposed.start_tick);
         let first_start = starts.clone().min()?;
@@ -119,20 +119,20 @@ impl Part {
         Some(first_start..last_start + 1)
     }
 
-    fn stretches_where_the_paired_notes_go(&self) -> impl Iterator<Item = Range<u64>> + '_ {
+    fn spans_where_the_paired_notes_go(&self) -> impl Iterator<Item = Range<u64>> + '_ {
         self.paired.iter().map(|(_, proposed)| proposed.start_tick..proposed.start_tick + 1)
     }
 
-    fn stretches_to_fill(&self) -> Vec<Range<u64>> {
+    fn spans_to_fill(&self) -> Vec<Range<u64>> {
         match self.takes {
-            Takes::Bars => self.stretches_of_the_bars_taken().chain(self.stretches_where_the_paired_notes_go()).collect(),
-            Takes::Notes => self.stretch_of_the_notes_brought_back().into_iter().collect(),
+            Takes::Bars => self.spans_of_the_bars_taken().chain(self.spans_where_the_paired_notes_go()).collect(),
+            Takes::Notes => self.span_of_the_notes_brought_back().into_iter().collect(),
         }
     }
 
     pub(crate) fn clips_made(&self, spans: Vec<Range<u64>>, ticks_per_bar: u64, project_end: u64) -> Vec<Range<u64>> {
-        let (_, made) = self.stretches_to_fill().into_iter().fold((spans, Vec::new()), |(mut spans, mut made), stretch| {
-            let gaps = gaps_to_fill(&spans, stretch, ticks_per_bar, project_end);
+        let (_, made) = self.spans_to_fill().into_iter().fold((spans, Vec::new()), |(mut spans, mut made), wanted| {
+            let gaps = gaps_to_fill(&spans, wanted, ticks_per_bar, project_end);
             spans.extend(gaps.iter().cloned());
             made.extend(gaps);
             (spans, made)
@@ -141,9 +141,9 @@ impl Part {
     }
 
     fn clips_needed(&self) -> Vec<Command> {
-        self.stretches_to_fill()
+        self.spans_to_fill()
             .into_iter()
-            .map(|stretch| Command::FillGaps { track: self.track, start_tick: stretch.start, end_tick: stretch.end })
+            .map(|span| Command::FillGaps { track: self.track, start_tick: span.start, end_tick: span.end })
             .collect()
     }
 

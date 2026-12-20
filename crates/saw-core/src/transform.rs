@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use crate::notation::{bars, bars_long, no_track_named, pad_hit_or_else_pitch, pad_word, pitch_name, quoted, quoted_name};
 use crate::pitches_named::{Aim, Pitches, pitches_in_words, pitches_named_in, write_bad_names};
-use crate::quantise::nearest_step_within;
+use crate::quantise::{SnapGrid, nearest_step_within};
 use crate::session::PLAIN;
 use crate::sound::{kit_pitches, pad_stepped};
 use crate::{
@@ -391,7 +391,7 @@ impl Project {
     }
 
     fn quantised(&self, note: &TimelineNote, step_ticks: u64) -> Result<Note, TransformError> {
-        let shift_of_every_hearing = self.quantise_shift(note.id, step_ticks).ok_or(TransformError::NotThere)?;
+        let shift_of_every_hearing = self.quantise_shift(note.id, SnapGrid::Straight { step: step_ticks }).ok_or(TransformError::NotThere)?;
         let start_tick = note.start_tick.checked_add_signed(shift_of_every_hearing).ok_or(TransformError::NotThere)?;
         Ok(Note { start_tick, ..note.as_played() })
     }

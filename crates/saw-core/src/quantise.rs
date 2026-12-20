@@ -1,8 +1,27 @@
 use std::ops::RangeBounds;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SnapGrid {
+    Straight { step: u64 },
+}
+
+impl SnapGrid {
+    fn points_around(self, position: u64) -> (u64, u64) {
+        match self {
+            SnapGrid::Straight { step } => {
+                let before = position - position % step;
+                (before, before + step)
+            }
+        }
+    }
+}
+
 pub(crate) fn nearest_step_within(position: u64, step: u64, range: impl RangeBounds<u64>) -> u64 {
-    let before = position - position % step;
-    let after = before + step;
+    nearest_within(position, SnapGrid::Straight { step }, range)
+}
+
+pub(crate) fn nearest_within(position: u64, grid: SnapGrid, range: impl RangeBounds<u64>) -> u64 {
+    let (before, after) = grid.points_around(position);
     let (nearest, other) = if position - before < after - position { (before, after) } else { (after, before) };
     if range.contains(&nearest) {
         return nearest;

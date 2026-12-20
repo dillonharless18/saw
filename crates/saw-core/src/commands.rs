@@ -18,7 +18,7 @@ use crate::repeats::RepeatsHeard;
 use crate::notation::{its_notes, join_with_and, pads_with_pitches, quoted_name};
 use crate::sound::{kit_pitches, pad_stepped};
 use crate::sound_settings::tweak_kept;
-use crate::quantise::nearest_step_within;
+use crate::quantise::{SnapGrid, nearest_within};
 use crate::clips_placed::ClipsPlaced;
 
 mod clip_order;
@@ -2273,7 +2273,7 @@ impl Project {
         let mut quantised = Vec::with_capacity(notes.len());
         for r in &notes {
             let note = self.note(*r).ok_or(CommandError::UnknownNote(*r))?;
-            let start_tick = self.quantised_start(&placed, *r, note.start_tick, step_ticks);
+            let start_tick = self.quantised_start(&placed, *r, note.start_tick, SnapGrid::Straight { step: step_ticks });
             self.check_note(&placed, *r, Note { start_tick, ..note }, NoteChange::Edit { was: note })?;
             quantised.push((*r, start_tick));
         }
@@ -2357,7 +2357,7 @@ impl Project {
         Ok((restored.clone(), Command::DeleteNotes { notes: restored }))
     }
 
-    fn quantised_start(&self, clips_placed: &ClipsPlaced, r: NoteRef, clip_start: u64, step: u64) -> u64 {
+    fn quantised_start(&self, clips_placed: &ClipsPlaced, r: NoteRef, clip_start: u64, grid: SnapGrid) -> u64 {
         let placed = clips_placed.first_placement(r.clip);
         let clip_ticks = self.clip_ticks_of(clips_placed, r.clip);
         if clip_start < clip_ticks.start {
@@ -2366,13 +2366,13 @@ impl Project {
         let reach = reach_in_clip(clip_start, &clip_ticks);
         let start = placed.to_timeline(clip_start);
         let end = quantise_end(start, placed.to_timeline(reach), self.length_ticks());
-        let target = nearest_step_within(start, step, placed.start_tick..end);
+        let target = nearest_within(start, grid, placed.start_tick..end);
         placed.to_clip(target, u64::MAX).expect("the target lies after the clip's start")
     }
 
-    pub(crate) fn quantise_shift(&self, r: NoteRef, step: u64) -> Option<i64> {
+    pub(crate) fn quantise_shift(&self, r: NoteRef, grid: SnapGrid) -> Option<i64> {
         let note = self.note(r)?;
-        let quantised = self.quantised_start(&self.clips_placed([r.clip]), r, note.start_tick, step);
+        let quantised = self.quantised_start(&self.clips_placed([r.clip]), r, note.start_tick, grid);
         Some(quantised as i64 - note.start_tick as i64)
     }
 
@@ -2486,7 +2486,7 @@ impl Project {
                 *step_ticks != 0
                     && notes.iter().all(|r| {
                         self.note(*r)
-                            .is_some_and(|n| self.quantised_start(&placed, *r, n.start_tick, *step_ticks) == n.start_tick)
+                            .is_some_and(|n| self.quantised_start(&placed, *r, n.start_tick, SnapGrid::Straight { step: *step_ticks }) == n.start_tick)
                     })
             }
             Command::SetVelocities { notes } => notes

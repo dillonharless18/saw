@@ -2,7 +2,7 @@ use crate::common;
 
 use common::{BAR, C4, four_four_bars_long, placed, quarter_note};
 use saw_core::storage;
-use saw_core::{AudioOnto, AudioSource, Clip, ClipChange, Command, PickedAudio, Project, Session, Sound, TrackId, TrackKind};
+use saw_core::{AudioOnto, AudioSource, Clip, ClipChange, Command, MAX_TRACKS, PickedAudio, Project, Session, Sound, TrackId, TrackKind};
 
 const RATE: u32 = 44_100;
 const FRAMES_IN_A_BAR_AT_120: u64 = 2 * RATE as u64;
@@ -176,8 +176,26 @@ fn claudes_import_is_checked_for_its_track_and_bar_before_any_file_is_picked() {
         Err("nothing was changed: \"Synth\" is an instrument track, which holds notes alone; put audio on an audio track, or on a new one with track \"\"".to_string())
     );
     assert!(checked(None, 17).unwrap_err().contains("bar 17"));
+    let mut with_drums = four_four_bars_long(4);
+    with_drums.add_track_playing("Drums", Sound::DrumKit);
+    assert!(Session::new(with_drums).import_checked(Some("Drums"), 1).unwrap_err().to_string().contains("\"Drums\" is an instrument track"));
     assert!(checked(Some("Vocals"), 17).unwrap_err().contains("bar 17"));
-    assert!(checked(None, 0).is_err());
+    assert_eq!(checked(None, 0), Err("nothing was changed: bars count from 1, so there is no bar 0".to_string()));
+}
+
+#[test]
+fn claudes_import_onto_a_new_track_is_refused_before_any_file_is_picked_when_the_project_has_no_room_for_one() {
+    let mut project = four_four_bars_long(4);
+    for n in 0..MAX_TRACKS {
+        project.add_track_of_kind(&format!("Audio {n}"), TrackKind::Audio);
+    }
+    let session = Session::new(project);
+
+    assert_eq!(
+        session.import_checked(None, 1).map_err(|e| e.to_string()),
+        Err(format!("nothing was changed: a project holds at most {MAX_TRACKS} tracks; delete one before adding another"))
+    );
+    assert_eq!(session.import_checked(Some("Audio 0"), 1), Ok(()));
 }
 
 #[test]

@@ -1409,7 +1409,7 @@ impl Project {
         Ok((Vec::new(), Command::RemoveTrack { track: id }))
     }
 
-    fn check_room_for_a_track(&self) -> Result<(), CommandError> {
+    pub(crate) fn check_room_for_a_track(&self) -> Result<(), CommandError> {
         if self.tracks.len() >= MAX_TRACKS {
             return Err(CommandError::TooManyTracks { max: MAX_TRACKS });
         }

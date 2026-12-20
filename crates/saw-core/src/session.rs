@@ -3045,14 +3045,17 @@ impl Session {
     }
 
     pub fn import_checked(&self, track: Option<&str>, bar: u32) -> Result<(), ClipChangeError> {
-        self.import_landing(track, bar).map(|_| ())
+        self.import_target(track, bar).map(|_| ())
     }
 
-    fn import_landing(&self, track: Option<&str>, bar: u32) -> Result<Option<TrackId>, ClipChangeError> {
+    fn import_target(&self, track: Option<&str>, bar: u32) -> Result<Option<TrackId>, ClipChangeError> {
         if bar == 0 {
             return Err(ClipChangeError::NoBarZero);
         }
         let onto = track.map(|name| self.audio_track_to_import_onto(name)).transpose()?;
+        if onto.is_none() {
+            self.project.check_room_for_a_track().map_err(ClipChangeError::Refused)?;
+        }
         self.project.audio_start_tick(bar).map_err(ClipChangeError::Refused)?;
         Ok(onto)
     }
@@ -3066,7 +3069,7 @@ impl Session {
     }
 
     fn importing_audio(&self, track: Option<&str>, bar: u32, audio: &PickedAudio) -> Result<CardedStep, ClipChangeError> {
-        let onto = self.import_landing(track, bar)?;
+        let onto = self.import_target(track, bar)?;
         let import = self.project.audio_import(onto, bar, audio).map_err(ClipChangeError::Refused)?;
         let onto_words = match &import.onto {
             AudioOnto::Track(id) => quoted_name(self.project.track_with(*id).map_or("", |on| on.name.as_str())),

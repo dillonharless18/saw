@@ -37,6 +37,11 @@ async function firstRequestWith(lens: string | null): Promise<ModelRequest> {
   return provider.requests[0];
 }
 
+const toolResultsOf = (request: ModelRequest) => {
+  const told = request.messages.at(-1);
+  return told && "results" in told ? told.results : [];
+};
+
 const chat = () => within(screen.getByRole("complementary", { name: "Chat" }));
 
 describe("a project's lens", () => {
@@ -78,8 +83,7 @@ describe("a project's lens", () => {
     await askClaude(user, "it's a country song", "I set the lens to Country.");
 
     expect(bridge.lensCalls).toEqual(["country"]);
-    const told = provider.requests[1].messages.at(-1);
-    expect(told && "results" in told ? told.results[0].content : "").toContain(lensBlock(country));
+    expect(toolResultsOf(provider.requests[1])[0].content).toContain(lensBlock(country));
     expect(chat().getByText("Set the project's lens to Country")).toBeTruthy();
     expect(chat().getByRole("button", { name: "Lens: Country" })).toBeTruthy();
 
@@ -112,8 +116,7 @@ describe("a project's lens", () => {
     await askClaude(user, "no lens please", "Done.");
 
     expect(bridge.lensCalls).toEqual([null]);
-    const told = provider.requests[1].messages.at(-1);
-    const results = told && "results" in told ? told.results : [];
+    const results = toolResultsOf(provider.requests[1]);
     expect(results[0]).toMatchObject({ isError: true });
     expect(String(results[0].content)).toContain("lens must be one of");
     expect(results[1].content).toBe(LENS_SET_ASIDE);

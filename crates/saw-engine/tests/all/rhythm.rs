@@ -250,3 +250,9 @@ fn silence_and_a_single_hit_read_no_rhythm() {
     }
     assert_eq!(rhythm(&one_hit, RATE), None);
 }
+
+#[test]
+fn no_samples_or_fewer_than_one_frame_read_no_rhythm() {
+    assert_eq!(rhythm(&[], RATE), None);
+    assert_eq!(rhythm(&[0.5; 10], RATE), None);
+}

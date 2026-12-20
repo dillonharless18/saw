@@ -138,13 +138,14 @@ fn normalised(strength: &[f32]) -> Vec<f32> {
 fn beat_frames(strength: &[f32], period: f32) -> Vec<f32> {
     let onsets = normalised(strength);
     let gaps = (period * SHORTEST_GAP_OF_PERIOD).round().max(1.0) as usize..(period * LONGEST_GAP_OF_PERIOD).round() as usize + 1;
+    let penalties: Vec<f32> = (0..gaps.end).map(|gap| TIGHTNESS * (gap as f32 / period).ln().powi(2)).collect();
     let mut score = vec![0.0f32; onsets.len()];
     let mut previous: Vec<Option<usize>> = vec![None; onsets.len()];
     for frame in 0..onsets.len() {
         let best = gaps
             .clone()
             .take_while(|&gap| gap <= frame)
-            .map(|gap| (frame - gap, score[frame - gap] - TIGHTNESS * (gap as f32 / period).ln().powi(2)))
+            .map(|gap| (frame - gap, score[frame - gap] - penalties[gap]))
             .max_by(|a, b| a.1.total_cmp(&b.1))
             .filter(|&(_, carried)| carried > 0.0);
         score[frame] = onsets[frame] + best.map_or(0.0, |(_, carried)| carried);
@@ -229,7 +230,8 @@ fn percents(found: Vec<Option<OffBeat>>, hit_strength: f32, pair_starts_at: f32,
 }
 
 fn swing(strength: &[f32], beats: &[f32]) -> Option<Swing> {
-    let beat_strength = median(beats.iter().map(|&beat| strength[(beat.round() as usize).min(strength.len() - 1)]).collect())?;
+    let beat_strength = median(beats.iter().filter_map(|&beat| strength.get(beat.round() as usize).copied()).collect())
+        .filter(|&strength| strength > 0.0)?;
     let hit_strength = HIT_SHARE_OF_BEATS * beat_strength;
     let [first, second] = SIXTEENTH_OFF_BEATS.map(|window| off_beats(strength, beats, &window));
     if hits_in_half_the_beats(&first, hit_strength) {

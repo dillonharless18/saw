@@ -2206,6 +2206,43 @@ export function setLensTool(bridge: Pick<Bridge, "setLens">, onLensSet: (project
   };
 }
 
+export const TONE_OPERATIONS = ["start", "again"] as const;
+export type SetTheTone = (operation: (typeof TONE_OPERATIONS)[number]) => Promise<string>;
+
+export function toneOperationAsked(input: unknown): Checked<(typeof TONE_OPERATIONS)[number]> {
+  const operation = (input as { operation?: unknown } | null)?.operation;
+  return TONE_OPERATIONS.find((each) => each === operation) ? { request: operation as (typeof TONE_OPERATIONS)[number] } : { refusal: 'operation must be "start" or "again".' };
+}
+
+export function setTheToneTool(setTheTone: SetTheTone): Tool {
+  return {
+    spec: {
+      name: "set_the_tone",
+      strict: false,
+      description:
+        "Set the Tone, as the user can from File ▸ Set the Tone…: measure 1 to 8 example songs the user picks (never imported, never " +
+        "heard by you) for tempo, key, swing, drum habits, loudness and brightness, and show The tone card, where the user ticks what " +
+        "to set and accepts or dismisses it. start: open SAW's file panel for the user to pick the examples; the call waits while " +
+        "they pick and SAW measures them, then the result says what was read and that the card is showing, or says cancelled when " +
+        "they picked none, in which case nothing changed. again: show the card of the tone the project keeps, its examples numbered. " +
+        "Use it only when the user asks to set the tone or match example songs. Nothing changes until the user accepts the card, " +
+        "which sets tempo, key, the tone's swing and a lens as one Undo; you never accept it. Once accepted, the tone comes in a " +
+        "<tone> block with the user's messages.",
+      inputSchema: {
+        type: "object",
+        properties: {
+          operation: { type: "string", enum: [...TONE_OPERATIONS], description: "start: pick and measure new examples. again: show the kept tone's card." },
+        },
+        required: ["operation"],
+        additionalProperties: false,
+      },
+    },
+    async run(input) {
+      return setTheTone(requested(toneOperationAsked(input)));
+    },
+  };
+}
+
 export function markWordStressTool(bridge: Pick<Bridge, "setStressOverride" | "setSyllableSplit">, projectNow: ProjectNow, onMarked: (project: ProjectView) => void): Tool {
   return {
     spec: {
@@ -2301,11 +2338,12 @@ export interface ToolWiring {
   projectNow: ProjectNow;
   onLensSet: (project: ProjectView) => void;
   onMarked: (project: ProjectView) => void;
+  setTheTone: SetTheTone;
 }
 
-export type FromTheApp = Pick<ToolWiring, "pickAudio" | "exportTrack" | "onFindings" | "stressSource" | "onStressChecked" | "projectNow">;
+export type FromTheApp = Pick<ToolWiring, "pickAudio" | "exportTrack" | "onFindings" | "stressSource" | "onStressChecked" | "projectNow" | "setTheTone">;
 
-export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user" | "update_checklist" | "look_at_window" | "remember" | "export_track" | "restart_plugin" | "check_lyric_stress" | "check_voice_leading" | "voice_chords" | "suggest_substitutions" | "rewrite_chords" | "check_mix" | "chart_in_numbers" | "write_from_numbers" | "write_pattern" | "find_schemata" | "insert_schema" | "set_lens" | "mark_word_stress";
+export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user" | "update_checklist" | "look_at_window" | "remember" | "export_track" | "restart_plugin" | "check_lyric_stress" | "check_voice_leading" | "voice_chords" | "suggest_substitutions" | "rewrite_chords" | "check_mix" | "chart_in_numbers" | "write_from_numbers" | "write_pattern" | "find_schemata" | "insert_schema" | "set_lens" | "mark_word_stress" | "set_the_tone";
 
 export function claudeTools({
   bridge,
@@ -2336,6 +2374,7 @@ export function claudeTools({
   projectNow,
   onLensSet,
   onMarked,
+  setTheTone,
 }: ToolWiring): Tool[] {
   const reported = <Asked>(checker: string, run: CheckRun<Asked>) => checkReported(checker, run, projectNow, onFindings);
   return [
@@ -2372,6 +2411,7 @@ export function claudeTools({
     insertSchemaTool(bridge, projectNow, onProposed, proposals),
     checkMixTool(bridge),
     setLensTool(bridge, onLensSet),
+    setTheToneTool(setTheTone),
     setAsideProposalsTool(bridge, onBroughtBack),
   ];
 }

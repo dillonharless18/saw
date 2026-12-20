@@ -1714,6 +1714,7 @@ describe("every tool the model is offered", () => {
     projectNow: () => null,
     onLensSet: () => {},
     onMarked: () => {},
+    setTheTone: async () => "",
   });
 
   it("ends with the tool for proposals set aside", () => {

@@ -1,10 +1,11 @@
-import type { AiAppsView, BusLevelView, BusView, FileMenuItem, LevelView, MasterSideView, NoteView, PluginsView, ProjectOpening, ProjectView, ProposedNote, SavedChatEntry, SendView, SetAsideView, TakeHitView, TakeView, TaughtSoundView, TrackView } from "../bridge";
+import type { AiAppsView, BusLevelView, BusView, ExamplesPicked, FileMenuItem, LevelView, MasterSideView, NoteView, PluginsView, ProjectOpening, ProjectView, ProposedNote, SavedChatEntry, SendView, SetAsideView, TakeHitView, TakeView, TaughtSoundView, ToneExample, ToneReading, TrackView } from "../bridge";
 import { SAWS_REVERB } from "../drawnEffects";
 import type { SettingsPane } from "../settings/settingsPanes";
 import type { TrackHeadPart } from "../trackHeads";
 import { bus, clipOverBars, emptyProject, type FakeHit, NO_AI_APPS, type NextProposal, track } from "../testing/fakeBridge";
 import type { ToolCall } from "../model/provider";
 import { asks, callOn, says, spends, stalls, type Script } from "../testing/scriptedProvider";
+import { anExample, aReading, drumsAt } from "../testing/toneFixture";
 
 export type Opening =
   | { type: "none" }
@@ -17,7 +18,8 @@ export type Opening =
   | { type: "trackHeads"; hidden: TrackHeadPart[] }
   | { type: "takeNudge"; take: Omit<TakeView, "taught"> }
   | { type: "projectOpening"; opening: ProjectOpening }
-  | { type: "drawnEffect"; strip: string; effect: string };
+  | { type: "drawnEffect"; strip: string; effect: string }
+  | { type: "tone"; picked: ExamplesPicked; examples: ToneExample[]; reading: ToneReading };
 
 export interface Scene {
   name: string;
@@ -598,7 +600,31 @@ const SCENES: Record<string, () => Scene> = {
     }),
   about: () => sceneOf("about", song(KEYS), { opening: { type: "about" } }),
   "opening-project": () => sceneOf("opening-project", song(KEYS), { opening: { type: "projectOpening", opening: { name: "totoro house", started: 3, of: 10 } } }),
+  "tone-card": () =>
+    sceneOf("tone-card", song(KEYS), {
+      opening: { type: "tone", picked: { pick: 1, names: ["Late Bus Home.mp3", "Sundown (demo).m4a", "Porch Light.wav", "Ninety-Two.mp3"] }, examples: [92, 93, 184, 140].map(anExample), reading: TONE_READ },
+    }),
 };
+
+const TONE_READ = aReading({
+  examples: 4,
+  tempo: [
+    { bpm: 92.5, group: 0, fold: "asRead", examples: [0, 1, 2], drums: drumsAt(16, [0, 1, 2, 3]) },
+    { bpm: 46.3, group: 0, fold: "half", examples: [0, 1, 2], drums: drumsAt(16, [0, 1, 2, 3]) },
+    { bpm: 185, group: 0, fold: "double", examples: [0, 1, 2], drums: null },
+    { bpm: 140, group: 1, fold: "asRead", examples: [3], drums: null },
+    { bpm: 70, group: 1, fold: "half", examples: [3], drums: null },
+    { bpm: 280, group: 1, fold: "double", examples: [3], drums: null },
+  ],
+  tempoSelected: 0,
+  key: [
+    { root: 9, minor: true, examples: [0, 1], strength: 1.6, relativeRoot: 0 },
+    { root: 0, minor: false, examples: [2, 3], strength: 1.3, relativeRoot: 9 },
+  ],
+  keySelected: null,
+  swing: [{ step: "1/16", percent: 58, low: 56, high: 61, examples: [0, 1, 2] }],
+  swingSelected: 0,
+});
 
 const SIXTEENTH_SECONDS = 0.15;
 

@@ -29,6 +29,8 @@ import { useSettingActions } from "./app/useSettingActions";
 import { useTrackActions } from "./app/useTrackActions";
 import { useTrackMenus } from "./app/useTrackMenus";
 import { useTrackSelection } from "./app/useTrackSelection";
+import { useTone } from "./app/useTone";
+import { ToneCardView } from "./ToneCardView";
 import { NOTHING_SELECTED, STOPPED, type Bridge, type ClipId, type NoteRef, type ProjectView, type Selected, type SetAsideView, type TrackId } from "./bridge";
 import { keepDroppedFilesFromOpening } from "./chat/fileDrops";
 import { ChatPanel, type AcceptedProposal, type ChatHandle } from "./chat/ChatPanel";
@@ -174,6 +176,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
 
   const edits = useEditResults({ bridge, latest, stepAnUndoWouldUndo, selectionBeforeStep, setWhole, setWantedTrack, setPicked, setCoreAnswers, setNotice });
   const { show, showOrSay, showChangeMadeElsewhere, handStep, edit, undoStep, stepOrSay, editOrSay, discardAnswer } = edits;
+  const tone = useTone({ bridge, fileWork, wholeNow, showChangeMadeElsewhere, setNotice });
   const checks = useChecks({ shown: project, whole, projectsOpened, bridge, onProject: showChangeMadeElsewhere, onRefused: setNotice });
 
   useEffect(
@@ -287,6 +290,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     saveAs: () => files.save(true),
     exportToLogic: exports.exportToLogic,
     importAudio: tracks.importAudio,
+    setTheTone: tone.startByHand,
   }, files.revertTo);
 
   const mixing = whole?.arrangement === "mix";
@@ -449,6 +453,11 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
           onRestart={restartPlugin}
           onDismiss={() => setNotice(null)}
         />
+        {tone.card && (
+          <div inert={dialogIsUp}>
+            <ToneCardView key={tone.serial} card={tone.card} onAccept={tone.accept} onDismiss={tone.dismiss} />
+          </div>
+        )}
         <div inert={dialogIsUp} className="workspace" style={paneSizes.style}>
           {mixing && whole && (
             <div className="mix-column">
@@ -604,7 +613,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
             onReject={rejectProposal}
             onHear={hear}
             onPickVariation={pickVariation}
-            fromTheApp={{ pickAudio: files.pickAudioForClaude, exportTrack: exports.exportTrackForClaude, onFindings: checks.onFindings, stressSource: checks.stressSource, onStressChecked: checks.onStressChecked, projectNow: wholeNow }}
+            fromTheApp={{ pickAudio: files.pickAudioForClaude, exportTrack: exports.exportTrackForClaude, onFindings: checks.onFindings, stressSource: checks.stressSource, onStressChecked: checks.onStressChecked, projectNow: wholeNow, setTheTone: tone.forClaude }}
             proposalInRoll={proposalInRoll}
             notesForWords={notesForWords}
             lens={whole?.lens ?? null}

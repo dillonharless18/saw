@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::built_in_effects::as_added;
 use crate::effect_helpers::{effects_of, switches_of};
+use crate::setting_the_tone::KeptTone;
 use crate::{editions, sound_called, sound_settings_page, waveforms};
 
 #[derive(Serialize)]
@@ -38,6 +39,7 @@ pub(crate) struct ProjectView {
     pub(crate) count_in_on: bool,
     pub(crate) record_snap: bool,
     pub(crate) lens: Option<String>,
+    pub(crate) tone: Option<KeptTone>,
     pub(crate) stress_overrides: BTreeMap<String, BTreeMap<String, String>>,
     pub(crate) syllable_splits: BTreeMap<String, BTreeMap<String, String>>,
     pub(crate) master_volume: u8,
@@ -674,6 +676,7 @@ impl ProjectView {
             count_in_on: project.count_in().is_on(),
             record_snap: project.record_snap(),
             lens: project.lens().map(|lens| lens.as_str().to_string()),
+            tone: KeptTone::of(project),
             stress_overrides: project.stress_overrides().clone(),
             syllable_splits: project.syllable_splits().clone(),
             master_volume: project.master_volume(),

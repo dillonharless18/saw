@@ -63,6 +63,10 @@ export async function openScene(scene: Scene, bridge: PreviewBridge): Promise<vo
       await withinAct(() => bridge.tellOpening(opening.opening));
       await screen.findByRole("progressbar", { name: "Plugins started" });
       return;
+    case "tone":
+      await withinAct(() => bridge.chooseFromFileMenu("setTheTone"));
+      await screen.findByRole("region", { name: "The tone" });
+      return;
     case "trackHeads":
       await withinAct(() => opening.hidden.forEach((part) => bridge.chooseTrackHeadFromMenu(part)));
       return;

@@ -170,7 +170,7 @@ export const LENS_SET_ASIDE = `<lens name="${NO_LENS_NAME}">\nThis project has n
 
 const LENS_NAMED = /<lens name="([^"]+)">/g;
 
-const textsOf = (history: readonly ModelMessage[]): string[] =>
+export const textsOf = (history: readonly ModelMessage[]): string[] =>
   history.flatMap((message) => {
     if (message.role === "user") return [message.text];
     return message.role === "toolResults" ? message.results.map((result) => result.content) : [];

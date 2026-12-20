@@ -149,6 +149,7 @@ export interface ProjectView {
   countInOn: boolean;
   recordSnap: boolean;
   lens: string | null;
+  tone: KeptTone | null;
   stressOverrides: StressOverrides;
   syllableSplits: SyllableSplits;
   clipsShown: boolean;
@@ -317,6 +318,116 @@ export interface KeyChoice {
 
 export interface KeyView extends KeyChoice {
   pitchClasses: PitchClass[];
+}
+
+export type ToneStep = "1/4" | "1/8" | "1/16" | "1/32";
+
+export interface ToneSwing {
+  step: ToneStep;
+  percent: number;
+}
+
+export interface ToneKey {
+  root: PitchClass;
+  minor: boolean;
+  strength: number;
+  relativeStrength: number;
+}
+
+export interface DrumShares {
+  low: number[];
+  mid: number[];
+  high: number[];
+}
+
+export interface ToneExample {
+  seconds: number;
+  tempoBpm: number | null;
+  key: ToneKey | null;
+  swing: ToneSwing | null;
+  drums: { asRead: DrumShares | null; half: DrumShares | null; double: DrumShares | null };
+  integratedLufs: number | null;
+  crestDb: number | null;
+  centroidHz: number | null;
+  bandsDb: (number | null)[];
+}
+
+export type Fold = "asRead" | "half" | "double";
+
+export interface StepShare {
+  share: number;
+  faint: boolean;
+}
+
+export interface DrumsReading {
+  examples: number[];
+  low: StepShare[];
+  mid: StepShare[];
+  high: StepShare[];
+}
+
+export interface TempoChoice {
+  bpm: number;
+  group: number;
+  fold: Fold;
+  examples: number[];
+  drums: DrumsReading | null;
+}
+
+export interface KeyGroup {
+  root: PitchClass;
+  minor: boolean;
+  examples: number[];
+  strength: number;
+  relativeRoot: PitchClass;
+}
+
+export interface SwingGroup {
+  step: ToneStep;
+  percent: number;
+  low: number;
+  high: number;
+  examples: number[];
+}
+
+export interface Spread {
+  median: number;
+  low: number;
+  high: number;
+}
+
+export interface ToneReading {
+  examples: number;
+  tempo: TempoChoice[];
+  tempoSelected: number | null;
+  key: KeyGroup[];
+  keySelected: number | null;
+  swing: SwingGroup[];
+  swingSelected: number | null;
+  integratedLufs: Spread | null;
+  crestDb: Spread | null;
+  centroidHz: Spread | null;
+  bandsDb: (number | null)[];
+}
+
+export interface KeptTone {
+  examples: ToneExample[];
+  swing: ToneSwing | null;
+  reading: ToneReading;
+}
+
+export interface ExamplesPicked {
+  pick: number;
+  names: string[];
+}
+
+export interface ToneAccepted {
+  tempoBpm: number | null;
+  key: { root: PitchClass; scale: "major" | "minor" } | null;
+  lensChanged: boolean;
+  lens: string | null;
+  examples: ToneExample[];
+  swing: ToneSwing | null;
 }
 
 export interface ScaleInfo {
@@ -722,7 +833,7 @@ export interface RepeatView {
   velocity: Velocity;
 }
 
-export type FileMenuItem = "new" | "open" | "save" | "saveAs" | "exportToLogic" | "importAudio";
+export type FileMenuItem = "new" | "open" | "save" | "saveAs" | "exportToLogic" | "importAudio" | "setTheTone";
 
 export interface PluginKey {
   key: string;
@@ -900,6 +1011,11 @@ export interface Bridge {
   rescanPlugins(): Promise<PluginsView>;
   onPluginsChanged(callback: (plugins: PluginsView) => void): Unsubscribe;
   pickAudio(): Promise<AudioPicked | null>;
+  pickExamples(): Promise<ExamplesPicked | null>;
+  measureToneExample(pick: number, index: number): Promise<ToneExample>;
+  toneReading(examples: ToneExample[]): Promise<ToneReading>;
+  forgetToneExamples(): Promise<void>;
+  acceptTone(accepted: ToneAccepted): Promise<SettingsResult>;
   importAudio(pick: AudioPick, trackId: TrackId | null, bar: number): Promise<EditResult>;
   audioPeaks(fileKey: AudioFileKey): Promise<PeaksView | null>;
   loadChat(): Promise<SavedChatEntry[]>;
@@ -1197,6 +1313,11 @@ export const tauriBridge: Bridge = {
   rescanPlugins: () => invoke<PluginsView>("rescan_plugins"),
   onPluginsChanged: (callback) => subscribe<PluginsView>("plugins-changed", callback),
   pickAudio: () => invoke<AudioPicked | null>("pick_audio"),
+  pickExamples: () => invoke<ExamplesPicked | null>("pick_examples"),
+  measureToneExample: (pick, index) => invoke<ToneExample>("measure_tone_example", { pick, index }),
+  toneReading: (examples) => invoke<ToneReading>("tone_reading", { examples }),
+  forgetToneExamples: () => invoke<void>("forget_tone_examples"),
+  acceptTone: (accepted) => invoke<SettingsResult>("accept_tone", { accepted }),
   importAudio: (pick, trackId, bar) => invoke<EditResult>("import_audio", { pick, trackId, bar }),
   audioPeaks: (fileKey) => invoke<PeaksView | null>("audio_peaks", { fileKey }),
   loadChat: () => invoke<SavedChatEntry[]>("load_chat"),

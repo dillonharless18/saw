@@ -17,6 +17,10 @@ import type {
   PluginsView,
   AudioPick,
   AudioPicked,
+  ExamplesPicked,
+  ToneAccepted,
+  ToneExample,
+  ToneReading,
   EditorAnswer,
   EditorAsk,
   EditorAsked,
@@ -421,6 +425,7 @@ export const emptyProject: ProjectView = {
   countInOn: true,
   recordSnap: false,
   lens: null,
+  tone: null,
   stressOverrides: {},
   syllableSplits: {},
   clipsShown: false,
@@ -2104,6 +2109,59 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       if (fake.audioPanelGate) await fake.audioPanelGate;
       if (fake.refusePickAudio !== null) throw fake.refusePickAudio;
       return fake.pickedInAudioPanel;
+    },
+    pickedExamples: null as ExamplesPicked | null,
+    pickExamplesCalls: 0,
+    examplesPanelGate: null as Promise<void> | null,
+    async pickExamples(): Promise<ExamplesPicked | null> {
+      fake.pickExamplesCalls += 1;
+      if (fake.examplesPanelGate) await fake.examplesPanelGate;
+      return fake.pickedExamples;
+    },
+    measuredExamples: [] as ToneExample[],
+    refuseMeasuring: null as string | null,
+    measureGate: null as Promise<void> | null,
+    measureCalls: [] as { pick: number; index: number }[],
+    async measureToneExample(pick: number, index: number): Promise<ToneExample> {
+      fake.measureCalls.push({ pick, index });
+      if (fake.measureGate) await fake.measureGate;
+      if (fake.refuseMeasuring !== null) throw fake.refuseMeasuring;
+      const measured = fake.measuredExamples[index];
+      if (!measured) throw "The examples are no longer waiting to be measured: choose Set the Tone again.";
+      return measured;
+    },
+    readingOf: (_examples: ToneExample[]): ToneReading => {
+      throw "the fake core was given no tone reading";
+    },
+    toneReadingCalls: [] as ToneExample[][],
+    async toneReading(examples: ToneExample[]): Promise<ToneReading> {
+      fake.toneReadingCalls.push(examples);
+      return fake.readingOf(examples);
+    },
+    forgetToneExamplesCalls: 0,
+    async forgetToneExamples(): Promise<void> {
+      fake.forgetToneExamplesCalls += 1;
+    },
+    acceptToneCalls: [] as ToneAccepted[],
+    async acceptTone(accepted: ToneAccepted): Promise<SettingsResult> {
+      fake.acceptToneCalls.push(accepted);
+      const changes: string[] = [];
+      let after = afterSteps;
+      if (accepted.tempoBpm !== null) {
+        changes.push(`Tempo ${after.tempoBpm} → ${accepted.tempoBpm} bpm`);
+        after = { ...after, tempoBpm: accepted.tempoBpm };
+      }
+      if (accepted.key !== null) {
+        changes.push(keyLine(accepted.key));
+        after = { ...after, key: { ...accepted.key, pitchClasses: [] } };
+      }
+      if (accepted.lensChanged) after = { ...after, lens: accepted.lens };
+      changes.push(`the tone kept, measured from ${accepted.examples.length} examples`);
+      after = { ...after, tone: { examples: accepted.examples, swing: accepted.swing, reading: fake.readingOf(accepted.examples) } };
+      stepsMade += 1;
+      afterSteps = { ...after, unsaved: true, doneSteps: [...afterSteps.doneSteps, stepsMade], redoStep: null };
+      afterMixing = afterSteps;
+      return { summary: `Done: ${changes.join("; ")}.`, changes, step: stepsMade, project: afterSteps };
     },
     importAudioCalls: [] as { pick: AudioPick; trackId: number | null; bar: number }[],
     respondImportAudio: (trackId: number | null): EditResult => {

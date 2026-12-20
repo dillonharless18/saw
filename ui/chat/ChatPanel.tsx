@@ -75,6 +75,7 @@ import { LyricsList } from "./LyricsList";
 import type { StressMarkListProps } from "./StressMarkList";
 import { LensList } from "./LensList";
 import { lensCostWorded, lensNamed, lensOf, lensToSend, NO_LENS } from "../model/lenses";
+import { toneToSend } from "../model/tone";
 import { EarlierConversation, type KeptFromEarlier } from "./EarlierConversation";
 import { NOTHING_YET, pendingAfter, type Pending } from "./liveReply";
 import { nothing, ProposalCard, type ProposalAnswers } from "./ProposalCard";
@@ -569,7 +570,7 @@ export function ChatPanel({
       const context = questionContext({ told, grid: gridLabel(grid), inView, lyrics: lyricsCards.cards(), tracksSelected });
       const setup = setupFor(asking.chat, await rememberingNow());
       const history = await historyWithTheEarlierConversation(asking.aside, signal);
-      const result = await ask(setup, history, { text: withContext(context, forModel(question), lensToSend(history, lensOf(lensNow.current))), pictures }, onEvent, signal, inbox);
+      const result = await ask(setup, history, { text: withContext(context, forModel(question), blocksToSend(history)), pictures }, onEvent, signal, inbox);
       modelHistory.current = result.history;
       unread = result.unread;
       const { text, steps } = replySoFar.current;
@@ -585,6 +586,12 @@ export function ChatPanel({
       const next = askedNext(unread, afterStop);
       if (next) startLatestReply.current(next, askingNow.current ?? asking, false);
     }
+  }
+
+  function blocksToSend(history: readonly ModelMessage[]): string {
+    const whole = latestFromTheApp.current.projectNow();
+    const tone = toneToSend(history, whole?.tone ?? null, whole?.tempoBpm ?? 0);
+    return [lensToSend(history, lensOf(lensNow.current)), tone].filter((block) => block !== "").join("\n\n");
   }
 
   async function historyWithTheEarlierConversation(summariser: ModelProvider, signal: AbortSignal): Promise<ModelMessage[]> {

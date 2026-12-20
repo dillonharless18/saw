@@ -250,6 +250,19 @@ mod tests {
     }
 
     #[test]
+    fn the_project_view_carries_the_kept_tone_and_its_reading_and_none_before() {
+        let state = a_state();
+        assert_eq!(page_json(crate::view::ProjectView::of(&state.session.lock().unwrap()))["tone"], json!(null));
+
+        let result = page_json(tone_accepted(&state, asked(json!({ "tempoBpm": null, "key": null, "lensChanged": false, "lens": null, "examples": [example(92.0), example(93.0)], "swing": null }))).unwrap());
+
+        let tone = &result["project"]["tone"];
+        assert_eq!(crate::testing::keys_of(tone), ["examples", "reading", "swing"]);
+        assert_eq!(tone["reading"]["examples"], json!(2));
+        assert_eq!(tone["examples"].as_array().unwrap().len(), 2);
+    }
+
+    #[test]
     fn a_tone_of_no_examples_or_a_bad_lens_is_refused_and_nothing_changes() {
         let state = a_state();
 

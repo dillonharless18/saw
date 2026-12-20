@@ -615,7 +615,7 @@ const FILE_MENU_GROUPS: [&[FileItem]; 3] = [
         ("saveAs", "Save As…", Some("CmdOrCtrl+Shift+S")),
         ("exportToLogic", "Export to Logic…", None),
     ],
-    &[("importAudio", "Import Audio…", Some("CmdOrCtrl+Shift+I"))],
+    &[("importAudio", "Import Audio…", Some("CmdOrCtrl+Shift+I")), ("setTheTone", "Set the Tone…", None)],
 ];
 
 pub(crate) fn is_a_file_item(id: &str) -> bool {
@@ -722,7 +722,7 @@ mod tests {
     #[test]
     fn the_file_menus_items_are_the_ones_the_page_listens_for() {
         assert_eq!(FILE_MENU_CHOSEN, "file-menu");
-        assert_eq!(file_item_ids().collect::<Vec<_>>(), ["new", "open", "save", "saveAs", "exportToLogic", "importAudio"]);
+        assert_eq!(file_item_ids().collect::<Vec<_>>(), ["new", "open", "save", "saveAs", "exportToLogic", "importAudio", "setTheTone"]);
     }
 
     #[test]
@@ -922,7 +922,7 @@ mod tests {
                     ("saveAs", "Save As…", Some("CmdOrCtrl+Shift+S")),
                     ("exportToLogic", "Export to Logic…", None),
                 ][..],
-                &[("importAudio", "Import Audio…", Some("CmdOrCtrl+Shift+I"))][..],
+                &[("importAudio", "Import Audio…", Some("CmdOrCtrl+Shift+I")), ("setTheTone", "Set the Tone…", None)][..],
             ]
         );
         assert_eq!((FILE_MENU_TITLE, FILE_MENU_POSITION_AFTER_THE_APP_MENU), ("File", 1));

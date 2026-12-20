@@ -26,6 +26,12 @@ export function previewProps(scene: Scene): AppProps & { bridge: PreviewBridge }
     bridge.pickedInOpenPanel = { name: scene.opening.opening.name, project: scene.project };
     bridge.holdOpen = true;
   }
+  if (scene.opening.type === "tone") {
+    const { picked, examples, reading } = scene.opening;
+    bridge.pickedExamples = picked;
+    bridge.measuredExamples = examples;
+    bridge.readingOf = () => reading;
+  }
   if (scene.proposal) bridge.nextProposal = scene.proposal;
   if (scene.earlier) withEarlierChat(bridge, scene.earlier);
   const provider = createPreviewProvider(scene.scripts);

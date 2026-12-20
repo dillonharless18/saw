@@ -237,7 +237,7 @@ fn a_grid_without_a_whole_bar_reads_no_habits() {
 }
 
 #[test]
-fn known_bug_100_a_rock_groove_reads_at_two_thirds_or_four_thirds_of_its_tempo() {
+fn known_bug_343_a_rock_groove_reads_at_two_thirds_or_four_thirds_of_its_tempo() {
     use Drum::*;
     let busy = vec![(0, Kick), (2, Hat), (4, Snare), (6, Hat), (7, Kick), (10, Kick), (12, Snare), (14, Hat)];
     let read = |bars: Vec<Bar>, bpm: f32| rhythm(&Kit::new(bpm, four_four(), bars).samples(), RATE).expect("a rhythm").bpm;

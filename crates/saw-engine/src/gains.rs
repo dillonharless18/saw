@@ -53,7 +53,8 @@ pub(crate) fn level_glide(sample_rate: u32) -> f32 {
 }
 
 pub(crate) fn glided(gain: f32, target: f32, glide: f32) -> f32 {
-    if arrived(gain, target) { target } else { a_share_of_the_way(gain, target, glide) }
+    let next = a_share_of_the_way(gain, target, glide);
+    if arrived(gain, target) || next == gain { target } else { next }
 }
 
 fn a_share_of_the_way(gain: f32, target: f32, glide: f32) -> f32 {
@@ -75,6 +76,26 @@ mod tests {
         assert_eq!(glided(1.0, 0.0, 0.25), 0.75);
         assert_eq!(glided(ARRIVED, 0.0, 0.25), ARRIVED * 0.75);
         assert_eq!(glided(ARRIVED / 2.0, 0.0, 0.25), 0.0);
+    }
+
+    fn glided_for_fifteen_glide_times(from: Gains, to: Gains) -> Gains {
+        let sample_rate = 48_000;
+        let fifteen_glide_times = 15 * sample_rate as usize / 100;
+        (0..fifteen_glide_times).fold(from, |gains, _| gains.glided_to(to, level_glide(sample_rate)))
+    }
+
+    #[test]
+    fn a_level_glides_down_to_a_half_and_back_up_to_unity_exactly() {
+        let halved = glided_for_fifteen_glide_times(Gains::UNITY, Gains::both(0.5));
+        assert_eq!(halved, Gains::both(0.5));
+        assert_eq!(glided_for_fifteen_glide_times(halved, Gains::UNITY), Gains::UNITY);
+    }
+
+    #[test]
+    fn a_gain_arrives_once_its_step_no_longer_moves_it() {
+        let farther_than_the_threshold = 0.5 + 2.0 * ARRIVED;
+        assert_eq!(glided(farther_than_the_threshold, 0.5, 0.001), 0.5);
+        assert_eq!(glided(farther_than_the_threshold, 0.5, 0.5), 0.5 + ARRIVED);
     }
 
     #[test]

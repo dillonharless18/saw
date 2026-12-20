@@ -505,6 +505,7 @@ describe("a proposal that changes several tracks", () => {
       range: { startTick: 0, endTick: 3_840 },
       removed: [],
       added: [{ pitch, startTick: 0, durationTicks: 960, velocity: 100, lyric: "" }],
+      clips: [],
     });
     const overTwo = { ...withDrums, proposal: { ...openProposal, parts: [part(BASS, 40), part(DRUMS, 36)] } };
 

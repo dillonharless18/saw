@@ -3,7 +3,7 @@ use std::fmt;
 use std::ops::Range;
 
 use crate::{
-    AudioOnto, Bus, BusId, Clip, ClipAt, ClipId, ClipPlacement, Cycling, Key, LensId, Lyric, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Output, PluginRef, Project, Sound, TimeSignature, Tone, Track, TrackColour, TrackId, TrackKind,
+    AudioOnto, Bus, BusId, Clip, ClipAt, ClipId, ClipPlacement, Cycling, Key, LensId, Lyric, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Output, Part, PluginRef, Project, Sound, TimeSignature, Tone, Track, TrackColour, TrackId, TrackKind,
     SplitParts, SoundSettings, StripKey, any_overlap, clip_name, clip_spans, in_order, places_of, track_name,
 };
 use crate::buses::bad_bus_name_words;
@@ -2083,6 +2083,13 @@ impl Project {
             .unzip();
         let placements = with_placements_in_order(&self.tracks[index].placements, &placed);
         self.restore_clips(vec![(track, placements)], clips)
+    }
+
+    pub fn clips_made_by(&self, part: &Part) -> Vec<Range<u64>> {
+        let Some(track) = self.track_with(part.track) else {
+            return Vec::new();
+        };
+        part.clips_made(self.spans_on(track), self.time_signature.ticks_per_bar(), self.length_ticks())
     }
 
     fn gaps_on(&self, index: usize, wanted: Range<u64>) -> Vec<Range<u64>> {

@@ -25,7 +25,7 @@ export const openProposal: ProposalView = {
   variations: [{ label: "" }],
   pickedForAll: 0,
   tracks: [],
-  parts: [{ trackId: 1, range: { startTick: 0, endTick: 3_840 }, removed: [], added: [] }],
+  parts: [{ trackId: 1, range: { startTick: 0, endTick: 3_840 }, removed: [], added: [], clips: [] }],
   hearing: "proposal",
   notApplied: null,
 };

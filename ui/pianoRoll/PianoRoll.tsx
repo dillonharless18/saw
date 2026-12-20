@@ -36,8 +36,7 @@ import {
 } from "./geometry";
 import { paintRoll, rollColours } from "./paintRoll";
 import { useSteadyPianoRange } from "./pianoRange";
-import { proposalFrame, proposedNotesOf } from "./proposalFrame";
-import { proposedClips } from "./proposedClips";
+import { proposalFrame, proposedClipsOf, proposedNotesOf } from "./proposalFrame";
 import { rollPicture } from "./rollPicture";
 import { Ruler } from "./Ruler";
 import { useTimelineFrame, type GridSpot, type ViewRequest } from "./timelineFrame";
@@ -415,7 +414,7 @@ export function PianoRoll({
         resizing={clipHeldBy(clipResize.resizing)}
         looping={clipHeldBy(clipLoop.looping)}
         drawing={clipDraw.drawing}
-        proposed={proposedClips(clips, project.proposal?.parts ?? [], project.ticksPerBar, project.lengthTicks)}
+        proposed={proposedClipsOf(project.proposal)}
         viewport={vp}
         gutter={gutter}
         ticksPerBar={project.ticksPerBar}

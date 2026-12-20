@@ -33,9 +33,11 @@ const verseInBar1Only: ProjectView = {
 
 const aNoteInBar3 = { pitch: 62, startTick: 2 * BAR + 480, durationTicks: 480, velocity: 100, lyric: "" };
 
-async function proposeOverTheGap() {
+const bars = (first: number, last: number) => ({ startTick: (first - 1) * BAR, endTick: last * BAR });
+
+async function proposeOverTheGap(clips = [bars(2, 4)]) {
   const bridge = createFakeBridge(verseInBar1Only);
-  bridge.nextProposal = { range: { startTick: BAR, endTick: BARS * BAR }, removed: [], added: [aNoteInBar3] };
+  bridge.nextProposal = { range: { startTick: BAR, endTick: BARS * BAR }, removed: [], added: [aNoteInBar3], clips };
   await renderLoaded(<App bridge={bridge} createProvider={() => createScriptedProvider(...PROPOSES_BAR_1)} />);
   const user = userEvent.setup();
   await askForBarOne(user);
@@ -50,6 +52,18 @@ describe("a clip Claude's proposal would make", () => {
 
     expect(proposedBlocks().map((block) => block.getAttribute("aria-label"))).toEqual(["Proposed clip, bars 2 to 4"]);
     expect(blocksInTheStrip().map((block) => block.getAttribute("aria-label"))).toEqual(["Verse, bar 1", "Proposed clip, bars 2 to 4"]);
+  });
+
+  it("is each clip the core says accept would make, however the part's notes lie", async () => {
+    await proposeOverTheGap([bars(2, 2), bars(4, 4)]);
+
+    expect(proposedBlocks().map((block) => block.getAttribute("aria-label"))).toEqual(["Proposed clip, bar 2", "Proposed clip, bar 4"]);
+  });
+
+  it("is nothing where the core says accept makes no clip", async () => {
+    await proposeOverTheGap([]);
+
+    expect(proposedBlocks()).toEqual([]);
   });
 
   it("goes when the proposal is rejected", async () => {

@@ -1,8 +1,8 @@
-import type { AiAppsView, BusLevelView, BusView, FileMenuItem, LevelView, MasterSideView, NoteView, PluginsView, ProjectOpening, ProjectView, ProposalPart, ProposedNote, SavedChatEntry, SendView, SetAsideView, TakeHitView, TakeView, TaughtSoundView, TrackView } from "../bridge";
+import type { AiAppsView, BusLevelView, BusView, FileMenuItem, LevelView, MasterSideView, NoteView, PluginsView, ProjectOpening, ProjectView, ProposedNote, SavedChatEntry, SendView, SetAsideView, TakeHitView, TakeView, TaughtSoundView, TrackView } from "../bridge";
 import { SAWS_REVERB } from "../drawnEffects";
 import type { SettingsPane } from "../settings/settingsPanes";
 import type { TrackHeadPart } from "../trackHeads";
-import { bus, clipOverBars, emptyProject, type FakeHit, NO_AI_APPS, track } from "../testing/fakeBridge";
+import { bus, clipOverBars, emptyProject, type FakeHit, NO_AI_APPS, type NextProposal, track } from "../testing/fakeBridge";
 import type { ToolCall } from "../model/provider";
 import { asks, callOn, says, spends, stalls, type Script } from "../testing/scriptedProvider";
 
@@ -24,7 +24,7 @@ export interface Scene {
   project: ProjectView;
   apiKey: string | null;
   scripts: Script[];
-  proposal: Omit<ProposalPart, "trackId"> | null;
+  proposal: NextProposal | null;
   opening: Opening;
   plugins: PluginsView;
   aiApps: AiAppsView;

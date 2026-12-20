@@ -8,7 +8,7 @@ const BEAT = 960;
 
 const note = (pitch: number, startTick: number, durationTicks = BEAT): ProposedNote => ({ pitch, startTick, durationTicks, velocity: 100, lyric: "" });
 
-const part = (added: ProposedNote[], range = { startTick: 0, endTick: 4 * BAR }): ProposalPart => ({ trackId: 1, range, removed: [], added });
+const part = (added: ProposedNote[], range = { startTick: 0, endTick: 4 * BAR }): ProposalPart => ({ trackId: 1, range, removed: [], added, clips: [] });
 
 const proposalOf = (id: number, parts: ProposalPart[]): ProposalView => ({
   id,

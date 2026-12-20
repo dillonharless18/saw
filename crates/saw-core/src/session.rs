@@ -5,7 +5,7 @@ use std::ops::Range;
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use crate::commands::{BarSpan, FILE_STAYS, clip_at_bars_words, clip_words, clip_name_as_given, span_words, split_in_words};
+use crate::commands::{BarSpan, FILE_STAYS, gaps_to_fill, clip_at_bars_words, clip_words, clip_name_as_given, span_words, split_in_words};
 use crate::bars_and_beats::{AT_THE_BAR_LINE, BarsAndBeats, BeatRefused, STRAIGHT_AFTER_BAR, ticks_into_the_bar};
 use crate::buses::{MASTER_WORD, names_the_master};
 use crate::cut::Cut;
@@ -128,6 +128,16 @@ impl Part {
             Takes::Bars => self.stretches_of_the_bars_taken().chain(self.stretches_where_the_paired_notes_go()).collect(),
             Takes::Notes => self.stretch_of_the_notes_brought_back().into_iter().collect(),
         }
+    }
+
+    pub(crate) fn clips_made(&self, spans: Vec<Range<u64>>, ticks_per_bar: u64, project_end: u64) -> Vec<Range<u64>> {
+        let (_, made) = self.stretches_to_fill().into_iter().fold((spans, Vec::new()), |(mut spans, mut made), stretch| {
+            let gaps = gaps_to_fill(&spans, stretch, ticks_per_bar, project_end);
+            spans.extend(gaps.iter().cloned());
+            made.extend(gaps);
+            (spans, made)
+        });
+        made
     }
 
     fn clips_needed(&self) -> Vec<Command> {

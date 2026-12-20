@@ -1989,6 +1989,18 @@ mod tests {
     }
 
     #[test]
+    fn the_page_is_given_the_clips_accept_would_make_for_each_part() {
+        let mut session = demo_session();
+        let synth_clips: Vec<Command> = session.project().tracks().iter().filter(|track| track.name == "Synth").flat_map(|track| &track.placements).map(|placed| Command::DeleteClip { clip: placed.clip }).collect();
+        session.edit(synth_clips).unwrap();
+        session.write_notes(NotesWrite::new("Synth", 2, 2, "2.1.000 C4 1/4 v100")).unwrap();
+
+        let part = page_json(ProjectView::of(&session))["proposal"]["parts"][0].clone();
+
+        assert_eq!(part["clips"], serde_json::json!([{ "startTick": 3840, "endTick": 7680 }]));
+    }
+
+    #[test]
     fn a_proposed_note_carries_the_lyric_claude_would_set_on_it() {
         let mut session = demo_session();
         session.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 C4 1/4 v100 \"star\"\n1.2.000 E4 1/4 v90")).unwrap();
@@ -2029,7 +2041,7 @@ mod tests {
         assert_eq!(keys_of(&proposal["variations"][0]), ["label"]);
         assert_eq!(keys_of(&proposal["tracks"][0]), ["kinds", "name", "notes", "picked", "summary", "trackId"]);
         assert_eq!(keys_of(&proposal["tracks"][0]["kinds"][0]), ["kind", "notes"]);
-        assert_eq!(keys_of(&proposal["parts"][0]), ["added", "range", "removed", "trackId"]);
+        assert_eq!(keys_of(&proposal["parts"][0]), ["added", "clips", "range", "removed", "trackId"]);
         assert_eq!(keys_of(&proposal["parts"][0]["added"][0]), ["durationTicks", "lyric", "pitch", "startTick", "velocity"]);
         assert_eq!(keys_of(&proposal["parts"][0]["removed"][0]), ["clipId", "noteId"]);
         assert_eq!(serde_json::from_str::<HearingDto>(r#""original""#).map(Hearing::from).ok(), Some(Hearing::Original));

@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::ops::Range;
 
 use saw_core::{Arrangement, Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, Lyric, MissingAudio, Note, NoteId, NoteRef, Output, PADS, Pad, PaneWidths, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, SOUNDS, Session, Sound, StripKey, TimeSignature, TimelineNote, ToolbarItem, Track, TrackColour, TrackHeads, TrackId, TrackSetting, Variation, Which, WhySetAside};
 use serde::{Deserialize, Serialize};
@@ -106,6 +107,7 @@ pub(crate) struct PartView {
     pub(crate) range: TickRange,
     pub(crate) removed: Vec<NoteRefDto>,
     pub(crate) added: Vec<ProposedNote>,
+    pub(crate) clips: Vec<TickRange>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy)]
@@ -256,7 +258,7 @@ impl ProposalView {
             variations: proposal.variations.iter().map(VariationView::of).collect(),
             picked_for_all: proposal.picked_for_every_track(),
             tracks: rows_of(proposal),
-            parts: proposal.picked().into_iter().map(PartView::of).collect(),
+            parts: proposal.picked().into_iter().map(|part| PartView::of(part, session.project().clips_made_by(part))).collect(),
         })
     }
 }
@@ -268,7 +270,7 @@ impl VariationView {
 }
 
 impl PartView {
-    pub(crate) fn of(part: &Part) -> Self {
+    pub(crate) fn of(part: &Part, clips: Vec<Range<u64>>) -> Self {
         PartView {
             track_id: part.track.0,
             range: TickRange {
@@ -277,6 +279,7 @@ impl PartView {
             },
             removed: part.removed.iter().copied().map(Into::into).collect(),
             added: part.added.iter().map(ProposedNote::of).collect(),
+            clips: clips.into_iter().map(TickRange::of).collect(),
         }
     }
 }
@@ -298,6 +301,12 @@ impl ProposedNote {
 pub(crate) struct TickRange {
     pub(crate) start_tick: u64,
     pub(crate) end_tick: u64,
+}
+
+impl TickRange {
+    fn of(ticks: Range<u64>) -> Self {
+        TickRange { start_tick: ticks.start, end_tick: ticks.end }
+    }
 }
 
 #[derive(Serialize)]

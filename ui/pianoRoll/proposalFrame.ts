@@ -4,10 +4,13 @@ import type { TickRange } from "./geometry";
 import type { FrameOnce } from "./timelineFrame";
 
 const NOTHING_PROPOSED: readonly ProposedNote[] = [];
+const NO_CLIPS_PROPOSED: readonly TickRange[] = [];
 
 export const showingPart = (proposal: ProposalView | null): ProposalPart | undefined => proposal?.parts[0];
 
 export const proposedNotesOf = (proposal: ProposalView | null): readonly ProposedNote[] => showingPart(proposal)?.added ?? NOTHING_PROPOSED;
+
+export const proposedClipsOf = (proposal: ProposalView | null): readonly TickRange[] => showingPart(proposal)?.clips ?? NO_CLIPS_PROPOSED;
 
 function spanOfNotes(notes: readonly ProposedNote[]): TickRange {
   return {

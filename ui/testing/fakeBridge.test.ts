@@ -45,6 +45,7 @@ function proposing(added: number, removed = 0) {
     range: { startTick: 0, endTick: 3_840 },
     added: Array.from({ length: added }, (_, i) => note(60 + i)),
     removed: Array.from({ length: removed }, (_, i) => ({ clipId: 1, noteId: i + 1 })),
+    clips: [],
   };
   return fake;
 }
@@ -67,6 +68,17 @@ describe("the fake bridge's writeNotes", () => {
       notApplied: null,
     });
     expect(fake.writeCalls).toEqual([write({ track: "Bass" })]);
+  });
+
+  it("proposes no clips unless a test gives the ones the core would make", async () => {
+    const fake = createFakeBridge(twoTracks);
+    await fake.writeNotes(write());
+    expect(fake.openProposal?.parts[0]?.clips).toEqual([]);
+
+    fake.nextProposal = { ...fake.nextProposal, clips: [{ startTick: 0, endTick: 3_840 }] };
+    await fake.writeNotes(write({ into: 1 }));
+
+    expect(fake.openProposal?.parts[0]?.clips).toEqual([{ startTick: 0, endTick: 3_840 }]);
   });
 
   it("puts a write for a track the project has not got on the track a test set", async () => {

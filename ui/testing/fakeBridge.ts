@@ -553,6 +553,10 @@ function mixedLabelRefusal(open: ProposalView, label: string): string | null {
 
 type FakePart = ProposalPart & { summary: string };
 
+export type NextProposal = Omit<ProposalPart, "trackId" | "clips"> & Partial<Pick<ProposalPart, "clips">>;
+
+const withItsClips = (next: NextProposal): Omit<ProposalPart, "trackId"> => ({ clips: [], ...next });
+
 const onTrackOf = (part: FakePart) => (each: FakePart) => each.trackId === part.trackId;
 
 function withPartFor(parts: FakePart[], part: FakePart): FakePart[] {
@@ -1053,7 +1057,7 @@ function copiesOfTheSelection(project: ProjectView, copy: NotesCopy): Omit<Propo
   const added = Array.from({ length: copy.times }, (_, time) => once.map((note) => ({ ...note, startTick: note.startTick + time * apart, lyric: note.lyric ?? "" }))).flat();
   const range = { startTick: Math.min(...added.map((note) => note.startTick)), endTick: Math.max(...added.map((note) => note.startTick + note.durationTicks)) };
   const onto = copy.toTrack === null ? selected[0]?.trackId : idOfTrackNamed(project, copy.toTrack);
-  return { trackId: onto ?? null, range, removed: [], added };
+  return { trackId: onto ?? null, range, removed: [], added, clips: [] };
 }
 
 const copyWrite = (copy: BarsCopy, track: string, into: number | null): NotesWrite => ({
@@ -2327,7 +2331,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     regionCalls: [] as { startBar: number; endBar: number }[],
     region: (startBar: number, endBar: number): string => `notes in bars ${startBar} to ${endBar}`,
     writeCalls: [] as NotesWrite[],
-    nextProposal: { range: { startTick: 0, endTick: 3_840 }, removed: [], added: [] } as Omit<ProposalPart, "trackId">,
+    nextProposal: { range: { startTick: 0, endTick: 3_840 }, removed: [], added: [] } as NextProposal,
     proposalTrack: 1,
     partsOf: new Map<string, FakePart[]>(),
     pickCalls: [] as { trackId: number | null; index: number }[],
@@ -2351,7 +2355,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.claudeWaits();
       if (fake.refuseWrite !== null) throw fake.refuseWrite;
       const label = write.variation ?? NO_LABEL;
-      const part: FakePart = { ...fake.nextProposal, trackId: idOfTrackNamed(project, write.track) ?? fake.proposalTrack, summary: write.summary };
+      const part: FakePart = { ...withItsClips(fake.nextProposal), trackId: idOfTrackNamed(project, write.track) ?? fake.proposalTrack, summary: write.summary };
       const open = fake.openProposal;
       fake.openProposal = open && write.into === open.id ? joined(open, label, part) : opened(label, part);
       return { summary: `Proposed ${part.added.length} notes.`, project: { ...afterSteps, proposal: fake.openProposal } };
@@ -2407,7 +2411,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.transformCalls.push(request);
       fake.claudeWaits();
       if (fake.refuseTransform !== null) throw fake.refuseTransform;
-      fake.openProposal = opened(NO_LABEL, { ...fake.nextProposal, trackId: fake.proposalTrack, summary: request.summary });
+      fake.openProposal = opened(NO_LABEL, { ...withItsClips(fake.nextProposal), trackId: fake.proposalTrack, summary: request.summary });
       return { summary: "Proposed a transform.", project: { ...project, proposal: fake.openProposal } };
     },
     putWordsCalls: [] as WordsPut[],
@@ -2416,7 +2420,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.putWordsCalls.push(request);
       fake.claudeWaits();
       if (fake.refusePutWords !== null) throw fake.refusePutWords;
-      fake.openProposal = opened(NO_LABEL, { ...fake.nextProposal, trackId: fake.proposalTrack, summary: request.summary });
+      fake.openProposal = opened(NO_LABEL, { ...withItsClips(fake.nextProposal), trackId: fake.proposalTrack, summary: request.summary });
       return { summary: "Proposed: the words on the notes.", project: { ...project, proposal: fake.openProposal } };
     },
     async acceptProposal(id: number): Promise<AcceptResult> {

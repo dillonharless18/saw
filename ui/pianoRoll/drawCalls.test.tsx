@@ -73,6 +73,7 @@ function proposalHearing(hearing: ProposalView["hearing"]): ProposalView {
         range: { startTick: 0, endTick: 7_680 },
         removed: [ref(middle)],
         added: [{ pitch: 64, startTick: 2_400, durationTicks: 720, velocity: 90, lyric: "" }],
+        clips: [],
       },
     ],
     hearing,

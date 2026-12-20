@@ -116,7 +116,7 @@ describe("what the step grid draws, by each pad's place in the kit's list", () =
       variations: [{ label: "" }],
       pickedForAll: 0,
       tracks: [],
-      parts: [{ trackId: DRUMS, range: { startTick: 0, endTick: 3_840 }, removed: [], added: [hitAt(12, HIGH_TOM)] }],
+      parts: [{ trackId: DRUMS, range: { startTick: 0, endTick: 3_840 }, removed: [], added: [hitAt(12, HIGH_TOM)], clips: [] }],
       hearing: "proposal",
       notApplied: null,
     };

@@ -29,6 +29,7 @@ mod claude_sets_plugin_controls;
 mod claudes_sound_settings;
 mod plugin_sound;
 mod clips_cut;
+mod clips_proposed;
 mod clips_shown;
 mod instant_jumps;
 mod plugins_not_running;

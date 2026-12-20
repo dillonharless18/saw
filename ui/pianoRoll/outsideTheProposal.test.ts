@@ -14,7 +14,7 @@ const overBarsFiveToEight: ProposalView = {
   variations: [],
   pickedForAll: null,
   tracks: [],
-  parts: [{ trackId: 1, range: { startTick: 4 * BAR, endTick: SONG }, removed: [], added: [] }],
+  parts: [{ trackId: 1, range: { startTick: 4 * BAR, endTick: SONG }, removed: [], added: [], clips: [] }],
   hearing: "proposal",
   notApplied: null,
 };

@@ -547,6 +547,7 @@ export interface ProposalPart {
   range: { startTick: Tick; endTick: Tick };
   removed: NoteRef[];
   added: ProposedNote[];
+  clips: { startTick: Tick; endTick: Tick }[];
 }
 
 export interface ProposalView {

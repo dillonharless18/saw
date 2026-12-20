@@ -22,6 +22,7 @@ mod decibels;
 mod drums;
 mod effect;
 mod effect_chain;
+mod fft;
 mod frame_curve;
 mod heading;
 mod gains;

@@ -157,6 +157,13 @@ fn the_other_tempos_are_the_half_and_the_double() {
 }
 
 #[test]
+fn clicks_faster_than_the_preference_reaches_read_at_half_with_the_played_tempo_first_among_the_others() {
+    let read = Track::clicks(174.0).measured();
+    assert_bpm(read.bpm, 87.0, "the half");
+    assert_bpm(read.other_tempos[0], 174.0, "the played tempo, first of the others");
+}
+
+#[test]
 fn a_kick_on_one_and_three_does_not_halve_the_tempo() {
     let trap = Track { bpm: 128.0, off_beats: OffBeats::None, kick_every: 2 };
     let read = trap.measured();

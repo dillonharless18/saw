@@ -208,12 +208,19 @@ fn a_hit_played_in_every_other_bar_reads_as_half() {
     let mut fill = groove();
     fill.push((15, Drum::Kick));
     let kit = Kit::new(118.0, four_four(), vec![groove(), fill]);
-    let read = assert_kit_reads_as_played(&kit, 0.15);
-    assert!((read.low[15] - 0.5).abs() <= 0.15, "{:?}", read.low);
+    let read = kit.measured();
+    let fills_read = read.low[15] * read.bars as f32;
+    assert!((fills_read - fills_read.round()).abs() <= 0.01 && (fills_read - read.bars as f32 / 2.0).abs() <= 0.5, "{} bars: {:?}", read.bars, read.low);
+    let every_bar = Kit::new(118.0, four_four(), vec![groove()]);
+    let mut low = read.low.clone();
+    low[15] = 0.0;
+    assert_shares(&low, &every_bar.played_shares(Drum::Kick), SHARE_WITHIN, "kick, low, but the fill");
+    assert_shares(&read.mid, &kit.played_shares(Drum::Snare), SHARE_WITHIN, "snare, mid");
+    assert_shares(&read.high, &kit.played_shares(Drum::Hat), SHARE_WITHIN, "hats, high");
 }
 
 #[test]
-fn a_kick_and_a_hat_struck_together_read_as_the_kick_alone_until_ticket_9_splits_them() {
+fn a_kick_and_a_hat_struck_together_read_as_the_kick_alone() {
     use Drum::*;
     let together = vec![(0, Kick), (0, Hat), (2, Hat), (4, Snare), (6, Hat), (10, Kick), (12, Snare), (14, Hat)];
     let read = Kit::new(110.0, four_four(), vec![together]).measured();

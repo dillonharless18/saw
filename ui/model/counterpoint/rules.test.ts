@@ -22,6 +22,15 @@ describe("which voice-leading rules apply", () => {
     expect(rulesFor("loose", "jazz")).toMatchObject({ setAside: ["parallel_fifths", "parallel_octaves"], rules: { scopes: {} } });
   });
 
+  it("lets hip-hop's 808 and the bassline an octave above it move in parallel", () => {
+    expect(rulesFor(LENS_DEFAULT, "hip-hop")).toMatchObject({
+      ruleSet: { id: "loose" },
+      lensName: "Hip-hop",
+      setAside: ["parallel_fifths", "parallel_octaves"],
+      rules: { scopes: {} },
+    });
+  });
+
   it("judges singers' ranges only in strict counterpoint or under the Classical lens", () => {
     expect(rulesFor("common_practice", null).rules.scopes.out_of_range).toBeUndefined();
     expect(rulesFor("strict", null).rules.scopes.out_of_range).toBe("every");

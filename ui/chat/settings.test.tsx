@@ -633,6 +633,7 @@ describe("what Claude can do to the project", () => {
 
   it("is told about the key: to stay in it, and that it can set it", () => {
     expect(SYSTEM_PROMPT).toContain("Keep the notes you write in the key unless the user asks for something outside it");
+    expect(SYSTEM_PROMPT).toContain("or the picked lens's card names notes that belong outside it");
     expect(SYSTEM_PROMPT).toMatch(/project_context> block that the app adds: [^.]*\bkey\b/);
     expect(SYSTEM_PROMPT).not.toMatch(/work out what key/i);
   });

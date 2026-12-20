@@ -16,8 +16,8 @@ const midSentenceCapitals = (text: string): string[] =>
     .filter((word) => /^\p{Lu}/u.test(word) && !NUMERALS_AND_PLACES.test(word));
 
 describe("lenses", () => {
-  it("are six genres, each a card of a few hundred tokens", () => {
-    expect(LENSES.map((lens) => lens.id)).toEqual(["jazz", "classical", "pop", "rock", "country", "electronic"]);
+  it("are seven genres, each a card of a few hundred tokens", () => {
+    expect(LENSES.map((lens) => lens.id)).toEqual(["jazz", "classical", "pop", "rock", "country", "electronic", "hip-hop"]);
     for (const lens of LENSES) {
       expect(lensTokens(lens), lens.id).toBeGreaterThan(150);
       expect(lensTokens(lens), lens.id).toBeLessThan(450);
@@ -40,12 +40,17 @@ describe("lenses", () => {
     }
   });
 
+  it("hip-hop leans on the drum patterns, swing and glide its card asks for", () => {
+    expect(lensOf("hip-hop")?.leansOn).toEqual(["write_pattern", "transform_notes", "change_track"]);
+  });
+
   it("are found by id, and an id SAW doesn't know is no lens", () => {
     expect(lensOf("jazz")?.name).toBe("Jazz");
     expect(lensOf(null)).toBe(NO_LENS);
     expect(lensOf("polka")).toBe(NO_LENS);
     expect(lensNamed(null)).toBe("No lens");
     expect(lensNamed("rock")).toBe("Rock");
+    expect(lensNamed("hip-hop")).toBe("Hip-hop");
   });
 
   it("send their card in a block that names the lens and says what wins over it", () => {

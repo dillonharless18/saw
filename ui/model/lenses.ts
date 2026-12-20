@@ -104,18 +104,18 @@ export const LENSES: readonly Lens[] = [
     name: "Hip-hop",
     leansOn: ["write_pattern", "transform_notes", "change_track"],
     card:
-      "Two ways of working, boom bap and trap: tell them by tempo, or ask. Boom bap is slow, commonly 85–95 bpm: a " +
-      "hard kick on the downbeats, a snare on 2 and 4, steady hats. Its nod comes from swing, modest on kick and " +
-      "snare and stronger on the hats, from accents and soft ghost notes, and from hits nudged off the grid by hand; " +
-      "a clap just ahead of the snare or just behind it is a choice. Its records loop a sample over the drums with a " +
-      "simple, round bass: write such a loop as notes. Trap runs at about 140–160 bpm in half time, the snare on beat " +
-      "3 of each bar, with claps on 2 and 4 if the faster pulse should show. The same groove written at half the " +
-      "tempo, snare on 2 and 4, is a choice too. Hats run in 8ths and change speed into 16th and 32nd rolls and " +
-      "triplets, mostly near the end of a bar or phrase. The 808 is kick and bass in one, a long low note on the " +
-      "root, kept centred and dry, or a deep boom with a bassline an octave above. On a track that plays one note at " +
-      "a time, two overlapping notes glide: save glides for a phrase's last notes. A crash marks each 4-bar " +
-      "section's start; dropping the drums at a section's start and bringing them in on beat 3 makes an edit. " +
-      "Melodies stay sparse: bleak synth lines, cinematic horns.",
+      "Two ways of working, boom bap and trap: tell them by tempo, or ask. Boom bap is slow, commonly 85–95 bpm: the " +
+      "kick lands hard on the beat, the snare on 2 and 4, the hats keep time. Its nod comes from swing, modest on kick " +
+      "and snare and stronger on the hats, from velocity (soft hits between the loud ones), and from hits nudged off " +
+      "the grid by hand; a clap just ahead of the snare or just behind it is a choice. Its records loop a sample over " +
+      "the drums with a simple, round bass: write such a loop as notes. Trap runs at about 140–160 bpm in half time, " +
+      "the snare on beat 3 of each bar, with claps on 2 and 4 if the faster pulse should show. The same groove written " +
+      "at half the tempo, snare on 2 and 4, is a choice too. Hats run in 8ths and change speed into 16th and 32nd rolls " +
+      "and triplets, often at a bar's end, sometimes several times within one. The 808 is kick and bass in one, a long " +
+      "low note on the root (the sub bass sound suits it), or a deep boom with a bassline an octave above; the sub is " +
+      "often kept centred and dry. On a track that plays one note at a time, two overlapping notes glide; a glide into " +
+      "a phrase's last note builds tension. Dropping the drums at a section's start and bringing them in on beat 3 " +
+      "makes an edit. The genre is sparse: few parts, with a dark synth line or a dramatic brass part on top.",
   },
 ];
 

@@ -84,7 +84,7 @@ describe("a project's lens", () => {
     await askClaude(user, "it's a country song", "I set the lens to Country.");
 
     expect(bridge.lensCalls).toEqual(["country"]);
-    expect(toolResultsOf(provider.requests[1])[0].content).toContain(lensBlock(country));
+    expect(toolResultsOf(provider.requests[1])[0]?.content).toContain(lensBlock(country));
     expect(chat().getByText("Set the project's lens to Country")).toBeTruthy();
     expect(chat().getByRole("button", { name: "Lens: Country" })).toBeTruthy();
 
@@ -101,7 +101,7 @@ describe("a project's lens", () => {
     await askClaude(user, "a trap beat please", "I set the lens to Hip-hop.");
 
     expect(bridge.lensCalls).toEqual(["hip-hop"]);
-    expect(toolResultsOf(provider.requests[1])[0].content).toContain(lensBlock(hipHop));
+    expect(toolResultsOf(provider.requests[1])[0]?.content).toContain(lensBlock(hipHop));
     await user.click(chat().getByRole("button", { name: "Lens: Hip-hop" }));
     const lenses = screen.getByRole("region", { name: "Lenses" });
     expect(within(lenses).getByLabelText("What the Hip-hop lens tells Claude").textContent).toContain(hipHop.card);

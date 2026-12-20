@@ -102,11 +102,14 @@ impl Envelope {
         (loudest - QUIET_DB_BELOW_LOUDEST).max(floor + QUIET_DB_ABOVE_THE_FLOOR).max(QUIETEST_DBFS)
     }
 
-    fn rises_in(&self, band: &[f32], frame: usize, quiet: f32) -> bool {
+    pub(crate) fn loudest_recently(&self, band: &[f32], frame: usize) -> f32 {
         let recent = frame.saturating_sub(self.frames_in(RECENT_FROM_SECONDS))
             ..frame.saturating_sub(self.frames_in(RECENT_UNTIL_SECONDS));
-        let loudest_recently = band[recent].iter().copied().fold(decibels(0.0), f32::max);
-        band[frame] >= quiet && band[frame] - loudest_recently >= RISE_DB
+        band[recent].iter().copied().fold(decibels(0.0), f32::max)
+    }
+
+    fn rises_in(&self, band: &[f32], frame: usize, quiet: f32) -> bool {
+        band[frame] >= quiet && band[frame] - self.loudest_recently(band, frame) >= RISE_DB
     }
 
     fn onsets(&self, quiet: f32) -> Vec<usize> {

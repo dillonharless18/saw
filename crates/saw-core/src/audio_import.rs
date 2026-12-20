@@ -77,7 +77,7 @@ impl Project {
     }
 
     pub(crate) fn audio_import(&self, onto: Option<TrackId>, bar: u32, picked: &PickedAudio) -> Result<AudioImport, CommandError> {
-        let start_tick = self.tick_of_bar(bar).ok_or(CommandError::StartsPastTheEnd { bar, length_bars: self.length_bars })?;
+        let start_tick = self.audio_start_tick(bar)?;
         let length_ticks = u64::from(self.bars_to_hold(picked)) * self.time_signature.ticks_per_bar();
         let onto = match onto {
             Some(track) => AudioOnto::Track(track),
@@ -86,6 +86,10 @@ impl Project {
         let clip = Clip::audio(length_ticks, picked.clone().into()).named(&picked.clip_name());
         let landing = self.audio_landing(&onto, start_tick, &clip)?;
         Ok(AudioImport { onto, start_tick, clip, landing })
+    }
+
+    pub(crate) fn audio_start_tick(&self, bar: u32) -> Result<u64, CommandError> {
+        self.tick_of_bar(bar).ok_or(CommandError::StartsPastTheEnd { bar, length_bars: self.length_bars })
     }
 
     fn audio_landing(&self, onto: &AudioOnto, start_tick: u64, clip: &Clip) -> Result<AudioLanding, CommandError> {

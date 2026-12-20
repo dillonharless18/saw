@@ -40,16 +40,12 @@ describe("lenses", () => {
     }
   });
 
-  it("hip-hop leans on the drum patterns, swing and glide its card asks for", () => {
-    expect(lensOf("hip-hop")?.leansOn).toEqual(["write_pattern", "transform_notes", "change_track"]);
-  });
-
-  it("r&b and gospel leans on the voicings, the gospel chord moves and the swing its card asks for", () => {
-    expect(lensOf("rnb-gospel")?.leansOn).toEqual(["voice_chords", "rewrite_chords", "transform_notes"]);
-  });
-
-  it("latin leans on the dembow pattern and the sounds its card names", () => {
-    expect(lensOf("latin")?.leansOn).toEqual(["write_pattern", "change_track"]);
+  it.each([
+    { id: "hip-hop", asks: "the drum patterns, swing and glide", leansOn: ["write_pattern", "transform_notes", "change_track"] },
+    { id: "rnb-gospel", asks: "the voicings, the gospel chord moves and swing", leansOn: ["voice_chords", "rewrite_chords", "transform_notes"] },
+    { id: "latin", asks: "the dembow pattern and the sounds it names", leansOn: ["write_pattern", "change_track"] },
+  ])("$id leans on what its card asks for: $asks", ({ id, leansOn }) => {
+    expect(lensOf(id)?.leansOn).toEqual(leansOn);
   });
 
   it("latin calls clave direction a guide, not a rule, as its sources disagree", () => {

@@ -32,7 +32,7 @@ import type { ModelMessage, ModelProvider, Picture, UserMessage } from "../model
 import { claudeTools, rememberTool, type FromTheApp } from "../model/tools";
 import { oneTurnOf } from "../model/oneTurn";
 import type { CreateProvider } from "../model/askingAsKept";
-import { profileOf, smallJobsProfileOf } from "../model/brain";
+import { helperProfileOf, profileOf } from "../model/brain";
 import { claudeStresses, type AskClaude, type KeptStresses } from "../model/wordStress/claude";
 import { thenAskingTheRest } from "../model/wordStress/port";
 import { ExportedCards } from "./ExportedCards";
@@ -147,7 +147,7 @@ interface Asking {
 
 const askingWith = (createProvider: CreateProvider, apiKey: string): Asking => ({
   chat: createProvider(apiKey, profileOf),
-  aside: createProvider(apiKey, smallJobsProfileOf),
+  aside: createProvider(apiKey, helperProfileOf),
 });
 
 export interface ChatHandle {

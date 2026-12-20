@@ -8,6 +8,7 @@ use tauri::AppHandle;
 use crate::brain::Brain;
 use crate::chat_on_reopen::ChatOnReopen;
 use crate::files;
+use crate::small_jobs::SmallJobsCheaper;
 use crate::theme::Theme;
 
 const SETTINGS_FILE: &str = "settings.json";
@@ -43,6 +44,8 @@ pub(crate) struct AppSettings {
     pub(crate) brain: Brain,
     #[serde(default, deserialize_with = "saw_core::read_or_default")]
     pub(crate) chat_on_reopen: ChatOnReopen,
+    #[serde(default, deserialize_with = "saw_core::read_or_default")]
+    pub(crate) small_jobs_cheaper: SmallJobsCheaper,
 }
 
 impl Default for AppSettings {
@@ -60,6 +63,7 @@ impl Default for AppSettings {
             arrangement: Arrangement::Write,
             brain: Brain::default(),
             chat_on_reopen: ChatOnReopen::default(),
+            small_jobs_cheaper: SmallJobsCheaper::default(),
         }
     }
 }
@@ -105,6 +109,7 @@ pub(crate) enum SettingChange {
     Arrangement(Arrangement),
     Brain(Brain),
     ChatOnReopen(ChatOnReopen),
+    SmallJobsCheaper(SmallJobsCheaper),
 }
 
 pub(crate) fn changed(settings: AppSettings, change: SettingChange) -> AppSettings {
@@ -121,6 +126,7 @@ pub(crate) fn changed(settings: AppSettings, change: SettingChange) -> AppSettin
         SettingChange::Arrangement(arrangement) => AppSettings { arrangement, ..settings },
         SettingChange::Brain(brain) => AppSettings { brain, ..settings },
         SettingChange::ChatOnReopen(chat_on_reopen) => AppSettings { chat_on_reopen, ..settings },
+        SettingChange::SmallJobsCheaper(small_jobs_cheaper) => AppSettings { small_jobs_cheaper, ..settings },
     }
 }
 
@@ -172,6 +178,7 @@ mod tests {
                 arrangement: Arrangement::Write,
                 brain: Brain::default(),
                 chat_on_reopen: ChatOnReopen::Summary,
+                small_jobs_cheaper: SmallJobsCheaper(true),
             }
         );
     }
@@ -208,7 +215,11 @@ mod tests {
         assert_eq!(changed(start.clone(), SettingChange::Arrangement(Arrangement::Mix)), AppSettings { arrangement: Arrangement::Mix, ..start.clone() });
         let sonnet = Brain { model: crate::brain::ClaudeModel::Sonnet5_5, ..Brain::default() };
         assert_eq!(changed(start.clone(), SettingChange::Brain(sonnet)), AppSettings { brain: sonnet, ..start.clone() });
-        assert_eq!(changed(start.clone(), SettingChange::ChatOnReopen(ChatOnReopen::Nothing)), AppSettings { chat_on_reopen: ChatOnReopen::Nothing, ..start });
+        assert_eq!(changed(start.clone(), SettingChange::ChatOnReopen(ChatOnReopen::Nothing)), AppSettings { chat_on_reopen: ChatOnReopen::Nothing, ..start.clone() });
+        assert_eq!(
+            changed(start.clone(), SettingChange::SmallJobsCheaper(SmallJobsCheaper(false))),
+            AppSettings { small_jobs_cheaper: SmallJobsCheaper(false), ..start }
+        );
     }
 
     #[test]

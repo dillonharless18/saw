@@ -9,13 +9,17 @@ import { PreferencesList, type PreferencesBridge } from "./PreferencesList";
 import { SwitchRow, SwitchRowView } from "./SwitchRow";
 import { useKeptSwitch, type KeptSwitch } from "./useKeptSwitch";
 
-export type ClaudeBridge = PreferencesBridge & BrainBridge & ChatOnReopenBridge & Pick<Bridge, "undoingClaudesMixChanges" | "setUndoingClaudesMixChanges" | "rememberingPreferences" | "setRememberingPreferences">;
+export type ClaudeBridge = PreferencesBridge & BrainBridge & ChatOnReopenBridge & Pick<
+    Bridge,
+    "undoingClaudesMixChanges" | "setUndoingClaudesMixChanges" | "rememberingPreferences" | "setRememberingPreferences" | "smallJobsCheaper" | "setSmallJobsCheaper"
+  >;
 
 export function ClaudePane({ bridge, spent }: { bridge: ClaudeBridge; spent: Spent }) {
   const mixUndo = useMemo<KeptSwitch>(
     () => ({ read: () => bridge.undoingClaudesMixChanges(), write: (on) => bridge.setUndoingClaudesMixChanges(on) }),
     [bridge],
   );
+  const smallJobs = useMemo<KeptSwitch>(() => ({ read: () => bridge.smallJobsCheaper(), write: (on) => bridge.setSmallJobsCheaper(on) }), [bridge]);
   const costHeading = useId();
   const remembering = useKeptSwitch(
     useMemo<KeptSwitch>(() => ({ read: () => bridge.rememberingPreferences(), write: (on) => bridge.setRememberingPreferences(on) }), [bridge]),
@@ -23,6 +27,9 @@ export function ClaudePane({ bridge, spent }: { bridge: ClaudeBridge; spent: Spe
   return (
     <>
       <BrainChoice bridge={bridge} />
+      <SwitchRow kept={smallJobs} label="Cheaper Model for Small Jobs">
+        Small jobs, such as looking up a word's stress or summarising an old chat, use a cheaper model (Claude Haiku 5.5).
+      </SwitchRow>
       <ChatOnReopenChoice bridge={bridge} />
       <SwitchRow kept={mixUndo} label="Undo Claude's Mix Changes">
         Command-Z takes back each mute, solo and volume change Claude makes. Off, Claude says what it set instead.

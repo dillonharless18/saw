@@ -948,6 +948,8 @@ export interface Bridge {
   onTheme(callback: (theme: Theme) => void): Unsubscribe;
   brain(): Promise<Brain>;
   setBrain(brain: Brain): Promise<void>;
+  smallJobsCheaper(): Promise<boolean>;
+  setSmallJobsCheaper(on: boolean): Promise<void>;
   chatOnReopen(): Promise<ChatOnReopen>;
   setChatOnReopen(choice: ChatOnReopen): Promise<void>;
   onOpenSettings(callback: () => void): Unsubscribe;
@@ -1257,6 +1259,8 @@ export const tauriBridge: Bridge = {
   onTheme: (callback) => subscribe<Theme>("theme", callback),
   brain: () => invoke<Brain>("brain"),
   setBrain: (brain) => invoke<void>("set_brain", { brain }),
+  smallJobsCheaper: () => invoke<boolean>("small_jobs_cheaper"),
+  setSmallJobsCheaper: (on) => invoke<void>("set_small_jobs_cheaper", { on }),
   chatOnReopen: () => invoke<ChatOnReopen>("chat_on_reopen"),
   setChatOnReopen: (choice) => invoke<void>("set_chat_on_reopen", { choice }),
   onOpenSettings: (callback) => subscribe("open-settings", () => callback()),

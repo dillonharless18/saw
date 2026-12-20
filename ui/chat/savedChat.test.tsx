@@ -7,7 +7,7 @@ import type { ProjectView, SavedChatEntry } from "../bridge";
 import { ModelError, type ModelMessage, type ToolCall } from "../model/provider";
 import { NOTHING_SPENT, spentAfter } from "../model/usage";
 import { askClaude } from "../testing/askClaude";
-import { providingWithCacheNoted } from "../testing/cacheNoted";
+import { BRAIN_UNCACHED, CHAT_AS_BUILT, HELPER_UNCACHED, providingWithProfilesNoted } from "../testing/profilesNoted";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { shownAsEdited, shownName, untilShownAsEdited } from "../testing/projectTitle";
 import { comesBefore } from "../testing/comesBefore";
@@ -33,9 +33,9 @@ async function renderApp(scripts: Script[] = [], setUp: (bridge: Fake) => void =
   const bridge = createFakeBridge(open);
   setUp(bridge);
   const provider = createScriptedProvider(...scripts);
-  const { createProvider, cached } = providingWithCacheNoted(provider);
+  const { createProvider, profiles } = providingWithProfilesNoted(provider, bridge);
   await renderLoaded(<App bridge={bridge} createProvider={createProvider} />);
-  return { bridge, provider, cached, user: userEvent.setup() };
+  return { bridge, provider, profiles, user: userEvent.setup() };
 }
 
 const writeCall: ToolCall = {
@@ -390,13 +390,19 @@ describe("a saved conversation too long for Claude to get back whole", () => {
     expect(sentText(provider.requests[2].messages[0])).toContain(SUMMARY);
   });
 
-  it("is made with no prompt cache to write, while the chat keeps its own", async () => {
-    const { provider, cached, user } = await renderApp([says(SUMMARY), says("Carrying on.")], withLongEarlier);
+  it.each([
+    ["Haiku 5.5 at effort low", true, HELPER_UNCACHED],
+    ["the brain's own model and effort", false, BRAIN_UNCACHED],
+  ])("is made by %s with no prompt cache to write, while the chat keeps its own", async (_, smallJobsCheaper, summarising) => {
+    const { provider, profiles, user } = await renderApp([says(SUMMARY), says("Carrying on.")], (bridge) => {
+      withLongEarlier(bridge);
+      bridge.keptSmallJobsCheaper = smallJobsCheaper;
+    });
     await screen.findByText(/^Turn 0\./);
     await askClaude(user, "what next?", "Carrying on.");
 
     expect(provider.requests.map(({ system }) => system === SUMMARY_SYSTEM)).toEqual([true, false]);
-    expect(cached).toEqual([false, true]);
+    expect(profiles).toEqual([summarising, CHAT_AS_BUILT]);
   });
 
   it("is counted in what the chat cost", async () => {

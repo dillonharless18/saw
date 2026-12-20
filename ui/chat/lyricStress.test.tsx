@@ -6,7 +6,7 @@ import App from "../App";
 import type { NoteView, ProjectView } from "../bridge";
 import type { ModelRequest, ToolCall } from "../model/provider";
 import { askClaude } from "../testing/askClaude";
-import { providingWithCacheNoted } from "../testing/cacheNoted";
+import { BRAIN_UNCACHED, CHAT_AS_BUILT, HELPER_UNCACHED, providingWithProfilesNoted } from "../testing/profilesNoted";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
@@ -38,13 +38,14 @@ const theSkyIsGlimmerous: ProjectView = {
 const WHOLE_TRACK = { track: "Synth", start_bar: 0, end_bar: 0, language: "en", words: "the sky glimmerousish" };
 const check: ToolCall = { id: "s1", name: "check_lyric_stress", input: WHOLE_TRACK };
 
-async function renderApp(scripts: Script[], song: ProjectView = theSkyIsGlimmerous, keptInSaw: Record<string, Record<string, string>> = {}) {
+async function renderApp(scripts: Script[], song: ProjectView = theSkyIsGlimmerous, keptInSaw: Record<string, Record<string, string>> = {}, smallJobsCheaper = true) {
   const provider = createScriptedProvider(...scripts);
-  const { createProvider, cached } = providingWithCacheNoted(provider);
   const bridge = createFakeBridge(song);
   bridge.wordStresses = keptInSaw;
+  bridge.keptSmallJobsCheaper = smallJobsCheaper;
+  const { createProvider, profiles } = providingWithProfilesNoted(provider, bridge);
   await renderLoaded(<App bridge={bridge} createProvider={createProvider} />);
-  return { provider, cached, bridge, user: userEvent.setup() };
+  return { provider, profiles, bridge, user: userEvent.setup() };
 }
 
 const toolResultOf = (request: ModelRequest) => {
@@ -97,13 +98,16 @@ describe("words the dictionaries don't know", () => {
     expect((await bridge.getProject()).unsaved).toBe(false);
   });
 
-  it("are asked with no prompt cache to write, while the chat keeps its own", async () => {
-    const { provider, cached, user } = await renderApp([asks(check), says('{"glimmerousish": "1000"}'), says("All good.")]);
+  it.each([
+    ["Haiku 5.5 at effort low", true, HELPER_UNCACHED],
+    ["the brain's own model and effort", false, BRAIN_UNCACHED],
+  ])("are asked of %s with no prompt cache to write, while the chat keeps its own", async (_, smallJobsCheaper, lookUp) => {
+    const { provider, profiles, user } = await renderApp([asks(check), says('{"glimmerousish": "1000"}'), says("All good.")], theSkyIsGlimmerous, {}, smallJobsCheaper);
 
     await askClaude(user, "do my words sit right?", "All good.");
 
     expect(provider.requests.map(isStressAsk)).toEqual([false, true, false]);
-    expect(cached).toEqual([true, false, true]);
+    expect(profiles).toEqual([CHAT_AS_BUILT, lookUp, CHAT_AS_BUILT]);
   });
 
   it("are not asked again when Claude answered them for another song", async () => {

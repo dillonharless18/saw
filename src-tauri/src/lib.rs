@@ -74,6 +74,7 @@ mod reporter;
 mod safety_copy;
 mod settings;
 mod settings_window;
+mod small_jobs;
 mod sound_settings_page;
 mod takes;
 mod teaching;
@@ -964,6 +965,8 @@ pub fn run() {
             brain::set_brain,
             chat_on_reopen::chat_on_reopen,
             chat_on_reopen::set_chat_on_reopen,
+            small_jobs::small_jobs_cheaper,
+            small_jobs::set_small_jobs_cheaper,
             outside_apps::connect::ai_apps,
             outside_apps::connect::set_letting_ai_apps_connect,
             outside_apps::connect::take_back_ai_app,

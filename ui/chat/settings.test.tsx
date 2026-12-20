@@ -359,6 +359,13 @@ describe("what Claude can do to the project", () => {
     expect(TOOLS_OFFERED_IN_ORDER.join(" ")).not.toMatch(/brain|model|effort/);
   });
 
+  it("is told small jobs go to Haiku 5.5 while the user's switch is on, and that it cannot change the switch", () => {
+    expect(SYSTEM_PROMPT).toContain("Small jobs, looking up a word's stress or summarising an earlier part of the chat, go to Claude Haiku 5.5 at low effort");
+    expect(SYSTEM_PROMPT).toContain("Cheaper Model for Small Jobs switch in Settings ▸ Claude");
+    expect(SYSTEM_PROMPT).toContain("you cannot change that switch either.");
+    expect(TOOLS_OFFERED_IN_ORDER.join(" ")).not.toMatch(/small_jobs|cheaper/);
+  });
+
   it("is offered tools that, taken together, are within what Anthropic's API will compile", async () => {
     const MOST_STRICT_TOOLS = 20;
     const MOST_FIELDS_OF_MORE_THAN_ONE_TYPE = 16;

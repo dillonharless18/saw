@@ -2,12 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import { summaryOf } from "../chat/summariseEarlier";
 import { SUMMARY_SYSTEM } from "../chat/restoredHistory";
-import { claudeAskingAsKept } from "./askingAsKept";
-import { BRAIN_AS_BUILT, profileOf, smallJobsProfileOf, type Brain } from "./brain";
+import { claudeAskingAsKept, type KeptBrain } from "./askingAsKept";
+import { BRAIN_AS_BUILT, helperProfileOf, profileOf, type Brain } from "./brain";
 import type { ClaudeProviderOptions } from "./claudeProvider";
-import { TEXT_REPLY } from "./fixtures/claudeStreams";
+import { HAIKU_REPLY, TEXT_REPLY } from "./fixtures/claudeStreams";
 import { oneTurnOf } from "./oneTurn";
-import { ModelError, type ModelEvent, type ModelRequest } from "./provider";
+import { ModelError, type ModelEvent, type ModelProvider, type ModelRequest } from "./provider";
+import { costOf } from "./usage";
 import { STRESS_SYSTEM, stressRequest } from "./wordStress/claude";
 
 const CLAUDES_REQUEST_BEFORE_PROFILES =
@@ -16,12 +17,11 @@ const CLAUDES_REQUEST_BEFORE_PROFILES =
 
 const OPUS_AT_MEDIUM_UNCACHED = '{"model":"claude-opus-5-5","max_tokens":64000,"fallbacks":"default","thinking":{"type":"adaptive"},"output_config":{"effort":"medium"},';
 
-const WORD_STRESS_LOOKUP =
-  OPUS_AT_MEDIUM_UNCACHED +
-  `"system":${JSON.stringify(STRESS_SYSTEM)},"tools":[],"messages":[{"role":"user","content":"Language: English.\\nWords: [\\"glimmerous\\"]"}],"stream":true}`;
+const HAIKU_AT_LOW_UNCACHED = '{"model":"claude-haiku-5-5","max_tokens":64000,"thinking":{"type":"adaptive"},"output_config":{"effort":"low"},';
 
-const SUMMARY_OF_THE_EARLIER_CHAT =
-  OPUS_AT_MEDIUM_UNCACHED +
+const STRESS_LOOKUP_BODY = `"system":${JSON.stringify(STRESS_SYSTEM)},"tools":[],"messages":[{"role":"user","content":"Language: English.\\nWords: [\\"glimmerous\\"]"}],"stream":true}`;
+
+const SUMMARY_BODY =
   `"system":${JSON.stringify(SUMMARY_SYSTEM)},"tools":[],` +
   '"messages":[{"role":"user","content":"<conversation>\\nUser: Write a waltz.\\n</conversation>\\n\\nSummarise this conversation."}],"stream":true}';
 
@@ -34,25 +34,24 @@ interface Sent {
 }
 
 const recordingInto =
-  (sent: Sent[]): ClaudeProviderOptions["fetch"] =>
+  (sent: Sent[], reply = TEXT_REPLY): ClaudeProviderOptions["fetch"] =>
   async (_url, init) => {
     const headers = new Headers(Object.fromEntries(init?.headers as Iterable<[string, string]>));
     sent.push({ rawBody: String(init?.body), body: JSON.parse(String(init?.body)), beta: headers.get("anthropic-beta") });
-    return new Response(TEXT_REPLY, { status: 200, headers: { "content-type": "text/event-stream" } });
+    return new Response(reply, { status: 200, headers: { "content-type": "text/event-stream" } });
   };
 
-function askingWith(kept: { brain(): Promise<Brain> }) {
+function askingWith(kept: KeptBrain) {
   const sent: Sent[] = [];
   const createProvider = claudeAskingAsKept(kept, recordingInto(sent));
   return { provider: createProvider("sk-test", profileOf), sent };
 }
 
-const keeping = (brain: Brain) => ({ brain: async () => brain });
+const keeping = (brain: Brain, smallJobsCheaper = true): KeptBrain => ({ brain: async () => brain, smallJobsCheaper: async () => smallJobsCheaper });
 
 async function ask(events: AsyncIterable<ModelEvent>) {
   for await (const _ of events);
 }
-
 describe("asking with the model and effort kept in Settings", () => {
   it("sends today's request byte for byte with nothing chosen", async () => {
     const { provider, sent } = askingWith(keeping(BRAIN_AS_BUILT));
@@ -81,7 +80,7 @@ describe("asking with the model and effort kept in Settings", () => {
 
   it("reads the setting again for each call, so a change is heard by the next ask", async () => {
     let kept: Brain = BRAIN_AS_BUILT;
-    const { provider, sent } = askingWith({ brain: async () => kept });
+    const { provider, sent } = askingWith({ brain: async () => kept, smallJobsCheaper: async () => true });
 
     await ask(provider.streamTurn(REQUEST));
     kept = { provider: "anthropic", model: "claude-haiku-5-5", effort: "medium" };
@@ -91,7 +90,7 @@ describe("asking with the model and effort kept in Settings", () => {
   });
 
   it("says SAW could not read the setting, and asks no model, when the read fails", async () => {
-    const { provider, sent } = askingWith({ brain: () => Promise.reject(new Error("disk unreadable")) });
+    const { provider, sent } = askingWith({ brain: () => Promise.reject(new Error("disk unreadable")), smallJobsCheaper: async () => true });
 
     const asking = ask(provider.streamTurn(REQUEST));
 
@@ -102,25 +101,63 @@ describe("asking with the model and effort kept in Settings", () => {
 });
 
 describe("asking small one-off jobs, which nothing asks again", () => {
-  function askingSmallJobs() {
+  function askingSmallJobs(kept: KeptBrain, reply = TEXT_REPLY) {
     const sent: Sent[] = [];
-    const provider = claudeAskingAsKept(keeping(BRAIN_AS_BUILT), recordingInto(sent))("sk-test", smallJobsProfileOf);
+    const provider = claudeAskingAsKept(kept, recordingInto(sent, reply))("sk-test", helperProfileOf);
     return { provider, sent };
   }
 
-  it("looks up a word's stress with no prompt cache to write", async () => {
-    const { provider, sent } = askingSmallJobs();
-    await oneTurnOf(provider, stressRequest(["glimmerous"], "en"), () => {});
+  const lookUpStress = (provider: ModelProvider) => oneTurnOf(provider, stressRequest(["glimmerous"], "en"), () => {});
+  const summarise = (provider: ModelProvider) => summaryOf(provider, { before: null, older: [{ from: "user", text: "Write a waltz." }], covers: 1 }, () => {});
 
-    expect(sent[0].rawBody).toBe(WORD_STRESS_LOOKUP);
-    expect(sent[0].beta).toBe("server-side-fallback-2026-07-01");
+  describe.each([
+    ["looks up a word's stress", lookUpStress, STRESS_LOOKUP_BODY],
+    ["summarises the earlier chat", summarise, SUMMARY_BODY],
+  ] as const)("%s", (_, job, body) => {
+    it("on Haiku 5.5 at effort low, with no cache mark and no fallbacks, with the switch on", async () => {
+      const { provider, sent } = askingSmallJobs(keeping({ provider: "anthropic", model: "claude-sonnet-5-5", effort: "high" }));
+      await job(provider);
+
+      expect(sent[0].rawBody).toBe(HAIKU_AT_LOW_UNCACHED + body);
+      expect(sent[0].beta).toBeNull();
+    });
+
+    it("on the brain's own model and effort, with no cache mark, with the switch off", async () => {
+      const { provider, sent } = askingSmallJobs(keeping(BRAIN_AS_BUILT, false));
+      await job(provider);
+
+      expect(sent[0].rawBody).toBe(OPUS_AT_MEDIUM_UNCACHED + body);
+      expect(sent[0].beta).toBe("server-side-fallback-2026-07-01");
+    });
   });
 
-  it("summarises the earlier chat with no prompt cache to write", async () => {
-    const { provider, sent } = askingSmallJobs();
-    await summaryOf(provider, { before: null, older: [{ from: "user", text: "Write a waltz." }], covers: 1 }, () => {});
+  it("reads the switch again for each job, so a change is heard by the next one", async () => {
+    let cheaper = true;
+    const { provider, sent } = askingSmallJobs({ brain: async () => BRAIN_AS_BUILT, smallJobsCheaper: async () => cheaper });
 
-    expect(sent[0].rawBody).toBe(SUMMARY_OF_THE_EARLIER_CHAT);
-    expect(sent[0].beta).toBe("server-side-fallback-2026-07-01");
+    await lookUpStress(provider);
+    cheaper = false;
+    await lookUpStress(provider);
+
+    expect(sent.map(({ body }) => body.model)).toEqual(["claude-haiku-5-5", "claude-opus-5-5"]);
+  });
+
+  it("says SAW could not read the switch, and asks no model, when the read fails", async () => {
+    const { provider, sent } = askingSmallJobs({ brain: async () => BRAIN_AS_BUILT, smallJobsCheaper: () => Promise.reject(new Error("disk unreadable")) });
+
+    const asking = lookUpStress(provider);
+
+    await expect(asking).rejects.toThrow("SAW could not read whether small jobs use a cheaper model, in Settings ▸ Claude: disk unreadable");
+    expect(sent).toEqual([]);
+  });
+
+  it("counts a helper's call at Haiku 5.5's prices", async () => {
+    const { provider } = askingSmallJobs(keeping(BRAIN_AS_BUILT), HAIKU_REPLY);
+    const turn = await lookUpStress(provider);
+
+    const [call, ...others] = turn?.usage ?? [];
+    expect(others).toEqual([]);
+    expect(call.model).toBe("claude-haiku-5-5");
+    expect(costOf(call)).toBeCloseTo(costOf({ ...call, model: "claude-opus-5-5" })! / 40);
   });
 });

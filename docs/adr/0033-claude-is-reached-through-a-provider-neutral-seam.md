@@ -29,11 +29,16 @@ changing.
   adapter. The file imports no SDK, so a setting can name a model or
   effort without reaching the adapter.
 - **Each kind of request picks its profile from the user's brain.** A
-  `CreateProvider` takes the API key and a function from brain to
-  profile. The chat asks with `profileOf`. The one-off side requests,
-  the word-stress lookup and the summary of an earlier conversation, ask
-  with `smallJobsProfileOf`: the same, without the prompt cache, since
-  nothing reads a cache they write and writing it costs more input.
+  `CreateProvider` takes the API key and a function from the brain and
+  the Cheaper Model for Small Jobs switch to a profile; both are read
+  again for each request. The chat asks with `profileOf`, which ignores
+  the switch. The one-off side requests, the word-stress lookup and the
+  summary of an earlier conversation, ask with `helperProfileOf`:
+  without the prompt cache, since nothing reads a cache they write and
+  writing it costs more input, and, with the switch on and a Claude
+  brain, on the helper, Haiku 5.5 at effort low (api-cost ticket 11).
+  A brain that is not Claude's is never moved to the helper: small jobs
+  go to that brain itself.
 - **One `streamTurn` call is one model turn.** It yields a
   `MoreReplyText` event (`type: "text"`) as each piece of the reply's
   text arrives, and a `FinishedTurn` event (`type: "turn"`) with the

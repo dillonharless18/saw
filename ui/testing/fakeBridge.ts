@@ -113,7 +113,7 @@ import { TRACK_HEADS_ALL_SHOWN, type TrackHeadPart, type TrackHeads } from "../t
 import type { TrackMenuChoice, TrackMenuLook } from "../trackMenuBar";
 import { TRACK_COLOURS } from "../trackColours";
 import { THEME_AS_BUILT, type Theme } from "../settings/theme";
-import { BRAIN_AS_BUILT, type Brain } from "../model/brain";
+import { BRAIN_AS_BUILT, SMALL_JOBS_CHEAPER_AS_BUILT, type Brain } from "../model/brain";
 import { CHAT_ON_REOPEN_AS_BUILT, type ChatOnReopen } from "../model/chatOnReopen";
 import { DEFAULT_PANE_WIDTHS, SONG_MAP_HEIGHT_AS_BUILT, withinLimits, type PaneWidths } from "../paneSizes";
 
@@ -1784,6 +1784,15 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async setBrain(brain: Brain): Promise<void> {
       if (fake.brainRefusal !== null) throw new Error(fake.brainRefusal);
       fake.keptBrain = brain;
+    },
+    keptSmallJobsCheaper: SMALL_JOBS_CHEAPER_AS_BUILT as boolean,
+    smallJobsCheaperRefusal: null as string | null,
+    async smallJobsCheaper(): Promise<boolean> {
+      return fake.keptSmallJobsCheaper;
+    },
+    async setSmallJobsCheaper(on: boolean): Promise<void> {
+      if (fake.smallJobsCheaperRefusal !== null) throw new Error(fake.smallJobsCheaperRefusal);
+      fake.keptSmallJobsCheaper = on;
     },
     keptChatOnReopen: CHAT_ON_REOPEN_AS_BUILT as ChatOnReopen,
     chatOnReopenRefusal: null as string | null,

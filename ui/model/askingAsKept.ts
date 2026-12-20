@@ -6,15 +6,18 @@ import type { ProviderProfile } from "./providerProfile";
 
 export interface KeptBrain {
   brain(): Promise<Brain>;
+  smallJobsCheaper(): Promise<boolean>;
 }
 
-const NOT_READ = "SAW could not read which Claude model to ask, in Settings ▸ Claude:";
+const BRAIN_NOT_READ = "SAW could not read which Claude model to ask, in Settings ▸ Claude:";
 
-async function brainOrSay(kept: KeptBrain): Promise<Brain> {
+const SWITCH_NOT_READ = "SAW could not read whether small jobs use a cheaper model, in Settings ▸ Claude:";
+
+async function readOrSay<T>(read: () => Promise<T>, notRead: string): Promise<T> {
   try {
-    return await kept.brain();
+    return await read();
   } catch (why) {
-    throw new ModelError("other", `${NOT_READ} ${messageOf(why)}`);
+    throw new ModelError("other", `${notRead} ${messageOf(why)}`);
   }
 }
 
@@ -22,8 +25,9 @@ export type CreateProvider = (apiKey: string, profileFor: ProfileOf) => ModelPro
 
 export const askingAsKept = (kept: KeptBrain, profileFor: ProfileOf, providerFor: (profile: ProviderProfile) => ModelProvider): ModelProvider => ({
   async *streamTurn(request, signal) {
-    const brain = await brainOrSay(kept);
-    yield* providerFor(profileFor(brain)).streamTurn(request, signal);
+    const brain = await readOrSay(() => kept.brain(), BRAIN_NOT_READ);
+    const smallJobsCheaper = await readOrSay(() => kept.smallJobsCheaper(), SWITCH_NOT_READ);
+    yield* providerFor(profileFor(brain, smallJobsCheaper)).streamTurn(request, signal);
   },
 });
 

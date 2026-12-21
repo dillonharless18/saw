@@ -382,24 +382,32 @@ fn tempo_choices(examples: &[ToneExample], groups: &[TempoGroup]) -> Vec<TempoCh
         .collect()
 }
 
+fn factor_of<'a>(members: impl IntoIterator<Item = &'a (usize, f64)>, at: usize) -> f64 {
+    members.into_iter().find(|(member, _)| *member == at).map_or(1.0, |(_, factor)| *factor)
+}
+
 fn drums_at(examples: &[ToneExample], members: &[(usize, f64)], fold: Fold) -> Option<DrumsReading> {
-    let factor_of = |at: usize| members.iter().find(|(member, _)| *member == at).map_or(1.0, |(_, factor)| *factor);
-    let shares: Vec<(usize, &DrumShares)> = (0..examples.len())
-        .map(|at| (at, factor_of(at)))
-        .filter_map(|(at, factor)| Fold::of_factor(factor * fold.factor()).and_then(|each| examples[at].drums.at(each)).map(|shares| (at, shares)))
-        .collect();
+    let shares = shares_at(examples, members, fold);
     let steps = most_common(shares.iter().map(|(_, each)| each.steps()))?;
     let alike: Vec<(usize, &DrumShares)> = shares.into_iter().filter(|(_, each)| each.steps() == steps).collect();
-    let band = |pick: fn(&DrumShares) -> &Vec<f64>| -> Vec<StepShare> {
-        (0..steps)
-            .map(|step| {
-                let each: Vec<f64> = alike.iter().map(|(_, shares)| pick(shares)[step]).collect();
-                let hit_in = each.iter().filter(|share| **share > 0.0).count() as f64;
-                StepShare { share: mean(&each), faint: hit_in < HIT_IN_HALF_THE_EXAMPLES * each.len() as f64 }
-            })
-            .collect()
-    };
+    let band = |pick: fn(&DrumShares) -> &Vec<f64>| band_reading(&alike, steps, pick);
     Some(DrumsReading { examples: alike.iter().map(|(at, _)| *at).collect(), low: band(|s| &s.low), mid: band(|s| &s.mid), high: band(|s| &s.high) })
+}
+
+fn shares_at<'a>(examples: &'a [ToneExample], members: &[(usize, f64)], fold: Fold) -> Vec<(usize, &'a DrumShares)> {
+    (0..examples.len())
+        .map(|at| (at, factor_of(members, at)))
+        .filter_map(|(at, factor)| Fold::of_factor(factor * fold.factor()).and_then(|each| examples[at].drums.at(each)).map(|shares| (at, shares)))
+        .collect()
+}
+
+fn band_reading(alike: &[(usize, &DrumShares)], steps: usize, pick: fn(&DrumShares) -> &Vec<f64>) -> Vec<StepShare> {
+    (0..steps).map(|step| step_share(&alike.iter().map(|(_, shares)| pick(shares)[step]).collect::<Vec<f64>>())).collect()
+}
+
+fn step_share(each: &[f64]) -> StepShare {
+    let hit_in = each.iter().filter(|share| **share > 0.0).count() as f64;
+    StepShare { share: mean(each), faint: hit_in < HIT_IN_HALF_THE_EXAMPLES * each.len() as f64 }
 }
 
 fn most_common(values: impl Iterator<Item = usize>) -> Option<usize> {
@@ -439,36 +447,53 @@ impl KeyGroup {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct SwingRead {
+    at: usize,
+    step: Grid,
+    percent: f64,
+}
+
 fn swing_groups(examples: &[ToneExample], tempo: &[TempoGroup]) -> Vec<SwingGroup> {
-    let fold_of = |at: usize| tempo.iter().flat_map(|group| &group.members).find(|(member, _)| *member == at).map_or(1.0, |(_, factor)| *factor);
-    let mut read: Vec<(usize, Grid, f64)> = examples
+    let mut groups: Vec<SwingGroup> = runs_alike(swings_at_their_tempo(examples, tempo)).iter().map(|run| swing_group_of(run)).collect();
+    groups.sort_by_key(|group| std::cmp::Reverse(group.examples.len()));
+    groups
+}
+
+fn swings_at_their_tempo(examples: &[ToneExample], tempo: &[TempoGroup]) -> Vec<SwingRead> {
+    let mut read: Vec<SwingRead> = examples
         .iter()
         .enumerate()
-        .filter_map(|(at, example)| example.swing.and_then(|swing| step_at_tempo(swing.step, fold_of(at)).map(|step| (at, step, swing.percent))))
-        .collect();
-    read.sort_by(|a, b| (a.1 as u8).cmp(&(b.1 as u8)).then(a.2.total_cmp(&b.2)));
-    let mut groups: Vec<Vec<(usize, Grid, f64)>> = Vec::new();
-    for each in read {
-        match groups.last_mut().filter(|group| group[0].1 == each.1 && each.2 - group[0].2 <= SWING_AGREES_WITHIN_POINTS) {
-            Some(group) => group.push(each),
-            None => groups.push(vec![each]),
-        }
-    }
-    let mut groups: Vec<SwingGroup> = groups
-        .into_iter()
-        .map(|members| {
-            let percents: Vec<f64> = members.iter().map(|(_, _, percent)| *percent).collect();
-            SwingGroup {
-                step: members[0].1,
-                percent: median(&percents),
-                low: percents[0],
-                high: percents[percents.len() - 1],
-                examples: in_order(members.iter().map(|(at, _, _)| *at)),
-            }
+        .filter_map(|(at, example)| {
+            let swing = example.swing?;
+            let step = step_at_tempo(swing.step, factor_of(tempo.iter().flat_map(|group| &group.members), at))?;
+            Some(SwingRead { at, step, percent: swing.percent })
         })
         .collect();
-    groups.sort_by(|a, b| b.examples.len().cmp(&a.examples.len()));
-    groups
+    read.sort_by(|a, b| (a.step as u8).cmp(&(b.step as u8)).then(a.percent.total_cmp(&b.percent)));
+    read
+}
+
+fn runs_alike(read: Vec<SwingRead>) -> Vec<Vec<SwingRead>> {
+    let mut runs: Vec<Vec<SwingRead>> = Vec::new();
+    for each in read {
+        match runs.last_mut().filter(|run| run[0].step == each.step && each.percent - run[0].percent <= SWING_AGREES_WITHIN_POINTS) {
+            Some(run) => run.push(each),
+            None => runs.push(vec![each]),
+        }
+    }
+    runs
+}
+
+fn swing_group_of(run: &[SwingRead]) -> SwingGroup {
+    let percents: Vec<f64> = run.iter().map(|read| read.percent).collect();
+    SwingGroup {
+        step: run[0].step,
+        percent: median(&percents),
+        low: percents[0],
+        high: percents[percents.len() - 1],
+        examples: in_order(run.iter().map(|read| read.at)),
+    }
 }
 
 fn step_at_tempo(step: Grid, factor: f64) -> Option<Grid> {

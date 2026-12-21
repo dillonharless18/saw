@@ -58,14 +58,14 @@ export interface ToneChoices {
   readonly lens: { readonly ticked: boolean; readonly id: string | null };
 }
 
-const asReadWords = (choice: TempoChoice): string => `${wholeOrTenths(choice.bpm)} bpm (${examplesWords(choice.examples)})`;
+const tempoAsReadWords = (choice: TempoChoice): string => `${wholeOrTenths(choice.bpm)} bpm (${examplesWords(choice.examples)})`;
 
 const keyGroupWords = (group: KeyGroup): string => `${keyWords(group.root, group.minor)} (${examplesWords(group.examples)})`;
 
 const tempoChoiceWords = (choice: TempoChoice, asRead: number): string => {
   if (choice.fold === "half") return `${wholeOrTenths(choice.bpm)} bpm, half of ${wholeOrTenths(asRead)}`;
   if (choice.fold === "double") return `${wholeOrTenths(choice.bpm)} bpm, double ${wholeOrTenths(asRead)}`;
-  return asReadWords(choice);
+  return tempoAsReadWords(choice);
 };
 
 const asReadOf = (reading: ToneReading, group: number): number =>
@@ -209,7 +209,7 @@ const drumLines = (drums: DrumsReading): string =>
 function tempoLine(reading: ToneReading): string {
   const asRead = reading.tempo.filter((choice) => choice.fold === "asRead");
   if (asRead.length === 0) return "Tempo: none read.";
-  return `Tempo: ${asRead.map(asReadWords).join(" · ")}.`;
+  return `Tempo: ${asRead.map(tempoAsReadWords).join(" · ")}.`;
 }
 
 function keyLine(reading: ToneReading): string {

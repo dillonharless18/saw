@@ -390,8 +390,12 @@ fn drums_at(examples: &[ToneExample], members: &[(usize, f64)], fold: Fold) -> O
     let shares = shares_at(examples, members, fold);
     let steps = most_common(shares.iter().map(|(_, each)| each.steps()))?;
     let alike: Vec<(usize, &DrumShares)> = shares.into_iter().filter(|(_, each)| each.steps() == steps).collect();
-    let band = |pick: fn(&DrumShares) -> &Vec<f64>| band_reading(&alike, steps, pick);
-    Some(DrumsReading { examples: alike.iter().map(|(at, _)| *at).collect(), low: band(|s| &s.low), mid: band(|s| &s.mid), high: band(|s| &s.high) })
+    Some(DrumsReading {
+        examples: alike.iter().map(|(at, _)| *at).collect(),
+        low: band_reading(&alike, steps, |s| &s.low),
+        mid: band_reading(&alike, steps, |s| &s.mid),
+        high: band_reading(&alike, steps, |s| &s.high),
+    })
 }
 
 fn shares_at<'a>(examples: &'a [ToneExample], members: &[(usize, f64)], fold: Fold) -> Vec<(usize, &'a DrumShares)> {
@@ -405,9 +409,9 @@ fn band_reading(alike: &[(usize, &DrumShares)], steps: usize, pick: fn(&DrumShar
     (0..steps).map(|step| step_share(&alike.iter().map(|(_, shares)| pick(shares)[step]).collect::<Vec<f64>>())).collect()
 }
 
-fn step_share(each: &[f64]) -> StepShare {
-    let hit_in = each.iter().filter(|share| **share > 0.0).count() as f64;
-    StepShare { share: mean(each), faint: hit_in < HIT_IN_HALF_THE_EXAMPLES * each.len() as f64 }
+fn step_share(across_examples: &[f64]) -> StepShare {
+    let hit_in = across_examples.iter().filter(|share| **share > 0.0).count() as f64;
+    StepShare { share: mean(across_examples), faint: hit_in < HIT_IN_HALF_THE_EXAMPLES * across_examples.len() as f64 }
 }
 
 fn most_common(values: impl Iterator<Item = usize>) -> Option<usize> {
@@ -447,7 +451,6 @@ impl KeyGroup {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
 struct SwingRead {
     at: usize,
     step: Grid,

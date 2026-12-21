@@ -69,7 +69,7 @@ function placedHits(project: ProjectView, pattern: PatternId, { track, fromTick,
   return pitched(project, placed);
 }
 
-function inTheBarsByPad(project: ProjectView, pattern: PatternId, { track, fromTick, toTick }: TrackBars): Pick<Planned, "replaced" | "kept"> {
+function replacedAndKept(project: ProjectView, pattern: PatternId, { track, fromTick, toTick }: TrackBars): Pick<Planned, "replaced" | "kept"> {
   const pads = padsOf(pattern);
   const inTheBars = project.notes.filter((note) => note.trackId === track.id && note.startTick >= fromTick && note.startTick < toTick);
   const onAPatternPad = (note: NoteView) => {
@@ -87,7 +87,7 @@ function planned(project: ProjectView, asked: PatternAsked): Checked<Planned> {
   }
   const hits = placedHits(project, asked.pattern, span.request);
   if ("refusal" in hits) return hits;
-  return { request: { span: span.request, hits: hits.request, ...inTheBarsByPad(project, asked.pattern, span.request) } };
+  return { request: { span: span.request, hits: hits.request, ...replacedAndKept(project, asked.pattern, span.request) } };
 }
 
 const padsText = (id: PatternId) => {

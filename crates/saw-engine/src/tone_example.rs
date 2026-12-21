@@ -13,7 +13,7 @@ use symphonia::core::probe::Hint;
 
 use crate::bands::BandLevels;
 use crate::drum_habits::{DrumHabits, drum_habits_at_each_tempo};
-use crate::fft::fft;
+use crate::fft::{hann, windowed_fft};
 use crate::key::measure_key;
 use crate::loudness::Loudness;
 use crate::rhythm::rhythm;
@@ -133,14 +133,12 @@ fn band_levels(frames: &[Stereo], rate: u32) -> Vec<Option<f64>> {
 }
 
 pub fn centroid_hz(samples: &[f32], rate: u32) -> Option<f64> {
-    let window: Vec<f32> = (0..CENTROID_FRAME).map(|n| 0.5 - 0.5 * (std::f32::consts::TAU * n as f32 / CENTROID_FRAME as f32).cos()).collect();
+    let window = hann(CENTROID_FRAME);
     let (mut re, mut im) = (vec![0.0; CENTROID_FRAME], vec![0.0; CENTROID_FRAME]);
     let hz_per_bin = f64::from(rate) / CENTROID_FRAME as f64;
     let (mut weighted, mut power) = (0.0, 0.0);
     for frame in samples.chunks_exact(CENTROID_FRAME) {
-        re.iter_mut().zip(frame).zip(&window).for_each(|((re, sample), w)| *re = sample * w);
-        im.fill(0.0);
-        fft(&mut re, &mut im);
+        windowed_fft(frame, &window, &mut re, &mut im);
         for bin in 1..=CENTROID_FRAME / 2 {
             let bin_power = f64::from(re[bin] * re[bin] + im[bin] * im[bin]);
             weighted += bin as f64 * hz_per_bin * bin_power;

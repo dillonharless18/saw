@@ -1,8 +1,18 @@
 pub(crate) fn fft(re: &mut [f32], im: &mut [f32]) {
-    let size = re.len();
-    if size < 2 {
+    if re.len() < 2 {
         return;
     }
+    in_bit_reversed_order(re, im);
+    let size = re.len();
+    let mut span = 2;
+    while span <= size {
+        butterflies(re, im, span);
+        span *= 2;
+    }
+}
+
+fn in_bit_reversed_order(re: &mut [f32], im: &mut [f32]) {
+    let size = re.len();
     let bits = size.trailing_zeros();
     for n in 0..size {
         let reversed = n.reverse_bits() >> (usize::BITS - bits);
@@ -11,22 +21,36 @@ pub(crate) fn fft(re: &mut [f32], im: &mut [f32]) {
             im.swap(n, reversed);
         }
     }
-    let mut span = 2;
-    while span <= size {
-        let step = -std::f32::consts::TAU / span as f32;
-        for k in 0..span / 2 {
-            let (sin, cos) = (step * k as f32).sin_cos();
-            for start in (0..size).step_by(span) {
-                let (a, b) = (start + k, start + k + span / 2);
-                let (b_re, b_im) = (re[b] * cos - im[b] * sin, re[b] * sin + im[b] * cos);
-                re[b] = re[a] - b_re;
-                im[b] = im[a] - b_im;
-                re[a] += b_re;
-                im[a] += b_im;
-            }
+}
+
+fn butterflies(re: &mut [f32], im: &mut [f32], span: usize) {
+    let step = -std::f32::consts::TAU / span as f32;
+    for k in 0..span / 2 {
+        let (sin, cos) = (step * k as f32).sin_cos();
+        for start in (0..re.len()).step_by(span) {
+            let (a, b) = (start + k, start + k + span / 2);
+            let (b_re, b_im) = (re[b] * cos - im[b] * sin, re[b] * sin + im[b] * cos);
+            re[b] = re[a] - b_re;
+            im[b] = im[a] - b_im;
+            re[a] += b_re;
+            im[a] += b_im;
         }
-        span *= 2;
     }
+}
+
+pub(crate) fn hann(size: usize) -> Vec<f32> {
+    (0..size)
+        .map(|n| 0.5 - 0.5 * (std::f32::consts::TAU * n as f32 / size as f32).cos())
+        .collect()
+}
+
+pub(crate) fn windowed_fft(frame: &[f32], window: &[f32], re: &mut [f32], im: &mut [f32]) {
+    re.iter_mut()
+        .zip(frame)
+        .zip(window)
+        .for_each(|((re, sample), w)| *re = sample * w);
+    im.fill(0.0);
+    fft(re, im);
 }
 
 #[cfg(test)]

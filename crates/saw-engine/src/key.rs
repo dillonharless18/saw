@@ -1,7 +1,7 @@
 use saw_core::Key;
 
 use crate::decibels::amplitude;
-use crate::fft::fft;
+use crate::fft::{hann, windowed_fft};
 
 const FRAME_SECONDS: f32 = 0.37;
 const LOWEST_HZ: f32 = 100.0;
@@ -136,12 +136,7 @@ impl Spectrum {
         let starts = (0..samples.len() - size + 1).step_by(size / 2);
         let frames = starts.len() as f32;
         for start in starts {
-            re.iter_mut()
-                .zip(&samples[start..start + size])
-                .zip(&window)
-                .for_each(|((re, s), w)| *re = s * w);
-            im.fill(0.0);
-            fft(&mut re, &mut im);
+            windowed_fft(&samples[start..start + size], &window, &mut re, &mut im);
             magnitude
                 .iter_mut()
                 .zip(re.iter().zip(&im))
@@ -200,12 +195,6 @@ fn frame_size(rate: u32) -> usize {
     } else {
         above
     }
-}
-
-fn hann(size: usize) -> Vec<f32> {
-    (0..size)
-        .map(|n| 0.5 - 0.5 * (std::f32::consts::TAU * n as f32 / size as f32).cos())
-        .collect()
 }
 
 fn semitones_from_a4(hz: f32) -> f32 {

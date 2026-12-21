@@ -57,14 +57,8 @@ function pitched(project: ProjectView, hits: readonly Struck[]): Checked<Played[
   return { request: hits.map((hit) => ({ ...hit, pitch: pitches.get(hit.pad) ?? 0 })) };
 }
 
-function planned(project: ProjectView, asked: PatternAsked): Checked<Planned> {
-  const span = barSpanIn(project, asked);
-  if ("refusal" in span) return span;
-  const { track, fromTick, toTick, startBar, endBar } = span.request;
-  if (!isKit(project, span.request)) {
-    return invalidInput(`${track.name} isn't a drum kit, and a pattern is written on a drum kit's pads. Name a drum kit's track, or make one with change_track.`);
-  }
-  const written = patternHits(asked.pattern, endBar - startBar + 1, project.timeSignature);
+function placedHits(project: ProjectView, pattern: PatternId, { track, fromTick, startBar, endBar }: TrackBars): Checked<Played[]> {
+  const written = patternHits(pattern, endBar - startBar + 1, project.timeSignature);
   if ("refusal" in written) return invalidInput(written.refusal);
   const placed = written.request.map((hit) => ({ ...hit, tick: hit.tick + fromTick }));
   const looped = repeatsUnderAStart(
@@ -72,15 +66,28 @@ function planned(project: ProjectView, asked: PatternAsked): Checked<Planned> {
     clipsOf(project, track.id),
   );
   if (looped) return invalidInput(`${repeatWords(looped, project.ticksPerBar)}.`);
-  const hits = pitched(project, placed);
-  if ("refusal" in hits) return hits;
-  const pads = padsOf(asked.pattern);
+  return pitched(project, placed);
+}
+
+function inTheBarsByPad(project: ProjectView, pattern: PatternId, { track, fromTick, toTick }: TrackBars): Pick<Planned, "replaced" | "kept"> {
+  const pads = padsOf(pattern);
   const inTheBars = project.notes.filter((note) => note.trackId === track.id && note.startTick >= fromTick && note.startTick < toTick);
   const onAPatternPad = (note: NoteView) => {
     const word = padWordAt(project, note.pitch);
     return isOneOf(PAD_WORDS, word) && pads.has(word);
   };
-  return { request: { span: span.request, hits: hits.request, replaced: inTheBars.filter(onAPatternPad), kept: inTheBars.filter((note) => !onAPatternPad(note)) } };
+  return { replaced: inTheBars.filter(onAPatternPad), kept: inTheBars.filter((note) => !onAPatternPad(note)) };
+}
+
+function planned(project: ProjectView, asked: PatternAsked): Checked<Planned> {
+  const span = barSpanIn(project, asked);
+  if ("refusal" in span) return span;
+  if (!isKit(project, span.request)) {
+    return invalidInput(`${span.request.track.name} isn't a drum kit, and a pattern is written on a drum kit's pads. Name a drum kit's track, or make one with change_track.`);
+  }
+  const hits = placedHits(project, asked.pattern, span.request);
+  if ("refusal" in hits) return hits;
+  return { request: { span: span.request, hits: hits.request, ...inTheBarsByPad(project, asked.pattern, span.request) } };
 }
 
 const padsText = (id: PatternId) => {

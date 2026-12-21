@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { KeptTone, ToneReading } from "../bridge";
+import { emptyProject } from "../testing/fakeBridge";
 import { anExample, aReading, drumsAt } from "../testing/toneFixture";
 import type { ModelMessage } from "./provider";
-import { brightnessWords, cardAsHeld, drumsShown, exampleNames, firstChoices, loudnessWords, toneAccepted, toneBlock, toneCard, toneShownWords, toneToSend } from "./tone";
+import { brightnessWords, cardAsHeld, drumsShown, exampleNames, firstChoices, keptCardAsHeld, loudnessWords, toneAccepted, toneBlock, toneCard, toneShownWords, toneToSend } from "./tone";
 
 const disagreeing: ToneReading = aReading({
   examples: 5,
@@ -85,6 +86,17 @@ describe("The tone card's rows", () => {
     expect(loudnessWords(disagreeing)).toBe("−9 LUFS integrated (−10 to −8), crest 8 dB");
     expect(brightnessWords(disagreeing)).toBe("centroid 1.9 kHz; most energy in the 63 Hz octave");
   });
+
+  it("words what was read and leaves out what was not, the first of equally loud octaves named", () => {
+    const quietBands = [null, -30, -20, null, -20, -40, null, null, null, null];
+    const silent = Array.from({ length: 10 }, () => null);
+
+    expect(loudnessWords(aReading({ examples: 1, integratedLufs: null }))).toBeNull();
+    expect(loudnessWords(aReading({ examples: 1, integratedLufs: { median: -9, low: -9, high: -9 }, crestDb: null }))).toBe("−9 LUFS integrated");
+    expect(brightnessWords(aReading({ examples: 1, centroidHz: null, bandsDb: quietBands }))).toBe("most energy in the 125 Hz octave");
+    expect(brightnessWords(aReading({ examples: 1, centroidHz: null, bandsDb: silent }))).toBeNull();
+    expect(brightnessWords(aReading({ examples: 1, centroidHz: { median: 949.6, low: 900, high: 1_000 }, bandsDb: silent }))).toBe("centroid 950 Hz");
+  });
 });
 
 describe("A card shown again", () => {
@@ -92,6 +104,15 @@ describe("A card shown again", () => {
     const card = cardAsHeld(toneCard(disagreeing, fiveExamples, []), { tempoBpm: 46, key: { root: 0, scale: "major" }, swing: null });
 
     expect([card.tempo.selected, card.key.selected, card.swing.selected]).toEqual([1, 1, null]);
+  });
+
+  it("is shown from the tone the project keeps, as the project holds it, and not without one", () => {
+    const tone: KeptTone = { examples: fiveExamples, swing: { step: "1/16", percent: 58.2 }, reading: disagreeing };
+    const card = keptCardAsHeld({ ...emptyProject, tempoBpm: 140, key: null, tone });
+
+    expect([card?.tempo.selected, card?.key.selected, card?.swing.selected, card?.names]).toEqual([3, null, 0, []]);
+    expect(keptCardAsHeld({ ...emptyProject, tone: null })).toBeNull();
+    expect(keptCardAsHeld(null)).toBeNull();
   });
 
   it("shows no drums for a tempo picked that has none, rather than another tempo's", () => {

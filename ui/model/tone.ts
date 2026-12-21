@@ -1,7 +1,8 @@
-import type { DrumsReading, KeptTone, KeyGroup, PitchClass, Spread, SwingGroup, TempoChoice, ToneAccepted, ToneExample, ToneReading, ToneStep, ToneSwing } from "../bridge";
+import type { DrumsReading, KeptTone, KeyGroup, PitchClass, ProjectView, Spread, SwingGroup, TempoChoice, ToneAccepted, ToneExample, ToneReading, ToneStep, ToneSwing } from "../bridge";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
 import { textsOf } from "./lenses";
 import type { ModelMessage } from "./provider";
+import { plural } from "./toldWords";
 
 export const OCTAVE_BANDS_HZ = [31.5, 63, 125, 250, 500, 1_000, 2_000, 4_000, 8_000, 16_000] as const;
 
@@ -57,10 +58,14 @@ export interface ToneChoices {
   readonly lens: { readonly ticked: boolean; readonly id: string | null };
 }
 
+const asReadWords = (choice: TempoChoice): string => `${wholeOrTenths(choice.bpm)} bpm (${examplesWords(choice.examples)})`;
+
+const keyGroupWords = (group: KeyGroup): string => `${keyWords(group.root, group.minor)} (${examplesWords(group.examples)})`;
+
 const tempoChoiceWords = (choice: TempoChoice, asRead: number): string => {
   if (choice.fold === "half") return `${wholeOrTenths(choice.bpm)} bpm, half of ${wholeOrTenths(asRead)}`;
   if (choice.fold === "double") return `${wholeOrTenths(choice.bpm)} bpm, double ${wholeOrTenths(asRead)}`;
-  return `${wholeOrTenths(choice.bpm)} bpm (${examplesWords(choice.examples)})`;
+  return asReadWords(choice);
 };
 
 const asReadOf = (reading: ToneReading, group: number): number =>
@@ -77,7 +82,7 @@ function tempoRow(reading: ToneReading): ToneRow<number> {
 const keyChosen = (root: PitchClass, minor: boolean): KeyChosen => ({ root: root % 12, scale: minor ? "minor" : "major" });
 
 function keyRow(reading: ToneReading): ToneRow<KeyChosen> {
-  const own = reading.key.map((group: KeyGroup) => ({ words: `${keyWords(group.root, group.minor)} (${examplesWords(group.examples)})`, value: keyChosen(group.root, group.minor) }));
+  const own = reading.key.map((group) => ({ words: keyGroupWords(group), value: keyChosen(group.root, group.minor) }));
   const sameKey = (a: KeyChosen, b: KeyChosen) => a.root === b.root && a.scale === b.scale;
   const relatives = reading.key
     .map((group) => ({ words: `${keyWords(group.relativeRoot, !group.minor)}, the relative ${group.minor ? "major" : "minor"} of ${keyWords(group.root, group.minor)}`, value: keyChosen(group.relativeRoot, !group.minor) }))
@@ -139,11 +144,24 @@ export interface HeldNow {
 
 const atOrNone = (at: number): number | null => (at < 0 ? null : at);
 
-export function cardAsHeld(card: ToneCard, held: HeldNow): ToneCard {
-  const tempo = atOrNone(card.tempo.choices.findIndex(({ value }) => tenths(value) === tenths(held.tempoBpm)));
-  const key = held.key === null ? -1 : card.key.choices.findIndex(({ value }) => value.root === held.key?.root && value.scale === held.key.scale);
-  const swing = held.swing === null ? -1 : card.swing.choices.findIndex(({ value }) => value.step === held.swing?.step && tenths(value.percent) === tenths(held.swing.percent));
-  return { ...card, tempo: { ...card.tempo, selected: tempo }, key: { ...card.key, selected: atOrNone(key) }, swing: { ...card.swing, selected: atOrNone(swing) } };
+const selectedWhere = <Value>(row: ToneRow<Value>, matches: (value: Value) => boolean): ToneRow<Value> => ({
+  ...row,
+  selected: atOrNone(row.choices.findIndex(({ value }) => matches(value))),
+});
+
+export function cardAsHeld(card: ToneCard, { tempoBpm, key, swing }: HeldNow): ToneCard {
+  return {
+    ...card,
+    tempo: selectedWhere(card.tempo, (bpm) => tenths(bpm) === tenths(tempoBpm)),
+    key: selectedWhere(card.key, (value) => key !== null && value.root === key.root && value.scale === key.scale),
+    swing: selectedWhere(card.swing, (value) => swing !== null && value.step === swing.step && tenths(value.percent) === tenths(swing.percent)),
+  };
+}
+
+export function keptCardAsHeld(whole: ProjectView | null): ToneCard | null {
+  const kept = whole?.tone ?? null;
+  if (whole === null || kept === null) return null;
+  return cardAsHeld(toneCard(kept.reading, kept.examples, []), { tempoBpm: whole.tempoBpm, key: whole.key, swing: kept.swing });
 }
 
 export const percentOf = (share: number): number => Math.round(share * 100);
@@ -157,12 +175,16 @@ export function loudnessWords(reading: ToneReading): string | null {
 
 const hzWords = (hz: number): string => (hz >= 1_000 ? `${tenths(hz / 1_000)} kHz` : `${Math.round(hz)} Hz`);
 
-export function brightnessWords(reading: ToneReading): string | null {
-  const { centroidHz, bandsDb } = reading;
-  const loudest = bandsDb.reduce<number | null>((best, level, at) => (level !== null && (best === null || level > (bandsDb[best] ?? -Infinity)) ? at : best), null);
-  const most = loudest === null ? "" : `most energy in the ${hzWords(OCTAVE_BANDS_HZ[loudest])} octave`;
-  if (centroidHz === null) return most === "" ? null : most;
-  return `centroid ${hzWords(centroidHz.median)}${most === "" ? "" : `; ${most}`}`;
+const loudestBand = (bandsDb: readonly (number | null)[]): number | null =>
+  bandsDb.reduce<number | null>((best, level, at) => (level !== null && (best === null || level > (bandsDb[best] ?? -Infinity)) ? at : best), null);
+
+export function brightnessWords({ centroidHz, bandsDb }: ToneReading): string | null {
+  const loudest = loudestBand(bandsDb);
+  const parts = [
+    centroidHz === null ? null : `centroid ${hzWords(centroidHz.median)}`,
+    loudest === null ? null : `most energy in the ${hzWords(OCTAVE_BANDS_HZ[loudest])} octave`,
+  ].filter((part) => part !== null);
+  return parts.length === 0 ? null : parts.join("; ");
 }
 
 const NO_TONE = `<tone examples="0">\nThis project has no tone now: set aside any tone in earlier messages.\n</tone>`;
@@ -187,12 +209,12 @@ const drumLines = (drums: DrumsReading): string =>
 function tempoLine(reading: ToneReading): string {
   const asRead = reading.tempo.filter((choice) => choice.fold === "asRead");
   if (asRead.length === 0) return "Tempo: none read.";
-  return `Tempo: ${asRead.map((choice) => `${wholeOrTenths(choice.bpm)} bpm (${examplesWords(choice.examples)})`).join(" · ")}.`;
+  return `Tempo: ${asRead.map(asReadWords).join(" · ")}.`;
 }
 
 function keyLine(reading: ToneReading): string {
   if (reading.key.length === 0) return "Key: none read.";
-  return `Key: ${reading.key.map((group) => `${keyWords(group.root, group.minor)} (${examplesWords(group.examples)})`).join(" · ")}.`;
+  return `Key: ${reading.key.map(keyGroupWords).join(" · ")}.`;
 }
 
 function swingLine(kept: KeptTone): string {
@@ -228,7 +250,7 @@ export function measuredLines(reading: ToneReading, tempoBpm: number, swing: str
 export function toneBlock(kept: KeptTone, tempoBpm: number): string {
   const { reading } = kept;
   const lines = [
-    `This project's tone, measured from ${reading.examples} example song${reading.examples === 1 ? "" : "s"} the user picked (numbers only: you never hear them), replacing any tone in earlier messages until a later tone block says otherwise. Write and reshape parts in it where it applies; what the user asks for wins over it.`,
+    `This project's tone, measured from ${plural(reading.examples, "example song")} the user picked (numbers only: you never hear them), replacing any tone in earlier messages until a later tone block says otherwise. Write and reshape parts in it where it applies; what the user asks for wins over it.`,
     ...measuredLines(reading, tempoBpm, swingLine(kept)),
   ];
   return `<tone examples="${reading.examples}">\n${lines.join("\n")}\n</tone>`;
@@ -258,7 +280,7 @@ export const TONE_BUSY = "SAW is busy with another file panel or project file: t
 export function toneShownWords(card: ToneCard): string {
   const { reading } = card;
   const lines = [
-    `The tone card is showing, measured from ${reading.examples} example${reading.examples === 1 ? "" : "s"}. Nothing has changed yet: the user ticks the rows they want, may pick a lens, and accepts or dismisses the card. What was read:`,
+    `The tone card is showing, measured from ${plural(reading.examples, "example")}. Nothing has changed yet: the user ticks the rows they want, may pick a lens, and accepts or dismisses the card. What was read:`,
     `Tempo: ${card.tempo.choices.map(({ words }) => words).join(" · ") || "none read"}.`,
     `Key: ${card.key.choices.slice(0, reading.key.length).map(({ words }) => words).join(" · ") || "none read"}.`,
     `Swing: ${card.swing.choices.map(({ words }) => words).join(" · ") || "none read"}.`,

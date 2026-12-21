@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { clearedIfStartsWith } from "../appView";
 import type { Bridge, ProjectView, ToneExample, ToneReading } from "../bridge";
 import { messageOf } from "../errors";
-import { cardAsHeld, NO_TONE_KEPT, TONE_BUSY, TONE_CANCELLED, toneAccepted, toneCard, toneShownWords, type ToneCard, type ToneChoices } from "../model/tone";
+import { keptCardAsHeld, NO_TONE_KEPT, TONE_BUSY, TONE_CANCELLED, toneAccepted, toneCard, toneShownWords, type ToneCard, type ToneChoices } from "../model/tone";
 import type { ToneOperation } from "../model/tools";
 import { ASKING_FOR_A_LENS, CLAUDE_OFF, NO_LENS_ASKED, suggestLens, type LensAsked } from "../model/lensSuggestion";
 import type { AskClaude } from "../model/wordStress/claude";
@@ -15,7 +15,6 @@ const TONE_NOT_ACCEPTED = "Could not set the tone";
 
 export const measuringWords = (index: number, count: number): string => `${MEASURING} ${index + 1} of ${count}…`;
 
-
 export interface ToneShell {
   readonly bridge: Pick<Bridge, "pickExamples" | "measureToneExample" | "toneReading" | "forgetToneExamples" | "acceptTone">;
   readonly fileWork: Pick<FileWork, "withFile" | "claimingFileWork">;
@@ -25,6 +24,9 @@ export interface ToneShell {
   readonly projectsOpened: number;
   readonly askerAside: () => AskClaude | null;
 }
+
+const forgetQuietly = (bridge: ToneShell["bridge"]): Promise<void> =>
+  bridge.forgetToneExamples().catch((error) => console.error("could not forget the examples picked:", error));
 
 interface LensAskedFor {
   readonly serial: number;
@@ -65,7 +67,7 @@ export function useTone({ bridge, fileWork, wholeNow, showChangeMadeElsewhere, s
       }
       return toneCard(await bridge.toneReading(examples), examples, picked.names);
     } catch (error) {
-      await bridge.forgetToneExamples().catch((forgetting) => console.error("could not forget the examples picked:", forgetting));
+      await forgetQuietly(bridge);
       throw error;
     } finally {
       setNotice(clearedIfStartsWith(MEASURING));
@@ -84,10 +86,8 @@ export function useTone({ bridge, fileWork, wholeNow, showChangeMadeElsewhere, s
   const forClaude = useCallback(
     async (operation: ToneOperation): Promise<string> => {
       if (operation === "again") {
-        const kept = wholeNow()?.tone ?? null;
-        if (kept === null) throw new Error(NO_TONE_KEPT);
-        const whole = wholeNow();
-        const shown = cardAsHeld(toneCard(kept.reading, kept.examples, []), { tempoBpm: whole?.tempoBpm ?? 0, key: whole?.key ?? null, swing: kept.swing });
+        const shown = keptCardAsHeld(wholeNow());
+        if (shown === null) throw new Error(NO_TONE_KEPT);
         setCard(shown);
         return toneShownWords(shown);
       }
@@ -128,7 +128,7 @@ export function useTone({ bridge, fileWork, wholeNow, showChangeMadeElsewhere, s
 
   const dismiss = useCallback(() => {
     setCard(null);
-    bridge.forgetToneExamples().catch((error) => console.error("could not forget the examples picked:", error));
+    void forgetQuietly(bridge);
   }, [bridge, setCard]);
 
   const cardOpen = useRef(false);
@@ -136,7 +136,7 @@ export function useTone({ bridge, fileWork, wholeNow, showChangeMadeElsewhere, s
   useEffect(() => {
     if (!cardOpen.current) return;
     setShown(null);
-    bridge.forgetToneExamples().catch((error) => console.error("could not forget the examples picked:", error));
+    void forgetQuietly(bridge);
   }, [bridge, projectsOpened]);
 
   const serial = shown?.serial ?? 0;

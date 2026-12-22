@@ -238,15 +238,15 @@ describe("Reshaping a part in the tone", () => {
   it("is guided in the system prompt: read the part, drums by write_pattern or write_notes, swing by transform_notes, ending in proposals", () => {
     expect(tone()).toMatch(/reshape[^.]*in the tone/i);
     expect(tone()).toContain("read_region");
-    expect(tone()).toMatch(/write_pattern[^.]*drum habits|drum habits[^.]*write_pattern/);
-    expect(tone()).toMatch(/transform_notes' swing[^.]*step and percent/);
-    expect(tone()).toMatch(/at most 75/);
-    expect(tone()).toMatch(/sets? (an open|the open|that) proposal aside/);
-    expect(tone()).toMatch(/proposals?/);
-    expect(tone()).toMatch(/no tone now/);
+    expect(tone()).toMatch(/the answer ends in proposals/);
+    expect(tone()).toMatch(/write_pattern[^.]*genre[^.]*drum habits[^.]*else write_notes[^.]*keeping the user's own hits/);
+    expect(tone()).toMatch(/transform_notes' swing at the tone's step and percent[^.]*most examples[^.]*at most 75[^.]*cannot be swung/);
+    expect(tone()).toMatch(/set aside a part proposed in the same answer/);
+    expect(tone()).toMatch(/Tempo and key are the project's[^.]*brightness[^.]*register and sound/);
+    expect(tone()).toMatch(/no tone now, say there is no tone and offer set_the_tone/);
   });
 
-  it("goes with every request, and a reshape on the drums opens a proposal as other edits do", async () => {
+  it("goes with a reshape request beside the <tone> block, and a reshape on the drums opens a proposal as other edits do", async () => {
     const withDrums: ProjectView = { ...project, tracks: [track(1, "Synth"), track(2, "Drums", { sound: "drums" })], tone: kept };
     const pattern: ToolCall = { id: "p1", name: "write_pattern", input: { track: "Drums", start_bar: 1, end_bar: 2, pattern: "boom_bap" } };
     const { bridge, provider, user } = await renderApp(withDrums, [asks(pattern), says("The drums are in the tone.")]);

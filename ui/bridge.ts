@@ -148,7 +148,7 @@ export interface ProjectView {
   metronomeOn: boolean;
   countInOn: boolean;
   recordSnap: boolean;
-  lens: string | null;
+  lens: ProjectLens;
   tone: KeptTone | null;
   stressOverrides: StressOverrides;
   syllableSplits: SyllableSplits;
@@ -416,6 +416,8 @@ export interface KeptTone {
   swingOn: boolean;
   reading: ToneReading;
 }
+
+export type ProjectLens = string | null;
 
 export interface ExamplesPicked {
   pick: number;
@@ -951,7 +953,7 @@ export interface Bridge {
   setMetronome(on: boolean): Promise<ProjectView>;
   setCountIn(on: boolean): Promise<ProjectView>;
   setRecordSnap(on: boolean): Promise<ProjectView>;
-  setLens(lens: string | null): Promise<ProjectView>;
+  setLens(lens: ProjectLens): Promise<ProjectView>;
   wordStressesKept(language: string): Promise<Record<string, string>>;
   keepWordStresses(language: string, stresses: Record<string, string>): Promise<void>;
   setStressOverride(language: string, word: string, stresses: string): Promise<ProjectView>;

@@ -1,4 +1,4 @@
-import type { NotesWrite, NoteView, ProjectView, TrackId, TrackView } from "../../bridge";
+import type { NotesWrite, NoteView, ProjectLens, ProjectView, TrackId, TrackView } from "../../bridge";
 import { pitchName } from "../../pianoRoll/noteText";
 import { barRangeAsked, notesIn, spansIn, type TrackBars } from "../barRange";
 import { asChecked, type Finding } from "../findings";
@@ -58,7 +58,7 @@ export interface SchemaWritten {
   told: string;
 }
 
-export function schemataLeftOut(lensId: string | null): string | null {
+export function schemataLeftOut(lensId: ProjectLens): string | null {
   const lens = lensOf(lensId);
   if (lens === NO_LENS || offersSchemata(lens)) return null;
   const fitting = LENSES_THAT_FIT.map((id) => lensOf(id)?.name ?? id);

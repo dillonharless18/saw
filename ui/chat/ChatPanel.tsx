@@ -10,6 +10,7 @@ import {
   type OutsideWork,
   type Lyrics,
   type NotesForWords,
+  type ProjectLens,
   type ProjectView,
   type ProposalView,
   type SavedChatEntry,
@@ -193,7 +194,7 @@ export interface ChatPanelProps {
   recording: boolean;
   proposalInRoll: boolean;
   notesForWords: Checked<NotesForWords>;
-  lens: string | null;
+  lens: ProjectLens;
   marks: StressMarkListProps;
 }
 
@@ -392,7 +393,7 @@ export function ChatPanel({
     );
   }
 
-  function pickLens(picked: string | null) {
+  function pickLens(picked: ProjectLens) {
     bridge.setLens(picked).then(
       (project) => reportProject.current(project),
       (error: unknown) => add("notice", `The lens was not changed: ${messageOf(error)}`),

@@ -1,3 +1,4 @@
+import type { ProjectLens } from "../../bridge";
 import { harmonyOf, LENSES, lensOf, type PickedLens } from "../lenses";
 
 export const RULE_IDS = [
@@ -118,7 +119,7 @@ export const LENS_DEFAULT = "";
 
 const lensRulesOf = (lens: PickedLens): LensRules => (lens && harmonyOf(lens)?.voiceLeading) ?? NO_LENS_RULES;
 
-export function rulesFor(asked: RuleSetId | typeof LENS_DEFAULT, lensId: string | null, ruleSets: Readonly<Record<RuleSetId, RuleSet>> = RULE_SETS): RulesApplied {
+export function rulesFor(asked: RuleSetId | typeof LENS_DEFAULT, lensId: ProjectLens, ruleSets: Readonly<Record<RuleSetId, RuleSet>> = RULE_SETS): RulesApplied {
   const lens = lensOf(lensId);
   const lensRules = lensRulesOf(lens);
   const ruleSet = ruleSets[asked === LENS_DEFAULT ? lensRules.ruleSet : asked];

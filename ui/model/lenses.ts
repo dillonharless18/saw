@@ -1,3 +1,4 @@
+import type { ProjectLens } from "../bridge";
 import type { LensRules, RuleId } from "./counterpoint/rules";
 import type { ModelMessage } from "./provider";
 import type { ChatToolName } from "./tools";
@@ -257,9 +258,9 @@ export const LENSES: readonly Lens[] = [
   ]),
 ];
 
-export const lensOf = (id: string | null): PickedLens => LENSES.find((lens) => lens.id === id) ?? NO_LENS;
+export const lensOf = (id: ProjectLens): PickedLens => LENSES.find((lens) => lens.id === id) ?? NO_LENS;
 
-export const lensNamed = (id: string | null): string => lensOf(id)?.name ?? "No lens";
+export const lensNamed = (id: ProjectLens): string => lensOf(id)?.name ?? "No lens";
 
 const NO_LENS_NAME = "none";
 

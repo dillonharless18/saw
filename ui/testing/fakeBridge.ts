@@ -95,6 +95,7 @@ import type {
   BusLevelView,
   BusSetting,
   BusView,
+  ProjectLens,
   MasterSideView,
   Unsubscribe,
   VariationView,
@@ -1331,8 +1332,8 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       afterMixing = { ...afterMixing, unsaved: true, recordSnap: on };
       return afterMixing;
     },
-    lensCalls: [] as (string | null)[],
-    async setLens(lens: string | null): Promise<ProjectView> {
+    lensCalls: [] as ProjectLens[],
+    async setLens(lens: ProjectLens): Promise<ProjectView> {
       fake.lensCalls.push(lens);
       afterMixing = { ...afterMixing, unsaved: true, lens };
       return afterMixing;

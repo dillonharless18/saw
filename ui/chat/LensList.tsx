@@ -1,8 +1,9 @@
+import type { ProjectLens } from "../bridge";
 import { LENSES, lensOf, lensTokens, NO_LENS, type Lens } from "../model/lenses";
 
 export interface LensListProps {
-  picked: string | null;
-  onPick(lens: string | null): void;
+  picked: ProjectLens;
+  onPick(lens: ProjectLens): void;
   onClose(): void;
 }
 

@@ -24,9 +24,12 @@ const READ_BY_THE_CORE_AS: [(&str, &str); 11] = [
     ("plugin_controls", "plugin_controls"),
 ];
 
+fn offered_tool(tool: &str) -> rmcp::model::Tool {
+    saw_mcp::tools().into_iter().find(|offered| offered.name == tool).unwrap_or_else(|| panic!("saw-mcp offers {tool}"))
+}
+
 fn schema_of(tool: &str) -> Value {
-    let found = saw_mcp::tools().into_iter().find(|offered| offered.name == tool).unwrap_or_else(|| panic!("saw-mcp offers {tool}"));
-    Value::Object((*found.input_schema).clone())
+    Value::Object((*offered_tool(tool).input_schema).clone())
 }
 
 fn not_offered_to_outside_apps(core_tool: &str, name: &str) -> bool {
@@ -72,7 +75,7 @@ fn every_field_a_tool_requires_is_one_it_offers() {
 }
 
 fn description_of(tool: &str) -> String {
-    saw_mcp::tools().into_iter().find(|offered| offered.name == tool).and_then(|found| found.description).unwrap_or_default().to_string()
+    offered_tool(tool).description.unwrap_or_else(|| panic!("{tool} has a description")).to_string()
 }
 
 fn field_description(tool: &str, field: &str) -> String {

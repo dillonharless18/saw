@@ -143,8 +143,8 @@ fn change_track_says() -> String {
          curve, points giving it as it is and then what it becomes, or delete it, giving it alone. \
          set_sound_settings: change the settings of the built-in sound a track plays, as sound_settings says, as one step; the \
          overview gives the settings that differ from the sound's own. set_plugin_controls: set controls of the plugin in place \
-         amount on track (0 its instrument plugin, n its effect n; a bus by its name in track, or the master with track \"\", \
-         for their effect n), as controls says, as one step the user can undo; \
+         amount on track (0 its instrument plugin, n its effect n), or of an effect on a bus (by its name in track) or on the \
+         master with track \"\", as controls says, as one step the user can undo; \
          plugin_controls lists them with where each is now. add_bus: a new bus called name (or left out for \"Bus\" and a number), \
          a strip that tracks go to and that goes to Master, never into another bus; never called Master. rename_bus: call the bus track name. \
          delete_bus: take the bus track away; its tracks go to Master in the same step. route: send track to the bus name, \

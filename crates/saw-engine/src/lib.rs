@@ -1961,7 +1961,11 @@ impl AudioProcessor {
 
     fn latency_after(&self, track: u32) -> u64 {
         let bus = slot_among(&self.sequence.tracks, track).and_then(|slot| self.sequence.bus_of(slot));
-        bus.and_then(|bus| self.chain_on(Strip::Bus(bus))).map_or(0, |chain| chain.latency())
+        bus.map_or(0, |bus| self.latency_of_the_bus(bus))
+    }
+
+    fn latency_of_the_bus(&self, bus: u32) -> u64 {
+        self.chain_on(Strip::Bus(bus)).map_or(0, |chain| chain.latency())
     }
 
     fn master_level_heard_past_the_master(&self) -> f32 {

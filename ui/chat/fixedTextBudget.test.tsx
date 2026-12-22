@@ -12,7 +12,7 @@ beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
 const BUDGET: FixedTextBudget = {
-  total: 169_880,
+  total: 170_100,
   perTool: 8_500,
   ownCaps: { set_view: 15_500, change_track: 12_000 },
 };

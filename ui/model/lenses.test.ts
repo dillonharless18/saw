@@ -178,7 +178,7 @@ describe("lenses", () => {
     { id: "rnb-gospel", asks: "the voicings, the gospel chord moves and swing", leansOn: ["voice_chords", "rewrite_chords", "transform_notes"] },
     { id: "latin", asks: "the dembow pattern and the sounds it names", leansOn: ["write_pattern", "change_track"] },
     { id: "metal", asks: "riffs and drums as notes, sounds and the mix", leansOn: ["write_notes", "transform_notes", "change_track", "check_mix"] },
-    { id: "blues", asks: "a chart in numbers, the shuffle swung, and the sounds it names", leansOn: ["write_from_numbers", "write_notes", "transform_notes", "change_track"] },
+    { id: "blues", asks: "the 12-bar written from numbers, the shuffle swung, and the sounds it names", leansOn: ["write_from_numbers", "write_notes", "transform_notes", "change_track"] },
   ])("$id leans on what its card asks for: $asks", ({ id, leansOn }) => {
     expect(lensOf(id)?.leansOn).toEqual(leansOn);
   });
@@ -191,10 +191,11 @@ describe("lenses", () => {
     expect(lensOf("metal")?.card).toContain("even or varied hits are a choice");
   });
 
-  it("blues names its blue notes, b3, b5 and b7, as belonging, so the key rule lets them be", () => {
+  it("blues names its blue notes, b3, b5 and b7, as belonging outside the key, so the key rule says so rather than calling them wrong", () => {
     const card = lensOf("blues")!.card;
     for (const note of ["b3", "b5", "b7"]) expect(card).toContain(note);
-    expect(card).toContain("belong");
+    expect(card).toContain("Blue notes belong here, outside the key");
+    expect(card).toContain("never call them wrong");
   });
 
   it("blues calls the minor blues' last phrase a choice, as its sources disagree", () => {

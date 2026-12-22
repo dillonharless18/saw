@@ -5,9 +5,8 @@
 Set the Tone decodes a picked mp3, m4a, aac or mp4 example in SAW's own
 process, through `symphonia`. A release build aborts on a panic
 (`panic = "abort"`), so a decoder that panics on a packet ends SAW and
-loses unsaved work; SAW cannot catch it. `symphonia-codec-alac` 0.5.5
-indexes its frame buffer by counts it reads from the packet without
-bounding them.
+loses unsaved work; SAW cannot catch it. The ALAC decoder sizes its
+frame from the track's settings and expects each packet to fit it.
 
 Three ways to keep that out of SAW's process were weighed:
 

@@ -34,7 +34,7 @@ pub(crate) struct Packet {
 impl Packet {
     fn put(mut self, value: u64, width: u32) -> Packet {
         for bit in (0..width).rev() {
-            if self.used % 8 == 0 {
+            if self.used.is_multiple_of(8) {
                 self.bytes.push(0);
             }
             let last = self.bytes.last_mut().expect("a byte was pushed");

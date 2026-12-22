@@ -1,15 +1,18 @@
 import { useState } from "react";
 
-import type { DrumsReading } from "./bridge";
-import { LENSES, lensNamed } from "./model/lenses";
-import { lensesBeside, lensFromClaude, type LensAsked } from "./model/lensSuggestion";
-import { brightnessWords, DRUM_BANDS, drumsShown, exampleNames, firstChoices, lensPicked, loudnessWords, percentOf, type Ticked, type ToneCard, type ToneChoices, type ToneRow } from "./model/tone";
+import type { DrumsReading, LensBlend, ProjectLens } from "./bridge";
+import { LENSES, partPicked } from "./model/lenses";
+import { grooveFromClaude, lensesBeside, lensFromClaude, type LensAsked } from "./model/lensSuggestion";
+import { brightnessWords, cardGroove, DRUM_BANDS, drumsShown, exampleNames, firstChoices, lensPicked, loudnessWords, percentOf, type Ticked, type ToneCard, type ToneChoices, type ToneRow } from "./model/tone";
+import { grooveOffer, lensAccepted, lensBase, tonesSaved, toneLensNamed, type GrooveOffer, type GrooveSuggestion, type LensAccepted } from "./model/toneGroove";
 
 export interface ToneCardViewProps {
   readonly card: ToneCard;
   readonly lens: LensAsked;
+  readonly saved: readonly LensBlend[];
+  readonly projectLens: ProjectLens;
   readonly accepting: boolean;
-  readonly onAccept: (choices: ToneChoices) => void;
+  readonly onAccept: (choices: ToneChoices, lens: LensAccepted) => void;
   readonly onDismiss: () => void;
 }
 
@@ -62,6 +65,7 @@ type LensChoice = ToneChoices["lens"];
 
 interface LensRowProps {
   readonly asked: LensAsked;
+  readonly saved: readonly LensBlend[];
   readonly lens: LensChoice;
   readonly onChange: (lens: LensChoice) => void;
 }
@@ -72,7 +76,7 @@ const LENS_WORDS: Partial<Record<LensAsked["state"], string>> = {
   failed: "Claude didn't suggest a lens.",
 };
 
-function LensRow({ asked, lens, onChange }: LensRowProps) {
+function LensRow({ asked, saved, lens, onChange }: LensRowProps) {
   const [allShown, setAllShown] = useState(false);
   const beside = lensesBeside(asked);
   const listShown = beside.length === 0 || allShown || (lens.id !== null && !beside.includes(lens.id));
@@ -93,7 +97,7 @@ function LensRow({ asked, lens, onChange }: LensRowProps) {
         <span className="tone-choices" role="radiogroup" aria-label="Lens choices">
           {beside.map((id, at) => (
             <label key={id}>
-              <input type="radio" name="Lens" checked={lens.id === id} onChange={() => onChange({ ticked: true, id })} /> {lensNamed(id)}
+              <input type="radio" name="Lens" checked={lens.id === id} onChange={() => onChange({ ticked: true, id })} /> {toneLensNamed(id)}
               {at === 0 ? ", Claude's suggestion" : ""}
             </label>
           ))}
@@ -107,6 +111,15 @@ function LensRow({ asked, lens, onChange }: LensRowProps) {
               {each.name}
             </option>
           ))}
+          {saved.length > 0 && (
+            <optgroup label="Your lenses">
+              {saved.map((each) => (
+                <option key={each.name} value={each.name}>
+                  {each.name}
+                </option>
+              ))}
+            </optgroup>
+          )}
         </select>
       ) : (
         <button type="button" className="quiet" onClick={() => setAllShown(true)}>
@@ -114,6 +127,27 @@ function LensRow({ asked, lens, onChange }: LensRowProps) {
         </button>
       )}
       {said !== "" && <span className="muted">{said}</span>}
+    </div>
+  );
+}
+
+interface GrooveRowProps {
+  readonly groove: GrooveSuggestion | null;
+  readonly offer: GrooveOffer;
+  readonly ticked: boolean;
+  readonly onChange: (ticked: boolean) => void;
+}
+
+function GrooveRow({ groove, offer, ticked, onChange }: GrooveRowProps) {
+  const lens = groove === null ? undefined : partPicked(groove.part)?.lens;
+  if (groove === null || lens === undefined || offer.state === "hidden") return null;
+  return (
+    <div className="tone-row">
+      <label className="tone-row-name">
+        <input type="checkbox" checked={ticked && offer.state === "offered"} disabled={offer.state !== "offered"} onChange={(event) => onChange(event.target.checked)} /> Use {lens.name}&apos;s groove &amp; drums
+      </label>
+      <span className="muted">{groove.why}</span>
+      {offer.state === "too big" && <span className="muted">{offer.said}</span>}
     </div>
   );
 }
@@ -141,11 +175,15 @@ function DrumHabits({ drums }: { readonly drums: DrumsReading | null }) {
   );
 }
 
-export function ToneCardView({ card, lens, accepting, onAccept, onDismiss }: ToneCardViewProps) {
+export function ToneCardView({ card, lens, saved, projectLens, accepting, onAccept, onDismiss }: ToneCardViewProps) {
   const [rows, setRows] = useState<ToneChoices>(() => firstChoices(card));
   const [lensByHand, setLensByHand] = useState<LensChoice | null>(null);
   const lensNow = lensByHand ?? lensFromClaude(lens);
   const choices: ToneChoices = { ...rows, lens: lensNow };
+  const offered = tonesSaved(saved);
+  const groove = cardGroove(card, choices, grooveFromClaude(lens));
+  const offer = grooveOffer(lensBase({ lens: lensNow, saved: offered, project: projectLens }), groove);
+  const accepted = lensAccepted({ lens: lensNow, grooveTicked: choices.groove, groove, saved: offered, project: projectLens });
   const loudness = loudnessWords(card.reading);
   const brightness = brightnessWords(card.reading);
   return (
@@ -159,7 +197,8 @@ export function ToneCardView({ card, lens, accepting, onAccept, onDismiss }: Ton
       <ChoiceRow name="Tempo" row={card.tempo} ticked={choices.tempo} onChange={(tempo) => setRows((now) => ({ ...now, tempo }))} />
       <ChoiceRow name="Key" row={card.key} ticked={choices.key} onChange={(key) => setRows((now) => ({ ...now, key }))} />
       <ChoiceRow name="Swing" row={card.swing} ticked={choices.swing} onChange={(swing) => setRows((now) => ({ ...now, swing }))} />
-      <LensRow asked={lens} lens={lensNow} onChange={setLensByHand} />
+      <LensRow asked={lens} saved={offered} lens={lensNow} onChange={setLensByHand} />
+      <GrooveRow groove={groove} offer={offer} ticked={choices.groove} onChange={(ticked) => setRows((now) => ({ ...now, groove: ticked }))} />
       <div className="tone-row">
         <span className="tone-row-name">Drum habits</span>
         <DrumHabits drums={drumsShown(card.reading, choices.tempo.chosen)} />
@@ -174,7 +213,7 @@ export function ToneCardView({ card, lens, accepting, onAccept, onDismiss }: Ton
       </div>
       <p className="muted">Accepting sets the ticked rows and keeps these measurements with the project, never the files or their names. One Undo takes it all back.</p>
       <div className="tone-buttons">
-        <button type="button" disabled={accepting} onClick={() => onAccept(choices)}>
+        <button type="button" disabled={accepting} onClick={() => onAccept(choices, accepted)}>
           Accept
         </button>
         <button type="button" className="quiet" onClick={onDismiss}>

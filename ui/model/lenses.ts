@@ -18,6 +18,8 @@ export type PartKind = (typeof PART_KINDS)[number]["id"];
 
 export type Feel = "straight" | "swung";
 
+export const SWUNG_FROM = 58;
+
 export interface BpmRange {
   low: number;
   high: number | null;

@@ -17,6 +17,11 @@ const reading = aReading({
   swingSelected: 0,
 });
 
+const saved = [
+  { name: "Jazz-metal", parts: ["jazz.harmony", "metal.groove"] },
+  { name: "Gone", parts: ["polka.groove"] },
+];
+
 const userText = (request: ModelRequest): string => {
   const first = request.messages[0];
   return first.role === "user" ? first.text : "";
@@ -59,12 +64,27 @@ describe("the lens suggestion request", () => {
     expect(text).not.toContain(LENSES[0].card);
   });
 
+  it("lists the user's saved lenses by name with their parts, leaving out any with no part left", () => {
+    const text = userText(lensSuggestionRequest(reading, saved));
+
+    expect(text).toContain('"Jazz-metal": jazz.harmony, metal.groove');
+    expect(text).not.toContain("Gone");
+    expect(userText(lensSuggestionRequest(reading, []))).not.toContain("saved lenses");
+  });
+
+  it("asks for a groove, naming the lenses that have a Groove & drums part", () => {
+    const request = lensSuggestionRequest(reading);
+
+    expect(request.system).toContain('"groove"');
+    expect(userText(request)).toContain("Lenses with a Groove & drums part: jazz, rock, country, electronic, hip-hop, rnb-gospel, latin, metal.");
+  });
+
   it("says when no swing was read", () => {
     expect(userText(lensSuggestionRequest(aReading({ examples: 1 })))).toContain("Swing: none read.");
   });
 
   it("stays small: about 300 tokens or fewer at 4 characters a token", () => {
-    const request = lensSuggestionRequest(reading);
+    const request = lensSuggestionRequest(reading, saved);
 
     expect((request.system.length + userText(request).length) / 4).toBeLessThan(350);
   });
@@ -76,7 +96,23 @@ describe("reading Claude's lens suggestion", () => {
       lens: "rnb-gospel",
       others: ["hip-hop", "pop"],
       why: "Swung 16ths at 92 bpm with a clap on 2 and 4.",
+      groove: null,
     });
+  });
+
+  it("reads Claude's groove: a lens id and its reason in one short sentence", () => {
+    const read = lensSuggested('{"lenses": ["pop"], "why": "", "groove": "hip-hop", "grooveWhy": "  92 bpm with the snare on 2 and 4.  "}');
+
+    expect(read?.groove).toEqual({ lens: "hip-hop", why: "92 bpm with the snare on 2 and 4." });
+    expect(lensSuggested('{"lenses": ["pop"], "why": "", "groove": "", "grooveWhy": ""}')?.groove).toBeNull();
+    expect(lensSuggested('{"lenses": ["pop"], "why": "", "groove": 3}')?.groove).toBeNull();
+  });
+
+  it("offers a saved lens by its name, as saved, in any case", () => {
+    const read = lensSuggested('{"lenses": ["jazz-METAL", "Gone", "jazz"], "why": "Swung but heavy."}', saved);
+
+    expect(read).toMatchObject({ lens: "Jazz-metal", others: ["jazz"] });
+    expect(lensSuggested('{"lenses": ["Jazz-metal"], "why": ""}')).toBeNull();
   });
 
   it("reads the object out of words around it", () => {
@@ -84,7 +120,7 @@ describe("reading Claude's lens suggestion", () => {
   });
 
   it("drops lenses SAW doesn't have, repeats, and any past two others", () => {
-    expect(lensSuggested('{"lenses": ["polka", "jazz", "jazz", "rock", "pop", "latin"], "why": ""}')).toEqual({ lens: "jazz", others: ["rock", "pop"], why: "" });
+    expect(lensSuggested('{"lenses": ["polka", "jazz", "jazz", "rock", "pop", "latin"], "why": ""}')).toEqual({ lens: "jazz", others: ["rock", "pop"], why: "", groove: null });
   });
 
   it("reads no suggestion when no lens named is one SAW has, or the reply is not that object", () => {
@@ -109,10 +145,17 @@ describe("asking Claude for a lens", () => {
     expect(await suggestLens(null, reading)).toEqual(CLAUDE_OFF);
   });
 
+  it("offers the saved lenses it was given", async () => {
+    const { asked, ask } = answering('{"lenses": ["Jazz-metal"], "why": "Swung and heavy."}');
+
+    expect(await suggestLens(ask, reading, saved)).toMatchObject({ state: "suggested", suggestion: { lens: "Jazz-metal" } });
+    expect(userText(asked[0])).toContain("Jazz-metal");
+  });
+
   it("asks once and gives Claude's suggestion", async () => {
     const { asked, ask } = answering('{"lenses": ["pop", "rock", "country"], "why": "Even 8ths, loud and bright."}');
 
-    expect(await suggestLens(ask, reading)).toEqual({ state: "suggested", suggestion: { lens: "pop", others: ["rock", "country"], why: "Even 8ths, loud and bright." } });
+    expect(await suggestLens(ask, reading)).toEqual({ state: "suggested", suggestion: { lens: "pop", others: ["rock", "country"], why: "Even 8ths, loud and bright.", groove: null } });
     expect(asked).toHaveLength(1);
   });
 
@@ -130,7 +173,7 @@ describe("asking Claude for a lens", () => {
 
 describe("the lens the row starts on", () => {
   it("is Claude's suggestion, ticked", () => {
-    expect(lensFromClaude({ state: "suggested", suggestion: { lens: "jazz", others: [], why: "" } })).toEqual({ ticked: true, id: "jazz" });
+    expect(lensFromClaude({ state: "suggested", suggestion: { lens: "jazz", others: [], why: "", groove: null } })).toEqual({ ticked: true, id: "jazz" });
   });
 
   it("is the project's lens kept, unticked, without a suggestion", () => {

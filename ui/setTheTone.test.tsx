@@ -318,3 +318,108 @@ describe("Claude's lens suggestion on The tone", () => {
     expect(bridge.acceptToneCalls[0]).toMatchObject({ lensChanged: true, lens: "jazz" });
   });
 });
+
+const jazzMetal = { name: "Jazz-metal", parts: ["jazz.harmony", "metal.groove"] };
+
+const grooveBox = () => inTheCard().queryByRole("checkbox", { name: /groove & drums$/ }) as HTMLInputElement | null;
+
+const POP = says('{"lenses": ["pop"], "why": "Bright."}');
+
+const HIP_HOP_BY_TEMPO = "Your examples run at 92 bpm; Hip-hop's Groove & drums runs at 85–95 bpm or 140–160 bpm.";
+
+describe("saved lenses on The tone", () => {
+  it("offers them by name under Your lenses, and accepting one gives the project its copy", async () => {
+    const { bridge, setTheTone, user } = await renderApp();
+    bridge.savedLensesKept = { lenses: [jazzMetal, { name: "Gone", parts: ["polka.groove"] }], trouble: null };
+    await setTheTone();
+    await waitFor(() => expect(inTheCard().getByText("Claude didn't suggest a lens.")).toBeTruthy());
+
+    const menu = inTheCard().getByRole("combobox", { name: "Lens" });
+    await waitFor(() => expect(within(menu).queryByRole("group", { name: "Your lenses" })).not.toBeNull());
+    expect(within(within(menu).getByRole("group", { name: "Your lenses" })).getAllByRole("option").map((option) => option.textContent)).toEqual(["Jazz-metal"]);
+    await user.selectOptions(menu, "Jazz-metal");
+    await user.click(inTheCard().getByRole("button", { name: "Accept" }));
+
+    expect(bridge.acceptToneCalls[0]).toMatchObject({ lensChanged: true, lens: jazzMetal });
+  });
+
+  it("shows Claude's suggestion of a saved lens by its name, having listed it in the request", async () => {
+    const { aside, bridge, setTheTone, user } = await renderApp(project, says('{"lenses": ["jazz-metal", "jazz"], "why": "Swung, and heavy."}'));
+    bridge.savedLensesKept = { lenses: [jazzMetal], trouble: null };
+    await setTheTone();
+
+    await waitFor(() => expect(lensChoices()).not.toBeNull());
+    const radios = within(lensChoices() as HTMLElement).getAllByRole("radio");
+    expect(radios.map((radio) => radio.parentElement?.textContent?.trim())).toEqual(["Jazz-metal, Claude's suggestion", "Jazz"]);
+    expect(JSON.stringify(aside.requests[0])).toContain("Jazz-metal");
+    await user.click(inTheCard().getByRole("button", { name: "Accept" }));
+    expect(bridge.acceptToneCalls[0]).toMatchObject({ lensChanged: true, lens: jazzMetal });
+  });
+});
+
+describe("the Groove & drums part The tone suggests", () => {
+  it("offers the groove the measured tempo fits, unticked, with its reason in one sentence", async () => {
+    const { bridge, setTheTone, user } = await renderApp(project, POP);
+    await setTheTone();
+    await waitFor(() => expect(lensChoices()).not.toBeNull());
+
+    expect(grooveBox()?.parentElement?.textContent?.trim()).toBe("Use Hip-hop's groove & drums");
+    expect(grooveBox()?.checked).toBe(false);
+    expect(inTheCard().getByText(HIP_HOP_BY_TEMPO)).toBeTruthy();
+    await user.click(inTheCard().getByRole("button", { name: "Accept" }));
+    expect(bridge.acceptToneCalls[0]).toMatchObject({ lensChanged: true, lens: "pop" });
+  });
+
+  it("ticked, accepts the lens picked with its Groove & drums part put in", async () => {
+    const { bridge, setTheTone, user } = await renderApp(project, POP);
+    await setTheTone();
+    await waitFor(() => expect(grooveBox()).not.toBeNull());
+
+    await user.click(grooveBox() as HTMLInputElement);
+    await user.click(inTheCard().getByRole("button", { name: "Accept" }));
+
+    const { lens } = bridge.acceptToneCalls[0];
+    expect(lens).toMatchObject({ parts: ["pop.harmony", "pop.melody", "hip-hop.groove", "pop.form", "pop.sound", "pop.words"] });
+    expect(typeof lens === "object" && lens !== null ? lens.name : "").toContain("Hip-hop groove & drums");
+  });
+
+  it("holds the groove back, saying why, when the blend would pass 600 tokens", async () => {
+    const { bridge, setTheTone, user } = await renderApp(project, SUGGESTED);
+    await setTheTone();
+    await waitFor(() => expect(lensChoices()).not.toBeNull());
+
+    expect(grooveBox()?.disabled).toBe(true);
+    expect(inTheCard().getByText(/^With R&B & Gospel's other parts this blend is about \d+ tokens, over 600/)).toBeTruthy();
+    await user.click(inTheCard().getByRole("button", { name: "Accept" }));
+    expect(bridge.acceptToneCalls[0]).toMatchObject({ lensChanged: true, lens: "rnb-gospel" });
+  });
+
+  it("takes Claude's groove and its reason when they fit the measured tempo and swing", async () => {
+    const { setTheTone } = await renderApp(project, says('{"lenses": ["pop"], "why": "Bright.", "groove": "rnb-gospel", "grooveWhy": "Swung 16ths at 92 bpm, the clap on 2 and 4."}'));
+    await setTheTone();
+
+    await waitFor(() => expect(grooveBox()?.parentElement?.textContent?.trim()).toBe("Use R&B & Gospel's groove & drums"));
+    expect(inTheCard().getByText("Swung 16ths at 92 bpm, the clap on 2 and 4.")).toBeTruthy();
+  });
+
+  it("hides the row when the lens picked already has that groove", async () => {
+    const { setTheTone, user } = await renderApp(project, SUGGESTED);
+    await setTheTone();
+    await waitFor(() => expect(lensChoices()).not.toBeNull());
+
+    await user.click(within(lensChoices() as HTMLElement).getByRole("radio", { name: /Hip-hop/ }));
+
+    expect(grooveBox()).toBeNull();
+  });
+
+  it("is offered with Claude off, and ticked alone gives the project's lens that groove", async () => {
+    const { bridge, setTheTone, user } = await renderApp({ ...project, lens: "jazz" }, LENS_UNREADABLE, null);
+    await setTheTone();
+
+    await waitFor(() => expect(grooveBox()).not.toBeNull());
+    await user.click(grooveBox() as HTMLInputElement);
+    await user.click(inTheCard().getByRole("button", { name: "Accept" }));
+
+    expect(bridge.acceptToneCalls[0]).toMatchObject({ lensChanged: true, lens: { parts: ["jazz.harmony", "jazz.melody", "hip-hop.groove", "jazz.bass"] } });
+  });
+});

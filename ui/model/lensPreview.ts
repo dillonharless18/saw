@@ -4,7 +4,7 @@ import { voiceLeadingCheck } from "./counterpoint/check";
 import { LENS_DEFAULT, lensRulesWorded, RULE_IDS, RULE_NAMES, rulesFor, type RuleId } from "./counterpoint/rules";
 import { voicesOf } from "./counterpoint/voices";
 import { schemataLeftOut } from "./galant/run";
-import { bpmIn, bpmWorded, lensOf, NO_LENS, type BpmRange, type Feel, type Lens, type LensPart } from "./lenses";
+import { bpmIn, bpmWorded, lensOf, NO_LENS, SWUNG_FROM, type BpmRange, type Feel, type Lens, type LensPart } from "./lenses";
 import { meterOf } from "./lyricStressRun";
 import { plural } from "./toldWords";
 
@@ -24,7 +24,6 @@ export interface LensPreview {
 const PERCENT = 100;
 const OFFBEAT_FROM = 42;
 const OFFBEAT_TO = 72;
-const SWUNG_FROM = 58;
 const OFFBEATS_TO_READ = 4;
 
 const notesOf = (project: ProjectView, track: TrackView): NoteView[] => notesOfTrack(project, track.id);

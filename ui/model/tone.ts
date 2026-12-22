@@ -3,6 +3,7 @@ import { NOTE_NAMES } from "../pianoRoll/noteText";
 import { textsOf } from "./lenses";
 import type { ModelMessage } from "./provider";
 import { plural } from "./toldWords";
+import { grooveSuggested, type GroovePick, type GrooveSuggestion, type LensAccepted, type LensChoice } from "./toneGroove";
 
 export const OCTAVE_BANDS_HZ = [31.5, 63, 125, 250, 500, 1_000, 2_000, 4_000, 8_000, 16_000] as const;
 
@@ -55,7 +56,8 @@ export interface ToneChoices {
   readonly tempo: Ticked;
   readonly key: Ticked;
   readonly swing: Ticked;
-  readonly lens: { readonly ticked: boolean; readonly id: string | null };
+  readonly lens: LensChoice;
+  readonly groove: boolean;
 }
 
 const tempoAsReadWords = (choice: TempoChoice): string => `${wholeOrTenths(choice.bpm)} bpm (${examplesWords(choice.examples)})`;
@@ -114,22 +116,27 @@ export const firstChoices = (card: ToneCard): ToneChoices => ({
   key: ticked(card.key),
   swing: ticked(card.swing),
   lens: { ticked: false, id: null },
+  groove: false,
 });
 
 const valueOf = <Value>(row: ToneRow<Value>, { ticked, chosen }: Ticked): Value | null =>
   ticked && chosen !== null ? (row.choices[chosen]?.value ?? null) : null;
 
-export function toneAccepted(card: ToneCard, choices: ToneChoices): ToneAccepted {
-  const lensChanged = choices.lens.ticked && choices.lens.id !== null;
+export function toneAccepted(card: ToneCard, choices: ToneChoices, { lensChanged, lens }: LensAccepted): ToneAccepted {
   return {
     tempoBpm: valueOf(card.tempo, choices.tempo),
     key: valueOf(card.key, choices.key),
     lensChanged,
-    lens: lensChanged ? choices.lens.id : null,
+    lens,
     examples: [...card.examples],
     swing: valueOf(card.swing, choices.swing),
   };
 }
+
+const chosenOf = <Value>(row: ToneRow<Value>, { chosen }: Ticked): Value | null => (chosen === null ? null : (row.choices[chosen]?.value ?? null));
+
+export const cardGroove = (card: ToneCard, choices: ToneChoices, claude: GroovePick | null): GrooveSuggestion | null =>
+  grooveSuggested(claude, chosenOf(card.tempo, choices.tempo), chosenOf(card.swing, choices.swing));
 
 export function drumsShown(reading: ToneReading, tempoChosen: number | null): DrumsReading | null {
   if (tempoChosen !== null) return reading.tempo[tempoChosen]?.drums ?? null;

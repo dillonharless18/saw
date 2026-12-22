@@ -456,7 +456,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
         />
         {tone.card && (
           <div inert={dialogIsUp}>
-            <ToneCardView key={tone.serial} card={tone.card} lens={tone.lens} accepting={tone.accepting} onAccept={tone.accept} onDismiss={tone.dismiss} />
+            <ToneCardView key={tone.serial} card={tone.card} lens={tone.lens} saved={tone.saved} projectLens={whole?.lens ?? null} accepting={tone.accepting} onAccept={tone.accept} onDismiss={tone.dismiss} />
           </div>
         )}
         <div inert={dialogIsUp} className="workspace" style={paneSizes.style}>

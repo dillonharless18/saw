@@ -4,7 +4,7 @@ import type { KeptTone, ToneReading } from "../bridge";
 import { emptyProject } from "../testing/fakeBridge";
 import { anExample, aReading, drumsAt } from "../testing/toneFixture";
 import type { ModelMessage } from "./provider";
-import { brightnessWords, cardAsHeld, drumsShown, exampleNames, firstChoices, keptCardAsHeld, loudnessWords, toneAccepted, toneBlock, toneCard, toneShownWords, toneToSend } from "./tone";
+import { brightnessWords, cardAsHeld, cardGroove, drumsShown, exampleNames, firstChoices, keptCardAsHeld, loudnessWords, toneAccepted, toneBlock, toneCard, toneShownWords, toneToSend } from "./tone";
 
 const disagreeing: ToneReading = aReading({
   examples: 5,
@@ -73,6 +73,7 @@ describe("The tone card's rows", () => {
       key: { ticked: true, chosen: 0 },
       swing: { ticked: true, chosen: 0 },
       lens: { ticked: false, id: null },
+      groove: false,
     });
     expect(firstChoices(toneCard(tied, [anExample(92), anExample(140)], []))).toMatchObject({ tempo: { ticked: false, chosen: null }, key: { ticked: false, chosen: null } });
   });
@@ -127,7 +128,7 @@ describe("Accepting the tone card", () => {
     const card = toneCard(disagreeing, fiveExamples, ["Secret Song.mp3"]);
     const choices = { ...firstChoices(card), tempo: { ticked: true, chosen: 1 }, key: { ticked: true, chosen: 1 }, lens: { ticked: true, id: "jazz" } };
 
-    const accepted = toneAccepted(card, choices);
+    const accepted = toneAccepted(card, choices, { lensChanged: true, lens: "jazz" });
 
     expect(accepted).toEqual({ tempoBpm: 46, key: { root: 0, scale: "major" }, lensChanged: true, lens: "jazz", examples: fiveExamples, swing: { step: "1/16", percent: 58.2 } });
     expect(JSON.stringify(accepted)).not.toContain("Secret");
@@ -135,9 +136,29 @@ describe("Accepting the tone card", () => {
 
   it("leaves unticked rows and an unpicked lens as they are, and still keeps the tone", () => {
     const card = toneCard(disagreeing, fiveExamples, []);
-    const none = { tempo: { ticked: false, chosen: 0 }, key: { ticked: false, chosen: 0 }, swing: { ticked: false, chosen: 0 }, lens: { ticked: true, id: null } };
+    const none = { tempo: { ticked: false, chosen: 0 }, key: { ticked: false, chosen: 0 }, swing: { ticked: false, chosen: 0 }, lens: { ticked: true, id: null }, groove: false };
 
-    expect(toneAccepted(card, none)).toEqual({ tempoBpm: null, key: null, lensChanged: false, lens: null, examples: fiveExamples, swing: null });
+    expect(toneAccepted(card, none, { lensChanged: false, lens: null })).toEqual({ tempoBpm: null, key: null, lensChanged: false, lens: null, examples: fiveExamples, swing: null });
+  });
+
+  it("asks for a blend the card's groove made", () => {
+    const card = toneCard(disagreeing, fiveExamples, []);
+    const blend = { name: "Jazz harmony, Hip-hop groove & drums", parts: ["jazz.harmony", "hip-hop.groove"] };
+
+    expect(toneAccepted(card, { ...firstChoices(card), groove: true }, { lensChanged: true, lens: blend })).toMatchObject({ lensChanged: true, lens: blend });
+  });
+});
+
+describe("the groove the tone card suggests", () => {
+  it("follows the tempo and swing chosen on the card, ticked or not", () => {
+    const card = toneCard(disagreeing, fiveExamples, []);
+    const tempos = card.tempo.choices.map((choice) => choice.value);
+    const at = (bpm: number) => ({ ...firstChoices(card), tempo: { ticked: false, chosen: tempos.indexOf(bpm) } });
+
+    expect(tempos).toContain(92);
+    expect(cardGroove(card, at(92), null)?.part).toBe("hip-hop.groove");
+    expect(cardGroove(card, at(184), null)?.part).toBe("metal.groove");
+    expect(cardGroove(card, at(92), { lens: "rnb-gospel", why: "The clap on 2 and 4." })).toEqual({ part: "rnb-gospel.groove", why: "The clap on 2 and 4." });
   });
 });
 

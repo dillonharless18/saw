@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use saw_core::{Key, LensAccepted, LensId, MOST_EXAMPLES, Project, ProjectLens, Tone, ToneAccepted, ToneExample, ToneReading, ToneSwing};
+use saw_core::{Key, LensAccepted, MOST_EXAMPLES, Project, ProjectLens, Tone, ToneAccepted, ToneExample, ToneReading, ToneSwing};
 use saw_engine::{EXAMPLE_ENDINGS, ReadError, decoded_example, measure_example};
 use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
@@ -119,7 +119,7 @@ pub(crate) struct ToneAcceptedDto {
     tempo_bpm: Option<f64>,
     key: Option<KeyChosen>,
     lens_changed: bool,
-    lens: Option<String>,
+    lens: Option<ProjectLens>,
     examples: Vec<ToneExample>,
     swing: Option<ToneSwing>,
 }
@@ -133,7 +133,7 @@ pub(crate) struct KeyChosen {
 impl ToneAcceptedDto {
     fn accepted(self) -> Result<ToneAccepted, String> {
         let key = self.key.map(|key| Key::named(key.root, &key.scale)).transpose().map_err(|e| e.to_string())?;
-        let lens = if self.lens_changed { LensAccepted::Set(self.lens.as_deref().map(LensId::new).transpose()?.map(ProjectLens::from)) } else { LensAccepted::Unchanged };
+        let lens = if self.lens_changed { LensAccepted::Set(self.lens) } else { LensAccepted::Unchanged };
         Ok(ToneAccepted { tempo_bpm: self.tempo_bpm, key, lens, tone: Tone::new(self.examples, self.swing)? })
     }
 }
@@ -264,6 +264,20 @@ mod tests {
     }
 
     #[test]
+    fn accepting_a_blend_sets_it_in_the_same_step_that_undo_takes_back() {
+        let state = a_state();
+        let blend = json!({ "name": "Jazz harmony, Hip-hop groove & drums", "parts": ["jazz.harmony", "hip-hop.groove"] });
+
+        let result = page_json(tone_accepted(&state, asked(json!({ "tempoBpm": 90.0, "key": null, "lensChanged": true, "lens": blend, "examples": [example(90.0)], "swing": null }))).unwrap());
+
+        assert_eq!(result["project"]["lens"], blend);
+        let mut session = state.session.lock().unwrap();
+        session.undo().unwrap();
+        assert_eq!(session.project().lens(), None);
+        assert_eq!(session.project().tempo_bpm(), 120.0);
+    }
+
+    #[test]
     fn the_project_view_carries_the_kept_tone_and_its_reading_and_none_before() {
         let state = a_state();
         assert_eq!(page_json(crate::view::ProjectView::of(&state.session.lock().unwrap()))["tone"], json!(null));
@@ -281,7 +295,10 @@ mod tests {
         let state = a_state();
 
         assert!(tone_accepted(&state, asked(json!({ "tempoBpm": 92.0, "key": null, "lensChanged": false, "lens": null, "examples": [], "swing": null }))).is_err());
-        assert!(tone_accepted(&state, asked(json!({ "tempoBpm": 92.0, "key": null, "lensChanged": true, "lens": "Jazz!", "examples": [example(92.0)], "swing": null }))).is_err());
+        for lens in [json!("Jazz!"), json!({ "name": "Two grooves", "parts": ["jazz.groove", "metal.groove"] })] {
+            let refused = serde_json::from_value::<ToneAcceptedDto>(json!({ "tempoBpm": 92.0, "key": null, "lensChanged": true, "lens": lens, "examples": [example(92.0)], "swing": null }));
+            assert!(refused.is_err(), "{lens}");
+        }
         assert_eq!(state.session.lock().unwrap().project().tempo_bpm(), 120.0);
     }
 

@@ -466,7 +466,7 @@ export interface ToneAccepted {
   tempoBpm: number | null;
   key: { root: PitchClass; scale: "major" | "minor" } | null;
   lensChanged: boolean;
-  lens: string | null;
+  lens: ProjectLens;
   examples: ToneExample[];
   swing: ToneSwing | null;
 }

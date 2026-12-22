@@ -170,7 +170,17 @@ export const toolParam = (tool: ToolSpec, profile: ProviderProfile): Anthropic.B
   ...(profile.eagerToolInput && { eager_input_streaming: true }),
 });
 
-const systemParamOf = (request: ModelRequest): StreamParams["system"] => request.system;
+const textBlock = (text: string): Anthropic.Beta.BetaTextBlockParam => ({ type: "text", text });
+
+function cachedSystemOf({ system, fixedSystemLength = system.length }: ModelRequest): StreamParams["system"] {
+  const fixed = system.slice(0, fixedSystemLength);
+  const varying = system.slice(fixed.length);
+  if (fixed === "") return system;
+  return [{ ...textBlock(fixed), cache_control: PROMPT_CACHE }, ...(varying === "" ? [] : [textBlock(varying)])];
+}
+
+const systemParamOf = (request: ModelRequest, profile: ProviderProfile): StreamParams["system"] =>
+  profile.promptCache ? cachedSystemOf(request) : request.system;
 
 export const paramsOf = (request: ModelRequest, profile: ProviderProfile): StreamParams => ({
   model: profile.model,
@@ -180,7 +190,7 @@ export const paramsOf = (request: ModelRequest, profile: ProviderProfile): Strea
   ...(profile.thinking && { thinking: { type: "adaptive" as const } }),
   ...(profile.effort && { output_config: { effort: profile.effort } }),
   ...(profile.promptCache && { cache_control: PROMPT_CACHE }),
-  system: systemParamOf(request),
+  system: systemParamOf(request, profile),
   tools: request.tools.map((tool) => toolParam(tool, profile)),
   messages: request.messages.map(toParam),
 });

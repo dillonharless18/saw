@@ -100,7 +100,7 @@ import { summaryOf } from "./summariseEarlier";
 import { CARRY_ON, failureSaid, outcomeSaid, type Said } from "./replyOutcome";
 import { withSteps } from "./stepList";
 import { useSavedConversation, type ConversationSaved } from "./savedConversation";
-import { NOT_REMEMBERING, offersRemember, systemFor, withContext, type Remembering } from "./systemPrompt";
+import { NOT_REMEMBERING, offersRemember, systemSetupFor, withContext, type Remembering } from "./systemPrompt";
 import { RememberCardsView, type RememberAnswers } from "./RememberCardView";
 import { useRememberCards } from "./useRememberCards";
 import { useApiKey } from "./useApiKey";
@@ -400,7 +400,7 @@ export function ChatPanel({
   }
 
   function setupFor(provider: ModelProvider, remembering: Remembering) {
-    return { provider, tools: offersRemember(remembering) ? [...tools, remember] : tools, system: systemFor(remembering) };
+    return { provider, tools: offersRemember(remembering) ? [...tools, remember] : tools, ...systemSetupFor(remembering) };
   }
 
   const answering = pending !== null;

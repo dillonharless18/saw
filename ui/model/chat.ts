@@ -17,6 +17,7 @@ export interface ChatSetup {
   provider: ModelProvider;
   tools: Tool[];
   system: string;
+  fixedSystemLength?: number;
 }
 
 export type ToolOutcome = "done" | "refused";
@@ -120,6 +121,7 @@ const streamedAfter = (streamed: StreamedTurn, event: ModelEvent): StreamedTurn 
 
 const requestOf = (setup: ChatSetup, messages: readonly ModelMessage[]): ModelRequest => ({
   system: setup.system,
+  ...(setup.fixedSystemLength !== undefined && { fixedSystemLength: setup.fixedSystemLength }),
   messages: [...messages],
   tools: setup.tools.map((t) => t.spec),
 });

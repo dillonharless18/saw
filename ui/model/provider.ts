@@ -60,6 +60,7 @@ export type ModelMessage =
 
 export interface ModelRequest {
   system: string;
+  fixedSystemLength?: number;
   messages: ModelMessage[];
   tools: ToolSpec[];
 }

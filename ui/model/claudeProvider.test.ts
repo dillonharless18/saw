@@ -74,9 +74,9 @@ const overloadedResponse = () =>
     headers: { "content-type": "application/json", "retry-after-ms": "1" },
   });
 
-const CLAUDES_REQUEST_BEFORE_PROFILES =
+const CLAUDES_REQUEST =
   '{"model":"claude-opus-5-5","max_tokens":64000,"fallbacks":"default","thinking":{"type":"adaptive"},"output_config":{"effort":"medium"},' +
-  '"cache_control":{"type":"ephemeral","ttl":"1h"},"system":"You read music.","tools":[{"name":"read_region","description":"Read notes",' +
+  '"cache_control":{"type":"ephemeral","ttl":"1h"},"system":[{"type":"text","text":"You read music.","cache_control":{"type":"ephemeral","ttl":"1h"}}],"tools":[{"name":"read_region","description":"Read notes",' +
   '"input_schema":{"type":"object","properties":{"start_bar":{"type":"integer"},"end_bar":{"type":"integer"}},"required":["start_bar","end_bar"],"additionalProperties":false},' +
   '"strict":true,"eager_input_streaming":true}],"messages":[{"role":"user","content":"what is in bar 1?"}],"stream":true}';
 
@@ -93,11 +93,11 @@ const LOCAL_PROFILE: ProviderProfile = {
 };
 
 describe("the request each provider profile sends", () => {
-  it("sends Claude's request byte for byte as it was before profiles, the 1-hour cache and fallback beta included", async () => {
+  it("sends Claude's request byte for byte, both 1-hour cache breakpoints and the fallback beta included", async () => {
     const { provider, sent } = replaying(TEXT_REPLY);
     await run(provider.streamTurn(request(QUESTION)));
 
-    expect(sent[0].rawBody).toBe(CLAUDES_REQUEST_BEFORE_PROFILES);
+    expect(sent[0].rawBody).toBe(CLAUDES_REQUEST);
     expect(sent[0].headers.get("anthropic-beta")).toBe("server-side-fallback-2026-07-01");
   });
 
@@ -121,6 +121,48 @@ describe("the request each provider profile sends", () => {
     const sonnetAtLow = paramsOf(request(QUESTION), { ...CLAUDE_PROFILE, model: "claude-sonnet-5-5", effort: "low" });
 
     expect(sonnetAtLow).toEqual({ ...claudes, model: "claude-sonnet-5-5", output_config: { effort: "low" } });
+  });
+});
+
+describe("where the Claude adapter puts the 1-hour cache breakpoints", () => {
+  const FIXED = "You read music.";
+  const PREFERENCES = "\n\n<preferences>\n- likes swing\n</preferences>";
+  const withPreferences: ModelRequest = { ...request(QUESTION), system: FIXED + PREFERENCES, fixedSystemLength: FIXED.length };
+
+  it("ends the fixed text with a breakpoint of its own, before the part of the system prompt that varies", () => {
+    expect(paramsOf(withPreferences, CLAUDE_PROFILE).system).toEqual([
+      { type: "text", text: FIXED, cache_control: ONE_HOUR_CACHE },
+      { type: "text", text: PREFERENCES },
+    ]);
+  });
+
+  it("sends the system prompt's words joined exactly as they were one string", () => {
+    const blocks = paramsOf(withPreferences, CLAUDE_PROFILE).system as { text: string }[];
+
+    expect(blocks.map((block) => block.text).join("")).toBe(withPreferences.system);
+  });
+
+  it("treats the whole system prompt as fixed when the request does not say where the fixed text ends", () => {
+    expect(paramsOf(request(QUESTION), CLAUDE_PROFILE).system).toEqual([{ type: "text", text: FIXED, cache_control: ONE_HOUR_CACHE }]);
+  });
+
+  it("keeps the conversation's own breakpoint at the top level, for two breakpoints in all", () => {
+    const params = paramsOf(withPreferences, CLAUDE_PROFILE);
+
+    expect(params.cache_control).toEqual(ONE_HOUR_CACHE);
+    expect(JSON.stringify(params).match(/"cache_control"/g)).toHaveLength(2);
+  });
+
+  it("leaves the system prompt one string with no breakpoint when the fixed text is empty", () => {
+    expect(paramsOf({ ...withPreferences, fixedSystemLength: 0 }, CLAUDE_PROFILE).system).toBe(withPreferences.system);
+  });
+
+  it("sends no cache_control anywhere, and the system prompt as one string, with the cache off", async () => {
+    const { provider, sent } = replayingAs({ ...CLAUDE_PROFILE, promptCache: false }, TEXT_REPLY);
+    await run(provider.streamTurn(withPreferences));
+
+    expect(sent[0].rawBody).not.toContain("cache_control");
+    expect(sent[0].body.system).toBe(withPreferences.system);
   });
 });
 
@@ -185,7 +227,7 @@ describe("what the Claude adapter sends", () => {
       output_config: { effort: "medium" },
       fallbacks: "default",
       cache_control: ONE_HOUR_CACHE,
-      system: "You read music.",
+      system: [{ type: "text", text: "You read music.", cache_control: ONE_HOUR_CACHE }],
       messages: [{ role: "user", content: "what is in bar 1?" }],
     });
     expect(body.max_tokens).toBeGreaterThan(0);

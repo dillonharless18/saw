@@ -11,9 +11,9 @@ import { ModelError, type ModelEvent, type ModelProvider, type ModelRequest } fr
 import { costOf } from "./usage";
 import { STRESS_SYSTEM, stressRequest } from "./wordStress/claude";
 
-const CLAUDES_REQUEST_BEFORE_PROFILES =
+const CLAUDES_REQUEST =
   '{"model":"claude-opus-5-5","max_tokens":64000,"fallbacks":"default","thinking":{"type":"adaptive"},"output_config":{"effort":"medium"},' +
-  '"cache_control":{"type":"ephemeral","ttl":"1h"},"system":"You read music.","tools":[],"messages":[{"role":"user","content":"what is in bar 1?"}],"stream":true}';
+  '"cache_control":{"type":"ephemeral","ttl":"1h"},"system":[{"type":"text","text":"You read music.","cache_control":{"type":"ephemeral","ttl":"1h"}}],"tools":[],"messages":[{"role":"user","content":"what is in bar 1?"}],"stream":true}';
 
 const OPUS_AT_MEDIUM_UNCACHED = '{"model":"claude-opus-5-5","max_tokens":64000,"fallbacks":"default","thinking":{"type":"adaptive"},"output_config":{"effort":"medium"},';
 
@@ -58,7 +58,7 @@ describe("asking with the model and effort kept in Settings", () => {
     const { provider, sent } = askingWith(keeping(BRAIN_AS_BUILT));
     await ask(provider.streamTurn(REQUEST));
 
-    expect(sent[0].rawBody).toBe(CLAUDES_REQUEST_BEFORE_PROFILES);
+    expect(sent[0].rawBody).toBe(CLAUDES_REQUEST);
     expect(sent[0].beta).toBe("server-side-fallback-2026-07-01");
   });
 
@@ -66,7 +66,7 @@ describe("asking with the model and effort kept in Settings", () => {
     const { provider, sent } = askingWith(keeping({ provider: "anthropic", model: "claude-sonnet-5-5", effort: "high" }));
     await ask(provider.streamTurn(REQUEST));
 
-    expect(sent[0].body).toEqual({ ...JSON.parse(CLAUDES_REQUEST_BEFORE_PROFILES), model: "claude-sonnet-5-5", output_config: { effort: "high" } });
+    expect(sent[0].body).toEqual({ ...JSON.parse(CLAUDES_REQUEST), model: "claude-sonnet-5-5", output_config: { effort: "high" } });
     expect(sent[0].beta).toBe("server-side-fallback-2026-07-01");
   });
 
@@ -74,7 +74,7 @@ describe("asking with the model and effort kept in Settings", () => {
     const { provider, sent } = askingWith(keeping({ provider: "anthropic", model: "claude-haiku-5-5", effort: "low" }));
     await ask(provider.streamTurn(REQUEST));
 
-    const { fallbacks: _, ...withoutFallbacks } = JSON.parse(CLAUDES_REQUEST_BEFORE_PROFILES);
+    const { fallbacks: _, ...withoutFallbacks } = JSON.parse(CLAUDES_REQUEST);
     expect(sent[0].body).toEqual({ ...withoutFallbacks, model: "claude-haiku-5-5", output_config: { effort: "low" } });
     expect(sent[0].beta).toBeNull();
   });
@@ -104,7 +104,7 @@ describe("asking with the model and effort kept in Settings", () => {
     const { provider, sent } = askingWith({ brain: async () => BRAIN_AS_BUILT, smallJobsCheaper: () => Promise.reject(new Error("disk unreadable")) });
     await ask(provider.streamTurn(REQUEST));
 
-    expect(sent[0].rawBody).toBe(CLAUDES_REQUEST_BEFORE_PROFILES);
+    expect(sent[0].rawBody).toBe(CLAUDES_REQUEST);
   });
 });
 

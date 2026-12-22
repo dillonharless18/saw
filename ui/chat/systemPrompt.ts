@@ -98,6 +98,11 @@ export function systemFor(remembering: Remembering): string {
   return remembering.now === "unreadable" ? `${SYSTEM_PROMPT}\n\n${PREFERENCES_UNREADABLE}` : SYSTEM_PROMPT;
 }
 
+export const systemSetupFor = (remembering: Remembering) => ({
+  system: systemFor(remembering),
+  fixedSystemLength: SYSTEM_PROMPT.length,
+});
+
 export const offersRemember = (remembering: Remembering) => remembering.now === "on";
 
 export function withContext(context: string, question: string, lens = ""): string {

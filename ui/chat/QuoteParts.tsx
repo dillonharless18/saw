@@ -8,8 +8,12 @@ function Part({ part }: { part: MessagePart }) {
   return "quote" in part ? <blockquote className="chat-quote">{part.quote.text}</blockquote> : <p data-written>{part.written}</p>;
 }
 
+function ClaudesWords({ text }: { text: string }) {
+  return <span data-quotable={text}>{text}</span>;
+}
+
 export function SaidText({ from, text }: { from: Speaker; text: string }) {
-  return from === "claude" ? <span data-quotable={text}>{text}</span> : text;
+  return from === "claude" ? <ClaudesWords text={text} /> : text;
 }
 
 export function SentParts({ parts }: { parts: readonly MessagePart[] }) {

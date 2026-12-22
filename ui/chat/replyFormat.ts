@@ -113,14 +113,14 @@ interface InlineText {
   linkAt: (at: number) => Link | null;
 }
 
-type Read = { written: string; next: number } | { part: Inline; next: number };
+type InlineRead = { written: string; next: number } | { part: Inline; next: number };
 
-function escapedAt({ text }: InlineText, at: number): Read | null {
+function escapedAt({ text }: InlineText, at: number): InlineRead | null {
   const escaped = text[at + 1] ?? "";
   return text[at] === "\\" && ESCAPABLE.has(escaped) ? { written: escaped, next: at + 2 } : null;
 }
 
-function codeSpanAt({ text }: InlineText, at: number): Read | null {
+function codeSpanAt({ text }: InlineText, at: number): InlineRead | null {
   if (text[at] !== "`") return null;
   const size = runAt(text, at);
   const fence = "`".repeat(size);
@@ -129,7 +129,7 @@ function codeSpanAt({ text }: InlineText, at: number): Read | null {
   return { written: fence, next: at + size };
 }
 
-function linkWrittenAt({ text, linkAt }: InlineText, at: number): Read | null {
+function linkWrittenAt({ text, linkAt }: InlineText, at: number): InlineRead | null {
   const link = text[at] === "[" ? linkAt(at) : null;
   if (!link) return null;
   const { length, shown, address } = link;
@@ -138,7 +138,7 @@ function linkWrittenAt({ text, linkAt }: InlineText, at: number): Read | null {
 
 const isEmphasisMark = (character: string | undefined) => character === "*" || character === "_";
 
-function emphasisClosedAt({ text, arriving, depth, closerOf }: InlineText, at: number, size: number): Read | null {
+function emphasisClosedAt({ text, arriving, depth, closerOf }: InlineText, at: number, size: number): InlineRead | null {
   const close = closerOf(at + size + 1, text[at]!, size);
   if (close >= 0) {
     const inner = inlineOf(text.slice(at + size, close), false, depth + 1);
@@ -148,7 +148,7 @@ function emphasisClosedAt({ text, arriving, depth, closerOf }: InlineText, at: n
   return boldStillArriving ? { part: { bold: inlineOf(text.slice(at + size), true, depth + 1) }, next: text.length } : null;
 }
 
-function emphasisAt(inline: InlineText, at: number): Read | null {
+function emphasisAt(inline: InlineText, at: number): InlineRead | null {
   const { text, depth } = inline;
   if (!isEmphasisMark(text[at]) || depth >= MOST_NESTED_MARKS) return null;
   const run = runAt(text, at);
@@ -157,7 +157,7 @@ function emphasisAt(inline: InlineText, at: number): Read | null {
   return emphasis ?? { written: text[at]!.repeat(run), next: at + run };
 }
 
-const readAt = (inline: InlineText, at: number): Read =>
+const readAt = (inline: InlineText, at: number): InlineRead =>
   escapedAt(inline, at) ?? codeSpanAt(inline, at) ?? linkWrittenAt(inline, at) ?? emphasisAt(inline, at) ?? { written: inline.text[at]!, next: at + 1 };
 
 function inlineOf(text: string, arriving: boolean, depth = 0): Inline[] {
@@ -240,9 +240,9 @@ interface Lines {
   arriving: boolean;
 }
 
-type BlockRead = { block: Block | null; next: number } | "held";
+type BlockFound = { block: Block | null; next: number };
+type BlockRead = BlockFound | "held";
 
-const isLast = (lines: Lines, at: number) => at === lines.all.length - 1;
 const endsArriving = (lines: Lines, end: number) => lines.arriving && end === lines.all.length;
 
 function linesWhile(lines: Lines, from: number, goesOn: (line: string, at: number) => boolean): number {
@@ -270,16 +270,16 @@ function rowOf(line: string, columns: number, arriving: boolean): Inline[][] {
   return Array.from({ length: columns }, (_, column) => inlineOf(cells[column] ?? "", arriving));
 }
 
-function tableAt(lines: Lines, at: number): BlockRead {
+function tableAt(lines: Lines, at: number): BlockFound {
   const columns = cellsOf(lines.all[at]!).length;
   const header = rowOf(lines.all[at]!, columns, false);
   const firstRow = at + 2;
   const end = linesWhile(lines, firstRow, isPipeLine);
-  const rows = lines.all.slice(firstRow, end).map((line, row) => rowOf(line, columns, lines.arriving && isLast(lines, firstRow + row)));
+  const rows = lines.all.slice(firstRow, end).map((line, row) => rowOf(line, columns, lines.arriving && firstRow + row === lines.all.length - 1));
   return { block: columns <= WIDEST_TABLE ? { table: { header, rows } } : { wideTable: { header, rows } }, next: end };
 }
 
-function codeAt(lines: Lines, at: number): BlockRead {
+function codeAt(lines: Lines, at: number): BlockFound {
   const end = linesWhile(lines, at + 1, (line) => !CLOSING_FENCE.test(line));
   return { block: { code: lines.all.slice(at + 1, end).join("\n") }, next: end + 1 };
 }
@@ -287,7 +287,7 @@ function codeAt(lines: Lines, at: number): BlockRead {
 const startsABlock = (lines: Lines, line: string, at: number) =>
   BLANK.test(line) || FENCE.test(line) || headingWords(line) !== null || itemLine(line) !== null || tableHeaderAt(lines, at) !== "no";
 
-function paragraphAt(lines: Lines, at: number): BlockRead {
+function paragraphAt(lines: Lines, at: number): BlockFound {
   const end = linesWhile(lines, at + 1, (line, each) => !startsABlock(lines, line, each));
   return { block: { paragraph: inlineOf(lines.all.slice(at, end).join("\n"), endsArriving(lines, end)) }, next: end };
 }
@@ -364,7 +364,7 @@ function lineTaken(list: ListRead, lines: Lines, at: number): boolean {
   return true;
 }
 
-function listAt(lines: Lines, at: number): BlockRead {
+function listAt(lines: Lines, at: number): BlockFound {
   const { marker, words } = itemLine(lines.all[at]!)!;
   const first = itemOf(marker, words);
   const list: ListRead = { top: [first], isOrdered: ordered(first) };

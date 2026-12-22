@@ -1,11 +1,11 @@
 import type { CreateProvider, KeptAsking } from "../model/askingAsKept";
-import { CLAUDE_HAIKU_5_5, CLAUDE_OPUS_5_5 } from "../model/claudeModels";
+import { CLAUDE_HAIKU_5_5, CLAUDE_OPUS_5_6 } from "../model/claudeModels";
 import type { ModelProvider } from "../model/provider";
 import type { ProviderProfile } from "../model/providerProfile";
 
 export type ProfileNoted = Pick<ProviderProfile, "model" | "effort" | "promptCache">;
 
-export const CHAT_AS_BUILT: ProfileNoted = { model: CLAUDE_OPUS_5_5, effort: "medium", promptCache: true };
+export const CHAT_AS_BUILT: ProfileNoted = { model: CLAUDE_OPUS_5_6, effort: "medium", promptCache: true };
 
 export const HAIKU_AT_LOW_UNCACHED: ProfileNoted = { model: CLAUDE_HAIKU_5_5, effort: "low", promptCache: false };
 

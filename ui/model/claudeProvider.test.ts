@@ -737,6 +737,15 @@ describe("the thinking Claude's turns carry back, which Claude 5.6 refuses if an
     expect((failed as ModelError).message).toContain("The block is bound to a different conversation.");
   });
 
+  it("leaves out the thinking of a turn made before SAW recorded what turns were made under, as one kept through a reload", async () => {
+    const earlier = await turnTo(request(QUESTION));
+    const fromBefore: ModelTurn = { ...earlier, raw: (earlier.raw as { message: unknown }).message };
+
+    const body = paramsOf(request(following(QUESTION, fromBefore, "and bar 2?")), CLAUDE_PROFILE) as Record<string, any>;
+
+    expect(assistantContents(body)).toEqual([[REPLY_WORDS]]);
+  });
+
   it("sends no thinking back to a request whose history holds none, as for a reopened chat sent in words", () => {
     const history: ModelMessage[] = [{ role: "user", text: "<earlier_conversation>User: hello</earlier_conversation>\n\nwhat is in bar 1?" }];
 

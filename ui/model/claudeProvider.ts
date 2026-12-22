@@ -41,14 +41,21 @@ interface ClaudeRecord {
   leftOutEarlierThinking: boolean;
 }
 
-const recordOf = (turn: ModelTurn) => turn.raw as ClaudeRecord;
+const MADE_UNDER_A_PREFIX_UNKNOWN = "";
+
+const isRecord = (raw: unknown): raw is ClaudeRecord => typeof raw === "object" && raw !== null && "madeUnder" in raw;
+
+const recordOf = ({ raw }: ModelTurn): ClaudeRecord =>
+  isRecord(raw) ? raw : { message: raw as BetaMessage, madeUnder: MADE_UNDER_A_PREFIX_UNKNOWN, leftOutEarlierThinking: false };
 
 const contentAsItArrived = (turn: ModelTurn) => recordOf(turn).message.content as Anthropic.Beta.BetaContentBlockParam[];
 
 const isThinking = ({ type }: Anthropic.Beta.BetaContentBlockParam) => type === "thinking" || type === "redacted_thinking";
 
-const contentSentBack = (turn: ModelTurn, withThinking: boolean) =>
-  withThinking ? contentAsItArrived(turn) : contentAsItArrived(turn).filter((block) => !isThinking(block));
+function contentSentBack(turn: ModelTurn, withThinking: boolean) {
+  const content = contentAsItArrived(turn);
+  return withThinking || !Array.isArray(content) ? content : content.filter((block) => !isThinking(block));
+}
 
 const madeUnderOf = ({ system, fixedSystemLength = system.length, tools }: ModelRequest, profile: ProviderProfile) =>
   fingerprintOf(JSON.stringify([system, fixedSystemLength, tools, profile.promptCache, profile.strictTools, profile.eagerToolInput]));

@@ -557,17 +557,19 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
                   onEdit={editOnRoll}
                   onAudition={auditionPad}
                   onSelect={selectNotes}
-                  onSelectClip={selectClip}
-                  onRenameClip={renameClip}
-                  onDropClip={dropClip}
-                  tracksToSendTo={clipSendTargets}
-                  onMoveClipToTrack={dropClip}
-                  onCopyClipToTrack={copyClipToTrack}
-                  onResizeClip={resizeClip}
-                  onLoopClip={loopClip}
-                  onFadeClip={fadeClip}
-                  onRepeatsPressed={setNotice}
-                  onDrawClip={drawClip}
+                  clipGestures={{
+                    onSelectClip: selectClip,
+                    onRenameClip: renameClip,
+                    onDropClip: dropClip,
+                    tracksToSendTo: clipSendTargets,
+                    onMoveClipToTrack: dropClip,
+                    onCopyClipToTrack: copyClipToTrack,
+                    onResizeClip: resizeClip,
+                    onLoopClip: loopClip,
+                    onFadeClip: fadeClip,
+                    onRepeatsPressed: setNotice,
+                    onDrawClip: drawClip,
+                  }}
                   onSeek={seek}
                   playing={playing}
                   viewRequest={viewRequest}

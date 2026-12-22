@@ -76,6 +76,20 @@ function clearPageSelection() {
   window.getSelection()?.removeAllRanges();
 }
 
+export interface ClipGestures {
+  onSelectClip(clip: ClipId): void;
+  onRenameClip(clip: ClipId, name: string): Promise<boolean>;
+  onDropClip(move: MoveClip): void;
+  tracksToSendTo: readonly TrackChoice[];
+  onMoveClipToTrack(move: MoveClip): void;
+  onCopyClipToTrack(copy: DuplicateClip): void;
+  onResizeClip(resize: ResizeClip): void;
+  onLoopClip(loop: LoopClip, stopped: string | null): void;
+  onFadeClip(fade: FadeClip): void;
+  onRepeatsPressed(notice: string): void;
+  onDrawClip(drawn: TickRange): void;
+}
+
 export interface PianoRollProps {
   project: ProjectView;
   behind?: readonly NoteView[];
@@ -96,17 +110,7 @@ export interface PianoRollProps {
   onEdit(command: EditCommand): void;
   onAudition?(pitch: number): void;
   onSelect(selection: NoteRef[]): void;
-  onSelectClip(clip: ClipId): void;
-  onRenameClip(clip: ClipId, name: string): Promise<boolean>;
-  onDropClip(move: MoveClip): void;
-  tracksToSendTo: readonly TrackChoice[];
-  onMoveClipToTrack(move: MoveClip): void;
-  onCopyClipToTrack(copy: DuplicateClip): void;
-  onResizeClip(resize: ResizeClip): void;
-  onLoopClip(loop: LoopClip, stopped: string | null): void;
-  onFadeClip(fade: FadeClip): void;
-  onRepeatsPressed(notice: string): void;
-  onDrawClip(drawn: TickRange): void;
+  clipGestures: ClipGestures;
   onSeek(tick: number): void;
   playing: boolean;
   viewRequest: ViewRequest;
@@ -145,17 +149,7 @@ export function PianoRoll({
   onEdit,
   onAudition,
   onSelect,
-  onSelectClip,
-  onRenameClip,
-  onDropClip,
-  tracksToSendTo,
-  onMoveClipToTrack,
-  onCopyClipToTrack,
-  onResizeClip,
-  onLoopClip,
-  onFadeClip,
-  onRepeatsPressed,
-  onDrawClip,
+  clipGestures,
   onSeek,
   playing,
   viewRequest,
@@ -167,6 +161,7 @@ export function PianoRoll({
   onOpenLyric = NO_LYRIC_EDITING,
   onLyricDone = NO_LYRIC_EDITING,
 }: PianoRollProps) {
+  const { onSelectClip, onRenameClip, onDropClip, tracksToSendTo, onMoveClipToTrack, onCopyClipToTrack, onResizeClip, onLoopClip, onFadeClip, onRepeatsPressed, onDrawClip } = clipGestures;
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });

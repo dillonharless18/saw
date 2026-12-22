@@ -5,7 +5,7 @@ import type { NoteRef, NoteView, ProjectView, ProposalView, ProposedNote, Repeat
 import { useCanvasStandIn } from "../testing/canvasStandIn";
 import { clipOverBars, PADS, track } from "../testing/fakeBridge";
 import { FIXED_ROLL_HEIGHT, FIXED_ROLL_WIDTH, GRID_STEP, GUTTER, high, low, project, ref, useFixedRollSize } from "../testing/rollFixture";
-import { NO_VIEW_REQUEST, PAD_GUTTER, PianoRoll, type PianoRollProps } from "./PianoRoll";
+import { NO_VIEW_REQUEST, PAD_GUTTER, PianoRoll, type ClipGestures, type PianoRollProps } from "./PianoRoll";
 import { velocityAlpha } from "./rollPicture";
 import type { View } from "./view";
 
@@ -43,6 +43,19 @@ afterEach(() => {
 });
 
 const BAR = project.ticksPerBar;
+const NO_CLIP_GESTURES: ClipGestures = {
+  onSelectClip: () => {},
+  onRenameClip: async () => true,
+  onDropClip: () => {},
+  tracksToSendTo: [],
+  onMoveClipToTrack: () => {},
+  onCopyClipToTrack: () => {},
+  onResizeClip: () => {},
+  onLoopClip: () => {},
+  onFadeClip: () => {},
+  onRepeatsPressed: () => {},
+  onDrawClip: () => {},
+};
 const FIXED_ROLL_GRID_WIDTH = FIXED_ROLL_WIDTH - GUTTER;
 const coveredByOneClip = [track(1, "Synth", { clips: [clipOverBars(1, "Synth", 1, project.lengthBars, BAR)] })];
 const withAGapInBar2 = [track(1, "Synth", { clips: [clipOverBars(1, "Synth", 1, 1, BAR)] })];
@@ -119,17 +132,7 @@ describe("the roll's drawing calls", () => {
         pencil={false}
         onEdit={() => {}}
         onSelect={() => {}}
-        onSelectClip={() => {}}
-        onRenameClip={async () => true}
-        onDropClip={() => {}}
-        tracksToSendTo={[]}
-        onMoveClipToTrack={() => {}}
-        onCopyClipToTrack={() => {}}
-        onResizeClip={() => {}}
-        onLoopClip={() => {}}
-        onFadeClip={() => {}}
-        onRepeatsPressed={() => {}}
-        onDrawClip={() => {}}
+        clipGestures={NO_CLIP_GESTURES}
         onSeek={() => {}}
         playing={false}
         viewRequest={NO_VIEW_REQUEST}

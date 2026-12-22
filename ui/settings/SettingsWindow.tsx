@@ -32,44 +32,17 @@ export function SettingsWindow({ bridge, spent, raised, startOn = FIRST_PANE, on
   const ids = useId();
   const [pane, setPane] = useState<SettingsPane>(startOn);
   const dialog = useRef<HTMLElement>(null);
-  const tabs = useRef(new Map<SettingsPane, HTMLButtonElement>());
 
   useEffect(() => dialog.current?.focus(), [raised]);
 
   const tabId = (shown: SettingsPane) => `${ids}-tab-${SETTINGS_PANES.indexOf(shown)}`;
   const panelId = `${ids}-panel`;
 
-  const onTabKey = (event: KeyboardEvent) => {
-    const next = paneAfterKey(pane, event.key);
-    if (next === null) return;
-    event.preventDefault();
-    setPane(next);
-    tabs.current.get(next)?.focus();
-  };
-
   return (
     <div className="dialog-backdrop">
       <section ref={dialog} role="dialog" aria-modal="true" aria-labelledby={titleId} className={pane === TEACHING_PANE ? "dialog settings-window is-wide" : "dialog settings-window"} tabIndex={-1}>
         <h2 id={titleId}>{SETTINGS_TITLE}</h2>
-        <div role="tablist" aria-label="Panes" className="segmented settings-tabs" onKeyDown={onTabKey}>
-          {SETTINGS_PANES.map((each) => (
-            <button
-              key={each}
-              ref={(tab) => {
-                if (tab) tabs.current.set(each, tab);
-              }}
-              type="button"
-              role="tab"
-              id={tabId(each)}
-              aria-selected={each === pane}
-              aria-controls={panelId}
-              tabIndex={each === pane ? 0 : -1}
-              onClick={() => setPane(each)}
-            >
-              {each}
-            </button>
-          ))}
-        </div>
+        <PaneTabs pane={pane} onPane={setPane} tabId={tabId} panelId={panelId} />
         <div role="tabpanel" id={panelId} aria-labelledby={tabId(pane)} className="settings-pane">
           <Pane key={pane} pane={pane} bridge={bridge} spent={spent} onTake={onTake} />
         </div>
@@ -79,6 +52,45 @@ export function SettingsWindow({ bridge, spent, raised, startOn = FIRST_PANE, on
           </button>
         </div>
       </section>
+    </div>
+  );
+}
+
+interface PaneTabsProps {
+  pane: SettingsPane;
+  onPane(pane: SettingsPane): void;
+  tabId(pane: SettingsPane): string;
+  panelId: string;
+}
+
+function PaneTabs({ pane, onPane, tabId, panelId }: PaneTabsProps) {
+  const tabs = useRef(new Map<SettingsPane, HTMLButtonElement>());
+  const onTabKey = (event: KeyboardEvent) => {
+    const next = paneAfterKey(pane, event.key);
+    if (next === null) return;
+    event.preventDefault();
+    onPane(next);
+    tabs.current.get(next)?.focus();
+  };
+  return (
+    <div role="tablist" aria-label="Panes" className="segmented settings-tabs" onKeyDown={onTabKey}>
+      {SETTINGS_PANES.map((each) => (
+        <button
+          key={each}
+          ref={(tab) => {
+            if (tab) tabs.current.set(each, tab);
+          }}
+          type="button"
+          role="tab"
+          id={tabId(each)}
+          aria-selected={each === pane}
+          aria-controls={panelId}
+          tabIndex={each === pane ? 0 : -1}
+          onClick={() => onPane(each)}
+        >
+          {each}
+        </button>
+      ))}
     </div>
   );
 }

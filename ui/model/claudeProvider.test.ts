@@ -687,6 +687,24 @@ describe("the thinking Claude's turns carry back, which Claude 5.6 refuses if an
     expect(assistantContents(sent[1].body)).toEqual([[REPLY_WORDS], [THINKING, REPLY_WORDS]]);
   });
 
+  it("keeps each turn's thinking after the very messages it followed when the system prompt changes and changes back, as when Remember is switched off and on", async () => {
+    const under = (system: string, messages: ModelRequest["messages"]): ModelRequest => ({ ...request(messages), system });
+    const { provider, sent } = replaying(TEXT_REPLY, TEXT_REPLY, TEXT_REPLY, TEXT_REPLY);
+    const first = under("You read music.", QUESTION);
+    const a = (await run(provider.streamTurn(first))).turn;
+    const second = under(OTHER_SYSTEM, following(first.messages, a, "and bar 2?"));
+    const b = (await run(provider.streamTurn(second))).turn;
+    const third = under("You read music.", following(second.messages, b, "and bar 3?"));
+    const c = (await run(provider.streamTurn(third))).turn;
+
+    await run(provider.streamTurn(under("You read music.", following(third.messages, c, "and bar 4?"))));
+
+    expect(assistantContents(sent[2].body)).toEqual([[THINKING, REPLY_WORDS], [REPLY_WORDS]]);
+    expect(assistantContents(sent[3].body)).toEqual([[THINKING, REPLY_WORDS], [REPLY_WORDS], [THINKING, REPLY_WORDS]]);
+    expect(sent[3].body.messages.slice(0, sent[2].body.messages.length)).toEqual(sent[2].body.messages);
+    expect(sent[2].body.messages.slice(0, sent[0].body.messages.length)).toEqual(sent[0].body.messages);
+  });
+
   it("sends the whole history, thinking and all, whichever model and effort the user switches to mid-chat", async () => {
     const earlier = await turnTo(request(QUESTION));
     const asked = request(following(QUESTION, earlier, "and bar 2?"));
@@ -775,7 +793,7 @@ describe("a strict tool call Claude 5.6 could not fit to its schema", () => {
     expect(sent).toHaveLength(3);
     expect(failed).toBeInstanceOf(ModelError);
     expect((failed as ModelError).message).toBe(NO_TOOL_CALL_FITTED);
-    expect(NO_TOOL_CALL_FITTED).toContain("3 times running, so SAW ran none of them");
+    expect(NO_TOOL_CALL_FITTED).toContain("after 3 tries running, so SAW ran none of them");
     expect((failed as ModelError).spent).toHaveLength(3);
   });
 });

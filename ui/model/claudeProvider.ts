@@ -280,7 +280,7 @@ const FAILED_ITS_SCHEMA = "schema_enforcement_failed";
 const failedItsSchema = (message: BetaMessage) => (message.stop_reason as string | null) === FAILED_ITS_SCHEMA;
 
 export const NO_TOOL_CALL_FITTED =
-  `Claude's tool call did not fit the tool's form ${MOST_ATTEMPTS_IN_A_ROW} times running, so SAW ran none of them. ` +
+  `Claude's last tool call did not fit the tool's form, after ${MOST_ATTEMPTS_IN_A_ROW} tries running, so SAW ran none of them. ` +
   "Ask again, perhaps in other words.";
 
 type Attempt = { finished: BetaMessage } | { abandoned: readonly CallUsage[] } | { boundElsewhere: true };

@@ -4,8 +4,8 @@ import type { Effort } from "../model/providerProfile";
 import type { ChoiceWords } from "./ChoiceGroup";
 
 export const MODEL_WORDS: Record<ClaudeModel, ChoiceWords> = {
-  [CLAUDE_OPUS_5_6]: { label: "Opus 5.6", line: "Anthropic's newest, and the one it suggests starting with. Costs the most, the same as Opus 5.5." },
-  [CLAUDE_OPUS_5_5]: { label: "Opus 5.5", line: "The Opus SAW asked before 5.6 came out. Costs the most, the same as Opus 5.6." },
+  [CLAUDE_OPUS_5_6]: { label: "Opus 5.6", line: "The one Anthropic suggests starting with. Costs the most, the same as Opus 5.5." },
+  [CLAUDE_OPUS_5_5]: { label: "Opus 5.5", line: "Answers as SAW's Claude did before Opus 5.6, at the same price: the most." },
   [CLAUDE_SONNET_5_6]: { label: "Sonnet 5.6", line: "About half an Opus's price on every token. The newer Sonnet, at Sonnet 5.5's price." },
   [CLAUDE_SONNET_5_5]: { label: "Sonnet 5.5", line: "About half an Opus's price on every token, and a little less careful with hard requests." },
   [CLAUDE_HAIKU_5_5]: {

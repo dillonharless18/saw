@@ -43,7 +43,7 @@ describe("Claude: the model and effort", () => {
   it("says what each choice trades, price against quality and thinking", async () => {
     const { window } = await openClaudePane();
 
-    expect(lineOf(await radio(window, "Opus 5.6"))).toContain("newest");
+    expect(lineOf(await radio(window, "Opus 5.6"))).toContain("Anthropic suggests starting with");
     expect(lineOf(await radio(window, "Opus 5.6"))).toContain("the most");
     expect(lineOf(await radio(window, "Opus 5.5"))).toContain("the most");
     expect(lineOf(await radio(window, "Sonnet 5.6"))).toContain("half an Opus's price");

@@ -28,8 +28,11 @@ conversation and send every change as a message at the end, or send
   fingerprint.** Otherwise its `thinking` and `redacted_thinking` blocks are
   left out of the request and the rest of the turn goes as it arrived. The
   leave-outs depend only on the history and the request, so a turn whose
-  thinking does go back always follows exactly the messages it followed when
-  it was made. Leaving thinking out is allowed for the oldest blocks.
+  thinking does go back always follows exactly the messages, and the same
+  previous thinking block, it followed when it was made, which is what
+  Anthropic checks. A left-out block can sit between kept ones (a system
+  prompt that changes and changes back), and that passes too: the later
+  turns were made with it already left out.
 - **If Anthropic still refuses**, SAW asks once more with all earlier
   thinking left out, and marks the turn that answers. From then on, thinking
   from before a marked turn is always left out. A second refusal is shown as

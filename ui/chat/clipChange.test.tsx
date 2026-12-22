@@ -466,7 +466,7 @@ describe("an audio clip Claude fades", () => {
   it("is told in the tool how to fade and that a fade keeps its proposal open", () => {
     const description = changeClipTool(createFakeBridge(project), () => {}).spec.description;
 
-    expect(description).toContain("fade_in, fade_out: fade an audio clip in from its start, or out to where its sound stops, over seconds (0 takes the fade off)");
+    expect(description).toContain("fade_in, fade_out: fade an audio clip in or out over seconds (0 takes it off), only when asked; the two cannot overlap");
     expect(description).toContain("a rename or a fade keeps it open");
   });
 });

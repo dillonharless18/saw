@@ -722,7 +722,7 @@ const CHANGE_CLIP_SPEC: ToolSpec = {
     "copied onto them shortens its loop to end where that clip starts, and the result says so; moving it away again does " +
     "not bring the repeats back. A copy of a looped clip loops too, and with to_bar 0 it lands after the repeats. A looped " +
     "clip cannot be split: unloop it first. unloop: stop the clip's repeats. For loop and unloop, bar may be any bar the clip or its repeats play in. " +
-    "fade_in, fade_out: fade an audio clip in from its start, or out to where its sound stops, over seconds (0 takes the fade off), " +
+    "fade_in, fade_out: fade an audio clip in or out over seconds (0 takes it off), " +
     "only when asked; the two cannot overlap. " +
     "import: open SAW's file panel for the user to pick a WAV file, then put it as an audio clip from the start of bar on the audio track " +
     "track names, or on a new audio track when track is \"\"; the clip is named after the file and is as many whole bars long as hold it. " +
@@ -794,7 +794,7 @@ const CHANGE_CLIP_SPEC: ToolSpec = {
       },
       seconds: {
         type: "number",
-        description: "For fade_in and fade_out: the fade's length in seconds, 0 taking it off. Otherwise -1.",
+        description: "For fade_in and fade_out: its length, 0 taking it off. Otherwise -1.",
       },
     }),
     required: [...listedFields("change_clip")],

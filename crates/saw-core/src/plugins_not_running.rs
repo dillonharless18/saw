@@ -79,18 +79,13 @@ impl PluginsNotRunning {
 
     fn said_of_every_strip<'a>(&'a self, project: &'a Project) -> impl Iterator<Item = Said> + 'a {
         let instruments = project.tracks().iter().filter_map(|track| {
-            Some(Said { strip: StripKey::Track(track.id), called: quoted_name(&track.name), words: instrument_said(self.not_started_before_starting(track.id)?).to_string() })
+            Some(Said { strip: StripKey::Track(track.id), called: quoted_name(&track.name), words: instrument_said(self.state_of(PluginAt::Instrument(track.id))?).to_string() })
         });
         let effects = self.listed.iter().filter_map(move |&(at, listed_as)| match at {
             PluginAt::Effect(strip, place) if self.effect_told(at, listed_as) => Some(Said { strip, called: strip_called(project, strip)?, words: effect_said(strip, place, listed_as) }),
             PluginAt::Effect(..) | PluginAt::Instrument(_) => None,
         });
         instruments.chain(effects)
-    }
-
-    fn not_started_before_starting(&self, track: TrackId) -> Option<NotRunning> {
-        let at = PluginAt::Instrument(track);
-        self.listed_at(at).find(|state| matches!(state, NotRunning::Late | NotRunning::Missing)).or_else(|| self.state_of(at))
     }
 
     fn effect_told(&self, at: PluginAt, listed_as: NotRunning) -> bool {

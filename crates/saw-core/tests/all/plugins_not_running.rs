@@ -202,15 +202,25 @@ fn a_plugin_listed_as_down_in_several_ways_is_starting_before_late_before_missin
 }
 
 #[test]
-fn known_bug_301_a_restarting_instrument_is_told_as_not_started() {
+fn a_restarting_instrument_is_said_to_be_starting_as_its_track_shows() {
     let band = a_band();
     let not_running = listed([(Instrument(band.singer), Late), (Instrument(band.keys), Missing), (Instrument(band.singer), Starting), (Instrument(band.keys), Starting)]);
     assert_eq!(not_running.state_of(Instrument(band.singer)), Some(Starting));
     assert_eq!(
         not_running.in_words(band.session.project()),
         "Plugins not running, as the user sees on their strips, where each can be restarted:\n\
-         \"Vocal Guide\": its plugin did not start in time, so the track is silent; a window of the plugin's own, such as an update prompt, may be waiting for the user's answer\n\
-         \"Keys\": its plugin is missing or could not start, so the track is silent\n"
+         \"Vocal Guide\": its plugin is still starting, so the track is silent until it has\n\
+         \"Keys\": its plugin is still starting, so the track is silent until it has\n"
+    );
+}
+
+#[test]
+fn a_restart_whose_instrument_is_still_starting_is_said_to_be_starting() {
+    let band = a_band();
+    let restarting = listed([(Instrument(band.singer), Late), (Instrument(band.singer), Starting)]);
+    assert_eq!(
+        restarting.restarted_in_words(band.session.project(), StripKey::Track(band.singer), true),
+        "Restarted the plugins on \"Vocal Guide\", but not all of them are running: its plugin is still starting, so the track is silent until it has."
     );
 }
 

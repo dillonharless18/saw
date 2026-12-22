@@ -27,12 +27,13 @@ pub const SET_VIEW: &str = "set_view";
 pub const SET_NOTES_BEHIND: &str = "set_notes_behind";
 pub const PLUGIN_CONTROLS: &str = "plugin_controls";
 
-const PLUGIN_CONTROLS_SAYS: &str = "The controls of one plugin on a track, or an effect on a bus, that SAW may set, as the plugin names them, each \
+const PLUGIN_CONTROLS_SAYS: &str = "The controls of one plugin on a track, or of an effect on a bus or the master, that SAW may set, as the plugin names them, each \
 with its range and unit, its named values or on or off, and where it is now, one per line: for example \"Cutoff: 20 to \
 20000 Hz, now 1200\". Controls that share a name are numbered (\"Frequency 2\"). Slots whose names say nothing of what \
 they do are counted, not listed: a plugin may name a control only once the user assigns it to a slot in its window. \
 The overview says which plugins have controls and how many. place is 0 for the \
-track's instrument plugin and n for its effect n, in the order the overview gives them; words narrows the list to \
+track's instrument plugin and n for its effect n, in the order the overview gives them; with track \"\", n is the master's \
+effect n, which the whole mix goes through after every track and bus. words narrows the list to \
 controls named with any of them (\"filter, cutoff\"), or \"\" lists them all.";
 
 const OVERVIEW_SAYS: &str = "What is in the project open in SAW: its tempo, time signature, cycle, length and key, where \
@@ -142,7 +143,8 @@ fn change_track_says() -> String {
          curve, points giving it as it is and then what it becomes, or delete it, giving it alone. \
          set_sound_settings: change the settings of the built-in sound a track plays, as sound_settings says, as one step; the \
          overview gives the settings that differ from the sound's own. set_plugin_controls: set controls of the plugin in place \
-         amount on track (0 its instrument plugin, n its effect n), as controls says, as one step the user can undo; \
+         amount on track (0 its instrument plugin, n its effect n; a bus by its name in track, or the master with track \"\", \
+         for their effect n), as controls says, as one step the user can undo; \
          plugin_controls lists them with where each is now. add_bus: a new bus called name (or left out for \"Bus\" and a number), \
          a strip that tracks go to and that goes to Master, never into another bus; never called Master. rename_bus: call the bus track name. \
          delete_bus: take the bus track away; its tracks go to Master in the same step. route: send track to the bus name, \
@@ -230,8 +232,8 @@ fn bar_range() -> Arc<JsonObject> {
 fn plugin_place_fields() -> Arc<JsonObject> {
     listed_fields(PLUGIN_CONTROLS, &["track", "place"], |field| {
         Some(match field {
-            "track" => text("The plugin's track, or a bus for its effects, named as the overview gives it."),
-            "place" => json!({ "type": "integer", "minimum": 0, "description": "0 for the track's instrument plugin, n for its effect n." }),
+            "track" => text("The plugin's track, or a bus for its effects, named as the overview gives it, or \"\" for an effect on the master."),
+            "place" => json!({ "type": "integer", "minimum": 0, "description": "0 for the track's instrument plugin, n for its effect n (the master's effect n, with track \"\")." }),
             "words" => text("Words to narrow the list to controls named with any of them, or \"\" (or left out) for every control."),
             _ => return None,
         })
@@ -344,10 +346,10 @@ fn track_fields() -> Arc<JsonObject> {
     listed_fields(CHANGE_TRACK, &["operation"], |field| {
         Some(match field {
             "operation" => operations(CHANGE_TRACK),
-            "track" => text("The track changed, named as the overview gives it; for rename_bus and delete_bus, the bus; for set_send, remove_send and a send's curve, the track or bus sending. Not for add or add_bus."),
+            "track" => text("The track changed, named as the overview gives it; for rename_bus and delete_bus, the bus; for set_send, remove_send and a send's curve, the track or bus sending; for set_plugin_controls, the plugin's track, a bus, or \"\" for an effect on the master. Not for add or add_bus."),
             "name" => text("For rename and rename_bus: the new name. For add, add_bus and duplicate: the new track's or bus's name, or left out for the usual one. For route: the bus, or left out for Master. For set_send, remove_send and a send's curve: the bus sent to."),
             "sound" => json!({ "type": "string", "enum": sounds, "description": "For add and set_sound: what the track plays." }),
-            "amount" => json!({ "type": "integer", "minimum": -i64::from(HARD_SIDE), "description": format!("For set_glide: the glide time in milliseconds (0 is no slide). For set_pan: -{HARD_SIDE} (hard left) to {HARD_SIDE} (hard right), 0 at the centre. For set_send: 0 (nothing sent) to {LOUDEST_SEND}. For move: the track's new place, 1 at the top. For set_plugin_controls: the plugin's place, 0 the track's instrument plugin, n its effect n.") }),
+            "amount" => json!({ "type": "integer", "minimum": -i64::from(HARD_SIDE), "description": format!("For set_glide: the glide time in milliseconds (0 is no slide). For set_pan: -{HARD_SIDE} (hard left) to {HARD_SIDE} (hard right), 0 at the centre. For set_send: 0 (nothing sent) to {LOUDEST_SEND}. For move: the track's new place, 1 at the top. For set_plugin_controls: the plugin's place, 0 the track's instrument plugin, n its effect n (or the master's effect n, with track \"\").") }),
             "setting" => json!({ "type": "string", "enum": ["volume", "pan", "master_volume", "send"], "description": "For set_curve and change_point: the setting the curve changes over the song; master_volume belongs to no track, so give track as \"\" with it; send is the send from track to the bus in name." }),
             "points" => json!({
                 "type": "array",

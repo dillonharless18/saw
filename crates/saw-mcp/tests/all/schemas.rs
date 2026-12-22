@@ -70,3 +70,26 @@ fn every_field_a_tool_requires_is_one_it_offers() {
         assert!(required.iter().all(|field| schema["properties"].get(field.as_str().unwrap()).is_some()), "{tool} requires {required:?}");
     }
 }
+
+fn description_of(tool: &str) -> String {
+    saw_mcp::tools().into_iter().find(|offered| offered.name == tool).and_then(|found| found.description).unwrap_or_default().to_string()
+}
+
+fn field_description(tool: &str, field: &str) -> String {
+    schema_of(tool)["properties"][field]["description"].as_str().unwrap_or_default().to_string()
+}
+
+#[test]
+fn outside_apps_are_told_that_track_empty_names_the_master_for_plugin_controls() {
+    let told = [
+        ("plugin_controls", description_of("plugin_controls")),
+        ("plugin_controls's track", field_description("plugin_controls", "track")),
+        ("plugin_controls's place", field_description("plugin_controls", "place")),
+        ("change_track", description_of("change_track")),
+        ("change_track's track", field_description("change_track", "track")),
+        ("change_track's amount", field_description("change_track", "amount")),
+    ];
+    for (what, says) in told {
+        assert!(says.contains("the master") && says.contains("\"\""), "{what} does not say track \"\" is the master: {says}");
+    }
+}

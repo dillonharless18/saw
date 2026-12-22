@@ -1181,6 +1181,12 @@ impl EngineHandle {
     }
 }
 
+fn hand_back<T>(queue: &mut Producer<T>, handed: T) {
+    if let Err(rtrb::PushError::Full(handed)) = queue.push(handed) {
+        std::mem::forget(handed);
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct RunFrame {
     mixed: Stereo,
@@ -2071,27 +2077,19 @@ impl AudioProcessor {
             Some(chain) => chain.given_room_to_line_up(room),
             None => room,
         };
-        if let Err(rtrb::PushError::Full(old)) = self.rooms_handed_back.push(old) {
-            std::mem::forget(old);
-        }
+        hand_back(&mut self.rooms_handed_back, old);
     }
 
     fn hand_back_the_chain(&mut self, chain: Box<EffectChain>) {
-        if let Err(rtrb::PushError::Full(chain)) = self.chains_handed_back.push(chain) {
-            std::mem::forget(chain);
-        }
+        hand_back(&mut self.chains_handed_back, chain);
     }
 
     fn hand_back_the_instrument(&mut self, instrument: Box<dyn Instrument>) {
-        if let Err(rtrb::PushError::Full(instrument)) = self.instruments_handed_back.push(instrument) {
-            std::mem::forget(instrument);
-        }
+        hand_back(&mut self.instruments_handed_back, instrument);
     }
 
     fn hand_back_to_be_freed(&mut self, old: Box<Sequence>) {
-        if let Err(rtrb::PushError::Full(old)) = self.handed_back.push(old) {
-            std::mem::forget(old);
-        }
+        hand_back(&mut self.handed_back, old);
     }
 
     fn seek(&mut self, frame: u64) {

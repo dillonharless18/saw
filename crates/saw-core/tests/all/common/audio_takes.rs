@@ -11,7 +11,7 @@ pub struct Takes {
 }
 
 pub fn source(file: &str) -> AudioSource {
-    AudioSource { file: file.to_string(), start_frame: 4_410, frames: 705_600, rate: 44_100, trimmed_frames: 0 }
+    AudioSource::new(file, 4_410, 705_600, 44_100)
 }
 
 fn verse_take() -> Clip {
@@ -67,7 +67,8 @@ pub struct Part {
 
 pub fn trimmed_by(ticks: u64, file: &str) -> AudioSource {
     let source = source(file);
-    AudioSource { trimmed_frames: FrameClock::new(120.0, source.rate).frame_at(ticks), ..source }
+    let trimmed_frames = FrameClock::new(120.0, source.rate).frame_at(ticks);
+    source.trimmed(trimmed_frames)
 }
 
 pub fn part(start_tick: u64, trimmed_ticks: u64, length_ticks: u64, name: &str, file: &str) -> Part {

@@ -179,6 +179,14 @@ pub struct AudioSource {
 }
 
 impl AudioSource {
+    pub fn new(file: impl Into<String>, start_frame: u64, frames: u64, rate: u32) -> Self {
+        AudioSource { file: file.into(), start_frame, frames, rate, trimmed_frames: 0 }
+    }
+
+    pub fn trimmed(self, trimmed_frames: u64) -> Self {
+        AudioSource { trimmed_frames, ..self }
+    }
+
     pub fn first_frame_heard(&self) -> u64 {
         self.start_frame.saturating_add(self.trimmed_frames)
     }
@@ -1382,7 +1390,7 @@ mod tests {
 
     #[test]
     fn an_audio_clip_takes_no_notes_and_keeps_its_note_counter() {
-        let source = super::AudioSource { file: "take.wav".to_string(), start_frame: 0, frames: 48_000, rate: 48_000, trimmed_frames: 0 };
+        let source = super::AudioSource::new("take.wav", 0, 48_000, 48_000);
         let mut clip = Clip::audio(BAR, source.clone());
 
         assert_eq!(clip.insert_note(note(C4, 0)), None);

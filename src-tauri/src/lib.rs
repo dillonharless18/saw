@@ -1806,7 +1806,7 @@ mod tests {
         let mut project = Project::new(120.0, TimeSignature::new(4, 4));
         let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
         let bar = project.time_signature().ticks_per_bar();
-        let source = saw_core::AudioSource { file: "audio/take.wav".to_string(), start_frame: 0, frames: 96_000, rate: 48_000, trimmed_frames: 0 };
+        let source = saw_core::AudioSource::new("audio/take.wav", 0, 96_000, 48_000);
         let take = project.add_clip(Clip::audio(bar, source).named("take 2"));
         project.place_clip(vocals, take, 0);
 
@@ -1825,7 +1825,7 @@ mod tests {
         let bar = project.time_signature().ticks_per_bar();
         let frames_a_bar_at_120_bpm = 2 * 48_000;
         let two_and_a_half_bars = 5 * frames_a_bar_at_120_bpm / 2;
-        let source = saw_core::AudioSource { file: "audio/take.wav".to_string(), start_frame: 0, frames: two_and_a_half_bars, rate: 48_000, trimmed_frames: 0 };
+        let source = saw_core::AudioSource::new("audio/take.wav", 0, two_and_a_half_bars, 48_000);
         let take = project.add_clip(Clip::audio(bar, source).named("take 2"));
         project.place_clip(vocals, take, 4 * bar);
         let session = Session::new(project).with_audio_missing(MissingAudio::of(["audio/take.wav".to_string()]));
@@ -1841,7 +1841,7 @@ mod tests {
         let mut project = Project::new(120.0, TimeSignature::new(4, 4));
         let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
         let bar = project.time_signature().ticks_per_bar();
-        let source = saw_core::AudioSource { file: "audio/take.wav".to_string(), start_frame: 0, frames: 4 * 96_000, rate: 48_000, trimmed_frames: 0 };
+        let source = saw_core::AudioSource::new("audio/take.wav", 0, 4 * 96_000, 48_000);
         let take = project.add_clip(Clip::audio(4 * bar, source).named("take 2"));
         project.place_clip(vocals, take, bar);
         let mut session = Session::new(project);
@@ -1857,7 +1857,7 @@ mod tests {
         let mut project = Project::new(120.0, TimeSignature::new(4, 4));
         let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
         let bar = project.time_signature().ticks_per_bar();
-        let source = saw_core::AudioSource { file: "audio/take.wav".to_string(), start_frame: 0, frames: 4 * 96_000, rate: 48_000, trimmed_frames: 0 };
+        let source = saw_core::AudioSource::new("audio/take.wav", 0, 4 * 96_000, 48_000);
         let take = project.add_clip(Clip::audio(4 * bar, source).named("take 2"));
         project.place_clip(vocals, take, bar);
         let mut session = Session::new(project);

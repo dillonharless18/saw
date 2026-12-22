@@ -96,7 +96,7 @@ mod tests {
         project.apply(Command::SetLength { bars: 4 }).unwrap();
         let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
         let bar = project.time_signature().ticks_per_bar();
-        let take = project.add_clip(Clip::audio(bar, AudioSource { file: TAKE.to_string(), start_frame: 441, frames: 88_200, rate: 44_100, trimmed_frames }));
+        let take = project.add_clip(Clip::audio(bar, AudioSource::new(TAKE, 441, 88_200, 44_100).trimmed(trimmed_frames)));
         project.place_clip(vocals, take, bar);
         project
     }

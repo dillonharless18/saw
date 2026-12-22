@@ -17,7 +17,7 @@ struct WithATake {
 }
 
 fn take_source() -> AudioSource {
-    AudioSource { file: TAKE_FILE.to_string(), start_frame: 4_410, frames: 705_600, rate: 44_100, trimmed_frames: 0 }
+    AudioSource::new(TAKE_FILE, 4_410, 705_600, 44_100)
 }
 
 fn a_take_on_an_audio_track() -> WithATake {

@@ -129,11 +129,11 @@ mod tests {
     const OTHER: &str = "audio/other.wav";
 
     fn source(file: &str, start_frame: u64, frames: u64, rate: u32) -> AudioSource {
-        AudioSource { file: file.to_string(), start_frame, frames, rate, trimmed_frames: 0 }
+        AudioSource::new(file, start_frame, frames, rate)
     }
 
     fn trimmed_by_a_beat(source: AudioSource) -> AudioSource {
-        AudioSource { trimmed_frames: BEAT * FRAMES_A_TICK as u64, ..source }
+        source.trimmed(BEAT * FRAMES_A_TICK as u64)
     }
 
     fn bars_long(bars: u32) -> Project {

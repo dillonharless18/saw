@@ -9,7 +9,7 @@ const SECOND_TAKE: &str = "audio/more/take 2.wav";
 const RATE: u32 = 44_100;
 
 fn source(file: &str) -> AudioSource {
-    AudioSource { file: file.to_string(), start_frame: 0, frames: u64::from(RATE), rate: RATE, trimmed_frames: 0 }
+    AudioSource::new(file, 0, u64::from(RATE), RATE)
 }
 
 fn two_takes_in_two_folders() -> Project {

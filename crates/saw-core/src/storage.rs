@@ -1697,13 +1697,13 @@ impl ClipFile {
             return Err(damaged(format!("audio clip {clip} holds notes")));
         }
         let missing = |field: &str| damaged(format!("audio clip {clip} has no {field}"));
-        let source = AudioSource {
-            file: self.file.ok_or_else(|| missing("file"))?,
-            start_frame: self.start_frame.ok_or_else(|| missing("start_frame"))?,
-            frames: self.frames.ok_or_else(|| missing("frames"))?,
-            rate: self.rate.ok_or_else(|| missing("rate"))?,
-            trimmed_frames: self.trimmed_frames.unwrap_or(0),
-        };
+        let source = AudioSource::new(
+            self.file.ok_or_else(|| missing("file"))?,
+            self.start_frame.ok_or_else(|| missing("start_frame"))?,
+            self.frames.ok_or_else(|| missing("frames"))?,
+            self.rate.ok_or_else(|| missing("rate"))?,
+        )
+        .trimmed(self.trimmed_frames.unwrap_or(0));
         check_audio_source(clip, &source)?;
         Ok(source)
     }
@@ -2330,7 +2330,7 @@ mod tests {
     }
 
     fn take_source() -> AudioSource {
-        AudioSource { file: "audio/take.wav".to_string(), start_frame: 0, frames: 88_200, rate: 44_100, trimmed_frames: 0 }
+        AudioSource::new("audio/take.wav", 0, 88_200, 44_100)
     }
 
     fn a_kit_a_bass_and_a_take_each_with_a_clip() -> Saved {

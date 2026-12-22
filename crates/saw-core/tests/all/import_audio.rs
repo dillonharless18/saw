@@ -65,7 +65,7 @@ fn audio_placed_on_an_audio_track_starts_at_its_bar_with_the_files_whole_length_
     assert_eq!((start, length), (4 * BAR, 3 * BAR));
     let clip = session.project().clip(clip).unwrap();
     assert_eq!(clip.name(), "Vox take");
-    assert_eq!(clip.audio_source(), Some(&AudioSource { file: VOX_FILE.into(), start_frame: 0, frames: picked.frames, rate: RATE, trimmed_frames: 0 }));
+    assert_eq!(clip.audio_source(), Some(&AudioSource::new(VOX_FILE, 0, picked.frames, RATE)));
 }
 
 #[test]

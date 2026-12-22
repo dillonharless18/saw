@@ -35,13 +35,7 @@ fn a_take_from_bar_3() -> Project {
     let mut project = Project::new(120.0, TimeSignature::new(4, 4));
     project.apply(Command::SetLength { bars: 8 }).unwrap();
     let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
-    let source = AudioSource {
-        file: TAKE.to_string(),
-        start_frame: file_frames(SOURCE_START_SECONDS) as u64,
-        frames: (file_frames(FILE_SECONDS) - file_frames(SOURCE_START_SECONDS)) as u64,
-        rate: FILE_RATE,
-        trimmed_frames: 0,
-    };
+    let source = AudioSource::new(TAKE, file_frames(SOURCE_START_SECONDS) as u64, (file_frames(FILE_SECONDS) - file_frames(SOURCE_START_SECONDS)) as u64, FILE_RATE);
     let take = project.add_clip(Clip::audio(2 * BAR, source));
     project.place_clip(vocals, take, 2 * BAR);
     project
@@ -106,7 +100,7 @@ fn a_tone_over_bars_1_to_2(folder: &Path) -> (Project, AudioPool) {
     let mut project = Project::new(120.0, TimeSignature::new(4, 4));
     project.apply(Command::SetLength { bars: 4 }).unwrap();
     let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
-    let source = AudioSource { file: TONE.to_string(), start_frame: 0, frames: (TONE_SECONDS * RENDER_SAMPLE_RATE as usize) as u64, rate: RENDER_SAMPLE_RATE, trimmed_frames: 0 };
+    let source = AudioSource::new(TONE, 0, (TONE_SECONDS * RENDER_SAMPLE_RATE as usize) as u64, RENDER_SAMPLE_RATE);
     let tone = project.add_clip(Clip::audio(2 * BAR, source));
     project.place_clip(vocals, tone, 0);
     let pool = AudioPool::new(RENDER_SAMPLE_RATE);
@@ -193,7 +187,7 @@ fn one_bar_of_the_take_from_bar_1(frames: usize, loop_ticks: u64) -> Project {
     let mut project = Project::new(120.0, TimeSignature::new(4, 4));
     project.apply(Command::SetLength { bars: 8 }).unwrap();
     let loops = project.add_track_of_kind("Loops", TrackKind::Audio);
-    let source = AudioSource { file: LOOP_TAKE.to_string(), start_frame: 0, frames: frames as u64, rate: RENDER_SAMPLE_RATE, trimmed_frames: 0 };
+    let source = AudioSource::new(LOOP_TAKE, 0, frames as u64, RENDER_SAMPLE_RATE);
     let take = project.add_clip(Clip::audio(BAR, source));
     project.place(loops, ClipPlacement::at(take, 0).looping_over(loop_ticks));
     project
@@ -311,7 +305,7 @@ fn a_cd_take_trimmed_by_a_beat_and_looped_to_bar_8(frames: usize) -> (Project, T
     let mut project = Project::new(120.0, TimeSignature::new(4, 4));
     project.apply(Command::SetLength { bars: 8 }).unwrap();
     let loops = project.add_track_of_kind("Loops", TrackKind::Audio);
-    let source = AudioSource { file: CD_TAKE.to_string(), start_frame: 0, frames: frames as u64, rate: FILE_RATE, trimmed_frames: 0 };
+    let source = AudioSource::new(CD_TAKE, 0, frames as u64, FILE_RATE);
     let take = project.add_clip(Clip::audio(BAR, source));
     project.place_clip(loops, take, 0);
     project.apply(Command::ResizeClip { clip: take, start_tick: TRIMMED_BY, end_tick: BAR }).unwrap();

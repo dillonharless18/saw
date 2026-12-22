@@ -573,7 +573,7 @@ mod tests {
         let path = disk::audio_file_in(project_folder, file);
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, wav_file(&level, RATE)).unwrap();
-        AudioSource { file: file.to_string(), start_frame: 0, frames: A_SECOND_AT_CD_RATE as u64, rate: RATE, trimmed_frames: 0 }
+        AudioSource::new(file, 0, A_SECOND_AT_CD_RATE as u64, RATE)
     }
 
     fn add_audio_track_from_bar_2(project: &mut Project, name: &str, source: AudioSource) {
@@ -705,7 +705,7 @@ mod tests {
     #[test]
     fn a_project_with_no_folder_names_every_audio_clip_as_silent() {
         let mut project = two_bars();
-        let source = AudioSource { file: VOX.to_string(), start_frame: 0, frames: A_SECOND_AT_CD_RATE as u64, rate: RATE, trimmed_frames: 0 };
+        let source = AudioSource::new(VOX, 0, A_SECOND_AT_CD_RATE as u64, RATE);
         let vox = project.add_track_of_kind("Vox", TrackKind::Audio);
         let take = project.add_clip(Clip::audio(BAR, source).named("Take 1"));
         project.place_clip(vox, take, 0);
@@ -719,7 +719,7 @@ mod tests {
     #[test]
     fn a_left_out_audio_tracks_missing_file_is_not_named_since_it_has_no_stem() {
         let mut project = two_bars();
-        let source = AudioSource { file: VOX.to_string(), start_frame: 0, frames: A_SECOND_AT_CD_RATE as u64, rate: RATE, trimmed_frames: 0 };
+        let source = AudioSource::new(VOX, 0, A_SECOND_AT_CD_RATE as u64, RATE);
         let vox = project.add_track_of_kind("Vox", TrackKind::Audio);
         let take = project.add_clip(Clip::audio(BAR, source).named("Take 1"));
         project.place_clip(vox, take, 0);

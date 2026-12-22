@@ -261,7 +261,7 @@ const C2: u8 = C4 - 24;
 const E2: u8 = E4 - 24;
 
 fn take_before_the_mixer() -> AudioSource {
-    AudioSource { file: "audio/take 1.wav".to_string(), start_frame: 0, frames: TWO_BARS_AT_120_BPM_IN_SECONDS * u64::from(TAKE_RATE), rate: TAKE_RATE, trimmed_frames: 0 }
+    AudioSource::new("audio/take 1.wav", 0, TWO_BARS_AT_120_BPM_IN_SECONDS * u64::from(TAKE_RATE), TAKE_RATE)
 }
 
 fn project_from_before_the_mixer() -> Project {

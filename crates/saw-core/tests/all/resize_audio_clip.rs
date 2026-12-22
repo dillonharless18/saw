@@ -38,7 +38,7 @@ fn resized_with_exact_undo(takes: &mut Takes, start_tick: u64, end_tick: u64) ->
     assert_eq!(takes.session.project(), &before);
     takes.session.redo().unwrap();
     assert_eq!(takes.session.project(), &after);
-    assert_eq!(AudioSource { trimmed_frames: 0, ..source_of(&after, takes.chorus) }, source("audio/chorus.wav"));
+    assert_eq!(source_of(&after, takes.chorus).trimmed(0), source("audio/chorus.wav"));
     played
 }
 
@@ -194,7 +194,7 @@ fn the_fixtures_file_lasts_eight_bars_at_120_bpm() {
 #[test]
 fn resizing_a_take_that_claims_more_frames_than_there_can_be_returns_and_leaves_the_session_usable() {
     let mut takes = a_synth_and_two_takes();
-    let claimed = AudioSource { file: "audio/long.wav".to_string(), start_frame: 0, frames: u64::MAX, rate: 1, trimmed_frames: 0 };
+    let claimed = AudioSource::new("audio/long.wav", 0, u64::MAX, 1);
     let long = Clip::audio(FOUR_BARS, claimed).named("Long take");
     let mut project = takes.session.project().clone();
     let clip = project.add_clip(long);

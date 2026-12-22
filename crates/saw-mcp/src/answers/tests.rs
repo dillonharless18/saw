@@ -244,7 +244,7 @@ fn set_view_selects_the_whole_bars_with_a_beat_of_0_as_its_refusal_says() {
 }
 
 #[test]
-fn set_views_switches_read_on_off_and_unchanged_as_its_refusal_says() {
+fn set_view_switches_read_on_off_and_unchanged_as_its_refusal_says() {
     let view = view_asked(json!({ "key_snap": "on", "metronome": "off", "count_in": "unchanged", "record_snap": true, "grid": "unchanged", "select": "unchanged", "record_input": "unchanged" }));
 
     let asked = saw_core::tool_input::ViewAsked { key_snap: Some(true), metronome: Some(false), record_snap: Some(true), ..Default::default() };
@@ -253,12 +253,18 @@ fn set_views_switches_read_on_off_and_unchanged_as_its_refusal_says() {
 
 #[test]
 fn set_view_sent_every_placeholder_in_the_core_table_changes_only_the_field_given() {
-    let tables: Value = serde_json::from_str(include_str!("../../../saw-core/src/tool_input/tools.json")).unwrap();
-    let mut fields = tables["set_view"]["unused"].as_object().cloned().unwrap();
-    for switch in tables["set_view"]["switches"].as_array().unwrap() {
-        fields.insert(switch.as_str().unwrap().to_string(), json!("unchanged"));
-    }
-    fields.insert("metronome".to_string(), json!("on"));
+    let fields = crate::core_table::every_placeholder_of_with("set_view", json!({ "metronome": "on" }));
 
-    assert_eq!(view_asked(Value::Object(fields)), Ok(saw_core::tool_input::ViewAsked { metronome: Some(true), ..Default::default() }));
+    assert_eq!(view_asked(fields), Ok(saw_core::tool_input::ViewAsked { metronome: Some(true), ..Default::default() }));
+}
+
+#[test]
+fn set_notes_behind_sent_every_placeholder_in_the_core_table_changes_only_the_field_given() {
+    let crate::tools::Answers::Shows(shown) = super::answering("set_notes_behind").unwrap().answers else { panic!("set_notes_behind shows") };
+    let fields = crate::core_table::every_placeholder_of_with("set_notes_behind", json!({ "all": "on" }));
+
+    let asked = shown(&asked_of("set_notes_behind", &fields, &cursor()));
+
+    let all_on = saw_core::tool_input::NotesBehindAsked { behind_all: Some(true), behind_track: None, on_others: None, others_here: None };
+    assert_eq!(asked, Ok(saw_core::tool_input::ViewChangeAsked::NotesBehind(all_on)));
 }

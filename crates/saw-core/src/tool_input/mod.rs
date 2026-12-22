@@ -13,7 +13,7 @@ use serde_json::Value;
 
 pub use fields::Fields;
 pub use notes::{BarsAsked, CopyAsked, CopySource, NotesTransformAsked, SUMMARY_EXAMPLE, Summarised, TransformAsked, WordsPutAsked, WriteAsked, copy_bars, put_words_on_notes, read_region, transform_notes, write_notes};
-pub use placeholders::fields_read_for;
+pub use placeholders::{fields_read_for, fields_read_for_an_outside_app};
 pub use table::{fields_of, operations_of};
 pub use settings::{ClipChangeAsked, KeyAsked, MixAsked, PLUGIN_OPERATIONS, SettingsAsked, TrackChangeAsked, change_clip, change_track, mix_track, set_project};
 pub use while_recording::{WAIT_WHILE_RECORDING, refused_unless, refused_while};

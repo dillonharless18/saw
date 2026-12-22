@@ -5,6 +5,7 @@ use saw_core::{Clip, Command, ControlsChanged, ControlsOf, ControlsToSet, Note, 
 use serde_json::{Value, json};
 
 use crate::answers::{Asked, answer, no_plugins_running};
+use crate::core_table::every_placeholder_of_with;
 
 const BAR: u64 = 4 * PPQ;
 const C4: u8 = 60;
@@ -296,33 +297,44 @@ fn mix_tracks_switch_words_and_a_volume_of_minus_1_do_as_its_refusal_says() {
     assert_eq!((strip.muted, strip.soloed, strip.volume), (true, false, 1.0));
 }
 
-fn table_of(tool: &str) -> Value {
-    let tables: Value = serde_json::from_str(include_str!("../../../saw-core/src/tool_input/tools.json")).unwrap();
-    tables[tool].clone()
-}
+#[test]
+fn set_project_sent_every_placeholder_in_the_core_table_changes_only_the_field_given() {
+    let mut s = session();
 
-fn every_placeholder_of(tool: &str) -> serde_json::Map<String, Value> {
-    let table = table_of(tool);
-    let mut fields = table["unused"].as_object().cloned().unwrap_or_default();
-    for switch in table["switches"].as_array().into_iter().flatten() {
-        fields.insert(switch.as_str().unwrap().to_string(), json!("unchanged"));
-    }
-    fields
+    let set = called(&mut s, "set_project", every_placeholder_of_with("set_project", json!({ "tempo_bpm": 100 })));
+
+    assert_eq!(set, Ok("Done: Tempo 120 → 100 bpm. It took effect at once: the user hears it, sees it in SAW and can undo it there.".to_string()));
 }
 
 #[test]
-fn every_placeholder_and_switch_word_in_the_core_table_leaves_its_field_alone() {
+fn mix_track_sent_every_placeholder_in_the_core_table_changes_only_the_field_given() {
     let mut s = session();
-    let mut settings = every_placeholder_of("set_project");
-    settings.insert("tempo_bpm".to_string(), json!(100));
-    let mut mix = every_placeholder_of("mix_track");
-    mix.insert("track".to_string(), json!("Synth"));
-    mix.insert("muted".to_string(), json!("on"));
 
-    let set = called(&mut s, "set_project", Value::Object(settings));
-    let mixed = called(&mut s, "mix_track", Value::Object(mix));
+    let mixed = called(&mut s, "mix_track", every_placeholder_of_with("mix_track", json!({ "track": "Synth", "muted": "on" })));
 
-    assert!(set.as_ref().is_ok_and(|told| told.starts_with("Done: Tempo 120 → 100 bpm.")), "{set:?}");
+    let strip = &s.project().tracks()[0].strip;
     assert!(mixed.is_ok(), "{mixed:?}");
-    assert!(s.project().tracks()[0].strip.muted);
+    assert_eq!((strip.muted, strip.soloed, strip.volume), (true, false, 1.0));
+}
+
+#[test]
+fn change_track_sent_every_placeholder_in_the_core_table_changes_only_the_field_given() {
+    let mut s = session();
+
+    let renamed = called(&mut s, "change_track", every_placeholder_of_with("change_track", json!({ "operation": "rename", "track": "Synth", "name": "Lead" })));
+
+    assert!(renamed.is_ok(), "{renamed:?}");
+    assert_eq!(s.project().tracks()[0].name, "Lead");
+}
+
+#[test]
+fn cycle_on_and_off_turn_the_cycle_as_set_projects_refusal_says() {
+    let mut s = session();
+    called(&mut s, "set_project", json!({ "cycle_start_bar": 1, "cycle_end_bar": 2 })).unwrap();
+
+    let off = called(&mut s, "set_project", json!({ "cycle": "off" }));
+    let on = called(&mut s, "set_project", json!({ "cycle": "on" }));
+
+    assert!(off.as_ref().is_ok_and(|told| told.contains("Cycle on → off")), "{off:?}");
+    assert!(on.as_ref().is_ok_and(|told| told.contains("Cycle off → on")), "{on:?}");
 }

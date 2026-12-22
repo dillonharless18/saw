@@ -920,3 +920,12 @@ fn swing_is_asked_with_a_step_and_a_percent_and_the_core_judges_which_it_can_swi
     assert_eq!(asked("transform_notes", swing("1/4", 80))["transform"], json!({ "type": "swing", "stepTicks": 960, "percent": 80 }));
     assert!(refusal("transform_notes", swing("1/8", -1)).starts_with("INVALID_INPUT: transform_notes needs"));
 }
+
+#[test]
+fn an_outside_apps_blank_leaves_a_field_the_table_can_leave_and_keeps_any_other() {
+    let sent = json!({ "track": "Synth", "muted": " ", "volume": -1 });
+    let write = json!({ "track": "Synth", "start_bar": 1, "end_bar": 1, "notes": "" });
+
+    assert_eq!(super::fields_read_for_an_outside_app("mix_track", &sent), json!({ "track": "Synth", "muted": null, "soloed": null, "volume": null }));
+    assert_eq!(super::fields_read_for_an_outside_app("write_notes", &write)["notes"], json!(""));
+}

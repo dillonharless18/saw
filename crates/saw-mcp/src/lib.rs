@@ -1,5 +1,7 @@
 mod answers;
 mod changing;
+#[cfg(test)]
+mod core_table;
 mod doorkeeper;
 mod editor;
 mod instructions;

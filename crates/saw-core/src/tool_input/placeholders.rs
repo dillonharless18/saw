@@ -49,3 +49,13 @@ pub fn fields_read_for(tool: &str, sent: &Value) -> Value {
     }
     Value::Object(fields)
 }
+
+pub fn fields_read_for_an_outside_app(tool: &str, sent: &Value) -> Value {
+    let Some(ToolTable { unused, switches, .. }) = table_of(tool) else {
+        return sent.clone();
+    };
+    let can_be_left = |name: &String| unused.contains_key(name) || switches.contains(name);
+    let mut fields = sent.as_object().cloned().unwrap_or_default();
+    fields.retain(|name, value| !(is_blank(value) && can_be_left(name)));
+    fields_read_for(tool, &Value::Object(fields))
+}

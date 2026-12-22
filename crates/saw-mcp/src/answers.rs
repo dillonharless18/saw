@@ -1,6 +1,6 @@
 use std::time::SystemTime;
 
-use saw_core::tool_input::{BarsAsked, Fields, fields_read_for, read_region};
+use saw_core::tool_input::{BarsAsked, Fields, fields_read_for_an_outside_app, read_region};
 use saw_core::{ControlsChanged, ControlsToSet, MissingAudio, NO_PLUGINS_RUNNING, Project, Proposer, Session};
 use serde_json::Value;
 
@@ -29,23 +29,9 @@ pub struct Asked<'a> {
     pub sets_controls: &'a SetsControls<'a>,
 }
 
-fn blank(value: &Value) -> bool {
-    value.as_str().is_some_and(|text| text.trim().is_empty())
-}
-
-fn blanks_left_out_where_a_field_can_be_left(tool: &str, sent: &Value) -> Value {
-    let can_be_left = fields_read_for(tool, &Value::Object(Default::default()));
-    match sent {
-        Value::Object(given) => Value::Object(
-            given.iter().filter(|(field, value)| !(blank(value) && can_be_left.get(field).is_some())).map(|(field, value)| (field.clone(), value.clone())).collect(),
-        ),
-        other => other.clone(),
-    }
-}
-
 impl Asked<'_> {
     pub fn read_by<T>(&self, parse: fn(Fields, &str) -> Result<T, String>) -> Result<T, String> {
-        let read = fields_read_for(self.tool, &blanks_left_out_where_a_field_can_be_left(self.tool, self.fields));
+        let read = fields_read_for_an_outside_app(self.tool, self.fields);
         parse(Fields::of(&read), &said(self.fields))
     }
 }

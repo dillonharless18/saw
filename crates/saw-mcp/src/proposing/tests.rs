@@ -321,3 +321,13 @@ fn a_transform_naming_pitches_with_the_selection_is_refused() {
 
     assert!(refused.contains("pitches is \"\" unless target is \"bars\""), "{refused}");
 }
+
+#[test]
+fn transform_notes_sent_every_placeholder_in_the_core_table_changes_only_the_fields_given() {
+    let mut s = session();
+    let given = json!({ "target": "bars", "track": "Synth", "start_bar": 1, "end_bar": 1, "operation": "transpose", "semitones": 12, "summary": "Up an octave." });
+
+    let transformed = called(&mut s, "transform_notes", crate::core_table::every_placeholder_of_with("transform_notes", given));
+
+    assert!(transformed.as_ref().is_ok_and(|told| told.starts_with("Transformed the notes on the track \"Synth\" in bar 1.")), "{transformed:?}");
+}

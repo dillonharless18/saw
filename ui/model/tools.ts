@@ -106,7 +106,7 @@ async function summaryOnceDone<Result extends { summary: string }>(
   return result.summary;
 }
 
-export const READ_REGION_SPEC: ToolSpec = {
+const READ_REGION_SPEC: ToolSpec = {
   name: "read_region",
   strict: false,
   description:
@@ -136,7 +136,7 @@ export function readRegionTool(bridge: Pick<Bridge, "readRegion" | "toolRequest"
   };
 }
 
-export const PLUGIN_CONTROLS_SPEC: ToolSpec = {
+const PLUGIN_CONTROLS_SPEC: ToolSpec = {
   name: "plugin_controls",
   strict: false,
   description:
@@ -180,7 +180,7 @@ export const NO_PROPOSALS: Proposals = { answering: () => null, open: () => null
 
 const joinedProposal = (proposals: Proposals, extend: boolean) => proposals.answering() ?? (extend ? proposals.open() : null);
 
-export const WRITE_NOTES_SPEC: ToolSpec = {
+const WRITE_NOTES_SPEC: ToolSpec = {
   name: "write_notes",
   strict: false,
   description:
@@ -259,7 +259,7 @@ export function writeNotesTool(
   };
 }
 
-export const TRANSFORM_NOTES_SPEC: ToolSpec = {
+const TRANSFORM_NOTES_SPEC: ToolSpec = {
   name: "transform_notes",
   strict: false,
   description:
@@ -383,7 +383,7 @@ export function transformNotesTool(
   };
 }
 
-export const PUT_WORDS_ON_NOTES_SPEC: ToolSpec = {
+const PUT_WORDS_ON_NOTES_SPEC: ToolSpec = {
   name: "put_words_on_notes",
   strict: false,
   description:
@@ -438,7 +438,7 @@ export function putWordsOnNotesTool(
   };
 }
 
-export function setProjectSpec(scales: readonly ScaleInfo[]): ToolSpec {
+function setProjectSpec(scales: readonly ScaleInfo[]): ToolSpec {
   return {
     name: "set_project",
     strict: true,
@@ -539,7 +539,7 @@ const AN_AUDIO_TRACK: Listed = { id: AUDIO, name: "an audio track, which holds n
 
 const withAnAudioTrack = (sounds: readonly SoundView[]): readonly Listed[] => (sounds.length > 0 ? [...sounds, AN_AUDIO_TRACK] : sounds);
 
-export function changeTrackSpec(sounds: readonly SoundView[]): ToolSpec {
+function changeTrackSpec(sounds: readonly SoundView[]): ToolSpec {
   const kinds = withAnAudioTrack(sounds);
   return {
     name: "change_track",
@@ -695,7 +695,7 @@ export const IMPORT_CANCELLED =
 
 const NO_AUDIO_PICKED = async (): Promise<AudioPicked | null> => null;
 
-export const CHANGE_CLIP_SPEC: ToolSpec = {
+const CHANGE_CLIP_SPEC: ToolSpec = {
   name: "change_clip",
   strict: true,
   description:
@@ -827,7 +827,7 @@ export interface SelectionNow {
 
 const NOTHING_SELECTED_NOW: SelectionNow = { selected: () => [], gridTicks: () => STEP_TICKS["1/16"] };
 
-export const COPY_BARS_SPEC: ToolSpec = {
+const COPY_BARS_SPEC: ToolSpec = {
   name: "copy_bars",
   strict: false,
   description:
@@ -956,7 +956,7 @@ function steppedMix({ step, ...made }: MixResult): SettingsResult | null {
   return step === null ? null : { ...made, step };
 }
 
-export const MIX_TRACK_SPEC: ToolSpec = {
+const MIX_TRACK_SPEC: ToolSpec = {
   name: "mix_track",
   strict: true,
   description:
@@ -1009,7 +1009,7 @@ export function mixTrackTool(
 const ONLY_THE_VIEW =
   "This is the user's view of the project: the music has not changed, and there is nothing here to undo.";
 
-export const SET_VIEW_SPEC: ToolSpec = {
+const SET_VIEW_SPEC: ToolSpec = {
   name: "set_view",
   strict: false,
   description:
@@ -1255,7 +1255,7 @@ export function setViewTool(
   };
 }
 
-export const SET_NOTES_BEHIND_SPEC: ToolSpec = {
+const SET_NOTES_BEHIND_SPEC: ToolSpec = {
   name: "set_notes_behind",
   strict: false,
   description:
@@ -1306,7 +1306,7 @@ export function setNotesBehindTool(bridge: Pick<Bridge, "toolRequest">, onView: 
   };
 }
 
-export const SET_ASIDE_PROPOSALS_SPEC: ToolSpec = {
+const SET_ASIDE_PROPOSALS_SPEC: ToolSpec = {
   name: "set_aside_proposals",
   strict: false,
   description:
@@ -1355,7 +1355,7 @@ export function setAsideProposalsTool(
   };
 }
 
-export const PICK_VARIATION_SPEC: ToolSpec = {
+const PICK_VARIATION_SPEC: ToolSpec = {
   name: "pick_variation",
   strict: false,
   description:
@@ -1392,7 +1392,7 @@ export const LYRICS_SHOWN =
   "Shown to the user as a lyrics card, which they can edit in place. Their version, edits included, comes with each " +
   "later message in the project_context block: work from it, not from what you proposed. Don't repeat the lyrics in your reply.";
 
-export const PROPOSE_LYRICS_SPEC: ToolSpec = {
+const PROPOSE_LYRICS_SPEC: ToolSpec = {
   name: "propose_lyrics",
   strict: false,
   description:
@@ -1434,7 +1434,7 @@ export function proposeLyricsTool(onLyrics: (lyrics: Lyrics) => void): Tool {
   };
 }
 
-export const LYRICS_LIST_SPEC: ToolSpec = {
+const LYRICS_LIST_SPEC: ToolSpec = {
   name: "lyrics_list",
   strict: false,
   description:
@@ -1487,7 +1487,7 @@ export function lyricsListTool(
 
 export type AskTheUser = (questions: readonly Question[], signal?: AbortSignal) => Promise<string>;
 
-export const ASK_USER_SPEC: ToolSpec = {
+const ASK_USER_SPEC: ToolSpec = {
   name: "ask_user",
   strict: false,
   description:
@@ -1544,7 +1544,7 @@ export function askUserTool(askTheUser: AskTheUser): Tool {
   };
 }
 
-export const UPDATE_CHECKLIST_SPEC: ToolSpec = {
+const UPDATE_CHECKLIST_SPEC: ToolSpec = {
   name: "update_checklist",
   strict: false,
   description:
@@ -1593,7 +1593,7 @@ export function updateChecklistTool(onChecklist: (checklist: Checklist) => void)
 export const WINDOW_SEEN =
   "SAW's main window as the user sees it now, scaled to fit what you read. Other apps, the desktop and plugins' own windows are not in it.";
 
-export const LOOK_AT_WINDOW_SPEC: ToolSpec = {
+const LOOK_AT_WINDOW_SPEC: ToolSpec = {
   name: "look_at_window",
   strict: false,
   description:
@@ -1617,7 +1617,7 @@ export const REMEMBER_SHOWN =
   "Shown to the user as a card to accept or reject. It is kept only if they accept it; what is kept comes in the " +
   "<preferences> block from their next message on. Don't repeat the fact in your reply.";
 
-export const REMEMBER_SPEC: ToolSpec = {
+const REMEMBER_SPEC: ToolSpec = {
   name: "remember",
   strict: false,
   description:
@@ -1654,7 +1654,7 @@ const singersHowTo = KNOWN_SINGERS.map(({ singer, steps, ifTheWordsGoWrong }) =>
 
 export type ExportTrack = (name: string) => Promise<TrackExported | null>;
 
-export const EXPORT_TRACK_SPEC: ToolSpec = {
+const EXPORT_TRACK_SPEC: ToolSpec = {
   name: "export_track",
   strict: false,
   description:
@@ -1690,7 +1690,7 @@ export function exportTrackTool(exportTrack: ExportTrack, onExported: (exported:
   };
 }
 
-export const RESTART_PLUGIN_SPEC: ToolSpec = {
+const RESTART_PLUGIN_SPEC: ToolSpec = {
   name: "restart_plugin",
   strict: false,
   description:
@@ -1720,7 +1720,7 @@ export function restartPluginTool(bridge: Pick<Bridge, "restartPluginNamed">): T
 
 type CheckLyricStress = (asked: StressCheckAsked) => Promise<string>;
 
-export const CHECK_LYRIC_STRESS_SPEC: ToolSpec = {
+const CHECK_LYRIC_STRESS_SPEC: ToolSpec = {
   name: "check_lyric_stress",
   strict: false,
   description:
@@ -1764,7 +1764,7 @@ export function checkLyricStressTool(check: CheckLyricStress): Tool {
 
 type CheckVoiceLeading = (asked: VoiceLeadingAsked) => Promise<string>;
 
-export const CHECK_VOICE_LEADING_SPEC: ToolSpec = {
+const CHECK_VOICE_LEADING_SPEC: ToolSpec = {
   name: "check_voice_leading",
   strict: false,
   description:
@@ -1806,7 +1806,7 @@ const SCHEMATA_OFFERED =
   "Schemata are offered only under the Classical or Pop lens, or with no lens; under another the tool does nothing: tell " +
   "the user, and change the lens only if asked.";
 
-export const FIND_SCHEMATA_SPEC: ToolSpec = {
+const FIND_SCHEMATA_SPEC: ToolSpec = {
   name: "find_schemata",
   strict: false,
   description:
@@ -1836,7 +1836,7 @@ export function findSchemataTool(find: FindSchemata): Tool {
   };
 }
 
-export const INSERT_SCHEMA_SPEC: ToolSpec = {
+const INSERT_SCHEMA_SPEC: ToolSpec = {
   name: "insert_schema",
   strict: false,
   description:
@@ -1881,7 +1881,7 @@ export function insertSchemaTool(
   };
 }
 
-export const CHECK_MIX_SPEC: ToolSpec = {
+const CHECK_MIX_SPEC: ToolSpec = {
   name: "check_mix",
   strict: false,
   description:
@@ -1972,7 +1972,7 @@ const barFields = (what: string) => ({
   end_bar: { type: "integer", description: "Last bar, inclusive, or 0 with start_bar 0 for the whole track." },
 });
 
-export const VOICE_CHORDS_SPEC: ToolSpec = {
+const VOICE_CHORDS_SPEC: ToolSpec = {
   name: "voice_chords",
   strict: false,
   description:
@@ -2036,7 +2036,7 @@ export function voiceChordsTool(
   };
 }
 
-export const SUGGEST_SUBSTITUTIONS_SPEC: ToolSpec = {
+const SUGGEST_SUBSTITUTIONS_SPEC: ToolSpec = {
   name: "suggest_substitutions",
   strict: false,
   description:
@@ -2062,7 +2062,7 @@ export function suggestSubstitutionsTool(projectNow: ProjectNow): Tool {
   };
 }
 
-export const REWRITE_CHORDS_SPEC: ToolSpec = {
+const REWRITE_CHORDS_SPEC: ToolSpec = {
   name: "rewrite_chords",
   strict: false,
   description:
@@ -2126,7 +2126,7 @@ const NUMBER_MARKS =
   "diamond (struck and held), NC no chord. A minor key counts from its own tonic (in Am, C is b3); name the relative major " +
   "to count from it.";
 
-export const CHART_IN_NUMBERS_SPEC: ToolSpec = {
+const CHART_IN_NUMBERS_SPEC: ToolSpec = {
   name: "chart_in_numbers",
   strict: false,
   description:
@@ -2152,7 +2152,7 @@ export function chartInNumbersTool(projectNow: ProjectNow): Tool {
   };
 }
 
-export const WRITE_FROM_NUMBERS_SPEC: ToolSpec = {
+const WRITE_FROM_NUMBERS_SPEC: ToolSpec = {
   name: "write_from_numbers",
   strict: false,
   description:
@@ -2194,7 +2194,7 @@ export function writeFromNumbersTool(
 
 const PATTERNS_LISTED = PATTERN_IDS.map((id) => `${id} (${DRUM_PATTERNS[id].listedAs})`).join(", ");
 
-export const WRITE_PATTERN_SPEC: ToolSpec = {
+const WRITE_PATTERN_SPEC: ToolSpec = {
   name: "write_pattern",
   strict: false,
   description:
@@ -2248,7 +2248,7 @@ export function lensTold(id: string | null): string {
   return lens === NO_LENS ? LENS_SET_ASIDE : `The project's lens is now ${lens.name}:\n${lensBlock(lens)}`;
 }
 
-export const SET_LENS_SPEC: ToolSpec = {
+const SET_LENS_SPEC: ToolSpec = {
   name: "set_lens",
   strict: false,
   description:
@@ -2287,7 +2287,7 @@ export function toneOperationAsked(input: unknown): Checked<ToneOperation> {
   return operation ? { request: operation } : { refusal: 'operation must be "start" or "again".' };
 }
 
-export const SET_THE_TONE_SPEC: ToolSpec = {
+const SET_THE_TONE_SPEC: ToolSpec = {
   name: "set_the_tone",
   strict: false,
   description:
@@ -2314,7 +2314,7 @@ export function setTheToneTool(setTheTone: SetTheTone): Tool {
   };
 }
 
-export const MARK_WORD_STRESS_SPEC: ToolSpec = {
+const MARK_WORD_STRESS_SPEC: ToolSpec = {
   name: "mark_word_stress",
   strict: false,
   description:
@@ -2464,6 +2464,8 @@ export function claudeToolSpecs({ scales, sounds }: Pick<ToolWiring, "scales" | 
 
 function claudeToolRuns({
   bridge,
+  scales,
+  sounds,
   proposals,
   asked,
   gridTicks,
@@ -2499,8 +2501,8 @@ function claudeToolRuns({
     copy_bars: copyBarsTool(bridge, onProposed, proposals, { selected: asked, gridTicks }).run,
     transform_notes: transformNotesTool(bridge, onProposed, asked).run,
     put_words_on_notes: putWordsOnNotesTool(bridge, onProposed, asked).run,
-    set_project: setProjectTool(bridge, onApplied).run,
-    change_track: changeTrackTool(bridge, onApplied).run,
+    set_project: setProjectTool(bridge, onApplied, scales).run,
+    change_track: changeTrackTool(bridge, onApplied, sounds).run,
     change_clip: changeClipTool(bridge, onApplied, pickAudio).run,
     mix_track: mixTrackTool(bridge, onMixed, onApplied).run,
     set_view: setViewTool(bridge, onView, onSelected).run,

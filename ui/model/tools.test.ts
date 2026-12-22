@@ -1698,14 +1698,14 @@ describe("the transform_notes tool moving notes, changing their length, moving h
 });
 
 describe("every tool the model is offered", () => {
-  const filed = claudeToolSpecs({ scales: [{ id: "major", name: "Major" }], sounds: SOUNDS });
-  const specs = Object.values(filed);
+  const specsByName = claudeToolSpecs({ scales: [{ id: "major", name: "Major" }], sounds: SOUNDS });
+  const specs = Object.values(specsByName);
 
   it("ends with the tool for proposals set aside", () => {
     expect(specs.at(-1)?.name).toBe("set_aside_proposals");
   });
 
-  it.each(Object.entries(filed))("files %s under its own name, so its run is paired with it", (name, spec) => {
+  it.each(Object.entries(specsByName))("files %s under its own name, so its run is paired with it", (name, spec) => {
     expect(spec.name).toBe(name);
   });
 

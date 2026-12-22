@@ -145,7 +145,7 @@ pub fn centroid_hz(samples: &[f32], rate: u32) -> Option<f64> {
     let (mut re, mut im) = (vec![0.0; CENTROID_FRAME], vec![0.0; CENTROID_FRAME]);
     let hz_per_bin = f64::from(rate) / CENTROID_FRAME as f64;
     let (mut weighted, mut power) = (0.0, 0.0);
-    for frame in samples.chunks_exact(CENTROID_FRAME) {
+    for frame in samples.as_chunks::<CENTROID_FRAME>().0 {
         windowed_fft(frame, &window, &mut re, &mut im);
         for bin in 1..=CENTROID_FRAME / 2 {
             let bin_power = f64::from(re[bin] * re[bin] + im[bin] * im[bin]);

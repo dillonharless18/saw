@@ -545,7 +545,7 @@ pub fn saw_tools() -> Vec<SawTool> {
         reads(Tool::new(PROJECT_OVERVIEW, OVERVIEW_SAYS, no_fields()), |session, asked| Ok(overview(session, asked.by))),
         reads(Tool::new(READ_BARS, READ_BARS_SAYS, bar_range()), |session, asked| bars(session.project(), session.audio_missing(), asked.fields)),
         reads(Tool::new(LIST_PROPOSALS, LIST_PROPOSALS_SAYS, no_fields()), |session, asked| Ok(proposals(session, asked.by, asked.at))),
-        reads(Tool::new(PLUGIN_CONTROLS, PLUGIN_CONTROLS_SAYS, plugin_place_fields()), |session, asked| plugin_controls(session, asked)),
+        reads(Tool::new(PLUGIN_CONTROLS, PLUGIN_CONTROLS_SAYS, plugin_place_fields()), plugin_controls),
         changes(Tool::new(WRITE_NOTES, WRITE_NOTES_SAYS, write_fields()), proposing::write),
         changes(Tool::new(COPY_BARS, COPY_BARS_SAYS, copy_fields()), proposing::copy),
         SawTool { sees: when_the_selection_is_the_target, ..changes(Tool::new(TRANSFORM_NOTES, TRANSFORM_NOTES_SAYS, transform_fields()), proposing::transform) },

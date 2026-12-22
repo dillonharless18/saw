@@ -1,6 +1,6 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::saved_lenses::{Cause, MOST_SAVED_LENSES, SavedLens, SavedLenses, damaged_name_at, saved_file_in, saved_text};
 
@@ -10,9 +10,9 @@ fn scratch_file(name: &str) -> PathBuf {
     saved_file_in(&folder.join("not yet made"))
 }
 
-fn kept_in(file: &PathBuf) -> SavedLenses {
+fn kept_in(file: &Path) -> SavedLenses {
     let saved = SavedLenses::default();
-    saved.kept_in(file.clone());
+    saved.kept_in(file.to_path_buf());
     saved
 }
 

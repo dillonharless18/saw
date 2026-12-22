@@ -76,6 +76,7 @@ impl Reading {
                 self.runs_on = region.runs_on && self.in_step_with(region, frame);
                 self.route = self.route.moved_to(region.level_slot);
                 self.fade = region.fade;
+                self.at_frame = frame;
             }
             None => {
                 self.held = false;

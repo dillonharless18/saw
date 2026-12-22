@@ -203,6 +203,10 @@ pub enum Command {
         clip: ClipId,
         fades: Fades,
     },
+    RestoreFades {
+        clip: ClipId,
+        fades: Fades,
+    },
     RestoreClipName {
         clip: ClipId,
         name: String,
@@ -320,6 +324,7 @@ impl Command {
             | Command::RenameClip { .. }
             | Command::RestoreClipName { .. }
             | Command::FadeClip { .. }
+            | Command::RestoreFades { .. }
             | Command::SetTrackSound { .. }
             | Command::RestoreTrackSound { .. }
             | Command::SetSoundSettings { .. }
@@ -1329,7 +1334,7 @@ impl Project {
             Command::RemoveTrack { track } => self.remove_track(track),
             Command::MoveTrack { track, place } => self.move_track(track, place),
             Command::RestoreTrack { index, track, clips } => self.restore_track(index, track, clips),
-            Command::RestoreClips { tracks, clips } => self.restore_clips(tracks, clips),
+            Command::RestoreClips { tracks, clips } => self.restore_clips_as_they_were(tracks, clips),
             Command::SetKey { key } => self.set_key(key),
             Command::SetTone { tone } => Ok((Vec::new(), Command::SetTone { tone: self.replace_tone(tone) })),
             Command::SetLens { lens } => Ok((Vec::new(), Command::SetLens { lens: self.replace_lens(lens) })),
@@ -1341,6 +1346,7 @@ impl Project {
             Command::SplitClip { clip, bar } => self.split_clip(clip, bar),
             Command::RenameClip { clip, name } => self.rename_clip(clip, &name),
             Command::FadeClip { clip, fades } => self.fade_clip(clip, fades),
+            Command::RestoreFades { clip, fades } => self.restore_fades(clip, fades),
             Command::RestoreClipName { clip, name } => self.restore_clip_name(clip, name),
             Command::DeleteClip { clip } => self.delete_clip(clip),
             Command::MoveClip { clip, start_tick, to_track } => self.move_clip(clip, start_tick, to_track),
@@ -1682,8 +1688,12 @@ impl Project {
     }
 
     fn restore_clips(&mut self, tracks: Vec<TrackPlacements>, clips: Vec<MaybeClipAt>) -> Result<Applied, CommandError> {
-        let (tracks, clips) = audio_trims_in_frames(tracks, clips, |ticks, rate| self.frame_at_tick(ticks, rate));
         let clips = with_fades_fitted(clips, |ticks, rate| self.frame_at_tick(ticks, rate));
+        self.restore_clips_as_they_were(tracks, clips)
+    }
+
+    fn restore_clips_as_they_were(&mut self, tracks: Vec<TrackPlacements>, clips: Vec<MaybeClipAt>) -> Result<Applied, CommandError> {
+        let (tracks, clips) = audio_trims_in_frames(tracks, clips, |ticks, rate| self.frame_at_tick(ticks, rate));
         let order = clip_order_after(self.clips.iter().map(|(id, _)| *id).collect(), &clips)?;
         for (track, _) in &tracks {
             self.track_index(*track)?;
@@ -1731,8 +1741,12 @@ impl Project {
                 clip_lasts: seconds_words(clip_frames, source.rate),
             });
         }
-        let was = self.clip_mut(clip).and_then(|faded| faded.replace_fades(fades)).expect("an audio clip has fades");
-        Ok((Vec::new(), Command::FadeClip { clip, fades: was }))
+        self.restore_fades(clip, fades)
+    }
+
+    fn restore_fades(&mut self, clip: ClipId, fades: Fades) -> Result<Applied, CommandError> {
+        let was = self.clip_mut(clip).ok_or(CommandError::UnknownClip(clip))?.replace_fades(fades).ok_or(CommandError::UnknownClip(clip))?;
+        Ok((Vec::new(), Command::RestoreFades { clip, fades: was }))
     }
 
     fn split_clip(&mut self, clip: ClipId, bar: u32) -> Result<Applied, CommandError> {
@@ -2611,7 +2625,9 @@ impl Project {
             Command::SetTrackSetting { track, setting } => self.track_with(*track).is_some_and(|t| t.setting_like(*setting) == *setting),
             Command::RenameClip { clip, name } => self.clip(*clip).is_some_and(|c| c.name() == clip_name_as_given(name)),
             Command::RestoreClipName { clip, name } => self.clip(*clip).is_some_and(|c| c.name() == name),
-            Command::FadeClip { clip, fades } => self.clip(*clip).and_then(Clip::audio_source).is_some_and(|source| source.fades == *fades),
+            Command::FadeClip { clip, fades } | Command::RestoreFades { clip, fades } => {
+                self.clip(*clip).and_then(Clip::audio_source).is_some_and(|source| source.fades == *fades)
+            }
             Command::MoveClip { clip, start_tick, to_track } => self
                 .placed_where(*clip)
                 .is_some_and(|(on, placed)| placed.start_tick == *start_tick && to_track.is_none_or(|to| to == on)),

@@ -13,12 +13,15 @@ tempo change, and in the export.
 - **Fades belong to the sound.** `AudioSource` holds `fades`
   (`in_frames`, `out_frames`) at the file's own rate, as ADR 52 holds the
   trim, so a tempo change does not alter how long a fade lasts.
-- **One rule fits them to the clip**, applied wherever clips are put back
-  (`restore_clips`, which every clip edit goes through) at today's tempo:
+- **One rule fits them to the clip**, applied by every clip edit as it is
+  made (`restore_clips`) at today's tempo, but never by its undo, which
+  puts the clips back exactly as they were, even when a tempo change since
+  means they no longer fit:
   the fade in up to the clip's length, the fade out up to what the fade in
   leaves. A split clears the fade out of the first part and the fade in of
   the second. Setting fades (`Command::FadeClip`) is refused when the two
-  come to more than the clip, and on a clip of notes. The engine fits them
+  come to more than the clip, and on a clip of notes; its undo
+  (`RestoreFades`) is never refused. The engine fits them
   again by the same rule when it plays, for a clip a faster tempo has made
   shorter than its fades.
 - **The engine hears them by the timeline frame.** Every region of a
@@ -28,8 +31,7 @@ tempo change, and in the export.
   multiplies each sample by the window's gain at the frame it is at. So a
   seek lands at the right level, and a loop's repeats share one window: the
   fade in only at the very start, the fade out only at the very end.
-  Playback, stems, the mix export and Bounce all build their regions this
-  way.
+  Playback, stems and the mix file all build their regions this way.
 - **One shape:** equal power, gain = sin(π/2 · t), so half way through a
   fade is 3 dB down and a fade sounds even rather than sudden at its end.
 - **Saved as version 17.** An audio clip writes `fade_in_frames` and

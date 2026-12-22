@@ -236,3 +236,40 @@ fn a_fade_longer_than_any_clip_can_last_or_on_a_clip_of_notes_is_damaged() {
     assert_eq!(opened_with(takes.chorus, u64::MAX).unwrap_err(), format!("it is damaged: audio clip {} fades for longer than a clip can last", takes.chorus.0));
     assert_eq!(opened_with(takes.riff, 1).unwrap_err(), format!("it is damaged: clip {} holds notes and also says where its audio is", takes.riff.0));
 }
+
+#[test]
+fn undoing_a_lengthen_after_a_faster_tempo_gives_the_fades_back_as_they_were() {
+    let mut takes = chorus_faded(3.0, 3.0);
+    takes.session.edit(vec![Command::SetTempo { bpm: 240.0 }]).unwrap();
+
+    takes.session.edit(vec![Command::ResizeClip { clip: takes.chorus, start_tick: BAR_9, end_tick: BAR_17 }]).unwrap();
+    takes.session.undo().unwrap();
+    takes.session.undo().unwrap();
+
+    assert_eq!(fades_of(takes.session.project(), takes.chorus), fades(3.0, 3.0));
+}
+
+#[test]
+fn undoing_a_fade_after_a_faster_tempo_puts_the_fades_back_though_they_no_longer_fit() {
+    let mut takes = chorus_faded(3.0, 3.0);
+    takes.session.edit(vec![Command::SetTempo { bpm: 240.0 }]).unwrap();
+    takes.session.edit(faded(takes.chorus, fades(1.0, 1.0))).unwrap();
+
+    takes.session.undo().unwrap();
+
+    assert_eq!(fades_of(takes.session.project(), takes.chorus), fades(3.0, 3.0));
+    takes.session.redo().unwrap();
+    assert_eq!(fades_of(takes.session.project(), takes.chorus), fades(1.0, 1.0));
+}
+
+#[test]
+fn a_clip_landed_over_the_start_of_a_faded_clip_trims_it_and_its_fades_are_fitted_to_what_is_left() {
+    let mut takes = chorus_faded(3.0, 3.0);
+    let lands_over_bars_7_to_10 = 6 * BAR;
+    let verse = takes.verse;
+
+    let after = edited_with_exact_undo(&mut takes, |_| vec![Command::MoveClip { clip: verse, start_tick: lands_over_bars_7_to_10, to_track: None }]);
+
+    let chorus = parts_on_vocals(&after, &takes).into_iter().find(|part| part.name == "Chorus take").expect("the chorus is still there");
+    assert_eq!((chorus.start_tick, chorus.length_ticks, chorus.source.fades), (BAR_11, 2 * BAR, fades(3.0, 1.0)));
+}

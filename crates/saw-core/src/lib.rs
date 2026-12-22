@@ -374,10 +374,11 @@ impl Clip {
         }
     }
 
-    pub(crate) fn with_fades_fitted(&self, frames_at: impl Fn(u64, u32) -> u64) -> Clip {
-        let Some(source) = self.audio_source() else { return self.clone() };
-        let length_frames = frames_at(self.length_ticks, source.rate);
-        self.with_fades_changed(|fades| fades.fitted_to(length_frames))
+    pub(crate) fn with_fades_fitted(mut self, frames_at: impl Fn(u64, u32) -> u64) -> Clip {
+        if let ClipContent::Audio(source) = &mut self.content {
+            source.fades = source.fades.fitted_to(frames_at(self.length_ticks, source.rate));
+        }
+        self
     }
 
     fn replace_fades(&mut self, fades: Fades) -> Option<Fades> {

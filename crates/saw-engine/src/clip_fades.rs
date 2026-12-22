@@ -1,6 +1,8 @@
 use std::f32::consts::FRAC_PI_2;
 use std::ops::Range;
 
+use saw_core::Fades;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RegionFades {
     pub clip_start_tick: u64,
@@ -24,9 +26,8 @@ pub struct FadeWindow {
 impl FadeWindow {
     pub fn over(clip: Range<u64>, in_frames: usize, out_frames: usize) -> FadeWindow {
         let length = clip.end.saturating_sub(clip.start);
-        let in_frames = (in_frames as u64).min(length);
-        let out_frames = (out_frames as u64).min(length - in_frames);
-        FadeWindow { in_start: clip.start, in_end: clip.start + in_frames, out_start: clip.end - out_frames, out_end: clip.end }
+        let fitted = Fades { in_frames: in_frames as u64, out_frames: out_frames as u64 }.fitted_to(length);
+        FadeWindow { in_start: clip.start, in_end: clip.start + fitted.in_frames, out_start: clip.end - fitted.out_frames, out_end: clip.end }
     }
 
     pub fn of(fades: RegionFades, frame_at: impl Fn(u64) -> u64) -> FadeWindow {

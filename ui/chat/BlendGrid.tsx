@@ -3,8 +3,9 @@ import { useEffect, useRef } from "react";
 import type { LensBlend } from "../bridge";
 import { costWorded, gridSaid, lensesHaving, withPick, type BlendPicks, type GridSaid } from "../model/blendGrid";
 import { PART_KINDS, type PartKind } from "../model/lenses";
+import { plainLineOf } from "../model/lensPreview";
 import type { ProjectNow } from "../model/tools";
-import { plainLineOf, SongPreview, type AskClaudeAboutLens } from "./LensWillChange";
+import { SongPreview, type AskClaudeAboutLens } from "./LensWillChange";
 import { SaveAs } from "./SavedLenses";
 
 export interface BlendGridProps {

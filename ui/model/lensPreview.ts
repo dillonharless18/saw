@@ -1,10 +1,10 @@
 import { isAudioTrack, type NoteView, type ProjectLens, type ProjectView, type TrackView } from "../bridge";
-import { isKitTrack } from "../tracks";
+import { isKitTrack, notesOfTrack } from "../tracks";
 import { voiceLeadingCheck } from "./counterpoint/check";
-import { LENS_DEFAULT, RULE_IDS, RULE_NAMES, rulesFor, type RuleId } from "./counterpoint/rules";
+import { LENS_DEFAULT, lensRulesWorded, RULE_IDS, RULE_NAMES, rulesFor, type RuleId } from "./counterpoint/rules";
 import { voicesOf } from "./counterpoint/voices";
 import { schemataLeftOut } from "./galant/run";
-import { bpmWorded, lensOf, NO_LENS, type BpmRange, type Feel, type Lens } from "./lenses";
+import { bpmIn, bpmWorded, lensOf, NO_LENS, type BpmRange, type Feel, type Lens, type LensPart } from "./lenses";
 import { meterOf } from "./lyricStressRun";
 import { plural } from "./toldWords";
 
@@ -12,7 +12,7 @@ export interface FlagsChanged {
   track: string;
   rule: RuleId;
   now: number;
-  then: number;
+  picked: number;
 }
 
 export interface LensPreview {
@@ -27,7 +27,9 @@ const OFFBEAT_TO = 72;
 const SWUNG_FROM = 58;
 const OFFBEATS_TO_READ = 4;
 
-const notesOf = (project: ProjectView, track: TrackView): NoteView[] => project.notes.filter((note) => note.trackId === track.id);
+const notesOf = (project: ProjectView, track: TrackView): NoteView[] => notesOfTrack(project, track.id);
+
+export const plainLineOf = (part: LensPart): string => (part.kind === "harmony" ? `${part.plain} ${lensRulesWorded(part.voiceLeading)}` : part.plain);
 
 const pitchedTracks = (project: ProjectView): TrackView[] => project.tracks.filter((track) => !isAudioTrack(track) && !isKitTrack(project, track));
 
@@ -38,21 +40,21 @@ function flagsByRule(project: ProjectView, track: TrackView, lens: ProjectLens):
   return new Map(RULE_IDS.map((rule) => [rule, found.filter((each) => each.rule === rule).length]));
 }
 
-export function voiceLeadingDifference(project: ProjectView, then: ProjectLens): FlagsChanged[] {
+export function voiceLeadingDifference(project: ProjectView, picked: ProjectLens): FlagsChanged[] {
   return pitchedTracks(project)
     .filter((track) => notesOf(project, track).length > 0)
     .flatMap((track) => {
       const now = flagsByRule(project, track, project.lens);
-      const after = flagsByRule(project, track, then);
-      return RULE_IDS.map((rule) => ({ track: track.name, rule, now: now.get(rule) ?? 0, then: after.get(rule) ?? 0 })).filter((each) => each.now !== each.then);
+      const after = flagsByRule(project, track, picked);
+      return RULE_IDS.map((rule) => ({ track: track.name, rule, now: now.get(rule) ?? 0, picked: after.get(rule) ?? 0 })).filter((each) => each.now !== each.picked);
     });
 }
 
-export function flagsChangedWorded({ track, rule, now, then }: FlagsChanged): string {
-  const count = Math.abs(now - then);
+export function flagsChangedWorded({ track, rule, now, picked }: FlagsChanged): string {
+  const count = Math.abs(now - picked);
   const flags = plural(count, `${RULE_NAMES[rule]} flag`);
   const one = count === 1;
-  return then < now ? `${track}: ${flags} ${one ? "goes" : "go"} away.` : `${track}: ${flags} ${one ? "appears" : "appear"}.`;
+  return picked < now ? `${track}: ${flags} ${one ? "goes" : "go"} away.` : `${track}: ${flags} ${one ? "appears" : "appear"}.`;
 }
 
 const median = (values: readonly number[]): number => {
@@ -74,20 +76,18 @@ export function songFeel(project: ProjectView): Feel | null {
   return median(offbeats) >= SWUNG_FROM ? "swung" : "straight";
 }
 
-const within = (bpm: number, { low, high }: BpmRange): boolean => bpm >= low && bpm <= (high ?? Infinity);
-
 function tempoLine(project: ProjectView, tempo: readonly BpmRange[] | undefined): string[] {
   if (tempo === undefined) return [];
   const bpm = Math.round(project.tempoBpm);
-  return tempo.some((range) => within(project.tempoBpm, range))
+  return tempo.some((range) => bpmIn(project.tempoBpm, range))
     ? [`Your song's ${bpm} bpm fits this groove's ${bpmWorded(tempo)}.`]
-    : [`Your song is at ${bpm} bpm; this groove runs at ${bpmWorded(tempo)}: Claude will suggest a tempo, never change it on its own.`];
+    : [`Your song is at ${bpm} bpm; this groove runs at ${bpmWorded(tempo)}: picking it leaves your tempo as it is, and Claude may suggest another.`];
 }
 
 function feelLine(project: ProjectView, feel: Feel | undefined): string[] {
-  const songs = songFeel(project);
-  if (feel === undefined || songs === null || songs === feel) return [];
-  return [`Your song's 8ths are ${songs}; this groove is ${feel}: Claude will suggest the change, never make it on its own.`];
+  const heard = songFeel(project);
+  if (feel === undefined || heard === null || heard === feel) return [];
+  return [`Your song's 8ths are ${heard}; this groove is ${feel}: picking it leaves your notes as they are, and Claude may suggest a change.`];
 }
 
 function tempoAndFeel(project: ProjectView, lens: Lens): string[] {
@@ -97,23 +97,23 @@ function tempoAndFeel(project: ProjectView, lens: Lens): string[] {
   return lines.length > 0 ? lines : ["Nothing in this groove's tempo or feel differs from your song."];
 }
 
-const schemataWorded = (project: ProjectView, then: ProjectLens): string => {
-  const offered = schemataLeftOut(then) === null;
+const schemataWorded = (project: ProjectView, picked: ProjectLens): string => {
+  const offered = schemataLeftOut(picked) === null;
   const asNow = offered === (schemataLeftOut(project.lens) === null) ? ", as now" : "";
   return `Galant schemata: ${offered ? "offered" : "not offered"}${asNow}.`;
 };
 
-function voiceLeadingWorded(project: ProjectView, then: ProjectLens): string[] {
+function voiceLeadingWorded(project: ProjectView, picked: ProjectLens): string[] {
   if (!pitchedTracks(project).some((track) => notesOf(project, track).length > 0)) return ["No notes to check voice leading on yet."];
-  const changed = voiceLeadingDifference(project, then);
+  const changed = voiceLeadingDifference(project, picked);
   return changed.length === 0 ? ["No voice-leading flags change."] : changed.map(flagsChangedWorded);
 }
 
-export function lensPreview(project: ProjectView, then: ProjectLens): LensPreview {
-  const lens = lensOf(then);
+export function lensPreview(project: ProjectView, picked: ProjectLens): LensPreview {
+  const lens = lensOf(picked);
   return {
-    voiceLeading: voiceLeadingWorded(project, then),
-    schemata: schemataWorded(project, then),
+    voiceLeading: voiceLeadingWorded(project, picked),
+    schemata: schemataWorded(project, picked),
     tempoAndFeel: lens === NO_LENS ? ["No lens, so tempo and feel are left to the song."] : tempoAndFeel(project, lens),
   };
 }

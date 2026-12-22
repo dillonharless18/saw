@@ -1,12 +1,9 @@
 import { useState } from "react";
 
 import type { ProjectLens } from "../bridge";
-import { lensRulesWorded } from "../model/counterpoint/rules";
-import { lensPreview, type LensPreview } from "../model/lensPreview";
-import { kindName, type Lens, type LensPart } from "../model/lenses";
+import { lensPreview, plainLineOf, type LensPreview } from "../model/lensPreview";
+import { kindName, type Lens } from "../model/lenses";
 import type { ProjectNow } from "../model/tools";
-
-export const plainLineOf = (part: LensPart): string => (part.kind === "harmony" ? `${part.plain} ${lensRulesWorded(part.voiceLeading)}` : part.plain);
 
 export function PartLines({ lens }: { lens: Lens }) {
   return (

@@ -38,7 +38,7 @@ const soundOfTrack = (whole: ProjectView, track: TrackView | undefined) =>
 
 export const isKitTrack = (whole: ProjectView, track: TrackView | undefined): boolean => soundOfTrack(whole, track)?.kit ?? false;
 
-const notesOfTrack = (whole: ProjectView, trackId: TrackId | null) => whole.notes.filter((note) => note.trackId === trackId);
+export const notesOfTrack = (whole: ProjectView, trackId: TrackId | null) => whole.notes.filter((note) => note.trackId === trackId);
 
 const isShownOnOthers = (track: TrackView | undefined) => track?.shownOnOthers ?? true;
 

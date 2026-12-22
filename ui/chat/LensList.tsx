@@ -4,9 +4,10 @@ import type { ProjectLens } from "../bridge";
 import { picksFromLens, picksFromProject, type BlendPicks } from "../model/blendGrid";
 import { BLEND_ID, kindName, LENSES, lensOf, lensTokens, NO_LENS, type Lens } from "../model/lenses";
 import { isInUse } from "../model/savedLenses";
+import { plainLineOf } from "../model/lensPreview";
 import type { ProjectNow } from "../model/tools";
 import { BlendGrid } from "./BlendGrid";
-import { PartLines, plainLineOf, SongPreview, type AskClaudeAboutLens } from "./LensWillChange";
+import { PartLines, SongPreview, type AskClaudeAboutLens } from "./LensWillChange";
 import { SavedLensChoice, SavedLensesTroubleNote, useSavedLenses, type SavedLensesBridge } from "./SavedLenses";
 
 export interface LensListProps {

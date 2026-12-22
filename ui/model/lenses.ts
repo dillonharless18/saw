@@ -151,7 +151,7 @@ export const LENSES: readonly Lens[] = [
   ]),
   lensOfParts("pop", "Pop", [
     harmony({ voiceLeading: LOOSE, offersSchemata: true }, [],
-      "Sections loop four chords, such as vi–IV–I–V.",
+      "Sections often loop four chords, such as vi–IV–I–V.",
       "Harmony is often a loop of four chords repeated through a section, such as vi–IV–I–V."),
     part("melody", [],
       "Short, repeated hooks that often carry the title, with the chorus higher and in longer notes than the verse.",
@@ -174,7 +174,7 @@ export const LENSES: readonly Lens[] = [
   ]),
   lensOfParts("rock", "Rock", [
     harmony({ voiceLeading: LOOSE_PARALLELS_FINE, offersSchemata: false }, [],
-      "Riffs and power chords, with bVII, bVI and bIII borrowed from the minor and moves from the blues.",
+      "Riffs and power chords, with bVII, bVI and bIII borrowed from the minor and mixolydian side of the key, and from the blues.",
       "Riffs and power chords drive rock: root and fifth, often with the octave, so parallel fifths are the sound " +
       "itself, never a fault. Progressions borrow from the minor and mixolydian side of a major key (bVII, bVI, " +
       "bIII) and from the blues."),
@@ -192,7 +192,7 @@ export const LENSES: readonly Lens[] = [
       "Guitars double a riff an octave apart, or play it with the bass in unison. Sections are marked by dynamics: " +
       "quieter verses, then full choruses and solos."),
     part("sound", ["check_mix"],
-      "Mix advice spreads the guitars wide and keeps kick, bass and vocal centred and clear.",
+      "Mix advice spreads the guitars wide, keeps kick and bass centred with room for each, and keeps the vocal forward.",
       "In the mix the guitars go wide, kick and bass stay centred with room for each, and the vocal stays forward."),
   ]),
   lensOfParts("country", "Country", [
@@ -308,10 +308,10 @@ export const LENSES: readonly Lens[] = [
       "In salsa, the bass anticipates: it lands on the and of 2 and on 4, held across beat 3 and into the next bar, " +
       "mostly on roots and fifths."),
     part("form", [],
-      "Salsa arrangements gain brass and saxes.",
+      "In salsa, brass and saxes round out the band.",
       "In salsa, brass and saxes fill out the band."),
     part("sound", ["change_track"],
-      "Claude says so when salsa's clave, cowbell or timbales parts can't be played on SAW's kit.",
+      "Claude says so when salsa's clave, cascara or bell parts can't be played, as SAW's kit has no clave, cowbell or timbales.",
       "In salsa, the clave is often only implied by the other parts; the drum kit here has no clave, cowbell or " +
       "timbales, so salsa's clave, cascara and bell parts can't be played as written: say so."),
   ]),
@@ -384,6 +384,8 @@ export const blendNamed = (picked: readonly PartPicked[]): string => picked.map(
 
 export const bpmWorded = (ranges: readonly BpmRange[]): string =>
   ranges.map(({ low, high }) => (high === null ? `${low} bpm or more` : `${low}–${high} bpm`)).join(" or ");
+
+export const bpmIn = (bpm: number, { low, high }: BpmRange): boolean => bpm >= low && bpm <= (high ?? Infinity);
 
 const overlaps = (a: BpmRange, b: BpmRange): boolean => a.low <= (b.high ?? Infinity) && b.low <= (a.high ?? Infinity);
 

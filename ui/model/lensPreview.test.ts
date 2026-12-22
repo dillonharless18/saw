@@ -38,21 +38,21 @@ describe("the voice-leading difference a lens makes", () => {
   it("under Metal takes away the parallel fifths Classical flags", () => {
     const underClassical = song({ lens: "classical", notes: powerChords });
 
-    expect(voiceLeadingDifference(underClassical, "metal")).toEqual([{ track: "Guitar", rule: "parallel_fifths", now: 2, then: 0 }]);
+    expect(voiceLeadingDifference(underClassical, "metal")).toEqual([{ track: "Guitar", rule: "parallel_fifths", now: 2, picked: 0 }]);
     expect(lensPreview(underClassical, "metal").voiceLeading).toEqual(["Guitar: 2 parallel fifths flags go away."]);
   });
 
   it("under Classical brings them back on a Metal song", () => {
     const underMetal = song({ lens: "metal", notes: powerChords });
 
-    expect(voiceLeadingDifference(underMetal, "classical")).toEqual([{ track: "Guitar", rule: "parallel_fifths", now: 0, then: 2 }]);
+    expect(voiceLeadingDifference(underMetal, "classical")).toEqual([{ track: "Guitar", rule: "parallel_fifths", now: 0, picked: 2 }]);
     expect(lensPreview(underMetal, "classical").voiceLeading).toEqual(["Guitar: 2 parallel fifths flags appear."]);
   });
 
   it("for a blend comes from its Harmony part", () => {
     const blend: ProjectLens = { name: "Metal harmony, Jazz bass", parts: ["metal.harmony", "jazz.bass"] };
 
-    expect(voiceLeadingDifference(song({ lens: "classical", notes: powerChords }), blend)).toEqual([{ track: "Guitar", rule: "parallel_fifths", now: 2, then: 0 }]);
+    expect(voiceLeadingDifference(song({ lens: "classical", notes: powerChords }), blend)).toEqual([{ track: "Guitar", rule: "parallel_fifths", now: 2, picked: 0 }]);
   });
 
   it("checks each track alone and leaves drum kits out", () => {
@@ -88,8 +88,8 @@ describe("the tempo and feel line", () => {
     const slowSwung = song({ tempoBpm: 72, notes: swungEighths(0, 8) });
 
     expect(lensPreview(slowSwung, "metal").tempoAndFeel).toEqual([
-      "Your song is at 72 bpm; this groove runs at 160 bpm or more: Claude will suggest a tempo, never change it on its own.",
-      "Your song's 8ths are swung; this groove is straight: Claude will suggest the change, never make it on its own.",
+      "Your song is at 72 bpm; this groove runs at 160 bpm or more: picking it leaves your tempo as it is, and Claude may suggest another.",
+      "Your song's 8ths are swung; this groove is straight: picking it leaves your notes as they are, and Claude may suggest a change.",
     ]);
   });
 

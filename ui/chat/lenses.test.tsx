@@ -320,7 +320,7 @@ describe("what a lens will change", () => {
     const preview = within(lenses.getByRole("group", { name: "What Metal will change in this song" }));
     await user.click(preview.getByRole("button", { name: "What it will change in this song" }));
 
-    expect(preview.getByText(/^Your song is at 72 bpm; this groove runs at 160 bpm or more: Claude will suggest a tempo/)).toBeTruthy();
+    expect(preview.getByText(/^Your song is at 72 bpm; this groove runs at 160 bpm or more: picking it leaves your tempo as it is/)).toBeTruthy();
     expect(preview.getByText(/^Your song's 8ths are swung; this groove is straight/)).toBeTruthy();
     expect(preview.getByText("Galant schemata: not offered.")).toBeTruthy();
     expect(bridge.lensCalls).toEqual([]);

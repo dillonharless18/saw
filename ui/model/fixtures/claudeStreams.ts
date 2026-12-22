@@ -175,3 +175,43 @@ export const UNSPLIT_CACHE_WRITE = sse([messageStart("claude-opus-5-5", UNSPLIT_
 export const BOTH_CACHE_WRITES = sse([messageStart("claude-opus-5-5", FIVE_MINUTE_WRITE_USAGE), ...textBlock(0, "Done."), ...messageEnd("end_turn")]);
 
 export const STARTED_ANSWERING = sse([messageStart("claude-opus-5-5"), { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } }, { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "Bar 1 " } }]);
+
+export const SCHEMA_ENFORCEMENT_FAILED = sse([
+  messageStart("claude-opus-5-6", WARM_USAGE),
+  ...thinkingBlock,
+  ...textBlock(1, "Writing it."),
+  {
+    type: "content_block_start",
+    index: 2,
+    content_block: { type: "tool_use", id: "toolu_unfitted", name: "read_region", input: {} },
+  },
+  { type: "content_block_delta", index: 2, delta: { type: "input_json_delta", partial_json: '{"start_bar": 1}' } },
+  { type: "content_block_stop", index: 2 },
+  ...messageEnd("schema_enforcement_failed"),
+]);
+
+export function fallingBack(asked: string, answered: string): string {
+  const declined = { ...DECLINED_ATTEMPT, model: asked };
+  const answering = { ...FALLBACK_ATTEMPT, model: answered };
+  return sse([
+    messageStart(asked),
+    ...textBlock(0, "Abandoned start"),
+    {
+      type: "content_block_start",
+      index: 1,
+      content_block: { type: "fallback", from: { model: asked }, to: { model: answered }, trigger: { type: "refusal", category: "bio" } },
+    },
+    { type: "content_block_stop", index: 1 },
+    ...textBlock(2, "The fallback's answer."),
+    ...messageEnd("end_turn", { ...FALLBACK_FINISHED_USAGE, iterations: [declined, answering] }),
+  ]);
+}
+
+const BOUND_TO_A_DIFFERENT_CONVERSATION =
+  "messages.1.content.0: Invalid `signature` in `thinking` block. The block is bound to a different conversation. Remove the block, or set `thinking.block_binding.prefix_mismatch_behavior` to \"drop_block\".";
+
+export const boundToADifferentConversation = () =>
+  new Response(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: BOUND_TO_A_DIFFERENT_CONVERSATION } }), {
+    status: 400,
+    headers: { "content-type": "application/json" },
+  });

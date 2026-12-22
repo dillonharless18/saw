@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { asks, createScriptedProvider, says, stalls, turn } from "../testing/scriptedProvider";
 import { ask, createInbox, MAX_TOOL_CALLS, nextAfter, NOT_RUN, sentMidTask, stoppedNote, type ChatEvent, type Inbox, type Tool } from "./chat";
-import { ModelError, type ModelEvent, type ModelMessage, type ToolCall } from "./provider";
+import { ModelError, type ModelEvent, type ModelMessage, type ModelTurn, type ToolCall } from "./provider";
 import { NO_TOKENS, type CallUsage } from "./usage";
 import { cutOffNote } from "./workDone";
 
@@ -673,5 +673,60 @@ describe("a message sent while Claude works", () => {
       sentMidTask({ role: "user", text: "and make it minor" }),
     ]);
     expect(result.unread).toEqual([]);
+  });
+});
+
+describe("a session's requests, which Claude 5.6 refuses if an earlier turn changed", () => {
+  const scriptedTurnOf = (message: ModelMessage) => (message.role === "assistant" ? (message.turn.raw as { scriptedTurn: number }).scriptedTurn : null);
+
+  it("send every model turn back after exactly the messages it was made after, through tools, mail, a refusal, a cut-off reply, a stop and giving up", async () => {
+    const stopper = new AbortController();
+    const inbox = createInbox();
+    const mailing: Tool = {
+      spec: { name: "mail", description: "Mail", inputSchema: { type: "object" }, strict: false },
+      run: async () => (inbox.put({ role: "user", text: "and make it loud" }), "sent"),
+    };
+    const stopping: Tool = {
+      spec: { name: "stop", description: "Stop", inputSchema: { type: "object" }, strict: false },
+      run: async () => (stopper.abort(), "stopped"),
+    };
+    const scripts: ModelEvent[][] = [
+      asks(call("m1", {}, "mail")),
+      says("Written, and loud."),
+      [{ type: "turn", turn: turn("", "refused") }],
+      [{ type: "turn", turn: turn("Half an answ", "truncated") }],
+      asks(call("e1", { n: 1 })),
+      says("Echoed."),
+      asks(call("s1", {}, "stop")),
+      asks(...Array.from({ length: MAX_TOOL_CALLS }, (_, i) => call(`g${i}`, { n: i }))),
+      says("Here is where it stands."),
+    ];
+    const madeBy = new Map(scripts.map((script, at) => [scriptedTurnOf({ role: "assistant", turn: (script.at(-1) as { turn: ModelTurn }).turn }), at]));
+    const provider = createScriptedProvider(...scripts);
+    const setup = { provider, tools: [echoTool(), mailing, stopping], system: SYSTEM };
+
+    let history: ModelMessage[] = [];
+    for (const [question, signal, mail] of [
+      ["write a verse", undefined, inbox],
+      ["and a chorus", undefined, undefined],
+      ["and a bridge", undefined, undefined],
+      ["echo it", undefined, undefined],
+      ["stop when asked", stopper.signal, undefined],
+      ["echo forty times", undefined, undefined],
+      ["where are we?", undefined, undefined],
+    ] as const) {
+      history = (await ask(setup, history, question, () => {}, signal, mail)).history;
+    }
+
+    expect(provider.requests).toHaveLength(scripts.length);
+    for (const sent of provider.requests) {
+      sent.messages.forEach((message, at) => {
+        const made = madeBy.get(scriptedTurnOf(message));
+        if (made === undefined) return;
+        expect(sent.messages.slice(0, at)).toEqual(provider.requests[made].messages);
+        expect({ system: sent.system, tools: sent.tools }).toEqual({ system: provider.requests[made].system, tools: provider.requests[made].tools });
+      });
+    }
+    expect(provider.requests.at(-1)?.messages.filter((message) => message.role === "assistant")).toHaveLength(6);
   });
 });

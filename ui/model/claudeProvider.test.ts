@@ -2,8 +2,23 @@ import Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
 
 import { createClaudeProvider, paramsOf, toModelError } from "./claudeProvider";
-import { BOTH_CACHE_WRITES, STARTED_ANSWERING, CUT_OFF, FALLBACK_REPLY, GARBLED_TOOL_INPUT, REFUSAL, TEXT_REPLY, TOOL_CALL, UNSPLIT_CACHE_WRITE } from "./fixtures/claudeStreams";
-import { ModelError, type ModelEvent, type ModelRequest, type ModelTurn, type ToolSpec } from "./provider";
+import { BRAIN_AS_BUILT, CLAUDE_MODELS, profileOf } from "./brain";
+import {
+  BOTH_CACHE_WRITES,
+  boundToADifferentConversation,
+  CUT_OFF,
+  fallingBack,
+  FALLBACK_REPLY,
+  GARBLED_TOOL_INPUT,
+  REFUSAL,
+  SCHEMA_ENFORCEMENT_FAILED,
+  STARTED_ANSWERING,
+  TEXT_REPLY,
+  TOOL_CALL,
+  UNSPLIT_CACHE_WRITE,
+} from "./fixtures/claudeStreams";
+import { ModelError, type ModelEvent, type ModelMessage, type ModelRequest, type ModelTurn, type ToolSpec } from "./provider";
+import { costOf } from "./usage";
 import { CLAUDE_PROFILE, type ProviderProfile } from "./providerProfile";
 
 const READ_REGION: ToolSpec = {
@@ -584,6 +599,11 @@ describe("the errors the Claude adapter reports", () => {
       "other",
       "Anthropic returned an error (500): 500 boom",
     ],
+    [
+      new Anthropic.BadRequestError(400, undefined, "this model needs 30-day data retention for your organization", headers),
+      "other",
+      "Anthropic returned an error (400): 400 this model needs 30-day data retention for your organization",
+    ],
     [new Anthropic.APIUserAbortError(), "other", "Anthropic returned an error (no status): Request was aborted."],
     [new Error("odd"), "other", "odd"],
     ["a string", "other", "a string"],
@@ -609,5 +629,160 @@ describe("the errors the Claude adapter reports", () => {
     stop.abort();
 
     expect(await outcome).toMatchObject({ kind: "other", message: "Anthropic returned an error (no status): Request was aborted." });
+  });
+});
+
+const THINKING = { type: "thinking", thinking: "", signature: "sig-fixture" };
+
+const REPLY_WORDS = { type: "text", text: "Bar 1 holds a C major arpeggio." };
+
+const assistantContents = (body: Record<string, any>) =>
+  (body.messages as { role: string; content: unknown }[]).filter(({ role }) => role === "assistant").map(({ content }) => content);
+
+async function turnTo(asked: ModelRequest, reply = TEXT_REPLY): Promise<ModelTurn> {
+  return (await run(replaying(reply).provider.streamTurn(asked))).turn;
+}
+
+const following = (before: ModelRequest["messages"], turn: ModelTurn, words: string): ModelRequest["messages"] => [
+  ...before,
+  { role: "assistant", turn },
+  { role: "user", text: words },
+];
+
+describe("the thinking Claude's turns carry back, which Claude 5.6 refuses if anything before it changed", () => {
+  const OTHER_SYSTEM = "You read music. The user lets you remember their preferences.";
+  const RENAMED_TOOL: ToolSpec = { ...READ_REGION, description: "Read the notes in some bars" };
+
+  it("sends a turn's thinking back while the system prompt and tools are the ones it was made under", async () => {
+    const earlier = await turnTo(request(QUESTION));
+
+    const body = paramsOf(request(following(QUESTION, earlier, "and bar 2?")), CLAUDE_PROFILE) as Record<string, any>;
+
+    expect(assistantContents(body)).toEqual([[THINKING, REPLY_WORDS]]);
+  });
+
+  it.each([
+    ["the system prompt changed, as when the user accepts a preference", { system: OTHER_SYSTEM }],
+    ["where the fixed system prompt ends moved", { fixedSystemLength: 3 }],
+    ["a tool changed, as when SAW's list of sounds grows", { tools: [RENAMED_TOOL] }],
+    ["a tool was added, as when the user lets Claude remember", { tools: [READ_REGION, RENAMED_TOOL] }],
+  ])("leaves out the thinking of a turn made before %s, and keeps the rest of the turn as it arrived", async (_change, changed) => {
+    const earlier = await turnTo(request(QUESTION));
+
+    const body = paramsOf({ ...request(following(QUESTION, earlier, "and bar 2?")), ...changed }, CLAUDE_PROFILE) as Record<string, any>;
+
+    expect(assistantContents(body)).toEqual([[REPLY_WORDS]]);
+  });
+
+  it("sends the same earlier messages to each later request, so a turn made after the change keeps its thinking and its place", async () => {
+    const before = await turnTo(request(QUESTION));
+    const changed = (messages: ModelRequest["messages"]): ModelRequest => ({ ...request(messages), system: OTHER_SYSTEM });
+    const asked = changed(following(QUESTION, before, "and bar 2?"));
+    const { provider, sent } = replaying(TEXT_REPLY, TEXT_REPLY);
+    const after = (await run(provider.streamTurn(asked))).turn;
+
+    await run(provider.streamTurn(changed(following(asked.messages, after, "and bar 3?"))));
+
+    expect(sent[1].body.messages.slice(0, sent[0].body.messages.length)).toEqual(sent[0].body.messages);
+    expect(assistantContents(sent[1].body)).toEqual([[REPLY_WORDS], [THINKING, REPLY_WORDS]]);
+  });
+
+  it("sends the whole history, thinking and all, whichever model and effort the user switches to mid-chat", async () => {
+    const earlier = await turnTo(request(QUESTION));
+    const asked = request(following(QUESTION, earlier, "and bar 2?"));
+
+    const sentTo = CLAUDE_MODELS.flatMap((model) =>
+      (["low", "medium", "high"] as const).map((effort) => paramsOf(asked, profileOf({ ...BRAIN_AS_BUILT, model, effort })) as Record<string, any>),
+    );
+
+    for (const body of sentTo) {
+      expect({ system: body.system, tools: body.tools, messages: body.messages }).toEqual({ system: sentTo[0].system, tools: sentTo[0].tools, messages: sentTo[0].messages });
+    }
+    expect(assistantContents(sentTo[0])).toEqual([[THINKING, REPLY_WORDS]]);
+  });
+
+  it("asks once more, with every earlier thinking block left out, when Anthropic says one is bound to a different conversation", async () => {
+    const earlier = await turnTo(request(QUESTION));
+    const { provider, sent } = replaying(boundToADifferentConversation(), TEXT_REPLY);
+
+    const { turn } = await run(provider.streamTurn(request(following(QUESTION, earlier, "and bar 2?"))));
+
+    expect(sent).toHaveLength(2);
+    expect(assistantContents(sent[0].body)).toEqual([[THINKING, REPLY_WORDS]]);
+    expect(assistantContents(sent[1].body)).toEqual([[REPLY_WORDS]]);
+    expect(turn.text).toBe("Bar 1 holds a C major arpeggio.");
+  });
+
+  it("keeps leaving out the thinking from before that refusal, and sends back the thinking since", async () => {
+    const earlier = await turnTo(request(QUESTION));
+    const asked = request(following(QUESTION, earlier, "and bar 2?"));
+    const { provider, sent } = replaying(boundToADifferentConversation(), TEXT_REPLY, TEXT_REPLY);
+    const recovered = (await run(provider.streamTurn(asked))).turn;
+
+    await run(provider.streamTurn(request(following(asked.messages, recovered, "and bar 3?"))));
+
+    expect(sent).toHaveLength(3);
+    expect(sent[2].body.messages.slice(0, sent[1].body.messages.length)).toEqual(sent[1].body.messages);
+    expect(assistantContents(sent[2].body)).toEqual([[REPLY_WORDS], [THINKING, REPLY_WORDS]]);
+  });
+
+  it("shows Anthropic's words, and asks no third time, when the refusal comes again", async () => {
+    const earlier = await turnTo(request(QUESTION));
+    const { provider, sent } = replaying(boundToADifferentConversation(), boundToADifferentConversation());
+
+    const failed = await run(provider.streamTurn(request(following(QUESTION, earlier, "and bar 2?")))).catch((error: unknown) => error);
+
+    expect(sent).toHaveLength(2);
+    expect(failed).toBeInstanceOf(ModelError);
+    expect((failed as ModelError).message).toContain("The block is bound to a different conversation.");
+  });
+
+  it("sends no thinking back to a request whose history holds none, as for a reopened chat sent in words", () => {
+    const history: ModelMessage[] = [{ role: "user", text: "<earlier_conversation>User: hello</earlier_conversation>\n\nwhat is in bar 1?" }];
+
+    const body = paramsOf(request(history), CLAUDE_PROFILE) as Record<string, any>;
+
+    expect(JSON.stringify(body.messages)).not.toContain("thinking");
+  });
+});
+
+describe("a strict tool call Claude 5.6 could not fit to its schema", () => {
+  it("is not run: SAW asks again, starts the reply over, and counts the call it threw away", async () => {
+    const { provider, sent } = replaying(SCHEMA_ENFORCEMENT_FAILED, TEXT_REPLY);
+
+    const { streamed, turn } = await run(provider.streamTurn(request(QUESTION)));
+
+    expect(sent).toHaveLength(2);
+    expect(streamed).toContainEqual({ type: "restart" });
+    expect(turn).toMatchObject({ text: "Bar 1 holds a C major arpeggio.", toolCalls: [], stop: "end" });
+    expect(turn.usage.map(({ model }) => model)).toEqual(["claude-opus-5-6", OPUS_5_5]);
+  });
+
+  it("is given up after three running, with words saying no tool was run, and every call counted", async () => {
+    const { provider, sent } = replaying(SCHEMA_ENFORCEMENT_FAILED, SCHEMA_ENFORCEMENT_FAILED, SCHEMA_ENFORCEMENT_FAILED, TEXT_REPLY);
+
+    const failed = await run(provider.streamTurn(request(QUESTION))).catch((error: unknown) => error);
+
+    expect(sent).toHaveLength(3);
+    expect(failed).toBeInstanceOf(ModelError);
+    expect((failed as ModelError).message).toBe(
+      "Claude's tool call did not fit the tool's form three times running, so SAW ran none of them. Ask again, perhaps in other words.",
+    );
+    expect((failed as ModelError).spent).toHaveLength(3);
+  });
+});
+
+describe("a 5.6 model's refusal that a 5.5 model answered", () => {
+  it.each([
+    ["claude-opus-5-6", "claude-opus-5-5"],
+    ["claude-sonnet-5-6", "claude-sonnet-5-5"],
+  ])("is counted and priced at each model that ran it: %s, then %s", async (asked, answered) => {
+    const { provider } = replayingAs({ ...CLAUDE_PROFILE, model: asked }, fallingBack(asked, answered));
+
+    const { turn } = await run(provider.streamTurn(request(QUESTION)));
+
+    expect(turn.text).toBe("The fallback's answer.");
+    expect(turn.usage.map(({ model }) => model)).toEqual([asked, answered]);
+    for (const call of turn.usage) expect(costOf(call)).not.toBeNull();
   });
 });

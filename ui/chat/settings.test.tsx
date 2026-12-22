@@ -401,6 +401,31 @@ describe("what Claude can do to the project", () => {
     expect(offered.grammarCharacters).toBeLessThanOrEqual(3_000);
   });
 
+  it("is offered strict tools whose schemas use only JSON Schema's own keywords, which Claude 5.6 requires", async () => {
+    const JSON_SCHEMA_KEYWORDS = new Set([
+      "type", "properties", "required", "additionalProperties", "items", "enum", "const", "anyOf", "allOf",
+      "$ref", "$defs", "definitions", "default", "format", "pattern", "minItems", "minLength", "maxLength", "description", "title",
+    ]);
+    const bridge = createFakeBridge(project);
+    bridge.remembering = true;
+    const { provider, user } = await renderApp(longerAndFaster, bridge);
+    await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
+    const keywordsIn = (schema: unknown): string[] => {
+      if (typeof schema !== "object" || schema === null) return [];
+      const node = schema as Record<string, unknown>;
+      const named = (field: string) => Object.values((node[field] ?? {}) as Record<string, unknown>);
+      const listed = (field: string) => (Array.isArray(node[field]) ? (node[field] as unknown[]) : []);
+      const below = [...named("properties"), ...named("$defs"), ...named("definitions"), node.items, ...listed("anyOf"), ...listed("allOf")];
+      return [...Object.keys(node), ...below.flatMap(keywordsIn)];
+    };
+
+    const strict = provider.requests[0].tools.filter((tool) => tool.strict);
+    const unknown = strict.flatMap((tool) => keywordsIn(tool.inputSchema).filter((keyword) => !JSON_SCHEMA_KEYWORDS.has(keyword)).map((keyword) => `${tool.name}: ${keyword}`));
+
+    expect(strict.length).toBeGreaterThan(0);
+    expect(unknown).toEqual([]);
+  });
+
   it("is offered change_track with one more field for the glide time, amount, of one type and in use by set_glide alone", async () => {
     const { provider, user } = await renderApp();
     await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");

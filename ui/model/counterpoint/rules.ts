@@ -1,4 +1,4 @@
-import { lensOf, type PickedLens } from "../lenses";
+import { harmonyOf, LENSES, lensOf, type PickedLens } from "../lenses";
 
 export const RULE_IDS = [
   "parallel_fifths",
@@ -97,22 +97,14 @@ export interface LensRules {
   alsoChecks: Partial<Record<RuleId, Scope>>;
 }
 
-const PARALLELS: readonly RuleId[] = ["parallel_fifths", "parallel_octaves", "hidden_fifths", "hidden_octaves"];
-
 export const NO_LENS_RULES: LensRules = { ruleSet: "common_practice", setsAside: [], alsoChecks: {} };
 
-export const LENS_RULES: Readonly<Record<string, LensRules>> = {
-  classical: { ruleSet: "common_practice", setsAside: [], alsoChecks: { out_of_range: "every" } },
-  pop: { ruleSet: "loose", setsAside: [], alsoChecks: {} },
-  country: { ruleSet: "loose", setsAside: [], alsoChecks: {} },
-  jazz: { ruleSet: "common_practice", setsAside: [...PARALLELS, "leading_tone"], alsoChecks: {} },
-  rock: { ruleSet: "loose", setsAside: PARALLELS, alsoChecks: {} },
-  electronic: { ruleSet: "loose", setsAside: PARALLELS, alsoChecks: {} },
-  "hip-hop": { ruleSet: "loose", setsAside: PARALLELS, alsoChecks: {} },
-  "rnb-gospel": { ruleSet: "common_practice", setsAside: [...PARALLELS, "leading_tone"], alsoChecks: {} },
-  latin: { ruleSet: "loose", setsAside: PARALLELS, alsoChecks: {} },
-  metal: { ruleSet: "loose", setsAside: PARALLELS, alsoChecks: {} },
-};
+export const LENS_RULES: Readonly<Record<string, LensRules>> = Object.fromEntries(
+  LENSES.flatMap((lens) => {
+    const harmony = harmonyOf(lens);
+    return harmony ? [[lens.id, harmony.voiceLeading]] : [];
+  }),
+);
 
 export interface RulesApplied {
   ruleSet: RuleSet;
@@ -124,7 +116,7 @@ export interface RulesApplied {
 
 export const LENS_DEFAULT = "";
 
-const lensRulesOf = (lens: PickedLens): LensRules => (lens && LENS_RULES[lens.id]) ?? NO_LENS_RULES;
+const lensRulesOf = (lens: PickedLens): LensRules => (lens && harmonyOf(lens)?.voiceLeading) ?? NO_LENS_RULES;
 
 export function rulesFor(asked: RuleSetId | typeof LENS_DEFAULT, lensId: string | null, ruleSets: Readonly<Record<RuleSetId, RuleSet>> = RULE_SETS): RulesApplied {
   const lens = lensOf(lensId);

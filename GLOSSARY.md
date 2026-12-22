@@ -313,6 +313,14 @@ _Avoid_: drop voicing (drop-2 is one way to reach V-2), density
 A stock phrase pattern of the galant style, as Robert Gjerdingen names them: a melody over a bass, each a short line of scale degrees, such as the Prinner (6 5 4 3 over 4 3 2 1). The Romanesca comes in three kinds, told apart by the bass: the galant kind (1 7 6 3), the Pachelbel kind (1 5 6 3) and the stepwise kind (1 7 6 5). Claude's `find_schemata` finds them on tracks in any key and rhythm, and `insert_schema` proposes one as notes (ADR 80). Offered only under a lens they fit. The code calls it `Schema`; each step of the pattern is a `Stage`.
 _Avoid_: galant pattern, formula
 
+**Lens**:
+A genre's way of working, picked per project, that Claude reads as a card of prose and that decides which voice-leading rules apply and whether galant schemata are offered. A lens is made of Lens parts; its card is their texts in a fixed order. The code calls it `Lens`.
+_Avoid_: style, preset, genre setting
+
+**Lens part**:
+One kind of a lens's guidance: Harmony, Melody, Groove & drums, Bass, Form & arrangement, Sound & mix or Words, each with its text, the tools it leans on and a heading in the lens's sources file (`docs/lenses/<id>.md`). A lens has at most one part of each kind. The Harmony part also carries the voice-leading rules and whether schemata are offered. The code calls it `LensPart`; the list of kinds is `PART_KINDS`.
+_Avoid_: feature (the user's first word for it), section, facet
+
 **Drum pattern**:
 A genre's standard beat on a drum kit's eight pads, as a magazine lesson programs it, with its accents and soft hits as velocities and any swing written into the times: dembow, one drop, trap hats, boom bap and four on the floor, each in 4/4 and one to four bars long, repeating over the bars asked for. Written over bars, it replaces the hits on the pads it plays there and leaves the other pads alone. Claude's `write_pattern` proposes one; by hand, B on a drum kit's track opens the Pattern box, which writes it as one step. The code calls it `DrumPattern`; each hit of it is a `Hit`.
 _Avoid_: Groove, preset, loop

@@ -2,7 +2,7 @@ import type { NotesWrite, NoteView, ProjectView, TrackId, TrackView } from "../.
 import { pitchName } from "../../pianoRoll/noteText";
 import { barRangeAsked, notesIn, spansIn, type TrackBars } from "../barRange";
 import { asChecked, type Finding } from "../findings";
-import { lensOf, NO_LENS, type Lens } from "../lenses";
+import { harmonyOf, LENSES, lensOf, NO_LENS, type Lens } from "../lenses";
 import { barOf, beatOf, MOST_FINDINGS_TOLD, type Meter } from "../lyricStress";
 import { meterOf } from "../lyricStressRun";
 import { listed, plural } from "../toldWords";
@@ -20,7 +20,9 @@ import { SCHEMA_IDS, SCHEMATA, schemaOf, type Schema } from "./schemata";
 
 export const GALANT_SCHEMATA = "galant schemata";
 
-export const LENSES_THAT_FIT: readonly string[] = ["classical", "pop"];
+const offersSchemata = (lens: Lens): boolean => harmonyOf(lens)?.offersSchemata ?? false;
+
+export const LENSES_THAT_FIT: readonly string[] = LENSES.filter(offersSchemata).map((lens) => lens.id);
 
 const STAGES_MOST_APART_IN_BARS = 2;
 const WRITTEN_VELOCITY = 80;
@@ -55,8 +57,6 @@ export interface SchemaWritten {
   writes: NotesWrite[];
   told: string;
 }
-
-const offersSchemata = (lens: Lens): boolean => LENSES_THAT_FIT.includes(lens.id);
 
 export function schemataLeftOut(lensId: string | null): string | null {
   const lens = lensOf(lensId);

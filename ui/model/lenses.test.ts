@@ -1,7 +1,9 @@
+import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import { isChatToolName } from "../chat/toolActivity";
-import { LENS_SET_ASIDE, LENSES, NO_LENS, lensBlock, lensNamed, lensOf, lensToSend, lensTokens } from "./lenses";
+import cardsBefore47 from "./fixtures/lensCardsBefore47.json";
+import { LENS_SET_ASIDE, LENSES, NO_LENS, PART_KINDS, harmonyOf, lensBlock, lensNamed, lensOf, lensToSend, lensTokens, partTokens, sourcesHeading } from "./lenses";
 import type { ModelMessage } from "./provider";
 
 const LIVING_PEOPLE_THE_FEATURE_DRAWS_ON = ["Pattison", "Katz", "Senior", "Gjerdingen"];
@@ -31,6 +33,57 @@ describe("lenses", () => {
       expect(lens.card, lens.id).not.toMatch(IMITATION);
       for (const name of LIVING_PEOPLE_THE_FEATURE_DRAWS_ON) expect(lens.card, lens.id).not.toContain(name);
     }
+  });
+
+  describe("are made of parts", () => {
+    const sentencesOf = (text: string): string[] => text.split(/(?<=[.!?])\s+/);
+    const kindOrder = (kind: string) => PART_KINDS.findIndex((each) => each.id === kind);
+
+    it("of seven kinds, in the order a card reads", () => {
+      expect(PART_KINDS.map((kind) => kind.name)).toEqual(["Harmony", "Melody", "Groove & drums", "Bass", "Form & arrangement", "Sound & mix", "Words"]);
+    });
+
+    it.each(LENSES.map((lens) => ({ id: lens.id, lens })))("$id has at most one part of each kind, each with text, a sources heading and its tools", ({ lens }) => {
+      const kinds = lens.parts.map((part) => part.kind);
+      expect(new Set(kinds).size).toBe(kinds.length);
+      expect(kinds.map(kindOrder)).toEqual([...kinds.map(kindOrder)].sort((a, b) => a - b));
+      for (const part of lens.parts) {
+        expect(part.text.trim(), `${lens.id} ${part.kind}`).not.toBe("");
+        expect(sourcesHeading(part)).toBe(`### ${PART_KINDS[kindOrder(part.kind)].name}`);
+        for (const tool of part.leansOn) expect(isChatToolName(tool), `${lens.id} ${part.kind}: ${tool}`).toBe(true);
+      }
+    });
+
+    it.each(LENSES.map((lens) => ({ id: lens.id, lens })))("$id's card is its parts joined in kind order, and its tools are theirs", ({ lens }) => {
+      expect(lens.card).toBe(lens.parts.map((part) => part.text).join(" "));
+      expect(lens.leansOn).toEqual([...new Set(lens.parts.flatMap((part) => part.leansOn))]);
+    });
+
+    it.each(Object.entries(cardsBefore47).map(([id, card]) => ({ id, card })))("$id holds every sentence of its card before ticket 47 in exactly one part, and nothing else", ({ id, card }) => {
+      const lens = lensOf(id)!;
+      const homes = (sentence: string) => lens.parts.filter((part) => sentencesOf(part.text).includes(sentence)).length;
+      for (const sentence of sentencesOf(card)) expect(homes(sentence), sentence).toBe(1);
+      expect(sentencesOf(lens.card).sort()).toEqual(sentencesOf(card).sort());
+    });
+
+    it("every built-in lens has a Harmony part, which carries its voice-leading rules and whether it offers schemata", () => {
+      for (const lens of LENSES) expect(harmonyOf(lens), lens.id).toMatchObject({ kind: "harmony", voiceLeading: { ruleSet: expect.any(String) }, offersSchemata: expect.any(Boolean) });
+    });
+
+    it.each(LENSES.map((lens) => ({ id: lens.id, lens })))("$id's parts each fit in a card, and together make its cost", ({ lens }) => {
+      const wrapper = lensTokens({ ...lens, card: "" });
+      const parts = lens.parts.map(partTokens);
+      for (const [index, tokens] of parts.entries()) {
+        expect(tokens, lens.parts[index].kind).toBeGreaterThan(0);
+        expect(tokens, lens.parts[index].kind).toBeLessThan(450 - wrapper);
+      }
+      expect(Math.abs(wrapper + parts.reduce((sum, tokens) => sum + tokens, 0) - lensTokens(lens))).toBeLessThanOrEqual(lens.parts.length);
+    });
+
+    it.each(LENSES.map((lens) => ({ id: lens.id, lens })).filter(({ id }) => existsSync(`docs/lenses/${id}.md`)))("$id's sources file is headed by its parts, in card order", ({ id, lens }) => {
+      const headings = readFileSync(`docs/lenses/${id}.md`, "utf8").split("\n").filter((line) => line.startsWith("### "));
+      expect(headings).toEqual(lens.parts.map(sourcesHeading));
+    });
   });
 
   it("lean only on tools Claude has", () => {

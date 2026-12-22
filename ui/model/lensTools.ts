@@ -11,7 +11,9 @@ import type { AskTheUser } from "./tools";
 const withTroubleSaid = <Request>(checked: Checked<Request>, trouble: SavedLensesTrouble | null): Checked<Request> =>
   "refusal" in checked && trouble !== null ? { refusal: `${checked.refusal} ${trouble.said}` } : checked;
 
-const lensChoices = LENSES.map(({ id, name }) => `${id} (${name})`).join(", ");
+const lensChoice = ({ id, name }: { id: string; name: string }): string => (name.toLowerCase() === id ? id : `${id} (${name})`);
+
+const lensChoices = LENSES.map(lensChoice).join(", ");
 
 export const SET_LENS_SPEC: ToolSpec = {
   name: "set_lens",

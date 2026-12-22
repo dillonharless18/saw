@@ -114,6 +114,11 @@ function chatEventOf(event: ModelEvent): ChatEvent | null {
 const spentBy = (error: unknown): ChatEvent | null =>
   error instanceof ModelError && error.spent.length > 0 ? { type: "spent", calls: error.spent } : null;
 
+function reportSpentBy(error: unknown, onEvent: (event: ChatEvent) => void) {
+  const spent = spentBy(error);
+  if (spent) onEvent(spent);
+}
+
 const streamedAfter = (streamed: StreamedTurn, event: ModelEvent): StreamedTurn =>
   event.type === "turn"
     ? { ...streamed, turn: event.turn }
@@ -235,8 +240,7 @@ async function streamOneTurn(
       if (isStopped(signal)) break;
     }
   } catch (error) {
-    const spent = spentBy(error);
-    if (spent) onEvent(spent);
+    reportSpentBy(error, onEvent);
     if (!isStopped(signal)) throw error;
   }
   return streamed;

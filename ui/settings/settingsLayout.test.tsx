@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { act, cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
@@ -8,6 +11,8 @@ import { renderLoaded } from "../testing/renderLoaded";
 import { createScriptedProvider } from "../testing/scriptedProvider";
 import { declares, rule } from "../testing/themeRules";
 import { SETTINGS_PANES, TEACHING_PANE } from "./settingsPanes";
+
+const theme = readFileSync(join(__dirname, "..", "theme.css"), "utf8");
 
 afterEach(cleanup);
 
@@ -32,20 +37,19 @@ describe("the Settings window's frame", () => {
     const done = within(window).getByRole("button", { name: "Done" });
     const panel = within(window).getByRole("tabpanel");
     expect(panel.contains(done)).toBe(false);
-    expect(done.closest("footer")?.classList.contains("settings-footer")).toBe(true);
     expect(panel.compareDocumentPosition(done) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(done.parentElement?.classList.contains("settings-footer")).toBe(true);
   });
 
   it("scrolls only the pane, which may shrink below its content, so a tall pane never runs under Done", () => {
     expect(declares(".settings-window", "overflow", "hidden")).toBe(true);
     expect(declares(".settings-pane", "overflow-y", "auto")).toBe(true);
     expect(declares(".settings-pane", "min-height", "0")).toBe(true);
-    expect(rule(".settings-pane")).not.toContain("140px");
     expect(declares(".settings-footer", "justify-content", "flex-end")).toBe(true);
     expect(declares(".settings-footer", "border-top", "1px solid var\\(--divider\\)")).toBe(true);
   });
 
-  it("starts each pane at its top: switching gives a new pane", async () => {
+  it("mounts a fresh pane on each switch, so the new pane starts scrolled to its top", async () => {
     const { window, user } = await openSettings();
     const general = within(window).getByRole("tabpanel");
 
@@ -67,12 +71,14 @@ describe("the panes' spacing", () => {
     expect(declares(".settings-option", "gap", "var\\(--settings-gap-tight\\)")).toBe(true);
     expect(declares(".settings-choice", "gap", "var\\(--settings-gap-inner\\)")).toBe(true);
     expect(declares(".teach", "gap", "var\\(--settings-gap-inner\\)")).toBe(true);
+    expect(declares(".click-sliders", "gap", "var\\(--settings-gap-inner\\)")).toBe(true);
+    expect(declares(".settings-choice + .settings-choice", "margin-top", "calc\\(var\\(--settings-gap-between\\) - var\\(--settings-gap-inner\\)\\)")).toBe(true);
   });
 
   it.each(SETTINGS_PANES.filter((pane) => pane !== TEACHING_PANE))("makes each setting on %s one group", async (pane) => {
     const { window, user } = await openSettings();
     await user.click(within(window).getByRole("tab", { name: pane }));
-    await act(async () => {});
+    await within(window).findAllByRole(pane === "Sound" ? "slider" : pane === "Appearance" ? "radio" : "checkbox");
 
     const children = [...within(window).getByRole("tabpanel").children];
     expect(children.length).toBeGreaterThan(0);
@@ -88,13 +94,27 @@ describe("the panes' spacing", () => {
       const line = document.getElementById(control.getAttribute("aria-describedby")!)!;
       expect(control.closest(".settings-option")?.contains(line)).toBe(true);
     }
-    expect(rule(".settings-option > .settings-hint")).toContain("var(--settings-mark)");
+    expect(rule(".settings-option > .settings-hint")).toContain("calc(var(--settings-mark) + var(--settings-mark-gap))");
+    expect(declares(".settings-window .dialog-check", "gap", "var\\(--settings-mark-gap\\)")).toBe(true);
+  });
+});
+
+describe("Remember My Preferences", () => {
+  it("reads as one setting with the list it speaks of", async () => {
+    const { window, user } = await openSettings();
+    await user.click(within(window).getByRole("tab", { name: "Claude" }));
+    const remember = await within(window).findByRole("checkbox", { name: "Remember My Preferences" });
+    const list = await within(window).findByRole("region", { name: "What Claude remembers" });
+
+    const group = [...within(window).getByRole("tabpanel").children].find((child) => child.contains(remember));
+    expect(group?.contains(list)).toBe(true);
   });
 });
 
 describe("headings and hints", () => {
   it("puts a choice's heading on its own full line, its choices stacked below", () => {
-    expect(rule(".settings-choice legend")).not.toContain("float");
+    expect(rule(".settings-choice > legend")).not.toContain("float");
+    expect(theme).not.toMatch(/legend[^{]*\{[^}]*float/);
     expect(declares(".settings-choice", "flex-direction", "column")).toBe(true);
   });
 

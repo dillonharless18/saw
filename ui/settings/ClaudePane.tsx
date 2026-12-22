@@ -36,11 +36,13 @@ export function ClaudePane({ bridge, spent }: { bridge: ClaudeBridge; spent: Spe
       <SwitchRow kept={mixUndo} label="Undo Claude's Mix Changes">
         Command-Z takes back each mute, solo and volume change Claude makes. Off, Claude says what it set instead.
       </SwitchRow>
-      <SwitchRowView shown={remembering} label="Remember My Preferences">
-        Claude is sent the preferences below with each message, and may offer to remember more: nothing is kept without your yes. Off,
-        Claude is sent none and leans on its own knowledge of music.
-      </SwitchRowView>
-      {remembering.on !== null && <PreferencesList bridge={bridge} remembering={remembering.on} />}
+      <div className="settings-group">
+        <SwitchRowView shown={remembering} label="Remember My Preferences">
+          Claude is sent the preferences below with each message, and may offer to remember more: nothing is kept without your yes. Off,
+          Claude is sent none and leans on its own knowledge of music.
+        </SwitchRowView>
+        {remembering.on !== null && <PreferencesList bridge={bridge} remembering={remembering.on} />}
+      </div>
       <section aria-labelledby={costHeading} className="claude-cost settings-group">
         <h3 id={costHeading}>What Claude Has Cost</h3>
         <SpentSummary label="This session" name="What Claude cost this session" spent={spent} />

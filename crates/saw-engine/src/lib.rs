@@ -143,7 +143,7 @@ pub use sample_buffer::SampleBuffer;
 pub use samples::EDGE_FADE_SECONDS;
 pub use sides::Sides;
 pub use stereo::Stereo;
-pub use tone_example::{EXAMPLE_ENDINGS, centroid_hz, decoded_example, measure_example};
+pub use tone_example::{EXAMPLE_ENDINGS, centroid_hz, decoded_example, measure_example, most_example_frames};
 pub use transport::{Looped, Transport};
 pub use voice::{FakeVoice, InputInfo, Listening, PreparedBlock, VoiceInput};
 pub use voice_take::{SungPass, after_the_count_in, heard_lately, passes_sung, sung_in_frames};

@@ -25,6 +25,7 @@ pub const EXAMPLE_ENDINGS: [&str; 6] = ["wav", "wave", "mp3", "m4a", "aac", "mp4
 const WAV_ENDINGS: [&str; 2] = ["wav", "wave"];
 const CENTROID_FRAME: usize = 2_048;
 pub const MOST_EXAMPLE_SECONDS: u32 = 600;
+const MOST_EXAMPLE_SAMPLES: usize = MOST_EXAMPLE_SECONDS as usize * 48_000 * 2;
 
 pub fn decoded_example(path: &Path) -> Result<Decoded, ReadError> {
     let file = File::open(path).map_err(|e| ReadError::CannotOpen(e.to_string()))?;
@@ -56,7 +57,7 @@ fn compressed_frames(file: File, ending: &str) -> Result<Decoded, ReadError> {
     let mut samples: Vec<f32> = Vec::new();
     let mut channels = 0;
     let mut buffer: Option<SampleBuffer<f32>> = None;
-    let most_samples = |channels: usize| channels * (MOST_EXAMPLE_SECONDS * rate) as usize;
+    let most_samples = |channels: usize| channels * most_example_frames(rate, channels);
     while channels == 0 || samples.len() < most_samples(channels) {
         let packet = match format.next_packet() {
             Ok(packet) => packet,
@@ -90,6 +91,10 @@ fn compressed_frames(file: File, ending: &str) -> Result<Decoded, ReadError> {
     }
     samples.truncate(most_samples(channels));
     Ok(Decoded { frames: in_frames(&samples, channels as u16), rate })
+}
+
+pub fn most_example_frames(rate: u32, channels: usize) -> usize {
+    (MOST_EXAMPLE_SECONDS as usize * rate as usize).min(MOST_EXAMPLE_SAMPLES / channels.max(1))
 }
 
 pub fn measure_example(frames: &[Stereo], rate: u32, meter: TimeSignature) -> ToneExample {

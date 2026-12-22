@@ -2,7 +2,7 @@ use std::f32::consts::TAU;
 use std::path::PathBuf;
 
 use saw_core::{OCTAVE_BANDS, TimeSignature};
-use saw_engine::{ReadError, Stereo, centroid_hz, decoded_example, measure_example, wav_file};
+use saw_engine::{ReadError, Stereo, centroid_hz, decoded_example, measure_example, most_example_frames, wav_file};
 
 use crate::built_m4a::{Alac, Packet, alac_m4a};
 use crate::built_signals::Noise;
@@ -162,4 +162,13 @@ fn an_alac_packet_is_checked_element_by_element_past_a_compressed_one() {
     let path = alac_example("alac-elements", Alac::STEREO, RATE, &[two_singles, overrunning_second, whole_pair()]);
 
     assert_eq!(decoded_example(&path).unwrap().frames.len(), 8_192);
+}
+
+#[test]
+fn an_example_is_read_for_up_to_the_samples_of_ten_minutes_of_stereo_at_48_khz() {
+    assert_eq!(most_example_frames(44_100, 2), 600 * 44_100);
+    assert_eq!(most_example_frames(48_000, 2), 600 * 48_000);
+    assert_eq!(most_example_frames(48_000, 1), 600 * 48_000);
+    assert_eq!(most_example_frames(96_000, 2), 300 * 96_000);
+    assert_eq!(most_example_frames(768_000, 8), 600 * 48_000 / 4);
 }

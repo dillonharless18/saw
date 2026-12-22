@@ -20,7 +20,7 @@ export function ChoiceGroup<T extends string>({ legend, choices, words, picked, 
     <fieldset className="settings-choice" aria-describedby={hintId}>
       <legend>{legend}</legend>
       {choices.map((each) => (
-        <div key={each}>
+        <div key={each} className="settings-option">
           <label className="dialog-check">
             <input type="radio" name={ids} value={each} checked={each === picked} aria-describedby={`${ids}-${each}`} onChange={() => onPick(each)} />
             {words[each].label}

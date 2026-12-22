@@ -79,7 +79,7 @@ export function PreferencesList({ bridge, remembering }: { bridge: PreferencesBr
   const someKept = kept !== null && kept.length > 0;
 
   return (
-    <section aria-label="What Claude remembers" className="preferences">
+    <section aria-label="What Claude remembers" className="preferences settings-group">
       <h3>What Claude Remembers</h3>
       {hint && <p className="settings-hint">{hint}</p>}
       {someKept && (

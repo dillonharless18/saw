@@ -14,7 +14,7 @@ export function ChatOnReopenChoice({ bridge }: { bridge: ChatOnReopenBridge }) {
   const { choice, failed, pick } = useKeptChoice(kept);
 
   return (
-    <>
+    <div className="settings-group">
       {choice !== null && (
         <ChoiceGroup legend={CHAT_ON_REOPEN_LEGEND} choices={CHATS_ON_REOPEN} words={CHAT_ON_REOPEN_WORDS} picked={choice} hintId={hintId} onPick={(picked) => pick(choice, picked)} />
       )}
@@ -22,6 +22,6 @@ export function ChatOnReopenChoice({ bridge }: { bridge: ChatOnReopenBridge }) {
         {CHAT_ON_REOPEN_HINT}
       </p>
       {failed !== null && <p role="alert">{failed}</p>}
-    </>
+    </div>
   );
 }

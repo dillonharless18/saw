@@ -418,11 +418,6 @@ select:disabled {
   overflow-wrap: anywhere;
 }
 
-.claude-cost h3 {
-  margin: 12px 0 4px;
-  font-size: 1em;
-}
-
 .chat-spent {
   padding: 4px 14px 6px;
   border-top: 1px solid var(--divider);
@@ -864,9 +859,13 @@ select:disabled {
 }
 
 .settings-window {
+  --settings-gap-tight: 4px;
+  --settings-gap-inner: 10px;
+  --settings-gap-between: 24px;
+  --settings-mark: 14px;
   width: min(560px, calc(100vw - 32px));
   max-height: calc(100vh - 32px);
-  overflow-y: auto;
+  overflow: hidden;
 }
 
 .settings-window.is-wide {
@@ -878,15 +877,44 @@ select:disabled {
   font-size: 1.15em;
 }
 
-.settings-window h3 {
-  margin: 8px 0 4px;
+.settings-window h3,
+.settings-choice legend {
+  margin: 0;
+  padding: 0;
   font-size: 0.95em;
+  font-weight: 600;
 }
 
-.settings-window section {
+.settings-group {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--settings-gap-inner);
+  margin: 0;
+}
+
+.settings-option {
+  display: flex;
+  flex-direction: column;
+  gap: var(--settings-gap-tight);
+}
+
+.settings-option > .settings-hint {
+  padding-left: calc(var(--settings-mark) + 6px);
+}
+
+.settings-window .dialog-check input {
+  flex: none;
+  width: var(--settings-mark);
+  height: var(--settings-mark);
+  margin: 0;
+}
+
+.settings-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 -16px;
+  padding: 12px 16px 0;
+  border-top: 1px solid var(--divider);
 }
 
 .customize-toolbar {
@@ -969,26 +997,25 @@ select:disabled {
 
 .settings-pane {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
-  gap: 8px;
-  min-height: 140px;
-}
-
-.settings-pane > .settings-hint {
-  align-self: flex-start;
+  gap: var(--settings-gap-between);
+  min-height: 0;
+  margin: 0 -6px;
+  padding: 6px;
+  overflow-y: auto;
 }
 
 .settings-hint {
   margin: 0;
   color: var(--text-muted);
   font-size: 0.85em;
-  align-self: center;
 }
 
 .teach {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--settings-gap-inner);
 }
 
 .teach-bar {
@@ -1351,6 +1378,7 @@ select:disabled {
 
 .settings-window .dialog-actions .settings-hint {
   flex: 1;
+  align-self: center;
 }
 
 .connect-code {
@@ -3142,17 +3170,16 @@ button.sound-window-default {
 
 .settings-choice {
   display: flex;
-  gap: 16px;
+  flex-direction: column;
+  gap: var(--settings-gap-inner);
+  min-width: 0;
   margin: 0;
   padding: 0;
   border: none;
 }
 
 .settings-choice legend {
-  float: left;
-  width: 5em;
-  padding: 0;
-  font-weight: 600;
+  margin-bottom: var(--settings-gap-inner);
 }
 
 .chat-quote {
@@ -3843,14 +3870,9 @@ button.chat-picture {
   min-width: 0;
 }
 
-.preferences h3 {
-  margin: 12px 0 4px;
-  font-size: 1em;
-}
-
 .preferences-list {
   list-style: none;
-  margin: 0 0 8px;
+  margin: 0;
   padding: 0;
 }
 

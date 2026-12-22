@@ -41,7 +41,7 @@ export function ClaudePane({ bridge, spent }: { bridge: ClaudeBridge; spent: Spe
         Claude is sent none and leans on its own knowledge of music.
       </SwitchRowView>
       {remembering.on !== null && <PreferencesList bridge={bridge} remembering={remembering.on} />}
-      <section aria-labelledby={costHeading} className="claude-cost">
+      <section aria-labelledby={costHeading} className="claude-cost settings-group">
         <h3 id={costHeading}>What Claude Has Cost</h3>
         <SpentSummary label="This session" name="What Claude cost this session" spent={spent} />
       </section>

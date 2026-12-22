@@ -564,6 +564,7 @@ const SCENES: Record<string, () => Scene> = {
   "notes-behind": () => sceneOf("notes-behind", song(KEYS, { tracks: SOME_NOTES_KEPT_APART })),
   "notes-behind-off": () => sceneOf("notes-behind-off", song(KEYS, { tracks: SOME_NOTES_KEPT_APART, othersShown: false })),
   appearance: () => sceneOf("appearance", song(KEYS), { opening: { type: "settings", pane: "Appearance" } }),
+  "claude-settings": () => sceneOf("claude-settings", song(KEYS), { opening: { type: "settings", pane: "Claude" } }),
   "song-map": () =>
     sceneOf("song-map", song(KEYS, { tracks: ARRANGED_TRACKS, notes: ARRANGED_NOTES, clipsShown: true, cycleOn: true, cycleRange: { startTick: 4 * BAR, endTick: SONG_BARS * BAR } })),
   "tall-song-map": () =>

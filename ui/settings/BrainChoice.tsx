@@ -14,7 +14,7 @@ export function BrainChoice({ bridge }: { bridge: BrainBridge }) {
   const { choice: brain, failed, pick } = useKeptChoice(kept);
 
   return (
-    <>
+    <div className="settings-group">
       {brain !== null && (
         <>
           <ChoiceGroup legend="Model" choices={CLAUDE_MODELS} words={MODEL_WORDS} picked={brain.model} hintId={hintId} onPick={(model) => pick(brain, { ...brain, model })} />
@@ -25,6 +25,6 @@ export function BrainChoice({ bridge }: { bridge: BrainBridge }) {
         {BRAIN_HINT}
       </p>
       {failed !== null && <p role="alert">{failed}</p>}
-    </>
+    </div>
   );
 }

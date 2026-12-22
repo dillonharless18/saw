@@ -75,7 +75,7 @@ export function SoundPane({ bridge }: { bridge: SoundBridge }) {
     );
 
   return (
-    <>
+    <div className="settings-group">
       <h3>Metronome click</h3>
       {click !== null && (
         <div className="click-sliders">
@@ -106,6 +106,6 @@ export function SoundPane({ bridge }: { bridge: SoundBridge }) {
       </button>
       {failed !== null && <p role="alert">{failed}</p>}
       {tryFailed !== null && <p role="alert">{tryFailed}</p>}
-    </>
+    </div>
   );
 }

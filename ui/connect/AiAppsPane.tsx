@@ -47,17 +47,21 @@ export function AiAppsPane({ bridge }: { bridge: ConnectBridge }) {
 
   return (
     <>
-      <p>
-        Let an AI app you already use compose in the project open in SAW. Its note changes come to you here as proposals to
-        accept.
-      </p>
-      {failed !== null && <p role="alert">{failed}</p>}
+      <div className="settings-group">
+        <p>
+          Let an AI app you already use compose in the project open in SAW. Its note changes come to you here as proposals to
+          accept.
+        </p>
+        {failed !== null && <p role="alert">{failed}</p>}
+      </div>
       {view && (
         <>
           <TheSwitch view={view} onSwitch={(on) => answered(bridge.setLettingAiAppsConnect(on))} />
           <AppsAllowed apps={view.apps} onTakeBack={(name) => answered(bridge.takeBackAiApp(name))} />
           {"missing" in view.helper ? (
-            <p role="alert">{view.helper.missing}</p>
+            <p role="alert" className="settings-group">
+              {view.helper.missing}
+            </p>
           ) : (
             <WaysToConnect helper={view.helper.path} installing={installing} onInstall={install} copy={bridge.copyText} />
           )}
@@ -69,19 +73,19 @@ export function AiAppsPane({ bridge }: { bridge: ConnectBridge }) {
 
 function TheSwitch({ view, onSwitch }: { view: AiAppsView; onSwitch(on: boolean): void }) {
   return (
-    <>
+    <div className="settings-group">
       <label className="dialog-check">
         <input type="checkbox" checked={view.on} onChange={(event) => onSwitch(event.target.checked)} />
         {SWITCH_LABEL}
       </label>
       {view.notice !== null && <p role="alert">AI apps can&apos;t connect: {view.notice}</p>}
-    </>
+    </div>
   );
 }
 
 function AppsAllowed({ apps, onTakeBack }: { apps: AiAppView[]; onTakeBack(name: string): void }) {
   return (
-    <section aria-label="Apps allowed">
+    <section aria-label="Apps allowed" className="settings-group">
       <h3>Apps allowed</h3>
       {apps.length === 0 ? (
         <p className="settings-hint">No apps yet. SAW asks you the first time an app wants in.</p>
@@ -111,7 +115,7 @@ interface WaysProps {
 function WaysToConnect({ helper, installing, onInstall, copy }: WaysProps) {
   return (
     <>
-      <section aria-label="Claude Desktop">
+      <section aria-label="Claude Desktop" className="settings-group">
         <h3>Claude Desktop</h3>
         <p className="settings-hint">
           Installs SAW as an extension that runs <code>{helper}</code>.
@@ -135,7 +139,7 @@ type Copying = "not yet" | "copied" | "failed";
 function Copyable({ title, text, hint, copy }: { title: string; text: string; hint: string; copy(text: string): Promise<void> }) {
   const [copying, setCopying] = useState<Copying>("not yet");
   return (
-    <section aria-label={title}>
+    <section aria-label={title} className="settings-group">
       <h3>{title}</h3>
       <pre className="connect-code">
         <code>{text}</code>

@@ -20,7 +20,7 @@ export function AppearancePane({ bridge }: { bridge: AppearanceBridge }) {
     );
 
   return (
-    <>
+    <div className="settings-group">
       {theme !== null && (
         <fieldset className="settings-choice" aria-describedby={hintId}>
           <legend>Theme</legend>
@@ -37,6 +37,6 @@ export function AppearancePane({ bridge }: { bridge: AppearanceBridge }) {
       </p>
       {readFailed !== null && <p role="alert">{readFailed}</p>}
       {failed !== null && <p role="alert">{failed}</p>}
-    </>
+    </div>
   );
 }

@@ -43,14 +43,14 @@ export function SettingsWindow({ bridge, spent, raised, startOn = FIRST_PANE, on
       <section ref={dialog} role="dialog" aria-modal="true" aria-labelledby={titleId} className={pane === TEACHING_PANE ? "dialog settings-window is-wide" : "dialog settings-window"} tabIndex={-1}>
         <h2 id={titleId}>{SETTINGS_TITLE}</h2>
         <PaneTabs pane={pane} onPane={setPane} tabId={tabId} panelId={panelId} />
-        <div role="tabpanel" id={panelId} aria-labelledby={tabId(pane)} className="settings-pane">
-          <Pane key={pane} pane={pane} bridge={bridge} spent={spent} onTake={onTake} />
+        <div key={pane} role="tabpanel" id={panelId} aria-labelledby={tabId(pane)} className="settings-pane">
+          <Pane pane={pane} bridge={bridge} spent={spent} onTake={onTake} />
         </div>
-        <div className="dialog-actions">
+        <footer className="settings-footer">
           <button type="button" className="primary" onClick={onClose}>
             Done
           </button>
-        </div>
+        </footer>
       </section>
     </div>
   );

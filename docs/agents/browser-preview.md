@@ -48,6 +48,7 @@ The scenes live in `ui/preview/scenes.ts`; add one there when a screen needs it.
 | `notes-behind` | The mixed song with Keys showing: Drums' notes kept off the other tracks and the others' notes kept off Vox Hook, so each head's Notes line shows both switches on and off. |
 | `notes-behind-off` | The same with Show other tracks off: each head's two switches marked as having no effect, an on one with a dashed edge. |
 | `appearance` | Settings' Appearance pane, opened from SAW ▸ Settings… over the song: the Theme choice, System picked, so the page follows the browser's colour scheme. |
+| `claude-settings` | Settings' Claude pane, opened from SAW ▸ Settings… over the song: Model, Effort, Cheaper Model for Small Jobs, When a Project Reopens, Undo Claude's Mix Changes, Remember My Preferences with nothing remembered yet, and what Claude has cost. In a small window only the pane scrolls, between the tabs and Done. |
 | `song-map` | The song with Keys showing and the song map above the piano roll: a row per track, the Keys row lit, the cycle on over bars 5 to 8. |
 | `tall-song-map` | The song map scene with its five tracks three times over, fifteen rows, and the map dragged taller, to 240 px, so every row shows. Drag its bottom edge, double-click it, or focus it and press Up/Down, to resize it. |
 | `big-song` | The song map scene's five tracks twenty times over, a hundred tracks with their notes, for timing clicks on a large project. |

@@ -217,10 +217,12 @@ function keyLine(reading: ToneReading): string {
   return `Key: ${reading.key.map(keyGroupWords).join(" · ")}.`;
 }
 
+const keptSwingWords = (kept: KeptTone): string =>
+  kept.swing === null ? "none kept" : `kept as the tone's: ${STEP_WORDS[kept.swing.step]} at ${wholeOrTenths(kept.swing.percent)} %`;
+
 function swingLine(kept: KeptTone): string {
   const measured = kept.reading.swing.map(swingWords).join(" · ");
-  const keptWords = kept.swing === null ? "none kept" : `kept as the tone's: ${STEP_WORDS[kept.swing.step]} at ${wholeOrTenths(kept.swing.percent)} %`;
-  return `Swing: ${keptWords}${measured === "" ? "" : `; measured ${measured}`}.`;
+  return `Swing: ${keptSwingWords(kept)}${measured === "" ? "" : `; measured ${measured}`}.`;
 }
 
 export function measuredSwingLine(reading: ToneReading): string {

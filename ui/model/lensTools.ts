@@ -3,7 +3,7 @@ import type { Tool } from "./chat";
 import { BLEND_ID, LENSES, NO_LENS_WORD } from "./lenses";
 import { lensAsked, lensTold, PARTS_LISTED, SAVE_LENS_OPERATIONS, saveLensAsked, type SaveLensAsked } from "./lensRequest";
 import { wasChosen, type Question } from "./questions";
-import { DELETE_IT, deleteQuestion, notSaved, START_NEW, startNewQuestion, unreadable, renamed, savedListed, savedNamed, withoutSaved, withSaved } from "./savedLenses";
+import { DELETE_IT, deleteQuestion, notSaved, RENAME_IT, renameQuestion, START_NEW, startNewQuestion, unreadable, renamed, savedListed, savedNamed, withoutSaved, withSaved } from "./savedLenses";
 import type { ToolSpec } from "./provider";
 import { fromCore, requested, type Checked } from "./toolRequests";
 
@@ -53,7 +53,7 @@ export const SAVE_LENS_SPEC: ToolSpec = {
   strict: false,
   description:
     "The user's saved lenses, theirs in every project. save: keep parts (as set_lens's) under name; rename: name to " +
-    "to; delete: the user accepts it on a card; start_new: if the list is damaged, set it aside, also on a card. Projects keep their own copy, so these change no project; to use one, " +
+    "to; delete: both asked on a card; start_new: if the list is damaged, set it aside, also on a card. Projects keep their own copy, so these change no project; to use one, " +
     "set_lens with its name.",
   inputSchema: {
     type: "object",
@@ -87,6 +87,16 @@ async function deleted(bridge: SavedLensesStore, saved: LensBlend[], name: strin
   return `The user deleted "${was.name}". Projects using it keep their copy.`;
 }
 
+async function renamedAsked(bridge: SavedLensesStore, saved: LensBlend[], name: string, to: string, ask: AskTheUser, signal?: AbortSignal): Promise<string> {
+  const was = savedNamed(saved, name)?.name;
+  if (was === undefined) throw new Error(notSaved(name));
+  requested(renamed(saved, was, to));
+  const answers = await ask([renameQuestion(was, to.trim())], signal);
+  if (!wasChosen(answers, RENAME_IT)) return `"${was}" keeps its name. ${answers}\nDon't ask to rename it again unless the user asks.`;
+  await fromCore(bridge.keepSavedLenses(requested(renamed(await savedOrRefused(bridge), was, to))));
+  return `The user renamed "${was}" to "${to.trim()}". Projects using it keep their copy under its old name.`;
+}
+
 async function startedNew(bridge: SavedLensesStore, ask: AskTheUser, signal?: AbortSignal): Promise<string> {
   const { trouble } = await fromCore(bridge.savedLenses());
   if (trouble === null) return "Nothing is wrong with the user's saved lenses: nothing changed.";
@@ -107,8 +117,7 @@ async function saveLensRun(bridge: SavedLensesStore, asked: SaveLensAsked, ask: 
       await fromCore(bridge.keepSavedLenses(requested(withSaved(saved, asked.lens))));
       return [`Saved "${asked.lens.name.trim()}": ${asked.lens.parts.join(", ")}. It is in every project's Lens menu.`, ...asked.notes].join("\n");
     case "rename":
-      await fromCore(bridge.keepSavedLenses(requested(renamed(saved, asked.name, asked.to))));
-      return `Renamed "${savedNamed(saved, asked.name)?.name ?? asked.name}" to "${asked.to.trim()}". Projects using it keep their copy under its old name.`;
+      return renamedAsked(bridge, saved, asked.name, asked.to, ask, signal);
     case "delete":
       return deleted(bridge, saved, asked.name, ask, signal);
   }

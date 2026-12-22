@@ -80,6 +80,16 @@ export const deleteQuestion = (name: string): Question => ({
   ],
 });
 
+export const RENAME_IT = "Rename";
+
+export const renameQuestion = (from: string, to: string): Question => ({
+  question: `Rename your saved lens "${from}" to "${to}"? Projects using it keep their copy under its old name.`,
+  choices: [
+    { label: RENAME_IT, line: `It shows as "${to}" in the Lens menu of every project.`, recommended: false },
+    { label: "Keep the name", line: "Nothing changes.", recommended: false },
+  ],
+});
+
 export const START_NEW = "Start a new list";
 
 export const startNewQuestion = (said: string): Question => ({

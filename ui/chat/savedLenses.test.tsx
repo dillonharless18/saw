@@ -169,21 +169,23 @@ describe("a saved lens list SAW can't read", () => {
 
 const saveLens = (id: string, input: Record<string, unknown>): ToolCall => ({ id, name: "save_lens", input: { name: "", to: "", parts: [], ...input } });
 
+async function askToRename(user: ReturnType<typeof userEvent.setup>, question: string) {
+  await user.click(await screen.findByLabelText("Ask Claude"));
+  await user.keyboard(`${question}{Enter}`);
+}
+
 describe("Claude's saved lenses", () => {
-  it("saves and renames with save_lens, and lists them", async () => {
+  it("saves with save_lens, and lists them", async () => {
     const save = saveLens("s1", { operation: "save", name: "Jazz-metal", parts: ["metal.groove", "jazz.harmony"] });
-    const rename = saveLens("s2", { operation: "rename", name: "jazz-metal", to: "Metal-jazz" });
-    const list = saveLens("s3", { operation: "list" });
-    const { bridge, provider, user } = await renderApp(project, saving(), [asks(save), asks(rename), asks(list), says("Saved and renamed.")]);
+    const list = saveLens("s2", { operation: "list" });
+    const { bridge, provider, user } = await renderApp(project, saving(), [asks(save), asks(list), says("Saved.")]);
 
-    await askClaude(user, "save that blend as jazz-metal, then call it metal-jazz", "Saved and renamed.");
+    await askClaude(user, "save that blend as jazz-metal", "Saved.");
 
-    expect(bridge.keepSavedLensesCalls).toEqual([[jazzMetal], [{ ...jazzMetal, name: "Metal-jazz" }]]);
+    expect(bridge.keepSavedLensesCalls).toEqual([[jazzMetal]]);
     expect(toolResultsOf(provider.requests[1])).toEqual([`Saved "Jazz-metal": jazz.harmony, metal.groove. It is in every project's Lens menu.`]);
-    expect(toolResultsOf(provider.requests[2])).toEqual([`Renamed "Jazz-metal" to "Metal-jazz". Projects using it keep their copy under its old name.`]);
-    expect(toolResultsOf(provider.requests[3])).toEqual([`The user's saved lenses:\n"Metal-jazz": jazz.harmony, metal.groove`]);
+    expect(toolResultsOf(provider.requests[2])).toEqual([`The user's saved lenses:\n"Jazz-metal": jazz.harmony, metal.groove`]);
     expect(chat().getByText(`Saved a lens as "Jazz-metal": Jazz harmony, Metal groove & drums`)).toBeTruthy();
-    expect(chat().getByText(`Renamed your saved lens "jazz-metal" to "Metal-jazz"`)).toBeTruthy();
     expect(bridge.lensCalls).toEqual([]);
   });
 
@@ -222,6 +224,85 @@ describe("Claude's saved lenses", () => {
 
     expect(bridge.keepSavedLensesCalls).toEqual([[]]);
     expect(toolResultsOf(provider.requests[3])[0]).toMatch(/^"Jazz-metal" is kept\. .*The user chose "Keep it"\.$/);
+  });
+
+  it("renames only when the user presses Rename on the card", async () => {
+    const rename = saveLens("r1", { operation: "rename", name: "jazz-metal", to: "Metal-jazz" });
+    const { bridge, provider, user } = await renderApp(project, saving(jazzMetal), [asks(rename), says("Renamed.")]);
+
+    await askToRename(user, "call jazz-metal metal-jazz");
+    const card = await screen.findByRole("group", { name: "Claude asks" });
+    expect(within(card).getByText(`Rename your saved lens "Jazz-metal" to "Metal-jazz"? Projects using it keep their copy under its old name.`)).toBeTruthy();
+    expect(bridge.keepSavedLensesCalls).toEqual([]);
+    await user.click(within(card).getByRole("button", { name: /^Rename/ }));
+    await screen.findByText("Renamed.");
+
+    expect(bridge.keepSavedLensesCalls).toEqual([[{ ...jazzMetal, name: "Metal-jazz" }]]);
+    expect(toolResultsOf(provider.requests[1])).toEqual([`The user renamed "Jazz-metal" to "Metal-jazz". Projects using it keep their copy under its old name.`]);
+    expect(chat().getByText(`Renamed your saved lens "jazz-metal" to "Metal-jazz"`)).toBeTruthy();
+  });
+
+  it("keeps the name when the user presses Keep the name, and tells Claude not to ask again", async () => {
+    const rename = saveLens("r1", { operation: "rename", name: "Jazz-metal", to: "Metal-jazz" });
+    const { bridge, provider, user } = await renderApp(project, saving(jazzMetal), [asks(rename), says("Kept.")]);
+
+    await askToRename(user, "call it metal-jazz");
+    await user.click(within(await screen.findByRole("group", { name: "Claude asks" })).getByRole("button", { name: /^Keep the name/ }));
+    await screen.findByText("Kept.");
+
+    expect(bridge.keepSavedLensesCalls).toEqual([]);
+    expect(toolResultsOf(provider.requests[1])[0]).toMatch(/^"Jazz-metal" keeps its name\. .*The user chose "Keep the name"\.\nDon't ask to rename it again unless the user asks\.$/);
+  });
+
+  it("keeps the name when the user writes a message instead of choosing", async () => {
+    const rename = saveLens("r1", { operation: "rename", name: "Jazz-metal", to: "Metal-jazz" });
+    const { bridge, provider, user } = await renderApp(project, saving(jazzMetal), [asks(rename), says("Kept.")]);
+
+    await askToRename(user, "call it metal-jazz");
+    await screen.findByRole("group", { name: "Claude asks" });
+    await user.click(screen.getByLabelText("Ask Claude"));
+    await user.keyboard("actually, never mind{Enter}");
+    await screen.findByText("Kept.");
+
+    expect(bridge.keepSavedLensesCalls).toEqual([]);
+    expect(toolResultsOf(provider.requests[1])[0]).toMatch(/^"Jazz-metal" keeps its name\. .*wrote this instead: "actually, never mind"/);
+  });
+
+  it("keeps the name when the user stops the reply while the card waits", async () => {
+    const rename = saveLens("r1", { operation: "rename", name: "Jazz-metal", to: "Metal-jazz" });
+    const { bridge, user } = await renderApp(project, saving(jazzMetal), [asks(rename), says("Renamed.")]);
+
+    await askToRename(user, "call it metal-jazz");
+    await screen.findByRole("group", { name: "Claude asks" });
+    await user.click(chat().getByRole("button", { name: "Stop" }));
+
+    expect(await within(await screen.findByRole("group", { name: "Claude asks" })).findByText("Not answered")).toBeTruthy();
+    expect(bridge.keepSavedLensesCalls).toEqual([]);
+  });
+
+  it("refuses a name that would be refused, with no card", async () => {
+    const rename = saveLens("r1", { operation: "rename", name: "Jazz-metal", to: "Metal" });
+    const { bridge, provider, user } = await renderApp(project, saving(jazzMetal), [asks(rename), says("Pick another name?")]);
+
+    await askClaude(user, "call it metal", "Pick another name?");
+
+    expect(toolResultsOf(provider.requests[1])[0]).toContain(`"Metal" is a built-in lens's name`);
+    expect(screen.queryByRole("group", { name: "Claude asks" })).toBeNull();
+    expect(bridge.keepSavedLensesCalls).toEqual([]);
+  });
+
+  it("refuses on Rename a name taken while the card waited, and the lens keeps its name", async () => {
+    const rename = saveLens("r1", { operation: "rename", name: "Jazz-metal", to: "Metal-jazz" });
+    const { bridge, provider, user } = await renderApp(project, saving(jazzMetal), [asks(rename), says("That name is taken now.")]);
+
+    await askToRename(user, "call it metal-jazz");
+    const card = await screen.findByRole("group", { name: "Claude asks" });
+    bridge.savedLensesKept = saving(jazzMetal, { name: "Metal-jazz", parts: ["metal.harmony"] });
+    await user.click(within(card).getByRole("button", { name: /^Rename/ }));
+    await screen.findByText("That name is taken now.");
+
+    expect(bridge.keepSavedLensesCalls).toEqual([]);
+    expect(toolResultsOf(provider.requests[1])[0]).toContain(`You already have a saved lens named "Metal-jazz"`);
   });
 
   it("uses a saved lens through set_lens by its name: the project gets its copy and Claude its block", async () => {

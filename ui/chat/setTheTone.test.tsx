@@ -5,15 +5,16 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "../App";
 import type { KeptTone, ProjectView } from "../bridge";
 import type { ModelRequest, ToolCall } from "../model/provider";
-import { NO_TONE_KEPT, TONE_BUSY, TONE_CANCELLED, toneBlock } from "../model/tone";
+import { NO_TONE_KEPT, NO_TONE_NOW, TONE_BUSY, TONE_CANCELLED, toneBlock } from "../model/tone";
 import { askClaude } from "../testing/askClaude";
-import { createFakeBridge } from "../testing/fakeBridge";
+import { createFakeBridge, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
-import { anExample, aReading } from "../testing/toneFixture";
+import { anExample, aReading, drumsAt } from "../testing/toneFixture";
 import { smallJobsProfile, type CreateProvider } from "../model/askingAsKept";
 import { LENS_SYSTEM } from "../model/lensSuggestion";
+import { SYSTEM_PROMPT } from "./systemPrompt";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -188,5 +189,72 @@ describe("The <tone> block in the chat", () => {
     await askClaude(user, "write a beat in it", "Two.");
 
     expect(userText(provider.requests[2])).toContain('<tone examples="2">');
+  });
+});
+
+describe("The <tone> block once per change", () => {
+  it("goes as no tone now, once, after Undo takes the tone away", async () => {
+    const { bridge, provider, user } = await renderApp({ ...project, tone: kept }, [says("One."), says("Two."), says("Three.")]);
+    await askClaude(user, "first", "One.");
+
+    bridge.respondHistory = () => ({ project: { ...project, tone: null }, notes: [] });
+    await user.click(document.body);
+    await user.keyboard("{Meta>}z{/Meta}");
+    await askClaude(user, "second", "Two.");
+    await askClaude(user, "third", "Three.");
+
+    expect(userText(provider.requests[1])).toContain(NO_TONE_NOW);
+    expect(userText(provider.requests[2])).not.toContain("<tone");
+  });
+
+  it("goes again when the project's tempo moves to another of the tone's tempos, its drums read on that grid", async () => {
+    const twoTempos = aReading({
+      examples: 2,
+      tempo: [
+        { bpm: 92, group: 0, fold: "asRead", examples: [0, 1], drums: drumsAt(16, [0, 1]) },
+        { bpm: 184, group: 0, fold: "double", examples: [0, 1], drums: drumsAt(32, [0, 1]) },
+      ],
+      tempoSelected: 0,
+    });
+    const keptTwo: KeptTone = { examples, swing: null, reading: twoTempos };
+    const { bridge, provider, user } = await renderApp({ ...project, tempoBpm: 92, tone: keptTwo }, [says("One."), says("Two."), says("Three.")]);
+    await askClaude(user, "first", "One.");
+
+    bridge.respondHistory = () => ({ project: { ...project, tempoBpm: 184, tone: keptTwo }, notes: [] });
+    await user.click(document.body);
+    await user.keyboard("{Meta>}z{/Meta}");
+    await askClaude(user, "second", "Two.");
+    await askClaude(user, "third", "Three.");
+
+    expect(userText(provider.requests[0])).toContain("Drums at 92 bpm");
+    expect(userText(provider.requests[1])).toContain("Drums at 184 bpm");
+    expect(userText(provider.requests[2])).not.toContain("<tone");
+  });
+});
+
+describe("Reshaping a part in the tone", () => {
+  const tone = () => SYSTEM_PROMPT.split("\n").find((line) => line.startsWith("The tone:")) ?? "";
+
+  it("is guided in the system prompt: read the part, drums by write_pattern or write_notes, swing by transform_notes, ending in proposals", () => {
+    expect(tone()).toMatch(/reshape[^.]*in the tone/i);
+    expect(tone()).toContain("read_region");
+    expect(tone()).toMatch(/write_pattern[^.]*drum habits|drum habits[^.]*write_pattern/);
+    expect(tone()).toMatch(/transform_notes' swing[^.]*step and percent/);
+    expect(tone()).toMatch(/at most 75/);
+    expect(tone()).toMatch(/sets? (an open|the open|that) proposal aside/);
+    expect(tone()).toMatch(/proposals?/);
+    expect(tone()).toMatch(/no tone now/);
+  });
+
+  it("goes with every request, and a reshape on the drums opens a proposal as other edits do", async () => {
+    const withDrums: ProjectView = { ...project, tracks: [track(1, "Synth"), track(2, "Drums", { sound: "drums" })], tone: kept };
+    const pattern: ToolCall = { id: "p1", name: "write_pattern", input: { track: "Drums", start_bar: 1, end_bar: 2, pattern: "boom_bap" } };
+    const { bridge, provider, user } = await renderApp(withDrums, [asks(pattern), says("The drums are in the tone.")]);
+
+    await askClaude(user, "put the drums in the tone", "The drums are in the tone.");
+
+    expect(provider.requests[0].system).toBe(SYSTEM_PROMPT);
+    expect(userText(provider.requests[0])).toContain(toneBlock(kept, project.tempoBpm));
+    expect(bridge.writeCalls).toEqual([expect.objectContaining({ track: "Drums", startBar: 1, endBar: 2 })]);
   });
 });

@@ -628,6 +628,25 @@ describe("what each turn spent", () => {
     expect(result.outcome).toEqual({ status: "stopped", text: "Bar 1 " });
   });
 
+  it("closes the request when showing a piece of the reply fails", async () => {
+    let closed = false;
+    const provider = createScriptedProvider(async function* () {
+      try {
+        yield { type: "text", delta: "Bar 1 " } as const;
+        yield { type: "text", delta: "and bar 2" } as const;
+      } finally {
+        closed = true;
+      }
+    });
+    const failing = () => {
+      throw new Error("could not show it");
+    };
+
+    await expect(ask({ provider, tools: [], system: SYSTEM }, [], "go", failing)).rejects.toThrow("could not show it");
+
+    expect(closed).toBe(true);
+  });
+
   it("reports nothing for a turn that spent nothing", async () => {
     const provider = createScriptedProvider(says("Free."));
     const { events, onEvent } = collect();

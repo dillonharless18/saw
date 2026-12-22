@@ -224,16 +224,15 @@ async function runCalls(
   return results;
 }
 
-const spentOf = (event: ModelEvent): ChatEvent | null => (event.type === "turn" ? chatEventOf(event) : null);
+const spentInTurn = (event: ModelEvent): ChatEvent | null => (event.type === "turn" ? chatEventOf(event) : null);
 
-async function reportWhatTheRestSpent(events: AsyncIterator<ModelEvent>, onEvent: (event: ChatEvent) => void) {
+async function whatTheRestSpent(events: AsyncIterator<ModelEvent>): Promise<ChatEvent | null> {
+  let spent: ChatEvent | null = null;
   try {
-    for (let next = await events.next(); !next.done; next = await events.next()) {
-      const spent = spentOf(next.value);
-      if (spent) onEvent(spent);
-    }
+    for (let next = await events.next(); !next.done; next = await events.next()) spent = spentInTurn(next.value) ?? spent;
+    return spent;
   } catch (error) {
-    reportSpentBy(error, onEvent);
+    return spentBy(error);
   }
 }
 
@@ -246,19 +245,23 @@ async function streamOneTurn(
   let streamed: StreamedTurn = { turn: null, textSoFar: "" };
   const request = requestOf(setup, messages);
   const events = setup.provider.streamTurn(request, signal)[Symbol.asyncIterator]();
+  let handedOn = false;
   try {
     for (let next = await events.next(); !next.done; next = await events.next()) {
       streamed = streamedAfter(streamed, next.value);
       const chatEvent = chatEventOf(next.value);
       if (chatEvent) onEvent(chatEvent);
       if (isStopped(signal)) {
-        void reportWhatTheRestSpent(events, onEvent);
+        handedOn = true;
+        void whatTheRestSpent(events).then((spent) => spent && onEvent(spent));
         break;
       }
     }
   } catch (error) {
     reportSpentBy(error, onEvent);
     if (!isStopped(signal)) throw error;
+  } finally {
+    if (!handedOn) await events.return?.();
   }
   return streamed;
 }

@@ -1,15 +1,24 @@
 import { describe, expect, it } from "vitest";
 
-import { BRAIN_AS_BUILT, profileOf, SMALL_JOBS_BRAIN, smallJobsBrainOf, smallJobsProfileOf, type Brain } from "./brain";
-import { CLAUDE_HAIKU_5_5, CLAUDE_SONNET_5_5 } from "./claudeModels";
+import { BRAIN_AS_BUILT, CLAUDE_MODELS, profileOf, SMALL_JOBS_BRAIN, smallJobsBrainOf, smallJobsProfileOf, type Brain } from "./brain";
+import { CLAUDE_HAIKU_5_5, CLAUDE_OPUS_5_5, CLAUDE_OPUS_5_6, CLAUDE_SONNET_5_5, CLAUDE_SONNET_5_6 } from "./claudeModels";
 import { CLAUDE_PROFILE } from "./providerProfile";
 
 const brain = (some: Partial<Brain>): Brain => ({ ...BRAIN_AS_BUILT, ...some });
 
 describe("the profile a chosen model and effort ask with", () => {
-  it("is Claude's profile as it was before the choice, with nothing chosen", () => {
-    expect(BRAIN_AS_BUILT).toEqual({ provider: "anthropic", model: "claude-opus-5-5", effort: "medium" });
+  it("is Claude's profile, Opus 5.6 at effort medium, with nothing chosen", () => {
+    expect(BRAIN_AS_BUILT).toEqual({ provider: "anthropic", model: "claude-opus-5-6", effort: "medium" });
+    expect(CLAUDE_PROFILE.model).toBe("claude-opus-5-6");
     expect(profileOf(BRAIN_AS_BUILT)).toEqual(CLAUDE_PROFILE);
+  });
+
+  it("offers the five models newest first in each family: Opus, Sonnet, then Haiku", () => {
+    expect(CLAUDE_MODELS).toEqual(["claude-opus-5-6", "claude-opus-5-5", "claude-sonnet-5-6", "claude-sonnet-5-5", "claude-haiku-5-5"]);
+  });
+
+  it.each([CLAUDE_OPUS_5_6, CLAUDE_OPUS_5_5, CLAUDE_SONNET_5_6, CLAUDE_SONNET_5_5] as const)("asks %s with the refusal fallback and its beta, changing only the model", (model) => {
+    expect(profileOf(brain({ model }))).toEqual({ ...CLAUDE_PROFILE, model });
   });
 
   it.each(["low", "high"] as const)("changes only the effort for effort %s", (effort) => {

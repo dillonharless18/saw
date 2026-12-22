@@ -29,23 +29,26 @@ const optionsOf = (group: HTMLElement) => within(group).getAllByRole("radio").ma
 const lineOf = (input: HTMLElement) => document.getElementById(input.getAttribute("aria-describedby") ?? "")?.textContent;
 
 describe("Claude: the model and effort", () => {
-  it("offers Opus 5.5, Sonnet 5.5 and Haiku 5.5, and low, medium and high effort, with today's picked when none is kept", async () => {
+  it("offers Opus 5.6, Opus 5.5, Sonnet 5.6, Sonnet 5.5 and Haiku 5.5, newest first in each family, and low, medium and high effort, with Opus 5.6 at medium picked when none is kept", async () => {
     const { window } = await openClaudePane();
 
     const models = await within(window).findByRole("group", { name: "Model" });
     const effort = within(window).getByRole("group", { name: "Effort" });
-    expect(optionsOf(models)).toEqual(["Opus 5.5", "Sonnet 5.5", "Haiku 5.5"]);
+    expect(optionsOf(models)).toEqual(["Opus 5.6", "Opus 5.5", "Sonnet 5.6", "Sonnet 5.5", "Haiku 5.5"]);
     expect(optionsOf(effort)).toEqual(["Low", "Medium", "High"]);
-    expect((await radio(window, "Opus 5.5")).checked).toBe(true);
+    expect((await radio(window, "Opus 5.6")).checked).toBe(true);
     expect((await radio(window, "Medium")).checked).toBe(true);
   });
 
   it("says what each choice trades, price against quality and thinking", async () => {
     const { window } = await openClaudePane();
 
+    expect(lineOf(await radio(window, "Opus 5.6"))).toContain("newest");
+    expect(lineOf(await radio(window, "Opus 5.6"))).toContain("the most");
     expect(lineOf(await radio(window, "Opus 5.5"))).toContain("the most");
-    expect(lineOf(await radio(window, "Sonnet 5.5"))).toContain("half Opus 5.5's price");
-    expect(lineOf(await radio(window, "Haiku 5.5"))).toContain("a fortieth to a twentieth of Opus 5.5's price");
+    expect(lineOf(await radio(window, "Sonnet 5.6"))).toContain("half an Opus's price");
+    expect(lineOf(await radio(window, "Sonnet 5.5"))).toContain("half an Opus's price");
+    expect(lineOf(await radio(window, "Haiku 5.5"))).toContain("a fortieth to a twentieth of an Opus's price");
     expect(lineOf(await radio(window, "Low"))).toContain("Thinks least");
     expect(lineOf(await radio(window, "Medium"))).toContain("As SAW has always asked");
     expect(lineOf(await radio(window, "High"))).toContain("Thinks longest");
@@ -69,17 +72,26 @@ describe("Claude: the model and effort", () => {
     expect((await radio(window, "High")).checked).toBe(true);
   });
 
+  it("shows Opus 5.5 kept from before Opus 5.6, unchanged", async () => {
+    const { window } = await openClaudePane((bridge) => {
+      bridge.keptBrain = { provider: "anthropic", model: "claude-opus-5-5", effort: "medium" };
+    });
+
+    expect((await radio(window, "Opus 5.5")).checked).toBe(true);
+    expect((await radio(window, "Opus 5.6")).checked).toBe(false);
+  });
+
   it("keeps a model and an effort picked, each leaving the other as it was", async () => {
     const { bridge, window, user } = await openClaudePane();
 
-    await user.click(await radio(window, "Sonnet 5.5"));
-    await waitFor(() => expect(bridge.keptBrain).toEqual({ provider: "anthropic", model: "claude-sonnet-5-5", effort: "medium" }));
+    await user.click(await radio(window, "Sonnet 5.6"));
+    await waitFor(() => expect(bridge.keptBrain).toEqual({ provider: "anthropic", model: "claude-sonnet-5-6", effort: "medium" }));
     await user.click(await radio(window, "Low"));
 
-    await waitFor(() => expect(bridge.keptBrain).toEqual({ provider: "anthropic", model: "claude-sonnet-5-5", effort: "low" }));
+    await waitFor(() => expect(bridge.keptBrain).toEqual({ provider: "anthropic", model: "claude-sonnet-5-6", effort: "low" }));
     const low = await radio(window, "Low");
     await waitFor(() => expect(low.checked).toBe(true));
-    expect((await radio(window, "Sonnet 5.5")).checked).toBe(true);
+    expect((await radio(window, "Sonnet 5.6")).checked).toBe(true);
   });
 
   it("says why a pick could not be kept and keeps the one before", async () => {
@@ -90,6 +102,6 @@ describe("Claude: the model and effort", () => {
     await user.click(await radio(window, "Haiku 5.5"));
 
     expect((await within(window).findByRole("alert")).textContent).toBe("SAW could not keep this setting for the next launch: disk full");
-    expect((await radio(window, "Opus 5.5")).checked).toBe(true);
+    expect((await radio(window, "Opus 5.6")).checked).toBe(true);
   });
 });

@@ -13,8 +13,12 @@ pub(crate) enum Provider {
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub(crate) enum ClaudeModel {
     #[default]
+    #[serde(rename = "claude-opus-5-6")]
+    Opus5_6,
     #[serde(rename = "claude-opus-5-5")]
     Opus5_5,
+    #[serde(rename = "claude-sonnet-5-6")]
+    Sonnet5_6,
     #[serde(rename = "claude-sonnet-5-5")]
     Sonnet5_5,
     #[serde(rename = "claude-haiku-5-5")]
@@ -73,11 +77,18 @@ mod tests {
             serde_json::to_value(Brain { model: ClaudeModel::Haiku5_5, effort: Effort::High, ..Brain::default() }).unwrap(),
             serde_json::json!({"provider": "anthropic", "model": "claude-haiku-5-5", "effort": "high"})
         );
+        for (model, name) in [
+            (ClaudeModel::Opus5_6, "claude-opus-5-6"),
+            (ClaudeModel::Opus5_5, "claude-opus-5-5"),
+            (ClaudeModel::Sonnet5_6, "claude-sonnet-5-6"),
+        ] {
+            assert_eq!(serde_json::to_value(model).unwrap(), serde_json::json!(name));
+        }
     }
 
     #[test]
-    fn with_none_kept_claude_is_opus_5_5_at_effort_medium_as_before() {
-        assert_eq!(Brain::default(), Brain { provider: Provider::Anthropic, model: ClaudeModel::Opus5_5, effort: Effort::Medium });
+    fn with_none_kept_claude_is_opus_5_6_at_effort_medium() {
+        assert_eq!(Brain::default(), Brain { provider: Provider::Anthropic, model: ClaudeModel::Opus5_6, effort: Effort::Medium });
         assert_eq!(settings_in(&settings_file_in(&scratch("missing"))).brain, Brain::default());
         assert_eq!(settings_from(r#"{"undoClaudesMixChanges": true}"#).brain, Brain::default());
     }
@@ -95,7 +106,23 @@ mod tests {
     }
 
     #[test]
-    fn a_brain_that_cannot_be_read_gives_opus_5_5_at_medium_and_keeps_the_other_settings() {
+    fn a_5_6_model_picked_is_kept_between_launches() {
+        let file = settings_file_in(&scratch("kept 5.6"));
+        for model in [ClaudeModel::Opus5_6, ClaudeModel::Sonnet5_6] {
+            let picked = Brain { model, ..SONNET_AT_LOW };
+            change_settings_in(&file, SettingChange::Brain(picked)).unwrap();
+            assert_eq!(settings_in(&file).brain, picked);
+        }
+    }
+
+    #[test]
+    fn opus_5_5_kept_from_before_opus_5_6_stays_opus_5_5() {
+        let read = settings_from(r#"{"brain": {"provider": "anthropic", "model": "claude-opus-5-5", "effort": "medium"}}"#);
+        assert_eq!(read.brain, Brain { provider: Provider::Anthropic, model: ClaudeModel::Opus5_5, effort: Effort::Medium });
+    }
+
+    #[test]
+    fn a_brain_that_cannot_be_read_gives_opus_5_6_at_medium_and_keeps_the_other_settings() {
         for unreadable in [
             r#"{"undoClaudesMixChanges": true, "brain": {"provider": "anthropic", "model": "claude-unheard-of", "effort": "low"}}"#,
             r#"{"undoClaudesMixChanges": true, "brain": {"provider": "ollama", "model": "claude-haiku-5-5", "effort": "low"}}"#,

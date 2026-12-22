@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { PRICES_READ_ON } from "./prices";
 import { NO_TOKENS, NOTHING_SPENT, NOTHING_SPENT_IN_CHAT, costOf, spentAfter, spentInChatAfter, tokenTotal, type CallUsage, type TokenUse } from "./usage";
 
 const MILLION = 1_000_000;
@@ -19,6 +20,15 @@ describe("what a call costs", () => {
     expect(costOf(onOpus55(some))).toBeCloseTo(dollars, 10);
   });
 
+  it("says the prices were read on the day the 5.6 models were added", () => {
+    expect(PRICES_READ_ON).toBe("2026-12-21");
+  });
+
+  it("prices Opus 5.6 at Opus 5.5's published rates", () => {
+    const every = tokens({ input: MILLION, cacheWritten5m: MILLION, cacheWritten1h: MILLION, cacheRead: MILLION, output: MILLION });
+    expect(costOf({ model: "claude-opus-5-6", tokens: every })).toBeCloseTo(4 + 5 + 8 + 0.2 + 20, 10);
+  });
+
   it("adds every kind of token in one call", () => {
     const call = onOpus55({ input: 1_000, cacheWritten5m: 2_000, cacheWritten1h: 45_000, cacheRead: 100_000, output: 3_000 });
     expect(costOf(call)).toBeCloseTo((1_000 * 4 + 2_000 * 5 + 45_000 * 8 + 100_000 * 0.2 + 3_000 * 20) / MILLION, 10);
@@ -30,6 +40,7 @@ describe("what a call costs", () => {
   });
 
   it.each([
+    ["claude-sonnet-5-6", 2 + 2.5 + 4 + 0.1 + 10],
     ["claude-sonnet-5-5", 2 + 2.5 + 4 + 0.1 + 10],
     ["claude-sonnet-5", 2 + 2.5 + 4 + 0.2 + 10],
   ])("prices a million tokens of each kind on %s at its published rates", (model, dollars) => {

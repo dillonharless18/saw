@@ -138,7 +138,7 @@ describe("the keyboard and a screen reader", () => {
     await user.keyboard("{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}");
     expect(document.activeElement).toBe(within(window).getByRole("tab", { name: "Claude" }));
     expect(within(window).getByRole("tabpanel", { name: "Claude" })).toBeTruthy();
-    const model = await within(window).findByRole("radio", { name: "Opus 5.5" });
+    const model = await within(window).findByRole("radio", { name: "Opus 5.6" });
     const effort = within(window).getByRole("radio", { name: "Medium" });
     const smallJobs = await checkbox(window, "Cheaper Model for Small Jobs");
     const modelTab = within(window).getByRole("tab", { name: "Model" });

@@ -354,7 +354,7 @@ describe("what Claude can do to the project", () => {
 
   it("is told it cannot change its own model or effort, and where the user picks them", () => {
     expect(SYSTEM_PROMPT).toContain(
-      "You cannot change which Claude model answers or how hard it thinks: the user picks the model (Opus 5.5, Sonnet 5.5 or Haiku 5.5) and the effort (low, medium or high) in Settings ▸ Claude, so if they ask, tell them where.",
+      "You cannot change which Claude model answers or how hard it thinks: the user picks the model (Opus 5.6, Opus 5.5, Sonnet 5.6, Sonnet 5.5 or Haiku 5.5) and the effort (low, medium or high) in Settings ▸ Claude, so if they ask, tell them where.",
     );
     expect(TOOLS_OFFERED_IN_ORDER.join(" ")).not.toMatch(/brain|model|effort/);
   });

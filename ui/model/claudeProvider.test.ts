@@ -64,6 +64,8 @@ async function run(events: AsyncIterable<ModelEvent>) {
 
 const OPUS_5_5 = "claude-opus-5-5";
 
+const OPUS_5_6 = "claude-opus-5-6";
+
 const QUESTION = [{ role: "user" as const, text: "what is in bar 1?" }];
 
 const ONE_HOUR_CACHE = { type: "ephemeral", ttl: "1h" };
@@ -75,7 +77,7 @@ const overloadedResponse = () =>
   });
 
 const CLAUDES_REQUEST =
-  '{"model":"claude-opus-5-5","max_tokens":64000,"fallbacks":"default","thinking":{"type":"adaptive"},"output_config":{"effort":"medium"},' +
+  '{"model":"claude-opus-5-6","max_tokens":64000,"fallbacks":"default","thinking":{"type":"adaptive"},"output_config":{"effort":"medium"},' +
   '"cache_control":{"type":"ephemeral","ttl":"1h"},"system":[{"type":"text","text":"You read music.","cache_control":{"type":"ephemeral","ttl":"1h"}}],"tools":[{"name":"read_region","description":"Read notes",' +
   '"input_schema":{"type":"object","properties":{"start_bar":{"type":"integer"},"end_bar":{"type":"integer"}},"required":["start_bar","end_bar"],"additionalProperties":false},' +
   '"strict":true,"eager_input_streaming":true}],"messages":[{"role":"user","content":"what is in bar 1?"}],"stream":true}';
@@ -224,7 +226,7 @@ describe("what the Claude adapter sends", () => {
     );
     expect(headers.get("anthropic-beta")).toContain("server-side-fallback-2026-07-01");
     expect(body).toMatchObject({
-      model: OPUS_5_5,
+      model: OPUS_5_6,
       stream: true,
       thinking: { type: "adaptive" },
       output_config: { effort: "medium" },

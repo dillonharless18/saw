@@ -1,4 +1,4 @@
-import { CLAUDE_OPUS_5_5 } from "./claudeModels";
+import { CLAUDE_OPUS_5_6 } from "./claudeModels";
 
 export type Effort = "low" | "medium" | "high";
 
@@ -15,7 +15,7 @@ export interface ProviderProfile {
 }
 
 export const CLAUDE_PROFILE: ProviderProfile = {
-  model: CLAUDE_OPUS_5_5,
+  model: CLAUDE_OPUS_5_6,
   maxTokens: 64_000,
   betas: ["server-side-fallback-2026-07-01"],
   fallbacks: true,

@@ -1,7 +1,7 @@
-import { CLAUDE_HAIKU_5_5, CLAUDE_OPUS_5_5, CLAUDE_SONNET_5_5 } from "./claudeModels";
+import { CLAUDE_HAIKU_5_5, CLAUDE_OPUS_5_5, CLAUDE_OPUS_5_6, CLAUDE_SONNET_5_5, CLAUDE_SONNET_5_6 } from "./claudeModels";
 import { CLAUDE_PROFILE, type Effort, type ProviderProfile } from "./providerProfile";
 
-export const CLAUDE_MODELS = [CLAUDE_OPUS_5_5, CLAUDE_SONNET_5_5, CLAUDE_HAIKU_5_5] as const;
+export const CLAUDE_MODELS = [CLAUDE_OPUS_5_6, CLAUDE_OPUS_5_5, CLAUDE_SONNET_5_6, CLAUDE_SONNET_5_5, CLAUDE_HAIKU_5_5] as const;
 
 export type ClaudeModel = (typeof CLAUDE_MODELS)[number];
 
@@ -13,10 +13,12 @@ export interface Brain {
   readonly effort: Effort;
 }
 
-export const BRAIN_AS_BUILT: Brain = { provider: "anthropic", model: CLAUDE_OPUS_5_5, effort: "medium" };
+export const BRAIN_AS_BUILT: Brain = { provider: "anthropic", model: CLAUDE_OPUS_5_6, effort: "medium" };
 
 const FALLS_BACK: Record<ClaudeModel, boolean> = {
+  [CLAUDE_OPUS_5_6]: true,
   [CLAUDE_OPUS_5_5]: true,
+  [CLAUDE_SONNET_5_6]: true,
   [CLAUDE_SONNET_5_5]: true,
   [CLAUDE_HAIKU_5_5]: false,
 };

@@ -1,10 +1,12 @@
 import { useEffect, useRef } from "react";
 
 import type { Arrangement, Bridge, LayoutChosen, ProjectView, TrackId } from "../bridge";
+import { messageOf } from "../errors";
 import type { ShowSetting } from "./useSettingActions";
 
 const LAYOUT_NOT_APPLIED = "Could not apply the layout";
 const ARRANGEMENT_NOT_SHOWN = "Could not switch between Write and Mix";
+const LAYOUT_NOT_UPDATED = "View ▸ Layouts ▸ Update Layout did not do what was chosen";
 
 export interface ArrangementMenusShell {
   readonly bridge: Bridge;
@@ -28,6 +30,7 @@ export function useArrangementMenus({ bridge, whole, answers, chooseTrack, showS
   chooseLayout.current = (chosen) => {
     if (!answers || !whole) return;
     if (chosen.type === "saveAs") saveLayoutAs();
+    else if (chosen.type === "update") bridge.updateLayout(chosen.name).catch((why: unknown) => console.error(`${LAYOUT_NOT_UPDATED}: ${messageOf(why)}`));
     else void showSetting(bridge.applyLayout(chosen.name), LAYOUT_NOT_APPLIED);
   };
   return (trackId: number) => {

@@ -59,6 +59,7 @@ pub(crate) fn layout_chosen_by(id: &str) -> Option<LayoutChoice<'_>> {
 enum ToThePage {
     Apply { name: String },
     SaveAs,
+    Update { name: String },
 }
 
 pub(crate) fn laid_out(mut project: Project, layout: Layout) -> Project {
@@ -201,7 +202,7 @@ pub(crate) fn layout_chosen(app: &AppHandle, choice: LayoutChoice) {
         LayoutChoice::Arrange(arrangement) => app.emit(ARRANGEMENT_CHOSEN, arrangement).map_err(|error| error.to_string()),
         LayoutChoice::Apply(name) => told_the_page(app, ToThePage::Apply { name: name.to_string() }),
         LayoutChoice::SaveAs => told_the_page(app, ToThePage::SaveAs),
-        LayoutChoice::Update(name) => updated_from_the_window(&app.state::<AppState>(), &saved_on_disk(app), name).and_then(|list| keep_the_list(app, list)),
+        LayoutChoice::Update(name) => told_the_page(app, ToThePage::Update { name: name.to_string() }),
         LayoutChoice::Delete(name) => {
             ask_before_deleting(app, name);
             Ok(())
@@ -334,6 +335,7 @@ mod tests {
         assert_eq!(LAYOUT_CHOSEN, "layout-chosen");
         assert_eq!(serde_json::to_value(ToThePage::Apply { name: "Mix".to_string() }).unwrap(), serde_json::json!({ "type": "apply", "name": "Mix" }));
         assert_eq!(serde_json::to_value(ToThePage::SaveAs).unwrap(), serde_json::json!({ "type": "saveAs" }));
+        assert_eq!(serde_json::to_value(ToThePage::Update { name: "Mix".to_string() }).unwrap(), serde_json::json!({ "type": "update", "name": "Mix" }));
     }
 
     #[test]

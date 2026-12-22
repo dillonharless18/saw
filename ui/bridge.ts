@@ -122,7 +122,7 @@ export interface MicHeardView {
   pitch: Pitch | null;
 }
 
-export type LayoutChosen = { type: "apply"; name: string } | { type: "saveAs" };
+export type LayoutChosen = { type: "apply"; name: string } | { type: "saveAs" } | { type: "update"; name: string };
 
 export type Arrangement = "write" | "mix";
 

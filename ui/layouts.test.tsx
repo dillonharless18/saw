@@ -116,6 +116,15 @@ describe("View ▸ Layouts", () => {
     await waitFor(() => expect(songMapDivider().getAttribute("aria-valuenow")).toBe("280"));
   });
 
+  it("updates a saved layout chosen from the menu to the window's layout as it is now", async () => {
+    const app = await renderApp();
+    app.bridge.savedLayouts = [{ name: "Mixing", layout: mixing }];
+
+    act(() => app.bridge.chooseLayoutFromMenu({ type: "update", name: "Mixing" }));
+
+    await waitFor(() => expect(app.bridge.savedLayouts).toEqual([{ name: "Mixing", layout: fakeLayoutOf(twoTracks) }]));
+  });
+
   it("says so when a layout chosen can no longer be applied", async () => {
     const app = await renderApp();
 

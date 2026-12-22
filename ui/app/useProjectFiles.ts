@@ -5,8 +5,8 @@ import type { AudioPicked, Bridge, NamedProject, OpenedProject, ProjectView } fr
 import type { ChatHandle } from "../chat/ChatPanel";
 import { messageOf } from "../errors";
 import type { LeavingTheProjectFor } from "../leaving";
-import { useLeaving } from "../useLeaving";
 import { titleShown } from "../openingState";
+import { useLeaving } from "../useLeaving";
 import { useOpeningScreen } from "../useOpeningScreen";
 import { useQuestion } from "../useQuestion";
 import type { SetNotice } from "./setNotice";

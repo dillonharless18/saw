@@ -61,6 +61,7 @@ describe("the window's title while a project opens", () => {
 
   it("names the project opening while the loading screen shows, edited or not", () => {
     expect(titleShown(loading, "Untitled", true)).toBe("dembow");
+    expect(titleShown(loading, "Untitled", false)).toBe("dembow");
   });
 
   it("names the project shown, marked if edited, once nothing covers it", () => {

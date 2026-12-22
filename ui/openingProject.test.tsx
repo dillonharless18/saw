@@ -4,15 +4,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
 import type { NamedProject, ProjectView } from "./bridge";
-import { createFakeBridge, track } from "./testing/fakeBridge";
-
-type Bridge = ReturnType<typeof createFakeBridge>;
+import { createFakeBridge, fakeLayoutOf, track } from "./testing/fakeBridge";
 import { renderLoaded } from "./testing/renderLoaded";
 import { click, onLow, project } from "./testing/rollFixture";
 import { createScriptedProvider, says } from "./testing/scriptedProvider";
 import { answerUnsavedPrompt, unsavedPrompt } from "./testing/unsavedPrompt";
 import { shownName, untilShownAsEdited } from "./testing/projectTitle";
 import { STILL_OPENING_AFTER_MS } from "./useOpeningScreen";
+
+type Fake = ReturnType<typeof createFakeBridge>;
 
 afterEach(() => {
   vi.useRealTimers();
@@ -205,9 +205,9 @@ describe("the native menus under the loading screen", () => {
   const dialogNamed = (name: string) => screen.queryByRole("dialog", { name });
 
   it.each([
-    ["SAW ▸ Settings…", "Settings", (bridge: Bridge) => bridge.chooseSettingsFromMenu()],
-    ["SAW ▸ About SAW", "About SAW", (bridge: Bridge) => bridge.chooseAboutFromMenu()],
-    ["View ▸ Customize Toolbar…", "Customize Toolbar", (bridge: Bridge) => bridge.chooseCustomizeToolbarFromMenu()],
+    ["SAW ▸ Settings…", "Settings", (bridge: Fake) => bridge.chooseSettingsFromMenu()],
+    ["SAW ▸ About SAW", "About SAW", (bridge: Fake) => bridge.chooseAboutFromMenu()],
+    ["View ▸ Customize Toolbar…", "Customize Toolbar", (bridge: Fake) => bridge.chooseCustomizeToolbarFromMenu()],
   ])("opens no sheet from %s, not even once the project opens", async (_item, sheet, choose) => {
     const { bridge } = await underTheLoadingScreen();
 
@@ -240,6 +240,7 @@ describe("the native menus under the loading screen", () => {
 
     expect(bridge.trackSettingCalls).toEqual([]);
     await waitFor(() => expect(bridge.trackMenuLooks.length).toBeGreaterThan(looksBefore));
+    expect(bridge.trackMenuLooks.at(-1)).toMatchObject({ shownOnOthers: { ticked: true } });
   });
 
   it("changes no track heads from View ▸ Track Heads, and sends the tick back as the project has it", async () => {
@@ -250,6 +251,16 @@ describe("the native menus under the loading screen", () => {
 
     expect(bridge.settingTrackHeadsCalls).toEqual([]);
     await waitFor(() => expect(bridge.ticked.slice(tickedBefore)).toEqual([project.trackHeads]));
+  });
+
+  it("updates no saved layout from View ▸ Layouts ▸ Update Layout with the window it covers", async () => {
+    const { bridge } = await underTheLoadingScreen();
+    const kept = [{ name: "Mixing", layout: fakeLayoutOf({ ...twoTracks, othersShown: true }) }];
+    bridge.savedLayouts = kept;
+
+    await act(async () => bridge.chooseLayoutFromMenu({ type: "update", name: "Mixing" }));
+
+    expect(bridge.savedLayouts).toBe(kept);
   });
 
   it("names the window after the project opening, not the one it covers", async () => {

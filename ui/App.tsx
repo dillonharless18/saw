@@ -5,7 +5,7 @@ import { barsInViewText, hasUnsavedWork, kindsOf, latestStepOf, noteRefsOf, only
 import { AppDialogs } from "./app/AppDialogs";
 import { AppNotice } from "./app/AppNotice";
 import type { Latest } from "./app/latest";
-import { aSheetIsUp, fileMenuAnswers } from "./app/appWindows";
+import { aSheetIsUp } from "./app/appWindows";
 import { useAppWindows } from "./app/useAppWindows";
 import { useArrangementMenus } from "./app/useArrangementMenus";
 import { useClipActions } from "./app/useClipActions";
@@ -277,14 +277,15 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
       askingToSaveFirst: files.saveFirstAnswer !== null,
       askingToIncludeSilent: exports.includeSilentAnswer !== null,
     },
+    covered,
     teachingNudge,
     setTeachingNudge,
     showChangeMadeElsewhere,
     setNotice,
   });
   const { dialogIsUp } = windows;
-  const writeWith = useArrangementMenus({ bridge, whole, dialogIsUp: dialogIsUp || covered, chooseTrack, showSetting, saveLayoutAs: () => windows.setSavingLayout(true) });
-  useFileMenu(bridge, !covered && fileMenuAnswers(windows.up), {
+  const writeWith = useArrangementMenus({ bridge, whole, answers: windows.menusAnswer, chooseTrack, showSetting, saveLayoutAs: () => windows.setSavingLayout(true) });
+  useFileMenu(bridge, windows.fileMenuAnswers, {
     new: files.openNewDialog,
     open: files.open,
     save: () => files.save(false),

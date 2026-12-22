@@ -5,7 +5,7 @@ import { messageOf } from "../errors";
 import { FIRST_PANE, TEACHING_PANE, type SettingsPane } from "../settings/settingsPanes";
 import type { MenuAt } from "../useKeptOnScreen";
 import type { SetNotice } from "./setNotice";
-import { aDialogIsUp, type WindowsUp } from "./appWindows";
+import { aDialogIsUp, fileMenuAnswers, type WindowsUp } from "./appWindows";
 
 type OthersUp = Omit<WindowsUp, "inSettings" | "customizing" | "savingLayout" | "inAbout">;
 
@@ -13,13 +13,14 @@ export interface WindowsShell {
   readonly bridge: Bridge;
   readonly whole: ProjectView | null;
   readonly othersUp: OthersUp;
+  readonly covered: boolean;
   readonly teachingNudge: string | null;
   readonly setTeachingNudge: (nudge: string | null) => void;
   readonly showChangeMadeElsewhere: (project: ProjectView) => void;
   readonly setNotice: SetNotice;
 }
 
-export function useAppWindows({ bridge, whole, othersUp, teachingNudge, setTeachingNudge, showChangeMadeElsewhere, setNotice }: WindowsShell) {
+export function useAppWindows({ bridge, whole, othersUp, covered, teachingNudge, setTeachingNudge, showChangeMadeElsewhere, setNotice }: WindowsShell) {
   const [settingsRaised, setSettingsRaised] = useState<number | null>(null);
   const [settingsStartOn, setSettingsStartOn] = useState<SettingsPane>(FIRST_PANE);
   const [settingsOnTake, setSettingsOnTake] = useState(false);
@@ -84,6 +85,8 @@ export function useAppWindows({ bridge, whole, othersUp, teachingNudge, setTeach
   return {
     up,
     dialogIsUp,
+    menusAnswer: !(dialogIsUp || covered),
+    fileMenuAnswers: !covered && fileMenuAnswers(up),
     settingsRaised,
     settingsStartOn,
     settingsOnTake,

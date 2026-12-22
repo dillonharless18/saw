@@ -33,7 +33,7 @@ Each part's lines, in the order the card reads, with the sources behind each.
 - **Modulate to closely related keys through a pivot chord.** IMT-pivot: a pivot chord works in both keys, and closely related keys share more chords to pivot on.
 - **The stock phrase patterns of the galant style (a set bass line with its usual melody) are good building blocks.** OMT-galant: schemas are stock phrases, a melody and a bass by scale degree, that 18th-century composers learned and built new music on. OMT-galant-summary: the schemas' melodies, basses and figures. *Changed:* the card said "its usual upper voices"; the sources fix a melody over the bass, with the inner harmony only implied, so it now says "its usual melody".
 
-- **Besides the card, the voice-leading rules** (the Harmony part in `ui/model/lenses.ts`): the common-practice rule set, every rule on, also checking that each voice stays in its range. Schemata are offered.
+- **Besides the card, the voice-leading rules** (the Harmony part in `ui/model/lenses.ts`): the common-practice rule set, every rule of that set on, also checking that each voice stays in its range. Schemata are offered.
 
 ### Melody
 

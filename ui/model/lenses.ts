@@ -191,8 +191,7 @@ export const LENSES: readonly Lens[] = [
       "Fills from fiddle, steel or guitar answer the vocal between its lines, never over them."),
     part("words", ["check_lyric_stress"],
       "A song tells a story in plain, specific words: the verses move it on, and the chorus sums it up around " +
-      "the title, its hook. Each " +
-      "stressed syllable falls on a strong beat, so the words read as speech."),
+      "the title, its hook. Each stressed syllable falls on a strong beat, so the words read as speech."),
   ]),
   lensOfParts("electronic", "Electronic", [
     harmony({ voiceLeading: LOOSE_PARALLELS_FINE, offersSchemata: false }, [],

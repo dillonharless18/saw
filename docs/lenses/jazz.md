@@ -45,11 +45,12 @@ Each part's lines, in the order the card reads, with the sources behind each.
 ### Groove & drums
 
 - **Eighth notes swing unless the user says straight.** YH-swing: jazz commonly divides the beat in three (swing), while rock and pop are commonly straight; swing is often marked on straight-looking notation. *Our default:* no page says an unmarked jazz chart swings, so "unless the user says straight" is the card's own instruction.
+- *The part's beat is tagged swung* (what a blend checks other parts against), on YH-swing above.
 
 ### Bass
 
 - **A walking bass plays quarter notes, chord tones on the strong beats and a half-step approach into each new chord.** BM-roots: steady quarter notes, the root on beat 1, chord or scale tones on 2 and 3, a chromatic approach on 4. GW-walk: four quarter notes, the root on 1, a note a half step above or below the next root on 4. YH-walk: one note a beat in 4/4. PG-walk: half-step neighbours between roots. **Where the sources differ:** YH-walk also allows a whole-step approach; GW-walk's beat 2 is a scale note, not always a chord tone.
-- **Tagged swung** (the part's beat, which a blend checks against its groove): BM-roots walks its blues in a swinging groove, and YH-swing says jazz commonly swings. No page read makes swing a rule for walking bass, and none shows one in a straight feel, so the tag stands.
+- *The part's beat is tagged swung* (which a blend checks against its groove): BM-roots walks its blues in a swinging groove, and YH-swing says jazz commonly swings. No page read makes swing a rule for walking bass, and none shows one in a straight feel, so the tag stands.
 
 ## Left out
 

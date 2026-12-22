@@ -4,6 +4,7 @@ The card in `ui/model/lenses.ts` (id `pop`), part by part, with the sources behi
 
 ## Sources
 
+- **[OMT-4chord]** "7.9: Four-Chord Schemas", Open Music Theory 2e (Mark Gotham and others), Humanities LibreTexts, modified 29 Aug 2025. https://human.libretexts.org/Bookshelves/Music/Music_Theory/Open_Music_Theory_2e_(Gotham_et_al.)/07%3A_Popular_Music/7.09%3A_Four-Chord_Schemas
 - **[ST-kpop]** Vivek Maddala, "A Composer Breaks Down The Music Theory Behind Jung Kook's 'Standing Next To You'" (In Theory column), Stereogum, 26 Dec 2023. https://www.stereogum.com/2246045/jung-kook-standing-next-to-you/columns/in-theory/
 - **[FLAT-kpop]** "K-pop chord progressions: 5 patterns that define the sound", Flat blog (a notation-software maker), updated 23 Jul 2026. https://blog.flat.io/kpop-chord-progressions/
 - **[PV-melody]** "Melody writing and development", MUC140 Songwriting research guide, Paradise Valley Community College Library. https://paradisevalley.libguides.com/MUC140/melody-writing-dev
@@ -32,7 +33,7 @@ Each part's lines, in the order the card reads, with the sources behind each.
 
 ### Harmony
 
-- **Harmony is often a loop of four chords repeated through a section, such as vi–IV–I–V.** FLAT-kpop: most songs ride a short loop of four chords through a section, I–V–vi–IV and its rotation vi–IV–I–V among them. ST-kpop: Western pop's four-chord loops, with harmony in a secondary role as the sound leads. *Changed:* the card said "four diatonic chords, as the interest is in the melody and rhythm"; FLAT-kpop names chords borrowed from outside the key, and no page says rhythm carries the song, so the line now says only what the loop is. The example is written from vi so the card's capitals test reads it as numerals. **A weaker source:** FLAT-kpop is a software maker's blog; Open Music Theory's four-chord chapter, the stronger source, would not load.
+- **Harmony is often a loop of four chords repeated through a section, such as vi–IV–I–V.** OMT-4chord: I, IV, V and vi are among pop's commonest chords, arranged in four-chord schemas used in cycles; the singer/songwriter schema is usually analysed vi–IV–I–V, its rotation I–V–vi–IV just as common, and the doo-wop and hopscotch schemas use the same four chords. FLAT-kpop: K-pop too rides a short four-chord loop through a section. ST-kpop: Western pop's four-chord loops, with harmony in a secondary role as the sound leads. *Changed:* the card said "as the interest is in the melody and rhythm"; no page says rhythm carries the song, so the line now says only what the loop is, with OMT-4chord's own example. "Diatonic" went with it: OMT-4chord's chords are the key's own, but FLAT-kpop has loops borrow from outside it.
 
 - **Besides the card, the voice-leading rules** (the Harmony part in `ui/model/lenses.ts`): the loose rule set, nothing set aside. Schemata are offered.
 
@@ -50,7 +51,7 @@ Each part's lines, in the order the card reads, with the sources behind each.
 ### Sound & mix
 
 - **In the mix the vocal sits centred, forward and clear.** SOS-mixing: the lead vocal centred and well forward; too loud and it sounds pasted on, too quiet and the words are lost.
-- **Streaming services turn loud masters down to one level, so don't trade dynamics for loudness.** SP-norm: Spotify plays tracks at about −14 LUFS, turning louder masters down. SOS-streaming: every service turns down tracks above its target, though not all raise quiet ones. *Changed:* the card said the mix is loud and even, as streaming expects; both sources say the opposite, so the line now says what streaming does. `check_mix` reports a mix's loudness.
+- **Streaming services turn loud masters down to one level, so don't trade dynamics for loudness.** SP-norm: Spotify plays tracks at about −14 LUFS, turning louder masters down. SOS-streaming: every service turns down tracks above its target, though not all raise quiet ones. *Changed:* the card said the mix is loud and even, as streaming expects; both sources say the opposite, so the line now says what streaming does. *"Don't trade dynamics for loudness" is our instruction*, drawn from that: the sources give loudness targets, not advice on dynamics. `check_mix` reports a mix's loudness.
 
 ### Words
 
@@ -60,4 +61,4 @@ Each part's lines, in the order the card reads, with the sources behind each.
 ## Left out
 
 - **K-pop's section switches and late key changes** (from spike 19): only FLAT-kpop, a software maker's blog, mentions the last-chorus key lift, and no page read describes genre switches between sections. Out until a teaching source is read.
-- **Pages that would not load:** Open Music Theory's popular-music chapters on pressbooks (403), MusicTech's songwriting tutorial (403), two Berklee prosody pages (404).
+- **Pages that would not load:** Open Music Theory's popular-music chapters on pressbooks (403; read instead on LibreTexts), MusicTech's songwriting tutorial (403), two Berklee prosody pages (404).

@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react";
 
 import type { LensBlend } from "../bridge";
-import { gridSaid, lensesHaving, withPick, type BlendPicks, type GridSaid } from "../model/blendGrid";
-import { BLEND_LIMIT, partIdOf, PART_KINDS, type PartKind } from "../model/lenses";
+import { costWorded, gridSaid, lensesHaving, withPick, type BlendPicks, type GridSaid } from "../model/blendGrid";
+import { PART_KINDS, type PartKind } from "../model/lenses";
 
 export interface BlendGridProps {
   picks: BlendPicks;
@@ -14,7 +14,8 @@ const NONE = "";
 
 function KindRow({ kind, name, picks, onPicks }: { kind: PartKind; name: string; picks: BlendPicks; onPicks(picks: BlendPicks): void }) {
   const lensId = picks[kind] ?? NONE;
-  const lens = lensesHaving(kind).find((each) => each.id === lensId);
+  const having = lensesHaving(kind);
+  const lens = having.find((each) => each.id === lensId);
   const part = lens?.parts.find((each) => each.kind === kind);
   return (
     <li className="blend-row">
@@ -22,7 +23,7 @@ function KindRow({ kind, name, picks, onPicks }: { kind: PartKind; name: string;
         <span className="blend-kind">{name}</span>
         <select value={lensId} onChange={(event) => onPicks(withPick(picks, kind, event.target.value === NONE ? null : event.target.value))}>
           <option value={NONE}>—</option>
-          {lensesHaving(kind).map((each) => (
+          {having.map((each) => (
             <option key={each.id} value={each.id}>
               {each.name}
             </option>
@@ -38,18 +39,15 @@ function KindRow({ kind, name, picks, onPicks }: { kind: PartKind; name: string;
   );
 }
 
-function costWorded({ tokens, drop }: GridSaid): string {
-  const cost = `About ${tokens.toLocaleString("en-US")} tokens of ${BLEND_LIMIT}.`;
-  return drop === null ? cost : `${cost} Too many: drop ${partIdOf(drop)} to fit.`;
-}
-
 function ClashNotes({ said }: { said: GridSaid }) {
   if (said.parts.length < 2) return null;
   if (said.clashes.length === 0) return <p className="lens-cost">These parts don't disagree on feel or tempo.</p>;
   return (
     <ul aria-label="Where the parts disagree" className="blend-clashes">
       {said.clashes.map((clash) => (
-        <li key={clash}>⚠ {clash}</li>
+        <li key={clash}>
+          <span aria-hidden="true">⚠</span> {clash}
+        </li>
       ))}
     </ul>
   );

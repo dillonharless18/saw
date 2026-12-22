@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { gridSaid, lensesHaving, NOTHING_PICKED, picksFromLens, picksFromProject, withPick } from "./blendGrid";
+import { costWorded, gridSaid, lensesHaving, NOTHING_PICKED, picksFromLens, picksFromProject, withPick } from "./blendGrid";
 import { BLEND_LIMIT, blendTokens, lensOf, partPicked, PART_KINDS, type PartPicked } from "./lenses";
 
 const parts = (...ids: string[]): PartPicked[] => ids.map((id) => partPicked(id)!);
@@ -23,13 +23,13 @@ describe("the blend grid", () => {
     expect(gridSaid(picksFromLens(metal)).parts.map((each) => each.part)).toEqual(metal.parts);
   });
 
-  it("opens on the project's blend, and empty for a built-in lens or none", () => {
+  it("opens on the project's blend or built-in lens, and empty with none", () => {
     expect(picksFromProject({ name: "x", parts: ["jazz.harmony", "metal.groove"] })).toEqual({ harmony: "jazz", groove: "metal" });
-    expect(picksFromProject("jazz")).toEqual(NOTHING_PICKED);
+    expect(picksFromProject("metal")).toEqual(picksFromLens(lensOf("metal")!));
     expect(picksFromProject(null)).toEqual(NOTHING_PICKED);
   });
 
-  it("replaces a row's pick, and — clears it", () => {
+  it("replaces a row's pick, and choosing — clears it", () => {
     const rock = withPick(jazzMetal, "harmony", "rock");
     expect(rock.harmony).toBe("rock");
     const cleared = withPick(jazzMetal, "bass", null);
@@ -46,6 +46,7 @@ describe("the blend grid", () => {
 
   it("keeps nothing and costs nothing with no row picked", () => {
     expect(gridSaid(NOTHING_PICKED)).toEqual({ parts: [], blend: null, tokens: 0, drop: null, clashes: [] });
+    expect(costWorded(gridSaid(NOTHING_PICKED))).toBe("Pick a part in any row to start a blend.");
   });
 
   it("words the clashes for the user, and they change as rows change", () => {
@@ -62,5 +63,7 @@ describe("the blend grid", () => {
     expect(said.tokens).toBeGreaterThan(BLEND_LIMIT);
     expect(said.blend).toBeNull();
     expect(said.drop && `${said.drop.lens.id}.${said.drop.part.kind}`).toBe("hip-hop.bass");
+    expect(costWorded(said)).toBe(`About ${said.tokens} tokens of ${BLEND_LIMIT}. Too many: drop Hip-hop bass to fit.`);
+    expect(costWorded(gridSaid(jazzMetal))).toBe(`About ${gridSaid(jazzMetal).tokens} tokens of ${BLEND_LIMIT}.`);
   });
 });

@@ -210,7 +210,7 @@ describe("a project's lens", () => {
       expect(userText(provider.requests[0])).toContain(lensBlock(lensOf(jazzMetal)!));
     });
 
-    it("lists in each row only the lenses with that kind, and — clears a row", async () => {
+    it("lists in each row only the lenses with that kind, and choosing — clears a row", async () => {
       const { user } = await renderApp({ ...project, lens: jazzMetal }, []);
 
       await user.click(chat().getByRole("button", { name: `Lens: ${jazzMetal.name}` }));
@@ -257,7 +257,7 @@ describe("a project's lens", () => {
       await user.selectOptions(grid.getByRole("combobox", { name: "Bass" }), "Hip-hop");
       await user.selectOptions(grid.getByRole("combobox", { name: "Melody" }), "Pop");
 
-      expect(grid.getByLabelText("What the blend costs").textContent).toMatch(new RegExp(`tokens of ${BLEND_LIMIT}\\. Too many: drop hip-hop.bass to fit\\.$`));
+      expect(grid.getByLabelText("What the blend costs").textContent).toMatch(new RegExp(`tokens of ${BLEND_LIMIT}\\. Too many: drop Hip-hop bass to fit\\.$`));
       expect((grid.getByRole("button", { name: "Use in this project" }) as HTMLButtonElement).disabled).toBe(true);
     });
 

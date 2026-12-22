@@ -46,10 +46,10 @@ function LensParts({ lens, onStart }: { lens: Lens; onStart(): void }) {
 export function LensList({ picked, onPick, onClose }: LensListProps) {
   const now = lensOf(picked);
   const [picks, setPicks] = useState<BlendPicks | null>(null);
-  const [started, setStarted] = useState(0);
+  const [blendStarts, setBlendStarts] = useState(0);
   const startFrom = (lens: Lens) => {
     setPicks(picksFromLens(lens));
-    setStarted(started + 1);
+    setBlendStarts((starts) => starts + 1);
   };
   return (
     <section aria-label="Lenses" className="chat-messages lenses">
@@ -94,7 +94,12 @@ export function LensList({ picked, onPick, onClose }: LensListProps) {
           Blend…
         </button>
       ) : (
-        <BlendGrid key={started} picks={picks} onPicks={setPicks} onUse={onPick} />
+        <>
+          <button type="button" className="quiet" onClick={() => setPicks(null)}>
+            Close the blend
+          </button>
+          <BlendGrid key={blendStarts} picks={picks} onPicks={setPicks} onUse={onPick} />
+        </>
       )}
     </section>
   );

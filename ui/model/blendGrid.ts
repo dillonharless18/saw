@@ -7,6 +7,7 @@ import {
   clashesBetween,
   LENSES,
   partIdOf,
+  partNamed,
   partPicked,
   partToDrop,
   PART_KINDS,
@@ -25,8 +26,12 @@ export const picksFromLens = (lens: Lens): BlendPicks => Object.fromEntries(lens
 
 const picksFromParts = (picked: readonly PartPicked[]): BlendPicks => Object.fromEntries(picked.map(({ lens, part }) => [part.kind, lens.id]));
 
-export const picksFromProject = (lens: ProjectLens): BlendPicks =>
-  lens === null || typeof lens === "string" ? NOTHING_PICKED : picksFromParts(blendOf(lens.parts.flatMap((id) => partPicked(id) ?? [])).picked);
+export function picksFromProject(lens: ProjectLens): BlendPicks {
+  if (lens === null) return NOTHING_PICKED;
+  if (typeof lens !== "string") return picksFromParts(blendOf(lens.parts.flatMap((id) => partPicked(id) ?? [])).picked);
+  const builtin = LENSES.find(({ id }) => id === lens);
+  return builtin === undefined ? NOTHING_PICKED : picksFromLens(builtin);
+}
 
 export function withPick(picks: BlendPicks, kind: PartKind, lensId: string | null): BlendPicks {
   const { [kind]: _was, ...others } = picks;
@@ -61,4 +66,10 @@ export function gridSaid(picks: BlendPicks): GridSaid {
     drop: over ? partToDrop(parts) : null,
     clashes: clashesBetween(parts).map(clashWorded),
   };
+}
+
+export function costWorded({ parts, tokens, drop }: GridSaid): string {
+  if (parts.length === 0) return "Pick a part in any row to start a blend.";
+  const cost = `About ${tokens.toLocaleString("en-US")} tokens of ${BLEND_LIMIT}.`;
+  return drop === null ? cost : `${cost} Too many: drop ${partNamed(drop)} to fit.`;
 }

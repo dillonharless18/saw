@@ -50,7 +50,7 @@ export function LensList({ picked, onPick, onClose }: LensListProps) {
           </LensChoice>
         ))}
         {now?.id === BLEND_ID && (
-          <LensChoice name={`Blend: ${now.name}`} checked onPick={() => {}}>
+          <LensChoice name={`Blend: ${now.name}`} checked onPick={() => onPick(picked)}>
             <p className="lens-cost">
               {tokensWorded(now)} Leans on: {now.leansOn.join(", ")}.
             </p>

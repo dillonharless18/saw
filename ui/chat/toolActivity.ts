@@ -1,7 +1,7 @@
 import type { ToolOutcome } from "../model/chat";
 import type { ToolCall } from "../model/provider";
 import type { ChatToolName } from "../model/tools";
-import { BLEND_ID, lensNamed, partNamed, partPicked } from "../model/lenses";
+import { BLEND_ID, blendNamed, blendOf, lensNamed, partPicked } from "../model/lenses";
 import { NO_LENS_WORD } from "../model/lensRequest";
 import { everyListedOperation, isOneOf } from "../model/toolRequests";
 import { tracksSaid } from "../model/galant/run";
@@ -24,11 +24,11 @@ interface Step {
 
 type Describe = (input: ToolInput) => Step;
 
-const partsNamed = (parts: unknown): string =>
-  (Array.isArray(parts) ? parts : []).map((id) => {
-    const picked = partPicked(String(id));
-    return picked ? partNamed(picked) : String(id);
-  }).join(", ");
+const partsNamed = (parts: unknown): string => {
+  const ids = (Array.isArray(parts) ? parts : []).map(String);
+  const blended = blendNamed(blendOf(ids.flatMap((id) => partPicked(id) ?? [])).picked);
+  return [blended, ...ids.filter((id) => partPicked(id) === undefined)].filter((each) => each !== "").join(", ");
+};
 
 const verb = (doing: string, done: string, bare: string): Verb => ({ doing, done, bare });
 

@@ -17,7 +17,6 @@ import {
   PART_KINDS,
   type Blended,
   type PartKind,
-  type PartPicked,
 } from "./lenses";
 import type { Checked } from "./toolRequests";
 
@@ -54,7 +53,7 @@ function blendAsked(ids: readonly string[]): Checked<LensAsked> {
   if (ids.length === 0) return { refusal: `A blend needs at least one part, such as jazz.harmony.` };
   const unknown = ids.filter((id) => partPicked(id) === undefined);
   if (unknown.length > 0) return { refusal: unknown.map(notAPart).join(" ") };
-  const { picked, replaced } = blendOf(ids.map((id) => partPicked(id) as PartPicked));
+  const { picked, replaced } = blendOf(ids.flatMap((id) => partPicked(id) ?? []));
   const tokens = blendTokens(picked);
   if (tokens > BLEND_LIMIT) {
     return { refusal: `This blend comes to about ${tokens} tokens, over the ${BLEND_LIMIT} a blend may have: drop ${partIdOf(partToDrop(picked))} and set it again.` };

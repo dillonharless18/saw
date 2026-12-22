@@ -60,7 +60,7 @@ const CHARACTERS_A_TOKEN = 4;
 
 const kindOrder = (kind: PartKind): number => PART_KINDS.findIndex((each) => each.id === kind);
 
-export const kindName = (kind: PartKind): string => PART_KINDS[kindOrder(kind)].name;
+const kindName = (kind: PartKind): string => PART_KINDS[kindOrder(kind)].name;
 
 export const sourcesHeading = (part: LensPart): string => `### ${kindName(part.kind)}`;
 
@@ -70,7 +70,7 @@ const harmony = (checks: HarmonyChecks, leansOn: readonly ChatToolName[], text: 
 
 const inKindOrder = <Item>(items: readonly Item[], kindOf: (item: Item) => PartKind): Item[] => [...items].sort((a, b) => kindOrder(kindOf(a)) - kindOrder(kindOf(b)));
 
-export const twoOfAKind = (kinds: readonly PartKind[]): PartKind | undefined => kinds.find((kind, at) => kinds.indexOf(kind) !== at);
+const twoOfAKind = (kinds: readonly PartKind[]): PartKind | undefined => kinds.find((kind, at) => kinds.indexOf(kind) !== at);
 
 interface CardWriting {
   opening: string;

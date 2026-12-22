@@ -166,7 +166,7 @@ describe("a project's lens", () => {
       expect(told).toContain(`The project's lens is now a blend: ${jazzMetal.name}:\n${lensBlock(lensOf(jazzMetal)!)}`);
       expect(told).toContain("jazz.harmony replaced rock.harmony: a blend has one part of each kind.");
       expect(told).toContain("Jazz bass assumes a swung feel; Metal groove & drums is straight: follow the groove.");
-      expect(chat().getByText(`Set the project's lens to a blend: Jazz bass, Metal groove & drums, Rock harmony, Jazz harmony`)).toBeTruthy();
+      expect(chat().getByText(`Set the project's lens to a blend: Jazz harmony, Metal groove & drums, Jazz bass`)).toBeTruthy();
     });
 
     it("is kept by the project, sent once with the next message and shown, checked, in the Lenses panel", async () => {

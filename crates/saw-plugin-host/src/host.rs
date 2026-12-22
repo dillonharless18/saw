@@ -260,11 +260,15 @@ impl Host {
         self.edited.push(Edited { state, latency_frames, tail_frames });
     }
 
+    fn step_closed_now(&mut self) {
+        self.steps.settled();
+        self.step_closed();
+    }
+
     fn controls_set(&mut self, settings: &[Setting]) -> Result<Edited, Refused> {
         checked(&self.alongside()?.controls(), settings)?;
         self.heard_edits(Instant::now());
-        self.steps.settled();
-        self.step_closed();
+        self.step_closed_now();
         for (turned, &(id, value)) in settings.iter().enumerate() {
             self.alongside()?.turn_control(id, value).map_err(|refused| some_already_turned(refused, turned))?;
         }
@@ -325,8 +329,7 @@ impl Host {
             }
             Request::Settle => {
                 self.alongside()?;
-                self.steps.settled();
-                self.step_closed();
+                self.step_closed_now();
                 Ok(Reply::Settled)
             }
             Request::Controls => Ok(Reply::Controls { controls: settable_only(self.alongside()?.controls()) }),

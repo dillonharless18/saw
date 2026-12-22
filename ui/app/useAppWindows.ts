@@ -5,7 +5,7 @@ import { messageOf } from "../errors";
 import { FIRST_PANE, TEACHING_PANE, type SettingsPane } from "../settings/settingsPanes";
 import type { MenuAt } from "../useKeptOnScreen";
 import type { SetNotice } from "./setNotice";
-import { aDialogIsUp, fileMenuAnswers, type WindowsUp } from "./appWindows";
+import { aDialogIsUp, fileMenuAnswers, sheetOpensFromTheMenu, type WindowsUp } from "./appWindows";
 
 type OthersUp = Omit<WindowsUp, "inSettings" | "customizing" | "savingLayout" | "inAbout">;
 
@@ -66,7 +66,9 @@ export function useAppWindows({ bridge, whole, othersUp, covered, teachingNudge,
       setSettingsRaised((raised) => (raised ?? 0) + 1);
     }
   };
-  openSettings.current = () => raiseSettings(FIRST_PANE);
+  openSettings.current = () => {
+    if (!covered) raiseSettings(FIRST_PANE);
+  };
   const teachOnTheTake = () => {
     if (dialogIsUp) return;
     setSettingsOnTake(true);
@@ -75,11 +77,12 @@ export function useAppWindows({ bridge, whole, othersUp, covered, teachingNudge,
   useEffect(() => {
     if (dialogIsUp) setToolbarMenuAt(null);
   }, [dialogIsUp]);
+  const menuOpensASheet = sheetOpensFromTheMenu(up, covered);
   openCustomizeToolbar.current = () => {
-    if (!dialogIsUp && whole) setCustomizing(true);
+    if (menuOpensASheet && whole) setCustomizing(true);
   };
   openAbout.current = () => {
-    if (!dialogIsUp) setInAbout(true);
+    if (menuOpensASheet) setInAbout(true);
   };
 
   return {

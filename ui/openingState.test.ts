@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { AT_LAUNCH, NOTHING_OPENING, openingAfter, openingScreen, type OpeningEvent, type OpeningState } from "./openingState";
+import { AT_LAUNCH, NOTHING_OPENING, openingAfter, openingScreen, titleShown, type OpeningEvent, type OpeningState, type WindowShows } from "./openingState";
 
 const dembow = { name: "dembow", started: 3, of: 10 };
 const STILL = "Still starting a plugin. If it showed a window of its own, such as an update prompt, it may be waiting for your answer there.";
@@ -53,5 +53,21 @@ describe("what the window shows while a project opens", () => {
   it("ignores words from the core when nothing is opening", () => {
     expect(after(NOTHING_OPENING, { type: "told", opening: dembow })).toBe(NOTHING_OPENING);
     expect(after(NOTHING_OPENING, { type: "aWhile" })).toBe(NOTHING_OPENING);
+  });
+});
+
+describe("the window's title while a project opens", () => {
+  const loading: WindowShows = { kind: "loading", name: "dembow", words: "Opening “dembow”…", progress: null };
+
+  it("names the project opening while the loading screen shows, edited or not", () => {
+    expect(titleShown(loading, "Untitled", true)).toBe("dembow");
+  });
+
+  it("names the project shown, marked if edited, once nothing covers it", () => {
+    expect(titleShown({ kind: "project" }, "groove", true)).toBe("groove — Edited");
+  });
+
+  it("names the project behind under the blank launch cover, which knows no name yet", () => {
+    expect(titleShown({ kind: "blank" }, "Untitled", false)).toBe("Untitled");
   });
 });

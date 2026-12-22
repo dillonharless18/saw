@@ -233,6 +233,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     shownTrack,
     selectedTracks,
     latest,
+    covered,
     actions: { addTrack, newBus: (trackIds) => buses.onNew([...trackIds]), duplicateTrack, deleteTrack, setTrackSetting },
     setWhole,
     setNotice,

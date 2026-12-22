@@ -1,4 +1,4 @@
-import { openingWords } from "./appView";
+import { openingWords, windowTitle } from "./appView";
 import type { ProjectOpening } from "./bridge";
 
 export type OpeningState =
@@ -54,3 +54,5 @@ export function openingScreen(state: OpeningState): WindowShows {
 }
 
 export const coversTheProject = (screen: WindowShows) => screen.kind !== "project";
+
+export const titleShown = (screen: WindowShows, name: string, unsaved: boolean) => (screen.kind === "loading" ? screen.name : windowTitle(name, unsaved));

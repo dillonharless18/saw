@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 
-import { clearedIf, hasUnsavedWork, newProjectBlockedBecause, playsAPlugin, UNTITLED, windowTitle } from "../appView";
+import { clearedIf, hasUnsavedWork, newProjectBlockedBecause, playsAPlugin, UNTITLED } from "../appView";
 import type { AudioPicked, Bridge, NamedProject, OpenedProject, ProjectView } from "../bridge";
 import type { ChatHandle } from "../chat/ChatPanel";
 import { messageOf } from "../errors";
 import type { LeavingTheProjectFor } from "../leaving";
 import { useLeaving } from "../useLeaving";
+import { titleShown } from "../openingState";
 import { useOpeningScreen } from "../useOpeningScreen";
 import { useQuestion } from "../useQuestion";
 import type { SetNotice } from "./setNotice";
@@ -52,12 +53,6 @@ export function useProjectFiles({
   const [savedAs, setSavedAs] = useState<string | null>(null);
   const savedAsNow = useRef(savedAs);
   savedAsNow.current = savedAs;
-  const projectName = savedAs ?? UNTITLED;
-  useEffect(() => {
-    const title = windowTitle(projectName, unsaved);
-    document.title = title;
-    bridge.setWindowTitle(title).catch(() => {});
-  }, [bridge, projectName, unsaved]);
 
   const replaceProject = useCallback((open: () => Promise<ProjectView>) => {
     if (projectWorkUnderWay.current) return;
@@ -98,6 +93,12 @@ export function useProjectFiles({
   );
 
   const { screen: openingScreen, began, ended } = useOpeningScreen(bridge);
+  const projectName = savedAs ?? UNTITLED;
+  const title = titleShown(openingScreen, projectName, unsaved);
+  useEffect(() => {
+    document.title = title;
+    bridge.setWindowTitle(title).catch(() => {});
+  }, [bridge, title]);
   const showOpened = useCallback(
     (open: () => Promise<OpenedProject | null>) =>
       withFile(async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { aDialogIsUp, aSheetIsUp, fileMenuAnswers, type WindowsUp } from "./appWindows";
+import { aDialogIsUp, aSheetIsUp, fileMenuAnswers, sheetOpensFromTheMenu, type WindowsUp } from "./appWindows";
 
 const NONE_UP: WindowsUp = {
   creating: false,
@@ -42,5 +42,19 @@ describe("which windows are up over the project", () => {
 
   it.each(["askingToSaveFirst", "askingToIncludeSilent"] as const)("lets the File menu answer while %s", (window) => {
     expect(fileMenuAnswers(withUp(window))).toBe(true);
+  });
+});
+
+describe("whether a menu item may open a sheet", () => {
+  it("opens one over the project when nothing is up", () => {
+    expect(sheetOpensFromTheMenu(NONE_UP, false)).toBe(true);
+  });
+
+  it("opens none under the loading screen", () => {
+    expect(sheetOpensFromTheMenu(NONE_UP, true)).toBe(false);
+  });
+
+  it.each(each)("opens none while %s", (window) => {
+    expect(sheetOpensFromTheMenu(withUp(window), false)).toBe(false);
   });
 });

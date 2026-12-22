@@ -23,17 +23,20 @@ export interface TrackMenusShell {
   readonly shownTrack: TrackId | null;
   readonly selectedTracks: readonly TrackId[];
   readonly latest: LatestRef;
+  readonly covered: boolean;
   readonly actions: TrackMenuActions;
   readonly setWhole: (sent: ProjectView) => void;
   readonly setNotice: SetNotice;
 }
 
-export function useTrackMenus({ bridge, whole, shownTrack, selectedTracks, latest, actions, setWhole, setNotice }: TrackMenusShell) {
+export function useTrackMenus({ bridge, whole, shownTrack, selectedTracks, latest, covered, actions, setWhole, setNotice }: TrackMenusShell) {
   const trackMenu = JSON.stringify(trackMenuLook({ whole, shownTrack, selectedTracks }));
   useEffect(() => {
     const look = JSON.parse(trackMenu) as TrackMenuLook;
     bridge.showTrackMenu(look).catch((why: unknown) => console.error(`The Track menu could not be updated: ${messageOf(why)}`));
   }, [bridge, trackMenu]);
+  const coveredNow = useRef(covered);
+  coveredNow.current = covered;
   const doTrackMenuAction = useRef(async (_: TrackMenuAction | null) => {});
   const { addTrack, newBus, duplicateTrack, deleteTrack, setTrackSetting } = actions;
   doTrackMenuAction.current = async (action) => {
@@ -47,7 +50,8 @@ export function useTrackMenus({ bridge, whole, shownTrack, selectedTracks, lates
     () =>
       bridge.onTrackMenuChosen((choice) => {
         const tickedAsTheTrackHasIt = () => bridge.showTrackMenu(trackMenuLook(latest.current));
-        const done = doTrackMenuAction.current(trackMenuAction(choice, latest.current));
+        const action = coveredNow.current ? null : trackMenuAction(choice, latest.current);
+        const done = doTrackMenuAction.current(action);
         if (ticksAsTheTrackHasIt(choice))
           void done.then(tickedAsTheTrackHasIt).catch((why: unknown) => console.error(`The Track menu could not be ticked: ${messageOf(why)}`));
       }),
@@ -64,7 +68,7 @@ export function useTrackMenus({ bridge, whole, shownTrack, selectedTracks, lates
       bridge.onTrackHeadChosen((part) => {
         const now = headsAsked.current ?? latest.current.whole?.trackHeads;
         const tickAsShown = () => bridge.tickTrackHeads(latest.current.whole?.trackHeads ?? TRACK_HEADS_ALL_SHOWN);
-        if (!now) return void tickAsShown();
+        if (!now || coveredNow.current) return void tickAsShown();
         const asked = flippedPart(now, part);
         headsAsked.current = asked;
         void bridge

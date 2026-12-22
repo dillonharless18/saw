@@ -16,3 +16,5 @@ export const fileMenuAnswers = (up: WindowsUp) => !(up.askingToLeave || up.askin
 
 export const aDialogIsUp = (up: WindowsUp) =>
   up.creating || aSheetIsUp(up) || up.askingToLeave || up.askingToDiscard || up.askingToSaveFirst || up.askingToIncludeSilent;
+
+export const sheetOpensFromTheMenu = (up: WindowsUp, covered: boolean) => !covered && !aDialogIsUp(up);

@@ -3,8 +3,10 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
-import type { NamedProject } from "./bridge";
-import { createFakeBridge } from "./testing/fakeBridge";
+import type { NamedProject, ProjectView } from "./bridge";
+import { createFakeBridge, track } from "./testing/fakeBridge";
+
+type Bridge = ReturnType<typeof createFakeBridge>;
 import { renderLoaded } from "./testing/renderLoaded";
 import { click, onLow, project } from "./testing/rollFixture";
 import { createScriptedProvider, says } from "./testing/scriptedProvider";
@@ -26,8 +28,8 @@ const loadingWords = () => cover()?.querySelector("[role=status]")?.textContent 
 const behindTheCover = () => document.querySelector("main")?.hasAttribute("inert");
 const pluginsBar = () => screen.queryByRole("progressbar", { name: "Plugins started" });
 
-async function openingDembow() {
-  const bridge = createFakeBridge(project);
+async function openingDembow(leaving: ProjectView = project) {
+  const bridge = createFakeBridge(leaving);
   bridge.pickedInOpenPanel = dembow;
   bridge.holdOpen = true;
   await renderLoaded(<App bridge={bridge} createProvider={() => createScriptedProvider()} />);
@@ -190,6 +192,71 @@ describe("opening a project whose plugins take a while", () => {
 
     expect(cover()).toBeNull();
     expect(behindTheCover()).toBe(false);
+  });
+});
+
+describe("the native menus under the loading screen", () => {
+  const twoTracks: ProjectView = { ...project, tracks: [track(1, "Synth"), track(2, "Bass", { sound: "bass" })] };
+  async function underTheLoadingScreen() {
+    const opening = await openingDembow(twoTracks);
+    act(() => opening.bridge.tellOpening({ name: "dembow", started: 3, of: 10 }));
+    return opening;
+  }
+  const dialogNamed = (name: string) => screen.queryByRole("dialog", { name });
+
+  it.each([
+    ["SAW ▸ Settings…", "Settings", (bridge: Bridge) => bridge.chooseSettingsFromMenu()],
+    ["SAW ▸ About SAW", "About SAW", (bridge: Bridge) => bridge.chooseAboutFromMenu()],
+    ["View ▸ Customize Toolbar…", "Customize Toolbar", (bridge: Bridge) => bridge.chooseCustomizeToolbarFromMenu()],
+  ])("opens no sheet from %s, not even once the project opens", async (_item, sheet, choose) => {
+    const { bridge } = await underTheLoadingScreen();
+
+    act(() => choose(bridge));
+    await act(async () => bridge.finishOpen());
+
+    await waitFor(() => expect(cover()).toBeNull());
+    expect(dialogNamed(sheet)).toBeNull();
+  });
+
+  it("adds, copies and deletes no track from the Track menu", async () => {
+    const { bridge } = await underTheLoadingScreen();
+    const commandsBefore = bridge.commands.length;
+
+    await act(async () => bridge.chooseFromTheTrackMenu({ type: "newTrack", sound: "synth" }));
+    await act(async () => bridge.chooseFromTheTrackMenu({ type: "newBus" }));
+    await act(async () => bridge.chooseFromTheTrackMenu({ type: "duplicate" }));
+    await act(async () => bridge.chooseFromTheTrackMenu({ type: "delete" }));
+
+    expect(bridge.addTrackCalls).toBe(0);
+    expect(bridge.duplicateCalls).toEqual([]);
+    expect(bridge.commands.slice(commandsBefore)).toEqual([]);
+  });
+
+  it("flips no track switch from the Track menu, and sends its tick back as the track has it", async () => {
+    const { bridge } = await underTheLoadingScreen();
+    const looksBefore = bridge.trackMenuLooks.length;
+
+    await act(async () => bridge.chooseFromTheTrackMenu({ type: "shownOnOthers" }));
+
+    expect(bridge.trackSettingCalls).toEqual([]);
+    await waitFor(() => expect(bridge.trackMenuLooks.length).toBeGreaterThan(looksBefore));
+  });
+
+  it("changes no track heads from View ▸ Track Heads, and sends the tick back as the project has it", async () => {
+    const { bridge } = await underTheLoadingScreen();
+    const tickedBefore = bridge.ticked.length;
+
+    await act(async () => bridge.chooseTrackHeadFromMenu("pan"));
+
+    expect(bridge.settingTrackHeadsCalls).toEqual([]);
+    await waitFor(() => expect(bridge.ticked.slice(tickedBefore)).toEqual([project.trackHeads]));
+  });
+
+  it("names the window after the project opening, not the one it covers", async () => {
+    const { bridge } = await underTheLoadingScreen();
+
+    await waitFor(() => expect(bridge.titles.at(-1)).toBe("dembow"));
+    expect(document.title).toBe("dembow");
   });
 });
 

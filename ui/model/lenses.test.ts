@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import { isChatToolName } from "../chat/toolActivity";
 import earlierCards from "./fixtures/lensCardsBefore47.json";
-import { LENS_SET_ASIDE, LENSES, NO_LENS, PART_KINDS, harmonyOf, lensBlock, lensNamed, lensOf, lensToSend, lensTokens, partTokens, sourcesHeading } from "./lenses";
+import { BLEND_LIMIT, LENS_SET_ASIDE, LENSES, NO_LENS, PART_KINDS, blendLens, blendNamed, blendOf, blendTokens, clashesOf, harmonyOf, lensBlock, lensNamed, lensOf, lensToSend, lensTokens, partIdOf, partPicked, partToDrop, partTokens, sourcesHeading, type PartPicked } from "./lenses";
 import type { ModelMessage } from "./provider";
 
 const LIVING_PEOPLE_THE_FEATURE_DRAWS_ON = ["Pattison", "Katz", "Senior", "Gjerdingen"];
@@ -68,7 +68,7 @@ describe("lenses", () => {
       expect(lens.leansOn).toEqual([...new Set(lens.parts.flatMap((part) => part.leansOn))]);
     });
 
-    const NAMED_THEIR_STYLE: Readonly<Record<string, readonly (readonly [string, string])[]>> = {
+    const MADE_TO_READ_ON_THEIR_OWN: Readonly<Record<string, readonly (readonly [string, string])[]>> = {
       "hip-hop": [
         ["Its records loop a sample", "Boom bap records loop a sample"],
         ["The 808 is kick and bass", "In trap, the 808 is kick and bass"],
@@ -81,23 +81,28 @@ describe("lenses", () => {
         ["Brass and saxes fill out the band.", "In salsa, brass and saxes fill out the band."],
         ["The clave is often only implied", "In salsa, the clave is often only implied"],
       ],
+      rock: [["Riffs and power chords drive it:", "Riffs and power chords drive rock:"]],
+      metal: [
+        ["Riffs carry it,", "Riffs carry metal,"],
+        ["short notes on the pedal,", "short notes on a low pedal,"],
+      ],
     };
 
-    const namingTheirStyle = (id: string, sentence: string): string =>
-      (NAMED_THEIR_STYLE[id] ?? []).reduce((named, [was, now]) => (named.startsWith(was) ? now + named.slice(was.length) : named), sentence);
+    const readingOnItsOwn = (id: string, sentence: string): string =>
+      (MADE_TO_READ_ON_THEIR_OWN[id] ?? []).reduce((reworded, [was, now]) => reworded.replace(was, now), sentence);
 
-    it.each(Object.entries(earlierCards).map(([id, card]) => ({ id, card })))("$id keeps every sentence of its earlier single card in exactly one part, naming its style where part order lost it, and adds none", ({ id, card }) => {
+    it.each(Object.entries(earlierCards).map(([id, card]) => ({ id, card })))("$id keeps every sentence of its earlier single card in exactly one part, naming what it points to where a part alone would lose it, and adds none", ({ id, card }) => {
       const lens = lensOf(id)!;
-      const kept = sentencesOf(card).map((sentence) => namingTheirStyle(id, sentence));
+      const kept = sentencesOf(card).map((sentence) => readingOnItsOwn(id, sentence));
       const homes = (sentence: string) => lens.parts.filter((part) => sentencesOf(part.text).includes(sentence)).length;
       for (const sentence of kept) expect(homes(sentence), sentence).toBe(1);
       expect(sentencesOf(lens.card).sort()).toEqual([...kept].sort());
     });
 
-    it("each named change starts exactly one sentence of the earlier card", () => {
-      for (const [id, changes] of Object.entries(NAMED_THEIR_STYLE)) {
+    it("each change is in exactly one sentence of the earlier card", () => {
+      for (const [id, changes] of Object.entries(MADE_TO_READ_ON_THEIR_OWN)) {
         const earlier = sentencesOf(earlierCards[id as keyof typeof earlierCards]);
-        for (const [was] of changes) expect(earlier.filter((sentence) => sentence.startsWith(was)), `${id}: ${was}`).toHaveLength(1);
+        for (const [was] of changes) expect(earlier.filter((sentence) => sentence.includes(was)), `${id}: ${was}`).toHaveLength(1);
       }
     });
 
@@ -196,6 +201,110 @@ describe("lenses", () => {
     it("say once that there is no lens now, when one was taken away", () => {
       expect(lensToSend([asked(lensBlock(jazz))], NO_LENS)).toBe(LENS_SET_ASIDE);
       expect(lensToSend([asked(lensBlock(jazz)), told(LENS_SET_ASIDE)], NO_LENS)).toBe("");
+    });
+  });
+});
+
+describe("a blend", () => {
+  const picked = (...ids: string[]): PartPicked[] => ids.map((id) => partPicked(id)!);
+  const blendOfIds = (...ids: string[]) => {
+    const { picked: parts } = blendOf(picked(...ids));
+    return blendLens(blendNamed(parts), parts);
+  };
+
+  it("finds a part by <lens>.<kind>, and nothing for a lens or a kind it doesn't have", () => {
+    expect(partIdOf(partPicked("jazz.harmony")!)).toBe("jazz.harmony");
+    expect(partPicked("metal.groove")?.part.text).toContain("blast beat");
+    for (const unknown of ["metal.bass", "polka.harmony", "jazz", "jazz.harmony.more", ""]) expect(partPicked(unknown), unknown).toBeUndefined();
+  });
+
+  it("holds one part of each kind, a later part of a kind replacing the earlier, in kind order", () => {
+    const { picked: parts, replaced } = blendOf(picked("hip-hop.bass", "jazz.harmony", "metal.groove", "rock.harmony"));
+
+    expect(parts.map(partIdOf)).toEqual(["rock.harmony", "metal.groove", "hip-hop.bass"]);
+    expect(replaced.map(([was, by]) => [partIdOf(was), partIdOf(by)])).toEqual([["jazz.harmony", "rock.harmony"]]);
+  });
+
+  it("cannot be made of two parts of one kind: the lens refuses them", () => {
+    expect(() => blendLens("Two harmonies", picked("jazz.harmony", "rock.harmony"))).toThrow("two Harmony parts");
+  });
+
+  it("is named by its parts, and sends a block that heads each part with its kind and lens and ends with the clash line", () => {
+    const blend = blendOfIds("hip-hop.bass", "jazz.harmony", "metal.groove");
+    const block = lensBlock(blend);
+
+    expect(blend.name).toBe("Jazz harmony, Metal groove & drums, Hip-hop bass");
+    expect(block.startsWith('<lens name="Jazz harmony, Metal groove & drums, Hip-hop bass">\nThis project\'s lens is a blend of the parts below')).toBe(true);
+    expect(block).toContain(`\nHarmony, from Jazz: ${partPicked("jazz.harmony")!.part.text}\nGroove & drums, from Metal: `);
+    expect(block).toContain(`\nBass, from Hip-hop: ${partPicked("hip-hop.bass")!.part.text}\n`);
+    expect(block).toContain("Where these parts disagree on feel or tempo, follow Groove & drums; on anything else, choose, and tell the user what you chose.");
+    expect(block).toContain("What the user asks for wins over the lens");
+    expect(blend.leansOn).toEqual(["voice_chords", "suggest_substitutions", "rewrite_chords", "write_notes", "transform_notes", "change_track"]);
+  });
+
+  it("with no groove says Claude settles any disagreement", () => {
+    expect(lensBlock(blendOfIds("jazz.harmony", "pop.words"))).toContain("\nWhere these parts disagree, choose, and tell the user what you chose.\n");
+  });
+
+  it("takes its voice-leading rules from its Harmony part, and none without one", () => {
+    expect(harmonyOf(blendOfIds("rock.harmony", "jazz.bass"))?.voiceLeading).toEqual(harmonyOf(lensOf("rock")!)?.voiceLeading);
+    expect(harmonyOf(blendOfIds("metal.groove", "jazz.bass"))).toBeUndefined();
+  });
+
+  it("is sent once, and again when its parts change", () => {
+    const first = blendOfIds("jazz.harmony", "metal.groove");
+    const second = blendOfIds("jazz.harmony", "rock.groove");
+    const asked = (text: string): ModelMessage => ({ role: "user", text });
+
+    expect(lensToSend([asked(lensBlock(first))], first)).toBe("");
+    expect(lensToSend([asked(lensBlock(first))], second)).toBe(lensBlock(second));
+  });
+
+  it("is what the project keeps, found again from its name and part ids, dropping a part SAW no longer has", () => {
+    const kept = lensOf({ name: "Jazz harmony, Metal groove & drums", parts: ["jazz.harmony", "metal.groove", "jazz.sitar"] })!;
+
+    expect(kept.name).toBe("Jazz harmony, Metal groove & drums");
+    expect(kept.parts.map((each) => each.kind)).toEqual(["harmony", "groove"]);
+    expect(lensOf({ name: "Gone", parts: ["polka.harmony"] })).toBe(NO_LENS);
+  });
+
+  describe("clashes", () => {
+    it("flag a feel the groove doesn't play: Metal groove & drums with Jazz bass", () => {
+      expect(clashesOf(picked("metal.groove", "jazz.bass"))).toEqual(["Jazz bass assumes a swung feel; Metal groove & drums is straight: follow the groove."]);
+    });
+
+    it("flag a tempo outside the groove's: Metal groove & drums with Hip-hop harmony (boom bap)", () => {
+      expect(clashesOf(picked("hip-hop.harmony", "metal.groove"))).toEqual(["Hip-hop harmony assumes 85–95 bpm; Metal groove & drums runs at 160 bpm or more: follow the groove."]);
+    });
+
+    it("flag nothing where tempos meet, feels agree, a part assumes nothing, or there is no groove", () => {
+      expect(clashesOf(picked("metal.groove", "hip-hop.bass"))).toEqual([]);
+      expect(clashesOf(picked("jazz.groove", "jazz.bass"))).toEqual([]);
+      expect(clashesOf(picked("metal.groove", "jazz.harmony", "pop.words"))).toEqual([]);
+      expect(clashesOf(picked("hip-hop.harmony", "jazz.bass"))).toEqual([]);
+    });
+  });
+
+  describe("cost", () => {
+    const overByAPart = picked("rnb-gospel.harmony", "latin.groove", "hip-hop.bass", "pop.melody");
+    const overByMore = picked("rnb-gospel.harmony", "pop.melody", "latin.groove", "hip-hop.bass", "pop.form", "metal.sound", "pop.words");
+
+    it("is counted on the whole block, as for a lens", () => {
+      expect(blendTokens(overByAPart)).toBe(lensTokens(blendLens(blendNamed(overByAPart), overByAPart)));
+    });
+
+    it("can pass what a blend may have; dropping the smallest part that is enough brings it back within", () => {
+      expect(blendTokens(overByAPart)).toBeGreaterThan(BLEND_LIMIT);
+
+      const dropped = partToDrop(overByAPart);
+      const left = overByAPart.filter((each) => each !== dropped);
+
+      expect(blendTokens(left)).toBeLessThanOrEqual(BLEND_LIMIT);
+      expect(partIdOf(dropped)).toBe("hip-hop.bass");
+    });
+
+    it("names the largest part to drop when no one part is enough", () => {
+      expect(partIdOf(partToDrop(overByMore))).toBe("latin.groove");
     });
   });
 });

@@ -19,7 +19,7 @@ use crate::layout::{Arrangement, Layout, PaneWidths, TrackHeads};
 use crate::mix::set_reporting_change;
 use crate::toolbar::ToolbarItem;
 use crate::beatboxed::relanding;
-use crate::{BeatboxedPass, Bus, BusId, LandedBeatbox, LensAccepted, LensId, ToneAccepted, MOST_STRESS_OVERRIDES, Output, StressOverride, Strip, SyllableSplit, MOST_SPLIT_WORDS, StripKey, StripSetting, TaughtSounds};
+use crate::{BeatboxedPass, Bus, BusId, LandedBeatbox, LensAccepted, ProjectLens, ToneAccepted, MOST_STRESS_OVERRIDES, Output, StressOverride, Strip, SyllableSplit, MOST_SPLIT_WORDS, StripKey, StripSetting, TaughtSounds};
 use crate::recorded::{PassCommands, PassJoined, pass_commands, placed_as_played, snapped};
 use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
@@ -1934,7 +1934,7 @@ impl Session {
         self.set_outside_undo(|project| project.set_record_snap(on))
     }
 
-    pub fn set_lens(&mut self, lens: Option<LensId>) -> bool {
+    pub fn set_lens(&mut self, lens: Option<ProjectLens>) -> bool {
         self.set_outside_undo(|project| project.set_lens(lens))
     }
 
@@ -3656,7 +3656,7 @@ fn tone_commands(accepted: ToneAccepted) -> Vec<Command> {
     let key = accepted.key.map(|key| Command::SetKey { key: Some(key) });
     let lens = match accepted.lens {
         LensAccepted::Unchanged => None,
-        LensAccepted::Set(lens) => Some(Command::SetLens { lens }),
+        LensAccepted::Set(lens) => Some(Command::SetLens { lens: lens.map(ProjectLens::from) }),
     };
     [tempo, key, Some(Command::SetTone { tone: Some(accepted.tone) }), lens].into_iter().flatten().collect()
 }

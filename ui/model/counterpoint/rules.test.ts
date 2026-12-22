@@ -11,6 +11,8 @@ describe("which voice-leading rules apply", () => {
     expect(rulesFor(LENS_DEFAULT, "classical").ruleSet.id).toBe("common_practice");
     expect(rulesFor(LENS_DEFAULT, "pop").ruleSet.id).toBe("loose");
     expect(rulesFor(LENS_DEFAULT, null)).toMatchObject({ ruleSet: { id: "common_practice" }, lensName: null, setAside: [] });
+    expect(rulesFor(LENS_DEFAULT, { name: "Rock harmony, Jazz bass", parts: ["rock.harmony", "jazz.bass"] })).toEqual({ ...rulesFor(LENS_DEFAULT, "rock"), lensName: "Rock harmony, Jazz bass" });
+    expect(rulesFor(LENS_DEFAULT, { name: "Metal groove & drums", parts: ["metal.groove"] })).toEqual({ ...rulesFor(LENS_DEFAULT, null), lensName: "Metal groove & drums" });
     expect(rulesFor(LENS_DEFAULT, "no such lens").lensName).toBeNull();
   });
 

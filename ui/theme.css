@@ -4062,6 +4062,7 @@ button.chat-picture {
   margin: 0;
   font-size: 12px;
   line-height: 1.45;
+  white-space: pre-line;
 }
 
 .stress-mark {

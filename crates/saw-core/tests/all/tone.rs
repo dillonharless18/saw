@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::{new_session, saved_json};
-use saw_core::{DrumShares, DrumsAtEachTempo, Fold, Grid, Key, LensAccepted, LensId, OCTAVE_BANDS, Project, SettingsError, Tone, ToneAccepted, ToneExample, ToneKey, ToneReading, ToneSwing};
+use saw_core::{DrumShares, DrumsAtEachTempo, Fold, Grid, Key, LensAccepted, LensId, OCTAVE_BANDS, Project, ProjectLens, SettingsError, Tone, ToneAccepted, ToneExample, ToneKey, ToneReading, ToneSwing};
 use serde_json::json;
 
 const STEPS: usize = 16;
@@ -198,12 +198,12 @@ fn accepting_sets_tempo_key_tone_and_lens_in_one_step_that_undo_takes_back_toget
 
     assert_eq!(s.project().tempo_bpm(), 92.0);
     assert_eq!(s.project().key(), Some(Key::new(9, "minor").unwrap()));
-    assert_eq!(s.project().lens(), Some(&jazz));
+    assert_eq!(s.project().lens(), Some(&ProjectLens::from(jazz.clone())));
     assert_eq!(s.project().tone(), Some(&a_tone()));
     s.undo().unwrap();
     assert_eq!(s.project(), &before);
     s.redo().unwrap();
-    assert_eq!(s.project().lens(), Some(&jazz));
+    assert_eq!(s.project().lens(), Some(&ProjectLens::from(jazz.clone())));
 }
 
 #[test]
@@ -223,11 +223,11 @@ fn a_lens_picked_by_hand_after_the_tone_stays_outside_undo() {
     let mut s = new_session();
     s.accept_tone(ToneAccepted { tempo_bpm: None, key: None, lens: LensAccepted::Unchanged, tone: a_tone() }).unwrap();
 
-    s.set_lens(Some(LensId::new("jazz").unwrap()));
+    s.set_lens(Some(LensId::new("jazz").unwrap().into()));
     s.undo().unwrap();
 
     assert_eq!(s.project().tone(), None);
-    assert_eq!(s.project().lens(), Some(&LensId::new("jazz").unwrap()));
+    assert_eq!(s.project().lens(), Some(&LensId::new("jazz").unwrap().into()));
 }
 
 #[test]

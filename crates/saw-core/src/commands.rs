@@ -3,7 +3,7 @@ use std::fmt;
 use std::ops::Range;
 
 use crate::{
-    AudioOnto, Bus, BusId, Clip, ClipAt, ClipId, ClipPlacement, Cycling, Key, LensId, Lyric, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Output, Part, PluginRef, Project, Sound, TimeSignature, Tone, Track, TrackColour, TrackId, TrackKind,
+    AudioOnto, Bus, BusId, Clip, ClipAt, ClipId, ClipPlacement, Cycling, Key, ProjectLens, Lyric, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Output, Part, PluginRef, Project, Sound, TimeSignature, Tone, Track, TrackColour, TrackId, TrackKind,
     SplitParts, SoundSettings, StripKey, any_overlap, clip_name, clip_spans, in_order, places_of, track_name,
 };
 use crate::buses::bad_bus_name_words;
@@ -174,7 +174,7 @@ pub enum Command {
         tone: Option<Tone>,
     },
     SetLens {
-        lens: Option<LensId>,
+        lens: Option<ProjectLens>,
     },
     SetLoop {
         start_tick: u64,

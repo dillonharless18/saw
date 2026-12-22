@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::ops::Range;
 
-use saw_core::{Arrangement, Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, Lyric, MissingAudio, Note, NoteId, NoteRef, Output, PADS, Pad, PaneWidths, Part, PickedRow, Project, Proposal, REST_VOLUME, RecordInput, SOUNDS, Session, Sound, StripKey, TimeSignature, TimelineNote, ToolbarItem, Track, TrackColour, TrackHeads, TrackId, TrackSetting, Variation, Which, WhySetAside};
+use saw_core::{Arrangement, Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, Lyric, MissingAudio, Note, NoteId, NoteRef, Output, PADS, Pad, PaneWidths, Part, PickedRow, Project, ProjectLens, Proposal, REST_VOLUME, RecordInput, SOUNDS, Session, Sound, StripKey, TimeSignature, TimelineNote, ToolbarItem, Track, TrackColour, TrackHeads, TrackId, TrackSetting, Variation, Which, WhySetAside};
 use serde::{Deserialize, Serialize};
 
 use crate::built_in_effects::as_added;
@@ -38,7 +38,7 @@ pub(crate) struct ProjectView {
     pub(crate) metronome_on: bool,
     pub(crate) count_in_on: bool,
     pub(crate) record_snap: bool,
-    pub(crate) lens: Option<String>,
+    pub(crate) lens: Option<ProjectLens>,
     pub(crate) tone: Option<KeptTone>,
     pub(crate) stress_overrides: BTreeMap<String, BTreeMap<String, String>>,
     pub(crate) syllable_splits: BTreeMap<String, BTreeMap<String, String>>,
@@ -675,7 +675,7 @@ impl ProjectView {
             metronome_on: project.metronome().is_on(),
             count_in_on: project.count_in().is_on(),
             record_snap: project.record_snap(),
-            lens: project.lens().map(|lens| lens.as_str().to_string()),
+            lens: project.lens().cloned(),
             tone: KeptTone::of(project),
             stress_overrides: project.stress_overrides().clone(),
             syllable_splits: project.syllable_splits().clone(),

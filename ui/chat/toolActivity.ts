@@ -1,7 +1,8 @@
 import type { ToolOutcome } from "../model/chat";
 import type { ToolCall } from "../model/provider";
-import { NO_LENS_WORD, type ChatToolName } from "../model/tools";
-import { lensNamed } from "../model/lenses";
+import type { ChatToolName } from "../model/tools";
+import { BLEND_ID, lensNamed, partNamed, partPicked } from "../model/lenses";
+import { NO_LENS_WORD } from "../model/lensRequest";
 import { everyListedOperation, isOneOf } from "../model/toolRequests";
 import { tracksSaid } from "../model/galant/run";
 import { schemaOf } from "../model/galant/schemata";
@@ -22,6 +23,12 @@ interface Step {
 }
 
 type Describe = (input: ToolInput) => Step;
+
+const partsNamed = (parts: unknown): string =>
+  (Array.isArray(parts) ? parts : []).map((id) => {
+    const picked = partPicked(String(id));
+    return picked ? partNamed(picked) : String(id);
+  }).join(", ");
 
 const verb = (doing: string, done: string, bare: string): Verb => ({ doing, done, bare });
 
@@ -230,7 +237,10 @@ const ACTIVITY: Record<ChatToolName, Describe> = {
     if (input.operation === "swing_on" || input.operation === "swing_off") return step(SETTING, `the tone's swing switch ${input.operation === "swing_on" ? "on" : "off"}`);
     return input.operation === "again" ? step(SHOWING, "the tone the project keeps") : step(MEASURING, "the example songs you pick for The tone");
   },
-  set_lens: (input) => (input.lens === NO_LENS_WORD ? step(REMOVING, "the project's lens") : step(SETTING, `the project's lens to ${lensNamed(String(input.lens))}`)),
+  set_lens: (input) => {
+    if (input.lens === NO_LENS_WORD) return step(REMOVING, "the project's lens");
+    return step(SETTING, `the project's lens to ${input.lens === BLEND_ID ? `a blend: ${partsNamed(input.parts)}` : lensNamed(String(input.lens))}`);
+  },
 };
 
 const SHOWN_IN_THE_CHAT_ITSELF: ReadonlySet<string> = new Set<ChatToolName>(["update_checklist"]);

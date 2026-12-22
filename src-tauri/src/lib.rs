@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use saw_core::{BusId, Command, CommandError, Grid, HandStep, LensId, StressOverride, SyllableSplit, LiveSetting, CountInSwitch, Metronome, NoteRef, Pad, Project, RecordInput, SCALES, Session, Sound, StripSetting, TrackKind, TimeSignature, Track, TrackId, TrackSetting};
+use saw_core::{BusId, Command, CommandError, Grid, HandStep, ProjectLens, StressOverride, SyllableSplit, LiveSetting, CountInSwitch, Metronome, NoteRef, Pad, Project, RecordInput, SCALES, Session, Sound, StripSetting, TrackKind, TimeSignature, Track, TrackId, TrackSetting};
 use saw_engine::output::{OutputInfo, start_default_output};
 use saw_engine::{AudioPool, DefaultMic, EngineHandle, Keyboards, KeysShowing, Sent, Sequence, audio_regions};
 use security_framework::passwords::{get_generic_password, set_generic_password};
@@ -604,12 +604,11 @@ fn record_snap_set(state: &AppState, on: bool) -> Result<ProjectView, String> {
 }
 
 #[tauri::command]
-fn set_lens(state: tauri::State<'_, AppState>, lens: Option<String>) -> Result<ProjectView, String> {
-    lens_set(&state, lens.as_deref())
+fn set_lens(state: tauri::State<'_, AppState>, lens: Option<ProjectLens>) -> Result<ProjectView, String> {
+    lens_set(&state, lens)
 }
 
-fn lens_set(state: &AppState, lens: Option<&str>) -> Result<ProjectView, String> {
-    let lens = lens.map(LensId::new).transpose()?;
+fn lens_set(state: &AppState, lens: Option<ProjectLens>) -> Result<ProjectView, String> {
     let mut session = session_taken_now(&state.session)?;
     session.set_lens(lens);
     Ok(ProjectView::of(&session))

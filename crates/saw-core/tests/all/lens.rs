@@ -1,11 +1,19 @@
 use crate::common;
 
 use common::{new_session, saved_json};
-use saw_core::{LensId, Project};
+use saw_core::{LensBlend, LensId, Project, ProjectLens};
 use serde_json::json;
 
-fn jazz() -> LensId {
-    LensId::new("jazz").unwrap()
+fn jazz() -> ProjectLens {
+    ProjectLens::from(LensId::new("jazz").unwrap())
+}
+
+fn parts(ids: &[&str]) -> Vec<String> {
+    ids.iter().map(|id| id.to_string()).collect()
+}
+
+fn jazz_metal() -> ProjectLens {
+    ProjectLens::Blend(LensBlend::new("Jazz harmony, Metal groove & drums", parts(&["jazz.harmony", "metal.groove"])).unwrap())
 }
 
 #[test]
@@ -81,5 +89,71 @@ fn a_lens_id_is_a_short_word_of_lowercase_letters_and_dashes() {
     assert_eq!(LensId::new("jazz").unwrap().as_str(), "jazz");
     for refused in ["", "Jazz", "jazz!", "-jazz", "a b", &"x".repeat(41)] {
         assert!(LensId::new(refused).is_err(), "{refused:?}");
+    }
+}
+
+#[test]
+fn a_blend_is_kept_saved_with_its_name_and_parts_and_comes_back() {
+    let mut s = new_session();
+    s.set_lens(Some(jazz_metal()));
+
+    let back = Project::from_file_text(&s.project().to_file_text()).unwrap();
+
+    assert_eq!(saved_json(s.project())["lens"], json!({ "name": "Jazz harmony, Metal groove & drums", "parts": ["jazz.harmony", "metal.groove"] }));
+    assert_eq!(back.lens(), Some(&jazz_metal()));
+    assert_eq!(&back, s.project());
+}
+
+#[test]
+fn picking_a_blend_after_a_lens_replaces_it_outside_undo() {
+    let mut s = new_session();
+    s.set_lens(Some(jazz()));
+
+    assert!(s.set_lens(Some(jazz_metal())));
+
+    assert_eq!(s.project().lens(), Some(&jazz_metal()));
+    assert_eq!(s.undo().unwrap(), None, "no step to undo");
+}
+
+#[test]
+fn a_blend_holds_one_to_seven_parts_named_lens_dot_kind_and_no_two_of_a_kind() {
+    assert!(LensBlend::new("All", parts(&["jazz.harmony", "pop.melody", "metal.groove", "jazz.bass", "pop.form", "metal.sound", "pop.words"])).is_ok());
+    for refused in [
+        parts(&[]),
+        parts(&["jazz.harmony", "rock.harmony"]),
+        parts(&["jazz"]),
+        parts(&["Jazz.harmony"]),
+        parts(&["jazz.Harmony"]),
+        parts(&["jazz."]),
+        parts(&["jazz.harmony.more"]),
+        parts(&["a.harmony", "a.melody", "a.groove", "a.bass", "a.form", "a.sound", "a.words", "a.eighth"]),
+    ] {
+        assert!(LensBlend::new("A blend", refused.clone()).is_err(), "{refused:?}");
+    }
+    assert!(LensBlend::new(" ", parts(&["jazz.harmony"])).is_err(), "a blank name");
+    assert!(LensBlend::new(&"x".repeat(301), parts(&["jazz.harmony"])).is_err(), "a name too long");
+}
+
+#[test]
+fn two_parts_of_one_kind_are_refused_saying_which_kind() {
+    let refused = LensBlend::new("A blend", parts(&["jazz.harmony", "rock.harmony"])).unwrap_err();
+    assert!(refused.contains("one part of each kind") && refused.contains("harmony"), "{refused}");
+}
+
+#[test]
+fn a_file_whose_blend_is_not_a_blend_opens_with_no_lens() {
+    for unreadable in [
+        json!({ "name": "Two harmonies", "parts": ["jazz.harmony", "rock.harmony"] }),
+        json!({ "name": "No parts", "parts": [] }),
+        json!({ "name": "", "parts": ["jazz.harmony"] }),
+        json!({ "parts": ["jazz.harmony"] }),
+        json!({ "name": "Bad part", "parts": ["jazz"] }),
+    ] {
+        let mut file = saved_json(&Project::demo());
+        file["lens"] = unreadable.clone();
+
+        let opened = Project::from_file_text(&file.to_string()).unwrap();
+
+        assert_eq!(opened.lens(), None, "{unreadable}");
     }
 }

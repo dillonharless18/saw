@@ -417,7 +417,12 @@ export interface KeptTone {
   reading: ToneReading;
 }
 
-export type ProjectLens = string | null;
+export interface LensBlend {
+  name: string;
+  parts: string[];
+}
+
+export type ProjectLens = string | LensBlend | null;
 
 export interface ExamplesPicked {
   pick: number;

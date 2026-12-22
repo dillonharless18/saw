@@ -32,7 +32,7 @@ use crate::syllable_splits::SyllableSplits;
 use crate::word_stresses::WordStresses;
 use crate::{
     Automated, AutomationPoint, Curve, CurveRefusal, Lyric, ReverbLeftBehind, TrackAutomation, is_straight,
-    AudioSource, Clip, LensId, Tone, ClipContent, ClipId, ClipPlacement, Cycling, GlideTime, Metronome, CountInSwitch, Key, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
+    AudioSource, Clip, ProjectLens, Tone, ClipContent, ClipId, ClipPlacement, Cycling, GlideTime, Metronome, CountInSwitch, Key, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
     HARD_SIDE, LOUDEST_SEND, Send, SendAmount, MASTER_AT_REST, MASTER_RANGE, PADS, Pad, Pan, PluginRef, Project, REST_VOLUME, Strip, StripKey, Bus, BusId, MAX_BUSES, Output, RecordInput, Grid, ToolbarItem, TrackHeads, PaneWidths, SONG_MAP_HEIGHT_AS_BUILT, SINE_HARMONICS, Sound, SoundSettings, TimeSignature, Track, TrackColour, TrackId, TrackKind, Wave,
 };
 
@@ -117,7 +117,7 @@ struct ProjectFile {
     #[serde(default, skip_serializing_if = "is_off")]
     record_snap: bool,
     #[serde(default, deserialize_with = "crate::lenient_read::read_or_default", skip_serializing_if = "Option::is_none")]
-    lens: Option<LensId>,
+    lens: Option<ProjectLens>,
     #[serde(default, deserialize_with = "crate::lenient_read::read_or_default", skip_serializing_if = "Option::is_none")]
     tone: Option<Tone>,
     #[serde(default, deserialize_with = "crate::lenient_read::read_or_default", skip_serializing_if = "WordStresses::is_empty")]

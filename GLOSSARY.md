@@ -321,6 +321,10 @@ _Avoid_: style, preset, genre setting
 One kind of a lens's guidance: Harmony, Melody, Groove & drums, Bass, Form & arrangement, Sound & mix or Words, each with its text, the tools it leans on and a heading in the lens's sources file (`docs/lenses/<id>.md`). A lens has at most one part of each kind. The Harmony part also carries the voice-leading rules and whether schemata are offered. The code calls it `LensPart`; the list of kinds is `PART_KINDS`.
 _Avoid_: feature (the user's first word for it), section, facet
 
+**Blend**:
+A lens made of Lens parts taken from several lenses, at most one of each kind, kept in the project as a name and its parts' ids (`<lens>.<kind>`, such as `jazz.harmony`). Its card heads each part with its kind and lens. Where its parts disagree on feel or tempo, Groove & drums wins; Claude settles anything else and says so. A blend's block may be up to 600 tokens. The code calls it `LensBlend` in the project and `ProjectLens` for either a built-in lens's id or a blend.
+_Avoid_: hybrid, mix (a mix is the sound)
+
 **Drum pattern**:
 A genre's standard beat on a drum kit's eight pads, as a magazine lesson programs it, with its accents and soft hits as velocities and any swing written into the times: dembow, one drop, trap hats, boom bap and four on the floor, each in 4/4 and one to four bars long, repeating over the bars asked for. Written over bars, it replaces the hits on the pads it plays there and leaves the other pads alone. Claude's `write_pattern` proposes one; by hand, B on a drum kit's track opens the Pattern box, which writes it as one step. The code calls it `DrumPattern`; each hit of it is a `Hit`.
 _Avoid_: Groove, preset, loop

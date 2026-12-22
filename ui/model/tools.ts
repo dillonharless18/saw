@@ -32,7 +32,8 @@ import { METHODS, rewriteAsked, rewrittenWrite } from "./voicing/rewriteChordsRu
 import { barsAsked, STYLES, substitutionsTold, voiceChordsAsked, voicedWrite } from "./voicing/voiceChordsRun";
 import { INSTRUMENTS } from "./voicing/voicings";
 import { preferenceAsked, MOST_PREFERENCE_CHARACTERS } from "./preferences";
-import { LENS_SET_ASIDE, LENSES, lensBlock, lensOf, NO_LENS } from "./lenses";
+import { BLEND_ID, LENSES } from "./lenses";
+import { lensAsked, lensTold, NO_LENS_WORD, PARTS_LISTED } from "./lensRequest";
 import { FEWEST_CHOICES, MOST_CHOICES, MOST_QUESTIONS, questionsAsked, type Question } from "./questions";
 import {
   askedOf,
@@ -2232,21 +2233,7 @@ export function writePatternTool(
   };
 }
 
-export const NO_LENS_WORD = "none";
-
 const lensChoices = LENSES.map(({ id, name }) => `${id} (${name})`).join(", ");
-
-export function lensAsked(input: unknown): Checked<string | null> {
-  const lens = (input as { lens?: unknown } | null)?.lens;
-  if (lens === NO_LENS_WORD) return { request: null };
-  if (typeof lens === "string" && lensOf(lens) !== NO_LENS) return { request: lens };
-  return { refusal: `lens must be one of: ${LENSES.map(({ id }) => id).join(", ")}, or "${NO_LENS_WORD}".` };
-}
-
-export function lensTold(id: string | null): string {
-  const lens = lensOf(id);
-  return lens === NO_LENS ? LENS_SET_ASIDE : `The project's lens is now ${lens.name}:\n${lensBlock(lens)}`;
-}
 
 const SET_LENS_SPEC: ToolSpec = {
   name: "set_lens",
@@ -2256,13 +2243,16 @@ const SET_LENS_SPEC: ToolSpec = {
     "rules and suggestions fit the genre, comes in a <lens> block when it is picked; the user reads every card under " +
     `Lens in the chat. Lenses: ${lensChoices}. Set one when the user asks, or when the song's genre becomes clear ` +
     "and no lens is picked, and always tell the user you set it. Once a lens is picked, suggest another rather " +
-    "than switching it yourself, unless the user asks. It changes no music.",
+    `than switching it yourself, unless the user asks. It changes no music. A blend takes parts of lenses, one of each ` +
+    `kind, when the user asks for one: lens "${BLEND_ID}" and parts as <lens>.<kind>, such as jazz.harmony. Lenses ` +
+    `with each kind: ${PARTS_LISTED}.`,
   inputSchema: {
     type: "object",
     properties: {
-      lens: { type: "string", enum: [...LENSES.map(({ id }) => id), NO_LENS_WORD], description: `A lens, or "${NO_LENS_WORD}" to take it away.` },
+      lens: { type: "string", enum: [...LENSES.map(({ id }) => id), BLEND_ID, NO_LENS_WORD], description: `A lens, "${BLEND_ID}", or "${NO_LENS_WORD}" to take it away.` },
+      parts: { type: "array", items: { type: "string" }, description: `A blend's parts; [] unless lens is "${BLEND_ID}".` },
     },
-    required: ["lens"],
+    required: ["lens", "parts"],
     additionalProperties: false,
   },
 };
@@ -2271,9 +2261,9 @@ export function setLensTool(bridge: Pick<Bridge, "setLens">, onLensSet: (project
   return {
     spec: SET_LENS_SPEC,
     async run(input) {
-      const lens = requested(lensAsked(input));
-      onLensSet(await fromCore(bridge.setLens(lens)));
-      return lensTold(lens);
+      const asked = requested(lensAsked(input));
+      onLensSet(await fromCore(bridge.setLens(asked.lens)));
+      return lensTold(asked);
     },
   };
 }

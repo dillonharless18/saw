@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::mix::set_reporting_change;
-use crate::{Grid, Key, LensId, MAX_TEMPO, MIN_TEMPO, Project};
+use crate::{Grid, Key, LensId, MAX_TEMPO, MIN_TEMPO, Project, ProjectLens};
 
 pub const MOST_EXAMPLES: usize = 8;
 pub const TONE_MEASURED_WITH: u32 = 1;
@@ -572,7 +572,7 @@ impl Project {
         std::mem::replace(&mut self.tone, tone)
     }
 
-    pub(crate) fn replace_lens(&mut self, lens: Option<LensId>) -> Option<LensId> {
+    pub(crate) fn replace_lens(&mut self, lens: Option<ProjectLens>) -> Option<ProjectLens> {
         let was = self.lens.clone();
         set_reporting_change(&mut self.lens, lens);
         was

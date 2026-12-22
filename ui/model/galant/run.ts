@@ -20,7 +20,7 @@ import { SCHEMA_IDS, SCHEMATA, schemaOf, type Schema } from "./schemata";
 
 export const GALANT_SCHEMATA = "galant schemata";
 
-const offersSchemata = (lens: Lens): boolean => harmonyOf(lens)?.offersSchemata ?? false;
+const offersSchemata = (lens: Lens): boolean => harmonyOf(lens)?.offersSchemata ?? true;
 
 export const LENSES_THAT_FIT: readonly string[] = LENSES.filter(offersSchemata).map((lens) => lens.id);
 

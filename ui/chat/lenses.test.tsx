@@ -4,8 +4,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { ProjectView } from "../bridge";
-import { LENS_SET_ASIDE, lensBlock, lensOf, lensTokens } from "../model/lenses";
+import { BLEND_LIMIT, LENS_SET_ASIDE, lensBlock, lensOf, lensTokens } from "../model/lenses";
 import type { ModelRequest, ToolCall } from "../model/provider";
+import { setLensTool } from "../model/tools";
 import { askClaude } from "../testing/askClaude";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
@@ -149,5 +150,61 @@ describe("a project's lens", () => {
     await askClaude(user, "what is here?", "Here.");
 
     expect(chat().getByLabelText("What this chat cost").textContent).toContain(`Jazz lens: about ${lensTokens(jazz)} tokens, sent when picked`);
+  });
+
+  describe("as a blend", () => {
+    const jazzMetal = { name: "Jazz harmony, Metal groove & drums, Jazz bass", parts: ["jazz.harmony", "metal.groove", "jazz.bass"] };
+
+    it("is set by Claude from parts of lenses; Claude gets the blend's block and the clash, and the chat names the parts", async () => {
+      const blend: ToolCall = { id: "l1", name: "set_lens", input: { lens: "blend", parts: ["jazz.bass", "metal.groove", "rock.harmony", "jazz.harmony"] } };
+      const { bridge, provider, user } = await renderApp(project, [asks(blend), says("I blended them.")]);
+
+      await askClaude(user, "jazz chords over a metal groove", "I blended them.");
+
+      expect(bridge.lensCalls).toEqual([jazzMetal]);
+      const told = String(toolResultsOf(provider.requests[1])[0]?.content);
+      expect(told).toContain(`The project's lens is now a blend: ${jazzMetal.name}:\n${lensBlock(lensOf(jazzMetal)!)}`);
+      expect(told).toContain("jazz.harmony replaced rock.harmony: a blend has one part of each kind.");
+      expect(told).toContain("Jazz bass assumes a swung feel; Metal groove & drums is straight: follow the groove.");
+      expect(chat().getByText(`Set the project's lens to a blend: Jazz bass, Metal groove & drums, Rock harmony, Jazz harmony`)).toBeTruthy();
+    });
+
+    it("is kept by the project, sent once with the next message and shown, checked, in the Lenses panel", async () => {
+      const { provider, user } = await renderApp({ ...project, lens: jazzMetal }, [says("One."), says("Two.")]);
+
+      await askClaude(user, "first", "One.");
+      await askClaude(user, "second", "Two.");
+
+      expect(userText(provider.requests[0])).toContain(lensBlock(lensOf(jazzMetal)!));
+      expect(userText(provider.requests[1])).not.toContain("<lens");
+      await user.click(chat().getByRole("button", { name: `Lens: ${jazzMetal.name}` }));
+      const lenses = screen.getByRole("region", { name: "Lenses" });
+      expect((within(lenses).getByRole("radio", { name: `Blend: ${jazzMetal.name}` }) as HTMLInputElement).checked).toBe(true);
+      expect(within(lenses).getByLabelText("What the blend tells Claude").textContent).toBe(lensOf(jazzMetal)!.card);
+    });
+
+    it("refuses a part a lens doesn't have, naming that lens's parts, and a blend over its limit, naming the part to drop", async () => {
+      const unknown: ToolCall = { id: "l1", name: "set_lens", input: { lens: "blend", parts: ["jazz.harmony", "metal.bass"] } };
+      const tooBig: ToolCall = { id: "l2", name: "set_lens", input: { lens: "blend", parts: ["rnb-gospel.harmony", "latin.groove", "hip-hop.bass", "pop.melody"] } };
+      const partsAlone: ToolCall = { id: "l3", name: "set_lens", input: { lens: "jazz", parts: ["jazz.harmony"] } };
+      const { bridge, provider, user } = await renderApp(project, [asks(unknown, tooBig, partsAlone), says("Sorry.")]);
+
+      await askClaude(user, "blend these", "Sorry.");
+
+      expect(bridge.lensCalls).toEqual([]);
+      const results = toolResultsOf(provider.requests[1]);
+      expect(results.every((result) => result.isError)).toBe(true);
+      expect(String(results[0].content)).toContain(`"metal.bass" is not a part: Metal's parts are metal.harmony, metal.groove, metal.sound.`);
+      expect(String(results[1].content)).toMatch(new RegExp(`over the ${BLEND_LIMIT} a blend may have: drop hip-hop.bass and set it again`));
+      expect(String(results[2].content)).toContain('parts are for a blend');
+    });
+  });
+
+  it("costs what the plan measured with every request: blending adds about 135 tokens to set_lens", () => {
+    const MEASURED_TOKENS = 387;
+    const { spec } = setLensTool(createFakeBridge(project), () => {});
+    expect(spec.strict).toBe(false);
+    expect((spec.inputSchema as { required: string[] }).required).toEqual(["lens", "parts"]);
+    expect(Math.ceil(JSON.stringify(spec).length / 4)).toBeLessThanOrEqual(MEASURED_TOKENS);
   });
 });

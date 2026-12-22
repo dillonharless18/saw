@@ -114,6 +114,12 @@ describe("finding schemata in a project", () => {
   it("offers schemata under Classical, Pop or no lens only", () => {
     expect([null, "classical", "pop", "jazz", "rock", "country", "electronic"].map((lens) => schemataLeftOut(lens) === null)).toEqual([true, true, true, false, false, false, false]);
   });
+
+  it("offers them under a blend as its Harmony part says, and as with no lens when it has none", () => {
+    expect(schemataLeftOut({ name: "Classical harmony, Metal groove & drums", parts: ["classical.harmony", "metal.groove"] })).toBeNull();
+    expect(schemataLeftOut({ name: "Rock harmony, Jazz bass", parts: ["rock.harmony", "jazz.bass"] })).toContain("leaves the galant schemata out");
+    expect(schemataLeftOut({ name: "Metal groove & drums, Jazz bass", parts: ["metal.groove", "jazz.bass"] })).toBeNull();
+  });
 });
 
 describe("inserting a schema", () => {

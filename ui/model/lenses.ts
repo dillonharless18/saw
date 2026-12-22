@@ -1,4 +1,4 @@
-import type { ProjectLens } from "../bridge";
+import type { LensBlend, ProjectLens } from "../bridge";
 import type { LensRules, RuleId } from "./counterpoint/rules";
 import type { ModelMessage } from "./provider";
 import type { ChatToolName } from "./tools";
@@ -15,10 +15,23 @@ export const PART_KINDS = [
 
 export type PartKind = (typeof PART_KINDS)[number]["id"];
 
+export type Feel = "straight" | "swung";
+
+export interface BpmRange {
+  low: number;
+  high: number | null;
+}
+
+export interface Beat {
+  feel?: Feel;
+  tempo?: readonly BpmRange[];
+}
+
 interface PartOf<Kind extends PartKind> {
   kind: Kind;
   text: string;
   leansOn: readonly ChatToolName[];
+  beat: Beat;
 }
 
 export interface HarmonyChecks {
@@ -33,6 +46,7 @@ export type LensPart = HarmonyPart | PartOf<Exclude<PartKind, "harmony">>;
 export interface Lens {
   id: string;
   name: string;
+  opening: string;
   parts: readonly LensPart[];
   card: string;
   leansOn: readonly ChatToolName[];
@@ -46,26 +60,48 @@ const CHARACTERS_A_TOKEN = 4;
 
 const kindOrder = (kind: PartKind): number => PART_KINDS.findIndex((each) => each.id === kind);
 
-const kindName = (kind: PartKind): string => PART_KINDS[kindOrder(kind)].name;
+export const kindName = (kind: PartKind): string => PART_KINDS[kindOrder(kind)].name;
 
 export const sourcesHeading = (part: LensPart): string => `### ${kindName(part.kind)}`;
 
-const part = (kind: Exclude<PartKind, "harmony">, leansOn: readonly ChatToolName[], text: string): LensPart => ({ kind, text, leansOn });
+const part = (kind: Exclude<PartKind, "harmony">, leansOn: readonly ChatToolName[], text: string, beat: Beat = {}): LensPart => ({ kind, text, leansOn, beat });
 
-const harmony = (checks: HarmonyChecks, leansOn: readonly ChatToolName[], text: string): HarmonyPart => ({ kind: "harmony", text, leansOn, ...checks });
+const harmony = (checks: HarmonyChecks, leansOn: readonly ChatToolName[], text: string, beat: Beat = {}): HarmonyPart => ({ kind: "harmony", text, leansOn, beat, ...checks });
 
-function lensOfParts(id: string, name: string, unordered: readonly LensPart[]): Lens {
-  const parts = [...unordered].sort((a, b) => kindOrder(a.kind) - kindOrder(b.kind));
+const inKindOrder = <Item>(items: readonly Item[], kindOf: (item: Item) => PartKind): Item[] => [...items].sort((a, b) => kindOrder(kindOf(a)) - kindOrder(kindOf(b)));
+
+export const twoOfAKind = (kinds: readonly PartKind[]): PartKind | undefined => kinds.find((kind, at) => kinds.indexOf(kind) !== at);
+
+interface CardWriting {
+  opening: string;
+  cardOf(parts: readonly LensPart[]): string;
+}
+
+const builtinOpening = (name: string): string =>
+  `This project's lens is ${name}, replacing any lens in earlier messages, until a later lens block says otherwise: read ` +
+  `the music and suggest changes as this genre's musicians work, where it applies. What the user asks for wins over the lens.`;
+
+const builtinCard = (name: string): CardWriting => ({ opening: builtinOpening(name), cardOf: (parts) => parts.map((each) => each.text).join(" ") });
+
+function lensOfParts(id: string, name: string, unordered: readonly LensPart[], writing: CardWriting = builtinCard(name)): Lens {
+  const repeated = twoOfAKind(unordered.map((each) => each.kind));
+  if (repeated !== undefined) throw new Error(`A lens has one part of each kind, but ${name} has two ${kindName(repeated)} parts.`);
+  const parts = inKindOrder(unordered, (each) => each.kind);
   return {
     id,
     name,
+    opening: writing.opening,
     parts,
-    card: parts.map((each) => each.text).join(" "),
+    card: writing.cardOf(parts),
     leansOn: [...new Set(parts.flatMap((each) => each.leansOn))],
   };
 }
 
 export const harmonyOf = (lens: Lens): HarmonyPart | undefined => lens.parts.find((each): each is HarmonyPart => each.kind === "harmony");
+
+const SWUNG: Beat = { feel: "swung" };
+const BOOM_BAP_TEMPO: BpmRange = { low: 85, high: 95 };
+const TRAP_TEMPO: BpmRange = { low: 140, high: 160 };
 
 const PARALLELS: readonly RuleId[] = ["parallel_fifths", "parallel_octaves", "hidden_fifths", "hidden_octaves"];
 
@@ -87,10 +123,10 @@ export const LENSES: readonly Lens[] = [
       "Comping puts chords off the beat and leaves room for the melody, and a melody lands chord tones on strong " +
       "beats, reaching them through enclosures and chromatic passing notes."),
     part("groove", [],
-      "Eighth notes swing unless the user says straight."),
+      "Eighth notes swing unless the user says straight.", SWUNG),
     part("bass", [],
       "A walking bass plays quarter notes, chord tones on the strong beats and a half-step approach into each new " +
-      "chord."),
+      "chord.", SWUNG),
   ]),
   lensOfParts("classical", "Classical", [
     harmony({ voiceLeading: COMMON_PRACTICE_IN_RANGE, offersSchemata: true }, ["voice_chords", "check_voice_leading", "find_schemata", "insert_schema"],
@@ -124,7 +160,7 @@ export const LENSES: readonly Lens[] = [
   ]),
   lensOfParts("rock", "Rock", [
     harmony({ voiceLeading: LOOSE_PARALLELS_FINE, offersSchemata: false }, [],
-      "Riffs and power chords drive it: root and fifth, often with the octave, so parallel fifths are the sound " +
+      "Riffs and power chords drive rock: root and fifth, often with the octave, so parallel fifths are the sound " +
       "itself, never a fault. Progressions borrow from the minor and mixolydian side of a major key (bVII, bVI, " +
       "bIII) and from the blues."),
     part("melody", [],
@@ -174,7 +210,7 @@ export const LENSES: readonly Lens[] = [
   ]),
   lensOfParts("hip-hop", "Hip-hop", [
     harmony({ voiceLeading: LOOSE_PARALLELS_FINE, offersSchemata: false }, [],
-      "Boom bap records loop a sample over the drums with a simple, round bass: write such a loop as notes."),
+      "Boom bap records loop a sample over the drums with a simple, round bass: write such a loop as notes.", { tempo: [BOOM_BAP_TEMPO] }),
     part("groove", ["write_pattern", "transform_notes"],
       "Two ways of working, boom bap and trap: tell them by tempo, or ask. Boom bap is slow, commonly 85–95 bpm: " +
       "the kick lands hard on the beat, the snare on 2 and 4, the hats keep time. Its nod comes from swing, modest " +
@@ -183,14 +219,14 @@ export const LENSES: readonly Lens[] = [
       "about 140–160 bpm in half time, the snare on beat 3 of each bar, with claps on 2 and 4 if the faster pulse " +
       "should show. The same groove written at half the tempo, snare on 2 and 4, is a choice too. Hats run in 8ths " +
       "and change speed into 16th and 32nd rolls and triplets, often at a bar's end, sometimes several times within " +
-      "one."),
+      "one.", { tempo: [BOOM_BAP_TEMPO, TRAP_TEMPO] }),
     part("bass", ["change_track"],
       "In trap, the 808 is kick and bass in one, a long low note on the root (the sub bass sound suits it), or a " +
       "deep boom with a bassline an octave above; the sub is often kept centred and dry. On a track that plays one " +
-      "note at a time, two overlapping notes glide; a glide into a phrase's last note builds tension."),
+      "note at a time, two overlapping notes glide; a glide into a phrase's last note builds tension.", { tempo: [TRAP_TEMPO] }),
     part("form", [],
       "In trap, dropping the drums at a section's start and bringing them in on beat 3 makes an edit. Trap is " +
-      "sparse: few parts, with a dark synth line or a dramatic brass part on top."),
+      "sparse: few parts, with a dark synth line or a dramatic brass part on top.", { tempo: [TRAP_TEMPO] }),
   ]),
   lensOfParts("rnb-gospel", "R&B & Gospel", [
     harmony({ voiceLeading: COMMON_PRACTICE_PARALLELS_FINE, offersSchemata: false }, ["voice_chords", "rewrite_chords"],
@@ -238,18 +274,18 @@ export const LENSES: readonly Lens[] = [
   ]),
   lensOfParts("metal", "Metal", [
     harmony({ voiceLeading: LOOSE_PARALLELS_FINE, offersSchemata: false }, ["write_notes"],
-      "Riffs carry it, mostly in natural minor or phrygian, whose flat 2nd over the root is its tension; locrian's " +
+      "Riffs carry metal, mostly in natural minor or phrygian, whose flat 2nd over the root is its tension; locrian's " +
       "flat 5th turns up now and then in riffs, but its own chord rarely holds a song. Power chords are root and " +
       "fifth, often with the octave and no third, so parallel fifths are the sound; chromatic passing notes link " +
       "them. A riff keeps returning to a low pedal note between higher notes or chords, tritones and minor 2nds " +
       "among them. Low tunings put the pedal a whole step to a fourth below a guitar's usual lowest note."),
     part("groove", ["write_notes", "transform_notes"],
-      "Write muted chugs as short notes on the pedal, with longer accented chords between. A gallop is an 8th and " +
+      "Write muted chugs as short notes on a low pedal, with longer accented chords between. A gallop is an 8th and " +
       "two 16ths, or the reverse. Thrash and speed metal drive straight 8ths, often at 175 bpm or more. Death metal " +
       "is chromatic and fast, broken by half-time slams. Black metal repeats each note of arpeggios and runs in " +
       "fast 16ths, left to ring, over blast beats. A blast beat alternates evenly, cymbal and kick together, then " +
       "snare, at about 160–200 bpm. Double kick runs 16ths with bursts of 16th triplets, in flurries with gaps; " +
-      "even or varied hits are a choice. Play tight to the grid."),
+      "even or varied hits are a choice. Play tight to the grid.", { feel: "straight", tempo: [{ low: 160, high: null }] }),
     part("sound", ["change_track", "check_mix"],
       "The kit here has no ride, crash or china and there is no guitar sound: say so; use hats, and the bass or the " +
       "lead an octave up. In the mix the rhythm parts are doubled and panned hard apart, the bass fills the low " +
@@ -258,16 +294,109 @@ export const LENSES: readonly Lens[] = [
   ]),
 ];
 
-export const lensOf = (id: ProjectLens): PickedLens => LENSES.find((lens) => lens.id === id) ?? NO_LENS;
+const builtinNamed = (id: string): Lens | undefined => LENSES.find((lens) => lens.id === id);
 
-export const lensNamed = (id: ProjectLens): string => lensOf(id)?.name ?? "No lens";
+export interface PartPicked {
+  lens: Lens;
+  part: LensPart;
+}
+
+export const BLEND_ID = "blend";
+
+export const BLEND_LIMIT = 600;
+
+export const partIdOf = ({ lens, part }: PartPicked): string => `${lens.id}.${part.kind}`;
+
+export const partNamed = ({ lens, part }: PartPicked): string => `${lens.name} ${kindName(part.kind).toLowerCase()}`;
+
+export function partPicked(id: string): PartPicked | undefined {
+  const [lensId, kind, ...more] = id.split(".");
+  const lens = builtinNamed(lensId);
+  const found = lens?.parts.find((each) => each.kind === kind);
+  return lens && found && more.length === 0 ? { lens, part: found } : undefined;
+}
+
+export interface Blended {
+  picked: PartPicked[];
+  replaced: [was: PartPicked, by: PartPicked][];
+}
+
+export function blendOf(picked: readonly PartPicked[]): Blended {
+  const byKind = new Map<PartKind, PartPicked>();
+  const replaced: Blended["replaced"] = [];
+  for (const each of picked) {
+    const was = byKind.get(each.part.kind);
+    if (was !== undefined) replaced.push([was, each]);
+    byKind.set(each.part.kind, each);
+  }
+  return { picked: inKindOrder([...byKind.values()], (each) => each.part.kind), replaced };
+}
+
+export const blendNamed = (picked: readonly PartPicked[]): string => picked.map(partNamed).join(", ");
+
+const bpmWorded = (ranges: readonly BpmRange[]): string =>
+  ranges.map(({ low, high }) => (high === null ? `${low} bpm or more` : `${low}–${high} bpm`)).join(" or ");
+
+const overlaps = (a: BpmRange, b: BpmRange): boolean => a.low <= (b.high ?? Infinity) && b.low <= (a.high ?? Infinity);
+
+const feelsApart = (sets: Beat, assumes: Beat): [Feel, Feel] | null =>
+  sets.feel !== undefined && assumes.feel !== undefined && sets.feel !== assumes.feel ? [sets.feel, assumes.feel] : null;
+
+const temposApart = ({ tempo: sets }: Beat, { tempo: assumes }: Beat): [readonly BpmRange[], readonly BpmRange[]] | null =>
+  sets !== undefined && assumes !== undefined && !assumes.some((range) => sets.some((each) => overlaps(range, each))) ? [sets, assumes] : null;
+
+function clashWith(groove: PartPicked, other: PartPicked): string[] {
+  const feels = feelsApart(groove.part.beat, other.part.beat);
+  const tempos = temposApart(groove.part.beat, other.part.beat);
+  return [
+    ...(feels ? [`${partNamed(other)} assumes a ${feels[1]} feel; ${partNamed(groove)} is ${feels[0]}`] : []),
+    ...(tempos ? [`${partNamed(other)} assumes ${bpmWorded(tempos[1])}; ${partNamed(groove)} runs at ${bpmWorded(tempos[0])}`] : []),
+  ];
+}
+
+export function clashesOf(picked: readonly PartPicked[]): string[] {
+  const groove = picked.find((each) => each.part.kind === "groove");
+  if (groove === undefined) return [];
+  return picked.filter((each) => each !== groove).flatMap((each) => clashWith(groove, each).map((clash) => `${clash}: follow the groove.`));
+}
+
+const BLEND_OPENING =
+  "This project's lens is a blend of the parts below, replacing any lens in earlier messages, until a " +
+  "later lens block says otherwise: read the music and suggest changes as each part's musicians work, where it applies. What " +
+  "the user asks for wins over the lens.";
+
+const clashLine = (picked: readonly PartPicked[]): string =>
+  picked.some((each) => each.part.kind === "groove")
+    ? "Where these parts disagree on feel or tempo, follow Groove & drums; on anything else, choose, and tell the user what you chose."
+    : "Where these parts disagree, choose, and tell the user what you chose.";
+
+const blendCard = (picked: readonly PartPicked[]): CardWriting => ({
+  opening: BLEND_OPENING,
+  cardOf: () => [...picked.map(({ lens, part }) => `${kindName(part.kind)}, from ${lens.name}: ${part.text}`), clashLine(picked)].join("\n"),
+});
+
+export function blendLens(name: string, picked: readonly PartPicked[]): Lens {
+  return lensOfParts(BLEND_ID, name, picked.map((each) => each.part), blendCard(inKindOrder(picked, (each) => each.part.kind)));
+}
+
+function lensOfBlend({ name, parts }: LensBlend): PickedLens {
+  const picked = blendOf(parts.flatMap((id) => partPicked(id) ?? [])).picked;
+  return picked.length === 0 ? NO_LENS : blendLens(name, picked);
+}
+
+export const lensOf = (lens: ProjectLens): PickedLens => {
+  if (lens === null) return NO_LENS;
+  return typeof lens === "string" ? (builtinNamed(lens) ?? NO_LENS) : lensOfBlend(lens);
+};
+
+export const lensNamed = (lens: ProjectLens): string => lensOf(lens)?.name ?? "No lens";
 
 const NO_LENS_NAME = "none";
 
-export const lensBlock = ({ name, card, leansOn }: Lens): string =>
-  `<lens name="${name}">\nThis project's lens is ${name}, replacing any lens in earlier messages, until a later lens ` +
-  `block says otherwise: read the music and suggest changes as this genre's musicians work, where it applies. What ` +
-  `the user asks for wins over the lens.\n${card}\nTools this lens leans on: ${leansOn.join(", ")}.\n</lens>`;
+const nameInBlock = (name: string): string => name.replaceAll('"', "'");
+
+export const lensBlock = ({ name, opening, card, leansOn }: Lens): string =>
+  `<lens name="${nameInBlock(name)}">\n${opening}\n${card}\nTools this lens leans on: ${leansOn.join(", ")}.\n</lens>`;
 
 export const LENS_SET_ASIDE = `<lens name="${NO_LENS_NAME}">\nThis project has no lens now: set aside any lens in earlier messages.\n</lens>`;
 
@@ -287,7 +416,7 @@ const lastLensSaid = (history: readonly ModelMessage[]): string | null =>
 export function lensToSend(history: readonly ModelMessage[], lens: PickedLens): string {
   const said = lastLensSaid(history);
   if (lens === NO_LENS) return said === null || said === NO_LENS_NAME ? "" : LENS_SET_ASIDE;
-  return said === lens.name ? "" : lensBlock(lens);
+  return said === nameInBlock(lens.name) ? "" : lensBlock(lens);
 }
 
 const tokensOf = (text: string): number => Math.ceil(text.length / CHARACTERS_A_TOKEN);
@@ -298,3 +427,10 @@ export const lensTokens = (lens: Lens): number => tokensOf(lensBlock(lens));
 
 export const lensCostWorded = (lens: PickedLens): string | null =>
   lens === NO_LENS ? null : `${lens.name} lens: about ${lensTokens(lens).toLocaleString("en-US")} tokens, sent when picked`;
+
+export const blendTokens = (picked: readonly PartPicked[]): number => lensTokens(blendLens(blendNamed(picked), picked));
+
+export function partToDrop(picked: readonly PartPicked[]): PartPicked {
+  const left = picked.map((each) => ({ each, tokens: blendTokens(picked.filter((other) => other !== each)) })).sort((a, b) => b.tokens - a.tokens);
+  return (left.find(({ tokens }) => tokens <= BLEND_LIMIT) ?? left[left.length - 1]).each;
+}

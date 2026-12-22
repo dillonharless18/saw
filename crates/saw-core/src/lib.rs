@@ -661,7 +661,7 @@ pub struct Project {
     metronome: Metronome,
     count_in: CountInSwitch,
     record_snap: bool,
-    lens: Option<LensId>,
+    lens: Option<ProjectLens>,
     tone: Option<Tone>,
     word_stresses_to_move: word_stresses::WordStresses,
     stress_overrides: stress_overrides::StressOverrides,
@@ -1145,7 +1145,7 @@ pub use claudes_curves::{CardedCurveEdit, CurveAskRefusal, CurveAsked, CurveSett
 pub use clock::FrameClock;
 pub use cycling::Cycling;
 pub use quantise::{SWING_PERCENTS, SWING_STEPS, SwingRefusal, swing_step_names};
-pub use lens::{LONGEST_LENS_ID, LensId};
+pub use lens::{LONGEST_BLEND_NAME, LONGEST_LENS_ID, LensBlend, LensId, MOST_BLEND_PARTS, ProjectLens};
 pub use tone::{DrumShares, DrumsAtEachTempo, DrumsReading, Fold, KeyGroup, LensAccepted, MOST_EXAMPLES, OCTAVE_BANDS, Spread, StepShare, SwingGroup, TONE_MEASURED_WITH, TempoChoice, Tone, ToneAccepted, ToneExample, ToneKey, ToneReading, ToneSwing};
 pub use syllable_splits::{MOST_SPLIT_WORDS, SyllableSplit, SyllableSplits};
 pub use stress_overrides::{MOST_STRESS_OVERRIDES, StressOverride, StressOverrides};

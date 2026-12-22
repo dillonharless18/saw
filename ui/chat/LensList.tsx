@@ -1,5 +1,5 @@
 import type { ProjectLens } from "../bridge";
-import { LENSES, lensOf, lensTokens, NO_LENS, type Lens } from "../model/lenses";
+import { BLEND_ID, LENSES, lensOf, lensTokens, NO_LENS, type Lens } from "../model/lenses";
 
 export interface LensListProps {
   picked: ProjectLens;
@@ -49,6 +49,16 @@ export function LensList({ picked, onPick, onClose }: LensListProps) {
             </p>
           </LensChoice>
         ))}
+        {now?.id === BLEND_ID && (
+          <LensChoice name={`Blend: ${now.name}`} checked onPick={() => {}}>
+            <p className="lens-cost">
+              {tokensWorded(now)} Leans on: {now.leansOn.join(", ")}.
+            </p>
+            <p className="lens-card" aria-label="What the blend tells Claude">
+              {now.card}
+            </p>
+          </LensChoice>
+        )}
       </ul>
     </section>
   );

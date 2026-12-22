@@ -16,18 +16,31 @@ impl RegionFades {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Ramp {
+    start: u64,
+    end: u64,
+}
+
+impl Ramp {
+    fn through(&self, frame: u64) -> Option<f32> {
+        (self.start..self.end).contains(&frame).then(|| (frame - self.start) as f32 / (self.end - self.start) as f32)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FadeWindow {
-    in_start: u64,
-    in_end: u64,
-    out_start: u64,
-    out_end: u64,
+    rising: Ramp,
+    falling: Ramp,
 }
 
 impl FadeWindow {
     pub fn over(clip: Range<u64>, in_frames: usize, out_frames: usize) -> FadeWindow {
         let length = clip.end.saturating_sub(clip.start);
         let fitted = Fades { in_frames: in_frames as u64, out_frames: out_frames as u64 }.fitted_to(length);
-        FadeWindow { in_start: clip.start, in_end: clip.start + fitted.in_frames, out_start: clip.end - fitted.out_frames, out_end: clip.end }
+        FadeWindow {
+            rising: Ramp { start: clip.start, end: clip.start + fitted.in_frames },
+            falling: Ramp { start: clip.end - fitted.out_frames, end: clip.end },
+        }
     }
 
     pub fn heard_until(fades: RegionFades, frame_at: impl Fn(u64) -> u64, sound_end: u64) -> FadeWindow {
@@ -36,11 +49,11 @@ impl FadeWindow {
     }
 
     pub fn gain_at(&self, frame: u64) -> f32 {
-        if (self.in_start..self.in_end).contains(&frame) {
-            return equal_power((frame - self.in_start) as f32 / (self.in_end - self.in_start) as f32);
+        if let Some(risen) = self.rising.through(frame) {
+            return equal_power(risen);
         }
-        if (self.out_start..self.out_end).contains(&frame) {
-            return equal_power((self.out_end - frame) as f32 / (self.out_end - self.out_start) as f32);
+        if let Some(fallen) = self.falling.through(frame) {
+            return equal_power(1.0 - fallen);
         }
         1.0
     }
@@ -101,14 +114,14 @@ mod tests {
 
     #[test]
     fn fades_longer_than_the_clip_are_fitted_the_fade_in_first() {
-        assert_eq!(window(10_000, 10_000), FadeWindow { in_start: START, in_end: END, out_start: END, out_end: END });
-        assert_eq!(window(3_000, 3_000), FadeWindow { in_start: START, in_end: 4_000, out_start: 4_000, out_end: END });
+        assert_eq!(window(10_000, 10_000), FadeWindow { rising: Ramp { start: START, end: END }, falling: Ramp { start: END, end: END } });
+        assert_eq!(window(3_000, 3_000), FadeWindow { rising: Ramp { start: START, end: 4_000 }, falling: Ramp { start: 4_000, end: END } });
     }
 
     #[test]
     fn a_window_is_placed_from_the_clips_ticks_in_frames() {
         let fades = RegionFades { clip_start_tick: 10, clip_end_tick: 50, in_frames: 20, out_frames: 30 };
 
-        assert_eq!(FadeWindow::heard_until(fades, |tick| tick * 100, u64::MAX), FadeWindow { in_start: 1_000, in_end: 1_020, out_start: 4_970, out_end: 5_000 });
+        assert_eq!(FadeWindow::heard_until(fades, |tick| tick * 100, u64::MAX), FadeWindow { rising: Ramp { start: 1_000, end: 1_020 }, falling: Ramp { start: 4_970, end: 5_000 } });
     }
 }

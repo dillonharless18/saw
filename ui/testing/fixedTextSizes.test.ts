@@ -51,12 +51,14 @@ describe("what is over budget", () => {
   });
 });
 
-it("lists the sizes by part, largest first, with the total", () => {
-  const listed = sizesByPart([
-    { kind: "tool", name: "small", characters: 12 },
-    { kind: "system prompt", name: "system prompt", characters: 69_249 },
-    { kind: "tool", name: "set_view", characters: 15_402 },
-  ]);
+describe("the sizes printed on failure", () => {
+  it("lists them by part, largest first, with the total", () => {
+    const listed = sizesByPart([
+      { kind: "tool", name: "small", characters: 12 },
+      { kind: "system prompt", name: "system prompt", characters: 69_249 },
+      { kind: "tool", name: "set_view", characters: 15_402 },
+    ]);
 
-  expect(listed).toBe([" 69,249  system prompt", " 15,402  tool set_view", "     12  tool small", " 84,663  in all, 3 parts"].join("\n"));
+    expect(listed).toBe([" 69,249  system prompt", " 15,402  tool set_view", "     12  tool small", " 84,663  in all, 3 parts"].join("\n"));
+  });
 });

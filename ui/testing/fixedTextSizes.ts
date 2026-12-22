@@ -10,10 +10,14 @@ export interface FixedTextBudget {
   readonly ownCaps: Readonly<Record<string, number>>;
 }
 
-type SystemBlock = { readonly text: string; readonly cache_control?: unknown };
+interface SystemBlock {
+  readonly text: string;
+  readonly cache_control?: unknown;
+}
 
 interface SentTool {
-  readonly name: string;
+  readonly name?: string;
+  readonly type?: string | null;
   readonly defer_loading?: boolean;
 }
 
@@ -34,14 +38,14 @@ export const fixedTextPartsOf = ({ system, tools = [] }: SentParams): FixedTextP
   { kind: "system prompt", name: "system prompt", characters: cachedSystemOf(system).length },
   ...tools
     .filter((tool) => tool.defer_loading !== true)
-    .map((tool): FixedTextPart => ({ kind: "tool", name: tool.name, characters: JSON.stringify(tool).length })),
+    .map((tool): FixedTextPart => ({ kind: "tool", name: tool.name ?? tool.type ?? "", characters: JSON.stringify(tool).length })),
 ];
 
-export const totalOf = (parts: readonly FixedTextPart[]) => parts.reduce((sum, part) => sum + part.characters, 0);
+const totalOf = (parts: readonly FixedTextPart[]) => parts.reduce((sum, part) => sum + part.characters, 0);
 
 const capOf = (part: FixedTextPart, budget: FixedTextBudget) => budget.ownCaps[part.name] ?? budget.perTool;
 
-const grouped = (n: number) => n.toLocaleString("en-GB");
+const grouped = (n: number) => n.toLocaleString("en-US");
 
 export function overBudget(parts: readonly FixedTextPart[], budget: FixedTextBudget): string[] {
   const total = totalOf(parts);

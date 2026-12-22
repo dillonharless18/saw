@@ -73,25 +73,28 @@ mod tests {
     #[test]
     fn a_larger_room_given_for_the_owed_is_kept_with_the_debts_held_and_the_old_room_handed_back() {
         let held = vec![A_DEBT];
-        let given = Vec::with_capacity(held.capacity() + 4);
-        let given_room = given.capacity();
+        let given: Vec<Owed> = Vec::with_capacity(held.capacity() + 4);
+        let (held_room, given_room) = (held.as_ptr(), given.as_ptr());
 
         let (kept, handed_back) = kept_and_handed_back(held, given);
 
         assert_eq!(kept, [A_DEBT]);
-        assert_eq!(kept.capacity(), given_room);
-        assert!(handed_back.capacity() < given_room);
+        assert_eq!(kept.as_ptr(), given_room, "the room given is kept");
+        assert_eq!(handed_back.as_ptr(), held_room, "the room held is handed back");
     }
 
     #[test]
     fn a_room_given_for_the_owed_no_larger_than_the_one_held_is_handed_straight_back() {
         let mut held = Vec::with_capacity(8);
         held.push(A_DEBT);
+        let given: Vec<Owed> = Vec::with_capacity(held.capacity());
+        let (held_room, given_room) = (held.as_ptr(), given.as_ptr());
 
-        let (kept, handed_back) = kept_and_handed_back(held, Vec::with_capacity(8));
+        let (kept, handed_back) = kept_and_handed_back(held, given);
 
-        assert_eq!((kept.as_slice(), kept.capacity()), ([A_DEBT].as_slice(), 8));
-        assert_eq!(handed_back.capacity(), 8);
+        assert_eq!(kept, [A_DEBT]);
+        assert_eq!(kept.as_ptr(), held_room, "the room held is kept");
+        assert_eq!(handed_back.as_ptr(), given_room, "the room given is handed back");
     }
 
     #[test]

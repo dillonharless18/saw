@@ -1183,10 +1183,9 @@ impl EngineHandle {
     }
 
     fn send(&mut self, command: Command) -> Sent {
-        self.free_what_the_audio_thread_handed_back();
+        let queued = self.queued(command);
         let now = Instant::now();
         let heartbeat = self.heartbeat_felt_at(now);
-        let queued = self.commands.push(command).is_ok();
         sent_when(queued, heartbeat.has_stalled(now))
     }
 
@@ -1213,8 +1212,8 @@ fn room_owed_for(instrument_runs: usize) -> Vec<Owed> {
 }
 
 fn more_room_owed_for(instruments: usize, instrument_runs_with_room: usize) -> Option<usize> {
-    let wanted = instruments.min(INSTRUMENTS_AT_ONCE);
-    (wanted > instrument_runs_with_room).then_some(wanted)
+    let instruments = instruments.min(INSTRUMENTS_AT_ONCE);
+    (instruments > instrument_runs_with_room).then_some(instruments.next_power_of_two().min(INSTRUMENTS_AT_ONCE))
 }
 
 fn hand_back<T>(queue: &mut Producer<T>, handed: T) {
@@ -2513,17 +2512,38 @@ mod tests {
     }
 
     #[test]
-    fn the_owed_buffer_is_given_room_for_more_instrument_runs_only_past_the_room_it_has_and_never_past_every_instrument() {
+    fn the_owed_buffer_is_given_twice_the_room_past_the_room_it_has_and_never_past_every_instrument() {
         assert_eq!(more_room_owed_for(INSTRUMENT_RUNS_OWED_AT_FIRST, INSTRUMENT_RUNS_OWED_AT_FIRST), None);
-        assert_eq!(more_room_owed_for(INSTRUMENT_RUNS_OWED_AT_FIRST + 1, INSTRUMENT_RUNS_OWED_AT_FIRST), Some(INSTRUMENT_RUNS_OWED_AT_FIRST + 1));
-        assert_eq!(more_room_owed_for(12, 20), None);
-        assert_eq!(more_room_owed_for(INSTRUMENTS_AT_ONCE + 5, 20), Some(INSTRUMENTS_AT_ONCE));
+        assert_eq!(more_room_owed_for(INSTRUMENT_RUNS_OWED_AT_FIRST + 1, INSTRUMENT_RUNS_OWED_AT_FIRST), Some(16));
+        assert_eq!(more_room_owed_for(16, 16), None);
+        assert_eq!(more_room_owed_for(20, 16), Some(32));
+        assert_eq!(more_room_owed_for(12, 32), None);
+        assert_eq!(more_room_owed_for(INSTRUMENTS_AT_ONCE + 5, 32), Some(INSTRUMENTS_AT_ONCE));
         assert_eq!(more_room_owed_for(INSTRUMENTS_AT_ONCE + 5, INSTRUMENTS_AT_ONCE), None);
     }
 
     #[test]
+    fn handing_an_engine_every_instrument_it_holds_sends_room_for_the_owed_at_most_three_times() {
+        let mut room = INSTRUMENT_RUNS_OWED_AT_FIRST;
+        let mut rooms_sent = 0;
+        for instruments in 1..=INSTRUMENTS_AT_ONCE {
+            if let Some(runs) = more_room_owed_for(instruments, room) {
+                room = runs;
+                rooms_sent += 1;
+            }
+        }
+        assert_eq!((room, rooms_sent), (INSTRUMENTS_AT_ONCE, 3));
+    }
+
+    #[test]
+    fn room_owed_for_every_instrument_holds_no_more_than_adr_92_counts_on() {
+        let bytes = std::mem::size_of::<Owed>() * MOST_FRAMES_A_RUN * INSTRUMENTS_AT_ONCE;
+        assert!(bytes <= 3_500_000, "{bytes} bytes");
+    }
+
+    #[test]
     fn room_owed_for_some_instrument_runs_holds_a_largest_run_of_each() {
-        assert_eq!(room_owed_for(3).capacity(), 3 * MOST_FRAMES_A_RUN);
+        assert!(room_owed_for(3).capacity() >= 3 * MOST_FRAMES_A_RUN);
     }
 
     #[test]

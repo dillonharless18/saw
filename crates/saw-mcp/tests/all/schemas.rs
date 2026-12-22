@@ -90,6 +90,7 @@ fn outside_apps_are_told_that_track_empty_names_the_master_for_plugin_controls()
         ("change_track's amount", field_description("change_track", "amount")),
     ];
     for (what, says) in told {
-        assert!(says.contains("the master") && says.contains("\"\""), "{what} does not say track \"\" is the master: {says}");
+        let names_the_master = says.contains("with track \"\"") || says.contains("\"\" for an effect on the master");
+        assert!(names_the_master, "{what} does not say track \"\" is the master: {says}");
     }
 }

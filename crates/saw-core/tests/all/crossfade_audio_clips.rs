@@ -1,8 +1,8 @@
 use crate::common;
 
-use common::audio_takes::{Takes, a_synth_and_two_takes, parts_on_vocals, source_of};
+use common::audio_takes::{Takes, a_synth_and_two_takes, claude, open_proposal_id, parts_on_vocals, proposal_open, source_of};
 use common::{BAR, BAR_9, refused_changing_nothing, saved_json};
-use saw_core::{ClipId, Command, Fades, Project};
+use saw_core::{ClipChange, ClipId, Command, CommandError, CrossfadeJoin, Fades, Project};
 use serde_json::Value;
 
 const SECOND: u64 = 44_100;
@@ -336,4 +336,137 @@ fn a_looped_second_clip_crossfades_at_its_first_start() {
     takes.session.edit(crossfaded(takes.verse, 1.0)).unwrap();
 
     assert_eq!(crossfade_of(takes.session.project(), takes.verse), SECOND);
+}
+
+fn join_after(takes: &Takes, clip: ClipId) -> Option<CrossfadeJoin> {
+    takes.session.project().crossfade_join(clip)
+}
+
+#[test]
+fn a_join_says_the_clip_after_it_where_it_is_and_how_long_its_crossfade_may_be() {
+    let takes = crossfaded_a_second();
+
+    let join = join_after(&takes, takes.verse).expect("the chorus starts where the verse ends");
+
+    assert_eq!(
+        join,
+        CrossfadeJoin { next: takes.chorus, next_name: "Chorus take".into(), tick: BAR_5, heard_frames: SECOND, longest_frames: seconds(4.0), rate: 44_100, refused: None }
+    );
+    assert_eq!(join_after(&takes, takes.chorus), None, "nothing starts where the chorus ends");
+    assert_eq!(join_after(&takes, takes.riff), None, "a clip of notes has no join");
+}
+
+#[test]
+fn clips_that_do_not_touch_have_no_join() {
+    let takes = a_synth_and_two_takes();
+
+    assert_eq!(join_after(&takes, takes.verse), None);
+}
+
+#[test]
+fn a_join_with_no_hidden_audio_on_a_side_says_why_none_can_be_set() {
+    let mut takes = a_synth_and_two_takes();
+    takes.session.edit(vec![Command::MoveClip { clip: takes.chorus, start_tick: BAR_5, to_track: None }]).unwrap();
+
+    let join = join_after(&takes, takes.verse).unwrap();
+
+    assert_eq!(join.refused, Some(CommandError::NoAudioBeforeItsStart { clip: "Chorus take".into() }));
+    assert_eq!(join.longest_frames, 0);
+}
+
+#[test]
+fn after_a_faster_tempo_the_crossfade_heard_is_shorter_than_the_one_stored() {
+    let mut takes = the_chorus_trimmed_by_a_bar_starting_where_the_verse_ends();
+    takes.session.edit(crossfaded(takes.verse, 4.0)).unwrap();
+    takes.session.edit(vec![Command::FadeClip { clip: takes.chorus, fades: Fades { in_frames: 0, out_frames: seconds(1.0) } }]).unwrap();
+
+    takes.session.edit(vec![Command::SetTempo { bpm: 300.0 }]).unwrap();
+    let join = join_after(&takes, takes.verse).unwrap();
+
+    assert_eq!(crossfade_of(takes.session.project(), takes.verse), seconds(4.0), "stored as it was set");
+    assert_eq!(join.heard_frames, 123_480, "the chorus lasts 2.4 seconds at 300 bpm, 1 of them its fade out");
+    assert_eq!(join.longest_frames, 123_480);
+}
+
+fn claude_crossfades(takes: &mut Takes, bar: u32, seconds: f64) -> Result<Vec<String>, String> {
+    claude(takes, ClipChange::Crossfade { track: "Vocals", bar, seconds })
+}
+
+#[test]
+fn claude_crossfades_a_clip_into_the_one_after_it_from_any_bar_it_plays_and_the_card_says_so() {
+    let mut takes = the_chorus_trimmed_by_a_bar_starting_where_the_verse_ends();
+
+    let card = claude_crossfades(&mut takes, 3, 0.5).unwrap();
+
+    assert_eq!(card, ["The audio clip \"Verse take\" on \"Vocals\" (bars 1 to 4) now crossfades into \"Chorus take\" over 0.5 seconds"]);
+    assert_eq!(crossfade_of(takes.session.project(), takes.verse), seconds(0.5));
+    takes.session.undo().unwrap();
+    assert_eq!(crossfade_of(takes.session.project(), takes.verse), 0);
+}
+
+#[test]
+fn claude_takes_a_crossfade_off_with_0_seconds_and_the_card_says_so() {
+    let mut takes = crossfaded_a_second();
+
+    let card = claude_crossfades(&mut takes, 1, 0.0).unwrap();
+
+    assert_eq!(card, ["The audio clip \"Verse take\" on \"Vocals\" (bars 1 to 4) no longer crossfades into \"Chorus take\""]);
+    assert_eq!(crossfade_of(takes.session.project(), takes.verse), 0);
+}
+
+#[test]
+fn claude_asking_for_a_crossfade_the_clip_already_has_or_has_not_is_told_so() {
+    let mut takes = crossfaded_a_second();
+
+    assert_eq!(
+        claude_crossfades(&mut takes, 1, 1.0).unwrap_err(),
+        "nothing was changed: the audio clip \"Verse take\" on \"Vocals\" (bars 1 to 4) already crossfades into \"Chorus take\" over 1 second"
+    );
+    takes.session.edit(crossfaded(takes.verse, 0.0)).unwrap();
+    assert_eq!(
+        claude_crossfades(&mut takes, 1, 0.0).unwrap_err(),
+        "nothing was changed: the audio clip \"Verse take\" on \"Vocals\" (bars 1 to 4) has no crossfade into \"Chorus take\" to take off"
+    );
+}
+
+#[test]
+fn claude_is_refused_with_the_cores_words_for_notes_clips_that_do_not_touch_and_a_crossfade_too_long() {
+    let mut takes = a_synth_and_two_takes();
+    let notes = claude(&mut takes, ClipChange::Crossfade { track: "Synth", bar: 1, seconds: 1.0 }).unwrap_err();
+    let apart = claude_crossfades(&mut takes, 1, 1.0).unwrap_err();
+    let mut touching = the_chorus_trimmed_by_a_bar_starting_where_the_verse_ends();
+    let too_long = claude_crossfades(&mut touching, 1, 4.5).unwrap_err();
+
+    assert_eq!(notes, "nothing was changed: the clip \"Riff\" on \"Synth\" holds notes, and only audio clips crossfade");
+    assert_eq!(apart, "nothing was changed: no audio clip starts where \"Verse take\" on \"Vocals\" ends, so there is nothing to crossfade it with");
+    assert_eq!(
+        too_long,
+        "nothing was changed: a crossfade between \"Verse take\" and \"Chorus take\" on \"Vocals\" can last at most 4 seconds: \"Chorus take\" has only 2 seconds of hidden audio before its start"
+    );
+}
+
+#[test]
+fn claude_crossfading_keeps_an_open_proposal_open() {
+    let mut takes = the_chorus_trimmed_by_a_bar_starting_where_the_verse_ends();
+    let open = Some(open_proposal_id(&mut takes));
+
+    claude_crossfades(&mut takes, 1, 1.0).unwrap();
+
+    assert_eq!(proposal_open(&takes), open);
+}
+
+#[test]
+fn claude_is_told_a_crossfade_as_heard_where_it_is_told_about_the_clip() {
+    let takes = crossfaded_a_second();
+    let s = &takes.session;
+
+    let context = s.chat_context(&[], None);
+    let read = s.project().read_region(1, 12).unwrap();
+    let selected = s.clip_chat_context(takes.verse, None);
+
+    let verse = "audio clip \"Verse take\" plays bars 1 to 4, crossfading into \"Chorus take\" over 1 second (you cannot hear or read audio)";
+    for text in [&context, &read] {
+        assert!(text.contains(verse), "{text}");
+    }
+    assert!(selected.contains("Selected: audio clip \"Verse take\" on \"Vocals\", bars 1 to 4, crossfading into \"Chorus take\" over 1 second (you cannot"), "{selected}");
 }

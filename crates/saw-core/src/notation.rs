@@ -210,12 +210,17 @@ impl Project {
     fn edges_said(&self, on: &ClipOnTimeline) -> String {
         let Some(source) = on.clip.audio_source() else { return String::new() };
         let over = |frames: u64| format!("over {}", seconds_words(frames, source.rate));
-        match (source.fades.in_frames, source.fades.out_frames) {
+        let fades = match (source.fades.in_frames, source.fades.out_frames) {
             (0, 0) => String::new(),
             (fade_in, 0) => format!(", fading in {}", over(fade_in)),
             (0, fade_out) => format!(", fading out {}", over(fade_out)),
             (fade_in, fade_out) => format!(", fading in {} and out {}", over(fade_in), over(fade_out)),
-        }
+        };
+        let crossfade = match self.crossfade_join(on.placement.clip) {
+            Some(join) if join.heard_frames > 0 => format!(", crossfading into {} {}", quoted_name(&join.next_name), over(join.heard_frames)),
+            _ => String::new(),
+        };
+        fades + &crossfade
     }
 }
 

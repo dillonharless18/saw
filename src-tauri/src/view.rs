@@ -382,6 +382,32 @@ pub(crate) struct ClipView {
     pub(crate) waveform: Option<waveforms::WaveformView>,
     pub(crate) audio_reach_tick: Option<u64>,
     pub(crate) fades: Option<FadesView>,
+    pub(crate) crossfade: Option<CrossfadeView>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CrossfadeView {
+    pub(crate) next_clip_id: u32,
+    pub(crate) join_tick: u64,
+    pub(crate) frames: u64,
+    pub(crate) longest_frames: u64,
+    pub(crate) rate: u32,
+    pub(crate) refused: Option<String>,
+}
+
+impl CrossfadeView {
+    fn of(project: &Project, clip: ClipId) -> Option<Self> {
+        let join = project.crossfade_join(clip)?;
+        Some(CrossfadeView {
+            next_clip_id: join.next.0,
+            join_tick: join.tick,
+            frames: join.heard_frames,
+            longest_frames: join.longest_frames,
+            rate: join.rate,
+            refused: join.refused.map(|why| why.to_string()),
+        })
+    }
 }
 
 #[derive(Serialize)]
@@ -439,6 +465,7 @@ impl ClipView {
             waveform: waveforms::WaveformView::of(project, &on, missing),
             audio_reach_tick: project.end_its_audio_reaches(on.placement),
             fades: FadesView::of(project, &on),
+            crossfade: CrossfadeView::of(project, on.placement.clip),
         }
     }
 }
@@ -926,6 +953,10 @@ pub(crate) enum CommandDto {
         in_frames: u64,
         out_frames: u64,
     },
+    CrossfadeClips {
+        clip_id: u32,
+        frames: u64,
+    },
     CreateClip {
         track_id: u32,
         start_tick: u64,
@@ -1195,6 +1226,7 @@ impl TryFrom<CommandDto> for Command {
             },
             CommandDto::LoopClip { clip_id, end_tick } => Command::LoopClip { clip: ClipId(clip_id), end_tick },
             CommandDto::FadeClip { clip_id, in_frames, out_frames } => Command::FadeClip { clip: ClipId(clip_id), fades: saw_core::Fades { in_frames, out_frames } },
+            CommandDto::CrossfadeClips { clip_id, frames } => Command::CrossfadeClips { clip: ClipId(clip_id), frames },
             CommandDto::CreateClip { track_id, start_tick, end_tick, name } => Command::CreateClip {
                 track: TrackId(track_id),
                 start_tick,

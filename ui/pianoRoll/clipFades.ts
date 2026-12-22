@@ -28,9 +28,9 @@ export const canFade = (clip: ClipView): clip is ClipView & { fades: ClipFades }
 
 const ticksPerSecond = (tempoBpm: number) => (tempoBpm * TICKS_PER_QUARTER) / 60;
 
-const ticksLasting = (frames: number, rate: number, tempoBpm: number): Tick => (frames / rate) * ticksPerSecond(tempoBpm);
+export const ticksLasting = (frames: number, rate: number, tempoBpm: number): Tick => (frames / rate) * ticksPerSecond(tempoBpm);
 
-const framesLasting = (ticks: Tick, rate: number, tempoBpm: number): number => Math.round((ticks / ticksPerSecond(tempoBpm)) * rate);
+export const framesLasting = (ticks: Tick, rate: number, tempoBpm: number): number => Math.round((ticks / ticksPerSecond(tempoBpm)) * rate);
 
 export function fadeSpans({ startTick, fades }: FadedClip, tempoBpm: number): FadeSpans {
   const ticksOf = (frames: number) => ticksLasting(frames, fades.rate, tempoBpm);
@@ -40,7 +40,7 @@ export function fadeSpans({ startTick, fades }: FadedClip, tempoBpm: number): Fa
   return { startTick, inEndTick: startTick + inTicks, outStartTick: fades.soundEndTick - outTicks, soundEndTick: fades.soundEndTick };
 }
 
-const ticksDragged = (travelPx: number, axis: TimeAxis): Tick => (travelPx * (axis.endTick - axis.startTick)) / axis.width;
+export const ticksDragged = (travelPx: number, axis: TimeAxis): Tick => (travelPx * (axis.endTick - axis.startTick)) / axis.width;
 
 export function fadeDraggedTo(clip: FadedClip, end: FadeEnd, travelPx: number, axis: TimeAxis, tempoBpm: number): Fading {
   const { fades } = clip;
@@ -72,7 +72,7 @@ const NOT_SECONDS = "Type each fade in seconds, 0 or more.";
 
 export type FadesTyped = { type: "fades"; fades: FadeFrames } | { type: "refused"; why: string };
 
-function framesTyped(text: string, rate: number): number | null {
+export function framesTyped(text: string, rate: number): number | null {
   const seconds = Number(text.trim());
   if (text.trim() === "" || !Number.isFinite(seconds) || seconds < 0) return null;
   return Math.round(seconds * rate);

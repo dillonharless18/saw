@@ -53,6 +53,7 @@ const NO_CLIP_GESTURES: ClipGestures = {
   onResizeClip: () => {},
   onLoopClip: () => {},
   onFadeClip: () => {},
+  onCrossfadeClip: () => {},
   onRepeatsPressed: () => {},
   onDrawClip: () => {},
 };

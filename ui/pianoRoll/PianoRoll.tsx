@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { noteKey, sameNote, type ClipId, type ClipView, type DuplicateClip, type EditCommand, type FadeClip, type LiveNoteView, type LoopClip, type MoveClip, type NoteRef, type NoteView, type PadView, type ProjectView, type ResizeClip } from "../bridge";
+import { noteKey, sameNote, type ClipId, type ClipView, type DuplicateClip, type CrossfadeClips, type EditCommand, type FadeClip, type LiveNoteView, type LoopClip, type MoveClip, type NoteRef, type NoteView, type PadView, type ProjectView, type ResizeClip } from "../bridge";
 import type { LaneSetting } from "../automationLane";
 import { AudioLane } from "./AudioLane";
 import { AutomationLanes } from "./AutomationLanes";
@@ -46,6 +46,8 @@ import { useClipResize } from "./useClipResize";
 import { useClipLoop } from "./useClipLoop";
 import { useClipFade } from "./useClipFade";
 import { clipsWhileFading } from "./clipFades";
+import { useClipCrossfade } from "./useClipCrossfade";
+import { clipsWhileCrossfading, crossfadesHiddenAround } from "./clipCrossfades";
 import { usePeaks, type PeaksOf } from "./usePeaks";
 import type { View, ViewLimits } from "./view";
 import { NONE_LIVE } from "../useLiveNotes";
@@ -86,6 +88,7 @@ export interface ClipGestures {
   onResizeClip(resize: ResizeClip): void;
   onLoopClip(loop: LoopClip, stopped: string | null): void;
   onFadeClip(fade: FadeClip): void;
+  onCrossfadeClip(crossfade: CrossfadeClips): void;
   onRepeatsPressed(notice: string): void;
   onDrawClip(drawn: TickRange): void;
 }
@@ -161,7 +164,7 @@ export function PianoRoll({
   onOpenLyric = NO_LYRIC_EDITING,
   onLyricDone = NO_LYRIC_EDITING,
 }: PianoRollProps) {
-  const { onSelectClip, onRenameClip, onDropClip, tracksToSendTo, onMoveClipToTrack, onCopyClipToTrack, onResizeClip, onLoopClip, onFadeClip, onRepeatsPressed, onDrawClip } = clipGestures;
+  const { onSelectClip, onRenameClip, onDropClip, tracksToSendTo, onMoveClipToTrack, onCopyClipToTrack, onResizeClip, onLoopClip, onFadeClip, onCrossfadeClip, onRepeatsPressed, onDrawClip } = clipGestures;
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -193,6 +196,7 @@ export function PianoRoll({
     onLoop: onLoopClip,
   });
   const clipFade = useClipFade({ dragUnderway, context: clipGestureContext, tempoBpm: project.tempoBpm, onFade: onFadeClip });
+  const clipCrossfade = useClipCrossfade({ dragUnderway, context: clipGestureContext, tempoBpm: project.tempoBpm, onCrossfade: onCrossfadeClip });
   const clipDraw = useClipDraw({
     dragUnderway,
     context: () => ({ ticksPerBar: project.ticksPerBar, lengthTicks: project.lengthTicks }),
@@ -200,7 +204,9 @@ export function PianoRoll({
   });
 
   const peaks = usePeaks(clips, peaksOf);
-  const clipsShown = clipsWhileFading(clipsWhileLooping(clipsWhileResizing(clipsWhileMoving(clips, clipDrag.moving), clipResize.resizing), clipLoop.looping), clipFade.fading);
+  const arranging = clipDrag.moving?.clipId ?? clipResize.resizing?.clipId ?? clipLoop.looping?.clipId ?? null;
+  const clipsArranged = clipsWhileLooping(clipsWhileResizing(clipsWhileMoving(crossfadesHiddenAround(clips, arranging), clipDrag.moving), clipResize.resizing), clipLoop.looping);
+  const clipsShown = clipsWhileCrossfading(clipsWhileFading(clipsArranged, clipFade.fading), clipCrossfade.crossfading);
 
   const latest = useRef({ vp, project, selection, grid, onEdit, onSelect });
   latest.current = { vp, project, selection, grid, onEdit, onSelect };
@@ -430,6 +436,7 @@ export function PianoRoll({
         onMoveToTrack={onMoveClipToTrack}
         onCopyToTrack={onCopyClipToTrack}
         onFade={onFadeClip}
+        onCrossfade={onCrossfadeClip}
       />
       <div ref={containerRef} style={{ flex: 1, minHeight: 0, position: "relative" }}>
         {audio ? (
@@ -444,6 +451,12 @@ export function PianoRoll({
               clearPageSelection();
               onSelectClip(clip.id);
               clipFade.start(clip, end, event);
+            }}
+            onPressCrossfade={(clip, event) => {
+              blurFocusedField();
+              clearPageSelection();
+              onSelectClip(clip.id);
+              clipCrossfade.start(clip, event);
             }}
           />
         ) : (

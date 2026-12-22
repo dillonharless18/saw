@@ -1556,11 +1556,11 @@ describe("the change_clip tool", () => {
     expect(applied).toEqual([]);
   });
 
-  it("offers twelve operations, split, rename, delete, move, duplicate, resize, loop, unloop, create, import, fade_in and fade_out, with every field required and no field of more than one type", () => {
+  it("offers thirteen operations, split, rename, delete, move, duplicate, resize, loop, unloop, create, import, fade_in, fade_out and crossfade, with every field required and no field of more than one type", () => {
     const { inputSchema } = changeClipTool(createFakeBridge(), () => {}).spec;
     const { properties, required } = inputSchema as { properties: Record<string, { type: unknown; enum?: string[] }>; required: string[] };
 
-    expect(properties.operation).toMatchObject({ type: "string", enum: ["split", "rename", "delete", "move", "duplicate", "resize", "loop", "unloop", "create", "import", "fade_in", "fade_out"] });
+    expect(properties.operation).toMatchObject({ type: "string", enum: ["split", "rename", "delete", "move", "duplicate", "resize", "loop", "unloop", "create", "import", "fade_in", "fade_out", "crossfade"] });
     expect(properties.track.type).toBe("string");
     expect(properties.bar.type).toBe("integer");
     expect(properties.name.type).toBe("string");

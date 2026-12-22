@@ -2463,6 +2463,23 @@ button.track-plugin-name {
   cursor: ew-resize;
 }
 
+.crossfade-handle {
+  position: absolute;
+  bottom: 0;
+  width: 10px;
+  height: 10px;
+  box-sizing: border-box;
+  border: 2px solid var(--track-colour);
+  border-radius: 50%;
+  background: var(--surface);
+  cursor: ew-resize;
+}
+
+.crossfade-handle.refused {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 .clip-waveform {
   z-index: -1;
   opacity: 0.6;

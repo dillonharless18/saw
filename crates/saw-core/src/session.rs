@@ -1480,6 +1480,7 @@ pub enum ClipChange<'a> {
     Create { track: &'a str, start_bar: u32, end_bar: u32, name: &'a str },
     Import { track: Option<&'a str>, bar: u32, audio: Option<&'a PickedAudio> },
     Fade { track: &'a str, bar: u32, end: FadeEnd, seconds: f64 },
+    Crossfade { track: &'a str, bar: u32, seconds: f64 },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -1528,6 +1529,7 @@ pub enum ClipChangeError {
     NoAudioPicked,
     ImportOntoAnInstrument { track: String },
     AlreadyFades { clip: String, end: FadeEnd, over: Option<String> },
+    AlreadyCrossfades { clip: String, next: String, over: Option<String> },
     Refused(CommandError),
 }
 
@@ -1584,6 +1586,8 @@ impl fmt::Display for ClipChangeError {
             ),
             ClipChangeError::AlreadyFades { clip, end, over: Some(over) } => write!(f, "{clip} already fades {} over {over}", end.word()),
             ClipChangeError::AlreadyFades { clip, end, over: None } => write!(f, "{clip} has no fade {} to take off", end.word()),
+            ClipChangeError::AlreadyCrossfades { clip, next, over: Some(over) } => write!(f, "{clip} already crossfades into {} over {over}", quoted_name(next)),
+            ClipChangeError::AlreadyCrossfades { clip, next, over: None } => write!(f, "{clip} has no crossfade into {} to take off", quoted_name(next)),
             ClipChangeError::Refused(reason) => write!(f, "{reason}"),
         }
     }
@@ -2916,7 +2920,32 @@ impl Session {
             ClipChange::Create { track, start_bar, end_bar, name } => self.creating_clip(track, start_bar..=end_bar, name),
             ClipChange::Import { track, bar, audio } => self.importing_audio(track, bar, audio.ok_or(ClipChangeError::NoAudioPicked)?),
             ClipChange::Fade { track, bar, end, seconds } => self.fading_clip(track, bar, end, seconds),
+            ClipChange::Crossfade { track, bar, seconds } => self.crossfading_clip(track, bar, seconds),
         }
+    }
+
+    fn crossfading_clip(&self, track: &str, bar: u32, seconds: f64) -> Result<CardedStep, ClipChangeError> {
+        let placement = self.clip_or_loop_asked(track, bar)?;
+        let clip = self.project.clip(placement.clip).expect("a placed clip is in the list");
+        let Some(source) = clip.audio_source() else {
+            return Err(ClipChangeError::Refused(CommandError::NotesDoNotCrossfade { clip: clip.name().to_string(), track: track.to_string() }));
+        };
+        let join = self.project.crossfade_join(placement.clip).ok_or_else(|| {
+            ClipChangeError::Refused(CommandError::NothingToCrossfadeWith { clip: clip.name().to_string(), track: track.to_string() })
+        })?;
+        let frames = frames_lasting(seconds, source.rate);
+        let said = format!("{} on {} ({})", clip_words(clip), quoted_name(track), span_words(&self.project.bars_played_by(placement)));
+        let over = |frames: u64| (frames > 0).then(|| seconds_words(frames, source.rate));
+        let command = Command::CrossfadeClips { clip: placement.clip, frames };
+        if self.project.changes_nothing(&command) {
+            return Err(ClipChangeError::AlreadyCrossfades { clip: said, next: join.next_name, over: over(join.heard_frames) });
+        }
+        let next = quoted_name(&join.next_name);
+        let line = match over(frames) {
+            Some(over) => format!("{} now crossfades into {next} over {over}", capitalised(&said)),
+            None => format!("{} no longer crossfades into {next}", capitalised(&said)),
+        };
+        Ok(CardedStep { lines: vec![line], command })
     }
 
     fn fading_clip(&self, track: &str, bar: u32, end: FadeEnd, seconds: f64) -> Result<CardedStep, ClipChangeError> {

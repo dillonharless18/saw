@@ -1334,6 +1334,7 @@ mod tests {
             edit(r#"{"type":"fadeClip","clipId":3,"inFrames":48000,"outFrames":0}"#),
             Ok(Command::FadeClip { clip: ClipId(3), fades: saw_core::Fades { in_frames: 48_000, out_frames: 0 } })
         );
+        assert_eq!(edit(r#"{"type":"crossfadeClips","clipId":3,"frames":24000}"#), Ok(Command::CrossfadeClips { clip: ClipId(3), frames: 24_000 }));
         assert_eq!(
             edit(r#"{"type":"moveClip","clipId":3,"startTick":30720}"#),
             Ok(Command::MoveClip { clip: ClipId(3), start_tick: 30720, to_track: None })
@@ -1644,7 +1645,7 @@ mod tests {
         );
         assert!(project["tracks"][0]["plugin"].is_null());
         assert!(project["tracks"][0]["pluginSound"].is_null());
-        assert_eq!(keys_of(&project["tracks"][0]["clips"][0]), ["audioReachTick", "endTick", "fades", "id", "kind", "lengthTicks", "loopEndTick", "name", "offsetTicks", "startTick", "waveform"]);
+        assert_eq!(keys_of(&project["tracks"][0]["clips"][0]), ["audioReachTick", "crossfade", "endTick", "fades", "id", "kind", "lengthTicks", "loopEndTick", "name", "offsetTicks", "startTick", "waveform"]);
         assert_eq!(keys_of(&project["sounds"][0]), ["defaults", "highPitch", "id", "kit", "lowPitch", "name", "oneNoteAtATime"]);
         assert_eq!(keys_of(&project["pads"][0]), ["name", "pitch"]);
         assert_eq!(
@@ -1806,7 +1807,8 @@ mod tests {
                     "kind": "midi",
                     "waveform": null,
                     "audioReachTick": null,
-                    "fades": null
+                    "fades": null,
+                    "crossfade": null
                 }]),
                 "{}",
                 track.name
@@ -1864,6 +1866,45 @@ mod tests {
         let clip = page_json(ProjectView::of(&Session::new(project)))["tracks"][0]["clips"][0].clone();
 
         assert_eq!(clip["fades"]["soundEndTick"], serde_json::json!(4 * bar + 3 * bar / 2));
+    }
+
+    fn two_takes_touching_at_bar_5(second_hides: u64) -> (Project, ClipId, ClipId) {
+        let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+        project.apply(saw_core::Command::SetLength { bars: 16 }).unwrap();
+        let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
+        let bar = project.time_signature().ticks_per_bar();
+        let four_bars_and_more = 20 * 48_000;
+        let first = project.add_clip(Clip::audio(4 * bar, saw_core::AudioSource::new("audio/a.wav", 0, four_bars_and_more, 48_000)).named("Take 1"));
+        let second = project.add_clip(Clip::audio(4 * bar, saw_core::AudioSource::new("audio/b.wav", 0, four_bars_and_more, 48_000)).named("Take 2"));
+        project.place_clip(vocals, first, 0);
+        project.place_clip(vocals, second, 4 * bar - second_hides);
+        project.apply(saw_core::Command::ResizeClip { clip: second, start_tick: 4 * bar, end_tick: 8 * bar - second_hides }).unwrap();
+        (project, first, second)
+    }
+
+    #[test]
+    fn a_crossfade_reaches_the_page_on_the_first_clip_of_a_join_as_heard_with_how_long_it_may_be() {
+        let bar = TimeSignature::new(4, 4).ticks_per_bar();
+        let (mut project, first, second) = two_takes_touching_at_bar_5(bar);
+        project.apply(saw_core::Command::CrossfadeClips { clip: first, frames: 48_000 }).unwrap();
+
+        let clips = page_json(ProjectView::of(&Session::new(project)))["tracks"][0]["clips"].clone();
+
+        assert_eq!(
+            clips[0]["crossfade"],
+            serde_json::json!({ "nextClipId": second.0, "joinTick": 4 * bar, "frames": 48_000, "longestFrames": 4 * 48_000, "rate": 48_000, "refused": null })
+        );
+        assert_eq!(clips[1]["crossfade"], serde_json::Value::Null);
+    }
+
+    #[test]
+    fn a_join_with_no_hidden_audio_on_a_side_tells_the_page_why_no_crossfade_can_be_set() {
+        let (project, _, _) = two_takes_touching_at_bar_5(0);
+
+        let clips = page_json(ProjectView::of(&Session::new(project)))["tracks"][0]["clips"].clone();
+
+        assert_eq!(clips[0]["crossfade"]["refused"], serde_json::json!("\"Take 2\" has no audio before its start to crossfade with"));
+        assert_eq!(clips[0]["crossfade"]["longestFrames"], serde_json::json!(0));
     }
 
     #[test]
@@ -1947,9 +1988,9 @@ mod tests {
         assert_eq!(
             clips,
             serde_json::json!([
-                { "id": first.0, "name": "Verse", "startTick": 0, "lengthTicks": 2 * bar, "endTick": 2 * bar, "loopEndTick": 2 * bar, "offsetTicks": 0, "kind": "midi", "waveform": null, "audioReachTick": null, "fades": null },
-                { "id": running_past_the_end.0, "name": "Verse", "startTick": 3 * bar, "lengthTicks": 2 * bar, "endTick": 4 * bar, "loopEndTick": 4 * bar, "offsetTicks": 0, "kind": "midi", "waveform": null, "audioReachTick": null, "fades": null },
-                { "id": past_the_end.0, "name": "Outro", "startTick": 5 * bar, "lengthTicks": bar, "endTick": 5 * bar, "loopEndTick": 5 * bar, "offsetTicks": 0, "kind": "midi", "waveform": null, "audioReachTick": null, "fades": null },
+                { "id": first.0, "name": "Verse", "startTick": 0, "lengthTicks": 2 * bar, "endTick": 2 * bar, "loopEndTick": 2 * bar, "offsetTicks": 0, "kind": "midi", "waveform": null, "audioReachTick": null, "fades": null, "crossfade": null },
+                { "id": running_past_the_end.0, "name": "Verse", "startTick": 3 * bar, "lengthTicks": 2 * bar, "endTick": 4 * bar, "loopEndTick": 4 * bar, "offsetTicks": 0, "kind": "midi", "waveform": null, "audioReachTick": null, "fades": null, "crossfade": null },
+                { "id": past_the_end.0, "name": "Outro", "startTick": 5 * bar, "lengthTicks": bar, "endTick": 5 * bar, "loopEndTick": 5 * bar, "offsetTicks": 0, "kind": "midi", "waveform": null, "audioReachTick": null, "fades": null, "crossfade": null },
             ])
         );
     }

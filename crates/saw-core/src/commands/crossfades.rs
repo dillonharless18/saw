@@ -4,6 +4,17 @@ use crate::{AudioSource, Clip, ClipId, ClipPlacement, Fades, Project, Track, Tra
 
 use super::{Applied, CommandError, CrossfadeTooLong, MaybeClipAt, TrackPlacements, clip_order_after, seconds_words};
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct CrossfadeJoin {
+    pub next: ClipId,
+    pub next_name: String,
+    pub tick: u64,
+    pub heard_frames: u64,
+    pub longest_frames: u64,
+    pub rate: u32,
+    pub refused: Option<CommandError>,
+}
+
 #[derive(Clone, Copy)]
 struct Placed<'a> {
     at: ClipPlacement,
@@ -111,6 +122,31 @@ impl Project {
         let first_start = edges_of(placed, first, first.source.fades, &crossfade_of).in_frames;
         let second_end = edges_of(placed, second, second.source.fades, &crossfade_of).out_frames;
         self.reach(first, second, first_start, second_end)
+    }
+
+    pub fn crossfade_join(&self, clip: ClipId) -> Option<CrossfadeJoin> {
+        let (track_id, placement) = self.placed_where(clip)?;
+        let track = self.track_with(track_id)?;
+        let placed = audio_placed(&track.placements, |id| self.clip(id));
+        let first = *placed.iter().find(|each| each.at == placement)?;
+        let second = next_after(&placed, &first)?;
+        let reach = self.reach_between(&placed, &first, &second, |each| each.source.crossfade_frames);
+        let refused = if reach.hidden(Limit::HiddenAfter) == 0 {
+            Some(CommandError::NoAudioAfterItsEnd { clip: first.name() })
+        } else if reach.hidden(Limit::HiddenBefore) == 0 {
+            Some(CommandError::NoAudioBeforeItsStart { clip: second.name() })
+        } else {
+            None
+        };
+        Some(CrossfadeJoin {
+            next: second.at.clip,
+            next_name: second.name(),
+            tick: first.end_tick(),
+            heard_frames: reach.fitted(first.source.crossfade_frames),
+            longest_frames: 2 * reach.half(),
+            rate: first.source.rate,
+            refused,
+        })
     }
 
     pub(super) fn crossfade_clips(&mut self, clip: ClipId, frames: u64) -> Result<Applied, CommandError> {

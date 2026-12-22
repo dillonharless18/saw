@@ -407,6 +407,7 @@ pub enum ClipChangeAsked {
     Unloop { track: String, bar: u32 },
     Create { track: String, start_bar: u32, end_bar: u32, name: String },
     Fade { track: String, bar: u32, end: FadeEnd, seconds: f64 },
+    Crossfade { track: String, bar: u32, seconds: f64 },
     Import {
         track: Option<String>,
         bar: u32,
@@ -436,6 +437,7 @@ impl ClipChangeAsked {
                 ClipChange::Create { track, start_bar: *start_bar, end_bar: *end_bar, name }
             }
             ClipChangeAsked::Fade { track, bar, end, seconds } => ClipChange::Fade { track, bar: *bar, end: *end, seconds: *seconds },
+            ClipChangeAsked::Crossfade { track, bar, seconds } => ClipChange::Crossfade { track, bar: *bar, seconds: *seconds },
             ClipChangeAsked::Import { track, bar, .. } => ClipChange::Import { track: track.as_deref(), bar: *bar, audio: None },
         }
     }
@@ -468,6 +470,7 @@ fn clip_change_asked(fields: Fields) -> Option<ClipChangeAsked> {
         "unloop" => ClipChangeAsked::Unloop { track, bar },
         "fade_in" => ClipChangeAsked::Fade { track, bar, end: FadeEnd::In, seconds: fields.needed("seconds", seconds_long)? },
         "fade_out" => ClipChangeAsked::Fade { track, bar, end: FadeEnd::Out, seconds: fields.needed("seconds", seconds_long)? },
+        "crossfade" => ClipChangeAsked::Crossfade { track, bar, seconds: fields.needed("seconds", seconds_long)? },
         _ => return None,
     })
 }
@@ -489,7 +492,8 @@ clip plays), to_bar (the copy's first bar, or 0 for straight after the clip, or 
 the clip plays), start_bar (its new first bar, or 0 to keep its start) and end_bar (its new last bar, or 0 to keep its end), loop with track, \
 bar (any bar the clip or its repeats play) and end_bar (a whole number from 1, the last bar its repeats reach), unloop with track and bar (any \
 bar the clip or its repeats play), fade_in or fade_out with track, bar (any bar the audio clip or its repeats play) and seconds \
-(how long the fade lasts, 0 to take it off), create with track, start_bar and \
+(how long the fade lasts, 0 to take it off), crossfade with track, bar (any bar the audio clip or its repeats play) and seconds \
+(how long it crossfades into the clip starting where it ends, 0 to take it off), create with track, start_bar and \
 end_bar (whole numbers from 1, the end not before the start) and name (\"\" for the track's name), or import with track (an audio track, \
 or \"\" for a new one) and bar (a whole number from 1, where the audio starts).";
 

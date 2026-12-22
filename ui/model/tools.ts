@@ -723,7 +723,7 @@ const CHANGE_CLIP_SPEC: ToolSpec = {
     "not bring the repeats back. A copy of a looped clip loops too, and with to_bar 0 it lands after the repeats. A looped " +
     "clip cannot be split: unloop it first. unloop: stop the clip's repeats. For loop and unloop, bar may be any bar the clip or its repeats play in. " +
     "fade_in, fade_out: fade an audio clip in or out over seconds (0 takes it off), " +
-    "only when asked; the two cannot overlap. " +
+    "only when asked; the two cannot overlap. crossfade: into the clip starting where it ends. " +
     "import: open SAW's file panel for the user to pick a WAV file, then put it as an audio clip from the start of bar on the audio track " +
     "track names, or on a new audio track when track is \"\"; the clip is named after the file and is as many whole bars long as hold it. " +
     "Only when the user asks to import audio. You never see or give the file: the user picks it, the call waits while they do, and the " +
@@ -749,7 +749,7 @@ const CHANGE_CLIP_SPEC: ToolSpec = {
           "resize: make the clip playing in bar start at start_bar and end at the end of end_bar. " +
           "loop: repeat the clip playing in bar up to the end of end_bar. unloop: stop the clip playing in bar from repeating. " +
           "create: make an empty clip over start_bar to end_bar. import: let the user pick a WAV file and put it on an audio track from bar. " +
-          "fade_in, fade_out: fade the clip playing in bar in or out.",
+          "fade_in, fade_out, crossfade: fade the clip playing in bar in, out or into the next.",
       },
       track: {
         type: "string",
@@ -761,7 +761,7 @@ const CHANGE_CLIP_SPEC: ToolSpec = {
         description:
           "For split: the bar the second part starts at, counted from 1. The clip is the one playing in that bar, and " +
           "the bar cannot be the clip's first. For rename, delete, move, duplicate or resize: any bar the clip plays in. " +
-          "For loop, unloop, fade_in and fade_out: any bar the clip or its repeats play in. For import: the bar the audio starts at, counted from 1. Otherwise 0.",
+          "For loop, unloop and fades: any bar the clip or its repeats play in. For import: the bar the audio starts at, counted from 1. Otherwise 0.",
       },
       name: {
         type: "string",
@@ -794,7 +794,7 @@ const CHANGE_CLIP_SPEC: ToolSpec = {
       },
       seconds: {
         type: "number",
-        description: "For fade_in and fade_out: its length, 0 taking it off. Otherwise -1.",
+        description: "For fades: its length, 0 taking it off. Otherwise -1.",
       },
     }),
     required: [...listedFields("change_clip")],

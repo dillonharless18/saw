@@ -367,6 +367,7 @@ export function clipOverBars(id: number, name: string, firstBar: number, bars: n
     waveform: null,
     audioReachTick: null,
     fades: null,
+    crossfade: null,
   };
 }
 
@@ -1149,6 +1150,7 @@ const ALWAYS_LEAVES_THE_NOTES_ALONE: Record<EditCommand["type"], boolean> = {
   resizeClip: false,
   loopClip: false,
   fadeClip: true,
+  crossfadeClips: true,
   createClip: false,
   fillGaps: false,
   editCurve: true,
@@ -1207,6 +1209,8 @@ function cannedClipChangeLine(change: ClipChange): string {
       return `Unlooped the clip at bar ${change.bar} of "${change.track}"`;
     case "fade":
       return `The clip at bar ${change.bar} of "${change.track}" ${change.seconds === 0 ? `no longer fades ${change.end}` : `now fades ${change.end} over ${change.seconds} seconds`}`;
+    case "crossfade":
+      return `The clip at bar ${change.bar} of "${change.track}" ${change.seconds === 0 ? "no longer crossfades" : `now crossfades over ${change.seconds} seconds`}`;
     case "create":
       return `Made an empty clip "${change.name || change.track}" on "${change.track}", bars ${change.startBar} to ${change.endBar}`;
     case "import":

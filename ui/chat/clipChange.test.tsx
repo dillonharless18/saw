@@ -470,3 +470,53 @@ describe("an audio clip Claude fades", () => {
     expect(description).toContain("a rename or a fade keeps it open");
   });
 });
+
+const CROSSFADED = 'The audio clip "Verse take" on "Vocals" (bars 1 to 4) now crossfades into "Chorus take" over 0.5 seconds';
+const CROSSFADE_OFF = 'The audio clip "Verse take" on "Vocals" (bars 1 to 4) no longer crossfades into "Chorus take"';
+const crossfadeCall = (id: string, seconds: number): ToolCall => ({
+  id,
+  name: "change_clip",
+  input: { operation: "crossfade", track: "Vocals", bar: 2, name: "", to_bar: 0, start_bar: 0, end_bar: 0, to_track: "", seconds },
+});
+
+describe("two audio clips Claude crossfades", () => {
+  it("crossfades at once, with the card saying so, and is undone by the card's Undo button", async () => {
+    const bridge = bridgeSaying([CROSSFADED], 1);
+    const { provider, user } = await renderApp([asks(crossfadeCall("x1", 0.5)), says("They crossfade now.")], bridge);
+
+    await askClaude(user, "crossfade the verse into the chorus", "They crossfade now.");
+
+    expect(bridge.clipChanges).toEqual([{ type: "crossfade", track: "Vocals", bar: 2, seconds: 0.5 }]);
+    await expectEachLineShownAndToldToClaude([CROSSFADED], provider, "x1");
+    await user.click(within(await card()).getByRole("button", { name: "Undo" }));
+    expect(bridge.stepUndoCalls).toEqual([1]);
+  });
+
+  it("takes a crossfade off with 0 seconds", async () => {
+    const bridge = bridgeSaying([CROSSFADE_OFF], 1);
+    const { provider, user } = await renderApp([asks(crossfadeCall("x2", 0)), says("No crossfade now.")], bridge);
+
+    await askClaude(user, "take the crossfade off", "No crossfade now.");
+
+    expect(bridge.clipChanges).toEqual([{ type: "crossfade", track: "Vocals", bar: 2, seconds: 0 }]);
+    await expectEachLineShownAndToldToClaude([CROSSFADE_OFF], provider, "x2");
+  });
+
+  it("is refused in the core's words where nothing starts at the clip's end, with no card", async () => {
+    const bridge = createFakeBridge(project);
+    const apart = 'nothing was changed: no audio clip starts where "Verse take" on "Vocals" ends, so there is nothing to crossfade it with';
+    bridge.refuseClipChange = apart;
+    const { provider, user } = await renderApp([asks(crossfadeCall("x3", 1)), says("They do not touch.")], bridge);
+
+    await askClaude(user, "crossfade the verse", "They do not touch.");
+
+    expect(provider.requests[1].messages.at(-1)).toEqual({ role: "toolResults", results: [{ callId: "x3", content: apart, isError: true }] });
+    expect(screen.queryByRole("group", { name: "Project changed" })).toBeNull();
+  });
+
+  it("is told in the tool how to crossfade", () => {
+    const description = changeClipTool(createFakeBridge(project), () => {}).spec.description;
+
+    expect(description).toContain("crossfade: into the clip starting where it ends.");
+  });
+});

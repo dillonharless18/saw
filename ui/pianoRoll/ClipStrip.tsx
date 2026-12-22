@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import type { ClipId, ClipView, DuplicateClip, FadeClip, MoveClip } from "../bridge";
-import { hasFades } from "./clipFades";
+import { canFade } from "./clipFades";
 import { FadesDialog } from "./FadesDialog";
 import { NameBox, renamedUnlessKept } from "../NameBox";
 import { ClipMenu, type ClipMenuAt } from "./ClipMenu";
@@ -61,7 +61,7 @@ function OpenClipMenu({ open, clips, tracks, onMoveToTrack, onCopyToTrack, onFad
       noTrack={noTrackToSendTo(clip)}
       onMoveToTrack={(track) => onMoveToTrack(movedToTrack(clip, track))}
       onCopyToTrack={(track) => onCopyToTrack(copiedToTrack(clip, track))}
-      noFades={hasFades(clip) ? null : NOTES_HAVE_NO_FADES}
+      noFades={canFade(clip) ? null : NOTES_HAVE_NO_FADES}
       onFades={() => onFades(clip.id)}
       onClose={onClose}
     />
@@ -69,7 +69,7 @@ function OpenClipMenu({ open, clips, tracks, onMoveToTrack, onCopyToTrack, onFad
 }
 
 function OpenFades({ clip, onFade, onClose }: { clip: ClipView | undefined; onFade: ClipStripProps["onFade"]; onClose(): void }) {
-  if (!clip || !hasFades(clip)) return null;
+  if (!clip || !canFade(clip)) return null;
   return <FadesDialog clip={clip} onFade={onFade} onClose={onClose} />;
 }
 

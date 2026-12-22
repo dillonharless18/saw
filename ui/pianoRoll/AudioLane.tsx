@@ -1,5 +1,5 @@
 import type { ClipView } from "../bridge";
-import { fadeCurve, fadeSpans, hasFades, type FadedClip, type FadeEnd, type FadeSpans } from "./clipFades";
+import { fadeCurve, fadeSpans, canFade, type FadedClip, type FadeEnd, type FadeSpans } from "./clipFades";
 import { tickToX, type Viewport } from "./geometry";
 import type { PeaksHeld } from "./usePeaks";
 import { Waveform, WaveformFrame } from "./WaveformDrawing";
@@ -66,7 +66,7 @@ function FadeHandles({ clip, spans, viewport, onPressFade }: FadeHandlesProps) {
 }
 
 export function AudioLane({ clips, peaks, viewport, gutter, tempoBpm, onPressFade }: AudioLaneProps) {
-  const faded = clips.filter(hasFades).map((clip) => ({ clip, spans: fadeSpans(clip, tempoBpm) }));
+  const faded = clips.filter(canFade).map((clip) => ({ clip, spans: fadeSpans(clip, tempoBpm) }));
   return (
     <div
       role="region"

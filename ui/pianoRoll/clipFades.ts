@@ -24,7 +24,7 @@ export interface FadeSpans {
   soundEndTick: Tick;
 }
 
-export const hasFades = (clip: ClipView): clip is ClipView & { fades: ClipFades } => clip.fades !== null;
+export const canFade = (clip: ClipView): clip is ClipView & { fades: ClipFades } => clip.fades !== null;
 
 const ticksPerSecond = (tempoBpm: number) => (tempoBpm * TICKS_PER_QUARTER) / 60;
 

@@ -3,7 +3,7 @@ use std::fmt;
 use std::ops::Range;
 
 use crate::{
-    AudioOnto, Bus, BusId, Clip, ClipAt, ClipId, ClipPlacement, Cycling, Fades, Key, ProjectLens, Lyric, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Output, Part, PluginRef, Project, Sound, TimeSignature, Tone, Track, TrackColour, TrackId, TrackKind,
+    AudioOnto, Bus, BusId, Clip, ClipAt, ClipId, ClipOnTimeline, ClipPlacement, Cycling, Fades, Key, ProjectLens, Lyric, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Output, Part, PluginRef, Project, Sound, TimeSignature, Tone, Track, TrackColour, TrackId, TrackKind,
     SplitParts, SoundSettings, StripKey, any_overlap, clip_name, clip_spans, in_order, places_of, track_name,
 };
 use crate::buses::bad_bus_name_words;
@@ -2015,12 +2015,13 @@ impl Project {
         Some(runs_out.div_ceil(ticks_per_bar).saturating_mul(ticks_per_bar))
     }
 
-    pub fn tick_its_sound_stops(&self, on: &crate::ClipOnTimeline) -> Option<u64> {
+    pub fn tick_its_sound_stops(&self, on: &ClipOnTimeline) -> Option<u64> {
         let source = on.clip.audio_source()?;
         let heard_until = if on.repeats_heard.is_empty() { on.heard.end } else { on.repeats_heard.end };
         let times_through_before = heard_until.saturating_sub(1).saturating_sub(on.placement.start_tick) / on.clip.length_ticks.max(1);
         let last_starts = on.placement.start_tick + times_through_before * on.clip.length_ticks;
-        Some(heard_until.min(last_starts.saturating_add(self.ticks_reaching_frame(source.frames_heard(), source.rate))))
+        let last_time_through = ClipPlacement { start_tick: last_starts, ..on.placement };
+        Some(heard_until.min(last_time_through.to_timeline(self.ticks_reaching_frame(source.frames_heard(), source.rate))))
     }
 
     pub(crate) fn tick_its_audio_runs_out(&self, placement: ClipPlacement) -> Option<u64> {

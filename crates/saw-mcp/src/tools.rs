@@ -393,7 +393,7 @@ fn clip_fields() -> Arc<JsonObject> {
             "to_track" => text("For move and duplicate: the track it goes onto, or left out for its own."),
             "start_bar" => whole_from_one("For create and resize: its first bar."),
             "end_bar" => whole_from_one("For create and resize: its last bar, included. For loop: the last bar its repeats reach."),
-            "seconds" => json!({ "type": "number", "minimum": 0, "description": "For fade_in and fade_out: how long the fade lasts, 0 to take it off." }),
+            "seconds" => json!({ "type": "number", "minimum": 0, "description": "For fade_in and fade_out: how long the fade lasts, 0 to take it off. Leave it out otherwise." }),
             _ => return None,
         })
     })

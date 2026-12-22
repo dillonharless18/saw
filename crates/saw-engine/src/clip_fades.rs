@@ -30,10 +30,6 @@ impl FadeWindow {
         FadeWindow { in_start: clip.start, in_end: clip.start + fitted.in_frames, out_start: clip.end - fitted.out_frames, out_end: clip.end }
     }
 
-    pub fn of(fades: RegionFades, frame_at: impl Fn(u64) -> u64) -> FadeWindow {
-        FadeWindow::over(frame_at(fades.clip_start_tick)..frame_at(fades.clip_end_tick), fades.in_frames, fades.out_frames)
-    }
-
     pub fn heard_until(fades: RegionFades, frame_at: impl Fn(u64) -> u64, sound_end: u64) -> FadeWindow {
         let start = frame_at(fades.clip_start_tick);
         FadeWindow::over(start..frame_at(fades.clip_end_tick).min(sound_end).max(start), fades.in_frames, fades.out_frames)
@@ -113,6 +109,6 @@ mod tests {
     fn a_window_is_placed_from_the_clips_ticks_in_frames() {
         let fades = RegionFades { clip_start_tick: 10, clip_end_tick: 50, in_frames: 20, out_frames: 30 };
 
-        assert_eq!(FadeWindow::of(fades, |tick| tick * 100), FadeWindow { in_start: 1_000, in_end: 1_020, out_start: 4_970, out_end: 5_000 });
+        assert_eq!(FadeWindow::heard_until(fades, |tick| tick * 100, u64::MAX), FadeWindow { in_start: 1_000, in_end: 1_020, out_start: 4_970, out_end: 5_000 });
     }
 }

@@ -9,7 +9,7 @@ export interface FadesDialogProps {
   onClose(): void;
 }
 
-function SecondsField({ label, value, autoFocus, onChange }: { label: string; value: string; autoFocus?: boolean; onChange(value: string): void }) {
+function SecondsField({ label, value, autoFocus, onChange }: { label: string; value: string; autoFocus: boolean; onChange(value: string): void }) {
   return (
     <label>
       {label}{" "}
@@ -47,8 +47,8 @@ export function FadesDialog({ clip, onFade, onClose }: FadesDialogProps) {
         }}
       >
         <strong>{`Fades of \u201c${clip.name}\u201d`}</strong>
-        <SecondsField label="Fade in" value={fadeIn} autoFocus onChange={setFadeIn} />
-        <SecondsField label="Fade out" value={fadeOut} onChange={setFadeOut} />
+        <SecondsField label="Fade in" value={fadeIn} autoFocus={true} onChange={setFadeIn} />
+        <SecondsField label="Fade out" value={fadeOut} autoFocus={false} onChange={setFadeOut} />
         <p className="muted small">0 takes a fade off. Together they last no longer than the clip sounds, {shown(clip.fades.roomFrames)} seconds.</p>
         {why && (
           <p role="alert" className="small">

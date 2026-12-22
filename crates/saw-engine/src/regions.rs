@@ -114,7 +114,7 @@ fn in_frames(region: &AudioRegion, frame_at: impl Fn(u64) -> u64, level_slot: us
             source_audio_end: region.source_start + audio_frames,
             follows: None,
             runs_on: false,
-            fade: FadeWindow::of(region.fades, &frame_at),
+            fade: FadeWindow::heard_until(region.fades, &frame_at, end_frame),
         },
         fades: region.fades,
         repeat: region.repeat,

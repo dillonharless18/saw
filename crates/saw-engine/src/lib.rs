@@ -7,6 +7,7 @@ use rtrb::{Consumer, Producer, RingBuffer};
 pub use saw_core::{Cycling, Metronome};
 use saw_core::{Automated, ClickSound, FrameClock, GlideTime, Pad, Project, Sound, SoundSettings, TimeSignature, TimelineNote, TrackId};
 
+mod alac;
 mod audio_clips;
 mod bands;
 mod beatbox;
@@ -67,7 +68,6 @@ mod stereo;
 mod strip_mix;
 mod strips;
 mod synth;
-mod alac;
 mod tone_example;
 mod transport;
 mod taught_sounds_kept;

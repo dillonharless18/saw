@@ -11,7 +11,7 @@ use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
 
-use crate::alac::check_alac_frame_length;
+use crate::alac::AlacCookie;
 use crate::bands::BandLevels;
 use crate::drum_habits::{DrumHabits, drum_habits_at_each_tempo};
 use crate::fft::{hann, windowed_fft};
@@ -51,7 +51,7 @@ fn compressed_frames(file: File, ending: &str) -> Result<Decoded, ReadError> {
         .ok_or_else(|| ReadError::CannotDecode("it holds no audio SAW can read".to_string()))?;
     let (track_id, rate) = (track.id, track.codec_params.sample_rate.unwrap_or(0));
     check_rate_read(rate)?;
-    check_alac_frame_length(&track.codec_params)?;
+    let alac = AlacCookie::of(&track.codec_params)?;
     let mut decoder = symphonia::default::get_codecs().make(&track.codec_params, &DecoderOptions::default()).map_err(cannot_decode)?;
     let mut samples: Vec<f32> = Vec::new();
     let mut channels = 0;
@@ -63,7 +63,7 @@ fn compressed_frames(file: File, ending: &str) -> Result<Decoded, ReadError> {
             Err(SymphoniaError::IoError(error)) if error.kind() == ErrorKind::UnexpectedEof => break,
             Err(error) => return Err(cannot_decode(error)),
         };
-        if packet.track_id() != track_id {
+        if packet.track_id() != track_id || alac.is_some_and(|cookie| !cookie.packet_in_bounds(packet.buf())) {
             continue;
         }
         match decoder.decode(&packet) {

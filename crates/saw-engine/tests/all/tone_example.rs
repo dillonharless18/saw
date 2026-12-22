@@ -137,3 +137,29 @@ fn an_alac_example_whose_packets_hold_no_frames_is_refused() {
 
     assert!(matches!(decoded_example(&path), Err(ReadError::CannotDecode(_))));
 }
+
+#[test]
+fn an_alac_packet_longer_than_its_frame_is_skipped() {
+    let path = alac_example("alac-partial", Alac::STEREO, RATE, &[Packet::default().partial_pair(u32::MAX).ended(), whole_pair()]);
+
+    assert_eq!(decoded_example(&path).unwrap().frames.len(), 4_096);
+}
+
+#[test]
+fn an_alac_packet_predicting_from_more_samples_than_it_holds_is_skipped() {
+    let mono = Alac { channels: 1, ..Alac::STEREO };
+    let whole = Packet::default().silent_single(mono.frame_length).ended();
+    let path = alac_example("alac-predicted", mono, RATE, &[Packet::default().predicted_single(2, 5).ended(), whole]);
+
+    assert_eq!(decoded_example(&path).unwrap().frames.len(), 4_096);
+}
+
+#[test]
+fn an_alac_packet_is_checked_element_by_element_past_a_compressed_one() {
+    let frames = Alac::STEREO.frame_length;
+    let two_singles = Packet::default().silent_single(frames).silent_single(frames).ended();
+    let overrunning_second = Packet::default().silent_single(frames).partial_single(u32::MAX).ended();
+    let path = alac_example("alac-elements", Alac::STEREO, RATE, &[two_singles, overrunning_second, whole_pair()]);
+
+    assert_eq!(decoded_example(&path).unwrap().frames.len(), 8_192);
+}

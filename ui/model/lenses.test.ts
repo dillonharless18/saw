@@ -94,7 +94,7 @@ describe("lenses", () => {
       expect(sentencesOf(lens.card).sort()).toEqual([...kept].sort());
     });
 
-    it("names a style only where the earlier card's order had given it", () => {
+    it("each named change starts exactly one sentence of the earlier card", () => {
       for (const [id, changes] of Object.entries(NAMED_THEIR_STYLE)) {
         const earlier = sentencesOf(earlierCards[id as keyof typeof earlierCards]);
         for (const [was] of changes) expect(earlier.filter((sentence) => sentence.startsWith(was)), `${id}: ${was}`).toHaveLength(1);

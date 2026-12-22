@@ -184,9 +184,9 @@ export const LENSES: readonly Lens[] = [
       "and change speed into 16th and 32nd rolls and triplets, often at a bar's end, sometimes several times within " +
       "one."),
     part("bass", ["change_track"],
-      "In trap, the 808 is kick and bass in one, a long low note on the root (the sub bass sound suits it), or a deep boom " +
-      "with a bassline an octave above; the sub is often kept centred and dry. On a track that plays one note at a " +
-      "time, two overlapping notes glide; a glide into a phrase's last note builds tension."),
+      "In trap, the 808 is kick and bass in one, a long low note on the root (the sub bass sound suits it), or a " +
+      "deep boom with a bassline an octave above; the sub is often kept centred and dry. On a track that plays one " +
+      "note at a time, two overlapping notes glide; a glide into a phrase's last note builds tension."),
     part("form", [],
       "In trap, dropping the drums at a section's start and bringing them in on beat 3 makes an edit. Trap is " +
       "sparse: few parts, with a dark synth line or a dramatic brass part on top."),
@@ -214,8 +214,9 @@ export const LENSES: readonly Lens[] = [
   ]),
   lensOfParts("latin", "Latin", [
     harmony({ voiceLeading: LOOSE_PARALLELS_FINE, offersSchemata: false }, [],
-      "In salsa, the piano repeats a syncopated montuno of two to four bars that fits the clave, often in octaves over the " +
-      "chord's root, third and fifth, on a loop such as I–IV–V–IV; the electric piano is the nearest sound here."),
+      "In salsa, the piano repeats a syncopated montuno of two to four bars that fits the clave, often in octaves " +
+      "over the chord's root, third and fifth, on a loop such as I–IV–V–IV; the electric piano is the nearest sound " +
+      "here."),
     part("groove", ["write_pattern"],
       "Two styles, salsa and reggaeton: tell them by the groove, or ask. Salsa rests on clave, a two-bar rhythm of " +
       "five strokes, a three-side and a two-side. Son clave 3–2 strikes 1, the and of 2 and 4, then 2 and 3; 2–3 " +
@@ -226,13 +227,13 @@ export const LENSES: readonly Lens[] = [
       "sung or rapped. Vary the beat with one or two additions, such as a tom fill or a snare fill closing each " +
       "four bars, rather than many."),
     part("bass", [],
-      "In salsa, the bass anticipates: it lands on the and of 2 and on 4, held across beat 3 and into the next bar, mostly on " +
-      "roots and fifths."),
+      "In salsa, the bass anticipates: it lands on the and of 2 and on 4, held across beat 3 and into the next bar, " +
+      "mostly on roots and fifths."),
     part("form", [],
       "In salsa, brass and saxes fill out the band."),
     part("sound", ["change_track"],
-      "In salsa, the clave is often only implied by the other parts; the drum kit here has no clave, cowbell or timbales, so " +
-      "salsa's clave, cascara and bell parts can't be played as written: say so."),
+      "In salsa, the clave is often only implied by the other parts; the drum kit here has no clave, cowbell or " +
+      "timbales, so salsa's clave, cascara and bell parts can't be played as written: say so."),
   ]),
   lensOfParts("metal", "Metal", [
     harmony({ voiceLeading: LOOSE_PARALLELS_FINE, offersSchemata: false }, ["write_notes"],

@@ -354,11 +354,13 @@ function clashWith(groove: PartPicked, other: PartPicked): string[] {
   ];
 }
 
-export function clashesOf(picked: readonly PartPicked[]): string[] {
+export function clashesBetween(picked: readonly PartPicked[]): string[] {
   const groove = picked.find((each) => each.part.kind === "groove");
   if (groove === undefined) return [];
-  return picked.filter((each) => each !== groove).flatMap((each) => clashWith(groove, each).map((clash) => `${clash}: follow the groove.`));
+  return picked.filter((each) => each !== groove).flatMap((each) => clashWith(groove, each));
 }
+
+export const clashesOf = (picked: readonly PartPicked[]): string[] => clashesBetween(picked).map((clash) => `${clash}: follow the groove.`);
 
 const BLEND_OPENING =
   "This project's lens is a blend of the parts below, replacing any lens in earlier messages, until a " +

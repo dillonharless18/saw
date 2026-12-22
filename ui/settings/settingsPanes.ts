@@ -25,7 +25,3 @@ export function tabAfterKey<T>(tabs: readonly T[], tab: T, key: string): T | nul
   const step = STEPS[key];
   return step ? tabs[step(tabs.indexOf(tab), tabs.length)] : null;
 }
-
-export function paneAfterKey(pane: SettingsPane, key: string): SettingsPane | null {
-  return tabAfterKey(SETTINGS_PANES, pane, key);
-}

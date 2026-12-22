@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { CLAUDE_TABS, FIRST_CLAUDE_TAB, FIRST_PANE, paneAfterKey, SETTINGS_PANES, tabAfterKey } from "./settingsPanes";
+import { CLAUDE_TABS, FIRST_CLAUDE_TAB, FIRST_PANE, SETTINGS_PANES, tabAfterKey } from "./settingsPanes";
 
 describe("the Settings window's panes", () => {
   it("are General, Sound, Appearance, Beatbox, Claude and AI Apps, opening on General", () => {
@@ -19,13 +19,13 @@ describe("the Settings window's panes", () => {
     ["AI Apps", "Home", "General"],
     ["General", "End", "AI Apps"],
   ] as const)("from %s, %s goes to %s", (pane, key, next) => {
-    expect(paneAfterKey(pane, key)).toBe(next);
+    expect(tabAfterKey(SETTINGS_PANES, pane, key)).toBe(next);
   });
 
   it("leaves every other key to the pane", () => {
-    expect(paneAfterKey("Claude", "Tab")).toBeNull();
-    expect(paneAfterKey("Claude", "ArrowDown")).toBeNull();
-    expect(paneAfterKey("Claude", " ")).toBeNull();
+    expect(tabAfterKey(SETTINGS_PANES, "Claude", "Tab")).toBeNull();
+    expect(tabAfterKey(SETTINGS_PANES, "Claude", "ArrowDown")).toBeNull();
+    expect(tabAfterKey(SETTINGS_PANES, "Claude", " ")).toBeNull();
   });
 });
 

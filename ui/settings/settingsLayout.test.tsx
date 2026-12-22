@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { act, cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import App from "../App";
 import { createFakeBridge } from "../testing/fakeBridge";
@@ -135,11 +135,28 @@ describe("the Claude pane's tabs", () => {
     expect(asking.compareDocumentPosition(mixUndo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it("styles the second row as a level below: its own quieter tabs, not the window's", () => {
-    expect(rule(".settings-subtabs")).not.toContain("segmented");
+  it("styles the second row as a level below: its own quieter tabs, not the window's", async () => {
+    const { window, user } = await openSettings();
+    await user.click(within(window).getByRole("tab", { name: "Claude" }));
+    expect(within(window).getByRole("tablist", { name: "Claude settings" }).classList.contains("segmented")).toBe(false);
+    expect(within(window).getByRole("tablist", { name: "Panes" }).classList.contains("segmented")).toBe(true);
     expect(declares(".settings-subtabs > button", "background", "transparent")).toBe(true);
     expect(declares(".settings-subtabs > button[aria-selected=\"true\"]", "border-bottom-color", "var\\(--accent\\)")).toBe(true);
     expect(declares(".settings-subpane", "gap", "var\\(--settings-gap-between\\)")).toBe(true);
+  });
+});
+
+describe("picking a Claude tab", () => {
+  it("scrolls its row to the pane's top, so the new tab starts there", async () => {
+    const { window, user } = await openSettings();
+    await user.click(within(window).getByRole("tab", { name: "Claude" }));
+    const row = within(window).getByRole("tablist", { name: "Claude settings" });
+    const scrolled = vi.spyOn(row, "scrollIntoView");
+
+    await user.click(within(window).getByRole("tab", { name: "Memory" }));
+
+    expect(scrolled).toHaveBeenCalledWith({ block: "start" });
+    expect(declares(".settings-subtabs", "scroll-margin-top", "var\\(--settings-pane-inset\\)")).toBe(true);
   });
 });
 

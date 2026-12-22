@@ -24,7 +24,7 @@ export function ClaudePane({ bridge, spent }: { bridge: ClaudeBridge; spent: Spe
 
   const pick = (next: ClaudeTab) => {
     setTab(next);
-    row.current?.scrollIntoView?.({ block: "start" });
+    row.current?.scrollIntoView({ block: "start" });
   };
 
   const tabs: Record<ClaudeTab, () => ReactNode> = {

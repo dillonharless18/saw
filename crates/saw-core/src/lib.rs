@@ -177,6 +177,7 @@ pub struct AudioSource {
     pub rate: u32,
     pub trimmed_frames: u64,
     pub fades: Fades,
+    pub crossfade_frames: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -208,11 +209,19 @@ impl Fades {
 
 impl AudioSource {
     pub fn new(file: impl Into<String>, start_frame: u64, frames: u64, rate: u32) -> Self {
-        AudioSource { file: file.into(), start_frame, frames, rate, trimmed_frames: 0, fades: Fades::NONE }
+        AudioSource { file: file.into(), start_frame, frames, rate, trimmed_frames: 0, fades: Fades::NONE, crossfade_frames: 0 }
     }
 
     pub fn faded(self, fades: Fades) -> Self {
         AudioSource { fades, ..self }
+    }
+
+    pub fn crossfaded(self, crossfade_frames: u64) -> Self {
+        AudioSource { crossfade_frames, ..self }
+    }
+
+    pub fn frames_after(&self, frames_into_the_clip: u64) -> u64 {
+        self.frames_heard().saturating_sub(frames_into_the_clip)
     }
 
     pub fn trimmed(self, trimmed_frames: u64) -> Self {
@@ -365,7 +374,7 @@ impl Clip {
 
     fn split_audio_at(&self, played: Range<u64>, clip_tick: u64) -> SplitParts {
         SplitParts {
-            before: Clip { length_ticks: clip_tick - played.start, ..self.with_fades_changed(Fades::of_the_part_before_a_cut) },
+            before: Clip { length_ticks: clip_tick - played.start, ..self.with_fades_changed(Fades::of_the_part_before_a_cut).without_its_crossfade() },
             after: Clip { length_ticks: played.end - clip_tick, ..self.with_fades_changed(Fades::of_the_part_after_a_cut) },
             after_plays_from: clip_tick,
         }
@@ -376,6 +385,17 @@ impl Clip {
             ClipContent::Midi { .. } => self.clone(),
             ClipContent::Audio(source) => Clip { content: ClipContent::Audio(source.clone().faded(change(source.fades))), ..self.clone() },
         }
+    }
+
+    pub(crate) fn without_its_crossfade(self) -> Clip {
+        self.with_crossfade(0)
+    }
+
+    pub(crate) fn with_crossfade(mut self, frames: u64) -> Clip {
+        if let ClipContent::Audio(source) = &mut self.content {
+            source.crossfade_frames = frames;
+        }
+        self
     }
 
     pub(crate) fn with_fades_fitted(mut self, frames_at: impl Fn(u64, u32) -> u64) -> Clip {
@@ -1223,7 +1243,7 @@ pub use stress_overrides::{MOST_STRESS_OVERRIDES, StressOverride, StressOverride
 pub use word_stresses::{LONGEST_STRESSED_WORD, MOST_KEPT_WORD_STRESSES, MOST_STRESSED_SYLLABLES, StressesToKeep, WordStresses};
 pub use metronome::{CLICK_LENGTHS_MS, CLICK_SEMITONES, CLICK_VOLUMES, ClickSound, Metronome};
 pub use count_in::CountInSwitch;
-pub use commands::{BarSpan, Command, CommandError, NoNotesOnAudio, NoteTimes};
+pub use commands::{BarSpan, Command, CommandError, CrossfadeTooLong, NoNotesOnAudio, NoteTimes};
 pub use drag::LiveSetting;
 pub use glide::{GlideTime, MAX_GLIDE_MS};
 pub use pan::{HARD_SIDE, Pan};

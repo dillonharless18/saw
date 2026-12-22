@@ -6,7 +6,7 @@ use std::ops::Range;
 use saw_disk::{AudioFileFound, FileIdentity};
 use saw_core::{AudioSource, ClipOnTimeline, MissingAudio, Project, Track};
 
-use crate::clip_fades::RegionFades;
+use crate::clip_fades::{Crossing, RegionFades, Shape};
 use crate::pool::{AudioId, FileToRead};
 use crate::regions::AudioRegion;
 use crate::sample_buffer::SampleBuffer;
@@ -41,18 +41,70 @@ pub fn grouped_by_file<'a>(found: impl IntoIterator<Item = (&'a str, io::Result<
 }
 
 pub fn audio_regions(project: &Project, device_rate: u32, buffer_of: impl Fn(&AudioId) -> Option<SampleBuffer>) -> Vec<AudioRegion> {
+    let clock = project.clock(device_rate);
     project
         .tracks()
         .iter()
-        .flat_map(|track| audio_on(project, track).map(move |(on, source)| (track, on, source)))
-        .filter_map(|(track, on, source)| {
-            let buffer = buffer_of(&AudioId::new(source.file.as_str()))?;
-            let fades = fades_of(&on, source, device_rate);
-            let regions = times_through(&on).map(|(over, repeat)| AudioRegion { repeat, fades, ..region_of(track, over, source, buffer.clone(), device_rate) });
-            Some(regions.collect::<Vec<_>>())
+        .flat_map(|track| {
+            let mut placed: Vec<PlacedRegions> = audio_on(project, track)
+                .filter_map(|(on, source)| {
+                    let buffer = buffer_of(&AudioId::new(source.file.as_str()))?;
+                    let fades = fades_of(&on, source, device_rate);
+                    let regions = times_through(&on).map(|(over, repeat)| AudioRegion { repeat, fades, ..region_of(track, over, source, buffer.clone(), device_rate) }).collect();
+                    Some(PlacedRegions { source, hidden_before: hidden_before(source, device_rate), regions })
+                })
+                .collect();
+            placed.sort_by_key(|each| each.regions.first().map(|region| region.start_tick));
+            crossed_where_they_join(&mut placed, device_rate, |tick| clock.frame_at(tick));
+            placed.into_iter().flat_map(|each| each.regions)
         })
-        .flatten()
         .collect()
+}
+
+struct PlacedRegions<'a> {
+    source: &'a AudioSource,
+    hidden_before: usize,
+    regions: Vec<AudioRegion>,
+}
+
+impl PlacedRegions<'_> {
+    fn first(&self) -> Option<&AudioRegion> {
+        self.regions.first()
+    }
+
+    fn last(&self) -> Option<&AudioRegion> {
+        self.regions.last()
+    }
+
+    fn crossed(&mut self, change: impl Fn(&mut RegionFades)) {
+        for region in &mut self.regions {
+            change(&mut region.fades);
+        }
+    }
+}
+
+fn hidden_before(source: &AudioSource, device_rate: u32) -> usize {
+    start_at_rate(source.first_frame_heard(), source.rate, device_rate).saturating_sub(start_at_rate(source.start_frame, source.rate, device_rate))
+}
+
+fn crossed_where_they_join(placed: &mut [PlacedRegions], device_rate: u32, frame_at: impl Fn(u64) -> u64) {
+    let played = |region: &AudioRegion| usize::try_from(frame_at(region.end_tick).saturating_sub(frame_at(region.start_tick))).unwrap_or(usize::MAX);
+    for second in 1..placed.len() {
+        let (before, after) = placed.split_at_mut(second);
+        let (first, second) = (&mut before[second - 1], &mut after[0]);
+        let (Some(last), Some(next)) = (first.last(), second.first()) else { continue };
+        if first.source.crossfade_frames == 0 || last.end_tick != next.start_tick {
+            continue;
+        }
+        let in_the_buffer = last.buffer.frames().len().saturating_sub(last.source_start);
+        let hidden_after = last.source_frames.min(in_the_buffer).saturating_sub(played(last));
+        let wanted = length_at_rate(first.source.crossfade_frames, first.source.rate, device_rate) / 2;
+        let half_frames = [wanted, hidden_after, second.hidden_before, played(last).saturating_sub(last.fades.crossing_in.half_frames), played(next)].into_iter().min().unwrap_or(0);
+        let runs_on = first.source.file == second.source.file && (last.source_start + played(last)).abs_diff(next.source_start) <= 1;
+        let crossing = Crossing { half_frames, shape: if runs_on { Shape::EqualGain } else { Shape::EqualPower } };
+        first.crossed(|fades| fades.crossing_out = crossing);
+        second.crossed(|fades| fades.crossing_in = crossing);
+    }
 }
 
 fn times_through(on: &ClipOnTimeline<'_>) -> impl Iterator<Item = (Range<u64>, bool)> + use<> {
@@ -97,6 +149,8 @@ fn fades_of(on: &ClipOnTimeline<'_>, source: &AudioSource, device_rate: u32) -> 
         clip_end_tick: covers.end,
         in_frames: length_at_rate(source.fades.in_frames, source.rate, device_rate),
         out_frames: length_at_rate(source.fades.out_frames, source.rate, device_rate),
+        crossing_in: Crossing::NONE,
+        crossing_out: Crossing::NONE,
     }
 }
 
@@ -207,7 +261,7 @@ mod tests {
 
         assert_eq!(
             regions,
-            vec![AudioRegion { track: vocals, start_tick: 2 * BAR, end_tick: 4 * BAR, buffer, source_start: 0, source_frames: 96_000, repeat: false, fades: RegionFades { clip_start_tick: 2 * BAR, clip_end_tick: 4 * BAR, in_frames: 0, out_frames: 0 } }]
+            vec![AudioRegion { track: vocals, start_tick: 2 * BAR, end_tick: 4 * BAR, buffer, source_start: 0, source_frames: 96_000, repeat: false, fades: RegionFades { clip_start_tick: 2 * BAR, clip_end_tick: 4 * BAR, ..RegionFades::NONE } }]
         );
     }
 
@@ -413,6 +467,54 @@ mod tests {
         let first_reads_up_to = first.source_start + (clock.frame_at(first.end_tick) - clock.frame_at(first.start_tick)) as usize;
         assert_eq!(second.source_start, before[1].source_start);
         assert!(first_reads_up_to > second.source_start, "the first part stops at {first_reads_up_to}, the second starts at {}", second.source_start);
+    }
+
+    fn three_takes_in_a_row_the_middle_one_a_beat_long_each_asking_for_a_long_crossfade() -> Project {
+        let mut project = bars_long(8);
+        let track = project.add_track_of_kind("Vocals", TrackKind::Audio);
+        let ten_seconds = 10 * u64::from(DEVICE);
+        let two_seconds = 2 * u64::from(DEVICE);
+        let take = |trimmed| source(TAKE, 0, ten_seconds, DEVICE).trimmed(trimmed).crossfaded(two_seconds);
+        for (at, length, trimmed) in [(0, BAR, 0), (BAR, BEAT, two_seconds), (BAR + BEAT, BAR, two_seconds)] {
+            let clip = project.add_clip(Clip::audio(length, take(trimmed)));
+            project.place_clip(track, clip, at);
+        }
+        project
+    }
+
+    #[test]
+    fn crossfades_on_both_sides_of_a_short_clip_never_have_three_of_its_tracks_regions_sounding_at_once() {
+        let project = three_takes_in_a_row_the_middle_one_a_beat_long_each_asking_for_a_long_crossfade();
+        let ten_seconds = SampleBuffer::new(vec![Stereo::SILENCE; 10 * DEVICE as usize]);
+
+        let regions = audio_regions(&project, DEVICE, every_file_known(&ten_seconds));
+
+        let placed = crate::regions::regions_in_frames(&regions, |tick| tick * FRAMES_A_TICK as u64, |_| Some(0));
+        let sounding_at = |frame: u64| placed.iter().filter(|region| (region.start_frame..region.end_frame).contains(&frame)).count();
+        assert!(placed.iter().all(|region| sounding_at(region.start_frame) <= 2));
+        let beat_frames = BEAT as usize * FRAMES_A_TICK;
+        assert_eq!(regions.iter().map(|region| (region.fades.crossing_in.half_frames, region.fades.crossing_out.half_frames)).collect::<Vec<_>>(), vec![
+            (0, beat_frames),
+            (beat_frames, 0),
+            (0, 0)
+        ]);
+    }
+
+    #[test]
+    fn a_crossfade_reaches_no_further_than_the_audio_hidden_on_each_side() {
+        let mut project = bars_long(8);
+        let track = project.add_track_of_kind("Vocals", TrackKind::Audio);
+        let a_beat_hidden = BEAT * FRAMES_A_TICK as u64;
+        let first = project.add_clip(Clip::audio(BAR, source(TAKE, 0, BAR * FRAMES_A_TICK as u64 + 2 * a_beat_hidden, DEVICE).crossfaded(u64::from(DEVICE) * 4)));
+        let second = project.add_clip(Clip::audio(BAR, source(OTHER, 0, 2 * BAR * FRAMES_A_TICK as u64, DEVICE).trimmed(a_beat_hidden / 2)));
+        project.place_clip(track, first, 0);
+        project.place_clip(track, second, BAR);
+        let long = SampleBuffer::new(vec![Stereo::SILENCE; 10 * DEVICE as usize]);
+
+        let regions = audio_regions(&project, DEVICE, every_file_known(&long));
+
+        assert_eq!(regions[0].fades.crossing_out, Crossing { half_frames: a_beat_hidden as usize / 2, shape: Shape::EqualPower });
+        assert_eq!(regions[1].fades.crossing_in, regions[0].fades.crossing_out);
     }
 
     #[test]

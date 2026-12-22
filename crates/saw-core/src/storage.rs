@@ -40,7 +40,7 @@ pub const PROJECT_FILE: &str = "project.json";
 pub const FOLDER_EXTENSION: &str = "saw";
 
 const PROJECT_FORMAT: &str = "saw-project";
-const PROJECT_VERSION: u64 = 17;
+const PROJECT_VERSION: u64 = 18;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum StorageError {
@@ -533,6 +533,8 @@ struct ClipFile {
     fade_in_frames: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     fade_out_frames: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    crossfade_frames: Option<u64>,
 }
 
 #[derive(Serialize, Deserialize, Default, PartialEq, Eq, Clone, Copy)]
@@ -802,6 +804,7 @@ impl From<&(ClipId, Clip)> for ClipFile {
             trimmed_frames: None,
             fade_in_frames: None,
             fade_out_frames: None,
+            crossfade_frames: None,
         };
         match &clip.content {
             ClipContent::Midi { notes } => ClipFile {
@@ -818,6 +821,7 @@ impl From<&(ClipId, Clip)> for ClipFile {
                 trimmed_frames: Some(source.trimmed_frames).filter(|trimmed| *trimmed > 0),
                 fade_in_frames: Some(source.fades.in_frames).filter(|fade| *fade > 0),
                 fade_out_frames: Some(source.fades.out_frames).filter(|fade| *fade > 0),
+                crossfade_frames: Some(source.crossfade_frames).filter(|crossfade| *crossfade > 0),
                 ..common_to_every_kind
             },
         }
@@ -1686,6 +1690,7 @@ impl ClipFile {
         self.file.is_some() || self.start_frame.is_some() || self.frames.is_some() || self.rate.is_some() || self.trimmed_frames.is_some()
             || self.fade_in_frames.is_some()
             || self.fade_out_frames.is_some()
+            || self.crossfade_frames.is_some()
     }
 
     fn into_notes(self) -> Result<(ClipContent, u32), StorageError> {
@@ -1714,7 +1719,8 @@ impl ClipFile {
             self.rate.ok_or_else(|| missing("rate"))?,
         )
         .trimmed(self.trimmed_frames.unwrap_or(0))
-        .faded(Fades { in_frames: self.fade_in_frames.unwrap_or(0), out_frames: self.fade_out_frames.unwrap_or(0) });
+        .faded(Fades { in_frames: self.fade_in_frames.unwrap_or(0), out_frames: self.fade_out_frames.unwrap_or(0) })
+        .crossfaded(self.crossfade_frames.unwrap_or(0));
         check_audio_source(clip, &source)?;
         Ok(source)
     }
@@ -1739,7 +1745,7 @@ fn check_audio_source(clip: u32, source: &AudioSource) -> Result<(), StorageErro
     if source.start_frame.checked_add(source.trimmed_frames).is_none_or(|first| first > most_frames_placed_at(source.rate)) {
         return Err(damaged(format!("audio clip {clip} is trimmed past the last frame there can be")));
     }
-    if source.fades.in_frames.max(source.fades.out_frames) > most_frames_placed_at(source.rate) {
+    if source.fades.in_frames.max(source.fades.out_frames).max(source.crossfade_frames) > most_frames_placed_at(source.rate) {
         return Err(damaged(format!("audio clip {clip} fades for longer than a clip can last")));
     }
     Ok(())

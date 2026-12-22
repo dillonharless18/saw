@@ -22,6 +22,7 @@ use crate::quantise::{SnapGrid, SwingRefusal, length_keeping_its_end, nearest_wi
 use crate::clips_placed::ClipsPlaced;
 
 mod clip_order;
+mod crossfades;
 use clip_order::{ClipOrder, clip_order_after, clips_after};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -207,6 +208,10 @@ pub enum Command {
         clip: ClipId,
         fades: Fades,
     },
+    CrossfadeClips {
+        clip: ClipId,
+        frames: u64,
+    },
     RestoreClipName {
         clip: ClipId,
         name: String,
@@ -325,6 +330,7 @@ impl Command {
             | Command::RestoreClipName { .. }
             | Command::FadeClip { .. }
             | Command::RestoreFades { .. }
+            | Command::CrossfadeClips { .. }
             | Command::SetTrackSound { .. }
             | Command::RestoreTrackSound { .. }
             | Command::SetSoundSettings { .. }
@@ -458,6 +464,15 @@ fn gap_around(tick: u64, clip_spans: &[Range<u64>], project_end: u64) -> Range<u
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CrossfadeTooLong {
+    pub first: String,
+    pub second: String,
+    pub track: String,
+    pub longest: String,
+    pub why: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CommandError {
     NoClipAt {
         track: TrackId,
@@ -550,6 +565,12 @@ pub enum CommandError {
     PastItsAudio { clip: String, plays: BarSpan, track: String, last_bar: u32 },
     NotesHaveNoFades { clip: String, track: String },
     FadesLongerThanTheClip { clip: String, track: String, fades: String, clip_lasts: String },
+    NotesDoNotCrossfade { clip: String, track: String },
+    NothingToCrossfadeWith { clip: String, track: String },
+    NoAudioAfterItsEnd { clip: String },
+    NoAudioBeforeItsStart { clip: String },
+    CrossfadeTooLong(Box<CrossfadeTooLong>),
+    FadeWhereItCrossfades { clip: String, track: String, with: String, edge: &'static str },
     AudioTrackHasNoSound { name: String },
     AudioTrackHasNoInstrument { name: String },
     NoPluginId,
@@ -687,6 +708,33 @@ impl fmt::Display for CommandError {
                 "the clip {} on {} holds notes, and only an audio clip fades in and out",
                 quoted_name(clip),
                 quoted_name(track)
+            ),
+            CommandError::NotesDoNotCrossfade { clip, track } => {
+                write!(f, "the clip {} on {} holds notes, and only audio clips crossfade", quoted_name(clip), quoted_name(track))
+            }
+            CommandError::NothingToCrossfadeWith { clip, track } => write!(
+                f,
+                "no audio clip starts where {} on {} ends, so there is nothing to crossfade it with",
+                quoted_name(clip),
+                quoted_name(track)
+            ),
+            CommandError::NoAudioAfterItsEnd { clip } => write!(f, "{} has no more audio after its end to crossfade with", quoted_name(clip)),
+            CommandError::NoAudioBeforeItsStart { clip } => write!(f, "{} has no audio before its start to crossfade with", quoted_name(clip)),
+            CommandError::CrossfadeTooLong(too_long) => write!(
+                f,
+                "a crossfade between {} and {} on {} can last at most {}: {}",
+                quoted_name(&too_long.first),
+                quoted_name(&too_long.second),
+                quoted_name(&too_long.track),
+                too_long.longest,
+                too_long.why
+            ),
+            CommandError::FadeWhereItCrossfades { clip, track, with, edge } => write!(
+                f,
+                "{} on {} crossfades with {} at its {edge}; take the crossfade off first",
+                quoted_name(clip),
+                quoted_name(track),
+                quoted_name(with)
             ),
             CommandError::FadesLongerThanTheClip { clip, track, fades, clip_lasts } => write!(
                 f,
@@ -1347,6 +1395,7 @@ impl Project {
             Command::RenameClip { clip, name } => self.rename_clip(clip, &name),
             Command::FadeClip { clip, fades } => self.fade_clip(clip, fades),
             Command::RestoreFades { clip, fades } => self.restore_fades(clip, fades),
+            Command::CrossfadeClips { clip, frames } => self.crossfade_clips(clip, frames),
             Command::RestoreClipName { clip, name } => self.restore_clip_name(clip, name),
             Command::DeleteClip { clip } => self.delete_clip(clip),
             Command::MoveClip { clip, start_tick, to_track } => self.move_clip(clip, start_tick, to_track),
@@ -1690,7 +1739,8 @@ impl Project {
     fn restore_clips(&mut self, tracks: Vec<TrackPlacements>, clips: Vec<MaybeClipAt>) -> Result<Applied, CommandError> {
         let frames_at = |ticks, rate| self.frame_at_tick(ticks, rate);
         let (tracks, clips) = audio_trims_in_frames(tracks, clips, frames_at);
-        self.restore_clips_as_they_were(tracks, with_fades_fitted(clips, frames_at))
+        let clips = self.with_crossfades_kept_where_they_join(&tracks, with_fades_fitted(clips, frames_at));
+        self.restore_clips_as_they_were(tracks, clips)
     }
 
     fn restore_clips_as_they_were(&mut self, tracks: Vec<TrackPlacements>, clips: Vec<MaybeClipAt>) -> Result<Applied, CommandError> {
@@ -1726,15 +1776,16 @@ impl Project {
     }
 
     fn fade_clip(&mut self, clip: ClipId, fades: Fades) -> Result<Applied, CommandError> {
-        let (track, _) = self.placed_where(clip).ok_or(CommandError::UnknownClip(clip))?;
-        let track = self.track_with(track).map_or_else(String::new, |on| on.name.clone());
+        let (track_id, placement) = self.placed_where(clip).ok_or(CommandError::UnknownClip(clip))?;
+        let track = self.track_with(track_id).map_or_else(String::new, |on| on.name.clone());
         let faded = self.clip(clip).expect("a placed clip is in the list");
         let name = faded.name().to_string();
         let Some(source) = faded.audio_source() else {
             return Err(CommandError::NotesHaveNoFades { clip: name, track });
         };
         let clip_frames = source.fade_room(self.frame_at_tick(faded.length_ticks, source.rate));
-        if !fades.fit_in(clip_frames) {
+        self.no_fade_where_it_crossfades(track_id, placement, fades)?;
+        if !self.edges_used_with(track_id, placement, fades).fit_in(clip_frames) {
             return Err(CommandError::FadesLongerThanTheClip {
                 clip: name,
                 track,
@@ -2638,6 +2689,7 @@ impl Project {
             Command::FadeClip { clip, fades } | Command::RestoreFades { clip, fades } => {
                 self.clip(*clip).and_then(Clip::audio_source).is_some_and(|source| source.fades == *fades)
             }
+            Command::CrossfadeClips { clip, frames } => self.clip(*clip).and_then(Clip::audio_source).is_some_and(|source| source.crossfade_frames == *frames),
             Command::MoveClip { clip, start_tick, to_track } => self
                 .placed_where(*clip)
                 .is_some_and(|(on, placed)| placed.start_tick == *start_tick && to_track.is_none_or(|to| to == on)),

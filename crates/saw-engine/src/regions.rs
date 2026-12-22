@@ -92,26 +92,46 @@ fn faded_out_where_the_sound_stops(placed: &mut [Placed], frame_at: impl Fn(u64)
     }
 }
 
+impl AudioRegion {
+    fn starts_its_clip(&self) -> bool {
+        !self.repeat && self.start_tick == self.fades.clip_start_tick
+    }
+
+    fn ends_its_clip(&self) -> bool {
+        self.end_tick == self.fades.clip_end_tick
+    }
+
+    pub fn starts_early_by(&self) -> usize {
+        if self.starts_its_clip() { self.fades.crossing_in.half_frames.min(self.source_start) } else { 0 }
+    }
+
+    pub fn plays_on_by(&self) -> usize {
+        if self.ends_its_clip() { self.fades.crossing_out.half_frames } else { 0 }
+    }
+}
+
 fn in_frames(region: &AudioRegion, frame_at: impl Fn(u64) -> u64, level_slot: usize) -> Option<Placed> {
-    let start_frame = frame_at(region.start_tick);
-    let in_the_buffer = region.buffer.frames().len().saturating_sub(region.source_start);
-    let audio_frames = region.source_frames.min(in_the_buffer);
+    let early = region.starts_early_by();
+    let start_frame = frame_at(region.start_tick).saturating_sub(early as u64);
+    let source_start = region.source_start - early;
+    let in_the_buffer = region.buffer.frames().len().saturating_sub(source_start);
+    let audio_frames = (region.source_frames + early).min(in_the_buffer);
     let audio_end_frame = start_frame + audio_frames as u64;
-    let its_end = frame_at(region.end_tick);
+    let its_end = frame_at(region.end_tick) + region.plays_on_by() as u64;
     let end_frame = its_end.min(audio_end_frame);
     (end_frame > start_frame).then(|| Placed {
         region: SequenceRegion {
             key: RegionKey {
                 track: region.track.0,
                 start_tick: region.start_tick,
-                source_start: region.source_start,
+                source_start,
             },
             level_slot,
             buffer: region.buffer.clone(),
             start_frame,
             end_frame,
             clip_end_frame: its_end,
-            source_audio_end: region.source_start + audio_frames,
+            source_audio_end: source_start + audio_frames,
             follows: None,
             runs_on: false,
             fade: FadeWindow::heard_until(region.fades, &frame_at, end_frame),
@@ -194,7 +214,7 @@ mod tests {
     }
 
     fn faded(region: AudioRegion, out_frames: usize) -> AudioRegion {
-        let fades = RegionFades { clip_start_tick: region.start_tick, clip_end_tick: region.end_tick, in_frames: 0, out_frames };
+        let fades = RegionFades { clip_start_tick: region.start_tick, clip_end_tick: region.end_tick, out_frames, ..RegionFades::NONE };
         AudioRegion { fades, ..region }
     }
 
@@ -209,7 +229,7 @@ mod tests {
     #[test]
     fn a_loops_fade_out_ends_where_its_last_time_through_stops_sounding() {
         let buffer = audio();
-        let fades = RegionFades { clip_start_tick: 0, clip_end_tick: 300, in_frames: 0, out_frames: 20 };
+        let fades = RegionFades { clip_start_tick: 0, clip_end_tick: 300, out_frames: 20, ..RegionFades::NONE };
         let times_through = [on(TRACK, 0, 100, &buffer, 0, 40), AudioRegion { repeat: true, ..on(TRACK, 100, 200, &buffer, 0, 40) }].map(|region| AudioRegion { fades, ..region });
 
         let regions = in_frames_of(&times_through);

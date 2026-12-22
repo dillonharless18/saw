@@ -54,6 +54,7 @@ mod export;
 mod duplicate_clip;
 mod duplicate_clip_to_track;
 mod duplicate_rename_audio_clip;
+mod crossfade_audio_clips;
 mod fade_audio_clip;
 mod fill_gaps;
 mod glide_time;

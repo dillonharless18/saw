@@ -11,6 +11,7 @@ mod built_m4a;
 mod built_signals;
 mod buses;
 mod clip_fades_heard;
+mod crossfades_heard;
 mod cycle_off;
 mod drum_habits;
 mod drums;

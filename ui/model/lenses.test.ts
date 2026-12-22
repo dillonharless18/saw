@@ -68,7 +68,7 @@ describe("lenses", () => {
       expect(lens.leansOn).toEqual([...new Set(lens.parts.flatMap((part) => part.leansOn))]);
     });
 
-    const MADE_TO_READ_ON_THEIR_OWN: Readonly<Record<string, readonly (readonly [string, string])[]>> = {
+    const REWORDED_SINCE_THE_EARLIER_CARDS: Readonly<Record<string, readonly (readonly [string, string])[]>> = {
       "hip-hop": [
         ["Its records loop a sample", "Boom bap records loop a sample"],
         ["The 808 is kick and bass", "In trap, the 808 is kick and bass"],
@@ -88,19 +88,19 @@ describe("lenses", () => {
       ],
     };
 
-    const readingOnItsOwn = (id: string, sentence: string): string =>
-      (MADE_TO_READ_ON_THEIR_OWN[id] ?? []).reduce((reworded, [was, now]) => reworded.replace(was, now), sentence);
+    const reworded = (id: string, sentence: string): string[] =>
+      sentencesOf((REWORDED_SINCE_THE_EARLIER_CARDS[id] ?? []).reduce((text, [was, now]) => text.replace(was, now), sentence)).filter((each) => each !== "");
 
     it.each(Object.entries(earlierCards).map(([id, card]) => ({ id, card })))("$id keeps every sentence of its earlier single card in exactly one part, naming what it points to where a part alone would lose it, and adds none", ({ id, card }) => {
       const lens = lensOf(id)!;
-      const kept = sentencesOf(card).map((sentence) => readingOnItsOwn(id, sentence));
+      const kept = sentencesOf(card).flatMap((sentence) => reworded(id, sentence));
       const homes = (sentence: string) => lens.parts.filter((part) => sentencesOf(part.text).includes(sentence)).length;
       for (const sentence of kept) expect(homes(sentence), sentence).toBe(1);
       expect(sentencesOf(lens.card).sort()).toEqual([...kept].sort());
     });
 
     it("each change is in exactly one sentence of the earlier card", () => {
-      for (const [id, changes] of Object.entries(MADE_TO_READ_ON_THEIR_OWN)) {
+      for (const [id, changes] of Object.entries(REWORDED_SINCE_THE_EARLIER_CARDS)) {
         const earlier = sentencesOf(earlierCards[id as keyof typeof earlierCards]);
         for (const [was] of changes) expect(earlier.filter((sentence) => sentence.includes(was)), `${id}: ${was}`).toHaveLength(1);
       }

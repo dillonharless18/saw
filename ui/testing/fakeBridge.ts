@@ -2169,7 +2169,8 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async setToneSwingOn(on: boolean): Promise<SettingsResult> {
       fake.setToneSwingOnCalls.push(on);
       const tone = afterSteps.tone;
-      if (tone === null || tone.swing === null) throw "Nothing changed: this project keeps no swing as the tone's: accept a tone with its swing row ticked first";
+      if (tone === null || tone.swing === null) throw "nothing was changed: this project keeps no swing as the tone's: accept a tone with its swing row ticked first";
+      if (tone.swingOn === on) throw `nothing was changed: the tone's swing is already switched ${on ? "on" : "off"}`;
       const changes = [`the tone's swing switched ${on ? "on" : "off"}`];
       stepsMade += 1;
       afterSteps = { ...afterSteps, tone: { ...tone, swingOn: on }, unsaved: true, doneSteps: [...afterSteps.doneSteps, stepsMade], redoStep: null };

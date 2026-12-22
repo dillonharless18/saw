@@ -755,6 +755,7 @@ pub enum SettingsError {
     Refused(CommandError),
     AlreadySo,
     NoToneSwing,
+    ToneSwingAlready { on: bool },
 }
 
 impl fmt::Display for SettingsError {
@@ -782,6 +783,7 @@ impl fmt::Display for SettingsError {
             SettingsError::Refused(reason) => write!(f, "{reason}"),
             SettingsError::AlreadySo => write!(f, "the project already has those settings"),
             SettingsError::NoToneSwing => write!(f, "this project keeps no swing as the tone's: accept a tone with its swing row ticked first"),
+            SettingsError::ToneSwingAlready { on } => write!(f, "the tone's swing is already switched {}", if *on { "on" } else { "off" }),
         }
     }
 }
@@ -2351,6 +2353,9 @@ impl Session {
     pub fn set_tone_swing_on(&mut self, swing_on: bool) -> Result<SettingsChange, SettingsError> {
         self.end_drag();
         let switched = self.project.tone().and_then(|tone| tone.with_swing_on(swing_on)).ok_or(SettingsError::NoToneSwing)?;
+        if self.project.tone() == Some(&switched) {
+            return Err(SettingsError::ToneSwingAlready { on: swing_on });
+        }
         let step = self.apply_as_new_step(vec![Command::SetTone { tone: Some(switched) }])?;
         Ok(SettingsChange { step, changes: Vec::new(), proposal_set_aside: None })
     }

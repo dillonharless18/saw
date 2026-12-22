@@ -302,14 +302,15 @@ fn switching_the_tones_swing_off_and_on_is_a_step_each_that_undo_takes_back() {
 }
 
 #[test]
-fn the_switch_is_refused_with_no_swing_kept_and_already_so_when_it_is_so() {
+fn the_switch_is_refused_with_no_swing_kept_and_says_so_when_it_is_already_so() {
     let mut no_tone = new_session();
     let mut no_swing = with_tone(a_tone());
     let mut swung = with_tone(a_swung_tone());
 
     assert!(matches!(no_tone.set_tone_swing_on(false), Err(SettingsError::NoToneSwing)));
     assert!(matches!(no_swing.set_tone_swing_on(false), Err(SettingsError::NoToneSwing)));
-    assert!(matches!(swung.set_tone_swing_on(true), Err(SettingsError::AlreadySo)));
+    assert!(matches!(swung.set_tone_swing_on(true), Err(SettingsError::ToneSwingAlready { on: true })));
+    assert!(SettingsError::ToneSwingAlready { on: true }.to_string().contains("the tone's swing is already switched on"));
     assert!(SettingsError::NoToneSwing.to_string().contains("no swing as the tone's"));
 }
 
@@ -324,4 +325,14 @@ fn the_switch_is_saved_and_a_tone_saved_before_it_opens_switched_on() {
 
     file["tone"].as_object_mut().unwrap().remove("swingOn");
     assert!(Project::from_file_text(&file.to_string()).unwrap().tone().unwrap().swing_on());
+}
+
+#[test]
+fn accepting_a_tone_again_with_its_swing_switches_the_swing_back_on() {
+    let mut s = with_tone(a_swung_tone());
+    s.set_tone_swing_on(false).unwrap();
+
+    s.accept_tone(ToneAccepted { tempo_bpm: None, key: None, lens: LensAccepted::Unchanged, tone: a_swung_tone() }).unwrap();
+
+    assert!(s.project().tone().unwrap().swing_on());
 }

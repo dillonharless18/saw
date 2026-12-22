@@ -2298,7 +2298,7 @@ const SET_THE_TONE_SPEC: ToolSpec = {
   inputSchema: {
     type: "object",
     properties: {
-      operation: { type: "string", enum: [...TONE_OPERATIONS], description: "start: pick and measure new examples. again: show the kept tone's card." },
+      operation: { type: "string", enum: [...TONE_OPERATIONS], description: "start: pick and measure new examples. again: show the kept tone's card. swing_on, swing_off: the switch." },
     },
     required: ["operation"],
     additionalProperties: false,

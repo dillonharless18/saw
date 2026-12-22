@@ -187,7 +187,7 @@ export function brightnessWords({ centroidHz, bandsDb }: ToneReading): string | 
   return parts.length === 0 ? null : parts.join("; ");
 }
 
-const NO_TONE = `<tone examples="0">\nThis project has no tone now: set aside any tone in earlier messages.\n</tone>`;
+export const NO_TONE_NOW = `<tone examples="0">\nThis project has no tone now: set aside any tone in earlier messages.\n</tone>`;
 
 const nearestChoice = (reading: ToneReading, tempoBpm: number): number | null =>
   reading.tempo.reduce<number | null>(
@@ -265,7 +265,7 @@ const lastToneSaid = (history: readonly ModelMessage[]): string | null =>
 
 export function toneToSend(history: readonly ModelMessage[], kept: KeptTone | null, tempoBpm: number): string {
   const said = lastToneSaid(history);
-  if (kept === null) return said === null || said === NO_TONE ? "" : NO_TONE;
+  if (kept === null) return said === null || said === NO_TONE_NOW ? "" : NO_TONE_NOW;
   const block = toneBlock(kept, tempoBpm);
   return said === block ? "" : block;
 }

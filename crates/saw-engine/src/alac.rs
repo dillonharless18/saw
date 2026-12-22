@@ -49,7 +49,10 @@ struct ChannelHeader {
 
 impl AlacCookie {
     pub fn of(params: &CodecParameters) -> Result<Option<AlacCookie>, ReadError> {
-        let Some(cookie) = params.extra_data.as_deref().filter(|cookie| params.codec == CODEC_TYPE_ALAC && cookie.len() >= COOKIE_BYTES) else {
+        if params.codec != CODEC_TYPE_ALAC {
+            return Ok(None);
+        }
+        let Some(cookie) = params.extra_data.as_deref().filter(|cookie| cookie.len() >= COOKIE_BYTES) else {
             return Ok(None);
         };
         let frame_length = u32::from_be_bytes([cookie[0], cookie[1], cookie[2], cookie[3]]);
@@ -167,7 +170,7 @@ impl AlacCookie {
             if at < zeros_until {
                 continue;
             }
-            let value = rice_code(bits, log_of_history(history).min(self.rice_limit), predicted_bits)?.wrapping_add(sign_toggle);
+            let value = rice_code(bits, value_rice_parameter(history).min(self.rice_limit), predicted_bits)?.wrapping_add(sign_toggle);
             history = if value > ESCAPED_VALUE {
                 ESCAPED_VALUE
             } else {
@@ -176,33 +179,36 @@ impl AlacCookie {
             };
             sign_toggle = 0;
             if history < ZERO_RUNS_BELOW_HISTORY && at + 1 < samples {
-                let k = history.leading_zeros() - 24 + ((history + 16) >> 6);
-                let zeros = rice_code(bits, k.min(self.rice_limit), ZERO_RUN_BITS)?;
+                let zeros = rice_code(bits, zero_run_rice_parameter(history).min(self.rice_limit), ZERO_RUN_BITS)?;
                 if zeros < ESCAPED_VALUE {
                     sign_toggle = 1;
                 }
                 history = 0;
-                zeros_until = (u64::from(at) + 1 + u64::from(zeros)).min(u64::from(samples)) as u32;
+                zeros_until = at.saturating_add(1).saturating_add(zeros).min(samples);
             }
         }
         Ok(())
     }
 }
 
-fn log_of_history(history: u32) -> u32 {
+fn value_rice_parameter(history: u32) -> u32 {
     31 - ((history >> 9) + 3).leading_zeros()
 }
 
-fn rice_code(bits: &mut BitReaderLtr, k: u32, escaped_bits: u32) -> io::Result<u32> {
+fn zero_run_rice_parameter(history: u32) -> u32 {
+    history.leading_zeros() - 24 + ((history + 16) >> 6)
+}
+
+fn rice_code(bits: &mut BitReaderLtr, parameter: u32, escaped_bits: u32) -> io::Result<u32> {
     let prefix = bits.read_unary_ones_capped(RICE_PREFIX_CAP)?;
     if prefix > LONGEST_RICE_PREFIX {
         return bits.read_bits_leq32(escaped_bits);
     }
-    if k <= 1 {
-        return Ok(if k == 1 { prefix } else { 0 });
+    if parameter <= 1 {
+        return Ok(if parameter == 1 { prefix } else { 0 });
     }
-    let value = (prefix << k).wrapping_sub(prefix);
-    let suffix = bits.read_bits_leq32(k - 1)?;
+    let value = (prefix << parameter).wrapping_sub(prefix);
+    let suffix = bits.read_bits_leq32(parameter - 1)?;
     if suffix == 0 {
         return Ok(value);
     }

@@ -1,7 +1,7 @@
 const BIT_DEPTH: u8 = 16;
 const STEADY_HISTORY: u8 = 200;
-const SCE: u64 = 0;
-const CPE: u64 = 1;
+const SINGLE: u64 = 0;
+const PAIR: u64 = 1;
 const END: u64 = 7;
 
 #[derive(Clone, Copy)]
@@ -53,25 +53,25 @@ impl Packet {
     }
 
     pub(crate) fn silent_pair(self, frames: u32) -> Packet {
-        (0..frames * 2).fold(self.element_header(CPE, None, true), |packet, _| packet.put(0, u32::from(BIT_DEPTH)))
+        (0..frames * 2).fold(self.element_header(PAIR, None, true), |packet, _| packet.put(0, u32::from(BIT_DEPTH)))
     }
 
     pub(crate) fn silent_single(self, frames: u32) -> Packet {
-        let header = self.element_header(SCE, None, false).put(0, 8).put(0, 8);
+        let header = self.element_header(SINGLE, None, false).put(0, 8).put(0, 8);
         let channel = header.put(0, 4).put(0, 4).put(0, 3).put(0, 5);
         (0..frames).fold(channel, |packet, _| packet.put(0, 1))
     }
 
     pub(crate) fn partial_pair(self, samples: u32) -> Packet {
-        self.element_header(CPE, Some(samples), true)
+        self.element_header(PAIR, Some(samples), true)
     }
 
     pub(crate) fn partial_single(self, samples: u32) -> Packet {
-        self.element_header(SCE, Some(samples), true)
+        self.element_header(SINGLE, Some(samples), true)
     }
 
     pub(crate) fn predicted_single(self, samples: u32, order: u32) -> Packet {
-        let header = self.element_header(SCE, Some(samples), false).put(0, 8).put(0, 8);
+        let header = self.element_header(SINGLE, Some(samples), false).put(0, 8).put(0, 8);
         let channel = (0..order).fold(header.put(0, 4).put(0, 4).put(0, 3).put(u64::from(order), 5), |packet, _| packet.put(0, 16));
         (0..samples).fold(channel, |packet, _| packet.put(0, 1))
     }

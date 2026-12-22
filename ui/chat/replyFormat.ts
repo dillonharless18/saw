@@ -50,8 +50,7 @@ function closerFinder(text: string): (from: number, mark: string, size: number) 
   return (from, mark, size) => {
     if (from >= text.length) return -1;
     const kind = mark.repeat(size);
-    const closers = made.get(kind) ?? closersOf(text, mark, size);
-    made.set(kind, closers);
+    const closers = made.get(kind) ?? made.set(kind, closersOf(text, mark, size)).get(kind)!;
     return closers[from]!;
   };
 }
@@ -177,7 +176,7 @@ function headingWords(line: string): string | null {
   const rest = line.slice(start[0].length).trimEnd();
   let hashesStart = rest.length;
   while (hashesStart > 0 && rest[hashesStart - 1] === "#") hashesStart -= 1;
-  const closed = hashesStart < rest.length && isSpace(rest[hashesStart - 1] ?? "#");
+  const closed = hashesStart > 0 && hashesStart < rest.length && isSpace(rest[hashesStart - 1]);
   const words = closed ? rest.slice(0, hashesStart).trimEnd() : rest;
   return LINE_BREAK.test(words) ? null : words;
 }

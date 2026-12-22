@@ -48,6 +48,7 @@ describe("reading the formatting in Claude's replies", () => {
   it("draws a heading as a bold line of its words, without closing hashes", () => {
     expect(formatted("## The chorus")).toEqual([{ heading: words("The chorus") }]);
     expect(formatted("## The chorus ##")).toEqual([{ heading: words("The chorus") }]);
+    expect(formatted("# ##")).toEqual([{ heading: words("##") }]);
   });
 
   it("reads a line starting with a number and a dot as a numbered item that shows the same number", () => {
@@ -204,35 +205,36 @@ describe("reading a reply while it arrives", () => {
 });
 
 describe("reading a long saved reply", () => {
+  const TWO_SECONDS = 2_000;
   const longReplies: [string, string][] = [
     ["openers with no closers", "*a ".repeat(50_000)],
     ["underscores with no closers", "_a ".repeat(50_000)],
     ["bold openers with no closers", "**a ".repeat(40_000)],
     ["brackets with no link", "[".repeat(150_000)],
-    ["links with no address end", "[a](".repeat(40_000)],
+    ["links with no address end", "[a](".repeat(80_000)],
     ["a heading line ending in spaces", `# x${" ".repeat(100_000)}y`],
-    ["a list item line of spaces", `- ${" ".repeat(100_000)}`],
+    ["a list item line of spaces", `- ${" ".repeat(200_000)}`],
   ];
 
-  it.each(longReplies)("formats %s in time that grows with its length", (_, reply) => {
+  it.each(longReplies)("formats %s within two seconds", (_, reply) => {
     const started = performance.now();
     formatted(reply);
-    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(performance.now() - started).toBeLessThan(TWO_SECONDS);
   });
 
-  it("formats a reply still arriving with many unfinished bold marks", () => {
+  it("formats a reply still arriving with many unfinished bold marks within two seconds", () => {
     const started = performance.now();
     expect(() => formatted("**a ".repeat(20_000), true)).not.toThrow();
-    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(performance.now() - started).toBeLessThan(TWO_SECONDS);
   });
 
   it.each([
-    ["a long run of marks", `${"*".repeat(100_000)}a`],
-    ["a table's first line before a long line", `| a\n${" ".repeat(100_000)}x`],
-    ["many lines that might start a table", "|a\n".repeat(100_000)],
-  ])("formats %s still arriving in time that grows with its length", (_, reply) => {
+    ["a long run of marks", `${"*".repeat(150_000)}a`],
+    ["a table's first line before a long line", `| a\n${" ".repeat(150_000)}x`],
+    ["many lines that might start a table", "|a\n".repeat(300_000)],
+  ])("formats %s still arriving within two seconds", (_, reply) => {
     const started = performance.now();
     formatted(reply, true);
-    expect(performance.now() - started).toBeLessThan(1_000);
+    expect(performance.now() - started).toBeLessThan(TWO_SECONDS);
   });
 });

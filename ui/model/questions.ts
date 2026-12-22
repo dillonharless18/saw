@@ -115,6 +115,8 @@ const ANSWER_WORDS: Record<AnswerHow, (said: string) => string> = {
 
 const answerWords = ({ how, said }: Answer) => ANSWER_WORDS[how](said);
 
+export const wasChosen = (answers: string, label: string): boolean => answers.endsWith(` ${ANSWER_WORDS.chose(label)}`);
+
 export const answersForModel = (card: QuestionCard): string =>
   card.questions.map((question, place) => `${question.question} ${answerWords(card.answers[place] ?? NOT_ANSWERED)}`).join("\n");
 

@@ -198,6 +198,14 @@ describe("lenses", () => {
       expect(lensToSend([asked(lensBlock(rock)), asked(lensBlock(jazz))], rock)).toBe(lensBlock(rock));
     });
 
+    it("send a lens again when only its parts changed under the same name, as a saved lens deleted and saved again may", () => {
+      const before = lensOf({ name: "Jazz-metal", parts: ["jazz.harmony", "metal.groove"] })!;
+      const after = lensOf({ name: "Jazz-metal", parts: ["rock.harmony", "metal.groove"] })!;
+
+      expect(lensToSend([asked(lensBlock(before))], after)).toBe(lensBlock(after));
+      expect(lensToSend([asked(lensBlock(before))], before)).toBe("");
+    });
+
     it("say once that there is no lens now, when one was taken away", () => {
       expect(lensToSend([asked(lensBlock(jazz))], NO_LENS)).toBe(LENS_SET_ASIDE);
       expect(lensToSend([asked(lensBlock(jazz)), told(LENS_SET_ASIDE)], NO_LENS)).toBe("");

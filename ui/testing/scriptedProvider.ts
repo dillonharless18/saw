@@ -78,6 +78,7 @@ export const TOOLS_OFFERED_IN_ORDER: readonly string[] = [
   "insert_schema",
   "check_mix",
   "set_lens",
+  "save_lens",
   "set_the_tone",
   "set_aside_proposals",
 ];

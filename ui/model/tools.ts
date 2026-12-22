@@ -32,7 +32,7 @@ import { METHODS, rewriteAsked, rewrittenWrite } from "./voicing/rewriteChordsRu
 import { barsAsked, STYLES, substitutionsTold, voiceChordsAsked, voicedWrite } from "./voicing/voiceChordsRun";
 import { INSTRUMENTS } from "./voicing/voicings";
 import { preferenceAsked, MOST_PREFERENCE_CHARACTERS } from "./preferences";
-import { setLensTool, SET_LENS_SPEC } from "./lensTools";
+import { saveLensTool, SAVE_LENS_SPEC, setLensTool, SET_LENS_SPEC } from "./lensTools";
 import { FEWEST_CHOICES, MOST_CHOICES, MOST_QUESTIONS, questionsAsked, type Question } from "./questions";
 import {
   askedOf,
@@ -2327,6 +2327,8 @@ export interface ToolWiring {
     | "restartPluginNamed"
     | "checkMix"
     | "setLens"
+    | "savedLenses"
+    | "keepSavedLenses"
     | "setStressOverride"
     | "setSyllableSplit"
     | "toolRequest"
@@ -2363,7 +2365,7 @@ export interface ToolWiring {
 
 export type FromTheApp = Pick<ToolWiring, "pickAudio" | "exportTrack" | "onFindings" | "stressSource" | "onStressChecked" | "projectNow" | "setTheTone">;
 
-export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user" | "update_checklist" | "look_at_window" | "remember" | "export_track" | "restart_plugin" | "check_lyric_stress" | "check_voice_leading" | "voice_chords" | "suggest_substitutions" | "rewrite_chords" | "check_mix" | "chart_in_numbers" | "write_from_numbers" | "write_pattern" | "find_schemata" | "insert_schema" | "set_lens" | "mark_word_stress" | "set_the_tone";
+export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user" | "update_checklist" | "look_at_window" | "remember" | "export_track" | "restart_plugin" | "check_lyric_stress" | "check_voice_leading" | "voice_chords" | "suggest_substitutions" | "rewrite_chords" | "check_mix" | "chart_in_numbers" | "write_from_numbers" | "write_pattern" | "find_schemata" | "insert_schema" | "set_lens" | "save_lens" | "mark_word_stress" | "set_the_tone";
 
 export type OfferedToolName = Exclude<ChatToolName, "remember">;
 
@@ -2404,6 +2406,7 @@ export function claudeToolSpecs({ scales, sounds }: Pick<ToolWiring, "scales" | 
     insert_schema: INSERT_SCHEMA_SPEC,
     check_mix: CHECK_MIX_SPEC,
     set_lens: SET_LENS_SPEC,
+    save_lens: SAVE_LENS_SPEC,
     set_the_tone: SET_THE_TONE_SPEC,
     set_aside_proposals: SET_ASIDE_PROPOSALS_SPEC,
   };
@@ -2475,6 +2478,7 @@ function claudeToolRuns({
     insert_schema: insertSchemaTool(bridge, projectNow, onProposed, proposals).run,
     check_mix: checkMixTool(bridge).run,
     set_lens: setLensTool(bridge, onLensSet).run,
+    save_lens: saveLensTool(bridge, askTheUser).run,
     set_the_tone: setTheToneTool(setTheTone).run,
     set_aside_proposals: setAsideProposalsTool(bridge, onBroughtBack).run,
   };

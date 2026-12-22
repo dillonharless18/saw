@@ -1,7 +1,7 @@
 import type { ToolOutcome } from "../model/chat";
 import type { ToolCall } from "../model/provider";
 import type { ChatToolName } from "../model/tools";
-import { BLEND_ID, blendNamed, blendOf, lensNamed, partPicked } from "../model/lenses";
+import { BLEND_ID, blendNamed, blendOf, lensNamed, lensOf, NO_LENS, partPicked } from "../model/lenses";
 import { NO_LENS_WORD } from "../model/lensRequest";
 import { everyListedOperation, isOneOf } from "../model/toolRequests";
 import { tracksSaid } from "../model/galant/run";
@@ -41,6 +41,7 @@ const DUPLICATING = verb("Duplicating", "Duplicated", "duplicate");
 const RENAMING = verb("Renaming", "Renamed", "rename");
 const DELETING = verb("Deleting", "Deleted", "delete");
 const SETTING = verb("Setting", "Set", "set");
+const SAVING = verb("Saving", "Saved", "save");
 const PANNING = verb("Panning", "Panned", "pan");
 const SENDING = verb("Sending", "Sent", "send");
 const SPLITTING = verb("Splitting", "Split", "split");
@@ -70,6 +71,8 @@ const LOOPING = verb("Looping", "Looped", "loop");
 const STOPPING = verb("Stopping", "Stopped", "stop");
 
 const step = (verb: Verb, what: string): Step => ({ verb, what });
+
+const lensOrSavedNamed = (lens: string): string => (lensOf(lens) === NO_LENS ? `your saved lens "${lens}"` : lensNamed(lens));
 
 const pluginPlace = (place: unknown) => (place === 0 ? "the instrument" : `effect ${place}`);
 
@@ -239,7 +242,14 @@ const ACTIVITY: Record<ChatToolName, Describe> = {
   },
   set_lens: (input) => {
     if (input.lens === NO_LENS_WORD) return step(REMOVING, "the project's lens");
-    return step(SETTING, `the project's lens to ${input.lens === BLEND_ID ? `a blend: ${partsNamed(input.parts)}` : lensNamed(String(input.lens))}`);
+    return step(SETTING, `the project's lens to ${input.lens === BLEND_ID ? `a blend: ${partsNamed(input.parts)}` : lensOrSavedNamed(String(input.lens))}`);
+  },
+  save_lens: (input) => {
+    const name = `your saved lens "${String(input.name)}"`;
+    if (input.operation === "save") return step(SAVING, `a lens as "${String(input.name)}": ${partsNamed(input.parts)}`);
+    if (input.operation === "rename") return step(RENAMING, `${name} to "${String(input.to)}"`);
+    if (input.operation === "delete") return step(DELETING, name);
+    return step(READING, "your saved lenses");
   },
 };
 

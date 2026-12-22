@@ -3,11 +3,13 @@ import { useEffect, useRef } from "react";
 import type { LensBlend } from "../bridge";
 import { costWorded, gridSaid, lensesHaving, withPick, type BlendPicks, type GridSaid } from "../model/blendGrid";
 import { PART_KINDS, type PartKind } from "../model/lenses";
+import { SaveAs } from "./SavedLenses";
 
 export interface BlendGridProps {
   picks: BlendPicks;
   onPicks(picks: BlendPicks): void;
   onUse(blend: LensBlend): void;
+  onSave(lens: LensBlend): Promise<boolean>;
 }
 
 const NONE = "";
@@ -53,7 +55,7 @@ function ClashNotes({ said }: { said: GridSaid }) {
   );
 }
 
-export function BlendGrid({ picks, onPicks, onUse }: BlendGridProps) {
+export function BlendGrid({ picks, onPicks, onUse, onSave }: BlendGridProps) {
   const said = gridSaid(picks);
   const shown = useRef<HTMLElement>(null);
   useEffect(() => shown.current?.scrollIntoView?.({ block: "nearest" }), []);
@@ -72,6 +74,7 @@ export function BlendGrid({ picks, onPicks, onUse }: BlendGridProps) {
       <button type="button" disabled={said.blend === null} onClick={() => said.blend && onUse(said.blend)}>
         Use in this project
       </button>
+      <SaveAs blend={said.blend} onSave={onSave} />
     </section>
   );
 }

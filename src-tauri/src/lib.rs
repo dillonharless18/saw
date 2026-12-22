@@ -46,6 +46,7 @@ mod kept_file;
 mod keyboard;
 mod layouts;
 mod learned_stresses;
+mod saved_lenses;
 mod kept_effect;
 mod kept_helper;
 mod leaving;
@@ -116,6 +117,8 @@ mod the_lens;
 #[cfg(test)]
 mod the_word_stresses;
 #[cfg(test)]
+mod the_saved_lenses;
+#[cfg(test)]
 mod the_stress_overrides;
 #[cfg(test)]
 mod the_metronome_switch;
@@ -155,6 +158,7 @@ struct AppState {
     scan: Arc<Mutex<plugin_scan::PluginScan>>,
     find: plugin_scan::Find,
     learned_stresses: learned_stresses::LearnedStresses,
+    saved_lenses: saved_lenses::SavedLenses,
     sample_rate: u32,
 }
 
@@ -853,6 +857,7 @@ pub fn run() {
         scan: Arc::default(),
         find: plugin_tracks::plugins_installed(),
         learned_stresses: learned_stresses::LearnedStresses::default(),
+        saved_lenses: saved_lenses::SavedLenses::default(),
         sample_rate: info.sample_rate,
     };
     let engine = Arc::clone(&state.engine);
@@ -867,6 +872,7 @@ pub fn run() {
         .on_window_event(quit::on_window_event)
         .setup(move |app| {
             learned_stresses::start_as_kept(app.handle());
+            saved_lenses::start_as_kept(app.handle());
             layouts::start_as_kept(app.handle(), launch_project());
             mix_undo::start_as_kept(app.handle());
             click::start_as_kept(app.handle());
@@ -995,6 +1001,9 @@ pub fn run() {
             set_lens,
             learned_stresses::word_stresses,
             learned_stresses::keep_word_stresses,
+            saved_lenses::saved_lenses,
+            saved_lenses::keep_saved_lenses,
+            saved_lenses::start_new_saved_lenses,
             set_stress_override,
             set_syllable_split,
             set_clips_shown,

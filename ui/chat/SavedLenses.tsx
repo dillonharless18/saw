@@ -1,0 +1,196 @@
+import { useCallback, useEffect, useState } from "react";
+
+import type { Bridge, LensBlend, ProjectLens, SavedLensesRead } from "../bridge";
+import { messageOf } from "../errors";
+import { lensOf } from "../model/lenses";
+import { droppedParts, droppedWorded, isInUse, renamed, savedCopy, withoutSaved, withSaved } from "../model/savedLenses";
+import type { Checked } from "../model/toolRequests";
+
+export type SavedLensesBridge = Pick<Bridge, "savedLenses" | "keepSavedLenses" | "startNewSavedLenses">;
+
+export interface SavedLenses {
+  read: SavedLensesRead;
+  said: string | null;
+  save(lens: LensBlend): Promise<boolean>;
+  rename(from: string, to: string): Promise<boolean>;
+  remove(name: string): Promise<boolean>;
+  startNew(): Promise<void>;
+}
+
+const NOTHING_READ: SavedLensesRead = { lenses: [], trouble: null };
+
+export function useSavedLenses(bridge: SavedLensesBridge): SavedLenses {
+  const [read, setRead] = useState<SavedLensesRead>(NOTHING_READ);
+  const [said, setSaid] = useState<string | null>(null);
+
+  const reread = useCallback(
+    () =>
+      bridge.savedLenses().then(setRead, (error: unknown) => setRead({ lenses: [], trouble: { cause: "unreadable", said: messageOf(error) } })),
+    [bridge],
+  );
+
+  useEffect(() => void reread(), [reread]);
+
+  const kept = async (change: (saved: LensBlend[]) => Checked<LensBlend[]>, done: string): Promise<boolean> => {
+    const now = await bridge.savedLenses().catch((error: unknown): SavedLensesRead => ({ lenses: [], trouble: { cause: "unreadable", said: messageOf(error) } }));
+    const checked = now.trouble === null ? change(now.lenses) : { refusal: now.trouble.said };
+    if ("refusal" in checked) {
+      setSaid(checked.refusal);
+      return false;
+    }
+    try {
+      await bridge.keepSavedLenses(checked.request);
+      setSaid(done);
+      return true;
+    } catch (error) {
+      setSaid(messageOf(error));
+      return false;
+    } finally {
+      await reread();
+    }
+  };
+
+  return {
+    read,
+    said,
+    save: (lens) => kept((saved) => withSaved(saved, lens), `Saved "${lens.name.trim()}". It is in every project's Lens menu.`),
+    rename: (from, to) => kept((saved) => renamed(saved, from, to), `Renamed "${from}" to "${to.trim()}". Projects using it keep their copy under its old name.`),
+    remove: (name) => kept((saved) => withoutSaved(saved, name), `Deleted "${name}". Projects using it keep their copy.`),
+    async startNew() {
+      try {
+        await bridge.startNewSavedLenses();
+        setSaid("A new list of saved lenses is started. The damaged one is kept beside it under a new name.");
+      } catch (error) {
+        setSaid(messageOf(error));
+      }
+      await reread();
+    },
+  };
+}
+
+function NameForm({ label, start, submit, onName, onCancel }: { label: string; start: string; submit: string; onName(name: string): void; onCancel(): void }) {
+  const [name, setName] = useState(start);
+  return (
+    <form
+      className="lens-name-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onName(name);
+      }}
+    >
+      <input aria-label={label} value={name} onChange={(event) => setName(event.target.value)} autoFocus />
+      <button type="submit">{submit}</button>
+      <button type="button" className="quiet" onClick={onCancel}>
+        Cancel
+      </button>
+    </form>
+  );
+}
+
+export function SaveAs({ blend, onSave }: { blend: LensBlend | null; onSave(lens: LensBlend): Promise<boolean> }) {
+  const [naming, setNaming] = useState(false);
+  if (!naming || blend === null) {
+    return (
+      <button type="button" disabled={blend === null} onClick={() => setNaming(true)}>
+        Save as…
+      </button>
+    );
+  }
+  return (
+    <NameForm
+      label="Name for this blend"
+      start=""
+      submit="Save"
+      onName={(name) => void onSave({ name, parts: blend.parts }).then((saved) => saved && setNaming(false))}
+      onCancel={() => setNaming(false)}
+    />
+  );
+}
+
+type Asking = "nothing" | "rename" | "delete";
+
+function SavedLensActions({ lens, saved }: { lens: LensBlend; saved: SavedLenses }) {
+  const [asking, setAsking] = useState<Asking>("nothing");
+  if (asking === "rename") {
+    return (
+      <NameForm
+        label={`New name for ${lens.name}`}
+        start={lens.name}
+        submit="Rename"
+        onName={(to) => void saved.rename(lens.name, to).then((done) => done && setAsking("nothing"))}
+        onCancel={() => setAsking("nothing")}
+      />
+    );
+  }
+  if (asking === "delete") {
+    return (
+      <div className="lens-actions" role="group" aria-label={`Delete ${lens.name}?`}>
+        <span className="lens-cost">Delete {lens.name}? Projects using it keep their copy.</span>
+        <button type="button" onClick={() => void saved.remove(lens.name)}>
+          Delete
+        </button>
+        <button type="button" className="quiet" onClick={() => setAsking("nothing")}>
+          Keep it
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="lens-actions">
+      <button type="button" className="quiet" aria-label={`Rename ${lens.name}`} onClick={() => setAsking("rename")}>
+        Rename
+      </button>
+      <button type="button" className="quiet" aria-label={`Delete ${lens.name}`} onClick={() => setAsking("delete")}>
+        Delete
+      </button>
+    </div>
+  );
+}
+
+export interface SavedLensChoiceProps {
+  lens: LensBlend;
+  picked: ProjectLens;
+  saved: SavedLenses;
+  onPick(lens: ProjectLens): void;
+  tokensWorded(lens: NonNullable<ReturnType<typeof lensOf>>): string;
+}
+
+export function SavedLensChoice({ lens, picked, saved, onPick, tokensWorded }: SavedLensChoiceProps) {
+  const copy = savedCopy(lens);
+  const read = copy === null ? null : lensOf(copy);
+  const dropped = droppedParts(lens);
+  return (
+    <li>
+      <label>
+        <input type="radio" name="lens" checked={isInUse(picked, lens)} disabled={copy === null} onChange={() => copy && onPick(copy)} /> {lens.name}
+      </label>
+      {dropped.length > 0 && <p className="lens-cost">{copy === null ? `None of its parts exist now: ${droppedWorded(dropped)}` : droppedWorded(dropped)}</p>}
+      {read && (
+        <>
+          <p className="lens-cost">
+            {tokensWorded(read)} Leans on: {read.leansOn.join(", ")}.
+          </p>
+          <p className="lens-card" aria-label={`What your ${lens.name} lens tells Claude`}>
+            {read.card}
+          </p>
+        </>
+      )}
+      <SavedLensActions lens={lens} saved={saved} />
+    </li>
+  );
+}
+
+export function SavedLensesTrouble({ saved }: { saved: SavedLenses }) {
+  const { trouble } = saved.read;
+  if (trouble === null) return null;
+  return (
+    <div className="lens-trouble" role="alert">
+      <p className="lens-cost">{trouble.said}</p>
+      {trouble.cause === "damaged" && (
+        <button type="button" onClick={() => void saved.startNew()}>
+          Start a new list
+        </button>
+      )}
+    </div>
+  );
+}

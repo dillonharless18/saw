@@ -96,6 +96,8 @@ import type {
   BusSetting,
   BusView,
   ProjectLens,
+  LensBlend,
+  SavedLensesRead,
   MasterSideView,
   Unsubscribe,
   VariationView,
@@ -1346,6 +1348,22 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async keepWordStresses(language: string, stresses: Record<string, string>): Promise<void> {
       fake.keepWordStressesCalls.push({ language, stresses });
       fake.wordStresses = { ...fake.wordStresses, [language]: { ...stresses, ...fake.wordStresses[language] } };
+    },
+    savedLensesKept: { lenses: [], trouble: null } as SavedLensesRead,
+    async savedLenses(): Promise<SavedLensesRead> {
+      return structuredClone(fake.savedLensesKept);
+    },
+    keepSavedLensesCalls: [] as LensBlend[][],
+    async keepSavedLenses(lenses: LensBlend[]): Promise<void> {
+      fake.keepSavedLensesCalls.push(lenses);
+      if (fake.savedLensesKept.trouble !== null) throw new Error(fake.savedLensesKept.trouble.said);
+      fake.savedLensesKept = { lenses: structuredClone(lenses), trouble: null };
+    },
+    startNewSavedLensesCalls: 0,
+    async startNewSavedLenses(): Promise<void> {
+      fake.startNewSavedLensesCalls += 1;
+      if (fake.savedLensesKept.trouble?.cause !== "damaged") throw new Error(fake.savedLensesKept.trouble?.said ?? "nothing to start anew");
+      fake.savedLensesKept = { lenses: [], trouble: null };
     },
     stressOverrideCalls: [] as { language: string; word: string; stresses: string }[],
     async setStressOverride(language: string, word: string, stresses: string): Promise<ProjectView> {

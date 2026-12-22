@@ -98,6 +98,7 @@ pub(crate) fn app_state_on(mut handle: EngineHandle, keyboard: FakeKeyboard, ses
         scan: Arc::default(),
         find: Arc::new(Vec::new),
         learned_stresses: Default::default(),
+        saved_lenses: Default::default(),
         sample_rate,
     }
 }

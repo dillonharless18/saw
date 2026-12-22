@@ -424,6 +424,18 @@ export interface LensBlend {
 
 export type ProjectLens = string | LensBlend | null;
 
+export type SavedLensesTroubleCause = "damaged" | "newer" | "unreadable" | "no_folder";
+
+export interface SavedLensesTrouble {
+  cause: SavedLensesTroubleCause;
+  said: string;
+}
+
+export interface SavedLensesRead {
+  lenses: LensBlend[];
+  trouble: SavedLensesTrouble | null;
+}
+
 export interface ExamplesPicked {
   pick: number;
   names: string[];
@@ -961,6 +973,9 @@ export interface Bridge {
   setLens(lens: ProjectLens): Promise<ProjectView>;
   wordStressesKept(language: string): Promise<Record<string, string>>;
   keepWordStresses(language: string, stresses: Record<string, string>): Promise<void>;
+  savedLenses(): Promise<SavedLensesRead>;
+  keepSavedLenses(lenses: LensBlend[]): Promise<void>;
+  startNewSavedLenses(): Promise<void>;
   setStressOverride(language: string, word: string, stresses: string): Promise<ProjectView>;
   setSyllableSplit(language: string, word: string, syllables: string): Promise<ProjectView>;
   setClipsShown(shown: boolean): Promise<ProjectView>;
@@ -1278,6 +1293,9 @@ export const tauriBridge: Bridge = {
   setLens: (lens) => invoke<ProjectView>("set_lens", { lens }),
   wordStressesKept: (language) => invoke<Record<string, string>>("word_stresses", { language }),
   keepWordStresses: (language, stresses) => invoke<void>("keep_word_stresses", { language, stresses }),
+  savedLenses: () => invoke<SavedLensesRead>("saved_lenses"),
+  keepSavedLenses: (lenses) => invoke<void>("keep_saved_lenses", { lenses }),
+  startNewSavedLenses: () => invoke<void>("start_new_saved_lenses"),
   setStressOverride: (language, word, stresses) => invoke<ProjectView>("set_stress_override", { language, word, stresses }),
   setSyllableSplit: (language, word, syllables) => invoke<ProjectView>("set_syllable_split", { language, word, syllables }),
   setClipsShown: (shown) => invoke<ProjectView>("set_clips_shown", { shown }),

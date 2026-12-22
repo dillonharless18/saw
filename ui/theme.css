@@ -4091,6 +4091,19 @@ button.chat-picture {
   gap: 8px;
 }
 
+.lens-group {
+  margin: 16px 0 6px;
+}
+
+.lens-actions,
+.lens-name-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+}
+
 .blend-clashes {
   margin: 6px 0;
   padding: 0;

@@ -1,4 +1,4 @@
-import type { ProjectLens } from "../bridge";
+import type { LensBlend, ProjectLens } from "../bridge";
 import {
   BLEND_ID,
   BLEND_LIMIT,
@@ -11,6 +11,7 @@ import {
   lensBlock,
   lensOf,
   NO_LENS,
+  NO_LENS_WORD,
   partIdOf,
   partPicked,
   partToDrop,
@@ -18,9 +19,10 @@ import {
   type Blended,
   type PartKind,
 } from "./lenses";
-import type { Checked } from "./toolRequests";
+import { droppedParts, droppedWorded, savedCopy, savedNamed } from "./savedLenses";
+import { isOneOf, type Checked } from "./toolRequests";
 
-export const NO_LENS_WORD = "none";
+export { NO_LENS_WORD };
 
 export interface LensAsked {
   lens: ProjectLens;
@@ -49,7 +51,12 @@ function notAPart(id: string): string {
 
 const replacedNote = ([was, by]: Blended["replaced"][number]): string => `${partIdOf(by)} replaced ${partIdOf(was)}: a blend has one part of each kind.`;
 
-function blendAsked(ids: readonly string[]): Checked<LensAsked> {
+export interface BlendChecked {
+  blend: LensBlend;
+  notes: string[];
+}
+
+export function blendChecked(ids: readonly string[]): Checked<BlendChecked> {
   if (ids.length === 0) return { refusal: `A blend needs at least one part, such as jazz.harmony.` };
   const unknown = ids.filter((id) => partPicked(id) === undefined);
   if (unknown.length > 0) return { refusal: unknown.map(notAPart).join(" ") };
@@ -58,19 +65,34 @@ function blendAsked(ids: readonly string[]): Checked<LensAsked> {
   if (tokens > BLEND_LIMIT) {
     return { refusal: `This blend comes to about ${tokens} tokens, over the ${BLEND_LIMIT} a blend may have: drop ${partIdOf(partToDrop(picked))} and set it again.` };
   }
-  return { request: { lens: { name: blendNamed(picked), parts: picked.map(partIdOf) }, notes: [...replaced.map(replacedNote), ...clashesOf(picked)] } };
+  return { request: { blend: { name: blendNamed(picked), parts: picked.map(partIdOf) }, notes: [...replaced.map(replacedNote), ...clashesOf(picked)] } };
+}
+
+function blendAsked(ids: readonly string[]): Checked<LensAsked> {
+  const checked = blendChecked(ids);
+  return "refusal" in checked ? checked : { request: { lens: checked.request.blend, notes: checked.request.notes } };
+}
+
+function savedAsked(lens: LensBlend): Checked<LensAsked> {
+  const copy = savedCopy(lens);
+  if (copy === null) return { refusal: `None of "${lens.name}"'s parts exist now, so it can't be used: ${droppedWorded(lens.parts)}` };
+  const dropped = droppedParts(lens);
+  return { request: { lens: copy, notes: dropped.length > 0 ? [droppedWorded(dropped)] : [] } };
 }
 
 const isTextList = (value: unknown): value is string[] => Array.isArray(value) && value.every((each) => typeof each === "string");
 
-export function lensAsked(input: unknown): Checked<LensAsked> {
+export function lensAsked(input: unknown, saved: readonly LensBlend[]): Checked<LensAsked> {
   const { lens, parts = [] } = (input ?? {}) as { lens?: unknown; parts?: unknown };
   if (!isTextList(parts)) return { refusal: `parts must be a list of parts such as "jazz.harmony", or [].` };
   if (lens === BLEND_ID) return blendAsked(parts);
   if (parts.length > 0) return { refusal: `parts are for a blend: set lens to "${BLEND_ID}" to use them, or send parts as [].` };
   if (lens === NO_LENS_WORD) return { request: { lens: null, notes: [] } };
   if (typeof lens === "string" && LENS_IDS.includes(lens)) return { request: { lens, notes: [] } };
-  return { refusal: `lens must be one of: ${LENS_IDS.join(", ")}, "${BLEND_ID}", or "${NO_LENS_WORD}".` };
+  const savedLens = typeof lens === "string" ? savedNamed(saved, lens) : undefined;
+  if (savedLens !== undefined) return savedAsked(savedLens);
+  const savedNames = saved.map(({ name }) => `"${name}"`);
+  return { refusal: `lens must be one of: ${[...LENS_IDS, ...savedNames].join(", ")}, "${BLEND_ID}", or "${NO_LENS_WORD}".` };
 }
 
 export function lensTold({ lens, notes }: LensAsked): string {
@@ -78,4 +100,29 @@ export function lensTold({ lens, notes }: LensAsked): string {
   if (now === NO_LENS) return LENS_SET_ASIDE;
   const said = now.id === BLEND_ID ? `a blend: ${now.name}` : now.name;
   return [`The project's lens is now ${said}:\n${lensBlock(now)}`, ...notes].join("\n");
+}
+
+export const SAVE_LENS_OPERATIONS = ["list", "save", "rename", "delete"] as const;
+
+export type SaveLensAsked =
+  | { operation: "list" }
+  | { operation: "save"; lens: LensBlend; notes: string[] }
+  | { operation: "rename"; name: string; to: string }
+  | { operation: "delete"; name: string };
+
+const isText = (value: unknown): value is string => typeof value === "string";
+
+export function saveLensAsked(input: unknown): Checked<SaveLensAsked> {
+  const { operation, name = "", to = "", parts = [] } = (input ?? {}) as Record<string, unknown>;
+  if (!isOneOf(SAVE_LENS_OPERATIONS, operation)) return { refusal: `operation must be one of ${SAVE_LENS_OPERATIONS.map((each) => `"${each}"`).join(", ")}.` };
+  if (!isText(name) || !isText(to)) return { refusal: "name and to must be text." };
+  if (operation === "list") return { request: { operation } };
+  if (name.trim() === "") return { refusal: `${operation} needs the saved lens's name.` };
+  if (operation === "rename") return { request: { operation, name, to } };
+  if (operation === "delete") return { request: { operation, name } };
+  if (!Array.isArray(parts) || !parts.every(isText)) return { refusal: `parts must be a list of parts such as "jazz.harmony".` };
+  const checked = blendChecked(parts);
+  if ("refusal" in checked) return checked;
+  const { blend, notes } = checked.request;
+  return { request: { operation, lens: { name, parts: blend.parts }, notes } };
 }

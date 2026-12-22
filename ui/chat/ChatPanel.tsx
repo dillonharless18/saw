@@ -706,7 +706,7 @@ export function ChatPanel({
       {confirmingClear && <ClearConfirm answering={answering} onClear={clear} onCancel={() => setConfirmingClear(false)} />}
 
       {lyricsCards.listShown && <LyricsList lyrics={lyrics} actions={lyricsCards.listActions} marks={marks} />}
-      {lensesShown && <LensList picked={lens} onPick={pickLens} onClose={() => setLensesShown(false)} />}
+      {lensesShown && <LensList bridge={bridge} picked={lens} onPick={pickLens} onClose={() => setLensesShown(false)} />}
       <div className="chat-messages" ref={listRef} hidden={lyricsCards.listShown || lensesShown} onMouseUp={offerReply} onKeyUp={offerReply} onScroll={() => setOffered(null)}>
         {storageError && (
           <p role="alert" className="chat-entry from-notice">

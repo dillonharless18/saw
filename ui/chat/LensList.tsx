@@ -4,8 +4,11 @@ import type { ProjectLens } from "../bridge";
 import { picksFromLens, picksFromProject, type BlendPicks } from "../model/blendGrid";
 import { BLEND_ID, kindName, LENSES, lensOf, lensTokens, NO_LENS, type Lens } from "../model/lenses";
 import { BlendGrid } from "./BlendGrid";
+import { SavedLensChoice, SavedLensesTrouble, useSavedLenses, type SavedLensesBridge } from "./SavedLenses";
+import { isInUse } from "../model/savedLenses";
 
 export interface LensListProps {
+  bridge: SavedLensesBridge;
   picked: ProjectLens;
   onPick(lens: ProjectLens): void;
   onClose(): void;
@@ -43,8 +46,10 @@ function LensParts({ lens, onStart }: { lens: Lens; onStart(): void }) {
   );
 }
 
-export function LensList({ picked, onPick, onClose }: LensListProps) {
+export function LensList({ bridge, picked, onPick, onClose }: LensListProps) {
   const now = lensOf(picked);
+  const saved = useSavedLenses(bridge);
+  const savedInUse = saved.read.lenses.some((lens) => isInUse(picked, lens));
   const [picks, setPicks] = useState<BlendPicks | null>(null);
   const [blendStarts, setBlendStarts] = useState(0);
   const startFrom = (lens: Lens) => {
@@ -78,7 +83,7 @@ export function LensList({ picked, onPick, onClose }: LensListProps) {
             <LensParts lens={lens} onStart={() => startFrom(lens)} />
           </LensChoice>
         ))}
-        {now?.id === BLEND_ID && (
+        {now?.id === BLEND_ID && !savedInUse && (
           <LensChoice name={`Blend: ${now.name}`} checked onPick={() => onPick(picked)}>
             <p className="lens-cost">
               {tokensWorded(now)} Leans on: {now.leansOn.join(", ")}.
@@ -89,6 +94,22 @@ export function LensList({ picked, onPick, onClose }: LensListProps) {
           </LensChoice>
         )}
       </ul>
+      <h4 className="lens-group">Your lenses</h4>
+      <SavedLensesTrouble saved={saved} />
+      {saved.said !== null && (
+        <p className="lens-cost" role="status">
+          {saved.said}
+        </p>
+      )}
+      {saved.read.lenses.length === 0 && saved.read.trouble === null ? (
+        <p className="lens-cost">None saved yet. Build a blend below and Save as… to keep it for every project.</p>
+      ) : (
+        <ul aria-label="Your lenses" className="lens-list">
+          {saved.read.lenses.map((lens) => (
+            <SavedLensChoice key={lens.name} lens={lens} picked={picked} saved={saved} onPick={onPick} tokensWorded={tokensWorded} />
+          ))}
+        </ul>
+      )}
       {picks === null ? (
         <button type="button" onClick={() => setPicks(picksFromProject(picked))}>
           Blend…
@@ -98,7 +119,7 @@ export function LensList({ picked, onPick, onClose }: LensListProps) {
           <button type="button" className="quiet" onClick={() => setPicks(null)}>
             Close the blend
           </button>
-          <BlendGrid key={blendStarts} picks={picks} onPicks={setPicks} onUse={onPick} />
+          <BlendGrid key={blendStarts} picks={picks} onPicks={setPicks} onUse={onPick} onSave={saved.save} />
         </>
       )}
     </section>

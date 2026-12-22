@@ -303,6 +303,8 @@ export interface PartPicked {
 
 export const BLEND_ID = "blend";
 
+export const NO_LENS_WORD = "none";
+
 export const BLEND_LIMIT = 600;
 
 export const partIdOf = ({ lens, part }: PartPicked): string => `${lens.id}.${part.kind}`;
@@ -402,7 +404,7 @@ export const lensBlock = ({ name, opening, card, leansOn }: Lens): string =>
 
 export const LENS_SET_ASIDE = `<lens name="${NO_LENS_NAME}">\nThis project has no lens now: set aside any lens in earlier messages.\n</lens>`;
 
-const LENS_NAMED = /<lens name="([^"]+)">/g;
+const LENS_BLOCK = /<lens name="[^"]+">[\s\S]*?<\/lens>/g;
 
 export const textsOf = (history: readonly ModelMessage[]): string[] =>
   history.flatMap((message) => {
@@ -410,15 +412,15 @@ export const textsOf = (history: readonly ModelMessage[]): string[] =>
     return message.role === "toolResults" ? message.results.map((result) => result.content) : [];
   });
 
-const lastLensSaid = (history: readonly ModelMessage[]): string | null =>
+const lastLensBlock = (history: readonly ModelMessage[]): string | null =>
   textsOf(history)
-    .flatMap((text) => [...text.matchAll(LENS_NAMED)].map((match) => match[1]))
+    .flatMap((text) => [...text.matchAll(LENS_BLOCK)].map((match) => match[0]))
     .at(-1) ?? null;
 
 export function lensToSend(history: readonly ModelMessage[], lens: PickedLens): string {
-  const said = lastLensSaid(history);
-  if (lens === NO_LENS) return said === null || said === NO_LENS_NAME ? "" : LENS_SET_ASIDE;
-  return said === nameInBlock(lens.name) ? "" : lensBlock(lens);
+  const said = lastLensBlock(history);
+  if (lens === NO_LENS) return said === null || said === LENS_SET_ASIDE ? "" : LENS_SET_ASIDE;
+  return said === lensBlock(lens) ? "" : lensBlock(lens);
 }
 
 const tokensOf = (text: string): number => Math.ceil(text.length / CHARACTERS_A_TOKEN);

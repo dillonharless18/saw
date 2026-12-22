@@ -7,7 +7,7 @@ use crate::claudes_curves::{curve_in_words, named_curve_in_words, send_curve_nam
 use crate::commands::{seconds_words, span_words};
 use crate::repeats::reaches_into;
 
-use crate::{Bus, Clip, Send, ClipId, Curve, CurveSetting, Cycling, Key, MASTER_AT_REST, MissingAudio, Metronome, CountInSwitch, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Pan, PaneWidths, PluginRef, Position, SONG_MAP_HEIGHT_AS_BUILT, Project, RepeatsHeard, Sound, Strip, TimeSignature, TimelineNote, ToolbarItem, Track, TrackId, TrackKind, sound_settings_differing};
+use crate::{Bus, Clip, ClipOnTimeline, Send, ClipId, Curve, CurveSetting, Cycling, Key, MASTER_AT_REST, MissingAudio, Metronome, CountInSwitch, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Pan, PaneWidths, PluginRef, Position, SONG_MAP_HEIGHT_AS_BUILT, Project, RepeatsHeard, Sound, Strip, TimeSignature, TimelineNote, ToolbarItem, Track, TrackId, TrackKind, sound_settings_differing};
 
 const LEGEND: &str = "Each note line: bar.beat.tick pitch length velocity. \
 Bars and beats count from 1; tick is ticks into the beat (960 per quarter note). \
@@ -206,14 +206,16 @@ fn audio_bars(clip: &HeardClip, ticks_per_bar: u64) -> String {
     covered_bars(&clip.heard, ticks_per_bar) + &audio_repeated_in(&clip.repeats, ticks_per_bar) + &clip.fades
 }
 
-fn fades_said(clip: &Clip) -> String {
-    let Some(source) = clip.audio_source() else { return String::new() };
-    let over = |frames: u64| format!("over {}", seconds_words(frames, source.rate));
-    match (source.fades.in_frames, source.fades.out_frames) {
-        (0, 0) => String::new(),
-        (fade_in, 0) => format!(", fading in {}", over(fade_in)),
-        (0, fade_out) => format!(", fading out {}", over(fade_out)),
-        (fade_in, fade_out) => format!(", fading in {} and out {}", over(fade_in), over(fade_out)),
+impl Project {
+    fn edges_said(&self, on: &ClipOnTimeline) -> String {
+        let Some(source) = on.clip.audio_source() else { return String::new() };
+        let over = |frames: u64| format!("over {}", seconds_words(frames, source.rate));
+        match (source.fades.in_frames, source.fades.out_frames) {
+            (0, 0) => String::new(),
+            (fade_in, 0) => format!(", fading in {}", over(fade_in)),
+            (0, fade_out) => format!(", fading out {}", over(fade_out)),
+            (fade_in, fade_out) => format!(", fading in {} and out {}", over(fade_in), over(fade_out)),
+        }
     }
 }
 
@@ -680,7 +682,7 @@ impl Project {
         let ticks_per_bar = self.time_signature.ticks_per_bar();
         let covered = covered_bars(&on.placement.ticks_played(on.clip.length_ticks), ticks_per_bar);
         let said = format!("clip {} on {}, {covered}", quoted_name(on.clip.name()), quoted_name(&track.name));
-        let with_repeats = || said.clone() + &audio_repeated_in(&on.repeats_heard, ticks_per_bar) + &fades_said(on.clip);
+        let with_repeats = || said.clone() + &audio_repeated_in(&on.repeats_heard, ticks_per_bar) + &self.edges_said(&on);
         Some(match sound_of(on.clip, missing) {
             ClipSound::Audio => said_of_audio(with_repeats()),
             ClipSound::AudioMissing => said_of_missing_audio(with_repeats()),
@@ -838,9 +840,9 @@ impl Project {
             .map(|on| HeardClip {
                 name: on.clip.name(),
                 repeats: on.placement.repeats_heard(on.clip.length_ticks, self.length_ticks()),
+                fades: self.edges_said(&on),
                 heard: on.heard,
                 sound: sound_of(on.clip, missing),
-                fades: fades_said(on.clip),
             })
             .filter(|clip| clip.reaches_into(&touching))
             .collect();

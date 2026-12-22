@@ -255,7 +255,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   const drumPattern = usePattern({ latest, shownTrack, onDrumTrack, playheadNow, stepOrSay, setNotice });
   const { lyricOf, openLyric, lyricDone, editLyric } = useLyricEditing({ project, chosenNotes, inView, latest, selectNotes, requestView, edit });
   const clips = useClipActions({ whole, shownTrack, selectedClip, latest, playheadNow, clipboard, handStep, showOrSay, editOrSay, selectClip, setNotice });
-  const { renameClip, dropClip, copyClipToTrack, clipSendTargets, resizeClip, loopClip, drawClip } = clips;
+  const { renameClip, dropClip, copyClipToTrack, clipSendTargets, resizeClip, loopClip, fadeClip, drawClip } = clips;
   const { acceptProposal, rejectProposal, bringBack, hear, pickVariation } = useProposalActions({
     bridge,
     proposal,
@@ -565,6 +565,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
                   onCopyClipToTrack={copyClipToTrack}
                   onResizeClip={resizeClip}
                   onLoopClip={loopClip}
+                  onFadeClip={fadeClip}
                   onRepeatsPressed={setNotice}
                   onDrawClip={drawClip}
                   onSeek={seek}

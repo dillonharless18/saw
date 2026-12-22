@@ -171,6 +171,8 @@ const CLIP_CHANGES = everyListedOperation<Record<string, Describe>>("the chat's 
   loop: (input) => step(LOOPING, `${theClip(input)} up to bar ${input.end_bar}`),
   unloop: (input) => step(STOPPING, `the repeats of ${theClip(input)}`),
   create: (input) => step(MAKING, `${withArticle(String(input.track))} clip over ${barRange(input)}`),
+  fade_in: (input) => step(CHANGING, `the fade in of ${theClip(input)}`),
+  fade_out: (input) => step(CHANGING, `the fade out of ${theClip(input)}`),
   import: (input) => step(IMPORTING, `audio at bar ${input.bar}${input.track ? ` onto ${input.track}` : ""}`),
 });
 

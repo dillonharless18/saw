@@ -1556,11 +1556,11 @@ describe("the change_clip tool", () => {
     expect(applied).toEqual([]);
   });
 
-  it("offers ten operations, split, rename, delete, move, duplicate, resize, loop, unloop, create and import, with every field required and no field of more than one type", () => {
+  it("offers twelve operations, split, rename, delete, move, duplicate, resize, loop, unloop, create, import, fade_in and fade_out, with every field required and no field of more than one type", () => {
     const { inputSchema } = changeClipTool(createFakeBridge(), () => {}).spec;
     const { properties, required } = inputSchema as { properties: Record<string, { type: unknown; enum?: string[] }>; required: string[] };
 
-    expect(properties.operation).toMatchObject({ type: "string", enum: ["split", "rename", "delete", "move", "duplicate", "resize", "loop", "unloop", "create", "import"] });
+    expect(properties.operation).toMatchObject({ type: "string", enum: ["split", "rename", "delete", "move", "duplicate", "resize", "loop", "unloop", "create", "import", "fade_in", "fade_out"] });
     expect(properties.track.type).toBe("string");
     expect(properties.bar.type).toBe("integer");
     expect(properties.name.type).toBe("string");
@@ -1568,7 +1568,8 @@ describe("the change_clip tool", () => {
     expect(properties.start_bar.type).toBe("integer");
     expect(properties.end_bar.type).toBe("integer");
     expect(properties.to_track.type).toBe("string");
-    expect(required).toEqual(["operation", "track", "bar", "name", "to_bar", "start_bar", "end_bar", "to_track"]);
+    expect(properties.seconds.type).toBe("number");
+    expect(required).toEqual(["operation", "track", "bar", "name", "to_bar", "start_bar", "end_bar", "to_track", "seconds"]);
     expect(inputSchema).toMatchObject({ additionalProperties: false });
   });
 });

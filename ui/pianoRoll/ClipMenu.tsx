@@ -15,6 +15,8 @@ interface ClipMenuProps {
   noTrack: string;
   onMoveToTrack(track: TrackId): void;
   onCopyToTrack(track: TrackId): void;
+  noFades: string | null;
+  onFades(): void;
   onClose(): void;
 }
 
@@ -37,7 +39,7 @@ function ToTrackItem({ toTrack, tracks, noTrack, onList }: { toTrack: ToTrack; t
   );
 }
 
-export function ClipMenu({ at, tracks, noTrack, onMoveToTrack, onCopyToTrack, onClose }: ClipMenuProps) {
+export function ClipMenu({ at, tracks, noTrack, onMoveToTrack, onCopyToTrack, noFades, onFades, onClose }: ClipMenuProps) {
   const menu = useRef<HTMLDivElement>(null);
   const [listingTracks, setListingTracks] = useState<ToTrack | null>(null);
   useClosedByEscapeOrAPressOutside(menu, onClose);
@@ -48,6 +50,18 @@ export function ClipMenu({ at, tracks, noTrack, onMoveToTrack, onCopyToTrack, on
       <div ref={menu} role="menu" aria-label="Clip" className="clip-menu" style={style}>
         <ToTrackItem toTrack={{ label: "Move to track", onChoose: onMoveToTrack }} tracks={tracks} noTrack={noTrack} onList={setListingTracks} />
         <ToTrackItem toTrack={{ label: "Copy to track", onChoose: onCopyToTrack }} tracks={tracks} noTrack={noTrack} onList={setListingTracks} />
+        <button
+          type="button"
+          role="menuitem"
+          disabled={noFades !== null}
+          title={noFades ?? undefined}
+          onClick={() => {
+            onClose();
+            onFades();
+          }}
+        >
+          Fades…
+        </button>
       </div>
     );
   }

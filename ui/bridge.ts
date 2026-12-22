@@ -301,6 +301,15 @@ export interface ClipView {
   kind: ClipKind;
   waveform: WaveformSource | null;
   audioReachTick: Tick | null;
+  fades: ClipFades | null;
+}
+
+export interface ClipFades {
+  inFrames: number;
+  outFrames: number;
+  rate: number;
+  roomFrames: number;
+  soundEndTick: Tick;
 }
 
 export type TrackSetting =
@@ -521,7 +530,10 @@ export type ClipChange =
   | { type: "loop"; track: string; bar: number; endBar: number }
   | { type: "unloop"; track: string; bar: number }
   | { type: "create"; track: string; startBar: number; endBar: number; name: string }
+  | { type: "fade"; track: string; bar: number; end: FadeEnd; seconds: number }
   | { type: "import"; track: string | null; bar: number; pick?: AudioPick };
+
+export type FadeEnd = "in" | "out";
 
 export interface SettingsResult {
   summary: string;
@@ -901,6 +913,7 @@ export type EditCommand =
   | { type: "duplicateClip"; clipId: ClipId; startTick: Tick; toTrackId?: TrackId }
   | { type: "resizeClip"; clipId: ClipId; startTick: Tick; endTick: Tick }
   | { type: "loopClip"; clipId: ClipId; endTick: Tick }
+  | { type: "fadeClip"; clipId: ClipId; inFrames: number; outFrames: number }
   | { type: "createClip"; trackId: TrackId; startTick: Tick; endTick: Tick; name: string }
   | { type: "fillGaps"; trackId: TrackId; startTick: Tick; endTick: Tick }
   | { type: "editCurve"; of: Automated; edit: CurveEdit }
@@ -942,6 +955,7 @@ export type DuplicateClip = Extract<EditCommand, { type: "duplicateClip" }>;
 
 export type ResizeClip = Extract<EditCommand, { type: "resizeClip" }>;
 export type LoopClip = Extract<EditCommand, { type: "loopClip" }>;
+export type FadeClip = Extract<EditCommand, { type: "fadeClip" }>;
 
 export type CreateClip = Extract<EditCommand, { type: "createClip" }>;
 

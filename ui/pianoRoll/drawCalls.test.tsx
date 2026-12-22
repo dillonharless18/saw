@@ -127,6 +127,7 @@ describe("the roll's drawing calls", () => {
         onCopyClipToTrack={() => {}}
         onResizeClip={() => {}}
         onLoopClip={() => {}}
+        onFadeClip={() => {}}
         onRepeatsPressed={() => {}}
         onDrawClip={() => {}}
         onSeek={() => {}}

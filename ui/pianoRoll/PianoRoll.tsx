@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { noteKey, sameNote, type ClipId, type ClipView, type DuplicateClip, type EditCommand, type LiveNoteView, type LoopClip, type MoveClip, type NoteRef, type NoteView, type PadView, type ProjectView, type ResizeClip } from "../bridge";
+import { noteKey, sameNote, type ClipId, type ClipView, type DuplicateClip, type EditCommand, type FadeClip, type LiveNoteView, type LoopClip, type MoveClip, type NoteRef, type NoteView, type PadView, type ProjectView, type ResizeClip } from "../bridge";
 import type { LaneSetting } from "../automationLane";
 import { AudioLane } from "./AudioLane";
 import { AutomationLanes } from "./AutomationLanes";
@@ -44,6 +44,8 @@ import { useClipDrag, type ClipDrag } from "./useClipDrag";
 import { useClipDraw } from "./useClipDraw";
 import { useClipResize } from "./useClipResize";
 import { useClipLoop } from "./useClipLoop";
+import { useClipFade } from "./useClipFade";
+import { clipsWhileFading } from "./clipFades";
 import { usePeaks, type PeaksOf } from "./usePeaks";
 import type { View, ViewLimits } from "./view";
 import { NONE_LIVE } from "../useLiveNotes";
@@ -102,6 +104,7 @@ export interface PianoRollProps {
   onCopyClipToTrack(copy: DuplicateClip): void;
   onResizeClip(resize: ResizeClip): void;
   onLoopClip(loop: LoopClip, stopped: string | null): void;
+  onFadeClip(fade: FadeClip): void;
   onRepeatsPressed(notice: string): void;
   onDrawClip(drawn: TickRange): void;
   onSeek(tick: number): void;
@@ -150,6 +153,7 @@ export function PianoRoll({
   onCopyClipToTrack,
   onResizeClip,
   onLoopClip,
+  onFadeClip,
   onRepeatsPressed,
   onDrawClip,
   onSeek,
@@ -193,6 +197,7 @@ export function PianoRoll({
     roomFor: (clip) => loopRoom(clip, clips, project.lengthTicks),
     onLoop: onLoopClip,
   });
+  const clipFade = useClipFade({ dragUnderway, context: clipGestureContext, tempoBpm: project.tempoBpm, onFade: onFadeClip });
   const clipDraw = useClipDraw({
     dragUnderway,
     context: () => ({ ticksPerBar: project.ticksPerBar, lengthTicks: project.lengthTicks }),
@@ -200,7 +205,7 @@ export function PianoRoll({
   });
 
   const peaks = usePeaks(clips, peaksOf);
-  const clipsShown = clipsWhileLooping(clipsWhileResizing(clipsWhileMoving(clips, clipDrag.moving), clipResize.resizing), clipLoop.looping);
+  const clipsShown = clipsWhileFading(clipsWhileLooping(clipsWhileResizing(clipsWhileMoving(clips, clipDrag.moving), clipResize.resizing), clipLoop.looping), clipFade.fading);
 
   const latest = useRef({ vp, project, selection, grid, onEdit, onSelect });
   latest.current = { vp, project, selection, grid, onEdit, onSelect };
@@ -429,10 +434,23 @@ export function PianoRoll({
         tracksToSendTo={tracksToSendTo}
         onMoveToTrack={onMoveClipToTrack}
         onCopyToTrack={onCopyClipToTrack}
+        onFade={onFadeClip}
       />
       <div ref={containerRef} style={{ flex: 1, minHeight: 0, position: "relative" }}>
         {audio ? (
-          <AudioLane clips={clipsShown} peaks={peaks} viewport={vp} gutter={gutter} />
+          <AudioLane
+            clips={clipsShown}
+            peaks={peaks}
+            viewport={vp}
+            gutter={gutter}
+            tempoBpm={project.tempoBpm}
+            onPressFade={(clip, end, event) => {
+              blurFocusedField();
+              clearPageSelection();
+              onSelectClip(clip.id);
+              clipFade.start(clip, end, event);
+            }}
+          />
         ) : (
           <canvas
             ref={canvasRef}

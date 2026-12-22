@@ -418,3 +418,55 @@ describe("what Claude is told about clips landing on audio clips", () => {
     expect(SYSTEM_PROMPT).not.toContain("no clip can land inside an audio clip");
   });
 });
+
+const FADED_IN = 'The audio clip "Chorus take" on "Vocals" (bars 9 to 12) now fades in over 1.5 seconds';
+const FADE_OFF = 'The audio clip "Chorus take" on "Vocals" (bars 9 to 12) no longer fades out';
+const fadeCall = (id: string, operation: string, seconds: number): ToolCall => ({
+  id,
+  name: "change_clip",
+  input: { operation, track: "Vocals", bar: 9, name: "", to_bar: 0, start_bar: 0, end_bar: 0, to_track: "", seconds },
+});
+
+describe("an audio clip Claude fades", () => {
+  it("fades in at once, with the card saying so, and is undone by the card's Undo button", async () => {
+    const bridge = bridgeSaying([FADED_IN], 1);
+    const { provider, user } = await renderApp([asks(fadeCall("f1", "fade_in", 1.5)), says("It fades in now.")], bridge);
+
+    await askClaude(user, "fade the chorus take in", "It fades in now.");
+
+    expect(bridge.clipChanges).toEqual([{ type: "fade", track: "Vocals", bar: 9, end: "in", seconds: 1.5 }]);
+    await expectEachLineShownAndToldToClaude([FADED_IN], provider, "f1");
+    await user.click(within(await card()).getByRole("button", { name: "Undo" }));
+    expect(bridge.stepUndoCalls).toEqual([1]);
+  });
+
+  it("takes a fade off with 0 seconds", async () => {
+    const bridge = bridgeSaying([FADE_OFF], 1);
+    const { provider, user } = await renderApp([asks(fadeCall("f2", "fade_out", 0)), says("No fade out now.")], bridge);
+
+    await askClaude(user, "take the fade out off the chorus", "No fade out now.");
+
+    expect(bridge.clipChanges).toEqual([{ type: "fade", track: "Vocals", bar: 9, end: "out", seconds: 0 }]);
+    await expectEachLineShownAndToldToClaude([FADE_OFF], provider, "f2");
+  });
+
+  it("is refused in the core's words on a clip of notes, with no card", async () => {
+    const bridge = createFakeBridge(project);
+    const notesHaveNone = 'nothing was changed: the clip "Synth" on "Synth" holds notes, and only an audio clip fades in and out';
+    bridge.refuseClipChange = notesHaveNone;
+    const call: ToolCall = { id: "f3", name: "change_clip", input: { operation: "fade_in", track: "Synth", bar: 1, name: "", to_bar: 0, start_bar: 0, end_bar: 0, to_track: "", seconds: 1 } };
+    const { provider, user } = await renderApp([asks(call), says("That clip holds notes.")], bridge);
+
+    await askClaude(user, "fade the synth in", "That clip holds notes.");
+
+    expect(provider.requests[1].messages.at(-1)).toEqual({ role: "toolResults", results: [{ callId: "f3", content: notesHaveNone, isError: true }] });
+    expect(screen.queryByRole("group", { name: "Project changed" })).toBeNull();
+  });
+
+  it("is told in the tool how to fade and that a fade keeps its proposal open", () => {
+    const description = changeClipTool(createFakeBridge(project), () => {}).spec.description;
+
+    expect(description).toContain("fade_in, fade_out: fade an audio clip in from its start, or out to where its sound stops, over seconds (0 takes the fade off)");
+    expect(description).toContain("a rename or a fade keeps it open");
+  });
+});

@@ -1,6 +1,8 @@
 import { useState } from "react";
 
-import type { ClipId, ClipView, DuplicateClip, MoveClip } from "../bridge";
+import type { ClipId, ClipView, DuplicateClip, FadeClip, MoveClip } from "../bridge";
+import { hasFades } from "./clipFades";
+import { FadesDialog } from "./FadesDialog";
 import { NameBox, renamedUnlessKept } from "../NameBox";
 import { ClipMenu, type ClipMenuAt } from "./ClipMenu";
 import { copiedToTrack, movedToTrack, noTrackToSendTo, type TrackChoice } from "./clipToTrack";
@@ -31,19 +33,23 @@ export interface ClipStripProps {
   tracksToSendTo: readonly TrackChoice[];
   onMoveToTrack(move: MoveClip): void;
   onCopyToTrack(copy: DuplicateClip): void;
+  onFade(fade: FadeClip): void;
 }
+
+export const NOTES_HAVE_NO_FADES = "A clip of notes has no fades: only an audio clip fades in and out.";
 
 interface OpenMenu {
   clip: ClipId;
   at: ClipMenuAt;
 }
 
-function OpenClipMenu({ open, clips, tracks, onMoveToTrack, onCopyToTrack, onClose }: {
+function OpenClipMenu({ open, clips, tracks, onMoveToTrack, onCopyToTrack, onFades, onClose }: {
   open: OpenMenu | null;
   clips: readonly ClipView[];
   tracks: readonly TrackChoice[];
   onMoveToTrack: ClipStripProps["onMoveToTrack"];
   onCopyToTrack: ClipStripProps["onCopyToTrack"];
+  onFades(clip: ClipId): void;
   onClose(): void;
 }) {
   const clip = open && clips.find((each) => each.id === open.clip);
@@ -55,9 +61,16 @@ function OpenClipMenu({ open, clips, tracks, onMoveToTrack, onCopyToTrack, onClo
       noTrack={noTrackToSendTo(clip)}
       onMoveToTrack={(track) => onMoveToTrack(movedToTrack(clip, track))}
       onCopyToTrack={(track) => onCopyToTrack(copiedToTrack(clip, track))}
+      noFades={hasFades(clip) ? null : NOTES_HAVE_NO_FADES}
+      onFades={() => onFades(clip.id)}
       onClose={onClose}
     />
   );
+}
+
+function OpenFades({ clip, onFade, onClose }: { clip: ClipView | undefined; onFade: ClipStripProps["onFade"]; onClose(): void }) {
+  if (!clip || !hasFades(clip)) return null;
+  return <FadesDialog clip={clip} onFade={onFade} onClose={onClose} />;
 }
 
 interface BlockMarks {
@@ -198,9 +211,11 @@ export function ClipStrip({
   tracksToSendTo,
   onMoveToTrack,
   onCopyToTrack,
+  onFade,
 }: ClipStripProps) {
   const [renaming, setRenaming] = useState<ClipId | null>(null);
   const [menu, setMenu] = useState<OpenMenu | null>(null);
+  const [fadesOf, setFadesOf] = useState<ClipId | null>(null);
   const blocks = viewport ? clipBlocks(clips, viewport, ticksPerBar) : [];
   return (
     <div
@@ -271,8 +286,10 @@ export function ClipStrip({
         tracks={tracksToSendTo}
         onMoveToTrack={onMoveToTrack}
         onCopyToTrack={onCopyToTrack}
+        onFades={setFadesOf}
         onClose={() => setMenu(null)}
       />
+      <OpenFades clip={clips.find((clip) => clip.id === fadesOf)} onFade={onFade} onClose={() => setFadesOf(null)} />
     </div>
   );
 }

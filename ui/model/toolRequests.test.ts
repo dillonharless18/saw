@@ -25,7 +25,7 @@ describe("the fields the page hands the core", () => {
   });
 
   it("say null for a field a strict tool leaves alone with 0, -1, empty or blank text, or unchanged", () => {
-    expect(fieldsReadFor("change_clip", { operation: "split", track: "Synth", bar: 3, name: "  ", to_bar: 0, start_bar: 0, end_bar: 0, to_track: "" })).toEqual({
+    expect(fieldsReadFor("change_clip", { operation: "split", track: "Synth", bar: 3, name: "  ", to_bar: 0, start_bar: 0, end_bar: 0, to_track: "", seconds: -1 })).toEqual({
       operation: "split",
       track: "Synth",
       bar: 3,
@@ -34,6 +34,7 @@ describe("the fields the page hands the core", () => {
       start_bar: null,
       end_bar: null,
       to_track: null,
+      seconds: null,
     });
     expect(fieldsReadFor("mix_track", { track: "Bass", volume: -1 })).toMatchObject({ volume: null });
     expect(fieldsReadFor("set_project", { key_root: "unchanged", key_scale: "unchanged", tempo_bpm: 0 })).toMatchObject({

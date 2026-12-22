@@ -1,7 +1,7 @@
 import { useCallback, useMemo, type RefObject } from "react";
 
 import { clearedIfStartsWith } from "../appView";
-import type { ClipId, DuplicateClip, LoopClip, MoveClip, ProjectView, ResizeClip, TrackId } from "../bridge";
+import type { ClipId, DuplicateClip, FadeClip, LoopClip, MoveClip, ProjectView, ResizeClip, TrackId } from "../bridge";
 import { clipCopied, type Clipboard } from "../clipboard";
 import { clipOnTrack, clipsOf, emptyClipOver, splitAtThePlayhead } from "../clipCommands";
 import { commandStep } from "../handStep";
@@ -23,6 +23,7 @@ const CLIP_NOT_PASTED = "Could not paste the clip";
 const CLIP_NOT_RESIZED = "Could not resize the clip";
 const CLIP_NOT_MADE = "Could not make the clip";
 const CLIP_NOT_LOOPED = "Could not loop the clip";
+const CLIP_NOT_FADED = "Could not fade the clip";
 
 export interface ClipActionsShell {
   readonly whole: ProjectView | null;
@@ -67,6 +68,8 @@ export function useClipActions({ whole, shownTrack, selectedClip, latest, playhe
     },
     [editOrSay],
   );
+
+  const fadeClip = useCallback((fade: FadeClip) => editOrSay(fade, CLIP_NOT_FADED), [editOrSay]);
 
   const nudgeClip = useCallback(
     (way: NudgeWay) => {
@@ -121,5 +124,5 @@ export function useClipActions({ whole, shownTrack, selectedClip, latest, playhe
     if (selectedClip !== null) editOrSay({ type: "deleteClip", clipId: selectedClip }, CLIP_NOT_DELETED);
   }, [editOrSay, selectedClip]);
 
-  return { renameClip, splitClip, dropClip, copyClipToTrack, clipSendTargets, resizeClip, loopClip, nudgeClip, copyClip, pasteClip, duplicateClip, drawClip, deleteClip };
+  return { renameClip, splitClip, dropClip, copyClipToTrack, clipSendTargets, resizeClip, loopClip, fadeClip, nudgeClip, copyClip, pasteClip, duplicateClip, drawClip, deleteClip };
 }

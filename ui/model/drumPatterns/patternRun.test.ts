@@ -21,7 +21,7 @@ const song: ProjectView = {
   notes: [drumHit(1, KICK, BAR + 480), drumHit(2, padPitch("high tom"), BAR + 3600), drumHit(3, KICK, 3 * BAR)],
 };
 
-const beatLoopedToBar4: ClipView = { id: 2, name: "Beat", startTick: 0, lengthTicks: BAR, endTick: BAR, loopEndTick: 4 * BAR, offsetTicks: 0, kind: "midi", waveform: null, audioReachTick: null };
+const beatLoopedToBar4: ClipView = { id: 2, name: "Beat", startTick: 0, lengthTicks: BAR, endTick: BAR, loopEndTick: 4 * BAR, offsetTicks: 0, kind: "midi", waveform: null, audioReachTick: null, fades: null };
 
 const asked = (changes: Partial<PatternAsked> = {}): PatternAsked => ({ track: "Drums", startBar: 2, endBar: 2, pattern: "dembow", ...changes });
 

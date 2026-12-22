@@ -307,6 +307,7 @@ const clipOperation = operationsChecking({
   start_bar: isBarNumber,
   end_bar: isBarNumber,
   to_track: isName,
+  seconds: (value: unknown): value is number => isNumber(value) && value >= 0,
 });
 
 const CLIP_OPERATION_TABLE = everyListedOperation<Readonly<Record<string, Operation<ClipChange>>>>("the fake core's", "change_clip", {
@@ -339,6 +340,8 @@ const CLIP_OPERATION_TABLE = everyListedOperation<Readonly<Record<string, Operat
     ({ start_bar, end_bar }) => end_bar >= start_bar,
   ),
   import: clipOperation({ track: "optional", bar: "needed" }, ({ track, bar }) => ({ type: "import", track, bar })),
+  fade_in: clipOperation({ track: "needed", bar: "needed", seconds: "needed" }, ({ track, bar, seconds }) => ({ type: "fade", track, bar, end: "in", seconds })),
+  fade_out: clipOperation({ track: "needed", bar: "needed", seconds: "needed" }, ({ track, bar, seconds }) => ({ type: "fade", track, bar, end: "out", seconds })),
 });
 
 function changeClip(fields: Fields, said: string): Checked<ClipChange> {
@@ -354,7 +357,8 @@ function changeClip(fields: Fields, said: string): Checked<ClipChange> {
         `clip plays), to_bar (the copy's first bar, or 0 for straight after the clip, or for the same bars on another track) and to_track (the track it is copied to, or "" for its own), resize with track, bar (any bar ` +
         `the clip plays), start_bar (its new first bar, or 0 to keep its start) and end_bar (its new last bar, or 0 to keep its end), loop with track, ` +
         `bar (any bar the clip or its repeats play) and end_bar (a whole number from 1, the last bar its repeats reach), unloop with track and bar (any ` +
-        `bar the clip or its repeats play), create with track, start_bar and ` +
+        `bar the clip or its repeats play), fade_in or fade_out with track, bar (any bar the audio clip or its repeats play) and seconds ` +
+        `(how long the fade lasts, 0 to take it off), create with track, start_bar and ` +
         `end_bar (whole numbers from 1, the end not before the start) and name ("" for the track's name), or import with track (an audio track, ` +
         `or "" for a new one) and bar (a whole number from 1, where the audio starts).`,
     );

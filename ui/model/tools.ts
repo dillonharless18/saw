@@ -722,6 +722,8 @@ const CHANGE_CLIP_SPEC: ToolSpec = {
     "copied onto them shortens its loop to end where that clip starts, and the result says so; moving it away again does " +
     "not bring the repeats back. A copy of a looped clip loops too, and with to_bar 0 it lands after the repeats. A looped " +
     "clip cannot be split: unloop it first. unloop: stop the clip's repeats. For loop and unloop, bar may be any bar the clip or its repeats play in. " +
+    "fade_in, fade_out: fade an audio clip in from its start, or out to where its sound stops, over seconds (0 takes the fade off), " +
+    "only when asked; the two cannot overlap. " +
     "import: open SAW's file panel for the user to pick a WAV file, then put it as an audio clip from the start of bar on the audio track " +
     "track names, or on a new audio track when track is \"\"; the clip is named after the file and is as many whole bars long as hold it. " +
     "Only when the user asks to import audio. You never see or give the file: the user picks it, the call waits while they do, and the " +
@@ -733,7 +735,7 @@ const CHANGE_CLIP_SPEC: ToolSpec = {
     "clip is picked by its track and any bar it plays in, never by its name. One change per call. It " +
     "takes effect at once (it is not a proposal): the user sees what changed in the chat and can undo it there. A " +
     "split, a delete, a move, a duplicate, a resize, a loop, an unloop or a create sets a proposal of yours that is still open aside (the user can bring it back), so " +
-    "arrange the clips first and propose notes after; a rename keeps it open.",
+    "arrange the clips first and propose notes after; a rename or a fade keeps it open.",
   inputSchema: {
     type: "object",
     properties: propertiesOf("change_clip", {
@@ -746,7 +748,8 @@ const CHANGE_CLIP_SPEC: ToolSpec = {
           "duplicate: copy the clip playing in bar to to_bar, or straight after it, on its own track or on to_track. " +
           "resize: make the clip playing in bar start at start_bar and end at the end of end_bar. " +
           "loop: repeat the clip playing in bar up to the end of end_bar. unloop: stop the clip playing in bar from repeating. " +
-          "create: make an empty clip over start_bar to end_bar. import: let the user pick a WAV file and put it on an audio track from bar.",
+          "create: make an empty clip over start_bar to end_bar. import: let the user pick a WAV file and put it on an audio track from bar. " +
+          "fade_in, fade_out: fade the clip playing in bar in or out.",
       },
       track: {
         type: "string",
@@ -758,7 +761,7 @@ const CHANGE_CLIP_SPEC: ToolSpec = {
         description:
           "For split: the bar the second part starts at, counted from 1. The clip is the one playing in that bar, and " +
           "the bar cannot be the clip's first. For rename, delete, move, duplicate or resize: any bar the clip plays in. " +
-          "For loop and unloop: any bar the clip or its repeats play in. For import: the bar the audio starts at, counted from 1. Otherwise 0.",
+          "For loop, unloop, fade_in and fade_out: any bar the clip or its repeats play in. For import: the bar the audio starts at, counted from 1. Otherwise 0.",
       },
       name: {
         type: "string",
@@ -788,6 +791,10 @@ const CHANGE_CLIP_SPEC: ToolSpec = {
           "For move: the track the clip moves to, named exactly as the user's message lists it, at the bar to_bar (its first " +
           "bar now, for the same bars), or \"\" to move it along its own track. For duplicate: the track the copy goes on, named the same way, " +
           "or \"\" for its own track. An audio clip goes only onto another audio track, a clip of notes only onto a track that plays notes. Otherwise \"\".",
+      },
+      seconds: {
+        type: "number",
+        description: "For fade_in and fade_out: the fade's length in seconds, 0 taking it off. Otherwise -1.",
       },
     }),
     required: [...listedFields("change_clip")],

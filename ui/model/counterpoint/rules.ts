@@ -1,4 +1,4 @@
-import { lensOf } from "../lenses";
+import { lensOf, type PickedLens } from "../lenses";
 
 export const RULE_IDS = [
   "parallel_fifths",
@@ -124,9 +124,11 @@ export interface RulesApplied {
 
 export const LENS_DEFAULT = "";
 
+const lensRulesOf = (lens: PickedLens): LensRules => (lens && LENS_RULES[lens.id]) ?? NO_LENS_RULES;
+
 export function rulesFor(asked: RuleSetId | typeof LENS_DEFAULT, lensId: string | null, ruleSets: Readonly<Record<RuleSetId, RuleSet>> = RULE_SETS): RulesApplied {
   const lens = lensOf(lensId);
-  const lensRules = (lens && LENS_RULES[lens.id]) ?? NO_LENS_RULES;
+  const lensRules = lensRulesOf(lens);
   const ruleSet = ruleSets[asked === LENS_DEFAULT ? lensRules.ruleSet : asked];
   const setAside = lensRules.setsAside.filter((rule) => ruleSet.scopes[rule] !== undefined);
   const scopes = Object.fromEntries(Object.entries({ ...lensRules.alsoChecks, ...ruleSet.scopes }).filter(([rule]) => !setAside.some((aside) => aside === rule)));

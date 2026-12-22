@@ -2,7 +2,7 @@ import type { NotesWrite, NoteView, ProjectView, TrackId, TrackView } from "../.
 import { pitchName } from "../../pianoRoll/noteText";
 import { barRangeAsked, notesIn, spansIn, type TrackBars } from "../barRange";
 import { asChecked, type Finding } from "../findings";
-import { lensOf, NO_LENS } from "../lenses";
+import { lensOf, NO_LENS, type Lens } from "../lenses";
 import { barOf, beatOf, MOST_FINDINGS_TOLD, type Meter } from "../lyricStress";
 import { meterOf } from "../lyricStressRun";
 import { listed, plural } from "../toldWords";
@@ -56,9 +56,11 @@ export interface SchemaWritten {
   told: string;
 }
 
+const offersSchemata = (lens: Lens): boolean => LENSES_THAT_FIT.includes(lens.id);
+
 export function schemataLeftOut(lensId: string | null): string | null {
   const lens = lensOf(lensId);
-  if (lens === NO_LENS || LENSES_THAT_FIT.includes(lens.id)) return null;
+  if (lens === NO_LENS || offersSchemata(lens)) return null;
   const fitting = LENSES_THAT_FIT.map((id) => lensOf(id)?.name ?? id);
   return `The ${lens.name} lens leaves the galant schemata out, so they are not offered; they are offered under the ${listed(fitting, "or")} lens, or with no lens.`;
 }

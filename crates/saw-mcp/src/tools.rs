@@ -171,9 +171,10 @@ they sound, and the ones outside are hidden, not deleted. loop: repeat it up to 
 next clip on its track starts; its repeats play its own bars again, so write those bars to change every repeat. A clip \
 moved, made, resized or copied onto repeats shortens that loop to end where it starts; a copy of a looped clip loops too, \
 and duplicate with no to_bar lands after the repeats. A looped clip cannot be split: unloop it first. unloop: \
-stop its repeats. For loop and unloop, bar may be any bar it or its repeats play in. create: a new, empty clip on track over start_bar to end_bar, \
+stop its repeats. For loop and unloop, bar may be any bar it or its repeats play in. fade_in, fade_out: an audio clip's fade \
+over its start or to silence where its sound stops, lasting seconds (0 takes it off); the two cannot overlap. create: a new, empty clip on track over start_bar to end_bar, \
 named name or after its track. A clip moved, duplicated, resized or created over others cuts them, and the result says \
-how: never do that to make room unless the user asked. Every change but a rename sets an open proposal aside (the user \
+how: never do that to make room unless the user asked. Every change but a rename or a fade sets an open proposal aside (the user \
 can bring it back), so arrange the clips first and propose notes after.";
 
 const MIX_TRACK_SAYS: &str = "Set how one track is heard: mute it, solo it, or set its volume, as the user does with the \
@@ -392,6 +393,7 @@ fn clip_fields() -> Arc<JsonObject> {
             "to_track" => text("For move and duplicate: the track it goes onto, or left out for its own."),
             "start_bar" => whole_from_one("For create and resize: its first bar."),
             "end_bar" => whole_from_one("For create and resize: its last bar, included. For loop: the last bar its repeats reach."),
+            "seconds" => json!({ "type": "number", "minimum": 0, "description": "For fade_in and fade_out: how long the fade lasts, 0 to take it off." }),
             _ => return None,
         })
     })

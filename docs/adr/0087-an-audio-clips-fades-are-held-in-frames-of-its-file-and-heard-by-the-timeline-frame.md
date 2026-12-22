@@ -32,6 +32,11 @@ tempo change, and in the export.
   seek lands at the right level, and a loop's repeats share one window: the
   fade in only at the very start, the fade out only at the very end.
   Playback, stems and the mix file all build their regions this way.
+- **A fade out ends where the sound stops** (clips 64 part 2): the earliest
+  of the clip's (or its loop's) end, its file's end and the project's end.
+  The engine ends a placement's window at the last frame its regions sound;
+  the core's room for both fades is one time through as it sounds, the
+  clip's length or what is left of its file, whichever is shorter.
 - **One shape:** equal power, gain = sin(π/2 · t), so half way through a
   fade is 3 dB down and a fade sounds even rather than sudden at its end.
 - **Saved as version 17.** An audio clip writes `fade_in_frames` and

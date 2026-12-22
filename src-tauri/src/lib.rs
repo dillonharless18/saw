@@ -1331,6 +1331,10 @@ mod tests {
         );
         assert_eq!(edit(r#"{"type":"deleteClip","clipId":3}"#), Ok(Command::DeleteClip { clip: ClipId(3) }));
         assert_eq!(
+            edit(r#"{"type":"fadeClip","clipId":3,"inFrames":48000,"outFrames":0}"#),
+            Ok(Command::FadeClip { clip: ClipId(3), fades: saw_core::Fades { in_frames: 48_000, out_frames: 0 } })
+        );
+        assert_eq!(
             edit(r#"{"type":"moveClip","clipId":3,"startTick":30720}"#),
             Ok(Command::MoveClip { clip: ClipId(3), start_tick: 30720, to_track: None })
         );
@@ -1640,7 +1644,7 @@ mod tests {
         );
         assert!(project["tracks"][0]["plugin"].is_null());
         assert!(project["tracks"][0]["pluginSound"].is_null());
-        assert_eq!(keys_of(&project["tracks"][0]["clips"][0]), ["audioReachTick", "endTick", "id", "kind", "lengthTicks", "loopEndTick", "name", "offsetTicks", "startTick", "waveform"]);
+        assert_eq!(keys_of(&project["tracks"][0]["clips"][0]), ["audioReachTick", "endTick", "fades", "id", "kind", "lengthTicks", "loopEndTick", "name", "offsetTicks", "startTick", "waveform"]);
         assert_eq!(keys_of(&project["sounds"][0]), ["defaults", "highPitch", "id", "kit", "lowPitch", "name", "oneNoteAtATime"]);
         assert_eq!(keys_of(&project["pads"][0]), ["name", "pitch"]);
         assert_eq!(
@@ -1801,7 +1805,8 @@ mod tests {
                     "offsetTicks": 0,
                     "kind": "midi",
                     "waveform": null,
-                    "audioReachTick": null
+                    "audioReachTick": null,
+                    "fades": null
                 }]),
                 "{}",
                 track.name
@@ -1824,6 +1829,53 @@ mod tests {
         assert_eq!(clips[0]["kind"], "audio");
         assert_eq!(clips[0]["waveform"]["fileKey"], waveforms::file_key("audio/take.wav"));
         assert!(!clips.to_string().contains("take.wav"));
+    }
+
+    #[test]
+    fn an_audio_clips_fades_reach_the_page_in_frames_of_its_file_with_their_room_and_where_its_sound_stops() {
+        let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+        project.apply(saw_core::Command::SetLength { bars: 16 }).unwrap();
+        let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
+        let bar = project.time_signature().ticks_per_bar();
+        let two_and_a_half_bars = 5 * 48_000;
+        let source = saw_core::AudioSource::new("audio/take.wav", 0, two_and_a_half_bars, 48_000).faded(saw_core::Fades { in_frames: 48_000, out_frames: 96_000 });
+        let take = project.add_clip(Clip::audio(3 * bar, source).named("take 2"));
+        project.place_clip(vocals, take, 4 * bar);
+
+        let clip = page_json(ProjectView::of(&Session::new(project)))["tracks"][0]["clips"][0].clone();
+
+        assert_eq!(
+            clip["fades"],
+            serde_json::json!({ "inFrames": 48_000, "outFrames": 96_000, "rate": 48_000, "roomFrames": two_and_a_half_bars, "soundEndTick": 4 * bar + 5 * bar / 2 })
+        );
+    }
+
+    #[test]
+    fn a_looped_audio_clips_sound_stops_where_its_last_time_through_runs_out_of_audio() {
+        let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+        project.apply(saw_core::Command::SetLength { bars: 16 }).unwrap();
+        let vocals = project.add_track_of_kind("Vocals", TrackKind::Audio);
+        let bar = project.time_signature().ticks_per_bar();
+        let a_bar_and_a_half = 3 * 48_000;
+        let take = project.add_clip(Clip::audio(2 * bar, saw_core::AudioSource::new("audio/take.wav", 0, a_bar_and_a_half, 48_000)).named("take 2"));
+        project.place_clip(vocals, take, 0);
+        project.apply(saw_core::Command::LoopClip { clip: take, end_tick: 6 * bar }).unwrap();
+
+        let clip = page_json(ProjectView::of(&Session::new(project)))["tracks"][0]["clips"][0].clone();
+
+        assert_eq!(clip["fades"]["soundEndTick"], serde_json::json!(4 * bar + 3 * bar / 2));
+    }
+
+    #[test]
+    fn a_clip_of_notes_has_no_fades_on_the_page() {
+        let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+        let synth = project.add_track_playing("Synth", saw_core::Sound::Synth);
+        let riff = project.add_clip(Clip::midi(960, Vec::new()).named("Riff"));
+        project.place_clip(synth, riff, 0);
+
+        let clip = page_json(ProjectView::of(&Session::new(project)))["tracks"][0]["clips"][0].clone();
+
+        assert_eq!(clip["fades"], serde_json::Value::Null);
     }
 
     #[test]
@@ -1895,9 +1947,9 @@ mod tests {
         assert_eq!(
             clips,
             serde_json::json!([
-                { "id": first.0, "name": "Verse", "startTick": 0, "lengthTicks": 2 * bar, "endTick": 2 * bar, "loopEndTick": 2 * bar, "offsetTicks": 0, "kind": "midi", "waveform": null, "audioReachTick": null },
-                { "id": running_past_the_end.0, "name": "Verse", "startTick": 3 * bar, "lengthTicks": 2 * bar, "endTick": 4 * bar, "loopEndTick": 4 * bar, "offsetTicks": 0, "kind": "midi", "waveform": null, "audioReachTick": null },
-                { "id": past_the_end.0, "name": "Outro", "startTick": 5 * bar, "lengthTicks": bar, "endTick": 5 * bar, "loopEndTick": 5 * bar, "offsetTicks": 0, "kind": "midi", "waveform": null, "audioReachTick": null },
+                { "id": first.0, "name": "Verse", "startTick": 0, "lengthTicks": 2 * bar, "endTick": 2 * bar, "loopEndTick": 2 * bar, "offsetTicks": 0, "kind": "midi", "waveform": null, "audioReachTick": null, "fades": null },
+                { "id": running_past_the_end.0, "name": "Verse", "startTick": 3 * bar, "lengthTicks": 2 * bar, "endTick": 4 * bar, "loopEndTick": 4 * bar, "offsetTicks": 0, "kind": "midi", "waveform": null, "audioReachTick": null, "fades": null },
+                { "id": past_the_end.0, "name": "Outro", "startTick": 5 * bar, "lengthTicks": bar, "endTick": 5 * bar, "loopEndTick": 5 * bar, "offsetTicks": 0, "kind": "midi", "waveform": null, "audioReachTick": null, "fades": null },
             ])
         );
     }

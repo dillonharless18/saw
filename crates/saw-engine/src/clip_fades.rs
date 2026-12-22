@@ -34,6 +34,11 @@ impl FadeWindow {
         FadeWindow::over(frame_at(fades.clip_start_tick)..frame_at(fades.clip_end_tick), fades.in_frames, fades.out_frames)
     }
 
+    pub fn heard_until(fades: RegionFades, frame_at: impl Fn(u64) -> u64, sound_end: u64) -> FadeWindow {
+        let start = frame_at(fades.clip_start_tick);
+        FadeWindow::over(start..frame_at(fades.clip_end_tick).min(sound_end).max(start), fades.in_frames, fades.out_frames)
+    }
+
     pub fn gain_at(&self, frame: u64) -> f32 {
         if (self.in_start..self.in_end).contains(&frame) {
             return equal_power((frame - self.in_start) as f32 / (self.in_end - self.in_start) as f32);

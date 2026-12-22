@@ -31,9 +31,9 @@
     "unused": {"track": "", "name": "", "sound": "none", "setting": "none", "plugin": "", "sound_settings": "", "controls": ""}
   },
   "change_clip": {
-    "fields": ["operation", "track", "bar", "name", "to_bar", "start_bar", "end_bar", "to_track"],
-    "operations": ["split", "rename", "delete", "move", "duplicate", "resize", "loop", "unloop", "create", "import"],
-    "unused": {"track": "", "bar": 0, "name": "", "to_bar": 0, "start_bar": 0, "end_bar": 0, "to_track": ""}
+    "fields": ["operation", "track", "bar", "name", "to_bar", "start_bar", "end_bar", "to_track", "seconds"],
+    "operations": ["split", "rename", "delete", "move", "duplicate", "resize", "loop", "unloop", "create", "import", "fade_in", "fade_out"],
+    "unused": {"track": "", "bar": 0, "name": "", "to_bar": 0, "start_bar": 0, "end_bar": 0, "to_track": "", "seconds": -1}
   },
   "mix_track": {
     "fields": ["track", "muted", "soloed", "volume"],

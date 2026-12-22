@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use saw_core::TrackId;
 
 use crate::by_tick::starting_on;
@@ -66,14 +68,28 @@ pub fn regions_in_frames(
     slot_of: impl Fn(u32) -> Option<usize>,
 ) -> Vec<SequenceRegion> {
     let mut placed: Vec<Placed> = regions.iter().filter_map(|region| in_frames(region, &frame_at, slot_of(region.track.0)?)).collect();
+    faded_out_where_the_sound_stops(&mut placed, &frame_at);
     placed.sort_by_key(|placed| (placed.region.start_frame, placed.region.key.start_tick));
     joined_at_the_seams(placed)
 }
 
 struct Placed {
     region: SequenceRegion,
+    fades: RegionFades,
     repeat: bool,
     reaches_its_end: bool,
+}
+
+fn faded_out_where_the_sound_stops(placed: &mut [Placed], frame_at: impl Fn(u64) -> u64) {
+    let mut sound_ends: HashMap<(u32, u64), u64> = HashMap::new();
+    for each in placed.iter() {
+        let sound_end = sound_ends.entry((each.region.key.track, each.fades.clip_start_tick)).or_default();
+        *sound_end = (*sound_end).max(each.region.end_frame);
+    }
+    for each in placed.iter_mut() {
+        let sound_end = sound_ends[&(each.region.key.track, each.fades.clip_start_tick)];
+        each.region.fade = FadeWindow::heard_until(each.fades, &frame_at, sound_end);
+    }
 }
 
 fn in_frames(region: &AudioRegion, frame_at: impl Fn(u64) -> u64, level_slot: usize) -> Option<Placed> {
@@ -100,6 +116,7 @@ fn in_frames(region: &AudioRegion, frame_at: impl Fn(u64) -> u64, level_slot: us
             runs_on: false,
             fade: FadeWindow::of(region.fades, &frame_at),
         },
+        fades: region.fades,
         repeat: region.repeat,
         reaches_its_end: end_frame == its_end,
     })
@@ -174,6 +191,30 @@ mod tests {
         ]);
 
         assert_eq!(spans(&ends), vec![(0, 60), (200, 240), (4_000, 4_010)]);
+    }
+
+    fn faded(region: AudioRegion, out_frames: usize) -> AudioRegion {
+        let fades = RegionFades { clip_start_tick: region.start_tick, clip_end_tick: region.end_tick, in_frames: 0, out_frames };
+        AudioRegion { fades, ..region }
+    }
+
+    #[test]
+    fn a_fade_out_ends_where_the_sound_stops_when_the_audio_runs_out_before_the_clip_ends() {
+        let buffer = audio();
+        let region = &in_frames_of(&[faded(on(TRACK, 100, 1_000, &buffer, 0, 40), 20)])[0];
+
+        assert_eq!(region.fade, FadeWindow::over(200..240, 0, 20));
+    }
+
+    #[test]
+    fn a_loops_fade_out_ends_where_its_last_time_through_stops_sounding() {
+        let buffer = audio();
+        let fades = RegionFades { clip_start_tick: 0, clip_end_tick: 300, in_frames: 0, out_frames: 20 };
+        let times_through = [on(TRACK, 0, 100, &buffer, 0, 40), AudioRegion { repeat: true, ..on(TRACK, 100, 200, &buffer, 0, 40) }].map(|region| AudioRegion { fades, ..region });
+
+        let regions = in_frames_of(&times_through);
+
+        assert!(regions.iter().all(|region| region.fade == FadeWindow::over(0..240, 0, 20)), "{regions:?}");
     }
 
     #[test]

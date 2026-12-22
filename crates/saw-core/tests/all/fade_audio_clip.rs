@@ -1,8 +1,8 @@
 use crate::common;
 
-use common::audio_takes::{Takes, a_synth_and_two_takes, open_proposal_id, parts_on_vocals, proposal_open, source_of};
+use common::audio_takes::{Takes, a_synth_and_two_takes, claude, open_proposal_id, parts_on_vocals, proposal_open, source_of, takes_and};
 use common::{BAR, BAR_9, refused_changing_nothing, saved_json};
-use saw_core::{ClipId, Command, Fades, HandStep, Project};
+use saw_core::{AudioSource, Clip, ClipChange, ClipId, Command, FadeEnd, Fades, HandStep, Project};
 use serde_json::Value;
 
 const SECOND: u64 = 44_100;
@@ -272,4 +272,127 @@ fn a_clip_landed_over_the_start_of_a_faded_clip_trims_it_and_its_fades_are_fitte
 
     let chorus = parts_on_vocals(&after, &takes).into_iter().find(|part| part.name == "Chorus take").expect("the chorus is still there");
     assert_eq!((chorus.start_tick, chorus.length_ticks, chorus.source.fades), (BAR_11, 2 * BAR, fades(3.0, 1.0)));
+}
+
+fn claude_fades(takes: &mut Takes, bar: u32, end: FadeEnd, seconds: f64) -> Result<Vec<String>, String> {
+    claude(takes, ClipChange::Fade { track: "Vocals", bar, end, seconds })
+}
+
+#[test]
+fn claude_fades_an_audio_clip_in_from_any_bar_it_plays_keeping_its_other_fade_and_the_card_says_so() {
+    let mut takes = chorus_faded(0.0, 2.0);
+
+    let card = claude_fades(&mut takes, 11, FadeEnd::In, 1.5).unwrap();
+
+    assert_eq!(card, ["The audio clip \"Chorus take\" on \"Vocals\" (bars 9 to 12) now fades in over 1.5 seconds"]);
+    assert_eq!(fades_of(takes.session.project(), takes.chorus), fades(1.5, 2.0));
+    takes.session.undo().unwrap();
+    assert_eq!(fades_of(takes.session.project(), takes.chorus), fades(0.0, 2.0));
+}
+
+#[test]
+fn claude_takes_a_fade_out_off_with_0_seconds_and_the_card_says_so() {
+    let mut takes = chorus_faded(1.0, 2.0);
+
+    let card = claude_fades(&mut takes, 9, FadeEnd::Out, 0.0).unwrap();
+
+    assert_eq!(card, ["The audio clip \"Chorus take\" on \"Vocals\" (bars 9 to 12) no longer fades out"]);
+    assert_eq!(fades_of(takes.session.project(), takes.chorus), fades(1.0, 0.0));
+}
+
+#[test]
+fn claude_asking_for_a_fade_the_clip_already_has_or_has_not_is_told_so() {
+    let mut takes = chorus_faded(1.0, 0.0);
+
+    assert_eq!(
+        claude_fades(&mut takes, 9, FadeEnd::In, 1.0).unwrap_err(),
+        "nothing was changed: the audio clip \"Chorus take\" on \"Vocals\" (bars 9 to 12) already fades in over 1 second"
+    );
+    assert_eq!(
+        claude_fades(&mut takes, 9, FadeEnd::Out, 0.0).unwrap_err(),
+        "nothing was changed: the audio clip \"Chorus take\" on \"Vocals\" (bars 9 to 12) has no fade out to take off"
+    );
+}
+
+#[test]
+fn claude_is_told_a_clip_of_notes_has_no_fades_and_a_fade_too_long_for_the_clip_is_refused() {
+    let mut takes = chorus_faded(5.0, 0.0);
+
+    let notes = claude(&mut takes, ClipChange::Fade { track: "Synth", bar: 1, end: FadeEnd::In, seconds: 1.0 }).unwrap_err();
+    let too_long = claude_fades(&mut takes, 9, FadeEnd::Out, 3.5).unwrap_err();
+
+    assert_eq!(notes, "nothing was changed: the clip \"Riff\" on \"Synth\" holds notes, and only an audio clip fades in and out");
+    assert_eq!(
+        too_long,
+        "nothing was changed: the fades on the audio clip \"Chorus take\" on \"Vocals\" come to 8.5 seconds, longer than the clip's 8 seconds; a fade in and a fade out cannot overlap"
+    );
+}
+
+#[test]
+fn claude_fading_an_audio_clip_keeps_an_open_proposal_open() {
+    let mut takes = a_synth_and_two_takes();
+    let open = Some(open_proposal_id(&mut takes));
+
+    claude_fades(&mut takes, 9, FadeEnd::Out, 2.0).unwrap();
+
+    assert_eq!(proposal_open(&takes), open);
+}
+
+fn takes_with_a_chorus_whose_file_lasts(seconds: u64) -> Takes {
+    let mut takes = takes_and(|project, vocals| {
+        let short = project.add_clip(Clip::audio(4 * BAR, AudioSource::new("audio/short.wav", 0, seconds * SECOND, 44_100)).named("Short take"));
+        project.place_clip(vocals, short, BAR_17);
+    });
+    takes.session.edit(vec![Command::SetLength { bars: 24 }]).unwrap();
+    takes
+}
+
+fn short_take(takes: &Takes) -> ClipId {
+    let project = takes.session.project();
+    let vocals = project.tracks().iter().find(|track| track.id == takes.vocals).expect("the vocals are there");
+    project.clips_on(vocals).iter().find(|on| on.clip.name() == "Short take").map(|on| on.placement.clip).expect("the short take is placed")
+}
+
+#[test]
+fn fades_may_come_to_no_more_than_the_sound_lasts_when_the_file_ends_before_the_clip() {
+    let mut takes = takes_with_a_chorus_whose_file_lasts(7);
+    let short = short_take(&takes);
+
+    let refusal = refused_changing_nothing(&mut takes.session, faded(short, fades(4.0, 3.5)));
+    takes.session.edit(faded(short, fades(4.0, 3.0))).unwrap();
+
+    assert_eq!(
+        refusal,
+        "the fades on the audio clip \"Short take\" on \"Vocals\" come to 7.5 seconds, longer than the clip's 7 seconds; a fade in and a fade out cannot overlap"
+    );
+    assert_eq!(fades_of(takes.session.project(), short), fades(4.0, 3.0));
+}
+
+#[test]
+fn a_trim_fits_the_fades_to_what_is_left_of_the_file() {
+    let mut takes = takes_with_a_chorus_whose_file_lasts(7);
+    let short = short_take(&takes);
+    takes.session.edit(faded(short, fades(4.0, 3.0))).unwrap();
+
+    let after = edited_with_exact_undo(&mut takes, |_| vec![Command::ResizeClip { clip: short, start_tick: BAR_17 + BAR, end_tick: BAR_17 + 4 * BAR }]);
+
+    assert_eq!(fades_of(&after, short), fades(4.0, 1.0));
+}
+
+#[test]
+fn claude_is_told_a_clips_fades_where_it_is_told_about_the_clip() {
+    let mut takes = chorus_faded(1.5, 2.0);
+    takes.session.edit(faded(takes.verse, fades(0.0, 0.25))).unwrap();
+    let s = &takes.session;
+
+    let context = s.chat_context(&[], None);
+    let read = s.project().read_region(1, 12).unwrap();
+    let selected = s.clip_chat_context(takes.chorus, None);
+
+    let chorus = "audio clip \"Chorus take\" plays bars 9 to 12, fading in over 1.5 seconds and out over 2 seconds (you cannot hear or read audio)";
+    let verse = "audio clip \"Verse take\" plays bars 1 to 4, fading out over 0.25 seconds (you cannot hear or read audio)";
+    for text in [&context, &read] {
+        assert!(text.contains(chorus) && text.contains(verse), "{text}");
+    }
+    assert!(selected.contains("Selected: audio clip \"Chorus take\" on \"Vocals\", bars 9 to 12, fading in over 1.5 seconds and out over 2 seconds (you cannot"), "{selected}");
 }

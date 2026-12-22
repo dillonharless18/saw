@@ -5,14 +5,14 @@ use std::ops::Range;
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use crate::commands::{BarSpan, FILE_STAYS, gaps_to_fill, clip_at_bars_words, clip_words, clip_name_as_given, span_words, split_in_words};
+use crate::commands::{BarSpan, FILE_STAYS, seconds_words, gaps_to_fill, clip_at_bars_words, clip_words, clip_name_as_given, span_words, split_in_words};
 use crate::bars_and_beats::{AT_THE_BAR_LINE, BarsAndBeats, BeatRefused, STRAIGHT_AFTER_BAR, ticks_into_the_bar};
 use crate::buses::{MASTER_WORD, names_the_master};
 use crate::cut::Cut;
 use crate::effects_asked::{EffectsAsked, MoveRefused};
 use crate::words_put_on::{WordsError, WordsLeft};
 use crate::tool_input::PluginControlsAsked;
-use crate::{AudioOnto, Clip, ControlsChanged, ControlsNotSet, ControlsToSet, MissingAudio, PickedAudio, PluginControls, PluginPlace, PluginControlsRefused, PluginsOn, PluginNotPlayable, PluginRef, PluginsFound, PluginsNotRunning, PositionRefused, SoundSettingsRefusal, sound_settings_applied, sound_settings_asked, sound_settings_differing};
+use crate::{AudioOnto, Clip, Fades, ControlsChanged, ControlsNotSet, ControlsToSet, MissingAudio, PickedAudio, PluginControls, PluginPlace, PluginControlsRefused, PluginsOn, PluginNotPlayable, PluginRef, PluginsFound, PluginsNotRunning, PositionRefused, SoundSettingsRefusal, sound_settings_applied, sound_settings_asked, sound_settings_differing};
 use crate::record_input::RecordInput;
 use crate::grid::Grid;
 use crate::layout::{Arrangement, Layout, PaneWidths, TrackHeads};
@@ -28,7 +28,7 @@ use crate::bring_back::{BringBackError, BroughtBack, first_seen, listed, rebuilt
 use crate::outside_agent::AppChange;
 use crate::proposer::{Became, LastProposal, Proposer};
 use crate::set_aside::{KeptAnswers, KeptNow, SetAside, WhySetAside, kept_in_turn, kept_with_newest, to_save};
-use crate::notation::{AN_AUDIO_TRACK, SettingsInWords, bars, bars_long, beat_name, its_notes, join_with_and, kept_on_one_line_inside_the_context, no_track_named, quoted, quoted_name};
+use crate::notation::{AN_AUDIO_TRACK, capitalised, SettingsInWords, bars, bars_long, beat_name, its_notes, join_with_and, kept_on_one_line_inside_the_context, no_track_named, quoted, quoted_name};
 use crate::{
     AUDIO_WORD, Automated, CardedCurveEdit, Curve, CurveAsked, PointAsked, Changed, ClipId, ClipPlacement, CurveAskRefusal, CurveSetting, Cycling, CountInSwitch, Metronome, Picks, Command, CommandError, History, Key, MAX_BARS, MAX_COUNTER, NoNotesOnAudio, Note, NoteRef, NotesError, Pan, Project, RegionError, RepeatsHeard, SOUNDS, Sound,
     REST_VOLUME, TimeSignature, TimelineNote, Track, TrackId, TrackKind,
@@ -1479,6 +1479,37 @@ pub enum ClipChange<'a> {
     Unloop { track: &'a str, bar: u32 },
     Create { track: &'a str, start_bar: u32, end_bar: u32, name: &'a str },
     Import { track: Option<&'a str>, bar: u32, audio: Option<&'a PickedAudio> },
+    Fade { track: &'a str, bar: u32, end: FadeEnd, seconds: f64 },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum FadeEnd {
+    In,
+    Out,
+}
+
+impl FadeEnd {
+    fn word(self) -> &'static str {
+        match self {
+            FadeEnd::In => "in",
+            FadeEnd::Out => "out",
+        }
+    }
+
+    fn of(self, fades: Fades) -> u64 {
+        match self {
+            FadeEnd::In => fades.in_frames,
+            FadeEnd::Out => fades.out_frames,
+        }
+    }
+
+    fn set_in(self, fades: Fades, frames: u64) -> Fades {
+        match self {
+            FadeEnd::In => Fades { in_frames: frames, ..fades },
+            FadeEnd::Out => Fades { out_frames: frames, ..fades },
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1496,6 +1527,7 @@ pub enum ClipChangeError {
     NoRoomToLoop { clip: String, track: String, next: String },
     NoAudioPicked,
     ImportOntoAnInstrument { track: String },
+    AlreadyFades { clip: String, end: FadeEnd, over: Option<String> },
     Refused(CommandError),
 }
 
@@ -1550,12 +1582,18 @@ impl fmt::Display for ClipChangeError {
                 "{} is an instrument track, which holds notes alone; put audio on an audio track, or on a new one with track \"\"",
                 quoted_name(track)
             ),
+            ClipChangeError::AlreadyFades { clip, end, over: Some(over) } => write!(f, "{clip} already fades {} over {over}", end.word()),
+            ClipChangeError::AlreadyFades { clip, end, over: None } => write!(f, "{clip} has no fade {} to take off", end.word()),
             ClipChangeError::Refused(reason) => write!(f, "{reason}"),
         }
     }
 }
 
 impl std::error::Error for ClipChangeError {}
+
+fn frames_lasting(seconds: f64, rate: u32) -> u64 {
+    (seconds * f64::from(rate)).round() as u64
+}
 
 struct CardedStep {
     command: Command,
@@ -2877,7 +2915,29 @@ impl Session {
             ClipChange::Unloop { track, bar } => self.unlooping_clip(track, bar),
             ClipChange::Create { track, start_bar, end_bar, name } => self.creating_clip(track, start_bar..=end_bar, name),
             ClipChange::Import { track, bar, audio } => self.importing_audio(track, bar, audio.ok_or(ClipChangeError::NoAudioPicked)?),
+            ClipChange::Fade { track, bar, end, seconds } => self.fading_clip(track, bar, end, seconds),
         }
+    }
+
+    fn fading_clip(&self, track: &str, bar: u32, end: FadeEnd, seconds: f64) -> Result<CardedStep, ClipChangeError> {
+        let placement = self.clip_or_loop_asked(track, bar)?;
+        let clip = self.project.clip(placement.clip).expect("a placed clip is in the list");
+        let Some(source) = clip.audio_source() else {
+            return Err(ClipChangeError::Refused(CommandError::NotesHaveNoFades { clip: clip.name().to_string(), track: track.to_string() }));
+        };
+        let frames = frames_lasting(seconds, source.rate);
+        let fades = end.set_in(source.fades, frames);
+        let said = format!("{} on {} ({})", clip_words(clip), quoted_name(track), span_words(&self.project.bars_played_by(placement)));
+        let over = |frames: u64| (frames > 0).then(|| seconds_words(frames, source.rate));
+        let command = Command::FadeClip { clip: placement.clip, fades };
+        if self.project.changes_nothing(&command) {
+            return Err(ClipChangeError::AlreadyFades { clip: said, end, over: over(end.of(fades)) });
+        }
+        let line = match over(frames) {
+            Some(over) => format!("{} now fades {} over {over}", capitalised(&said), end.word()),
+            None => format!("{} no longer fades {}", capitalised(&said), end.word()),
+        };
+        Ok(CardedStep { lines: vec![line], command })
     }
 
     fn renaming_clip(&self, track: &str, bar: u32, name: &str) -> Result<CardedStep, ClipChangeError> {

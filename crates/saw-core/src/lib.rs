@@ -220,7 +220,7 @@ impl AudioSource {
     }
 
     pub fn fade_room(&self, clip_frames: u64) -> u64 {
-        clip_frames
+        clip_frames.min(self.frames_heard())
     }
 
     pub fn first_frame_heard(&self) -> u64 {
@@ -1268,7 +1268,7 @@ pub use repeats::RepeatsHeard;
 pub use scale::{Key, NoSuchKey, SCALES, Scale};
 pub use transform::{ClipEdge, Transform, TransformError, TransformTarget};
 pub use session::{
-    BarsCopied, BarsCopy, ClipChange, ClipChangeError, CopyError, CycleAsked, NotesCopy, HandStep, Hearing, KeyChange, MAX_NOTES_GAINED, MAX_VARIATIONS, MixChange, NO_PLUGINS_RUNNING, MixDone, MixError, NotesWrite, PickError, Picked, PickedRow, ProjectSettings, Proposal, SavePoint, Session, SettingsChange, SettingsError,
+    BarsCopied, BarsCopy, ClipChange, ClipChangeError, FadeEnd, CopyError, CycleAsked, NotesCopy, HandStep, Hearing, KeyChange, MAX_NOTES_GAINED, MAX_VARIATIONS, MixChange, NO_PLUGINS_RUNNING, MixDone, MixError, NotesWrite, PickError, Picked, PickedRow, ProjectSettings, Proposal, SavePoint, Session, SettingsChange, SettingsError,
     Part, Takes, TrackChange, TrackChangeError, TrackPlaying, Variation, WriteError,
 };
 pub use outside_agent::{AppChange, OutsideAgent};

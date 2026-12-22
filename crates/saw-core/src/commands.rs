@@ -428,7 +428,7 @@ fn with_fades_fitted(clips: Vec<MaybeClipAt>, frames_at: impl Fn(u64, u32) -> u6
     clips.into_iter().map(|(place, id, clip)| (place, id, clip.map(|clip| clip.with_fades_fitted(&frames_at)))).collect()
 }
 
-fn seconds_words(frames: u64, rate: u32) -> String {
+pub(crate) fn seconds_words(frames: u64, rate: u32) -> String {
     let seconds = frames as f64 / f64::from(rate.max(1));
     let shown = format!("{seconds:.2}");
     let shown = shown.trim_end_matches('0').trim_end_matches('.');
@@ -1688,8 +1688,9 @@ impl Project {
     }
 
     fn restore_clips(&mut self, tracks: Vec<TrackPlacements>, clips: Vec<MaybeClipAt>) -> Result<Applied, CommandError> {
-        let clips = with_fades_fitted(clips, |ticks, rate| self.frame_at_tick(ticks, rate));
-        self.restore_clips_as_they_were(tracks, clips)
+        let frames_at = |ticks, rate| self.frame_at_tick(ticks, rate);
+        let (tracks, clips) = audio_trims_in_frames(tracks, clips, frames_at);
+        self.restore_clips_as_they_were(tracks, with_fades_fitted(clips, frames_at))
     }
 
     fn restore_clips_as_they_were(&mut self, tracks: Vec<TrackPlacements>, clips: Vec<MaybeClipAt>) -> Result<Applied, CommandError> {
@@ -2012,6 +2013,14 @@ impl Project {
         let ticks_per_bar = self.time_signature.ticks_per_bar();
         let runs_out = self.tick_its_audio_runs_out(placement)?;
         Some(runs_out.div_ceil(ticks_per_bar).saturating_mul(ticks_per_bar))
+    }
+
+    pub fn tick_its_sound_stops(&self, on: &crate::ClipOnTimeline) -> Option<u64> {
+        let source = on.clip.audio_source()?;
+        let heard_until = if on.repeats_heard.is_empty() { on.heard.end } else { on.repeats_heard.end };
+        let times_through_before = heard_until.saturating_sub(1).saturating_sub(on.placement.start_tick) / on.clip.length_ticks.max(1);
+        let last_starts = on.placement.start_tick + times_through_before * on.clip.length_ticks;
+        Some(heard_until.min(last_starts.saturating_add(self.ticks_reaching_frame(source.frames_heard(), source.rate))))
     }
 
     pub(crate) fn tick_its_audio_runs_out(&self, placement: ClipPlacement) -> Option<u64> {

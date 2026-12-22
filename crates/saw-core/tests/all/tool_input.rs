@@ -106,7 +106,7 @@ fn every_field_an_operation_could_take(tool: &str, operation: &str) -> Value {
     match tool {
         "set_aside_proposals" if operation == "list" => json!({ "proposal": null }),
         "change_track" => json!({ "track": "Bass", "name": "Bass 2", "sound": SOUNDS[0].id(), "amount": 1, "setting": "volume", "points": [], "plugin": "au:aumu:Smpl:ACME", "sound_settings": "breath 0.3", "controls": "Cutoff 800" }),
-        "change_clip" => json!({ "track": "Bass", "bar": 2, "name": "Fill", "to_bar": 3, "start_bar": 2, "end_bar": 4, "to_track": "Lead" }),
+        "change_clip" => json!({ "track": "Bass", "bar": 2, "name": "Fill", "to_bar": 3, "start_bar": 2, "end_bar": 4, "to_track": "Lead", "seconds": 1.5 }),
         "transform_notes" => json!({ "target": "bars", "track": "Bass", "start_bar": 1, "end_bar": 2, "semitones": 1, "step": "1/8", "count": 1, "velocity": 10, "percent": 50, "summary": "Changed." }),
         "set_aside_proposals" => json!({ "proposal": 1 }),
         other => panic!("{other} has no operations to try"),

@@ -381,6 +381,30 @@ pub(crate) struct ClipView {
     pub(crate) kind: ClipKindView,
     pub(crate) waveform: Option<waveforms::WaveformView>,
     pub(crate) audio_reach_tick: Option<u64>,
+    pub(crate) fades: Option<FadesView>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct FadesView {
+    pub(crate) in_frames: u64,
+    pub(crate) out_frames: u64,
+    pub(crate) rate: u32,
+    pub(crate) room_frames: u64,
+    pub(crate) sound_end_tick: u64,
+}
+
+impl FadesView {
+    fn of(project: &Project, on: &ClipOnTimeline) -> Option<Self> {
+        let source = on.clip.audio_source()?;
+        Some(FadesView {
+            in_frames: source.fades.in_frames,
+            out_frames: source.fades.out_frames,
+            rate: source.rate,
+            room_frames: source.fade_room(project.frame_at_tick(on.clip.length_ticks, source.rate)),
+            sound_end_tick: project.tick_its_sound_stops(on)?,
+        })
+    }
 }
 
 #[derive(Serialize)]
@@ -414,6 +438,7 @@ impl ClipView {
             kind: ClipKindView::of(on.clip, missing),
             waveform: waveforms::WaveformView::of(project, &on, missing),
             audio_reach_tick: project.end_its_audio_reaches(on.placement),
+            fades: FadesView::of(project, &on),
         }
     }
 }
@@ -896,6 +921,11 @@ pub(crate) enum CommandDto {
         clip_id: u32,
         end_tick: u64,
     },
+    FadeClip {
+        clip_id: u32,
+        in_frames: u64,
+        out_frames: u64,
+    },
     CreateClip {
         track_id: u32,
         start_tick: u64,
@@ -1164,6 +1194,7 @@ impl TryFrom<CommandDto> for Command {
                 end_tick,
             },
             CommandDto::LoopClip { clip_id, end_tick } => Command::LoopClip { clip: ClipId(clip_id), end_tick },
+            CommandDto::FadeClip { clip_id, in_frames, out_frames } => Command::FadeClip { clip: ClipId(clip_id), fades: saw_core::Fades { in_frames, out_frames } },
             CommandDto::CreateClip { track_id, start_tick, end_tick, name } => Command::CreateClip {
                 track: TrackId(track_id),
                 start_tick,

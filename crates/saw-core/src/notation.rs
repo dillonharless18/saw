@@ -4,7 +4,7 @@ use std::ops::{Range, RangeInclusive};
 
 use crate::Lyric;
 use crate::claudes_curves::{curve_in_words, named_curve_in_words, send_curve_name};
-use crate::commands::span_words;
+use crate::commands::{seconds_words, span_words};
 use crate::repeats::reaches_into;
 
 use crate::{Bus, Clip, Send, ClipId, Curve, CurveSetting, Cycling, Key, MASTER_AT_REST, MissingAudio, Metronome, CountInSwitch, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Pan, PaneWidths, PluginRef, Position, SONG_MAP_HEIGHT_AS_BUILT, Project, RepeatsHeard, Sound, Strip, TimeSignature, TimelineNote, ToolbarItem, Track, TrackId, TrackKind, sound_settings_differing};
@@ -155,6 +155,7 @@ struct HeardClip<'a> {
     heard: Range<u64>,
     repeats: Range<u64>,
     sound: ClipSound,
+    fades: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -202,7 +203,18 @@ fn clip_in_words(clip: &HeardClip, ticks_per_bar: u64) -> String {
 }
 
 fn audio_bars(clip: &HeardClip, ticks_per_bar: u64) -> String {
-    covered_bars(&clip.heard, ticks_per_bar) + &audio_repeated_in(&clip.repeats, ticks_per_bar)
+    covered_bars(&clip.heard, ticks_per_bar) + &audio_repeated_in(&clip.repeats, ticks_per_bar) + &clip.fades
+}
+
+fn fades_said(clip: &Clip) -> String {
+    let Some(source) = clip.audio_source() else { return String::new() };
+    let over = |frames: u64| format!("over {}", seconds_words(frames, source.rate));
+    match (source.fades.in_frames, source.fades.out_frames) {
+        (0, 0) => String::new(),
+        (fade_in, 0) => format!(", fading in {}", over(fade_in)),
+        (0, fade_out) => format!(", fading out {}", over(fade_out)),
+        (fade_in, fade_out) => format!(", fading in {} and out {}", over(fade_in), over(fade_out)),
+    }
 }
 
 fn audio_repeated_in(repeats: &Range<u64>, ticks_per_bar: u64) -> String {
@@ -668,7 +680,7 @@ impl Project {
         let ticks_per_bar = self.time_signature.ticks_per_bar();
         let covered = covered_bars(&on.placement.ticks_played(on.clip.length_ticks), ticks_per_bar);
         let said = format!("clip {} on {}, {covered}", quoted_name(on.clip.name()), quoted_name(&track.name));
-        let with_repeats = || said.clone() + &audio_repeated_in(&on.repeats_heard, ticks_per_bar);
+        let with_repeats = || said.clone() + &audio_repeated_in(&on.repeats_heard, ticks_per_bar) + &fades_said(on.clip);
         Some(match sound_of(on.clip, missing) {
             ClipSound::Audio => said_of_audio(with_repeats()),
             ClipSound::AudioMissing => said_of_missing_audio(with_repeats()),
@@ -828,6 +840,7 @@ impl Project {
                 repeats: on.placement.repeats_heard(on.clip.length_ticks, self.length_ticks()),
                 heard: on.heard,
                 sound: sound_of(on.clip, missing),
+                fades: fades_said(on.clip),
             })
             .filter(|clip| clip.reaches_into(&touching))
             .collect();
@@ -1177,7 +1190,7 @@ mod tests {
     }
 
     fn named_clips(named: &[(&'static str, std::ops::Range<u64>)]) -> String {
-        let clips: Vec<HeardClip> = named.iter().map(|(name, heard)| HeardClip { name, heard: heard.clone(), repeats: 0..0, sound: ClipSound::Notes }).collect();
+        let clips: Vec<HeardClip> = named.iter().map(|(name, heard)| HeardClip { name, heard: heard.clone(), repeats: 0..0, sound: ClipSound::Notes, fades: String::new() }).collect();
         clips_in_words(&clips, BAR, EIGHT_BARS)
     }
 

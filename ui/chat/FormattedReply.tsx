@@ -106,7 +106,7 @@ function BlockOf({ block }: { block: Block }) {
       </pre>
     );
   if ("table" in block) return <TableOf table={block.table} />;
-  return <TableAsLines table={block.lines} />;
+  return <TableAsLines table={block.wideTable} />;
 }
 
 export function FormattedReply({ text, arriving = false, quotable = false }: { text: string; arriving?: boolean; quotable?: boolean }) {

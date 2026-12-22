@@ -55,7 +55,7 @@ const FINISHED_SHAPE = {
 };
 
 describe("Claude's replies show their formatting", () => {
-  it("draws the screenshot's reply with a bold line, a numbered list with bold openings and a bulleted list, and no asterisks", async () => {
+  it("draws a song review with a bold line, a numbered list with bold openings and a bulleted list, and no asterisks", async () => {
     const { user } = await renderApp([says(SONG_REVIEW)]);
     await ask(user, ASKED);
 
@@ -125,10 +125,11 @@ describe("Claude's replies show their formatting", () => {
     expect(reply.closest("[aria-live='polite']")).not.toBeNull();
   });
 
-  it("tells Claude bold and short lists are drawn, and still asks for short replies", () => {
+  it("tells Claude bold and lists are drawn, and still asks for short replies", () => {
     const lastLine = SYSTEM_PROMPT.split("\n").at(-1)!;
-    expect(lastLine).toContain("draws bold and short lists");
+    expect(lastLine).toContain("draws bold and lists");
     expect(lastLine).toContain("keep them short");
     expect(lastLine).not.toContain("markdown");
+    expect(lastLine.length).toBeLessThanOrEqual("Your replies appear as plain text in a narrow side panel, so keep them short and do not use markdown formatting.".length);
   });
 });

@@ -16,7 +16,7 @@ export interface Table {
   rows: Inline[][][];
 }
 
-export type Block = { paragraph: Inline[] } | { heading: Inline[] } | { list: List } | { code: string } | { table: Table } | { lines: Table };
+export type Block = { paragraph: Inline[] } | { heading: Inline[] } | { list: List } | { code: string } | { table: Table } | { wideTable: Table };
 
 const WIDEST_TABLE = 3;
 const NESTED_INDENT = 2;
@@ -57,17 +57,15 @@ interface Reading {
   written: string;
 }
 
-const flushed = (reading: Reading) => {
+const flush = (reading: Reading) => {
   if (reading.written !== "") reading.parts.push({ text: reading.written });
   reading.written = "";
 };
 
-const pushed = (reading: Reading, part: Inline) => {
-  flushed(reading);
+const push = (reading: Reading, part: Inline) => {
+  flush(reading);
   reading.parts.push(part);
 };
-
-const runsToTheEnd = (text: string, from: number, arriving: boolean) => arriving && !text.slice(from).includes("\n");
 
 function inlineOf(text: string, arriving: boolean): Inline[] {
   const reading: Reading = { parts: [], written: "" };
@@ -84,11 +82,8 @@ function inlineOf(text: string, arriving: boolean): Inline[] {
       const fence = character.repeat(size);
       const close = text.indexOf(fence, at + size);
       if (close >= 0 && runAt(text, close) === size) {
-        pushed(reading, { code: text.slice(at + size, close) });
+        push(reading, { code: text.slice(at + size, close) });
         at = close + size;
-      } else if (runsToTheEnd(text, at, arriving)) {
-        pushed(reading, { code: text.slice(at + size) });
-        at = text.length;
       } else {
         reading.written += fence;
         at += size;
@@ -107,10 +102,10 @@ function inlineOf(text: string, arriving: boolean): Inline[] {
       const size = run >= 2 ? 2 : 1;
       if (opensAt(text, at, size)) {
         const close = closerOf(text, at + size + 1, character, size);
-        const end = close >= 0 ? close : runsToTheEnd(text, at, arriving) ? text.length : -1;
-        if (end >= 0) {
-          const inner = inlineOf(text.slice(at + size, end), arriving && close < 0);
-          pushed(reading, size === 2 ? { bold: inner } : { italic: inner });
+        const toTheEnd = close < 0 && arriving && size === 2;
+        if (close >= 0 || toTheEnd) {
+          const inner = inlineOf(text.slice(at + size, toTheEnd ? text.length : close), toTheEnd);
+          push(reading, size === 2 ? { bold: inner } : { italic: inner });
           at = close >= 0 ? close + size : text.length;
           continue;
         }
@@ -122,15 +117,15 @@ function inlineOf(text: string, arriving: boolean): Inline[] {
     reading.written += character;
     at += 1;
   }
-  flushed(reading);
+  flush(reading);
   return reading.parts;
 }
 
 const BLANK = /^\s*$/;
 const FENCE = /^\s*```/;
 const CLOSING_FENCE = /^\s*```\s*$/;
-const HEADING = /^\s{0,3}#{1,6}\s+(.*)$/;
-const ITEM = /^(\s*)([-*]|\d{1,3}\.)\s+(.*)$/;
+const HEADING = /^\s{0,3}#{1,6}\s+(.*?)(\s+#+)?\s*$/;
+const ITEM = /^(\s*)([-*]|\d{1,3}\.)\s+(?![-*\s]*$)(.*)$/;
 const SEPARATOR_CELL = /^\s*:?-+:?\s*$/;
 
 const indentOf = (spaces: string) => spaces.replaceAll("\t", "    ").length;
@@ -154,7 +149,7 @@ function cellsOf(line: string): string[] {
 }
 
 const isSeparator = (line: string, columns: number) => {
-  if (!isPipeLine(line) && !line.includes("|")) return false;
+  if (!line.includes("|")) return false;
   const cells = cellsOf(line);
   return cells.length === columns && cells.every((cell) => SEPARATOR_CELL.test(cell));
 };
@@ -174,6 +169,7 @@ function tableHeaderAt(lines: Lines): "table" | "held" | "no" {
   if (!isPipeLine(header)) return "no";
   const next = lines.all[lines.at + 1];
   const columns = cellsOf(header).length;
+  if (columns === 0) return "no";
   if (next !== undefined && isSeparator(next, columns)) return "table";
   if (!lines.arriving) return "no";
   const rest = lines.all.slice(lines.at + 1);
@@ -181,8 +177,11 @@ function tableHeaderAt(lines: Lines): "table" | "held" | "no" {
   return undecided ? "held" : "no";
 }
 
-const rowOf = (line: string, columns: number, arriving: boolean): Inline[][] =>
-  Array.from({ length: columns }, (_, column) => inlineOf(cellsOf(line)[column] ?? "", arriving));
+function rowOf(line: string, columns: number, arriving: boolean): Inline[][] {
+  const written = cellsOf(line);
+  const cells = written.length > columns ? [...written.slice(0, columns - 1), written.slice(columns - 1).join(" | ")] : written;
+  return Array.from({ length: columns }, (_, column) => inlineOf(cells[column] ?? "", arriving));
+}
 
 function tableAt(lines: Lines): Block {
   const columns = cellsOf(lines.all[lines.at]!).length;
@@ -193,7 +192,7 @@ function tableAt(lines: Lines): Block {
     rows.push(rowOf(lines.all[lines.at]!, columns, lines.arriving && isLast(lines, lines.at)));
     lines.at += 1;
   }
-  return columns <= WIDEST_TABLE ? { table: { header, rows } } : { lines: { header, rows } };
+  return columns <= WIDEST_TABLE ? { table: { header, rows } } : { wideTable: { header, rows } };
 }
 
 function codeAt(lines: Lines): Block {
@@ -225,7 +224,9 @@ interface WrittenItem {
   children: { ordered: boolean; items: WrittenItem[] }[];
 }
 
-const itemOf = (marker: string, words: string): WrittenItem => ({ number: marker.endsWith(".") ? Number(marker.slice(0, -1)) : null, written: [words], children: [] });
+const numberOf = (marker: string) => (marker.endsWith(".") ? Number(marker.slice(0, -1)) : null);
+
+const itemOf = (marker: string, words: string): WrittenItem => ({ number: numberOf(marker), written: [words], children: [] });
 
 const ordered = (item: WrittenItem) => item.number !== null;
 
@@ -250,6 +251,14 @@ function goesOnAfterBlank(following: string | undefined, isOrdered: boolean): bo
   return item !== null && ordered(itemOf(item[2]!, "")) === isOrdered;
 }
 
+function finishedItem(item: WrittenItem, stillArriving: WrittenItem | null): ListItem {
+  return {
+    number: item.number,
+    words: inlineOf(item.written.join("\n"), item === stillArriving),
+    children: item.children.map((child) => ({ ordered: child.ordered, items: child.items.map((inner) => finishedItem(inner, stillArriving)) })),
+  };
+}
+
 function listAt(lines: Lines): Block {
   const [, , marker, words] = ITEM.exec(lines.all[lines.at]!)!;
   const top: WrittenItem[] = [itemOf(marker!, words!)];
@@ -272,13 +281,8 @@ function listAt(lines: Lines): Block {
     else lastOf(top).written.push(line.trim());
     lines.at += 1;
   }
-  const lastItem = lastOf(top);
-  const finished = (item: WrittenItem): ListItem => ({
-    number: item.number,
-    words: inlineOf(item.written.join("\n"), lines.arriving && lines.at === lines.all.length && item === lastItem),
-    children: item.children.map((child) => ({ ordered: child.ordered, items: child.items.map(finished) })),
-  });
-  return { list: { ordered: isOrdered, items: top.map(finished) } };
+  const stillArriving = lines.arriving && lines.at === lines.all.length ? lastOf(top) : null;
+  return { list: { ordered: isOrdered, items: top.map((item) => finishedItem(item, stillArriving)) } };
 }
 
 function blockAt(lines: Lines): Block | "held" | null {
@@ -322,23 +326,3 @@ export function formatted(text: string, arriving = false): Block[] {
   }
   return withoutUnfinishedFenceLine(blocks, arriving, shown);
 }
-
-const inlineText = (parts: readonly Inline[]): string =>
-  parts.map((part) => ("text" in part ? part.text : "code" in part ? part.code : inlineText("bold" in part ? part.bold : part.italic))).join("");
-
-const listText = (list: List): string =>
-  list.items.map((item) => `${item.number === null ? "•" : `${item.number}.`} ${inlineText(item.words)}${item.children.map((child) => `\n${listText(child)}`).join("")}`).join("\n");
-
-const rowText = (row: readonly Inline[][]) => row.map(inlineText).join(" · ");
-
-const tableText = ({ header, rows }: Table) => [header, ...rows].map(rowText).join("\n");
-
-const blockText = (block: Block): string => {
-  if ("paragraph" in block) return inlineText(block.paragraph);
-  if ("heading" in block) return inlineText(block.heading);
-  if ("list" in block) return listText(block.list);
-  if ("code" in block) return block.code;
-  return tableText("table" in block ? block.table : block.lines);
-};
-
-export const plainText = (blocks: readonly Block[]) => blocks.map(blockText).join("\n");

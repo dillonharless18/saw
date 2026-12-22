@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import { SONG_REVIEW } from "../testing/songReview";
-import { type Block, formatted, plainText } from "./replyFormat";
-
+import { plainText } from "../testing/replyText";
+import { type Block, formatted } from "./replyFormat";
 
 const words = (text: string) => [{ text }];
 const letters = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, "");
 
 describe("reading the formatting in Claude's replies", () => {
-  it("reads the reply in the user's screenshot as a bold line, a bulleted list and a numbered list with bold openings", () => {
+  it("reads a song review as a bold line, a bulleted list and a numbered list with bold openings", () => {
     expect(formatted(SONG_REVIEW)).toEqual<Block[]>([
       { paragraph: words("It sits in the reggaeton range.") },
       {
@@ -34,7 +34,7 @@ describe("reading the formatting in Claude's replies", () => {
     ]);
   });
 
-  it("shows no asterisks from the screenshot's reply", () => {
+  it("shows no asterisks from a song review", () => {
     expect(plainText(formatted(SONG_REVIEW))).not.toContain("*");
   });
 
@@ -45,8 +45,22 @@ describe("reading the formatting in Claude's replies", () => {
     },
   );
 
-  it("draws a heading as a bold line of its words", () => {
+  it("draws a heading as a bold line of its words, without closing hashes", () => {
     expect(formatted("## The chorus")).toEqual([{ heading: words("The chorus") }]);
+    expect(formatted("## The chorus ##")).toEqual([{ heading: words("The chorus") }]);
+  });
+
+  it("reads a line starting with a number and a dot as a numbered item that shows the same number", () => {
+    expect(formatted("1. Then it resolves.")).toEqual([{ list: { ordered: true, items: [{ number: 1, words: words("Then it resolves."), children: [] }] } }]);
+  });
+
+  it.each(["* * *", "- - -"])("leaves the rule %j as it is", (text) => {
+    expect(formatted(text)).toEqual([{ paragraph: words(text) }]);
+  });
+
+  it("keeps a row's extra cells in its last cell, and reads a header of no cells as text", () => {
+    expect(formatted("| a | b |\n|---|---|\n| 1 | 2 | 3 |")).toEqual([{ table: { header: [words("a"), words("b")], rows: [[words("1"), words("2 | 3")]] } }]);
+    expect(plainText(formatted("|\n|\n| a | b |"))).toContain("a");
   });
 
   it("reads italics and code, and leaves an unclosed mark as it is", () => {
@@ -122,7 +136,7 @@ describe("reading the formatting in Claude's replies", () => {
 
   it("draws a table too wide for the panel as lines", () => {
     expect(formatted("| A | B | C | D |\n|---|---|---|---|\n| 1 | 2 | 3 | 4 |")).toEqual([
-      { lines: { header: [words("A"), words("B"), words("C"), words("D")], rows: [[words("1"), words("2"), words("3"), words("4")]] } },
+      { wideTable: { header: [words("A"), words("B"), words("C"), words("D")], rows: [[words("1"), words("2"), words("3"), words("4")]] } },
     ]);
   });
 
@@ -140,6 +154,8 @@ describe("reading a reply while it arrives", () => {
     SONG_REVIEW,
     "Use *a little* swing, `5 * 3` ticks, and **no more**.\n\n## Next\n| Bar | Chord |\n|---|---|\n| 1 | Am |\n\n```\ncode **here**\n```\n1. One\n   - inner\n2. [Two](https://example.com)",
     "C#, bar_3, ii–V–I, #1. Then 1. at the start. 5 * 3 \\* 2",
+    "Try *3 against 2.\nNext _bar_3 is here and don`t go\n**bold\nacross**",
+    "| a | b |\n|---|---|\n| 1 | 2 | 3 |\n\n* * *\nEnd.",
   ];
 
   it.each(replies)("never throws or takes back a shown letter, fed a character at a time: %#", (reply) => {
@@ -158,6 +174,18 @@ describe("reading a reply while it arrives", () => {
 
   it("shows a half-written bold as bold, not as asterisks", () => {
     expect(formatted("**What I'd ch", true)).toEqual([{ paragraph: [{ bold: words("What I'd ch") }] }]);
+  });
+
+  it("leaves a shown line as it was when the next line starts without closing its mark", () => {
+    const shownFirst = formatted("Try *3 against 2.", true);
+    expect(formatted("Try *3 against 2.\nNext", true)).toEqual([{ paragraph: words("Try *3 against 2.\nNext") }]);
+    expect(shownFirst).toEqual([{ paragraph: words("Try *3 against 2.") }]);
+    expect(formatted("don`t go", true)).toEqual([{ paragraph: words("don`t go") }]);
+  });
+
+  it("keeps a half-written bold running across a paragraph's lines", () => {
+    expect(formatted("**bold\nacr", true)).toEqual([{ paragraph: [{ bold: words("bold\nacr") }] }]);
+    expect(formatted("**bold\nacross**", true)).toEqual([{ paragraph: [{ bold: words("bold\nacross") }] }]);
   });
 
   it("holds back a mark until the next character says what it is", () => {

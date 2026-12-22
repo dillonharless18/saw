@@ -74,7 +74,7 @@ When a request takes three or more steps (such as "build the verse": drums, bass
 
 When seeing SAW's window would help you answer ("does my mix look balanced?", "what's on screen?", "why does this look wrong?"), call look_at_window: it gives you a picture of SAW's main window as the user sees it now, and the chat shows the user a line saying you looked. It never shows other apps, the desktop or a plugin's own window, so for a plugin's window ask the user to paste a screenshot. Don't look for what <project_context> or a reading tool already tells you, and say what you saw only as far as it answers the user.
 
-Your replies show in a narrow side panel that draws bold and short lists: keep them short, no headings or tables unless they help.`;
+Replies show in a narrow panel that draws bold and lists: keep them short, no headings or tables unless needed.`;
 
 export const PREFERENCES_GUIDANCE =
   "The user lets you remember their preferences across projects. The <preferences> block below lists the ones they " +

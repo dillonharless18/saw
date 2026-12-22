@@ -28,7 +28,7 @@ Each part's lines, in the order the card reads, with the sources behind each.
 
 ### Harmony
 
-- **The piano repeats a syncopated montuno of two to four bars that fits the clave, often in octaves over the chord's root, third and fifth, on a loop such as I–IV–V–IV; the electric piano is the nearest sound here.** OAK-salsa: a montuno is a repeating syncopated piano pattern, a key feature of salsa. PG-afrocuban: a montuno is usually two to four measures, written to fit the clave in either direction. KB-montuno: a montuno over I–IV–V–IV with octaves on root, third and fifth (it also gives seventh-chord montunos; left out for length). BP-groove's piano part repeats a two-bar syncopated rhythm. SAW has an Electric piano and no acoustic piano.
+- **In salsa, the piano repeats a syncopated montuno of two to four bars that fits the clave, often in octaves over the chord's root, third and fifth, on a loop such as I–IV–V–IV; the electric piano is the nearest sound here.** OAK-salsa: a montuno is a repeating syncopated piano pattern, a key feature of salsa. PG-afrocuban: a montuno is usually two to four measures, written to fit the clave in either direction. KB-montuno: a montuno over I–IV–V–IV with octaves on root, third and fifth (it also gives seventh-chord montunos; left out for length). BP-groove's piano part repeats a two-bar syncopated rhythm. SAW has an Electric piano and no acoustic piano.
 
 - **Besides the card, the voice-leading rules** (the Harmony part in `ui/model/lenses.ts`): the loose rule set with parallel and hidden fifths and octaves set aside, as for Rock and Hip-hop. The montuno above doubles its line in octaves, parallel by design.
 
@@ -46,15 +46,15 @@ Each part's lines, in the order the card reads, with the sources behind each.
 
 ### Bass
 
-- **The bass anticipates: it lands on the and of 2 and on 4, held across beat 3 and into the next bar, mostly on roots and fifths.** PG-afrocuban: an anticipated bass with its accent on 4 is the basis of most Afro-Cuban bass lines. BP-groove's bass line: notes on 1, the and of 2 (tied over 3) and 4 (tied over the barline), then the and of 1, 3 and 4 in the next bar. OAK-salsa calls salsa's bass a tresillo pattern, which is the same 1, and of 2, 4 in 8ths. BMM-tumbao: a salsa tumbao on root and fifth, common in tropical music (its rhythm is in notation that could not be read).
+- **In salsa, the bass anticipates: it lands on the and of 2 and on 4, held across beat 3 and into the next bar, mostly on roots and fifths.** PG-afrocuban: an anticipated bass with its accent on 4 is the basis of most Afro-Cuban bass lines. BP-groove's bass line: notes on 1, the and of 2 (tied over 3) and 4 (tied over the barline), then the and of 1, 3 and 4 in the next bar. OAK-salsa calls salsa's bass a tresillo pattern, which is the same 1, and of 2, 4 in 8ths. BMM-tumbao: a salsa tumbao on root and fifth, common in tropical music (its rhythm is in notation that could not be read).
 
 ### Form & arrangement
 
-- **Brass and saxes fill out the band.** OAK-salsa: salsa often uses a big-band line-up of saxophones, brass and a rhythm section. SAW has Brass, Alto, Tenor and Baritone sax sounds.
+- **In salsa, brass and saxes fill out the band.** OAK-salsa: salsa often uses a big-band line-up of saxophones, brass and a rhythm section. SAW has Brass, Alto, Tenor and Baritone sax sounds.
 
 ### Sound & mix
 
-- **The clave is often only implied by the other parts; the drum kit here has no clave, cowbell or timbales, so salsa's clave, cascara and bell parts can't be played as written: say so.** BP-clave: the clave is often the basis of the other parts' rhythms without being played itself. BP-groove: the cascara was first played on the shell or rim of the timbales, usually in soft sections, and bell patterns on a cowbell or agogo. CM-clave: cascara on a drum's shell, often in verses and quieter sections. SAW's kit is kick, snare, clap, three toms and closed and open hats (`crates/saw-core/src/sound.rs`), with no other drum sounds yet.
+- **In salsa, the clave is often only implied by the other parts; the drum kit here has no clave, cowbell or timbales, so salsa's clave, cascara and bell parts can't be played as written: say so.** BP-clave: the clave is often the basis of the other parts' rhythms without being played itself. BP-groove: the cascara was first played on the shell or rim of the timbales, usually in soft sections, and bell patterns on a cowbell or agogo. CM-clave: cascara on a drum's shell, often in verses and quieter sections. SAW's kit is kick, snare, clap, three toms and closed and open hats (`crates/saw-core/src/sound.rs`), with no other drum sounds yet.
 
 ## Left out
 

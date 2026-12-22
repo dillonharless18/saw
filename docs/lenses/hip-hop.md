@@ -18,7 +18,7 @@ Each part's lines, in the order the card reads, with the sources behind each.
 
 ### Harmony
 
-- **Its records loop a sample over the drums with a simple, round bass: write such a loop as notes.** AT-boombap: a sampled loop, and a simple sine bassline (or the sample doubled). FM-six step 1: breaks and hits sampled from records. SAW has no sampler to chop with, so the card asks for the loop as notes. *Our instruction.*
+- **Boom bap records loop a sample over the drums with a simple, round bass: write such a loop as notes.** AT-boombap: a sampled loop, and a simple sine bassline (or the sample doubled). FM-six step 1: breaks and hits sampled from records. SAW has no sampler to chop with, so the card asks for the loop as notes. *Our instruction.*
 
 - **Besides the card, the voice-leading rules** (the Harmony part in `ui/model/lenses.ts`: the lens decides which rules apply): the loose rule set with parallel and hidden fifths and octaves set aside, as for Rock and Electronic, because the Bass part's bassline an octave above the 808 moves in parallel octaves by design. Every later lens sets its own on its Harmony part.
 
@@ -37,13 +37,13 @@ Each part's lines, in the order the card reads, with the sources behind each.
 
 ### Bass
 
-- **The 808 is kick and bass in one, a long low note on the root (the sub bass sound suits it), or a deep boom with a bassline an octave above; the sub is often kept centred and dry.** CM-trap: the kick and bass are one low part, the 808, both hit and sub tail, on the track's root. AT-808 (trap): a long-tailed boom carries the weight and a separate bassline is written an octave higher. **Two approaches; the card offers both.** "Centred and dry": AT-808, in its footwork section, says it usually avoids widening subs or giving them reverb (and then does so there): a habit, hence "often". SAW's sub bass sound plays one note at a time, a deep boom that dies away (`crates/saw-core/src/sound.rs`).
+- **In trap, the 808 is kick and bass in one, a long low note on the root (the sub bass sound suits it), or a deep boom with a bassline an octave above; the sub is often kept centred and dry.** CM-trap: the kick and bass are one low part, the 808, both hit and sub tail, on the track's root. AT-808 (trap): a long-tailed boom carries the weight and a separate bassline is written an octave higher. **Two approaches; the card offers both.** "Centred and dry": AT-808, in its footwork section, says it usually avoids widening subs or giving them reverb (and then does so there): a habit, hence "often". SAW's sub bass sound plays one note at a time, a deep boom that dies away (`crates/saw-core/src/sound.rs`).
 - **On a track that plays one note at a time, two overlapping notes glide; a glide into a phrase's last note builds tension.** AT-808: glide turned on for the last two notes, for tension before the turnaround. CM-trap: mono mode, glide up, overlapping notes, all through a lead line. **The sources differ** in how much to glide; the card gives AT-808's use as one option, not a rule. SAW: a track whose sound plays one note at a time glides into an overlapping note, and `change_track` sets its glide time (system prompt).
 
 ### Form & arrangement
 
-- **Dropping the drums at a section's start and bringing them in on beat 3 makes an edit.** CM-trap (it also pitches a few 808 hits at a phrase's end; left out for length).
-- **The genre is sparse: few parts, with a dark synth line or a dramatic brass part on top.** CM-trap calls trap one of the sparser genres and names its cinematic horns and bleak synths; the card puts this in its own words. SAW has a brass sound.
+- **In trap, dropping the drums at a section's start and bringing them in on beat 3 makes an edit.** CM-trap (it also pitches a few 808 hits at a phrase's end; left out for length).
+- **Trap is sparse: few parts, with a dark synth line or a dramatic brass part on top.** CM-trap calls trap one of the sparser genres and names its cinematic horns and bleak synths; the card puts this in its own words. SAW has a brass sound.
 
 ## Left out
 

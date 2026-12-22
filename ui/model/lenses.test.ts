@@ -68,11 +68,37 @@ describe("lenses", () => {
       expect(lens.leansOn).toEqual([...new Set(lens.parts.flatMap((part) => part.leansOn))]);
     });
 
-    it.each(Object.entries(earlierCards).map(([id, card]) => ({ id, card })))("$id keeps every sentence of its earlier single card in exactly one part, and adds none", ({ id, card }) => {
+    const NAMED_THEIR_STYLE: Readonly<Record<string, readonly (readonly [string, string])[]>> = {
+      "hip-hop": [
+        ["Its records loop a sample", "Boom bap records loop a sample"],
+        ["The 808 is kick and bass", "In trap, the 808 is kick and bass"],
+        ["Dropping the drums at a section's start", "In trap, dropping the drums at a section's start"],
+        ["The genre is sparse:", "Trap is sparse:"],
+      ],
+      latin: [
+        ["The piano repeats a syncopated montuno", "In salsa, the piano repeats a syncopated montuno"],
+        ["The bass anticipates:", "In salsa, the bass anticipates:"],
+        ["Brass and saxes fill out the band.", "In salsa, brass and saxes fill out the band."],
+        ["The clave is often only implied", "In salsa, the clave is often only implied"],
+      ],
+    };
+
+    const namingTheirStyle = (id: string, sentence: string): string =>
+      (NAMED_THEIR_STYLE[id] ?? []).reduce((named, [was, now]) => (named.startsWith(was) ? now + named.slice(was.length) : named), sentence);
+
+    it.each(Object.entries(earlierCards).map(([id, card]) => ({ id, card })))("$id keeps every sentence of its earlier single card in exactly one part, naming its style where part order lost it, and adds none", ({ id, card }) => {
       const lens = lensOf(id)!;
+      const kept = sentencesOf(card).map((sentence) => namingTheirStyle(id, sentence));
       const homes = (sentence: string) => lens.parts.filter((part) => sentencesOf(part.text).includes(sentence)).length;
-      for (const sentence of sentencesOf(card)) expect(homes(sentence), sentence).toBe(1);
-      expect(sentencesOf(lens.card).sort()).toEqual(sentencesOf(card).sort());
+      for (const sentence of kept) expect(homes(sentence), sentence).toBe(1);
+      expect(sentencesOf(lens.card).sort()).toEqual([...kept].sort());
+    });
+
+    it("names a style only where the earlier card's order had given it", () => {
+      for (const [id, changes] of Object.entries(NAMED_THEIR_STYLE)) {
+        const earlier = sentencesOf(earlierCards[id as keyof typeof earlierCards]);
+        for (const [was] of changes) expect(earlier.filter((sentence) => sentence.startsWith(was)), `${id}: ${was}`).toHaveLength(1);
+      }
     });
 
     it("every built-in lens has a Harmony part, which carries its voice-leading rules and whether it offers schemata", () => {

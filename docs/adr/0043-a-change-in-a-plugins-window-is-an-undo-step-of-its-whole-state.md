@@ -43,6 +43,26 @@ let go.
   whose window is in a drag. What SAW does ask a helper about a window is
   bounded: opening it waits up to 2 s, settling up to 500 ms, and a helper
   still busy is skipped until it has caught up with its replies.
+- **Only a plugin whose window has been opened makes an edit** (bugs 358,
+  2026-12-21: Synthesizer V emptied itself after loading and was saved
+  over the user's sung part). The helper notes whether the window has
+  been opened since the plugin was started or last given its contents.
+  Until it has, a change of state closes no edit: the helper only takes
+  it as the last known, so the song, the save and the safety copy keep
+  what they had. Opening the window first closes such an untold step, so
+  looking at a plugin that reset itself takes nothing. Instruments and
+  effects share the rule. A plugin that changes its sound from the
+  track's own notes or program changes is covered by it too: the song
+  replays those, so its contents need not carry them. While the window
+  is open, SAW cannot tell a plugin's own reset from the user's choice
+  of a new preset, so that stays an edit with its undo step.
+- **A plugin given contents is checked to hold them** 2 s after they are
+  given, by length only, since SAW never reads inside them and a plugin
+  may write the same contents differently. If it does not, the helper
+  gives them again once and checks after the same wait; still not, it
+  says `contents-not-held` once, and SAW tells the user, naming the
+  plugin and the track, with a Restart. Restarting gives the contents
+  again. Opening the window ends the check.
 - **Saving, quitting and leaving settle first.** `settle` closes any open
   step at once and compares the state, so a change made a moment before
   is saved and counted by the unsaved prompt.
@@ -72,7 +92,11 @@ let go.
 
 - A plugin that changes without telling (spike 09: a window calling
   `AudioUnitSetParameter` without notifying) makes no step until a save,
-  quit or leave settles it; then its change is one step.
+  quit or leave settles it; then its change is one step, if its window
+  has been opened.
+- A change a plugin makes to itself before its window is ever opened is
+  lost when the song is closed; it is given the saved contents again
+  next time.
 - Reading a whole state can be large for a sampler; it happens once per
   closed step, off the audio thread and beside the render, so however slow
   it is, the track plays on.

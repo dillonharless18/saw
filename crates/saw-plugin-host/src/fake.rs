@@ -38,6 +38,11 @@ const KEEPS_TIME: &str = "keeps-time";
 const SLOW: &str = "slow";
 const SLOW_THROUGH: &str = "slow-through";
 const TOLD_TIME: &str = "told-time";
+const FORGETFUL: &str = "forgetful";
+const FORGETFUL_TOLD: &str = "forgetful-told";
+const NEVER_HOLDS: &str = "never-holds";
+const SLOW_TO_TAKE: &str = "slow-to-take";
+pub const FORGOTTEN: &[u8] = b"a new project";
 pub const SLOW_RENDER_SHARE_OF_A_RUN: f64 = 0.4;
 const LEVEL_CONTROL: u32 = 0;
 const UNNAMED_CONTROL: u32 = 1;
@@ -91,6 +96,10 @@ fn load(name: &str, setup: Setup) -> Result<Box<dyn Plugin>, Refused> {
         SLOW => Ok(Box::new(Slow { tone: Tone::new(setup), sample_rate: setup.sample_rate })),
         SLOW_THROUGH => Ok(Box::new(SlowThrough { sample_rate: setup.sample_rate })),
         TOLD_TIME => Ok(Box::new(ToldTime { now: Transport::STOPPED })),
+        FORGETFUL => Ok(Box::new(Forgetful::new(Forgets::Once, Says::Nothing))),
+        FORGETFUL_TOLD => Ok(Box::new(Forgetful::new(Forgets::Once, Says::Replaced))),
+        NEVER_HOLDS => Ok(Box::new(Forgetful::new(Forgets::Always, Says::Nothing))),
+        SLOW_TO_TAKE => Ok(Box::new(Forgetful::new(Forgets::Never, Says::Nothing))),
         _ => Err(Refused(format!("the fake format has only {}, not {name:?}", quoted_and_joined(&NAMES)))),
     }
 }
@@ -106,7 +115,10 @@ pub fn probed(name: &str, setup: Setup) -> Result<Box<dyn Probed>, Refused> {
 
 const PROBED: [&str; 3] = [SOUNDS, PROGRAMS, CONTROLS];
 
-const NAMES: [&str; 20] = [TONE, LATE, FRAGILE, DELAYED, KNOB, STUCK, QUIETER, NEEDS_AN_APP, BRITTLE, LAGGING, CHATTY, SOUNDS, TYPIST, PROGRAMS, HEAVY, CONTROLS, KEEPS_TIME, SLOW, SLOW_THROUGH, TOLD_TIME];
+const NAMES: [&str; 24] = [
+    TONE, LATE, FRAGILE, DELAYED, KNOB, STUCK, QUIETER, NEEDS_AN_APP, BRITTLE, LAGGING, CHATTY, SOUNDS, TYPIST, PROGRAMS, HEAVY, CONTROLS, KEEPS_TIME, SLOW, SLOW_THROUGH, TOLD_TIME, FORGETFUL, FORGETFUL_TOLD, NEVER_HOLDS,
+    SLOW_TO_TAKE,
+];
 
 fn quoted_and_joined(names: &[&str]) -> String {
     let quoted: Vec<String> = names.iter().map(|name| format!("{name:?}")).collect();
@@ -632,6 +644,89 @@ impl Plugin for SlowThrough {
     }
 
     fn reset(&mut self) {}
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Forgets {
+    Once,
+    Always,
+    Never,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Says {
+    Nothing,
+    Replaced,
+}
+
+struct Forgetful {
+    contents: Vec<u8>,
+    at_its_next_poll: Option<Vec<u8>>,
+    forgets: Forgets,
+    says: Says,
+    edits: Vec<Edit>,
+}
+
+impl Forgetful {
+    fn new(forgets: Forgets, says: Says) -> Forgetful {
+        Forgetful { contents: FORGOTTEN.to_vec(), at_its_next_poll: None, forgets, says, edits: Vec::new() }
+    }
+
+    fn forgets_now(&mut self) -> bool {
+        match self.forgets {
+            Forgets::Once => {
+                self.forgets = Forgets::Never;
+                true
+            }
+            Forgets::Always => true,
+            Forgets::Never => false,
+        }
+    }
+
+    fn polled(&mut self) {
+        let Some(contents) = self.at_its_next_poll.take() else { return };
+        self.contents = contents;
+        if self.says == Says::Replaced {
+            self.edits.push(Edit::Replaced);
+        }
+    }
+}
+
+impl Plugin for Forgetful {
+    fn render(&mut self, _notes: &[NoteAt], _audio_passes_through: &mut [Frame]) {}
+
+    fn state(&self) -> Result<Vec<u8>, Refused> {
+        Ok(self.contents.clone())
+    }
+
+    fn set_state(&mut self, state: &[u8]) -> Result<(), Refused> {
+        if self.forgets_now() {
+            self.contents = state.to_vec();
+            self.at_its_next_poll = Some(FORGOTTEN.to_vec());
+        } else {
+            self.at_its_next_poll = Some(state.to_vec());
+        }
+        Ok(())
+    }
+
+    fn latency_frames(&self) -> u32 {
+        0
+    }
+
+    fn tail_frames(&self) -> u32 {
+        0
+    }
+
+    fn reset(&mut self) {}
+
+    fn open_window(&mut self, _title: &str) -> Result<(), Refused> {
+        Ok(())
+    }
+
+    fn edits(&mut self) -> Vec<Edit> {
+        self.polled();
+        std::mem::take(&mut self.edits)
+    }
 }
 
 struct Quieter {

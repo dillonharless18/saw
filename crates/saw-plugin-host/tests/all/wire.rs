@@ -1,4 +1,4 @@
-use saw_plugin_host::{Edited, Parameter, NoteAt, NoteEvent, Pressed, Reply, Request, edited_from_line, edited_line, is_relisted_line, relisted_line, note_from_words, note_words, pressed_from_line, pressed_line, reply_from_line, reply_line, request_from_line, request_line};
+use saw_plugin_host::{Edited, Parameter, NoteAt, NoteEvent, Pressed, Reply, Request, edited_from_line, edited_line, is_relisted_line, is_unheld_line, relisted_line, unheld_line, note_from_words, note_words, pressed_from_line, pressed_line, reply_from_line, reply_line, request_from_line, request_line};
 
 #[test]
 fn a_note_packed_into_words_unpacks_to_itself() {
@@ -161,4 +161,15 @@ fn a_change_of_controls_is_one_line_that_is_no_reply_edit_or_press() {
     assert_eq!(edited_from_line(&line), None);
     assert_eq!(pressed_from_line(&line), None);
     assert!(!is_relisted_line(&reply_line(&Reply::Settled)));
+}
+
+#[test]
+fn contents_not_held_is_one_line_that_is_no_reply_edit_press_or_change_of_controls() {
+    let line = unheld_line();
+    assert!(is_unheld_line(&line));
+    assert!(!is_relisted_line(&line));
+    assert!(reply_from_line(&line).is_err());
+    assert_eq!(edited_from_line(&line), None);
+    assert_eq!(pressed_from_line(&line), None);
+    assert!(!is_unheld_line(&relisted_line()));
 }

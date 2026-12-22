@@ -68,6 +68,10 @@ impl KeptEffect {
         self.helped_mut().is_some_and(KeptHelper::is_down)
     }
 
+    pub fn wants_a_restart(&mut self) -> bool {
+        self.helped_mut().is_some_and(KeptHelper::wants_a_restart)
+    }
+
     pub fn keys(&mut self) -> Vec<Pressed> {
         self.helped_mut().map(KeptHelper::keys).unwrap_or_default()
     }

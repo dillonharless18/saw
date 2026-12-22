@@ -30,6 +30,7 @@ mod fake_programs;
 mod fake_renders;
 mod fake_sounds;
 mod heavy_window;
+mod holding;
 mod host_controls;
 #[cfg(target_os = "macos")]
 mod host_seen;
@@ -46,6 +47,7 @@ mod sounds_report;
 mod state;
 mod steps;
 mod told_time;
+mod untold;
 mod window;
 mod which_sound;
 mod wire;

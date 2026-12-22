@@ -41,6 +41,8 @@ mod plugin_controls;
 #[cfg(target_os = "macos")]
 mod plugin_tracks;
 #[cfg(target_os = "macos")]
+mod plugins_that_forget;
+#[cfg(target_os = "macos")]
 mod the_shipped_helper;
 mod plugin_windows;
 mod project_fields_read_leniently;

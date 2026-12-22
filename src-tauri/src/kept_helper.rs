@@ -91,6 +91,7 @@ impl NotStarted {
 pub enum News<'a> {
     Stopped,
     NotStarted(&'a NotStarted),
+    ContentsNotHeld,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -152,13 +153,15 @@ pub struct KeptHelper<R> {
     pub plugin: PluginRef,
     helping: Helping<R>,
     told: bool,
+    contents_not_held: bool,
+    told_contents_not_held: bool,
     controls: Option<Vec<Parameter>>,
     controls_stale: bool,
 }
 
 impl<R: Reported> KeptHelper<R> {
     pub fn new(plugin: PluginRef, helping: Helping<R>) -> KeptHelper<R> {
-        KeptHelper { plugin, helping, told: false, controls: None, controls_stale: true }
+        KeptHelper { plugin, helping, told: false, contents_not_held: false, told_contents_not_held: false, controls: None, controls_stale: true }
     }
 
     pub fn running(&mut self) -> Option<&mut Helper> {
@@ -244,16 +247,31 @@ impl<R: Reported> KeptHelper<R> {
         Restating::Taken
     }
 
+    pub fn wants_a_restart(&mut self) -> bool {
+        self.is_down() || !self.contents_held()
+    }
+
+    fn contents_held(&mut self) -> bool {
+        if let Some(helper) = self.running() {
+            self.contents_not_held |= helper.contents_not_held();
+        }
+        !self.contents_not_held
+    }
+
     pub fn untold(&mut self) -> Option<(&PluginRef, News<'_>)> {
-        if self.told || !self.is_down() {
+        if !self.told && self.is_down() {
+            self.told = true;
+            let news = match &self.helping {
+                Helping::Running { .. } => News::Stopped,
+                Helping::NotStarted(why) => News::NotStarted(why),
+            };
+            return Some((&self.plugin, news));
+        }
+        if self.told_contents_not_held || self.contents_held() {
             return None;
         }
-        self.told = true;
-        let news = match &self.helping {
-            Helping::Running { .. } => News::Stopped,
-            Helping::NotStarted(why) => News::NotStarted(why),
-        };
-        Some((&self.plugin, news))
+        self.told_contents_not_held = true;
+        Some((&self.plugin, News::ContentsNotHeld))
     }
 }
 

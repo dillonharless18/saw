@@ -1,6 +1,7 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
+use crate::holding::{Holding, HoldingAct};
 use crate::host_time::Transport;
 use crate::keys::Pressed;
 use crate::plugin::{Alongside, BlockTooLong, Frame, NoteAt, Parameter, Plugin, Refused, Setup};
@@ -89,8 +90,11 @@ pub struct Host {
     alongside: Option<Box<dyn Alongside>>,
     steps: Steps,
     known: Vec<u8>,
+    window_opened: bool,
+    holding: Holding,
     edited: Vec<Edited>,
     relisted: bool,
+    unheld: bool,
 }
 
 fn held(plugin: &Held) -> MutexGuard<'_, Option<Box<dyn Plugin>>> {
@@ -200,8 +204,11 @@ impl Host {
             alongside: None,
             steps: Steps::default(),
             known: Vec::new(),
+            window_opened: false,
+            holding: Holding::Done,
             edited: Vec::new(),
             relisted: false,
+            unheld: false,
         }
     }
 
@@ -214,6 +221,26 @@ impl Host {
         let quiet = self.steps.quiet_by(now);
         if closed || quiet {
             self.step_closed();
+        }
+        if self.holding.due(now) {
+            self.holding_checked(now);
+        }
+    }
+
+    fn holding_checked(&mut self, now: Instant) {
+        let Ok(held) = self.state() else { return };
+        let (holding, act) = std::mem::replace(&mut self.holding, Holding::Done).checked(&held, now);
+        self.holding = holding;
+        match act {
+            Some(HoldingAct::GiveAgain(given)) => self.given_again(&given),
+            Some(HoldingAct::TellUnheld) => self.unheld = true,
+            None => {}
+        }
+    }
+
+    fn given_again(&mut self, given: &[u8]) {
+        if self.alongside().and_then(|alongside| alongside.set_state(given)).is_ok() {
+            self.known = self.state().unwrap_or_default();
         }
     }
 
@@ -232,6 +259,10 @@ impl Host {
 
     pub fn take_relisted(&mut self) -> bool {
         std::mem::take(&mut self.relisted)
+    }
+
+    pub fn take_unheld(&mut self) -> bool {
+        std::mem::take(&mut self.unheld)
     }
 
     fn alongside(&mut self) -> Result<&mut Box<dyn Alongside>, Refused> {
@@ -253,6 +284,10 @@ impl Host {
     fn step_closed(&mut self) {
         let Ok(state) = self.state() else { return };
         if state == self.known {
+            return;
+        }
+        if !self.window_opened {
+            self.known = state;
             return;
         }
         let Ok((latency_frames, tail_frames)) = self.latency_and_tail() else { return };
@@ -282,6 +317,24 @@ impl Host {
         self.steps = Steps::default();
     }
 
+    fn given(&mut self, state: &[u8]) -> Result<(), Refused> {
+        self.alongside()?.set_state(state)?;
+        self.knowing_its_state();
+        self.window_opened = false;
+        self.holding = Holding::given(state, Instant::now());
+        Ok(())
+    }
+
+    fn window_opened(&mut self, title: &str) -> Result<(), Refused> {
+        if !self.window_opened {
+            self.step_closed_now();
+        }
+        self.alongside()?.open_window(title)?;
+        self.window_opened = true;
+        self.holding = Holding::Done;
+        Ok(())
+    }
+
     pub fn answer(&mut self, request: Request) -> Reply {
         self.answered(request).unwrap_or_else(Reply::from)
     }
@@ -300,6 +353,8 @@ impl Host {
         self.alongside = Some(plugin.alongside().unwrap_or_else(|| Box::new(UnderTheRenderLock(self.renderer()))));
         let _the_plugin_before_goes_outside_the_render_lock = self.renderer.replaced_by(plugin);
         self.knowing_its_state();
+        self.window_opened = false;
+        self.holding = Holding::Done;
         Ok(())
     }
 
@@ -311,8 +366,7 @@ impl Host {
             }
             Request::GetState => Ok(Reply::State { state: self.state()? }),
             Request::SetState { state } => {
-                self.alongside()?.set_state(&state)?;
-                self.knowing_its_state();
+                self.given(&state)?;
                 Ok(Reply::StateSet)
             }
             Request::Reset => {
@@ -324,7 +378,7 @@ impl Host {
                 Ok(Reply::Report { latency_frames, tail_frames })
             }
             Request::OpenWindow { title } => {
-                self.alongside()?.open_window(&title)?;
+                self.window_opened(&title)?;
                 Ok(Reply::WindowOpened)
             }
             Request::Settle => {

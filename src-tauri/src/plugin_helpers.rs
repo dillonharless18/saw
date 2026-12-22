@@ -25,6 +25,10 @@ pub fn stopped_notice(plugin: &str, track: &Track) -> String {
     format!("The plugin “{plugin}” on “{}” stopped, so that track is silent. Restart it to hear it again.", track.name)
 }
 
+pub fn contents_not_held_notice(plugin: &str, track: &Track) -> String {
+    format!("The plugin “{plugin}” on “{}” opened without its saved settings. SAW has kept them in the song: restart the plugin to try again.", track.name)
+}
+
 pub fn not_started_notice(plugin: &str, track: &Track, why: &NotStarted) -> String {
     match why {
         NotStarted::TookTooLong => format!("The plugin “{plugin}” on “{}” took too long to start, so that track is silent. {ANSWER_ITS_WINDOW}", track.name),
@@ -300,22 +304,22 @@ impl PluginHelpers {
     fn already_running(&mut self, wanted: &Wanted) -> bool {
         match wanted {
             Wanted::Instrument(track, plugin) => {
-                self.kept.iter_mut().find(|kept| kept.track == *track).is_some_and(|kept| !kept.reported_changed && kept.helper.plugin == *plugin && !kept.helper.is_down())
+                self.kept.iter_mut().find(|kept| kept.track == *track).is_some_and(|kept| !kept.reported_changed && kept.helper.plugin == *plugin && !kept.helper.wants_a_restart())
             }
             Wanted::Effects(strip, effects) => self.effects.already_running(*strip, effects),
         }
     }
 
-    fn instrument_is_down(&mut self, track: TrackId) -> bool {
-        self.kept.iter_mut().find(|kept| kept.track == track).is_none_or(|kept| kept.helper.is_down())
+    fn instrument_wants_a_restart(&mut self, track: TrackId) -> bool {
+        self.kept.iter_mut().find(|kept| kept.track == track).is_none_or(|kept| kept.helper.wants_a_restart())
     }
 
     pub fn running_on(&mut self, project: &Project, strip: StripKey) -> StripRunning {
         if self.pending.iter().any(|pending| pending.strip() == strip) {
             return StripRunning::Starting;
         }
-        let instrument_down = strip.track().is_some_and(|track| plugin_of(project, track).is_some() && self.instrument_is_down(track));
-        if instrument_down || self.effects.is_down(strip) { StripRunning::Down } else { StripRunning::Running }
+        let instrument_wants_it = strip.track().is_some_and(|track| plugin_of(project, track).is_some() && self.instrument_wants_a_restart(track));
+        if instrument_wants_it || self.effects.want_a_restart(strip) { StripRunning::Down } else { StripRunning::Running }
     }
 
     pub fn restart(&mut self, project: &Project, strip: StripKey, engine: &mut impl PlaysPlugins) {
@@ -325,11 +329,11 @@ impl PluginHelpers {
 
     pub fn planned_restart(&mut self, project: &Project, strip: StripKey) -> Starts {
         self.pending.retain(|pending| pending.strip() != strip);
-        let effects_down = self.effects.is_down(strip);
+        let effects_want_it = self.effects.want_a_restart(strip);
         let starting = self.start.restarting();
-        let instrument = strip.track().filter(|&track| plugin_of(project, track).is_some() && (self.instrument_is_down(track) || !effects_down));
+        let instrument = strip.track().filter(|&track| plugin_of(project, track).is_some() && (self.instrument_wants_a_restart(track) || !effects_want_it));
         let mut wanted = instruments_wanted(project, instrument);
-        if effects_down {
+        if effects_want_it {
             wanted.push(Wanted::Effects(strip, effects_of(project, strip).to_vec()));
         }
         self.starts_of(wanted, starting)
@@ -503,6 +507,7 @@ impl PluginHelpers {
             let words = track_of(project, kept.track).and_then(named_from(found)).map(|(plugin, track)| match news {
                 News::Stopped => stopped_notice(plugin, track),
                 News::NotStarted(why) => not_started_notice(plugin, track, why),
+                News::ContentsNotHeld => contents_not_held_notice(plugin, track),
             });
             notices.extend(words.map(|words| PluginNotice { strip: StripKey::Track(kept.track), words }));
         }
@@ -519,7 +524,7 @@ fn not_started_as(took_too_long: bool) -> NotRunning {
 mod tests {
     use saw_core::{Command, PluginRef, Project, Session, Sound, StripKey, TimeSignature, Track, TrackId};
 
-    use super::{HelperChanges, HelperStart, PLUGINS_START_WITHIN, edits_into, helper_changes, not_started_notice, playing_the_mix_through, stopped_notice};
+    use super::{HelperChanges, HelperStart, PLUGINS_START_WITHIN, contents_not_held_notice, edits_into, helper_changes, not_started_notice, playing_the_mix_through, stopped_notice};
     use crate::kept_helper::NotStarted;
 
     fn strings(instrument: Option<PluginRef>) -> Track {
@@ -548,6 +553,14 @@ mod tests {
         let taken = edits_into(&mut session, vec![Command::SetTempo { bpm: 0.0 }, Command::SetTempo { bpm: 100.0 }]);
         assert!(taken);
         assert_eq!(session.project().tempo_bpm(), 100.0);
+    }
+
+    #[test]
+    fn the_notice_of_contents_not_held_names_the_plugin_and_its_track_and_says_they_are_kept() {
+        assert_eq!(
+            contents_not_held_notice("Synthesizer V", &strings(Some(tone()))),
+            "The plugin “Synthesizer V” on “Strings” opened without its saved settings. SAW has kept them in the song: restart the plugin to try again."
+        );
     }
 
     #[test]

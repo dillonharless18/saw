@@ -39,6 +39,10 @@ pub fn effect_stopped_notice(effect: &str, on: &EffectOn) -> String {
     format!("The effect “{effect}” on {} stopped, {}. Restart it to hear it again.", on.called, on.when_stopped)
 }
 
+pub fn effect_contents_not_held_notice(effect: &str, on: &EffectOn) -> String {
+    format!("The effect “{effect}” on {} opened without its saved settings. SAW has kept them in the song: restart the effect to try again.", on.called)
+}
+
 pub fn effect_not_started_notice(effect: &str, on: &EffectOn, why: &NotStarted) -> String {
     match why {
         NotStarted::TookTooLong => format!("The effect “{effect}” on {} took too long to start, {}. {ANSWER_ITS_WINDOW}", on.called, on.without_it),
@@ -61,6 +65,7 @@ fn notice_of(project: &Project, strip: StripKey, effect: &str, news: &News) -> O
     effect_on(project, strip).map(|on| match news {
         News::Stopped => effect_stopped_notice(effect, &on),
         News::NotStarted(why) => effect_not_started_notice(effect, &on, why),
+        News::ContentsNotHeld => effect_contents_not_held_notice(effect, &on),
     })
 }
 
@@ -234,12 +239,12 @@ impl EffectHelpers {
 
     pub fn already_running(&mut self, strip: StripKey, effects: &[PluginRef]) -> bool {
         self.chain_on(strip).is_some_and(|chain| {
-            !chain.latency_changed && chain.effects.iter().map(KeptEffect::plugin).eq(effects) && !chain.effects.iter_mut().any(KeptEffect::is_down)
+            !chain.latency_changed && chain.effects.iter().map(KeptEffect::plugin).eq(effects) && !chain.effects.iter_mut().any(KeptEffect::wants_a_restart)
         })
     }
 
-    pub fn is_down(&mut self, strip: StripKey) -> bool {
-        self.chain_on(strip).is_some_and(|chain| chain.effects.iter_mut().any(KeptEffect::is_down))
+    pub fn want_a_restart(&mut self, strip: StripKey) -> bool {
+        self.chain_on(strip).is_some_and(|chain| chain.effects.iter_mut().any(KeptEffect::wants_a_restart))
     }
 
     fn kept_effect(&mut self, strip: StripKey, place: usize) -> Option<&mut KeptEffect> {
@@ -357,7 +362,7 @@ mod tests {
     use saw_core::{Command, Session};
 
     use super::{
-        EffectOn, Switch, chain_changes, places_starting, effect_not_started_notice, effect_stopped_notice, effects_wanted, switched, switches_kept,
+        EffectOn, Switch, chain_changes, places_starting, effect_contents_not_held_notice, effect_not_started_notice, effect_stopped_notice, effects_wanted, switched, switches_kept,
     };
     use crate::kept_helper::NotStarted;
     use crate::what_helpers_share::HelperChanges;
@@ -386,6 +391,14 @@ mod tests {
         assert_eq!(
             effect_not_started_notice("AULowpass", &EffectOn::track(track), &NotStarted::TookTooLong),
             "The effect “AULowpass” on “Strings” took too long to start, so the track plays without it. A plugin that shows a window of its own while it loads, such as an update prompt, waits for your answer there. Restart it, then answer that window. Its settings are kept."
+        );
+    }
+
+    #[test]
+    fn the_notice_of_an_effects_contents_not_held_names_it_and_its_strip_and_says_they_are_kept() {
+        assert_eq!(
+            effect_contents_not_held_notice("Valhalla", &EffectOn::master()),
+            "The effect “Valhalla” on Master opened without its saved settings. SAW has kept them in the song: restart the effect to try again."
         );
     }
 

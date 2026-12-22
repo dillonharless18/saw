@@ -151,8 +151,6 @@ const UNBILLED_BEFORE_ANY_OUTPUT: ReadonlySet<RefusalCategory> = new Set(["cyber
 
 type Decline = { category: RefusalCategory } | null;
 
-const NOT_DECLINED: Decline = null;
-
 interface AttemptByOneModel {
   model: string;
   entries: readonly ReportedUsage[];
@@ -162,7 +160,7 @@ const handoversOf = (message: BetaMessage): Decline[] =>
   message.content.flatMap((block) => (block.type === "fallback" ? [{ category: block.trigger.category }] : []));
 
 const finalDeclineOf = ({ stop_reason, stop_details }: BetaMessage): Decline =>
-  stop_reason === "refusal" && stop_details?.type === "refusal" ? { category: stop_details.category } : NOT_DECLINED;
+  stop_reason === "refusal" && stop_details?.type === "refusal" ? { category: stop_details.category } : null;
 
 function attemptsOf(entries: readonly { model: string; usage: ReportedUsage }[]): AttemptByOneModel[] {
   return entries.reduce<AttemptByOneModel[]>((attempts, { model, usage }) => {
@@ -174,12 +172,12 @@ function attemptsOf(entries: readonly { model: string; usage: ReportedUsage }[])
 
 function declinesOf(message: BetaMessage, attempts: number): Decline[] {
   const handovers = handoversOf(message);
-  if (handovers.length !== attempts - 1) return Array<Decline>(attempts).fill(NOT_DECLINED);
+  if (handovers.length !== attempts - 1) return Array<Decline>(attempts).fill(null);
   return [...handovers, finalDeclineOf(message)];
 }
 
 const isUnbilled = ({ entries }: AttemptByOneModel, decline: Decline) =>
-  decline !== NOT_DECLINED && UNBILLED_BEFORE_ANY_OUTPUT.has(decline.category) && entries.every((usage) => usage.output_tokens === 0);
+  decline !== null && UNBILLED_BEFORE_ANY_OUTPUT.has(decline.category) && entries.every((usage) => usage.output_tokens === 0);
 
 const callOf = (model: string, usage: ReportedUsage, unbilled: boolean): CallUsage => ({
   model,
@@ -193,10 +191,15 @@ function reportedEntriesOf(message: BetaMessage, askedModel: string) {
   return attempts.map((attempt) => ({ model: attempt.model ?? askedModel, usage: attempt }));
 }
 
+function callsOfAttempt(attempt: AttemptByOneModel, decline: Decline): CallUsage[] {
+  const unbilled = isUnbilled(attempt, decline);
+  return attempt.entries.map((usage) => callOf(attempt.model, usage, unbilled));
+}
+
 function callsOf(message: BetaMessage, askedModel: string): CallUsage[] {
   const attempts = attemptsOf(reportedEntriesOf(message, askedModel));
   const declines = declinesOf(message, attempts.length);
-  return attempts.flatMap((attempt, at) => attempt.entries.map((usage) => callOf(attempt.model, usage, isUnbilled(attempt, declines[at]))));
+  return attempts.flatMap((attempt, at) => callsOfAttempt(attempt, declines[at]));
 }
 
 interface Asking extends Sending {

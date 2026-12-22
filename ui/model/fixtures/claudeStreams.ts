@@ -225,17 +225,29 @@ const fallbackBlock = (index: number, from: string, to: string, category: string
 
 const beforeAnyOutput = (attempt: Json): Json => ({ ...attempt, output_tokens: 0 });
 
-/** Declines before writing anything, in `category`, and no fallback runs. */
 export function refusedBeforeAnyOutput(category: string | null): string {
   return sse([messageStart("claude-opus-5-5"), ...messageEnd("refusal", { output_tokens: 0 }, refusalDetails(category))]);
 }
 
-/** Declines before writing anything, in `category`, and a fallback model answers instead. */
+export const REFUSED_BEFORE_ANY_OUTPUT_WITHOUT_DETAILS = sse([messageStart("claude-opus-5-5"), ...messageEnd("refusal", { output_tokens: 0 })]);
+
+export function refusedOnTheStickyFallback(category: string | null): string {
+  const sticky = { ...FALLBACK_ATTEMPT, output_tokens: 0 };
+  return sse([messageStart("claude-opus-5"), ...messageEnd("refusal", { ...sticky, iterations: [sticky] }, refusalDetails(category))]);
+}
+
+export function handedOverWithoutIterations(category: string | null): string {
+  return sse([
+    messageStart("claude-opus-5"),
+    ...fallbackBlock(0, "claude-opus-5-5", "claude-opus-5", category),
+    ...messageEnd("refusal", { output_tokens: 0 }, refusalDetails(category)),
+  ]);
+}
+
 export function fallingBackBeforeAnyOutput(category: string | null, answering: Json = FALLBACK_ATTEMPT): string {
   return fallingBackAfter([beforeAnyOutput(DECLINED_ATTEMPT)], category, answering);
 }
 
-/** The asked model ran a server tool, then declined in `category` before writing more, and a fallback model answers. */
 export const fallingBackAfterAServerTool = (category: string | null) =>
   fallingBackAfter([DECLINED_ATTEMPT, beforeAnyOutput(DECLINED_ATTEMPT)], category, FALLBACK_ATTEMPT);
 
@@ -248,7 +260,6 @@ function fallingBackAfter(declined: Json[], category: string | null, answering: 
   ]);
 }
 
-/** A fallback answer whose cache write the fallback credit turned into a cache read, as the API reports it. */
 export const CREDITED_FALLBACK = fallingBackBeforeAnyOutput("bio", {
   ...FALLBACK_ATTEMPT,
   cache_creation_input_tokens: 0,
@@ -256,7 +267,6 @@ export const CREDITED_FALLBACK = fallingBackBeforeAnyOutput("bio", {
   cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 0 },
 });
 
-/** Two models decline before writing anything, in `first` and then `second`, and a third answers. */
 export function fallingBackTwice(first: string | null, second: string | null): string {
   const declinedAgain = { ...beforeAnyOutput(DECLINED_ATTEMPT), model: "claude-opus-5" };
   const answering = { ...FALLBACK_ATTEMPT, model: "claude-opus-4-8" };

@@ -6,16 +6,19 @@ import { BRAIN_AS_BUILT, CLAUDE_MODELS, profileOf } from "./brain";
 import {
   BOTH_CACHE_WRITES,
   boundToADifferentConversation,
-  CUT_OFF,
   CREDITED_FALLBACK,
+  CUT_OFF,
   fallingBack,
   fallingBackAfterAServerTool,
   fallingBackBeforeAnyOutput,
   fallingBackTwice,
-  refusedBeforeAnyOutput,
   FALLBACK_REPLY,
   GARBLED_TOOL_INPUT,
+  handedOverWithoutIterations,
   REFUSAL,
+  REFUSED_BEFORE_ANY_OUTPUT_WITHOUT_DETAILS,
+  refusedBeforeAnyOutput,
+  refusedOnTheStickyFallback,
   TOOL_CALL_THAT_FAILED_ITS_SCHEMA,
   STARTED_ANSWERING,
   TEXT_REPLY,
@@ -883,9 +886,22 @@ describe("a refused call, priced as Anthropic bills it", () => {
   });
 
   it("is priced in full when the refusal carries no stop details", async () => {
-    const { turn } = await run(replaying(REFUSAL).provider.streamTurn(request(QUESTION)));
+    const { turn } = await run(replaying(REFUSED_BEFORE_ANY_OUTPUT_WITHOUT_DETAILS).provider.streamTurn(request(QUESTION)));
 
-    expect(turn.usage.every((call) => !("unbilled" in call))).toBe(true);
+    expect(turn.usage).toEqual([DECLINED]);
+  });
+
+  it("costs nothing when the fallback that sticky routing went straight to declined before any output in an unbilled category", async () => {
+    const { turn } = await run(replaying(refusedOnTheStickyFallback("cyber")).provider.streamTurn(request(QUESTION)));
+
+    expect(turn.usage).toEqual([{ ...ANSWERED, tokens: { ...ANSWERED.tokens, output: 0 }, unbilled: true }]);
+  });
+
+  it("is priced in full when the handovers do not line up with the attempts reported", async () => {
+    const { turn } = await run(replaying(handedOverWithoutIterations("cyber")).provider.streamTurn(request(QUESTION)));
+
+    expect(turn.usage).toHaveLength(1);
+    expect(turn.usage[0]).not.toHaveProperty("unbilled");
   });
 
   it("prices the fallback's credited cache write as the cache read the API reports it as", async () => {

@@ -33,6 +33,9 @@ const runAt = (text: string, at: number) => {
 
 const opensAt = (text: string, at: number, size: number) => !isWordCharacter(text[at - 1]) && !isSpace(text[at + size]);
 
+const closesAt = (text: string, at: number, size: number, run: number) =>
+  run === size && !isSpace(text[at - 1]) && !isWordCharacter(text[at + size]);
+
 function closersOf(text: string, mark: string, size: number): Int32Array {
   const closers = new Int32Array(text.length + 2).fill(-1);
   let run = 0;
@@ -40,7 +43,7 @@ function closersOf(text: string, mark: string, size: number): Int32Array {
     run = text[at] === text[at + 1] ? run + 1 : 1;
     if (text[at] === "\\") closers[at] = closers[at + 2]!;
     else if (text[at] !== mark) closers[at] = closers[at + 1]!;
-    else closers[at] = run === size && !isSpace(text[at - 1]) && !isWordCharacter(text[at + size]) ? at : closers[at + run]!;
+    else closers[at] = closesAt(text, at, size, run) ? at : closers[at + run]!;
   }
   return closers;
 }
@@ -234,21 +237,29 @@ const mightBecomeSeparator = (line: string) => /^[\s:|-]*$/.test(line);
 
 interface Lines {
   all: readonly string[];
-  at: number;
   arriving: boolean;
 }
 
-const isLast = (lines: Lines, at: number) => at === lines.all.length - 1;
+type BlockRead = { block: Block | null; next: number } | "held";
 
-function tableHeaderAt(lines: Lines): "table" | "held" | "no" {
-  const header = lines.all[lines.at]!;
+const isLast = (lines: Lines, at: number) => at === lines.all.length - 1;
+const endsArriving = (lines: Lines, end: number) => lines.arriving && end === lines.all.length;
+
+function linesWhile(lines: Lines, from: number, goesOn: (line: string, at: number) => boolean): number {
+  let end = from;
+  while (end < lines.all.length && goesOn(lines.all[end]!, end)) end += 1;
+  return end;
+}
+
+function tableHeaderAt(lines: Lines, at: number): "table" | "held" | "no" {
+  const header = lines.all[at]!;
   if (!isPipeLine(header)) return "no";
-  const next = lines.all[lines.at + 1];
+  const next = lines.all[at + 1];
   const columns = cellsOf(header).length;
   if (columns === 0) return "no";
   if (next !== undefined && isSeparator(next, columns)) return "table";
   if (!lines.arriving) return "no";
-  const linesAfter = lines.all.length - lines.at - 1;
+  const linesAfter = lines.all.length - at - 1;
   const undecided = linesAfter === 0 || (linesAfter === 1 && mightBecomeSeparator(next!));
   return undecided ? "held" : "no";
 }
@@ -259,40 +270,26 @@ function rowOf(line: string, columns: number, arriving: boolean): Inline[][] {
   return Array.from({ length: columns }, (_, column) => inlineOf(cells[column] ?? "", arriving));
 }
 
-function tableAt(lines: Lines): Block {
-  const columns = cellsOf(lines.all[lines.at]!).length;
-  const header = rowOf(lines.all[lines.at]!, columns, false);
-  lines.at += 2;
-  const rows: Inline[][][] = [];
-  while (lines.at < lines.all.length && isPipeLine(lines.all[lines.at]!)) {
-    rows.push(rowOf(lines.all[lines.at]!, columns, lines.arriving && isLast(lines, lines.at)));
-    lines.at += 1;
-  }
-  return columns <= WIDEST_TABLE ? { table: { header, rows } } : { wideTable: { header, rows } };
+function tableAt(lines: Lines, at: number): BlockRead {
+  const columns = cellsOf(lines.all[at]!).length;
+  const header = rowOf(lines.all[at]!, columns, false);
+  const firstRow = at + 2;
+  const end = linesWhile(lines, firstRow, isPipeLine);
+  const rows = lines.all.slice(firstRow, end).map((line, row) => rowOf(line, columns, lines.arriving && isLast(lines, firstRow + row)));
+  return { block: columns <= WIDEST_TABLE ? { table: { header, rows } } : { wideTable: { header, rows } }, next: end };
 }
 
-function codeAt(lines: Lines): Block {
-  lines.at += 1;
-  const code: string[] = [];
-  while (lines.at < lines.all.length && !CLOSING_FENCE.test(lines.all[lines.at]!)) {
-    code.push(lines.all[lines.at]!);
-    lines.at += 1;
-  }
-  lines.at += 1;
-  return { code: code.join("\n") };
+function codeAt(lines: Lines, at: number): BlockRead {
+  const end = linesWhile(lines, at + 1, (line) => !CLOSING_FENCE.test(line));
+  return { block: { code: lines.all.slice(at + 1, end).join("\n") }, next: end + 1 };
 }
 
-const startsABlock = (lines: Lines, line: string) =>
-  BLANK.test(line) || FENCE.test(line) || headingWords(line) !== null || itemLine(line) !== null || tableHeaderAt(lines) !== "no";
+const startsABlock = (lines: Lines, line: string, at: number) =>
+  BLANK.test(line) || FENCE.test(line) || headingWords(line) !== null || itemLine(line) !== null || tableHeaderAt(lines, at) !== "no";
 
-function paragraphAt(lines: Lines): Block {
-  const written = [lines.all[lines.at]!];
-  lines.at += 1;
-  while (lines.at < lines.all.length && !startsABlock(lines, lines.all[lines.at]!)) {
-    written.push(lines.all[lines.at]!);
-    lines.at += 1;
-  }
-  return { paragraph: inlineOf(written.join("\n"), lines.arriving && lines.at === lines.all.length) };
+function paragraphAt(lines: Lines, at: number): BlockRead {
+  const end = linesWhile(lines, at + 1, (line, each) => !startsABlock(lines, line, each));
+  return { block: { paragraph: inlineOf(lines.all.slice(at, end).join("\n"), endsArriving(lines, end)) }, next: end };
 }
 
 interface WrittenItem {
@@ -336,48 +333,57 @@ function finishedItem(item: WrittenItem, stillArriving: WrittenItem | null): Lis
   };
 }
 
-function listAt(lines: Lines): Block {
-  const { marker, words } = itemLine(lines.all[lines.at]!)!;
-  const top: WrittenItem[] = [itemOf(marker, words)];
-  const isOrdered = ordered(top[0]!);
-  lines.at += 1;
-  while (lines.at < lines.all.length) {
-    const line = lines.all[lines.at]!;
-    const item = itemLine(line);
-    if (item) {
-      const next = itemOf(item.marker, item.words);
-      if (indentOf(item.spaces) >= NESTED_INDENT) addedTo(top.at(-1)!.children, next);
-      else if (ordered(next) === isOrdered) top.push(next);
-      else break;
-    } else if (BLANK.test(line)) {
-      const following = lines.all[lines.at + 1];
-      if (!goesOnAfterBlank(following, isOrdered)) break;
-      if (itemLine(following!) === null) lastOf(top).written.push("");
-    } else if (FENCE.test(line) || headingWords(line) !== null || tableHeaderAt(lines) !== "no") break;
-    else lastOf(top).written.push(line.trim());
-    lines.at += 1;
-  }
-  const stillArriving = lines.arriving && lines.at === lines.all.length ? lastOf(top) : null;
-  return { list: { ordered: isOrdered, items: top.map((item) => finishedItem(item, stillArriving)) } };
+interface ListRead {
+  top: WrittenItem[];
+  isOrdered: boolean;
 }
 
-function blockAt(lines: Lines): Block | "held" | null {
-  const line = lines.all[lines.at]!;
-  if (BLANK.test(line)) {
-    lines.at += 1;
-    return null;
-  }
-  if (FENCE.test(line)) return codeAt(lines);
+function itemTaken({ top, isOrdered }: ListRead, item: ItemLine): boolean {
+  const next = itemOf(item.marker, item.words);
+  if (indentOf(item.spaces) >= NESTED_INDENT) addedTo(top.at(-1)!.children, next);
+  else if (ordered(next) === isOrdered) top.push(next);
+  else return false;
+  return true;
+}
+
+function blankTaken({ top, isOrdered }: ListRead, following: string | undefined): boolean {
+  if (!goesOnAfterBlank(following, isOrdered)) return false;
+  if (itemLine(following!) === null) lastOf(top).written.push("");
+  return true;
+}
+
+const endsAList = (lines: Lines, line: string, at: number) => FENCE.test(line) || headingWords(line) !== null || tableHeaderAt(lines, at) !== "no";
+
+function lineTaken(list: ListRead, lines: Lines, at: number): boolean {
+  const line = lines.all[at]!;
+  const item = itemLine(line);
+  if (item) return itemTaken(list, item);
+  if (BLANK.test(line)) return blankTaken(list, lines.all[at + 1]);
+  if (endsAList(lines, line, at)) return false;
+  lastOf(list.top).written.push(line.trim());
+  return true;
+}
+
+function listAt(lines: Lines, at: number): BlockRead {
+  const { marker, words } = itemLine(lines.all[at]!)!;
+  const first = itemOf(marker, words);
+  const list: ListRead = { top: [first], isOrdered: ordered(first) };
+  let end = at + 1;
+  while (end < lines.all.length && lineTaken(list, lines, end)) end += 1;
+  const stillArriving = endsArriving(lines, end) ? lastOf(list.top) : null;
+  return { block: { list: { ordered: list.isOrdered, items: list.top.map((item) => finishedItem(item, stillArriving)) } }, next: end };
+}
+
+function blockAt(lines: Lines, at: number): BlockRead {
+  const line = lines.all[at]!;
+  if (BLANK.test(line)) return { block: null, next: at + 1 };
+  if (FENCE.test(line)) return codeAt(lines, at);
   const heading = headingWords(line);
-  if (heading !== null) {
-    lines.at += 1;
-    return { heading: inlineOf(heading, lines.arriving && lines.at === lines.all.length) };
-  }
-  if (itemLine(line) !== null) return listAt(lines);
-  const table = tableHeaderAt(lines);
+  if (heading !== null) return { block: { heading: inlineOf(heading, endsArriving(lines, at + 1)) }, next: at + 1 };
+  if (itemLine(line) !== null) return listAt(lines, at);
+  const table = tableHeaderAt(lines, at);
   if (table === "held") return "held";
-  if (table === "table") return tableAt(lines);
-  return paragraphAt(lines);
+  return table === "table" ? tableAt(lines, at) : paragraphAt(lines, at);
 }
 
 const HELD_MARKS = new Set(["\\", "*", "_", "`"]);
@@ -396,12 +402,14 @@ function withoutUnfinishedFenceLine(blocks: Block[], arriving: boolean, text: st
 
 export function formatted(text: string, arriving = false): Block[] {
   const shown = arriving ? heldBack(text) : text;
-  const lines: Lines = { all: shown.split("\n"), at: 0, arriving };
+  const lines: Lines = { all: shown.split("\n"), arriving };
   const blocks: Block[] = [];
-  while (lines.at < lines.all.length) {
-    const block = blockAt(lines);
-    if (block === "held") break;
-    if (block) blocks.push(block);
+  let at = 0;
+  while (at < lines.all.length) {
+    const read = blockAt(lines, at);
+    if (read === "held") break;
+    if (read.block) blocks.push(read.block);
+    at = read.next;
   }
   return withoutUnfinishedFenceLine(blocks, arriving, shown);
 }

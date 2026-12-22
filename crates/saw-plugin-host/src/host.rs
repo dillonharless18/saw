@@ -7,6 +7,7 @@ use crate::keys::Pressed;
 use crate::plugin::{Alongside, BlockTooLong, Frame, NoteAt, Parameter, Plugin, Refused, Setup};
 use crate::settings::{Setting, checked, settable_only};
 use crate::steps::{Edit, Steps};
+use crate::wire::Notice;
 
 const FORMAT_SEPARATOR: char = ':';
 
@@ -263,6 +264,13 @@ impl Host {
 
     pub fn take_contents_not_held(&mut self) -> bool {
         std::mem::take(&mut self.contents_not_held)
+    }
+
+    pub fn take_notices(&mut self) -> Vec<Notice> {
+        let edited = self.take_edited().into_iter().map(Notice::Edited);
+        let relisted = self.take_relisted().then_some(Notice::Relisted);
+        let not_held = self.take_contents_not_held().then_some(Notice::ContentsNotHeld);
+        edited.chain(relisted).chain(not_held).collect()
     }
 
     fn alongside(&mut self) -> Result<&mut Box<dyn Alongside>, Refused> {

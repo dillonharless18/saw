@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use saw_core::{Command, PluginRef, Project, Session, Sound, TimeSignature, TrackId};
 use saw_engine::create_engine;
 use saw_lib::plugin_helpers::{A_HELPER_SETTLES_WITHIN, HelperStart, PLUGINS_START_WITHIN, PluginHelpers, the_windows_settled_into};
-use saw_plugin_host::{Deadline, Edited, Reply, edited_line, reply_line};
+use saw_plugin_host::{Deadline, Edited, Notice, Reply, notice_line, reply_line};
 
 use crate::common::{LONG_ENOUGH_FOR_A_BUSY_MACHINE, SAMPLE_RATE};
 
@@ -37,7 +37,7 @@ fn a_helper_slow_to_settle(test: &str) -> StandIn {
         "#!/bin/sh\necho ready\nwhile read request rest; do\n  case \"$request\" in\n    load) echo '{}' ;;\n    report) echo '{}' ;;\n    settle) sleep {SETTLES_AFTER} >/dev/null 2>&1; echo '{}'; echo '{}' ;;\n    *) echo '{refused}' ;;\n  esac\ndone\n",
         reply_line(&Reply::Loaded),
         reply_line(&Reply::Report { latency_frames: 0, tail_frames: 0 }),
-        edited_line(&Edited { latency_frames: 0, tail_frames: 0, state: SETTLED_STATE.to_vec() }),
+        notice_line(&Notice::Edited(Edited { latency_frames: 0, tail_frames: 0, state: SETTLED_STATE.to_vec() })),
         reply_line(&Reply::Settled),
     );
     std::fs::write(&program, script).expect("the stand-in is written");

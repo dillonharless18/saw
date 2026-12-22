@@ -12,8 +12,7 @@ use crate::app::launched_as_an_app;
 use crate::host::{Format, Host, Renderer, Reply};
 use crate::plugin::{Frame, Refused, Setup};
 use crate::real_time::{this_thread_kept_to, time_constraint_of};
-use crate::keys::Pressed;
-use crate::wire::{edited_line, pressed_line, relisted_line, reply_line, request_from_line, contents_not_held_line};
+use crate::wire::{Notice, notice_line, reply_line, request_from_line};
 
 pub(super) const READY: &str = "ready";
 const PUMPED_EVERY: Duration = Duration::from_millis(10);
@@ -71,17 +70,8 @@ fn lines_read_aside() -> Receiver<io::Result<String>> {
     lines
 }
 
-fn write_edits(host: &mut Host, out: &mut impl Write) -> io::Result<()> {
-    for edited in host.take_edited() {
-        writeln!(out, "{}", edited_line(&edited))?;
-    }
-    if host.take_relisted() {
-        writeln!(out, "{}", relisted_line())?;
-    }
-    if host.take_contents_not_held() {
-        writeln!(out, "{}", contents_not_held_line())?;
-    }
-    Ok(())
+fn write_notices(notices: impl IntoIterator<Item = Notice>, out: &mut impl Write) -> io::Result<()> {
+    notices.into_iter().try_for_each(|notice| writeln!(out, "{}", notice_line(&notice)))
 }
 
 fn invalid_input(refused: Refused) -> io::Error {
@@ -117,19 +107,15 @@ fn said_ready(out: &mut impl Write) -> io::Result<()> {
 fn replied(host: &mut Host, line: &str, out: &mut impl Write) -> io::Result<()> {
     launched_as_an_app().map_err(not_launched)?;
     let reply = answer_line(host, line);
-    write_edits(host, out)?;
+    write_notices(host.take_notices(), out)?;
     writeln!(out, "{}", reply_line(&reply))
 }
 
-fn write_presses(presses: &[Pressed], out: &mut impl Write) -> io::Result<()> {
-    presses.iter().try_for_each(|pressed| writeln!(out, "{}", pressed_line(pressed)))
-}
-
 fn pumped(formats: &[Format], host: &mut Host, out: &mut impl Write) -> io::Result<()> {
-    let presses: Vec<Pressed> = formats.iter().flat_map(|format| (format.pump)()).collect();
-    write_presses(&presses, out)?;
+    let presses: Vec<Notice> = formats.iter().flat_map(|format| (format.pump)()).map(Notice::Pressed).collect();
+    write_notices(presses, out)?;
     host.tick(Instant::now());
-    write_edits(host, out)?;
+    write_notices(host.take_notices(), out)?;
     out.flush()
 }
 

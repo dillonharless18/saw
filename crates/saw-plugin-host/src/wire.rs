@@ -225,31 +225,6 @@ fn edited_of(text: &str) -> Option<Edited> {
     Some(Edited { state: bytes_of(state).ok()?, latency_frames: latency.parse().ok()?, tail_frames: tail.parse().ok()? })
 }
 
-pub fn edited_line(edited: &Edited) -> String {
-    format!("{EDITED} {}", edited_text(edited))
-}
-
-pub fn relisted_line() -> String {
-    RELISTED.to_string()
-}
-
-pub fn is_relisted_line(line: &str) -> bool {
-    line == RELISTED
-}
-
-pub fn contents_not_held_line() -> String {
-    CONTENTS_NOT_HELD.to_string()
-}
-
-pub fn is_contents_not_held_line(line: &str) -> bool {
-    line == CONTENTS_NOT_HELD
-}
-
-pub fn edited_from_line(line: &str) -> Option<Edited> {
-    let (EDITED, rest) = word_and_rest(line) else { return None };
-    edited_of(rest)
-}
-
 fn flag(on: bool) -> char {
     if on { '1' } else { '0' }
 }
@@ -263,15 +238,41 @@ fn flags_of<const N: usize>(text: &str) -> Option<[bool; N]> {
     flags.try_into().ok()
 }
 
-pub fn pressed_line(pressed: &Pressed) -> String {
+fn pressed_text(pressed: &Pressed) -> String {
     let flags: String = [pressed.meta, pressed.shift, pressed.alt, pressed.ctrl, pressed.repeat, pressed.typing].into_iter().map(flag).collect();
-    format!("{PRESSED} {flags} {} {}", pressed.code, on_one_line(&pressed.key))
+    format!("{flags} {} {}", pressed.code, on_one_line(&pressed.key))
 }
 
-pub fn pressed_from_line(line: &str) -> Option<Pressed> {
-    let (PRESSED, rest) = word_and_rest(line) else { return None };
-    let (flags, rest) = rest.split_once(' ')?;
+fn pressed_of(text: &str) -> Option<Pressed> {
+    let (flags, rest) = text.split_once(' ')?;
     let (code, key) = rest.split_once(' ')?;
     let [meta, shift, alt, ctrl, repeat, typing] = flags_of::<FLAGS>(flags)?;
     (!code.is_empty() && !key.is_empty()).then(|| Pressed { key: key.to_string(), code: code.to_string(), meta, shift, alt, ctrl, repeat, typing })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Notice {
+    Edited(Edited),
+    Pressed(Pressed),
+    Relisted,
+    ContentsNotHeld,
+}
+
+pub fn notice_line(notice: &Notice) -> String {
+    match notice {
+        Notice::Edited(edited) => format!("{EDITED} {}", edited_text(edited)),
+        Notice::Pressed(pressed) => format!("{PRESSED} {}", pressed_text(pressed)),
+        Notice::Relisted => RELISTED.to_string(),
+        Notice::ContentsNotHeld => CONTENTS_NOT_HELD.to_string(),
+    }
+}
+
+pub fn notice_from_line(line: &str) -> Option<Notice> {
+    match word_and_rest(line) {
+        (EDITED, rest) => edited_of(rest).map(Notice::Edited),
+        (PRESSED, rest) => pressed_of(rest).map(Notice::Pressed),
+        _ if line == RELISTED => Some(Notice::Relisted),
+        _ if line == CONTENTS_NOT_HELD => Some(Notice::ContentsNotHeld),
+        _ => None,
+    }
 }

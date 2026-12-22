@@ -12,7 +12,7 @@ use super::region::Region;
 use super::serve::READY;
 use crate::host::{Edited, Reply, Request};
 use crate::keys::Pressed;
-use crate::wire::{edited_from_line, is_relisted_line, is_contents_not_held_line, pressed_from_line, reply_from_line, request_line};
+use crate::wire::{Notice, notice_from_line, reply_from_line, request_line};
 
 static STARTED: AtomicU32 = AtomicU32::new(0);
 
@@ -33,26 +33,11 @@ pub struct Helper {
 
 enum Heard {
     Reply(String),
-    Edited(Edited),
-    Pressed(Pressed),
-    Relisted,
-    ContentsNotHeld,
+    Notice(Notice),
 }
 
 fn heard(line: String) -> Heard {
-    if let Some(edited) = edited_from_line(&line) {
-        return Heard::Edited(edited);
-    }
-    if is_relisted_line(&line) {
-        return Heard::Relisted;
-    }
-    if is_contents_not_held_line(&line) {
-        return Heard::ContentsNotHeld;
-    }
-    match pressed_from_line(&line) {
-        Some(pressed) => Heard::Pressed(pressed),
-        None => Heard::Reply(line),
-    }
+    notice_from_line(&line).map_or(Heard::Reply(line), Heard::Notice)
 }
 
 struct Sorted {
@@ -75,10 +60,10 @@ fn sorted(from_it: ChildStdout, to: &Sorted) {
     for line in BufReader::new(from_it).lines() {
         let Ok(line) = line else { return };
         let sent = match heard(line) {
-            Heard::Edited(edited) => to.edits.send(edited).is_ok(),
-            Heard::Pressed(pressed) => to.keys.send(pressed).is_ok(),
-            Heard::Relisted => to.relisted.send(()).is_ok(),
-            Heard::ContentsNotHeld => to.not_held.send(()).is_ok(),
+            Heard::Notice(Notice::Edited(edited)) => to.edits.send(edited).is_ok(),
+            Heard::Notice(Notice::Pressed(pressed)) => to.keys.send(pressed).is_ok(),
+            Heard::Notice(Notice::Relisted) => to.relisted.send(()).is_ok(),
+            Heard::Notice(Notice::ContentsNotHeld) => to.not_held.send(()).is_ok(),
             Heard::Reply(line) => to.replies.send(line).is_ok(),
         };
         if !sent {

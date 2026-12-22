@@ -25,7 +25,7 @@ type BetaCacheCreation = Anthropic.Beta.BetaCacheCreation;
 type BetaAttemptUsage = Anthropic.Beta.BetaMessageIterationUsage | Anthropic.Beta.BetaFallbackMessageIterationUsage;
 type BetaIterationUsage = NonNullable<Anthropic.Beta.BetaUsage["iterations"]>[number];
 
-const MAX_BROKEN_INPUT_RETRIES_IN_A_ROW = 2;
+const MOST_TIMES_ASKED_AGAIN_IN_A_ROW = 2;
 const PROMPT_CACHE: Anthropic.Beta.BetaCacheControlEphemeral = { type: "ephemeral", ttl: "1h" };
 
 export interface ClaudeProviderOptions {
@@ -212,8 +212,8 @@ async function* modelEventsOf(stream: MessageStream): AsyncGenerator<ModelEvent,
   return await stream.finalMessage();
 }
 
-const asksAgainAfter = (error: unknown, brokenInputs: number) =>
-  isBrokenToolInput(error) && brokenInputs < MAX_BROKEN_INPUT_RETRIES_IN_A_ROW;
+const asksAgainAfter = (error: unknown, timesAskedAgain: number) =>
+  isBrokenToolInput(error) && timesAskedAgain < MOST_TIMES_ASKED_AGAIN_IN_A_ROW;
 
 type Attempt = { finished: BetaMessage } | { abandoned: readonly CallUsage[] };
 
@@ -225,13 +225,13 @@ function callsSoFarOf(stream: MessageStream, askedModel: string): readonly CallU
 async function* messageOrRestart(
   stream: MessageStream,
   askedModel: string,
-  brokenInputs: number,
+  timesAskedAgain: number,
   abandonedBefore: readonly CallUsage[],
 ): AsyncGenerator<ModelEvent, Attempt> {
   try {
     return { finished: yield* modelEventsOf(stream) };
   } catch (error) {
-    if (!asksAgainAfter(error, brokenInputs)) throw spendingOn(toModelError(error), [...abandonedBefore, ...callsSoFarOf(stream, askedModel)]);
+    if (!asksAgainAfter(error, timesAskedAgain)) throw spendingOn(toModelError(error), [...abandonedBefore, ...callsSoFarOf(stream, askedModel)]);
     yield { type: "restart" };
     return { abandoned: callsSoFarOf(stream, askedModel) };
   }
@@ -247,9 +247,9 @@ export function createClaudeProvider(options: ClaudeProviderOptions): ModelProvi
 
   async function* streamTurn(request: ModelRequest, signal?: AbortSignal): AsyncIterable<ModelEvent> {
     let abandoned: readonly CallUsage[] = NO_CALLS;
-    for (let brokenInputs = 0; ; brokenInputs += 1) {
+    for (let timesAskedAgain = 0; ; timesAskedAgain += 1) {
       const stream = client.beta.messages.stream(paramsOf(request, profile), { signal });
-      const attempt = yield* messageOrRestart(stream, profile.model, brokenInputs, abandoned);
+      const attempt = yield* messageOrRestart(stream, profile.model, timesAskedAgain, abandoned);
       if ("abandoned" in attempt) {
         abandoned = [...abandoned, ...attempt.abandoned];
         continue;

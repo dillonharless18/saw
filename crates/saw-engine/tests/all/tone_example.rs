@@ -6,6 +6,7 @@ use saw_engine::{ReadError, Stereo, centroid_hz, decoded_example, measure_exampl
 
 use crate::built_m4a::{Alac, Packet, alac_m4a};
 use crate::built_signals::Noise;
+use crate::counting::{MIB, most_bytes_held_while};
 
 const RATE: u32 = 44_100;
 const A_MINOR_HZ: [f32; 3] = [220.0, 261.63, 329.63];
@@ -116,4 +117,23 @@ fn a_compressed_example_at_a_rate_saw_does_not_read_is_refused() {
 
         assert!(matches!(decoded_example(&path), Err(ReadError::CannotDecode(_))), "{rate}");
     }
+}
+
+#[test]
+fn an_alac_example_whose_packets_are_longer_than_saw_reads_is_refused_before_it_is_held() {
+    let alac = Alac { frame_length: 1 << 24, ..Alac::STEREO };
+    let path = alac_example("alac-long-packets", alac, RATE, &[whole_pair()]);
+
+    let (decoded, held) = most_bytes_held_while(|| decoded_example(&path));
+
+    assert!(matches!(decoded, Err(ReadError::CannotDecode(_))));
+    assert!(held < 16 * MIB, "{held}");
+}
+
+#[test]
+fn an_alac_example_whose_packets_hold_no_frames_is_refused() {
+    let alac = Alac { frame_length: 0, ..Alac::STEREO };
+    let path = alac_example("alac-empty-packets", alac, RATE, &[Packet::default().silent_pair(0).ended()]);
+
+    assert!(matches!(decoded_example(&path), Err(ReadError::CannotDecode(_))));
 }

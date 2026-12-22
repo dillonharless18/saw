@@ -11,6 +11,7 @@ use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 use symphonia::core::probe::Hint;
 
+use crate::alac::check_alac_frame_length;
 use crate::bands::BandLevels;
 use crate::drum_habits::{DrumHabits, drum_habits_at_each_tempo};
 use crate::fft::{hann, windowed_fft};
@@ -50,6 +51,7 @@ fn compressed_frames(file: File, ending: &str) -> Result<Decoded, ReadError> {
         .ok_or_else(|| ReadError::CannotDecode("it holds no audio SAW can read".to_string()))?;
     let (track_id, rate) = (track.id, track.codec_params.sample_rate.unwrap_or(0));
     check_rate_read(rate)?;
+    check_alac_frame_length(&track.codec_params)?;
     let mut decoder = symphonia::default::get_codecs().make(&track.codec_params, &DecoderOptions::default()).map_err(cannot_decode)?;
     let mut samples: Vec<f32> = Vec::new();
     let mut channels = 0;

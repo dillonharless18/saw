@@ -67,6 +67,7 @@ mod stereo;
 mod strip_mix;
 mod strips;
 mod synth;
+mod alac;
 mod tone_example;
 mod transport;
 mod taught_sounds_kept;

@@ -2,10 +2,11 @@ import type { Bridge, LensBlend, ProjectView, SavedLensesRead, SavedLensesTroubl
 import type { Tool } from "./chat";
 import { BLEND_ID, LENSES, NO_LENS_WORD } from "./lenses";
 import { lensAsked, lensTold, PARTS_LISTED, SAVE_LENS_OPERATIONS, saveLensAsked, type SaveLensAsked } from "./lensRequest";
-import { wasChosen, type Question } from "./questions";
+import { wasChosen } from "./questions";
 import { DELETE_IT, deleteQuestion, notSaved, RENAME_IT, renameQuestion, START_NEW, startNewQuestion, unreadable, renamed, savedListed, savedNamed, withoutSaved, withSaved } from "./savedLenses";
 import type { ToolSpec } from "./provider";
 import { fromCore, requested, type Checked } from "./toolRequests";
+import type { AskTheUser } from "./tools";
 
 const withTroubleSaid = <Request>(checked: Checked<Request>, trouble: SavedLensesTrouble | null): Checked<Request> =>
   "refusal" in checked && trouble !== null ? { refusal: `${checked.refusal} ${trouble.said}` } : checked;
@@ -69,8 +70,6 @@ export const SAVE_LENS_SPEC: ToolSpec = {
 };
 
 type SavedLensesStore = Pick<Bridge, "savedLenses" | "keepSavedLenses" | "startNewSavedLenses">;
-
-export type AskTheUser = (questions: readonly Question[], signal?: AbortSignal) => Promise<string>;
 
 async function savedOrRefused(bridge: SavedLensesStore): Promise<LensBlend[]> {
   const { lenses, trouble } = await fromCore(bridge.savedLenses());

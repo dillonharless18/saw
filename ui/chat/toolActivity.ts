@@ -248,7 +248,7 @@ const ACTIVITY: Record<ChatToolName, Describe> = {
   save_lens: (input) => {
     const name = `your saved lens "${String(input.name)}"`;
     if (input.operation === "save") return step(SAVING, `a lens as "${String(input.name)}": ${partsNamed(input.parts)}`);
-    if (input.operation === "rename") return step(RENAMING, `${name} to "${String(input.to)}"`);
+    if (input.operation === "rename") return step(ASKING, `to rename ${name} to "${String(input.to)}"`);
     if (input.operation === "delete") return step(DELETING, name);
     if (input.operation === "start_new") return step(ASKING, "to start a new list of your saved lenses");
     return step(READING, "your saved lenses");

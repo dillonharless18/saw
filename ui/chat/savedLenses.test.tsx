@@ -239,7 +239,7 @@ describe("Claude's saved lenses", () => {
 
     expect(bridge.keepSavedLensesCalls).toEqual([[{ ...jazzMetal, name: "Metal-jazz" }]]);
     expect(toolResultsOf(provider.requests[1])).toEqual([`The user renamed "Jazz-metal" to "Metal-jazz". Projects using it keep their copy under its old name.`]);
-    expect(chat().getByText(`Renamed your saved lens "jazz-metal" to "Metal-jazz"`)).toBeTruthy();
+    expect(chat().getByText(`Asked to rename your saved lens "jazz-metal" to "Metal-jazz"`)).toBeTruthy();
   });
 
   it("keeps the name when the user presses Keep the name, and tells Claude not to ask again", async () => {
@@ -251,6 +251,8 @@ describe("Claude's saved lenses", () => {
     await screen.findByText("Kept.");
 
     expect(bridge.keepSavedLensesCalls).toEqual([]);
+    expect(chat().getByText(`Asked to rename your saved lens "Jazz-metal" to "Metal-jazz"`)).toBeTruthy();
+    expect(chat().queryByText(/^Renamed/)).toBeNull();
     expect(toolResultsOf(provider.requests[1])[0]).toMatch(/^"Jazz-metal" keeps its name\. .*The user chose "Keep the name"\.\nDon't ask to rename it again unless the user asks\.$/);
   });
 
@@ -303,6 +305,20 @@ describe("Claude's saved lenses", () => {
 
     expect(bridge.keepSavedLensesCalls).toEqual([]);
     expect(toolResultsOf(provider.requests[1])[0]).toContain(`You already have a saved lens named "Metal-jazz"`);
+  });
+
+  it("refuses on Rename when the lens was deleted while the card waited", async () => {
+    const rename = saveLens("r1", { operation: "rename", name: "Jazz-metal", to: "Metal-jazz" });
+    const { bridge, provider, user } = await renderApp(project, saving(jazzMetal), [asks(rename), says("It's gone.")]);
+
+    await askToRename(user, "call it metal-jazz");
+    const card = await screen.findByRole("group", { name: "Claude asks" });
+    bridge.savedLensesKept = saving();
+    await user.click(within(card).getByRole("button", { name: /^Rename/ }));
+    await screen.findByText("It's gone.");
+
+    expect(bridge.keepSavedLensesCalls).toEqual([]);
+    expect(toolResultsOf(provider.requests[1])[0]).toContain(`There is no saved lens named "Jazz-metal"`);
   });
 
   it("uses a saved lens through set_lens by its name: the project gets its copy and Claude its block", async () => {

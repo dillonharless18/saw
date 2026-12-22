@@ -330,7 +330,7 @@ A lens made of Lens parts taken from several lenses, at most one of each kind, k
 _Avoid_: hybrid, mix (a mix is the sound)
 
 **Saved lens**:
-A Blend the user has named and kept in SAW's own folder (`saved-lenses.json`), listed under "Your lenses" in every project. A project that uses one keeps its own copy (the name and parts at the time), so renaming or deleting the saved lens never changes a project. A part that no longer exists is left out, with a note. Claude saves and renames them with `save_lens`; a delete happens only when the user accepts a card.
+A Blend the user has named and kept in SAW's own folder (`saved-lenses.json`), listed under "Your lenses" in every project. A project that uses one keeps its own copy (the name and parts at the time), so renaming or deleting the saved lens never changes a project. A part that no longer exists is left out, with a note. Claude saves them with `save_lens`; a rename or a delete happens only when the user accepts a card.
 
 **Drum pattern**:
 A genre's standard beat on a drum kit's eight pads, as a magazine lesson programs it, with its accents and soft hits as velocities and any swing written into the times: dembow, one drop, trap hats, boom bap and four on the floor, each in 4/4 and one to four bars long, repeating over the bars asked for. Written over bars, it replaces the hits on the pads it plays there and leaves the other pads alone. Claude's `write_pattern` proposes one; by hand, B on a drum kit's track opens the Pattern box, which writes it as one step. The code calls it `DrumPattern`; each hit of it is a `Hit`.

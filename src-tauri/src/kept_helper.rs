@@ -149,19 +149,25 @@ fn drained<R: Reported>(helper: &mut Helper, plugin: &mut PluginRef, reported: &
     edits
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Contents {
+    Held,
+    NotHeld,
+    NotHeldAndTold,
+}
+
 pub struct KeptHelper<R> {
     pub plugin: PluginRef,
     helping: Helping<R>,
     told: bool,
-    contents_not_held: bool,
-    told_contents_not_held: bool,
+    contents: Contents,
     controls: Option<Vec<Parameter>>,
     controls_stale: bool,
 }
 
 impl<R: Reported> KeptHelper<R> {
     pub fn new(plugin: PluginRef, helping: Helping<R>) -> KeptHelper<R> {
-        KeptHelper { plugin, helping, told: false, contents_not_held: false, told_contents_not_held: false, controls: None, controls_stale: true }
+        KeptHelper { plugin, helping, told: false, contents: Contents::Held, controls: None, controls_stale: true }
     }
 
     pub fn running(&mut self) -> Option<&mut Helper> {
@@ -252,10 +258,11 @@ impl<R: Reported> KeptHelper<R> {
     }
 
     fn contents_held(&mut self) -> bool {
-        if let Some(helper) = self.running() {
-            self.contents_not_held |= helper.contents_not_held();
+        let now_not_held = self.running().is_some_and(Helper::contents_not_held);
+        if now_not_held && self.contents == Contents::Held {
+            self.contents = Contents::NotHeld;
         }
-        !self.contents_not_held
+        self.contents == Contents::Held
     }
 
     pub fn untold(&mut self) -> Option<(&PluginRef, News<'_>)> {
@@ -267,10 +274,10 @@ impl<R: Reported> KeptHelper<R> {
             };
             return Some((&self.plugin, news));
         }
-        if self.told_contents_not_held || self.contents_held() {
+        if self.contents == Contents::NotHeldAndTold || self.contents_held() {
             return None;
         }
-        self.told_contents_not_held = true;
+        self.contents = Contents::NotHeldAndTold;
         Some((&self.plugin, News::ContentsNotHeld))
     }
 }

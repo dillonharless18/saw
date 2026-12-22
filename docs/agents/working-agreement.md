@@ -41,6 +41,8 @@ A tool whose call changes the project at once, with no proposal in between, is s
 
 No field of any tool is optional (the API's third limit is 24). A field that is not in use takes a stated empty value (`0`, `""`, `"unchanged"` or `-1`), never null. The test "within what Anthropic's API will compile" in `ui/chat/settings.test.tsx` counts all of this.
 
+What SAW sends with every request has a size budget, in `ui/chat/fixedTextBudget.test.tsx`, so put a feature's guidance where it costs least: in its tool's description, result or refusal. The system prompt holds only rules about *when*, that span tools. A rarely used tool is deferred behind tool search (once api-cost 16 is in). Raising the budget or a tool's cap is a deliberate line in a commit message, with its reason.
+
 The tests talk to a scripted provider, never the real API. So if the chat was not tried against the real API, the report says so.
 
 ## The app

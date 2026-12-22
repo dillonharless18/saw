@@ -100,6 +100,7 @@ describe("a project's lens", () => {
     { id: "rnb-gospel", asked: "a neo-soul progression please" },
     { id: "latin", asked: "a reggaeton beat please" },
     { id: "metal", asked: "a thrash riff please" },
+    { id: "blues", asked: "a slow shuffle in A please" },
   ])("is set to $id by Claude, which gets its card, also readable in the Lenses panel", async ({ id, asked }) => {
     const lens = lensOf(id)!;
     const setLens: ToolCall = { id: "l1", name: "set_lens", input: { lens: id } };

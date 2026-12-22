@@ -43,6 +43,11 @@ describe("which voice-leading rules apply", () => {
     expect(rulesFor(LENS_DEFAULT, "latin").lensName).toBe("Latin");
   });
 
+  it("lets the blues' shuffle, 5ths and 6ths over the root, move in parallel, as rock does", () => {
+    expect(LENS_RULES.blues).toEqual(LENS_RULES.rock);
+    expect(rulesFor(LENS_DEFAULT, "blues").lensName).toBe("Blues");
+  });
+
   it("lets metal's power chords, root and fifth, move in parallel, as rock does", () => {
     expect(LENS_RULES.metal).toEqual(LENS_RULES.rock);
     expect(rulesFor(LENS_DEFAULT, "metal").lensName).toBe("Metal");

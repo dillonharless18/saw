@@ -21,7 +21,7 @@ const midSentenceCapitals = (text: string): string[] =>
 
 describe("lenses", () => {
   it("are genres, each a card of a few hundred tokens", () => {
-    expect(LENSES.map((lens) => lens.id)).toEqual(["jazz", "classical", "pop", "rock", "country", "electronic", "hip-hop", "rnb-gospel", "latin", "metal"]);
+    expect(LENSES.map((lens) => lens.id)).toEqual(["jazz", "classical", "pop", "rock", "country", "electronic", "hip-hop", "rnb-gospel", "latin", "metal", "blues"]);
     for (const lens of LENSES) {
       expect(lensTokens(lens), lens.id).toBeGreaterThan(150);
       expect(lensTokens(lens), lens.id).toBeLessThan(450);
@@ -178,6 +178,7 @@ describe("lenses", () => {
     { id: "rnb-gospel", asks: "the voicings, the gospel chord moves and swing", leansOn: ["voice_chords", "rewrite_chords", "transform_notes"] },
     { id: "latin", asks: "the dembow pattern and the sounds it names", leansOn: ["write_pattern", "change_track"] },
     { id: "metal", asks: "riffs and drums as notes, sounds and the mix", leansOn: ["write_notes", "transform_notes", "change_track", "check_mix"] },
+    { id: "blues", asks: "a chart in numbers, the shuffle swung, and the sounds it names", leansOn: ["write_from_numbers", "write_notes", "transform_notes", "change_track"] },
   ])("$id leans on what its card asks for: $asks", ({ id, leansOn }) => {
     expect(lensOf(id)?.leansOn).toEqual(leansOn);
   });
@@ -190,6 +191,20 @@ describe("lenses", () => {
     expect(lensOf("metal")?.card).toContain("even or varied hits are a choice");
   });
 
+  it("blues names its blue notes, b3, b5 and b7, as belonging, so the key rule lets them be", () => {
+    const card = lensOf("blues")!.card;
+    for (const note of ["b3", "b5", "b7"]) expect(card).toContain(note);
+    expect(card).toContain("belong");
+  });
+
+  it("blues calls the minor blues' last phrase a choice, as its sources disagree", () => {
+    expect(lensOf("blues")?.card).toContain("ii–V–i or bVI7–V7–i, a choice");
+  });
+
+  it("blues tags its groove swung, as its sources call the shuffle its feel, and no tempo, as none gives a range", () => {
+    expect(lensOf("blues")!.parts.find((part) => part.kind === "groove")?.beat).toEqual({ feel: "swung" });
+  });
+
   it("are found by id, and an id SAW doesn't know is no lens", () => {
     expect(lensOf("jazz")?.name).toBe("Jazz");
     expect(lensOf(null)).toBe(NO_LENS);
@@ -200,6 +215,7 @@ describe("lenses", () => {
     expect(lensNamed("rnb-gospel")).toBe("R&B & Gospel");
     expect(lensNamed("latin")).toBe("Latin");
     expect(lensNamed("metal")).toBe("Metal");
+    expect(lensNamed("blues")).toBe("Blues");
   });
 
   it("send their card in a block that names the lens and says what wins over it", () => {

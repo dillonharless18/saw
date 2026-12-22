@@ -340,6 +340,38 @@ export const LENSES: readonly Lens[] = [
       "mids they leave, and the kick has a bright click (higher for fast double kick) and no boost in its deepest " +
       "lows."),
   ]),
+  lensOfParts("blues", "Blues", [
+    harmony({ voiceLeading: LOOSE_PARALLELS_FINE, offersSchemata: false }, ["write_from_numbers"],
+      "The 12-bar form in dominant 7ths, with the quick change, a turnaround into V, minor blues and 8- and 16-bar forms.",
+      "The 12-bar blues is three 4-bar phrases, I I I I, IV IV I I, V IV I I, every chord a dominant 7th, as colour; " +
+      "phrases close IV to I more than V to I. IV in bar 2 (the quick change) is common, not universal. " +
+      "Bars 11–12 turn around to V: V alone, or I VI ii V; a 7#9 on V adds tension. Minor blues makes i and iv minor " +
+      "7ths, V stays dominant, and its last phrase runs ii–V–i or bVI7–V7–i, a choice. 8- and 16-bar forms exist too."),
+    part("melody", [],
+      "Blue notes (flat 3rd, 5th and 7th) are welcome over major chords, and Claude names them as outside the key rather than wrong.",
+      "Blue notes belong here, outside the key: b3, b5 and b7 over major chords, the b3 often rising to the 3rd; say " +
+      "they're outside it, never call them wrong. Melody draws on the blues scale (1 b3 4 b5 5 b7) or the major blues " +
+      "scale (1 2 b3 3 5 6)."),
+    part("groove", ["write_notes", "transform_notes"],
+      "A shuffle: long-short 8ths on the hats, snare on 2 and 4 or on 3, chords rocking 5th to 6th, written as notes and swung.",
+      "The shuffle is the feel: 8ths long-short, a triplet with its middle note left out, so swing them to about 67. Hats " +
+      "play it, the snare lands on 2 and 4 (on 3 for a half-time shuffle), and chords may rock from root and 5th to root " +
+      "and 6th. Write it as notes, then swing it.", SWUNG),
+    part("bass", ["write_notes"],
+      "The bass walks quarter notes through the chords or doubles the riff and the kick.",
+      "The bass walks quarter notes through the chord tones, or doubles the riff and the kick; a line from " +
+      "the minor pentatonic, with no 3rd, fits major or minor blues."),
+    part("form", [],
+      "Call and response: the voice sings half of each phrase and an instrument answers.",
+      "Call and response: the voice sings in a phrase's first two bars, an instrument answers in the other " +
+      "two."),
+    part("sound", ["change_track"],
+      "Claude says SAW has no guitar or ride cymbal sound, and uses the electric piano or the lead instead.",
+      "There is no guitar or ride cymbal sound here: say so, and use the electric piano or the lead."),
+    part("words", [],
+      "Verses of three lines: a line, the line again, then a line that answers it.",
+      "A verse is three lines, one to a phrase: a line, the line again (perhaps changed), then a line answering it."),
+  ]),
 ];
 
 const builtinNamed = (id: string): Lens | undefined => LENSES.find((lens) => lens.id === id);

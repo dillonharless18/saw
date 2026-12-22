@@ -207,6 +207,7 @@ pub(super) fn add_turned_down_audio_track(p: &mut Project) -> (TrackId, AudioReg
         buffer,
         source_start: 0,
         repeat: false,
+        fades: crate::clip_fades::RegionFades::NONE,
     };
     (audio, region)
 }

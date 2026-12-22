@@ -9,6 +9,7 @@ mod automation;
 mod beatbox;
 mod built_signals;
 mod buses;
+mod clip_fades_heard;
 mod cycle_off;
 mod drum_habits;
 mod drums;

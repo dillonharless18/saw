@@ -128,7 +128,7 @@ fn the_demo_with_a_full_scale_tone_beside_it() -> DemoWithAFullScaleTone {
     let mut project = Project::demo();
     let track = project.add_track("Imported");
     let (start_tick, end_tick) = project.loop_range();
-    let region = AudioRegion { track, start_tick, end_tick, buffer: tone.clone(), source_start: 0, source_frames: tone.frames().len(), repeat: false };
+    let region = AudioRegion { track, start_tick, end_tick, buffer: tone.clone(), source_start: 0, source_frames: tone.frames().len(), repeat: false, fades: saw_engine::RegionFades::NONE };
     DemoWithAFullScaleTone {
         heard: heard_with_audio(&project, &[region], DEMO_SECONDS),
         unlimited: the_sum_unlimited(&heard(&Project::demo(), DEMO_SECONDS), &tone),

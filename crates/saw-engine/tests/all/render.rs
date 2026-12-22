@@ -239,7 +239,7 @@ fn full_scale_tone(frames: usize) -> SampleBuffer {
 
 fn the_tone_from_bar_1(track: TrackId, tone: &SampleBuffer, source_start: usize) -> AudioRegion {
     let source_frames = tone.frames().len() - source_start;
-    AudioRegion { track, start_tick: bar(1), end_tick: bar(2), buffer: tone.clone(), source_start, source_frames, repeat: false }
+    AudioRegion { track, start_tick: bar(1), end_tick: bar(2), buffer: tone.clone(), source_start, source_frames, repeat: false, fades: saw_engine::RegionFades::NONE }
 }
 
 #[test]

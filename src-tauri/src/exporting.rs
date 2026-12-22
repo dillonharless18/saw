@@ -368,7 +368,7 @@ fn ask_where_to_export(app: &AppHandle, window: &tauri::WebviewWindow, panel: &E
 mod tests {
     use super::*;
     use saw_disk as disk;
-    use saw_core::{AudioSource, Clip, Command, Hearing, Note, Session, Sound, TimeSignature, TrackId, TrackKind, TrackSetting, midi_file};
+    use saw_core::{AudioSource, Clip, Command, Fades, Hearing, Note, Session, Sound, TimeSignature, TrackId, TrackKind, TrackSetting, midi_file};
     use saw_engine::{AudioId, AudioPool, EDGE_FADE_SECONDS, Render, Stereo, audio_regions, render_stems, render_to_the_end, wav_file, wav_shape};
 
     use crate::testing::{app_state_on_an_engine, demo_session, rewrite_bar_1, saws_reverb};
@@ -623,6 +623,36 @@ mod tests {
         assert!(heard(take_starts + A_FADE_AT_EITHER_EDGE..take_ends - A_FADE_AT_EITHER_EDGE));
         assert!(silent(take_ends..frames.len()));
         assert_eq!(std::fs::read(&stem).unwrap(), {
+            let render = &stems_decoded_at_48_khz_from(&project_folder, &project)[0];
+            wav_file(&render.frames, render.sample_rate)
+        });
+    }
+
+    #[test]
+    fn an_audio_clips_fade_in_is_in_its_stem_and_the_mix_as_it_is_heard() {
+        let project_folder = scratch("faded-project").with_file_name("Song.saw");
+        let mut project = Project::new(90.0, TimeSignature::new(4, 4));
+        project.apply(Command::SetLength { bars: 4 }).unwrap();
+        let half_a_second_at_cd_rate = A_SECOND_AT_CD_RATE as u64 / 2;
+        let source = a_second_of_audio_at_cd_rate(&project_folder, VOX).faded(Fades { in_frames: half_a_second_at_cd_rate, out_frames: 0 });
+        add_audio_track_from_bar_2(&mut project, "Vox", source);
+        let (state, _processor) = app_state_on_an_engine(Session::new(project.clone()), RATE);
+        saved_in(&state, &project_folder);
+        let folder = scratch("faded");
+
+        export_into(&state, &folder, "Song").unwrap();
+
+        let stem = frames_read_back(&folder.join("01 Vox.wav"));
+        let mix = frames_read_back(&folder.join("Song Mix.wav"));
+        let a_quarter_second = RENDER_SAMPLE_RATE as usize / 4;
+        let take_starts = BAR_FRAMES_AT_90_BPM;
+        for heard in [&stem, &mix] {
+            let steady = heard[take_starts + 3 * a_quarter_second].left;
+            let half_way_in = heard[take_starts + a_quarter_second].left;
+            assert!(steady.abs() > TAKE_LEVEL / 4.0);
+            assert!((half_way_in / steady - std::f32::consts::FRAC_1_SQRT_2).abs() < 1e-3, "half way into the fade: {half_way_in} of {steady}");
+        }
+        assert_eq!(std::fs::read(folder.join("01 Vox.wav")).unwrap(), {
             let render = &stems_decoded_at_48_khz_from(&project_folder, &project)[0];
             wav_file(&render.frames, render.sample_rate)
         });

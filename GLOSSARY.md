@@ -139,6 +139,10 @@ _Avoid_: Linked copy, clone, repeat
 Moving where a clip ends, where it starts, or both, by bars, while every note stays where it sounds on the timeline. Shortening hides the clip's notes past the new end without deleting them, and lengthening it again plays the same notes; resized over another clip, it cuts that one as a moved clip does. Moving the start is **trimming** it: a later start hides the notes before it, and moving the start back brings them back. Claude's card says a clip was trimmed or extended (its start later or earlier), and shortened or lengthened (its end earlier or later).
 _Avoid_: Stretch
 
+**Fade**:
+A fade in rises from silence over the start of an audio clip, a fade out falls to silence over its end, each along an equal-power curve (a quarter sine, so the middle of it is 3 dB down). Each is none to start with and is held in frames of the clip's file, so a tempo change leaves it as long as it was. The two together are no longer than the clip; trimming or shortening keeps each at its edge, shortened if it no longer fits, the fade out giving way first. A split gives the fade in to the first part and the fade out to the second; on a loop they are heard at the very start and the very end, never at the seams. A clip of notes has none. Not the engine's 3 ms **edge fade**, which every clip's edges get against clicks. The code calls them `Fades`, and the file `fade_in_frames` and `fade_out_frames`.
+_Avoid_: Envelope, volume curve (a whole track's)
+
 **Loop**:
 A clip placed to play again and again from where it starts, over a span set on its placement that includes its first time through. What it plays after that first time are its repeats. The code holds the span as a placement's `loop_ticks`. The upper half of a clip block's right edge is its loop corner: dragged out, it loops the clip; dragged back to the clip's end, it unloops it. A loop stops where the next clip on its track starts, and a clip later moved, drawn, copied or lengthened onto its repeats cuts the loop short to end there for good. The project's playback range is the cycle, never a loop.
 _Avoid_: Repeat (for the whole), cycle, pass

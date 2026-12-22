@@ -1,3 +1,4 @@
+use crate::clip_fades::FadeWindow;
 use crate::gains::Gains;
 use crate::regions::{RegionKey, SequenceRegion, the_region_read_as};
 use crate::route::{LeftBy, Route};
@@ -20,6 +21,8 @@ struct Reading {
     runs_on: bool,
     released_left: f32,
     last: Stereo,
+    at_frame: u64,
+    fade: FadeWindow,
 }
 
 impl Reading {
@@ -35,6 +38,8 @@ impl Reading {
             runs_on: region.runs_on,
             released_left: FULL,
             last: Stereo::SILENCE,
+            at_frame: frame,
+            fade: region.fade,
         }
     }
 
@@ -52,6 +57,8 @@ impl Reading {
         self.source_end = region.source_end();
         self.runs_on = region.runs_on;
         self.route = self.route.moved_to(region.level_slot);
+        self.at_frame = frame;
+        self.fade = region.fade;
     }
 
     fn reads_on_in(&self, region: &SequenceRegion, frame: u64) -> bool {
@@ -68,6 +75,7 @@ impl Reading {
                 self.source_end = region.source_end_for(self.read_at, frame);
                 self.runs_on = region.runs_on && self.in_step_with(region, frame);
                 self.route = self.route.moved_to(region.level_slot);
+                self.fade = region.fade;
             }
             None => {
                 self.held = false;
@@ -77,6 +85,8 @@ impl Reading {
     }
 
     fn next_sample(&mut self, fade: &EdgeFade) -> Stereo {
+        let at_frame = self.at_frame;
+        self.at_frame += 1;
         if self.held_at_its_seam() {
             self.runs_on = false;
             self.last = Stereo::SILENCE;
@@ -87,7 +97,7 @@ impl Reading {
         }
         let frame = self.buffer.frames().get(self.read_at).copied().unwrap_or(Stereo::SILENCE);
         let edges = if self.runs_on { fade.risen(self.heard_for) } else { fade.at_edges(self.heard_for, self.source_end.saturating_sub(self.read_at)) };
-        let gain = edges * self.released_left;
+        let gain = edges * self.released_left * self.fade.gain_at(at_frame);
         self.last = frame * gain;
         self.read_at += 1;
         self.heard_for += 1;
@@ -300,6 +310,7 @@ mod tests {
                 source_start: 0,
                 source_frames: LONG,
                 repeat: false,
+                fades: crate::clip_fades::RegionFades::NONE,
             })
             .collect();
         regions_in_frames(&regions, |tick| tick, |_| Some(SLOT))
@@ -457,6 +468,7 @@ mod tests {
             source_start: 0,
             source_frames: ONE_TIME_THROUGH,
             repeat,
+            fades: crate::clip_fades::RegionFades::NONE,
         };
         regions_in_frames(&[time_through(0, false), time_through(ONE_TIME_THROUGH as u64, true)], |tick| tick, |_| Some(SLOT))
     }

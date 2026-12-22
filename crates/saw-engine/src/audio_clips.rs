@@ -6,6 +6,7 @@ use std::ops::Range;
 use saw_disk::{AudioFileFound, FileIdentity};
 use saw_core::{AudioSource, ClipOnTimeline, MissingAudio, Project, Track};
 
+use crate::clip_fades::RegionFades;
 use crate::pool::{AudioId, FileToRead};
 use crate::regions::AudioRegion;
 use crate::sample_buffer::SampleBuffer;
@@ -46,7 +47,8 @@ pub fn audio_regions(project: &Project, device_rate: u32, buffer_of: impl Fn(&Au
         .flat_map(|track| audio_on(project, track).map(move |(on, source)| (track, on, source)))
         .filter_map(|(track, on, source)| {
             let buffer = buffer_of(&AudioId::new(source.file.as_str()))?;
-            let regions = times_through(&on).map(|(over, repeat)| AudioRegion { repeat, ..region_of(track, over, source, buffer.clone(), device_rate) });
+            let fades = fades_of(&on, source, device_rate);
+            let regions = times_through(&on).map(|(over, repeat)| AudioRegion { repeat, fades, ..region_of(track, over, source, buffer.clone(), device_rate) });
             Some(regions.collect::<Vec<_>>())
         })
         .flatten()
@@ -88,6 +90,16 @@ fn audio_on<'a>(project: &'a Project, track: &'a Track) -> impl Iterator<Item = 
     project.clips_on(track).into_iter().filter_map(|on| Some((on.clone(), on.clip.audio_source()?)))
 }
 
+fn fades_of(on: &ClipOnTimeline<'_>, source: &AudioSource, device_rate: u32) -> RegionFades {
+    let covers = on.ticks_covered();
+    RegionFades {
+        clip_start_tick: covers.start,
+        clip_end_tick: covers.end,
+        in_frames: length_at_rate(source.fades.in_frames, source.rate, device_rate),
+        out_frames: length_at_rate(source.fades.out_frames, source.rate, device_rate),
+    }
+}
+
 fn region_of(track: &Track, over: Range<u64>, source: &AudioSource, buffer: SampleBuffer, device_rate: u32) -> AudioRegion {
     let source_end = start_at_rate(source.start_frame, source.rate, device_rate).saturating_add(length_at_rate(source.frames, source.rate, device_rate));
     let source_start = start_at_rate(source.first_frame_heard(), source.rate, device_rate);
@@ -99,6 +111,7 @@ fn region_of(track: &Track, over: Range<u64>, source: &AudioSource, buffer: Samp
         source_start,
         source_frames: source_end.saturating_sub(source_start),
         repeat: false,
+        fades: RegionFades::NONE,
     }
 }
 
@@ -194,7 +207,7 @@ mod tests {
 
         assert_eq!(
             regions,
-            vec![AudioRegion { track: vocals, start_tick: 2 * BAR, end_tick: 4 * BAR, buffer, source_start: 0, source_frames: 96_000, repeat: false }]
+            vec![AudioRegion { track: vocals, start_tick: 2 * BAR, end_tick: 4 * BAR, buffer, source_start: 0, source_frames: 96_000, repeat: false, fades: RegionFades { clip_start_tick: 2 * BAR, clip_end_tick: 4 * BAR, in_frames: 0, out_frames: 0 } }]
         );
     }
 

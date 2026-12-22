@@ -1,6 +1,7 @@
 use saw_core::TrackId;
 
 use crate::by_tick::starting_on;
+use crate::clip_fades::{FadeWindow, RegionFades};
 use crate::sample_buffer::SampleBuffer;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -12,6 +13,7 @@ pub struct AudioRegion {
     pub source_start: usize,
     pub source_frames: usize,
     pub repeat: bool,
+    pub fades: RegionFades,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,6 +34,7 @@ pub struct SequenceRegion {
     pub source_audio_end: usize,
     pub follows: Option<RegionKey>,
     pub runs_on: bool,
+    pub fade: FadeWindow,
 }
 
 impl SequenceRegion {
@@ -95,6 +98,7 @@ fn in_frames(region: &AudioRegion, frame_at: impl Fn(u64) -> u64, level_slot: us
             source_audio_end: region.source_start + audio_frames,
             follows: None,
             runs_on: false,
+            fade: FadeWindow::of(region.fades, &frame_at),
         },
         repeat: region.repeat,
         reaches_its_end: end_frame == its_end,
@@ -139,7 +143,7 @@ mod tests {
     }
 
     fn on(track: u32, start_tick: u64, end_tick: u64, buffer: &SampleBuffer, source_start: usize, source_frames: usize) -> AudioRegion {
-        AudioRegion { track: TrackId(track), start_tick, end_tick, buffer: buffer.clone(), source_start, source_frames, repeat: false }
+        AudioRegion { track: TrackId(track), start_tick, end_tick, buffer: buffer.clone(), source_start, source_frames, repeat: false, fades: crate::clip_fades::RegionFades::NONE }
     }
 
     fn in_frames_of(regions: &[AudioRegion]) -> Vec<SequenceRegion> {

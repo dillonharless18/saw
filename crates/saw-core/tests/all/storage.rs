@@ -8,7 +8,7 @@ use saw_core::storage::{self, StorageError};
 use saw_core::{AudioSource, Clip, ClipId, ClipPlacement, Command, Key, Lyric, MASTER_AT_REST, MAX_CLIP_NAME_CHARS, MAX_HEARD_NOTES, MAX_TRACK_NAME_CHARS, Note, NotesWrite, PADS, Pad, Pan, Project, ReverbLeftBehind, SentToTheReverb, Session, StripSending, Sound, StripKey, TimeSignature, TrackColour, TrackId, TrackKind, TrackSetting};
 use serde_json::{Value, json};
 
-const NEWEST_PROJECT_VERSION: u64 = 16;
+const NEWEST_PROJECT_VERSION: u64 = 17;
 
 fn busy_project() -> Project {
     let mut p = Project::empty_with_track_named("Synth", TimeSignature::new(6, 8));

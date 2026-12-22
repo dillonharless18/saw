@@ -351,6 +351,7 @@ fn audio_on_every_track(p: &Project) -> Vec<AudioRegion> {
             source_start: 0,
             source_frames: TWO_BARS_OF_FRAMES,
             repeat: false,
+            fades: saw_engine::RegionFades::NONE,
         })
         .collect()
 }
@@ -434,6 +435,7 @@ fn looped_audio_on_every_track(p: &Project) -> Vec<AudioRegion> {
         source_start: 0,
         source_frames: TWO_BARS_OF_FRAMES / 2,
         repeat,
+        fades: saw_engine::RegionFades::NONE,
     };
     p.tracks().iter().flat_map(|track| [each_time_through(track.id, 0, false), each_time_through(track.id, TWO_BARS / 2, true)]).collect()
 }

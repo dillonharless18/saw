@@ -155,7 +155,7 @@ fn an_audio_clip_through_a_latent_effect_lines_up_with_it_dry() {
     let mut project = Project::new(120.0, TimeSignature::new(4, 4));
     let vocals = track_of(&mut project, Sound::Synth, Vec::new());
     let frames = SAMPLE_RATE as usize * CLIP_SECONDS;
-    let region = AudioRegion { track: vocals, start_tick: BEAT, end_tick: 3 * BEAT, buffer: a_second_of_rising_audio(), source_start: 0, source_frames: frames, repeat: false };
+    let region = AudioRegion { track: vocals, start_tick: BEAT, end_tick: 3 * BEAT, buffer: a_second_of_rising_audio(), source_start: 0, source_frames: frames, repeat: false, fades: saw_engine::RegionFades::NONE };
     let regions = [region];
 
     let through = PlayingThrough { instruments: Vec::new(), effects: vec![(vocals, latent(TEN_MS))], ..PlayingThrough::default() };
@@ -313,7 +313,7 @@ fn an_audio_clip_on_a_plugin_instruments_track_still_plays_without_latent_effect
     let mut project = Project::new(120.0, TimeSignature::new(4, 4));
     let track = track_of(&mut project, Sound::Synth, Vec::new());
     let frames = SAMPLE_RATE as usize * CLIP_SECONDS;
-    let regions = [AudioRegion { track, start_tick: BEAT, end_tick: 3 * BEAT, buffer: a_second_of_rising_audio(), source_start: 0, source_frames: frames, repeat: false }];
+    let regions = [AudioRegion { track, start_tick: BEAT, end_tick: 3 * BEAT, buffer: a_second_of_rising_audio(), source_start: 0, source_frames: frames, repeat: false, fades: saw_engine::RegionFades::NONE }];
     let with_sines = PlayingThrough { instruments: vec![(track, Box::new(SinePerNote::new(SAMPLE_RATE)))], effects: Vec::new(), ..PlayingThrough::default() };
 
     assert_eq!(render_to_the_end_through(&project, &regions, with_sines), render_to_the_end(&project, &regions));

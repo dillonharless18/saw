@@ -176,11 +176,43 @@ pub struct AudioSource {
     pub frames: u64,
     pub rate: u32,
     pub trimmed_frames: u64,
+    pub fades: Fades,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Fades {
+    pub in_frames: u64,
+    pub out_frames: u64,
+}
+
+impl Fades {
+    pub const NONE: Fades = Fades { in_frames: 0, out_frames: 0 };
+
+    pub fn fit_in(self, frames: u64) -> bool {
+        self.in_frames.checked_add(self.out_frames).is_some_and(|both| both <= frames)
+    }
+
+    pub fn fitted_to(self, frames: u64) -> Fades {
+        let in_frames = self.in_frames.min(frames);
+        Fades { in_frames, out_frames: self.out_frames.min(frames - in_frames) }
+    }
+
+    fn of_the_part_before_a_cut(self) -> Fades {
+        Fades { out_frames: 0, ..self }
+    }
+
+    fn of_the_part_after_a_cut(self) -> Fades {
+        Fades { in_frames: 0, ..self }
+    }
 }
 
 impl AudioSource {
     pub fn new(file: impl Into<String>, start_frame: u64, frames: u64, rate: u32) -> Self {
-        AudioSource { file: file.into(), start_frame, frames, rate, trimmed_frames: 0 }
+        AudioSource { file: file.into(), start_frame, frames, rate, trimmed_frames: 0, fades: Fades::NONE }
+    }
+
+    pub fn faded(self, fades: Fades) -> Self {
+        AudioSource { fades, ..self }
     }
 
     pub fn trimmed(self, trimmed_frames: u64) -> Self {
@@ -329,9 +361,29 @@ impl Clip {
 
     fn split_audio_at(&self, played: Range<u64>, clip_tick: u64) -> SplitParts {
         SplitParts {
-            before: Clip { length_ticks: clip_tick - played.start, ..self.clone() },
-            after: Clip { length_ticks: played.end - clip_tick, ..self.clone() },
+            before: Clip { length_ticks: clip_tick - played.start, ..self.with_fades_changed(Fades::of_the_part_before_a_cut) },
+            after: Clip { length_ticks: played.end - clip_tick, ..self.with_fades_changed(Fades::of_the_part_after_a_cut) },
             after_plays_from: clip_tick,
+        }
+    }
+
+    fn with_fades_changed(&self, change: impl FnOnce(Fades) -> Fades) -> Clip {
+        match &self.content {
+            ClipContent::Midi { .. } => self.clone(),
+            ClipContent::Audio(source) => Clip { content: ClipContent::Audio(source.clone().faded(change(source.fades))), ..self.clone() },
+        }
+    }
+
+    pub(crate) fn with_fades_fitted(&self, frames_at: impl Fn(u64, u32) -> u64) -> Clip {
+        let Some(source) = self.audio_source() else { return self.clone() };
+        let length_frames = frames_at(self.length_ticks, source.rate);
+        self.with_fades_changed(|fades| fades.fitted_to(length_frames))
+    }
+
+    fn replace_fades(&mut self, fades: Fades) -> Option<Fades> {
+        match &mut self.content {
+            ClipContent::Midi { .. } => None,
+            ClipContent::Audio(source) => Some(std::mem::replace(&mut source.fades, fades)),
         }
     }
 
@@ -514,6 +566,12 @@ pub struct ClipOnTimeline<'a> {
     pub clip: &'a Clip,
     pub heard: Range<u64>,
     pub repeats_heard: Range<u64>,
+}
+
+impl ClipOnTimeline<'_> {
+    pub fn ticks_covered(&self) -> Range<u64> {
+        self.placement.ticks_covered(self.clip.length_ticks)
+    }
 }
 
 pub const SYNTH_TRACK_NAME: &str = "Synth";

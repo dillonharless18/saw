@@ -15,6 +15,7 @@ mod buses;
 mod by_tick;
 mod callback;
 mod capture;
+mod clip_fades;
 mod clip_heard;
 mod count_in;
 mod cycle;
@@ -132,6 +133,7 @@ pub use peaks::{FRAMES_A_PEAK, Peak, peaks_of};
 pub use pool::{AudioId, AudioPool, FilePeaks, FileToRead, READERS_AT_ONCE, Reading};
 pub use recording::{HeldNote, Recorded, RecordedNote, RecordedNotes};
 pub use refused::MicState;
+pub use clip_fades::RegionFades;
 pub use regions::AudioRegion;
 pub use reverb::{Reverb, ReverbDial, ReverbSetting};
 pub use rhythm::{Rhythm, Swing, rhythm};
@@ -2660,6 +2662,7 @@ mod tests {
             source_start: 0,
             source_frames: 0,
             repeat: false,
+            fades: crate::clip_fades::RegionFades::NONE,
         };
         let sequence = Sequence::from_project_with_audio(&p, SAMPLE_RATE, &[no_frames_yet])
             .panned(audio, Pan::HARD_RIGHT)

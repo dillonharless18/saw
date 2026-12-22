@@ -3,7 +3,7 @@ use std::fmt;
 use std::ops::Range;
 
 use crate::{
-    AudioOnto, Bus, BusId, Clip, ClipAt, ClipId, ClipPlacement, Cycling, Key, ProjectLens, Lyric, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Output, Part, PluginRef, Project, Sound, TimeSignature, Tone, Track, TrackColour, TrackId, TrackKind,
+    AudioOnto, Bus, BusId, Clip, ClipAt, ClipId, ClipPlacement, Cycling, Fades, Key, ProjectLens, Lyric, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, NoteRef, Output, Part, PluginRef, Project, Sound, TimeSignature, Tone, Track, TrackColour, TrackId, TrackKind,
     SplitParts, SoundSettings, StripKey, any_overlap, clip_name, clip_spans, in_order, places_of, track_name,
 };
 use crate::buses::bad_bus_name_words;
@@ -199,6 +199,10 @@ pub enum Command {
         clip: ClipId,
         name: String,
     },
+    FadeClip {
+        clip: ClipId,
+        fades: Fades,
+    },
     RestoreClipName {
         clip: ClipId,
         name: String,
@@ -315,6 +319,7 @@ impl Command {
             | Command::SetTrackColour { .. }
             | Command::RenameClip { .. }
             | Command::RestoreClipName { .. }
+            | Command::FadeClip { .. }
             | Command::SetTrackSound { .. }
             | Command::RestoreTrackSound { .. }
             | Command::SetSoundSettings { .. }
@@ -412,6 +417,17 @@ fn audio_trims_in_frames(tracks: Vec<TrackPlacements>, mut clips: Vec<MaybeClipA
     };
     let tracks = tracks.into_iter().map(|(track, placements)| (track, placements.into_iter().map(&mut trim).collect())).collect();
     (tracks, clips)
+}
+
+fn with_fades_fitted(clips: Vec<MaybeClipAt>, frames_at: impl Fn(u64, u32) -> u64) -> Vec<MaybeClipAt> {
+    clips.into_iter().map(|(place, id, clip)| (place, id, clip.map(|clip| clip.with_fades_fitted(&frames_at)))).collect()
+}
+
+fn seconds_words(frames: u64, rate: u32) -> String {
+    let seconds = frames as f64 / f64::from(rate.max(1));
+    let shown = format!("{seconds:.2}");
+    let shown = shown.trim_end_matches('0').trim_end_matches('.');
+    if shown == "1" { "1 second".to_string() } else { format!("{shown} seconds") }
 }
 
 fn start_within_what_it_plays(from: ClipPlacement, start_tick: u64) -> (u64, u64) {
@@ -527,6 +543,8 @@ pub enum CommandError {
     AudioOnAnInstrument { clip: String, track: String },
     StartsBeforeItsAudio { clip: String, plays: BarSpan, track: String },
     PastItsAudio { clip: String, plays: BarSpan, track: String, last_bar: u32 },
+    NotesHaveNoFades { clip: String, track: String },
+    FadesLongerThanTheClip { clip: String, track: String, fades: String, clip_lasts: String },
     AudioTrackHasNoSound { name: String },
     AudioTrackHasNoInstrument { name: String },
     NoPluginId,
@@ -657,6 +675,18 @@ impl fmt::Display for CommandError {
                 "the audio clip {} ({}) on {} cannot start before its audio does",
                 quoted_name(clip),
                 span_words(plays),
+                quoted_name(track)
+            ),
+            CommandError::NotesHaveNoFades { clip, track } => write!(
+                f,
+                "the clip {} on {} holds notes, and only an audio clip fades in and out",
+                quoted_name(clip),
+                quoted_name(track)
+            ),
+            CommandError::FadesLongerThanTheClip { clip, track, fades, clip_lasts } => write!(
+                f,
+                "the fades on the audio clip {} on {} come to {fades}, longer than the clip's {clip_lasts}; a fade in and a fade out cannot overlap",
+                quoted_name(clip),
                 quoted_name(track)
             ),
             CommandError::PastItsAudio { clip, plays, track, last_bar } => write!(
@@ -1310,6 +1340,7 @@ impl Project {
             Command::RestoreNotes { notes } => self.restore_notes(notes),
             Command::SplitClip { clip, bar } => self.split_clip(clip, bar),
             Command::RenameClip { clip, name } => self.rename_clip(clip, &name),
+            Command::FadeClip { clip, fades } => self.fade_clip(clip, fades),
             Command::RestoreClipName { clip, name } => self.restore_clip_name(clip, name),
             Command::DeleteClip { clip } => self.delete_clip(clip),
             Command::MoveClip { clip, start_tick, to_track } => self.move_clip(clip, start_tick, to_track),
@@ -1652,6 +1683,7 @@ impl Project {
 
     fn restore_clips(&mut self, tracks: Vec<TrackPlacements>, clips: Vec<MaybeClipAt>) -> Result<Applied, CommandError> {
         let (tracks, clips) = audio_trims_in_frames(tracks, clips, |ticks, rate| self.frame_at_tick(ticks, rate));
+        let clips = with_fades_fitted(clips, |ticks, rate| self.frame_at_tick(ticks, rate));
         let order = clip_order_after(self.clips.iter().map(|(id, _)| *id).collect(), &clips)?;
         for (track, _) in &tracks {
             self.track_index(*track)?;
@@ -1680,6 +1712,27 @@ impl Project {
         let renamed = self.clip_mut(clip).ok_or(CommandError::UnknownClip(clip))?;
         let was = renamed.replace_name(name);
         Ok((Vec::new(), Command::RestoreClipName { clip, name: was }))
+    }
+
+    fn fade_clip(&mut self, clip: ClipId, fades: Fades) -> Result<Applied, CommandError> {
+        let (track, _) = self.placed_where(clip).ok_or(CommandError::UnknownClip(clip))?;
+        let track = self.track_with(track).map_or_else(String::new, |on| on.name.clone());
+        let faded = self.clip(clip).expect("a placed clip is in the list");
+        let name = faded.name().to_string();
+        let Some(source) = faded.audio_source() else {
+            return Err(CommandError::NotesHaveNoFades { clip: name, track });
+        };
+        let clip_frames = self.frame_at_tick(faded.length_ticks, source.rate);
+        if !fades.fit_in(clip_frames) {
+            return Err(CommandError::FadesLongerThanTheClip {
+                clip: name,
+                track,
+                fades: seconds_words(fades.in_frames.saturating_add(fades.out_frames), source.rate),
+                clip_lasts: seconds_words(clip_frames, source.rate),
+            });
+        }
+        let was = self.clip_mut(clip).and_then(|faded| faded.replace_fades(fades)).expect("an audio clip has fades");
+        Ok((Vec::new(), Command::FadeClip { clip, fades: was }))
     }
 
     fn split_clip(&mut self, clip: ClipId, bar: u32) -> Result<Applied, CommandError> {
@@ -2558,6 +2611,7 @@ impl Project {
             Command::SetTrackSetting { track, setting } => self.track_with(*track).is_some_and(|t| t.setting_like(*setting) == *setting),
             Command::RenameClip { clip, name } => self.clip(*clip).is_some_and(|c| c.name() == clip_name_as_given(name)),
             Command::RestoreClipName { clip, name } => self.clip(*clip).is_some_and(|c| c.name() == name),
+            Command::FadeClip { clip, fades } => self.clip(*clip).and_then(Clip::audio_source).is_some_and(|source| source.fades == *fades),
             Command::MoveClip { clip, start_tick, to_track } => self
                 .placed_where(*clip)
                 .is_some_and(|(on, placed)| placed.start_tick == *start_tick && to_track.is_none_or(|to| to == on)),

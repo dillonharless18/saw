@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import type { LensBlend } from "../bridge";
 import { BLEND_LIMIT } from "./lenses";
-import { grooveOffer, grooveSuggested, lensAccepted, measuredFeel, measuredGroove, toneLensOf } from "./toneGroove";
+import { grooveOffer, grooveSuggested, measuredFeel, measuredGroove, toneLensChoice, toneLensOf } from "./toneGroove";
+
+const lensAccepted = (choices: Parameters<typeof toneLensChoice>[0]) => toneLensChoice(choices).accepted;
 
 const swungEighths = { step: "1/8", percent: 64 } as const;
 const straightEighths = { step: "1/8", percent: 50 } as const;
@@ -94,8 +96,8 @@ describe("a lens the tone card offers by name", () => {
   it("is a built-in lens by its id, or a saved lens's copy by its name in any case", () => {
     expect(toneLensOf("jazz", saved)).toBe("jazz");
     expect(toneLensOf("jazz-METAL", saved)).toEqual(jazzMetal);
-    expect(toneLensOf("Gone", saved)).toBeNull();
-    expect(toneLensOf("Nobody's", saved)).toBeNull();
+    expect(toneLensOf("Gone", saved)).toBeUndefined();
+    expect(toneLensOf("Nobody's", saved)).toBeUndefined();
   });
 });
 
@@ -148,6 +150,10 @@ describe("the lens accepted with a suggested groove", () => {
     expect(kept.lensChanged).toBe(true);
     expect(kept.lens).toMatchObject({ parts: expect.arrayContaining(["pop.harmony", "hip-hop.groove"]) });
     expect(lensAccepted({ lens: latin, grooveTicked: true, groove: hipHopGroove, saved, project }).lens).toMatchObject({ parts: expect.arrayContaining(["latin.harmony", "hip-hop.groove"]) });
+  });
+
+  it("leaves the lens as it is when the card's lens can't be found", () => {
+    expect(lensAccepted({ lens: { ticked: true, id: "Nobody's" }, grooveTicked: false, groove: null, saved, project: "pop" })).toEqual({ lensChanged: false, lens: null });
   });
 
   it("ignores a ticked groove that is not offered", () => {

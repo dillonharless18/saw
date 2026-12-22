@@ -48,7 +48,7 @@ const savedList = (saved: readonly LensBlend[]): string[] => {
 
 const tempoForDrums = (reading: ToneReading): number => reading.tempo[reading.tempoSelected ?? 0]?.bpm ?? TEMPO_WITH_NONE_READ;
 
-export function lensSuggestionRequest(reading: ToneReading, saved: readonly LensBlend[] = []): ModelRequest {
+export function lensSuggestionRequest(reading: ToneReading, saved: readonly LensBlend[]): ModelRequest {
   const tone = measuredLines(reading, tempoForDrums(reading), measuredSwingLine(reading)).join("\n");
   return {
     system: LENS_SYSTEM,
@@ -67,17 +67,17 @@ const offeredAs = (id: unknown, saved: readonly LensBlend[]): string[] => {
 
 const whyOf = (why: unknown): string => (typeof why === "string" ? why.trim().slice(0, WHY_AT_MOST).trim() : "");
 
-const grooveOf = (lens: unknown, why: unknown): GroovePick | null => (isLensId(lens) ? { lens, why: whyOf(why) } : null);
+const claudeGrooveOf = (lens: unknown, why: unknown): GroovePick | null => (isLensId(lens) ? { lens, why: whyOf(why) } : null);
 
-export function lensSuggested(text: string, saved: readonly LensBlend[] = []): LensSuggestion | null {
+export function lensSuggested(text: string, saved: readonly LensBlend[]): LensSuggestion | null {
   const read = jsonObjectIn(text);
   if (read === null || !Array.isArray(read.lenses)) return null;
   const [lens, ...others] = [...new Set(read.lenses.flatMap((id) => offeredAs(id, saved)))];
   if (lens === undefined) return null;
-  return { lens, others: others.slice(0, OTHERS_AT_MOST), why: whyOf(read.why), groove: grooveOf(read.groove, read.grooveWhy) };
+  return { lens, others: others.slice(0, OTHERS_AT_MOST), why: whyOf(read.why), groove: claudeGrooveOf(read.groove, read.grooveWhy) };
 }
 
-export async function suggestLens(ask: AskClaude | null, reading: ToneReading, saved: readonly LensBlend[] = []): Promise<LensAsked> {
+export async function suggestLens(ask: AskClaude | null, reading: ToneReading, saved: readonly LensBlend[]): Promise<LensAsked> {
   if (ask === null) return CLAUDE_OFF;
   try {
     const turn = await ask(lensSuggestionRequest(reading, saved));

@@ -119,8 +119,9 @@ export const firstChoices = (card: ToneCard): ToneChoices => ({
   groove: false,
 });
 
-const valueOf = <Value>(row: ToneRow<Value>, { ticked, chosen }: Ticked): Value | null =>
-  ticked && chosen !== null ? (row.choices[chosen]?.value ?? null) : null;
+const chosenOf = <Value>(row: ToneRow<Value>, { chosen }: Ticked): Value | null => (chosen === null ? null : (row.choices[chosen]?.value ?? null));
+
+const valueOf = <Value>(row: ToneRow<Value>, ticked: Ticked): Value | null => (ticked.ticked ? chosenOf(row, ticked) : null);
 
 export function toneAccepted(card: ToneCard, choices: ToneChoices, { lensChanged, lens }: LensAccepted): ToneAccepted {
   return {
@@ -132,8 +133,6 @@ export function toneAccepted(card: ToneCard, choices: ToneChoices, { lensChanged
     swing: valueOf(card.swing, choices.swing),
   };
 }
-
-const chosenOf = <Value>(row: ToneRow<Value>, { chosen }: Ticked): Value | null => (chosen === null ? null : (row.choices[chosen]?.value ?? null));
 
 export const cardGroove = (card: ToneCard, choices: ToneChoices, claude: GroovePick | null): GrooveSuggestion | null =>
   grooveSuggested(claude, chosenOf(card.tempo, choices.tempo), chosenOf(card.swing, choices.swing));

@@ -59,12 +59,20 @@ const GROOVES: readonly PartPicked[] = LENSES.flatMap((lens) => grooveOf(lens) ?
 
 const wholeBpm = (bpm: number): string => `${Math.round(bpm)} bpm`;
 
+interface Reason {
+  readonly heard: string;
+  readonly tagged: string;
+}
+
+const tempoReason = ({ tempo }: Beat, { bpm }: Measured): Reason[] =>
+  tempo !== undefined && bpm !== null && tempo.some((range) => bpmIn(bpm, range)) ? [{ heard: `run at ${wholeBpm(bpm)}`, tagged: `runs at ${bpmWorded(tempo)}` }] : [];
+
+const feelReason = ({ feel }: Beat, measured: Measured): Reason[] =>
+  feel !== undefined && feel === measured.feel ? [{ heard: `play ${feel} 8ths`, tagged: `is ${feel}` }] : [];
+
 function measuredWhy({ lens, part: { beat } }: PartPicked, measured: Measured): string {
-  const tempo = tempoMet(beat, measured) === true && measured.bpm !== null && beat.tempo !== undefined;
-  const feel = feelMet(beat, measured) === true;
-  const heard = [...(tempo && measured.bpm !== null ? [`run at ${wholeBpm(measured.bpm)}`] : []), ...(feel ? [`play ${measured.feel} 8ths`] : [])];
-  const tagged = [...(tempo && beat.tempo ? [`runs at ${bpmWorded(beat.tempo)}`] : []), ...(feel ? [`is ${beat.feel}`] : [])];
-  return `Your examples ${heard.join(" and ")}; ${lens.name}'s Groove & drums ${tagged.join(" and ")}.`;
+  const reasons = [...tempoReason(beat, measured), ...feelReason(beat, measured)];
+  return `Your examples ${reasons.map((each) => each.heard).join(" and ")}; ${lens.name}'s Groove & drums ${reasons.map((each) => each.tagged).join(" and ")}.`;
 }
 
 export function measuredGroove(bpm: number | null, swing: ToneSwing | null): GrooveSuggestion | null {
@@ -84,10 +92,10 @@ export const tonesSaved = (saved: readonly LensBlend[]): LensBlend[] => saved.fl
 
 export const toneLensNamed = (id: string): string => LENSES.find((lens) => lens.id === id)?.name ?? id;
 
-export function toneLensOf(id: string, saved: readonly LensBlend[]): ProjectLens {
+export function toneLensOf(id: string, saved: readonly LensBlend[]): ProjectLens | undefined {
   if (LENSES.some((lens) => lens.id === id)) return id;
   const named = savedNamed(saved, id);
-  return named === undefined ? null : savedCopy(named);
+  return (named && savedCopy(named)) ?? undefined;
 }
 
 export type GrooveOffer = { readonly state: "hidden" } | { readonly state: "offered"; readonly lens: LensBlend } | { readonly state: "too big"; readonly said: string };
@@ -117,7 +125,7 @@ export interface LensChoice {
   readonly id: string | null;
 }
 
-export interface LensAcceptedWith {
+interface ToneLensWith {
   readonly lens: LensChoice;
   readonly grooveTicked: boolean;
   readonly groove: GrooveSuggestion | null;
@@ -130,13 +138,18 @@ export interface LensAccepted {
   readonly lens: ProjectLens;
 }
 
+interface ToneLensChoice {
+  readonly offer: GrooveOffer;
+  readonly accepted: LensAccepted;
+}
+
 const chosenLens = ({ ticked, id }: LensChoice, saved: readonly LensBlend[]): ProjectLens | undefined => (ticked && id !== null ? toneLensOf(id, saved) : undefined);
 
-export const lensBase = ({ lens, saved, project }: Omit<LensAcceptedWith, "grooveTicked" | "groove">): ProjectLens => chosenLens(lens, saved) ?? project;
+const UNCHANGED: LensAccepted = { lensChanged: false, lens: null };
 
-export function lensAccepted(choices: LensAcceptedWith): LensAccepted {
-  const offer = grooveOffer(lensBase(choices), choices.groove);
-  if (choices.grooveTicked && offer.state === "offered") return { lensChanged: true, lens: offer.lens };
-  const chosen = chosenLens(choices.lens, choices.saved);
-  return chosen === undefined ? { lensChanged: false, lens: null } : { lensChanged: true, lens: chosen };
+export function toneLensChoice({ lens, grooveTicked, groove, saved, project }: ToneLensWith): ToneLensChoice {
+  const chosen = chosenLens(lens, saved);
+  const offer = grooveOffer(chosen === undefined ? project : chosen, groove);
+  if (grooveTicked && offer.state === "offered") return { offer, accepted: { lensChanged: true, lens: offer.lens } };
+  return { offer, accepted: chosen === undefined ? UNCHANGED : { lensChanged: true, lens: chosen } };
 }

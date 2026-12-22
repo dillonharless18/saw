@@ -4,7 +4,7 @@ import type { DrumsReading, LensBlend, ProjectLens } from "./bridge";
 import { LENSES, partPicked } from "./model/lenses";
 import { grooveFromClaude, lensesBeside, lensFromClaude, type LensAsked } from "./model/lensSuggestion";
 import { brightnessWords, cardGroove, DRUM_BANDS, drumsShown, exampleNames, firstChoices, lensPicked, loudnessWords, percentOf, type Ticked, type ToneCard, type ToneChoices, type ToneRow } from "./model/tone";
-import { grooveOffer, lensAccepted, lensBase, tonesSaved, toneLensNamed, type GrooveOffer, type GrooveSuggestion, type LensAccepted } from "./model/toneGroove";
+import { tonesSaved, toneLensChoice, toneLensNamed, type GrooveOffer, type GrooveSuggestion, type LensAccepted } from "./model/toneGroove";
 
 export interface ToneCardViewProps {
   readonly card: ToneCard;
@@ -182,8 +182,7 @@ export function ToneCardView({ card, lens, saved, projectLens, accepting, onAcce
   const choices: ToneChoices = { ...rows, lens: lensNow };
   const offered = tonesSaved(saved);
   const groove = cardGroove(card, choices, grooveFromClaude(lens));
-  const offer = grooveOffer(lensBase({ lens: lensNow, saved: offered, project: projectLens }), groove);
-  const accepted = lensAccepted({ lens: lensNow, grooveTicked: choices.groove, groove, saved: offered, project: projectLens });
+  const { offer, accepted } = toneLensChoice({ lens: lensNow, grooveTicked: choices.groove, groove, saved: offered, project: projectLens });
   const loudness = loudnessWords(card.reading);
   const brightness = brightnessWords(card.reading);
   return (

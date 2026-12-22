@@ -13,6 +13,7 @@ describe("the preview's scenes", () => {
       "lens",
       "writing",
       "card-states",
+      "formatted-reply",
       "thinking",
       "settings",
       "new-project",

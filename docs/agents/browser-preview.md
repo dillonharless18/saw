@@ -25,6 +25,7 @@ The scenes live in `ui/preview/scenes.ts`; add one there when a screen needs it.
 | `writing` | A new project with Claude's melody proposed and its reply still running: the card says "Writing…" with a moving edge, and Accept waits. |
 | `card-states` | A saved song whose earlier chat holds an accepted card, a discarded one and one set aside, each folded to its headline, above an open card ready for you. Reject it and press its Bring back to see a card that reads Brought back below. |
 | `thinking` | Claude part-way through a reply, with Stop showing. |
+| `formatted-reply` | The song after asking Claude what it would change: a reply drawn with its formatting, a bulleted list, a bold heading line, a numbered list with bold openings and a nested list, `code`, a table and a code block, then musical text left as written. |
 | `question-card` | The song after asking Claude for more lift in the chorus: a card asking two questions, the first showing with three choices, the recommended one first, and an Other box. Answer to see the next. |
 | `checklist` | The song part-way through Claude building a verse: its plan as a checklist, Drums done, Bass working on now, Chords not started, with Stop showing. |
 | `chat-cost` | The proposal scene with each scripted call carrying its token counts: the line under the chat says what the chat cost; click it for the breakdown. |

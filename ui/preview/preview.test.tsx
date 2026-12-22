@@ -51,6 +51,14 @@ describe("the browser preview", () => {
     expect(screen.getByRole("group", { name: "Project changed" }).textContent).toContain('"Keys" sends 25% to the bus "Reverb"');
   });
 
+  it("opens formatted-reply with Claude's reply drawn with its formatting", async () => {
+    await showScene("formatted-reply");
+    const reply = (await screen.findByText("What I'd change")).closest<HTMLElement>(".reply-words")!;
+    expect(reply.querySelectorAll("ol > li")).toHaveLength(2);
+    expect(reply.querySelector("table")).not.toBeNull();
+    expect(reply.textContent).not.toContain("**");
+  });
+
   it("opens the thinking scene with Claude still replying", async () => {
     await showScene("thinking");
     expect(await screen.findByRole("button", { name: "Stop" })).toBeTruthy();

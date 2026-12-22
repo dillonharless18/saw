@@ -1,0 +1,176 @@
+import { describe, expect, it } from "vitest";
+
+import { SONG_REVIEW } from "../testing/songReview";
+import { type Block, formatted, plainText } from "./replyFormat";
+
+
+const words = (text: string) => [{ text }];
+const letters = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, "");
+
+describe("reading the formatting in Claude's replies", () => {
+  it("reads the reply in the user's screenshot as a bold line, a bulleted list and a numbered list with bold openings", () => {
+    expect(formatted(SONG_REVIEW)).toEqual<Block[]>([
+      { paragraph: words("It sits in the reggaeton range.") },
+      {
+        list: {
+          ordered: false,
+          items: [
+            { number: null, words: words("The kick lands on every beat."), children: [] },
+            { number: null, words: words("The snares sit 3+3+2 sixteenths after beats 1 and 3, so the dembow is correct."), children: [] },
+            { number: null, words: words('The bass anticipates on the "and" of 2 and the "and" of 4. That is the right push for this style.'), children: [] },
+          ],
+        },
+      },
+      { paragraph: [{ bold: words("What I'd change") }] },
+      {
+        list: {
+          ordered: true,
+          items: [
+            { number: 1, words: [{ bold: words("The dembow barely varies.") }, { text: " The pattern is nearly identical for long stretches." }], children: [] },
+            { number: 2, words: [{ bold: words("The bass never rests.") }, { text: " A gap before bar 5 would let the chorus land." }], children: [] },
+          ],
+        },
+      },
+    ]);
+  });
+
+  it("shows no asterisks from the screenshot's reply", () => {
+    expect(plainText(formatted(SONG_REVIEW))).not.toContain("*");
+  });
+
+  it.each(["C#", "5 * 3", "bar_3", "ii–V–I", "#1", "Bar 4 ends on V. 1. Then it resolves.", "C# minor, bar_3 to bar_4, 5 * 3 = 15", "2*3*4", "a_b_c", "1.5 bars", "-3 dB", "---", "> a quote", "<b>bold</b> & <script>alert(1)</script>"])(
+    "leaves %j as it is",
+    (text) => {
+      expect(formatted(text)).toEqual([{ paragraph: words(text) }]);
+    },
+  );
+
+  it("draws a heading as a bold line of its words", () => {
+    expect(formatted("## The chorus")).toEqual([{ heading: words("The chorus") }]);
+  });
+
+  it("reads italics and code, and leaves an unclosed mark as it is", () => {
+    expect(formatted("A *softer* hit on `bar_3`, and **not this")).toEqual([
+      { paragraph: [{ text: "A " }, { italic: words("softer") }, { text: " hit on " }, { code: "bar_3" }, { text: ", and **not this" }] },
+    ]);
+  });
+
+  it("keeps a mark written after a backslash", () => {
+    expect(formatted("5 \\* 3 and \\*not italic\\*")).toEqual([{ paragraph: words("5 * 3 and *not italic*") }]);
+  });
+
+  it("shows a link's words and address as text", () => {
+    expect(formatted("See [the manual](https://example.com/manual) for more.")).toEqual([{ paragraph: words("See the manual (https://example.com/manual) for more.") }]);
+  });
+
+  it("reads a code block to its closing fence, marks and all", () => {
+    expect(formatted("Try:\n```text\n1.1.000 C4 **1/4**\n# not a heading\n```\nDone.")).toEqual([
+      { paragraph: words("Try:") },
+      { code: "1.1.000 C4 **1/4**\n# not a heading" },
+      { paragraph: words("Done.") },
+    ]);
+  });
+
+  it("nests one level of list under an item", () => {
+    expect(formatted("1. Verse\n   - drums\n   - bass\n2. Chorus")).toEqual([
+      {
+        list: {
+          ordered: true,
+          items: [
+            { number: 1, words: words("Verse"), children: [{ ordered: false, items: [{ number: null, words: words("drums"), children: [] }, { number: null, words: words("bass"), children: [] }] }] },
+            { number: 2, words: words("Chorus"), children: [] },
+          ],
+        },
+      },
+    ]);
+  });
+
+  it("keeps a list going across a blank line, and a lazy line in its item", () => {
+    expect(formatted("- a\nstill a\n\n- b\n\n  more of b\n\nAfter")).toEqual([
+      {
+        list: {
+          ordered: false,
+          items: [
+            { number: null, words: words("a\nstill a"), children: [] },
+            { number: null, words: words("b\n\nmore of b"), children: [] },
+          ],
+        },
+      },
+      { paragraph: words("After") },
+    ]);
+  });
+
+  it("keeps the numbers as Claude wrote them", () => {
+    expect(formatted("3. Third\n7. Seventh")).toEqual([
+      {
+        list: {
+          ordered: true,
+          items: [
+            { number: 3, words: words("Third"), children: [] },
+            { number: 7, words: words("Seventh"), children: [] },
+          ],
+        },
+      },
+    ]);
+  });
+
+  it("draws a narrow table as a table", () => {
+    expect(formatted("| Bar | Chord |\n|---|:---:|\n| 1 | **Am** |\n| 2 | F |")).toEqual([
+      { table: { header: [words("Bar"), words("Chord")], rows: [[words("1"), [{ bold: words("Am") }]], [words("2"), words("F")]] } },
+    ]);
+  });
+
+  it("draws a table too wide for the panel as lines", () => {
+    expect(formatted("| A | B | C | D |\n|---|---|---|---|\n| 1 | 2 | 3 | 4 |")).toEqual([
+      { lines: { header: [words("A"), words("B"), words("C"), words("D")], rows: [[words("1"), words("2"), words("3"), words("4")]] } },
+    ]);
+  });
+
+  it("never shows a table's pipes as raw text", () => {
+    expect(plainText(formatted("| Bar | Chord |\n|---|---|\n| 1 | Am |"))).not.toMatch(/\|\s*\|/);
+  });
+
+  it("keeps a plain reply's line breaks inside one paragraph", () => {
+    expect(formatted("First line.\nSecond line.\n\nNew thought.")).toEqual([{ paragraph: words("First line.\nSecond line.") }, { paragraph: words("New thought.") }]);
+  });
+});
+
+describe("reading a reply while it arrives", () => {
+  const replies = [
+    SONG_REVIEW,
+    "Use *a little* swing, `5 * 3` ticks, and **no more**.\n\n## Next\n| Bar | Chord |\n|---|---|\n| 1 | Am |\n\n```\ncode **here**\n```\n1. One\n   - inner\n2. [Two](https://example.com)",
+    "C#, bar_3, ii–V–I, #1. Then 1. at the start. 5 * 3 \\* 2",
+  ];
+
+  it.each(replies)("never throws or takes back a shown letter, fed a character at a time: %#", (reply) => {
+    let before = "";
+    for (let end = 0; end <= reply.length; end += 1) {
+      const now = letters(plainText(formatted(reply.slice(0, end), true)));
+      expect(now.startsWith(before)).toBe(true);
+      before = now;
+    }
+    expect(before).toBe(letters(plainText(formatted(reply))));
+  });
+
+  it.each(replies)("reads a whole reply the same while arriving as once finished: %#", (reply) => {
+    expect(formatted(reply, true)).toEqual(formatted(reply));
+  });
+
+  it("shows a half-written bold as bold, not as asterisks", () => {
+    expect(formatted("**What I'd ch", true)).toEqual([{ paragraph: [{ bold: words("What I'd ch") }] }]);
+  });
+
+  it("holds back a mark until the next character says what it is", () => {
+    expect(formatted("5 *", true)).toEqual([{ paragraph: words("5 ") }]);
+    expect(formatted("5 * ", true)).toEqual([{ paragraph: words("5 * ") }]);
+  });
+
+  it("holds back a table's first line until the next line says whether it is one", () => {
+    expect(formatted("Chords:\n| Bar | Chord |", true)).toEqual([{ paragraph: words("Chords:") }]);
+  });
+
+  it("leaves the lines above as they were when a half-written mark arrives", () => {
+    const above = formatted("Two things.\n\n- First", true).slice(0, 1);
+    expect(formatted("Two things.\n\n- First\n- **Sec", true).slice(0, 1)).toEqual(above);
+  });
+});

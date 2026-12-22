@@ -182,6 +182,27 @@ const newProject: ProjectView = {
 const MELODY_ASKED = "Write a melody for bars 1 to 4.";
 const MELODY_SAID = "I wrote a rising melody over bars 1 to 4, ending high on G5. Have a listen and accept it if it works.";
 const STILL_THINKING = "Let me read bars 5 to 8 of Vox Hook first…";
+const REVIEW_ASKED = "What would you change about this song?";
+const REVIEW_HEADING = "What I'd change";
+const REVIEW_SAID = `It sits well in A minor at this tempo.
+- The **drums** keep a steady backbeat.
+- The bass follows the roots of \`Am F C G\`.
+
+## ${REVIEW_HEADING}
+1. **The hook barely varies.** Bars 5 to 8 repeat bars 1 to 4 note for note.
+   - Lift the last note of bar 8 to *E5*.
+   - Leave a rest before the chorus.
+2. **The pad masks the keys.** Pull it down 3 dB.
+
+| Bar | Chord |
+|---|---|
+| 5 | Am |
+| 6 | F |
+
+\`\`\`
+5.1.000 E5 1/4 v96
+\`\`\`
+C#, bar_3 and 5 * 3 stay as written.`;
 const A_NOTE_THE_STAND_IN_REPLACES = "1.1.000 A3 1/4 v100";
 
 const writeMelody: ToolCall = {
@@ -494,6 +515,11 @@ const SCENES: Record<string, () => Scene> = {
       proposal: { range: { startTick: 0, endTick: NEW_PROJECT_BARS * BAR }, removed: [], added: MELODY },
       opening: { type: "ask", question: MELODY_ASKED, shows: MELODY_SAID },
       earlier: EARLIER_CARDS,
+    }),
+  "formatted-reply": () =>
+    sceneOf("formatted-reply", song(KEYS), {
+      scripts: [says(REVIEW_SAID)],
+      opening: { type: "ask", question: REVIEW_ASKED, shows: REVIEW_HEADING },
     }),
   thinking: () =>
     sceneOf("thinking", song(HOOK_TRACK), {

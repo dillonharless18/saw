@@ -1,4 +1,5 @@
 import type { Speaker } from "./entries";
+import { FormattedReply } from "./FormattedReply";
 import type { MessagePart } from "./quotes";
 import type { Offered } from "./quoteSelection";
 
@@ -9,7 +10,7 @@ function Part({ part }: { part: MessagePart }) {
 }
 
 function ClaudesWords({ text }: { text: string }) {
-  return <span data-quotable={text}>{text}</span>;
+  return <FormattedReply text={text} quotable />;
 }
 
 export function SaidText({ from, text }: { from: Speaker; text: string }) {

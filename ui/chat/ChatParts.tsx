@@ -1,6 +1,7 @@
 import type { KeyboardEvent, ReactNode, RefObject } from "react";
 
 import { DICTATION_KEY_NAME } from "../appKeys";
+import { FormattedReply } from "./FormattedReply";
 import { stepsSummary } from "./stepList";
 import type { WhatClaudeHas } from "./restoredHistory";
 import { carriesFiles, carriesText } from "./fileDrops";
@@ -218,7 +219,7 @@ function DraftHint({ answering, answersAQuestion, listening, onStop }: { answeri
 export function LiveReply({ text, children }: { text: string; children: ReactNode }) {
   return (
     <div data-entry className="chat-entry from-claude live-reply" aria-live="polite">
-      {text}
+      <FormattedReply text={text} arriving />
       {children}
     </div>
   );

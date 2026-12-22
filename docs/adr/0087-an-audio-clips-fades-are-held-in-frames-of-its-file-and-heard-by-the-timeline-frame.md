@@ -1,4 +1,4 @@
-# 86. An audio clip's fades are held in frames of its file and heard by the timeline frame
+# 87. An audio clip's fades are held in frames of its file and heard by the timeline frame
 
 ## Context
 

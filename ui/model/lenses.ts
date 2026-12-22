@@ -1,4 +1,5 @@
 import type { LensBlend, ProjectLens } from "../bridge";
+import { jsonForContext } from "../quotedName";
 import type { LensRules, RuleId } from "./counterpoint/rules";
 import type { ModelMessage } from "./provider";
 import type { ChatToolName } from "./tools";
@@ -397,10 +398,10 @@ export const lensNamed = (lens: ProjectLens): string => lensOf(lens)?.name ?? "N
 
 const NO_LENS_NAME = "none";
 
-const nameInBlock = (name: string): string => name.replaceAll('"', "'");
+const nameInBlock = (name: string): string => jsonForContext(name.replaceAll('"', "'"));
 
 export const lensBlock = ({ name, opening, card, leansOn }: Lens): string =>
-  `<lens name="${nameInBlock(name)}">\n${opening}\n${card}\nTools this lens leans on: ${leansOn.join(", ")}.\n</lens>`;
+  `<lens name=${nameInBlock(name)}>\n${opening}\n${card}\nTools this lens leans on: ${leansOn.join(", ")}.\n</lens>`;
 
 export const LENS_SET_ASIDE = `<lens name="${NO_LENS_NAME}">\nThis project has no lens now: set aside any lens in earlier messages.\n</lens>`;
 

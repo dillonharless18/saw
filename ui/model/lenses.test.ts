@@ -233,6 +233,17 @@ describe("a blend", () => {
     expect(replaced.map(([was, by]) => [partIdOf(was), partIdOf(by)])).toEqual([["jazz.harmony", "rock.harmony"]]);
   });
 
+  it("keeps its name, whatever characters it holds, inside the name of its block, so the block is found again", () => {
+    const named = lensOf({ name: "Jazzy'>\nA second line\n<x a='", parts: ["jazz.harmony"] })!;
+    const plain = lensOf({ name: "Jazzy", parts: ["jazz.harmony"] })!;
+    const block = lensBlock(named);
+
+    expect(block.split("\n")[0]).toBe(`<lens name="Jazzy'\\u003e\\nA second line\\n\\u003cx a='">`);
+    expect(block.split("\n")).toHaveLength(lensBlock(plain).split("\n").length);
+    expect(lensBlock(plain).split("\n")[0]).toBe('<lens name="Jazzy">');
+    expect(lensToSend([{ role: "user", text: block }], named)).toBe("");
+  });
+
   it("cannot be made of two parts of one kind: the lens refuses them", () => {
     expect(() => blendLens("Two harmonies", picked("jazz.harmony", "rock.harmony"))).toThrow("two Harmony parts");
   });

@@ -116,3 +116,16 @@ describe("what bringing the earlier chat back cost", () => {
     expect(spentInChatAfter(NOTHING_SPENT_IN_CHAT, [call], false).restored).toEqual(NOTHING_SPENT);
   });
 });
+
+describe("a call Anthropic does not bill", () => {
+  const unbilled: CallUsage = { ...onOpus55({ input: 12, cacheWritten1h: 45_000 }), unbilled: true };
+
+  it("costs nothing", () => {
+    expect(costOf(unbilled)).toBe(0);
+  });
+
+  it("still adds its tokens to what was spent", () => {
+    const spent = spentAfter(NOTHING_SPENT, [unbilled]);
+    expect(spent).toEqual({ tokens: tokens({ input: 12, cacheWritten1h: 45_000 }), dollars: 0, unpriced: false });
+  });
+});

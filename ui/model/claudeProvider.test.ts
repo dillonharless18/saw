@@ -7,7 +7,12 @@ import {
   BOTH_CACHE_WRITES,
   boundToADifferentConversation,
   CUT_OFF,
+  CREDITED_FALLBACK,
   fallingBack,
+  fallingBackAfterAServerTool,
+  fallingBackBeforeAnyOutput,
+  fallingBackTwice,
+  refusedBeforeAnyOutput,
   FALLBACK_REPLY,
   GARBLED_TOOL_INPUT,
   REFUSAL,
@@ -810,5 +815,82 @@ describe("a 5.6 model's refusal that a 5.5 model answered", () => {
     expect(turn.text).toBe("The fallback's answer.");
     expect(turn.usage.map(({ model }) => model)).toEqual([asked, answered]);
     for (const call of turn.usage) expect(costOf(call)).not.toBeNull();
+  });
+});
+
+describe("a refused call, priced as Anthropic bills it", () => {
+  const DECLINED = { model: OPUS_5_5, tokens: { input: 12, cacheWritten5m: 0, cacheWritten1h: 45_000, cacheRead: 0, output: 0 } };
+  const ANSWERED = { model: "claude-opus-5", tokens: { input: 15, cacheWritten5m: 0, cacheWritten1h: 45_000, cacheRead: 0, output: 60 } };
+
+  it.each(["cyber", "cryptanalysis", "general_harms", null])(
+    "costs nothing when it declined before any output in %s, and still counts its tokens",
+    async (category) => {
+      const { turn } = await run(replaying(fallingBackBeforeAnyOutput(category)).provider.streamTurn(request(QUESTION)));
+
+      expect(turn.usage).toEqual([{ ...DECLINED, unbilled: true }, ANSWERED]);
+      expect(costOf(turn.usage[0])).toBe(0);
+      expect(costOf(turn.usage[1])).toBeGreaterThan(0);
+    },
+  );
+
+  it.each(["bio", "frontier_llm", "reasoning_extraction", "a_category_added_later"])(
+    "is priced in full when it declined before any output in %s",
+    async (category) => {
+      const { turn } = await run(replaying(fallingBackBeforeAnyOutput(category)).provider.streamTurn(request(QUESTION)));
+
+      expect(turn.usage).toEqual([DECLINED, ANSWERED]);
+      expect(costOf(turn.usage[0])).toBeGreaterThan(0);
+    },
+  );
+
+  it("is priced in full when it declined partway through its output, whatever the category", async () => {
+    const { turn } = await run(replaying(FALLBACK_REPLY).provider.streamTurn(request(QUESTION)));
+
+    expect(turn.usage.every((call) => !("unbilled" in call))).toBe(true);
+  });
+
+  it("is priced in full when the declining model wrote output in an earlier step of the same attempt", async () => {
+    const { turn } = await run(replaying(fallingBackAfterAServerTool("cyber")).provider.streamTurn(request(QUESTION)));
+
+    expect(turn.usage.map((call) => [call.model, call.unbilled === true])).toEqual([
+      [OPUS_5_5, false],
+      [OPUS_5_5, false],
+      ["claude-opus-5", false],
+    ]);
+  });
+
+  it("pairs each declined model with its own handover's category", async () => {
+    const { turn } = await run(replaying(fallingBackTwice("bio", "cyber")).provider.streamTurn(request(QUESTION)));
+
+    expect(turn.usage.map((call) => [call.model, call.unbilled === true])).toEqual([
+      [OPUS_5_5, false],
+      ["claude-opus-5", true],
+      ["claude-opus-4-8", false],
+    ]);
+  });
+
+  it("costs nothing when no fallback ran and the refusal came before any output in an unbilled category", async () => {
+    const { turn } = await run(replaying(refusedBeforeAnyOutput("cyber")).provider.streamTurn(request(QUESTION)));
+
+    expect(turn.stop).toBe("refused");
+    expect(turn.usage).toEqual([{ ...DECLINED, unbilled: true }]);
+  });
+
+  it("is priced in full when no fallback ran and the refusal came before any output in a billed category", async () => {
+    const { turn } = await run(replaying(refusedBeforeAnyOutput("bio")).provider.streamTurn(request(QUESTION)));
+
+    expect(turn.usage).toEqual([DECLINED]);
+  });
+
+  it("is priced in full when the refusal carries no stop details", async () => {
+    const { turn } = await run(replaying(REFUSAL).provider.streamTurn(request(QUESTION)));
+
+    expect(turn.usage.every((call) => !("unbilled" in call))).toBe(true);
+  });
+
+  it("prices the fallback's credited cache write as the cache read the API reports it as", async () => {
+    const { turn } = await run(replaying(CREDITED_FALLBACK).provider.streamTurn(request(QUESTION)));
+
+    expect(turn.usage[1].tokens).toMatchObject({ cacheWritten1h: 0, cacheRead: 45_000 });
   });
 });

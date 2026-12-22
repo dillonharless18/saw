@@ -11,6 +11,7 @@ export interface TokenUse {
 export interface CallUsage {
   model: string;
   tokens: TokenUse;
+  unbilled?: true;
 }
 
 export interface Spent {
@@ -42,7 +43,8 @@ const addTokens = (a: TokenUse, b: TokenUse): TokenUse => ({
 const priced = (tokens: TokenUse, price: PricePerMillionTokens): number =>
   TOKEN_KINDS.reduce((dollars, kind) => dollars + (tokens[kind] * price[kind]) / TOKENS_PER_PRICE, 0);
 
-export function costOf({ model, tokens }: CallUsage): number | null {
+export function costOf({ model, tokens, unbilled }: CallUsage): number | null {
+  if (unbilled) return 0;
   const price = priceOf(model, tokens);
   return price ? priced(tokens, price) : null;
 }

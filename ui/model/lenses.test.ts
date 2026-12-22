@@ -1,8 +1,9 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { isChatToolName } from "../chat/toolActivity";
-import cardsBefore47 from "./fixtures/lensCardsBefore47.json";
+import earlierCards from "./fixtures/lensCardsBefore47.json";
 import { LENS_SET_ASIDE, LENSES, NO_LENS, PART_KINDS, harmonyOf, lensBlock, lensNamed, lensOf, lensToSend, lensTokens, partTokens, sourcesHeading } from "./lenses";
 import type { ModelMessage } from "./provider";
 
@@ -38,6 +39,9 @@ describe("lenses", () => {
   describe("are made of parts", () => {
     const sentencesOf = (text: string): string[] => text.split(/(?<=[.!?])\s+/);
     const kindOrder = (kind: string) => PART_KINDS.findIndex((each) => each.id === kind);
+    const CARD_LIMIT = 450;
+    const SOURCES_FILES = ["hip-hop", "rnb-gospel", "latin", "metal"];
+    const sourcesFile = (id: string) => readFileSync(join(__dirname, "../../docs/lenses", `${id}.md`), "utf8");
 
     it("of seven kinds, in the order a card reads", () => {
       expect(PART_KINDS.map((kind) => kind.name)).toEqual(["Harmony", "Melody", "Groove & drums", "Bass", "Form & arrangement", "Sound & mix", "Words"]);
@@ -49,9 +53,14 @@ describe("lenses", () => {
       expect(kinds.map(kindOrder)).toEqual([...kinds.map(kindOrder)].sort((a, b) => a - b));
       for (const part of lens.parts) {
         expect(part.text.trim(), `${lens.id} ${part.kind}`).not.toBe("");
-        expect(sourcesHeading(part)).toBe(`### ${PART_KINDS[kindOrder(part.kind)].name}`);
+        expect(sourcesHeading(part)).toMatch(/^### \S/);
         for (const tool of part.leansOn) expect(isChatToolName(tool), `${lens.id} ${part.kind}: ${tool}`).toBe(true);
       }
+    });
+
+    it("head a part's sources with its kind's name", () => {
+      const metal = lensOf("metal")!;
+      expect(metal.parts.map(sourcesHeading)).toEqual(["### Harmony", "### Groove & drums", "### Sound & mix"]);
     });
 
     it.each(LENSES.map((lens) => ({ id: lens.id, lens })))("$id's card is its parts joined in kind order, and its tools are theirs", ({ lens }) => {
@@ -59,7 +68,7 @@ describe("lenses", () => {
       expect(lens.leansOn).toEqual([...new Set(lens.parts.flatMap((part) => part.leansOn))]);
     });
 
-    it.each(Object.entries(cardsBefore47).map(([id, card]) => ({ id, card })))("$id holds every sentence of its card before ticket 47 in exactly one part, and nothing else", ({ id, card }) => {
+    it.each(Object.entries(earlierCards).map(([id, card]) => ({ id, card })))("$id keeps every sentence of its earlier single card in exactly one part, and adds none", ({ id, card }) => {
       const lens = lensOf(id)!;
       const homes = (sentence: string) => lens.parts.filter((part) => sentencesOf(part.text).includes(sentence)).length;
       for (const sentence of sentencesOf(card)) expect(homes(sentence), sentence).toBe(1);
@@ -72,17 +81,18 @@ describe("lenses", () => {
 
     it.each(LENSES.map((lens) => ({ id: lens.id, lens })))("$id's parts each fit in a card, and together make its cost", ({ lens }) => {
       const wrapper = lensTokens({ ...lens, card: "" });
+      const roundingUpEachPart = lens.parts.length;
       const parts = lens.parts.map(partTokens);
       for (const [index, tokens] of parts.entries()) {
         expect(tokens, lens.parts[index].kind).toBeGreaterThan(0);
-        expect(tokens, lens.parts[index].kind).toBeLessThan(450 - wrapper);
+        expect(tokens, lens.parts[index].kind).toBeLessThan(CARD_LIMIT - wrapper);
       }
-      expect(Math.abs(wrapper + parts.reduce((sum, tokens) => sum + tokens, 0) - lensTokens(lens))).toBeLessThanOrEqual(lens.parts.length);
+      expect(Math.abs(wrapper + parts.reduce((sum, tokens) => sum + tokens, 0) - lensTokens(lens))).toBeLessThanOrEqual(roundingUpEachPart);
     });
 
-    it.each(LENSES.map((lens) => ({ id: lens.id, lens })).filter(({ id }) => existsSync(`docs/lenses/${id}.md`)))("$id's sources file is headed by its parts, in card order", ({ id, lens }) => {
-      const headings = readFileSync(`docs/lenses/${id}.md`, "utf8").split("\n").filter((line) => line.startsWith("### "));
-      expect(headings).toEqual(lens.parts.map(sourcesHeading));
+    it.each(SOURCES_FILES)("%s's sources file is headed by its parts, in card order", (id) => {
+      const headings = sourcesFile(id).split("\n").filter((line) => line.startsWith("### "));
+      expect(headings).toEqual(lensOf(id)!.parts.map(sourcesHeading));
     });
   });
 

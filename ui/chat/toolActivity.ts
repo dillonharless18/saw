@@ -58,6 +58,8 @@ const UPDATING = verb("Updating", "Updated", "update");
 const EXPORTING = verb("Exporting", "Exported", "export");
 const RESTARTING = verb("Restarting", "Restarted", "restart");
 const MEASURING = verb("Measuring", "Measured", "measure");
+const LOOPING = verb("Looping", "Looped", "loop");
+const STOPPING = verb("Stopping", "Stopped", "stop");
 
 const step = (verb: Verb, what: string): Step => ({ verb, what });
 
@@ -97,6 +99,18 @@ const tracksNamed = (tracks: unknown) => (Array.isArray(tracks) ? tracks.join(" 
 
 const effectsOwner = (named: unknown) => (typeof named === "string" && named.trim() !== "" ? named : MASTER);
 
+const CURVES: Record<string, (input: ToolInput) => string> = {
+  volume: (input) => `the volume curve of ${input.track}`,
+  pan: (input) => `the pan curve of ${input.track}`,
+  send: (input) => `the curve of the send from ${input.track} to ${input.name}`,
+  master_volume: () => `the ${MASTER} volume curve`,
+};
+
+const curveOf = (input: ToolInput) =>
+  Object.hasOwn(CURVES, String(input.setting)) ? CURVES[String(input.setting)](input) : `the curve of ${input.track}`;
+
+const pointCount = (points: unknown) => (Array.isArray(points) ? points.length : 0);
+
 const TRACK_CHANGES = everyListedOperation<Record<string, Describe>>("the chat's words for", "change_track", {
   add: (input) => step(ADDING, input.name ? `a track called ${input.name}` : `${withArticle(String(input.sound))} track`),
   duplicate: (input) => step(DUPLICATING, `${input.track}`),
@@ -106,8 +120,8 @@ const TRACK_CHANGES = everyListedOperation<Record<string, Describe>>("the chat's
   set_sound: (input) => step(CHANGING, `the sound of ${input.track} to ${input.sound}`),
   set_glide: (input) => step(SETTING, `the glide on ${input.track}`),
   set_pan: (input) => step(PANNING, `${input.track}`),
-  set_curve: () => THE_TRACKS,
-  change_point: () => THE_TRACKS,
+  set_curve: (input) => step(pointCount(input.points) === 0 ? REMOVING : WRITING, curveOf(input)),
+  change_point: (input) => step(pointCount(input.points) === 1 ? DELETING : MOVING, `a point on ${curveOf(input)}`),
   set_plugin: (input) => step(CHANGING, `the sound of ${input.track} to a plugin`),
   clear_plugin: (input) => step(CHANGING, `the sound of ${input.track} back to its built-in sound`),
   add_effect: (input) => step(ADDING, `an effect to ${effectsOwner(input.track)}`),
@@ -144,8 +158,8 @@ const CLIP_CHANGES = everyListedOperation<Record<string, Describe>>("the chat's 
   move: (input) => step(MOVING, `${theClip(input)} to bar ${input.to_bar}${onTrack(input)}`),
   duplicate: (input) => step(COPYING, `${theClip(input)} to ${input.to_bar ? `bar ${input.to_bar}` : "just after it"}`),
   resize: (input) => step(RESIZING, `${theClip(input)} to ${resizedTo(input)}`),
-  loop: () => THE_CLIPS,
-  unloop: () => THE_CLIPS,
+  loop: (input) => step(LOOPING, `${theClip(input)} up to bar ${input.end_bar}`),
+  unloop: (input) => step(STOPPING, `the repeats of ${theClip(input)}`),
   create: (input) => step(MAKING, `${withArticle(String(input.track))} clip over ${barRange(input)}`),
   import: (input) => step(IMPORTING, `audio at bar ${input.bar}${input.track ? ` onto ${input.track}` : ""}`),
 });

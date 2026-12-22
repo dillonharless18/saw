@@ -125,16 +125,37 @@ describe("what the panel says Claude is doing while a tool runs", () => {
     expect(clips({ operation: "sing" })).toBe("Changing the clips…");
   });
 
-  it("known bug 109: says only that the tracks change for a curve written or a curve point changed", () => {
-    expect(tracks({ operation: "set_curve", track: "Bass" })).toBe("Changing the tracks…");
-    expect(tracks({ operation: "change_point", track: "Bass" })).toBe("Changing the tracks…");
-    expect(stepWorded(call("change_track", { operation: "set_curve", track: "Bass" }), "done")).toBe("Changed the tracks");
+  it("names the curve written or removed, by its setting and track", () => {
+    const point = { at: "1", value: 0, bend: 0 };
+    expect(tracks({ operation: "set_curve", track: "Bass", setting: "volume", points: [point] })).toBe("Writing the volume curve of Bass…");
+    expect(tracks({ operation: "set_curve", track: "Bass", setting: "pan", points: [point] })).toBe("Writing the pan curve of Bass…");
+    expect(tracks({ operation: "set_curve", track: "Bass", name: "Reverb", setting: "send", points: [point] })).toBe(
+      "Writing the curve of the send from Bass to Reverb…",
+    );
+    expect(tracks({ operation: "set_curve", setting: "master_volume", points: [point] })).toBe("Writing the Master volume curve…");
+    expect(tracks({ operation: "set_curve", track: "Bass", setting: "volume", points: [] })).toBe("Removing the volume curve of Bass…");
+    expect(tracks({ operation: "set_curve", track: "Bass", setting: "none", points: [point] })).toBe("Writing the curve of Bass…");
+    expect(stepWorded(call("change_track", { operation: "set_curve", track: "Bass", setting: "volume", points: [point] }), "done")).toBe(
+      "Wrote the volume curve of Bass",
+    );
   });
 
-  it("known bug 109: says only that the clips change for a clip looped or unlooped", () => {
-    expect(clips({ operation: "loop" })).toBe("Changing the clips…");
-    expect(clips({ operation: "unloop" })).toBe("Changing the clips…");
-    expect(stepWorded(call("change_clip", { operation: "loop", track: "Bass", bar: 5 }), "done")).toBe("Changed the clips");
+  it("names the curve whose point moves or goes", () => {
+    const point = { at: "1", value: 0, bend: 0 };
+    const moved = { at: "2", value: 50, bend: 0 };
+    expect(tracks({ operation: "change_point", track: "Bass", setting: "pan", points: [point, moved] })).toBe("Moving a point on the pan curve of Bass…");
+    expect(tracks({ operation: "change_point", track: "Bass", setting: "pan", points: [point] })).toBe("Deleting a point on the pan curve of Bass…");
+    expect(stepWorded(call("change_track", { operation: "change_point", setting: "master_volume", points: [point] }), "refused")).toBe(
+      "Couldn't delete a point on the Master volume curve",
+    );
+  });
+
+  it("names the clip looped, and how far, or unlooped", () => {
+    expect(clips({ operation: "loop", end_bar: 12 })).toBe("Looping the Bass clip in bar 5 up to bar 12…");
+    expect(clips({ operation: "unloop" })).toBe("Stopping the repeats of the Bass clip in bar 5…");
+    expect(stepWorded(call("change_clip", { operation: "loop", track: "Bass", bar: 5, end_bar: 12 }), "done")).toBe(
+      "Looped the Bass clip in bar 5 up to bar 12",
+    );
   });
 
   it("names the bars a clip is resized to, or made over", () => {

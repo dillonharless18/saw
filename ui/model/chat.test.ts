@@ -580,6 +580,54 @@ describe("what each turn spent", () => {
     expect(spentIn(events)).toEqual([spending(4)]);
   });
 
+  it("reports the calls of a reply stopped just as a piece arrived, once the dropped request ends", async () => {
+    const stop = new AbortController();
+    const provider = createScriptedProvider(async function* () {
+      stop.abort();
+      yield { type: "text", delta: "Bar 1 " } as const;
+      yield { type: "text", delta: "and bar 2" } as const;
+      throw new ModelError("other", "Request was aborted.", spending(4));
+    });
+    const { events, onEvent } = collect();
+
+    const result = await ask({ provider, tools: [], system: SYSTEM }, [], "go", onEvent, stop.signal);
+    await new Promise((settled) => setTimeout(settled));
+
+    expect(result.outcome).toEqual({ status: "stopped", text: "Bar 1 " });
+    expect(spentIn(events)).toEqual([spending(4)]);
+    expect(events.filter((event) => event.type === "text")).toEqual([{ type: "text", delta: "Bar 1 " }]);
+  });
+
+  it("reports the calls of a turn that finished after the user stopped it partway", async () => {
+    const stop = new AbortController();
+    const provider = createScriptedProvider(async function* () {
+      yield { type: "text", delta: "Shown" } as const;
+      stop.abort();
+      yield { type: "text", delta: " hidden" } as const;
+      yield* turnSpending("Shown hidden", "end", spending(6));
+    });
+    const { events, onEvent } = collect();
+
+    await ask({ provider, tools: [], system: SYSTEM }, [], "go", onEvent, stop.signal);
+    await new Promise((settled) => setTimeout(settled));
+
+    expect(spentIn(events)).toEqual([spending(6)]);
+  });
+
+  it("settles a stopped reply at once, though the dropped request never ends", async () => {
+    const stop = new AbortController();
+    const provider = createScriptedProvider(async function* () {
+      stop.abort();
+      yield { type: "text", delta: "Bar 1 " } as const;
+      await new Promise<never>(() => {});
+    });
+    const { onEvent } = collect();
+
+    const result = await ask({ provider, tools: [], system: SYSTEM }, [], "go", onEvent, stop.signal);
+
+    expect(result.outcome).toEqual({ status: "stopped", text: "Bar 1 " });
+  });
+
   it("reports nothing for a turn that spent nothing", async () => {
     const provider = createScriptedProvider(says("Free."));
     const { events, onEvent } = collect();

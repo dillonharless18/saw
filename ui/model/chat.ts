@@ -224,6 +224,19 @@ async function runCalls(
   return results;
 }
 
+const spentOf = (event: ModelEvent): ChatEvent | null => (event.type === "turn" ? chatEventOf(event) : null);
+
+async function reportWhatTheRestSpent(events: AsyncIterator<ModelEvent>, onEvent: (event: ChatEvent) => void) {
+  try {
+    for (let next = await events.next(); !next.done; next = await events.next()) {
+      const spent = spentOf(next.value);
+      if (spent) onEvent(spent);
+    }
+  } catch (error) {
+    reportSpentBy(error, onEvent);
+  }
+}
+
 async function streamOneTurn(
   setup: ChatSetup,
   messages: readonly ModelMessage[],
@@ -232,12 +245,16 @@ async function streamOneTurn(
 ): Promise<StreamedTurn> {
   let streamed: StreamedTurn = { turn: null, textSoFar: "" };
   const request = requestOf(setup, messages);
+  const events = setup.provider.streamTurn(request, signal)[Symbol.asyncIterator]();
   try {
-    for await (const event of setup.provider.streamTurn(request, signal)) {
-      streamed = streamedAfter(streamed, event);
-      const chatEvent = chatEventOf(event);
+    for (let next = await events.next(); !next.done; next = await events.next()) {
+      streamed = streamedAfter(streamed, next.value);
+      const chatEvent = chatEventOf(next.value);
       if (chatEvent) onEvent(chatEvent);
-      if (isStopped(signal)) break;
+      if (isStopped(signal)) {
+        void reportWhatTheRestSpent(events, onEvent);
+        break;
+      }
     }
   } catch (error) {
     reportSpentBy(error, onEvent);

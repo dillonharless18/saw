@@ -2535,6 +2535,16 @@ button.track-plugin-name {
   width: 3em;
 }
 
+.swing-box input[type="checkbox"] {
+  width: auto;
+}
+
+.swing-tone {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .tone-card {
   display: grid;
   gap: 6px;

@@ -6,7 +6,7 @@ import { plural } from "./toldWords";
 
 export const OCTAVE_BANDS_HZ = [31.5, 63, 125, 250, 500, 1_000, 2_000, 4_000, 8_000, 16_000] as const;
 
-const STEP_WORDS: Record<ToneStep, string> = { "1/4": "quarters", "1/8": "8ths", "1/16": "16ths", "1/32": "32nds" };
+export const STEP_WORDS: Record<ToneStep, string> = { "1/4": "quarters", "1/8": "8ths", "1/16": "16ths", "1/32": "32nds" };
 
 export const keyWords = (root: PitchClass, minor: boolean): string => `${NOTE_NAMES[root % 12]} ${minor ? "minor" : "major"}`;
 
@@ -217,8 +217,14 @@ function keyLine(reading: ToneReading): string {
   return `Key: ${reading.key.map(keyGroupWords).join(" · ")}.`;
 }
 
-const keptSwingWords = (kept: KeptTone): string =>
-  kept.swing === null ? "none kept" : `kept as the tone's: ${STEP_WORDS[kept.swing.step]} at ${wholeOrTenths(kept.swing.percent)} %`;
+const toneSwingWords = (swing: ToneSwing): string => `${STEP_WORDS[swing.step]} at ${wholeOrTenths(swing.percent)} %`;
+
+function keptSwingWords({ swing, swingOn }: KeptTone): string {
+  if (swing === null) return "none kept";
+  return swingOn
+    ? `kept as the tone's, switched on: ${toneSwingWords(swing)}, start swing from it`
+    : `the tone's (${toneSwingWords(swing)}) switched off: start from straight timing`;
+}
 
 function swingLine(kept: KeptTone): string {
   const measured = kept.reading.swing.map(swingWords).join(" · ");

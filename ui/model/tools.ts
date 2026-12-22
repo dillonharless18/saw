@@ -2278,13 +2278,13 @@ export function setLensTool(bridge: Pick<Bridge, "setLens">, onLensSet: (project
   };
 }
 
-export const TONE_OPERATIONS = ["start", "again"] as const;
+export const TONE_OPERATIONS = ["start", "again", "swing_on", "swing_off"] as const;
 export type ToneOperation = (typeof TONE_OPERATIONS)[number];
 export type SetTheTone = (operation: ToneOperation) => Promise<string>;
 
 export function toneOperationAsked(input: unknown): Checked<ToneOperation> {
   const operation = TONE_OPERATIONS.find((each) => each === (input as { operation?: unknown } | null)?.operation);
-  return operation ? { request: operation } : { refusal: 'operation must be "start" or "again".' };
+  return operation ? { request: operation } : { refusal: `operation must be one of ${TONE_OPERATIONS.map((each) => `"${each}"`).join(", ")}.` };
 }
 
 const SET_THE_TONE_SPEC: ToolSpec = {
@@ -2294,7 +2294,7 @@ const SET_THE_TONE_SPEC: ToolSpec = {
     "Set the Tone (File ▸ Set the Tone…): show The tone card, measured from 1 to 8 example songs. start: the user picks the " +
     "files in SAW's file panel while the call waits; the result says what was read, or says cancelled when none were picked " +
     "and nothing changed. again: show the card of the tone the project keeps. Only the user accepts or dismisses the card; " +
-    "nothing changes before that.",
+    "nothing changes before that. swing_on, swing_off: the switch for starting swing from the kept tone's swing or straight; one undo step.",
   inputSchema: {
     type: "object",
     properties: {

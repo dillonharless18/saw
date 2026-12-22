@@ -107,7 +107,7 @@ describe("A card shown again", () => {
   });
 
   it("is shown from the tone the project keeps, as the project holds it, and not without one", () => {
-    const tone: KeptTone = { examples: fiveExamples, swing: { step: "1/16", percent: 58.2 }, reading: disagreeing };
+    const tone: KeptTone = { examples: fiveExamples, swing: { step: "1/16", percent: 58.2 }, swingOn: true, reading: disagreeing };
     const card = keptCardAsHeld({ ...emptyProject, tempoBpm: 140, key: null, tone });
 
     expect([card?.tempo.selected, card?.key.selected, card?.swing.selected, card?.names]).toEqual([3, null, 0, []]);
@@ -141,7 +141,7 @@ describe("Accepting the tone card", () => {
   });
 });
 
-const kept: KeptTone = { examples: fiveExamples, swing: { step: "1/16", percent: 58 }, reading: disagreeing };
+const kept: KeptTone = { examples: fiveExamples, swing: { step: "1/16", percent: 58 }, swingOn: true, reading: disagreeing };
 
 const userSaid = (text: string): ModelMessage => ({ role: "user", text }) as ModelMessage;
 
@@ -152,7 +152,7 @@ describe("The <tone> block Claude reads", () => {
     expect(block).toMatch(/^<tone examples="5">\n/);
     expect(block).toContain("Tempo: 92 bpm (examples 1, 2, 4) · 140 bpm (examples 3, 5).");
     expect(block).toContain("Key: A minor (examples 1, 2, 3) · C major (examples 4, 5).");
-    expect(block).toContain("Swing: kept as the tone's: 16ths at 58 %; measured 16ths at 58.2 % (56–61 %), examples 1, 2, 3.");
+    expect(block).toContain("Swing: kept as the tone's, switched on: 16ths at 58 %, start swing from it; measured 16ths at 58.2 % (56–61 %), examples 1, 2, 3.");
     expect(block).toContain("Drums at 92 bpm, per step of a bar, % of bars with a hit (examples 1, 2, 4):\nlow: 90 0 0 0");
     expect(block).toContain("Loudness: −9 LUFS integrated (−10 to −8), crest 8 dB.");
     expect(block).not.toMatch(/\.mp3|\.m4a/);
@@ -165,6 +165,7 @@ describe("The <tone> block Claude reads", () => {
     expect(toneToSend([], kept, 92)).toBe(block);
     expect(toneToSend([userSaid(`<project_context>\n</project_context>\n\n${block}\n\nhi`)], kept, 92)).toBe("");
     expect(toneToSend([userSaid(block)], { ...kept, swing: null }, 92)).toContain("Swing: none kept");
+    expect(toneToSend([userSaid(block)], { ...kept, swingOn: false }, 92)).toContain("Swing: the tone's (16ths at 58 %) switched off: start from straight timing; measured");
     const gone = toneToSend([userSaid(block)], null, 92);
     expect(gone).toContain("This project has no tone now");
     expect(toneToSend([userSaid(block), userSaid(gone)], null, 92)).toBe("");

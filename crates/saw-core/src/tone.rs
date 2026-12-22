@@ -18,6 +18,7 @@ const STEPS_IN_A_BAR_AT_MOST: usize = 64;
 pub struct Tone {
     examples: Vec<ToneExample>,
     swing: Option<ToneSwing>,
+    swing_on: bool,
     measured_with: u32,
 }
 
@@ -26,14 +27,20 @@ pub struct Tone {
 struct ToneKept {
     examples: Vec<ToneExample>,
     swing: Option<ToneSwing>,
+    #[serde(default = "kept_swing_starts_on")]
+    swing_on: bool,
     measured_with: u32,
+}
+
+fn kept_swing_starts_on() -> bool {
+    true
 }
 
 impl TryFrom<ToneKept> for Tone {
     type Error = String;
 
     fn try_from(kept: ToneKept) -> Result<Tone, String> {
-        Tone::new(kept.examples, kept.swing).map(|tone| Tone { measured_with: kept.measured_with, ..tone })
+        Tone::new(kept.examples, kept.swing).map(|tone| Tone { swing_on: kept.swing_on, measured_with: kept.measured_with, ..tone })
     }
 }
 
@@ -46,7 +53,7 @@ impl Tone {
         if let Some(swing) = swing {
             swing.check()?;
         }
-        Ok(Tone { examples, swing, measured_with: TONE_MEASURED_WITH })
+        Ok(Tone { examples, swing, swing_on: kept_swing_starts_on(), measured_with: TONE_MEASURED_WITH })
     }
 
     pub fn examples(&self) -> &[ToneExample] {
@@ -55,6 +62,14 @@ impl Tone {
 
     pub fn swing(&self) -> Option<ToneSwing> {
         self.swing
+    }
+
+    pub fn swing_on(&self) -> bool {
+        self.swing_on
+    }
+
+    pub fn with_swing_on(&self, swing_on: bool) -> Option<Tone> {
+        self.swing.map(|_| Tone { swing_on, ..self.clone() })
     }
 
     pub fn measured_with(&self) -> u32 {

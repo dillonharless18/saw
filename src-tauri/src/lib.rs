@@ -934,6 +934,7 @@ pub fn run() {
             setting_the_tone::kept_tone,
             setting_the_tone::forget_tone_examples,
             setting_the_tone::accept_tone,
+            setting_the_tone::set_tone_swing_on,
             importing::import_audio,
             waveforms::audio_peaks,
             files::load_chat,

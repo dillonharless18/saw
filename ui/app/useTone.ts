@@ -12,11 +12,12 @@ import type { SetNotice } from "./setNotice";
 
 export const MEASURING = "Measuring example";
 const TONE_NOT_ACCEPTED = "Could not set the tone";
+const SWING_NOT_SWITCHED = "Could not switch the tone's swing";
 
 export const measuringWords = (index: number, count: number): string => `${MEASURING} ${index + 1} of ${count}…`;
 
 export interface ToneShell {
-  readonly bridge: Pick<Bridge, "pickExamples" | "measureToneExample" | "toneReading" | "forgetToneExamples" | "acceptTone">;
+  readonly bridge: Pick<Bridge, "pickExamples" | "measureToneExample" | "toneReading" | "forgetToneExamples" | "acceptTone" | "setToneSwingOn">;
   readonly fileWork: Pick<FileWork, "withFile" | "claimingFileWork">;
   readonly wholeNow: () => ProjectView | null;
   readonly showChangeMadeElsewhere: (project: ProjectView) => void;
@@ -83,8 +84,28 @@ export function useTone({ bridge, fileWork, wholeNow, showChangeMadeElsewhere, s
     [fileWork, measured, showPicked],
   );
 
+  const swingSwitched = useCallback(
+    async (on: boolean): Promise<string> => {
+      const result = await bridge.setToneSwingOn(on);
+      showChangeMadeElsewhere(result.project);
+      return result.summary;
+    },
+    [bridge, showChangeMadeElsewhere],
+  );
+
+  const switchSwing = useCallback(
+    (on: boolean) => {
+      swingSwitched(on).then(
+        () => setNotice(clearedIfStartsWith(SWING_NOT_SWITCHED)),
+        (error) => setNotice(`${SWING_NOT_SWITCHED}: ${messageOf(error)}`),
+      );
+    },
+    [swingSwitched, setNotice],
+  );
+
   const forClaude = useCallback(
     async (operation: ToneOperation): Promise<string> => {
+      if (operation === "swing_on" || operation === "swing_off") return swingSwitched(operation === "swing_on");
       if (operation === "again") {
         const shown = keptCardAsHeld(wholeNow());
         if (shown === null) throw new Error(NO_TONE_KEPT);
@@ -101,7 +122,7 @@ export function useTone({ bridge, fileWork, wholeNow, showChangeMadeElsewhere, s
         },
       );
     },
-    [fileWork, measured, wholeNow, setCard, showPicked],
+    [fileWork, measured, wholeNow, setCard, showPicked, swingSwitched],
   );
 
   const [accepting, setAccepting] = useState(false);
@@ -141,5 +162,5 @@ export function useTone({ bridge, fileWork, wholeNow, showChangeMadeElsewhere, s
 
   const serial = shown?.serial ?? 0;
   const lens = lensAsked.serial === serial ? lensAsked.asked : NO_LENS_ASKED;
-  return { card, serial, lens, accepting, startByHand, forClaude, accept, dismiss };
+  return { card, serial, lens, accepting, startByHand, forClaude, accept, dismiss, switchSwing };
 }

@@ -413,6 +413,7 @@ export interface ToneReading {
 export interface KeptTone {
   examples: ToneExample[];
   swing: ToneSwing | null;
+  swingOn: boolean;
   reading: ToneReading;
 }
 
@@ -1016,6 +1017,7 @@ export interface Bridge {
   toneReading(examples: ToneExample[]): Promise<ToneReading>;
   forgetToneExamples(): Promise<void>;
   acceptTone(accepted: ToneAccepted): Promise<SettingsResult>;
+  setToneSwingOn(on: boolean): Promise<SettingsResult>;
   importAudio(pick: AudioPick, trackId: TrackId | null, bar: number): Promise<EditResult>;
   audioPeaks(fileKey: AudioFileKey): Promise<PeaksView | null>;
   loadChat(): Promise<SavedChatEntry[]>;
@@ -1318,6 +1320,7 @@ export const tauriBridge: Bridge = {
   toneReading: (examples) => invoke<ToneReading>("tone_reading", { examples }),
   forgetToneExamples: () => invoke<void>("forget_tone_examples"),
   acceptTone: (accepted) => invoke<SettingsResult>("accept_tone", { accepted }),
+  setToneSwingOn: (on) => invoke<SettingsResult>("set_tone_swing_on", { on }),
   importAudio: (pick, trackId, bar) => invoke<EditResult>("import_audio", { pick, trackId, bar }),
   audioPeaks: (fileKey) => invoke<PeaksView | null>("audio_peaks", { fileKey }),
   loadChat: () => invoke<SavedChatEntry[]>("load_chat"),

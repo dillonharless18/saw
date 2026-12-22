@@ -27,7 +27,7 @@ const reading = aReading({
   keySelected: 0,
 });
 const examples = [anExample(92), anExample(93)];
-const kept: KeptTone = { examples, swing: null, reading };
+const kept: KeptTone = { examples, swing: null, swingOn: true, reading };
 
 const LENS_SUGGESTED = says('{"lenses": ["jazz", "rnb-gospel"], "why": "Swung 16ths."}');
 
@@ -53,7 +53,7 @@ const userText = (request: ModelRequest): string => {
   return message && "text" in message ? message.text : "";
 };
 
-const setTheTone = (operation: "start" | "again"): ToolCall => ({ id: `t-${operation}`, name: "set_the_tone", input: { operation } });
+const setTheTone = (operation: "start" | "again" | "swing_on" | "swing_off"): ToolCall => ({ id: `t-${operation}`, name: "set_the_tone", input: { operation } });
 
 const theCard = () => screen.queryByRole("region", { name: "The tone" });
 
@@ -129,7 +129,7 @@ describe("Claude's set_the_tone", () => {
       ],
       swingSelected: null,
     });
-    const held = { ...project, tempoBpm: 46, key: { root: 0, scale: "major", pitchClasses: [] }, tone: { examples, swing: { step: "1/8", percent: 62 }, reading: swung } } as ProjectView;
+    const held = { ...project, tempoBpm: 46, key: { root: 0, scale: "major", pitchClasses: [] }, tone: { examples, swing: { step: "1/8", percent: 62 }, swingOn: true, reading: swung } } as ProjectView;
     const { bridge, user } = await renderApp(held, [asks(setTheTone("again")), says("Here it is.")]);
     bridge.readingOf = () => swung;
 
@@ -216,7 +216,7 @@ describe("The <tone> block once per change", () => {
       ],
       tempoSelected: 0,
     });
-    const keptTwo: KeptTone = { examples, swing: null, reading: twoTempos };
+    const keptTwo: KeptTone = { examples, swing: null, swingOn: true, reading: twoTempos };
     const { bridge, provider, user } = await renderApp({ ...project, tempoBpm: 92, tone: keptTwo }, [says("One."), says("Two."), says("Three.")]);
     await askClaude(user, "first", "One.");
 
@@ -256,5 +256,40 @@ describe("Reshaping a part in the tone", () => {
     expect(provider.requests[0].system).toBe(SYSTEM_PROMPT);
     expect(userText(provider.requests[0])).toContain(toneBlock(kept, project.tempoBpm));
     expect(bridge.writeCalls).toEqual([expect.objectContaining({ track: "Drums", startBar: 1, endBar: 2 })]);
+  });
+});
+
+describe("The tone's swing switch, for Claude", () => {
+  const swungKept: KeptTone = { ...kept, swing: { step: "1/16", percent: 58 } };
+
+  it("swing_off switches the tone's swing off, and the next message's <tone> block says to start from straight", async () => {
+    const { bridge, provider, user } = await renderApp({ ...project, tone: swungKept }, [asks(setTheTone("swing_off")), says("Off."), says("Two.")]);
+
+    await askClaude(user, "stop using the examples' swing", "Off.");
+    await askClaude(user, "second", "Two.");
+
+    expect(bridge.setToneSwingOnCalls).toEqual([false]);
+    const [result] = toolResultsOf(provider.requests[1]);
+    expect(result.isError).toBe(false);
+    expect(result.content).toContain("the tone's swing switched off");
+    expect(userText(provider.requests[0])).toContain("switched on: 16ths at 58 %, start swing from it");
+    expect(userText(provider.requests[2])).toContain("Swing: the tone's (16ths at 58 %) switched off: start from straight timing");
+  });
+
+  it("swing_on with no swing kept says why, and changes nothing", async () => {
+    const { bridge, provider, user } = await renderApp({ ...project, tone: kept }, [asks(setTheTone("swing_on")), says("None kept.")]);
+
+    await askClaude(user, "use the tone's swing", "None kept.");
+
+    const [result] = toolResultsOf(provider.requests[1]);
+    expect(result.isError).toBe(true);
+    expect(result.content).toContain("no swing as the tone's");
+    expect(bridge.setToneSwingOnCalls).toEqual([true]);
+  });
+
+  it("is guided in the system prompt: the kept swing while switched on, straight while off", () => {
+    const tone = SYSTEM_PROMPT.split("\n").find((line) => line.startsWith("The tone:")) ?? "";
+
+    expect(tone).toMatch(/kept swing while it is switched on[^.]*off, start from straight/);
   });
 });

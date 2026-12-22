@@ -93,6 +93,7 @@ pub(crate) fn tone_reading(examples: Vec<ToneExample>) -> Result<ToneReading, St
 pub(crate) struct KeptTone {
     examples: Vec<ToneExample>,
     swing: Option<ToneSwing>,
+    swing_on: bool,
     reading: ToneReading,
 }
 
@@ -103,7 +104,7 @@ pub(crate) fn kept_tone(state: tauri::State<'_, AppState>) -> Result<Option<Kept
 
 impl KeptTone {
     pub(crate) fn of(project: &Project) -> Option<KeptTone> {
-        project.tone().map(|tone| KeptTone { examples: tone.examples().to_vec(), swing: tone.swing(), reading: ToneReading::of(tone.examples()) })
+        project.tone().map(|tone| KeptTone { examples: tone.examples().to_vec(), swing: tone.swing(), swing_on: tone.swing_on(), reading: ToneReading::of(tone.examples()) })
     }
 }
 
@@ -150,6 +151,19 @@ pub(crate) fn tone_accepted(state: &AppState, accepted: ToneAcceptedDto) -> Resu
     change.changes.push(format!("the tone kept, measured from {examples} example{}", if examples == 1 { "" } else { "s" }));
     let session = play_session(state, session)?;
     lock(&state.example_picks, "example picks")?.forget();
+    Ok(SettingsResult::of(done_words(&change.changes), change, &session))
+}
+
+#[tauri::command]
+pub(crate) fn set_tone_swing_on(state: tauri::State<'_, AppState>, on: bool) -> Result<SettingsResult, String> {
+    tone_swing_switched(&state, on)
+}
+
+pub(crate) fn tone_swing_switched(state: &AppState, on: bool) -> Result<SettingsResult, String> {
+    let mut session = session_taken_now(&state.session)?;
+    let mut change = session.set_tone_swing_on(on).map_err(|e| e.to_string())?;
+    change.changes.push(format!("the tone's swing switched {}", if on { "on" } else { "off" }));
+    let session = play_session(state, session)?;
     Ok(SettingsResult::of(done_words(&change.changes), change, &session))
 }
 
@@ -257,7 +271,7 @@ mod tests {
         let result = page_json(tone_accepted(&state, asked(json!({ "tempoBpm": null, "key": null, "lensChanged": false, "lens": null, "examples": [example(92.0), example(93.0)], "swing": null }))).unwrap());
 
         let tone = &result["project"]["tone"];
-        assert_eq!(crate::testing::keys_of(tone), ["examples", "reading", "swing"]);
+        assert_eq!(crate::testing::keys_of(tone), ["examples", "reading", "swing", "swingOn"]);
         assert_eq!(tone["reading"]["examples"], json!(2));
         assert_eq!(tone["examples"].as_array().unwrap().len(), 2);
     }
@@ -269,5 +283,28 @@ mod tests {
         assert!(tone_accepted(&state, asked(json!({ "tempoBpm": 92.0, "key": null, "lensChanged": false, "lens": null, "examples": [], "swing": null }))).is_err());
         assert!(tone_accepted(&state, asked(json!({ "tempoBpm": 92.0, "key": null, "lensChanged": true, "lens": "Jazz!", "examples": [example(92.0)], "swing": null }))).is_err());
         assert_eq!(state.session.lock().unwrap().project().tempo_bpm(), 120.0);
+    }
+
+    #[test]
+    fn switching_the_tones_swing_off_reaches_the_view_and_undo_takes_it_back() {
+        let state = a_state();
+        tone_accepted(&state, asked(json!({ "tempoBpm": null, "key": null, "lensChanged": false, "lens": null, "examples": [example(92.0)], "swing": { "step": "1/8", "percent": 62.0 } }))).unwrap();
+
+        let result = page_json(tone_swing_switched(&state, false).unwrap());
+
+        assert_eq!(result["project"]["tone"]["swingOn"], json!(false));
+        assert_eq!(result["project"]["tone"]["swing"], json!({ "step": "1/8", "percent": 62.0 }));
+        assert!(result["summary"].as_str().unwrap().contains("the tone's swing switched off"), "{}", result["summary"]);
+        state.session.lock().unwrap().undo().unwrap();
+        assert!(KeptTone::of(state.session.lock().unwrap().project()).unwrap().swing_on);
+    }
+
+    #[test]
+    fn switching_with_no_swing_kept_says_why_and_changes_nothing() {
+        let state = a_state();
+
+        let Err(refused) = tone_swing_switched(&state, false) else { panic!("switched with no swing kept") };
+
+        assert!(refused.contains("no swing as the tone's"), "{refused}");
     }
 }

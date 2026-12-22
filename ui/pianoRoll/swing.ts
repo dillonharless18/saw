@@ -1,4 +1,4 @@
-import type { EditCommand, NoteRef, Tick } from "../bridge";
+import type { EditCommand, KeptTone, NoteRef, Tick } from "../bridge";
 import { STEP_TICKS } from "../model/toolRequests";
 
 export const FIRST_SWING_PERCENT = 60;
@@ -16,6 +16,15 @@ export function swingPercentTyped(typed: string): number | null {
   if (!/^\d+$/.test(trimmed)) return null;
   const percent = Number(trimmed);
   return percent >= LEAST_SWING_PERCENT && percent <= MOST_SWING_PERCENT ? percent : null;
+}
+
+export const swingWithin = (percent: number): number => Math.min(MOST_SWING_PERCENT, Math.max(LEAST_SWING_PERCENT, Math.round(percent)));
+
+export type ToneSwingKept = Pick<KeptTone, "swing" | "swingOn">;
+
+export function swingStart(tone: ToneSwingKept | null, lastUsed: number): number {
+  if (tone === null || tone.swing === null) return lastUsed;
+  return tone.swingOn ? swingWithin(tone.swing.percent) : LEAST_SWING_PERCENT;
 }
 
 export function swingCommand(notes: readonly NoteRef[], grid: Tick, percent: number): EditCommand | null {

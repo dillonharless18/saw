@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::{new_session, saved_json};
-use saw_core::{DrumShares, DrumsAtEachTempo, Fold, Grid, Key, LensAccepted, LensId, OCTAVE_BANDS, Project, Tone, ToneAccepted, ToneExample, ToneKey, ToneReading, ToneSwing};
+use saw_core::{DrumShares, DrumsAtEachTempo, Fold, Grid, Key, LensAccepted, LensId, OCTAVE_BANDS, Project, SettingsError, Tone, ToneAccepted, ToneExample, ToneKey, ToneReading, ToneSwing};
 use serde_json::json;
 
 const STEPS: usize = 16;
@@ -264,4 +264,64 @@ fn drum_habits_combine_every_example_each_on_its_own_grid_whatever_its_tempo() {
     let drums = reading.tempo[reading.tempo_selected.unwrap()].drums.clone().unwrap();
     assert_eq!(drums.examples, vec![0, 1, 2]);
     assert!((drums.low[8].share - 1.0 / 3.0).abs() < 1e-9);
+}
+
+fn a_swung_tone() -> Tone {
+    Tone::new(vec![example(92.0)], Some(ToneSwing { step: Grid::Sixteenth, percent: 58.0 })).unwrap()
+}
+
+fn with_tone(tone: Tone) -> saw_core::Session {
+    let mut s = new_session();
+    s.accept_tone(ToneAccepted { tempo_bpm: None, key: None, lens: LensAccepted::Unchanged, tone }).unwrap();
+    s
+}
+
+#[test]
+fn the_tones_swing_is_kept_switched_on() {
+    let s = with_tone(a_swung_tone());
+
+    let tone = s.project().tone().unwrap();
+    assert!(tone.swing_on());
+    assert_eq!(tone.swing(), Some(ToneSwing { step: Grid::Sixteenth, percent: 58.0 }));
+}
+
+#[test]
+fn switching_the_tones_swing_off_and_on_is_a_step_each_that_undo_takes_back() {
+    let mut s = with_tone(a_swung_tone());
+
+    s.set_tone_swing_on(false).unwrap();
+    assert!(!s.project().tone().unwrap().swing_on());
+    assert_eq!(s.project().tone().unwrap().swing(), Some(ToneSwing { step: Grid::Sixteenth, percent: 58.0 }));
+    s.set_tone_swing_on(true).unwrap();
+    assert!(s.project().tone().unwrap().swing_on());
+
+    s.undo().unwrap();
+    assert!(!s.project().tone().unwrap().swing_on());
+    s.undo().unwrap();
+    assert!(s.project().tone().unwrap().swing_on());
+}
+
+#[test]
+fn the_switch_is_refused_with_no_swing_kept_and_already_so_when_it_is_so() {
+    let mut no_tone = new_session();
+    let mut no_swing = with_tone(a_tone());
+    let mut swung = with_tone(a_swung_tone());
+
+    assert!(matches!(no_tone.set_tone_swing_on(false), Err(SettingsError::NoToneSwing)));
+    assert!(matches!(no_swing.set_tone_swing_on(false), Err(SettingsError::NoToneSwing)));
+    assert!(matches!(swung.set_tone_swing_on(true), Err(SettingsError::AlreadySo)));
+    assert!(SettingsError::NoToneSwing.to_string().contains("no swing as the tone's"));
+}
+
+#[test]
+fn the_switch_is_saved_and_a_tone_saved_before_it_opens_switched_on() {
+    let mut s = with_tone(a_swung_tone());
+    s.set_tone_swing_on(false).unwrap();
+
+    let mut file = saved_json(s.project());
+    assert_eq!(file["tone"]["swingOn"], json!(false));
+    assert!(!Project::from_file_text(&file.to_string()).unwrap().tone().unwrap().swing_on());
+
+    file["tone"].as_object_mut().unwrap().remove("swingOn");
+    assert!(Project::from_file_text(&file.to_string()).unwrap().tone().unwrap().swing_on());
 }

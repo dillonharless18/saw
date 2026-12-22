@@ -2159,9 +2159,20 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       }
       if (accepted.lensChanged) after = { ...after, lens: accepted.lens };
       changes.push(`the tone kept, measured from ${accepted.examples.length} examples`);
-      after = { ...after, tone: { examples: accepted.examples, swing: accepted.swing, reading: fake.readingOf(accepted.examples) } };
+      after = { ...after, tone: { examples: accepted.examples, swing: accepted.swing, swingOn: true, reading: fake.readingOf(accepted.examples) } };
       stepsMade += 1;
       afterSteps = { ...after, unsaved: true, doneSteps: [...afterSteps.doneSteps, stepsMade], redoStep: null };
+      afterMixing = afterSteps;
+      return { summary: `Done: ${changes.join("; ")}.`, changes, step: stepsMade, project: afterSteps };
+    },
+    setToneSwingOnCalls: [] as boolean[],
+    async setToneSwingOn(on: boolean): Promise<SettingsResult> {
+      fake.setToneSwingOnCalls.push(on);
+      const tone = afterSteps.tone;
+      if (tone === null || tone.swing === null) throw "Nothing changed: this project keeps no swing as the tone's: accept a tone with its swing row ticked first";
+      const changes = [`the tone's swing switched ${on ? "on" : "off"}`];
+      stepsMade += 1;
+      afterSteps = { ...afterSteps, tone: { ...tone, swingOn: on }, unsaved: true, doneSteps: [...afterSteps.doneSteps, stepsMade], redoStep: null };
       afterMixing = afterSteps;
       return { summary: `Done: ${changes.join("; ")}.`, changes, step: stepsMade, project: afterSteps };
     },

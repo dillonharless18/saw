@@ -754,6 +754,7 @@ pub enum SettingsError {
     Uncounted(PositionRefused),
     Refused(CommandError),
     AlreadySo,
+    NoToneSwing,
 }
 
 impl fmt::Display for SettingsError {
@@ -780,6 +781,7 @@ impl fmt::Display for SettingsError {
             SettingsError::Uncounted(refused) => write!(f, "the cycle cannot start or end there: {refused}."),
             SettingsError::Refused(reason) => write!(f, "{reason}"),
             SettingsError::AlreadySo => write!(f, "the project already has those settings"),
+            SettingsError::NoToneSwing => write!(f, "this project keeps no swing as the tone's: accept a tone with its swing row ticked first"),
         }
     }
 }
@@ -2344,6 +2346,13 @@ impl Session {
         let mut changes = self.settings_changed_since(before);
         changes.extend(self.project.audio_moved_on_its_bars_since(&audio_before));
         Ok(SettingsChange { step, changes, proposal_set_aside })
+    }
+
+    pub fn set_tone_swing_on(&mut self, swing_on: bool) -> Result<SettingsChange, SettingsError> {
+        self.end_drag();
+        let switched = self.project.tone().and_then(|tone| tone.with_swing_on(swing_on)).ok_or(SettingsError::NoToneSwing)?;
+        let step = self.apply_as_new_step(vec![Command::SetTone { tone: Some(switched) }])?;
+        Ok(SettingsChange { step, changes: Vec::new(), proposal_set_aside: None })
     }
 
     fn settings_commands(&self, settings: ProjectSettings) -> Result<Vec<Command>, SettingsError> {

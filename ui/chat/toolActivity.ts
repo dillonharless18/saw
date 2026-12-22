@@ -226,7 +226,10 @@ const ACTIVITY: Record<ChatToolName, Describe> = {
     if (input.action === "split" || input.action === "from_notes") return step(SETTING, `the syllables of "${input.word}" ${input.action === "split" ? "as you typed them" : "from its notes"}`);
     return step(input.action === "clear" ? REMOVING : SETTING, `your stress mark on "${input.word}"`);
   },
-  set_the_tone: (input) => (input.operation === "again" ? step(SHOWING, "the tone the project keeps") : step(MEASURING, "the example songs you pick for The tone")),
+  set_the_tone: (input) => {
+    if (input.operation === "swing_on" || input.operation === "swing_off") return step(SETTING, `the tone's swing switch ${input.operation === "swing_on" ? "on" : "off"}`);
+    return input.operation === "again" ? step(SHOWING, "the tone the project keeps") : step(MEASURING, "the example songs you pick for The tone");
+  },
   set_lens: (input) => (input.lens === NO_LENS_WORD ? step(REMOVING, "the project's lens") : step(SETTING, `the project's lens to ${lensNamed(String(input.lens))}`)),
 };
 

@@ -251,7 +251,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
 
   const notes = useNoteActions({ bridge, project, chosenNotes, selection, grid, latest, playheadNow, clipboard, selectionBeforeStep, handStep, showOrSay, stepOrSay, edit, setDragEffect, setNotice });
   const { copy, editOnRoll, showDragEffect, auditionPad, setVelocities } = notes;
-  const swing = useSwing({ selection, grid, edit });
+  const swing = useSwing({ selection, grid, tone: whole?.tone ?? null, edit });
   const drumPattern = usePattern({ latest, shownTrack, onDrumTrack, playheadNow, stepOrSay, setNotice });
   const { lyricOf, openLyric, lyricDone, editLyric } = useLyricEditing({ project, chosenNotes, inView, latest, selectNotes, requestView, edit });
   const clips = useClipActions({ whole, shownTrack, selectedClip, latest, playheadNow, clipboard, handStep, showOrSay, editOrSay, selectClip, setNotice });
@@ -397,7 +397,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     setToolbarMenuAt: windows.setToolbarMenuAt,
   };
 
-  const swingBox = swing.shown && <SwingBox grid={grid} percent={swing.percent} onSwing={swing.swing} onClose={swing.closeSwing} />;
+  const swingBox = swing.shown && <SwingBox grid={grid} percent={swing.percent} tone={whole?.tone ?? null} onSwing={swing.swing} onToneSwing={tone.switchSwing} onClose={swing.closeSwing} />;
   const patternBox = drumPattern.shown && <PatternBox {...drumPattern.shown} onWrite={drumPattern.write} onClose={drumPattern.closePattern} />;
   const proposalBar = proposalInRoll && proposal && (
     <ProposalBar open={proposal} stillWriting={claudeBusy} onAccept={acceptProposal} onReject={rejectProposal} onHear={hear} onPick={pickVariation} />

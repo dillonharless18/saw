@@ -99,7 +99,7 @@ SAW's own two layouts, the window's two arrangements of the same parts, on ⌘1 
 _Avoid_: Mixer window, console (Mix is the same window, rearranged)
 
 **Settings window**:
-The window for settings that belong to SAW as a whole, not to a project: SAW ▸ Settings… (⌘,), with panes General, Sound, Appearance, Claude and AI Apps. Settings that belong to a project stay in the toolbar. It is drawn inside SAW's window, one at a time, and the song's keys wait while it is open (ADR 53). The settings are kept in `settings.json` in SAW's own folder. The code calls it `SettingsWindow` and each change a `SettingChange`.
+The window for settings that belong to SAW as a whole, not to a project: SAW ▸ Settings… (⌘,), with panes General, Sound, Appearance, Beatbox, Claude (with its own tabs, Model and Memory) and AI Apps. Settings that belong to a project stay in the toolbar. It is drawn inside SAW's window, one at a time, and the song's keys wait while it is open (ADR 53). The settings are kept in `settings.json` in SAW's own folder. The code calls it `SettingsWindow` and each change a `SettingChange`.
 _Avoid_: Preferences, app settings dialog
 
 **Theme**:

@@ -219,6 +219,10 @@ impl AudioSource {
         AudioSource { trimmed_frames, ..self }
     }
 
+    pub fn fade_room(&self, clip_frames: u64) -> u64 {
+        clip_frames
+    }
+
     pub fn first_frame_heard(&self) -> u64 {
         self.start_frame.saturating_add(self.trimmed_frames)
     }
@@ -376,7 +380,7 @@ impl Clip {
 
     pub(crate) fn with_fades_fitted(mut self, frames_at: impl Fn(u64, u32) -> u64) -> Clip {
         if let ClipContent::Audio(source) = &mut self.content {
-            source.fades = source.fades.fitted_to(frames_at(self.length_ticks, source.rate));
+            source.fades = source.fades.fitted_to(source.fade_room(frames_at(self.length_ticks, source.rate)));
         }
         self
     }

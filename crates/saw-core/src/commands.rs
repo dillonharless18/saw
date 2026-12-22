@@ -1732,7 +1732,7 @@ impl Project {
         let Some(source) = faded.audio_source() else {
             return Err(CommandError::NotesHaveNoFades { clip: name, track });
         };
-        let clip_frames = self.frame_at_tick(faded.length_ticks, source.rate);
+        let clip_frames = source.fade_room(self.frame_at_tick(faded.length_ticks, source.rate));
         if !fades.fit_in(clip_frames) {
             return Err(CommandError::FadesLongerThanTheClip {
                 clip: name,

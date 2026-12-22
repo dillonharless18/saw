@@ -170,6 +170,8 @@ export const toolParam = (tool: ToolSpec, profile: ProviderProfile): Anthropic.B
   ...(profile.eagerToolInput && { eager_input_streaming: true }),
 });
 
+const systemParamOf = (request: ModelRequest): StreamParams["system"] => request.system;
+
 export const paramsOf = (request: ModelRequest, profile: ProviderProfile): StreamParams => ({
   model: profile.model,
   max_tokens: profile.maxTokens,
@@ -178,7 +180,7 @@ export const paramsOf = (request: ModelRequest, profile: ProviderProfile): Strea
   ...(profile.thinking && { thinking: { type: "adaptive" as const } }),
   ...(profile.effort && { output_config: { effort: profile.effort } }),
   ...(profile.promptCache && { cache_control: PROMPT_CACHE }),
-  system: request.system,
+  system: systemParamOf(request),
   tools: request.tools.map((tool) => toolParam(tool, profile)),
   messages: request.messages.map(toParam),
 });

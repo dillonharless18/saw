@@ -3760,7 +3760,7 @@ fn tone_commands(accepted: ToneAccepted) -> Vec<Command> {
     let key = accepted.key.map(|key| Command::SetKey { key: Some(key) });
     let lens = match accepted.lens {
         LensAccepted::Unchanged => None,
-        LensAccepted::Set(lens) => Some(Command::SetLens { lens: lens.map(ProjectLens::from) }),
+        LensAccepted::Set(lens) => Some(Command::SetLens { lens }),
     };
     [tempo, key, Some(Command::SetTone { tone: Some(accepted.tone) }), lens].into_iter().flatten().collect()
 }

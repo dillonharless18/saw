@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::mix::set_reporting_change;
-use crate::{Grid, Key, LensId, MAX_TEMPO, MIN_TEMPO, Project, ProjectLens};
+use crate::{Grid, Key, MAX_TEMPO, MIN_TEMPO, Project, ProjectLens};
 
 pub const MOST_EXAMPLES: usize = 8;
 pub const TONE_MEASURED_WITH: u32 = 1;
@@ -560,7 +560,7 @@ pub struct ToneAccepted {
 #[derive(Debug, Clone, PartialEq)]
 pub enum LensAccepted {
     Unchanged,
-    Set(Option<LensId>),
+    Set(Option<ProjectLens>),
 }
 
 impl Project {

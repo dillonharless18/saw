@@ -194,7 +194,7 @@ fn accepting_sets_tempo_key_tone_and_lens_in_one_step_that_undo_takes_back_toget
     let before = s.project().clone();
     let jazz = LensId::new("jazz").unwrap();
 
-    s.accept_tone(ToneAccepted { tempo_bpm: Some(92.0), key: Some(Key::new(9, "minor").unwrap()), lens: LensAccepted::Set(Some(jazz.clone())), tone: a_tone() }).unwrap();
+    s.accept_tone(ToneAccepted { tempo_bpm: Some(92.0), key: Some(Key::new(9, "minor").unwrap()), lens: LensAccepted::Set(Some(ProjectLens::from(jazz.clone()))), tone: a_tone() }).unwrap();
 
     assert_eq!(s.project().tempo_bpm(), 92.0);
     assert_eq!(s.project().key(), Some(Key::new(9, "minor").unwrap()));

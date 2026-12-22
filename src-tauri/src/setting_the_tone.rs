@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use saw_core::{Key, LensAccepted, LensId, MOST_EXAMPLES, Project, Tone, ToneAccepted, ToneExample, ToneReading, ToneSwing};
+use saw_core::{Key, LensAccepted, LensId, MOST_EXAMPLES, Project, ProjectLens, Tone, ToneAccepted, ToneExample, ToneReading, ToneSwing};
 use saw_engine::{EXAMPLE_ENDINGS, ReadError, decoded_example, measure_example};
 use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
@@ -133,7 +133,7 @@ pub(crate) struct KeyChosen {
 impl ToneAcceptedDto {
     fn accepted(self) -> Result<ToneAccepted, String> {
         let key = self.key.map(|key| Key::named(key.root, &key.scale)).transpose().map_err(|e| e.to_string())?;
-        let lens = if self.lens_changed { LensAccepted::Set(self.lens.as_deref().map(LensId::new).transpose()?) } else { LensAccepted::Unchanged };
+        let lens = if self.lens_changed { LensAccepted::Set(self.lens.as_deref().map(LensId::new).transpose()?.map(ProjectLens::from)) } else { LensAccepted::Unchanged };
         Ok(ToneAccepted { tempo_bpm: self.tempo_bpm, key, lens, tone: Tone::new(self.examples, self.swing)? })
     }
 }

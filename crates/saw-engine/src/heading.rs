@@ -99,9 +99,9 @@ mod tests {
         let crossing = Heading::TO_THE_MASTER.turned_to(Destination::Bus(1)).glided(GLIDE);
         let other = Stereo { left: -1.0, right: 2.0 };
         let parts = crossing.split_from(|to| if to == Destination::Master { other } else { SIGNAL });
-        let [(to_the_bus, _), (to_the_master, _)] = crossing.split(SIGNAL);
-        assert_eq!(parts[0], (to_the_bus, crossing.split(SIGNAL)[0].1));
-        assert_eq!(parts[1], (to_the_master, crossing.split(other)[1].1));
+        let [to_the_bus, _] = crossing.split(SIGNAL);
+        let [_, to_the_master] = crossing.split(other);
+        assert_eq!(parts, [to_the_bus, to_the_master]);
     }
 
     #[test]

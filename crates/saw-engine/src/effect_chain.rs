@@ -77,7 +77,7 @@ pub struct EffectChain {
     next_effect: usize,
     latency: u64,
     lead: u64,
-    beyond: u64,
+    latency_after_it: u64,
     kept: KeptRuns,
     ahead: Option<Sources>,
     letting_go: bool,
@@ -103,7 +103,7 @@ impl EffectChain {
             next_effect: 0,
             latency,
             lead: NO_LEAD,
-            beyond: NO_LEAD,
+            latency_after_it: NO_LEAD,
             kept: KeptRuns::with_room(0),
             ahead,
             letting_go: false,
@@ -182,14 +182,14 @@ impl EffectChain {
             self.lets_go_of_what_it_played();
         }
         self.lead = lead;
-        self.beyond = latency_after_it;
+        self.latency_after_it = latency_after_it;
         changed
     }
 
     pub fn lets_go(&mut self) {
         self.lets_go_of_what_it_played();
         self.lead = NO_LEAD;
-        self.beyond = NO_LEAD;
+        self.latency_after_it = NO_LEAD;
     }
 
     fn lets_go_of_what_it_played(&mut self) {
@@ -203,7 +203,7 @@ impl EffectChain {
         std::mem::swap(&mut self.ahead, &mut old.ahead);
         self.kept.carries_on_from(&old.kept);
         self.lead = old.lead;
-        self.beyond = old.beyond;
+        self.latency_after_it = old.latency_after_it;
         self.letting_go = old.letting_go;
     }
 
@@ -292,7 +292,7 @@ impl EffectChain {
     }
 
     fn worked_in_line_with(&self, at: usize, latency_there: u64) -> Stereo {
-        self.kept.later(&self.run, at, self.beyond.saturating_sub(latency_there))
+        self.kept.later(&self.run, at, self.latency_after_it.saturating_sub(latency_there))
     }
 
     pub fn keeps_the_run(&mut self, frames: usize) {

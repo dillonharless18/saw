@@ -194,6 +194,7 @@ const CHAINS_AT_ONCE: usize = LEVEL_SLOTS;
 const THE_MASTER_CHAIN: usize = 1;
 const CHAINS_HELD: usize = CHAINS_AT_ONCE + THE_MASTER_CHAIN;
 const CHAINS_HANDED_BACK_AT_ONCE: usize = COMMAND_QUEUE_CAPACITY;
+const ROOMS_HANDED_BACK_AT_ONCE: usize = COMMAND_QUEUE_CAPACITY;
 const FULL_LEVEL: f32 = 1.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -851,7 +852,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
     let (handed_back_tx, handed_back_rx) = RingBuffer::new(HANDED_BACK_QUEUE_CAPACITY);
     let (instruments_handed_back_tx, instruments_handed_back_rx) = RingBuffer::new(INSTRUMENTS_HANDED_BACK_AT_ONCE);
     let (chains_handed_back_tx, chains_handed_back_rx) = RingBuffer::new(CHAINS_HANDED_BACK_AT_ONCE);
-    let (rooms_handed_back_tx, rooms_handed_back_rx) = RingBuffer::new(CHAINS_HANDED_BACK_AT_ONCE);
+    let (rooms_handed_back_tx, rooms_handed_back_rx) = RingBuffer::new(ROOMS_HANDED_BACK_AT_ONCE);
     let published = Arc::new(Published::default());
     let (live_keys, played_live) = live_key_queue();
     let (recorder, recorded) = recorded_queue();
@@ -1546,8 +1547,8 @@ impl AudioProcessor {
             let parts = chain.headed_in_line(at, latency_at);
             mixed = parts.into_iter().fold(mixed, |mixed, (to, heard)| headed_to(to, heard, mixed, &mut self.bus_inputs[at]));
             if let Some(slot) = self.chain_slots[place] {
-                for send in self.sends.sent_by(FromSlot::Track(slot), at) {
-                    sent_into(&mut self.bus_inputs[at], chain.heard_in_line_with(at, latencies[send.0]), std::iter::once(send));
+                for (to, amount) in self.sends.sent_by(FromSlot::Track(slot), at) {
+                    self.bus_inputs[at][to] = self.bus_inputs[at][to] + chain.heard_in_line_with(at, latencies[to]) * amount;
                 }
             }
         }

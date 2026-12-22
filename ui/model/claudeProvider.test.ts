@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
 
-import { createClaudeProvider, paramsOf, toModelError } from "./claudeProvider";
+import { createClaudeProvider, NO_TOOL_CALL_FITTED, paramsOf, toModelError } from "./claudeProvider";
 import { BRAIN_AS_BUILT, CLAUDE_MODELS, profileOf } from "./brain";
 import {
   BOTH_CACHE_WRITES,
@@ -11,7 +11,7 @@ import {
   FALLBACK_REPLY,
   GARBLED_TOOL_INPUT,
   REFUSAL,
-  SCHEMA_ENFORCEMENT_FAILED,
+  TOOL_CALL_THAT_FAILED_ITS_SCHEMA,
   STARTED_ANSWERING,
   TEXT_REPLY,
   TOOL_CALL,
@@ -757,7 +757,7 @@ describe("the thinking Claude's turns carry back, which Claude 5.6 refuses if an
 
 describe("a strict tool call Claude 5.6 could not fit to its schema", () => {
   it("is not run: SAW asks again, starts the reply over, and counts the call it threw away", async () => {
-    const { provider, sent } = replaying(SCHEMA_ENFORCEMENT_FAILED, TEXT_REPLY);
+    const { provider, sent } = replaying(TOOL_CALL_THAT_FAILED_ITS_SCHEMA, TEXT_REPLY);
 
     const { streamed, turn } = await run(provider.streamTurn(request(QUESTION)));
 
@@ -768,15 +768,14 @@ describe("a strict tool call Claude 5.6 could not fit to its schema", () => {
   });
 
   it("is given up after three running, with words saying no tool was run, and every call counted", async () => {
-    const { provider, sent } = replaying(SCHEMA_ENFORCEMENT_FAILED, SCHEMA_ENFORCEMENT_FAILED, SCHEMA_ENFORCEMENT_FAILED, TEXT_REPLY);
+    const { provider, sent } = replaying(TOOL_CALL_THAT_FAILED_ITS_SCHEMA, TOOL_CALL_THAT_FAILED_ITS_SCHEMA, TOOL_CALL_THAT_FAILED_ITS_SCHEMA, TEXT_REPLY);
 
     const failed = await run(provider.streamTurn(request(QUESTION))).catch((error: unknown) => error);
 
     expect(sent).toHaveLength(3);
     expect(failed).toBeInstanceOf(ModelError);
-    expect((failed as ModelError).message).toBe(
-      "Claude's tool call did not fit the tool's form three times running, so SAW ran none of them. Ask again, perhaps in other words.",
-    );
+    expect((failed as ModelError).message).toBe(NO_TOOL_CALL_FITTED);
+    expect(NO_TOOL_CALL_FITTED).toContain("3 times running, so SAW ran none of them");
     expect((failed as ModelError).spent).toHaveLength(3);
   });
 });

@@ -176,7 +176,7 @@ export const BOTH_CACHE_WRITES = sse([messageStart("claude-opus-5-5", FIVE_MINUT
 
 export const STARTED_ANSWERING = sse([messageStart("claude-opus-5-5"), { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } }, { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "Bar 1 " } }]);
 
-export const SCHEMA_ENFORCEMENT_FAILED = sse([
+export const TOOL_CALL_THAT_FAILED_ITS_SCHEMA = sse([
   messageStart("claude-opus-5-6", WARM_USAGE),
   ...thinkingBlock,
   ...textBlock(1, "Writing it."),

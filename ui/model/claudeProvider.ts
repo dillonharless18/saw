@@ -26,7 +26,8 @@ type BetaCacheCreation = Anthropic.Beta.BetaCacheCreation;
 type BetaAttemptUsage = Anthropic.Beta.BetaMessageIterationUsage | Anthropic.Beta.BetaFallbackMessageIterationUsage;
 type BetaIterationUsage = NonNullable<Anthropic.Beta.BetaUsage["iterations"]>[number];
 
-const MOST_TIMES_ASKED_AGAIN_IN_A_ROW = 2;
+const MOST_ATTEMPTS_IN_A_ROW = 3;
+const MOST_TIMES_ASKED_AGAIN_IN_A_ROW = MOST_ATTEMPTS_IN_A_ROW - 1;
 const PROMPT_CACHE: Anthropic.Beta.BetaCacheControlEphemeral = { type: "ephemeral", ttl: "1h" };
 
 export interface ClaudeProviderOptions {
@@ -65,10 +66,15 @@ function lastIndexWhere<T>(items: readonly T[], test: (item: T) => boolean): num
   return -1;
 }
 
-export function thinkingSentBackIn(messages: readonly ModelMessage[], madeUnder: string, leaveAllOut: boolean): boolean[] {
+interface Sending {
+  madeUnder: string;
+  leavingOutThinking: boolean;
+}
+
+function thinkingSentBackIn(messages: readonly ModelMessage[], { madeUnder, leavingOutThinking }: Sending): boolean[] {
   const records = messages.map((message) => (message.role === "assistant" ? recordOf(message.turn) : null));
   const lastLeftOut = lastIndexWhere(records, (record) => record?.leftOutEarlierThinking === true);
-  return records.map((record, at) => !leaveAllOut && record !== null && record.madeUnder === madeUnder && at >= lastLeftOut);
+  return records.map((record, at) => !leavingOutThinking && record !== null && record.madeUnder === madeUnder && at >= lastLeftOut);
 }
 
 const imageBlock = (picture: Picture): Anthropic.Beta.BetaImageBlockParam => ({
@@ -145,13 +151,13 @@ function callsOf(message: BetaMessage, askedModel: string): CallUsage[] {
   return attempts.map((attempt) => ({ model: attempt.model ?? askedModel, tokens: tokensOf(attempt) }));
 }
 
-interface Asked {
+interface Asking extends Sending {
   model: string;
-  madeUnder: string;
-  leavingOutThinking: boolean;
+  abandoned: readonly CallUsage[];
+  timesAskedAgain: number;
 }
 
-function toTurn(message: BetaMessage, asked: Asked, abandonedBefore: readonly CallUsage[]): ModelTurn {
+function toTurn(message: BetaMessage, asked: Asking): ModelTurn {
   const spoken = spokenByTheModelThatFinished(message);
   return {
     text: spoken.flatMap((block) => (block.type === "text" ? [block.text] : [])).join(""),
@@ -159,7 +165,7 @@ function toTurn(message: BetaMessage, asked: Asked, abandonedBefore: readonly Ca
       block.type === "tool_use" ? [{ id: block.id, name: block.name, input: block.input }] : [],
     ),
     stop: stopOf(message),
-    usage: [...abandonedBefore, ...callsOf(message, asked.model)],
+    usage: [...asked.abandoned, ...callsOf(message, asked.model)],
     raw: { message, madeUnder: asked.madeUnder, leftOutEarlierThinking: asked.leavingOutThinking } satisfies ClaudeRecord,
   };
 }
@@ -222,12 +228,17 @@ function cachedSystemOf({ system, fixedSystemLength = system.length }: ModelRequ
 const systemParamOf = (request: ModelRequest, profile: ProviderProfile): StreamParams["system"] =>
   profile.promptCache ? cachedSystemOf(request) : request.system;
 
-function messagesSent(request: ModelRequest, profile: ProviderProfile, leaveAllThinkingOut: boolean): BetaMessageParam[] {
-  const withThinking = thinkingSentBackIn(request.messages, madeUnderOf(request, profile), leaveAllThinkingOut);
-  return request.messages.map((message, at) => toParam(message, withThinking[at]));
+function messagesSent({ messages }: ModelRequest, sending: Sending): BetaMessageParam[] {
+  const withThinking = thinkingSentBackIn(messages, sending);
+  return messages.map((message, at) => toParam(message, withThinking[at]));
 }
 
-export const paramsOf = (request: ModelRequest, profile: ProviderProfile, leaveAllThinkingOut = false): StreamParams => ({
+const sendingAsMade = (request: ModelRequest, profile: ProviderProfile): Sending => ({
+  madeUnder: madeUnderOf(request, profile),
+  leavingOutThinking: false,
+});
+
+export const paramsOf = (request: ModelRequest, profile: ProviderProfile, sending = sendingAsMade(request, profile)): StreamParams => ({
   model: profile.model,
   max_tokens: profile.maxTokens,
   ...(profile.betas.length > 0 && { betas: [...profile.betas] }),
@@ -237,7 +248,7 @@ export const paramsOf = (request: ModelRequest, profile: ProviderProfile, leaveA
   ...(profile.promptCache && { cache_control: PROMPT_CACHE }),
   system: systemParamOf(request, profile),
   tools: request.tools.map((tool) => toolParam(tool, profile)),
-  messages: messagesSent(request, profile, leaveAllThinkingOut),
+  messages: messagesSent(request, sending),
 });
 
 function modelEventOf(event: StreamEvent): ModelEvent | null {
@@ -264,34 +275,48 @@ const asksAgainAfter = (error: unknown, timesAskedAgain: number) => isBrokenTool
 const isBoundToADifferentConversation = (error: unknown) =>
   error instanceof Anthropic.BadRequestError && error.message.includes("bound to a different conversation");
 
-const SCHEMA_ENFORCEMENT_FAILED = "schema_enforcement_failed";
+const FAILED_ITS_SCHEMA = "schema_enforcement_failed";
 
-const failedItsSchema = (message: BetaMessage) => (message.stop_reason as string | null) === SCHEMA_ENFORCEMENT_FAILED;
+const failedItsSchema = (message: BetaMessage) => (message.stop_reason as string | null) === FAILED_ITS_SCHEMA;
 
 export const NO_TOOL_CALL_FITTED =
-  "Claude's tool call did not fit the tool's form three times running, so SAW ran none of them. Ask again, perhaps in other words.";
+  `Claude's tool call did not fit the tool's form ${MOST_ATTEMPTS_IN_A_ROW} times running, so SAW ran none of them. ` +
+  "Ask again, perhaps in other words.";
 
 type Attempt = { finished: BetaMessage } | { abandoned: readonly CallUsage[] } | { boundElsewhere: true };
+
+type AfterAttempt = { askAgain: Asking; restart: boolean } | { turn: ModelTurn } | { fail: ModelError };
+
+const askedAgain = (asking: Asking, spent: readonly CallUsage[]): Asking => ({
+  ...asking,
+  abandoned: [...asking.abandoned, ...spent],
+  timesAskedAgain: asking.timesAskedAgain + 1,
+});
+
+function afterAttempt(attempt: Attempt, asking: Asking): AfterAttempt {
+  if ("boundElsewhere" in attempt) return { askAgain: { ...asking, leavingOutThinking: true }, restart: false };
+  if ("abandoned" in attempt) return { askAgain: askedAgain(asking, attempt.abandoned), restart: false };
+  const { finished } = attempt;
+  if (!failedItsSchema(finished)) return { turn: toTurn(finished, asking) };
+  const spent = callsOf(finished, asking.model);
+  if (!mayAskAgain(asking.timesAskedAgain)) return { fail: new ModelError("other", NO_TOOL_CALL_FITTED, [...asking.abandoned, ...spent]) };
+  return { askAgain: askedAgain(asking, spent), restart: true };
+}
 
 function callsSoFarOf(stream: MessageStream, askedModel: string): readonly CallUsage[] {
   const soFar = stream.currentMessage;
   return soFar ? callsOf(soFar, askedModel) : NO_CALLS;
 }
 
-async function* messageOrRestart(
-  stream: MessageStream,
-  askedModel: string,
-  timesAskedAgain: number,
-  abandonedBefore: readonly CallUsage[],
-  mayLeaveThinkingOut: boolean,
-): AsyncGenerator<ModelEvent, Attempt> {
+async function* messageOrRestart(stream: MessageStream, asking: Asking): AsyncGenerator<ModelEvent, Attempt> {
   try {
     return { finished: yield* modelEventsOf(stream) };
   } catch (error) {
-    if (mayLeaveThinkingOut && isBoundToADifferentConversation(error)) return { boundElsewhere: true };
-    if (!asksAgainAfter(error, timesAskedAgain)) throw spendingOn(toModelError(error), [...abandonedBefore, ...callsSoFarOf(stream, askedModel)]);
+    if (!asking.leavingOutThinking && isBoundToADifferentConversation(error)) return { boundElsewhere: true };
+    const soFar = callsSoFarOf(stream, asking.model);
+    if (!asksAgainAfter(error, asking.timesAskedAgain)) throw spendingOn(toModelError(error), [...asking.abandoned, ...soFar]);
     yield { type: "restart" };
-    return { abandoned: callsSoFarOf(stream, askedModel) };
+    return { abandoned: soFar };
   }
 }
 
@@ -304,31 +329,17 @@ export function createClaudeProvider(options: ClaudeProviderOptions): ModelProvi
   });
 
   async function* streamTurn(request: ModelRequest, signal?: AbortSignal): AsyncIterable<ModelEvent> {
-    let abandoned: readonly CallUsage[] = NO_CALLS;
-    let timesAskedAgain = 0;
-    let leavingOutThinking = false;
+    let asking: Asking = { ...sendingAsMade(request, profile), model: profile.model, abandoned: NO_CALLS, timesAskedAgain: 0 };
     for (;;) {
-      const stream = client.beta.messages.stream(paramsOf(request, profile, leavingOutThinking), { signal });
-      const attempt = yield* messageOrRestart(stream, profile.model, timesAskedAgain, abandoned, !leavingOutThinking);
-      if ("boundElsewhere" in attempt) {
-        leavingOutThinking = true;
-        continue;
-      }
-      if ("abandoned" in attempt) {
-        abandoned = [...abandoned, ...attempt.abandoned];
-        timesAskedAgain += 1;
-        continue;
-      }
-      const { finished } = attempt;
-      if (!failedItsSchema(finished)) {
-        const asked = { model: profile.model, madeUnder: madeUnderOf(request, profile), leavingOutThinking };
-        yield { type: "turn", turn: toTurn(finished, asked, abandoned) };
+      const stream = client.beta.messages.stream(paramsOf(request, profile, asking), { signal });
+      const next = afterAttempt(yield* messageOrRestart(stream, asking), asking);
+      if ("turn" in next) {
+        yield { type: "turn", turn: next.turn };
         return;
       }
-      abandoned = [...abandoned, ...callsOf(finished, profile.model)];
-      if (!mayAskAgain(timesAskedAgain)) throw new ModelError("other", NO_TOOL_CALL_FITTED, abandoned);
-      yield { type: "restart" };
-      timesAskedAgain += 1;
+      if ("fail" in next) throw next.fail;
+      if (next.restart) yield { type: "restart" };
+      asking = next.askAgain;
     }
   }
 

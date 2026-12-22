@@ -4,6 +4,7 @@ import { repeatsUnderAStart, repeatWords } from "../../pianoRoll/clipLoop";
 import { pitchName } from "../../pianoRoll/noteText";
 import { barRangeAsked, barSpanIn, type Bars, type TrackBars } from "../barRange";
 import { lineOf } from "../noteLines";
+import { isKitTrack } from "../../tracks";
 import { inPlainWords, invalidInput, isOneOf, type Checked } from "../toolRequests";
 import { meterOf } from "../voicing/voiceChordsRun";
 import { DRUM_PATTERNS, PAD_WORDS, padsOf, patternHits, PATTERN_IDS, type PatternId, type Struck } from "./patterns";
@@ -27,8 +28,6 @@ export function patternAsked(input: unknown): Checked<PatternAsked> {
   if (!isOneOf(PATTERN_IDS, pattern)) return invalidInput(`pattern must be one of: ${PATTERN_IDS.join(", ")}.`);
   return { request: { ...bars.request, pattern } };
 }
-
-const isKit = (project: ProjectView, span: TrackBars) => project.sounds.some((sound) => sound.id === span.track.sound && sound.kit);
 
 const wordOfPadName = (name: string): string => name.replace(/ /g, "-");
 
@@ -82,7 +81,7 @@ function replacedAndKept(project: ProjectView, pattern: PatternId, { track, from
 function planned(project: ProjectView, asked: PatternAsked): Checked<Planned> {
   const span = barSpanIn(project, asked);
   if ("refusal" in span) return span;
-  if (!isKit(project, span.request)) {
+  if (!isKitTrack(project, span.request.track)) {
     return invalidInput(`${span.request.track.name} isn't a drum kit, and a pattern is written on a drum kit's pads. Name a drum kit's track, or make one with change_track.`);
   }
   const hits = placedHits(project, asked.pattern, span.request);

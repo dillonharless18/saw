@@ -2,6 +2,7 @@ use crate::cycle::Cycle;
 use crate::effect::{Effect, HeardLater};
 use crate::heading::Destination;
 use crate::instrument::MOST_FRAMES_A_BLOCK;
+use crate::kept_runs::KeptRuns;
 use crate::sources::Sources;
 use crate::stereo::Stereo;
 use crate::strips::StripLevels;
@@ -76,6 +77,8 @@ pub struct EffectChain {
     next_effect: usize,
     latency: u64,
     lead: u64,
+    beyond: u64,
+    kept: KeptRuns,
     ahead: Option<Sources>,
     letting_go: bool,
     fade_step: f32,
@@ -100,6 +103,8 @@ impl EffectChain {
             next_effect: 0,
             latency,
             lead: NO_LEAD,
+            beyond: NO_LEAD,
+            kept: KeptRuns::with_room(0),
             ahead,
             letting_go: false,
             fade_step: ON / (FADE_SECONDS * sample_rate as f32),
@@ -108,6 +113,16 @@ impl EffectChain {
             levels: [StripLevels::SILENT; MOST_FRAMES_A_RUN],
             now: Transport::STOPPED_AT_THE_START,
         })
+    }
+
+    pub fn with_room_to_line_up(mut self: Box<Self>, frames: usize) -> Box<EffectChain> {
+        self.kept = KeptRuns::with_room(frames);
+        self
+    }
+
+    pub fn given_room_to_line_up(&mut self, mut room: KeptRuns) -> KeptRuns {
+        room.carries_on_from(&self.kept);
+        std::mem::replace(&mut self.kept, room)
     }
 
     pub fn switch(&mut self, place: usize, on: bool) {
@@ -167,12 +182,14 @@ impl EffectChain {
             self.lets_go_of_what_it_played();
         }
         self.lead = lead;
+        self.beyond = latency_after_it;
         changed
     }
 
     pub fn lets_go(&mut self) {
         self.lets_go_of_what_it_played();
         self.lead = NO_LEAD;
+        self.beyond = NO_LEAD;
     }
 
     fn lets_go_of_what_it_played(&mut self) {
@@ -184,7 +201,9 @@ impl EffectChain {
 
     pub fn carries_on_from(&mut self, old: &mut EffectChain) {
         std::mem::swap(&mut self.ahead, &mut old.ahead);
+        self.kept.carries_on_from(&old.kept);
         self.lead = old.lead;
+        self.beyond = old.beyond;
         self.letting_go = old.letting_go;
     }
 
@@ -264,8 +283,20 @@ impl EffectChain {
         self.levels[at].heard(self.run[at])
     }
 
-    pub fn headed(&self, at: usize) -> [(Destination, Stereo); 2] {
-        self.levels[at].headed(self.run[at])
+    pub fn headed_in_line(&self, at: usize, latency_at: impl Fn(Destination) -> u64) -> [(Destination, Stereo); 2] {
+        self.levels[at].headed_from(|to| self.worked_in_line_with(at, latency_at(to)))
+    }
+
+    pub fn heard_in_line_with(&self, at: usize, latency_there: u64) -> Stereo {
+        self.levels[at].heard(self.worked_in_line_with(at, latency_there))
+    }
+
+    fn worked_in_line_with(&self, at: usize, latency_there: u64) -> Stereo {
+        self.kept.later(&self.run, at, self.beyond.saturating_sub(latency_there))
+    }
+
+    pub fn keeps_the_run(&mut self, frames: usize) {
+        self.kept.keep(&self.run[..frames]);
     }
 }
 
@@ -422,7 +453,46 @@ mod tests {
         let to_a_bus = StripLevels { heading: Heading::settled_at(Destination::Bus(2)), ..PANNED_LEFT };
         chain.take(0, SIDES_APART, to_a_bus);
         chain.work(1);
-        assert_eq!(chain.headed(0), to_a_bus.headed(SIDES_APART));
+        assert_eq!(chain.headed_in_line(0, |_| 0), to_a_bus.headed(SIDES_APART));
+    }
+
+    fn worked_ahead_for_a_later_bus(room: usize) -> Box<EffectChain> {
+        let mut chain = EffectChain::new(TRACK, Vec::new(), &[], SAMPLE_RATE).with_room_to_line_up(room);
+        chain.leads_also_by(3);
+        chain
+    }
+
+    fn a_run_counting_up(chain: &mut EffectChain, from: f32, frames: usize) {
+        for at in 0..frames {
+            chain.take(at, Stereo::centred(from + at as f32), StripLevels::UNITY);
+        }
+        chain.work(frames);
+    }
+
+    #[test]
+    fn worked_ahead_for_a_later_bus_a_chain_holds_back_what_heads_or_is_sent_elsewhere_by_the_difference() {
+        let mut chain = worked_ahead_for_a_later_bus(3);
+        a_run_counting_up(&mut chain, 1.0, 4);
+        chain.keeps_the_run(4);
+        a_run_counting_up(&mut chain, 5.0, 2);
+
+        assert_eq!(chain.heard_in_line_with(1, 3), Stereo::centred(6.0));
+        assert_eq!(chain.heard_in_line_with(1, 1), Stereo::centred(4.0));
+        assert_eq!(chain.heard_in_line_with(1, 0), Stereo::centred(3.0));
+        assert_eq!(chain.headed_in_line(1, |_| 0)[0].1, Stereo::centred(3.0));
+    }
+
+    #[test]
+    fn given_more_room_a_chain_carries_on_from_what_it_kept_and_hands_back_the_old_room() {
+        let mut chain = worked_ahead_for_a_later_bus(1);
+        a_run_counting_up(&mut chain, 1.0, 4);
+        chain.keeps_the_run(4);
+        let old = chain.given_room_to_line_up(KeptRuns::with_room(3));
+        a_run_counting_up(&mut chain, 5.0, 1);
+
+        assert_eq!(old.room(), 1);
+        assert_eq!(chain.heard_in_line_with(0, 2), Stereo::centred(4.0));
+        assert_eq!(chain.heard_in_line_with(0, 1), Stereo::SILENCE);
     }
 
     #[test]

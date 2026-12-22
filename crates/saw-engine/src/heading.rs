@@ -41,7 +41,11 @@ impl Heading {
     }
 
     pub fn split(self, signal: Stereo) -> [(Destination, Stereo); 2] {
-        [(self.to, signal * self.across), (self.from, signal * (ARRIVED - self.across))]
+        self.split_from(|_| signal)
+    }
+
+    pub fn split_from(self, signal_for: impl Fn(Destination) -> Stereo) -> [(Destination, Stereo); 2] {
+        [(self.to, signal_for(self.to) * self.across), (self.from, signal_for(self.from) * (ARRIVED - self.across))]
     }
 }
 
@@ -88,6 +92,16 @@ mod tests {
             assert_eq!(summed_at(back.split(SIGNAL), at), summed_at(partway.split(SIGNAL), at));
         }
         assert_eq!(back.to, Destination::Master);
+    }
+
+    #[test]
+    fn split_from_a_signal_for_each_destination_each_part_takes_its_own_signal() {
+        let crossing = Heading::TO_THE_MASTER.turned_to(Destination::Bus(1)).glided(GLIDE);
+        let other = Stereo { left: -1.0, right: 2.0 };
+        let parts = crossing.split_from(|to| if to == Destination::Master { other } else { SIGNAL });
+        let [(to_the_bus, _), (to_the_master, _)] = crossing.split(SIGNAL);
+        assert_eq!(parts[0], (to_the_bus, crossing.split(SIGNAL)[0].1));
+        assert_eq!(parts[1], (to_the_master, crossing.split(other)[1].1));
     }
 
     #[test]

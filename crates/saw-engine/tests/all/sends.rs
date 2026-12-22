@@ -1,5 +1,8 @@
 use saw_core::{Automated, AutomationPoint, BusId, Clip, Command, CurveEdit, Note, Output, Project, Sound, StripKey, StripSetting, TimeSignature, TrackId, TrackSetting};
-use saw_engine::{AudioProcessor, Effect, EngineHandle, HeardLater, Instrument, NoteEvent, ScaledAndRaised, Sequence, SinePerNote, Stereo, create_engine};
+use saw_engine::{
+    AudioProcessor, Effect, EngineHandle, HeardLater, Instrument, NoteEvent, PlayingThrough, Render, ScaledAndRaised, Sequence, SinePerNote, Stereo, create_engine, render_stem_playing_through_into,
+    render_to_the_end_through,
+};
 
 const SAMPLE_RATE: u32 = 48_000;
 const CHANNELS: usize = 2;
@@ -303,6 +306,134 @@ fn a_bus_with_latency_sends_in_line_with_what_it_plays_itself() {
 
     assert!(sounds(&itself));
     assert_close(&played_with(&sending, Vec::new(), late()), &scaled(&itself, 2.0));
+}
+
+const A_SHORTER_LATENCY: usize = 120;
+
+fn later_by(frames: usize) -> Vec<Box<dyn Effect>> {
+    vec![Box::new(HeardLater::by(frames))]
+}
+
+#[test]
+fn a_track_on_a_latent_bus_is_heard_through_its_send_in_line_with_itself() {
+    let band = a_bar_of_two();
+    let mut alone = band.project.track_alone(band.first);
+    let latent = a_bus(&mut alone, "Latent");
+    let plain = a_bus(&mut alone, "Plain");
+    route(&mut alone, band.first, latent);
+    let mut sending = alone.clone();
+    send(&mut sending, StripKey::Track(band.first), plain, ALL);
+    let late = || vec![(latent, later_by(LATENCY))];
+
+    let itself = played_with(&alone, Vec::new(), late());
+
+    assert!(sounds(&itself));
+    assert_close(&played_with(&sending, Vec::new(), late()), &scaled(&itself, 2.0));
+}
+
+#[test]
+fn a_track_on_the_master_is_heard_through_its_send_into_a_latent_bus_in_line_with_itself() {
+    let band = a_bar_of_two();
+    let mut alone = band.project.track_alone(band.first);
+    let latent = a_bus(&mut alone, "Latent");
+    let mut sending = alone.clone();
+    send(&mut sending, StripKey::Track(band.first), latent, ALL);
+
+    let itself = played(&alone);
+
+    assert!(sounds(&itself));
+    assert_close(&played_with(&sending, Vec::new(), vec![(latent, later_by(LATENCY))]), &scaled(&itself, 2.0));
+}
+
+struct ThreeBuses {
+    alone: Project,
+    sending: Project,
+    routed: BusId,
+    later: BusId,
+}
+
+fn routed_to_one_latent_bus_and_sending_to_a_later_one_and_a_plain_one(band: &Band) -> ThreeBuses {
+    let mut alone = band.project.track_alone(band.first);
+    let routed = a_bus(&mut alone, "Routed");
+    let later = a_bus(&mut alone, "Later");
+    let plain = a_bus(&mut alone, "Plain");
+    route(&mut alone, band.first, later);
+    let mut sending = alone.clone();
+    route(&mut sending, band.first, routed);
+    send(&mut sending, StripKey::Track(band.first), later, ALL);
+    send(&mut sending, StripKey::Track(band.first), plain, ALL);
+    ThreeBuses { alone, sending, routed, later }
+}
+
+#[test]
+fn a_latent_track_routed_to_one_latent_bus_and_sending_to_a_later_one_and_a_plain_one_is_heard_through_all_three_in_line() {
+    let band = a_bar_of_two();
+    let three = routed_to_one_latent_bus_and_sending_to_a_later_one_and_a_plain_one(&band);
+    let own = || vec![(band.first, later_by(A_SHORTER_LATENCY))];
+    let buses = || vec![(three.routed, later_by(A_SHORTER_LATENCY)), (three.later, later_by(LATENCY))];
+
+    let itself = played_with(&three.alone, own(), buses());
+
+    assert!(sounds(&itself));
+    assert_close(&played_with(&three.sending, own(), buses()), &scaled(&itself, 3.0));
+}
+
+fn later_by_frames(samples: &[f32], frames: usize) -> Vec<f32> {
+    let held_back = frames * CHANNELS;
+    std::iter::repeat_n(0.0, held_back).chain(samples[..samples.len() - held_back].iter().copied()).collect()
+}
+
+#[test]
+fn known_bug_379_a_bus_sending_into_a_latent_bus_is_heard_through_it_late_by_its_latency() {
+    let band = a_bar_of_two();
+    let mut alone = band.project.track_alone(band.first);
+    let group = a_bus(&mut alone, "Group");
+    let latent = a_bus(&mut alone, "Latent");
+    route(&mut alone, band.first, group);
+    let mut sending = alone.clone();
+    send(&mut sending, StripKey::Bus(group), latent, ALL);
+
+    let itself = played(&alone);
+    let through_the_latent_bus = later_by_frames(&itself, LATENCY);
+    let heard_together: Vec<f32> = itself.iter().zip(&through_the_latent_bus).map(|(dry, late)| dry + late).collect();
+
+    assert!(sounds(&itself));
+    assert_close(&played_with(&sending, Vec::new(), vec![(latent, later_by(LATENCY))]), &heard_together);
+}
+
+fn a_latent_bus_in_the_mixdown(bus: BusId) -> PlayingThrough {
+    PlayingThrough { bus_effects: vec![(saw_engine::BusId(bus.0), later_by(LATENCY))], ..PlayingThrough::default() }
+}
+
+fn rendered_stem(project: &Project, track: TrackId, through: PlayingThrough) -> Render {
+    let mut frames = Vec::new();
+    render_stem_playing_through_into(project, track, &[], through, |block: &[Stereo]| -> Result<(), ()> {
+        frames.extend_from_slice(block);
+        Ok(())
+    })
+    .unwrap();
+    Render { sample_rate: SAMPLE_RATE, frames }
+}
+
+fn sides(frames: &[Stereo]) -> Vec<f32> {
+    frames.iter().flat_map(|frame| [frame.left, frame.right]).collect()
+}
+
+#[test]
+fn a_send_into_a_latent_bus_is_in_line_in_the_mixdown_and_leaves_the_stem_as_it_was() {
+    let band = a_bar_of_two();
+    let mut alone = band.project.track_alone(band.first);
+    let latent = a_bus(&mut alone, "Latent");
+    let mut sending = alone.clone();
+    send(&mut sending, StripKey::Track(band.first), latent, ALL);
+
+    let itself = render_to_the_end_through(&alone, &[], a_latent_bus_in_the_mixdown(latent));
+    let mixdown = render_to_the_end_through(&sending, &[], a_latent_bus_in_the_mixdown(latent));
+    let heard = itself.frames.len().min(mixdown.frames.len());
+
+    assert!(sounds(&sides(&itself.frames)));
+    assert_close(&sides(&mixdown.frames[..heard]), &scaled(&sides(&itself.frames[..heard]), 2.0));
+    assert_eq!(rendered_stem(&sending, band.first, a_latent_bus_in_the_mixdown(latent)), rendered_stem(&alone, band.first, a_latent_bus_in_the_mixdown(latent)));
 }
 
 fn on_a_bus_sending_all_to_another(band: &Band) -> (Project, BusId) {

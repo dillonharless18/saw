@@ -21,6 +21,10 @@ impl StripLevels {
     pub fn headed(self, signal: Stereo) -> [(Destination, Stereo); 2] {
         self.heading.split(self.heard(signal))
     }
+
+    pub fn headed_from(self, signal_for: impl Fn(Destination) -> Stereo) -> [(Destination, Stereo); 2] {
+        self.heading.split_from(|to| self.heard(signal_for(to)))
+    }
 }
 
 const LEFT_TO_SEND_AT_ONCE: usize = 2 * LEVEL_SLOTS;

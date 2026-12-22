@@ -34,12 +34,10 @@ const framesLasting = (ticks: Tick, rate: number, tempoBpm: number): number => M
 
 export function fadeSpans({ startTick, fades }: FadedClip, tempoBpm: number): FadeSpans {
   const ticksOf = (frames: number) => ticksLasting(frames, fades.rate, tempoBpm);
-  return {
-    startTick,
-    inEndTick: startTick + ticksOf(fades.inFrames),
-    outStartTick: fades.soundEndTick - ticksOf(fades.outFrames),
-    soundEndTick: fades.soundEndTick,
-  };
+  const heard = Math.max(0, fades.soundEndTick - startTick);
+  const inTicks = Math.min(ticksOf(fades.inFrames), heard);
+  const outTicks = Math.min(ticksOf(fades.outFrames), heard - inTicks);
+  return { startTick, inEndTick: startTick + inTicks, outStartTick: fades.soundEndTick - outTicks, soundEndTick: fades.soundEndTick };
 }
 
 const ticksDragged = (travelPx: number, axis: TimeAxis): Tick => (travelPx * (axis.endTick - axis.startTick)) / axis.width;
@@ -49,11 +47,12 @@ export function fadeDraggedTo(clip: FadedClip, end: FadeEnd, travelPx: number, a
   const spans = fadeSpans(clip, tempoBpm);
   const dragged = ticksDragged(travelPx, axis);
   const framesOf = (ticks: Tick) => framesLasting(ticks, fades.rate, tempoBpm);
+  const reach = Math.min(fades.roomFrames, framesOf(spans.soundEndTick - spans.startTick));
   if (end === "in") {
-    const inFrames = clamp(framesOf(spans.inEndTick + dragged - spans.startTick), 0, Math.max(0, fades.roomFrames - fades.outFrames));
+    const inFrames = clamp(framesOf(spans.inEndTick + dragged - spans.startTick), 0, Math.max(0, reach - framesOf(spans.soundEndTick - spans.outStartTick)));
     return { clipId: clip.id, fades: { inFrames, outFrames: fades.outFrames } };
   }
-  const outFrames = clamp(framesOf(spans.soundEndTick - (spans.outStartTick + dragged)), 0, Math.max(0, fades.roomFrames - fades.inFrames));
+  const outFrames = clamp(framesOf(spans.soundEndTick - (spans.outStartTick + dragged)), 0, Math.max(0, reach - framesOf(spans.inEndTick - spans.startTick)));
   return { clipId: clip.id, fades: { inFrames: fades.inFrames, outFrames } };
 }
 

@@ -301,6 +301,16 @@ fn claude_takes_a_fade_out_off_with_0_seconds_and_the_card_says_so() {
 }
 
 #[test]
+fn claude_takes_a_fade_in_off_with_0_seconds_keeping_the_fade_out() {
+    let mut takes = chorus_faded(1.0, 2.0);
+
+    let card = claude_fades(&mut takes, 9, FadeEnd::In, 0.0).unwrap();
+
+    assert_eq!(card, ["The audio clip \"Chorus take\" on \"Vocals\" (bars 9 to 12) no longer fades in"]);
+    assert_eq!(fades_of(takes.session.project(), takes.chorus), fades(0.0, 2.0));
+}
+
+#[test]
 fn claude_asking_for_a_fade_the_clip_already_has_or_has_not_is_told_so() {
     let mut takes = chorus_faded(1.0, 0.0);
 

@@ -85,6 +85,13 @@ describe("the clips drawn while one moves", () => {
     expect(moved.audioReachTick).toBe(10 * BAR);
   });
 
+  it("carry a moving audio clip's fade out along with it", () => {
+    const fades = { inFrames: 0, outFrames: 48_000, rate: 48_000, roomFrames: 96_000, soundEndTick: 12 * BAR };
+    const take = { ...chorus, kind: "audio" as const, fades };
+    const [moved] = clipsWhileMoving([take], { clipId: take.id, startTick: 4 * BAR });
+    expect(moved.fades).toEqual({ ...fades, soundEndTick: 8 * BAR });
+  });
+
   it("are the clips as they are when none moves", () => {
     expect(clipsWhileMoving(clips, null)).toBe(clips);
   });

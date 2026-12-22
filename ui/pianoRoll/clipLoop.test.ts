@@ -49,6 +49,11 @@ describe("letting go of the loop corner", () => {
     expect(clipsWhileLooping([beat, chorus], { clipId: 1, loopEndTick: 4 * BAR, stoppedBy: null })).toEqual([{ ...beat, loopEndTick: 4 * BAR }, chorus]);
   });
 
+  it("leaves an audio clip's fades undrawn while dragged, until the engine says where its sound stops", () => {
+    const take = { ...beat, kind: "audio" as const, fades: { inFrames: 48_000, outFrames: 48_000, rate: 48_000, roomFrames: 96_000, soundEndTick: 2 * BAR } };
+    expect(clipsWhileLooping([take], { clipId: 1, loopEndTick: 4 * BAR, stoppedBy: null })[0].fades).toBeNull();
+  });
+
   it("says so when the next clip stopped it", () => {
     expect(loopStoppedNotice(beat, { clipId: 1, loopEndTick: 8 * BAR, stoppedBy: "Chorus" }, BAR)).toBe("“Beat” loops to bar 8, where “Chorus” starts.");
     expect(loopStoppedNotice(beat, { clipId: 1, loopEndTick: 5 * BAR, stoppedBy: null }, BAR)).toBeNull();

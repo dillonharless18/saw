@@ -22,6 +22,12 @@ describe("a clip's fades", () => {
     expect(fadeSpans(take(RATE, 0), 60).inEndTick).toBe(1.25 * BAR);
   });
 
+  it("are drawn as they play when the project ends before the clip does, the fade out shortened first", () => {
+    const cutShort = { ...take(3 * RATE, 3 * RATE), fades: { ...take(3 * RATE, 3 * RATE).fades, soundEndTick: 2 * BAR } };
+    expect(fadeSpans(cutShort, 120)).toEqual({ startTick: BAR, inEndTick: 2 * BAR, outStartTick: 2 * BAR, soundEndTick: 2 * BAR });
+    expect(fadeDraggedTo(cutShort, "in", 8 * PX_PER_BAR, AXIS, 120).fades.inFrames).toBe(AT_120_BPM_A_BAR_IS_TWO_SECONDS);
+  });
+
   it("lengthen as a handle is dragged inwards, in frames of the clip's file", () => {
     expect(fadeDraggedTo(take(0, 0), "in", PX_PER_BAR, AXIS, 120).fades).toEqual({ inFrames: AT_120_BPM_A_BAR_IS_TWO_SECONDS, outFrames: 0 });
     expect(fadeDraggedTo(take(0, 0), "out", -PX_PER_BAR / 2, AXIS, 120).fades).toEqual({ inFrames: 0, outFrames: RATE });

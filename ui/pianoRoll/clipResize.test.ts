@@ -225,6 +225,11 @@ describe("the clips drawn while an edge is dragged", () => {
     expect(dragged.waveform).toEqual({ ...vox.waveform, firstFrame: 1_000 + 25 * BAR });
   });
 
+  it("leaves an audio clip's fades undrawn while an edge is dragged, until the engine says where its sound stops", () => {
+    const vox = { ...verse, kind: "audio" as const, fades: { inFrames: 48_000, outFrames: 48_000, rate: 48_000, roomFrames: 96_000, soundEndTick: 2 * BAR } };
+    expect(clipsWhileResizing([vox], { clipId: vox.id, startTick: vox.startTick, endTick: vox.endTick + BAR })[0].fades).toBeNull();
+  });
+
   it("starts an audio clip dragged earlier than its audio begins from the beginning of its audio, as it plays after the drop", () => {
     const vox = { ...chorus, kind: "audio" as const, waveform: { fileKey: 1, rate: 48_000, sourceStartFrame: 500, firstFrame: 1_000, endFrame: 500_000, framesATick: 25 } };
 

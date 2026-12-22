@@ -66,6 +66,7 @@ const resizedTo = (clip: ClipView, { startTick, endTick }: Edges): ClipView => (
   lengthTicks: endTick - startTick,
   endTick,
   waveform: startMoved(clip.waveform, startTick - clip.startTick),
+  fades: null,
 });
 
 export function clipsWhileResizing(clips: readonly ClipView[], resizing: Resizing | null): readonly ClipView[] {

@@ -40,7 +40,7 @@ export function loopDrop(clip: Placed, { loopEndTick }: Pick<Looping, "loopEndTi
 
 export function clipsWhileLooping(clips: readonly ClipView[], looping: Looping | null): readonly ClipView[] {
   if (!looping) return clips;
-  return clips.map((clip) => (clip.id === looping.clipId ? { ...clip, loopEndTick: looping.loopEndTick } : clip));
+  return clips.map((clip) => (clip.id === looping.clipId ? { ...clip, loopEndTick: looping.loopEndTick, fades: null } : clip));
 }
 
 export const repeatsOf = (clip: Pick<ClipView, "endTick" | "loopEndTick">): TickRange | null =>

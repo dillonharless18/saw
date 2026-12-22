@@ -6,6 +6,7 @@ import { everyListedOperation, isOneOf } from "../model/toolRequests";
 import { tracksSaid } from "../model/galant/run";
 import { schemaOf } from "../model/galant/schemata";
 import { DRUM_PATTERNS, PATTERN_IDS } from "../model/drumPatterns/patterns";
+import { CURVE_SETTINGS, type CurveSetting } from "../bridge";
 
 type ToolInput = Record<string, unknown>;
 
@@ -99,15 +100,15 @@ const tracksNamed = (tracks: unknown) => (Array.isArray(tracks) ? tracks.join(" 
 
 const effectsOwner = (named: unknown) => (typeof named === "string" && named.trim() !== "" ? named : MASTER);
 
-const CURVES: Record<string, (input: ToolInput) => string> = {
+const CURVES: Readonly<Record<CurveSetting, (input: ToolInput) => string>> = {
   volume: (input) => `the volume curve of ${input.track}`,
   pan: (input) => `the pan curve of ${input.track}`,
-  send: (input) => `the curve of the send from ${input.track} to ${input.name}`,
+  send: (input) => `the curve of the send from ${input.track} to the bus ${input.name}`,
   master_volume: () => `the ${MASTER} volume curve`,
 };
 
 const curveOf = (input: ToolInput) =>
-  Object.hasOwn(CURVES, String(input.setting)) ? CURVES[String(input.setting)](input) : `the curve of ${input.track}`;
+  isOneOf(CURVE_SETTINGS, input.setting) ? CURVES[input.setting](input) : `the curve of ${input.track}`;
 
 const pointCount = (points: unknown) => (Array.isArray(points) ? points.length : 0);
 
@@ -120,8 +121,8 @@ const TRACK_CHANGES = everyListedOperation<Record<string, Describe>>("the chat's
   set_sound: (input) => step(CHANGING, `the sound of ${input.track} to ${input.sound}`),
   set_glide: (input) => step(SETTING, `the glide on ${input.track}`),
   set_pan: (input) => step(PANNING, `${input.track}`),
-  set_curve: (input) => step(pointCount(input.points) === 0 ? REMOVING : WRITING, curveOf(input)),
-  change_point: (input) => step(pointCount(input.points) === 1 ? DELETING : MOVING, `a point on ${curveOf(input)}`),
+  set_curve: (input) => (pointCount(input.points) === 0 ? step(REMOVING, curveOf(input)) : step(WRITING, `points on ${curveOf(input)}`)),
+  change_point: (input) => step(pointCount(input.points) === 1 ? DELETING : CHANGING, `a point on ${curveOf(input)}`),
   set_plugin: (input) => step(CHANGING, `the sound of ${input.track} to a plugin`),
   clear_plugin: (input) => step(CHANGING, `the sound of ${input.track} back to its built-in sound`),
   add_effect: (input) => step(ADDING, `an effect to ${effectsOwner(input.track)}`),

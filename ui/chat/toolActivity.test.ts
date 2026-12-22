@@ -125,25 +125,25 @@ describe("what the panel says Claude is doing while a tool runs", () => {
     expect(clips({ operation: "sing" })).toBe("Changing the clips…");
   });
 
+  const point = { at: "1", value: 0, bend: 0 };
+
   it("names the curve written or removed, by its setting and track", () => {
-    const point = { at: "1", value: 0, bend: 0 };
-    expect(tracks({ operation: "set_curve", track: "Bass", setting: "volume", points: [point] })).toBe("Writing the volume curve of Bass…");
-    expect(tracks({ operation: "set_curve", track: "Bass", setting: "pan", points: [point] })).toBe("Writing the pan curve of Bass…");
+    expect(tracks({ operation: "set_curve", track: "Bass", setting: "volume", points: [point] })).toBe("Writing points on the volume curve of Bass…");
+    expect(tracks({ operation: "set_curve", track: "Bass", setting: "pan", points: [point] })).toBe("Writing points on the pan curve of Bass…");
     expect(tracks({ operation: "set_curve", track: "Bass", name: "Reverb", setting: "send", points: [point] })).toBe(
-      "Writing the curve of the send from Bass to Reverb…",
+      "Writing points on the curve of the send from Bass to the bus Reverb…",
     );
-    expect(tracks({ operation: "set_curve", setting: "master_volume", points: [point] })).toBe("Writing the Master volume curve…");
+    expect(tracks({ operation: "set_curve", setting: "master_volume", points: [point] })).toBe("Writing points on the Master volume curve…");
     expect(tracks({ operation: "set_curve", track: "Bass", setting: "volume", points: [] })).toBe("Removing the volume curve of Bass…");
-    expect(tracks({ operation: "set_curve", track: "Bass", setting: "none", points: [point] })).toBe("Writing the curve of Bass…");
+    expect(tracks({ operation: "set_curve", track: "Bass", setting: "none", points: [point] })).toBe("Writing points on the curve of Bass…");
     expect(stepWorded(call("change_track", { operation: "set_curve", track: "Bass", setting: "volume", points: [point] }), "done")).toBe(
-      "Wrote the volume curve of Bass",
+      "Wrote points on the volume curve of Bass",
     );
   });
 
-  it("names the curve whose point moves or goes", () => {
-    const point = { at: "1", value: 0, bend: 0 };
+  it("names the curve whose point changes or goes", () => {
     const moved = { at: "2", value: 50, bend: 0 };
-    expect(tracks({ operation: "change_point", track: "Bass", setting: "pan", points: [point, moved] })).toBe("Moving a point on the pan curve of Bass…");
+    expect(tracks({ operation: "change_point", track: "Bass", setting: "pan", points: [point, moved] })).toBe("Changing a point on the pan curve of Bass…");
     expect(tracks({ operation: "change_point", track: "Bass", setting: "pan", points: [point] })).toBe("Deleting a point on the pan curve of Bass…");
     expect(stepWorded(call("change_track", { operation: "change_point", setting: "master_volume", points: [point] }), "refused")).toBe(
       "Couldn't delete a point on the Master volume curve",

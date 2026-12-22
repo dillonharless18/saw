@@ -43,6 +43,15 @@ pub fn owed_to(route: Route, chain_of_slot: &[Option<usize>], on_the_strip: impl
     }
 }
 
+pub fn kept_and_handed_back(held: Vec<Owed>, given: Vec<Owed>) -> (Vec<Owed>, Vec<Owed>) {
+    if given.capacity() <= held.capacity() {
+        return (held, given);
+    }
+    let mut kept = given;
+    kept.extend_from_slice(&held);
+    (kept, held)
+}
+
 pub fn settled_on_a_strip(route: Route, levels: StripLevels, besides: Stereo, played: Stereo) -> SettledOnAStrip {
     let metered = match route {
         Route::Track(slot) => Some((slot, levels.heard(besides + played))),
@@ -58,6 +67,32 @@ mod tests {
     const BESIDES: Stereo = Stereo { left: 0.25, right: -0.5 };
     const PLAYED: Stereo = Stereo { left: 0.5, right: 0.25 };
     const LEVELS: StripLevels = StripLevels { gains: Gains { left: 0.5, right: 1.0 }, heading: Heading::TO_THE_MASTER };
+
+    const A_DEBT: Owed = Owed { by: 2, at: 5, rendered_at: 5, to: OwedTo::Chain(1) };
+
+    #[test]
+    fn a_larger_room_given_for_the_owed_is_kept_with_the_debts_held_and_the_old_room_handed_back() {
+        let held = vec![A_DEBT];
+        let given = Vec::with_capacity(held.capacity() + 4);
+        let given_room = given.capacity();
+
+        let (kept, handed_back) = kept_and_handed_back(held, given);
+
+        assert_eq!(kept, [A_DEBT]);
+        assert_eq!(kept.capacity(), given_room);
+        assert!(handed_back.capacity() < given_room);
+    }
+
+    #[test]
+    fn a_room_given_for_the_owed_no_larger_than_the_one_held_is_handed_straight_back() {
+        let mut held = Vec::with_capacity(8);
+        held.push(A_DEBT);
+
+        let (kept, handed_back) = kept_and_handed_back(held, Vec::with_capacity(8));
+
+        assert_eq!((kept.as_slice(), kept.capacity()), ([A_DEBT].as_slice(), 8));
+        assert_eq!(handed_back.capacity(), 8);
+    }
 
     #[test]
     fn a_sample_routed_to_a_strip_with_a_chain_is_owed_to_the_chain_and_one_without_to_the_strip_at_its_levels() {

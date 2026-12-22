@@ -38,7 +38,8 @@ on another track 2,004 times in 40 callbacks before, and 40 after.
 - With up to eight plugin instruments, a callback without a loop wrap is
   one engine run, whatever the notes: each plugin effect is asked once.
   Past eight, the owed buffer still cuts it every `8 * 512 / instruments`
-  frames (bug 292).
+  frames (bug 292). Since ADR 92 the buffer grows with the instruments
+  played through, so this holds up to 64.
 - A plugin is asked for fewer, longer runs, each holding the run's notes
   at their frames, as a DAW asks it.
 - An instrument's route is its track's strip for the whole run, taken

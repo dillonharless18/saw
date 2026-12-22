@@ -46,7 +46,9 @@ in every callback (bug 134).
   shorter run before the instruments are collected, and the rest of the
   instruments' runs, rendered by then, is heard in the next engine run.
   Room for every instrument's run (64) would hold about 3 MiB with
-  every engine, offline renders included.
+  every engine, offline renders included. Amended by ADR 92: the
+  buffer grows with the instruments played through, allocated off the
+  audio thread.
 
 ## Consequences
 

@@ -762,13 +762,22 @@ fn effect_runs_beside_instruments_whose_notes_start_on_different_frames(instrume
 
 #[test]
 fn instruments_whose_notes_start_and_end_on_different_frames_of_a_callback_leave_an_effect_on_another_track_one_run_a_callback() {
-    let instruments = crate::INSTRUMENT_RUNS_OWED_AT_ONCE;
+    let instruments = crate::INSTRUMENT_RUNS_OWED_AT_FIRST;
     let frames_a_tick = FRAMES_A_BEAT as u64 / BEAT;
     assert!(instruments as u64 * TICKS_EACH_INSTRUMENT_STARTS_AFTER_THE_LAST * frames_a_tick < BLOCK_FRAMES as u64, "every instrument's note starts inside one callback");
 
     let effect_runs = effect_runs_beside_instruments_whose_notes_start_on_different_frames(instruments);
 
     assert_eq!(effect_runs, CALLBACKS_OF_STAGGERED_NOTES, "the effect was asked {effect_runs} times in {CALLBACKS_OF_STAGGERED_NOTES} callbacks");
+}
+
+#[test]
+fn many_instruments_whose_notes_start_on_different_frames_leave_an_effect_on_another_track_one_run_a_callback() {
+    for instruments in [20, crate::INSTRUMENTS_AT_ONCE] {
+        let effect_runs = effect_runs_beside_instruments_whose_notes_start_on_different_frames(instruments);
+
+        assert_eq!(effect_runs, CALLBACKS_OF_STAGGERED_NOTES, "beside {instruments} instruments, the effect was asked {effect_runs} times in {CALLBACKS_OF_STAGGERED_NOTES} callbacks");
+    }
 }
 
 type HeardAtLog = Arc<Mutex<Vec<(usize, NoteEvent)>>>;

@@ -157,7 +157,7 @@ use count_in::{BarOfClicks, CountIn};
 use cycle::{Cycle, Step};
 use drums::DrumKit;
 use effect_chain::{EffectChain, MOST_FRAMES_A_RUN, Strip, WorkedAhead, start_side_by_side, work_side_by_side, work_the_started_side_by_side};
-use owed::{Owed, OwedTo, owed_to, settled_on_a_strip};
+use owed::{Owed, OwedTo, kept_and_handed_back, owed_to, settled_on_a_strip};
 use heading::{Destination, Heading};
 use frame_curve::FrameCurve;
 use gains::Gains;
@@ -189,13 +189,14 @@ pub(crate) const FADE_SECONDS: f32 = 0.02;
 const LEVEL_SLOTS: usize = 64;
 const LAST_SLOT: usize = LEVEL_SLOTS - 1;
 const INSTRUMENTS_AT_ONCE: usize = LEVEL_SLOTS;
-const INSTRUMENT_RUNS_OWED_AT_ONCE: usize = 8;
+const INSTRUMENT_RUNS_OWED_AT_FIRST: usize = 8;
 const INSTRUMENTS_HANDED_BACK_AT_ONCE: usize = COMMAND_QUEUE_CAPACITY;
 const CHAINS_AT_ONCE: usize = LEVEL_SLOTS;
 const THE_MASTER_CHAIN: usize = 1;
 const CHAINS_HELD: usize = CHAINS_AT_ONCE + THE_MASTER_CHAIN;
 const CHAINS_HANDED_BACK_AT_ONCE: usize = COMMAND_QUEUE_CAPACITY;
 const ROOMS_HANDED_BACK_AT_ONCE: usize = COMMAND_QUEUE_CAPACITY;
+const OWED_ROOMS_HANDED_BACK_AT_ONCE: usize = COMMAND_QUEUE_CAPACITY;
 const FULL_LEVEL: f32 = 1.0;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -722,6 +723,7 @@ enum Command {
     PlayBuiltIn(u32),
     PutEffects(Box<EffectChain>),
     RoomToLineUp(u32, KeptRuns),
+    RoomForTheOwed(Vec<Owed>),
     TakeEffectsOff(Strip),
     SwitchEffect(Strip, usize, bool),
 }
@@ -776,6 +778,7 @@ pub struct EngineHandle {
     instruments_handed_back: Consumer<Box<dyn Instrument>>,
     chains_handed_back: Consumer<Box<EffectChain>>,
     rooms_handed_back: Consumer<KeptRuns>,
+    owed_rooms_handed_back: Consumer<Vec<Owed>>,
     published: Arc<Published>,
     asked_to_play: bool,
     last_play_sent: PlayNumber,
@@ -787,6 +790,8 @@ pub struct EngineHandle {
     click_sound: ClickSound,
     latent_buses: HashSet<u32>,
     tracks_with_effects: HashSet<u32>,
+    tracks_played_through: HashSet<u32>,
+    instrument_runs_owed_room: usize,
     stand_in_chains: HashSet<u32>,
     buses_reached: Vec<(u32, u32)>,
     room_to_line_up: usize,
@@ -799,6 +804,7 @@ pub struct AudioProcessor {
     instruments_handed_back: Producer<Box<dyn Instrument>>,
     chains_handed_back: Producer<Box<EffectChain>>,
     rooms_handed_back: Producer<KeptRuns>,
+    owed_rooms_handed_back: Producer<Vec<Owed>>,
     published: Arc<Published>,
     sample_rate: u32,
     sequence: Box<Sequence>,
@@ -854,6 +860,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
     let (instruments_handed_back_tx, instruments_handed_back_rx) = RingBuffer::new(INSTRUMENTS_HANDED_BACK_AT_ONCE);
     let (chains_handed_back_tx, chains_handed_back_rx) = RingBuffer::new(CHAINS_HANDED_BACK_AT_ONCE);
     let (rooms_handed_back_tx, rooms_handed_back_rx) = RingBuffer::new(ROOMS_HANDED_BACK_AT_ONCE);
+    let (owed_rooms_handed_back_tx, owed_rooms_handed_back_rx) = RingBuffer::new(OWED_ROOMS_HANDED_BACK_AT_ONCE);
     let published = Arc::new(Published::default());
     let (live_keys, played_live) = live_key_queue();
     let (recorder, recorded) = recorded_queue();
@@ -865,6 +872,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             instruments_handed_back: instruments_handed_back_rx,
             chains_handed_back: chains_handed_back_rx,
             rooms_handed_back: rooms_handed_back_rx,
+            owed_rooms_handed_back: owed_rooms_handed_back_rx,
             published: Arc::clone(&published),
             asked_to_play: false,
             last_play_sent: PlayNumber::default(),
@@ -876,6 +884,8 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             click_sound: ClickSound::AS_BUILT,
             latent_buses: HashSet::new(),
             tracks_with_effects: HashSet::new(),
+            tracks_played_through: HashSet::new(),
+            instrument_runs_owed_room: INSTRUMENT_RUNS_OWED_AT_FIRST,
             stand_in_chains: HashSet::new(),
             buses_reached: Vec::new(),
             room_to_line_up: 0,
@@ -887,6 +897,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             instruments_handed_back: instruments_handed_back_tx,
             chains_handed_back: chains_handed_back_tx,
             rooms_handed_back: rooms_handed_back_tx,
+            owed_rooms_handed_back: owed_rooms_handed_back_tx,
             published,
             sample_rate,
             sequence: Box::new(Sequence::empty()),
@@ -894,7 +905,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             cue: None,
             sources: Sources::new(sample_rate),
             instruments: Vec::with_capacity(INSTRUMENTS_AT_ONCE),
-            owed: Vec::with_capacity(MOST_FRAMES_A_RUN * INSTRUMENT_RUNS_OWED_AT_ONCE),
+            owed: room_owed_for(INSTRUMENT_RUNS_OWED_AT_FIRST),
             owed_by_each: [0; INSTRUMENTS_AT_ONCE],
             chain_of_slot: [None; LEVEL_SLOTS],
             owed_this_frame: Vec::with_capacity(INSTRUMENTS_AT_ONCE),
@@ -1027,7 +1038,16 @@ impl EngineHandle {
     }
 
     pub fn play_through(&mut self, track: TrackId, instrument: Box<dyn Instrument>) {
+        self.tracks_played_through.insert(track.0);
+        self.make_room_for_what_the_instruments_owe();
         self.send(Command::PlayThrough(track.0, instrument));
+    }
+
+    fn make_room_for_what_the_instruments_owe(&mut self) {
+        let Some(runs) = more_room_owed_for(self.tracks_played_through.len(), self.instrument_runs_owed_room) else { return };
+        if self.queued(Command::RoomForTheOwed(room_owed_for(runs))) {
+            self.instrument_runs_owed_room = runs;
+        }
     }
 
     pub fn put_effects_on(&mut self, track: TrackId, effects: Vec<Box<dyn Effect>>) {
@@ -1081,6 +1101,7 @@ impl EngineHandle {
     }
 
     pub fn play_built_in(&mut self, track: TrackId) {
+        self.tracks_played_through.remove(&track.0);
         self.send(Command::PlayBuiltIn(track.0));
     }
 
@@ -1156,6 +1177,11 @@ impl EngineHandle {
         self.published.master_meter.take()
     }
 
+    fn queued(&mut self, command: Command) -> bool {
+        self.free_what_the_audio_thread_handed_back();
+        self.commands.push(command).is_ok()
+    }
+
     fn send(&mut self, command: Command) -> Sent {
         self.free_what_the_audio_thread_handed_back();
         let now = Instant::now();
@@ -1178,7 +1204,17 @@ impl EngineHandle {
         while self.instruments_handed_back.pop().is_ok() {}
         while self.chains_handed_back.pop().is_ok() {}
         while self.rooms_handed_back.pop().is_ok() {}
+        while self.owed_rooms_handed_back.pop().is_ok() {}
     }
+}
+
+fn room_owed_for(instrument_runs: usize) -> Vec<Owed> {
+    Vec::with_capacity(MOST_FRAMES_A_RUN * instrument_runs)
+}
+
+fn more_room_owed_for(instruments: usize, instrument_runs_with_room: usize) -> Option<usize> {
+    let wanted = instruments.min(INSTRUMENTS_AT_ONCE);
+    (wanted > instrument_runs_with_room).then_some(wanted)
 }
 
 fn hand_back<T>(queue: &mut Producer<T>, handed: T) {
@@ -1855,6 +1891,7 @@ impl AudioProcessor {
             Command::PlayBuiltIn(track) => self.play_built_in(track),
             Command::PutEffects(chain) => self.put_effects(chain),
             Command::RoomToLineUp(track, room) => self.give_room_to_line_up(track, room),
+            Command::RoomForTheOwed(room) => self.make_room_for_the_owed(room),
             Command::TakeEffectsOff(strip) => self.take_effects_off(strip),
             Command::SwitchEffect(strip, place, on) => self.switch_effect(strip, place, on),
         }
@@ -2078,6 +2115,12 @@ impl AudioProcessor {
             None => room,
         };
         hand_back(&mut self.rooms_handed_back, old);
+    }
+
+    fn make_room_for_the_owed(&mut self, given: Vec<Owed>) {
+        let (kept, handed_back) = kept_and_handed_back(std::mem::take(&mut self.owed), given);
+        self.owed = kept;
+        hand_back(&mut self.owed_rooms_handed_back, handed_back);
     }
 
     fn hand_back_the_chain(&mut self, chain: Box<EffectChain>) {
@@ -2467,6 +2510,20 @@ mod tests {
         assert_eq!(sent_when(true, false), Sent::Queued);
         assert_eq!(sent_when(false, false), Sent::Stalled);
         assert_eq!(sent_when(true, true), Sent::Stalled);
+    }
+
+    #[test]
+    fn the_owed_buffer_is_given_room_for_more_instrument_runs_only_past_the_room_it_has_and_never_past_every_instrument() {
+        assert_eq!(more_room_owed_for(INSTRUMENT_RUNS_OWED_AT_FIRST, INSTRUMENT_RUNS_OWED_AT_FIRST), None);
+        assert_eq!(more_room_owed_for(INSTRUMENT_RUNS_OWED_AT_FIRST + 1, INSTRUMENT_RUNS_OWED_AT_FIRST), Some(INSTRUMENT_RUNS_OWED_AT_FIRST + 1));
+        assert_eq!(more_room_owed_for(12, 20), None);
+        assert_eq!(more_room_owed_for(INSTRUMENTS_AT_ONCE + 5, 20), Some(INSTRUMENTS_AT_ONCE));
+        assert_eq!(more_room_owed_for(INSTRUMENTS_AT_ONCE + 5, INSTRUMENTS_AT_ONCE), None);
+    }
+
+    #[test]
+    fn room_owed_for_some_instrument_runs_holds_a_largest_run_of_each() {
+        assert_eq!(room_owed_for(3).capacity(), 3 * MOST_FRAMES_A_RUN);
     }
 
     #[test]

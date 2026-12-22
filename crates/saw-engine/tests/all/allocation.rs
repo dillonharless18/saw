@@ -211,6 +211,29 @@ fn the_audio_thread_neither_allocates_nor_frees_playing_through_an_instrument_th
     assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");
 }
 
+const MANY_INSTRUMENTS: usize = 20;
+
+#[test]
+fn the_audio_thread_neither_allocates_nor_frees_taking_in_and_playing_through_more_instruments_than_its_first_room_for_what_they_owe() {
+    let mut p = synth_bass_and_drums();
+    for _ in 0..MANY_INSTRUMENTS {
+        let clip = p.add_clip(Clip::midi(TWO_BARS, vec![Note::new(A4, 0, BEAT, LOUD)]));
+        let track = p.add_track_playing("Track", Sound::Synth);
+        p.place_clip(track, clip, 0);
+    }
+    let tracks: Vec<TrackId> = p.tracks().iter().map(|track| track.id).collect();
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    let mut buffer = a_block();
+    for track in &tracks {
+        handle.play_through(*track, Box::new(SinePerNote::new(SAMPLE_RATE)));
+    }
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "instruments and room taken in");
+
+    handle.load(sequence_of(&p));
+    handle.play();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "play");
+}
+
 #[test]
 fn the_audio_thread_neither_allocates_nor_frees_measuring_levels_through_effects_and_an_instrument_while_they_are_taken() {
     let p = synth_bass_and_drums();

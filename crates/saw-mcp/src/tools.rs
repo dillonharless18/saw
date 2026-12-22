@@ -1,13 +1,12 @@
 use std::sync::Arc;
 
 use rmcp::model::{JsonObject, Tool, ToolAnnotations};
-use saw_core::tool_input::{Fields, PLUGIN_OPERATIONS, ViewChangeAsked, fields_of, fields_read_for, operations_of, set_notes_behind, set_view};
+use saw_core::tool_input::{PLUGIN_OPERATIONS, ViewChangeAsked, fields_of, operations_of, set_notes_behind, set_view};
 use saw_core::{AUDIO_WORD, LOUDEST_SEND, CHAT_WIDTHS, CLICK_LENGTHS_MS, CLICK_SEMITONES, CLICK_VOLUMES, HARD_SIDE, MASTER_AT_REST, MAX_BARS, MAX_GLIDE_MS, MAX_TEMPO, MIN_TEMPO, NOTE_NAMES, SCALES, SOUNDS, PaneWidths, SONG_MAP_HEIGHT_AS_BUILT, SONG_MAP_HEIGHTS, Session, TRACK_LIST_WIDTHS, ToolbarItem, sound_setting_ranges_in_words};
 use serde_json::{Map, Value, json};
 
 use crate::answers::{Asked, bars, overview, plugin_controls, proposals, seen_by};
 use crate::editor::seen_in_words;
-use crate::proposing::said;
 use crate::{changing, proposing};
 
 pub const PROJECT_OVERVIEW: &str = "project_overview";
@@ -464,12 +463,11 @@ fn notes_behind_fields() -> Arc<JsonObject> {
 }
 
 fn view_asked(asked: &Asked) -> Result<ViewChangeAsked, String> {
-    set_view(Fields::of(asked.fields), &said(asked.fields)).map(ViewChangeAsked::View)
+    asked.read_by(set_view).map(ViewChangeAsked::View)
 }
 
 fn notes_behind_asked(asked: &Asked) -> Result<ViewChangeAsked, String> {
-    let read = fields_read_for(SET_NOTES_BEHIND, asked.fields);
-    set_notes_behind(Fields::of(&read), &said(asked.fields)).map(ViewChangeAsked::NotesBehind)
+    asked.read_by(set_notes_behind).map(ViewChangeAsked::NotesBehind)
 }
 
 fn proposal_number() -> Arc<JsonObject> {
@@ -543,7 +541,7 @@ pub fn saw_tools() -> Vec<SawTool> {
         reads(Tool::new(PROJECT_OVERVIEW, OVERVIEW_SAYS, no_fields()), |session, asked| Ok(overview(session, asked.by))),
         reads(Tool::new(READ_BARS, READ_BARS_SAYS, bar_range()), |session, asked| bars(session.project(), session.audio_missing(), asked.fields)),
         reads(Tool::new(LIST_PROPOSALS, LIST_PROPOSALS_SAYS, no_fields()), |session, asked| Ok(proposals(session, asked.by, asked.at))),
-        reads(Tool::new(PLUGIN_CONTROLS, PLUGIN_CONTROLS_SAYS, plugin_place_fields()), |session, asked| plugin_controls(session, asked.fields)),
+        reads(Tool::new(PLUGIN_CONTROLS, PLUGIN_CONTROLS_SAYS, plugin_place_fields()), |session, asked| plugin_controls(session, asked)),
         changes(Tool::new(WRITE_NOTES, WRITE_NOTES_SAYS, write_fields()), proposing::write),
         changes(Tool::new(COPY_BARS, COPY_BARS_SAYS, copy_fields()), proposing::copy),
         SawTool { sees: when_the_selection_is_the_target, ..changes(Tool::new(TRANSFORM_NOTES, TRANSFORM_NOTES_SAYS, transform_fields()), proposing::transform) },

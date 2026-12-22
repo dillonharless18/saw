@@ -5,8 +5,8 @@ use saw_core::{ControlsChanged, ControlsToSet, MissingAudio, NO_PLUGINS_RUNNING,
 use serde_json::Value;
 
 use crate::editor::{NO_EDITOR, NO_EDITOR_TO_SHOW, Seen};
-use crate::proposing::no_longer_open_told;
-use crate::tools::{Answers, PLUGIN_CONTROLS, READ_BARS, SawTool, saw_tools, tools};
+use crate::proposing::{no_longer_open_told, said};
+use crate::tools::{Answers, READ_BARS, SawTool, saw_tools, tools};
 
 const AN_UNNAMED_APP: &str = "an unnamed app";
 pub const MOST_CHARS_A_RESULT: usize = 40_000;
@@ -27,6 +27,27 @@ pub struct Asked<'a> {
     pub seen: Option<&'a Seen>,
     pub recording: bool,
     pub sets_controls: &'a SetsControls<'a>,
+}
+
+fn blank(value: &Value) -> bool {
+    value.as_str().is_some_and(|text| text.trim().is_empty())
+}
+
+fn blanks_left_out_where_a_field_can_be_left(tool: &str, sent: &Value) -> Value {
+    let can_be_left = fields_read_for(tool, &Value::Object(Default::default()));
+    match sent {
+        Value::Object(given) => Value::Object(
+            given.iter().filter(|(field, value)| !(blank(value) && can_be_left.get(field).is_some())).map(|(field, value)| (field.clone(), value.clone())).collect(),
+        ),
+        other => other.clone(),
+    }
+}
+
+impl Asked<'_> {
+    pub fn read_by<T>(&self, parse: fn(Fields, &str) -> Result<T, String>) -> Result<T, String> {
+        let read = fields_read_for(self.tool, &blanks_left_out_where_a_field_can_be_left(self.tool, self.fields));
+        parse(Fields::of(&read), &said(self.fields))
+    }
 }
 
 pub fn seen_by<'a>(asked: &Asked<'a>) -> Result<&'a Seen, String> {
@@ -65,10 +86,8 @@ pub fn overview(session: &Session, by: &Proposer) -> String {
         + &session.open_proposal_told_to(by).unwrap_or_default()
 }
 
-pub fn plugin_controls(session: &Session, fields: &Value) -> Result<String, String> {
-    let read = fields_read_for(PLUGIN_CONTROLS, fields);
-    let said = serde_json::to_string(fields).unwrap_or_default();
-    let asked = saw_core::tool_input::plugin_controls(Fields::of(&read), &said)?;
+pub fn plugin_controls(session: &Session, asked: &Asked) -> Result<String, String> {
+    let asked = asked.read_by(saw_core::tool_input::plugin_controls)?;
     session.plugin_controls(&asked).map_err(|refused| format!("INVALID_INPUT: {refused}"))
 }
 

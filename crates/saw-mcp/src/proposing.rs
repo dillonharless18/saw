@@ -1,4 +1,4 @@
-use saw_core::tool_input::{CopyAsked, CopySource, Fields, NotesTransformAsked, Summarised, WriteAsked, copy_bars, transform_notes, write_notes};
+use saw_core::tool_input::{CopyAsked, CopySource, NotesTransformAsked, Summarised, WriteAsked, copy_bars, transform_notes, write_notes};
 use saw_core::{
     BarsCopied, BarsCopy, Became, LastProposal, NotesWrite, OutsideAgent, Proposer, Session, Transform, TransformTarget, WhySetAside,
     open_proposal_set_aside_in_words, quoted_name,
@@ -55,7 +55,7 @@ fn proposed(session: &mut Session, by: &Proposer, propose: impl FnOnce(OutsideAg
 
 pub fn write(session: &mut Session, asked: &Asked) -> Answered {
     waits(asked)?;
-    let Summarised { asked: write, summary } = write_notes(Fields::of(asked.fields), &said(asked.fields))?;
+    let Summarised { asked: write, summary } = asked.read_by(write_notes)?;
     let WriteAsked { track, start_bar, end_bar, notes, variation, .. } = &write;
     let notes_write = NotesWrite {
         track,
@@ -86,22 +86,13 @@ fn copied_in_words(copied: &BarsCopied) -> String {
     words + &format!("; {} note(s) that start there give way", copied.replaced)
 }
 
-fn blank_track_left_out(fields: &Value) -> Value {
-    let mut fields = fields.clone();
-    if let Some(given) = fields.as_object_mut().filter(|given| given.get("track").and_then(Value::as_str).is_some_and(|track| track.trim().is_empty())) {
-        given.remove("track");
-    }
-    fields
-}
-
 const SELECTION_IS_COPIED_IN_SAW: &str = "INVALID_INPUT: copy_bars copies bars here; a copy of the user's selection is made \
 in SAW's own chat, which knows the grid it is placed by. Nothing was proposed. Copy bars: from_start_bar and from_end_bar \
 on the selection's track, as selection_and_view names them.";
 
 pub fn copy(session: &mut Session, asked: &Asked) -> Answered {
     waits(asked)?;
-    let fields = blank_track_left_out(asked.fields);
-    let Summarised { asked: copy, summary } = copy_bars(Fields::of(&fields), &said(asked.fields))?;
+    let Summarised { asked: copy, summary } = asked.read_by(copy_bars)?;
     let CopyAsked { source, track, to_track, from_start_bar, from_end_bar, to_start_bar, to_beat, times, variation, on_top, .. } = &copy;
     if *source == CopySource::Selection {
         return Err(SELECTION_IS_COPIED_IN_SAW.to_string());
@@ -127,7 +118,7 @@ pub fn copy(session: &mut Session, asked: &Asked) -> Answered {
 
 pub fn transform(session: &mut Session, asked: &Asked) -> Answered {
     waits(asked)?;
-    let Summarised { asked: transform, summary } = transform_notes(Fields::of(asked.fields), &said(asked.fields))?;
+    let Summarised { asked: transform, summary } = asked.read_by(transform_notes)?;
     match transform {
         NotesTransformAsked::Bars { track, start_bar, end_bar, pitches, transform } => {
             let target = TransformTarget::Bars { track: &track, start_bar, end_bar, pitches: &pitches };

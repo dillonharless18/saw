@@ -264,3 +264,65 @@ fn where_saws_plugins_are_not_running_an_app_is_told_no_control_was_set() {
 
     assert_eq!(refused, format!("nothing was changed: the plugin did not take the controls: {NO_PLUGINS_RUNNING}"));
 }
+
+#[test]
+fn a_master_volume_of_minus_1_leaves_it_as_set_projects_refusal_says() {
+    let mut s = session();
+
+    let set = called(&mut s, "set_project", json!({ "tempo_bpm": 100, "master_volume": -1 }));
+
+    assert_eq!(set, Ok("Done: Tempo 120 → 100 bpm. It took effect at once: the user hears it, sees it in SAW and can undo it there.".to_string()));
+}
+
+#[test]
+fn key_root_none_with_key_scale_unchanged_clears_the_key_as_set_projects_refusal_says() {
+    let mut s = session();
+    called(&mut s, "set_project", json!({ "key_root": "A", "key_scale": "minor" })).unwrap();
+
+    let cleared = called(&mut s, "set_project", json!({ "key_root": "none", "key_scale": "unchanged" }));
+
+    assert!(cleared.as_ref().is_ok_and(|told| told.starts_with("Done: ")), "{cleared:?}");
+    assert_eq!(s.project().key(), None);
+}
+
+#[test]
+fn mix_tracks_switch_words_and_a_volume_of_minus_1_do_as_its_refusal_says() {
+    let mut s = session();
+
+    let muted = called(&mut s, "mix_track", json!({ "track": "Synth", "muted": "on", "soloed": "unchanged", "volume": -1 }));
+
+    let strip = &s.project().tracks()[0].strip;
+    assert!(muted.is_ok(), "{muted:?}");
+    assert_eq!((strip.muted, strip.soloed, strip.volume), (true, false, 1.0));
+}
+
+fn table_of(tool: &str) -> Value {
+    let tables: Value = serde_json::from_str(include_str!("../../../saw-core/src/tool_input/tools.json")).unwrap();
+    tables[tool].clone()
+}
+
+fn every_placeholder_of(tool: &str) -> serde_json::Map<String, Value> {
+    let table = table_of(tool);
+    let mut fields = table["unused"].as_object().cloned().unwrap_or_default();
+    for switch in table["switches"].as_array().into_iter().flatten() {
+        fields.insert(switch.as_str().unwrap().to_string(), json!("unchanged"));
+    }
+    fields
+}
+
+#[test]
+fn every_placeholder_and_switch_word_in_the_core_table_leaves_its_field_alone() {
+    let mut s = session();
+    let mut settings = every_placeholder_of("set_project");
+    settings.insert("tempo_bpm".to_string(), json!(100));
+    let mut mix = every_placeholder_of("mix_track");
+    mix.insert("track".to_string(), json!("Synth"));
+    mix.insert("muted".to_string(), json!("on"));
+
+    let set = called(&mut s, "set_project", Value::Object(settings));
+    let mixed = called(&mut s, "mix_track", Value::Object(mix));
+
+    assert!(set.as_ref().is_ok_and(|told| told.starts_with("Done: Tempo 120 → 100 bpm.")), "{set:?}");
+    assert!(mixed.is_ok(), "{mixed:?}");
+    assert!(s.project().tracks()[0].strip.muted);
+}

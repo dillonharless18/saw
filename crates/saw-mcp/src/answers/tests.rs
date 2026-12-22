@@ -219,3 +219,46 @@ fn the_overview_counts_each_plugins_controls() {
     let s = with_a_delay_read();
     assert!(overview(&s, &cursor()).contains("\"Fake Delay\", effect 1 on \"Synth\": 1 control\n"));
 }
+
+fn view_asked(fields: Value) -> Result<saw_core::tool_input::ViewAsked, String> {
+    let crate::tools::Answers::Shows(shown) = super::answering("set_view").unwrap().answers else { panic!("set_view shows") };
+    match shown(&asked_of("set_view", &fields, &cursor()))? {
+        saw_core::tool_input::ViewChangeAsked::View(view) => Ok(view),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn set_view_selects_the_clip_with_select_how_replace_as_its_refusal_says() {
+    let view = view_asked(json!({ "select": "clip", "select_start_bar": 2, "select_how": "replace" }));
+
+    assert_eq!(view.map(|view| view.select), Ok(Some(saw_core::tool_input::SelectAsked::ClipAtBar { clip_at_bar: 2 })));
+}
+
+#[test]
+fn set_view_selects_the_whole_bars_with_a_beat_of_0_as_its_refusal_says() {
+    let view = view_asked(json!({ "select": "bars", "select_start_bar": 1, "select_end_bar": 2, "select_start_beat": 0, "select_end_beat": 0 }));
+
+    let whole_bars = saw_core::tool_input::SelectAsked::PitchesInBars { start_bar: 1, end_bar: 2, start_beat: None, end_beat: None, pitches: String::new(), how: "replace" };
+    assert_eq!(view.map(|view| view.select), Ok(Some(whole_bars)));
+}
+
+#[test]
+fn set_views_switches_read_on_off_and_unchanged_as_its_refusal_says() {
+    let view = view_asked(json!({ "key_snap": "on", "metronome": "off", "count_in": "unchanged", "record_snap": true, "grid": "unchanged", "select": "unchanged", "record_input": "unchanged" }));
+
+    let asked = saw_core::tool_input::ViewAsked { key_snap: Some(true), metronome: Some(false), record_snap: Some(true), ..Default::default() };
+    assert_eq!(view, Ok(asked));
+}
+
+#[test]
+fn set_view_sent_every_placeholder_in_the_core_table_changes_only_the_field_given() {
+    let tables: Value = serde_json::from_str(include_str!("../../../saw-core/src/tool_input/tools.json")).unwrap();
+    let mut fields = tables["set_view"]["unused"].as_object().cloned().unwrap();
+    for switch in tables["set_view"]["switches"].as_array().unwrap() {
+        fields.insert(switch.as_str().unwrap().to_string(), json!("unchanged"));
+    }
+    fields.insert("metronome".to_string(), json!("on"));
+
+    assert_eq!(view_asked(Value::Object(fields)), Ok(saw_core::tool_input::ViewAsked { metronome: Some(true), ..Default::default() }));
+}

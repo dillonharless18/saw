@@ -1,9 +1,8 @@
-use saw_core::tool_input::{Fields, PLUGIN_OPERATIONS, TrackChangeAsked, change_clip, change_track, mix_track, set_project};
+use saw_core::tool_input::{PLUGIN_OPERATIONS, TrackChangeAsked, change_clip, change_track, mix_track, set_project};
 use saw_core::{OutsideAgent, PluginsFound, Session, SettingsChange, open_proposal_set_aside_in_words};
-use serde_json::Value;
 
 use crate::answers::Asked;
-use crate::proposing::{agent, no_longer_open_told, said};
+use crate::proposing::{agent, no_longer_open_told};
 use crate::tools::Answered;
 use crate::while_recording::{waits, waits_unless};
 
@@ -23,22 +22,6 @@ const NEW_TRACK_HAS_NO_NOTES: &str = "It has no notes yet: propose some with wri
 
 const NEW_AUDIO_TRACK_STAYS_EMPTY: &str = "It is an audio track: it holds no notes and stays empty until the user imports \
 audio, so write no notes on it.";
-
-const FIELDS_WHERE_0_LEAVES_IT: [&str; 10] =
-    ["length_bars", "cycle_start_bar", "cycle_end_bar", "cycle_start_beat", "cycle_end_beat", "tempo_bpm", "bar", "to_bar", "start_bar", "end_bar"];
-
-fn is_a_placeholder(field: &str, value: &Value) -> bool {
-    let blank = value.as_str().is_some_and(|text| text.trim().is_empty());
-    let zero_leaving_it = FIELDS_WHERE_0_LEAVES_IT.contains(&field) && value.as_f64() == Some(0.0);
-    blank || zero_leaving_it
-}
-
-fn placeholders_left_out(fields: &Value) -> Value {
-    match fields {
-        Value::Object(given) => Value::Object(given.iter().filter(|(field, value)| !is_a_placeholder(field, value)).map(|(field, value)| (field.clone(), value.clone())).collect()),
-        other => other.clone(),
-    }
-}
 
 fn done_in_words(changes: &[String]) -> String {
     format!("Done: {}.", changes.join("; "))
@@ -63,7 +46,7 @@ fn changed(session: &mut Session, asked: &Asked, change: impl FnOnce(OutsideAgen
 }
 
 pub fn settings(session: &mut Session, asked: &Asked) -> Answered {
-    let settings = set_project(Fields::of(&placeholders_left_out(asked.fields)), &said(asked.fields))?;
+    let settings = asked.read_by(set_project)?;
     waits_unless(settings.is_only_mix(), asked)?;
     let settings = settings.as_settings()?;
     changed(session, asked, |mut agent| {
@@ -78,7 +61,7 @@ fn plugins_are_picked_in_saw() -> String {
 }
 
 pub fn track(session: &mut Session, asked: &Asked) -> Answered {
-    let change = change_track(Fields::of(&placeholders_left_out(asked.fields)), &said(asked.fields))?;
+    let change = asked.read_by(change_track)?;
     if change.is_about_plugins() {
         return Err(plugins_are_picked_in_saw());
     }
@@ -90,7 +73,7 @@ pub fn track(session: &mut Session, asked: &Asked) -> Answered {
 }
 
 pub fn clip(session: &mut Session, asked: &Asked) -> Answered {
-    let change = change_clip(Fields::of(&placeholders_left_out(asked.fields)), &said(asked.fields))?;
+    let change = asked.read_by(change_clip)?;
     waits(asked)?;
     changed(session, asked, |mut agent| {
         let made = agent.change_clip(change.as_change()).map_err(|refused| refused.to_string())?;
@@ -99,7 +82,7 @@ pub fn clip(session: &mut Session, asked: &Asked) -> Answered {
 }
 
 pub fn mix(session: &mut Session, asked: &Asked) -> Answered {
-    let change = mix_track(Fields::of(&placeholders_left_out(asked.fields)), &said(asked.fields))?;
+    let change = asked.read_by(mix_track)?;
     changed(session, asked, |mut agent| {
         let done = agent.mix_track(change.as_change()).map_err(|refused| refused.to_string())?;
         Ok(format!("{} {}", done_in_words(&done), mix_undo_said(agent.mix_changes_are_undo_steps())))

@@ -3,9 +3,9 @@ import { useState } from "react";
 import type { ProjectLens } from "../bridge";
 import { picksFromLens, picksFromProject, type BlendPicks } from "../model/blendGrid";
 import { BLEND_ID, kindName, LENSES, lensOf, lensTokens, NO_LENS, type Lens } from "../model/lenses";
-import { BlendGrid } from "./BlendGrid";
-import { SavedLensChoice, SavedLensesTrouble, useSavedLenses, type SavedLensesBridge } from "./SavedLenses";
 import { isInUse } from "../model/savedLenses";
+import { BlendGrid } from "./BlendGrid";
+import { SavedLensChoice, SavedLensesTroubleNote, useSavedLenses, type SavedLensesBridge } from "./SavedLenses";
 
 export interface LensListProps {
   bridge: SavedLensesBridge;
@@ -95,7 +95,7 @@ export function LensList({ bridge, picked, onPick, onClose }: LensListProps) {
         )}
       </ul>
       <h4 className="lens-group">Your lenses</h4>
-      <SavedLensesTrouble saved={saved} />
+      <SavedLensesTroubleNote saved={saved} />
       {saved.said !== null && (
         <p className="lens-cost" role="status">
           {saved.said}

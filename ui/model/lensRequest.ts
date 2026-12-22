@@ -22,7 +22,6 @@ import {
 import { droppedParts, droppedWorded, savedCopy, savedNamed } from "./savedLenses";
 import { isOneOf, type Checked } from "./toolRequests";
 
-export { NO_LENS_WORD };
 
 export interface LensAsked {
   lens: ProjectLens;
@@ -102,10 +101,11 @@ export function lensTold({ lens, notes }: LensAsked): string {
   return [`The project's lens is now ${said}:\n${lensBlock(now)}`, ...notes].join("\n");
 }
 
-export const SAVE_LENS_OPERATIONS = ["list", "save", "rename", "delete"] as const;
+export const SAVE_LENS_OPERATIONS = ["list", "save", "rename", "delete", "start_new"] as const;
 
 export type SaveLensAsked =
   | { operation: "list" }
+  | { operation: "start_new" }
   | { operation: "save"; lens: LensBlend; notes: string[] }
   | { operation: "rename"; name: string; to: string }
   | { operation: "delete"; name: string };
@@ -116,7 +116,7 @@ export function saveLensAsked(input: unknown): Checked<SaveLensAsked> {
   const { operation, name = "", to = "", parts = [] } = (input ?? {}) as Record<string, unknown>;
   if (!isOneOf(SAVE_LENS_OPERATIONS, operation)) return { refusal: `operation must be one of ${SAVE_LENS_OPERATIONS.map((each) => `"${each}"`).join(", ")}.` };
   if (!isText(name) || !isText(to)) return { refusal: "name and to must be text." };
-  if (operation === "list") return { request: { operation } };
+  if (operation === "list" || operation === "start_new") return { request: { operation } };
   if (name.trim() === "") return { refusal: `${operation} needs the saved lens's name.` };
   if (operation === "rename") return { request: { operation, name, to } };
   if (operation === "delete") return { request: { operation, name } };

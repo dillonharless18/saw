@@ -2,8 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 
 import type { Bridge, LensBlend, ProjectLens, SavedLensesRead } from "../bridge";
 import { messageOf } from "../errors";
-import { lensOf } from "../model/lenses";
-import { droppedParts, droppedWorded, isInUse, renamed, savedCopy, withoutSaved, withSaved } from "../model/savedLenses";
+import { lensOf, type Lens } from "../model/lenses";
+import { droppedParts, droppedWorded, isInUse, renamed, savedCopy, unreadable, withoutSaved, withSaved } from "../model/savedLenses";
 import type { Checked } from "../model/toolRequests";
 
 export type SavedLensesBridge = Pick<Bridge, "savedLenses" | "keepSavedLenses" | "startNewSavedLenses">;
@@ -25,14 +25,14 @@ export function useSavedLenses(bridge: SavedLensesBridge): SavedLenses {
 
   const reread = useCallback(
     () =>
-      bridge.savedLenses().then(setRead, (error: unknown) => setRead({ lenses: [], trouble: { cause: "unreadable", said: messageOf(error) } })),
+      bridge.savedLenses().then(setRead, (error: unknown) => setRead(unreadable(error))),
     [bridge],
   );
 
   useEffect(() => void reread(), [reread]);
 
   const kept = async (change: (saved: LensBlend[]) => Checked<LensBlend[]>, done: string): Promise<boolean> => {
-    const now = await bridge.savedLenses().catch((error: unknown): SavedLensesRead => ({ lenses: [], trouble: { cause: "unreadable", said: messageOf(error) } }));
+    const now = await bridge.savedLenses().catch(unreadable);
     const checked = now.trouble === null ? change(now.lenses) : { refusal: now.trouble.said };
     if ("refusal" in checked) {
       setSaid(checked.refusal);
@@ -152,7 +152,7 @@ export interface SavedLensChoiceProps {
   picked: ProjectLens;
   saved: SavedLenses;
   onPick(lens: ProjectLens): void;
-  tokensWorded(lens: NonNullable<ReturnType<typeof lensOf>>): string;
+  tokensWorded(lens: Lens): string;
 }
 
 export function SavedLensChoice({ lens, picked, saved, onPick, tokensWorded }: SavedLensChoiceProps) {
@@ -180,7 +180,7 @@ export function SavedLensChoice({ lens, picked, saved, onPick, tokensWorded }: S
   );
 }
 
-export function SavedLensesTrouble({ saved }: { saved: SavedLenses }) {
+export function SavedLensesTroubleNote({ saved }: { saved: SavedLenses }) {
   const { trouble } = saved.read;
   if (trouble === null) return null;
   return (

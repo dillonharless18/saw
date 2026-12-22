@@ -1,4 +1,5 @@
-import type { LensBlend, ProjectLens } from "../bridge";
+import type { LensBlend, ProjectLens, SavedLensesRead } from "../bridge";
+import { messageOf } from "../errors";
 import { BLEND_ID, LENSES, NO_LENS_WORD, partPicked } from "./lenses";
 import type { Question } from "./questions";
 import type { Checked } from "./toolRequests";
@@ -78,3 +79,15 @@ export const deleteQuestion = (name: string): Question => ({
     { label: "Keep it", line: "Nothing changes.", recommended: false },
   ],
 });
+
+export const START_NEW = "Start a new list";
+
+export const startNewQuestion = (said: string): Question => ({
+  question: `${said} Start a new list?`,
+  choices: [
+    { label: START_NEW, line: "The damaged file is kept beside the new list, under a new name.", recommended: false },
+    { label: "Leave it", line: "Nothing changes.", recommended: false },
+  ],
+});
+
+export const unreadable = (error: unknown): SavedLensesRead => ({ lenses: [], trouble: { cause: "unreadable", said: messageOf(error) } });

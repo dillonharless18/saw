@@ -1,11 +1,14 @@
-import type { Bridge, LensBlend, ProjectView } from "../bridge";
+import type { Bridge, LensBlend, ProjectView, SavedLensesRead, SavedLensesTrouble } from "../bridge";
 import type { Tool } from "./chat";
-import { BLEND_ID, LENSES } from "./lenses";
-import { lensAsked, lensTold, NO_LENS_WORD, PARTS_LISTED, SAVE_LENS_OPERATIONS, saveLensAsked, type SaveLensAsked } from "./lensRequest";
+import { BLEND_ID, LENSES, NO_LENS_WORD } from "./lenses";
+import { lensAsked, lensTold, PARTS_LISTED, SAVE_LENS_OPERATIONS, saveLensAsked, type SaveLensAsked } from "./lensRequest";
 import { wasChosen, type Question } from "./questions";
-import { DELETE_IT, deleteQuestion, notSaved, renamed, savedListed, savedNamed, withoutSaved, withSaved } from "./savedLenses";
+import { DELETE_IT, deleteQuestion, notSaved, START_NEW, startNewQuestion, unreadable, renamed, savedListed, savedNamed, withoutSaved, withSaved } from "./savedLenses";
 import type { ToolSpec } from "./provider";
-import { fromCore, requested } from "./toolRequests";
+import { fromCore, requested, type Checked } from "./toolRequests";
+
+const withTroubleSaid = <Request>(checked: Checked<Request>, trouble: SavedLensesTrouble | null): Checked<Request> =>
+  "refusal" in checked && trouble !== null ? { refusal: `${checked.refusal} ${trouble.said}` } : checked;
 
 const lensChoices = LENSES.map(({ id, name }) => `${id} (${name})`).join(", ");
 
@@ -31,17 +34,14 @@ export const SET_LENS_SPEC: ToolSpec = {
   },
 };
 
-const savedNow = (bridge: Pick<Bridge, "savedLenses">): Promise<LensBlend[]> =>
-  bridge.savedLenses().then(
-    ({ lenses }) => lenses,
-    () => [],
-  );
+const savedNow = (bridge: Pick<Bridge, "savedLenses">): Promise<SavedLensesRead> => bridge.savedLenses().catch(unreadable);
 
 export function setLensTool(bridge: Pick<Bridge, "setLens" | "savedLenses">, onLensSet: (project: ProjectView) => void): Tool {
   return {
     spec: SET_LENS_SPEC,
     async run(input) {
-      const asked = requested(lensAsked(input, await savedNow(bridge)));
+      const { lenses, trouble } = await savedNow(bridge);
+      const asked = requested(withTroubleSaid(lensAsked(input, lenses), trouble));
       onLensSet(await fromCore(bridge.setLens(asked.lens)));
       return lensTold(asked);
     },
@@ -53,7 +53,7 @@ export const SAVE_LENS_SPEC: ToolSpec = {
   strict: false,
   description:
     "The user's saved lenses, theirs in every project. save: keep parts (as set_lens's) under name; rename: name to " +
-    "to; delete: the user accepts it on a card. Projects keep their own copy, so these change no project; to use one, " +
+    "to; delete: the user accepts it on a card; start_new: if the list is damaged, set it aside, also on a card. Projects keep their own copy, so these change no project; to use one, " +
     "set_lens with its name.",
   inputSchema: {
     type: "object",
@@ -68,17 +68,17 @@ export const SAVE_LENS_SPEC: ToolSpec = {
   },
 };
 
-type SavedLensesBridge = Pick<Bridge, "savedLenses" | "keepSavedLenses">;
+type SavedLensesStore = Pick<Bridge, "savedLenses" | "keepSavedLenses" | "startNewSavedLenses">;
 
 export type AskToDelete = (questions: readonly Question[], signal?: AbortSignal) => Promise<string>;
 
-async function savedOrRefused(bridge: SavedLensesBridge): Promise<LensBlend[]> {
+async function savedOrRefused(bridge: SavedLensesStore): Promise<LensBlend[]> {
   const { lenses, trouble } = await fromCore(bridge.savedLenses());
   if (trouble !== null) throw new Error(trouble.said);
   return lenses;
 }
 
-async function deleted(bridge: SavedLensesBridge, saved: LensBlend[], name: string, ask: AskToDelete, signal?: AbortSignal): Promise<string> {
+async function deleted(bridge: SavedLensesStore, saved: LensBlend[], name: string, ask: AskToDelete, signal?: AbortSignal): Promise<string> {
   const was = savedNamed(saved, name);
   if (was === undefined) throw new Error(notSaved(name));
   const answers = await ask([deleteQuestion(was.name)], signal);
@@ -87,7 +87,18 @@ async function deleted(bridge: SavedLensesBridge, saved: LensBlend[], name: stri
   return `The user deleted "${was.name}". Projects using it keep their copy.`;
 }
 
-async function saveLensRun(bridge: SavedLensesBridge, asked: SaveLensAsked, ask: AskToDelete, signal?: AbortSignal): Promise<string> {
+async function startedNew(bridge: SavedLensesStore, ask: AskToDelete, signal?: AbortSignal): Promise<string> {
+  const { trouble } = await fromCore(bridge.savedLenses());
+  if (trouble === null) return "Nothing is wrong with the user's saved lenses: nothing changed.";
+  if (trouble.cause !== "damaged") throw new Error(trouble.said);
+  const answers = await ask([startNewQuestion(trouble.said)], signal);
+  if (!wasChosen(answers, START_NEW)) return `The damaged list is left as it is. ${answers}`;
+  await fromCore(bridge.startNewSavedLenses());
+  return "A new, empty list of saved lenses is started; the damaged one is kept beside it under a new name.";
+}
+
+async function saveLensRun(bridge: SavedLensesStore, asked: SaveLensAsked, ask: AskToDelete, signal?: AbortSignal): Promise<string> {
+  if (asked.operation === "start_new") return startedNew(bridge, ask, signal);
   const saved = await savedOrRefused(bridge);
   switch (asked.operation) {
     case "list":
@@ -95,16 +106,15 @@ async function saveLensRun(bridge: SavedLensesBridge, asked: SaveLensAsked, ask:
     case "save":
       await fromCore(bridge.keepSavedLenses(requested(withSaved(saved, asked.lens))));
       return [`Saved "${asked.lens.name.trim()}": ${asked.lens.parts.join(", ")}. It is in every project's Lens menu.`, ...asked.notes].join("\n");
-    case "rename": {
+    case "rename":
       await fromCore(bridge.keepSavedLenses(requested(renamed(saved, asked.name, asked.to))));
-      return `Renamed "${asked.name.trim()}" to "${asked.to.trim()}". Projects using it keep their copy under its old name.`;
-    }
+      return `Renamed "${savedNamed(saved, asked.name)?.name ?? asked.name}" to "${asked.to.trim()}". Projects using it keep their copy under its old name.`;
     case "delete":
       return deleted(bridge, saved, asked.name, ask, signal);
   }
 }
 
-export function saveLensTool(bridge: SavedLensesBridge, ask: AskToDelete): Tool {
+export function saveLensTool(bridge: SavedLensesStore, ask: AskToDelete): Tool {
   return {
     spec: SAVE_LENS_SPEC,
     run: (input, signal) => saveLensRun(bridge, requested(saveLensAsked(input)), ask, signal),

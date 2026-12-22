@@ -1,8 +1,7 @@
 import type { ToolOutcome } from "../model/chat";
 import type { ToolCall } from "../model/provider";
 import type { ChatToolName } from "../model/tools";
-import { BLEND_ID, blendNamed, blendOf, lensNamed, lensOf, NO_LENS, partPicked } from "../model/lenses";
-import { NO_LENS_WORD } from "../model/lensRequest";
+import { BLEND_ID, blendNamed, blendOf, lensNamed, lensOf, NO_LENS, NO_LENS_WORD, partPicked } from "../model/lenses";
 import { everyListedOperation, isOneOf } from "../model/toolRequests";
 import { tracksSaid } from "../model/galant/run";
 import { schemaOf } from "../model/galant/schemata";
@@ -249,6 +248,7 @@ const ACTIVITY: Record<ChatToolName, Describe> = {
     if (input.operation === "save") return step(SAVING, `a lens as "${String(input.name)}": ${partsNamed(input.parts)}`);
     if (input.operation === "rename") return step(RENAMING, `${name} to "${String(input.to)}"`);
     if (input.operation === "delete") return step(DELETING, name);
+    if (input.operation === "start_new") return step(ASKING, "to start a new list of your saved lenses");
     return step(READING, "your saved lenses");
   },
 };

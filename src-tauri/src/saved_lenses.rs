@@ -11,6 +11,7 @@ use tauri::{AppHandle, Manager};
 use crate::kept_file::{text_within, text_written};
 use crate::{AppState, files, lock};
 
+const SAVED_NAME: &str = "saved-lenses";
 const SAVED_FILE: &str = "saved-lenses.json";
 const FORMAT: &str = "saw-saved-lenses";
 const VERSION: u32 = 1;
@@ -98,7 +99,7 @@ pub(crate) fn saved_text(lenses: &[SavedLens]) -> String {
 }
 
 pub(crate) fn damaged_name_at(file: &Path, seconds: u64) -> PathBuf {
-    file.with_file_name(format!("saved-lenses.damaged-{seconds}.json"))
+    file.with_file_name(format!("{SAVED_NAME}.damaged-{seconds}.json"))
 }
 
 const NO_FOLDER: &str = "SAW cannot find its own folder, where it keeps your saved lenses. Check that SAW was opened from your own Mac account, then try again.";

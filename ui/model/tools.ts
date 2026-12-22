@@ -2329,6 +2329,7 @@ export interface ToolWiring {
     | "setLens"
     | "savedLenses"
     | "keepSavedLenses"
+    | "startNewSavedLenses"
     | "setStressOverride"
     | "setSyllableSplit"
     | "toolRequest"

@@ -180,7 +180,7 @@ describe("Claude's saved lenses", () => {
 
     expect(bridge.keepSavedLensesCalls).toEqual([[jazzMetal], [{ ...jazzMetal, name: "Metal-jazz" }]]);
     expect(toolResultsOf(provider.requests[1])).toEqual([`Saved "Jazz-metal": jazz.harmony, metal.groove. It is in every project's Lens menu.`]);
-    expect(toolResultsOf(provider.requests[2])).toEqual([`Renamed "jazz-metal" to "Metal-jazz". Projects using it keep their copy under its old name.`]);
+    expect(toolResultsOf(provider.requests[2])).toEqual([`Renamed "Jazz-metal" to "Metal-jazz". Projects using it keep their copy under its old name.`]);
     expect(toolResultsOf(provider.requests[3])).toEqual([`The user's saved lenses:\n"Metal-jazz": jazz.harmony, metal.groove`]);
     expect(chat().getByText(`Saved a lens as "Jazz-metal": Jazz harmony, Metal groove & drums`)).toBeTruthy();
     expect(chat().getByText(`Renamed your saved lens "jazz-metal" to "Metal-jazz"`)).toBeTruthy();
@@ -234,6 +234,59 @@ describe("Claude's saved lenses", () => {
     expect(toolResultsOf(provider.requests[1])[0]).toContain(lensBlock(lensOf(jazzMetal)!));
     expect(chat().getByText(`Set the project's lens to your saved lens "jazz-metal"`)).toBeTruthy();
     expect(chat().getByRole("button", { name: "Lens: Jazz-metal" })).toBeTruthy();
+  });
+
+  it("starts a new list only when the list is damaged and the user accepts the card", async () => {
+    const said = "SAW cannot read your saved lenses, in /x/saved-lenses.json: it is not a saved lens file SAW can read. Start a new list to set it aside, kept under a new name.";
+    const startNew = saveLens("n1", { operation: "start_new" });
+    const { bridge, provider, user } = await renderApp(project, { lenses: [], trouble: { cause: "damaged", said } }, [asks(startNew), says("Started."), asks({ ...startNew, id: "n2" }), says("All fine.")]);
+
+    await user.click(await screen.findByLabelText("Ask Claude"));
+    await user.keyboard("fix my saved lenses{Enter}");
+    const card = await screen.findByRole("group", { name: "Claude asks" });
+    expect(within(card).getByText(`${said} Start a new list?`)).toBeTruthy();
+    expect(bridge.startNewSavedLensesCalls).toBe(0);
+    await user.click(within(card).getByRole("button", { name: /^Start a new list/ }));
+    await screen.findByText("Started.");
+
+    expect(bridge.startNewSavedLensesCalls).toBe(1);
+    expect(toolResultsOf(provider.requests[1])[0]).toMatch(/^A new, empty list of saved lenses is started/);
+    expect(chat().getByText("Asked to start a new list of your saved lenses")).toBeTruthy();
+
+    await askClaude(user, "and again", "All fine.");
+
+    expect(bridge.startNewSavedLensesCalls).toBe(1);
+    expect(toolResultsOf(provider.requests[3])).toEqual(["Nothing is wrong with the user's saved lenses: nothing changed."]);
+  });
+
+  it("leaves a damaged list when the user declines, and never sets a newer SAW's list aside", async () => {
+    const damaged = { cause: "damaged" as const, said: "It is damaged." };
+    const startNew = saveLens("n1", { operation: "start_new" });
+    const { bridge, provider, user } = await renderApp(project, { lenses: [], trouble: damaged }, [asks(startNew), says("Left."), asks({ ...startNew, id: "n2" }), says("Newer.")]);
+
+    await user.click(await screen.findByLabelText("Ask Claude"));
+    await user.keyboard("fix my saved lenses{Enter}");
+    await user.click(within(await screen.findByRole("group", { name: "Claude asks" })).getByRole("button", { name: /^Leave it/ }));
+    await screen.findByText("Left.");
+    expect(toolResultsOf(provider.requests[1])[0]).toMatch(/^The damaged list is left as it is\. /);
+
+    bridge.savedLensesKept = { lenses: [], trouble: { cause: "newer", said: "A newer SAW wrote it." } };
+    await askClaude(user, "try again", "Newer.");
+
+    expect(toolResultsOf(provider.requests[3])[0]).toContain("A newer SAW wrote it.");
+    expect(bridge.startNewSavedLensesCalls).toBe(0);
+  });
+
+  it("is told why set_lens can't find a saved lens when the list can't be read, and built-in lenses still work", async () => {
+    const trouble = { cause: "damaged" as const, said: "It is damaged." };
+    const mine: ToolCall = { id: "l1", name: "set_lens", input: { lens: "Jazz-metal", parts: [] } };
+    const jazz: ToolCall = { id: "l2", name: "set_lens", input: { lens: "jazz", parts: [] } };
+    const { bridge, provider, user } = await renderApp(project, { lenses: [], trouble }, [asks(mine), asks(jazz), says("Jazz, then.")]);
+
+    await askClaude(user, "use jazz-metal", "Jazz, then.");
+
+    expect(toolResultsOf(provider.requests[1])[0]).toMatch(/lens must be one of: .* It is damaged\.$/);
+    expect(bridge.lensCalls).toEqual(["jazz"]);
   });
 
   it("is told what is wrong when SAW can't read the list", async () => {

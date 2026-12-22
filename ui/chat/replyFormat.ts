@@ -218,7 +218,7 @@ const isSeparator = (line: string, columns: number) => {
   return cells.length === columns && cells.every((cell) => SEPARATOR_CELL.test(cell));
 };
 
-const mightBecomeSeparator = (line: string) => /^\s*\|?[\s:|-]*$/.test(line);
+const mightBecomeSeparator = (line: string) => /^[\s:|-]*$/.test(line);
 
 interface Lines {
   all: readonly string[];
@@ -236,8 +236,8 @@ function tableHeaderAt(lines: Lines): "table" | "held" | "no" {
   if (columns === 0) return "no";
   if (next !== undefined && isSeparator(next, columns)) return "table";
   if (!lines.arriving) return "no";
-  const rest = lines.all.slice(lines.at + 1);
-  const undecided = rest.length === 0 || (rest.length === 1 && mightBecomeSeparator(rest[0]!));
+  const linesAfter = lines.all.length - lines.at - 1;
+  const undecided = linesAfter === 0 || (linesAfter === 1 && mightBecomeSeparator(next!));
   return undecided ? "held" : "no";
 }
 
@@ -368,9 +368,12 @@ function blockAt(lines: Lines): Block | "held" | null {
   return paragraphAt(lines);
 }
 
+const HELD_MARKS = new Set(["\\", "*", "_", "`"]);
+
 function heldBack(text: string): string {
-  const withoutMarks = text.replace(/[\\*_`]+$/, "");
-  return withoutMarks.replace(/(^|\n)[ \t]{0,3}#+$/, "$1");
+  let end = text.length;
+  while (end > 0 && HELD_MARKS.has(text[end - 1]!)) end -= 1;
+  return text.slice(0, end).replace(/(^|\n)[ \t]{0,3}#+$/, "$1");
 }
 
 function withoutUnfinishedFenceLine(blocks: Block[], arriving: boolean, text: string): Block[] {

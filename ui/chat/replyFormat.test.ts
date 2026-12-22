@@ -225,4 +225,14 @@ describe("reading a long saved reply", () => {
     expect(() => formatted("**a ".repeat(20_000), true)).not.toThrow();
     expect(performance.now() - started).toBeLessThan(1_000);
   });
+
+  it.each([
+    ["a long run of marks", `${"*".repeat(100_000)}a`],
+    ["a table's first line before a long line", `| a\n${" ".repeat(100_000)}x`],
+    ["many lines that might start a table", "|a\n".repeat(100_000)],
+  ])("formats %s still arriving in time that grows with its length", (_, reply) => {
+    const started = performance.now();
+    formatted(reply, true);
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
 });

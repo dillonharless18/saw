@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import type { ClipId, ClipView, CrossfadeClips, DuplicateClip, FadeClip, MoveClip } from "../bridge";
+import type { ClipId, ClipView, DuplicateClip, FadesEdit, MoveClip } from "../bridge";
 import { canFade } from "./clipFades";
 import { FadesDialog } from "./FadesDialog";
 import { NameBox, renamedUnlessKept } from "../NameBox";
@@ -33,8 +33,7 @@ export interface ClipStripProps {
   tracksToSendTo: readonly TrackChoice[];
   onMoveToTrack(move: MoveClip): void;
   onCopyToTrack(copy: DuplicateClip): void;
-  onFade(fade: FadeClip): void;
-  onCrossfade(crossfade: CrossfadeClips): void;
+  onSetFades(edits: FadesEdit[]): void;
 }
 
 export const NOTES_HAVE_NO_FADES = "A clip of notes has no fades: only an audio clip fades in and out.";
@@ -69,9 +68,9 @@ function OpenClipMenu({ open, clips, tracks, onMoveToTrack, onCopyToTrack, onFad
   );
 }
 
-function OpenFades({ clip, onFade, onCrossfade, onClose }: { clip: ClipView | undefined; onFade: ClipStripProps["onFade"]; onCrossfade: ClipStripProps["onCrossfade"]; onClose(): void }) {
+function OpenFades({ clip, onSetFades, onClose }: { clip: ClipView | undefined; onSetFades: ClipStripProps["onSetFades"]; onClose(): void }) {
   if (!clip || !canFade(clip)) return null;
-  return <FadesDialog clip={clip} onFade={onFade} onCrossfade={onCrossfade} onClose={onClose} />;
+  return <FadesDialog clip={clip} onSetFades={onSetFades} onClose={onClose} />;
 }
 
 interface BlockMarks {
@@ -212,8 +211,7 @@ export function ClipStrip({
   tracksToSendTo,
   onMoveToTrack,
   onCopyToTrack,
-  onFade,
-  onCrossfade,
+  onSetFades,
 }: ClipStripProps) {
   const [renaming, setRenaming] = useState<ClipId | null>(null);
   const [menu, setMenu] = useState<OpenMenu | null>(null);
@@ -291,7 +289,7 @@ export function ClipStrip({
         onFades={setFadesOf}
         onClose={() => setMenu(null)}
       />
-      <OpenFades clip={clips.find((clip) => clip.id === fadesOf)} onFade={onFade} onCrossfade={onCrossfade} onClose={() => setFadesOf(null)} />
+      <OpenFades clip={clips.find((clip) => clip.id === fadesOf)} onSetFades={onSetFades} onClose={() => setFadesOf(null)} />
     </div>
   );
 }

@@ -13,7 +13,7 @@ const take = (inFrames: number, outFrames: number, roomFrames = 8 * RATE): Faded
   id: 4,
   name: "Take",
   startTick: BAR,
-  fades: { inFrames, outFrames, rate: RATE, roomFrames, soundEndTick: 5 * BAR },
+  fades: { inFrames, outFrames, rate: RATE, roomFrames, crossfadeInFrames: 0, crossfadeOutFrames: 0, soundEndTick: 5 * BAR },
 });
 
 describe("a clip's fades", () => {

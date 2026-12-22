@@ -1848,7 +1848,7 @@ mod tests {
 
         assert_eq!(
             clip["fades"],
-            serde_json::json!({ "inFrames": 48_000, "outFrames": 96_000, "rate": 48_000, "roomFrames": two_and_a_half_bars, "soundEndTick": 4 * bar + 5 * bar / 2 })
+            serde_json::json!({ "inFrames": 48_000, "outFrames": 96_000, "rate": 48_000, "roomFrames": two_and_a_half_bars, "crossfadeInFrames": 0, "crossfadeOutFrames": 0, "soundEndTick": 4 * bar + 5 * bar / 2 })
         );
     }
 
@@ -1892,9 +1892,24 @@ mod tests {
 
         assert_eq!(
             clips[0]["crossfade"],
-            serde_json::json!({ "nextClipId": second.0, "joinTick": 4 * bar, "frames": 48_000, "longestFrames": 4 * 48_000, "rate": 48_000, "refused": null })
+            serde_json::json!({ "nextClipId": second.0, "joinTick": 4 * bar, "heardFrames": 48_000, "longestFrames": 4 * 48_000, "rate": 48_000, "refused": null })
         );
         assert_eq!(clips[1]["crossfade"], serde_json::Value::Null);
+    }
+
+    #[test]
+    fn the_room_for_a_clips_fades_leaves_out_the_halves_of_its_crossfades() {
+        let bar = TimeSignature::new(4, 4).ticks_per_bar();
+        let (mut project, first, _) = two_takes_touching_at_bar_5(bar);
+        project.apply(saw_core::Command::CrossfadeClips { clip: first, frames: 48_000 }).unwrap();
+
+        let clips = page_json(ProjectView::of(&Session::new(project)))["tracks"][0]["clips"].clone();
+
+        let eight_seconds = 8 * 48_000;
+        assert_eq!(
+            [&clips[0]["fades"]["roomFrames"], &clips[0]["fades"]["crossfadeOutFrames"], &clips[1]["fades"]["roomFrames"], &clips[1]["fades"]["crossfadeInFrames"]],
+            [&serde_json::json!(eight_seconds - 24_000), &serde_json::json!(24_000), &serde_json::json!(6 * 48_000 - 24_000), &serde_json::json!(24_000)]
+        );
     }
 
     #[test]

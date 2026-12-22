@@ -308,7 +308,7 @@ export interface ClipView {
 export interface ClipCrossfade {
   nextClipId: ClipId;
   joinTick: Tick;
-  frames: number;
+  heardFrames: number;
   longestFrames: number;
   rate: number;
   refused: string | null;
@@ -319,6 +319,8 @@ export interface ClipFades {
   outFrames: number;
   rate: number;
   roomFrames: number;
+  crossfadeInFrames: number;
+  crossfadeOutFrames: number;
   soundEndTick: Tick;
 }
 
@@ -969,6 +971,7 @@ export type ResizeClip = Extract<EditCommand, { type: "resizeClip" }>;
 export type LoopClip = Extract<EditCommand, { type: "loopClip" }>;
 export type FadeClip = Extract<EditCommand, { type: "fadeClip" }>;
 export type CrossfadeClips = Extract<EditCommand, { type: "crossfadeClips" }>;
+export type FadesEdit = FadeClip | CrossfadeClips;
 
 export type CreateClip = Extract<EditCommand, { type: "createClip" }>;
 

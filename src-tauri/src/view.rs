@@ -390,7 +390,7 @@ pub(crate) struct ClipView {
 pub(crate) struct CrossfadeView {
     pub(crate) next_clip_id: u32,
     pub(crate) join_tick: u64,
-    pub(crate) frames: u64,
+    pub(crate) heard_frames: u64,
     pub(crate) longest_frames: u64,
     pub(crate) rate: u32,
     pub(crate) refused: Option<String>,
@@ -401,8 +401,8 @@ impl CrossfadeView {
         let join = project.crossfade_join(clip)?;
         Some(CrossfadeView {
             next_clip_id: join.next.0,
-            join_tick: join.tick,
-            frames: join.heard_frames,
+            join_tick: join.join_tick,
+            heard_frames: join.heard_frames,
             longest_frames: join.longest_frames,
             rate: join.rate,
             refused: join.refused.map(|why| why.to_string()),
@@ -417,17 +417,23 @@ pub(crate) struct FadesView {
     pub(crate) out_frames: u64,
     pub(crate) rate: u32,
     pub(crate) room_frames: u64,
+    pub(crate) crossfade_in_frames: u64,
+    pub(crate) crossfade_out_frames: u64,
     pub(crate) sound_end_tick: u64,
 }
 
 impl FadesView {
     fn of(project: &Project, on: &ClipOnTimeline) -> Option<Self> {
         let source = on.clip.audio_source()?;
+        let crossfaded = project.crossfaded_edges(on.placement.clip);
+        let room = source.fade_room(project.frame_at_tick(on.clip.length_ticks, source.rate));
         Some(FadesView {
             in_frames: source.fades.in_frames,
             out_frames: source.fades.out_frames,
             rate: source.rate,
-            room_frames: source.fade_room(project.frame_at_tick(on.clip.length_ticks, source.rate)),
+            room_frames: room.saturating_sub(crossfaded.in_frames).saturating_sub(crossfaded.out_frames),
+            crossfade_in_frames: crossfaded.in_frames,
+            crossfade_out_frames: crossfaded.out_frames,
             sound_end_tick: project.tick_its_sound_stops(on)?,
         })
     }

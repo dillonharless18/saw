@@ -1,10 +1,10 @@
 import { useCallback, useMemo, type RefObject } from "react";
 
 import { clearedIfStartsWith } from "../appView";
-import type { ClipId, CrossfadeClips, DuplicateClip, FadeClip, LoopClip, MoveClip, ProjectView, ResizeClip, TrackId } from "../bridge";
+import type { ClipId, CrossfadeClips, DuplicateClip, FadeClip, FadesEdit, LoopClip, MoveClip, ProjectView, ResizeClip, TrackId } from "../bridge";
 import { clipCopied, type Clipboard } from "../clipboard";
 import { clipOnTrack, clipsOf, emptyClipOver, splitAtThePlayhead } from "../clipCommands";
-import { commandStep } from "../handStep";
+import { commandStep, commandsStep } from "../handStep";
 import { copyMade, duplicateAfter, pasteOf } from "../pianoRoll/clipDuplicate";
 import { clipNudge, type NudgeWay } from "../pianoRoll/clipMove";
 import type { Span } from "../pianoRoll/clipRoom";
@@ -71,6 +71,7 @@ export function useClipActions({ whole, shownTrack, selectedClip, latest, playhe
   );
 
   const fadeClip = useCallback((fade: FadeClip) => editOrSay(fade, CLIP_NOT_FADED), [editOrSay]);
+  const setClipFades = useCallback((edits: FadesEdit[]) => showOrSay(handStep(commandsStep(edits)), CLIP_NOT_FADED, () => {}), [handStep, showOrSay]);
   const crossfadeClip = useCallback((crossfade: CrossfadeClips) => editOrSay(crossfade, CLIPS_NOT_CROSSFADED), [editOrSay]);
 
   const nudgeClip = useCallback(
@@ -126,5 +127,5 @@ export function useClipActions({ whole, shownTrack, selectedClip, latest, playhe
     if (selectedClip !== null) editOrSay({ type: "deleteClip", clipId: selectedClip }, CLIP_NOT_DELETED);
   }, [editOrSay, selectedClip]);
 
-  return { renameClip, splitClip, dropClip, copyClipToTrack, clipSendTargets, resizeClip, loopClip, fadeClip, crossfadeClip, nudgeClip, copyClip, pasteClip, duplicateClip, drawClip, deleteClip };
+  return { renameClip, splitClip, dropClip, copyClipToTrack, clipSendTargets, resizeClip, loopClip, fadeClip, crossfadeClip, setClipFades, nudgeClip, copyClip, pasteClip, duplicateClip, drawClip, deleteClip };
 }

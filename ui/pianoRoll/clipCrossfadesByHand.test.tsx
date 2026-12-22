@@ -23,12 +23,12 @@ const CHORUS_TAKE = 5;
 const JOIN_X = 4 * PX_PER_BAR;
 const HALF_A_HANDLE = 5;
 
-const fades = (inFrames: number, outFrames: number, soundEndBar: number): ClipFades => ({ inFrames, outFrames, rate: RATE, roomFrames: 4 * A_BAR_AT_120_BPM, soundEndTick: soundEndBar * BAR });
+const fades = (inFrames: number, outFrames: number, soundEndBar: number): ClipFades => ({ inFrames, outFrames, rate: RATE, roomFrames: 4 * A_BAR_AT_120_BPM, crossfadeInFrames: 0, crossfadeOutFrames: 0, soundEndTick: soundEndBar * BAR });
 
 const join = (frames: number, refused: string | null = null): ClipCrossfade => ({
   nextClipId: CHORUS_TAKE,
   joinTick: 4 * BAR,
-  frames,
+  heardFrames: frames,
   longestFrames: refused ? 0 : 2 * A_BAR_AT_120_BPM,
   rate: RATE,
   refused,
@@ -184,6 +184,41 @@ describe("Fades… on a clip another audio clip starts at the end of", () => {
 
     await waitFor(() => expect(sentOfType(bridge, "crossfadeClips")).toEqual([{ type: "crossfadeClips", clipId: VERSE_TAKE, frames: 2 * RATE }]));
     expect(sentOfType(bridge, "fadeClip")).toEqual([]);
+  });
+
+  it("sets a crossfade and a fade in together as one step, the crossfade first", async () => {
+    const { bridge, user } = await showing(twoTakes(join(RATE)));
+    await openFades(user);
+
+    await user.clear(screen.getByRole("textbox", { name: "Fade in (seconds)" }));
+    await user.type(screen.getByRole("textbox", { name: "Fade in (seconds)" }), "0.5");
+    await user.clear(crossfadeField());
+    await user.type(crossfadeField(), "2{Enter}");
+
+    await waitFor(() =>
+      expect(bridge.batches).toEqual([
+        [
+          { type: "crossfadeClips", clipId: VERSE_TAKE, frames: 2 * RATE },
+          { type: "fadeClip", clipId: VERSE_TAKE, inFrames: RATE / 2, outFrames: 0 },
+        ],
+      ]),
+    );
+    expect(bridge.commands.filter((command) => command.type === "crossfadeClips" || command.type === "fadeClip")).toEqual([]);
+  });
+
+  it("keeps the second clip's fade in, which the crossfade replaces, from being typed", async () => {
+    const project = twoTakes(join(RATE));
+    const [synth, vocals] = project.tracks;
+    const chorus = { ...vocals.clips[1], fades: { ...vocals.clips[1].fades!, crossfadeInFrames: RATE / 2 } };
+    const { user } = await showing({ ...project, tracks: [synth, { ...vocals, clips: [vocals.clips[0], chorus] }] });
+    await act(async () => {
+      fireEvent.contextMenu(blockNamed("Chorus take"), { clientX: 500, clientY: 30 });
+    });
+    await user.click(within(screen.getByRole("menu", { name: "Clip" })).getByRole("menuitem", { name: "Fades…" }));
+
+    const fadeIn = screen.getByRole("textbox", { name: "Fade in (seconds)" }) as HTMLInputElement;
+    expect(fadeIn.disabled).toBe(true);
+    expect(fadeIn.closest("label")?.title).toBe("It crossfades in from the clip before it: take that crossfade off to fade it in.");
   });
 
   it("is greyed out with the reason where no crossfade can be set", async () => {

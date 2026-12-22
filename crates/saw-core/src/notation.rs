@@ -155,7 +155,7 @@ struct HeardClip<'a> {
     heard: Range<u64>,
     repeats: Range<u64>,
     sound: ClipSound,
-    fades: String,
+    edges: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -203,7 +203,7 @@ fn clip_in_words(clip: &HeardClip, ticks_per_bar: u64) -> String {
 }
 
 fn audio_bars(clip: &HeardClip, ticks_per_bar: u64) -> String {
-    covered_bars(&clip.heard, ticks_per_bar) + &audio_repeated_in(&clip.repeats, ticks_per_bar) + &clip.fades
+    covered_bars(&clip.heard, ticks_per_bar) + &audio_repeated_in(&clip.repeats, ticks_per_bar) + &clip.edges
 }
 
 impl Project {
@@ -845,7 +845,7 @@ impl Project {
             .map(|on| HeardClip {
                 name: on.clip.name(),
                 repeats: on.placement.repeats_heard(on.clip.length_ticks, self.length_ticks()),
-                fades: self.edges_said(&on),
+                edges: self.edges_said(&on),
                 heard: on.heard,
                 sound: sound_of(on.clip, missing),
             })
@@ -1197,7 +1197,7 @@ mod tests {
     }
 
     fn named_clips(named: &[(&'static str, std::ops::Range<u64>)]) -> String {
-        let clips: Vec<HeardClip> = named.iter().map(|(name, heard)| HeardClip { name, heard: heard.clone(), repeats: 0..0, sound: ClipSound::Notes, fades: String::new() }).collect();
+        let clips: Vec<HeardClip> = named.iter().map(|(name, heard)| HeardClip { name, heard: heard.clone(), repeats: 0..0, sound: ClipSound::Notes, edges: String::new() }).collect();
         clips_in_words(&clips, BAR, EIGHT_BARS)
     }
 

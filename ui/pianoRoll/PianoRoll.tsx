@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { noteKey, sameNote, type ClipId, type ClipView, type DuplicateClip, type CrossfadeClips, type EditCommand, type FadeClip, type LiveNoteView, type LoopClip, type MoveClip, type NoteRef, type NoteView, type PadView, type ProjectView, type ResizeClip } from "../bridge";
+import { noteKey, sameNote, type ClipId, type ClipView, type DuplicateClip, type CrossfadeClips, type EditCommand, type FadeClip, type FadesEdit, type LiveNoteView, type LoopClip, type MoveClip, type NoteRef, type NoteView, type PadView, type ProjectView, type ResizeClip } from "../bridge";
 import type { LaneSetting } from "../automationLane";
 import { AudioLane } from "./AudioLane";
 import { AutomationLanes } from "./AutomationLanes";
@@ -89,6 +89,7 @@ export interface ClipGestures {
   onLoopClip(loop: LoopClip, stopped: string | null): void;
   onFadeClip(fade: FadeClip): void;
   onCrossfadeClip(crossfade: CrossfadeClips): void;
+  onSetClipFades(edits: FadesEdit[]): void;
   onRepeatsPressed(notice: string): void;
   onDrawClip(drawn: TickRange): void;
 }
@@ -164,7 +165,7 @@ export function PianoRoll({
   onOpenLyric = NO_LYRIC_EDITING,
   onLyricDone = NO_LYRIC_EDITING,
 }: PianoRollProps) {
-  const { onSelectClip, onRenameClip, onDropClip, tracksToSendTo, onMoveClipToTrack, onCopyClipToTrack, onResizeClip, onLoopClip, onFadeClip, onCrossfadeClip, onRepeatsPressed, onDrawClip } = clipGestures;
+  const { onSelectClip, onRenameClip, onDropClip, tracksToSendTo, onMoveClipToTrack, onCopyClipToTrack, onResizeClip, onLoopClip, onFadeClip, onCrossfadeClip, onSetClipFades, onRepeatsPressed, onDrawClip } = clipGestures;
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -435,8 +436,7 @@ export function PianoRoll({
         tracksToSendTo={tracksToSendTo}
         onMoveToTrack={onMoveClipToTrack}
         onCopyToTrack={onCopyClipToTrack}
-        onFade={onFadeClip}
-        onCrossfade={onCrossfadeClip}
+        onSetFades={onSetClipFades}
       />
       <div ref={containerRef} style={{ flex: 1, minHeight: 0, position: "relative" }}>
         {audio ? (

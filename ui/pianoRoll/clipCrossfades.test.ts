@@ -9,6 +9,8 @@ import {
   crossfadesHiddenAround,
   crossfadeSpan,
   crossfadeTyped,
+  FADE_IN_WHERE_IT_CROSSFADES,
+  fadesDialogEdits,
   NOT_SECONDS,
   NOT_WITH_A_FADE_OUT,
   type JoinedClip,
@@ -22,7 +24,7 @@ const PX_PER_BAR = 100;
 const VERSE = 4;
 const CHORUS = 5;
 
-const join = (frames: number, longestFrames = 4 * RATE): ClipCrossfade => ({ nextClipId: CHORUS, joinTick: 4 * BAR, frames, longestFrames, rate: RATE, refused: null });
+const join = (frames: number, longestFrames = 4 * RATE): ClipCrossfade => ({ nextClipId: CHORUS, joinTick: 4 * BAR, heardFrames: frames, longestFrames, rate: RATE, refused: null });
 const verse = (frames: number, longestFrames?: number): JoinedClip => ({ id: VERSE, name: "Verse", crossfade: join(frames, longestFrames) });
 const placed = (id: number, crossfade: ClipCrossfade | null): ClipView => ({ ...clipOverBars(id, "Take", 1, 4, BAR), kind: "audio", crossfade });
 
@@ -49,7 +51,7 @@ describe("a crossfade at a join", () => {
 
   it("is shown as dragged while the drag lasts", () => {
     const clips = [placed(VERSE, join(0)), placed(CHORUS, null)];
-    expect(clipsWhileCrossfading(clips, { clipId: VERSE, frames: RATE })[0].crossfade?.frames).toBe(RATE);
+    expect(clipsWhileCrossfading(clips, { clipId: VERSE, frames: RATE })[0].crossfade?.heardFrames).toBe(RATE);
     expect(clipsWhileCrossfading(clips, null)).toBe(clips);
   });
 
@@ -72,5 +74,42 @@ describe("a crossfade at a join", () => {
     expect(crossfadeTyped("soon", verse(0), 0)).toEqual({ type: "refused", why: NOT_SECONDS });
     expect(crossfadeTyped("1", verse(0), RATE)).toEqual({ type: "refused", why: NOT_WITH_A_FADE_OUT });
     expect(crossfadeTyped("5", verse(0), 0)).toEqual({ type: "refused", why: "The crossfade can last at most 4 seconds." });
+  });
+});
+
+describe("what Fades… sends", () => {
+  const faded = (inFrames: number, outFrames: number, crossfadeInFrames = 0) => ({ inFrames, outFrames, rate: RATE, roomFrames: 8 * RATE, crossfadeInFrames, crossfadeOutFrames: 0, soundEndTick: 4 * BAR });
+  const withJoin = (crossfade: ClipCrossfade | null, inFrames = 0, outFrames = 0, crossfadeInFrames = 0) => ({ id: VERSE, name: "Verse", startTick: 0, fades: faded(inFrames, outFrames, crossfadeInFrames), crossfade });
+
+  it("sends nothing when nothing changed", () => {
+    expect(fadesDialogEdits(withJoin(join(RATE)), "0", "0", "1")).toEqual({ type: "edits", edits: [] });
+  });
+
+  it("sends the crossfade first and then the fades, to be one step", () => {
+    expect(fadesDialogEdits(withJoin(join(RATE)), "0.5", "0", "2")).toEqual({
+      type: "edits",
+      edits: [
+        { type: "crossfadeClips", clipId: VERSE, frames: 2 * RATE },
+        { type: "fadeClip", clipId: VERSE, inFrames: RATE / 2, outFrames: 0 },
+      ],
+    });
+  });
+
+  it("takes a crossfade off before setting the fade out it leaves room for", () => {
+    expect(fadesDialogEdits(withJoin(join(RATE)), "0", "0.5", "0")).toEqual({
+      type: "edits",
+      edits: [
+        { type: "crossfadeClips", clipId: VERSE, frames: 0 },
+        { type: "fadeClip", clipId: VERSE, inFrames: 0, outFrames: RATE / 2 },
+      ],
+    });
+  });
+
+  it("swapping a fade out for a crossfade sends only the crossfade, which takes the fade out off", () => {
+    expect(fadesDialogEdits(withJoin(join(0), 0, RATE), "0", "0", "2")).toEqual({ type: "edits", edits: [{ type: "crossfadeClips", clipId: VERSE, frames: 2 * RATE }] });
+  });
+
+  it("refuses a fade in where the clip crossfades in from the one before", () => {
+    expect(fadesDialogEdits(withJoin(null, 0, 0, RATE / 2), "1", "0", "0")).toEqual({ type: "refused", why: FADE_IN_WHERE_IT_CROSSFADES });
   });
 });

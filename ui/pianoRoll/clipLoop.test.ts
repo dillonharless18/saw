@@ -50,7 +50,7 @@ describe("letting go of the loop corner", () => {
   });
 
   it("leaves an audio clip's fades undrawn while dragged, until the engine says where its sound stops", () => {
-    const take = { ...beat, kind: "audio" as const, fades: { inFrames: 48_000, outFrames: 48_000, rate: 48_000, roomFrames: 96_000, soundEndTick: 2 * BAR } };
+    const take = { ...beat, kind: "audio" as const, fades: { inFrames: 48_000, outFrames: 48_000, rate: 48_000, roomFrames: 96_000, crossfadeInFrames: 0, crossfadeOutFrames: 0, soundEndTick: 2 * BAR } };
     expect(clipsWhileLooping([take], { clipId: 1, loopEndTick: 4 * BAR, stoppedBy: null })[0].fades).toBeNull();
   });
 

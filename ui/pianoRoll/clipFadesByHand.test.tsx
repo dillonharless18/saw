@@ -23,7 +23,7 @@ const RATE = 48_000;
 const A_BAR_AT_120_BPM = 2 * RATE;
 const CHORUS_TAKE = 2;
 
-const fades = (inFrames: number, outFrames: number): ClipFades => ({ inFrames, outFrames, rate: RATE, roomFrames: 4 * A_BAR_AT_120_BPM, soundEndTick: 6 * BAR });
+const fades = (inFrames: number, outFrames: number): ClipFades => ({ inFrames, outFrames, rate: RATE, roomFrames: 4 * A_BAR_AT_120_BPM, crossfadeInFrames: 0, crossfadeOutFrames: 0, soundEndTick: 6 * BAR });
 
 const chorusTake = (faded: ClipFades): ClipView => ({ ...clipOverBars(CHORUS_TAKE, "Chorus take", 3, 4, BAR), kind: "audio", fades: faded });
 

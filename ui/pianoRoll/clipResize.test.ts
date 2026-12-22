@@ -226,7 +226,7 @@ describe("the clips drawn while an edge is dragged", () => {
   });
 
   it("leaves an audio clip's fades undrawn while an edge is dragged, until the engine says where its sound stops", () => {
-    const vox = { ...verse, kind: "audio" as const, fades: { inFrames: 48_000, outFrames: 48_000, rate: 48_000, roomFrames: 96_000, soundEndTick: 2 * BAR } };
+    const vox = { ...verse, kind: "audio" as const, fades: { inFrames: 48_000, outFrames: 48_000, rate: 48_000, roomFrames: 96_000, crossfadeInFrames: 0, crossfadeOutFrames: 0, soundEndTick: 2 * BAR } };
     expect(clipsWhileResizing([vox], { clipId: vox.id, startTick: vox.startTick, endTick: vox.endTick + BAR })[0].fades).toBeNull();
   });
 

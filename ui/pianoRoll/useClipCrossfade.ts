@@ -12,12 +12,12 @@ export interface ClipCrossfadeOptions {
   onCrossfade(crossfade: CrossfadeClips): void;
 }
 
-export interface ClipCrossfade {
+export interface ClipCrossfadeGesture {
   crossfading: Crossfading | null;
   start(clip: JoinedClip, event: { clientX: number }): void;
 }
 
-export function useClipCrossfade({ dragUnderway, context, tempoBpm, onCrossfade }: ClipCrossfadeOptions): ClipCrossfade {
+export function useClipCrossfade({ dragUnderway, context, tempoBpm, onCrossfade }: ClipCrossfadeOptions): ClipCrossfadeGesture {
   const latest = useRef({ context, tempoBpm, onCrossfade });
   latest.current = { context, tempoBpm, onCrossfade };
   const followed = useFollowedValue<Crossfading>(dragUnderway);

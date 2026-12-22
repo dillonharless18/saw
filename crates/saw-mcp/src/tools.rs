@@ -173,9 +173,9 @@ moved, made, resized or copied onto repeats shortens that loop to end where it s
 and duplicate with no to_bar lands after the repeats. A looped clip cannot be split: unloop it first. unloop: \
 stop its repeats. For loop and unloop, bar may be any bar it or its repeats play in. fade_in, fade_out: an audio clip's fade \
 over its start or to silence where its sound stops, lasting seconds (0 takes it off); the two cannot overlap. crossfade: \
-the same, into the audio clip starting where it ends. create: a new, empty clip on track over start_bar to end_bar, \
+into the audio clip starting where it ends, lasting seconds (0 takes it off), in place of the fades at that join. create: a new, empty clip on track over start_bar to end_bar, \
 named name or after its track. A clip moved, duplicated, resized or created over others cuts them, and the result says \
-how: never do that to make room unless the user asked. Every change but a rename, a fade or a crossfade sets an open proposal aside (the user \
+how: never do that to make room unless the user asked. Every change but a rename or a fade sets an open proposal aside (the user \
 can bring it back), so arrange the clips first and propose notes after.";
 
 const MIX_TRACK_SAYS: &str = "Set how one track is heard: mute it, solo it, or set its volume, as the user does with the \

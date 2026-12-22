@@ -350,7 +350,7 @@ fn a_join_says_the_clip_after_it_where_it_is_and_how_long_its_crossfade_may_be()
 
     assert_eq!(
         join,
-        CrossfadeJoin { next: takes.chorus, next_name: "Chorus take".into(), tick: BAR_5, heard_frames: SECOND, longest_frames: seconds(4.0), rate: 44_100, refused: None }
+        CrossfadeJoin { next: takes.chorus, next_name: "Chorus take".into(), join_tick: BAR_5, heard_frames: SECOND, longest_frames: seconds(4.0), rate: 44_100, refused: None }
     );
     assert_eq!(join_after(&takes, takes.chorus), None, "nothing starts where the chorus ends");
     assert_eq!(join_after(&takes, takes.riff), None, "a clip of notes has no join");
@@ -469,4 +469,50 @@ fn claude_is_told_a_crossfade_as_heard_where_it_is_told_about_the_clip() {
         assert!(text.contains(verse), "{text}");
     }
     assert!(selected.contains("Selected: audio clip \"Verse take\" on \"Vocals\", bars 1 to 4, crossfading into \"Chorus take\" over 1 second (you cannot"), "{selected}");
+}
+
+fn crossfaded_4_seconds_then_300_bpm() -> Takes {
+    let mut takes = the_chorus_trimmed_by_a_bar_starting_where_the_verse_ends();
+    takes.session.edit(crossfaded(takes.verse, 4.0)).unwrap();
+    takes.session.edit(vec![Command::FadeClip { clip: takes.chorus, fades: Fades { in_frames: 0, out_frames: seconds(1.0) } }]).unwrap();
+    takes.session.edit(vec![Command::SetTempo { bpm: 300.0 }]).unwrap();
+    takes
+}
+
+#[test]
+fn after_a_faster_tempo_claude_asking_for_the_length_stored_is_told_the_longest_and_asking_for_the_length_heard_is_told_it_already_is() {
+    let mut takes = crossfaded_4_seconds_then_300_bpm();
+
+    let stored = claude_crossfades(&mut takes, 1, 4.0).unwrap_err();
+    let heard = claude_crossfades(&mut takes, 1, 2.8).unwrap_err();
+
+    assert_eq!(
+        stored,
+        "nothing was changed: a crossfade between \"Verse take\" and \"Chorus take\" on \"Vocals\" can last at most 2.8 seconds: \"Chorus take\" has only 1.4 seconds left beside its other fade"
+    );
+    assert_eq!(heard, "nothing was changed: the audio clip \"Verse take\" on \"Vocals\" (bars 1 to 4) already crossfades into \"Chorus take\" over 2.8 seconds");
+}
+
+#[test]
+fn a_join_where_the_clips_other_edges_leave_no_room_says_why_none_can_be_set() {
+    let mut takes = the_chorus_trimmed_by_a_bar_starting_where_the_verse_ends();
+    takes.session.edit(vec![Command::FadeClip { clip: takes.chorus, fades: Fades { in_frames: 0, out_frames: seconds(6.0) } }]).unwrap();
+
+    let join = join_after(&takes, takes.verse).unwrap();
+
+    assert_eq!(join.longest_frames, 0);
+    assert_eq!(
+        join.refused.map(|why| why.to_string()),
+        Some("a crossfade between \"Verse take\" and \"Chorus take\" on \"Vocals\" can last at most 0 seconds: \"Chorus take\" has only 0 seconds left beside its other fade".to_string())
+    );
+}
+
+#[test]
+fn the_edges_a_crossfade_takes_are_half_of_it_on_each_clip() {
+    let takes = crossfaded_a_second();
+    let p = takes.session.project();
+
+    assert_eq!(p.crossfaded_edges(takes.verse), Fades { in_frames: 0, out_frames: SECOND / 2 });
+    assert_eq!(p.crossfaded_edges(takes.chorus), Fades { in_frames: SECOND / 2, out_frames: 0 });
+    assert_eq!(p.crossfaded_edges(takes.riff), Fades::NONE);
 }

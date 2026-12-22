@@ -2,6 +2,9 @@ import type { Bridge, EditCommand, EditResult, HandStep, ProposalId } from "./br
 
 export const commandStep = (command: EditCommand): HandStep => ({ type: "command", command });
 
+export const commandsStep = (commands: readonly EditCommand[]): HandStep =>
+  commands.length === 1 ? commandStep(commands[0]) : { type: "commands", commands: [...commands] };
+
 export function sendHandStep(bridge: Bridge, step: HandStep): Promise<EditResult> {
   switch (step.type) {
     case "command":

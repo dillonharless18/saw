@@ -12,7 +12,7 @@ use crate::cut::Cut;
 use crate::effects_asked::{EffectsAsked, MoveRefused};
 use crate::words_put_on::{WordsError, WordsLeft};
 use crate::tool_input::PluginControlsAsked;
-use crate::{AudioOnto, Clip, Fades, ControlsChanged, ControlsNotSet, ControlsToSet, MissingAudio, PickedAudio, PluginControls, PluginPlace, PluginControlsRefused, PluginsOn, PluginNotPlayable, PluginRef, PluginsFound, PluginsNotRunning, PositionRefused, SoundSettingsRefusal, sound_settings_applied, sound_settings_asked, sound_settings_differing};
+use crate::{AudioOnto, AudioSource, Clip, Fades, ControlsChanged, ControlsNotSet, ControlsToSet, MissingAudio, PickedAudio, PluginControls, PluginPlace, PluginControlsRefused, PluginsOn, PluginNotPlayable, PluginRef, PluginsFound, PluginsNotRunning, PositionRefused, SoundSettingsRefusal, sound_settings_applied, sound_settings_asked, sound_settings_differing};
 use crate::record_input::RecordInput;
 use crate::grid::Grid;
 use crate::layout::{Arrangement, Layout, PaneWidths, TrackHeads};
@@ -1595,8 +1595,21 @@ impl fmt::Display for ClipChangeError {
 
 impl std::error::Error for ClipChangeError {}
 
-fn frames_lasting(seconds: f64, rate: u32) -> u64 {
-    (seconds * f64::from(rate)).round() as u64
+struct AudioClipAsked<'a> {
+    placement: ClipPlacement,
+    clip: &'a Clip,
+    source: &'a AudioSource,
+    said: String,
+}
+
+impl AudioClipAsked<'_> {
+    fn frames_lasting(&self, seconds: f64) -> u64 {
+        (seconds * f64::from(self.source.rate)).round() as u64
+    }
+
+    fn over(&self, frames: u64) -> Option<String> {
+        (frames > 0).then(|| seconds_words(frames, self.source.rate))
+    }
 }
 
 struct CardedStep {
@@ -2924,47 +2937,49 @@ impl Session {
         }
     }
 
-    fn crossfading_clip(&self, track: &str, bar: u32, seconds: f64) -> Result<CardedStep, ClipChangeError> {
+    fn audio_clip_asked(&self, track: &str, bar: u32, refused_for_notes: impl FnOnce(String, String) -> CommandError) -> Result<AudioClipAsked<'_>, ClipChangeError> {
         let placement = self.clip_or_loop_asked(track, bar)?;
         let clip = self.project.clip(placement.clip).expect("a placed clip is in the list");
         let Some(source) = clip.audio_source() else {
-            return Err(ClipChangeError::Refused(CommandError::NotesDoNotCrossfade { clip: clip.name().to_string(), track: track.to_string() }));
+            return Err(ClipChangeError::Refused(refused_for_notes(clip.name().to_string(), track.to_string())));
         };
-        let join = self.project.crossfade_join(placement.clip).ok_or_else(|| {
-            ClipChangeError::Refused(CommandError::NothingToCrossfadeWith { clip: clip.name().to_string(), track: track.to_string() })
-        })?;
-        let frames = frames_lasting(seconds, source.rate);
         let said = format!("{} on {} ({})", clip_words(clip), quoted_name(track), span_words(&self.project.bars_played_by(placement)));
-        let over = |frames: u64| (frames > 0).then(|| seconds_words(frames, source.rate));
-        let command = Command::CrossfadeClips { clip: placement.clip, frames };
-        if self.project.changes_nothing(&command) {
-            return Err(ClipChangeError::AlreadyCrossfades { clip: said, next: join.next_name, over: over(join.heard_frames) });
+        Ok(AudioClipAsked { placement, clip, source, said })
+    }
+
+    fn crossfading_clip(&self, track: &str, bar: u32, seconds: f64) -> Result<CardedStep, ClipChangeError> {
+        let asked = self.audio_clip_asked(track, bar, |clip, track| CommandError::NotesDoNotCrossfade { clip, track })?;
+        let join = self
+            .project
+            .crossfade_join(asked.placement.clip)
+            .ok_or_else(|| ClipChangeError::Refused(CommandError::NothingToCrossfadeWith { clip: asked.clip.name().to_string(), track: track.to_string() }))?;
+        let frames = asked.frames_lasting(seconds);
+        if let Some(refused) = self.project.crossfade_refused(asked.placement.clip, frames).filter(|_| frames > 0) {
+            return Err(ClipChangeError::Refused(refused));
         }
+        if frames == join.heard_frames {
+            return Err(ClipChangeError::AlreadyCrossfades { over: asked.over(frames), clip: asked.said, next: join.next_name });
+        }
+        let command = Command::CrossfadeClips { clip: asked.placement.clip, frames };
         let next = quoted_name(&join.next_name);
-        let line = match over(frames) {
-            Some(over) => format!("{} now crossfades into {next} over {over}", capitalised(&said)),
-            None => format!("{} no longer crossfades into {next}", capitalised(&said)),
+        let line = match asked.over(frames) {
+            Some(over) => format!("{} now crossfades into {next} over {over}", capitalised(&asked.said)),
+            None => format!("{} no longer crossfades into {next}", capitalised(&asked.said)),
         };
         Ok(CardedStep { lines: vec![line], command })
     }
 
     fn fading_clip(&self, track: &str, bar: u32, end: FadeEnd, seconds: f64) -> Result<CardedStep, ClipChangeError> {
-        let placement = self.clip_or_loop_asked(track, bar)?;
-        let clip = self.project.clip(placement.clip).expect("a placed clip is in the list");
-        let Some(source) = clip.audio_source() else {
-            return Err(ClipChangeError::Refused(CommandError::NotesHaveNoFades { clip: clip.name().to_string(), track: track.to_string() }));
-        };
-        let frames = frames_lasting(seconds, source.rate);
-        let fades = end.set_in(source.fades, frames);
-        let said = format!("{} on {} ({})", clip_words(clip), quoted_name(track), span_words(&self.project.bars_played_by(placement)));
-        let over = |frames: u64| (frames > 0).then(|| seconds_words(frames, source.rate));
-        let command = Command::FadeClip { clip: placement.clip, fades };
+        let asked = self.audio_clip_asked(track, bar, |clip, track| CommandError::NotesHaveNoFades { clip, track })?;
+        let frames = asked.frames_lasting(seconds);
+        let fades = end.set_in(asked.source.fades, frames);
+        let command = Command::FadeClip { clip: asked.placement.clip, fades };
         if self.project.changes_nothing(&command) {
-            return Err(ClipChangeError::AlreadyFades { clip: said, end, over: over(end.of(fades)) });
+            return Err(ClipChangeError::AlreadyFades { over: asked.over(end.of(fades)), clip: asked.said, end });
         }
-        let line = match over(frames) {
-            Some(over) => format!("{} now fades {} over {over}", capitalised(&said), end.word()),
-            None => format!("{} no longer fades {}", capitalised(&said), end.word()),
+        let line = match asked.over(frames) {
+            Some(over) => format!("{} now fades {} over {over}", capitalised(&asked.said), end.word()),
+            None => format!("{} no longer fades {}", capitalised(&asked.said), end.word()),
         };
         Ok(CardedStep { lines: vec![line], command })
     }

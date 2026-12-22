@@ -115,10 +115,10 @@ export const LENSES: readonly Lens[] = [
   lensOfParts("jazz", "Jazz", [
     harmony({ voiceLeading: COMMON_PRACTICE_PARALLELS_FINE, offersSchemata: false }, ["voice_chords", "suggest_substitutions", "rewrite_chords"],
       "Harmony is built on seventh chords and their extensions (9ths, 11ths, 13ths); a major triad usually takes " +
-      "its 6th or major 7th. Progressions move by fifths, above all ii–V–I in major and minor, and a tune visits " +
+      "its 6th or major 7th. Progressions move by fifths, often as ii–V–I in major and minor, and a tune visits " +
       "other keys briefly through ii–Vs of their own. Voices move by guide tones: each chord's 3rd and 7th step or " +
       "hold into the next chord's, and voicings may leave the root to the bass. Substitutes are welcome: a tritone " +
-      "substitute for a dominant, altered tensions (b9, #9, b13) and #11 on a dominant that resolves, a ii placed " +
+      "substitute for a dominant, altered tensions (b9, #9, b13) on a dominant that resolves, a ii placed " +
       "before a V. Parallel voices are no fault here."),
     part("melody", [],
       "Comping puts chords off the beat and leaves room for the melody, and a melody lands chord tones on strong " +
@@ -138,26 +138,27 @@ export const LENSES: readonly Lens[] = [
       "between bass and melody, and inner voices that step and hold common tones. Phrases end in cadences: " +
       "authentic for a full stop, half for a comma, deceptive to carry on. Progressions reach the dominant through " +
       "a predominant (ii or IV). Modulate to closely related keys through a pivot chord. The stock phrase patterns " +
-      "of the galant style (a set bass line with its usual upper voices) are good building blocks."),
+      "of the galant style (a set bass line with its usual melody) are good building blocks."),
     part("melody", [],
       "A melody moves mostly by step, follows a leap with a step the other way, and climbs to one high point."),
   ]),
   lensOfParts("pop", "Pop", [
     harmony({ voiceLeading: LOOSE, offersSchemata: true }, [],
-      "Harmony can be a loop of four diatonic chords, as the interest is in the melody and rhythm."),
+      "Harmony is often a loop of four chords repeated through a section, such as vi–IV–I–V."),
     part("melody", [],
       "The chorus sits higher than the verse, with longer notes and more repetition. A hook is short, repeated and " +
-      "easy to sing, and the title falls on its strongest note. A verse melody keeps to a small range; the chorus " +
+      "easy to sing, and often carries the title. A verse melody keeps to a small range; the chorus " +
       "holds the peak; phrases leave space between them."),
     part("form", [],
       "A song is sections that contrast: a verse that tells, a pre-chorus that lifts, and a chorus that lands the " +
-      "title and repeats it. The arrangement adds and takes away parts so each chorus is the biggest moment, often " +
-      "with a breakdown before the last one."),
+      "title and repeats it. The arrangement adds parts as the song goes on, so the last chorus is the biggest moment, " +
+      "often after a stripped-back section."),
     part("sound", ["check_mix"],
-      "In the mix the vocal sits on top and clear, and the whole is loud and even, as streaming expects."),
+      "In the mix the vocal sits centred, forward and clear. Streaming services turn loud masters down to one " +
+      "level, so don't trade dynamics for loudness."),
     part("words", ["check_lyric_stress"],
-      "Words should sound spoken when sung: stressed syllables on strong beats and long notes, weak ones on short " +
-      "notes off the beat. Rhyme at line ends, and give each section's lines a rhythm of their own."),
+      "Words should sound spoken when sung: stressed syllables on strong beats, weak ones off them. " +
+      "Rhyme at line ends, and give each section's lines a rhythm of their own."),
   ]),
   lensOfParts("rock", "Rock", [
     harmony({ voiceLeading: LOOSE_PARALLELS_FINE, offersSchemata: false }, [],
@@ -167,29 +168,30 @@ export const LENSES: readonly Lens[] = [
     part("melody", [],
       "Melodies and leads use the minor pentatonic and blue notes over major chords."),
     part("groove", ["transform_notes"],
-      "Drums and bass stay tight to the grid while vocals and leads may push and pull."),
+      "The drums keep a steady pulse; the bass or a vocal may sit a touch ahead of or behind it, by choice."),
     part("bass", [],
       "The bass locks to the kick drum, mostly roots in eighth notes, and the drums keep a backbeat on 2 and 4."),
     part("form", [],
       "Guitars double a riff an octave apart, or play it with the bass in unison. Sections are marked by dynamics: " +
-      "quieter verses, full choruses, a bridge or solo for contrast."),
+      "quieter verses, then full choruses and solos."),
     part("sound", ["check_mix"],
       "In the mix the guitars go wide, kick and bass stay centred with room for each, and the vocal stays forward."),
   ]),
   lensOfParts("country", "Country", [
     harmony({ voiceLeading: LOOSE, offersSchemata: false }, ["chart_in_numbers", "write_from_numbers"],
-      "Harmony is diatonic and simple (I, IV, V, vi and ii), with a secondary dominant (II7 going to V) for colour. " +
+      "Harmony is diatonic and simple (I, IV, V, vi and ii), with the II made major, often II7, going to V for colour. " +
       "Think and talk in Nashville numbers, so a chart moves to any key the singer needs."),
     part("melody", [],
       "Verse melodies sit in the voice's speaking range and the chorus climbs."),
     part("groove", [],
-      "The feel is a train beat, a shuffle, a two-step or a straight ballad."),
+      "The feel is a train beat, a two-beat, a shuffle, a waltz or a ballad."),
     part("bass", [],
       "The bass plays root and fifth on alternate beats, walking up or down into chord changes."),
     part("form", [],
       "Fills from fiddle, steel or guitar answer the vocal between its lines, never over them."),
     part("words", ["check_lyric_stress"],
-      "A song tells a story in plain, specific words, turns it in the chorus, and makes the title the hook. Each " +
+      "A song tells a story in plain, specific words: the verses move it on, and the chorus sums it up around " +
+      "the title, its hook. Each " +
       "stressed syllable falls on a strong beat, so the words read as speech."),
   ]),
   lensOfParts("electronic", "Electronic", [
@@ -206,8 +208,7 @@ export const LENSES: readonly Lens[] = [
       "drop, breakdown, build again. Tension rises into a drop with risers, snare rolls and opening filters, and " +
       "the bar before a drop often empties."),
     part("sound", ["check_mix"],
-      "Give each part its own range of frequencies. The mix is loud and steady, with the kick and bass kept clear " +
-      "of each other."),
+      "Give each part its own range of frequencies, and keep the kick and bass clear of each other."),
   ]),
   lensOfParts("hip-hop", "Hip-hop", [
     harmony({ voiceLeading: LOOSE_PARALLELS_FINE, offersSchemata: false }, [],

@@ -40,7 +40,7 @@ describe("lenses", () => {
     const sentencesOf = (text: string): string[] => text.split(/(?<=[.!?])\s+/);
     const kindOrder = (kind: string) => PART_KINDS.findIndex((each) => each.id === kind);
     const CARD_LIMIT = 450;
-    const SOURCES_FILES = ["hip-hop", "rnb-gospel", "latin", "metal"];
+    const SOURCES_FILES = LENSES.map((lens) => lens.id);
     const sourcesFile = (id: string) => readFileSync(join(__dirname, "../../docs/lenses", `${id}.md`), "utf8");
 
     it("of seven kinds, in the order a card reads", () => {
@@ -81,7 +81,32 @@ describe("lenses", () => {
         ["Brass and saxes fill out the band.", "In salsa, brass and saxes fill out the band."],
         ["The clave is often only implied", "In salsa, the clave is often only implied"],
       ],
-      rock: [["Riffs and power chords drive it:", "Riffs and power chords drive rock:"]],
+      jazz: [
+        ["above all ii–V–I", "often as ii–V–I"],
+        ["(b9, #9, b13) and #11 on", "(b9, #9, b13) on"],
+      ],
+      classical: [["its usual upper voices", "its usual melody"]],
+      pop: [
+        ["Harmony can be a loop of four diatonic chords, as the interest is in the melody and rhythm.", "Harmony is often a loop of four chords repeated through a section, such as vi–IV–I–V."],
+        ["and the title falls on its strongest note.", "and often carries the title."],
+        ["The arrangement adds and takes away parts so each chorus is the biggest moment, often with a breakdown before the last one.", "The arrangement adds parts as the song goes on, so the last chorus is the biggest moment, often after a stripped-back section."],
+        ["sits on top and clear, and the whole is loud and even, as streaming expects.", "sits centred, forward and clear. Streaming services turn loud masters down to one level, so don't trade dynamics for loudness."],
+        ["on strong beats and long notes, weak ones on short notes off the beat.", "on strong beats, weak ones off them."],
+      ],
+      rock: [
+        ["Riffs and power chords drive it:", "Riffs and power chords drive rock:"],
+        ["Drums and bass stay tight to the grid while vocals and leads may push and pull.", "The drums keep a steady pulse; the bass or a vocal may sit a touch ahead of or behind it, by choice."],
+        ["full choruses, a bridge or solo for contrast.", "then full choruses and solos."],
+      ],
+      country: [
+        ["with a secondary dominant (II7 going to V) for colour.", "with the II made major, often II7, going to V for colour."],
+        ["a train beat, a shuffle, a two-step or a straight ballad.", "a train beat, a two-beat, a shuffle, a waltz or a ballad."],
+        ["in plain, specific words, turns it in the chorus, and makes the title the hook.", "in plain, specific words: the verses move it on, and the chorus sums it up around the title, its hook."],
+      ],
+      electronic: [
+        ["Give each part its own range of frequencies.", "Give each part its own range of frequencies, and keep the kick and bass clear of each other."],
+        ["The mix is loud and steady, with the kick and bass kept clear of each other.", ""],
+      ],
       metal: [
         ["Riffs carry it,", "Riffs carry metal,"],
         ["short notes on the pedal,", "short notes on a low pedal,"],

@@ -9,7 +9,7 @@ const A_MOMENT: Duration = Duration::from_millis(10);
 
 fn watching() -> (Holding, Instant) {
     let at = Instant::now();
-    (Holding::given(GIVEN, at), at)
+    (Holding::given(GIVEN, GIVEN, at), at)
 }
 
 #[test]
@@ -34,6 +34,14 @@ fn contents_the_same_length_but_written_differently_are_held() {
 }
 
 #[test]
+fn contents_at_the_length_the_plugin_wrote_them_back_as_it_took_them_are_held() {
+    let at = Instant::now();
+    let written_back = b"the sung part, as the plugin writes it";
+    let holding = Holding::given(GIVEN, written_back, at);
+    assert_eq!(holding.checked(written_back, at + HOLDING_CHECKED_AFTER), (Holding::Done, None));
+}
+
+#[test]
 fn contents_not_held_are_given_again_once_and_checked_after_the_same_wait() {
     let (holding, at) = watching();
     let checked_at = at + HOLDING_CHECKED_AFTER;
@@ -49,14 +57,14 @@ fn contents_still_not_held_after_being_given_again_are_told_of_once() {
     let (holding, at) = watching();
     let (holding, _) = holding.checked(EMPTIED, at + HOLDING_CHECKED_AFTER);
     let (holding, act) = holding.checked(EMPTIED, at + 2 * HOLDING_CHECKED_AFTER);
-    assert_eq!(act, Some(HoldingAct::TellUnheld));
+    assert_eq!(act, Some(HoldingAct::TellNotHeld));
     assert_eq!(holding, Holding::Done);
     assert_eq!(holding.checked(EMPTIED, at + 3 * HOLDING_CHECKED_AFTER), (Holding::Done, None));
 }
 
 #[test]
 fn no_contents_given_is_nothing_to_watch() {
-    let holding = Holding::given(&[], Instant::now());
+    let holding = Holding::given(&[], &[], Instant::now());
     assert_eq!(holding, Holding::Done);
     assert!(!holding.due(Instant::now() + HOLDING_CHECKED_AFTER));
 }

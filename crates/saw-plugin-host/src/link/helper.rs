@@ -12,7 +12,7 @@ use super::region::Region;
 use super::serve::READY;
 use crate::host::{Edited, Reply, Request};
 use crate::keys::Pressed;
-use crate::wire::{edited_from_line, is_relisted_line, is_unheld_line, pressed_from_line, reply_from_line, request_line};
+use crate::wire::{edited_from_line, is_relisted_line, is_contents_not_held_line, pressed_from_line, reply_from_line, request_line};
 
 static STARTED: AtomicU32 = AtomicU32::new(0);
 
@@ -26,7 +26,7 @@ pub struct Helper {
     edits: Receiver<Edited>,
     keys: Receiver<Pressed>,
     relisted: Receiver<()>,
-    unheld: Receiver<()>,
+    not_held: Receiver<()>,
     replies_owed: usize,
     sample_rate: u32,
 }
@@ -36,7 +36,7 @@ enum Heard {
     Edited(Edited),
     Pressed(Pressed),
     Relisted,
-    Unheld,
+    ContentsNotHeld,
 }
 
 fn heard(line: String) -> Heard {
@@ -46,8 +46,8 @@ fn heard(line: String) -> Heard {
     if is_relisted_line(&line) {
         return Heard::Relisted;
     }
-    if is_unheld_line(&line) {
-        return Heard::Unheld;
+    if is_contents_not_held_line(&line) {
+        return Heard::ContentsNotHeld;
     }
     match pressed_from_line(&line) {
         Some(pressed) => Heard::Pressed(pressed),
@@ -60,7 +60,7 @@ struct Sorted {
     edits: Sender<Edited>,
     keys: Sender<Pressed>,
     relisted: Sender<()>,
-    unheld: Sender<()>,
+    not_held: Sender<()>,
 }
 
 struct ReadAside {
@@ -68,7 +68,7 @@ struct ReadAside {
     edits: Receiver<Edited>,
     keys: Receiver<Pressed>,
     relisted: Receiver<()>,
-    unheld: Receiver<()>,
+    not_held: Receiver<()>,
 }
 
 fn sorted(from_it: ChildStdout, to: &Sorted) {
@@ -78,7 +78,7 @@ fn sorted(from_it: ChildStdout, to: &Sorted) {
             Heard::Edited(edited) => to.edits.send(edited).is_ok(),
             Heard::Pressed(pressed) => to.keys.send(pressed).is_ok(),
             Heard::Relisted => to.relisted.send(()).is_ok(),
-            Heard::Unheld => to.unheld.send(()).is_ok(),
+            Heard::ContentsNotHeld => to.not_held.send(()).is_ok(),
             Heard::Reply(line) => to.replies.send(line).is_ok(),
         };
         if !sent {
@@ -92,10 +92,10 @@ fn read_aside(from_it: ChildStdout) -> ReadAside {
     let (send_edit, edits) = mpsc::channel();
     let (send_key, keys) = mpsc::channel();
     let (send_relisted, relisted) = mpsc::channel();
-    let (send_unheld, unheld) = mpsc::channel();
-    let to = Sorted { replies: send_reply, edits: send_edit, keys: send_key, relisted: send_relisted, unheld: send_unheld };
+    let (send_not_held, not_held) = mpsc::channel();
+    let to = Sorted { replies: send_reply, edits: send_edit, keys: send_key, relisted: send_relisted, not_held: send_not_held };
     thread::spawn(move || sorted(from_it, &to));
-    ReadAside { replies, edits, keys, relisted, unheld }
+    ReadAside { replies, edits, keys, relisted, not_held }
 }
 
 fn broken(what: impl Into<String>) -> io::Error {
@@ -139,8 +139,8 @@ impl Helper {
         let started = helper_command(program, &name, sample_rate, log).spawn();
         let helper = started.and_then(|mut child| {
             let (to_it, from_it) = child.stdin.take().zip(child.stdout.take()).ok_or_else(|| broken("the helper's stdin and stdout were not piped"))?;
-            let ReadAside { replies, edits, keys, relisted, unheld } = read_aside(from_it);
-            let mut helper = Helper { child, to_it, replies, edits, keys, relisted, unheld, replies_owed: 0, sample_rate };
+            let ReadAside { replies, edits, keys, relisted, not_held } = read_aside(from_it);
+            let mut helper = Helper { child, to_it, replies, edits, keys, relisted, not_held, replies_owed: 0, sample_rate };
             match helper.read_line()?.as_str() {
                 READY => Ok(helper),
                 other => Err(broken(format!("the helper began with {other:?}"))),
@@ -180,7 +180,7 @@ impl Helper {
     }
 
     pub fn contents_not_held(&mut self) -> bool {
-        self.unheld.try_iter().count() > 0
+        self.not_held.try_iter().count() > 0
     }
 
     pub fn answer_within(&mut self, request: &Request, within: Duration) -> io::Result<Reply> {

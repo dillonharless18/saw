@@ -44,7 +44,7 @@ const WINDOW_OPENED: &str = "window-opened";
 const SETTLED: &str = "settled";
 const EDITED: &str = "edited";
 const RELISTED: &str = "controls-changed";
-const UNHELD: &str = "contents-not-held";
+const CONTENTS_NOT_HELD: &str = "contents-not-held";
 const PRESSED: &str = "pressed";
 const FLAGS: usize = 6;
 const LOADED: &str = "loaded";
@@ -237,12 +237,12 @@ pub fn is_relisted_line(line: &str) -> bool {
     line == RELISTED
 }
 
-pub fn unheld_line() -> String {
-    UNHELD.to_string()
+pub fn contents_not_held_line() -> String {
+    CONTENTS_NOT_HELD.to_string()
 }
 
-pub fn is_unheld_line(line: &str) -> bool {
-    line == UNHELD
+pub fn is_contents_not_held_line(line: &str) -> bool {
+    line == CONTENTS_NOT_HELD
 }
 
 pub fn edited_from_line(line: &str) -> Option<Edited> {

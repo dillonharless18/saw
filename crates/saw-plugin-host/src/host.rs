@@ -94,7 +94,7 @@ pub struct Host {
     holding: Holding,
     edited: Vec<Edited>,
     relisted: bool,
-    unheld: bool,
+    contents_not_held: bool,
 }
 
 fn held(plugin: &Held) -> MutexGuard<'_, Option<Box<dyn Plugin>>> {
@@ -208,7 +208,7 @@ impl Host {
             holding: Holding::Done,
             edited: Vec::new(),
             relisted: false,
-            unheld: false,
+            contents_not_held: false,
         }
     }
 
@@ -233,7 +233,7 @@ impl Host {
         self.holding = holding;
         match act {
             Some(HoldingAct::GiveAgain(given)) => self.given_again(&given),
-            Some(HoldingAct::TellUnheld) => self.unheld = true,
+            Some(HoldingAct::TellNotHeld) => self.contents_not_held = true,
             None => {}
         }
     }
@@ -261,8 +261,8 @@ impl Host {
         std::mem::take(&mut self.relisted)
     }
 
-    pub fn take_unheld(&mut self) -> bool {
-        std::mem::take(&mut self.unheld)
+    pub fn take_contents_not_held(&mut self) -> bool {
+        std::mem::take(&mut self.contents_not_held)
     }
 
     fn alongside(&mut self) -> Result<&mut Box<dyn Alongside>, Refused> {
@@ -320,8 +320,9 @@ impl Host {
     fn given(&mut self, state: &[u8]) -> Result<(), Refused> {
         self.alongside()?.set_state(state)?;
         self.knowing_its_state();
-        self.window_opened = false;
-        self.holding = Holding::given(state, Instant::now());
+        if !self.window_opened {
+            self.holding = Holding::given(state, &self.known, Instant::now());
+        }
         Ok(())
     }
 

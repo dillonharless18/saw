@@ -13,7 +13,7 @@ use crate::host::{Format, Host, Renderer, Reply};
 use crate::plugin::{Frame, Refused, Setup};
 use crate::real_time::{this_thread_kept_to, time_constraint_of};
 use crate::keys::Pressed;
-use crate::wire::{edited_line, pressed_line, relisted_line, reply_line, request_from_line, unheld_line};
+use crate::wire::{edited_line, pressed_line, relisted_line, reply_line, request_from_line, contents_not_held_line};
 
 pub(super) const READY: &str = "ready";
 const PUMPED_EVERY: Duration = Duration::from_millis(10);
@@ -78,8 +78,8 @@ fn write_edits(host: &mut Host, out: &mut impl Write) -> io::Result<()> {
     if host.take_relisted() {
         writeln!(out, "{}", relisted_line())?;
     }
-    if host.take_unheld() {
-        writeln!(out, "{}", unheld_line())?;
+    if host.take_contents_not_held() {
+        writeln!(out, "{}", contents_not_held_line())?;
     }
     Ok(())
 }

@@ -36,4 +36,4 @@ pub use host::{Edited, Format, Host, Load, Pump, Renderer, Reply, Request, no_pu
 pub use settings::Setting;
 pub use steps::{Edit, QUIET_CLOSES_A_STEP, Steps};
 pub use plugin::{ON_OR_OFF, WINDOWS_OUT_OF_SIGHT, Alongside, BlockTooLong, Frame, NoteAt, NoteEvent, Parameter, Plugin, Preset, Probed, Refused, Setup, no_parameters, no_program_change, no_sounds_of_its_own, preset_numbered};
-pub use wire::{edited_from_line, edited_line, is_relisted_line, is_unheld_line, relisted_line, unheld_line, note_from_words, note_words, pressed_from_line, pressed_line, reply_from_line, reply_line, request_from_line, request_line};
+pub use wire::{edited_from_line, edited_line, is_relisted_line, is_contents_not_held_line, relisted_line, contents_not_held_line, note_from_words, note_words, pressed_from_line, pressed_line, reply_from_line, reply_line, request_from_line, request_line};

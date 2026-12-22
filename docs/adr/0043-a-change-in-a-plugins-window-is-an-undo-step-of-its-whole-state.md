@@ -46,23 +46,33 @@ let go.
 - **Only a plugin whose window has been opened makes an edit** (bugs 358,
   2026-12-21: Synthesizer V emptied itself after loading and was saved
   over the user's sung part). The helper notes whether the window has
-  been opened since the plugin was started or last given its contents.
+  been opened since the plugin was started. Undo and redo give a plugin
+  its contents with its window perhaps still open, so they leave that
+  mark as it is.
   Until it has, a change of state closes no edit: the helper only takes
   it as the last known, so the song, the save and the safety copy keep
   what they had. Opening the window first closes such an untold step, so
   looking at a plugin that reset itself takes nothing. Instruments and
   effects share the rule. A plugin that changes its sound from the
   track's own notes or program changes is covered by it too: the song
-  replays those, so its contents need not carry them. While the window
+  replays those, so its contents need not carry them. Claude's control
+  changes carry the plugin's whole state as it is then, so a plugin
+  that had reset itself is saved reset once Claude turns one of its
+  controls. While the window
   is open, SAW cannot tell a plugin's own reset from the user's choice
   of a new preset, so that stays an edit with its undo step.
 - **A plugin given contents is checked to hold them** 2 s after they are
-  given, by length only, since SAW never reads inside them and a plugin
-  may write the same contents differently. If it does not, the helper
+  given, unless its window has been opened, by length only, since SAW
+  never reads inside them and a plugin may write the same contents
+  differently: it holds them at their length or at the length it wrote
+  them back as right after taking them. If it does not, the helper
   gives them again once and checks after the same wait; still not, it
   says `contents-not-held` once, and SAW tells the user, naming the
   plugin and the track, with a Restart. Restarting gives the contents
-  again. Opening the window ends the check.
+  again. Opening the window ends the check. A program change from the
+  track's own notes in those first seconds can change the contents'
+  length; it is then given the saved contents back once, and the next
+  program change plays again.
 - **Saving, quitting and leaving settle first.** `settle` closes any open
   step at once and compares the state, so a change made a moment before
   is saved and counted by the unsaved prompt.

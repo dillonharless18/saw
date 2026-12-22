@@ -1,7 +1,7 @@
 use crate::common;
 
-use common::{new_session, saved_json};
-use saw_core::{LensBlend, LensId, Project, ProjectLens};
+use common::{new_session, project_with, quarter_note, saved_json, summary, C4, G4, QUARTER};
+use saw_core::{LensBlend, LensId, Project, ProjectLens, Session};
 use serde_json::json;
 
 fn jazz() -> ProjectLens {
@@ -33,6 +33,20 @@ fn picking_a_lens_is_saved_but_is_not_a_step_to_undo() {
     assert!(s.has_unsaved_changes());
     assert_eq!(s.undo().unwrap(), None, "no step to undo");
     assert_eq!(s.project().lens(), Some(&jazz()));
+}
+
+#[test]
+fn picking_a_lens_or_a_blend_changes_no_notes() {
+    let (project, _) = project_with(vec![quarter_note(C4, 0), quarter_note(G4, 0), quarter_note(C4 + 2, QUARTER), quarter_note(G4 + 2, QUARTER)]);
+    let mut s = Session::new(project);
+    let before = summary(s.project());
+    assert_eq!(before.len(), 4);
+
+    s.set_lens(Some(jazz()));
+    s.set_lens(Some(jazz_metal()));
+    s.set_lens(None);
+
+    assert_eq!(summary(s.project()), before);
 }
 
 #[test]

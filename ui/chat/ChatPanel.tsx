@@ -75,6 +75,8 @@ import { LyricsCards, type LyricsEditing } from "./LyricsCardView";
 import { LyricsList } from "./LyricsList";
 import type { StressMarkListProps } from "./StressMarkList";
 import { LensList } from "./LensList";
+import { lensChangesRequest, lensChangesWorded } from "../model/lensChanges";
+import { lensPreview } from "../model/lensPreview";
 import { lensCostWorded, lensNamed, lensOf, lensToSend, NO_LENS } from "../model/lenses";
 import { toneToSend } from "../model/tone";
 import { EarlierConversation, type KeptFromEarlier } from "./EarlierConversation";
@@ -393,6 +395,24 @@ export function ChatPanel({
     );
   }
 
+  async function askWhatLensChanges(asked: ProjectLens, name: string) {
+    const ask = askerAside();
+    const project = latestFromTheApp.current.projectNow();
+    const lens = lensOf(asked);
+    setLensesShown(false);
+    if (ask === null) return add("notice", `Claude can't be asked what ${name} would change until an API key is added.`);
+    if (project === null || lens === NO_LENS) return;
+    add("notice", `Asking Claude what ${name} would change in this song. Nothing will change.`);
+    try {
+      const context = await bridge.chatContext(selected, showing);
+      const turn = await ask(lensChangesRequest(context, lens, lensPreview(project, asked)));
+      if (turn === null || turn.text.trim() === "") return add("notice", `Claude didn't say what ${name} would change.`);
+      add("claude", lensChangesWorded(name, turn.text));
+    } catch (error: unknown) {
+      add("notice", `Claude couldn't be asked what ${name} would change: ${messageOf(error)}`);
+    }
+  }
+
   function pickLens(picked: ProjectLens) {
     bridge.setLens(picked).then(
       (project) => reportProject.current(project),
@@ -706,7 +726,7 @@ export function ChatPanel({
       {confirmingClear && <ClearConfirm answering={answering} onClear={clear} onCancel={() => setConfirmingClear(false)} />}
 
       {lyricsCards.listShown && <LyricsList lyrics={lyrics} actions={lyricsCards.listActions} marks={marks} />}
-      {lensesShown && <LensList bridge={bridge} picked={lens} onPick={pickLens} onClose={() => setLensesShown(false)} />}
+      {lensesShown && <LensList bridge={bridge} picked={lens} projectNow={() => latestFromTheApp.current.projectNow()} onAskClaude={(asked, name) => void askWhatLensChanges(asked, name)} onPick={pickLens} onClose={() => setLensesShown(false)} />}
       <div className="chat-messages" ref={listRef} hidden={lyricsCards.listShown || lensesShown} onMouseUp={offerReply} onKeyUp={offerReply} onScroll={() => setOffered(null)}>
         {storageError && (
           <p role="alert" className="chat-entry from-notice">

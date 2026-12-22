@@ -8,6 +8,7 @@ import { BLEND_LIMIT, LENS_SET_ASIDE, LENSES, NO_LENS, PART_KINDS, blendLens, bl
 import type { ModelMessage } from "./provider";
 
 const LIVING_PEOPLE_THE_FEATURE_DRAWS_ON = ["Pattison", "Katz", "Senior", "Gjerdingen"];
+const PLAIN_LINE_LONGEST = 160;
 const IMITATION = /in the style of|sound(s)? like|imitat|copy the|à la/i;
 const NUMERALS_AND_PLACES = /^(?:b?[IV]+(?:7|maj7)?|Nashville)$/;
 
@@ -150,6 +151,19 @@ describe("lenses", () => {
       const headings = sourcesFile(id).split("\n").filter((line) => line.startsWith("### "));
       expect(headings).toEqual(lensOf(id)!.parts.map(sourcesHeading));
     });
+  });
+
+  it("give every part a plain line of what it will change: one short sentence, naming no one, for the screen and never sent", () => {
+    for (const lens of LENSES)
+      for (const part of lens.parts) {
+        const where = `${lens.id}.${part.kind}`;
+        expect(part.plain.trim(), where).not.toBe("");
+        expect(part.plain.length, where).toBeLessThanOrEqual(PLAIN_LINE_LONGEST);
+        expect(part.plain, where).toMatch(/^\p{Lu}[^]*\.$/u);
+        expect(part.plain.slice(0, -1), where).not.toMatch(/[.!?] /);
+        expect(midSentenceCapitals(part.plain).filter((word) => !["Claude", "SAWs", "SAW"].includes(word)), where).toEqual([]);
+        expect(lensBlock(lens), where).not.toContain(part.plain);
+      }
   });
 
   it("lean only on tools Claude has", () => {

@@ -4,12 +4,16 @@ import type { ProjectLens } from "../bridge";
 import { picksFromLens, picksFromProject, type BlendPicks } from "../model/blendGrid";
 import { BLEND_ID, kindName, LENSES, lensOf, lensTokens, NO_LENS, type Lens } from "../model/lenses";
 import { isInUse } from "../model/savedLenses";
+import type { ProjectNow } from "../model/tools";
 import { BlendGrid } from "./BlendGrid";
+import { PartLines, plainLineOf, SongPreview, type AskClaudeAboutLens } from "./LensWillChange";
 import { SavedLensChoice, SavedLensesTroubleNote, useSavedLenses, type SavedLensesBridge } from "./SavedLenses";
 
 export interface LensListProps {
   bridge: SavedLensesBridge;
   picked: ProjectLens;
+  projectNow: ProjectNow;
+  onAskClaude: AskClaudeAboutLens;
   onPick(lens: ProjectLens): void;
   onClose(): void;
 }
@@ -35,7 +39,10 @@ function LensParts({ lens, onStart }: { lens: Lens; onStart(): void }) {
       <ul aria-label={`The ${lens.name} lens's parts`}>
         {lens.parts.map((part) => (
           <li key={part.kind}>
-            <strong>{kindName(part.kind)}:</strong> {part.text}
+            <strong>{kindName(part.kind)}:</strong> {plainLineOf(part)}
+            <p className="lens-card" aria-label={`${kindName(part.kind)}, as Claude reads it`}>
+              {part.text}
+            </p>
           </li>
         ))}
       </ul>
@@ -46,7 +53,7 @@ function LensParts({ lens, onStart }: { lens: Lens; onStart(): void }) {
   );
 }
 
-export function LensList({ bridge, picked, onPick, onClose }: LensListProps) {
+export function LensList({ bridge, picked, projectNow, onAskClaude, onPick, onClose }: LensListProps) {
   const now = lensOf(picked);
   const saved = useSavedLenses(bridge);
   const savedInUse = saved.read.lenses.some((lens) => isInUse(picked, lens));
@@ -68,6 +75,10 @@ export function LensList({ bridge, picked, onPick, onClose }: LensListProps) {
         A lens is a genre's way of working, kept with this project. When one is picked, Claude reads its card, below, with your
         next message and follows it where it applies. Claude may pick one when the genre comes up, and says so when it does.
       </p>
+      <p className="lens-note">
+        Picking a lens changes no notes: it changes what Claude suggests and which checks apply. Open What it will change in this song to
+        see, before you pick, what SAW can work out from your song.
+      </p>
       <ul aria-label="Every lens" className="lens-list">
         <LensChoice name="No lens" checked={now === NO_LENS} onPick={() => onPick(null)}>
           <p className="lens-cost">Claude reads no card.</p>
@@ -81,6 +92,7 @@ export function LensList({ bridge, picked, onPick, onClose }: LensListProps) {
               {lens.card}
             </p>
             <LensParts lens={lens} onStart={() => startFrom(lens)} />
+            <SongPreview name={lens.name} lens={lens.id} projectNow={projectNow} onAskClaude={onAskClaude} />
           </LensChoice>
         ))}
         {now?.id === BLEND_ID && !savedInUse && (
@@ -91,6 +103,7 @@ export function LensList({ bridge, picked, onPick, onClose }: LensListProps) {
             <p className="lens-card" aria-label="What the blend tells Claude">
               {now.card}
             </p>
+            <PartLines lens={now} />
           </LensChoice>
         )}
       </ul>
@@ -106,7 +119,9 @@ export function LensList({ bridge, picked, onPick, onClose }: LensListProps) {
       ) : (
         <ul aria-label="Your lenses" className="lens-list">
           {saved.read.lenses.map((lens) => (
-            <SavedLensChoice key={lens.name} lens={lens} picked={picked} saved={saved} onPick={onPick} tokensWorded={tokensWorded} />
+            <SavedLensChoice key={lens.name} lens={lens} picked={picked} saved={saved} onPick={onPick} tokensWorded={tokensWorded}>
+              <SongPreview name={lens.name} lens={lens} projectNow={projectNow} onAskClaude={onAskClaude} />
+            </SavedLensChoice>
           ))}
         </ul>
       )}
@@ -119,7 +134,7 @@ export function LensList({ bridge, picked, onPick, onClose }: LensListProps) {
           <button type="button" className="quiet" onClick={() => setPicks(null)}>
             Close the blend
           </button>
-          <BlendGrid key={blendStarts} picks={picks} onPicks={setPicks} onUse={onPick} onSave={saved.save} />
+          <BlendGrid key={blendStarts} picks={picks} projectNow={projectNow} onAskClaude={onAskClaude} onPicks={setPicks} onUse={onPick} onSave={saved.save} />
         </>
       )}
     </section>

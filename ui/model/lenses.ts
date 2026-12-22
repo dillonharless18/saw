@@ -30,6 +30,7 @@ export interface Beat {
 
 interface PartOf<Kind extends PartKind> {
   kind: Kind;
+  plain: string;
   text: string;
   leansOn: readonly ChatToolName[];
   beat: Beat;
@@ -65,9 +66,9 @@ export const kindName = (kind: PartKind): string => PART_KINDS[kindOrder(kind)].
 
 export const sourcesHeading = (part: LensPart): string => `### ${kindName(part.kind)}`;
 
-const part = (kind: Exclude<PartKind, "harmony">, leansOn: readonly ChatToolName[], text: string, beat: Beat = {}): LensPart => ({ kind, text, leansOn, beat });
+const part = (kind: Exclude<PartKind, "harmony">, leansOn: readonly ChatToolName[], plain: string, text: string, beat: Beat = {}): LensPart => ({ kind, plain, text, leansOn, beat });
 
-const harmony = (checks: HarmonyChecks, leansOn: readonly ChatToolName[], text: string, beat: Beat = {}): HarmonyPart => ({ kind: "harmony", text, leansOn, beat, ...checks });
+const harmony = (checks: HarmonyChecks, leansOn: readonly ChatToolName[], plain: string, text: string, beat: Beat = {}): HarmonyPart => ({ kind: "harmony", plain, text, leansOn, beat, ...checks });
 
 const inKindOrder = <Item>(items: readonly Item[], kindOf: (item: Item) => PartKind): Item[] => [...items].sort((a, b) => kindOrder(kindOf(a)) - kindOrder(kindOf(b)));
 
@@ -114,6 +115,7 @@ const COMMON_PRACTICE_IN_RANGE: LensRules = { ruleSet: "common_practice", setsAs
 export const LENSES: readonly Lens[] = [
   lensOfParts("jazz", "Jazz", [
     harmony({ voiceLeading: COMMON_PRACTICE_PARALLELS_FINE, offersSchemata: false }, ["voice_chords", "suggest_substitutions", "rewrite_chords"],
+      "Seventh chords and their extensions, ii–V–Is moving by fifths, guide tones leading into each chord, and substitutes such as the tritone substitute.",
       "Harmony is built on seventh chords and their extensions (9ths, 11ths, 13ths); a major triad usually takes " +
       "its 6th or major 7th. Progressions move by fifths, often as ii–V–I in major and minor, and a tune visits " +
       "other keys briefly through ii–Vs of their own. Voices move by guide tones: each chord's 3rd and 7th step or " +
@@ -121,16 +123,20 @@ export const LENSES: readonly Lens[] = [
       "substitute for a dominant, altered tensions (b9, #9, b13) on a dominant that resolves, a ii placed " +
       "before a V. Parallel voices are no fault here."),
     part("melody", [],
+      "Melodies land chord tones on strong beats, reached through enclosures and chromatic passing notes, and comping sits off the beat.",
       "Comping puts chords off the beat and leaves room for the melody, and a melody lands chord tones on strong " +
       "beats, reaching them through enclosures and chromatic passing notes."),
     part("groove", [],
+      "Eighth notes swing unless you ask for straight.",
       "Eighth notes swing unless the user says straight.", SWUNG),
     part("bass", [],
+      "The bass walks in quarter notes, chord tones on strong beats, stepping into each new chord by a half step.",
       "A walking bass plays quarter notes, chord tones on the strong beats and a half-step approach into each new " +
       "chord.", SWUNG),
   ]),
   lensOfParts("classical", "Classical", [
     harmony({ voiceLeading: COMMON_PRACTICE_IN_RANGE, offersSchemata: true }, ["voice_chords", "check_voice_leading", "find_schemata", "insert_schema"],
+      "Four-part writing by common-practice rules: dissonances prepared and resolved, phrases ending in cadences, and galant phrase patterns on offer.",
       "Write as common-practice harmony does, in four parts (soprano, alto, tenor, bass), each in its own range, " +
       "with no more than an octave between neighbouring upper voices. Avoid parallel fifths and octaves between any " +
       "two voices, and hidden ones into the outer voices when the top voice leaps. The leading tone rises to the " +
@@ -140,79 +146,104 @@ export const LENSES: readonly Lens[] = [
       "a predominant (ii or IV). Modulate to closely related keys through a pivot chord. The stock phrase patterns " +
       "of the galant style (a set bass line with its usual melody) are good building blocks."),
     part("melody", [],
+      "Melodies move mostly by step, answer a leap with a step back, and climb to one high point.",
       "A melody moves mostly by step, follows a leap with a step the other way, and climbs to one high point."),
   ]),
   lensOfParts("pop", "Pop", [
     harmony({ voiceLeading: LOOSE, offersSchemata: true }, [],
+      "Sections loop four chords, such as vi–IV–I–V.",
       "Harmony is often a loop of four chords repeated through a section, such as vi–IV–I–V."),
     part("melody", [],
+      "Short, repeated hooks that often carry the title, with the chorus higher and in longer notes than the verse.",
       "The chorus sits higher than the verse, with longer notes and more repetition. A hook is short, repeated and " +
       "easy to sing, and often carries the title. A verse melody keeps to a small range; the chorus " +
       "holds the peak; phrases leave space between them."),
     part("form", [],
+      "Verse, pre-chorus and chorus that contrast, with parts added so the last chorus is the biggest.",
       "A song is sections that contrast: a verse that tells, a pre-chorus that lifts, and a chorus that lands the " +
       "title and repeats it. The arrangement adds parts as the song goes on, so the last chorus is the biggest moment, " +
       "often after a stripped-back section."),
     part("sound", ["check_mix"],
+      "Mix advice keeps the vocal centred and clear, and keeps dynamics rather than chasing loudness.",
       "In the mix the vocal sits centred, forward and clear. Streaming services turn loud masters down to one " +
       "level, so don't trade dynamics for loudness."),
     part("words", ["check_lyric_stress"],
+      "Lyrics with stressed syllables on strong beats and rhymes at line ends.",
       "Words should sound spoken when sung: stressed syllables on strong beats, weak ones off them. " +
       "Rhyme at line ends, and give each section's lines a rhythm of their own."),
   ]),
   lensOfParts("rock", "Rock", [
     harmony({ voiceLeading: LOOSE_PARALLELS_FINE, offersSchemata: false }, [],
+      "Riffs and power chords, with bVII, bVI and bIII borrowed from the minor and moves from the blues.",
       "Riffs and power chords drive rock: root and fifth, often with the octave, so parallel fifths are the sound " +
       "itself, never a fault. Progressions borrow from the minor and mixolydian side of a major key (bVII, bVI, " +
       "bIII) and from the blues."),
     part("melody", [],
+      "Lines and leads from the minor pentatonic, with blue notes over major chords.",
       "Melodies and leads use the minor pentatonic and blue notes over major chords."),
     part("groove", ["transform_notes"],
+      "Drums keep a steady pulse, with the bass or vocal free to sit a touch ahead or behind.",
       "The drums keep a steady pulse; the bass or a vocal may sit a touch ahead of or behind it, by choice."),
     part("bass", [],
+      "The bass locks to the kick, mostly roots in 8ths, under a backbeat on 2 and 4.",
       "The bass locks to the kick drum, mostly roots in eighth notes, and the drums keep a backbeat on 2 and 4."),
     part("form", [],
+      "Riffs doubled at the octave or with the bass; quieter verses, then full choruses and solos.",
       "Guitars double a riff an octave apart, or play it with the bass in unison. Sections are marked by dynamics: " +
       "quieter verses, then full choruses and solos."),
     part("sound", ["check_mix"],
+      "Mix advice spreads the guitars wide and keeps kick, bass and vocal centred and clear.",
       "In the mix the guitars go wide, kick and bass stay centred with room for each, and the vocal stays forward."),
   ]),
   lensOfParts("country", "Country", [
     harmony({ voiceLeading: LOOSE, offersSchemata: false }, ["chart_in_numbers", "write_from_numbers"],
+      "Simple diatonic chords with a major II, talked about in Nashville numbers so a chart moves to any key.",
       "Harmony is diatonic and simple (I, IV, V, vi and ii), with the II made major, often II7, going to V for colour. " +
       "Think and talk in Nashville numbers, so a chart moves to any key the singer needs."),
     part("melody", [],
+      "Verses in a speaking range, choruses that climb.",
       "Verse melodies sit in the voice's speaking range and the chorus climbs."),
     part("groove", [],
+      "A train beat, two-beat, shuffle, waltz or ballad feel.",
       "The feel is a train beat, a two-beat, a shuffle, a waltz or a ballad."),
     part("bass", [],
+      "The bass alternates root and fifth and walks into chord changes.",
       "The bass plays root and fifth on alternate beats, walking up or down into chord changes."),
     part("form", [],
+      "Fiddle, steel or guitar fills answer the vocal between its lines.",
       "Fills from fiddle, steel or guitar answer the vocal between its lines, never over them."),
     part("words", ["check_lyric_stress"],
+      "A plain, specific story, the title as the chorus's hook, and stressed syllables on strong beats.",
       "A song tells a story in plain, specific words: the verses move it on, and the chorus sums it up around " +
       "the title, its hook. Each stressed syllable falls on a strong beat, so the words read as speech."),
   ]),
   lensOfParts("electronic", "Electronic", [
     harmony({ voiceLeading: LOOSE_PARALLELS_FINE, offersSchemata: false }, [],
+      "Loops of two to four chords, with change coming from parts, filters and automation more than new chords.",
       "Change comes from adding and taking away parts, filters and automation more than from new chords, and a " +
       "progression of two to four chords may loop for a whole section."),
     part("melody", [],
+      "Hooks as short repeated motifs or sounds.",
       "Hooks are short repeated motifs or sounds."),
     part("groove", [],
+      "The kick sets the grid, four on the floor for house and techno, with the bass placed around it.",
       "The kick sets the grid (four on the floor for house and techno), and the bass is placed around the kick so " +
       "they don't sound together in the low end."),
     part("form", ["copy_bars"],
+      "Sections of 8, 16 or 32 bars shaped into builds, drops and breakdowns, with risers and an emptied bar before a drop.",
       "Music is built from loops and sections of 8, 16 or 32 bars, and the arrangement shapes the energy: build, " +
       "drop, breakdown, build again. Tension rises into a drop with risers, snare rolls and opening filters, and " +
       "the bar before a drop often empties."),
     part("sound", ["check_mix"],
+      "Mix advice gives each part its own frequencies and keeps kick and bass apart.",
       "Give each part its own range of frequencies, and keep the kick and bass clear of each other."),
   ]),
   lensOfParts("hip-hop", "Hip-hop", [
     harmony({ voiceLeading: LOOSE_PARALLELS_FINE, offersSchemata: false }, [],
+      "Boom bap's looped sample, written as notes over a simple bass.",
       "Boom bap records loop a sample over the drums with a simple, round bass: write such a loop as notes.", { tempo: [BOOM_BAP_TEMPO] }),
     part("groove", ["write_pattern", "transform_notes"],
+      "Boom bap at about 85–95 bpm with swing and soft hits, or trap at about 140–160 bpm in half time with hat rolls.",
       "Two ways of working, boom bap and trap: tell them by tempo, or ask. Boom bap is slow, commonly 85–95 bpm: " +
       "the kick lands hard on the beat, the snare on 2 and 4, the hats keep time. Its nod comes from swing, modest " +
       "on kick and snare and stronger on the hats, from velocity (soft hits between the loud ones), and from hits " +
@@ -222,15 +253,18 @@ export const LENSES: readonly Lens[] = [
       "and change speed into 16th and 32nd rolls and triplets, often at a bar's end, sometimes several times within " +
       "one.", { tempo: [BOOM_BAP_TEMPO, TRAP_TEMPO] }),
     part("bass", ["change_track"],
+      "In trap, an 808 as kick and bass in one, with glides between overlapping notes.",
       "In trap, the 808 is kick and bass in one, a long low note on the root (the sub bass sound suits it), or a " +
       "deep boom with a bassline an octave above; the sub is often kept centred and dry. On a track that plays one " +
       "note at a time, two overlapping notes glide; a glide into a phrase's last note builds tension.", { tempo: [TRAP_TEMPO] }),
     part("form", [],
+      "In trap, few parts, and drums dropped at a section's start and brought back on beat 3.",
       "In trap, dropping the drums at a section's start and bringing them in on beat 3 makes an edit. Trap is " +
       "sparse: few parts, with a dark synth line or a dramatic brass part on top.", { tempo: [TRAP_TEMPO] }),
   ]),
   lensOfParts("rnb-gospel", "R&B & Gospel", [
     harmony({ voiceLeading: COMMON_PRACTICE_PARALLELS_FINE, offersSchemata: false }, ["voice_chords", "rewrite_chords"],
+      "Extended seventh chords, minor 11ths, a held top note, gospel turnarounds and brief passing chords.",
       "Harmony is seventh chords and their extensions: a major 7th takes its 9th and 13th, a minor 7th its 9th and " +
       "11th, and a dominant its 9th or an altered 5th or 9th. A minor 11th can stand in for any minor chord, and a " +
       "voicing may leave out the 3rd or 5th to make room. Holding one top note across chords, borrowed ones too, is " +
@@ -240,22 +274,27 @@ export const LENSES: readonly Lens[] = [
       "raised 4th leading to I over its 5th; a chain of dominant 7ths walking up by half steps into IV is common " +
       "too."),
     part("groove", ["transform_notes"],
+      "Drum-machine grooves at about 95–115 bpm with straight or swung 16ths, or slow ballads that build.",
       "Drum-machine grooves run about 95–115 bpm, their 16ths straight or swung up to about 70 %, the clap on 2 and " +
       "4 or, in half time, on beat 3; slower grooves take a busier, syncopated kick, and the snare may add soft " +
       "hits between the backbeats. Ballads are slow, a hair behind the beat, often felt in 6/8 or 3/4, and build " +
       "from sparse to full."),
     part("form", [],
+      "Calls and shorter answers, and vamps that lift up a key.",
       "A phrase is often a call and a shorter answer, between the lead and a group or an instrument, and a repeated " +
       "vamp may lift up a key, a minor third or a whole step, to build."),
     part("sound", [],
+      "Electric piano for the keys; organ in gospel.",
       "The keyboard is an electric piano; in gospel, the organ."),
   ]),
   lensOfParts("latin", "Latin", [
     harmony({ voiceLeading: LOOSE_PARALLELS_FINE, offersSchemata: false }, [],
+      "In salsa, a looped piano montuno that fits the clave.",
       "In salsa, the piano repeats a syncopated montuno of two to four bars that fits the clave, often in octaves " +
       "over the chord's root, third and fifth, on a loop such as I–IV–V–IV; the electric piano is the nearest sound " +
       "here."),
     part("groove", ["write_pattern"],
+      "Salsa's parts kept in step with one clave, or reggaeton's dembow at about 85–100 bpm.",
       "Two styles, salsa and reggaeton: tell them by the groove, or ask. Salsa rests on clave, a two-bar rhythm of " +
       "five strokes, a three-side and a two-side. Son clave 3–2 strikes 1, the and of 2 and 4, then 2 and 3; 2–3 " +
       "starts on its two-side; rumba clave moves the three-side's last stroke to the and of 4. The three-side's " +
@@ -265,22 +304,27 @@ export const LENSES: readonly Lens[] = [
       "sung or rapped. Vary the beat with one or two additions, such as a tom fill or a snare fill closing each " +
       "four bars, rather than many."),
     part("bass", [],
+      "In salsa, the bass anticipates, landing on the and of 2 and on 4.",
       "In salsa, the bass anticipates: it lands on the and of 2 and on 4, held across beat 3 and into the next bar, " +
       "mostly on roots and fifths."),
     part("form", [],
+      "Salsa arrangements gain brass and saxes.",
       "In salsa, brass and saxes fill out the band."),
     part("sound", ["change_track"],
+      "Claude says so when salsa's clave, cowbell or timbales parts can't be played on SAW's kit.",
       "In salsa, the clave is often only implied by the other parts; the drum kit here has no clave, cowbell or " +
       "timbales, so salsa's clave, cascara and bell parts can't be played as written: say so."),
   ]),
   lensOfParts("metal", "Metal", [
     harmony({ voiceLeading: LOOSE_PARALLELS_FINE, offersSchemata: false }, ["write_notes"],
+      "Riffs in natural minor or phrygian around a low pedal, with power chords linked by chromatic passing notes.",
       "Riffs carry metal, mostly in natural minor or phrygian, whose flat 2nd over the root is its tension; locrian's " +
       "flat 5th turns up now and then in riffs, but its own chord rarely holds a song. Power chords are root and " +
       "fifth, often with the octave and no third, so parallel fifths are the sound; chromatic passing notes link " +
       "them. A riff keeps returning to a low pedal note between higher notes or chords, tritones and minor 2nds " +
       "among them. Low tunings put the pedal a whole step to a fourth below a guitar's usual lowest note."),
     part("groove", ["write_notes", "transform_notes"],
+      "Chugs, gallops, double kick and blast beats, fast (thrash at 175 bpm or more) and tight to the grid.",
       "Write muted chugs as short notes on a low pedal, with longer accented chords between. A gallop is an 8th and " +
       "two 16ths, or the reverse. Thrash and speed metal drive straight 8ths, often at 175 bpm or more. Death metal " +
       "is chromatic and fast, broken by half-time slams. Black metal repeats each note of arpeggios and runs in " +
@@ -288,6 +332,7 @@ export const LENSES: readonly Lens[] = [
       "snare, at about 160–200 bpm. Double kick runs 16ths with bursts of 16th triplets, in flurries with gaps; " +
       "even or varied hits are a choice. Play tight to the grid.", { feel: "straight", tempo: [{ low: 160, high: null }] }),
     part("sound", ["change_track", "check_mix"],
+      "Claude says SAW has no ride, crash or guitar sound; mix advice doubles the rhythm parts and pans them hard apart.",
       "The kit here has no ride, crash or china and there is no guitar sound: say so; use hats, and the bass or the " +
       "lead an octave up. In the mix the rhythm parts are doubled and panned hard apart, the bass fills the low " +
       "mids they leave, and the kick has a bright click (higher for fast double kick) and no boost in its deepest " +
@@ -337,7 +382,7 @@ export function blendOf(picked: readonly PartPicked[]): Blended {
 
 export const blendNamed = (picked: readonly PartPicked[]): string => picked.map(partNamed).join(", ");
 
-const bpmWorded = (ranges: readonly BpmRange[]): string =>
+export const bpmWorded = (ranges: readonly BpmRange[]): string =>
   ranges.map(({ low, high }) => (high === null ? `${low} bpm or more` : `${low}–${high} bpm`)).join(" or ");
 
 const overlaps = (a: BpmRange, b: BpmRange): boolean => a.low <= (b.high ?? Infinity) && b.low <= (a.high ?? Infinity);

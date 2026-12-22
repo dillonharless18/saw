@@ -1,5 +1,6 @@
 import type { ProjectLens } from "../../bridge";
 import { harmonyOf, LENSES, lensOf, type PickedLens } from "../lenses";
+import { listed } from "../toldWords";
 
 export const RULE_IDS = [
   "parallel_fifths",
@@ -126,4 +127,16 @@ export function rulesFor(asked: RuleSetId | typeof LENS_DEFAULT, lensId: Project
   const setAside = lensRules.setsAside.filter((rule) => ruleSet.scopes[rule] !== undefined);
   const scopes = Object.fromEntries(Object.entries({ ...lensRules.alsoChecks, ...ruleSet.scopes }).filter(([rule]) => !setAside.some((aside) => aside === rule)));
   return { ruleSet, lensName: lens?.name ?? null, fromTheLens: asked === LENS_DEFAULT, setAside, rules: { scopes, recoverLeapsFrom: ruleSet.recoverLeapsFrom } };
+}
+
+export function lensRulesWorded({ ruleSet, setsAside, alsoChecks }: LensRules): string {
+  const { name, scopes } = RULE_SETS[ruleSet];
+  const aside = setsAside.filter((rule) => scopes[rule] !== undefined).map((rule) => RULE_NAMES[rule]);
+  const also = (Object.keys(alsoChecks) as RuleId[]).map((rule) => RULE_NAMES[rule]);
+  return [
+    `Voice leading is checked by ${name} rules`,
+    ...(aside.length > 0 ? [`, with ${listed(aside)} no longer flagged`] : []),
+    ...(also.length > 0 ? [`, and ${listed(also)} flagged too`] : []),
+    ".",
+  ].join("");
 }

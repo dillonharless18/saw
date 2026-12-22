@@ -3,14 +3,15 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
-import type { ProjectView } from "../bridge";
+import type { NoteView, ProjectView } from "../bridge";
 import { BLEND_LIMIT, LENS_SET_ASIDE, LENSES, lensBlock, lensOf, lensTokens, partPicked } from "../model/lenses";
 import type { ModelRequest, ToolCall } from "../model/provider";
+import { LENS_CHANGES_SYSTEM } from "../model/lensChanges";
 import { setLensTool } from "../model/lensTools";
 import { askClaude } from "../testing/askClaude";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
-import { project, useFixedRollSize } from "../testing/rollFixture";
+import { low, project, useFixedRollSize } from "../testing/rollFixture";
 import { asks, callOn, createScriptedProvider, says, spends, type Script } from "../testing/scriptedProvider";
 
 beforeEach(useFixedRollSize);
@@ -236,7 +237,9 @@ describe("a project's lens", () => {
 
       await user.click(chat().getByRole("button", { name: "Lens" }));
       await user.click(screen.getByText("3 parts", { selector: "summary" }));
-      expect(screen.getByRole("list", { name: "The Metal lens's parts" }).textContent).toContain(`Groove & drums: ${metal.parts[1].text}`);
+      const parts = screen.getByRole("list", { name: "The Metal lens's parts" });
+      expect(parts.textContent).toContain(`Groove & drums: ${metal.parts[1].plain}`);
+      expect(within(parts).getByLabelText("Groove & drums, as Claude reads it").textContent).toBe(metal.parts[1].text);
       await user.click(screen.getByRole("button", { name: "Start a blend from Metal" }));
 
       const grid = within(screen.getByRole("region", { name: "Blend" }));
@@ -284,5 +287,101 @@ describe("a project's lens", () => {
     expect(spec.strict).toBe(false);
     expect((spec.inputSchema as { required: string[] }).required).toEqual(["lens", "parts"]);
     expect(Math.ceil(JSON.stringify(spec).length / 4)).toBeLessThanOrEqual(MEASURED_TOKENS);
+  });
+});
+
+describe("what a lens will change", () => {
+  const BEAT = project.ticksPerBeat;
+  const swungEighths: NoteView[] = Array.from({ length: 8 }, (_, at) => [
+    { ...low, noteId: 100 + 2 * at, pitch: 60, startTick: at * BEAT, durationTicks: (BEAT * 2) / 3 },
+    { ...low, noteId: 101 + 2 * at, pitch: 62, startTick: at * BEAT + (BEAT * 2) / 3, durationTicks: BEAT / 3 },
+  ]).flat();
+  const slowSwung: ProjectView = { ...project, tempoBpm: 72, notes: swungEighths };
+  const metal = lensOf("metal")!;
+
+  async function openLenses(start: ProjectView) {
+    const opened = await renderApp(start, []);
+    await opened.user.click(chat().getByRole("button", { name: "Lens" }));
+    return { ...opened, lenses: within(screen.getByRole("region", { name: "Lenses" })) };
+  }
+
+  it("says first that picking a lens changes no notes, and gives each of a lens's parts its plain line", async () => {
+    const { lenses } = await openLenses(project);
+
+    expect(lenses.getByText(/Picking a lens changes no notes/)).toBeTruthy();
+    const parts = lenses.getByRole("list", { name: "The Metal lens's parts" });
+    for (const part of metal.parts) expect(parts.textContent).toContain(part.plain);
+    expect(parts.textContent).toContain("Voice leading is checked by loose rules, with parallel fifths and parallel octaves no longer flagged.");
+  });
+
+  it("previews Metal on a slow, swung song before it is picked: the tempo and the feel are outside its groove", async () => {
+    const { bridge, lenses, user } = await openLenses(slowSwung);
+
+    const preview = within(lenses.getByRole("group", { name: "What Metal will change in this song" }));
+    await user.click(preview.getByRole("button", { name: "What it will change in this song" }));
+
+    expect(preview.getByText(/^Your song is at 72 bpm; this groove runs at 160 bpm or more: Claude will suggest a tempo/)).toBeTruthy();
+    expect(preview.getByText(/^Your song's 8ths are swung; this groove is straight/)).toBeTruthy();
+    expect(preview.getByText("Galant schemata: not offered.")).toBeTruthy();
+    expect(bridge.lensCalls).toEqual([]);
+  });
+
+  it("previews a blend from the grid", async () => {
+    const { lenses, user } = await openLenses(slowSwung);
+
+    await user.click(lenses.getByRole("button", { name: "Blend…" }));
+    const grid = within(lenses.getByRole("region", { name: "Blend" }));
+    await user.selectOptions(grid.getByRole("combobox", { name: "Groove & drums" }), "Metal");
+    expect(grid.getByLabelText("What Groove & drums, from Metal, will change").textContent).toBe(metal.parts.find((part) => part.kind === "groove")!.plain);
+    await user.click(grid.getByRole("button", { name: "What it will change in this song" }));
+
+    expect(grid.getByText(/^Your song is at 72 bpm; this groove runs at 160 bpm or more/)).toBeTruthy();
+  });
+
+  it("is only a preview: picking a lens after it changes no notes", async () => {
+    const { bridge, lenses, user } = await openLenses(slowSwung);
+
+    await user.click(within(lenses.getByRole("group", { name: "What Metal will change in this song" })).getByRole("button", { name: "What it will change in this song" }));
+    await user.click(lenses.getByRole("radio", { name: "Metal" }));
+    await chat().findByRole("button", { name: "Lens: Metal" });
+
+    expect(bridge.lensCalls).toEqual(["metal"]);
+    expect(bridge.commands).toEqual([]);
+    expect(bridge.batches).toEqual([]);
+  });
+});
+
+describe("asking Claude what a lens would change", () => {
+  const metal = lensOf("metal")!;
+  const slow: ProjectView = { ...project, tempoBpm: 72 };
+
+  it("is a button: opening the panel or a preview asks Claude nothing", async () => {
+    const { provider, user } = await renderApp(slow, []);
+
+    await user.click(chat().getByRole("button", { name: "Lens" }));
+    await user.click(within(screen.getByRole("group", { name: "What Metal will change in this song" })).getByRole("button", { name: "What it will change in this song" }));
+
+    expect(provider.requests).toEqual([]);
+  });
+
+  it("sends one request per press, with the song, the lens and SAW's preview and no tools, and shows the answer in the chat as a list, changing nothing", async () => {
+    const { bridge, provider, user } = await renderApp(slow, [says("Here is what I'd do:\n- Raise the tempo toward 170 bpm.\n- Double the Synth riff an octave down.")]);
+
+    await user.click(chat().getByRole("button", { name: "Lens" }));
+    await user.click(within(screen.getByRole("group", { name: "What Metal will change in this song" })).getByRole("button", { name: "Ask Claude what it would change" }));
+
+    expect(await chat().findByText("Raise the tempo toward 170 bpm.")).toBeTruthy();
+    expect(chat().getByText("Double the Synth riff an octave down.")).toBeTruthy();
+    expect(chat().getByText(/What Metal would change, as Claude reads your song \(nothing has changed\)/)).toBeTruthy();
+    expect(provider.requests).toHaveLength(1);
+    const [request] = provider.requests;
+    expect(request.system).toBe(LENS_CHANGES_SYSTEM);
+    expect(request.tools).toEqual([]);
+    expect(userText(request)).toMatch(/^<project_context>\n/);
+    expect(userText(request)).toContain(lensBlock(metal));
+    expect(userText(request)).toContain("- Your song is at 72 bpm; this groove runs at 160 bpm or more");
+    expect(bridge.lensCalls).toEqual([]);
+    expect(bridge.commands).toEqual([]);
+    expect(bridge.batches).toEqual([]);
   });
 });

@@ -3,10 +3,14 @@ import { useEffect, useRef } from "react";
 import type { LensBlend } from "../bridge";
 import { costWorded, gridSaid, lensesHaving, withPick, type BlendPicks, type GridSaid } from "../model/blendGrid";
 import { PART_KINDS, type PartKind } from "../model/lenses";
+import type { ProjectNow } from "../model/tools";
+import { plainLineOf, SongPreview, type AskClaudeAboutLens } from "./LensWillChange";
 import { SaveAs } from "./SavedLenses";
 
 export interface BlendGridProps {
   picks: BlendPicks;
+  projectNow: ProjectNow;
+  onAskClaude: AskClaudeAboutLens;
   onPicks(picks: BlendPicks): void;
   onUse(blend: LensBlend): void;
   onSave(lens: LensBlend): Promise<boolean>;
@@ -33,9 +37,14 @@ function KindRow({ kind, name, picks, onPicks }: { kind: PartKind; name: string;
         </select>
       </label>
       {lens && part && (
-        <p className="lens-card" aria-label={`${name}, from ${lens.name}`}>
-          {part.text}
-        </p>
+        <>
+          <p className="lens-cost" aria-label={`What ${name}, from ${lens.name}, will change`}>
+            {plainLineOf(part)}
+          </p>
+          <p className="lens-card" aria-label={`${name}, from ${lens.name}`}>
+            {part.text}
+          </p>
+        </>
       )}
     </li>
   );
@@ -55,7 +64,7 @@ function ClashNotes({ said }: { said: GridSaid }) {
   );
 }
 
-export function BlendGrid({ picks, onPicks, onUse, onSave }: BlendGridProps) {
+export function BlendGrid({ picks, projectNow, onAskClaude, onPicks, onUse, onSave }: BlendGridProps) {
   const said = gridSaid(picks);
   const shown = useRef<HTMLElement>(null);
   useEffect(() => shown.current?.scrollIntoView?.({ block: "nearest" }), []);
@@ -71,6 +80,7 @@ export function BlendGrid({ picks, onPicks, onUse, onSave }: BlendGridProps) {
       <p className="lens-cost" aria-label="What the blend costs">
         {costWorded(said)}
       </p>
+      {said.blend && <SongPreview key={said.blend.parts.join(" ")} name="the blend" lens={said.blend} projectNow={projectNow} onAskClaude={onAskClaude} />}
       <button type="button" disabled={said.blend === null} onClick={() => said.blend && onUse(said.blend)}>
         Use in this project
       </button>

@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 import type { Bridge, LensBlend, ProjectLens, SavedLensesRead } from "../bridge";
 import { messageOf } from "../errors";
 import { lensOf, type Lens } from "../model/lenses";
 import { droppedParts, droppedWorded, isInUse, renamed, savedCopy, unreadable, withoutSaved, withSaved } from "../model/savedLenses";
 import type { Checked } from "../model/toolRequests";
+import { PartLines } from "./LensWillChange";
 
 export type SavedLensesBridge = Pick<Bridge, "savedLenses" | "keepSavedLenses" | "startNewSavedLenses">;
 
@@ -153,9 +154,10 @@ export interface SavedLensChoiceProps {
   saved: SavedLenses;
   onPick(lens: ProjectLens): void;
   tokensWorded(lens: Lens): string;
+  children: ReactNode;
 }
 
-export function SavedLensChoice({ lens, picked, saved, onPick, tokensWorded }: SavedLensChoiceProps) {
+export function SavedLensChoice({ lens, picked, saved, onPick, tokensWorded, children }: SavedLensChoiceProps) {
   const copy = savedCopy(lens);
   const read = copy === null ? null : lensOf(copy);
   const dropped = droppedParts(lens);
@@ -173,6 +175,8 @@ export function SavedLensChoice({ lens, picked, saved, onPick, tokensWorded }: S
           <p className="lens-card" aria-label={`What your ${lens.name} lens tells Claude`}>
             {read.card}
           </p>
+          <PartLines lens={read} />
+          {children}
         </>
       )}
       <SavedLensActions lens={lens} saved={saved} />

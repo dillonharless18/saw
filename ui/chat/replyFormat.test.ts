@@ -202,3 +202,27 @@ describe("reading a reply while it arrives", () => {
     expect(formatted("Two things.\n\n- First\n- **Sec", true).slice(0, 1)).toEqual(above);
   });
 });
+
+describe("reading a long saved reply", () => {
+  const longReplies: [string, string][] = [
+    ["openers with no closers", "*a ".repeat(50_000)],
+    ["underscores with no closers", "_a ".repeat(50_000)],
+    ["bold openers with no closers", "**a ".repeat(40_000)],
+    ["brackets with no link", "[".repeat(150_000)],
+    ["links with no address end", "[a](".repeat(40_000)],
+    ["a heading line ending in spaces", `# x${" ".repeat(100_000)}y`],
+    ["a list item line of spaces", `- ${" ".repeat(100_000)}`],
+  ];
+
+  it.each(longReplies)("formats %s in time that grows with its length", (_, reply) => {
+    const started = performance.now();
+    formatted(reply);
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+
+  it("formats a reply still arriving with many unfinished bold marks", () => {
+    const started = performance.now();
+    expect(() => formatted("**a ".repeat(20_000), true)).not.toThrow();
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+});

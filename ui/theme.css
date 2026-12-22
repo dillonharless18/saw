@@ -3234,8 +3234,12 @@ button.sound-window-default {
   margin: 0 0 4px;
 }
 
-.reply-words > * + * {
+.chat-entry .reply-words > * + * {
   margin-top: 6px;
+}
+
+.chat-entry .reply-words > .reply-heading:not(:first-child) {
+  margin-top: 10px;
 }
 
 .reply-words ul,

@@ -172,3 +172,10 @@ fn an_example_is_read_for_up_to_the_samples_of_ten_minutes_of_stereo_at_48_khz()
     assert_eq!(most_example_frames(96_000, 2), 300 * 96_000);
     assert_eq!(most_example_frames(768_000, 8), 600 * 48_000 / 4);
 }
+
+#[test]
+fn the_alac_packet_check_mirrors_the_locked_alac_decoder() {
+    let lock = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.lock")).unwrap();
+
+    assert!(lock.contains("name = \"symphonia-codec-alac\"\nversion = \"0.5.5\"\n"), "read alac.rs against the new decoder, then update this version");
+}

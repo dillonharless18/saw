@@ -31,12 +31,16 @@ Three ways to keep that out of SAW's process were weighed:
   bits, or meets what the decoder refuses, lets the packet through: the
   decoder then stops at the same place.
 - **The walk mirrors one decoder version.** Upgrading `symphonia` means
-  reading the new `symphonia-codec-alac` against `alac.rs` again.
+  reading the new `symphonia-codec-alac` against `alac.rs` again; a test
+  fails when `Cargo.lock` moves that crate off 0.5.5.
 
 ## Consequences
 
 - No example file reaches the ALAC decoder's unchecked indexing; a file
   with such packets is measured from its other packets.
 - The other decoders (mp3, aac) run unchecked, as before.
+- The check covers release builds, whose arithmetic wraps. A dev build
+  checks overflow, so the decoder (and the walk) can still panic there on
+  arithmetic; a dev build unwinds rather than aborts.
 - A helper process stays the way to contain every decoder at once, if
   one of them is found to panic too.

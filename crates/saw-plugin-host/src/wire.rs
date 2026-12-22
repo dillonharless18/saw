@@ -1,6 +1,6 @@
 use std::fmt::Write;
 
-use crate::host::{Edited, Reply, Request};
+use crate::host::{Edited, Reply, Request, Unasked};
 use crate::keys::Pressed;
 use crate::plugin::{NoteAt, NoteEvent, Parameter, Refused};
 use crate::settings::Setting;
@@ -250,29 +250,21 @@ fn pressed_of(text: &str) -> Option<Pressed> {
     (!code.is_empty() && !key.is_empty()).then(|| Pressed { key: key.to_string(), code: code.to_string(), meta, shift, alt, ctrl, repeat, typing })
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Notice {
-    Edited(Edited),
-    Pressed(Pressed),
-    Relisted,
-    ContentsNotHeld,
-}
-
-pub fn notice_line(notice: &Notice) -> String {
-    match notice {
-        Notice::Edited(edited) => format!("{EDITED} {}", edited_text(edited)),
-        Notice::Pressed(pressed) => format!("{PRESSED} {}", pressed_text(pressed)),
-        Notice::Relisted => RELISTED.to_string(),
-        Notice::ContentsNotHeld => CONTENTS_NOT_HELD.to_string(),
+pub fn unasked_line(unasked: &Unasked) -> String {
+    match unasked {
+        Unasked::Edited(edited) => format!("{EDITED} {}", edited_text(edited)),
+        Unasked::Pressed(pressed) => format!("{PRESSED} {}", pressed_text(pressed)),
+        Unasked::Relisted => RELISTED.to_string(),
+        Unasked::ContentsNotHeld => CONTENTS_NOT_HELD.to_string(),
     }
 }
 
-pub fn notice_from_line(line: &str) -> Option<Notice> {
+pub fn unasked_from_line(line: &str) -> Option<Unasked> {
     match word_and_rest(line) {
-        (EDITED, rest) => edited_of(rest).map(Notice::Edited),
-        (PRESSED, rest) => pressed_of(rest).map(Notice::Pressed),
-        _ if line == RELISTED => Some(Notice::Relisted),
-        _ if line == CONTENTS_NOT_HELD => Some(Notice::ContentsNotHeld),
+        (EDITED, rest) => edited_of(rest).map(Unasked::Edited),
+        (PRESSED, rest) => pressed_of(rest).map(Unasked::Pressed),
+        _ if line == RELISTED => Some(Unasked::Relisted),
+        _ if line == CONTENTS_NOT_HELD => Some(Unasked::ContentsNotHeld),
         _ => None,
     }
 }

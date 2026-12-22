@@ -32,8 +32,8 @@ pub use real_time::{TimeConstraint, this_thread_is_kept_to_time, this_thread_kep
 pub use found::{Found, PluginKind};
 pub use holding::{HOLDING_CHECKED_AFTER, Holding, HoldingAct};
 pub use keys::{KeyDown, Pressed, SPACE_KEY_CODE, sent_to_saw};
-pub use host::{Edited, Format, Host, Load, Pump, Renderer, Reply, Request, no_pump};
+pub use host::{Edited, Format, Host, Load, Pump, Renderer, Reply, Request, Unasked, no_pump};
 pub use settings::Setting;
 pub use steps::{Edit, QUIET_CLOSES_A_STEP, Steps};
 pub use plugin::{ON_OR_OFF, WINDOWS_OUT_OF_SIGHT, Alongside, BlockTooLong, Frame, NoteAt, NoteEvent, Parameter, Plugin, Preset, Probed, Refused, Setup, no_parameters, no_program_change, no_sounds_of_its_own, preset_numbered};
-pub use wire::{Notice, note_from_words, note_words, notice_from_line, notice_line, reply_from_line, reply_line, request_from_line, request_line};
+pub use wire::{note_from_words, note_words, unasked_from_line, unasked_line, reply_from_line, reply_line, request_from_line, request_line};

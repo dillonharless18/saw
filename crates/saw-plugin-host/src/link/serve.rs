@@ -9,10 +9,10 @@ use std::time::{Duration, Instant};
 use super::answerer::{Answerer, Question};
 use super::region::{MOST_FRAMES, Region};
 use crate::app::launched_as_an_app;
-use crate::host::{Format, Host, Renderer, Reply};
+use crate::host::{Format, Host, Renderer, Reply, Unasked};
 use crate::plugin::{Frame, Refused, Setup};
 use crate::real_time::{this_thread_kept_to, time_constraint_of};
-use crate::wire::{Notice, notice_line, reply_line, request_from_line};
+use crate::wire::{reply_line, request_from_line, unasked_line};
 
 pub(super) const READY: &str = "ready";
 const PUMPED_EVERY: Duration = Duration::from_millis(10);
@@ -70,8 +70,8 @@ fn lines_read_aside() -> Receiver<io::Result<String>> {
     lines
 }
 
-fn write_notices(notices: impl IntoIterator<Item = Notice>, out: &mut impl Write) -> io::Result<()> {
-    notices.into_iter().try_for_each(|notice| writeln!(out, "{}", notice_line(&notice)))
+fn write_unasked(unasked: impl IntoIterator<Item = Unasked>, out: &mut impl Write) -> io::Result<()> {
+    unasked.into_iter().try_for_each(|said| writeln!(out, "{}", unasked_line(&said)))
 }
 
 fn invalid_input(refused: Refused) -> io::Error {
@@ -107,15 +107,15 @@ fn said_ready(out: &mut impl Write) -> io::Result<()> {
 fn replied(host: &mut Host, line: &str, out: &mut impl Write) -> io::Result<()> {
     launched_as_an_app().map_err(not_launched)?;
     let reply = answer_line(host, line);
-    write_notices(host.take_notices(), out)?;
+    write_unasked(host.take_unasked(), out)?;
     writeln!(out, "{}", reply_line(&reply))
 }
 
 fn pumped(formats: &[Format], host: &mut Host, out: &mut impl Write) -> io::Result<()> {
-    let presses: Vec<Notice> = formats.iter().flat_map(|format| (format.pump)()).map(Notice::Pressed).collect();
-    write_notices(presses, out)?;
+    let presses: Vec<Unasked> = formats.iter().flat_map(|format| (format.pump)()).map(Unasked::Pressed).collect();
+    write_unasked(presses, out)?;
     host.tick(Instant::now());
-    write_notices(host.take_notices(), out)?;
+    write_unasked(host.take_unasked(), out)?;
     out.flush()
 }
 

@@ -10,9 +10,9 @@ use std::thread;
 use super::asker::Asker;
 use super::region::Region;
 use super::serve::READY;
-use crate::host::{Edited, Reply, Request};
+use crate::host::{Edited, Reply, Request, Unasked};
 use crate::keys::Pressed;
-use crate::wire::{Notice, notice_from_line, reply_from_line, request_line};
+use crate::wire::{reply_from_line, request_line, unasked_from_line};
 
 static STARTED: AtomicU32 = AtomicU32::new(0);
 
@@ -33,11 +33,11 @@ pub struct Helper {
 
 enum Heard {
     Reply(String),
-    Notice(Notice),
+    Unasked(Unasked),
 }
 
 fn heard(line: String) -> Heard {
-    notice_from_line(&line).map_or(Heard::Reply(line), Heard::Notice)
+    unasked_from_line(&line).map_or(Heard::Reply(line), Heard::Unasked)
 }
 
 struct Sorted {
@@ -60,10 +60,10 @@ fn sorted(from_it: ChildStdout, to: &Sorted) {
     for line in BufReader::new(from_it).lines() {
         let Ok(line) = line else { return };
         let sent = match heard(line) {
-            Heard::Notice(Notice::Edited(edited)) => to.edits.send(edited).is_ok(),
-            Heard::Notice(Notice::Pressed(pressed)) => to.keys.send(pressed).is_ok(),
-            Heard::Notice(Notice::Relisted) => to.relisted.send(()).is_ok(),
-            Heard::Notice(Notice::ContentsNotHeld) => to.not_held.send(()).is_ok(),
+            Heard::Unasked(Unasked::Edited(edited)) => to.edits.send(edited).is_ok(),
+            Heard::Unasked(Unasked::Pressed(pressed)) => to.keys.send(pressed).is_ok(),
+            Heard::Unasked(Unasked::Relisted) => to.relisted.send(()).is_ok(),
+            Heard::Unasked(Unasked::ContentsNotHeld) => to.not_held.send(()).is_ok(),
             Heard::Reply(line) => to.replies.send(line).is_ok(),
         };
         if !sent {

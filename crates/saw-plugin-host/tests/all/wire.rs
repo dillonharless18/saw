@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use saw_plugin_host::{Edited, Parameter, NoteAt, NoteEvent, Notice, Pressed, Reply, Request, note_from_words, note_words, notice_from_line, notice_line, reply_from_line, reply_line, request_from_line, request_line};
+use saw_plugin_host::{Edited, Parameter, NoteAt, NoteEvent, Unasked, Pressed, Reply, Request, note_from_words, note_words, unasked_from_line, unasked_line, reply_from_line, reply_line, request_from_line, request_line};
 
 #[test]
 fn a_note_packed_into_words_unpacks_to_itself() {
@@ -101,15 +101,15 @@ fn a_line_that_is_no_reply_is_refused_in_words() {
 }
 
 #[test]
-fn a_reply_is_no_notice() {
-    assert_eq!(notice_from_line(&reply_line(&Reply::State { state: vec![1] })), None);
-    assert_eq!(notice_from_line(&reply_line(&Reply::Settled)), None);
+fn a_reply_is_no_unasked_line() {
+    assert_eq!(unasked_from_line(&reply_line(&Reply::State { state: vec![1] })), None);
+    assert_eq!(unasked_from_line(&reply_line(&Reply::Settled)), None);
 }
 
 #[test]
-fn an_edit_with_a_bad_field_is_no_notice() {
-    assert_eq!(notice_from_line("edited 0 0 zz"), None);
-    assert_eq!(notice_from_line("edited ab"), None);
+fn an_edit_with_a_bad_field_is_no_unasked_line() {
+    assert_eq!(unasked_from_line("edited 0 0 zz"), None);
+    assert_eq!(unasked_from_line("edited ab"), None);
 }
 
 #[test]
@@ -118,56 +118,56 @@ fn a_window_title_over_two_lines_is_sent_as_one() {
     assert_eq!(request_from_line(&line), Ok(Request::OpenWindow { title: "Lead synth".to_string() }));
 }
 
-fn every_notice() -> Vec<Notice> {
+fn every_unasked() -> Vec<Unasked> {
     let space = Pressed { key: " ".to_string(), code: "Space".to_string(), meta: false, shift: false, alt: false, ctrl: false, repeat: true, typing: false };
     let save_as = Pressed { key: "s".to_string(), code: "Unidentified".to_string(), meta: true, shift: true, alt: true, ctrl: true, repeat: false, typing: true };
     vec![
-        Notice::Edited(Edited { state: vec![0x00, 0x3f, 0xff], latency_frames: 96, tail_frames: 4800 }),
-        Notice::Edited(Edited { state: Vec::new(), latency_frames: 96, tail_frames: 4800 }),
-        Notice::Pressed(space),
-        Notice::Pressed(save_as),
-        Notice::Relisted,
-        Notice::ContentsNotHeld,
+        Unasked::Edited(Edited { state: vec![0x00, 0x3f, 0xff], latency_frames: 96, tail_frames: 4800 }),
+        Unasked::Edited(Edited { state: Vec::new(), latency_frames: 96, tail_frames: 4800 }),
+        Unasked::Pressed(space),
+        Unasked::Pressed(save_as),
+        Unasked::Relisted,
+        Unasked::ContentsNotHeld,
     ]
 }
 
-fn kind_of(notice: &Notice) -> &'static str {
-    match notice {
-        Notice::Edited(_) => "edited",
-        Notice::Pressed(_) => "pressed",
-        Notice::Relisted => "relisted",
-        Notice::ContentsNotHeld => "contents not held",
+fn kind_of(unasked: &Unasked) -> &'static str {
+    match unasked {
+        Unasked::Edited(_) => "edited",
+        Unasked::Pressed(_) => "pressed",
+        Unasked::Relisted => "relisted",
+        Unasked::ContentsNotHeld => "contents not held",
     }
 }
 
 #[test]
-fn the_notices_tried_have_every_kind() {
-    let kinds: BTreeSet<&str> = every_notice().iter().map(kind_of).collect();
+fn the_unasked_lines_tried_have_every_kind() {
+    let kinds: BTreeSet<&str> = every_unasked().iter().map(kind_of).collect();
     assert_eq!(kinds, BTreeSet::from(["edited", "pressed", "relisted", "contents not held"]));
 }
 
 #[test]
-fn every_notice_written_as_a_line_reads_back_the_same_and_is_no_reply() {
-    for notice in every_notice() {
-        let line = notice_line(&notice);
-        assert_eq!(notice_from_line(&line), Some(notice), "{line:?}");
+fn every_unasked_line_reads_back_the_same_and_is_no_reply() {
+    for unasked in every_unasked() {
+        let line = unasked_line(&unasked);
+        assert_eq!(unasked_from_line(&line), Some(unasked), "{line:?}");
         assert!(reply_from_line(&line).is_err(), "{line:?}");
     }
 }
 
 #[test]
-fn a_notice_with_more_after_its_word_is_no_notice() {
-    for notice in [Notice::Relisted, Notice::ContentsNotHeld] {
-        let line = format!("{} ", notice_line(&notice));
-        assert_eq!(notice_from_line(&line), None, "{line:?}");
+fn a_bare_word_with_more_after_it_is_no_unasked_line() {
+    for unasked in [Unasked::Relisted, Unasked::ContentsNotHeld] {
+        let line = format!("{} ", unasked_line(&unasked));
+        assert_eq!(unasked_from_line(&line), None, "{line:?}");
     }
 }
 
 #[test]
-fn a_broken_press_is_no_notice() {
-    assert_eq!(notice_from_line("pressed 10000 Space  "), None);
-    assert_eq!(notice_from_line("pressed 1000002 Space s"), None);
-    assert_eq!(notice_from_line("pressed 100000 Space"), None);
+fn a_broken_press_is_no_unasked_line() {
+    assert_eq!(unasked_from_line("pressed 10000 Space  "), None);
+    assert_eq!(unasked_from_line("pressed 1000002 Space s"), None);
+    assert_eq!(unasked_from_line("pressed 100000 Space"), None);
 }
 
 #[test]

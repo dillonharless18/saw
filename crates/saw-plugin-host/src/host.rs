@@ -7,7 +7,6 @@ use crate::keys::Pressed;
 use crate::plugin::{Alongside, BlockTooLong, Frame, NoteAt, Parameter, Plugin, Refused, Setup};
 use crate::settings::{Setting, checked, settable_only};
 use crate::steps::{Edit, Steps};
-use crate::wire::Notice;
 
 const FORMAT_SEPARATOR: char = ':';
 
@@ -74,6 +73,14 @@ pub struct Edited {
     pub state: Vec<u8>,
     pub latency_frames: u32,
     pub tail_frames: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unasked {
+    Edited(Edited),
+    Pressed(Pressed),
+    Relisted,
+    ContentsNotHeld,
 }
 
 type Held = Arc<Mutex<Option<Box<dyn Plugin>>>>;
@@ -266,10 +273,10 @@ impl Host {
         std::mem::take(&mut self.contents_not_held)
     }
 
-    pub fn take_notices(&mut self) -> Vec<Notice> {
-        let edited = self.take_edited().into_iter().map(Notice::Edited);
-        let relisted = self.take_relisted().then_some(Notice::Relisted);
-        let not_held = self.take_contents_not_held().then_some(Notice::ContentsNotHeld);
+    pub fn take_unasked(&mut self) -> Vec<Unasked> {
+        let edited = self.take_edited().into_iter().map(Unasked::Edited);
+        let relisted = self.take_relisted().then_some(Unasked::Relisted);
+        let not_held = self.take_contents_not_held().then_some(Unasked::ContentsNotHeld);
         edited.chain(relisted).chain(not_held).collect()
     }
 

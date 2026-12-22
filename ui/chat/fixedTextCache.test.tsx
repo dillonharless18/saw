@@ -50,6 +50,7 @@ const upToTheFixedTextsBreakpoint = (request: ModelRequest) => {
   const built = builtFor(request);
   const blocks = built.system as SystemBlock[];
   const breakpoint = blocks.findIndex((block) => block.cache_control !== undefined);
+  expect(breakpoint, "the system prompt carries a breakpoint").toBeGreaterThanOrEqual(0);
   return JSON.stringify({ tools: built.tools, system: blocks.slice(0, breakpoint + 1) });
 };
 
@@ -67,7 +68,7 @@ describe("the fixed text's own cache breakpoint", () => {
     expect(builtFor(secondRequest).messages).not.toEqual(builtFor(firstRequest).messages);
   });
 
-  it("sends the system prompt's words, joined up, exactly as before", async () => {
+  it("sends the system prompt's words, joined up, as systemFor writes them", async () => {
     const { provider } = await requestsOfAChat({ project, kept: [SWUNG], question: "write me some drums" });
     const sent = systemBlocksOf(provider.requests[0]);
 

@@ -149,12 +149,15 @@ describe("where the Claude adapter puts the 1-hour cache breakpoints", () => {
   it("keeps the conversation's own breakpoint at the top level, for two breakpoints in all", () => {
     const params = paramsOf(withPreferences, CLAUDE_PROFILE);
 
+    const systemBreakpoints = (params.system as { cache_control?: unknown }[]).filter((block) => block.cache_control !== undefined);
+
     expect(params.cache_control).toEqual(ONE_HOUR_CACHE);
-    expect(JSON.stringify(params).match(/"cache_control"/g)).toHaveLength(2);
+    expect(systemBreakpoints).toHaveLength(1);
+    expect(JSON.stringify(params.tools)).not.toContain("cache_control");
   });
 
-  it("leaves the system prompt one string with no breakpoint when the fixed text is empty", () => {
-    expect(paramsOf({ ...withPreferences, fixedSystemLength: 0 }, CLAUDE_PROFILE).system).toBe(withPreferences.system);
+  it.each([0, -3])("leaves the system prompt one string with no breakpoint when the fixed text's length is %i", (fixedSystemLength) => {
+    expect(paramsOf({ ...withPreferences, fixedSystemLength }, CLAUDE_PROFILE).system).toBe(withPreferences.system);
   });
 
   it("sends no cache_control anywhere, and the system prompt as one string, with the cache off", async () => {

@@ -93,10 +93,12 @@ export type Remembering = { now: "off" } | { now: "on"; kept: readonly Preferenc
 
 export const NOT_REMEMBERING: Remembering = { now: "off" };
 
-export function systemFor(remembering: Remembering): string {
-  if (remembering.now === "on") return `${SYSTEM_PROMPT}\n\n${PREFERENCES_GUIDANCE}\n\n${preferencesBlock(preferencesSent(remembering.kept))}`;
-  return remembering.now === "unreadable" ? `${SYSTEM_PROMPT}\n\n${PREFERENCES_UNREADABLE}` : SYSTEM_PROMPT;
+function varyingSystemFor(remembering: Remembering): string {
+  if (remembering.now === "on") return `\n\n${PREFERENCES_GUIDANCE}\n\n${preferencesBlock(preferencesSent(remembering.kept))}`;
+  return remembering.now === "unreadable" ? `\n\n${PREFERENCES_UNREADABLE}` : "";
 }
+
+export const systemFor = (remembering: Remembering): string => SYSTEM_PROMPT + varyingSystemFor(remembering);
 
 export const systemSetupFor = (remembering: Remembering) => ({
   system: systemFor(remembering),

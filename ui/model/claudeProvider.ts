@@ -173,7 +173,7 @@ export const toolParam = (tool: ToolSpec, profile: ProviderProfile): Anthropic.B
 const textBlock = (text: string): Anthropic.Beta.BetaTextBlockParam => ({ type: "text", text });
 
 function cachedSystemOf({ system, fixedSystemLength = system.length }: ModelRequest): StreamParams["system"] {
-  const fixed = system.slice(0, fixedSystemLength);
+  const fixed = system.slice(0, Math.max(0, fixedSystemLength));
   const varying = system.slice(fixed.length);
   if (fixed === "") return system;
   return [{ ...textBlock(fixed), cache_control: PROMPT_CACHE }, ...(varying === "" ? [] : [textBlock(varying)])];

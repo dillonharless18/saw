@@ -865,6 +865,7 @@ select:disabled {
   --settings-gap-between: 24px;
   --settings-mark: 14px;
   --settings-mark-gap: 6px;
+  --settings-pane-inset: 6px;
   width: min(560px, calc(100vw - 32px));
   max-height: calc(100vh - 32px);
   overflow: hidden;
@@ -1007,9 +1008,39 @@ select:disabled {
   flex-direction: column;
   gap: var(--settings-gap-between);
   min-height: 0;
-  margin: 0 -6px;
-  padding: 6px;
+  margin: 0 calc(-1 * var(--settings-pane-inset));
+  padding: var(--settings-pane-inset);
   overflow-y: auto;
+}
+
+.settings-subtabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: calc(var(--settings-gap-inner) - var(--settings-gap-between));
+  border-bottom: 1px solid var(--divider);
+  scroll-margin-top: var(--settings-pane-inset);
+}
+
+.settings-subtabs > button {
+  margin-bottom: -1px;
+  padding: 4px 10px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.9em;
+}
+
+.settings-subtabs > button[aria-selected="true"] {
+  border-bottom-color: var(--accent);
+  color: var(--text);
+}
+
+.settings-subpane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--settings-gap-between);
 }
 
 .settings-hint {

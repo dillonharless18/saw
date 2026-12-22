@@ -1,22 +1,21 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
-import type { Bridge } from "../bridge";
 import type { Spent } from "../model/usage";
 import { AiAppsPane, type ConnectBridge } from "../connect/AiAppsPane";
 import { AppearancePane, type AppearanceBridge } from "./AppearancePane";
 import { BeatboxPane, type BeatboxBridge } from "./beatbox/BeatboxPane";
 import { ClaudePane, type ClaudeBridge } from "./ClaudePane";
-import { FIRST_PANE, paneAfterKey, SETTINGS_PANES, SETTINGS_TITLE, TEACHING_PANE, type SettingsPane } from "./settingsPanes";
+import { GeneralPane, type GeneralBridge } from "./GeneralPane";
+import { FIRST_PANE, SETTINGS_PANES, SETTINGS_TITLE, TEACHING_PANE, type SettingsPane } from "./settingsPanes";
 import { SoundPane, type SoundBridge } from "./SoundPane";
-import { SwitchRow } from "./SwitchRow";
-import type { KeptSwitch } from "./useKeptSwitch";
+import { TabRow } from "./TabRow";
 
 export type SettingsBridge = ConnectBridge &
   SoundBridge &
   AppearanceBridge &
   BeatboxBridge &
   ClaudeBridge &
-  Pick<Bridge, "askingBeforeDiscarding" | "setAskingBeforeDiscarding" | "onAskingBeforeDiscarding">;
+  GeneralBridge;
 
 export interface SettingsWindowProps {
   bridge: SettingsBridge;
@@ -42,7 +41,7 @@ export function SettingsWindow({ bridge, spent, raised, startOn = FIRST_PANE, on
     <div className="dialog-backdrop">
       <section ref={dialog} role="dialog" aria-modal="true" aria-labelledby={titleId} className={pane === TEACHING_PANE ? "dialog settings-window is-wide" : "dialog settings-window"} tabIndex={-1}>
         <h2 id={titleId}>{SETTINGS_TITLE}</h2>
-        <PaneTabs pane={pane} onPane={setPane} tabId={tabId} panelId={panelId} />
+        <TabRow<SettingsPane> label="Panes" className="segmented settings-tabs" tabs={SETTINGS_PANES} picked={pane} onPick={setPane} tabId={tabId} panelId={panelId} />
         <div key={pane} role="tabpanel" id={panelId} aria-labelledby={tabId(pane)} className="settings-pane">
           <Pane pane={pane} bridge={bridge} spent={spent} onTake={onTake} />
         </div>
@@ -56,60 +55,9 @@ export function SettingsWindow({ bridge, spent, raised, startOn = FIRST_PANE, on
   );
 }
 
-interface PaneTabsProps {
-  pane: SettingsPane;
-  onPane(pane: SettingsPane): void;
-  tabId(pane: SettingsPane): string;
-  panelId: string;
-}
-
-function PaneTabs({ pane, onPane, tabId, panelId }: PaneTabsProps) {
-  const tabs = useRef(new Map<SettingsPane, HTMLButtonElement>());
-  const onTabKey = (event: KeyboardEvent) => {
-    const next = paneAfterKey(pane, event.key);
-    if (next === null) return;
-    event.preventDefault();
-    onPane(next);
-    tabs.current.get(next)?.focus();
-  };
-  return (
-    <div role="tablist" aria-label="Panes" className="segmented settings-tabs" onKeyDown={onTabKey}>
-      {SETTINGS_PANES.map((each) => (
-        <button
-          key={each}
-          ref={(tab) => {
-            if (tab) tabs.current.set(each, tab);
-          }}
-          type="button"
-          role="tab"
-          id={tabId(each)}
-          aria-selected={each === pane}
-          aria-controls={panelId}
-          tabIndex={each === pane ? 0 : -1}
-          onClick={() => onPane(each)}
-        >
-          {each}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 function Pane({ pane, bridge, spent, onTake }: { pane: SettingsPane; bridge: SettingsBridge; spent: Spent; onTake: boolean }) {
-  const asking = useMemo<KeptSwitch>(
-    () => ({
-      read: () => bridge.askingBeforeDiscarding(),
-      write: (on) => bridge.setAskingBeforeDiscarding(on),
-      heard: (callback) => bridge.onAskingBeforeDiscarding(callback),
-    }),
-    [bridge],
-  );
   const panes: Record<SettingsPane, () => ReactNode> = {
-    General: () => (
-      <SwitchRow kept={asking} label="Ask Before Discarding a Proposal">
-        When an edit of yours would set aside a proposal Claude has open, SAW asks first.
-      </SwitchRow>
-    ),
+    General: () => <GeneralPane bridge={bridge} />,
     Sound: () => <SoundPane bridge={bridge} />,
     Appearance: () => <AppearancePane bridge={bridge} />,
     Beatbox: () => <BeatboxPane bridge={bridge} onTake={onTake} />,

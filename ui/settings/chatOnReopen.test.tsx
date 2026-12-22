@@ -19,6 +19,7 @@ async function openClaudePane(setUp: (bridge: Fake) => void = () => {}) {
   const window = await screen.findByRole("dialog", { name: "Settings" });
   const user = userEvent.setup();
   await user.click(within(window).getByRole("tab", { name: "Claude" }));
+  await user.click(within(window).getByRole("tab", { name: "Memory" }));
   return { bridge, window, user };
 }
 
@@ -29,14 +30,13 @@ const lineOf = (input: HTMLElement) => document.getElementById(input.getAttribut
 const GROUP = "When a Project Reopens";
 
 describe("Claude: what it remembers when a project reopens", () => {
-  it("offers the whole conversation, a summary or nothing, beside the model and effort, with Summary picked when none is kept", async () => {
+  it("offers the whole conversation, a summary or nothing on the Claude pane's Memory tab, with Summary picked when none is kept", async () => {
     const { window } = await openClaudePane();
 
     const group = await within(window).findByRole("group", { name: GROUP });
     expect(within(group).getAllByRole("radio").map((each) => each.closest("label")?.textContent)).toEqual(["Whole conversation", "Summary", "Nothing"]);
     expect((await radio(window, "Summary")).checked).toBe(true);
-    const effort = within(window).getByRole("group", { name: "Effort" });
-    expect(effort.compareDocumentPosition(group) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(window).getByRole("tabpanel", { name: "Memory" }).contains(group)).toBe(true);
   });
 
   it("says in a few words what each choice costs", async () => {

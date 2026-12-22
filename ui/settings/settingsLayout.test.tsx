@@ -24,6 +24,8 @@ async function openSettings() {
   return { window, user: userEvent.setup() };
 }
 
+const innermostPanel = (window: HTMLElement) => within(window).getAllByRole("tabpanel").at(-1)!;
+
 const px = (selector: string, token: string) => {
   const found = new RegExp(`\\s${token}:\\s*(\\d+)px;`).exec(rule(selector));
   if (!found) throw new Error(`${selector} sets no ${token} in px`);
@@ -55,7 +57,7 @@ describe("the Settings window's frame", () => {
 
     await user.click(within(window).getByRole("tab", { name: "Claude" }));
 
-    expect(within(window).getByRole("tabpanel")).not.toBe(general);
+    expect(within(window).getAllByRole("tabpanel")[0]).not.toBe(general);
   });
 });
 
@@ -80,7 +82,7 @@ describe("the panes' spacing", () => {
     await user.click(within(window).getByRole("tab", { name: pane }));
     await within(window).findAllByRole(pane === "Sound" ? "slider" : pane === "Appearance" ? "radio" : "checkbox");
 
-    const children = [...within(window).getByRole("tabpanel").children];
+    const children = [...innermostPanel(window).children];
     expect(children.length).toBeGreaterThan(0);
     expect(children.filter((child) => !child.classList.contains("settings-group")).map((child) => child.outerHTML.slice(0, 80))).toEqual([]);
   });
@@ -99,14 +101,57 @@ describe("the panes' spacing", () => {
   });
 });
 
+describe("the Claude pane's tabs", () => {
+  const named = (panel: HTMLElement) =>
+    [...panel.querySelectorAll("legend, label, h3")].map((each) => (each.tagName === "LABEL" && each.querySelector("input[type=radio]") ? null : each.textContent)).filter(Boolean);
+
+  it("opens on Model: Model, Effort, Cheaper Model for Small Jobs and What Claude Has Cost, each its own group", async () => {
+    const { window, user } = await openSettings();
+    await user.click(within(window).getByRole("tab", { name: "Claude" }));
+    await within(window).findByRole("checkbox", { name: "Cheaper Model for Small Jobs" });
+
+    expect(within(window).getByRole("tab", { name: "Model", selected: true })).toBeTruthy();
+    const panel = within(window).getByRole("tabpanel", { name: "Model" });
+    expect(named(panel)).toEqual(["Model", "Effort", "Cheaper Model for Small Jobs", "What Claude Has Cost"]);
+    expect([...panel.children].every((child) => child.classList.contains("settings-group"))).toBe(true);
+  });
+
+  it("holds When a Project Reopens, Remember My Preferences and What Claude Remembers on Memory, each its own group", async () => {
+    const { window, user } = await openSettings();
+    await user.click(within(window).getByRole("tab", { name: "Claude" }));
+    await user.click(within(window).getByRole("tab", { name: "Memory" }));
+    await within(window).findByRole("region", { name: "What Claude remembers" });
+
+    const panel = within(window).getByRole("tabpanel", { name: "Memory" });
+    expect(named(panel)).toEqual(["When a Project Reopens", "Remember My Preferences", "What Claude Remembers"]);
+    expect([...panel.children].every((child) => child.classList.contains("settings-group"))).toBe(true);
+  });
+
+  it("puts Undo Claude's Mix Changes on General, after Ask Before Discarding a Proposal", async () => {
+    const { window } = await openSettings();
+    const asking = await within(window).findByRole("checkbox", { name: "Ask Before Discarding a Proposal" });
+    const mixUndo = await within(window).findByRole("checkbox", { name: "Undo Claude's Mix Changes" });
+
+    expect(asking.compareDocumentPosition(mixUndo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("styles the second row as a level below: its own quieter tabs, not the window's", () => {
+    expect(rule(".settings-subtabs")).not.toContain("segmented");
+    expect(declares(".settings-subtabs > button", "background", "transparent")).toBe(true);
+    expect(declares(".settings-subtabs > button[aria-selected=\"true\"]", "border-bottom-color", "var\\(--accent\\)")).toBe(true);
+    expect(declares(".settings-subpane", "gap", "var\\(--settings-gap-between\\)")).toBe(true);
+  });
+});
+
 describe("Remember My Preferences", () => {
   it("reads as one setting with the list it speaks of", async () => {
     const { window, user } = await openSettings();
     await user.click(within(window).getByRole("tab", { name: "Claude" }));
+    await user.click(within(window).getByRole("tab", { name: "Memory" }));
     const remember = await within(window).findByRole("checkbox", { name: "Remember My Preferences" });
     const list = await within(window).findByRole("region", { name: "What Claude remembers" });
 
-    const group = [...within(window).getByRole("tabpanel").children].find((child) => child.contains(remember));
+    const group = [...innermostPanel(window).children].find((child) => child.contains(remember));
     expect(group?.contains(list)).toBe(true);
   });
 });

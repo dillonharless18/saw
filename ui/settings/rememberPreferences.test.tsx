@@ -22,6 +22,7 @@ async function openClaudePane(setUp: (bridge: Fake) => void = () => {}) {
   const window = await screen.findByRole("dialog", { name: "Settings" });
   const user = userEvent.setup();
   await user.click(within(window).getByRole("tab", { name: "Claude" }));
+  await user.click(within(window).getByRole("tab", { name: "Memory" }));
   const list = await within(window).findByRole("region", { name: "What Claude remembers" });
   return { bridge, window, list, user };
 }

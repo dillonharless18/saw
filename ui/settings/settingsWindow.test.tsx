@@ -40,7 +40,7 @@ describe("the Settings window", () => {
     act(() => bridge.chooseSettingsFromMenu());
 
     expect(screen.getAllByRole("dialog", { name: "Settings" })).toHaveLength(1);
-    expect(within(window).getByRole("tab", { selected: true }).textContent).toBe("Claude");
+    expect(within(within(window).getByRole("tablist", { name: "Panes" })).getByRole("tab", { selected: true }).textContent).toBe("Claude");
     await waitFor(() => expect(window.contains(document.activeElement)).toBe(true));
   });
 
@@ -82,12 +82,11 @@ describe("General: Ask Before Discarding a Proposal", () => {
   });
 });
 
-describe("Claude: Undo Claude's Mix Changes", () => {
+describe("General: Undo Claude's Mix Changes", () => {
   it("shows the setting as kept and sets it", async () => {
     const { bridge, window, user } = await openSettings((fake) => {
       fake.mixUndo = true;
     });
-    await user.click(within(window).getByRole("tab", { name: "Claude" }));
     const box = await checkbox(window, "Undo Claude's Mix Changes");
     await waitFor(() => expect(box.checked).toBe(true));
 
@@ -101,7 +100,6 @@ describe("Claude: Undo Claude's Mix Changes", () => {
     const { window, user } = await openSettings((fake) => {
       fake.setUndoingClaudesMixChanges = () => Promise.reject("SAW could not keep this setting for the next launch: disk full");
     });
-    await user.click(within(window).getByRole("tab", { name: "Claude" }));
     const box = await checkbox(window, "Undo Claude's Mix Changes");
 
     await user.click(box);
@@ -111,10 +109,9 @@ describe("Claude: Undo Claude's Mix Changes", () => {
   });
 
   it("says what it does when the read fails", async () => {
-    const { window, user } = await openSettings((fake) => {
+    const { window } = await openSettings((fake) => {
       fake.undoingClaudesMixChanges = () => Promise.reject(new Error("the settings file could not be read"));
     });
-    await user.click(within(window).getByRole("tab", { name: "Claude" }));
 
     expect((await within(window).findByRole("alert")).textContent).toContain("the settings file could not be read");
   });
@@ -144,10 +141,10 @@ describe("the keyboard and a screen reader", () => {
     const model = await within(window).findByRole("radio", { name: "Opus 5.5" });
     const effort = within(window).getByRole("radio", { name: "Medium" });
     const smallJobs = await checkbox(window, "Cheaper Model for Small Jobs");
-    const onReopen = await within(window).findByRole("radio", { name: "Summary" });
-    const box = await checkbox(window, "Undo Claude's Mix Changes");
-    const remembering = await checkbox(window, "Remember My Preferences");
+    const modelTab = within(window).getByRole("tab", { name: "Model" });
 
+    await user.tab();
+    expect(document.activeElement).toBe(modelTab);
     await user.tab();
     expect(document.activeElement).toBe(model);
     await user.tab();
@@ -155,13 +152,19 @@ describe("the keyboard and a screen reader", () => {
     await user.tab();
     expect(document.activeElement).toBe(smallJobs);
     await user.tab();
+    expect(document.activeElement).toBe(within(within(window).getByRole("group", { name: "What Claude cost this session" })).getByText(/^This session:/));
+    await user.tab();
+    expect(document.activeElement).toBe(within(window).getByRole("button", { name: "Done" }));
+
+    modelTab.focus();
+    await user.keyboard("{ArrowRight}");
+    expect(document.activeElement).toBe(within(window).getByRole("tab", { name: "Memory" }));
+    const onReopen = await within(window).findByRole("radio", { name: "Summary" });
+    const remembering = await checkbox(window, "Remember My Preferences");
+    await user.tab();
     expect(document.activeElement).toBe(onReopen);
     await user.tab();
-    expect(document.activeElement).toBe(box);
-    await user.tab();
     expect(document.activeElement).toBe(remembering);
-    await user.tab();
-    expect(document.activeElement).toBe(within(within(window).getByRole("group", { name: "What Claude cost this session" })).getByText(/^This session:/));
     await user.tab();
     expect(document.activeElement).toBe(within(window).getByRole("button", { name: "Done" }));
   });
@@ -170,13 +173,13 @@ describe("the keyboard and a screen reader", () => {
     const { window, user } = await openSettings();
 
     for (const [pane, name] of [
-      ["General", "Ask Before Discarding a Proposal"],
-      ["Claude", "Cheaper Model for Small Jobs"],
-      ["Claude", "Undo Claude's Mix Changes"],
-      ["Claude", "Remember My Preferences"],
-      ["AI Apps", "Let AI Apps Connect"],
-    ]) {
-      await user.click(within(window).getByRole("tab", { name: pane }));
+      [["General"], "Ask Before Discarding a Proposal"],
+      [["General"], "Undo Claude's Mix Changes"],
+      [["Claude", "Model"], "Cheaper Model for Small Jobs"],
+      [["Claude", "Memory"], "Remember My Preferences"],
+      [["AI Apps"], "Let AI Apps Connect"],
+    ] as const) {
+      for (const tab of pane) await user.click(within(window).getByRole("tab", { name: tab }));
       expect(await checkbox(window, name)).toBeTruthy();
     }
   });

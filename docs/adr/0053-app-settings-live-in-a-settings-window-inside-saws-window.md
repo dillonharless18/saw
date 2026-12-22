@@ -18,7 +18,8 @@ Proposal) and ADR 38 (the Connect an AI App page).
   window, as the sound settings window does (ADR 51): no second webview,
   one bridge, and it cannot fall behind SAW. Choosing it while it is open
   focuses it and opens no second one.
-- Panes along a tab row: **General** (Ask Before Discarding a Proposal),
+- Panes along a tab row: **General** (Ask Before Discarding a Proposal, and
+  Undo Claude's Mix Changes, moved from Claude in settings 07),
   **Sound** (the metronome's click: volume, pitch, length and Try, from
   recording 28), **Appearance** (the theme: System, Light or Dark, from
   ui-ux 19, ADR 55), **Beatbox** (the taught sounds, beatbox 05, shown as a drum track, a kit and
@@ -26,8 +27,12 @@ Proposal) and ADR 38 (the Connect an AI App page).
   `start_teaching`, `stop_teaching`, `cancel_teaching`, `move_taught_sound`,
   `rename_taught_sound`, `delete_taught_sound`, `split_taught_hit`,
   `play_taught_sound`, `play_taught_hit` and `play_taught_pad`; the window
-  widens while it shows), **Claude** (Undo Claude's Mix Changes), **AI Apps** (the
-  former Connect page, whole). Arrow keys move between tabs; Tab goes from the tab row
+  widens while it shows), **Claude** (a second, quieter tab row since
+  settings 07: **Model** holds Model, Effort, Cheaper Model for Small Jobs and
+  What Claude Has Cost; **Memory** holds When a Project Reopens, Remember My
+  Preferences and What Claude Remembers; it opens on Model), **AI Apps** (the
+  former Connect page, whole). Only the pane scrolls, between the tab row and
+  a footer holding Done. Arrow keys move between tabs; Tab goes from the tab row
   into the pane. SAW ▸ Settings… opens on General; the line after a beatbox
   take with unclear hits opens it on Beatbox.
 - The Edit menu holds none of them, and no menu item carries a tick: each

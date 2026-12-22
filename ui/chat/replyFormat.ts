@@ -102,57 +102,70 @@ const push = (reading: Reading, part: Inline) => {
   reading.parts.push(part);
 };
 
+interface InlineText {
+  text: string;
+  arriving: boolean;
+  depth: number;
+  closerOf: (from: number, mark: string, size: number) => number;
+  linkAt: (at: number) => Link | null;
+}
+
+type Read = { written: string; next: number } | { part: Inline; next: number };
+
+function escapedAt({ text }: InlineText, at: number): Read | null {
+  const escaped = text[at + 1] ?? "";
+  return text[at] === "\\" && ESCAPABLE.has(escaped) ? { written: escaped, next: at + 2 } : null;
+}
+
+function codeSpanAt({ text }: InlineText, at: number): Read | null {
+  if (text[at] !== "`") return null;
+  const size = runAt(text, at);
+  const fence = "`".repeat(size);
+  const close = text.indexOf(fence, at + size);
+  if (close >= 0 && runAt(text, close) === size) return { part: { code: text.slice(at + size, close) }, next: close + size };
+  return { written: fence, next: at + size };
+}
+
+function linkWrittenAt({ text, linkAt }: InlineText, at: number): Read | null {
+  const link = text[at] === "[" ? linkAt(at) : null;
+  if (!link) return null;
+  const { length, shown, address } = link;
+  return { written: shown === address ? address : `${shown} (${address})`, next: at + length };
+}
+
+const isEmphasisMark = (character: string | undefined) => character === "*" || character === "_";
+
+function emphasisClosedAt({ text, arriving, depth, closerOf }: InlineText, at: number, size: number): Read | null {
+  const close = closerOf(at + size + 1, text[at]!, size);
+  if (close >= 0) {
+    const inner = inlineOf(text.slice(at + size, close), false, depth + 1);
+    return { part: size === 2 ? { bold: inner } : { italic: inner }, next: close + size };
+  }
+  const boldStillArriving = arriving && size === 2;
+  return boldStillArriving ? { part: { bold: inlineOf(text.slice(at + size), true, depth + 1) }, next: text.length } : null;
+}
+
+function emphasisAt(inline: InlineText, at: number): Read | null {
+  const { text, depth } = inline;
+  if (!isEmphasisMark(text[at]) || depth >= MOST_NESTED_MARKS) return null;
+  const run = runAt(text, at);
+  const size = run >= 2 ? 2 : 1;
+  const emphasis = opensAt(text, at, size) ? emphasisClosedAt(inline, at, size) : null;
+  return emphasis ?? { written: text[at]!.repeat(run), next: at + run };
+}
+
+const readAt = (inline: InlineText, at: number): Read =>
+  escapedAt(inline, at) ?? codeSpanAt(inline, at) ?? linkWrittenAt(inline, at) ?? emphasisAt(inline, at) ?? { written: inline.text[at]!, next: at + 1 };
+
 function inlineOf(text: string, arriving: boolean, depth = 0): Inline[] {
+  const inline: InlineText = { text, arriving, depth, closerOf: closerFinder(text), linkAt: linkFinder(text) };
   const reading: Reading = { parts: [], written: "" };
-  const closerOf = closerFinder(text);
-  const linkAt = linkFinder(text);
   let at = 0;
   while (at < text.length) {
-    const character = text[at]!;
-    if (character === "\\" && ESCAPABLE.has(text[at + 1] ?? "")) {
-      reading.written += text[at + 1];
-      at += 2;
-      continue;
-    }
-    if (character === "`") {
-      const size = runAt(text, at);
-      const fence = character.repeat(size);
-      const close = text.indexOf(fence, at + size);
-      if (close >= 0 && runAt(text, close) === size) {
-        push(reading, { code: text.slice(at + size, close) });
-        at = close + size;
-      } else {
-        reading.written += fence;
-        at += size;
-      }
-      continue;
-    }
-    const link = character === "[" ? linkAt(at) : null;
-    if (link) {
-      const { length, shown, address } = link;
-      reading.written += shown === address ? address : `${shown} (${address})`;
-      at += length;
-      continue;
-    }
-    if ((character === "*" || character === "_") && depth < MOST_NESTED_MARKS) {
-      const run = runAt(text, at);
-      const size = run >= 2 ? 2 : 1;
-      if (opensAt(text, at, size)) {
-        const close = closerOf(at + size + 1, character, size);
-        const toTheEnd = close < 0 && arriving && size === 2;
-        if (close >= 0 || toTheEnd) {
-          const inner = inlineOf(text.slice(at + size, toTheEnd ? text.length : close), toTheEnd, depth + 1);
-          push(reading, size === 2 ? { bold: inner } : { italic: inner });
-          at = close >= 0 ? close + size : text.length;
-          continue;
-        }
-      }
-      reading.written += character.repeat(run);
-      at += run;
-      continue;
-    }
-    reading.written += character;
-    at += 1;
+    const read = readAt(inline, at);
+    if ("part" in read) push(reading, read.part);
+    else reading.written += read.written;
+    at = read.next;
   }
   flush(reading);
   return reading.parts;

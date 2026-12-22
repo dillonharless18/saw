@@ -463,6 +463,10 @@ fn notes_behind_fields() -> Arc<JsonObject> {
     })
 }
 
+fn view_asked(asked: &Asked) -> Result<ViewChangeAsked, String> {
+    set_view(Fields::of(asked.fields), &said(asked.fields)).map(ViewChangeAsked::View)
+}
+
 fn notes_behind_asked(asked: &Asked) -> Result<ViewChangeAsked, String> {
     let read = fields_read_for(SET_NOTES_BEHIND, asked.fields);
     set_notes_behind(Fields::of(&read), &said(asked.fields)).map(ViewChangeAsked::NotesBehind)
@@ -553,9 +557,7 @@ pub fn saw_tools() -> Vec<SawTool> {
         reads_the_editor(Tool::new(SELECTION_AND_VIEW, SELECTION_AND_VIEW_SAYS, no_fields()), |session, asked| {
             Ok(seen_in_words(session.project(), session.audio_missing(), seen_by(asked)?))
         }),
-        changes_the_view(Tool::new(SET_VIEW, SET_VIEW_SAYS, view_fields()), |asked| {
-            set_view(Fields::of(asked.fields), &said(asked.fields)).map(ViewChangeAsked::View)
-        }),
+        changes_the_view(Tool::new(SET_VIEW, SET_VIEW_SAYS, view_fields()), view_asked),
         changes_the_view(Tool::new(SET_NOTES_BEHIND, SET_NOTES_BEHIND_SAYS, notes_behind_fields()), notes_behind_asked),
     ]
 }

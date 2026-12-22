@@ -6,7 +6,7 @@ import App from "../App";
 import type { ProjectView } from "../bridge";
 import { BLEND_LIMIT, LENS_SET_ASIDE, LENSES, lensBlock, lensOf, lensTokens, partPicked } from "../model/lenses";
 import type { ModelRequest, ToolCall } from "../model/provider";
-import { setLensTool } from "../model/tools";
+import { setLensTool } from "../model/lensTools";
 import { askClaude } from "../testing/askClaude";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";

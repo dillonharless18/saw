@@ -1,6 +1,7 @@
 import TOOL_TABLES from "../../crates/saw-core/src/tool_input/tools.json";
 import type { BarsCopy, Bridge, Lyrics, LyricsSection, ClipChange, MixChange, NoteRef, NotesCopy, NotesTransform, NotesWrite, NoteTransform, NotesForWords, Selected, WordsPut, ProjectSettings, RecordInput, TrackChange } from "../bridge";
 import type { Bars, ViewChange } from "../viewChange";
+import { messageOf } from "../errors";
 import { CURRENT_WORDS } from "./lyrics";
 
 export type Checked<Request> = { readonly request: Request } | { readonly refusal: string };
@@ -14,6 +15,14 @@ const INVALID_INPUT = "INVALID_INPUT: ";
 export const invalidInput = (why: string) => ({ refusal: `${INVALID_INPUT}${why}` });
 
 export const inPlainWords = (refusal: string) => (refusal.startsWith(INVALID_INPUT) ? refusal.slice(INVALID_INPUT.length) : refusal);
+
+export async function fromCore<T>(call: Promise<T>): Promise<T> {
+  try {
+    return await call;
+  } catch (error) {
+    throw new Error(messageOf(error));
+  }
+}
 
 export function requested<Request>(checked: Checked<Request>): Request {
   if ("refusal" in checked) throw new Error(checked.refusal);

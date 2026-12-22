@@ -145,10 +145,12 @@ const tokensOf = (usage: ReportedUsage): TokenUse => ({
 const isModelAttempt = (iteration: BetaIterationUsage): iteration is BetaAttemptUsage =>
   iteration.type === "message" || iteration.type === "fallback_message";
 
+const callOf = (model: string, usage: ReportedUsage): CallUsage => ({ model, tokens: tokensOf(usage) });
+
 function callsOf(message: BetaMessage, askedModel: string): CallUsage[] {
   const attempts = (message.usage.iterations ?? []).filter(isModelAttempt);
-  if (attempts.length === 0) return [{ model: message.model, tokens: tokensOf(message.usage) }];
-  return attempts.map((attempt) => ({ model: attempt.model ?? askedModel, tokens: tokensOf(attempt) }));
+  if (attempts.length === 0) return [callOf(message.model, message.usage)];
+  return attempts.map((attempt) => callOf(attempt.model ?? askedModel, attempt));
 }
 
 interface Asking extends Sending {

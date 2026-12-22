@@ -93,7 +93,7 @@ fn faded_out_where_the_sound_stops(placed: &mut [Placed], frame_at: impl Fn(u64)
 }
 
 impl AudioRegion {
-    fn starts_its_clip(&self) -> bool {
+    pub(crate) fn starts_its_clip(&self) -> bool {
         !self.repeat && self.start_tick == self.fades.clip_start_tick
     }
 
@@ -115,9 +115,9 @@ fn in_frames(region: &AudioRegion, frame_at: impl Fn(u64) -> u64, level_slot: us
     let start_frame = frame_at(region.start_tick).saturating_sub(early as u64);
     let source_start = region.source_start - early;
     let in_the_buffer = region.buffer.frames().len().saturating_sub(source_start);
-    let audio_frames = (region.source_frames + early).min(in_the_buffer);
+    let audio_frames = region.source_frames.saturating_add(early).min(in_the_buffer);
     let audio_end_frame = start_frame + audio_frames as u64;
-    let its_end = frame_at(region.end_tick) + region.plays_on_by() as u64;
+    let its_end = frame_at(region.end_tick).saturating_add(region.plays_on_by() as u64);
     let end_frame = its_end.min(audio_end_frame);
     (end_frame > start_frame).then(|| Placed {
         region: SequenceRegion {

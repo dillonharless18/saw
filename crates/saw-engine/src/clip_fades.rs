@@ -57,7 +57,7 @@ impl Ramp {
 
     fn around(frame: u64, crossing: Crossing) -> Ramp {
         let half = crossing.half_frames as u64;
-        Ramp { start: frame.saturating_sub(half), end: frame + half, shape: crossing.shape }
+        Ramp { start: frame.saturating_sub(half), end: frame.saturating_add(half), shape: crossing.shape }
     }
 
     fn through(&self, frame: u64) -> Option<f32> {

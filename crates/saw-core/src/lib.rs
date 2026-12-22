@@ -392,10 +392,14 @@ impl Clip {
     }
 
     pub(crate) fn with_crossfade(mut self, frames: u64) -> Clip {
+        self.set_crossfade(frames);
+        self
+    }
+
+    pub(crate) fn set_crossfade(&mut self, frames: u64) {
         if let ClipContent::Audio(source) = &mut self.content {
             source.crossfade_frames = frames;
         }
-        self
     }
 
     pub(crate) fn with_fades_fitted(mut self, frames_at: impl Fn(u64, u32) -> u64) -> Clip {

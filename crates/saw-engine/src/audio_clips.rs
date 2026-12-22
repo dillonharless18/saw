@@ -99,8 +99,8 @@ fn crossed_where_they_join(placed: &mut [PlacedRegions], device_rate: u32, frame
         let in_the_buffer = last.buffer.frames().len().saturating_sub(last.source_start);
         let hidden_after = last.source_frames.min(in_the_buffer).saturating_sub(played(last));
         let wanted = length_at_rate(first.source.crossfade_frames, first.source.rate, device_rate) / 2;
-        let half_frames = [wanted, hidden_after, second.hidden_before, played(last).saturating_sub(last.fades.crossing_in.half_frames), played(next)].into_iter().min().unwrap_or(0);
-        let runs_on = first.source.file == second.source.file && (last.source_start + played(last)).abs_diff(next.source_start) <= 1;
+        let half_frames = [wanted, hidden_after, second.hidden_before, played(last).saturating_sub(if last.starts_its_clip() { last.fades.crossing_in.half_frames } else { 0 }), played(next)].into_iter().min().unwrap_or(0);
+        let runs_on = first.source.file == second.source.file && last.source_start.saturating_add(played(last)).abs_diff(next.source_start) <= 1;
         let crossing = Crossing { half_frames, shape: if runs_on { Shape::EqualGain } else { Shape::EqualPower } };
         first.crossed(|fades| fades.crossing_out = crossing);
         second.crossed(|fades| fades.crossing_in = crossing);

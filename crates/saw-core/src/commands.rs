@@ -1784,8 +1784,7 @@ impl Project {
             return Err(CommandError::NotesHaveNoFades { clip: name, track });
         };
         let clip_frames = source.fade_room(self.frame_at_tick(faded.length_ticks, source.rate));
-        self.no_fade_where_it_crossfades(track_id, placement, fades)?;
-        if !self.edges_used_with(track_id, placement, fades).fit_in(clip_frames) {
+        if !self.fade_edges_used(track_id, placement, fades)?.fit_in(clip_frames) {
             return Err(CommandError::FadesLongerThanTheClip {
                 clip: name,
                 track,

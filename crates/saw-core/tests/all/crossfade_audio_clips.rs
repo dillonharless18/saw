@@ -302,3 +302,38 @@ fn a_crossfade_on_a_clip_of_notes_is_damaged() {
 
     assert_eq!(refused, format!("it is damaged: clip {} holds notes and also says where its audio is", takes.riff.0));
 }
+
+#[test]
+fn a_clip_with_its_own_crossfade_landed_where_another_was_crossfaded_does_not_take_that_crossfade_on() {
+    let mut takes = crossfaded_a_second();
+    takes.session.edit(vec![Command::SplitClip { clip: takes.verse, bar: 3 }]).unwrap();
+    takes.session.edit(crossfaded(takes.verse, 1.0)).unwrap();
+
+    takes.session.edit(vec![Command::MoveClip { clip: takes.verse, start_tick: BAR_3, to_track: None }]).unwrap();
+
+    assert_eq!(crossfade_of(takes.session.project(), takes.verse), 0, "the verse never crossfaded with the chorus");
+}
+
+#[test]
+fn a_looped_clip_cut_short_crossfades_no_further_than_its_last_repeat_lasts() {
+    let mut takes = the_chorus_trimmed_by_a_bar_starting_where_the_verse_ends();
+    let a_beat_into_bar_5 = BAR_5 + BAR / 4;
+    takes.session.edit(vec![Command::MoveClip { clip: takes.chorus, start_tick: BAR_9, to_track: None }]).unwrap();
+    takes.session.edit(vec![Command::LoopClip { clip: takes.verse, end_tick: a_beat_into_bar_5 }]).unwrap();
+    takes.session.edit(vec![Command::MoveClip { clip: takes.chorus, start_tick: a_beat_into_bar_5, to_track: None }]).unwrap();
+
+    let refusal = refused_changing_nothing(&mut takes.session, crossfaded(takes.verse, 1.5));
+    takes.session.edit(crossfaded(takes.verse, 1.0)).unwrap();
+
+    assert_eq!(refusal, "a crossfade between \"Verse take\" and \"Chorus take\" on \"Vocals\" can last at most 1 second: \"Verse take\" lasts only 0.5 seconds");
+}
+
+#[test]
+fn a_looped_second_clip_crossfades_at_its_first_start() {
+    let mut takes = the_chorus_trimmed_by_a_bar_starting_where_the_verse_ends();
+    takes.session.edit(vec![Command::LoopClip { clip: takes.chorus, end_tick: BAR_13 }]).unwrap();
+
+    takes.session.edit(crossfaded(takes.verse, 1.0)).unwrap();
+
+    assert_eq!(crossfade_of(takes.session.project(), takes.verse), SECOND);
+}

@@ -2418,10 +2418,52 @@ export type FromTheApp = Pick<ToolWiring, "pickAudio" | "exportTrack" | "onFindi
 
 export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user" | "update_checklist" | "look_at_window" | "remember" | "export_track" | "restart_plugin" | "check_lyric_stress" | "check_voice_leading" | "voice_chords" | "suggest_substitutions" | "rewrite_chords" | "check_mix" | "chart_in_numbers" | "write_from_numbers" | "write_pattern" | "find_schemata" | "insert_schema" | "set_lens" | "mark_word_stress" | "set_the_tone";
 
-export function claudeTools({
+export type OfferedToolName = Exclude<ChatToolName, "remember">;
+
+type Offered<Each> = { readonly [name in OfferedToolName]: Each };
+
+export function claudeToolSpecs({ scales, sounds }: Pick<ToolWiring, "scales" | "sounds">): Offered<ToolSpec> {
+  return {
+    read_region: READ_REGION_SPEC,
+    plugin_controls: PLUGIN_CONTROLS_SPEC,
+    write_notes: WRITE_NOTES_SPEC,
+    copy_bars: COPY_BARS_SPEC,
+    transform_notes: TRANSFORM_NOTES_SPEC,
+    put_words_on_notes: PUT_WORDS_ON_NOTES_SPEC,
+    set_project: setProjectSpec(scales),
+    change_track: changeTrackSpec(sounds),
+    change_clip: CHANGE_CLIP_SPEC,
+    mix_track: MIX_TRACK_SPEC,
+    set_view: SET_VIEW_SPEC,
+    set_notes_behind: SET_NOTES_BEHIND_SPEC,
+    pick_variation: PICK_VARIATION_SPEC,
+    propose_lyrics: PROPOSE_LYRICS_SPEC,
+    lyrics_list: LYRICS_LIST_SPEC,
+    ask_user: ASK_USER_SPEC,
+    update_checklist: UPDATE_CHECKLIST_SPEC,
+    look_at_window: LOOK_AT_WINDOW_SPEC,
+    export_track: EXPORT_TRACK_SPEC,
+    restart_plugin: RESTART_PLUGIN_SPEC,
+    check_lyric_stress: CHECK_LYRIC_STRESS_SPEC,
+    mark_word_stress: MARK_WORD_STRESS_SPEC,
+    check_voice_leading: CHECK_VOICE_LEADING_SPEC,
+    voice_chords: VOICE_CHORDS_SPEC,
+    suggest_substitutions: SUGGEST_SUBSTITUTIONS_SPEC,
+    rewrite_chords: REWRITE_CHORDS_SPEC,
+    chart_in_numbers: CHART_IN_NUMBERS_SPEC,
+    write_from_numbers: WRITE_FROM_NUMBERS_SPEC,
+    write_pattern: WRITE_PATTERN_SPEC,
+    find_schemata: FIND_SCHEMATA_SPEC,
+    insert_schema: INSERT_SCHEMA_SPEC,
+    check_mix: CHECK_MIX_SPEC,
+    set_lens: SET_LENS_SPEC,
+    set_the_tone: SET_THE_TONE_SPEC,
+    set_aside_proposals: SET_ASIDE_PROPOSALS_SPEC,
+  };
+}
+
+function claudeToolRuns({
   bridge,
-  scales,
-  sounds,
   proposals,
   asked,
   gridTicks,
@@ -2448,43 +2490,49 @@ export function claudeTools({
   onLensSet,
   onMarked,
   setTheTone,
-}: ToolWiring): Tool[] {
+}: ToolWiring): Offered<Tool["run"]> {
   const reported = <Asked>(checker: string, run: CheckRun<Asked>) => checkReported(checker, run, projectNow, onFindings);
-  return [
-    readRegionTool(bridge),
-    pluginControlsTool(bridge),
-    writeNotesTool(bridge, onProposed, proposals),
-    copyBarsTool(bridge, onProposed, proposals, { selected: asked, gridTicks }),
-    transformNotesTool(bridge, onProposed, asked),
-    putWordsOnNotesTool(bridge, onProposed, asked),
-    setProjectTool(bridge, onApplied, scales),
-    changeTrackTool(bridge, onApplied, sounds),
-    changeClipTool(bridge, onApplied, pickAudio),
-    mixTrackTool(bridge, onMixed, onApplied),
-    setViewTool(bridge, onView, onSelected),
-    setNotesBehindTool(bridge, onView),
-    pickVariationTool(bridge, onPicked),
-    proposeLyricsTool(onLyrics),
-    lyricsListTool(lyricsKept, onMakeLyricsCurrent),
-    askUserTool(askTheUser),
-    updateChecklistTool(onChecklist),
-    lookAtWindowTool(lookAtWindow),
-    exportTrackTool(exportTrack, onExported),
-    restartPluginTool(bridge),
-    checkLyricStressTool(reported(LYRIC_STRESS, lyricStressRun(stressSource, onStressChecked))),
-    markWordStressTool(bridge, projectNow, onMarked),
-    checkVoiceLeadingTool(reported(VOICE_LEADING, voiceLeadingRun)),
-    voiceChordsTool(bridge, projectNow, onProposed, proposals),
-    suggestSubstitutionsTool(projectNow),
-    rewriteChordsTool(bridge, projectNow, onProposed, proposals),
-    chartInNumbersTool(projectNow),
-    writeFromNumbersTool(bridge, projectNow, onProposed, proposals),
-    writePatternTool(bridge, projectNow, onProposed, proposals),
-    findSchemataTool(reported(GALANT_SCHEMATA, schemataRun)),
-    insertSchemaTool(bridge, projectNow, onProposed, proposals),
-    checkMixTool(bridge),
-    setLensTool(bridge, onLensSet),
-    setTheToneTool(setTheTone),
-    setAsideProposalsTool(bridge, onBroughtBack),
-  ];
+  return {
+    read_region: readRegionTool(bridge).run,
+    plugin_controls: pluginControlsTool(bridge).run,
+    write_notes: writeNotesTool(bridge, onProposed, proposals).run,
+    copy_bars: copyBarsTool(bridge, onProposed, proposals, { selected: asked, gridTicks }).run,
+    transform_notes: transformNotesTool(bridge, onProposed, asked).run,
+    put_words_on_notes: putWordsOnNotesTool(bridge, onProposed, asked).run,
+    set_project: setProjectTool(bridge, onApplied).run,
+    change_track: changeTrackTool(bridge, onApplied).run,
+    change_clip: changeClipTool(bridge, onApplied, pickAudio).run,
+    mix_track: mixTrackTool(bridge, onMixed, onApplied).run,
+    set_view: setViewTool(bridge, onView, onSelected).run,
+    set_notes_behind: setNotesBehindTool(bridge, onView).run,
+    pick_variation: pickVariationTool(bridge, onPicked).run,
+    propose_lyrics: proposeLyricsTool(onLyrics).run,
+    lyrics_list: lyricsListTool(lyricsKept, onMakeLyricsCurrent).run,
+    ask_user: askUserTool(askTheUser).run,
+    update_checklist: updateChecklistTool(onChecklist).run,
+    look_at_window: lookAtWindowTool(lookAtWindow).run,
+    export_track: exportTrackTool(exportTrack, onExported).run,
+    restart_plugin: restartPluginTool(bridge).run,
+    check_lyric_stress: checkLyricStressTool(reported(LYRIC_STRESS, lyricStressRun(stressSource, onStressChecked))).run,
+    mark_word_stress: markWordStressTool(bridge, projectNow, onMarked).run,
+    check_voice_leading: checkVoiceLeadingTool(reported(VOICE_LEADING, voiceLeadingRun)).run,
+    voice_chords: voiceChordsTool(bridge, projectNow, onProposed, proposals).run,
+    suggest_substitutions: suggestSubstitutionsTool(projectNow).run,
+    rewrite_chords: rewriteChordsTool(bridge, projectNow, onProposed, proposals).run,
+    chart_in_numbers: chartInNumbersTool(projectNow).run,
+    write_from_numbers: writeFromNumbersTool(bridge, projectNow, onProposed, proposals).run,
+    write_pattern: writePatternTool(bridge, projectNow, onProposed, proposals).run,
+    find_schemata: findSchemataTool(reported(GALANT_SCHEMATA, schemataRun)).run,
+    insert_schema: insertSchemaTool(bridge, projectNow, onProposed, proposals).run,
+    check_mix: checkMixTool(bridge).run,
+    set_lens: setLensTool(bridge, onLensSet).run,
+    set_the_tone: setTheToneTool(setTheTone).run,
+    set_aside_proposals: setAsideProposalsTool(bridge, onBroughtBack).run,
+  };
+}
+
+export function claudeTools(wiring: ToolWiring): Tool[] {
+  const specs = claudeToolSpecs(wiring);
+  const runs = claudeToolRuns(wiring);
+  return (Object.keys(specs) as OfferedToolName[]).map((name) => ({ spec: specs[name], run: runs[name] }));
 }

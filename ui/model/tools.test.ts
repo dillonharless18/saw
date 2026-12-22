@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { AudioPicked, NoteRef, Selected } from "../bridge";
 import { CLAUDE_WAITS, createFakeBridge, emptyProject, settingsAsked, SOUNDS, track } from "../testing/fakeBridge";
 import { NO_VIEW_CHANGE, type ViewChange } from "../viewChange";
-import { changeClipTool, changeTrackTool, checkReported, claudeTools, copyBarsTool, exportTrackTool, NO_PROPOSALS, mixTrackTool, pickVariationTool, pluginControlsTool, readRegionTool, restartPluginTool, setAsideProposalsTool, setNotesBehindTool, setViewTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
+import { changeClipTool, changeTrackTool, checkReported, claudeToolSpecs, copyBarsTool, exportTrackTool, NO_PROPOSALS, mixTrackTool, pickVariationTool, pluginControlsTool, readRegionTool, restartPluginTool, setAsideProposalsTool, setNotesBehindTool, setViewTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
 import { TRANSFORM_OPERATION_TABLE } from "../testing/fakeToolChecks";
 import { SYSTEM_PROMPT } from "../chat/systemPrompt";
 import { isChatToolName } from "../chat/toolActivity";
@@ -1698,47 +1698,22 @@ describe("the transform_notes tool moving notes, changing their length, moving h
 });
 
 describe("every tool the model is offered", () => {
-  const tools = claudeTools({
-    bridge: createFakeBridge(),
-    scales: [{ id: "major", name: "Major" }],
-    sounds: SOUNDS,
-    proposals: NO_PROPOSALS,
-    asked: () => [],
-    gridTicks: () => 240,
-    onProposed: () => {},
-    onApplied: () => {},
-    onMixed: () => {},
-    onView: async () => ({ done: [], selection: null }),
-    pickAudio: async () => null,
-    onSelected: () => {},
-    onBroughtBack: () => {},
-    onPicked: () => {},
-    onLyrics: () => {},
-    lyricsKept: () => [],
-    onMakeLyricsCurrent: () => {},
-    askTheUser: async () => "",
-    onChecklist: () => {},
-    lookAtWindow: async () => ({ mediaType: "image/png", data: "V0lORE9X" }),
-    exportTrack: async () => null,
-    onExported: () => {},
-    onFindings: () => {},
-    stressSource: () => ({ name: "none", stressesOf: async () => new Map() }),
-    onStressChecked: () => {},
-    projectNow: () => null,
-    onLensSet: () => {},
-    onMarked: () => {},
-    setTheTone: async () => "",
-  });
+  const filed = claudeToolSpecs({ scales: [{ id: "major", name: "Major" }], sounds: SOUNDS });
+  const specs = Object.values(filed);
 
   it("ends with the tool for proposals set aside", () => {
-    expect(tools.at(-1)?.spec.name).toBe("set_aside_proposals");
+    expect(specs.at(-1)?.name).toBe("set_aside_proposals");
   });
 
-  it.each(tools.map((tool) => tool.spec.name))("%s has a row in the table that words each step in the step list", (name) => {
+  it.each(Object.entries(filed))("files %s under its own name, so its run is paired with it", (name, spec) => {
+    expect(spec.name).toBe(name);
+  });
+
+  it.each(specs.map((spec) => spec.name))("%s has a row in the table that words each step in the step list", (name) => {
     expect(isChatToolName(name)).toBe(true);
   });
 
-  it.each(tools.map((tool) => [tool.spec.name, tool.spec.inputSchema] as const))(
+  it.each(specs.map((spec) => [spec.name, spec.inputSchema] as const))(
     "%s lists choices only for fields of one plain type",
     (_name, schema) => {
       const { properties } = schema as { properties: Record<string, { type: unknown; enum?: unknown[] }> };
@@ -1752,11 +1727,11 @@ describe("every tool the model is offered", () => {
   );
 
   it("never declares a field as a type or null", () => {
-    for (const tool of tools) {
-      const { properties } = tool.spec.inputSchema as { properties: Record<string, { type: unknown; anyOf?: unknown }> };
+    for (const spec of specs) {
+      const { properties } = spec.inputSchema as { properties: Record<string, { type: unknown; anyOf?: unknown }> };
       for (const [field, declared] of Object.entries(properties)) {
-        expect(typeof declared.type, `${tool.spec.name}.${field}`).toBe("string");
-        expect(declared.anyOf, `${tool.spec.name}.${field}`).toBeUndefined();
+        expect(typeof declared.type, `${spec.name}.${field}`).toBe("string");
+        expect(declared.anyOf, `${spec.name}.${field}`).toBeUndefined();
       }
     }
   });

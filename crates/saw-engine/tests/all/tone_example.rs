@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use saw_core::{OCTAVE_BANDS, TimeSignature};
 use saw_engine::{ReadError, Stereo, centroid_hz, decoded_example, measure_example, wav_file};
 
+use crate::built_m4a::{Alac, Packet, alac_m4a};
 use crate::built_signals::Noise;
 
 const RATE: u32 = 44_100;
@@ -87,4 +88,32 @@ fn a_file_that_is_not_audio_is_refused_as_not_decodable() {
         assert!(matches!(decoded_example(&path), Err(ReadError::CannotDecode(_))), "{name}");
     }
     assert!(matches!(decoded_example(&folder.join("missing.mp3")), Err(ReadError::CannotOpen(_))));
+}
+
+fn alac_example(test: &str, alac: Alac, entry_rate: u32, packets: &[Vec<u8>]) -> PathBuf {
+    let path = scratch(test).join("Example.m4a");
+    std::fs::write(&path, alac_m4a(alac, entry_rate, packets)).unwrap();
+    path
+}
+
+fn whole_pair() -> Vec<u8> {
+    Packet::default().silent_pair(Alac::STEREO.frame_length).ended()
+}
+
+#[test]
+fn an_alac_example_is_decoded() {
+    let path = alac_example("alac", Alac::STEREO, RATE, &[whole_pair(), whole_pair()]);
+
+    let decoded = decoded_example(&path).unwrap();
+
+    assert_eq!((decoded.rate, decoded.frames.len()), (RATE, 8_192));
+}
+
+#[test]
+fn a_compressed_example_at_a_rate_saw_does_not_read_is_refused() {
+    for rate in [1, 4, 7_999] {
+        let path = alac_example("alac-rate", Alac::STEREO, rate, &[whole_pair(), whole_pair()]);
+
+        assert!(matches!(decoded_example(&path), Err(ReadError::CannotDecode(_))), "{rate}");
+    }
 }

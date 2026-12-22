@@ -64,7 +64,7 @@ pub(crate) fn is_a_rate_read(rate: u32) -> bool {
     RATES_READ.contains(&rate)
 }
 
-fn check_rate_read(rate: u32) -> Result<(), ReadError> {
+pub(crate) fn check_rate_read(rate: u32) -> Result<(), ReadError> {
     if !is_a_rate_read(rate) {
         return Err(ReadError::CannotDecode(format!(
             "its rate is {rate} a second, and SAW reads audio from {} to {} a second",

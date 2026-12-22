@@ -7,6 +7,7 @@ mod audio_clips_in_sync;
 mod audio_pool;
 mod automation;
 mod beatbox;
+mod built_m4a;
 mod built_signals;
 mod buses;
 mod clip_fades_heard;

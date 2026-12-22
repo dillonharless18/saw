@@ -18,7 +18,7 @@ use crate::key::measure_key;
 use crate::loudness::Loudness;
 use crate::rhythm::rhythm;
 use crate::stereo::Stereo;
-use crate::wav::{Decoded, ReadError, in_frames, wav_frames};
+use crate::wav::{Decoded, ReadError, check_rate_read, in_frames, wav_frames};
 
 pub const EXAMPLE_ENDINGS: [&str; 6] = ["wav", "wave", "mp3", "m4a", "aac", "mp4"];
 const WAV_ENDINGS: [&str; 2] = ["wav", "wave"];
@@ -49,6 +49,7 @@ fn compressed_frames(file: File, ending: &str) -> Result<Decoded, ReadError> {
         .find(|track| track.codec_params.codec != CODEC_TYPE_NULL)
         .ok_or_else(|| ReadError::CannotDecode("it holds no audio SAW can read".to_string()))?;
     let (track_id, rate) = (track.id, track.codec_params.sample_rate.unwrap_or(0));
+    check_rate_read(rate)?;
     let mut decoder = symphonia::default::get_codecs().make(&track.codec_params, &DecoderOptions::default()).map_err(cannot_decode)?;
     let mut samples: Vec<f32> = Vec::new();
     let mut channels = 0;
@@ -82,7 +83,7 @@ fn compressed_frames(file: File, ending: &str) -> Result<Decoded, ReadError> {
             Err(error) => return Err(cannot_decode(error)),
         }
     }
-    if samples.is_empty() || channels == 0 || rate == 0 {
+    if samples.is_empty() || channels == 0 {
         return Err(ReadError::CannotDecode("it holds no sound".to_string()));
     }
     samples.truncate(most_samples(channels));

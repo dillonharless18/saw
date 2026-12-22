@@ -70,7 +70,7 @@ export const SAVE_LENS_SPEC: ToolSpec = {
 
 type SavedLensesStore = Pick<Bridge, "savedLenses" | "keepSavedLenses" | "startNewSavedLenses">;
 
-export type AskToDelete = (questions: readonly Question[], signal?: AbortSignal) => Promise<string>;
+export type AskTheUser = (questions: readonly Question[], signal?: AbortSignal) => Promise<string>;
 
 async function savedOrRefused(bridge: SavedLensesStore): Promise<LensBlend[]> {
   const { lenses, trouble } = await fromCore(bridge.savedLenses());
@@ -78,7 +78,7 @@ async function savedOrRefused(bridge: SavedLensesStore): Promise<LensBlend[]> {
   return lenses;
 }
 
-async function deleted(bridge: SavedLensesStore, saved: LensBlend[], name: string, ask: AskToDelete, signal?: AbortSignal): Promise<string> {
+async function deleted(bridge: SavedLensesStore, saved: LensBlend[], name: string, ask: AskTheUser, signal?: AbortSignal): Promise<string> {
   const was = savedNamed(saved, name);
   if (was === undefined) throw new Error(notSaved(name));
   const answers = await ask([deleteQuestion(was.name)], signal);
@@ -87,7 +87,7 @@ async function deleted(bridge: SavedLensesStore, saved: LensBlend[], name: strin
   return `The user deleted "${was.name}". Projects using it keep their copy.`;
 }
 
-async function startedNew(bridge: SavedLensesStore, ask: AskToDelete, signal?: AbortSignal): Promise<string> {
+async function startedNew(bridge: SavedLensesStore, ask: AskTheUser, signal?: AbortSignal): Promise<string> {
   const { trouble } = await fromCore(bridge.savedLenses());
   if (trouble === null) return "Nothing is wrong with the user's saved lenses: nothing changed.";
   if (trouble.cause !== "damaged") throw new Error(trouble.said);
@@ -97,7 +97,7 @@ async function startedNew(bridge: SavedLensesStore, ask: AskToDelete, signal?: A
   return "A new, empty list of saved lenses is started; the damaged one is kept beside it under a new name.";
 }
 
-async function saveLensRun(bridge: SavedLensesStore, asked: SaveLensAsked, ask: AskToDelete, signal?: AbortSignal): Promise<string> {
+async function saveLensRun(bridge: SavedLensesStore, asked: SaveLensAsked, ask: AskTheUser, signal?: AbortSignal): Promise<string> {
   if (asked.operation === "start_new") return startedNew(bridge, ask, signal);
   const saved = await savedOrRefused(bridge);
   switch (asked.operation) {
@@ -114,7 +114,7 @@ async function saveLensRun(bridge: SavedLensesStore, asked: SaveLensAsked, ask: 
   }
 }
 
-export function saveLensTool(bridge: SavedLensesStore, ask: AskToDelete): Tool {
+export function saveLensTool(bridge: SavedLensesStore, ask: AskTheUser): Tool {
   return {
     spec: SAVE_LENS_SPEC,
     run: (input, signal) => saveLensRun(bridge, requested(saveLensAsked(input)), ask, signal),

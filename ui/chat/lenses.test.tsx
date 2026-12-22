@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { ProjectView } from "../bridge";
-import { BLEND_LIMIT, LENS_SET_ASIDE, lensBlock, lensOf, lensTokens } from "../model/lenses";
+import { BLEND_LIMIT, LENS_SET_ASIDE, LENSES, lensBlock, lensOf, lensTokens, partPicked } from "../model/lenses";
 import type { ModelRequest, ToolCall } from "../model/provider";
 import { setLensTool } from "../model/tools";
 import { askClaude } from "../testing/askClaude";
@@ -181,6 +181,84 @@ describe("a project's lens", () => {
       const lenses = screen.getByRole("region", { name: "Lenses" });
       expect((within(lenses).getByRole("radio", { name: `Blend: ${jazzMetal.name}` }) as HTMLInputElement).checked).toBe(true);
       expect(within(lenses).getByLabelText("What the blend tells Claude").textContent).toBe(lensOf(jazzMetal)!.card);
+    });
+
+    it("is built by hand in the Lenses panel, a row per kind, with the clash and cost shown before it is used; Claude gets it next message", async () => {
+      const { bridge, provider, user } = await renderApp(project, [says("Here.")]);
+
+      await user.click(chat().getByRole("button", { name: "Lens" }));
+      await user.click(screen.getByRole("button", { name: "Blend…" }));
+      const grid = within(screen.getByRole("region", { name: "Blend" }));
+      const use = grid.getByRole("button", { name: "Use in this project" }) as HTMLButtonElement;
+      expect(use.disabled).toBe(true);
+      await user.selectOptions(grid.getByRole("combobox", { name: "Harmony" }), "Jazz");
+      await user.selectOptions(grid.getByRole("combobox", { name: "Groove & drums" }), "Metal");
+      expect(grid.getByText("These parts don't disagree on feel or tempo.")).toBeTruthy();
+      await user.selectOptions(grid.getByRole("combobox", { name: "Bass" }), "Jazz");
+
+      expect(grid.getByLabelText("Bass, from Jazz").textContent).toBe(partPicked("jazz.bass")!.part.text);
+      expect(grid.getByRole("list", { name: "Where the parts disagree" }).textContent).toContain(
+        "Jazz bass assumes a swung feel; Metal groove & drums is straight. Claude will follow the groove.",
+      );
+      expect(grid.getByLabelText("What the blend costs").textContent).toBe(`About ${lensTokens(lensOf(jazzMetal)!)} tokens of ${BLEND_LIMIT}.`);
+      await user.click(use);
+
+      expect(bridge.lensCalls).toEqual([jazzMetal]);
+      expect(((await screen.findByRole("radio", { name: `Blend: ${jazzMetal.name}` })) as HTMLInputElement).checked).toBe(true);
+      await user.click(screen.getByRole("button", { name: "Back to chat" }));
+      await askClaude(user, "what is here?", "Here.");
+      expect(userText(provider.requests[0])).toContain(lensBlock(lensOf(jazzMetal)!));
+    });
+
+    it("lists in each row only the lenses with that kind, and — clears a row", async () => {
+      const { user } = await renderApp({ ...project, lens: jazzMetal }, []);
+
+      await user.click(chat().getByRole("button", { name: `Lens: ${jazzMetal.name}` }));
+      await user.click(screen.getByRole("button", { name: "Blend…" }));
+      const grid = within(screen.getByRole("region", { name: "Blend" }));
+      const bass = grid.getByRole("combobox", { name: "Bass" }) as HTMLSelectElement;
+      expect(bass.value).toBe("jazz");
+      const offered = within(bass).getAllByRole("option").map((option) => option.textContent);
+      expect(offered[0]).toBe("—");
+      expect(offered).not.toContain("Metal");
+      expect(offered.slice(1)).toEqual(LENSES.filter((lens) => lens.parts.some((part) => part.kind === "bass")).map(({ name }) => name));
+
+      await user.selectOptions(bass, "—");
+
+      expect(bass.value).toBe("");
+      expect(grid.queryByLabelText("Bass, from Jazz")).toBeNull();
+      expect(grid.queryByRole("list", { name: "Where the parts disagree" })).toBeNull();
+    });
+
+    it("starts from a built-in lens's parts, read under that lens", async () => {
+      const metal = lensOf("metal")!;
+      const { user } = await renderApp(project, []);
+
+      await user.click(chat().getByRole("button", { name: "Lens" }));
+      await user.click(screen.getByText("3 parts", { selector: "summary" }));
+      expect(screen.getByRole("list", { name: "The Metal lens's parts" }).textContent).toContain(`Groove & drums: ${metal.parts[1].text}`);
+      await user.click(screen.getByRole("button", { name: "Start a blend from Metal" }));
+
+      const grid = within(screen.getByRole("region", { name: "Blend" }));
+      expect((grid.getByRole("combobox", { name: "Harmony" }) as HTMLSelectElement).value).toBe("metal");
+      expect((grid.getByRole("combobox", { name: "Groove & drums" }) as HTMLSelectElement).value).toBe("metal");
+      expect((grid.getByRole("combobox", { name: "Sound & mix" }) as HTMLSelectElement).value).toBe("metal");
+      expect((grid.getByRole("combobox", { name: "Melody" }) as HTMLSelectElement).value).toBe("");
+    });
+
+    it("over the limit can't be used, and the cost line names the part to drop", async () => {
+      const { user } = await renderApp(project, []);
+
+      await user.click(chat().getByRole("button", { name: "Lens" }));
+      await user.click(screen.getByRole("button", { name: "Blend…" }));
+      const grid = within(screen.getByRole("region", { name: "Blend" }));
+      await user.selectOptions(grid.getByRole("combobox", { name: "Harmony" }), "rnb-gospel");
+      await user.selectOptions(grid.getByRole("combobox", { name: "Groove & drums" }), "Latin");
+      await user.selectOptions(grid.getByRole("combobox", { name: "Bass" }), "Hip-hop");
+      await user.selectOptions(grid.getByRole("combobox", { name: "Melody" }), "Pop");
+
+      expect(grid.getByLabelText("What the blend costs").textContent).toMatch(new RegExp(`tokens of ${BLEND_LIMIT}\\. Too many: drop hip-hop.bass to fit\\.$`));
+      expect((grid.getByRole("button", { name: "Use in this project" }) as HTMLButtonElement).disabled).toBe(true);
     });
 
     it("refuses a part a lens doesn't have, naming that lens's parts, and a blend over its limit, naming the part to drop", async () => {

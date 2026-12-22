@@ -60,7 +60,7 @@ const CHARACTERS_A_TOKEN = 4;
 
 const kindOrder = (kind: PartKind): number => PART_KINDS.findIndex((each) => each.id === kind);
 
-const kindName = (kind: PartKind): string => PART_KINDS[kindOrder(kind)].name;
+export const kindName = (kind: PartKind): string => PART_KINDS[kindOrder(kind)].name;
 
 export const sourcesHeading = (part: LensPart): string => `### ${kindName(part.kind)}`;
 

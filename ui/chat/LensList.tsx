@@ -1,5 +1,9 @@
+import { useState } from "react";
+
 import type { ProjectLens } from "../bridge";
-import { BLEND_ID, LENSES, lensOf, lensTokens, NO_LENS, type Lens } from "../model/lenses";
+import { picksFromLens, picksFromProject, type BlendPicks } from "../model/blendGrid";
+import { BLEND_ID, kindName, LENSES, lensOf, lensTokens, NO_LENS, type Lens } from "../model/lenses";
+import { BlendGrid } from "./BlendGrid";
 
 export interface LensListProps {
   picked: ProjectLens;
@@ -21,8 +25,32 @@ function LensChoice({ name, checked, onPick, children }: { name: string; checked
   );
 }
 
+function LensParts({ lens, onStart }: { lens: Lens; onStart(): void }) {
+  return (
+    <details className="lens-parts">
+      <summary>{lens.parts.length} parts</summary>
+      <ul aria-label={`The ${lens.name} lens's parts`}>
+        {lens.parts.map((part) => (
+          <li key={part.kind}>
+            <strong>{kindName(part.kind)}:</strong> {part.text}
+          </li>
+        ))}
+      </ul>
+      <button type="button" aria-label={`Start a blend from ${lens.name}`} onClick={onStart}>
+        Start a blend from this
+      </button>
+    </details>
+  );
+}
+
 export function LensList({ picked, onPick, onClose }: LensListProps) {
   const now = lensOf(picked);
+  const [picks, setPicks] = useState<BlendPicks | null>(null);
+  const [started, setStarted] = useState(0);
+  const startFrom = (lens: Lens) => {
+    setPicks(picksFromLens(lens));
+    setStarted(started + 1);
+  };
   return (
     <section aria-label="Lenses" className="chat-messages lenses">
       <div className="lyrics-list-head">
@@ -47,6 +75,7 @@ export function LensList({ picked, onPick, onClose }: LensListProps) {
             <p className="lens-card" aria-label={`What the ${lens.name} lens tells Claude`}>
               {lens.card}
             </p>
+            <LensParts lens={lens} onStart={() => startFrom(lens)} />
           </LensChoice>
         ))}
         {now?.id === BLEND_ID && (
@@ -60,6 +89,13 @@ export function LensList({ picked, onPick, onClose }: LensListProps) {
           </LensChoice>
         )}
       </ul>
+      {picks === null ? (
+        <button type="button" onClick={() => setPicks(picksFromProject(picked))}>
+          Blend…
+        </button>
+      ) : (
+        <BlendGrid key={started} picks={picks} onPicks={setPicks} onUse={onPick} />
+      )}
     </section>
   );
 }

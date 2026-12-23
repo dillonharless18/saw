@@ -2740,6 +2740,11 @@ button.track-plugin-name {
   background: color-mix(in srgb, var(--note-selected) 32%, transparent);
 }
 
+.clip-block:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .clip-menu {
   z-index: 10;
   display: flex;

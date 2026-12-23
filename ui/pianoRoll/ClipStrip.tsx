@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import type { ClipId, ClipView, DuplicateClip, FadesEdit, MoveClip } from "../bridge";
+import { MENU_KEYS, asksForMenu, menuUnder } from "../menuKeys";
 import { canFade } from "./clipFades";
 import { FadesDialog } from "./FadesDialog";
 import { NameBox, renamedUnlessKept } from "../NameBox";
@@ -93,7 +94,7 @@ const MARK_CLASSES: readonly [keyof BlockMarks, string][] = [
 
 const blockClass = (marks: BlockMarks) => ["clip-block", ...MARK_CLASSES.filter(([mark]) => marks[mark]).map(([, name]) => name)].join(" ");
 
-const HOW_TO_CHANGE_IT = "Drag to move it. Double-click to rename it. Right-click for more.";
+const HOW_TO_CHANGE_IT = "Drag to move it. Double-click to rename it. Right-click or press Shift-F10 for more.";
 
 const blockTitle = (block: ClipBlock) => (block.missing ? `${SILENT_UNTIL_ITS_FILE_IS_BACK} ${HOW_TO_CHANGE_IT}` : HOW_TO_CHANGE_IT);
 
@@ -216,6 +217,8 @@ export function ClipStrip({
   const [renaming, setRenaming] = useState<ClipId | null>(null);
   const [menu, setMenu] = useState<OpenMenu | null>(null);
   const [fadesOf, setFadesOf] = useState<ClipId | null>(null);
+  const keyOpener = useRef<HTMLElement | null>(null);
+  const giveTheKeyboardBack = () => keyOpener.current?.focus();
   const blocks = viewport ? clipBlocks(clips, viewport, ticksPerBar) : [];
   return (
     <div
@@ -244,9 +247,18 @@ export function ClipStrip({
               style={{ left: block.left, width: block.width }}
               onMouseDown={isRenaming ? undefined : (event) => onPress(block.id, event)}
               onDoubleClick={() => setRenaming(block.id)}
+              tabIndex={0}
+              aria-keyshortcuts={MENU_KEYS}
               onContextMenu={(event) => {
                 event.preventDefault();
+                keyOpener.current = null;
                 setMenu({ clip: block.id, at: { x: event.clientX, y: event.clientY } });
+              }}
+              onKeyDown={(event) => {
+                if (isRenaming || !asksForMenu(event)) return;
+                event.preventDefault();
+                keyOpener.current = event.currentTarget;
+                setMenu({ clip: block.id, at: menuUnder(event.currentTarget) });
               }}
             >
               {viewport && <BlockWaveform clip={clips.find((clip) => clip.id === block.id)} peaks={peaks} viewport={viewport} block={block} />}
@@ -287,9 +299,19 @@ export function ClipStrip({
         onMoveToTrack={onMoveToTrack}
         onCopyToTrack={onCopyToTrack}
         onFades={setFadesOf}
-        onClose={() => setMenu(null)}
+        onClose={() => {
+          setMenu(null);
+          giveTheKeyboardBack();
+        }}
       />
-      <OpenFades clip={clips.find((clip) => clip.id === fadesOf)} onSetFades={onSetFades} onClose={() => setFadesOf(null)} />
+      <OpenFades
+        clip={clips.find((clip) => clip.id === fadesOf)}
+        onSetFades={onSetFades}
+        onClose={() => {
+          setFadesOf(null);
+          giveTheKeyboardBack();
+        }}
+      />
     </div>
   );
 }

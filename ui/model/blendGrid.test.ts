@@ -52,8 +52,8 @@ describe("the blend grid", () => {
   it("words the clashes for the user, and they change as rows change", () => {
     expect(gridSaid(jazzMetal).clashes).toEqual(["Jazz bass assumes a swung feel; Metal groove & drums is straight. Claude will follow the groove."]);
     expect(gridSaid(withPick(jazzMetal, "groove", "jazz")).clashes).toEqual([]);
-    expect(gridSaid(withPick(jazzMetal, "harmony", "hip-hop")).clashes).toContain(
-      "Hip-hop harmony assumes 85–95 bpm; Metal groove & drums runs at 160 bpm or more. Claude will follow the groove.",
+    expect(gridSaid(withPick(withPick(jazzMetal, "harmony", "hip-hop"), "groove", "house")).clashes).toContain(
+      "Hip-hop harmony assumes 85–95 bpm; House groove & drums runs at 115–130 bpm. Claude will follow the groove.",
     );
   });
 

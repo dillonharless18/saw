@@ -21,6 +21,8 @@ The card in `ui/model/lenses.ts` (id `rock`), part by part, with the sources beh
 - **[SOS-mixing]** Duke Ashton, "Sympathetic Mixing: How To Set Up A Good Mix", Sound On Sound, August 1995. https://www.soundonsound.com/techniques/sympathetic-mixing-how-set-good-mix
 - **[SOS-20tips]** Paul White, "20 Tips On Mixing", Sound On Sound, June 1998. https://www.soundonsound.com/sound-advice/20-tips-mixing
 - **[MR-pan]** Jon Musgrave, "Panning for gold: How to pan properly for an engaging mix", MusicRadar, 8 Jul 2024. https://www.musicradar.com/how-to/pan-properly
+- **[AB-tempo]** "Tempo and genre", Learning Music (Ableton's free course). https://learningmusic.ableton.com/make-beats/tempo-and-genre.html
+- **[IZ-tempo]** Nick Messitte, "Using different tempos to make beats for different genres", iZotope, 27 Oct 2021. https://www.izotope.com/en/learn/using-different-tempos-to-make-beats-for-different-genres
 
 ## The card, part by part
 
@@ -38,6 +40,8 @@ Each part's lines, in the order the card reads, with the sources behind each.
 - **Melodies and leads use the minor pentatonic and blue notes over major chords.** MTO-everett: minor-pentatonic lines and bent blue notes in vocals and leads over a major-mode backing. **A qualifier:** MTO-everett calls it something that happens sometimes; PG-interchange prefers borrowed-chord tones to the parallel minor scale over major changes.
 
 ### Groove & drums
+
+No tempo tag: no page read gives rock a usual range, and the genre-tempo tables read, AB-tempo and IZ-tempo, list none.
 
 - **The drums keep a steady pulse; the bass or a vocal may sit a touch ahead of or behind it, by choice.** DR-rock: the drummer keeps a rock-solid pulse. YH-beat: playing ahead of the beat is common in rock bass, and the drummer keeps time. SB-laidback: a part, a vocal among them, may sit just behind the pulse while the tempo holds. SF-lockin: on top of, in the middle of or behind the beat is a deliberate choice. *Changed:* the card said drums and bass stay tight to the grid while vocals and leads push and pull; YH-beat has the rock bass ahead of the beat, and no page read says rock leads push and pull, so the line now names the bass and the vocal, by choice. `transform_notes` can nudge a part.
 

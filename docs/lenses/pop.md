@@ -26,6 +26,8 @@ The card in `ui/model/lenses.ts` (id `pop`), part by part, with the sources behi
 - **[SOS-mixing]** Duke Ashton, "Sympathetic Mixing: How To Set Up A Good Mix", Sound On Sound, August 1995. https://www.soundonsound.com/techniques/sympathetic-mixing-how-set-good-mix
 - **[SOS-streaming]** Hugh Robjohns, "Q. How loud should I master tracks intended for streaming?", Sound On Sound, July 2019. https://www.soundonsound.com/sound-advice/q-how-loud-should-master-tracks-intended-streaming
 - **[SP-norm]** "Loudness normalization on Spotify", Spotify for Artists support. https://support.spotify.com/artists/article/loudness-normalization
+- **[AB-tempo]** "Tempo and genre", Learning Music (Ableton's free course). https://learningmusic.ableton.com/make-beats/tempo-and-genre.html
+- **[IZ-tempo]** Nick Messitte, "Using different tempos to make beats for different genres", iZotope, 27 Oct 2021. https://www.izotope.com/en/learn/using-different-tempos-to-make-beats-for-different-genres
 
 ## The card, part by part
 
@@ -60,5 +62,6 @@ Each part's lines, in the order the card reads, with the sources behind each.
 
 ## Left out
 
+- **No Groove & drums part,** so no tempo tag (ticket 54): AB-tempo and IZ-tempo give pop no range.
 - **K-pop's section switches and late key changes** (from spike 19): only FLAT-kpop, a software maker's blog, mentions the last-chorus key lift, and no page read describes genre switches between sections. Out until a teaching source is read.
 - **Pages that would not load:** Open Music Theory's popular-music chapters on pressbooks (403; read instead on LibreTexts), MusicTech's songwriting tutorial (403), two Berklee prosody pages (404).

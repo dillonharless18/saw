@@ -84,13 +84,22 @@ describe("the song's feel, read from its notes", () => {
 });
 
 describe("the tempo and feel line", () => {
-  it("on a slow, swung song under Metal says the song is outside the groove, and that Claude only suggests", () => {
+  it("on a slow, swung song under Metal says the song's feel is outside the groove, and that Claude only suggests, and names no tempo, as Metal states none (bug 383)", () => {
     const slowSwung = song({ tempoBpm: 72, notes: swungEighths(0, 8) });
 
     expect(lensPreview(slowSwung, "metal").tempoAndFeel).toEqual([
-      "Your song is at 72 bpm; this groove runs at 160 bpm or more: picking it leaves your tempo as it is, and Claude may suggest another.",
       "Your song's 8ths are swung; this groove is straight: picking it leaves your notes as they are, and Claude may suggest a change.",
     ]);
+  });
+
+  it("on a slow song under House says the song is outside the groove's tempo, and that Claude only suggests", () => {
+    expect(lensPreview(song({ tempoBpm: 72 }), "house").tempoAndFeel).toEqual([
+      "Your song is at 72 bpm; this groove runs at 115–130 bpm: picking it leaves your tempo as it is, and Claude may suggest another.",
+    ]);
+  });
+
+  it("reads a song under Latin against reggaeton's range, the one its sources give", () => {
+    expect(lensPreview(song({ tempoBpm: 96 }), "latin").tempoAndFeel).toEqual(["Your song's 96 bpm fits this groove's 85–100 bpm."]);
   });
 
   it("says the tempo fits when it does", () => {
@@ -105,9 +114,9 @@ describe("the tempo and feel line", () => {
   });
 
   it("is about the blend's groove", () => {
-    const blend: ProjectLens = { name: "Jazz harmony, Metal groove & drums", parts: ["jazz.harmony", "metal.groove"] };
+    const blend: ProjectLens = { name: "Jazz harmony, House groove & drums", parts: ["jazz.harmony", "house.groove"] };
 
-    expect(lensPreview(song({ tempoBpm: 100 }), blend).tempoAndFeel[0]).toMatch(/^Your song is at 100 bpm; this groove runs at 160 bpm or more/);
+    expect(lensPreview(song({ tempoBpm: 100 }), blend).tempoAndFeel[0]).toMatch(/^Your song is at 100 bpm; this groove runs at 115–130 bpm/);
   });
 
   it("with no groove part or no lens leaves tempo and feel to the song", () => {

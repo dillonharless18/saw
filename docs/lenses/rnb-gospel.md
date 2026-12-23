@@ -28,6 +28,8 @@ Teacher sites, only behind lines the card calls common:
 - **[PWJ-neosoul]** Piano With Jonny, "4 Steps to Play Neo Soul Chords on Piano". https://pianowithjonny.com/piano-lessons/4-steps-to-play-neo-soul-chords-on-piano/
 - **[PG-walkups]** PianoGroove, "Blues & Gospel Walk-Ups". https://www.pianogroove.com/blues-piano-lessons/gospel-walk-ups/
 - **[PG-passing]** PianoGroove, "Gospel Passing Chords & Substitutions". https://pianogroove.com/blues-piano-lessons/gospel-passing-chords-substitutions/
+- **[AB-tempo]** "Tempo and genre", Learning Music (Ableton's free course). https://learningmusic.ableton.com/make-beats/tempo-and-genre.html
+- **[IZ-tempo]** Nick Messitte, "Using different tempos to make beats for different genres", iZotope, 27 Oct 2021. https://www.izotope.com/en/learn/using-different-tempos-to-make-beats-for-different-genres
 
 ## The card, part by part
 
@@ -47,6 +49,8 @@ Each part's lines, in the order the card reads, with the sources behind each.
 - **Besides the card, the voice-leading rules** (the Harmony part in `ui/model/lenses.ts`): common practice with parallel and hidden fifths and octaves and the leading tone set aside, as for Jazz. The walk-up above moves one dominant shape by half steps, parallel by design, and the first line's altered dominants don't resolve the leading tone as common practice does.
 
 ### Groove & drums
+
+No tempo tag: no page read gives R&B's usual range. The card's 95–115 bpm is the spread of four Attack tutorials' own tempos (below), one track each, which ticket 54's rule does not count as a style's range. Production blogs found by search put R&B at 60–100 or 65–110; none was read as a teaching source. AB-tempo and IZ-tempo list no R&B.
 
 - **Drum-machine grooves run about 95–115 bpm, their 16ths straight or swung up to about 70 %.** AT-808rnb and AT-darkrnb: 105–115 bpm, swing 60–70 % and 55–70 %; AT-westcoast: 100–110 bpm, no swing; AT-80ssoul: 94 bpm, 52 % on the 16th grid. **The sources differ** from straight to heavily swung, so the card gives the range. Attack's R&B pages don't say which parts the swing is on. SAW's swing is `transform_notes`'s swing operation.
 - **The clap on 2 and 4 or, in half time, on beat 3.** AT-808rnb and AT-darkrnb: clap and snare on beat 3 of each bar (AT-808rnb with the snare just ahead of the clap); AT-80ssoul: claps on 2 and 4 (its model record has one a bar). **A choice, not a rule.** "Half time" is our word for the snare on beat 3, as in the Hip-hop lens.

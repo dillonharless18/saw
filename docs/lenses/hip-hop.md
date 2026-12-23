@@ -11,6 +11,9 @@ The card in `ui/model/lenses.ts` (id `hip-hop`), part by part, with the sources 
 - **[AT-boombap]** Attack Magazine, "Beat Dissected: 90s Boom Bap Hip Hop", 8 May 2021. https://www.attackmagazine.com/technique/beat-dissected/90s-boom-bap-hip-hop/
 - **[AT-808]** Attack Magazine, "Creating 808-Style Basslines For Jungle, Trap And Footwork", 1 Sep 2021 (funded by a plugin maker; used for method only). https://www.attackmagazine.com/technique/tutorials/creating-808-style-basslines-for-jungle-trap-and-footwork/
 - **[AT-swing]** Attack Magazine, "DAW Drum Machine Swing" (Passing Notes), 1 Jul 2013. https://www.attackmagazine.com/technique/passing-notes/daw-drum-machine-swing/
+- **[IZ-tempo]** Nick Messitte, "Using different tempos to make beats for different genres", iZotope, 27 Oct 2021. https://www.izotope.com/en/learn/using-different-tempos-to-make-beats-for-different-genres
+- **[AB-tempo]** "Tempo and genre", Learning Music (Ableton's free course). https://learningmusic.ableton.com/make-beats/tempo-and-genre.html
+- **[BK-hiphop]** Prince Charles Alexander, "Essential Features of Hip-Hop Production: Tempo, Instrumentation, Rhythmic Feel and Sonic Density", Berklee Today, 2 Jun 2022. https://www.berklee.edu/news/essential-features-hip-hop-production-tempo-instrumentation-rhythmic-feel-and-sonic-density
 
 ## The card, part by part
 
@@ -24,8 +27,10 @@ Each part's lines, in the order the card reads, with the sources behind each.
 
 ### Groove & drums
 
+Tagged 85–95 bpm (boom bap) and 140–160 bpm (trap), on this part and on the parts that assume one of them. IZ-tempo gives 85–95 as hip-hop's typical tempo, which the card reads as boom bap's; CM-trap gives 140–160 as most trap's. **Wider and other ranges:** AB-tempo gives hip-hop 60–100, which holds boom bap's; BK-hiphop gives old-school East Coast hip-hop 100–120 and early West Coast 90–100, later 90–120, and names no boom bap. So the card says boom bap is "commonly" 85–95.
+
 - **Two ways of working, boom bap and trap: tell them by tempo, or ask.** FM-six sets "golden era" sampled-break hip-hop beside the 808-based trap that now dominates; the two tempo ranges below don't overlap. *Our framing.*
-- **Boom bap is slow, commonly 85–95 bpm.** *Common practice.* CM-nod sets 95 bpm; FM-six gives 80–140 bpm for hip-hop and its offshoots at large. The 85–95 range itself comes only from vendor and sample-pack blogs (Native Instruments, Beatstorapon), so the card says "commonly".
+- **Boom bap is slow, commonly 85–95 bpm.** *Common practice.* CM-nod sets 95 bpm; FM-six gives 80–140 bpm for hip-hop and its offshoots at large. The 85–95 range is IZ-tempo's typical tempo for hip-hop; other pages read give it wider or elsewhere (the tag line above), so the card says "commonly".
 - **The kick lands hard on the beat, the snare on 2 and 4, the hats keep time.** AT-boombap (kick on the downbeats, snare on the upbeats, hats running through); CM-nod (snares on 2 and 4, the first kick of each bar on the grid). Hats: AT-boombap's text says 16ths, its piano roll shows 8ths, as `write_pattern`'s boom_bap writes them; the card leaves the rate open.
 - **Its nod comes from swing, modest on kick and snare and stronger on the hats.** AT-boombap: one 8th-note swing setting at 57 % on kick and snare, a heavier 16th-note setting (74 %) on the hats. FM-six step 1: drum-machine groove templates for this style. AT-swing explains the percentages (50 % is straight). SAW's swing is `transform_notes`'s swing operation; `write_pattern`'s boom_bap already swings kick, snare and clap at 57 %.
 - **From velocity (soft hits between the loud ones).** AT-boombap: velocity is what sets the feel, "don't skip this part"; its piano roll's velocity lane shows soft kicks and snares between the main hits, which `write_pattern`'s boom_bap writes. **A difference:** CM-nod evens out velocities that came out too loud or quiet after playing the beat in, a clean-up rather than a feel.

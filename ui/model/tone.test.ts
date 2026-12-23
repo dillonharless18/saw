@@ -157,7 +157,7 @@ describe("the groove the tone card suggests", () => {
 
     expect(tempos).toContain(92);
     expect(cardGroove(card, at(92), null)?.part).toBe("hip-hop.groove");
-    expect(cardGroove(card, at(184), null)?.part).toBe("metal.groove");
+    expect(cardGroove(card, at(184), null)?.part).toBeUndefined();
     expect(cardGroove(card, at(92), { lens: "rnb-gospel", why: "The clap on 2 and 4." })).toEqual({ part: "rnb-gospel.groove", why: "The clap on 2 and 4." });
   });
 });

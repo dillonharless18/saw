@@ -21,6 +21,7 @@ The lens covers salsa and reggaeton. Regional Mexican music (corridos, banda, no
 Corroboration only, not a teaching source:
 
 - **[WP-dembow]** Wikipedia, "Dembow beat" (as read 2026-12-20). https://en.wikipedia.org/wiki/Dembow_beat
+- **[RP-dj]** Richard Powers, "How to Be a Better Dance DJ", Stanford Social Dance. https://socialdance.stanford.edu/Syllabi/DJtips.htm
 
 ## The card, part by part
 
@@ -33,6 +34,8 @@ Each part's lines, in the order the card reads, with the sources behind each.
 - **Besides the card, the voice-leading rules** (the Harmony part in `ui/model/lenses.ts`): the loose rule set with parallel and hidden fifths and octaves set aside, as for Rock and Hip-hop. The montuno above doubles its line in octaves, parallel by design.
 
 ### Groove & drums
+
+Tagged 85–100 bpm, reggaeton's: FM-reggaeton gives 85–100 as reggaeton's typical tempo, some recent tracks 110 or more. Salsa has no range: the only figure read is RP-dj's chart for social dancers (best at 94, from 86 to 100), a DJ's recommendation for mixed-level dancers, and pages counting salsa by the quarter note give about double. So a salsa song is read against reggaeton's range: the tempo line and a blend's clash say so.
 
 - **Two styles, salsa and reggaeton: tell them by the groove, or ask.** The lens's scope: salsa and reggaeton.
 - **Salsa rests on clave, a two-bar rhythm of five strokes, a three-side and a two-side.** BP-clave: most Afro-Cuban styles are built around one clave pattern, fixed and repeated through the song, two measures long, one measure with two strokes and the other with three (the 2-side and the 3-side). PS-clave: three attacks in one bar, two in the other.

@@ -23,6 +23,9 @@ The card in `ui/model/lenses.ts` (id `electronic`), part by part, with the sourc
 - **[MR-pop-edm]** "3 successful track arrangements for pop and EDM, explained", MusicRadar (Computer Music), 24 Jan 2022. https://www.musicradar.com/news/3-successful-track-arrangements-explained
 - **[IN-osborn]** Brad Osborn, "Formal Functions and Rotations in Top-40 EDM", *Intégral* (Eastman School of Music). https://theory.esm.rochester.edu/integral//?p=6372
 - **[SOS-mixing]** Duke Ashton, "Sympathetic Mixing: How To Set Up A Good Mix", Sound On Sound, August 1995. https://www.soundonsound.com/techniques/sympathetic-mixing-how-set-good-mix
+- **[AB-tempo]** "Tempo and genre", Learning Music (Ableton's free course). https://learningmusic.ableton.com/make-beats/tempo-and-genre.html
+- **[IZ-tempo]** Nick Messitte, "Using different tempos to make beats for different genres", iZotope, 27 Oct 2021. https://www.izotope.com/en/learn/using-different-tempos-to-make-beats-for-different-genres
+- **[NI-techno]** "How to make techno", Native Instruments blog, 20 Dec 2022. https://www.native-instruments.com/blogs/blog/how-to-make-techno
 
 ## The card, part by part
 
@@ -39,6 +42,8 @@ Each part's lines, in the order the card reads, with the sources behind each.
 - **Hooks are short repeated motifs or sounds.** MR-16hooks: hooks short and easy to repeat, percussion or bass riffs as the hook where there is no tune. MR-hooks: a hook is short, simple and repeated, and can be a sound. MR-minimal: the loop needs something to hook the listener.
 
 ### Groove & drums
+
+No tempo tag: the lens is electronic music at large, and AB-tempo alone puts its styles from 60–90 bpm (dub) to 160–180 (drum and bass). The card names house and techno only as four-on-the-floor styles. House's 115–130 is tagged on its own lens. Techno's is recorded here, untagged: AB-tempo 120–140 (with trance), NI-techno 125–140, IZ-tempo 120–125. *Our call:* a tag of house's and techno's ranges would tell a song at any other electronic tempo that this groove doesn't fit.
 
 - **The kick sets the grid (four on the floor for house and techno), and the bass is placed around the kick so they don't sound together in the low end.** MR-house: a kick on every quarter note. MR-4floor: house and techno kick patterns. MR-techno: the repeated 4/4 kick is techno's backbone. AT-techhouse: a four-to-the-floor base. MR-kickbass: bass on the offbeats, or ducked by a sidechain under each kick, or filling the gaps between kicks. AT-basslines: offbeat bass so kick and bass don't clash, and sidechain ducking. **A qualifier:** MR-kickbass also shows styles that fuse kick and bass in one sound (trap).
 

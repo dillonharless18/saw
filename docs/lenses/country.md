@@ -20,6 +20,9 @@ The card in `ui/model/lenses.ts` (id `country`), part by part, with the sources 
 - **[DM-pitfalls]** Jason Blume, "Five lyric pitfalls to avoid when writing Country songs – or ANY songs!", Disc Makers Blog, 30 Nov 2015 (updated 21 Apr 2025). https://blog.discmakers.com/?p=18562
 - **[AS-lyrics]** Dean Fields, "How To Write Lyrics", American Songwriter. https://americansongwriter.com/how-to-write-lyrics-2/
 - **[PP-match]** Pat Pattison, "Looking for the Perfect Match", patpattison.com. https://www.patpattison.com/perfect-match
+- **[RP-dj]** Richard Powers, "How to Be a Better Dance DJ", Stanford Social Dance. https://socialdance.stanford.edu/Syllabi/DJtips.htm
+- **[AB-tempo]** "Tempo and genre", Learning Music (Ableton's free course). https://learningmusic.ableton.com/make-beats/tempo-and-genre.html
+- **[IZ-tempo]** Nick Messitte, "Using different tempos to make beats for different genres", iZotope, 27 Oct 2021. https://www.izotope.com/en/learn/using-different-tempos-to-make-beats-for-different-genres
 
 ## The card, part by part
 
@@ -37,6 +40,8 @@ Each part's lines, in the order the card reads, with the sources behind each.
 - **Verse melodies sit in the voice's speaking range and the chorus climbs.** AS-verse: a conversational verse in a narrow range leaves the chorus room to go up. AS-chorus: write the verse low so the chorus can rise. **A qualifier:** both are general songwriting advice, not country's alone; no country-only page read covers melody range.
 
 ### Groove & drums
+
+No tempo tag: no page read gives country a usual range. RP-dj gives tempos for social dances, a club two-step and waltzes among them, as a DJ's chart for dancers rather than a style's range; AB-tempo and IZ-tempo list no country.
 
 - **The feel is a train beat, a two-beat, a shuffle, a waltz or a ballad.** PAS-grooves: the train beat, the country waltz and the classic shuffle as country's core grooves. DR-country and MD-train: the train beat is the most common country groove; DR-country plays country ballads with a cross-stick. GW-twobeat: the two-beat "boom-chick" is the classic country rhythm (shown on guitar). *Changed:* the card said "a two-step or a straight ballad"; the pages call the feel a two-beat, name the waltz, and say nothing of a straight ballad, so the line follows them.
 

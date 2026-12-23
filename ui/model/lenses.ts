@@ -108,6 +108,7 @@ const BOOM_BAP_TEMPO: BpmRange = { low: 85, high: 95 };
 const TRAP_TEMPO: BpmRange = { low: 140, high: 160 };
 const HOUSE_TEMPO: BpmRange = { low: 115, high: 130 };
 const DUBSTEP_TEMPO: BpmRange = { low: 135, high: 145 };
+const REGGAETON_TEMPO: BpmRange = { low: 85, high: 100 };
 
 const PARALLELS: readonly RuleId[] = ["parallel_fifths", "parallel_octaves", "hidden_fifths", "hidden_octaves"];
 
@@ -306,7 +307,7 @@ export const LENSES: readonly Lens[] = [
       "guide, not a rule. Reggaeton runs at about 85–100 bpm, some tracks faster. Its dembow is a kick on every " +
       "beat with the snare three and six 16ths after beats 1 and 3, so each half bar groups 3+3+2; the vocal is " +
       "sung or rapped. Vary the beat with one or two additions, such as a tom fill or a snare fill closing each " +
-      "four bars, rather than many."),
+      "four bars, rather than many.", { tempo: [REGGAETON_TEMPO] }),
     part("bass", [],
       "In salsa, the bass anticipates, landing on the and of 2 and on 4.",
       "In salsa, the bass anticipates: it lands on the and of 2 and on 4, held across beat 3 and into the next bar, " +
@@ -334,7 +335,7 @@ export const LENSES: readonly Lens[] = [
       "is chromatic and fast, broken by half-time slams. Black metal repeats each note of arpeggios and runs in " +
       "fast 16ths, left to ring, over blast beats. A blast beat alternates evenly, cymbal and kick together, then " +
       "snare, at about 160–200 bpm. Double kick runs 16ths with bursts of 16th triplets, in flurries with gaps; " +
-      "even or varied hits are a choice. Play tight to the grid.", { feel: "straight", tempo: [{ low: 160, high: null }] }),
+      "even or varied hits are a choice. Play tight to the grid.", { feel: "straight" }),
     part("sound", ["change_track", "check_mix"],
       "Claude says SAW has no ride, crash or guitar sound; mix advice doubles the rhythm parts and pans them hard apart.",
       "The kit here has no ride, crash or china and there is no guitar sound: say so; use hats, and the bass or the " +

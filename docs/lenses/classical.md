@@ -41,4 +41,5 @@ Each part's lines, in the order the card reads, with the sources behind each.
 
 ## Left out
 
+- **No Groove & drums part,** so no tempo tag (ticket 54): the card leaves tempo to the piece.
 - **Pages that would not load:** the Milne textbook's part-writing guide and modulation chapter, Iowa State's Comprehensive Musicianship tutorials, Open Music Theory on pressbooks (all 403), and three Puget Sound pages that no longer exist (404).

@@ -29,7 +29,7 @@ describe("what Claude says a lens would change", () => {
     expect(message.role === "user" && message.text).toBe(
       `<project_context>\nTempo: 72 bpm\n</project_context>\n\n${lensBlock(metal)}\n\nWhat the app worked out from the song under this lens:\n` +
         "- No notes to check voice leading on yet.\n- Galant schemata: not offered.\n" +
-        "- Your song is at 72 bpm; this groove runs at 160 bpm or more: picking it leaves your tempo as it is, and Claude may suggest another.\n\n" +
+        "- Nothing in this groove's tempo or feel differs from your song.\n\n" +
         "What would you change in this song under this lens?",
     );
   });

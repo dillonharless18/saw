@@ -38,11 +38,22 @@ describe("the Groove & drums part a measured tempo and swing suggest", () => {
     });
   });
 
-  it("suggests Metal's groove at 175 bpm with straight 8ths, meeting both its tags", () => {
+  it("suggests Metal's groove at 175 bpm with straight 8ths by its feel alone, as it states no tempo (bug 383)", () => {
     expect(measuredGroove(175, straightEighths)).toEqual({
       part: "metal.groove",
-      why: "Your examples run at 175 bpm and play straight 8ths; Metal's Groove & drums runs at 160 bpm or more and is straight.",
+      why: "Your examples play straight 8ths; Metal's Groove & drums is straight.",
     });
+  });
+
+  it("suggests Latin's groove at 98 bpm, within reggaeton's range and above boom bap's", () => {
+    expect(measuredGroove(98, null)).toEqual({
+      part: "latin.groove",
+      why: "Your examples run at 98 bpm; Latin's Groove & drums runs at 85–100 bpm.",
+    });
+  });
+
+  it("known bug 395: straight 8ths at a house tempo get Metal's groove, as its feel ties House's tempo and comes first in lens order", () => {
+    expect(measuredGroove(124, straightEighths)?.part).toBe("metal.groove");
   });
 
   it("suggests Jazz's groove for swung 8ths at a tempo no groove names", () => {
@@ -64,7 +75,7 @@ describe("the Groove & drums part a measured tempo and swing suggest", () => {
   it("suggests nothing when no groove's tags are met", () => {
     expect(measuredGroove(105, null)).toBeNull();
     expect(measuredGroove(null, null)).toBeNull();
-    expect(measuredGroove(105, straightEighths)).toBeNull();
+    expect(measuredGroove(105, swungSixteenths)).toBeNull();
   });
 
   it("suggests House's groove at 124 bpm, within the range its sources give", () => {
@@ -91,7 +102,8 @@ describe("Claude's groove beside the measured one", () => {
   });
 
   it("falls back to the measured groove when Claude's contradicts the tempo or swing", () => {
-    expect(grooveSuggested({ lens: "metal", why: "Fast." }, 90, swungSixteenths)?.part).toBe("hip-hop.groove");
+    expect(grooveSuggested({ lens: "house", why: "Four on the floor." }, 90, swungSixteenths)?.part).toBe("hip-hop.groove");
+    expect(grooveSuggested({ lens: "metal", why: "Fast." }, 90, swungEighths)?.part).toBe("jazz.groove");
     expect(grooveSuggested({ lens: "jazz", why: "Swing." }, 175, straightEighths)?.part).toBe("metal.groove");
   });
 

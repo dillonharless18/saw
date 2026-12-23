@@ -23,6 +23,9 @@ The card in `ui/model/lenses.ts` (id `jazz`), part by part, with the sources beh
 - **[BM-roots]** John Goldsby, "Jazz Concepts: Back To The Roots", Bass Magazine, 22 Dec 2021. https://bassmagazine.com/issues/issue-9/jazz-concepts-back-to-the-roots/
 - **[YH-walk]** E.E. Bradman, "How to Construct Walking Basslines", Yamaha Hub, 25 Oct 2024. https://hub.yamaha.com/guitars/bass/how-to-construct-walking-basslines
 - **[PG-walk]** David Brewster, "Jazz Boot Camp: Walk the Line", Premier Guitar, 26 Mar 2016. https://www.premierguitar.com/articles/24004-jazz-boot-camp-walk-the-line
+- **[CU-tempo]** "Medium tempo", "Up tempo" and "Ballad", Jazz Glossary, Center for Jazz Studies, Columbia University. https://ccnmtl.columbia.edu/projects/jazzglossary/m/medium_tempo.html, https://ccnmtl.columbia.edu/projects/jazzglossary/u/up_tempo.html, https://ccnmtl.columbia.edu/projects/jazzglossary/b/ballad.html
+- **[AB-tempo]** "Tempo and genre", Learning Music (Ableton's free course). https://learningmusic.ableton.com/make-beats/tempo-and-genre.html
+- **[IZ-tempo]** Nick Messitte, "Using different tempos to make beats for different genres", iZotope, 27 Oct 2021. https://www.izotope.com/en/learn/using-different-tempos-to-make-beats-for-different-genres
 
 ## The card, part by part
 
@@ -43,6 +46,8 @@ Each part's lines, in the order the card reads, with the sources behind each.
 - **Comping puts chords off the beat and leaves room for the melody, and a melody lands chord tones on strong beats, reaching them through enclosures and chromatic passing notes.** PWJ-comping: comping is the background behind a soloist, built on off-beat figures and anticipations, with the soloist the first thing to listen to. LJS-comping: anticipations and upbeats are central to swing comping, and filling every gap is a mistake. PG-comping: comping balances giving the soloist room with pushing them, by syncopation. PGr-enclosures: in bebop lines chord tones usually fall on strong beats, approached by notes a half step above and below. PG-guide: chromatic half steps into the changes. **A qualifier:** PGr-enclosures's teacher says diatonic approach notes also work, and a chord tone may be delayed to beat 3.
 
 ### Groove & drums
+
+No tempo tag: jazz spans every tempo. CU-tempo names ballad, medium and up tempo as its three basic tempos, slowest to fastest, with no figures, and AB-tempo and IZ-tempo give jazz no range. The card names no style inside jazz (swing, bebop) that would carry a range of its own.
 
 - **Eighth notes swing unless the user says straight.** YH-swing: jazz commonly divides the beat in three (swing), while rock and pop are commonly straight; swing is often marked on straight-looking notation. *Our default:* no page says an unmarked jazz chart swings, so "unless the user says straight" is the card's own instruction.
 - *The part's beat is tagged swung* (what a blend checks other parts against), on YH-swing above.

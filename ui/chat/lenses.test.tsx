@@ -317,13 +317,13 @@ describe("what a lens will change", () => {
     expect(parts.textContent).toContain("Voice leading is checked by loose rules, with parallel fifths and parallel octaves no longer flagged.");
   });
 
-  it("previews Metal on a slow, swung song before it is picked: the tempo and the feel are outside its groove", async () => {
+  it("previews Metal on a slow, swung song before it is picked: the feel is outside its groove, and no tempo is named, as Metal states none (bug 383)", async () => {
     const { bridge, lenses, user } = await openLenses(slowSwung);
 
     const preview = within(lenses.getByRole("group", { name: "What Metal will change in this song" }));
     await user.click(preview.getByRole("button", { name: "What it will change in this song" }));
 
-    expect(preview.getByText(/^Your song is at 72 bpm; this groove runs at 160 bpm or more: picking it leaves your tempo as it is/)).toBeTruthy();
+    expect(preview.queryByText(/this groove runs at/)).toBeNull();
     expect(preview.getByText(/^Your song's 8ths are swung; this groove is straight/)).toBeTruthy();
     expect(preview.getByText("Galant schemata: not offered.")).toBeTruthy();
     expect(bridge.lensCalls).toEqual([]);
@@ -338,7 +338,7 @@ describe("what a lens will change", () => {
     expect(grid.getByLabelText("What Groove & drums, from Metal, will change").textContent).toBe(metal.parts.find((part) => part.kind === "groove")!.plain);
     await user.click(grid.getByRole("button", { name: "What it will change in this song" }));
 
-    expect(grid.getByText(/^Your song is at 72 bpm; this groove runs at 160 bpm or more/)).toBeTruthy();
+    expect(grid.getByText(/^Your song's 8ths are swung; this groove is straight/)).toBeTruthy();
   });
 
   it("is only a preview: picking a lens after it changes no notes", async () => {
@@ -382,7 +382,7 @@ describe("asking Claude what a lens would change", () => {
     expect(request.tools).toEqual([]);
     expect(userText(request)).toMatch(/^<project_context>\n/);
     expect(userText(request)).toContain(lensBlock(metal));
-    expect(userText(request)).toContain("- Your song is at 72 bpm; this groove runs at 160 bpm or more");
+    expect(userText(request)).toContain("- Nothing in this groove's tempo or feel differs from your song.");
     expect(bridge.lensCalls).toEqual([]);
     expect(bridge.commands).toEqual([]);
     expect(bridge.batches).toEqual([]);

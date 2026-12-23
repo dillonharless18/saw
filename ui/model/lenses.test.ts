@@ -151,6 +151,16 @@ describe("lenses", () => {
       const headings = sourcesFile(id).split("\n").filter((line) => line.startsWith("### "));
       expect(headings).toEqual(lensOf(id)!.parts.map(sourcesHeading));
     });
+
+    const grooveSources = (id: string): string | undefined => sourcesFile(id).split(/^### /m).find((section) => section.startsWith("Groove & drums\n"));
+
+    it.each(SOURCES_FILES)("%s's sources file says under Groove & drums which tempo its part is tagged with, or that it has none, or that the lens has no such part", (id) => {
+      const groove = lensOf(id)!.parts.find((part) => part.kind === "groove");
+      const tempo = groove?.beat.tempo;
+      if (groove === undefined) expect(sourcesFile(id)).toContain("No Groove & drums part");
+      else if (tempo === undefined) expect(grooveSources(id)).toMatch(/\bNo tempo tag\b/);
+      else for (const { low, high } of tempo) expect(grooveSources(id)).toMatch(new RegExp(`Tagged [^\\n]*${low}–${high} bpm`));
+    });
   });
 
   it("give every part a plain line of what it will change: one short sentence, naming no one, for the screen and never sent", () => {
@@ -202,8 +212,26 @@ describe("lenses", () => {
     expect(card).toContain("never call them wrong");
   });
 
+  it("tag a groove with a tempo only where its sources give the style's usual range: these grooves and ranges, no others", () => {
+    const tagged = LENSES.flatMap((lens) => lens.parts.filter((part) => part.kind === "groove" && part.beat.tempo !== undefined).map((part) => [lens.id, part.beat.tempo]));
+
+    expect(Object.fromEntries(tagged)).toEqual({
+      "hip-hop": [{ low: 85, high: 95 }, { low: 140, high: 160 }],
+      latin: [{ low: 85, high: 100 }],
+      house: [{ low: 115, high: 130 }],
+      dubstep: [{ low: 135, high: 145 }],
+    });
+  });
+
+  it("state every tagged tempo in the card's own text, so Claude reads the range it is checked against", () => {
+    for (const lens of LENSES)
+      for (const part of lens.parts)
+        for (const { low, high } of part.beat.tempo ?? []) expect(lens.card, `${lens.id}.${part.kind}`).toContain(`${low}–${high}`);
+  });
+
   it.each([
     { id: "blues", tags: "swung, as its sources call the shuffle its feel, and no tempo, as none gives a range", beat: { feel: "swung" } },
+    { id: "metal", tags: "straight and no tempo, as no source gives metal's range, only one exercise or a top speed (bug 383)", beat: { feel: "straight" } },
     { id: "house", tags: "115–130 bpm, the range its sources give, and no feel, as they disagree on swing", beat: { tempo: [{ low: 115, high: 130 }] } },
     { id: "dubstep", tags: "135–145 bpm, the range its sources give counted in full time, and no feel, as they disagree on swing", beat: { tempo: [{ low: 135, high: 145 }] } },
   ])("$id tags its groove $tags", ({ id, beat }) => {
@@ -367,8 +395,13 @@ describe("a blend", () => {
       expect(clashesOf(picked("metal.groove", "jazz.bass"))).toEqual(["Jazz bass assumes a swung feel; Metal groove & drums is straight: follow the groove."]);
     });
 
-    it("flag a tempo outside the groove's: Metal groove & drums with Hip-hop harmony (boom bap)", () => {
-      expect(clashesOf(picked("hip-hop.harmony", "metal.groove"))).toEqual(["Hip-hop harmony assumes 85–95 bpm; Metal groove & drums runs at 160 bpm or more: follow the groove."]);
+    it("flag a tempo outside the groove's: House groove & drums with Hip-hop harmony (boom bap)", () => {
+      expect(clashesOf(picked("hip-hop.harmony", "house.groove"))).toEqual(["Hip-hop harmony assumes 85–95 bpm; House groove & drums runs at 115–130 bpm: follow the groove."]);
+    });
+
+    it("flag no tempo against Metal's groove, which states none (bug 383), and none between reggaeton's range and boom bap's, which meet", () => {
+      expect(clashesOf(picked("hip-hop.harmony", "metal.groove"))).toEqual([]);
+      expect(clashesOf(picked("hip-hop.harmony", "latin.groove"))).toEqual([]);
     });
 
     it("flag nothing where tempos meet, feels agree, a part assumes nothing, or there is no groove", () => {

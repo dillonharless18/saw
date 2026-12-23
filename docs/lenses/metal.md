@@ -25,6 +25,8 @@ Drop tunings and palm muting are guitar technique, and SAW's tools are instrumen
 - **[SOS-extreme]** Sound On Sound, "Extreme Metal: The SOS Guide To Recording & Producing Modern Metal" (part 1), November 2009. https://www.soundonsound.com/techniques/extreme-metal
 - **[SOS-mixing]** Sound On Sound, "Mixing Metal: The SOS Guide To Extreme Metal Production, Part 2", December 2009. https://www.soundonsound.com/techniques/mixing-metal
 - **[SOS-mmm1]**, **[SOS-mmm2]**, **[SOS-mmm3]** Sound On Sound, "Making Modern Metal", parts 1 to 3 (pre-production, recording, mixing), January to March 2018. https://www.soundonsound.com/techniques/making-modern-metal-part-1 (and `-part-2`, `-part-3`)
+- **[AB-tempo]** "Tempo and genre", Learning Music (Ableton's free course). https://learningmusic.ableton.com/make-beats/tempo-and-genre.html
+- **[IZ-tempo]** Nick Messitte, "Using different tempos to make beats for different genres", iZotope, 27 Oct 2021. https://www.izotope.com/en/learn/using-different-tempos-to-make-beats-for-different-genres
 
 ## The card, part by part
 
@@ -40,6 +42,8 @@ Each part's lines, in the order the card reads, with the sources behind each.
 - **Besides the card, the voice-leading rules** (the Harmony part in `ui/model/lenses.ts`): the loose rule set with parallel and hidden fifths and octaves set aside, as for Rock. The power chords above are parallel fifths by design.
 
 ### Groove & drums
+
+Tagged straight. No tempo tag (bug 383; the user, 2026-12-22: drop the number). No page read gives metal, or a style named in the card, a usual range: PG-thrash's 175 is one exercise's tempo, MR-subgenres's 230 one figure for speed metal's riffs, DS-blast's figures practice targets, and AB-tempo and IZ-tempo list no metal. The card keeps those figures in its text as what they are.
 
 - **Write muted chugs as short notes on a low pedal, with longer accented chords between.** PG-advanced: the open pedal palm-muted, with short, aggressive chord stabs. PG-thrash: palm-muted 8ths. *Write them as short notes* is SAW's translation of a guitar technique into notes, not a source's claim.
 - **A gallop is an 8th and two 16ths, or the reverse.** PG-thrash: the forward gallop (an 8th then two 16ths) and the reverse.

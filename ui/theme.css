@@ -13,6 +13,7 @@
 
   --accent: #ff5c8a;
   --accent-text: #16171b;
+  --accent-as-words: #ff5c8a;
   --lit-fill: color-mix(in srgb, var(--accent) 22%, transparent);
 
   --bus: #6ea8ff;
@@ -92,6 +93,7 @@
 
   --accent: #d6336c;
   --accent-text: #ffffff;
+  --accent-as-words: #c92462;
 
   --bus: #2a66c9;
 
@@ -111,7 +113,7 @@
   --card-accepted: #3b6fb0;
   --card-set-aside: #a86400;
   --card-discarded: #7b7e88;
-  --playhead: #845901;
+  --playhead: #855a01;
   --cycle-region: rgb(214 51 108 / 0.1);
   --cycle-region-off: rgb(95 99 109 / 0.08);
   --cycle-bar-off: rgb(95 99 109 / 0.4);
@@ -4063,7 +4065,7 @@ button.chat-picture {
 
 .question-recommended {
   font-size: 0.8em;
-  color: color-mix(in srgb, var(--text) 12%, var(--accent));
+  color: var(--accent-as-words);
 }
 
 .question-other {

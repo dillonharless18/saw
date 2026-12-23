@@ -28,16 +28,15 @@ export interface MeasuredContrast {
 type Rgb = readonly [number, number, number];
 type Colour = { rgb: Rgb; alpha: number };
 
-export const WORDS = 4.5;
-export const SEEN = 3;
-export const BAR_LINE_FROM_ROW = 2;
-export const BAR_LINE_FROM_BEAT_LINE = 1.4;
+export const WORDS_RATIO = 4.5;
+export const SEEN_RATIO = 3;
+export const BAR_LINE_FROM_ROW_RATIO = 2;
+export const BAR_LINE_FROM_BEAT_LINE_RATIO = 1.4;
 
 export const QUIETEST_NOTE_CHECKED = 80;
 export const LIT_FILL = 0.22;
 export const PROPOSAL_BAND = 0.3;
 export const SILENCED_BY_SOLO_TINT = 0.12;
-export const RECOMMENDED_TOWARD_TEXT = 0.12;
 export const GREYED_MENU_ITEM = 0.5;
 
 const linear = (channel: number) => {
@@ -53,7 +52,8 @@ const ratio = (a: Rgb, b: Rgb) => {
 };
 
 const HEX = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i;
-const RGB = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:\s*[/,]\s*([\d.]+)(%?))?\s*\)$/i;
+const NUMBER = String.raw`(\d+(?:\.\d+)?)`;
+const RGB = new RegExp(String.raw`^rgba?\(\s*${NUMBER}[\s,]+${NUMBER}[\s,]+${NUMBER}(?:\s*[/,]\s*${NUMBER}(%?))?\s*\)$`, "i");
 
 export function readColour(value: string): Colour | null {
   const text = value.trim();
@@ -84,7 +84,7 @@ export const stackName = (stack: Stack) => stack.map(named).join(" under ");
 
 function flattened(colours: ThemeColours, stack: Stack): Rgb {
   const [bottom, ...above] = stack.map((paint) => colourOf(colours, paint));
-  if (bottom.alpha < 1) throw new Error(`${stackName(stack)} has nothing solid at the bottom to measure against.`);
+  if (!bottom || bottom.alpha < 1) throw new Error(`${stackName(stack) || "A rule with no colours"} has nothing solid at the bottom to measure against.`);
   return above.reduce(laidOver, bottom.rgb);
 }
 
@@ -101,9 +101,12 @@ const at = (token: string, strength: number): Paint => ({ token, strength });
 
 const PANELS = each(["--bg", "--surface", "--surface-raised"]);
 const CARDS = each(["--surface-raised", "--surface"]);
-const ROW_VEILS: readonly Stack[] = [[], solid("--cycle-region"), solid("--cycle-region-off")];
-const ROWS = ["--key-white", "--key-black"].flatMap((row) => ROW_VEILS.map((veil) => [{ token: row }, ...veil]));
-const ROWS_AND_GAPS = [...ROWS, ...under(ROWS, { token: "--clip-gap" })];
+const KEY_ROWS = each(["--key-white", "--key-black"]);
+const CYCLE_VEILS: readonly Stack[] = [[], solid("--cycle-region"), solid("--cycle-region-off")];
+const underEachCycleVeil = (grounds: readonly Stack[]) => grounds.flatMap((ground) => CYCLE_VEILS.map((veil) => [...ground, ...veil]));
+
+export const ROWS = underEachCycleVeil(KEY_ROWS);
+export const GAPS_BETWEEN_CLIPS = underEachCycleVeil(under(KEY_ROWS, { token: "--clip-gap" }));
 const PROPOSAL_BAR = under(each(["--surface-raised"]), at("--note-proposed", PROPOSAL_BAND));
 
 const CHECKED_VELOCITIES = [QUIETEST_NOTE_CHECKED, MAX_VELOCITY];
@@ -111,10 +114,10 @@ const drawnAsANote = (token: string) => CHECKED_VELOCITIES.map((velocity) => at(
 const underANote = (token: string) => drawnAsANote(token).flatMap((note) => under(ROWS, note));
 const underAProposedNote = CHECKED_VELOCITIES.flatMap((velocity) => under(ROWS, at("--note-proposed", proposedVelocityAlpha(velocity))));
 
-const words = (what: string, ink: Stack, grounds: readonly Stack[]): ContrastRule => ({ what, ink, grounds, atLeast: WORDS });
-const seen = (what: string, token: string, grounds: readonly Stack[]): ContrastRule => ({ what, ink: solid(token), grounds, atLeast: SEEN });
+const words = (what: string, ink: Stack, grounds: readonly Stack[]): ContrastRule => ({ what, ink, grounds, atLeast: WORDS_RATIO });
+const seen = (what: string, token: string, grounds: readonly Stack[]): ContrastRule => ({ what, ink: solid(token), grounds, atLeast: SEEN_RATIO });
 const noteSeen = (what: string, token: string): ContrastRule[] =>
-  drawnAsANote(token).map((note, place) => ({ what: `${what} at velocity ${CHECKED_VELOCITIES[place]}`, ink: [note], grounds: ROWS, atLeast: SEEN }));
+  drawnAsANote(token).map((note, place) => ({ what: `${what} at velocity ${CHECKED_VELOCITIES[place]}`, ink: [note], grounds: ROWS, atLeast: SEEN_RATIO }));
 
 export const CONTRAST_RULES: readonly ContrastRule[] = [
   words("text", solid("--text"), [...PANELS, ...ROWS]),
@@ -125,7 +128,7 @@ export const CONTRAST_RULES: readonly ContrastRule[] = [
   words("the letter of a switch silenced by another's solo", solid("--text"), under(PANELS, at("--accent", SILENCED_BY_SOLO_TINT))),
   words("text on the proposal bar", solid("--text"), PROPOSAL_BAR),
   words("the warning red as a word", solid("--meter-clipped"), each(["--bg", "--surface"])),
-  words("a recommended answer's tag", [{ token: "--accent" }, at("--text", RECOMMENDED_TOWARD_TEXT)], each(["--surface-raised"])),
+  words("a recommended answer's tag", solid("--accent-as-words"), each(["--surface-raised"])),
   words("a lyric on a note", solid("--note-lyric"), underANote("--note")),
   words("a lyric on a chosen note", solid("--note-lyric"), underANote("--note-selected")),
   words("a lyric on a proposed note", solid("--note-proposed-lyric"), underAProposedNote),
@@ -146,16 +149,16 @@ export const CONTRAST_RULES: readonly ContrastRule[] = [
   seen("the keyboard's black keys", "--keyboard-black", each(["--keyboard-white"])),
   seen("the edges of the proposal bar's buttons", "--text", PROPOSAL_BAR),
   seen("the chosen Hear button's edge", "--note-proposed", PROPOSAL_BAR),
-  { what: "a greyed-out menu item", ink: [at("--text", GREYED_MENU_ITEM)], grounds: each(["--surface-raised"]), atLeast: SEEN },
+  { what: "a greyed-out menu item", ink: [at("--text", GREYED_MENU_ITEM)], grounds: each(["--surface-raised"]), atLeast: SEEN_RATIO },
 
   ...noteSeen("a note", "--note"),
   ...noteSeen("a chosen note", "--note-selected"),
   seen("a proposed note's edge", "--note-proposed", ROWS),
   seen("a check mark's ring", "--check-mark", ROWS),
-  seen("the playhead", "--playhead", [...ROWS_AND_GAPS, solid("--surface")]),
+  seen("the playhead", "--playhead", [...ROWS, ...GAPS_BETWEEN_CLIPS, solid("--surface")]),
 
-  { what: "a bar line", ink: solid("--grid-bar-line"), grounds: ROWS, atLeast: BAR_LINE_FROM_ROW },
-  { what: "a bar line beside a beat line", ink: solid("--grid-bar-line"), grounds: under(ROWS, at("--grid-bar-line", BEAT_LINE_ALPHA)), atLeast: BAR_LINE_FROM_BEAT_LINE },
+  { what: "a bar line", ink: solid("--grid-bar-line"), grounds: ROWS, atLeast: BAR_LINE_FROM_ROW_RATIO },
+  { what: "a bar line beside a beat line", ink: solid("--grid-bar-line"), grounds: under(ROWS, at("--grid-bar-line", BEAT_LINE_ALPHA)), atLeast: BAR_LINE_FROM_BEAT_LINE_RATIO },
 ];
 
 const tokensOf = (rule: ContrastRule) => [...rule.ink, ...rule.grounds.flat()].map(({ token }) => token);
@@ -174,4 +177,4 @@ export const themeContrasts = (colours: ThemeColours, rules: readonly ContrastRu
   rules.flatMap((rule) => measured(colours, rule));
 
 export const contrastFailures = (colours: ThemeColours, rules: readonly ContrastRule[] = CONTRAST_RULES): MeasuredContrast[] =>
-  themeContrasts(colours, rules).filter(({ ratio: found, atLeast }) => found < atLeast);
+  themeContrasts(colours, rules).filter(({ ratio: found, atLeast }) => !(found >= atLeast));

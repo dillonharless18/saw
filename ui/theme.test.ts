@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { allRules, declares, declaresWhen, rule, themeColours, token } from "./testing/themeRules";
+import { allRules, declares, declaresWhen, rule, stylesheetColours, token } from "./testing/themeRules";
 import { contrast } from "./themeContrast";
 import { TRACK_COLOURS, colourToken } from "./trackColours";
 
@@ -322,16 +322,18 @@ describe("edges on grounds where the usual edge colour is lost", () => {
   });
 });
 
-describe("a lyric's colour", () => {
-  it.each(themes)("is defined for a note and, apart from it, for a proposed note in the %s theme", (name) => {
-    const colours = themeColours(name);
-    expect(colours["--note-lyric"]).toMatch(/^#[0-9a-f]{6}$/);
-    expect(colours["--note-proposed-lyric"]).toMatch(/^#[0-9a-f]{6}$/);
+describe("the accent as words", () => {
+  it("is the accent itself in dark, where the accent can be read, and is what a recommended answer's tag wears", () => {
+    const dark = stylesheetColours("dark");
+    expect(dark["--accent-as-words"]).toBe(dark["--accent"]);
+    expect(declares(".question-recommended", "color", "var\\(--accent-as-words\\)")).toBe(true);
   });
+});
 
-  it("keeps a dragged note's ghost in the note's own colour", () => {
+describe("a dragged note's ghost", () => {
+  it("is the note's own colour, see-through, in both themes", () => {
     for (const [name] of themes) {
-      const colours = themeColours(name);
+      const colours = stylesheetColours(name);
       const [, red, green, blue] = /^rgb\((\d+) (\d+) (\d+) \/ 0\.35\)$/.exec(colours["--note-ghost"]) ?? [];
       const asHex = `#${[red, green, blue].map((channel) => Number(channel).toString(16).padStart(2, "0")).join("")}`;
       expect(asHex, name).toBe(colours["--note"]);

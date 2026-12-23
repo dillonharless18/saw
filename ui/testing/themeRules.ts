@@ -50,7 +50,7 @@ const blockFrom = (opening: string) => {
   return theme.slice(at, theme.indexOf("\n}", at));
 };
 
-export const themeColours = (name: "dark" | "light"): Record<string, string> => {
+export const stylesheetColours = (name: "dark" | "light"): Record<string, string> => {
   const dark = tokensIn(blockFrom(":root {"));
   return name === "dark" ? dark : { ...dark, ...tokensIn(blockFrom(LIGHT_BLOCK)) };
 };

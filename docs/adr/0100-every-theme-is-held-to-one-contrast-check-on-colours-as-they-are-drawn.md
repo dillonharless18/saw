@@ -36,14 +36,17 @@ building an engine that makes whole themes and needs the same rules.
   scenes drew. Dark holds there untouched and not below (a chosen note at
   velocity 64 is 2.87:1), so a lower floor would have changed Dark where
   the review found it sound.
-- **A proposed note is held by its edge.** Its edge is drawn at full
-  strength; its fill is see-through on purpose. No green makes the fill
-  3:1 from the rows and keeps a lyric on it at 4.5:1 at every loudness.
+- **A proposed note is held by its edge.** While the proposal is heard
+  its edge is drawn at full strength; its fill is see-through on purpose.
+  No green makes the fill 3:1 from the rows and keeps a lyric on it at
+  4.5:1 at every loudness.
 - **Bar lines** stay 2:1 from every row (now the veiled rows too) and are
   1.4:1 from a beat line on the same row. 1.4 is SAW's own yardstick.
-- **A lyric on a proposed note has its own colour**,
-  `--note-proposed-lyric`: in Light a lyric on a note is white, and on a
-  proposed note's pale fill it must stay dark.
+- **Two colours exist for words alone.** `--note-proposed-lyric`: in
+  Light a lyric on a note is white, and on a proposed note's pale fill it
+  must stay dark. `--accent-as-words`: the accent where it is small
+  words on a panel ("Recommended"); Dark's is the accent itself, Light's
+  is darker, because Light's accent is 3.9:1 there.
 
 ## Consequences
 
@@ -51,9 +54,15 @@ building an engine that makes whole themes and needs the same rules.
   is offered. A token the check reads that a theme lacks, or writes in a
   form the check cannot read, is an error with words, not a pass.
 - A new thing drawn in the editors gets a rule in `CONTRAST_RULES`.
-- Not held: notes quieter than velocity 80, and what is dimmed on purpose
-  (other tracks' notes, a dragged note's ghost, repeats, notes outside a
-  proposal). A lyric on a quiet note (bug 438) and a proposed note's lyric
-  while the original is heard (bug 439) are pinned as known bugs.
+- Not held: notes quieter than velocity 80 (bug 444), and what is dimmed
+  on purpose (other tracks' notes, a dragged note's ghost, repeats, notes
+  outside a proposal). A lyric on a quiet note (bug 438) and a proposed
+  note's lyric and its edge at 70% while the original is heard (bug 439)
+  are pinned as known bugs. A bar line over a gap between clips (bug 445)
+  and the dashed ring on a note a proposal removes (bug 442) have no rule
+  yet.
+- In Light, holding a note to 3:1 cost the lyric on notes quieter than
+  velocity 79, which read before: one fixed lyric colour cannot hold on a
+  see-through note at every loudness (bug 438).
 - The checks that compare two colours for being apart (as colour-blind
   eyes see them) are not here; they belong to the theme engine.

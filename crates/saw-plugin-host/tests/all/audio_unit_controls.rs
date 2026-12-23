@@ -11,6 +11,7 @@ use crate::common::{LONG_ENOUGH_TO_BE_TOLD, MOST_FRAMES_A_BLOCK, SAMPLE_RATE, lo
 const DELAY_CODES: &str = "aufx:dely:appl";
 const EQ_CODES: &str = "aufx:nbeq:appl";
 const SETTLED_FOR: Duration = Duration::from_millis(50);
+const PUMPED_EVERY: Duration = Duration::from_millis(5);
 
 fn loaded(codes: &str) -> AudioUnitPlugin {
     AudioUnitPlugin::load(codes, Setup { sample_rate: SAMPLE_RATE, most_frames_a_block: MOST_FRAMES_A_BLOCK }).expect("Apple's Audio Unit loads")
@@ -32,6 +33,7 @@ fn settled_once_told(mut beside: Box<dyn Alongside>, told: Told) -> impl FnMut(&
         while !is_told(&told) && Instant::now() < until {
             audio_unit::pump();
             told.lock().unwrap_or_else(PoisonError::into_inner).extend(beside.edits());
+            thread::sleep(PUMPED_EVERY);
         }
     }
 }

@@ -44,6 +44,24 @@ fn a_whole_state_taken_in_is_heard_as_replaced() {
     assert!(edits_heard(&mut delay).contains(&Edit::Replaced));
 }
 
+fn every_edit_heard_for_a_while(plugin: &mut AudioUnitPlugin) -> Vec<Edit> {
+    let until = Instant::now() + LONG_ENOUGH_TO_BE_TOLD;
+    let mut heard = Vec::new();
+    while Instant::now() < until {
+        audio_unit::pump();
+        heard.extend(plugin.edits());
+    }
+    heard
+}
+
+#[test]
+fn a_whole_state_taken_in_is_heard_once_so_waiting_for_it_leaves_nothing_for_the_next_change() {
+    let mut delay = delay();
+    let state = delay.state().expect("its state is read");
+    delay.set_state(&state).expect("its own state is taken");
+    assert_eq!(every_edit_heard_for_a_while(&mut delay), vec![Edit::Replaced]);
+}
+
 fn ticked_until_edited(host: &mut Host) -> Vec<Edited> {
     let until = Instant::now() + LONG_ENOUGH_TO_BE_TOLD;
     loop {
@@ -82,10 +100,10 @@ fn an_audio_units_state_is_read_beside_it_while_it_renders_on_another_thread() {
         let (first_block, rendering_begun) = channel();
         let rendering = scope.spawn(|| rendered_until(&mut delay, &done, first_block));
         rendering_begun.recv().expect("the render thread renders a block before any state is handed over");
-        let states: Vec<usize> = (0..STATES_READ_WHILE_RENDERING).map(|_| alongside.state().expect("its state").len()).collect();
+        let states: Vec<_> = (0..STATES_READ_WHILE_RENDERING).map(|_| alongside.state().map(|state| state.len())).collect();
         done.store(true, Ordering::Release);
         rendering.join().expect("the render thread ends");
-        assert!(states.iter().all(|bytes| *bytes > 0), "{states:?}");
+        assert!(states.iter().all(|bytes| bytes.as_ref().is_ok_and(|bytes| *bytes > 0)), "{states:?}");
     });
 }
 

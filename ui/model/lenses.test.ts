@@ -200,12 +200,11 @@ describe("lenses", () => {
     expect(card).toContain("never call them wrong");
   });
 
-  it("blues tags its groove swung, as its sources call the shuffle its feel, and no tempo, as none gives a range", () => {
-    expect(lensOf("blues")!.parts.find((part) => part.kind === "groove")?.beat).toEqual({ feel: "swung" });
-  });
-
-  it("house tags its groove 115–130 bpm, the range its sources give, and no feel, as they disagree on swing", () => {
-    expect(lensOf("house")!.parts.find((part) => part.kind === "groove")?.beat).toEqual({ tempo: [{ low: 115, high: 130 }] });
+  it.each([
+    { id: "blues", tags: "swung, as its sources call the shuffle its feel, and no tempo, as none gives a range", beat: { feel: "swung" } },
+    { id: "house", tags: "115–130 bpm, the range its sources give, and no feel, as they disagree on swing", beat: { tempo: [{ low: 115, high: 130 }] } },
+  ])("$id tags its groove $tags", ({ id, beat }) => {
+    expect(lensOf(id)!.parts.find((part) => part.kind === "groove")?.beat).toEqual(beat);
   });
 
   it("house's card covers deep, tech, Chicago and French house", () => {

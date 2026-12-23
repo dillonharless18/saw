@@ -247,8 +247,9 @@ const ACTIVITY: Record<ChatToolName, Describe> = {
     return step(SETTING, `the project's lens to ${input.lens === BLEND_ID ? `a blend: ${partsNamed(input.parts)}` : lensOrSavedNamed(String(input.lens))}`);
   },
   save_lens: (input) => {
-    const name = `your saved lens "${String(input.name)}"`;
-    if (input.operation === "save") return step(SAVING, `a lens as "${String(input.name)}": ${partsNamed(input.parts)}`);
+    const quoted = `"${String(input.name)}"`;
+    const name = `your saved lens ${quoted}`;
+    if (input.operation === "save") return step(SAVING, `a lens as ${quoted}: ${partsNamed(input.parts)}`);
     if (input.operation === "rename") return step(ASKING, `to rename ${name} to "${String(input.to)}"`);
     if (input.operation === "delete") return step(DELETING, name);
     if (input.operation === "start_new") return step(ASKING, "to start a new list of your saved lenses");

@@ -9,9 +9,10 @@ const A_BLOCK: usize = 256;
 const ACROSS_MACHINES_TOLERANCE: f32 = 1e-3;
 const UPDATE_GOLDEN: &str = "UPDATE_GOLDEN";
 const AFTER_AN_INTENDED_CHANGE: &str = "if the sound was meant to change, listen, then regenerate with UPDATE_GOLDEN=1 cargo nextest run --workspace -E 'package(saw-engine) & binary(all) & test(/^golden::/)'";
+const DEMO_TWO_BARS: &str = "demo_two_bars.i16";
 
-fn golden_path() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden/demo_two_bars.i16")
+fn golden_path(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden").join(name)
 }
 
 fn render_demo_two_bars() -> Vec<f32> {
@@ -36,8 +37,8 @@ fn from_i16_bytes(bytes: &[u8]) -> Vec<f32> {
     bytes.as_chunks::<2>().0.iter().map(|pair| i16::from_le_bytes(*pair) as f32 / i16::MAX as f32).collect()
 }
 
-fn the_golden_file() -> Vec<f32> {
-    let path = golden_path();
+fn the_golden_file(name: &str) -> Vec<f32> {
+    let path = golden_path(name);
     let Ok(bytes) = std::fs::read(&path) else {
         panic!("no golden file at {}; run with UPDATE_GOLDEN=1 to record it", path.display());
     };
@@ -48,20 +49,21 @@ fn worst_difference(golden: &[f32], rendered: &[f32]) -> f32 {
     golden.iter().zip(rendered).map(|(g, r)| (g - r).abs()).fold(0.0f32, f32::max)
 }
 
-#[test]
-fn demo_render_matches_the_golden_file() {
-    let rendered = render_demo_two_bars();
-    let path = golden_path();
-
+fn matches_the_golden_file(name: &str, rendered: &[f32]) {
     if std::env::var_os(UPDATE_GOLDEN).is_some() {
-        std::fs::write(&path, to_i16_bytes(&rendered)).expect("write golden file");
+        std::fs::write(golden_path(name), to_i16_bytes(rendered)).expect("write golden file");
         return;
     }
 
-    let golden = the_golden_file();
-    assert_eq!(golden.len(), rendered.len(), "render length changed; {AFTER_AN_INTENDED_CHANGE}");
-    let worst = worst_difference(&golden, &rendered);
-    assert!(worst <= ACROSS_MACHINES_TOLERANCE, "render differs from golden by up to {worst}; {AFTER_AN_INTENDED_CHANGE}");
+    let golden = the_golden_file(name);
+    assert_eq!(golden.len(), rendered.len(), "{name}: render length changed; {AFTER_AN_INTENDED_CHANGE}");
+    let worst = worst_difference(&golden, rendered);
+    assert!(worst <= ACROSS_MACHINES_TOLERANCE, "{name}: render differs from golden by up to {worst}; {AFTER_AN_INTENDED_CHANGE}");
+}
+
+#[test]
+fn demo_render_matches_the_golden_file() {
+    matches_the_golden_file(DEMO_TWO_BARS, &render_demo_two_bars());
 }
 
 #[test]
@@ -91,7 +93,7 @@ fn an_offline_render_is_the_frames_asked_for_and_a_shorter_one_is_the_start_of_a
 #[test]
 fn played_live_with_the_metronome_switched_on_and_then_off_the_demo_still_matches_the_golden_file() {
     let project = Project::demo();
-    let golden = the_golden_file();
+    let golden = the_golden_file(DEMO_TWO_BARS);
     let (mut handle, mut processor) = create_engine(SMALL_FILE_SAMPLE_RATE);
     handle.metronome(Metronome::On);
     handle.metronome(Metronome::Off);

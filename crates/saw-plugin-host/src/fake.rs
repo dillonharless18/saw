@@ -10,6 +10,7 @@ use crate::host_time::Transport;
 use crate::keys::{KeyDown, Pressed, SPACE_KEY_CODE, sent_to_saw};
 use crate::plugin::{Alongside, Frame, NoteAt, NoteEvent, Parameter, Plugin, Preset, Probed, Refused, Setup, preset_numbered};
 use crate::steps::Edit;
+use crate::swept::Swept;
 
 pub const FORMAT: Format = Format {
     prefix: "fake",
@@ -42,6 +43,7 @@ const FORGETFUL: &str = "forgetful";
 const FORGETFUL_TOLD: &str = "forgetful-told";
 const NEVER_HOLDS: &str = "never-holds";
 const SLOW_TO_TAKE: &str = "slow-to-take";
+const SWEPT: &str = "swept";
 pub const FORGOTTEN: &[u8] = b"a new project";
 pub const SLOW_RENDER_SHARE_OF_A_RUN: f64 = 0.4;
 const LEVEL_CONTROL: u32 = 0;
@@ -100,6 +102,7 @@ fn load(name: &str, setup: Setup) -> Result<Box<dyn Plugin>, Refused> {
         FORGETFUL_TOLD => Ok(Box::new(Forgetful::new(Forgets::Once, Says::Replaced))),
         NEVER_HOLDS => Ok(Box::new(Forgetful::new(Forgets::Always, Says::Nothing))),
         SLOW_TO_TAKE => Ok(Box::new(Forgetful::new(Forgets::Never, Says::Nothing))),
+        SWEPT => Ok(Box::new(Swept::new())),
         _ => Err(Refused(format!("the fake format has only {}, not {name:?}", quoted_and_joined(&NAMES)))),
     }
 }
@@ -115,9 +118,9 @@ pub fn probed(name: &str, setup: Setup) -> Result<Box<dyn Probed>, Refused> {
 
 const PROBED: [&str; 3] = [SOUNDS, PROGRAMS, CONTROLS];
 
-const NAMES: [&str; 24] = [
+const NAMES: [&str; 25] = [
     TONE, LATE, FRAGILE, DELAYED, KNOB, STUCK, QUIETER, NEEDS_AN_APP, BRITTLE, LAGGING, CHATTY, SOUNDS, TYPIST, PROGRAMS, HEAVY, CONTROLS, KEEPS_TIME, SLOW, SLOW_THROUGH, TOLD_TIME, FORGETFUL, FORGETFUL_TOLD, NEVER_HOLDS,
-    SLOW_TO_TAKE,
+    SLOW_TO_TAKE, SWEPT,
 ];
 
 fn quoted_and_joined(names: &[&str]) -> String {
@@ -1121,6 +1124,8 @@ impl Plugin for Programs {
             most: (PROGRAMS_LISTED.len() - 1) as f32,
             unit: String::new(),
             writable: true,
+            logarithmic: false,
+            can_ramp: false,
             value_names: PROGRAMS_LISTED.iter().map(|(name, _)| (*name).to_string()).collect(),
         }]
     }
@@ -1155,7 +1160,7 @@ struct Controls {
 }
 
 fn control(id: u32, name: &str, value: f32, unit: &str) -> Parameter {
-    Parameter { id, name: name.to_string(), value, least: 0.0, most: FULL_LEVEL, unit: unit.to_string(), writable: true, value_names: Vec::new() }
+    Parameter { id, name: name.to_string(), value, least: 0.0, most: FULL_LEVEL, unit: unit.to_string(), writable: true, logarithmic: false, can_ramp: false, value_names: Vec::new() }
 }
 
 impl Plugin for Controls {

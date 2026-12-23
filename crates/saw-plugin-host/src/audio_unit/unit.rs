@@ -32,10 +32,11 @@ use super::instance::Instance;
 use super::listening::turned;
 use super::parameters::parameters;
 use super::presets::{factory_presets, picked, present_preset};
+use super::scheduling::Scheduled;
 use super::property::{FIRST_ELEMENT, NO_ERROR, OsStatus, read, size_of_u32, write};
 use crate::found::PluginKind;
 use crate::host_time::Transport;
-use crate::plugin::{Alongside, Frame, NoteAt, Parameter, Plugin, Preset, Probed, Refused, Setup, preset_numbered};
+use crate::plugin::{Alongside, Frame, NoteAt, Parameter, Plugin, Preset, Probed, Refused, Setup, TurnAt, preset_numbered};
 use crate::steps::Edit;
 
 const OUTPUT_BUS: u32 = 0;
@@ -64,6 +65,7 @@ pub struct AudioUnitPlugin {
     audio_in: NonNull<AudioIn>,
     takes_audio_in: bool,
     sample_time: f64,
+    scheduled: Scheduled,
 }
 
 struct AudioUnitAlongside(Arc<Instance>);
@@ -188,6 +190,7 @@ impl AudioUnitPlugin {
             audio_in,
             takes_audio_in: kind_of(codes) == Some(PluginKind::Effect),
             sample_time: 0.0,
+            scheduled: Scheduled::none(),
         };
         plugin.prepare()?;
         plugin.instance.listened_to_on_this_thread();
@@ -294,10 +297,12 @@ impl Plugin for AudioUnitPlugin {
     fn render(&mut self, notes: &[NoteAt], audio: &mut [Frame]) {
         let frames = audio.len();
         if frames == 0 || frames > self.most_frames {
+            self.scheduled.given_to(self.unit, 0);
             audio.fill(Frame::SILENCE);
             return;
         }
         self.send(notes, frames);
+        self.scheduled.given_to(self.unit, frames);
         if self.takes_audio_in {
             unsafe { self.audio_in.as_mut() }.take(audio);
         }
@@ -312,6 +317,10 @@ impl Plugin for AudioUnitPlugin {
 
     fn told(&mut self, now: Transport) {
         self.instance.clock().tell(now);
+    }
+
+    fn schedule(&mut self, turns: &[TurnAt]) {
+        self.scheduled.hold(turns);
     }
 
     fn state(&self) -> Result<Vec<u8>, Refused> {

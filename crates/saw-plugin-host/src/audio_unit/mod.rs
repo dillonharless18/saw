@@ -8,6 +8,7 @@ mod listening;
 mod parameters;
 mod presets;
 mod property;
+mod scheduling;
 mod unit;
 mod window;
 

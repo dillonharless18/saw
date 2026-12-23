@@ -1,10 +1,12 @@
+use std::sync::atomic::AtomicBool;
+use std::sync::atomic::Ordering::{AcqRel, Release};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use crate::holding::{Holding, HoldingAct};
 use crate::host_time::Transport;
 use crate::keys::Pressed;
-use crate::plugin::{Alongside, BlockTooLong, Frame, NoteAt, Parameter, Plugin, Refused, Setup};
+use crate::plugin::{Alongside, BlockTooLong, Frame, NoteAt, Parameter, Plugin, Refused, Setup, TurnAt};
 use crate::settings::{Setting, checked, settable_only};
 use crate::steps::{Edit, Steps};
 
@@ -89,6 +91,7 @@ type Held = Arc<Mutex<Option<Box<dyn Plugin>>>>;
 pub struct Renderer {
     plugin: Held,
     most_frames_a_block: usize,
+    turned: Arc<AtomicBool>,
 }
 
 pub struct Host {
@@ -131,8 +134,15 @@ fn some_already_turned(Refused(reason): Refused, turned: usize) -> Refused {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HeardFrom {
+    TheHand,
+    NoOne,
+}
+
 struct Run<'a> {
     now: Option<Transport>,
+    turns: &'a [TurnAt],
     notes: &'a [NoteAt],
 }
 
@@ -140,6 +150,9 @@ impl Run<'_> {
     fn played_by(&self, plugin: &mut dyn Plugin, audio: &mut [Frame]) {
         if let Some(now) = self.now {
             plugin.told(now);
+        }
+        if !self.turns.is_empty() {
+            plugin.schedule(self.turns);
         }
         plugin.render(self.notes, audio);
     }
@@ -175,11 +188,19 @@ impl Alongside for UnderTheRenderLock {
 
 impl Renderer {
     pub fn render(&self, notes: &[NoteAt], audio: &mut [Frame]) -> Result<(), BlockTooLong> {
-        self.rendered(Run { now: None, notes }, audio)
+        self.rendered(Run { now: None, turns: &[], notes }, audio)
     }
 
     pub fn render_at(&self, now: Transport, notes: &[NoteAt], audio: &mut [Frame]) -> Result<(), BlockTooLong> {
-        self.rendered(Run { now: Some(now), notes }, audio)
+        self.rendered(Run { now: Some(now), turns: &[], notes }, audio)
+    }
+
+    pub fn render_turning(&self, now: Option<Transport>, turns: &[TurnAt], notes: &[NoteAt], audio: &mut [Frame]) -> Result<(), BlockTooLong> {
+        self.rendered(Run { now, turns, notes }, audio)
+    }
+
+    fn turned_since_asked(&self) -> bool {
+        self.turned.swap(false, AcqRel)
     }
 
     fn rendered(&self, run: Run<'_>, audio: &mut [Frame]) -> Result<(), BlockTooLong> {
@@ -187,6 +208,9 @@ impl Renderer {
         if audio.len() > most {
             audio.fill(Frame::SILENCE);
             return Err(BlockTooLong { frames: audio.len(), most });
+        }
+        if !run.turns.is_empty() {
+            self.turned.store(true, Release);
         }
         match held(&self.plugin).as_mut() {
             Some(plugin) => run.played_by(plugin.as_mut(), audio),
@@ -217,7 +241,7 @@ impl Host {
         Host {
             formats: formats.into_iter().collect(),
             setup,
-            renderer: Renderer { plugin: Arc::new(Mutex::new(None)), most_frames_a_block: setup.most_frames_a_block },
+            renderer: Renderer { plugin: Arc::new(Mutex::new(None)), most_frames_a_block: setup.most_frames_a_block, turned: Arc::new(AtomicBool::new(false)) },
             alongside: None,
             steps: Steps::default(),
             known: Vec::new(),
@@ -237,7 +261,7 @@ impl Host {
         let closed = self.heard_edits(now);
         let quiet = self.steps.quiet_by(now);
         if closed || quiet {
-            self.step_closed();
+            self.step_closed(HeardFrom::TheHand);
         }
         if self.holding.due(now) {
             self.holding_checked(now);
@@ -257,6 +281,7 @@ impl Host {
 
     fn given_again(&mut self, given: &[u8]) {
         if self.alongside().and_then(|alongside| alongside.set_state(given)).is_ok() {
+            let _turns_before_now_are_in_the_state_read = self.renderer.turned_since_asked();
             self.known = self.state().unwrap_or_default();
         }
     }
@@ -305,12 +330,13 @@ impl Host {
         self.renderer.with_plugin(|plugin| (plugin.latency_frames(), plugin.tail_frames()))
     }
 
-    fn step_closed(&mut self) {
+    fn step_closed(&mut self, heard: HeardFrom) {
+        let turned = self.renderer.turned_since_asked();
         let Ok(state) = self.state() else { return };
         if state == self.known {
             return;
         }
-        if !self.window_opened {
+        if !self.window_opened || (turned && heard == HeardFrom::NoOne) {
             self.known = state;
             return;
         }
@@ -320,8 +346,8 @@ impl Host {
     }
 
     fn step_closed_now(&mut self) {
-        self.steps.settled();
-        self.step_closed();
+        let heard = if self.steps.settled() { HeardFrom::TheHand } else { HeardFrom::NoOne };
+        self.step_closed(heard);
     }
 
     fn controls_set(&mut self, settings: &[Setting]) -> Result<Edited, Refused> {
@@ -337,6 +363,7 @@ impl Host {
     }
 
     fn knowing_its_state(&mut self) {
+        let _turns_before_now_are_in_the_state_read = self.renderer.turned_since_asked();
         self.known = self.state().unwrap_or_default();
         self.steps = Steps::default();
     }
@@ -370,6 +397,10 @@ impl Host {
 
     pub fn render_at(&mut self, now: Transport, notes: &[NoteAt], audio: &mut [Frame]) -> Result<(), BlockTooLong> {
         self.renderer.render_at(now, notes, audio)
+    }
+
+    pub fn render_turning(&mut self, turns: &[TurnAt], notes: &[NoteAt], audio: &mut [Frame]) -> Result<(), BlockTooLong> {
+        self.renderer.render_turning(None, turns, notes, audio)
     }
 
     fn loaded(&mut self, id: &str) -> Result<(), Refused> {

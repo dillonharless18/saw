@@ -18,7 +18,7 @@ fn unannounced(plugin: &mut dyn Probed, id: u32, value: f32) -> Result<(), Refus
 }
 
 fn control(name: &str, unit: &str, least: f32, most: f32, value: f32) -> Parameter {
-    Parameter { id: 0, name: name.to_string(), value, least, most, unit: unit.to_string(), writable: true, value_names: Vec::new() }
+    Parameter { id: 0, name: name.to_string(), value, least, most, unit: unit.to_string(), writable: true, logarithmic: false, can_ramp: false, value_names: Vec::new() }
 }
 
 fn probed_with(plugin: &mut dyn Probed, set: Setter) -> Probe {

@@ -23,12 +23,12 @@ fn a_word_of_no_known_kind_is_no_note() {
 }
 
 fn cutoff() -> Parameter {
-    Parameter { id: 3, name: "Lowpass Cutoff, Frequency".to_string(), value: 1_200.5, least: 10.0, most: 24_000.0, unit: "Hz".to_string(), writable: true, value_names: Vec::new() }
+    Parameter { id: 3, name: "Lowpass Cutoff, Frequency".to_string(), value: 1_200.5, least: 10.0, most: 24_000.0, unit: "Hz".to_string(), writable: true, logarithmic: true, can_ramp: false, value_names: Vec::new() }
 }
 
 fn shape() -> Parameter {
     let value_names = vec!["Sine".to_string(), "Saw. Bright".to_string(), String::new(), "Square=1".to_string()];
-    Parameter { id: 9, name: "Shape".to_string(), value: 1.0, least: 0.0, most: 3.0, unit: String::new(), writable: false, value_names }
+    Parameter { id: 9, name: "Shape".to_string(), value: 1.0, least: 0.0, most: 3.0, unit: String::new(), writable: false, logarithmic: false, can_ramp: true, value_names }
 }
 
 #[test]

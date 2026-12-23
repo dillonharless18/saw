@@ -547,9 +547,10 @@ mod tests {
         let stand_in = StandIn { hangs: folder.join("hangs"), asked_to_load: folder.join("asked-to-load"), folder };
         let program = stand_in.folder.join("stand-in-helper");
         let script = format!(
-            "#!/bin/sh\n[ -e '{}' ] || exit 1\necho ready\nread request rest\ntouch '{}'\nexec sleep 600\n",
+            "#!/bin/sh\n[ -e '{}' ] || exit 1\necho '{ready}'\nread request rest\ntouch '{}'\nexec sleep 600\n",
             stand_in.hangs.display(),
-            stand_in.asked_to_load.display()
+            stand_in.asked_to_load.display(),
+            ready = saw_plugin_host::link::ready_line(),
         );
         std::fs::write(&program, script).expect("the stand-in is written");
         std::fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o755)).expect("the stand-in can run");
@@ -774,11 +775,12 @@ mod tests {
         let program = folder.join("stand-in-helper");
         let refused = saw_plugin_host::reply_line(&saw_plugin_host::Reply::Refused { reason: "the stand-in answers only load and report".to_string() });
         let script = format!(
-            "#!/bin/sh\n( while [ ! -e '{stops}' ]; do [ -d '{folder}' ] || exit 0; sleep 0.05; done; rm -f '{stops}'; kill $$ ) &\necho ready\nwhile read request rest; do\n  case \"$request\" in\n    load) echo '{}' ;;\n    report) echo '{}' ;;\n    *) echo '{refused}' ;;\n  esac\ndone\n",
+            "#!/bin/sh\n( while [ ! -e '{stops}' ]; do [ -d '{folder}' ] || exit 0; sleep 0.05; done; rm -f '{stops}'; kill $$ ) &\necho '{ready}'\nwhile read request rest; do\n  case \"$request\" in\n    load) echo '{}' ;;\n    report) echo '{}' ;;\n    *) echo '{refused}' ;;\n  esac\ndone\n",
             saw_plugin_host::reply_line(&saw_plugin_host::Reply::Loaded),
             saw_plugin_host::reply_line(&saw_plugin_host::Reply::Report { latency_frames: 0, tail_frames: 0 }),
             stops = stops.display(),
             folder = folder.display(),
+            ready = saw_plugin_host::link::ready_line(),
         );
         std::fs::write(&program, script).expect("the stand-in is written");
         std::fs::set_permissions(&program, std::os::unix::fs::PermissionsExt::from_mode(0o755)).expect("the stand-in can run");

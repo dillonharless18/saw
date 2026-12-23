@@ -123,6 +123,8 @@ fn parameter(unit: AudioUnit, id: AudioUnitParameterID) -> Option<Parameter> {
         most: info.maxValue,
         unit: unit_words(&info),
         writable: info.flags.contains(AudioUnitParameterOptions::Flag_IsWritable),
+        logarithmic: info.flags.intersection(AudioUnitParameterOptions::Flag_DisplayMask) == AudioUnitParameterOptions::Flag_DisplayLogarithmic,
+        can_ramp: info.flags.contains(AudioUnitParameterOptions::Flag_CanRamp),
         value_names: if indexed { value_names(unit, id) } else { Vec::new() },
     })
 }

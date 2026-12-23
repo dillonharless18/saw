@@ -18,6 +18,25 @@ pub struct NoteAt {
     pub event: NoteEvent,
 }
 
+pub const MOST_TURNS: usize = 1024;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TurnAt {
+    pub frame: u32,
+    pub control: u32,
+    pub value: f32,
+}
+
+pub fn in_frame_order(turns: &mut [TurnAt]) {
+    for placed in 1..turns.len() {
+        let mut at = placed;
+        while at > 0 && turns[at - 1].frame > turns[at].frame {
+            turns.swap(at - 1, at);
+            at -= 1;
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Frame {
     pub left: f32,
@@ -68,6 +87,8 @@ pub struct Parameter {
     pub most: f32,
     pub unit: String,
     pub writable: bool,
+    pub logarithmic: bool,
+    pub can_ramp: bool,
     pub value_names: Vec<String>,
 }
 
@@ -127,6 +148,8 @@ pub trait Plugin: Send {
     fn reset(&mut self);
 
     fn told(&mut self, _now: Transport) {}
+
+    fn schedule(&mut self, _turns: &[TurnAt]) {}
 
     fn open_window(&mut self, _title: &str) -> Result<(), Refused> {
         Err(Refused("this plugin has no window".to_string()))

@@ -92,7 +92,7 @@ fn no_such_control(name: &str, id: u32) -> io::Error {
 }
 
 fn hundredths_control(id: u32, name: &str, unit: &str, fraction: f32) -> Parameter {
-    Parameter { id, name: name.to_string(), value: (fraction * HUNDREDTHS).round(), least: 0.0, most: HUNDREDTHS, unit: unit.to_string(), writable: true, value_names: Vec::new() }
+    Parameter { id, name: name.to_string(), value: (fraction * HUNDREDTHS).round(), least: 0.0, most: HUNDREDTHS, unit: unit.to_string(), writable: true, logarithmic: false, can_ramp: false, value_names: Vec::new() }
 }
 
 fn fraction_of(value: f32) -> f32 {
@@ -140,9 +140,11 @@ fn filter_controls(state: &[u8]) -> Vec<Parameter> {
         most: LAST_MODE as f32,
         unit: String::new(),
         writable: true,
+        logarithmic: false,
+        can_ramp: false,
         value_names: FilterMode::ALL.map(|mode| mode.name().to_string()).to_vec(),
     };
-    let cutoff = Parameter { id: CUTOFF, name: "Cutoff".to_string(), value: setting.cutoff_hz.round(), least: LEAST_CUTOFF_HZ, most: MOST_CUTOFF_HZ, unit: "Hz".to_string(), writable: true, value_names: Vec::new() };
+    let cutoff = Parameter { id: CUTOFF, name: "Cutoff".to_string(), value: setting.cutoff_hz.round(), least: LEAST_CUTOFF_HZ, most: MOST_CUTOFF_HZ, unit: "Hz".to_string(), writable: true, logarithmic: true, can_ramp: false, value_names: Vec::new() };
     vec![mode, cutoff, hundredths_control(RESONANCE, "Resonance", "", setting.resonance)]
 }
 

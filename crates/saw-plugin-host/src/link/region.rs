@@ -3,13 +3,18 @@ use std::io;
 use std::ptr;
 use std::sync::atomic::AtomicU32;
 
+use std::sync::atomic::Ordering::{Acquire, Release};
+
 use crate::host_time::HeldTransport;
+use crate::plugin::MOST_TURNS;
 
 pub const MOST_FRAMES: usize = 512;
 pub(crate) const MOST_NOTES: usize = 1024;
+pub(crate) const LAYOUT: u32 = 2;
 
 #[repr(C)]
 pub(crate) struct Shared {
+    pub layout: AtomicU32,
     pub asked: AtomicU32,
     pub answered: AtomicU32,
     pub frames: AtomicU32,
@@ -19,6 +24,10 @@ pub(crate) struct Shared {
     pub transport: HeldTransport,
     pub note_frames: [AtomicU32; MOST_NOTES],
     pub note_words: [AtomicU32; MOST_NOTES],
+    pub turns: AtomicU32,
+    pub turn_frames: [AtomicU32; MOST_TURNS],
+    pub turn_controls: [AtomicU32; MOST_TURNS],
+    pub turn_values: [AtomicU32; MOST_TURNS],
     pub left: [AtomicU32; MOST_FRAMES],
     pub right: [AtomicU32; MOST_FRAMES],
 }
@@ -107,13 +116,23 @@ fn mapped_with_its_semaphore(names: &Names, flags: c_int, creating: bool) -> io:
     Ok((shared, wake))
 }
 
+fn another_layout(found: u32) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, format!("the region was laid out by another build of SAW (layout {found}; this helper reads {LAYOUT})"))
+}
+
 impl Region {
     pub fn create(name: &str) -> io::Result<Region> {
-        Region::made(name, READ_AND_WRITE | CREATE | ONLY_IF_NEW)
+        let region = Region::made(name, READ_AND_WRITE | CREATE | ONLY_IF_NEW)?;
+        region.shared().layout.store(LAYOUT, Release);
+        Ok(region)
     }
 
     pub fn open(name: &str) -> io::Result<Region> {
-        Region::made(name, READ_AND_WRITE)
+        let region = Region::made(name, READ_AND_WRITE)?;
+        match region.shared().layout.load(Acquire) {
+            LAYOUT => Ok(region),
+            found => Err(another_layout(found)),
+        }
     }
 
     fn made(name: &str, flags: c_int) -> io::Result<Region> {
@@ -155,5 +174,40 @@ impl Drop for Region {
             munmap(self.shared.cast(), size_of::<Shared>());
             sem_close(self.wake);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn a_name(what: &str) -> String {
+        format!("saw-t{}-{what}", std::process::id())
+    }
+
+    #[test]
+    fn a_region_laid_out_by_this_build_opens() {
+        let name = a_name("same");
+        let made = Region::create(&name).expect("the region is made");
+        let opened = Region::open(&name);
+        made.unlink();
+        assert!(opened.is_ok());
+    }
+
+    #[test]
+    fn a_region_laid_out_by_another_build_is_refused_before_anything_in_it_is_read() {
+        let name = a_name("other");
+        let made = Region::create(&name).expect("the region is made");
+        made.shared().layout.store(LAYOUT - 1, Release);
+        let opened = Region::open(&name);
+        made.unlink();
+        let refused = opened.err().expect("refused");
+        assert_eq!(refused.kind(), io::ErrorKind::InvalidData);
+        assert!(refused.to_string().contains("another build of SAW"), "{refused}");
+    }
+
+    #[test]
+    fn the_layout_is_the_regions_first_word_so_any_build_can_read_it() {
+        assert_eq!(std::mem::offset_of!(Shared, layout), 0);
     }
 }

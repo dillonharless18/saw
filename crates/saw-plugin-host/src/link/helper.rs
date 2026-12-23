@@ -9,7 +9,7 @@ use std::thread;
 
 use super::asker::Asker;
 use super::region::Region;
-use super::serve::READY;
+use super::serve::ready_line;
 use crate::host::{Edited, Reply, Request, Unasked};
 use crate::keys::Pressed;
 use crate::wire::{reply_from_line, request_line, unasked_from_line};
@@ -126,9 +126,9 @@ impl Helper {
             let (to_it, from_it) = child.stdin.take().zip(child.stdout.take()).ok_or_else(|| broken("the helper's stdin and stdout were not piped"))?;
             let ReadAside { replies, edits, keys, relisted, not_held } = read_aside(from_it);
             let mut helper = Helper { child, to_it, replies, edits, keys, relisted, not_held, replies_owed: 0, sample_rate };
-            match helper.read_line()?.as_str() {
-                READY => Ok(helper),
-                other => Err(broken(format!("the helper began with {other:?}"))),
+            match helper.read_line()? {
+                ready if ready == ready_line() => Ok(helper),
+                other => Err(broken(format!("the helper began with {other:?}, not {:?}: it is from another build of SAW", ready_line()))),
             }
         });
         region.unlink();

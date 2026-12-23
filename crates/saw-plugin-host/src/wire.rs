@@ -177,8 +177,9 @@ fn names_text(names: &[String]) -> String {
 }
 
 fn control_text(control: &Parameter) -> String {
-    let Parameter { id, name, value, least, most, unit, writable, value_names } = control;
-    let fields = [id.to_string(), value.to_string(), least.to_string(), most.to_string(), flag(*writable).to_string(), hex(name.as_bytes()), hex(unit.as_bytes()), names_text(value_names)];
+    let Parameter { id, name, value, least, most, unit, writable, logarithmic, can_ramp, value_names } = control;
+    let flags: String = [writable, logarithmic, can_ramp].into_iter().map(|on| flag(*on)).collect();
+    let fields = [id.to_string(), value.to_string(), least.to_string(), most.to_string(), flags, hex(name.as_bytes()), hex(unit.as_bytes()), names_text(value_names)];
     fields.join(&FIELD.to_string())
 }
 
@@ -200,15 +201,18 @@ fn number_of<T: std::str::FromStr>(field: &str) -> Result<T, Refused> {
 
 fn control_of(word: &str) -> Result<Parameter, Refused> {
     let fields: Vec<&str> = word.split(FIELD).collect();
-    let [id, value, least, most, writable, name, unit, value_names] = fields[..] else {
+    let [id, value, least, most, flags, name, unit, value_names] = fields[..] else {
         return Err(Refused(format!("{word:?} is not a control's fields")));
     };
+    let [writable, logarithmic, can_ramp] = flags_of(flags).ok_or_else(|| Refused(format!("{flags:?} is not a control's three flags")))?;
     Ok(Parameter {
         id: number_of(id)?,
         value: number_of(value)?,
         least: number_of(least)?,
         most: number_of(most)?,
-        writable: flags_of(writable).map(|[on]| on).ok_or_else(|| Refused(format!("{writable:?} is not a flag")))?,
+        writable,
+        logarithmic,
+        can_ramp,
         name: text_of(name)?,
         unit: text_of(unit)?,
         value_names: names_of(value_names)?,

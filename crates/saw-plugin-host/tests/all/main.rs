@@ -30,12 +30,14 @@ mod fake_programs;
 mod fake_renders;
 mod fake_sounds;
 mod heavy_window;
+mod helper_of_another_build;
 mod holding;
 mod host_controls;
 #[cfg(target_os = "macos")]
 mod host_seen;
 mod host_time;
 mod keys;
+mod knob_turns;
 mod load;
 mod macos_only;
 mod no_format_named;

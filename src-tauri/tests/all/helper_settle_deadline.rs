@@ -34,11 +34,12 @@ fn a_helper_slow_to_settle(test: &str) -> StandIn {
     let program = folder.join("stand-in-helper");
     let refused = reply_line(&Reply::Refused { reason: "the stand-in answers only load, report and settle".to_string() });
     let script = format!(
-        "#!/bin/sh\necho ready\nwhile read request rest; do\n  case \"$request\" in\n    load) echo '{}' ;;\n    report) echo '{}' ;;\n    settle) sleep {SETTLES_AFTER} >/dev/null 2>&1; echo '{}'; echo '{}' ;;\n    *) echo '{refused}' ;;\n  esac\ndone\n",
+        "#!/bin/sh\necho '{ready}'\nwhile read request rest; do\n  case \"$request\" in\n    load) echo '{}' ;;\n    report) echo '{}' ;;\n    settle) sleep {SETTLES_AFTER} >/dev/null 2>&1; echo '{}'; echo '{}' ;;\n    *) echo '{refused}' ;;\n  esac\ndone\n",
         reply_line(&Reply::Loaded),
         reply_line(&Reply::Report { latency_frames: 0, tail_frames: 0 }),
         unasked_line(&Unasked::Edited(Edited { latency_frames: 0, tail_frames: 0, state: SETTLED_STATE.to_vec() })),
         reply_line(&Reply::Settled),
+        ready = saw_plugin_host::link::ready_line(),
     );
     std::fs::write(&program, script).expect("the stand-in is written");
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).expect("the stand-in can run");

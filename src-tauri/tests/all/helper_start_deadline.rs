@@ -53,9 +53,10 @@ fn a_stand_in(test: &str, seconds: &str, before_loading: &str) -> StandIn {
     let program = folder.join("stand-in-helper");
     let refused = reply_line(&Reply::Refused { reason: "the stand-in answers only load and report".to_string() });
     let script = format!(
-        "#!/bin/sh\nsleep {seconds}\necho ready\nwhile read request rest; do\n  case \"$request\" in\n    load) {before_loading}echo '{}' ;;\n    report) echo '{}' ;;\n    set-state) exec sleep 600 ;;\n    *) echo '{refused}' ;;\n  esac\ndone\n",
+        "#!/bin/sh\nsleep {seconds}\necho '{ready}'\nwhile read request rest; do\n  case \"$request\" in\n    load) {before_loading}echo '{}' ;;\n    report) echo '{}' ;;\n    set-state) exec sleep 600 ;;\n    *) echo '{refused}' ;;\n  esac\ndone\n",
         reply_line(&Reply::Loaded),
         reply_line(&Reply::Report { latency_frames: 0, tail_frames: 0 }),
+        ready = saw_plugin_host::link::ready_line(),
     );
     std::fs::write(&program, script).expect("the stand-in is written");
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).expect("the stand-in can run");

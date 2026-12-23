@@ -6,16 +6,19 @@ use std::time::{Duration, Instant};
 
 use super::region::{MOST_FRAMES, MOST_NOTES, Region, Shared};
 use crate::host_time::Transport;
-use crate::plugin::{Frame, NoteAt, NoteEvent};
+use crate::plugin::{Frame, MOST_TURNS, NoteAt, NoteEvent, TurnAt};
 use crate::wire::note_words;
 
 const NO_AUDIO_IN: usize = 0;
 const NO_NOTE: NoteAt = NoteAt { frame: 0, event: NoteEvent::Off { pitch: 0 } };
+const NO_TURN: TurnAt = TurnAt { frame: 0, control: 0, value: 0.0 };
 
 pub struct Asker {
     region: Arc<Region>,
     kept: Box<[NoteAt; MOST_NOTES]>,
     kept_count: usize,
+    turns: Box<[TurnAt; MOST_TURNS]>,
+    turns_kept: usize,
     reset_first: bool,
     now: Transport,
     asked: u32,
@@ -39,7 +42,7 @@ impl Answer<'_> {
 impl Asker {
     pub(super) fn new(region: Arc<Region>) -> Asker {
         let asked = region.shared().asked.load(Acquire);
-        Asker { region, kept: Box::new([NO_NOTE; MOST_NOTES]), kept_count: 0, reset_first: false, now: Transport::STOPPED, asked }
+        Asker { region, kept: Box::new([NO_NOTE; MOST_NOTES]), kept_count: 0, turns: Box::new([NO_TURN; MOST_TURNS]), turns_kept: 0, reset_first: false, now: Transport::STOPPED, asked }
     }
 
     pub fn hear(&mut self, note: NoteAt) {
@@ -49,8 +52,16 @@ impl Asker {
         }
     }
 
+    pub fn turn(&mut self, turn: TurnAt) {
+        if let Some(kept) = self.turns.get_mut(self.turns_kept) {
+            *kept = turn;
+            self.turns_kept += 1;
+        }
+    }
+
     pub fn reset(&mut self) {
         self.kept_count = 0;
+        self.turns_kept = 0;
         self.reset_first = true;
     }
 
@@ -117,7 +128,28 @@ impl Asker {
         Some(Answer { shared, frames })
     }
 
+    fn put_the_turns_within(&mut self, frames: usize) {
+        let shared = self.region.shared();
+        let run = u32::try_from(frames).unwrap_or(u32::MAX);
+        let (mut asked, mut still_kept) = (0, 0);
+        for index in 0..self.turns_kept {
+            let turn = self.turns[index];
+            if turn.frame < run {
+                shared.turn_frames[asked].store(turn.frame, Relaxed);
+                shared.turn_controls[asked].store(turn.control, Relaxed);
+                shared.turn_values[asked].store(turn.value.to_bits(), Relaxed);
+                asked += 1;
+            } else {
+                self.turns[still_kept] = TurnAt { frame: turn.frame - run, ..turn };
+                still_kept += 1;
+            }
+        }
+        shared.turns.store(asked as u32, Relaxed);
+        self.turns_kept = still_kept;
+    }
+
     fn put_the_question(&mut self, frames: usize, audio_in: usize) {
+        self.put_the_turns_within(frames);
         let shared = self.region.shared();
         for (index, note) in self.kept[..self.kept_count].iter().enumerate() {
             let (frame, word) = note_words(*note);

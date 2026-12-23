@@ -7,14 +7,14 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use super::answerer::{Answerer, Question};
-use super::region::{MOST_FRAMES, Region};
+use super::region::{LAYOUT, MOST_FRAMES, Region};
 use crate::app::launched_as_an_app;
 use crate::host::{Format, Host, Renderer, Reply, Unasked};
 use crate::plugin::{Frame, Refused, Setup};
 use crate::real_time::{this_thread_kept_to, time_constraint_of};
 use crate::wire::{reply_line, request_from_line, unasked_line};
 
-pub(super) const READY: &str = "ready";
+const READY: &str = "ready";
 const PUMPED_EVERY: Duration = Duration::from_millis(10);
 
 unsafe extern "C" {
@@ -48,7 +48,7 @@ fn answered(renderer: &Renderer, question: Question<'_>, audio: &mut [Frame]) {
     if question.reset_first {
         renderer.reset();
     }
-    let _a_block_within_the_most_is_never_too_long = renderer.render_at(question.now, question.notes, audio);
+    let _a_block_within_the_most_is_never_too_long = renderer.render_turning(Some(question.now), question.turns, question.notes, audio);
 }
 
 fn answer_line(host: &mut Host, line: &str) -> Reply {
@@ -99,8 +99,12 @@ fn answering_in_the_background(answerer: Answerer, renderer: Renderer, setup: Se
     });
 }
 
+pub fn ready_line() -> String {
+    format!("{READY} {LAYOUT}")
+}
+
 fn said_ready(out: &mut impl Write) -> io::Result<()> {
-    writeln!(out, "{READY}")?;
+    writeln!(out, "{}", ready_line())?;
     out.flush()
 }
 

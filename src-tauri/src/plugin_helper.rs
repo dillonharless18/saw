@@ -6,7 +6,7 @@ use saw_core::PluginRef;
 use saw_engine::{Effect, Instrument, NoteEvent, Stereo, Transport, this_callback_so_far};
 use saw_plugin_host::link::{Answer, Asker, Helper, MOST_FRAMES};
 use saw_plugin_host::host_time::{self, Meter, Span};
-use saw_plugin_host::{Deadline, Frame, InACallback, NoteAt, Reply, Request};
+use saw_plugin_host::{Deadline, Frame, InACallback, NoteAt, Reply, Request, TurnAt};
 
 struct Asking {
     asker: Asker,
@@ -63,6 +63,10 @@ pub fn at_its_frame(at: usize, event: NoteEvent) -> NoteAt {
         NoteEvent::Control { controller, value } => saw_plugin_host::NoteEvent::Control { controller, value },
     };
     NoteAt { frame: u32::try_from(at).unwrap_or(u32::MAX), event }
+}
+
+pub fn at_its_frame_turned(at: usize, control: u32, value: f32) -> TurnAt {
+    TurnAt { frame: u32::try_from(at).unwrap_or(u32::MAX), control, value }
 }
 
 pub fn as_the_plugin_is_told(now: Transport) -> host_time::Transport {
@@ -162,11 +166,25 @@ impl Asking {
     fn told(&mut self, now: Transport) {
         self.asker.told(as_the_plugin_is_told(now));
     }
+
+    fn turn(&mut self, at: usize, control: u32, value: f32) {
+        self.asker.turn(at_its_frame_turned(at, control, value));
+    }
 }
 
 impl InAHelper {
     pub fn tail_frames(&self) -> u32 {
         self.tail_frames
+    }
+
+    pub fn turn(&mut self, at: usize, control: u32, value: f32) {
+        self.asking.turn(at, control, value);
+    }
+}
+
+impl EffectInAHelper {
+    pub fn turn(&mut self, at: usize, control: u32, value: f32) {
+        self.asking.turn(at, control, value);
     }
 }
 

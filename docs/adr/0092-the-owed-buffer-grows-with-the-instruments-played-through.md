@@ -44,3 +44,6 @@ included.
   3.3 MiB, made only in an engine given more than 32 instruments.
 - ADR 71's last decision and the bug-292 note in ADR 73's consequences
   are amended by this ADR.
+
+Amended by ADR 93: the command queue no longer refuses anything, so the
+room and a `PlayBuiltIn` are always handed over, in order.

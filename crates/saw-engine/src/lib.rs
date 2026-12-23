@@ -94,9 +94,9 @@ mod counting_in_a_bar;
 #[cfg(test)]
 mod each_strip_pans;
 #[cfg(test)]
-mod every_chain_of_the_biggest_project_reaches_the_audio_thread;
-#[cfg(test)]
 mod each_track_on_its_own_strip;
+#[cfg(test)]
+mod every_chain_of_the_biggest_project_reaches_the_audio_thread;
 #[cfg(test)]
 mod live_notes;
 #[cfg(test)]
@@ -800,6 +800,7 @@ fn sent_when(stalled: bool) -> Sent {
 
 enum Waiting {
     Command(Command),
+    TrackChain(Box<EffectChain>),
     RoomToLineUp(u32),
     RoomToLineUpTheBuses,
 }
@@ -812,6 +813,7 @@ impl Waiting {
     fn made_with_room(self, frames: usize) -> Command {
         match self {
             Waiting::Command(command) => command,
+            Waiting::TrackChain(chain) => Command::PutEffects(chain.with_room_to_line_up(frames)),
             Waiting::RoomToLineUp(track) => Command::RoomToLineUp(track, KeptRuns::with_room(frames)),
             Waiting::RoomToLineUpTheBuses => Command::RoomToLineUpTheBuses(room_for_each_bus(frames)),
         }
@@ -1104,7 +1106,7 @@ impl EngineHandle {
         let to_put_on: Vec<u32> = wanted.difference(&self.stand_in_chains).copied().collect();
         let to_take_off: Vec<u32> = self.stand_in_chains.difference(&wanted).copied().collect();
         for track in to_put_on {
-            self.send(Command::PutEffects(EffectChain::new(track, Vec::new(), &[], self.sample_rate).with_room_to_line_up(self.room_to_line_up)));
+            self.wait_and_hand_over(Waiting::TrackChain(EffectChain::new(track, Vec::new(), &[], self.sample_rate)));
         }
         for track in to_take_off {
             self.send(Command::TakeEffectsOff(Strip::Track(track)));
@@ -1120,8 +1122,8 @@ impl EngineHandle {
         self.room_to_line_up = frames;
         self.waiting.retain(|waiting| !waiting.is_a_room());
         let chained: Vec<u32> = self.tracks_with_effects.union(&self.stand_in_chains).copied().collect();
-        self.waiting.extend(chained.into_iter().map(Waiting::RoomToLineUp));
-        self.waiting.push_back(Waiting::RoomToLineUpTheBuses);
+        self.waiting.push_front(Waiting::RoomToLineUpTheBuses);
+        chained.into_iter().for_each(|track| self.waiting.push_front(Waiting::RoomToLineUp(track)));
         self.hand_over_what_waits();
     }
 
@@ -1162,7 +1164,7 @@ impl EngineHandle {
         }
         let wanted = stand_in_chains_wanted(&self.buses_reached, &self.latent_buses, &self.tracks_with_effects);
         if has_effects || wanted.contains(&track.0) {
-            self.send(Command::PutEffects(EffectChain::new(track.0, effects, on, self.sample_rate).with_room_to_line_up(self.room_to_line_up)));
+            self.wait_and_hand_over(Waiting::TrackChain(EffectChain::new(track.0, effects, on, self.sample_rate)));
         } else {
             self.send(Command::TakeEffectsOff(Strip::Track(track.0)));
         }
@@ -1277,8 +1279,7 @@ impl EngineHandle {
     }
 
     fn send(&mut self, command: Command) -> Sent {
-        self.waiting.push_back(Waiting::Command(command));
-        self.hand_over_what_waits();
+        self.wait_and_hand_over(Waiting::Command(command));
         let now = Instant::now();
         let heartbeat = self.heartbeat_felt_at(now);
         sent_when(heartbeat.has_stalled(now))
@@ -1297,14 +1298,16 @@ impl EngineHandle {
         self.handed_back.free_all();
     }
 
+    fn wait_and_hand_over(&mut self, waiting: Waiting) {
+        self.waiting.push_back(waiting);
+        self.hand_over_what_waits();
+    }
+
     pub fn hand_over_what_waits(&mut self) {
         self.free_what_the_audio_thread_handed_back();
-        while !self.commands.is_full() {
-            let Some(waiting) = self.waiting.pop_front() else { return };
-            if let Err(rtrb::PushError::Full(command)) = self.commands.push(waiting.made_with_room(self.room_to_line_up)) {
-                self.waiting.push_front(Waiting::Command(command));
-                return;
-            }
+        let room = self.commands.slots().min(self.waiting.len());
+        for waiting in self.waiting.drain(..room) {
+            let _always_fits_in_the_room_counted = self.commands.push(waiting.made_with_room(self.room_to_line_up));
         }
     }
 
@@ -1313,7 +1316,7 @@ impl EngineHandle {
     }
 
     #[cfg(test)]
-    fn waiting(&self) -> usize {
+    fn how_many_wait(&self) -> usize {
         self.waiting.len()
     }
 }

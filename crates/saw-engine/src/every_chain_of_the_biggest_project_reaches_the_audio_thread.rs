@@ -1,6 +1,7 @@
 use saw_core::{Command, MAX_BUSES, MAX_TRACKS, Output, Project, Sound, StripKey, TimeSignature};
 
 use crate::effect::HeardLater;
+use crate::effect_chain::Strip;
 use crate::{AudioProcessor, BusId, EngineHandle, Sequence, create_engine};
 
 const SAMPLE_RATE: u32 = 48_000;
@@ -55,10 +56,13 @@ fn a_thousand_tracks_reaching_every_bus_given_a_latent_plugin_in_one_go_each_get
 
     every_bus_given_a_latent_plugin(&mut handle, &buses);
     let waiting_at_most = 2 * MAX_TRACKS + 2 * MAX_BUSES + 1;
-    assert!(handle.waiting() <= waiting_at_most, "{} commands wait, more than {waiting_at_most}: rooms grown along the way are not superseded", handle.waiting());
+    assert!(handle.how_many_wait() <= waiting_at_most, "{} commands wait, more than {waiting_at_most}: rooms grown along the way are not superseded", handle.how_many_wait());
+    assert!(handle.waiting.iter().skip_while(|waiting| waiting.is_a_room()).all(|waiting| !waiting.is_a_room()), "a bus chain waits ahead of the room it needs");
     let calls = taken_in_while_handed_over(&mut handle, &mut processor);
 
     assert!(handle.has_handed_everything_over(), "still handing over after {calls} calls");
     assert_eq!(processor.chains.len(), MAX_TRACKS + MAX_BUSES);
     assert!(processor.kept_out_of_each_bus.iter().all(|room| room.room() == MAX_BUSES * EACH_BUS_LATENCY));
+    let track_chains = processor.chains.iter().filter(|chain| matches!(chain.strip(), Strip::Track(_)));
+    assert!(track_chains.clone().count() == MAX_TRACKS && track_chains.clone().all(|chain| chain.room_to_line_up() == MAX_BUSES * EACH_BUS_LATENCY));
 }

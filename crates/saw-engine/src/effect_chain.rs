@@ -122,6 +122,11 @@ impl EffectChain {
         self
     }
 
+    #[cfg(test)]
+    pub fn room_to_line_up(&self) -> usize {
+        self.kept.room()
+    }
+
     pub fn given_room_to_line_up(&mut self, mut room: KeptRuns) -> KeptRuns {
         room.carries_on_from(&self.kept);
         std::mem::replace(&mut self.kept, room)

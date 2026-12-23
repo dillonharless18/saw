@@ -51,3 +51,6 @@ for the same reason.
   (bug 405).
 - A load that puts on more than 256 stand-in chains at once still loses
   the rest (bug 403).
+
+Amended by ADR 93: nothing sent to the engine is dropped any more, so the
+last consequence (bug 403) no longer holds.

@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from "react";
 
 import type { TrackSetting, TrackView } from "./bridge";
-import { asksForMenu, menuUnder } from "./menuKeys";
+import { menuAskedFromKeys } from "./menuKeys";
 import { movesBetweenItems, useClosedByEscapeOrAPressOutside, useFirstItemFocused } from "./menuFocus";
 import { ON_OTHERS_WORDS, OTHERS_HERE_WORDS, OVERRULED_NOTE, onOthersTitle, othersHereTitle, withOverruledNote } from "./notesBehindWords";
 import { TRACK_COLOURS, colourWords, trackColourStyle, type TrackColour } from "./trackColours";
@@ -210,11 +210,11 @@ export function useMenuOpener(isRenaming: boolean, anchor: string) {
       setAt({ x: event.clientX, y: event.clientY });
     },
     openFromKeys(event: React.KeyboardEvent<HTMLElement>) {
-      if (isRenaming || !asksForMenu(event)) return;
-      event.preventDefault();
-      event.stopPropagation();
+      if (isRenaming) return;
+      const asked = menuAskedFromKeys(event, () => event.currentTarget.querySelector(anchor));
+      if (asked === null) return;
       opener.current = event.target as HTMLElement;
-      setAt(menuUnder(event.currentTarget.querySelector(anchor)));
+      setAt(asked);
     },
     close() {
       setAt(null);

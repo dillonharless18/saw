@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 
 import type { ClipId, ClipView, DuplicateClip, FadesEdit, MoveClip } from "../bridge";
-import { MENU_KEYS, asksForMenu, menuUnder } from "../menuKeys";
+import { MENU_KEYS, menuAskedFromKeys } from "../menuKeys";
 import { canFade } from "./clipFades";
 import { FadesDialog } from "./FadesDialog";
 import { NameBox, renamedUnlessKept } from "../NameBox";
@@ -259,11 +259,11 @@ export function ClipStrip({
                 setMenu({ clip: block.id, at: { x: event.clientX, y: event.clientY } });
               }}
               onKeyDown={(event) => {
-                if (isRenaming || !asksForMenu(event)) return;
-                event.preventDefault();
-                event.stopPropagation();
+                if (isRenaming) return;
+                const asked = menuAskedFromKeys(event, () => event.currentTarget);
+                if (asked === null) return;
                 keyOpener.current = event.currentTarget;
-                setMenu({ clip: block.id, at: menuUnder(event.currentTarget) });
+                setMenu({ clip: block.id, at: asked });
               }}
             >
               {viewport && <BlockWaveform clip={clips.find((clip) => clip.id === block.id)} peaks={peaks} viewport={viewport} block={block} />}

@@ -529,7 +529,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
             />
           )}
           {!mixing && shown && whole && <PaneDivider {...paneSizes.divider("trackList")} />}
-          {drawnWindow.shown && <DrawnEffectWindow {...drawnWindow.shown} sends={drawnWindow.sends} onClose={drawnWindow.close} />}
+          {drawnWindow.shown && <DrawnEffectWindow {...drawnWindow.shown} playheadTick={playheadTick} sends={drawnWindow.sends} onClose={drawnWindow.close} />}
           {soundWindow.shown && <SoundSettingsWindow key={soundWindow.shown.track.id} {...soundWindow.shown} sends={soundWindow.sends} onGlide={setGlideTime} onClose={soundWindow.close} />}
           {!mixing && (
             <div className="roll-column" style={colourOfTheShownTrack(whole?.tracks, shown?.trackId)}>

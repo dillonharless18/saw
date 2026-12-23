@@ -2,7 +2,7 @@ import type { AiAppsView, BusLevelView, BusView, ExamplesPicked, FileMenuItem, L
 import { SAWS_FILTER, SAWS_REVERB } from "../drawnEffects";
 import type { SettingsPane } from "../settings/settingsPanes";
 import type { TrackHeadPart } from "../trackHeads";
-import { bus, clipOverBars, emptyProject, type FakeHit, NO_AI_APPS, type NextProposal, track } from "../testing/fakeBridge";
+import { bus, clipOverBars, effectKnobsOf, emptyProject, type FakeHit, NO_AI_APPS, type NextProposal, sawsFilterControls, track } from "../testing/fakeBridge";
 import type { ToolCall } from "../model/provider";
 import { asks, callOn, says, spends, stalls, type Script } from "../testing/scriptedProvider";
 import { anExample, aReading, drumsAt } from "../testing/toneFixture";
@@ -19,6 +19,7 @@ export type Opening =
   | { type: "takeNudge"; take: Omit<TakeView, "taught"> }
   | { type: "projectOpening"; opening: ProjectOpening }
   | { type: "drawnEffect"; strip: string; effect: string }
+  | { type: "knobLanes"; lanes: string[]; strip: string; effect: string }
   | { type: "tone"; picked: ExamplesPicked; examples: ToneExample[]; reading: ToneReading };
 
 export interface Scene {
@@ -368,6 +369,21 @@ const ALL_SEND_BUSES = SEND_BUSES.map((bus) => bus.id);
 const SAWS_REVERB_FOUND = { id: SAWS_REVERB, name: "Reverb", maker: "SAW", kind: "Reverb", drawn: true } as const;
 const SAWS_FILTER_FOUND = { id: SAWS_FILTER, name: "Filter", maker: "SAW", kind: "Filter", drawn: true } as const;
 const KEYS_THROUGH_SAWS_FILTER: TrackView[] = SONG_TRACKS.map((shown) => (shown.id === KEYS ? { ...shown, effects: [SAWS_FILTER_FOUND.id], effectsOn: [true] } : shown));
+const KEYS_FILTER_SLOT = 900;
+const KEYS_FILTER_SWEPT = [
+  effectKnobsOf({ strip: "track", track: KEYS }, 0, KEYS_FILTER_SLOT, "Filter (SAW)", sawsFilterControls(0, 20000, 30, [0, 70, 0]), {
+    1: [
+      { tick: 0, value: 0.25, bend: 0.4 },
+      { tick: 4 * BAR, value: 1 },
+    ],
+    3: [
+      { tick: 0, value: 0 },
+      { tick: 4 * BAR, value: 3 / 9 },
+      { tick: 6 * BAR, value: 4 / 9 },
+      { tick: 7 * BAR, value: 5 / 9 },
+    ],
+  }),
+];
 const ROOM_THROUGH_SAWS_REVERB: BusView[] = SEND_BUSES.map((shown) => (shown.id === ROOM_BUS ? { ...shown, effects: [SAWS_REVERB_FOUND.id], effectsOn: [true] } : shown));
 
 const SENDING_TRACKS: TrackView[] = MIXED_THROUGH_EFFECTS.map((mixed) => {
@@ -559,6 +575,11 @@ const SCENES: Record<string, () => Scene> = {
     sceneOf("saws-filter-window", song(BASS, { tracks: KEYS_THROUGH_SAWS_FILTER, masterVolume: 85, arrangement: "mix" }), {
       plugins: { ...EFFECTS_FOUND, effects: [SAWS_REVERB_FOUND, SAWS_FILTER_FOUND, ...EFFECTS_FOUND.effects] },
       opening: { type: "drawnEffect", strip: "Keys", effect: "Filter" },
+    }),
+  "effect-knob-lane": () =>
+    sceneOf("effect-knob-lane", song(KEYS, { tracks: KEYS_THROUGH_SAWS_FILTER, effectKnobs: KEYS_FILTER_SWEPT }), {
+      plugins: { ...EFFECTS_FOUND, effects: [SAWS_REVERB_FOUND, SAWS_FILTER_FOUND, ...EFFECTS_FOUND.effects] },
+      opening: { type: "knobLanes", lanes: ["Filter (SAW) \u203a Cutoff", "Filter (SAW) \u203a Wobble Rate"], strip: "Keys", effect: "Filter" },
     }),
   "mix-buses": () =>
     sceneOf("mix-buses", song(BASS, { tracks: ROUTED_TRACKS, buses: ROUTED_BUSES, masterVolume: 85, arrangement: "mix" }), {

@@ -69,7 +69,7 @@ describe("a lane's setting", () => {
   });
 
   it("offers every lane with a track shown, and only the master's without one", () => {
-    const project = { tracks: [track(3, "Synth")] };
+    const project = { tracks: [track(3, "Synth")], effectKnobs: [] };
     expect(lanesFor(project, 3)).toEqual(["volume", "pan", "masterVolume"]);
     expect(lanesFor(project, null)).toEqual(["masterVolume"]);
   });
@@ -79,7 +79,7 @@ describe("a lane's setting", () => {
     const project = { ...emptyProject, buses: [bus(5, "Verb"), bus(8, "Delay")], tracks: [track(3, "Synth", { sends })] };
 
     expect(lanesFor(project, 3)).toEqual(["volume", "pan", "send:8", "send:5", "masterVolume"]);
-    expect([kindOf("send:5", project.buses).name, kindOf("send:5", project.buses).inWords]).toEqual(["Send to Verb", "send to Verb"]);
+    expect([kindOf("send:5", project).name, kindOf("send:5", project).inWords]).toEqual(["Send to Verb", "send to Verb"]);
     expect([kindOf("send:5").low, kindOf("send:5").high, kindOf("send:5").rest]).toEqual([0, 100, 0]);
     expect(automatedOf("send:5", 3)).toEqual({ setting: "send", trackId: 3, busId: 5 });
     expect(automatedOf("send:5", null)).toBeNull();

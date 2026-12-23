@@ -1,16 +1,19 @@
 import { MOST_BEND, STRAIGHT, bendOf, curveValueAt, keptBend, rampValue, type Curve } from "./automation";
-import type { Automated, BusId, BusView, CurvePoint, CurveEdit, NamedPoint, ProjectView, Tick, TrackId } from "./bridge";
+import type { Automated, BusId, BusView, CurvePoint, CurveEdit, EffectKnobsView, EffectStrip, KnobView, NamedPoint, ProjectView, Tick, TrackId, TrackView } from "./bridge";
+import { isStepped, knobReads, knobTyped, positionFine, positionOf, positionStep, valueAt } from "./knobScale";
 import { panInWords } from "./pan";
 import { clamp } from "./pianoRoll/extent";
 import { xToTick, tickToX, type TimeAxis } from "./pianoRoll/geometry";
 import { positionText, positionTyped, type Meter } from "./pianoRoll/noteText";
 import { snapNearest } from "./pianoRoll/snap";
 
-export type FixedLane = Exclude<Automated["setting"], "send">;
+export type FixedLane = Exclude<Automated["setting"], "send" | "control">;
 
 export type SendLane = `send:${BusId}`;
 
-export type LaneSetting = FixedLane | SendLane;
+export type KnobLane = `knob:${number}:${number}`;
+
+export type LaneSetting = FixedLane | SendLane | KnobLane;
 
 const TRACK_LANES: readonly FixedLane[] = ["volume", "pan"];
 
@@ -19,6 +22,12 @@ const SEND_LANE_PREFIX = "send:";
 export const sendLane = (busId: BusId): SendLane => `${SEND_LANE_PREFIX}${busId}`;
 
 const isSendLane = (setting: LaneSetting): setting is SendLane => setting.startsWith(SEND_LANE_PREFIX);
+
+const KNOB_LANE_PREFIX = "knob:";
+
+export const knobLane = (slot: number, control: number): KnobLane => `${KNOB_LANE_PREFIX}${slot}:${control}`;
+
+const isKnobLane = (setting: LaneSetting): setting is KnobLane => setting.startsWith(KNOB_LANE_PREFIX);
 
 export const busOfLane = (setting: LaneSetting): BusId | null => (isSendLane(setting) ? Number(setting.slice(SEND_LANE_PREFIX.length)) : null);
 
@@ -29,9 +38,11 @@ export interface LaneKind {
   low: number;
   high: number;
   step: number;
+  fine: number;
   rest: number;
   reads(value: number): string;
   typed(text: string): number | null;
+  stepped: boolean;
 }
 
 const percentOf = (value: number) => `${Math.round(value)}%`;
@@ -60,22 +71,69 @@ const panTyped = (text: string): number | null => {
 };
 
 export const LANES: Readonly<Record<FixedLane, LaneKind>> = {
-  volume: { setting: "volume", name: "Volume", inWords: "volume", low: 0, high: 1, step: 0.01, rest: 1, reads: (value) => percentOf(value * 100), typed: fractionTyped },
-  pan: { setting: "pan", name: "Pan", inWords: "pan", low: -100, high: 100, step: 1, rest: 0, reads: (value) => panInWords(Math.round(value)), typed: panTyped },
-  masterVolume: { setting: "masterVolume", name: "Master volume", inWords: "master volume", low: 0, high: 100, step: 1, rest: 100, reads: percentOf, typed: percentTyped },
+  volume: { setting: "volume", name: "Volume", inWords: "volume", low: 0, high: 1, step: 0.01, fine: 0.01, rest: 1, reads: (value) => percentOf(value * 100), typed: fractionTyped, stepped: false },
+  pan: { setting: "pan", name: "Pan", inWords: "pan", low: -100, high: 100, step: 1, fine: 1, rest: 0, reads: (value) => panInWords(Math.round(value)), typed: panTyped, stepped: false },
+  masterVolume: { setting: "masterVolume", name: "Master volume", inWords: "master volume", low: 0, high: 100, step: 1, fine: 1, rest: 100, reads: percentOf, typed: percentTyped, stepped: false },
 };
 
 const SEND_WORD = "Send";
 
 function sendKind(setting: SendLane, busName: string | undefined): LaneKind {
   const name = busName === undefined ? SEND_WORD : `${SEND_WORD} to ${busName}`;
-  return { setting, name, inWords: `${name.charAt(0).toLowerCase()}${name.slice(1)}`, low: 0, high: 100, step: 1, rest: 0, reads: percentOf, typed: percentTyped };
+  return { setting, name, inWords: `${name.charAt(0).toLowerCase()}${name.slice(1)}`, low: 0, high: 100, step: 1, fine: 1, rest: 0, reads: percentOf, typed: percentTyped, stepped: false };
 }
 
-export function kindOf(setting: LaneSetting, buses: readonly BusView[] = []): LaneKind {
+export type LaneSurroundings = Pick<ProjectView, "buses" | "effectKnobs">;
+
+const NOTHING_AROUND: LaneSurroundings = { buses: [], effectKnobs: [] };
+
+interface KnobFound {
+  effect: EffectKnobsView;
+  knob: KnobView;
+}
+
+function knobOfLane(setting: KnobLane, effectKnobs: readonly EffectKnobsView[]): KnobFound | null {
+  const [slot, control] = setting.slice(KNOB_LANE_PREFIX.length).split(":").map(Number);
+  const effect = effectKnobs.find((each) => each.slot === slot);
+  const knob = effect?.knobs.find((each) => each.id === control);
+  return effect && knob ? { effect, knob } : null;
+}
+
+const KNOB_WORD = "Knob";
+const MASTER_WORD = "Master";
+
+function stripPrefix(of: EffectStrip, buses: readonly BusView[]): string {
+  if (of.strip === "master") return `${MASTER_WORD}: `;
+  if (of.strip === "track") return "";
+  const bus = buses.find((each) => each.id === of.bus);
+  return bus ? `${bus.name}: ` : "";
+}
+
+const knobLaneName = ({ effect, knob }: KnobFound, buses: readonly BusView[]) => `${stripPrefix(effect.of, buses)}${effect.effect} \u203a ${knob.name}`;
+
+function knobKind(setting: KnobLane, found: KnobFound | null, buses: readonly BusView[]): LaneKind {
+  const name = found ? knobLaneName(found, buses) : KNOB_WORD;
+  const knob = found?.knob ?? { unit: "", least: 0, most: 1, logarithmic: false, valueNames: [], value: 0 };
+  return {
+    setting,
+    name,
+    inWords: name,
+    low: 0,
+    high: 1,
+    step: positionStep(knob),
+    fine: positionFine(knob),
+    rest: positionOf(knob, knob.value),
+    reads: (position) => knobReads(knob, valueAt(knob, position)),
+    typed: (text) => knobTyped(knob, text),
+    stepped: isStepped(knob),
+  };
+}
+
+export function kindOf(setting: LaneSetting, around: LaneSurroundings = NOTHING_AROUND): LaneKind {
+  if (isKnobLane(setting)) return knobKind(setting, knobOfLane(setting, around.effectKnobs), around.buses);
   if (!isSendLane(setting)) return LANES[setting];
   const busId = busOfLane(setting);
-  return sendKind(setting, buses.find((bus) => bus.id === busId)?.name);
+  return sendKind(setting, around.buses.find((bus) => bus.id === busId)?.name);
 }
 
 export interface Lane {
@@ -83,16 +141,37 @@ export interface Lane {
   own: number;
 }
 
-export type LaneProject = Pick<ProjectView, "tracks" | "buses" | "masterVolume" | "masterVolumeCurve">;
+export type LaneProject = Pick<ProjectView, "tracks" | "buses" | "masterVolume" | "masterVolumeCurve" | "effectKnobs">;
 
-export function lanesFor(project: Pick<ProjectView, "tracks">, trackId: TrackId | null): readonly LaneSetting[] {
+const sameStrip = (one: EffectStrip, other: EffectStrip) => JSON.stringify(one) === JSON.stringify(other);
+
+const knobLanesOn = (effectKnobs: readonly EffectKnobsView[], strip: EffectStrip): KnobLane[] =>
+  effectKnobs.filter((effect) => sameStrip(effect.of, strip)).flatMap((effect) => effect.knobs.map((knob) => knobLane(effect.slot, knob.id)));
+
+const busesFedBy = (track: Pick<TrackView, "outputBus" | "sends">): BusId[] => [
+  ...new Set([...(track.outputBus === null ? [] : [track.outputBus]), ...track.sends.map((send) => send.busId)]),
+];
+
+export function lanesFor(project: Pick<ProjectView, "tracks" | "effectKnobs">, trackId: TrackId | null): readonly LaneSetting[] {
+  const masterKnobs = knobLanesOn(project.effectKnobs, { strip: "master" });
   const track = project.tracks.find((each) => each.id === trackId);
-  if (!track) return ["masterVolume"];
-  return [...TRACK_LANES, ...track.sends.map((send) => sendLane(send.busId)), "masterVolume"];
+  if (!track) return ["masterVolume", ...masterKnobs];
+  return [
+    ...TRACK_LANES,
+    ...track.sends.map((send) => sendLane(send.busId)),
+    ...knobLanesOn(project.effectKnobs, { strip: "track", track: track.id }),
+    ...busesFedBy(track).flatMap((bus) => knobLanesOn(project.effectKnobs, { strip: "bus", bus })),
+    "masterVolume",
+    ...masterKnobs,
+  ];
 }
 
-export function automatedOf(setting: LaneSetting, trackId: TrackId | null): Automated | null {
+export function automatedOf(setting: LaneSetting, trackId: TrackId | null, effectKnobs: readonly EffectKnobsView[] = []): Automated | null {
   if (setting === "masterVolume") return { setting };
+  if (isKnobLane(setting)) {
+    const found = knobOfLane(setting, effectKnobs);
+    return found ? { setting: "control", of: found.effect.of, slot: found.effect.slot, control: found.knob.id } : null;
+  }
   if (trackId === null) return null;
   if (!isSendLane(setting)) return { setting, trackId };
   return { setting: "send", trackId, busId: Number(setting.slice(SEND_LANE_PREFIX.length)) };
@@ -100,6 +179,10 @@ export function automatedOf(setting: LaneSetting, trackId: TrackId | null): Auto
 
 export function laneOf(project: LaneProject, trackId: TrackId | null, setting: LaneSetting): Lane {
   if (setting === "masterVolume") return { curve: project.masterVolumeCurve, own: project.masterVolume };
+  if (isKnobLane(setting)) {
+    const found = knobOfLane(setting, project.effectKnobs);
+    return found ? { curve: found.knob.curve, own: positionOf(found.knob, found.knob.value) } : { curve: [], own: 0 };
+  }
   const track = project.tracks.find((each) => each.id === trackId);
   if (!track) return { curve: [], own: kindOf(setting).rest };
   const busId = busOfLane(setting);
@@ -111,7 +194,7 @@ export function laneOf(project: LaneProject, trackId: TrackId | null, setting: L
   return { curve: track.panCurve, own: track.pan };
 }
 
-const onStep = (value: number, kind: LaneKind) => clamp(Math.round(value / kind.step) * kind.step, kind.low, kind.high);
+const onStep = (value: number, kind: LaneKind) => clamp(Math.round(value / kind.fine) * kind.fine, kind.low, kind.high);
 
 export const valueFixed = (value: number, kind: LaneKind) => Number(onStep(value, kind).toFixed(6));
 
@@ -149,6 +232,21 @@ export function curveLine(curve: Curve, axis: TimeAxis, kind: LaneKind, height: 
   const inner = curve.flatMap((point, place) => [dotAt(point, axis, kind, height), ...alongTheBend(point, curve[place + 1], axis, kind, height)]);
   return [{ x: 0, y: inner[0].y }, ...inner, { x: axis.width, y: inner[inner.length - 1].y }];
 }
+
+function steppedLine(curve: Curve, axis: TimeAxis, kind: LaneKind, height: number): LinePoint[] {
+  if (curve.length === 0) return [];
+  const yAt = (x: number) => yOfValue(valueFixed(curveValueAt(curve, xToTick(x, axis)) ?? kind.rest, kind), kind, height);
+  const line: LinePoint[] = [{ x: 0, y: yAt(0) }];
+  for (let x = 1; x <= axis.width; x += 1) {
+    const y = yAt(x);
+    const before = line[line.length - 1].y;
+    if (y !== before) line.push({ x, y: before }, { x, y });
+  }
+  return [...line, { x: axis.width, y: line[line.length - 1].y }];
+}
+
+export const laneLine = (curve: Curve, axis: TimeAxis, kind: LaneKind, height: number): LinePoint[] =>
+  kind.stepped ? steppedLine(curve, axis, kind, height) : curveLine(curve, axis, kind, height);
 
 export const RAMP_REACH_PX = 6;
 

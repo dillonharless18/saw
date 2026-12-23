@@ -1,6 +1,8 @@
 import { SAWS_FILTER, SAWS_REVERB, effectIdAt } from "../drawnEffects";
 import type {
   EffectControl,
+  EffectKnobsView,
+  KnobView,
   EffectStrip,
   Preference,
   PreferenceChange,
@@ -447,6 +449,7 @@ export const emptyProject: ProjectView = {
   buses: [],
   masterEffects: [],
   masterEffectsOn: [],
+  effectKnobs: [],
   restVolume: REST_VOLUME,
   sounds: SOUNDS,
   pads: PADS,
@@ -1292,6 +1295,18 @@ export function sawsFilterControls(mode: number, cutoff: number, resonance: numb
     { id: 5, name: "Wobble Shape", unit: "", least: 0, most: WOBBLE_SHAPES.length - 1, value: shape, rest: 0, valueNames: WOBBLE_SHAPES, row: 1 },
   ];
 }
+
+export const knobsOf = (controls: readonly EffectControl[], curves: Readonly<Record<number, CurvePoint[]>> = {}): KnobView[] =>
+  controls.map(({ id, name, unit, least, most, valueNames, value }) => ({ id, name, unit, least, most, logarithmic: unit === "Hz", valueNames, value, curve: curves[id] ?? [] }));
+
+export const effectKnobsOf = (
+  of: EffectStrip,
+  place: number,
+  slot: number,
+  effect: string,
+  controls: readonly EffectControl[],
+  curves: Readonly<Record<number, CurvePoint[]>> = {},
+): EffectKnobsView => ({ of, place, slot, effect, knobs: knobsOf(controls, curves) });
 
 const BUILT_INS_AS_ADDED: ReadonlyMap<string, () => EffectControl[]> = new Map([
   [SAWS_REVERB, () => sawsReverbControls(50, 40)],

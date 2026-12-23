@@ -5,7 +5,7 @@ import {
   addedAs,
   automatedOf,
   bendDragged,
-  curveLine,
+  laneLine,
   dotAt,
   dragDropped,
   dragPreview,
@@ -166,7 +166,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
   });
 
   const settings = lanesFor(project, trackId);
-  const kindIn = (setting: LaneSetting) => kindOf(setting, project.buses);
+  const kindIn = (setting: LaneSetting) => kindOf(setting, project);
   const curveOf = (setting: LaneSetting) => laneOf(project, trackId, setting);
   const askedPoint = asked ? pointNamed(curveOf(asked.setting).curve, asked) : undefined;
 
@@ -185,7 +185,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
   };
 
   function send(setting: LaneSetting, edit: LaneEdit | null, then: PointHeld | null = null) {
-    const of = automatedOf(setting, trackId);
+    const of = automatedOf(setting, trackId, project.effectKnobs);
     if (!edit || !of) return;
     if (edit.type === "refused") return setRefusal(edit.words);
     setRefusal(null);
@@ -546,7 +546,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
                     <polyline
                       className="automation-lane-curve"
                       fill="none"
-                      points={curveLine(picture.curve, viewport, kind, LANE_HEIGHT)
+                      points={laneLine(picture.curve, viewport, kind, LANE_HEIGHT)
                         .map(({ x, y }) => `${x},${y}`)
                         .join(" ")}
                     />

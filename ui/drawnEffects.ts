@@ -1,4 +1,6 @@
-import type { EffectControl, EffectStrip, FoundEffect, ProjectView } from "./bridge";
+import { curveValueAt } from "./automation";
+import type { EffectControl, EffectKnobsView, EffectStrip, FoundEffect, KnobView, ProjectView, Tick } from "./bridge";
+import { valueAt } from "./knobScale";
 import { FREQUENCY_STEPS, frequencyReadout, hzAtStep, isFrequency, stepOfHz } from "./frequencyScale";
 
 export const SAWS_REVERB = "saw:reverb";
@@ -49,13 +51,13 @@ const isChoice = (control: EffectControl) => control.valueNames.length > 0;
 
 const isDrawnAsSwitches = (control: EffectControl): boolean => isChoice(control) && control.valueNames.length <= SWITCHES_AT_MOST;
 
-export interface DrawnRow {
+export interface DrawnRow<Control extends EffectControl = EffectControl> {
   row: number;
-  switches: EffectControl[];
-  knobs: EffectControl[];
+  switches: Control[];
+  knobs: Control[];
 }
 
-export function drawnRows(controls: readonly EffectControl[]): DrawnRow[] {
+export function drawnRows<Control extends EffectControl>(controls: readonly Control[]): DrawnRow<Control>[] {
   const rows = [...new Set(controls.map((control) => control.row))].sort((one, other) => one - other);
   return rows.map((row) => {
     const inRow = controls.filter((control) => control.row === row);
@@ -79,3 +81,18 @@ export function knobOf(control: EffectControl): DrawnKnobScale {
     sent: (step) => hzAtStep(control, step),
   };
 }
+
+const sameStrip = (one: EffectStrip, other: EffectStrip) => JSON.stringify(one) === JSON.stringify(other);
+
+export const knobsAt = (effectKnobs: readonly EffectKnobsView[] | undefined, at: DrawnAt): KnobView[] =>
+  effectKnobs?.find((effect) => sameStrip(effect.of, at.of) && effect.place === at.place)?.knobs ?? [];
+
+export function curveDriven(knobs: readonly KnobView[], control: number, playheadTick: Tick): number | null {
+  const knob = knobs.find((each) => each.id === control);
+  const position = knob ? curveValueAt(knob.curve, playheadTick) : null;
+  return knob && position !== null ? valueAt(knob, position) : null;
+}
+
+export const followsItsCurve = (name: string) => `${name} follows its curve: edit or clear the curve to change it.`;
+
+export const followsItsCurveHere = (name: string) => (readout: string) => `${name} follows its curve: ${readout} here. Edit or clear the curve to change it.`;

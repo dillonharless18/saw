@@ -56,6 +56,7 @@ mod outside_apps;
 mod playback;
 pub mod built_in_effects;
 mod built_in_windows;
+mod effect_knobs;
 pub mod effect_helpers;
 pub mod effect_start;
 pub mod for_the_engine;
@@ -1631,7 +1632,7 @@ mod tests {
         assert_eq!(
             keys_of(&project),
             [
-                "arrangement", "buses", "clipsShown", "countInOn", "cycleOn", "cycleRange", "doneSteps", "edition", "gridTicks", "key", "keySnap", "kindsOfChange", "lengthBars", "lengthTicks", "lens", "masterEffects", "masterEffectsOn", "masterVolume", "masterVolumeCurve", "metronomeOn", "notes", "othersShown", "pads", "paneWidths", "proposal",
+                "arrangement", "buses", "clipsShown", "countInOn", "cycleOn", "cycleRange", "doneSteps", "edition", "effectKnobs", "gridTicks", "key", "keySnap", "kindsOfChange", "lengthBars", "lengthTicks", "lens", "masterEffects", "masterEffectsOn", "masterVolume", "masterVolumeCurve", "metronomeOn", "notes", "othersShown", "pads", "paneWidths", "proposal",
                 "recordInput", "recordSnap", "redoStep", "repeats", "restVolume", "setAside", "songMapHeight", "soundMenus", "sounds", "stressOverrides", "syllableSplits", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "tone", "toolbarHidden", "trackHeads", "trackId",
                 "tracks", "unsaved",
             ]
@@ -1710,6 +1711,13 @@ mod tests {
         assert_eq!(
             curve(r#"{"setting":"masterVolume"}"#, r#"{"type":"clear"}"#),
             Ok(Command::EditCurve { of: Automated::MasterVolume, edit: CurveEdit::Clear })
+        );
+        assert_eq!(
+            curve(r#"{"setting":"control","of":{"strip":"bus","bus":7},"slot":12,"control":1}"#, r#"{"type":"add","tick":0,"value":0.25}"#),
+            Ok(Command::EditCurve {
+                of: Automated::Control { strip: StripKey::Bus(BusId(7)), effect: saw_core::EffectSlotId(12), control: saw_core::ControlId(1) },
+                edit: CurveEdit::Add { tick: 0, value: 0.25 }
+            })
         );
     }
 

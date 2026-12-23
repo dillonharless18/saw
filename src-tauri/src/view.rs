@@ -5,6 +5,7 @@ use saw_core::{Arrangement, Automated, AutomationPoint, BringBackError, Changed,
 use serde::{Deserialize, Serialize};
 
 use crate::built_in_effects::as_added;
+use crate::effect_knobs::{EffectKnobsView, effect_knobs_of};
 use crate::effect_helpers::{effects_of, switches_of};
 use crate::setting_the_tone::KeptTone;
 use crate::{editions, sound_called, sound_settings_page, waveforms};
@@ -46,6 +47,7 @@ pub(crate) struct ProjectView {
     pub(crate) master_volume_curve: Vec<CurvePointView>,
     pub(crate) master_effects: Vec<String>,
     pub(crate) master_effects_on: Vec<bool>,
+    pub(crate) effect_knobs: Vec<EffectKnobsView>,
     pub(crate) rest_volume: f32,
     pub(crate) sounds: Vec<SoundView>,
     pub(crate) pads: Vec<PadView>,
@@ -741,6 +743,7 @@ impl ProjectView {
             master_volume_curve: project.curve(Automated::MasterVolume).map(CurvePointView::all_of).unwrap_or_default(),
             master_effects: effects_of(project, StripKey::Master).iter().map(|effect| effect.id.clone()).collect(),
             master_effects_on: switches_of(project, StripKey::Master).to_vec(),
+            effect_knobs: effect_knobs_of(project),
             rest_volume: REST_VOLUME,
             sounds: SOUNDS.iter().map(SoundView::of).collect(),
             pads: PADS.iter().map(PadView::of).collect(),
@@ -1016,6 +1019,7 @@ pub(crate) enum AutomatedDto {
     Pan { track_id: u32 },
     MasterVolume,
     Send { track_id: u32, bus_id: u32 },
+    Control { of: StripDto, slot: u32, control: u32 },
 }
 
 impl From<AutomatedDto> for Automated {
@@ -1025,6 +1029,7 @@ impl From<AutomatedDto> for Automated {
             AutomatedDto::Pan { track_id } => Automated::Pan(TrackId(track_id)),
             AutomatedDto::MasterVolume => Automated::MasterVolume,
             AutomatedDto::Send { track_id, bus_id } => Automated::Send { from: StripKey::Track(TrackId(track_id)), to: saw_core::BusId(bus_id) },
+            AutomatedDto::Control { of, slot, control } => Automated::Control { strip: of.into(), effect: saw_core::EffectSlotId(slot), control: saw_core::ControlId(control) },
         }
     }
 }

@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import type { Bridge, EffectControl, ProjectView } from "./bridge";
+import type { Bridge, EffectControl, KnobView, ProjectView } from "./bridge";
 import type { DrawnEffectSends } from "./DrawnEffectWindow";
-import { DRAWN_EFFECT_NOT_CHANGED, drawnWindowTitle, effectIdAt, isDrawnBySaw, type DrawnAt, type ListedEffects } from "./drawnEffects";
+import { DRAWN_EFFECT_NOT_CHANGED, drawnWindowTitle, effectIdAt, isDrawnBySaw, knobsAt, type DrawnAt, type ListedEffects } from "./drawnEffects";
 import { liveDrag } from "./liveDrag";
 
 export interface DrawnEffectShell {
@@ -15,6 +15,7 @@ export interface DrawnEffectShell {
 export interface DrawnWindowShown {
   title: string;
   controls: EffectControl[];
+  knobs: KnobView[];
 }
 
 export interface DrawnEffectWindow {
@@ -95,7 +96,7 @@ export function useDrawnEffectWindow({ bridge, whole, effects, showSetting }: Dr
     };
   }, [bridge, showSetting]);
 
-  const shown = at !== null && stillThere && controls !== null ? { title: drawnWindowTitle(whole, effects, at), controls } : null;
+  const shown = at !== null && stillThere && controls !== null ? { title: drawnWindowTitle(whole, effects, at), controls, knobs: knobsAt(whole?.effectKnobs, at) } : null;
   const close = useCallback(() => setOpened(null), []);
   const open = useCallback((at: DrawnAt) => setOpened({ at, id: effectIdAt(wholeNow.current, at) }), []);
   return { shown, sends, open, close };

@@ -29,6 +29,26 @@ export interface EffectControl {
   row: number;
 }
 
+export interface KnobView {
+  id: number;
+  name: string;
+  unit: string;
+  least: number;
+  most: number;
+  logarithmic: boolean;
+  valueNames: string[];
+  value: number;
+  curve: CurvePoint[];
+}
+
+export interface EffectKnobsView {
+  of: EffectStrip;
+  place: number;
+  slot: number;
+  effect: string;
+  knobs: KnobView[];
+}
+
 export interface ExportProgress {
   now: string;
   still: string;
@@ -167,6 +187,7 @@ export interface ProjectView {
   buses: BusView[];
   masterEffects: string[];
   masterEffectsOn: boolean[];
+  effectKnobs: EffectKnobsView[];
   restVolume: FaderLevel;
   sounds: SoundView[];
   pads: PadView[];
@@ -945,7 +966,8 @@ export type EditCommand =
 
 export type TrackSettingAutomated = "volume" | "pan";
 
-export type Automated = { setting: TrackSettingAutomated; trackId: TrackId } | { setting: "send"; trackId: TrackId; busId: BusId } | { setting: "masterVolume" };
+export type Automated = { setting: TrackSettingAutomated; trackId: TrackId } | { setting: "send"; trackId: TrackId; busId: BusId } | { setting: "masterVolume" }
+  | { setting: "control"; of: EffectStrip; slot: number; control: number };
 
 export type Which = "first" | "second";
 

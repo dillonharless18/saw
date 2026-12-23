@@ -1,7 +1,7 @@
 import { Fragment, useState } from "react";
 
-import type { EffectControl } from "./bridge";
-import { drawnRows, knobOf } from "./drawnEffects";
+import type { EffectControl, KnobView, Tick } from "./bridge";
+import { curveDriven, drawnRows, followsItsCurve, followsItsCurveHere, knobOf } from "./drawnEffects";
 import { clickGivingKeysBack } from "./givingKeysBack";
 import { KnobFace, useKnobStepper } from "./Knob";
 import { useMovedWindow } from "./useMovedWindow";
@@ -16,13 +16,15 @@ export interface DrawnEffectSends {
 export interface DrawnEffectWindowProps {
   title: string;
   controls: readonly EffectControl[];
+  knobs: readonly KnobView[];
+  playheadTick: Tick;
   sends: DrawnEffectSends;
   onClose(): void;
 }
 
 const FIRST_PLACE: Place = { left: 160, top: 120 };
 
-export function DrawnEffectWindow({ title, controls, sends, onClose }: DrawnEffectWindowProps) {
+export function DrawnEffectWindow({ title, controls, knobs, playheadTick, sends, onClose }: DrawnEffectWindowProps) {
   const { place, own, startMoving } = useMovedWindow(FIRST_PLACE);
   return (
     <section
@@ -45,18 +47,29 @@ export function DrawnEffectWindow({ title, controls, sends, onClose }: DrawnEffe
           ×
         </button>
       </header>
-      <DrawnControls title={title} controls={controls} sends={sends} />
+      <DrawnControls title={title} controls={followed(controls, knobs, playheadTick)} sends={sends} />
     </section>
   );
 }
 
+interface FollowedControl extends EffectControl {
+  byCurve: boolean;
+}
+
+const followed = (controls: readonly EffectControl[], knobs: readonly KnobView[], playheadTick: Tick): FollowedControl[] =>
+  controls.map((control) => {
+    const driven = curveDriven(knobs, control.id, playheadTick);
+    return driven === null ? { ...control, byCurve: false } : { ...control, value: driven, byCurve: true };
+  });
+
 interface DrawnControlsProps {
   title: string;
-  controls: readonly EffectControl[];
+  controls: readonly FollowedControl[];
   sends: DrawnEffectSends;
 }
 
 function DrawnControls({ title, controls, sends }: DrawnControlsProps) {
+  const byCurve = controls.filter((control) => control.byCurve);
   return (
     <div className="drawn-window-body">
       {drawnRows(controls).map(({ row, switches, knobs }) => (
@@ -73,28 +86,40 @@ function DrawnControls({ title, controls, sends }: DrawnControlsProps) {
           )}
         </Fragment>
       ))}
+      {byCurve.length > 0 && (
+        <div className="drawn-window-notes small">
+          {byCurve.map((control) => (
+            <p key={control.id}>{followsItsCurve(control.name)}</p>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
 interface DrawnControlProps {
   title: string;
-  control: EffectControl;
+  control: FollowedControl;
   sends: DrawnEffectSends;
 }
 
 function DrawnChoice({ title, control, sends }: DrawnControlProps) {
   const [pending, setPending] = useState<number | null>(null);
-  const chosen = pending ?? Math.round(control.value);
+  const chosen = control.byCurve ? Math.round(control.value) : (pending ?? Math.round(control.value));
   const choose = (index: number) => {
-    if (index === chosen) return;
+    if (index === chosen || control.byCurve) return;
     setPending(index);
     void sends.onMove(control.id, index).finally(() => setPending(null));
   };
   return (
-    <div role="group" aria-label={`${title}: ${control.name}`} className="segmented drawn-choice">
+    <div
+      role="group"
+      aria-label={`${title}: ${control.name}`}
+      className={control.byCurve ? "segmented drawn-choice slider-set-elsewhere" : "segmented drawn-choice"}
+      title={control.byCurve ? followsItsCurve(control.name) : undefined}
+    >
       {control.valueNames.map((name, index) => (
-        <button key={name} type="button" className="quiet toolbar-switch" aria-pressed={index === chosen} onClick={() => choose(index)}>
+        <button key={name} type="button" className="quiet toolbar-switch" aria-pressed={index === chosen} disabled={control.byCurve} onClick={() => choose(index)}>
           {name}
         </button>
       ))}
@@ -112,6 +137,7 @@ function DrawnKnob({ title, control, sends }: DrawnControlProps) {
     value: knob.value,
     readout: knob.readout,
     title: (shown) => `${control.name}: ${shown}. Drag up or down, or Option-click to put it back to ${knob.readout(knob.rest)}.`,
+    setBy: control.byCurve ? followsItsCurveHere(control.name) : undefined,
     onChange: (step) => sends.onMove(control.id, knob.sent(step)),
     onDragStart: sends.onDragStart,
     onDragEnd: sends.onDragEnd,

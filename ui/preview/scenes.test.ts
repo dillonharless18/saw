@@ -26,6 +26,7 @@ describe("the preview's scenes", () => {
       "mix-sends",
       "saws-reverb-window",
       "saws-filter-window",
+      "effect-knob-lane",
       "mix-buses",
       "reverb",
       "master-effects",

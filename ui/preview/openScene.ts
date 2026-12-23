@@ -10,6 +10,11 @@ async function askClaude(question: string, shows: string) {
   await screen.findByText(shows);
 }
 
+async function openDrawnEffect(strip: string, effect: string) {
+  fireEvent.click((await screen.findAllByRole("button", { name: new RegExp(`^${strip}: open effect \\d+, ${effect}`) }))[0]);
+  await screen.findByRole("dialog", { name: `${strip}: ${effect}` });
+}
+
 const withinAct = (act: () => unknown): Promise<unknown> => getConfig().asyncWrapper(async () => act());
 
 export async function openScene(scene: Scene, bridge: PreviewBridge): Promise<void> {
@@ -45,8 +50,11 @@ export async function openScene(scene: Scene, bridge: PreviewBridge): Promise<vo
       await screen.findByRole("dialog", { name: `${opening.track}: sound settings` });
       return;
     case "drawnEffect":
-      fireEvent.click((await screen.findAllByRole("button", { name: new RegExp(`^${opening.strip}: open effect \\d+, ${opening.effect}`) }))[0]);
-      await screen.findByRole("dialog", { name: `${opening.strip}: ${opening.effect}` });
+      await openDrawnEffect(opening.strip, opening.effect);
+      return;
+    case "knobLanes":
+      for (const lane of opening.lanes) fireEvent.click(await screen.findByRole("button", { name: lane }));
+      await openDrawnEffect(opening.strip, opening.effect);
       return;
     case "levels":
       await withinAct(() => {

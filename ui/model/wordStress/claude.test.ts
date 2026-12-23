@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ModelRequest, ModelTurn } from "../provider";
 import { turn } from "../../testing/scriptedProvider";
+import type { StressListTrouble } from "../../bridge";
 import { CLAUDE, claudeStresses, stressesAnswered, stressRequest, type AskClaude, type KeptStresses } from "./claude";
 import { known, stressDigits, UNKNOWN } from "./port";
 
@@ -161,5 +162,41 @@ describe("Claude as a source of word stresses", () => {
     await claudeStresses(ask, keptIn({ en: { gonna: "x" } })).stressesOf(["gonna"], "en");
 
     expect(asked).toHaveLength(1);
+  });
+});
+
+describe("what a check tells of SAW's list of Claude's answers", () => {
+  const FILE = "/config/word-stresses.json";
+  const damaged: StressListTrouble = { cause: "damaged", why: "the file is damaged, or is not one SAW made", file: FILE, inFinder: FILE };
+  const unwritable: StressListTrouble = { cause: "unwritable", why: "the disk is full", file: FILE, inFinder: FILE };
+  const failing = (trouble: unknown) => async () => {
+    throw trouble;
+  };
+  const checkedWith = async (kept: KeptStresses, answer = '{"gonna": "10"}') => {
+    const told: (StressListTrouble | null)[] = [];
+    await claudeStresses(answering(answer).ask, kept, (trouble) => told.push(trouble)).stressesOf(["gonna"], "en");
+    return told;
+  };
+
+  it("is that the list is healthy when it was read and what Claude knew was kept", async () => {
+    expect(await checkedWith(keptIn())).toEqual([null]);
+  });
+
+  it("is that the list is healthy when it was read and there was nothing to keep", async () => {
+    expect(await checkedWith(keptIn({ en: { gonna: "10" } }))).toEqual([null]);
+    expect(await checkedWith(keptIn(), '{"gonna": "?"}')).toEqual([null]);
+  });
+
+  it("is the trouble met on reading, once, though keeping fails the same way", async () => {
+    expect(await checkedWith({ read: failing(damaged), keep: failing(damaged) })).toEqual([damaged]);
+  });
+
+  it("is the trouble met on keeping when reading went well", async () => {
+    expect(await checkedWith({ ...keptIn(), keep: failing(unwritable) })).toEqual([unwritable]);
+  });
+
+  it("is nothing at all when a failure is not the list's own", async () => {
+    expect(await checkedWith({ ...keptIn(), keep: failing(new Error("word stresses lock poisoned")) })).toEqual([]);
+    expect(await checkedWith({ ...keptIn(), read: failing("English is not a language") })).toEqual([]);
   });
 });

@@ -1,4 +1,5 @@
 import type { PluginStopped } from "../bridge";
+import { actionLabel, type ListAction } from "../model/wordStress/listHealth";
 
 export interface AppNoticeProps {
   readonly shownNotice: string | null;
@@ -6,14 +7,29 @@ export interface AppNoticeProps {
   readonly teachingNudge: string | null;
   readonly exportInFinder: string | null;
   readonly pluginStopped: PluginStopped | null;
+  readonly stressListAction: ListAction | null;
   readonly dialogIsUp: boolean;
   readonly onTeach: () => void;
   readonly onShowInFinder: (shown: string) => void;
   readonly onRestart: (stopped: PluginStopped) => void;
+  readonly onStressListAction: (action: ListAction) => void;
   readonly onDismiss: () => void;
 }
 
-export function AppNotice({ shownNotice, notice, teachingNudge, exportInFinder, pluginStopped, dialogIsUp, onTeach, onShowInFinder, onRestart, onDismiss }: AppNoticeProps) {
+export function AppNotice({
+  shownNotice,
+  notice,
+  teachingNudge,
+  exportInFinder,
+  pluginStopped,
+  stressListAction,
+  dialogIsUp,
+  onTeach,
+  onShowInFinder,
+  onRestart,
+  onStressListAction,
+  onDismiss,
+}: AppNoticeProps) {
   if (!shownNotice) return null;
   return (
     <div className="app-notice" inert={dialogIsUp}>
@@ -31,6 +47,11 @@ export function AppNotice({ shownNotice, notice, teachingNudge, exportInFinder, 
       {pluginStopped?.notice === notice && (
         <button type="button" onClick={() => onRestart(pluginStopped)}>
           Restart
+        </button>
+      )}
+      {stressListAction !== null && (
+        <button type="button" onClick={() => onStressListAction(stressListAction)}>
+          {actionLabel(stressListAction)}
         </button>
       )}
       {notice && (

@@ -1,5 +1,6 @@
 import { SAWS_FILTER, SAWS_REVERB, effectIdAt } from "../drawnEffects";
 import type {
+  StressListTrouble,
   EffectControl,
   EffectKnobsView,
   KnobView,
@@ -1412,13 +1413,25 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       return afterMixing;
     },
     wordStresses: {} as Record<string, Record<string, string>>,
+    wordStressListTrouble: null as StressListTrouble | null,
     async wordStressesKept(language: string): Promise<Record<string, string>> {
+      if (fake.wordStressListTrouble !== null && fake.wordStressListTrouble.cause !== "unwritable") throw fake.wordStressListTrouble;
       return { ...fake.wordStresses[language] };
     },
     keepWordStressesCalls: [] as { language: string; stresses: Record<string, string> }[],
     async keepWordStresses(language: string, stresses: Record<string, string>): Promise<void> {
       fake.keepWordStressesCalls.push({ language, stresses });
+      if (fake.wordStressListTrouble !== null) throw fake.wordStressListTrouble;
       fake.wordStresses = { ...fake.wordStresses, [language]: { ...stresses, ...fake.wordStresses[language] } };
+    },
+    startNewWordStressListCalls: 0,
+    damagedWordStressListKeptAs: "word-stresses.damaged-2026-12-23.json",
+    async startNewWordStressList(): Promise<string | null> {
+      fake.startNewWordStressListCalls += 1;
+      if (fake.wordStressListTrouble?.cause !== "damaged") return null;
+      fake.wordStressListTrouble = null;
+      fake.wordStresses = {};
+      return fake.damagedWordStressListKeptAs;
     },
     savedLensesKept: { lenses: [], trouble: null } as SavedLensesRead,
     async savedLenses(): Promise<SavedLensesRead> {

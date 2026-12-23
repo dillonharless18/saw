@@ -33,7 +33,7 @@ import type { ModelMessage, ModelProvider, Picture, UserMessage } from "../model
 import { claudeTools, rememberTool, type FromTheApp } from "../model/tools";
 import { oneTurnOf } from "../model/oneTurn";
 import { chatProfile, smallJobsProfile, type CreateProvider } from "../model/askingAsKept";
-import { claudeStresses, type AskClaude, type KeptStresses } from "../model/wordStress/claude";
+import { claudeStresses, type AskClaude, type KeptStresses, type ListChecked } from "../model/wordStress/claude";
 import { thenAskingTheRest } from "../model/wordStress/port";
 import { ExportedCards } from "./ExportedCards";
 import {
@@ -193,6 +193,7 @@ export interface ChatPanelProps {
   onHear(side: Hearing): void;
   onPickVariation(trackId: TrackId | null, index: number): void;
   fromTheApp: FromTheApp;
+  onStressListChecked: ListChecked;
   recording: boolean;
   proposalInRoll: boolean;
   notesForWords: Checked<NotesForWords>;
@@ -232,6 +233,7 @@ export function ChatPanel({
   onHear,
   onPickVariation,
   fromTheApp,
+  onStressListChecked,
   recording,
   proposalInRoll,
   notesForWords,
@@ -319,6 +321,7 @@ export function ChatPanel({
   }, [onEventNow]);
   const askerAside = (): AskClaude | null => (askingNow.current === null ? null : askOutsideAnyReply);
   const latestFromTheApp = useLatest(fromTheApp);
+  const stressListChecked = useLatest(onStressListChecked);
   const openProposal = useLatest(proposal);
   const lyricsCards = useLyricsCards(lyrics, changeLyrics, bridge);
   const carded = useRef(new Set<number>());
@@ -347,7 +350,7 @@ export function ChatPanel({
     const fromTheAppNow = callsThrough(latestFromTheApp);
     return claudeTools({
       ...fromTheAppNow,
-      stressSource: () => thenAskingTheRest(fromTheAppNow.stressSource(), claudeStresses(askClaudeAside, keptStresses)),
+      stressSource: () => thenAskingTheRest(fromTheAppNow.stressSource(), claudeStresses(askClaudeAside, keptStresses, (trouble) => stressListChecked.current(trouble))),
       bridge,
       scales,
       sounds,

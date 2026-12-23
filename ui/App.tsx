@@ -26,6 +26,7 @@ import { usePlugins } from "./app/usePlugins";
 import { useProjectFiles } from "./app/useProjectFiles";
 import { useProposalActions } from "./app/useProposalActions";
 import { useSettingActions } from "./app/useSettingActions";
+import { useStressList } from "./app/useStressList";
 import { useTrackActions } from "./app/useTrackActions";
 import { useTrackMenus } from "./app/useTrackMenus";
 import { useTrackSelection } from "./app/useTrackSelection";
@@ -179,6 +180,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   const askerAside = useCallback(() => chat.current?.askerAside() ?? null, []);
   const tone = useTone({ bridge, fileWork, wholeNow, showChangeMadeElsewhere, setNotice, projectsOpened, askerAside });
   const checks = useChecks({ shown: project, whole, projectsOpened, bridge, onProject: showChangeMadeElsewhere, onRefused: setNotice });
+  const stressList = useStressList({ bridge, notice, setNotice });
 
   useEffect(
     () =>
@@ -450,10 +452,12 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
           teachingNudge={teachingNudge}
           exportInFinder={exports.exportInFinder}
           pluginStopped={pluginStopped}
+          stressListAction={stressList.action}
           dialogIsUp={dialogIsUp}
           onTeach={windows.teachOnTheTake}
           onShowInFinder={exports.showExportInFinder}
           onRestart={restartPlugin}
+          onStressListAction={stressList.act}
           onDismiss={() => setNotice(null)}
         />
         {tone.card && (
@@ -622,6 +626,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
             onHear={hear}
             onPickVariation={pickVariation}
             fromTheApp={{ pickAudio: files.pickAudioForClaude, exportTrack: exports.exportTrackForClaude, onFindings: checks.onFindings, stressSource: checks.stressSource, onStressChecked: checks.onStressChecked, projectNow: wholeNow, setTheTone: tone.forClaude }}
+            onStressListChecked={stressList.checked}
             proposalInRoll={proposalInRoll}
             notesForWords={notesForWords}
             lens={whole?.lens ?? null}

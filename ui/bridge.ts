@@ -482,6 +482,22 @@ export interface SavedLensesRead {
   trouble: SavedLensesTrouble | null;
 }
 
+export const STRESS_LIST_CAUSES = ["damaged", "newer", "unwritable", "no_folder"] as const;
+
+export type StressListCause = (typeof STRESS_LIST_CAUSES)[number];
+
+export interface StressListTrouble {
+  cause: StressListCause;
+  why: string;
+  file: string;
+  inFinder: string | null;
+}
+
+const isStressListCause = (cause: unknown): cause is StressListCause => STRESS_LIST_CAUSES.some((known) => known === cause);
+
+export const isStressListTrouble = (error: unknown): error is StressListTrouble =>
+  typeof error === "object" && error !== null && "cause" in error && isStressListCause(error.cause) && "why" in error && "file" in error && "inFinder" in error;
+
 export interface ExamplesPicked {
   pick: number;
   names: string[];
@@ -1029,6 +1045,7 @@ export interface Bridge {
   setLens(lens: ProjectLens): Promise<ProjectView>;
   wordStressesKept(language: string): Promise<Record<string, string>>;
   keepWordStresses(language: string, stresses: Record<string, string>): Promise<void>;
+  startNewWordStressList(): Promise<string | null>;
   savedLenses(): Promise<SavedLensesRead>;
   keepSavedLenses(lenses: LensBlend[]): Promise<void>;
   startNewSavedLenses(): Promise<void>;
@@ -1349,6 +1366,7 @@ export const tauriBridge: Bridge = {
   setLens: (lens) => invoke<ProjectView>("set_lens", { lens }),
   wordStressesKept: (language) => invoke<Record<string, string>>("word_stresses", { language }),
   keepWordStresses: (language, stresses) => invoke<void>("keep_word_stresses", { language, stresses }),
+  startNewWordStressList: () => invoke<string | null>("start_new_word_stress_list"),
   savedLenses: () => invoke<SavedLensesRead>("saved_lenses"),
   keepSavedLenses: (lenses) => invoke<void>("keep_saved_lenses", { lenses }),
   startNewSavedLenses: () => invoke<void>("start_new_saved_lenses"),

@@ -1,3 +1,4 @@
+import { isStressListTrouble, type StressListTrouble } from "../../bridge";
 import { jsonObjectIn } from "../jsonObjectIn";
 import type { ModelRequest, ModelTurn } from "../provider";
 import { LANGUAGE_NAMES, stressDigits, stressesOfDigits, UNKNOWN, type Language, type StressAnswer, type StressAnswers, type StressBatch } from "./port";
@@ -10,6 +11,8 @@ export interface KeptStresses {
   read(language: Language): Promise<Record<string, string>>;
   keep(language: Language, stresses: Record<string, string>): Promise<void>;
 }
+
+export type ListChecked = (trouble: StressListTrouble | null) => void;
 
 export const STRESS_SYSTEM =
   "You give the stress of words as they are said, for a songwriting app that checks lyrics against music. " +
@@ -45,16 +48,40 @@ async function answeredByClaude(ask: AskClaude, words: readonly string[], langua
   }
 }
 
-export function claudeStresses(ask: AskClaude, kept: KeptStresses): StressBatch {
+interface Tried<T> {
+  got: T;
+  failed: boolean;
+  trouble: StressListTrouble | null;
+}
+
+const NOT_TRIED: Tried<void> = { got: undefined, failed: false, trouble: null };
+
+const tried = <T>(work: Promise<T>, otherwise: T): Promise<Tried<T>> =>
+  work.then(
+    (got) => ({ got, failed: false, trouble: null }),
+    (error: unknown) => ({ got: otherwise, failed: true, trouble: isStressListTrouble(error) ? error : null }),
+  );
+
+function tellOfTheList(tries: readonly Tried<unknown>[], listChecked: ListChecked): void {
+  const trouble = tries.find((one) => one.trouble !== null)?.trouble ?? null;
+  if (trouble !== null) listChecked(trouble);
+  else if (tries.every((one) => !one.failed)) listChecked(null);
+}
+
+const LIST_NOT_WATCHED: ListChecked = () => undefined;
+
+export function claudeStresses(ask: AskClaude, kept: KeptStresses, listChecked: ListChecked = LIST_NOT_WATCHED): StressBatch {
   return {
     name: CLAUDE,
     async stressesOf(words, language): Promise<StressAnswers> {
       const unique = [...new Set(words)];
-      const fromKept = answersFrom(await kept.read(language).catch(() => NOTHING_KEPT), unique);
+      const read = await tried(kept.read(language), NOTHING_KEPT);
+      const fromKept = answersFrom(read.got, unique);
       const toAsk = unique.filter((word) => fromKept.get(word) === UNKNOWN);
       const fromClaude = await answeredByClaude(ask, toAsk, language);
       const answered = digitsOfKnown(fromClaude);
-      if (Object.keys(answered).length > 0) await kept.keep(language, answered).catch(() => undefined);
+      const keeping = Object.keys(answered).length > 0 ? await tried(kept.keep(language, answered), undefined) : NOT_TRIED;
+      tellOfTheList([read, keeping], listChecked);
       return new Map(unique.map((word) => [word, fromClaude.get(word) ?? fromKept.get(word) ?? UNKNOWN]));
     },
   };

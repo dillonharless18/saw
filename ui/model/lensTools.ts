@@ -19,8 +19,8 @@ export const SET_LENS_SPEC: ToolSpec = {
   name: "set_lens",
   strict: false,
   description:
-    "Set the project's lens: a genre's way of working that you follow while it is picked. Its card, which says which " +
-    "rules and suggestions fit the genre, comes in a <lens> block when it is picked; the user reads every card under " +
+    "Set the project's lens: a genre's way of working that you follow while picked. Its card, which says which " +
+    "rules and suggestions fit the genre, comes in a <lens> block when picked; the user reads every card under " +
     `Lens in the chat. Lenses: ${lensChoices}. Set one when the user asks, or when the song's genre becomes clear ` +
     "and no lens is picked, and always tell the user you set it. Once a lens is picked, suggest another rather " +
     `than switching it yourself, unless the user asks. It changes no music. A blend takes parts of lenses, one of each ` +

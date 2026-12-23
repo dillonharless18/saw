@@ -171,6 +171,7 @@ fn the_master_effects_are_heard_with_every_place_for_a_tracks_effects_taken() {
     });
     for track in 0..=CHAINS_AT_ONCE as u32 {
         handle.put_effects_on(TrackId(u32::MAX - track), chain(&[HALVED]));
+        processor.apply_pending_commands();
     }
     handle.put_switched_effects_on_master(chain(&[HALVED]), &[]);
     processor.apply_pending_commands();

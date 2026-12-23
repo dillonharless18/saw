@@ -194,9 +194,9 @@ pub const COMMAND_QUEUE_CAPACITY: usize = 256;
 const HANDED_BACK_QUEUE_CAPACITY: usize = 16;
 
 pub(crate) const FADE_SECONDS: f32 = 0.02;
-const LEVEL_SLOTS: usize = 64;
+const LEVEL_SLOTS: usize = saw_core::MAX_TRACKS;
 const LAST_SLOT: usize = LEVEL_SLOTS - 1;
-const INSTRUMENTS_AT_ONCE: usize = LEVEL_SLOTS;
+const INSTRUMENTS_AT_ONCE: usize = 64;
 const INSTRUMENT_RUNS_OWED_AT_FIRST: usize = 8;
 const INSTRUMENTS_HANDED_BACK_AT_ONCE: usize = COMMAND_QUEUE_CAPACITY;
 const CHAINS_AT_ONCE: usize = LEVEL_SLOTS;
@@ -627,7 +627,12 @@ fn place_among(tracks: &[TrackMix], track: u32) -> Option<usize> {
 }
 
 fn slot_among(tracks: &[TrackMix], track: u32) -> Option<usize> {
-    place_among(tracks, track).map(|place| place.min(LAST_SLOT))
+    slot_among_near(tracks, track, None)
+}
+
+fn slot_among_near(tracks: &[TrackMix], track: u32, near: Option<usize>) -> Option<usize> {
+    let there = near.filter(|place| tracks.get(*place).is_some_and(|mix| mix.track == track));
+    there.or_else(|| place_among(tracks, track)).map(|place| place.min(LAST_SLOT))
 }
 
 fn buses_reached_by_each_track(sequence: &Sequence, bus_sends: &[(u32, u32)]) -> Vec<(u32, u32)> {
@@ -875,6 +880,7 @@ pub struct AudioProcessor {
     leaving: Vec<Box<EffectChain>>,
     chain_slots: [Option<usize>; CHAINS_HELD],
     chain_bus_slots: [Option<usize>; CHAINS_HELD],
+    chain_of_bus_slot: [Option<usize>; BUS_SLOTS],
     peaks: PeaksSoFar<LEVEL_SLOTS>,
     bus_peaks: PeaksSoFar<BUS_SLOTS>,
     master_peak: MasterLevel,
@@ -976,6 +982,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             leaving: Vec::with_capacity(CHAINS_LEAVING_AT_ONCE),
             chain_slots: [None; CHAINS_HELD],
             chain_bus_slots: [None; CHAINS_HELD],
+            chain_of_bus_slot: [None; BUS_SLOTS],
             peaks: PeaksSoFar::default(),
             bus_peaks: PeaksSoFar::default(),
             master_peak: MasterLevel::SILENT,
@@ -1481,8 +1488,8 @@ impl AudioProcessor {
     }
 
     fn place_the_chains_on_their_slots(&mut self) -> [Option<usize>; CHAINS_HELD] {
-        let slots: [Option<usize>; CHAINS_HELD] =
-            std::array::from_fn(|place| self.chains.get(place).and_then(|chain| chain.track()).and_then(|track| slot_among(&self.sequence.tracks, track)));
+        let (tracks, was) = (&self.sequence.tracks, &self.chain_slots);
+        let slots: [Option<usize>; CHAINS_HELD] = std::array::from_fn(|place| self.chains.get(place).and_then(|chain| chain.track()).and_then(|track| slot_among_near(tracks, track, was[place])));
         self.chain_slots = slots;
         self.chain_of_slot = [None; LEVEL_SLOTS];
         for (place, slot) in slots.iter().enumerate() {
@@ -1491,6 +1498,12 @@ impl AudioProcessor {
             }
         }
         self.chain_bus_slots = std::array::from_fn(|place| self.chains.get(place).and_then(|chain| chain.bus()).and_then(|bus| self.bus_slots.slot_of(bus)));
+        self.chain_of_bus_slot = [None; BUS_SLOTS];
+        for (place, slot) in self.chain_bus_slots.iter().enumerate().take(self.chains.len()) {
+            if let Some(slot) = *slot {
+                self.chain_of_bus_slot[slot].get_or_insert(place);
+            }
+        }
         slots
     }
 
@@ -1667,7 +1680,7 @@ impl AudioProcessor {
     }
 
     fn chain_of_the_bus_slot(&self, slot: usize) -> Option<usize> {
-        self.chain_bus_slots[..self.chains.len()].iter().position(|held| *held == Some(slot))
+        self.chain_of_bus_slot[slot].filter(|place| *place < self.chains.len())
     }
 
     fn the_bus_chains_without_a_slot_take_silence(&mut self, run: usize) {
@@ -1748,7 +1761,8 @@ impl AudioProcessor {
     }
 
     fn measure_the_strips(&mut self, owed_slots: SlotSet) {
-        for slot in (0..self.sequence.tracks.len().min(LEVEL_SLOTS)).filter(|slot| !owed_slots.holds(*slot)) {
+        let tracks = self.sequence.tracks.len();
+        for slot in self.strips.sounding().filter(|slot| *slot < tracks && !owed_slots.holds(*slot)) {
             self.peaks.reach(slot, self.strips.heard(slot));
         }
     }
@@ -2644,13 +2658,13 @@ fn carried<T: Copy>(
 ) -> [T; LEVEL_SLOTS] {
     std::array::from_fn(|slot| {
         let target = target_of(slot);
-        let before = new.tracks.get(slot).and_then(|mix| what_it_had(old, was, mix.track));
+        let before = new.tracks.get(slot).and_then(|mix| what_it_had(old, was, mix.track, slot));
         if nothing_sounding { target } else { before.unwrap_or(target) }
     })
 }
 
-fn what_it_had<T: Copy>(old: &Sequence, was: &[T; LEVEL_SLOTS], track: u32) -> Option<T> {
-    slot_among(&old.tracks, track).map(|slot| was[slot])
+fn what_it_had<T: Copy>(old: &Sequence, was: &[T; LEVEL_SLOTS], track: u32, near: usize) -> Option<T> {
+    slot_among_near(&old.tracks, track, Some(near)).map(|slot| was[slot])
 }
 
 #[cfg(test)]

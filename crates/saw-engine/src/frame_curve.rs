@@ -25,6 +25,9 @@ impl FrameCurve {
     }
 
     pub fn value_at(&self, frame: u64) -> Option<f32> {
+        if self.is_none() {
+            return None;
+        }
         let after = self.points.partition_point(|point| point.frame <= frame);
         let at_or_before = after.checked_sub(1).map(|place| self.points[place]);
         match (at_or_before, self.points.get(after)) {

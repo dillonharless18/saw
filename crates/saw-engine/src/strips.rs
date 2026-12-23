@@ -1,4 +1,3 @@
-use crate::LEVEL_SLOTS;
 use crate::gains::{Gains, level_glide};
 use crate::heading::{Destination, Heading};
 use crate::route::{Route, SentAs};
@@ -27,7 +26,7 @@ impl StripLevels {
     }
 }
 
-const LEFT_TO_SEND_AT_ONCE: usize = 2 * LEVEL_SLOTS;
+const LEFT_TO_SEND_AT_ONCE: usize = 128;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct LeftToSend {
@@ -60,6 +59,7 @@ pub struct ChannelStrips<const SLOTS: usize> {
     loads: u32,
     headings: [Heading; SLOTS],
     signals: [Stereo; SLOTS],
+    in_use: usize,
     leftover: Stereo,
     left_to_send: LeftToSend,
     glide: f32,
@@ -73,6 +73,7 @@ impl<const SLOTS: usize> ChannelStrips<SLOTS> {
             loads: 0,
             headings: [Heading::TO_THE_MASTER; SLOTS],
             signals: [Stereo::SILENCE; SLOTS],
+            in_use: 0,
             leftover: Stereo::SILENCE,
             left_to_send: LeftToSend::NONE,
             glide: level_glide(sample_rate),
@@ -138,14 +139,17 @@ impl<const SLOTS: usize> ChannelStrips<SLOTS> {
     }
 
     pub fn clear(&mut self) {
-        self.signals = [Stereo::SILENCE; SLOTS];
+        self.signals[..self.in_use].fill(Stereo::SILENCE);
         self.leftover = Stereo::SILENCE;
         self.left_to_send.len = 0;
     }
 
     pub fn take(&mut self, route: Route, sample: Stereo) {
         match route {
-            Route::Track(slot) => self.signals[slot] = self.signals[slot] + sample,
+            Route::Track(slot) => {
+                self.signals[slot] = self.signals[slot] + sample;
+                self.in_use = self.in_use.max(slot + 1);
+            }
             Route::Leftover(gains, sent_as) => {
                 let heard = sample * gains;
                 self.leftover = self.leftover + heard;
@@ -196,11 +200,15 @@ impl<const SLOTS: usize> ChannelStrips<SLOTS> {
 
     pub fn each_headed(&self) -> impl Iterator<Item = (Destination, Stereo)> + '_ {
         let leftover = std::iter::once((Destination::Master, self.leftover));
-        (0..SLOTS).flat_map(|slot| self.levels_of(slot).headed(self.signals[slot])).chain(leftover)
+        self.sounding().flat_map(|slot| self.levels_of(slot).headed(self.signals[slot])).chain(leftover)
+    }
+
+    pub fn sounding(&self) -> impl Iterator<Item = usize> + '_ {
+        (0..self.in_use).filter(|slot| self.signals[*slot] != Stereo::SILENCE)
     }
 
     pub fn mixed(&self) -> Stereo {
-        (0..SLOTS).map(|slot| self.heard(slot)).sum::<Stereo>() + self.leftover()
+        (0..self.in_use).map(|slot| self.heard(slot)).sum::<Stereo>() + self.leftover()
     }
 }
 
@@ -229,6 +237,19 @@ mod tests {
         let mut strips = ChannelStrips::<SLOTS>::new(SAMPLE_RATE);
         strips.settle_at(|slot| [first, second].get(slot).copied().unwrap_or(Gains::SILENT));
         strips
+    }
+
+    #[test]
+    fn a_bank_of_as_many_strips_as_tracks_mixes_and_clears_up_to_the_last_strip_written_and_heads_only_those_that_sound() {
+        let mut strips = ChannelStrips::<SLOTS>::new(SAMPLE_RATE);
+        strips.settle_at(|_| Gains::UNITY);
+        strips.take(Route::Track(SLOTS - 1), SIDES_APART);
+        strips.take(Route::Track(2), SIDES_APART);
+
+        assert_eq!(strips.sounding().collect::<Vec<_>>(), vec![2, SLOTS - 1]);
+        assert_eq!((strips.mixed(), strips.each_headed().count()), (SIDES_APART + SIDES_APART, 2 * 2 + 1));
+        strips.clear();
+        assert_eq!((strips.sounding().count(), strips.mixed()), (0, Stereo::SILENCE));
     }
 
     fn at_levels(first: f32, second: f32) -> ChannelStrips<SLOTS> {

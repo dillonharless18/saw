@@ -214,6 +214,7 @@ impl EdgeFade {
 
 pub struct SamplePlayer {
     voices: [Voice; SAMPLE_VOICES],
+    reached: usize,
     fade: EdgeFade,
 }
 
@@ -221,6 +222,7 @@ impl SamplePlayer {
     pub fn new(sample_rate: u32) -> Self {
         Self {
             voices: [Voice::IDLE; SAMPLE_VOICES],
+            reached: 0,
             fade: EdgeFade { frames: EDGE_FADE_SECONDS * sample_rate as f32 },
         }
     }
@@ -234,6 +236,7 @@ impl SamplePlayer {
             return;
         }
         let place = self.voices.iter().position(|v| v.reading.is_none()).unwrap_or_else(|| missed_least(&self.voices));
+        self.reached = self.reached.max(place + 1);
         self.voices[place].take_for(region, frame, heard_at);
     }
 
@@ -273,11 +276,12 @@ impl SamplePlayer {
 
     pub fn reset(&mut self) {
         self.voices = [Voice::IDLE; SAMPLE_VOICES];
+        self.reached = 0;
     }
 
     pub fn next_samples(&mut self) -> impl Iterator<Item = (Route, Stereo)> + '_ {
         let fade = &self.fade;
-        self.voices.iter_mut().filter(|v| v.sounds()).flat_map(move |v| v.next_sample(fade))
+        self.voices[..self.reached].iter_mut().filter(|v| v.sounds()).flat_map(move |v| v.next_sample(fade))
     }
 }
 

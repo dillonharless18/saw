@@ -8,6 +8,7 @@ use crate::route::Route;
 use crate::stereo::Stereo;
 
 pub const CHORD_VOICES: usize = 16;
+pub const ONE_NOTE_VOICES: usize = 64;
 
 const SETTLED_BELOW: f32 = 1e-6;
 
@@ -379,6 +380,7 @@ pub enum Voicing {
 
 pub struct Synth<const VOICES: usize> {
     voices: [Voice; VOICES],
+    reached: usize,
     sample_rate: f32,
     voicing: Voicing,
 }
@@ -387,6 +389,7 @@ impl<const VOICES: usize> Synth<VOICES> {
     pub fn new(sample_rate: u32, voicing: Voicing) -> Self {
         Self {
             voices: [Voice::IDLE; VOICES],
+            reached: 0,
             sample_rate: sample_rate as f32,
             voicing,
         }
@@ -408,20 +411,22 @@ impl<const VOICES: usize> Synth<VOICES> {
             .iter()
             .position(Voice::is_idle)
             .unwrap_or_else(|| missed_least(&self.voices));
-        let voice = &mut self.voices[slot];
+        let sample_rate = self.sample_rate;
+        let voice = self.voice_at(slot);
         *voice = Voice {
             key,
             route: Route::Track(level_slot),
             end_frame,
             ..Voice::IDLE
         };
-        voice.strike(key, settings, velocity, self.sample_rate);
+        voice.strike(key, settings, velocity, sample_rate);
     }
 
     fn take_the_tracks_voice(&mut self, key: NoteKey, settings: SoundSettings, level_slot: usize, velocity: u8, end_frame: u64, glide_frames: u32) {
-        let voice = &mut self.voices[voice_of_track(&self.voices, key.track)];
+        let sample_rate = self.sample_rate;
+        let voice = self.voice_at(voice_of_track(&self.voices, key.track));
         if takes_over(voice.held_on(key.track), key) {
-            voice.take_over(key, settings, level_slot, velocity, end_frame, settle_steps(glide_frames, self.sample_rate), self.sample_rate);
+            voice.take_over(key, settings, level_slot, velocity, end_frame, settle_steps(glide_frames, sample_rate), sample_rate);
         }
     }
 
@@ -429,10 +434,16 @@ impl<const VOICES: usize> Synth<VOICES> {
         let slot = voice_of_track(&self.voices, key.track);
         let voice = &self.voices[slot];
         if self.voicing == Voicing::OneNotePerTrack && voice.can_glide_to(key, settings) && takes_over(voice.held_on(key.track), key) {
-            self.voices[slot].glide_to(key, level_slot, velocity, end_frame, glide_frames, self.sample_rate);
+            let sample_rate = self.sample_rate;
+            self.voice_at(slot).glide_to(key, level_slot, velocity, end_frame, glide_frames, sample_rate);
         } else {
             self.note_on(key, settings, level_slot, velocity, end_frame, glide_frames);
         }
+    }
+
+    fn voice_at(&mut self, slot: usize) -> &mut Voice {
+        self.reached = self.reached.max(slot + 1);
+        &mut self.voices[slot]
     }
 
     fn holds(&self, key: NoteKey, settings: SoundSettings) -> bool {
@@ -493,6 +504,7 @@ impl<const VOICES: usize> Synth<VOICES> {
 
     pub fn reset(&mut self) {
         self.voices = [Voice::IDLE; VOICES];
+        self.reached = 0;
     }
 
     pub fn next_samples(&mut self, frame: u64) -> impl Iterator<Item = (Route, Stereo)> + '_ {
@@ -501,7 +513,7 @@ impl<const VOICES: usize> Synth<VOICES> {
     }
 
     fn sounding_mut(&mut self) -> impl Iterator<Item = &mut Voice> + '_ {
-        self.voices.iter_mut().filter(|v| !v.is_idle())
+        self.voices[..self.reached].iter_mut().filter(|v| !v.is_idle())
     }
 }
 

@@ -6,8 +6,8 @@ use crate::gains::Gains;
 use crate::midi::{Control, KeyEvent};
 use crate::route::Route;
 use crate::stereo::Stereo;
-use crate::synth::{CHORD_VOICES, NoteKey, Synth, Voicing};
-use crate::{LEVEL_SLOTS, Played};
+use crate::synth::{CHORD_VOICES, NoteKey, ONE_NOTE_VOICES, Synth, Voicing};
+use crate::Played;
 
 const LIVE_KEY_QUEUE_CAPACITY: usize = 1_024;
 const HELD_UNTIL_ITS_KEY_UP: u64 = u64::MAX;
@@ -61,7 +61,7 @@ fn key_of_press(track: u32, pitch: u8, press_number: u64) -> NoteKey {
 
 pub(crate) struct LiveVoices {
     chords: Synth<CHORD_VOICES>,
-    one_note: Synth<LEVEL_SLOTS>,
+    one_note: Synth<ONE_NOTE_VOICES>,
     drums: DrumKit,
     presses: u64,
 }

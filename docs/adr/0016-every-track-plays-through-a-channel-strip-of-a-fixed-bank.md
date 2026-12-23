@@ -20,6 +20,8 @@ holds its slot.
   Every track from the 64th on is heard through the last strip, at that
   strip's level, and a load that moves one of them carries over what
   the last strip was heard at, as it does for every other strip.
+  *Since ADR 91 the bank holds a strip for every track a project may
+  hold, so no track shares one.*
 - **The strips own the level.** A strip glides to its track's level and
   applies it; the processor no longer keeps the levels or the glide.
   Since ADR 22 that level is a gain for each side, the track's panning

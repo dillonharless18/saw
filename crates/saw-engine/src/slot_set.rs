@@ -8,7 +8,7 @@ pub(crate) struct SlotSet([u64; WORDS]);
 
 impl SlotSet {
     pub fn add(&mut self, slot: usize) {
-        if let Some(word) = self.0.get_mut(slot / SLOTS_A_WORD) {
+        if let Some(word) = self.0.get_mut(slot / SLOTS_A_WORD).filter(|_| slot < LEVEL_SLOTS) {
             *word |= 1 << (slot % SLOTS_A_WORD);
         }
     }

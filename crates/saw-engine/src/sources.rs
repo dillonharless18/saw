@@ -3,12 +3,12 @@ use crate::gains::Gains;
 use crate::route::Route;
 use crate::samples::SamplePlayer;
 use crate::stereo::Stereo;
-use crate::synth::{CHORD_VOICES, NoteKey, Synth, Voicing};
-use crate::{LEVEL_SLOTS, Played, Sequence, SequenceNote};
+use crate::synth::{CHORD_VOICES, NoteKey, ONE_NOTE_VOICES, Synth, Voicing};
+use crate::{Played, Sequence, SequenceNote};
 
 pub(crate) struct Sources {
     pub synth: Synth<CHORD_VOICES>,
-    pub one_note: Synth<LEVEL_SLOTS>,
+    pub one_note: Synth<ONE_NOTE_VOICES>,
     pub drums: DrumKit,
     pub samples: SamplePlayer,
     pub next_note: usize,

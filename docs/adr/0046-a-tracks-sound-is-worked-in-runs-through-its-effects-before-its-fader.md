@@ -30,6 +30,8 @@ the send, the reverb return and the master all worked frame by frame.
      tracks' and buses' chains.* *Since bugs 397 the tracks' chains and
      the buses' chains have 64 places each, as there are 64 bus slots, so
      a plugin on every bus still leaves each track room for its chain.*
+     *Since ADR 91 the tracks' chains have a place for every track a
+     project may hold.*
 - **With no effects, nothing changes.** No chain adds nothing, and the
   sums are made in the same order, so the golden render and every
   fixture hold bit for bit.
@@ -49,7 +51,8 @@ the send, the reverb return and the master all worked frame by frame.
   a deleted track's ringing notes and the audition pad do not.
 - A track beyond the 64th shares the last strip (ADR 13); of the
   chains on such tracks, only the first hears that strip, and the
-  others run on silence.
+  others run on silence. *No longer since ADR 91: every track has a
+  strip of its own.*
 - The engine's own test effect, `ScaledAndRaised`, is public, so other
   crates' tests can put a track through it.
 - Stems and the reverb stem still take instruments only; ticket 16d

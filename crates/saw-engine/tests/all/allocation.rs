@@ -466,6 +466,47 @@ fn the_audio_thread_neither_allocates_nor_frees_with_every_bus_latent_in_a_chain
     assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");
 }
 
+const TRACKS_TAKEN_IN_AT_ONCE: usize = 200;
+const OWN_PLUGINS_EVERY: usize = 50;
+
+#[test]
+fn the_audio_thread_neither_allocates_nor_frees_with_as_many_tracks_as_a_project_holds_on_a_latent_bus_through_play_a_move_past_the_64th_a_removal_and_stop() {
+    let mut p = synth_bass_and_drums();
+    p.apply(Command::AddBus { name: "Latent".to_owned() }).unwrap();
+    p.apply(Command::AddBus { name: "Plain".to_owned() }).unwrap();
+    let (latent, plain) = (p.buses()[0].id, p.buses()[1].id);
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    let mut buffer = a_block();
+    handle.put_switched_effects_on_bus(BusId(latent.0), vec![Box::new(HeardLater::by(9))], &[]);
+    while p.tracks().len() < saw_core::MAX_TRACKS {
+        for _ in 0..TRACKS_TAKEN_IN_AT_ONCE.min(saw_core::MAX_TRACKS - p.tracks().len()) {
+            let clip = p.add_clip(Clip::midi(TWO_BARS, vec![Note::new(A4, BEAT * (p.tracks().len() % 8) as u64, BEAT, LOUD)]));
+            let track = p.add_track_playing("Track", Sound::Synth);
+            p.place_clip(track, clip, 0);
+            p.apply(Command::RouteTrack { track, output: saw_core::Output::Bus(latent) }).unwrap();
+            if p.tracks().len().is_multiple_of(OWN_PLUGINS_EVERY) {
+                handle.put_effects_on(track, latent_effects());
+            }
+        }
+        handle.load(sequence_of(&p));
+        assert_eq!(processed(&mut processor, &mut buffer), 0, "taking in {} tracks", p.tracks().len());
+    }
+    handle.play();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "play a thousand tracks through a latent bus");
+
+    let last = p.tracks().last().unwrap().id;
+    p.apply(Command::RouteTrack { track: last, output: saw_core::Output::Bus(plain) }).unwrap();
+    handle.load(sequence_of(&p));
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "the last track moved to a plain bus");
+
+    p.apply(Command::RemoveTrack { track: p.tracks()[1].id }).unwrap();
+    handle.load(sequence_of(&p));
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "a track removed, moving every one after it down a strip");
+
+    handle.stop();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");
+}
+
 fn latent_effects() -> Vec<Box<dyn Effect>> {
     vec![Box::new(HeardLater::by(BLOCK_FRAMES + 7)), Box::new(ScaledAndRaised { scaled_by: 0.5, then_raised_by: 0.0 })]
 }

@@ -232,16 +232,14 @@ describe("lenses", () => {
   });
 
   it.each([
-    { id: "hip-hop", styles: { "boom bap": { low: 85, high: 95 }, trap: { low: 140, high: 160 } } },
-    { id: "latin", styles: { salsa: null, reggaeton: { low: 85, high: 100 } } },
-    { id: "electronic", styles: { house: { low: 115, high: 130 }, techno: { low: 120, high: 140 } }, coversMore: true },
-  ])("tag $id's groove, which names several styles, only if every style it covers has a sourced range, and state each sourced range in the card", ({ id, styles, coversMore }) => {
+    { id: "hip-hop", covers: "boom bap and trap, each with a sourced range, so it carries both", tagged: [{ low: 85, high: 95 }, { low: 140, high: 160 }], text: ["85–95", "140–160"] },
+    { id: "latin", covers: "salsa, with no sourced range, and reggaeton, with one, so it carries none and its text keeps reggaeton's", tagged: undefined, text: ["85–100"] },
+    { id: "electronic", covers: "electronic music at large, naming house and techno only as examples, so it carries none", tagged: undefined, text: [] },
+  ])("tag $id's groove, which covers $covers", ({ id, tagged, text }) => {
     const groove = lensOf(id)!.parts.find((part) => part.kind === "groove")!;
-    const ranges = Object.values(styles);
-    const everyStyleSourced = !coversMore && ranges.every((range) => range !== null);
 
-    expect(groove.beat.tempo).toEqual(everyStyleSourced ? ranges : undefined);
-    for (const range of ranges) if (range !== null && !coversMore) expect(groove.text).toContain(`${range.low}–${range.high}`);
+    expect(groove.beat.tempo).toEqual(tagged);
+    for (const range of text) expect(groove.text).toContain(range);
   });
 
   it("state every tagged tempo in the card's own text, so Claude reads the range it is checked against", () => {

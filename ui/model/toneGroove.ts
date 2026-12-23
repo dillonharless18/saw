@@ -52,10 +52,12 @@ const TEMPO_MET_WEIGHT = 2;
 
 const FEEL_MET_WEIGHT = 1;
 
-const weightMet = (beat: Beat, measured: Measured): number =>
+const metWeight = (beat: Beat, measured: Measured): number =>
   (tempoMet(beat, measured) === true ? TEMPO_MET_WEIGHT : 0) + (feelMet(beat, measured) === true ? FEEL_MET_WEIGHT : 0);
 
-const suggestsAlone = (beat: Beat, measured: Measured): boolean => tempoMet(beat, measured) === true || (feelMet(beat, measured) === true && beat.feel !== "straight");
+const feelSetsApart = (feel: Feel | undefined): boolean => feel === "swung";
+
+const enoughToSuggest = (beat: Beat, measured: Measured): boolean => tempoMet(beat, measured) === true || (feelMet(beat, measured) === true && feelSetsApart(beat.feel));
 
 const grooveOf = (lens: Lens): PartPicked | undefined => {
   const part = lens.parts.find((each) => each.kind === "groove");
@@ -84,8 +86,8 @@ function measuredWhy({ lens, part: { beat } }: PartPicked, measured: Measured): 
 
 export function measuredGroove(bpm: number | null, swing: ToneSwing | null): GrooveSuggestion | null {
   const measured = { bpm, feel: measuredFeel(swing) };
-  const fits = GROOVES.filter(({ part }) => !contradicts(part.beat, measured) && suggestsAlone(part.beat, measured));
-  const best = fits.reduce<PartPicked | null>((most, each) => (most === null || weightMet(each.part.beat, measured) > weightMet(most.part.beat, measured) ? each : most), null);
+  const fits = GROOVES.filter(({ part }) => !contradicts(part.beat, measured) && enoughToSuggest(part.beat, measured));
+  const best = fits.reduce<PartPicked | null>((most, each) => (most === null || metWeight(each.part.beat, measured) > metWeight(most.part.beat, measured) ? each : most), null);
   return best === null ? null : { part: partIdOf(best), why: measuredWhy(best, measured) };
 }
 

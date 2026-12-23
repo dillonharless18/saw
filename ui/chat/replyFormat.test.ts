@@ -145,6 +145,64 @@ describe("reading the formatting in Claude's replies", () => {
     expect(plainText(formatted("| Bar | Chord |\n|---|---|\n| 1 | Am |"))).not.toMatch(/\|\s*\|/);
   });
 
+  it("draws a table written without outer pipes as a table", () => {
+    expect(formatted("a | b\n---|---\n1 | 2")).toEqual([{ table: { header: [words("a"), words("b")], rows: [[words("1"), words("2")]] } }]);
+    expect(formatted("Bar | Chord\n:--- | ---:\n1 | Am\n| 2 | F |\n\nAfter.")).toEqual([
+      { table: { header: [words("Bar"), words("Chord")], rows: [[words("1"), words("Am")], [words("2"), words("F")]] } },
+      { paragraph: words("After.") },
+    ]);
+  });
+
+  it("starts a table without outer pipes in the middle of a paragraph, and ends it at a line with no pipe", () => {
+    expect(formatted("The chords:\nBar | Chord\n---|---\n1 | Am\nThat is all.")).toEqual([
+      { paragraph: words("The chords:") },
+      { table: { header: [words("Bar"), words("Chord")], rows: [[words("1"), words("Am")]] } },
+      { paragraph: words("That is all.") },
+    ]);
+  });
+
+  it("ends a table at a list item, even one with a pipe", () => {
+    expect(formatted("a | b\n---|---\n- c | d")).toEqual([
+      { table: { header: [words("a"), words("b")], rows: [] } },
+      { list: { ordered: false, items: [{ number: null, words: words("c | d"), children: [] }] } },
+    ]);
+  });
+
+  it.each(["5 | 6", "C | F | G | C", "Am | F | C | G\nthen the chorus", "C | F | G | C\nG | Am | F | C", "5 | 6\n---", "a | b | c\n---|---", "a \\| b\n---|---"])(
+    "reads bars of chords %j with no divider row of their own as text",
+    (text) => {
+      expect(formatted(text)).toEqual([{ paragraph: words(text.replace("\\|", "|")) }]);
+    },
+  );
+
+  it("never shows a table's pipes as raw text, with outer pipes or without", () => {
+    expect(plainText(formatted("a | b\n---|---\n1 | 2"))).not.toContain("|");
+  });
+
+  it("finds no closing mark inside a code span", () => {
+    expect(formatted("*a `*` b*")).toEqual([{ paragraph: [{ italic: [{ text: "a " }, { code: "*" }, { text: " b" }] }] }]);
+    expect(formatted("**see `x**` here**")).toEqual([{ paragraph: [{ bold: [{ text: "see " }, { code: "x**" }, { text: " here" }] }] }]);
+  });
+
+  it("keeps the marks inside a bare address", () => {
+    expect(formatted("https://x.com/*foo*")).toEqual([{ paragraph: words("https://x.com/*foo*") }]);
+    expect(formatted("*see https://x.com/a*b and on*")).toEqual([{ paragraph: [{ italic: words("see https://x.com/a*b and on") }] }]);
+    expect(formatted("**https://x.com/a_b_c**.")).toEqual([{ paragraph: [{ bold: words("https://x.com/a_b_c") }, { text: "." }] }]);
+  });
+
+  it("closes a code block at a fence at least as long as the one that opened it", () => {
+    expect(formatted("````\n```\ninside\n`````\nAfter.")).toEqual([{ code: "```\ninside" }, { paragraph: words("After.") }]);
+    expect(formatted("```\nx\n````\nAfter.")).toEqual([{ code: "x" }, { paragraph: words("After.") }]);
+  });
+
+  it("reads three marks on each side as bold and italic", () => {
+    expect(formatted("A ***big*** hit")).toEqual([{ paragraph: [{ text: "A " }, { italic: [{ bold: words("big") }] }, { text: " hit" }] }]);
+  });
+
+  it("reads double underscores around a word as bold, as CommonMark and GitHub do", () => {
+    expect(formatted("__init__")).toEqual([{ paragraph: [{ bold: words("init") }] }]);
+  });
+
   it("keeps a plain reply's line breaks inside one paragraph", () => {
     expect(formatted("First line.\nSecond line.\n\nNew thought.")).toEqual([{ paragraph: words("First line.\nSecond line.") }, { paragraph: words("New thought.") }]);
   });
@@ -194,6 +252,54 @@ describe("reading a reply while it arrives", () => {
     expect(formatted("5 * ", true)).toEqual([{ paragraph: words("5 * ") }]);
   });
 
+  const typedOut = (reply: string) => Array.from({ length: reply.length + 1 }, (_, end) => formatted(reply.slice(0, end), true));
+
+  it("shows a table without outer pipes as text until its divider row turns it into a table, and never shows the divider's dashes", () => {
+    const reply = "Chords:\nBar | Chord\n---|:---:\n1 | Am\n2 | F\n\nDone.";
+    const shown = typedOut(reply);
+    expect(formatted("Chords:\nBar | Chord\n--", true)).toEqual([{ paragraph: words("Chords:\nBar | Chord") }]);
+    expect(formatted("Chords:\nBar | Chord\n---|", true)).toEqual([{ paragraph: words("Chords:\nBar | Chord") }]);
+    expect(formatted("Chords:\nBar | Chord\n---|-", true)).toEqual([{ paragraph: words("Chords:") }, { table: { header: [words("Bar"), words("Chord")], rows: [] } }]);
+    expect(shown.map((blocks) => plainText(blocks))).not.toContainEqual(expect.stringContaining("-"));
+    const firstTable = shown.findIndex((blocks) => blocks.some((block) => "table" in block));
+    expect(shown.slice(firstTable).every((blocks) => blocks.some((block) => "table" in block))).toBe(true);
+    expect(shown.at(-1)).toEqual(formatted(reply));
+  });
+
+  it("holds a line after a table until its pipe or its end says whether it is a row", () => {
+    const table = { header: [words("a"), words("b")], rows: [[words("1"), words("2")]] };
+    expect(formatted("a | b\n---|---\n1", true)).toEqual([{ table: { header: table.header, rows: [] } }]);
+    expect(formatted("a | b\n---|---\n1 | 2", true)).toEqual([{ table }]);
+    expect(formatted("a | b\n---|---\n1 | 2\nThat", true)).toEqual([{ table }]);
+    expect(formatted("a | b\n---|---\n1 | 2\nThat\n", true)).toEqual([{ table }, { paragraph: words("That") }]);
+  });
+
+  it("shows bars of chords as they are written, without waiting for the next line", () => {
+    expect(formatted("Try C | F | G", true)).toEqual([{ paragraph: words("Try C | F | G") }]);
+  });
+
+  const PIECES = ["a", "b", "5", " ", " | ", "|", "-", "---", ":", "\n", "\n\n", "*", "**", "_", "`", "```", "\\", "#", "- ", "1. ", "https://x.co/"];
+
+  function randomReplies(count: number, seed: number): string[] {
+    let state = seed;
+    const next = (below: number) => {
+      state = (state * 1_103_515_245 + 12_345) % 2_147_483_648;
+      return state % below;
+    };
+    return Array.from({ length: count }, () => Array.from({ length: 4 + next(24) }, () => PIECES[next(PIECES.length)]).join(""));
+  }
+
+  it("never takes back a shown letter in random text of pipes, dashes and marks, fed a character at a time", () => {
+    for (const reply of randomReplies(400, 356)) {
+      let before = "";
+      for (const blocks of typedOut(reply)) {
+        const now = letters(plainText(blocks));
+        expect(now.startsWith(before), JSON.stringify(reply)).toBe(true);
+        before = now;
+      }
+    }
+  });
+
   it("holds back a table's first line until the next line says whether it is one", () => {
     expect(formatted("Chords:\n| Bar | Chord |", true)).toEqual([{ paragraph: words("Chords:") }]);
   });
@@ -214,6 +320,10 @@ describe("reading a long saved reply", () => {
     ["links with no address end", "[a](".repeat(80_000)],
     ["a heading line ending in spaces", `# x${" ".repeat(100_000)}y`],
     ["a list item line of spaces", `- ${" ".repeat(200_000)}`],
+    ["openers with code spans between", "*a `*` ".repeat(30_000)],
+    ["openers inside addresses", "*https://x.co/*a ".repeat(20_000)],
+    ["lines with pipes and no divider row", "C | F | G | C\n".repeat(50_000)],
+    ["a table without outer pipes of many rows", `a | b\n---|---\n${"1 | 2\n".repeat(100_000)}`],
   ];
 
   it.each(longReplies)("formats %s within two seconds", (_, reply) => {
@@ -232,6 +342,7 @@ describe("reading a long saved reply", () => {
     ["a long run of marks", `${"*".repeat(150_000)}a`],
     ["a table's first line before a long line", `| a\n${" ".repeat(150_000)}x`],
     ["many lines that might start a table", "|a\n".repeat(300_000)],
+    ["many lines with pipes", "a | b\n".repeat(300_000)],
   ])("formats %s still arriving within two seconds", (_, reply) => {
     const started = performance.now();
     formatted(reply, true);

@@ -31,17 +31,54 @@ const runAt = (text: string, at: number) => {
   return end - at;
 };
 
+function codeSpanEnd(text: string, at: number): number {
+  const size = runAt(text, at);
+  const close = text.indexOf("`".repeat(size), at + size);
+  return close >= 0 && runAt(text, close) === size ? close + size : -1;
+}
+
+const ADDRESS = /https?:\/\/[^\s<]*[^\s<?!.,:;*_~'"]/y;
+
+function addressEnd(text: string, at: number): number {
+  if (text[at] !== "h" || isWordCharacter(text[at - 1])) return -1;
+  ADDRESS.lastIndex = at;
+  return ADDRESS.test(text) ? ADDRESS.lastIndex : -1;
+}
+
+const isEscapeAt = (text: string, at: number) => text[at] === "\\" && ESCAPABLE.has(text[at + 1] ?? "");
+
+function verbatimEndAt(text: string, at: number): number {
+  if (text[at] === "`") return codeSpanEnd(text, at);
+  return addressEnd(text, at);
+}
+
+function verbatimEndsOf(text: string): Int32Array {
+  const ends = new Int32Array(text.length).fill(-1);
+  let at = 0;
+  while (at < text.length) {
+    if (isEscapeAt(text, at)) {
+      at += 2;
+      continue;
+    }
+    const end = verbatimEndAt(text, at);
+    if (end >= 0) ends.fill(end, at, end);
+    at = end >= 0 ? end : at + (text[at] === "`" ? runAt(text, at) : 1);
+  }
+  return ends;
+}
+
 const opensAt = (text: string, at: number, size: number) => !isWordCharacter(text[at - 1]) && !isSpace(text[at + size]);
 
 const closesAt = (text: string, at: number, size: number, run: number) =>
   run === size && !isSpace(text[at - 1]) && !isWordCharacter(text[at + size]);
 
-function closersOf(text: string, mark: string, size: number): Int32Array {
+function closersOf(text: string, mark: string, size: number, verbatimEnds: Int32Array): Int32Array {
   const closers = new Int32Array(text.length + 2).fill(-1);
   let run = 0;
   for (let at = text.length - 1; at >= 0; at -= 1) {
     run = text[at] === text[at + 1] ? run + 1 : 1;
-    if (text[at] === "\\") closers[at] = closers[at + 2]!;
+    if (verbatimEnds[at]! >= 0) closers[at] = closers[verbatimEnds[at]!]!;
+    else if (text[at] === "\\") closers[at] = closers[at + 2]!;
     else if (text[at] !== mark) closers[at] = closers[at + 1]!;
     else closers[at] = closesAt(text, at, size, run) ? at : closers[at + run]!;
   }
@@ -50,10 +87,12 @@ function closersOf(text: string, mark: string, size: number): Int32Array {
 
 function closerFinder(text: string): (from: number, mark: string, size: number) => number {
   const made = new Map<string, Int32Array>();
+  let verbatimEnds: Int32Array | null = null;
   return (from, mark, size) => {
     if (from >= text.length) return -1;
     const kind = mark.repeat(size);
-    const closers = made.get(kind) ?? made.set(kind, closersOf(text, mark, size)).get(kind)!;
+    verbatimEnds ??= verbatimEndsOf(text);
+    const closers = made.get(kind) ?? made.set(kind, closersOf(text, mark, size, verbatimEnds)).get(kind)!;
     return closers[from]!;
   };
 }
@@ -116,14 +155,7 @@ interface InlineText {
 type InlineRead = { written: string; next: number } | { part: Inline; next: number };
 
 function escapedAt({ text }: InlineText, at: number): InlineRead | null {
-  const escaped = text[at + 1] ?? "";
-  return text[at] === "\\" && ESCAPABLE.has(escaped) ? { written: escaped, next: at + 2 } : null;
-}
-
-function codeSpanEnd(text: string, at: number): number {
-  const size = runAt(text, at);
-  const close = text.indexOf("`".repeat(size), at + size);
-  return close >= 0 && runAt(text, close) === size ? close + size : -1;
+  return isEscapeAt(text, at) ? { written: text[at + 1]!, next: at + 2 } : null;
 }
 
 function codeSpanAt({ text }: InlineText, at: number): InlineRead | null {
@@ -141,6 +173,11 @@ function linkWrittenAt({ text, linkAt }: InlineText, at: number): InlineRead | n
   return { written: shown === address ? address : `${shown} (${address})`, next: at + length };
 }
 
+function addressWrittenAt({ text }: InlineText, at: number): InlineRead | null {
+  const end = addressEnd(text, at);
+  return end >= 0 ? { written: text.slice(at, end), next: end } : null;
+}
+
 const isEmphasisMark = (character: string | undefined) => character === "*" || character === "_";
 
 function emphasisClosedAt({ text, arriving, depth, closerOf }: InlineText, at: number, size: number): InlineRead | null {
@@ -153,17 +190,23 @@ function emphasisClosedAt({ text, arriving, depth, closerOf }: InlineText, at: n
   return boldStillArriving ? { part: { bold: inlineOf(text.slice(at + size), true, depth + 1) }, next: text.length } : null;
 }
 
+function boldItalicClosedAt({ text, depth, closerOf }: InlineText, at: number): InlineRead | null {
+  if (runAt(text, at) < 3 || !opensAt(text, at, 3)) return null;
+  const close = closerOf(at + 4, text[at]!, 3);
+  return close >= 0 ? { part: { italic: [{ bold: inlineOf(text.slice(at + 3, close), false, depth + 1) }] }, next: close + 3 } : null;
+}
+
 function emphasisAt(inline: InlineText, at: number): InlineRead | null {
   const { text, depth } = inline;
   if (!isEmphasisMark(text[at]) || depth >= MOST_NESTED_MARKS) return null;
   const run = runAt(text, at);
   const size = run >= 2 ? 2 : 1;
-  const emphasis = opensAt(text, at, size) ? emphasisClosedAt(inline, at, size) : null;
+  const emphasis = boldItalicClosedAt(inline, at) ?? (opensAt(text, at, size) ? emphasisClosedAt(inline, at, size) : null);
   return emphasis ?? { written: text[at]!.repeat(run), next: at + run };
 }
 
 const readAt = (inline: InlineText, at: number): InlineRead =>
-  escapedAt(inline, at) ?? codeSpanAt(inline, at) ?? linkWrittenAt(inline, at) ?? emphasisAt(inline, at) ?? { written: inline.text[at]!, next: at + 1 };
+  escapedAt(inline, at) ?? codeSpanAt(inline, at) ?? linkWrittenAt(inline, at) ?? addressWrittenAt(inline, at) ?? emphasisAt(inline, at) ?? { written: inline.text[at]!, next: at + 1 };
 
 function inlineOf(text: string, arriving: boolean, depth = 0): Inline[] {
   const inline: InlineText = { text, arriving, depth, closerOf: closerFinder(text), linkAt: linkFinder(text) };
@@ -181,7 +224,7 @@ function inlineOf(text: string, arriving: boolean, depth = 0): Inline[] {
 
 const BLANK = /^\s*$/;
 const FENCE = /^\s*```/;
-const CLOSING_FENCE = /^\s*```\s*$/;
+const CLOSING_FENCE = /^\s*(`{3,})\s*$/;
 const HEADING_START = /^\s{0,3}#{1,6}\s+/;
 const ITEM_START = /^(\s*)([-*]|\d{1,3}\.)\s+/;
 const ONLY_RULE_MARKS = /^[-*\s]*$/;
@@ -190,6 +233,7 @@ const SEPARATOR_CELL = /^\s*:?-+:?\s*$/;
 
 const indentOf = (spaces: string) => spaces.replaceAll("\t", "    ").length;
 const isPipeLine = (line: string) => line.trimStart().startsWith("|");
+const hasPipe = (line: string) => /(^|[^\\])\|/.test(line);
 
 function headingWords(line: string): string | null {
   const start = HEADING_START.exec(line);
@@ -258,12 +302,12 @@ function linesWhile(lines: Lines, from: number, goesOn: (line: string, at: numbe
 
 function tableHeaderAt(lines: Lines, at: number): "table" | "held" | "no" {
   const header = lines.all[at]!;
-  if (!isPipeLine(header)) return "no";
+  if (!hasPipe(header)) return "no";
   const next = lines.all[at + 1];
   const columns = cellsOf(header).length;
   if (columns === 0) return "no";
   if (next !== undefined && isSeparator(next, columns)) return "table";
-  if (!lines.arriving) return "no";
+  if (!lines.arriving || !isPipeLine(header)) return "no";
   const linesAfter = lines.all.length - at - 1;
   const undecided = linesAfter === 0 || (linesAfter === 1 && mightBecomeSeparator(next!));
   return undecided ? "held" : "no";
@@ -275,17 +319,29 @@ function rowOf(line: string, columns: number, arriving: boolean): Inline[][] {
   return Array.from({ length: columns }, (_, column) => inlineOf(cells[column] ?? "", arriving));
 }
 
+const startsAnotherBlock = (line: string) => FENCE.test(line) || headingWords(line) !== null || itemLine(line) !== null;
+
+const isRow = (line: string) => hasPipe(line) && !startsAnotherBlock(line);
+
+const mightBecomeRow = (lines: Lines, at: number) => endsArriving(lines, at + 1) && !BLANK.test(lines.all[at]!) && !startsAnotherBlock(lines.all[at]!);
+
 function tableAt(lines: Lines, at: number): BlockFound {
   const columns = cellsOf(lines.all[at]!).length;
   const header = rowOf(lines.all[at]!, columns, false);
   const firstRow = at + 2;
-  const end = linesWhile(lines, firstRow, isPipeLine);
-  const rows = lines.all.slice(firstRow, end).map((line, row) => rowOf(line, columns, lines.arriving && firstRow + row === lines.all.length - 1));
-  return { block: columns <= WIDEST_TABLE ? { table: { header, rows } } : { wideTable: { header, rows } }, next: end };
+  const end = linesWhile(lines, firstRow, isRow);
+  const rows = lines.all.slice(firstRow, end).map((line, row) => rowOf(line, columns, endsArriving(lines, firstRow + row + 1)));
+  const next = end < lines.all.length && mightBecomeRow(lines, end) ? end + 1 : end;
+  return { block: columns <= WIDEST_TABLE ? { table: { header, rows } } : { wideTable: { header, rows } }, next };
 }
 
+const fenceSize = (line: string) => runAt(line, line.indexOf("`"));
+
+const closesFence = (line: string, size: number) => (CLOSING_FENCE.exec(line)?.[1]?.length ?? 0) >= size;
+
 function codeAt(lines: Lines, at: number): BlockFound {
-  const end = linesWhile(lines, at + 1, (line) => !CLOSING_FENCE.test(line));
+  const size = fenceSize(lines.all[at]!);
+  const end = linesWhile(lines, at + 1, (line) => !closesFence(line, size));
   return { block: { code: lines.all.slice(at + 1, end).join("\n") }, next: end + 1 };
 }
 
@@ -405,9 +461,16 @@ function withoutUnfinishedFenceLine(blocks: Block[], arriving: boolean, text: st
   return [...blocks.slice(0, -1), { code: last.code.replace(/\n$/, "") }];
 }
 
+function withoutUndecidedDivider(all: string[]): string[] {
+  const [above, last] = [all.at(-2), all.at(-1)!];
+  const undecided = above !== undefined && hasPipe(above) && mightBecomeSeparator(last) && !isSeparator(last, cellsOf(above).length);
+  return undecided ? all.slice(0, -1) : all;
+}
+
 export function formatted(text: string, arriving = false): Block[] {
   const shown = arriving ? heldBack(text) : text;
-  const lines: Lines = { all: shown.split("\n"), arriving };
+  const all = shown.split("\n");
+  const lines: Lines = { all: arriving ? withoutUndecidedDivider(all) : all, arriving };
   const blocks: Block[] = [];
   let at = 0;
   while (at < lines.all.length) {

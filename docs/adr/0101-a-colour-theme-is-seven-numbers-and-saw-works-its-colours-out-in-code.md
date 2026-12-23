@@ -4,7 +4,7 @@
 
 ui-ux 50, from spike 49. The user wants many looks to pick from, a way to
 make their own, and Claude able to make one from words, without anyone
-being able to make SAW unreadable. `ui/theme.css` has 66 colour tokens. A
+being able to make SAW unreadable. `ui/theme.css` has 68 colour tokens. A
 panel that sets each of them can only warn after something is broken.
 
 ## Decision
@@ -41,30 +41,35 @@ panel that sets each of them can only warn after something is broken.
   every token that check reads, the dimming of a gap between clips too,
   so a colour theme can be checked from its own tokens before it reaches
   a page. `ui/themes/checks.ts` adds what that check leaves to the
-  engine: 13 more contrast rules in its own form (text on the kick drum,
-  and meters, the playhead, track colours, check marks and the keyboard
-  on grounds it leaves out), 18 pairs that carry meaning kept apart in
+  engine: 16 more contrast rules in its own form (text on the kick drum;
+  words written in the bus colour, the recording red and the proposal
+  green; and meters, the playhead, track colours, check marks and the
+  keyboard on grounds it leaves out), 18 pairs that carry meaning kept apart in
   Oklab as most eyes and as protanopia and deuteranopia see them, with
   the accent's and the notes' hue kept 17° clear of the reserved colours,
   and panel lines kept quieter than control edges. The tests run all of
   it on every gallery theme and on 300 random themes from one seed.
 - **The engine aims 2% over each line.** It mixes colours as screen
   colours, rounded; the check mixes them unrounded. Without the margin
-  one theme-side in two missed a line by a hundredth.
+  about one theme-side in four missed a line by a hundredth.
 - **The rows a note is drawn on are tinted by the cycle**, with the
   accent or with quiet text, so the accent and the colours checked on
   those rows depend on each other. The engine works them out without the
   tints, then again under the tints its own accent and quiet text make,
-  until those two stop changing (four rounds at most; an accent or note
-  colour that still holds is kept, so the second round is usually the
-  last).
+  until those two stop changing. From one round to the next a colour
+  that still holds is kept, and a colour SAW keeps as its own only moves
+  further from where it starts, so the rounds settle: 1,600 theme-sides
+  came out the same whether three, four or twelve rounds were allowed.
+  The code stops after five rounds under tints.
 - **The warning red, the proposal green, the meter's green and the
   playhead are not part of a theme.** They keep SAW's hue and shift only
   in lightness. Bolder contrast raises text, quiet text, edges, marks and
   bar lines a step (12, 7, 4.5, 4.5 and 3 to 1); nothing that carries a
   meaning is asked for 7 to 1, which on a soft dark background would wash
-  the red to pink. Where bolder leaves a note colour no shade at all, it
-  holds the normal line.
+  the red to pink. The accent and the notes are searched at the bolder
+  line first. A turn of up to 30° is worth it for bolder; where more
+  would be needed, whichever line turns the hue least wins, so about one
+  bolder theme-side in six keeps a note at the normal line.
 - **`coloursOf` always answers.** Bolder text aims at 12 to 1 and stops
   at white or black where a ground allows no more. If no shade of an
   accent or a note held every rule, the nearest would be returned and the
@@ -95,7 +100,11 @@ panel that sets each of them can only warn after something is broken.
   the red as colour-blind eyes see them, comes out near black (Sunset's
   light accent is `#381700`). That is the price of the rules together;
   loosening one is a product decision.
-- A note quieter than a new one is fainter than 3 to 1 by design: the
-  piano roll shows velocity as strength of colour.
+- Not held, because the one check does not hold them for SAW's own
+  colours either: a note quieter than velocity 80 (bug 444), a proposed
+  note's lyric written on the bare row while the original is heard (bug
+  439), and bar lines over a gap between clips (bug 445). Whatever fixes
+  those for Dark and Light should add its rule to the one check, and the
+  engine then has to hold it.
 - Once the engine is used on a screen users see, About ▸ Licences should
   carry W3C's notice, kept in `sources.ts`.

@@ -21,7 +21,7 @@ export interface Quieter {
   why: string;
 }
 
-export interface Held {
+export interface Measured {
   what: string;
   got: number;
   least: number;
@@ -29,9 +29,13 @@ export interface Held {
 }
 
 const on = (token: SolidToken) => [{ token }];
+const PANELS: readonly SolidToken[] = ["--bg", "--surface", "--surface-raised"];
 
 export const ALSO_HELD: readonly ContrastRule[] = [
   { what: "text on the kick drum", ink: on("--text"), grounds: [[{ token: "--surface" }, { token: "--kit-shell", strength: KICK_SHELL_SHARE }]], atLeast: WORDS_RATIO },
+  { what: "a bus's name in the mixer", ink: on("--bus"), grounds: PANELS.map(on), atLeast: WORDS_RATIO },
+  { what: "Listening on the Talk button", ink: on("--recording"), grounds: [on("--surface-raised")], atLeast: WORDS_RATIO },
+  { what: "a proposed track's tag", ink: on("--note-proposed"), grounds: [on("--surface"), on("--surface-raised")], atLeast: WORDS_RATIO },
   { what: "a meter on the page", ink: on("--meter"), grounds: [on("--bg")], atLeast: SEEN_RATIO },
   { what: "the playhead on the page", ink: on("--playhead"), grounds: [on("--bg"), on("--surface-raised")], atLeast: SEEN_RATIO },
   ...TRACK_TOKENS.map((token): ContrastRule => ({ what: `the track colour ${token} on the page`, ink: on(token), grounds: [on("--bg")], atLeast: SEEN_RATIO })),
@@ -77,23 +81,23 @@ const BETWEEN: Record<Between, (one: string, other: string) => number> = { apart
 export const apartName = ({ one, kind, other }: KeptApart) => `${one} ${kind} ${other}`;
 export const quieterName = ({ line, than, ground }: Quieter) => `${line} quieter than ${than} on ${ground}`;
 
-export function apartHeld(colours: ThemeColours, check: KeptApart): Held {
+export function apartHeld(colours: ThemeColours, check: KeptApart): Measured {
   const got = BETWEEN[check.kind](colours[check.one], colours[check.other]);
   return { what: apartName(check), got, least: check.least, passes: got >= check.least };
 }
 
-export function quieterHeld(colours: ThemeColours, check: Quieter): Held {
+export function quieterHeld(colours: ThemeColours, check: Quieter): Measured {
   const got = contrast(colours[check.line], colours[check.ground]);
   return { what: quieterName(check), got, least: check.under, passes: got < check.under && got < contrast(colours[check.than], colours[check.ground]) };
 }
 
-const contrastHeld = (colours: ThemeColours): Held[] =>
+const contrastMeasured = (colours: ThemeColours): Measured[] =>
   themeContrasts(colours, CONTRAST_HELD).map(({ what, on: ground, ratio, atLeast }) => ({ what: `${what} on ${ground}`, got: ratio, least: atLeast, passes: ratio >= atLeast }));
 
-export const held = (colours: ThemeColours): Held[] => [
-  ...contrastHeld(colours),
+export const measured = (colours: ThemeColours): Measured[] => [
+  ...contrastMeasured(colours),
   ...KEPT_APART.map((check) => apartHeld(colours, check)),
   ...KEPT_QUIETER.map((check) => quieterHeld(colours, check)),
 ];
 
-export const failing = (colours: ThemeColours): Held[] => held(colours).filter((each) => !each.passes);
+export const failing = (colours: ThemeColours): Measured[] => measured(colours).filter((each) => !each.passes);

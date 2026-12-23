@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { seededRandom } from "../testing/seededRandom";
 import { stylesheetColours } from "../testing/themeRules";
-import { SEEN_RATIO, WORDS_RATIO } from "../themeContrast";
+import { CONTRAST_RULES, SEEN_RATIO, themeContrasts, WORDS_RATIO } from "../themeContrast";
 import { contrastRatio, hexToOklch, hueDistance } from "./colour";
 import { colourThemeLine, type ColourTheme } from "./colourTheme";
 import { coloursOf } from "./coloursOf";
@@ -32,7 +32,6 @@ describe("the colours a colour theme sets", () => {
     expect(Object.keys(tokens).sort()).toEqual([...COLOUR_TOKENS].sort());
     for (const token of SOLID_TOKENS) expect(tokens[token], token).toMatch(/^#[0-9a-f]{6}$/);
     for (const token of SEE_THROUGH_TOKENS) expect(tokens[token], token).toMatch(/^rgb\(\d+ \d+ \d+ \/ 0\.\d+\)$/);
-    expect(tokens["--clip-gap"]).toBe(stylesheetColours(side)["--clip-gap"]);
   });
 
   it("are the same each time for the same seven numbers", () => {
@@ -97,11 +96,41 @@ describe("the seven numbers", () => {
   });
 });
 
+describe("text at normal contrast", () => {
+  it.each(bothSides.filter(([, , theme]) => theme.contrast === "normal"))("%s, %s: keeps a little of the background's hue, and is not driven to pure white or black by a tinted ground", (_, side, theme) => {
+    expect(AS_FAR_AS_WORDS_GO).not.toContain(coloursOf(theme, side).tokens["--text"]);
+  });
+});
+
+describe("a note under bolder contrast", () => {
+  const BOLDER_COLOUR_THEMES = 60;
+  const aNoteOnItsRows = CONTRAST_RULES.filter(({ what }) => what === "a note at velocity 127");
+  const leastOnItsRows = (theme: ColourTheme, side: (typeof SIDES)[number]) => Math.min(...themeContrasts(coloursOf(theme, side).tokens, aNoteOnItsRows).map(({ ratio }) => ratio));
+
+  it("holds the bolder line on every row and under the cycle's tints, where a shade of its own hue can: Midnight made bolder, with nothing turned", () => {
+    const bolder: ColourTheme = { ...galleryColourTheme("Midnight")!.theme!, contrast: "bolder" };
+    const { tokens, turned } = coloursOf(bolder, "dark");
+    const chosenOnItsRows = CONTRAST_RULES.filter(({ what }) => what === "a chosen note at velocity 127");
+    expect(leastOnItsRows(bolder, "dark")).toBeGreaterThanOrEqual(WORDS_RATIO);
+    expect(Math.min(...themeContrasts(tokens, chosenOnItsRows).map(({ ratio }) => ratio))).toBeGreaterThanOrEqual(WORDS_RATIO);
+    expect(turned).toEqual([]);
+  });
+
+  it("stands off its rows by the bolder line where a shade near its hue can, and by the normal line where none can", () => {
+    const random = seededRandom(12);
+    const least = Array.from({ length: BOLDER_COLOUR_THEMES }, () => ({ ...randomColourTheme(random), contrast: "bolder" as const })).flatMap((theme) => SIDES.map((side) => leastOnItsRows(theme, side)));
+    expect(aNoteOnItsRows).toHaveLength(1);
+    expect(Math.min(...least)).toBeGreaterThanOrEqual(SEEN_RATIO);
+    expect(least.filter((ratio) => ratio >= WORDS_RATIO).length).toBeGreaterThan(0);
+    expect(least.filter((ratio) => ratio < WORDS_RATIO).length).toBeGreaterThan(0);
+  }, 120_000);
+});
+
 describe("the colours SAW keeps as its own", () => {
   const kept = ["--meter", "--meter-clipped", "--recording", "--note-proposed", "--playhead"] as const;
   const ROUNDING_TO_A_SCREEN_COLOUR_MOVES_THE_HUE_UNDER = 4;
   const STILL_A_COLOUR_OVER = 0.08;
-  const RANDOM_THEMES = 100;
+  const RANDOM_COLOUR_THEMES = 100;
 
   function onlyTheirLightnessMoved(theme: ColourTheme) {
     for (const side of SIDES) {
@@ -118,9 +147,9 @@ describe("the colours SAW keeps as its own", () => {
     onlyTheirLightnessMoved(theme);
   });
 
-  it(`keep them through ${RANDOM_THEMES} random colour themes, and at the deepest and softest backgrounds with bolder contrast, where they have furthest to move`, () => {
+  it(`keep them through ${RANDOM_COLOUR_THEMES} random colour themes, and at the deepest and softest backgrounds with bolder contrast, where they have furthest to move`, () => {
     const random = seededRandom(50);
-    for (let count = 0; count < RANDOM_THEMES; count += 1) onlyTheirLightnessMoved(randomColourTheme(random));
+    for (let count = 0; count < RANDOM_COLOUR_THEMES; count += 1) onlyTheirLightnessMoved(randomColourTheme(random));
     for (const depth of [-100, 100]) for (const backgroundColour of [0, 100]) onlyTheirLightnessMoved({ ...LIKE_SAW, depth, backgroundColour, contrast: "bolder" });
   }, 300_000);
 

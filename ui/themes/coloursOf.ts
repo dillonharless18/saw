@@ -291,15 +291,22 @@ function withItsColour(shade: Shade, within: LightnessRange, { works, staysClear
   return best !== null && chromaOf(best) >= KEEPS_ITS_COLOUR_AT * fullestChroma(shade, within, works) ? best : null;
 }
 
-function sought(hue: number, chroma: number, liked: LightnessRange, asked: Asked): Found | null {
-  const turned = (turnedTo: number) => shadeOf(chroma, turnedTo);
-  const holds = everyOne(asked.works, asked.staysClear);
-  return (
-    nearestHue(hue, TURNED_TO_KEEP_ITS_COLOUR_UP_TO, (turnedTo) => withItsColour(turned(turnedTo), liked, asked)) ??
-    nearestHue(hue, HALF_THE_WHEEL, (turnedTo) => bestShade(turned(turnedTo), liked, holds)) ??
-    nearestHue(hue, HALF_THE_WHEEL, (turnedTo) => bestShade(turned(turnedTo), { ...ANY_LIGHTNESS, liked: liked.liked }, holds))
-  );
+interface Wanted {
+  hue: number;
+  chroma: number;
+  liked: LightnessRange;
 }
+
+type Search = (wanted: Wanted, asked: Asked) => Found | null;
+
+const everyHue =
+  (within: (liked: LightnessRange) => LightnessRange): Search =>
+  ({ hue, chroma, liked }, { works, staysClear }) =>
+    nearestHue(hue, HALF_THE_WHEEL, (turnedTo) => bestShade(shadeOf(chroma, turnedTo), within(liked), everyOne(works, staysClear)));
+
+const nearItsHue: Search = ({ hue, chroma, liked }, asked) => nearestHue(hue, TURNED_TO_KEEP_ITS_COLOUR_UP_TO, (turnedTo) => withItsColour(shadeOf(chroma, turnedTo), liked, asked));
+
+const FURTHER_ROUND_THE_WHEEL: readonly Search[] = [everyHue((liked) => liked), everyHue((liked) => ({ ...ANY_LIGHTNESS, liked: liked.liked }))];
 
 export interface Turned {
   what: "accent" | "note";
@@ -386,68 +393,92 @@ const linesOn = ({ panels, surface, raised }: Grounds, rows: Rows, held: RatiosH
   onTheGrid: standsOff(rows.all, held.mark),
 });
 
-function inkThatCarries(inks: readonly string[], fills: readonly string[]): string {
-  const least = (ink: string) => Math.min(...fills.map((fill) => contrastRatio(ink, fill)));
-  return inks.find((ink) => least(ink) >= WORDS_RATIO * A_LITTLE_OVER) ?? inks.reduce((best, ink) => (least(ink) > least(best) ? ink : best));
-}
+const leastOn = (ink: string, fills: readonly string[]) => Math.min(...fills.map((fill) => contrastRatio(ink, fill)));
+
+const readsOnAll = (ink: string, fills: readonly string[]) => leastOn(ink, fills) >= WORDS_RATIO * A_LITTLE_OVER;
+
+const inkThatCarries = (inks: readonly string[], fills: readonly string[]): string =>
+  inks.find((ink) => readsOnAll(ink, fills)) ?? inks.reduce((best, ink) => (leastOn(ink, fills) > leastOn(best, fills) ? ink : best));
 
 type KeptColours = Record<Kept | "discarded" | "proposedLyric", string>;
 
-function keptColoursOf(anchors: SideAnchors, grounds: Grounds, rows: Rows, { asMark, onCards, onTheGrid }: Lines): KeptColours {
+function keptColoursOf(anchors: SideAnchors, grounds: Grounds, rows: Rows, { asMark, onCards, onTheGrid }: Lines, before: KeptColours | null): KeptColours {
   const { towards, kept } = anchors;
-  const { neutral, bg, surface, raised, onColour, tinted } = grounds;
+  const { neutral, surface, raised, panels, onColour, tinted } = grounds;
+  const asWords = standsOff(panels, WORDS_RATIO);
   const inks = [onColour, tinted(INK_SHARE_OF_TINT)(anchors.text), "#000000", "#ffffff"];
   const proposedFills = (colour: string) => drawn(colour, PROPOSED_STRENGTHS, rows.all).map(({ fill }) => fill);
-  const carriesALyric: Holds = (colour) => inks.some((ink) => proposedFills(colour).every((fill) => reaches(ink, fill, WORDS_RATIO)));
-  const keptAt = (name: Kept, holds: Holds) => reach(shadeOfAnchor(kept[name]), kept[name][0], towards, holds);
-  const keptApart = (name: Kept, colour: string, holds: Holds) => heldApart(colour, shadeOfAnchor(kept[name]), kept[name][0], holds);
-  const proposed = keptAt("proposed", everyOne(onCards, onTheGrid, standsOffItselfAt(PROPOSAL_BAND, [raised], SEEN_RATIO), carriesALyric));
+  const carriesALyric: Holds = (colour) => inks.some((ink) => readsOnAll(ink, proposedFills(colour)));
+  const asBefore = (name: keyof KeptColours, holds: Holds) => (before !== null && holds(before[name]) ? before[name] : null);
+  const keptAt = (name: Kept, holds: Holds) => asBefore(name, holds) ?? reach(shadeOfAnchor(kept[name]), kept[name][0], towards, holds);
+  const keptApart = (name: Kept, startsAt: Holds, holds: Holds) => asBefore(name, holds) ?? heldApart(keptAt(name, startsAt), shadeOfAnchor(kept[name]), kept[name][0], holds);
+  const proposed = keptAt("proposed", everyOne(onCards, onTheGrid, standsOffItselfAt(PROPOSAL_BAND, [raised], SEEN_RATIO), carriesALyric, standsOff([surface, raised], WORDS_RATIO)));
   const accepted = keptAt("accepted", onCards);
-  const clipped = keptAt("clipped", everyOne(onCards, standsOff([bg, surface], WORDS_RATIO)));
-  const setAside = keptApart("setAside", keptAt("setAside", onCards), everyOne(onCards, clearOf([proposed, accepted])));
+  const clipped = keptAt("clipped", everyOne(onCards, asWords));
+  const setAside = keptApart("setAside", onCards, everyOne(onCards, clearOf([proposed, accepted])));
+  const discardedHolds = everyOne(onCards, clearOf([proposed, accepted, setAside]));
   return {
     proposed,
     proposedLyric: inkThatCarries(inks, proposedFills(proposed)),
     accepted,
     clipped,
     setAside,
-    bus: keptAt("bus", asMark),
+    bus: keptAt("bus", everyOne(asMark, asWords)),
     playhead: keptAt("playhead", everyOne(asMark, onTheGrid, standsOff(rows.gaps, SEEN_RATIO))),
     checkMark: keptAt("checkMark", everyOne(asMark, onTheGrid)),
-    meter: keptApart("meter", keptAt("meter", asMark), everyOne(asMark, clearOf([clipped]), plainlyNot([clipped]))),
-    discarded: heldApart(reach(neutral, anchors.discarded, towards, onCards), neutral, anchors.discarded, everyOne(onCards, clearOf([proposed, accepted, setAside]))),
+    meter: keptApart("meter", asMark, everyOne(asMark, clearOf([clipped]), plainlyNot([clipped]))),
+    discarded: asBefore("discarded", discardedHolds) ?? heldApart(reach(neutral, anchors.discarded, towards, onCards), neutral, anchors.discarded, discardedHolds),
   };
 }
 
-const playedOrChosen = ({ onColour }: Grounds, rows: Rows, solidRatio: number): Holds =>
-  everyOne(standsOff(rows.all, solidRatio), drawnStandsOff(rows.all, NOTE_STRENGTHS, SEEN_RATIO), carries(onColour, rows.all, NOTE_STRENGTHS));
-
-const stillHolds = (before: Found | null, { works, staysClear }: Asked): Found | null => (before !== null && works(before.colour) && staysClear(before.colour) ? before : null);
-
-interface Wanted {
-  hue: number;
-  chroma: number;
-  liked: LightnessRange;
-  asked: readonly Asked[];
-  before: Found | null;
+interface AsANote {
+  offItsGround: number;
+  holds: Holds;
 }
 
-function found({ hue, chroma, liked, asked, before }: Wanted, towards: 1 | -1): Found {
-  const fromBefore = asked.reduce<Found | null>((got, each) => got ?? stillHolds(before, each), null);
-  const searched = () => asked.reduce<Found | null>((got, each) => got ?? sought(hue, chroma, liked, each), null);
-  return fromBefore ?? searched() ?? { colour: reach(shadeOf(chroma, hue), liked.liked, towards, asked[asked.length - 1].works), turnedBy: 0 };
+const playedOrChosen = ({ onColour }: Grounds, rows: Rows, offItsGround: number): AsANote => ({
+  offItsGround,
+  holds: everyOne(standsOff(rows.all, offItsGround), drawnStandsOff(rows.all, NOTE_STRENGTHS, SEEN_RATIO), carries(onColour, rows.all, NOTE_STRENGTHS)),
+});
+
+interface Settled extends Found {
+  line: number;
 }
 
-function accentOf(theme: ColourTheme, anchors: SideAnchors, { panels }: Grounds, asNotes: readonly Holds[], held: RatiosHeld, reserved: readonly [clipped: string, proposed: string], before: Found | null): Found {
+const stillHolds = (before: Settled | null, strictestFirst: readonly Asked[]): before is Settled => {
+  if (before === null) return false;
+  const { works, staysClear } = strictestFirst[before.line];
+  return works(before.colour) && staysClear(before.colour);
+};
+
+const leastTurned = (found: readonly (Settled | null)[]) => found.reduce<Settled | null>((least, each) => (each !== null && (least === null || each.turnedBy < least.turnedBy) ? each : least), null);
+
+function firstFound(wanted: Wanted, strictestFirst: readonly Asked[]): Settled | null {
+  const atLine = (search: Search, line: number): Settled | null => {
+    const got = search(wanted, strictestFirst[line]);
+    return got && { ...got, line };
+  };
+  const lines = strictestFirst.map((_, line) => line);
+  const near = lines.reduce<Settled | null>((got, line) => got ?? atLine(nearItsHue, line), null);
+  return near ?? FURTHER_ROUND_THE_WHEEL.reduce<Settled | null>((got, search) => got ?? leastTurned(lines.map((line) => atLine(search, line))), null);
+}
+
+function settledOn(wanted: Wanted, strictestFirst: readonly Asked[], before: Settled | null, towards: 1 | -1): Settled {
+  if (stillHolds(before, strictestFirst)) return before;
+  const last = strictestFirst.length - 1;
+  return firstFound(wanted, strictestFirst) ?? { colour: reach(shadeOf(wanted.chroma, wanted.hue), wanted.liked.liked, towards, strictestFirst[last].works), turnedBy: 0, line: last };
+}
+
+function accentOf({ theme, anchors, grounds }: Given, asNotes: readonly AsANote[], reserved: readonly [clipped: string, proposed: string], before: Settled | null): Settled {
   const staysClear = everyOne(clearOf(reserved), plainlyNot([reserved[1]]), hueKeptClearOf(reserved));
-  const asked = asNotes.map((asNote, place) => ({ works: everyOne(standsOff(panels, place === 0 ? held.mark : SEEN_RATIO), asNote), staysClear }));
-  return found({ hue: theme.accentHue, chroma: ACCENT_CHROMA_AT_FULL_STRENGTH * (theme.accentStrength / 100), liked: anchors.accent, asked, before }, anchors.towards);
+  const strictestFirst = asNotes.map(({ offItsGround, holds }) => ({ works: everyOne(standsOff(grounds.panels, offItsGround), standsOff([grounds.onColour], WORDS_RATIO), holds), staysClear }));
+  return settledOn({ hue: theme.accentHue, chroma: ACCENT_CHROMA_AT_FULL_STRENGTH * (theme.accentStrength / 100), liked: anchors.accent }, strictestFirst, before, anchors.towards);
 }
 
-function noteOf(theme: ColourTheme, anchors: SideAnchors, asNotes: readonly Holds[], accent: string, proposed: string, before: Found | null): Found {
+function noteOf({ theme, anchors }: Given, asNotes: readonly AsANote[], accent: string, proposed: string, before: Settled | null): Settled {
   const staysClear = everyOne(clearOf([accent, proposed]), plainlyNot([accent, proposed]), hueKeptClearOf([proposed]));
-  const asked = asNotes.map((works) => ({ works, staysClear }));
-  return found({ hue: theme.noteHue, chroma: anchors.noteChroma, liked: anchors.note, asked, before }, anchors.towards);
+  const strictestFirst = asNotes.map(({ holds }) => ({ works: holds, staysClear }));
+  return settledOn({ hue: theme.noteHue, chroma: anchors.noteChroma, liked: anchors.note }, strictestFirst, before, anchors.towards);
 }
 
 function movedUntil(colour: string, towards: 1 | -1, holds: Holds): string {
@@ -465,32 +496,38 @@ function tracksAndSoundsOf(anchors: SideAnchors, asMark: Holds) {
   return { tracks, sounds: SOUNDS.map((colour) => ({ ...tracks, ...ofTheirOwn })[colour]) };
 }
 
-interface Made {
+interface Given {
+  theme: ColourTheme;
+  anchors: SideAnchors;
+  held: RatiosHeld;
+  grounds: Grounds;
+}
+
+interface Round {
   kept: KeptColours;
-  accent: Found;
-  note: Found;
+  accent: Settled;
+  note: Settled;
   muted: string;
 }
 
-function madeUnder(theme: ColourTheme, anchors: SideAnchors, held: RatiosHeld, grounds: Grounds, before: Made | null): Made {
-  const veils = before && { accent: before.accent.colour, muted: before.muted };
-  const rows = rowsUnder(anchors, grounds, veils);
-  const lines = linesOn(grounds, rows, held);
-  const kept = keptColoursOf(anchors, grounds, rows, lines);
-  const asNotes = [...new Set([held.mark, SEEN_RATIO])].map((solidRatio) => playedOrChosen(grounds, rows, solidRatio));
-  const accent = accentOf(theme, anchors, grounds, asNotes, held, [kept.clipped, kept.proposed], before?.accent ?? null);
-  const note = noteOf(theme, anchors, asNotes, accent.colour, kept.proposed, before?.note ?? null);
+function roundUnder(given: Given, before: Round | null): Round {
+  const { anchors, held, grounds } = given;
+  const rows = rowsUnder(anchors, grounds, before && { accent: before.accent.colour, muted: before.muted });
+  const kept = keptColoursOf(anchors, grounds, rows, linesOn(grounds, rows, held), before?.kept ?? null);
+  const asNotes = [...new Set([held.mark, SEEN_RATIO])].map((offItsGround) => playedOrChosen(grounds, rows, offItsGround));
+  const accent = accentOf(given, asNotes, [kept.clipped, kept.proposed], before?.accent ?? null);
+  const note = noteOf(given, asNotes, accent.colour, kept.proposed, before?.note ?? null);
   const litOnTheToolbar = laidOver(accent.colour, LIT_FILL, grounds.surface);
   const muted = reach(grounds.tinted(QUIET_SHARE_OF_TINT), anchors.muted, anchors.towards, standsOff([...grounds.panels, litOnTheToolbar], held.quiet));
   return { kept, accent, note, muted };
 }
 
-function settled(theme: ColourTheme, anchors: SideAnchors, held: RatiosHeld, grounds: Grounds): Made {
-  const round = (made: Made, left: number): Made => {
-    const next = madeUnder(theme, anchors, held, grounds, made);
-    return left === 0 || (next.accent.colour === made.accent.colour && next.muted === made.muted) ? next : round(next, left - 1);
+function settled(given: Given): Round {
+  const round = (before: Round, left: number): Round => {
+    const next = roundUnder(given, before);
+    return left === 0 || (next.accent.colour === before.accent.colour && next.muted === before.muted) ? next : round(next, left - 1);
   };
-  return round(madeUnder(theme, anchors, held, grounds, null), SETTLING_ROUNDS);
+  return round(roundUnder(given, null), SETTLING_ROUNDS);
 }
 
 export function coloursOf(theme: ColourTheme, side: Side): WorkedOut {
@@ -499,7 +536,7 @@ export function coloursOf(theme: ColourTheme, side: Side): WorkedOut {
   const { towards } = anchors;
   const grounds = groundsOf(theme, anchors);
   const { tinted, neutral, bg, surface, raised, keyWhite, keyBlack, keyboardBlack, kitShell, panels, onColour } = grounds;
-  const made = settled(theme, anchors, held, grounds);
+  const made = settled({ theme, anchors, held, grounds });
   const { kept, muted } = made;
   const accent = made.accent.colour;
   const note = made.note.colour;
@@ -507,8 +544,9 @@ export function coloursOf(theme: ColourTheme, side: Side): WorkedOut {
   const lines = linesOn(grounds, rows, held);
 
   const tintedByTheAccent = [LIT_FILL, SILENCED_BY_SOLO_TINT].flatMap((share) => panels.map((panel) => laidOver(accent, share, panel)));
-  const underWords = [...panels, ...rows.all, ...tintedByTheAccent, laidOver(kept.proposed, PROPOSAL_BAND, raised), laidOver(kitShell, KICK_SHELL_SHARE, surface)];
-  const text = reach(tinted(INK_SHARE_OF_TINT), anchors.text, towards, everyOne(standsOff(underWords, held.text), seenAt(GREYED_MENU_ITEM, [raised], SEEN_RATIO)));
+  const tintedUnderWords = [...tintedByTheAccent, laidOver(kept.proposed, PROPOSAL_BAND, raised), laidOver(kitShell, KICK_SHELL_SHARE, surface)];
+  const asText = everyOne(standsOff([...panels, ...rows.all], held.text), standsOff(tintedUnderWords, held.quiet), seenAt(GREYED_MENU_ITEM, [raised], SEEN_RATIO));
+  const text = reach(tinted(INK_SHARE_OF_TINT), anchors.text, towards, asText);
   const barLine = reach(neutral, anchors.gridBar, towards, everyOne(standsOff(rows.all, held.bar), standsOffItselfAt(BEAT_LINE_ALPHA, rows.all, BAR_LINE_FROM_BEAT_LINE_RATIO)));
   const { tracks, sounds } = tracksAndSoundsOf(anchors, lines.asMark);
 

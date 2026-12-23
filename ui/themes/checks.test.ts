@@ -3,15 +3,15 @@ import { describe, expect, it } from "vitest";
 import { randomColourTheme } from "../testing/randomColourThemes";
 import { seededRandom } from "../testing/seededRandom";
 import { rule, stylesheetColours } from "../testing/themeRules";
-import { CONTRAST_RULES, contrastFailures, themeContrasts, TOKENS_THE_CHECK_READS, type ContrastRule, type ThemeColours } from "../themeContrast";
-import { ALSO_HELD, apartHeld, apartName, CONTRAST_HELD, failing, held, KEPT_APART, KEPT_QUIETER, quieterHeld, quieterName, type Between } from "./checks";
+import { CONTRAST_RULES, contrastFailures, TOKENS_THE_CHECK_READS, type ContrastRule, type ThemeColours } from "../themeContrast";
+import { ALSO_HELD, apartHeld, apartName, CONTRAST_HELD, failing, KEPT_APART, KEPT_QUIETER, measured, quieterHeld, quieterName, type Between } from "./checks";
 import { colourThemeLine } from "./colourTheme";
 import { coloursOf } from "./coloursOf";
 import { GALLERY, galleryColourTheme } from "./gallery";
 import { COLOUR_TOKENS, SIDES } from "./tokens";
 import { KICK_SHELL_SHARE } from "./yardsticks";
 
-const RANDOM_THEMES = 300;
+const RANDOM_COLOUR_THEMES = 300;
 const numbered = GALLERY.flatMap((each) => (each.theme ? [[each.name, each.theme] as const] : []));
 const bothSides = numbered.flatMap(([name, theme]) => SIDES.map((side) => [name, side, theme] as const));
 const said = (colours: ThemeColours) => failing(colours).map(({ what, got }) => `${what}: ${got.toFixed(2)}`);
@@ -25,9 +25,9 @@ describe("the checks every colour theme must pass", () => {
     expect(contrastFailures(tokens)).toEqual([]);
   });
 
-  it(`${RANDOM_THEMES} random colour themes from one seed pass every one, on both sides; they reach every hue, every depth and both contrasts, and some had their accent or note colour turned`, () => {
+  it(`${RANDOM_COLOUR_THEMES} random colour themes from one seed pass every one, on both sides; they reach every hue, every depth and both contrasts, and some had their accent or note colour turned`, () => {
     const random = seededRandom(50);
-    const themes = Array.from({ length: RANDOM_THEMES }, () => randomColourTheme(random));
+    const themes = Array.from({ length: RANDOM_COLOUR_THEMES }, () => randomColourTheme(random));
     const broken: string[] = [];
     const turned = new Set<string>();
     for (const theme of themes) {
@@ -54,9 +54,12 @@ describe("what is checked", () => {
     expect(CONTRAST_HELD).toHaveLength(CONTRAST_RULES.length + ALSO_HELD.length);
   });
 
-  it("and a few more a colour theme could get wrong: the kick drum's words, and meters, the playhead, track colours, check marks and the keyboard on the grounds the first list leaves out", () => {
+  it("and a few more a colour theme could get wrong: words on the kick drum and words written in the bus colour, the recording red and the proposal green, and meters, the playhead, track colours, check marks and the keyboard on the grounds the first list leaves out", () => {
     expect(ALSO_HELD.map((each) => each.what)).toEqual([
       "text on the kick drum",
+      "a bus's name in the mixer",
+      "Listening on the Talk button",
+      "a proposed track's tag",
       "a meter on the page",
       "the playhead on the page",
       "the track colour --track-blue on the page",
@@ -83,20 +86,20 @@ describe("what is checked", () => {
   });
 
   it("gives every check its own name, and the kept-apart ones a reason in plain words", () => {
-    const names = held(graphite()).map(({ what }) => what);
+    const names = measured(graphite()).map(({ what }) => what);
     expect(new Set(names).size).toBe(names.length);
     for (const check of [...KEPT_APART, ...KEPT_QUIETER]) expect(check.why).not.toBe("");
   });
 
   it("reads today's stylesheet too, both sides, and gives a number for every check", () => {
-    for (const side of SIDES) for (const { what, got } of held(stylesheetColours(side))) expect(Number.isFinite(got), what).toBe(true);
+    for (const side of SIDES) for (const { what, got } of measured(stylesheetColours(side))) expect(Number.isFinite(got), what).toBe(true);
   });
 });
 
 describe("a check broken on purpose", () => {
   const ONE_GREY = "#777777";
   const allOneGrey = (colours: ThemeColours, rule: ContrastRule): ThemeColours => ({ ...colours, ...Object.fromEntries(tokensOf(rule).map((token) => [token, ONE_GREY])) });
-  const fails = (colours: ThemeColours, rule: ContrastRule) => themeContrasts(colours, [rule]).filter(({ ratio, atLeast }) => !(ratio >= atLeast)).length;
+  const fails = (colours: ThemeColours, rule: ContrastRule) => contrastFailures(colours, [rule]).length;
 
   it.each(CONTRAST_HELD.map((each) => [each.what, each] as const))("fails: %s", (_, each) => {
     const colours = graphite();

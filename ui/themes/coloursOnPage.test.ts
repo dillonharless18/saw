@@ -20,9 +20,10 @@ describe("a colour theme's colours as stylesheet text", () => {
     expect(sheet.split("\n\n")).toHaveLength(2);
     expect(dark.split("\n")[0]).toBe(tokenBlocks.dark.split("\n")[0]);
     expect(light.split("\n")[0]).toBe(tokenBlocks.light.split("\n")[0]);
+    const made = { dark: coloursOf(sunset, "dark").tokens, light: coloursOf(sunset, "light").tokens };
     for (const token of COLOUR_TOKENS) {
-      expect(dark).toContain(`\n  ${token}: ${coloursOf(sunset, "dark").tokens[token]};\n`);
-      expect(light).toContain(`\n  ${token}: ${coloursOf(sunset, "light").tokens[token]};\n`);
+      expect(dark).toContain(`\n  ${token}: ${made.dark[token]};\n`);
+      expect(light).toContain(`\n  ${token}: ${made.light[token]};\n`);
     }
   });
 

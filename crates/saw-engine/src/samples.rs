@@ -1,3 +1,4 @@
+use crate::used_up_to::UsedUpTo;
 use crate::clip_fades::FadeWindow;
 use crate::gains::Gains;
 use crate::regions::{RegionKey, SequenceRegion, the_region_read_as};
@@ -214,7 +215,7 @@ impl EdgeFade {
 
 pub struct SamplePlayer {
     voices: [Voice; SAMPLE_VOICES],
-    reached: usize,
+    reached: UsedUpTo,
     fade: EdgeFade,
 }
 
@@ -222,7 +223,7 @@ impl SamplePlayer {
     pub fn new(sample_rate: u32) -> Self {
         Self {
             voices: [Voice::IDLE; SAMPLE_VOICES],
-            reached: 0,
+            reached: UsedUpTo::NOTHING,
             fade: EdgeFade { frames: EDGE_FADE_SECONDS * sample_rate as f32 },
         }
     }
@@ -236,7 +237,7 @@ impl SamplePlayer {
             return;
         }
         let place = self.voices.iter().position(|v| v.reading.is_none()).unwrap_or_else(|| missed_least(&self.voices));
-        self.reached = self.reached.max(place + 1);
+        self.reached.mark(place);
         self.voices[place].take_for(region, frame, heard_at);
     }
 
@@ -276,12 +277,12 @@ impl SamplePlayer {
 
     pub fn reset(&mut self) {
         self.voices = [Voice::IDLE; SAMPLE_VOICES];
-        self.reached = 0;
+        self.reached = UsedUpTo::NOTHING;
     }
 
     pub fn next_samples(&mut self) -> impl Iterator<Item = (Route, Stereo)> + '_ {
         let fade = &self.fade;
-        self.voices[..self.reached].iter_mut().filter(|v| v.sounds()).flat_map(move |v| v.next_sample(fade))
+        self.reached.of_mut(&mut self.voices).iter_mut().filter(|v| v.sounds()).flat_map(move |v| v.next_sample(fade))
     }
 }
 

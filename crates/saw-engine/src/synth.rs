@@ -1,3 +1,4 @@
+use crate::used_up_to::UsedUpTo;
 use std::f32::consts::TAU;
 
 use saw_core::{MIDI_MAX, SINE_HARMONICS, Sound, SoundSettings, Wave};
@@ -380,7 +381,7 @@ pub enum Voicing {
 
 pub struct Synth<const VOICES: usize> {
     voices: [Voice; VOICES],
-    reached: usize,
+    reached: UsedUpTo,
     sample_rate: f32,
     voicing: Voicing,
 }
@@ -389,7 +390,7 @@ impl<const VOICES: usize> Synth<VOICES> {
     pub fn new(sample_rate: u32, voicing: Voicing) -> Self {
         Self {
             voices: [Voice::IDLE; VOICES],
-            reached: 0,
+            reached: UsedUpTo::NOTHING,
             sample_rate: sample_rate as f32,
             voicing,
         }
@@ -442,7 +443,7 @@ impl<const VOICES: usize> Synth<VOICES> {
     }
 
     fn voice_at(&mut self, slot: usize) -> &mut Voice {
-        self.reached = self.reached.max(slot + 1);
+        self.reached.mark(slot);
         &mut self.voices[slot]
     }
 
@@ -504,7 +505,7 @@ impl<const VOICES: usize> Synth<VOICES> {
 
     pub fn reset(&mut self) {
         self.voices = [Voice::IDLE; VOICES];
-        self.reached = 0;
+        self.reached = UsedUpTo::NOTHING;
     }
 
     pub fn next_samples(&mut self, frame: u64) -> impl Iterator<Item = (Route, Stereo)> + '_ {
@@ -513,7 +514,7 @@ impl<const VOICES: usize> Synth<VOICES> {
     }
 
     fn sounding_mut(&mut self) -> impl Iterator<Item = &mut Voice> + '_ {
-        self.voices[..self.reached].iter_mut().filter(|v| !v.is_idle())
+        self.reached.of_mut(&mut self.voices).iter_mut().filter(|v| !v.is_idle())
     }
 }
 

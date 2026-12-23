@@ -1,3 +1,4 @@
+use crate::used_up_to::UsedUpTo;
 use std::f32::consts::TAU;
 
 use saw_core::Pad;
@@ -302,7 +303,7 @@ struct Tuning {
 
 pub struct DrumKit {
     hits: [Hit; HITS],
-    reached: usize,
+    reached: UsedUpTo,
     tuning: Tuning,
 }
 
@@ -311,7 +312,7 @@ impl DrumKit {
         let sr = sample_rate as f32;
         Self {
             hits: [Hit::NONE; HITS],
-            reached: 0,
+            reached: UsedUpTo::NOTHING,
             tuning: Tuning {
                 sample_rate: sr,
                 snare_low: lowpass_coeff_at(SNARE_NOISE_ABOVE_HZ, sr),
@@ -330,7 +331,7 @@ impl DrumKit {
         let place = place_for(&self.hits, pad, key.track);
         let replaced_sound = self.hits[place].sound_in_the_mix(heard_at);
         let replaced_by = self.hits[place].left_by();
-        self.reached = self.reached.max(place + 1);
+        self.reached.mark(place);
         self.hits[place] = Hit {
             ringing: true,
             pad,
@@ -366,12 +367,12 @@ impl DrumKit {
 
     pub fn reset(&mut self) {
         self.hits = [Hit::NONE; HITS];
-        self.reached = 0;
+        self.reached = UsedUpTo::NOTHING;
     }
 
     pub fn next_samples(&mut self) -> impl Iterator<Item = (Route, Stereo)> + '_ {
         let tuning = &self.tuning;
-        self.hits[..self.reached]
+        self.reached.of_mut(&mut self.hits)
             .iter_mut()
             .filter(|hit| hit.ringing)
             .flat_map(move |hit| hit.next_sample(tuning))

@@ -66,6 +66,7 @@ mod samples;
 mod sends;
 mod sides;
 mod slot_set;
+mod used_up_to;
 mod solos;
 mod sources;
 mod stereo;
@@ -1613,7 +1614,7 @@ impl AudioProcessor {
             for &slot in slots {
                 self.a_bus_over_the_run(slot, targets[slot], run);
             }
-            let chain_bus_slots = self.chain_bus_slots;
+            let chain_bus_slots = &self.chain_bus_slots;
             let in_this_wave = |place: usize, chain: &EffectChain| chain.bus().is_some() && chain_bus_slots[place].map_or(wave == 0, |slot| slots.contains(&slot));
             start_side_by_side(&mut self.chains, in_this_wave, run);
             work_the_started_side_by_side(&mut self.chains, in_this_wave, run);

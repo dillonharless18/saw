@@ -1,3 +1,4 @@
+use crate::used_up_to::UsedUpTo;
 use crate::gains::{Gains, level_glide};
 use crate::heading::{Destination, Heading};
 use crate::route::{Route, SentAs};
@@ -59,7 +60,7 @@ pub struct ChannelStrips<const SLOTS: usize> {
     loads: u32,
     headings: [Heading; SLOTS],
     signals: [Stereo; SLOTS],
-    in_use: usize,
+    in_use: UsedUpTo,
     leftover: Stereo,
     left_to_send: LeftToSend,
     glide: f32,
@@ -73,7 +74,7 @@ impl<const SLOTS: usize> ChannelStrips<SLOTS> {
             loads: 0,
             headings: [Heading::TO_THE_MASTER; SLOTS],
             signals: [Stereo::SILENCE; SLOTS],
-            in_use: 0,
+            in_use: UsedUpTo::NOTHING,
             leftover: Stereo::SILENCE,
             left_to_send: LeftToSend::NONE,
             glide: level_glide(sample_rate),
@@ -139,7 +140,7 @@ impl<const SLOTS: usize> ChannelStrips<SLOTS> {
     }
 
     pub fn clear(&mut self) {
-        self.signals[..self.in_use].fill(Stereo::SILENCE);
+        self.in_use.of_mut(&mut self.signals).fill(Stereo::SILENCE);
         self.leftover = Stereo::SILENCE;
         self.left_to_send.len = 0;
     }
@@ -148,7 +149,7 @@ impl<const SLOTS: usize> ChannelStrips<SLOTS> {
         match route {
             Route::Track(slot) => {
                 self.signals[slot] = self.signals[slot] + sample;
-                self.in_use = self.in_use.max(slot + 1);
+                self.in_use.mark(slot);
             }
             Route::Leftover(gains, sent_as) => {
                 let heard = sample * gains;
@@ -204,11 +205,11 @@ impl<const SLOTS: usize> ChannelStrips<SLOTS> {
     }
 
     pub fn sounding(&self) -> impl Iterator<Item = usize> + '_ {
-        (0..self.in_use).filter(|slot| self.signals[*slot] != Stereo::SILENCE)
+        self.in_use.places().filter(|slot| self.signals[*slot] != Stereo::SILENCE)
     }
 
     pub fn mixed(&self) -> Stereo {
-        (0..self.in_use).map(|slot| self.heard(slot)).sum::<Stereo>() + self.leftover()
+        self.in_use.places().map(|slot| self.heard(slot)).sum::<Stereo>() + self.leftover()
     }
 }
 

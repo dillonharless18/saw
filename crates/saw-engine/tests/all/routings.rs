@@ -549,15 +549,24 @@ fn its_own_plugins(last: &LastTrack) -> PlayingThrough {
     PlayingThrough { effects: vec![(last.track, latent(7, LOUDER))], bus_effects: vec![(bus(0), latent(20, QUIETER)), (bus(1), latent(50, LOUDER))], ..PlayingThrough::default() }
 }
 
+fn heard_and_metered(last: &LastTrack) -> (Vec<f32>, Option<f32>) {
+    let (handle, mut processor) = engine_playing(&last.project, its_own_plugins(last));
+    let heard = next(&mut processor, CALLS);
+    let metered = handle.take_levels().into_iter().find(|level| level.track == last.track).map(|level| level.peak);
+    (heard, metered)
+}
+
 #[test]
-fn a_track_past_the_64th_is_heard_through_its_own_level_pan_bus_send_and_plugins_as_it_is_alone() {
+fn a_track_past_the_64th_is_heard_and_metered_through_its_own_level_pan_bus_send_and_plugins_as_it_is_alone() {
     let past = the_last_of(A_HUNDRED - 1);
     let alone = the_last_of(0);
 
-    let heard = played(&past.project, its_own_plugins(&past), CALLS);
-    let as_alone = played(&alone.project, its_own_plugins(&alone), CALLS);
+    let (heard, metered) = heard_and_metered(&past);
+    let (as_alone, metered_alone) = heard_and_metered(&alone);
 
     assert_eq!(out_of_line("the hundredth track", &heard, &as_alone), None);
+    assert!(metered_alone.is_some_and(|peak| peak > 0.0));
+    assert_eq!(metered, metered_alone);
 }
 
 const CALLS_WITH_AN_EDIT: usize = 48;

@@ -31,9 +31,12 @@ for the same reason.
 - **Work per frame follows what sounds, not the bank.** The strip bank
   mixes and clears up to the last strip written, and heads and meters
   only strips with a signal; a synth, drum kit or sample player walks its
-  voices only up to the last one struck. Each skipped term would add +0.0
-  (or raise a peak by nothing), so a project of 64 tracks or fewer renders
-  byte for byte as before.
+  voices only up to the last one struck (`UsedUpTo`). The mark never
+  comes down: once a 1000th track has sounded, the bank clears and mixes
+  1000 strips until the engine is made again, which keeps every write
+  path trivially covered. Each skipped term would add +0.0 (or raise a
+  peak by nothing), so a project of 64 tracks or fewer renders byte for
+  byte as before.
 - **Plugin instruments stay at 64 at once,** and the one-note synth keeps
   its 64 voices (a pool by track, not by strip).
 

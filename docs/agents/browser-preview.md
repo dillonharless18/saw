@@ -61,6 +61,9 @@ The scenes live in `ui/preview/scenes.ts`; add one there when a screen needs it.
 | `teach-take` | The song after a beatbox take on Drums with two unclear hits: its nudge's Teach Your Sounds… opens Settings' Beatbox pane on the take, its ten hits on their drums, the unclear two with a dashed edge, above the sounds taught. Drag a hit to another drum, or right-click it, to teach it there. |
 | `about` | SAW ▸ About SAW over the song: the version, and under Licences each notice SAW ships, CMUdict's in full. |
 | `opening-project` | File ▸ Open on the song, with “totoro house” held opening: the loading screen over the window, its name, a bar at 3 of 10 plugins started, and Open's words. Nothing behind it can be clicked or keyed. |
+| `drum-rows` | The song with Drums showing on a kit of thirteen pads, a crash every four bars: every pad's row, Show Only Sounds in Use off (the icon switch above the pad names). In a short window the rows scroll up and down. |
+| `drum-rows-in-use` | The same with Show Only Sounds in Use on: only the kick, snare, closed hat and crash rows. Delete a row's last hit and the row stays until the switch is flipped again. |
+| `drum-rows-many` | The same song on a kit of twenty-three pads, the switch off: the rows scroll, opening at the foot where the kick is. |
 | `tone-card` | The song after File ▸ Set the Tone… with four examples picked: The tone card, the examples named, tempo ticked with its half and double offered, the key a tie between A minor and C major (unticked), swing ticked, the lens picker, drum habits, loudness and brightness. |
 
 Asking Claude anything after a scene's script gets one fixed reply saying the replies are scripted. No API key and no network are used.

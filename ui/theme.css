@@ -4266,3 +4266,33 @@ button.chat-picture {
 .stress-mark-split input {
   width: 10em;
 }
+
+.roll-rows {
+  position: absolute;
+  inset: 0;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+
+.sounds-in-use {
+  position: absolute;
+  top: 12px;
+  left: 6px;
+  z-index: 1;
+  background: var(--surface);
+  border-radius: 6px;
+}
+
+.sounds-in-use .track-switch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  min-height: 24px;
+  padding: 0;
+}
+
+.sounds-in-use svg {
+  width: 16px;
+  height: 16px;
+}

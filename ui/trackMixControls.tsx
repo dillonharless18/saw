@@ -19,6 +19,7 @@ export interface SwitchProps {
   title: string;
   overruled?: boolean;
   impliedBy?: string;
+  keyShortcut?: string;
   onFlip(): void;
 }
 
@@ -31,7 +32,7 @@ export const flipsOnASpaceTap = (onFlip: () => void) => (event: React.KeyboardEv
   onFlip();
 };
 
-export function Switch({ label, fullName, on, title, overruled = false, impliedBy, onFlip }: SwitchProps) {
+export function Switch({ label, fullName, on, title, overruled = false, impliedBy, keyShortcut, onFlip }: SwitchProps) {
   const implied = !on && impliedBy !== undefined;
   return (
     <button
@@ -39,6 +40,7 @@ export function Switch({ label, fullName, on, title, overruled = false, impliedB
       className={switchClass(overruled, implied)}
       aria-pressed={on}
       aria-label={fullName}
+      aria-keyshortcuts={keyShortcut}
       title={withOverruledNote(implied ? `${impliedBy} ${title}` : title, overruled)}
       onClick={clickGivingKeysBack(onFlip)}
       onKeyDown={flipsOnASpaceTap(onFlip)}

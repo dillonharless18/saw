@@ -1,5 +1,6 @@
 import { fireEvent, getConfig, screen, waitFor } from "@testing-library/dom";
 
+import { SOUNDS_IN_USE_NAME } from "../pianoRoll/SoundsInUseSwitch";
 import type { PreviewBridge } from "./previewProps";
 import type { Scene } from "./scenes";
 
@@ -22,7 +23,7 @@ async function showLanes(lanes: readonly string[]) {
 }
 
 export async function openScene(scene: Scene, bridge: PreviewBridge): Promise<void> {
-  await (scene.project.arrangement === "mix" ? screen.findByRole("region", { name: "Mixer" }) : screen.findByLabelText("Piano roll"));
+  await (scene.project.arrangement === "mix" ? screen.findByRole("region", { name: "Mixer" }) : screen.findByLabelText(/^(Piano roll|Step grid)$/));
   const { opening } = scene;
   switch (opening.type) {
     case "none":
@@ -62,6 +63,9 @@ export async function openScene(scene: Scene, bridge: PreviewBridge): Promise<vo
     case "knobLanes":
       await showLanes(opening.lanes);
       await openDrawnEffect(opening.strip, opening.effect);
+      return;
+    case "soundsInUse":
+      fireEvent.click(await screen.findByRole("button", { name: SOUNDS_IN_USE_NAME }));
       return;
     case "levels":
       await withinAct(() => {

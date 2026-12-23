@@ -124,6 +124,8 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   const [pencil, setPencil] = useState(false);
   const [lanesShown, setLanesShown] = useState<readonly LaneSetting[]>([]);
   const togglePencil = useCallback(() => setPencil((on) => !on), []);
+  const [onlySoundsInUse, setOnlySoundsInUse] = useState(false);
+  const toggleSoundsInUse = useCallback(() => setOnlySoundsInUse((on) => !on), []);
   const [coreAnswers, setCoreAnswers] = useState(0);
   const [viewRequest, setViewRequest] = useState<ViewRequest>(NO_VIEW_REQUEST);
   const [inView, setInView] = useState<View | null>(null);
@@ -339,6 +341,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     quantise: ({ stepTicks }) => edit({ type: "quantiseNotes", notes: selection, stepTicks }),
     swing: () => swing.openSwing(),
     drumPattern: () => drumPattern.openPattern(),
+    toggleSoundsInUse,
     editLyric: () => editLyric(),
     fit: () => fit(),
     hear: ({ side }) => hear(side),
@@ -553,6 +556,8 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
                   live={liveNotes}
                   clips={shown.clips}
                   pads={shown.pads}
+                  onlySoundsInUse={onlySoundsInUse}
+                  onOnlySoundsInUse={toggleSoundsInUse}
                   home={shown.home}
                   audio={shown.audio}
                   peaksOf={bridge.audioPeaks}

@@ -12,6 +12,11 @@ export async function renderLoaded(app: ReactElement): Promise<HTMLElement> {
   return screen.getByLabelText("Piano roll");
 }
 
+export async function renderLoadedOnPads(app: ReactElement): Promise<HTMLElement> {
+  await rendered(app);
+  return screen.getByLabelText("Step grid");
+}
+
 export async function renderLoadedInMix(app: ReactElement): Promise<HTMLElement> {
   await rendered(app);
   return screen.getByRole("region", { name: "Mixer" });

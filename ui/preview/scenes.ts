@@ -1,4 +1,4 @@
-import type { AiAppsView, BusLevelView, BusView, EffectControl, EffectKnobsView, ExamplesPicked, FileMenuItem, LevelView, MasterSideView, NoteView, PluginsView, ProjectOpening, ProjectView, ProposedNote, SavedChatEntry, SendView, SetAsideView, TakeHitView, TakeView, TaughtSoundView, ToneExample, ToneReading, TrackView } from "../bridge";
+import type { AiAppsView, BusLevelView, BusView, EffectControl, EffectKnobsView, ExamplesPicked, FileMenuItem, LevelView, MasterSideView, NoteView, PadView, PluginsView, ProjectOpening, ProjectView, ProposedNote, SavedChatEntry, SendView, SetAsideView, TakeHitView, TakeView, TaughtSoundView, ToneExample, ToneReading, TrackView } from "../bridge";
 import { SAWS_FILTER, SAWS_REVERB } from "../drawnEffects";
 import type { SettingsPane } from "../settings/settingsPanes";
 import type { TrackHeadPart } from "../trackHeads";
@@ -21,6 +21,7 @@ export type Opening =
   | { type: "drawnEffect"; strip: string; effect: string }
   | { type: "knobLanes"; lanes: string[]; strip: string; effect: string }
   | { type: "lanes"; lanes: string[] }
+  | { type: "soundsInUse" }
   | { type: "tone"; picked: ExamplesPicked; examples: ToneExample[]; reading: ToneReading };
 
 export interface Scene {
@@ -143,6 +144,29 @@ const HOOK_WORDS = ["Hold", "on", "to", "me", "now", "the", "night", "is", "cold
 const SUNG_HOOK: NoteView[] = SONG_NOTES.map((note) =>
   note.trackId === HOOK_TRACK ? { ...note, lyric: HOOK_WORDS[note.noteId - 300] ?? "" } : note,
 );
+
+const CRASH = 49;
+const THIRTEEN_PADS: PadView[] = [
+  { name: "kick", pitch: KICK },
+  { name: "rim", pitch: 37 },
+  { name: "snare", pitch: SNARE },
+  { name: "clap", pitch: 39 },
+  { name: "low tom", pitch: 45 },
+  { name: "mid tom", pitch: 47 },
+  { name: "high tom", pitch: 50 },
+  { name: "closed hat", pitch: CLOSED_HAT },
+  { name: "open hat", pitch: 46 },
+  { name: "crash", pitch: CRASH },
+  { name: "ride", pitch: 51 },
+  { name: "china", pitch: 52 },
+  { name: "splash", pitch: 55 },
+];
+const TWENTY_THREE_PADS: PadView[] = [...THIRTEEN_PADS, ...Array.from({ length: 10 }, (_, place) => ({ name: `perc ${place + 1}`, pitch: 60 + place }))];
+const A_CRASH_EVERY_FOUR_BARS: Played[] = [
+  [CRASH, 0, 0.25],
+  [CRASH, 4 * BEATS_PER_BAR, 0.25],
+];
+const BEAT_WITH_CRASHES: NoteView[] = [...SONG_NOTES, ...played(DRUMS, DRUMS, A_CRASH_EVERY_FOUR_BARS, 500)];
 
 const A_MINOR = { root: 9, scale: "minor", pitchClasses: [9, 11, 0, 2, 4, 5, 7] };
 
@@ -707,6 +731,9 @@ const SCENES: Record<string, () => Scene> = {
     }),
   about: () => sceneOf("about", song(KEYS), { opening: { type: "about" } }),
   "opening-project": () => sceneOf("opening-project", song(KEYS), { opening: { type: "projectOpening", opening: { name: "totoro house", started: 3, of: 10 } } }),
+  "drum-rows": () => sceneOf("drum-rows", song(DRUMS, { pads: THIRTEEN_PADS, notes: BEAT_WITH_CRASHES })),
+  "drum-rows-in-use": () => sceneOf("drum-rows-in-use", song(DRUMS, { pads: THIRTEEN_PADS, notes: BEAT_WITH_CRASHES }), { opening: { type: "soundsInUse" } }),
+  "drum-rows-many": () => sceneOf("drum-rows-many", song(DRUMS, { pads: TWENTY_THREE_PADS, notes: BEAT_WITH_CRASHES })),
   "tone-card": () =>
     sceneOf("tone-card", song(KEYS), {
       scripts: [says('{"lenses": ["rnb-gospel", "hip-hop", "pop"], "why": "Swung 16ths near 92 bpm with the snare on 2 and 4 read as an R&B groove."}')],

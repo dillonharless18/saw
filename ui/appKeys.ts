@@ -74,6 +74,7 @@ export type KeyAction =
   | { type: "quantise"; stepTicks: number }
   | { type: "swing" }
   | { type: "drumPattern" }
+  | { type: "toggleSoundsInUse" }
   | { type: "editLyric" }
   | { type: "fit" }
   | { type: "hear"; side: Hearing }
@@ -105,6 +106,8 @@ export const TOOLBAR_KEYS = {
 export type ToolbarCommand = keyof typeof TOOLBAR_KEYS;
 
 export const LYRIC_LETTER = "l";
+
+export const SOUNDS_IN_USE_KEY = "U";
 
 export const withKey = (words: string, command: ToolbarCommand) => `${words} (${TOOLBAR_KEYS[command]})`;
 
@@ -258,6 +261,7 @@ const changeLoudness: Rule = (press, state) => {
 const NOTE_PLAIN_LETTERS = new Map<string, Rule>([
   ["q", (press, state) => (notesSelected(state) ? takenOnce(press, press.shiftKey ? { type: "swing" } : { type: "quantise", stepTicks: state.grid }) : NEXT_RULE)],
   ["b", (press, state) => (state.onDrumTrack ? takenOnce(press, { type: "drumPattern" }) : NEXT_RULE)],
+  [SOUNDS_IN_USE_KEY.toLowerCase(), (press, state) => (state.onDrumTrack ? takenOnce(press, { type: "toggleSoundsInUse" }) : NEXT_RULE)],
   [LYRIC_LETTER, (press, state) => (notesSelected(state) && !state.onDrumTrack ? takenOnce(press, { type: "editLyric" }) : NEXT_RULE)],
 ]);
 

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
-import { renderLoaded, renderLoadedInMix } from "../testing/renderLoaded";
+import { renderLoaded, renderLoadedInMix, renderLoadedOnPads } from "../testing/renderLoaded";
 import { useFixedRollSize } from "../testing/rollFixture";
 import { openScene } from "./openScene";
 import { previewProps } from "./previewProps";
@@ -14,10 +14,17 @@ import { proposalBar } from "../testing/proposalBar";
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
+const showsADrumTrack = ({ project }: Scene) => project.tracks.find((track) => track.id === project.trackId)?.sound === "drums";
+
+function rendererFor(scene: Scene) {
+  if (scene.project.arrangement === "mix") return renderLoadedInMix;
+  return showsADrumTrack(scene) ? renderLoadedOnPads : renderLoaded;
+}
+
 async function showScene(name: string) {
   const scene = sceneNamed(name) as Scene;
   const props = previewProps(scene);
-  await (scene.project.arrangement === "mix" ? renderLoadedInMix : renderLoaded)(<App {...props} />);
+  await rendererFor(scene)(<App {...props} />);
   await openScene(scene, props.bridge);
   return props;
 }
@@ -34,6 +41,17 @@ describe("the browser preview", () => {
     await showScene(name);
     const side = (which: string) => screen.getByRole("meter", { name: `Master ${which}: level` }).getAttribute("aria-valuetext");
     await waitFor(() => expect([side("left"), side("right")]).toEqual(["-3 dB", "-4 dB"]));
+  });
+
+  it("opens drum-rows with every one of the thirteen pads' rows and the switch off", async () => {
+    await showScene("drum-rows");
+    expect(screen.getByRole("button", { name: "Show Only Sounds in Use" }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByLabelText("Step grid")).toBeTruthy();
+  });
+
+  it("opens drum-rows-in-use with the switch on", async () => {
+    await showScene("drum-rows-in-use");
+    expect(screen.getByRole("button", { name: "Show Only Sounds in Use" }).getAttribute("aria-pressed")).toBe("true");
   });
 
   it("opens the proposal scene with Claude's proposal showing", async () => {

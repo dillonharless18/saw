@@ -440,3 +440,34 @@ fn a_ringing_hit_keeps_its_tracks_level_when_a_track_before_it_is_removed() {
     assert!(peak(&ringing_on) > 10.0 * INAUDIBLE);
     assert_eq!(ringing_on, render_left(&mut played_unchanged, SECOND / 10));
 }
+
+const PADS_BEFORE_THE_RIM_AND_CYMBALS: [Pad; 8] = [Pad::Kick, Pad::Snare, Pad::Clap, Pad::LowTom, Pad::MidTom, Pad::HighTom, Pad::ClosedHat, Pad::OpenHat];
+const RENDER_OF_A_BEAT_ON_THE_EIGHT_PADS_AT_CF7DCC9E: u64 = 6_580_768_707_428_077_129;
+
+fn fnv1a_of_the_bits(samples: &[f32]) -> u64 {
+    samples.iter().flat_map(|sample| sample.to_bits().to_le_bytes()).fold(0xcbf2_9ce4_8422_2325, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3))
+}
+
+fn a_beat_on_the_eight_pads_made_before_the_rim_and_cymbals() -> Project {
+    let mut p = no_tracks_at_120_bpm_looping_two_bars();
+    let notes = (0..32u64)
+        .flat_map(|step| {
+            let pad = PADS_BEFORE_THE_RIM_AND_CYMBALS[(step * 3 % 8) as usize];
+            let velocity = 40 + (step * 29 % 88) as u8;
+            let under = if step % 4 == 0 { vec![Note::new(Pad::Kick.pitch(), step * SIXTEENTH, SIXTEENTH, FULL)] } else { Vec::new() };
+            under.into_iter().chain([Note::new(pad.pitch(), step * SIXTEENTH, SIXTEENTH, velocity)])
+        })
+        .collect();
+    let clip = p.add_clip(Clip::midi(TWO_BAR_LOOP_TICKS, notes));
+    let track = p.add_track_playing("Drums", Sound::DrumKit);
+    p.place_clip(track, clip, 0);
+    p
+}
+
+#[test]
+fn a_beat_made_before_the_rim_and_cymbals_renders_to_the_very_bit_as_it_did() {
+    let rendered = saw_engine::render_offline(Sequence::from_project(&a_beat_on_the_eight_pads_made_before_the_rim_and_cymbals(), SAMPLE_RATE), SAMPLE_RATE, 5 * SECOND);
+
+    assert!(peak(&rendered) > 0.1, "the beat is heard: {}", peak(&rendered));
+    assert_eq!(fnv1a_of_the_bits(&rendered), RENDER_OF_A_BEAT_ON_THE_EIGHT_PADS_AT_CF7DCC9E, "recorded on this Mac at main cf7dcc9e");
+}

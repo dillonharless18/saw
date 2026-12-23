@@ -33,7 +33,7 @@ use crate::word_stresses::WordStresses;
 use crate::{
     Automated, AutomationPoint, ControlId, Curve, CurveRefusal, EffectSlot, EffectSlotId, KnobCurve, Lyric, ReverbLeftBehind, TrackAutomation, is_straight,
     AudioSource, Clip, Fades, ProjectLens, Tone, ClipContent, ClipId, ClipPlacement, Cycling, GlideTime, Metronome, CountInSwitch, Key, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
-    HARD_SIDE, LOUDEST_SEND, Send, SendAmount, MASTER_AT_REST, MASTER_RANGE, PADS, Pad, Pan, PluginRef, Project, REST_VOLUME, Strip, StripKey, Bus, BusId, MAX_BUSES, Output, RecordInput, Grid, ToolbarItem, TrackHeads, PaneWidths, SONG_MAP_HEIGHT_AS_BUILT, SINE_HARMONICS, Sound, SoundSettings, TimeSignature, Track, TrackColour, TrackId, TrackKind, Wave,
+    HARD_SIDE, LOUDEST_SEND, Send, SendAmount, MASTER_AT_REST, MASTER_RANGE, Pad, Pan, PluginRef, Project, REST_VOLUME, Strip, StripKey, Bus, BusId, MAX_BUSES, Output, RecordInput, Grid, ToolbarItem, TrackHeads, PaneWidths, SONG_MAP_HEIGHT_AS_BUILT, SINE_HARMONICS, Sound, SoundSettings, TimeSignature, Track, TrackColour, TrackId, TrackKind, Wave,
 };
 
 pub const PROJECT_FILE: &str = "project.json";
@@ -1206,8 +1206,10 @@ struct PadMap {
 
 const LOWEST_PAD_BEFORE_GENERAL_MIDI: u8 = 36;
 
+const PADS_BEFORE_GENERAL_MIDI: [Pad; 8] = [Pad::Kick, Pad::Snare, Pad::Clap, Pad::LowTom, Pad::MidTom, Pad::HighTom, Pad::ClosedHat, Pad::OpenHat];
+
 fn pad_before_general_midi(pitch: u8) -> Option<Pad> {
-    PADS.get(usize::from(pitch.checked_sub(LOWEST_PAD_BEFORE_GENERAL_MIDI)?)).copied()
+    PADS_BEFORE_GENERAL_MIDI.get(usize::from(pitch.checked_sub(LOWEST_PAD_BEFORE_GENERAL_MIDI)?)).copied()
 }
 
 const PADS_BEFORE_GENERAL_MIDI_UP_TO_VERSION_2: [PadMap; 1] = [PadMap { up_to_version: 2, pad_at: pad_before_general_midi }];

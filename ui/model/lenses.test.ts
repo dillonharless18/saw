@@ -202,7 +202,7 @@ describe("lenses", () => {
     { id: "dubstep", asks: "drums as notes, swing, copied two-bar loops, the sub bass's glide, the sounds it names and the mix", leansOn: ["write_notes", "transform_notes", "copy_bars", "change_track", "check_mix"] },
     { id: "afrobeats", asks: "voicings for its jazzy chords, drums as notes, copied four-bar loops, the sounds it names and the mix", leansOn: ["voice_chords", "write_notes", "copy_bars", "change_track", "check_mix"] },
     { id: "reggae", asks: "the one drop pattern, rockers, steppers and the skank as notes, swing, copied riddim loops, the sounds it names and the mix", leansOn: ["write_pattern", "write_notes", "transform_notes", "copy_bars", "change_track", "check_mix"] },
-    { id: "scoring", asks: "reharmonised themes, themes transposed, lengthened and repeated, cues and layers on their own tracks, the tempo nudged for a hit, and the mix", leansOn: ["rewrite_chords", "transform_notes", "copy_bars", "change_track", "set_project", "check_mix"] },
+    { id: "scoring", asks: "reharmonised themes, themes transposed, lengthened and repeated, cues and layers on their own tracks, the tempo nudged for a hit, and instrument plugins", leansOn: ["rewrite_chords", "transform_notes", "copy_bars", "change_track", "set_project"] },
   ])("$id leans on what its card asks for: $asks", ({ id, leansOn }) => {
     expect(lensOf(id)?.leansOn).toEqual(leansOn);
   });
@@ -296,14 +296,15 @@ describe("lenses", () => {
     expect(card).not.toMatch(/\d+–\d+ bpm/);
   });
 
-  it("scoring's card asks for nothing SAW can't do: it says what's missing, lands a hit by nudging the one tempo onto a bar line, and names the ways a theme comes back changed", () => {
+  it("scoring's card asks for nothing SAW can't do: it says what's missing, points to instrument plugins for the orchestra SAW's sounds lack, lands a hit by nudging the one tempo onto a bar line, and names the ways a theme comes back changed", () => {
     const card = lensOf("scoring")!.card;
-    expect(card).toContain("There's no picture, timecode, hit point, tempo or meter change, choir, harp, timpani or celeste here: say so");
+    expect(card).toContain("There's no picture, timecode, hit point, or tempo or meter change here: say so");
+    expect(card).toContain("For a choir, harp, timpani or celeste, use an instrument plugin found here, or say so");
     expect(card).toContain("to land one hit, nudge the tempo so it falls on a bar line");
     expect(card).toContain("Spot first: agree where each cue starts and stops and what it does");
-    for (const change of ["another key, mode, meter or tempo", "inverted", "longer or shorter notes", "a fragment", "reharmonised", "another instrument"]) expect(card).toContain(change);
+    for (const change of ["another key or mode", "inverted", "longer or shorter notes", "a fragment", "reharmonised", "another instrument"]) expect(card).toContain(change);
     for (const game of ["loops whose end leads back to their start", "layers on one tempo, key and length", "segments starting on bar lines"]) expect(card).toContain(game);
-    expect(card).not.toMatch(/tempo map|marker|\d+ bpm/);
+    expect(card).not.toMatch(/tempo map|marker|\d+ bpm|another (meter|tempo)/);
   });
 
   it("are found by id, and an id SAW doesn't know is no lens", () => {

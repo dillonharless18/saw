@@ -126,9 +126,9 @@ describe("a curve Claude writes", () => {
 });
 
 describe("a curve Claude writes on an effect's knob", () => {
-  it("reaches the core with the effect's place, the knob's name and values in its units or by name, with the core's card", async () => {
+  it("reaches the core with the effect's place, the knob's name and values in its units or by name, with the card it is given back", async () => {
     const { bridge, provider, user } = await renderApp([
-      asks(knobCurveCall("c1", "Synth", 1, "Cutoff", [{ at: "13", value: 200, bend: 0 }, { at: "17", value: "20 kHz", bend: 0 }])),
+      asks(knobCurveCall("c1", "Synth", 1, "Cutoff", [{ at: "13", value: 200, bend: 0 }, { at: "17", value: "20000 Hz", bend: 0 }])),
       asks(knobCurveCall("c2", "", 2, "Mode", [{ at: "1", value: "High-pass", bend: 0 }])),
       says("The filter opens over the last four bars."),
     ]);
@@ -136,12 +136,12 @@ describe("a curve Claude writes on an effect's knob", () => {
     await askClaude(user, "open the filter over the last four bars of the verse", "The filter opens over the last four bars.");
 
     expect(bridge.trackChanges).toEqual([
-      { type: "setCurve", track: "Synth", setting: "control", to: "Cutoff", place: 1, points: [{ at: "13", value: 200, bend: 0 }, { at: "17", value: "20 kHz", bend: 0 }] },
+      { type: "setCurve", track: "Synth", setting: "control", to: "Cutoff", place: 1, points: [{ at: "13", value: 200, bend: 0 }, { at: "17", value: "20000 Hz", bend: 0 }] },
       { type: "setCurve", track: "", setting: "control", to: "Mode", place: 2, points: [{ at: "1", value: "High-pass", bend: 0 }] },
     ]);
     expect(provider.requests[1].messages.at(-1)).toEqual({
       role: "toolResults",
-      results: [{ callId: "c1", content: 'Done: Cutoff curve of effect 1 on "Synth": 200 at 13.1.000 → 20 kHz at 17.1.000.', isError: false }],
+      results: [{ callId: "c1", content: 'Done: Cutoff curve of effect 1 on "Synth": 200 at 13.1.000 → 20000 Hz at 17.1.000.', isError: false }],
     });
   });
 

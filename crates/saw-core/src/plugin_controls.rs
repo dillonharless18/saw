@@ -37,7 +37,11 @@ impl PluginControl {
     }
 
     pub(crate) fn in_words(&self, position: f32) -> String {
-        shown(self, self.scale().units_at(position))
+        self.shown(self.scale().units_at(position))
+    }
+
+    pub(crate) fn shown(&self, units: f32) -> String {
+        shown(self, units)
     }
 }
 
@@ -330,7 +334,8 @@ impl PluginControls {
         let Some((control, name)) = told.named.iter().find(|(_, name)| name.to_lowercase() == wanted) else {
             return Err(CurveAskRefusal::NoSuchKnob { effect, said: named.trim().to_string(), knobs: told.named.iter().map(|(_, name)| name.clone()).collect() });
         };
-        let slot = strip.slots.get(place - 1).ok_or_else(|| CurveAskRefusal::EffectNotRead(effect.clone()))?;
+        let not_read = || CurveAskRefusal::EffectNotRead(PluginControlsRefused::NotRead { place: effect_place.on(strip) }.to_string());
+        let slot = strip.slots.get(place - 1).ok_or_else(not_read)?;
         Ok(KnobAsked { of: Automated::Control { strip: strip.key, effect: slot.id, control: ControlId(control.id) }, control: (*control).clone(), name: name.clone(), effect })
     }
 

@@ -7,7 +7,7 @@ use crate::claudes_curves::{curve_in_words, named_curve_in_words, send_curve_nam
 use crate::commands::{seconds_words, span_words};
 use crate::repeats::reaches_into;
 
-use crate::{Bus, Clip, ClipOnTimeline, Send, ClipId, Curve, CurveSetting, Cycling, Key, MASTER_AT_REST, MissingAudio, Metronome, CountInSwitch, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Pan, PaneWidths, PluginRef, Position, SONG_MAP_HEIGHT_AS_BUILT, Project, RepeatsHeard, Sound, Strip, TimeSignature, TimelineNote, ToolbarItem, Track, TrackId, TrackKind, sound_settings_differing};
+use crate::{Bus, Clip, ClipOnTimeline, Send, ClipId, Curve, WholeSetting, Cycling, Key, MASTER_AT_REST, MissingAudio, Metronome, CountInSwitch, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Pan, PaneWidths, PluginRef, Position, SONG_MAP_HEIGHT_AS_BUILT, Project, RepeatsHeard, Sound, Strip, TimeSignature, TimelineNote, ToolbarItem, Track, TrackId, TrackKind, sound_settings_differing};
 
 const LEGEND: &str = "Each note line: bar.beat.tick pitch length velocity. \
 Bars and beats count from 1; tick is ticks into the beat (960 per quarter note). \
@@ -814,24 +814,24 @@ impl Project {
     fn sends_said(&self, strip: &Strip) -> Vec<String> {
         let sent: Vec<(&str, &Send)> = strip.sends.iter().filter_map(|send| Some((self.bus_with(send.bus)?.name.as_str(), send))).collect();
         let amounts: Vec<String> = sent.iter().map(|(bus, send)| format!("{}% to the bus {}", send.amount.percent(), quoted_name(bus))).collect();
-        let curves = sent.iter().filter_map(|(bus, send)| named_curve_in_words(CurveSetting::Send, &send_curve_name(bus), &send.curve, |tick| self.position_at(tick).to_string()));
+        let curves = sent.iter().filter_map(|(bus, send)| named_curve_in_words(WholeSetting::Send, &send_curve_name(bus), &send.curve, |tick| self.position_at(tick).to_string()));
         let amounts_said = (!amounts.is_empty()).then(|| format!("sends {}", join_with_and(&amounts)));
         amounts_said.into_iter().chain(curves).collect()
     }
 
     fn curves_said(&self, track: &Track) -> Vec<String> {
-        [(CurveSetting::Volume, &track.automation.volume), (CurveSetting::Pan, &track.automation.pan)]
+        [(WholeSetting::Volume, &track.automation.volume), (WholeSetting::Pan, &track.automation.pan)]
             .into_iter()
             .filter_map(|(setting, curve)| self.curve_said(setting, curve))
             .collect()
     }
 
-    fn curve_said(&self, setting: CurveSetting, curve: &Curve) -> Option<String> {
+    fn curve_said(&self, setting: WholeSetting, curve: &Curve) -> Option<String> {
         curve_in_words(setting, curve, |tick| self.position_at(tick).to_string())
     }
 
     fn master_curve_unless_none(&self) -> String {
-        self.curve_said(CurveSetting::MasterVolume, &self.master_volume_curve).map_or_else(String::new, |said| format!(" {}.", capitalised(&said)))
+        self.curve_said(WholeSetting::MasterVolume, &self.master_volume_curve).map_or_else(String::new, |said| format!(" {}.", capitalised(&said)))
     }
 
     fn whole_project(&self) -> Range<u64> {

@@ -1237,7 +1237,7 @@ pub use beatbox::{
 };
 pub use bring_back::{BringBackError, BroughtBack};
 pub use change::{Changed, KINDS_OF_CHANGE, KindCount, KindOfChange};
-pub use claudes_curves::{CardedCurveEdit, CurveAskRefusal, CurveSetting, LAST_BAR_OF_A_CURVE, PointAsked, ValueAsked};
+pub use claudes_curves::{CardedCurveEdit, CurveAskRefusal, CurveSetting, LAST_BAR_OF_A_CURVE, PointAsked, ValueAsked, WholeSetting};
 pub(crate) use claudes_curves::{CurveAsked, CurveUnits};
 pub use clock::FrameClock;
 pub use cycling::Cycling;

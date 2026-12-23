@@ -1,5 +1,5 @@
 use saw_core::{
-    Automated, Command, ControlId, ControlsOf, CurveSetting, PluginControl, PluginControls, PluginPlace, PluginRef, PointAsked, Project, Session, StripKey,
+    Automated, Command, ControlId, CurveEdit, ControlsOf, CurveSetting, PluginControl, PluginControls, PluginPlace, PluginRef, PointAsked, Project, Session, StripKey,
     TimeSignature, TrackChange, TrackId, ValueAsked,
 };
 
@@ -106,6 +106,21 @@ fn claude_moves_a_point_of_a_knobs_curve_by_its_value_in_the_knobs_units_and_cle
     let cleared = band.card(on_knob("Keys", 1, "Cutoff", &[]));
     assert_eq!(cleared, vec!["Cleared the Cutoff curve of \"Filter\", effect 1 on \"Keys\""]);
     assert_eq!(band.positions(CUTOFF), vec![]);
+}
+
+#[test]
+fn claude_moves_a_point_the_user_drew_off_the_round_numbers_by_the_value_project_context_shows_and_undo_puts_it_back() {
+    let mut band = keys_with_a_filter_then_a_delay();
+    let drawn = 0.902_825;
+    band.session.edit(vec![Command::EditCurve { of: band.knob(CUTOFF), edit: CurveEdit::Add { tick: 0, value: drawn } }]).expect("the user draws a point");
+    let shown = band.session.plugin_controls_in_words();
+    let value = shown.split("Cutoff curve ").nth(1).and_then(|rest| rest.split(" at ").next()).expect("the point in words").to_string();
+
+    let moved = band.card(point_on_knob("Cutoff", &[at("1", value.as_str()), at("1", 400)]));
+
+    assert_eq!(moved, vec![format!("Cutoff curve of \"Filter\", effect 1 on \"Keys\": moved {value} at 1.1.000 to 400 Hz at 1.1.000")]);
+    band.session.undo().expect("the move undoes");
+    assert_eq!(band.session.project().curve(band.knob(CUTOFF)).expect("the curve").points()[0].value, drawn);
 }
 
 #[test]

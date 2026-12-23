@@ -182,7 +182,6 @@ pub enum TrackChangeAsked {
         track: String,
         setting: CurveSetting,
         to: String,
-        #[serde(default)]
         place: usize,
         points: Vec<PointAsked>,
     },
@@ -190,7 +189,6 @@ pub enum TrackChangeAsked {
         track: String,
         setting: CurveSetting,
         to: String,
-        #[serde(default)]
         place: usize,
         points: Vec<PointAsked>,
     },

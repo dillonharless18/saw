@@ -57,7 +57,7 @@ pub fn is_saws_own(id: &str) -> bool {
 }
 
 pub fn saw_draws_its_window(id: &str) -> bool {
-    built_in(id).is_some()
+    is_saws_own(id)
 }
 
 pub fn with_the_built_ins(found: Vec<Found>) -> Vec<Found> {

@@ -30,7 +30,7 @@ use crate::proposer::{Became, LastProposal, Proposer};
 use crate::set_aside::{KeptAnswers, KeptNow, SetAside, WhySetAside, kept_in_turn, kept_with_newest, to_save};
 use crate::notation::{AN_AUDIO_TRACK, capitalised, SettingsInWords, bars, bars_long, beat_name, its_notes, join_with_and, kept_on_one_line_inside_the_context, no_track_named, quoted, quoted_name};
 use crate::{
-    AUDIO_WORD, Automated, CardedCurveEdit, Curve, CurveAsked, CurveUnits, PointAsked, Changed, ClipId, ClipPlacement, CurveAskRefusal, CurveSetting, Cycling, CountInSwitch, Metronome, Picks, Command, CommandError, History, Key, MAX_BARS, MAX_COUNTER, NoNotesOnAudio, Note, NoteRef, NotesError, Pan, Project, RegionError, RepeatsHeard, SOUNDS, Sound,
+    AUDIO_WORD, Automated, CardedCurveEdit, Curve, CurveAsked, CurveUnits, PointAsked, Changed, ClipId, ClipPlacement, CurveAskRefusal, CurveSetting, WholeSetting, Cycling, CountInSwitch, Metronome, Picks, Command, CommandError, History, Key, MAX_BARS, MAX_COUNTER, NoNotesOnAudio, Note, NoteRef, NotesError, Pan, Project, RegionError, RepeatsHeard, SOUNDS, Sound,
     REST_VOLUME, TimeSignature, TimelineNote, Track, TrackId, TrackKind,
     TrackSetting, Transform, TransformError, TransformTarget, track_name,
 };
@@ -2843,17 +2843,28 @@ impl Session {
     }
 
     fn editing_curve(&self, key: CurveKeyAsked, edit: impl FnOnce(CurveAsked) -> Result<CardedCurveEdit, CurveAskRefusal>) -> Result<CardedStep, TrackChangeError> {
-        let knob = match key.setting {
-            CurveSetting::Control => Some(self.knob_asked(key.track, key.place, key.to)?),
-            _ => None,
-        };
-        let (of, units, curve_name) = match &knob {
-            Some(knob) => (knob.of, CurveUnits::Knob(knob), knob.curve_name()),
-            None => (self.curve_asked_for(key.track, key.setting, key.to)?, CurveUnits::Setting(key.setting), key.setting.curve_of(key.track, key.to.trim())),
-        };
+        match key.setting.whole() {
+            Some(setting) => {
+                let of = self.curve_asked_for(key.track, setting, key.to)?;
+                self.curve_edited(of, CurveUnits::Setting(setting), &setting.curve_of(key.track, key.to.trim()), edit)
+            }
+            None => {
+                let knob = self.knob_asked(key.track, key.place, key.to)?;
+                self.curve_edited(knob.of, CurveUnits::Knob(&knob), &knob.curve_name(), edit)
+            }
+        }
+    }
+
+    fn curve_edited(
+        &self,
+        of: Automated,
+        units: CurveUnits,
+        curve_name: &str,
+        edit: impl FnOnce(CurveAsked) -> Result<CardedCurveEdit, CurveAskRefusal>,
+    ) -> Result<CardedStep, TrackChangeError> {
         let none = Curve::EMPTY;
         let curve = self.project.curve(of).unwrap_or(&none);
-        let CardedCurveEdit { edit, line } = edit(CurveAsked { of, units, curve_name: &curve_name, curve, project: &self.project }).map_err(TrackChangeError::Curve)?;
+        let CardedCurveEdit { edit, line } = edit(CurveAsked { of, units, curve_name, curve, project: &self.project }).map_err(TrackChangeError::Curve)?;
         Ok(CardedStep { command: Command::EditCurve { of, edit }, lines: vec![line] })
     }
 
@@ -2862,14 +2873,13 @@ impl Session {
         self.plugin_controls.knob_asked(&strip, place, named).map_err(TrackChangeError::Curve)
     }
 
-    fn curve_asked_for(&self, name: &str, setting: CurveSetting, to: &str) -> Result<Automated, TrackChangeError> {
+    fn curve_asked_for(&self, name: &str, setting: WholeSetting, to: &str) -> Result<Automated, TrackChangeError> {
         match setting {
-            CurveSetting::MasterVolume if name.trim().is_empty() => Ok(Automated::MasterVolume),
-            CurveSetting::MasterVolume => Err(TrackChangeError::Curve(CurveAskRefusal::MasterHasNoTrack)),
-            CurveSetting::Volume => Ok(Automated::Volume(self.track_for_change(name)?.id)),
-            CurveSetting::Pan => Ok(Automated::Pan(self.track_for_change(name)?.id)),
-            CurveSetting::Send => Ok(Automated::Send { from: self.strip_for_change(name)?.0, to: self.bus_for_change(to)?.id }),
-            CurveSetting::Control => Err(TrackChangeError::Curve(CurveAskRefusal::NotAnEffect)),
+            WholeSetting::MasterVolume if name.trim().is_empty() => Ok(Automated::MasterVolume),
+            WholeSetting::MasterVolume => Err(TrackChangeError::Curve(CurveAskRefusal::MasterHasNoTrack)),
+            WholeSetting::Volume => Ok(Automated::Volume(self.track_for_change(name)?.id)),
+            WholeSetting::Pan => Ok(Automated::Pan(self.track_for_change(name)?.id)),
+            WholeSetting::Send => Ok(Automated::Send { from: self.strip_for_change(name)?.0, to: self.bus_for_change(to)?.id }),
         }
     }
 

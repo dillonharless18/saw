@@ -76,7 +76,7 @@ describe("the lens suggestion request", () => {
     const request = lensSuggestionRequest(reading, []);
 
     expect(request.system).toContain('"groove"');
-    expect(userText(request)).toContain("Lenses with a Groove & drums part: jazz, rock, country, electronic, hip-hop, rnb-gospel, latin, metal, blues, house, dubstep, afrobeats.");
+    expect(userText(request)).toContain("Lenses with a Groove & drums part: jazz, rock, country, electronic, hip-hop, rnb-gospel, latin, metal, blues, house, dubstep, afrobeats, reggae.");
   });
 
   it("says when no swing was read", () => {

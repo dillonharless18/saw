@@ -21,7 +21,7 @@ const midSentenceCapitals = (text: string): string[] =>
 
 describe("lenses", () => {
   it("are genres, each a card of a few hundred tokens", () => {
-    expect(LENSES.map((lens) => lens.id)).toEqual(["jazz", "classical", "pop", "rock", "country", "electronic", "hip-hop", "rnb-gospel", "latin", "metal", "blues", "house", "dubstep", "afrobeats"]);
+    expect(LENSES.map((lens) => lens.id)).toEqual(["jazz", "classical", "pop", "rock", "country", "electronic", "hip-hop", "rnb-gospel", "latin", "metal", "blues", "house", "dubstep", "afrobeats", "reggae"]);
     for (const lens of LENSES) {
       expect(lensTokens(lens), lens.id).toBeGreaterThan(150);
       expect(lensTokens(lens), lens.id).toBeLessThan(450);
@@ -201,6 +201,7 @@ describe("lenses", () => {
     { id: "house", asks: "voicings for its stabs, the house pattern and swing, copied 16-bar blocks, and the sounds it names", leansOn: ["voice_chords", "write_pattern", "transform_notes", "copy_bars", "change_track"] },
     { id: "dubstep", asks: "drums as notes, swing, copied two-bar loops, the sub bass's glide, the sounds it names and the mix", leansOn: ["write_notes", "transform_notes", "copy_bars", "change_track", "check_mix"] },
     { id: "afrobeats", asks: "voicings for its jazzy chords, drums as notes, copied four-bar loops, the sounds it names and the mix", leansOn: ["voice_chords", "write_notes", "copy_bars", "change_track", "check_mix"] },
+    { id: "reggae", asks: "the one drop pattern, rockers, steppers and the skank as notes, swing, copied riddim loops, the sounds it names and the mix", leansOn: ["write_pattern", "write_notes", "transform_notes", "copy_bars", "change_track", "check_mix"] },
   ])("$id leans on what its card asks for: $asks", ({ id, leansOn }) => {
     expect(lensOf(id)?.leansOn).toEqual(leansOn);
   });
@@ -213,6 +214,8 @@ describe("lenses", () => {
     { id: "dubstep", calls: "straight or swung a choice", words: "Straight or swung is a choice" },
     { id: "afrobeats", calls: "where the afrobeats kick lands a choice", words: "or on 1 and 3, a choice" },
     { id: "afrobeats", calls: "percussive or soulful singing a choice", words: "percussive or smooth and soulful, a choice" },
+    { id: "reggae", calls: "a single or doubled chop a choice", words: "Single or double chop is a choice" },
+    { id: "reggae", calls: "straight hats a choice", words: "Hats are usually swung; straight is a choice" },
   ])("$id calls $calls, as its sources disagree", ({ id, words }) => {
     expect(lensOf(id)?.card).toContain(words);
   });
@@ -238,6 +241,7 @@ describe("lenses", () => {
     { id: "hip-hop", covers: "boom bap and trap, each with a sourced range, so it carries both", tagged: [{ low: 85, high: 95 }, { low: 140, high: 160 }], text: ["85–95", "140–160"] },
     { id: "latin", covers: "salsa, with no sourced range, and reggaeton, with one, so it carries none and its text keeps reggaeton's", tagged: undefined, text: ["85–100"] },
     { id: "afrobeats", covers: "afrobeats, with no sourced range, and amapiano, with one, so it carries none and its text keeps amapiano's", tagged: undefined, text: ["108–115"] },
+    { id: "reggae", covers: "reggae, which no teaching or professional source gives a usual range, so it carries none and its text gives no figure", tagged: undefined, text: [] },
     { id: "electronic", covers: "electronic music at large, naming house and techno only as examples, so it carries none", tagged: undefined, text: [] },
   ])("tag $id's groove, which covers $covers", ({ id, tagged, text }) => {
     const groove = lensOf(id)!.parts.find((part) => part.kind === "groove")!;
@@ -280,6 +284,16 @@ describe("lenses", () => {
     expect(card).toContain("There is no shaker, rimshot, conga or log drum sound here: say so");
   });
 
+  it("reggae's card writes in the count with the drop on beat 3, where the skank is on 2 and 4, names the half-tempo count's ands as the same groove, settles rockers and steppers, and has Claude say which of its sounds SAW can't play", () => {
+    const card = lensOf("reggae")!.card;
+    expect(card).toContain("Write the drop on beat 3, as write_pattern's one drop does");
+    expect(card).toContain("The skank, short chords, hits 2 and 4");
+    expect(card).toContain("at half this tempo, two bars as one, the drop falls on 2 and 4 and the skank on every and, the same groove");
+    expect(card).toContain("Rockers: kick on 1 and 3. Steppers: kick on every beat.");
+    expect(card).toContain("No guitar, rim, crash, melodica, tape echo or spring reverb here: say so");
+    expect(card).not.toMatch(/\d+–\d+ bpm/);
+  });
+
   it("are found by id, and an id SAW doesn't know is no lens", () => {
     expect(lensOf("jazz")?.name).toBe("Jazz");
     expect(lensOf(null)).toBe(NO_LENS);
@@ -294,6 +308,7 @@ describe("lenses", () => {
     expect(lensNamed("house")).toBe("House");
     expect(lensNamed("dubstep")).toBe("Dubstep");
     expect(lensNamed("afrobeats")).toBe("Afrobeats");
+    expect(lensNamed("reggae")).toBe("Reggae");
   });
 
   it("send their card in a block that names the lens and says what wins over it", () => {

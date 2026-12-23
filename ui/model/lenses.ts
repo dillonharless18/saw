@@ -466,6 +466,36 @@ export const LENSES: readonly Lens[] = [
       "loud on the 8ths and softer between. Mix the percussion bright and forward, fills on a track of their own, " +
       "a smooth low end, the mix wide."),
   ]),
+  lensOfParts("reggae", "Reggae", [
+    harmony({ voiceLeading: LOOSE_PARALLELS_FINE, offersSchemata: false }, [],
+      "Plain major and minor triads, often a two-chord vamp, the skank's chords short and clear of the bass.",
+      "Chords are plain major and minor triads, often a vamp of two (I and bVII, i and iv, vi and V). " +
+      "Major and minor keys are equally common. Keep the skank's chords short, mid-register, clear of the bass."),
+    part("melody", [],
+      "Bluesy leads on brass, flute or lead, from the minor pentatonic, with the vocal phrased freely.",
+      "Leads (brass, flute, or lead for a melodica) stay bluesy, from the minor pentatonic; the vocal phrases " +
+      "freely."),
+    part("groove", ["write_pattern", "write_notes", "transform_notes"],
+      "One drop, rockers or steppers, written with the drop on beat 3, the skank on 2 and 4 and the organ bubbling between.",
+      "Reggae is slow. Write the drop on beat 3, as write_pattern's one drop does: beat 1 empty, kick and snare " +
+      "together on 3. Rockers: kick on 1 and 3. Steppers: kick on every beat. The skank, short chords, hits 2 and " +
+      "4; at half this tempo, two bars as one, the drop falls on 2 and 4 and the skank on every and, the same " +
+      "groove. Single or double chop is a choice. The organ bubbles low on the 8ths between beats. Hats are " +
+      "usually swung; straight is a choice. A snare on the last 8th closes each four bars."),
+    part("bass", [],
+      "The bass carries the tune: a short repeated riff with rests, a touch behind the beat, starting on 1 or after it.",
+      "The bass carries the tune: a short repeated riff with rests, on roots, 3rds and 5ths, starting on 1 or " +
+      "after it, a touch behind the beat."),
+    part("form", ["copy_bars"],
+      "A riddim of drums and bass reused under versions; a dub drops the vocal and brings parts in and out.",
+      "A riddim (drums and bass) loops and is reused under versions. A dub drops the vocal and brings parts in " +
+      "and out a fraction before the beat, then drums and bass back together."),
+    part("sound", ["change_track", "check_mix"],
+      "Claude says SAW has no guitar, rim, crash, melodica, tape echo or spring reverb; the skank goes on electric piano or organ.",
+      "No guitar, rim, crash, melodica, tape echo or spring reverb here: say so. Skank on electric piano or organ, " +
+      "bubble on organ, snare for the rim. Keep the bass loud. Dub's echoes and reverb need effect plugins found " +
+      "here, on a bus: echoes in triplets, reverb thrown on one snare hit."),
+  ]),
 ];
 
 const builtinNamed = (id: string): Lens | undefined => LENSES.find((lens) => lens.id === id);

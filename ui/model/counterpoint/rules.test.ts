@@ -58,6 +58,11 @@ describe("which voice-leading rules apply", () => {
     expect(rulesFor(LENS_DEFAULT, "afrobeats").lensName).toBe("Afrobeats");
   });
 
+  it("gives reggae electronic's rules, as no reggae source read teaches voice leading and its skank's triads move as shapes", () => {
+    expect(LENS_RULES.reggae).toEqual(LENS_RULES.electronic);
+    expect(rulesFor(LENS_DEFAULT, "reggae").lensName).toBe("Reggae");
+  });
+
   it("lets metal's power chords, root and fifth, move in parallel, as rock does", () => {
     expect(LENS_RULES.metal).toEqual(LENS_RULES.rock);
     expect(rulesFor(LENS_DEFAULT, "metal").lensName).toBe("Metal");

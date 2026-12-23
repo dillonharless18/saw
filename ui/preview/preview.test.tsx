@@ -78,15 +78,16 @@ describe("the browser preview", () => {
     expect(["Rate", "Depth", "Shape"].map((name) => filter.getByRole("slider", { name: `Keys: Filter: Wobble ${name}` }).getAttribute("aria-valuetext"))).toEqual(["Off", "50", "Sine"]);
   });
 
-  it("opens effect-knob-lane with Keys' Cutoff and Wobble Rate lanes shown and the Filter's window open, its Cutoff and Wobble Rate following their curves", async () => {
+  it("opens effect-knob-lane with Keys' Cutoff, Wobble Rate and empty Wobble Depth lanes shown and the Filter's window open, its Cutoff and Wobble Rate following their curves", async () => {
     await showScene("effect-knob-lane");
     const filter = within(await screen.findByRole("dialog", { name: "Keys: Filter" }));
     expect(screen.getByRole("group", { name: "Filter (SAW) \u203a Cutoff lane" })).toBeTruthy();
     expect(screen.getByRole("group", { name: "Filter (SAW) \u203a Wobble Rate lane" })).toBeTruthy();
+    expect(await within(screen.getByRole("group", { name: "Filter (SAW) \u203a Wobble Depth lane" })).findByText("Now 50. Click to add a point.")).toBeTruthy();
     await waitFor(() => expect(filter.getByRole("slider", { name: "Keys: Filter: Cutoff" }).getAttribute("aria-valuetext")).toBe("112 Hz"));
     expect(filter.getByRole("slider", { name: "Keys: Filter: Cutoff" }).getAttribute("aria-readonly")).toBe("true");
     expect(filter.getByRole("slider", { name: "Keys: Filter: Wobble Rate" }).getAttribute("aria-valuetext")).toBe("Off");
-    expect(filter.getByText("Cutoff follows its curve: edit or clear the curve to change it.")).toBeTruthy();
+    expect(filter.getAllByText("follows its curve")).toHaveLength(2);
   });
 
   it("opens plugin-knob-lanes with a plugin's Cutoff lane in hertz, the lane of a knob it no longer offers, and a missing plugin's lane, the last two greyed and saying why", async () => {

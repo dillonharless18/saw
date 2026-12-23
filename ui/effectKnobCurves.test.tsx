@@ -6,9 +6,10 @@ import App from "./App";
 import type { CurvePoint, EditCommand, ProjectView } from "./bridge";
 import { SAWS_FILTER, SAWS_REVERB } from "./drawnEffects";
 import { positionOf } from "./knobScale";
-import { createFakeBridge, effectKnobsOf, sawsFilterControls, sawsReverbControls, track } from "./testing/fakeBridge";
+import { WOBBLE_RATES, createFakeBridge, effectKnobsOf, sawsFilterControls, sawsReverbControls, track } from "./testing/fakeBridge";
 import { renderLoaded, renderLoadedInMix } from "./testing/renderLoaded";
 import { GUTTER, project, useFixedRollSize } from "./testing/rollFixture";
+import { declares, token } from "./testing/themeRules";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -21,6 +22,9 @@ const WOBBLE_RATE = 3;
 const BAR = project.ticksPerBar;
 const GRID_WIDTH = 768;
 const LANE_HEIGHT = 48;
+const GRAB_AREA_PX = 24;
+const DOT_PX = 9;
+const PLOT_TOP_ON_SCREEN = 500;
 const xOf = (tick: number) => GUTTER + (tick * GRID_WIDTH) / project.lengthTicks;
 const FILTER = { id: SAWS_FILTER, name: "Filter", maker: "SAW", kind: "Filter", drawn: true } as const;
 const ON_SYNTH = { strip: "track", track: SYNTH } as const;
@@ -166,6 +170,93 @@ describe("an effect knob's lane", () => {
     expect((edits[0] as { edit: { value: number } }).edit.value).toBeCloseTo(positionOf(CUTOFF_KNOB, 1000), 4);
   });
 
+  const DEPTH_LANE = "Filter (SAW) \u203a Wobble Depth";
+  const SHAPE_LANE = "Filter (SAW) \u203a Wobble Shape";
+  const textsOf = (name: string, selector: string) => [...lane(name).querySelectorAll(selector)].map((each) => each.textContent);
+  const pointsOf = (name: string) => within(lane(name)).getAllByRole("button").filter((each) => each.classList.contains("automation-lane-point"));
+
+  it("writes each lane's name with the knob first and whole and the effect after it, the whole of it on hover", async () => {
+    await renderLanes();
+    const wobbles = [RATE_LANE, DEPTH_LANE, SHAPE_LANE];
+    for (const name of wobbles) await show(name);
+
+    expect(wobbles.map((name) => textsOf(name, ".automation-lane-label, .automation-lane-of"))).toEqual([
+      ["Wobble Rate", "Filter (SAW)"],
+      ["Wobble Depth", "Filter (SAW)"],
+      ["Wobble Shape", "Filter (SAW)"],
+    ]);
+    expect(lane(SHAPE_LANE).querySelector(".automation-lane-name")?.getAttribute("title")).toBe("Wobble Shape \u00b7 Filter (SAW)");
+  });
+
+  it("writes the knob's bottom and top values beside the lane, in its units", async () => {
+    await renderLanes();
+    await show(CUTOFF_LANE);
+    await show("Volume");
+
+    expect(textsOf(CUTOFF_LANE, ".automation-lane-mark-label")).toEqual(["20 Hz", "20 kHz"]);
+    expect(textsOf("Volume", ".automation-lane-mark-label")).toEqual(["0%", "100%"]);
+  });
+
+  it("draws a line for each of a named knob's steps, labelled where the labels have room", async () => {
+    await renderLanes();
+    await show(RATE_LANE);
+
+    expect(lane(RATE_LANE).querySelectorAll(".automation-lane-mark")).toHaveLength(WOBBLE_RATES.length);
+    expect(textsOf(RATE_LANE, ".automation-lane-mark-label")).toEqual(["Off", "1/4", "1/4T", "1/8."]);
+  });
+
+  it("shows where the knob is now in a lane with no curve, with a hint, and neither in a lane that has one", async () => {
+    await renderLanes(throughSawsFilter({ [WOBBLE_RATE]: [{ tick: 0, value: 0 }] }));
+    await show(CUTOFF_LANE);
+    await show(RATE_LANE);
+    const hintIn = (name: string) => within(lane(name)).queryByText(/Click to add a point\.$/)?.textContent ?? null;
+    const nowLines = (name: string) => lane(name).querySelectorAll(".automation-lane-now").length;
+
+    expect([hintIn(CUTOFF_LANE), nowLines(CUTOFF_LANE)]).toEqual(["Now 400 Hz. Click to add a point.", 1]);
+    expect([hintIn(RATE_LANE), nowLines(RATE_LANE)]).toEqual([null, 0]);
+  });
+
+  it("reads a point's value beside it while the pointer rests on it", async () => {
+    await renderLanes(throughSawsFilter({ [CUTOFF]: rising }));
+    await show(CUTOFF_LANE);
+    const readout = () => lane(CUTOFF_LANE).querySelector(".automation-lane-readout")?.textContent ?? null;
+    const [first] = pointsOf(CUTOFF_LANE);
+
+    const before = readout();
+    fireEvent.mouseEnter(first);
+    const resting = readout();
+    fireEvent.mouseLeave(first);
+
+    expect([before, resting, readout()]).toEqual([null, "20 Hz at 1.1.000", null]);
+  });
+
+  it("gives each point a 24 px area to grab, centred on where the point is", async () => {
+    await renderLanes(throughSawsFilter({ [CUTOFF]: rising }));
+    await show(CUTOFF_LANE);
+
+    const { width, height, left, top } = pointsOf(CUTOFF_LANE)[0].style;
+
+    expect([width, height]).toEqual([`${GRAB_AREA_PX}px`, `${GRAB_AREA_PX}px`]);
+    expect([Number.parseFloat(left), Number.parseFloat(top)]).toEqual([-GRAB_AREA_PX / 2, LANE_HEIGHT - GRAB_AREA_PX / 2]);
+  });
+
+  it("draws the point's own dot at its old 9 px in the middle of that area, and ends a cut name in an ellipsis", () => {
+    expect(declares(".automation-lane-point::after", "inset", `${(GRAB_AREA_PX - DOT_PX) / 2}px`)).toBe(true);
+    expect(declares(".automation-lane-name", "text-overflow", "ellipsis")).toBe(true);
+    expect(declares(".automation-lane-mark-label", "text-overflow", "ellipsis")).toBe(true);
+  });
+
+  it("measures a press from the top of the lane's plot, which sits under the lane's name", async () => {
+    const { bridge } = await renderLanes();
+    await show(CUTOFF_LANE);
+    const plot = lane(CUTOFF_LANE).querySelector(".automation-lane-plot") as HTMLElement;
+    plot.getBoundingClientRect = () => ({ ...new DOMRect(0, PLOT_TOP_ON_SCREEN, GRID_WIDTH, LANE_HEIGHT).toJSON(), toJSON: () => ({}) });
+
+    await drawThrough(laneArea(CUTOFF_LANE), [{ clientX: xOf(BAR) + 2, clientY: PLOT_TOP_ON_SCREEN + LANE_HEIGHT / 4 }]);
+
+    expect(curveEdits(bridge)).toEqual([edit(control(CUTOFF), { type: "add", tick: BAR, value: 0.75 })]);
+  });
+
   it("holds a stepped knob's points on its names and draws it as steps", async () => {
     const { bridge } = await renderLanes(throughSawsFilter({ [WOBBLE_RATE]: rising }));
     await show(RATE_LANE);
@@ -199,6 +290,9 @@ describe("an effect knob's lane", () => {
   });
 });
 
+const FOLLOWS = "follows its curve";
+const captionUnder = (knob: HTMLElement) => knob.closest(".drawn-knob")?.querySelector(".drawn-follows")?.textContent;
+
 describe("SAW's Reverb's window with a curve on a knob", () => {
   it("greys the Mix knob and says it follows its curve", async () => {
     const REVERB = { id: SAWS_REVERB, name: "Reverb", maker: "SAW", kind: "Reverb", drawn: true } as const;
@@ -217,8 +311,12 @@ describe("SAW's Reverb's window with a curve on a knob", () => {
     const mix = window.getByRole("slider", { name: "Synth: Reverb: Mix" });
     expect(mix.classList.contains("slider-set-elsewhere")).toBe(true);
     expect(mix.getAttribute("aria-valuetext")).toBe("75%");
-    expect(window.getByText("Mix follows its curve: edit or clear the curve to change it.")).toBeTruthy();
-    expect(window.getByRole("slider", { name: "Synth: Reverb: Size" }).classList.contains("slider-set-elsewhere")).toBe(false);
+    expect(captionUnder(mix)).toBe(FOLLOWS);
+    expect(mix.closest(".drawn-knob")?.classList.contains("is-following")).toBe(true);
+    const size = window.getByRole("slider", { name: "Synth: Reverb: Size" });
+    expect(size.classList.contains("slider-set-elsewhere")).toBe(false);
+    expect([captionUnder(size), size.closest(".drawn-knob")?.classList.contains("is-following")]).toEqual(["", false]);
+    expect(window.queryByText(/edit or clear the curve/)).toBeNull();
   });
 });
 
@@ -244,12 +342,26 @@ describe("SAW's Filter's window with a curve on a knob", () => {
     expect(cutoff.getAttribute("aria-readonly")).toBe("true");
     expect(cutoff.getAttribute("aria-valuetext")).toBe("20 Hz");
     expect(cutoff.getAttribute("title")).toBe("Cutoff follows its curve: 20 Hz here. Edit or clear the curve to change it.");
-    expect(window.getByText("Cutoff follows its curve: edit or clear the curve to change it.")).toBeTruthy();
+    expect(captionUnder(cutoff)).toBe(FOLLOWS);
 
     await playheadAt(bridge, BAR);
 
     expect(cutoff.getAttribute("aria-valuetext")).toBe("632 Hz");
     expect(window.getByRole("slider", { name: "Synth: Filter: Resonance" }).classList.contains("slider-set-elsewhere")).toBe(false);
+  });
+
+  it("draws a following knob's arc, pointer and value in the muted grey, where a free knob's arc is the accent", () => {
+    expect(token(".knob-value", "stroke")).toBe("--accent");
+    expect(token(".drawn-knob.is-following .knob-value", "stroke")).toBe("--text-muted");
+    expect(token(".drawn-knob.is-following .knob-pointer", "stroke")).toBe("--text-muted");
+    expect(token(".drawn-knob.is-following .drawn-knob-value", "color")).toBe("--text-muted");
+  });
+
+  it("holds a line under every knob and under the Mode for those words, so nothing moves when a curve arrives", async () => {
+    const { window } = await renderWindow({ [CUTOFF]: rising });
+    const captions = (window.getByRole("slider", { name: "Synth: Filter: Cutoff" }).closest(".drawn-window-body") as HTMLElement).querySelectorAll(".drawn-follows");
+
+    expect([...captions].map((caption) => caption.textContent)).toEqual(["", FOLLOWS, "", "", "", ""]);
   });
 
   it("can't be turned by hand while the curve drives it", async () => {
@@ -274,6 +386,7 @@ describe("SAW's Filter's window with a curve on a knob", () => {
     await user.click(within(mode).getByRole("button", { name: "Low-pass" }));
 
     expect(bridge.dragEffectControlCalls).toEqual([]);
-    expect(window.getByText("Mode follows its curve: edit or clear the curve to change it.")).toBeTruthy();
+    expect(mode.getAttribute("title")).toBe("Mode follows its curve: edit or clear the curve to change it.");
+    expect(mode.parentElement?.querySelector(".drawn-follows")?.textContent).toBe(FOLLOWS);
   });
 });

@@ -1,7 +1,7 @@
-import { Fragment, useState } from "react";
+import { Fragment, useState, type CSSProperties } from "react";
 
 import type { EffectControl, KnobView, Tick } from "./bridge";
-import { drawnRows, followed, followsItsCurve, followsItsCurveHere, knobOf, type FollowedControl } from "./drawnEffects";
+import { drawnRows, followed, followsCaption, followsItsCurve, followsItsCurveHere, knobColumns, knobOf, type FollowedControl } from "./drawnEffects";
 import { clickGivingKeysBack } from "./givingKeysBack";
 import { KnobFace, useKnobStepper } from "./Knob";
 import { useMovedWindow } from "./useMovedWindow";
@@ -59,10 +59,10 @@ interface DrawnControlsProps {
 }
 
 function DrawnControls({ title, controls, sends }: DrawnControlsProps) {
-  const byCurve = controls.filter((control) => control.byCurve);
+  const rows = drawnRows(controls);
   return (
-    <div className="drawn-window-body">
-      {drawnRows(controls).map(({ row, switches, knobs }) => (
+    <div className="drawn-window-body" style={{ "--knob-columns": knobColumns(rows) } as CSSProperties}>
+      {rows.map(({ row, switches, knobs }) => (
         <Fragment key={row}>
           {switches.map((control) => (
             <DrawnChoice key={control.id} title={title} control={control} sends={sends} />
@@ -76,14 +76,15 @@ function DrawnControls({ title, controls, sends }: DrawnControlsProps) {
           )}
         </Fragment>
       ))}
-      {byCurve.length > 0 && (
-        <div className="drawn-window-notes small">
-          {byCurve.map((control) => (
-            <p key={control.id}>{followsItsCurve(control.name)}</p>
-          ))}
-        </div>
-      )}
     </div>
+  );
+}
+
+function FollowsCaption({ control }: { control: FollowedControl }) {
+  return (
+    <span className="drawn-follows" aria-hidden="true">
+      {followsCaption(control)}
+    </span>
   );
 }
 
@@ -102,17 +103,20 @@ function DrawnChoice({ title, control, sends }: DrawnControlProps) {
     void sends.onMove(control.id, index).finally(() => setPending(null));
   };
   return (
-    <div
-      role="group"
-      aria-label={`${title}: ${control.name}`}
-      className={control.byCurve ? "segmented drawn-choice slider-set-elsewhere" : "segmented drawn-choice"}
-      title={control.byCurve ? followsItsCurve(control.name) : undefined}
-    >
-      {control.valueNames.map((name, index) => (
-        <button key={name} type="button" className="quiet toolbar-switch" aria-pressed={index === chosen} disabled={control.byCurve} onClick={() => choose(index)}>
-          {name}
-        </button>
-      ))}
+    <div className="drawn-choice-box">
+      <div
+        role="group"
+        aria-label={`${title}: ${control.name}`}
+        className={control.byCurve ? "segmented drawn-choice slider-set-elsewhere" : "segmented drawn-choice"}
+        title={control.byCurve ? followsItsCurve(control.name) : undefined}
+      >
+        {control.valueNames.map((name, index) => (
+          <button key={name} type="button" className="quiet toolbar-switch" aria-pressed={index === chosen} disabled={control.byCurve} onClick={() => choose(index)}>
+            {name}
+          </button>
+        ))}
+      </div>
+      <FollowsCaption control={control} />
     </div>
   );
 }
@@ -133,7 +137,7 @@ function DrawnKnob({ title, control, sends }: DrawnControlProps) {
     onDragEnd: sends.onDragEnd,
   });
   return (
-    <div className="drawn-knob">
+    <div className={control.byCurve ? "drawn-knob is-following" : "drawn-knob"}>
       <KnobFace arc="fromStart" stepper={stepper} />
       <span className="drawn-knob-name" aria-hidden="true">
         {control.name}
@@ -141,6 +145,7 @@ function DrawnKnob({ title, control, sends }: DrawnControlProps) {
       <span className="drawn-knob-value" aria-hidden="true">
         {stepper.shownReadout}
       </span>
+      <FollowsCaption control={control} />
     </div>
   );
 }

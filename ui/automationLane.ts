@@ -35,6 +35,8 @@ export const busOfLane = (setting: LaneSetting): BusId | null => (isSendLane(set
 export interface LaneKind {
   setting: LaneSetting;
   name: string;
+  label: string;
+  of: string;
   inWords: string;
   low: number;
   high: number;
@@ -72,17 +74,21 @@ const panTyped = (text: string): number | null => {
   return centre ? 0 : Number(signed);
 };
 
+const NOTHING_AFTER_ITS_NAME = "";
+
+export const wholeLabel = ({ label, of }: Pick<LaneKind, "label" | "of">) => (of === NOTHING_AFTER_ITS_NAME ? label : `${label} \u00b7 ${of}`);
+
 export const LANES: Readonly<Record<FixedLane, LaneKind>> = {
-  volume: { setting: "volume", name: "Volume", inWords: "volume", low: 0, high: 1, step: 0.01, fine: 0.01, rest: 1, reads: (value) => percentOf(value * 100), typed: fractionTyped, stepped: false, keptBecause: null },
-  pan: { setting: "pan", name: "Pan", inWords: "pan", low: -100, high: 100, step: 1, fine: 1, rest: 0, reads: (value) => panInWords(Math.round(value)), typed: panTyped, stepped: false, keptBecause: null },
-  masterVolume: { setting: "masterVolume", name: "Master volume", inWords: "master volume", low: 0, high: 100, step: 1, fine: 1, rest: 100, reads: percentOf, typed: percentTyped, stepped: false, keptBecause: null },
+  volume: { setting: "volume", name: "Volume", label: "Volume", of: NOTHING_AFTER_ITS_NAME, inWords: "volume", low: 0, high: 1, step: 0.01, fine: 0.01, rest: 1, reads: (value) => percentOf(value * 100), typed: fractionTyped, stepped: false, keptBecause: null },
+  pan: { setting: "pan", name: "Pan", label: "Pan", of: NOTHING_AFTER_ITS_NAME, inWords: "pan", low: -100, high: 100, step: 1, fine: 1, rest: 0, reads: (value) => panInWords(Math.round(value)), typed: panTyped, stepped: false, keptBecause: null },
+  masterVolume: { setting: "masterVolume", name: "Master volume", label: "Master volume", of: NOTHING_AFTER_ITS_NAME, inWords: "master volume", low: 0, high: 100, step: 1, fine: 1, rest: 100, reads: percentOf, typed: percentTyped, stepped: false, keptBecause: null },
 };
 
 const SEND_WORD = "Send";
 
 function sendKind(setting: SendLane, busName: string | undefined): LaneKind {
   const name = busName === undefined ? SEND_WORD : `${SEND_WORD} to ${busName}`;
-  return { setting, name, inWords: `${name.charAt(0).toLowerCase()}${name.slice(1)}`, low: 0, high: 100, step: 1, fine: 1, rest: 0, reads: percentOf, typed: percentTyped, stepped: false, keptBecause: null };
+  return { setting, name, label: name, of: NOTHING_AFTER_ITS_NAME, inWords: `${name.charAt(0).toLowerCase()}${name.slice(1)}`, low: 0, high: 100, step: 1, fine: 1, rest: 0, reads: percentOf, typed: percentTyped, stepped: false, keptBecause: null };
 }
 
 export type LaneSurroundings = Pick<ProjectView, "buses" | "effectKnobs">;
@@ -136,6 +142,8 @@ function knobKind(setting: KnobLane, found: KnobFound | null, buses: readonly Bu
   return {
     setting,
     name,
+    label: found ? knobName(found.knob) : KNOB_WORD,
+    of: found ? effectName(found.effect, buses) : NOTHING_AFTER_ITS_NAME,
     inWords: name,
     low: 0,
     high: 1,
@@ -273,6 +281,59 @@ export interface LinePoint {
 export function dotAt(point: CurvePoint, axis: TimeAxis, kind: LaneKind, height: number): LinePoint {
   return { x: tickToX(point.tick, axis), y: yOfValue(point.value, kind, height) };
 }
+
+export interface LaneMark {
+  y: number;
+  words: string | null;
+  wraps: boolean;
+}
+
+export const MARK_LABEL_GAP_PX = 12;
+export const TWO_LINE_LABEL_GAP_PX = 20;
+
+function markedValues(kind: LaneKind): number[] {
+  if (!kind.stepped) return [kind.low, kind.high];
+  const steps = Math.max(1, Math.round((kind.high - kind.low) / kind.step));
+  return Array.from({ length: steps + 1 }, (_, step) => kind.low + ((kind.high - kind.low) * step) / steps);
+}
+
+const hasRoom = (mark: LaneMark, lastLabelled: LaneMark, top: LaneMark) =>
+  lastLabelled.y - mark.y >= MARK_LABEL_GAP_PX && mark.y - top.y >= MARK_LABEL_GAP_PX;
+
+function labelledWhereThereIsRoom(marks: readonly LaneMark[]): LaneMark[] {
+  const [bottom, ...above] = marks;
+  const top = marks[marks.length - 1];
+  return above.reduce(
+    ({ shown, lastLabelled }, mark) =>
+      mark === top || hasRoom(mark, lastLabelled, top) ? { shown: [...shown, mark], lastLabelled: mark } : { shown: [...shown, { ...mark, words: null }], lastLabelled },
+    { shown: [bottom], lastLabelled: bottom },
+  ).shown;
+}
+
+function wrappingWhereThereIsRoom(marks: readonly LaneMark[]): LaneMark[] {
+  const labelled = marks.filter((mark) => mark.words !== null);
+  const nearestLabel = (mark: LaneMark) => Math.min(...labelled.filter((other) => other !== mark).map((other) => Math.abs(other.y - mark.y)));
+  return marks.map((mark) => ({ ...mark, wraps: mark.words !== null && nearestLabel(mark) >= TWO_LINE_LABEL_GAP_PX }));
+}
+
+export function laneMarks(kind: LaneKind, height: number): LaneMark[] {
+  if (kind.keptBecause !== null) return [];
+  const marks = markedValues(kind).map((value) => ({ y: yOfValue(value, kind, height), words: kind.reads(value), wraps: false }));
+  return wrappingWhereThereIsRoom(labelledWhereThereIsRoom(marks));
+}
+
+export const emptyLaneHint = (kind: LaneKind, own: number) => `Now ${kind.reads(own)}. Click to add a point.`;
+
+export const HINT_CLEAR_OF_ITS_LINE_PX = 2;
+
+export const hintTop = (lineY: number, hintHeight: number): number =>
+  lineY >= hintHeight + HINT_CLEAR_OF_ITS_LINE_PX ? lineY - hintHeight - HINT_CLEAR_OF_ITS_LINE_PX : lineY + HINT_CLEAR_OF_ITS_LINE_PX;
+
+export const readoutWords = (point: CurvePoint, kind: LaneKind, meter: Meter) => `${kind.reads(point.value)} at ${positionText(point.tick, meter)}`;
+
+export type ReadoutSide = "left" | "right";
+
+export const readoutSide = (x: number, width: number): ReadoutSide => (x > width / 2 ? "left" : "right");
 
 const BENT_RAMP_STEPS = 32;
 

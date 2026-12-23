@@ -3021,16 +3021,82 @@ button.track-plugin-name {
   outline-offset: -2px;
 }
 
-.automation-lane-name {
-  padding: 2px 4px;
-  font-size: 10px;
-  line-height: 1.2;
-  color: var(--text-muted);
+.automation-lane-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding-left: 8px;
   pointer-events: none;
 }
 
-.automation-lane-area {
+.automation-lane-name {
+  flex: 0 1 auto;
+  min-width: 0;
   overflow: hidden;
+  font-size: 11px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: auto;
+  cursor: default;
+}
+
+.automation-lane-label {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.automation-lane-of {
+  margin-left: 6px;
+  color: var(--text-muted);
+}
+
+.automation-lane-mark-label {
+  box-sizing: border-box;
+  max-height: 20px;
+  overflow: hidden;
+  padding-right: 5px;
+  color: var(--text-muted);
+  font-size: 10px;
+  line-height: 10px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  transform: translateY(-50%);
+  cursor: default;
+}
+
+.automation-lane-mark-label[data-wraps="true"] {
+  white-space: normal;
+}
+
+.automation-lane-area {
+  clip-path: inset(0 -6px);
+}
+
+.automation-lane-plot {
+  pointer-events: none;
+}
+
+.automation-lane-plot svg {
+  overflow: visible;
+}
+
+.automation-lane-mark {
+  stroke: var(--divider);
+  stroke-width: 1;
+}
+
+.automation-lane-now {
+  stroke: var(--text-muted);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+}
+
+.automation-lane-hint {
+  color: var(--text-muted);
+  font-size: 11px;
+  white-space: nowrap;
 }
 
 .automation-lane-curve {
@@ -3039,20 +3105,31 @@ button.track-plugin-name {
 }
 
 .automation-lane-point {
+  border-radius: 50%;
+  cursor: grab;
+  pointer-events: auto;
+}
+
+.automation-lane-point::after {
+  content: "";
+  position: absolute;
+  inset: 7.5px;
   box-sizing: border-box;
   border: 1.5px solid var(--accent);
   border-radius: 50%;
   background: var(--surface);
-  cursor: grab;
 }
 
-.automation-lane-point[data-selected="true"],
 .automation-lane-point:focus-visible {
-  background: var(--accent);
   outline: none;
 }
 
-.automation-lane-point-replaced {
+.automation-lane-point[data-selected="true"]::after,
+.automation-lane-point:focus-visible::after {
+  background: var(--accent);
+}
+
+.automation-lane-point-replaced::after {
   border-style: dashed;
   border-color: var(--text-muted);
   background: transparent;
@@ -3069,8 +3146,11 @@ button.track-plugin-name {
 }
 
 .automation-lane-clear {
+  flex: none;
+  margin-left: auto;
   font-size: 10px;
   padding: 1px 6px;
+  pointer-events: auto;
 }
 
 .lane-more {
@@ -3088,16 +3168,28 @@ button.track-plugin-name {
 }
 
 .automation-lane.is-kept .automation-lane-point {
-  border-color: var(--text-muted);
-  opacity: 0.6;
   cursor: default;
 }
 
+.automation-lane.is-kept .automation-lane-point::after {
+  border-color: var(--text-muted);
+  opacity: 0.6;
+}
+
+.automation-lane.is-kept .automation-lane-label {
+  color: var(--text-muted);
+}
+
 .automation-lane-kept {
-  padding: 2px 6px;
+  flex: 0 1 auto;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
   color: var(--text-muted);
   font-size: 10px;
-  line-height: 1.2;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: auto;
 }
 
 .sound-window,
@@ -3216,18 +3308,23 @@ button.sound-window-default {
 }
 
 .drawn-window-body {
+  --knob-column: 88px;
   display: grid;
   justify-items: center;
-  row-gap: 20px;
-  padding: 20px 28px 18px;
+  row-gap: 12px;
+  padding: 20px 28px 10px;
 }
 
 .drawn-window-knobs {
   display: grid;
-  grid-auto-columns: minmax(72px, max-content);
-  grid-auto-flow: column;
-  gap: 24px;
-  justify-content: center;
+  grid-template-columns: repeat(var(--knob-columns), var(--knob-column));
+  column-gap: 12px;
+}
+
+.drawn-choice-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 
 .drawn-choice {
@@ -3264,6 +3361,14 @@ button.sound-window-default {
   stroke-width: 1.1;
 }
 
+.drawn-knob.is-following .knob-value {
+  stroke: var(--text-muted);
+}
+
+.drawn-knob.is-following .knob-pointer {
+  stroke: var(--text-muted);
+}
+
 .drawn-knob-name {
   margin-top: 8px;
   font-size: 12px;
@@ -3276,14 +3381,17 @@ button.sound-window-default {
   font-variant-numeric: tabular-nums;
 }
 
-.drawn-window-notes {
-  max-width: 280px;
+.drawn-knob.is-following .drawn-knob-value {
   color: var(--text-muted);
-  text-align: center;
 }
 
-.drawn-window-notes p {
-  margin: 0;
+.drawn-follows {
+  height: 14px;
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 14px;
+  white-space: nowrap;
 }
 
 .automation-lane-box {

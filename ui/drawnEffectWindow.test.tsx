@@ -10,6 +10,7 @@ import { KNOB_TRAVEL_PX } from "./sliderSteps";
 import { createFakeBridge, sawsFilterControls, sawsReverbControls, track } from "./testing/fakeBridge";
 import { renderLoadedInMix } from "./testing/renderLoaded";
 import { project, useFixedRollSize } from "./testing/rollFixture";
+import { declares } from "./testing/themeRules";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -192,6 +193,19 @@ describe("SAW's Filter's window", () => {
     expect(rowOf("Wobble Rate")).not.toBe(rowOf("Cutoff"));
     expect(rowOf("Cutoff")?.compareDocumentPosition(rowOf("Wobble Rate") as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(window.getAllByRole("group").map((group: HTMLElement) => group.getAttribute("aria-label"))).toEqual(["Synth: Filter: Mode"]);
+  });
+
+  it("lays both rows of knobs on the same three columns, each row from the left", async () => {
+    const { window } = await renderWithSawsFilter();
+    const body = window.getByRole("slider", { name: "Synth: Filter: Cutoff" }).closest(".drawn-window-body") as HTMLElement;
+    const placeInRow = (name: string) => {
+      const knob = window.getByRole("slider", { name: `Synth: Filter: ${name}` }).closest(".drawn-knob") as HTMLElement;
+      return [...(knob.parentElement as HTMLElement).children].indexOf(knob);
+    };
+
+    expect(body.style.getPropertyValue("--knob-columns")).toBe("3");
+    expect(["Cutoff", "Resonance", "Wobble Rate", "Wobble Depth", "Wobble Shape"].map(placeInRow)).toEqual([0, 1, 0, 1, 2]);
+    expect(declares(".drawn-window-knobs", "grid-template-columns", "repeat\\(var\\(--knob-columns\\), var\\(--knob-column\\)\\)")).toBe(true);
   });
 
   it("steps the Wobble Rate and Shape through their names by keys, each press one undo step", async () => {

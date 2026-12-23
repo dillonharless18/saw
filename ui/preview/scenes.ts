@@ -427,7 +427,7 @@ const LOWPASS_KNOB_GONE_LANE = `${LOWPASS_LABEL} \u203a Knob ${A_KNOB_THE_LOWPAS
 const MISSING_PLUGINS_LANE = `${NOT_INSTALLED} \u203a Knob ${A_KNOB_OF_THE_MISSING_PLUGIN}`;
 const KEYS_FILTER_SLOT = 900;
 const KEYS_FILTER_SWEPT = [
-  effectKnobsOf({ strip: "track", track: KEYS }, 0, KEYS_FILTER_SLOT, "Filter (SAW)", sawsFilterControls(0, 20000, 30, [0, 70, 0]), {
+  effectKnobsOf({ strip: "track", track: KEYS }, 0, KEYS_FILTER_SLOT, "Filter (SAW)", sawsFilterControls(0, 20000, 0, [0, 50, 0]), {
     1: [
       { tick: 0, value: 0.25, bend: 0.4 },
       { tick: 4 * BAR, value: 1 },
@@ -635,7 +635,7 @@ const SCENES: Record<string, () => Scene> = {
   "effect-knob-lane": () =>
     sceneOf("effect-knob-lane", song(KEYS, { tracks: KEYS_THROUGH_SAWS_FILTER, effectKnobs: KEYS_FILTER_SWEPT }), {
       plugins: { ...EFFECTS_FOUND, effects: [SAWS_REVERB_FOUND, SAWS_FILTER_FOUND, ...EFFECTS_FOUND.effects] },
-      opening: { type: "knobLanes", lanes: ["Filter (SAW) \u203a Cutoff", "Filter (SAW) \u203a Wobble Rate"], strip: "Keys", effect: "Filter" },
+      opening: { type: "knobLanes", lanes: ["Filter (SAW) \u203a Cutoff", "Filter (SAW) \u203a Wobble Rate", "Filter (SAW) \u203a Wobble Depth"], strip: "Keys", effect: "Filter" },
     }),
   "plugin-knob-lanes": () =>
     sceneOf("plugin-knob-lanes", song(KEYS, { tracks: KEYS_THROUGH_PLUGINS, effectKnobs: KEYS_PLUGIN_KNOBS }), {

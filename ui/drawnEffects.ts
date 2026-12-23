@@ -102,6 +102,14 @@ export const followed = (controls: readonly EffectControl[], knobs: readonly Kno
     return driven === null ? { ...control, byCurve: false } : { ...control, value: driven, byCurve: true };
   });
 
+export const FOLLOWS_ITS_CURVE = "follows its curve";
+
+const FREE_TO_TURN = "";
+
+export const followsCaption = (control: FollowedControl) => (control.byCurve ? FOLLOWS_ITS_CURVE : FREE_TO_TURN);
+
+export const knobColumns = (rows: readonly DrawnRow[]): number => Math.max(1, ...rows.map((row) => row.knobs.length));
+
 export const followsItsCurve = (name: string) => `${name} follows its curve: edit or clear the curve to change it.`;
 
 export const followsItsCurveHere = (name: string) => (readout: string) => `${name} follows its curve: ${readout} here. Edit or clear the curve to change it.`;

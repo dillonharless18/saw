@@ -5,6 +5,9 @@ import {
   addedAs,
   automatedOf,
   kindOf,
+  laneMarks,
+  readoutSide,
+  wholeLabel,
   curveLine,
   dragDropped,
   dragPreview,
@@ -431,5 +434,24 @@ describe("a point named for its menu", () => {
     expect(typedPointOf(point, LANES.volume, meter)).toEqual({ value: "25%", position: "2.1.000" });
     expect(settingPointWords(point, LANES.volume, meter)).toBe("Set the volume point at 2.1.000: 25%");
     expect(settingPointWords({ ...point, value: 40 }, LANES.masterVolume, meter)).toBe("Set the master volume point at 2.1.000: 40%");
+  });
+});
+
+describe("what a lane says about itself", () => {
+  it("labels a track's own lanes with their name alone", () => {
+    expect(["volume", "pan", "masterVolume"].map((setting) => wholeLabel(kindOf(setting as "volume")))).toEqual(["Volume", "Pan", "Master volume"]);
+    expect(kindOf("send:5", { buses: [bus(5, "Echo")], effectKnobs: [] })).toMatchObject({ label: "Send to Echo", of: "" });
+  });
+
+  it("marks the top and the bottom value of volume and pan in their own words", () => {
+    expect(laneMarks(LANES.volume, HEIGHT).map((mark) => mark.words)).toEqual(["0%", "100%"]);
+    expect(laneMarks(LANES.pan, HEIGHT)).toEqual([
+      { y: HEIGHT, words: "L100", wraps: true },
+      { y: 0, words: "R100", wraps: true },
+    ]);
+  });
+
+  it("puts a point's readout on the side with room: right of it in the lane's first half, left in the second", () => {
+    expect([readoutSide(0, 400), readoutSide(200, 400), readoutSide(201, 400), readoutSide(400, 400)]).toEqual(["right", "right", "left", "left"]);
   });
 });

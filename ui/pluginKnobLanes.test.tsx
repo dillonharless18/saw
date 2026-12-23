@@ -124,6 +124,8 @@ describe("a lane whose curve is kept and not played", () => {
     expect(kept.getAttribute("aria-disabled")).toBe("true");
     expect(kept.classList.contains("is-kept")).toBe(true);
     expect(within(kept).getByRole("note").textContent).toBe(`${LOWPASS_LABEL} is missing: its curves are kept`);
+    expect([...kept.querySelectorAll(".automation-lane-label, .automation-lane-of")].map((each) => each.textContent)).toEqual([`Knob ${CUTOFF}`, LOWPASS_LABEL]);
+    expect(kept.querySelectorAll(".automation-lane-mark-label")).toHaveLength(0);
     expect(within(kept).getAllByRole("img")).toHaveLength(held.length);
     expect(within(kept).queryByRole("button")).toBeNull();
     expect(curveEdits(bridge)).toEqual([]);

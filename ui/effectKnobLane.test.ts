@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { MOST_KNOB_SWITCHES, automatedOf, kindOf, knobLane, laneLine, laneOf, laneRow, lanesFor, pointSet, valueAtY } from "./automationLane";
+import { MOST_KNOB_SWITCHES, automatedOf, emptyLaneHint, hintTop, kindOf, knobLane, laneLine, laneMarks, laneOf, laneRow, lanesFor, pointSet, readoutWords, valueAtY, wholeLabel } from "./automationLane";
 import type { EffectControl, EffectKnobsView } from "./bridge";
 import { positionOf } from "./knobScale";
 import { bus, effectKnobsOf, emptyProject, knobNotOffered, sawsFilterControls, sawsReverbControls, track } from "./testing/fakeBridge";
@@ -12,6 +12,10 @@ const ROOM_REVERB_SLOT = 41;
 const MASTER_FILTER_SLOT = 42;
 const CUTOFF = 1;
 const WOBBLE_RATE = 3;
+const WOBBLE_DEPTH = 4;
+const WOBBLE_SHAPE = 5;
+const MODE = 0;
+const PLOT = 48;
 const BAR = 3_840;
 const meter = { ticksPerBar: BAR, ticksPerBeat: BAR / 4 };
 
@@ -52,6 +56,43 @@ describe("the lanes of an effect's knobs", () => {
     expect(kindOf(cutoffLane, project).name).toBe("Filter (SAW) \u203a Cutoff");
     expect(kindOf(knobLane(ROOM_REVERB_SLOT, 1), project).name).toBe("Room: Reverb (SAW) \u203a Mix");
     expect(kindOf(knobLane(MASTER_FILTER_SLOT, CUTOFF), project).name).toBe("Master: Filter (SAW) \u203a Cutoff");
+  });
+
+  it("are labelled with the knob's own name first and the effect after it, so lanes of one effect differ from the first word", () => {
+    const labelOf = (control: number) => kindOf(knobLane(FILTER_SLOT, control), project).label;
+
+    expect([WOBBLE_RATE, WOBBLE_DEPTH, WOBBLE_SHAPE].map(labelOf)).toEqual(["Wobble Rate", "Wobble Depth", "Wobble Shape"]);
+    expect(kindOf(cutoffLane, project)).toMatchObject({ label: "Cutoff", of: "Filter (SAW)" });
+    expect(kindOf(knobLane(ROOM_REVERB_SLOT, 1), project)).toMatchObject({ label: "Mix", of: "Room: Reverb (SAW)" });
+    expect(wholeLabel(kindOf(knobLane(MASTER_FILTER_SLOT, CUTOFF), project))).toBe("Cutoff \u00b7 Master: Filter (SAW)");
+  });
+
+  it("mark the knob's top and bottom values in its own units", () => {
+    expect(laneMarks(kindOf(cutoffLane, project), PLOT)).toEqual([
+      { y: PLOT, words: "20 Hz", wraps: true },
+      { y: 0, words: "20 kHz", wraps: true },
+    ]);
+    expect(laneMarks(kindOf(knobLane(ROOM_REVERB_SLOT, 1), project), PLOT)).toEqual([
+      { y: PLOT, words: "0%", wraps: true },
+      { y: 0, words: "100%", wraps: true },
+    ]);
+  });
+
+  it("say where the knob is now in an empty lane, and how to start a curve", () => {
+    const mix = knobLane(ROOM_REVERB_SLOT, 1);
+
+    expect(emptyLaneHint(kindOf(mix, project), laneOf(project, KEYS, mix).own)).toBe("Now 40%. Click to add a point.");
+  });
+
+  it("put that hint just above the line it is about, or just under a line too near the top for it", () => {
+    const HINT = 14;
+
+    expect([hintTop(PLOT, HINT), hintTop(PLOT / 2, HINT), hintTop(HINT + 2, HINT)]).toEqual([PLOT - HINT - 2, PLOT / 2 - HINT - 2, 0]);
+    expect([hintTop(0, HINT), hintTop(HINT, HINT)]).toEqual([2, HINT + 2]);
+  });
+
+  it("read a point as its value first, then where it is", () => {
+    expect(readoutWords({ tick: BAR, value: 0.5 }, kindOf(cutoffLane, project), meter)).toBe("632 Hz at 2.1.000");
   });
 
   it("hold the knob's position and read it in the knob's units, the cutoff on a logarithmic scale", () => {
@@ -111,6 +152,29 @@ describe("a stepped knob's lane", () => {
     expect(line[line.length - 1]).toEqual({ x: 400, y: 0 });
   });
 
+  it("has a line for each name, labelled where the labels have room, the bottom and the top always", () => {
+    const marks = laneMarks(kind, PLOT);
+
+    expect(marks).toHaveLength(10);
+    expect(marks.map((mark) => mark.words)).toEqual(["Off", null, null, "1/4", null, null, "1/4T", null, null, "1/8."]);
+    expect([marks[0].y, marks[9].y]).toEqual([PLOT, 0]);
+    expect(marks.some((mark) => mark.wraps)).toBe(false);
+  });
+
+  it("lets a label take two lines only when the next label is far enough away", () => {
+    expect(laneMarks(kindOf(knobLane(FILTER_SLOT, MODE), project), PLOT)).toEqual([
+      { y: PLOT, words: "Low-pass", wraps: true },
+      { y: PLOT / 2, words: "Band-pass", wraps: true },
+      { y: 0, words: "High-pass", wraps: true },
+    ]);
+    expect(laneMarks(kindOf(knobLane(FILTER_SLOT, WOBBLE_SHAPE), project), PLOT).map((mark) => [mark.words, mark.wraps])).toEqual([
+      ["Sine", false],
+      ["Triangle", false],
+      ["Saw down", false],
+      ["Square", false],
+    ]);
+  });
+
   it("keeps a knob that isn't stepped drawn as ramps", () => {
     expect(kindOf(cutoffLane, project).stepped).toBe(false);
     expect(laneLine(cutoff.curve, axis, kindOf(cutoffLane, project), HEIGHT)).toHaveLength(4);
@@ -160,6 +224,8 @@ describe("a plugin's knobs in the lanes", () => {
     const kind = kindOf(knobLane(LOWPASS_SLOT, 0), open);
 
     expect(kind.name).toBe("AULowpass (Apple) \u203a Knob 0");
+    expect(kind).toMatchObject({ label: "Knob 0", of: "AULowpass (Apple)" });
+    expect(laneMarks(kind, PLOT)).toEqual([]);
     expect(kind.keptBecause).toBe("AULowpass (Apple) is missing: its curves are kept");
     expect(laneOf(open, KEYS, knobLane(LOWPASS_SLOT, 0)).curve).toEqual(held);
   });

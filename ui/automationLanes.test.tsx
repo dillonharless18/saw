@@ -595,7 +595,7 @@ describe("dragging a lane's point", () => {
     await dropAt(to);
 
     expect(before).toBeNull();
-    expect(during).toBe("Volume point at 2.3.000: 75%");
+    expect(during).toBe("75% at 2.3.000");
     expect(readout()).toBeNull();
   });
 
@@ -1174,7 +1174,7 @@ describe("drawing on a lane with Pencil or Line", () => {
     expect(screen.getByRole("button", { name: /^Volume point at 1\.3/ })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /^Volume point at 2\.2: 50%/ })).toBeNull();
     expect(screen.getByRole("button", { name: /^Volume point at 2\.4/ })).toBeTruthy();
-    expect(screen.getByRole("status", { name: "Drawn point" }).textContent).toMatch(/^Volume point at /);
+    expect(screen.getByRole("status", { name: "Drawn point" }).textContent).toMatch(/^\d+% at \d/);
 
     await act(async () => {
       fireEvent.mouseUp(window, { button: 0, ...wave[wave.length - 1] });
@@ -1260,7 +1260,7 @@ describe("drawing on a lane with Pencil or Line", () => {
 
     await drawThrough(laneArea("Volume"), [{ clientX: xOf(1.5 * BAR) + 2, clientY: 0 }, { clientX: xOf(BAR) + 2, clientY: LANE_HEIGHT }], {}, false);
 
-    expect(screen.getByRole("status", { name: "Drawn point" }).textContent).toBe("Volume point at 2.1.000: 0%");
+    expect(screen.getByRole("status", { name: "Drawn point" }).textContent).toBe("0% at 2.1.000");
     await act(async () => {
       fireEvent.mouseUp(window, { button: 0, clientX: xOf(BAR) + 2, clientY: LANE_HEIGHT });
     });
@@ -1435,7 +1435,7 @@ describe("drawing a repeating shape on a lane", () => {
 
     const tenPercent = within(lane("Volume")).getAllByRole("button", { name: /^Volume point at .*: 10%$/ });
     expect(tenPercent.map((dot) => Number(dot.dataset.tick))).toEqual([BAR - GRID_STEP, BAR + 3 * GRID_STEP]);
-    expect(screen.getByRole("status", { name: "Drawn point" }).textContent).toMatch(/: 75%$/);
+    expect(screen.getByRole("status", { name: "Drawn point" }).textContent).toMatch(/^75% at /);
 
     await act(async () => {
       fireEvent.mouseUp(window, { button: 0, ...twoStepsOnAndUp });

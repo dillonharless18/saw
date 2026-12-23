@@ -1,4 +1,4 @@
-import type { ClipCrossfade, ClipId, ClipView, FadesEdit, Tick } from "../bridge";
+import type { ClipCrossfade, ClipId, ClipView, CrossfadeClips, FadesEdit, Tick } from "../bridge";
 import { clamp } from "./extent";
 import { fadeDrop, fadesTyped, framesLasting, framesTyped, secondsShown, ticksDragged, ticksLasting, type FadedClip } from "./clipFades";
 import type { TimeAxis } from "./geometry";
@@ -84,15 +84,11 @@ function roomLeftFor(clip: FadesDialogClip, crossfadeText: string): FadedClip {
   return { ...clip, fades: { ...clip.fades, roomFrames: clip.fades.roomFrames + freed } };
 }
 
-type CrossfadeDropped = NonNullable<ReturnType<typeof crossfadeDrop>>;
-
-type CrossfadeEditAsked = { type: "edit"; edit: CrossfadeDropped | null } | { type: "refused"; why: string };
-
-const NO_CROSSFADE_EDIT: CrossfadeEditAsked = { type: "edit", edit: null };
+type CrossfadeEditAsked = { type: "edit"; edit: CrossfadeClips | null } | { type: "refused"; why: string };
 
 function crossfadeEditAsked(clip: FadesDialogClip, text: string, fadeOutFrames: number): CrossfadeEditAsked {
   const join = clip.crossfade;
-  if (!join || join.refused) return NO_CROSSFADE_EDIT;
+  if (!join || join.refused) return { type: "edit", edit: null };
   const asked = crossfadeTyped(text, { crossfade: join }, fadeOutFrames);
   if (asked.type === "refused") return asked;
   return { type: "edit", edit: crossfadeDrop({ ...clip, crossfade: join }, asked) };
@@ -100,14 +96,14 @@ function crossfadeEditAsked(clip: FadesDialogClip, text: string, fadeOutFrames: 
 
 const fadesInOverACrossfade = (clip: FadesDialogClip, inFrames: number) => clip.fades.crossfadeInFrames > 0 && inFrames > 0;
 
-const fadesLeftBy = (clip: FadesDialogClip, crossfaded: CrossfadeDropped | null) => (crossfaded && crossfaded.frames > 0 ? { ...clip.fades, outFrames: 0 } : clip.fades);
+const fadesLeftBy = (clip: FadesDialogClip, crossfaded: CrossfadeClips | null) => (crossfaded && crossfaded.frames > 0 ? { ...clip.fades, outFrames: 0 } : clip.fades);
 
 export function fadesDialogEdits(clip: FadesDialogClip, fadeIn: string, fadeOut: string, crossfade: string): FadesDialogEdits {
   const fades = fadesTyped(fadeIn, fadeOut, roomLeftFor(clip, crossfade));
   if (fades.type === "refused") return fades;
   if (fadesInOverACrossfade(clip, fades.fades.inFrames)) return { type: "refused", why: FADE_IN_WHERE_IT_CROSSFADES };
-  const crossfaded = crossfadeEditAsked(clip, crossfade, fades.fades.outFrames);
-  if (crossfaded.type === "refused") return crossfaded;
-  const faded = fadeDrop({ ...clip, fades: fadesLeftBy(clip, crossfaded.edit) }, fades);
-  return { type: "edits", edits: [crossfaded.edit, faded].filter((edit) => edit !== null) };
+  const asked = crossfadeEditAsked(clip, crossfade, fades.fades.outFrames);
+  if (asked.type === "refused") return asked;
+  const faded = fadeDrop({ ...clip, fades: fadesLeftBy(clip, asked.edit) }, fades);
+  return { type: "edits", edits: [asked.edit, faded].filter((edit) => edit !== null) };
 }

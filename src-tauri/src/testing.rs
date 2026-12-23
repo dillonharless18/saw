@@ -1,9 +1,9 @@
 use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex};
 
-use saw_core::{ClipId, NoteId, NoteRef, NotesWrite, Project, Session};
+use saw_core::{ClipId, NoteId, NoteRef, NotesWrite, Project, Session, SettingsChange, TrackChange};
 use saw_engine::{AudioPool, AudioProcessor, EngineHandle, FakeKeyboard, Listening, VoiceInput, create_engine, play_keys};
-use saw_core::tool_input::SettingsAsked;
+use saw_core::tool_input::{SettingsAsked, TrackChangeAsked};
 use serde::Serialize;
 
 use crate::dictation::Dictation;
@@ -193,14 +193,14 @@ impl Playing {
         crate::plugin_controls::controls_followed(&self.state, &found).expect("the controls are followed");
     }
 
-    pub fn claude_sets(&self, session: &mut Session, change: saw_core::TrackChange<'_>) -> saw_core::SettingsChange {
+    pub fn claude_sets(&self, session: &mut Session, change: TrackChange<'_>) -> SettingsChange {
         session
             .change_track_with(change, |to_set| crate::plugin_controls::controls_set_through(&mut self.state.plugins.lock().unwrap(), to_set))
             .expect("Claude's change is taken")
     }
 
     pub fn claude_asks(&self, change: serde_json::Value) {
-        let change: saw_core::tool_input::TrackChangeAsked = serde_json::from_value(change).expect("Claude's words");
+        let change: TrackChangeAsked = serde_json::from_value(change).expect("Claude's words");
         crate::tools::track_change_asked(&self.state, change).expect("Claude's change is taken");
     }
 

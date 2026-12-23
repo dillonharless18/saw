@@ -12,9 +12,9 @@ const menuUnder = (element: Element | null): MenuAt => {
   return { x: left, y: bottom };
 };
 
-export function menuAskedFromKeys(event: KeyboardEvent, under: () => Element | null): MenuAt | null {
+export const menuAskedFromKeys = (event: KeyboardEvent, under: () => Element | null): MenuAt | null => {
   if (!asksForMenu(event)) return null;
   event.preventDefault();
   event.stopPropagation();
   return menuUnder(under());
-}
+};

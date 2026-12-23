@@ -127,7 +127,6 @@ describe("what Fades… sends", () => {
   });
 
   it("refuses fades not typed in seconds before reading the crossfade", () => {
-    const edits = fadesDialogEdits(withJoin(join(RATE)), "not seconds", "0", "also not seconds");
-    expect(edits.type === "refused" && edits.why).toBe("Type each fade in seconds, 0 or more.");
+    expect(fadesDialogEdits(withJoin(join(RATE)), "not seconds", "0", "also not seconds")).toEqual({ type: "refused", why: "Type each fade in seconds, 0 or more." });
   });
 });

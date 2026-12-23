@@ -6,6 +6,8 @@ use crate::route::SentAs;
 use crate::stereo::Stereo;
 
 pub(crate) const MOST_SENDS: usize = 256;
+const TRACK_SENDERS: usize = crate::LEVEL_SLOTS;
+const SENDERS: usize = TRACK_SENDERS + BUS_SLOTS;
 const NOTHING: f32 = 0.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,6 +57,45 @@ pub(crate) enum FromSlot {
     Bus(usize),
 }
 
+impl FromSlot {
+    fn sender(self) -> Option<usize> {
+        match self {
+            FromSlot::Track(slot) => Some(slot).filter(|slot| *slot < TRACK_SENDERS),
+            FromSlot::Bus(slot) => Some(TRACK_SENDERS + slot).filter(|sender| *sender < SENDERS),
+        }
+    }
+}
+
+struct BySender {
+    held: [u16; MOST_SENDS],
+    first: [u16; SENDERS + 1],
+}
+
+impl BySender {
+    const NONE: BySender = BySender { held: [0; MOST_SENDS], first: [0; SENDERS + 1] };
+
+    fn of(sends: &[HeldSend]) -> BySender {
+        let sender_of = |held: &HeldSend| held.placed.and_then(|(from, _)| from.sender());
+        let mut by = BySender::NONE;
+        for sender in sends.iter().filter_map(sender_of) {
+            by.first[sender + 1] += 1;
+        }
+        for sender in 0..SENDERS {
+            by.first[sender + 1] += by.first[sender];
+        }
+        let mut next = by.first;
+        for (place, sender) in sends.iter().enumerate().filter_map(|(place, held)| Some((place, sender_of(held)?))) {
+            by.held[usize::from(next[sender])] = u16::try_from(place).unwrap_or(u16::MAX);
+            next[sender] += 1;
+        }
+        by
+    }
+
+    fn of_the(&self, sender: FromSlot) -> &[u16] {
+        sender.sender().map_or(&[], |sender| &self.held[usize::from(self.first[sender])..usize::from(self.first[sender + 1])])
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct HeldSend {
     from: Sender,
@@ -101,6 +142,7 @@ pub(crate) struct HeldSends {
     left_behind: [LeftBehind; MOST_SENDS],
     left_behind_len: usize,
     kept: [f32; MOST_FRAMES_A_RUN],
+    by_sender: BySender,
 }
 
 impl HeldSends {
@@ -113,7 +155,7 @@ impl HeldSends {
             *at = so_far;
         }
         let nothing_left = LeftBehind { slot: 0, at_load: 0, to: 0, amount: NOTHING };
-        HeldSends { held: [HeldSend::NONE; MOST_SENDS], len: 0, left_behind: [nothing_left; MOST_SENDS], left_behind_len: 0, kept }
+        HeldSends { held: [HeldSend::NONE; MOST_SENDS], len: 0, left_behind: [nothing_left; MOST_SENDS], left_behind_len: 0, kept, by_sender: BySender::NONE }
     }
 
     fn each(&self) -> &[HeldSend] {
@@ -133,6 +175,11 @@ impl HeldSends {
                 self.len += 1;
             }
         }
+        self.group_by_sender();
+    }
+
+    fn group_by_sender(&mut self) {
+        self.by_sender = BySender::of(&self.held[..self.len]);
     }
 
     pub fn following_their_curves(&mut self, sends: &[SendMix], frame: u64) {
@@ -167,6 +214,7 @@ impl HeldSends {
             };
             held.placed = from.zip(bus_slot(held.to));
         }
+        self.group_by_sender();
     }
 
     pub fn settle(&mut self) -> LetGo {
@@ -193,6 +241,9 @@ impl HeldSends {
         }
         let let_go = if still_held < self.len { LetGo::AtLeastOne } else { LetGo::Nothing };
         self.len = still_held;
+        if let_go == LetGo::AtLeastOne {
+            self.group_by_sender();
+        }
         let_go
     }
 
@@ -213,7 +264,9 @@ impl HeldSends {
     }
 
     pub fn sent_by(&self, sender: FromSlot, at: usize) -> impl Iterator<Item = (usize, f32)> + '_ {
-        self.placed_at(at).filter(move |(from, _, _)| *from == sender).map(|(_, to, amount)| (to, amount))
+        let kept = self.kept[at];
+        let its_own = self.by_sender.of_the(sender).iter().map(|place| &self.held[usize::from(*place)]);
+        its_own.filter_map(move |held| held.placed.map(|(_, to)| (to, held.amount_at(kept))))
     }
 
     pub fn sent_as(&self, sent_as: SentAs, at: usize) -> impl Iterator<Item = (usize, f32)> + '_ {
@@ -382,6 +435,27 @@ mod tests {
         assert_eq!(sends.between_buses().collect::<Vec<_>>(), vec![(1, 3), (3, 6)]);
         assert_eq!(sends.sent_by(FromSlot::Bus(3), 0).collect::<Vec<_>>(), vec![(6, HALF)]);
         assert!(sends.reach_or_leave(1) && sends.reach_or_leave(6) && !sends.reach_or_leave(2));
+    }
+
+    #[test]
+    fn each_strip_reads_its_own_sends_as_they_are_held_let_go_and_placed_again() {
+        let mut sends = HeldSends::new(SAMPLE_RATE);
+        let from_bus = |from: u32, to: u32| SendMix { from: Sender::Bus(from), to, amount: HALF, curve: FrameCurve::NONE };
+        let sending = [from_bus(1, 3), to(6, HALF), from_bus(3, 6), from_bus(1, 6), SendMix { from: Sender::Track(8), ..to(3, 1.0) }];
+        sends.aimed_at(&sending);
+        sends.settle();
+        sends.placed_by(|track| Some(track as usize - 5), |bus| Some(bus as usize));
+        let read = |sends: &HeldSends, from: FromSlot| sends.sent_by(from, 0).collect::<Vec<_>>();
+        assert_eq!(read(&sends, FromSlot::Bus(1)), vec![(3, HALF), (6, HALF)]);
+        assert_eq!((read(&sends, FromSlot::Bus(3)), read(&sends, FromSlot::Track(2)), read(&sends, FromSlot::Track(3))), (vec![(6, HALF)], vec![(6, HALF)], vec![(3, 1.0)]));
+        assert!(read(&sends, FromSlot::Bus(6)).is_empty() && read(&sends, FromSlot::Bus(BUS_SLOTS)).is_empty() && read(&sends, FromSlot::Track(TRACK_SENDERS)).is_empty());
+
+        sends.aimed_at(&[from_bus(3, 6), from_bus(1, 6)]);
+        sends.settle();
+        assert_eq!((read(&sends, FromSlot::Bus(1)), read(&sends, FromSlot::Track(2))), (vec![(6, HALF)], vec![]));
+
+        sends.placed_by(|_| None, |bus| (bus != 3).then_some(bus as usize + 10));
+        assert_eq!((read(&sends, FromSlot::Bus(11)), read(&sends, FromSlot::Bus(3)), read(&sends, FromSlot::Bus(13))), (vec![(16, HALF)], vec![], vec![]));
     }
 
     #[test]

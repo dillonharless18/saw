@@ -167,6 +167,40 @@ pub(crate) fn latency_reached_from_each(latencies: &[u64; BUS_SLOTS], feeding: i
     reached
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Feeding {
+    feeds: [u64; BUS_SLOTS],
+}
+
+impl Feeding {
+    pub fn of(pairs: impl Iterator<Item = (usize, usize)>) -> Feeding {
+        let mut feeds = [0; BUS_SLOTS];
+        for (from, to) in pairs.filter(|(from, to)| *from < BUS_SLOTS && *to < BUS_SLOTS) {
+            feeds[from] |= 1 << to;
+        }
+        Feeding { feeds }
+    }
+
+    pub fn each(&self) -> impl Iterator<Item = (usize, usize)> + Clone + '_ {
+        self.feeds.iter().enumerate().flat_map(|(from, feeds)| SlotsIn(*feeds).map(move |to| (from, to)))
+    }
+}
+
+const _: () = assert!(BUS_SLOTS <= u64::BITS as usize);
+
+#[derive(Debug, Clone, Copy)]
+struct SlotsIn(u64);
+
+impl Iterator for SlotsIn {
+    type Item = usize;
+
+    fn next(&mut self) -> Option<usize> {
+        let slot = usize::try_from(self.0.trailing_zeros()).ok().filter(|slot| *slot < BUS_SLOTS)?;
+        self.0 &= self.0 - 1;
+        Some(slot)
+    }
+}
+
 pub(crate) fn held_back_by(ahead: u64, reached_where_it_goes: u64) -> u64 {
     ahead.saturating_sub(reached_where_it_goes)
 }
@@ -186,6 +220,12 @@ mod tests {
         let mut latencies = [0; BUS_SLOTS];
         each.iter().for_each(|&(slot, latency)| latencies[slot] = latency);
         latencies
+    }
+
+    #[test]
+    fn feeding_names_each_pair_of_slots_once_from_the_lowest_and_leaves_out_slots_past_the_last() {
+        let feeding = Feeding::of([(3, 1), (0, 63), (3, 1), (0, 2), (BUS_SLOTS, 0), (1, BUS_SLOTS)].into_iter());
+        assert_eq!(feeding.each().collect::<Vec<_>>(), vec![(0, 2), (0, 63), (3, 1)]);
     }
 
     #[test]

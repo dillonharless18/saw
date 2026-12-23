@@ -178,7 +178,7 @@ use recording::{HeardPlayhead, HeldStarts, KeyDown, Recorder, Recording, recorde
 use regions::{SequenceRegion, regions_in_frames};
 use route::Route;
 use sources::Sources;
-use buses::{BUS_SLOTS, BusMix, BusSlots, held_back_by, latency_reached_from_each};
+use buses::{BUS_SLOTS, BusMix, BusSlots, Feeding, held_back_by, latency_reached_from_each};
 use kept_runs::KeptRuns;
 use sends::{HeldSends, LetGo, SendMix, Sender, FromSlot, sent_into};
 use solos::{FromPlace, Switches, TrackSwitches};
@@ -1612,12 +1612,12 @@ impl AudioProcessor {
     }
 
     fn a_bus_over_the_run(&mut self, slot: usize, target: StripLevels, run: usize) {
-        let its_chains = self.chains_of_the_bus_slot(slot);
+        let its_chain = self.chain_of_the_bus_slot(slot);
         for at in 0..run {
             let levels = self.bus_strips.glide_one_to(slot, target.gains);
             let mut signal = self.bus_inputs[at][slot];
-            for place in its_chains.iter().flatten() {
-                self.chains[*place].take(at, std::mem::replace(&mut signal, Stereo::SILENCE), levels);
+            if let Some(place) = its_chain {
+                self.chains[place].take(at, std::mem::replace(&mut signal, Stereo::SILENCE), levels);
             }
             let heard = levels.heard(signal);
             self.bus_peaks.reach(slot, heard);
@@ -1632,17 +1632,17 @@ impl AudioProcessor {
         if self.sends.sent_by(FromSlot::Bus(slot), 0).next().is_none() {
             return;
         }
-        let its_chains = self.chains_of_the_bus_slot(slot);
+        let its_chain = self.chain_of_the_bus_slot(slot);
         for at in 0..run {
-            let heard = self.heard_out_of_the_bus(slot, &its_chains, at);
+            let heard = self.heard_out_of_the_bus(slot, its_chain, at);
             sent_into(&mut self.bus_inputs[at], heard, self.sends.sent_by(FromSlot::Bus(slot), at));
         }
     }
 
     fn send_from_the_bus_held_back(&mut self, slot: usize, run: usize) {
-        let its_chains = self.chains_of_the_bus_slot(slot);
+        let its_chain = self.chain_of_the_bus_slot(slot);
         for at in 0..run {
-            self.out_of_each_bus[slot][at] = self.heard_out_of_the_bus(slot, &its_chains, at);
+            self.out_of_each_bus[slot][at] = self.heard_out_of_the_bus(slot, its_chain, at);
         }
         let (out, kept, ahead) = (&self.out_of_each_bus[slot][..run], &self.kept_out_of_each_bus[slot], self.ahead_of_each_bus[slot]);
         for at in 0..run {
@@ -1657,15 +1657,12 @@ impl AudioProcessor {
         self.kept_out_of_each_bus[slot].keep(&self.out_of_each_bus[slot][..run]);
     }
 
-    fn heard_out_of_the_bus(&self, slot: usize, its_chains: &[Option<usize>; CHAINS_HELD], at: usize) -> Stereo {
-        its_chains.iter().flatten().fold(self.from_each_bus[at][slot], |heard, place| heard + self.chains[*place].heard(at))
+    fn heard_out_of_the_bus(&self, slot: usize, its_chain: Option<usize>, at: usize) -> Stereo {
+        its_chain.map_or(self.from_each_bus[at][slot], |place| self.from_each_bus[at][slot] + self.chains[place].heard(at))
     }
 
-    fn chains_of_the_bus_slot(&self, slot: usize) -> [Option<usize>; CHAINS_HELD] {
-        let mut places = [None; CHAINS_HELD];
-        let theirs = (0..self.chains.len()).filter(|place| self.chain_bus_slots[*place] == Some(slot));
-        places.iter_mut().zip(theirs).for_each(|(held, place)| *held = Some(place));
-        places
+    fn chain_of_the_bus_slot(&self, slot: usize) -> Option<usize> {
+        self.chain_bus_slots[..self.chains.len()].iter().position(|held| *held == Some(slot))
     }
 
     fn the_bus_chains_without_a_slot_take_silence(&mut self, run: usize) {
@@ -2185,7 +2182,7 @@ impl AudioProcessor {
     }
 
     fn latency_reached_from_each_bus_slot(&self) -> [u64; BUS_SLOTS] {
-        latency_reached_from_each(&self.latency_at_each_bus_slot(), self.bus_slots_fed())
+        latency_reached_from_each(&self.latency_at_each_bus_slot(), Feeding::of(self.bus_slots_fed()).each())
     }
 
     fn latency_of_the_bus(&self, bus: u32) -> u64 {

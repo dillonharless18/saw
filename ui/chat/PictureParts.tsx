@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { closingOnEscape } from "../keyPress";
 import { pictureSource, type Picture } from "./pictures";
 
 const pictureKey = (picture: Picture, place: number) => `${place}:${picture.data.length}:${picture.data.slice(-16)}`;
@@ -28,11 +29,7 @@ function EnlargedPicture({ picture, onClose }: { picture: Picture; onClose(): vo
       aria-label="Picture"
       className="chat-picture-large"
       onClick={onClose}
-      onKeyDown={(event) => {
-        if (event.key !== "Escape") return;
-        event.stopPropagation();
-        onClose();
-      }}
+      onKeyDown={closingOnEscape(onClose)}
     >
       <img src={pictureSource(picture)} alt="Picture" />
       <button

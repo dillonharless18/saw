@@ -6,6 +6,12 @@ const KEY_CODE_WHILE_COMPOSING = 229;
 export const isComposing = (event: React.KeyboardEvent) =>
   event.nativeEvent.isComposing || event.keyCode === KEY_CODE_WHILE_COMPOSING;
 
+export const closingOnEscape = (close: () => void) => (event: React.KeyboardEvent) => {
+  if (event.key !== "Escape") return;
+  event.stopPropagation();
+  close();
+};
+
 const NON_TEXT_INPUTS = ["button", "checkbox", "radio", "range", "submit", "reset"];
 
 function isTextEntry(target: EventTarget | null): boolean {

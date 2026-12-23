@@ -56,7 +56,7 @@ const answers: {
   {
     answer: "Save, with the music and the conversation written",
     events: (asking) => save(musicSaved, conversation(asking, false, "written")),
-    actions: (leavingFor) => [{ kind: "saveMusic" }, { kind: "goAhead", for: leavingFor, droppedUnsaved: false }],
+    actions: (leavingFor) => [{ kind: "saveMusic" }, { kind: "goAhead", for: leavingFor, unsavedLetGo: false }],
     up: false,
     error: null,
     notForQuit: true,
@@ -106,7 +106,7 @@ const answers: {
   {
     answer: "Don't Save",
     events: () => [{ kind: "dontSave" }],
-    actions: (leavingFor) => [{ kind: "goAhead", for: leavingFor, droppedUnsaved: true }],
+    actions: (leavingFor) => [{ kind: "goAhead", for: leavingFor, unsavedLetGo: true }],
     up: false,
     error: null,
   },
@@ -175,7 +175,7 @@ describe("asking to leave", () => {
   it("goes ahead at once with New or Open when nothing is unsaved", () => {
     for (const leavingFor of ["new", "open"] as const) {
       const { state, actions } = run(NOT_LEAVING, [ask(leavingFor, false)]);
-      expect(actions).toEqual([{ kind: "goAhead", for: leavingFor, droppedUnsaved: false }]);
+      expect(actions).toEqual([{ kind: "goAhead", for: leavingFor, unsavedLetGo: false }]);
       expect(state).toBe(NOT_LEAVING);
     }
   });

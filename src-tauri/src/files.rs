@@ -13,7 +13,7 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::backups::{self, RevertAsked};
 use crate::helper_starts::PluginsStarted;
-use crate::let_go::{LetGo, let_go_by_the_page};
+use crate::let_go::LetGo;
 use crate::menus;
 use crate::quit::has_unsaved_work_in;
 use crate::safety_copy::{self, KeptFor, Opening};
@@ -228,13 +228,15 @@ pub(crate) fn open_saved_project(
     let_go: tauri::State<'_, LetGo>,
     unsaved_let_go: bool,
 ) -> Result<Option<OpenedProject>, String> {
-    let let_go_before_the_panel = let_go_by_the_page(&state, unsaved_let_go);
-    let Some(folder) = folder_chosen_to_open(&app, &window) else {
+    let chosen_then_opened = let_go.through_an_open(
+        &state,
+        unsaved_let_go,
+        || folder_chosen_to_open(&app, &window),
+        |folder| opened_telling(&app, &state, folder, |name, e| could_not_open_words(name, &e), safety_copy::asked_with_an_alert(&app)),
+    );
+    let Some((folder, opened)) = chosen_then_opened else {
         return Ok(None);
     };
-    let opened = let_go.while_opening(let_go_before_the_panel, || {
-        opened_telling(&app, &state, &folder, |name, e| could_not_open_words(name, &e), safety_copy::asked_with_an_alert(&app))
-    });
     backups::show_in_the_menu(&app);
     let opened = opened?;
     remember_as_last(&app, &folder);

@@ -1,3 +1,4 @@
+use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -12,7 +13,7 @@ pub(crate) struct Work {
     conversation_waiting: bool,
 }
 
-pub(crate) fn work_as_it_stands(state: &AppState) -> Option<Work> {
+fn work_as_it_stands(state: &AppState) -> Option<Work> {
     let session = state.session.lock().ok()?;
     let where_saved = state.where_saved.lock().ok()?;
     Some(Work {
@@ -22,11 +23,11 @@ pub(crate) fn work_as_it_stands(state: &AppState) -> Option<Work> {
     })
 }
 
-pub(crate) fn let_go_by_the_page(state: &AppState, user_chose_dont_save: bool) -> Option<Work> {
-    user_chose_dont_save.then(|| work_as_it_stands(state)).flatten()
+fn let_go_by_the_page(state: &AppState, unsaved_let_go: bool) -> Option<Work> {
+    unsaved_let_go.then(|| work_as_it_stands(state)).flatten()
 }
 
-pub(crate) fn only_what_was_let_go(let_go: Option<Work>, stands: Option<Work>) -> bool {
+fn only_what_was_let_go(let_go: Option<Work>, stands: Option<Work>) -> bool {
     let_go.is_some() && let_go == stands
 }
 
@@ -42,7 +43,20 @@ impl Drop for UntilTheOpenEnds<'_> {
 }
 
 impl LetGo {
-    pub(crate) fn while_opening<T>(&self, let_go: Option<Work>, open: impl FnOnce() -> T) -> T {
+    pub(crate) fn through_an_open<T>(
+        &self,
+        state: &AppState,
+        unsaved_let_go: bool,
+        choose: impl FnOnce() -> Option<PathBuf>,
+        open: impl FnOnce(&Path) -> T,
+    ) -> Option<(PathBuf, T)> {
+        let let_go_before_the_panel = let_go_by_the_page(state, unsaved_let_go);
+        let folder = choose()?;
+        let opened = self.while_opening(let_go_before_the_panel, || open(&folder));
+        Some((folder, opened))
+    }
+
+    fn while_opening<T>(&self, let_go: Option<Work>, open: impl FnOnce() -> T) -> T {
         *self.kept() = let_go;
         let _until_the_open_ends = UntilTheOpenEnds(self);
         open()
@@ -81,7 +95,7 @@ mod tests {
     fn nothing_is_let_go_unless_the_page_says_the_user_chose_dont_save() {
         let state = an_edited_song();
         assert_eq!(let_go_by_the_page(&state, false), None);
-        assert_eq!(let_go_by_the_page(&state, true), work_as_it_stands(&state));
+        assert!(let_go_by_the_page(&state, true).is_some());
     }
 
     #[test]

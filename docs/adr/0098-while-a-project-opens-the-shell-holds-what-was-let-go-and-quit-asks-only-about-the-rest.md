@@ -20,7 +20,7 @@ where it can be seen.
 
 - **The page says the work was let go.** Only the page sees the click on
   Don't Save, so `open_saved_project` takes `unsaved_let_go`. The leave
-  prompt's go-ahead carries `droppedUnsaved`, true only after Don't
+  prompt's go-ahead carries `unsavedLetGo`, true only after Don't
   Save.
 - **The shell holds what that was, for the length of the open.** When
   the command starts, before the folder panel, the shell reads what it
@@ -55,5 +55,7 @@ where it can be seen.
   either way (bugs 411).
 - A fader drag still held through Don't Save is not part of the change
   point, so dragging on after it would not be seen as a change.
-- The keyboard goes back, when the cover lifts, to where it was before
-  the cover came, and is never taken from a prompt still up.
+- When the cover lifts, the keyboard goes back to where it was before
+  the cover came, unless something has it then: it is never taken from
+  a prompt still up, and a prompt cancelled after the cover has gone
+  puts it nowhere, as any other prompt does.

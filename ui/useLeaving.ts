@@ -39,7 +39,7 @@ export function useLeaving({ bridge, projectWorkUnderWay, showNewDialog, openAno
       const { next, action } = leavingStep(leavingNow.current, event);
       leavingNow.current = next;
       setLeaving(next);
-      const goAheadWith: Record<LeavingFor, (droppedUnsaved: boolean) => void> = {
+      const goAheadWith: Record<LeavingFor, (unsavedLetGo: boolean) => void> = {
         new: showNewDialog,
         open: openAnother,
         revert: revertToChosen,
@@ -60,7 +60,7 @@ export function useLeaving({ bridge, projectWorkUnderWay, showNewDialog, openAno
       };
       switch (action.kind) {
         case "goAhead":
-          return goAheadWith[action.for](action.droppedUnsaved);
+          return goAheadWith[action.for](action.unsavedLetGo);
         case "callOffQuit":
           return void bridge.callOffQuit();
         case "quitIfSaved":

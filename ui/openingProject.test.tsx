@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -10,6 +8,7 @@ import { ANOTHER_SAVE_UNDER_WAY } from "./leaving";
 import { createFakeBridge, fakeLayoutOf, track } from "./testing/fakeBridge";
 import { renderLoaded } from "./testing/renderLoaded";
 import { click, onLow, project } from "./testing/rollFixture";
+import { rule } from "./testing/themeRules";
 import { createScriptedProvider, says } from "./testing/scriptedProvider";
 import { answerUnsavedPrompt, unsavedPrompt } from "./testing/unsavedPrompt";
 import { shownName, untilShownAsEdited } from "./testing/projectTitle";
@@ -306,12 +305,7 @@ describe("what Open tells the core about the project it leaves", () => {
 });
 
 describe("a quit the core asks about under the loading screen", () => {
-  const theme = readFileSync(join(__dirname, "theme.css"), "utf8");
-  const stackedAt = (selector: string) => {
-    const at = theme.indexOf(`\n${selector} {`);
-    expect(at).toBeGreaterThan(-1);
-    return Number(/z-index:\s*(\d+);/.exec(theme.slice(at, theme.indexOf("}", at)))?.[1]);
-  };
+  const stackedAt = (selector: string) => Number(/z-index:\s*(\d+);/.exec(rule(selector))?.[1]);
   const promptsQuestion = () => unsavedPrompt()?.querySelector("strong")?.textContent ?? null;
   const promptsError = () => unsavedPrompt()?.querySelector("[role=alert]")?.textContent ?? null;
 

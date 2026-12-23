@@ -1,5 +1,7 @@
 import type { AiAppsView, BusLevelView, BusView, EffectControl, EffectKnobsView, ExamplesPicked, FileMenuItem, LevelView, MasterSideView, NoteView, PluginsView, ProjectOpening, ProjectView, ProposedNote, SavedChatEntry, SendView, SetAsideView, TakeHitView, TakeView, TaughtSoundView, ToneExample, ToneReading, TrackView } from "../bridge";
 import { SAWS_FILTER, SAWS_REVERB } from "../drawnEffects";
+import type { ColourTheme } from "../themes/colourTheme";
+import { galleryTheme } from "../themes/gallery";
 import type { SettingsPane } from "../settings/settingsPanes";
 import type { TrackHeadPart } from "../trackHeads";
 import { bus, clipOverBars, effectKnobsOf, emptyProject, type FakeHit, knobNotOffered, NO_AI_APPS, type NextProposal, sawsFilterControls, track } from "../testing/fakeBridge";
@@ -37,6 +39,7 @@ export interface Scene {
   taughtSounds: TaughtSoundView[];
   phraseWillTeach: FakeHit[];
   earlier: SavedChatEntry[] | null;
+  colours: ColourTheme | null;
 }
 
 const BEAT = emptyProject.ticksPerBeat;
@@ -340,6 +343,7 @@ const sceneOf = (name: string, project: ProjectView, rest: Partial<Omit<Scene, "
   taughtSounds: [],
   phraseWillTeach: [],
   earlier: null,
+  colours: null,
   ...rest,
 });
 
@@ -560,6 +564,23 @@ const writeArpeggios: ToolCall = {
   },
 };
 
+const lensScene = (name: string, colours: ColourTheme | null): Scene =>
+  sceneOf(name, song(KEYS), {
+    scripts: [asks(writeArpeggios), says(LENS_SAID)],
+    proposal: { range: LENS_BARS, removed: keysInLensBars.map(({ clipId, noteId }) => ({ clipId, noteId })), added: ARPEGGIOS },
+    opening: { type: "ask", question: LENS_ASKED, shows: LENS_SAID },
+    colours,
+  });
+
+export const COLOURS_SHOWN = ["Midnight", "Sunset", "Forest", "Sand"] as const;
+
+const colouredScenes: Record<string, () => Scene> = Object.fromEntries(
+  COLOURS_SHOWN.map((theme) => {
+    const name = `colours-${theme.toLowerCase()}`;
+    return [name, () => lensScene(name, galleryTheme(theme)?.theme ?? null)];
+  }),
+);
+
 const SCENES: Record<string, () => Scene> = {
   empty: () => sceneOf("empty", newProject),
   tracks: () => sceneOf("tracks", song(KEYS)),
@@ -571,12 +592,7 @@ const SCENES: Record<string, () => Scene> = {
       proposal: { range: { startTick: 0, endTick: NEW_PROJECT_BARS * BAR }, removed: [], added: MELODY },
       opening: { type: "ask", question: MELODY_ASKED, shows: MELODY_SAID },
     }),
-  lens: () =>
-    sceneOf("lens", song(KEYS), {
-      scripts: [asks(writeArpeggios), says(LENS_SAID)],
-      proposal: { range: LENS_BARS, removed: keysInLensBars.map(({ clipId, noteId }) => ({ clipId, noteId })), added: ARPEGGIOS },
-      opening: { type: "ask", question: LENS_ASKED, shows: LENS_SAID },
-    }),
+  lens: () => lensScene("lens", null),
   writing: () =>
     sceneOf("writing", newProject, {
       scripts: [asks(writeMelody), stalls(STILL_WRITING_SAID)],
@@ -724,6 +740,7 @@ const SCENES: Record<string, () => Scene> = {
       scripts: [says('{"lenses": ["rnb-gospel", "hip-hop", "pop"], "why": "Swung 16ths near 92 bpm with the snare on 2 and 4 read as an R&B groove."}')],
       opening: { type: "tone", picked: { pick: 1, names: ["Late Bus Home.mp3", "Sundown (demo).m4a", "Porch Light.wav", "Ninety-Two.mp3"] }, examples: [92, 93, 184, 140].map(anExample), reading: TONE_READ },
     }),
+  ...colouredScenes,
 };
 
 const TONE_READ = aReading({

@@ -106,6 +106,10 @@ _Avoid_: Preferences, app settings dialog
 SAW's colours: **System** (follows macOS's light or dark appearance as it changes, as built), **Light** or **Dark**, picked in the Settings window's **Appearance** pane or by Claude with set_view's `theme`. It is kept for SAW as a whole in `settings.json`, not with the project, and is not an undo step. The page shows it by `data-theme` on `<html>` (ADR 55). The code calls it `Theme`.
 _Avoid_: skin, colour scheme, dark mode (for the setting itself)
 
+**Colour theme**:
+A set of colours for SAW, held as seven whole numbers: the background's hue, how much colour is in it, its depth, the accent's hue and strength, the hue of notes, and normal or bolder contrast. SAW works every colour out from them, for a dark side and a light side, so that words can be read, edges and everything drawn can be seen, and the warning red, the proposal green, a chosen note, your notes and Claude's stay apart (ADR 100); the **Theme** goes on choosing the side. The first of the sixteen in the gallery, "SAW", has no numbers: it is the stylesheet as built. A colour theme travels as one line of text, `saw-theme:1:345:60:-20:55:100:330:n`. Nothing in the app picks one yet. The code calls it `ColourTheme`, in `ui/themes/`.
+_Avoid_: palette, skin; "theme" alone, which is System, Light or Dark
+
 **Played through**:
 A track is played through an instrument when the engine sends its notes, as note-ons and note-offs, to something other than the built-in sounds, which writes the track's sound into its channel strip in blocks. A plugin does it, from its plugin helper; so does the engine's test instrument, a sine per note. The code's shape for it is `Instrument` in `saw-engine`. This is not the same thing as an instrument track, which is any track that plays notes rather than audio.
 _Avoid_: Calling the thing a track plays through "an instrument" where "instrument track" could be meant.

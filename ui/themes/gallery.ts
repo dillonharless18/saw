@@ -1,0 +1,36 @@
+import { readThemeLine, type ColourTheme } from "./colourTheme";
+
+export interface GalleryTheme {
+  name: string;
+  says: string;
+  theme: ColourTheme | null;
+}
+
+export const SAWS_OWN_LOOK = "SAW";
+
+function fromLine(name: string, says: string, line: string): GalleryTheme {
+  const read = readThemeLine(line);
+  if (!read.ok) throw new Error(`The gallery theme ${name} has a bad line: ${read.why}`);
+  return { name, says, theme: read.theme };
+}
+
+export const GALLERY: readonly GalleryTheme[] = [
+  { name: SAWS_OWN_LOOK, says: "As SAW looks today, unchanged", theme: null },
+  fromLine("Graphite", "Plain grey, blue accent", "saw-theme:1:260:2:10:255:100:200:n"),
+  fromLine("Midnight", "Deep blue-black, violet", "saw-theme:1:265:55:-80:295:100:205:n"),
+  fromLine("Synthwave", "Purple night, hot pink, cyan notes", "saw-theme:1:305:75:-35:350:100:195:n"),
+  fromLine("Sunset", "Plum dusk, orange, pink notes", "saw-theme:1:345:60:-20:55:100:330:n"),
+  fromLine("Tape", "Warm brown, amber, teal notes", "saw-theme:1:65:40:0:70:100:190:n"),
+  fromLine("Forest", "Dark green, lime", "saw-theme:1:155:55:-25:125:100:215:n"),
+  fromLine("Ocean", "Deep teal-blue, aqua, violet notes", "saw-theme:1:232:70:-10:195:100:290:n"),
+  fromLine("Ember", "Charcoal red-brown, orange", "saw-theme:1:30:45:-50:45:100:205:n"),
+  fromLine("Lavender", "Soft violet", "saw-theme:1:295:50:50:310:100:215:n"),
+  fromLine("Mint", "Cool green-grey, aqua", "saw-theme:1:175:40:30:182:100:265:n"),
+  fromLine("Rose", "Dusty rose, pink", "saw-theme:1:5:40:10:350:100:200:n"),
+  fromLine("Sand", "Warm sand, terracotta", "saw-theme:1:80:50:50:45:100:225:n"),
+  fromLine("Arctic", "Slate blue, ice blue", "saw-theme:1:245:40:60:220:100:175:n"),
+  fromLine("Ink", "Black and white, no colour but the meters", "saw-theme:1:270:0:-70:270:0:230:n"),
+  fromLine("Bold", "High contrast, for bright rooms and tired eyes", "saw-theme:1:270:5:-100:90:100:205:b"),
+];
+
+export const galleryTheme = (name: string): GalleryTheme | null => GALLERY.find((each) => each.name === name) ?? null;

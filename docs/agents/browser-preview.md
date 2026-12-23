@@ -65,6 +65,7 @@ The scenes live in `ui/preview/scenes.ts`; add one there when a screen needs it.
 | `drum-rows-in-use` | The same with Show Only Sounds in Use on: only the kick, snare, closed hat and crash rows. Delete a row's last hit and the row stays until the switch is flipped again. |
 | `drum-rows-many` | The same song on a kit of twenty-three pads, the switch off: the rows scroll, opening at the foot where the kick is. |
 | `tone-card` | The song after File ▸ Set the Tone… with four examples picked: The tone card, the examples named, tempo ticked with its half and double offered, the key a tie between A minor and C major (unticked), swing ticked, the lens picker, drum habits, loudness and brightness. |
+| `colours-midnight`, `colours-sunset`, `colours-forest`, `colours-sand` | The `lens` scene in a generated colour theme from the gallery (`ui/themes/gallery.ts`): its panels, words, lit switches, notes, Claude's proposed notes on their green band and the chat's card, all worked out from the theme's seven numbers. Set the browser's colour scheme to see its dark side or its light side. |
 
 Asking Claude anything after a scene's script gets one fixed reply saying the replies are scripted. No API key and no network are used.
 

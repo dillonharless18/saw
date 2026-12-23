@@ -1,0 +1,56 @@
+import type { ShownTheme } from "../settings/theme";
+
+export type Side = ShownTheme;
+export const SIDES: readonly Side[] = ["dark", "light"];
+
+export const TRACK_TOKENS = ["--track-blue", "--track-orange", "--track-green", "--track-yellow", "--track-purple", "--track-teal", "--track-red", "--track-pink"] as const;
+export const SOUND_TOKENS = ["--sound-0", "--sound-1", "--sound-2", "--sound-3", "--sound-4", "--sound-5", "--sound-6", "--sound-7", "--sound-8", "--sound-9"] as const;
+
+export const SOLID_TOKENS = [
+  "--bg",
+  "--surface",
+  "--surface-raised",
+  "--border",
+  "--divider",
+  "--text",
+  "--text-muted",
+  "--switch-off-border",
+  "--accent",
+  "--accent-text",
+  "--bus",
+  "--grid-line",
+  "--grid-bar-line",
+  "--key-white",
+  "--key-black",
+  "--keyboard-white",
+  "--keyboard-black",
+  "--note",
+  "--note-selected",
+  "--note-proposed",
+  "--note-lyric",
+  "--check-mark",
+  "--card-accepted",
+  "--card-set-aside",
+  "--card-discarded",
+  "--playhead",
+  "--recording",
+  "--meter",
+  "--meter-clipped",
+  "--scale-marker",
+  ...SOUND_TOKENS,
+  ...TRACK_TOKENS,
+  "--kit-skin",
+  "--kit-shell",
+] as const;
+
+export const SEE_THROUGH_TOKENS = ["--note-ghost", "--cycle-region", "--cycle-region-off", "--cycle-bar-off", "--scale-root-line"] as const;
+
+export type SolidToken = (typeof SOLID_TOKENS)[number];
+export type SeeThroughToken = (typeof SEE_THROUGH_TOKENS)[number];
+export type ColourToken = SolidToken | SeeThroughToken;
+
+export const THEME_TOKENS: readonly ColourToken[] = [...SOLID_TOKENS, ...SEE_THROUGH_TOKENS];
+
+export type ThemeTokens = Record<ColourToken, string>;
+
+export const SAME_IN_EVERY_THEME = ["--note-behind", "--clip-gap", "--outside-proposal", "--kit-brass", "--kit-brass-edge", "--kit-brass-groove", "--kit-ink", "--kit-brass-ink"] as const;

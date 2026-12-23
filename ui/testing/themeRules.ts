@@ -12,6 +12,14 @@ const blockOpening = (opening: string) => {
 
 export const tokenBlocks = { dark: blockOpening(":root {"), light: blockOpening(':root[data-theme="light"] {') } as const;
 
+export const tokensOf = (block: string): Record<string, string> => Object.fromEntries([...block.matchAll(/\s(--[\w-]+):\s*([^;]+);/g)].map(([, name, value]) => [name, value]));
+
+const darkTokens = tokensOf(tokenBlocks.dark);
+
+export const stylesheetTokens = { dark: darkTokens, light: { ...darkTokens, ...tokensOf(tokenBlocks.light) } } as const;
+
+export const tokensWritingWords = (): string[] => [...new Set([...theme.matchAll(/\n\s*color:\s*var\((--[\w-]+)\);/g)].map(([, name]) => name))];
+
 export const rule = (selector: string) => {
   const at = theme.indexOf(`\n${selector} {`);
   expect(at).toBeGreaterThan(-1);

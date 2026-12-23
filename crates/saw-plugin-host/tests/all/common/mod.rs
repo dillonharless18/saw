@@ -2,11 +2,14 @@ pub mod counting;
 #[cfg(target_os = "macos")]
 pub mod mallocs;
 
+use std::time::Duration;
+
 use saw_plugin_host::{Format, Frame, Host, NoteAt, NoteEvent, Reply, Request, Setup, fake};
 
 pub const SAMPLE_RATE: u32 = 48_000;
 pub const BLOCK: usize = 512;
 pub const MOST_FRAMES_A_BLOCK: usize = 2 * BLOCK;
+pub const LONG_ENOUGH_TO_BE_TOLD: Duration = Duration::from_secs(2);
 pub const A4: u8 = 69;
 pub const LOUD: u8 = 127;
 pub const FAKE_TONE: &str = "fake:tone";

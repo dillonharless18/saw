@@ -1,17 +1,16 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Sender, channel};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use saw_plugin_host::audio_unit::{self, AudioUnitPlugin};
 use saw_plugin_host::{Edit, Edited, Frame, Host, Plugin, Reply, Request, Setup};
 
-use crate::common::{MOST_FRAMES_A_BLOCK, SAMPLE_RATE, loaded_with};
+use crate::common::{LONG_ENOUGH_TO_BE_TOLD, MOST_FRAMES_A_BLOCK, SAMPLE_RATE, loaded_with};
 
 const DELAY_CODES: &str = "aufx:dely:appl";
 const DELAY_TIME: u32 = 0;
 const A_LONGER_DELAY: f32 = 0.5;
-const LONG_ENOUGH_TO_BE_TOLD: Duration = Duration::from_secs(2);
 const STATES_READ_WHILE_RENDERING: usize = 200;
 const STATES_TAKEN_WHILE_RENDERING: usize = 200;
 

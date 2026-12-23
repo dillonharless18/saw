@@ -4,14 +4,13 @@ use std::time::{Duration, Instant};
 use saw_plugin_host::audio_unit::{self, AudioUnitPlugin};
 use saw_plugin_host::{Edit, Plugin, Probed, Preset, Refused, Setup, no_sounds_of_its_own};
 
-use crate::common::{MOST_FRAMES_A_BLOCK, SAMPLE_RATE};
+use crate::common::{LONG_ENOUGH_TO_BE_TOLD, MOST_FRAMES_A_BLOCK, SAMPLE_RATE};
 
 const DYNAMICS_CODES: &str = "aufx:dcmp:appl";
 const DLS_CODES: &str = "aumu:dls :appl";
 const HARD: i32 = 1;
 const UNLISTED: i32 = 99;
 const AS_A_USER_PRESET: i32 = -1;
-const LONG_ENOUGH_TO_BE_TOLD: Duration = Duration::from_secs(2);
 const PUMPED_EVERY: Duration = Duration::from_millis(10);
 
 fn loaded(codes: &str) -> AudioUnitPlugin {

@@ -18,7 +18,7 @@ export interface UnsavedChangesDialogProps {
 
 export function UnsavedChangesDialog({ name, error, saving, onSave, onDiscard, onCancel }: UnsavedChangesDialogProps) {
   return (
-    <div className="dialog-backdrop">
+    <div className="dialog-backdrop over-the-loading-screen">
       <form
         role="alertdialog"
         aria-modal="true"

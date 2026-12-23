@@ -8,6 +8,7 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 use crate::AppState;
 use crate::leaving::{GIVE_UP_ON_THE_TAKE_AFTER, Wait, waiting_up_to};
+use crate::let_go::LetGo;
 use crate::recorder::{HandedOver, emit_handed_over, take_kept};
 use crate::where_saved::WhereSaved;
 
@@ -40,6 +41,10 @@ pub(crate) fn has_unsaved_work_in(session: &Mutex<Session>, where_saved: &Mutex<
     has_unsaved_changes_in(session) || conversation_waiting_in(where_saved)
 }
 
+pub(crate) fn unsaved_work_never_let_go(state: &AppState, let_go: &LetGo) -> bool {
+    has_unsaved_work_in(&state.session, &state.where_saved) && !let_go.is_all_that_stands_in(state)
+}
+
 fn has_unsaved_changes_in(session: &Mutex<Session>) -> bool {
     session.lock().is_ok_and(|session| session.has_unsaved_changes())
 }
@@ -54,7 +59,7 @@ fn unsaved_work_now(app: &AppHandle) -> bool {
 }
 
 fn asked_before_quitting(app: &AppHandle) -> bool {
-    unsaved_work_now(app) && asked_the_page(app)
+    unsaved_work_now(app) && unsaved_work_never_let_go(&app.state::<AppState>(), &app.state::<LetGo>()) && asked_the_page(app)
 }
 
 fn asked_the_page(app: &AppHandle) -> bool {

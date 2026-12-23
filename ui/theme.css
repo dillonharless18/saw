@@ -831,6 +831,10 @@ select:disabled {
   z-index: 10;
 }
 
+.dialog-backdrop.over-the-loading-screen {
+  z-index: 101;
+}
+
 .dialog {
   display: flex;
   flex-direction: column;

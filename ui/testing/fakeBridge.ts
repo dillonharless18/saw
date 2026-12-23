@@ -2089,8 +2089,10 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     noticeOnOpen: null as string | null,
     holdOpen: false,
     finishOpen: () => {},
-    async openProject(): Promise<OpenedProject | null> {
+    opensLettingUnsavedGo: [] as boolean[],
+    async openProject(unsavedLetGo: boolean): Promise<OpenedProject | null> {
       fake.openCalls += 1;
+      fake.opensLettingUnsavedGo.push(unsavedLetGo);
       if (fake.pickedInOpenPanel === null) return null;
       if (fake.holdOpen) await new Promise<void>((finished) => (fake.finishOpen = finished));
       if (fake.refuseOpen !== null) throw fake.refuseOpen;

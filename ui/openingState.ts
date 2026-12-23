@@ -55,4 +55,6 @@ export function openingScreen(state: OpeningState): WindowShows {
 
 export const coversTheProject = (screen: WindowShows) => screen.kind !== "project";
 
+export const leavePromptNames = (screen: WindowShows, name: string) => (screen.kind === "loading" ? screen.name : name);
+
 export const titleShown = (screen: WindowShows, name: string, unsaved: boolean) => (screen.kind === "loading" ? screen.name : windowTitle(name, unsaved));

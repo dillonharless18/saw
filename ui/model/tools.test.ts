@@ -2787,10 +2787,10 @@ describe("the set_aside_proposals tool", () => {
     await setAsideTwice(bridge);
     await bridge.saveChat([], [], null);
     bridge.pickedInOpenPanel = { name: "Waltz", project: bridge.demo };
-    await bridge.openProject();
+    await bridge.openProject(false);
     expect(await setAside.run(LIST)).toBe("No proposals are set aside.");
     bridge.pickedInOpenPanel = { name: "Song", project: bridge.demo };
-    await bridge.openProject();
+    await bridge.openProject(false);
 
     expect(await setAside.run(LIST)).toBe("2: rejected; can be brought back\n1: rejected; can be brought back");
     const answer = await setAside.run(bringBack(2));

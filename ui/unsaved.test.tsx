@@ -402,9 +402,9 @@ describe("a conversation in a never-saved project", () => {
     await untilShownAsEdited();
     let chatsWhenOpening: Record<string, SavedChatEntry[]> = {};
     const openProject = bridge.openProject;
-    bridge.openProject = async () => {
+    bridge.openProject = async (unsavedLetGo) => {
       chatsWhenOpening = structuredClone(bridge.chats);
-      return openProject();
+      return openProject(unsavedLetGo);
     };
     await user.keyboard(OPEN);
     await answer(user, "Save");

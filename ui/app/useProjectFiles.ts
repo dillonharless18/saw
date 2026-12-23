@@ -111,7 +111,7 @@ export function useProjectFiles({
       }),
     [startOn, withFile, began, ended],
   );
-  const openAnother = useCallback(() => showOpened(() => bridge.openProject()), [bridge, showOpened]);
+  const openAnother = useCallback((unsavedLetGo: boolean) => showOpened(() => bridge.openProject(unsavedLetGo)), [bridge, showOpened]);
   const reopenLast = useCallback(() => showOpened(() => bridge.reopenLastProject()), [bridge, showOpened]);
 
   const { answer: saveFirstAnswer, ask: askToSaveFirst } = useQuestion();

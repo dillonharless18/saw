@@ -11,7 +11,6 @@ import { SettingsWindow } from "../settings/SettingsWindow";
 import { CustomizeToolbar } from "../toolbar/CustomizeToolbar";
 import { ToolbarMenu } from "../toolbar/ToolbarMenu";
 import type { ToolbarHidden } from "../toolbar/toolbarItems";
-import { UnsavedChangesDialog } from "../UnsavedChangesDialog";
 import type { Leaving } from "../leaving";
 import type { SettingsPane } from "../settings/settingsPanes";
 import type { MenuAt } from "../useKeptOnScreen";
@@ -26,14 +25,8 @@ export interface FileDialogs {
   readonly opening: boolean;
   readonly blocked: string | null;
   readonly replaceProject: (open: () => Promise<ProjectView>) => void;
-  readonly projectName: string;
   readonly saveFirstAnswer: Answer;
-  readonly leaving: {
-    readonly leaving: Leaving;
-    readonly cancelLeaving: () => void;
-    readonly saveThenLeave: () => void;
-    readonly leaveWithoutSaving: () => void;
-  };
+  readonly leaving: { readonly leaving: Leaving };
 }
 
 export interface ExportDialogs {
@@ -70,9 +63,8 @@ export interface AppDialogsProps {
 }
 
 export function AppDialogs({ bridge, files, exports, windows, edits, sessionSpent, toolbarHidden, setToolbarHidden }: AppDialogsProps) {
-  const { creating, setCreating, createError, opening, blocked, replaceProject, projectName, saveFirstAnswer } = files;
-  const { leaving, cancelLeaving, saveThenLeave, leaveWithoutSaving } = files.leaving;
-  const askingToLeave = leaving.asking;
+  const { creating, setCreating, createError, opening, blocked, replaceProject, saveFirstAnswer } = files;
+  const askingToLeave = files.leaving.leaving.asking;
   const { includeSilentAnswer, silentCount } = exports;
   const { settingsRaised, settingsStartOn, settingsOnTake, settingsClosed, customizing, setCustomizing, savingLayout, setSavingLayout, inAbout, setInAbout, toolbarMenuAt, setToolbarMenuAt, dialogIsUp, openCustomizeToolbar } = windows;
   const { discardAnswer, stopAsking } = edits;
@@ -103,16 +95,6 @@ export function AppDialogs({ bridge, files, exports, windows, edits, sessionSpen
             discardAnswer(true);
           }}
           onCancel={() => discardAnswer(false)}
-        />
-      )}
-      {askingToLeave && (
-        <UnsavedChangesDialog
-          name={projectName}
-          error={leaving.error}
-          saving={leaving.saving}
-          onSave={saveThenLeave}
-          onDiscard={leaveWithoutSaving}
-          onCancel={cancelLeaving}
         />
       )}
     </>

@@ -46,7 +46,7 @@ import { NOTHING_SPENT, spentAfter, type CallUsage, type Spent } from "./model/u
 import { MixView } from "./MixView";
 import { projectToShow } from "./newerProject";
 import { OpeningScreen } from "./OpeningScreen";
-import { coversTheProject } from "./openingState";
+import { coversTheProject, leavePromptNames } from "./openingState";
 import { useFocusKeptUnder } from "./useFocusKeptUnder";
 import { PaneDivider } from "./PaneDivider";
 import type { LaneSetting } from "./automationLane";
@@ -69,6 +69,7 @@ import { useDrawnEffectWindow } from "./useDrawnEffectWindow";
 import { AppToolbar, type ToolbarActions } from "./toolbar/AppToolbar";
 import { colourOfTheShownTrack } from "./trackColours";
 import { TrackList } from "./TrackList";
+import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import { firstNotShowing, showTrack } from "./tracks";
 import { useEffectActions } from "./useEffectActions";
 import { useKeysOnWhatIsShown } from "./useKeysOnWhatIsShown";
@@ -650,6 +651,16 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
         />
       </main>
       <OpeningScreen screen={openingScreen} />
+      {leaving.asking && (
+        <UnsavedChangesDialog
+          name={leavePromptNames(openingScreen, files.projectName)}
+          error={leaving.error}
+          saving={leaving.saving}
+          onSave={leavingNow.saveThenLeave}
+          onDiscard={leavingNow.leaveWithoutSaving}
+          onCancel={cancelLeaving}
+        />
+      )}
     </>
   );
 }

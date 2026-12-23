@@ -50,6 +50,7 @@ mod saved_lenses;
 mod kept_effect;
 mod kept_helper;
 mod leaving;
+mod let_go;
 mod menus;
 mod meter_hold;
 mod outside_apps;
@@ -871,6 +872,7 @@ pub fn run() {
         .manage(state)
         .manage(quit::MacosQuitState::default())
         .manage(quit::QuitPromptState::default())
+        .manage(let_go::LetGo::default())
         .menu(app_menu)
         .on_menu_event(on_menu_event)
         .on_window_event(quit::on_window_event)

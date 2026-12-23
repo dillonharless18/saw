@@ -1082,7 +1082,7 @@ export interface Bridge {
   newFromDemo(): Promise<ProjectView>;
   projectName(): Promise<string | null>;
   saveProject(saveAs: boolean): Promise<NamedProject | null>;
-  openProject(): Promise<OpenedProject | null>;
+  openProject(unsavedLetGo: boolean): Promise<OpenedProject | null>;
   revertToBackup(backup: string): Promise<OpenedProject | null>;
   onRevertTo(callback: (backup: string) => void): Unsubscribe;
   onProjectOpening(callback: (opening: ProjectOpening) => void): Unsubscribe;
@@ -1389,7 +1389,7 @@ export const tauriBridge: Bridge = {
   newFromDemo: () => invoke<ProjectView>("new_from_demo"),
   projectName: () => invoke<string | null>("project_name"),
   saveProject: (saveAs) => invoke<NamedProject | null>("save_project", { saveAs }),
-  openProject: () => invoke<OpenedProject | null>("open_saved_project"),
+  openProject: (unsavedLetGo) => invoke<OpenedProject | null>("open_saved_project", { unsavedLetGo }),
   revertToBackup: (backup) => invoke<OpenedProject | null>("revert_to_backup", { backup }),
   onRevertTo: (callback) => subscribe<string>("revert-to", callback),
   onProjectOpening: (callback) => subscribe<ProjectOpening>("project-opening", callback),

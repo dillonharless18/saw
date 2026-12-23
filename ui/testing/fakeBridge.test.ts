@@ -572,7 +572,7 @@ describe("the fake bridge's conversation waiting for the first save, as the quit
     const leaves: (() => Promise<unknown>)[] = [
       () => fake.newProject({ numerator: 4, denominator: 4 }),
       () => fake.newFromDemo(),
-      () => fake.openProject(),
+      () => fake.openProject(false),
       () => fake.saveProject(false),
     ];
     for (const leave of leaves) {

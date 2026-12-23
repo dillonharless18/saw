@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { AT_LAUNCH, NOTHING_OPENING, openingAfter, openingScreen, titleShown, type OpeningEvent, type OpeningState, type WindowShows } from "./openingState";
+import { AT_LAUNCH, NOTHING_OPENING, leavePromptNames, openingAfter, openingScreen, titleShown, type OpeningEvent, type OpeningState, type WindowShows } from "./openingState";
 
 const dembow = { name: "dembow", started: 3, of: 10 };
 const STILL = "Still starting a plugin. If it showed a window of its own, such as an update prompt, it may be waiting for your answer there.";
@@ -70,5 +70,18 @@ describe("the window's title while a project opens", () => {
 
   it("names the project behind under the blank launch cover, which knows no name yet", () => {
     expect(titleShown({ kind: "blank" }, "Untitled", false)).toBe("Untitled");
+  });
+});
+
+describe("the project the unsaved prompt names", () => {
+  const loading: WindowShows = { kind: "loading", name: "dembow", words: "Opening “dembow”…", progress: null };
+
+  it("is the one opening while the loading screen shows", () => {
+    expect(leavePromptNames(loading, "groove")).toBe("dembow");
+  });
+
+  it("is the one shown when nothing covers it, and under the blank launch cover", () => {
+    expect(leavePromptNames({ kind: "project" }, "groove")).toBe("groove");
+    expect(leavePromptNames({ kind: "blank" }, "Untitled")).toBe("Untitled");
   });
 });

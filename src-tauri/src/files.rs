@@ -13,6 +13,7 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::backups::{self, RevertAsked};
 use crate::helper_starts::PluginsStarted;
+use crate::let_go::{LetGo, let_go_by_the_page};
 use crate::menus;
 use crate::quit::has_unsaved_work_in;
 use crate::safety_copy::{self, KeptFor, Opening};
@@ -26,6 +27,8 @@ mod audio_on_open;
 mod backups_kept;
 #[cfg(test)]
 mod import_audio;
+#[cfg(test)]
+mod quit_while_a_project_opens;
 #[cfg(test)]
 mod reverb_left_behind_on_open;
 #[cfg(test)]
@@ -222,11 +225,16 @@ pub(crate) fn open_saved_project(
     app: AppHandle,
     window: tauri::WebviewWindow,
     state: tauri::State<'_, AppState>,
+    let_go: tauri::State<'_, LetGo>,
+    unsaved_let_go: bool,
 ) -> Result<Option<OpenedProject>, String> {
+    let let_go_before_the_panel = let_go_by_the_page(&state, unsaved_let_go);
     let Some(folder) = folder_chosen_to_open(&app, &window) else {
         return Ok(None);
     };
-    let opened = opened_telling(&app, &state, &folder, |name, e| could_not_open_words(name, &e), safety_copy::asked_with_an_alert(&app));
+    let opened = let_go.while_opening(let_go_before_the_panel, || {
+        opened_telling(&app, &state, &folder, |name, e| could_not_open_words(name, &e), safety_copy::asked_with_an_alert(&app))
+    });
     backups::show_in_the_menu(&app);
     let opened = opened?;
     remember_as_last(&app, &folder);

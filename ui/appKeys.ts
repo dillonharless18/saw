@@ -160,8 +160,6 @@ export function arrowMove(key: string, shift: boolean, gridTicks: number): { del
   return { deltaTicks: timeWay * gridTicks, deltaPitch: 0 };
 }
 
-const coverOwnsKeys: Rule = (_press, state) => (state.covered ? passedOn(null) : NEXT_RULE);
-
 const stopClaude: Rule = (press) => (press.metaKey && press.key === "." ? taken({ type: "stopClaude" }) : NEXT_RULE);
 
 const discardPromptOwnsKeys: Rule = (press, state) => {
@@ -173,6 +171,8 @@ const unsavedPromptOwnsKeys: Rule = (press, state) => {
   if (!state.leaving) return NEXT_RULE;
   return passedOn(press.key === "Escape" && !state.savingToLeave ? { type: "cancelLeaving" } : null);
 };
+
+const coverOwnsKeys: Rule = (press, state) => (state.covered ? (unsavedPromptOwnsKeys(press, state) ?? passedOn(null)) : NEXT_RULE);
 
 const newDialogOwnsKeys: Rule = (press, state) => {
   if (!state.creating) return NEXT_RULE;

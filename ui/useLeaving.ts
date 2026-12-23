@@ -11,7 +11,7 @@ export interface LeavingShell {
   readonly bridge: Bridge;
   readonly projectWorkUnderWay: { current: boolean };
   readonly showNewDialog: () => void;
-  readonly openAnother: () => void;
+  readonly openAnother: (unsavedLetGo: boolean) => void;
   readonly revertToChosen: () => void;
   readonly setWhole: (sent: ProjectView) => void;
   readonly showSaved: (saved: NamedProject) => Promise<ConversationSaved>;
@@ -39,7 +39,7 @@ export function useLeaving({ bridge, projectWorkUnderWay, showNewDialog, openAno
       const { next, action } = leavingStep(leavingNow.current, event);
       leavingNow.current = next;
       setLeaving(next);
-      const goAheadWith: Record<LeavingFor, () => void> = {
+      const goAheadWith: Record<LeavingFor, (droppedUnsaved: boolean) => void> = {
         new: showNewDialog,
         open: openAnother,
         revert: revertToChosen,
@@ -60,7 +60,7 @@ export function useLeaving({ bridge, projectWorkUnderWay, showNewDialog, openAno
       };
       switch (action.kind) {
         case "goAhead":
-          return goAheadWith[action.for]();
+          return goAheadWith[action.for](action.droppedUnsaved);
         case "callOffQuit":
           return void bridge.callOffQuit();
         case "quitIfSaved":

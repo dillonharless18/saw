@@ -38,7 +38,7 @@ export type LeavingEvent =
 
 export type LeavingAction =
   | { readonly kind: "none" }
-  | { readonly kind: "goAhead"; readonly for: LeavingFor }
+  | { readonly kind: "goAhead"; readonly for: LeavingFor; readonly droppedUnsaved: boolean }
   | { readonly kind: "callOffQuit" }
   | { readonly kind: "quitIfSaved" }
   | { readonly kind: "saveMusic" }
@@ -53,9 +53,9 @@ const NOTHING: LeavingAction = { kind: "none" };
 
 const leadsTo = (next: Leaving, action: LeavingAction = NOTHING): LeavingStep => ({ next, action });
 
-const goAhead = (state: Leaving, asking: Asking): LeavingStep => ({
+const goAhead = (state: Leaving, asking: Asking, { droppedUnsaved }: { readonly droppedUnsaved: boolean }): LeavingStep => ({
   next: { ...state, asking: null },
-  action: { kind: "goAhead", for: asking.for },
+  action: { kind: "goAhead", for: asking.for, droppedUnsaved },
 });
 
 export function leavingStep(state: Leaving, event: LeavingEvent): LeavingStep {
@@ -65,7 +65,7 @@ export function leavingStep(state: Leaving, event: LeavingEvent): LeavingStep {
     case "quitRequested":
       return leadsTo({ ...state, asking: { for: "quit" }, error: null });
     case "dontSave":
-      return state.asking ? goAhead(state, state.asking) : leadsTo(state);
+      return state.asking ? goAhead(state, state.asking, { droppedUnsaved: true }) : leadsTo(state);
     case "cancelled":
       return state.asking ? cancelled(state, state.asking) : leadsTo(state);
     case "saveAsked":
@@ -80,7 +80,7 @@ export function leavingStep(state: Leaving, event: LeavingEvent): LeavingStep {
 }
 
 function askedToLeave(state: Leaving, { for: leavingFor, unsaved }: Extract<LeavingEvent, { kind: "asked" }>): LeavingStep {
-  if (!unsaved) return leadsTo(state, { kind: "goAhead", for: leavingFor });
+  if (!unsaved) return leadsTo(state, { kind: "goAhead", for: leavingFor, droppedUnsaved: false });
   return leadsTo({ ...state, asking: state.asking ?? { for: leavingFor }, error: null });
 }
 
@@ -105,7 +105,7 @@ function afterTheConversationSaved(
 
 function goAheadOnceSaved(state: Leaving, asking: Asking): LeavingStep {
   if (asking.for === "quit") return leadsTo({ ...state, saving: true }, { kind: "quitIfSaved" });
-  return goAhead(state, asking);
+  return goAhead(state, asking, { droppedUnsaved: false });
 }
 
 function quitIfSavedAnswered(state: Leaving, { quitting }: Extract<LeavingEvent, { kind: "quitIfSavedAnswered" }>): LeavingStep {

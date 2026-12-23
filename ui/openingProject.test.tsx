@@ -1,9 +1,12 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
 import type { NamedProject, ProjectView } from "./bridge";
+import { ANOTHER_SAVE_UNDER_WAY } from "./leaving";
 import { createFakeBridge, fakeLayoutOf, track } from "./testing/fakeBridge";
 import { renderLoaded } from "./testing/renderLoaded";
 import { click, onLow, project } from "./testing/rollFixture";
@@ -268,6 +271,172 @@ describe("the native menus under the loading screen", () => {
 
     await waitFor(() => expect(bridge.titles.at(-1)).toBe("dembow"));
     expect(document.title).toBe("dembow");
+  });
+});
+
+describe("what Open tells the core about the project it leaves", () => {
+  async function editedThenOpening(answer: "Save" | "Don't Save") {
+    const bridge = createFakeBridge({ ...project, unsaved: true });
+    bridge.pickedInOpenPanel = dembow;
+    await renderLoaded(<App bridge={bridge} createProvider={() => createScriptedProvider()} />);
+    const user = userEvent.setup({ delay: null });
+    await user.keyboard(OPEN);
+    await answerUnsavedPrompt(user, answer);
+    await waitFor(() => expect(bridge.openCalls).toBe(1));
+    return bridge;
+  }
+
+  it("says unsaved work was let go when the user chose Don't Save", async () => {
+    const bridge = await editedThenOpening("Don't Save");
+
+    expect(bridge.opensLettingUnsavedGo).toEqual([true]);
+  });
+
+  it("says none was let go when the user saved first", async () => {
+    const bridge = await editedThenOpening("Save");
+
+    expect(bridge.opensLettingUnsavedGo).toEqual([false]);
+  });
+
+  it("says none was let go when nothing was unsaved", async () => {
+    const { bridge } = await openingDembow();
+
+    expect(bridge.opensLettingUnsavedGo).toEqual([false]);
+  });
+});
+
+describe("a quit the core asks about under the loading screen", () => {
+  const theme = readFileSync(join(__dirname, "theme.css"), "utf8");
+  const stackedAt = (selector: string) => {
+    const at = theme.indexOf(`\n${selector} {`);
+    expect(at).toBeGreaterThan(-1);
+    return Number(/z-index:\s*(\d+);/.exec(theme.slice(at, theme.indexOf("}", at)))?.[1]);
+  };
+  const promptsQuestion = () => unsavedPrompt()?.querySelector("strong")?.textContent ?? null;
+  const promptsError = () => unsavedPrompt()?.querySelector("[role=alert]")?.textContent ?? null;
+
+  async function askedUnderTheLoadingScreen() {
+    const opening = await openingDembow();
+    act(() => opening.bridge.tellOpening({ name: "dembow", started: 3, of: 10 }));
+    await act(async () => opening.bridge.requestQuit());
+    return opening;
+  }
+
+  it("shows its prompt over the loading screen, where it can be answered, and tells the shell once it is drawn", async () => {
+    const { bridge } = await askedUnderTheLoadingScreen();
+
+    const prompt = unsavedPrompt()!;
+    expect(prompt.closest("[inert]")).toBeNull();
+    expect(cover()!.compareDocumentPosition(prompt) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect([...prompt.parentElement!.classList]).toEqual(["dialog-backdrop", "over-the-loading-screen"]);
+    expect(stackedAt(".dialog-backdrop.over-the-loading-screen")).toBeGreaterThan(stackedAt(".opening-screen"));
+    await waitFor(() => expect(bridge.quitPromptShownCalls).toBe(1));
+  });
+
+  it("names the project opening, which is the one the core holds for most of the wait", async () => {
+    await askedUnderTheLoadingScreen();
+
+    expect(promptsQuestion()).toBe("Save changes to “dembow”?");
+  });
+
+  it("quits on Don't Save", async () => {
+    const { bridge, user } = await askedUnderTheLoadingScreen();
+
+    await answerUnsavedPrompt(user, "Don't Save");
+
+    await waitFor(() => expect(bridge.quitCalls).toBe(1));
+  });
+
+  it.each([
+    ["Cancel", (user: ReturnType<typeof userEvent.setup>) => answerUnsavedPrompt(user, "Cancel")],
+    ["Escape", (user: ReturnType<typeof userEvent.setup>) => user.keyboard("{Escape}")],
+  ])("calls the quit off on %s and goes on opening", async (_answer, give) => {
+    const { bridge, user } = await askedUnderTheLoadingScreen();
+
+    await give(user);
+
+    await waitFor(() => expect(bridge.callOffQuitCalls).toBe(1));
+    expect(unsavedPrompt()).toBeNull();
+    expect(bridge.quitCalls).toBe(0);
+    expect(loadingWords()).toBe("Opening “dembow”… starting plugins, 3 of 10.");
+  });
+
+  it("keeps every other key from the project behind, as the loading screen does", async () => {
+    const { bridge, user } = await askedUnderTheLoadingScreen();
+    const playsBefore = bridge.toggleCalls;
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+
+    await user.keyboard(" ");
+
+    expect(bridge.toggleCalls).toBe(playsBefore);
+    expect(unsavedPrompt()).not.toBeNull();
+  });
+
+  it("says on Save that the open has not finished, saving nothing, and stays up", async () => {
+    const { bridge, user } = await askedUnderTheLoadingScreen();
+
+    await answerUnsavedPrompt(user, "Save");
+
+    expect(promptsError()).toBe(ANOTHER_SAVE_UNDER_WAY);
+    expect(bridge.saveCalls).toEqual([]);
+    expect(bridge.quitCalls).toBe(0);
+  });
+
+  it("stays up once the project is open, still naming it", async () => {
+    const { bridge } = await askedUnderTheLoadingScreen();
+
+    await act(async () => bridge.finishOpen());
+
+    await waitFor(() => expect(cover()).toBeNull());
+    expect(promptsQuestion()).toBe("Save changes to “dembow”?");
+    expect(behindTheCover()).toBe(false);
+  });
+
+  async function askedWithTheAskBoxFocused() {
+    const bridge = createFakeBridge(project);
+    bridge.pickedInOpenPanel = dembow;
+    bridge.holdOpen = true;
+    await renderLoaded(<App bridge={bridge} createProvider={() => createScriptedProvider()} />);
+    const user = userEvent.setup({ delay: null });
+    const askBox = screen.getByLabelText("Ask Claude");
+    await user.click(askBox);
+    await user.keyboard(OPEN);
+    await waitFor(() => expect(bridge.openCalls).toBe(1));
+    act(() => bridge.tellOpening({ name: "dembow", started: 3, of: 10 }));
+    await act(async () => bridge.requestQuit());
+    return { bridge, user, askBox };
+  }
+
+  it("puts the keyboard back where it was when the open fails, though the quit was called off under the loading screen", async () => {
+    const { bridge, user, askBox } = await askedWithTheAskBoxFocused();
+    await answerUnsavedPrompt(user, "Cancel");
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    bridge.refuseOpen = "Could not open “dembow”: it is not a project";
+
+    await act(async () => bridge.finishOpen());
+
+    await waitFor(() => expect(cover()).toBeNull());
+    expect(document.activeElement).toBe(askBox);
+  });
+
+  it("leaves the keyboard in the prompt when the project opens with the prompt still up", async () => {
+    const { bridge } = await askedWithTheAskBoxFocused();
+    const inThePrompt = document.activeElement;
+    expect(unsavedPrompt()!.contains(inThePrompt)).toBe(true);
+
+    await act(async () => bridge.finishOpen());
+
+    await waitFor(() => expect(cover()).toBeNull());
+    expect(document.activeElement).toBe(inThePrompt);
+  });
+
+  it("shows its prompt over the blank screen at launch too, naming the project the window holds", async () => {
+    const bridge = await launchingWithDembowLast();
+
+    await act(async () => bridge.requestQuit());
+
+    expect(unsavedPrompt()!.closest("[inert]")).toBeNull();
+    expect(promptsQuestion()).toBe("Save changes to “Untitled”?");
   });
 });
 

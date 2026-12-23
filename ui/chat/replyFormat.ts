@@ -120,13 +120,18 @@ function escapedAt({ text }: InlineText, at: number): InlineRead | null {
   return text[at] === "\\" && ESCAPABLE.has(escaped) ? { written: escaped, next: at + 2 } : null;
 }
 
+function codeSpanEnd(text: string, at: number): number {
+  const size = runAt(text, at);
+  const close = text.indexOf("`".repeat(size), at + size);
+  return close >= 0 && runAt(text, close) === size ? close + size : -1;
+}
+
 function codeSpanAt({ text }: InlineText, at: number): InlineRead | null {
   if (text[at] !== "`") return null;
   const size = runAt(text, at);
-  const fence = "`".repeat(size);
-  const close = text.indexOf(fence, at + size);
-  if (close >= 0 && runAt(text, close) === size) return { part: { code: text.slice(at + size, close) }, next: close + size };
-  return { written: fence, next: at + size };
+  const end = codeSpanEnd(text, at);
+  if (end >= 0) return { part: { code: text.slice(at + size, end - size) }, next: end };
+  return { written: "`".repeat(size), next: at + size };
 }
 
 function linkWrittenAt({ text, linkAt }: InlineText, at: number): InlineRead | null {

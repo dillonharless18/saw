@@ -38,27 +38,25 @@ describe("the Groove & drums part a measured tempo and swing suggest", () => {
     });
   });
 
-  it("suggests Metal's groove at 175 bpm with straight 8ths by its feel alone, as it states no tempo (bug 383)", () => {
-    expect(measuredGroove(175, straightEighths)).toEqual({
-      part: "metal.groove",
-      why: "Your examples play straight 8ths; Metal's Groove & drums is straight.",
-    });
+  it("suggests nothing for straight 8ths alone, the feel of most music, though Metal's groove is tagged straight: at a tempo no groove names, or none read", () => {
+    expect(measuredGroove(175, straightEighths)).toBeNull();
+    expect(measuredGroove(105, straightEighths)).toBeNull();
+    expect(measuredGroove(72, straightEighths)).toBeNull();
+    expect(measuredGroove(null, straightEighths)).toBeNull();
   });
 
-  it("suggests Latin's groove at 98 bpm, within reggaeton's range and above boom bap's", () => {
-    expect(measuredGroove(98, null)).toEqual({
-      part: "latin.groove",
-      why: "Your examples run at 98 bpm; Latin's Groove & drums runs at 85–100 bpm.",
-    });
-  });
-
-  it("known bug 395: straight 8ths get Metal's groove at any tempo no groove tags, with no tempo known, and at a house tempo, where its feel ties House's tempo and comes first in lens order", () => {
-    expect(measuredGroove(105, straightEighths)?.part).toBe("metal.groove");
-    expect(measuredGroove(72, straightEighths)?.part).toBe("metal.groove");
-    expect(measuredGroove(null, straightEighths)?.part).toBe("metal.groove");
-    expect(measuredGroove(124, straightEighths)?.part).toBe("metal.groove");
-    expect(measuredGroove(137, straightEighths)?.part).toBe("metal.groove");
+  it("gives straight 8ths the groove whose tempo they meet: House's at 124, Dubstep's at 137, Hip-hop's at 142, never Metal's", () => {
+    expect(measuredGroove(124, straightEighths)?.part).toBe("house.groove");
+    expect(measuredGroove(137, straightEighths)?.part).toBe("dubstep.groove");
     expect(measuredGroove(142, straightEighths)?.part).toBe("hip-hop.groove");
+  });
+
+  it("puts a tempo met above a feel met: swung 8ths at 90 bpm get Hip-hop's boom bap, not Jazz's swing, and at 124 House's", () => {
+    expect(measuredGroove(90, swungEighths)).toEqual({
+      part: "hip-hop.groove",
+      why: "Your examples run at 90 bpm; Hip-hop's Groove & drums runs at 85–95 bpm or 140–160 bpm.",
+    });
+    expect(measuredGroove(124, swungEighths)?.part).toBe("house.groove");
   });
 
   it("suggests Jazz's groove for swung 8ths at a tempo no groove names", () => {
@@ -70,11 +68,10 @@ describe("the Groove & drums part a measured tempo and swing suggest", () => {
 
   it("leaves out a groove the measurement contradicts: swung 8ths at 175 bpm are not Metal's", () => {
     expect(measuredGroove(175, swungEighths)?.part).toBe("jazz.groove");
-    expect(measuredGroove(170, { step: "1/8", percent: 50 })?.part).toBe("metal.groove");
   });
 
-  it("goes to lens order when two grooves meet as many tags", () => {
-    expect(measuredGroove(90, swungEighths)?.part).toBe("jazz.groove");
+  it("goes to lens order when two grooves meet as much: swung 8ths at 105 bpm meet Jazz's and Blues's swing, and Jazz comes first", () => {
+    expect(measuredGroove(105, swungEighths)?.part).toBe("jazz.groove");
   });
 
   it("suggests nothing when no groove's tags are met", () => {
@@ -108,8 +105,8 @@ describe("Claude's groove beside the measured one", () => {
 
   it("falls back to the measured groove when Claude's contradicts the tempo or swing", () => {
     expect(grooveSuggested({ lens: "house", why: "Four on the floor." }, 90, swungSixteenths)?.part).toBe("hip-hop.groove");
-    expect(grooveSuggested({ lens: "metal", why: "Fast." }, 90, swungEighths)?.part).toBe("jazz.groove");
-    expect(grooveSuggested({ lens: "jazz", why: "Swing." }, 175, straightEighths)?.part).toBe("metal.groove");
+    expect(grooveSuggested({ lens: "metal", why: "Fast." }, 90, swungEighths)?.part).toBe("hip-hop.groove");
+    expect(grooveSuggested({ lens: "jazz", why: "Swing." }, 124, straightEighths)?.part).toBe("house.groove");
   });
 
   it("falls back when Claude names no lens with a groove, gives no reason, or gives none at all", () => {
@@ -119,8 +116,8 @@ describe("Claude's groove beside the measured one", () => {
     expect(grooveSuggested(null, 105, null)).toBeNull();
   });
 
-  it("follows the card's tempo: Claude's pick made at 90 bpm gives way when double, 180, is chosen", () => {
-    expect(grooveSuggested({ lens: "hip-hop", why: "Boom bap." }, 180, straightEighths)?.part).toBe("metal.groove");
+  it("follows the card's tempo: Claude's pick made at 90 bpm gives way when double, 180, is chosen, to nothing, as straight 8ths alone suggest no groove", () => {
+    expect(grooveSuggested({ lens: "hip-hop", why: "Boom bap." }, 180, straightEighths)).toBeNull();
   });
 });
 

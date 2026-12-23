@@ -108,7 +108,6 @@ const BOOM_BAP_TEMPO: BpmRange = { low: 85, high: 95 };
 const TRAP_TEMPO: BpmRange = { low: 140, high: 160 };
 const HOUSE_TEMPO: BpmRange = { low: 115, high: 130 };
 const DUBSTEP_TEMPO: BpmRange = { low: 135, high: 145 };
-const REGGAETON_TEMPO: BpmRange = { low: 85, high: 100 };
 
 const PARALLELS: readonly RuleId[] = ["parallel_fifths", "parallel_octaves", "hidden_fifths", "hidden_octaves"];
 
@@ -307,7 +306,7 @@ export const LENSES: readonly Lens[] = [
       "guide, not a rule. Reggaeton runs at about 85–100 bpm, some tracks faster. Its dembow is a kick on every " +
       "beat with the snare three and six 16ths after beats 1 and 3, so each half bar groups 3+3+2; the vocal is " +
       "sung or rapped. Vary the beat with one or two additions, such as a tom fill or a snare fill closing each " +
-      "four bars, rather than many.", { tempo: [REGGAETON_TEMPO] }),
+      "four bars, rather than many."),
     part("bass", [],
       "In salsa, the bass anticipates, landing on the and of 2 and on 4.",
       "In salsa, the bass anticipates: it lands on the and of 2 and on 4, held across beat 3 and into the next bar, " +

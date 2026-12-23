@@ -98,8 +98,8 @@ describe("the tempo and feel line", () => {
     ]);
   });
 
-  it("reads a song under Latin against reggaeton's range, the one its sources give", () => {
-    expect(lensPreview(song({ tempoBpm: 96 }), "latin").tempoAndFeel).toEqual(["Your song's 96 bpm fits this groove's 85–100 bpm."]);
+  it("names no tempo under Latin, whose groove covers salsa as well as reggaeton and salsa has no sourced range: a salsa song at 190 is not told the groove runs slower", () => {
+    expect(lensPreview(song({ tempoBpm: 190 }), "latin").tempoAndFeel).toEqual(["Nothing in this groove's tempo or feel differs from your song."]);
   });
 
   it("says the tempo fits when it does", () => {

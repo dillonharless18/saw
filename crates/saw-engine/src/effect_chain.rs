@@ -55,12 +55,16 @@ impl Switched {
         }
     }
 
+    fn knobs<'c>(&self, curves: &'c EffectsCurves, strip: Strip) -> Knobs<'c> {
+        Knobs::following(curves.knobs_of(strip, self.effect.placed()), self.told)
+    }
+
     fn work(&mut self, run: &mut [Stereo], dry: &mut [Stereo], fade_step: f32, curves: &EffectsCurves, strip: Strip) {
         dry.copy_from_slice(run);
         self.as_late.process(dry);
         let target = if self.on { ON } else { OFF };
         let settled = self.through_it == target;
-        let knobs = Knobs::following(curves.knobs_of(strip, self.effect.placed()), self.told);
+        let knobs = self.knobs(curves, strip);
         match (settled, self.on) {
             (true, true) => self.effect.process_following(run, knobs),
             (true, false) => run.copy_from_slice(dry),

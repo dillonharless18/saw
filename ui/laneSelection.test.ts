@@ -137,24 +137,24 @@ describe("keys on a selection", () => {
 
 describe("copy and paste", () => {
   it("copies the selected points' shape from the first of them", () => {
-    expect(copiedFrom(four, [first(2 * BAR), first(BAR)], "volume")).toEqual({
-      setting: "volume",
+    expect(copiedFrom(four, [first(2 * BAR), first(BAR)], LANES.volume)).toEqual({
+      kind: LANES.volume,
       points: [{ tick: 0, value: 0.25 }, { tick: BAR, value: 0.75 }],
     });
-    expect(copiedFrom(four, [], "volume")).toBeNull();
+    expect(copiedFrom(four, [], LANES.volume)).toBeNull();
   });
 
   it("pastes the shape at a tick as one write, which replaces the points under it", () => {
-    const copied = { setting: "volume" as const, points: [{ tick: 0, value: 0.25 }, { tick: BAR, value: 0.75 }] };
+    const copied = { kind: LANES.volume, points: [{ tick: 0, value: 0.25 }, { tick: BAR, value: 0.75 }] };
 
-    expect(pasted(copied, "volume", 5 * BAR, LENGTH)).toEqual({ type: "write", points: [{ tick: 5 * BAR, value: 0.25 }, { tick: 6 * BAR, value: 0.75 }] });
+    expect(pasted(copied, LANES.volume, 5 * BAR, LENGTH)).toEqual({ type: "write", points: [{ tick: 5 * BAR, value: 0.25 }, { tick: 6 * BAR, value: 0.75 }] });
   });
 
   it("carries values into another setting by their place in its range, and leaves out what falls past the song's end", () => {
-    const copied = { setting: "volume" as const, points: [{ tick: 0, value: 0.25 }, { tick: BAR, value: 1 }] };
+    const copied = { kind: LANES.volume, points: [{ tick: 0, value: 0.25 }, { tick: BAR, value: 1 }] };
 
-    expect(pasted(copied, "pan", 7 * BAR, LENGTH)).toEqual({ type: "write", points: [{ tick: 7 * BAR, value: -50 }, { tick: 8 * BAR, value: 100 }] });
-    expect(pasted(copied, "pan", 7.5 * BAR, LENGTH)).toEqual({ type: "write", points: [{ tick: 7.5 * BAR, value: -50 }] });
+    expect(pasted(copied, LANES.pan, 7 * BAR, LENGTH)).toEqual({ type: "write", points: [{ tick: 7 * BAR, value: -50 }, { tick: 8 * BAR, value: 100 }] });
+    expect(pasted(copied, LANES.pan, 7.5 * BAR, LENGTH)).toEqual({ type: "write", points: [{ tick: 7.5 * BAR, value: -50 }] });
   });
 
   it("selects the pasted points", () => {

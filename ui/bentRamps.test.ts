@@ -141,7 +141,7 @@ describe("bent points carried by other edits", () => {
   });
 
   it("copies keep the bends between the copied points, and the last one's ramp out is left straight", () => {
-    expect(copiedFrom(three, [first(BAR), first(2 * BAR)], "volume")?.points).toEqual([
+    expect(copiedFrom(three, [first(BAR), first(2 * BAR)], LANES.volume)?.points).toEqual([
       { tick: 0, value: 0, bend: 0.5 },
       { tick: BAR, value: 1 },
     ]);

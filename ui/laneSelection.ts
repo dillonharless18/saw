@@ -2,7 +2,6 @@ import { keptBend, type Curve } from "./automation";
 import {
   DELETING_KEYS,
   GRID_STEPS_SIDEWAYS,
-  kindOf,
   MOST_POINTS_AT_ONCE,
   STEPS_UPWARDS,
   STEPS_WITH_SHIFT,
@@ -16,7 +15,6 @@ import {
   type DragView,
   type LaneKind,
   type LanePoint,
-  type LaneSetting,
   type LinePoint,
   type NudgeRoom,
   type PointId,
@@ -181,24 +179,23 @@ export function selectionAfter(curve: Curve, edit: CurveEdit): Selection {
 }
 
 export interface Copied {
-  setting: LaneSetting;
+  kind: LaneKind;
   points: CurvePoint[];
 }
 
-export function copiedFrom(curve: Curve, selection: Selection, setting: LaneSetting): Copied | null {
+export function copiedFrom(curve: Curve, selection: Selection, kind: LaneKind): Copied | null {
   const points = chosenPoints(curve, selection);
   if (points.length === 0) return null;
   const start = points[0].tick;
   const last = points.length - 1;
   const rampOutKept = (point: CurvePoint, place: number) => (place < last ? keptBend(point) : {});
-  return { setting, points: points.map((point, place) => ({ tick: point.tick - start, value: point.value, ...rampOutKept(point, place) })) };
+  return { kind, points: points.map((point, place) => ({ tick: point.tick - start, value: point.value, ...rampOutKept(point, place) })) };
 }
 
 const carried = (value: number, from: LaneKind, to: LaneKind) => valueFixed(to.low + ((value - from.low) / (from.high - from.low)) * (to.high - to.low), to);
 
-export function pasted(copied: Copied, setting: LaneSetting, at: Tick, lengthTicks: Tick): CurveEdit | null {
-  const from = kindOf(copied.setting);
-  const to = kindOf(setting);
+export function pasted(copied: Copied, to: LaneKind, at: Tick, lengthTicks: Tick): CurveEdit | null {
+  const from = copied.kind;
   const points = copied.points
     .map((point) => ({ tick: at + point.tick, value: carried(point.value, from, to), ...keptBend(point) }))
     .filter(({ tick }) => tick <= lengthTicks);

@@ -461,14 +461,14 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
   }
 
   function copy(setting: LaneSetting) {
-    const copied = copiedFrom(curveOf(setting).curve, chosenIn(setting), setting);
+    const copied = copiedFrom(curveOf(setting).curve, chosenIn(setting), kindIn(setting));
     if (copied) clipboard.current = copied;
   }
 
   function paste(setting: LaneSetting) {
     if (!clipboard.current) return;
     const at = playheadPointTick(playheadTick, project.lengthTicks);
-    sendForSeveral(setting, pasted(clipboard.current, setting, at, project.lengthTicks));
+    sendForSeveral(setting, pasted(clipboard.current, kindIn(setting), at, project.lengthTicks));
   }
 
   function keyInLane(setting: LaneSetting, event: React.KeyboardEvent<HTMLDivElement>) {

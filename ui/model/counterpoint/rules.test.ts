@@ -43,6 +43,11 @@ describe("which voice-leading rules apply", () => {
     expect(rulesFor(LENS_DEFAULT, "latin").lensName).toBe("Latin");
   });
 
+  it("gives house electronic's rules, as house is one of electronic's genres and no house source read teaches voice leading", () => {
+    expect(LENS_RULES.house).toEqual(LENS_RULES.electronic);
+    expect(rulesFor(LENS_DEFAULT, "house").lensName).toBe("House");
+  });
+
   it("lets metal's power chords, root and fifth, move in parallel, as rock does", () => {
     expect(LENS_RULES.metal).toEqual(LENS_RULES.rock);
     expect(rulesFor(LENS_DEFAULT, "metal").lensName).toBe("Metal");

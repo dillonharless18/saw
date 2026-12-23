@@ -46,7 +46,7 @@ describe("the Groove & drums part a measured tempo and swing suggest", () => {
   });
 
   it("suggests Jazz's groove for swung 8ths at a tempo no groove names", () => {
-    expect(measuredGroove(120, swungEighths)).toEqual({
+    expect(measuredGroove(135, swungEighths)).toEqual({
       part: "jazz.groove",
       why: "Your examples play swung 8ths; Jazz's Groove & drums is swung.",
     });
@@ -62,9 +62,16 @@ describe("the Groove & drums part a measured tempo and swing suggest", () => {
   });
 
   it("suggests nothing when no groove's tags are met", () => {
-    expect(measuredGroove(120, null)).toBeNull();
+    expect(measuredGroove(135, null)).toBeNull();
     expect(measuredGroove(null, null)).toBeNull();
-    expect(measuredGroove(120, straightEighths)).toBeNull();
+    expect(measuredGroove(135, straightEighths)).toBeNull();
+  });
+
+  it("suggests House's groove at 124 bpm, within the range its sources give", () => {
+    expect(measuredGroove(124, null)).toEqual({
+      part: "house.groove",
+      why: "Your examples run at 124 bpm; House's Groove & drums runs at 115–130 bpm.",
+    });
   });
 });
 
@@ -84,7 +91,7 @@ describe("Claude's groove beside the measured one", () => {
     expect(grooveSuggested({ lens: "classical", why: "Strings." }, 90, null)?.part).toBe("hip-hop.groove");
     expect(grooveSuggested({ lens: "pop", why: "" }, 90, null)?.part).toBe("hip-hop.groove");
     expect(grooveSuggested(null, 90, null)?.part).toBe("hip-hop.groove");
-    expect(grooveSuggested(null, 120, null)).toBeNull();
+    expect(grooveSuggested(null, 135, null)).toBeNull();
   });
 
   it("follows the card's tempo: Claude's pick made at 90 bpm gives way when double, 180, is chosen", () => {

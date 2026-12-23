@@ -21,7 +21,7 @@ const midSentenceCapitals = (text: string): string[] =>
 
 describe("lenses", () => {
   it("are genres, each a card of a few hundred tokens", () => {
-    expect(LENSES.map((lens) => lens.id)).toEqual(["jazz", "classical", "pop", "rock", "country", "electronic", "hip-hop", "rnb-gospel", "latin", "metal", "blues"]);
+    expect(LENSES.map((lens) => lens.id)).toEqual(["jazz", "classical", "pop", "rock", "country", "electronic", "hip-hop", "rnb-gospel", "latin", "metal", "blues", "house"]);
     for (const lens of LENSES) {
       expect(lensTokens(lens), lens.id).toBeGreaterThan(150);
       expect(lensTokens(lens), lens.id).toBeLessThan(450);
@@ -179,6 +179,7 @@ describe("lenses", () => {
     { id: "latin", asks: "the dembow pattern and the sounds it names", leansOn: ["write_pattern", "change_track"] },
     { id: "metal", asks: "riffs and drums as notes, sounds and the mix", leansOn: ["write_notes", "transform_notes", "change_track", "check_mix"] },
     { id: "blues", asks: "the 12-bar written from numbers, the shuffle swung, and the sounds it names", leansOn: ["write_from_numbers", "write_notes", "transform_notes", "change_track"] },
+    { id: "house", asks: "voicings for its stabs, the house pattern and swing, copied 16-bar blocks, and the sounds it names", leansOn: ["voice_chords", "write_pattern", "transform_notes", "copy_bars", "change_track"] },
   ])("$id leans on what its card asks for: $asks", ({ id, leansOn }) => {
     expect(lensOf(id)?.leansOn).toEqual(leansOn);
   });
@@ -187,6 +188,7 @@ describe("lenses", () => {
     { id: "latin", calls: "clave direction a guide, not a rule", words: "clave direction is a guide, not a rule" },
     { id: "metal", calls: "even or varied double-kick hits a choice", words: "even or varied hits are a choice" },
     { id: "blues", calls: "the minor blues' last phrase a choice", words: "ii–V–i or bVI7–V7–i, a choice" },
+    { id: "house", calls: "how much the 16ths swing a choice", words: "how much the 16ths swing is a choice" },
   ])("$id calls $calls, as its sources disagree", ({ id, words }) => {
     expect(lensOf(id)?.card).toContain(words);
   });
@@ -202,6 +204,15 @@ describe("lenses", () => {
     expect(lensOf("blues")!.parts.find((part) => part.kind === "groove")?.beat).toEqual({ feel: "swung" });
   });
 
+  it("house tags its groove 115–130 bpm, the range its sources give, and no feel, as they disagree on swing", () => {
+    expect(lensOf("house")!.parts.find((part) => part.kind === "groove")?.beat).toEqual({ tempo: [{ low: 115, high: 130 }] });
+  });
+
+  it("house names the subgenres the ticket asks for: deep, tech, Chicago and French", () => {
+    const card = lensOf("house")!.card;
+    for (const subgenre of ["Deep house", "Tech house", "Chicago house", "French house"]) expect(card).toContain(subgenre);
+  });
+
   it("are found by id, and an id SAW doesn't know is no lens", () => {
     expect(lensOf("jazz")?.name).toBe("Jazz");
     expect(lensOf(null)).toBe(NO_LENS);
@@ -213,6 +224,7 @@ describe("lenses", () => {
     expect(lensNamed("latin")).toBe("Latin");
     expect(lensNamed("metal")).toBe("Metal");
     expect(lensNamed("blues")).toBe("Blues");
+    expect(lensNamed("house")).toBe("House");
   });
 
   it("send their card in a block that names the lens and says what wins over it", () => {

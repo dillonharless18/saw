@@ -1319,7 +1319,9 @@ export function sawsFilterControls(mode: number, cutoff: number, resonance: numb
 }
 
 export const knobsOf = (controls: readonly EffectControl[], curves: Readonly<Record<number, CurvePoint[]>> = {}): KnobView[] =>
-  controls.map(({ id, name, unit, least, most, valueNames, value }) => ({ id, name, unit, least, most, logarithmic: unit === "Hz", valueNames, value, curve: curves[id] ?? [] }));
+  controls.map(({ id, name, unit, least, most, valueNames, value }) => ({ id, name, unit, least, most, logarithmic: unit === "Hz", valueNames, value, offered: true, curve: curves[id] ?? [] }));
+
+export const knobNotOffered = (id: number, curve: CurvePoint[]): KnobView => ({ id, name: "", unit: "", least: 0, most: 1, logarithmic: false, valueNames: [], value: 0, offered: false, curve });
 
 export const effectKnobsOf = (
   of: EffectStrip,
@@ -1328,7 +1330,7 @@ export const effectKnobsOf = (
   effect: string,
   controls: readonly EffectControl[],
   curves: Readonly<Record<number, CurvePoint[]>> = {},
-): EffectKnobsView => ({ of, place, slot, effect, knobs: knobsOf(controls, curves) });
+): EffectKnobsView => ({ of, place, slot, effect, state: "read", knobs: knobsOf(controls, curves) });
 
 const BUILT_INS_AS_ADDED: ReadonlyMap<string, () => EffectControl[]> = new Map([
   [SAWS_REVERB, () => sawsReverbControls(50, 40)],
@@ -2189,6 +2191,10 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     editInPlugin: (_project: ProjectView) => {},
     onPluginEdited: listenedBy<ProjectView>((emit) => {
       fake.editInPlugin = emit;
+    }),
+    grabACurvedKnob: (_note: string) => {},
+    onPluginKnobFollows: listenedBy<string>((emit) => {
+      fake.grabACurvedKnob = emit;
     }),
     pressInPlugin: (_key: PluginKey) => {},
     onPluginKey: listenedBy<PluginKey>((emit) => {

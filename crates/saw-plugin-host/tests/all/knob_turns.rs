@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use saw_plugin_host::{Frame, Host, MOST_TURNS, Parameter, QUIET_CLOSES_A_STEP, Reply, Request, TurnAt, in_frame_order};
+use saw_plugin_host::{Frame, Host, MOST_TURNS, Parameter, QUIET_CLOSES_A_STEP, Reply, Request, TurnAt, Unasked, in_frame_order};
 
 use crate::common::counting::allocations_and_frees_while;
 use crate::common::{BLOCK, loaded};
@@ -167,6 +167,27 @@ fn an_edit_the_plugin_reports_from_its_window_while_turns_play_is_still_one_step
     rendered_turning(&mut host, &[turn(0, CUTOFF, 600.0)]);
     ticked_past_quiet(&mut host);
     assert_eq!(edited_states(&mut host), vec![state_of(LEVEL_BY_HAND, 600.0)]);
+}
+
+#[test]
+fn a_hand_that_takes_hold_of_a_knob_in_the_window_is_told_with_the_knob_it_holds() {
+    let mut host = loaded(FAKE_SWEPT_TOLD_HAND);
+    window_opened(&mut host);
+    window_opened(&mut host);
+    host.tick(Instant::now());
+    let grabbed: Vec<Unasked> = host.take_unasked().into_iter().filter(|unasked| matches!(unasked, Unasked::Grabbed { .. })).collect();
+    assert_eq!(grabbed, vec![Unasked::Grabbed { control: LEVEL }]);
+    assert_eq!(host.take_unasked(), Vec::new(), "a grab is told once");
+}
+
+#[test]
+fn a_knob_set_through_saw_or_turned_by_a_curve_is_no_hand_taking_hold_of_it() {
+    let mut host = loaded(FAKE_SWEPT);
+    window_opened(&mut host);
+    rendered_turning(&mut host, &[turn(0, CUTOFF, 300.0)]);
+    let Reply::ControlsSet { .. } = host.answer(Request::SetControls { settings: vec![(LEVEL, 0.5)] }) else { panic!("the level is set") };
+    ticked_past_quiet(&mut host);
+    assert_eq!(host.take_unasked(), Vec::new());
 }
 
 #[test]

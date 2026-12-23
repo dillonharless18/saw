@@ -1,0 +1,11 @@
+[
+  { "knob": { "unit": "", "least": 0, "most": 1, "logarithmic": false, "valueNames": [] }, "at": [[0, 0], [0.25, 0.25], [1, 1]] },
+  { "knob": { "unit": "dB", "least": -20, "most": 40, "logarithmic": false, "valueNames": [] }, "at": [[0, -20], [0.5, 10], [1, 40]] },
+  { "knob": { "unit": "Hz", "least": 10, "most": 20000, "logarithmic": true, "valueNames": [] }, "at": [[0, 10], [0.3333333, 125.9921], [0.5, 447.2136], [1, 20000]] },
+  { "knob": { "unit": "", "least": 0, "most": 10, "logarithmic": true, "valueNames": [] }, "at": [[0, 0], [0.5, 5], [1, 10]] },
+  { "knob": { "unit": "", "least": 0, "most": 2, "logarithmic": false, "valueNames": ["Low-pass", "Band-pass", "High-pass"] }, "at": [[0, 0], [0.24, 0], [0.26, 1], [0.5, 1], [0.76, 2], [1, 2]] },
+  { "knob": { "unit": "", "least": 1, "most": 4, "logarithmic": false, "valueNames": ["Sine", "Triangle", "Saw", "Square"] }, "at": [[0, 1], [0.1, 1], [0.4, 2], [0.5, 3], [0.9, 4], [1, 4]] },
+  { "knob": { "unit": "", "least": 0, "most": 127, "logarithmic": false, "valueNames": ["A", "B", "C"] }, "at": [[0, 0], [0.5, 1], [1, 2]] },
+  { "knob": { "unit": "Hz", "least": 1, "most": 3, "logarithmic": true, "valueNames": ["Slow", "Mid", "Fast"] }, "at": [[0, 1], [0.5, 2], [1, 3]] },
+  { "knob": { "unit": "on or off", "least": 0, "most": 1, "logarithmic": false, "valueNames": [] }, "at": [[0, 0], [0.49, 0], [0.5, 1], [1, 1]] }
+]

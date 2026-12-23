@@ -37,6 +37,13 @@ pub struct PlaceRead {
     pub controls: Vec<Parameter>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KnobGrabbed {
+    pub strip: StripKey,
+    pub place: usize,
+    pub control: u32,
+}
+
 pub(crate) fn controls_changed(changed: ControlsSet, recorded: impl Fn(PluginRef) -> Command) -> ControlsChanged {
     ControlsChanged { window_edits: changed.edits.plugins.into_iter().map(&recorded).collect(), set: recorded(changed.set) }
 }

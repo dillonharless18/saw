@@ -10,6 +10,7 @@ import {
   dragDropped,
   dragPreview,
   laneOf,
+  laneRow,
   laneTick,
   lanesFor,
   lanesToggled,
@@ -69,6 +70,7 @@ import { PointMenu, SetPointValue, type MenuAt } from "./PointMenu";
 import { anyWayFrom, usePointerDrag } from "./pointerDrag";
 import type { Drawing, GroupDragged, PointDragged, PointHeld, RampBent } from "./laneGestures";
 import { lanePicture, type LanePicture } from "./lanePicture";
+import { KeptLane } from "./KeptLane";
 import { LaneSwitches, type LaneSwitch } from "./LaneSwitches";
 
 export const LANE_HEIGHT = 48;
@@ -171,7 +173,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
   const curveOf = (setting: LaneSetting) => laneOf(project, trackId, setting);
   const switchOf = (setting: LaneSetting): LaneSwitch => {
     const { name, inWords } = kindIn(setting);
-    return { setting, name, inWords, on: shown.includes(setting), hasCurve: curveOf(setting).curve.length > 0 };
+    return { type: "switch", setting, name, inWords, on: shown.includes(setting), hasCurve: curveOf(setting).curve.length > 0 };
   };
   const askedPoint = asked ? pointNamed(curveOf(asked.setting).curve, asked) : undefined;
 
@@ -502,7 +504,10 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
   return (
     <div ref={lanesRef} role="region" aria-label="Automation lanes" className="automation-lanes">
       <div role="toolbar" aria-label="Show automation lanes" className="automation-lane-switches" style={{ paddingLeft: gutter }}>
-        <LaneSwitches switches={settings.map(switchOf)} onToggle={(setting) => onShown(lanesToggled(shown, setting, settings))} />
+        <LaneSwitches
+          row={laneRow(project, trackId, shown).map((each) => (each.type === "switch" ? switchOf(each.setting) : each))}
+          onToggle={(setting) => onShown(lanesToggled(shown, setting, settings))}
+        />
         {shown.length > 0 && <PressedChoice label="Automation tool" options={LANE_TOOLS} words={TOOL_WORDS} picked={tool} onPick={setTool} />}
         {shown.length > 0 && tool === "shape" && <PressedChoice label="Shape" options={SHAPES} words={SHAPE_WORDS} picked={shape} onPick={setShape} />}
       </div>
@@ -511,6 +516,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
         .map((setting) => {
           const kind = kindIn(setting);
           const { curve } = curveOf(setting);
+          if (kind.kept !== null) return <KeptLane key={setting} kind={kind} kept={kind.kept} curve={curve} viewport={viewport} gutter={gutter} height={LANE_HEIGHT} pointSize={POINT_SIZE} meter={project} />;
           const picture = lanePicture(setting, curve, { dragged, groupDrag, bending, drawing }, chosenIn(setting));
           return (
             <div

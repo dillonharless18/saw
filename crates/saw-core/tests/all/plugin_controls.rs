@@ -47,7 +47,7 @@ pub(crate) fn sampler_controls() -> Vec<PluginControl> {
 }
 
 pub(crate) fn read(strip: StripKey, place: PluginPlace, plugin: &str, name: &str, controls: Vec<PluginControl>) -> ControlsOf {
-    ControlsOf { strip, place, plugin: plugin.to_string(), name: name.to_string(), controls, curves_followed: false }
+    ControlsOf { strip, place, plugin: plugin.to_string(), name: name.to_string(), controls }
 }
 
 pub(crate) fn with_an_eq_on_the_master() -> (Session, TrackId) {

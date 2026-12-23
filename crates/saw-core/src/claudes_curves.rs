@@ -84,7 +84,6 @@ pub enum CurveAskRefusal {
     KnobValue { at: Position, refused: String },
     NotAnEffect,
     EffectNotRead(String),
-    NotFollowed { effect: String },
     NoSuchKnob { effect: String, said: String, knobs: Vec<String> },
     BendOutOfRange { at: Position, bend: i64 },
     NoRampToBend { said: String },
@@ -114,10 +113,6 @@ impl fmt::Display for CurveAskRefusal {
                 "a control curve moves a knob of an effect: give amount the effect's place among the strip's effects, from 1, and name the knob as plugin_controls lists it",
             ),
             CurveAskRefusal::EffectNotRead(refused) => f.write_str(refused),
-            CurveAskRefusal::NotFollowed { effect } => write!(
-                f,
-                "SAW follows curves only on its own effects' knobs so far, so {effect} takes none: set its knobs with set_plugin_controls"
-            ),
             CurveAskRefusal::NoSuchKnob { effect, said, knobs } if knobs.is_empty() => {
                 write!(f, "{effect} has no knob {} and none with a name that says what it does", quoted_name(said))
             }

@@ -66,6 +66,7 @@ mod import_audio;
 mod history;
 mod key;
 mod key_snap;
+mod knob_scale_cases;
 mod kinds_of_change;
 mod landing_on_audio_clips;
 mod layouts;

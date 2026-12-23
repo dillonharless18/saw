@@ -3,13 +3,19 @@ use std::time::Instant;
 
 use saw_core::{Automated, AutomationPoint, Command, ControlId, Curve, CurveEdit, Note, PluginRef, Project, Session, StripKey, TimeSignature, TrackId};
 use saw_engine::{AudioProcessor, Effect, EngineHandle, FrameCurve, KnobFrameCurve, Knobs, Placed, Sequence, Stereo, Transport, create_engine, render_stem_playing_through_into, render_to_the_end_through};
-use saw_lib::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers, playing_the_mix_through, playing_through};
+use saw_lib::curved_knob_grabs::the_curve_wins_notes;
+use saw_lib::effect_knobs::effect_knobs_of;
+use saw_lib::plugin_controls::{controls_for_the_core, told_unless_known};
+use saw_lib::plugin_helpers::{HelperStart, KnobGrabbed, PLUGINS_START_WITHIN, PluginHelpers, playing_the_mix_through, playing_through};
 use saw_plugin_host::Deadline;
 
 use crate::common::{A4, BEAT, BLOCK_FRAMES, C5, FRAMES_A_BEAT, LONG_ENOUGH_FOR_A_BUSY_MACHINE, LOUD, SAMPLE_RATE, TWO_CHANNELS, project_playing, the_fake_helper};
 use crate::counting::allocations_and_frees_while;
 
 const SWEPT: &str = "fake:swept";
+const SWEPT_WITH_A_HAND_ON_ITS_LEVEL: &str = "fake:swept-told-hand";
+const HALFWAY: f32 = 0.5;
+const HERTZ_HALFWAY_THROUGH_THE_OCTAVES: f32 = 447.213_6;
 const LAGGING: &str = "fake:lagging";
 const LEVEL: u32 = 0;
 const CUTOFF: u32 = 1;
@@ -146,6 +152,91 @@ fn a_curve_on_a_logarithmic_knob_reaches_the_plugin_in_hertz_through_the_octaves
     for frame in [0, 63, 64, 127, 128, 511] {
         assert!((audio[frame].right - hertz_at(frame)).abs() < hertz_at(frame) * 1e-5, "frame {frame}: {} Hz", audio[frame].right);
     }
+}
+
+fn knobs_read(playing: &mut Playing) {
+    let read = playing.helpers.controls_known();
+    told_unless_known(&mut playing.session, controls_for_the_core(read, &[]));
+}
+
+#[test]
+fn a_plugins_knobs_appear_in_the_lanes_list_and_a_point_at_a_lanes_middle_is_heard_at_the_hertz_the_lane_reads_there() {
+    let (session, track) = a_track_through(&[swept_at(SAVED_LEVEL)]);
+    let mut playing = Playing::of(session);
+    knobs_read(&mut playing);
+
+    let listed = serde_json::to_value(effect_knobs_of(&playing.session)).expect("the list as the page gets it");
+    let cutoff = &listed[0]["knobs"][1];
+    assert_eq!(listed[0]["state"], "read");
+    assert_eq!((&listed[0]["knobs"][0]["name"], &cutoff["name"]), (&serde_json::json!("Level"), &serde_json::json!("Cutoff")));
+    assert_eq!((&cutoff["least"], &cutoff["most"], &cutoff["logarithmic"]), (&serde_json::json!(10.0), &serde_json::json!(20_000.0), &serde_json::json!(true)));
+
+    let slot = saw_core::EffectSlotId(listed[0]["slot"].as_u64().expect("the lane's slot") as u32);
+    let control = ControlId(cutoff["id"].as_u64().expect("the lane's knob") as u32);
+    let of_the_lane = Automated::Control { strip: StripKey::Track(track), effect: slot, control };
+    playing.edited(vec![Command::EditCurve { of: of_the_lane, edit: CurveEdit::Add { tick: 0, value: HALFWAY } }]);
+
+    let hertz = hertz_the_plugin_is_turned_to_by(&playing.session, track, control);
+    assert!((hertz - HERTZ_HALFWAY_THROUGH_THE_OCTAVES).abs() < HERTZ_HALFWAY_THROUGH_THE_OCTAVES * NEAR, "{hertz} Hz");
+}
+
+fn hertz_the_plugin_is_turned_to_by(session: &Session, track: TrackId, control: ControlId) -> f32 {
+    let drawn = session.project().strip(StripKey::Track(track)).expect("the track").effect_slots[0].curve_of(control);
+    let curves = [KnobFrameCurve { control: control.0, curve: FrameCurve::of(drawn, |tick| tick) }];
+    let now = Transport { playing: true, frame: 0, tempo_bpm: 120.0, meter: TimeSignature::new(4, 4), looped: None };
+    let (_helper, mut effect) = helper_start().started_effect(&swept_at(SAVED_LEVEL)).expect("the swept fake starts");
+    let mut audio = vec![Stereo::SILENCE; BLOCK_FRAMES];
+    effect.told(now);
+    effect.will_process_following(&audio, Knobs::following(&curves, now));
+    effect.process(&mut audio);
+    audio[BLOCK_FRAMES - 1].right
+}
+
+fn grabs_once_the_hand_has_turned_the_level(playing: &mut Playing, track: TrackId) -> Vec<KnobGrabbed> {
+    let strip = StripKey::Track(track);
+    playing.helpers.open_effect_window(strip, 0, "Track: Swept").expect("the window opens");
+    playing.helpers.open_effect_window(strip, 0, "Track: Swept").expect("opened again, the fake's hand turns its Level");
+    let until = Instant::now() + LONG_ENOUGH_FOR_A_BUSY_MACHINE;
+    loop {
+        let grabbed = playing.helpers.effect_knobs_grabbed();
+        if !grabbed.is_empty() || Instant::now() > until {
+            return grabbed;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+}
+
+fn swept_with_a_hand_on_its_level() -> PluginRef {
+    PluginRef { id: SWEPT_WITH_A_HAND_ON_ITS_LEVEL.to_string(), ..swept_at(SAVED_LEVEL) }
+}
+
+#[test]
+fn a_hand_on_a_curve_driven_knob_in_the_plugins_window_reaches_saw_which_says_the_curve_wins() {
+    let (mut session, track) = a_track_through(&[swept_with_a_hand_on_its_level()]);
+    let level = curve_on(&session, track, 0, LEVEL);
+    drawn(&mut session, level, &[(0, CURVED_LEVEL)]);
+    let mut playing = Playing::of(session);
+    knobs_read(&mut playing);
+
+    let grabbed = grabs_once_the_hand_has_turned_the_level(&mut playing, track);
+
+    assert_eq!(grabbed, vec![KnobGrabbed { strip: StripKey::Track(track), place: 0, control: LEVEL }]);
+    assert_eq!(the_curve_wins_notes(&playing.session, &grabbed), vec!["Level follows its curve: edit or clear the curve to change it".to_string()]);
+    let heard = *playing.next(4 * BLOCK_FRAMES).last().expect("frames");
+    let (curved, by_hand) = (heard.left / CURVED_LEVEL, 0.25 / CURVED_LEVEL);
+    assert!(heard.left > 0.0 && (curved - by_hand).abs() > NEAR, "the curve still holds the level: {}", heard.left);
+}
+
+#[test]
+fn a_hand_on_a_knob_with_no_curve_gets_no_note() {
+    let (session, track) = a_track_through(&[swept_with_a_hand_on_its_level()]);
+    let mut playing = Playing::of(session);
+    knobs_read(&mut playing);
+
+    let grabbed = grabs_once_the_hand_has_turned_the_level(&mut playing, track);
+
+    assert_eq!(grabbed.len(), 1);
+    assert_eq!(the_curve_wins_notes(&playing.session, &grabbed), Vec::<String>::new());
 }
 
 #[test]

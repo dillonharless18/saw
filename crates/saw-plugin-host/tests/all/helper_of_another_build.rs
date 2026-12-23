@@ -16,12 +16,26 @@ fn a_helper_that_says(first_line: &str) -> PathBuf {
     program
 }
 
-#[test]
-fn a_helper_from_a_build_before_the_regions_layout_was_named_is_refused_at_start() {
-    let program = a_helper_that_says("ready");
+const BEFORE_LAYOUTS_WERE_NAMED: &str = "ready";
+const BEFORE_IT_NAMED_THE_KNOB_TAKEN_HOLD_OF: &str = "ready 2";
+
+fn refusal_of_a_helper_that_says(first_line: &str) -> std::io::Error {
+    let program = a_helper_that_says(first_line);
     let started = Helper::start(&program, SAMPLE_RATE);
     let _ = fs::remove_dir_all(program.parent().expect("its folder"));
-    let refused = started.err().expect("refused");
+    started.err().expect("refused")
+}
+
+#[test]
+fn a_helper_from_a_build_before_the_regions_layout_was_named_is_refused_at_start() {
+    let refused = refusal_of_a_helper_that_says(BEFORE_LAYOUTS_WERE_NAMED);
+    assert_eq!(refused.kind(), ErrorKind::InvalidData);
+    assert!(refused.to_string().contains("another build of SAW"), "{refused}");
+}
+
+#[test]
+fn a_helper_from_a_build_before_it_named_the_knob_taken_hold_of_is_refused_at_start() {
+    let refused = refusal_of_a_helper_that_says(BEFORE_IT_NAMED_THE_KNOB_TAKEN_HOLD_OF);
     assert_eq!(refused.kind(), ErrorKind::InvalidData);
     assert!(refused.to_string().contains("another build of SAW"), "{refused}");
 }

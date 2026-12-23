@@ -5,6 +5,7 @@ pub const QUIET_CLOSES_A_STEP: Duration = Duration::from_millis(500);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Edit {
     Began,
+    Grabbed(u32),
     Changed,
     Ended,
     Replaced,
@@ -28,7 +29,7 @@ impl Steps {
                 self.last_change = None;
                 true
             }
-            Edit::Relisted => false,
+            Edit::Relisted | Edit::Grabbed(_) => false,
         }
     }
 

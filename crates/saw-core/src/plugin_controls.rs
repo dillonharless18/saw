@@ -5,7 +5,8 @@ use crate::notation::{no_track_named, quoted_name};
 use crate::tool_input::PluginControlsAsked;
 use crate::strip::MASTER_WORDS;
 use crate::claudes_curves::{CurveAskRefusal, knob_curve_in_words};
-use crate::{Automated, Bus, Command, ControlId, EffectSlot, KnobScale, PluginRef, Project, Strip, StripKey, Track};
+use crate::notation::join_with_and;
+use crate::{Automated, Bus, Command, ControlId, EffectSlot, KnobCurve, KnobScale, PluginRef, Project, Strip, StripKey, Track};
 
 pub const ON_OR_OFF: &str = "on or off";
 const WORDS_THAT_NAME_NOTHING: [&str; 13] =
@@ -27,12 +28,12 @@ pub struct PluginControl {
 
 impl PluginControl {
     pub fn scale(&self) -> KnobScale {
-        if !self.value_names.is_empty() || self.unit == ON_OR_OFF {
-            KnobScale::in_steps(self.least, self.most)
-        } else if self.logarithmic {
-            KnobScale::logarithmic(self.least, self.most)
-        } else {
-            KnobScale::linear(self.least, self.most)
+        let through_the_octaves = self.logarithmic && self.least > 0.0 && self.most > self.least;
+        match self.value_names.len() {
+            0 if self.unit == ON_OR_OFF => KnobScale::in_steps(self.least, self.most),
+            0 if through_the_octaves => KnobScale::logarithmic(self.least, self.most),
+            0 => KnobScale::linear(self.least, self.most),
+            names => KnobScale::in_steps(self.least, self.least + (names - 1) as f32),
         }
     }
 
@@ -119,7 +120,21 @@ pub struct ControlsOf {
     pub plugin: String,
     pub name: String,
     pub controls: Vec<PluginControl>,
-    pub curves_followed: bool,
+}
+
+impl ControlsOf {
+    pub fn knobs_told(&self) -> Vec<(&PluginControl, String)> {
+        told(&self.controls).named
+    }
+
+    fn offers(&self, control: ControlId) -> bool {
+        self.controls.iter().any(|offered| offered.id == control.0)
+    }
+
+    fn names_of(&self, curves: &[KnobCurve]) -> Option<Vec<String>> {
+        let told = self.knobs_told();
+        curves.iter().map(|curve| told.iter().find(|(control, _)| control.id == curve.control.0).map(|(_, name)| name.clone())).collect()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -326,9 +341,6 @@ impl PluginControls {
         let effect_place = place.checked_sub(1).map(PluginPlace::Effect).ok_or(CurveAskRefusal::NotAnEffect)?;
         let read = self.read_at(strip, effect_place).map_err(|refused| CurveAskRefusal::EffectNotRead(refused.to_string()))?;
         let effect = format!("{}, {}", quoted_name(&read.name), effect_place.on(strip));
-        if !read.curves_followed {
-            return Err(CurveAskRefusal::NotFollowed { effect });
-        }
         let told = told(&read.controls);
         let wanted = named.trim().to_lowercase();
         let Some((control, name)) = told.named.iter().find(|(_, name)| name.to_lowercase() == wanted) else {
@@ -337,6 +349,17 @@ impl PluginControls {
         let not_read = || CurveAskRefusal::EffectNotRead(PluginControlsRefused::NotRead { place: effect_place.on(strip) }.to_string());
         let slot = strip.slots.get(place - 1).ok_or_else(not_read)?;
         Ok(KnobAsked { of: Automated::Control { strip: strip.key, effect: slot.id, control: ControlId(control.id) }, control: (*control).clone(), name: name.clone(), effect })
+    }
+
+    pub(crate) fn curves_gone_with(&self, strip: StripKey, place: usize, plugin: &str, slot: &EffectSlot) -> String {
+        if slot.curves.is_empty() {
+            return String::new();
+        }
+        let read = self.read.iter().find(|read| read.strip == strip && read.place == PluginPlace::Effect(place) && read.plugin == plugin);
+        match read.and_then(|read| read.names_of(&slot.curves)) {
+            Some(names) => format!(", with its {} {}", join_with_and(&names), if names.len() == 1 { "curve" } else { "curves" }),
+            None => format!(", with its {}", counted(slot.curves.len(), "curve", "curves")),
+        }
     }
 
     pub(crate) fn to_set(&self, strip: &PluginsOn, place: PluginPlace, said: &str) -> Result<ControlsSetCarded, ControlsNotSet> {
@@ -393,12 +416,24 @@ fn knob_curves_said(read: &ControlsOf, on: &str, slot: Option<&EffectSlot>, posi
     let Some(slot) = slot else {
         return String::new();
     };
-    told(&read.controls)
+    let offered: String = told(&read.controls)
         .named
         .iter()
         .filter_map(|(control, name)| knob_curve_in_words(control, &format!("{name} curve"), slot.curve_of(ControlId(control.id)), position))
         .map(|said| format!("{}, {on}: {said}\n", quoted_name(&read.name)))
-        .collect()
+        .collect();
+    offered + &no_longer_offered_said(read, on, slot)
+}
+
+fn no_longer_offered_said(read: &ControlsOf, on: &str, slot: &EffectSlot) -> String {
+    match slot.curves.iter().filter(|curve| !read.offers(curve.control)).count() {
+        0 => String::new(),
+        kept => format!(
+            "{}, {on}: {} the plugin no longer offers, kept and not played\n",
+            quoted_name(&read.name),
+            counted(kept, "curve on a knob", "curves on knobs")
+        ),
+    }
 }
 
 fn counted_line(read: &ControlsOf, place: &str) -> String {
@@ -502,11 +537,23 @@ fn range_of(control: &PluginControl) -> String {
     format!("from {} to {}", number(control.least), with_unit(control.most, &control.unit))
 }
 
+const HERTZ: &str = "hz";
+const THOUSANDS_OF_HERTZ: [&str; 2] = ["khz", "k"];
+const HERTZ_IN_A_KILOHERTZ: f32 = 1000.0;
+
+fn in_thousands_of_hertz<'s>(said: &'s str, unit: &str) -> Option<&'s str> {
+    THOUSANDS_OF_HERTZ.iter().filter(|_| unit == HERTZ).find_map(|ending| said.strip_suffix(ending)).map(str::trim_end)
+}
+
 fn number_in(said: &str, unit: &str) -> Option<f32> {
     let lower = said.to_lowercase();
     let unit = unit.to_lowercase();
-    let without_unit = if unit.is_empty() { lower.as_str() } else { lower.strip_suffix(unit.as_str()).map_or(lower.as_str(), str::trim_end) };
-    without_unit.parse::<f32>().ok().filter(|number| number.is_finite())
+    let (number, times) = match in_thousands_of_hertz(&lower, &unit) {
+        Some(thousands) => (thousands, HERTZ_IN_A_KILOHERTZ),
+        None if unit.is_empty() => (lower.as_str(), 1.0),
+        None => (lower.strip_suffix(unit.as_str()).map_or(lower.as_str(), str::trim_end), 1.0),
+    };
+    number.parse::<f32>().ok().filter(|number| number.is_finite()).map(|number| number * times)
 }
 
 pub(crate) fn value_asked(control: &PluginControl, name: &str, said: &str) -> Result<f32, ControlsSetRefused> {

@@ -46,6 +46,7 @@ const EDITED: &str = "edited";
 const RELISTED: &str = "controls-changed";
 const CONTENTS_NOT_HELD: &str = "contents-not-held";
 const PRESSED: &str = "pressed";
+const GRABBED: &str = "grabbed";
 const FLAGS: usize = 6;
 const LOADED: &str = "loaded";
 const STATE: &str = "state";
@@ -258,6 +259,7 @@ pub fn unasked_line(unasked: &Unasked) -> String {
     match unasked {
         Unasked::Edited(edited) => format!("{EDITED} {}", edited_text(edited)),
         Unasked::Pressed(pressed) => format!("{PRESSED} {}", pressed_text(pressed)),
+        Unasked::Grabbed { control } => format!("{GRABBED} {control}"),
         Unasked::Relisted => RELISTED.to_string(),
         Unasked::ContentsNotHeld => CONTENTS_NOT_HELD.to_string(),
     }
@@ -267,6 +269,7 @@ pub fn unasked_from_line(line: &str) -> Option<Unasked> {
     match word_and_rest(line) {
         (EDITED, rest) => edited_of(rest).map(Unasked::Edited),
         (PRESSED, rest) => pressed_of(rest).map(Unasked::Pressed),
+        (GRABBED, control) => control.parse().ok().map(|control| Unasked::Grabbed { control }),
         _ if line == RELISTED => Some(Unasked::Relisted),
         _ if line == CONTENTS_NOT_HELD => Some(Unasked::ContentsNotHeld),
         _ => None,

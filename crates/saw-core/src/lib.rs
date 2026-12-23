@@ -1281,7 +1281,7 @@ pub use plugin_sound::plugin_sound_name;
 pub use plugins_not_running::{NotRunning, PluginAt, PluginsNotRunning, StripRunning, plugins_to_restart};
 pub use plugin_controls::{ControlSet, ControlsChanged, ControlsNotSet, ControlsOf, ControlsSetRefused, ControlsToSet, controls_card, controls_set_asked, ON_OR_OFF, PluginControl, PluginControls, PluginControlsRefused, PluginPlace, says_what_it_does};
 pub(crate) use plugin_controls::{KnobAsked, PluginsOn};
-pub use plugin::{AudioUnitId, FourCharCode, PluginFormat, PluginFound, PluginId, PluginIdRefused, PluginNotPlayable, PluginRef, PluginRole, PluginsFound};
+pub use plugin::{AudioUnitId, FourCharCode, PluginFormat, PluginFound, PluginId, PluginLabel, PluginIdRefused, PluginNotPlayable, PluginRef, PluginRole, PluginsFound};
 pub use pitches_named::{BadName, NoPitchesThere, NotesStartingInError};
 pub use notation::{BadLine, NOTE_NAMES, NotesError, RegionError, quoted_name};
 pub use record_input::RecordInput;

@@ -743,7 +743,7 @@ impl ProjectView {
             master_volume_curve: project.curve(Automated::MasterVolume).map(CurvePointView::all_of).unwrap_or_default(),
             master_effects: effects_of(project, StripKey::Master).iter().map(|effect| effect.id.clone()).collect(),
             master_effects_on: switches_of(project, StripKey::Master).to_vec(),
-            effect_knobs: effect_knobs_of(project),
+            effect_knobs: effect_knobs_of(session),
             rest_volume: REST_VOLUME,
             sounds: SOUNDS.iter().map(SoundView::of).collect(),
             pads: PADS.iter().map(PadView::of).collect(),

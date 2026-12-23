@@ -15,7 +15,7 @@ use crate::kept_helper::{CONTROLS_ANSWERED_WITHIN, News, NotStarted, Restating};
 use crate::plugin_helper::{Starting, asked_within};
 use crate::plugin_scan::name_of;
 use crate::track_of;
-use crate::what_helpers_share::{A_WINDOW_OPENS_WITHIN, ANSWER_ITS_WINDOW, HelperChanges, PlaceRead, PluginNotice, controls_changed};
+use crate::what_helpers_share::{A_WINDOW_OPENS_WITHIN, ANSWER_ITS_WINDOW, HelperChanges, KnobGrabbed, PlaceRead, PluginNotice, controls_changed};
 
 pub struct EffectOn {
     called: String,
@@ -303,6 +303,15 @@ impl EffectHelpers {
             }
         }
         known
+    }
+
+    pub fn knobs_grabbed(&mut self) -> Vec<KnobGrabbed> {
+        let grabbed_on = |chain: &mut KeptChain| {
+            let strip = chain.strip;
+            let of_each = chain.effects.iter_mut().enumerate().flat_map(move |(place, kept)| kept.knobs_grabbed().into_iter().map(move |control| KnobGrabbed { strip, place, control }));
+            of_each.collect::<Vec<_>>()
+        };
+        self.chains.iter_mut().flat_map(grabbed_on).collect()
     }
 
     pub fn window_keys(&mut self) -> Vec<Pressed> {

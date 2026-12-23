@@ -25,6 +25,7 @@ export function usePlugins({ bridge, setWhole, setNotice }: PluginsShell) {
     [bridge],
   );
   useEffect(() => bridge.onPluginEdited(setWhole), [bridge]);
+  useEffect(() => bridge.onPluginKnobFollows(setNotice), [bridge]);
   useEffect(() => {
     let changedSince = false;
     const unsubscribe = bridge.onPluginsChanged((changed) => {

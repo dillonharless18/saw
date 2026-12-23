@@ -200,6 +200,10 @@ impl<R: Reported> KeptHelper<R> {
         self.running().map(Helper::keys).unwrap_or_default()
     }
 
+    pub fn knobs_grabbed(&mut self) -> Vec<u32> {
+        self.running().map(Helper::knobs_grabbed).unwrap_or_default()
+    }
+
     pub fn edits(&mut self) -> Edits {
         let Helping::Running { helper, reported } = &mut self.helping else { return no_edits() };
         let edits = drained(helper, &mut self.plugin, reported);

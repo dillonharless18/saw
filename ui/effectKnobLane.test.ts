@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { automatedOf, kindOf, knobLane, laneLine, laneOf, lanesFor, pointSet, valueAtY } from "./automationLane";
+import { MOST_KNOB_SWITCHES, automatedOf, kindOf, knobLane, laneLine, laneOf, laneRow, lanesFor, pointSet, valueAtY } from "./automationLane";
+import type { EffectControl, EffectKnobsView } from "./bridge";
 import { positionOf } from "./knobScale";
-import { bus, effectKnobsOf, emptyProject, sawsFilterControls, sawsReverbControls, track } from "./testing/fakeBridge";
+import { bus, effectKnobsOf, emptyProject, knobNotOffered, sawsFilterControls, sawsReverbControls, track } from "./testing/fakeBridge";
 
 const KEYS = 3;
 const ROOM = 7;
@@ -113,5 +114,109 @@ describe("a stepped knob's lane", () => {
   it("keeps a knob that isn't stepped drawn as ramps", () => {
     expect(kindOf(cutoffLane, project).stepped).toBe(false);
     expect(laneLine(cutoff.curve, axis, kindOf(cutoffLane, project), HEIGHT)).toHaveLength(4);
+  });
+});
+
+const LOWPASS_SLOT = 50;
+const EQ_SLOT = 51;
+const A_KNOB_TAKEN_AWAY = 7;
+const KNOBS_OF_A_BIG_EQ = 40;
+const BAND_3 = 2;
+const BAND_9 = 8;
+const ON_KEYS = { strip: "track", track: KEYS } as const;
+const held = [{ tick: 0, value: 0.5 }];
+
+const lowpassControls: EffectControl[] = [
+  { id: 0, name: "Cutoff", unit: "Hz", least: 10, most: 21800, value: 1200, rest: 1200, valueNames: [], row: 0 },
+  { id: 1, name: "Resonance", unit: "dB", least: -20, most: 40, value: 0, rest: 0, valueNames: [], row: 0 },
+];
+const eqControls: EffectControl[] = Array.from({ length: KNOBS_OF_A_BIG_EQ }, (_, band) => ({
+  id: band,
+  name: `Band ${band + 1} Gain`,
+  unit: "dB",
+  least: -24,
+  most: 24,
+  value: 0,
+  rest: 0,
+  valueNames: [],
+  row: 0,
+}));
+
+const lowpass = (more: Partial<EffectKnobsView> = {}): EffectKnobsView => ({ ...effectKnobsOf(ON_KEYS, 0, LOWPASS_SLOT, "AULowpass (Apple)", lowpassControls), ...more });
+const through = (...effectKnobs: EffectKnobsView[]) => ({ ...emptyProject, tracks: [track(KEYS, "Keys")], effectKnobs });
+
+describe("a plugin's knobs in the lanes", () => {
+  it("are offered and named as SAW's own effects' knobs are, in the plugin's units", () => {
+    const open = through(lowpass());
+    const kind = kindOf(knobLane(LOWPASS_SLOT, 0), open);
+
+    expect(lanesFor(open, KEYS)).toEqual(["volume", "pan", knobLane(LOWPASS_SLOT, 0), knobLane(LOWPASS_SLOT, 1), "masterVolume"]);
+    expect(kind.name).toBe("AULowpass (Apple) \u203a Cutoff");
+    expect([kind.reads(0), kind.reads(1), kind.kept]).toEqual(["10 Hz", "21.8 kHz", null]);
+  });
+
+  it("are kept and not played when the plugin is missing, each lane named by its knob's number and saying why", () => {
+    const open = through(lowpass({ state: "missing", knobs: [knobNotOffered(0, held)] }));
+    const kind = kindOf(knobLane(LOWPASS_SLOT, 0), open);
+
+    expect(kind.name).toBe("AULowpass (Apple) \u203a Knob 0");
+    expect(kind.kept).toBe("AULowpass (Apple) is missing: its curves are kept");
+    expect(laneOf(open, KEYS, knobLane(LOWPASS_SLOT, 0)).curve).toEqual(held);
+  });
+
+  it("say the plugin isn't running when it didn't start or stopped", () => {
+    const open = through(lowpass({ state: "notRunning", knobs: [knobNotOffered(0, held)] }));
+
+    expect(kindOf(knobLane(LOWPASS_SLOT, 0), open).kept).toBe("AULowpass (Apple) isn't running: its curves are kept");
+  });
+
+  it("say so on the one lane whose knob the plugin no longer offers, beside the knobs it still does", () => {
+    const open = through(lowpass({ knobs: [...lowpass().knobs, knobNotOffered(A_KNOB_TAKEN_AWAY, held)] }));
+
+    expect(kindOf(knobLane(LOWPASS_SLOT, A_KNOB_TAKEN_AWAY), open)).toMatchObject({
+      name: "AULowpass (Apple) \u203a Knob 7",
+      kept: "The plugin no longer offers this knob: its curve is kept and not played",
+    });
+    expect(kindOf(knobLane(LOWPASS_SLOT, 0), open).kept).toBeNull();
+  });
+});
+
+describe("the lanes' row for a plugin with many knobs", () => {
+  const bigEq = (curves: Readonly<Record<number, typeof held>> = {}) => effectKnobsOf(ON_KEYS, 1, EQ_SLOT, "ACME EQ (ACME)", eqControls, curves);
+  const aSwitch = (setting: string) => ({ type: "switch", setting });
+
+  it("gives an effect of up to eight knobs a switch for each", () => {
+    const row = laneRow(through(lowpass()), KEYS, []);
+
+    expect(sawsFilterControls(0, 400, 0).length).toBeLessThanOrEqual(MOST_KNOB_SWITCHES);
+    expect(row).toEqual(["volume", "pan", knobLane(LOWPASS_SLOT, 0), knobLane(LOWPASS_SLOT, 1), "masterVolume"].map(aSwitch));
+  });
+
+  it("shows switches only for a big effect's knobs that hold a curve or show a lane, and lists the rest in one menu after them", () => {
+    const row = laneRow(through(lowpass(), bigEq({ [BAND_3]: held })), KEYS, [knobLane(EQ_SLOT, BAND_9)]);
+
+    const more = row.find((each) => each.type === "more");
+    expect(row.map((each) => (each.type === "switch" ? each.setting : `more:${each.slot}`))).toEqual([
+      "volume",
+      "pan",
+      knobLane(LOWPASS_SLOT, 0),
+      knobLane(LOWPASS_SLOT, 1),
+      knobLane(EQ_SLOT, BAND_3),
+      knobLane(EQ_SLOT, BAND_9),
+      `more:${EQ_SLOT}`,
+      "masterVolume",
+    ]);
+    expect(more).toMatchObject({ effect: "ACME EQ (ACME)" });
+    expect(more?.type === "more" && more.lanes.length).toBe(KNOBS_OF_A_BIG_EQ - 2);
+    expect(more?.type === "more" && more.lanes[0]).toEqual({ setting: knobLane(EQ_SLOT, 0), name: "Band 1 Gain" });
+  });
+
+  it("has no menu once every knob of a big effect is in the row", () => {
+    const everyBand = Object.fromEntries(eqControls.map((knob) => [knob.id, held]));
+
+    const row = laneRow(through(bigEq(everyBand)), KEYS, []);
+
+    expect(row.filter((each) => each.type === "more")).toEqual([]);
+    expect(row).toHaveLength(2 + KNOBS_OF_A_BIG_EQ + 1);
   });
 });

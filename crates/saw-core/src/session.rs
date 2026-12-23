@@ -12,7 +12,7 @@ use crate::cut::Cut;
 use crate::effects_asked::{EffectsAsked, MoveRefused};
 use crate::words_put_on::{WordsError, WordsLeft};
 use crate::tool_input::PluginControlsAsked;
-use crate::{AudioOnto, AudioSource, Clip, Fades, ControlsChanged, ControlsNotSet, ControlsToSet, MissingAudio, PickedAudio, PluginControls, PluginPlace, PluginControlsRefused, KnobAsked, PluginsOn, PluginNotPlayable, PluginRef, PluginsFound, PluginsNotRunning, PositionRefused, SoundSettingsRefusal, sound_settings_applied, sound_settings_asked, sound_settings_differing};
+use crate::{AudioOnto, AudioSource, Clip, Fades, ControlsChanged, ControlsNotSet, ControlsToSet, MissingAudio, PickedAudio, PluginControls, PluginPlace, PluginControlsRefused, KnobAsked, PluginsOn, PluginLabel, PluginNotPlayable, PluginRef, PluginsFound, PluginsNotRunning, PositionRefused, SoundSettingsRefusal, sound_settings_applied, sound_settings_asked, sound_settings_differing};
 use crate::record_input::RecordInput;
 use crate::grid::Grid;
 use crate::layout::{Arrangement, Layout, PaneWidths, TrackHeads};
@@ -1759,6 +1759,7 @@ pub struct Session {
     arrangement: Arrangement,
     plugin_controls: PluginControls,
     plugins_not_running: PluginsNotRunning,
+    plugin_labels: Vec<PluginLabel>,
     acting_at: SystemTime,
 }
 
@@ -1805,6 +1806,7 @@ impl Session {
             arrangement: Arrangement::Write,
             plugin_controls: PluginControls::default(),
             plugins_not_running: PluginsNotRunning::default(),
+            plugin_labels: Vec::new(),
             acting_at: SystemTime::UNIX_EPOCH,
         }
     }
@@ -1843,6 +1845,18 @@ impl Session {
 
     pub fn plugins_not_running(&self) -> &PluginsNotRunning {
         &self.plugins_not_running
+    }
+
+    pub fn know_plugin_labels(&mut self, labels: Vec<PluginLabel>) {
+        self.plugin_labels = labels;
+    }
+
+    pub fn plugin_labels_known(&self) -> &[PluginLabel] {
+        &self.plugin_labels
+    }
+
+    pub fn plugin_label(&self, id: &str) -> Option<&str> {
+        self.plugin_labels.iter().find(|label| label.id == id).map(|label| label.shown.as_str())
     }
 
     pub fn plugins_not_running_in_words(&self) -> String {
@@ -2802,7 +2816,13 @@ impl Session {
         let effect = self.effect_for_change(&asked, place, found)?;
         Ok(CardedStep {
             command: asked.removing(place),
-            lines: vec![format!("Removed the effect {} from place {} on {}", quoted_name(found.name_of(&effect.id)), place + 1, asked.words)],
+            lines: vec![format!(
+                "Removed the effect {} from place {} on {}{}",
+                quoted_name(found.name_of(&effect.id)),
+                place + 1,
+                asked.words,
+                asked.strip.effect_slots.get(place).map_or_else(String::new, |slot| self.plugin_controls.curves_gone_with(asked.key, place, &effect.id, slot))
+            )],
         })
     }
 

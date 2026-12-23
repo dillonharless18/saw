@@ -52,6 +52,9 @@ export async function openScene(scene: Scene, bridge: PreviewBridge): Promise<vo
     case "drawnEffect":
       await openDrawnEffect(opening.strip, opening.effect);
       return;
+    case "lanes":
+      for (const lane of opening.lanes) fireEvent.click(await screen.findByRole("button", { name: lane }));
+      return;
     case "knobLanes":
       for (const lane of opening.lanes) fireEvent.click(await screen.findByRole("button", { name: lane }));
       await openDrawnEffect(opening.strip, opening.effect);

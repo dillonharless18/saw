@@ -38,14 +38,18 @@ export interface KnobView {
   logarithmic: boolean;
   valueNames: string[];
   value: number;
+  offered: boolean;
   curve: CurvePoint[];
 }
+
+export type KnobsState = "read" | "missing" | "notRunning";
 
 export interface EffectKnobsView {
   of: EffectStrip;
   place: number;
   slot: number;
   effect: string;
+  state: KnobsState;
   knobs: KnobView[];
 }
 
@@ -1102,6 +1106,7 @@ export interface Bridge {
   dragEffectControl(of: EffectStrip, place: number, control: number, value: number): Promise<ProjectView>;
   settleBeforeLeaving(): Promise<ProjectView>;
   onPluginEdited(callback: (project: ProjectView) => void): Unsubscribe;
+  onPluginKnobFollows(callback: (note: string) => void): Unsubscribe;
   onPluginKey(callback: (key: PluginKey) => void): Unsubscribe;
   plugins(): Promise<PluginsView>;
   rescanPlugins(): Promise<PluginsView>;
@@ -1409,6 +1414,7 @@ export const tauriBridge: Bridge = {
   dragEffectControl: (of, place, control, value) => invoke<ProjectView>("drag_effect_control", { of, place, control, value }),
   settleBeforeLeaving: () => invoke<ProjectView>("settle_before_leaving"),
   onPluginEdited: (callback) => subscribe<ProjectView>("plugin-edited", callback),
+  onPluginKnobFollows: (callback) => subscribe<string>("plugin-knob-follows", callback),
   onPluginKey: (callback) => subscribe<PluginKey>("plugin-key", callback),
   plugins: () => invoke<PluginsView>("plugins"),
   rescanPlugins: () => invoke<PluginsView>("rescan_plugins"),

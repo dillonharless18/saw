@@ -25,6 +25,18 @@ pub struct PluginFound {
     pub starts_with: Vec<u8>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PluginLabel {
+    pub id: String,
+    pub shown: String,
+}
+
+impl PluginLabel {
+    pub fn of(id: &str, name: &str, maker: &str) -> PluginLabel {
+        PluginLabel { id: id.to_string(), shown: format!("{name} ({maker})") }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PluginsFound {
     pub scanning: bool,

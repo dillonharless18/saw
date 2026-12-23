@@ -71,6 +71,17 @@ describe("the browser preview", () => {
     expect(filter.getByText("Cutoff follows its curve: edit or clear the curve to change it.")).toBeTruthy();
   });
 
+  it("opens plugin-knob-lanes with a plugin's Cutoff lane in hertz, the lane of a knob it no longer offers, and a missing plugin's lane, the last two greyed and saying why", async () => {
+    await showScene("plugin-knob-lanes");
+    const lane = (name: string) => screen.getByRole("group", { name: `${name} lane` });
+    const cutoff = lane("AULowpass (Apple) \u203a Cutoff");
+    const points = within(cutoff).getAllByRole("button").filter((each) => each.classList.contains("automation-lane-point"));
+    expect(cutoff.getAttribute("aria-disabled")).toBeNull();
+    expect(points[points.length - 1].getAttribute("aria-label")).toMatch(/kHz$/);
+    expect(within(lane("AULowpass (Apple) \u203a Knob 7")).getByRole("note").textContent).toBe("The plugin no longer offers this knob: its curve is kept and not played");
+    expect(within(lane("au:aufx:Vrb1:Acme \u203a Knob 2")).getByRole("note").textContent).toBe("au:aufx:Vrb1:Acme is missing: its curves are kept");
+  });
+
   it("opens formatted-reply with Claude's reply drawn with its formatting", async () => {
     await showScene("formatted-reply");
     const reply = (await screen.findByText("What I'd change")).closest<HTMLElement>(".reply-words")!;

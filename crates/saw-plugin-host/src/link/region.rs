@@ -9,7 +9,7 @@ use crate::plugin::MOST_TURNS;
 
 pub const MOST_FRAMES: usize = 512;
 pub(crate) const MOST_NOTES: usize = 1024;
-pub(crate) const LAYOUT: u32 = 2;
+pub(crate) const LAYOUT: u32 = 3;
 
 #[repr(C)]
 pub(crate) struct Shared {
@@ -181,7 +181,8 @@ mod tests {
     use super::*;
 
     const AN_OLD_SAWS_FIRST_WORD: u32 = 0;
-    const SIZE_OF_LAYOUT_2: usize = 24_672;
+    const SIZE_OF_THE_REGION: usize = 24_672;
+    const LAYOUT_SINCE_THE_HELPER_NAMES_THE_KNOB_TAKEN_HOLD_OF: u32 = 3;
 
     fn a_name(what: &str) -> String {
         format!("saw-t{}-{what}", std::process::id())
@@ -210,7 +211,7 @@ mod tests {
 
     #[test]
     fn a_change_to_the_regions_size_comes_with_a_new_layout_number() {
-        assert_eq!((LAYOUT, size_of::<Shared>()), (2, SIZE_OF_LAYOUT_2));
+        assert_eq!((LAYOUT, size_of::<Shared>()), (LAYOUT_SINCE_THE_HELPER_NAMES_THE_KNOB_TAKEN_HOLD_OF, SIZE_OF_THE_REGION));
     }
 
     #[test]

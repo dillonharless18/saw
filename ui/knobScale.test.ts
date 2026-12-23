@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { knobReads, knobTyped, positionFine, positionOf, positionStep, valueAt } from "./knobScale";
+import casesTheEngineReadsToo from "../crates/saw-core/src/knob_scale_cases.json";
+import { ON_OR_OFF, isStepped, knobReads, knobTyped, positionFine, positionOf, positionStep, valueAt } from "./knobScale";
 
 const plain = { unit: "", least: 0, most: 100, logarithmic: false, valueNames: [] };
 const cutoff = { unit: "Hz", least: 20, most: 20000, logarithmic: true, valueNames: [] };
@@ -81,5 +82,38 @@ describe("a knob's value in words", () => {
     expect(knobTyped(rate, "1/3")).toBeNull();
     expect(knobTyped(cutoff, "0 Hz")).toBeLessThan(0);
     expect(knobTyped(cutoff, "30 kHz")).toBeGreaterThan(1);
+  });
+});
+
+const shape = { unit: "", least: 1, most: 4, logarithmic: false, valueNames: ["Sine", "Triangle", "Saw", "Square"] };
+const bypass = { unit: ON_OR_OFF, least: 0, most: 1, logarithmic: false, valueNames: [] };
+const AS_NEAR_AS_A_LANE_SHOWS = 1e-4;
+
+describe("a plugin's knob in its lane and in the engine", () => {
+  it("is at the same value at every position of the cases the engine's test reads too", () => {
+    expect(casesTheEngineReadsToo.length).toBeGreaterThanOrEqual(9);
+    for (const { knob, at } of casesTheEngineReadsToo) {
+      for (const [position, units] of at) {
+        const drawn = valueAt(knob, position);
+        expect(Math.abs(drawn - units), `${JSON.stringify(knob)} at ${position}: ${drawn}, not ${units}`).toBeLessThanOrEqual(Math.max(1, Math.abs(units)) * AS_NEAR_AS_A_LANE_SHOWS);
+      }
+    }
+  });
+
+  it("counts a named knob's steps from its least value, one a name", () => {
+    expect([0, 0.4, 0.5, 1].map((position) => valueAt(shape, position))).toEqual([1, 2, 3, 4]);
+    expect(positionOf(shape, 3)).toBeCloseTo(2 / 3);
+    expect(knobReads(shape, 1)).toBe("Sine");
+    expect(knobReads(shape, 4)).toBe("Square");
+    expect(knobTyped(shape, "saw")).toBeCloseTo(2 / 3);
+    expect(valueAt(shape, knobTyped(shape, "Square")!)).toBe(4);
+  });
+
+  it("is off or on for an on-or-off knob, switching at the middle of the lane", () => {
+    expect(isStepped(bypass)).toBe(true);
+    expect([0, 0.49, 0.5, 1].map((position) => valueAt(bypass, position))).toEqual([0, 0, 1, 1]);
+    expect([knobReads(bypass, 0), knobReads(bypass, 1)]).toEqual(["off", "on"]);
+    expect(knobTyped(bypass, "On")).toBe(1);
+    expect(positionStep(bypass)).toBe(1);
   });
 });

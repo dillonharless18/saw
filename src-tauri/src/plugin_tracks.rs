@@ -12,6 +12,7 @@ use crate::helper_starts::Starts;
 use crate::effect_helpers::effects_of;
 use crate::view::StripDto;
 use crate::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers, PluginNotice, edits_into};
+use crate::curved_knob_grabs::the_curve_wins_notes;
 use crate::plugin_controls::controls_followed;
 use crate::plugin_scan::{Find, PluginsView, name_of, rescan};
 use crate::{AppState, ProjectView, handed_over, lock, session_taken_now, play_session, track_of};
@@ -21,6 +22,7 @@ const MASTER: &str = "Master";
 const PLUGIN_EDITED: &str = "plugin-edited";
 const PLUGINS_CHANGED: &str = "plugins-changed";
 const PLUGIN_KEY: &str = "plugin-key";
+const PLUGIN_KNOB_FOLLOWS: &str = "plugin-knob-follows";
 const WATCHED_EVERY: Duration = Duration::from_millis(250);
 const KEYS_WATCHED_EVERY: Duration = Duration::from_millis(10);
 const LONG_ENOUGH_FOR_A_PLUGIN_RENDERING_OFFLINE: Duration = Duration::from_secs(2);
@@ -202,20 +204,37 @@ fn states_given_back_where_curves_let_go(state: &AppState) -> Result<(), String>
     Ok(())
 }
 
+fn curve_wins_notes_now(state: &AppState) -> Result<Vec<String>, String> {
+    let session = session_taken_now(&state.session)?;
+    let grabbed = lock(&state.plugins, "plugins")?.effect_knobs_grabbed();
+    Ok(the_curve_wins_notes(&session, &grabbed))
+}
+
+fn view_now(state: &AppState) -> Result<ProjectView, String> {
+    Ok(ProjectView::of(&*session_taken_now(&state.session)?))
+}
+
 fn watched_once(app: &AppHandle, shown: &mut PluginsNotRunning) -> Result<(), String> {
     let state = app.state::<AppState>();
     let (Ok(notices), Ok(edited), Ok(not_running)) = (notices_now(&state), window_edits_taken(&state, PluginHelpers::window_edits), not_running_followed(&state)) else {
         return Err("a lock was poisoned".to_string());
     };
     states_given_back_where_curves_let_go(&state)?;
-    controls_followed(&state, &found_now(&state)?)?;
+    let a_plugins_knobs_read_anew = controls_followed(&state, &found_now(&state)?)?;
     for notice in notices.into_iter().map(PluginStoppedView::of) {
         if let Err(error) = app.emit(PLUGIN_STOPPED, notice) {
             eprintln!("a plugin's notice was not shown: {error}");
         }
     }
-    tell_the_page(app, edited);
-    if not_running != *shown {
+    for note in curve_wins_notes_now(&state)? {
+        if let Err(error) = app.emit(PLUGIN_KNOB_FOLLOWS, note) {
+            eprintln!("the note that a knob follows its curve was not shown: {error}");
+        }
+    }
+    let running_changed = not_running != *shown;
+    let lanes_changed = a_plugins_knobs_read_anew || running_changed;
+    tell_the_page(app, if lanes_changed { Some(view_now(&state)?) } else { edited });
+    if running_changed {
         *shown = not_running;
         tell_of_plugins(app, &state);
     }

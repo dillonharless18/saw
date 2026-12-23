@@ -13,23 +13,30 @@ const OFF_THE_LANE = -1;
 
 export const NO_KNOB: KnobShape & Pick<KnobView, "value"> = { unit: "", least: 0, most: 1, logarithmic: false, valueNames: [], value: 0 };
 
-export const isStepped = (knob: KnobShape): boolean => knob.valueNames.length > 0;
+export const ON_OR_OFF = "on or off";
+const OFF_THEN_ON: readonly string[] = ["off", "on"];
+
+const isSwitch = (knob: KnobShape) => knob.valueNames.length === 0 && knob.unit === ON_OR_OFF;
+
+const stepNames = (knob: KnobShape): readonly string[] => (isSwitch(knob) ? OFF_THEN_ON : knob.valueNames);
+
+export const isStepped = (knob: KnobShape): boolean => stepNames(knob).length > 0;
 
 const isLogarithmic = (knob: KnobShape): boolean => knob.logarithmic && knob.least > 0 && knob.most > knob.least;
 
-const lastStep = (knob: KnobShape) => knob.valueNames.length - 1;
+const lastStep = (knob: KnobShape) => (isSwitch(knob) ? knob.most - knob.least : knob.valueNames.length - 1);
 
 const clampedPosition = (position: number) => Math.min(1, Math.max(0, position));
 
 export function valueAt(knob: KnobShape, position: number): number {
   const along = clampedPosition(position);
-  if (isStepped(knob)) return Math.round(along * lastStep(knob));
+  if (isStepped(knob)) return knob.least + Math.round(along * lastStep(knob));
   if (isLogarithmic(knob)) return knob.least * (knob.most / knob.least) ** along;
   return knob.least + along * (knob.most - knob.least);
 }
 
 export function positionOf(knob: KnobShape, value: number): number {
-  if (isStepped(knob)) return lastStep(knob) === 0 ? 0 : value / lastStep(knob);
+  if (isStepped(knob)) return lastStep(knob) === 0 ? 0 : (value - knob.least) / lastStep(knob);
   if (isLogarithmic(knob)) return value <= 0 ? OFF_THE_LANE : Math.log(value / knob.least) / Math.log(knob.most / knob.least);
   return (value - knob.least) / (knob.most - knob.least);
 }
@@ -49,7 +56,7 @@ const numberShown = (knob: KnobShape, value: number) => (knob.most - knob.least 
 const withUnit = (number: number, unit: string) => (unit === "" || unit === "%" ? `${number}${unit}` : `${number} ${unit}`);
 
 export function knobReads(knob: KnobShape, value: number): string {
-  if (isStepped(knob)) return knob.valueNames[Math.round(value)] ?? "";
+  if (isStepped(knob)) return stepNames(knob)[Math.round(value - knob.least)] ?? "";
   if (knob.unit === "Hz") return frequencyInWords(value);
   return withUnit(numberShown(knob, value), knob.unit);
 }
@@ -69,8 +76,8 @@ function numberTyped(knob: KnobShape, text: string): number | null {
 export function knobTyped(knob: KnobShape, text: string): number | null {
   const typed = text.trim();
   if (isStepped(knob)) {
-    const step = knob.valueNames.findIndex((name) => name.toLowerCase() === typed.toLowerCase());
-    return step === -1 ? null : positionOf(knob, step);
+    const step = stepNames(knob).findIndex((name) => name.toLowerCase() === typed.toLowerCase());
+    return step === -1 ? null : positionOf(knob, knob.least + step);
   }
   const value = numberTyped(knob, typed);
   return value === null ? null : positionOf(knob, value);

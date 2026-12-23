@@ -115,7 +115,7 @@ impl Plugin for Swept {
             self.knobs = Knobs { level: LEVEL_BY_HAND, ..self.knobs };
         }
         if self.windows_opened > 1 && self.hand == Hand::TurnsLevelTold {
-            self.edits.extend([Edit::Began, Edit::Changed, Edit::Ended]);
+            self.edits.extend([Edit::Grabbed(LEVEL), Edit::Began, Edit::Changed, Edit::Ended]);
         }
         Ok(())
     }

@@ -73,6 +73,10 @@ impl KeptEffect {
         self.helped_mut().map(KeptHelper::keys).unwrap_or_default()
     }
 
+    pub fn knobs_grabbed(&mut self) -> Vec<u32> {
+        self.helped_mut().map(KeptHelper::knobs_grabbed).unwrap_or_default()
+    }
+
     pub fn edits(&mut self) -> Edits {
         self.helped_mut().map_or_else(no_edits, KeptHelper::edits)
     }

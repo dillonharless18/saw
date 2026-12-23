@@ -20,6 +20,7 @@ use crate::plugin_scan::{name_of, now_found};
 use crate::track_of;
 pub use crate::what_helpers_share::{A_WINDOW_OPENS_WITHIN, ANSWER_ITS_WINDOW, HelperChanges, PlaceRead, PluginNotice};
 use crate::what_helpers_share::controls_changed;
+pub use crate::what_helpers_share::KnobGrabbed;
 
 pub fn stopped_notice(plugin: &str, track: &Track) -> String {
     format!("The plugin “{plugin}” on “{}” stopped, so that track is silent. Restart it to hear it again.", track.name)
@@ -407,6 +408,13 @@ impl PluginHelpers {
         }
         edits.extend(self.effects.window_edits());
         edits
+    }
+
+    pub fn effect_knobs_grabbed(&mut self) -> Vec<KnobGrabbed> {
+        for kept in &mut self.kept {
+            let _an_instruments_knobs_take_no_curves = kept.helper.knobs_grabbed();
+        }
+        self.effects.knobs_grabbed()
     }
 
     pub fn give_back_the_states_curves_let_go(&mut self) {

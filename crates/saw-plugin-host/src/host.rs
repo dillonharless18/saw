@@ -81,6 +81,7 @@ pub struct Edited {
 pub enum Unasked {
     Edited(Edited),
     Pressed(Pressed),
+    Grabbed { control: u32 },
     Relisted,
     ContentsNotHeld,
 }
@@ -108,6 +109,7 @@ pub struct Host {
     holding: Holding,
     edited: Vec<Edited>,
     relisted: bool,
+    grabbed: Vec<u32>,
     contents_not_held: bool,
 }
 
@@ -263,6 +265,7 @@ impl Host {
             holding: Holding::Done,
             edited: Vec::new(),
             relisted: false,
+            grabbed: Vec::new(),
             contents_not_held: false,
         }
     }
@@ -304,6 +307,9 @@ impl Host {
         let mut closed = false;
         for edit in self.edits().unwrap_or_default() {
             self.relisted |= edit == Edit::Relisted;
+            if let Edit::Grabbed(control) = edit {
+                self.grabbed.push(control);
+            }
             closed |= self.steps.heard(edit, now);
         }
         closed
@@ -323,9 +329,10 @@ impl Host {
 
     pub fn take_unasked(&mut self) -> Vec<Unasked> {
         let edited = self.take_edited().into_iter().map(Unasked::Edited);
+        let grabbed = std::mem::take(&mut self.grabbed).into_iter().map(|control| Unasked::Grabbed { control });
         let relisted = self.take_relisted().then_some(Unasked::Relisted);
         let not_held = self.take_contents_not_held().then_some(Unasked::ContentsNotHeld);
-        edited.chain(relisted).chain(not_held).collect()
+        edited.chain(grabbed).chain(relisted).chain(not_held).collect()
     }
 
     fn alongside(&mut self) -> Result<&mut Box<dyn Alongside>, Refused> {

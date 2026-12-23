@@ -1,23 +1,32 @@
-use saw_core::{ControlId, EffectSlot, PluginRef, Project, StripKey};
-use saw_plugin_host::Parameter;
+use saw_core::{ControlId, ControlsOf, EffectSlot, KnobCurve, NotRunning, PluginAt, PluginControl, PluginPlace, PluginRef, Session, StripKey};
 use serde::Serialize;
 
 use crate::built_in_effects::{built_in_controls, built_in_effects};
+use crate::plugin_controls::control_for_the_core;
 use crate::view::{CurvePointView, StripDto};
+
+#[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+enum KnobsState {
+    Read,
+    Missing,
+    NotRunning,
+}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct EffectKnobsView {
+pub struct EffectKnobsView {
     of: StripDto,
     place: usize,
     slot: u32,
     effect: String,
+    state: KnobsState,
     knobs: Vec<KnobView>,
 }
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct KnobView {
+pub struct KnobView {
     id: u32,
     name: String,
     unit: String,
@@ -26,35 +35,85 @@ pub(crate) struct KnobView {
     logarithmic: bool,
     value_names: Vec<String>,
     value: f32,
+    offered: bool,
     curve: Vec<CurvePointView>,
 }
 
-fn knob_of(control: Parameter, slot: &EffectSlot) -> KnobView {
+fn offered_knob(control: &PluginControl, name: String, slot: &EffectSlot) -> KnobView {
     KnobView {
         curve: CurvePointView::all_of(slot.curve_of(ControlId(control.id))),
         id: control.id,
-        name: control.name,
-        unit: control.unit,
+        name,
+        unit: control.unit.clone(),
         least: control.least,
         most: control.most,
         logarithmic: control.logarithmic,
-        value_names: control.value_names,
+        value_names: control.value_names.clone(),
         value: control.value,
+        offered: true,
     }
 }
 
-fn label_of(effect: &PluginRef) -> String {
-    built_in_effects()
-        .into_iter()
-        .find(|found| found.id == effect.id)
-        .map_or_else(
-            || effect.id.clone(),
-            |found| format!("{} ({})", found.name, found.maker),
-        )
+fn knob_not_offered(kept: &KnobCurve) -> KnobView {
+    KnobView {
+        curve: CurvePointView::all_of(&kept.curve),
+        id: kept.control.0,
+        name: String::new(),
+        unit: String::new(),
+        least: 0.0,
+        most: 1.0,
+        logarithmic: false,
+        value_names: Vec::new(),
+        value: 0.0,
+        offered: false,
+    }
 }
 
-fn labels_on_a_strip(effects: &[PluginRef]) -> Vec<String> {
-    let labels: Vec<String> = effects.iter().map(label_of).collect();
+fn saws_own_knobs(effect: &PluginRef, slot: &EffectSlot) -> Option<Vec<KnobView>> {
+    let controls = built_in_controls(effect)?;
+    Some(controls.iter().map(control_for_the_core).map(|control| offered_knob(&control, control.name.clone(), slot)).collect())
+}
+
+fn curved_knob_it_did_not_name(read: &ControlsOf, kept: &KnobCurve, slot: &EffectSlot) -> KnobView {
+    read.controls
+        .iter()
+        .find(|control| control.id == kept.control.0)
+        .map_or_else(|| knob_not_offered(kept), |control| offered_knob(control, control.name.clone(), slot))
+}
+
+fn knobs_read(read: &ControlsOf, slot: &EffectSlot) -> Vec<KnobView> {
+    let told = read.knobs_told();
+    let named = |control: ControlId| told.iter().any(|(knob, _)| knob.id == control.0);
+    let curved_and_not_named = slot.curves.iter().filter(|kept| !named(kept.control)).map(|kept| curved_knob_it_did_not_name(read, kept, slot));
+    told.iter().map(|(control, name)| offered_knob(control, name.clone(), slot)).chain(curved_and_not_named).collect()
+}
+
+fn state_of_a_plugin_not_read(session: &Session, strip: StripKey, place: usize) -> Option<KnobsState> {
+    match session.plugins_not_running().state_of(PluginAt::Effect(strip, place))? {
+        NotRunning::Missing => Some(KnobsState::Missing),
+        NotRunning::Late | NotRunning::Stopped => Some(KnobsState::NotRunning),
+        NotRunning::Starting => None,
+    }
+}
+
+fn knobs_of(session: &Session, strip: StripKey, place: usize, effect: &PluginRef, slot: &EffectSlot) -> Option<(KnobsState, Vec<KnobView>)> {
+    if let Some(own) = saws_own_knobs(effect, slot) {
+        return Some((KnobsState::Read, own));
+    }
+    let read = session.plugin_controls_known().read.iter().find(|read| read.strip == strip && read.place == PluginPlace::Effect(place) && read.plugin == effect.id);
+    match read {
+        Some(read) => Some((KnobsState::Read, knobs_read(read, slot))),
+        None => Some((state_of_a_plugin_not_read(session, strip, place)?, slot.curves.iter().map(knob_not_offered).collect())),
+    }
+}
+
+fn label_of(session: &Session, effect: &PluginRef) -> String {
+    let saws_own = built_in_effects().into_iter().find(|found| found.id == effect.id).map(|found| format!("{} ({})", found.name, found.maker));
+    saws_own.or_else(|| session.plugin_label(&effect.id).map(str::to_string)).unwrap_or_else(|| effect.id.clone())
+}
+
+fn labels_on_a_strip(session: &Session, effects: &[PluginRef]) -> Vec<String> {
+    let labels: Vec<String> = effects.iter().map(|effect| label_of(session, effect)).collect();
     let repeated = |label: &String| labels.iter().filter(|other| *other == label).count() > 1;
     labels
         .iter()
@@ -69,33 +128,32 @@ fn labels_on_a_strip(effects: &[PluginRef]) -> Vec<String> {
         .collect()
 }
 
-fn knobs_on(project: &Project, strip: StripKey) -> Vec<EffectKnobsView> {
-    let Some(on) = project.strip(strip) else {
+fn knobs_on(session: &Session, strip: StripKey) -> Vec<EffectKnobsView> {
+    let Some(on) = session.project().strip(strip) else {
         return Vec::new();
     };
-    let labels = labels_on_a_strip(&on.effects);
+    let labels = labels_on_a_strip(session, &on.effects);
     on.effects
         .iter()
         .zip(&on.effect_slots)
         .zip(labels)
         .enumerate()
         .filter_map(|(place, ((effect, slot), effect_label))| {
-            let controls = built_in_controls(effect)?;
-            Some(EffectKnobsView {
+            let (state, knobs) = knobs_of(session, strip, place, effect, slot)?;
+            (!knobs.is_empty()).then(|| EffectKnobsView {
                 of: StripDto::of(strip),
                 place,
                 slot: slot.id.0,
                 effect: effect_label,
-                knobs: controls
-                    .into_iter()
-                    .map(|control| knob_of(control, slot))
-                    .collect(),
+                state,
+                knobs,
             })
         })
         .collect()
 }
 
-fn strip_keys(project: &Project) -> impl Iterator<Item = StripKey> + '_ {
+fn strip_keys(session: &Session) -> impl Iterator<Item = StripKey> + '_ {
+    let project = session.project();
     let tracks = project
         .tracks()
         .iter()
@@ -104,17 +162,18 @@ fn strip_keys(project: &Project) -> impl Iterator<Item = StripKey> + '_ {
     tracks.chain(buses).chain([StripKey::Master])
 }
 
-pub(crate) fn effect_knobs_of(project: &Project) -> Vec<EffectKnobsView> {
-    strip_keys(project)
-        .flat_map(|strip| knobs_on(project, strip))
+pub fn effect_knobs_of(session: &Session) -> Vec<EffectKnobsView> {
+    strip_keys(session)
+        .flat_map(|strip| knobs_on(session, strip))
         .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use saw_core::{
-        Automated, AutomationPoint, Command, ControlId, CurveEdit, PluginRef, Project, Session,
-        StripKey, TimeSignature, TrackId,
+        Automated, AutomationPoint, Command, ControlId, ControlsOf, CurveEdit, NotRunning, ON_OR_OFF,
+        PluginAt, PluginControl, PluginControls, PluginLabel, PluginPlace, PluginRef, PluginsNotRunning,
+        Project, Session, StripKey, TimeSignature, TrackId,
     };
     use serde_json::json;
 
@@ -154,7 +213,7 @@ mod tests {
             }])
             .expect("it goes on");
 
-        let listed = page_json(effect_knobs_of(session.project()));
+        let listed = page_json(effect_knobs_of(&session));
 
         let slot = slot_of(&session, track, 0);
         assert_eq!(
@@ -183,7 +242,7 @@ mod tests {
         );
         assert_eq!(
             listed[0]["knobs"][1],
-            json!({ "id": CUTOFF, "name": "Cutoff", "unit": "Hz", "least": 20.0, "most": 20000.0, "logarithmic": true, "valueNames": [], "value": 400.0, "curve": [] })
+            json!({ "id": CUTOFF, "name": "Cutoff", "unit": "Hz", "least": 20.0, "most": 20000.0, "logarithmic": true, "valueNames": [], "value": 400.0, "offered": true, "curve": [] })
         );
         assert_eq!(
             listed[0]["knobs"][0]["valueNames"],
@@ -226,7 +285,7 @@ mod tests {
             }])
             .expect("the curve is drawn");
 
-        let listed = page_json(effect_knobs_of(session.project()));
+        let listed = page_json(effect_knobs_of(&session));
 
         assert_eq!(
             listed[0]["knobs"][1]["curve"],
@@ -236,7 +295,7 @@ mod tests {
     }
 
     #[test]
-    fn effects_on_buses_and_the_master_are_listed_after_the_tracks_and_a_plugin_lists_nothing_yet()
+    fn effects_on_buses_and_the_master_are_listed_after_the_tracks_and_a_plugin_not_read_with_no_curves_lists_nothing()
     {
         let mut session = a_project();
         session
@@ -266,7 +325,7 @@ mod tests {
             ])
             .expect("the effects go on");
 
-        let listed = page_json(effect_knobs_of(session.project()));
+        let listed = page_json(effect_knobs_of(&session));
 
         assert_eq!(listed.as_array().expect("a list").len(), 2);
         assert_eq!(listed[0]["of"], json!({ "strip": "bus", "bus": room.0 }));
@@ -293,7 +352,7 @@ mod tests {
             ])
             .expect("both go on");
 
-        let listed = page_json(effect_knobs_of(session.project()));
+        let listed = page_json(effect_knobs_of(&session));
 
         assert_eq!(listed[0]["effect"], json!("Reverb (SAW) 1"));
         assert_eq!(listed[1]["effect"], json!("Reverb (SAW) 2"));
@@ -329,7 +388,7 @@ mod tests {
                 },
             }])
             .expect("a point");
-        let before = page_json(effect_knobs_of(session.project()));
+        let before = page_json(effect_knobs_of(&session));
 
         session
             .edit(vec![Command::RemoveEffect {
@@ -337,10 +396,255 @@ mod tests {
                 place: 0,
             }])
             .expect("it comes off");
-        assert_eq!(page_json(effect_knobs_of(session.project())), json!([]));
+        assert_eq!(page_json(effect_knobs_of(&session)), json!([]));
 
         session.undo().expect("it undoes");
-        assert_eq!(page_json(effect_knobs_of(session.project())), before);
+        assert_eq!(page_json(effect_knobs_of(&session)), before);
         assert_eq!(before[0]["slot"], json!(slot.0));
+    }
+
+    const LOWPASS: &str = "au:aufx:lpas:ACME";
+    const LOWPASS_CUTOFF: u32 = 0;
+    const LOWPASS_RESONANCE: u32 = 1;
+    const A_KNOB_ACME_TOOK_AWAY: u32 = 9;
+    const SLOT_WITH_NO_NAME: u32 = 4;
+
+    fn knob(id: u32, name: &str, (least, most): (f32, f32), unit: &str) -> PluginControl {
+        PluginControl {
+            id,
+            name: name.to_string(),
+            unit: unit.to_string(),
+            least,
+            most,
+            value: least,
+            value_names: Vec::new(),
+            logarithmic: false,
+        }
+    }
+
+    fn lowpass_knobs() -> Vec<PluginControl> {
+        vec![
+            PluginControl {
+                logarithmic: true,
+                value: 1_200.0,
+                ..knob(LOWPASS_CUTOFF, "Cutoff", (10.0, 21_800.0), "Hz")
+            },
+            knob(LOWPASS_RESONANCE, "Resonance", (-20.0, 40.0), "dB"),
+            knob(2, "Gain", (0.0, 1.0), ""),
+            knob(3, "Gain", (0.0, 1.0), ""),
+            knob(SLOT_WITH_NO_NAME, "Param 4", (0.0, 1.0), ""),
+            knob(5, "Bypass", (0.0, 1.0), ON_OR_OFF),
+        ]
+    }
+
+    fn keys_through_a_lowpass() -> (Session, StripKey) {
+        let mut session = a_project();
+        let track = StripKey::Track(first_track(&session));
+        session
+            .edit(vec![Command::AddEffect {
+                strip: track,
+                effect: PluginRef {
+                    id: LOWPASS.to_string(),
+                    state: vec![1],
+                },
+            }])
+            .expect("the plugin goes on");
+        (session, track)
+    }
+
+    fn its_knobs_read(session: &mut Session, strip: StripKey, controls: Vec<PluginControl>) {
+        session.know_plugin_controls(PluginControls {
+            read: vec![ControlsOf {
+                strip,
+                place: PluginPlace::Effect(0),
+                plugin: LOWPASS.to_string(),
+                name: "Lowpass".to_string(),
+                controls,
+            }],
+        });
+    }
+
+    fn a_point_on(session: &mut Session, strip: StripKey, control: u32) {
+        let of = Automated::Control {
+            strip,
+            effect: session.project().strip(strip).expect("the strip").effect_slots[0].id,
+            control: ControlId(control),
+        };
+        session
+            .edit(vec![Command::EditCurve {
+                of,
+                edit: CurveEdit::Add {
+                    tick: 0,
+                    value: 0.5,
+                },
+            }])
+            .expect("a point");
+    }
+
+    fn names_and_whether_offered(listed: &serde_json::Value) -> Vec<(String, bool)> {
+        listed["knobs"]
+            .as_array()
+            .expect("knobs")
+            .iter()
+            .map(|knob| {
+                (
+                    knob["name"].as_str().expect("a name").to_string(),
+                    knob["offered"].as_bool().expect("offered or not"),
+                )
+            })
+            .collect()
+    }
+
+    fn named(names: &[&str]) -> Vec<(String, bool)> {
+        names.iter().map(|name| (name.to_string(), true)).collect()
+    }
+
+    #[test]
+    fn a_plugin_whose_knobs_are_read_lists_those_saw_can_name_as_plugin_controls_names_them() {
+        let (mut session, track) = keys_through_a_lowpass();
+        its_knobs_read(&mut session, track, lowpass_knobs());
+        session.know_plugin_labels(vec![PluginLabel::of(LOWPASS, "Lowpass", "ACME")]);
+
+        let listed = page_json(effect_knobs_of(&session));
+
+        assert_eq!(listed[0]["effect"], json!("Lowpass (ACME)"));
+        assert_eq!(listed[0]["state"], json!("read"));
+        assert_eq!(
+            names_and_whether_offered(&listed[0]),
+            named(&["Cutoff", "Resonance", "Gain 1", "Gain 2", "Bypass"])
+        );
+        assert_eq!(
+            listed[0]["knobs"][0],
+            json!({ "id": LOWPASS_CUTOFF, "name": "Cutoff", "unit": "Hz", "least": 10.0, "most": 21800.0, "logarithmic": true, "valueNames": [], "value": 1200.0, "offered": true, "curve": [] })
+        );
+        assert_eq!(listed[0]["knobs"][4]["unit"], json!(ON_OR_OFF));
+    }
+
+    #[test]
+    fn a_plugin_the_scan_does_not_know_is_labelled_by_its_id() {
+        let (mut session, track) = keys_through_a_lowpass();
+        its_knobs_read(&mut session, track, lowpass_knobs());
+
+        let listed = page_json(effect_knobs_of(&session));
+
+        assert_eq!(listed[0]["effect"], json!(LOWPASS));
+    }
+
+    #[test]
+    fn a_curve_on_a_knob_the_plugin_reports_but_saw_cannot_name_is_listed_under_the_plugins_own_name() {
+        let (mut session, track) = keys_through_a_lowpass();
+        its_knobs_read(&mut session, track, lowpass_knobs());
+        a_point_on(&mut session, track, SLOT_WITH_NO_NAME);
+
+        let listed = page_json(effect_knobs_of(&session));
+
+        assert_eq!(
+            names_and_whether_offered(&listed[0]).last(),
+            Some(&("Param 4".to_string(), true))
+        );
+    }
+
+    #[test]
+    fn a_curve_on_a_knob_the_plugin_no_longer_reports_is_listed_as_not_offered_with_its_curve() {
+        let (mut session, track) = keys_through_a_lowpass();
+        its_knobs_read(&mut session, track, lowpass_knobs());
+        a_point_on(&mut session, track, A_KNOB_ACME_TOOK_AWAY);
+
+        let listed = page_json(effect_knobs_of(&session));
+
+        assert_eq!(listed[0]["state"], json!("read"));
+        let gone = listed[0]["knobs"]
+            .as_array()
+            .expect("knobs")
+            .last()
+            .expect("the knob taken away");
+        assert_eq!(
+            *gone,
+            json!({ "id": A_KNOB_ACME_TOOK_AWAY, "name": "", "unit": "", "least": 0.0, "most": 1.0, "logarithmic": false, "valueNames": [], "value": 0.0, "offered": false, "curve": [{ "tick": 0, "value": 0.5 }] })
+        );
+    }
+
+    fn not_running(strip: StripKey, state: NotRunning) -> PluginsNotRunning {
+        [(PluginAt::Effect(strip, 0), state)].into_iter().collect()
+    }
+
+    #[test]
+    fn a_missing_plugin_lists_only_its_curves_each_not_offered_and_says_it_is_missing() {
+        let (mut session, track) = keys_through_a_lowpass();
+        a_point_on(&mut session, track, LOWPASS_CUTOFF);
+        a_point_on(&mut session, track, LOWPASS_RESONANCE);
+        session.know_plugins_not_running(not_running(track, NotRunning::Missing));
+
+        let listed = page_json(effect_knobs_of(&session));
+
+        assert_eq!(listed[0]["state"], json!("missing"));
+        assert_eq!(
+            names_and_whether_offered(&listed[0]),
+            vec![(String::new(), false), (String::new(), false)]
+        );
+        assert_eq!(
+            listed[0]["knobs"][1]["curve"],
+            json!([{ "tick": 0, "value": 0.5 }])
+        );
+    }
+
+    #[test]
+    fn a_plugin_that_did_not_start_or_stopped_lists_its_curves_as_not_running() {
+        for state in [NotRunning::Late, NotRunning::Stopped] {
+            let (mut session, track) = keys_through_a_lowpass();
+            a_point_on(&mut session, track, LOWPASS_CUTOFF);
+            session.know_plugins_not_running(not_running(track, state));
+
+            let listed = page_json(effect_knobs_of(&session));
+
+            assert_eq!(listed[0]["state"], json!("notRunning"), "{state:?}");
+        }
+    }
+
+    #[test]
+    fn a_plugin_still_starting_or_not_read_yet_lists_nothing_and_neither_does_a_missing_one_with_no_curves() {
+        let (mut starting, track) = keys_through_a_lowpass();
+        a_point_on(&mut starting, track, LOWPASS_CUTOFF);
+        assert_eq!(page_json(effect_knobs_of(&starting)), json!([]));
+        starting.know_plugins_not_running(not_running(track, NotRunning::Starting));
+        assert_eq!(page_json(effect_knobs_of(&starting)), json!([]));
+
+        let (mut missing, track) = keys_through_a_lowpass();
+        missing.know_plugins_not_running(not_running(track, NotRunning::Missing));
+        assert_eq!(page_json(effect_knobs_of(&missing)), json!([]));
+    }
+
+    const TRACKS_OF_A_BIG_PROJECT: usize = 30;
+    const KNOBS_OF_A_BIG_PLUGIN: u32 = 300;
+
+    #[test]
+    #[ignore = "a measurement: run it alone with --run-ignored only and read what it prints"]
+    fn what_listing_the_knobs_of_a_big_project_costs() {
+        let mut project = Project::empty_with_track_named("Track 1", TimeSignature::new(4, 4));
+        for number in 1..TRACKS_OF_A_BIG_PROJECT {
+            project.add_track_playing(&format!("Track {}", number + 1), saw_core::Sound::Synth);
+        }
+        let mut session = Session::new(project);
+        let strips: Vec<StripKey> = session.project().tracks().iter().map(|track| StripKey::Track(track.id)).collect();
+        let plugin = || PluginRef { id: LOWPASS.to_string(), state: vec![1] };
+        session
+            .edit(strips.iter().map(|&strip| Command::AddEffect { strip, effect: plugin() }).collect())
+            .expect("a plugin on every track");
+        let knobs = || (0..KNOBS_OF_A_BIG_PLUGIN).map(|id| knob(id, &format!("Band {id} Frequency"), (10.0, 20_000.0), "Hz")).collect();
+        session.know_plugin_controls(PluginControls {
+            read: strips
+                .iter()
+                .map(|&strip| ControlsOf { strip, place: PluginPlace::Effect(0), plugin: LOWPASS.to_string(), name: "Lowpass".to_string(), controls: knobs() })
+                .collect(),
+        });
+
+        let began = std::time::Instant::now();
+        let listed = serde_json::to_string(&effect_knobs_of(&session)).expect("the list as the page gets it");
+        let took = began.elapsed();
+
+        println!(
+            "{TRACKS_OF_A_BIG_PROJECT} tracks each through a plugin of {KNOBS_OF_A_BIG_PLUGIN} knobs: {} kB for the page, built in {took:?}",
+            listed.len() / 1000
+        );
     }
 }

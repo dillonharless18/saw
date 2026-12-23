@@ -1,8 +1,8 @@
-import type { AiAppsView, BusLevelView, BusView, ExamplesPicked, FileMenuItem, LevelView, MasterSideView, NoteView, PluginsView, ProjectOpening, ProjectView, ProposedNote, SavedChatEntry, SendView, SetAsideView, TakeHitView, TakeView, TaughtSoundView, ToneExample, ToneReading, TrackView } from "../bridge";
+import type { AiAppsView, BusLevelView, BusView, EffectControl, EffectKnobsView, ExamplesPicked, FileMenuItem, LevelView, MasterSideView, NoteView, PluginsView, ProjectOpening, ProjectView, ProposedNote, SavedChatEntry, SendView, SetAsideView, TakeHitView, TakeView, TaughtSoundView, ToneExample, ToneReading, TrackView } from "../bridge";
 import { SAWS_FILTER, SAWS_REVERB } from "../drawnEffects";
 import type { SettingsPane } from "../settings/settingsPanes";
 import type { TrackHeadPart } from "../trackHeads";
-import { bus, clipOverBars, effectKnobsOf, emptyProject, type FakeHit, NO_AI_APPS, type NextProposal, sawsFilterControls, track } from "../testing/fakeBridge";
+import { bus, clipOverBars, effectKnobsOf, emptyProject, type FakeHit, knobNotOffered, NO_AI_APPS, type NextProposal, sawsFilterControls, track } from "../testing/fakeBridge";
 import type { ToolCall } from "../model/provider";
 import { asks, callOn, says, spends, stalls, type Script } from "../testing/scriptedProvider";
 import { anExample, aReading, drumsAt } from "../testing/toneFixture";
@@ -20,6 +20,7 @@ export type Opening =
   | { type: "projectOpening"; opening: ProjectOpening }
   | { type: "drawnEffect"; strip: string; effect: string }
   | { type: "knobLanes"; lanes: string[]; strip: string; effect: string }
+  | { type: "lanes"; lanes: string[] }
   | { type: "tone"; picked: ExamplesPicked; examples: ToneExample[]; reading: ToneReading };
 
 export interface Scene {
@@ -369,6 +370,52 @@ const ALL_SEND_BUSES = SEND_BUSES.map((bus) => bus.id);
 const SAWS_REVERB_FOUND = { id: SAWS_REVERB, name: "Reverb", maker: "SAW", kind: "Reverb", drawn: true } as const;
 const SAWS_FILTER_FOUND = { id: SAWS_FILTER, name: "Filter", maker: "SAW", kind: "Filter", drawn: true } as const;
 const KEYS_THROUGH_SAWS_FILTER: TrackView[] = SONG_TRACKS.map((shown) => (shown.id === KEYS ? { ...shown, effects: [SAWS_FILTER_FOUND.id], effectsOn: [true] } : shown));
+const ON_KEYS = { strip: "track", track: KEYS } as const;
+const KEYS_THROUGH_PLUGINS: TrackView[] = SONG_TRACKS.map((shown) => (shown.id === KEYS ? { ...shown, effects: [LOWPASS.id, NOT_INSTALLED], effectsOn: [true, true] } : shown));
+const KEYS_LOWPASS_SLOT = 910;
+const KEYS_MISSING_SLOT = 911;
+const LOWPASS_LABEL = `${LOWPASS.name} (${LOWPASS.maker})`;
+const A_KNOB_THE_LOWPASS_TOOK_AWAY = 7;
+const A_KNOB_OF_THE_MISSING_PLUGIN = 2;
+const LOWPASS_CONTROLS: EffectControl[] = [
+  { id: 0, name: "Cutoff", unit: "Hz", least: 10, most: 21800, value: 6900, rest: 6900, valueNames: [], row: 0 },
+  { id: 1, name: "Resonance", unit: "dB", least: -20, most: 40, value: 0, rest: 0, valueNames: [], row: 0 },
+];
+const LOWPASS_READ = effectKnobsOf(ON_KEYS, 0, KEYS_LOWPASS_SLOT, LOWPASS_LABEL, LOWPASS_CONTROLS, {
+  0: [
+    { tick: 0, value: 0.3, bend: 0.4 },
+    { tick: 4 * BAR, value: 0.95 },
+  ],
+});
+const KEYS_PLUGIN_KNOBS: EffectKnobsView[] = [
+  {
+    ...LOWPASS_READ,
+    knobs: [
+      ...LOWPASS_READ.knobs,
+      knobNotOffered(A_KNOB_THE_LOWPASS_TOOK_AWAY, [
+        { tick: 0, value: 0.6 },
+        { tick: 4 * BAR, value: 0.2 },
+      ]),
+    ],
+  },
+  {
+    of: ON_KEYS,
+    place: 1,
+    slot: KEYS_MISSING_SLOT,
+    effect: NOT_INSTALLED,
+    state: "missing",
+    knobs: [
+      knobNotOffered(A_KNOB_OF_THE_MISSING_PLUGIN, [
+        { tick: 0, value: 0.1 },
+        { tick: 2 * BAR, value: 0.8 },
+        { tick: 4 * BAR, value: 0.4 },
+      ]),
+    ],
+  },
+];
+const LOWPASS_CUTOFF_LANE = `${LOWPASS_LABEL} \u203a Cutoff`;
+const LOWPASS_KNOB_GONE_LANE = `${LOWPASS_LABEL} \u203a Knob ${A_KNOB_THE_LOWPASS_TOOK_AWAY}`;
+const MISSING_PLUGINS_LANE = `${NOT_INSTALLED} \u203a Knob ${A_KNOB_OF_THE_MISSING_PLUGIN}`;
 const KEYS_FILTER_SLOT = 900;
 const KEYS_FILTER_SWEPT = [
   effectKnobsOf({ strip: "track", track: KEYS }, 0, KEYS_FILTER_SLOT, "Filter (SAW)", sawsFilterControls(0, 20000, 30, [0, 70, 0]), {
@@ -580,6 +627,11 @@ const SCENES: Record<string, () => Scene> = {
     sceneOf("effect-knob-lane", song(KEYS, { tracks: KEYS_THROUGH_SAWS_FILTER, effectKnobs: KEYS_FILTER_SWEPT }), {
       plugins: { ...EFFECTS_FOUND, effects: [SAWS_REVERB_FOUND, SAWS_FILTER_FOUND, ...EFFECTS_FOUND.effects] },
       opening: { type: "knobLanes", lanes: ["Filter (SAW) \u203a Cutoff", "Filter (SAW) \u203a Wobble Rate"], strip: "Keys", effect: "Filter" },
+    }),
+  "plugin-knob-lanes": () =>
+    sceneOf("plugin-knob-lanes", song(KEYS, { tracks: KEYS_THROUGH_PLUGINS, effectKnobs: KEYS_PLUGIN_KNOBS }), {
+      plugins: { ...NO_PLUGINS, effects: [LOWPASS, DELAY], notRunning: [{ of: ON_KEYS, effect: 1, state: "missing" }] },
+      opening: { type: "lanes", lanes: [LOWPASS_CUTOFF_LANE, LOWPASS_KNOB_GONE_LANE, MISSING_PLUGINS_LANE] },
     }),
   "mix-buses": () =>
     sceneOf("mix-buses", song(BASS, { tracks: ROUTED_TRACKS, buses: ROUTED_BUSES, masterVolume: 85, arrangement: "mix" }), {

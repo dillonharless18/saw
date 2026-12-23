@@ -6,16 +6,13 @@ use saw_engine::Knobs;
 use saw_plugin_host::link::MOST_FRAMES;
 use saw_plugin_host::{MOST_TURNS, Parameter};
 
+use crate::plugin_controls::control_for_the_core;
+
 pub const FRAMES_A_STEP: u64 = 64;
 pub const MOST_KNOBS_TURNED: usize = MOST_TURNS / (MOST_FRAMES / FRAMES_A_STEP as usize);
 
 pub fn knob_scale_of(knob: &Parameter) -> KnobScale {
-    let through_the_octaves = knob.logarithmic && knob.least > 0.0 && knob.most > knob.least;
-    match (knob.value_names.len(), through_the_octaves) {
-        (0, true) => KnobScale::logarithmic(knob.least, knob.most),
-        (0, false) => KnobScale::linear(knob.least, knob.most),
-        (names, _) => KnobScale::in_steps(knob.least, knob.least + (names - 1) as f32),
-    }
+    control_for_the_core(knob).scale()
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -143,6 +140,44 @@ mod tests {
         assert_eq!(knob_scale_of(&knob(5, (20_000.0, 10.0), true, &[])), KnobScale::linear(20_000.0, 10.0), "as the lane draws it");
         assert_eq!(knob_scale_of(&knob(1, (10.0, 20_000.0), true, &[])), KnobScale::logarithmic(10.0, 20_000.0));
         assert_eq!(knob_scale_of(&knob(0, (-20.0, 40.0), false, &[])), KnobScale::linear(-20.0, 40.0));
+    }
+
+    #[test]
+    fn an_on_or_off_knob_switches_at_the_middle_of_its_travel() {
+        let bypass = Parameter { unit: saw_plugin_host::ON_OR_OFF.to_string(), ..knob(6, (0.0, 1.0), false, &[]) };
+        assert_eq!(knob_scale_of(&bypass), KnobScale::in_steps(0.0, 1.0));
+        assert_eq!([0.2, 0.49, 0.5, 0.9].map(|position| knob_scale_of(&bypass).units_at(position)), [0.0, 0.0, 1.0, 1.0]);
+    }
+
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct KnobOfACase {
+        unit: String,
+        least: f32,
+        most: f32,
+        logarithmic: bool,
+        value_names: Vec<String>,
+    }
+
+    #[derive(serde::Deserialize)]
+    struct Case {
+        knob: KnobOfACase,
+        at: Vec<(f32, f32)>,
+    }
+
+    const AS_NEAR_AS_A_LANE_SHOWS: f32 = 1e-4;
+
+    #[test]
+    fn a_plugins_knob_is_turned_to_the_value_its_lane_draws_at_every_position_of_the_cases_the_lane_reads_too() {
+        let cases: Vec<Case> = serde_json::from_str(include_str!("../../crates/saw-core/src/knob_scale_cases.json")).expect("the cases are plain data");
+        for Case { knob: case, at } in &cases {
+            let names: Vec<&str> = case.value_names.iter().map(String::as_str).collect();
+            let reported = Parameter { unit: case.unit.clone(), ..knob(0, (case.least, case.most), case.logarithmic, &names) };
+            for &(position, units) in at {
+                let turned_to = knob_scale_of(&reported).units_at(position);
+                assert!((turned_to - units).abs() <= units.abs().max(1.0) * AS_NEAR_AS_A_LANE_SHOWS, "{names:?} {}..{} at {position}: {turned_to}, not {units}", case.least, case.most);
+            }
+        }
     }
 
     #[test]

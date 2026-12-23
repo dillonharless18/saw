@@ -68,13 +68,13 @@ pub(super) fn run_loop_sources_handled() {
     let _what_ran_needs_no_answer = unsafe { CFRunLoopRunInMode(default_mode(), 0.0, 0) };
 }
 
-fn edit_of(event: &UnitEvent) -> Edit {
-    match event.kind {
-        GESTURE_BEGAN => Edit::Began,
-        GESTURE_ENDED => Edit::Ended,
-        PROPERTY_CHANGED if event.about.id == kAudioUnitProperty_ParameterList => Edit::Relisted,
-        PROPERTY_CHANGED => Edit::Replaced,
-        _ => Edit::Changed,
+fn edits_of(kind: u32, about: u32) -> Vec<Edit> {
+    match kind {
+        GESTURE_BEGAN => vec![Edit::Grabbed(about), Edit::Began],
+        GESTURE_ENDED => vec![Edit::Ended],
+        PROPERTY_CHANGED if about == kAudioUnitProperty_ParameterList => vec![Edit::Relisted],
+        PROPERTY_CHANGED => vec![Edit::Replaced],
+        _ => vec![Edit::Changed],
     }
 }
 
@@ -82,7 +82,7 @@ unsafe extern "C" fn on_heard(heard: *mut c_void, _object: *mut c_void, event: *
     let (Some(heard), Some(event)) = (unsafe { heard.cast::<Mutex<Vec<Edit>>>().as_ref() }, unsafe { event.as_ref() }) else {
         return;
     };
-    heard.lock().unwrap_or_else(PoisonError::into_inner).push(edit_of(event));
+    heard.lock().unwrap_or_else(PoisonError::into_inner).extend(edits_of(event.kind, event.about.id));
 }
 
 pub(super) fn property_size(unit: AudioUnit, id: AudioUnitPropertyID) -> Option<usize> {
@@ -156,4 +156,28 @@ impl Drop for Listening {
 
 pub(super) fn turned(unit: AudioUnit, id: u32, value: f32) -> OsStatus {
     unsafe { AUParameterSet(null_mut(), null_mut(), &about(unit, id), value, 0) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const CUTOFF: u32 = 7;
+
+    #[test]
+    fn a_gesture_begun_on_a_knob_says_which_knob_the_hand_took_hold_of_and_opens_a_step() {
+        assert_eq!(edits_of(GESTURE_BEGAN, CUTOFF), vec![Edit::Grabbed(CUTOFF), Edit::Began]);
+    }
+
+    #[test]
+    fn a_value_changed_or_a_gesture_ended_names_no_knob_taken_hold_of() {
+        assert_eq!(edits_of(VALUE_CHANGED, CUTOFF), vec![Edit::Changed]);
+        assert_eq!(edits_of(GESTURE_ENDED, CUTOFF), vec![Edit::Ended]);
+    }
+
+    #[test]
+    fn a_property_changed_is_a_relisting_for_the_parameter_list_and_a_replacement_for_any_other() {
+        assert_eq!(edits_of(PROPERTY_CHANGED, kAudioUnitProperty_ParameterList), vec![Edit::Relisted]);
+        assert_eq!(edits_of(PROPERTY_CHANGED, kAudioUnitProperty_ClassInfo), vec![Edit::Replaced]);
+    }
 }

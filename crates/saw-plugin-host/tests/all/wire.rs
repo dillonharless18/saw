@@ -126,6 +126,8 @@ fn every_unasked() -> Vec<Unasked> {
         Unasked::Edited(Edited { state: Vec::new(), latency_frames: 96, tail_frames: 4800 }),
         Unasked::Pressed(space),
         Unasked::Pressed(save_as),
+        Unasked::Grabbed { control: 0 },
+        Unasked::Grabbed { control: 1_818_453_875 },
         Unasked::Relisted,
         Unasked::ContentsNotHeld,
     ]
@@ -135,6 +137,7 @@ fn kind_of(unasked: &Unasked) -> &'static str {
     match unasked {
         Unasked::Edited(_) => "edited",
         Unasked::Pressed(_) => "pressed",
+        Unasked::Grabbed { .. } => "grabbed",
         Unasked::Relisted => "relisted",
         Unasked::ContentsNotHeld => "contents not held",
     }
@@ -143,7 +146,7 @@ fn kind_of(unasked: &Unasked) -> &'static str {
 #[test]
 fn the_unasked_lines_tried_have_every_kind() {
     let kinds: BTreeSet<&str> = every_unasked().iter().map(kind_of).collect();
-    assert_eq!(kinds, BTreeSet::from(["edited", "pressed", "relisted", "contents not held"]));
+    assert_eq!(kinds, BTreeSet::from(["edited", "pressed", "grabbed", "relisted", "contents not held"]));
 }
 
 #[test]
@@ -153,6 +156,13 @@ fn every_unasked_line_reads_back_the_same_and_is_no_reply() {
         assert_eq!(unasked_from_line(&line), Some(unasked), "{line:?}");
         assert!(reply_from_line(&line).is_err(), "{line:?}");
     }
+}
+
+#[test]
+fn a_grab_that_names_no_knob_by_number_is_no_unasked_line() {
+    assert_eq!(unasked_from_line("grabbed"), None);
+    assert_eq!(unasked_from_line("grabbed Cutoff"), None);
+    assert_eq!(unasked_from_line("grabbed -1"), None);
 }
 
 #[test]

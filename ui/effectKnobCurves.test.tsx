@@ -25,6 +25,8 @@ const xOf = (tick: number) => GUTTER + (tick * GRID_WIDTH) / project.lengthTicks
 const FILTER = { id: SAWS_FILTER, name: "Filter", maker: "SAW", kind: "Filter", drawn: true } as const;
 const ON_SYNTH = { strip: "track", track: SYNTH } as const;
 const CUTOFF_KNOB = { unit: "Hz", least: 20, most: 20000, logarithmic: true, valueNames: [] };
+const MODE_KNOB = { unit: "", least: 0, most: 2, logarithmic: false, valueNames: ["Low-pass", "Band-pass", "High-pass"] };
+const HIGH_PASS = 2;
 
 const rising: CurvePoint[] = [
   { tick: 0, value: 0 },
@@ -265,7 +267,7 @@ describe("SAW's Filter's window with a curve on a knob", () => {
   });
 
   it("shows a Mode with a curve chosen by it, its switches off for the hand", async () => {
-    const { bridge, user, window } = await renderWindow({ [MODE]: [{ tick: 0, value: positionOf({ ...CUTOFF_KNOB, valueNames: ["a", "b", "c"] }, 2) }] });
+    const { bridge, user, window } = await renderWindow({ [MODE]: [{ tick: 0, value: positionOf(MODE_KNOB, HIGH_PASS) }] });
     const mode = window.getByRole("group", { name: "Synth: Filter: Mode" });
 
     expect(within(mode).getAllByRole("button", { pressed: true }).map((button) => button.textContent)).toEqual(["High-pass"]);

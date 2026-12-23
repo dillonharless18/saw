@@ -1,7 +1,7 @@
 use std::sync::Mutex;
 
 use saw_core::tool_input::PluginControlsAsked;
-use saw_core::{ControlsChanged, ControlsOf, ControlsToSet, PluginControl, PluginControls, PluginPlace, Session, StripKey};
+use saw_core::{ControlsChanged, ControlsOf, ControlsToSet, PluginControl, PluginControls, PluginLabel, PluginPlace, Session, StripKey};
 
 use saw_plugin_host::{Found, Parameter};
 
@@ -32,27 +32,46 @@ pub fn controls_for_the_core(read: Vec<PlaceRead>, found: &[Found]) -> PluginCon
                 place: place.place,
                 name: name_of(found, &place.plugin).to_string(),
                 controls: place.controls.iter().map(control_for_the_core).collect(),
-                curves_followed: is_saws_own(&place.plugin),
                 plugin: place.plugin,
             })
             .collect(),
     }
 }
 
-pub fn told_unless_known(session: &mut Session, controls: PluginControls) {
-    if *session.plugin_controls_known() != controls {
-        session.know_plugin_controls(controls);
-    }
+fn read_of_plugins(controls: &PluginControls) -> Vec<&ControlsOf> {
+    controls.read.iter().filter(|read| !is_saws_own(&read.plugin)).collect()
 }
 
-pub(crate) fn controls_followed(state: &AppState, found: &[Found]) -> Result<(), String> {
+pub fn told_unless_known(session: &mut Session, controls: PluginControls) -> bool {
+    if *session.plugin_controls_known() == controls {
+        return false;
+    }
+    let a_plugins_knobs_differ = read_of_plugins(session.plugin_controls_known()) != read_of_plugins(&controls);
+    session.know_plugin_controls(controls);
+    a_plugins_knobs_differ
+}
+
+pub fn labels_of(found: &[Found]) -> Vec<PluginLabel> {
+    found.iter().map(|plugin| PluginLabel::of(&plugin.id, &plugin.name, &plugin.maker)).collect()
+}
+
+pub fn labels_told_unless_known(session: &mut Session, labels: Vec<PluginLabel>) -> bool {
+    let news = session.plugin_labels_known() != labels;
+    if news {
+        session.know_plugin_labels(labels);
+    }
+    news
+}
+
+pub(crate) fn controls_followed(state: &AppState, found: &[Found]) -> Result<bool, String> {
     controls_followed_into(&mut *session_taken_now(&state.session)?, &state.plugins, found)
 }
 
-pub(crate) fn controls_followed_into(session: &mut Session, plugins: &Mutex<PluginHelpers>, found: &[Found]) -> Result<(), String> {
+pub(crate) fn controls_followed_into(session: &mut Session, plugins: &Mutex<PluginHelpers>, found: &[Found]) -> Result<bool, String> {
     let read = lock(plugins, "plugins")?.controls_known();
-    told_unless_known(session, controls_for_the_core(read, found));
-    Ok(())
+    let labels_news = labels_told_unless_known(session, labels_of(found));
+    let controls_news = told_unless_known(session, controls_for_the_core(read, found));
+    Ok(labels_news || controls_news)
 }
 
 pub fn controls_set_through(helpers: &mut PluginHelpers, to_set: &ControlsToSet) -> Result<ControlsChanged, String> {
@@ -75,7 +94,7 @@ mod tests {
     use saw_core::{ON_OR_OFF, PluginPlace, StripKey, TrackId};
     use saw_plugin_host::{Found, Parameter, PluginKind};
 
-    use super::{PlaceRead, controls_for_the_core};
+    use super::{PlaceRead, controls_for_the_core, labels_of, labels_told_unless_known, told_unless_known};
 
     #[test]
     fn the_core_and_the_host_word_on_or_off_alike() {
@@ -102,5 +121,34 @@ mod tests {
         let core = controls_for_the_core(read, &[]);
 
         assert_eq!((core.read[0].strip, core.read[0].place), (StripKey::Master, PluginPlace::Effect(0)));
+    }
+
+    #[test]
+    fn what_the_scan_found_and_what_was_read_are_news_to_the_session_only_when_they_differ_from_what_it_knows() {
+        let mut session = crate::testing::demo_session();
+        let found = [crate::testing::lowpass_found()];
+        let read = || vec![PlaceRead { strip: StripKey::Master, place: PluginPlace::Effect(0), plugin: found[0].id.clone(), controls: Vec::new() }];
+
+        let news_at_first = (labels_told_unless_known(&mut session, labels_of(&found)), told_unless_known(&mut session, controls_for_the_core(read(), &found)));
+        let news_again = (labels_told_unless_known(&mut session, labels_of(&found)), told_unless_known(&mut session, controls_for_the_core(read(), &found)));
+
+        assert_eq!((news_at_first, news_again), ((true, true), (false, false)));
+        assert_eq!(session.plugin_label(&found[0].id), Some("AULowpass (Apple)"));
+    }
+
+    #[test]
+    fn a_knob_of_saws_own_effect_turned_is_told_to_the_session_and_is_no_news_of_a_plugins_knobs() {
+        let mut session = crate::testing::demo_session();
+        let saws_filter = |cutoff_hz: f32| {
+            let plugin = crate::testing::saws_filter_at(0, 0, cutoff_hz);
+            let controls = crate::built_in_effects::built_in_controls(&plugin).expect("SAW's Filter has knobs");
+            controls_for_the_core(vec![PlaceRead { strip: StripKey::Master, place: PluginPlace::Effect(0), plugin: plugin.id, controls }], &[])
+        };
+        told_unless_known(&mut session, saws_filter(400.0));
+
+        let news = told_unless_known(&mut session, saws_filter(800.0));
+
+        assert!(!news);
+        assert_eq!(*session.plugin_controls_known(), saws_filter(800.0));
     }
 }

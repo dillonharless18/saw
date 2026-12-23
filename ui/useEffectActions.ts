@@ -20,12 +20,14 @@ export interface EffectsShell {
 export function useEffectActions({ bridge, whole, plugins, stepOrSay, rescanPlugins, setNotice, openDrawn }: EffectsShell) {
   const wholeNow = useRef(whole);
   wholeNow.current = whole;
+  const effectsNow = useRef(plugins.effects);
+  effectsNow.current = plugins.effects;
   const { effectActions, moveEffect } = useMemo(() => {
     const changeEffects = (step: HandStep) => stepOrSay(step, EFFECTS_NOT_CHANGED);
     const effectActions: EffectActions = {
       onEffect: (of, choice) => whenChosen(choice, rescanPlugins, (id) => changeEffects(effectAdded(of, id))),
       onOpen: (of, place) => {
-        if (isDrawnBySaw(effectIdAt(wholeNow.current, { of, place }))) return openDrawn({ of, place });
+        if (isDrawnBySaw(effectsNow.current, effectIdAt(wholeNow.current, { of, place }))) return openDrawn({ of, place });
         bridge.openEffectWindow(of, place).catch((error) => setNotice(messageOf(error)));
       },
       onRemove: (of, place) => changeEffects(effectRemoved(of, place)),

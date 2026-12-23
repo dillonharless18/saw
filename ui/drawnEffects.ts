@@ -1,6 +1,8 @@
-import type { EffectControl, EffectStrip, ProjectView } from "./bridge";
+import type { EffectControl, EffectStrip, FoundEffect, ProjectView } from "./bridge";
+import { FREQUENCY_STEPS, frequencyReadout, hzAtStep, isFrequency, stepOfHz } from "./frequencyScale";
 
 export const SAWS_REVERB = "saw:reverb";
+export const SAWS_FILTER = "saw:filter";
 export const DRAWN_EFFECT_NOT_CHANGED = "Could not change the effect";
 
 export interface DrawnAt {
@@ -18,9 +20,11 @@ function effectsOf(whole: Strips, of: EffectStrip): readonly string[] {
 
 export const effectIdAt = (whole: Strips | null, at: DrawnAt): string | undefined => (whole ? effectsOf(whole, at.of)[at.place] : undefined);
 
-const DRAWN_NAMES: ReadonlyMap<string, string> = new Map([[SAWS_REVERB, "Reverb"]]);
+export type Effects = readonly Pick<FoundEffect, "id" | "name" | "drawn">[];
 
-export const isDrawnBySaw = (id: string | undefined): boolean => id !== undefined && DRAWN_NAMES.has(id);
+const drawnNamed = (effects: Effects, id: string | undefined) => effects.find((effect) => effect.drawn && effect.id === id)?.name;
+
+export const isDrawnBySaw = (effects: Effects, id: string | undefined): boolean => drawnNamed(effects, id) !== undefined;
 
 export function stripNameOf(whole: Strips | null, of: EffectStrip): string {
   if (of.strip === "master") return "Master";
@@ -28,6 +32,27 @@ export function stripNameOf(whole: Strips | null, of: EffectStrip): string {
   return whole?.buses.find((bus) => bus.id === of.bus)?.name ?? "";
 }
 
-export const drawnWindowTitle = (whole: Strips | null, at: DrawnAt): string => `${stripNameOf(whole, at.of)}: ${DRAWN_NAMES.get(effectIdAt(whole, at) ?? "") ?? ""}`;
+export const drawnWindowTitle = (whole: Strips | null, effects: Effects, at: DrawnAt): string => `${stripNameOf(whole, at.of)}: ${drawnNamed(effects, effectIdAt(whole, at)) ?? ""}`;
 
-export const controlReadout = (control: Pick<EffectControl, "unit">) => (value: number) => `${value}${control.unit}`;
+export interface DrawnKnobScale {
+  min: number;
+  max: number;
+  value: number;
+  rest: number;
+  readout(step: number): string;
+  sent(step: number): number;
+}
+
+export function knobOf(control: EffectControl): DrawnKnobScale {
+  if (!isFrequency(control)) {
+    return { min: control.least, max: control.most, value: control.value, rest: control.rest, readout: (step) => `${step}${control.unit}`, sent: (step) => step };
+  }
+  return {
+    min: 0,
+    max: FREQUENCY_STEPS,
+    value: stepOfHz(control, control.value),
+    rest: stepOfHz(control, control.rest),
+    readout: frequencyReadout(control),
+    sent: (step) => hzAtStep(control, step),
+  };
+}

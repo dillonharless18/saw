@@ -1,5 +1,5 @@
 import type { AiAppsView, BusLevelView, BusView, ExamplesPicked, FileMenuItem, LevelView, MasterSideView, NoteView, PluginsView, ProjectOpening, ProjectView, ProposedNote, SavedChatEntry, SendView, SetAsideView, TakeHitView, TakeView, TaughtSoundView, ToneExample, ToneReading, TrackView } from "../bridge";
-import { SAWS_REVERB } from "../drawnEffects";
+import { SAWS_FILTER, SAWS_REVERB } from "../drawnEffects";
 import type { SettingsPane } from "../settings/settingsPanes";
 import type { TrackHeadPart } from "../trackHeads";
 import { bus, clipOverBars, emptyProject, type FakeHit, NO_AI_APPS, type NextProposal, track } from "../testing/fakeBridge";
@@ -332,11 +332,11 @@ const sceneOf = (name: string, project: ProjectView, rest: Partial<Omit<Scene, "
   ...rest,
 });
 
-const LOWPASS = { id: "au:aufx:lpas:appl", name: "AULowpass", maker: "Apple", kind: "Filter" } as const;
-const DELAY = { id: "au:aufx:dely:appl", name: "AUDelay", maker: "Apple", kind: "Delay" } as const;
+const LOWPASS = { id: "au:aufx:lpas:appl", name: "AULowpass", maker: "Apple", kind: "Filter", drawn: false } as const;
+const DELAY = { id: "au:aufx:dely:appl", name: "AUDelay", maker: "Apple", kind: "Delay", drawn: false } as const;
 const NOT_INSTALLED = "au:aufx:Vrb1:Acme";
 const EFFECTS_FOUND: PluginsView = { ...NO_PLUGINS, effects: [LOWPASS, DELAY], notRunning: [{ of: { strip: "track", track: KEYS }, effect: 2, state: "missing" }] };
-const MATRIX_REVERB = { id: "au:aufx:mrev:appl", name: "AUMatrixReverb", maker: "Apple", kind: "Reverb" } as const;
+const MATRIX_REVERB = { id: "au:aufx:mrev:appl", name: "AUMatrixReverb", maker: "Apple", kind: "Reverb", drawn: false } as const;
 const REVERB_FOUND: PluginsView = { ...NO_PLUGINS, effects: [LOWPASS, DELAY, MATRIX_REVERB] };
 const REVERB_ASKED = "Put some reverb on the keys.";
 const REVERB_SAID = "Keys sends 25% to a new Reverb bus, through your AUMatrixReverb.";
@@ -365,7 +365,9 @@ const SEND_BUSES: BusView[] = [
   bus(PLATE_BUS, "Plate"),
 ];
 const ALL_SEND_BUSES = SEND_BUSES.map((bus) => bus.id);
-const SAWS_REVERB_FOUND = { id: SAWS_REVERB, name: "Reverb", maker: "SAW", kind: "Reverb" } as const;
+const SAWS_REVERB_FOUND = { id: SAWS_REVERB, name: "Reverb", maker: "SAW", kind: "Reverb", drawn: true } as const;
+const SAWS_FILTER_FOUND = { id: SAWS_FILTER, name: "Filter", maker: "SAW", kind: "Filter", drawn: true } as const;
+const KEYS_THROUGH_SAWS_FILTER: TrackView[] = SONG_TRACKS.map((shown) => (shown.id === KEYS ? { ...shown, effects: [SAWS_FILTER_FOUND.id], effectsOn: [true] } : shown));
 const ROOM_THROUGH_SAWS_REVERB: BusView[] = SEND_BUSES.map((shown) => (shown.id === ROOM_BUS ? { ...shown, effects: [SAWS_REVERB_FOUND.id], effectsOn: [true] } : shown));
 
 const SENDING_TRACKS: TrackView[] = MIXED_THROUGH_EFFECTS.map((mixed) => {
@@ -552,6 +554,11 @@ const SCENES: Record<string, () => Scene> = {
     sceneOf("saws-reverb-window", song(BASS, { tracks: SENDING_TRACKS, buses: ROOM_THROUGH_SAWS_REVERB, masterVolume: 85, arrangement: "mix" }), {
       plugins: { ...EFFECTS_FOUND, effects: [SAWS_REVERB_FOUND, ...EFFECTS_FOUND.effects] },
       opening: { type: "drawnEffect", strip: "Room", effect: "Reverb" },
+    }),
+  "saws-filter-window": () =>
+    sceneOf("saws-filter-window", song(BASS, { tracks: KEYS_THROUGH_SAWS_FILTER, masterVolume: 85, arrangement: "mix" }), {
+      plugins: { ...EFFECTS_FOUND, effects: [SAWS_REVERB_FOUND, SAWS_FILTER_FOUND, ...EFFECTS_FOUND.effects] },
+      opening: { type: "drawnEffect", strip: "Keys", effect: "Filter" },
     }),
   "mix-buses": () =>
     sceneOf("mix-buses", song(BASS, { tracks: ROUTED_TRACKS, buses: ROUTED_BUSES, masterVolume: 85, arrangement: "mix" }), {

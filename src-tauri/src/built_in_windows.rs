@@ -16,6 +16,7 @@ pub(crate) struct EffectControlView {
     most: f32,
     value: f32,
     rest: f32,
+    value_names: Vec<String>,
 }
 
 fn effect_at(project: &Project, strip: StripKey, place: usize) -> Result<&PluginRef, String> {
@@ -29,7 +30,7 @@ pub(crate) fn controls_drawn(project: &Project, strip: StripKey, place: usize) -
     Ok(drawn(effect)?
         .into_iter()
         .zip(at_rest)
-        .map(|(control, at_rest)| EffectControlView { id: control.id, name: control.name, unit: control.unit, least: control.least, most: control.most, value: control.value, rest: at_rest.value })
+        .map(|(control, at_rest)| EffectControlView { id: control.id, name: control.name, unit: control.unit, least: control.least, most: control.most, value: control.value, rest: at_rest.value, value_names: control.value_names })
         .collect())
 }
 
@@ -63,8 +64,8 @@ mod tests {
     use serde_json::json;
 
     use super::{controls_drawn, effect_control_dragged};
-    use crate::built_in_effects::{MIX, SIZE};
-    use crate::testing::{page_json, saws_reverb};
+    use crate::built_in_effects::{CUTOFF, MIX, SIZE};
+    use crate::testing::{page_json, saws_filter_at, saws_reverb};
 
     fn with_saws_reverb_and_another_effect_on_the_master() -> Session {
         let mut session = Session::new(Project::new(120.0, TimeSignature::new(4, 4)));
@@ -80,9 +81,44 @@ mod tests {
         let controls = page_json(controls_drawn(session.project(), StripKey::Master, 1).expect("SAW draws it"));
 
         assert_eq!(controls, json!([
-            { "id": SIZE, "name": "Size", "unit": "", "least": 0.0, "most": 100.0, "value": 50.0, "rest": 50.0 },
-            { "id": MIX, "name": "Mix", "unit": "%", "least": 0.0, "most": 100.0, "value": 50.0, "rest": 40.0 },
+            { "id": SIZE, "name": "Size", "unit": "", "least": 0.0, "most": 100.0, "value": 50.0, "rest": 50.0, "valueNames": [] },
+            { "id": MIX, "name": "Mix", "unit": "%", "least": 0.0, "most": 100.0, "value": 50.0, "rest": 40.0, "valueNames": [] },
         ]));
+    }
+
+    fn with_saws_filter_on_the_master() -> Session {
+        let mut session = Session::new(Project::new(120.0, TimeSignature::new(4, 4)));
+        session.edit(vec![Command::AddEffect { strip: StripKey::Master, effect: saws_filter_at(2, 30, 400.0) }]).expect("the filter goes on");
+        session
+    }
+
+    #[test]
+    fn the_window_reads_saws_filters_mode_by_name_cutoff_and_resonance_for_the_page() {
+        let session = with_saws_filter_on_the_master();
+
+        let controls = page_json(controls_drawn(session.project(), StripKey::Master, 0).expect("SAW draws it"));
+
+        assert_eq!(controls, json!([
+            { "id": 0, "name": "Mode", "unit": "", "least": 0.0, "most": 2.0, "value": 2.0, "rest": 0.0, "valueNames": ["Low-pass", "Band-pass", "High-pass"] },
+            { "id": 1, "name": "Cutoff", "unit": "Hz", "least": 20.0, "most": 20000.0, "value": 400.0, "rest": 20000.0, "valueNames": [] },
+            { "id": 2, "name": "Resonance", "unit": "", "least": 0.0, "most": 100.0, "value": 30.0, "rest": 0.0, "valueNames": [] },
+        ]));
+    }
+
+    #[test]
+    fn saws_filters_cutoff_dragged_in_the_window_is_one_undo_step() {
+        let mut session = with_saws_filter_on_the_master();
+        let before = session.done_step_ids().len();
+
+        for cutoff in [600.0, 1200.0, 2500.0] {
+            effect_control_dragged(&mut session, StripKey::Master, 0, CUTOFF, cutoff).expect("the knob moves");
+        }
+        session.end_drag();
+
+        assert_eq!(session.done_step_ids().len(), before + 1, "the drag is one step");
+        assert_eq!(session.project().strip(StripKey::Master).expect("the master").effects[0], saws_filter_at(2, 30, 2500.0));
+        session.undo().expect("it undoes");
+        assert_eq!(session.project().strip(StripKey::Master).expect("the master").effects[0], saws_filter_at(2, 30, 400.0));
     }
 
     #[test]

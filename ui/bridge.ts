@@ -25,6 +25,7 @@ export interface EffectControl {
   most: number;
   value: number;
   rest: number;
+  valueNames: string[];
 }
 
 export interface ExportProgress {
@@ -49,7 +50,7 @@ export const EFFECT_KINDS = ["EQ", "Dynamics", "Delay", "Reverb", "Modulation", 
 
 export type EffectKind = (typeof EFFECT_KINDS)[number];
 
-export type FoundEffect = FoundPlugin & { kind: EffectKind };
+export type FoundEffect = FoundPlugin & { kind: EffectKind; drawn: boolean };
 
 export type PluginNotRunning = { of: EffectStrip; effect?: number; state: "starting" | "late" | "missing" };
 

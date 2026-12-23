@@ -205,7 +205,7 @@ describe("a bus strip's controls", () => {
 });
 
 describe("a bus strip's effects", () => {
-  const LOWPASS = { id: "au:aufx:lpas:appl", name: "AULowpass", maker: "Apple", kind: "Filter" } as const;
+  const LOWPASS = { id: "au:aufx:lpas:appl", name: "AULowpass", maker: "Apple", kind: "Filter", drawn: false } as const;
   const lowpassMissingOnVerb: PluginsView = {
     scanning: false,
     found: [],

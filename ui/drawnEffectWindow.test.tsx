@@ -4,17 +4,18 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
 import type { PluginsView, ProjectView } from "./bridge";
-import { SAWS_REVERB } from "./drawnEffects";
+import { SAWS_FILTER, SAWS_REVERB } from "./drawnEffects";
+import { frequencyInWords, hzAtStep } from "./frequencyScale";
 import { KNOB_TRAVEL_PX } from "./sliderSteps";
-import { createFakeBridge, sawsReverbControls, track } from "./testing/fakeBridge";
+import { createFakeBridge, sawsFilterControls, sawsReverbControls, track } from "./testing/fakeBridge";
 import { renderLoadedInMix } from "./testing/renderLoaded";
 import { project, useFixedRollSize } from "./testing/rollFixture";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
-const LOWPASS = { id: "au:aufx:lpas:appl", name: "AULowpass", maker: "Apple", kind: "Filter" } as const;
-const REVERB = { id: SAWS_REVERB, name: "Reverb", maker: "SAW", kind: "Reverb" } as const;
+const LOWPASS = { id: "au:aufx:lpas:appl", name: "AULowpass", maker: "Apple", kind: "Filter", drawn: false } as const;
+const REVERB = { id: SAWS_REVERB, name: "Reverb", maker: "SAW", kind: "Reverb", drawn: true } as const;
 const found: PluginsView = { scanning: false, found: [], effects: [REVERB, LOWPASS], notRunning: [] };
 const SYNTH = { strip: "track", track: 1 } as const;
 
@@ -135,5 +136,125 @@ describe("SAW's Reverb's window", () => {
     act(() => app.bridge.editInPlugin({ ...throughSawsReverb, tracks: [track(1, "Synth", { effects: [LOWPASS.id] }), track(2, "Bass", { sound: "bass" })] }));
 
     await waitFor(() => expect(reverbWindow()).toBeNull());
+  });
+});
+
+const FILTER = { id: SAWS_FILTER, name: "Filter", maker: "SAW", kind: "Filter", drawn: true } as const;
+const CUTOFF_SPAN = { least: 20, most: 20000 };
+const HIGH_PASS = 2;
+
+const throughSawsFilter: ProjectView = {
+  ...project,
+  arrangement: "mix",
+  tracks: [track(1, "Synth", { effects: [LOWPASS.id, SAWS_FILTER], effectsOn: [true, true] }), track(2, "Bass", { sound: "bass" })],
+};
+
+async function renderWithSawsFilter() {
+  const bridge = createFakeBridge(throughSawsFilter);
+  bridge.pluginsView = { ...found, effects: [REVERB, FILTER, LOWPASS] };
+  bridge.drawnControls.set(`${JSON.stringify(SYNTH)}:1`, sawsFilterControls(HIGH_PASS, 400, 30));
+  await renderLoadedInMix(<App bridge={bridge} />);
+  const user = userEvent.setup();
+  await user.click(within(strip("Synth")).getByRole("button", { name: "Synth: open effect 2, Filter (SAW)" }));
+  const window = within(await screen.findByRole("dialog", { name: "Synth: Filter" }));
+  return { bridge, user, window };
+}
+
+const pressed = (window: ReturnType<typeof within>) => window.getAllByRole("button", { pressed: true }).map((button: HTMLElement) => button.textContent);
+
+describe("SAW's Filter's window", () => {
+  it("opens from its slot, drawn by SAW, with its Mode, a Cutoff knob in hertz and a Resonance knob", async () => {
+    const { bridge, window } = await renderWithSawsFilter();
+
+    expect(bridge.openEffectWindowCalls).toEqual([]);
+    expect(window.getByRole("group", { name: "Synth: Filter: Mode" })).toBeTruthy();
+    expect(pressed(window)).toEqual(["High-pass"]);
+    expect(window.getByRole("slider", { name: "Synth: Filter: Cutoff" }).getAttribute("aria-valuetext")).toBe("400 Hz");
+    expect(window.getByRole("slider", { name: "Synth: Filter: Resonance" }).getAttribute("aria-valuetext")).toBe("30");
+    expect(window.getAllByRole("slider")).toHaveLength(2);
+  });
+
+  it("takes a Mode chosen as one undo step", async () => {
+    const { bridge, user, window } = await renderWithSawsFilter();
+
+    await user.click(window.getByRole("button", { name: "Band-pass" }));
+
+    await waitFor(() => expect(bridge.endDragCalls).toBe(1));
+    expect(bridge.dragEffectControlCalls).toEqual([[SYNTH, 1, 0, 1]]);
+    await waitFor(() => expect(pressed(window)).toEqual(["Band-pass"]));
+  });
+
+  it("sends nothing when the Mode already chosen is chosen again", async () => {
+    const { bridge, user, window } = await renderWithSawsFilter();
+
+    await user.click(window.getByRole("button", { name: "High-pass" }));
+
+    expect(bridge.dragEffectControlCalls).toEqual([]);
+  });
+
+  it("sweeps the Cutoff on a logarithmic scale as it is dragged, and the drag is one undo step", async () => {
+    const { bridge, window } = await renderWithSawsFilter();
+    const cutoff = window.getByRole("slider", { name: "Synth: Filter: Cutoff" });
+
+    await act(async () => {
+      fireEvent.mouseDown(cutoff, { button: 0, clientY: 300 });
+    });
+    for (const travelled of [KNOB_TRAVEL_PX / 10, KNOB_TRAVEL_PX / 2]) {
+      await act(async () => {
+        fireEvent.mouseMove(document, { buttons: 1, clientY: 300 - travelled });
+      });
+    }
+    await waitFor(() => expect(bridge.dragEffectControlCalls.map(([, , control, hz]) => [control, hz])).toEqual([[1, hzAtStep(CUTOFF_SPAN, 53)], [1, hzAtStep(CUTOFF_SPAN, 93)]]));
+    expect(bridge.endDragCalls).toBe(0);
+    await act(async () => {
+      fireEvent.mouseUp(document, { button: 0 });
+    });
+
+    await waitFor(() => expect(bridge.endDragCalls).toBe(1));
+    await waitFor(() => expect(window.getByRole("slider", { name: "Synth: Filter: Cutoff" }).getAttribute("aria-valuetext")).toBe("12.3 kHz"));
+  });
+
+  it("steps the Cutoff by keys as the Reverb's knobs step, each press one undo step", async () => {
+    const { bridge, user, window } = await renderWithSawsFilter();
+    const cutoff = window.getByRole("slider", { name: "Synth: Filter: Cutoff" });
+
+    const shows = (hz: number) => waitFor(() => expect(cutoff.getAttribute("aria-valuetext")).toBe(frequencyInWords(hz)));
+
+    cutoff.focus();
+    await user.keyboard("{ArrowUp}");
+    await shows(hzAtStep(CUTOFF_SPAN, 44));
+    await user.keyboard("{Shift>}{ArrowDown}{/Shift}");
+    await shows(hzAtStep(CUTOFF_SPAN, 34));
+    await user.keyboard("{End}");
+    await shows(20000);
+
+    expect(bridge.endDragCalls).toBe(3);
+
+    expect(bridge.dragEffectControlCalls).toEqual([
+      [SYNTH, 1, 1, hzAtStep(CUTOFF_SPAN, 44)],
+      [SYNTH, 1, 1, hzAtStep(CUTOFF_SPAN, 34)],
+      [SYNTH, 1, 1, 20000],
+    ]);
+  });
+
+  it("puts the Cutoff back fully open on an Option-click", async () => {
+    const { bridge, window } = await renderWithSawsFilter();
+
+    await act(async () => {
+      fireEvent.mouseDown(window.getByRole("slider", { name: "Synth: Filter: Cutoff" }), { button: 0, altKey: true, clientY: 300 });
+    });
+
+    await waitFor(() => expect(bridge.dragEffectControlCalls).toEqual([[SYNTH, 1, 1, 20000]]));
+  });
+
+  it("follows Claude's change to its Mode, Cutoff and Resonance", async () => {
+    const { bridge, window } = await renderWithSawsFilter();
+
+    bridge.drawnControls.set(`${JSON.stringify(SYNTH)}:1`, sawsFilterControls(0, 1500, 60));
+    act(() => bridge.editInPlugin({ ...throughSawsFilter, unsaved: true }));
+
+    await waitFor(() => expect(window.getByRole("slider", { name: "Synth: Filter: Cutoff" }).getAttribute("aria-valuetext")).toBe("1.5 kHz"));
+    expect(window.getByRole("slider", { name: "Synth: Filter: Resonance" }).getAttribute("aria-valuetext")).toBe("60");
+    expect(pressed(window)).toEqual(["Low-pass"]);
   });
 });

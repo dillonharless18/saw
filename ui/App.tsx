@@ -217,7 +217,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   const { showSetting, toggleCycle, toggleMetronome, setOthersShown, setClipsShown, setSoundMenus, toolbarHidden } = settings;
   const paneSizes = usePaneSizes(whole, bridge, showSetting);
   const { soundWindow, master, sliders, sends, buses, setTrackSetting } = useMixWiring({ bridge, whole, playheadTick, showSetting, stepOrSay, editOrSay });
-  const drawnWindow = useDrawnEffectWindow({ bridge, whole, showSetting });
+  const drawnWindow = useDrawnEffectWindow({ bridge, whole, effects: plugins.effects, showSetting });
   const { effectActions, masterEffects, moveEffect } = useEffectActions({ bridge, whole, plugins, stepOrSay, rescanPlugins, setNotice, openDrawn: drawnWindow.open });
 
   const proposedTracks = proposedTracksOf(whole);

@@ -6,7 +6,7 @@ use saw_core::{NotRunning, EffectKind, PluginAt, PluginFound, PluginRef, Plugins
 use saw_plugin_host::{Found, PluginKind};
 use serde::Serialize;
 
-use crate::built_in_effects::{as_added, built_in_effects, with_the_built_ins};
+use crate::built_in_effects::{as_added, built_in_effects, saw_draws_its_window, with_the_built_ins};
 use crate::view::StripDto;
 
 pub type Find = Arc<dyn Fn() -> Vec<Found> + Send + Sync>;
@@ -119,11 +119,12 @@ pub struct EffectView {
     #[serde(flatten)]
     found: FoundView,
     kind: &'static str,
+    drawn: bool,
 }
 
 impl From<&Found> for EffectView {
     fn from(found: &Found) -> Self {
-        EffectView { found: FoundView::from(found), kind: effect_kind_declared(found).word() }
+        EffectView { found: FoundView::from(found), kind: effect_kind_declared(found).word(), drawn: saw_draws_its_window(&found.id) }
     }
 }
 
@@ -235,7 +236,7 @@ mod tests {
             serde_json::json!({
                 "scanning": true,
                 "found": [{ "id": "au:aumu:dls :appl", "name": "DLSMusicDevice", "maker": "Apple" }],
-                "effects": [{ "id": "au:aufx:lpas:appl", "name": "AULowpass", "maker": "Apple", "kind": "EQ" }],
+                "effects": [{ "id": "au:aufx:lpas:appl", "name": "AULowpass", "maker": "Apple", "kind": "EQ", "drawn": false }],
                 "notRunning": [
                     { "of": { "strip": "track", "track": 3 }, "state": "starting" },
                     { "of": { "strip": "track", "track": 5 }, "state": "late" },
@@ -269,22 +270,22 @@ mod tests {
     }
 
     fn saws_reverb_listed() -> serde_json::Value {
-        serde_json::json!({ "id": SAWS_REVERB, "name": "Reverb", "maker": "SAW", "kind": "Reverb" })
+        serde_json::json!({ "id": SAWS_REVERB, "name": "Reverb", "maker": "SAW", "kind": "Reverb", "drawn": true })
     }
 
     fn saws_filter_listed() -> serde_json::Value {
-        serde_json::json!({ "id": SAWS_FILTER, "name": "Filter", "maker": "SAW", "kind": "Filter" })
+        serde_json::json!({ "id": SAWS_FILTER, "name": "Filter", "maker": "SAW", "kind": "Filter", "drawn": true })
     }
 
     #[test]
-    fn saws_reverb_and_filter_are_listed_under_reverb_and_filter_by_saw_before_any_scan_and_before_what_each_scan_finds() {
+    fn saws_reverb_and_filter_are_listed_under_reverb_and_filter_by_saw_and_drawn_by_saw_before_any_scan_and_before_what_each_scan_finds() {
         let mut scan = PluginScan::default();
         assert_eq!(page_json(PluginsView::of(&scan, &PluginsNotRunning::default()))["effects"], serde_json::json!([saws_reverb_listed(), saws_filter_listed()]));
 
         scan.ended(vec![lowpass(), dls()]);
 
         let view = page_json(PluginsView::of(&scan, &PluginsNotRunning::default()));
-        assert_eq!(view["effects"], serde_json::json!([saws_reverb_listed(), saws_filter_listed(), { "id": "au:aufx:lpas:appl", "name": "AULowpass", "maker": "Apple", "kind": "EQ" }]));
+        assert_eq!(view["effects"], serde_json::json!([saws_reverb_listed(), saws_filter_listed(), { "id": "au:aufx:lpas:appl", "name": "AULowpass", "maker": "Apple", "kind": "EQ", "drawn": false }]));
         assert_eq!(view["found"], serde_json::json!([{ "id": "au:aumu:dls :appl", "name": "DLSMusicDevice", "maker": "Apple" }]));
     }
 

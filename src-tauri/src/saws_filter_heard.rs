@@ -51,7 +51,7 @@ fn a_new_saws_filter_on_a_track_a_bus_and_the_master_runs_with_nothing_scanned_a
     }
     let told = playing.what_the_page_is_told();
     assert_eq!(told["notRunning"], serde_json::json!([]));
-    assert_eq!(told["effects"][1], serde_json::json!({ "id": SAWS_FILTER, "name": "Filter", "maker": "SAW", "kind": "Filter" }));
+    assert_eq!(told["effects"][1], serde_json::json!({ "id": SAWS_FILTER, "name": "Filter", "maker": "SAW", "kind": "Filter", "drawn": true }));
 }
 
 #[test]
@@ -113,12 +113,12 @@ fn claude_reads_saws_filters_mode_cutoff_and_resonance_and_sets_them_as_one_undo
 }
 
 #[test]
-fn clicking_saws_filters_slot_says_it_has_no_window_of_its_own_yet() {
+fn the_shell_opens_no_plugin_window_for_saws_filter_since_saw_draws_its_window() {
     let playing = Playing::opened_with_nothing_scanned_and_no_plugin_helper(with_on_a_track_a_bus_and_the_master(&saws_filter()));
 
     let opened = playing.state.plugins.lock().unwrap().open_effect_window(StripKey::Master, 0, "Master: Filter");
 
-    assert_eq!(opened.map_err(|error| error.to_string()), Err("SAW's Filter has no window of its own yet".to_string()));
+    assert_eq!(opened.map_err(|error| error.to_string()), Err("SAW draws its window itself".to_string()));
 }
 
 #[test]

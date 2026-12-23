@@ -12,11 +12,11 @@ import { createScriptedProvider } from "./testing/scriptedProvider";
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
-const LOWPASS: FoundEffect = { id: "au:aufx:lpas:appl", name: "AULowpass", maker: "Apple", kind: "Filter" };
-const DELAY: FoundEffect = { id: "au:aufx:dely:appl", name: "AUDelay", maker: "Apple", kind: "Delay" };
-const PLATE: FoundEffect = { id: "au:aufx:Plat:ACME", name: "Plate", maker: "ACME", kind: "Reverb" };
-const HALL: FoundEffect = { id: "au:aufx:Hall:ACME", name: "Hall", maker: "ACME", kind: "Reverb" };
-const TAPE: FoundEffect = { id: "au:aufx:Tape:ACME", name: "Tape", maker: "ACME", kind: "Other" };
+const LOWPASS: FoundEffect = { id: "au:aufx:lpas:appl", name: "AULowpass", maker: "Apple", kind: "Filter", drawn: false };
+const DELAY: FoundEffect = { id: "au:aufx:dely:appl", name: "AUDelay", maker: "Apple", kind: "Delay", drawn: false };
+const PLATE: FoundEffect = { id: "au:aufx:Plat:ACME", name: "Plate", maker: "ACME", kind: "Reverb", drawn: false };
+const HALL: FoundEffect = { id: "au:aufx:Hall:ACME", name: "Hall", maker: "ACME", kind: "Reverb", drawn: false };
+const TAPE: FoundEffect = { id: "au:aufx:Tape:ACME", name: "Tape", maker: "ACME", kind: "Other", drawn: false };
 const NOT_INSTALLED = "au:aufx:vrb1:none";
 const NEW = "{Meta>}n{/Meta}";
 const UNDO = "{Meta>}z{/Meta}";

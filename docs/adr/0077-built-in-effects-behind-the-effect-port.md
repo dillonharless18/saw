@@ -89,3 +89,15 @@ in a plugin helper process.
   from a cutoff, damping and output mix that glide toward the dial's aim. So
   its cutoff can change at any frame without a click, which the wobble
   (mixer 55) and curves on its knobs (mixer 57) rely on.
+
+## Update, mixer 54
+
+- **Every built-in has a window SAW draws, and that is one fact.** The
+  shell's effects list marks each built-in `drawn`, and the page opens SAW's
+  window for a slot whose effect the list marks so, titled with the list's
+  name. The page keeps no list of its own, so a new built-in gets its window
+  with no change to the page.
+- **The window draws what the controls say.** A control with value names is
+  a choice (a row of switches); any other is a knob, and a knob in hertz
+  moves on a logarithmic scale in 100 steps. So SAW's Filter's window is the
+  Reverb's window with its Mode above its knobs.

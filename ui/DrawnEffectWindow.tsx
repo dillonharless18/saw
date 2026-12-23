@@ -1,5 +1,7 @@
+import { useState } from "react";
+
 import type { EffectControl } from "./bridge";
-import { controlReadout } from "./drawnEffects";
+import { knobOf } from "./drawnEffects";
 import { clickGivingKeysBack } from "./givingKeysBack";
 import { KnobFace, useKnobStepper } from "./Knob";
 import { useMovedWindow } from "./useMovedWindow";
@@ -54,34 +56,62 @@ interface DrawnControlsProps {
   sends: DrawnEffectSends;
 }
 
+const isChoice = (control: EffectControl) => control.valueNames.length > 0;
+
 function DrawnControls({ title, controls, sends }: DrawnControlsProps) {
+  const knobs = controls.filter((control) => !isChoice(control));
   return (
-    <div className="drawn-window-knobs">
-      {controls.map((control) => (
-        <DrawnKnob key={control.id} title={title} control={control} sends={sends} />
+    <div className="drawn-window-body">
+      {controls.filter(isChoice).map((control) => (
+        <DrawnChoice key={control.id} title={title} control={control} sends={sends} />
       ))}
+      {knobs.length > 0 && (
+        <div className="drawn-window-knobs">
+          {knobs.map((control) => (
+            <DrawnKnob key={control.id} title={title} control={control} sends={sends} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
-interface DrawnKnobProps {
+interface DrawnControlProps {
   title: string;
   control: EffectControl;
   sends: DrawnEffectSends;
 }
 
-function DrawnKnob({ title, control, sends }: DrawnKnobProps) {
-  const { rest } = control;
-  const readout = controlReadout(control);
+function DrawnChoice({ title, control, sends }: DrawnControlProps) {
+  const [pending, setPending] = useState<number | null>(null);
+  const chosen = pending ?? Math.round(control.value);
+  const choose = (index: number) => {
+    if (index === chosen) return;
+    setPending(index);
+    void sends.onMove(control.id, index).finally(() => setPending(null));
+  };
+  return (
+    <div role="group" aria-label={`${title}: ${control.name}`} className="segmented drawn-choice">
+      {control.valueNames.map((name, index) => (
+        <button key={name} type="button" className="quiet toolbar-switch" aria-pressed={index === chosen} onClick={() => choose(index)}>
+          {name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function DrawnKnob({ title, control, sends }: DrawnControlProps) {
+  const knob = knobOf(control);
   const stepper = useKnobStepper({
     name: `${title}: ${control.name}`,
-    min: control.least,
-    max: control.most,
-    rest,
-    value: control.value,
-    readout,
-    title: (shown) => `${control.name}: ${shown}. Drag up or down, or Option-click to put it back to ${readout(rest)}.`,
-    onChange: (value) => sends.onMove(control.id, value),
+    min: knob.min,
+    max: knob.max,
+    rest: knob.rest,
+    value: knob.value,
+    readout: knob.readout,
+    title: (shown) => `${control.name}: ${shown}. Drag up or down, or Option-click to put it back to ${knob.readout(knob.rest)}.`,
+    onChange: (step) => sends.onMove(control.id, knob.sent(step)),
     onDragStart: sends.onDragStart,
     onDragEnd: sends.onDragEnd,
   });

@@ -1,3 +1,4 @@
+import { SAWS_FILTER, effectIdAt } from "../drawnEffects";
 import type {
   EffectControl,
   EffectStrip,
@@ -1272,10 +1273,20 @@ const drawnAt = (of: EffectStrip, place: number) => `${JSON.stringify(of)}:${pla
 
 export function sawsReverbControls(size: number, mix: number): EffectControl[] {
   return [
-    { id: 0, name: "Size", unit: "", least: 0, most: 100, value: size, rest: 50 },
-    { id: 1, name: "Mix", unit: "%", least: 0, most: 100, value: mix, rest: 40 },
+    { id: 0, name: "Size", unit: "", least: 0, most: 100, value: size, rest: 50, valueNames: [] },
+    { id: 1, name: "Mix", unit: "%", least: 0, most: 100, value: mix, rest: 40, valueNames: [] },
   ];
 }
+
+export function sawsFilterControls(mode: number, cutoff: number, resonance: number): EffectControl[] {
+  return [
+    { id: 0, name: "Mode", unit: "", least: 0, most: 2, value: mode, rest: 0, valueNames: ["Low-pass", "Band-pass", "High-pass"] },
+    { id: 1, name: "Cutoff", unit: "Hz", least: 20, most: 20000, value: cutoff, rest: 20000, valueNames: [] },
+    { id: 2, name: "Resonance", unit: "", least: 0, most: 100, value: resonance, rest: 0, valueNames: [] },
+  ];
+}
+
+const controlsAsAdded = (id: string | undefined): EffectControl[] => (id === SAWS_FILTER ? sawsFilterControls(0, 20000, 0) : sawsReverbControls(50, 40));
 
 export function createFakeBridge(project: ProjectView = emptyProject) {
   let transport: TransportView = { playing: false, recording: false, countInBeat: null };
@@ -2082,7 +2093,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     },
     drawnControls: new Map<string, EffectControl[]>(),
     async effectControls(of: EffectStrip, place: number): Promise<EffectControl[]> {
-      return fake.drawnControls.get(drawnAt(of, place)) ?? sawsReverbControls(50, 40);
+      return fake.drawnControls.get(drawnAt(of, place)) ?? controlsAsAdded(effectIdAt(afterMixing, { of, place }));
     },
     dragEffectControlCalls: [] as [EffectStrip, number, number, number][],
     async dragEffectControl(of: EffectStrip, place: number, control: number, value: number): Promise<ProjectView> {

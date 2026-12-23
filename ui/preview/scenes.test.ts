@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { SCENE_NAMES, sceneNamed } from "./scenes";
 
 describe("the preview's scenes", () => {
-  it("covers the screens critique 01 judged, apart from the macOS export panel, a track's effects, a turn of settings changes, tracks playing plugins, the Connect page, a sound's settings, the tracks' meters, the Mix layout's strips, Claude setting up reverb with a bus and a send, SAW's Reverb's own window, the master's effects in Mix and Write, folded tracks, track heads with their pan, send and notes-behind switches hidden, each track's notes-behind switches with Show other tracks on and off, the theme in Settings, Settings' Claude pane, the song map, a hundred-track song, the side panes dragged wider, Settings' Beatbox pane with taught sounds, the Beatbox pane opened on a take by the nudge, a question card, a checklist part-way through, the proposal lens, a proposal Claude is still writing, a proposal card in each state, the line saying what the chat cost, a project opening behind its loading screen, and SAW ▸ About SAW with the licences it ships, and The tone card from Set the Tone", () => {
+  it("covers the screens critique 01 judged, apart from the macOS export panel, a track's effects, a turn of settings changes, tracks playing plugins, the Connect page, a sound's settings, the tracks' meters, the Mix layout's strips, Claude setting up reverb with a bus and a send, SAW's Reverb's and SAW's Filter's own windows, the master's effects in Mix and Write, folded tracks, track heads with their pan, send and notes-behind switches hidden, each track's notes-behind switches with Show other tracks on and off, the theme in Settings, Settings' Claude pane, the song map, a hundred-track song, the side panes dragged wider, Settings' Beatbox pane with taught sounds, the Beatbox pane opened on a take by the nudge, a question card, a checklist part-way through, the proposal lens, a proposal Claude is still writing, a proposal card in each state, the line saying what the chat cost, a project opening behind its loading screen, and SAW ▸ About SAW with the licences it ships, and The tone card from Set the Tone", () => {
     expect(SCENE_NAMES).toEqual([
       "empty",
       "tracks",
@@ -25,6 +25,7 @@ describe("the preview's scenes", () => {
       "mix-view",
       "mix-sends",
       "saws-reverb-window",
+      "saws-filter-window",
       "mix-buses",
       "reverb",
       "master-effects",

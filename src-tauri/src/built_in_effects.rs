@@ -13,7 +13,7 @@ const SAW: &str = "SAW";
 pub const SIZE: u32 = 0;
 pub const MIX: u32 = 1;
 const MODE: u32 = 0;
-const CUTOFF: u32 = 1;
+pub(crate) const CUTOFF: u32 = 1;
 const RESONANCE: u32 = 2;
 const LAST_MODE: usize = FilterMode::ALL.len() - 1;
 const HUNDREDTHS: f32 = 100.0;
@@ -24,7 +24,6 @@ struct BuiltIn {
     id: &'static str,
     name: &'static str,
     kind: &'static str,
-    has_a_window: bool,
     as_added: fn() -> Vec<u8>,
     controls: fn(&[u8]) -> Vec<Parameter>,
     with: fn(&[u8], &[Setting]) -> io::Result<Vec<u8>>,
@@ -32,8 +31,8 @@ struct BuiltIn {
 }
 
 const BUILT_INS: [BuiltIn; 2] = [
-    BuiltIn { id: SAWS_REVERB, name: "Reverb", kind: "Reverb", has_a_window: true, as_added: reverb_as_added, controls: reverb_controls, with: reverb_with, started: reverb_started },
-    BuiltIn { id: SAWS_FILTER, name: "Filter", kind: "Filter", has_a_window: false, as_added: filter_as_added, controls: filter_controls, with: filter_with, started: filter_started },
+    BuiltIn { id: SAWS_REVERB, name: "Reverb", kind: "Reverb", as_added: reverb_as_added, controls: reverb_controls, with: reverb_with, started: reverb_started },
+    BuiltIn { id: SAWS_FILTER, name: "Filter", kind: "Filter", as_added: filter_as_added, controls: filter_controls, with: filter_with, started: filter_started },
 ];
 
 fn built_in(id: &str) -> Option<&'static BuiltIn> {
@@ -48,8 +47,8 @@ pub fn built_in_effects() -> Vec<Found> {
     BUILT_INS.iter().map(found).collect()
 }
 
-pub fn without_a_window_yet(plugin: &PluginRef) -> Option<&'static str> {
-    built_in(&plugin.id).filter(|built_in| !built_in.has_a_window).map(|built_in| built_in.name)
+pub fn saw_draws_its_window(id: &str) -> bool {
+    built_in(id).is_some()
 }
 
 pub fn with_the_built_ins(found: Vec<Found>) -> Vec<Found> {

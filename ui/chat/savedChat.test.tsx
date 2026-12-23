@@ -19,6 +19,8 @@ import { RESTORED_LABEL } from "./SpentSummary";
 import { spentSummary } from "./spentWords";
 import { RESTORED_TOKEN_LIMIT, SUMMARY_SYSTEM, tokensAbout, TOO_LONG_TO_READ_WHOLE, WHOLE_TOKEN_LIMIT } from "./restoredHistory";
 import { answerUnsavedPrompt } from "../testing/unsavedPrompt";
+import { discardPrompt } from "../testing/discardPrompt";
+import { filledButtonsIn } from "../testing/filledButtons";
 import { proposalBar } from "../testing/proposalBar";
 
 beforeEach(useFixedRollSize);
@@ -535,6 +537,53 @@ describe("clearing the chat", () => {
     expect(confirmation()).toBeNull();
     expect(screen.getByText("Two takes for you.")).toBeTruthy();
     expect(bridge.chatSaves).toEqual([]);
+  });
+
+  it("opens with the keyboard on Cancel, so Return dismisses it and keeps the conversation", async () => {
+    const { bridge, user } = await renderApp([], withEarlier);
+    await screen.findByText("Two takes for you.");
+    await user.click(clearButton());
+
+    expect(document.activeElement).toBe(within(confirmation()!).getByRole("button", { name: "Cancel" }));
+    await user.keyboard("{Enter}");
+
+    expect(confirmation()).toBeNull();
+    expect(screen.getByText("Two takes for you.")).toBeTruthy();
+    expect(bridge.chatSaves).toEqual([]);
+  });
+
+  it("is dismissed by Escape, which goes no further: an open proposal stays open", async () => {
+    const { bridge, user } = await renderApp([asks(writeCall), says("I rewrote bar 1.")], inSong);
+    await askClaude(user, "rewrite bar 1", "I rewrote bar 1.");
+    await user.click(clearButton());
+    await user.keyboard("{Escape}");
+
+    expect(confirmation()).toBeNull();
+    expect(screen.getByText("I rewrote bar 1.")).toBeTruthy();
+    expect(bridge.rejectCalls).toBe(0);
+    expect(discardPrompt()).toBeNull();
+    expect(bridge.openProposal).not.toBeNull();
+  });
+
+  it("clears when the keyboard is moved to Clear and Return is pressed", async () => {
+    const { bridge, user } = await renderApp([], withEarlier);
+    await screen.findByText("Two takes for you.");
+    await user.click(clearButton());
+    await user.tab({ shift: true });
+
+    expect(document.activeElement).toBe(within(confirmation()!).getByRole("button", { name: "Clear" }));
+    await user.keyboard("{Enter}");
+
+    expect(screen.queryByText("Two takes for you.")).toBeNull();
+    await waitFor(() => expect(bridge.chats[SONG]).toEqual([]));
+  });
+
+  it("has no filled button, so nothing invites the eye to Clear", async () => {
+    const { user } = await renderApp([], withEarlier);
+    await screen.findByText("Two takes for you.");
+    await user.click(clearButton());
+
+    expect(filledButtonsIn(confirmation()!)).toEqual([]);
   });
 
   it("wipes the conversation on screen, in the saved project and in Claude's memory", async () => {

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import { createFakeBridge } from "../testing/fakeBridge";
+import { filledButtonsIn } from "../testing/filledButtons";
 import { renderLoaded } from "../testing/renderLoaded";
 import { createScriptedProvider } from "../testing/scriptedProvider";
 
@@ -129,6 +130,22 @@ describe("Claude: Remember My Preferences", () => {
     expect(bridge.preferenceChanges).toEqual([{ action: "deleteAll" }]);
     expect(await within(list).findByText("Nothing yet.")).toBeTruthy();
     expect(within(list).queryByRole("button", { name: "Delete All" })).toBeNull();
+  });
+
+  it("asks with the keyboard on Cancel and no filled button, so Return keeps them all", async () => {
+    const { bridge, list, user } = await openClaudePane((fake) => {
+      fake.preferencesKept = [SWUNG, D_MINOR];
+    });
+
+    await user.click(await within(list).findByRole("button", { name: "Delete All" }));
+    const asking = within(list).getByRole("group", { name: "Delete all preferences" });
+    expect(document.activeElement).toBe(within(asking).getByRole("button", { name: "Cancel" }));
+    expect(filledButtonsIn(asking)).toEqual([]);
+    await user.keyboard("{Enter}");
+
+    expect(within(list).queryByRole("group", { name: "Delete all preferences" })).toBeNull();
+    expect(bridge.preferenceChanges).toEqual([]);
+    expect(bridge.preferencesKept).toEqual([SWUNG, D_MINOR]);
   });
 
   it("says in words when the file cannot be read, and offers no changes", async () => {

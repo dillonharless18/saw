@@ -1,6 +1,7 @@
 import type { KeyboardEvent, ReactNode, RefObject } from "react";
 
 import { DICTATION_KEY_NAME } from "../appKeys";
+import { closingOnEscape } from "../keyPress";
 import { FormattedReply } from "./FormattedReply";
 import { stepsSummary } from "./stepList";
 import type { WhatClaudeHas } from "./restoredHistory";
@@ -49,16 +50,16 @@ export function ChatHeader({ canClear, keyReady, answering, showingLyrics, lens,
 
 export function ClearConfirm({ answering, onClear, onCancel }: { answering: boolean; onClear(): void; onCancel(): void }) {
   return (
-    <div role="alertdialog" aria-label="Clear chat" className="chat-confirm">
+    <div role="alertdialog" aria-label="Clear chat" className="chat-confirm" onKeyDown={closingOnEscape(onCancel)}>
       <p>
         Clear the whole conversation? It is removed from the saved project too and cannot be brought back. The music, the
         undo history and the Lyrics list are not touched.
       </p>
       <div className="proposal-actions">
-        <button type="button" className="primary" autoFocus disabled={answering} onClick={onClear}>
+        <button type="button" disabled={answering} onClick={onClear}>
           Clear
         </button>
-        <button type="button" onClick={onCancel}>
+        <button type="button" autoFocus onClick={onCancel}>
           Cancel
         </button>
       </div>

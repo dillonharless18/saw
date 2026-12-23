@@ -110,6 +110,20 @@ export function SaveAs({ blend, onSave }: { blend: LensBlend | null; onSave(lens
 
 type Asking = "nothing" | "rename" | "delete";
 
+function AskingToDelete({ name, onDelete, onKeep }: { name: string; onDelete(): void; onKeep(): void }) {
+  return (
+    <div className="lens-actions" role="group" aria-label={`Delete ${name}?`}>
+      <span className="lens-cost">Delete {name}? Projects using it keep their copy.</span>
+      <button type="button" onClick={onDelete}>
+        Delete
+      </button>
+      <button type="button" className="quiet" autoFocus onClick={onKeep}>
+        Keep it
+      </button>
+    </div>
+  );
+}
+
 function SavedLensActions({ lens, saved }: { lens: LensBlend; saved: SavedLenses }) {
   const [asking, setAsking] = useState<Asking>("nothing");
   if (asking === "rename") {
@@ -123,19 +137,7 @@ function SavedLensActions({ lens, saved }: { lens: LensBlend; saved: SavedLenses
       />
     );
   }
-  if (asking === "delete") {
-    return (
-      <div className="lens-actions" role="group" aria-label={`Delete ${lens.name}?`}>
-        <span className="lens-cost">Delete {lens.name}? Projects using it keep their copy.</span>
-        <button type="button" onClick={() => void saved.remove(lens.name)}>
-          Delete
-        </button>
-        <button type="button" className="quiet" onClick={() => setAsking("nothing")}>
-          Keep it
-        </button>
-      </div>
-    );
-  }
+  if (asking === "delete") return <AskingToDelete name={lens.name} onDelete={() => void saved.remove(lens.name)} onKeep={() => setAsking("nothing")} />;
   return (
     <div className="lens-actions">
       <button type="button" className="quiet" aria-label={`Rename ${lens.name}`} onClick={() => setAsking("rename")}>

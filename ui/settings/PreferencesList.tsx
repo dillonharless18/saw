@@ -107,10 +107,10 @@ export function PreferencesList({ bridge, remembering }: { bridge: PreferencesBr
       {deletingAll && kept !== null && (
         <div role="group" aria-label="Delete all preferences">
           <p>Delete all {counted(kept.length, "preference", "preferences")} Claude remembers? This cannot be undone.</p>
-          <button type="button" className="primary" onClick={() => void change({ action: "deleteAll" })}>
+          <button type="button" onClick={() => void change({ action: "deleteAll" })}>
             Delete All
           </button>
-          <button type="button" onClick={() => setDeletingAll(false)}>
+          <button type="button" autoFocus onClick={() => setDeletingAll(false)}>
             Cancel
           </button>
         </div>

@@ -128,6 +128,23 @@ describe("renaming and deleting a saved lens by hand", () => {
   });
 });
 
+describe("deleting a saved lens from the keyboard", () => {
+  it("asks with the keyboard on Keep it, so Return pressed twice on Delete keeps the lens", async () => {
+    const { bridge, user } = await renderApp(project, saving(jazzMetal));
+
+    await openLenses(user);
+    (await lensesPanel().findByRole("button", { name: "Delete Jazz-metal" })).focus();
+    await user.keyboard("{Enter}");
+    const asking = within(lensesPanel().getByRole("group", { name: "Delete Jazz-metal?" }));
+    expect(document.activeElement).toBe(asking.getByRole("button", { name: "Keep it" }));
+    await user.keyboard("{Enter}");
+
+    expect(lensesPanel().queryByRole("group", { name: "Delete Jazz-metal?" })).toBeNull();
+    expect(radio("Jazz-metal")).toBeTruthy();
+    expect(bridge.keepSavedLensesCalls).toEqual([]);
+  });
+});
+
 describe("a saved lens whose part no longer exists", () => {
   it("is shown and used without it, and says so", async () => {
     const { bridge, user } = await renderApp(project, saving({ name: "Polka-jazz", parts: ["jazz.harmony", "polka.groove"] }));

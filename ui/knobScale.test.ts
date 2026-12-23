@@ -31,6 +31,12 @@ describe("a knob's position and its value", () => {
     expect(positionOf(rate, 4)).toBeCloseTo(4 / 9);
   });
 
+  it("treats a logarithmic knob that reaches zero as a plain one", () => {
+    const fromZero = { ...cutoff, least: 0 };
+    expect(valueAt(fromZero, 0.5)).toBeCloseTo(10000);
+    expect(positionOf(fromZero, 10000)).toBeCloseTo(0.5);
+  });
+
   it("moves a stepped knob one name a step, a whole-number knob one unit, and anything else a hundredth of its travel", () => {
     expect(positionStep(rate)).toBeCloseTo(1 / 9);
     expect(positionStep(plain)).toBeCloseTo(0.01);
@@ -71,6 +77,7 @@ describe("a knob's value in words", () => {
 
   it("refuses what isn't a value, and puts a value off the knob's ends off the lane", () => {
     expect(knobTyped(cutoff, "loud")).toBeNull();
+    expect(knobTyped(mix, "5k%")).toBeNull();
     expect(knobTyped(rate, "1/3")).toBeNull();
     expect(knobTyped(cutoff, "0 Hz")).toBeLessThan(0);
     expect(knobTyped(cutoff, "30 kHz")).toBeGreaterThan(1);

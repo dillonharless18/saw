@@ -1,6 +1,7 @@
 import { MOST_BEND, STRAIGHT, bendOf, curveValueAt, keptBend, rampValue, type Curve } from "./automation";
 import type { Automated, BusId, BusView, CurvePoint, CurveEdit, EffectKnobsView, EffectStrip, KnobView, NamedPoint, ProjectView, Tick, TrackId, TrackView } from "./bridge";
-import { isStepped, knobReads, knobTyped, positionFine, positionOf, positionStep, valueAt } from "./knobScale";
+import { NO_KNOB, isStepped, knobReads, knobTyped, positionFine, positionOf, positionStep, valueAt } from "./knobScale";
+import { sameStrip } from "./strips";
 import { panInWords } from "./pan";
 import { clamp } from "./pianoRoll/extent";
 import { xToTick, tickToX, type TimeAxis } from "./pianoRoll/geometry";
@@ -113,7 +114,7 @@ const knobLaneName = ({ effect, knob }: KnobFound, buses: readonly BusView[]) =>
 
 function knobKind(setting: KnobLane, found: KnobFound | null, buses: readonly BusView[]): LaneKind {
   const name = found ? knobLaneName(found, buses) : KNOB_WORD;
-  const knob = found?.knob ?? { unit: "", least: 0, most: 1, logarithmic: false, valueNames: [], value: 0 };
+  const knob = found?.knob ?? NO_KNOB;
   return {
     setting,
     name,
@@ -122,7 +123,7 @@ function knobKind(setting: KnobLane, found: KnobFound | null, buses: readonly Bu
     high: 1,
     step: positionStep(knob),
     fine: positionFine(knob),
-    rest: positionOf(knob, knob.value),
+    rest: clamp(positionOf(knob, knob.value), 0, 1),
     reads: (position) => knobReads(knob, valueAt(knob, position)),
     typed: (text) => knobTyped(knob, text),
     stepped: isStepped(knob),
@@ -142,8 +143,6 @@ export interface Lane {
 }
 
 export type LaneProject = Pick<ProjectView, "tracks" | "buses" | "masterVolume" | "masterVolumeCurve" | "effectKnobs">;
-
-const sameStrip = (one: EffectStrip, other: EffectStrip) => JSON.stringify(one) === JSON.stringify(other);
 
 const knobLanesOn = (effectKnobs: readonly EffectKnobsView[], strip: EffectStrip): KnobLane[] =>
   effectKnobs.filter((effect) => sameStrip(effect.of, strip)).flatMap((effect) => effect.knobs.map((knob) => knobLane(effect.slot, knob.id)));
@@ -166,7 +165,7 @@ export function lanesFor(project: Pick<ProjectView, "tracks" | "effectKnobs">, t
   ];
 }
 
-export function automatedOf(setting: LaneSetting, trackId: TrackId | null, effectKnobs: readonly EffectKnobsView[] = []): Automated | null {
+export function automatedOf(setting: LaneSetting, trackId: TrackId | null, { effectKnobs }: Pick<ProjectView, "effectKnobs">): Automated | null {
   if (setting === "masterVolume") return { setting };
   if (isKnobLane(setting)) {
     const found = knobOfLane(setting, effectKnobs);
@@ -181,7 +180,7 @@ export function laneOf(project: LaneProject, trackId: TrackId | null, setting: L
   if (setting === "masterVolume") return { curve: project.masterVolumeCurve, own: project.masterVolume };
   if (isKnobLane(setting)) {
     const found = knobOfLane(setting, project.effectKnobs);
-    return found ? { curve: found.knob.curve, own: positionOf(found.knob, found.knob.value) } : { curve: [], own: 0 };
+    return found ? { curve: found.knob.curve, own: clamp(positionOf(found.knob, found.knob.value), 0, 1) } : { curve: [], own: 0 };
   }
   const track = project.tracks.find((each) => each.id === trackId);
   if (!track) return { curve: [], own: kindOf(setting).rest };

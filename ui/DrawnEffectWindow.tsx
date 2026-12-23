@@ -1,7 +1,7 @@
 import { Fragment, useState } from "react";
 
 import type { EffectControl, KnobView, Tick } from "./bridge";
-import { curveDriven, drawnRows, followsItsCurve, followsItsCurveHere, knobOf } from "./drawnEffects";
+import { drawnRows, followed, followsItsCurve, followsItsCurveHere, knobOf, type FollowedControl } from "./drawnEffects";
 import { clickGivingKeysBack } from "./givingKeysBack";
 import { KnobFace, useKnobStepper } from "./Knob";
 import { useMovedWindow } from "./useMovedWindow";
@@ -51,16 +51,6 @@ export function DrawnEffectWindow({ title, controls, knobs, playheadTick, sends,
     </section>
   );
 }
-
-interface FollowedControl extends EffectControl {
-  byCurve: boolean;
-}
-
-const followed = (controls: readonly EffectControl[], knobs: readonly KnobView[], playheadTick: Tick): FollowedControl[] =>
-  controls.map((control) => {
-    const driven = curveDriven(knobs, control.id, playheadTick);
-    return driven === null ? { ...control, byCurve: false } : { ...control, value: driven, byCurve: true };
-  });
 
 interface DrawnControlsProps {
   title: string;

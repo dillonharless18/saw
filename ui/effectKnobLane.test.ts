@@ -75,9 +75,9 @@ describe("the lanes of an effect's knobs", () => {
   });
 
   it("are named for the core by their strip, effect slot and knob", () => {
-    expect(automatedOf(cutoffLane, KEYS, project.effectKnobs)).toEqual({ setting: "control", of: { strip: "track", track: KEYS }, slot: FILTER_SLOT, control: CUTOFF });
-    expect(automatedOf(knobLane(MASTER_FILTER_SLOT, 0), null, project.effectKnobs)).toEqual({ setting: "control", of: { strip: "master" }, slot: MASTER_FILTER_SLOT, control: 0 });
-    expect(automatedOf(knobLane(99, 0), KEYS, project.effectKnobs)).toBeNull();
+    expect(automatedOf(cutoffLane, KEYS, project)).toEqual({ setting: "control", of: { strip: "track", track: KEYS }, slot: FILTER_SLOT, control: CUTOFF });
+    expect(automatedOf(knobLane(MASTER_FILTER_SLOT, 0), null, project)).toEqual({ setting: "control", of: { strip: "master" }, slot: MASTER_FILTER_SLOT, control: 0 });
+    expect(automatedOf(knobLane(99, 0), KEYS, project)).toBeNull();
   });
 
   it("show the knob's curve, or its own place when it has none", () => {

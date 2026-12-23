@@ -52,6 +52,8 @@ const jump = [
   { tick: 2 * BAR, value: 0.5 },
 ];
 
+const NO_EFFECTS = { effectKnobs: [] };
+
 describe("a lane's setting", () => {
   it("names each setting with its own range and words", () => {
     expect([LANES.volume.name, LANES.pan.name, LANES.masterVolume.name]).toEqual(["Volume", "Pan", "Master volume"]);
@@ -62,10 +64,10 @@ describe("a lane's setting", () => {
   });
 
   it("is named for the core by its track, or as the master's", () => {
-    expect(automatedOf("pan", 3)).toEqual({ setting: "pan", trackId: 3 });
-    expect(automatedOf("masterVolume", 3)).toEqual({ setting: "masterVolume" });
-    expect(automatedOf("masterVolume", null)).toEqual({ setting: "masterVolume" });
-    expect(automatedOf("volume", null)).toBeNull();
+    expect(automatedOf("pan", 3, NO_EFFECTS)).toEqual({ setting: "pan", trackId: 3 });
+    expect(automatedOf("masterVolume", 3, NO_EFFECTS)).toEqual({ setting: "masterVolume" });
+    expect(automatedOf("masterVolume", null, NO_EFFECTS)).toEqual({ setting: "masterVolume" });
+    expect(automatedOf("volume", null, NO_EFFECTS)).toBeNull();
   });
 
   it("offers every lane with a track shown, and only the master's without one", () => {
@@ -81,8 +83,8 @@ describe("a lane's setting", () => {
     expect(lanesFor(project, 3)).toEqual(["volume", "pan", "send:8", "send:5", "masterVolume"]);
     expect([kindOf("send:5", project).name, kindOf("send:5", project).inWords]).toEqual(["Send to Verb", "send to Verb"]);
     expect([kindOf("send:5").low, kindOf("send:5").high, kindOf("send:5").rest]).toEqual([0, 100, 0]);
-    expect(automatedOf("send:5", 3)).toEqual({ setting: "send", trackId: 3, busId: 5 });
-    expect(automatedOf("send:5", null)).toBeNull();
+    expect(automatedOf("send:5", 3, NO_EFFECTS)).toEqual({ setting: "send", trackId: 3, busId: 5 });
+    expect(automatedOf("send:5", null, NO_EFFECTS)).toBeNull();
     expect(laneOf(project, 3, "send:5")).toEqual({ curve, own: 0 });
     expect(laneOf(project, 3, "send:8")).toEqual({ curve: [], own: 30 });
     expect(laneOf(project, 3, "send:9")).toEqual({ curve: [], own: 0 });

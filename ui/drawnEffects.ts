@@ -1,6 +1,7 @@
 import { curveValueAt } from "./automation";
 import type { EffectControl, EffectKnobsView, EffectStrip, FoundEffect, KnobView, ProjectView, Tick } from "./bridge";
 import { valueAt } from "./knobScale";
+import { sameStrip } from "./strips";
 import { FREQUENCY_STEPS, frequencyReadout, hzAtStep, isFrequency, stepOfHz } from "./frequencyScale";
 
 export const SAWS_REVERB = "saw:reverb";
@@ -82,8 +83,6 @@ export function knobOf(control: EffectControl): DrawnKnobScale {
   };
 }
 
-const sameStrip = (one: EffectStrip, other: EffectStrip) => JSON.stringify(one) === JSON.stringify(other);
-
 export const knobsAt = (effectKnobs: readonly EffectKnobsView[] | undefined, at: DrawnAt): KnobView[] =>
   effectKnobs?.find((effect) => sameStrip(effect.of, at.of) && effect.place === at.place)?.knobs ?? [];
 
@@ -92,6 +91,16 @@ export function curveDriven(knobs: readonly KnobView[], control: number, playhea
   const position = knob ? curveValueAt(knob.curve, playheadTick) : null;
   return knob && position !== null ? valueAt(knob, position) : null;
 }
+
+export interface FollowedControl extends EffectControl {
+  byCurve: boolean;
+}
+
+export const followed = (controls: readonly EffectControl[], knobs: readonly KnobView[], playheadTick: Tick): FollowedControl[] =>
+  controls.map((control) => {
+    const driven = curveDriven(knobs, control.id, playheadTick);
+    return driven === null ? { ...control, byCurve: false } : { ...control, value: driven, byCurve: true };
+  });
 
 export const followsItsCurve = (name: string) => `${name} follows its curve: edit or clear the curve to change it.`;
 

@@ -298,4 +298,49 @@ mod tests {
         assert_eq!(listed[0]["effect"], json!("Reverb (SAW) 1"));
         assert_eq!(listed[1]["effect"], json!("Reverb (SAW) 2"));
     }
+
+    #[test]
+    fn removing_an_effect_takes_its_knobs_and_undo_brings_them_back_with_their_curves() {
+        let mut session = a_project();
+        let track = StripKey::Track(first_track(&session));
+        session
+            .edit(vec![Command::AddEffect {
+                strip: track,
+                effect: saws_filter_at(0, 0, 400.0),
+            }])
+            .expect("it goes on");
+        let slot = session
+            .project()
+            .strip(track)
+            .expect("the track")
+            .effect_slots[0]
+            .id;
+        let of = Automated::Control {
+            strip: track,
+            effect: slot,
+            control: ControlId(CUTOFF),
+        };
+        session
+            .edit(vec![Command::EditCurve {
+                of,
+                edit: CurveEdit::Add {
+                    tick: 0,
+                    value: 0.5,
+                },
+            }])
+            .expect("a point");
+        let before = page_json(effect_knobs_of(session.project()));
+
+        session
+            .edit(vec![Command::RemoveEffect {
+                strip: track,
+                place: 0,
+            }])
+            .expect("it comes off");
+        assert_eq!(page_json(effect_knobs_of(session.project())), json!([]));
+
+        session.undo().expect("it undoes");
+        assert_eq!(page_json(effect_knobs_of(session.project())), before);
+        assert_eq!(before[0]["slot"], json!(slot.0));
+    }
 }

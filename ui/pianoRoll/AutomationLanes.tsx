@@ -185,7 +185,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
   };
 
   function send(setting: LaneSetting, edit: LaneEdit | null, then: PointHeld | null = null) {
-    const of = automatedOf(setting, trackId, project.effectKnobs);
+    const of = automatedOf(setting, trackId, project);
     if (!edit || !of) return;
     if (edit.type === "refused") return setRefusal(edit.words);
     setRefusal(null);

@@ -1,4 +1,4 @@
-import type { AddNote, ClipId, ClipView, CreateClip, EditCommand, HandStep, ProjectView, Tick, TrackId } from "./bridge";
+import type { AddNote, ClipId, ClipPlacement, ClipView, CreateClip, EditCommand, HandStep, ProjectView, Tick, TrackId } from "./bridge";
 import { commandStep } from "./handStep";
 import { gapsBetween } from "./pianoRoll/clipBlocks";
 import type { Span } from "./pianoRoll/clipRoom";
@@ -18,15 +18,15 @@ export const emptyClipOver = (trackId: TrackId, { startTick, endTick }: Span): C
   name: "",
 });
 
-const reachesAGap = ({ startTick, endTick }: Span, clips: readonly ClipView[]) =>
+const reachesAGap = ({ startTick, endTick }: Span, clips: readonly ClipPlacement[]) =>
   gapsBetween(clips, endTick).some((gap) => gap.endTick > startTick);
 
-const fillsFor = (trackId: TrackId, span: Span, clips: readonly ClipView[]): EditCommand[] =>
+const fillsFor = (trackId: TrackId, span: Span, clips: readonly ClipPlacement[]): EditCommand[] =>
   reachesAGap(span, clips) ? [{ type: "fillGaps", trackId, ...span }] : [];
 
 const endOf = (add: AddNote): Tick => add.startTick + add.durationTicks;
 
-export function noteStep(add: AddNote, clips: readonly ClipView[]): HandStep {
+export function noteStep(add: AddNote, clips: readonly ClipPlacement[]): HandStep {
   const fills = fillsFor(add.trackId, { startTick: add.startTick, endTick: endOf(add) }, clips);
   if (fills.length === 0) return commandStep(add);
   return { type: "commands", commands: [...fills, add] };
@@ -37,7 +37,7 @@ const spanInTheProject = (adds: readonly AddNote[], lengthTicks: Tick): Span => 
   endTick: Math.min(lengthTicks, Math.max(...adds.map(endOf))),
 });
 
-export function oneEditOfNotes(adds: readonly AddNote[], clips: readonly ClipView[], lengthTicks: Tick): Extract<HandStep, { type: "commands" }> {
+export function oneEditOfNotes(adds: readonly AddNote[], clips: readonly ClipPlacement[], lengthTicks: Tick): Extract<HandStep, { type: "commands" }> {
   const [first] = adds;
   const fills = first === undefined ? [] : fillsFor(first.trackId, spanInTheProject(adds, lengthTicks), clips);
   return { type: "commands", commands: [...fills, ...adds] };

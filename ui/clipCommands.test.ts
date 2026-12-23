@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { AddNote, ClipView, ProjectView } from "./bridge";
+import type { AddNote, ClipPlacement, ClipView, ProjectView } from "./bridge";
 import { clipOnTrack, emptyClipOver, noteStep, oneEditOfNotes, splitAtThePlayhead } from "./clipCommands";
 
 const BAR = 3_840;
@@ -21,7 +21,7 @@ describe("a split at the playhead", () => {
 const KEYS = 2;
 const C4 = 60;
 const QUARTER = 960;
-const barsOf = (startTick: number, endTick: number): ClipView => ({ id: startTick, name: "", startTick, lengthTicks: endTick - startTick, endTick, offsetTicks: 0, loopEndTick: endTick, kind: "midi", waveform: null, audioReachTick: null, fades: null, crossfade: null });
+const barsOf = (startTick: number, endTick: number): ClipPlacement => ({ id: startTick, name: "", startTick, endTick, loopEndTick: endTick, kind: "midi" });
 const PROJECT_END = 16 * BAR;
 const verseAndOutro = [barsOf(0, 8 * BAR), barsOf(12 * BAR, 16 * BAR)];
 const addAt = (startTick: number, durationTicks = QUARTER): AddNote => ({

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { ClipView } from "../bridge";
+import type { ClipPlacement } from "../bridge";
 import { clipOverBars } from "../testing/fakeBridge";
 import { clipBlocks, clipBlockName, drawnBlock, gapsBetween, overviewBlocks, placedClipName, proposedBlock, repeatBlocks } from "./clipBlocks";
 
@@ -11,7 +11,7 @@ const fittedView = { startTick: 0, endTick: LENGTH, width: 8 * PX_PER_BAR };
 
 const clip = (id: number, firstBar: number, bars: number) => clipOverBars(id, `Clip ${id}`, firstBar, bars, BAR);
 
-const blocksOf = (clips: ClipView[], view = fittedView) => clipBlocks(clips, view, BAR);
+const blocksOf = (clips: ClipPlacement[], view = fittedView) => clipBlocks(clips, view, BAR);
 
 describe("a clip's block", () => {
   it("lines up with the bars the clip covers", () => {
@@ -55,7 +55,7 @@ describe("a clip's block", () => {
   });
 
   it("covers each bar a clip off the bar lines reaches into", () => {
-    const fromBeatTwoOfBarTwo = { id: 1, name: "Verse", startTick: BAR + 960, lengthTicks: BAR, endTick: 2 * BAR + 960, offsetTicks: 0, loopEndTick: 2 * BAR + 960, kind: "midi" as const, waveform: null, audioReachTick: null, fades: null, crossfade: null };
+    const fromBeatTwoOfBarTwo: ClipPlacement = { id: 1, name: "Verse", startTick: BAR + 960, endTick: 2 * BAR + 960, loopEndTick: 2 * BAR + 960, kind: "midi" };
 
     expect(blocksOf([fromBeatTwoOfBarTwo])[0]).toMatchObject({ firstBar: 2, lastBar: 3 });
   });

@@ -305,6 +305,8 @@ export interface ClipView {
   crossfade: ClipCrossfade | null;
 }
 
+export type ClipPlacement = Pick<ClipView, "id" | "name" | "kind" | "startTick" | "endTick" | "loopEndTick">;
+
 export interface ClipCrossfade {
   nextClipId: ClipId;
   joinTick: Tick;

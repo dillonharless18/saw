@@ -1,4 +1,4 @@
-import type { ClipId, ClipView, Tick } from "../bridge";
+import type { ClipId, ClipPlacement, Tick } from "../bridge";
 import { repeatsOf } from "./clipLoop";
 import { byStartTick, overlap, tickSpan, type TickRange, type TimeAxis } from "./geometry";
 import { barOf, barsText } from "./noteText";
@@ -35,26 +35,26 @@ function placedOn(name: string, span: TickRange, view: TimeAxis, ticksPerBar: nu
   };
 }
 
-const isMissing = (clip: ClipView) => clip.kind === "missingAudio";
+const isMissing = (clip: ClipPlacement) => clip.kind === "missingAudio";
 
-function blockOf(clip: ClipView, view: TimeAxis, ticksPerBar: number): ClipBlock | null {
+function blockOf(clip: ClipPlacement, view: TimeAxis, ticksPerBar: number): ClipBlock | null {
   const placed = placedOn(clip.name, clip, view, ticksPerBar);
   return placed && { id: clip.id, missing: isMissing(clip), ...placed };
 }
 
-export function clipBlocks(clips: readonly ClipView[], view: TimeAxis, ticksPerBar: number): ClipBlock[] {
+export function clipBlocks(clips: readonly ClipPlacement[], view: TimeAxis, ticksPerBar: number): ClipBlock[] {
   return clips.flatMap((clip) => blockOf(clip, view, ticksPerBar) ?? []);
 }
 
 export const REPEATS = "Repeats of";
 
-function repeatBlockOf(clip: ClipView, view: TimeAxis, ticksPerBar: number): ClipBlock | null {
+function repeatBlockOf(clip: ClipPlacement, view: TimeAxis, ticksPerBar: number): ClipBlock | null {
   const repeats = repeatsOf(clip);
   const placed = repeats && placedOn(`${REPEATS} \u201c${clip.name}\u201d`, repeats, view, ticksPerBar);
   return placed ? { id: clip.id, missing: isMissing(clip), ...placed } : null;
 }
 
-export function repeatBlocks(clips: readonly ClipView[], view: TimeAxis, ticksPerBar: number): ClipBlock[] {
+export function repeatBlocks(clips: readonly ClipPlacement[], view: TimeAxis, ticksPerBar: number): ClipBlock[] {
   return clips.flatMap((clip) => repeatBlockOf(clip, view, ticksPerBar) ?? []);
 }
 
@@ -62,7 +62,7 @@ const WHOLE_IN_PERCENT = 100;
 
 export const wholeSongInPercent = (lengthTicks: Tick): TimeAxis => ({ startTick: 0, endTick: lengthTicks, width: WHOLE_IN_PERCENT });
 
-export const overviewBlocks = (clips: readonly ClipView[], lengthTicks: Tick, ticksPerBar: number): ClipBlock[] =>
+export const overviewBlocks = (clips: readonly ClipPlacement[], lengthTicks: Tick, ticksPerBar: number): ClipBlock[] =>
   clipBlocks(clips, wholeSongInPercent(lengthTicks), ticksPerBar);
 
 export const drawnBlock = (drawn: TickRange, view: TimeAxis, ticksPerBar: number): DrawnBlock | null =>
@@ -80,7 +80,7 @@ export const SILENT_UNTIL_ITS_FILE_IS_BACK = "Its audio file is missing or canno
 export const placedClipName = (block: ClipBlock) => (block.missing ? `${clipBlockName(block)}: ${ITS_AUDIO_FILE_IS_MISSING}` : clipBlockName(block));
 
 
-export function gapsBetween(clips: readonly ClipView[], lengthTicks: number): TickRange[] {
+export function gapsBetween(clips: readonly ClipPlacement[], lengthTicks: number): TickRange[] {
   const gaps: TickRange[] = [];
   let covered = 0;
   for (const clip of [...clips].sort(byStartTick)) {

@@ -66,7 +66,7 @@ describe("Claude exports a track alone", () => {
     expect(resultSentBack(provider)).toMatchObject({ isError: true, content: 'There is no track named "Vocal Guide". The tracks are: "Synth".' });
   });
 
-  it("words the step in the list as asking where to save the track, as the save panel may be closed", async () => {
+  it("words the step in the list as asking where to save the track", async () => {
     await askedToExport();
 
     expect(screen.getByText("Asked where to save Vocal Guide as MIDI")).toBeTruthy();

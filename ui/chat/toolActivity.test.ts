@@ -33,6 +33,16 @@ describe("what the panel says Claude is doing while a tool runs", () => {
     expect(stepWorded(call("check_mix", { start_bar: 5, end_bar: 8, target: "k14" }), "done")).toBe("Checked the mix, bars 5 to 8");
   });
 
+  it("says what Claude asked, not an outcome, for a step the user can still refuse", () => {
+    expect(describeToolCall(call("save_lens", { operation: "delete", name: "Jazz-metal" }))).toBe(`Asking to delete your saved lens "Jazz-metal"…`);
+    expect(stepWorded(call("save_lens", { operation: "delete", name: "Jazz-metal" }), "done")).toBe(`Asked to delete your saved lens "Jazz-metal"`);
+    expect(stepWorded(call("export_track", { track: "Vocal Guide" }), "done")).toBe("Asked where to save Vocal Guide as MIDI");
+    expect(stepWorded(call("export_track", { track: "Vocal Guide" }), "refused")).toBe("Couldn't ask where to save Vocal Guide as MIDI");
+    expect(stepWorded(call("set_the_tone", { operation: "start" }), "done")).toBe("Asked you to pick example songs for The tone");
+    expect(describeToolCall(call("change_clip", { operation: "import", track: "", bar: 3 }))).toBe("Asking you to pick audio to import at bar 3…");
+    expect(stepWorded(call("change_clip", { operation: "import", track: "Vox", bar: 5 }), "done")).toBe("Asked you to pick audio to import at bar 5 onto Vox");
+  });
+
   it("names the plugin whose controls Claude reads by its place and track", () => {
     expect(describeToolCall(call("plugin_controls", { track: "Keys", place: 0, words: "" }))).toBe("Reading the controls of the instrument on Keys…");
     expect(stepWorded(call("plugin_controls", { track: "Keys", place: 2, words: "filter" }), "done")).toBe("Read the controls of effect 2 on Keys");

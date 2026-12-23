@@ -368,6 +368,8 @@ describe("audio Claude imports", () => {
       results: [{ callId: "i1", content: expect.stringMatching(/^cancelled: nothing was imported and nothing changed/), isError: false }],
     });
     expect(screen.queryByRole("group", { name: "Project changed" })).toBeNull();
+    expect(screen.getByText("Asked you to pick audio to import at bar 3")).toBeTruthy();
+    expect(screen.queryByText(/^Imported audio/)).toBeNull();
   });
 
   it("is cancelled, opening no panel, while the user's own save or open is under way", async () => {

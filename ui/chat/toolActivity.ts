@@ -47,7 +47,6 @@ const SPLITTING = verb("Splitting", "Split", "split");
 const MOVING = verb("Moving", "Moved", "move");
 const RESIZING = verb("Resizing", "Resized", "resize");
 const MAKING = verb("Making", "Made", "make");
-const IMPORTING = verb("Importing", "Imported", "import");
 const PICKING = verb("Picking", "Picked", "pick");
 const PUTTING = verb("Putting", "Put", "put");
 const BRINGING_BACK = verb("Bringing back", "Brought back", "bring back");
@@ -172,7 +171,7 @@ const CLIP_CHANGES = everyListedOperation<Record<string, Describe>>("the chat's 
   fade_in: (input) => step(CHANGING, `the fade in of ${theClip(input)}`),
   fade_out: (input) => step(CHANGING, `the fade out of ${theClip(input)}`),
   crossfade: (input) => step(CHANGING, `the crossfade after ${theClip(input)}`),
-  import: (input) => step(IMPORTING, `audio at bar ${input.bar}${input.track ? ` onto ${input.track}` : ""}`),
+  import: (input) => step(ASKING, `you to pick audio to import at bar ${input.bar}${input.track ? ` onto ${input.track}` : ""}`),
 });
 
 const byOperation =

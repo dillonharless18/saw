@@ -25,6 +25,11 @@ fn scratch_file(name: &str) -> PathBuf {
     learned_file_in(&folder.join("not yet made"))
 }
 
+fn written(file: &Path, text: &str) {
+    fs::create_dir_all(file.parent().unwrap()).unwrap();
+    fs::write(file, text).unwrap();
+}
+
 fn state_keeping_in(file: &Path, session: Session) -> (AppState, AudioProcessor) {
     let (state, processor) = app_state_on_an_engine(session, SAMPLE_RATE);
     state.learned_stresses.kept_in(file.to_path_buf());
@@ -94,8 +99,7 @@ fn a_song_from_ticket_10_moves_its_answers_into_the_list_stays_saved_and_its_nex
 #[test]
 fn a_songs_answers_that_cannot_be_moved_stay_in_the_song() {
     let file = scratch_file("unmovable");
-    fs::create_dir_all(file.parent().unwrap()).unwrap();
-    fs::write(&file, "not ours").unwrap();
+    written(&file, "not ours");
     let (state, _processor) = state_keeping_in(&file, a_new_project());
 
     opened(&state, a_song_from_ticket_10_with(serde_json::json!({ "en": { "gonna": "10" } })));
@@ -168,10 +172,9 @@ fn the_list_holds_no_more_than_the_most_kept() {
 #[test]
 fn an_unreadable_list_is_refused_in_words_and_left_as_it_is() {
     let file = scratch_file("unreadable");
-    fs::create_dir_all(file.parent().unwrap()).unwrap();
     let (state, _processor) = state_keeping_in(&file, a_new_project());
     for text in ["not json", r#"{"format":"saw-preferences","version":1,"learned":{}}"#, r#"{"format":"saw-word-stresses","version":2,"learned":{}}"#] {
-        fs::write(&file, text).unwrap();
+        written(&file, text);
 
         let read = word_stresses_kept(&state, "en").unwrap_err();
         let refused = word_stresses_keep(&state, "en", stresses(&[("gonna", "10")])).unwrap_err();
@@ -186,8 +189,7 @@ fn an_unreadable_list_is_refused_in_words_and_left_as_it_is() {
 #[test]
 fn an_unreadable_entry_in_the_list_is_dropped_and_the_rest_read() {
     let file = scratch_file("entries");
-    fs::create_dir_all(file.parent().unwrap()).unwrap();
-    fs::write(&file, r#"{"format":"saw-word-stresses","version":1,"learned":{"en":{"gonna":"10","bad":"13"},"English":{"yeah":"1"}}}"#).unwrap();
+    written(&file, r#"{"format":"saw-word-stresses","version":1,"learned":{"en":{"gonna":"10","bad":"13"},"English":{"yeah":"1"}}}"#);
     let (state, _processor) = state_keeping_in(&file, a_new_project());
 
     assert_eq!(word_stresses_kept(&state, "en").unwrap(), stresses(&[("gonna", "10")]));

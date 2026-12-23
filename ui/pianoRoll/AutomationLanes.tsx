@@ -69,6 +69,7 @@ import { PointMenu, SetPointValue, type MenuAt } from "./PointMenu";
 import { anyWayFrom, usePointerDrag } from "./pointerDrag";
 import type { Drawing, GroupDragged, PointDragged, PointHeld, RampBent } from "./laneGestures";
 import { lanePicture, type LanePicture } from "./lanePicture";
+import { LaneSwitches, type LaneSwitch } from "./LaneSwitches";
 
 export const LANE_HEIGHT = 48;
 const POINT_SIZE = 9;
@@ -168,6 +169,10 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
   const settings = lanesFor(project, trackId);
   const kindIn = (setting: LaneSetting) => kindOf(setting, project);
   const curveOf = (setting: LaneSetting) => laneOf(project, trackId, setting);
+  const switchOf = (setting: LaneSetting): LaneSwitch => {
+    const { name, inWords } = kindIn(setting);
+    return { setting, name, inWords, on: shown.includes(setting), hasCurve: curveOf(setting).curve.length > 0 };
+  };
   const askedPoint = asked ? pointNamed(curveOf(asked.setting).curve, asked) : undefined;
 
   useEffect(() => {
@@ -497,23 +502,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
   return (
     <div ref={lanesRef} role="region" aria-label="Automation lanes" className="automation-lanes">
       <div role="toolbar" aria-label="Show automation lanes" className="automation-lane-switches" style={{ paddingLeft: gutter }}>
-        {settings.map((setting) => {
-          const on = shown.includes(setting);
-          const hasCurve = curveOf(setting).curve.length > 0;
-          return (
-            <button
-              key={setting}
-              type="button"
-              aria-pressed={on}
-              className="track-switch lane-switch"
-              data-has-curve={hasCurve}
-              title={`${on ? "Hide" : "Show"} the ${kindIn(setting).inWords} lane${hasCurve ? " (it has a curve)" : ""}`}
-              onClick={() => onShown(lanesToggled(shown, setting, settings))}
-            >
-              {kindIn(setting).name}
-            </button>
-          );
-        })}
+        <LaneSwitches switches={settings.map(switchOf)} onToggle={(setting) => onShown(lanesToggled(shown, setting, settings))} />
         {shown.length > 0 && <PressedChoice label="Automation tool" options={LANE_TOOLS} words={TOOL_WORDS} picked={tool} onPick={setTool} />}
         {shown.length > 0 && tool === "shape" && <PressedChoice label="Shape" options={SHAPES} words={SHAPE_WORDS} picked={shape} onPick={setShape} />}
       </div>

@@ -1,3 +1,4 @@
+use crate::LEVEL_SLOTS;
 use crate::buses::BUS_SLOTS;
 use crate::effect_chain::MOST_FRAMES_A_RUN;
 use crate::frame_curve::FrameCurve;
@@ -6,7 +7,8 @@ use crate::route::SentAs;
 use crate::stereo::Stereo;
 
 pub(crate) const MOST_SENDS: usize = 256;
-const TRACK_SENDERS: usize = crate::LEVEL_SLOTS;
+const TRACK_SENDERS: usize = LEVEL_SLOTS;
+const _: () = assert!(MOST_SENDS <= u16::MAX as usize);
 const SENDERS: usize = TRACK_SENDERS + BUS_SLOTS;
 const NOTHING: f32 = 0.0;
 
@@ -85,7 +87,7 @@ impl BySender {
         }
         let mut next = by.first;
         for (place, sender) in sends.iter().enumerate().filter_map(|(place, held)| Some((place, sender_of(held)?))) {
-            by.held[usize::from(next[sender])] = u16::try_from(place).unwrap_or(u16::MAX);
+            by.held[usize::from(next[sender])] = place as u16;
             next[sender] += 1;
         }
         by
@@ -163,23 +165,26 @@ impl HeldSends {
     }
 
     pub fn aimed_at(&mut self, sends: &[SendMix]) {
-        for held in self.held[..self.len].iter_mut() {
-            let place = sends.iter().position(|send| held.is(send));
-            held.target = place.map_or(NOTHING, |place| sends[place].amount);
-            held.following = place.filter(|place| !sends[*place].curve.is_none());
-        }
-        for (place, send) in sends.iter().enumerate() {
-            if self.len < MOST_SENDS && !self.each().iter().any(|held| held.is(send)) {
-                let following = (!send.curve.is_none()).then_some(place);
-                self.held[self.len] = HeldSend { from: send.from, to: send.to, start: NOTHING, target: send.amount, placed: None, following };
-                self.len += 1;
+        self.changing_which_are_held_or_where(|held, len| {
+            for held in held[..*len].iter_mut() {
+                let place = sends.iter().position(|send| held.is(send));
+                held.target = place.map_or(NOTHING, |place| sends[place].amount);
+                held.following = place.filter(|place| !sends[*place].curve.is_none());
             }
-        }
-        self.group_by_sender();
+            for (place, send) in sends.iter().enumerate() {
+                if *len < MOST_SENDS && !held[..*len].iter().any(|held| held.is(send)) {
+                    let following = (!send.curve.is_none()).then_some(place);
+                    held[*len] = HeldSend { from: send.from, to: send.to, start: NOTHING, target: send.amount, placed: None, following };
+                    *len += 1;
+                }
+            }
+        });
     }
 
-    fn group_by_sender(&mut self) {
+    fn changing_which_are_held_or_where<T>(&mut self, change: impl FnOnce(&mut [HeldSend; MOST_SENDS], &mut usize) -> T) -> T {
+        let changed = change(&mut self.held, &mut self.len);
         self.by_sender = BySender::of(&self.held[..self.len]);
+        changed
     }
 
     pub fn following_their_curves(&mut self, sends: &[SendMix], frame: u64) {
@@ -207,14 +212,15 @@ impl HeldSends {
     }
 
     pub fn placed_by(&mut self, track_slot: impl Fn(u32) -> Option<usize>, bus_slot: impl Fn(u32) -> Option<usize>) {
-        for held in self.held[..self.len].iter_mut() {
-            let from = match held.from {
-                Sender::Track(track) => track_slot(track).map(FromSlot::Track),
-                Sender::Bus(bus) => bus_slot(bus).map(FromSlot::Bus),
-            };
-            held.placed = from.zip(bus_slot(held.to));
-        }
-        self.group_by_sender();
+        self.changing_which_are_held_or_where(|held, len| {
+            for held in held[..*len].iter_mut() {
+                let from = match held.from {
+                    Sender::Track(track) => track_slot(track).map(FromSlot::Track),
+                    Sender::Bus(bus) => bus_slot(bus).map(FromSlot::Bus),
+                };
+                held.placed = from.zip(bus_slot(held.to));
+            }
+        });
     }
 
     pub fn settle(&mut self) -> LetGo {
@@ -232,19 +238,18 @@ impl HeldSends {
     }
 
     fn let_go_of_the_done(&mut self) -> LetGo {
-        let mut still_held = 0;
-        for place in 0..self.len {
-            if !self.held[place].is_done() {
-                self.held[still_held] = self.held[place];
-                still_held += 1;
+        self.changing_which_are_held_or_where(|held, len| {
+            let mut still_held = 0;
+            for place in 0..*len {
+                if !held[place].is_done() {
+                    held[still_held] = held[place];
+                    still_held += 1;
+                }
             }
-        }
-        let let_go = if still_held < self.len { LetGo::AtLeastOne } else { LetGo::Nothing };
-        self.len = still_held;
-        if let_go == LetGo::AtLeastOne {
-            self.group_by_sender();
-        }
-        let_go
+            let let_go = if still_held < *len { LetGo::AtLeastOne } else { LetGo::Nothing };
+            *len = still_held;
+            let_go
+        })
     }
 
     pub fn each_send(&self) -> impl Iterator<Item = (Sender, u32)> + Clone + '_ {

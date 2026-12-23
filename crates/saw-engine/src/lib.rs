@@ -2589,7 +2589,7 @@ fn places_for_chains_like(strip: Strip) -> usize {
 
 fn room_for_a_chain_on(strip: Strip, held: impl Iterator<Item = Strip>) -> bool {
     let alike = |held: &Strip| std::mem::discriminant(held) == std::mem::discriminant(&strip);
-    strip == Strip::Master || held.filter(alike).count() < places_for_chains_like(strip)
+    held.filter(alike).count() < places_for_chains_like(strip)
 }
 
 fn rewinds(playing: bool, just_gone_silent: bool, at_home: bool) -> bool {
@@ -2737,7 +2737,7 @@ mod tests {
     }
 
     #[test]
-    fn a_track_finds_a_place_for_its_chain_with_every_bus_latent_and_a_bus_with_every_track_place_taken() {
+    fn a_track_finds_a_place_for_its_chain_with_every_bus_place_taken_and_a_bus_with_every_track_place_taken_but_neither_past_its_own_places() {
         let every_bus = (0..BUS_SLOTS as u32).map(Strip::Bus);
         let every_track = (0..CHAINS_AT_ONCE as u32).map(Strip::Track);
         assert!(room_for_a_chain_on(Strip::Track(7), every_bus.clone().chain(std::iter::once(Strip::Master))));

@@ -19,6 +19,8 @@ const MOST_BUS_LATENCY: u64 = 60;
 const MOST_TRACK_LATENCY: u64 = 400;
 const SEED: u64 = 0x0397_5EED;
 const ALL: u8 = 100;
+const LOUDER: ScaledAndRaised = ScaledAndRaised { scaled_by: 1.25, then_raised_by: 0.0 };
+const QUIETER: ScaledAndRaised = ScaledAndRaised { scaled_by: 0.8, then_raised_by: 0.0 };
 const HALVED: ScaledAndRaised = ScaledAndRaised { scaled_by: 0.5, then_raised_by: 0.0 };
 const QUIET_ENOUGH_NEVER_TO_CLIP: u8 = 5;
 const ROUTINGS: usize = 400;
@@ -111,10 +113,14 @@ fn how_many_buses(random: &mut Random) -> usize {
 
 fn generated(random: &mut Random) -> Routing {
     let count = how_many_buses(random);
+    let chained = random.one_in(3);
+    generated_with(random, count, chained)
+}
+
+fn generated_with(random: &mut Random, count: usize, chained: bool) -> Routing {
     let order = random.shuffled(count);
     let later_than = |place: usize| order[place + 1..].to_vec();
     let mut buses: Vec<Strip> = (0..count).map(|_| Strip::default()).collect();
-    let chained = random.one_in(3);
     let quarters_latent = if count == BUS_LIMIT { 2 + random.below(3) } else { random.below(5) };
     for place in 0..count {
         let from = order[place];
@@ -188,18 +194,19 @@ enum Latency {
 }
 
 impl Latency {
-    fn of(self, strip: &Strip) -> Vec<Box<dyn Effect>> {
+    fn of(self, strip: &Strip, place: usize) -> Vec<Box<dyn Effect>> {
         let frames = match self {
             Latency::AsGenerated => strip.latency,
             Latency::None => 0,
         };
-        vec![Box::new(HeardLater::by(frames)), Box::new(HALVED)]
+        let marked = if place % 2 == 0 { LOUDER } else { QUIETER };
+        vec![Box::new(HeardLater::by(frames)), Box::new(marked)]
     }
 }
 
 fn through(routing: &Routing, made: &Made, latency: Latency) -> PlayingThrough {
-    let effects = routing.tracks.iter().zip(&made.tracks).filter(|(routed, _)| routed.strip.latency > 0).map(|(routed, &track)| (track, latency.of(&routed.strip))).collect();
-    let bus_effects = routing.buses.iter().zip(&made.buses).filter(|(bus, _)| bus.latency > 0).map(|(bus, id)| (saw_engine::BusId(id.0), latency.of(bus))).collect();
+    let effects = routing.tracks.iter().zip(&made.tracks).enumerate().filter(|(_, (routed, _))| routed.strip.latency > 0).map(|(place, (routed, &track))| (track, latency.of(&routed.strip, place))).collect();
+    let bus_effects = routing.buses.iter().zip(&made.buses).enumerate().filter(|(_, (bus, _))| bus.latency > 0).map(|(place, (bus, id))| (saw_engine::BusId(id.0), latency.of(bus, place))).collect();
     PlayingThrough { effects, bus_effects, ..PlayingThrough::default() }
 }
 
@@ -279,6 +286,19 @@ fn routing_from(seed: u64) -> Routing {
     generated(&mut Random(seed))
 }
 
+fn the_routings() -> impl Iterator<Item = (u64, Routing)> {
+    let mut seeds = Random(SEED);
+    let generated = (0..ROUTINGS).map(move |_| {
+        let seed = seeds.next();
+        (seed, routing_from(seed))
+    });
+    let a_chain_of_every_depth = (1..=BUS_LIMIT).map(|depth| {
+        let seed = SEED ^ depth as u64;
+        (seed, generated_with(&mut Random(seed), depth, true))
+    });
+    generated.chain(a_chain_of_every_depth)
+}
+
 fn depth_of(routing: &Routing) -> usize {
     let count = routing.buses.len();
     let mut depth = vec![1; count];
@@ -296,13 +316,7 @@ const FILES_EVERY: usize = 8;
 const SHARDS: usize = 8;
 
 fn routings_of_the_shard(shard: usize) {
-    let mut seeds = Random(SEED);
-    for routed in 0..ROUTINGS {
-        let seed = seeds.next();
-        if routed % SHARDS != shard {
-            continue;
-        }
-        let routing = routing_from(seed);
+    for (routed, (seed, routing)) in the_routings().enumerate().filter(|(routed, _)| routed % SHARDS == shard) {
         let made = made(&routing);
         let stem_of = made.tracks[routed / SHARDS % made.tracks.len()];
         let in_the_files = || (routed / SHARDS % FILES_EVERY == 0).then(|| out_of_line_in_the_files(&routing, &made, stem_of)).flatten();
@@ -314,9 +328,9 @@ fn routings_of_the_shard(shard: usize) {
 }
 
 #[test]
-fn the_generated_routings_reach_every_depth_up_to_the_bus_limit_and_every_share_of_latent_strips() {
-    let mut seeds = Random(SEED);
-    let routings: Vec<Routing> = (0..ROUTINGS).map(|_| routing_from(seeds.next())).collect();
+fn the_routings_tried_reach_every_depth_up_to_the_bus_limit_and_every_share_of_latent_strips() {
+    let routings: Vec<Routing> = the_routings().map(|(_, routing)| routing).collect();
+    let every_depth = (1..=BUS_LIMIT).all(|depth| routings.iter().any(|routing| depth_of(routing) == depth));
     let deepest = routings.iter().map(depth_of).max().unwrap();
     let at_the_limit = routings.iter().filter(|routing| routing.buses.len() == BUS_LIMIT).count();
     let every_bus_latent = routings.iter().filter(|routing| routing.buses.len() > 1 && routing.buses.iter().all(|bus| bus.latency > 0)).count();
@@ -325,7 +339,7 @@ fn the_generated_routings_reach_every_depth_up_to_the_bus_limit_and_every_share_
         routings.iter().filter(|routing| routing.buses.len() == BUS_LIMIT && routing.buses.iter().all(|bus| bus.latency > 0)).filter(a_plain_track_on_one_of_every_bus_latent_at_the_limit).count();
     let none_latent = routings.iter().filter(|routing| routing.buses.iter().all(|bus| bus.latency == 0) && routing.tracks.iter().all(|track| track.strip.latency == 0)).count();
     let routes_meeting = routings.iter().filter(|routing| meeting_somewhere(routing)).count();
-    let found = [deepest == BUS_LIMIT, at_the_limit > 0, every_bus_latent > 0, every_bus_latent_at_the_limit > 0, none_latent > 0, routes_meeting > 0];
+    let found = [routings.len() >= ROUTINGS, every_depth, deepest == BUS_LIMIT, at_the_limit > 0, every_bus_latent > 0, every_bus_latent_at_the_limit > 0, none_latent > 0, routes_meeting > 0];
     assert!(found.iter().all(|found| *found), "deepest {deepest}, at the limit {at_the_limit}, every bus latent {every_bus_latent} ({every_bus_latent_at_the_limit} at the limit), none latent {none_latent}, routes meeting {routes_meeting}");
 }
 
@@ -378,7 +392,8 @@ fn every_route_of_the_last_eighth_of_the_generated_routings_is_in_line() {
 
 fn the_longest_chain() -> Routing {
     let buses = (0..BUS_LIMIT).map(|place| Strip { latency: MOST_BUS_LATENCY as usize, sends: if place + 1 < BUS_LIMIT { vec![(place + 1, ALL)] } else { Vec::new() } }).collect();
-    Routing { tracks: vec![TrackRouting { strip: Strip { latency: 0, sends: Vec::new() }, on: Some(0) }], buses }
+    let sending_into = |bus: usize| TrackRouting { strip: Strip { latency: 0, sends: vec![(bus, ALL)] }, on: None };
+    Routing { tracks: vec![a_track(Some(0)), sending_into(BUS_LIMIT / 2), sending_into(BUS_LIMIT - 1), sending_into(1)], buses }
 }
 
 #[test]
@@ -390,9 +405,6 @@ fn a_chain_as_long_as_the_bus_limit_with_every_bus_latent_is_heard_through_every
     assert_eq!(out_of_line_in_playback(&routing, &made), None);
     assert_eq!(out_of_line_in_the_files(&routing, &made, made.tracks[0]), None);
 }
-
-
-
 
 const CALLS_WITH_AN_EDIT: usize = 48;
 const IN_A_SILENT_MOMENT: usize = 20;
@@ -425,7 +437,7 @@ impl Edit {
         match self {
             Edit::Routing(routing) => handle.load(Sequence::from_project(&self::made(routing).project, SAMPLE_RATE)),
             Edit::BusEffects(bus, strip) => {
-                let effects = if strip.latency == 0 { Vec::new() } else { latency.of(strip) };
+                let effects = if strip.latency == 0 { Vec::new() } else { latency.of(strip, *bus) };
                 handle.put_switched_effects_on_bus(saw_engine::BusId(made.buses[*bus].0), effects, &[]);
             }
         }
@@ -590,3 +602,6 @@ fn known_bug_400_a_bus_put_in_place_of_another_in_one_edit_at_the_bus_limit_is_p
     assert!(sounds(&through_it));
     assert_eq!(loudest(&after_the_edit), 2.0 * loudest(&through_it), "the track is heard past the new bus and its halving plugin");
 }
+
+
+

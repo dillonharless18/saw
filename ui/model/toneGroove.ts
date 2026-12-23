@@ -48,14 +48,14 @@ const tagsMet = (beat: Beat, measured: Measured): (boolean | null)[] => [tempoMe
 
 const contradicts = (beat: Beat, measured: Measured): boolean => tagsMet(beat, measured).includes(false);
 
-const TEMPO_MET_WEIGHT = 2;
+const TEMPO_MET_WEIGHT = 1;
 
-const FEEL_MET_WEIGHT = 1;
-
-const metWeight = (beat: Beat, measured: Measured): number =>
-  (tempoMet(beat, measured) === true ? TEMPO_MET_WEIGHT : 0) + (feelMet(beat, measured) === true ? FEEL_MET_WEIGHT : 0);
+const SWUNG_FEEL_MET_WEIGHT = 2;
 
 const feelSetsApart = (feel: Feel | undefined): boolean => feel === "swung";
+
+const metWeight = (beat: Beat, measured: Measured): number =>
+  (tempoMet(beat, measured) === true ? TEMPO_MET_WEIGHT : 0) + (feelMet(beat, measured) === true && feelSetsApart(beat.feel) ? SWUNG_FEEL_MET_WEIGHT : 0);
 
 const enoughToSuggest = (beat: Beat, measured: Measured): boolean => tempoMet(beat, measured) === true || (feelMet(beat, measured) === true && feelSetsApart(beat.feel));
 

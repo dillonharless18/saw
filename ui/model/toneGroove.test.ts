@@ -51,12 +51,13 @@ describe("the Groove & drums part a measured tempo and swing suggest", () => {
     expect(measuredGroove(142, straightEighths)?.part).toBe("hip-hop.groove");
   });
 
-  it("puts a tempo met above a feel met: swung 8ths at 90 bpm get Hip-hop's boom bap, not Jazz's swing, and at 124 House's", () => {
+  it("puts a swung feel met above a tempo met, the rarer sign: swung 8ths at 90, 124 and 138 bpm get Jazz's groove, not Hip-hop's, House's or Dubstep's", () => {
     expect(measuredGroove(90, swungEighths)).toEqual({
-      part: "hip-hop.groove",
-      why: "Your examples run at 90 bpm; Hip-hop's Groove & drums runs at 85–95 bpm or 140–160 bpm.",
+      part: "jazz.groove",
+      why: "Your examples play swung 8ths; Jazz's Groove & drums is swung.",
     });
-    expect(measuredGroove(124, swungEighths)?.part).toBe("house.groove");
+    expect(measuredGroove(124, swungEighths)?.part).toBe("jazz.groove");
+    expect(measuredGroove(138, swungEighths)?.part).toBe("jazz.groove");
   });
 
   it("suggests Jazz's groove for swung 8ths at a tempo no groove names", () => {
@@ -105,7 +106,7 @@ describe("Claude's groove beside the measured one", () => {
 
   it("falls back to the measured groove when Claude's contradicts the tempo or swing", () => {
     expect(grooveSuggested({ lens: "house", why: "Four on the floor." }, 90, swungSixteenths)?.part).toBe("hip-hop.groove");
-    expect(grooveSuggested({ lens: "metal", why: "Fast." }, 90, swungEighths)?.part).toBe("hip-hop.groove");
+    expect(grooveSuggested({ lens: "metal", why: "Fast." }, 90, swungEighths)?.part).toBe("jazz.groove");
     expect(grooveSuggested({ lens: "jazz", why: "Swing." }, 124, straightEighths)?.part).toBe("house.groove");
   });
 

@@ -2092,7 +2092,7 @@ impl AudioProcessor {
     }
 
     fn room_for(&self, strip: Strip) -> bool {
-        strip == Strip::Master || self.chains.iter().filter(|held| held.strip() != Strip::Master).count() < CHAINS_AT_ONCE
+        room_for_a_chain_on(strip, self.chains.iter().map(|held| held.strip()))
     }
 
     fn switch_effect(&mut self, strip: Strip, place: usize, on: bool) {
@@ -2578,6 +2578,10 @@ impl AudioProcessor {
             self.reset_every_source();
         }
     }
+}
+
+fn room_for_a_chain_on(strip: Strip, held: impl Iterator<Item = Strip>) -> bool {
+    strip == Strip::Master || held.filter(|held| *held != Strip::Master).count() < CHAINS_AT_ONCE
 }
 
 fn rewinds(playing: bool, just_gone_silent: bool, at_home: bool) -> bool {

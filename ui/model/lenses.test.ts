@@ -183,12 +183,12 @@ describe("lenses", () => {
     expect(lensOf(id)?.leansOn).toEqual(leansOn);
   });
 
-  it("latin calls clave direction a guide, not a rule, as its sources disagree", () => {
-    expect(lensOf("latin")?.card).toContain("clave direction is a guide, not a rule");
-  });
-
-  it("metal calls even or varied double-kick hits a choice, as its sources disagree", () => {
-    expect(lensOf("metal")?.card).toContain("even or varied hits are a choice");
+  it.each([
+    { id: "latin", calls: "clave direction a guide, not a rule", words: "clave direction is a guide, not a rule" },
+    { id: "metal", calls: "even or varied double-kick hits a choice", words: "even or varied hits are a choice" },
+    { id: "blues", calls: "the minor blues' last phrase a choice", words: "ii–V–i or bVI7–V7–i, a choice" },
+  ])("$id calls $calls, as its sources disagree", ({ id, words }) => {
+    expect(lensOf(id)?.card).toContain(words);
   });
 
   it("blues names its blue notes, b3, b5 and b7, as belonging outside the key, so the key rule says so rather than calling them wrong", () => {
@@ -196,10 +196,6 @@ describe("lenses", () => {
     for (const note of ["b3", "b5", "b7"]) expect(card).toContain(note);
     expect(card).toContain("Blue notes belong here, outside the key");
     expect(card).toContain("never call them wrong");
-  });
-
-  it("blues calls the minor blues' last phrase a choice, as its sources disagree", () => {
-    expect(lensOf("blues")?.card).toContain("ii–V–i or bVI7–V7–i, a choice");
   });
 
   it("blues tags its groove swung, as its sources call the shuffle its feel, and no tempo, as none gives a range", () => {

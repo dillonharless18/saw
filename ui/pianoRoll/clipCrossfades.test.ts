@@ -112,4 +112,22 @@ describe("what Fades… sends", () => {
   it("refuses a fade in where the clip crossfades in from the one before", () => {
     expect(fadesDialogEdits(withJoin(null, 0, 0, RATE / 2), "1", "0", "0")).toEqual({ type: "refused", why: FADE_IN_WHERE_IT_CROSSFADES });
   });
+
+  it("with no join sends only the fades and leaves the crossfade box unread", () => {
+    expect(fadesDialogEdits(withJoin(null), "0.5", "0", "not seconds")).toEqual({ type: "edits", edits: [{ type: "fadeClip", clipId: VERSE, inFrames: RATE / 2, outFrames: 0 }] });
+  });
+
+  it("at a join where a crossfade is refused sends only the fades and leaves the crossfade box unread", () => {
+    const refusedJoin = { ...join(0), refused: "The clips do not touch." };
+    expect(fadesDialogEdits(withJoin(refusedJoin), "0", "0.5", "not seconds")).toEqual({ type: "edits", edits: [{ type: "fadeClip", clipId: VERSE, inFrames: 0, outFrames: RATE / 2 }] });
+  });
+
+  it("refuses a crossfade not typed in seconds", () => {
+    expect(fadesDialogEdits(withJoin(join(RATE)), "0", "0", "not seconds")).toEqual({ type: "refused", why: NOT_SECONDS });
+  });
+
+  it("refuses fades not typed in seconds before reading the crossfade", () => {
+    const edits = fadesDialogEdits(withJoin(join(RATE)), "not seconds", "0", "also not seconds");
+    expect(edits.type === "refused" && edits.why).toBe("Type each fade in seconds, 0 or more.");
+  });
 });

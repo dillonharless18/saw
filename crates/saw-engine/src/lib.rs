@@ -21,6 +21,7 @@ mod clip_heard;
 mod count_in;
 mod cycle;
 mod decibels;
+mod dial;
 mod drum_habits;
 mod drums;
 mod effect;

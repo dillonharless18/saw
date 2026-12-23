@@ -1,6 +1,4 @@
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
-
+use crate::dial::Dial;
 use crate::effect::Effect;
 use crate::gains::{glided, level_glide};
 use crate::stereo::Stereo;
@@ -60,20 +58,20 @@ fn in_state(fraction: f32) -> u8 {
 }
 
 #[derive(Debug, Clone)]
-pub struct ReverbDial(Arc<[AtomicU32; 2]>);
+pub struct ReverbDial(Dial<2>);
 
 impl ReverbDial {
     fn at(setting: ReverbSetting) -> ReverbDial {
-        ReverbDial(Arc::new([AtomicU32::new(setting.size.to_bits()), AtomicU32::new(setting.mix.to_bits())]))
+        ReverbDial(Dial::at([setting.size, setting.mix]))
     }
 
     pub fn turn_to(&self, setting: ReverbSetting) {
-        self.0[0].store(setting.size.to_bits(), Ordering::Relaxed);
-        self.0[1].store(setting.mix.to_bits(), Ordering::Relaxed);
+        self.0.turn_to([setting.size, setting.mix]);
     }
 
     pub fn setting(&self) -> ReverbSetting {
-        ReverbSetting { size: f32::from_bits(self.0[0].load(Ordering::Relaxed)), mix: f32::from_bits(self.0[1].load(Ordering::Relaxed)) }
+        let [size, mix] = self.0.read();
+        ReverbSetting { size, mix }
     }
 }
 

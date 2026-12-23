@@ -13,67 +13,111 @@ pub const SIZE: u32 = 0;
 pub const MIX: u32 = 1;
 const HUNDREDTHS: f32 = 100.0;
 
+type Started = (Box<dyn Effect>, BuiltInDial);
+
+struct BuiltIn {
+    id: &'static str,
+    name: &'static str,
+    kind: &'static str,
+    as_added: fn() -> Vec<u8>,
+    controls: fn(&[u8]) -> Vec<Parameter>,
+    with: fn(&[u8], &[Setting]) -> io::Result<Vec<u8>>,
+    started: fn(u32, &[u8]) -> Started,
+}
+
+const BUILT_INS: [BuiltIn; 1] = [BuiltIn {
+    id: SAWS_REVERB,
+    name: "Reverb",
+    kind: "Reverb",
+    as_added: reverb_as_added,
+    controls: reverb_controls,
+    with: reverb_with,
+    started: reverb_started,
+}];
+
+fn built_in(id: &str) -> Option<&'static BuiltIn> {
+    BUILT_INS.iter().find(|built_in| built_in.id == id)
+}
+
+fn found(built_in: &BuiltIn) -> Found {
+    Found { id: built_in.id.to_string(), name: built_in.name.to_string(), maker: SAW.to_string(), kind: PluginKind::Effect, declared: vec![built_in.kind.to_string()] }
+}
+
 pub fn built_in_effects() -> Vec<Found> {
-    vec![Found { id: SAWS_REVERB.to_string(), name: "Reverb".to_string(), maker: SAW.to_string(), kind: PluginKind::Effect, declared: vec!["Reverb".to_string()] }]
+    BUILT_INS.iter().map(found).collect()
 }
 
 pub fn with_the_built_ins(found: Vec<Found>) -> Vec<Found> {
     built_in_effects().into_iter().chain(found).collect()
 }
 
-pub struct BuiltInDial(ReverbDial);
+pub enum BuiltInDial {
+    Reverb(ReverbDial),
+}
 
 impl BuiltInDial {
     pub fn turned_to(&self, plugin: &PluginRef) {
-        self.0.turn_to(ReverbSetting::from_state(&plugin.state));
+        match self {
+            BuiltInDial::Reverb(dial) => dial.turn_to(ReverbSetting::from_state(&plugin.state)),
+        }
     }
 }
 
-fn built_in_started(plugin: &PluginRef, sample_rate: u32) -> Option<(Box<dyn Effect>, BuiltInDial)> {
-    match plugin.id.as_str() {
-        SAWS_REVERB => {
-            let reverb = Reverb::from_state(sample_rate, &plugin.state);
-            let dial = BuiltInDial(reverb.dial());
-            Some((Box::new(reverb), dial))
-        }
-        _ => None,
-    }
+fn built_in_started(plugin: &PluginRef, sample_rate: u32) -> Option<Started> {
+    built_in(&plugin.id).map(|built_in| (built_in.started)(sample_rate, &plugin.state))
 }
 
 pub fn as_added(id: String) -> PluginRef {
-    let state = if id == SAWS_REVERB { ReverbSetting::AS_ADDED.state().to_vec() } else { Vec::new() };
+    let state = built_in(&id).map_or_else(Vec::new, |built_in| (built_in.as_added)());
     PluginRef { id, state }
+}
+
+pub fn built_in_controls(plugin: &PluginRef) -> Option<Vec<Parameter>> {
+    built_in(&plugin.id).map(|built_in| (built_in.controls)(&plugin.state))
+}
+
+pub fn built_in_with(plugin: &PluginRef, settings: &[Setting]) -> io::Result<PluginRef> {
+    let built_in = built_in(&plugin.id).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, format!("{} is not built into SAW", plugin.id)))?;
+    Ok(PluginRef { id: plugin.id.clone(), state: (built_in.with)(&plugin.state, settings)? })
+}
+
+fn no_such_control(name: &str, id: u32) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidInput, format!("SAW's {name} has no control {id}"))
 }
 
 fn hundredths_control(id: u32, name: &str, unit: &str, fraction: f32) -> Parameter {
     Parameter { id, name: name.to_string(), value: (fraction * HUNDREDTHS).round(), least: 0.0, most: HUNDREDTHS, unit: unit.to_string(), writable: true, value_names: Vec::new() }
 }
 
-pub fn built_in_controls(plugin: &PluginRef) -> Option<Vec<Parameter>> {
-    (plugin.id == SAWS_REVERB).then(|| {
-        let setting = ReverbSetting::from_state(&plugin.state);
-        vec![hundredths_control(SIZE, "Size", "", setting.size), hundredths_control(MIX, "Mix", "%", setting.mix)]
-    })
-}
-
 fn fraction_of(value: f32) -> f32 {
     (value / HUNDREDTHS).clamp(0.0, 1.0)
+}
+
+fn reverb_as_added() -> Vec<u8> {
+    ReverbSetting::AS_ADDED.state().to_vec()
+}
+
+fn reverb_controls(state: &[u8]) -> Vec<Parameter> {
+    let setting = ReverbSetting::from_state(state);
+    vec![hundredths_control(SIZE, "Size", "", setting.size), hundredths_control(MIX, "Mix", "%", setting.mix)]
 }
 
 fn reverb_set(setting: ReverbSetting, &(id, value): &Setting) -> io::Result<ReverbSetting> {
     match id {
         SIZE => Ok(ReverbSetting { size: fraction_of(value), ..setting }),
         MIX => Ok(ReverbSetting { mix: fraction_of(value), ..setting }),
-        _ => Err(io::Error::new(io::ErrorKind::InvalidInput, format!("SAW's Reverb has no control {id}"))),
+        _ => Err(no_such_control("Reverb", id)),
     }
 }
 
-pub fn built_in_with(plugin: &PluginRef, settings: &[Setting]) -> io::Result<PluginRef> {
-    if plugin.id != SAWS_REVERB {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, format!("{} is not built into SAW", plugin.id)));
-    }
-    let setting = settings.iter().try_fold(ReverbSetting::from_state(&plugin.state), reverb_set)?;
-    Ok(PluginRef { id: plugin.id.clone(), state: setting.state().to_vec() })
+fn reverb_with(state: &[u8], settings: &[Setting]) -> io::Result<Vec<u8>> {
+    Ok(settings.iter().try_fold(ReverbSetting::from_state(state), reverb_set)?.state().to_vec())
+}
+
+fn reverb_started(sample_rate: u32, state: &[u8]) -> Started {
+    let reverb = Reverb::from_state(sample_rate, state);
+    let dial = BuiltInDial::Reverb(reverb.dial());
+    (Box::new(reverb), dial)
 }
 
 pub struct BuiltInsFirst<'a, S> {

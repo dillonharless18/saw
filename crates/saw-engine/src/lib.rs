@@ -82,6 +82,8 @@ mod when_heard;
 #[cfg(test)]
 mod a_plugin_hears_the_controllers;
 #[cfg(test)]
+mod a_removed_send_fades_out_in_line;
+#[cfg(test)]
 mod a_seek_as_the_stop_fade_ends;
 #[cfg(test)]
 mod a_track_played_through_an_instrument;

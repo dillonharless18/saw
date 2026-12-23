@@ -54,3 +54,23 @@ fn a_tracks_stand_in_chain_keeps_its_lead_while_its_removed_send_fades_and_leave
     (0..LONGER_THAN_THE_GLIDE).for_each(|_| a_block(&mut processor));
     assert_eq!(lead_of(&processor, track), None);
 }
+
+const BLOCKS_FOR_THE_STOP_TO_FADE: usize = 4;
+
+#[test]
+fn a_tracks_stand_in_chain_leaves_when_play_starts_again_after_a_stop_during_its_removed_sends_fade() {
+    let (mut project, track, bus) = a_track_sending_into_a_latent_bus();
+    let (mut handle, mut processor) = playing(&project, bus);
+    a_block(&mut processor);
+    project.apply(Command::RemoveSend { strip: StripKey::Track(track), bus }).unwrap();
+    handle.load(Sequence::from_project(&project, SAMPLE_RATE));
+    a_block(&mut processor);
+    handle.stop();
+    (0..BLOCKS_FOR_THE_STOP_TO_FADE).for_each(|_| a_block(&mut processor));
+    assert_eq!(lead_of(&processor, track), Some(LATENCY as u64));
+
+    handle.play();
+    a_block(&mut processor);
+
+    assert_eq!(lead_of(&processor, track), None);
+}

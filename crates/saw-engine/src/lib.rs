@@ -1580,7 +1580,7 @@ impl AudioProcessor {
             work_side_by_side(&mut self.chains, |chain| chain.bus().is_some(), run);
         }
         self.free_the_buses_gone_quiet();
-        if self.sends.ran(run) == LetGo::Some {
+        if self.sends.ran(run) == LetGo::AtLeastOne {
             self.lead_each_track_through_its_bus();
         }
     }
@@ -2104,7 +2104,7 @@ impl AudioProcessor {
     fn take_effects_off(&mut self, strip: Strip) {
         let Some(place) = self.chains.iter().position(|held| held.strip() == strip) else { return };
         if matches!(strip, Strip::Track(_)) && self.chains[place].stands_in_while_it_leads() {
-            return self.chains[place].leaves_once_it_leads_by_nothing();
+            return self.chains[place].waits_to_leave_until_it_leads_by_nothing();
         }
         let mut old = self.chains.remove(place);
         let led = old.leads();
@@ -2149,7 +2149,7 @@ impl AudioProcessor {
     }
 
     fn let_the_stand_ins_no_longer_leading_leave(&mut self) {
-        while let Some(place) = self.chains.iter().position(|chain| chain.may_leave_now()) {
+        while let Some(place) = self.chains.iter().position(|chain| chain.has_waited_long_enough()) {
             let strip = self.chains[place].strip();
             self.take_effects_off(strip);
         }
@@ -2367,15 +2367,18 @@ impl AudioProcessor {
         self.strips.settle_at(|slot| seq.gains_for(slot, position));
         self.master = self.master.settled_at(seq.master_level_at(position));
         self.strips.head_to(std::array::from_fn(|slot| Heading::settled_at(self.destination_of(slot))));
-        self.settle_the_sends();
+        let let_go = self.settle_the_sends();
         self.settle_the_buses();
         self.free_the_buses_gone_quiet();
+        if let_go == LetGo::AtLeastOne {
+            self.lead_each_track_through_its_bus();
+        }
     }
 
-    fn settle_the_sends(&mut self) {
+    fn settle_the_sends(&mut self) -> LetGo {
         self.sends.aimed_at(&self.sequence.sends);
         self.sends.following_their_curves(&self.sequence.sends, self.position);
-        self.sends.settle();
+        self.sends.settle()
     }
 
     fn place_the_sends(&mut self) {

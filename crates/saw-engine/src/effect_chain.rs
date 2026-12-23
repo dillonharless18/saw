@@ -233,11 +233,11 @@ impl EffectChain {
         self.effects.is_empty() && self.leads()
     }
 
-    pub fn leaves_once_it_leads_by_nothing(&mut self) {
+    pub fn waits_to_leave_until_it_leads_by_nothing(&mut self) {
         self.waits_to_leave = true;
     }
 
-    pub fn may_leave_now(&self) -> bool {
+    pub fn has_waited_long_enough(&self) -> bool {
         self.waits_to_leave && !self.leads()
     }
 

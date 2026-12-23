@@ -1,48 +1,23 @@
-use saw_core::tool_input::{PluginControlsAsked, TrackChangeAsked};
-use saw_core::{Clip, Command, Note, Output, PPQ, PluginRef, Project, Session, Sound, StripKey, StripRunning, TimeSignature, TrackChange};
+use saw_core::{Command, PPQ, PluginRef, Project, Session, StripKey, StripRunning, TrackChange};
+use saw_core::tool_input::PluginControlsAsked;
 
 use crate::built_in_effects::{SAWS_FILTER, as_added};
+use crate::testing::three_strips::{KeysAndKit, the_strips, with_the_first_effect_off_each_strip};
 use crate::testing::{Playing, saws_filter, saws_filter_at};
 
 const STEREO: usize = 2;
-const BAR: u64 = 4 * PPQ;
 const A3: u8 = 57;
 const SNARE: u8 = 38;
-const MODERATE: u8 = 90;
 const HEARD: f32 = 1e-3;
 const INAUDIBLE_DB: f32 = 0.1;
-
-fn keys_and_kit() -> Project {
-    let mut project = Project::new(120.0, TimeSignature::new(4, 4));
-    for (name, sound, pitch) in [("Keys", Sound::Synth, A3), ("Kit", Sound::DrumKit, SNARE)] {
-        let clip = project.add_clip(Clip::midi(BAR, vec![Note::new(pitch, 0, BAR / 2, MODERATE)]));
-        let track = project.add_track_playing(name, sound);
-        project.place_clip(track, clip, 0);
-    }
-    project
-}
-
-fn the_strips(project: &Project) -> [StripKey; 3] {
-    [StripKey::Track(project.tracks()[0].id), StripKey::Bus(project.buses()[0].id), StripKey::Master]
-}
+const KEYS_AND_KIT: KeysAndKit = KeysAndKit { keys: A3, kit: SNARE, notes_last: 2 * PPQ };
 
 fn with_on_a_track_a_bus_and_the_master(filter: &PluginRef) -> Project {
-    let mut session = Session::new(keys_and_kit());
-    session.edit(vec![Command::AddBus { name: "Drums".to_string() }]).expect("the bus is made");
-    let kit = session.project().tracks()[1].id;
-    let bus = session.project().buses()[0].id;
-    let mut edits = vec![Command::RouteTrack { track: kit, output: Output::Bus(bus) }];
-    edits.extend(the_strips(session.project()).map(|strip| Command::AddEffect { strip, effect: filter.clone() }));
-    session.edit(edits).expect("SAW's Filter goes on each");
-    session.project().clone()
+    KEYS_AND_KIT.with_on_a_track_a_bus_and_the_master("Drums", filter)
 }
 
 fn without_saws_filter() -> Project {
-    let mut project = with_on_a_track_a_bus_and_the_master(&saws_filter());
-    for strip in the_strips(&project) {
-        project.apply(Command::RemoveEffect { strip, place: 0 }).expect("the filter comes off");
-    }
-    project
+    with_the_first_effect_off_each_strip(with_on_a_track_a_bus_and_the_master(&saws_filter()))
 }
 
 fn heard_with(project: Project) -> Vec<f32> {
@@ -115,8 +90,7 @@ fn filter_on_the_master(session: &Session) -> PluginRef {
 #[test]
 fn claude_reads_saws_filters_mode_cutoff_and_resonance_and_sets_them_as_one_undo_step_with_a_card() {
     let mut playing = Playing::opened_with_nothing_scanned_and_no_plugin_helper(with_on_a_track_a_bus_and_the_master(&as_added(SAWS_FILTER.to_string())));
-    let found = playing.state.scan.lock().unwrap().found().to_vec();
-    crate::plugin_controls::controls_followed(&playing.state, &found).expect("the controls are followed");
+    playing.follow_the_controls();
     let open = playing.heard_for_a_second();
     let mut session = crate::session_taken_now(&playing.state.session).unwrap();
 
@@ -126,7 +100,7 @@ fn claude_reads_saws_filters_mode_cutoff_and_resonance_and_sets_them_as_one_undo
     }
 
     let change = TrackChange::SetPluginControls { track: "", place: 1, said: "Cutoff 400, Resonance 30" };
-    let made = session.change_track_with(change, |to_set| crate::plugin_controls::controls_set_through(&mut playing.state.plugins.lock().unwrap(), to_set)).expect("Claude's change is taken");
+    let made = playing.claude_sets(&mut session, change);
 
     assert_eq!(filter_on_the_master(&session), saws_filter_at(0, 30, 400.0));
     assert!(made.changes.iter().any(|line| line.contains("Cutoff 400") && line.contains("Resonance 30")), "{:?}", made.changes);
@@ -150,12 +124,11 @@ fn clicking_saws_filters_slot_says_it_has_no_window_of_its_own_yet() {
 #[test]
 fn claude_sets_saws_filters_mode_by_its_name() {
     let playing = Playing::opened_with_nothing_scanned_and_no_plugin_helper(with_on_a_track_a_bus_and_the_master(&saws_filter_at(0, 0, 900.0)));
-    let found = playing.state.scan.lock().unwrap().found().to_vec();
-    crate::plugin_controls::controls_followed(&playing.state, &found).expect("the controls are followed");
+    playing.follow_the_controls();
     let mut session = crate::session_taken_now(&playing.state.session).unwrap();
 
     let change = TrackChange::SetPluginControls { track: "Drums", place: 1, said: "Mode High-pass" };
-    session.change_track_with(change, |to_set| crate::plugin_controls::controls_set_through(&mut playing.state.plugins.lock().unwrap(), to_set)).expect("Claude's change is taken");
+    playing.claude_sets(&mut session, change);
 
     let drums = StripKey::Bus(session.project().buses()[0].id);
     assert_eq!(session.project().strip(drums).expect("the bus").effects[0], saws_filter_at(2, 0, 900.0));
@@ -163,10 +136,9 @@ fn claude_sets_saws_filters_mode_by_its_name() {
 
 #[test]
 fn saws_filter_added_by_claude_starts_as_a_low_pass_fully_open() {
-    let playing = Playing::opened_with_nothing_scanned_and_no_plugin_helper(keys_and_kit());
-    let change: TrackChangeAsked = serde_json::from_value(serde_json::json!({ "type": "addEffect", "track": "Keys", "plugin": SAWS_FILTER })).expect("Claude's words");
+    let playing = Playing::opened_with_nothing_scanned_and_no_plugin_helper(KEYS_AND_KIT.project());
 
-    crate::tools::track_change_asked(&playing.state, change).expect("Claude's change is taken");
+    playing.claude_asks(serde_json::json!({ "type": "addEffect", "track": "Keys", "plugin": SAWS_FILTER }));
 
     let project = crate::session_taken_now(&playing.state.session).unwrap().project().clone();
     let keys = project.strip(StripKey::Track(project.tracks()[0].id)).expect("Keys");

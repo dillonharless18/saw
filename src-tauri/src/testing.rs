@@ -13,6 +13,7 @@ use crate::where_saved::WhereSaved;
 use crate::{AppState, EditResult, NoteRefDto, ProjectView};
 
 pub(crate) mod synthetic_hits;
+pub(crate) mod three_strips;
 
 pub(crate) const DEMO_BAR_1_REWRITE: &str = "1.1.000 C4 1/4 v100\n1.2.000 E4 1/4 v90";
 
@@ -185,6 +186,22 @@ impl Playing {
         let mut heard = vec![0.0; frames * STEREO];
         self.processor.process(&mut heard, STEREO);
         heard
+    }
+
+    pub fn follow_the_controls(&self) {
+        let found = self.state.scan.lock().unwrap().found().to_vec();
+        crate::plugin_controls::controls_followed(&self.state, &found).expect("the controls are followed");
+    }
+
+    pub fn claude_sets(&self, session: &mut Session, change: saw_core::TrackChange<'_>) -> saw_core::SettingsChange {
+        session
+            .change_track_with(change, |to_set| crate::plugin_controls::controls_set_through(&mut self.state.plugins.lock().unwrap(), to_set))
+            .expect("Claude's change is taken")
+    }
+
+    pub fn claude_asks(&self, change: serde_json::Value) {
+        let change: saw_core::tool_input::TrackChangeAsked = serde_json::from_value(change).expect("Claude's words");
+        crate::tools::track_change_asked(&self.state, change).expect("Claude's change is taken");
     }
 
     pub fn what_the_page_is_told(&self) -> serde_json::Value {

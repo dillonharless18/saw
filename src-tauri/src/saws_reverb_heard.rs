@@ -1,63 +1,33 @@
-use saw_core::tool_input::{PluginControlsAsked, TrackChangeAsked};
-use saw_core::{Clip, Command, Note, Output, PPQ, PluginRef, Project, SendAmount, Session, Sound, StripKey, StripRunning, TimeSignature, TrackChange};
+use saw_core::tool_input::PluginControlsAsked;
+use saw_core::{Clip, Command, Note, PluginRef, Project, SendAmount, Session, Sound, StripKey, StripRunning, TimeSignature, TrackChange};
 
 use crate::built_in_effects::SAWS_REVERB;
+use crate::testing::three_strips::{BAR, KeysAndKit, MODERATE, the_strips, with_the_first_effect_off_each_strip};
 use crate::testing::{Playing, saws_reverb};
 
 const RATE: u32 = 48_000;
 const STEREO: usize = 2;
 const A_SECOND: usize = RATE as usize;
-const BAR: u64 = 4 * PPQ;
 const A4: u8 = 69;
 const KICK: u8 = 36;
-const MODERATE: u8 = 90;
 const HALF_SIZE_DRY: [u8; 2] = [50, 0];
 const HEARD: f32 = 1e-3;
+const KEYS_AND_KIT: KeysAndKit = KeysAndKit { keys: A4, kit: KICK, notes_last: BAR / 4 };
 
 fn is_heard(samples: &[f32]) -> bool {
     samples.iter().any(|sample| sample.abs() > HEARD)
 }
 
-fn keys_and_kit() -> Project {
-    let mut project = Project::new(120.0, TimeSignature::new(4, 4));
-    for (name, sound, pitch) in [("Keys", Sound::Synth, A4), ("Kit", Sound::DrumKit, KICK)] {
-        let clip = project.add_clip(Clip::midi(BAR, vec![Note::new(pitch, 0, BAR / 4, MODERATE)]));
-        let track = project.add_track_playing(name, sound);
-        project.place_clip(track, clip, 0);
-    }
-    project
-}
-
-fn the_strips(project: &Project) -> [StripKey; 3] {
-    [StripKey::Track(project.tracks()[0].id), StripKey::Bus(project.buses()[0].id), StripKey::Master]
-}
-
 fn with_saws_reverb_on_a_track_a_bus_and_the_master() -> Project {
-    let mut session = Session::new(keys_and_kit());
-    session.edit(vec![Command::AddBus { name: "Room".to_string() }]).expect("the bus is made");
-    let kit = session.project().tracks()[1].id;
-    let bus = session.project().buses()[0].id;
-    let mut edits = vec![Command::RouteTrack { track: kit, output: Output::Bus(bus) }];
-    edits.extend(the_strips(session.project()).map(|strip| Command::AddEffect { strip, effect: saws_reverb() }));
-    session.edit(edits).expect("SAW's Reverb goes on each");
-    session.project().clone()
+    KEYS_AND_KIT.with_on_a_track_a_bus_and_the_master("Room", &saws_reverb())
 }
 
 fn without_saws_reverb() -> Project {
-    let mut project = with_saws_reverb_on_a_track_a_bus_and_the_master();
-    for strip in the_strips(&project) {
-        project.apply(Command::RemoveEffect { strip, place: 0 }).expect("the reverb comes off");
-    }
-    project
+    with_the_first_effect_off_each_strip(with_saws_reverb_on_a_track_a_bus_and_the_master())
 }
 
 fn saved_and_opened_again(project: &Project) -> Project {
     Project::from_file_text(&project.to_file_text()).expect("a saved project opens")
-}
-
-fn claude_asks(playing: &Playing, change: serde_json::Value) {
-    let change: TrackChangeAsked = serde_json::from_value(change).expect("Claude's words");
-    crate::tools::track_change_asked(&playing.state, change).expect("Claude's change is taken");
 }
 
 fn heard_with(project: Project) -> Vec<f32> {
@@ -164,15 +134,14 @@ fn reverb_on_the_master(session: &Session) -> Vec<u8> {
 #[test]
 fn claude_reads_saws_reverbs_size_and_mix_and_sets_them_as_one_undo_step_with_a_card() {
     let playing = Playing::opened_with_nothing_scanned_and_no_plugin_helper(a_kick_through(vec![saws_reverb()]));
-    let found = playing.state.scan.lock().unwrap().found().to_vec();
-    crate::plugin_controls::controls_followed(&playing.state, &found).expect("the controls are followed");
+    playing.follow_the_controls();
     let mut session = crate::session_taken_now(&playing.state.session).unwrap();
 
     let listed = session.plugin_controls(&PluginControlsAsked { track: String::new(), place: 1, words: String::new() }).expect("the master's effect is listed");
     assert!(listed.contains("Size") && listed.contains("Mix") && listed.contains("50"), "{listed}");
 
     let change = TrackChange::SetPluginControls { track: "", place: 1, said: "Size 30, Mix 20" };
-    let made = session.change_track_with(change, |to_set| crate::plugin_controls::controls_set_through(&mut playing.state.plugins.lock().unwrap(), to_set)).expect("Claude's change is taken");
+    let made = playing.claude_sets(&mut session, change);
 
     assert_eq!(reverb_on_the_master(&session), vec![30, 20]);
     assert!(made.changes.iter().any(|line| line.contains("Size 30") && line.contains("Mix 20")), "{:?}", made.changes);
@@ -183,8 +152,7 @@ fn claude_reads_saws_reverbs_size_and_mix_and_sets_them_as_one_undo_step_with_a_
 #[test]
 fn claude_sets_saws_reverbs_size_and_mix_on_a_bus_by_the_bus_name() {
     let playing = Playing::opened_with_nothing_scanned_and_no_plugin_helper(with_saws_reverb_on_a_track_a_bus_and_the_master());
-    let found = playing.state.scan.lock().unwrap().found().to_vec();
-    crate::plugin_controls::controls_followed(&playing.state, &found).expect("the controls are followed");
+    playing.follow_the_controls();
     let mut session = crate::session_taken_now(&playing.state.session).unwrap();
     let room = StripKey::Bus(session.project().buses()[0].id);
 
@@ -193,16 +161,16 @@ fn claude_sets_saws_reverbs_size_and_mix_on_a_bus_by_the_bus_name() {
     assert!(session.plugin_controls_in_words().contains("the bus \"Room\""), "{}", session.plugin_controls_in_words());
 
     let change = TrackChange::SetPluginControls { track: "Room", place: 1, said: "Mix 100" };
-    session.change_track_with(change, |to_set| crate::plugin_controls::controls_set_through(&mut playing.state.plugins.lock().unwrap(), to_set)).expect("Claude's change is taken");
+    playing.claude_sets(&mut session, change);
 
     assert_eq!(session.project().strip(room).expect("the bus").effects[0].state, vec![50, 100]);
 }
 
 #[test]
 fn saws_reverb_added_by_claude_starts_at_size_50_and_mix_40() {
-    let playing = Playing::opened_with_nothing_scanned_and_no_plugin_helper(keys_and_kit());
+    let playing = Playing::opened_with_nothing_scanned_and_no_plugin_helper(KEYS_AND_KIT.project());
 
-    claude_asks(&playing, serde_json::json!({ "type": "addEffect", "track": "Keys", "plugin": SAWS_REVERB }));
+    playing.claude_asks(serde_json::json!({ "type": "addEffect", "track": "Keys", "plugin": SAWS_REVERB }));
 
     let project = crate::session_taken_now(&playing.state.session).unwrap().project().clone();
     let keys = project.strip(StripKey::Track(project.tracks()[0].id)).expect("Keys");
@@ -212,7 +180,7 @@ fn saws_reverb_added_by_claude_starts_at_size_50_and_mix_40() {
 #[test]
 fn saws_reverb_saved_untouched_or_at_another_mix_reopens_with_the_mix_it_was_saved_with() {
     for saved in [saws_reverb(), PluginRef { state: vec![50, 70], ..saws_reverb() }, PluginRef { state: vec![50, 40], ..saws_reverb() }] {
-        let mut project = keys_and_kit();
+        let mut project = KEYS_AND_KIT.project();
         project.apply(Command::AddEffect { strip: StripKey::Master, effect: saved.clone() }).expect("the effect goes on");
 
         let reopened = saved_and_opened_again(&project);
@@ -226,12 +194,12 @@ fn saws_reverb_saved_untouched_or_at_another_mix_reopens_with_the_mix_it_was_sav
 
 #[test]
 fn with_no_reverb_plugin_scanned_claudes_recipe_makes_a_reverb_bus_with_saws_reverb_all_wet_and_sends_keys_to_it() {
-    let mut playing = Playing::opened_with_nothing_scanned_and_no_plugin_helper(keys_and_kit());
+    let mut playing = Playing::opened_with_nothing_scanned_and_no_plugin_helper(KEYS_AND_KIT.project());
 
-    claude_asks(&playing, serde_json::json!({ "type": "addBus", "name": "Reverb" }));
-    claude_asks(&playing, serde_json::json!({ "type": "addEffect", "track": "Reverb", "plugin": SAWS_REVERB }));
-    claude_asks(&playing, serde_json::json!({ "type": "setPluginControls", "track": "Reverb", "place": 1, "controls": "Mix 100" }));
-    claude_asks(&playing, serde_json::json!({ "type": "setSend", "track": "Keys", "to": "Reverb", "amount": 25 }));
+    playing.claude_asks(serde_json::json!({ "type": "addBus", "name": "Reverb" }));
+    playing.claude_asks(serde_json::json!({ "type": "addEffect", "track": "Reverb", "plugin": SAWS_REVERB }));
+    playing.claude_asks(serde_json::json!({ "type": "setPluginControls", "track": "Reverb", "place": 1, "controls": "Mix 100" }));
+    playing.claude_asks(serde_json::json!({ "type": "setSend", "track": "Keys", "to": "Reverb", "amount": 25 }));
 
     let project = crate::session_taken_now(&playing.state.session).unwrap().project().clone();
     let reverb = project.buses()[0].clone();
@@ -241,5 +209,5 @@ fn with_no_reverb_plugin_scanned_claudes_recipe_makes_a_reverb_bus_with_saws_rev
     let keys = project.strip(StripKey::Track(project.tracks()[0].id)).expect("Keys");
     assert_eq!(keys.sends.iter().map(|send| (send.bus, send.amount)).collect::<Vec<_>>(), vec![(reverb.id, SendAmount::of(25).unwrap())]);
     assert_eq!(playing.state.plugins.lock().unwrap().running_on(&project, StripKey::Bus(reverb.id)), StripRunning::Running);
-    assert_ne!(playing.heard_for_a_second_and_a_second_after_stop(), heard_with(keys_and_kit()), "the reverb is heard");
+    assert_ne!(playing.heard_for_a_second_and_a_second_after_stop(), heard_with(KEYS_AND_KIT.project()), "the reverb is heard");
 }

@@ -64,6 +64,7 @@ pub mod helper_bundle;
 pub mod helper_starts;
 #[cfg(target_os = "macos")]
 pub mod plugin_helper;
+pub mod plugin_knob_turns;
 pub mod plugin_controls;
 mod about_window;
 pub mod plugin_helpers;

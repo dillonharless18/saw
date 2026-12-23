@@ -16,7 +16,7 @@ use crate::counting::allocations_and_frees_while;
 const BLOCKS: usize = 40;
 const RUNS_THROUGH_THE_EFFECT: usize = 40;
 const A_SECOND_IN: u64 = SAMPLE_RATE as u64;
-const WHAT_THE_AUDIO_THREAD_RUNS: [&str; 2] = ["../crates/saw-plugin-host/src/link/asker.rs", "src/plugin_helper.rs"];
+const WHAT_THE_AUDIO_THREAD_RUNS: [&str; 3] = ["../crates/saw-plugin-host/src/link/asker.rs", "src/plugin_helper.rs", "src/plugin_knob_turns.rs"];
 const WHAT_BOTH_SIDES_RUN: [&str; 2] = ["../crates/saw-plugin-host/src/link/region.rs", "../crates/saw-plugin-host/src/host_time.rs"];
 const WHAT_A_PLUGIN_ASKS_ON_ITS_AUDIO_THREAD: [&str; 1] = ["../crates/saw-plugin-host/src/audio_unit/host_time.rs"];
 const WHAT_THE_HELPER_ADDS_TO_A_RUN_FOR_TURNS: [&str; 2] = ["../crates/saw-plugin-host/src/link/answerer.rs", "../crates/saw-plugin-host/src/audio_unit/scheduling.rs"];

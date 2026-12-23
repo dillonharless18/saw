@@ -3,10 +3,12 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use saw_core::PluginRef;
-use saw_engine::{Effect, Instrument, NoteEvent, Stereo, Transport, this_callback_so_far};
+use saw_engine::{Effect, Instrument, Knobs, NoteEvent, Stereo, Transport, this_callback_so_far};
 use saw_plugin_host::link::{Answer, Asker, Helper, MOST_FRAMES};
 use saw_plugin_host::host_time::{self, Meter, Span};
 use saw_plugin_host::{Deadline, Frame, InACallback, NoteAt, Reply, Request, TurnAt};
+
+use crate::plugin_knob_turns::{KnobScales, KnobsTurned, StateWantedBack};
 
 struct Asking {
     asker: Asker,
@@ -18,6 +20,7 @@ struct Asking {
 pub struct EffectInAHelper {
     asking: Asking,
     latency_frames: u32,
+    knobs: KnobsTurned,
 }
 
 pub struct InAHelper {
@@ -112,8 +115,17 @@ pub(crate) fn started_with_state(program: &Path, plugin: &PluginRef, sample_rate
 }
 
 pub(crate) fn effect_started_with_state(program: &Path, plugin: &PluginRef, sample_rate: u32, deadline: Deadline, by: Instant) -> io::Result<(Helper, EffectInAHelper)> {
-    let (helper, asker, (latency_frames, _tail_frames)) = loaded_with_state(program, plugin, sample_rate, by)?;
-    Ok((helper, EffectInAHelper { asking: Asking::new(asker, deadline, sample_rate), latency_frames }))
+    let (mut helper, asker, (latency_frames, _tail_frames)) = loaded_with_state(program, plugin, sample_rate, by)?;
+    let knobs = KnobsTurned::new(knob_scales_asked(&mut helper, by));
+    Ok((helper, EffectInAHelper { asking: Asking::new(asker, deadline, sample_rate), latency_frames, knobs }))
+}
+
+fn knob_scales_asked(helper: &mut Helper, by: Instant) -> KnobScales {
+    let knobs = asked_by(helper, &Request::Controls, by, |reply| match reply {
+        Reply::Controls { controls } => Some(KnobScales::of(controls)),
+        _ => None,
+    });
+    knobs.unwrap_or_default()
 }
 
 fn no_time_left_to_start() -> io::Error {
@@ -186,6 +198,10 @@ impl EffectInAHelper {
     pub fn turn(&mut self, at: usize, control: u32, value: f32) {
         self.asking.turn(at, control, value);
     }
+
+    pub fn state_wanted_back(&self) -> StateWantedBack {
+        self.knobs.state_wanted_back()
+    }
 }
 
 impl Instrument for InAHelper {
@@ -244,6 +260,12 @@ fn heard_as_asked_ahead_or_in_turn(asker: &mut Asker, asked_ahead: Option<usize>
 impl Effect for EffectInAHelper {
     fn told(&mut self, now: Transport) {
         self.asking.told(now);
+    }
+
+    fn will_process_following(&mut self, audio: &[Stereo], knobs: Knobs<'_>) {
+        let asking = &mut self.asking;
+        self.knobs.turned_through(knobs, audio.len(), |at, control, value| asking.turn(at, control, value));
+        self.will_process(audio);
     }
 
     fn will_process(&mut self, audio: &[Stereo]) {

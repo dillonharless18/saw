@@ -5,6 +5,9 @@ use crate::transport::Transport;
 pub trait Effect: Send {
     fn told(&mut self, _now: Transport) {}
     fn will_process(&mut self, _audio: &[Stereo]) {}
+    fn will_process_following(&mut self, audio: &[Stereo], _knobs: Knobs<'_>) {
+        self.will_process(audio);
+    }
     fn process(&mut self, audio: &mut [Stereo]);
     fn process_following(&mut self, audio: &mut [Stereo], _knobs: Knobs<'_>) {
         self.process(audio);

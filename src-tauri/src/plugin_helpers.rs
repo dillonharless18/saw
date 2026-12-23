@@ -130,7 +130,8 @@ impl HelperStart {
 impl StartsEffects for HelperStart {
     fn effect_started(&self, plugin: &PluginRef, starting: Starting) -> io::Result<RunningEffect> {
         let (helper, effect) = self.started_effect_within(plugin, starting)?;
-        Ok(RunningEffect { effect: Box::new(effect), held_by: HeldBy::AHelper(helper) })
+        let wanted_back = effect.state_wanted_back();
+        Ok(RunningEffect { effect: Box::new(effect), held_by: HeldBy::AHelper(helper, wanted_back) })
     }
 }
 
@@ -180,7 +181,7 @@ pub fn playing_the_mix_through(project: &Project, start: &HelperStart) -> io::Re
 impl HeldWhileRendering {
     fn keep(&mut self, held_by: HeldBy) {
         match held_by {
-            HeldBy::AHelper(helper) => self.helpers.push(helper),
+            HeldBy::AHelper(helper, _) => self.helpers.push(helper),
             HeldBy::InProcess(_) => {}
         }
     }
@@ -405,6 +406,7 @@ impl PluginHelpers {
             edits.extend(made.plugins.into_iter().map(|plugin| Command::SetTrackInstrument { track: kept.track, instrument: Some(plugin) }));
         }
         edits.extend(self.effects.window_edits());
+        self.effects.give_back_the_states_curves_let_go();
         edits
     }
 

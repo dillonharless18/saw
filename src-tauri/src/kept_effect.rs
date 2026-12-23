@@ -7,39 +7,40 @@ use saw_plugin_host::{Parameter, Pressed, Setting};
 
 use crate::built_in_effects::{BuiltInDial, built_in_controls, built_in_with};
 use crate::effect_start::HeldBy;
+use crate::plugin_knob_turns::StateWantedBack;
 use crate::kept_helper::{ControlsSet, Edits, Helping, KeptHelper, Latency, News, NotStarted, Restating, no_edits, not_running};
 
 pub enum KeptEffect {
-    Helped(KeptHelper<Latency>),
+    Helped(KeptHelper<Latency>, StateWantedBack),
     InProcess { plugin: PluginRef, dial: BuiltInDial },
 }
 
 impl KeptEffect {
     pub fn of(plugin: PluginRef, held: io::Result<(HeldBy, Latency)>) -> KeptEffect {
         match held {
-            Ok((HeldBy::AHelper(helper), reported)) => KeptEffect::Helped(KeptHelper::new(plugin, Helping::Running { helper, reported })),
+            Ok((HeldBy::AHelper(helper, wanted_back), reported)) => KeptEffect::Helped(KeptHelper::new(plugin, Helping::Running { helper, reported }), wanted_back),
             Ok((HeldBy::InProcess(dial), _)) => KeptEffect::InProcess { plugin, dial },
-            Err(error) => KeptEffect::Helped(KeptHelper::new(plugin, Helping::NotStarted(NotStarted::of(&error)))),
+            Err(error) => KeptEffect::Helped(KeptHelper::new(plugin, Helping::NotStarted(NotStarted::of(&error))), StateWantedBack::default()),
         }
     }
 
     pub fn plugin(&self) -> &PluginRef {
         match self {
-            KeptEffect::Helped(kept) => &kept.plugin,
+            KeptEffect::Helped(kept, _) => &kept.plugin,
             KeptEffect::InProcess { plugin, .. } => plugin,
         }
     }
 
     fn helped_mut(&mut self) -> Option<&mut KeptHelper<Latency>> {
         match self {
-            KeptEffect::Helped(kept) => Some(kept),
+            KeptEffect::Helped(kept, _) => Some(kept),
             KeptEffect::InProcess { .. } => None,
         }
     }
 
     fn helped(&self) -> Option<&KeptHelper<Latency>> {
         match self {
-            KeptEffect::Helped(kept) => Some(kept),
+            KeptEffect::Helped(kept, _) => Some(kept),
             KeptEffect::InProcess { .. } => None,
         }
     }
@@ -82,21 +83,21 @@ impl KeptEffect {
 
     pub fn controls_known(&mut self) -> Option<Vec<Parameter>> {
         match self {
-            KeptEffect::Helped(kept) => kept.controls_known(),
+            KeptEffect::Helped(kept, _) => kept.controls_known(),
             KeptEffect::InProcess { plugin, .. } => built_in_controls(plugin),
         }
     }
 
     pub fn controls(&mut self) -> io::Result<Vec<Parameter>> {
         match self {
-            KeptEffect::Helped(kept) => kept.controls(),
+            KeptEffect::Helped(kept, _) => kept.controls(),
             KeptEffect::InProcess { plugin, .. } => built_in_controls(plugin).ok_or_else(not_running),
         }
     }
 
     pub fn controls_set(&mut self, settings: &[Setting]) -> io::Result<ControlsSet> {
         match self {
-            KeptEffect::Helped(kept) => kept.controls_set(settings),
+            KeptEffect::Helped(kept, _) => kept.controls_set(settings),
             KeptEffect::InProcess { plugin, dial } => {
                 *plugin = built_in_with(plugin, settings)?;
                 dial.turned_to(plugin);
@@ -105,12 +106,21 @@ impl KeptEffect {
         }
     }
 
+    pub fn given_its_state_back_if_wanted(&mut self, by: Instant) {
+        if let KeptEffect::Helped(kept, wanted_back) = self
+            && wanted_back.taken()
+        {
+            let saved = kept.plugin.clone();
+            let _a_refusal_leaves_the_knob_where_its_curve_left_it = kept.restated(&saved, by);
+        }
+    }
+
     pub fn given_the_state(&mut self, wanted: &PluginRef, by: Instant) -> bool {
         if self.plugin().state == wanted.state {
             return true;
         }
         match self {
-            KeptEffect::Helped(kept) => match kept.restated(wanted, by) {
+            KeptEffect::Helped(kept, _) => match kept.restated(wanted, by) {
                 Restating::Taken => true,
                 Restating::Refused => false,
                 Restating::NotRunning => {
@@ -137,7 +147,7 @@ mod tests {
     use super::KeptEffect;
     use crate::built_in_effects::{BuiltInsFirst, MIX, SIZE};
     use crate::effect_start::StartsEffects;
-    use crate::kept_helper::Edits;
+use crate::kept_helper::Edits;
     use crate::testing::{saws_reverb, with_no_plugin_helper};
 
     const RATE: u32 = 48_000;

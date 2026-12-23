@@ -47,11 +47,12 @@ impl Switched {
         self.on || self.through_it != OFF
     }
 
-    fn will_work(&mut self, run: &[Stereo], now: Transport) {
+    fn will_work(&mut self, run: &[Stereo], now: Transport, curves: &EffectsCurves, strip: Strip) {
         if self.processes() {
             self.told = now;
             self.effect.told(now);
-            self.effect.will_process(run);
+            let knobs = self.knobs(curves, strip);
+            self.effect.will_process_following(run, knobs);
         }
     }
 
@@ -281,29 +282,29 @@ impl EffectChain {
     }
 
     pub fn work(&mut self, frames: usize, curves: &EffectsCurves) {
-        self.starts_work(frames);
+        self.starts_work(frames, curves);
         while self.works_the_next_effect(frames, curves) {}
     }
 
-    fn starts_work(&mut self, frames: usize) {
+    fn starts_work(&mut self, frames: usize, curves: &EffectsCurves) {
         self.next_effect = 0;
-        self.tells_the_next_effect(frames);
+        self.tells_the_next_effect(frames, curves);
     }
 
     fn works_the_next_effect(&mut self, frames: usize, curves: &EffectsCurves) -> bool {
         let Some(switched) = self.effects.get_mut(self.next_effect) else { return false };
         switched.work(&mut self.run[..frames], &mut self.dry[..frames], self.fade_step, curves, self.strip);
         self.next_effect += 1;
-        self.tells_the_next_effect(frames);
+        self.tells_the_next_effect(frames, curves);
         true
     }
 
-    fn tells_the_next_effect(&mut self, frames: usize) {
+    fn tells_the_next_effect(&mut self, frames: usize, curves: &EffectsCurves) {
         if self.next_effect >= self.effects.len() {
             return;
         }
         let now = self.told_to_the_effect_at(self.next_effect);
-        self.effects[self.next_effect].will_work(&self.run[..frames], now);
+        self.effects[self.next_effect].will_work(&self.run[..frames], now, curves, self.strip);
     }
 
     pub fn heard(&self, at: usize) -> Stereo {
@@ -328,12 +329,12 @@ impl EffectChain {
 }
 
 pub fn work_side_by_side(chains: &mut [Box<EffectChain>], which: impl Fn(&EffectChain) -> bool, frames: usize, curves: &EffectsCurves) {
-    start_side_by_side(chains, |_, chain| which(chain), frames);
+    start_side_by_side(chains, |_, chain| which(chain), frames, curves);
     work_the_started_side_by_side(chains, |_, chain| which(chain), frames, curves);
 }
 
-pub fn start_side_by_side(chains: &mut [Box<EffectChain>], which: impl Fn(usize, &EffectChain) -> bool, frames: usize) {
-    chains.iter_mut().enumerate().filter(|(place, chain)| which(*place, chain)).for_each(|(_, chain)| chain.starts_work(frames));
+pub fn start_side_by_side(chains: &mut [Box<EffectChain>], which: impl Fn(usize, &EffectChain) -> bool, frames: usize, curves: &EffectsCurves) {
+    chains.iter_mut().enumerate().filter(|(place, chain)| which(*place, chain)).for_each(|(_, chain)| chain.starts_work(frames, curves));
 }
 
 pub fn work_the_started_side_by_side(chains: &mut [Box<EffectChain>], which: impl Fn(usize, &EffectChain) -> bool, frames: usize, curves: &EffectsCurves) {
@@ -677,5 +678,54 @@ mod tests {
         chain.switch(2, false);
 
         assert!(a_run_of(&mut chain, 1.0).iter().all(|&heard| heard == 0.75));
+    }
+
+    type KnobsSeen = std::sync::Arc<std::sync::Mutex<Vec<(&'static str, Vec<(u32, f32)>)>>>;
+
+    struct SeesItsKnobs(KnobsSeen);
+
+    impl Effect for SeesItsKnobs {
+        fn will_process_following(&mut self, _audio: &[Stereo], knobs: Knobs<'_>) {
+            self.0.lock().unwrap().push(("before it is asked", knobs.each_at(0).collect()));
+        }
+
+        fn process(&mut self, _audio: &mut [Stereo]) {}
+
+        fn process_following(&mut self, _audio: &mut [Stereo], knobs: Knobs<'_>) {
+            self.0.lock().unwrap().push(("as it works", knobs.each_at(0).collect()));
+        }
+
+        fn reset(&mut self) {}
+
+        fn latency_frames(&self) -> u32 {
+            0
+        }
+    }
+
+    #[test]
+    fn an_effect_is_handed_before_it_is_asked_the_same_knobs_it_works_with_told_ahead_by_the_latency_after_it() {
+        use saw_core::{Automated, Command, ControlId, CurveEdit, PluginRef, Project, StripKey, TimeSignature};
+
+        let mut project = Project::empty_with_track_named("Bass", TimeSignature::new(4, 4));
+        let track = project.tracks()[0].id;
+        let strip = StripKey::Track(track);
+        for id in ["fake:swept", "fake:lagging"] {
+            project.apply(Command::AddEffect { strip, effect: PluginRef { id: id.to_string(), state: Vec::new() } }).unwrap();
+        }
+        let of = Automated::Control { strip, effect: project.strip(strip).unwrap().effect_slots[0].id, control: ControlId(1) };
+        for (tick, value) in [(0, 0.0), (1_000, 1.0)] {
+            project.apply(Command::EditCurve { of, edit: CurveEdit::Add { tick, value } }).unwrap();
+        }
+        let curves = EffectsCurves::of(&project, |tick| tick);
+        let seen = KnobsSeen::default();
+        let effects: Vec<Box<dyn Effect>> =
+            vec![crate::knobs::Placed::boxed(0, "fake:swept", Box::new(SeesItsKnobs(seen.clone()))), crate::knobs::Placed::boxed(1, "fake:lagging", Box::new(HeardLater::by(100)))];
+        let mut chain = EffectChain::new(track.0, effects, &[], SAMPLE_RATE);
+        chain.leads_also_by(0);
+        chain.told(Transport { playing: true, frame: 400, tempo_bpm: 120.0, meter: TimeSignature::new(4, 4), looped: None });
+
+        chain.work(RUN, &curves);
+
+        assert_eq!(*seen.lock().unwrap(), [("before it is asked", vec![(1, 0.5)]), ("as it works", vec![(1, 0.5)])]);
     }
 }

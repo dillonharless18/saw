@@ -32,6 +32,10 @@ impl Effect for Placed {
         self.effect.will_process(audio);
     }
 
+    fn will_process_following(&mut self, audio: &[Stereo], knobs: Knobs<'_>) {
+        self.effect.will_process_following(audio, knobs);
+    }
+
     fn process(&mut self, audio: &mut [Stereo]) {
         self.effect.process(audio);
     }
@@ -125,6 +129,36 @@ impl<'a> Knobs<'a> {
         let frame = self.now.moved_by(at as i64).frame;
         self.curves.iter().filter_map(move |knob| knob.curve.value_at(frame).map(|position| (knob.control, position)))
     }
+
+    pub fn each_step(&self, frames: usize, every: u64) -> impl Iterator<Item = KnobStep> + 'a {
+        let curves = self.curves;
+        steps_in_a_run(self.now, frames, every).flat_map(move |(at, frame)| {
+            curves.iter().filter_map(move |knob| knob.curve.value_at(frame).map(|position| KnobStep { at, control: knob.control, position }))
+        })
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct KnobStep {
+    pub at: usize,
+    pub control: u32,
+    pub position: f32,
+}
+
+fn steps_in_a_run(now: Transport, frames: usize, every: u64) -> impl Iterator<Item = (usize, u64)> {
+    let every = every.max(1);
+    let frame_at = move |at: usize| now.moved_by(at as i64).frame;
+    let jumps_at = move |at: usize| at > 0 && frame_at(at) != frame_at(at - 1) + 1;
+    let step_at = move |at: usize| {
+        let frame = frame_at(at);
+        match (at == 0, jumps_at(at), frame % every == 0) {
+            (_, true, _) => Some((at, frame)),
+            (true, false, _) => Some((at, frame - frame % every)),
+            (false, false, on_the_grid) => on_the_grid.then_some((at, frame)),
+        }
+    };
+    let frames = if now.playing { frames } else { frames.min(1) };
+    (0..frames).filter_map(step_at)
 }
 
 #[cfg(test)]
@@ -176,9 +210,41 @@ mod tests {
         assert_eq!(Knobs::following(&curves, looped).each_at(20).next(), Some((CUTOFF, 0.1)));
     }
 
+    fn steps(knobs: Knobs<'_>, frames: usize) -> Vec<(usize, u32, f32)> {
+        knobs.each_step(frames, 64).map(|step| (step.at, step.control, step.position)).collect()
+    }
+
+    #[test]
+    fn a_run_steps_each_curved_knob_at_its_first_frame_and_at_each_song_frame_on_the_grid_of_64_with_the_curves_value_there() {
+        let curves = vec![KnobFrameCurve { control: CUTOFF, curve: ramp((0, 0.0), (640, 1.0)) }];
+        let steps = steps(Knobs::following(&curves, playing_at(100)), 200);
+        assert_eq!(steps, [(0, CUTOFF, 0.1), (28, CUTOFF, 0.2), (92, CUTOFF, 0.3), (156, CUTOFF, 0.4)]);
+    }
+
+    #[test]
+    fn two_curved_knobs_step_together_in_frame_order() {
+        let curves = a_ramp_on_cutoff_and_resonance_held();
+        let steps = steps(Knobs::following(&curves, playing_at(128)), 65);
+        assert_eq!(steps, [(0, CUTOFF, 0.28), (0, RESONANCE, 0.5), (64, CUTOFF, 0.92), (64, RESONANCE, 0.5)]);
+    }
+
+    #[test]
+    fn stopped_a_run_steps_each_knob_once_at_the_playhead() {
+        let curves = a_ramp_on_cutoff_and_resonance_held();
+        let stopped = Transport { playing: false, ..playing_at(150) };
+        assert_eq!(steps(Knobs::following(&curves, stopped), 512), [(0, CUTOFF, 0.28), (0, RESONANCE, 0.5)]);
+    }
+
+    #[test]
+    fn where_a_loop_wraps_the_knob_steps_at_once_to_the_curve_at_the_loops_start() {
+        let curves = vec![KnobFrameCurve { control: CUTOFF, curve: ramp((0, 0.0), (1_000, 1.0)) }];
+        let looped = Transport { looped: Some(crate::transport::Looped { start: 300, end: 650 }), ..playing_at(600) };
+        assert_eq!(steps(Knobs::following(&curves, looped), 100), [(0, CUTOFF, 0.576), (40, CUTOFF, 0.64), (50, CUTOFF, 0.3), (70, CUTOFF, 0.32)]);
+    }
+
     #[test]
     fn no_curves_give_no_knobs() {
-        assert!(Knobs::NONE.is_empty() && Knobs::NONE.each_at(0).next().is_none());
+        assert!(Knobs::NONE.is_empty() && Knobs::NONE.each_at(0).next().is_none() && Knobs::NONE.each_step(512, 64).next().is_none());
     }
 
     fn a_track_with_two_effects_the_second_curved() -> (Project, StripKey) {

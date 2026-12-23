@@ -132,7 +132,7 @@ pub use hum::{Heard, SungNote, hear, hear_analysed_at, hear_latest};
 pub use instrument::{AT_THE_RUNS_START, Instrument, MOST_FRAMES_A_BLOCK, NoteEvent, SinePerNote};
 pub use key::{MeasuredKey, measure_key};
 pub use keyboard::{FakeKeyboard, InputId, KeptOpen, KeyboardInput, Keyboards, KeysHeard, KeysRouted, KeysShowing, Listed, LiveEvent, MidiInputs, Port, play_keys};
-pub use knobs::{EffectPlace, KnobFrameCurve, Knobs, Placed};
+pub use knobs::{EffectPlace, KnobFrameCurve, KnobStep, Knobs, Placed};
 pub use live::LiveKeys;
 pub use loudness::Loudness;
 pub use meters::{BusLevel, MasterLevel, TrackLevel};
@@ -171,7 +171,7 @@ use drums::DrumKit;
 use effect_chain::{EffectChain, MOST_FRAMES_A_RUN, Strip, WorkedAhead, start_side_by_side, work_side_by_side, work_the_started_side_by_side};
 use owed::{Owed, OwedTo, kept_and_handed_back, owed_to, settled_on_a_strip};
 use heading::{Destination, Heading};
-use frame_curve::FrameCurve;
+pub use frame_curve::FrameCurve;
 use knobs::EffectsCurves;
 use gains::Gains;
 use heartbeat::Heartbeat;
@@ -1428,9 +1428,9 @@ impl AudioProcessor {
 
     fn work_the_track_chains_beside_the_instruments(&mut self, run: usize) {
         let waiting = self.chains_owed_by_an_instrument();
-        start_side_by_side(&mut self.chains, |place, chain| chain.track().is_some() && !waiting[place], run);
+        start_side_by_side(&mut self.chains, |place, chain| chain.track().is_some() && !waiting[place], run, &self.sequence.effect_curves);
         self.settle_what_is_owed(None, Some(run));
-        start_side_by_side(&mut self.chains, |place, chain| chain.track().is_some() && waiting[place], run);
+        start_side_by_side(&mut self.chains, |place, chain| chain.track().is_some() && waiting[place], run, &self.sequence.effect_curves);
         work_the_started_side_by_side(&mut self.chains, |_, chain| chain.track().is_some(), run, &self.sequence.effect_curves);
     }
 
@@ -1676,7 +1676,7 @@ impl AudioProcessor {
             }
             let chain_bus_slots = &self.chain_bus_slots;
             let in_this_wave = |place: usize, chain: &EffectChain| chain.bus().is_some() && chain_bus_slots[place].map_or(wave == 0, |slot| slots.contains(&slot));
-            start_side_by_side(&mut self.chains, in_this_wave, run);
+            start_side_by_side(&mut self.chains, in_this_wave, run, &self.sequence.effect_curves);
             work_the_started_side_by_side(&mut self.chains, in_this_wave, run, &self.sequence.effect_curves);
             for &slot in slots {
                 self.send_from_the_bus(slot, run);

@@ -53,6 +53,11 @@ describe("which voice-leading rules apply", () => {
     expect(rulesFor(LENS_DEFAULT, "dubstep").lensName).toBe("Dubstep");
   });
 
+  it("gives afrobeats electronic's rules, as no afrobeats or amapiano source read teaches voice leading", () => {
+    expect(LENS_RULES.afrobeats).toEqual(LENS_RULES.electronic);
+    expect(rulesFor(LENS_DEFAULT, "afrobeats").lensName).toBe("Afrobeats");
+  });
+
   it("lets metal's power chords, root and fifth, move in parallel, as rock does", () => {
     expect(LENS_RULES.metal).toEqual(LENS_RULES.rock);
     expect(rulesFor(LENS_DEFAULT, "metal").lensName).toBe("Metal");

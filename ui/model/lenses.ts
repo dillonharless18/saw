@@ -436,6 +436,36 @@ export const LENSES: readonly Lens[] = [
       "leads in the mids. Dub's reverb and delay, and distortion, need effect plugins found here: send to a bus " +
       "with them."),
   ]),
+  lensOfParts("afrobeats", "Afrobeats", [
+    harmony({ voiceLeading: LOOSE_PARALLELS_FINE, offersSchemata: false }, ["voice_chords"],
+      "An afrobeats track may start from its chords; amapiano's are jazzy 7ths and 9ths, a ii–V–I among them, on electric piano or a soft pad.",
+      "An afrobeats track may start from its chords. Amapiano's chords are jazzy: 7ths and 9ths, with a " +
+      "ii–V–I among them, on electric piano or a soft pad."),
+    part("melody", [],
+      "Singing on the groove, percussive or soulful by choice; amapiano adds short off-beat horn or whistle accents.",
+      "The voice rides the groove, percussive or smooth and soulful, a choice. In amapiano, short accents off the " +
+      "beat, a horn or a whistle, keep time."),
+    part("groove", ["write_notes", "copy_bars"],
+      "Afrobeats' locked, percussion-packed drums with the kick placed by choice; amapiano's 108–115 bpm, kick on every beat and 16th shaker.",
+      "Two styles, afrobeats and amapiano: tell them by the groove, or ask. Afrobeats is mid-tempo (about 90–115 " +
+      "bpm, common practice) and polyrhythmic: drums hit hard and locked tight, percussion layered over them. " +
+      "Where the afrobeats kick lands is common practice, not taught: on 1, the and of 2 and 4 (3+3+2), or on 1 " +
+      "and 3, a choice. Amapiano runs at 108–115 bpm: a kick on every beat, a shaker on every 16th, an open hat on " +
+      "the off-beats and congas in a clave-like figure, in four-bar loops."),
+    part("bass", ["change_track"],
+      "In amapiano the log drum carries the bass in short syncopated notes; Claude writes its line on a bass track.",
+      "In amapiano, the log drum is the bass: a short, punchy pitched hit playing syncopated notes that " +
+      "follow the chords, often layered with a matching sub. Write its line on the bass or sub bass sound."),
+    part("form", ["copy_bars"],
+      "Afrobeats songs are short, verses and hooks; amapiano opens on drums and changes parts every 4 or 8 bars.",
+      "Afrobeats songs are short: smooth verses and catchy hooks. Amapiano opens on the beat alone, then adds or " +
+      "takes away parts every 4 or 8 bars."),
+    part("sound", ["change_track", "check_mix"],
+      "Claude says SAW has no shaker, rimshot, conga or log drum; percussion mixed bright and forward, the low end smooth.",
+      "There is no shaker, rimshot, conga or log drum sound here: say so; closed hats can carry the shaker's 16ths, " +
+      "loud on the 8ths and softer between. Mix the percussion bright and forward, fills on a track of their own, " +
+      "a smooth low end, the mix wide."),
+  ]),
 ];
 
 const builtinNamed = (id: string): Lens | undefined => LENSES.find((lens) => lens.id === id);

@@ -101,3 +101,26 @@ in a plugin helper process.
   a choice (a row of switches); any other is a knob, and a knob in hertz
   moves on a logarithmic scale in 100 steps. So SAW's Filter's window is the
   Reverb's window with its Mode above its knobs.
+
+## Update, mixer 55
+
+- **SAW's Filter wobbles, in the bytes it already had room for.** Its state
+  bytes grow to `[mode, resonance, cutoff as an f32, wobble rate, wobble
+  depth, wobble shape]`. Mixer 53 left bytes after the sixth for later
+  settings, so a filter saved before reads its wobble as off (depth 50, sine)
+  and renders bit for bit as before, and the project file keeps its version.
+- **A built-in learns the song's place through `Effect::told`**, the door
+  plugins already use: the effect chain tells each effect the transport (song
+  frame, tempo, meter, cycle) before every run, moved for latency ahead of
+  it, in playback, stems and the mix file alike, so a seek or the cycle's
+  wrap reaches it on the next run. The filter moves its aim every frame from
+  `told.moved_by(frame)`, so a wrap inside a run is followed too.
+- **The wobble counts from each bar line** (`Transport::quarter_notes_into_the_bar`,
+  by the meter), so it is in the same place every time a bar plays, also in
+  meters where a 1/1 wobble is longer than the bar. Stopped, it rests at the
+  Cutoff. Its dips go through the filter's own 10 ms glide, so a square's
+  edge does not click.
+- **The window lays out rows the shell names.** Each control the window
+  reads carries a row number from the built-ins table, and a choice of more
+  than three names is drawn as a knob that steps through them, so the
+  wobble is a row of three knobs under the Cutoff and Resonance.

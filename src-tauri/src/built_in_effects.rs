@@ -169,7 +169,10 @@ fn filter_controls(state: &[u8]) -> Vec<Parameter> {
 }
 
 fn filter_row_of(control: u32) -> u32 {
-    if control >= WOBBLE_RATE { THE_WOBBLES_ROW } else { THE_FIRST_ROW }
+    match control {
+        WOBBLE_RATE | WOBBLE_DEPTH | WOBBLE_SHAPE => THE_WOBBLES_ROW,
+        _ => THE_FIRST_ROW,
+    }
 }
 
 fn chosen_of<T: Copy, const N: usize>(all: [T; N], value: f32) -> T {

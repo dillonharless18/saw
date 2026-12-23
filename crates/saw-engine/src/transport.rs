@@ -25,7 +25,7 @@ impl Looped {
 }
 
 const SECONDS_A_MINUTE: f64 = 60.0;
-const QUARTER_NOTE: f64 = 4.0;
+const QUARTER_NOTES_A_WHOLE_NOTE: f64 = 4.0;
 
 impl Transport {
     pub const STOPPED_AT_THE_START: Transport =
@@ -45,7 +45,7 @@ impl Transport {
     }
 
     pub fn quarter_notes_into_the_bar(self, sample_rate: u32) -> Option<f64> {
-        let a_bar = f64::from(self.meter.numerator.max(1)) * QUARTER_NOTE / f64::from(self.meter.denominator.max(1));
+        let a_bar = f64::from(self.meter.numerator.max(1)) * QUARTER_NOTES_A_WHOLE_NOTE / f64::from(self.meter.denominator.max(1));
         self.quarter_notes(sample_rate).map(|quarters| quarters.rem_euclid(a_bar))
     }
 }

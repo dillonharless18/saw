@@ -24,6 +24,7 @@ const RUN: usize = 512;
 
 const WOBBLING: FilterSetting =
     FilterSetting { mode: FilterMode::LowPass, cutoff_hz: 4_000.0, resonance: 0.4, wobble: Wobble { rate: WobbleRate::Eighth, depth: 0.6, shape: WobbleShape::Sine } };
+const IN_DOTTED_EIGHTHS_THAT_DO_NOT_FILL_A_BAR: FilterSetting = FilterSetting { wobble: Wobble { rate: WobbleRate::DottedEighth, ..WOBBLING.wobble }, ..WOBBLING };
 const STILL: FilterSetting = FilterSetting { wobble: Wobble::AS_ADDED, ..WOBBLING };
 
 type Labels = Arc<Mutex<Vec<Transport>>>;
@@ -135,17 +136,17 @@ fn a_bar_is_heard_the_same_from_the_songs_start_after_a_seek_into_it_and_on_the_
     let into_it = second + (third - second) / 3;
     let three_bars = bar_starts(&project, 3);
 
-    let from_the_start = played(&project, track, WOBBLING, Heard::FromTheStart, three_bars).pass(0);
-    let after_a_seek = played(&project, track, WOBBLING, Heard::AfterASeekTo(into_it), third - into_it + SETTLED).pass(0);
+    let from_the_start = played(&project, track, IN_DOTTED_EIGHTHS_THAT_DO_NOT_FILL_A_BAR, Heard::FromTheStart, three_bars).pass(0);
+    let after_a_seek = played(&project, track, IN_DOTTED_EIGHTHS_THAT_DO_NOT_FILL_A_BAR, Heard::AfterASeekTo(into_it), third - into_it + SETTLED).pass(0);
     let mut cycling = project.clone();
     cycling.set_loop(A_BAR_IN_TICKS, 2 * A_BAR_IN_TICKS);
-    let second_pass = played(&cycling, track, WOBBLING, Heard::FromTheStart, three_bars + SETTLED).pass(1);
+    let second_pass = played(&cycling, track, IN_DOTTED_EIGHTHS_THAT_DO_NOT_FILL_A_BAR, Heard::FromTheStart, three_bars + SETTLED).pass(1);
     let still = played(&project, track, STILL, Heard::FromTheStart, three_bars).pass(0);
 
     assert!(second_pass.contains_key(&second) && !second_pass.contains_key(&(second - 1)), "the second pass starts again at the cycle's start");
     assert!(apart_over(&from_the_start, &still, second..third) > HEARD_APART, "the wobble is heard");
-    assert!(apart_over(&from_the_start, &after_a_seek, into_it + SETTLED..third) < AGREE, "after a seek: {}", apart_over(&from_the_start, &after_a_seek, into_it + SETTLED..third));
     assert!(apart_over(&from_the_start, &second_pass, second + SETTLED..third) < AGREE, "on the second pass: {}", apart_over(&from_the_start, &second_pass, second + SETTLED..third));
+    assert!(apart_over(&from_the_start, &after_a_seek, into_it + SETTLED..third) < AGREE, "after a seek: {}", apart_over(&from_the_start, &after_a_seek, into_it + SETTLED..third));
 }
 
 fn through_the_tone(setting: FilterSetting) -> PlayingThrough {

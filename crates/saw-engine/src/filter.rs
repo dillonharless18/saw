@@ -359,7 +359,7 @@ pub struct Filter {
     at: Coefficients,
     aim: FilterDial,
     told: Transport,
-    rate: u32,
+    frames_a_second: u32,
     sample_rate: f32,
     glide: f32,
 }
@@ -378,7 +378,7 @@ impl Filter {
             at: Coefficients::of(now, sample_rate as f32),
             aim: FilterDial::at(setting),
             told: Transport::STOPPED_AT_THE_START,
-            rate: sample_rate,
+            frames_a_second: sample_rate,
             sample_rate: sample_rate as f32,
             glide: level_glide(sample_rate),
         }
@@ -414,7 +414,7 @@ impl Effect for Filter {
         let setting = self.aim.setting();
         let still = setting.shape();
         for (at, frame) in audio.iter_mut().enumerate() {
-            let into_the_bar = self.told.moved_by(at as i64).quarter_notes_into_the_bar(self.rate);
+            let into_the_bar = self.told.moved_by(at as i64).quarter_notes_into_the_bar(self.frames_a_second);
             *frame = self.next(*frame, still.dipped_by(setting.wobble.octaves_down(into_the_bar)));
         }
     }

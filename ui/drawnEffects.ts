@@ -47,7 +47,7 @@ const SWITCHES_AT_MOST = 3;
 
 const isChoice = (control: EffectControl) => control.valueNames.length > 0;
 
-export const isSwitchRow = (control: EffectControl): boolean => isChoice(control) && control.valueNames.length <= SWITCHES_AT_MOST;
+const isDrawnAsSwitches = (control: EffectControl): boolean => isChoice(control) && control.valueNames.length <= SWITCHES_AT_MOST;
 
 export interface DrawnRow {
   row: number;
@@ -59,7 +59,7 @@ export function drawnRows(controls: readonly EffectControl[]): DrawnRow[] {
   const rows = [...new Set(controls.map((control) => control.row))].sort((one, other) => one - other);
   return rows.map((row) => {
     const inRow = controls.filter((control) => control.row === row);
-    return { row, switches: inRow.filter(isSwitchRow), knobs: inRow.filter((control) => !isSwitchRow(control)) };
+    return { row, switches: inRow.filter(isDrawnAsSwitches), knobs: inRow.filter((control) => !isDrawnAsSwitches(control)) };
   });
 }
 

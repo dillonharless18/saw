@@ -29,17 +29,21 @@ impl PlayingThrough {
         PlayingThrough { master_effects: Vec::new(), ..self }
     }
 
-    fn handed_to(self, handle: &mut EngineHandle) {
+    fn handed_to(self, handle: &mut EngineHandle, processor: &mut AudioProcessor) {
         for (track, instrument) in self.instruments {
             handle.play_through(track, instrument);
+            processor.apply_pending_commands();
         }
         for (track, effects) in self.effects {
             handle.put_effects_on(track, effects);
+            processor.apply_pending_commands();
         }
         for (bus, effects) in self.bus_effects {
             handle.put_switched_effects_on_bus(bus, effects, &[]);
+            processor.apply_pending_commands();
         }
         handle.put_switched_effects_on_master(self.master_effects, &[]);
+        processor.apply_pending_commands();
     }
 }
 
@@ -85,8 +89,7 @@ fn rendered(sequence: Sequence, through: PlayingThrough) -> Render {
 fn playing_to_the_end(sequence: Sequence, through: PlayingThrough) -> (AudioProcessor, usize) {
     let (mut handle, mut processor) = create_engine(RENDER_SAMPLE_RATE);
     handle.note_the_routing_of(&sequence);
-    through.handed_to(&mut handle);
-    processor.apply_pending_commands();
+    through.handed_to(&mut handle, &mut processor);
     let end = sequence.cycle.end() as usize;
     processor.play_at_full_level(sequence);
     (processor, end)

@@ -477,8 +477,7 @@ export const LENSES: readonly Lens[] = [
       "freely."),
     part("groove", ["write_pattern", "write_notes", "transform_notes"],
       "One drop, rockers or steppers, written with the drop on beat 3, the skank on 2 and 4 and the organ bubbling between.",
-      "Reggae is slow. Write the drop on beat 3, as write_pattern's one drop does: beat 1 empty, kick and snare " +
-      "together on 3. Rockers: kick on 1 and 3. Steppers: kick on every beat. The skank, short chords, hits 2 and " +
+      "Write the drop on beat 3, as write_pattern's one drop does: beat 1 empty, kick and snare together on 3. Rockers: kick on 1 and 3. Steppers: kick on every beat. The skank, short chords, hits 2 and " +
       "4; at half this tempo, two bars as one, the drop falls on 2 and 4 and the skank on every and, the same " +
       "groove. Single or double chop is a choice. The organ bubbles low on the 8ths between beats. Hats are " +
       "usually swung; straight is a choice. A snare on the last 8th closes each four bars."),

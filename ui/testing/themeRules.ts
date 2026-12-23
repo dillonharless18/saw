@@ -4,6 +4,14 @@ import { expect } from "vitest";
 
 const theme = readFileSync(join(__dirname, "..", "theme.css"), "utf8");
 
+const blockOpening = (opening: string) => {
+  const at = theme.indexOf(opening);
+  if (at === -1) throw new Error(`theme.css has no "${opening}" block`);
+  return theme.slice(at, theme.indexOf("}", at));
+};
+
+export const tokenBlocks = { dark: blockOpening(":root {"), light: blockOpening(':root[data-theme="light"] {') } as const;
+
 export const rule = (selector: string) => {
   const at = theme.indexOf(`\n${selector} {`);
   expect(at).toBeGreaterThan(-1);

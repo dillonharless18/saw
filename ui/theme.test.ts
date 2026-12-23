@@ -2,14 +2,12 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { allRules, declares, declaresWhen, rule, stylesheetColours, token } from "./testing/themeRules";
+import { allRules, declares, declaresWhen, rule, stylesheetColours, token, tokenBlocks } from "./testing/themeRules";
 import { contrast } from "./themeContrast";
 import { TRACK_COLOURS, colourToken } from "./trackColours";
 
 const theme = readFileSync(join(__dirname, "theme.css"), "utf8");
-const lightAt = theme.indexOf(':root[data-theme="light"] {');
-const dark = theme.slice(0, lightAt);
-const light = theme.slice(lightAt);
+const { dark, light } = tokenBlocks;
 const themes = [
   ["dark", dark],
   ["light", light],
@@ -18,7 +16,7 @@ const defines = (block: string, token: string) => new RegExp(`\\s${token}:\\s*[^
 
 describe("the theme the page picks", () => {
   it("lights the page by its data-theme, so SAW's own choice wins over macOS's", () => {
-    expect(lightAt).toBeGreaterThan(-1);
+    expect(light.startsWith(':root[data-theme="light"] {')).toBe(true);
     expect(theme).not.toContain("prefers-color-scheme");
   });
 
@@ -29,7 +27,6 @@ describe("the theme the page picks", () => {
 
 describe("the faint colours of a cycle that is off", () => {
   it.each(["--cycle-region-off", "--cycle-bar-off", "--outside-proposal"])("%s is defined in the dark theme and the light theme", (token) => {
-    expect(lightAt).toBeGreaterThan(-1);
     expect(defines(dark, token)).toBe(true);
     expect(defines(light, token)).toBe(true);
   });

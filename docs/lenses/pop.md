@@ -62,6 +62,6 @@ Each part's lines, in the order the card reads, with the sources behind each.
 
 ## Left out
 
-- **No Groove & drums part,** so no tempo tag (ticket 54): AB-tempo and IZ-tempo give pop no range.
+- **No Groove & drums part** (ticket 54): no tempo tag; AB-tempo and IZ-tempo give pop no range.
 - **K-pop's section switches and late key changes** (from spike 19): only FLAT-kpop, a software maker's blog, mentions the last-chorus key lift, and no page read describes genre switches between sections. Out until a teaching source is read.
 - **Pages that would not load:** Open Music Theory's popular-music chapters on pressbooks (403; read instead on LibreTexts), MusicTech's songwriting tutorial (403), two Berklee prosody pages (404).

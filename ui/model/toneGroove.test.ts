@@ -52,8 +52,13 @@ describe("the Groove & drums part a measured tempo and swing suggest", () => {
     });
   });
 
-  it("known bug 395: straight 8ths at a house tempo get Metal's groove, as its feel ties House's tempo and comes first in lens order", () => {
+  it("known bug 395: straight 8ths get Metal's groove at any tempo no groove tags, with no tempo known, and at a house tempo, where its feel ties House's tempo and comes first in lens order", () => {
+    expect(measuredGroove(105, straightEighths)?.part).toBe("metal.groove");
+    expect(measuredGroove(72, straightEighths)?.part).toBe("metal.groove");
+    expect(measuredGroove(null, straightEighths)?.part).toBe("metal.groove");
     expect(measuredGroove(124, straightEighths)?.part).toBe("metal.groove");
+    expect(measuredGroove(137, straightEighths)?.part).toBe("metal.groove");
+    expect(measuredGroove(142, straightEighths)?.part).toBe("hip-hop.groove");
   });
 
   it("suggests Jazz's groove for swung 8ths at a tempo no groove names", () => {

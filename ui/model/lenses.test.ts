@@ -154,12 +154,21 @@ describe("lenses", () => {
 
     const grooveSources = (id: string): string | undefined => sourcesFile(id).split(/^### /m).find((section) => section.startsWith("Groove & drums\n"));
 
-    it.each(SOURCES_FILES)("%s's sources file says under Groove & drums which tempo its part is tagged with, or that it has none, or that the lens has no such part", (id) => {
-      const groove = lensOf(id)!.parts.find((part) => part.kind === "groove");
-      const tempo = groove?.beat.tempo;
-      if (groove === undefined) expect(sourcesFile(id)).toContain("No Groove & drums part");
-      else if (tempo === undefined) expect(grooveSources(id)).toMatch(/\bNo tempo tag\b/);
-      else for (const { low, high } of tempo) expect(grooveSources(id)).toMatch(new RegExp(`Tagged [^\\n]*${low}–${high} bpm`));
+    const grooveOf = (id: string) => lensOf(id)!.parts.find((part) => part.kind === "groove");
+    const withoutGroove = SOURCES_FILES.filter((id) => grooveOf(id) === undefined);
+    const untagged = SOURCES_FILES.filter((id) => grooveOf(id) !== undefined && grooveOf(id)!.beat.tempo === undefined);
+    const tagged = SOURCES_FILES.filter((id) => grooveOf(id)?.beat.tempo !== undefined);
+
+    it.each(withoutGroove)("%s's sources file says the lens has no Groove & drums part", (id) => {
+      expect(sourcesFile(id)).toContain("No Groove & drums part");
+    });
+
+    it.each(untagged)("%s's sources file says under Groove & drums that its part has no tempo tag", (id) => {
+      expect(grooveSources(id)).toMatch(/\bNo tempo tag\b/);
+    });
+
+    it.each(tagged)("%s's sources file says under Groove & drums which ranges its part is tagged with", (id) => {
+      for (const { low, high } of grooveOf(id)!.beat.tempo!) expect(grooveSources(id)).toMatch(new RegExp(`Tagged [^\\n]*${low}–${high} bpm`));
     });
   });
 

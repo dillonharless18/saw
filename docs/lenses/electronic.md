@@ -43,7 +43,7 @@ Each part's lines, in the order the card reads, with the sources behind each.
 
 ### Groove & drums
 
-No tempo tag: the lens is electronic music at large, and AB-tempo alone puts its styles from 60–90 bpm (dub) to 160–180 (drum and bass). The card names house and techno only as four-on-the-floor styles. House's 115–130 is tagged on its own lens. Techno's is recorded here, untagged: AB-tempo 120–140 (with trance), NI-techno 125–140, IZ-tempo 120–125. *Our call:* a tag of house's and techno's ranges would tell a song at any other electronic tempo that this groove doesn't fit.
+No tempo tag: the lens is electronic music at large, and AB-tempo alone puts its styles from 60–90 bpm (dub) to 160–180 (drum and bass). The card names house and techno only as four-on-the-floor styles. House's 115–130 is tagged on its own lens. Techno's is recorded here, untagged: AB-tempo 120–140 (with trance), NI-techno 125–140, IZ-tempo 120–125. *Our framing:* a tag of house's and techno's ranges would tell a song at any other electronic tempo that this groove doesn't fit.
 
 - **The kick sets the grid (four on the floor for house and techno), and the bass is placed around the kick so they don't sound together in the low end.** MR-house: a kick on every quarter note. MR-4floor: house and techno kick patterns. MR-techno: the repeated 4/4 kick is techno's backbone. AT-techhouse: a four-to-the-floor base. MR-kickbass: bass on the offbeats, or ducked by a sidechain under each kick, or filling the gaps between kicks. AT-basslines: offbeat bass so kick and bass don't clash, and sidechain ducking. **A qualifier:** MR-kickbass also shows styles that fuse kick and bass in one sound (trap).
 

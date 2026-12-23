@@ -719,10 +719,10 @@ impl BusFile {
             soloed: self.soloed,
             volume: strip_volume(&what, self.volume)?,
             pan: strip_pan(&what, self.pan)?,
-            effects: strip_effects(&what, &self.effects)?,
-            effects_on: self.effects.iter().map(|effect| effect.on).collect(),
             sends: strip_sends(&what, StripKey::Bus(BusId(self.id)), &self.sends, bus_ids)?,
-        };
+            ..Strip::AT_REST
+        }
+        .with_effects_read(&what, &self.effects)?;
         Ok(Bus { id: BusId(self.id), name: crate::track_name(self.name.trim()), strip })
     }
 }
@@ -756,11 +756,17 @@ fn strip_pan(what: &str, pan: i8) -> Result<Pan, StorageError> {
 }
 
 fn master_strip(effects: &[EffectFile]) -> Result<Strip, StorageError> {
-    Ok(Strip { effects: strip_effects(crate::strip::MASTER_WORDS, effects)?, effects_on: effects.iter().map(|effect| effect.on).collect(), ..Strip::AT_REST })
+    Strip::AT_REST.with_effects_read(crate::strip::MASTER_WORDS, effects)
 }
 
-fn strip_effects(what: &str, effects: &[EffectFile]) -> Result<Vec<PluginRef>, StorageError> {
-    (1..).zip(effects).map(|(n, effect)| effect.plugin.to_plugin(what, PluginPlace::Effect(n))).collect()
+impl Strip {
+    fn with_effects_read(self, what: &str, effects: &[EffectFile]) -> Result<Strip, StorageError> {
+        Ok(Strip {
+            effects: (1..).zip(effects).map(|(n, effect)| effect.plugin.to_plugin(what, PluginPlace::Effect(n))).collect::<Result<_, _>>()?,
+            effects_on: effects.iter().map(|effect| effect.on).collect(),
+            ..self
+        })
+    }
 }
 
 fn output_of(track: &TrackFile, buses: &[Bus]) -> Result<Output, StorageError> {
@@ -1474,16 +1480,15 @@ impl TrackFile {
         let kind = self.kind()?;
         self.check_kind_holds_its_clips(kind, &placed)?;
         let instrument = self.instrument(kind)?;
-        let effects = self.effects()?;
-        let effects_on = self.effects.iter().map(|effect| effect.on).collect();
         let sends = strip_sends(&self.what(), StripKey::Track(TrackId(self.id)), &self.sends, bus_ids)?;
+        let strip = Strip { muted: self.muted, soloed: self.soloed, volume: self.volume, pan, sends, ..Strip::AT_REST }.with_effects_read(&self.what(), &self.effects)?;
         let automation = self.automation()?;
         let settings_tweaked = self.settings_tweaked(kind)?;
         Ok(Track {
             id: TrackId(self.id),
             name: self.name,
             kind,
-            strip: Strip { muted: self.muted, soloed: self.soloed, volume: self.volume, pan, effects, effects_on, sends },
+            strip,
             output: Output::Master,
             shown_on_others: self.shown_on_others,
             shows_others: self.shows_others,
@@ -1524,10 +1529,6 @@ impl TrackFile {
             ))),
             (Some(plugin), TrackKind::Instrument(_)) => plugin.to_plugin(&self.what(), PluginPlace::Instrument).map(Some),
         }
-    }
-
-    fn effects(&self) -> Result<Vec<PluginRef>, StorageError> {
-        strip_effects(&self.what(), &self.effects)
     }
 
     fn is_unnamed(&self) -> bool {

@@ -371,7 +371,7 @@ mod tests {
     use saw_core::{AudioSource, Clip, Command, Fades, Hearing, Note, Session, Sound, TimeSignature, TrackId, TrackKind, TrackSetting, midi_file};
     use saw_engine::{AudioId, AudioPool, EDGE_FADE_SECONDS, Render, Stereo, audio_regions, render_stems, render_to_the_end, wav_file, wav_shape};
 
-    use crate::testing::{app_state_on_an_engine, demo_session, rewrite_bar_1, saws_filter, saws_reverb};
+    use crate::testing::{app_state_on_an_engine, demo_session, rewrite_bar_1, saws_filter_at, saws_reverb};
     use crate::where_saved::WhereSaved;
 
     const RATE: u32 = 44_100;
@@ -899,63 +899,37 @@ mod tests {
         [saw_core::StripKey::Track(project.tracks()[0].id), saw_core::StripKey::Bus(project.buses()[0].id), saw_core::StripKey::Master]
     }
 
-    fn with_saws_reverb_on_keys_the_drum_bus_and_the_master(session: Session) -> Session {
-        let mut session = with_an_effect_on_a_bus(session);
-        let bus = session.project().buses()[0].id;
-        session.edit(vec![Command::RemoveEffect { strip: saw_core::StripKey::Bus(bus), place: 0 }]).unwrap();
-        let reverbs = the_strips_a_built_in_goes_on(session.project()).map(|strip| Command::AddEffect { strip, effect: saws_reverb() });
-        session.edit(reverbs.to_vec()).unwrap();
-        session
-    }
-
-    #[test]
-    fn saws_reverb_on_a_track_a_bus_and_the_master_is_heard_in_the_export_with_no_plugin_helper_and_saved_and_reopened_renders_the_same() {
-        let session = with_saws_reverb_on_keys_the_drum_bus_and_the_master(keys_bass_and_kit());
-        let reopened = Project::from_file_text(&session.project().to_file_text()).unwrap();
-        for strip in the_strips_a_built_in_goes_on(&reopened) {
-            assert_eq!(reopened.strip(strip).unwrap().effects, vec![saws_reverb()], "{strip}");
-        }
-        let mut without = Session::new(session.project().clone());
-        without.edit(the_strips_a_built_in_goes_on(session.project()).map(|strip| Command::RemoveEffect { strip, place: 0 }).to_vec()).unwrap();
-        let (as_made, as_reopened, as_without) = (scratch("saws-reverb"), scratch("saws-reverb-reopened"), scratch("saws-reverb-without"));
-
-        export_with_no_plugin_helper(session, &as_made).unwrap();
-        export_with_no_plugin_helper(Session::new(reopened), &as_reopened).unwrap();
-        export_with_no_plugin_helper(without, &as_without).unwrap();
-
-        assert_eq!(mix_in(&as_reopened), mix_in(&as_made));
-        assert_ne!(mix_in(&as_without), mix_in(&as_made), "the reverb is heard in the mix");
-        let keys = |folder: &Path| std::fs::read(folder.join("01 Keys.wav")).unwrap();
-        assert_eq!(keys(&as_reopened), keys(&as_made));
-        assert_ne!(keys(&as_without), keys(&as_made), "the reverb on Keys is heard in its stem");
-    }
-
-    fn saws_filter_darkened() -> saw_core::PluginRef {
-        saw_core::PluginRef { state: [vec![0, 40], 400.0_f32.to_le_bytes().to_vec()].concat(), ..saws_filter() }
-    }
-
-    #[test]
-    fn saws_filter_on_a_track_a_bus_and_the_master_is_heard_in_the_export_with_no_plugin_helper_and_saved_and_reopened_renders_the_same() {
+    fn assert_heard_in_the_export_on_keys_the_drum_bus_and_the_master_and_rendered_the_same_reopened(effect: saw_core::PluginRef, named: &str) {
         let mut session = with_an_effect_on_a_bus(keys_bass_and_kit());
         let bus = session.project().buses()[0].id;
         session.edit(vec![Command::RemoveEffect { strip: saw_core::StripKey::Bus(bus), place: 0 }]).unwrap();
         let without = Session::new(session.project().clone());
-        session.edit(the_strips_a_built_in_goes_on(session.project()).map(|strip| Command::AddEffect { strip, effect: saws_filter_darkened() }).to_vec()).unwrap();
+        session.edit(the_strips_a_built_in_goes_on(session.project()).map(|strip| Command::AddEffect { strip, effect: effect.clone() }).to_vec()).unwrap();
         let reopened = Project::from_file_text(&session.project().to_file_text()).unwrap();
         for strip in the_strips_a_built_in_goes_on(&reopened) {
-            assert_eq!(reopened.strip(strip).unwrap().effects, vec![saws_filter_darkened()], "{strip}");
+            assert_eq!(reopened.strip(strip).unwrap().effects, vec![effect.clone()], "{strip}");
         }
-        let (as_made, as_reopened, as_without) = (scratch("saws-filter"), scratch("saws-filter-reopened"), scratch("saws-filter-without"));
+        let (as_made, as_reopened, as_without) = (scratch(named), scratch(&format!("{named}-reopened")), scratch(&format!("{named}-without")));
 
         export_with_no_plugin_helper(session, &as_made).unwrap();
         export_with_no_plugin_helper(Session::new(reopened), &as_reopened).unwrap();
         export_with_no_plugin_helper(without, &as_without).unwrap();
 
         assert_eq!(mix_in(&as_reopened), mix_in(&as_made));
-        assert_ne!(mix_in(&as_without), mix_in(&as_made), "the filter is heard in the mix");
+        assert_ne!(mix_in(&as_without), mix_in(&as_made), "{named} is heard in the mix");
         let keys = |folder: &Path| std::fs::read(folder.join("01 Keys.wav")).unwrap();
         assert_eq!(keys(&as_reopened), keys(&as_made));
-        assert_ne!(keys(&as_without), keys(&as_made), "the filter on Keys is heard in its stem");
+        assert_ne!(keys(&as_without), keys(&as_made), "{named} on Keys is heard in its stem");
+    }
+
+    #[test]
+    fn saws_reverb_on_a_track_a_bus_and_the_master_is_heard_in_the_export_with_no_plugin_helper_and_saved_and_reopened_renders_the_same() {
+        assert_heard_in_the_export_on_keys_the_drum_bus_and_the_master_and_rendered_the_same_reopened(saws_reverb(), "saws-reverb");
+    }
+
+    #[test]
+    fn saws_filter_on_a_track_a_bus_and_the_master_is_heard_in_the_export_with_no_plugin_helper_and_saved_and_reopened_renders_the_same() {
+        assert_heard_in_the_export_on_keys_the_drum_bus_and_the_master_and_rendered_the_same_reopened(saws_filter_at(0, 40, 400.0), "saws-filter");
     }
 
     fn scratch(test: &str) -> PathBuf {

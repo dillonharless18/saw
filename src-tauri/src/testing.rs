@@ -120,6 +120,10 @@ pub(crate) fn saws_filter() -> saw_core::PluginRef {
     saw_core::PluginRef { id: crate::built_in_effects::SAWS_FILTER.to_string(), state: Vec::new() }
 }
 
+pub(crate) fn saws_filter_at(mode: u8, resonance: u8, cutoff_hz: f32) -> saw_core::PluginRef {
+    saw_core::PluginRef { state: [vec![mode, resonance], cutoff_hz.to_le_bytes().to_vec()].concat(), ..saws_filter() }
+}
+
 pub(crate) fn dls_found() -> saw_plugin_host::Found {
     saw_plugin_host::Found { id: "au:aumu:dls :appl".to_string(), name: "DLSMusicDevice".to_string(), maker: "Apple".to_string(), kind: saw_plugin_host::PluginKind::Instrument, declared: vec![] }
 }
@@ -142,3 +146,51 @@ pub(crate) fn scan_that_found(found: Vec<saw_plugin_host::Found>) -> crate::plug
     scan.ended(found);
     scan
 }
+
+pub(crate) const PLAYED_AT: u32 = 48_000;
+const STEREO: usize = 2;
+const A_SECOND: usize = PLAYED_AT as usize;
+
+pub(crate) struct Playing {
+    pub state: AppState,
+    pub processor: AudioProcessor,
+}
+
+impl Playing {
+    pub fn opened_with_nothing_scanned_and_no_plugin_helper(project: Project) -> Playing {
+        let (state, processor) = app_state_on_an_engine(Session::new(Project::new(120.0, saw_core::TimeSignature::new(4, 4))), PLAYED_AT);
+        *state.plugins.lock().unwrap() = crate::plugin_helpers::PluginHelpers::new(with_no_plugin_helper(PLAYED_AT));
+        crate::replace_session(&state, Session::new(project), None, AudioPool::new(PLAYED_AT)).expect("the project opens");
+        Playing { state, processor }
+    }
+
+    pub fn heard_for_a_second(&mut self) -> Vec<f32> {
+        {
+            let mut engine = self.state.engine.lock().unwrap();
+            engine.seek(0);
+            engine.play();
+        }
+        let heard = self.heard_next(A_SECOND);
+        self.state.engine.lock().unwrap().stop();
+        heard
+    }
+
+    pub fn heard_for_a_second_and_a_second_after_stop(&mut self) -> Vec<f32> {
+        let mut heard = self.heard_for_a_second();
+        heard.extend(self.heard_next(A_SECOND));
+        heard
+    }
+
+    pub fn heard_next(&mut self, frames: usize) -> Vec<f32> {
+        let mut heard = vec![0.0; frames * STEREO];
+        self.processor.process(&mut heard, STEREO);
+        heard
+    }
+
+    pub fn what_the_page_is_told(&self) -> serde_json::Value {
+        let scan = self.state.scan.lock().unwrap();
+        let mut plugins = self.state.plugins.lock().unwrap();
+        page_json(crate::plugin_scan::PluginsView::of(&scan, &plugins.not_running()))
+    }
+}
+

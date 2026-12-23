@@ -12,10 +12,10 @@ pub const SAWS_FILTER: &str = "saw:filter";
 const SAW: &str = "SAW";
 pub const SIZE: u32 = 0;
 pub const MIX: u32 = 1;
-pub const MODE: u32 = 0;
-pub const CUTOFF: u32 = 1;
-pub const RESONANCE: u32 = 2;
-const MODE_NAMES: [&str; 3] = ["Low-pass", "Band-pass", "High-pass"];
+const MODE: u32 = 0;
+const CUTOFF: u32 = 1;
+const RESONANCE: u32 = 2;
+const LAST_MODE: usize = FilterMode::ALL.len() - 1;
 const HUNDREDTHS: f32 = 100.0;
 
 type Started = (Box<dyn Effect>, BuiltInDial);
@@ -24,6 +24,7 @@ struct BuiltIn {
     id: &'static str,
     name: &'static str,
     kind: &'static str,
+    has_a_window: bool,
     as_added: fn() -> Vec<u8>,
     controls: fn(&[u8]) -> Vec<Parameter>,
     with: fn(&[u8], &[Setting]) -> io::Result<Vec<u8>>,
@@ -31,8 +32,8 @@ struct BuiltIn {
 }
 
 const BUILT_INS: [BuiltIn; 2] = [
-    BuiltIn { id: SAWS_REVERB, name: "Reverb", kind: "Reverb", as_added: reverb_as_added, controls: reverb_controls, with: reverb_with, started: reverb_started },
-    BuiltIn { id: SAWS_FILTER, name: "Filter", kind: "Filter", as_added: filter_as_added, controls: filter_controls, with: filter_with, started: filter_started },
+    BuiltIn { id: SAWS_REVERB, name: "Reverb", kind: "Reverb", has_a_window: true, as_added: reverb_as_added, controls: reverb_controls, with: reverb_with, started: reverb_started },
+    BuiltIn { id: SAWS_FILTER, name: "Filter", kind: "Filter", has_a_window: false, as_added: filter_as_added, controls: filter_controls, with: filter_with, started: filter_started },
 ];
 
 fn built_in(id: &str) -> Option<&'static BuiltIn> {
@@ -45,6 +46,10 @@ fn found(built_in: &BuiltIn) -> Found {
 
 pub fn built_in_effects() -> Vec<Found> {
     BUILT_INS.iter().map(found).collect()
+}
+
+pub fn without_a_window_yet(plugin: &PluginRef) -> Option<&'static str> {
+    built_in(&plugin.id).filter(|built_in| !built_in.has_a_window).map(|built_in| built_in.name)
 }
 
 pub fn with_the_built_ins(found: Vec<Found>) -> Vec<Found> {
@@ -133,22 +138,22 @@ fn filter_controls(state: &[u8]) -> Vec<Parameter> {
         name: "Mode".to_string(),
         value: setting.mode.index() as f32,
         least: 0.0,
-        most: (MODE_NAMES.len() - 1) as f32,
+        most: LAST_MODE as f32,
         unit: String::new(),
         writable: true,
-        value_names: MODE_NAMES.map(String::from).to_vec(),
+        value_names: FilterMode::ALL.map(|mode| mode.name().to_string()).to_vec(),
     };
     let cutoff = Parameter { id: CUTOFF, name: "Cutoff".to_string(), value: setting.cutoff_hz.round(), least: LEAST_CUTOFF_HZ, most: MOST_CUTOFF_HZ, unit: "Hz".to_string(), writable: true, value_names: Vec::new() };
     vec![mode, cutoff, hundredths_control(RESONANCE, "Resonance", "", setting.resonance)]
 }
 
 fn mode_at(value: f32) -> FilterMode {
-    FilterMode::at(value.round().clamp(0.0, (MODE_NAMES.len() - 1) as f32) as usize).unwrap_or(FilterMode::LowPass)
+    FilterMode::ALL[value.round().clamp(0.0, LAST_MODE as f32) as usize]
 }
 
 fn filter_set(setting: FilterSetting, &(id, value): &Setting) -> io::Result<FilterSetting> {
     match id {
-        MODE => Ok(FilterSetting { mode: mode_at(value), ..setting }),
+        MODE => Ok(setting.switched_to(mode_at(value))),
         CUTOFF => Ok(FilterSetting { cutoff_hz: value, ..setting }),
         RESONANCE => Ok(FilterSetting { resonance: fraction_of(value), ..setting }),
         _ => Err(no_such_control("Filter", id)),
@@ -187,7 +192,7 @@ mod tests {
 
     use super::{BuiltInsFirst, CUTOFF, MIX, MODE, RESONANCE, SAWS_FILTER, SAWS_REVERB, SIZE, as_added, built_in_controls, built_in_effects, built_in_with};
     use crate::effect_start::{HeldBy, StartsEffects};
-    use crate::testing::{saws_filter, saws_reverb, with_no_plugin_helper};
+    use crate::testing::{saws_filter, saws_filter_at, saws_reverb, with_no_plugin_helper};
 
     const RATE: u32 = 48_000;
 
@@ -256,10 +261,6 @@ mod tests {
         assert!(built_in_with(&PluginRef { id: "fake:quieter".to_string(), state: Vec::new() }, &[(SIZE, 1.0)]).is_err());
     }
 
-    fn filter_at(mode: u8, resonance: u8, cutoff_hz: f32) -> PluginRef {
-        PluginRef { state: [vec![mode, resonance], cutoff_hz.to_le_bytes().to_vec()].concat(), ..saws_filter() }
-    }
-
     #[test]
     fn saws_filter_is_listed_as_a_filter_by_saw_beside_its_reverb() {
         let listed: Vec<(String, String, String, Vec<String>)> = built_in_effects().into_iter().map(|found| (found.id, found.name, found.maker, found.declared)).collect();
@@ -271,7 +272,7 @@ mod tests {
         let helpers = with_no_plugin_helper(RATE);
         let start = BuiltInsFirst { sample_rate: RATE, otherwise: &helpers };
 
-        let started = start.effect_started(&filter_at(1, 50, 400.0), helpers.starting()).expect("SAW's Filter needs no helper");
+        let started = start.effect_started(&saws_filter_at(1, 50, 400.0), helpers.starting()).expect("SAW's Filter needs no helper");
 
         assert!(matches!(started.held_by, HeldBy::InProcess(_)));
         assert_eq!(started.effect.latency_frames(), 0);
@@ -279,7 +280,7 @@ mod tests {
 
     #[test]
     fn saws_filters_controls_are_mode_by_name_cutoff_in_hz_and_resonance_read_from_its_state() {
-        let controls = built_in_controls(&filter_at(2, 35, 432.4)).expect("SAW's Filter has controls");
+        let controls = built_in_controls(&saws_filter_at(2, 35, 432.4)).expect("SAW's Filter has controls");
         let read: Vec<(u32, &str, f32, f32, f32, &str)> = controls.iter().map(|control| (control.id, control.name.as_str(), control.value, control.least, control.most, control.unit.as_str())).collect();
         assert_eq!(read, vec![(MODE, "Mode", 2.0, 0.0, 2.0, ""), (CUTOFF, "Cutoff", 432.0, 20.0, 20_000.0, "Hz"), (RESONANCE, "Resonance", 35.0, 0.0, 100.0, "")]);
         assert_eq!(controls[0].value_names, vec!["Low-pass", "Band-pass", "High-pass"]);
@@ -295,10 +296,11 @@ mod tests {
 
     #[test]
     fn controls_set_on_saws_filter_give_its_new_state_kept_within_range() {
-        assert_eq!(built_in_with(&saws_filter(), &[(CUTOFF, 400.0), (RESONANCE, 30.0)]).expect("set"), filter_at(0, 30, 400.0));
-        assert_eq!(built_in_with(&filter_at(1, 10, 900.0), &[(MODE, 2.0)]).expect("set"), filter_at(2, 10, 900.0), "the cutoff stays where it was");
-        assert_eq!(built_in_with(&saws_filter(), &[(MODE, 7.0), (CUTOFF, 1.0e6), (RESONANCE, 140.0)]).expect("set"), filter_at(2, 100, 20_000.0));
-        assert_eq!(built_in_with(&saws_filter(), &[(CUTOFF, 3.0)]).expect("set"), filter_at(0, 0, 20.0));
+        assert_eq!(built_in_with(&saws_filter(), &[(CUTOFF, 400.0), (RESONANCE, 30.0)]).expect("set"), saws_filter_at(0, 30, 400.0));
+        assert_eq!(built_in_with(&saws_filter_at(1, 10, 900.0), &[(MODE, 2.0)]).expect("set"), saws_filter_at(2, 10, 900.0), "the cutoff stays where it was");
+        assert_eq!(built_in_with(&saws_filter(), &[(MODE, 7.0), (CUTOFF, 1.0e6), (RESONANCE, 140.0)]).expect("set"), saws_filter_at(2, 100, 20_000.0));
+        assert_eq!(built_in_with(&saws_filter(), &[(MODE, 2.0)]).expect("set"), saws_filter_at(2, 0, 20.0), "a cutoff left fully open stays fully open for the new mode");
+        assert_eq!(built_in_with(&saws_filter(), &[(CUTOFF, 3.0)]).expect("set"), saws_filter_at(0, 0, 20.0));
     }
 
     #[test]

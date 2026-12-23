@@ -2,8 +2,8 @@ use std::f32::consts::{PI, SQRT_2};
 
 use crate::dial::Dial;
 use crate::effect::Effect;
-use crate::gains::{glided, level_glide};
-use crate::reverb::flushed;
+use crate::gains::{flushed, glided, level_glide};
+use crate::hundredths::{hundredths_at, in_hundredths};
 use crate::stereo::Stereo;
 
 pub const LEAST_CUTOFF_HZ: f32 = 20.0;
@@ -11,7 +11,6 @@ pub const MOST_CUTOFF_HZ: f32 = 20_000.0;
 const HIGHEST_SHARE_OF_THE_RATE: f32 = 0.45;
 const FLAT_DAMPING: f32 = SQRT_2;
 const SHARPEST_DAMPING: f32 = 0.125;
-const MOST_RESONANCE: u8 = 100;
 const MODE_AT: usize = 0;
 const RESONANCE_AT: usize = 1;
 const CUTOFF_AT: usize = 2;
@@ -19,9 +18,9 @@ const STATE_BYTES: usize = 6;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FilterMode {
-    LowPass,
-    BandPass,
-    HighPass,
+    LowPass = 0,
+    BandPass = 1,
+    HighPass = 2,
 }
 
 impl FilterMode {
@@ -32,7 +31,15 @@ impl FilterMode {
     }
 
     pub fn index(self) -> usize {
-        FilterMode::ALL.iter().position(|&mode| mode == self).unwrap_or(0)
+        self as usize
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            FilterMode::LowPass => "Low-pass",
+            FilterMode::BandPass => "Band-pass",
+            FilterMode::HighPass => "High-pass",
+        }
     }
 
     pub fn fully_open_hz(self) -> f32 {
@@ -64,14 +71,19 @@ impl FilterSetting {
 
     pub fn from_state(state: &[u8]) -> FilterSetting {
         let mode = state.get(MODE_AT).and_then(|&byte| FilterMode::at(usize::from(byte))).unwrap_or(FilterSetting::AS_ADDED.mode);
-        let resonance = state.get(RESONANCE_AT).copied().filter(|&byte| byte <= MOST_RESONANCE).map_or(FilterSetting::AS_ADDED.resonance, |byte| f32::from(byte) / f32::from(MOST_RESONANCE));
+        let resonance = hundredths_at(state, RESONANCE_AT).unwrap_or(FilterSetting::AS_ADDED.resonance);
         let cutoff_hz = cutoff_in(state).unwrap_or_else(|| mode.fully_open_hz());
         FilterSetting { mode, cutoff_hz, resonance }
     }
 
     pub fn state(self) -> [u8; STATE_BYTES] {
         let [a, b, c, d] = cutoff_kept_within_range(self.cutoff_hz).to_le_bytes();
-        [self.mode.index() as u8, (self.resonance.clamp(0.0, 1.0) * f32::from(MOST_RESONANCE)).round() as u8, a, b, c, d]
+        [self.mode.index() as u8, in_hundredths(self.resonance), a, b, c, d]
+    }
+
+    pub fn switched_to(self, mode: FilterMode) -> FilterSetting {
+        let cutoff_hz = if self.cutoff_hz == self.mode.fully_open_hz() { mode.fully_open_hz() } else { self.cutoff_hz };
+        FilterSetting { mode, cutoff_hz, ..self }
     }
 
     fn shape(self) -> Shape {
@@ -83,7 +95,7 @@ impl FilterSetting {
     }
 
     fn off_the_dial([mode, cutoff_hz, resonance]: [f32; 3]) -> FilterSetting {
-        FilterSetting { mode: FilterMode::at(mode as usize).unwrap_or(FilterMode::LowPass), cutoff_hz, resonance }
+        FilterSetting { mode: FilterMode::at(mode as usize).unwrap_or(FilterSetting::AS_ADDED.mode), cutoff_hz, resonance }
     }
 }
 
@@ -296,6 +308,20 @@ mod tests {
     fn a_setting_out_of_range_is_kept_within_it_when_written() {
         let wild = FilterSetting { mode: FilterMode::LowPass, cutoff_hz: 90_000.0, resonance: 3.0 };
         assert_eq!(FilterSetting::from_state(&wild.state()), FilterSetting { mode: FilterMode::LowPass, cutoff_hz: 20_000.0, resonance: 1.0 });
+    }
+
+    #[test]
+    fn switching_mode_keeps_a_cutoff_that_was_turned_and_moves_one_left_fully_open_to_the_new_modes_open_end() {
+        let open = FilterSetting::AS_ADDED;
+        assert_eq!(open.switched_to(FilterMode::HighPass), FilterSetting { mode: FilterMode::HighPass, cutoff_hz: 20.0, resonance: 0.0 });
+        let turned = FilterSetting { mode: FilterMode::LowPass, cutoff_hz: 400.0, resonance: 0.3 };
+        assert_eq!(turned.switched_to(FilterMode::BandPass), FilterSetting { mode: FilterMode::BandPass, ..turned });
+    }
+
+    #[test]
+    fn each_mode_has_a_name_and_its_place_among_all_of_them() {
+        assert_eq!(FilterMode::ALL.map(FilterMode::name), ["Low-pass", "Band-pass", "High-pass"]);
+        assert_eq!(FilterMode::ALL.map(FilterMode::index), [0, 1, 2]);
     }
 
     #[test]

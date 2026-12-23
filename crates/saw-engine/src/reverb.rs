@@ -1,6 +1,7 @@
 use crate::dial::Dial;
 use crate::effect::Effect;
-use crate::gains::{glided, level_glide};
+use crate::gains::{flushed, glided, level_glide};
+use crate::hundredths::{hundredths_at, in_hundredths};
 use crate::stereo::Stereo;
 
 const TUNED_AT_SAMPLE_RATE: f32 = 44_100.0;
@@ -14,8 +15,6 @@ const ALLPASS_FEEDBACK: f32 = 0.5;
 const FEEDBACK_AT_THE_SMALLEST_SIZE: f32 = 0.7;
 const FEEDBACK_GAINED_ACROSS_THE_SIZES: f32 = 0.28;
 const WET_AT_FULL_MIX: f32 = 2.0;
-const FLUSHED_BELOW: f32 = 1e-20;
-const MOST: u8 = 100;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ReverbSetting {
@@ -28,12 +27,11 @@ impl ReverbSetting {
     pub const AS_ADDED: ReverbSetting = ReverbSetting { size: 0.5, mix: 0.4 };
 
     pub fn from_state(state: &[u8]) -> ReverbSetting {
-        let fraction = |at: usize, without_state: f32| state.get(at).copied().filter(|&value| value <= MOST).map_or(without_state, |value| f32::from(value) / f32::from(MOST));
-        ReverbSetting { size: fraction(0, ReverbSetting::WITHOUT_STATE.size), mix: fraction(1, ReverbSetting::WITHOUT_STATE.mix) }
+        ReverbSetting { size: hundredths_at(state, 0).unwrap_or(ReverbSetting::WITHOUT_STATE.size), mix: hundredths_at(state, 1).unwrap_or(ReverbSetting::WITHOUT_STATE.mix) }
     }
 
     pub fn state(self) -> [u8; 2] {
-        [self.size, self.mix].map(in_state)
+        [self.size, self.mix].map(in_hundredths)
     }
 
     fn glided_to(self, aim: ReverbSetting, glide: f32) -> ReverbSetting {
@@ -51,10 +49,6 @@ impl ReverbSetting {
     fn dry_gain(self) -> f32 {
         1.0 - self.mix
     }
-}
-
-fn in_state(fraction: f32) -> u8 {
-    (fraction.clamp(0.0, 1.0) * f32::from(MOST)).round() as u8
 }
 
 #[derive(Debug, Clone)]
@@ -153,10 +147,6 @@ fn heard_in(dry: Stereo) -> f32 {
 fn frames_at(as_tuned: usize, sample_rate: u32) -> usize {
     let scaled = (as_tuned as f32 * sample_rate as f32 / TUNED_AT_SAMPLE_RATE).round() as usize;
     scaled.max(SHORTEST_LINE)
-}
-
-pub(crate) fn flushed(value: f32) -> f32 {
-    if value.abs() < FLUSHED_BELOW { 0.0 } else { value }
 }
 
 struct Comb {

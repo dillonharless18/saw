@@ -140,6 +140,30 @@ fn swept_across_its_whole_range_every_run_at_full_resonance_it_stays_finite_with
     }
 }
 
+fn largest_step_held_at(setting: FilterSetting) -> f32 {
+    largest_step(&through(&mut Filter::at(RATE, setting), a_low_tone_and_a_high_one(A_SECOND / 4)))
+}
+
+#[test]
+fn switched_from_one_mode_to_another_inside_a_run_at_full_resonance_it_makes_no_click() {
+    for (from, to) in [(FilterMode::LowPass, FilterMode::HighPass), (FilterMode::HighPass, FilterMode::BandPass), (FilterMode::BandPass, FilterMode::LowPass)] {
+        let at = |mode| FilterSetting { mode, cutoff_hz: A_THOUSAND_HZ, resonance: 1.0 };
+        let mut filter = Filter::at(RATE, at(from));
+        let mut audio = a_low_tone_and_a_high_one(A_SECOND / 4);
+        let (before, after) = audio.split_at_mut(A_SECOND / 8 + MOST_FRAMES_A_BLOCK / 2);
+        for run in before.chunks_mut(MOST_FRAMES_A_BLOCK) {
+            filter.process(run);
+        }
+        filter.dial().turn_to(at(to));
+        for run in after.chunks_mut(MOST_FRAMES_A_BLOCK) {
+            filter.process(run);
+        }
+
+        let held = largest_step_held_at(at(from)).max(largest_step_held_at(at(to)));
+        assert!(largest_step(&audio) <= held, "{from:?} to {to:?}: a step of {} where either mode held still steps {held} at most", largest_step(&audio));
+    }
+}
+
 fn a_bass_note() -> (Project, TrackId) {
     let mut project = Project::new(120.0, TimeSignature::new(4, 4));
     let clip = project.add_clip(Clip::midi(A_BAR, vec![Note::new(A2, 0, A_BAR, SOFT)]));

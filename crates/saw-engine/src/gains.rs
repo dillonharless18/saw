@@ -4,6 +4,7 @@ use crate::stereo::Stereo;
 
 const ARRIVED: f32 = 1e-5;
 const LEVEL_GLIDE_SECONDS: f32 = 0.01;
+const FLUSHED_BELOW: f32 = 1e-20;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Gains {
@@ -63,6 +64,10 @@ fn stalled(gain: f32, next: f32) -> bool {
 
 fn a_share_of_the_way(gain: f32, target: f32, glide: f32) -> f32 {
     gain + (target - gain) * glide
+}
+
+pub(crate) fn flushed(value: f32) -> f32 {
+    if value.abs() < FLUSHED_BELOW { 0.0 } else { value }
 }
 
 pub(crate) fn arrived(gain: f32, target: f32) -> bool {

@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 #[derive(Debug, Clone)]
-pub struct Dial<const N: usize>(Arc<[AtomicU32; N]>);
+pub(crate) struct Dial<const N: usize>(Arc<[AtomicU32; N]>);
 
 impl<const N: usize> Dial<N> {
     pub(crate) fn at(values: [f32; N]) -> Dial<N> {

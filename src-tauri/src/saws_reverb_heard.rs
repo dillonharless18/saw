@@ -1,12 +1,8 @@
 use saw_core::tool_input::{PluginControlsAsked, TrackChangeAsked};
 use saw_core::{Clip, Command, Note, Output, PPQ, PluginRef, Project, SendAmount, Session, Sound, StripKey, StripRunning, TimeSignature, TrackChange};
-use saw_engine::{AudioPool, AudioProcessor};
 
-use crate::AppState;
 use crate::built_in_effects::SAWS_REVERB;
-use crate::plugin_helpers::PluginHelpers;
-use crate::plugin_scan::PluginsView;
-use crate::testing::{app_state_on_an_engine, page_json, saws_reverb, with_no_plugin_helper};
+use crate::testing::{Playing, saws_reverb};
 
 const RATE: u32 = 48_000;
 const STEREO: usize = 2;
@@ -57,41 +53,6 @@ fn without_saws_reverb() -> Project {
 
 fn saved_and_opened_again(project: &Project) -> Project {
     Project::from_file_text(&project.to_file_text()).expect("a saved project opens")
-}
-
-struct Playing {
-    state: AppState,
-    processor: AudioProcessor,
-}
-
-impl Playing {
-    fn opened_with_nothing_scanned_and_no_plugin_helper(project: Project) -> Playing {
-        let (state, processor) = app_state_on_an_engine(Session::new(Project::new(120.0, TimeSignature::new(4, 4))), RATE);
-        *state.plugins.lock().unwrap() = PluginHelpers::new(with_no_plugin_helper(RATE));
-        crate::replace_session(&state, Session::new(project), None, AudioPool::new(RATE)).expect("the project opens");
-        Playing { state, processor }
-    }
-
-    fn heard_for_a_second_and_a_second_after_stop(&mut self) -> Vec<f32> {
-        {
-            let mut engine = self.state.engine.lock().unwrap();
-            engine.seek(0);
-            engine.play();
-        }
-        let mut heard = vec![0.0; A_SECOND * STEREO];
-        self.processor.process(&mut heard, STEREO);
-        self.state.engine.lock().unwrap().stop();
-        let mut after = vec![0.0; A_SECOND * STEREO];
-        self.processor.process(&mut after, STEREO);
-        heard.extend(after);
-        heard
-    }
-
-    fn what_the_page_is_told(&self) -> serde_json::Value {
-        let scan = self.state.scan.lock().unwrap();
-        let mut plugins = self.state.plugins.lock().unwrap();
-        page_json(PluginsView::of(&scan, &plugins.not_running()))
-    }
 }
 
 fn claude_asks(playing: &Playing, change: serde_json::Value) {
@@ -150,9 +111,7 @@ fn saws_reverb_given_new_settings_is_heard_with_them() {
 }
 
 fn a_tenth_of_a_second_after(playing: &mut Playing) -> Vec<f32> {
-    let mut heard = vec![0.0; A_SECOND / 10 * STEREO];
-    playing.processor.process(&mut heard, STEREO);
-    heard
+    playing.heard_next(A_SECOND / 10)
 }
 
 fn a_kick_through(master_effects: Vec<PluginRef>) -> Project {

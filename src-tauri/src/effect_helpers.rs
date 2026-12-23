@@ -5,6 +5,7 @@ use saw_engine::Effect;
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Found, Parameter, Pressed, Reply, Request, Setting};
 
+use crate::built_in_effects::without_a_window_yet;
 use crate::effect_start::{RunningEffect, StartsEffects};
 use crate::for_the_engine::PlaysPlugins;
 use crate::helper_starts::Wanted;
@@ -174,8 +175,11 @@ fn no_effect_window(strip: StripKey, place: usize) -> io::Error {
     io::Error::new(io::ErrorKind::NotFound, format!("{strip} has no running effect in place {} to show", place + 1))
 }
 
-fn drawn_by_saw() -> io::Error {
-    io::Error::new(io::ErrorKind::Unsupported, "SAW draws its window itself")
+fn drawn_by_saw(plugin: &PluginRef) -> io::Error {
+    match without_a_window_yet(plugin) {
+        Some(name) => io::Error::new(io::ErrorKind::Unsupported, format!("SAW's {name} has no window of its own yet")),
+        None => io::Error::new(io::ErrorKind::Unsupported, "SAW draws its window itself"),
+    }
 }
 
 fn no_effect_in(strip: StripKey, place: usize) -> io::Error {
@@ -252,8 +256,8 @@ impl EffectHelpers {
     }
 
     pub fn open_window(&mut self, strip: StripKey, place: usize, title: &str) -> io::Result<()> {
-        if self.kept_effect(strip, place).is_some_and(|kept| kept.is_drawn_by_saw()) {
-            return Err(drawn_by_saw());
+        if let Some(kept) = self.kept_effect(strip, place).filter(|kept| kept.is_drawn_by_saw()) {
+            return Err(drawn_by_saw(kept.plugin()));
         }
         let Some(helper) = self.kept_effect(strip, place).and_then(KeptEffect::running) else { return Err(no_effect_window(strip, place)) };
         let opening = Request::OpenWindow { title: title.to_string() };

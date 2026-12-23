@@ -168,12 +168,17 @@ describe("reading the formatting in Claude's replies", () => {
     ]);
   });
 
-  it.each(["5 | 6", "C | F | G | C", "Am | F | C | G\nthen the chorus", "C | F | G | C\nG | Am | F | C", "5 | 6\n---", "a | b | c\n---|---", "a \\| b\n---|---"])(
+  it.each(["5 | 6", "C | F | G | C", "Am | F | C | G\nthen the chorus", "C | F | G | C\nG | Am | F | C", "5 | 6\n---"])(
     "reads bars of chords %j with no divider row of their own as text",
     (text) => {
-      expect(formatted(text)).toEqual([{ paragraph: words(text.replace("\\|", "|")) }]);
+      expect(formatted(text)).toEqual([{ paragraph: words(text) }]);
     },
   );
+
+  it("reads a divider row that does not match its header's cells as text", () => {
+    expect(formatted("a | b | c\n---|---")).toEqual([{ paragraph: words("a | b | c\n---|---") }]);
+    expect(formatted("a \\| b\n---|---")).toEqual([{ paragraph: words("a | b\n---|---") }]);
+  });
 
   it("never shows a table's pipes as raw text, with outer pipes or without", () => {
     expect(plainText(formatted("a | b\n---|---\n1 | 2"))).not.toContain("|");
@@ -272,6 +277,13 @@ describe("reading a reply while it arrives", () => {
     expect(formatted("a | b\n---|---\n1 | 2", true)).toEqual([{ table }]);
     expect(formatted("a | b\n---|---\n1 | 2\nThat", true)).toEqual([{ table }]);
     expect(formatted("a | b\n---|---\n1 | 2\nThat\n", true)).toEqual([{ table }, { paragraph: words("That") }]);
+  });
+
+  it("shows a line after a table with outer pipes as it is written, as before", () => {
+    expect(formatted("| a | b |\n|---|---|\n| 1 | 2 |\nThen a", true)).toEqual([
+      { table: { header: [words("a"), words("b")], rows: [[words("1"), words("2")]] } },
+      { paragraph: words("Then a") },
+    ]);
   });
 
   it("shows bars of chords as they are written, without waiting for the next line", () => {

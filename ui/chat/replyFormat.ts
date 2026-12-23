@@ -37,12 +37,18 @@ function codeSpanEnd(text: string, at: number): number {
   return close >= 0 && runAt(text, close) === size ? close + size : -1;
 }
 
-const ADDRESS = /https?:\/\/[^\s<]*[^\s<?!.,:;*_~'"]/y;
+const ADDRESS_STARTS = ["https://", "http://"];
+const ADDRESS_TRAILERS = new Set(["?", "!", ".", ",", ":", ";", "*", "_", "~", "'", '"']);
+const endsAnAddress = (character: string) => isSpace(character) || character === "<";
 
 function addressEnd(text: string, at: number): number {
   if (text[at] !== "h" || isWordCharacter(text[at - 1])) return -1;
-  ADDRESS.lastIndex = at;
-  return ADDRESS.test(text) ? ADDRESS.lastIndex : -1;
+  const start = ADDRESS_STARTS.find((written) => text.startsWith(written, at));
+  if (start === undefined) return -1;
+  let end = at + start.length;
+  while (end < text.length && !endsAnAddress(text[end]!)) end += 1;
+  while (end > at + start.length && ADDRESS_TRAILERS.has(text[end - 1]!)) end -= 1;
+  return end > at + start.length ? end : -1;
 }
 
 const isEscapeAt = (text: string, at: number) => text[at] === "\\" && ESCAPABLE.has(text[at + 1] ?? "");
@@ -321,17 +327,19 @@ function rowOf(line: string, columns: number, arriving: boolean): Inline[][] {
 
 const startsAnotherBlock = (line: string) => FENCE.test(line) || headingWords(line) !== null || itemLine(line) !== null;
 
-const isRow = (line: string) => hasPipe(line) && !startsAnotherBlock(line);
+const isUnpipedRow = (line: string) => hasPipe(line) && !startsAnotherBlock(line);
 
-const mightBecomeRow = (lines: Lines, at: number) => endsArriving(lines, at + 1) && !BLANK.test(lines.all[at]!) && !startsAnotherBlock(lines.all[at]!);
+const mightBecomeUnpipedRow = (lines: Lines, at: number) =>
+  at < lines.all.length && endsArriving(lines, at + 1) && !BLANK.test(lines.all[at]!) && !startsAnotherBlock(lines.all[at]!);
 
 function tableAt(lines: Lines, at: number): BlockFound {
+  const piped = isPipeLine(lines.all[at]!);
   const columns = cellsOf(lines.all[at]!).length;
   const header = rowOf(lines.all[at]!, columns, false);
   const firstRow = at + 2;
-  const end = linesWhile(lines, firstRow, isRow);
+  const end = linesWhile(lines, firstRow, piped ? isPipeLine : isUnpipedRow);
   const rows = lines.all.slice(firstRow, end).map((line, row) => rowOf(line, columns, endsArriving(lines, firstRow + row + 1)));
-  const next = end < lines.all.length && mightBecomeRow(lines, end) ? end + 1 : end;
+  const next = !piped && mightBecomeUnpipedRow(lines, end) ? end + 1 : end;
   return { block: columns <= WIDEST_TABLE ? { table: { header, rows } } : { wideTable: { header, rows } }, next };
 }
 
@@ -463,7 +471,7 @@ function withoutUnfinishedFenceLine(blocks: Block[], arriving: boolean, text: st
 
 function withoutUndecidedDivider(all: string[]): string[] {
   const [above, last] = [all.at(-2), all.at(-1)!];
-  const undecided = above !== undefined && hasPipe(above) && mightBecomeSeparator(last) && !isSeparator(last, cellsOf(above).length);
+  const undecided = above !== undefined && hasPipe(above) && !BLANK.test(last) && mightBecomeSeparator(last) && !isSeparator(last, cellsOf(above).length);
   return undecided ? all.slice(0, -1) : all;
 }
 

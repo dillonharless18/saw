@@ -189,6 +189,8 @@ pub enum Pad {
     Splash,
 }
 
+pub const PADS_BEFORE_THE_RIM_AND_CYMBALS: [Pad; 8] = [Pad::Kick, Pad::Snare, Pad::Clap, Pad::LowTom, Pad::MidTom, Pad::HighTom, Pad::ClosedHat, Pad::OpenHat];
+
 pub const PADS: [Pad; 13] = [
     Pad::Kick,
     Pad::Rim,

@@ -1269,7 +1269,7 @@ pub use missing_audio::{MissingAudio, missing_audio_in_export_notice, missing_au
 pub use track_colour::TrackColour;
 pub use mix::{level_of_the_fader, level_of_the_master, VOLUME_RANGE, MASTER_AT_REST, MASTER_RANGE, REST_VOLUME, TrackSetting};
 pub use named_notes::{MAX_NAMED_NOTE_LINES, NamedNotesError};
-pub use sound::{AUDIO_WORD, DrumBand, PADS, Pad, SOUNDS, Sound, TrackKind};
+pub use sound::{AUDIO_WORD, DrumBand, PADS, PADS_BEFORE_THE_RIM_AND_CYMBALS, Pad, SOUNDS, Sound, TrackKind};
 pub use sound_settings::{SINE_HARMONICS, SoundSettings, Wave, WaveKind};
 pub use sound_settings_asked::{
     SoundSetting, SoundSettingAsked, SoundSettingDiffers, SoundSettingsRefusal, sound_setting_ranges_in_words, sound_settings_applied,

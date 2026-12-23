@@ -1,4 +1,4 @@
-use saw_core::{Example, HeardAt, HitSound, Pad, TaughtSoundId, TaughtSounds, sounds_heard};
+use saw_core::{Example, HeardAt, HitSound, PADS_BEFORE_THE_RIM_AND_CYMBALS, Pad, TaughtSoundId, TaughtSounds, sounds_heard};
 use saw_engine::{Hit, MonoSound};
 use serde::Serialize;
 
@@ -111,14 +111,14 @@ pub(crate) fn taught_view(taught: &TaughtSounds, refused: Option<String>) -> Tau
     }
 }
 
-const PADS_TAUGHT_ON: [Pad; 8] = [Pad::Kick, Pad::Snare, Pad::Clap, Pad::LowTom, Pad::MidTom, Pad::HighTom, Pad::ClosedHat, Pad::OpenHat];
+const PADS_TAUGHT_ON: [Pad; 8] = PADS_BEFORE_THE_RIM_AND_CYMBALS;
 
 pub(crate) fn pad_named(name: &str) -> Option<Pad> {
     PADS_TAUGHT_ON.into_iter().find(|pad| pad.name() == name)
 }
 
 pub(crate) fn pad_called(name: &str) -> Result<Pad, String> {
-    pad_named(name).ok_or_else(|| format!("a drum kit has no pad called {name:?}"))
+    pad_named(name).ok_or_else(|| format!("the teaching screen offers no pad called {name:?}"))
 }
 
 pub(crate) fn aim_of(on_pad: Option<&str>) -> Result<Aim, String> {
@@ -240,6 +240,7 @@ mod tests {
     fn the_rim_and_cymbals_are_not_taught_on_until_beatbox_reaches_every_pad() {
         assert_eq!(pad_named("rim"), None);
         assert_eq!(pad_named("crash"), None);
+        assert_eq!(pad_called("rim"), Err("the teaching screen offers no pad called \"rim\"".to_string()));
         assert_eq!(taught_view(&TaughtSounds::default(), None).pads.len(), 8);
     }
 }

@@ -102,7 +102,7 @@ const ONE_DROP: DrumPattern = {
   swing: { stepTicks: EIGHTH, percent: 66, pads: ["closed-hat", "open-hat"] },
   summary: "One drop: beat 1 left empty, kick and snare together on beat 3, swung hats.",
   source: "Computer Music's one drop lesson",
-  standIns: "The snare stands in for the lesson's sidestick (the kit has no rim), and its pedal hat on beat 1 is left out.",
+  standIns: "The snare plays the lesson's sidestick (move it to the rim with shift_pad), and its pedal hat on beat 1 is left out.",
 };
 
 const BOOM_BAP: DrumPattern = {

@@ -5,7 +5,7 @@ use common::{
     saved_track, summary, track_in,
 };
 use saw_core::storage::{self, StorageError};
-use saw_core::{AudioSource, Clip, ClipId, ClipPlacement, Command, Key, Lyric, MASTER_AT_REST, MAX_CLIP_NAME_CHARS, MAX_HEARD_NOTES, MAX_TRACK_NAME_CHARS, Note, NotesWrite, PADS, Pad, Pan, Project, ReverbLeftBehind, SentToTheReverb, Session, StripSending, Sound, StripKey, TimeSignature, TrackColour, TrackId, TrackKind, TrackSetting};
+use saw_core::{AudioSource, Clip, ClipId, ClipPlacement, Command, Key, Lyric, MASTER_AT_REST, MAX_CLIP_NAME_CHARS, MAX_HEARD_NOTES, MAX_TRACK_NAME_CHARS, Note, NotesWrite, PADS, PADS_BEFORE_THE_RIM_AND_CYMBALS, Pad, Pan, Project, ReverbLeftBehind, SentToTheReverb, Session, StripSending, Sound, StripKey, TimeSignature, TrackColour, TrackId, TrackKind, TrackSetting};
 use serde_json::{Value, json};
 
 const NEWEST_PROJECT_VERSION: u64 = 19;
@@ -264,8 +264,6 @@ const E2: u8 = E4 - 24;
 fn take_before_the_mixer() -> AudioSource {
     AudioSource::new("audio/take 1.wav", 0, TWO_BARS_AT_120_BPM_IN_SECONDS * u64::from(TAKE_RATE), TAKE_RATE)
 }
-
-const PADS_BEFORE_THE_RIM_AND_CYMBALS: [Pad; 8] = [Pad::Kick, Pad::Snare, Pad::Clap, Pad::LowTom, Pad::MidTom, Pad::HighTom, Pad::ClosedHat, Pad::OpenHat];
 
 fn project_from_before_the_mixer() -> Project {
     let mut p = four_four_bars_long(8);

@@ -1,4 +1,4 @@
-use saw_core::{Clip, Command, Lyric, Note, PADS, Pad, Position, Project, Sound, TimeSignature, TrackId, TrackSetting};
+use saw_core::{Clip, Command, Lyric, Note, PADS, PADS_BEFORE_THE_RIM_AND_CYMBALS, Pad, Position, Project, Sound, TimeSignature, TrackId, TrackSetting};
 use saw_engine::{AudioProcessor, EngineHandle, KeyEvent, Sequence, create_engine};
 
 const SAMPLE_RATE: u32 = 48_000;
@@ -12,6 +12,7 @@ const FULL: u8 = 127;
 const INAUDIBLE: f32 = 1e-3;
 const FIRST_50_MS: usize = SECOND / 20;
 const A_BAR: u64 = 3_840;
+const A_BEAT: u64 = 960;
 
 type StartTick = u64;
 type DrawnLength = u64;
@@ -168,7 +169,8 @@ fn one_hit_left_to_ring(pad: Pad) -> Vec<f32> {
 fn every_pad_dies_away_to_nothing() {
     for pad in PADS {
         let long = one_hit_left_to_ring(pad);
-        assert_eq!(peak(&long[LONGER_THAN_A_CRASH_RINGS..]), 0.0, "{} never ends", pad.name());
+        let over_by = if PADS_BEFORE_THE_RIM_AND_CYMBALS.contains(&pad) { 2 * SECOND } else { LONGER_THAN_A_CRASH_RINGS };
+        assert_eq!(peak(&long[over_by..]), 0.0, "{} never ends", pad.name());
     }
 }
 
@@ -187,7 +189,7 @@ fn share_below(samples: &[f32], hz: f32) -> f32 {
 }
 
 #[test]
-fn a_rim_is_a_click_over_in_an_eighth_of_a_second_brighter_than_a_tom_and_darker_than_a_hat() {
+fn a_rim_is_a_click_heard_for_under_0_15_s_brighter_than_a_tom_and_darker_than_a_hat() {
     let brightness = |pad| zero_crossings(&one_hit_for_half_a_second(pad)[..FIRST_50_MS]);
 
     let heard = heard_for_seconds(Pad::Rim);
@@ -521,7 +523,6 @@ fn a_ringing_hit_keeps_its_tracks_level_when_a_track_before_it_is_removed() {
     assert_eq!(ringing_on, render_left(&mut played_unchanged, SECOND / 10));
 }
 
-const PADS_BEFORE_THE_RIM_AND_CYMBALS: [Pad; 8] = [Pad::Kick, Pad::Snare, Pad::Clap, Pad::LowTom, Pad::MidTom, Pad::HighTom, Pad::ClosedHat, Pad::OpenHat];
 const RENDER_OF_A_BEAT_ON_THE_EIGHT_PADS_AT_CF7DCC9E: u64 = 6_580_768_707_428_077_129;
 
 fn fnv1a_of_the_bits(samples: &[f32]) -> u64 {
@@ -549,9 +550,8 @@ fn a_beat_made_before_the_rim_and_cymbals_renders_to_the_very_bit_as_it_did() {
     let rendered = saw_engine::render_offline(Sequence::from_project(&a_beat_on_the_eight_pads_made_before_the_rim_and_cymbals(), SAMPLE_RATE), SAMPLE_RATE, 5 * SECOND);
 
     assert!(peak(&rendered) > 0.1, "the beat is heard: {}", peak(&rendered));
-    assert_eq!(fnv1a_of_the_bits(&rendered), RENDER_OF_A_BEAT_ON_THE_EIGHT_PADS_AT_CF7DCC9E, "recorded on this Mac at main cf7dcc9e");
+    assert_eq!(fnv1a_of_the_bits(&rendered), RENDER_OF_A_BEAT_ON_THE_EIGHT_PADS_AT_CF7DCC9E, "recorded on this Mac at main cf7dcc9e: a mismatch is a change to the eight old pads' sound, or another machine's maths library");
 }
-
 
 const THE_RIM_AND_CYMBALS: [Pad; 5] = [Pad::Rim, Pad::Crash, Pad::Ride, Pad::China, Pad::Splash];
 
@@ -571,8 +571,6 @@ fn a_key_on_a_keyboard_at_a_new_pads_general_midi_note_plays_that_pad_on_a_drum_
         assert!(keyed.abs_diff(edited) * 10 < edited, "{} from a key is as bright as from the editor: {keyed} and {edited}", pad.name());
     }
 }
-
-const A_BEAT: u64 = 960;
 
 #[test]
 fn a_new_pad_is_in_the_mix_file_and_its_tracks_stem_as_it_is_heard_playing() {

@@ -36,7 +36,13 @@ build.
   the same in Logic or on a keyboard's drum pads. The pads' list keeps
   its order, kick first and open hat last: the step grid's rows, Up and
   Down and shift_pad go by the list, not by the note. A hit's length
-  changes nothing.
+  changes nothing. (Changed 2026-12-23, musician-systems 55: thirteen
+  pads, with rim 37, crash 49, ride 51, china 52 and splash 55. The
+  list is the drums, then the cymbals, each in note order: kick, rim,
+  snare, clap, the three toms, closed hat, open hat, crash, ride, china,
+  splash. Today's rows keep their order, so the rim is one pad up from
+  the kick. A version 1 or 2 file still reads its hits through the eight
+  pads as they were.)
 - **A clip on several tracks, one of them a kit, is held to the kit's
   rule,** which is the stricter: its notes must be on pads. Otherwise it
   takes the first of those tracks' sounds, and a clip on no track the

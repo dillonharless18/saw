@@ -52,7 +52,7 @@ Tagged 85–95 bpm (boom bap) and 140–160 bpm (trap), on this part and on the 
 
 ## Left out
 
-- **A crash at each 4-bar section's start** (CM-trap): SAW's kit has no crash (its eight pads are kick, snare, clap, three toms, closed and open hat).
+- **A crash at each 4-bar section's start** (CM-trap): left out while SAW's kit had no crash; the kit has had a crash pad since musician-systems 55, so the card could take this line.
 - **Sampling and chopping** as a method: SAW has no sampler.
 - **Grime and UK bass** (FM-six steps 5–6): UK styles, outside boom bap and trap.
 - **Pitched snare rolls, the 808 pitched at a phrase's end, sidechain pumping, vocal chops** (CM-trap): left out to keep the card within its tokens; a later edit could add them.

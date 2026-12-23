@@ -68,7 +68,7 @@ describe("a pattern written as a proposal", () => {
     if ("refusal" in written) throw new Error(written.refusal);
     expect(written.request.told).toBe(
       "Proposed one drop on Drums, bars 2 to 5, from Computer Music's one drop lesson. In those bars it replaced the kick, snare, closed-hat " +
-        "and open-hat hits; other pads stay. The snare stands in for the lesson's sidestick (the kit has no rim), and its pedal hat on beat 1 is left out.",
+        "and open-hat hits; other pads stay. The snare plays the lesson's sidestick (move it to the rim with shift_pad), and its pedal hat on beat 1 is left out.",
     );
   });
 

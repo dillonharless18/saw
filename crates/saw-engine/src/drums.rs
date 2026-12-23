@@ -18,9 +18,7 @@ const HIGHEST_FILTER_SHARE_OF_RATE: f32 = 0.45;
 fn loudness(pad: Pad) -> f32 {
     match pad {
         Pad::Kick => 0.28,
-        Pad::Rim => 0.20,
-        Pad::Snare => 0.20,
-        Pad::Clap => 0.20,
+        Pad::Rim | Pad::Snare | Pad::Clap => 0.20,
         Pad::LowTom | Pad::MidTom | Pad::HighTom => 0.22,
         Pad::ClosedHat => 0.10,
         Pad::OpenHat => 0.06,
@@ -96,7 +94,7 @@ const CLAP_MAKE_UP: f32 = 1.2;
 const HAT_HZ: [f32; 6] = [205.3, 304.4, 369.6, 522.7, 540.0, 800.0];
 const HAT_TIMES_THE_808S: f32 = 2.0;
 const HAT_ABOVE_HZ: f32 = 7_000.0;
-const HAT_RESONANCE: f32 = 0.7;
+const FLAT_HIGH_PASS_RESONANCE: f32 = 0.7;
 const HAT_MAKE_UP: f32 = 6.0;
 const CLOSED_HAT_DECAY_S: f32 = 0.022;
 const OPEN_HAT_DECAY_S: f32 = 0.16;
@@ -111,12 +109,13 @@ const RIM_CLICK_DECAY_S: f32 = 0.003;
 const RIM_CLICK_LEVEL: f32 = 0.5;
 const RIM_MAKE_UP: f32 = 2.0;
 
-const PAIRS: usize = 4;
-const OSCILLATORS: usize = 2 * PAIRS;
+const CYMBAL_PAIRS: usize = 4;
+const CYMBAL_OSCILLATORS: usize = 2 * CYMBAL_PAIRS;
+const OSCILLATORS: usize = if CYMBAL_OSCILLATORS > HAT_HZ.len() { CYMBAL_OSCILLATORS } else { HAT_HZ.len() };
 
 struct CymbalShape {
-    carriers_hz: [f32; PAIRS],
-    modulators_hz: [f32; PAIRS],
+    carriers_hz: [f32; CYMBAL_PAIRS],
+    modulators_hz: [f32; CYMBAL_PAIRS],
     index: f32,
     ping_hz: f32,
     ping_resonance: f32,
@@ -125,9 +124,19 @@ struct CymbalShape {
     tail_above_hz: f32,
     tail_decay_s: f32,
     tail_level: f32,
-    swell_s: f32,
-    swell_depth: f32,
+    swell: Option<Swell>,
     make_up: f32,
+}
+
+struct Swell {
+    seconds: f32,
+    depth: f32,
+}
+
+impl CymbalShape {
+    fn swelled(&self, t: f32) -> f32 {
+        self.swell.as_ref().map_or(1.0, |swell| 1.0 - swell.depth * fall(t, swell.seconds))
+    }
 }
 
 const CRASH: CymbalShape = CymbalShape {
@@ -141,8 +150,7 @@ const CRASH: CymbalShape = CymbalShape {
     tail_above_hz: 4_500.0,
     tail_decay_s: 0.55,
     tail_level: 1.0,
-    swell_s: 0.08,
-    swell_depth: 0.6,
+    swell: Some(Swell { seconds: 0.08, depth: 0.6 }),
     make_up: 3.0,
 };
 
@@ -157,8 +165,7 @@ const RIDE: CymbalShape = CymbalShape {
     tail_above_hz: 5_500.0,
     tail_decay_s: 0.60,
     tail_level: 0.45,
-    swell_s: 0.0,
-    swell_depth: 0.0,
+    swell: None,
     make_up: 2.0,
 };
 
@@ -173,8 +180,7 @@ const CHINA: CymbalShape = CymbalShape {
     tail_above_hz: 3_200.0,
     tail_decay_s: 0.26,
     tail_level: 0.8,
-    swell_s: 0.0,
-    swell_depth: 0.0,
+    swell: None,
     make_up: 3.0,
 };
 
@@ -189,20 +195,14 @@ const SPLASH: CymbalShape = CymbalShape {
     tail_above_hz: 6_500.0,
     tail_decay_s: 0.17,
     tail_level: 1.0,
-    swell_s: 0.03,
-    swell_depth: 0.4,
+    swell: Some(Swell { seconds: 0.03, depth: 0.4 }),
     make_up: 3.0,
 };
 
-const CYMBALS: [CymbalShape; 4] = [CRASH, RIDE, CHINA, SPLASH];
+const CYMBALS: [(Pad, CymbalShape); 4] = [(Pad::Crash, CRASH), (Pad::Ride, RIDE), (Pad::China, CHINA), (Pad::Splash, SPLASH)];
 
-fn cymbal_place(pad: Pad) -> usize {
-    match pad {
-        Pad::Ride => 1,
-        Pad::China => 2,
-        Pad::Splash => 3,
-        _ => 0,
-    }
+fn cymbal_place(pad: Pad) -> Option<usize> {
+    CYMBALS.iter().position(|(cymbal, _)| *cymbal == pad)
 }
 
 struct CymbalFilters {
@@ -214,7 +214,7 @@ impl CymbalFilters {
     fn of(shape: &CymbalShape, sample_rate: f32) -> Self {
         Self {
             ping: StateVariableFilter::new(below_the_highest_filter(shape.ping_hz, sample_rate), shape.ping_resonance, sample_rate),
-            tail: StateVariableFilter::new(below_the_highest_filter(shape.tail_above_hz, sample_rate), HAT_RESONANCE, sample_rate),
+            tail: StateVariableFilter::new(below_the_highest_filter(shape.tail_above_hz, sample_rate), FLAT_HIGH_PASS_RESONANCE, sample_rate),
         }
     }
 }
@@ -293,7 +293,7 @@ impl Hit {
     }
 
     fn phase_modulated(&mut self, pair: usize, shape: &CymbalShape, sample_rate: f32) -> f32 {
-        let modulator = self.sine(PAIRS + pair, shape.modulators_hz[pair], sample_rate);
+        let modulator = self.sine(CYMBAL_PAIRS + pair, shape.modulators_hz[pair], sample_rate);
         let value = (TAU * self.phases[pair] + shape.index * modulator).sin();
         self.phases[pair] = (self.phases[pair] + shape.carriers_hz[pair] / sample_rate).fract();
         value
@@ -303,11 +303,11 @@ impl Hit {
         let t = self.age_in_samples as f32 / kit.sample_rate;
         match self.pad {
             Pad::Kick => self.kick(t, kit.sample_rate),
+            Pad::Rim => self.rim(t, kit),
             Pad::LowTom | Pad::MidTom | Pad::HighTom => self.tom(t, kit.sample_rate),
             Pad::Snare => self.snare(t, kit),
             Pad::Clap => self.clap(t, kit),
             Pad::ClosedHat | Pad::OpenHat => self.hat(t, kit),
-            Pad::Rim => self.rim(t, kit),
             Pad::Crash | Pad::Ride | Pad::China | Pad::Splash => self.cymbal(t, kit),
         }
     }
@@ -318,23 +318,23 @@ impl Hit {
         let body = kit.rim_band.run(&mut self.filter_memory[0], tones).band;
         let raw = self.next_noise();
         let click = kit.rim_click.run(&mut self.filter_memory[1], raw).high;
-        let click_against_body = (-t * (1.0 / RIM_CLICK_DECAY_S - 1.0 / RIM_DECAY_S)).exp();
+        let click_against_body = faster_inside(t, RIM_CLICK_DECAY_S, RIM_DECAY_S);
         Voiced { sound: RIM_MAKE_UP * (body + RIM_CLICK_LEVEL * click * click_against_body), left: fall(t, RIM_DECAY_S) }
     }
 
     fn cymbal(&mut self, t: f32, kit: &Tuning) -> Voiced {
-        let place = cymbal_place(self.pad);
-        let (shape, filters) = (&CYMBALS[place], &kit.cymbals[place]);
+        let Some(place) = cymbal_place(self.pad) else { return Voiced { sound: 0.0, left: 0.0 } };
+        let (shape, filters) = (&CYMBALS[place].1, &kit.cymbals[place]);
         let mut metal = 0.0;
-        for pair in 0..PAIRS {
+        for pair in 0..CYMBAL_PAIRS {
             metal += self.phase_modulated(pair, shape, kit.sample_rate);
         }
-        metal /= PAIRS as f32;
+        metal /= CYMBAL_PAIRS as f32;
         let ping = filters.ping.run(&mut self.filter_memory[0], metal).band;
         let once = filters.tail.run(&mut self.filter_memory[1], metal).high;
         let tail = filters.tail.run(&mut self.filter_memory[2], once).high;
-        let swell = 1.0 - shape.swell_depth * fall(t, shape.swell_s.max(f32::MIN_POSITIVE));
-        let ping_against_tail = (-t * (1.0 / shape.ping_decay_s - 1.0 / shape.tail_decay_s)).exp();
+        let swell = shape.swelled(t);
+        let ping_against_tail = faster_inside(t, shape.ping_decay_s, shape.tail_decay_s);
         Voiced {
             sound: shape.make_up * (shape.tail_level * swell * tail + shape.ping_level * ping_against_tail * ping),
             left: fall(t, shape.tail_decay_s),
@@ -356,7 +356,7 @@ impl Hit {
         let tones = 0.6 * self.sine(0, SNARE_TONES_HZ[0], sample_rate) + 0.4 * self.sine(1, SNARE_TONES_HZ[1], sample_rate);
         let wires = self.wires(kit);
         let wires_left = fall(t, SNARE_NOISE_DECAY_S);
-        let tones_against_wires = (-t * (1.0 / SNARE_TONE_DECAY_S - 1.0 / SNARE_NOISE_DECAY_S)).exp();
+        let tones_against_wires = faster_inside(t, SNARE_TONE_DECAY_S, SNARE_NOISE_DECAY_S);
         Voiced { sound: 0.5 * tones * tones_against_wires + 0.7 * wires, left: wires_left }
     }
 
@@ -425,6 +425,10 @@ fn fall(t: f32, seconds: f32) -> f32 {
     (-t / seconds).exp()
 }
 
+fn faster_inside(t: f32, fast_s: f32, slow_s: f32) -> f32 {
+    (-t * (1.0 / fast_s - 1.0 / slow_s)).exp()
+}
+
 fn clap_left(t: f32) -> f32 {
     let bursts_end = CLAP_BURST_S * CLAP_BURSTS;
     if t < bursts_end {
@@ -489,10 +493,10 @@ impl DrumKit {
                 sample_rate: sr,
                 snare_low: lowpass_coeff_at(SNARE_NOISE_ABOVE_HZ, sr),
                 clap_band: StateVariableFilter::new(CLAP_HZ, CLAP_RESONANCE, sr),
-                hat_high: StateVariableFilter::new(HAT_ABOVE_HZ.min(HIGHEST_FILTER_SHARE_OF_RATE * sr), HAT_RESONANCE, sr),
+                hat_high: StateVariableFilter::new(below_the_highest_filter(HAT_ABOVE_HZ, sr), FLAT_HIGH_PASS_RESONANCE, sr),
                 rim_band: StateVariableFilter::new(below_the_highest_filter(RIM_BAND_HZ, sr), RIM_RESONANCE, sr),
-                rim_click: StateVariableFilter::new(below_the_highest_filter(RIM_CLICK_ABOVE_HZ, sr), HAT_RESONANCE, sr),
-                cymbals: CYMBALS.each_ref().map(|shape| CymbalFilters::of(shape, sr)),
+                rim_click: StateVariableFilter::new(below_the_highest_filter(RIM_CLICK_ABOVE_HZ, sr), FLAT_HIGH_PASS_RESONANCE, sr),
+                cymbals: CYMBALS.each_ref().map(|(_, shape)| CymbalFilters::of(shape, sr)),
                 attack_step: 1.0 / (ATTACK_S * sr),
                 cut_step: 1.0 / (CUT_S * sr),
             },

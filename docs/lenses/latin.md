@@ -57,7 +57,7 @@ No tempo tag: the part covers salsa as well as reggaeton, and a part naming seve
 
 ### Sound & mix
 
-- **In salsa, the clave is often only implied by the other parts; the drum kit here has no clave, cowbell or timbales, so salsa's clave, cascara and bell parts can't be played as written: say so.** BP-clave: the clave is often the basis of the other parts' rhythms without being played itself. BP-groove: the cascara was first played on the shell or rim of the timbales, usually in soft sections, and bell patterns on a cowbell or agogo. CM-clave: cascara on a drum's shell, often in verses and quieter sections. SAW's kit is kick, snare, clap, three toms and closed and open hats (`crates/saw-core/src/sound.rs`), with no other drum sounds yet.
+- **In salsa, the clave is often only implied by the other parts; the drum kit here has no clave, cowbell or timbales, so salsa's clave, cascara and bell parts can't be played as written: say so.** BP-clave: the clave is often the basis of the other parts' rhythms without being played itself. BP-groove: the cascara was first played on the shell or rim of the timbales, usually in soft sections, and bell patterns on a cowbell or agogo. CM-clave: cascara on a drum's shell, often in verses and quieter sections. SAW's kit is kick, rim, snare, clap, three toms, two hats, crash, ride, china and splash (`crates/saw-core/src/sound.rs`), with no clave, cowbell or timbales yet.
 
 ## Left out
 

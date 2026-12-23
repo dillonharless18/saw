@@ -8,7 +8,8 @@ import { MASTER_AT_REST, masterTitle, type MasterRowProps, type MasterShownProps
 import { StripLayout } from "./StripLayout";
 import { StripSends } from "./StripSends";
 import type { SendActions } from "./sendActions";
-import { MENU_KEYS, TrackColourMenu, useMenuOpener } from "./TrackMenu";
+import { MENU_KEYS } from "./menuKeys";
+import { TrackColourMenu, useMenuOpener } from "./TrackMenu";
 import { trackColourStyle, type TrackColour } from "./trackColours";
 import { alongTheMasterTitle, chainActionsOf, ontoAnotherTrackTitle, type EffectActions, type MoveEffect, type StripEffects } from "./TrackEffects";
 import { trackChainOf, trackStrip } from "./effectsMenu";

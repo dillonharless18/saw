@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from "react";
 
 import type { TrackSetting, TrackView } from "./bridge";
+import { asksForMenu, menuUnder } from "./menuKeys";
 import { movesBetweenItems, useClosedByEscapeOrAPressOutside, useFirstItemFocused } from "./menuFocus";
 import { ON_OTHERS_WORDS, OTHERS_HERE_WORDS, OVERRULED_NOTE, onOthersTitle, othersHereTitle, withOverruledNote } from "./notesBehindWords";
 import { TRACK_COLOURS, colourWords, trackColourStyle, type TrackColour } from "./trackColours";
@@ -196,16 +197,6 @@ export function TrackColourMenu({ track, at, onColour, onClose }: TrackColourMen
     </MenuPanel>
   );
 }
-
-export const MENU_KEYS = "Shift+F10 ContextMenu";
-
-const asksForMenu = (event: React.KeyboardEvent) =>
-  event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey);
-
-const menuUnder = (element: Element | null): MenuAt => {
-  const { left, bottom } = element?.getBoundingClientRect() ?? { left: 0, bottom: 0 };
-  return { x: left, y: bottom };
-};
 
 export function useMenuOpener(isRenaming: boolean, anchor: string) {
   const [at, setAt] = useState<MenuAt | null>(null);

@@ -1,6 +1,7 @@
 import type { KeyboardEvent, MouseEvent } from "react";
 
 import type { TaughtSoundView, TaughtView } from "../../bridge";
+import { MENU_KEYS, asksForMenu } from "../../menuKeys";
 import type { HitMenuAt } from "./HitMenu";
 import type { SoundDrag } from "./useSoundDrag";
 
@@ -16,16 +17,13 @@ export interface TeachingViewProps {
   onMenu(at: HitMenuAt): void;
 }
 
-const asksForMenu = (event: KeyboardEvent) =>
-  event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey);
-
 export function menuOpeners(sound: TaughtSoundView, hit: number | null, onMenu: (at: HitMenuAt) => void) {
   return menuOpenersAt((x, y) => onMenu({ x, y, sound, hit }));
 }
 
 export function menuOpenersAt(onMenuAt: (x: number, y: number) => void) {
   return {
-    "aria-keyshortcuts": "Shift+F10 ContextMenu",
+    "aria-keyshortcuts": MENU_KEYS,
     onContextMenu: (event: MouseEvent) => {
       event.preventDefault();
       onMenuAt(event.clientX, event.clientY);

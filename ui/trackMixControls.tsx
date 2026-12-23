@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import type { LevelView, Tick, TrackSetting, TrackView } from "./bridge";
 import { curveSetsIt, followed, type Followed } from "./automation";
 import { Fader } from "./Fader";
@@ -11,7 +13,7 @@ import { withOverruledNote } from "./notesBehindWords";
 const isSpaceTap = (event: React.KeyboardEvent) => event.key === " " && !event.repeat;
 
 export interface SwitchProps {
-  label: string;
+  label: ReactNode;
   fullName?: string;
   on: boolean;
   title: string;

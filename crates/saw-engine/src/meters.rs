@@ -2,7 +2,6 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 use saw_core::TrackId;
 
-use crate::LEVEL_SLOTS;
 use crate::buses::BusId;
 use crate::stereo::Stereo;
 
@@ -68,29 +67,29 @@ pub fn loudest_side(frame: Stereo) -> f32 {
     frame.left.abs().max(frame.right.abs())
 }
 
-pub struct PeaksSoFar {
-    peaks: [f32; LEVEL_SLOTS],
+pub struct PeaksSoFar<const SLOTS: usize> {
+    peaks: [f32; SLOTS],
 }
 
-impl Default for PeaksSoFar {
+impl<const SLOTS: usize> Default for PeaksSoFar<SLOTS> {
     fn default() -> Self {
-        Self { peaks: [SILENT; LEVEL_SLOTS] }
+        Self { peaks: [SILENT; SLOTS] }
     }
 }
 
-impl PeaksSoFar {
+impl<const SLOTS: usize> PeaksSoFar<SLOTS> {
     pub fn reach(&mut self, slot: usize, frame: Stereo) {
         self.peaks[slot] = self.peaks[slot].max(loudest_side(frame));
     }
 
-    pub fn handed_to(&mut self, meters: &Meters, tracks: impl Iterator<Item = u32>) {
+    pub fn handed_to(&mut self, meters: &Meters<SLOTS>, tracks: impl Iterator<Item = u32>) {
         meters.publish(tracks, &self.peaks);
-        self.peaks = [SILENT; LEVEL_SLOTS];
+        self.peaks = [SILENT; SLOTS];
     }
 }
 
-pub struct Meters {
-    slots: [AtomicU64; LEVEL_SLOTS],
+pub struct Meters<const SLOTS: usize> {
+    slots: [AtomicU64; SLOTS],
 }
 
 const SILENT: f32 = 0.0;
@@ -118,18 +117,18 @@ fn taken(word: u64) -> u64 {
     held(track_of(word), SILENT)
 }
 
-impl Default for Meters {
+impl<const SLOTS: usize> Default for Meters<SLOTS> {
     fn default() -> Self {
         Self { slots: std::array::from_fn(|_| AtomicU64::new(UNHEARD)) }
     }
 }
 
-impl Meters {
-    fn publish(&self, tracks: impl Iterator<Item = u32>, peaks: &[f32; LEVEL_SLOTS]) {
+impl<const SLOTS: usize> Meters<SLOTS> {
+    fn publish(&self, tracks: impl Iterator<Item = u32>, peaks: &[f32; SLOTS]) {
         let mut tracks = tracks.fuse();
-        let mut slotted: [u32; LEVEL_SLOTS] = std::array::from_fn(|_| tracks.next().unwrap_or(NO_TRACK));
+        let mut slotted: [u32; SLOTS] = std::array::from_fn(|_| tracks.next().unwrap_or(NO_TRACK));
         if tracks.next().is_some() {
-            slotted[LEVEL_SLOTS - 1] = NO_TRACK;
+            slotted[SLOTS - 1] = NO_TRACK;
         }
         for ((slot, track), peak) in self.slots.iter().zip(slotted).zip(peaks) {
             slot.update(Ordering::Relaxed, Ordering::Relaxed, |word| raised(word, track, *peak));
@@ -158,10 +157,11 @@ fn heard_in(word: u64) -> Option<(u32, f32)> {
 mod tests {
     use super::*;
 
+    const SLOTS: usize = crate::LEVEL_SLOTS;
     const FIRST: u32 = 7;
     const SECOND: u32 = 3;
 
-    fn heard(peaks: &mut PeaksSoFar, meters: &Meters, tracks: &[u32]) {
+    fn heard(peaks: &mut PeaksSoFar<SLOTS>, meters: &Meters<SLOTS>, tracks: &[u32]) {
         peaks.handed_to(meters, tracks.iter().copied());
     }
 
@@ -174,7 +174,7 @@ mod tests {
 
     #[test]
     fn each_slot_keeps_its_loudest_frame_and_hands_it_over_named_by_its_track() {
-        let (mut peaks, meters) = (PeaksSoFar::default(), Meters::default());
+        let (mut peaks, meters) = (PeaksSoFar::<SLOTS>::default(), Meters::<SLOTS>::default());
         peaks.reach(0, Stereo::centred(0.25));
         peaks.reach(0, Stereo { left: 0.0, right: -0.5 });
         peaks.reach(0, Stereo::centred(0.125));
@@ -187,7 +187,7 @@ mod tests {
 
     #[test]
     fn what_is_handed_over_between_two_takes_is_the_loudest_of_it() {
-        let (mut peaks, meters) = (PeaksSoFar::default(), Meters::default());
+        let (mut peaks, meters) = (PeaksSoFar::<SLOTS>::default(), Meters::<SLOTS>::default());
         peaks.reach(0, Stereo::centred(0.5));
         heard(&mut peaks, &meters, &[FIRST]);
         peaks.reach(0, Stereo::centred(0.25));
@@ -199,7 +199,7 @@ mod tests {
 
     #[test]
     fn a_silent_track_and_a_slot_with_no_track_are_left_out() {
-        let (mut peaks, meters) = (PeaksSoFar::default(), Meters::default());
+        let (mut peaks, meters) = (PeaksSoFar::<SLOTS>::default(), Meters::<SLOTS>::default());
         peaks.reach(1, Stereo::centred(0.5));
         peaks.reach(2, Stereo::centred(0.5));
 
@@ -210,7 +210,7 @@ mod tests {
 
     #[test]
     fn a_slot_that_changes_track_before_a_take_starts_again_from_the_new_tracks_peak() {
-        let (mut peaks, meters) = (PeaksSoFar::default(), Meters::default());
+        let (mut peaks, meters) = (PeaksSoFar::<SLOTS>::default(), Meters::<SLOTS>::default());
         peaks.reach(0, Stereo::centred(1.5));
         heard(&mut peaks, &meters, &[FIRST]);
         peaks.reach(0, Stereo::centred(0.25));
@@ -222,10 +222,10 @@ mod tests {
 
     #[test]
     fn with_more_tracks_than_slots_the_last_slot_which_they_share_reads_no_track() {
-        let (mut peaks, meters) = (PeaksSoFar::default(), Meters::default());
+        let (mut peaks, meters) = (PeaksSoFar::<SLOTS>::default(), Meters::<SLOTS>::default());
         peaks.reach(0, Stereo::centred(0.5));
-        peaks.reach(LEVEL_SLOTS - 1, Stereo::centred(0.5));
-        let one_too_many: Vec<u32> = (0..=LEVEL_SLOTS as u32).collect();
+        peaks.reach(SLOTS - 1, Stereo::centred(0.5));
+        let one_too_many: Vec<u32> = (0..=SLOTS as u32).collect();
 
         heard(&mut peaks, &meters, &one_too_many);
 
@@ -257,7 +257,7 @@ mod tests {
 
     #[test]
     fn a_frame_that_is_not_a_number_raises_no_level() {
-        let (mut peaks, meters) = (PeaksSoFar::default(), Meters::default());
+        let (mut peaks, meters) = (PeaksSoFar::<SLOTS>::default(), Meters::<SLOTS>::default());
         peaks.reach(0, Stereo::centred(0.25));
         peaks.reach(0, Stereo::centred(f32::NAN));
 

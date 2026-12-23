@@ -65,6 +65,7 @@ mod sample_buffer;
 mod samples;
 mod sends;
 mod sides;
+mod slot_set;
 mod solos;
 mod sources;
 mod stereo;
@@ -181,6 +182,7 @@ use sources::Sources;
 use buses::{BUS_SLOTS, BusMix, BusSlots, Feeding, held_back_by, latency_reached_from_each};
 use kept_runs::KeptRuns;
 use sends::{HeldSends, LetGo, SendMix, Sender, FromSlot, sent_into};
+use slot_set::SlotSet;
 use solos::{FromPlace, Switches, TrackSwitches};
 use strip_mix::{StripCurves, StripMix, TrackMix};
 use strips::{ChannelStrips, StripLevels};
@@ -206,6 +208,8 @@ const CHAINS_HANDED_BACK_AT_ONCE: usize = COMMAND_QUEUE_CAPACITY;
 const ROOMS_HANDED_BACK_AT_ONCE: usize = COMMAND_QUEUE_CAPACITY;
 const OWED_ROOMS_HANDED_BACK_AT_ONCE: usize = COMMAND_QUEUE_CAPACITY;
 const FULL_LEVEL: f32 = 1.0;
+
+type TrackStrips = ChannelStrips<LEVEL_SLOTS>;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 struct SequenceNote {
@@ -691,7 +695,7 @@ fn own_slot_of_the_track(sequence: &Sequence, track: u32) -> Option<usize> {
     place_among(&sequence.tracks, track).filter(|place| *place < LEVEL_SLOTS)
 }
 
-fn rerouted_after_a_load<'a>(sequence: &'a Sequence, strips: &'a ChannelStrips) -> impl Fn(Route, u32) -> Route + Copy + 'a {
+fn rerouted_after_a_load<'a>(sequence: &'a Sequence, strips: &'a TrackStrips) -> impl Fn(Route, u32) -> Route + Copy + 'a {
     |route, track| strips.after_a_load(route, slot_among(&sequence.tracks, track))
 }
 
@@ -738,6 +742,7 @@ const METER_OF_AN_EMPTY_SEQUENCE: TimeSignature = TimeSignature { numerator: 4, 
 const NO_TEMPO: f64 = 0.0;
 
 const AUDITION_SLOT: usize = 0;
+const AUDITION_SLOTS: usize = AUDITION_SLOT + 1;
 const AUDITION: NoteKey = NoteKey {
     track: 0,
     pitch: 0,
@@ -813,8 +818,8 @@ struct Published {
     ran_to_the_end: AtomicU64,
     runs: AtomicU64,
     when_heard: HeardLatest,
-    meters: Meters,
-    bus_meters: Meters,
+    meters: Meters<LEVEL_SLOTS>,
+    bus_meters: Meters<BUS_SLOTS>,
     master_meter: MasterMeter,
 }
 
@@ -870,11 +875,11 @@ pub struct AudioProcessor {
     leaving: Vec<Box<EffectChain>>,
     chain_slots: [Option<usize>; CHAINS_HELD],
     chain_bus_slots: [Option<usize>; CHAINS_HELD],
-    peaks: PeaksSoFar,
-    bus_peaks: PeaksSoFar,
+    peaks: PeaksSoFar<LEVEL_SLOTS>,
+    bus_peaks: PeaksSoFar<BUS_SLOTS>,
     master_peak: MasterLevel,
     bus_slots: BusSlots,
-    bus_strips: ChannelStrips,
+    bus_strips: ChannelStrips<BUS_SLOTS>,
     sends: Box<HeldSends>,
     bus_inputs: Box<[[Stereo; BUS_SLOTS]; MOST_FRAMES_A_RUN]>,
     run: Box<[RunFrame; MOST_FRAMES_A_RUN]>,
@@ -885,9 +890,9 @@ pub struct AudioProcessor {
     reached_from_each_bus: [u64; BUS_SLOTS],
     ahead_of_each_bus: [u64; BUS_SLOTS],
     auditioned: DrumKit,
-    auditioned_strips: ChannelStrips,
+    auditioned_strips: ChannelStrips<AUDITION_SLOTS>,
     live: LiveVoices,
-    strips: ChannelStrips,
+    strips: TrackStrips,
     master: MasterBus,
     playing: bool,
     play_in_progress: PlayNumber,
@@ -1443,13 +1448,13 @@ impl AudioProcessor {
         }
     }
 
-    fn place_what_is_owed(&mut self, at: usize) -> u64 {
-        let mut owed_slots = 0_u64;
+    fn place_what_is_owed(&mut self, at: usize) -> SlotSet {
+        let mut owed_slots = SlotSet::default();
         for (place, rendered_at, route) in self.owed_this_frame.drain(..) {
             let strips = &self.strips;
             let to = owed_to(route, &self.chain_of_slot, |slot| (strips.levels_of(slot), strips.signal(slot)));
             if let (OwedTo::Strip { .. }, Route::Track(slot)) = (to, route) {
-                owed_slots |= 1 << slot;
+                owed_slots.add(slot);
             }
             self.owed.push(Owed { by: place, at, rendered_at, to });
             self.owed_by_each[place] += 1;
@@ -1742,8 +1747,8 @@ impl AudioProcessor {
         }
     }
 
-    fn measure_the_strips(&mut self, owed_slots: u64) {
-        for slot in (0..self.sequence.tracks.len().min(LEVEL_SLOTS)).filter(|slot| owed_slots & (1 << slot) == 0) {
+    fn measure_the_strips(&mut self, owed_slots: SlotSet) {
+        for slot in (0..self.sequence.tracks.len().min(LEVEL_SLOTS)).filter(|slot| !owed_slots.holds(*slot)) {
             self.peaks.reach(slot, self.strips.heard(slot));
         }
     }

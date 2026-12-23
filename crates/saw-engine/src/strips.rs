@@ -54,25 +54,25 @@ impl LeftToSend {
     }
 }
 
-pub struct ChannelStrips {
-    gains: [Gains; LEVEL_SLOTS],
-    gains_before: [Gains; LEVEL_SLOTS],
+pub struct ChannelStrips<const SLOTS: usize> {
+    gains: [Gains; SLOTS],
+    gains_before: [Gains; SLOTS],
     loads: u32,
-    headings: [Heading; LEVEL_SLOTS],
-    signals: [Stereo; LEVEL_SLOTS],
+    headings: [Heading; SLOTS],
+    signals: [Stereo; SLOTS],
     leftover: Stereo,
     left_to_send: LeftToSend,
     glide: f32,
 }
 
-impl ChannelStrips {
+impl<const SLOTS: usize> ChannelStrips<SLOTS> {
     pub fn new(sample_rate: u32) -> Self {
         Self {
-            gains: [Gains::SILENT; LEVEL_SLOTS],
-            gains_before: [Gains::SILENT; LEVEL_SLOTS],
+            gains: [Gains::SILENT; SLOTS],
+            gains_before: [Gains::SILENT; SLOTS],
             loads: 0,
-            headings: [Heading::TO_THE_MASTER; LEVEL_SLOTS],
-            signals: [Stereo::SILENCE; LEVEL_SLOTS],
+            headings: [Heading::TO_THE_MASTER; SLOTS],
+            signals: [Stereo::SILENCE; SLOTS],
             leftover: Stereo::SILENCE,
             left_to_send: LeftToSend::NONE,
             glide: level_glide(sample_rate),
@@ -85,7 +85,7 @@ impl ChannelStrips {
         strips
     }
 
-    pub fn gains(&self) -> &[Gains; LEVEL_SLOTS] {
+    pub fn gains(&self) -> &[Gains; SLOTS] {
         &self.gains
     }
 
@@ -101,7 +101,7 @@ impl ChannelStrips {
         route.after_a_load(slot_of_its_track, &self.gains_before, self.loads)
     }
 
-    pub fn carry_over_to(&mut self, gains: [Gains; LEVEL_SLOTS]) {
+    pub fn carry_over_to(&mut self, gains: [Gains; SLOTS]) {
         self.gains_before = std::mem::replace(&mut self.gains, gains);
         self.loads = self.loads.wrapping_add(1);
     }
@@ -110,11 +110,11 @@ impl ChannelStrips {
         self.loads
     }
 
-    pub fn headings(&self) -> &[Heading; LEVEL_SLOTS] {
+    pub fn headings(&self) -> &[Heading; SLOTS] {
         &self.headings
     }
 
-    pub fn head_to(&mut self, headings: [Heading; LEVEL_SLOTS]) {
+    pub fn head_to(&mut self, headings: [Heading; SLOTS]) {
         self.headings = headings;
     }
 
@@ -138,7 +138,7 @@ impl ChannelStrips {
     }
 
     pub fn clear(&mut self) {
-        self.signals = [Stereo::SILENCE; LEVEL_SLOTS];
+        self.signals = [Stereo::SILENCE; SLOTS];
         self.leftover = Stereo::SILENCE;
         self.left_to_send.len = 0;
     }
@@ -196,11 +196,11 @@ impl ChannelStrips {
 
     pub fn each_headed(&self) -> impl Iterator<Item = (Destination, Stereo)> + '_ {
         let leftover = std::iter::once((Destination::Master, self.leftover));
-        (0..LEVEL_SLOTS).flat_map(|slot| self.levels_of(slot).headed(self.signals[slot])).chain(leftover)
+        (0..SLOTS).flat_map(|slot| self.levels_of(slot).headed(self.signals[slot])).chain(leftover)
     }
 
     pub fn mixed(&self) -> Stereo {
-        (0..LEVEL_SLOTS).map(|slot| self.heard(slot)).sum::<Stereo>() + self.leftover()
+        (0..SLOTS).map(|slot| self.heard(slot)).sum::<Stereo>() + self.leftover()
     }
 }
 
@@ -221,16 +221,17 @@ mod tests {
     use super::*;
 
     const SAMPLE_RATE: u32 = 48_000;
+    const SLOTS: usize = crate::LEVEL_SLOTS;
     const SIDES_APART: Stereo = Stereo { left: 0.5, right: -0.25 };
     const PANNED_LEFT: Gains = Gains { left: 1.0, right: 0.5 };
 
-    fn at_gains(first: Gains, second: Gains) -> ChannelStrips {
-        let mut strips = ChannelStrips::new(SAMPLE_RATE);
+    fn at_gains(first: Gains, second: Gains) -> ChannelStrips<SLOTS> {
+        let mut strips = ChannelStrips::<SLOTS>::new(SAMPLE_RATE);
         strips.settle_at(|slot| [first, second].get(slot).copied().unwrap_or(Gains::SILENT));
         strips
     }
 
-    fn at_levels(first: f32, second: f32) -> ChannelStrips {
+    fn at_levels(first: f32, second: f32) -> ChannelStrips<SLOTS> {
         at_gains(Gains::both(first), Gains::both(second))
     }
 
@@ -241,7 +242,7 @@ mod tests {
     #[test]
     fn a_leftover_sample_is_kept_to_send_as_its_track_sends_or_as_its_deleted_track_did_until_the_next_load() {
         let mut strips = at_levels(1.0, 1.0);
-        strips.carry_over_to([Gains::UNITY; LEVEL_SLOTS]);
+        strips.carry_over_to([Gains::UNITY; SLOTS]);
         let deleted = SentAs::Deleted { slot: 3, at_load: strips.loads() };
         strips.take(Route::Leftover(Gains::both(0.5), SentAs::Track(1)), SIDES_APART);
         strips.take(Route::Leftover(Gains::UNITY, SentAs::Track(1)), SIDES_APART);
@@ -252,7 +253,7 @@ mod tests {
 
         strips.clear();
         assert!(strips.left_to_send().is_empty());
-        strips.carry_over_to([Gains::UNITY; LEVEL_SLOTS]);
+        strips.carry_over_to([Gains::UNITY; SLOTS]);
         strips.take(Route::Leftover(Gains::UNITY, deleted), SIDES_APART);
         assert!(strips.left_to_send().is_empty(), "the next load let go of what the deletion sent");
         assert_eq!(strips.leftover(), SIDES_APART);
@@ -304,7 +305,7 @@ mod tests {
     #[test]
     fn after_a_load_a_route_finds_its_tracks_new_slot_else_keeps_the_gains_its_slot_had_before_the_load() {
         let mut strips = at_gains(Gains::UNITY, PANNED_LEFT);
-        strips.carry_over_to([Gains::both(0.75); LEVEL_SLOTS]);
+        strips.carry_over_to([Gains::both(0.75); SLOTS]);
         assert_eq!(strips.after_a_load(Route::Track(1), Some(0)), Route::Track(0));
         assert_eq!(strips.after_a_load(Route::Track(1), None), Route::Leftover(PANNED_LEFT, SentAs::Deleted { slot: 1, at_load: strips.loads() }));
         assert_eq!(strips.after_a_load(left(Gains::both(0.25)), None), left(Gains::both(0.25)));
@@ -342,14 +343,14 @@ mod tests {
         assert_eq!(strips.taken_out(1).0, Stereo::SILENCE);
     }
 
-    fn summed_at(strips: &ChannelStrips, at: Destination) -> Stereo {
+    fn summed_at(strips: &ChannelStrips<SLOTS>, at: Destination) -> Stereo {
         strips.each_headed().filter(|(to, _)| *to == at).map(|(_, heard)| heard).sum()
     }
 
     #[test]
     fn each_strip_is_heard_where_it_heads_and_the_leftover_path_on_the_master() {
         let mut strips = at_gains(Gains::UNITY, PANNED_LEFT);
-        let mut headings = [Heading::TO_THE_MASTER; LEVEL_SLOTS];
+        let mut headings = [Heading::TO_THE_MASTER; SLOTS];
         headings[1] = Heading::settled_at(Destination::Bus(4));
         strips.head_to(headings);
         strips.take(Route::Track(0), SIDES_APART);
@@ -365,7 +366,7 @@ mod tests {
     fn headings_glide_across_only_in_the_slots_in_use() {
         let mut strips = at_levels(1.0, 1.0);
         let turned = Heading::TO_THE_MASTER.turned_to(Destination::Bus(0));
-        strips.head_to([turned; LEVEL_SLOTS]);
+        strips.head_to([turned; SLOTS]);
         strips.glide_headings(1);
         assert_eq!(strips.headings()[0], turned.glided(level_glide(SAMPLE_RATE)));
         assert_eq!(strips.headings()[1], turned);
@@ -373,7 +374,7 @@ mod tests {
 
     #[test]
     fn the_strips_written_as_is_hear_every_slot_at_unity() {
-        let strips = ChannelStrips::as_written(SAMPLE_RATE);
+        let strips = ChannelStrips::<SLOTS>::as_written(SAMPLE_RATE);
         assert!(strips.gains().iter().all(|gains| *gains == Gains::UNITY));
     }
 }

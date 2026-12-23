@@ -2,7 +2,7 @@ use crate::pan::{Pan, PanLaw};
 use crate::solos::Switches;
 use crate::strip_mix::StripMix;
 
-pub const BUS_SLOTS: usize = crate::LEVEL_SLOTS;
+pub const BUS_SLOTS: usize = saw_core::MAX_BUSES;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct BusId(pub u32);

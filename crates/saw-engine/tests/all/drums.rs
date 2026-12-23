@@ -529,11 +529,11 @@ fn fnv1a_of_the_bits(samples: &[f32]) -> u64 {
     samples.iter().flat_map(|sample| sample.to_bits().to_le_bytes()).fold(0xcbf2_9ce4_8422_2325, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3))
 }
 
-fn a_beat_on_the_eight_pads_made_before_the_rim_and_cymbals() -> Project {
+fn a_beat_striking_each_in_turn(pads: &[Pad]) -> Project {
     let mut p = no_tracks_at_120_bpm_looping_two_bars();
     let notes = (0..32u64)
         .flat_map(|step| {
-            let pad = PADS_BEFORE_THE_RIM_AND_CYMBALS[(step * 3 % 8) as usize];
+            let pad = pads[(step * 3 % pads.len() as u64) as usize];
             let velocity = 40 + (step * 29 % 88) as u8;
             let under = if step % 4 == 0 { vec![Note::new(Pad::Kick.pitch(), step * SIXTEENTH, SIXTEENTH, FULL)] } else { Vec::new() };
             under.into_iter().chain([Note::new(pad.pitch(), step * SIXTEENTH, SIXTEENTH, velocity)])
@@ -545,19 +545,50 @@ fn a_beat_on_the_eight_pads_made_before_the_rim_and_cymbals() -> Project {
     p
 }
 
+fn rendered_for_five_seconds(project: &Project) -> Vec<f32> {
+    saw_engine::render_offline(Sequence::from_project(project, SAMPLE_RATE), SAMPLE_RATE, 5 * SECOND)
+}
+
 #[test]
 fn a_beat_made_before_the_rim_and_cymbals_renders_to_the_very_bit_as_it_did() {
-    let rendered = saw_engine::render_offline(Sequence::from_project(&a_beat_on_the_eight_pads_made_before_the_rim_and_cymbals(), SAMPLE_RATE), SAMPLE_RATE, 5 * SECOND);
+    let rendered = rendered_for_five_seconds(&a_beat_striking_each_in_turn(&PADS_BEFORE_THE_RIM_AND_CYMBALS));
 
     assert!(peak(&rendered) > 0.1, "the beat is heard: {}", peak(&rendered));
     assert_eq!(fnv1a_of_the_bits(&rendered), RENDER_OF_A_BEAT_ON_THE_EIGHT_PADS_AT_CF7DCC9E, "recorded on this Mac at main cf7dcc9e: a mismatch is a change to the eight old pads' sound, or another machine's maths library");
 }
 
-const THE_RIM_AND_CYMBALS: [Pad; 5] = [Pad::Rim, Pad::Crash, Pad::Ride, Pad::China, Pad::Splash];
+const PADS_BEFORE_THE_HAND_PERCUSSION: [Pad; 13] = [
+    Pad::Kick,
+    Pad::Rim,
+    Pad::Snare,
+    Pad::Clap,
+    Pad::LowTom,
+    Pad::MidTom,
+    Pad::HighTom,
+    Pad::ClosedHat,
+    Pad::OpenHat,
+    Pad::Crash,
+    Pad::Ride,
+    Pad::China,
+    Pad::Splash,
+];
+const RENDER_OF_A_BEAT_ON_THE_THIRTEEN_PADS_AT_BCE195A3: u64 = 8_662_358_249_438_470_285;
+
+#[test]
+fn a_beat_made_before_the_hand_percussion_renders_to_the_very_bit_as_it_did() {
+    let rendered = rendered_for_five_seconds(&a_beat_striking_each_in_turn(&PADS_BEFORE_THE_HAND_PERCUSSION));
+
+    assert!(peak(&rendered) > 0.1, "the beat is heard: {}", peak(&rendered));
+    assert_eq!(fnv1a_of_the_bits(&rendered), RENDER_OF_A_BEAT_ON_THE_THIRTEEN_PADS_AT_BCE195A3, "recorded on this Mac at main bce195a3: a mismatch is a change to the thirteen earlier pads' sound, or another machine's maths library");
+}
+
+fn every_pad_added_since_the_first_eight() -> Vec<Pad> {
+    PADS.into_iter().filter(|pad| !PADS_BEFORE_THE_RIM_AND_CYMBALS.contains(pad)).collect()
+}
 
 #[test]
 fn a_key_on_a_keyboard_at_a_new_pads_general_midi_note_plays_that_pad_on_a_drum_track() {
-    for pad in THE_RIM_AND_CYMBALS {
+    for pad in every_pad_added_since_the_first_eight() {
         let (p, drums) = drums(&[]);
         let (mut handle, mut processor) = engine_with(&p);
         let mut keys = handle.take_live_keys().unwrap();
@@ -575,7 +606,7 @@ fn a_key_on_a_keyboard_at_a_new_pads_general_midi_note_plays_that_pad_on_a_drum_
 #[test]
 fn a_new_pad_is_in_the_mix_file_and_its_tracks_stem_as_it_is_heard_playing() {
     let the_second_beat = SECOND / 2..SECOND;
-    for pad in THE_RIM_AND_CYMBALS {
+    for pad in every_pad_added_since_the_first_eight() {
         let (p, drums) = drums(&[hit(pad, A_BEAT)]);
         let left_of = |render: saw_engine::Render| -> Vec<f32> { render.frames[the_second_beat.clone()].iter().map(|frame| frame.left).collect() };
 

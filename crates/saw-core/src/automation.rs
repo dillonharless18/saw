@@ -1,7 +1,7 @@
 use std::ops::{Range, RangeInclusive};
 
 use crate::commands::Applied;
-use crate::{BusId, Command, CommandError, VOLUME_RANGE, MASTER_RANGE, MAX_TICKS, Pan, Project, SendAmount, StripKey, Track, TrackId};
+use crate::{BusId, Command, CommandError, EffectSlot, EffectSlotId, VOLUME_RANGE, MASTER_RANGE, MAX_TICKS, Pan, Project, SendAmount, StripKey, Track, TrackId};
 
 pub const MAX_AUTOMATION_POINTS: usize = 10_000;
 
@@ -13,6 +13,18 @@ pub enum Automated {
     Pan(TrackId),
     MasterVolume,
     Send { from: StripKey, to: BusId },
+    Control { strip: StripKey, effect: EffectSlotId, control: ControlId },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ControlId(pub u32);
+
+pub const KNOB_RANGE: RangeInclusive<f32> = 0.0..=1.0;
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct KnobCurve {
+    pub control: ControlId,
+    pub curve: Curve,
 }
 
 impl Automated {
@@ -22,6 +34,7 @@ impl Automated {
             Automated::Pan(_) => as_values(Pan::RANGE),
             Automated::MasterVolume => as_values(MASTER_RANGE),
             Automated::Send { .. } => as_values(SendAmount::RANGE),
+            Automated::Control { .. } => KNOB_RANGE,
         }
     }
 
@@ -30,6 +43,7 @@ impl Automated {
             Automated::Volume(track) | Automated::Pan(track) => Some(track),
             Automated::MasterVolume => None,
             Automated::Send { from, .. } => from.track(),
+            Automated::Control { strip, .. } => strip.track(),
         }
     }
 }
@@ -415,7 +429,7 @@ impl Track {
         match of {
             Automated::Volume(_) => Some(&self.automation.volume),
             Automated::Pan(_) => Some(&self.automation.pan),
-            Automated::MasterVolume | Automated::Send { .. } => None,
+            Automated::MasterVolume | Automated::Send { .. } | Automated::Control { .. } => None,
         }
     }
 
@@ -423,7 +437,7 @@ impl Track {
         match of {
             Automated::Volume(_) => Some(&mut self.automation.volume),
             Automated::Pan(_) => Some(&mut self.automation.pan),
-            Automated::MasterVolume | Automated::Send { .. } => None,
+            Automated::MasterVolume | Automated::Send { .. } | Automated::Control { .. } => None,
         }
     }
 }
@@ -434,6 +448,7 @@ impl Project {
             Automated::MasterVolume => Some(&self.master_volume_curve),
             Automated::Volume(track) | Automated::Pan(track) => self.track_with(track)?.curve_for(of),
             Automated::Send { from, to } => self.strip(from)?.send_to(to).map(|send| &send.curve),
+            Automated::Control { strip, effect, control } => Some(self.strip(strip)?.effect_slot(effect)?.curve_of(control)),
         }
     }
 
@@ -447,10 +462,14 @@ impl Project {
                 .and_then(|t| t.curve_for_mut(of))
                 .ok_or(CommandError::UnknownTrack(track)),
             Automated::Send { from, to } => self.send_mut(from, to).map(|send| &mut send.curve),
+            Automated::Control { strip, effect, .. } => Err(CommandError::NoEffectSlot { strip, slot: effect }),
         }
     }
 
     pub(crate) fn edit_curve(&mut self, of: Automated, edit: CurveEdit) -> Result<Applied, CommandError> {
+        if let Automated::Control { strip, effect, control } = of {
+            return self.edit_knob_curve(of, strip, effect, control, edit);
+        }
         let slot = self.curve_mut(of)?;
         let edited = slot.edited(edit, of).map_err(CommandError::Automation)?;
         let was = std::mem::replace(slot, edited);
@@ -459,5 +478,23 @@ impl Project {
 
     pub(crate) fn curve_edit_changes_nothing(&self, of: Automated, edit: &CurveEdit) -> bool {
         self.curve(of).is_some_and(|curve| curve.edited(edit.clone(), of).is_ok_and(|edited| edited == *curve))
+    }
+
+    fn edit_knob_curve(&mut self, of: Automated, strip: StripKey, effect: EffectSlotId, control: ControlId, edit: CurveEdit) -> Result<Applied, CommandError> {
+        let slot = self.effect_slot_mut(strip, effect)?;
+        let was = slot.curve_of(control).clone();
+        let edited = was.edited(edit, of).map_err(CommandError::Automation)?;
+        slot.set_curve(control, edited);
+        Ok((Vec::new(), Command::EditCurve { of, edit: CurveEdit::Restore { points: was.points } }))
+    }
+
+    fn effect_slot_mut(&mut self, strip: StripKey, effect: EffectSlotId) -> Result<&mut EffectSlot, CommandError> {
+        let (_, on) = self.strip_mut(strip)?;
+        on.effect_slots.iter_mut().find(|slot| slot.id == effect).ok_or(CommandError::NoEffectSlot { strip, slot: effect })
+    }
+
+    pub fn curves_of_effect(&self, strip: StripKey, place: usize) -> Vec<Automated> {
+        let Some(slot) = self.strip(strip).and_then(|on| on.effect_slots.get(place)) else { return Vec::new() };
+        slot.curves.iter().map(|knob| Automated::Control { strip, effect: slot.id, control: knob.control }).collect()
     }
 }

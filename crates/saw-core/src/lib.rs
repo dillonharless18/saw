@@ -1229,7 +1229,7 @@ mod toolbar;
 mod transform;
 
 pub use audio_import::{AudioOnto, PickedAudio};
-pub use automation::{Automated, AutomationPoint, Curve, CurveEdit, CurveRefusal, MAX_AUTOMATION_POINTS, MAX_AUTOMATION_TICK, TrackAutomation, Which, BEND_RANGE, STRAIGHT, is_straight, ramp_value};
+pub use automation::{Automated, AutomationPoint, ControlId, Curve, CurveEdit, CurveRefusal, KNOB_RANGE, KnobCurve, MAX_AUTOMATION_POINTS, MAX_AUTOMATION_TICK, TrackAutomation, Which, BEND_RANGE, STRAIGHT, is_straight, ramp_value};
 pub use bars_and_beats::{BarsAndBeats, BeatRefused};
 pub use beatbox::{
     Example, HeardAt, HeardSound, HitSound, Matched, MatchedTake, TaughtSound, TaughtSoundId, TaughtSounds, colour_free, drum_band, matched_take, sounds_heard, starting_guess,
@@ -1251,7 +1251,7 @@ pub use commands::{BarSpan, Command, CommandError, CrossfadeJoin, CrossfadeTooLo
 pub use drag::LiveSetting;
 pub use glide::{GlideTime, MAX_GLIDE_MS};
 pub use pan::{HARD_SIDE, Pan};
-pub use strip::{Strip, StripKey, StripSetting};
+pub use strip::{EffectSlot, EffectSlotId, Strip, StripKey, StripSetting};
 pub use buses::{Bus, BusId, MAX_BUSES, Output};
 pub use sends::{LOUDEST_SEND, Send, SendAmount, SendRefusal, TakenSend};
 pub use reverb_left_behind::{ReverbLeftBehind, SentToTheReverb, StripSending};

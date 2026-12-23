@@ -835,14 +835,12 @@ mod tests {
 
     fn with_an_effect_on_a_bus(mut session: Session) -> Session {
         session.edit(vec![Command::AddBus { name: "Drums".to_string() }]).unwrap();
-        let bus = session.project().buses()[0].clone();
+        let bus = session.project().buses()[0].id;
         let kit = session.project().tracks()[2].id;
-        let with_an_effect = saw_core::Bus { strip: saw_core::Strip { effects: vec![lowpass()], effects_on: vec![true], ..bus.strip.clone() }, ..bus.clone() };
         session
             .edit(vec![
-                Command::RemoveBus { bus: bus.id },
-                Command::RestoreBus { index: 0, bus: with_an_effect, routed: Vec::new(), sends: Vec::new() },
-                Command::RouteTrack { track: kit, output: saw_core::Output::Bus(bus.id) },
+                Command::AddEffect { strip: saw_core::StripKey::Bus(bus), effect: lowpass() },
+                Command::RouteTrack { track: kit, output: saw_core::Output::Bus(bus) },
             ])
             .unwrap();
         session

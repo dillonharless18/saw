@@ -31,7 +31,7 @@ use crate::stress_overrides::StressOverrides;
 use crate::syllable_splits::SyllableSplits;
 use crate::word_stresses::WordStresses;
 use crate::{
-    Automated, AutomationPoint, Curve, CurveRefusal, Lyric, ReverbLeftBehind, TrackAutomation, is_straight,
+    Automated, AutomationPoint, ControlId, Curve, CurveRefusal, EffectSlot, EffectSlotId, KnobCurve, Lyric, ReverbLeftBehind, TrackAutomation, is_straight,
     AudioSource, Clip, Fades, ProjectLens, Tone, ClipContent, ClipId, ClipPlacement, Cycling, GlideTime, Metronome, CountInSwitch, Key, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
     HARD_SIDE, LOUDEST_SEND, Send, SendAmount, MASTER_AT_REST, MASTER_RANGE, PADS, Pad, Pan, PluginRef, Project, REST_VOLUME, Strip, StripKey, Bus, BusId, MAX_BUSES, Output, RecordInput, Grid, ToolbarItem, TrackHeads, PaneWidths, SONG_MAP_HEIGHT_AS_BUILT, SINE_HARMONICS, Sound, SoundSettings, TimeSignature, Track, TrackColour, TrackId, TrackKind, Wave,
 };
@@ -40,7 +40,7 @@ pub const PROJECT_FILE: &str = "project.json";
 pub const FOLDER_EXTENSION: &str = "saw";
 
 const PROJECT_FORMAT: &str = "saw-project";
-const PROJECT_VERSION: u64 = 18;
+const PROJECT_VERSION: u64 = 19;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum StorageError {
@@ -343,6 +343,16 @@ struct EffectFile {
     plugin: PluginFile,
     #[serde(default = "on_unless_turned_off", skip_serializing_if = "is_on")]
     on: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    slot: Option<u32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    curves: Vec<KnobCurveFile>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct KnobCurveFile {
+    control: u32,
+    points: Vec<PointFile>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy)]
@@ -686,7 +696,16 @@ fn strip_sends(what: &str, from: StripKey, sends: &[SendFile], bus_ids: &HashSet
 }
 
 fn effect_files(strip: &Strip) -> Vec<EffectFile> {
-    strip.effects_switched().map(|(effect, on)| EffectFile { plugin: PluginFile::from(effect), on }).collect()
+    strip
+        .effects_switched()
+        .zip(&strip.effect_slots)
+        .map(|((effect, on), slot)| EffectFile {
+            plugin: PluginFile::from(effect),
+            on,
+            slot: Some(slot.id.0),
+            curves: slot.curves.iter().map(|knob| KnobCurveFile { control: knob.control.0, points: points_file(&knob.curve) }).collect(),
+        })
+        .collect()
 }
 
 impl From<&Bus> for BusFile {
@@ -722,7 +741,7 @@ impl BusFile {
             sends: strip_sends(&what, StripKey::Bus(BusId(self.id)), &self.sends, bus_ids)?,
             ..Strip::AT_REST
         }
-        .with_effects_read(&what, &self.effects)?;
+        .with_effects_read(&what, StripKey::Bus(BusId(self.id)), &self.effects)?;
         Ok(Bus { id: BusId(self.id), name: crate::track_name(self.name.trim()), strip })
     }
 }
@@ -756,17 +775,57 @@ fn strip_pan(what: &str, pan: i8) -> Result<Pan, StorageError> {
 }
 
 fn master_strip(effects: &[EffectFile]) -> Result<Strip, StorageError> {
-    Strip::AT_REST.with_effects_read(crate::strip::MASTER_WORDS, effects)
+    Strip::AT_REST.with_effects_read(crate::strip::MASTER_WORDS, StripKey::Master, effects)
 }
 
 impl Strip {
-    fn with_effects_read(self, what: &str, effects: &[EffectFile]) -> Result<Strip, StorageError> {
+    fn with_effects_read(self, what: &str, key: StripKey, effects: &[EffectFile]) -> Result<Strip, StorageError> {
         Ok(Strip {
             effects: (1..).zip(effects).map(|(n, effect)| effect.plugin.to_plugin(what, PluginPlace::Effect(n))).collect::<Result<_, _>>()?,
             effects_on: effects.iter().map(|effect| effect.on).collect(),
+            effect_slots: (1..).zip(effects).map(|(n, effect)| effect.slot_read(&format!("effect {n} on {what}"), key)).collect::<Result<_, _>>()?,
             ..self
         })
     }
+}
+
+impl EffectFile {
+    fn slot_read(&self, what: &str, strip: StripKey) -> Result<EffectSlot, StorageError> {
+        let id = EffectSlotId(self.slot.ok_or_else(|| damaged(format!("{what} has no slot id")))?);
+        let mut slot = EffectSlot::new(id);
+        for knob in &self.curves {
+            let control = ControlId(knob.control);
+            if slot.curves.iter().any(|kept: &KnobCurve| kept.control == control) {
+                return Err(damaged(format!("{what} has two curves for control {}", knob.control)));
+            }
+            let curve = curve_from(&knob.points, Automated::Control { strip, effect: id, control })
+                .map_err(|refusal| damaged(format!("the curve of control {} of {what}: {refusal}", knob.control)))?;
+            slot.set_curve(control, curve);
+        }
+        Ok(slot)
+    }
+}
+
+impl ProjectFile {
+    fn with_effect_slots_given(mut self) -> ProjectFile {
+        let effects = self
+            .tracks
+            .iter_mut()
+            .flat_map(|track| &mut track.effects)
+            .chain(self.buses.iter_mut().flat_map(|bus| &mut bus.effects))
+            .chain(&mut self.master_effects);
+        for effect in effects.filter(|effect| effect.slot.is_none()) {
+            effect.slot = Some(self.next_id);
+            self.next_id = self.next_id.saturating_add(1);
+        }
+        self
+    }
+}
+
+fn effect_slot_ids<'a>(tracks: &'a [TrackFile], buses: &'a [BusFile], master: &'a [EffectFile]) -> impl Iterator<Item = u32> + 'a {
+    let on_tracks = tracks.iter().flat_map(|track| &track.effects);
+    let on_buses = buses.iter().flat_map(|bus| &bus.effects);
+    on_tracks.chain(on_buses).chain(master).filter_map(|effect| effect.slot)
 }
 
 fn output_of(track: &TrackFile, buses: &[Bus]) -> Result<Output, StorageError> {
@@ -1192,6 +1251,10 @@ impl ProjectFile {
     }
 
     fn into_project_reading_hits_through(self, pad_at: PadAt) -> Result<Project, StorageError> {
+        self.with_effect_slots_given().into_project_with_effect_slots(pad_at)
+    }
+
+    fn into_project_with_effect_slots(self, pad_at: PadAt) -> Result<Project, StorageError> {
         check_ticks_per_quarter_note(self.ticks_per_quarter_note)?;
         let time_signature = self.time_signature.into_time_signature()?;
         check_tempo(self.tempo_bpm)?;
@@ -1203,7 +1266,7 @@ impl ProjectFile {
         check_id_counter(self.next_id)?;
         check_track_count(self.tracks.len())?;
         check_ticks_within_reach(&self.tracks, &self.clips)?;
-        check_ids_given_out_once(ids_drawn_from_the_shared_counter(&self.tracks, &self.buses, &self.clips), self.next_id)?;
+        check_ids_given_out_once(ids_drawn_from_the_shared_counter(&self.tracks, &self.buses, &self.clips).chain(effect_slot_ids(&self.tracks, &self.buses, &self.master_effects)), self.next_id)?;
         let clips = hits_read_through(pad_at, self.clips, &clips_on_kit_tracks(&self.tracks));
         let clips = into_clips(clips, &track_names_by_clip(&self.tracks))?;
         let buses = into_buses(self.buses)?;
@@ -1368,7 +1431,7 @@ fn check_ids_given_out_once(ids: impl Iterator<Item = u32>, next_id: u32) -> Res
     let mut seen = HashSet::new();
     for id in ids {
         if !seen.insert(id) {
-            return Err(damaged(format!("two tracks, buses or clips share the id {id}")));
+            return Err(damaged(format!("two effects, tracks, buses or clips share the id {id}")));
         }
         if id >= next_id {
             return Err(damaged("its id counter would give out an id already in use"));
@@ -1481,7 +1544,7 @@ impl TrackFile {
         self.check_kind_holds_its_clips(kind, &placed)?;
         let instrument = self.instrument(kind)?;
         let sends = strip_sends(&self.what(), StripKey::Track(TrackId(self.id)), &self.sends, bus_ids)?;
-        let strip = Strip { muted: self.muted, soloed: self.soloed, volume: self.volume, pan, sends, ..Strip::AT_REST }.with_effects_read(&self.what(), &self.effects)?;
+        let strip = Strip { muted: self.muted, soloed: self.soloed, volume: self.volume, pan, sends, ..Strip::AT_REST }.with_effects_read(&self.what(), StripKey::Track(TrackId(self.id)), &self.effects)?;
         let automation = self.automation()?;
         let settings_tweaked = self.settings_tweaked(kind)?;
         Ok(Track {

@@ -2323,6 +2323,12 @@ impl Session {
         self.edit_closing_for(commands, WhySetAside::HandEdit)
     }
 
+    pub fn replace_effect(&mut self, strip: StripKey, place: usize, effect: PluginRef) -> Result<Vec<Automated>, CommandError> {
+        let dropped = self.project.curves_of_effect(strip, place);
+        self.edit(vec![Command::ReplaceEffect { strip, place, effect, curves: Vec::new() }])?;
+        Ok(dropped)
+    }
+
     fn edit_closing_for(&mut self, commands: Vec<Command>, why_it_closes: WhySetAside) -> Result<Vec<NoteRef>, CommandError> {
         self.end_drag();
         let commands = self.project.with_the_cycle_on_when_its_range_is_set(commands);

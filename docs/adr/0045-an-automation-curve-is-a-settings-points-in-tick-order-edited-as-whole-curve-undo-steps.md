@@ -95,3 +95,39 @@ the lanes (05) drag points, and Claude (06) writes and clears curves.
   name a curve the same way.
 - Clip-attached automation, ramp shapes other than the bend's power curve, and
   recorded automation are not in this model; each would add to it.
+
+## Update, mixer 56
+
+- **A curve can drive one knob of one effect,**
+  `Automated::Control { strip, effect, control }`: the strip the effect is
+  on, its slot's id (`EffectSlotId`) and the knob's id (`ControlId`, the id
+  `plugin_controls` gives each knob, the same for SAW's own effects and for
+  plugins). The core does not check that the effect has that knob: only a
+  running plugin knows its knobs, so the lane and SAW's assistant check
+  before they send.
+- **Its range is 0 to 1: the knob's position from its least to its most,**
+  along the knob as it is drawn (so evenly through the octaves on a log
+  knob), as a volume curve keeps the fader's position. So the core needs no
+  plugin to know a curve's range, a missing plugin's curves open and save
+  unchanged, and a plugin update that moves a knob's ends keeps the curve's
+  shape. The engine, the lane and the assistant turn positions into the
+  knob's units.
+- **Every effect has a slot with an id that never changes,** drawn from the
+  project's shared id counter (as tracks, buses and clips are), so no two
+  slots share one and none is given again while the project lives. The
+  knob curves live in the slot (`EffectSlot.curves`), beside the strip's
+  effects and on-switches by place. So moving an effect, in its chain or to
+  another strip, takes its curves; removing it takes them in the same undo
+  step and undo brings both back; a duplicated track's effects get new
+  slots holding copies of the curves.
+- **Switching an effect to another plugin** is `Command::ReplaceEffect`: the
+  slot keeps its id and on-switch, its curves go in the same undo step, and
+  `Session::replace_effect` returns the curves that went, for the card. A
+  plugin that is merely missing keeps its curves.
+- **Saved under file version 19:** each effect saves its `slot` and its
+  `curves` (`[{ control, points }]`, left out when there are none). A file
+  from before gets slot ids when it is opened, from its counter in the
+  order of its tracks, buses and the master. A slot id that another slot,
+  track, bus or clip holds, or that the counter has not given out yet, is
+  refused, as is a knob with two curves.
+

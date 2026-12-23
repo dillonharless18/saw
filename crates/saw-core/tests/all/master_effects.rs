@@ -195,7 +195,11 @@ fn the_file_lists_the_master_effects_only_when_there_are_some() {
     let mut session = master_through_the_lowpass_and_the_delay();
     session.edit(switched(1, false)).unwrap();
 
-    assert_eq!(saved_json(session.project())["master_effects"], json!([{"id": LOWPASS, "state": ""}, {"id": DELAY, "state": "", "on": false}]));
+    let slots: Vec<u32> = session.project().strip(StripKey::Master).unwrap().effect_slots.iter().map(|slot| slot.id.0).collect();
+    assert_eq!(
+        saved_json(session.project())["master_effects"],
+        json!([{"id": LOWPASS, "state": "", "slot": slots[0]}, {"id": DELAY, "state": "", "on": false, "slot": slots[1]}])
+    );
     assert!(saved_json(a_synth().project()).get("master_effects").is_none());
 }
 

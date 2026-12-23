@@ -54,7 +54,11 @@ fn an_effect_saved_before_effects_could_be_switched_opens_on_and_only_an_off_eff
 
     assert_eq!(project.tracks()[VOCALS].strip.effects_on, vec![true, false]);
     let again: Value = serde_json::from_str(&project.to_file_text()).unwrap();
-    assert_eq!(again["tracks"][VOCALS]["effects"], json!([{ "id": "aufx:dely:ACME", "state": "" }, { "id": "aufx:verb:ACME", "state": "", "on": false }]));
+    let [delay, verb] = slots_of(&project, VOCALS);
+    assert_eq!(
+        again["tracks"][VOCALS]["effects"],
+        json!([{ "id": "aufx:dely:ACME", "state": "", "slot": delay }, { "id": "aufx:verb:ACME", "state": "", "on": false, "slot": verb }])
+    );
 }
 
 #[test]
@@ -70,7 +74,13 @@ fn a_track_with_two_effects_saves_and_reopens_with_both_in_order_with_their_stat
     assert_eq!(project.tracks()[VOCALS].strip.effects, vec![plugin("aufx:dely:ACME", &[1, 2, 3]), plugin("aufx:verb:ACME", &[])]);
     assert_eq!(reopened(&project), project);
     let again: Value = serde_json::from_str(&project.to_file_text()).unwrap();
-    assert_eq!(again["tracks"][VOCALS]["effects"], file["tracks"][VOCALS]["effects"]);
+    let [delay, verb] = slots_of(&project, VOCALS);
+    assert_eq!(again["tracks"][VOCALS]["effects"], json!([{ "id": "aufx:dely:ACME", "state": "AQID", "slot": delay }, { "id": "aufx:verb:ACME", "state": "", "slot": verb }]));
+}
+
+fn slots_of(project: &Project, track: usize) -> [u32; 2] {
+    let slots: Vec<u32> = project.tracks()[track].strip.effect_slots.iter().map(|slot| slot.id.0).collect();
+    slots.try_into().unwrap()
 }
 
 #[test]

@@ -286,7 +286,7 @@ fn a_crossfade_is_saved_in_frames_of_the_first_clips_file_and_reopens_as_it_was(
 
     let reopened = Project::from_file_text(&project.to_file_text()).unwrap();
 
-    assert_eq!(file["version"], 18);
+    assert_eq!(file["version"], 19);
     assert_eq!(record_of(&mut file, takes.verse)["crossfade_frames"], SECOND);
     assert!(record_of(&mut file, takes.chorus).get("crossfade_frames").is_none());
     assert_eq!(&reopened, project);

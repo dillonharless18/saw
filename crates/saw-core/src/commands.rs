@@ -8,10 +8,10 @@ use crate::{
 };
 use crate::buses::bad_bus_name_words;
 use crate::sends::{LOUDEST_SEND, Send, SendRefusal, TakenSend};
-use crate::strip::no_effect_there;
+use crate::strip::{EffectSlot, EffectSlotId, PlacedEffect, Strip, no_effect_there};
 use crate::glide::{GlideTime, MAX_GLIDE_MS};
 use crate::pan::{HARD_SIDE, Pan};
-use crate::automation::{Automated, CurveEdit, CurveRefusal};
+use crate::automation::{Automated, CurveEdit, CurveRefusal, KnobCurve};
 use crate::mix::{MASTER_AT_REST, TrackSetting};
 use crate::cut::{Cut, LoopCut, cuts_over, cuts_under, loops_cut_short, parts_added};
 use crate::repeats::RepeatsHeard;
@@ -128,6 +128,13 @@ pub enum Command {
         place: usize,
         effect: PluginRef,
         on: bool,
+        slot: EffectSlot,
+    },
+    ReplaceEffect {
+        strip: StripKey,
+        place: usize,
+        effect: PluginRef,
+        curves: Vec<KnobCurve>,
     },
     SetEffect {
         strip: StripKey,
@@ -341,6 +348,7 @@ impl Command {
             | Command::AddEffect { .. }
             | Command::RemoveEffect { .. }
             | Command::RestoreEffect { .. }
+            | Command::ReplaceEffect { .. }
             | Command::SetEffect { .. }
             | Command::MoveEffect { .. }
             | Command::SwitchEffect { .. }
@@ -577,6 +585,8 @@ pub enum CommandError {
     NoPluginId,
     NoEffectThere { name: String, place: usize },
     AnotherEffectThere { name: String, place: usize, there: String, given: String },
+    SameEffectThere { name: String, place: usize, id: String },
+    NoEffectSlot { strip: StripKey, slot: EffectSlotId },
     NoGlide { name: String, plays: Option<Sound> },
     NoSoundSettings { name: String, plays: Option<Sound> },
     BadSoundSetting { said: String },
@@ -765,6 +775,10 @@ impl fmt::Display for CommandError {
             CommandError::AnotherEffectThere { name, place, there, given } => {
                 write!(f, "the effect in place {} on {} is {}, not {}", place + 1, quoted_name(name), quoted_name(there), quoted_name(given))
             }
+            CommandError::SameEffectThere { name, place, id } => {
+                write!(f, "the effect in place {} on {} is already {}", place + 1, quoted_name(name), quoted_name(id))
+            }
+            CommandError::NoEffectSlot { strip, slot } => write!(f, "{strip} holds no effect {slot}"),
             CommandError::NoGlide { name, plays } => f.write_str(&no_glide_words(name, *plays)),
             CommandError::NoSoundSettings { name, plays } => f.write_str(&no_sound_settings_words(name, *plays)),
             CommandError::BadSoundSetting { said } => f.write_str(said),
@@ -1375,7 +1389,8 @@ impl Project {
             Command::SetTrackInstrument { track, instrument } => self.set_track_instrument(track, instrument),
             Command::AddEffect { strip, effect } => self.add_effect(strip, effect),
             Command::RemoveEffect { strip, place } => self.remove_effect(strip, place),
-            Command::RestoreEffect { strip, place, effect, on } => self.restore_effect(strip, place, effect, on),
+            Command::RestoreEffect { strip, place, effect, on, slot } => self.restore_effect(strip, place, PlacedEffect { effect, on, slot }),
+            Command::ReplaceEffect { strip, place, effect, curves } => self.replace_effect(strip, place, effect, curves),
             Command::SetEffect { strip, place, effect } => self.set_effect(strip, place, effect),
             Command::MoveEffect { strip, place, to_strip, to_place } => self.move_effect(strip, place, to_strip, to_place),
             Command::SwitchEffect { strip, place, on } => self.switch_effect(strip, place, on),
@@ -1483,13 +1498,15 @@ impl Project {
         self.check_room_for_a_track()?;
         let wanted = self.usable_track_name(&name, None)?;
         let original = self.tracks[index].clone();
-        self.check_ids_left(ids_for_a_track_with(distinct_clips(&original.placements)))?;
+        self.check_ids_left(ids_for_a_track_with(distinct_clips(&original.placements)) + original.strip.effect_slots.len())?;
         let placements = self.copy_clips_for(&original.placements);
         let id = TrackId(self.fresh_id());
+        let effect_slots = original.strip.effect_slots.iter().map(|slot| EffectSlot { id: EffectSlotId(self.fresh_id()), ..slot.clone() }).collect();
         let copy = Track {
             id,
             name: wanted,
             placements,
+            strip: Strip { effect_slots, ..original.strip },
             ..original
         };
         self.tracks.insert(index + 1, copy);
@@ -1613,19 +1630,27 @@ impl Project {
 
     fn add_effect(&mut self, strip: StripKey, effect: PluginRef) -> Result<Applied, CommandError> {
         let place = self.strip_mut(strip)?.1.effects.len();
-        self.restore_effect(strip, place, effect, true)
+        self.check_ids_left(1)?;
+        let slot = EffectSlot::new(EffectSlotId(self.fresh_id()));
+        self.restore_effect(strip, place, PlacedEffect { effect, on: true, slot })
     }
 
-    fn restore_effect(&mut self, strip: StripKey, place: usize, effect: PluginRef, on: bool) -> Result<Applied, CommandError> {
+    fn restore_effect(&mut self, strip: StripKey, place: usize, placed: PlacedEffect) -> Result<Applied, CommandError> {
         let (name, on_the_strip) = self.strip_mut(strip)?;
-        on_the_strip.put_effect_back(name, place, effect, on)?;
+        on_the_strip.put_effect_back(name, place, placed)?;
         Ok((Vec::new(), Command::RemoveEffect { strip, place }))
     }
 
     fn remove_effect(&mut self, strip: StripKey, place: usize) -> Result<Applied, CommandError> {
         let (name, on_the_strip) = self.strip_mut(strip)?;
-        let (place, effect, on) = on_the_strip.take_effect(name, place)?;
-        Ok((Vec::new(), Command::RestoreEffect { strip, place, effect, on }))
+        let (place, PlacedEffect { effect, on, slot }) = on_the_strip.take_effect(name, place)?;
+        Ok((Vec::new(), Command::RestoreEffect { strip, place, effect, on, slot }))
+    }
+
+    fn replace_effect(&mut self, strip: StripKey, place: usize, effect: PluginRef, curves: Vec<KnobCurve>) -> Result<Applied, CommandError> {
+        let (name, on_the_strip) = self.strip_mut(strip)?;
+        let (effect, curves) = on_the_strip.replace_effect(name, place, effect, curves)?;
+        Ok((Vec::new(), Command::ReplaceEffect { strip, place, effect, curves }))
     }
 
     fn set_effect(&mut self, strip: StripKey, place: usize, effect: PluginRef) -> Result<Applied, CommandError> {
@@ -1644,8 +1669,8 @@ impl Project {
         if to_place > room {
             return Err(no_effect_there(name, to_place));
         }
-        let (effect, on) = self.strip_mut(strip)?.1.took_effect(place);
-        self.strip_mut(to_strip)?.1.put_effect(to_place, effect, on);
+        let moving = self.strip_mut(strip)?.1.took_effect(place);
+        self.strip_mut(to_strip)?.1.put_effect(to_place, moving);
         Ok((Vec::new(), Command::MoveEffect { strip: to_strip, place: to_place, to_strip: strip, to_place: place }))
     }
 

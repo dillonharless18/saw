@@ -1,7 +1,7 @@
 use std::fmt;
 
 use crate::mix::{is_on_the_fader, set_reporting_change};
-use crate::{BusId, CommandError, Pan, PluginRef, Project, REST_VOLUME, Send, TrackId};
+use crate::{BusId, CommandError, ControlId, Curve, KnobCurve, Pan, PluginRef, Project, REST_VOLUME, Send, TrackId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum StripKey {
@@ -95,7 +95,49 @@ pub struct Strip {
     pub pan: Pan,
     pub effects: Vec<PluginRef>,
     pub effects_on: Vec<bool>,
+    pub effect_slots: Vec<EffectSlot>,
     pub sends: Vec<Send>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct EffectSlotId(pub u32);
+
+impl fmt::Display for EffectSlotId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct EffectSlot {
+    pub id: EffectSlotId,
+    pub curves: Vec<KnobCurve>,
+}
+
+static NO_CURVE: Curve = Curve::EMPTY;
+
+impl EffectSlot {
+    pub const fn new(id: EffectSlotId) -> EffectSlot {
+        EffectSlot { id, curves: Vec::new() }
+    }
+
+    pub fn curve_of(&self, control: ControlId) -> &Curve {
+        self.curves.iter().find(|knob| knob.control == control).map_or(&NO_CURVE, |knob| &knob.curve)
+    }
+
+    pub(crate) fn set_curve(&mut self, control: ControlId, curve: Curve) {
+        self.curves.retain(|knob| knob.control != control);
+        if !curve.is_empty() {
+            let place = self.curves.partition_point(|knob| knob.control < control);
+            self.curves.insert(place, KnobCurve { control, curve });
+        }
+    }
+}
+
+pub(crate) struct PlacedEffect {
+    pub(crate) effect: PluginRef,
+    pub(crate) on: bool,
+    pub(crate) slot: EffectSlot,
 }
 
 impl Strip {
@@ -106,6 +148,7 @@ impl Strip {
         pan: Pan::CENTRE,
         effects: Vec::new(),
         effects_on: Vec::new(),
+        effect_slots: Vec::new(),
         sends: Vec::new(),
     };
 
@@ -113,34 +156,34 @@ impl Strip {
         self.effects.iter().zip(self.effects_on.iter().copied())
     }
 
-    pub(crate) fn put_effect(&mut self, place: usize, effect: PluginRef, on: bool) {
-        self.effects.insert(place, effect);
-        self.effects_on.insert(place, on);
+    pub(crate) fn put_effect(&mut self, place: usize, placed: PlacedEffect) {
+        self.effects.insert(place, placed.effect);
+        self.effects_on.insert(place, placed.on);
+        self.effect_slots.insert(place, placed.slot);
     }
 
-    pub(crate) fn took_effect(&mut self, place: usize) -> (PluginRef, bool) {
-        (self.effects.remove(place), self.effects_on.remove(place))
+    pub(crate) fn took_effect(&mut self, place: usize) -> PlacedEffect {
+        PlacedEffect { effect: self.effects.remove(place), on: self.effects_on.remove(place), slot: self.effect_slots.remove(place) }
     }
 
     pub(crate) fn effect_place(&self, owner: &str, place: usize) -> Result<usize, CommandError> {
         (place < self.effects.len()).then_some(place).ok_or_else(|| no_effect_there(owner, place))
     }
 
-    pub(crate) fn put_effect_back(&mut self, owner: &str, place: usize, effect: PluginRef, on: bool) -> Result<(), CommandError> {
-        if effect.has_no_id() {
+    pub(crate) fn put_effect_back(&mut self, owner: &str, place: usize, placed: PlacedEffect) -> Result<(), CommandError> {
+        if placed.effect.has_no_id() {
             return Err(CommandError::NoPluginId);
         }
         if place > self.effects.len() {
             return Err(no_effect_there(owner, place));
         }
-        self.put_effect(place, effect, on);
+        self.put_effect(place, placed);
         Ok(())
     }
 
-    pub(crate) fn take_effect(&mut self, owner: &str, place: usize) -> Result<(usize, PluginRef, bool), CommandError> {
+    pub(crate) fn take_effect(&mut self, owner: &str, place: usize) -> Result<(usize, PlacedEffect), CommandError> {
         let place = self.effect_place(owner, place)?;
-        let (effect, on) = self.took_effect(place);
-        Ok((place, effect, on))
+        Ok((place, self.took_effect(place)))
     }
 
     pub(crate) fn set_effect(&mut self, owner: &str, place: usize, effect: PluginRef) -> Result<PluginRef, CommandError> {
@@ -150,6 +193,23 @@ impl Strip {
             return Err(CommandError::AnotherEffectThere { name: owner.to_string(), place, there: there.id.clone(), given: effect.id });
         }
         Ok(std::mem::replace(&mut self.effects[place], effect))
+    }
+
+    pub(crate) fn replace_effect(&mut self, owner: &str, place: usize, effect: PluginRef, curves: Vec<KnobCurve>) -> Result<(PluginRef, Vec<KnobCurve>), CommandError> {
+        let place = self.effect_place(owner, place)?;
+        if effect.has_no_id() {
+            return Err(CommandError::NoPluginId);
+        }
+        if self.effects[place].id == effect.id {
+            return Err(CommandError::SameEffectThere { name: owner.to_string(), place, id: effect.id });
+        }
+        let was = std::mem::replace(&mut self.effects[place], effect);
+        let curves_were = std::mem::replace(&mut self.effect_slots[place].curves, curves);
+        Ok((was, curves_were))
+    }
+
+    pub fn effect_slot(&self, id: EffectSlotId) -> Option<&EffectSlot> {
+        self.effect_slots.iter().find(|slot| slot.id == id)
     }
 
     pub(crate) fn switch_effect(&mut self, owner: &str, place: usize, on: bool) -> Result<bool, CommandError> {

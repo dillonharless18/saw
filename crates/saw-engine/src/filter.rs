@@ -365,6 +365,13 @@ pub struct Filter {
 }
 
 impl Filter {
+    pub const MODE: u32 = 0;
+    pub const CUTOFF: u32 = 1;
+    pub const RESONANCE: u32 = 2;
+    pub const WOBBLE_RATE: u32 = 3;
+    pub const WOBBLE_DEPTH: u32 = 4;
+    pub const WOBBLE_SHAPE: u32 = 5;
+
     pub fn from_state(sample_rate: u32, state: &[u8]) -> Filter {
         Filter::at(sample_rate, FilterSetting::from_state(state))
     }

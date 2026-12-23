@@ -78,6 +78,9 @@ pub struct Reverb {
 }
 
 impl Reverb {
+    pub const SIZE: u32 = 0;
+    pub const MIX: u32 = 1;
+
     pub fn new(sample_rate: u32) -> Self {
         Self {
             left: Tank::new(sample_rate, 0),

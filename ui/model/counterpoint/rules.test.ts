@@ -63,6 +63,11 @@ describe("which voice-leading rules apply", () => {
     expect(rulesFor(LENS_DEFAULT, "reggae").lensName).toBe("Reggae");
   });
 
+  it("gives scoring pop's rules, as no scoring source read teaches voice leading and its doublings are octaves of one line", () => {
+    expect(LENS_RULES.scoring).toEqual(LENS_RULES.pop);
+    expect(rulesFor(LENS_DEFAULT, "scoring").lensName).toBe("Scoring");
+  });
+
   it("lets metal's power chords, root and fifth, move in parallel, as rock does", () => {
     expect(LENS_RULES.metal).toEqual(LENS_RULES.rock);
     expect(rulesFor(LENS_DEFAULT, "metal").lensName).toBe("Metal");

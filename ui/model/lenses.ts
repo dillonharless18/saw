@@ -495,6 +495,31 @@ export const LENSES: readonly Lens[] = [
       "bubble on organ, snare for the rim. Keep the bass loud. Dub's echoes and reverb need effect plugins found " +
       "here, on a bus: echoes in triplets, reverb thrown on one snare hit."),
   ]),
+  lensOfParts("scoring", "Scoring", [
+    harmony({ voiceLeading: LOOSE, offersSchemata: false }, ["rewrite_chords"],
+      "A held or pulsed low pedal steadies a scene, and chords that clash with it raise tension.",
+      "A pedal, one low note held or pulsed under moving chords, steadies a scene; chords that clash with it, or " +
+      "turn from major to minor, raise tension, and a return to rest releases it."),
+    part("melody", ["transform_notes", "copy_bars"],
+      "Short themes for characters, places or ideas, brought back changed as the story moves.",
+      "Give each character, place or idea a short theme; a rhythm or a chord sequence can be one. Bring it back " +
+      "changed as the story moves: in another key, mode, meter or tempo, inverted, in longer or shorter notes, cut " +
+      "to a fragment, reharmonised, or on another instrument."),
+    part("form", ["copy_bars", "change_track"],
+      "Cues spotted by where they start and stop, restrained under dialogue, and game music as loops, layers or segments.",
+      "Spot first: agree where each cue starts and stops and what it does. Not every moment needs music; a pause " +
+      "can stay silent. Under dialogue, stay restrained, out of the voice's way. A sting of a few seconds marks a " +
+      "moment or states the theme. Build suspense with a figure that climbs as it repeats or with parts added; " +
+      "thin them to release. For a game: loops whose end leads back to their start; layers on one tempo, key and " +
+      "length, each a group of instruments, right in any mix; or segments starting on bar lines, joined audibly or " +
+      "seamlessly, a choice."),
+    part("sound", ["set_project", "change_track", "check_mix"],
+      "Claude says SAW has no picture, hit points or tempo changes, and lands a hit by nudging the tempo onto a bar line.",
+      "There's no picture, timecode, hit point, tempo or meter change, choir, harp, timpani or celeste here: say " +
+      "so. Ask a scene's length in seconds and work out its bars at the tempo; to land one hit, nudge the " +
+      "tempo so it falls on a bar line. Keep at most three independent parts, the rest doubling them. Give each " +
+      "layer or stem its own track: the user's export writes a sound file for each."),
+  ]),
 ];
 
 const builtinNamed = (id: string): Lens | undefined => LENSES.find((lens) => lens.id === id);

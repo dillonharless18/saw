@@ -57,11 +57,25 @@ fn each_sound_has_a_name_and_a_name_taken_is_numbered_past() {
 }
 
 #[test]
-fn the_kit_has_eight_pads_on_their_general_midi_notes() {
+fn the_kit_has_thirteen_pads_on_their_general_midi_notes_the_drums_then_the_cymbals_each_in_note_order() {
     let pads: Vec<(&str, u8)> = PADS.iter().map(|pad| (pad.name(), pad.pitch())).collect();
     assert_eq!(
         pads,
-        [("kick", 36), ("snare", 38), ("clap", 39), ("low tom", 45), ("mid tom", 47), ("high tom", 50), ("closed hat", 42), ("open hat", 46)]
+        [
+            ("kick", 36),
+            ("rim", 37),
+            ("snare", 38),
+            ("clap", 39),
+            ("low tom", 45),
+            ("mid tom", 47),
+            ("high tom", 50),
+            ("closed hat", 42),
+            ("open hat", 46),
+            ("crash", 49),
+            ("ride", 51),
+            ("china", 52),
+            ("splash", 55),
+        ]
     );
 
     for pad in PADS {
@@ -72,7 +86,7 @@ fn the_kit_has_eight_pads_on_their_general_midi_notes() {
 #[test]
 fn every_pitch_that_is_no_pads_note_is_refused_on_a_drum_track_naming_the_pads_on_their_new_notes() {
     let (mut s, drums) = new_synth_project_plus_drums();
-    let pads = "kick C2, snare D2, clap D#2, low tom A2, mid tom B2, high tom D3, closed hat F#2, open hat A#2";
+    let pads = "kick C2, rim C#2, snare D2, clap D#2, low tom A2, mid tom B2, high tom D3, closed hat F#2, open hat A#2, crash C#3, ride D#3, china E3, splash G3";
 
     for pitch in (0..=127).filter(|pitch| PADS.iter().all(|pad| pad.pitch() != *pitch)) {
         assert_eq!(Pad::at_pitch(pitch), None, "{pitch}");
@@ -104,7 +118,7 @@ fn a_note_that_is_on_no_pad_is_refused_on_a_drum_track_and_is_fine_on_a_synth() 
     assert_eq!(refused, CommandError::NotAPad(None));
     let reason = refused.to_string();
     assert!(
-        reason.contains("kick C2") && reason.contains("open hat A#2"),
+        reason.contains("kick C2") && reason.contains("splash G3"),
         "names every pad with the pitch its hits are written as, for whoever has to try again: {reason}"
     );
     assert!(s.project().timeline_notes().is_empty());
@@ -114,7 +128,7 @@ fn a_note_that_is_on_no_pad_is_refused_on_a_drum_track_and_is_fine_on_a_synth() 
 #[test]
 fn a_hit_can_be_moved_to_another_pad_but_not_off_the_pads() {
     let (mut s, drums) = new_synth_project_plus_drums();
-    let hit = note_at_the_start(&mut s, drums, Pad::OpenHat.pitch()).unwrap();
+    let hit = note_at_the_start(&mut s, drums, Pad::Splash.pitch()).unwrap();
 
     let off_the_top = s.edit(vec![Command::MoveNotes {
         notes: hit.clone(),
@@ -129,7 +143,7 @@ fn a_hit_can_be_moved_to_another_pad_but_not_off_the_pads() {
         delta_pitch: -1,
     }])
     .unwrap();
-    assert_eq!(s.project().timeline_notes()[0].pitch, Pad::ClosedHat.pitch());
+    assert_eq!(s.project().timeline_notes()[0].pitch, Pad::China.pitch());
 }
 
 #[test]
@@ -166,7 +180,7 @@ fn changing_the_velocity_of_drum_hits_proposes_them_louder_on_the_same_pads() {
 }
 
 #[test]
-fn shifting_a_kick_one_pad_up_proposes_a_snare_where_it_was_and_as_hard() {
+fn shifting_a_kick_one_pad_up_proposes_the_rim_where_it_was_and_as_hard() {
     let (mut s, drums) = new_synth_project_plus_drums();
     note_at_the_start(&mut s, drums, Pad::Kick.pitch()).unwrap();
 
@@ -175,7 +189,7 @@ fn shifting_a_kick_one_pad_up_proposes_a_snare_where_it_was_and_as_hard() {
     let hit = proposal.picked()[0].added[0];
     assert_eq!(
         (hit.pitch, hit.start_tick, hit.duration_ticks, hit.velocity),
-        (Pad::Snare.pitch(), 0, SIXTEENTH, HIT_VELOCITY)
+        (Pad::Rim.pitch(), 0, SIXTEENTH, HIT_VELOCITY)
     );
     assert_eq!(s.project().timeline_notes()[0].pitch, Pad::Kick.pitch(), "the music is as it was until it is accepted");
 }
@@ -190,38 +204,38 @@ fn shifting_hits_down_takes_each_one_the_same_number_of_pads_down_the_kit() {
 
     let mut pitches: Vec<u8> = proposal.picked()[0].added.iter().map(|hit| hit.pitch).collect();
     pitches.sort_unstable();
-    assert_eq!(pitches, [Pad::Kick.pitch(), Pad::HighTom.pitch()]);
+    assert_eq!(pitches, [Pad::Rim.pitch(), Pad::HighTom.pitch()]);
 }
 
 #[test]
-fn shifting_an_open_hat_up_is_refused_naming_the_hit_and_the_top_pad() {
+fn shifting_a_splash_up_is_refused_naming_the_hit_and_the_top_pad() {
     let (mut s, drums) = new_synth_project_plus_drums();
-    note_at_the_start(&mut s, drums, Pad::OpenHat.pitch()).unwrap();
+    note_at_the_start(&mut s, drums, Pad::Splash.pitch()).unwrap();
 
     let refused = s.transform_notes(drums_bar(1), Transform::ShiftPad { pads: 1 }).unwrap_err();
 
     assert_eq!(
         refused,
         TransformError::PastTheLastPad {
-            hit: "open-hat".to_string(),
+            hit: "splash".to_string(),
             position: "1.1.000".to_string(),
             above: true,
         }
     );
     assert_eq!(
         refused.to_string(),
-        "nothing was proposed: that would take the open-hat at 1.1.000 past the top pad, the open-hat. Shift by \
+        "nothing was proposed: that would take the splash at 1.1.000 past the top pad, the splash. Shift by \
          fewer pads, or leave that hit out."
     );
     assert!(s.proposal().is_none());
 }
 
 #[test]
-fn shifting_a_snare_two_pads_down_is_refused_naming_the_bottom_pad() {
+fn shifting_a_snare_three_pads_down_is_refused_naming_the_bottom_pad() {
     let (mut s, drums) = new_synth_project_plus_drums();
     note_at_the_start(&mut s, drums, Pad::Snare.pitch()).unwrap();
 
-    let refused = s.transform_notes(drums_bar(1), Transform::ShiftPad { pads: -2 }).unwrap_err();
+    let refused = s.transform_notes(drums_bar(1), Transform::ShiftPad { pads: -3 }).unwrap_err();
 
     assert!(refused.to_string().contains("the snare at 1.1.000 past the bottom pad, the kick"), "{refused}");
 }
@@ -340,7 +354,7 @@ fn a_file_with_a_sound_this_build_does_not_know_or_a_hit_on_no_pad_is_not_opened
     assert!(refused.to_string().contains("pad"), "{refused}");
 }
 
-const PAD_WORDS_CLAUDE_READS_AND_WRITES: &str = "kick, snare, clap, low-tom, mid-tom, high-tom, closed-hat, open-hat";
+const PAD_WORDS_CLAUDE_READS_AND_WRITES: &str = "kick, rim, snare, clap, low-tom, mid-tom, high-tom, closed-hat, open-hat, crash, ride, china, splash";
 
 #[test]
 fn claude_reads_a_drum_tracks_hits_by_the_names_of_their_pads() {
@@ -689,7 +703,7 @@ fn each_sound_says_which_rows_an_empty_track_of_it_shows() {
 
     assert_eq!(Sound::Synth.home_range(), C3_TO_B4);
     assert_eq!(Sound::Bass.home_range(), E1_TO_D_SHARP_3, "two octaves up from the bass guitar's lowest note");
-    assert_eq!(Sound::DrumKit.home_range(), (Pad::Kick.pitch(), Pad::HighTom.pitch()), "from the lowest pad's note to the highest's");
+    assert_eq!(Sound::DrumKit.home_range(), (Pad::Kick.pitch(), Pad::Splash.pitch()), "from the lowest pad's note to the highest's");
 }
 
 #[test]
@@ -975,7 +989,7 @@ fn every_sound_opens_on_its_own_rows_and_only_the_kit_on_its_pads() {
             (Sound::AltoSax, (53, 76), false),
             (Sound::TenorSax, (46, 69), false),
             (Sound::BaritoneSax, (36, 59), false),
-            (Sound::DrumKit, (36, 50), true),
+            (Sound::DrumKit, (36, 55), true),
         ]
     );
 }
@@ -1044,8 +1058,8 @@ fn moving_a_mixed_selection_of_hits_takes_each_one_the_same_number_of_pads() {
 }
 
 #[test]
-fn moving_the_open_hat_up_or_the_kick_down_is_refused_and_no_hit_moves() {
-    for (off_the_end, pads) in [(Pad::OpenHat, 1), (Pad::Kick, -1)] {
+fn moving_the_splash_up_or_the_kick_down_is_refused_and_no_hit_moves() {
+    for (off_the_end, pads) in [(Pad::Splash, 1), (Pad::Kick, -1)] {
         let (mut s, hits) = drums_hitting(&[Pad::Clap, off_the_end]);
         let (before, steps_before) = (summary(s.project()), s.done_step_ids());
 
@@ -1073,7 +1087,7 @@ fn undoing_a_move_by_pads_puts_every_hit_back_on_its_pad() {
     let before = summary(s.project());
 
     moved_by(&mut s, &hits, -1).unwrap();
-    assert_eq!(pads_hit(&s), [Some(Pad::Kick), Some(Pad::Clap), Some(Pad::HighTom)]);
+    assert_eq!(pads_hit(&s), [Some(Pad::Rim), Some(Pad::Clap), Some(Pad::HighTom)]);
     s.undo().unwrap();
 
     assert_eq!(summary(s.project()), before);
@@ -1141,12 +1155,21 @@ fn the_glide_time_is_said_before_how_the_track_is_heard() {
 }
 
 #[test]
-fn the_kick_and_the_closed_hat_moved_up_one_land_on_the_snare_and_the_open_hat() {
+fn the_kick_and_the_closed_hat_moved_up_one_land_on_the_rim_and_the_open_hat() {
     let (mut s, hits) = drums_hitting(&[Pad::Kick, Pad::ClosedHat]);
 
     moved_by(&mut s, &hits, 1).unwrap();
 
-    assert_eq!(pads_hit(&s), [Some(Pad::Snare), Some(Pad::OpenHat)]);
+    assert_eq!(pads_hit(&s), [Some(Pad::Rim), Some(Pad::OpenHat)]);
+}
+
+#[test]
+fn the_open_hat_moved_up_one_lands_on_the_crash_and_each_cymbal_on_the_next() {
+    let (mut s, hits) = drums_hitting(&[Pad::OpenHat, Pad::Crash, Pad::Ride, Pad::China]);
+
+    moved_by(&mut s, &hits, 1).unwrap();
+
+    assert_eq!(pads_hit(&s), [Some(Pad::Crash), Some(Pad::Ride), Some(Pad::China), Some(Pad::Splash)]);
 }
 
 #[test]
@@ -1159,12 +1182,34 @@ fn the_high_tom_moved_up_one_lands_on_the_closed_hat_the_next_row_though_a_lower
 }
 
 #[test]
-fn claudes_shift_pad_1_on_the_kick_and_the_closed_hat_proposes_the_snare_and_the_open_hat() {
+fn claudes_shift_pad_1_on_the_kick_and_the_closed_hat_proposes_the_rim_and_the_open_hat() {
     let (mut s, _) = drums_hitting(&[Pad::Kick, Pad::ClosedHat]);
 
     let proposal = s.transform_notes(drums_bar(1), Transform::ShiftPad { pads: 1 }).unwrap();
 
     let mut proposed: Vec<(u64, Option<Pad>)> = proposal.picked()[0].added.iter().map(|hit| (hit.start_tick, Pad::at_pitch(hit.pitch))).collect();
     proposed.sort_unstable_by_key(|(start, _)| *start);
-    assert_eq!(proposed, [(0, Some(Pad::Snare)), (SIXTEENTH, Some(Pad::OpenHat))]);
+    assert_eq!(proposed, [(0, Some(Pad::Rim)), (SIXTEENTH, Some(Pad::OpenHat))]);
+}
+
+#[test]
+fn claudes_shift_pad_1_takes_each_pad_to_the_next_up_the_kits_list_from_the_kick_to_the_splash() {
+    for step in PADS.windows(2) {
+        let (mut s, _) = drums_hitting(&[step[0]]);
+
+        let proposal = s.transform_notes(drums_bar(1), Transform::ShiftPad { pads: 1 }).unwrap();
+
+        assert_eq!(Pad::at_pitch(proposal.picked()[0].added[0].pitch), Some(step[1]), "{:?} one pad up", step[0]);
+    }
+}
+
+#[test]
+fn claudes_shift_pad_minus_1_takes_the_snare_to_the_rim_and_the_crash_to_the_open_hat() {
+    let (mut s, _) = drums_hitting(&[Pad::Snare, Pad::Crash]);
+
+    let proposal = s.transform_notes(drums_bar(1), Transform::ShiftPad { pads: -1 }).unwrap();
+
+    let mut proposed: Vec<(u64, Option<Pad>)> = proposal.picked()[0].added.iter().map(|hit| (hit.start_tick, Pad::at_pitch(hit.pitch))).collect();
+    proposed.sort_unstable_by_key(|(start, _)| *start);
+    assert_eq!(proposed, [(0, Some(Pad::Rim)), (SIXTEENTH, Some(Pad::OpenHat))]);
 }

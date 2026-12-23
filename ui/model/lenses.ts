@@ -336,9 +336,9 @@ export const LENSES: readonly Lens[] = [
       "snare, at about 160–200 bpm. Double kick runs 16ths with bursts of 16th triplets, in flurries with gaps; " +
       "even or varied hits are a choice. Play tight to the grid.", { feel: "straight" }),
     part("sound", ["change_track", "check_mix"],
-      "Claude says SAW has no ride, crash or guitar sound; mix advice doubles the rhythm parts and pans them hard apart.",
-      "The kit here has no ride, crash or china and there is no guitar sound: say so; use hats, and the bass or the " +
-      "lead an octave up. In the mix the rhythm parts are doubled and panned hard apart, the bass fills the low " +
+      "Claude says SAW has no guitar sound; mix advice doubles the rhythm parts and pans them hard apart.",
+      "There is no guitar sound here: say so; use the bass, or the lead an octave up. The ride part often goes on " +
+      "the crash or china. In the mix the rhythm parts are doubled and panned hard apart, the bass fills the low " +
       "mids they leave, and the kick has a bright click (higher for fast double kick) and no boost in its deepest " +
       "lows."),
   ]),
@@ -355,9 +355,9 @@ export const LENSES: readonly Lens[] = [
       "they're outside it, never call them wrong. Melody draws on the blues scale (1 b3 4 b5 5 b7) or the major blues " +
       "scale (1 2 b3 3 5 6)."),
     part("groove", ["write_notes", "transform_notes"],
-      "A shuffle: long-short 8ths on the hats, snare on 2 and 4 or on 3, chords rocking 5th to 6th, written as notes and swung.",
-      "The shuffle is the feel: 8ths long-short, a triplet with its middle note left out, so swing them to about 67. Hats " +
-      "play it, the snare lands on 2 and 4 (on 3 for a half-time shuffle), and chords may rock from root and 5th to root " +
+      "A shuffle: long-short 8ths on the ride, snare on 2 and 4 or on 3, chords rocking 5th to 6th, written as notes and swung.",
+      "The shuffle is the feel: 8ths long-short, a triplet with its middle note left out, so swing them to about 67. The " +
+      "ride plays it, the snare lands on 2 and 4 (on 3 for a half-time shuffle), and chords may rock from root and 5th to root " +
       "and 6th. Write it as notes, then swing it.", SWUNG),
     part("bass", ["write_notes"],
       "The bass walks quarter notes through the chords or doubles the riff and the kick.",
@@ -368,8 +368,8 @@ export const LENSES: readonly Lens[] = [
       "Call and response: the voice sings in a phrase's first two bars, an instrument answers in the other " +
       "two."),
     part("sound", ["change_track"],
-      "Claude says SAW has no guitar or ride cymbal sound, and uses the electric piano or the lead instead.",
-      "There is no guitar or ride cymbal sound here: say so, and use the electric piano or the lead."),
+      "Claude says SAW has no guitar sound, and uses the electric piano or the lead instead.",
+      "There is no guitar sound here: say so, and use the electric piano or the lead."),
     part("words", [],
       "Verses of three lines: a line, the line again, then a line that answers it.",
       "A verse is three lines, one to a phrase: a line, the line again (perhaps changed), then a line answering it."),
@@ -400,8 +400,8 @@ export const LENSES: readonly Lens[] = [
       "bars or more of mostly drums, to mix in and out on. Breakdowns drop the kick and bass. Chicago house mutes " +
       "the clap for a few bars."),
     part("sound", ["change_track"],
-      "Claude says SAW has no sidechain, filter curve or extra percussion, and gives the chords an organ or electric piano.",
-      "There is no sidechain, filter curve, rimshot, shaker or conga here: say so, place the bass to clear the " +
+      "Claude says SAW has no sidechain, filter curve, shaker or conga, and gives the chords an organ or electric piano.",
+      "There is no sidechain, filter curve, shaker or conga here: say so (a rimshot goes on the rim), place the bass to clear the " +
       "kick where needed, and build with parts and volume curves. Chords suit organ or electric piano. French house loops a " +
       "short disco phrase, filtered and pumping: write it as notes."),
   ]),
@@ -431,8 +431,8 @@ export const LENSES: readonly Lens[] = [
       "breakdown is optional and may sit mid-track. Tracks run four minutes or more, for mixing."),
     part("sound", ["change_track", "check_mix"],
       "Claude says SAW has no wobble, growl, sidechain or filter curve; the kick sits above the sub; dub's echoes need effect plugins.",
-      "There is no wobble (a filter swept in time), growl, sidechain, filter curve, tambourine or rimshot here: " +
-      "say so, and write the bass's notes and rhythm for a wobble added later. Keep the kick above the sub and " +
+      "There is no wobble (a filter swept in time), growl, sidechain, filter curve or tambourine here: say so " +
+      "(rimshots go on the rim), and write the bass's notes and rhythm for a wobble added later. Keep the kick above the sub and " +
       "leads in the mids. Dub's reverb and delay, and distortion, need effect plugins found here: send to a bus " +
       "with them."),
   ]),
@@ -461,8 +461,8 @@ export const LENSES: readonly Lens[] = [
       "Afrobeats songs are short: smooth verses and catchy hooks. Amapiano opens on the beat alone, then adds or " +
       "takes away parts every 4 or 8 bars."),
     part("sound", ["change_track", "check_mix"],
-      "Claude says SAW has no shaker, rimshot, conga or log drum; percussion mixed bright and forward, the low end smooth.",
-      "There is no shaker, rimshot, conga or log drum sound here: say so; closed hats can carry the shaker's 16ths, " +
+      "Claude says SAW has no shaker, conga or log drum; percussion mixed bright and forward, the low end smooth.",
+      "There is no shaker, conga or log drum sound here: say so; closed hats can carry the shaker's 16ths, " +
       "loud on the 8ths and softer between. Mix the percussion bright and forward, fills on a track of their own, " +
       "a smooth low end, the mix wide."),
   ]),
@@ -480,7 +480,7 @@ export const LENSES: readonly Lens[] = [
       "Write the drop on beat 3, as write_pattern's one drop does: beat 1 empty, kick and snare together on 3. Rockers: kick on 1 and 3. Steppers: kick on every beat. The skank, short chords, hits 2 and " +
       "4; at half this tempo, two bars as one, the drop falls on 2 and 4 and the skank on every and, the same " +
       "groove. Single or double chop is a choice. The organ bubbles low on the 8ths between beats. Hats are " +
-      "usually swung; straight is a choice. A snare on the last 8th closes each four bars."),
+      "usually swung; straight is a choice. A rim on the last 8th closes each four bars."),
     part("bass", [],
       "The bass carries the tune: a short repeated riff with rests, a touch behind the beat, starting on 1 or after it.",
       "The bass carries the tune: a short repeated riff with rests, on roots, 3rds and 5ths, starting on 1 or " +
@@ -490,9 +490,9 @@ export const LENSES: readonly Lens[] = [
       "A riddim (drums and bass) loops and is reused under versions. A dub drops the vocal and brings parts in " +
       "and out a fraction before the beat, then drums and bass back together."),
     part("sound", ["change_track", "check_mix"],
-      "Claude says SAW has no guitar, rim, crash, melodica, tape echo or spring reverb; the skank goes on electric piano or organ.",
-      "No guitar, rim, crash, melodica, tape echo or spring reverb here: say so. Skank on electric piano or organ, " +
-      "bubble on organ, snare for the rim. Keep the bass loud. Dub's echoes and reverb need effect plugins found " +
+      "Claude says SAW has no guitar, melodica, tape echo or spring reverb; the skank goes on electric piano or organ.",
+      "No guitar, melodica, tape echo or spring reverb here: say so. Skank on electric piano or organ, " +
+      "bubble on organ. Keep the bass loud. Dub's echoes and reverb need effect plugins found " +
       "here, on a bus: echoes in triplets, reverb thrown on one snare hit."),
   ]),
   lensOfParts("scoring", "Scoring", [

@@ -175,6 +175,7 @@ impl TrackKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Pad {
     Kick,
+    Rim,
     Snare,
     Clap,
     LowTom,
@@ -182,10 +183,15 @@ pub enum Pad {
     HighTom,
     ClosedHat,
     OpenHat,
+    Crash,
+    Ride,
+    China,
+    Splash,
 }
 
-pub const PADS: [Pad; 8] = [
+pub const PADS: [Pad; 13] = [
     Pad::Kick,
+    Pad::Rim,
     Pad::Snare,
     Pad::Clap,
     Pad::LowTom,
@@ -193,12 +199,17 @@ pub const PADS: [Pad; 8] = [
     Pad::HighTom,
     Pad::ClosedHat,
     Pad::OpenHat,
+    Pad::Crash,
+    Pad::Ride,
+    Pad::China,
+    Pad::Splash,
 ];
 
 impl Pad {
     pub fn name(self) -> &'static str {
         match self {
             Pad::Kick => "kick",
+            Pad::Rim => "rim",
             Pad::Snare => "snare",
             Pad::Clap => "clap",
             Pad::LowTom => "low tom",
@@ -206,12 +217,17 @@ impl Pad {
             Pad::HighTom => "high tom",
             Pad::ClosedHat => "closed hat",
             Pad::OpenHat => "open hat",
+            Pad::Crash => "crash",
+            Pad::Ride => "ride",
+            Pad::China => "china",
+            Pad::Splash => "splash",
         }
     }
 
     pub const fn pitch(self) -> u8 {
         match self {
             Pad::Kick => 36,
+            Pad::Rim => 37,
             Pad::Snare => 38,
             Pad::Clap => 39,
             Pad::LowTom => 45,
@@ -219,6 +235,10 @@ impl Pad {
             Pad::HighTom => 50,
             Pad::ClosedHat => 42,
             Pad::OpenHat => 46,
+            Pad::Crash => 49,
+            Pad::Ride => 51,
+            Pad::China => 52,
+            Pad::Splash => 55,
         }
     }
 
@@ -229,8 +249,8 @@ impl Pad {
     pub const fn band(self) -> DrumBand {
         match self {
             Pad::Kick | Pad::LowTom => DrumBand::Low,
-            Pad::Snare | Pad::Clap | Pad::MidTom | Pad::HighTom => DrumBand::Mid,
-            Pad::ClosedHat | Pad::OpenHat => DrumBand::High,
+            Pad::Rim | Pad::Snare | Pad::Clap | Pad::MidTom | Pad::HighTom => DrumBand::Mid,
+            Pad::ClosedHat | Pad::OpenHat | Pad::Crash | Pad::Ride | Pad::China | Pad::Splash => DrumBand::High,
         }
     }
 }

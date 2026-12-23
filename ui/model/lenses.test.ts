@@ -111,6 +111,10 @@ describe("lenses", () => {
       metal: [
         ["Riffs carry it,", "Riffs carry metal,"],
         ["short notes on the pedal,", "short notes on a low pedal,"],
+        [
+          "The kit here has no ride, crash or china and there is no guitar sound: say so; use hats, and the bass or the lead an octave up.",
+          "There is no guitar sound here: say so; use the bass, or the lead an octave up. The ride part often goes on the crash or china.",
+        ],
       ],
     };
 
@@ -279,15 +283,15 @@ describe("lenses", () => {
   it("dubstep's card writes the half-time snare on beat 3 at full tempo, has Claude say which of its sounds SAW can't play, and leaves the wobble's notes for later", () => {
     const card = lensOf("dubstep")!.card;
     expect(card).toContain("snare on beat 3");
-    for (const missing of ["wobble", "growl", "sidechain", "filter curve", "tambourine", "rimshot"]) expect(card).toContain(missing);
-    expect(card).toContain("say so, and write the bass's notes and rhythm for a wobble added later");
+    for (const missing of ["wobble", "growl", "sidechain", "filter curve", "tambourine"]) expect(card).toContain(missing);
+    expect(card).toContain("(rimshots go on the rim), and write the bass's notes and rhythm for a wobble added later");
     expect(card).toContain("need effect plugins found here");
   });
 
   it("afrobeats' card calls the afrobeats kick common practice, not taught, and has Claude say which of its sounds SAW can't play", () => {
     const card = lensOf("afrobeats")!.card;
     expect(card).toContain("Where the afrobeats kick lands is common practice, not taught");
-    expect(card).toContain("There is no shaker, rimshot, conga or log drum sound here: say so");
+    expect(card).toContain("There is no shaker, conga or log drum sound here: say so");
   });
 
   it("reggae's card writes in the count with the drop on beat 3, where the skank is on 2 and 4, names the half-tempo count's ands as the same groove, settles rockers and steppers, and has Claude say which of its sounds SAW can't play", () => {
@@ -296,7 +300,8 @@ describe("lenses", () => {
     expect(card).toContain("The skank, short chords, hits 2 and 4");
     expect(card).toContain("at half this tempo, two bars as one, the drop falls on 2 and 4 and the skank on every and, the same groove");
     expect(card).toContain("Rockers: kick on 1 and 3. Steppers: kick on every beat.");
-    expect(card).toContain("No guitar, rim, crash, melodica, tape echo or spring reverb here: say so");
+    expect(card).toContain("No guitar, melodica, tape echo or spring reverb here: say so");
+    expect(card).toContain("A rim on the last 8th closes each four bars.");
     expect(card).not.toMatch(/\d+–\d+ bpm/);
   });
 

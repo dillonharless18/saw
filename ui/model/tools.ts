@@ -339,7 +339,7 @@ const TRANSFORM_NOTES_SPEC: ToolSpec = {
           "For move: how many steps later (2 with step 1/16 is an eighth later) or, negative, earlier. For " +
           "set_length: how many steps long, from 1 (4 with step 1/4 is a whole note). For change_length: how " +
           "many steps longer or, negative, shorter. For shift_pad: how many pads up the kit's list (1 takes a " +
-          `kick to the snare) or, negative, down. At most ${MAX_STEPS} either way. Otherwise 0.`,
+          `kick to the rim) or, negative, down. At most ${MAX_STEPS} either way. Otherwise 0.`,
       },
       velocity: {
         type: "integer",

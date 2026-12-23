@@ -265,6 +265,8 @@ fn take_before_the_mixer() -> AudioSource {
     AudioSource::new("audio/take 1.wav", 0, TWO_BARS_AT_120_BPM_IN_SECONDS * u64::from(TAKE_RATE), TAKE_RATE)
 }
 
+const PADS_BEFORE_THE_RIM_AND_CYMBALS: [Pad; 8] = [Pad::Kick, Pad::Snare, Pad::Clap, Pad::LowTom, Pad::MidTom, Pad::HighTom, Pad::ClosedHat, Pad::OpenHat];
+
 fn project_from_before_the_mixer() -> Project {
     let mut p = four_four_bars_long(8);
     let bass = p.add_track_playing("Bass", Sound::Bass);
@@ -274,7 +276,7 @@ fn project_from_before_the_mixer() -> Project {
     let tail = p.add_clip(Clip::midi(2 * BAR, vec![quarter_note(E2, 0), quarter_note(C2, BAR)]).named("Tail"));
     p.place(bass, ClipPlacement { offset_ticks: BAR, ..ClipPlacement::at(tail, FOUR_BARS) });
     let drums = p.add_track_playing("Drums", Sound::DrumKit);
-    let beat = p.add_clip(Clip::midi(BAR, PADS.iter().zip(0..).map(|(pad, i)| Note::new(pad.pitch(), i * EIGHTH, EIGHTH, 100)).collect()).named("Beat"));
+    let beat = p.add_clip(Clip::midi(BAR, PADS_BEFORE_THE_RIM_AND_CYMBALS.iter().zip(0..).map(|(pad, i)| Note::new(pad.pitch(), i * EIGHTH, EIGHTH, 100)).collect()).named("Beat"));
     p.place(drums, ClipPlacement::at(beat, 0).looping_over(EIGHT_BARS));
     let vocals = p.add_track_of_kind("Vocals", TrackKind::Audio);
     let take = p.add_clip(Clip::audio(2 * BAR, take_before_the_mixer()).named("Take 1"));

@@ -1,4 +1,4 @@
-use saw_core::{Example, HeardAt, HitSound, PADS, Pad, TaughtSoundId, TaughtSounds, sounds_heard};
+use saw_core::{Example, HeardAt, HitSound, Pad, TaughtSoundId, TaughtSounds, sounds_heard};
 use saw_engine::{Hit, MonoSound};
 use serde::Serialize;
 
@@ -106,13 +106,15 @@ pub(crate) fn taught_view(taught: &TaughtSounds, refused: Option<String>) -> Tau
                 hits: sound.examples.iter().map(hit_view).collect(),
             })
             .collect(),
-        pads: PADS.map(Pad::name).to_vec(),
+        pads: PADS_TAUGHT_ON.map(Pad::name).to_vec(),
         refused,
     }
 }
 
+const PADS_TAUGHT_ON: [Pad; 8] = [Pad::Kick, Pad::Snare, Pad::Clap, Pad::LowTom, Pad::MidTom, Pad::HighTom, Pad::ClosedHat, Pad::OpenHat];
+
 pub(crate) fn pad_named(name: &str) -> Option<Pad> {
-    PADS.into_iter().find(|pad| pad.name() == name)
+    PADS_TAUGHT_ON.into_iter().find(|pad| pad.name() == name)
 }
 
 pub(crate) fn pad_called(name: &str) -> Result<Pad, String> {
@@ -232,5 +234,12 @@ mod tests {
     fn a_pad_is_named_as_the_kit_names_it() {
         assert_eq!(pad_named("closed hat"), Some(Pad::ClosedHat));
         assert_eq!(pad_named("cowbell"), None);
+    }
+
+    #[test]
+    fn the_rim_and_cymbals_are_not_taught_on_until_beatbox_reaches_every_pad() {
+        assert_eq!(pad_named("rim"), None);
+        assert_eq!(pad_named("crash"), None);
+        assert_eq!(taught_view(&TaughtSounds::default(), None).pads.len(), 8);
     }
 }

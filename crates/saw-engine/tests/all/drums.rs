@@ -1,5 +1,5 @@
 use saw_core::{Clip, Command, Lyric, Note, PADS, Pad, Position, Project, Sound, TimeSignature, TrackId, TrackSetting};
-use saw_engine::{AudioProcessor, EngineHandle, Sequence, create_engine};
+use saw_engine::{AudioProcessor, EngineHandle, KeyEvent, Sequence, create_engine};
 
 const SAMPLE_RATE: u32 = 48_000;
 const CHANNELS: usize = 2;
@@ -154,12 +154,92 @@ fn a_closed_hat_is_over_quickly_and_an_open_hat_rings() {
     assert!(peak(&one_hit_for_half_a_second(Pad::OpenHat)[later]) > 10.0 * INAUDIBLE);
 }
 
+const LONGER_THAN_A_CRASH_RINGS: usize = 6 * SECOND;
+const CYMBALS: [Pad; 4] = [Pad::Crash, Pad::Ride, Pad::China, Pad::Splash];
+
+fn one_hit_left_to_ring(pad: Pad) -> Vec<f32> {
+    let mut p = no_tracks_at_120_bpm_looping_two_bars();
+    p.set_loop(0, p.tick_at(Position::new(5, 1, 0)).unwrap());
+    add_drums_at_full_velocity(&mut p, "Drums", &[hit(pad, 0)]);
+    played_from_its_start(&p, LONGER_THAN_A_CRASH_RINGS + SECOND)
+}
+
 #[test]
 fn every_pad_dies_away_to_nothing() {
     for pad in PADS {
-        let long = played_from_its_start(&drums(&[hit(pad, 0)]).0, 3 * SECOND);
-        assert_eq!(peak(&long[2 * SECOND..]), 0.0, "{} never ends", pad.name());
+        let long = one_hit_left_to_ring(pad);
+        assert_eq!(peak(&long[LONGER_THAN_A_CRASH_RINGS..]), 0.0, "{} never ends", pad.name());
     }
+}
+
+fn heard_for_seconds(pad: Pad) -> f32 {
+    let heard = one_hit_left_to_ring(pad);
+    heard.iter().rposition(|sample| sample.abs() > INAUDIBLE).unwrap_or(0) as f32 / SECOND as f32
+}
+
+fn rms(samples: &[f32]) -> f32 {
+    (samples.iter().map(|sample| sample * sample).sum::<f32>() / samples.len() as f32).sqrt()
+}
+
+fn share_below(samples: &[f32], hz: f32) -> f32 {
+    let low = rms(&one_pole_low_pass(samples, hz));
+    (low * low) / (rms(samples) * rms(samples))
+}
+
+#[test]
+fn a_rim_is_a_click_over_in_an_eighth_of_a_second_brighter_than_a_tom_and_darker_than_a_hat() {
+    let brightness = |pad| zero_crossings(&one_hit_for_half_a_second(pad)[..FIRST_50_MS]);
+
+    let heard = heard_for_seconds(Pad::Rim);
+    let (rim, tom, hat) = (brightness(Pad::Rim), brightness(Pad::HighTom), brightness(Pad::ClosedHat));
+
+    assert!(heard < 0.15, "the rim is heard for {heard} s");
+    assert!(rim > 3 * tom && 3 * rim < hat, "rim {rim}, high tom {tom}, closed hat {hat}");
+    assert!(share_below(&one_hit_for_half_a_second(Pad::Rim)[..FIRST_50_MS], 200.0) < 0.1, "a rim has next to no low end");
+}
+
+#[test]
+fn the_splash_dies_first_then_the_china_the_ride_and_the_crash_which_rings_for_seconds() {
+    let [crash, ride, china, splash] = CYMBALS.map(heard_for_seconds);
+
+    assert!(splash < china && china < ride && ride < crash, "splash {splash} s, china {china} s, ride {ride} s, crash {crash} s");
+    assert!(splash < 1.2 && crash > 2.5, "splash {splash} s, crash {crash} s");
+    assert!(splash > heard_for_seconds(Pad::OpenHat), "even a splash rings longer than an open hat");
+}
+
+#[test]
+fn a_crash_swells_after_it_is_struck_and_the_other_cymbals_fall_from_the_strike() {
+    for pad in CYMBALS {
+        let heard = one_hit_left_to_ring(pad);
+        let (strike, after) = (rms(&heard[..FIRST_50_MS]), rms(&heard[SECOND / 4..SECOND / 2]));
+        let swells = after > strike;
+        assert_eq!(swells, pad == Pad::Crash, "{}: {strike} at the strike, {after} a quarter of a second on", pad.name());
+    }
+}
+
+#[test]
+fn a_cymbal_has_little_below_1_khz_and_the_ride_is_darkest_then_the_china_the_crash_and_the_splash() {
+    let brightness = |pad| zero_crossings(&one_hit_for_half_a_second(pad)[..FIRST_50_MS]);
+
+    for pad in CYMBALS {
+        let low = share_below(&one_hit_for_half_a_second(pad)[..FIRST_50_MS], 1_000.0);
+        assert!(low < 0.15, "{}: {low} of its energy is below 1 kHz", pad.name());
+    }
+    let [crash, ride, china, splash] = CYMBALS.map(brightness);
+    assert!(ride < china && china < crash && crash < splash, "ride {ride}, china {china}, crash {crash}, splash {splash}");
+    assert!(ride > 3 * brightness(Pad::HighTom));
+}
+
+#[test]
+fn the_ride_rings_with_a_ping_in_the_middle_more_than_the_crash_does() {
+    let middle_share = |pad| {
+        let first = &one_hit_for_half_a_second(pad)[..FIRST_50_MS];
+        share_below(first, 4_000.0) - share_below(first, 1_000.0)
+    };
+
+    let (ride, crash) = (middle_share(Pad::Ride), middle_share(Pad::Crash));
+
+    assert!(ride > 2.0 * crash, "between 1 and 4 kHz: ride {ride}, crash {crash}");
 }
 
 #[test]
@@ -470,4 +550,42 @@ fn a_beat_made_before_the_rim_and_cymbals_renders_to_the_very_bit_as_it_did() {
 
     assert!(peak(&rendered) > 0.1, "the beat is heard: {}", peak(&rendered));
     assert_eq!(fnv1a_of_the_bits(&rendered), RENDER_OF_A_BEAT_ON_THE_EIGHT_PADS_AT_CF7DCC9E, "recorded on this Mac at main cf7dcc9e");
+}
+
+
+const THE_RIM_AND_CYMBALS: [Pad; 5] = [Pad::Rim, Pad::Crash, Pad::Ride, Pad::China, Pad::Splash];
+
+#[test]
+fn a_key_on_a_keyboard_at_a_new_pads_general_midi_note_plays_that_pad_on_a_drum_track() {
+    for pad in THE_RIM_AND_CYMBALS {
+        let (p, drums) = drums(&[]);
+        let (mut handle, mut processor) = engine_with(&p);
+        let mut keys = handle.take_live_keys().unwrap();
+
+        keys.key(drums, KeyEvent::Down { pitch: pad.pitch(), velocity: FULL });
+        let heard = render_left(&mut processor, SECOND / 2);
+
+        let from_the_editor = one_hit_for_half_a_second(pad);
+        assert!(peak(&heard) > 0.04, "{} is heard from a key: {}", pad.name(), peak(&heard));
+        let (keyed, edited) = (zero_crossings(&heard[..FIRST_50_MS]), zero_crossings(&from_the_editor[..FIRST_50_MS]));
+        assert!(keyed.abs_diff(edited) * 10 < edited, "{} from a key is as bright as from the editor: {keyed} and {edited}", pad.name());
+    }
+}
+
+const A_BEAT: u64 = 960;
+
+#[test]
+fn a_new_pad_is_in_the_mix_file_and_its_tracks_stem_as_it_is_heard_playing() {
+    let the_second_beat = SECOND / 2..SECOND;
+    for pad in THE_RIM_AND_CYMBALS {
+        let (p, drums) = drums(&[hit(pad, A_BEAT)]);
+        let left_of = |render: saw_engine::Render| -> Vec<f32> { render.frames[the_second_beat.clone()].iter().map(|frame| frame.left).collect() };
+
+        let (mix, stem) = (left_of(saw_engine::render_to_the_end(&p, &[])), left_of(saw_engine::render_stem(&p, drums, &[])));
+
+        let playing = &played_from_its_start(&p, SECOND)[the_second_beat.clone()];
+        assert!(peak(playing) > 0.04, "{}", pad.name());
+        assert_eq!(mix, playing, "{} in the mix file", pad.name());
+        assert_eq!(stem, playing, "{} in the stem", pad.name());
+    }
 }

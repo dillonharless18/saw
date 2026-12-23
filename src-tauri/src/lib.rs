@@ -2074,10 +2074,12 @@ mod tests {
         );
         assert_eq!(
             project["sounds"][15],
-            serde_json::json!({ "id": "drums", "name": "Drums", "kit": true, "oneNoteAtATime": false, "lowPitch": 36, "highPitch": 50 })
+            serde_json::json!({ "id": "drums", "name": "Drums", "kit": true, "oneNoteAtATime": false, "lowPitch": 36, "highPitch": 55 })
         );
         assert_eq!(project["sounds"].as_array().map(Vec::len), Some(SOUNDS.len()));
         assert_eq!(project["pads"][0], serde_json::json!({ "pitch": 36, "name": "kick" }));
+        assert_eq!(project["pads"][1], serde_json::json!({ "pitch": 37, "name": "rim" }));
+        assert_eq!(project["pads"][12], serde_json::json!({ "pitch": 55, "name": "splash" }));
         assert_eq!(project["pads"].as_array().map(Vec::len), Some(PADS.len()));
         let kinds: Vec<serde_json::Value> = KINDS_OF_CHANGE.iter().map(|kind| serde_json::json!({ "kind": kind.name, "wording": kind.wording })).collect();
         assert_eq!(project["kindsOfChange"], serde_json::Value::from(kinds));

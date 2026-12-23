@@ -128,7 +128,7 @@ fn on_a_kit_a_pitch_name_is_refused_with_the_pad_words() {
 
     let words = refused_lines(project.notes_named(track, "5.1.000 D2").expect_err("a pitch on a kit"));
 
-    assert!(words.contains("line 1 `5.1.000 D2`: `D2` is not a pad of the drum kit. On a drum track, write the pad that is hit in place of a pitch: kick, snare"), "{words}");
+    assert!(words.contains("line 1 `5.1.000 D2`: `D2` is not a pad of the drum kit. On a drum track, write the pad that is hit in place of a pitch: kick, rim, snare"), "{words}");
 }
 
 #[test]

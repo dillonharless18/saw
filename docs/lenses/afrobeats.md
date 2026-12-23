@@ -58,7 +58,7 @@ No tempo tag: the part covers afrobeats and amapiano, and only amapiano has a ra
 
 ### Sound & mix
 
-- **There is no shaker, rimshot, conga or log drum sound here: say so.** SAW's kit is kick, snare, clap, three toms and two hats (`crates/saw-core/src/sound.rs`). The shaker, congas and log drum are amapiano's (RO-amapiano, MM-amapiano). The rimshot is afrobeats' by common practice only: spike 19's blogs name a rim as its snare; no page read says so.
+- **There is no shaker, conga or log drum sound here: say so.** SAW's kit is kick, rim, snare, clap, three toms, two hats, crash, ride, china and splash (`crates/saw-core/src/sound.rs`). The shaker, congas and log drum are amapiano's (RO-amapiano, MM-amapiano). The card names no rimshot: spike 19's blogs name a rim as afrobeats' snare, but no page read says so.
 - **Closed hats can carry the shaker's 16ths, loud on the 8ths and softer between.** The stand-in is SAW's. MR-shaker: an egg shaker plays full-velocity 8ths with quieter 16ths between, as the stroke away from the body is the stronger.
 - **Mix the percussion bright and forward, fills on a track of their own, a smooth low end, the mix wide.** SOS-ernster: the engineer puts afrobeats' percussion in the upper mids and top, with fast transients, loud and up front, sometimes above the vocal, and says afrobeats productions often program fills on separate tracks. SOS-donoghue: the afro scene's mixes are like house records, percussion-led with open hats, pumping bass, a smoother low end and a lot of width. Both are one engineer's practice each.
 

@@ -316,6 +316,7 @@ fn each_pad_sits_in_one_drum_band() {
         bands,
         [
             (Pad::Kick, DrumBand::Low),
+            (Pad::Rim, DrumBand::Mid),
             (Pad::Snare, DrumBand::Mid),
             (Pad::Clap, DrumBand::Mid),
             (Pad::LowTom, DrumBand::Low),
@@ -323,6 +324,10 @@ fn each_pad_sits_in_one_drum_band() {
             (Pad::HighTom, DrumBand::Mid),
             (Pad::ClosedHat, DrumBand::High),
             (Pad::OpenHat, DrumBand::High),
+            (Pad::Crash, DrumBand::High),
+            (Pad::Ride, DrumBand::High),
+            (Pad::China, DrumBand::High),
+            (Pad::Splash, DrumBand::High),
         ]
     );
 }

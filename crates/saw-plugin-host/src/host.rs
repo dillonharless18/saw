@@ -131,6 +131,20 @@ fn some_already_turned(Refused(reason): Refused, turned: usize) -> Refused {
     }
 }
 
+struct Run<'a> {
+    now: Option<Transport>,
+    notes: &'a [NoteAt],
+}
+
+impl Run<'_> {
+    fn played_by(&self, plugin: &mut dyn Plugin, audio: &mut [Frame]) {
+        if let Some(now) = self.now {
+            plugin.told(now);
+        }
+        plugin.render(self.notes, audio);
+    }
+}
+
 struct UnderTheRenderLock(Renderer);
 
 impl Alongside for UnderTheRenderLock {
@@ -161,26 +175,21 @@ impl Alongside for UnderTheRenderLock {
 
 impl Renderer {
     pub fn render(&self, notes: &[NoteAt], audio: &mut [Frame]) -> Result<(), BlockTooLong> {
-        self.rendered(None, notes, audio)
+        self.rendered(Run { now: None, notes }, audio)
     }
 
     pub fn render_at(&self, now: Transport, notes: &[NoteAt], audio: &mut [Frame]) -> Result<(), BlockTooLong> {
-        self.rendered(Some(now), notes, audio)
+        self.rendered(Run { now: Some(now), notes }, audio)
     }
 
-    fn rendered(&self, now: Option<Transport>, notes: &[NoteAt], audio: &mut [Frame]) -> Result<(), BlockTooLong> {
+    fn rendered(&self, run: Run<'_>, audio: &mut [Frame]) -> Result<(), BlockTooLong> {
         let most = self.most_frames_a_block;
         if audio.len() > most {
             audio.fill(Frame::SILENCE);
             return Err(BlockTooLong { frames: audio.len(), most });
         }
         match held(&self.plugin).as_mut() {
-            Some(plugin) => {
-                if let Some(now) = now {
-                    plugin.told(now);
-                }
-                plugin.render(notes, audio);
-            }
+            Some(plugin) => run.played_by(plugin.as_mut(), audio),
             None => audio.fill(Frame::SILENCE),
         }
         Ok(())

@@ -378,27 +378,70 @@ fn a_latent_track_routed_to_one_latent_bus_and_sending_to_a_later_one_and_a_plai
     assert_close(&played_with(&three.sending, own(), buses()), &scaled(&itself, 3.0));
 }
 
-fn later_by_frames(samples: &[f32], frames: usize) -> Vec<f32> {
-    let held_back = frames * CHANNELS;
-    std::iter::repeat_n(0.0, held_back).chain(samples[..samples.len() - held_back].iter().copied()).collect()
-}
-
-#[test]
-fn known_bug_379_a_bus_sending_into_a_latent_bus_is_heard_through_it_late_by_its_latency() {
-    let band = a_bar_of_two();
+fn a_group_alone_and_sending_into_a_latent_bus(band: &Band) -> (Project, Project, BusId) {
     let mut alone = band.project.track_alone(band.first);
     let group = a_bus(&mut alone, "Group");
     let latent = a_bus(&mut alone, "Latent");
     route(&mut alone, band.first, group);
     let mut sending = alone.clone();
     send(&mut sending, StripKey::Bus(group), latent, ALL);
+    (alone, sending, latent)
+}
+
+#[test]
+fn a_bus_sending_into_a_latent_bus_is_heard_through_it_in_line_with_itself_played_in_the_mixdown_and_leaves_the_stem_as_it_was() {
+    let band = a_bar_of_two();
+    let (alone, sending, latent) = a_group_alone_and_sending_into_a_latent_bus(&band);
 
     let itself = played(&alone);
-    let through_the_latent_bus = later_by_frames(&itself, LATENCY);
-    let heard_together: Vec<f32> = itself.iter().zip(&through_the_latent_bus).map(|(dry, late)| dry + late).collect();
+    assert!(sounds(&itself));
+    assert_close(&played_with(&sending, Vec::new(), vec![(latent, later_by(LATENCY))]), &scaled(&itself, 2.0));
+
+    let itself = render_to_the_end_through(&alone, &[], a_latent_bus_in_the_mixdown(latent));
+    let mixdown = render_to_the_end_through(&sending, &[], a_latent_bus_in_the_mixdown(latent));
+    let heard = itself.frames.len().min(mixdown.frames.len());
+    assert!(sounds(&sides(&itself.frames)));
+    assert_close(&sides(&mixdown.frames[..heard]), &scaled(&sides(&itself.frames[..heard]), 2.0));
+    assert_eq!(rendered_stem(&sending, band.first, a_latent_bus_in_the_mixdown(latent)), rendered_stem(&alone, band.first, a_latent_bus_in_the_mixdown(latent)));
+}
+
+#[test]
+fn a_track_on_the_first_of_three_buses_each_sending_into_the_next_is_heard_through_all_three_in_line_when_the_last_two_are_latent() {
+    let band = a_bar_of_two();
+    let mut alone = band.project.track_alone(band.first);
+    let first = a_bus(&mut alone, "First");
+    let second = a_bus(&mut alone, "Second");
+    let third = a_bus(&mut alone, "Third");
+    route(&mut alone, band.first, first);
+    let mut sending = alone.clone();
+    send(&mut sending, StripKey::Bus(first), second, ALL);
+    send(&mut sending, StripKey::Bus(second), third, ALL);
+    let buses = || vec![(second, later_by(A_SHORTER_LATENCY)), (third, later_by(LATENCY))];
+
+    let itself = played_with(&alone, Vec::new(), buses());
 
     assert!(sounds(&itself));
-    assert_close(&played_with(&sending, Vec::new(), vec![(latent, later_by(LATENCY))]), &heard_together);
+    assert_close(&played_with(&sending, Vec::new(), buses()), &scaled(&itself, 3.0));
+}
+
+#[test]
+fn a_track_reaching_one_latent_bus_by_two_routes_one_of_them_latent_is_heard_through_every_bus_in_line() {
+    let band = a_bar_of_two();
+    let mut alone = band.project.track_alone(band.first);
+    let plain = a_bus(&mut alone, "Plain");
+    let latent_on_the_way = a_bus(&mut alone, "On the way");
+    let meeting = a_bus(&mut alone, "Meeting");
+    route(&mut alone, band.first, plain);
+    let mut sending = alone.clone();
+    send(&mut sending, StripKey::Track(band.first), latent_on_the_way, ALL);
+    send(&mut sending, StripKey::Bus(plain), meeting, ALL);
+    send(&mut sending, StripKey::Bus(latent_on_the_way), meeting, ALL);
+    let buses = || vec![(latent_on_the_way, later_by(A_SHORTER_LATENCY)), (meeting, later_by(LATENCY))];
+
+    let itself = played_with(&alone, Vec::new(), buses());
+
+    assert!(sounds(&itself));
+    assert_close(&played_with(&sending, Vec::new(), buses()), &scaled(&itself, 4.0));
 }
 
 fn a_latent_bus_in_the_mixdown(bus: BusId) -> PlayingThrough {

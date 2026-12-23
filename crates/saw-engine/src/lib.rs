@@ -172,7 +172,7 @@ use recording::{HeardPlayhead, HeldStarts, KeyDown, Recorder, Recording, recorde
 use regions::{SequenceRegion, regions_in_frames};
 use route::Route;
 use sources::Sources;
-use buses::{BUS_SLOTS, BusMix, BusSlots};
+use buses::{BUS_SLOTS, BusMix, BusSlots, latency_reached_from_each};
 use kept_runs::KeptRuns;
 use sends::{HeldSends, SendMix, Sender, FromSlot, sent_into};
 use solos::{FromPlace, Switches, TrackSwitches};
@@ -618,17 +618,51 @@ fn slot_among(tracks: &[TrackMix], track: u32) -> Option<usize> {
     place_among(tracks, track).map(|place| place.min(LAST_SLOT))
 }
 
-fn buses_reached_by_each_track(sequence: &Sequence) -> Vec<(u32, u32)> {
+fn buses_reached_by_each_track(sequence: &Sequence, bus_sends: &[(u32, u32)]) -> Vec<(u32, u32)> {
     let routed = sequence.tracks.iter().filter_map(|mix| Some((mix.track, mix.bus?)));
     let sent = sequence.sends.iter().filter_map(|send| match send.from {
         Sender::Track(track) => Some((track, send.to)),
         Sender::Bus(_) => None,
     });
-    routed.chain(sent).collect()
+    let mut reached: Vec<(u32, u32)> = routed.chain(sent).collect();
+    let mut next = 0;
+    while let Some(&(track, bus)) = reached.get(next) {
+        for &(_, to) in bus_sends.iter().filter(|(from, _)| *from == bus) {
+            if !reached.contains(&(track, to)) {
+                reached.push((track, to));
+            }
+        }
+        next += 1;
+    }
+    reached
 }
 
-fn stand_in_chains_wanted(buses_reached: &[(u32, u32)], latent_buses: &HashSet<u32>, with_effects: &HashSet<u32>) -> HashSet<u32> {
-    buses_reached.iter().filter(|(track, bus)| latent_buses.contains(bus) && !with_effects.contains(track)).map(|(track, _)| *track).collect()
+fn sends_between_buses(sequence: &Sequence) -> Vec<(u32, u32)> {
+    sequence.sends.iter().filter_map(|send| match send.from {
+        Sender::Bus(from) => Some((from, send.to)),
+        Sender::Track(_) => None,
+    }).collect()
+}
+
+fn most_latency_reached(latent_buses: &HashMap<u32, u64>, bus_sends: &[(u32, u32)]) -> u64 {
+    let mut buses: Vec<u32> = latent_buses.keys().copied().chain(bus_sends.iter().flat_map(|&(from, to)| [from, to])).collect();
+    buses.sort_unstable();
+    buses.dedup();
+    buses.truncate(BUS_SLOTS);
+    let place_of = |bus: u32| buses.iter().position(|held| *held == bus);
+    let latencies = std::array::from_fn(|place| buses.get(place).and_then(|bus| latent_buses.get(bus)).copied().unwrap_or(0));
+    let feeding = bus_sends.iter().filter_map(|&(from, to)| place_of(from).zip(place_of(to)));
+    latency_reached_from_each(&latencies, feeding).into_iter().max().unwrap_or(0)
+}
+
+fn stand_in_chains_wanted(buses_reached: &[(u32, u32)], latent_buses: &HashMap<u32, u64>, with_effects: &HashSet<u32>) -> HashSet<u32> {
+    buses_reached.iter().filter(|(track, bus)| latent_buses.contains_key(bus) && !with_effects.contains(track)).map(|(track, _)| *track).collect()
+}
+
+type KeptRunsOfEachBus = Box<[KeptRuns; BUS_SLOTS]>;
+
+fn room_for_each_bus(frames: usize) -> KeptRunsOfEachBus {
+    Box::new(std::array::from_fn(|_| KeptRuns::with_room(frames)))
 }
 
 fn headed_to(to: Destination, heard: Stereo, mixed: Stereo, bus_inputs: &mut [Stereo; BUS_SLOTS]) -> Stereo {
@@ -723,6 +757,7 @@ enum Command {
     PlayBuiltIn(u32),
     PutEffects(Box<EffectChain>),
     RoomToLineUp(u32, KeptRuns),
+    RoomToLineUpTheBuses(KeptRunsOfEachBus),
     RoomForTheOwed(Vec<Owed>),
     TakeEffectsOff(Strip),
     SwitchEffect(Strip, usize, bool),
@@ -778,6 +813,7 @@ pub struct EngineHandle {
     instruments_handed_back: Consumer<Box<dyn Instrument>>,
     chains_handed_back: Consumer<Box<EffectChain>>,
     rooms_handed_back: Consumer<KeptRuns>,
+    bus_rooms_handed_back: Consumer<KeptRunsOfEachBus>,
     owed_rooms_handed_back: Consumer<Vec<Owed>>,
     published: Arc<Published>,
     asked_to_play: bool,
@@ -788,12 +824,13 @@ pub struct EngineHandle {
     live_keys: Option<LiveKeys>,
     recorded: Option<RecordedNotes>,
     click_sound: ClickSound,
-    latent_buses: HashSet<u32>,
+    latent_buses: HashMap<u32, u64>,
     tracks_with_effects: HashSet<u32>,
     tracks_played_through: HashSet<u32>,
     instrument_runs_owed_room: usize,
     stand_in_chains: HashSet<u32>,
     buses_reached: Vec<(u32, u32)>,
+    bus_sends: Vec<(u32, u32)>,
     room_to_line_up: usize,
 }
 
@@ -804,6 +841,7 @@ pub struct AudioProcessor {
     instruments_handed_back: Producer<Box<dyn Instrument>>,
     chains_handed_back: Producer<Box<EffectChain>>,
     rooms_handed_back: Producer<KeptRuns>,
+    bus_rooms_handed_back: Producer<KeptRunsOfEachBus>,
     owed_rooms_handed_back: Producer<Vec<Owed>>,
     published: Arc<Published>,
     sample_rate: u32,
@@ -830,6 +868,10 @@ pub struct AudioProcessor {
     run: Box<[RunFrame; MOST_FRAMES_A_RUN]>,
     met_on_the_master: Box<[Stereo; MOST_FRAMES_A_RUN]>,
     from_each_bus: Box<[[Stereo; BUS_SLOTS]; MOST_FRAMES_A_RUN]>,
+    out_of_each_bus: Box<[[Stereo; MOST_FRAMES_A_RUN]; BUS_SLOTS]>,
+    kept_out_of_each_bus: KeptRunsOfEachBus,
+    reached_from_each_bus: [u64; BUS_SLOTS],
+    ahead_of_each_bus: [u64; BUS_SLOTS],
     auditioned: DrumKit,
     auditioned_strips: ChannelStrips,
     live: LiveVoices,
@@ -860,6 +902,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
     let (instruments_handed_back_tx, instruments_handed_back_rx) = RingBuffer::new(INSTRUMENTS_HANDED_BACK_AT_ONCE);
     let (chains_handed_back_tx, chains_handed_back_rx) = RingBuffer::new(CHAINS_HANDED_BACK_AT_ONCE);
     let (rooms_handed_back_tx, rooms_handed_back_rx) = RingBuffer::new(ROOMS_HANDED_BACK_AT_ONCE);
+    let (bus_rooms_handed_back_tx, bus_rooms_handed_back_rx) = RingBuffer::new(ROOMS_HANDED_BACK_AT_ONCE);
     let (owed_rooms_handed_back_tx, owed_rooms_handed_back_rx) = RingBuffer::new(OWED_ROOMS_HANDED_BACK_AT_ONCE);
     let published = Arc::new(Published::default());
     let (live_keys, played_live) = live_key_queue();
@@ -872,6 +915,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             instruments_handed_back: instruments_handed_back_rx,
             chains_handed_back: chains_handed_back_rx,
             rooms_handed_back: rooms_handed_back_rx,
+            bus_rooms_handed_back: bus_rooms_handed_back_rx,
             owed_rooms_handed_back: owed_rooms_handed_back_rx,
             published: Arc::clone(&published),
             asked_to_play: false,
@@ -882,12 +926,13 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             live_keys: Some(live_keys),
             recorded: Some(recorded),
             click_sound: ClickSound::AS_BUILT,
-            latent_buses: HashSet::new(),
+            latent_buses: HashMap::new(),
             tracks_with_effects: HashSet::new(),
             tracks_played_through: HashSet::new(),
             instrument_runs_owed_room: INSTRUMENT_RUNS_OWED_AT_FIRST,
             stand_in_chains: HashSet::new(),
             buses_reached: Vec::new(),
+            bus_sends: Vec::new(),
             room_to_line_up: 0,
         },
         AudioProcessor {
@@ -897,6 +942,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             instruments_handed_back: instruments_handed_back_tx,
             chains_handed_back: chains_handed_back_tx,
             rooms_handed_back: rooms_handed_back_tx,
+            bus_rooms_handed_back: bus_rooms_handed_back_tx,
             owed_rooms_handed_back: owed_rooms_handed_back_tx,
             published,
             sample_rate,
@@ -923,6 +969,10 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             run: Box::new([RunFrame::SILENT; MOST_FRAMES_A_RUN]),
             met_on_the_master: Box::new([Stereo::SILENCE; MOST_FRAMES_A_RUN]),
             from_each_bus: Box::new([[Stereo::SILENCE; BUS_SLOTS]; MOST_FRAMES_A_RUN]),
+            out_of_each_bus: Box::new([[Stereo::SILENCE; MOST_FRAMES_A_RUN]; BUS_SLOTS]),
+            kept_out_of_each_bus: room_for_each_bus(0),
+            reached_from_each_bus: [0; BUS_SLOTS],
+            ahead_of_each_bus: [0; BUS_SLOTS],
             auditioned: DrumKit::new(sample_rate),
             auditioned_strips: ChannelStrips::as_written(sample_rate),
             live: LiveVoices::new(sample_rate),
@@ -997,7 +1047,9 @@ impl EngineHandle {
     }
 
     pub(crate) fn note_the_routing_of(&mut self, sequence: &Sequence) {
-        self.buses_reached = buses_reached_by_each_track(sequence);
+        self.bus_sends = sends_between_buses(sequence);
+        self.buses_reached = buses_reached_by_each_track(sequence, &self.bus_sends);
+        self.make_room_to_line_up();
         self.keep_a_stand_in_chain_on_each_track_on_a_latent_bus();
     }
 
@@ -1014,7 +1066,8 @@ impl EngineHandle {
         self.stand_in_chains = wanted;
     }
 
-    fn make_room_to_line_up(&mut self, frames: usize) {
+    fn make_room_to_line_up(&mut self) {
+        let frames = usize::try_from(most_latency_reached(&self.latent_buses, &self.bus_sends)).unwrap_or(usize::MAX);
         if frames <= self.room_to_line_up {
             return;
         }
@@ -1023,6 +1076,7 @@ impl EngineHandle {
         for track in chained {
             self.send(Command::RoomToLineUp(track, KeptRuns::with_room(frames)));
         }
+        self.send(Command::RoomToLineUpTheBuses(room_for_each_bus(frames)));
     }
 
     fn keep_the_buffers_of(&mut self, sequence: &Sequence) {
@@ -1078,11 +1132,11 @@ impl EngineHandle {
         let chain = (!effects.is_empty()).then(|| EffectChain::for_strip(Strip::Bus(bus.0), effects, on, self.sample_rate));
         let latency = chain.as_ref().map_or(0, |chain| chain.latency());
         if latency > 0 {
-            self.latent_buses.insert(bus.0);
+            self.latent_buses.insert(bus.0, latency);
         } else {
             self.latent_buses.remove(&bus.0);
         }
-        self.make_room_to_line_up(usize::try_from(latency).unwrap_or(usize::MAX));
+        self.make_room_to_line_up();
         self.keep_a_stand_in_chain_on_each_track_on_a_latent_bus();
         self.send(chain.map_or(Command::TakeEffectsOff(Strip::Bus(bus.0)), Command::PutEffects));
     }
@@ -1203,6 +1257,7 @@ impl EngineHandle {
         while self.instruments_handed_back.pop().is_ok() {}
         while self.chains_handed_back.pop().is_ok() {}
         while self.rooms_handed_back.pop().is_ok() {}
+        while self.bus_rooms_handed_back.pop().is_ok() {}
         while self.owed_rooms_handed_back.pop().is_ok() {}
     }
 }
@@ -1425,8 +1480,9 @@ impl AudioProcessor {
     fn what_meets_the_master(&mut self, at: usize) -> Stereo {
         let frame = self.run[at];
         self.measure_the_chains(at);
-        let bus_chains = self.chains.iter().filter(|chain| chain.bus().is_some());
-        let mixed = bus_chains.fold(frame.mixed, |mixed, chain| mixed + chain.heard(at));
+        let held_back = |place: usize| self.chain_bus_slots[place].is_some_and(|slot| self.ahead_of_each_bus[slot] > 0);
+        let bus_chains = self.chains.iter().enumerate().filter(|(place, chain)| chain.bus().is_some() && !held_back(*place));
+        let mixed = bus_chains.fold(frame.mixed, |mixed, (_, chain)| mixed + chain.heard(at));
         mixed + frame.beside_the_strips
     }
 
@@ -1499,9 +1555,12 @@ impl AudioProcessor {
 
     fn through_the_buses(&mut self, run: usize) {
         let latencies = self.latency_at_each_bus_slot();
+        let reached = self.latency_reached_from_each_bus_slot();
+        self.reached_from_each_bus = reached;
+        self.ahead_of_each_bus = std::array::from_fn(|slot| reached[slot].saturating_sub(latencies[slot]));
         for at in 0..run {
             let frame = self.run[at];
-            let mixed = self.through_the_track_chains(at, frame.mixed, &latencies);
+            let mixed = self.through_the_track_chains(at, frame.mixed, &reached);
             self.run[at] = RunFrame { mixed, ..frame };
         }
         self.chains.iter_mut().filter(|chain| chain.track().is_some()).for_each(|chain| chain.keeps_the_run(run));
@@ -1553,6 +1612,9 @@ impl AudioProcessor {
     }
 
     fn send_from_the_bus(&mut self, slot: usize, run: usize) {
+        if self.kept_out_of_each_bus[slot].room() > 0 {
+            return self.send_from_the_bus_held_back(slot, run);
+        }
         if self.sends.sent_by(FromSlot::Bus(slot), 0).next().is_none() {
             return;
         }
@@ -1561,6 +1623,24 @@ impl AudioProcessor {
             let heard = self.heard_out_of_the_bus(slot, &its_chains, at);
             sent_into(&mut self.bus_inputs[at], heard, self.sends.sent_by(FromSlot::Bus(slot), at));
         }
+    }
+
+    fn send_from_the_bus_held_back(&mut self, slot: usize, run: usize) {
+        let its_chains = self.chains_of_the_bus_slot(slot);
+        for at in 0..run {
+            self.out_of_each_bus[slot][at] = self.heard_out_of_the_bus(slot, &its_chains, at);
+        }
+        let (out, kept, ahead) = (&self.out_of_each_bus[slot][..run], &self.kept_out_of_each_bus[slot], self.ahead_of_each_bus[slot]);
+        for at in 0..run {
+            for (to, amount) in self.sends.sent_by(FromSlot::Bus(slot), at) {
+                let held_back = kept.later(out, at, ahead.saturating_sub(self.reached_from_each_bus[to]));
+                sent_into(&mut self.bus_inputs[at], held_back, std::iter::once((to, amount)));
+            }
+            if ahead > 0 {
+                self.from_each_bus[at][slot] = kept.later(out, at, ahead);
+            }
+        }
+        self.kept_out_of_each_bus[slot].keep(&self.out_of_each_bus[slot][..run]);
     }
 
     fn heard_out_of_the_bus(&self, slot: usize, its_chains: &[Option<usize>; CHAINS_HELD], at: usize) -> Stereo {
@@ -1580,10 +1660,10 @@ impl AudioProcessor {
         }
     }
 
-    fn through_the_track_chains(&mut self, at: usize, mut mixed: Stereo, latencies: &[u64; BUS_SLOTS]) -> Stereo {
+    fn through_the_track_chains(&mut self, at: usize, mut mixed: Stereo, reached: &[u64; BUS_SLOTS]) -> Stereo {
         let latency_at = |to: Destination| match to {
             Destination::Master => 0,
-            Destination::Bus(slot) => latencies[slot],
+            Destination::Bus(slot) => reached[slot],
         };
         for place in 0..self.chains.len() {
             let chain = &self.chains[place];
@@ -1594,7 +1674,7 @@ impl AudioProcessor {
             mixed = parts.into_iter().fold(mixed, |mixed, (to, heard)| headed_to(to, heard, mixed, &mut self.bus_inputs[at]));
             if let Some(slot) = self.chain_slots[place] {
                 for (to, amount) in self.sends.sent_by(FromSlot::Track(slot), at) {
-                    self.bus_inputs[at][to] = self.bus_inputs[at][to] + chain.heard_in_line_with(at, latencies[to]) * amount;
+                    self.bus_inputs[at][to] = self.bus_inputs[at][to] + chain.heard_in_line_with(at, reached[to]) * amount;
                 }
             }
         }
@@ -1894,6 +1974,7 @@ impl AudioProcessor {
             Command::PlayBuiltIn(track) => self.play_built_in(track),
             Command::PutEffects(chain) => self.put_effects(chain),
             Command::RoomToLineUp(track, room) => self.give_room_to_line_up(track, room),
+            Command::RoomToLineUpTheBuses(rooms) => self.give_the_buses_room_to_line_up(rooms),
             Command::RoomForTheOwed(room) => self.make_room_for_the_owed(room),
             Command::TakeEffectsOff(strip) => self.take_effects_off(strip),
             Command::SwitchEffect(strip, place, on) => self.switch_effect(strip, place, on),
@@ -2049,14 +2130,23 @@ impl AudioProcessor {
 
     fn lead_the_chain_at(&mut self, place: usize) -> bool {
         let Some(track) = self.chains[place].track() else { return false };
-        let after_it = self.latency_after(track);
+        let after_it = self.latency_after(track, &self.latency_reached_from_each_bus_slot());
         self.chains[place].leads_also_by(after_it)
     }
 
-    fn latency_after(&self, track: u32) -> u64 {
+    fn latency_after(&self, track: u32, reached: &[u64; BUS_SLOTS]) -> u64 {
         let routed = slot_among(&self.sequence.tracks, track).and_then(|slot| self.sequence.bus_of(slot));
         let sent_to = self.sequence.sends.iter().filter(|send| send.from == Sender::Track(track)).map(|send| send.to);
-        routed.into_iter().chain(sent_to).map(|bus| self.latency_of_the_bus(bus)).max().unwrap_or(0)
+        routed.into_iter().chain(sent_to).filter_map(|bus| self.bus_slots.slot_of(bus)).map(|slot| reached[slot]).max().unwrap_or(0)
+    }
+
+    fn latency_reached_from_each_bus_slot(&self) -> [u64; BUS_SLOTS] {
+        let bus_slots = &self.bus_slots;
+        let feeding = self.sequence.sends.iter().filter_map(move |send| match send.from {
+            Sender::Bus(from) => bus_slots.slot_of(from).zip(bus_slots.slot_of(send.to)),
+            Sender::Track(_) => None,
+        });
+        latency_reached_from_each(&self.latency_at_each_bus_slot(), feeding)
     }
 
     fn latency_of_the_bus(&self, bus: u32) -> u64 {
@@ -2118,6 +2208,12 @@ impl AudioProcessor {
             None => room,
         };
         hand_back(&mut self.rooms_handed_back, old);
+    }
+
+    fn give_the_buses_room_to_line_up(&mut self, mut rooms: KeptRunsOfEachBus) {
+        rooms.iter_mut().zip(self.kept_out_of_each_bus.iter()).for_each(|(room, old)| room.carries_on_from(old));
+        let old = std::mem::replace(&mut self.kept_out_of_each_bus, rooms);
+        hand_back(&mut self.bus_rooms_handed_back, old);
     }
 
     fn make_room_for_the_owed(&mut self, given: Vec<Owed>) {

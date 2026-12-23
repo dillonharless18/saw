@@ -149,9 +149,60 @@ fn waves_of(feeding: impl Iterator<Item = (usize, usize)> + Clone) -> [usize; BU
     waves
 }
 
+pub(crate) fn latency_reached_from_each(latencies: &[u64; BUS_SLOTS], feeding: impl Iterator<Item = (usize, usize)> + Clone) -> [u64; BUS_SLOTS] {
+    let mut reached = *latencies;
+    for _ in 0..BUS_SLOTS {
+        let mut moved = false;
+        for (from, to) in feeding.clone().filter(|(from, to)| from != to) {
+            let through_it = latencies[from].saturating_add(reached[to]);
+            if reached[from] < through_it {
+                reached[from] = through_it;
+                moved = true;
+            }
+        }
+        if !moved {
+            break;
+        }
+    }
+    reached
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn latencies(each: &[(usize, u64)]) -> [u64; BUS_SLOTS] {
+        let mut latencies = [0; BUS_SLOTS];
+        each.iter().for_each(|&(slot, latency)| latencies[slot] = latency);
+        latencies
+    }
+
+    #[test]
+    fn a_bus_sending_nowhere_reaches_only_its_own_latency() {
+        let reached = latency_reached_from_each(&latencies(&[(0, 30), (2, 5)]), std::iter::empty());
+        assert_eq!(reached[..3], [30, 0, 5]);
+    }
+
+    #[test]
+    fn a_bus_reaches_its_own_latency_and_the_most_any_bus_it_sends_to_reaches() {
+        let feeding = [(0, 1), (1, 2)];
+        let reached = latency_reached_from_each(&latencies(&[(1, 10), (2, 300)]), feeding.iter().copied());
+        assert_eq!(reached[..3], [310, 310, 300]);
+    }
+
+    #[test]
+    fn a_bus_reaching_one_latent_bus_by_two_routes_reaches_the_later_route() {
+        let feeding = [(0, 1), (0, 2), (1, 3), (2, 3)];
+        let reached = latency_reached_from_each(&latencies(&[(2, 120), (3, 300)]), feeding.iter().copied());
+        assert_eq!(reached[..4], [420, 300, 420, 300]);
+    }
+
+    #[test]
+    fn a_loop_passing_for_one_run_still_reaches_a_finite_latency() {
+        let feeding = [(0, 1), (1, 0)];
+        let reached = latency_reached_from_each(&latencies(&[(0, 7), (1, 3)]), feeding.iter().copied());
+        assert!(reached[0] < u64::MAX && reached[1] < u64::MAX);
+    }
 
     #[test]
     fn each_new_bus_takes_the_first_free_slot_and_a_bus_already_held_keeps_its_own() {

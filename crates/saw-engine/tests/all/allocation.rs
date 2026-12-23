@@ -353,6 +353,35 @@ fn the_audio_thread_neither_allocates_nor_frees_lining_sends_up_with_latent_buse
     assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");
 }
 
+#[test]
+fn the_audio_thread_neither_allocates_nor_frees_lining_buses_up_with_the_latent_buses_they_send_to_through_play_a_chain_of_buses_a_later_bus_and_stop() {
+    let mut p = synth_bass_and_drums();
+    let tracks: Vec<TrackId> = p.tracks().iter().map(|track| track.id).collect();
+    for name in ["Group", "Room", "Hall"] {
+        p.apply(Command::AddBus { name: name.into() }).unwrap();
+    }
+    let (group, room, hall) = (p.buses()[0].id, p.buses()[1].id, p.buses()[2].id);
+    p.apply(Command::RouteTrack { track: tracks[0], output: saw_core::Output::Bus(group) }).unwrap();
+    p.apply(Command::AddSend { strip: StripKey::Bus(group), place: 0, bus: room, amount: 40 }).unwrap();
+    let later_by = |frames: usize| -> Vec<Box<dyn Effect>> { vec![Box::new(HeardLater::by(frames))] };
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    let mut buffer = a_block();
+    handle.put_switched_effects_on_bus(BusId(room.0), later_by(BLOCK_FRAMES + 7), &[]);
+    handle.load(sequence_of(&p));
+    handle.play();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "play a bus sending into a latent bus");
+
+    p.apply(Command::AddSend { strip: StripKey::Bus(room), place: 0, bus: hall, amount: 60 }).unwrap();
+    handle.load(sequence_of(&p));
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "a chain of three buses");
+
+    handle.put_switched_effects_on_bus(BusId(hall.0), later_by(3 * BLOCK_FRAMES), &[]);
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "the last bus later than the room held");
+
+    handle.stop();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");
+}
+
 fn latent_effects() -> Vec<Box<dyn Effect>> {
     vec![Box::new(HeardLater::by(BLOCK_FRAMES + 7)), Box::new(ScaledAndRaised { scaled_by: 0.5, then_raised_by: 0.0 })]
 }

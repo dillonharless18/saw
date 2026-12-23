@@ -328,26 +328,34 @@ const SHAKER_DECAY_S: f32 = 0.03;
 const TAMBOURINE_FRAME_HZ: f32 = 2_300.0;
 const TAMBOURINE_FRAME_RESONANCE: f32 = 4.1;
 const TAMBOURINE_FRAME_LEVEL: f32 = 2.0;
-const JINGLES: usize = 2;
-const JINGLES_HZ: [f32; JINGLES] = [5_600.0, 8_100.0];
-const JINGLE_RESONANCES: [f32; JINGLES] = [40.0, 58.0];
-const JINGLE_LEVELS: [f32; JINGLES] = [0.8, 1.0];
-const JINGLES_RETUNED_BY_UP_TO: f32 = 0.05;
-const JINGLE_TUNINGS: usize = 8;
+struct Jingle {
+    hz: f32,
+    resonance: f32,
+    level: f32,
+}
+
+const JINGLES: [Jingle; 2] = [Jingle { hz: 5_600.0, resonance: 40.0, level: 0.8 }, Jingle { hz: 8_100.0, resonance: 58.0, level: 1.0 }];
+const JINGLES_DETUNED_BY_UP_TO: f32 = 0.05;
+const JINGLE_DETUNINGS: usize = 8;
+const FILTERS_A_HIT_REMEMBERS: usize = 3;
+const _: () = assert!(1 + JINGLES.len() <= FILTERS_A_HIT_REMEMBERS);
 const JINGLE_COLLISIONS_A_SECOND: f32 = 1_378.0;
 const TAMBOURINE_DECAY_S: f32 = 0.045;
 const TAMBOURINE_MAKE_UP: f32 = 0.5;
 
-fn jingle_tunings(jingle: usize, sample_rate: f32) -> [StateVariableFilter; JINGLE_TUNINGS] {
-    std::array::from_fn(|tuning| {
-        let from_flattest_to_sharpest = 2.0 * tuning as f32 / (JINGLE_TUNINGS - 1) as f32 - 1.0;
-        let hz = JINGLES_HZ[jingle] * (1.0 + JINGLES_RETUNED_BY_UP_TO * from_flattest_to_sharpest);
-        StateVariableFilter::new(below_the_highest_filter(hz, sample_rate), JINGLE_RESONANCES[jingle], sample_rate)
+fn jingle_hz(jingle: &Jingle, detuning: usize) -> f32 {
+    let from_flattest_to_sharpest = 2.0 * detuning as f32 / (JINGLE_DETUNINGS - 1) as f32 - 1.0;
+    jingle.hz * (1.0 + JINGLES_DETUNED_BY_UP_TO * from_flattest_to_sharpest)
+}
+
+fn jingle_at_each_detuning(jingle: &Jingle, sample_rate: f32) -> [StateVariableFilter; JINGLE_DETUNINGS] {
+    std::array::from_fn(|detuning| {
+        StateVariableFilter::new(below_the_highest_filter(jingle_hz(jingle, detuning), sample_rate), jingle.resonance, sample_rate)
     })
 }
 
-fn tuning_picked_by(noise: f32) -> usize {
-    (((noise + 1.0) / 2.0 * JINGLE_TUNINGS as f32) as usize).min(JINGLE_TUNINGS - 1)
+fn detuning_picked_by(noise: f32) -> usize {
+    (((noise + 1.0) / 2.0 * JINGLE_DETUNINGS as f32) as usize).min(JINGLE_DETUNINGS - 1)
 }
 
 struct CymbalFilters {
@@ -378,8 +386,8 @@ struct Hit {
     age_in_samples: u32,
     phases: [f32; OSCILLATORS],
     noise: u32,
-    filter_memory: [[f32; 2]; 3],
-    jingles_tuned: [usize; JINGLES],
+    filter_memory: [[f32; 2]; FILTERS_A_HIT_REMEMBERS],
+    jingles_detuned: [usize; JINGLES.len()],
     left_uncut: f32,
     cut: bool,
     last_sound: f32,
@@ -402,8 +410,8 @@ impl Hit {
         age_in_samples: 0,
         phases: [0.0; OSCILLATORS],
         noise: 0,
-        filter_memory: [[0.0; 2]; 3],
-        jingles_tuned: [0; JINGLES],
+        filter_memory: [[0.0; 2]; FILTERS_A_HIT_REMEMBERS],
+        jingles_detuned: [0; JINGLES.len()],
         left_uncut: 1.0,
         cut: false,
         last_sound: 0.0,
@@ -483,7 +491,7 @@ impl Hit {
 
     fn one_headed_drum(&mut self, t: f32, kit: &Tuning) -> Voiced {
         let Some(place) = place_among(&ONE_HEADED_DRUMS, self.pad) else { return Voiced::NOTHING };
-        let (drum, strike_band) = (&ONE_HEADED_DRUMS[place].1, &kit.strikes[place]);
+        let (drum, strike_band) = (&ONE_HEADED_DRUMS[place].1, &kit.strike_bands[place]);
         let hz = drum.hz * (1.0 + drum.starts_sharp_by * fall(t, drum.settles_in_s));
         let mut skin = self.sine(0, hz, kit.sample_rate);
         for (which, partial) in drum.partials.iter().enumerate() {
@@ -506,13 +514,13 @@ impl Hit {
     fn tambourine(&mut self, t: f32, kit: &Tuning) -> Voiced {
         let collided = (self.next_noise() + 1.0) / 2.0 < kit.jingle_collision_chance;
         if collided {
-            self.jingles_tuned = [tuning_picked_by(self.next_noise()), tuning_picked_by(self.next_noise())];
+            self.jingles_detuned = std::array::from_fn(|_| detuning_picked_by(self.next_noise()));
         }
         let knock = if collided { 1.0 } else { 0.0 };
         let mut sound = TAMBOURINE_FRAME_LEVEL * kit.tambourine_frame.run(&mut self.filter_memory[0], knock).band;
-        for jingle in 0..JINGLES {
-            let tuned = &kit.jingles[jingle][self.jingles_tuned[jingle]];
-            sound += JINGLE_LEVELS[jingle] * tuned.run(&mut self.filter_memory[1 + jingle], knock).band;
+        for (which, jingle) in JINGLES.iter().enumerate() {
+            let detuned = &kit.jingles[which][self.jingles_detuned[which]];
+            sound += jingle.level * detuned.run(&mut self.filter_memory[1 + which], knock).band;
         }
         Voiced { sound: TAMBOURINE_MAKE_UP * sound, left: fall(t, TAMBOURINE_DECAY_S) }
     }
@@ -685,10 +693,10 @@ struct Tuning {
     cowbell_band: StateVariableFilter,
     cowbell_noise_low: f32,
     clave_band: StateVariableFilter,
-    strikes: [StateVariableFilter; ONE_HEADED_DRUMS.len()],
+    strike_bands: [StateVariableFilter; ONE_HEADED_DRUMS.len()],
     shaker_band: StateVariableFilter,
     tambourine_frame: StateVariableFilter,
-    jingles: [[StateVariableFilter; JINGLE_TUNINGS]; JINGLES],
+    jingles: [[StateVariableFilter; JINGLE_DETUNINGS]; JINGLES.len()],
     jingle_collision_chance: f32,
     attack_step: f32,
     cut_step: f32,
@@ -717,10 +725,10 @@ impl DrumKit {
                 cowbell_band: StateVariableFilter::new(below_the_highest_filter(COWBELL_BAND_HZ, sr), COWBELL_RESONANCE, sr),
                 cowbell_noise_low: lowpass_coeff_at(COWBELL_NOISE_BELOW_HZ, sr),
                 clave_band: StateVariableFilter::new(below_the_highest_filter(CLAVE_HZ, sr), FLAT_HIGH_PASS_RESONANCE, sr),
-                strikes: ONE_HEADED_DRUMS.each_ref().map(|(_, drum)| StateVariableFilter::new(below_the_highest_filter(drum.strike.hz, sr), drum.strike.resonance, sr)),
+                strike_bands: ONE_HEADED_DRUMS.each_ref().map(|(_, drum)| StateVariableFilter::new(below_the_highest_filter(drum.strike.hz, sr), drum.strike.resonance, sr)),
                 shaker_band: StateVariableFilter::new(below_the_highest_filter(SHAKER_HZ, sr), SHAKER_RESONANCE, sr),
                 tambourine_frame: StateVariableFilter::new(below_the_highest_filter(TAMBOURINE_FRAME_HZ, sr), TAMBOURINE_FRAME_RESONANCE, sr),
-                jingles: std::array::from_fn(|jingle| jingle_tunings(jingle, sr)),
+                jingles: JINGLES.each_ref().map(|jingle| jingle_at_each_detuning(jingle, sr)),
                 jingle_collision_chance: JINGLE_COLLISIONS_A_SECOND / sr,
                 attack_step: 1.0 / (ATTACK_S * sr),
                 cut_step: 1.0 / (CUT_S * sr),
@@ -905,14 +913,17 @@ mod tests {
     }
 
     #[test]
-    fn a_jingle_is_built_at_tunings_spread_evenly_from_5_percent_flat_to_5_percent_sharp_and_noise_picks_among_them_all() {
-        let hz_of = |filter: &StateVariableFilter| (filter.a2 / filter.a1).atan() * 48_000.0 / std::f32::consts::PI;
-        for jingle in 0..JINGLES {
-            let tunings = jingle_tunings(jingle, 48_000.0).map(|filter| hz_of(&filter) / JINGLES_HZ[jingle]);
-            assert!((tunings[0] - 0.95).abs() < 1e-3 && (tunings[JINGLE_TUNINGS - 1] - 1.05).abs() < 1e-3, "{tunings:?}");
-            assert!(tunings.windows(2).all(|pair| (pair[1] - pair[0] - 0.1 / (JINGLE_TUNINGS - 1) as f32).abs() < 1e-3), "{tunings:?}");
+    fn a_jingles_detunings_are_spread_evenly_from_5_percent_flat_to_5_percent_sharp() {
+        for jingle in &JINGLES {
+            let detuned: [f32; JINGLE_DETUNINGS] = std::array::from_fn(|detuning| jingle_hz(jingle, detuning) / jingle.hz);
+            assert!((detuned[0] - 0.95).abs() < 1e-6 && (detuned[JINGLE_DETUNINGS - 1] - 1.05).abs() < 1e-6, "{detuned:?}");
+            assert!(detuned.windows(2).all(|pair| (pair[1] - pair[0] - 0.1 / (JINGLE_DETUNINGS - 1) as f32).abs() < 1e-6), "{detuned:?}");
         }
-        assert_eq!([-1.0, -0.76, 0.0, 0.74, 0.99, 1.0].map(tuning_picked_by), [0, 0, 4, 6, 7, 7]);
+    }
+
+    #[test]
+    fn noise_from_its_lowest_to_its_highest_picks_among_every_detuning_and_none_past_the_last() {
+        assert_eq!([-1.0, -0.76, 0.0, 0.74, 0.99, 1.0].map(detuning_picked_by), [0, 0, 4, 6, 7, 7]);
     }
 
     #[test]

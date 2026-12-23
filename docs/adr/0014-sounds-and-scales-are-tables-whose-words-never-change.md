@@ -30,8 +30,8 @@ build.
   for the basses, middle C for the flute, and F3, A#2 and C2 for the
   alto, tenor and baritone sax, each sax a size bigger, darker and
   lower than the one before.
-- **The kit's eight pads are on their General MIDI notes** (changed
-  2026-12-02, export 04): kick 36, snare 38, clap 39, low tom 45, mid
+- **The kit's pads are on their General MIDI notes** (changed
+  2026-12-02, export 04, when there were eight): kick 36, snare 38, clap 39, low tom 45, mid
   tom 47, high tom 50, closed hat 42, open hat 46, so a drum track means
   the same in Logic or on a keyboard's drum pads. The pads' list keeps
   its order, kick first and open hat last: the step grid's rows, Up and

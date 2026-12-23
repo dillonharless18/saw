@@ -5,6 +5,7 @@ use saw_engine::Effect;
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Found, Parameter, Pressed, Reply, Request, Setting};
 
+use crate::built_in_effects::saw_draws_its_window;
 use crate::effect_start::{RunningEffect, StartsEffects};
 use crate::for_the_engine::PlaysPlugins;
 use crate::helper_starts::Wanted;
@@ -252,7 +253,7 @@ impl EffectHelpers {
     }
 
     pub fn open_window(&mut self, strip: StripKey, place: usize, title: &str) -> io::Result<()> {
-        if self.kept_effect(strip, place).is_some_and(|kept| kept.is_drawn_by_saw()) {
+        if self.kept_effect(strip, place).is_some_and(|kept| saw_draws_its_window(&kept.plugin().id)) {
             return Err(drawn_by_saw());
         }
         let Some(helper) = self.kept_effect(strip, place).and_then(KeptEffect::running) else { return Err(no_effect_window(strip, place)) };

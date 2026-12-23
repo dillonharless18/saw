@@ -64,7 +64,7 @@ mod tests {
     use serde_json::json;
 
     use super::{controls_drawn, effect_control_dragged};
-    use crate::built_in_effects::{CUTOFF, MIX, SIZE};
+    use crate::built_in_effects::{CUTOFF, MIX, MODE, RESONANCE, SIZE};
     use crate::testing::{page_json, saws_filter_at, saws_reverb};
 
     fn with_saws_reverb_and_another_effect_on_the_master() -> Session {
@@ -99,9 +99,9 @@ mod tests {
         let controls = page_json(controls_drawn(session.project(), StripKey::Master, 0).expect("SAW draws it"));
 
         assert_eq!(controls, json!([
-            { "id": 0, "name": "Mode", "unit": "", "least": 0.0, "most": 2.0, "value": 2.0, "rest": 0.0, "valueNames": ["Low-pass", "Band-pass", "High-pass"] },
-            { "id": 1, "name": "Cutoff", "unit": "Hz", "least": 20.0, "most": 20000.0, "value": 400.0, "rest": 20000.0, "valueNames": [] },
-            { "id": 2, "name": "Resonance", "unit": "", "least": 0.0, "most": 100.0, "value": 30.0, "rest": 0.0, "valueNames": [] },
+            { "id": MODE, "name": "Mode", "unit": "", "least": 0.0, "most": 2.0, "value": 2.0, "rest": 0.0, "valueNames": ["Low-pass", "Band-pass", "High-pass"] },
+            { "id": CUTOFF, "name": "Cutoff", "unit": "Hz", "least": 20.0, "most": 20000.0, "value": 400.0, "rest": 20000.0, "valueNames": [] },
+            { "id": RESONANCE, "name": "Resonance", "unit": "", "least": 0.0, "most": 100.0, "value": 30.0, "rest": 0.0, "valueNames": [] },
         ]));
     }
 

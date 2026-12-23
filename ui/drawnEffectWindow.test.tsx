@@ -247,6 +247,15 @@ describe("SAW's Filter's window", () => {
     await waitFor(() => expect(bridge.dragEffectControlCalls).toEqual([[SYNTH, 1, 1, 20000]]));
   });
 
+  it("closes when another effect SAW draws takes its place, rather than turning into that one's window", async () => {
+    const { bridge } = await renderWithSawsFilter();
+
+    act(() => bridge.editInPlugin({ ...throughSawsFilter, tracks: [track(1, "Synth", { effects: [SAWS_REVERB, SAWS_FILTER], effectsOn: [true, true] }), track(2, "Bass", { sound: "bass" })] }));
+    act(() => bridge.editInPlugin({ ...throughSawsFilter, tracks: [track(1, "Synth", { effects: [SAWS_REVERB, SAWS_REVERB], effectsOn: [true, true] }), track(2, "Bass", { sound: "bass" })] }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /^Synth: / })).toBeNull());
+  });
+
   it("follows Claude's change to its Mode, Cutoff and Resonance", async () => {
     const { bridge, window } = await renderWithSawsFilter();
 

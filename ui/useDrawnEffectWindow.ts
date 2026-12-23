@@ -2,13 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { Bridge, EffectControl, ProjectView } from "./bridge";
 import type { DrawnEffectSends } from "./DrawnEffectWindow";
-import { DRAWN_EFFECT_NOT_CHANGED, drawnWindowTitle, effectIdAt, isDrawnBySaw, type DrawnAt, type Effects } from "./drawnEffects";
+import { DRAWN_EFFECT_NOT_CHANGED, drawnWindowTitle, effectIdAt, isDrawnBySaw, type DrawnAt, type ListedEffects } from "./drawnEffects";
 import { liveDrag } from "./liveDrag";
 
 export interface DrawnEffectShell {
   bridge: Pick<Bridge, "effectControls" | "dragEffectControl" | "endDrag">;
   whole: ProjectView | null;
-  effects: Effects;
+  effects: ListedEffects;
   showSetting(result: Promise<ProjectView>, refused: string): Promise<void>;
 }
 
@@ -24,6 +24,11 @@ export interface DrawnEffectWindow {
   close(): void;
 }
 
+interface Opened {
+  at: DrawnAt;
+  id: string | undefined;
+}
+
 interface Move {
   at: DrawnAt;
   control: number;
@@ -31,14 +36,17 @@ interface Move {
 }
 
 export function useDrawnEffectWindow({ bridge, whole, effects, showSetting }: DrawnEffectShell): DrawnEffectWindow {
-  const [at, setAt] = useState<DrawnAt | null>(null);
+  const [opened, setOpened] = useState<Opened | null>(null);
+  const at = opened?.at ?? null;
   const [controls, setControls] = useState<EffectControl[] | null>(null);
-  const stillThere = at !== null && isDrawnBySaw(effects, effectIdAt(whole, at));
+  const stillThere = opened !== null && effectIdAt(whole, opened.at) === opened.id && isDrawnBySaw(effects, opened.id);
   const dragging = useRef(false);
+  const wholeNow = useRef(whole);
+  wholeNow.current = whole;
 
   useEffect(() => {
-    if (at !== null && !stillThere) setAt(null);
-  }, [at, stillThere]);
+    if (opened !== null && !stillThere) setOpened(null);
+  }, [opened, stillThere]);
 
   useEffect(() => {
     if (at === null || !stillThere) {
@@ -88,6 +96,7 @@ export function useDrawnEffectWindow({ bridge, whole, effects, showSetting }: Dr
   }, [bridge, showSetting]);
 
   const shown = at !== null && stillThere && controls !== null ? { title: drawnWindowTitle(whole, effects, at), controls } : null;
-  const close = useCallback(() => setAt(null), []);
-  return { shown, sends, open: setAt, close };
+  const close = useCallback(() => setOpened(null), []);
+  const open = useCallback((at: DrawnAt) => setOpened({ at, id: effectIdAt(wholeNow.current, at) }), []);
+  return { shown, sends, open, close };
 }

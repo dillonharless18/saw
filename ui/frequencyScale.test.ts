@@ -23,6 +23,7 @@ describe("a frequency knob's scale", () => {
   it("reads in Hz below a kilohertz and in kHz from there", () => {
     expect(frequencyInWords(20)).toBe("20 Hz");
     expect(frequencyInWords(632.4)).toBe("632 Hz");
+    expect(frequencyInWords(999.7)).toBe("1 kHz");
     expect(frequencyInWords(1000)).toBe("1 kHz");
     expect(frequencyInWords(1262)).toBe("1.26 kHz");
     expect(frequencyInWords(12619)).toBe("12.6 kHz");

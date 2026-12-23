@@ -19,7 +19,7 @@ export const hzAtStep = ({ least, most }: Span, step: number): number =>
   Math.round(least * (most / least) ** (clampedStep(step) / FREQUENCY_STEPS));
 
 export function frequencyInWords(hz: number): string {
-  if (hz < HZ_IN_A_KHZ) return `${Math.round(hz)} Hz`;
+  if (Math.round(hz) < HZ_IN_A_KHZ) return `${Math.round(hz)} Hz`;
   const khz = hz / HZ_IN_A_KHZ;
   const places = khz < FINE_KHZ_BELOW ? 2 : 1;
   return `${Number(khz.toFixed(places))} kHz`;

@@ -12,9 +12,9 @@ pub const SAWS_FILTER: &str = "saw:filter";
 const SAW: &str = "SAW";
 pub const SIZE: u32 = 0;
 pub const MIX: u32 = 1;
-const MODE: u32 = 0;
+pub(crate) const MODE: u32 = 0;
 pub(crate) const CUTOFF: u32 = 1;
-const RESONANCE: u32 = 2;
+pub(crate) const RESONANCE: u32 = 2;
 const LAST_MODE: usize = FilterMode::ALL.len() - 1;
 const HUNDREDTHS: f32 = 100.0;
 

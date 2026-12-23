@@ -30,10 +30,6 @@ impl KeptEffect {
         }
     }
 
-    pub fn is_drawn_by_saw(&self) -> bool {
-        matches!(self, KeptEffect::InProcess { .. })
-    }
-
     fn helped_mut(&mut self) -> Option<&mut KeptHelper<Latency>> {
         match self {
             KeptEffect::Helped(kept) => Some(kept),
@@ -161,9 +157,8 @@ mod tests {
     }
 
     #[test]
-    fn saws_reverb_is_kept_in_process_drawn_by_saw_and_never_down_running_or_told_of() {
+    fn saws_reverb_is_kept_in_process_and_never_down_running_or_told_of() {
         let mut reverb = kept(reverb_at(vec![30, 70]));
-        assert!(reverb.is_drawn_by_saw());
         assert!(!reverb.is_down() && !reverb.is_not_started() && !reverb.took_too_long() && !reverb.has_stopped());
         assert!(reverb.running().is_none());
         assert!(reverb.keys().is_empty());
@@ -196,7 +191,6 @@ mod tests {
     #[test]
     fn an_effect_that_did_not_start_is_helped_not_started_and_takes_a_state_given_back_for_when_it_can() {
         let mut quieter = kept(PluginRef { id: "fake:quieter".to_string(), state: vec![1] });
-        assert!(!quieter.is_drawn_by_saw());
         assert!(quieter.is_not_started() && quieter.is_down());
         assert!(quieter.given_the_state(&PluginRef { id: "fake:quieter".to_string(), state: vec![2] }, Instant::now()));
         assert_eq!(quieter.plugin().state, vec![2]);

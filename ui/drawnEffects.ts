@@ -20,11 +20,11 @@ function effectsOf(whole: Strips, of: EffectStrip): readonly string[] {
 
 export const effectIdAt = (whole: Strips | null, at: DrawnAt): string | undefined => (whole ? effectsOf(whole, at.of)[at.place] : undefined);
 
-export type Effects = readonly Pick<FoundEffect, "id" | "name" | "drawn">[];
+export type ListedEffects = readonly Pick<FoundEffect, "id" | "name" | "drawn">[];
 
-const drawnNamed = (effects: Effects, id: string | undefined) => effects.find((effect) => effect.drawn && effect.id === id)?.name;
+const drawnNamed = (effects: ListedEffects, id: string | undefined) => effects.find((effect) => effect.drawn && effect.id === id)?.name;
 
-export const isDrawnBySaw = (effects: Effects, id: string | undefined): boolean => drawnNamed(effects, id) !== undefined;
+export const isDrawnBySaw = (effects: ListedEffects, id: string | undefined): boolean => drawnNamed(effects, id) !== undefined;
 
 export function stripNameOf(whole: Strips | null, of: EffectStrip): string {
   if (of.strip === "master") return "Master";
@@ -32,7 +32,7 @@ export function stripNameOf(whole: Strips | null, of: EffectStrip): string {
   return whole?.buses.find((bus) => bus.id === of.bus)?.name ?? "";
 }
 
-export const drawnWindowTitle = (whole: Strips | null, effects: Effects, at: DrawnAt): string => `${stripNameOf(whole, at.of)}: ${drawnNamed(effects, effectIdAt(whole, at)) ?? ""}`;
+export const drawnWindowTitle = (whole: Strips | null, effects: ListedEffects, at: DrawnAt): string => `${stripNameOf(whole, at.of)}: ${drawnNamed(effects, effectIdAt(whole, at)) ?? ""}`;
 
 export interface DrawnKnobScale {
   min: number;

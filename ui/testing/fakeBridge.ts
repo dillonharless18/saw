@@ -1,4 +1,4 @@
-import { SAWS_FILTER, effectIdAt } from "../drawnEffects";
+import { SAWS_FILTER, SAWS_REVERB, effectIdAt } from "../drawnEffects";
 import type {
   EffectControl,
   EffectStrip,
@@ -1286,7 +1286,16 @@ export function sawsFilterControls(mode: number, cutoff: number, resonance: numb
   ];
 }
 
-const controlsAsAdded = (id: string | undefined): EffectControl[] => (id === SAWS_FILTER ? sawsFilterControls(0, 20000, 0) : sawsReverbControls(50, 40));
+const BUILT_INS_AS_ADDED: ReadonlyMap<string, () => EffectControl[]> = new Map([
+  [SAWS_REVERB, () => sawsReverbControls(50, 40)],
+  [SAWS_FILTER, () => sawsFilterControls(0, 20000, 0)],
+]);
+
+function controlsAsAdded(id: string | undefined): EffectControl[] {
+  const asAdded = BUILT_INS_AS_ADDED.get(id ?? "");
+  if (asAdded === undefined) throw new Error(`SAW draws no window for ${id ?? "an empty place"}`);
+  return asAdded();
+}
 
 export function createFakeBridge(project: ProjectView = emptyProject) {
   let transport: TransportView = { playing: false, recording: false, countInBeat: null };

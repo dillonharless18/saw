@@ -27,7 +27,9 @@ the send, the reverb return and the master all worked frame by frame.
      whole run, the master's own chain (`Strip::Master`) works the run,
      and then the master gain, meter and limiter go frame by frame. The
      master chain has a place of its own beyond the 64 shared by the
-     tracks' and buses' chains.*
+     tracks' and buses' chains.* *Since bugs 397 the tracks' chains and
+     the buses' chains have 64 places each, as there are 64 bus slots, so
+     a plugin on every bus still leaves each track room for its chain.*
 - **With no effects, nothing changes.** No chain adds nothing, and the
   sums are made in the same order, so the golden render and every
   fixture hold bit for bit.

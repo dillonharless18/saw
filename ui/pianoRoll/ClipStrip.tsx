@@ -146,6 +146,8 @@ function EdgeHandle({ className, title, style, onPress }: EdgeHandleProps) {
   );
 }
 
+const hasClip = (clips: readonly ClipView[], id: ClipId) => clips.some((clip) => clip.id === id);
+
 const onABlock = (target: EventTarget) => target instanceof Element && target.closest(".clip-block, .clip-repeats") !== null;
 
 function Repeats({ clips, viewport, ticksPerBar, onPressRepeats }: Pick<ClipStripProps, "clips" | "viewport" | "ticksPerBar" | "onPressRepeats">) {
@@ -218,6 +220,8 @@ export function ClipStrip({
   const [menu, setMenu] = useState<OpenMenu | null>(null);
   const [fadesOf, setFadesOf] = useState<ClipId | null>(null);
   const keyOpener = useRef<HTMLElement | null>(null);
+  if (menu && !hasClip(clips, menu.clip)) setMenu(null);
+  if (fadesOf !== null && !hasClip(clips, fadesOf)) setFadesOf(null);
   const giveTheKeyboardBack = () => keyOpener.current?.focus();
   const blocks = viewport ? clipBlocks(clips, viewport, ticksPerBar) : [];
   return (
@@ -257,6 +261,7 @@ export function ClipStrip({
               onKeyDown={(event) => {
                 if (isRenaming || !asksForMenu(event)) return;
                 event.preventDefault();
+                event.stopPropagation();
                 keyOpener.current = event.currentTarget;
                 setMenu({ clip: block.id, at: menuUnder(event.currentTarget) });
               }}

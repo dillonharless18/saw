@@ -179,8 +179,27 @@ describe("the editor's keys on a focused clip block", () => {
   });
 });
 
+describe("a clip menu whose clip goes", () => {
+  it("closes for good: undo bringing the clip back does not bring the menu back", async () => {
+    const { bridge, user } = await renderApp();
+    await pressBlock("Chorus");
+    await focusBlock("Chorus");
+    await user.keyboard("{Shift>}{F10}{/Shift}");
+    const withoutTheChorus: ProjectView = { ...song, tracks: song.tracks.map((each) => (each.id === 1 ? { ...each, clips: each.clips.slice(0, 1) } : each)), doneSteps: [1] };
+    bridge.respond = () => ({ project: withoutTheChorus, notes: [] });
+    bridge.respondHistory = () => ({ project: song, notes: [] });
+
+    await pressKey("Delete", {}, document.activeElement!);
+    expect(clipMenu()).toBeNull();
+    await pressKey("z", { metaKey: true });
+
+    await waitFor(() => expect(blockNamed("Chorus")).toBeTruthy());
+    expect(clipMenu()).toBeNull();
+  });
+});
+
 describe("the clip menu from the pointer, as before", () => {
-  it("keeps the keyboard where it was when closed", async () => {
+  it("does not move the keyboard to the block when closed", async () => {
     const { user } = await renderApp();
     await act(async () => {
       fireEvent.contextMenu(blockNamed("Verse"), { clientX: 100, clientY: 30 });

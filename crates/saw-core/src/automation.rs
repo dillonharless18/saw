@@ -452,40 +452,30 @@ impl Project {
         }
     }
 
-    fn curve_mut(&mut self, of: Automated) -> Result<&mut Curve, CommandError> {
+    fn held_curve(&mut self, of: Automated) -> Result<HeldCurve<'_>, CommandError> {
         match of {
-            Automated::MasterVolume => Ok(&mut self.master_volume_curve),
+            Automated::MasterVolume => Ok(HeldCurve::Setting(&mut self.master_volume_curve)),
             Automated::Volume(track) | Automated::Pan(track) => self
                 .tracks
                 .iter_mut()
                 .find(|t| t.id == track)
                 .and_then(|t| t.curve_for_mut(of))
+                .map(HeldCurve::Setting)
                 .ok_or(CommandError::UnknownTrack(track)),
-            Automated::Send { from, to } => self.send_mut(from, to).map(|send| &mut send.curve),
-            Automated::Control { strip, effect, .. } => Err(CommandError::NoEffectSlot { strip, slot: effect }),
+            Automated::Send { from, to } => self.send_mut(from, to).map(|send| HeldCurve::Setting(&mut send.curve)),
+            Automated::Control { strip, effect, control } => self.effect_slot_mut(strip, effect).map(|slot| HeldCurve::Knob(slot, control)),
         }
     }
 
     pub(crate) fn edit_curve(&mut self, of: Automated, edit: CurveEdit) -> Result<Applied, CommandError> {
-        if let Automated::Control { strip, effect, control } = of {
-            return self.edit_knob_curve(of, strip, effect, control, edit);
-        }
-        let slot = self.curve_mut(of)?;
-        let edited = slot.edited(edit, of).map_err(CommandError::Automation)?;
-        let was = std::mem::replace(slot, edited);
+        let mut held = self.held_curve(of)?;
+        let edited = held.current().edited(edit, of).map_err(CommandError::Automation)?;
+        let was = held.put(edited);
         Ok((Vec::new(), Command::EditCurve { of, edit: CurveEdit::Restore { points: was.points } }))
     }
 
     pub(crate) fn curve_edit_changes_nothing(&self, of: Automated, edit: &CurveEdit) -> bool {
         self.curve(of).is_some_and(|curve| curve.edited(edit.clone(), of).is_ok_and(|edited| edited == *curve))
-    }
-
-    fn edit_knob_curve(&mut self, of: Automated, strip: StripKey, effect: EffectSlotId, control: ControlId, edit: CurveEdit) -> Result<Applied, CommandError> {
-        let slot = self.effect_slot_mut(strip, effect)?;
-        let was = slot.curve_of(control).clone();
-        let edited = was.edited(edit, of).map_err(CommandError::Automation)?;
-        slot.set_curve(control, edited);
-        Ok((Vec::new(), Command::EditCurve { of, edit: CurveEdit::Restore { points: was.points } }))
     }
 
     fn effect_slot_mut(&mut self, strip: StripKey, effect: EffectSlotId) -> Result<&mut EffectSlot, CommandError> {
@@ -496,5 +486,26 @@ impl Project {
     pub fn curves_of_effect(&self, strip: StripKey, place: usize) -> Vec<Automated> {
         let Some(slot) = self.strip(strip).and_then(|on| on.effect_slots.get(place)) else { return Vec::new() };
         slot.curves.iter().map(|knob| Automated::Control { strip, effect: slot.id, control: knob.control }).collect()
+    }
+}
+
+enum HeldCurve<'p> {
+    Setting(&'p mut Curve),
+    Knob(&'p mut EffectSlot, ControlId),
+}
+
+impl HeldCurve<'_> {
+    fn current(&self) -> &Curve {
+        match self {
+            HeldCurve::Setting(curve) => curve,
+            HeldCurve::Knob(slot, control) => slot.curve_of(*control),
+        }
+    }
+
+    fn put(&mut self, curve: Curve) -> Curve {
+        match self {
+            HeldCurve::Setting(held) => std::mem::replace(held, curve),
+            HeldCurve::Knob(slot, control) => slot.replace_curve(*control, curve),
+        }
     }
 }

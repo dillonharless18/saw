@@ -800,14 +800,14 @@ impl EffectFile {
             }
             let curve = curve_from(&knob.points, Automated::Control { strip, effect: id, control })
                 .map_err(|refusal| damaged(format!("the curve of control {} of {what}: {refusal}", knob.control)))?;
-            slot.set_curve(control, curve);
+            slot.replace_curve(control, curve);
         }
         Ok(slot)
     }
 }
 
 impl ProjectFile {
-    fn with_effect_slots_given(mut self) -> ProjectFile {
+    fn with_effect_slots_given(mut self) -> Result<ProjectFile, StorageError> {
         let effects = self
             .tracks
             .iter_mut()
@@ -816,9 +816,9 @@ impl ProjectFile {
             .chain(&mut self.master_effects);
         for effect in effects.filter(|effect| effect.slot.is_none()) {
             effect.slot = Some(self.next_id);
-            self.next_id = self.next_id.saturating_add(1);
+            self.next_id = self.next_id.checked_add(1).filter(|next| *next <= MAX_COUNTER).ok_or_else(|| damaged("its id counter is too large"))?;
         }
-        self
+        Ok(self)
     }
 }
 
@@ -1251,7 +1251,7 @@ impl ProjectFile {
     }
 
     fn into_project_reading_hits_through(self, pad_at: PadAt) -> Result<Project, StorageError> {
-        self.with_effect_slots_given().into_project_with_effect_slots(pad_at)
+        self.with_effect_slots_given()?.into_project_with_effect_slots(pad_at)
     }
 
     fn into_project_with_effect_slots(self, pad_at: PadAt) -> Result<Project, StorageError> {

@@ -587,6 +587,7 @@ pub enum CommandError {
     AnotherEffectThere { name: String, place: usize, there: String, given: String },
     SameEffectThere { name: String, place: usize, id: String },
     NoEffectSlot { strip: StripKey, slot: EffectSlotId },
+    EffectsOutOfStep { name: String },
     NoGlide { name: String, plays: Option<Sound> },
     NoSoundSettings { name: String, plays: Option<Sound> },
     BadSoundSetting { said: String },
@@ -779,6 +780,9 @@ impl fmt::Display for CommandError {
                 write!(f, "the effect in place {} on {} is already {}", place + 1, quoted_name(name), quoted_name(id))
             }
             CommandError::NoEffectSlot { strip, slot } => write!(f, "{strip} holds no effect {slot}"),
+            CommandError::EffectsOutOfStep { name } => {
+                write!(f, "{} does not have one switch and one slot for each of its effects", quoted_name(name))
+            }
             CommandError::NoGlide { name, plays } => f.write_str(&no_glide_words(name, *plays)),
             CommandError::NoSoundSettings { name, plays } => f.write_str(&no_sound_settings_words(name, *plays)),
             CommandError::BadSoundSetting { said } => f.write_str(said),
@@ -1746,7 +1750,7 @@ impl Project {
         if !self.clip_places_fit_on_restore(clips) {
             return Err(CommandError::ClipsDoNotFit);
         }
-        Ok(())
+        track.strip.check_effects_in_step(&track.name)
     }
 
     fn already_there_on_restore(&self, track: &Track, clips: &[ClipAt]) -> bool {

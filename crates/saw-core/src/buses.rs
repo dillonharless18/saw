@@ -186,6 +186,7 @@ impl Project {
         if self.buses.iter().any(|b| b.id == bus.id || b.name == bus.name) {
             return Err(CommandError::BusExists(bus.id));
         }
+        bus.strip.check_effects_in_step(&bus.name)?;
         if let Some(missing) = routed.iter().find(|track| self.track_with(**track).is_none()) {
             return Err(CommandError::UnknownTrack(*missing));
         }

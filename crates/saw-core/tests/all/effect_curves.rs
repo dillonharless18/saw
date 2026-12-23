@@ -4,8 +4,10 @@ use saw_core::{
 };
 use serde_json::{Value, json};
 
-const LOWPASS: &str = "au:aufx:lpas:appl";
-const DELAY: &str = "au:aufx:dely:appl";
+const LOWPASS: &str = "au:aufx:lpas:ACME";
+const DELAY: &str = "au:aufx:dely:ACME";
+const SAWS_FILTER: &str = "saw:filter";
+const SAWS_FILTERS_CUTOFF: ControlId = ControlId(1);
 const CUTOFF: ControlId = ControlId(0);
 const RESONANCE: ControlId = ControlId(1);
 const BAR: u64 = 3840;
@@ -237,10 +239,7 @@ fn opened(file: &Value) -> Result<Project, String> {
 
 #[test]
 fn a_project_with_a_curve_on_a_knob_reopens_with_it() {
-    let (mut song, strip, lowpass) = a_synth_with_a_swept_lowpass();
-    added(&mut song, StripKey::Master, "au:aufx:gone:none");
-    let master_slot = song.session.project().strip(StripKey::Master).unwrap().effect_slots[0].id;
-    draw(&mut song, knob(StripKey::Master, master_slot, ControlId(42)), &[(BAR, 0.75)]);
+    let (song, strip, lowpass) = a_synth_with_a_swept_lowpass();
     let project = song.session.project().clone();
 
     let file = saved(&project);
@@ -250,8 +249,48 @@ fn a_project_with_a_curve_on_a_knob_reopens_with_it() {
         file["tracks"][0]["effects"][0]["curves"],
         json!([{ "control": CUTOFF.0, "points": [{ "tick": 0, "value": 0.2 }, { "tick": 2 * BAR, "value": 0.9 }] }])
     );
-    assert_eq!(opened(&file), Ok(project.clone()), "a plugin SAW has not found keeps its curves too");
+    assert_eq!(opened(&file), Ok(project.clone()));
     assert_eq!(points(&opened(&file).unwrap(), knob(strip, lowpass, CUTOFF)), vec![(0, 0.2), (2 * BAR, 0.9)]);
+}
+
+#[test]
+fn a_curve_on_saws_own_filter_is_named_and_kept_as_a_plugins_is() {
+    let mut song = a_synth_and_a_bass();
+    let filter = added(&mut song, StripKey::Master, SAWS_FILTER);
+    let cutoff = knob(StripKey::Master, filter, SAWS_FILTERS_CUTOFF);
+
+    draw(&mut song, cutoff, &[(0, 0.1), (4 * BAR, 1.0)]);
+    let reopened = opened(&saved(song.session.project())).unwrap();
+
+    assert_eq!(points(&reopened, cutoff), vec![(0, 0.1), (4 * BAR, 1.0)]);
+}
+
+#[test]
+fn a_missing_plugins_curves_open_and_save_again_unchanged() {
+    let mut song = a_synth_and_a_bass();
+    let gone = added(&mut song, StripKey::Master, "au:aufx:gone:ACME");
+    draw(&mut song, knob(StripKey::Master, gone, ControlId(42)), &[(BAR, 0.75)]);
+    let file = saved(song.session.project());
+
+    let reopened = opened(&file).unwrap();
+
+    assert_eq!(points(&reopened, knob(StripKey::Master, gone, ControlId(42))), vec![(BAR, 0.75)]);
+    assert_eq!(saved(&reopened), file);
+}
+
+#[test]
+fn a_track_or_bus_restored_with_an_effect_but_no_slot_for_it_is_refused() {
+    let (mut song, strip, _) = a_synth_with_a_swept_lowpass();
+    let synth = song.session.project().strip(strip).unwrap().clone();
+    let track = song.session.project().tracks()[0].clone();
+    let out_of_step = saw_core::Track { strip: saw_core::Strip { effect_slots: Vec::new(), ..synth }, ..track };
+
+    let refused = song.session.edit(vec![
+        Command::RemoveTrack { track: song.synth },
+        Command::RestoreTrack { index: 0, track: out_of_step, clips: Vec::new() },
+    ]);
+
+    assert!(matches!(refused, Err(CommandError::EffectsOutOfStep { .. })), "{refused:?}");
 }
 
 #[test]
@@ -289,6 +328,27 @@ fn a_project_from_before_slot_ids_opens_unchanged_and_gains_them_from_its_counte
     let saved_again = saved(&project);
     assert_eq!(saved_again["next_id"], json!(11));
     assert_eq!(opened(&saved_again), Ok(project.clone()), "the ids it gained are kept from then on");
+}
+
+#[test]
+fn an_older_project_whose_counter_has_no_ids_left_for_its_effects_is_refused_as_such() {
+    let mut file = a_version_18_file_with_effects();
+    file["next_id"] = json!((1u32 << 31) - 1);
+
+    assert_eq!(opened(&file), Err("it is damaged: its id counter is too large".to_string()));
+}
+
+#[test]
+fn an_effect_saved_with_no_slot_is_given_one_whatever_the_files_version() {
+    let mut file = saved(a_synth_with_a_swept_lowpass().0.session.project());
+    let next = file["next_id"].clone();
+    file["tracks"][0]["effects"][0].as_object_mut().unwrap().remove("slot");
+    file["tracks"][0]["effects"][0].as_object_mut().unwrap().remove("curves");
+
+    let project = opened(&file).unwrap();
+
+    let synth = project.tracks()[0].id;
+    assert_eq!(project.strip(StripKey::Track(synth)).unwrap().effect_slots[0].id.0, next.as_u64().unwrap() as u32);
 }
 
 #[test]

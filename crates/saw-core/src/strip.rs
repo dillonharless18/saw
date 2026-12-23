@@ -125,12 +125,16 @@ impl EffectSlot {
         self.curves.iter().find(|knob| knob.control == control).map_or(&NO_CURVE, |knob| &knob.curve)
     }
 
-    pub(crate) fn set_curve(&mut self, control: ControlId, curve: Curve) {
-        self.curves.retain(|knob| knob.control != control);
+    pub(crate) fn replace_curve(&mut self, control: ControlId, curve: Curve) -> Curve {
+        let place = self.curves.partition_point(|knob| knob.control < control);
+        let was = match self.curves.get(place) {
+            Some(knob) if knob.control == control => self.curves.remove(place).curve,
+            _ => Curve::EMPTY,
+        };
         if !curve.is_empty() {
-            let place = self.curves.partition_point(|knob| knob.control < control);
             self.curves.insert(place, KnobCurve { control, curve });
         }
+        was
     }
 }
 
@@ -206,6 +210,14 @@ impl Strip {
         let was = std::mem::replace(&mut self.effects[place], effect);
         let curves_were = std::mem::replace(&mut self.effect_slots[place].curves, curves);
         Ok((was, curves_were))
+    }
+
+    pub(crate) fn check_effects_in_step(&self, owner: &str) -> Result<(), CommandError> {
+        let effects = self.effects.len();
+        if self.effects_on.len() != effects || self.effect_slots.len() != effects {
+            return Err(CommandError::EffectsOutOfStep { name: owner.to_string() });
+        }
+        Ok(())
     }
 
     pub fn effect_slot(&self, id: EffectSlotId) -> Option<&EffectSlot> {

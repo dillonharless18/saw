@@ -167,9 +167,20 @@ pub(crate) fn latency_reached_from_each(latencies: &[u64; BUS_SLOTS], feeding: i
     reached
 }
 
+pub(crate) fn held_back_by(ahead: u64, reached_where_it_goes: u64) -> u64 {
+    ahead.saturating_sub(reached_where_it_goes)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_bus_ahead_holds_back_what_goes_where_less_is_reached_by_the_difference_and_never_less_than_none() {
+        assert_eq!(held_back_by(300, 0), 300);
+        assert_eq!(held_back_by(300, 120), 180);
+        assert_eq!(held_back_by(120, 300), 0);
+    }
 
     fn latencies(each: &[(usize, u64)]) -> [u64; BUS_SLOTS] {
         let mut latencies = [0; BUS_SLOTS];
@@ -198,10 +209,11 @@ mod tests {
     }
 
     #[test]
-    fn a_loop_passing_for_one_run_still_reaches_a_finite_latency() {
+    fn a_loop_passing_for_one_run_goes_round_once_a_pass_and_stops_after_a_pass_for_each_slot() {
         let feeding = [(0, 1), (1, 0)];
         let reached = latency_reached_from_each(&latencies(&[(0, 7), (1, 3)]), feeding.iter().copied());
-        assert!(reached[0] < u64::MAX && reached[1] < u64::MAX);
+        let round_the_loop = (7 + 3) * BUS_SLOTS as u64;
+        assert_eq!(reached[..2], [round_the_loop, round_the_loop + 3]);
     }
 
     #[test]

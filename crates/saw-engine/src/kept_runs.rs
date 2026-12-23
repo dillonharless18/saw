@@ -36,6 +36,10 @@ impl KeptRuns {
         self.kept[(self.next + self.room() - frames_back) % self.room()]
     }
 
+    pub fn forget(&mut self) {
+        self.kept.fill(Stereo::SILENCE);
+    }
+
     pub fn carries_on_from(&mut self, old: &KeptRuns) {
         let carried = old.room().min(self.room());
         for frames_back in (1..=carried).rev() {
@@ -87,6 +91,16 @@ mod tests {
         assert_eq!(heard_later(&mut kept, &[3, 3], 10), heard_later(&mut KeptRuns::with_room(2), &[3, 3], 2));
         let mut none = KeptRuns::with_room(0);
         assert_eq!(heard_later(&mut none, &[2], 4), counting(1, 2));
+    }
+
+    #[test]
+    fn having_forgotten_what_it_kept_it_gives_silence_from_before_the_run() {
+        let mut kept = KeptRuns::with_room(4);
+        kept.keep(&counting(1, 4));
+        kept.forget();
+        let run = counting(5, 2);
+        let heard: Vec<Stereo> = (0..2).map(|at| kept.later(&run, at, 3)).collect();
+        assert_eq!(heard, vec![Stereo::SILENCE; 2]);
     }
 
     #[test]

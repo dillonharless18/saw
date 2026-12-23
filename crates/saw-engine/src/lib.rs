@@ -172,7 +172,7 @@ use recording::{HeardPlayhead, HeldStarts, KeyDown, Recorder, Recording, recorde
 use regions::{SequenceRegion, regions_in_frames};
 use route::Route;
 use sources::Sources;
-use buses::{BUS_SLOTS, BusMix, BusSlots, latency_reached_from_each};
+use buses::{BUS_SLOTS, BusMix, BusSlots, held_back_by, latency_reached_from_each};
 use kept_runs::KeptRuns;
 use sends::{HeldSends, SendMix, Sender, FromSlot, sent_into};
 use solos::{FromPlace, Switches, TrackSwitches};
@@ -645,9 +645,13 @@ fn sends_between_buses(sequence: &Sequence) -> Vec<(u32, u32)> {
 }
 
 fn most_latency_reached(latent_buses: &HashMap<u32, u64>, bus_sends: &[(u32, u32)]) -> u64 {
-    let mut buses: Vec<u32> = latent_buses.keys().copied().chain(bus_sends.iter().flat_map(|&(from, to)| [from, to])).collect();
+    let mut buses: Vec<u32> = latent_buses.keys().copied().collect();
     buses.sort_unstable();
-    buses.dedup();
+    for bus in bus_sends.iter().flat_map(|&(from, to)| [from, to]) {
+        if !buses.contains(&bus) {
+            buses.push(bus);
+        }
+    }
     buses.truncate(BUS_SLOTS);
     let place_of = |bus: u32| buses.iter().position(|held| *held == bus);
     let latencies = std::array::from_fn(|place| buses.get(place).and_then(|bus| latent_buses.get(bus)).copied().unwrap_or(0));
@@ -1633,7 +1637,7 @@ impl AudioProcessor {
         let (out, kept, ahead) = (&self.out_of_each_bus[slot][..run], &self.kept_out_of_each_bus[slot], self.ahead_of_each_bus[slot]);
         for at in 0..run {
             for (to, amount) in self.sends.sent_by(FromSlot::Bus(slot), at) {
-                let held_back = kept.later(out, at, ahead.saturating_sub(self.reached_from_each_bus[to]));
+                let held_back = kept.later(out, at, held_back_by(ahead, self.reached_from_each_bus[to]));
                 sent_into(&mut self.bus_inputs[at], held_back, std::iter::once((to, amount)));
             }
             if ahead > 0 {
@@ -1713,7 +1717,11 @@ impl AudioProcessor {
                 && !self.a_track_goes_through(slot)
                 && !self.sends.reach_or_leave(slot)
         };
-        self.bus_slots = self.bus_slots.freeing(gone_quiet);
+        let freed = self.bus_slots.freeing(gone_quiet);
+        for slot in (0..BUS_SLOTS).filter(|slot| self.bus_slots.held_in(*slot).is_some() && freed.held_in(*slot).is_none()) {
+            self.kept_out_of_each_bus[slot].forget();
+        }
+        self.bus_slots = freed;
     }
 
     fn destination_of(&self, slot: usize) -> Destination {

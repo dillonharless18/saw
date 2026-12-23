@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { seededRandom } from "../testing/seededRandom";
+import { contrast } from "../themeContrast";
 import { contrastRatio, hexToOklch, hueDistance, laidOver, oklabDistance, oklchToHex, seenWith, VISIONS } from "./colour";
 
 const channels = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
@@ -12,6 +14,15 @@ describe("the contrast ratio", () => {
 
   it("is the same whichever colour is named first", () => {
     expect(contrastRatio("#16171b", "#ff5c8a")).toBe(contrastRatio("#ff5c8a", "#16171b"));
+  });
+
+  it("is the same number the contrast check every theme is held to gives, for any two screen colours", () => {
+    const random = seededRandom(7);
+    const anyColour = () => `#${[0, 1, 2].map(() => Math.floor(random() * 256).toString(16).padStart(2, "0")).join("")}`;
+    for (let count = 0; count < 2000; count += 1) {
+      const [one, other] = [anyColour(), anyColour()];
+      expect(contrastRatio(one, other), `${one} ${other}`).toBeCloseTo(contrast(one, other), 10);
+    }
   });
 });
 

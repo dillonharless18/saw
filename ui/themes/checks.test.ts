@@ -1,27 +1,31 @@
 import { describe, expect, it } from "vitest";
 
+import { randomColourTheme } from "../testing/randomColourThemes";
 import { seededRandom } from "../testing/seededRandom";
-import { rule, stylesheetTokens, tokensWritingWords } from "../testing/themeRules";
-import { CHECKS, checked, checkName, failing, measured, painted, WRITES_WORDS, type Check, type Paint, type SolidColours } from "./checks";
+import { rule, stylesheetColours } from "../testing/themeRules";
+import { CONTRAST_RULES, contrastFailures, themeContrasts, TOKENS_THE_CHECK_READS, type ContrastRule, type ThemeColours } from "../themeContrast";
+import { ALSO_HELD, apartHeld, apartName, CONTRAST_HELD, failing, held, KEPT_APART, KEPT_QUIETER, quieterHeld, quieterName, type Between } from "./checks";
 import { colourThemeLine } from "./colourTheme";
 import { coloursOf } from "./coloursOf";
 import { GALLERY, galleryColourTheme } from "./gallery";
-import { randomColourTheme } from "../testing/randomColourThemes";
-import { SIDES, type SolidToken } from "./tokens";
-import { KICK_SHELL_SHARE, LIT_SWITCH_SHARE, NOTE_AS_DRAWN, PROPOSED_AS_DRAWN } from "./yardsticks";
+import { COLOUR_TOKENS, SIDES } from "./tokens";
+import { KICK_SHELL_SHARE } from "./yardsticks";
 
 const RANDOM_THEMES = 300;
 const numbered = GALLERY.flatMap((each) => (each.theme ? [[each.name, each.theme] as const] : []));
 const bothSides = numbered.flatMap(([name, theme]) => SIDES.map((side) => [name, side, theme] as const));
-const said = (colours: SolidColours) => failing(colours).map(({ check, got }) => `${checkName(check)}: ${got.toFixed(2)}`);
-const graphite = () => ({ ...coloursOf(galleryColourTheme("Graphite")!.theme!, "dark").tokens });
+const said = (colours: ThemeColours) => failing(colours).map(({ what, got }) => `${what}: ${got.toFixed(2)}`);
+const graphite = (): ThemeColours => ({ ...coloursOf(galleryColourTheme("Graphite")!.theme!, "dark").tokens });
+const tokensOf = ({ ink, grounds }: ContrastRule) => [...new Set([...ink, ...grounds.flat()].map(({ token }) => token))];
 
 describe("the checks every colour theme must pass", () => {
-  it.each(bothSides)("%s, %s side: passes every one", (_, side, theme) => {
-    expect(said(coloursOf(theme, side).tokens)).toEqual([]);
+  it.each(bothSides)("%s, %s side: passes every one, from its own colours alone", (_, side, theme) => {
+    const { tokens } = coloursOf(theme, side);
+    expect(said(tokens)).toEqual([]);
+    expect(contrastFailures(tokens)).toEqual([]);
   });
 
-  it(`${RANDOM_THEMES} random themes from one seed pass every one, on both sides; they reach every hue, every depth and both contrasts, and some had their accent or note colour turned`, () => {
+  it(`${RANDOM_THEMES} random colour themes from one seed pass every one, on both sides; they reach every hue, every depth and both contrasts, and some had their accent or note colour turned`, () => {
     const random = seededRandom(50);
     const themes = Array.from({ length: RANDOM_THEMES }, () => randomColourTheme(random));
     const broken: string[] = [];
@@ -39,73 +43,88 @@ describe("the checks every colour theme must pass", () => {
     expect(new Set(themes.map((theme) => Math.sign(Math.round(theme.depth / 40)))).size).toBe(3);
     expect(new Set(themes.map((theme) => theme.contrast)).size).toBe(2);
     expect([...turned].sort()).toEqual(["accent", "note"]);
-  }, 120_000);
+  }, 300_000);
 });
 
 describe("what is checked", () => {
-  const count = (kind: Check["kind"]) => CHECKS.filter((check) => check.kind === kind).length;
+  const count = (kind: Between) => KEPT_APART.filter((check) => check.kind === kind).length;
 
-  it("is words at 4.5 to 1, things to see at 3 to 1, colours kept apart, and hues kept clear", () => {
-    expect({ contrast: count("contrast"), quieter: count("quieter"), apart: count("apart"), plainlyApart: count("plainlyApart"), hue: count("hue") }).toEqual({
-      contrast: 115,
-      quieter: 1,
-      apart: 11,
-      plainlyApart: 4,
-      hue: 3,
-    });
+  it("is every contrast rule SAW's own Dark and Light are held to, by the same measure", () => {
+    expect(CONTRAST_HELD.slice(0, CONTRAST_RULES.length)).toEqual(CONTRAST_RULES);
+    expect(CONTRAST_HELD).toHaveLength(CONTRAST_RULES.length + ALSO_HELD.length);
   });
 
-  it("gives every check its own name and a reason in plain words", () => {
-    expect(new Set(CHECKS.map(checkName)).size).toBe(CHECKS.length);
-    for (const check of CHECKS) expect(check.why, checkName(check)).not.toBe("");
-  });
-
-  it("holds every token the stylesheet writes words in to the line for words", () => {
-    const notAMeaning = ["--text", "--text-muted", "--accent-text", "--bg", "--kit-ink", "--kit-brass-ink"];
-    const meaning = tokensWritingWords().filter((token) => !notAMeaning.includes(token));
-    expect(meaning.length).toBeGreaterThan(0);
-    for (const token of meaning) expect(WRITES_WORDS, token).toContain(token);
-  });
-
-  it("measures a note as the piano roll draws one at a new note's loudness, and a lit switch and the kick drum as the stylesheet mixes them", () => {
-    expect(NOTE_AS_DRAWN).toBeCloseTo(0.904, 3);
-    expect(PROPOSED_AS_DRAWN).toBeCloseTo(0.726, 3);
-    expect(stylesheetTokens.dark["--lit-fill"]).toBe(`color-mix(in srgb, var(--accent) ${LIT_SWITCH_SHARE * 100}%, transparent)`);
+  it("and a few more a colour theme could get wrong: the kick drum's words, and meters, the playhead, track colours, check marks and the keyboard on the grounds the first list leaves out", () => {
+    expect(ALSO_HELD.map((each) => each.what)).toEqual([
+      "text on the kick drum",
+      "a meter on the page",
+      "the playhead on the page",
+      "the track colour --track-blue on the page",
+      "the track colour --track-orange on the page",
+      "the track colour --track-green on the page",
+      "the track colour --track-yellow on the page",
+      "the track colour --track-purple on the page",
+      "the track colour --track-teal on the page",
+      "the track colour --track-red on the page",
+      "the track colour --track-pink on the page",
+      "a check mark beside the grid",
+      "the keyboard's white keys, set apart from the gutter",
+    ]);
     expect(rule(".is-kick .kit-piece-face")).toContain(`color-mix(in srgb, var(--kit-shell) ${KICK_SHELL_SHARE * 100}%, var(--surface))`);
   });
 
+  it("and colours kept apart, as most eyes and as colour-blind eyes see them, with hues kept clear and panel lines kept quiet", () => {
+    expect({ apart: count("apart"), plainlyApart: count("plainlyApart"), hue: count("hue"), quieter: KEPT_QUIETER.length }).toEqual({ apart: 11, plainlyApart: 4, hue: 3, quieter: 1 });
+  });
+
+  it("reads no colour but those a colour theme sets, so a colour theme can be checked before it reaches a page", () => {
+    const read = [...TOKENS_THE_CHECK_READS, ...ALSO_HELD.flatMap(tokensOf), ...KEPT_APART.flatMap(({ one, other }) => [one, other]), ...KEPT_QUIETER.flatMap(({ line, than, ground }) => [line, than, ground])];
+    for (const token of read) expect(COLOUR_TOKENS, token).toContain(token);
+  });
+
+  it("gives every check its own name, and the kept-apart ones a reason in plain words", () => {
+    const names = held(graphite()).map(({ what }) => what);
+    expect(new Set(names).size).toBe(names.length);
+    for (const check of [...KEPT_APART, ...KEPT_QUIETER]) expect(check.why).not.toBe("");
+  });
+
   it("reads today's stylesheet too, both sides, and gives a number for every check", () => {
-    for (const side of SIDES) {
-      const results = checked(stylesheetTokens[side] as SolidColours);
-      expect(results).toHaveLength(CHECKS.length);
-      for (const { check, got } of results) expect(Number.isFinite(got), checkName(check)).toBe(true);
-    }
+    for (const side of SIDES) for (const { what, got } of held(stylesheetColours(side))) expect(Number.isFinite(got), what).toBe(true);
   });
 });
 
 describe("a check broken on purpose", () => {
-  const topToken = (paint: Paint): SolidToken => (typeof paint === "string" ? paint : topToken(paint.lay));
+  const ONE_GREY = "#777777";
+  const allOneGrey = (colours: ThemeColours, rule: ContrastRule): ThemeColours => ({ ...colours, ...Object.fromEntries(tokensOf(rule).map((token) => [token, ONE_GREY])) });
+  const fails = (colours: ThemeColours, rule: ContrastRule) => themeContrasts(colours, [rule]).filter(({ ratio, atLeast }) => !(ratio >= atLeast)).length;
 
-  function broken(colours: SolidColours, check: Check): SolidColours {
-    if (check.kind === "contrast") return { ...colours, [topToken(check.mark)]: painted(colours, check.ground) };
-    if (check.kind === "quieter") return { ...colours, [check.line]: colours["--text"] };
-    return { ...colours, [check.one]: colours[check.other] };
-  }
-
-  it.each(CHECKS.map((check) => [checkName(check), check] as const))("fails: %s", (_, check) => {
+  it.each(CONTRAST_HELD.map((each) => [each.what, each] as const))("fails: %s", (_, each) => {
     const colours = graphite();
-    expect(measured(colours, check).passes).toBe(true);
-    expect(measured(broken(colours, check), check).passes).toBe(false);
+    expect(fails(colours, each)).toBe(0);
+    expect(fails(allOneGrey(colours, each), each)).toBe(each.grounds.length);
+  });
+
+  it.each(KEPT_APART.map((check) => [apartName(check), check] as const))("fails: %s", (_, check) => {
+    const colours = graphite();
+    expect(apartHeld(colours, check).passes).toBe(true);
+    expect(apartHeld({ ...colours, [check.one]: colours[check.other] }, check).passes).toBe(false);
+  });
+
+  it.each(KEPT_QUIETER.map((check) => [quieterName(check), check] as const))("fails: %s", (_, check) => {
+    const colours = graphite();
+    expect(quieterHeld(colours, check).passes).toBe(true);
+    expect(quieterHeld({ ...colours, [check.line]: colours["--text"] }, check).passes).toBe(false);
+    expect(quieterHeld({ ...colours, [check.line]: colours[check.than] }, check).passes).toBe(false);
   });
 
   it("names what five colours changed by hand break", () => {
-    const colours: SolidColours = { ...graphite(), "--text-muted": "#4a4d55", "--meter": "#ff5a4f", "--note-proposed": "#4bc5cc", "--accent": "#ff4d4d", "--border": "#2e3038" };
-    const names = failing(colours).map(({ check }) => check.why);
-    expect(names).toContain("quiet words can be read, on a lit switch too");
-    expect(names).toContain("a clipped meter looks different from a healthy one");
-    expect(names).toContain("Claude's proposed notes look different from yours");
-    expect(names).toContain("the accent is not the warning red");
-    expect(names).toContain("control edges can be seen");
-    expect(failing(colours).length).toBeGreaterThan(10);
+    const colours: ThemeColours = { ...graphite(), "--text-muted": "#4a4d55", "--meter": "#ff5a4f", "--note-proposed": "#4bc5cc", "--accent": "#ff4d4d", "--border": "#2e3038" };
+    const names = failing(colours).map(({ what }) => what);
+    expect(names).toContain("quiet text on --bg");
+    expect(names).toContain("--meter apart --meter-clipped");
+    expect(names).toContain("--note apart --note-proposed");
+    expect(names).toContain("--accent hue --meter-clipped");
+    expect(names).toContain("a control's edge on --surface-raised");
+    expect(names.length).toBeGreaterThan(10);
   });
 });

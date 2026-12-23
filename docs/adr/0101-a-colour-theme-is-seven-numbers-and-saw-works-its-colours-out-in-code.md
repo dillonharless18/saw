@@ -1,4 +1,4 @@
-# 100. A colour theme is seven numbers, and SAW works its colours out in code
+# 101. A colour theme is seven numbers, and SAW works its colours out in code
 
 ## Context
 
@@ -33,24 +33,38 @@ panel that sets each of them can only warn after something is broken.
   `theme.css`. The **Theme** (ADR 55) goes on choosing the side through
   `data-theme`, and nothing has to watch for the side changing.
 - **Tokens left alone.** The three the stylesheet derives with `var()`
-  follow the accent and the bus colour on the page. Eight suit any
-  theme: the drum kit's brass and ink, and the three dimmings. A test
-  reads the stylesheet, so a new token must be put on one list or the
-  other.
-- **The rules are data** (`ui/themes/checks.ts`), 134 of them, run in the
-  tests on every gallery theme and on 300 random themes from one seed:
-  words at 4.5 to 1, also words written in a colour that carries a
-  meaning and a lyric on a note, a chosen note and a proposed note;
-  edges and everything drawn at 3 to 1, a note measured as the piano
-  roll draws one at a new note's velocity; pairs that carry meaning
-  kept apart in Oklab as most eyes and as protanopia and deuteranopia see
-  them; the accent's and the notes' hue kept 17° clear of the reserved
-  colours.
+  follow the accent and the bus colour on the page. Seven suit any
+  theme: the drum kit's brass and ink, and two dimmings. A test reads the
+  stylesheet, so a new token must be put on one list or the other.
+- **Contrast is measured by the one check every theme is held to**
+  (ADR 100, `ui/themeContrast.ts`), not by a second one. The engine sets
+  every token that check reads, the dimming of a gap between clips too,
+  so a colour theme can be checked from its own tokens before it reaches
+  a page. `ui/themes/checks.ts` adds what that check leaves to the
+  engine: 13 more contrast rules in its own form (text on the kick drum,
+  and meters, the playhead, track colours, check marks and the keyboard
+  on grounds it leaves out), 18 pairs that carry meaning kept apart in
+  Oklab as most eyes and as protanopia and deuteranopia see them, with
+  the accent's and the notes' hue kept 17° clear of the reserved colours,
+  and panel lines kept quieter than control edges. The tests run all of
+  it on every gallery theme and on 300 random themes from one seed.
+- **The engine aims 2% over each line.** It mixes colours as screen
+  colours, rounded; the check mixes them unrounded. Without the margin
+  one theme-side in two missed a line by a hundredth.
+- **The rows a note is drawn on are tinted by the cycle**, with the
+  accent or with quiet text, so the accent and the colours checked on
+  those rows depend on each other. The engine works them out without the
+  tints, then again under the tints its own accent and quiet text make,
+  until those two stop changing (four rounds at most; an accent or note
+  colour that still holds is kept, so the second round is usually the
+  last).
 - **The warning red, the proposal green, the meter's green and the
   playhead are not part of a theme.** They keep SAW's hue and shift only
-  in lightness. Bolder contrast raises text, quiet text, edges and bar
-  lines; the colours that carry a meaning stay at 4.5 to 1 in both, since
-  7 to 1 on a soft dark background would wash the red to pink.
+  in lightness. Bolder contrast raises text, quiet text, edges, marks and
+  bar lines a step (12, 7, 4.5, 4.5 and 3 to 1); nothing that carries a
+  meaning is asked for 7 to 1, which on a soft dark background would wash
+  the red to pink. Where bolder leaves a note colour no shade at all, it
+  holds the normal line.
 - **`coloursOf` always answers.** Bolder text aims at 12 to 1 and stops
   at white or black where a ground allows no more. If no shade of an
   accent or a note held every rule, the nearest would be returned and the
@@ -71,13 +85,16 @@ panel that sets each of them can only warn after something is broken.
 - A look that needs its own hand-picked colour for notes, meters or
   panels is out of reach.
 - The distances 0.07 and 0.14 in Oklab, the 17°, the 30° and 0.7 of the
-  turn, and bolder's 12 to 1 are SAW's own yardsticks. No standard gives
-  them.
-- In a light theme everything read or drawn has to be darker than about
-  half lightness, and the proposal green darker still to carry a white
-  lyric, so a warm or green accent beside the red and the green comes out
-  dark brown or near black. That is the price of holding the three apart
-  for colour-blind eyes while words in them stay readable.
+  turn, the 2% margin, and bolder's 12 to 1 are SAW's own yardsticks. No
+  standard gives them.
+- In a light theme a note carries a white lyric, so notes and the accent
+  (the chosen note's colour) are darker than about 0.43 lightness. On a
+  deeper light background the proposal green has no shade that is both
+  3 to 1 from its own bar and pale enough for a dark lyric, so it goes
+  dark with a white one, and a warm accent, held apart from it and from
+  the red as colour-blind eyes see them, comes out near black (Sunset's
+  light accent is `#381700`). That is the price of the rules together;
+  loosening one is a product decision.
 - A note quieter than a new one is fainter than 3 to 1 by design: the
   piano roll shows velocity as strength of colour.
 - Once the engine is used on a screen users see, About ▸ Licences should

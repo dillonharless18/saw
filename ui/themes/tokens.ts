@@ -20,6 +20,7 @@ export const SOLID_TOKENS = [
   "--switch-off-border",
   "--accent",
   "--accent-text",
+  "--accent-as-words",
   "--bus",
   "--grid-line",
   "--grid-bar-line",
@@ -31,6 +32,7 @@ export const SOLID_TOKENS = [
   "--note-selected",
   "--note-proposed",
   "--note-lyric",
+  "--note-proposed-lyric",
   "--check-mark",
   "--card-accepted",
   "--card-set-aside",
@@ -46,7 +48,7 @@ export const SOLID_TOKENS = [
   "--kit-shell",
 ] as const;
 
-export const SEE_THROUGH_TOKENS = ["--note-ghost", "--cycle-region", "--cycle-region-off", "--cycle-bar-off", "--scale-root-line"] as const;
+export const SEE_THROUGH_TOKENS = ["--note-ghost", "--cycle-region", "--cycle-region-off", "--cycle-bar-off", "--scale-root-line", "--clip-gap"] as const;
 
 export type SolidToken = (typeof SOLID_TOKENS)[number];
 export type SeeThroughToken = (typeof SEE_THROUGH_TOKENS)[number];
@@ -56,4 +58,4 @@ export const COLOUR_TOKENS: readonly ColourToken[] = [...SOLID_TOKENS, ...SEE_TH
 
 export type ColourTokens = Record<ColourToken, string>;
 
-export const SAME_IN_EVERY_THEME = ["--note-behind", "--clip-gap", "--outside-proposal", "--kit-brass", "--kit-brass-edge", "--kit-brass-groove", "--kit-ink", "--kit-brass-ink"] as const;
+export const SAME_IN_EVERY_THEME = ["--note-behind", "--outside-proposal", "--kit-brass", "--kit-brass-edge", "--kit-brass-groove", "--kit-ink", "--kit-brass-ink"] as const;

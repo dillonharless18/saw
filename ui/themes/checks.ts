@@ -1,80 +1,49 @@
-import { contrastRatio, laidOver, oklabDistance } from "./colour";
-import { SOUND_TOKENS, TRACK_TOKENS, type SolidToken } from "./tokens";
-import {
-  APART,
-  COUNTABLE,
-  huesApart,
-  KEPT_CLEAR_DEGREES,
-  KICK_SHELL_SHARE,
-  leastApart,
-  LIT_SWITCH_SHARE,
-  NOTE_AS_DRAWN,
-  PLAINLY_APART,
-  PROPOSED_AS_DRAWN,
-  READABLE,
-  SET_APART_FROM_ITS_GROUND,
-  VISIBLE,
-} from "./yardsticks";
+import { CONTRAST_RULES, contrast, SEEN_RATIO, themeContrasts, WORDS_RATIO, type ContrastRule, type ThemeColours } from "../themeContrast";
+import { TRACK_TOKENS, type SolidToken } from "./tokens";
+import { APART, huesApart, KEPT_CLEAR_DEGREES, KICK_SHELL_SHARE, leastApart, PLAINLY_APART, SET_APART_FROM_ITS_GROUND } from "./yardsticks";
+import { oklabDistance } from "./colour";
 
-export type Paint = SolidToken | { lay: Paint; at: number; over: Paint };
+export type Between = "apart" | "plainlyApart" | "hue";
 
-export type SolidColours = Record<SolidToken, string>;
+export interface KeptApart {
+  kind: Between;
+  one: SolidToken;
+  other: SolidToken;
+  least: number;
+  why: string;
+}
 
-export const painted = (colours: SolidColours, paint: Paint): string =>
-  typeof paint === "string" ? colours[paint] : laidOver(painted(colours, paint.lay), paint.at, painted(colours, paint.over));
+export interface Quieter {
+  line: SolidToken;
+  than: SolidToken;
+  ground: SolidToken;
+  under: number;
+  why: string;
+}
 
-const paintName = (paint: Paint): string => (typeof paint === "string" ? paint : `${paintName(paint.lay)} at ${Math.round(paint.at * 100)}% over ${paintName(paint.over)}`);
-
-export type Check =
-  | { kind: "contrast"; mark: Paint; ground: Paint; least: number; why: string }
-  | { kind: "quieter"; line: SolidToken; than: SolidToken; ground: SolidToken; under: number; why: string }
-  | { kind: "apart" | "plainlyApart" | "hue"; one: SolidToken; other: SolidToken; least: number; why: string };
-
-export interface Checked {
-  check: Check;
+export interface Held {
+  what: string;
   got: number;
+  least: number;
   passes: boolean;
 }
 
-const PANELS: readonly SolidToken[] = ["--bg", "--surface", "--surface-raised"];
-export const ROWS: readonly SolidToken[] = ["--key-white", "--key-black"];
-export const WRITES_WORDS: readonly SolidToken[] = ["--accent", "--bus", "--recording", "--meter-clipped", "--note-proposed", "--card-accepted", "--card-set-aside", "--card-discarded"];
+const on = (token: SolidToken) => [{ token }];
 
-const drawnOnRows = (token: SolidToken, strength: number): Paint[] => ROWS.map((row) => ({ lay: token, at: strength, over: row }));
-const drawnOnItsRow = (token: SolidToken, strength: number, why: string): Check[] =>
-  ROWS.map((row): Check => ({ kind: "contrast", mark: { lay: token, at: strength, over: row }, ground: row, least: VISIBLE, why }));
-const litSwitches: Paint[] = PANELS.map((panel) => ({ lay: "--accent", at: LIT_SWITCH_SHARE, over: panel }));
-const kickFace: Paint = { lay: "--kit-shell", at: KICK_SHELL_SHARE, over: "--surface" };
+export const ALSO_HELD: readonly ContrastRule[] = [
+  { what: "text on the kick drum", ink: on("--text"), grounds: [[{ token: "--surface" }, { token: "--kit-shell", strength: KICK_SHELL_SHARE }]], atLeast: WORDS_RATIO },
+  { what: "a meter on the page", ink: on("--meter"), grounds: [on("--bg")], atLeast: SEEN_RATIO },
+  { what: "the playhead on the page", ink: on("--playhead"), grounds: [on("--bg"), on("--surface-raised")], atLeast: SEEN_RATIO },
+  ...TRACK_TOKENS.map((token): ContrastRule => ({ what: `the track colour ${token} on the page`, ink: on(token), grounds: [on("--bg")], atLeast: SEEN_RATIO })),
+  { what: "a check mark beside the grid", ink: on("--check-mark"), grounds: [on("--surface")], atLeast: SEEN_RATIO },
+  { what: "the keyboard's white keys, set apart from the gutter", ink: on("--keyboard-white"), grounds: [on("--surface")], atLeast: SET_APART_FROM_ITS_GROUND },
+];
 
-const contrasts = (marks: readonly Paint[], grounds: readonly Paint[], least: number, why: string): Check[] =>
-  marks.flatMap((mark) => grounds.map((ground): Check => ({ kind: "contrast", mark, ground, least, why })));
+export const CONTRAST_HELD: readonly ContrastRule[] = [...CONTRAST_RULES, ...ALSO_HELD];
 
-const pairs = (kind: "apart" | "plainlyApart" | "hue", least: number, each: readonly (readonly [SolidToken, SolidToken, string])[]): Check[] =>
-  each.map(([one, other, why]): Check => ({ kind, one, other, least, why }));
+const pairs = (kind: Between, least: number, each: readonly (readonly [SolidToken, SolidToken, string])[]): KeptApart[] => each.map(([one, other, why]) => ({ kind, one, other, least, why }));
 
-export const CHECKS: readonly Check[] = [
-  ...contrasts(["--text"], [...PANELS, ...ROWS], READABLE, "words can be read"),
-  ...contrasts(["--text"], [...litSwitches, kickFace], READABLE, "words on a lit switch and on the kick drum can be read"),
-  ...contrasts(["--text-muted"], [...PANELS, ...litSwitches], READABLE, "quiet words can be read, on a lit switch too"),
-  ...contrasts(["--accent-text"], ["--accent"], READABLE, "words on the accent can be read"),
-  ...contrasts(["--note-lyric"], ["--note", ...drawnOnRows("--note", NOTE_AS_DRAWN)], READABLE, "a lyric on a note can be read"),
-  ...contrasts(["--note-lyric"], ["--note-selected", ...drawnOnRows("--note-selected", NOTE_AS_DRAWN)], READABLE, "a lyric on a chosen note can be read"),
-  ...contrasts(["--note-lyric"], drawnOnRows("--note-proposed", PROPOSED_AS_DRAWN), READABLE, "a lyric on a proposed note being heard can be read"),
-  ...contrasts(["--note-proposed"], ROWS, READABLE, "a proposed note's lyric, written in its green on the grid, can be read"),
-  ...contrasts(WRITES_WORDS, PANELS, READABLE, "words written in a colour that carries a meaning can be read"),
-  ...contrasts(["--border", "--switch-off-border"], PANELS, VISIBLE, "control edges can be seen"),
-  ...contrasts(["--meter", "--playhead"], PANELS, VISIBLE, "meters and the song map's playhead can be seen"),
-  ...contrasts(TRACK_TOKENS, PANELS, VISIBLE, "track colours can be seen"),
-  ...contrasts(SOUND_TOKENS, ["--surface"], VISIBLE, "taught sounds' colours can be seen"),
-  ...contrasts(["--note", "--note-selected", "--playhead", "--check-mark"], ROWS, VISIBLE, "notes, the playhead and check marks can be seen on the grid"),
-  ...drawnOnItsRow("--note", NOTE_AS_DRAWN, "a note at a new note's loudness can be seen on its row"),
-  ...drawnOnItsRow("--note-selected", NOTE_AS_DRAWN, "a chosen note at a new note's loudness can be seen on its row"),
-  ...drawnOnItsRow("--note-proposed", PROPOSED_AS_DRAWN, "a proposed note at a new note's loudness can be seen on its row"),
-  ...contrasts(["--check-mark"], ["--surface"], VISIBLE, "check marks can be seen"),
-  ...contrasts(["--grid-bar-line"], ROWS, COUNTABLE, "bar lines can be counted"),
-  ...contrasts(["--keyboard-black"], ["--keyboard-white"], VISIBLE, "black keys stand apart from white"),
-  ...contrasts(["--keyboard-white"], ["--surface"], SET_APART_FROM_ITS_GROUND, "the keyboard's white keys are set apart from the gutter"),
-  { kind: "quieter", line: "--divider", than: "--border", ground: "--surface", under: VISIBLE, why: "panel lines stay quieter than control edges" },
+export const KEPT_APART: readonly KeptApart[] = [
   ...pairs("apart", APART, [
     ["--note", "--note-selected", "a chosen note looks different from the others"],
     ["--note", "--note-proposed", "Claude's proposed notes look different from yours"],
@@ -101,27 +70,30 @@ export const CHECKS: readonly Check[] = [
   ]),
 ];
 
-const BETWEEN: Record<"apart" | "plainlyApart" | "hue", (one: string, other: string) => number> = { apart: leastApart, plainlyApart: oklabDistance, hue: huesApart };
+export const KEPT_QUIETER: readonly Quieter[] = [{ line: "--divider", than: "--border", ground: "--surface", under: SEEN_RATIO, why: "panel lines stay quieter than control edges" }];
 
-export function measured(colours: SolidColours, check: Check): Checked {
-  if (check.kind === "contrast") {
-    const got = contrastRatio(painted(colours, check.mark), painted(colours, check.ground));
-    return { check, got, passes: got >= check.least };
-  }
-  if (check.kind === "quieter") {
-    const got = contrastRatio(colours[check.line], colours[check.ground]);
-    return { check, got, passes: got < check.under && got < contrastRatio(colours[check.than], colours[check.ground]) };
-  }
+const BETWEEN: Record<Between, (one: string, other: string) => number> = { apart: leastApart, plainlyApart: oklabDistance, hue: huesApart };
+
+export const apartName = ({ one, kind, other }: KeptApart) => `${one} ${kind} ${other}`;
+export const quieterName = ({ line, than, ground }: Quieter) => `${line} quieter than ${than} on ${ground}`;
+
+export function apartHeld(colours: ThemeColours, check: KeptApart): Held {
   const got = BETWEEN[check.kind](colours[check.one], colours[check.other]);
-  return { check, got, passes: got >= check.least };
+  return { what: apartName(check), got, least: check.least, passes: got >= check.least };
 }
 
-export const checked = (colours: SolidColours): Checked[] => CHECKS.map((check) => measured(colours, check));
-
-export const failing = (colours: SolidColours): Checked[] => checked(colours).filter((each) => !each.passes);
-
-export function checkName(check: Check): string {
-  if (check.kind === "contrast") return `${paintName(check.mark)} on ${paintName(check.ground)}`;
-  if (check.kind === "quieter") return `${check.line} quieter than ${check.than} on ${check.ground}`;
-  return `${check.one} ${check.kind} ${check.other}`;
+export function quieterHeld(colours: ThemeColours, check: Quieter): Held {
+  const got = contrast(colours[check.line], colours[check.ground]);
+  return { what: quieterName(check), got, least: check.under, passes: got < check.under && got < contrast(colours[check.than], colours[check.ground]) };
 }
+
+const contrastHeld = (colours: ThemeColours): Held[] =>
+  themeContrasts(colours, CONTRAST_HELD).map(({ what, on: ground, ratio, atLeast }) => ({ what: `${what} on ${ground}`, got: ratio, least: atLeast, passes: ratio >= atLeast }));
+
+export const held = (colours: ThemeColours): Held[] => [
+  ...contrastHeld(colours),
+  ...KEPT_APART.map((check) => apartHeld(colours, check)),
+  ...KEPT_QUIETER.map((check) => quieterHeld(colours, check)),
+];
+
+export const failing = (colours: ThemeColours): Held[] => held(colours).filter((each) => !each.passes);

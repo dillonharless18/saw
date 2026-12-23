@@ -29,7 +29,7 @@ describe("a colour theme's colours as stylesheet text", () => {
   it("sets nothing else: no rule but the two, no token the stylesheet keeps to itself", () => {
     expect(sheet.match(/\{/g)).toHaveLength(2);
     expect(sheet.match(/--[\w-]+:/g)).toHaveLength(2 * COLOUR_TOKENS.length);
-    expect(sheet).not.toMatch(/--(lit-fill|bus-fill|clip-edge-held|kit-brass|kit-ink|note-behind|clip-gap|outside-proposal)/);
+    expect(sheet).not.toMatch(/--(lit-fill|bus-fill|clip-edge-held|kit-brass|kit-ink|note-behind|outside-proposal)/);
   });
 
   it("is no text at all for SAW's own look", () => {

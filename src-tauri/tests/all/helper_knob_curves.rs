@@ -15,6 +15,9 @@ use crate::counting::allocations_and_frees_while;
 const SWEPT: &str = "fake:swept";
 const SWEPT_WITH_A_HAND_ON_ITS_LEVEL: &str = "fake:swept-told-hand";
 const HALFWAY: f32 = 0.5;
+const LEVEL_THE_FAKES_HAND_TURNS_TO: f32 = 0.25;
+const LONG_ENOUGH_TO_SETTLE: usize = 4 * BLOCK_FRAMES;
+const BETWEEN_LOOKS_FOR_A_GRAB: std::time::Duration = std::time::Duration::from_millis(10);
 const HERTZ_HALFWAY_THROUGH_THE_OCTAVES: f32 = 447.213_6;
 const LAGGING: &str = "fake:lagging";
 const LEVEL: u32 = 0;
@@ -202,7 +205,7 @@ fn grabs_once_the_hand_has_turned_the_level(playing: &mut Playing, track: TrackI
         if !grabbed.is_empty() || Instant::now() > until {
             return grabbed;
         }
-        std::thread::sleep(std::time::Duration::from_millis(10));
+        std::thread::sleep(BETWEEN_LOOKS_FOR_A_GRAB);
     }
 }
 
@@ -222,8 +225,8 @@ fn a_hand_on_a_curve_driven_knob_in_the_plugins_window_reaches_saw_which_says_th
 
     assert_eq!(grabbed, vec![KnobGrabbed { strip: StripKey::Track(track), place: 0, control: LEVEL }]);
     assert_eq!(the_curve_wins_notes(&playing.session, &grabbed), vec!["Level follows its curve: edit or clear the curve to change it".to_string()]);
-    let heard = *playing.next(4 * BLOCK_FRAMES).last().expect("frames");
-    let (curved, by_hand) = (heard.left / CURVED_LEVEL, 0.25 / CURVED_LEVEL);
+    let heard = *playing.next(LONG_ENOUGH_TO_SETTLE).last().expect("frames");
+    let (curved, by_hand) = (heard.left / CURVED_LEVEL, LEVEL_THE_FAKES_HAND_TURNS_TO / CURVED_LEVEL);
     assert!(heard.left > 0.0 && (curved - by_hand).abs() > NEAR, "the curve still holds the level: {}", heard.left);
 }
 
@@ -245,12 +248,12 @@ fn clearing_a_curve_gives_the_plugin_its_saved_state_back() {
     let level = curve_on(&session, track, 0, LEVEL);
     drawn(&mut session, level, &[(0, CURVED_LEVEL)]);
     let mut playing = Playing::of(session);
-    let curved = *playing.next(4 * BLOCK_FRAMES).last().expect("frames");
+    let curved = *playing.next(LONG_ENOUGH_TO_SETTLE).last().expect("frames");
 
     playing.edited(vec![Command::EditCurve { of: level, edit: CurveEdit::Clear }]);
-    let left_by_the_curve = *playing.next(4 * BLOCK_FRAMES).last().expect("frames");
+    let left_by_the_curve = *playing.next(LONG_ENOUGH_TO_SETTLE).last().expect("frames");
     playing.helpers.give_back_the_states_curves_let_go();
-    let given_back = *playing.next(4 * BLOCK_FRAMES).last().expect("frames");
+    let given_back = *playing.next(LONG_ENOUGH_TO_SETTLE).last().expect("frames");
 
     assert_eq!(left_by_the_curve, curved, "until the plugin is given its state, the knob stays where its curve left it");
     assert!((given_back.left / curved.left - SAVED_LEVEL / CURVED_LEVEL).abs() < NEAR, "{} after {}", given_back.left, curved.left);
@@ -307,7 +310,7 @@ fn nanoseconds_a_frame_through_the_swept_fake(curved: &[u32]) -> f64 {
         drawn(&mut session, knob, &[(0, 0.0), (8 * BEAT, 1.0)]);
     }
     let mut playing = Playing::of(session);
-    playing.next(4 * BLOCK_FRAMES);
+    playing.next(LONG_ENOUGH_TO_SETTLE);
     let started = Instant::now();
     playing.next(RUNS * BLOCK_FRAMES);
     started.elapsed().as_nanos() as f64 / (RUNS * BLOCK_FRAMES) as f64

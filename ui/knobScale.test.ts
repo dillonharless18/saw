@@ -88,16 +88,31 @@ describe("a knob's value in words", () => {
 const shape = { unit: "", least: 1, most: 4, logarithmic: false, valueNames: ["Sine", "Triangle", "Saw", "Square"] };
 const bypass = { unit: ON_OR_OFF, least: 0, most: 1, logarithmic: false, valueNames: [] };
 const AS_NEAR_AS_A_LANE_SHOWS = 1e-4;
+const KINDS_OF_KNOB_TRIED = 9;
 
 describe("a plugin's knob in its lane and in the engine", () => {
   it("is at the same value at every position of the cases the engine's test reads too", () => {
-    expect(casesTheEngineReadsToo.length).toBeGreaterThanOrEqual(9);
+    expect(casesTheEngineReadsToo.length).toBeGreaterThanOrEqual(KINDS_OF_KNOB_TRIED);
     for (const { knob, at } of casesTheEngineReadsToo) {
       for (const [position, units] of at) {
         const drawn = valueAt(knob, position);
         expect(Math.abs(drawn - units), `${JSON.stringify(knob)} at ${position}: ${drawn}, not ${units}`).toBeLessThanOrEqual(Math.max(1, Math.abs(units)) * AS_NEAR_AS_A_LANE_SHOWS);
       }
     }
+  });
+
+  it("is at the same position for each value as Claude's curve tool puts it, by the same cases", () => {
+    for (const { knob, of } of casesTheEngineReadsToo) {
+      for (const [units, position] of of) {
+        expect(Math.abs(positionOf(knob, units) - position), `${JSON.stringify(knob)} for ${units}`).toBeLessThanOrEqual(AS_NEAR_AS_A_LANE_SHOWS);
+      }
+    }
+  });
+
+  it("reads and takes off and on for a switch whatever numbers the plugin gives its two ends", () => {
+    const loudSwitch = { ...bypass, most: 127 };
+    expect([knobReads(loudSwitch, 0), knobReads(loudSwitch, 127)]).toEqual(["off", "on"]);
+    expect([knobTyped(loudSwitch, "off"), knobTyped(loudSwitch, "on")]).toEqual([0, 1]);
   });
 
   it("counts a named knob's steps from its least value, one a name", () => {

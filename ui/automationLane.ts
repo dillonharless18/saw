@@ -44,7 +44,7 @@ export interface LaneKind {
   reads(value: number): string;
   typed(text: string): number | null;
   stepped: boolean;
-  kept: string | null;
+  keptBecause: string | null;
 }
 
 const percentOf = (value: number) => `${Math.round(value)}%`;
@@ -73,16 +73,16 @@ const panTyped = (text: string): number | null => {
 };
 
 export const LANES: Readonly<Record<FixedLane, LaneKind>> = {
-  volume: { setting: "volume", name: "Volume", inWords: "volume", low: 0, high: 1, step: 0.01, fine: 0.01, rest: 1, reads: (value) => percentOf(value * 100), typed: fractionTyped, stepped: false, kept: null },
-  pan: { setting: "pan", name: "Pan", inWords: "pan", low: -100, high: 100, step: 1, fine: 1, rest: 0, reads: (value) => panInWords(Math.round(value)), typed: panTyped, stepped: false, kept: null },
-  masterVolume: { setting: "masterVolume", name: "Master volume", inWords: "master volume", low: 0, high: 100, step: 1, fine: 1, rest: 100, reads: percentOf, typed: percentTyped, stepped: false, kept: null },
+  volume: { setting: "volume", name: "Volume", inWords: "volume", low: 0, high: 1, step: 0.01, fine: 0.01, rest: 1, reads: (value) => percentOf(value * 100), typed: fractionTyped, stepped: false, keptBecause: null },
+  pan: { setting: "pan", name: "Pan", inWords: "pan", low: -100, high: 100, step: 1, fine: 1, rest: 0, reads: (value) => panInWords(Math.round(value)), typed: panTyped, stepped: false, keptBecause: null },
+  masterVolume: { setting: "masterVolume", name: "Master volume", inWords: "master volume", low: 0, high: 100, step: 1, fine: 1, rest: 100, reads: percentOf, typed: percentTyped, stepped: false, keptBecause: null },
 };
 
 const SEND_WORD = "Send";
 
 function sendKind(setting: SendLane, busName: string | undefined): LaneKind {
   const name = busName === undefined ? SEND_WORD : `${SEND_WORD} to ${busName}`;
-  return { setting, name, inWords: `${name.charAt(0).toLowerCase()}${name.slice(1)}`, low: 0, high: 100, step: 1, fine: 1, rest: 0, reads: percentOf, typed: percentTyped, stepped: false, kept: null };
+  return { setting, name, inWords: `${name.charAt(0).toLowerCase()}${name.slice(1)}`, low: 0, high: 100, step: 1, fine: 1, rest: 0, reads: percentOf, typed: percentTyped, stepped: false, keptBecause: null };
 }
 
 export type LaneSurroundings = Pick<ProjectView, "buses" | "effectKnobs">;
@@ -94,8 +94,10 @@ interface KnobFound {
   knob: KnobView;
 }
 
+const partsOfLane = (setting: KnobLane): number[] => setting.slice(KNOB_LANE_PREFIX.length).split(":").map(Number);
+
 function knobOfLane(setting: KnobLane, effectKnobs: readonly EffectKnobsView[]): KnobFound | null {
-  const [slot, control] = setting.slice(KNOB_LANE_PREFIX.length).split(":").map(Number);
+  const [slot, control] = partsOfLane(setting);
   const effect = effectKnobs.find((each) => each.slot === slot);
   const knob = effect?.knobs.find((each) => each.id === control);
   return effect && knob ? { effect, knob } : null;
@@ -123,7 +125,7 @@ const KEPT_WITH_ITS_PLUGIN: Readonly<Record<Exclude<KnobsState, "read">, string>
 };
 const KEPT_AND_NOT_OFFERED = "The plugin no longer offers this knob: its curve is kept and not played";
 
-function keptBecause({ effect, knob }: KnobFound): string | null {
+function whyKept({ effect, knob }: KnobFound): string | null {
   if (effect.state !== "read") return `${effect.effect} ${KEPT_WITH_ITS_PLUGIN[effect.state]}`;
   return knob.offered ? null : KEPT_AND_NOT_OFFERED;
 }
@@ -143,7 +145,7 @@ function knobKind(setting: KnobLane, found: KnobFound | null, buses: readonly Bu
     reads: (position) => knobReads(knob, valueAt(knob, position)),
     typed: (text) => knobTyped(knob, text),
     stepped: isStepped(knob),
-    kept: found ? keptBecause(found) : null,
+    keptBecause: found ? whyKept(found) : null,
   };
 }
 
@@ -189,18 +191,20 @@ export interface LaneToAdd {
   name: string;
 }
 
-export type LaneRowItem = { type: "switch"; setting: LaneSetting } | { type: "more"; slot: number; effect: string; lanes: readonly LaneToAdd[] };
-
-const slotOfLane = (setting: LaneSetting | undefined): number | null => (setting !== undefined && isKnobLane(setting) ? Number(setting.slice(KNOB_LANE_PREFIX.length).split(":")[0]) : null);
-
-interface KnobOfMany {
-  effect: EffectKnobsView;
-  knob: KnobView;
+export interface MoreLanes {
+  type: "more";
+  slot: number;
+  effect: string;
+  lanes: readonly LaneToAdd[];
 }
 
-function knobsOfEffectsWithMany(effectKnobs: readonly EffectKnobsView[]): ReadonlyMap<LaneSetting, KnobOfMany> {
+export type LaneRowItem = { type: "switch"; setting: LaneSetting } | MoreLanes;
+
+const slotOfLane = (setting: LaneSetting | undefined): number | null => (setting !== undefined && isKnobLane(setting) ? partsOfLane(setting)[0] : null);
+
+function knobsOfEffectsWithMany(effectKnobs: readonly EffectKnobsView[]): ReadonlyMap<LaneSetting, KnobFound> {
   const withMany = effectKnobs.filter((effect) => effect.knobs.length > MOST_KNOB_SWITCHES);
-  return new Map(withMany.flatMap((effect) => effect.knobs.map((knob): [LaneSetting, KnobOfMany] => [knobLane(effect.slot, knob.id), { effect, knob }])));
+  return new Map(withMany.flatMap((effect) => effect.knobs.map((knob): [LaneSetting, KnobFound] => [knobLane(effect.slot, knob.id), { effect, knob }])));
 }
 
 export function laneRow(project: Pick<ProjectView, "tracks" | "effectKnobs" | "buses">, trackId: TrackId | null, shown: readonly LaneSetting[]): LaneRowItem[] {

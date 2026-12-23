@@ -17,6 +17,10 @@ async function openDrawnEffect(strip: string, effect: string) {
 
 const withinAct = (act: () => unknown): Promise<unknown> => getConfig().asyncWrapper(async () => act());
 
+async function showLanes(lanes: readonly string[]) {
+  for (const lane of lanes) fireEvent.click(await screen.findByRole("button", { name: lane }));
+}
+
 export async function openScene(scene: Scene, bridge: PreviewBridge): Promise<void> {
   await (scene.project.arrangement === "mix" ? screen.findByRole("region", { name: "Mixer" }) : screen.findByLabelText("Piano roll"));
   const { opening } = scene;
@@ -53,10 +57,10 @@ export async function openScene(scene: Scene, bridge: PreviewBridge): Promise<vo
       await openDrawnEffect(opening.strip, opening.effect);
       return;
     case "lanes":
-      for (const lane of opening.lanes) fireEvent.click(await screen.findByRole("button", { name: lane }));
+      await showLanes(opening.lanes);
       return;
     case "knobLanes":
-      for (const lane of opening.lanes) fireEvent.click(await screen.findByRole("button", { name: lane }));
+      await showLanes(opening.lanes);
       await openDrawnEffect(opening.strip, opening.effect);
       return;
     case "levels":

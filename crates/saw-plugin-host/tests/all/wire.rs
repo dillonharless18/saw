@@ -118,6 +118,8 @@ fn a_window_title_over_two_lines_is_sent_as_one() {
     assert_eq!(request_from_line(&line), Ok(Request::OpenWindow { title: "Lead synth".to_string() }));
 }
 
+const A_KNOB_NUMBERED_BY_FOUR_LETTERS: u32 = 1_818_453_875;
+
 fn every_unasked() -> Vec<Unasked> {
     let space = Pressed { key: " ".to_string(), code: "Space".to_string(), meta: false, shift: false, alt: false, ctrl: false, repeat: true, typing: false };
     let save_as = Pressed { key: "s".to_string(), code: "Unidentified".to_string(), meta: true, shift: true, alt: true, ctrl: true, repeat: false, typing: true };
@@ -127,7 +129,7 @@ fn every_unasked() -> Vec<Unasked> {
         Unasked::Pressed(space),
         Unasked::Pressed(save_as),
         Unasked::Grabbed { control: 0 },
-        Unasked::Grabbed { control: 1_818_453_875 },
+        Unasked::Grabbed { control: A_KNOB_NUMBERED_BY_FOUR_LETTERS },
         Unasked::Relisted,
         Unasked::ContentsNotHeld,
     ]

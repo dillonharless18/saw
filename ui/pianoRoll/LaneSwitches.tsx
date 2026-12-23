@@ -1,4 +1,4 @@
-import type { LaneSetting, LaneToAdd } from "../automationLane";
+import type { LaneSetting, MoreLanes } from "../automationLane";
 
 export interface LaneSwitch {
   type: "switch";
@@ -7,13 +7,6 @@ export interface LaneSwitch {
   inWords: string;
   on: boolean;
   hasCurve: boolean;
-}
-
-export interface MoreLanes {
-  type: "more";
-  slot: number;
-  effect: string;
-  lanes: readonly LaneToAdd[];
 }
 
 interface LaneSwitchesProps {

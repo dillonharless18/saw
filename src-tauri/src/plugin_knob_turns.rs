@@ -142,42 +142,21 @@ mod tests {
         assert_eq!(knob_scale_of(&knob(0, (-20.0, 40.0), false, &[])), KnobScale::linear(-20.0, 40.0));
     }
 
+    const BYPASS: u32 = 6;
+
+    #[test]
+    fn a_knobs_scale_is_the_one_the_core_gives_the_knob_as_claude_and_the_lane_are_told_of_it() {
+        let reported = [knob(3, (1.0, 9.0), false, &["One", "Two", "Three"]), knob(1, (10.0, 20_000.0), true, &[]), knob(0, (-20.0, 40.0), false, &[])];
+        for knob in &reported {
+            assert_eq!(knob_scale_of(knob), control_for_the_core(knob).scale());
+        }
+    }
+
     #[test]
     fn an_on_or_off_knob_switches_at_the_middle_of_its_travel() {
-        let bypass = Parameter { unit: saw_plugin_host::ON_OR_OFF.to_string(), ..knob(6, (0.0, 1.0), false, &[]) };
+        let bypass = Parameter { unit: saw_plugin_host::ON_OR_OFF.to_string(), ..knob(BYPASS, (0.0, 1.0), false, &[]) };
         assert_eq!(knob_scale_of(&bypass), KnobScale::in_steps(0.0, 1.0));
         assert_eq!([0.2, 0.49, 0.5, 0.9].map(|position| knob_scale_of(&bypass).units_at(position)), [0.0, 0.0, 1.0, 1.0]);
-    }
-
-    #[derive(serde::Deserialize)]
-    #[serde(rename_all = "camelCase")]
-    struct KnobOfACase {
-        unit: String,
-        least: f32,
-        most: f32,
-        logarithmic: bool,
-        value_names: Vec<String>,
-    }
-
-    #[derive(serde::Deserialize)]
-    struct Case {
-        knob: KnobOfACase,
-        at: Vec<(f32, f32)>,
-    }
-
-    const AS_NEAR_AS_A_LANE_SHOWS: f32 = 1e-4;
-
-    #[test]
-    fn a_plugins_knob_is_turned_to_the_value_its_lane_draws_at_every_position_of_the_cases_the_lane_reads_too() {
-        let cases: Vec<Case> = serde_json::from_str(include_str!("../../crates/saw-core/src/knob_scale_cases.json")).expect("the cases are plain data");
-        for Case { knob: case, at } in &cases {
-            let names: Vec<&str> = case.value_names.iter().map(String::as_str).collect();
-            let reported = Parameter { unit: case.unit.clone(), ..knob(0, (case.least, case.most), case.logarithmic, &names) };
-            for &(position, units) in at {
-                let turned_to = knob_scale_of(&reported).units_at(position);
-                assert!((turned_to - units).abs() <= units.abs().max(1.0) * AS_NEAR_AS_A_LANE_SHOWS, "{names:?} {}..{} at {position}: {turned_to}, not {units}", case.least, case.most);
-            }
-        }
     }
 
     #[test]

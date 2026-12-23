@@ -220,7 +220,7 @@ fn watched_once(app: &AppHandle, shown: &mut PluginsNotRunning) -> Result<(), St
         return Err("a lock was poisoned".to_string());
     };
     states_given_back_where_curves_let_go(&state)?;
-    let a_plugins_knobs_read_anew = controls_followed(&state, &found_now(&state)?)?;
+    let what_the_lanes_list_is_news = controls_followed(&state, &found_now(&state)?)?;
     for notice in notices.into_iter().map(PluginStoppedView::of) {
         if let Err(error) = app.emit(PLUGIN_STOPPED, notice) {
             eprintln!("a plugin's notice was not shown: {error}");
@@ -232,7 +232,7 @@ fn watched_once(app: &AppHandle, shown: &mut PluginsNotRunning) -> Result<(), St
         }
     }
     let running_changed = not_running != *shown;
-    let lanes_changed = a_plugins_knobs_read_anew || running_changed;
+    let lanes_changed = what_the_lanes_list_is_news || running_changed;
     tell_the_page(app, if lanes_changed { Some(view_now(&state)?) } else { edited });
     if running_changed {
         *shown = not_running;

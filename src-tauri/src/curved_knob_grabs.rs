@@ -10,8 +10,8 @@ fn name_read(read: &ControlsOf, control: u32) -> Option<String> {
 }
 
 fn name_of_the_knob(session: &Session, grabbed: &KnobGrabbed) -> String {
-    let at = PluginPlace::Effect(grabbed.place);
-    let read = session.plugin_controls_known().read.iter().find(|read| read.strip == grabbed.strip && read.place == at);
+    let plugin = session.project().strip(grabbed.strip).and_then(|on| on.effects.get(grabbed.place));
+    let read = plugin.and_then(|plugin| session.plugin_controls_known().of_plugin_at(grabbed.strip, PluginPlace::Effect(grabbed.place), &plugin.id));
     read.and_then(|read| name_read(read, grabbed.control)).unwrap_or_else(|| A_KNOB_WITH_NO_NAME_READ.to_string())
 }
 
@@ -25,9 +25,13 @@ pub fn the_curve_wins_note(session: &Session, grabbed: &KnobGrabbed) -> Option<S
 }
 
 pub fn the_curve_wins_notes(session: &Session, grabbed: &[KnobGrabbed]) -> Vec<String> {
-    let mut notes: Vec<String> = grabbed.iter().filter_map(|grab| the_curve_wins_note(session, grab)).collect();
-    notes.dedup();
-    notes
+    let noted = grabbed.iter().filter_map(|grab| the_curve_wins_note(session, grab));
+    noted.fold(Vec::new(), |mut notes, note| {
+        if !notes.contains(&note) {
+            notes.push(note);
+        }
+        notes
+    })
 }
 
 #[cfg(test)]
@@ -93,12 +97,23 @@ mod tests {
     }
 
     #[test]
-    fn a_knob_grabbed_again_and_again_in_one_look_is_noted_once() {
+    fn a_knob_grabbed_again_and_again_in_one_look_is_noted_once_even_with_another_grabbed_between() {
         let (mut session, strip) = keys_through_a_lowpass_read();
         curved(&mut session, strip, CUTOFF);
+        curved(&mut session, strip, RESONANCE);
 
-        let notes = the_curve_wins_notes(&session, &[grabbed(strip, CUTOFF), grabbed(strip, CUTOFF), grabbed(strip, RESONANCE)]);
+        let notes = the_curve_wins_notes(&session, &[grabbed(strip, CUTOFF), grabbed(strip, RESONANCE), grabbed(strip, CUTOFF), grabbed(strip, SLOT_WITH_NO_NAME)]);
 
-        assert_eq!(notes, vec!["Cutoff follows its curve: edit or clear the curve to change it".to_string()]);
+        assert_eq!(notes, vec!["Cutoff follows its curve: edit or clear the curve to change it".to_string(), "Resonance follows its curve: edit or clear the curve to change it".to_string()]);
+    }
+
+    #[test]
+    fn knobs_read_from_another_plugin_that_stood_at_the_place_do_not_name_the_knob() {
+        let (mut session, strip) = keys_through_a_lowpass_read();
+        curved(&mut session, strip, CUTOFF);
+        let read_of_another = ControlsOf { strip, place: PluginPlace::Effect(0), plugin: "au:aufx:dely:ACME".to_string(), name: "Delay".to_string(), controls: vec![knob(CUTOFF, "Delay Time")] };
+        session.know_plugin_controls(PluginControls { read: vec![read_of_another] });
+
+        assert_eq!(the_curve_wins_note(&session, &grabbed(strip, CUTOFF)), Some("This knob follows its curve: edit or clear the curve to change it".to_string()));
     }
 }

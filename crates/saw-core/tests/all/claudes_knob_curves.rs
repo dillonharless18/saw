@@ -12,6 +12,7 @@ const MODE: u32 = 0;
 const CUTOFF: u32 = 1;
 const WOBBLE_RATE: u32 = 3;
 const DELAY_PLACE: usize = 1;
+const DELAY_AS_CLAUDE_COUNTS: usize = DELAY_PLACE + 1;
 const DELAY_TIME: u32 = 0;
 const SHAPE: u32 = 5;
 
@@ -198,7 +199,7 @@ fn a_curve_on_no_effect_or_on_an_effect_not_there_is_refused_with_what_to_do_ins
 fn claude_writes_a_curve_on_a_plugins_knob_in_its_units_as_on_saws_own() {
     let mut band = keys_with_a_filter_then_a_delay();
 
-    let card = band.card(on_knob("Keys", 2, "Delay Time", &[at("1", 0), at("3", "1.5 s")]));
+    let card = band.card(on_knob("Keys", DELAY_AS_CLAUDE_COUNTS, "Delay Time", &[at("1", 0), at("3", "1.5 s")]));
 
     assert_eq!(card, vec!["Delay Time curve of \"Fake Delay\", effect 2 on \"Keys\": 0 s at 1.1.000 \u{2192} 1.5 s at 3.1.000"]);
     assert_eq!(band.positions_at(DELAY_PLACE, DELAY_TIME), vec![(0, 0.0), (2 * BAR, 0.75)]);
@@ -208,7 +209,7 @@ fn claude_writes_a_curve_on_a_plugins_knob_in_its_units_as_on_saws_own() {
 fn a_plugins_named_knob_whose_range_starts_above_zero_keeps_each_name_on_its_own_step() {
     let mut band = keys_with_a_filter_then_a_delay();
 
-    let card = band.card(on_knob("Keys", 2, "Shape", &[at("1", "Sine"), at("2", "Saw"), at("3", "Square")]));
+    let card = band.card(on_knob("Keys", DELAY_AS_CLAUDE_COUNTS, "Shape", &[at("1", "Sine"), at("2", "Saw"), at("3", "Square")]));
 
     assert_eq!(card, vec!["Shape curve of \"Fake Delay\", effect 2 on \"Keys\": Sine at 1.1.000 \u{2192} Saw at 2.1.000 \u{2192} Square at 3.1.000"]);
     assert_eq!(band.positions_at(DELAY_PLACE, SHAPE), vec![(0, 0.0), (BAR, 0.667), (2 * BAR, 1.0)]);
@@ -223,7 +224,7 @@ fn a_knob_in_hertz_takes_thousands_as_khz_or_k() {
 
     assert_eq!(card, vec!["Cutoff curve of \"Filter\", effect 1 on \"Keys\": 2000 Hz at 1.1.000 \u{2192} 20000 Hz at 3.1.000"]);
     assert_eq!(
-        band.refusal(on_knob("Keys", 2, "Delay Time", &[at("1", "1k")])),
+        band.refusal(on_knob("Keys", DELAY_AS_CLAUDE_COUNTS, "Delay Time", &[at("1", "1k")])),
         "nothing was changed: at 1.1.000, Delay Time takes a number from 0 to 2 s, not \"1k\"."
     );
 }
@@ -233,7 +234,7 @@ fn removing_an_effect_names_on_the_card_the_curves_that_went_with_it_and_undo_br
     let mut band = keys_with_a_filter_then_a_delay();
     band.card(on_knob("Keys", 1, "Cutoff", &[at("1", 200), at("5", 20_000)]));
     band.card(on_knob("Keys", 1, "Mode", &[at("1", "High-pass")]));
-    band.card(on_knob("Keys", 2, "Delay Time", &[at("1", 1)]));
+    band.card(on_knob("Keys", DELAY_AS_CLAUDE_COUNTS, "Delay Time", &[at("1", 1)]));
     let before = band.session.project().clone();
 
     let delay = band.card(TrackChange::RemoveEffect { track: "Keys", place: DELAY_PLACE, found: &PluginsFound::default() });
@@ -249,7 +250,7 @@ fn removing_an_effect_names_on_the_card_the_curves_that_went_with_it_and_undo_br
 #[test]
 fn an_effect_removed_before_its_knobs_were_read_counts_the_curves_that_went_and_one_with_none_says_nothing_of_curves() {
     let mut band = keys_with_a_filter_then_a_delay();
-    band.card(on_knob("Keys", 2, "Delay Time", &[at("1", 1)]));
+    band.card(on_knob("Keys", DELAY_AS_CLAUDE_COUNTS, "Delay Time", &[at("1", 1)]));
     band.session.know_plugin_controls(PluginControls::default());
 
     let delay = band.card(TrackChange::RemoveEffect { track: "Keys", place: DELAY_PLACE, found: &PluginsFound::default() });
@@ -262,8 +263,8 @@ fn an_effect_removed_before_its_knobs_were_read_counts_the_curves_that_went_and_
 #[test]
 fn project_context_says_of_a_curve_on_a_knob_the_plugin_no_longer_offers_that_it_is_kept_and_not_played() {
     let mut band = keys_with_a_filter_then_a_delay();
-    band.card(on_knob("Keys", 2, "Delay Time", &[at("1", 1)]));
-    band.card(on_knob("Keys", 2, "Shape", &[at("1", "Saw")]));
+    band.card(on_knob("Keys", DELAY_AS_CLAUDE_COUNTS, "Delay Time", &[at("1", 1)]));
+    band.card(on_knob("Keys", DELAY_AS_CLAUDE_COUNTS, "Shape", &[at("1", "Saw")]));
     let keys = band.keys;
     let updated = ControlsOf { controls: vec![ranged(7, "Feedback", 0.0, 100.0, 20.0, "%")], ..delay_read(keys) };
     band.session.know_plugin_controls(PluginControls { read: vec![filter_read(StripKey::Track(keys), 0), updated] });
@@ -272,7 +273,7 @@ fn project_context_says_of_a_curve_on_a_knob_the_plugin_no_longer_offers_that_it
 
     assert!(words.contains("\"Fake Delay\", effect 2 on \"Keys\": 2 curves on knobs the plugin no longer offers, kept and not played\n"), "{words}");
     assert_eq!(
-        band.refusal(on_knob("Keys", 2, "Delay Time", &[at("1", 1)])),
+        band.refusal(on_knob("Keys", DELAY_AS_CLAUDE_COUNTS, "Delay Time", &[at("1", 1)])),
         "nothing was changed: \"Fake Delay\", effect 2 on \"Keys\" has no knob \"Delay Time\": give name one of Feedback"
     );
     assert_eq!(band.positions_at(DELAY_PLACE, DELAY_TIME), vec![(0, 0.5)], "the curve is kept");

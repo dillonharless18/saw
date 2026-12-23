@@ -1,4 +1,4 @@
-use saw_core::{ControlId, ControlsOf, EffectSlot, KnobCurve, NotRunning, PluginAt, PluginControl, PluginPlace, PluginRef, Session, StripKey};
+use saw_core::{ControlId, ControlsOf, EffectSlot, KnobCurve, NotRunning, PluginAt, PluginControl, PluginLabel, PluginPlace, PluginRef, Session, StripKey};
 use serde::Serialize;
 
 use crate::built_in_effects::{built_in_controls, built_in_effects};
@@ -100,15 +100,14 @@ fn knobs_of(session: &Session, strip: StripKey, place: usize, effect: &PluginRef
     if let Some(own) = saws_own_knobs(effect, slot) {
         return Some((KnobsState::Read, own));
     }
-    let read = session.plugin_controls_known().read.iter().find(|read| read.strip == strip && read.place == PluginPlace::Effect(place) && read.plugin == effect.id);
-    match read {
+    match session.plugin_controls_known().of_plugin_at(strip, PluginPlace::Effect(place), &effect.id) {
         Some(read) => Some((KnobsState::Read, knobs_read(read, slot))),
         None => Some((state_of_a_plugin_not_read(session, strip, place)?, slot.curves.iter().map(knob_not_offered).collect())),
     }
 }
 
 fn label_of(session: &Session, effect: &PluginRef) -> String {
-    let saws_own = built_in_effects().into_iter().find(|found| found.id == effect.id).map(|found| format!("{} ({})", found.name, found.maker));
+    let saws_own = built_in_effects().into_iter().find(|found| found.id == effect.id).map(|found| PluginLabel::of(&found.id, &found.name, &found.maker).shown);
     saws_own.or_else(|| session.plugin_label(&effect.id).map(str::to_string)).unwrap_or_else(|| effect.id.clone())
 }
 
@@ -407,7 +406,10 @@ mod tests {
     const LOWPASS_CUTOFF: u32 = 0;
     const LOWPASS_RESONANCE: u32 = 1;
     const A_KNOB_ACME_TOOK_AWAY: u32 = 9;
+    const GAIN_OF_THE_LEFT: u32 = 2;
+    const GAIN_OF_THE_RIGHT: u32 = 3;
     const SLOT_WITH_NO_NAME: u32 = 4;
+    const BYPASS: u32 = 5;
 
     fn knob(id: u32, name: &str, (least, most): (f32, f32), unit: &str) -> PluginControl {
         PluginControl {
@@ -430,10 +432,10 @@ mod tests {
                 ..knob(LOWPASS_CUTOFF, "Cutoff", (10.0, 21_800.0), "Hz")
             },
             knob(LOWPASS_RESONANCE, "Resonance", (-20.0, 40.0), "dB"),
-            knob(2, "Gain", (0.0, 1.0), ""),
-            knob(3, "Gain", (0.0, 1.0), ""),
+            knob(GAIN_OF_THE_LEFT, "Gain", (0.0, 1.0), ""),
+            knob(GAIN_OF_THE_RIGHT, "Gain", (0.0, 1.0), ""),
             knob(SLOT_WITH_NO_NAME, "Param 4", (0.0, 1.0), ""),
-            knob(5, "Bypass", (0.0, 1.0), ON_OR_OFF),
+            knob(BYPASS, "Bypass", (0.0, 1.0), ON_OR_OFF),
         ]
     }
 
@@ -517,7 +519,13 @@ mod tests {
             listed[0]["knobs"][0],
             json!({ "id": LOWPASS_CUTOFF, "name": "Cutoff", "unit": "Hz", "least": 10.0, "most": 21800.0, "logarithmic": true, "valueNames": [], "value": 1200.0, "offered": true, "curve": [] })
         );
-        assert_eq!(listed[0]["knobs"][4]["unit"], json!(ON_OR_OFF));
+        let bypass = listed[0]["knobs"]
+            .as_array()
+            .expect("knobs")
+            .iter()
+            .find(|knob| knob["id"] == json!(BYPASS))
+            .expect("the bypass");
+        assert_eq!(bypass["unit"], json!(ON_OR_OFF));
     }
 
     #[test]
@@ -615,36 +623,53 @@ mod tests {
     }
 
     const TRACKS_OF_A_BIG_PROJECT: usize = 30;
-    const KNOBS_OF_A_BIG_PLUGIN: u32 = 300;
 
-    #[test]
-    #[ignore = "a measurement: run it alone with --run-ignored only and read what it prints"]
-    fn what_listing_the_knobs_of_a_big_project_costs() {
+    struct PluginsOnEachTrack {
+        plugins: usize,
+        knobs_of_each: u32,
+    }
+
+    const TWO_ORDINARY_PLUGINS: PluginsOnEachTrack = PluginsOnEachTrack { plugins: 2, knobs_of_each: 40 };
+    const ONE_HUGE_PLUGIN: PluginsOnEachTrack = PluginsOnEachTrack { plugins: 1, knobs_of_each: 300 };
+
+    fn a_big_project_through(on_each: &PluginsOnEachTrack) -> Session {
         let mut project = Project::empty_with_track_named("Track 1", TimeSignature::new(4, 4));
         for number in 1..TRACKS_OF_A_BIG_PROJECT {
             project.add_track_playing(&format!("Track {}", number + 1), saw_core::Sound::Synth);
         }
         let mut session = Session::new(project);
         let strips: Vec<StripKey> = session.project().tracks().iter().map(|track| StripKey::Track(track.id)).collect();
+        let places: Vec<(StripKey, usize)> = strips.iter().flat_map(|&strip| (0..on_each.plugins).map(move |place| (strip, place))).collect();
         let plugin = || PluginRef { id: LOWPASS.to_string(), state: vec![1] };
         session
-            .edit(strips.iter().map(|&strip| Command::AddEffect { strip, effect: plugin() }).collect())
-            .expect("a plugin on every track");
-        let knobs = || (0..KNOBS_OF_A_BIG_PLUGIN).map(|id| knob(id, &format!("Band {id} Frequency"), (10.0, 20_000.0), "Hz")).collect();
+            .edit(places.iter().map(|&(strip, _)| Command::AddEffect { strip, effect: plugin() }).collect())
+            .expect("the plugins go on every track");
+        let knobs = || (0..on_each.knobs_of_each).map(|id| knob(id, &format!("Band {id} Frequency"), (10.0, 20_000.0), "Hz")).collect();
         session.know_plugin_controls(PluginControls {
-            read: strips
+            read: places
                 .iter()
-                .map(|&strip| ControlsOf { strip, place: PluginPlace::Effect(0), plugin: LOWPASS.to_string(), name: "Lowpass".to_string(), controls: knobs() })
+                .map(|&(strip, place)| ControlsOf { strip, place: PluginPlace::Effect(place), plugin: LOWPASS.to_string(), name: "Lowpass".to_string(), controls: knobs() })
                 .collect(),
         });
+        session
+    }
 
-        let began = std::time::Instant::now();
-        let listed = serde_json::to_string(&effect_knobs_of(&session)).expect("the list as the page gets it");
-        let took = began.elapsed();
+    #[test]
+    #[ignore = "a measurement: run it alone with --run-ignored only and read what it prints"]
+    fn what_listing_the_knobs_of_a_big_project_costs() {
+        for on_each in [TWO_ORDINARY_PLUGINS, ONE_HUGE_PLUGIN] {
+            let session = a_big_project_through(&on_each);
 
-        println!(
-            "{TRACKS_OF_A_BIG_PROJECT} tracks each through a plugin of {KNOBS_OF_A_BIG_PLUGIN} knobs: {} kB for the page, built in {took:?}",
-            listed.len() / 1000
-        );
+            let began = std::time::Instant::now();
+            let listed = serde_json::to_string(&effect_knobs_of(&session)).expect("the list as the page gets it");
+            let took = began.elapsed();
+
+            println!(
+                "{TRACKS_OF_A_BIG_PROJECT} tracks each through {} plugins of {} knobs: {} kB for the page, built in {took:?}",
+                on_each.plugins,
+                on_each.knobs_of_each,
+                listed.len() / 1000
+            );
+        }
     }
 }

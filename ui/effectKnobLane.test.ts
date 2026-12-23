@@ -152,7 +152,7 @@ describe("a plugin's knobs in the lanes", () => {
 
     expect(lanesFor(open, KEYS)).toEqual(["volume", "pan", knobLane(LOWPASS_SLOT, 0), knobLane(LOWPASS_SLOT, 1), "masterVolume"]);
     expect(kind.name).toBe("AULowpass (Apple) \u203a Cutoff");
-    expect([kind.reads(0), kind.reads(1), kind.kept]).toEqual(["10 Hz", "21.8 kHz", null]);
+    expect([kind.reads(0), kind.reads(1), kind.keptBecause]).toEqual(["10 Hz", "21.8 kHz", null]);
   });
 
   it("are kept and not played when the plugin is missing, each lane named by its knob's number and saying why", () => {
@@ -160,14 +160,14 @@ describe("a plugin's knobs in the lanes", () => {
     const kind = kindOf(knobLane(LOWPASS_SLOT, 0), open);
 
     expect(kind.name).toBe("AULowpass (Apple) \u203a Knob 0");
-    expect(kind.kept).toBe("AULowpass (Apple) is missing: its curves are kept");
+    expect(kind.keptBecause).toBe("AULowpass (Apple) is missing: its curves are kept");
     expect(laneOf(open, KEYS, knobLane(LOWPASS_SLOT, 0)).curve).toEqual(held);
   });
 
   it("say the plugin isn't running when it didn't start or stopped", () => {
     const open = through(lowpass({ state: "notRunning", knobs: [knobNotOffered(0, held)] }));
 
-    expect(kindOf(knobLane(LOWPASS_SLOT, 0), open).kept).toBe("AULowpass (Apple) isn't running: its curves are kept");
+    expect(kindOf(knobLane(LOWPASS_SLOT, 0), open).keptBecause).toBe("AULowpass (Apple) isn't running: its curves are kept");
   });
 
   it("say so on the one lane whose knob the plugin no longer offers, beside the knobs it still does", () => {
@@ -175,9 +175,9 @@ describe("a plugin's knobs in the lanes", () => {
 
     expect(kindOf(knobLane(LOWPASS_SLOT, A_KNOB_TAKEN_AWAY), open)).toMatchObject({
       name: "AULowpass (Apple) \u203a Knob 7",
-      kept: "The plugin no longer offers this knob: its curve is kept and not played",
+      keptBecause: "The plugin no longer offers this knob: its curve is kept and not played",
     });
-    expect(kindOf(knobLane(LOWPASS_SLOT, 0), open).kept).toBeNull();
+    expect(kindOf(knobLane(LOWPASS_SLOT, 0), open).keptBecause).toBeNull();
   });
 });
 

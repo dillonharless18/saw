@@ -5,7 +5,6 @@ import {
   addedAs,
   automatedOf,
   bendDragged,
-  laneLine,
   dotAt,
   dragDropped,
   dragPreview,
@@ -71,10 +70,10 @@ import { anyWayFrom, usePointerDrag } from "./pointerDrag";
 import type { Drawing, GroupDragged, PointDragged, PointHeld, RampBent } from "./laneGestures";
 import { lanePicture, type LanePicture } from "./lanePicture";
 import { KeptLane } from "./KeptLane";
+import { LANE_HEIGHT, LaneLine, LaneName, POINT_SIZE, dotBox } from "./laneParts";
 import { LaneSwitches, type LaneSwitch } from "./LaneSwitches";
 
-export const LANE_HEIGHT = 48;
-const POINT_SIZE = 9;
+export { LANE_HEIGHT } from "./laneParts";
 
 type LanesProject = LaneProject & Pick<ProjectView, "ticksPerBar" | "ticksPerBeat" | "lengthTicks">;
 
@@ -516,7 +515,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
         .map((setting) => {
           const kind = kindIn(setting);
           const { curve } = curveOf(setting);
-          if (kind.kept !== null) return <KeptLane key={setting} kind={kind} kept={kind.kept} curve={curve} viewport={viewport} gutter={gutter} height={LANE_HEIGHT} pointSize={POINT_SIZE} meter={project} />;
+          if (kind.keptBecause !== null) return <KeptLane key={setting} kind={kind} because={kind.keptBecause} curve={curve} viewport={viewport} gutter={gutter} meter={project} />;
           const picture = lanePicture(setting, curve, { dragged, groupDrag, bending, drawing }, chosenIn(setting));
           return (
             <div
@@ -532,20 +531,10 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
               onDoubleClick={(event) => doubleClickLane(setting, event)}
               style={{ position: "relative", height: LANE_HEIGHT }}
             >
-              <div className="automation-lane-name" style={{ position: "absolute", left: 0, top: 0, width: gutter }}>
-                {kind.name}
-              </div>
+              <LaneName kind={kind} gutter={gutter} />
               {viewport && (
                 <div className="automation-lane-area" style={{ position: "absolute", top: 0, bottom: 0, left: gutter, width: viewport.width }}>
-                  <svg width={viewport.width} height={LANE_HEIGHT} style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
-                    <polyline
-                      className="automation-lane-curve"
-                      fill="none"
-                      points={laneLine(picture.curve, viewport, kind, LANE_HEIGHT)
-                        .map(({ x, y }) => `${x},${y}`)
-                        .join(" ")}
-                    />
-                  </svg>
+                  <LaneLine curve={picture.curve} viewport={viewport} kind={kind} />
                   {lanePoints(picture.curve).map((point) => {
                     const dot = dotAt(point, viewport, kind, LANE_HEIGHT);
                     return (
@@ -647,8 +636,6 @@ function ChoosingBox({ box }: { box: Box }) {
     />
   );
 }
-
-const dotBox = (at: LinePoint) => ({ position: "absolute" as const, width: POINT_SIZE, height: POINT_SIZE, left: at.x - POINT_SIZE / 2, top: at.y - POINT_SIZE / 2 });
 
 function ReplacedDot({ point, at, words }: { point: LanePoint; at: LinePoint; words: string }) {
   return (

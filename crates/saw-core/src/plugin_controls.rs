@@ -320,9 +320,12 @@ fn plugin_asked<'p>(strip: &PluginsOn<'p>, place: PluginPlace) -> Result<&'p Plu
 }
 
 impl PluginControls {
+    pub fn of_plugin_at(&self, strip: StripKey, place: PluginPlace, plugin: &str) -> Option<&ControlsOf> {
+        self.read.iter().find(|read| read.strip == strip && read.place == place && read.plugin == plugin)
+    }
+
     fn of(&self, strip: &PluginsOn, place: PluginPlace) -> Option<&ControlsOf> {
-        let plugin = place.plugin_of(strip)?;
-        self.read.iter().find(|read| read.strip == strip.key && read.place == place && read.plugin == plugin.id)
+        self.of_plugin_at(strip.key, place, &place.plugin_of(strip)?.id)
     }
 
     fn read_at(&self, strip: &PluginsOn, place: PluginPlace) -> Result<&ControlsOf, PluginControlsRefused> {
@@ -355,7 +358,7 @@ impl PluginControls {
         if slot.curves.is_empty() {
             return String::new();
         }
-        let read = self.read.iter().find(|read| read.strip == strip && read.place == PluginPlace::Effect(place) && read.plugin == plugin);
+        let read = self.of_plugin_at(strip, PluginPlace::Effect(place), plugin);
         match read.and_then(|read| read.names_of(&slot.curves)) {
             Some(names) => format!(", with its {} {}", join_with_and(&names), if names.len() == 1 { "curve" } else { "curves" }),
             None => format!(", with its {}", counted(slot.curves.len(), "curve", "curves")),
@@ -542,7 +545,10 @@ const THOUSANDS_OF_HERTZ: [&str; 2] = ["khz", "k"];
 const HERTZ_IN_A_KILOHERTZ: f32 = 1000.0;
 
 fn in_thousands_of_hertz<'s>(said: &'s str, unit: &str) -> Option<&'s str> {
-    THOUSANDS_OF_HERTZ.iter().filter(|_| unit == HERTZ).find_map(|ending| said.strip_suffix(ending)).map(str::trim_end)
+    if unit != HERTZ {
+        return None;
+    }
+    THOUSANDS_OF_HERTZ.iter().find_map(|ending| said.strip_suffix(ending)).map(str::trim_end)
 }
 
 fn number_in(said: &str, unit: &str) -> Option<f32> {

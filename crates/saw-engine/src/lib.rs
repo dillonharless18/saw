@@ -1558,9 +1558,13 @@ impl AudioProcessor {
         }
         let its_chains = self.chains_of_the_bus_slot(slot);
         for at in 0..run {
-            let heard = its_chains.iter().flatten().fold(self.from_each_bus[at][slot], |heard, place| heard + self.chains[*place].heard(at));
+            let heard = self.heard_out_of_the_bus(slot, &its_chains, at);
             sent_into(&mut self.bus_inputs[at], heard, self.sends.sent_by(FromSlot::Bus(slot), at));
         }
+    }
+
+    fn heard_out_of_the_bus(&self, slot: usize, its_chains: &[Option<usize>; CHAINS_HELD], at: usize) -> Stereo {
+        its_chains.iter().flatten().fold(self.from_each_bus[at][slot], |heard, place| heard + self.chains[*place].heard(at))
     }
 
     fn chains_of_the_bus_slot(&self, slot: usize) -> [Option<usize>; CHAINS_HELD] {

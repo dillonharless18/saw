@@ -233,3 +233,17 @@ fn a_curve_on_the_second_of_two_saws_filters_moves_that_one_though_the_first_is_
     assert_ne!(heard, heard_with(project.clone()));
     assert_eq!(heard, heard_with(with_saved(project, keys, 1, saws_filter_at(0, 0, held_low_hz()))));
 }
+
+#[test]
+fn a_curve_on_saws_filter_after_a_plugin_that_could_not_start_moves_saws_filter() {
+    let mut project = KEYS_AND_KIT.project();
+    let keys = StripKey::Track(project.tracks()[0].id);
+    for effect in [PluginRef { id: "fake:missing".to_string(), state: Vec::new() }, as_added(SAWS_FILTER.to_string())] {
+        project.apply(Command::AddEffect { strip: keys, effect }).expect("the effect goes on");
+    }
+
+    let heard = heard_with(with_its_cutoff_held_low(project.clone(), keys, 1));
+
+    assert_ne!(heard, heard_with(project.clone()));
+    assert_eq!(heard, heard_with(with_saved(project, keys, 1, saws_filter_at(0, 0, held_low_hz()))));
+}

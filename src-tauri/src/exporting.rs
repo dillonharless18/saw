@@ -931,23 +931,32 @@ mod tests {
     }
 
     #[test]
-    fn a_curve_on_saws_filters_cutoff_is_heard_in_the_tracks_stem_and_the_mix_file() {
+    fn a_curve_on_saws_filters_cutoff_after_an_effect_switched_off_is_heard_in_the_tracks_stem_and_the_mix_file_as_that_cutoff_saved() {
         let mut session = keys_bass_and_kit();
         let keys = saw_core::StripKey::Track(session.project().tracks()[0].id);
-        session.edit(vec![Command::AddEffect { strip: keys, effect: saws_filter_at(0, 40, 20_000.0) }]).unwrap();
+        session
+            .edit(vec![
+                Command::AddEffect { strip: keys, effect: saws_filter_at(0, 0, 300.0) },
+                Command::AddEffect { strip: keys, effect: saws_filter_at(0, 40, 20_000.0) },
+                Command::SwitchEffect { strip: keys, place: 0, on: false },
+            ])
+            .unwrap();
+        let mut saved_there = Session::new(session.project().clone());
+        let held_low_hz = saw_core::KnobScale::logarithmic(20.0, 20_000.0).units_at(0.3);
+        saved_there.edit(vec![Command::SetEffect { strip: keys, place: 1, effect: saws_filter_at(0, 40, held_low_hz) }]).unwrap();
         let open = Session::new(session.project().clone());
-        let of = saw_core::Automated::Control { strip: keys, effect: session.project().strip(keys).unwrap().effect_slots[0].id, control: saw_core::ControlId(saw_engine::Filter::CUTOFF) };
+        let of = saw_core::Automated::Control { strip: keys, effect: session.project().strip(keys).unwrap().effect_slots[1].id, control: saw_core::ControlId(saw_engine::Filter::CUTOFF) };
         session.edit(vec![Command::EditCurve { of, edit: saw_core::CurveEdit::Add { tick: 0, value: 0.3 } }]).unwrap();
-        let (curved, as_open) = (scratch("saws-filter-curved"), scratch("saws-filter-open"));
+        let (curved, as_saved, as_open) = (scratch("saws-filter-curved"), scratch("saws-filter-saved-there"), scratch("saws-filter-open"));
 
         export_with_no_plugin_helper(session, &curved).unwrap();
+        export_with_no_plugin_helper(saved_there, &as_saved).unwrap();
         export_with_no_plugin_helper(open, &as_open).unwrap();
 
         let keys_stem = |folder: &Path| std::fs::read(folder.join("01 Keys.wav")).unwrap();
         assert_ne!(keys_stem(&curved), keys_stem(&as_open), "the curve is heard in the stem");
-        assert_ne!(mix_in(&curved), mix_in(&as_open), "the curve is heard in the mix file");
-        let bass_stem = |folder: &Path| std::fs::read(folder.join("02 Bass.wav")).unwrap();
-        assert_eq!(bass_stem(&curved), bass_stem(&as_open), "only Keys' filter follows it");
+        assert_eq!(keys_stem(&curved), keys_stem(&as_saved), "as that cutoff saved, in the stem");
+        assert_eq!(mix_in(&curved), mix_in(&as_saved), "and in the mix file");
     }
 
     fn scratch(test: &str) -> PathBuf {

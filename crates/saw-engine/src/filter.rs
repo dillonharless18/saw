@@ -431,12 +431,13 @@ impl Filter {
         if !self.started {
             self.now = aim;
             self.at = Coefficients::of(aim, self.sample_rate);
+            self.started = true;
         }
     }
 
-    fn aim_at(&self, setting: FilterSetting, at: usize) -> Shape {
+    fn dipped_at(&self, still: Shape, wobble: Wobble, at: usize) -> Shape {
         let into_the_bar = self.told.moved_by(at as i64).quarter_notes_into_the_bar(self.frames_a_second);
-        setting.shape().dipped_by(setting.wobble.octaves_down(into_the_bar))
+        still.dipped_by(wobble.octaves_down(into_the_bar))
     }
 
     fn next(&mut self, frame: Stereo, aim: Shape) -> Stereo {
@@ -457,8 +458,7 @@ impl Effect for Filter {
         let setting = self.aim.setting();
         let still = setting.shape();
         for (at, frame) in audio.iter_mut().enumerate() {
-            let into_the_bar = self.told.moved_by(at as i64).quarter_notes_into_the_bar(self.frames_a_second);
-            *frame = self.next(*frame, still.dipped_by(setting.wobble.octaves_down(into_the_bar)));
+            *frame = self.next(*frame, self.dipped_at(still, setting.wobble, at));
         }
         self.started = true;
     }
@@ -469,9 +469,9 @@ impl Effect for Filter {
         }
         let saved = self.aim.setting();
         for (at, frame) in audio.iter_mut().enumerate() {
-            let aim = self.aim_at(knobs.each_at(at).fold(saved, FilterSetting::with_knob_at), at);
+            let setting = knobs.each_at(at).fold(saved, FilterSetting::with_knob_at);
+            let aim = self.dipped_at(setting.shape(), setting.wobble, at);
             self.starts_at(aim);
-            self.started = true;
             *frame = self.next(*frame, aim);
         }
     }
@@ -491,7 +491,12 @@ impl Effect for Filter {
 
 #[cfg(test)]
 mod tests {
+    use saw_core::{Automated, AutomationPoint, Curve, TrackId};
+
     use super::*;
+    use crate::frame_curve::FrameCurve;
+    use crate::knobs::KnobFrameCurve;
+    use crate::stereo::bits_of;
 
     const RATE: u32 = 48_000;
 
@@ -660,10 +665,15 @@ mod tests {
         assert_eq!(open.with_knob_at((Filter::WOBBLE_SHAPE + 1, 0.5)), open, "a knob the filter has not");
     }
 
-    fn ramp(control: u32, from: (u64, f32), to: (u64, f32)) -> crate::knobs::KnobFrameCurve {
-        use saw_core::{Automated, AutomationPoint, Curve, TrackId};
+    #[test]
+    fn curves_on_mode_and_cutoff_together_keep_the_cutoffs_curve_since_mode_is_put_first() {
+        let curved = [(Filter::MODE, 1.0), (Filter::CUTOFF, 1.0)].into_iter().fold(FilterSetting::AS_ADDED, FilterSetting::with_knob_at);
+        assert_eq!((curved.mode, curved.cutoff_hz), (FilterMode::HighPass, 20_000.0));
+    }
+
+    fn ramp(control: u32, from: (u64, f32), to: (u64, f32)) -> KnobFrameCurve {
         let points = vec![AutomationPoint::straight(from.0, from.1), AutomationPoint::straight(to.0, to.1)];
-        crate::knobs::KnobFrameCurve { control, curve: crate::frame_curve::FrameCurve::of(&Curve::checked(points, Automated::Volume(TrackId(1))).unwrap(), |tick| tick) }
+        KnobFrameCurve { control, curve: FrameCurve::of(&Curve::checked(points, Automated::Volume(TrackId(1))).unwrap(), |tick| tick) }
     }
 
     #[test]
@@ -676,9 +686,27 @@ mod tests {
                 filter.told(playing_at(30_000 + 512 * run as u64));
                 if follow { filter.process_following(frames, Knobs::NONE) } else { filter.process(frames) }
             }
-            crate::stereo::bits_of(&audio)
+            bits_of(&audio)
         };
         assert_eq!(heard(true), heard(false));
+    }
+
+    #[test]
+    fn a_filter_following_curves_on_the_wobbles_rate_and_shape_sounds_as_one_saved_at_their_nearest_steps() {
+        let saved = FilterSetting { cutoff_hz: 3_000.0, resonance: 0.4, wobble: wobbling(WobbleRate::Off, 0.8, WobbleShape::Sine), ..FilterSetting::AS_ADDED };
+        let there = FilterSetting { wobble: wobbling(WobbleRate::Sixteenth, 0.8, WobbleShape::Square), ..saved };
+        let curves = [ramp(Filter::WOBBLE_RATE, (0, 0.53), (0, 0.53)), ramp(Filter::WOBBLE_SHAPE, (0, 0.9), (0, 0.9))];
+        let heard = |setting: FilterSetting, curves: &[KnobFrameCurve]| {
+            let mut filter = Filter::at(RATE, setting);
+            let mut audio: Vec<Stereo> = (0..4_096).map(|at| Stereo::centred(((at * 37) % 101) as f32 / 101.0 - 0.5)).collect();
+            for (run, frames) in audio.chunks_mut(512).enumerate() {
+                let now = playing_at(512 * run as u64);
+                filter.told(now);
+                filter.process_following(frames, Knobs::following(curves, now));
+            }
+            bits_of(&audio)
+        };
+        assert_eq!(heard(saved, &curves), heard(there, &[]));
     }
 
     #[test]

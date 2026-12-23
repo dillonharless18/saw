@@ -122,7 +122,7 @@ impl<'a> Knobs<'a> {
     }
 
     pub fn each_at(&self, at: usize) -> impl Iterator<Item = (u32, f32)> + 'a {
-        let frame = self.now.moved_by(i64::try_from(at).unwrap_or(i64::MAX)).frame;
+        let frame = self.now.moved_by(at as i64).frame;
         self.curves.iter().filter_map(move |knob| knob.curve.value_at(frame).map(|position| (knob.control, position)))
     }
 }
@@ -133,9 +133,10 @@ mod tests {
 
     use super::*;
     use crate::effect::ScaledAndRaised;
+    use crate::filter::Filter;
 
-    const CUTOFF: u32 = 1;
-    const RESONANCE: u32 = 2;
+    const CUTOFF: u32 = Filter::CUTOFF;
+    const RESONANCE: u32 = Filter::RESONANCE;
     const FILTER: &str = "saw:filter";
 
     fn ramp(from: (u64, f32), to: (u64, f32)) -> FrameCurve {

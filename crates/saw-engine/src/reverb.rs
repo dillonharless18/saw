@@ -124,6 +124,13 @@ impl Reverb {
         self.aim.clone()
     }
 
+    fn starts_at(&mut self, aim: ReverbSetting) {
+        if !self.started {
+            self.now = aim;
+            self.started = true;
+        }
+    }
+
     fn next(&mut self, dry: Stereo, aim: ReverbSetting) -> Stereo {
         self.now = self.now.glided_to(aim, self.glide);
         let input = heard_in(dry);
@@ -149,10 +156,7 @@ impl Effect for Reverb {
         let saved = self.aim.setting();
         for (at, frame) in audio.iter_mut().enumerate() {
             let aim = knobs.each_at(at).fold(saved, ReverbSetting::with_knob_at);
-            if !self.started {
-                self.now = aim;
-                self.started = true;
-            }
+            self.starts_at(aim);
             *frame = self.next(*frame, aim);
         }
     }
@@ -315,9 +319,15 @@ mod given {
 
 #[cfg(test)]
 mod tests {
+    use saw_core::{Automated, AutomationPoint, Curve, TrackId};
+
     use super::given::*;
     use super::*;
     use crate::effect::through;
+    use crate::frame_curve::FrameCurve;
+    use crate::knobs::KnobFrameCurve;
+    use crate::stereo::bits_of;
+    use crate::transport::Transport;
 
     const SAMPLE_RATE: u32 = 16_000;
     const A_SECOND: usize = SAMPLE_RATE as usize;
@@ -336,14 +346,13 @@ mod tests {
         audio
     }
 
-    fn held_at(control: u32, position: f32) -> crate::knobs::KnobFrameCurve {
-        use saw_core::{Automated, AutomationPoint, Curve, TrackId};
+    fn held_at(control: u32, position: f32) -> KnobFrameCurve {
         let curve = Curve::checked(vec![AutomationPoint::straight(0, position)], Automated::Volume(TrackId(1))).unwrap();
-        crate::knobs::KnobFrameCurve { control, curve: crate::frame_curve::FrameCurve::of(&curve, |tick| tick) }
+        KnobFrameCurve { control, curve: FrameCurve::of(&curve, |tick| tick) }
     }
 
-    fn playing() -> crate::transport::Transport {
-        crate::transport::Transport { playing: true, ..crate::transport::Transport::STOPPED_AT_THE_START }
+    fn playing() -> Transport {
+        Transport { playing: true, ..Transport::STOPPED_AT_THE_START }
     }
 
     #[test]
@@ -360,7 +369,7 @@ mod tests {
         let mut following = at(ReverbSetting { size: 0.1, mix: 0.2 });
         let mut audio = vec![Stereo::SILENCE; A_TENTH];
         audio[0] = IMPULSE;
-        following.process_following(&mut audio, crate::knobs::Knobs::following(&curves, playing()));
+        following.process_following(&mut audio, Knobs::following(&curves, playing()));
         assert_eq!(audio, an_impulse_through(&mut at(ReverbSetting { size: 0.9, mix: 0.7 }), A_TENTH));
     }
 
@@ -369,8 +378,8 @@ mod tests {
         let mut following = at(ReverbSetting::AS_ADDED);
         let mut audio = vec![Stereo::SILENCE; A_TENTH];
         audio[0] = IMPULSE;
-        following.process_following(&mut audio, crate::knobs::Knobs::NONE);
-        assert_eq!(crate::stereo::bits_of(&audio), crate::stereo::bits_of(&an_impulse_through(&mut at(ReverbSetting::AS_ADDED), A_TENTH)));
+        following.process_following(&mut audio, Knobs::NONE);
+        assert_eq!(bits_of(&audio), bits_of(&an_impulse_through(&mut at(ReverbSetting::AS_ADDED), A_TENTH)));
     }
 
     fn tail_of_an_impulse(reverb: &mut Reverb, frames: usize) -> Vec<Stereo> {

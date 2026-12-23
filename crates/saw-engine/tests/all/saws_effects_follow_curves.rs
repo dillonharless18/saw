@@ -20,7 +20,7 @@ const SWEEP_TO_HZ: f32 = 8_000.0;
 const CUTOFFS_HELD: usize = 24;
 const STEPS_ALONG_THE_SWEEP: usize = 16;
 const SINGING: FilterSetting = FilterSetting { resonance: 0.6, ..FilterSetting::AS_ADDED };
-const SETTLED_AFTER_A_SEEK: usize = RATE as usize / 20;
+const SETTLED_AFTER_A_SEEK: usize = RATE as usize / 50;
 const SAME_BRIGHTNESS: f32 = 0.03;
 const PLAYBACK_STARTS_ITS_OWN_WAY: usize = RATE as usize / 4;
 
@@ -252,7 +252,6 @@ fn a_curve_on_a_bus_or_the_masters_filter_is_followed_too() {
         assert!(apart(&heard, &at_200) < 1e-4, "{strip}: {}", apart(&heard, &at_200));
     }
 }
-
 
 const MEASURED_TRACKS: usize = 16;
 const MEASURED_CALLS: usize = 2_000;

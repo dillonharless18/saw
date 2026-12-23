@@ -1,14 +1,14 @@
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::Ordering::{AcqRel, Release};
+use std::sync::atomic::AtomicU32;
+use std::sync::atomic::Ordering::{Acquire, Release};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crate::holding::{Holding, HoldingAct};
 use crate::host_time::Transport;
 use crate::keys::Pressed;
 use crate::plugin::{Alongside, BlockTooLong, Frame, NoteAt, Parameter, Plugin, Refused, Setup, TurnAt};
 use crate::settings::{Setting, checked, settable_only};
-use crate::steps::{Edit, Steps};
+use crate::steps::{Edit, QUIET_CLOSES_A_STEP, Steps};
 
 const FORMAT_SEPARATOR: char = ':';
 
@@ -91,7 +91,7 @@ type Held = Arc<Mutex<Option<Box<dyn Plugin>>>>;
 pub struct Renderer {
     plugin: Held,
     most_frames_a_block: usize,
-    turned: Arc<AtomicBool>,
+    runs_turned: Arc<AtomicU32>,
 }
 
 pub struct Host {
@@ -101,6 +101,9 @@ pub struct Host {
     alongside: Option<Box<dyn Alongside>>,
     steps: Steps,
     known: Vec<u8>,
+    known_after_runs_turned: u32,
+    runs_turned_seen: u32,
+    runs_turned_last_changed: Option<Instant>,
     window_opened: bool,
     holding: Holding,
     edited: Vec<Edited>,
@@ -136,8 +139,16 @@ fn some_already_turned(Refused(reason): Refused, turned: usize) -> Refused {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum HeardFrom {
-    TheHand,
+    AnEdit,
     NoOne,
+}
+
+fn makes_a_step(window_opened: bool, turned: bool, heard: HeardFrom) -> bool {
+    window_opened && !(turned && heard == HeardFrom::NoOne)
+}
+
+fn catches_up_with_its_turns(turned_since_known: bool, turns_quiet_for: Duration, a_step_is_open: bool) -> bool {
+    turned_since_known && turns_quiet_for >= QUIET_CLOSES_A_STEP && !a_step_is_open
 }
 
 struct Run<'a> {
@@ -199,8 +210,8 @@ impl Renderer {
         self.rendered(Run { now, turns, notes }, audio)
     }
 
-    fn turned_since_asked(&self) -> bool {
-        self.turned.swap(false, AcqRel)
+    fn runs_turned(&self) -> u32 {
+        self.runs_turned.load(Acquire)
     }
 
     fn rendered(&self, run: Run<'_>, audio: &mut [Frame]) -> Result<(), BlockTooLong> {
@@ -210,7 +221,7 @@ impl Renderer {
             return Err(BlockTooLong { frames: audio.len(), most });
         }
         if !run.turns.is_empty() {
-            self.turned.store(true, Release);
+            self.runs_turned.fetch_add(1, Release);
         }
         match held(&self.plugin).as_mut() {
             Some(plugin) => run.played_by(plugin.as_mut(), audio),
@@ -241,10 +252,13 @@ impl Host {
         Host {
             formats: formats.into_iter().collect(),
             setup,
-            renderer: Renderer { plugin: Arc::new(Mutex::new(None)), most_frames_a_block: setup.most_frames_a_block, turned: Arc::new(AtomicBool::new(false)) },
+            renderer: Renderer { plugin: Arc::new(Mutex::new(None)), most_frames_a_block: setup.most_frames_a_block, runs_turned: Arc::new(AtomicU32::new(0)) },
             alongside: None,
             steps: Steps::default(),
             known: Vec::new(),
+            known_after_runs_turned: 0,
+            runs_turned_seen: 0,
+            runs_turned_last_changed: None,
             window_opened: false,
             holding: Holding::Done,
             edited: Vec::new(),
@@ -261,8 +275,9 @@ impl Host {
         let closed = self.heard_edits(now);
         let quiet = self.steps.quiet_by(now);
         if closed || quiet {
-            self.step_closed(HeardFrom::TheHand);
+            self.step_closed(HeardFrom::AnEdit);
         }
+        self.turns_checked(now);
         if self.holding.due(now) {
             self.holding_checked(now);
         }
@@ -281,8 +296,7 @@ impl Host {
 
     fn given_again(&mut self, given: &[u8]) {
         if self.alongside().and_then(|alongside| alongside.set_state(given)).is_ok() {
-            let _turns_before_now_are_in_the_state_read = self.renderer.turned_since_asked();
-            self.known = self.state().unwrap_or_default();
+            self.knowing_its_state_quietly();
         }
     }
 
@@ -330,13 +344,33 @@ impl Host {
         self.renderer.with_plugin(|plugin| (plugin.latency_frames(), plugin.tail_frames()))
     }
 
+    fn turns_checked(&mut self, now: Instant) {
+        let runs = self.renderer.runs_turned();
+        if runs != self.runs_turned_seen || self.runs_turned_last_changed.is_none() {
+            self.runs_turned_seen = runs;
+            self.runs_turned_last_changed = Some(now);
+            return;
+        }
+        let quiet_for = self.runs_turned_last_changed.map_or(Duration::ZERO, |last| now.saturating_duration_since(last));
+        if catches_up_with_its_turns(runs != self.known_after_runs_turned, quiet_for, self.steps.is_open()) {
+            self.knowing_its_state_quietly();
+        }
+    }
+
+    fn knowing_its_state_quietly(&mut self) {
+        self.known_after_runs_turned = self.renderer.runs_turned();
+        self.known = self.state().unwrap_or_default();
+    }
+
     fn step_closed(&mut self, heard: HeardFrom) {
-        let turned = self.renderer.turned_since_asked();
+        let before = self.renderer.runs_turned();
         let Ok(state) = self.state() else { return };
+        let turned = self.renderer.runs_turned() != self.known_after_runs_turned;
+        self.known_after_runs_turned = before;
         if state == self.known {
             return;
         }
-        if !self.window_opened || (turned && heard == HeardFrom::NoOne) {
+        if !makes_a_step(self.window_opened, turned, heard) {
             self.known = state;
             return;
         }
@@ -346,7 +380,7 @@ impl Host {
     }
 
     fn step_closed_now(&mut self) {
-        let heard = if self.steps.settled() { HeardFrom::TheHand } else { HeardFrom::NoOne };
+        let heard = if self.steps.settled() { HeardFrom::AnEdit } else { HeardFrom::NoOne };
         self.step_closed(heard);
     }
 
@@ -363,8 +397,7 @@ impl Host {
     }
 
     fn knowing_its_state(&mut self) {
-        let _turns_before_now_are_in_the_state_read = self.renderer.turned_since_asked();
-        self.known = self.state().unwrap_or_default();
+        self.knowing_its_state_quietly();
         self.steps = Steps::default();
     }
 

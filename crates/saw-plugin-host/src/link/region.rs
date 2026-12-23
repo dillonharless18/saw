@@ -2,7 +2,6 @@ use std::ffi::{CString, c_char, c_int, c_uint, c_void};
 use std::io;
 use std::ptr;
 use std::sync::atomic::AtomicU32;
-
 use std::sync::atomic::Ordering::{Acquire, Release};
 
 use crate::host_time::HeldTransport;
@@ -181,6 +180,9 @@ impl Drop for Region {
 mod tests {
     use super::*;
 
+    const AN_OLD_SAWS_FIRST_WORD: u32 = 0;
+    const SIZE_OF_LAYOUT_2: usize = 24_672;
+
     fn a_name(what: &str) -> String {
         format!("saw-t{}-{what}", std::process::id())
     }
@@ -195,15 +197,20 @@ mod tests {
     }
 
     #[test]
-    fn a_region_laid_out_by_another_build_is_refused_before_anything_in_it_is_read() {
+    fn a_region_laid_out_by_a_build_before_layouts_were_named_is_refused_before_anything_in_it_is_read() {
         let name = a_name("other");
         let made = Region::create(&name).expect("the region is made");
-        made.shared().layout.store(LAYOUT - 1, Release);
+        made.shared().layout.store(AN_OLD_SAWS_FIRST_WORD, Release);
         let opened = Region::open(&name);
         made.unlink();
         let refused = opened.err().expect("refused");
         assert_eq!(refused.kind(), io::ErrorKind::InvalidData);
         assert!(refused.to_string().contains("another build of SAW"), "{refused}");
+    }
+
+    #[test]
+    fn a_change_to_the_regions_size_comes_with_a_new_layout_number() {
+        assert_eq!((LAYOUT, size_of::<Shared>()), (2, SIZE_OF_LAYOUT_2));
     }
 
     #[test]

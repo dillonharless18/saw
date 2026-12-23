@@ -39,6 +39,10 @@ impl Steps {
         }
     }
 
+    pub fn is_open(&self) -> bool {
+        self.last_change.is_some()
+    }
+
     pub fn settled(&mut self) -> bool {
         self.last_change.take().is_some()
     }

@@ -6,6 +6,9 @@ use crate::common::counting::allocations_and_frees_while;
 use crate::common::{BLOCK, loaded};
 
 const FAKE_SWEPT: &str = "fake:swept";
+const FAKE_SWEPT_UNTOLD_HAND: &str = "fake:swept-untold-hand";
+const FAKE_SWEPT_TOLD_HAND: &str = "fake:swept-told-hand";
+const LEVEL_BY_HAND: f32 = 0.25;
 const LEVEL: u32 = 0;
 const CUTOFF: u32 = 1;
 const LEVEL_AT_FIRST: f32 = 1.0;
@@ -49,8 +52,17 @@ fn settled(host: &mut Host) {
 }
 
 fn ticked_past_quiet(host: &mut Host) {
-    host.tick(Instant::now());
-    host.tick(Instant::now() + QUIET_CLOSES_A_STEP);
+    let now = Instant::now();
+    host.tick(now);
+    host.tick(now + QUIET_CLOSES_A_STEP);
+}
+
+fn edited_states(host: &mut Host) -> Vec<Vec<u8>> {
+    host.take_edited().into_iter().map(|edited| edited.state).collect()
+}
+
+fn state_of(level: f32, cutoff: f32) -> Vec<u8> {
+    [level.to_le_bytes(), cutoff.to_le_bytes()].concat()
 }
 
 #[test]
@@ -139,11 +151,43 @@ fn a_knob_set_by_hand_while_turns_play_is_still_one_step() {
     let mut host = loaded(FAKE_SWEPT);
     window_opened(&mut host);
     rendered_turning(&mut host, &[turn(0, CUTOFF, 300.0)]);
-    let reply = host.answer(Request::SetControls { settings: vec![(LEVEL, 0.5)] });
-    assert!(matches!(reply, Reply::ControlsSet { .. }), "{reply:?}");
+    let Reply::ControlsSet { edited } = host.answer(Request::SetControls { settings: vec![(LEVEL, 0.5)] }) else { panic!("the level is set") };
+    assert_eq!(edited.state, state_of(0.5, 300.0), "the hand's step, holding the value the curve last set");
     rendered_turning(&mut host, &[turn(0, CUTOFF, 600.0)]);
     settled(&mut host);
     assert_eq!(host.take_unasked(), Vec::new(), "the hand's change was its own reply; the curve's after it makes none");
+}
+
+#[test]
+fn an_edit_the_plugin_reports_from_its_window_while_turns_play_is_still_one_step() {
+    let mut host = loaded(FAKE_SWEPT_TOLD_HAND);
+    window_opened(&mut host);
+    rendered_turning(&mut host, &[turn(0, CUTOFF, 300.0)]);
+    window_opened(&mut host);
+    rendered_turning(&mut host, &[turn(0, CUTOFF, 600.0)]);
+    ticked_past_quiet(&mut host);
+    assert_eq!(edited_states(&mut host), vec![state_of(LEVEL_BY_HAND, 600.0)]);
+}
+
+#[test]
+fn once_turns_have_stopped_a_while_an_edit_the_plugin_never_reports_is_a_step_again() {
+    let mut host = loaded(FAKE_SWEPT_UNTOLD_HAND);
+    window_opened(&mut host);
+    rendered_turning(&mut host, &[turn(0, CUTOFF, 300.0)]);
+    ticked_past_quiet(&mut host);
+    window_opened(&mut host);
+    settled(&mut host);
+    assert_eq!(edited_states(&mut host), vec![state_of(LEVEL_BY_HAND, 300.0)]);
+}
+
+#[test]
+fn an_edit_the_plugin_never_reports_made_while_turns_still_play_makes_no_step() {
+    let mut host = loaded(FAKE_SWEPT_UNTOLD_HAND);
+    window_opened(&mut host);
+    rendered_turning(&mut host, &[turn(0, CUTOFF, 300.0)]);
+    window_opened(&mut host);
+    settled(&mut host);
+    assert_eq!(host.take_unasked(), Vec::new(), "ADR 95: while turns play, a change no one reports is taken for theirs");
 }
 
 #[test]

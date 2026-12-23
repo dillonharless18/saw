@@ -1,10 +1,10 @@
 use crate::plugin::{Frame, MOST_TURNS, NoteAt, Parameter, Plugin, Refused, TurnAt};
 use crate::steps::Edit;
 
-pub const LEVEL: u32 = 0;
-pub const CUTOFF: u32 = 1;
-pub const LEVEL_AT_FIRST: f32 = 1.0;
-pub const CUTOFF_AT_FIRST: f32 = 1_000.0;
+const LEVEL: u32 = 0;
+const CUTOFF: u32 = 1;
+const LEVEL_AT_FIRST: f32 = 1.0;
+const CUTOFF_AT_FIRST: f32 = 1_000.0;
 const LEAST_CUTOFF: f32 = 10.0;
 const MOST_CUTOFF: f32 = 20_000.0;
 const NO_TURN: TurnAt = TurnAt { frame: 0, control: LEVEL, value: 0.0 };
@@ -41,7 +41,18 @@ impl Knobs {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Hand {
+    Away,
+    TurnsLevelUntold,
+    TurnsLevelTold,
+}
+
+const LEVEL_BY_HAND: f32 = 0.25;
+
 pub(crate) struct Swept {
+    hand: Hand,
+    windows_opened: usize,
     knobs: Knobs,
     scheduled: Box<[TurnAt; MOST_TURNS]>,
     scheduled_count: usize,
@@ -49,8 +60,8 @@ pub(crate) struct Swept {
 }
 
 impl Swept {
-    pub(crate) fn new() -> Swept {
-        Swept { knobs: Knobs { level: LEVEL_AT_FIRST, cutoff: CUTOFF_AT_FIRST }, scheduled: Box::new([NO_TURN; MOST_TURNS]), scheduled_count: 0, edits: Vec::new() }
+    pub(crate) fn new(hand: Hand) -> Swept {
+        Swept { hand, windows_opened: 0, knobs: Knobs { level: LEVEL_AT_FIRST, cutoff: CUTOFF_AT_FIRST }, scheduled: Box::new([NO_TURN; MOST_TURNS]), scheduled_count: 0, edits: Vec::new() }
     }
 
     fn knob(id: u32, name: &str, value: f32, (least, most): (f32, f32), (logarithmic, can_ramp): (bool, bool)) -> Parameter {
@@ -99,6 +110,13 @@ impl Plugin for Swept {
     }
 
     fn open_window(&mut self, _title: &str) -> Result<(), Refused> {
+        self.windows_opened += 1;
+        if self.windows_opened > 1 && self.hand != Hand::Away {
+            self.knobs = Knobs { level: LEVEL_BY_HAND, ..self.knobs };
+        }
+        if self.windows_opened > 1 && self.hand == Hand::TurnsLevelTold {
+            self.edits.extend([Edit::Began, Edit::Changed, Edit::Ended]);
+        }
         Ok(())
     }
 

@@ -33,13 +33,17 @@ Resonance without it (spike 52).
   no ramp state across runs. `Parameter` says whether a knob is
   logarithmic (display type DisplayLogarithmic) and whether it can ramp,
   for SAW to choose how densely to turn it.
-- **Turns are never a step in the plugin's window.** The renderer notes,
-  with an atomic flag and no lock, that it has scheduled turns. A step
-  closed with no edit heard from the plugin or the hand (a Settle, a
-  window opening, a hand-set control) while turns were scheduled takes
-  the plugin's new state as known and sends nothing. A step with a hand
-  edit heard is sent as before, its state holding whatever value a
-  curve last set.
+- **Turns are never a step in the plugin's window.** The renderer
+  counts, atomically and with no lock, the runs it has scheduled turns
+  in. The helper notes the count each time it takes the plugin's state
+  as known (read before the state, so a run turned while it reads is
+  counted as after). A step closed with no edit heard from the plugin
+  (a Settle, a hand-set control's first close) while the count has moved
+  takes the new state as known and sends nothing. A step with an edit
+  heard is sent as before, its state holding whatever value a curve last
+  set. Once the count has stood still for the time that closes a quiet
+  step (500 ms) and no step is open, the helper takes the state as known
+  again, so a change made after the curves stop is a step as before.
 - **The region names its layout.** Its first word is a layout number
   SAW writes on making it; the helper refuses any other before reading
   anything else, and says `ready <layout>`, which SAW requires. So a
@@ -54,7 +58,18 @@ Resonance without it (spike 52).
 - Nothing in the helper ramps; a later ticket can add ramps where
   `can_ramp` holds, rescheduling them each run as Apple asks.
 - A plugin that reports no edits of its own, edited by hand while a
-  curve plays on it, loses that edit's undo step.
+  curve plays on it or within half a second after, loses that edit's
+  undo step.
+- Whether the saved state should hold a curve's last value for the
+  knobs a hand edit did not touch is the user's to judge (mixer 60's
+  report); Logic's behaviour here was not checked.
+- Apple's own Audio Unit base classes may queue scheduled events in
+  memory of their own, inside the plugin; that is outside SAW's code
+  and was not checked.
+- The helper's frame ordering is an insertion sort, allocation-free and
+  quadratic at worst (about half a million swaps for 1024 turns in
+  reverse); turns SAW gives knob by knob, each in frame order, cost far
+  less.
 - A plugin that tells its listeners of scheduled changes would still
   raise steps; Apple documents no such notice. A hand check with
   AULowpass covers it.

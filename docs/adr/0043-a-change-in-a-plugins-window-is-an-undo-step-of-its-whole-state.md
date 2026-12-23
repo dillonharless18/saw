@@ -103,7 +103,9 @@ let go.
 - A plugin that changes without telling (spike 09: a window calling
   `AudioUnitSetParameter` without notifying) makes no step until a save,
   quit or leave settles it; then its change is one step, if its window
-  has been opened.
+  has been opened. Amended by ADR 95: not if knob turns were scheduled
+  since the last step and no edit was heard; then the new state is
+  taken as known, with no step.
 - A change a plugin makes to itself before its window is ever opened is
   lost when the song is closed; it is given the saved contents again
   next time.

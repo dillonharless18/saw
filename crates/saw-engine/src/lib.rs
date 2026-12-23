@@ -832,12 +832,7 @@ struct Published {
 pub struct EngineHandle {
     sample_rate: u32,
     commands: Producer<Command>,
-    handed_back: Consumer<Box<Sequence>>,
-    instruments_handed_back: Consumer<Box<dyn Instrument>>,
-    chains_handed_back: Consumer<Box<EffectChain>>,
-    rooms_handed_back: Consumer<KeptRuns>,
-    bus_rooms_handed_back: Consumer<KeptRunsOfEachBus>,
-    owed_rooms_handed_back: Consumer<Vec<Owed>>,
+    handed_back: HandedBack,
     published: Arc<Published>,
     asked_to_play: bool,
     last_play_sent: PlayNumber,
@@ -935,12 +930,14 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
         EngineHandle {
             sample_rate,
             commands: command_tx,
-            handed_back: handed_back_rx,
-            instruments_handed_back: instruments_handed_back_rx,
-            chains_handed_back: chains_handed_back_rx,
-            rooms_handed_back: rooms_handed_back_rx,
-            bus_rooms_handed_back: bus_rooms_handed_back_rx,
-            owed_rooms_handed_back: owed_rooms_handed_back_rx,
+            handed_back: HandedBack {
+                sequences: handed_back_rx,
+                instruments: instruments_handed_back_rx,
+                chains: chains_handed_back_rx,
+                rooms: rooms_handed_back_rx,
+                bus_rooms: bus_rooms_handed_back_rx,
+                owed_rooms: owed_rooms_handed_back_rx,
+            },
             published: Arc::clone(&published),
             asked_to_play: false,
             last_play_sent: PlayNumber::default(),
@@ -1278,12 +1275,27 @@ impl EngineHandle {
     }
 
     pub fn free_what_the_audio_thread_handed_back(&mut self) {
-        while self.handed_back.pop().is_ok() {}
-        while self.instruments_handed_back.pop().is_ok() {}
-        while self.chains_handed_back.pop().is_ok() {}
-        while self.rooms_handed_back.pop().is_ok() {}
-        while self.bus_rooms_handed_back.pop().is_ok() {}
-        while self.owed_rooms_handed_back.pop().is_ok() {}
+        self.handed_back.free_all();
+    }
+}
+
+struct HandedBack {
+    sequences: Consumer<Box<Sequence>>,
+    instruments: Consumer<Box<dyn Instrument>>,
+    chains: Consumer<Box<EffectChain>>,
+    rooms: Consumer<KeptRuns>,
+    bus_rooms: Consumer<KeptRunsOfEachBus>,
+    owed_rooms: Consumer<Vec<Owed>>,
+}
+
+impl HandedBack {
+    fn free_all(&mut self) {
+        while self.sequences.pop().is_ok() {}
+        while self.instruments.pop().is_ok() {}
+        while self.chains.pop().is_ok() {}
+        while self.rooms.pop().is_ok() {}
+        while self.bus_rooms.pop().is_ok() {}
+        while self.owed_rooms.pop().is_ok() {}
     }
 }
 

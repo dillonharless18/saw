@@ -224,7 +224,7 @@ fn a_track_given_a_second_instrument_while_playing_plays_the_note_held_through_t
     processor.apply_pending_commands();
 
     assert_eq!(processor.instruments.len(), 1);
-    assert!(handle.instruments_handed_back.pop().is_ok(), "the old instrument is handed back to be freed");
+    assert!(handle.handed_back.instruments.pop().is_ok(), "the old instrument is handed back to be freed");
     assert_eq!(processor.instruments[0].ends_held().count(), 1, "the new instrument holds the note under the playhead");
     assert!(peak(strip(&frames(&mut processor, A_FEW_FRAMES))) > 0.0);
 }
@@ -425,7 +425,7 @@ fn a_track_let_go_of_its_instrument_plays_its_built_in_sound_again_and_hands_the
     processor.apply_pending_commands();
 
     assert!(processor.instruments.is_empty());
-    assert!(handle.instruments_handed_back.pop().is_ok(), "the instrument is handed back to be freed");
+    assert!(handle.handed_back.instruments.pop().is_ok(), "the instrument is handed back to be freed");
     frames(&mut processor, A_FEW_FRAMES);
     assert!(!processor.sources.synth.is_silent(), "the built-in sound takes up the note under the playhead");
 }

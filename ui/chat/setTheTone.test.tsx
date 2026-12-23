@@ -72,7 +72,7 @@ describe("Claude's set_the_tone", () => {
     expect(result.content).toContain("Selected: tempo 92 bpm (examples 1, 2); key A minor (examples 1, 2)");
     expect(result.content).not.toMatch(/Song A|Song B/);
     expect(bridge.acceptToneCalls).toEqual([]);
-    expect(within(screen.getByRole("complementary", { name: "Chat" })).getByText("Measured the example songs you pick for The tone")).toBeTruthy();
+    expect(within(screen.getByRole("complementary", { name: "Chat" })).getByText("Asked you to pick example songs for The tone")).toBeTruthy();
   });
 
   it("start has Claude suggest a lens on the card, on a request of its own", async () => {
@@ -104,6 +104,8 @@ describe("Claude's set_the_tone", () => {
     expect(toolResultsOf(provider.requests[1])[0].content).toBe(TONE_CANCELLED);
     expect(theCard()).toBeNull();
     expect(bridge.measureCalls).toEqual([]);
+    expect(within(screen.getByRole("complementary", { name: "Chat" })).getByText("Asked you to pick example songs for The tone")).toBeTruthy();
+    expect(screen.queryByText(/^Measured/)).toBeNull();
   });
 
   it("again shows the kept tone's card, its examples numbered, without picking", async () => {

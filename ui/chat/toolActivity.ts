@@ -63,9 +63,7 @@ const SWITCHING_OFF = verb("Switching off", "Switched off", "switch off");
 const SWITCHING_ON = verb("Switching on", "Switched on", "switch on");
 const ASKING = verb("Asking", "Asked", "ask");
 const UPDATING = verb("Updating", "Updated", "update");
-const EXPORTING = verb("Exporting", "Exported", "export");
 const RESTARTING = verb("Restarting", "Restarted", "restart");
-const MEASURING = verb("Measuring", "Measured", "measure");
 const LOOPING = verb("Looping", "Looped", "loop");
 const STOPPING = verb("Stopping", "Stopped", "stop");
 
@@ -220,7 +218,7 @@ const ACTIVITY: Record<ChatToolName, Describe> = {
   update_checklist: () => step(UPDATING, "the checklist"),
   look_at_window: () => step(LOOKING, "at the window"),
   remember: () => step(SHOWING, "a preference to remember"),
-  export_track: (input) => step(EXPORTING, `${input.track} as MIDI`),
+  export_track: (input) => step(ASKING, `where to save ${input.track} as MIDI`),
   restart_plugin: (input) => step(RESTARTING, `the plugins on ${effectsOwner(input.track)}`),
   check_lyric_stress: (input) => step(CHECKING, `the stress of the words on ${input.track}`),
   check_voice_leading: (input) => step(CHECKING, `the voice leading on ${tracksNamed(input.tracks)}`),
@@ -240,7 +238,7 @@ const ACTIVITY: Record<ChatToolName, Describe> = {
   },
   set_the_tone: (input) => {
     if (input.operation === "swing_on" || input.operation === "swing_off") return step(SETTING, `the tone's swing switch ${input.operation === "swing_on" ? "on" : "off"}`);
-    return input.operation === "again" ? step(SHOWING, "the tone the project keeps") : step(MEASURING, "the example songs you pick for The tone");
+    return input.operation === "again" ? step(SHOWING, "the tone the project keeps") : step(ASKING, "you to pick example songs for The tone");
   },
   set_lens: (input) => {
     if (input.lens === NO_LENS_WORD) return step(REMOVING, "the project's lens");
@@ -251,7 +249,7 @@ const ACTIVITY: Record<ChatToolName, Describe> = {
     const name = `your saved lens ${quoted}`;
     if (input.operation === "save") return step(SAVING, `a lens as ${quoted}: ${partsNamed(input.parts)}`);
     if (input.operation === "rename") return step(ASKING, `to rename ${name} to "${String(input.to)}"`);
-    if (input.operation === "delete") return step(DELETING, name);
+    if (input.operation === "delete") return step(ASKING, `to delete ${name}`);
     if (input.operation === "start_new") return step(ASKING, "to start a new list of your saved lenses");
     return step(READING, "your saved lenses");
   },

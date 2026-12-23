@@ -224,6 +224,8 @@ describe("Claude's saved lenses", () => {
 
     expect(bridge.keepSavedLensesCalls).toEqual([[]]);
     expect(toolResultsOf(provider.requests[3])[0]).toMatch(/^"Jazz-metal" is kept\. .*The user chose "Keep it"\.$/);
+    expect(chat().getAllByText(`Asked to delete your saved lens "Jazz-metal"`)).toHaveLength(2);
+    expect(chat().queryByText(/^Deleted your saved lens/)).toBeNull();
   });
 
   it("renames only when the user presses Rename on the card", async () => {

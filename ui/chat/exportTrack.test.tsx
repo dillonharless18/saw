@@ -55,6 +55,7 @@ describe("Claude exports a track alone", () => {
 
     expect(resultSentBack(provider)).toMatchObject({ isError: false, content: EXPORT_CANCELLED });
     expect(screen.queryByRole("group", { name: /^Exported/ })).toBeNull();
+    expect(screen.getByText("Asked where to save Vocal Guide as MIDI")).toBeTruthy();
   });
 
   it("passes SAW's refusal back to Claude, such as a track that is not in the song", async () => {
@@ -65,10 +66,11 @@ describe("Claude exports a track alone", () => {
     expect(resultSentBack(provider)).toMatchObject({ isError: true, content: 'There is no track named "Vocal Guide". The tracks are: "Synth".' });
   });
 
-  it("words the step in the list as exporting the track", async () => {
+  it("words the step in the list as asking where to save the track, as the save panel may be closed", async () => {
     await askedToExport();
 
-    expect(screen.getByText("Exported Vocal Guide as MIDI")).toBeTruthy();
+    expect(screen.getByText("Asked where to save Vocal Guide as MIDI")).toBeTruthy();
+    expect(screen.queryByText("Exported Vocal Guide as MIDI")).toBeNull();
   });
 });
 

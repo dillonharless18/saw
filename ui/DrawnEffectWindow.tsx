@@ -43,12 +43,24 @@ export function DrawnEffectWindow({ title, controls, sends, onClose }: DrawnEffe
           ×
         </button>
       </header>
-      <div className="drawn-window-knobs">
-        {controls.map((control) => (
-          <DrawnKnob key={control.id} title={title} control={control} sends={sends} />
-        ))}
-      </div>
+      <DrawnControls title={title} controls={controls} sends={sends} />
     </section>
+  );
+}
+
+interface DrawnControlsProps {
+  title: string;
+  controls: readonly EffectControl[];
+  sends: DrawnEffectSends;
+}
+
+function DrawnControls({ title, controls, sends }: DrawnControlsProps) {
+  return (
+    <div className="drawn-window-knobs">
+      {controls.map((control) => (
+        <DrawnKnob key={control.id} title={title} control={control} sends={sends} />
+      ))}
+    </div>
   );
 }
 

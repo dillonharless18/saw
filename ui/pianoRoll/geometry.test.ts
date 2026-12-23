@@ -350,7 +350,8 @@ describe("the rows the roll keeps", () => {
   });
 
   it("are the pads on a drum track, otherwise the semitones of the range", () => {
-    expect(rowsFor([{ pitch: 36 }, { pitch: 38 }], shown)).toEqual({ kind: "pads", padPitches: [36, 38] });
+    expect(rowsFor([{ pitch: 36 }, { pitch: 38 }], shown)).toEqual({ kind: "pads", padPitches: [36, 38], kitPitches: [36, 38] });
+    expect(rowsFor([{ pitch: 38 }], shown, [{ pitch: 36 }, { pitch: 38 }])).toEqual({ kind: "pads", padPitches: [38], kitPitches: [36, 38] });
     expect(rowsFor(null, shown)).toEqual({ kind: "semitones", lowPitch: 48, highPitch: 71 });
   });
 });

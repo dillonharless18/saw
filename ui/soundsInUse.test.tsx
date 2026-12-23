@@ -8,7 +8,8 @@ import { PAD_GUTTER } from "./pianoRoll/PianoRoll";
 import { LEAST_PAD_ROW_HEIGHT } from "./pianoRoll/rowScroll";
 import { useCanvasStandIn } from "./testing/canvasStandIn";
 import { createFakeBridge, PADS, track } from "./testing/fakeBridge";
-import { click, FIXED_ROLL_HEIGHT, FIXED_ROLL_WIDTH, GRID_STEP, pressKey, project } from "./testing/rollFixture";
+import { THIRTEEN_PADS, TWENTY_THREE_PADS } from "./testing/kits";
+import { click, drag, FIXED_ROLL_HEIGHT, FIXED_ROLL_WIDTH, GRID_STEP, pressKey, project, useFixedRollSize, useRollOfHeight } from "./testing/rollFixture";
 import { createScriptedProvider } from "./testing/scriptedProvider";
 
 const SWITCH_NAME = "Show Only Sounds in Use";
@@ -19,23 +20,6 @@ const DRUMS = 2;
 const MORE_DRUMS = 3;
 
 const EIGHT_PADS = PADS;
-const THIRTEEN_PADS: PadView[] = [
-  { name: "kick", pitch: 36 },
-  { name: "rim", pitch: 37 },
-  { name: "snare", pitch: 38 },
-  { name: "clap", pitch: 39 },
-  { name: "low tom", pitch: 45 },
-  { name: "mid tom", pitch: 47 },
-  { name: "high tom", pitch: 50 },
-  { name: "closed hat", pitch: 42 },
-  { name: "open hat", pitch: 46 },
-  { name: "crash", pitch: 49 },
-  { name: "ride", pitch: 51 },
-  { name: "china", pitch: 52 },
-  { name: "splash", pitch: 55 },
-];
-const TEN_MORE_PADS: PadView[] = Array.from({ length: 10 }, (_, place) => ({ name: `hand drum ${place + 1}`, pitch: 60 + place }));
-const TWENTY_THREE_PADS: PadView[] = [...THIRTEEN_PADS, ...TEN_MORE_PADS];
 
 const KICK = 36;
 const SNARE = 38;
@@ -43,20 +27,7 @@ const CLOSED_HAT = 42;
 const CRASH = 49;
 const SPLASH = 55;
 
-let frameHeight = FIXED_ROLL_HEIGHT;
-
-class FrameSizeObserver {
-  constructor(private callback: (entries: { contentRect: { width: number; height: number } }[]) => void) {}
-  observe() {
-    this.callback([{ contentRect: { width: FIXED_ROLL_WIDTH, height: frameHeight } }]);
-  }
-  disconnect() {}
-}
-
-beforeEach(() => {
-  frameHeight = FIXED_ROLL_HEIGHT;
-  globalThis.ResizeObserver = FrameSizeObserver as unknown as typeof ResizeObserver;
-});
+beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
 let nextId = 100;
@@ -276,13 +247,44 @@ describe("Show Only Sounds in Use", () => {
     });
   });
 
+  describe("dragging a hit to another row with the switch on", () => {
+    const THREE_ROWS_PX = FIXED_ROLL_HEIGHT / 3;
+    const onRow = (fromTheTop: number, step = 0) => ({ clientX: PAD_GUTTER + (step + 0.5) * STEP_PX, clientY: (fromTheTop + 0.5) * THREE_ROWS_PX });
+    const HAT_ROW = 0;
+    const SNARE_ROW = 1;
+    const KICK_ROW = 2;
+    const placeOf = (pitch: number) => THIRTEEN_PADS.findIndex((pad) => pad.pitch === pitch);
+    const threeRows = () => renderDrums(kitOf(THIRTEEN_PADS, [hitOn(KICK), hitOn(SNARE, 4), hitOn(CLOSED_HAT, 8)]));
+
+    it.each([
+      ["the snare's row", SNARE_ROW, SNARE],
+      ["the closed hat's row", HAT_ROW, CLOSED_HAT],
+    ])("a kick dropped on %s is moved that many pads along the whole kit, so it lands on that pad", async (_name, row, pitch) => {
+      const { bridge, canvas } = await threeRows();
+      await flipTheSwitch();
+
+      await drag(canvas, onRow(KICK_ROW), onRow(row));
+
+      expect(bridge.commands).toEqual([expect.objectContaining({ type: "moveNotes", deltaTicks: 0, deltaPitch: placeOf(pitch) - placeOf(KICK) })]);
+    });
+
+    it("a hat dropped on the kick's row goes down the whole kit to the kick", async () => {
+      const { bridge, canvas } = await threeRows();
+      await flipTheSwitch();
+
+      await drag(canvas, onRow(HAT_ROW, 8), onRow(KICK_ROW, 8));
+
+      expect(bridge.commands).toEqual([expect.objectContaining({ type: "moveNotes", deltaPitch: placeOf(KICK) - placeOf(CLOSED_HAT) })]);
+    });
+  });
+
   describe("rows that stay readable", () => {
     it.each([
       ["eight", EIGHT_PADS, 260],
       ["thirteen", THIRTEEN_PADS, 416],
       ["twenty-three", TWENTY_THREE_PADS, 736],
     ])("%s pads in a short editor: every pad has a row in a grid %i px tall", async (_name, pads, height) => {
-      frameHeight = SHORT_EDITOR_HEIGHT;
+      useRollOfHeight(SHORT_EDITOR_HEIGHT);
       const { canvas } = await renderDrums(kitOf(pads, []));
 
       expect(gridHeightOf(canvas)).toBe(height);
@@ -300,7 +302,7 @@ describe("Show Only Sounds in Use", () => {
     });
 
     it("rows that overflow are drawn on a grid as tall as they need, over the editor's whole width", async () => {
-      frameHeight = SHORT_EDITOR_HEIGHT;
+      useRollOfHeight(SHORT_EDITOR_HEIGHT);
       const { canvas } = await renderDrums(kitOf(THIRTEEN_PADS, []));
 
       expect(canvas.style.height).toBe("416px");
@@ -308,7 +310,7 @@ describe("Show Only Sounds in Use", () => {
     });
 
     it("a track of pitches is as tall as the editor", async () => {
-      frameHeight = SHORT_EDITOR_HEIGHT;
+      useRollOfHeight(SHORT_EDITOR_HEIGHT);
       await renderDrums(kitOf(TWENTY_THREE_PADS, []));
       await showTrack("Synth");
 
@@ -316,7 +318,7 @@ describe("Show Only Sounds in Use", () => {
     });
 
     it("with the switch on, the few rows left share the editor's height again", async () => {
-      frameHeight = SHORT_EDITOR_HEIGHT;
+      useRollOfHeight(SHORT_EDITOR_HEIGHT);
       const { canvas } = await renderDrums(kitOf(TWENTY_THREE_PADS, [hitOn(KICK), hitOn(SNARE, 4)]));
 
       await flipTheSwitch();
@@ -338,7 +340,7 @@ describe("Show Only Sounds in Use", () => {
     const SIDEWAYS = { deltaX: 40 };
 
     it("a drum track whose rows overflow opens at the foot, where the kick is", async () => {
-      frameHeight = SHORT_EDITOR_HEIGHT;
+      useRollOfHeight(SHORT_EDITOR_HEIGHT);
       const { canvas } = await renderDrums(kitOf(TWENTY_THREE_PADS, []));
 
       expect(rowsScroller(canvas).scrollTop).toBe(736 - SHORT_EDITOR_HEIGHT);
@@ -346,28 +348,28 @@ describe("Show Only Sounds in Use", () => {
     });
 
     it("an up-and-down wheel over rows that overflow is left to scroll the rows", async () => {
-      frameHeight = SHORT_EDITOR_HEIGHT;
+      useRollOfHeight(SHORT_EDITOR_HEIGHT);
       const { canvas } = await renderDrums(kitOf(THIRTEEN_PADS, []));
 
       expect(wheelOver(canvas, UP_AND_DOWN)).toBe(true);
     });
 
     it("a sideways wheel over them still scrolls time", async () => {
-      frameHeight = SHORT_EDITOR_HEIGHT;
+      useRollOfHeight(SHORT_EDITOR_HEIGHT);
       const { canvas } = await renderDrums(kitOf(THIRTEEN_PADS, []));
 
       expect(wheelOver(canvas, SIDEWAYS)).toBe(false);
     });
 
     it("an up-and-down wheel over the ruler still scrolls time", async () => {
-      frameHeight = SHORT_EDITOR_HEIGHT;
+      useRollOfHeight(SHORT_EDITOR_HEIGHT);
       await renderDrums(kitOf(THIRTEEN_PADS, []));
 
       expect(wheelOver(screen.getByLabelText("Ruler"), UP_AND_DOWN)).toBe(false);
     });
 
     it("an up-and-down wheel scrolls time while every row shows, as before", async () => {
-      frameHeight = SHORT_EDITOR_HEIGHT;
+      useRollOfHeight(SHORT_EDITOR_HEIGHT);
       const { canvas } = await renderDrums(kitOf(EIGHT_PADS, []));
 
       expect(wheelOver(canvas, UP_AND_DOWN)).toBe(false);
@@ -375,7 +377,7 @@ describe("Show Only Sounds in Use", () => {
     });
 
     it("choosing a hit on a row out of sight brings its row into view", async () => {
-      frameHeight = SHORT_EDITOR_HEIGHT;
+      useRollOfHeight(SHORT_EDITOR_HEIGHT);
       const { canvas } = await renderDrums(kitOf(TWENTY_THREE_PADS, [hitOn(SPLASH)]));
       const splashRowTop = (TWENTY_THREE_PADS.length - 1 - 12) * LEAST_PAD_ROW_HEIGHT;
 
@@ -384,8 +386,53 @@ describe("Show Only Sounds in Use", () => {
       expect(rowsScroller(canvas).scrollTop).toBe(splashRowTop);
     });
 
+    it("rows that overflow can take the keyboard's focus, so its keys scroll them", async () => {
+      useRollOfHeight(SHORT_EDITOR_HEIGHT);
+      const { canvas } = await renderDrums(kitOf(TWENTY_THREE_PADS, []));
+
+      expect(rowsScroller(canvas).tabIndex).toBe(0);
+      expect(screen.getByRole("group", { name: "Pad rows" })).toBe(rowsScroller(canvas));
+    });
+
+    it("rows that all show are not a stop for the Tab key", async () => {
+      useRollOfHeight(SHORT_EDITOR_HEIGHT);
+      const { canvas } = await renderDrums(kitOf(EIGHT_PADS, []));
+
+      expect(rowsScroller(canvas).hasAttribute("tabindex")).toBe(false);
+    });
+
+    it("rows that start to overflow when a ninth pad gets its row show their foot, where the kick is", async () => {
+      useRollOfHeight(SHORT_EDITOR_HEIGHT);
+      const eightInUse = THIRTEEN_PADS.slice(0, 8).map((pad, step) => hitOn(pad.pitch, step));
+      const { bridge, canvas } = await renderDrums(kitOf(THIRTEEN_PADS, eightInUse));
+      await flipTheSwitch();
+      expect(rowsScroller(canvas).style.overflowY).toBe("hidden");
+
+      await act(async () => {
+        bridge.emitRecorded({ project: kitOf(THIRTEEN_PADS, [...eightInUse, hitOn(SPLASH, 12)]), leftOut: "", beatbox: null });
+      });
+
+      expect(rowsScroller(canvas).scrollTop).toBe(9 * LEAST_PAD_ROW_HEIGHT - SHORT_EDITOR_HEIGHT);
+    });
+
+    it("a row added elsewhere leaves the rows where you scrolled them, though a hit is chosen", async () => {
+      useRollOfHeight(SHORT_EDITOR_HEIGHT);
+      const nineInUse = THIRTEEN_PADS.slice(0, 9).map((pad, step) => hitOn(pad.pitch, step));
+      const { bridge, canvas } = await renderDrums(kitOf(THIRTEEN_PADS, nineInUse));
+      await flipTheSwitch();
+      const onTheKick = { clientX: PAD_GUTTER + 0.5 * STEP_PX, clientY: 8.5 * LEAST_PAD_ROW_HEIGHT };
+      await click(canvas, onTheKick);
+      rowsScroller(canvas).scrollTop = 0;
+
+      await act(async () => {
+        bridge.emitRecorded({ project: kitOf(THIRTEEN_PADS, [...nineInUse, hitOn(SPLASH, 12)]), leftOut: "", beatbox: null });
+      });
+
+      expect(rowsScroller(canvas).scrollTop).toBe(0);
+    });
+
     it("turning the switch off shows the foot of the rows again", async () => {
-      frameHeight = SHORT_EDITOR_HEIGHT;
+      useRollOfHeight(SHORT_EDITOR_HEIGHT);
       const { canvas } = await renderDrums(kitOf(TWENTY_THREE_PADS, [hitOn(KICK)]));
       await flipTheSwitch();
       expect(rowsScroller(canvas).scrollTop).toBe(0);

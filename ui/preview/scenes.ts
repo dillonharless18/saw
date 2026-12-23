@@ -1,8 +1,9 @@
-import type { AiAppsView, BusLevelView, BusView, EffectControl, EffectKnobsView, ExamplesPicked, FileMenuItem, LevelView, MasterSideView, NoteView, PadView, PluginsView, ProjectOpening, ProjectView, ProposedNote, SavedChatEntry, SendView, SetAsideView, TakeHitView, TakeView, TaughtSoundView, ToneExample, ToneReading, TrackView } from "../bridge";
+import type { AiAppsView, BusLevelView, BusView, EffectControl, EffectKnobsView, ExamplesPicked, FileMenuItem, LevelView, MasterSideView, NoteView, PluginsView, ProjectOpening, ProjectView, ProposedNote, SavedChatEntry, SendView, SetAsideView, TakeHitView, TakeView, TaughtSoundView, ToneExample, ToneReading, TrackView } from "../bridge";
 import { SAWS_FILTER, SAWS_REVERB } from "../drawnEffects";
 import type { SettingsPane } from "../settings/settingsPanes";
 import type { TrackHeadPart } from "../trackHeads";
 import { bus, clipOverBars, effectKnobsOf, emptyProject, type FakeHit, knobNotOffered, NO_AI_APPS, type NextProposal, sawsFilterControls, track } from "../testing/fakeBridge";
+import { THIRTEEN_PADS, TWENTY_THREE_PADS } from "../testing/kits";
 import type { ToolCall } from "../model/provider";
 import { asks, callOn, says, spends, stalls, type Script } from "../testing/scriptedProvider";
 import { anExample, aReading, drumsAt } from "../testing/toneFixture";
@@ -146,22 +147,6 @@ const SUNG_HOOK: NoteView[] = SONG_NOTES.map((note) =>
 );
 
 const CRASH = 49;
-const THIRTEEN_PADS: PadView[] = [
-  { name: "kick", pitch: KICK },
-  { name: "rim", pitch: 37 },
-  { name: "snare", pitch: SNARE },
-  { name: "clap", pitch: 39 },
-  { name: "low tom", pitch: 45 },
-  { name: "mid tom", pitch: 47 },
-  { name: "high tom", pitch: 50 },
-  { name: "closed hat", pitch: CLOSED_HAT },
-  { name: "open hat", pitch: 46 },
-  { name: "crash", pitch: CRASH },
-  { name: "ride", pitch: 51 },
-  { name: "china", pitch: 52 },
-  { name: "splash", pitch: 55 },
-];
-const TWENTY_THREE_PADS: PadView[] = [...THIRTEEN_PADS, ...Array.from({ length: 10 }, (_, place) => ({ name: `perc ${place + 1}`, pitch: 60 + place }))];
 const A_CRASH_EVERY_FOUR_BARS: Played[] = [
   [CRASH, 0, 0.25],
   [CRASH, 4 * BEATS_PER_BAR, 0.25],

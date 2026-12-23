@@ -32,16 +32,21 @@ export const openProposal: ProposalView = {
 
 export const ref = (n: NoteView): NoteRef => ({ clipId: n.clipId, noteId: n.noteId });
 
-class FixedSizeObserver {
-  constructor(private callback: (entries: { contentRect: { width: number; height: number } }[]) => void) {}
-  observe() {
-    this.callback([{ contentRect: { width: FIXED_ROLL_WIDTH, height: FIXED_ROLL_HEIGHT } }]);
-  }
-  disconnect() {}
+const observerOfARoll = (height: number) =>
+  class {
+    constructor(private callback: (entries: { contentRect: { width: number; height: number } }[]) => void) {}
+    observe() {
+      this.callback([{ contentRect: { width: FIXED_ROLL_WIDTH, height } }]);
+    }
+    disconnect() {}
+  };
+
+export function useRollOfHeight(height: number) {
+  globalThis.ResizeObserver = observerOfARoll(height) as unknown as typeof ResizeObserver;
 }
 
 export function useFixedRollSize() {
-  globalThis.ResizeObserver = FixedSizeObserver as unknown as typeof ResizeObserver;
+  useRollOfHeight(FIXED_ROLL_HEIGHT);
 }
 
 export async function drag(canvas: HTMLElement, from: object, to: object, init: object = {}) {

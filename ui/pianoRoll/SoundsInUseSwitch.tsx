@@ -1,4 +1,4 @@
-import { SOUNDS_IN_USE_KEY } from "../appKeys";
+import { SOUNDS_IN_USE_KEY, withKeyNamed } from "../appKeys";
 import { Switch } from "../trackMixControls";
 
 export const SOUNDS_IN_USE_NAME = "Show Only Sounds in Use";
@@ -16,7 +16,7 @@ function RowsClosingUp() {
 export function SoundsInUseSwitch({ on, onFlip }: { on: boolean; onFlip(): void }) {
   return (
     <div className="sounds-in-use">
-      <Switch label={<RowsClosingUp />} fullName={SOUNDS_IN_USE_NAME} on={on} title={`${SOUNDS_IN_USE_NAME} (${SOUNDS_IN_USE_KEY})`} keyShortcut={SOUNDS_IN_USE_KEY} onFlip={onFlip} />
+      <Switch label={<RowsClosingUp />} fullName={SOUNDS_IN_USE_NAME} on={on} title={withKeyNamed(SOUNDS_IN_USE_NAME, SOUNDS_IN_USE_KEY)} keyShortcut={SOUNDS_IN_USE_KEY} onFlip={onFlip} />
     </div>
   );
 }

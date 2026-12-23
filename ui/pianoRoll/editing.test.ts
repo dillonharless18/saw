@@ -10,6 +10,7 @@ import {
   gestureOutcome,
   heldAt,
   isClick,
+  landed,
   louder,
   moveBounds,
   moveDelta,
@@ -48,21 +49,85 @@ describe("dragging notes to move them", () => {
     const from = { tick: 1_000, row: 60 };
     const to = { tick: 1_350, row: 62 };
 
-    expect(moveDelta(selected, from, to, SIXTEENTH, bounds)).toEqual({ deltaTicks: 240, deltaRows: 2 });
+    expect(moveDelta(selected, from, to, SIXTEENTH, bounds)).toEqual({ deltaTicks: 240, deltaPlaces: 2 });
   });
 
   it("stops at the edges of the view so no note leaves it", () => {
     const from = { tick: 1_000, row: 60 };
     const to = { tick: -5_000, row: 90 };
 
-    expect(moveDelta(selected, from, to, SIXTEENTH, bounds)).toEqual({ deltaTicks: -960, deltaRows: 7 });
+    expect(moveDelta(selected, from, to, SIXTEENTH, bounds)).toEqual({ deltaTicks: -960, deltaPlaces: 7 });
   });
 
   it("keeps every note starting inside the view when dragged far right and down", () => {
     const from = { tick: 1_000, row: 60 };
     const to = { tick: 20_000, row: 0 };
 
-    expect(moveDelta(selected, from, to, SIXTEENTH, bounds)).toEqual({ deltaTicks: 5_520, deltaRows: -12 });
+    expect(moveDelta(selected, from, to, SIXTEENTH, bounds)).toEqual({ deltaTicks: 5_520, deltaPlaces: -12 });
+  });
+});
+
+describe("dragging hits between rows while only some pads' rows show", () => {
+  const KICK_PAD = 36;
+  const RIM_PAD = 37;
+  const SNARE_PAD = 38;
+  const CLAP_PAD = 39;
+  const LOW_TOM_PAD = 45;
+  const HAT_PAD = 42;
+  const kit = [KICK_PAD, RIM_PAD, SNARE_PAD, CLAP_PAD, LOW_TOM_PAD, HAT_PAD].map((pitch) => ({ pitch }));
+  const rows = padRows([{ pitch: KICK_PAD }, { pitch: SNARE_PAD }, { pitch: HAT_PAD }], kit);
+  const hit = (pitch: number) => ({ pitch, startTick: 0, durationTicks: 240 });
+  const boundsOf = (hits: ReturnType<typeof hit>[]) => ({ room: roomWithin(hits, { startTick: 0, endTick: 7_680 }), rows });
+  const KICK_ROW = 0;
+  const SNARE_ROW = 1;
+  const HAT_ROW = 2;
+  const dragged = (hits: ReturnType<typeof hit>[], fromRow: number, toRow: number) =>
+    moveDelta(hits, { tick: 0, row: fromRow }, { tick: 0, row: toRow }, SIXTEENTH, boundsOf(hits));
+
+  it("a kick dragged up one row lands on the snare, two pads along the kit, past the hidden rim", () => {
+    const move = dragged([hit(KICK_PAD)], KICK_ROW, SNARE_ROW);
+
+    expect(move).toEqual({ deltaTicks: 0, deltaPlaces: 2 });
+    expect(landed(hit(KICK_PAD), { move }, rows).pitch).toBe(SNARE_PAD);
+  });
+
+  it("a kick dragged to the top row lands on the closed hat, five pads along", () => {
+    const move = dragged([hit(KICK_PAD)], KICK_ROW, HAT_ROW);
+
+    expect(move.deltaPlaces).toBe(5);
+    expect(landed(hit(KICK_PAD), { move }, rows).pitch).toBe(HAT_PAD);
+  });
+
+  it("a hat dragged down a row lands on the snare", () => {
+    const move = dragged([hit(HAT_PAD)], HAT_ROW, SNARE_ROW);
+
+    expect(landed(hit(HAT_PAD), { move }, rows).pitch).toBe(SNARE_PAD);
+  });
+
+  it("hits dragged together keep their distance along the kit, as with every row showing: one may land on a pad whose row was hidden", () => {
+    const both = [hit(KICK_PAD), hit(SNARE_PAD)];
+    const move = dragged(both, KICK_ROW, SNARE_ROW);
+
+    expect(both.map((each) => landed(each, { move }, rows).pitch)).toEqual([SNARE_PAD, LOW_TOM_PAD]);
+  });
+
+  it("stops where the highest hit would leave the kit", () => {
+    const both = [hit(KICK_PAD), hit(LOW_TOM_PAD)];
+
+    expect(dragged(both, KICK_ROW, HAT_ROW).deltaPlaces).toBe(1);
+  });
+
+  it("a pointer dragged past the top row counts as on the top row", () => {
+    expect(dragged([hit(KICK_PAD)], KICK_ROW, 9).deltaPlaces).toBe(5);
+    expect(dragged([hit(HAT_PAD)], HAT_ROW, -4).deltaPlaces).toBe(-5);
+  });
+
+  it("with every row showing, a row is a pad along the kit", () => {
+    const every = padRows(kit);
+    const move = moveDelta([hit(KICK_PAD)], { tick: 0, row: 0 }, { tick: 0, row: 3 }, SIXTEENTH, { room: roomWithin([hit(KICK_PAD)], { startTick: 0, endTick: 7_680 }), rows: every });
+
+    expect(move.deltaPlaces).toBe(3);
+    expect(landed(hit(KICK_PAD), { move }, every).pitch).toBe(CLAP_PAD);
   });
 });
 
@@ -201,7 +266,7 @@ describe("what a drag in progress would do", () => {
 
   it("moves by the grid steps and rows the pointer has travelled", () => {
     expect(dragPreview(dragOf("move", { x: 148, y: 190 }), inTheProject, view, SIXTEENTH)).toEqual({
-      move: { deltaTicks: 480, deltaRows: 2 },
+      move: { deltaTicks: 480, deltaPlaces: 2 },
     });
   });
 

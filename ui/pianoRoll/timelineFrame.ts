@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 
 import { fittedFrame, frameAfter, type FrameChange, type Shown } from "./frameState";
 import type { TickRange } from "./geometry";
-import type { View, ViewLimits } from "./view";
+import type { View, ViewLimits, Wheel } from "./view";
 
 export interface ViewRequest {
   serial: number;
@@ -29,7 +29,7 @@ export interface TimelineFrameOptions {
   frameOnce: FrameOnce | null;
   onViewChange?(view: View): void;
   gridAt(event: { clientX: number; clientY: number }): GridSpot | null;
-  scrollsRows?(event: WheelEvent): boolean;
+  wheelIsForRows?(wheel: Wheel, over: EventTarget | null): boolean;
 }
 
 export interface TimelineFrame {
@@ -40,9 +40,9 @@ export interface TimelineFrame {
 
 const sameLimits = (a: ViewLimits, b: ViewLimits) => a.lengthTicks === b.lengthTicks && a.minSpanTicks === b.minSpanTicks;
 
-const SCROLLS_TIME_ONLY = () => false;
+const NO_ROWS_TO_SCROLL = () => false;
 
-export function useTimelineFrame({ limits, playheadTick, playing, viewRequest, frameOnce, onViewChange, gridAt, scrollsRows = SCROLLS_TIME_ONLY }: TimelineFrameOptions): TimelineFrame {
+export function useTimelineFrame({ limits, playheadTick, playing, viewRequest, frameOnce, onViewChange, gridAt, wheelIsForRows = NO_ROWS_TO_SCROLL }: TimelineFrameOptions): TimelineFrame {
   const [frame, setFrame] = useState(() => fittedFrame(limits));
   const [limitsSeen, setLimitsSeen] = useState(limits);
   if (!sameLimits(limitsSeen, limits)) {
@@ -50,8 +50,8 @@ export function useTimelineFrame({ limits, playheadTick, playing, viewRequest, f
     setLimitsSeen(limits);
   }
 
-  const latest = useRef({ limits, playheadTick, gridAt, onViewChange, scrollsRows });
-  latest.current = { limits, playheadTick, gridAt, onViewChange, scrollsRows };
+  const latest = useRef({ limits, playheadTick, gridAt, onViewChange, wheelIsForRows });
+  latest.current = { limits, playheadTick, gridAt, onViewChange, wheelIsForRows };
   const dragUnderway = useRef(false);
   const wheelArea = useRef<HTMLDivElement>(null);
 
@@ -66,9 +66,6 @@ export function useTimelineFrame({ limits, playheadTick, playing, viewRequest, f
     function onWheel(event: WheelEvent) {
       const spot = latest.current.gridAt(event);
       if (!spot) return;
-      if (!dragUnderway.current && latest.current.scrollsRows(event)) return;
-      event.preventDefault();
-      if (dragUnderway.current) return;
       const wheel = {
         deltaX: event.deltaX,
         deltaY: event.deltaY,
@@ -76,6 +73,9 @@ export function useTimelineFrame({ limits, playheadTick, playing, viewRequest, f
         zooming: event.ctrlKey || event.metaKey,
         x: spot.x,
       };
+      if (!dragUnderway.current && latest.current.wheelIsForRows(wheel, event.target)) return;
+      event.preventDefault();
+      if (dragUnderway.current) return;
       changeFrame({ kind: "wheel", wheel, width: spot.width });
     }
     area.addEventListener("wheel", onWheel, { passive: false });

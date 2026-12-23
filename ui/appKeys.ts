@@ -109,7 +109,9 @@ export const LYRIC_LETTER = "l";
 
 export const SOUNDS_IN_USE_KEY = "U";
 
-export const withKey = (words: string, command: ToolbarCommand) => `${words} (${TOOLBAR_KEYS[command]})`;
+export const withKeyNamed = (words: string, key: string) => `${words} (${key})`;
+
+export const withKey = (words: string, command: ToolbarCommand) => withKeyNamed(words, TOOLBAR_KEYS[command]);
 
 const letterFor = (command: ToolbarCommand) => TOOLBAR_KEYS[command].toLowerCase();
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { noteKey, noteKeys, sameNote, type ClipId, type ClipView, type DuplicateClip, type CrossfadeClips, type EditCommand, type FadeClip, type FadesEdit, type LiveNoteView, type LoopClip, type MoveClip, type NoteRef, type NoteView, type PadView, type ProjectView, type ResizeClip } from "../bridge";
+import { noteKey, sameNote, type ClipId, type ClipView, type DuplicateClip, type CrossfadeClips, type EditCommand, type FadeClip, type FadesEdit, type LiveNoteView, type LoopClip, type MoveClip, type NoteRef, type NoteView, type PadView, type ProjectView, type ResizeClip } from "../bridge";
 import type { LaneSetting } from "../automationLane";
 import { AudioLane } from "./AudioLane";
 import { AutomationLanes } from "./AutomationLanes";
@@ -16,7 +16,7 @@ import { FirstStepHint } from "./FirstStepHint";
 import { LyricBox, type LyricThen } from "./LyricBox";
 import { StressMarks } from "./StressMarks";
 import type { StressMark } from "../model/stressMarks";
-import { dragEffect, gestureOutcome, isEmptyGridGesture, pressOutcome, type Drag, type DragEffect, type PressOutcome } from "./editing";
+import { dragEffect, gestureOutcome, isEmptyGridGesture, pressOutcome, selectedNotes, type Drag, type DragEffect, type PressOutcome } from "./editing";
 import {
   gridPoint as pointOnGrid,
   hitTest,
@@ -38,7 +38,7 @@ import { paintRoll, rollColours } from "./paintRoll";
 import { useSteadyPianoRange } from "./pianoRange";
 import { proposalFrame, proposedClipsOf, proposedNotesOf } from "./proposalFrame";
 import { rollPicture } from "./rollPicture";
-import { gridHeightFor, rowsOverflow, rowsSpanOf, scrollTopShowing, wheelGoesTo } from "./rowScroll";
+import { gridHeightFor, rowsBandOf, rowsOverflow, scrollTopAtTheFoot, scrollTopShowing, wheelGoesTo } from "./rowScroll";
 import { Ruler } from "./Ruler";
 import { SoundsInUseSwitch } from "./SoundsInUseSwitch";
 import { useTimelineFrame, type GridSpot, type ViewRequest } from "./timelineFrame";
@@ -52,7 +52,7 @@ import { useClipCrossfade } from "./useClipCrossfade";
 import { clipsWhileCrossfading, crossfadesHiddenAround } from "./clipCrossfades";
 import { usePadsShown } from "./usePadsShown";
 import { usePeaks, type PeaksOf } from "./usePeaks";
-import type { View, ViewLimits } from "./view";
+import type { View, ViewLimits, Wheel } from "./view";
 import { NONE_LIVE } from "../useLiveNotes";
 
 const KEY_GUTTER = 44;
@@ -68,6 +68,8 @@ const LEAVE_LANES = () => {};
 const NO_LYRIC_EDITING = () => {};
 const LEAVE_THE_ROWS = () => {};
 const FILLS_ITS_FRAME = { width: "100%", height: "100%" };
+const NO_PITCHES: readonly number[] = [];
+const ROWS_TAKE_FOCUS = { tabIndex: 0, role: "group", "aria-label": "Pad rows" };
 
 export { WHEEL_ZOOM_RATE } from "./view";
 
@@ -81,11 +83,6 @@ function blurFocusedField() {
 
 function clearPageSelection() {
   window.getSelection()?.removeAllRanges();
-}
-
-function notesChosen(notes: readonly NoteView[], selection: readonly NoteRef[]): number[] {
-  const chosen = noteKeys(selection);
-  return notes.filter((note) => chosen.has(noteKey(note))).map((note) => note.pitch);
 }
 
 export interface ClipGestures {
@@ -195,16 +192,16 @@ export function PianoRoll({
   const pitchesHit = useMemo(() => [...notesToShow, ...live].map((note) => note.pitch), [notesToShow, live]);
   const pads = usePadsShown(everyPad, { on: onlySoundsInUse, trackId: project.trackId, pitchesHit });
   const pianoRange = useSteadyPianoRange(onPads, notesToShow, home);
-  const rows = rowsFor(pads, pianoRange);
+  const rows = rowsFor(pads, pianoRange, everyPad);
   const [hoveredPitch, setHoveredPitch] = useState<number | null>(null);
   const drawnRows = rollRows(pianoRange, project.key, pads, hoveredPitch);
   const gutter = onPads ? PAD_GUTTER : KEY_GUTTER;
 
   const limits: ViewLimits = { lengthTicks: project.lengthTicks, minSpanTicks: project.ticksPerBeat };
-  const { view, wheelArea, dragUnderway } = useTimelineFrame({ limits, playheadTick, playing, viewRequest, frameOnce: proposalFrame(project.proposal), onViewChange, gridAt, scrollsRows });
+  const { view, wheelArea, dragUnderway } = useTimelineFrame({ limits, playheadTick, playing, viewRequest, frameOnce: proposalFrame(project.proposal), onViewChange, gridAt, wheelIsForRows });
 
   const gridHeight = gridHeightFor(rows, size.height);
-  const rowsScroll = rowsOverflow(rows, size.height);
+  const rowsOverflowing = rowsOverflow(rows, size.height);
   const vp = viewportOf(view, rows, { width: size.width, height: gridHeight }, gutter);
   const clipGestureContext = () => ({ axis: vp, ticksPerBar: project.ticksPerBar, lengthTicks: project.lengthTicks });
   const clipDrag = useClipDrag({ dragUnderway, context: clipGestureContext, onDrop: onDropClip });
@@ -228,8 +225,8 @@ export function PianoRoll({
   const clipsArranged = clipsWhileLooping(clipsWhileResizing(clipsWhileMoving(crossfadesHiddenAround(clips, arranging), clipDrag.moving), clipResize.resizing), clipLoop.looping);
   const clipsShown = clipsWhileCrossfading(clipsWhileFading(clipsArranged, clipFade.fading), clipCrossfade.crossfading);
 
-  const latest = useRef({ vp, project, selection, grid, onEdit, onSelect, rowsScroll });
-  latest.current = { vp, project, selection, grid, onEdit, onSelect, rowsScroll };
+  const latest = useRef({ vp, project, selection, grid, onEdit, onSelect, rowsOverflowing });
+  latest.current = { vp, project, selection, grid, onEdit, onSelect, rowsOverflowing };
 
   useEffect(() => {
     const el = containerRef.current;
@@ -279,22 +276,21 @@ export function PianoRoll({
     return vp && { x: gridPoint(event).x, width: vp.width };
   }
 
-  function scrollsRows(event: WheelEvent): boolean {
-    const overRows = event.target instanceof Node && Boolean(rowsScrollerRef.current?.contains(event.target));
-    const wheel = { deltaX: event.deltaX, deltaY: event.deltaY, zooming: event.ctrlKey || event.metaKey };
-    return wheelGoesTo(wheel, { overRows, rowsOverflow: latest.current.rowsScroll }) === "rows";
+  function wheelIsForRows(wheel: Wheel, over: EventTarget | null): boolean {
+    const overRows = over instanceof Node && Boolean(rowsScrollerRef.current?.contains(over));
+    return wheelGoesTo(wheel, { overRows, overflowing: latest.current.rowsOverflowing }) === "rows";
   }
 
-  const rowsMeasured = size.height > 0;
   useEffect(() => {
-    if (rowsScrollerRef.current) rowsScrollerRef.current.scrollTop = gridHeight - size.height;
-  }, [project.trackId, onPads, onlySoundsInUse, rowsMeasured]);
+    if (rowsScrollerRef.current) rowsScrollerRef.current.scrollTop = scrollTopAtTheFoot(rows, size.height);
+  }, [project.trackId, onPads, onlySoundsInUse, rowsOverflowing]);
 
-  const chosenRows = vp && onPads ? rowsSpanOf(notesChosen(project.notes, selection), vp) : null;
+  const chosenPitches = useMemo(() => (onPads ? selectedNotes(project.notes, selection).map((note) => note.pitch) : NO_PITCHES), [onPads, project.notes, selection]);
   useEffect(() => {
     const scroller = rowsScrollerRef.current;
+    const chosenRows = vp && rowsBandOf(chosenPitches, vp);
     if (scroller && chosenRows) scroller.scrollTop = scrollTopShowing(chosenRows, { scrollTop: scroller.scrollTop, height: size.height });
-  }, [chosenRows?.top, chosenRows?.bottom]);
+  }, [chosenPitches.join()]);
 
   const pointer = useRef<ClientPoint | null>(null);
   function rememberPointer({ clientX, clientY }: ClientPoint) {
@@ -435,46 +431,48 @@ export function PianoRoll({
   }
 
   return (
-    <div ref={wheelArea} style={{ position: "relative", flex: 1, minWidth: 0, minHeight: "var(--editor-least, 0)", display: "flex", flexDirection: "column" }}>
-      {onPads && <SoundsInUseSwitch on={onlySoundsInUse} onFlip={onOnlySoundsInUse} />}
-      <Ruler
-        viewport={vp}
-        gutter={gutter}
-        meter={project}
-        playheadTick={playheadTick}
-        cycle={cycle}
-        cycleOn={project.cycleOn}
-        lengthTicks={project.lengthTicks}
-        grid={grid}
-        themeVersion={themeVersion}
-        onSeek={seekWithinReach}
-        onCycleDrag={setCycleDrag}
-        onCycle={setCycle}
-      />
-      <ClipStrip
-        clips={clipsShown}
-        peaks={peaks}
-        moving={clipHeldBy(clipDrag.moving)}
-        resizing={clipHeldBy(clipResize.resizing)}
-        looping={clipHeldBy(clipLoop.looping)}
-        drawing={clipDraw.drawing}
-        proposed={proposedClipsOf(project.proposal)}
-        viewport={vp}
-        gutter={gutter}
-        ticksPerBar={project.ticksPerBar}
-        selected={selectedClip}
-        onPress={pressClipWith(clipDrag)}
-        onPressStart={pressClipWith(clipResize.byTheStart)}
-        onPressEnd={pressClipWith(clipResize.byTheEnd)}
-        onPressLoop={pressClipWith(clipLoop)}
-        onPressRepeats={pressRepeats}
-        onPressEmpty={pressEmptyStrip}
-        onRename={onRenameClip}
-        tracksToSendTo={tracksToSendTo}
-        onMoveToTrack={onMoveClipToTrack}
-        onCopyToTrack={onCopyClipToTrack}
-        onSetFades={onSetClipFades}
-      />
+    <div ref={wheelArea} style={{ flex: 1, minWidth: 0, minHeight: "var(--editor-least, 0)", display: "flex", flexDirection: "column" }}>
+      <div className="roll-head">
+        {onPads && <SoundsInUseSwitch on={onlySoundsInUse} onFlip={onOnlySoundsInUse} />}
+        <Ruler
+          viewport={vp}
+          gutter={gutter}
+          meter={project}
+          playheadTick={playheadTick}
+          cycle={cycle}
+          cycleOn={project.cycleOn}
+          lengthTicks={project.lengthTicks}
+          grid={grid}
+          themeVersion={themeVersion}
+          onSeek={seekWithinReach}
+          onCycleDrag={setCycleDrag}
+          onCycle={setCycle}
+        />
+        <ClipStrip
+          clips={clipsShown}
+          peaks={peaks}
+          moving={clipHeldBy(clipDrag.moving)}
+          resizing={clipHeldBy(clipResize.resizing)}
+          looping={clipHeldBy(clipLoop.looping)}
+          drawing={clipDraw.drawing}
+          proposed={proposedClipsOf(project.proposal)}
+          viewport={vp}
+          gutter={gutter}
+          ticksPerBar={project.ticksPerBar}
+          selected={selectedClip}
+          onPress={pressClipWith(clipDrag)}
+          onPressStart={pressClipWith(clipResize.byTheStart)}
+          onPressEnd={pressClipWith(clipResize.byTheEnd)}
+          onPressLoop={pressClipWith(clipLoop)}
+          onPressRepeats={pressRepeats}
+          onPressEmpty={pressEmptyStrip}
+          onRename={onRenameClip}
+          tracksToSendTo={tracksToSendTo}
+          onMoveToTrack={onMoveClipToTrack}
+          onCopyToTrack={onCopyClipToTrack}
+          onSetFades={onSetClipFades}
+        />
+      </div>
       <div ref={containerRef} style={{ flex: 1, minHeight: 0, position: "relative" }}>
         {audio ? (
           <AudioLane
@@ -497,7 +495,7 @@ export function PianoRoll({
             }}
           />
         ) : (
-          <div ref={rowsScrollerRef} className="roll-rows" style={{ overflowY: rowsScroll ? "auto" : "hidden" }}>
+          <div ref={rowsScrollerRef} className="roll-rows" style={{ overflowY: rowsOverflowing ? "auto" : "hidden" }} {...(rowsOverflowing ? ROWS_TAKE_FOCUS : null)}>
             <canvas
               ref={canvasRef}
               aria-label={pads ? "Step grid" : "Piano roll"}
@@ -508,7 +506,7 @@ export function PianoRoll({
               onDoubleClick={openLyricUnder}
               onMouseMove={onHover}
               onMouseLeave={onLeave}
-              style={{ position: "absolute", left: 0, top: 0, ...(rowsScroll ? { width: size.width, height: gridHeight } : FILLS_ITS_FRAME) }}
+              style={{ position: "absolute", left: 0, top: 0, ...(rowsOverflowing ? { width: size.width, height: gridHeight } : FILLS_ITS_FRAME) }}
             />
           </div>
         )}

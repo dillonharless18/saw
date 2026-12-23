@@ -7,9 +7,11 @@ import {
   notesInBox,
   padAt,
   pitchAt,
+  pitchAtPlace,
+  placeOf,
+  placesBetween,
+  placeSpan,
   pointToCell,
-  rowOf,
-  rowSpan,
   type Cell,
   type Hit,
   type NoteLike,
@@ -26,7 +28,7 @@ export interface Bounds {
 
 export interface MoveDelta {
   deltaTicks: number;
-  deltaRows: number;
+  deltaPlaces: number;
 }
 
 export interface DragDeltas {
@@ -43,12 +45,12 @@ interface Reach {
 const tickReach = (room: Room, grid: number): Reach => ({ earliest: snapUp(room.back, grid), latest: snapDown(room.ahead, grid) });
 
 export function moveDelta(selected: readonly NoteLike[], from: Cell, to: Cell, grid: number, bounds: Bounds): MoveDelta {
-  const rows = selected.map((n) => rowOf(n.pitch, bounds.rows));
-  const { low, high } = rowSpan(bounds.rows);
+  const places = selected.map((n) => placeOf(n.pitch, bounds.rows));
+  const { low, high } = placeSpan(bounds.rows);
   const { earliest, latest } = tickReach(bounds.room, grid);
   const deltaTicks = clamp(snapNearest(to.tick - from.tick, grid), earliest, latest);
-  const deltaRows = clamp(to.row - from.row, low - lowest(rows), high - highest(rows));
-  return { deltaTicks, deltaRows };
+  const deltaPlaces = clamp(placesBetween(from.row, to.row, bounds.rows), low - lowest(places), high - highest(places));
+  return { deltaTicks, deltaPlaces };
 }
 
 export interface Drag {
@@ -117,9 +119,9 @@ export type GestureOutcome = { select: NoteRef[] } | { edit: EditCommand } | nul
 
 type Editing = Pick<ProjectView, "lengthTicks" | "tracks" | "trackId" | "notes">;
 
-function moveOutcome(notes: NoteRef[], { deltaTicks, deltaRows }: MoveDelta): GestureOutcome {
-  if (deltaTicks === 0 && deltaRows === 0) return null;
-  return { edit: { type: "moveNotes", notes, deltaTicks, deltaPitch: deltaRows } };
+function moveOutcome(notes: NoteRef[], { deltaTicks, deltaPlaces }: MoveDelta): GestureOutcome {
+  if (deltaTicks === 0 && deltaPlaces === 0) return null;
+  return { edit: { type: "moveNotes", notes, deltaTicks, deltaPitch: deltaPlaces } };
 }
 
 function resizeOutcome(notes: NoteRef[], deltaTicks: number): GestureOutcome {
@@ -255,11 +257,11 @@ export function dragEffect(drag: Drag | null, timeline: Drawing, vp: Viewport | 
 }
 
 export function landed<T extends NoteLike>(note: T, effect: DragDeltas, rows: Rows): T {
-  const row = rowOf(note.pitch, rows) + (effect.move?.deltaRows ?? 0);
+  const place = placeOf(note.pitch, rows) + (effect.move?.deltaPlaces ?? 0);
   return {
     ...note,
     startTick: note.startTick + (effect.move?.deltaTicks ?? 0),
-    pitch: pitchAt(row, rows) ?? note.pitch,
+    pitch: pitchAtPlace(place, rows) ?? note.pitch,
     durationTicks: note.durationTicks + (effect.resize ?? 0),
   };
 }

@@ -242,7 +242,7 @@ describe("a note of the track being edited", () => {
   });
 
   it("is drawn where a drag would land it, its original left as a ghost", () => {
-    const moving = { ...plain, dragged: mine, preview: { move: { deltaTicks: 960, deltaRows: 1 } } };
+    const moving = { ...plain, dragged: mine, preview: { move: { deltaTicks: 960, deltaPlaces: 1 } } };
 
     expect(notePaint(note, moving, keys)).toEqual({
       ghost: { x: 96.5, y: 221, width: 47, height: 18 },
@@ -267,7 +267,7 @@ describe("a note of the track being edited", () => {
   });
 
   it("moves its lyric with it while dragged", () => {
-    const moving = { ...plain, dragged: mine, preview: { move: { deltaTicks: 960, deltaRows: 1 } } };
+    const moving = { ...plain, dragged: mine, preview: { move: { deltaTicks: 960, deltaPlaces: 1 } } };
 
     expect(notePaint({ ...note, lyric: "twin" }, moving, keys).lyric?.within).toEqual({ x: 192.5, y: 201, width: 47, height: 18 });
   });
@@ -349,7 +349,7 @@ describe("the note the pencil is drawing", () => {
 
   it("is not drawn for any other drag, or where the pencil can draw nothing", () => {
     expect(drawnPaint({}, keys)).toBeNull();
-    expect(drawnPaint({ move: { deltaTicks: 240, deltaRows: 0 } }, keys)).toBeNull();
+    expect(drawnPaint({ move: { deltaTicks: 240, deltaPlaces: 0 } }, keys)).toBeNull();
     expect(drawnPaint({ draw: null }, keys)).toBeNull();
   });
 });

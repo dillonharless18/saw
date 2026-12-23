@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { padRows, pitchToY, rowHeight, semitoneRows, type Rows, type Viewport } from "./geometry";
-import { gridHeightFor, LEAST_PAD_ROW_HEIGHT, rowsOverflow, rowsSpanOf, scrollTopShowing, wheelGoesTo } from "./rowScroll";
+import { gridHeightFor, LEAST_PAD_ROW_HEIGHT, rowsBandOf, rowsOverflow, scrollTopAtTheFoot, scrollTopShowing, wheelGoesTo } from "./rowScroll";
 
 const SHORT_EDITOR_HEIGHT = 260;
 const kitOf = (pads: number): Rows => padRows(Array.from({ length: pads }, (_, place) => ({ pitch: 36 + place })));
@@ -23,10 +23,6 @@ describe("how tall the step grid is", () => {
   it("eight pads share a short editor's height, as they always did", () => {
     expect(gridHeightFor(EIGHT, SHORT_EDITOR_HEIGHT)).toBe(SHORT_EDITOR_HEIGHT);
     expect(rowHeight(viewportOf(EIGHT, SHORT_EDITOR_HEIGHT))).toBe(32.5);
-  });
-
-  it("the least row height is the 32 px eight pads' rows had in that editor", () => {
-    expect(LEAST_PAD_ROW_HEIGHT).toBe(32);
   });
 
   it.each([
@@ -85,6 +81,14 @@ describe("whether the rows overflow the editor", () => {
 describe("bringing rows into view", () => {
   const FRAME = { scrollTop: 100, height: 260 };
 
+  it("the foot of rows that overflow is their last screenful, where the kick is", () => {
+    expect(scrollTopAtTheFoot(TWENTY_THREE, SHORT_EDITOR_HEIGHT)).toBe(476);
+  });
+
+  it("rows that fit have nothing to scroll to", () => {
+    expect(scrollTopAtTheFoot(EIGHT, SHORT_EDITOR_HEIGHT)).toBe(0);
+  });
+
   it("stays put when the rows already show", () => {
     expect(scrollTopShowing({ top: 120, bottom: 152 }, FRAME)).toBe(100);
   });
@@ -103,13 +107,13 @@ describe("bringing rows into view", () => {
 
   it("the rows of the chosen hits run from the top of the highest to the foot of the lowest", () => {
     const vp = viewportOf(THIRTEEN, SHORT_EDITOR_HEIGHT);
-    expect(rowsSpanOf([36, 38], vp)).toEqual({ top: 320, bottom: 416 });
+    expect(rowsBandOf([36, 38], vp)).toEqual({ top: 320, bottom: 416 });
   });
 
   it("hits off the rows showing have no span", () => {
     const vp = viewportOf(THIRTEEN, SHORT_EDITOR_HEIGHT);
-    expect(rowsSpanOf([], vp)).toBeNull();
-    expect(rowsSpanOf([99], vp)).toBeNull();
+    expect(rowsBandOf([], vp)).toBeNull();
+    expect(rowsBandOf([99], vp)).toBeNull();
   });
 });
 
@@ -117,22 +121,22 @@ describe("what a wheel over the editor scrolls", () => {
   const wheel = { deltaX: 0, deltaY: 30, zooming: false };
 
   it("up and down over a step grid whose rows overflow scrolls the rows", () => {
-    expect(wheelGoesTo(wheel, { overRows: true, rowsOverflow: true })).toBe("rows");
+    expect(wheelGoesTo(wheel, { overRows: true, overflowing: true })).toBe("rows");
   });
 
   it("up and down scrolls time while every row shows, as before", () => {
-    expect(wheelGoesTo(wheel, { overRows: true, rowsOverflow: false })).toBe("time");
+    expect(wheelGoesTo(wheel, { overRows: true, overflowing: false })).toBe("time");
   });
 
   it("up and down over the ruler, the clips or a lane scrolls time", () => {
-    expect(wheelGoesTo(wheel, { overRows: false, rowsOverflow: true })).toBe("time");
+    expect(wheelGoesTo(wheel, { overRows: false, overflowing: true })).toBe("time");
   });
 
   it("sideways scrolls time", () => {
-    expect(wheelGoesTo({ ...wheel, deltaX: 40 }, { overRows: true, rowsOverflow: true })).toBe("time");
+    expect(wheelGoesTo({ ...wheel, deltaX: 40 }, { overRows: true, overflowing: true })).toBe("time");
   });
 
   it("a pinch zooms time", () => {
-    expect(wheelGoesTo({ ...wheel, zooming: true }, { overRows: true, rowsOverflow: true })).toBe("time");
+    expect(wheelGoesTo({ ...wheel, zooming: true }, { overRows: true, overflowing: true })).toBe("time");
   });
 });

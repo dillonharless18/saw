@@ -12,14 +12,16 @@ export interface Viewport {
 
 export type Rows =
   | { kind: "semitones"; lowPitch: number; highPitch: number }
-  | { kind: "pads"; padPitches: readonly number[] };
+  | { kind: "pads"; padPitches: readonly number[]; kitPitches: readonly number[] };
 
 export function semitoneRows(range: PitchRange): Rows {
   return { kind: "semitones", lowPitch: range.lowPitch, highPitch: range.highPitch };
 }
 
-export function padRows(pads: readonly { pitch: number }[]): Rows {
-  return { kind: "pads", padPitches: pads.map((pad) => pad.pitch) };
+type Pitched = { pitch: number };
+
+export function padRows(shown: readonly Pitched[], kit: readonly Pitched[] = shown): Rows {
+  return { kind: "pads", padPitches: shown.map((pad) => pad.pitch), kitPitches: kit.map((pad) => pad.pitch) };
 }
 
 export function rowSpan(rows: Rows): { low: number; high: number } {
@@ -32,6 +34,27 @@ export function rowOf(pitch: number, rows: Rows): number {
 
 export function pitchAt(row: number, rows: Rows): number | null {
   return rows.kind === "pads" ? (rows.padPitches[row] ?? null) : row;
+}
+
+export function placeSpan(rows: Rows): { low: number; high: number } {
+  return rows.kind === "pads" ? { low: 0, high: rows.kitPitches.length - 1 } : { low: rows.lowPitch, high: rows.highPitch };
+}
+
+export function placeOf(pitch: number, rows: Rows): number {
+  return rows.kind === "pads" ? rows.kitPitches.indexOf(pitch) : pitch;
+}
+
+export function pitchAtPlace(place: number, rows: Rows): number | null {
+  return rows.kind === "pads" ? (rows.kitPitches[place] ?? null) : place;
+}
+
+function placeUnderRow(row: number, rows: Extract<Rows, { kind: "pads" }>): number {
+  const nearestRow = clamp(row, 0, rows.padPitches.length - 1);
+  return rows.kitPitches.indexOf(rows.padPitches[nearestRow]);
+}
+
+export function placesBetween(fromRow: number, toRow: number, rows: Rows): number {
+  return rows.kind === "pads" ? placeUnderRow(toRow, rows) - placeUnderRow(fromRow, rows) : toRow - fromRow;
 }
 
 export interface NoteLike {
@@ -208,8 +231,8 @@ export function samePitchRange(a: PitchRange | null, b: PitchRange | null): bool
   return a?.lowPitch === b?.lowPitch && a?.highPitch === b?.highPitch;
 }
 
-export function rowsFor(pads: readonly { pitch: number }[] | null, range: PitchRange): Rows {
-  return pads ? padRows(pads) : semitoneRows(range);
+export function rowsFor(pads: readonly Pitched[] | null, range: PitchRange, kit: readonly Pitched[] | null = pads): Rows {
+  return pads ? padRows(pads, kit ?? pads) : semitoneRows(range);
 }
 
 export function viewportOf(

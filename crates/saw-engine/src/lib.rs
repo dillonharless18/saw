@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Instant;
@@ -93,6 +93,8 @@ mod a_track_played_through_an_instrument;
 mod counting_in_a_bar;
 #[cfg(test)]
 mod each_strip_pans;
+#[cfg(test)]
+mod every_chain_of_the_biggest_project_reaches_the_audio_thread;
 #[cfg(test)]
 mod each_track_on_its_own_strip;
 #[cfg(test)]
@@ -792,8 +794,28 @@ pub enum Sent {
     Stalled,
 }
 
-fn sent_when(queued: bool, stalled: bool) -> Sent {
-    if queued && !stalled { Sent::Queued } else { Sent::Stalled }
+fn sent_when(stalled: bool) -> Sent {
+    if stalled { Sent::Stalled } else { Sent::Queued }
+}
+
+enum Waiting {
+    Command(Command),
+    RoomToLineUp(u32),
+    RoomToLineUpTheBuses,
+}
+
+impl Waiting {
+    fn is_a_room(&self) -> bool {
+        matches!(self, Waiting::RoomToLineUp(_) | Waiting::RoomToLineUpTheBuses)
+    }
+
+    fn made_with_room(self, frames: usize) -> Command {
+        match self {
+            Waiting::Command(command) => command,
+            Waiting::RoomToLineUp(track) => Command::RoomToLineUp(track, KeptRuns::with_room(frames)),
+            Waiting::RoomToLineUpTheBuses => Command::RoomToLineUpTheBuses(room_for_each_bus(frames)),
+        }
+    }
 }
 
 fn still_plays_as_asked(asked_to_play: bool, last_play_sent: PlayNumber, ran_to_the_end: PlayNumber) -> bool {
@@ -832,6 +854,7 @@ struct Published {
 pub struct EngineHandle {
     sample_rate: u32,
     commands: Producer<Command>,
+    waiting: VecDeque<Waiting>,
     handed_back: HandedBack,
     published: Arc<Published>,
     asked_to_play: bool,
@@ -930,6 +953,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
         EngineHandle {
             sample_rate,
             commands: command_tx,
+            waiting: VecDeque::new(),
             handed_back: HandedBack {
                 sequences: handed_back_rx,
                 instruments: instruments_handed_back_rx,
@@ -1094,11 +1118,11 @@ impl EngineHandle {
             return;
         }
         self.room_to_line_up = frames;
+        self.waiting.retain(|waiting| !waiting.is_a_room());
         let chained: Vec<u32> = self.tracks_with_effects.union(&self.stand_in_chains).copied().collect();
-        for track in chained {
-            self.send(Command::RoomToLineUp(track, KeptRuns::with_room(frames)));
-        }
-        self.send(Command::RoomToLineUpTheBuses(room_for_each_bus(frames)));
+        self.waiting.extend(chained.into_iter().map(Waiting::RoomToLineUp));
+        self.waiting.push_back(Waiting::RoomToLineUpTheBuses);
+        self.hand_over_what_waits();
     }
 
     fn keep_the_buffers_of(&mut self, sequence: &Sequence) {
@@ -1121,9 +1145,8 @@ impl EngineHandle {
 
     fn make_room_for_what_the_instruments_owe(&mut self) {
         let Some(runs) = more_room_owed_for(self.tracks_played_through.len(), self.instrument_runs_owed_room) else { return };
-        if self.queued(Command::RoomForTheOwed(room_owed_for(runs))) {
-            self.instrument_runs_owed_room = runs;
-        }
+        self.send(Command::RoomForTheOwed(room_owed_for(runs)));
+        self.instrument_runs_owed_room = runs;
     }
 
     pub fn put_effects_on(&mut self, track: TrackId, effects: Vec<Box<dyn Effect>>) {
@@ -1253,16 +1276,12 @@ impl EngineHandle {
         self.published.master_meter.take()
     }
 
-    fn queued(&mut self, command: Command) -> bool {
-        self.free_what_the_audio_thread_handed_back();
-        self.commands.push(command).is_ok()
-    }
-
     fn send(&mut self, command: Command) -> Sent {
-        let queued = self.queued(command);
+        self.waiting.push_back(Waiting::Command(command));
+        self.hand_over_what_waits();
         let now = Instant::now();
         let heartbeat = self.heartbeat_felt_at(now);
-        sent_when(queued, heartbeat.has_stalled(now))
+        sent_when(heartbeat.has_stalled(now))
     }
 
     pub fn sound_stopped_at(&mut self, now: Instant) -> bool {
@@ -1276,6 +1295,26 @@ impl EngineHandle {
 
     pub fn free_what_the_audio_thread_handed_back(&mut self) {
         self.handed_back.free_all();
+    }
+
+    pub fn hand_over_what_waits(&mut self) {
+        self.free_what_the_audio_thread_handed_back();
+        while !self.commands.is_full() {
+            let Some(waiting) = self.waiting.pop_front() else { return };
+            if let Err(rtrb::PushError::Full(command)) = self.commands.push(waiting.made_with_room(self.room_to_line_up)) {
+                self.waiting.push_front(Waiting::Command(command));
+                return;
+            }
+        }
+    }
+
+    pub fn has_handed_everything_over(&self) -> bool {
+        self.waiting.is_empty()
+    }
+
+    #[cfg(test)]
+    fn waiting(&self) -> usize {
+        self.waiting.len()
     }
 }
 
@@ -2689,10 +2728,9 @@ mod tests {
     const BASS: SoundSettings = Sound::Bass.default_settings().unwrap();
 
     #[test]
-    fn a_command_counts_as_queued_only_when_the_queue_took_it_and_the_audio_thread_has_not_stalled() {
-        assert_eq!(sent_when(true, false), Sent::Queued);
-        assert_eq!(sent_when(false, false), Sent::Stalled);
-        assert_eq!(sent_when(true, true), Sent::Stalled);
+    fn a_command_always_counts_as_queued_unless_the_audio_thread_has_stalled() {
+        assert_eq!(sent_when(false), Sent::Queued);
+        assert_eq!(sent_when(true), Sent::Stalled);
     }
 
     #[test]

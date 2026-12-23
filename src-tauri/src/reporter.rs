@@ -21,7 +21,7 @@ struct Report {
 
 fn report_once(engine: &Mutex<EngineHandle>) -> Option<Report> {
     let mut engine = engine.lock().ok()?;
-    engine.free_what_the_audio_thread_handed_back();
+    engine.hand_over_what_waits();
     Some(Report {
         tick: engine.playhead_tick(),
         transport: TransportView::of(&engine),

@@ -33,6 +33,9 @@ const RINGS_ON_FOR: usize = 6_000;
 const MORE_TRACKS_THAN_STRIPS_ONCE_HAD: usize = 65;
 const MOST_TRACKS_TRIED: usize = 200;
 const ROUTINGS_OF_MANY_TRACKS: usize = 24;
+const MORE_TRACKS_THAN_THE_QUEUE_HOLDS: usize = 257;
+const MOST_TRACKS_PAST_THE_QUEUE: usize = 450;
+const ROUTINGS_PAST_THE_QUEUE: usize = 4;
 
 struct Random(u64);
 
@@ -131,14 +134,14 @@ fn generated_with(random: &mut Random, count: usize, chained: bool) -> Routing {
     Routing { tracks: generated_tracks(random, count, |random| 1 + random.index_below(TRACKS_PLAYING_TOGETHER)), buses }
 }
 
-fn generated_with_many_tracks(random: &mut Random) -> Routing {
+fn generated_with_many_tracks(random: &mut Random, fewest: usize, most: usize) -> Routing {
     let count = 1 + random.index_below(8);
     let chained = random.one_in(3);
     let mut buses = generated_buses(random, count, chained);
     if buses.iter().all(|bus| bus.latency == 0) {
         buses[random.index_below(count)].latency = random.latency(MOST_BUS_LATENCY, 4);
     }
-    let how_many = |random: &mut Random| MORE_TRACKS_THAN_STRIPS_ONCE_HAD + random.index_below(MOST_TRACKS_TRIED - MORE_TRACKS_THAN_STRIPS_ONCE_HAD + 1);
+    let how_many = |random: &mut Random| fewest + random.index_below(most - fewest + 1);
     Routing { tracks: generated_tracks(random, count, how_many), buses }
 }
 
@@ -260,34 +263,48 @@ fn through(routing: &Routing, made: &Made, latency: Latency) -> PlayingThrough {
 
 fn engine_playing(project: &Project, through: PlayingThrough) -> (EngineHandle, AudioProcessor) {
     let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    opened(&mut handle, project, through);
+    all_taken_in(&mut handle, &mut processor);
+    handle.play();
+    (handle, processor)
+}
+
+fn opened(handle: &mut EngineHandle, project: &Project, through: PlayingThrough) {
     for (track, effects) in through.effects {
         handle.put_effects_on(track, effects);
-        taken_in(&mut processor);
     }
     for (bus, effects) in through.bus_effects {
         handle.put_switched_effects_on_bus(bus, effects, &[]);
-        taken_in(&mut processor);
     }
     handle.load(Sequence::from_project(project, SAMPLE_RATE));
-    taken_in(&mut processor);
-    handle.play();
-    (handle, processor)
+}
+
+fn all_taken_in(handle: &mut EngineHandle, processor: &mut AudioProcessor) {
+    loop {
+        handle.hand_over_what_waits();
+        taken_in(processor);
+        if handle.has_handed_everything_over() {
+            return;
+        }
+    }
 }
 
 fn taken_in(processor: &mut AudioProcessor) {
     processor.process(&mut [0.0; CHANNELS], CHANNELS);
 }
 
-fn next(processor: &mut AudioProcessor, calls: usize) -> Vec<f32> {
+fn next(handle: &mut EngineHandle, processor: &mut AudioProcessor, calls: usize) -> Vec<f32> {
     let mut heard = vec![f32::NAN; calls * A_CALL * CHANNELS];
     for call in heard.chunks_mut(A_CALL * CHANNELS) {
+        handle.hand_over_what_waits();
         processor.process(call, CHANNELS);
     }
     heard
 }
 
 fn played(project: &Project, through: PlayingThrough, calls: usize) -> Vec<f32> {
-    next(&mut engine_playing(project, through).1, calls)
+    let (mut handle, mut processor) = engine_playing(project, through);
+    next(&mut handle, &mut processor, calls)
 }
 
 fn sides(frames: &[Stereo]) -> Vec<f32> {
@@ -354,9 +371,13 @@ fn the_routings() -> impl Iterator<Item = (u64, Routing)> {
     });
     let many_tracks = (0..ROUTINGS_OF_MANY_TRACKS).map(|routed| {
         let seed = SEED.rotate_left(17) ^ routed as u64;
-        (seed, generated_with_many_tracks(&mut Random(seed)))
+        (seed, generated_with_many_tracks(&mut Random(seed), MORE_TRACKS_THAN_STRIPS_ONCE_HAD, MOST_TRACKS_TRIED))
     });
-    generated.chain(a_chain_of_every_depth).chain(many_tracks)
+    let past_the_queue = (0..ROUTINGS_PAST_THE_QUEUE).map(|routed| {
+        let seed = SEED.rotate_left(29) ^ routed as u64;
+        (seed, generated_with_many_tracks(&mut Random(seed), MORE_THAN_THE_QUEUE_HOLDS, MOST_TRACKS_PAST_THE_QUEUE))
+    });
+    generated.chain(a_chain_of_every_depth).chain(many_tracks).chain(past_the_queue)
 }
 
 fn reaches_a_latent_bus(routing: &Routing, track: &TrackRouting) -> bool {
@@ -415,10 +436,11 @@ fn the_routings_tried_reach_every_depth_up_to_the_bus_limit_and_every_share_of_l
     let routes_meeting = routings.iter().filter(|routing| meeting_somewhere(routing)).count();
     let most_needing_a_chain = routings.iter().map(tracks_needing_a_chain).max().unwrap();
     let past_the_old_strips = routings.iter().filter(|routing| tracks_needing_a_chain(routing) >= MORE_TRACKS_THAN_STRIPS_ONCE_HAD).count();
-    let found = [routings.len() >= ROUTINGS, every_depth, deepest == BUS_LIMIT, at_the_limit > 0, every_bus_latent > 0, every_bus_latent_at_the_limit > 0, none_latent > 0, routes_meeting > 0, past_the_old_strips >= ROUTINGS_OF_MANY_TRACKS / 2, most_needing_a_chain >= 2 * MORE_TRACKS_THAN_STRIPS_ONCE_HAD];
+    let past_the_queue = routings.iter().filter(|routing| tracks_needing_a_chain(routing) >= MORE_TRACKS_THAN_THE_QUEUE_HOLDS).count();
+    let found = [routings.len() >= ROUTINGS, every_depth, deepest == BUS_LIMIT, at_the_limit > 0, every_bus_latent > 0, every_bus_latent_at_the_limit > 0, none_latent > 0, routes_meeting > 0, past_the_old_strips >= ROUTINGS_OF_MANY_TRACKS / 2, most_needing_a_chain >= 2 * MORE_TRACKS_THAN_STRIPS_ONCE_HAD, past_the_queue >= ROUTINGS_PAST_THE_QUEUE / 2];
     assert!(
         found.iter().all(|found| *found),
-        "deepest {deepest}, at the limit {at_the_limit}, every bus latent {every_bus_latent} ({every_bus_latent_at_the_limit} at the limit), none latent {none_latent}, routes meeting {routes_meeting}, {past_the_old_strips} with 65 or more tracks needing a chain (at most {most_needing_a_chain})"
+        "deepest {deepest}, at the limit {at_the_limit}, every bus latent {every_bus_latent} ({every_bus_latent_at_the_limit} at the limit), none latent {none_latent}, routes meeting {routes_meeting}, {past_the_old_strips} with 65 or more tracks needing a chain (at most {most_needing_a_chain}), {past_the_queue} with 257 or more"
     );
 }
 
@@ -550,8 +572,8 @@ fn its_own_plugins(last: &LastTrack) -> PlayingThrough {
 }
 
 fn heard_and_metered(last: &LastTrack) -> (Vec<f32>, Option<f32>) {
-    let (handle, mut processor) = engine_playing(&last.project, its_own_plugins(last));
-    let heard = next(&mut processor, CALLS);
+    let (mut handle, mut processor) = engine_playing(&last.project, its_own_plugins(last));
+    let heard = next(&mut handle, &mut processor, CALLS);
     let metered = handle.take_levels().into_iter().find(|level| level.track == last.track).map(|level| level.peak);
     (heard, metered)
 }
@@ -607,11 +629,11 @@ impl Edit {
     }
 }
 
-fn played_with_an_edit(routing: &Routing, made: &Made, latency: Latency, edit: &Edit, at_call: usize) -> Vec<f32> {
+fn played_with_an_edit(routing: &Routing, made: &Made, latency: Latency, edit: &Edit, at_call: usize, calls: usize) -> Vec<f32> {
     let (mut handle, mut processor) = engine_playing(&made.project, through(routing, made, latency));
-    let mut heard = next(&mut processor, at_call);
+    let mut heard = next(&mut handle, &mut processor, at_call);
     edit.made_to(&mut handle, made, latency);
-    heard.extend(next(&mut processor, CALLS_WITH_AN_EDIT - at_call));
+    heard.extend(next(&mut handle, &mut processor, calls - at_call));
     heard
 }
 
@@ -622,8 +644,8 @@ struct AfterAnEdit {
 
 fn after_an_edit(routing: &Routing, edit: &Edit, at_call: usize) -> AfterAnEdit {
     let made = made(routing);
-    let latent = played_with_an_edit(routing, &made, Latency::AsGenerated, edit, at_call);
-    let in_line = played_with_an_edit(routing, &made, Latency::None, edit, at_call);
+    let latent = played_with_an_edit(routing, &made, Latency::AsGenerated, edit, at_call, CALLS_WITH_AN_EDIT);
+    let in_line = played_with_an_edit(routing, &made, Latency::None, edit, at_call, CALLS_WITH_AN_EDIT);
     let allowed = ROUNDED_ON_ANOTHER_PATH * loudest(&in_line);
     let frames_out_of_line: Vec<usize> = (0..latent.len()).filter(|at| (latent[*at] - in_line[*at]).abs() > allowed).map(|at| at / CHANNELS).collect();
     let second_note = usize::try_from(SECOND_NOTE_STARTS).unwrap() * FRAMES_A_TICK;
@@ -753,14 +775,14 @@ fn known_bug_400_a_bus_put_in_place_of_another_in_one_edit_at_the_bus_limit_is_p
 
     let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
     handle.load(Sequence::from_project(&made.project, SAMPLE_RATE));
-    next(&mut processor, 1);
+    next(&mut handle, &mut processor, 1);
     for (bus, effects) in halving(new) {
         handle.put_switched_effects_on_bus(bus, effects, &[]);
     }
     handle.load(Sequence::from_project(&replaced, SAMPLE_RATE));
-    next(&mut processor, 1);
+    next(&mut handle, &mut processor, 1);
     handle.play();
-    let after_the_edit = next(&mut processor, CALLS);
+    let after_the_edit = next(&mut handle, &mut processor, CALLS);
 
     assert!(sounds(&through_it));
     assert_eq!(loudest(&after_the_edit), 2.0 * loudest(&through_it), "the track is heard past the new bus and its halving plugin");
@@ -768,3 +790,72 @@ fn known_bug_400_a_bus_put_in_place_of_another_in_one_edit_at_the_bus_limit_is_p
 
 
 
+
+fn the_longest_chain_with_two_tracks_on_its_first_bus() -> Routing {
+    Routing { tracks: vec![a_track(Some(0)), a_track(Some(0))], ..the_longest_chain() }
+}
+
+fn every_bus_given_its_plugin_after_the_load(routing: &Routing, made: &Made, latency: Latency) -> Vec<f32> {
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    handle.load(Sequence::from_project(&made.project, SAMPLE_RATE));
+    for (bus, effects) in through(routing, made, latency).bus_effects {
+        handle.put_switched_effects_on_bus(bus, effects, &[]);
+    }
+    all_taken_in(&mut handle, &mut processor);
+    handle.play();
+    next(&mut handle, &mut processor, CALLS)
+}
+
+#[test]
+fn two_tracks_on_the_first_bus_of_the_longest_chain_are_in_line_once_every_bus_is_given_a_latent_plugin_after_the_load_with_no_audio_call_between() {
+    let routing = the_longest_chain_with_two_tracks_on_its_first_bus();
+    let made = made(&routing);
+
+    let latent = every_bus_given_its_plugin_after_the_load(&routing, &made, Latency::AsGenerated);
+    let in_line = every_bus_given_its_plugin_after_the_load(&routing, &made, Latency::None);
+
+    assert_eq!(out_of_line("playback", &latent, &in_line), None);
+}
+
+const MORE_THAN_THE_QUEUE_HOLDS: usize = 300;
+
+fn tracks_each_playing_into_a_latent_bus(count: usize) -> Routing {
+    let buses = vec![Strip { latency: MOST_BUS_LATENCY as usize, sends: Vec::new() }, Strip { latency: SECOND_BUS_LATENCY, sends: vec![(0, 50)] }];
+    let tracks = (0..count)
+        .map(|place| TrackRouting {
+            strip: Strip { latency: if place % OWN_LATENCY_EVERY == 4 { 1 + place } else { 0 }, sends: vec![(0, 40)] },
+            on: (place % ON_THE_SECOND_BUS_EVERY == 0).then_some(1),
+        })
+        .collect();
+    Routing { tracks, buses }
+}
+
+#[test]
+fn a_project_of_300_tracks_each_playing_into_a_latent_bus_opened_as_the_app_opens_one_is_in_line_in_playback_the_mixdown_and_a_stem() {
+    let routing = tracks_each_playing_into_a_latent_bus(MORE_THAN_THE_QUEUE_HOLDS);
+    let made = made(&routing);
+    assert_eq!(tracks_needing_a_chain(&routing), MORE_THAN_THE_QUEUE_HOLDS);
+
+    assert_eq!(out_of_line_in_playback(&routing, &made), None);
+    assert_eq!(out_of_line_in_the_files(&routing, &made, made.tracks[MORE_THAN_THE_QUEUE_HOLDS - 1]), None);
+}
+
+fn tracks_each_sending_into_one_bus(count: usize, latency: usize) -> Routing {
+    let tracks = (0..count).map(|_| TrackRouting { strip: Strip { latency: 0, sends: vec![(0, 40)] }, on: None }).collect();
+    Routing { tracks, buses: vec![Strip { latency, sends: Vec::new() }] }
+}
+
+#[test]
+fn a_latent_plugin_put_while_playing_on_a_bus_that_300_tracks_reach_keeps_every_one_in_line_live_and_in_the_mixdown() {
+    let routing = tracks_each_sending_into_one_bus(MORE_THAN_THE_QUEUE_HOLDS, 0);
+    let made = made(&routing);
+    let edit = Edit::BusEffects(0, Strip { latency: MOST_BUS_LATENCY as usize, sends: Vec::new() });
+    let calls = calls_for(MORE_THAN_THE_QUEUE_HOLDS);
+
+    let latent = played_with_an_edit(&routing, &made, Latency::AsGenerated, &edit, 1, calls);
+    let in_line = played_with_an_edit(&routing, &made, Latency::None, &edit, 1, calls);
+
+    assert_eq!(out_of_line("playback", &latent, &in_line), None);
+    let latent_bus = tracks_each_sending_into_one_bus(MORE_THAN_THE_QUEUE_HOLDS, MOST_BUS_LATENCY as usize);
+    assert_eq!(out_of_line("mixdown", &mixed_down(&made, through(&latent_bus, &made, Latency::AsGenerated)), &mixed_down(&made, through(&latent_bus, &made, Latency::None))), None);
+}

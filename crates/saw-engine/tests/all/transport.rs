@@ -1427,13 +1427,19 @@ fn a_press_of_play_or_stop_while_the_audio_thread_runs_says_it_was_queued() {
 }
 
 #[test]
-fn a_press_of_play_says_the_audio_thread_stalled_once_its_queue_is_full() {
-    let (mut handle, _never_runs) = engine_with(&sustained_a4());
+fn a_press_of_play_behind_a_full_queue_waits_its_turn_and_plays_once_the_audio_thread_has_taken_in_what_came_before() {
+    let (mut handle, mut processor) = engine_with(&sustained_a4());
     for _ in 0..COMMAND_QUEUE_CAPACITY {
         handle.seek(0);
     }
 
-    assert_eq!(handle.toggle(), Sent::Stalled);
+    assert_eq!(handle.toggle(), Sent::Queued);
+    render_interleaved(&mut processor, ONE_MS);
+    assert!(!handle.is_playing());
+
+    handle.hand_over_what_waits();
+    render_interleaved(&mut processor, ONE_MS);
+    assert!(handle.is_playing());
 }
 
 #[test]

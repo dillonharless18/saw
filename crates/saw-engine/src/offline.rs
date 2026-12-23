@@ -32,17 +32,25 @@ impl PlayingThrough {
     fn handed_to(self, handle: &mut EngineHandle, processor: &mut AudioProcessor) {
         for (track, instrument) in self.instruments {
             handle.play_through(track, instrument);
-            processor.apply_pending_commands();
+            taken_in_full(handle, processor);
         }
         for (track, effects) in self.effects {
             handle.put_effects_on(track, effects);
-            processor.apply_pending_commands();
+            taken_in_full(handle, processor);
         }
         for (bus, effects) in self.bus_effects {
             handle.put_switched_effects_on_bus(bus, effects, &[]);
-            processor.apply_pending_commands();
+            taken_in_full(handle, processor);
         }
         handle.put_switched_effects_on_master(self.master_effects, &[]);
+        taken_in_full(handle, processor);
+    }
+}
+
+fn taken_in_full(handle: &mut EngineHandle, processor: &mut AudioProcessor) {
+    processor.apply_pending_commands();
+    while !handle.has_handed_everything_over() {
+        handle.hand_over_what_waits();
         processor.apply_pending_commands();
     }
 }

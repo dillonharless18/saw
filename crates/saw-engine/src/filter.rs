@@ -1,9 +1,12 @@
 use std::f32::consts::{PI, SQRT_2, TAU};
 
+use saw_core::KnobScale;
+
 use crate::dial::Dial;
 use crate::effect::Effect;
 use crate::gains::{flushed, glided, level_glide};
 use crate::hundredths::{hundredths_at, in_hundredths};
+use crate::knobs::Knobs;
 use crate::stereo::Stereo;
 use crate::transport::Transport;
 
@@ -21,6 +24,12 @@ const WOBBLE_DEPTH_AT: usize = 7;
 const WOBBLE_SHAPE_AT: usize = 8;
 const STATE_BYTES: usize = 9;
 const DEEPEST_WOBBLE_OCTAVES: f32 = 8.0;
+const CUTOFF_KNOB: KnobScale = KnobScale::logarithmic(LEAST_CUTOFF_HZ, MOST_CUTOFF_HZ);
+const FRACTION_KNOB: KnobScale = KnobScale::linear(0.0, 1.0);
+
+fn chosen_at<T: Copy, const N: usize>(all: [T; N], position: f32) -> T {
+    all[KnobScale::in_steps(0.0, (N - 1) as f32).units_at(position) as usize]
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FilterMode {
@@ -226,6 +235,19 @@ impl FilterSetting {
         [self.mode.index() as u8, in_hundredths(self.resonance), a, b, c, d, wobble.rate.index() as u8, in_hundredths(wobble.depth), wobble.shape.index() as u8]
     }
 
+    pub fn with_knob_at(self, (control, position): (u32, f32)) -> FilterSetting {
+        let wobble = self.wobble;
+        match control {
+            Filter::MODE => self.switched_to(chosen_at(FilterMode::ALL, position)),
+            Filter::CUTOFF => FilterSetting { cutoff_hz: CUTOFF_KNOB.units_at(position), ..self },
+            Filter::RESONANCE => FilterSetting { resonance: FRACTION_KNOB.units_at(position), ..self },
+            Filter::WOBBLE_RATE => FilterSetting { wobble: Wobble { rate: chosen_at(WobbleRate::ALL, position), ..wobble }, ..self },
+            Filter::WOBBLE_DEPTH => FilterSetting { wobble: Wobble { depth: FRACTION_KNOB.units_at(position), ..wobble }, ..self },
+            Filter::WOBBLE_SHAPE => FilterSetting { wobble: Wobble { shape: chosen_at(WobbleShape::ALL, position), ..wobble }, ..self },
+            _ => self,
+        }
+    }
+
     pub fn switched_to(self, mode: FilterMode) -> FilterSetting {
         let cutoff_hz = if self.cutoff_hz == self.mode.fully_open_hz() { mode.fully_open_hz() } else { self.cutoff_hz };
         FilterSetting { mode, cutoff_hz, ..self }
@@ -362,6 +384,7 @@ pub struct Filter {
     frames_a_second: u32,
     sample_rate: f32,
     glide: f32,
+    started: bool,
 }
 
 impl Filter {
@@ -388,6 +411,7 @@ impl Filter {
             frames_a_second: sample_rate,
             sample_rate: sample_rate as f32,
             glide: level_glide(sample_rate),
+            started: false,
         }
     }
 
@@ -401,6 +425,18 @@ impl Filter {
             self.now = next;
             self.at = Coefficients::of(next, self.sample_rate);
         }
+    }
+
+    fn starts_at(&mut self, aim: Shape) {
+        if !self.started {
+            self.now = aim;
+            self.at = Coefficients::of(aim, self.sample_rate);
+        }
+    }
+
+    fn aim_at(&self, setting: FilterSetting, at: usize) -> Shape {
+        let into_the_bar = self.told.moved_by(at as i64).quarter_notes_into_the_bar(self.frames_a_second);
+        setting.shape().dipped_by(setting.wobble.octaves_down(into_the_bar))
     }
 
     fn next(&mut self, frame: Stereo, aim: Shape) -> Stereo {
@@ -424,6 +460,20 @@ impl Effect for Filter {
             let into_the_bar = self.told.moved_by(at as i64).quarter_notes_into_the_bar(self.frames_a_second);
             *frame = self.next(*frame, still.dipped_by(setting.wobble.octaves_down(into_the_bar)));
         }
+        self.started = true;
+    }
+
+    fn process_following(&mut self, audio: &mut [Stereo], knobs: Knobs<'_>) {
+        if knobs.is_empty() {
+            return self.process(audio);
+        }
+        let saved = self.aim.setting();
+        for (at, frame) in audio.iter_mut().enumerate() {
+            let aim = self.aim_at(knobs.each_at(at).fold(saved, FilterSetting::with_knob_at), at);
+            self.starts_at(aim);
+            self.started = true;
+            *frame = self.next(*frame, aim);
+        }
     }
 
     fn reset(&mut self) {
@@ -431,6 +481,7 @@ impl Effect for Filter {
         self.right = Integrators::default();
         self.now = self.aim.setting().shape();
         self.at = Coefficients::of(self.now, self.sample_rate);
+        self.started = false;
     }
 
     fn latency_frames(&self) -> u32 {
@@ -582,6 +633,81 @@ mod tests {
         let low = FilterSetting { cutoff_hz: 40.0, ..FilterSetting::AS_ADDED }.shape();
         assert_eq!(low.dipped_by(8.0).octaves, LEAST_CUTOFF_HZ.log2());
         assert_eq!(low.dipped_by(0.0), low);
+    }
+
+    fn near(one: f32, other: f32) -> bool {
+        (one - other).abs() <= other.abs() * 1e-4
+    }
+
+    #[test]
+    fn a_curved_cutoff_moves_evenly_through_the_octaves_and_resonance_and_depth_follow_their_position() {
+        let turned = FilterSetting { cutoff_hz: 900.0, resonance: 0.3, wobble: wobbling(WobbleRate::Eighth, 0.5, WobbleShape::Sine), ..FilterSetting::AS_ADDED };
+        assert!(near(turned.with_knob_at((Filter::CUTOFF, 0.0)).cutoff_hz, 20.0));
+        assert!(near(turned.with_knob_at((Filter::CUTOFF, 0.5)).cutoff_hz, (20.0f32 * 20_000.0).sqrt()));
+        assert!(near(turned.with_knob_at((Filter::CUTOFF, 1.0)).cutoff_hz, 20_000.0));
+        assert_eq!(turned.with_knob_at((Filter::RESONANCE, 0.75)), FilterSetting { resonance: 0.75, ..turned });
+        assert_eq!(turned.with_knob_at((Filter::WOBBLE_DEPTH, 0.2)).wobble, wobbling(WobbleRate::Eighth, 0.2, WobbleShape::Sine));
+    }
+
+    #[test]
+    fn a_curved_stepped_knob_takes_the_nearest_step_and_the_mode_switches_as_a_hand_would() {
+        let open = FilterSetting::AS_ADDED;
+        assert_eq!(open.with_knob_at((Filter::WOBBLE_RATE, 4.0 / 9.0 + 0.04)).wobble.rate, WobbleRate::Eighth);
+        assert_eq!(open.with_knob_at((Filter::WOBBLE_RATE, 1.0)).wobble.rate, WobbleRate::DottedEighth);
+        assert_eq!(open.with_knob_at((Filter::WOBBLE_SHAPE, 0.4)).wobble.shape, WobbleShape::Triangle);
+        assert_eq!(open.with_knob_at((Filter::MODE, 0.8)), open.switched_to(FilterMode::HighPass));
+        assert_eq!(open.with_knob_at((Filter::MODE, 0.5)).mode, FilterMode::BandPass);
+        assert_eq!(open.with_knob_at((Filter::WOBBLE_SHAPE + 1, 0.5)), open, "a knob the filter has not");
+    }
+
+    fn ramp(control: u32, from: (u64, f32), to: (u64, f32)) -> crate::knobs::KnobFrameCurve {
+        use saw_core::{Automated, AutomationPoint, Curve, TrackId};
+        let points = vec![AutomationPoint::straight(from.0, from.1), AutomationPoint::straight(to.0, to.1)];
+        crate::knobs::KnobFrameCurve { control, curve: crate::frame_curve::FrameCurve::of(&Curve::checked(points, Automated::Volume(TrackId(1))).unwrap(), |tick| tick) }
+    }
+
+    #[test]
+    fn with_no_curves_following_is_processing_bit_for_bit() {
+        let setting = FilterSetting { cutoff_hz: 700.0, resonance: 0.8, wobble: wobbling(WobbleRate::Sixteenth, 0.6, WobbleShape::Triangle), ..FilterSetting::AS_ADDED };
+        let heard = |follow: bool| {
+            let mut filter = Filter::at(RATE, setting);
+            let mut audio: Vec<Stereo> = (0..2_048).map(|at| Stereo::centred(((at * 37) % 101) as f32 / 101.0 - 0.5)).collect();
+            for (run, frames) in audio.chunks_mut(512).enumerate() {
+                filter.told(playing_at(30_000 + 512 * run as u64));
+                if follow { filter.process_following(frames, Knobs::NONE) } else { filter.process(frames) }
+            }
+            crate::stereo::bits_of(&audio)
+        };
+        assert_eq!(heard(true), heard(false));
+    }
+
+    #[test]
+    fn a_curve_on_the_cutoff_moves_the_point_the_wobble_dips_from() {
+        let wobble = wobbling(WobbleRate::Quarter, 0.5, WobbleShape::Square);
+        let curves = [ramp(Filter::CUTOFF, (0, 0.6), (0, 0.6))];
+        let mut filter = Filter::at(RATE, FilterSetting { cutoff_hz: 20_000.0, wobble, ..FilterSetting::AS_ADDED });
+        let half_a_beat_on = playing_at(18_000);
+        filter.told(half_a_beat_on);
+        filter.process_following(&mut [Stereo::SILENCE; 4_096], Knobs::following(&curves, half_a_beat_on));
+        let curved = FilterSetting::AS_ADDED.with_knob_at((Filter::CUTOFF, 0.6)).cutoff_hz.log2();
+        assert!((filter.now.octaves - (curved - 4.0)).abs() < 0.05, "{} against {}", filter.now.octaves, curved - 4.0);
+    }
+
+    #[test]
+    fn a_filter_first_heard_on_a_curve_starts_at_the_curves_value_not_its_saved_cutoff() {
+        let curves = [ramp(Filter::CUTOFF, (0, 0.2), (0, 0.2))];
+        let mut filter = Filter::at(RATE, FilterSetting::AS_ADDED);
+        filter.process_following(&mut [Stereo::SILENCE; 1], Knobs::following(&curves, playing_at(0)));
+        assert_eq!(filter.now.octaves, FilterSetting::AS_ADDED.with_knob_at((Filter::CUTOFF, 0.2)).shape().octaves);
+    }
+
+    #[test]
+    fn a_curve_reached_after_the_filter_was_heard_glides_to_it() {
+        let curves = [ramp(Filter::CUTOFF, (0, 0.2), (0, 0.2))];
+        let mut filter = Filter::at(RATE, FilterSetting::AS_ADDED);
+        filter.process(&mut [Stereo::SILENCE; 1]);
+        filter.process_following(&mut [Stereo::SILENCE; 1], Knobs::following(&curves, playing_at(0)));
+        assert!(filter.now.octaves > FilterSetting::AS_ADDED.with_knob_at((Filter::CUTOFF, 0.2)).shape().octaves + 1.0);
     }
 
     fn playing_at(frame: u64) -> Transport {

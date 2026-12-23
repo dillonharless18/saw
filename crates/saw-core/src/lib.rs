@@ -1155,6 +1155,7 @@ mod audio_import;
 mod audio_on_its_bars;
 mod automation;
 mod bars_and_beats;
+mod knob_scale;
 mod base64;
 mod beatbox;
 mod beatboxed;
@@ -1229,6 +1230,7 @@ mod toolbar;
 mod transform;
 
 pub use audio_import::{AudioOnto, PickedAudio};
+pub use knob_scale::KnobScale;
 pub use automation::{Automated, AutomationPoint, ControlId, Curve, CurveEdit, CurveRefusal, KNOB_RANGE, KnobCurve, MAX_AUTOMATION_POINTS, MAX_AUTOMATION_TICK, TrackAutomation, Which, BEND_RANGE, STRAIGHT, is_straight, ramp_value};
 pub use bars_and_beats::{BarsAndBeats, BeatRefused};
 pub use beatbox::{

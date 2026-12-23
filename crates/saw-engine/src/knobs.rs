@@ -1,0 +1,231 @@
+use saw_core::{Project, StripKey};
+
+use crate::effect::Effect;
+use crate::effect_chain::Strip;
+use crate::frame_curve::FrameCurve;
+use crate::stereo::Stereo;
+use crate::transport::Transport;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EffectPlace {
+    pub place: usize,
+    pub plugin: String,
+}
+
+pub struct Placed {
+    at: EffectPlace,
+    effect: Box<dyn Effect>,
+}
+
+impl Placed {
+    pub fn boxed(place: usize, plugin: &str, effect: Box<dyn Effect>) -> Box<dyn Effect> {
+        Box::new(Placed { at: EffectPlace { place, plugin: plugin.to_string() }, effect })
+    }
+}
+
+impl Effect for Placed {
+    fn told(&mut self, now: Transport) {
+        self.effect.told(now);
+    }
+
+    fn will_process(&mut self, audio: &[Stereo]) {
+        self.effect.will_process(audio);
+    }
+
+    fn process(&mut self, audio: &mut [Stereo]) {
+        self.effect.process(audio);
+    }
+
+    fn process_following(&mut self, audio: &mut [Stereo], knobs: Knobs<'_>) {
+        self.effect.process_following(audio, knobs);
+    }
+
+    fn reset(&mut self) {
+        self.effect.reset();
+    }
+
+    fn latency_frames(&self) -> u32 {
+        self.effect.latency_frames()
+    }
+
+    fn placed(&self) -> Option<&EffectPlace> {
+        Some(&self.at)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct KnobFrameCurve {
+    pub control: u32,
+    pub curve: FrameCurve,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+struct EffectCurves {
+    strip: Strip,
+    at: EffectPlace,
+    knobs: Vec<KnobFrameCurve>,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct EffectsCurves(Vec<EffectCurves>);
+
+fn engine_strip(key: StripKey) -> Strip {
+    match key {
+        StripKey::Track(track) => Strip::Track(track.0),
+        StripKey::Bus(bus) => Strip::Bus(bus.0),
+        StripKey::Master => Strip::Master,
+    }
+}
+
+fn strip_keys(project: &Project) -> impl Iterator<Item = StripKey> + '_ {
+    let tracks = project.tracks().iter().map(|track| StripKey::Track(track.id));
+    let buses = project.buses().iter().map(|bus| StripKey::Bus(bus.id));
+    tracks.chain(buses).chain([StripKey::Master])
+}
+
+impl EffectsCurves {
+    pub const NONE: EffectsCurves = EffectsCurves(Vec::new());
+
+    pub fn of(project: &Project, frame_at: impl Fn(u64) -> u64 + Copy) -> EffectsCurves {
+        let mut curves = Vec::new();
+        for key in strip_keys(project) {
+            let Some(strip) = project.strip(key) else { continue };
+            for (place, (plugin, slot)) in strip.effects.iter().zip(&strip.effect_slots).enumerate().filter(|(_, (_, slot))| !slot.curves.is_empty()) {
+                let knobs = slot.curves.iter().map(|knob| KnobFrameCurve { control: knob.control.0, curve: FrameCurve::of(&knob.curve, frame_at) }).collect();
+                curves.push(EffectCurves { strip: engine_strip(key), at: EffectPlace { place, plugin: plugin.id.clone() }, knobs });
+            }
+        }
+        EffectsCurves(curves)
+    }
+
+    pub fn knobs_of(&self, strip: Strip, at: Option<&EffectPlace>) -> &[KnobFrameCurve] {
+        let Some(at) = at else { return &[] };
+        self.0.iter().find(|curves| curves.strip == strip && curves.at == *at).map_or(&[], |curves| curves.knobs.as_slice())
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Knobs<'a> {
+    curves: &'a [KnobFrameCurve],
+    now: Transport,
+}
+
+impl<'a> Knobs<'a> {
+    pub const NONE: Knobs<'static> = Knobs { curves: &[], now: Transport::STOPPED_AT_THE_START };
+
+    pub fn following(curves: &'a [KnobFrameCurve], now: Transport) -> Knobs<'a> {
+        Knobs { curves, now }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.curves.is_empty()
+    }
+
+    pub fn each_at(&self, at: usize) -> impl Iterator<Item = (u32, f32)> + 'a {
+        let frame = self.now.moved_by(i64::try_from(at).unwrap_or(i64::MAX)).frame;
+        self.curves.iter().filter_map(move |knob| knob.curve.value_at(frame).map(|position| (knob.control, position)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use saw_core::{Automated, AutomationPoint, Command, ControlId, Curve, CurveEdit, PluginRef, TimeSignature, TrackId};
+
+    use super::*;
+    use crate::effect::ScaledAndRaised;
+
+    const CUTOFF: u32 = 1;
+    const RESONANCE: u32 = 2;
+    const FILTER: &str = "saw:filter";
+
+    fn ramp(from: (u64, f32), to: (u64, f32)) -> FrameCurve {
+        let points = vec![AutomationPoint::straight(from.0, from.1), AutomationPoint::straight(to.0, to.1)];
+        FrameCurve::of(&Curve::checked(points, Automated::Volume(TrackId(1))).unwrap(), |tick| tick)
+    }
+
+    fn playing_at(frame: u64) -> Transport {
+        Transport { playing: true, frame, tempo_bpm: 120.0, meter: TimeSignature::new(4, 4), looped: None }
+    }
+
+    fn a_ramp_on_cutoff_and_resonance_held() -> Vec<KnobFrameCurve> {
+        vec![KnobFrameCurve { control: CUTOFF, curve: ramp((100, 0.0), (200, 1.0)) }, KnobFrameCurve { control: RESONANCE, curve: ramp((0, 0.5), (0, 0.5)) }]
+    }
+
+    #[test]
+    fn each_knob_with_a_curve_is_at_its_curves_value_at_each_frame_of_the_run_counted_from_the_frame_told() {
+        let curves = a_ramp_on_cutoff_and_resonance_held();
+        let knobs = Knobs::following(&curves, playing_at(140));
+        assert_eq!(knobs.each_at(0).collect::<Vec<_>>(), [(CUTOFF, 0.4), (RESONANCE, 0.5)]);
+        assert_eq!(knobs.each_at(10).collect::<Vec<_>>(), [(CUTOFF, 0.5), (RESONANCE, 0.5)]);
+        assert_eq!(knobs.each_at(500).collect::<Vec<_>>(), [(CUTOFF, 1.0), (RESONANCE, 0.5)]);
+    }
+
+    #[test]
+    fn stopped_every_frame_hears_the_curves_at_the_playhead() {
+        let curves = a_ramp_on_cutoff_and_resonance_held();
+        let knobs = Knobs::following(&curves, Transport { playing: false, ..playing_at(150) });
+        assert_eq!(knobs.each_at(0).collect::<Vec<_>>(), knobs.each_at(300).collect::<Vec<_>>());
+        assert_eq!(knobs.each_at(300).next(), Some((CUTOFF, 0.5)));
+    }
+
+    #[test]
+    fn a_looped_run_reads_the_curves_from_the_loops_start_past_its_end() {
+        let curves = a_ramp_on_cutoff_and_resonance_held();
+        let looped = Transport { looped: Some(crate::transport::Looped { start: 100, end: 200 }), ..playing_at(190) };
+        assert_eq!(Knobs::following(&curves, looped).each_at(20).next(), Some((CUTOFF, 0.1)));
+    }
+
+    #[test]
+    fn no_curves_give_no_knobs() {
+        assert!(Knobs::NONE.is_empty() && Knobs::NONE.each_at(0).next().is_none());
+    }
+
+    fn a_track_with_two_effects_the_second_curved() -> (Project, StripKey) {
+        let mut project = Project::empty_with_track_named("Bass", TimeSignature::new(4, 4));
+        let strip = StripKey::Track(project.tracks()[0].id);
+        for id in ["fake:quieter", FILTER] {
+            project.apply(Command::AddEffect { strip, effect: PluginRef { id: id.to_string(), state: Vec::new() } }).unwrap();
+        }
+        let slot = project.strip(strip).unwrap().effect_slots[1].id;
+        let of = Automated::Control { strip, effect: slot, control: ControlId(CUTOFF) };
+        for (tick, value) in [(0, 0.2), (10, 0.8)] {
+            project.apply(Command::EditCurve { of, edit: CurveEdit::Add { tick, value } }).unwrap();
+        }
+        (project, strip)
+    }
+
+    #[test]
+    fn the_songs_effect_curves_are_found_by_the_strip_the_effects_place_on_it_and_its_plugin() {
+        let (project, key) = a_track_with_two_effects_the_second_curved();
+        let curves = EffectsCurves::of(&project, |tick| tick * 100);
+        let strip = engine_strip(key);
+        let second = EffectPlace { place: 1, plugin: FILTER.to_string() };
+
+        let found = curves.knobs_of(strip, Some(&second));
+
+        assert_eq!(found.len(), 1);
+        assert_eq!((found[0].control, found[0].curve.value_at(500)), (CUTOFF, Some(0.5)), "in frames by the song's clock");
+        assert!(curves.knobs_of(strip, Some(&EffectPlace { place: 0, plugin: "fake:quieter".to_string() })).is_empty());
+        assert!(curves.knobs_of(strip, Some(&EffectPlace { place: 1, plugin: "fake:quieter".to_string() })).is_empty(), "another plugin still running in that place");
+        assert!(curves.knobs_of(Strip::Master, Some(&second)).is_empty());
+        assert!(curves.knobs_of(strip, None).is_empty(), "an effect not placed follows nothing");
+    }
+
+    #[test]
+    fn a_song_with_no_knob_curves_has_none_to_follow() {
+        let (mut project, _) = a_track_with_two_effects_the_second_curved();
+        assert_ne!(EffectsCurves::of(&project, |tick| tick), EffectsCurves::NONE);
+        project.apply(Command::RemoveEffect { strip: StripKey::Track(project.tracks()[0].id), place: 1 }).unwrap();
+        assert_eq!(EffectsCurves::of(&project, |tick| tick), EffectsCurves::NONE);
+    }
+
+    #[test]
+    fn a_placed_effect_says_where_it_is_and_works_as_the_effect_inside_it() {
+        let mut placed = Placed::boxed(2, FILTER, Box::new(ScaledAndRaised { scaled_by: 0.5, then_raised_by: 0.0 }));
+        let mut audio = [Stereo::centred(1.0)];
+        placed.process_following(&mut audio, Knobs::NONE);
+        assert_eq!(audio, [Stereo::centred(0.5)]);
+        assert_eq!(placed.placed(), Some(&EffectPlace { place: 2, plugin: FILTER.to_string() }));
+        assert_eq!(ScaledAndRaised { scaled_by: 1.0, then_raised_by: 0.0 }.placed(), None);
+    }
+}

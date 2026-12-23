@@ -1,4 +1,5 @@
-use saw_core::{Command, PPQ, PluginRef, Project, Session, StripKey, StripRunning, TrackChange};
+use saw_core::{Automated, Command, ControlId, CurveEdit, KnobScale, PPQ, PluginRef, Project, Session, StripKey, StripRunning, TrackChange, Which};
+use saw_engine::Filter;
 use saw_core::tool_input::PluginControlsAsked;
 
 use crate::built_in_effects::{SAWS_FILTER, as_added};
@@ -180,4 +181,55 @@ fn saws_filter_added_by_claude_starts_as_a_low_pass_fully_open() {
     let project = crate::session_taken_now(&playing.state.session).unwrap().project().clone();
     let keys = project.strip(StripKey::Track(project.tracks()[0].id)).expect("Keys");
     assert_eq!(keys.effects, vec![saws_filter_at(0, 0, 20_000.0)]);
+}
+
+const HELD_LOW: f32 = 0.3;
+
+fn held_low_hz() -> f32 {
+    KnobScale::logarithmic(20.0, 20_000.0).units_at(HELD_LOW)
+}
+
+fn cutoff_curve_of(project: &Project, strip: StripKey, place: usize) -> Automated {
+    Automated::Control { strip, effect: project.strip(strip).expect("the strip").effect_slots[place].id, control: ControlId(Filter::CUTOFF) }
+}
+
+fn with_its_cutoff_held_low(mut project: Project, strip: StripKey, place: usize) -> Project {
+    project.apply(Command::EditCurve { of: cutoff_curve_of(&project, strip, place), edit: CurveEdit::Add { tick: 0, value: HELD_LOW } }).expect("the point is drawn");
+    project
+}
+
+fn with_saved(mut project: Project, strip: StripKey, place: usize, effect: PluginRef) -> Project {
+    project.apply(Command::SetEffect { strip, place, effect }).expect("the filter is set");
+    project
+}
+
+#[test]
+fn a_curve_on_saws_filters_cutoff_on_a_track_a_bus_or_the_master_sounds_as_that_cutoff_saved_and_cleared_gives_the_saved_cutoff_back() {
+    let open = with_on_a_track_a_bus_and_the_master(&as_added(SAWS_FILTER.to_string()));
+    let heard_open = heard_with(open.clone());
+    for strip in the_strips(&open) {
+        let mut curved = with_its_cutoff_held_low(open.clone(), strip, 0);
+
+        let heard = heard_with(curved.clone());
+
+        assert_ne!(heard, heard_open, "{strip}: the curve is heard");
+        assert_eq!(heard, heard_with(with_saved(open.clone(), strip, 0, saws_filter_at(0, 0, held_low_hz()))), "{strip}: as if saved there");
+        curved.apply(Command::EditCurve { of: cutoff_curve_of(&curved, strip, 0), edit: CurveEdit::Delete { tick: 0, which: Which::First } }).expect("the curve is cleared");
+        assert_eq!(heard_with(curved), heard_open, "{strip}: cleared");
+    }
+}
+
+#[test]
+fn a_curve_on_the_second_of_two_saws_filters_moves_that_one_though_the_first_is_off() {
+    let mut project = KEYS_AND_KIT.project();
+    let keys = StripKey::Track(project.tracks()[0].id);
+    for _ in 0..2 {
+        project.apply(Command::AddEffect { strip: keys, effect: as_added(SAWS_FILTER.to_string()) }).expect("the filter goes on");
+    }
+    project.apply(Command::SwitchEffect { strip: keys, place: 0, on: false }).expect("the first goes off");
+
+    let heard = heard_with(with_its_cutoff_held_low(project.clone(), keys, 1));
+
+    assert_ne!(heard, heard_with(project.clone()));
+    assert_eq!(heard, heard_with(with_saved(project, keys, 1, saws_filter_at(0, 0, held_low_hz()))));
 }

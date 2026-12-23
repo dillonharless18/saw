@@ -3,6 +3,7 @@ use crate::effect::{Effect, HeardLater};
 use crate::heading::Destination;
 use crate::instrument::MOST_FRAMES_A_BLOCK;
 use crate::kept_runs::KeptRuns;
+use crate::knobs::{EffectsCurves, Knobs};
 use crate::sources::Sources;
 use crate::stereo::Stereo;
 use crate::strips::StripLevels;
@@ -33,12 +34,13 @@ struct Switched {
     as_late: HeardLater,
     on: bool,
     through_it: f32,
+    told: Transport,
 }
 
 impl Switched {
     fn new(effect: Box<dyn Effect>, on: bool) -> Switched {
         let as_late = HeardLater::by(effect.latency_frames() as usize);
-        Switched { effect, as_late, on, through_it: if on { ON } else { OFF } }
+        Switched { effect, as_late, on, through_it: if on { ON } else { OFF }, told: Transport::STOPPED_AT_THE_START }
     }
 
     fn processes(&self) -> bool {
@@ -47,21 +49,23 @@ impl Switched {
 
     fn will_work(&mut self, run: &[Stereo], now: Transport) {
         if self.processes() {
+            self.told = now;
             self.effect.told(now);
             self.effect.will_process(run);
         }
     }
 
-    fn work(&mut self, run: &mut [Stereo], dry: &mut [Stereo], fade_step: f32) {
+    fn work(&mut self, run: &mut [Stereo], dry: &mut [Stereo], fade_step: f32, curves: &EffectsCurves, strip: Strip) {
         dry.copy_from_slice(run);
         self.as_late.process(dry);
         let target = if self.on { ON } else { OFF };
         let settled = self.through_it == target;
+        let knobs = Knobs::following(curves.knobs_of(strip, self.effect.placed()), self.told);
         match (settled, self.on) {
-            (true, true) => self.effect.process(run),
+            (true, true) => self.effect.process_following(run, knobs),
             (true, false) => run.copy_from_slice(dry),
             (false, _) => {
-                self.effect.process(run);
+                self.effect.process_following(run, knobs);
                 for (worked, dry) in run.iter_mut().zip(dry.iter()) {
                     self.through_it = faded_towards(self.through_it, target, fade_step);
                     *worked = *worked * self.through_it + *dry * (ON - self.through_it);
@@ -272,9 +276,9 @@ impl EffectChain {
         self.run[at] = self.run[at] + dry;
     }
 
-    pub fn work(&mut self, frames: usize) {
+    pub fn work(&mut self, frames: usize, curves: &EffectsCurves) {
         self.starts_work(frames);
-        while self.works_the_next_effect(frames) {}
+        while self.works_the_next_effect(frames, curves) {}
     }
 
     fn starts_work(&mut self, frames: usize) {
@@ -282,9 +286,9 @@ impl EffectChain {
         self.tells_the_next_effect(frames);
     }
 
-    fn works_the_next_effect(&mut self, frames: usize) -> bool {
+    fn works_the_next_effect(&mut self, frames: usize, curves: &EffectsCurves) -> bool {
         let Some(switched) = self.effects.get_mut(self.next_effect) else { return false };
-        switched.work(&mut self.run[..frames], &mut self.dry[..frames], self.fade_step);
+        switched.work(&mut self.run[..frames], &mut self.dry[..frames], self.fade_step, curves, self.strip);
         self.next_effect += 1;
         self.tells_the_next_effect(frames);
         true
@@ -319,23 +323,23 @@ impl EffectChain {
     }
 }
 
-pub fn work_side_by_side(chains: &mut [Box<EffectChain>], which: impl Fn(&EffectChain) -> bool, frames: usize) {
+pub fn work_side_by_side(chains: &mut [Box<EffectChain>], which: impl Fn(&EffectChain) -> bool, frames: usize, curves: &EffectsCurves) {
     start_side_by_side(chains, |_, chain| which(chain), frames);
-    work_the_started_side_by_side(chains, |_, chain| which(chain), frames);
+    work_the_started_side_by_side(chains, |_, chain| which(chain), frames, curves);
 }
 
 pub fn start_side_by_side(chains: &mut [Box<EffectChain>], which: impl Fn(usize, &EffectChain) -> bool, frames: usize) {
     chains.iter_mut().enumerate().filter(|(place, chain)| which(*place, chain)).for_each(|(_, chain)| chain.starts_work(frames));
 }
 
-pub fn work_the_started_side_by_side(chains: &mut [Box<EffectChain>], which: impl Fn(usize, &EffectChain) -> bool, frames: usize) {
-    while works_each_chains_next_effect(chains, &which, frames) {}
+pub fn work_the_started_side_by_side(chains: &mut [Box<EffectChain>], which: impl Fn(usize, &EffectChain) -> bool, frames: usize, curves: &EffectsCurves) {
+    while works_each_chains_next_effect(chains, &which, frames, curves) {}
 }
 
-fn works_each_chains_next_effect(chains: &mut [Box<EffectChain>], which: &impl Fn(usize, &EffectChain) -> bool, frames: usize) -> bool {
+fn works_each_chains_next_effect(chains: &mut [Box<EffectChain>], which: &impl Fn(usize, &EffectChain) -> bool, frames: usize, curves: &EffectsCurves) -> bool {
     let mut any_worked = false;
     for (_, chain) in chains.iter_mut().enumerate().filter(|(place, chain)| which(*place, chain)) {
-        any_worked |= chain.works_the_next_effect(frames);
+        any_worked |= chain.works_the_next_effect(frames, curves);
     }
     any_worked
 }
@@ -366,7 +370,7 @@ mod tests {
         let mut chain = EffectChain::new(TRACK, halved_then_raised(), &[], SAMPLE_RATE);
         chain.take(0, SIDES_APART, PANNED_LEFT);
         chain.take(1, Stereo::SILENCE, StripLevels::SILENT);
-        chain.work(2);
+        chain.work(2, &EffectsCurves::NONE);
 
         let worked = Stereo { left: 0.5, right: 0.125 };
         assert_eq!(chain.heard(0), PANNED_LEFT.heard(worked));
@@ -378,7 +382,7 @@ mod tests {
         let mut chain = EffectChain::new(TRACK, halved_then_raised(), &[], SAMPLE_RATE);
         chain.take(0, SIDES_APART, StripLevels::UNITY);
         chain.take(1, SIDES_APART, StripLevels::UNITY);
-        chain.work(1);
+        chain.work(1, &EffectsCurves::NONE);
 
         assert_eq!(chain.heard(1), SIDES_APART);
         assert_eq!(chain.track(), Some(TRACK));
@@ -471,7 +475,7 @@ mod tests {
         let mut chain = EffectChain::new(TRACK, Vec::new(), &[], SAMPLE_RATE);
         let to_a_bus = StripLevels { heading: Heading::settled_at(Destination::Bus(2)), ..PANNED_LEFT };
         chain.take(0, SIDES_APART, to_a_bus);
-        chain.work(1);
+        chain.work(1, &EffectsCurves::NONE);
         assert_eq!(chain.headed_in_line(0, |_| 0), to_a_bus.headed(SIDES_APART));
     }
 
@@ -485,7 +489,7 @@ mod tests {
         for at in 0..frames {
             chain.take(at, Stereo::centred(from + at as f32), StripLevels::UNITY);
         }
-        chain.work(frames);
+        chain.work(frames, &EffectsCurves::NONE);
     }
 
     #[test]
@@ -532,7 +536,7 @@ mod tests {
         for at in 0..RUN {
             chain.take(at, Stereo::centred(sample), StripLevels::UNITY);
         }
-        chain.work(RUN);
+        chain.work(RUN, &EffectsCurves::NONE);
         (0..RUN).map(|at| chain.heard(at).left).collect()
     }
 
@@ -617,7 +621,7 @@ mod tests {
         let mut chains = vec![recorded(["a1", "a2"], &heard, &[]), recorded(["b1", "b2"], &heard, &[])];
         taken(&mut chains, 1.0);
 
-        work_side_by_side(&mut chains, |_| true, RUN);
+        work_side_by_side(&mut chains, |_| true, RUN, &EffectsCurves::NONE);
 
         let told_and_worked = [("a1", "told"), ("b1", "told"), ("a1", "worked"), ("a2", "told"), ("b1", "worked"), ("b2", "told"), ("a2", "worked"), ("b2", "worked")];
         assert_eq!(*heard.lock().unwrap(), told_and_worked);
@@ -629,7 +633,7 @@ mod tests {
         let heard = Heard::default();
         let mut chains = vec![recorded(["a1", "a2"], &heard, &[])];
 
-        work_side_by_side(&mut chains, |_| true, RUN);
+        work_side_by_side(&mut chains, |_| true, RUN, &EffectsCurves::NONE);
 
         assert_eq!(*heard.lock().unwrap(), [("a1", "told"), ("a1", "worked"), ("a2", "told"), ("a2", "worked")]);
     }
@@ -640,11 +644,11 @@ mod tests {
         let mut chains = vec![recorded(["a1", "a2"], &heard, &[])];
         chains[0].switch(0, false);
 
-        work_side_by_side(&mut chains, |_| true, RUN);
+        work_side_by_side(&mut chains, |_| true, RUN, &EffectsCurves::NONE);
         let fading = heard.lock().unwrap().drain(..).collect::<Vec<_>>();
-        (0..FADE_FRAMES / RUN + 1).for_each(|_| work_side_by_side(&mut chains, |_| true, RUN));
+        (0..FADE_FRAMES / RUN + 1).for_each(|_| work_side_by_side(&mut chains, |_| true, RUN, &EffectsCurves::NONE));
         heard.lock().unwrap().clear();
-        work_side_by_side(&mut chains, |_| true, RUN);
+        work_side_by_side(&mut chains, |_| true, RUN, &EffectsCurves::NONE);
 
         assert_eq!(fading, [("a1", "told"), ("a1", "worked"), ("a2", "told"), ("a2", "worked")]);
         assert_eq!(*heard.lock().unwrap(), [("a2", "told"), ("a2", "worked")]);
@@ -656,7 +660,7 @@ mod tests {
         let mut chains = vec![recorded(["a1", "a2"], &heard, &[false, true])];
         taken(&mut chains, 1.0);
 
-        work_side_by_side(&mut chains, |_| true, RUN);
+        work_side_by_side(&mut chains, |_| true, RUN, &EffectsCurves::NONE);
 
         assert_eq!(*heard.lock().unwrap(), [("a2", "told"), ("a2", "worked")]);
         assert_eq!(chains[0].heard(0), Stereo::centred(0.25));

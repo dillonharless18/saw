@@ -930,6 +930,26 @@ mod tests {
         assert_heard_in_the_export_on_keys_the_drum_bus_and_the_master_and_rendered_the_same_reopened(saws_filter_at(0, 40, 400.0), "saws-filter");
     }
 
+    #[test]
+    fn a_curve_on_saws_filters_cutoff_is_heard_in_the_tracks_stem_and_the_mix_file() {
+        let mut session = keys_bass_and_kit();
+        let keys = saw_core::StripKey::Track(session.project().tracks()[0].id);
+        session.edit(vec![Command::AddEffect { strip: keys, effect: saws_filter_at(0, 40, 20_000.0) }]).unwrap();
+        let open = Session::new(session.project().clone());
+        let of = saw_core::Automated::Control { strip: keys, effect: session.project().strip(keys).unwrap().effect_slots[0].id, control: saw_core::ControlId(saw_engine::Filter::CUTOFF) };
+        session.edit(vec![Command::EditCurve { of, edit: saw_core::CurveEdit::Add { tick: 0, value: 0.3 } }]).unwrap();
+        let (curved, as_open) = (scratch("saws-filter-curved"), scratch("saws-filter-open"));
+
+        export_with_no_plugin_helper(session, &curved).unwrap();
+        export_with_no_plugin_helper(open, &as_open).unwrap();
+
+        let keys_stem = |folder: &Path| std::fs::read(folder.join("01 Keys.wav")).unwrap();
+        assert_ne!(keys_stem(&curved), keys_stem(&as_open), "the curve is heard in the stem");
+        assert_ne!(mix_in(&curved), mix_in(&as_open), "the curve is heard in the mix file");
+        let bass_stem = |folder: &Path| std::fs::read(folder.join("02 Bass.wav")).unwrap();
+        assert_eq!(bass_stem(&curved), bass_stem(&as_open), "only Keys' filter follows it");
+    }
+
     fn scratch(test: &str) -> PathBuf {
         let folder = std::env::temp_dir().join(format!("saw-exporting-{}-{test}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);

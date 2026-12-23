@@ -1,7 +1,10 @@
+use saw_core::KnobScale;
+
 use crate::dial::Dial;
 use crate::effect::Effect;
 use crate::gains::{flushed, glided, level_glide};
 use crate::hundredths::{hundredths_at, in_hundredths};
+use crate::knobs::Knobs;
 use crate::stereo::Stereo;
 
 const TUNED_AT_SAMPLE_RATE: f32 = 44_100.0;
@@ -15,6 +18,7 @@ const ALLPASS_FEEDBACK: f32 = 0.5;
 const FEEDBACK_AT_THE_SMALLEST_SIZE: f32 = 0.7;
 const FEEDBACK_GAINED_ACROSS_THE_SIZES: f32 = 0.28;
 const WET_AT_FULL_MIX: f32 = 2.0;
+const FRACTION_KNOB: KnobScale = KnobScale::linear(0.0, 1.0);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ReverbSetting {
@@ -32,6 +36,14 @@ impl ReverbSetting {
 
     pub fn state(self) -> [u8; 2] {
         [self.size, self.mix].map(in_hundredths)
+    }
+
+    pub fn with_knob_at(self, (control, position): (u32, f32)) -> ReverbSetting {
+        match control {
+            Reverb::SIZE => ReverbSetting { size: FRACTION_KNOB.units_at(position), ..self },
+            Reverb::MIX => ReverbSetting { mix: FRACTION_KNOB.units_at(position), ..self },
+            _ => self,
+        }
     }
 
     fn glided_to(self, aim: ReverbSetting, glide: f32) -> ReverbSetting {
@@ -75,6 +87,7 @@ pub struct Reverb {
     now: ReverbSetting,
     aim: ReverbDial,
     glide: f32,
+    started: bool,
 }
 
 impl Reverb {
@@ -88,6 +101,7 @@ impl Reverb {
             now: ReverbSetting::WITHOUT_STATE,
             aim: ReverbDial::at(ReverbSetting::WITHOUT_STATE),
             glide: level_glide(sample_rate),
+            started: false,
         }
     }
 
@@ -125,12 +139,29 @@ impl Effect for Reverb {
         for frame in audio {
             *frame = self.next(*frame, aim);
         }
+        self.started = true;
+    }
+
+    fn process_following(&mut self, audio: &mut [Stereo], knobs: Knobs<'_>) {
+        if knobs.is_empty() {
+            return self.process(audio);
+        }
+        let saved = self.aim.setting();
+        for (at, frame) in audio.iter_mut().enumerate() {
+            let aim = knobs.each_at(at).fold(saved, ReverbSetting::with_knob_at);
+            if !self.started {
+                self.now = aim;
+                self.started = true;
+            }
+            *frame = self.next(*frame, aim);
+        }
     }
 
     fn reset(&mut self) {
         self.left.clear();
         self.right.clear();
         self.now = self.aim.setting();
+        self.started = false;
     }
 
     fn latency_frames(&self) -> u32 {
@@ -303,6 +334,43 @@ mod tests {
         audio[0] = IMPULSE;
         reverb.process(&mut audio);
         audio
+    }
+
+    fn held_at(control: u32, position: f32) -> crate::knobs::KnobFrameCurve {
+        use saw_core::{Automated, AutomationPoint, Curve, TrackId};
+        let curve = Curve::checked(vec![AutomationPoint::straight(0, position)], Automated::Volume(TrackId(1))).unwrap();
+        crate::knobs::KnobFrameCurve { control, curve: crate::frame_curve::FrameCurve::of(&curve, |tick| tick) }
+    }
+
+    fn playing() -> crate::transport::Transport {
+        crate::transport::Transport { playing: true, ..crate::transport::Transport::STOPPED_AT_THE_START }
+    }
+
+    #[test]
+    fn size_and_mix_each_follow_their_position_and_any_other_knob_is_left_alone() {
+        let saved = ReverbSetting { size: 0.5, mix: 0.4 };
+        assert_eq!(saved.with_knob_at((Reverb::SIZE, 0.9)), ReverbSetting { size: 0.9, mix: 0.4 });
+        assert_eq!(saved.with_knob_at((Reverb::MIX, 0.1)), ReverbSetting { size: 0.5, mix: 0.1 });
+        assert_eq!(saved.with_knob_at((Reverb::MIX + 1, 0.1)), saved);
+    }
+
+    #[test]
+    fn a_reverb_following_curves_on_size_and_mix_sounds_as_one_saved_at_those_values() {
+        let curves = [held_at(Reverb::SIZE, 0.9), held_at(Reverb::MIX, 0.7)];
+        let mut following = at(ReverbSetting { size: 0.1, mix: 0.2 });
+        let mut audio = vec![Stereo::SILENCE; A_TENTH];
+        audio[0] = IMPULSE;
+        following.process_following(&mut audio, crate::knobs::Knobs::following(&curves, playing()));
+        assert_eq!(audio, an_impulse_through(&mut at(ReverbSetting { size: 0.9, mix: 0.7 }), A_TENTH));
+    }
+
+    #[test]
+    fn with_no_curves_following_is_processing_bit_for_bit() {
+        let mut following = at(ReverbSetting::AS_ADDED);
+        let mut audio = vec![Stereo::SILENCE; A_TENTH];
+        audio[0] = IMPULSE;
+        following.process_following(&mut audio, crate::knobs::Knobs::NONE);
+        assert_eq!(crate::stereo::bits_of(&audio), crate::stereo::bits_of(&an_impulse_through(&mut at(ReverbSetting::AS_ADDED), A_TENTH)));
     }
 
     fn tail_of_an_impulse(reverb: &mut Reverb, frames: usize) -> Vec<Stereo> {

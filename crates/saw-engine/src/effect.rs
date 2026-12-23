@@ -1,3 +1,4 @@
+use crate::knobs::{EffectPlace, Knobs};
 use crate::stereo::Stereo;
 use crate::transport::Transport;
 
@@ -5,8 +6,14 @@ pub trait Effect: Send {
     fn told(&mut self, _now: Transport) {}
     fn will_process(&mut self, _audio: &[Stereo]) {}
     fn process(&mut self, audio: &mut [Stereo]);
+    fn process_following(&mut self, audio: &mut [Stereo], _knobs: Knobs<'_>) {
+        self.process(audio);
+    }
     fn reset(&mut self);
     fn latency_frames(&self) -> u32;
+    fn placed(&self) -> Option<&EffectPlace> {
+        None
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

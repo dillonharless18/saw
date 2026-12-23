@@ -33,6 +33,7 @@ mod routings;
 mod sample_buffers;
 mod samples;
 mod saws_filter;
+mod saws_effects_follow_curves;
 mod saws_filter_wobbles;
 mod saws_reverb;
 mod sends;

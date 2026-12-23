@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use saw_core::{Command, ControlsChanged, NotRunning, PluginAt, PluginPlace, PluginRef, PluginsNotRunning, Project, Session, StripKey, StripRunning, Track, TrackId};
-use saw_engine::{BusId, Effect, Instrument, NoteEvent, PlayingThrough, Stereo};
+use saw_engine::{BusId, Effect, Instrument, NoteEvent, Placed, PlayingThrough, Stereo};
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Deadline, Found, Parameter, Pressed, Reply, Request, Setting};
 
@@ -187,10 +187,10 @@ impl HeldWhileRendering {
 
     fn chain_started(&mut self, project: &Project, strip: StripKey, start: &impl StartsEffects, starting: Starting) -> io::Result<Vec<Box<dyn Effect>>> {
         let mut chain: Vec<Box<dyn Effect>> = Vec::new();
-        for plugin in effects_heard(project, strip) {
+        for (place, plugin) in effects_heard(project, strip) {
             let RunningEffect { effect, held_by } = start.effect_started(plugin, starting).map_err(could_not_start(plugin))?;
             self.keep(held_by);
-            chain.push(effect);
+            chain.push(Placed::boxed(place, &plugin.id, effect));
         }
         Ok(chain)
     }

@@ -28,6 +28,7 @@ mod effect;
 mod effect_chain;
 mod fft;
 mod filter;
+mod knobs;
 mod frame_curve;
 mod heading;
 mod gains;
@@ -130,6 +131,7 @@ pub use heartbeat::STALLED_AFTER;
 pub use hum::{Heard, SungNote, hear, hear_analysed_at, hear_latest};
 pub use instrument::{AT_THE_RUNS_START, Instrument, MOST_FRAMES_A_BLOCK, NoteEvent, SinePerNote};
 pub use key::{MeasuredKey, measure_key};
+pub use knobs::{EffectPlace, KnobFrameCurve, Knobs, Placed};
 pub use keyboard::{FakeKeyboard, InputId, KeptOpen, KeyboardInput, Keyboards, KeysHeard, KeysRouted, KeysShowing, Listed, LiveEvent, MidiInputs, Port, play_keys};
 pub use live::LiveKeys;
 pub use loudness::Loudness;
@@ -170,6 +172,7 @@ use effect_chain::{EffectChain, MOST_FRAMES_A_RUN, Strip, WorkedAhead, start_sid
 use owed::{Owed, OwedTo, kept_and_handed_back, owed_to, settled_on_a_strip};
 use heading::{Destination, Heading};
 use frame_curve::FrameCurve;
+use knobs::EffectsCurves;
 use gains::Gains;
 use heartbeat::Heartbeat;
 use instrument::{PlayedThrough, Sampled, frames_of_the_engines_run};
@@ -384,6 +387,7 @@ pub struct Sequence {
     sounds: Vec<TrackSound>,
     master_level: f32,
     master: FrameCurve,
+    effect_curves: EffectsCurves,
     cycle: Cycle,
     clock: Option<FrameClock>,
     tempo_bpm: f64,
@@ -449,6 +453,7 @@ impl Sequence {
             sounds,
             master_level: project.master_level(),
             master: curve_in_frames(project.curve(Automated::MasterVolume), frame),
+            effect_curves: EffectsCurves::of(project, frame),
             cycle,
             clock: Some(clock).filter(FrameClock::has_frames),
             tempo_bpm: project.tempo_bpm(),
@@ -530,6 +535,7 @@ impl Sequence {
             sounds: Vec::new(),
             master_level: MasterBus::LEVEL_AS_WRITTEN,
             master: FrameCurve::NONE,
+            effect_curves: EffectsCurves::NONE,
             cycle: Cycle::OFF,
             clock: None,
             tempo_bpm: NO_TEMPO,
@@ -1425,7 +1431,7 @@ impl AudioProcessor {
         start_side_by_side(&mut self.chains, |place, chain| chain.track().is_some() && !waiting[place], run);
         self.settle_what_is_owed(None, Some(run));
         start_side_by_side(&mut self.chains, |place, chain| chain.track().is_some() && waiting[place], run);
-        work_the_started_side_by_side(&mut self.chains, |_, chain| chain.track().is_some(), run);
+        work_the_started_side_by_side(&mut self.chains, |_, chain| chain.track().is_some(), run, &self.sequence.effect_curves);
     }
 
     fn chains_owed_by_an_instrument(&self) -> [bool; CHAINS_HELD] {
@@ -1576,7 +1582,7 @@ impl AudioProcessor {
         for (at, met) in self.met_on_the_master[..run].iter().enumerate() {
             chain.take(at, *met, StripLevels::UNITY);
         }
-        chain.work(run);
+        chain.work(run, &self.sequence.effect_curves);
         for (at, met) in self.met_on_the_master[..run].iter_mut().enumerate() {
             *met = chain.heard(at);
         }
@@ -1652,7 +1658,7 @@ impl AudioProcessor {
         if self.bus_slots.in_use() > 0 {
             self.each_bus_over_the_run(run);
         } else {
-            work_side_by_side(&mut self.chains, |chain| chain.bus().is_some(), run);
+            work_side_by_side(&mut self.chains, |chain| chain.bus().is_some(), run, &self.sequence.effect_curves);
         }
         self.free_the_buses_gone_quiet();
         if self.sends.ran(run) == LetGo::AtLeastOne {
@@ -1671,7 +1677,7 @@ impl AudioProcessor {
             let chain_bus_slots = &self.chain_bus_slots;
             let in_this_wave = |place: usize, chain: &EffectChain| chain.bus().is_some() && chain_bus_slots[place].map_or(wave == 0, |slot| slots.contains(&slot));
             start_side_by_side(&mut self.chains, in_this_wave, run);
-            work_the_started_side_by_side(&mut self.chains, in_this_wave, run);
+            work_the_started_side_by_side(&mut self.chains, in_this_wave, run, &self.sequence.effect_curves);
             for &slot in slots {
                 self.send_from_the_bus(slot, run);
             }

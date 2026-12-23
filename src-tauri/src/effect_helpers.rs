@@ -1,7 +1,7 @@
 use std::io;
 
 use saw_core::{Bus, Command, ControlsChanged, PluginPlace, PluginRef, Project, StripKey, Track};
-use saw_engine::Effect;
+use saw_engine::{Effect, Placed};
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Found, Parameter, Pressed, Reply, Request, Setting};
 
@@ -116,8 +116,8 @@ pub fn switches_of(project: &Project, strip: StripKey) -> &[bool] {
     project.strip(strip).map_or(&[], |strip| strip.effects_on.as_slice())
 }
 
-pub fn effects_heard(project: &Project, strip: StripKey) -> impl Iterator<Item = &PluginRef> {
-    project.strip(strip).into_iter().flat_map(|strip| strip.effects_switched()).filter_map(|(effect, on)| on.then_some(effect))
+pub fn effects_heard(project: &Project, strip: StripKey) -> impl Iterator<Item = (usize, &PluginRef)> {
+    project.strip(strip).into_iter().flat_map(|strip| strip.effects_switched().enumerate()).filter_map(|(place, (effect, on))| on.then_some((place, effect)))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -201,10 +201,10 @@ impl EffectHelpers {
         let switches = switches_kept(begun.iter().map(|(_, started)| started.is_ok()), on);
         let mut chain: Vec<Box<dyn Effect>> = Vec::new();
         let mut kept = Vec::new();
-        for (plugin, started) in begun {
+        for (place, (plugin, started)) in begun.into_iter().enumerate() {
             let held = started.map(|RunningEffect { effect, held_by }| {
                 let reported = effect.latency_frames();
-                chain.push(effect);
+                chain.push(Placed::boxed(place, &plugin.id, effect));
                 (held_by, reported)
             });
             kept.push(KeptEffect::of(plugin, held));

@@ -1,5 +1,5 @@
-use saw_core::{Automated, ClickSound, Clip, Command, CurveEdit, Note, Pad, Project, Sound, SoundSettings, StripKey, TimeSignature, TrackId};
-use saw_engine::{AudioProcessor, AudioRegion, Bus, BusId, Effect, Filter, FilterDial, FilterMode, FilterSetting, HeardLater, KeyEvent, LiveKeys, MasterLevel, Metronome, Moment, OutputTimestamp, Reverb, SampleBuffer, ScaledAndRaised, Sequence, SinePerNote, Stereo, Wobble, WobbleRate, WobbleShape, create_engine, voice_ring};
+use saw_core::{Automated, ClickSound, Clip, Command, ControlId, CurveEdit, EffectSlotId, Note, Pad, PluginRef, Project, Sound, SoundSettings, StripKey, TimeSignature, TrackId};
+use saw_engine::{AudioProcessor, AudioRegion, Bus, BusId, Effect, Filter, FilterDial, FilterMode, FilterSetting, HeardLater, KeyEvent, LiveKeys, MasterLevel, Metronome, Moment, OutputTimestamp, Placed, Reverb, SampleBuffer, ScaledAndRaised, Sequence, SinePerNote, Stereo, Wobble, WobbleRate, WobbleShape, create_engine, voice_ring};
 
 use crate::counting;
 
@@ -208,6 +208,58 @@ fn the_audio_thread_neither_allocates_nor_frees_running_saws_filter_through_play
 
     handle.seek(A_SECOND_IN);
     assert_eq!(processed(&mut processor, &mut buffer), 0, "seek");
+
+    handle.stop();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");
+}
+
+fn with_saws_filter_and_reverb_curved_on_every_knob(mut p: Project) -> Project {
+    let tracks: Vec<TrackId> = p.tracks().iter().map(|track| track.id).collect();
+    for track in tracks {
+        let strip = StripKey::Track(track);
+        for id in ["saw:filter", "saw:reverb"] {
+            p.apply(Command::AddEffect { strip, effect: PluginRef { id: id.to_string(), state: Vec::new() } }).unwrap();
+        }
+        let slots: Vec<EffectSlotId> = p.strip(strip).unwrap().effect_slots.iter().map(|slot| slot.id).collect();
+        let knobs = [(slots[0], Filter::MODE), (slots[0], Filter::CUTOFF), (slots[0], Filter::RESONANCE), (slots[0], Filter::WOBBLE_RATE), (slots[0], Filter::WOBBLE_DEPTH), (slots[0], Filter::WOBBLE_SHAPE), (slots[1], Reverb::SIZE), (slots[1], Reverb::MIX)];
+        for (effect, control) in knobs {
+            let of = Automated::Control { strip, effect, control: ControlId(control) };
+            for (tick, value) in [(0, 0.1), (BEAT, 0.9), (TWO_BARS, 0.3)] {
+                p.apply(Command::EditCurve { of, edit: CurveEdit::Add { tick, value } }).unwrap();
+            }
+        }
+    }
+    p
+}
+
+fn saws_filter_and_reverb_placed() -> Vec<Box<dyn Effect>> {
+    vec![Placed::boxed(0, "saw:filter", Box::new(Filter::from_state(SAMPLE_RATE, &[]))), Placed::boxed(1, "saw:reverb", Box::new(Reverb::new(SAMPLE_RATE)))]
+}
+
+#[test]
+fn the_audio_thread_neither_allocates_nor_frees_running_saws_filter_and_reverb_on_curves_through_play_load_seek_wrap_and_stop() {
+    let mut p = with_saws_filter_and_reverb_curved_on_every_knob(synth_bass_and_drums());
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    let mut buffer = a_block();
+    for track in p.tracks() {
+        handle.put_effects_on(track.id, saws_filter_and_reverb_placed());
+    }
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "taken in");
+
+    handle.load(sequence_of(&p));
+    handle.play();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "play");
+
+    p.apply(Command::SetTempo { bpm: SLOWER_BPM }).unwrap();
+    handle.load(sequence_of(&p));
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "a new tempo moves every curve");
+
+    handle.seek(A_SECOND_IN);
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "seek");
+
+    for _ in 0..PASSES_PAST_THE_SLOWER_CYCLE_END {
+        assert_eq!(processed(&mut processor, &mut buffer), 0, "past the cycle's end");
+    }
 
     handle.stop();
     assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");

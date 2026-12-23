@@ -123,7 +123,7 @@ fn claudes_send_changes_are_refused_in_words() {
 }
 
 fn at(position: &str, value: i64) -> PointAsked {
-    PointAsked { at: position.to_string(), value, bend: 0 }
+    PointAsked { at: position.to_string(), value: value.into(), bend: 0 }
 }
 
 #[test]
@@ -133,14 +133,14 @@ fn claude_draws_a_sends_curve_and_changes_one_of_its_points() {
     let lane = Automated::Send { from: StripKey::Track(band.keys), to: bus_called(&band.session, "Reverb") };
     let swell = [at("1", 0), at("5", 60)];
 
-    let drawn = band.session.change_track(TrackChange::SetCurve { track: "Keys", setting: CurveSetting::Send, to: "Reverb", points: &swell }).unwrap();
+    let drawn = band.session.change_track(TrackChange::SetCurve { track: "Keys", setting: CurveSetting::Send, to: "Reverb", place: 0, points: &swell }).unwrap();
 
     assert_eq!(drawn.changes, vec!["Send to \"Reverb\" curve on \"Keys\": 0% at 1.1.000 → 60% at 5.1.000".to_string()]);
     let points = |s: &Session| s.project().curve(lane).unwrap().points().iter().map(|p| (p.tick, p.value)).collect::<Vec<_>>();
     assert_eq!(points(&band.session), [(0, 0.0), (4 * 3840, 60.0)]);
 
     let moved = [at("5", 60), at("5", 80)];
-    let changed = band.session.change_track(TrackChange::ChangePoint { track: "Keys", setting: CurveSetting::Send, to: "Reverb", points: &moved }).unwrap();
+    let changed = band.session.change_track(TrackChange::ChangePoint { track: "Keys", setting: CurveSetting::Send, to: "Reverb", place: 0, points: &moved }).unwrap();
 
     assert_eq!(changed.changes, vec!["Send to \"Reverb\" curve on \"Keys\": moved 60% at 5.1.000 to 80% at 5.1.000".to_string()]);
     assert_eq!(points(&band.session), [(0, 0.0), (4 * 3840, 80.0)]);
@@ -156,12 +156,12 @@ fn a_send_curve_needs_its_send_and_values_from_0_to_100() {
     let too_much = [at("1", 120)];
 
     assert_eq!(
-        refusal(&mut band.session, TrackChange::SetCurve { track: "Keys", setting: CurveSetting::Send, to: "Reverb", points: &swell }),
+        refusal(&mut band.session, TrackChange::SetCurve { track: "Keys", setting: CurveSetting::Send, to: "Reverb", place: 0, points: &swell }),
         "nothing was changed: \"Keys\" sends nothing to \"Reverb\""
     );
     band.session.change_track(set_send("Keys", "Reverb", 25)).unwrap();
     assert_eq!(
-        refusal(&mut band.session, TrackChange::SetCurve { track: "Keys", setting: CurveSetting::Send, to: "Reverb", points: &too_much }),
+        refusal(&mut band.session, TrackChange::SetCurve { track: "Keys", setting: CurveSetting::Send, to: "Reverb", place: 0, points: &too_much }),
         "nothing was changed: a send curve's values are whole numbers from 0 to 100 (got 120 at 1.1.000)"
     );
 }
@@ -198,7 +198,7 @@ fn claude_is_told_what_each_track_and_bus_sends_and_each_sends_curve() {
     band.session.change_track(set_send("Keys", "Echo", 10)).unwrap();
     band.session.change_track(set_send("Echo", "Reverb", 30)).unwrap();
     let swell = [at("1", 0), at("5", 60)];
-    band.session.change_track(TrackChange::SetCurve { track: "Keys", setting: CurveSetting::Send, to: "Echo", points: &swell }).unwrap();
+    band.session.change_track(TrackChange::SetCurve { track: "Keys", setting: CurveSetting::Send, to: "Echo", place: 0, points: &swell }).unwrap();
 
     let told = band.session.project().overview();
 

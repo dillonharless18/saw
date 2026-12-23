@@ -12,7 +12,7 @@ use crate::cut::Cut;
 use crate::effects_asked::{EffectsAsked, MoveRefused};
 use crate::words_put_on::{WordsError, WordsLeft};
 use crate::tool_input::PluginControlsAsked;
-use crate::{AudioOnto, AudioSource, Clip, Fades, ControlsChanged, ControlsNotSet, ControlsToSet, MissingAudio, PickedAudio, PluginControls, PluginPlace, PluginControlsRefused, PluginsOn, PluginNotPlayable, PluginRef, PluginsFound, PluginsNotRunning, PositionRefused, SoundSettingsRefusal, sound_settings_applied, sound_settings_asked, sound_settings_differing};
+use crate::{AudioOnto, AudioSource, Clip, Fades, ControlsChanged, ControlsNotSet, ControlsToSet, MissingAudio, PickedAudio, PluginControls, PluginPlace, PluginControlsRefused, KnobAsked, PluginsOn, PluginNotPlayable, PluginRef, PluginsFound, PluginsNotRunning, PositionRefused, SoundSettingsRefusal, sound_settings_applied, sound_settings_asked, sound_settings_differing};
 use crate::record_input::RecordInput;
 use crate::grid::Grid;
 use crate::layout::{Arrangement, Layout, PaneWidths, TrackHeads};
@@ -30,7 +30,7 @@ use crate::proposer::{Became, LastProposal, Proposer};
 use crate::set_aside::{KeptAnswers, KeptNow, SetAside, WhySetAside, kept_in_turn, kept_with_newest, to_save};
 use crate::notation::{AN_AUDIO_TRACK, capitalised, SettingsInWords, bars, bars_long, beat_name, its_notes, join_with_and, kept_on_one_line_inside_the_context, no_track_named, quoted, quoted_name};
 use crate::{
-    AUDIO_WORD, Automated, CardedCurveEdit, Curve, CurveAsked, PointAsked, Changed, ClipId, ClipPlacement, CurveAskRefusal, CurveSetting, Cycling, CountInSwitch, Metronome, Picks, Command, CommandError, History, Key, MAX_BARS, MAX_COUNTER, NoNotesOnAudio, Note, NoteRef, NotesError, Pan, Project, RegionError, RepeatsHeard, SOUNDS, Sound,
+    AUDIO_WORD, Automated, CardedCurveEdit, Curve, CurveAsked, CurveUnits, PointAsked, Changed, ClipId, ClipPlacement, CurveAskRefusal, CurveSetting, Cycling, CountInSwitch, Metronome, Picks, Command, CommandError, History, Key, MAX_BARS, MAX_COUNTER, NoNotesOnAudio, Note, NoteRef, NotesError, Pan, Project, RegionError, RepeatsHeard, SOUNDS, Sound,
     REST_VOLUME, TimeSignature, TimelineNote, Track, TrackId, TrackKind,
     TrackSetting, Transform, TransformError, TransformTarget, track_name,
 };
@@ -1337,8 +1337,8 @@ pub enum TrackChange<'a> {
     SetSound { track: &'a str, sound: &'a str },
     SetGlide { track: &'a str, ms: u64 },
     SetPan { track: &'a str, pan: i8 },
-    SetCurve { track: &'a str, setting: CurveSetting, to: &'a str, points: &'a [PointAsked] },
-    ChangePoint { track: &'a str, setting: CurveSetting, to: &'a str, points: &'a [PointAsked] },
+    SetCurve { track: &'a str, setting: CurveSetting, to: &'a str, place: usize, points: &'a [PointAsked] },
+    ChangePoint { track: &'a str, setting: CurveSetting, to: &'a str, place: usize, points: &'a [PointAsked] },
     SetPlugin { track: &'a str, plugin: &'a str, found: &'a PluginsFound },
     ClearPlugin { track: &'a str, found: &'a PluginsFound },
     AddEffect { track: &'a str, effect: &'a str, found: &'a PluginsFound },
@@ -1615,6 +1615,14 @@ impl AudioClipAsked<'_> {
 struct CardedStep {
     command: Command,
     lines: Vec<String>,
+}
+
+#[derive(Clone, Copy)]
+struct CurveKeyAsked<'a> {
+    track: &'a str,
+    setting: CurveSetting,
+    to: &'a str,
+    place: usize,
 }
 
 fn kind_called(word: &str) -> Result<TrackKind, TrackChangeError> {
@@ -2521,8 +2529,10 @@ impl Session {
             TrackChange::SetSound { track, sound } => self.setting_sound(track, sound),
             TrackChange::SetGlide { track, ms } => self.setting_glide(track, ms),
             TrackChange::SetPan { track, pan } => self.setting_pan(track, pan),
-            TrackChange::SetCurve { track, setting, to, points } => self.editing_curve(track, setting, to, |asked| asked.written(points)),
-            TrackChange::ChangePoint { track, setting, to, points } => self.editing_curve(track, setting, to, |asked| asked.point_changed(points)),
+            TrackChange::SetCurve { track, setting, to, place, points } => self.editing_curve(CurveKeyAsked { track, setting, to, place }, |asked| asked.written(points)),
+            TrackChange::ChangePoint { track, setting, to, place, points } => {
+                self.editing_curve(CurveKeyAsked { track, setting, to, place }, |asked| asked.point_changed(points))
+            }
             TrackChange::SetPlugin { track, plugin, found } => self.setting_plugin(track, plugin, found),
             TrackChange::ClearPlugin { track, found } => self.clearing_plugin(track, found),
             TrackChange::AddEffect { track, effect, found } => self.adding_effect(track, effect, found),
@@ -2832,19 +2842,24 @@ impl Session {
         })
     }
 
-    fn editing_curve(
-        &self,
-        name: &str,
-        setting: CurveSetting,
-        to: &str,
-        edit: impl FnOnce(CurveAsked) -> Result<CardedCurveEdit, CurveAskRefusal>,
-    ) -> Result<CardedStep, TrackChangeError> {
-        let of = self.curve_asked_for(name, setting, to)?;
+    fn editing_curve(&self, key: CurveKeyAsked, edit: impl FnOnce(CurveAsked) -> Result<CardedCurveEdit, CurveAskRefusal>) -> Result<CardedStep, TrackChangeError> {
+        let knob = match key.setting {
+            CurveSetting::Control => Some(self.knob_asked(key.track, key.place, key.to)?),
+            _ => None,
+        };
+        let (of, units, curve_name) = match &knob {
+            Some(knob) => (knob.of, CurveUnits::Knob(knob), knob.curve_name()),
+            None => (self.curve_asked_for(key.track, key.setting, key.to)?, CurveUnits::Setting(key.setting), key.setting.curve_of(key.track, key.to.trim())),
+        };
         let none = Curve::EMPTY;
         let curve = self.project.curve(of).unwrap_or(&none);
-        let curve_name = setting.curve_of(name, to.trim());
-        let CardedCurveEdit { edit, line } = edit(CurveAsked { of, setting, curve_name: &curve_name, curve, project: &self.project }).map_err(TrackChangeError::Curve)?;
+        let CardedCurveEdit { edit, line } = edit(CurveAsked { of, units, curve_name: &curve_name, curve, project: &self.project }).map_err(TrackChangeError::Curve)?;
         Ok(CardedStep { command: Command::EditCurve { of, edit }, lines: vec![line] })
+    }
+
+    fn knob_asked(&self, track: &str, place: usize, named: &str) -> Result<KnobAsked, TrackChangeError> {
+        let strip = self.plugins_asked(track)?;
+        self.plugin_controls.knob_asked(&strip, place, named).map_err(TrackChangeError::Curve)
     }
 
     fn curve_asked_for(&self, name: &str, setting: CurveSetting, to: &str) -> Result<Automated, TrackChangeError> {
@@ -2854,6 +2869,7 @@ impl Session {
             CurveSetting::Volume => Ok(Automated::Volume(self.track_for_change(name)?.id)),
             CurveSetting::Pan => Ok(Automated::Pan(self.track_for_change(name)?.id)),
             CurveSetting::Send => Ok(Automated::Send { from: self.strip_for_change(name)?.0, to: self.bus_for_change(to)?.id }),
+            CurveSetting::Control => Err(TrackChangeError::Curve(CurveAskRefusal::NotAnEffect)),
         }
     }
 

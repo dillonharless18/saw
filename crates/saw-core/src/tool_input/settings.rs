@@ -4,7 +4,7 @@ use super::the_old_reverb::refused_if_naming_the_old_reverb;
 use super::fields::{Fields, bar_number, name, number, refused_quoting, text, trimmed, whole, whole_from_one, whole_in, yes_or_no};
 use crate::notation::NOTE_NAMES;
 use crate::sends::LOUDEST_SEND;
-use crate::{AUDIO_WORD, FadeEnd, PointAsked, ClipChange, CurveSetting, CycleAsked, Cycling, HARD_SIDE, Key, KeyChange, MAX_GLIDE_MS, MixChange, PluginsFound, ProjectSettings, SCALES, SOUNDS, TrackChange, TrackKind};
+use crate::{AUDIO_WORD, FadeEnd, PointAsked, ValueAsked, ClipChange, CurveSetting, CycleAsked, Cycling, HARD_SIDE, Key, KeyChange, MAX_GLIDE_MS, MixChange, PluginsFound, ProjectSettings, SCALES, SOUNDS, TrackChange, TrackKind};
 
 const NO_KEY: &str = "none";
 pub(super) const UNCHANGED: &str = "unchanged";
@@ -178,8 +178,22 @@ pub enum TrackChangeAsked {
     SetSound { track: String, sound: String },
     SetGlide { track: String, ms: u64 },
     SetPan { track: String, pan: i8 },
-    SetCurve { track: String, setting: CurveSetting, to: String, points: Vec<PointAsked> },
-    ChangePoint { track: String, setting: CurveSetting, to: String, points: Vec<PointAsked> },
+    SetCurve {
+        track: String,
+        setting: CurveSetting,
+        to: String,
+        #[serde(default)]
+        place: usize,
+        points: Vec<PointAsked>,
+    },
+    ChangePoint {
+        track: String,
+        setting: CurveSetting,
+        to: String,
+        #[serde(default)]
+        place: usize,
+        points: Vec<PointAsked>,
+    },
     SetPlugin { track: String, plugin: String },
     ClearPlugin { track: String },
     AddEffect { track: String, plugin: String },
@@ -207,8 +221,10 @@ impl TrackChangeAsked {
             TrackChangeAsked::SetSound { track, sound } => TrackChange::SetSound { track, sound },
             TrackChangeAsked::SetGlide { track, ms } => TrackChange::SetGlide { track, ms: *ms },
             TrackChangeAsked::SetPan { track, pan } => TrackChange::SetPan { track, pan: *pan },
-            TrackChangeAsked::SetCurve { track, setting, to, points } => TrackChange::SetCurve { track, setting: *setting, to, points },
-            TrackChangeAsked::ChangePoint { track, setting, to, points } => TrackChange::ChangePoint { track, setting: *setting, to, points },
+            TrackChangeAsked::SetCurve { track, setting, to, place, points } => TrackChange::SetCurve { track, setting: *setting, to, place: *place, points },
+            TrackChangeAsked::ChangePoint { track, setting, to, place, points } => {
+                TrackChange::ChangePoint { track, setting: *setting, to, place: *place, points }
+            }
             TrackChangeAsked::SetPlugin { track, plugin } => TrackChange::SetPlugin { track, plugin, found },
             TrackChangeAsked::ClearPlugin { track } => TrackChange::ClearPlugin { track, found },
             TrackChangeAsked::AddEffect { track, plugin } => TrackChange::AddEffect { track, effect: plugin, found },
@@ -280,8 +296,10 @@ fn track_change_asked(fields: Fields) -> Option<TrackChangeAsked> {
         return Some(TrackChangeAsked::AddBus { name: fields.named_if_given("name")? });
     }
     match operation {
-        "set_curve" => return curve_asked(fields, |track, setting, to, points| TrackChangeAsked::SetCurve { track, setting, to, points }),
-        "change_point" => return curve_asked(fields, |track, setting, to, points| TrackChangeAsked::ChangePoint { track, setting, to, points }),
+        "set_curve" => return curve_asked(fields, |key, points| TrackChangeAsked::SetCurve { track: key.track, setting: key.setting, to: key.to, place: key.place, points }),
+        "change_point" => {
+            return curve_asked(fields, |key, points| TrackChangeAsked::ChangePoint { track: key.track, setting: key.setting, to: key.to, place: key.place, points });
+        }
         "add_effect" | "remove_effect" | "move_effect" | "effect_off" | "effect_on" => return effect_change_asked(fields, operation),
         "set_plugin_controls" => return plugin_controls_set_asked(fields),
         _ => {}
@@ -331,10 +349,22 @@ pub(super) fn track_or_master(fields: Fields, field: &str) -> Option<String> {
     fields.optional(field, text).map(|given| given.map(trimmed).unwrap_or_default())
 }
 
-fn curve_asked(fields: Fields, asked: impl FnOnce(String, CurveSetting, String, Vec<PointAsked>) -> TrackChangeAsked) -> Option<TrackChangeAsked> {
+struct CurveKey {
+    track: String,
+    setting: CurveSetting,
+    to: String,
+    place: usize,
+}
+
+fn curve_asked(fields: Fields, asked: impl FnOnce(CurveKey, Vec<PointAsked>) -> TrackChangeAsked) -> Option<TrackChangeAsked> {
     let setting = fields.needed("setting", curve_setting)?;
-    let to = if setting == CurveSetting::Send { fields.named("name")? } else { String::new() };
-    Some(asked(track_or_master(fields, "track")?, setting, to, fields.needed("points", points_asked)?))
+    let (to, place) = match setting {
+        CurveSetting::Send => (fields.named("name")?, 0),
+        CurveSetting::Control => (fields.named("name")?, amount_in(fields, 0, i64::from(u32::MAX))? as usize),
+        _ => (String::new(), 0),
+    };
+    let key = CurveKey { track: track_or_master(fields, "track")?, setting, to, place };
+    Some(asked(key, fields.needed("points", points_asked)?))
 }
 
 fn curve_setting(value: &serde_json::Value) -> Option<CurveSetting> {
@@ -349,9 +379,13 @@ fn point_asked(value: &serde_json::Value) -> Option<PointAsked> {
     let point = Fields::of(value);
     Some(PointAsked {
         at: point.needed("at", text)?.to_string(),
-        value: point.needed("value", whole)?,
+        value: point.needed("value", value_asked)?,
         bend: point.optional("bend", whole)?.unwrap_or_default(),
     })
+}
+
+fn value_asked(value: &serde_json::Value) -> Option<ValueAsked> {
+    whole(value).map(ValueAsked::Whole).or_else(|| Some(ValueAsked::Said(text(value)?.to_string())))
 }
 
 fn change_track_needs() -> String {
@@ -362,9 +396,11 @@ fn change_track_needs() -> String {
          move with track and amount (the place to move it to among the tracks, from 1 at the top), set_sound with track and sound, \
          set_glide with track and amount (the glide time: a whole number of milliseconds from 0 to {MAX_GLIDE_MS}), \
          set_pan with track and amount (the pan: a whole number from -{HARD_SIDE}, hard left, to {HARD_SIDE}, hard right, 0 at the centre), \
-         set_curve with setting (volume, pan, master_volume or send), track (\"\" for master_volume), name (for send, the bus sent to) and points (a list of \
-         {{at, value, bend}}, at a moment such as \"3.2.000\", value a whole number and bend one from -100 to 100, 0 straight; an empty list clears the curve), \
-         change_point with setting, track, name (for send) and points (the point as it is, then what it becomes, or alone to delete it), \
+         set_curve with setting (volume, pan, master_volume, send or control), track (\"\" for master_volume or the master's effects), \
+         name (for send, the bus sent to; for control, the knob as plugin_controls lists it), amount (for control, the effect's place among the strip's effects, from 1) and points (a list of \
+         {{at, value, bend}}, at a moment such as \"3.2.000\", value a whole number, or for control the knob's value in its units or one of its named values as a string, \
+         and bend one from -100 to 100, 0 straight; an empty list clears the curve), \
+         change_point with setting, track, name (for send or control), amount (for control) and points (the point as it is, then what it becomes, or alone to delete it), \
          set_plugin with track and plugin (the id of an instrument plugin SAW has found), clear_plugin with track, \
          add_effect with track (\"\" for the master) and plugin (the id of an effect plugin SAW has found), \
          remove_effect with track (\"\" for the master) and amount (the effect's place among its effects, from 1), \

@@ -781,10 +781,16 @@ const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: E
       line: `Panned "${change.track}" ${panInWords(panning.pan)} → ${panInWords(change.pan)}`,
     };
   },
-  setCurve: (before, change) =>
-    curveEdited(before, change, (curve, meter) => curveWritten(curve, change.setting, curveOf(change.setting, change.track, change.to), change.points, meter)),
-  changePoint: (before, change) =>
-    curveEdited(before, change, (curve, meter) => pointChanged(curve, change.setting, curveOf(change.setting, change.track, change.to), change.points, meter)),
+  setCurve: (before, change) => {
+    if (change.setting === "control") return knobCurveCarded(before, change);
+    const setting = change.setting;
+    return curveEdited(before, { ...change, setting }, (curve, meter) => curveWritten(curve, setting, curveOf(setting, change.track, change.to), wholesOf(change.points), meter));
+  },
+  changePoint: (before, change) => {
+    if (change.setting === "control") return knobCurveCarded(before, change);
+    const setting = change.setting;
+    return curveEdited(before, { ...change, setting }, (curve, meter) => pointChanged(curve, setting, curveOf(setting, change.track, change.to), wholesOf(change.points), meter));
+  },
   setPlugin: ({ tracks, notes }, change) => {
     const playing = trackNamedOrRefused(tracks, change.track);
     if (playing.plugin === change.plugin) throw "nothing was changed: the track is already as asked";
@@ -904,24 +910,39 @@ const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: E
   },
 };
 
-const CURVE_RANGES: Readonly<Record<CurveSetting, readonly [number, number]>> = {
+type WholeSetting = Exclude<CurveSetting, "control">;
+
+type WholePoint = Omit<PointAsked, "value"> & { value: number };
+
+const wholesOf = (points: readonly PointAsked[]): WholePoint[] => points.map((point) => ({ ...point, value: Number(point.value) }));
+
+function knobCurveCarded({ tracks, notes, ticksPerBar, ticksPerBeat }: TrackLists, change: { track: string; to: string; place: number; points: readonly PointAsked[] }): TracksChanged {
+  const strip = change.track === "" ? "the master" : `"${change.track}"`;
+  const said = change.points.map((point) => {
+    const typed = positionTyped(point.at, { ticksPerBar, ticksPerBeat }, Number.MAX_SAFE_INTEGER);
+    return `${point.value} at ${"refused" in typed ? point.at : positionText(typed.tick, { ticksPerBar, ticksPerBeat })}`;
+  });
+  return { tracks, notes, line: `${change.to} curve of effect ${change.place} on ${strip}: ${said.join(" → ")}` };
+}
+
+const CURVE_RANGES: Readonly<Record<WholeSetting, readonly [number, number]>> = {
   volume: [0, 100],
   pan: [-HARD_SIDE, HARD_SIDE],
   master_volume: [0, 100],
   send: [0, MOST_SENT],
 };
 
-const CURVE_NAMES: Readonly<Record<CurveSetting, string>> = { volume: "volume", pan: "pan", master_volume: "master volume", send: "send" };
+const CURVE_NAMES: Readonly<Record<WholeSetting, string>> = { volume: "volume", pan: "pan", master_volume: "master volume", send: "send" };
 
-const TRACK_CURVES: Readonly<Record<Exclude<CurveSetting, "master_volume" | "send">, "volumeCurve" | "panCurve">> = {
+const TRACK_CURVES: Readonly<Record<Exclude<WholeSetting, "master_volume" | "send">, "volumeCurve" | "panCurve">> = {
   volume: "volumeCurve",
   pan: "panCurve",
 };
 
-const curveValueInWords = (setting: CurveSetting, value: number) =>
+const curveValueInWords = (setting: WholeSetting, value: number) =>
   setting === "pan" ? panInWords(value) : `${value}%`;
 
-const curveOf = (setting: CurveSetting, track: string, to: string) => {
+const curveOf = (setting: WholeSetting, track: string, to: string) => {
   if (setting === "master_volume") return "master volume curve";
   if (setting === "send") return `send to "${to}" curve on "${track}"`;
   return `${CURVE_NAMES[setting]} curve on "${track}"`;
@@ -931,7 +952,7 @@ type CurveEdited = { points: CurvePoint[]; line: string };
 
 function curveEdited(
   { tracks, buses, notes, ticksPerBar, ticksPerBeat, masterVolumeCurve }: TrackLists,
-  change: { track: string; setting: CurveSetting; to: string },
+  change: { track: string; setting: WholeSetting; to: string },
   edit: (curve: readonly CurvePoint[], meter: Meter) => CurveEdited,
 ): TracksChanged {
   const meter = { ticksPerBar, ticksPerBeat };
@@ -958,20 +979,20 @@ const curveCard = (whose: string, what: string) => {
   return `${whose[0].toUpperCase()}${whose.slice(1)}: ${what}`;
 };
 
-const wholeOf = (setting: CurveSetting, value: number) => Math.round(setting === "volume" ? value * 100 : value);
+const wholeOf = (setting: WholeSetting, value: number) => Math.round(setting === "volume" ? value * 100 : value);
 
-const pointSaid = (setting: CurveSetting, whole: number, tick: number, meter: Meter) => `${curveValueInWords(setting, whole)} at ${positionText(tick, meter)}`;
+const pointSaid = (setting: WholeSetting, whole: number, tick: number, meter: Meter) => `${curveValueInWords(setting, whole)} at ${positionText(tick, meter)}`;
 
 const whichWayBent = (bend: number) => `${bend > 0 ? "up" : "down"} ${Math.abs(bend)}%`;
 
 const rampSaid = (bend: number) => (bend === 0 ? "" : ` (ramp bent ${whichWayBent(bend)})`);
 
-const pointBentSaid = (setting: CurveSetting, point: PointAsked, tick: number, meter: Meter) => `${pointSaid(setting, point.value, tick, meter)}${rampSaid(point.bend)}`;
+const pointBentSaid = (setting: WholeSetting, point: WholePoint, tick: number, meter: Meter) => `${pointSaid(setting, point.value, tick, meter)}${rampSaid(point.bend)}`;
 
-const asCurvePoint = (setting: CurveSetting, point: PointAsked, tick: number): CurvePoint =>
+const asCurvePoint = (setting: WholeSetting, point: WholePoint, tick: number): CurvePoint =>
   point.bend === 0 ? { tick, value: curveValueOf(setting, point.value) } : { tick, value: curveValueOf(setting, point.value), bend: point.bend / 100 };
 
-function tickAsked(setting: CurveSetting, point: PointAsked, meter: Meter): number {
+function tickAsked(setting: WholeSetting, point: WholePoint, meter: Meter): number {
   const typed = positionTyped(point.at, meter, Number.MAX_SAFE_INTEGER);
   if ("refused" in typed) throw `nothing was changed: a point's at is a moment written bar.beat.tick (got "${point.at}")`;
   const [least, most] = CURVE_RANGES[setting];
@@ -981,9 +1002,9 @@ function tickAsked(setting: CurveSetting, point: PointAsked, meter: Meter): numb
   return typed.tick;
 }
 
-const curveValueOf = (setting: CurveSetting, whole: number) => (setting === "volume" ? whole / 100 : whole);
+const curveValueOf = (setting: WholeSetting, whole: number) => (setting === "volume" ? whole / 100 : whole);
 
-function curveWritten(before: readonly CurvePoint[], setting: CurveSetting, whose: string, points: readonly PointAsked[], meter: Meter): CurveEdited {
+function curveWritten(before: readonly CurvePoint[], setting: WholeSetting, whose: string, points: readonly WholePoint[], meter: Meter): CurveEdited {
   if (points.length === 0) return { points: [], line: `Cleared the ${whose}` };
   const written = points.map((point) => asCurvePoint(setting, point, tickAsked(setting, point, meter)));
   const [first, last] = [written[0].tick, written[written.length - 1].tick];
@@ -996,7 +1017,7 @@ function curveWritten(before: readonly CurvePoint[], setting: CurveSetting, whos
   };
 }
 
-function pointChanged(before: readonly CurvePoint[], setting: CurveSetting, whose: string, points: readonly PointAsked[], meter: Meter): CurveEdited {
+function pointChanged(before: readonly CurvePoint[], setting: WholeSetting, whose: string, points: readonly WholePoint[], meter: Meter): CurveEdited {
   const [from, to] = points;
   const fromTick = tickAsked(setting, from, meter);
   const place = before.findIndex((point) => point.tick === fromTick && wholeOf(setting, point.value) === from.value);

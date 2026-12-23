@@ -1237,7 +1237,8 @@ pub use beatbox::{
 };
 pub use bring_back::{BringBackError, BroughtBack};
 pub use change::{Changed, KINDS_OF_CHANGE, KindCount, KindOfChange};
-pub use claudes_curves::{CardedCurveEdit, CurveAskRefusal, CurveAsked, CurveSetting, LAST_BAR_OF_A_CURVE, PointAsked};
+pub use claudes_curves::{CardedCurveEdit, CurveAskRefusal, CurveSetting, LAST_BAR_OF_A_CURVE, PointAsked, ValueAsked};
+pub(crate) use claudes_curves::{CurveAsked, CurveUnits};
 pub use clock::FrameClock;
 pub use cycling::Cycling;
 pub use quantise::{SWING_PERCENTS, SWING_STEPS, SwingRefusal, swing_step_names};
@@ -1279,7 +1280,7 @@ pub use picks::Picks;
 pub use plugin_sound::plugin_sound_name;
 pub use plugins_not_running::{NotRunning, PluginAt, PluginsNotRunning, StripRunning, plugins_to_restart};
 pub use plugin_controls::{ControlSet, ControlsChanged, ControlsNotSet, ControlsOf, ControlsSetRefused, ControlsToSet, controls_card, controls_set_asked, ON_OR_OFF, PluginControl, PluginControls, PluginControlsRefused, PluginPlace, says_what_it_does};
-pub(crate) use plugin_controls::PluginsOn;
+pub(crate) use plugin_controls::{KnobAsked, PluginsOn};
 pub use plugin::{AudioUnitId, FourCharCode, PluginFormat, PluginFound, PluginId, PluginIdRefused, PluginNotPlayable, PluginRef, PluginRole, PluginsFound};
 pub use pitches_named::{BadName, NoPitchesThere, NotesStartingInError};
 pub use notation::{BadLine, NOTE_NAMES, NotesError, RegionError, quoted_name};

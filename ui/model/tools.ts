@@ -552,10 +552,10 @@ function changeTrackSpec(sounds: readonly SoundView[]): ToolSpec {
       "among the tracks, 1 at the top, and the others close up around it; reorder tracks only when the user asks. Adding with the sound \"audio\" makes an audio track: it holds no " +
       "notes and stays empty until audio is imported, and what it plays cannot be set. set_glide sets how long a track whose sound plays " +
       "one note at a time takes to slide into a note that overlaps the one before; it is refused on any other track. set_pan places a " +
-      "track between the left and right speakers, from -100 (hard left) through 0 (centre) to 100 (hard right). set_curve gives a track's " +
-      "volume or pan, a send's amount, or the master volume, a curve: points at any moment, joined by ramps that may bend, that the " +
-      "setting follows as the song plays; it replaces the curve's points from the first moment given to the last and keeps the rest, " +
-      "so one point adds it, and no points clears the curve. change_point moves, deletes or bends one point and keeps the rest. set_plugin has a track play an instrument plugin SAW has found in place of its built-in " +
+      "track between the left and right speakers, from -100 (hard left) through 0 (centre) to 100 (hard right). set_curve gives a setting " +
+      "a curve: points at any moment, joined by ramps that may bend, that the " +
+      "setting follows as the song plays; it replaces the curve's points from the first moment given to the last, " +
+      "so one point adds it and none clears it. change_point moves, deletes or bends one point and keeps the rest. set_plugin has a track play an instrument plugin SAW has found in place of its built-in " +
       "sound, and clear_plugin gives the track its built-in sound back. add_effect puts an effect plugin SAW has found at the end " +
       "of a track's effects, remove_effect takes off the effect in a place among them, and move_effect moves the effect in a place onto another track, last among its effects, " +
       "with its settings, as the user drags it between strips in Mix (onto its own track, it goes last there), and effect_off and effect_on switch the effect in a place off and on, " +
@@ -625,19 +625,19 @@ function changeTrackSpec(sounds: readonly SoundView[]): ToolSpec {
           type: "string",
           enum: [...CURVE_SETTINGS, NO_SETTING],
           description:
-            `For set_curve and change_point: the curve's setting, volume or pan of track, send from track to the bus in name, or master_volume (with track ""). Otherwise "${NO_SETTING}".`,
+            `For set_curve and change_point: the curve's setting, volume or pan of track, send from track to the bus in name, master_volume (with track ""), or control: the knob name of the effect amount on track. Otherwise "${NO_SETTING}".`,
         },
         points: {
           type: "array",
           items: {
             type: "object",
-            properties: { at: { type: "string" }, value: { type: "integer" }, bend: { type: "integer" } },
+            properties: { at: { type: "string" }, value: { type: ["integer", "string"] }, bend: { type: "integer" } },
             required: ["at", "value", "bend"],
             additionalProperties: false,
           },
           description:
             'For set_curve: the points, in the order they are heard. at is a moment, bar.beat.tick as <project_context> gives it ("3.2.000"; "3.2" and "3" are read too). ' +
-            `value is the setting's own: volume, master_volume and send 0 to 100, pan -${HARD_SIDE} to ${HARD_SIDE}. ` +
+            `value is the setting's own: 0 to 100, pan -${HARD_SIDE} to ${HARD_SIDE}, control the knob's units or names. ` +
             "bend, -100 to 100, bows the ramp from the point to the next up (above 0) or down (below 0) from straight (0). " +
             "Two points at one moment are an instant jump. [] clears the curve. " +
             "For change_point: the point as it is (its at and value), then what it becomes, its bend included; given alone, it is deleted. Otherwise [].",

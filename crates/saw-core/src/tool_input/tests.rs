@@ -307,20 +307,37 @@ fn change_track_reads_set_curve_with_its_setting_and_points_and_no_track_for_the
     let fade_in = json!([{ "at": "1.1.000", "value": 0, "bend": -50 }, { "at": "5.3", "value": 80, "bend": 0 }]);
     assert_eq!(
         asked("change_track", json!({ "operation": "set_curve", "track": "Strings", "setting": "volume", "points": fade_in })),
-        json!({ "type": "setCurve", "track": "Strings", "setting": "volume", "to": "", "points": fade_in })
+        json!({ "type": "setCurve", "track": "Strings", "setting": "volume", "to": "", "place": 0, "points": fade_in })
     );
     assert_eq!(
         asked("change_track", json!({ "operation": "set_curve", "track": "Strings", "setting": "volume", "points": [{ "at": "2", "value": 10 }] })),
-        json!({ "type": "setCurve", "track": "Strings", "setting": "volume", "to": "", "points": [{ "at": "2", "value": 10, "bend": 0 }] }),
+        json!({ "type": "setCurve", "track": "Strings", "setting": "volume", "to": "", "place": 0, "points": [{ "at": "2", "value": 10, "bend": 0 }] }),
         "a point given without a bend is straight"
     );
     assert_eq!(
         asked("change_track", json!({ "operation": "set_curve", "track": "", "setting": "master_volume", "points": [] })),
-        json!({ "type": "setCurve", "track": "", "setting": "master_volume", "to": "", "points": [] })
+        json!({ "type": "setCurve", "track": "", "setting": "master_volume", "to": "", "place": 0, "points": [] })
     );
     for (setting, points) in [(json!("none"), json!([])), (json!("tempo"), json!([])), (json!("pan"), json!(null)), (json!("pan"), json!([{ "bar": 1, "value": 1 }])), (json!("pan"), json!([{ "at": 3, "value": 1 }])), (json!("pan"), json!([{ "at": "3", "value": 1, "bend": 0.5 }]))] {
         let words = refusal("change_track", json!({ "operation": "set_curve", "track": "Hats", "setting": setting, "points": points }));
-        assert!(words.contains("set_curve with setting (volume, pan, master_volume or send)"), "{words}");
+        assert!(words.contains("set_curve with setting (volume, pan, master_volume, send or control)"), "{words}");
+    }
+}
+
+#[test]
+fn change_track_reads_a_knobs_curve_by_the_effects_place_in_amount_and_the_knob_in_name_with_values_as_numbers_or_names() {
+    let points = json!([{ "at": "1", "value": 400, "bend": 0 }, { "at": "5", "value": "Low-pass", "bend": 0 }, { "at": "9", "value": "0.5 s", "bend": 0 }]);
+    assert_eq!(
+        asked("change_track", json!({ "operation": "set_curve", "track": "Keys", "setting": "control", "name": "Cutoff", "amount": 2, "points": points })),
+        json!({ "type": "setCurve", "track": "Keys", "setting": "control", "to": "Cutoff", "place": 2, "points": points })
+    );
+    for fields in [
+        json!({ "operation": "set_curve", "track": "Keys", "setting": "control", "name": "", "amount": 1, "points": [] }),
+        json!({ "operation": "set_curve", "track": "Keys", "setting": "control", "name": "Cutoff", "amount": -1, "points": [] }),
+        json!({ "operation": "set_curve", "track": "Keys", "setting": "control", "name": "Cutoff", "amount": 1, "points": [{ "at": "1", "value": null }] }),
+    ] {
+        let words = refusal("change_track", fields.clone());
+        assert!(words.contains("amount (for control, the effect's place among the strip's effects, from 1)"), "{fields}: {words}");
     }
 }
 
@@ -333,7 +350,7 @@ fn change_track_reads_a_send_and_a_send_curve_by_the_bus_in_name() {
     assert_eq!(asked("change_track", json!({ "operation": "remove_send", "track": "Echo", "name": "Reverb" })), json!({ "type": "removeSend", "track": "Echo", "to": "Reverb" }));
     assert_eq!(
         asked("change_track", json!({ "operation": "change_point", "track": "Keys", "setting": "send", "name": "Reverb", "points": [{ "at": "9", "value": 0 }] })),
-        json!({ "type": "changePoint", "track": "Keys", "setting": "send", "to": "Reverb", "points": [{ "at": "9", "value": 0, "bend": 0 }] })
+        json!({ "type": "changePoint", "track": "Keys", "setting": "send", "to": "Reverb", "place": 0, "points": [{ "at": "9", "value": 0, "bend": 0 }] })
     );
     for fields in [
         json!({ "operation": "set_send", "track": "Keys", "name": "Reverb", "amount": 101 }),
@@ -351,14 +368,14 @@ fn change_track_reads_change_point_with_the_point_as_it_is_and_what_it_becomes()
     let moved = json!([{ "at": "3.2.000", "value": 50, "bend": 0 }, { "at": "4", "value": 80, "bend": 30 }]);
     assert_eq!(
         asked("change_track", json!({ "operation": "change_point", "track": "Strings", "setting": "pan", "points": moved })),
-        json!({ "type": "changePoint", "track": "Strings", "setting": "pan", "to": "", "points": moved })
+        json!({ "type": "changePoint", "track": "Strings", "setting": "pan", "to": "", "place": 0, "points": moved })
     );
     assert_eq!(
         asked("change_track", json!({ "operation": "change_point", "track": "", "setting": "master_volume", "points": [{ "at": "9", "value": 0 }] })),
-        json!({ "type": "changePoint", "track": "", "setting": "master_volume", "to": "", "points": [{ "at": "9", "value": 0, "bend": 0 }] })
+        json!({ "type": "changePoint", "track": "", "setting": "master_volume", "to": "", "place": 0, "points": [{ "at": "9", "value": 0, "bend": 0 }] })
     );
     let words = refusal("change_track", json!({ "operation": "change_point", "track": "Hats", "setting": "none", "points": [] }));
-    assert!(words.contains("change_point with setting, track, name (for send) and points"), "{words}");
+    assert!(words.contains("change_point with setting, track, name (for send or control), amount (for control) and points"), "{words}");
 }
 
 #[test]
@@ -398,9 +415,11 @@ duplicate with track (and name, or empty to have it named after the original), r
 move with track and amount (the place to move it to among the tracks, from 1 at the top), set_sound with track and sound, \
 set_glide with track and amount (the glide time: a whole number of milliseconds from 0 to 1000), \
 set_pan with track and amount (the pan: a whole number from -100, hard left, to 100, hard right, 0 at the centre), \
-set_curve with setting (volume, pan, master_volume or send), track (\"\" for master_volume), name (for send, the bus sent to) and points (a list of \
-{at, value, bend}, at a moment such as \"3.2.000\", value a whole number and bend one from -100 to 100, 0 straight; an empty list clears the curve), \
-change_point with setting, track, name (for send) and points (the point as it is, then what it becomes, or alone to delete it), \
+set_curve with setting (volume, pan, master_volume, send or control), track (\"\" for master_volume or the master's effects), \
+name (for send, the bus sent to; for control, the knob as plugin_controls lists it), amount (for control, the effect's place among the strip's effects, from 1) and points (a list of \
+{at, value, bend}, at a moment such as \"3.2.000\", value a whole number, or for control the knob's value in its units or one of its named values as a string, \
+and bend one from -100 to 100, 0 straight; an empty list clears the curve), \
+change_point with setting, track, name (for send or control), amount (for control) and points (the point as it is, then what it becomes, or alone to delete it), \
 set_plugin with track and plugin (the id of an instrument plugin SAW has found), clear_plugin with track, \
 add_effect with track (\"\" for the master) and plugin (the id of an effect plugin SAW has found), \
 remove_effect with track (\"\" for the master) and amount (the effect's place among its effects, from 1), \

@@ -5,6 +5,7 @@ use saw_core::{ControlsChanged, ControlsOf, ControlsToSet, PluginControl, Plugin
 
 use saw_plugin_host::{Found, Parameter};
 
+use crate::built_in_effects::is_saws_own;
 use crate::plugin_helpers::{PlaceRead, PluginHelpers};
 use crate::plugin_scan::name_of;
 use crate::{AppState, lock, session_taken_now};
@@ -18,6 +19,7 @@ pub fn control_for_the_core(control: &Parameter) -> PluginControl {
         most: control.most,
         value: control.value,
         value_names: control.value_names.clone(),
+        logarithmic: control.logarithmic,
     }
 }
 
@@ -30,6 +32,7 @@ pub fn controls_for_the_core(read: Vec<PlaceRead>, found: &[Found]) -> PluginCon
                 place: place.place,
                 name: name_of(found, &place.plugin).to_string(),
                 controls: place.controls.iter().map(control_for_the_core).collect(),
+                curves_followed: is_saws_own(&place.plugin),
                 plugin: place.plugin,
             })
             .collect(),

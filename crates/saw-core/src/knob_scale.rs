@@ -27,6 +27,16 @@ impl KnobScale {
         if self.stepped { self.least + (units - self.least).round() } else { units }
     }
 
+    pub fn position_of(self, units: f32) -> f32 {
+        let (start, end) = (*KNOB_RANGE.start(), *KNOB_RANGE.end());
+        let along = if self.through_the_octaves() {
+            (units / self.least).ln() / (self.most / self.least).ln()
+        } else {
+            (units - self.least) / (self.most - self.least)
+        };
+        if along.is_finite() { along.clamp(start, end) } else { start }
+    }
+
     fn through_the_octaves(self) -> bool {
         self.logarithmic && !self.stepped && self.least > 0.0 && self.most > 0.0
     }
@@ -69,6 +79,22 @@ mod tests {
         assert_eq!(KnobScale::linear(0.0, 100.0).units_at(-0.5), 0.0);
         assert_eq!(KnobScale::linear(0.0, 100.0).units_at(f32::NAN), 0.0);
         assert!(near(CUTOFF.units_at(7.0), 20_000.0));
+    }
+
+    #[test]
+    fn a_value_in_the_knobs_units_is_at_the_position_that_reads_it_back() {
+        assert!(near(CUTOFF.position_of(200.0), 1.0 / 3.0));
+        assert!(near(CUTOFF.units_at(CUTOFF.position_of(400.0)), 400.0));
+        assert_eq!(KnobScale::linear(-20.0, 40.0).position_of(10.0), 0.5);
+        let mode = KnobScale::in_steps(0.0, 2.0);
+        assert_eq!([0.0, 1.0, 2.0].map(|step| mode.units_at(mode.position_of(step))), [0.0, 1.0, 2.0]);
+    }
+
+    #[test]
+    fn a_value_past_a_knobs_ends_or_a_knob_with_no_span_is_at_an_end() {
+        assert_eq!(KnobScale::linear(0.0, 100.0).position_of(150.0), 1.0);
+        assert_eq!(CUTOFF.position_of(1.0), 0.0);
+        assert_eq!(KnobScale::linear(5.0, 5.0).position_of(5.0), 0.0);
     }
 
     #[test]

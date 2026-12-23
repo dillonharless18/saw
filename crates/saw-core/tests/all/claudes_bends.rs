@@ -16,7 +16,7 @@ fn strings_at_80() -> Band {
 }
 
 fn bent(position: &str, value: i64, bend: i64) -> PointAsked {
-    PointAsked { at: position.to_string(), value, bend }
+    PointAsked { at: position.to_string(), value: value.into(), bend }
 }
 
 fn at(position: &str, value: i64) -> PointAsked {
@@ -24,11 +24,11 @@ fn at(position: &str, value: i64) -> PointAsked {
 }
 
 fn set_curve<'a>(points: &'a [PointAsked]) -> TrackChange<'a> {
-    TrackChange::SetCurve { track: "Strings", setting: CurveSetting::Volume, to: "", points }
+    TrackChange::SetCurve { track: "Strings", setting: CurveSetting::Volume, to: "", place: 0, points }
 }
 
 fn change_point<'a>(points: &'a [PointAsked]) -> TrackChange<'a> {
-    TrackChange::ChangePoint { track: "Strings", setting: CurveSetting::Volume, to: "", points }
+    TrackChange::ChangePoint { track: "Strings", setting: CurveSetting::Volume, to: "", place: 0, points }
 }
 
 impl Band {

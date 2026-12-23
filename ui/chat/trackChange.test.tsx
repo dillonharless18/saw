@@ -1270,7 +1270,7 @@ describe("Claude and sends", () => {
     expect(bridge.trackChanges.slice(1)).toEqual([
       { type: "setSend", track: "Synth", to: "Echo", amount: 25 },
       { type: "setSend", track: "Synth", to: "Echo", amount: 40 },
-      { type: "setCurve", track: "Synth", setting: "send", to: "Echo", points: [{ at: "1", value: 0, bend: 0 }, { at: "3", value: 40, bend: 0 }] },
+      { type: "setCurve", track: "Synth", setting: "send", to: "Echo", place: 0, points: [{ at: "1", value: 0, bend: 0 }, { at: "3", value: 40, bend: 0 }] },
       { type: "removeSend", track: "Synth", to: "Echo" },
     ]);
     expect(within(await card()).getAllByRole("list").map((change) => change.textContent).slice(1)).toEqual([

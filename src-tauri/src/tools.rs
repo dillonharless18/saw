@@ -1627,8 +1627,8 @@ mod tests {
     fn a_curve_from_the_model_becomes_the_cores_and_its_summary_says_it_can_be_undone() {
         let mut session = demo_session();
         let fade_in = track_change(r#"{"type":"setCurve","track":"Synth","setting":"volume","to":"","points":[{"at":"1.1.000","value":0,"bend":0},{"at":"5","value":80,"bend":0}]}"#);
-        let points = [PointAsked { at: "1.1.000".to_string(), value: 0, bend: 0 }, PointAsked { at: "5".to_string(), value: 80, bend: 0 }];
-        assert_eq!(fade_in.as_change(&PluginsFound::default()), TrackChange::SetCurve { track: "Synth", setting: CurveSetting::Volume, to: "", points: &points });
+        let points = [PointAsked { at: "1.1.000".to_string(), value: 0.into(), bend: 0 }, PointAsked { at: "5".to_string(), value: 80.into(), bend: 0 }];
+        assert_eq!(fade_in.as_change(&PluginsFound::default()), TrackChange::SetCurve { track: "Synth", setting: CurveSetting::Volume, to: "", place: 0, points: &points });
 
         let (summary, _) = track_changed(&mut session, &fade_in, &PluginsFound::default()).unwrap();
 

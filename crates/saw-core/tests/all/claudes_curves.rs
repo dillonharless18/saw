@@ -20,15 +20,15 @@ fn strings_at_80() -> Band {
 }
 
 fn at(position: &str, value: i64) -> PointAsked {
-    PointAsked { at: position.to_string(), value, bend: 0 }
+    PointAsked { at: position.to_string(), value: value.into(), bend: 0 }
 }
 
 fn set_curve<'a>(track: &'a str, setting: CurveSetting, points: &'a [PointAsked]) -> TrackChange<'a> {
-    TrackChange::SetCurve { track, setting, to: "", points }
+    TrackChange::SetCurve { track, setting, to: "", place: 0, points }
 }
 
 fn change_point<'a>(track: &'a str, setting: CurveSetting, points: &'a [PointAsked]) -> TrackChange<'a> {
-    TrackChange::ChangePoint { track, setting, to: "", points }
+    TrackChange::ChangePoint { track, setting, to: "", place: 0, points }
 }
 
 impl Band {

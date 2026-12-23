@@ -52,6 +52,10 @@ pub fn built_in_effects() -> Vec<Found> {
     BUILT_INS.iter().map(found).collect()
 }
 
+pub fn is_saws_own(id: &str) -> bool {
+    built_in(id).is_some()
+}
+
 pub fn saw_draws_its_window(id: &str) -> bool {
     built_in(id).is_some()
 }

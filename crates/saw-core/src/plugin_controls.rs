@@ -4,7 +4,8 @@ use std::fmt;
 use crate::notation::{no_track_named, quoted_name};
 use crate::tool_input::PluginControlsAsked;
 use crate::strip::MASTER_WORDS;
-use crate::{Bus, Command, PluginRef, Project, Strip, StripKey, Track};
+use crate::claudes_curves::{CurveAskRefusal, knob_curve_in_words};
+use crate::{Automated, Bus, Command, ControlId, EffectSlot, KnobScale, PluginRef, Project, Strip, StripKey, Track};
 
 pub const ON_OR_OFF: &str = "on or off";
 const WORDS_THAT_NAME_NOTHING: [&str; 13] =
@@ -21,6 +22,23 @@ pub struct PluginControl {
     pub most: f32,
     pub value: f32,
     pub value_names: Vec<String>,
+    pub logarithmic: bool,
+}
+
+impl PluginControl {
+    pub fn scale(&self) -> KnobScale {
+        if !self.value_names.is_empty() || self.unit == ON_OR_OFF {
+            KnobScale::in_steps(self.least, self.most)
+        } else if self.logarithmic {
+            KnobScale::logarithmic(self.least, self.most)
+        } else {
+            KnobScale::linear(self.least, self.most)
+        }
+    }
+
+    pub(crate) fn in_words(&self, position: f32) -> String {
+        shown(self, self.scale().units_at(position))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,19 +75,32 @@ pub(crate) struct PluginsOn<'p> {
     words: String,
     instrument: Option<&'p PluginRef>,
     effects: &'p [PluginRef],
+    slots: &'p [EffectSlot],
 }
 
 impl<'p> PluginsOn<'p> {
     pub(crate) fn track(track: &'p Track) -> Self {
-        PluginsOn { key: StripKey::Track(track.id), words: quoted_name(&track.name), instrument: track.instrument.as_ref(), effects: &track.strip.effects }
+        PluginsOn {
+            key: StripKey::Track(track.id),
+            words: quoted_name(&track.name),
+            instrument: track.instrument.as_ref(),
+            effects: &track.strip.effects,
+            slots: &track.strip.effect_slots,
+        }
     }
 
     pub(crate) fn bus(bus: &'p Bus) -> Self {
-        PluginsOn { key: StripKey::Bus(bus.id), words: format!("the bus {}", quoted_name(&bus.name)), instrument: None, effects: &bus.strip.effects }
+        PluginsOn {
+            key: StripKey::Bus(bus.id),
+            words: format!("the bus {}", quoted_name(&bus.name)),
+            instrument: None,
+            effects: &bus.strip.effects,
+            slots: &bus.strip.effect_slots,
+        }
     }
 
     pub(crate) fn master(strip: &'p Strip) -> Self {
-        PluginsOn { key: StripKey::Master, words: MASTER_WORDS.to_string(), instrument: None, effects: &strip.effects }
+        PluginsOn { key: StripKey::Master, words: MASTER_WORDS.to_string(), instrument: None, effects: &strip.effects, slots: &strip.effect_slots }
     }
 
     fn places(&self) -> impl Iterator<Item = PluginPlace> + '_ {
@@ -84,6 +115,21 @@ pub struct ControlsOf {
     pub plugin: String,
     pub name: String,
     pub controls: Vec<PluginControl>,
+    pub curves_followed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct KnobAsked {
+    pub(crate) of: Automated,
+    pub(crate) control: PluginControl,
+    pub(crate) name: String,
+    pub(crate) effect: String,
+}
+
+impl KnobAsked {
+    pub(crate) fn curve_name(&self) -> String {
+        format!("{} curve of {}", self.name, self.effect)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -272,6 +318,22 @@ impl PluginControls {
         Ok(listing(read, &place.on(&strip), &asked.words))
     }
 
+    pub(crate) fn knob_asked(&self, strip: &PluginsOn, place: usize, named: &str) -> Result<KnobAsked, CurveAskRefusal> {
+        let effect_place = place.checked_sub(1).map(PluginPlace::Effect).ok_or(CurveAskRefusal::NotAnEffect)?;
+        let read = self.read_at(strip, effect_place).map_err(|refused| CurveAskRefusal::EffectNotRead(refused.to_string()))?;
+        let effect = format!("{}, {}", quoted_name(&read.name), effect_place.on(strip));
+        if !read.curves_followed {
+            return Err(CurveAskRefusal::NotFollowed { effect });
+        }
+        let told = told(&read.controls);
+        let wanted = named.trim().to_lowercase();
+        let Some((control, name)) = told.named.iter().find(|(_, name)| name.to_lowercase() == wanted) else {
+            return Err(CurveAskRefusal::NoSuchKnob { effect, said: named.trim().to_string(), knobs: told.named.iter().map(|(_, name)| name.clone()).collect() });
+        };
+        let slot = strip.slots.get(place - 1).ok_or_else(|| CurveAskRefusal::EffectNotRead(effect.clone()))?;
+        Ok(KnobAsked { of: Automated::Control { strip: strip.key, effect: slot.id, control: ControlId(control.id) }, control: (*control).clone(), name: name.clone(), effect })
+    }
+
     pub(crate) fn to_set(&self, strip: &PluginsOn, place: PluginPlace, said: &str) -> Result<ControlsSetCarded, ControlsNotSet> {
         let read = self.read_at(strip, place).map_err(ControlsNotSet::Place)?;
         let asked = controls_set_asked(&read.controls, said).map_err(|refused| ControlsNotSet::Values { plugin: read.name.clone(), refused })?;
@@ -298,14 +360,40 @@ impl PluginControls {
             .map(PluginsOn::track)
             .chain(project.buses().iter().map(PluginsOn::bus))
             .chain([PluginsOn::master(&project.master)])
-            .map(|strip| self.counted_lines(&strip))
+            .map(|strip| self.counted_lines(&strip, &|tick| project.position_at(tick).to_string()))
             .collect();
         if lines.is_empty() { String::new() } else { format!("{CONTEXT_HEADING}{lines}") }
     }
 
-    fn counted_lines(&self, strip: &PluginsOn) -> String {
-        strip.places().filter_map(|place| Some(counted_line(self.of(strip, place)?, &place.on(strip)))).collect()
+    fn counted_lines(&self, strip: &PluginsOn, position: &dyn Fn(u64) -> String) -> String {
+        strip
+            .places()
+            .filter_map(|place| {
+                let read = self.of(strip, place)?;
+                let on = place.on(strip);
+                Some(counted_line(read, &on) + &knob_curves_said(read, &on, slot_at(strip, place), position))
+            })
+            .collect()
     }
+}
+
+fn slot_at<'p>(strip: &PluginsOn<'p>, place: PluginPlace) -> Option<&'p EffectSlot> {
+    match place {
+        PluginPlace::Instrument => None,
+        PluginPlace::Effect(place) => strip.slots.get(place),
+    }
+}
+
+fn knob_curves_said(read: &ControlsOf, on: &str, slot: Option<&EffectSlot>, position: &dyn Fn(u64) -> String) -> String {
+    let Some(slot) = slot else {
+        return String::new();
+    };
+    told(&read.controls)
+        .named
+        .iter()
+        .filter_map(|(control, name)| knob_curve_in_words(control, &format!("{name} curve"), slot.curve_of(ControlId(control.id)), position))
+        .map(|said| format!("{}, {on}: {said}\n", quoted_name(&read.name)))
+        .collect()
 }
 
 fn counted_line(read: &ControlsOf, place: &str) -> String {
@@ -416,7 +504,7 @@ fn number_in(said: &str, unit: &str) -> Option<f32> {
     without_unit.parse::<f32>().ok().filter(|number| number.is_finite())
 }
 
-fn value_asked(control: &PluginControl, name: &str, said: &str) -> Result<f32, ControlsSetRefused> {
+pub(crate) fn value_asked(control: &PluginControl, name: &str, said: &str) -> Result<f32, ControlsSetRefused> {
     if !control.value_names.is_empty() {
         let index = control.value_names.iter().position(|value| value.to_lowercase() == said.to_lowercase());
         return index.map(|index| control.least + index as f32).ok_or_else(|| ControlsSetRefused::NotANamedValue {

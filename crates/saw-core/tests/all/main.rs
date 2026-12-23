@@ -22,6 +22,7 @@ mod claudes_bends;
 mod claudes_buses;
 mod claudes_sends;
 mod claudes_curves;
+mod claudes_knob_curves;
 mod claudes_mix_undo;
 mod claudes_master_effects;
 mod claudes_plugins;

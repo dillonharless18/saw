@@ -1,0 +1,180 @@
+use saw_core::{
+    Automated, Command, ControlId, ControlsOf, CurveSetting, PluginControl, PluginControls, PluginPlace, PluginRef, PointAsked, Project, Session, StripKey,
+    TimeSignature, TrackChange, TrackId, ValueAsked,
+};
+
+use crate::plugin_controls::{picked, plugin, ranged};
+
+const BAR: u64 = 3840;
+const FILTER: &str = "saw:filter";
+const DELAY: &str = "au:aufx:Dlay:ACME";
+const MODE: u32 = 0;
+const CUTOFF: u32 = 1;
+const WOBBLE_RATE: u32 = 3;
+
+struct Keys {
+    session: Session,
+    keys: TrackId,
+}
+
+fn filter_controls() -> Vec<PluginControl> {
+    vec![
+        picked(MODE, "Mode", 0.0, &["Low-pass", "Band-pass", "High-pass"]),
+        PluginControl { logarithmic: true, ..ranged(CUTOFF, "Cutoff", 20.0, 20_000.0, 20_000.0, "Hz") },
+        ranged(2, "Resonance", 0.0, 100.0, 0.0, ""),
+        picked(WOBBLE_RATE, "Wobble Rate", 0.0, &["Off", "1/1", "1/2", "1/4", "1/8", "1/16", "1/4T", "1/8T", "1/16T", "1/8."]),
+    ]
+}
+
+fn filter_read(strip: StripKey, place: usize) -> ControlsOf {
+    ControlsOf { strip, place: PluginPlace::Effect(place), plugin: FILTER.to_string(), name: "Filter".to_string(), controls: filter_controls(), curves_followed: true }
+}
+
+fn keys_with_a_filter_then_a_delay() -> Keys {
+    let project = Project::empty_with_track_named("Keys", TimeSignature::new(4, 4));
+    let keys = project.tracks()[0].id;
+    let mut session = Session::new(project);
+    let effect = |id: &str| Command::AddEffect { strip: StripKey::Track(keys), effect: PluginRef { id: id.to_string(), state: vec![1] } };
+    session.edit(vec![effect(FILTER), effect(DELAY)]).expect("the effects go on the track");
+    let delay = ControlsOf {
+        strip: StripKey::Track(keys),
+        place: PluginPlace::Effect(1),
+        plugin: DELAY.to_string(),
+        name: "Fake Delay".to_string(),
+        controls: vec![ranged(0, "Delay Time", 0.0, 2.0, 1.0, "s")],
+        curves_followed: false,
+    };
+    session.know_plugin_controls(PluginControls { read: vec![filter_read(StripKey::Track(keys), 0), delay] });
+    Keys { session, keys }
+}
+
+fn at(position: &str, value: impl Into<ValueAsked>) -> PointAsked {
+    PointAsked { at: position.to_string(), value: value.into(), bend: 0 }
+}
+
+fn on_knob<'a>(track: &'a str, place: usize, knob: &'a str, points: &'a [PointAsked]) -> TrackChange<'a> {
+    TrackChange::SetCurve { track, setting: CurveSetting::Control, to: knob, place, points }
+}
+
+fn point_on_knob<'a>(knob: &'a str, points: &'a [PointAsked]) -> TrackChange<'a> {
+    TrackChange::ChangePoint { track: "Keys", setting: CurveSetting::Control, to: knob, place: 1, points }
+}
+
+impl Keys {
+    fn knob(&self, control: u32) -> Automated {
+        let slot = self.session.project().strip(StripKey::Track(self.keys)).expect("the track's strip").effect_slots[0].id;
+        Automated::Control { strip: StripKey::Track(self.keys), effect: slot, control: ControlId(control) }
+    }
+
+    fn positions(&self, control: u32) -> Vec<(u64, f32)> {
+        self.session.project().curve(self.knob(control)).map_or_else(Vec::new, |curve| curve.points().iter().map(|point| (point.tick, (point.value * 1000.0).round() / 1000.0)).collect())
+    }
+
+    fn card(&mut self, change: TrackChange) -> Vec<String> {
+        self.session.change_track(change).expect("the curve is written").changes
+    }
+
+    fn refusal(&mut self, change: TrackChange) -> String {
+        let steps = self.session.done_step_ids();
+        let words = self.session.change_track(change).expect_err("the curve is refused").to_string();
+        assert_eq!(self.session.done_step_ids(), steps, "a refusal makes no step");
+        words
+    }
+}
+
+#[test]
+fn claude_opens_saws_filter_over_four_bars_in_hz_on_a_log_scale_with_a_card_naming_the_effect_and_knob_and_undo_takes_it_back() {
+    let mut band = keys_with_a_filter_then_a_delay();
+
+    let card = band.card(on_knob("Keys", 1, "cutoff", &[at("13", 200), at("17", "20000 Hz")]));
+
+    assert_eq!(card, vec!["Cutoff curve of \"Filter\", effect 1 on \"Keys\": 200 Hz at 13.1.000 → 20000 Hz at 17.1.000"]);
+    assert_eq!(band.positions(CUTOFF), vec![(12 * BAR, 0.333), (16 * BAR, 1.0)]);
+    band.session.undo().expect("the curve undoes");
+    assert_eq!(band.positions(CUTOFF), vec![]);
+}
+
+#[test]
+fn claude_moves_a_point_of_a_knobs_curve_by_its_value_in_the_knobs_units_and_clears_the_curve_with_no_points() {
+    let mut band = keys_with_a_filter_then_a_delay();
+    band.card(on_knob("Keys", 1, "Cutoff", &[at("1", 200), at("5", 20_000)]));
+
+    let moved = band.card(point_on_knob("Cutoff", &[at("5", 20_000), at("5", 2_000)]));
+    assert_eq!(moved, vec!["Cutoff curve of \"Filter\", effect 1 on \"Keys\": moved 20000 Hz at 5.1.000 to 2000 Hz at 5.1.000"]);
+    assert_eq!(band.positions(CUTOFF), vec![(0, 0.333), (4 * BAR, 0.667)]);
+
+    let cleared = band.card(on_knob("Keys", 1, "Cutoff", &[]));
+    assert_eq!(cleared, vec!["Cleared the Cutoff curve of \"Filter\", effect 1 on \"Keys\""]);
+    assert_eq!(band.positions(CUTOFF), vec![]);
+}
+
+#[test]
+fn a_named_knob_takes_and_shows_its_names_each_at_its_own_step() {
+    let mut band = keys_with_a_filter_then_a_delay();
+
+    let card = band.card(on_knob("Keys", 1, "Wobble Rate", &[at("1", "1/4"), at("5", "1/16"), at("9", "Off")]));
+
+    assert_eq!(card, vec!["Wobble Rate curve of \"Filter\", effect 1 on \"Keys\": 1/4 at 1.1.000 → 1/16 at 5.1.000 → Off at 9.1.000"]);
+    assert_eq!(band.positions(WOBBLE_RATE), vec![(0, 0.333), (4 * BAR, 0.556), (8 * BAR, 0.0)]);
+}
+
+#[test]
+fn project_context_lists_each_knobs_curve_in_its_units_under_its_effect() {
+    let mut band = keys_with_a_filter_then_a_delay();
+    band.card(on_knob("Keys", 1, "Cutoff", &[at("1", 200), at("5", 20_000)]));
+    band.card(on_knob("Keys", 1, "Mode", &[at("1", "High-pass")]));
+
+    let words = band.session.plugin_controls_in_words();
+
+    assert!(words.contains("\"Filter\", effect 1 on \"Keys\": Mode curve High-pass at 1.1.000\n"), "{words}");
+    assert!(words.contains("\"Filter\", effect 1 on \"Keys\": Cutoff curve 200 Hz at 1.1.000 → 20000 Hz at 5.1.000\n"), "{words}");
+}
+
+#[test]
+fn a_knob_the_effect_does_not_have_is_refused_with_the_knobs_it_has() {
+    let mut band = keys_with_a_filter_then_a_delay();
+
+    assert_eq!(
+        band.refusal(on_knob("Keys", 1, "Brightness", &[at("1", 50)])),
+        "nothing was changed: \"Filter\", effect 1 on \"Keys\" has no knob \"Brightness\": give name one of Mode, Cutoff, Resonance and Wobble Rate"
+    );
+}
+
+#[test]
+fn a_value_outside_the_knobs_range_or_not_one_of_its_names_is_refused_with_what_it_takes() {
+    let mut band = keys_with_a_filter_then_a_delay();
+
+    assert_eq!(band.refusal(on_knob("Keys", 1, "Cutoff", &[at("1", 30_000)])), "nothing was changed: at 1.1.000, Cutoff goes from 20 to 20000 Hz, so it cannot be 30000.");
+    assert_eq!(
+        band.refusal(on_knob("Keys", 1, "Mode", &[at("1", 1)])),
+        "nothing was changed: at 1.1.000, Mode is one of Low-pass, Band-pass, High-pass, not \"1\". A name goes in value as a string."
+    );
+    assert_eq!(
+        band.refusal(on_knob("Keys", 1, "Wobble Rate", &[at("2", "1/3")])),
+        "nothing was changed: at 2.1.000, Wobble Rate is one of Off, 1/1, 1/2, 1/4, 1/8, 1/16, 1/4T, 1/8T, 1/16T, 1/8., not \"1/3\". A name goes in value as a string."
+    );
+}
+
+#[test]
+fn a_curve_on_no_effect_on_an_effect_not_there_or_on_a_plugins_knob_is_refused_with_what_to_do_instead() {
+    let mut band = keys_with_a_filter_then_a_delay();
+
+    assert!(band.refusal(on_knob("Keys", 0, "Cutoff", &[at("1", 200)])).starts_with("nothing was changed: a control curve moves a knob of an effect: give amount the effect's place"));
+    assert_eq!(band.refusal(on_knob("Keys", 3, "Cutoff", &[at("1", 200)])), "nothing was changed: \"Keys\" has 2 effects, so it has no effect 3.");
+    assert_eq!(
+        band.refusal(on_knob("Keys", 2, "Delay Time", &[at("1", 1)])),
+        "nothing was changed: SAW follows curves only on its own effects' knobs so far, so \"Fake Delay\", effect 2 on \"Keys\" takes none: set its knobs with set_plugin_controls"
+    );
+}
+
+#[test]
+fn a_knob_curve_on_the_master_takes_track_empty() {
+    let mut band = keys_with_a_filter_then_a_delay();
+    band.session.edit(vec![Command::AddEffect { strip: StripKey::Master, effect: plugin(FILTER) }]).expect("the filter goes on the master");
+    let keys = band.keys;
+    band.session.know_plugin_controls(PluginControls { read: vec![filter_read(StripKey::Track(keys), 0), filter_read(StripKey::Master, 0)] });
+
+    let card = band.card(on_knob("", 1, "Resonance", &[at("1", 0), at("3", 80)]));
+
+    assert_eq!(card, vec!["Resonance curve of \"Filter\", effect 1 on the master: 0 at 1.1.000 → 80 at 3.1.000"]);
+}

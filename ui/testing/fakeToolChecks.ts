@@ -199,7 +199,7 @@ const isPointAsked = (value: unknown): value is PointAsked =>
   typeof value === "object" &&
   value !== null &&
   isText((value as PointAsked).at) &&
-  isWhole((value as PointAsked).value) &&
+  (isWhole((value as PointAsked).value) || isText((value as PointAsked).value)) &&
   isBendOrNone((value as PointAsked).bend);
 
 const pointsRead = (points: readonly PointAsked[]): PointAsked[] => points.map(({ at, value, bend }) => ({ at, value, bend: bend ?? 0 }));
@@ -220,9 +220,16 @@ const trackOperation = operationsChecking({
 
 const curveOperation = (type: "setCurve" | "changePoint") =>
   trackOperation(
-    { track: "optional", setting: "needed", name: "optional", points: "needed" },
-    ({ track, setting, name, points }) => ({ type, track: track ?? "", setting, to: setting === "send" ? (name ?? "") : "", points: pointsRead(points) }),
-    ({ setting, name }) => setting !== "send" || name !== null,
+    { track: "optional", setting: "needed", name: "optional", amount: "optional", points: "needed" },
+    ({ track, setting, name, amount, points }) => ({
+      type,
+      track: track ?? "",
+      setting,
+      to: setting === "send" || setting === "control" ? (name ?? "") : "",
+      place: setting === "control" ? (amount ?? 0) : 0,
+      points: pointsRead(points),
+    }),
+    ({ setting, name, amount }) => (setting !== "send" || name !== null) && (setting !== "control" || (name !== null && amount !== null && amount >= 0)),
   );
 
 const effectSwitched = (on: boolean) =>
@@ -649,9 +656,11 @@ function changeTrack(fields: Fields, said: string): Checked<TrackChange> {
         "move with track and amount (the place to move it to among the tracks, from 1 at the top), set_sound with track and sound, " +
         `set_glide with track and amount (the glide time: a whole number of milliseconds from 0 to ${MOST_GLIDE_MS}), ` +
         `set_pan with track and amount (the pan: a whole number from -${HARD_SIDE}, hard left, to ${HARD_SIDE}, hard right, 0 at the centre), ` +
-        'set_curve with setting (volume, pan, master_volume or send), track ("" for master_volume), name (for send, the bus sent to) and points (a list of ' +
-        '{at, value, bend}, at a moment such as "3.2.000", value a whole number and bend one from -100 to 100, 0 straight; an empty list clears the curve), ' +
-        "change_point with setting, track, name (for send) and points (the point as it is, then what it becomes, or alone to delete it), " +
+        'set_curve with setting (volume, pan, master_volume, send or control), track ("" for master_volume or the master\'s effects), ' +
+        "name (for send, the bus sent to; for control, the knob as plugin_controls lists it), amount (for control, the effect's place among the strip's effects, from 1) and points (a list of " +
+        '{at, value, bend}, at a moment such as "3.2.000", value a whole number, or for control the knob\'s value in its units or one of its named values as a string, ' +
+        "and bend one from -100 to 100, 0 straight; an empty list clears the curve), " +
+        "change_point with setting, track, name (for send or control), amount (for control) and points (the point as it is, then what it becomes, or alone to delete it), " +
         "set_plugin with track and plugin (the id of an instrument plugin SAW has found), clear_plugin with track, " +
         'add_effect with track ("" for the master) and plugin (the id of an effect plugin SAW has found), ' +
         'remove_effect with track ("" for the master) and amount (the effect\'s place among its effects, from 1), ' +

@@ -4,8 +4,9 @@ use std::ops::RangeInclusive;
 use serde::{Deserialize, Serialize};
 
 use crate::notation::{capitalised, join_with_and, quoted_name};
+use crate::plugin_controls::{ControlsSetRefused, KnobAsked, value_asked};
 use crate::sends::SendAmount;
-use crate::{Automated, AutomationPoint, BEND_RANGE, Curve, CurveEdit, MASTER_RANGE, MAX_BARS, Pan, Position, Project, REST_VOLUME, STRAIGHT, Which};
+use crate::{Automated, AutomationPoint, BEND_RANGE, Curve, CurveEdit, MASTER_RANGE, MAX_BARS, Pan, PluginControl, Position, Project, REST_VOLUME, STRAIGHT, Which};
 
 const PERCENT: RangeInclusive<i64> = 0..=100;
 const BEND_PERCENT: RangeInclusive<i64> = -100..=100;
@@ -18,19 +19,53 @@ pub enum CurveSetting {
     Pan,
     MasterVolume,
     Send,
+    Control,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum ValueAsked {
+    Whole(i64),
+    Said(String),
+}
+
+impl From<i64> for ValueAsked {
+    fn from(whole: i64) -> ValueAsked {
+        ValueAsked::Whole(whole)
+    }
+}
+
+impl From<&str> for ValueAsked {
+    fn from(said: &str) -> ValueAsked {
+        ValueAsked::Said(said.to_string())
+    }
+}
+
+impl fmt::Display for ValueAsked {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ValueAsked::Whole(whole) => write!(f, "{whole}"),
+            ValueAsked::Said(said) => f.write_str(said.trim()),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PointAsked {
     pub at: String,
-    pub value: i64,
+    pub value: ValueAsked,
     pub bend: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CurveAskRefusal {
     NotAMoment { at: String, beats: u8, ticks_per_beat: u64 },
-    OutOfRange { setting: CurveSetting, at: Position, value: i64 },
+    OutOfRange { setting: CurveSetting, at: Position, said: String },
+    KnobValue { at: Position, refused: String },
+    NotAnEffect,
+    EffectNotRead(String),
+    NotFollowed { effect: String },
+    NoSuchKnob { effect: String, said: String, knobs: Vec<String> },
     BendOutOfRange { at: Position, bend: i64 },
     NoRampToBend { said: String },
     OutOfOrder { at: Position, after: Position },
@@ -50,9 +85,24 @@ impl fmt::Display for CurveAskRefusal {
                  and ticks 0 to {} (got \"{at}\")",
                 ticks_per_beat - 1
             ),
-            CurveAskRefusal::OutOfRange { setting, at, value } => {
+            CurveAskRefusal::OutOfRange { setting, at, said } => {
                 let range = setting.whole_range();
-                write!(f, "a {} curve's values are whole numbers from {} to {} (got {value} at {at})", setting.name(), range.start(), range.end())
+                write!(f, "a {} curve's values are whole numbers from {} to {} (got {said} at {at})", setting.name(), range.start(), range.end())
+            }
+            CurveAskRefusal::KnobValue { at, refused } => write!(f, "at {at}, {refused}"),
+            CurveAskRefusal::NotAnEffect => f.write_str(
+                "a control curve moves a knob of an effect: give amount the effect's place among the strip's effects, from 1, and name the knob as plugin_controls lists it",
+            ),
+            CurveAskRefusal::EffectNotRead(refused) => f.write_str(refused),
+            CurveAskRefusal::NotFollowed { effect } => write!(
+                f,
+                "SAW follows curves only on its own effects' knobs so far, so {effect} takes none: set its knobs with set_plugin_controls"
+            ),
+            CurveAskRefusal::NoSuchKnob { effect, said, knobs } if knobs.is_empty() => {
+                write!(f, "{effect} has no knob {} and none with a name that says what it does", quoted_name(said))
+            }
+            CurveAskRefusal::NoSuchKnob { effect, said, knobs } => {
+                write!(f, "{effect} has no knob {}: give name one of {}", quoted_name(said), join_with_and(knobs))
             }
             CurveAskRefusal::BendOutOfRange { at, bend } => write!(
                 f,
@@ -89,6 +139,7 @@ impl CurveSetting {
             CurveSetting::Pan => i64::from(*Pan::RANGE.start())..=i64::from(*Pan::RANGE.end()),
             CurveSetting::MasterVolume => i64::from(*MASTER_RANGE.start())..=i64::from(*MASTER_RANGE.end()),
             CurveSetting::Send => i64::from(*SendAmount::RANGE.start())..=i64::from(*SendAmount::RANGE.end()),
+            CurveSetting::Control => 0..=1,
         }
     }
 
@@ -98,6 +149,7 @@ impl CurveSetting {
             CurveSetting::Pan => "pan",
             CurveSetting::MasterVolume => "master volume",
             CurveSetting::Send => "send",
+            CurveSetting::Control => "control",
         }
     }
 
@@ -118,6 +170,7 @@ impl CurveSetting {
     fn in_words(self, whole: i64) -> String {
         match self {
             CurveSetting::Volume | CurveSetting::MasterVolume | CurveSetting::Send => format!("{whole}%"),
+            CurveSetting::Control => whole.to_string(),
             CurveSetting::Pan => i8::try_from(whole).ok().and_then(Pan::of).map_or_else(|| whole.to_string(), Pan::in_words),
         }
     }
@@ -135,6 +188,48 @@ pub(crate) fn send_curve_name(to: &str) -> String {
     format!("send to {} curve", quoted_name(to))
 }
 
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum CurveUnits<'a> {
+    Setting(CurveSetting),
+    Knob(&'a KnobAsked),
+}
+
+impl CurveUnits<'_> {
+    fn stored(self, value: &ValueAsked, at: Position) -> Result<f32, CurveAskRefusal> {
+        match self {
+            CurveUnits::Setting(setting) => {
+                let out_of_range = || CurveAskRefusal::OutOfRange { setting, at, said: value.to_string() };
+                let whole = match value {
+                    ValueAsked::Whole(whole) => *whole,
+                    ValueAsked::Said(said) => said.trim().parse().map_err(|_| out_of_range())?,
+                };
+                if !setting.whole_range().contains(&whole) {
+                    return Err(out_of_range());
+                }
+                Ok(setting.value_of(whole))
+            }
+            CurveUnits::Knob(knob) => {
+                let units = value_asked(&knob.control, &knob.name, &value.to_string()).map_err(|refused| CurveAskRefusal::KnobValue { at, refused: knob_refusal(&refused) })?;
+                Ok(knob.control.scale().position_of(units))
+            }
+        }
+    }
+
+    fn in_words(self, value: f32) -> String {
+        match self {
+            CurveUnits::Setting(setting) => setting.in_words(setting.whole_of(value)),
+            CurveUnits::Knob(knob) => knob.control.in_words(value),
+        }
+    }
+}
+
+fn knob_refusal(refused: &ControlsSetRefused) -> String {
+    match refused {
+        ControlsSetRefused::NotANamedValue { .. } => format!("{refused} A name goes in value as a string."),
+        _ => refused.to_string(),
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct CardedCurveEdit {
     pub edit: CurveEdit,
@@ -142,9 +237,9 @@ pub struct CardedCurveEdit {
 }
 
 #[derive(Debug, Clone, Copy)]
-pub struct CurveAsked<'a> {
+pub(crate) struct CurveAsked<'a> {
     pub of: Automated,
-    pub setting: CurveSetting,
+    pub units: CurveUnits<'a>,
     pub curve_name: &'a str,
     pub curve: &'a Curve,
     pub project: &'a Project,
@@ -196,7 +291,8 @@ impl CurveAsked<'_> {
             [from, to] => (from, Some(to)),
             _ => return Err(CurveAskRefusal::PointsToChange { got: points.len() }),
         };
-        let from = Placed { tick: self.moment_of(&from.at)?, value: self.setting.value_of(from.value), bend: from.bend };
+        let tick = self.moment_of(&from.at)?;
+        let from = Placed { tick, value: self.units.stored(&from.value, self.project.position_at(tick))?, bend: from.bend };
         let which = self.which_is(from)?;
         let was = self.said(from.value, from.tick);
         let Some(to) = to else {
@@ -246,13 +342,11 @@ impl CurveAsked<'_> {
         if self.project.tick_at(Position::new(LAST_BAR_OF_A_CURVE, 1, 0)).map_or(true, |reach| tick > reach) {
             return Err(CurveAskRefusal::PastReach { at });
         }
-        if !self.setting.whole_range().contains(&point.value) {
-            return Err(CurveAskRefusal::OutOfRange { setting: self.setting, at, value: point.value });
-        }
+        let value = self.units.stored(&point.value, at)?;
         if !BEND_PERCENT.contains(&point.bend) {
             return Err(CurveAskRefusal::BendOutOfRange { at, bend: point.bend });
         }
-        Ok(Placed { tick, value: self.setting.value_of(point.value), bend: point.bend })
+        Ok(Placed { tick, value, bend: point.bend })
     }
 
     fn moment_of(&self, at: &str) -> Result<u64, CurveAskRefusal> {
@@ -316,7 +410,7 @@ impl CurveAsked<'_> {
     }
 
     fn in_words(&self, value: f32) -> String {
-        self.setting.in_words(self.setting.whole_of(value))
+        self.units.in_words(value)
     }
 
     fn said(&self, value: f32, tick: u64) -> String {
@@ -339,9 +433,15 @@ pub(crate) fn curve_in_words(setting: CurveSetting, curve: &Curve, position: imp
 }
 
 pub(crate) fn named_curve_in_words(setting: CurveSetting, name: &str, curve: &Curve, position: impl Fn(u64) -> String) -> Option<String> {
-    let said = |point: &AutomationPoint| {
-        format!("{} at {}{}", setting.in_words(setting.whole_of(point.value)), position(point.tick), ramp_words(percent_of(point.bend)))
-    };
+    points_in_words(name, curve, |value| setting.in_words(setting.whole_of(value)), position)
+}
+
+pub(crate) fn knob_curve_in_words(control: &PluginControl, name: &str, curve: &Curve, position: impl Fn(u64) -> String) -> Option<String> {
+    points_in_words(name, curve, |value| control.in_words(value), position)
+}
+
+fn points_in_words(name: &str, curve: &Curve, value_words: impl Fn(f32) -> String, position: impl Fn(u64) -> String) -> Option<String> {
+    let said = |point: &AutomationPoint| format!("{} at {}{}", value_words(point.value), position(point.tick), ramp_words(percent_of(point.bend)));
     let points = curve.points();
     let (first, last) = (points.first()?, points.last()?);
     if points.len() > MOST_POINTS_SAID {

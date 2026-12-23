@@ -25,7 +25,7 @@ pub(crate) fn keys_with_a_sampler_an_eq_and_a_delay() -> (Session, TrackId) {
 }
 
 pub(crate) fn ranged(id: u32, name: &str, least: f32, most: f32, value: f32, unit: &str) -> PluginControl {
-    PluginControl { id, name: name.to_string(), unit: unit.to_string(), least, most, value, value_names: Vec::new() }
+    PluginControl { id, name: name.to_string(), unit: unit.to_string(), least, most, value, value_names: Vec::new(), logarithmic: false }
 }
 
 pub(crate) fn picked(id: u32, name: &str, value: f32, names: &[&str]) -> PluginControl {
@@ -47,7 +47,7 @@ pub(crate) fn sampler_controls() -> Vec<PluginControl> {
 }
 
 pub(crate) fn read(strip: StripKey, place: PluginPlace, plugin: &str, name: &str, controls: Vec<PluginControl>) -> ControlsOf {
-    ControlsOf { strip, place, plugin: plugin.to_string(), name: name.to_string(), controls }
+    ControlsOf { strip, place, plugin: plugin.to_string(), name: name.to_string(), controls, curves_followed: false }
 }
 
 pub(crate) fn with_an_eq_on_the_master() -> (Session, TrackId) {

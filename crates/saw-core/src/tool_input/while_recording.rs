@@ -108,6 +108,7 @@ mod tests {
             serde_json::json!({ "type": "setGlide", "track": "Synth", "ms": 50 }),
             serde_json::json!({ "type": "setCurve", "track": "Synth", "setting": "volume", "to": "", "points": [{ "at": "1", "value": 0, "bend": 0 }] }),
             serde_json::json!({ "type": "changePoint", "track": "Synth", "setting": "send", "to": "Reverb", "points": [{ "at": "1", "value": 0, "bend": 0 }] }),
+            serde_json::json!({ "type": "setCurve", "track": "Synth", "setting": "control", "to": "Cutoff", "place": 1, "points": [{ "at": "1", "value": "400 Hz", "bend": 0 }] }),
             serde_json::json!({ "type": "addBus", "name": "Drums" }),
             serde_json::json!({ "type": "renameBus", "bus": "Drums", "name": "Kit" }),
             serde_json::json!({ "type": "deleteBus", "bus": "Drums" }),

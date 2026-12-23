@@ -111,6 +111,7 @@ const CURVES: Readonly<Record<CurveSetting, (input: ToolInput) => string>> = {
   pan: (input) => `the pan curve of ${input.track}`,
   send: (input) => `the curve of the send from ${input.track} to the bus ${input.name}`,
   master_volume: () => `the ${MASTER} volume curve`,
+  control: (input) => `the ${input.name} curve of effect ${input.amount} on ${effectsOwner(input.track)}`,
 };
 
 const curveOf = (input: ToolInput) =>

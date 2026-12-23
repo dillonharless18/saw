@@ -247,3 +247,26 @@ fn a_curve_on_saws_filter_after_a_plugin_that_could_not_start_moves_saws_filter(
     assert_ne!(heard, heard_with(project.clone()));
     assert_eq!(heard, heard_with(with_saved(project, keys, 1, saws_filter_at(0, 0, held_low_hz()))));
 }
+
+#[test]
+fn claude_writes_a_curve_on_saws_filters_cutoff_in_hz_with_a_card_naming_the_filter_and_its_knob_it_is_heard_and_undo_takes_it_back() {
+    let open = with_on_a_track_a_bus_and_the_master(&as_added(SAWS_FILTER.to_string()));
+    let mut playing = Playing::opened_with_nothing_scanned_and_no_plugin_helper(open.clone());
+    playing.follow_the_controls();
+    let heard_open = playing.heard_for_a_second();
+    let asked = serde_json::json!({ "type": "setCurve", "track": "", "setting": "control", "to": "Cutoff", "place": 1, "points": [{ "at": "1", "value": "400 Hz", "bend": 0 }] });
+
+    let made = crate::tools::track_change_asked(&playing.state, serde_json::from_value(asked).expect("Claude's words")).expect("the curve is written");
+
+    let summary = serde_json::to_value(made).expect("the result")["summary"].as_str().unwrap_or_default().to_string();
+    assert!(summary.contains("Cutoff curve of \"Filter\", effect 1 on the master: 400 Hz at 1.1.000"), "{summary}");
+    let session = crate::session_taken_now(&playing.state.session).unwrap();
+    let held = session.project().curve(cutoff_curve_of(session.project(), StripKey::Master, 0)).expect("the curve").points()[0].value;
+    assert!((KnobScale::logarithmic(20.0, 20_000.0).units_at(held) - 400.0).abs() < 0.01, "{held}");
+    drop(session);
+    let heard = playing.heard_for_a_second();
+    assert!(brightness(&heard) < brightness(&heard_open) * 0.8, "{} against {}", brightness(&heard), brightness(&heard_open));
+
+    crate::session_taken_now(&playing.state.session).unwrap().undo().expect("the curve undoes");
+    assert_eq!(crate::session_taken_now(&playing.state.session).unwrap().project().curve(cutoff_curve_of(&open, StripKey::Master, 0)).map(|curve| curve.points().len()), Some(0));
+}

@@ -68,6 +68,11 @@ describe("which voice-leading rules apply", () => {
     expect(rulesFor(LENS_DEFAULT, "scoring").lensName).toBe("Scoring");
   });
 
+  it("gives prog metal metal's rules, as its riffs start from the same power chords, parallel fifths by design", () => {
+    expect(LENS_RULES["prog-metal"]).toEqual(LENS_RULES.metal);
+    expect(rulesFor(LENS_DEFAULT, "prog-metal").lensName).toBe("Prog Metal");
+  });
+
   it("lets metal's power chords, root and fifth, move in parallel, as rock does", () => {
     expect(LENS_RULES.metal).toEqual(LENS_RULES.rock);
     expect(rulesFor(LENS_DEFAULT, "metal").lensName).toBe("Metal");

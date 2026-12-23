@@ -42,7 +42,13 @@ build.
   snare, clap, the three toms, closed hat, open hat, crash, ride, china,
   splash. Today's rows keep their order, so the rim is one pad up from
   the kick. A version 1 or 2 file still reads its hits through the eight
-  pads as they were.)
+  pads as they were. Changed again 2026-12-23, musician-systems 56:
+  twenty-three pads, with tambourine 54, cowbell 56, high and low bongo
+  60 and 61, high and low conga 63 and 64, high and low timbale 65 and
+  66, shaker 70 (General MIDI's maracas) and clave 75. They follow the
+  cymbals in the list, in note order, so the rows above stay as they
+  were and a project that strikes none of them plays to the very bit as
+  before.)
 - **A clip on several tracks, one of them a kit, is held to the kit's
   rule,** which is the stricter: its notes must be on pads. Otherwise it
   takes the first of those tracks' sounds, and a clip on no track the

@@ -84,7 +84,7 @@ const DEMBOW: DrumPattern = {
   swing: null,
   summary: "Dembow: a kick on every beat under the reggaeton snare, a clap doubling its first hit.",
   source: "Future Music's reggaeton lesson",
-  standIns: "The lesson's 16ths shaker is left out (the kit has none).",
+  standIns: "The lesson's 16ths shaker is left out: write it on the shaker pad.",
 };
 
 const ONE_DROP: DrumPattern = {
@@ -136,7 +136,7 @@ const BOOM_BAP: DrumPattern = {
   swing: { stepTicks: EIGHTH, percent: 57, pads: ["kick", "snare", "clap"] },
   summary: "Boom bap: four bars of kick and snare with soft hits between, the kick swung at 57 %, over 8th hats.",
   source: "Attack Magazine's 90s boom bap lesson",
-  standIns: "The lesson's cowbell is left out (the kit has none).",
+  standIns: "The lesson's cowbell is left out: write it on the cowbell pad.",
 };
 
 const TRAP_HATS: DrumPattern = {

@@ -81,6 +81,10 @@ describe("lenses", () => {
         ["The bass anticipates:", "In salsa, the bass anticipates:"],
         ["Brass and saxes fill out the band.", "In salsa, brass and saxes fill out the band."],
         ["The clave is often only implied", "In salsa, the clave is often only implied"],
+        [
+          "the drum kit here has no clave, cowbell or timbales, so salsa's clave, cascara and bell parts can't be played as written: say so.",
+          "played, it goes on the clave pad, and bell patterns go on the cowbell. The cascara is played on a timbale's shell, which the kit lacks: say so.",
+        ],
       ],
       jazz: [
         ["above all ii–V–I", "often as ii–V–I"],
@@ -275,6 +279,17 @@ describe("lenses", () => {
     expect(lensOf(id)!.parts.find((part) => part.kind === "groove")?.beat).toEqual(beat);
   });
 
+  it("no card or plain line still says the kit lacks a clave, cowbell, timbales, shaker, conga or tambourine, and salsa's and house's cards send them to their pads", () => {
+    const saidBeforeTheKitHadThem = ["no clave, cowbell or timbales", "filter curve, shaker or conga", "or tambourine here", "no shaker, conga"];
+    for (const lens of LENSES) {
+      for (const part of lens.parts) {
+        for (const gone of saidBeforeTheKitHadThem) expect(`${part.plain} ${part.text}`, `${lens.id} ${part.kind}`).not.toContain(gone);
+      }
+    }
+    expect(lensOf("latin")!.card).toContain("played, it goes on the clave pad, and bell patterns go on the cowbell. The cascara is played on a timbale's shell, which the kit lacks: say so.");
+    expect(lensOf("house")!.card).toContain("There is no sidechain or filter curve here: say so (the rimshot, shaker and conga have pads), place the bass");
+  });
+
   it("house's card covers deep, tech, Chicago and French house", () => {
     const card = lensOf("house")!.card;
     for (const subgenre of ["Deep house", "Tech house", "Chicago house", "French house"]) expect(card).toContain(subgenre);
@@ -283,15 +298,16 @@ describe("lenses", () => {
   it("dubstep's card writes the half-time snare on beat 3 at full tempo, has Claude say which of its sounds SAW can't play, and leaves the wobble's notes for later", () => {
     const card = lensOf("dubstep")!.card;
     expect(card).toContain("snare on beat 3");
-    for (const missing of ["wobble", "growl", "sidechain", "filter curve", "tambourine"]) expect(card).toContain(missing);
-    expect(card).toContain("(rimshots go on the rim), and write the bass's notes and rhythm for a wobble added later");
+    expect(card).toContain("There is no wobble (a filter swept in time), growl, sidechain or filter curve here: say so");
+    expect(card).toContain("(rimshots go on the rim, a tambourine on its pad), and write the bass's notes and rhythm for a wobble added later");
     expect(card).toContain("need effect plugins found here");
   });
 
   it("afrobeats' card calls the afrobeats kick common practice, not taught, and has Claude say which of its sounds SAW can't play", () => {
     const card = lensOf("afrobeats")!.card;
     expect(card).toContain("Where the afrobeats kick lands is common practice, not taught");
-    expect(card).toContain("There is no shaker, conga or log drum sound here: say so");
+    expect(card).toContain("There is no log drum sound here: say so.");
+    expect(card).toContain("The shaker's 16ths go on the shaker pad, loud on the 8ths and softer between, and the congas on the conga pads.");
   });
 
   it("reggae's card writes in the count with the drop on beat 3, where the skank is on 2 and 4, names the half-tempo count's ands as the same groove, settles rockers and steppers, and has Claude say which of its sounds SAW can't play", () => {

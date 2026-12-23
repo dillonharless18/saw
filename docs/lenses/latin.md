@@ -57,14 +57,14 @@ No tempo tag: the part covers salsa as well as reggaeton, and a part naming seve
 
 ### Sound & mix
 
-- **In salsa, the clave is often only implied by the other parts; the drum kit here has no clave, cowbell or timbales, so salsa's clave, cascara and bell parts can't be played as written: say so.** BP-clave: the clave is often the basis of the other parts' rhythms without being played itself. BP-groove: the cascara was first played on the shell or rim of the timbales, usually in soft sections, and bell patterns on a cowbell or agogo. CM-clave: cascara on a drum's shell, often in verses and quieter sections. SAW's kit is kick, rim, snare, clap, three toms, two hats, crash, ride, china and splash (`crates/saw-core/src/sound.rs`), with no clave, cowbell or timbales yet.
+- **In salsa, the clave is often only implied by the other parts; played, it goes on the clave pad, and bell patterns go on the cowbell. The cascara is played on a timbale's shell, which the kit lacks: say so.** BP-clave: the clave is often the basis of the other parts' rhythms without being played itself. BP-groove: the cascara was first played on the shell or rim of the timbales, usually in soft sections, and bell patterns on a cowbell or agogo. CM-clave: cascara on a drum's shell, often in verses and quieter sections. SAW's kit is kick, rim, snare, clap, three toms, two hats, crash, ride, china, splash, tambourine, cowbell, two bongos, two congas, two timbales, shaker and clave (`crates/saw-core/src/sound.rs`; the hand percussion since musician-systems 56): the clave and cowbell have their pads, and the timbale pads are the two drums' heads, with no pad for a shell. The card names no stand-in for the cascara: no page read gives one for a kit without a shell.
 
 ## Left out
 
 - **Salsa's song form** (a verse, then the montuno section of coro and pregón, call and response, with mambo sections for the horns): only Wikipedia was read on it; a City College of San Francisco course text on Cuban music was too large to load. Out until a teaching source is read.
 - **A salsa tempo:** no page read gives one.
 - **Seventh-chord montunos and the montuno's exact rhythm** (KB-montuno, PG-afrocuban): in notation that could not be read, beyond what the Harmony part says.
-- **The conga's tumbao and the bongo's pattern:** no readable teaching page gave them, and the kit has no conga or bongo.
+- **The conga's tumbao and the bongo's pattern:** no readable teaching page gave them. The kit has two congas and two bongos since musician-systems 56, so the parts can be written once a source for them is read.
 - **Reggaeton's harmony and bass** (minor loops, a sub bass on the root): only on blogs; no teaching page read gives them.
 - **Spanish guitar and piano over a dembow** (FM-reggaeton): SAW has no guitar sound; the electric piano is in the Harmony part's montuno line.
 - **Dembow's history** (from a Jamaican dancehall riddim through Panama to Puerto Rico; Dominican dembow as faster and harder): from a Berklee News feature and Wikipedia, history rather than method.

@@ -72,6 +72,16 @@ describe("a pattern written as a proposal", () => {
     );
   });
 
+  it("says which pad takes a lesson's part the pattern leaves out: the shaker for dembow, the cowbell for boom bap", () => {
+    const told = (pattern: "dembow" | "boom_bap") => {
+      const written = patternWrite(song, asked({ startBar: 1, endBar: 4, pattern }));
+      if ("refusal" in written) throw new Error(written.refusal);
+      return written.request.told;
+    };
+    expect(told("dembow")).toMatch(/ The lesson's 16ths shaker is left out: write it on the shaker pad\.$/);
+    expect(told("boom_bap")).toMatch(/ The lesson's cowbell is left out: write it on the cowbell pad\.$/);
+  });
+
   it("is refused on a track that isn't a drum kit", () => {
     expect(patternWrite(song, asked({ track: "Synth" }))).toEqual({
       refusal: "INVALID_INPUT: Synth isn't a drum kit, and a pattern is written on a drum kit's pads. Name a drum kit's track, or make one with change_track.",

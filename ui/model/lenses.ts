@@ -315,9 +315,9 @@ export const LENSES: readonly Lens[] = [
       "In salsa, brass and saxes round out the band.",
       "In salsa, brass and saxes fill out the band."),
     part("sound", ["change_track"],
-      "Claude says so when salsa's clave, cascara or bell parts can't be played, as SAW's kit has no clave, cowbell or timbales.",
-      "In salsa, the clave is often only implied by the other parts; the drum kit here has no clave, cowbell or " +
-      "timbales, so salsa's clave, cascara and bell parts can't be played as written: say so."),
+      "Salsa's clave goes on the clave pad and its bell patterns on the cowbell; Claude says the kit has no timbale shell for the cascara.",
+      "In salsa, the clave is often only implied by the other parts; played, it goes on the clave pad, and bell " +
+      "patterns go on the cowbell. The cascara is played on a timbale's shell, which the kit lacks: say so."),
   ]),
   lensOfParts("metal", "Metal", [
     harmony({ voiceLeading: LOOSE_PARALLELS_FINE, offersSchemata: false }, ["write_notes"],
@@ -400,8 +400,8 @@ export const LENSES: readonly Lens[] = [
       "bars or more of mostly drums, to mix in and out on. Breakdowns drop the kick and bass. Chicago house mutes " +
       "the clap for a few bars."),
     part("sound", ["change_track"],
-      "Claude says SAW has no sidechain, filter curve, shaker or conga, and gives the chords an organ or electric piano.",
-      "There is no sidechain, filter curve, shaker or conga here: say so (a rimshot goes on the rim), place the bass to clear the " +
+      "Claude says SAW has no sidechain or filter curve, and gives the chords an organ or electric piano.",
+      "There is no sidechain or filter curve here: say so (the rimshot, shaker and conga have pads), place the bass to clear the " +
       "kick where needed, and build with parts and volume curves. Chords suit organ or electric piano. French house loops a " +
       "short disco phrase, filtered and pumping: write it as notes."),
   ]),
@@ -431,8 +431,8 @@ export const LENSES: readonly Lens[] = [
       "breakdown is optional and may sit mid-track. Tracks run four minutes or more, for mixing."),
     part("sound", ["change_track", "check_mix"],
       "Claude says SAW has no wobble, growl, sidechain or filter curve; the kick sits above the sub; dub's echoes need effect plugins.",
-      "There is no wobble (a filter swept in time), growl, sidechain, filter curve or tambourine here: say so " +
-      "(rimshots go on the rim), and write the bass's notes and rhythm for a wobble added later. Keep the kick above the sub and " +
+      "There is no wobble (a filter swept in time), growl, sidechain or filter curve here: say so " +
+      "(rimshots go on the rim, a tambourine on its pad), and write the bass's notes and rhythm for a wobble added later. Keep the kick above the sub and " +
       "leads in the mids. Dub's reverb and delay, and distortion, need effect plugins found here: send to a bus " +
       "with them."),
   ]),
@@ -461,9 +461,9 @@ export const LENSES: readonly Lens[] = [
       "Afrobeats songs are short: smooth verses and catchy hooks. Amapiano opens on the beat alone, then adds or " +
       "takes away parts every 4 or 8 bars."),
     part("sound", ["change_track", "check_mix"],
-      "Claude says SAW has no shaker, conga or log drum; percussion mixed bright and forward, the low end smooth.",
-      "There is no shaker, conga or log drum sound here: say so; closed hats can carry the shaker's 16ths, " +
-      "loud on the 8ths and softer between. Mix the percussion bright and forward, fills on a track of their own, " +
+      "Claude says SAW has no log drum; the shaker and congas go on their pads, the percussion mixed bright and forward.",
+      "There is no log drum sound here: say so. The shaker's 16ths go on the shaker pad, loud on the 8ths and " +
+      "softer between, and the congas on the conga pads. Mix the percussion bright and forward, fills on a track of their own, " +
       "a smooth low end, the mix wide."),
   ]),
   lensOfParts("reggae", "Reggae", [

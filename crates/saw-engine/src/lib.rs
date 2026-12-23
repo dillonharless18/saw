@@ -2148,17 +2148,23 @@ impl AudioProcessor {
 
     fn latency_after(&self, track: u32, reached: &[u64; BUS_SLOTS]) -> u64 {
         let routed = slot_among(&self.sequence.tracks, track).and_then(|slot| self.sequence.bus_of(slot));
-        let sent_to = self.sequence.sends.iter().filter(|send| send.from == Sender::Track(track)).map(|send| send.to);
-        routed.into_iter().chain(sent_to).filter_map(|bus| self.bus_slots.slot_of(bus)).map(|slot| reached[slot]).max().unwrap_or(0)
+        routed.into_iter().chain(self.buses_sent_to_by(Sender::Track(track))).filter_map(|bus| self.bus_slots.slot_of(bus)).map(|slot| reached[slot]).max().unwrap_or(0)
+    }
+
+    fn buses_sent_to_by(&self, sender: Sender) -> impl Iterator<Item = u32> + Clone + '_ {
+        self.sequence.sends.iter().filter(move |send| send.from == sender).map(|send| send.to)
+    }
+
+    fn bus_slots_fed(&self) -> impl Iterator<Item = (usize, usize)> + Clone + '_ {
+        let bus_slots = &self.bus_slots;
+        self.sequence.sends.iter().filter_map(move |send| match send.from {
+            Sender::Bus(from) => bus_slots.slot_of(from).zip(bus_slots.slot_of(send.to)),
+            Sender::Track(_) => None,
+        })
     }
 
     fn latency_reached_from_each_bus_slot(&self) -> [u64; BUS_SLOTS] {
-        let bus_slots = &self.bus_slots;
-        let feeding = self.sequence.sends.iter().filter_map(move |send| match send.from {
-            Sender::Bus(from) => bus_slots.slot_of(from).zip(bus_slots.slot_of(send.to)),
-            Sender::Track(_) => None,
-        });
-        latency_reached_from_each(&self.latency_at_each_bus_slot(), feeding)
+        latency_reached_from_each(&self.latency_at_each_bus_slot(), self.bus_slots_fed())
     }
 
     fn latency_of_the_bus(&self, bus: u32) -> u64 {

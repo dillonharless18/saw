@@ -1,4 +1,5 @@
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Sender, channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -64,14 +65,13 @@ fn a_state_taken_in_through_the_host_makes_no_edit() {
     assert_eq!(ticked_until_edited(&mut host), Vec::<Edited>::new());
 }
 
-fn rendered_until(plugin: &mut AudioUnitPlugin, done: &AtomicBool) -> usize {
+fn rendered_until(plugin: &mut AudioUnitPlugin, done: &AtomicBool, first_block: Sender<()>) {
     let mut out = vec![Frame::SILENCE; MOST_FRAMES_A_BLOCK];
-    let mut blocks = 0_usize;
+    plugin.render(&[], &mut out);
+    let _the_test_may_have_stopped_waiting = first_block.send(());
     while !done.load(Ordering::Acquire) {
         plugin.render(&[], &mut out);
-        blocks += 1;
     }
-    blocks
 }
 
 #[test]
@@ -80,10 +80,12 @@ fn an_audio_units_state_is_read_beside_it_while_it_renders_on_another_thread() {
     let alongside = delay.alongside().expect("an Audio Unit is read beside its render");
     let done = AtomicBool::new(false);
     thread::scope(|scope| {
-        let rendering = scope.spawn(|| rendered_until(&mut delay, &done));
+        let (first_block, rendering_begun) = channel();
+        let rendering = scope.spawn(|| rendered_until(&mut delay, &done, first_block));
+        rendering_begun.recv().expect("the render thread renders a block before any state is handed over");
         let states: Vec<usize> = (0..STATES_READ_WHILE_RENDERING).map(|_| alongside.state().expect("its state").len()).collect();
         done.store(true, Ordering::Release);
-        assert!(rendering.join().expect("the render thread ends") > 0);
+        rendering.join().expect("the render thread ends");
         assert!(states.iter().all(|bytes| *bytes > 0), "{states:?}");
     });
 }
@@ -103,12 +105,14 @@ fn an_audio_unit_takes_a_changed_state_beside_it_while_it_renders_on_another_thr
     let mut alongside = delay.alongside().expect("an Audio Unit is given its state beside its render");
     let done = AtomicBool::new(false);
     thread::scope(|scope| {
-        let rendering = scope.spawn(|| rendered_until(&mut delay, &done));
+        let (first_block, rendering_begun) = channel();
+        let rendering = scope.spawn(|| rendered_until(&mut delay, &done, first_block));
+        rendering_begun.recv().expect("the render thread renders a block before any state is handed over");
         let taken: Vec<_> = (0..STATES_TAKEN_WHILE_RENDERING)
             .flat_map(|_| [alongside.set_state(&longer), alongside.set_state(&before)])
             .collect();
         done.store(true, Ordering::Release);
-        assert!(rendering.join().expect("the render thread ends") > 0);
+        rendering.join().expect("the render thread ends");
         assert!(taken.iter().all(Result::is_ok), "{taken:?}");
     });
     assert_eq!(delay_time(&delay), first_time);

@@ -1,25 +1,90 @@
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use saw_plugin_host::audio_unit::{self, AudioUnitPlugin};
 use saw_plugin_host::controls::{Outcome, Setter, listing_for_claude, probe};
-use saw_plugin_host::{Edit, Edited, Host, Parameter, Plugin, Probed, QUIET_CLOSES_A_STEP, Refused, Reply, Request, Setup};
+use saw_plugin_host::{Alongside, Edit, Edited, Frame, Host, NoteAt, Parameter, Plugin, Probed, QUIET_CLOSES_A_STEP, Refused, Reply, Request, Setup};
 
 use crate::common::{MOST_FRAMES_A_BLOCK, SAMPLE_RATE, loaded_with};
 
 const DELAY_CODES: &str = "aufx:dely:appl";
 const EQ_CODES: &str = "aufx:nbeq:appl";
 const SETTLED_FOR: Duration = Duration::from_millis(50);
+const LONG_ENOUGH_TO_BE_TOLD: Duration = Duration::from_secs(2);
 
 fn loaded(codes: &str) -> AudioUnitPlugin {
     AudioUnitPlugin::load(codes, Setup { sample_rate: SAMPLE_RATE, most_frames_a_block: MOST_FRAMES_A_BLOCK }).expect("Apple's Audio Unit loads")
 }
 
-fn settled(_plugin: &dyn Plugin) {
-    let until = Instant::now() + SETTLED_FOR;
-    while Instant::now() < until {
-        audio_unit::pump();
-        thread::sleep(Duration::from_millis(5));
+type Told = Arc<Mutex<Vec<Edit>>>;
+
+fn taken(told: &Told) -> Vec<Edit> {
+    std::mem::take(&mut *told.lock().unwrap_or_else(PoisonError::into_inner))
+}
+
+fn is_told(told: &Told) -> bool {
+    !told.lock().unwrap_or_else(PoisonError::into_inner).is_empty()
+}
+
+fn settled_once_told(mut beside: Box<dyn Alongside>, told: Told) -> impl FnMut(&dyn Plugin) {
+    move |_plugin| {
+        let until = Instant::now() + LONG_ENOUGH_TO_BE_TOLD;
+        while !is_told(&told) && Instant::now() < until {
+            audio_unit::pump();
+            told.lock().unwrap_or_else(PoisonError::into_inner).extend(beside.edits());
+        }
+    }
+}
+
+struct TellsWhatSettled {
+    unit: AudioUnitPlugin,
+    told: Told,
+}
+
+impl Plugin for TellsWhatSettled {
+    fn render(&mut self, notes: &[NoteAt], audio: &mut [Frame]) {
+        self.unit.render(notes, audio);
+    }
+
+    fn state(&self) -> Result<Vec<u8>, Refused> {
+        self.unit.state()
+    }
+
+    fn set_state(&mut self, state: &[u8]) -> Result<(), Refused> {
+        self.unit.set_state(state)
+    }
+
+    fn latency_frames(&self) -> u32 {
+        self.unit.latency_frames()
+    }
+
+    fn tail_frames(&self) -> u32 {
+        self.unit.tail_frames()
+    }
+
+    fn reset(&mut self) {
+        self.unit.reset();
+    }
+
+    fn edits(&mut self) -> Vec<Edit> {
+        let mut edits = taken(&self.told);
+        edits.extend(self.unit.edits());
+        edits
+    }
+
+    fn parameters(&self) -> Vec<Parameter> {
+        self.unit.parameters()
+    }
+
+    fn turn_parameter(&mut self, id: u32, value: f32) -> Result<(), Refused> {
+        self.unit.turn_parameter(id, value)
+    }
+}
+
+impl Probed for TellsWhatSettled {
+    fn set_parameter(&mut self, id: u32, value: f32) -> Result<(), Refused> {
+        self.unit.set_parameter(id, value)
     }
 }
 
@@ -36,9 +101,12 @@ fn unannounced(plugin: &mut dyn Probed, id: u32, value: f32) -> Result<(), Refus
 }
 
 fn delays_mix_set(set: Setter) -> Outcome {
-    let mut delay = loaded(DELAY_CODES);
-    let from = delay.state().expect("a state");
-    let mix = named(&delay.parameters(), "Dry/Wet Mix");
+    let mut unit = loaded(DELAY_CODES);
+    let from = unit.state().expect("a state");
+    let mix = named(&unit.parameters(), "Dry/Wet Mix");
+    let told = Told::default();
+    let mut settled = settled_once_told(unit.alongside().expect("an Audio Unit is heard beside it"), Arc::clone(&told));
+    let mut delay = TellsWhatSettled { unit, told };
     let probe = probe(&mut delay, &from, &[mix], set, &mut settled);
     probe.tried[0].outcome.clone().expect("the mix is set")
 }

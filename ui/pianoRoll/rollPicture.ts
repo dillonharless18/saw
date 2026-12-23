@@ -22,6 +22,7 @@ export type Colour =
   | "noteBehind"
   | "noteProposed"
   | "noteLyric"
+  | "noteProposedLyric"
   | "checkMark"
   | "playhead"
   | "cycleRegion"
@@ -143,7 +144,7 @@ const BLACK_KEY_WIDTH = 8;
 const KEYBOARD_LABEL_X = KEYBOARD_WIDTH + 4;
 const WHITE_KEYS_WITH_A_WHITE_KEY_BELOW = new Set([0, 5]);
 const WEAK_BEAT_CELL_ALPHA = 0.55;
-const BEAT_LINE_ALPHA = 0.6;
+export const BEAT_LINE_ALPHA = 0.6;
 const ORIGINAL_HEARD_ADDED_ALPHA = 0.7;
 const SILENT_NOTE_ALPHA = 0.55;
 const NOTE_ALPHA_GAINED_AT_FULL_VELOCITY = 0.45;
@@ -334,7 +335,7 @@ export function addedPaint(note: NoteLike & { velocity: number; lyric: string },
   return {
     fill: hearingProposal ? { alpha: proposedVelocityAlpha(note.velocity), rect: noteFill(r) } : null,
     outline: { alpha: hearingProposal ? 1 : ORIGINAL_HEARD_ADDED_ALPHA, rect: addedOutline(r) },
-    lyric: lyricPaint(note.lyric, noteFill(r), hearingProposal ? "noteLyric" : "noteProposed"),
+    lyric: lyricPaint(note.lyric, noteFill(r), hearingProposal ? "noteProposedLyric" : "noteProposed"),
   };
 }
 

@@ -306,7 +306,7 @@ describe("a note a proposal would add", () => {
   it("shows the lyric it would sing, dark on its fill while the proposal is heard", () => {
     expect(addedPaint({ ...added, lyric: "star" }, true, keys).lyric).toMatchObject({
       text: "star",
-      colour: "noteLyric",
+      colour: "noteProposedLyric",
       within: { x: 96.5, y: 221, width: 47, height: 18 },
     });
   });

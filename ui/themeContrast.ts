@@ -1,11 +1,177 @@
-const channel = (hex: string, at: number) => {
-  const value = parseInt(hex.slice(at, at + 2), 16) / 255;
+import { MAX_VELOCITY } from "./pianoRoll/editing";
+import { BEAT_LINE_ALPHA, proposedVelocityAlpha, velocityAlpha } from "./pianoRoll/rollPicture";
+import { TRACK_COLOURS, colourToken } from "./trackColours";
+
+export type ThemeColours = Readonly<Record<string, string>>;
+
+export interface Paint {
+  token: string;
+  strength?: number;
+}
+
+export type Stack = readonly Paint[];
+
+export interface ContrastRule {
+  what: string;
+  ink: Stack;
+  grounds: readonly Stack[];
+  atLeast: number;
+}
+
+export interface MeasuredContrast {
+  what: string;
+  on: string;
+  ratio: number;
+  atLeast: number;
+}
+
+type Rgb = readonly [number, number, number];
+type Colour = { rgb: Rgb; alpha: number };
+
+export const WORDS = 4.5;
+export const SEEN = 3;
+export const BAR_LINE_FROM_ROW = 2;
+export const BAR_LINE_FROM_BEAT_LINE = 1.4;
+
+export const QUIETEST_NOTE_CHECKED = 80;
+export const LIT_FILL = 0.22;
+export const PROPOSAL_BAND = 0.3;
+export const SILENCED_BY_SOLO_TINT = 0.12;
+export const RECOMMENDED_TOWARD_TEXT = 0.12;
+export const GREYED_MENU_ITEM = 0.5;
+
+const linear = (channel: number) => {
+  const value = channel / 255;
   return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
 };
 
-const luminance = (hex: string) => 0.2126 * channel(hex, 1) + 0.7152 * channel(hex, 3) + 0.0722 * channel(hex, 5);
+const luminance = ([red, green, blue]: Rgb) => 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue);
 
-export const contrast = (a: string, b: string) => {
+const ratio = (a: Rgb, b: Rgb) => {
   const [lighter, darker] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (lighter + 0.05) / (darker + 0.05);
 };
+
+const HEX = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i;
+const RGB = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:\s*[/,]\s*([\d.]+)(%?))?\s*\)$/i;
+
+export function readColour(value: string): Colour | null {
+  const text = value.trim();
+  const hex = HEX.exec(text);
+  if (hex) return { rgb: [parseInt(hex[1], 16), parseInt(hex[2], 16), parseInt(hex[3], 16)], alpha: 1 };
+  const rgb = RGB.exec(text);
+  if (!rgb) return null;
+  const alpha = rgb[4] === undefined ? 1 : Number(rgb[4]) / (rgb[5] === "%" ? 100 : 1);
+  return { rgb: [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])], alpha };
+}
+
+function colourOf(colours: ThemeColours, { token, strength = 1 }: Paint): Colour {
+  const value = colours[token];
+  if (value === undefined) throw new Error(`The theme has no ${token}, which the contrast check reads.`);
+  const colour = readColour(value);
+  if (!colour) throw new Error(`${token} is "${value}", which the contrast check cannot read: give it as #rrggbb or rgb().`);
+  return { rgb: colour.rgb, alpha: colour.alpha * strength };
+}
+
+const laidOver = (under: Rgb, top: Colour): Rgb => {
+  const mixed = (channel: 0 | 1 | 2) => top.alpha * top.rgb[channel] + (1 - top.alpha) * under[channel];
+  return [mixed(0), mixed(1), mixed(2)];
+};
+
+const named = ({ token, strength }: Paint) => (strength === undefined ? token : `${token} at ${Math.round(strength * 100)}%`);
+
+export const stackName = (stack: Stack) => stack.map(named).join(" under ");
+
+function flattened(colours: ThemeColours, stack: Stack): Rgb {
+  const [bottom, ...above] = stack.map((paint) => colourOf(colours, paint));
+  if (bottom.alpha < 1) throw new Error(`${stackName(stack)} has nothing solid at the bottom to measure against.`);
+  return above.reduce(laidOver, bottom.rgb);
+}
+
+export const contrast = (a: string, b: string) => {
+  const [first, second] = [a, b].map((value) => readColour(value));
+  if (!first || !second || first.alpha < 1 || second.alpha < 1) throw new Error(`Contrast is measured between two solid colours, not "${a}" and "${b}".`);
+  return ratio(first.rgb, second.rgb);
+};
+
+const solid = (token: string): Stack => [{ token }];
+const each = (tokens: readonly string[]) => tokens.map(solid);
+const under = (grounds: readonly Stack[], ...paints: Paint[]) => grounds.map((ground) => [...ground, ...paints]);
+const at = (token: string, strength: number): Paint => ({ token, strength });
+
+const PANELS = each(["--bg", "--surface", "--surface-raised"]);
+const CARDS = each(["--surface-raised", "--surface"]);
+const ROW_VEILS: readonly Stack[] = [[], solid("--cycle-region"), solid("--cycle-region-off")];
+const ROWS = ["--key-white", "--key-black"].flatMap((row) => ROW_VEILS.map((veil) => [{ token: row }, ...veil]));
+const ROWS_AND_GAPS = [...ROWS, ...under(ROWS, { token: "--clip-gap" })];
+const PROPOSAL_BAR = under(each(["--surface-raised"]), at("--note-proposed", PROPOSAL_BAND));
+
+const CHECKED_VELOCITIES = [QUIETEST_NOTE_CHECKED, MAX_VELOCITY];
+const drawnAsANote = (token: string) => CHECKED_VELOCITIES.map((velocity) => at(token, velocityAlpha(velocity)));
+const underANote = (token: string) => drawnAsANote(token).flatMap((note) => under(ROWS, note));
+const underAProposedNote = CHECKED_VELOCITIES.flatMap((velocity) => under(ROWS, at("--note-proposed", proposedVelocityAlpha(velocity))));
+
+const words = (what: string, ink: Stack, grounds: readonly Stack[]): ContrastRule => ({ what, ink, grounds, atLeast: WORDS });
+const seen = (what: string, token: string, grounds: readonly Stack[]): ContrastRule => ({ what, ink: solid(token), grounds, atLeast: SEEN });
+const noteSeen = (what: string, token: string): ContrastRule[] =>
+  drawnAsANote(token).map((note, place) => ({ what: `${what} at velocity ${CHECKED_VELOCITIES[place]}`, ink: [note], grounds: ROWS, atLeast: SEEN }));
+
+export const CONTRAST_RULES: readonly ContrastRule[] = [
+  words("text", solid("--text"), [...PANELS, ...ROWS]),
+  words("quiet text", solid("--text-muted"), PANELS),
+  words("words on the accent", solid("--accent-text"), each(["--accent"])),
+  words("text on a lit switch", solid("--text"), under(PANELS, at("--accent", LIT_FILL))),
+  words("quiet text on a lit switch", solid("--text-muted"), under(each(["--surface"]), at("--accent", LIT_FILL))),
+  words("the letter of a switch silenced by another's solo", solid("--text"), under(PANELS, at("--accent", SILENCED_BY_SOLO_TINT))),
+  words("text on the proposal bar", solid("--text"), PROPOSAL_BAR),
+  words("the warning red as a word", solid("--meter-clipped"), each(["--bg", "--surface"])),
+  words("a recommended answer's tag", [{ token: "--accent" }, at("--text", RECOMMENDED_TOWARD_TEXT)], each(["--surface-raised"])),
+  words("a lyric on a note", solid("--note-lyric"), underANote("--note")),
+  words("a lyric on a chosen note", solid("--note-lyric"), underANote("--note-selected")),
+  words("a lyric on a proposed note", solid("--note-proposed-lyric"), underAProposedNote),
+
+  seen("a control's edge", "--border", PANELS),
+  seen("an off switch's edge", "--switch-off-border", PANELS),
+  seen("the accent", "--accent", PANELS),
+  seen("a bus's mark", "--bus", PANELS),
+  seen("a meter", "--meter", CARDS),
+  seen("a clipped meter", "--meter-clipped", CARDS),
+  seen("the recording light", "--recording", CARDS),
+  ...TRACK_COLOURS.map((colour) => seen(`the track colour ${colour}`, colourToken(colour), CARDS)),
+  ...Array.from({ length: 10 }, (_, place) => seen(`taught sound ${place}'s colour`, `--sound-${place}`, each(["--surface"]))),
+  seen("a waiting card's edge", "--note-proposed", CARDS),
+  seen("an accepted card's edge", "--card-accepted", CARDS),
+  seen("a set-aside card's edge", "--card-set-aside", CARDS),
+  seen("a discarded card's edge", "--card-discarded", CARDS),
+  seen("the keyboard's black keys", "--keyboard-black", each(["--keyboard-white"])),
+  seen("the edges of the proposal bar's buttons", "--text", PROPOSAL_BAR),
+  seen("the chosen Hear button's edge", "--note-proposed", PROPOSAL_BAR),
+  { what: "a greyed-out menu item", ink: [at("--text", GREYED_MENU_ITEM)], grounds: each(["--surface-raised"]), atLeast: SEEN },
+
+  ...noteSeen("a note", "--note"),
+  ...noteSeen("a chosen note", "--note-selected"),
+  seen("a proposed note's edge", "--note-proposed", ROWS),
+  seen("a check mark's ring", "--check-mark", ROWS),
+  seen("the playhead", "--playhead", [...ROWS_AND_GAPS, solid("--surface")]),
+
+  { what: "a bar line", ink: solid("--grid-bar-line"), grounds: ROWS, atLeast: BAR_LINE_FROM_ROW },
+  { what: "a bar line beside a beat line", ink: solid("--grid-bar-line"), grounds: under(ROWS, at("--grid-bar-line", BEAT_LINE_ALPHA)), atLeast: BAR_LINE_FROM_BEAT_LINE },
+];
+
+const tokensOf = (rule: ContrastRule) => [...rule.ink, ...rule.grounds.flat()].map(({ token }) => token);
+
+export const TOKENS_THE_CHECK_READS: readonly string[] = [...new Set(CONTRAST_RULES.flatMap(tokensOf))];
+
+const measured = (colours: ThemeColours, { what, ink, grounds, atLeast }: ContrastRule): MeasuredContrast[] =>
+  grounds.map((ground) => ({
+    what,
+    on: stackName(ground),
+    ratio: ratio(flattened(colours, [...ground, ...ink]), flattened(colours, ground)),
+    atLeast,
+  }));
+
+export const themeContrasts = (colours: ThemeColours, rules: readonly ContrastRule[] = CONTRAST_RULES): MeasuredContrast[] =>
+  rules.flatMap((rule) => measured(colours, rule));
+
+export const contrastFailures = (colours: ThemeColours, rules: readonly ContrastRule[] = CONTRAST_RULES): MeasuredContrast[] =>
+  themeContrasts(colours, rules).filter(({ ratio: found, atLeast }) => found < atLeast);

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "./App";
 import { createFakeBridge } from "./testing/fakeBridge";
 import { renderLoaded } from "./testing/renderLoaded";
-import { declares } from "./testing/themeRules";
+import { declares, rule } from "./testing/themeRules";
 import { project, useFixedRollSize } from "./testing/rollFixture";
 
 beforeEach(useFixedRollSize);
@@ -38,6 +38,7 @@ describe("the toolbar's keys", () => {
 
   it("are in muted text", () => {
     expect(declares(".toolbar-key", "color", "var\\(--text-muted\\)")).toBe(true);
-    expect(declares("button.primary .toolbar-key", "opacity", "0.7")).toBe(true);
+    expect(declares("button.primary .toolbar-key", "color", "inherit")).toBe(true);
+    expect(rule("button.primary .toolbar-key")).not.toMatch(/opacity/);
   });
 });

@@ -39,3 +39,18 @@ export const allRules = () =>
     selectors: selectors.split(",").map((each) => each.trim().split("\n").pop()!.trim()),
     body,
   }));
+
+const LIGHT_BLOCK = ':root[data-theme="light"] {';
+
+const tokensIn = (block: string) => Object.fromEntries([...block.matchAll(/\s(--[\w-]+):\s*([^;]+);/g)].map(([, name, value]) => [name, value.trim()]));
+
+const blockFrom = (opening: string) => {
+  const at = theme.indexOf(opening);
+  expect(at).toBeGreaterThan(-1);
+  return theme.slice(at, theme.indexOf("\n}", at));
+};
+
+export const themeColours = (name: "dark" | "light"): Record<string, string> => {
+  const dark = tokensIn(blockFrom(":root {"));
+  return name === "dark" ? dark : { ...dark, ...tokensIn(blockFrom(LIGHT_BLOCK)) };
+};

@@ -18,6 +18,7 @@ const COLOUR_TOKENS: Record<Colour, string> = {
   noteBehind: "--note-behind",
   noteProposed: "--note-proposed",
   noteLyric: "--note-lyric",
+  noteProposedLyric: "--note-proposed-lyric",
   checkMark: "--check-mark",
   playhead: "--playhead",
   cycleRegion: "--cycle-region",

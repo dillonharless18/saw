@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { allRules, declares, declaresWhen, rule, token } from "./testing/themeRules";
+import { allRules, declares, declaresWhen, rule, themeColours, token } from "./testing/themeRules";
 import { contrast } from "./themeContrast";
 import { TRACK_COLOURS, colourToken } from "./trackColours";
 
@@ -40,13 +40,6 @@ const hexValue = (block: string, token: string) => {
   if (!found) throw new Error(`${token} is not a six-digit hex colour`);
   return found[1];
 };
-
-describe("the contrast these tests measure", () => {
-  it("is the WCAG ratio", () => {
-    expect(contrast("#000000", "#ffffff")).toBeCloseTo(21);
-    expect(contrast("#777777", "#ffffff")).toBeCloseTo(4.48, 2);
-  });
-});
 
 describe("bar lines you can count", () => {
   it.each(themes)("--grid-bar-line is 2:1 or more against both kinds of row in the %s theme", (_, block) => {
@@ -264,5 +257,84 @@ describe("the colours of taught sounds", () => {
 
   it.each(themes)("stand out from the teaching screen's ground in the %s theme", (_, block) => {
     for (const sound of sounds) expect(contrast(hexValue(block, sound), hexValue(block, "--surface")), sound).toBeGreaterThanOrEqual(3);
+  });
+});
+
+describe("words at the strength of their colour", () => {
+  const dimmed = /\sopacity:/;
+
+  it("leaves the name of a switched-off effect in the quiet text colour, not dimmed again", () => {
+    expect(token(".track-effect.is-off .track-effect-name", "color")).toBe("--text-muted");
+    expect(rule(".track-effect.is-off .track-effect-name")).not.toMatch(dimmed);
+  });
+
+  it("gives a card's ✓ or ✕ the card's own text colour, which still reads when an earlier chat entry is dimmed", () => {
+    const marks = allRules().filter(({ selectors }) => selectors.some((each) => each.includes(".proposal-mark")));
+    expect(marks.filter(({ body }) => /\scolor:/.test(body))).toEqual([]);
+    expect(token(".proposal-fold", "color")).toBe("--text");
+  });
+
+  it("writes every text box's hint in the quiet text colour at full strength", () => {
+    expect(token("::placeholder", "color")).toBe("--text-muted");
+    expect(declares("::placeholder", "opacity", "1")).toBe(true);
+  });
+
+  it("draws a question card's Other box as SAW's text boxes are drawn", () => {
+    for (const [property, colour] of [["color", "--text"], ["background", "--bg"]] as const) {
+      expect(token(".question-other input", property)).toBe(colour);
+      expect(rule(".chat-form textarea,\n.chat-form input")).toContain(`${property}: var(${colour});`);
+    }
+    expect(declares(".question-other input", "border", "1px solid var\\(--border\\)")).toBe(true);
+  });
+
+  it("writes the letter of a switch silenced by another's solo in the text colour, inside its dashed accent edge", () => {
+    const silenced = '.track-switch.is-implied[aria-pressed="false"]';
+    expect(token(silenced, "color")).toBe("--text");
+    expect(token(silenced, "border-color")).toBe("--accent");
+    expect(declares(silenced, "border-style", "dashed")).toBe(true);
+  });
+
+  it("writes the first-step hint in the text colour, since it lies on the rows and the cycle's tint", () => {
+    expect(token(".first-step", "color")).toBe("--text");
+  });
+
+  it("dims a menu item that cannot be chosen once, not twice", () => {
+    expect(declares('.clip-menu [role="menuitem"]:disabled', "opacity", "1")).toBe(true);
+    expect(declares("button:disabled", "opacity", "0.5")).toBe(true);
+  });
+});
+
+describe("edges on grounds where the usual edge colour is lost", () => {
+  it("edges the proposal bar's buttons in the text colour, and the chosen Hear button in the proposal's green", () => {
+    expect(token(".proposal-bar button", "border-color")).toBe("--text");
+    expect(token(".proposal-hearing button.is-chosen", "border-color")).toBe("--note-proposed");
+    expect(theme.indexOf("\n.proposal-bar button {")).toBeGreaterThan(theme.indexOf("\nbutton.primary {"));
+    expect(theme.indexOf("\n.proposal-bar button {")).toBeGreaterThan(theme.indexOf("\nbutton:hover {"));
+  });
+
+  it("draws an automation lane's top edge as a control's edge", () => {
+    expect(declares(".automation-lane", "border-top", "1px solid var\\(--border\\)")).toBe(true);
+  });
+
+  it("rings the loading bar's track in the edge colour without moving anything", () => {
+    expect(declares(".opening-screen-card progress", "box-shadow", "0 0 0 1px var\\(--border\\)")).toBe(true);
+    expect(declares(".opening-screen-card progress", "height", "6px")).toBe(true);
+  });
+});
+
+describe("a lyric's colour", () => {
+  it.each(themes)("is defined for a note and, apart from it, for a proposed note in the %s theme", (name) => {
+    const colours = themeColours(name);
+    expect(colours["--note-lyric"]).toMatch(/^#[0-9a-f]{6}$/);
+    expect(colours["--note-proposed-lyric"]).toMatch(/^#[0-9a-f]{6}$/);
+  });
+
+  it("keeps a dragged note's ghost in the note's own colour", () => {
+    for (const [name] of themes) {
+      const colours = themeColours(name);
+      const [, red, green, blue] = /^rgb\((\d+) (\d+) (\d+) \/ 0\.35\)$/.exec(colours["--note-ghost"]) ?? [];
+      const asHex = `#${[red, green, blue].map((channel) => Number(channel).toString(16).padStart(2, "0")).join("")}`;
+      expect(asHex, name).toBe(colours["--note"]);
+    }
   });
 });

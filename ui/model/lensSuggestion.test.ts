@@ -57,10 +57,12 @@ describe("the lens suggestion request", () => {
     expect(text).toContain("Brightness: centroid 1.9 kHz");
   });
 
-  it("names every lens by its id and name, and not the lens cards", () => {
+  it("names every lens by its id, adding its name only where the id doesn't say it, and not the lens cards", () => {
     const text = userText(lensSuggestionRequest(reading, []));
 
-    for (const lens of LENSES) expect(text).toContain(`${lens.id}: ${lens.name}`);
+    for (const lens of LENSES) expect(text.split("\n")).toContain(lens.name.toLowerCase() === lens.id ? lens.id : `${lens.id} (${lens.name})`);
+    expect(text).toContain("\nrnb-gospel (R&B & Gospel)\n");
+    expect(text).toContain("\njazz\n");
     expect(text).not.toContain(LENSES[0].card);
   });
 
@@ -76,7 +78,7 @@ describe("the lens suggestion request", () => {
     const request = lensSuggestionRequest(reading, []);
 
     expect(request.system).toContain('"groove"');
-    expect(userText(request)).toContain("Lenses with a Groove & drums part: jazz, rock, country, electronic, hip-hop, rnb-gospel, latin, metal, blues, house, dubstep, afrobeats, reggae.");
+    expect(userText(request)).toContain("Lenses with a Groove & drums part: jazz, rock, country, electronic, hip-hop, rnb-gospel, latin, metal, blues, house, dubstep, afrobeats, reggae, prog-metal.");
   });
 
   it("says when no swing was read", () => {

@@ -1,6 +1,6 @@
 import type { LensBlend, ToneReading } from "../bridge";
 import { jsonObjectIn } from "./jsonObjectIn";
-import { LENSES } from "./lenses";
+import { LENSES, lensChoice } from "./lenses";
 import type { ModelRequest } from "./provider";
 import { savedListed, savedNamed } from "./savedLenses";
 import { measuredLines, measuredSwingLine, type ToneChoices } from "./tone";
@@ -36,7 +36,7 @@ export const LENS_SYSTEM =
   '{"lenses": [up to three lens ids or saved lens names, the best fit first], "why": "one short sentence on the first, from the numbers", ' +
   '"groove": "the lens id whose Groove & drums best fits the tempo, swing and drums, else \"\"", "grooveWhy": "one short sentence on it, from the numbers"}.';
 
-const lensList = (): string => LENSES.map(({ id, name }) => `${id}: ${name}`).join("\n");
+const lensList = (): string => LENSES.map(lensChoice).join("\n");
 
 const grooveList = (): string =>
   `Lenses with a Groove & drums part: ${LENSES.filter((lens) => lens.parts.some((part) => part.kind === "groove")).map((lens) => lens.id).join(", ")}.`;

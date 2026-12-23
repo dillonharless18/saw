@@ -107,6 +107,7 @@ const SWUNG: Beat = { feel: "swung" };
 const BOOM_BAP_TEMPO: BpmRange = { low: 85, high: 95 };
 const TRAP_TEMPO: BpmRange = { low: 140, high: 160 };
 const HOUSE_TEMPO: BpmRange = { low: 115, high: 130 };
+const DUBSTEP_TEMPO: BpmRange = { low: 135, high: 145 };
 
 const PARALLELS: readonly RuleId[] = ["parallel_fifths", "parallel_octaves", "hidden_fifths", "hidden_octaves"];
 
@@ -403,6 +404,36 @@ export const LENSES: readonly Lens[] = [
       "There is no sidechain, filter curve, rimshot, shaker or conga here: say so, place the bass to clear the " +
       "kick where needed, and build with parts and volume curves. Chords suit organ or electric piano. French house loops a " +
       "short disco phrase, filtered and pumping: write it as notes."),
+  ]),
+  lensOfParts("dubstep", "Dubstep", [
+    harmony({ voiceLeading: LOOSE_PARALLELS_FINE, offersSchemata: false }, [],
+      "Dark minor harmony: minor and diminished chords, sparse pads, and silence to build tension.",
+      "Harmony is dark: minor keys, minor and diminished chords, black keys in chords and riffs. Pads stay sparse, " +
+      "and silence builds tension."),
+    part("melody", [],
+      "Riffs from a few chosen notes, each part in a narrow range, jumping an octave in the last bar of 4 or 8.",
+      "Riffs take a few chosen notes of the scale, each part in a narrow range; the last bar of 4 or 8 may jump an " +
+      "octave up."),
+    part("groove", ["write_notes", "transform_notes", "copy_bars"],
+      "Half time at 135–145 bpm: kick on 1, snare and clap on 3, off-beat hats in two-bar loops, straight or swung.",
+      "Work at about 140 bpm (135–145) in half time, so it feels like 70: kick on beat 1 with a few off-beat kicks, " +
+      "snare on beat 3, layered with a clap. Beats loop over two bars, copied on. Hats sit on off-beats, syncopated " +
+      "and varied in velocity, resting around the snare; snares may land a touch late. Straight or swung is a choice: " +
+      "triplets inside the beat swing it. Keep the beat sparse while the bass is busy.",
+      { tempo: [DUBSTEP_TEMPO] }),
+    part("bass", ["change_track"],
+      "The bass leads: a sub bass of long low notes that glide, answered by a brighter bass, in 16-bar phrases.",
+      "The bass leads, in 16-bar phrases: long low notes on the sub bass sound, overlapping to glide, answered by a " +
+      "brighter bass part, call and response. A line may climb an octave at a section's end."),
+    part("form", [],
+      "Builds of rolled drums and rising lines into the drop, where the bass enters; breakdowns are optional.",
+      "Build with rolled drums and rising lines into the drop, where the bass comes in and the drums fill out. A " +
+      "breakdown is optional and may sit mid-track. Tracks run four minutes or more, for mixing."),
+    part("sound", ["change_track", "check_mix"],
+      "Claude says SAW has no wobble, growl, sidechain or filter curve; the kick sits above the sub, with reverb as in dub.",
+      "There is no wobble (a filter swept in time), growl, distortion, sidechain, filter curve, tambourine or " +
+      "rimshot here: say so, and write the bass's notes and rhythm for a wobble added later. Keep the kick above " +
+      "the sub, leads in the mids, and reverb sends as in dub."),
   ]),
 ];
 

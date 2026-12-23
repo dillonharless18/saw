@@ -428,6 +428,44 @@ fn the_audio_thread_neither_allocates_nor_frees_lining_buses_up_with_the_latent_
     assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");
 }
 
+#[test]
+fn the_audio_thread_neither_allocates_nor_frees_with_every_bus_latent_in_a_chain_of_sixty_four_each_sending_on_through_play_a_track_moved_a_send_removed_and_stop() {
+    let mut p = synth_bass_and_drums();
+    let tracks: Vec<TrackId> = p.tracks().iter().map(|track| track.id).collect();
+    for place in 0..saw_core::MAX_BUSES {
+        p.apply(Command::AddBus { name: format!("Bus {place}") }).unwrap();
+    }
+    let buses: Vec<saw_core::BusId> = p.buses().iter().map(|bus| bus.id).collect();
+    for (from, to) in buses.iter().zip(&buses[1..]) {
+        p.apply(Command::AddSend { strip: StripKey::Bus(*from), place: 0, bus: *to, amount: 50 }).unwrap();
+    }
+    for (from, to) in buses.iter().zip(&buses[3..]).step_by(2) {
+        p.apply(Command::AddSend { strip: StripKey::Bus(*from), place: 0, bus: *to, amount: 25 }).unwrap();
+    }
+    p.apply(Command::RouteTrack { track: tracks[0], output: saw_core::Output::Bus(buses[0]) }).unwrap();
+    p.apply(Command::AddSend { strip: StripKey::Track(tracks[1]), place: 0, bus: buses[40], amount: 60 }).unwrap();
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    let mut buffer = a_block();
+    handle.put_effects_on(tracks[2], latent_effects());
+    for bus in &buses {
+        handle.put_switched_effects_on_bus(BusId(bus.0), vec![Box::new(HeardLater::by(9))], &[]);
+    }
+    handle.load(sequence_of(&p));
+    handle.play();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "play through sixty-four latent buses");
+
+    p.apply(Command::RouteTrack { track: tracks[0], output: saw_core::Output::Bus(buses[20]) }).unwrap();
+    handle.load(sequence_of(&p));
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "a track moved to a bus in the middle of the chain");
+
+    p.apply(Command::RemoveSend { strip: StripKey::Bus(buses[30]), bus: buses[31] }).unwrap();
+    handle.load(sequence_of(&p));
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "a send in the middle of the chain removed and faded out");
+
+    handle.stop();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");
+}
+
 fn latent_effects() -> Vec<Box<dyn Effect>> {
     vec![Box::new(HeardLater::by(BLOCK_FRAMES + 7)), Box::new(ScaledAndRaised { scaled_by: 0.5, then_raised_by: 0.0 })]
 }

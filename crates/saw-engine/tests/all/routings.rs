@@ -9,7 +9,7 @@ const TEMPO: f64 = 300.0;
 const BAR: u64 = 3_840;
 const NOTE_STARTS: u64 = BAR / 8;
 const NOTE_LASTS: u64 = BAR / 16;
-const CLIP_LASTS: u64 = BAR / 4;
+const SECOND_NOTE_STARTS: u64 = BAR * 3 / 4;
 const SOFT: u8 = 60;
 const LOWEST_PITCH: u8 = 45;
 const HEARD: f32 = 1e-6;
@@ -143,7 +143,8 @@ struct Made {
 }
 
 fn track_playing(project: &mut Project, pitch: u8) -> TrackId {
-    let clip = project.add_clip(Clip::midi(CLIP_LASTS, vec![Note::new(pitch, NOTE_STARTS, NOTE_LASTS, SOFT)]));
+    let notes = vec![Note::new(pitch, NOTE_STARTS, NOTE_LASTS, SOFT), Note::new(pitch, SECOND_NOTE_STARTS, NOTE_LASTS, SOFT)];
+    let clip = project.add_clip(Clip::midi(BAR, notes));
     let track = project.add_track_playing("Track", Sound::Synth);
     project.place_clip(track, clip, 0);
     track
@@ -391,3 +392,201 @@ fn a_chain_as_long_as_the_bus_limit_with_every_bus_latent_is_heard_through_every
 }
 
 
+
+
+const CALLS_WITH_AN_EDIT: usize = 48;
+const IN_A_SILENT_MOMENT: usize = 20;
+const WHILE_THE_FIRST_NOTE_SOUNDS: usize = 8;
+const GROUP: usize = 0;
+const MID: usize = 1;
+const REVERB: usize = 2;
+const MID_LATENCY: usize = 45;
+const REVERB_LATENCY: usize = 60;
+
+fn a_track(on: Option<usize>) -> TrackRouting {
+    TrackRouting { strip: Strip::default(), on }
+}
+
+fn group_mid_reverb(mid_latency: usize) -> Routing {
+    Routing {
+        tracks: vec![a_track(Some(GROUP)), a_track(None)],
+        buses: vec![Strip { latency: 0, sends: vec![(MID, 60)] }, Strip { latency: mid_latency, sends: vec![(REVERB, 70)] }, Strip { latency: REVERB_LATENCY, sends: Vec::new() }],
+    }
+}
+
+#[derive(Debug, Clone)]
+enum Edit {
+    Routing(Routing),
+    BusEffects(usize, Strip),
+}
+
+impl Edit {
+    fn made_to(&self, handle: &mut EngineHandle, made: &Made, latency: Latency) {
+        match self {
+            Edit::Routing(routing) => handle.load(Sequence::from_project(&self::made(routing).project, SAMPLE_RATE)),
+            Edit::BusEffects(bus, strip) => {
+                let effects = if strip.latency == 0 { Vec::new() } else { latency.of(strip) };
+                handle.put_switched_effects_on_bus(saw_engine::BusId(made.buses[*bus].0), effects, &[]);
+            }
+        }
+    }
+}
+
+fn played_with_an_edit(routing: &Routing, made: &Made, latency: Latency, edit: &Edit, at_call: usize) -> Vec<f32> {
+    let (mut handle, mut processor) = engine_playing(&made.project, through(routing, made, latency));
+    let mut heard = next(&mut processor, at_call);
+    edit.made_to(&mut handle, made, latency);
+    heard.extend(next(&mut processor, CALLS_WITH_AN_EDIT - at_call));
+    heard
+}
+
+struct AfterAnEdit {
+    out_of_line: Option<(usize, usize)>,
+    the_note_under_it_dies: usize,
+}
+
+fn after_an_edit(routing: &Routing, edit: &Edit, at_call: usize) -> AfterAnEdit {
+    let made = made(routing);
+    let latent = played_with_an_edit(routing, &made, Latency::AsGenerated, edit, at_call);
+    let in_line = played_with_an_edit(routing, &made, Latency::None, edit, at_call);
+    let allowed = ROUNDED_ON_ANOTHER_PATH * loudest(&in_line);
+    let frames_out_of_line: Vec<usize> = (0..latent.len()).filter(|at| (latent[*at] - in_line[*at]).abs() > allowed).map(|at| at / CHANNELS).collect();
+    let second_note = usize::try_from(SECOND_NOTE_STARTS).unwrap() * FRAMES_A_TICK;
+    let dies_in = |heard: &[f32]| (0..second_note).rev().find(|frame| heard[frame * CHANNELS].abs() > allowed).unwrap_or(0);
+    let the_note_under_it_dies = dies_in(&latent).max(dies_in(&in_line));
+    assert!(sounds(&in_line[second_note * CHANNELS..]), "the second note is heard");
+    AfterAnEdit { out_of_line: frames_out_of_line.first().copied().zip(frames_out_of_line.last().copied()), the_note_under_it_dies }
+}
+
+const FRAMES_A_TICK: usize = 10;
+
+fn sounds(samples: &[f32]) -> bool {
+    loudest(samples) > HEARD
+}
+
+fn assert_in_line_after(routing: &Routing, edit: &Edit) {
+    assert_eq!(after_an_edit(routing, edit, IN_A_SILENT_MOMENT).out_of_line.map(|(first, _)| first), None, "made in a silent moment");
+    let while_it_sounds = after_an_edit(routing, edit, WHILE_THE_FIRST_NOTE_SOUNDS);
+    let edited_at = WHILE_THE_FIRST_NOTE_SOUNDS * A_CALL;
+    if let Some((first, last)) = while_it_sounds.out_of_line {
+        assert!(edited_at <= first && last <= while_it_sounds.the_note_under_it_dies, "made while a note sounds: out of line from {first} to {last}, the note dies at {}", while_it_sounds.the_note_under_it_dies);
+    }
+}
+
+fn the_chain_with(change: impl FnOnce(&mut Routing)) -> Edit {
+    let mut routing = group_mid_reverb(MID_LATENCY);
+    change(&mut routing);
+    Edit::Routing(routing)
+}
+
+#[test]
+fn a_send_into_a_latent_bus_added_while_playing_is_in_line_from_a_silent_moment_and_once_the_note_under_it_dies() {
+    let edit = the_chain_with(|routing| routing.tracks[1].strip.sends.push((REVERB, 50)));
+    assert_in_line_after(&group_mid_reverb(MID_LATENCY), &edit);
+}
+
+#[test]
+fn a_buss_send_in_the_middle_of_a_latent_chain_removed_while_playing_is_in_line_from_a_silent_moment_and_once_the_note_under_it_dies() {
+    let edit = the_chain_with(|routing| routing.buses[MID].sends.clear());
+    assert_in_line_after(&group_mid_reverb(MID_LATENCY), &edit);
+}
+
+#[test]
+fn a_latent_plugin_put_on_the_bus_in_the_middle_of_the_chain_while_playing_is_in_line_from_a_silent_moment_and_once_the_note_under_it_dies() {
+    assert_in_line_after(&group_mid_reverb(0), &Edit::BusEffects(MID, Strip { latency: MID_LATENCY, sends: Vec::new() }));
+}
+
+#[test]
+fn the_latent_plugin_taken_off_the_bus_in_the_middle_of_the_chain_while_playing_is_in_line_from_a_silent_moment_and_once_the_note_under_it_dies() {
+    assert_in_line_after(&group_mid_reverb(MID_LATENCY), &Edit::BusEffects(MID, Strip::default()));
+}
+
+#[test]
+fn a_track_moved_to_another_bus_or_the_master_while_playing_is_in_line_from_a_silent_moment_and_once_the_note_under_it_dies() {
+    assert_in_line_after(&group_mid_reverb(MID_LATENCY), &the_chain_with(|routing| routing.tracks[0].on = Some(MID)));
+    assert_in_line_after(&group_mid_reverb(MID_LATENCY), &the_chain_with(|routing| routing.tracks[0].on = Some(REVERB)));
+    assert_in_line_after(&group_mid_reverb(MID_LATENCY), &the_chain_with(|routing| routing.tracks[0].on = None));
+}
+
+const EDITED_ROUTINGS: usize = 32;
+const MOST_BUSES_EDITED: usize = 8;
+
+fn every_send(routing: &Routing) -> Vec<(Option<usize>, usize, usize)> {
+    let of_tracks = routing.tracks.iter().enumerate().flat_map(|(track, routed)| (0..routed.strip.sends.len()).map(move |place| (Some(track), usize::MAX, place)));
+    let of_buses = routing.buses.iter().enumerate().flat_map(|(bus, strip)| (0..strip.sends.len()).map(move |place| (None, bus, place)));
+    of_tracks.chain(of_buses).collect()
+}
+
+fn an_edit_of(routing: &Routing, random: &mut Random) -> Edit {
+    let mut edited = routing.clone();
+    let track = random.index_below(routing.tracks.len());
+    let bus = random.index_below(routing.buses.len());
+    let sends = every_send(routing);
+    match random.below(4) {
+        0 if !routing.tracks[track].strip.sends.iter().any(|(to, _)| *to == bus) => edited.tracks[track].strip.sends.push((bus, random.amount())),
+        1 if !sends.is_empty() => match sends[random.index_below(sends.len())] {
+            (Some(track), _, place) => drop(edited.tracks[track].strip.sends.remove(place)),
+            (None, bus, place) => drop(edited.buses[bus].sends.remove(place)),
+        },
+        2 => {
+            let latency = if routing.buses[bus].latency > 0 { 0 } else { random.latency(MOST_BUS_LATENCY, 4) };
+            return Edit::BusEffects(bus, Strip { latency, sends: Vec::new() });
+        }
+        _ => edited.tracks[track].on = (!random.one_in(3)).then_some(bus),
+    }
+    Edit::Routing(edited)
+}
+
+#[test]
+fn every_route_of_generated_routings_each_changed_while_playing_by_a_send_a_move_or_a_plugin_is_in_line_from_the_change_on() {
+    let mut seeds = Random(SEED ^ 0xED17);
+    let mut edited = 0;
+    while edited < EDITED_ROUTINGS {
+        let seed = seeds.next();
+        let mut random = Random(seed);
+        let routing = generated(&mut random);
+        if routing.buses.len() > MOST_BUSES_EDITED {
+            continue;
+        }
+        let edit = an_edit_of(&routing, &mut random);
+        if let Some((first, _)) = after_an_edit(&routing, &edit, IN_A_SILENT_MOMENT).out_of_line {
+            panic!("routing seed {seed:#x} out of line from frame {first} after {edit:#?}\n{routing:#?}");
+        }
+        edited += 1;
+    }
+}
+
+fn every_bus_with_one_replaced() -> (Made, Project, BusId) {
+    let routing = Routing { tracks: vec![a_track(None)], buses: (0..BUS_LIMIT).map(|_| Strip::default()).collect() };
+    let made = made(&routing);
+    let mut replaced = made.project.clone();
+    replaced.apply(Command::RemoveBus { bus: made.buses[0] }).unwrap();
+    replaced.apply(Command::AddBus { name: "New".into() }).unwrap();
+    let new = replaced.buses().last().unwrap().id;
+    replaced.apply(Command::RouteTrack { track: made.tracks[0], output: Output::Bus(new) }).unwrap();
+    (made, replaced, new)
+}
+
+fn halving(bus: BusId) -> Vec<(saw_engine::BusId, Vec<Box<dyn Effect>>)> {
+    vec![(saw_engine::BusId(bus.0), vec![Box::new(HALVED)])]
+}
+
+#[test]
+fn known_bug_400_a_bus_put_in_place_of_another_in_one_edit_at_the_bus_limit_is_passed_by_until_the_next_edit() {
+    let (made, replaced, new) = every_bus_with_one_replaced();
+    let through_it = played(&replaced, PlayingThrough { bus_effects: halving(new), ..PlayingThrough::default() });
+
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    handle.load(Sequence::from_project(&made.project, SAMPLE_RATE));
+    next(&mut processor, 1);
+    for (bus, effects) in halving(new) {
+        handle.put_switched_effects_on_bus(bus, effects, &[]);
+    }
+    handle.load(Sequence::from_project(&replaced, SAMPLE_RATE));
+    next(&mut processor, 1);
+    handle.play();
+    let after_the_edit = next(&mut processor, CALLS);
+
+    assert!(sounds(&through_it));
+    assert_eq!(loudest(&after_the_edit), 2.0 * loudest(&through_it), "the track is heard past the new bus and its halving plugin");
+}

@@ -1428,7 +1428,10 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     damagedWordStressListKeptAs: "word-stresses.damaged-2026-12-23.json",
     async startNewWordStressList(): Promise<string | null> {
       fake.startNewWordStressListCalls += 1;
-      if (fake.wordStressListTrouble?.cause !== "damaged") return null;
+      const trouble = fake.wordStressListTrouble;
+      if (trouble === null || trouble.cause === "unwritable") return null;
+      if (trouble.cause === "newer") throw `${trouble.why}, so it is left as it is`;
+      if (trouble.cause === "no_folder") throw trouble.why;
       fake.wordStressListTrouble = null;
       fake.wordStresses = {};
       return fake.damagedWordStressListKeptAs;

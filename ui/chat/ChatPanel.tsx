@@ -350,7 +350,7 @@ export function ChatPanel({
     const fromTheAppNow = callsThrough(latestFromTheApp);
     return claudeTools({
       ...fromTheAppNow,
-      stressSource: () => thenAskingTheRest(fromTheAppNow.stressSource(), claudeStresses(askClaudeAside, keptStresses, (trouble) => stressListChecked.current(trouble))),
+      stressSource: () => thenAskingTheRest(fromTheAppNow.stressSource(), claudeStresses(askClaudeAside, keptStresses, (seen) => stressListChecked.current(seen))),
       bridge,
       scales,
       sounds,

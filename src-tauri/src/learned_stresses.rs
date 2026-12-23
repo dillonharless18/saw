@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
-use std::fs;
-use std::io::{self, ErrorKind};
+use std::fmt;
+use std::fs::{self, File};
+use std::io::{self, BufReader, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::SystemTime;
@@ -56,6 +57,15 @@ impl From<String> for NotKept {
     }
 }
 
+impl fmt::Display for NotKept {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            NotKept::Trouble(trouble) => f.write_str(&trouble.why),
+            NotKept::Refused(why) => f.write_str(why),
+        }
+    }
+}
+
 #[derive(Default)]
 pub(crate) struct LearnedStresses {
     file: OnceLock<PathBuf>,
@@ -103,7 +113,7 @@ impl LearnedStresses {
         let Some(text) = text_within_what_saw_reads(&changed) else {
             return Ok(now);
         };
-        text_written(file, &text).map_err(|error| trouble_in(file, Cause::Unwritable, why_not_written(&error)))?;
+        text_written(file, &text).map_err(|error| trouble_in(file, Cause::Unwritable, why_not_changed(&error)))?;
         Ok(changed)
     }
 
@@ -131,31 +141,30 @@ fn no_folder() -> ListTrouble {
 }
 
 fn trouble_in(file: &Path, cause: Cause, why: String) -> ListTrouble {
-    ListTrouble { cause, why, file: path_text(file), in_finder: nearest_there(file).map(path_text) }
+    ListTrouble { cause, why, file: path_text(file), in_finder: nearest_that_exists(file).map(path_text) }
 }
 
 fn path_text(path: &Path) -> String {
     path.display().to_string()
 }
 
-fn nearest_there(file: &Path) -> Option<&Path> {
+fn nearest_that_exists(file: &Path) -> Option<&Path> {
     file.ancestors().find(|path| path.symlink_metadata().is_ok())
 }
 
 fn why_not_opened(error: &io::Error) -> String {
     match error.kind() {
-        ErrorKind::InvalidData => NOT_OURS.to_string(),
         ErrorKind::PermissionDenied => "SAW is not allowed to open the file".to_string(),
         _ => format!("the file could not be opened ({error})"),
     }
 }
 
-fn why_not_written(error: &io::Error) -> String {
+fn why_not_changed(error: &io::Error) -> String {
     match error.kind() {
         ErrorKind::StorageFull | ErrorKind::QuotaExceeded => "the disk is full".to_string(),
         ErrorKind::PermissionDenied => "SAW is not allowed to change the file or its folder".to_string(),
         ErrorKind::ReadOnlyFilesystem => "the disk cannot be written to".to_string(),
-        _ => format!("the file could not be written ({error})"),
+        _ => format!("the file could not be changed ({error})"),
     }
 }
 
@@ -164,15 +173,37 @@ enum Unread {
     Newer,
 }
 
+fn is_from_a_newer_saw(header: &Header) -> bool {
+    header.format == FORMAT && header.version > VERSION
+}
+
 fn learned_from(text: &str) -> Result<WordStresses, Unread> {
     let header: Header = serde_json::from_str(text).map_err(|_| Unread::NotOurs)?;
+    if is_from_a_newer_saw(&header) {
+        return Err(Unread::Newer);
+    }
     if header.format != FORMAT {
         return Err(Unread::NotOurs);
     }
-    if header.version > VERSION {
-        return Err(Unread::Newer);
-    }
     serde_json::from_str::<LearnedFile>(text).map(|read| read.learned).map_err(|_| Unread::NotOurs)
+}
+
+fn header_read_without_holding_the_file(file: &Path) -> Option<Header> {
+    serde_json::from_reader(BufReader::new(File::open(file).ok()?)).ok()
+}
+
+fn unread_at_its_size(file: &Path) -> Unread {
+    match header_read_without_holding_the_file(file) {
+        Some(header) if is_from_a_newer_saw(&header) => Unread::Newer,
+        _ => Unread::NotOurs,
+    }
+}
+
+fn trouble_of(file: &Path, unread: Unread) -> ListTrouble {
+    match unread {
+        Unread::NotOurs => trouble_in(file, Cause::Damaged, NOT_OURS.to_string()),
+        Unread::Newer => trouble_in(file, Cause::Newer, FROM_A_NEWER_SAW.to_string()),
+    }
 }
 
 fn learned_text(learned: &WordStresses) -> String {
@@ -182,11 +213,9 @@ fn learned_text(learned: &WordStresses) -> String {
 
 fn learned_in(file: &Path) -> Result<WordStresses, ListTrouble> {
     match text_within(file, MOST_BYTES, "a word stress file") {
-        Ok(text) => learned_from(&text).map_err(|unread| match unread {
-            Unread::NotOurs => trouble_in(file, Cause::Damaged, NOT_OURS.to_string()),
-            Unread::Newer => trouble_in(file, Cause::Newer, FROM_A_NEWER_SAW.to_string()),
-        }),
+        Ok(text) => learned_from(&text).map_err(|unread| trouble_of(file, unread)),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(WordStresses::default()),
+        Err(error) if error.kind() == ErrorKind::InvalidData => Err(trouble_of(file, unread_at_its_size(file))),
         Err(error) => Err(trouble_in(file, Cause::Damaged, why_not_opened(&error))),
     }
 }
@@ -196,13 +225,19 @@ fn damaged_names(file: &Path, date: &str) -> impl Iterator<Item = PathBuf> {
     std::iter::once(String::new()).chain(numbered).map(move |nth| file.with_file_name(format!("{LEARNED_NAME}.damaged-{date}{nth}.json")))
 }
 
-fn is_free(name: &Path) -> bool {
-    matches!(name.symlink_metadata(), Err(error) if error.kind() == ErrorKind::NotFound)
+fn free_name(file: &Path, date: &str) -> Result<PathBuf, String> {
+    damaged_names(file, date)
+        .find_map(|name| match name.symlink_metadata() {
+            Ok(_) => None,
+            Err(error) if error.kind() == ErrorKind::NotFound => Some(Ok(name)),
+            Err(error) => Some(Err(why_not_changed(&error))),
+        })
+        .unwrap_or_else(|| Err(format!("{MOST_SET_ASIDE_IN_A_DAY} damaged lists were already set aside today")))
 }
 
 fn set_aside(file: &Path, date: &str) -> Result<String, String> {
-    let aside = damaged_names(file, date).find(|name| is_free(name)).ok_or("too many damaged files were set aside today")?;
-    fs::rename(file, &aside).map_err(|error| format!("the damaged file could not be renamed ({error})"))?;
+    let aside = free_name(file, date)?;
+    fs::rename(file, &aside).map_err(|error| why_not_changed(&error))?;
     Ok(aside.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default())
 }
 
@@ -233,7 +268,7 @@ pub(crate) fn moved_out_of_the_song(learned: &LearnedStresses, session: &mut Ses
     match learned.kept_with(|learned| learned.joined(to_move)) {
         Ok(kept) if kept.holds_every_word_of(to_move) => session.word_stresses_moved_out(),
         Ok(_) => eprintln!("the song's word stresses stay in it: SAW's list of them is full"),
-        Err(why) => eprintln!("the song's word stresses stay in it: {why:?}"),
+        Err(why) => eprintln!("the song's word stresses stay in it: {why}"),
     }
 }
 

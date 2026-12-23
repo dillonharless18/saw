@@ -1,8 +1,8 @@
 import { useCallback, useRef, useState } from "react";
 
-import type { Bridge, StressListTrouble } from "../bridge";
+import type { Bridge } from "../bridge";
 import { messageOf } from "../errors";
-import { healthAfter, newListNotStarted, newListStarted, NO_TROUBLE_YET, noticeDue, type ListAction, type ListNotice } from "../model/wordStress/listHealth";
+import { atRest, healthAfter, isTrouble, newListNotStarted, newListStarted, NO_TROUBLE_YET, noticeDue, type ListAction, type ListNotice, type ListSeen } from "../model/wordStress/listHealth";
 import { useLatest } from "../useLatest";
 import type { SetNotice } from "./setNotice";
 
@@ -14,22 +14,23 @@ export interface StressListShell {
 
 export function useStressList({ bridge, notice, setNotice }: StressListShell) {
   const health = useRef(NO_TROUBLE_YET);
-  const [said, setSaid] = useState<ListNotice | null>(null);
-  const saidLast = useLatest(said);
+  const [shown, setShown] = useState<ListNotice | null>(null);
+  const shownNow = useLatest(shown);
 
   const checked = useCallback(
-    (trouble: StressListTrouble | null) => {
-      const due = trouble === null ? null : noticeDue(health.current, trouble);
-      health.current = healthAfter(health.current, trouble);
+    (seen: ListSeen) => {
+      const before = health.current;
+      health.current = healthAfter(before, seen);
+      const due = isTrouble(seen) ? noticeDue(before, seen) : null;
       if (due !== null) {
-        setSaid(due);
+        setShown(due);
         setNotice(due.words);
-      } else if (trouble === null) {
-        const ours = saidLast.current?.words;
+      } else if (health.current.failing === null) {
+        const ours = shownNow.current?.words;
         setNotice((now) => (now === ours ? null : now));
       }
     },
-    [saidLast, setNotice],
+    [shownNow, setNotice],
   );
 
   const act = useCallback(
@@ -41,7 +42,7 @@ export function useStressList({ bridge, notice, setNotice }: StressListShell) {
       setNotice(null);
       bridge.startNewWordStressList().then(
         (keptAs) => {
-          health.current = healthAfter(health.current, null);
+          health.current = atRest(health.current);
           setNotice(newListStarted(keptAs));
         },
         (error: unknown) => setNotice(newListNotStarted(messageOf(error))),
@@ -50,6 +51,6 @@ export function useStressList({ bridge, notice, setNotice }: StressListShell) {
     [bridge, setNotice],
   );
 
-  const action = said !== null && said.words === notice ? said.action : null;
+  const action = shown !== null && shown.words === notice ? shown.action : null;
   return { checked, action, act };
 }

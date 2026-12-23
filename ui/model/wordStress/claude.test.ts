@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ModelRequest, ModelTurn } from "../provider";
 import { turn } from "../../testing/scriptedProvider";
 import type { StressListTrouble } from "../../bridge";
+import type { ListSeen } from "./listHealth";
 import { CLAUDE, claudeStresses, stressesAnswered, stressRequest, type AskClaude, type KeptStresses } from "./claude";
 import { known, stressDigits, UNKNOWN } from "./port";
 
@@ -173,18 +174,18 @@ describe("what a check tells of SAW's list of Claude's answers", () => {
     throw trouble;
   };
   const checkedWith = async (kept: KeptStresses, answer = '{"gonna": "10"}') => {
-    const told: (StressListTrouble | null)[] = [];
-    await claudeStresses(answering(answer).ask, kept, (trouble) => told.push(trouble)).stressesOf(["gonna"], "en");
+    const told: ListSeen[] = [];
+    await claudeStresses(answering(answer).ask, kept, (seen) => told.push(seen)).stressesOf(["gonna"], "en");
     return told;
   };
 
-  it("is that the list is healthy when it was read and what Claude knew was kept", async () => {
-    expect(await checkedWith(keptIn())).toEqual([null]);
+  it("is that the list kept what Claude knew", async () => {
+    expect(await checkedWith(keptIn())).toEqual(["kept"]);
   });
 
-  it("is that the list is healthy when it was read and there was nothing to keep", async () => {
-    expect(await checkedWith(keptIn({ en: { gonna: "10" } }))).toEqual([null]);
-    expect(await checkedWith(keptIn(), '{"gonna": "?"}')).toEqual([null]);
+  it("is only that the list was read when there was nothing to keep", async () => {
+    expect(await checkedWith(keptIn({ en: { gonna: "10" } }))).toEqual(["read"]);
+    expect(await checkedWith(keptIn(), '{"gonna": "?"}')).toEqual(["read"]);
   });
 
   it("is the trouble met on reading, once, though keeping fails the same way", async () => {

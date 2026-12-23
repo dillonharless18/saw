@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { StressListCause, StressListTrouble } from "../../bridge";
-import { healthAfter, listNotice, newListNotStarted, newListStarted, NO_TROUBLE_YET, noticeDue, START_NEW_LIST, type ListHealth } from "./listHealth";
+import { healthAfter, listNotice, newListNotStarted, newListStarted, NO_TROUBLE_YET, noticeDue, START_NEW_LIST, type ListHealth, type ListSeen } from "./listHealth";
 
 const FILE = "/Users/ada/Library/Application Support/com.saw.app/word-stresses.json";
 const FOLDER = "/Users/ada/Library/Application Support/com.saw.app";
@@ -11,10 +11,10 @@ const newer: StressListTrouble = { cause: "newer", why: "a newer version of SAW 
 const unwritable: StressListTrouble = { cause: "unwritable", why: "the disk is full", file: FILE, inFinder: FOLDER };
 const noFolder: StressListTrouble = { cause: "no_folder", why: "SAW cannot find its own folder", file: "", inFinder: null };
 
-const WHAT_THE_LIST_IS = "SAW remembers how Claude said to stress the words its dictionaries don't know, so a lyric check asks only once.";
+const WHAT_THE_LIST_IS = "SAW keeps a list of how Claude said to stress the words its dictionaries don't know, so a lyric check asks only once.";
 
-const after = (...checks: (StressListTrouble | null)[]): ListHealth => checks.reduce(healthAfter, NO_TROUBLE_YET);
-const inARowAfter = (...checks: (StressListTrouble | null)[]): [StressListCause | null, number] => {
+const after = (...checks: ListSeen[]): ListHealth => checks.reduce(healthAfter, NO_TROUBLE_YET);
+const inARowAfter = (...checks: ListSeen[]): [StressListCause | null, number] => {
   const { failing, inARow } = after(...checks);
   return [failing, inARow];
 };
@@ -37,7 +37,7 @@ describe("what the notice says of a word-stress list in trouble", () => {
 
     expect(third.action).toEqual({ type: "startNew" });
     expect(third.words).toBe(
-      `${WHAT_THE_LIST_IS} It still can't read that list: the file is damaged, or is not one SAW made. ${START_NEW_LIST} keeps that file under a new name, deletes nothing, and begins an empty list, which fills again as lyric checks ask Claude.`,
+      `${WHAT_THE_LIST_IS} It still can't read that list: the file is damaged, or is not one SAW made. “${START_NEW_LIST}” keeps that file under a new name, deletes nothing, and begins an empty list, which fills again as lyric checks ask Claude.`,
     );
     expect(listNotice(damaged, 7)).toEqual(third);
   });
@@ -81,8 +81,14 @@ describe("how many checks in a row the list has failed", () => {
   });
 
   it("is reset by any healthy check", () => {
-    expect(inARowAfter(damaged, damaged, null)).toEqual([null, 0]);
-    expect(inARowAfter(damaged, damaged, null, damaged)).toEqual(["damaged", 1]);
+    expect(inARowAfter(damaged, damaged, "read")).toEqual([null, 0]);
+    expect(inARowAfter(damaged, damaged, "kept", damaged)).toEqual(["damaged", 1]);
+    expect(inARowAfter(unwritable, unwritable, "kept")).toEqual([null, 0]);
+  });
+
+  it("is not reset for a list that can't be written by a check that only read it", () => {
+    expect(inARowAfter(unwritable, unwritable, "read")).toEqual(["unwritable", 2]);
+    expect(inARowAfter(unwritable, unwritable, "read", unwritable)).toEqual(["unwritable", 3]);
   });
 });
 
@@ -95,9 +101,20 @@ describe("when the notice is due", () => {
   });
 
   it("is not due again for a cause already said, after a healthy check in between", () => {
-    expect(noticeDue(after(damaged, null), damaged)).toBeNull();
-    expect(noticeDue(after(damaged, damaged, null, damaged), damaged)).toBeNull();
-    expect(noticeDue(after(damaged, damaged, null, damaged, damaged), damaged)).toEqual(listNotice(damaged, 3));
+    expect(noticeDue(after(damaged, "read"), damaged)).toBeNull();
+    expect(noticeDue(after(damaged, damaged, "read", damaged), damaged)).toBeNull();
+    expect(noticeDue(after(damaged, damaged, "read", damaged, damaged), damaged)).toEqual(listNotice(damaged, 3));
+  });
+
+  it("comes back on every failing check past the third while it has an action to offer", () => {
+    expect(noticeDue(after(damaged, damaged, damaged, damaged), damaged)).toEqual(listNotice(damaged, 5));
+    expect(noticeDue(after(unwritable, unwritable, unwritable), unwritable)).toEqual(listNotice(unwritable, 4));
+  });
+
+  it("comes back once, on the third, when there is nothing to press", () => {
+    expect(noticeDue(after(newer, newer), newer)).toEqual(listNotice(newer, 3));
+    expect(noticeDue(after(newer, newer, newer), newer)).toBeNull();
+    expect(noticeDue(after(noFolder, noFolder, noFolder), noFolder)).toBeNull();
   });
 
   it("is due for a second cause the first time it is met", () => {

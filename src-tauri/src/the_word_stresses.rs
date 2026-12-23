@@ -235,9 +235,23 @@ fn a_list_saw_may_not_open_is_damaged_and_says_why() {
     allowing(&file, NO_ONE_MAY_OPEN);
     let (state, _processor) = state_keeping_in(&file, a_new_project());
 
-    let read = word_stresses_kept(&state, "en").unwrap_err();
+    let read = word_stresses_kept(&state, "en");
 
+    allowing(&file, AS_MADE);
+    let read = read.unwrap_err();
     assert_eq!((read.cause, read.why.as_str()), (Cause::Damaged, "SAW is not allowed to open the file"));
+}
+
+#[test]
+fn a_newer_saws_list_larger_than_saw_reads_is_still_a_newer_saws_and_never_set_aside() {
+    let file = scratch_file("newer-and-large");
+    let large = format!(r#"{{"format":"saw-word-stresses","version":2,"learned":{{}},"more":"{}"}}"#, " ".repeat(1024 * 1024));
+    written(&file, &large);
+    let (state, _processor) = state_keeping_in(&file, a_new_project());
+
+    assert_eq!(word_stresses_kept(&state, "en").unwrap_err().cause, Cause::Newer);
+    assert!(word_stress_list_started_anew(&state, DEC_23).is_err());
+    assert_eq!(fs::read_to_string(&file).unwrap(), large);
 }
 
 #[test]
@@ -262,10 +276,11 @@ fn a_list_that_cannot_be_written_says_so_and_shows_its_folder_while_there_is_no_
     let (state, _processor) = state_keeping_in(&file, a_new_project());
 
     let read = word_stresses_kept(&state, "en");
-    let trouble = trouble_keeping(&state);
+    let refused = word_stresses_keep(&state, "en", gonna());
 
     allowing(folder, AS_MADE);
     assert!(read.unwrap().is_empty(), "nothing is wrong with reading");
+    let Err(NotKept::Trouble(trouble)) = refused else { panic!("kept in a folder that takes no change: {refused:?}") };
     assert_eq!((trouble.cause, trouble.why.as_str()), (Cause::Unwritable, "SAW is not allowed to change the file or its folder"));
     assert_eq!(trouble.file, path_text(&file));
     assert_eq!(trouble.in_finder, Some(path_text(folder)));
@@ -279,12 +294,10 @@ fn a_list_that_cannot_be_written_shows_its_file_when_there_is_one() {
     allowing(folder, READ_ONLY);
     let (state, _processor) = state_keeping_in(&file, a_new_project());
 
-    let trouble = match word_stresses_keep(&state, "en", stresses(&[("yeah", "1")])) {
-        Err(NotKept::Trouble(trouble)) => trouble,
-        other => panic!("kept in a folder that takes no change: {other:?}"),
-    };
+    let refused = word_stresses_keep(&state, "en", stresses(&[("yeah", "1")]));
 
     allowing(folder, AS_MADE);
+    let Err(NotKept::Trouble(trouble)) = refused else { panic!("kept in a folder that takes no change: {refused:?}") };
     assert_eq!(trouble.cause, Cause::Unwritable);
     assert_eq!(trouble.in_finder, Some(path_text(&file)));
     assert_eq!(fs::read_to_string(&file).unwrap(), GONNA_KEPT);
@@ -387,8 +400,26 @@ fn a_damaged_file_that_cannot_be_renamed_stays_and_the_refusal_says_so() {
     let refused = word_stress_list_started_anew(&state, DEC_23);
 
     allowing(folder, AS_MADE);
-    assert!(refused.unwrap_err().starts_with("the damaged file could not be renamed"));
+    assert_eq!(refused, Err("SAW is not allowed to change the file or its folder".to_string()));
     assert_eq!(fs::read_to_string(&file).unwrap(), NOT_JSON);
+}
+
+#[test]
+fn a_day_with_every_damaged_name_taken_sets_nothing_more_aside_and_writes_over_none() {
+    let file = scratch_file("names-all-taken");
+    written(&file, NOT_JSON);
+    written(&beside(&file, "word-stresses.damaged-2026-12-23.json"), "the first");
+    for nth in 2..=99 {
+        written(&beside(&file, &format!("word-stresses.damaged-2026-12-23-{nth}.json")), "an earlier one");
+    }
+    let (state, _processor) = state_keeping_in(&file, a_new_project());
+
+    let refused = word_stress_list_started_anew(&state, DEC_23);
+
+    assert_eq!(refused, Err("99 damaged lists were already set aside today".to_string()));
+    assert_eq!(fs::read_to_string(&file).unwrap(), NOT_JSON);
+    assert_eq!(fs::read_to_string(beside(&file, "word-stresses.damaged-2026-12-23.json")).unwrap(), "the first");
+    assert_eq!(fs::read_to_string(beside(&file, "word-stresses.damaged-2026-12-23-99.json")).unwrap(), "an earlier one");
 }
 
 #[test]

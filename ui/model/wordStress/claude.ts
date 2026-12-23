@@ -1,4 +1,5 @@
 import { isStressListTrouble, type StressListTrouble } from "../../bridge";
+import type { ListSeen } from "./listHealth";
 import { jsonObjectIn } from "../jsonObjectIn";
 import type { ModelRequest, ModelTurn } from "../provider";
 import { LANGUAGE_NAMES, stressDigits, stressesOfDigits, UNKNOWN, type Language, type StressAnswer, type StressAnswers, type StressBatch } from "./port";
@@ -12,7 +13,7 @@ export interface KeptStresses {
   keep(language: Language, stresses: Record<string, string>): Promise<void>;
 }
 
-export type ListChecked = (trouble: StressListTrouble | null) => void;
+export type ListChecked = (seen: ListSeen) => void;
 
 export const STRESS_SYSTEM =
   "You give the stress of words as they are said, for a songwriting app that checks lyrics against music. " +
@@ -48,25 +49,27 @@ async function answeredByClaude(ask: AskClaude, words: readonly string[], langua
   }
 }
 
+type Went = "well" | "wrong" | StressListTrouble;
+
 interface Tried<T> {
   got: T;
-  failed: boolean;
-  trouble: StressListTrouble | null;
+  went: Went;
 }
-
-const NOT_TRIED: Tried<void> = { got: undefined, failed: false, trouble: null };
 
 const tried = <T>(work: Promise<T>, otherwise: T): Promise<Tried<T>> =>
   work.then(
-    (got) => ({ got, failed: false, trouble: null }),
-    (error: unknown) => ({ got: otherwise, failed: true, trouble: isStressListTrouble(error) ? error : null }),
+    (got): Tried<T> => ({ got, went: "well" }),
+    (error: unknown): Tried<T> => ({ got: otherwise, went: isStressListTrouble(error) ? error : "wrong" }),
   );
 
-function tellOfTheList(tries: readonly Tried<unknown>[], listChecked: ListChecked): void {
-  const trouble = tries.find((one) => one.trouble !== null)?.trouble ?? null;
-  if (trouble !== null) listChecked(trouble);
-  else if (tries.every((one) => !one.failed)) listChecked(null);
-}
+const troubleIn = (went: Went | null): StressListTrouble | null => (went !== null && typeof went === "object" ? went : null);
+
+export const seenOfTheList = (read: Went, keep: Went | null): ListSeen | null => {
+  const trouble = troubleIn(read) ?? troubleIn(keep);
+  if (trouble !== null) return trouble;
+  if (read === "wrong" || keep === "wrong") return null;
+  return keep === null ? "read" : "kept";
+};
 
 const LIST_NOT_WATCHED: ListChecked = () => undefined;
 
@@ -80,8 +83,9 @@ export function claudeStresses(ask: AskClaude, kept: KeptStresses, listChecked: 
       const toAsk = unique.filter((word) => fromKept.get(word) === UNKNOWN);
       const fromClaude = await answeredByClaude(ask, toAsk, language);
       const answered = digitsOfKnown(fromClaude);
-      const keeping = Object.keys(answered).length > 0 ? await tried(kept.keep(language, answered), undefined) : NOT_TRIED;
-      tellOfTheList([read, keeping], listChecked);
+      const keeping = Object.keys(answered).length > 0 ? await tried(kept.keep(language, answered), undefined) : null;
+      const seen = seenOfTheList(read.went, keeping?.went ?? null);
+      if (seen !== null) listChecked(seen);
       return new Map(unique.map((word) => [word, fromClaude.get(word) ?? fromKept.get(word) ?? UNKNOWN]));
     },
   };

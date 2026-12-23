@@ -114,7 +114,7 @@ describe("a word-stress list SAW can't read", () => {
   it("says why when the new list could not be started", async () => {
     const { bridge, user, checkLyrics } = await renderApp(damaged, ...threeChecks());
     bridge.startNewWordStressList = async () => {
-      throw "the damaged file could not be renamed (Permission denied (os error 13))";
+      throw "SAW is not allowed to change the file or its folder";
     };
     await checkLyrics();
     await checkLyrics();
@@ -122,7 +122,20 @@ describe("a word-stress list SAW can't read", () => {
 
     await user.click(startNewList()!);
 
-    await waitFor(() => expect(notice()).toBe(newListNotStarted("the damaged file could not be renamed (Permission denied (os error 13))")));
+    await waitFor(() => expect(notice()).toBe(newListNotStarted("SAW is not allowed to change the file or its folder")));
+  });
+
+  it("changes nothing and says so when the list was put right by hand before the button is pressed", async () => {
+    const { bridge, user, checkLyrics } = await renderApp(damaged, ...threeChecks());
+    await checkLyrics();
+    await checkLyrics();
+    await checkLyrics();
+    bridge.wordStressListTrouble = null;
+
+    await user.click(startNewList()!);
+
+    await waitFor(() => expect(notice()).toBe(newListStarted(null)));
+    expect(startNewList()).toBeNull();
   });
 });
 
@@ -140,6 +153,18 @@ describe("a word-stress list from a newer SAW", () => {
     expect(notice()).toBe(listNotice(newer, 3).words);
     expect(startNewList()).toBeNull();
     expect(showInFinder()).toBeNull();
+  });
+
+  it("does not keep coming back after the third, as there is nothing to press", async () => {
+    const { user, checkLyrics } = await renderApp(newer, ...threeChecks(), aCheckSaying("Checked 4."));
+    await checkLyrics();
+    await checkLyrics();
+    await checkLyrics();
+    await dismiss(user);
+
+    await checkLyrics();
+
+    expect(notice()).toBeNull();
   });
 });
 
@@ -159,6 +184,17 @@ describe("a word-stress list that can't be written", () => {
     await user.click(showInFinder()!);
     expect(bridge.shownInFinder).toEqual([FILE]);
     expect(notice()).toBe(listNotice(unwritable, 3).words);
+  });
+
+  it("is not taken as put right by a check that had nothing to write", async () => {
+    const CLAUDE_CANNOT_TELL = '{"glimmerousish": "?"}';
+    const { checkLyrics } = await renderApp(unwritable, aCheckSaying("Checked 1."), [asks(check), says(CLAUDE_CANNOT_TELL), says("Checked 2.")]);
+    await checkLyrics();
+    expect(notice()).toBe(listNotice(unwritable, 1).words);
+
+    await checkLyrics();
+
+    expect(notice()).toBe(listNotice(unwritable, 1).words);
   });
 });
 

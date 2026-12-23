@@ -1,5 +1,5 @@
 import type { PluginStopped } from "../bridge";
-import { actionLabel, type ListAction } from "../model/wordStress/listHealth";
+import { actionLabel, SHOW_IN_FINDER, type ListAction } from "../model/wordStress/listHealth";
 
 export interface AppNoticeProps {
   readonly shownNotice: string | null;
@@ -41,7 +41,7 @@ export function AppNotice({
       )}
       {exportInFinder !== null && (
         <button type="button" onClick={() => onShowInFinder(exportInFinder)}>
-          Show in Finder
+          {SHOW_IN_FINDER}
         </button>
       )}
       {pluginStopped?.notice === notice && (

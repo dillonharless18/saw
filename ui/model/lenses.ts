@@ -379,18 +379,19 @@ export const LENSES: readonly Lens[] = [
       "Chords are minor or major 7ths, often with a 9th or 11th, two or three looped over 4 or 8 bars, the root left " +
       "to the bass. Stab them short and syncopated, clear of the main kick hits. Deep house leans on them most."),
     part("melody", [],
-      "One simple melody through a track, perhaps with a second an octave apart joining it.",
-      "One simple melody may carry a track; a second, an octave apart, can enter alone and then join it."),
+      "One simple melody through a track, perhaps with a second in another octave joining it.",
+      "One simple melody may carry a track; a second, in another octave, can enter alone and then join it."),
     part("groove", ["write_pattern", "transform_notes"],
       "Four on the floor at 115–130 bpm, clap on 2 and 4, open hat on the off-beats, ghost hits, and swing to taste.",
       "Four on the floor at 115–130 bpm: kick on every beat, clap on 2 and 4, open hat on each off-beat " +
       "(write_pattern's house pattern), quiet ghost hats and snares on 16ths. Chicago house stays near straight " +
       "(swing about 50–60) and tech house swings harder (about 60–75): how much the 16ths swing is a choice. Tech " +
-      "house: a short kick, and 16th snare rolls closing 8- or 16-bar sections.",
+      "house keeps the kick short, and 16th snare rolls close 8- or 16-bar sections.",
       { tempo: [HOUSE_TEMPO] }),
     part("bass", [],
       "The bass on the off-beats, on the roots, or leading with a few notes that jump octaves.",
-      "The bass sits on the off-beats between kicks, follows the roots, or leads with a few notes jumping octaves; " +
+      "The bass sits on the off-beats between kicks, follows the roots with the kick or around it, or leads with a " +
+      "few notes jumping octaves; " +
       "tech house keeps to one or two notes in a minor key."),
     part("form", ["copy_bars"],
       "Sections of 16 bars changing every 4 or 8, drum intros and outros to mix on, and breakdowns without kick and bass.",
@@ -399,8 +400,8 @@ export const LENSES: readonly Lens[] = [
       "the clap for a few bars."),
     part("sound", ["change_track"],
       "Claude says SAW has no sidechain, filter curve or extra percussion, and gives the chords an organ or electric piano.",
-      "There is no sidechain, filter curve, rimshot, shaker or conga here: say so, keep the bass off the kick by " +
-      "placement, and build with parts and volume curves. Chords suit organ or electric piano. French house loops a " +
+      "There is no sidechain, filter curve, rimshot, shaker or conga here: say so, place the bass to clear the " +
+      "kick where needed, and build with parts and volume curves. Chords suit organ or electric piano. French house loops a " +
       "short disco phrase, filtered and pumping: write it as notes."),
   ]),
 ];

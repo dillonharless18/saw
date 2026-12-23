@@ -208,7 +208,7 @@ describe("lenses", () => {
     expect(lensOf("house")!.parts.find((part) => part.kind === "groove")?.beat).toEqual({ tempo: [{ low: 115, high: 130 }] });
   });
 
-  it("house names the subgenres the ticket asks for: deep, tech, Chicago and French", () => {
+  it("house's card covers deep, tech, Chicago and French house", () => {
     const card = lensOf("house")!.card;
     for (const subgenre of ["Deep house", "Tech house", "Chicago house", "French house"]) expect(card).toContain(subgenre);
   });

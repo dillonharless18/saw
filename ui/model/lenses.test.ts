@@ -215,11 +215,12 @@ describe("lenses", () => {
     for (const subgenre of ["Deep house", "Tech house", "Chicago house", "French house"]) expect(card).toContain(subgenre);
   });
 
-  it("dubstep's card writes the half-time snare on beat 3 at full tempo, and has Claude say SAW plays no wobble, sidechain or filter curve", () => {
+  it("dubstep's card writes the half-time snare on beat 3 at full tempo, has Claude say which of its sounds SAW can't play, and leaves the wobble's notes for later", () => {
     const card = lensOf("dubstep")!.card;
     expect(card).toContain("snare on beat 3");
-    for (const missing of ["wobble", "sidechain", "filter curve"]) expect(card).toContain(missing);
-    expect(card).toContain("say so");
+    for (const missing of ["wobble", "growl", "sidechain", "filter curve", "tambourine", "rimshot"]) expect(card).toContain(missing);
+    expect(card).toContain("say so, and write the bass's notes and rhythm for a wobble added later");
+    expect(card).toContain("need effect plugins found here");
   });
 
   it("are found by id, and an id SAW doesn't know is no lens", () => {

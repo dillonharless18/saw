@@ -430,10 +430,11 @@ export const LENSES: readonly Lens[] = [
       "Build with rolled drums and rising lines into the drop, where the bass comes in and the drums fill out. A " +
       "breakdown is optional and may sit mid-track. Tracks run four minutes or more, for mixing."),
     part("sound", ["change_track", "check_mix"],
-      "Claude says SAW has no wobble, growl, sidechain or filter curve; the kick sits above the sub, with reverb as in dub.",
-      "There is no wobble (a filter swept in time), growl, distortion, sidechain, filter curve, tambourine or " +
-      "rimshot here: say so, and write the bass's notes and rhythm for a wobble added later. Keep the kick above " +
-      "the sub, leads in the mids, and reverb sends as in dub."),
+      "Claude says SAW has no wobble, growl, sidechain or filter curve; the kick sits above the sub; dub's echoes need effect plugins.",
+      "There is no wobble (a filter swept in time), growl, sidechain, filter curve, tambourine or rimshot here: " +
+      "say so, and write the bass's notes and rhythm for a wobble added later. Keep the kick above the sub and " +
+      "leads in the mids. Dub's reverb and delay, and distortion, need effect plugins found here: send to a bus " +
+      "with them."),
   ]),
 ];
 

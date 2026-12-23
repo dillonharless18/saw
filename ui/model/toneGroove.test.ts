@@ -74,7 +74,7 @@ describe("the Groove & drums part a measured tempo and swing suggest", () => {
     });
   });
 
-  it("suggests Dubstep's groove at 138 bpm, its full-time count, and goes to lens order where trap's range meets it", () => {
+  it("suggests Dubstep's groove at 138 bpm, its full-time count, and at 140, where trap's range also holds, Hip-hop's, first in lens order", () => {
     expect(measuredGroove(138, null)).toEqual({
       part: "dubstep.groove",
       why: "Your examples run at 138 bpm; Dubstep's Groove & drums runs at 135–145 bpm.",

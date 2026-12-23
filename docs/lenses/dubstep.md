@@ -2,7 +2,7 @@
 
 The card in `ui/model/lenses.ts` (id `dubstep`), part by part, with the sources behind each line and where they disagree. Every source was read on its own page on 2026-12-22; where a page's examples are only in audio, images or video, the card takes nothing from them. The card is in our own words: no source's text is quoted in it, and it names no one.
 
-Dubstep is one of the genres the Electronic lens covers in general (loops, builds and drops, kick and bass apart, mixing by frequency). This card goes deeper, and nothing in it contradicts the Electronic card, so that card is unchanged.
+Dubstep is one of the genres the Electronic lens covers in general (loops, builds and drops, kick and bass apart, mixing by frequency). This card goes deeper, and nothing in it contradicts the Electronic card, so that card is unchanged. One tension is the Electronic card's own: it asks for risers and opening filters, which this card says SAW can't make; that line is left to a later ticket.
 
 ## Sources
 
@@ -41,7 +41,7 @@ Tagged 135–145 bpm: AB-tempo gives 135–145 as dubstep's typical range. MR-14
 - **Work at about 140 bpm (135–145) in half time, so it feels like 70: kick on beat 1 with a few off-beat kicks, snare on beat 3, layered with a clap.** SOS-drums: kick at the start of each bar at 140, snare between the kicks for the half-step groove, a sharp clap layered with the snare. AT-mystik: a snare and a high-passed clap together on beat 3 of each bar, the half-time feel; a simple kick with some off-beats near the loop's end. SOS-basics: half-step patterns with lazy off-beat kicks; layer a snare with a clap. MR-az: an implied 70 bpm groove.
 - **Beats loop over two bars, copied on.** MR-az: beats are traditionally built on two-bar loops. MR-14tips: beats loop over two bars. *Copied on* is SAW's `copy_bars`, not a source's claim.
 - **Hats sit on off-beats, syncopated and varied in velocity, resting around the snare; snares may land a touch late.** SOS-basics: hat placement is central to the shuffle, with many off-beat placements unlike house or techno, and velocity varied. AT-mystik: syncopated hats with velocity variation, pausing on beat 3 to give the snare room. MR-14tips: snares and hits land slightly later than in other breakbeat styles.
-- **Straight or swung is a choice: triplets inside the beat swing it.** SOS-basics: building beats on a triplet grid within 4/4 adds swing. AT-mystik: its beat at 50 % swing, straight. SOS-drums: moderate swing on its tambourines only. **Where the sources disagree:** from straight to triplet-swung, so the card calls it a choice, and a test pins the wording.
+- **Straight or swung is a choice: triplets inside the beat swing it.** SOS-basics: building beats on a triplet grid within 4/4 adds swing. AT-mystik: its beat at 50 % swing, straight. SOS-drums: moderate swing on its tambourine layer. **Where the sources disagree:** from straight to triplet-swung, so the card calls it a choice, and a test pins the wording.
 - **Keep the beat sparse while the bass is busy.** MR-14tips: sparse beats when the bass is busy, drum parts added when it drops.
 
 ### Bass
@@ -54,12 +54,17 @@ Tagged 135–145 bpm: AB-tempo gives 135–145 as dubstep's typical range. MR-14
 
 - **Build with rolled drums and rising lines into the drop, where the bass comes in and the drums fill out.** MR-2011: builds from rolled drums, reverb build-ups, rising synths, filtered white noise and reversed reverb, tailored to each track. MR-14tips: add drum parts when the bass drops. SOS-basics: breaks and bass drops, with no set song structure. *Rising lines* are notes SAW can write; noise, reverb build-ups and reversed reverb are left out (below).
 - **A breakdown is optional and may sit mid-track.** MR-2011: not every track needs a breakdown; try one in an unexpected place, such as the middle.
-- **Tracks run four minutes or more, for mixing.** MR-2011: at least four minutes, to give a DJ room to mix.
+- **Tracks run four minutes or more, for mixing.** MR-2011: at least four minutes, to give a DJ room to mix; much longer needs a musical reason.
 
 ### Sound & mix
 
-- **There is no wobble (a filter swept in time), growl, distortion, sidechain, filter curve, tambourine or rimshot here: say so, and write the bass's notes and rhythm for a wobble added later.** SOS-basics: the wobble is an oscillator sweeping a low-pass filter's cutoff, best synced to tempo; sidechain ducking of the sub is popular but not essential; rimshots add shuffle. SOS-secrets: the wobble synced to 8th notes, with distortion, modulation effects and bit crushing on the bass. MR-wobble: a wobble at an 8th-note triplet rate, with distortion and heavy compression. MR-az: automate the wobble's rate, its cutoff the target. AT-mystik and SOS-drums: tambourines; AT-mystik: shakers and other hand percussion in mellower dubstep. SAW's kit is kick, snare, clap, three toms and two hats (`crates/saw-core/src/sound.rs`), its curves are volume, pan, sends and the master (`change_track`), and it has no oscillator to sweep a filter: so *say so*, and *the notes and rhythm for a wobble added later* is SAW's, not a source's method.
-- **Keep the kick above the sub, leads in the mids, and reverb sends as in dub.** SOS-basics: start from a kick that sits higher than the sub, as a bassy kick and a sine sub muddy each other; leads around 200–800 Hz; dubstep takes heavy delay and reverb from dub reggae, as sends. AT-mystik: a dub delay on one snare hit per loop. SOS-drums: reverb on the clap layer. *Reverb sends* is SAW's: it has a reverb but no built-in delay.
+- **There is no wobble (a filter swept in time), growl, sidechain, filter curve, tambourine or rimshot here: say so, and write the bass's notes and rhythm for a wobble added later.** SOS-basics: the wobble is an oscillator sweeping a low-pass filter's cutoff, best synced to tempo; sidechain ducking of the sub is popular but not essential; rimshots add shuffle. SOS-secrets: the wobble synced to 8th notes, with distortion, modulation effects and bit crushing on the bass. MR-wobble: a wobble at an 8th-note triplet rate, with distortion and heavy compression. MR-az: automate the wobble's rate, its cutoff the target. AT-mystik and SOS-drums: tambourines; AT-mystik: shakers and other hand percussion in mellower dubstep. SAW's kit is kick, snare, clap, three toms and two hats (`crates/saw-core/src/sound.rs`), its curves are volume, pan, sends and the master (`change_track`), and it has no oscillator to sweep a filter and no curve for a plugin's controls: so *say so*, and *the notes and rhythm for a wobble added later* is SAW's, not a source's method.
+- **Keep the kick above the sub and leads in the mids.** SOS-basics: start from a kick that sits higher than the sub, as a bassy kick and a sine sub muddy each other; leads around 200–800 Hz.
+- **Dub's reverb and delay, and distortion, need effect plugins found here: send to a bus with them.** SOS-basics: dubstep takes heavy delay and reverb from dub reggae, used as sends. AT-mystik: a dub delay on one snare hit per loop. SOS-drums: reverb on the clap layer. SOS-secrets and MR-wobble: distortion on the bass. *Effect plugins found here* is SAW's: it has no built-in reverb, delay or distortion; `change_track`'s add_effect puts a found plugin on a bus, and set_send feeds it.
+
+## Tags in a blend
+
+Only the groove carries a tempo tag, as in House: no source ties the other parts' methods to a tempo. So in a blend, Dubstep's groove clashes with another lens's tagged part outside 135–145 (Hip-hop's boom bap harmony, 85–95), overlaps Hip-hop's trap parts (140–160) with no clash, and Dubstep's untagged parts clash with no groove.
 
 ## Left out
 

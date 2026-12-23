@@ -97,6 +97,13 @@ describe("the tempo and feel line", () => {
     expect(lensPreview(song({ tempoBpm: 90 }), "hip-hop").tempoAndFeel).toEqual(["Your song's 90 bpm fits this groove's 85–95 bpm or 140–160 bpm."]);
   });
 
+  it("reads Dubstep's half time at full tempo: a song at 140 fits, one written at 70 is told the groove runs at 135–145", () => {
+    expect(lensPreview(song({ tempoBpm: 140 }), "dubstep").tempoAndFeel).toEqual(["Your song's 140 bpm fits this groove's 135–145 bpm."]);
+    expect(lensPreview(song({ tempoBpm: 70 }), "dubstep").tempoAndFeel).toEqual([
+      "Your song is at 70 bpm; this groove runs at 135–145 bpm: picking it leaves your tempo as it is, and Claude may suggest another.",
+    ]);
+  });
+
   it("is about the blend's groove", () => {
     const blend: ProjectLens = { name: "Jazz harmony, Metal groove & drums", parts: ["jazz.harmony", "metal.groove"] };
 

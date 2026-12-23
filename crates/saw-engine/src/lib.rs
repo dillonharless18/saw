@@ -198,8 +198,10 @@ const INSTRUMENTS_AT_ONCE: usize = LEVEL_SLOTS;
 const INSTRUMENT_RUNS_OWED_AT_FIRST: usize = 8;
 const INSTRUMENTS_HANDED_BACK_AT_ONCE: usize = COMMAND_QUEUE_CAPACITY;
 const CHAINS_AT_ONCE: usize = LEVEL_SLOTS;
+const BUS_CHAINS_AT_ONCE: usize = BUS_SLOTS;
 const THE_MASTER_CHAIN: usize = 1;
-const CHAINS_HELD: usize = CHAINS_AT_ONCE + THE_MASTER_CHAIN;
+const CHAINS_HELD: usize = CHAINS_AT_ONCE + BUS_CHAINS_AT_ONCE + THE_MASTER_CHAIN;
+const CHAINS_LEAVING_AT_ONCE: usize = CHAINS_AT_ONCE + BUS_CHAINS_AT_ONCE;
 const CHAINS_HANDED_BACK_AT_ONCE: usize = COMMAND_QUEUE_CAPACITY;
 const ROOMS_HANDED_BACK_AT_ONCE: usize = COMMAND_QUEUE_CAPACITY;
 const OWED_ROOMS_HANDED_BACK_AT_ONCE: usize = COMMAND_QUEUE_CAPACITY;
@@ -966,7 +968,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             chain_of_slot: [None; LEVEL_SLOTS],
             owed_this_frame: Vec::with_capacity(INSTRUMENTS_AT_ONCE),
             chains: Vec::with_capacity(CHAINS_HELD),
-            leaving: Vec::with_capacity(CHAINS_AT_ONCE),
+            leaving: Vec::with_capacity(CHAINS_LEAVING_AT_ONCE),
             chain_slots: [None; CHAINS_HELD],
             chain_bus_slots: [None; CHAINS_HELD],
             peaks: PeaksSoFar::default(),
@@ -2118,7 +2120,7 @@ impl AudioProcessor {
     }
 
     fn let_it_leave(&mut self, chain: Box<EffectChain>) {
-        if chain.is_letting_go() && self.leaving.len() < CHAINS_AT_ONCE {
+        if chain.is_letting_go() && self.leaving.len() < CHAINS_LEAVING_AT_ONCE {
             self.leaving.push(chain);
         } else {
             self.hand_back_the_chain(chain);
@@ -2580,8 +2582,17 @@ impl AudioProcessor {
     }
 }
 
+fn places_for_chains_like(strip: Strip) -> usize {
+    match strip {
+        Strip::Master => THE_MASTER_CHAIN,
+        Strip::Track(_) => CHAINS_AT_ONCE,
+        Strip::Bus(_) => BUS_CHAINS_AT_ONCE,
+    }
+}
+
 fn room_for_a_chain_on(strip: Strip, held: impl Iterator<Item = Strip>) -> bool {
-    strip == Strip::Master || held.filter(|held| *held != Strip::Master).count() < CHAINS_AT_ONCE
+    let alike = |held: &Strip| std::mem::discriminant(held) == std::mem::discriminant(&strip);
+    strip == Strip::Master || held.filter(alike).count() < places_for_chains_like(strip)
 }
 
 fn rewinds(playing: bool, just_gone_silent: bool, at_home: bool) -> bool {
@@ -2726,6 +2737,17 @@ mod tests {
     fn the_music_going_silent_after_stop_starts_afresh_even_at_home() {
         assert!(rewinds(STOPPED, JUST_GONE_SILENT, AT_HOME));
         assert!(rewinds(STOPPED, JUST_GONE_SILENT, AWAY));
+    }
+
+    #[test]
+    fn a_track_finds_a_place_for_its_chain_with_every_bus_latent_and_a_bus_with_every_track_place_taken() {
+        let every_bus = (0..BUS_SLOTS as u32).map(Strip::Bus);
+        let every_track = (0..CHAINS_AT_ONCE as u32).map(Strip::Track);
+        assert!(room_for_a_chain_on(Strip::Track(7), every_bus.clone().chain(std::iter::once(Strip::Master))));
+        assert!(room_for_a_chain_on(Strip::Bus(7), every_track.clone()));
+        assert!(!room_for_a_chain_on(Strip::Track(u32::MAX), every_track.clone().chain(every_bus.clone())));
+        assert!(!room_for_a_chain_on(Strip::Bus(u32::MAX), every_bus.chain(every_track)));
+        assert!(room_for_a_chain_on(Strip::Master, std::iter::empty()));
     }
 
     #[test]

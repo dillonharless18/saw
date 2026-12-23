@@ -1005,6 +1005,7 @@ pub fn run() {
             set_lens,
             learned_stresses::word_stresses,
             learned_stresses::keep_word_stresses,
+            learned_stresses::start_new_word_stress_list,
             saved_lenses::saved_lenses,
             saved_lenses::keep_saved_lenses,
             saved_lenses::start_new_saved_lenses,

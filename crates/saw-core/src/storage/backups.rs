@@ -27,6 +27,10 @@ impl LocalTime {
         LocalTime { year, month, day, hour: of_day / 3_600, minute: of_day / 60 % 60, second: of_day % 60 }
     }
 
+    pub fn date(&self) -> String {
+        format!("{:04}-{:02}-{:02}", self.year, self.month, self.day)
+    }
+
     fn read(date: &str, time: &str) -> Option<LocalTime> {
         let [year, month, day] = numbers_split::<3>(date, '-')?;
         let [hour, minute, second] = numbers_split::<3>(time, '.')?;
@@ -150,6 +154,13 @@ mod tests {
         assert_eq!(backup_name_free(at(951_782_400), |_| false), "2000-02-29 00.00.00");
         assert_eq!(backup_name_free(at(-1), |_| false), "1969-12-31 23.59.59");
         assert_eq!(backup_name_free(at(1_798_761_599), |_| false), "2026-12-31 23.59.59");
+    }
+
+    #[test]
+    fn a_local_time_gives_its_date_with_dashes() {
+        assert_eq!(at(DEC_17_2026_14_03_22_UTC).date(), "2026-12-17");
+        assert_eq!(LocalTime::at(DEC_17_2026_14_03_22_UTC, 10 * 3_600).date(), "2026-12-18");
+        assert_eq!(at(951_782_400).date(), "2000-02-29");
     }
 
     #[test]

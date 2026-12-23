@@ -703,3 +703,57 @@ fn a_track_played_through_an_instrument_and_deleted_while_it_sounds_fades_out_of
     assert!(sounds(&dry[after_the_delete..]), "the instrument still sounds once its track is deleted");
     assert_close(&through_the_bus, &dry);
 }
+
+const CALLS_BEFORE_THE_EDIT: usize = 25;
+const THE_SEND_FADING: usize = 3_000 * CHANNELS;
+
+fn played_then_reloaded(project: &Project, edited: &Project, bus_effects: impl Fn() -> Vec<(BusId, Vec<Box<dyn Effect>>)>) -> Vec<f32> {
+    let (mut handle, mut processor) = engine_playing(project, Vec::new(), bus_effects());
+    let mut heard = vec![f32::NAN; CALLS * A_CALL * CHANNELS];
+    let (before, after) = heard.split_at_mut(CALLS_BEFORE_THE_EDIT * A_CALL * CHANNELS);
+    before.chunks_mut(A_CALL * CHANNELS).for_each(|call| processor.process(call, CHANNELS));
+    handle.load(Sequence::from_project(edited, SAMPLE_RATE));
+    after.chunks_mut(A_CALL * CHANNELS).for_each(|call| processor.process(call, CHANNELS));
+    heard
+}
+
+fn removed_and_turned_to_nothing(project: &Project, strip: StripKey, bus: BusId) -> (Project, Project) {
+    let mut removed = project.clone();
+    removed.apply(Command::RemoveSend { strip, bus }).unwrap();
+    let mut turned_down = project.clone();
+    turned_down.apply(Command::SetSend { strip, bus, amount: 0 }).unwrap();
+    (removed, turned_down)
+}
+
+fn assert_removing_the_send_fades_it_out_as_turning_it_to_nothing_does(sending: &Project, strip: StripKey, latent: BusId) {
+    let (removed, turned_down) = removed_and_turned_to_nothing(sending, strip, latent);
+    let late = || vec![(latent, later_by(LATENCY))];
+    let edited_at = CALLS_BEFORE_THE_EDIT * A_CALL * CHANNELS;
+    assert!(NOTE_STARTS + LATENCY * CHANNELS < edited_at);
+
+    let fading_out = played_then_reloaded(sending, &removed, late);
+    let turned_to_nothing = played_then_reloaded(sending, &turned_down, late);
+
+    let fade = edited_at..edited_at + THE_SEND_FADING;
+    assert!(sounds(&turned_to_nothing[fade.clone()]));
+    assert_close(&fading_out[..fade.end], &turned_to_nothing[..fade.end]);
+}
+
+#[test]
+fn a_tracks_send_into_a_latent_bus_removed_while_playing_fades_out_in_line_as_one_turned_to_nothing_does() {
+    let band = a_bar_of_two();
+    let mut sending = band.project.track_alone(band.first);
+    let latent = a_bus(&mut sending, "Latent");
+    send(&mut sending, StripKey::Track(band.first), latent, ALL);
+
+    assert_removing_the_send_fades_it_out_as_turning_it_to_nothing_does(&sending, StripKey::Track(band.first), latent);
+}
+
+#[test]
+fn a_buss_send_into_a_latent_bus_removed_while_playing_fades_out_in_line_as_one_turned_to_nothing_does() {
+    let band = a_bar_of_two();
+    let (_, sending, latent) = a_group_alone_and_sending_into_a_latent_bus(&band);
+    let group = sending.buses()[0].id;
+
+    assert_removing_the_send_fades_it_out_as_turning_it_to_nothing_does(&sending, StripKey::Bus(group), latent);
+}

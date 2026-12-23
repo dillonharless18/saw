@@ -81,6 +81,7 @@ pub struct EffectChain {
     kept: KeptRuns,
     ahead: Option<Sources>,
     letting_go: bool,
+    waits_to_leave: bool,
     fade_step: f32,
     run: [Stereo; MOST_FRAMES_A_RUN],
     dry: [Stereo; MOST_FRAMES_A_RUN],
@@ -107,6 +108,7 @@ impl EffectChain {
             kept: KeptRuns::with_room(0),
             ahead,
             letting_go: false,
+            waits_to_leave: false,
             fade_step: ON / (FADE_SECONDS * sample_rate as f32),
             run: [Stereo::SILENCE; MOST_FRAMES_A_RUN],
             dry: [Stereo::SILENCE; MOST_FRAMES_A_RUN],
@@ -225,6 +227,18 @@ impl EffectChain {
 
     fn works_ahead(&self) -> bool {
         self.leads() && self.ahead.is_some()
+    }
+
+    pub fn stands_in_while_it_leads(&self) -> bool {
+        self.effects.is_empty() && self.leads()
+    }
+
+    pub fn leaves_once_it_leads_by_nothing(&mut self) {
+        self.waits_to_leave = true;
+    }
+
+    pub fn may_leave_now(&self) -> bool {
+        self.waits_to_leave && !self.leads()
     }
 
     pub fn leads(&self) -> bool {

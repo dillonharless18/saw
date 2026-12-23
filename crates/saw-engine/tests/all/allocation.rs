@@ -387,6 +387,10 @@ fn the_audio_thread_neither_allocates_nor_frees_lining_sends_up_with_latent_buse
     handle.load(sequence_of(&p));
     assert_eq!(processed(&mut processor, &mut buffer), 0, "a latent track sending to a later bus");
 
+    p.apply(Command::RemoveSend { strip: StripKey::Track(tracks[1]), bus: group }).unwrap();
+    handle.load(sequence_of(&p));
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "a send into a latent bus removed, faded out and its stand-in chain let go");
+
     handle.stop();
     assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");
 }
@@ -415,6 +419,10 @@ fn the_audio_thread_neither_allocates_nor_frees_lining_buses_up_with_the_latent_
 
     handle.put_switched_effects_on_bus(BusId(hall.0), later_by(3 * BLOCK_FRAMES), &[]);
     assert_eq!(processed(&mut processor, &mut buffer), 0, "the last bus later than the room held");
+
+    p.apply(Command::RemoveSend { strip: StripKey::Bus(room), bus: hall }).unwrap();
+    handle.load(sequence_of(&p));
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "a bus's send into a latent bus removed and faded out");
 
     handle.stop();
     assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");

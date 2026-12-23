@@ -89,6 +89,12 @@ struct LeftBehind {
     amount: f32,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum LetGo {
+    None,
+    Some,
+}
+
 pub(crate) struct HeldSends {
     held: [HeldSend; MOST_SENDS],
     len: usize,
@@ -168,16 +174,16 @@ impl HeldSends {
         self.let_go_of_the_done();
     }
 
-    pub fn ran(&mut self, frames: usize) {
+    pub fn ran(&mut self, frames: usize) -> LetGo {
         let kept = self.kept[frames.clamp(1, MOST_FRAMES_A_RUN) - 1];
         for held in self.held[..self.len].iter_mut() {
             let reached = held.amount_at(kept);
             held.start = if arrived(reached, held.target) { held.target } else { reached };
         }
-        self.let_go_of_the_done();
+        self.let_go_of_the_done()
     }
 
-    fn let_go_of_the_done(&mut self) {
+    fn let_go_of_the_done(&mut self) -> LetGo {
         let mut still_held = 0;
         for place in 0..self.len {
             if !self.held[place].is_done() {
@@ -185,7 +191,13 @@ impl HeldSends {
                 still_held += 1;
             }
         }
+        let let_go = if still_held < self.len { LetGo::Some } else { LetGo::None };
         self.len = still_held;
+        let_go
+    }
+
+    pub fn each_send(&self) -> impl Iterator<Item = (Sender, u32)> + Clone + '_ {
+        self.each().iter().map(|held| (held.from, held.to))
     }
 
     fn placed_at(&self, at: usize) -> impl Iterator<Item = (FromSlot, usize, f32)> + '_ {
@@ -286,7 +298,7 @@ mod tests {
         assert_eq!(amounts_at(&sends, 0), vec![(2, 4, 0.0)], "held at nothing, not let go");
 
         sends.following_their_curves(&sequence, 2_000);
-        (0..40).for_each(|_| sends.ran(A_RUN));
+        (0..40).for_each(|_| { sends.ran(A_RUN); });
         assert_eq!(amounts_at(&sends, 0), vec![(2, 4, 1.0)]);
     }
 
@@ -310,7 +322,7 @@ mod tests {
         sends.ran(A_RUN);
         let next = amounts_at(&sends, 0)[0].2;
         assert!(reached < next && next < HALF);
-        (0..40).for_each(|_| sends.ran(A_RUN));
+        (0..40).for_each(|_| { sends.ran(A_RUN); });
         assert_eq!(amounts_at(&sends, 0), vec![(2, 4, HALF)]);
     }
 
@@ -323,9 +335,26 @@ mod tests {
         placed(&mut sends);
         assert!(sends.reach_or_leave(4));
         assert!(amounts_at(&sends, 0)[0].2 > 0.0);
-        (0..40).for_each(|_| sends.ran(A_RUN));
+        (0..40).for_each(|_| { sends.ran(A_RUN); });
         assert!(amounts_at(&sends, 0).is_empty());
         assert!(!sends.reach_or_leave(4));
+    }
+
+    #[test]
+    fn a_send_gone_from_the_sequence_is_still_counted_among_the_sends_until_the_run_that_says_it_was_let_go() {
+        let mut sends = HeldSends::new(SAMPLE_RATE);
+        sends.aimed_at(&[to(4, HALF), to(5, HALF)]);
+        sends.settle();
+        sends.aimed_at(&[to(5, HALF)]);
+        let mut runs_said = Vec::new();
+        while sends.each_send().any(|(_, to)| to == 4) {
+            runs_said.push(sends.ran(A_RUN));
+        }
+        let (last, before) = runs_said.split_last().unwrap();
+        assert!(!before.is_empty() && before.iter().all(|said| *said == LetGo::None));
+        assert_eq!(*last, LetGo::Some);
+        assert_eq!(sends.each_send().collect::<Vec<_>>(), vec![(Sender::Track(7), 5)]);
+        assert_eq!(sends.ran(A_RUN), LetGo::None);
     }
 
     #[test]

@@ -178,7 +178,7 @@ use route::Route;
 use sources::Sources;
 use buses::{BUS_SLOTS, BusMix, BusSlots, held_back_by, latency_reached_from_each};
 use kept_runs::KeptRuns;
-use sends::{HeldSends, SendMix, Sender, FromSlot, sent_into};
+use sends::{HeldSends, LetGo, SendMix, Sender, FromSlot, sent_into};
 use solos::{FromPlace, Switches, TrackSwitches};
 use strip_mix::{StripCurves, StripMix, TrackMix};
 use strips::{ChannelStrips, StripLevels};
@@ -1578,7 +1578,9 @@ impl AudioProcessor {
             work_side_by_side(&mut self.chains, |chain| chain.bus().is_some(), run);
         }
         self.free_the_buses_gone_quiet();
-        self.sends.ran(run);
+        if self.sends.ran(run) == LetGo::Some {
+            self.lead_each_track_through_its_bus();
+        }
     }
 
     fn each_bus_over_the_run(&mut self, run: usize) {
@@ -2099,6 +2101,9 @@ impl AudioProcessor {
 
     fn take_effects_off(&mut self, strip: Strip) {
         let Some(place) = self.chains.iter().position(|held| held.strip() == strip) else { return };
+        if matches!(strip, Strip::Track(_)) && self.chains[place].stands_in_while_it_leads() {
+            return self.chains[place].leaves_once_it_leads_by_nothing();
+        }
         let mut old = self.chains.remove(place);
         let led = old.leads();
         old.lets_go();
@@ -2138,6 +2143,14 @@ impl AudioProcessor {
                 self.after_the_lead_changes_on(track);
             }
         }
+        self.let_the_stand_ins_no_longer_leading_leave();
+    }
+
+    fn let_the_stand_ins_no_longer_leading_leave(&mut self) {
+        while let Some(place) = self.chains.iter().position(|chain| chain.may_leave_now()) {
+            let strip = self.chains[place].strip();
+            self.take_effects_off(strip);
+        }
     }
 
     fn lead_the_chain_at(&mut self, place: usize) -> bool {
@@ -2151,14 +2164,18 @@ impl AudioProcessor {
         routed.into_iter().chain(self.buses_sent_to_by(Sender::Track(track))).filter_map(|bus| self.bus_slots.slot_of(bus)).map(|slot| reached[slot]).max().unwrap_or(0)
     }
 
+    fn sends_made_or_still_held(&self) -> impl Iterator<Item = (Sender, u32)> + Clone + '_ {
+        self.sequence.sends.iter().map(|send| (send.from, send.to)).chain(self.sends.each_send())
+    }
+
     fn buses_sent_to_by(&self, sender: Sender) -> impl Iterator<Item = u32> + Clone + '_ {
-        self.sequence.sends.iter().filter(move |send| send.from == sender).map(|send| send.to)
+        self.sends_made_or_still_held().filter(move |(from, _)| *from == sender).map(|(_, to)| to)
     }
 
     fn bus_slots_fed(&self) -> impl Iterator<Item = (usize, usize)> + Clone + '_ {
         let bus_slots = &self.bus_slots;
-        self.sequence.sends.iter().filter_map(move |send| match send.from {
-            Sender::Bus(from) => bus_slots.slot_of(from).zip(bus_slots.slot_of(send.to)),
+        self.sends_made_or_still_held().filter_map(move |(from, to)| match from {
+            Sender::Bus(from) => bus_slots.slot_of(from).zip(bus_slots.slot_of(to)),
             Sender::Track(_) => None,
         })
     }

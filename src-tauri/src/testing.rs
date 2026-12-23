@@ -122,7 +122,11 @@ pub(crate) fn saws_filter() -> saw_core::PluginRef {
 }
 
 pub(crate) fn saws_filter_at(mode: u8, resonance: u8, cutoff_hz: f32) -> saw_core::PluginRef {
-    saw_core::PluginRef { state: [vec![mode, resonance], cutoff_hz.to_le_bytes().to_vec()].concat(), ..saws_filter() }
+    saws_filter_wobbling(mode, resonance, cutoff_hz, [0, 50, 0])
+}
+
+pub(crate) fn saws_filter_wobbling(mode: u8, resonance: u8, cutoff_hz: f32, [rate, depth, shape]: [u8; 3]) -> saw_core::PluginRef {
+    saw_core::PluginRef { state: [vec![mode, resonance], cutoff_hz.to_le_bytes().to_vec(), vec![rate, depth, shape]].concat(), ..saws_filter() }
 }
 
 pub(crate) fn dls_found() -> saw_plugin_host::Found {

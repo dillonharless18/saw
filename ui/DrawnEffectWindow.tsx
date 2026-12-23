@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 
 import type { EffectControl } from "./bridge";
-import { knobOf } from "./drawnEffects";
+import { drawnRows, knobOf } from "./drawnEffects";
 import { clickGivingKeysBack } from "./givingKeysBack";
 import { KnobFace, useKnobStepper } from "./Knob";
 import { useMovedWindow } from "./useMovedWindow";
@@ -56,22 +56,23 @@ interface DrawnControlsProps {
   sends: DrawnEffectSends;
 }
 
-const isChoice = (control: EffectControl) => control.valueNames.length > 0;
-
 function DrawnControls({ title, controls, sends }: DrawnControlsProps) {
-  const knobs = controls.filter((control) => !isChoice(control));
   return (
     <div className="drawn-window-body">
-      {controls.filter(isChoice).map((control) => (
-        <DrawnChoice key={control.id} title={title} control={control} sends={sends} />
-      ))}
-      {knobs.length > 0 && (
-        <div className="drawn-window-knobs">
-          {knobs.map((control) => (
-            <DrawnKnob key={control.id} title={title} control={control} sends={sends} />
+      {drawnRows(controls).map(({ row, switches, knobs }) => (
+        <Fragment key={row}>
+          {switches.map((control) => (
+            <DrawnChoice key={control.id} title={title} control={control} sends={sends} />
           ))}
-        </div>
-      )}
+          {knobs.length > 0 && (
+            <div className="drawn-window-knobs">
+              {knobs.map((control) => (
+                <DrawnKnob key={control.id} title={title} control={control} sends={sends} />
+              ))}
+            </div>
+          )}
+        </Fragment>
+      ))}
     </div>
   );
 }

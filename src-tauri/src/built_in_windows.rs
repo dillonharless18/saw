@@ -1,7 +1,7 @@
 use saw_core::{LiveSetting, PluginRef, Project, Session, StripKey};
 use serde::Serialize;
 
-use crate::built_in_effects::{as_added, built_in_controls, built_in_with};
+use crate::built_in_effects::{as_added, built_in_controls, built_in_row, built_in_with};
 use crate::effect_helpers::effects_of;
 use crate::view::StripDto;
 use crate::{AppState, ProjectView, play_session, session_taken_now};
@@ -17,6 +17,7 @@ pub(crate) struct EffectControlView {
     value: f32,
     rest: f32,
     value_names: Vec<String>,
+    row: u32,
 }
 
 fn effect_at(project: &Project, strip: StripKey, place: usize) -> Result<&PluginRef, String> {
@@ -30,7 +31,17 @@ pub(crate) fn controls_drawn(project: &Project, strip: StripKey, place: usize) -
     Ok(drawn(effect)?
         .into_iter()
         .zip(at_rest)
-        .map(|(control, at_rest)| EffectControlView { id: control.id, name: control.name, unit: control.unit, least: control.least, most: control.most, value: control.value, rest: at_rest.value, value_names: control.value_names })
+        .map(|(control, at_rest)| EffectControlView {
+            id: control.id,
+            row: built_in_row(effect, control.id),
+            name: control.name,
+            unit: control.unit,
+            least: control.least,
+            most: control.most,
+            value: control.value,
+            rest: at_rest.value,
+            value_names: control.value_names,
+        })
         .collect())
 }
 
@@ -64,7 +75,7 @@ mod tests {
     use serde_json::json;
 
     use super::{controls_drawn, effect_control_dragged};
-    use crate::built_in_effects::{CUTOFF, MIX, MODE, RESONANCE, SIZE};
+    use crate::built_in_effects::{CUTOFF, MIX, MODE, RESONANCE, SIZE, WOBBLE_DEPTH, WOBBLE_RATE, WOBBLE_SHAPE};
     use crate::testing::{page_json, saws_filter_at, saws_reverb};
 
     fn with_saws_reverb_and_another_effect_on_the_master() -> Session {
@@ -81,8 +92,8 @@ mod tests {
         let controls = page_json(controls_drawn(session.project(), StripKey::Master, 1).expect("SAW draws it"));
 
         assert_eq!(controls, json!([
-            { "id": SIZE, "name": "Size", "unit": "", "least": 0.0, "most": 100.0, "value": 50.0, "rest": 50.0, "valueNames": [] },
-            { "id": MIX, "name": "Mix", "unit": "%", "least": 0.0, "most": 100.0, "value": 50.0, "rest": 40.0, "valueNames": [] },
+            { "id": SIZE, "name": "Size", "unit": "", "least": 0.0, "most": 100.0, "value": 50.0, "rest": 50.0, "valueNames": [], "row": 0 },
+            { "id": MIX, "name": "Mix", "unit": "%", "least": 0.0, "most": 100.0, "value": 50.0, "rest": 40.0, "valueNames": [], "row": 0 },
         ]));
     }
 
@@ -93,15 +104,18 @@ mod tests {
     }
 
     #[test]
-    fn the_window_reads_saws_filters_mode_by_name_cutoff_and_resonance_for_the_page() {
+    fn the_window_reads_saws_filters_controls_for_the_page_with_the_wobbles_in_a_row_of_their_own() {
         let session = with_saws_filter_on_the_master();
 
         let controls = page_json(controls_drawn(session.project(), StripKey::Master, 0).expect("SAW draws it"));
 
         assert_eq!(controls, json!([
-            { "id": MODE, "name": "Mode", "unit": "", "least": 0.0, "most": 2.0, "value": 2.0, "rest": 0.0, "valueNames": ["Low-pass", "Band-pass", "High-pass"] },
-            { "id": CUTOFF, "name": "Cutoff", "unit": "Hz", "least": 20.0, "most": 20000.0, "value": 400.0, "rest": 20000.0, "valueNames": [] },
-            { "id": RESONANCE, "name": "Resonance", "unit": "", "least": 0.0, "most": 100.0, "value": 30.0, "rest": 0.0, "valueNames": [] },
+            { "id": MODE, "name": "Mode", "unit": "", "least": 0.0, "most": 2.0, "value": 2.0, "rest": 0.0, "valueNames": ["Low-pass", "Band-pass", "High-pass"], "row": 0 },
+            { "id": CUTOFF, "name": "Cutoff", "unit": "Hz", "least": 20.0, "most": 20000.0, "value": 400.0, "rest": 20000.0, "valueNames": [], "row": 0 },
+            { "id": RESONANCE, "name": "Resonance", "unit": "", "least": 0.0, "most": 100.0, "value": 30.0, "rest": 0.0, "valueNames": [], "row": 0 },
+            { "id": WOBBLE_RATE, "name": "Wobble Rate", "unit": "", "least": 0.0, "most": 9.0, "value": 0.0, "rest": 0.0, "valueNames": ["Off", "1/1", "1/2", "1/4", "1/8", "1/16", "1/4T", "1/8T", "1/16T", "1/8."], "row": 1 },
+            { "id": WOBBLE_DEPTH, "name": "Wobble Depth", "unit": "", "least": 0.0, "most": 100.0, "value": 50.0, "rest": 50.0, "valueNames": [], "row": 1 },
+            { "id": WOBBLE_SHAPE, "name": "Wobble Shape", "unit": "", "least": 0.0, "most": 3.0, "value": 0.0, "rest": 0.0, "valueNames": ["Sine", "Triangle", "Saw down", "Square"], "row": 1 },
         ]));
     }
 

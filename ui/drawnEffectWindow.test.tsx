@@ -142,6 +142,8 @@ describe("SAW's Reverb's window", () => {
 const FILTER = { id: SAWS_FILTER, name: "Filter", maker: "SAW", kind: "Filter", drawn: true } as const;
 const CUTOFF_SPAN = { least: 20, most: 20000 };
 const HIGH_PASS = 2;
+const EIGHTHS = 4;
+const SQUARE = 3;
 
 const throughSawsFilter: ProjectView = {
   ...project,
@@ -152,7 +154,7 @@ const throughSawsFilter: ProjectView = {
 async function renderWithSawsFilter() {
   const bridge = createFakeBridge(throughSawsFilter);
   bridge.pluginsView = { ...found, effects: [REVERB, FILTER, LOWPASS] };
-  bridge.drawnControls.set(`${JSON.stringify(SYNTH)}:1`, sawsFilterControls(HIGH_PASS, 400, 30));
+  bridge.drawnControls.set(`${JSON.stringify(SYNTH)}:1`, sawsFilterControls(HIGH_PASS, 400, 30, [EIGHTHS, 70, SQUARE]));
   await renderLoadedInMix(<App bridge={bridge} />);
   const user = userEvent.setup();
   await user.click(within(strip("Synth")).getByRole("button", { name: "Synth: open effect 2, Filter (SAW)" }));
@@ -163,7 +165,7 @@ async function renderWithSawsFilter() {
 const pressed = (window: ReturnType<typeof within>) => window.getAllByRole("button", { pressed: true }).map((button: HTMLElement) => button.textContent);
 
 describe("SAW's Filter's window", () => {
-  it("opens from its slot, drawn by SAW, with its Mode, a Cutoff knob in hertz and a Resonance knob", async () => {
+  it("opens from its slot, drawn by SAW, with its Mode, a Cutoff knob in hertz, a Resonance knob and the wobble's three knobs", async () => {
     const { bridge, window } = await renderWithSawsFilter();
 
     expect(bridge.openEffectWindowCalls).toEqual([]);
@@ -171,7 +173,57 @@ describe("SAW's Filter's window", () => {
     expect(pressed(window)).toEqual(["High-pass"]);
     expect(window.getByRole("slider", { name: "Synth: Filter: Cutoff" }).getAttribute("aria-valuetext")).toBe("400 Hz");
     expect(window.getByRole("slider", { name: "Synth: Filter: Resonance" }).getAttribute("aria-valuetext")).toBe("30");
-    expect(window.getAllByRole("slider")).toHaveLength(2);
+    expect(window.getAllByRole("slider").map((knob: HTMLElement) => [knob.getAttribute("aria-label"), knob.getAttribute("aria-valuetext")])).toEqual([
+      ["Synth: Filter: Cutoff", "400 Hz"],
+      ["Synth: Filter: Resonance", "30"],
+      ["Synth: Filter: Wobble Rate", "1/8"],
+      ["Synth: Filter: Wobble Depth", "70"],
+      ["Synth: Filter: Wobble Shape", "Square"],
+    ]);
+  });
+
+  it("lays the wobble's three knobs in a row of their own under the Cutoff and Resonance", async () => {
+    const { window } = await renderWithSawsFilter();
+    const rowOf = (name: string) => window.getByRole("slider", { name: `Synth: Filter: ${name}` }).closest(".drawn-window-knobs");
+
+    expect(rowOf("Resonance")).toBe(rowOf("Cutoff"));
+    expect(rowOf("Wobble Depth")).toBe(rowOf("Wobble Rate"));
+    expect(rowOf("Wobble Shape")).toBe(rowOf("Wobble Rate"));
+    expect(rowOf("Wobble Rate")).not.toBe(rowOf("Cutoff"));
+    expect(rowOf("Cutoff")?.compareDocumentPosition(rowOf("Wobble Rate") as Node)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(window.getAllByRole("group").map((group: HTMLElement) => group.getAttribute("aria-label"))).toEqual(["Synth: Filter: Mode"]);
+  });
+
+  it("steps the Wobble Rate and Shape through their names by keys, each press one undo step", async () => {
+    const { bridge, user, window } = await renderWithSawsFilter();
+    const rate = window.getByRole("slider", { name: "Synth: Filter: Wobble Rate" });
+    const shape = window.getByRole("slider", { name: "Synth: Filter: Wobble Shape" });
+
+    rate.focus();
+    await user.keyboard("{ArrowDown}");
+    await waitFor(() => expect(rate.getAttribute("aria-valuetext")).toBe("1/4"));
+    await user.keyboard("{End}");
+    await waitFor(() => expect(rate.getAttribute("aria-valuetext")).toBe("1/8."));
+    shape.focus();
+    await user.keyboard("{Home}");
+    await waitFor(() => expect(shape.getAttribute("aria-valuetext")).toBe("Sine"));
+
+    expect(bridge.dragEffectControlCalls).toEqual([
+      [SYNTH, 1, 3, 3],
+      [SYNTH, 1, 3, 9],
+      [SYNTH, 1, 5, 0],
+    ]);
+    expect(bridge.endDragCalls).toBe(3);
+  });
+
+  it("puts the Wobble Rate back to Off on an Option-click", async () => {
+    const { bridge, window } = await renderWithSawsFilter();
+
+    await act(async () => {
+      fireEvent.mouseDown(window.getByRole("slider", { name: "Synth: Filter: Wobble Rate" }), { button: 0, altKey: true, clientY: 300 });
+    });
+
+    await waitFor(() => expect(bridge.dragEffectControlCalls).toEqual([[SYNTH, 1, 3, 0]]));
   });
 
   it("takes a Mode chosen as one undo step", async () => {
@@ -256,14 +308,17 @@ describe("SAW's Filter's window", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: /^Synth: / })).toBeNull());
   });
 
-  it("follows Claude's change to its Mode, Cutoff and Resonance", async () => {
+  it("follows Claude's change to its Mode, Cutoff, Resonance and wobble", async () => {
     const { bridge, window } = await renderWithSawsFilter();
 
-    bridge.drawnControls.set(`${JSON.stringify(SYNTH)}:1`, sawsFilterControls(0, 1500, 60));
+    bridge.drawnControls.set(`${JSON.stringify(SYNTH)}:1`, sawsFilterControls(0, 1500, 60, [7, 25, 1]));
     act(() => bridge.editInPlugin({ ...throughSawsFilter, unsaved: true }));
 
     await waitFor(() => expect(window.getByRole("slider", { name: "Synth: Filter: Cutoff" }).getAttribute("aria-valuetext")).toBe("1.5 kHz"));
     expect(window.getByRole("slider", { name: "Synth: Filter: Resonance" }).getAttribute("aria-valuetext")).toBe("60");
     expect(pressed(window)).toEqual(["Low-pass"]);
+    expect(window.getByRole("slider", { name: "Synth: Filter: Wobble Rate" }).getAttribute("aria-valuetext")).toBe("1/8T");
+    expect(window.getByRole("slider", { name: "Synth: Filter: Wobble Depth" }).getAttribute("aria-valuetext")).toBe("25");
+    expect(window.getByRole("slider", { name: "Synth: Filter: Wobble Shape" }).getAttribute("aria-valuetext")).toBe("Triangle");
   });
 });

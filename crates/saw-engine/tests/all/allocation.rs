@@ -1,5 +1,5 @@
 use saw_core::{Automated, ClickSound, Clip, Command, CurveEdit, Note, Pad, Project, Sound, SoundSettings, StripKey, TimeSignature, TrackId};
-use saw_engine::{AudioProcessor, AudioRegion, Bus, BusId, Effect, Filter, FilterDial, FilterMode, FilterSetting, HeardLater, KeyEvent, LiveKeys, MasterLevel, Metronome, Moment, OutputTimestamp, Reverb, SampleBuffer, ScaledAndRaised, Sequence, SinePerNote, Stereo, create_engine, voice_ring};
+use saw_engine::{AudioProcessor, AudioRegion, Bus, BusId, Effect, Filter, FilterDial, FilterMode, FilterSetting, HeardLater, KeyEvent, LiveKeys, MasterLevel, Metronome, Moment, OutputTimestamp, Reverb, SampleBuffer, ScaledAndRaised, Sequence, SinePerNote, Stereo, Wobble, create_engine, voice_ring};
 
 use crate::counting;
 
@@ -202,7 +202,7 @@ fn the_audio_thread_neither_allocates_nor_frees_running_saws_filter_through_play
     assert_eq!(processed(&mut processor, &mut buffer), 0, "play");
 
     for dial in &dials {
-        dial.turn_to(FilterSetting { mode: FilterMode::BandPass, cutoff_hz: 400.0, resonance: 1.0 });
+        dial.turn_to(FilterSetting { mode: FilterMode::BandPass, cutoff_hz: 400.0, resonance: 1.0, wobble: Wobble::AS_ADDED });
     }
     assert_eq!(processed(&mut processor, &mut buffer), 0, "its knobs turned");
 

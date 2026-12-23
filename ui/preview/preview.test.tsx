@@ -51,12 +51,13 @@ describe("the browser preview", () => {
     expect(screen.getByRole("group", { name: "Project changed" }).textContent).toContain('"Keys" sends 25% to the bus "Reverb"');
   });
 
-  it("opens saws-filter-window with SAW's Filter's window on Keys, a low-pass fully open", async () => {
+  it("opens saws-filter-window with SAW's Filter's window on Keys, a low-pass fully open with its wobble off", async () => {
     await showScene("saws-filter-window");
     const filter = within(await screen.findByRole("dialog", { name: "Keys: Filter" }));
     await waitFor(() => expect(filter.getByRole("slider", { name: "Keys: Filter: Cutoff" }).getAttribute("aria-valuetext")).toBe("20 kHz"));
     expect(filter.getByRole("button", { name: "Low-pass", pressed: true })).toBeTruthy();
     expect(filter.getByRole("slider", { name: "Keys: Filter: Resonance" }).getAttribute("aria-valuetext")).toBe("0");
+    expect(["Rate", "Depth", "Shape"].map((name) => filter.getByRole("slider", { name: `Keys: Filter: Wobble ${name}` }).getAttribute("aria-valuetext"))).toEqual(["Off", "50", "Sine"]);
   });
 
   it("opens formatted-reply with Claude's reply drawn with its formatting", async () => {

@@ -3,13 +3,14 @@ use saw_core::tool_input::PluginControlsAsked;
 
 use crate::built_in_effects::{SAWS_FILTER, as_added};
 use crate::testing::three_strips::{KeysAndKit, the_strips, with_the_first_effect_off_each_strip};
-use crate::testing::{Playing, saws_filter, saws_filter_at};
+use crate::testing::{Playing, saws_filter, saws_filter_at, saws_filter_wobbling};
 
 const STEREO: usize = 2;
 const A3: u8 = 57;
 const SNARE: u8 = 38;
 const HEARD: f32 = 1e-3;
 const INAUDIBLE_DB: f32 = 0.1;
+const HALF_AN_EIGHTH_AT_120_BPM: usize = 6_000;
 const KEYS_AND_KIT: KeysAndKit = KeysAndKit { keys: A3, kit: SNARE, notes_last: 2 * PPQ };
 
 fn with_on_a_track_a_bus_and_the_master(filter: &PluginRef) -> Project {
@@ -31,6 +32,14 @@ fn loudness(samples: &[f32]) -> f32 {
 fn brightness(samples: &[f32]) -> f32 {
     let lefts: Vec<f32> = samples.iter().step_by(STEREO).copied().collect();
     loudness(&lefts.windows(2).map(|pair| pair[1] - pair[0]).collect::<Vec<_>>()) / loudness(&lefts)
+}
+
+fn halves_of_each_eighth(samples: &[f32], half: usize) -> Vec<f32> {
+    samples.chunks(HALF_AN_EIGHTH_AT_120_BPM * STEREO).skip(half).step_by(2).flatten().copied().collect()
+}
+
+fn dipped_against_open(samples: &[f32]) -> f32 {
+    brightness(&halves_of_each_eighth(samples, 1)) / brightness(&halves_of_each_eighth(samples, 0))
 }
 
 fn decibels_apart(one: &[f32], other: &[f32]) -> f32 {
@@ -106,6 +115,34 @@ fn claude_reads_saws_filters_mode_cutoff_and_resonance_and_sets_them_as_one_undo
     assert!(made.changes.iter().any(|line| line.contains("Cutoff 400") && line.contains("Resonance 30")), "{:?}", made.changes);
     drop(session);
     assert!(brightness(&playing.heard_for_a_second()) < brightness(&open) * 0.8, "the sound darkens");
+
+    let mut session = crate::session_taken_now(&playing.state.session).unwrap();
+    session.undo().expect("the change undoes");
+    assert_eq!(filter_on_the_master(&session), as_added(SAWS_FILTER.to_string()));
+}
+
+#[test]
+fn claude_reads_saws_filters_wobble_and_sets_its_rate_depth_and_shape_by_name_as_one_undo_step_with_a_card_and_it_is_heard() {
+    let mut playing = Playing::opened_with_nothing_scanned_and_no_plugin_helper(with_on_a_track_a_bus_and_the_master(&as_added(SAWS_FILTER.to_string())));
+    playing.follow_the_controls();
+    let still = playing.heard_for_a_second();
+    let mut session = crate::session_taken_now(&playing.state.session).unwrap();
+
+    let listed = session.plugin_controls(&PluginControlsAsked { track: String::new(), place: 1, words: String::new() }).expect("the master's effect is listed");
+    for shown in ["Wobble Rate", "Off, 1/1, 1/2, 1/4, 1/8, 1/16, 1/4T, 1/8T, 1/16T, 1/8.", "Wobble Depth", "Wobble Shape", "Sine, Triangle, Saw down, Square"] {
+        assert!(listed.contains(shown), "{shown}: {listed}");
+    }
+
+    let before = session.done_step_ids().len();
+    let change = TrackChange::SetPluginControls { track: "", place: 1, said: "Wobble Rate 1/8, Wobble Depth 70, Wobble Shape Square" };
+    let made = playing.claude_sets(&mut session, change);
+
+    assert_eq!(filter_on_the_master(&session), saws_filter_wobbling(0, 0, 20_000.0, [4, 70, 3]));
+    assert_eq!(session.done_step_ids().len(), before + 1, "one undo step");
+    assert!(made.changes.iter().any(|line| line.contains("Wobble Rate 1/8") && line.contains("Wobble Depth 70")), "{:?}", made.changes);
+    drop(session);
+    let wobbling = playing.heard_for_a_second();
+    assert!(dipped_against_open(&wobbling) < dipped_against_open(&still) * 0.6, "the wobble is heard: {} against {} still", dipped_against_open(&wobbling), dipped_against_open(&still));
 
     let mut session = crate::session_taken_now(&playing.state.session).unwrap();
     session.undo().expect("the change undoes");

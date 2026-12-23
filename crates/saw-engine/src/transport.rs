@@ -24,6 +24,9 @@ impl Looped {
     }
 }
 
+const SECONDS_A_MINUTE: f64 = 60.0;
+const QUARTER_NOTE: f64 = 4.0;
+
 impl Transport {
     pub const STOPPED_AT_THE_START: Transport =
         Transport { playing: false, frame: 0, tempo_bpm: 0.0, meter: TimeSignature { numerator: 4, denominator: 4 }, looped: None };
@@ -35,6 +38,15 @@ impl Transport {
         let moved = self.frame.saturating_add_signed(frames);
         let frame = if frames > 0 { self.looped.map_or(moved, |looped| looped.wrapped(moved)) } else { moved };
         Transport { frame, ..self }
+    }
+
+    pub fn quarter_notes(self, sample_rate: u32) -> Option<f64> {
+        (self.playing && self.tempo_bpm > 0.0).then(|| self.frame as f64 * self.tempo_bpm / (SECONDS_A_MINUTE * f64::from(sample_rate)))
+    }
+
+    pub fn quarter_notes_into_the_bar(self, sample_rate: u32) -> Option<f64> {
+        let a_bar = f64::from(self.meter.numerator.max(1)) * QUARTER_NOTE / f64::from(self.meter.denominator.max(1));
+        self.quarter_notes(sample_rate).map(|quarters| quarters.rem_euclid(a_bar))
     }
 }
 
@@ -71,6 +83,31 @@ mod tests {
     fn stopped_stays_at_the_playhead() {
         let stopped = Transport { playing: false, ..playing_at(500) };
         assert_eq!(stopped.moved_by(300), stopped);
+    }
+
+    const RATE: u32 = 48_000;
+
+    #[test]
+    fn playing_its_place_in_quarter_notes_is_counted_from_the_songs_start_at_its_tempo() {
+        assert_eq!(playing_at(0).quarter_notes(RATE), Some(0.0));
+        assert_eq!(playing_at(36_000).quarter_notes(RATE), Some(1.5));
+        assert_eq!(Transport { tempo_bpm: 140.0, ..playing_at(144_000) }.quarter_notes(RATE), Some(7.0));
+    }
+
+    #[test]
+    fn stopped_or_with_no_tempo_it_has_no_place_in_quarter_notes() {
+        assert_eq!(Transport { playing: false, ..playing_at(36_000) }.quarter_notes(RATE), None);
+        assert_eq!(Transport { tempo_bpm: 0.0, ..playing_at(36_000) }.quarter_notes(RATE), None);
+        assert_eq!(Transport::STOPPED_AT_THE_START.quarter_notes(RATE), None);
+    }
+
+    #[test]
+    fn its_place_into_the_bar_starts_again_at_each_bar_line_by_the_meter() {
+        assert_eq!(playing_at(4 * 24_000 + 12_000).quarter_notes_into_the_bar(RATE), Some(0.5));
+        let six_eight = Transport { meter: TimeSignature::new(6, 8), ..playing_at(3 * 24_000 + 24_000) };
+        assert_eq!(six_eight.quarter_notes_into_the_bar(RATE), Some(1.0));
+        let three_four = Transport { meter: TimeSignature::new(3, 4), ..playing_at(7 * 24_000) };
+        assert_eq!(three_four.quarter_notes_into_the_bar(RATE), Some(1.0));
     }
 
     #[test]

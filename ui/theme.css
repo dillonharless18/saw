@@ -3188,7 +3188,7 @@ button.sound-window-default {
 
 .drawn-window-knobs {
   display: grid;
-  grid-auto-columns: 72px;
+  grid-auto-columns: minmax(72px, max-content);
   grid-auto-flow: column;
   gap: 24px;
   justify-content: center;

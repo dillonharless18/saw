@@ -43,7 +43,30 @@ export interface DrawnKnobScale {
   sent(step: number): number;
 }
 
+const SWITCHES_AT_MOST = 3;
+
+const isChoice = (control: EffectControl) => control.valueNames.length > 0;
+
+export const isSwitchRow = (control: EffectControl): boolean => isChoice(control) && control.valueNames.length <= SWITCHES_AT_MOST;
+
+export interface DrawnRow {
+  row: number;
+  switches: EffectControl[];
+  knobs: EffectControl[];
+}
+
+export function drawnRows(controls: readonly EffectControl[]): DrawnRow[] {
+  const rows = [...new Set(controls.map((control) => control.row))].sort((one, other) => one - other);
+  return rows.map((row) => {
+    const inRow = controls.filter((control) => control.row === row);
+    return { row, switches: inRow.filter(isSwitchRow), knobs: inRow.filter((control) => !isSwitchRow(control)) };
+  });
+}
+
 export function knobOf(control: EffectControl): DrawnKnobScale {
+  if (isChoice(control)) {
+    return { min: 0, max: control.valueNames.length - 1, value: Math.round(control.value), rest: control.rest, readout: (step) => control.valueNames[step] ?? "", sent: (step) => step };
+  }
   if (!isFrequency(control)) {
     return { min: control.least, max: control.most, value: control.value, rest: control.rest, readout: (step) => `${step}${control.unit}`, sent: (step) => step };
   }

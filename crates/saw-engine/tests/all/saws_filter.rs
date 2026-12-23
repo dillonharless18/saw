@@ -2,7 +2,7 @@ use std::f32::consts::TAU;
 
 use saw_core::{Clip, Note, Project, Sound, TimeSignature, TrackId};
 use saw_engine::{
-    Effect, Filter, FilterMode, FilterSetting, LEAST_CUTOFF_HZ, MOST_CUTOFF_HZ, MOST_FRAMES_A_BLOCK, PlayingThrough, RENDER_SAMPLE_RATE, Render, Sequence, Stereo, create_engine, render_stem_playing_through_into, render_to_the_end,
+    Effect, Filter, FilterMode, FilterSetting, LEAST_CUTOFF_HZ, MOST_CUTOFF_HZ, MOST_FRAMES_A_BLOCK, PlayingThrough, RENDER_SAMPLE_RATE, Render, Sequence, Stereo, Wobble, create_engine, render_stem_playing_through_into, render_to_the_end,
     render_to_the_end_through,
 };
 
@@ -50,7 +50,7 @@ fn gain_db(setting: FilterSetting, hz: f32) -> f32 {
 }
 
 fn at_a_thousand_hz(mode: FilterMode, resonance: f32) -> FilterSetting {
-    FilterSetting { mode, cutoff_hz: A_THOUSAND_HZ, resonance }
+    FilterSetting { mode, cutoff_hz: A_THOUSAND_HZ, resonance, wobble: Wobble::AS_ADDED }
 }
 
 #[test]
@@ -115,18 +115,18 @@ fn swept_cutoff(run: usize) -> f32 {
 }
 
 fn swept(mode: FilterMode) -> Vec<Stereo> {
-    let mut filter = Filter::at(RATE, FilterSetting { mode, cutoff_hz: 20.0, resonance: 1.0 });
+    let mut filter = Filter::at(RATE, FilterSetting { mode, cutoff_hz: 20.0, resonance: 1.0, wobble: Wobble::AS_ADDED });
     let dial = filter.dial();
     let mut audio = a_low_tone_and_a_high_one(RUNS_SWEPT * MOST_FRAMES_A_BLOCK);
     for (at, run) in audio.chunks_mut(MOST_FRAMES_A_BLOCK).enumerate() {
-        dial.turn_to(FilterSetting { mode, cutoff_hz: swept_cutoff(at), resonance: 1.0 });
+        dial.turn_to(FilterSetting { mode, cutoff_hz: swept_cutoff(at), resonance: 1.0, wobble: Wobble::AS_ADDED });
         filter.process(run);
     }
     audio
 }
 
 fn largest_step_held_still(mode: FilterMode) -> f32 {
-    (0..=CUTOFFS_HELD).map(|step| across_the_range(step as f32 / CUTOFFS_HELD as f32)).map(|cutoff_hz| largest_step(&through(&mut Filter::at(RATE, FilterSetting { mode, cutoff_hz, resonance: 1.0 }), a_low_tone_and_a_high_one(A_SECOND / 4)))).fold(0.0, f32::max)
+    (0..=CUTOFFS_HELD).map(|step| across_the_range(step as f32 / CUTOFFS_HELD as f32)).map(|cutoff_hz| largest_step(&through(&mut Filter::at(RATE, FilterSetting { mode, cutoff_hz, resonance: 1.0, wobble: Wobble::AS_ADDED }), a_low_tone_and_a_high_one(A_SECOND / 4)))).fold(0.0, f32::max)
 }
 
 #[test]
@@ -147,7 +147,7 @@ fn largest_step_held_at(setting: FilterSetting) -> f32 {
 #[test]
 fn switched_from_one_mode_to_another_inside_a_run_at_full_resonance_it_makes_no_click() {
     for (from, to) in [(FilterMode::LowPass, FilterMode::HighPass), (FilterMode::HighPass, FilterMode::BandPass), (FilterMode::BandPass, FilterMode::LowPass)] {
-        let at = |mode| FilterSetting { mode, cutoff_hz: A_THOUSAND_HZ, resonance: 1.0 };
+        let at = |mode| FilterSetting { mode, cutoff_hz: A_THOUSAND_HZ, resonance: 1.0, wobble: Wobble::AS_ADDED };
         let mut filter = Filter::at(RATE, at(from));
         let mut audio = a_low_tone_and_a_high_one(A_SECOND / 4);
         let (before, after) = audio.split_at_mut(A_SECOND / 8 + MOST_FRAMES_A_BLOCK / 2);
@@ -172,7 +172,7 @@ fn a_bass_note() -> (Project, TrackId) {
     (project, track)
 }
 
-const DARK_AND_SINGING: FilterSetting = FilterSetting { mode: FilterMode::LowPass, cutoff_hz: 400.0, resonance: 0.6 };
+const DARK_AND_SINGING: FilterSetting = FilterSetting { mode: FilterMode::LowPass, cutoff_hz: 400.0, resonance: 0.6, wobble: Wobble::AS_ADDED };
 
 fn saws_filter() -> Vec<Box<dyn Effect>> {
     vec![Box::new(Filter::at(RATE, DARK_AND_SINGING))]

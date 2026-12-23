@@ -1,7 +1,7 @@
 use std::io;
 
 use saw_core::PluginRef;
-use saw_engine::{Effect, Filter, FilterDial, FilterMode, FilterSetting, LEAST_CUTOFF_HZ, MOST_CUTOFF_HZ, Reverb, ReverbDial, ReverbSetting};
+use saw_engine::{Effect, Filter, FilterDial, FilterMode, FilterSetting, LEAST_CUTOFF_HZ, MOST_CUTOFF_HZ, Reverb, ReverbDial, ReverbSetting, Wobble, WobbleRate, WobbleShape};
 use saw_plugin_host::{Found, Parameter, PluginKind, Setting};
 
 use crate::effect_start::{HeldBy, RunningEffect, StartsEffects};
@@ -15,7 +15,11 @@ pub const MIX: u32 = 1;
 pub(crate) const MODE: u32 = 0;
 pub(crate) const CUTOFF: u32 = 1;
 pub(crate) const RESONANCE: u32 = 2;
-const LAST_MODE: usize = FilterMode::ALL.len() - 1;
+pub(crate) const WOBBLE_RATE: u32 = 3;
+pub(crate) const WOBBLE_DEPTH: u32 = 4;
+pub(crate) const WOBBLE_SHAPE: u32 = 5;
+const THE_FIRST_ROW: u32 = 0;
+const THE_WOBBLES_ROW: u32 = 1;
 const HUNDREDTHS: f32 = 100.0;
 
 type Started = (Box<dyn Effect>, BuiltInDial);
@@ -28,11 +32,12 @@ struct BuiltIn {
     controls: fn(&[u8]) -> Vec<Parameter>,
     with: fn(&[u8], &[Setting]) -> io::Result<Vec<u8>>,
     started: fn(u32, &[u8]) -> Started,
+    row_of: fn(u32) -> u32,
 }
 
 const BUILT_INS: [BuiltIn; 2] = [
-    BuiltIn { id: SAWS_REVERB, name: "Reverb", kind: "Reverb", as_added: reverb_as_added, controls: reverb_controls, with: reverb_with, started: reverb_started },
-    BuiltIn { id: SAWS_FILTER, name: "Filter", kind: "Filter", as_added: filter_as_added, controls: filter_controls, with: filter_with, started: filter_started },
+    BuiltIn { id: SAWS_REVERB, name: "Reverb", kind: "Reverb", as_added: reverb_as_added, controls: reverb_controls, with: reverb_with, started: reverb_started, row_of: |_| THE_FIRST_ROW },
+    BuiltIn { id: SAWS_FILTER, name: "Filter", kind: "Filter", as_added: filter_as_added, controls: filter_controls, with: filter_with, started: filter_started, row_of: filter_row_of },
 ];
 
 fn built_in(id: &str) -> Option<&'static BuiltIn> {
@@ -80,6 +85,10 @@ pub fn as_added(id: String) -> PluginRef {
 
 pub fn built_in_controls(plugin: &PluginRef) -> Option<Vec<Parameter>> {
     built_in(&plugin.id).map(|built_in| (built_in.controls)(&plugin.state))
+}
+
+pub fn built_in_row(plugin: &PluginRef, control: u32) -> u32 {
+    built_in(&plugin.id).map_or(THE_FIRST_ROW, |built_in| (built_in.row_of)(control))
 }
 
 pub fn built_in_with(plugin: &PluginRef, settings: &[Setting]) -> io::Result<PluginRef> {
@@ -130,33 +139,52 @@ fn filter_as_added() -> Vec<u8> {
     FilterSetting::AS_ADDED.state().to_vec()
 }
 
-fn filter_controls(state: &[u8]) -> Vec<Parameter> {
-    let setting = FilterSetting::from_state(state);
-    let mode = Parameter {
-        id: MODE,
-        name: "Mode".to_string(),
-        value: setting.mode.index() as f32,
+fn named_control(id: u32, name: &str, chosen: usize, names: &[&str]) -> Parameter {
+    Parameter {
+        id,
+        name: name.to_string(),
+        value: chosen as f32,
         least: 0.0,
-        most: LAST_MODE as f32,
+        most: names.len().saturating_sub(1) as f32,
         unit: String::new(),
         writable: true,
         logarithmic: false,
         can_ramp: false,
-        value_names: FilterMode::ALL.map(|mode| mode.name().to_string()).to_vec(),
-    };
-    let cutoff = Parameter { id: CUTOFF, name: "Cutoff".to_string(), value: setting.cutoff_hz.round(), least: LEAST_CUTOFF_HZ, most: MOST_CUTOFF_HZ, unit: "Hz".to_string(), writable: true, logarithmic: true, can_ramp: false, value_names: Vec::new() };
-    vec![mode, cutoff, hundredths_control(RESONANCE, "Resonance", "", setting.resonance)]
+        value_names: names.iter().map(|name| name.to_string()).collect(),
+    }
 }
 
-fn mode_at(value: f32) -> FilterMode {
-    FilterMode::ALL[value.round().clamp(0.0, LAST_MODE as f32) as usize]
+fn filter_controls(state: &[u8]) -> Vec<Parameter> {
+    let setting = FilterSetting::from_state(state);
+    let wobble = setting.wobble;
+    let cutoff = Parameter { id: CUTOFF, name: "Cutoff".to_string(), value: setting.cutoff_hz.round(), least: LEAST_CUTOFF_HZ, most: MOST_CUTOFF_HZ, unit: "Hz".to_string(), writable: true, logarithmic: true, can_ramp: false, value_names: Vec::new() };
+    vec![
+        named_control(MODE, "Mode", setting.mode.index(), &FilterMode::ALL.map(FilterMode::name)),
+        cutoff,
+        hundredths_control(RESONANCE, "Resonance", "", setting.resonance),
+        named_control(WOBBLE_RATE, "Wobble Rate", wobble.rate.index(), &WobbleRate::ALL.map(WobbleRate::name)),
+        hundredths_control(WOBBLE_DEPTH, "Wobble Depth", "", wobble.depth),
+        named_control(WOBBLE_SHAPE, "Wobble Shape", wobble.shape.index(), &WobbleShape::ALL.map(WobbleShape::name)),
+    ]
+}
+
+fn filter_row_of(control: u32) -> u32 {
+    if control >= WOBBLE_RATE { THE_WOBBLES_ROW } else { THE_FIRST_ROW }
+}
+
+fn chosen_of<T: Copy, const N: usize>(all: [T; N], value: f32) -> T {
+    all[value.round().clamp(0.0, (N - 1) as f32) as usize]
 }
 
 fn filter_set(setting: FilterSetting, &(id, value): &Setting) -> io::Result<FilterSetting> {
+    let wobble = setting.wobble;
     match id {
-        MODE => Ok(setting.switched_to(mode_at(value))),
+        MODE => Ok(setting.switched_to(chosen_of(FilterMode::ALL, value))),
         CUTOFF => Ok(FilterSetting { cutoff_hz: value, ..setting }),
         RESONANCE => Ok(FilterSetting { resonance: fraction_of(value), ..setting }),
+        WOBBLE_RATE => Ok(FilterSetting { wobble: Wobble { rate: chosen_of(WobbleRate::ALL, value), ..wobble }, ..setting }),
+        WOBBLE_DEPTH => Ok(FilterSetting { wobble: Wobble { depth: fraction_of(value), ..wobble }, ..setting }),
+        WOBBLE_SHAPE => Ok(FilterSetting { wobble: Wobble { shape: chosen_of(WobbleShape::ALL, value), ..wobble }, ..setting }),
         _ => Err(no_such_control("Filter", id)),
     }
 }
@@ -191,9 +219,9 @@ mod tests {
 
     use saw_core::PluginRef;
 
-    use super::{BuiltInsFirst, CUTOFF, MIX, MODE, RESONANCE, SAWS_FILTER, SAWS_REVERB, SIZE, as_added, built_in_controls, built_in_effects, built_in_with};
+    use super::{BuiltInsFirst, CUTOFF, MIX, MODE, RESONANCE, SAWS_FILTER, SAWS_REVERB, SIZE, WOBBLE_DEPTH, WOBBLE_RATE, WOBBLE_SHAPE, as_added, built_in_controls, built_in_effects, built_in_row, built_in_with};
     use crate::effect_start::{HeldBy, StartsEffects};
-    use crate::testing::{saws_filter, saws_filter_at, saws_reverb, with_no_plugin_helper};
+    use crate::testing::{saws_filter, saws_filter_at, saws_filter_wobbling, saws_reverb, with_no_plugin_helper};
 
     const RATE: u32 = 48_000;
 
@@ -280,18 +308,49 @@ mod tests {
     }
 
     #[test]
-    fn saws_filters_controls_are_mode_by_name_cutoff_in_hz_and_resonance_read_from_its_state() {
-        let controls = built_in_controls(&saws_filter_at(2, 35, 432.4)).expect("SAW's Filter has controls");
+    fn saws_filters_controls_are_mode_by_name_cutoff_in_hz_resonance_and_the_wobbles_rate_depth_and_shape_read_from_its_state() {
+        let controls = built_in_controls(&saws_filter_wobbling(2, 35, 432.4, [4, 70, 3])).expect("SAW's Filter has controls");
         let read: Vec<(u32, &str, f32, f32, f32, &str)> = controls.iter().map(|control| (control.id, control.name.as_str(), control.value, control.least, control.most, control.unit.as_str())).collect();
-        assert_eq!(read, vec![(MODE, "Mode", 2.0, 0.0, 2.0, ""), (CUTOFF, "Cutoff", 432.0, 20.0, 20_000.0, "Hz"), (RESONANCE, "Resonance", 35.0, 0.0, 100.0, "")]);
+        assert_eq!(
+            read,
+            vec![
+                (MODE, "Mode", 2.0, 0.0, 2.0, ""),
+                (CUTOFF, "Cutoff", 432.0, 20.0, 20_000.0, "Hz"),
+                (RESONANCE, "Resonance", 35.0, 0.0, 100.0, ""),
+                (WOBBLE_RATE, "Wobble Rate", 4.0, 0.0, 9.0, ""),
+                (WOBBLE_DEPTH, "Wobble Depth", 70.0, 0.0, 100.0, ""),
+                (WOBBLE_SHAPE, "Wobble Shape", 3.0, 0.0, 3.0, ""),
+            ]
+        );
         assert_eq!(controls[0].value_names, vec!["Low-pass", "Band-pass", "High-pass"]);
+        assert_eq!(controls[3].value_names, vec!["Off", "1/1", "1/2", "1/4", "1/8", "1/16", "1/4T", "1/8T", "1/16T", "1/8."]);
+        assert_eq!(controls[5].value_names, vec!["Sine", "Triangle", "Saw down", "Square"]);
         assert!(controls.iter().all(|control| control.writable));
+    }
+
+    #[test]
+    fn a_saws_filter_saved_before_it_could_wobble_lists_its_wobble_off_at_depth_50_as_a_sine() {
+        let saved_before = PluginRef { state: [vec![0, 20], 900.0f32.to_le_bytes().to_vec()].concat(), ..saws_filter() };
+        let wobble: Vec<f32> = built_in_controls(&saved_before).expect("listed")[3..].iter().map(|control| control.value).collect();
+        assert_eq!(wobble, vec![0.0, 50.0, 0.0]);
+    }
+
+    #[test]
+    fn the_wobbles_controls_are_set_by_their_place_among_the_names_and_kept_within_range() {
+        assert_eq!(built_in_with(&saws_filter_at(0, 0, 900.0), &[(WOBBLE_RATE, 4.0), (WOBBLE_DEPTH, 70.0), (WOBBLE_SHAPE, 3.0)]).expect("set"), saws_filter_wobbling(0, 0, 900.0, [4, 70, 3]));
+        assert_eq!(built_in_with(&saws_filter_at(0, 0, 900.0), &[(WOBBLE_RATE, 42.0), (WOBBLE_DEPTH, 140.0), (WOBBLE_SHAPE, -2.0)]).expect("set"), saws_filter_wobbling(0, 0, 900.0, [9, 100, 0]));
+    }
+
+    #[test]
+    fn the_filters_wobble_sits_in_its_own_row_of_the_window_and_everything_else_in_the_first() {
+        assert_eq!([MODE, CUTOFF, RESONANCE, WOBBLE_RATE, WOBBLE_DEPTH, WOBBLE_SHAPE].map(|control| built_in_row(&saws_filter(), control)), [0, 0, 0, 1, 1, 1]);
+        assert_eq!([SIZE, MIX].map(|control| built_in_row(&saws_reverb(), control)), [0, 0]);
     }
 
     #[test]
     fn a_new_saws_filter_is_a_low_pass_fully_open_with_no_resonance_as_is_one_with_no_state() {
         let fresh = built_in_controls(&as_added(SAWS_FILTER.to_string())).expect("listed");
-        assert_eq!(fresh.iter().map(|control| control.value).collect::<Vec<_>>(), vec![0.0, 20_000.0, 0.0]);
+        assert_eq!(fresh.iter().map(|control| control.value).collect::<Vec<_>>(), vec![0.0, 20_000.0, 0.0, 0.0, 50.0, 0.0]);
         assert_eq!(built_in_controls(&saws_filter()), Some(fresh));
     }
 
@@ -306,6 +365,6 @@ mod tests {
 
     #[test]
     fn a_control_saws_filter_does_not_have_is_refused() {
-        assert_eq!(built_in_with(&saws_filter(), &[(3, 1.0)]).err().map(|error| error.to_string()), Some("SAW's Filter has no control 3".to_string()));
+        assert_eq!(built_in_with(&saws_filter(), &[(6, 1.0)]).err().map(|error| error.to_string()), Some("SAW's Filter has no control 6".to_string()));
     }
 }

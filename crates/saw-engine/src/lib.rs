@@ -121,7 +121,7 @@ pub use clip_heard::clip_at_rate;
 pub use capture::{Capture, Captured, CapturedBlock, voice_ring};
 pub use drum_habits::{DrumHabits, DrumHabitsAtEachTempo, drum_habits, drum_habits_at_each_tempo};
 pub use effect::{Effect, HeardLater, ScaledAndRaised};
-pub use filter::{Filter, FilterDial, FilterMode, FilterSetting, LEAST_CUTOFF_HZ, MOST_CUTOFF_HZ};
+pub use filter::{Filter, FilterDial, FilterMode, FilterSetting, LEAST_CUTOFF_HZ, MOST_CUTOFF_HZ, Wobble, WobbleRate, WobbleShape};
 pub use heartbeat::STALLED_AFTER;
 pub use hum::{Heard, SungNote, hear, hear_analysed_at, hear_latest};
 pub use instrument::{AT_THE_RUNS_START, Instrument, MOST_FRAMES_A_BLOCK, NoteEvent, SinePerNote};

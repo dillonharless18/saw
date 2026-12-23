@@ -26,6 +26,7 @@ export interface EffectControl {
   value: number;
   rest: number;
   valueNames: string[];
+  row: number;
 }
 
 export interface ExportProgress {

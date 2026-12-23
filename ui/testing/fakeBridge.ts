@@ -1273,16 +1273,23 @@ const drawnAt = (of: EffectStrip, place: number) => `${JSON.stringify(of)}:${pla
 
 export function sawsReverbControls(size: number, mix: number): EffectControl[] {
   return [
-    { id: 0, name: "Size", unit: "", least: 0, most: 100, value: size, rest: 50, valueNames: [] },
-    { id: 1, name: "Mix", unit: "%", least: 0, most: 100, value: mix, rest: 40, valueNames: [] },
+    { id: 0, name: "Size", unit: "", least: 0, most: 100, value: size, rest: 50, valueNames: [], row: 0 },
+    { id: 1, name: "Mix", unit: "%", least: 0, most: 100, value: mix, rest: 40, valueNames: [], row: 0 },
   ];
 }
 
-export function sawsFilterControls(mode: number, cutoff: number, resonance: number): EffectControl[] {
+export const WOBBLE_RATES = ["Off", "1/1", "1/2", "1/4", "1/8", "1/16", "1/4T", "1/8T", "1/16T", "1/8."];
+export const WOBBLE_SHAPES = ["Sine", "Triangle", "Saw down", "Square"];
+const STILL: readonly [number, number, number] = [0, 50, 0];
+
+export function sawsFilterControls(mode: number, cutoff: number, resonance: number, [rate, depth, shape] = STILL): EffectControl[] {
   return [
-    { id: 0, name: "Mode", unit: "", least: 0, most: 2, value: mode, rest: 0, valueNames: ["Low-pass", "Band-pass", "High-pass"] },
-    { id: 1, name: "Cutoff", unit: "Hz", least: 20, most: 20000, value: cutoff, rest: 20000, valueNames: [] },
-    { id: 2, name: "Resonance", unit: "", least: 0, most: 100, value: resonance, rest: 0, valueNames: [] },
+    { id: 0, name: "Mode", unit: "", least: 0, most: 2, value: mode, rest: 0, valueNames: ["Low-pass", "Band-pass", "High-pass"], row: 0 },
+    { id: 1, name: "Cutoff", unit: "Hz", least: 20, most: 20000, value: cutoff, rest: 20000, valueNames: [], row: 0 },
+    { id: 2, name: "Resonance", unit: "", least: 0, most: 100, value: resonance, rest: 0, valueNames: [], row: 0 },
+    { id: 3, name: "Wobble Rate", unit: "", least: 0, most: WOBBLE_RATES.length - 1, value: rate, rest: 0, valueNames: WOBBLE_RATES, row: 1 },
+    { id: 4, name: "Wobble Depth", unit: "", least: 0, most: 100, value: depth, rest: 50, valueNames: [], row: 1 },
+    { id: 5, name: "Wobble Shape", unit: "", least: 0, most: WOBBLE_SHAPES.length - 1, value: shape, rest: 0, valueNames: WOBBLE_SHAPES, row: 1 },
   ];
 }
 

@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
-use saw_core::Project;
-use saw_engine::{Metronome, Sequence, create_engine, render_offline};
+use saw_core::{Project, TimeSignature};
+use saw_engine::{Effect, Filter, FilterMode, FilterSetting, Metronome, Sequence, Stereo, Transport, Wobble, WobbleRate, WobbleShape, create_engine, render_offline};
 
 const SMALL_FILE_SAMPLE_RATE: u32 = 16_000;
 const MONO: usize = 1;
@@ -10,6 +10,14 @@ const ACROSS_MACHINES_TOLERANCE: f32 = 1e-3;
 const UPDATE_GOLDEN: &str = "UPDATE_GOLDEN";
 const AFTER_AN_INTENDED_CHANGE: &str = "if the sound was meant to change, listen, then regenerate with UPDATE_GOLDEN=1 cargo nextest run --workspace -E 'package(saw-engine) & binary(all) & test(/^golden::/)'";
 const DEMO_TWO_BARS: &str = "demo_two_bars.i16";
+const AN_EIGHTH_WOBBLE_AT_140: &str = "filter_wobble_an_eighth_at_140.i16";
+const WOBBLE_TEMPO: f64 = 140.0;
+const LOW_SAW_HZ: f32 = 55.0;
+const LOW_SAW: f32 = 0.3;
+const SECONDS_A_MINUTE: f64 = 60.0;
+const QUARTERS_A_BAR: f64 = 4.0;
+const AN_EIGHTH_WOBBLE: FilterSetting =
+    FilterSetting { mode: FilterMode::LowPass, cutoff_hz: 3_000.0, resonance: 0.5, wobble: Wobble { rate: WobbleRate::Eighth, depth: 0.6, shape: WobbleShape::Sine } };
 
 fn golden_path(name: &str) -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden").join(name)
@@ -64,6 +72,26 @@ fn matches_the_golden_file(name: &str, rendered: &[f32]) {
 #[test]
 fn demo_render_matches_the_golden_file() {
     matches_the_golden_file(DEMO_TWO_BARS, &render_demo_two_bars());
+}
+
+fn a_bar_of_a_low_saw_through(setting: FilterSetting) -> Vec<f32> {
+    let frames = (QUARTERS_A_BAR * SECONDS_A_MINUTE / WOBBLE_TEMPO * f64::from(SMALL_FILE_SAMPLE_RATE)) as usize;
+    let mut saw: Vec<Stereo> = (0..frames).map(|frame| Stereo::centred(LOW_SAW * (2.0 * (LOW_SAW_HZ * frame as f32 / SMALL_FILE_SAMPLE_RATE as f32).fract() - 1.0))).collect();
+    let mut filter = Filter::at(SMALL_FILE_SAMPLE_RATE, setting);
+    for (at, run) in saw.chunks_mut(A_BLOCK).enumerate() {
+        filter.told(Transport { playing: true, frame: (at * A_BLOCK) as u64, tempo_bpm: WOBBLE_TEMPO, meter: TimeSignature::new(4, 4), looped: None });
+        filter.process(run);
+    }
+    saw.iter().map(|frame| frame.left).collect()
+}
+
+#[test]
+fn a_bar_of_a_low_saw_through_saws_filter_wobbling_in_eighths_at_140_bpm_matches_its_golden_file() {
+    let wobbling = a_bar_of_a_low_saw_through(AN_EIGHTH_WOBBLE);
+    let still = a_bar_of_a_low_saw_through(FilterSetting { wobble: Wobble::AS_ADDED, ..AN_EIGHTH_WOBBLE });
+
+    assert!(worst_difference(&wobbling, &still) > 0.05, "the wobble is heard");
+    matches_the_golden_file(AN_EIGHTH_WOBBLE_AT_140, &wobbling);
 }
 
 #[test]

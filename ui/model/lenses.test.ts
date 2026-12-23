@@ -277,7 +277,6 @@ describe("lenses", () => {
   it("afrobeats' card calls the afrobeats kick common practice, not taught, and has Claude say which of its sounds SAW can't play", () => {
     const card = lensOf("afrobeats")!.card;
     expect(card).toContain("Where the afrobeats kick lands is common practice, not taught");
-    for (const missing of ["shaker", "rimshot", "conga", "log drum"]) expect(card).toContain(missing);
     expect(card).toContain("There is no shaker, rimshot, conga or log drum sound here: say so");
   });
 

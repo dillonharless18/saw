@@ -438,17 +438,17 @@ export const LENSES: readonly Lens[] = [
   ]),
   lensOfParts("afrobeats", "Afrobeats", [
     harmony({ voiceLeading: LOOSE_PARALLELS_FINE, offersSchemata: false }, ["voice_chords"],
-      "An afrobeats track may start from its chords; amapiano's are jazzy 7ths and 9ths, a ii–V–I among them, on electric piano or a soft pad.",
+      "An afrobeats track may start from its chords; amapiano's are jazzy 7ths and 9ths, a ii–V–I among them, on electric piano or a pad.",
       "An afrobeats track may start from its chords. Amapiano's chords are jazzy: 7ths and 9ths, with a " +
-      "ii–V–I among them, on electric piano or a soft pad."),
+      "ii–V–I among them, on electric piano or a pad."),
     part("melody", [],
-      "Singing on the groove, percussive or soulful by choice; amapiano adds short off-beat horn or whistle accents.",
-      "The voice rides the groove, percussive or smooth and soulful, a choice. In amapiano, short accents off the " +
-      "beat, a horn or a whistle, keep time."),
+      "Singing percussive or soulful by choice; amapiano adds short off-beat horn or bird-call accents.",
+      "Over locked drums, the singing is percussive or smooth and soulful, a choice. In amapiano, short accents " +
+      "off the beat, a horn or a bird call, keep time."),
     part("groove", ["write_notes", "copy_bars"],
       "Afrobeats' locked, percussion-packed drums with the kick placed by choice; amapiano's 108–115 bpm, kick on every beat and 16th shaker.",
       "Two styles, afrobeats and amapiano: tell them by the groove, or ask. Afrobeats is mid-tempo (about 90–115 " +
-      "bpm, common practice) and polyrhythmic: drums hit hard and locked tight, percussion layered over them. " +
+      "bpm, common practice): drums hit hard and locked tight, with percussion layered over them. " +
       "Where the afrobeats kick lands is common practice, not taught: on 1, the and of 2 and 4 (3+3+2), or on 1 " +
       "and 3, a choice. Amapiano runs at 108–115 bpm: a kick on every beat, a shaker on every 16th, an open hat on " +
       "the off-beats and congas in a clave-like figure, in four-bar loops."),

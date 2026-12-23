@@ -31,6 +31,7 @@ mod render;
 mod rhythm;
 mod sample_buffers;
 mod samples;
+mod saws_filter;
 mod saws_reverb;
 mod sends;
 mod sound_settings;

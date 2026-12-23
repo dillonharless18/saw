@@ -1,5 +1,5 @@
 use saw_core::{Automated, ClickSound, Clip, Command, CurveEdit, Note, Pad, Project, Sound, SoundSettings, StripKey, TimeSignature, TrackId};
-use saw_engine::{AudioProcessor, AudioRegion, Bus, BusId, Effect, HeardLater, KeyEvent, LiveKeys, MasterLevel, Metronome, Moment, OutputTimestamp, Reverb, SampleBuffer, ScaledAndRaised, Sequence, SinePerNote, Stereo, create_engine, voice_ring};
+use saw_engine::{AudioProcessor, AudioRegion, Bus, BusId, Effect, Filter, FilterDial, FilterMode, FilterSetting, HeardLater, KeyEvent, LiveKeys, MasterLevel, Metronome, Moment, OutputTimestamp, Reverb, SampleBuffer, ScaledAndRaised, Sequence, SinePerNote, Stereo, create_engine, voice_ring};
 
 use crate::counting;
 
@@ -173,6 +173,44 @@ fn the_audio_thread_neither_allocates_nor_frees_running_saws_reverb_through_play
     handle.stop();
     assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");
     assert_eq!(processed(&mut processor, &mut buffer), 0, "ringing out after stop");
+}
+
+fn saws_filter() -> (Vec<Box<dyn Effect>>, FilterDial) {
+    let filter = Filter::from_state(SAMPLE_RATE, &[]);
+    let dial = filter.dial();
+    (vec![Box::new(filter)], dial)
+}
+
+#[test]
+fn the_audio_thread_neither_allocates_nor_frees_running_saws_filter_through_play_its_knobs_turned_seek_and_stop() {
+    let p = synth_bass_and_drums();
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    let mut buffer = a_block();
+    let dials: Vec<FilterDial> = p
+        .tracks()
+        .iter()
+        .map(|track| {
+            let (effects, dial) = saws_filter();
+            handle.put_effects_on(track.id, effects);
+            dial
+        })
+        .collect();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "taken in");
+
+    handle.load(sequence_of(&p));
+    handle.play();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "play");
+
+    for dial in &dials {
+        dial.turn_to(FilterSetting { mode: FilterMode::BandPass, cutoff_hz: 400.0, resonance: 1.0 });
+    }
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "its knobs turned");
+
+    handle.seek(A_SECOND_IN);
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "seek");
+
+    handle.stop();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "stop");
 }
 
 #[test]

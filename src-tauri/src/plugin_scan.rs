@@ -186,7 +186,7 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
-    use crate::built_in_effects::SAWS_REVERB;
+    use crate::built_in_effects::{SAWS_FILTER, SAWS_REVERB};
     use crate::testing::{dls_found as dls, lowpass_found as lowpass, page_json};
 
     const A_WHILE: Duration = Duration::from_secs(5);
@@ -272,15 +272,19 @@ mod tests {
         serde_json::json!({ "id": SAWS_REVERB, "name": "Reverb", "maker": "SAW", "kind": "Reverb" })
     }
 
+    fn saws_filter_listed() -> serde_json::Value {
+        serde_json::json!({ "id": SAWS_FILTER, "name": "Filter", "maker": "SAW", "kind": "Filter" })
+    }
+
     #[test]
-    fn saws_reverb_is_listed_under_reverb_by_saw_before_any_scan_and_before_what_each_scan_finds() {
+    fn saws_reverb_and_filter_are_listed_under_reverb_and_filter_by_saw_before_any_scan_and_before_what_each_scan_finds() {
         let mut scan = PluginScan::default();
-        assert_eq!(page_json(PluginsView::of(&scan, &PluginsNotRunning::default()))["effects"], serde_json::json!([saws_reverb_listed()]));
+        assert_eq!(page_json(PluginsView::of(&scan, &PluginsNotRunning::default()))["effects"], serde_json::json!([saws_reverb_listed(), saws_filter_listed()]));
 
         scan.ended(vec![lowpass(), dls()]);
 
         let view = page_json(PluginsView::of(&scan, &PluginsNotRunning::default()));
-        assert_eq!(view["effects"], serde_json::json!([saws_reverb_listed(), { "id": "au:aufx:lpas:appl", "name": "AULowpass", "maker": "Apple", "kind": "EQ" }]));
+        assert_eq!(view["effects"], serde_json::json!([saws_reverb_listed(), saws_filter_listed(), { "id": "au:aufx:lpas:appl", "name": "AULowpass", "maker": "Apple", "kind": "EQ" }]));
         assert_eq!(view["found"], serde_json::json!([{ "id": "au:aumu:dls :appl", "name": "DLSMusicDevice", "maker": "Apple" }]));
     }
 
@@ -292,6 +296,17 @@ mod tests {
 
         assert_eq!((asked.name.as_str(), asked.maker.as_str(), asked.kind), ("Reverb", "SAW", Some(EffectKind::Reverb)));
         assert!(found.in_words().contains("\"Reverb\" by \"SAW\", kind Reverb (id \"saw:reverb\")"), "{}", found.in_words());
+    }
+
+    #[test]
+    fn claude_can_put_saws_filter_on_a_strip_with_nothing_scanned_and_it_starts_open() {
+        let found = PluginScan::default().for_the_core();
+
+        let asked = found.effect_asked(SAWS_FILTER).expect("SAW's Filter is always there");
+
+        assert_eq!((asked.name.as_str(), asked.maker.as_str(), asked.kind), ("Filter", "SAW", Some(EffectKind::Filter)));
+        assert_eq!(asked.starts_with, crate::built_in_effects::as_added(SAWS_FILTER.to_string()).state);
+        assert!(found.in_words().contains("\"Filter\" by \"SAW\", kind Filter (id \"saw:filter\")"), "{}", found.in_words());
     }
 
     struct Held {

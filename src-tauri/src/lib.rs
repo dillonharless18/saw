@@ -97,6 +97,8 @@ mod the_song_map_height;
 #[cfg(test)]
 mod the_toolbar_choice;
 #[cfg(test)]
+mod saws_filter_heard;
+#[cfg(test)]
 mod saws_reverb_heard;
 #[cfg(test)]
 mod the_sound_menus_switch;

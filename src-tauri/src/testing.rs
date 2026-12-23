@@ -116,6 +116,10 @@ pub(crate) fn saws_reverb() -> saw_core::PluginRef {
     saw_core::PluginRef { id: crate::built_in_effects::SAWS_REVERB.to_string(), state: Vec::new() }
 }
 
+pub(crate) fn saws_filter() -> saw_core::PluginRef {
+    saw_core::PluginRef { id: crate::built_in_effects::SAWS_FILTER.to_string(), state: Vec::new() }
+}
+
 pub(crate) fn dls_found() -> saw_plugin_host::Found {
     saw_plugin_host::Found { id: "au:aumu:dls :appl".to_string(), name: "DLSMusicDevice".to_string(), maker: "Apple".to_string(), kind: saw_plugin_host::PluginKind::Instrument, declared: vec![] }
 }

@@ -1155,7 +1155,7 @@ mod tests {
         assert!(context_asked(&state, nothing_selected(), None).expect("a context").ends_with(
             "SAW has found no instrument plugins.\n\
              Effect plugins SAW has found, each by name, maker and kind, with the id change_track's add_effect takes: \
-             \"Reverb\" by \"SAW\", kind Reverb (id \"saw:reverb\").\n"
+             \"Reverb\" by \"SAW\", kind Reverb (id \"saw:reverb\"); \"Filter\" by \"SAW\", kind Filter (id \"saw:filter\").\n"
         ));
 
         *state.scan.lock().expect("the scan") = crate::testing::scan_that_found(vec![crate::testing::lowpass_found(), crate::testing::dls_found()]);
@@ -1166,7 +1166,7 @@ mod tests {
                 "Instrument plugins SAW has found, each by name and maker, with the id change_track's set_plugin takes: \
                  \"DLSMusicDevice\" by \"Apple\" (id \"au:aumu:dls :appl\").\n\
                  Effect plugins SAW has found, each by name, maker and kind, with the id change_track's add_effect takes: \
-                 \"Reverb\" by \"SAW\", kind Reverb (id \"saw:reverb\"); \"AULowpass\" by \"Apple\", kind EQ (id \"au:aufx:lpas:appl\").\n"
+                 \"Reverb\" by \"SAW\", kind Reverb (id \"saw:reverb\"); \"Filter\" by \"SAW\", kind Filter (id \"saw:filter\"); \"AULowpass\" by \"Apple\", kind EQ (id \"au:aufx:lpas:appl\").\n"
             ),
             "{context}"
         );

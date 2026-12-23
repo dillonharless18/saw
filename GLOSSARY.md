@@ -250,6 +250,10 @@ _Avoid_: balance (the engine's name for how an audio track is panned), position,
 An effect of the Reverb kind: a plugin, or SAW's Reverb, put on a bus that tracks send to, or on any strip. The shared reverb, with its Size and Mix and a reverb send on every track, was taken out in file version 16. A project saved before then opens without it, sounding drier, and tells once which tracks and buses sent to it and how much (the code reads that as `ReverbLeftBehind`, apart from the project); saving it again leaves the old reverb out for good.
 _Avoid_: room, echo (an echo is a delay), FX return, reverb send (gone with SAW's own reverb)
 
+**SAW's Filter**:
+SAW's own filter, an effect like a filter plugin that needs nothing installed: listed as "Filter (SAW)" under Filter in the effect picker, kept on a strip as a plugin reference with the reserved id `saw:filter`, and run inside SAW (ADR 77). Its controls are Mode (low-pass, band-pass or high-pass), Cutoff (20 Hz to 20 kHz) and Resonance (0 to 100, a peak at the cutoff that sings but never feeds back by itself); Claude reads and sets them as an effect's controls. A new one is a low-pass fully open with no resonance, so it changes nothing audible until a knob moves. It has no window yet.
+_Avoid_: brightness (a built-in sound's own, set as each note starts), EQ (shapes bands rather than cutting off above or below one point)
+
 **SAW's Reverb**:
 SAW's own reverb, an effect like a reverb plugin that needs nothing installed: listed as "Reverb (SAW)" under Reverb in the effect picker, kept on a strip as a plugin reference with the reserved id `saw:reverb` and its Size and Mix in the reference's state, and run inside SAW (ADR 77). Clicking its slot opens a small window SAW draws, with a Size knob and a Mix knob; Claude reads and sets the same two as an effect's controls. A new one starts at Size 50 and Mix 40, which Option-click on a knob returns to; one saved without its settings written keeps Size 50 and Mix 50.
 _Avoid_: the built-in reverb (any strip's reverb could be called that), the shared reverb (the one taken out in file version 16)

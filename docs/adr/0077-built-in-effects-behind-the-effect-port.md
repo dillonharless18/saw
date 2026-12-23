@@ -69,3 +69,23 @@ in a plugin helper process.
   added before this and never turned was saved with none: reading them as 40
   would change how those projects sound. The window's knob rest is the
   starting value.
+
+## Update, mixer 53
+
+- **SAW's Filter is the second built-in**, `saw:filter`: Mode, Cutoff and
+  Resonance in its state bytes (`[mode, resonance, cutoff as an f32]`), read
+  by the engine's `FilterSetting`, with bad or missing bytes read as a
+  low-pass fully open.
+- **The built-ins are a table.** Each row gives an id, a name and kind for
+  the list, its starting state, its controls, how settings become state and
+  how it starts; `built_in_effects`, `as_added`, `built_in_controls`,
+  `built_in_with` and `BuiltInsFirst` read the table. A third built-in is a
+  row and one arm of `BuiltInDial`.
+- **One dial for every built-in.** The engine's `Dial` holds a built-in's
+  numbers in atomics, read once per run; `ReverbDial` and `FilterDial` are
+  views of it.
+- **The filter is a linear trapezoidal-integrated state-variable filter**
+  (Simper, Cytomic, 2013), whose coefficients are worked out every sample
+  from a cutoff, damping and output mix that glide toward the dial's aim. So
+  its cutoff can change at any frame without a click, which the wobble
+  (mixer 55) and curves on its knobs (mixer 57) rely on.

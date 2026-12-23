@@ -155,7 +155,7 @@ fn frames_at(as_tuned: usize, sample_rate: u32) -> usize {
     scaled.max(SHORTEST_LINE)
 }
 
-fn flushed(value: f32) -> f32 {
+pub(crate) fn flushed(value: f32) -> f32 {
     if value.abs() < FLUSHED_BELOW { 0.0 } else { value }
 }
 

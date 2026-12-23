@@ -110,6 +110,8 @@ interface Pointer {
   altKey: boolean;
 }
 
+type Spot = Pick<Pointer, "clientX" | "clientY">;
+
 const pointerOf = ({ clientX, clientY, altKey }: Pointer): Pointer => ({ clientX, clientY, altKey });
 
 const opensMenu = (event: React.KeyboardEvent) => event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey);
@@ -210,10 +212,12 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
     if (after.length > 0) focusWanted.current = heldAt(setting, after[0]);
   }
 
+  const spotIn = (row: Element, pointer: Spot) => gridPoint(pointer, row, gutter);
+
   function pressedAt(row: Element, pointer: Pointer, kind: LaneKind): CurvePoint | null {
     const { viewport, grid, project } = latest.current;
     if (!viewport) return null;
-    const { x, y } = gridPoint(pointer, row, gutter);
+    const { x, y } = spotIn(row, pointer);
     return { tick: laneTick(x, viewport, grid, pointer.altKey, project.lengthTicks), value: valueAtY(y, kind, LANE_HEIGHT) };
   }
 
@@ -268,7 +272,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
 
   function rampUnder(row: Element, setting: LaneSetting, pointer: Pointer): PointId | null {
     const { viewport } = latest.current;
-    return viewport && rampAt(curveOf(setting).curve, gridPoint(pointer, row, gutter), viewport, kindIn(setting), LANE_HEIGHT);
+    return viewport && rampAt(curveOf(setting).curve, spotIn(row, pointer), viewport, kindIn(setting), LANE_HEIGHT);
   }
 
   function followBend(setting: LaneSetting, ramp: PointId, pressed: Pointer) {
@@ -288,7 +292,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
   }
 
   function followBox(row: HTMLElement, setting: LaneSetting, pressed: Pointer, adding: boolean) {
-    const boxTo = (pointer: MouseEvent): Box => boxAround(gridPoint(pressed, row, gutter), gridPoint(pointer, row, gutter));
+    const boxTo = (pointer: MouseEvent): Box => boxAround(spotIn(row, pressed), spotIn(row, pointer));
     followPointer(anyWayFrom(pressed.clientX, pressed.clientY), {
       onDrag: (pointer) => setBoxDrawn({ setting, box: boxTo(pointer) }),
       onDrop(pointer) {
@@ -404,7 +408,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
 
   function draggedTo(row: Element, setting: LaneSetting, from: PointId, pointer: MouseEvent): Dragging | null {
     const view = dragView(setting, pointer);
-    return view && pointDragged(curveOf(setting).curve, from, gridPoint(pointer, row, gutter), view);
+    return view && pointDragged(curveOf(setting).curve, from, spotIn(row, pointer), view);
   }
 
   function followDrag(row: Element, setting: LaneSetting, point: LanePoint, pressed: Pointer) {
@@ -430,7 +434,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
 
   function groupDraggedTo(row: Element, setting: LaneSetting, grabbed: PointId, points: Selection, pointer: MouseEvent): Shift | null {
     const view = dragView(setting, pointer);
-    return view && groupDragged(curveOf(setting).curve, points, grabbed, gridPoint(pointer, row, gutter), view);
+    return view && groupDragged(curveOf(setting).curve, points, grabbed, spotIn(row, pointer), view);
   }
 
   function followGroupDrag(row: Element, setting: LaneSetting, point: LanePoint, points: Selection, pressed: Pointer) {

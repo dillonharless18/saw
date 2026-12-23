@@ -19,8 +19,11 @@ panel that sets each of them can only warn after something is broken.
   starts from the lightness SAW's own look uses and moves in lightness,
   never hue, until it holds its rule against every ground it is drawn on.
   The accent and the note colour are searched for: the nearest hue to the
-  one asked for that holds every rule, and the answer says how far it was
-  turned and from what.
+  one asked for that holds every rule. A colour that would hold only by
+  going pale or near black is turned instead, by up to 30°, to keep at
+  least 0.7 of the colour its hue can have while still readable. The
+  answer says how many degrees each was turned, and no more: several
+  rules can cause one turn, so it names no single cause.
 - **Not in the stylesheet.** Relative colours and `contrast-color()` are
   missing from the web view on older Macs (spike 49, Appendix A).
 - **"SAW" is not a colour theme.** The first gallery entry has no
@@ -34,17 +37,25 @@ panel that sets each of them can only warn after something is broken.
   theme: the drum kit's brass and ink, and the three dimmings. A test
   reads the stylesheet, so a new token must be put on one list or the
   other.
-- **The rules are data** (`ui/themes/checks.ts`), 132 of them, run in the
+- **The rules are data** (`ui/themes/checks.ts`), 134 of them, run in the
   tests on every gallery theme and on 300 random themes from one seed:
   words at 4.5 to 1, also words written in a colour that carries a
-  meaning; edges and everything drawn at 3 to 1, a note measured as the
-  piano roll draws one at a new note's velocity; pairs that carry meaning
+  meaning and a lyric on a note, a chosen note and a proposed note;
+  edges and everything drawn at 3 to 1, a note measured as the piano
+  roll draws one at a new note's velocity; pairs that carry meaning
   kept apart in Oklab as most eyes and as protanopia and deuteranopia see
   them; the accent's and the notes' hue kept 17° clear of the reserved
   colours.
 - **The warning red, the proposal green, the meter's green and the
   playhead are not part of a theme.** They keep SAW's hue and shift only
-  in lightness.
+  in lightness. Bolder contrast raises text, quiet text, edges and bar
+  lines; the colours that carry a meaning stay at 4.5 to 1 in both, since
+  7 to 1 on a soft dark background would wash the red to pink.
+- **`coloursOf` always answers.** Bolder text aims at 12 to 1 and stops
+  at white or black where a ground allows no more. If no shade of an
+  accent or a note held every rule, the nearest would be returned and the
+  checks, run on the answer, would say which rule broke; no theme in
+  the tests reaches that.
 - **Outside formulas are named with their page and licence in
   `ui/themes/sources.ts`**, which a test reads: Oklab (Björn Ottosson,
   public domain), WCAG 2.2's contrast ratio (W3C Document License), and
@@ -59,12 +70,14 @@ panel that sets each of them can only warn after something is broken.
   through the same sums, so none of them can be a broken one.
 - A look that needs its own hand-picked colour for notes, meters or
   panels is out of reach.
-- The distances 0.07 and 0.14 in Oklab and the 17° are SAW's own
-  yardsticks. No standard gives them.
+- The distances 0.07 and 0.14 in Oklab, the 17°, the 30° and 0.7 of the
+  turn, and bolder's 12 to 1 are SAW's own yardsticks. No standard gives
+  them.
 - In a light theme everything read or drawn has to be darker than about
-  half lightness, so a warm accent beside the red and the green comes out
-  brown or olive. That is the price of holding the three apart for
-  colour-blind eyes while words in them stay readable.
+  half lightness, and the proposal green darker still to carry a white
+  lyric, so a warm or green accent beside the red and the green comes out
+  dark brown or near black. That is the price of holding the three apart
+  for colour-blind eyes while words in them stay readable.
 - A note quieter than a new one is fainter than 3 to 1 by design: the
   piano roll shows velocity as strength of colour.
 - Once the engine is used on a screen users see, About ▸ Licences should

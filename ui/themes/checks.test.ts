@@ -47,7 +47,7 @@ describe("what is checked", () => {
 
   it("is words at 4.5 to 1, things to see at 3 to 1, colours kept apart, and hues kept clear", () => {
     expect({ contrast: count("contrast"), quieter: count("quieter"), apart: count("apart"), plainlyApart: count("plainlyApart"), hue: count("hue") }).toEqual({
-      contrast: 113,
+      contrast: 115,
       quieter: 1,
       apart: 11,
       plainlyApart: 4,

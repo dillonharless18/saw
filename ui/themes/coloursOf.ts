@@ -1,5 +1,5 @@
 import { TRACK_COLOURS, type TrackColour } from "../trackColours";
-import { contrastRatio, hexToOklch, hueDistance, laidOver, oklabDistance, oklchToHex, screenParts } from "./colour";
+import { contrastRatio, hexToOklch, laidOver, oklabDistance, oklchToHex, screenParts } from "./colour";
 import type { ColourTheme, Contrast } from "./colourTheme";
 import { SOUND_TOKENS, trackToken, type ColourTokens, type Side } from "./tokens";
 import {
@@ -134,14 +134,13 @@ const ANCHORS: Record<Side, SideAnchors> = {
 interface RatiosHeld {
   text: number;
   quiet: number;
-  word: number;
   mark: number;
   bar: number;
 }
 
 const RATIOS_HELD: Record<Contrast, RatiosHeld> = {
-  normal: { text: EASILY_READABLE, quiet: READABLE, word: READABLE, mark: VISIBLE, bar: COUNTABLE },
-  bolder: { text: BOLDLY_READABLE, quiet: EASILY_READABLE, word: EASILY_READABLE, mark: READABLE, bar: VISIBLE },
+  normal: { text: EASILY_READABLE, quiet: READABLE, mark: VISIBLE, bar: COUNTABLE },
+  bolder: { text: BOLDLY_READABLE, quiet: EASILY_READABLE, mark: READABLE, bar: VISIBLE },
 };
 
 const GREY_CHROMA = 0.003;
@@ -158,6 +157,8 @@ const SEARCH_STEP = 0.01;
 const LIGHTNESS_AWAY_COSTS = 0.25;
 const HUE_TURN = 2;
 const HALF_THE_WHEEL = 180;
+const TURNED_TO_KEEP_ITS_COLOUR_UP_TO = 30;
+const KEEPS_ITS_COLOUR_AT = 0.7;
 const ANY_LIGHTNESS = { from: 0.1, to: 0.99 };
 
 type Holds = (colour: string) => boolean;
@@ -205,6 +206,8 @@ const hueKeptClearOf =
   (colour) =>
     others.every((other) => huesApart(colour, other) >= KEPT_CLEAR_DEGREES);
 
+const chromaOf = (colour: string) => hexToOklch(colour).c;
+
 function reach(shade: Shade, from: number, towards: 1 | -1, holds: Holds): string {
   for (let lightness = from; lightness >= 0 && lightness <= 1; lightness += towards * REACH_STEP) {
     const colour = shade(lightness);
@@ -229,7 +232,7 @@ function bestShade(shade: Shade, { from, to, liked }: LightnessRange, holds: Hol
   for (let lightness = from; lightness <= to + SEARCH_STEP / 2; lightness += SEARCH_STEP) {
     const colour = shade(lightness);
     if (!holds(colour)) continue;
-    const score = hexToOklch(colour).c - Math.abs(lightness - liked) * LIGHTNESS_AWAY_COSTS;
+    const score = chromaOf(colour) - Math.abs(lightness - liked) * LIGHTNESS_AWAY_COSTS;
     if (best === null || score > best.score) best = { colour, score };
   }
   return best?.colour ?? null;
@@ -240,8 +243,8 @@ interface Found {
   turnedBy: number;
 }
 
-function nearestHue(hue: number, at: (hue: number) => string | null): Found | null {
-  for (let turn = 0; turn <= HALF_THE_WHEEL; turn += HUE_TURN) {
+function nearestHue(hue: number, upTo: number, at: (hue: number) => string | null): Found | null {
+  for (let turn = 0; turn <= upTo; turn += HUE_TURN) {
     for (const side of turn === 0 || turn === HALF_THE_WHEEL ? [1] : [1, -1]) {
       const colour = at(hue + side * turn);
       if (colour !== null) return { colour, turnedBy: turn };
@@ -250,16 +253,39 @@ function nearestHue(hue: number, at: (hue: number) => string | null): Found | nu
   return null;
 }
 
-const sought = (hue: number, chroma: number, liked: LightnessRange, holds: Holds): Found | null =>
-  [liked, { ...ANY_LIGHTNESS, liked: liked.liked }].reduce<Found | null>(
-    (found, within) => found ?? nearestHue(hue, (turnedTo) => bestShade(shadeOf(chroma, turnedTo), within, holds)),
-    null,
+function fullestChroma(shade: Shade, { from, to }: LightnessRange, works: Holds): number {
+  let fullest = 0;
+  for (let lightness = from; lightness <= to + SEARCH_STEP / 2; lightness += SEARCH_STEP) {
+    const colour = shade(lightness);
+    if (works(colour)) fullest = Math.max(fullest, chromaOf(colour));
+  }
+  return fullest;
+}
+
+interface Asked {
+  works: Holds;
+  staysClear: Holds;
+}
+
+function withItsColour(shade: Shade, within: LightnessRange, { works, staysClear }: Asked): string | null {
+  const best = bestShade(shade, within, everyOne(works, staysClear));
+  return best !== null && chromaOf(best) >= KEEPS_ITS_COLOUR_AT * fullestChroma(shade, within, works) ? best : null;
+}
+
+function sought(hue: number, chroma: number, liked: LightnessRange, asked: Asked): Found | null {
+  const turned = (turnedTo: number) => shadeOf(chroma, turnedTo);
+  const holds = everyOne(asked.works, asked.staysClear);
+  return (
+    nearestHue(hue, TURNED_TO_KEEP_ITS_COLOUR_UP_TO, (turnedTo) => withItsColour(turned(turnedTo), liked, asked)) ??
+    nearestHue(hue, HALF_THE_WHEEL, (turnedTo) => bestShade(turned(turnedTo), liked, holds)) ??
+    nearestHue(hue, HALF_THE_WHEEL, (turnedTo) => bestShade(turned(turnedTo), { ...ANY_LIGHTNESS, liked: liked.liked }, holds))
   );
+}
 
-export type Reserved = "the warning red" | "the proposal green";
-export type Turned = { what: "accent"; by: number; awayFrom: Reserved } | { what: "note"; by: number };
-
-const nearerReserved = (hue: number, { kept }: SideAnchors): Reserved => (hueDistance(hue, kept.clipped[2]) <= hueDistance(hue, kept.proposed[2]) ? "the warning red" : "the proposal green");
+export interface Turned {
+  what: "accent" | "note";
+  by: number;
+}
 
 export interface WorkedOut {
   tokens: ColourTokens;
@@ -321,16 +347,16 @@ interface Lines {
 }
 
 const linesOn = ({ panels, rows }: Grounds, held: RatiosHeld): Lines => ({
-  asWord: standsOff(panels, held.word),
+  asWord: standsOff(panels, READABLE),
   asMark: standsOff(panels, held.mark),
   onTheGrid: standsOff(rows, held.mark),
 });
 
-function keptColoursOf(anchors: SideAnchors, { neutral, rows }: Grounds, { asWord, asMark, onTheGrid }: Lines): Record<Kept | "discarded", string> {
+function keptColoursOf(anchors: SideAnchors, { neutral, rows, onColour }: Grounds, { asWord, asMark, onTheGrid }: Lines): Record<Kept | "discarded", string> {
   const { towards, kept } = anchors;
   const keptAt = (name: Kept, holds: Holds) => reach(shadeOfAnchor(kept[name]), kept[name][0], towards, holds);
   const keptApart = (name: Kept, colour: string, holds: Holds) => heldApart(colour, shadeOfAnchor(kept[name]), kept[name][0], holds);
-  const proposed = keptAt("proposed", everyOne(asWord, onTheGrid, drawnStandsOff(rows, PROPOSED_AS_DRAWN, VISIBLE)));
+  const proposed = keptAt("proposed", everyOne(asWord, standsOff(rows, READABLE), drawnStandsOff(rows, PROPOSED_AS_DRAWN, VISIBLE), carries(onColour, READABLE, rows, PROPOSED_AS_DRAWN)));
   const accepted = keptAt("accepted", asWord);
   const clipped = keptAt("clipped", asWord);
   const setAside = keptApart("setAside", keptAt("setAside", asWord), everyOne(asWord, clearOf([proposed, accepted])));
@@ -353,14 +379,17 @@ const playedOrChosen = ({ rows, onColour }: Grounds, { onTheGrid }: Lines): Hold
 function accentOf(theme: ColourTheme, anchors: SideAnchors, lines: Lines, asNote: Holds, reserved: readonly [clipped: string, proposed: string]): Found {
   const chroma = ACCENT_CHROMA_AT_FULL_STRENGTH * (theme.accentStrength / 100);
   const works = everyOne(lines.asWord, asNote);
-  const free = everyOne(works, clearOf(reserved), plainlyNot([reserved[1]]), hueKeptClearOf(reserved));
-  return sought(theme.accentHue, chroma, anchors.accent, free) ?? { colour: reach(shadeOf(chroma, theme.accentHue), anchors.accent.liked, anchors.towards, works), turnedBy: 0 };
+  const staysClear = everyOne(clearOf(reserved), plainlyNot([reserved[1]]), hueKeptClearOf(reserved));
+  return sought(theme.accentHue, chroma, anchors.accent, { works, staysClear }) ?? { colour: reach(shadeOf(chroma, theme.accentHue), anchors.accent.liked, anchors.towards, works), turnedBy: 0 };
 }
 
 function noteOf(theme: ColourTheme, anchors: SideAnchors, asNote: Holds, accent: string, proposed: string): Found {
-  const apart = everyOne(asNote, clearOf([accent, proposed]), plainlyNot([accent, proposed]), hueKeptClearOf([proposed]));
+  const staysClear = everyOne(clearOf([accent, proposed]), plainlyNot([accent, proposed]), hueKeptClearOf([proposed]));
   return (
-    sought(theme.noteHue, anchors.noteChroma, anchors.note, apart) ?? { colour: reach(shadeOf(anchors.noteChroma, theme.noteHue), anchors.note.liked, anchors.towards, asNote), turnedBy: 0 }
+    sought(theme.noteHue, anchors.noteChroma, anchors.note, { works: asNote, staysClear }) ?? {
+      colour: reach(shadeOf(anchors.noteChroma, theme.noteHue), anchors.note.liked, anchors.towards, asNote),
+      turnedBy: 0,
+    }
   );
 }
 
@@ -394,9 +423,9 @@ export function coloursOf(theme: ColourTheme, side: Side): WorkedOut {
   const { tracks, sounds } = tracksAndSoundsOf(anchors, lines.asMark);
 
   const turned: Turned[] = [
-    ...(accentFound.turnedBy > 0 ? [{ what: "accent" as const, by: accentFound.turnedBy, awayFrom: nearerReserved(theme.accentHue, anchors) }] : []),
-    ...(noteFound.turnedBy > 0 ? [{ what: "note" as const, by: noteFound.turnedBy }] : []),
-  ];
+    { what: "accent" as const, by: accentFound.turnedBy },
+    { what: "note" as const, by: noteFound.turnedBy },
+  ].filter((each) => each.by > 0);
 
   const tokens: ColourTokens = {
     "--bg": bg,

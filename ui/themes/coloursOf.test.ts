@@ -3,17 +3,19 @@ import { describe, expect, it } from "vitest";
 import { seededRandom } from "../testing/seededRandom";
 import { stylesheetTokens } from "../testing/themeRules";
 import { contrastRatio, hexToOklch, hueDistance } from "./colour";
-import type { ColourTheme } from "./colourTheme";
+import { colourThemeLine, type ColourTheme } from "./colourTheme";
 import { coloursOf } from "./coloursOf";
 import { GALLERY, galleryColourTheme } from "./gallery";
 import { randomColourTheme } from "../testing/randomColourThemes";
 import { COLOUR_TOKENS, SAME_IN_EVERY_THEME, SEE_THROUGH_TOKENS, SIDES, SOLID_TOKENS } from "./tokens";
-import { huesApart, KEPT_CLEAR_DEGREES } from "./yardsticks";
+import { BOLDLY_READABLE, EASILY_READABLE, huesApart, KEPT_CLEAR_DEGREES, READABLE } from "./yardsticks";
 
 const LIKE_SAW: ColourTheme = { backgroundHue: 270, backgroundColour: 20, depth: 0, accentHue: 255, accentStrength: 100, noteHue: 212, contrast: "normal" };
 const numbered = GALLERY.flatMap((each) => (each.theme ? [[each.name, each.theme] as const] : []));
 const bothSides = numbered.flatMap(([name, theme]) => SIDES.map((side) => [name, side, theme] as const));
 const lightness = (hex: string) => hexToOklch(hex).l;
+const PANELS = ["--bg", "--surface", "--surface-raised"] as const;
+const AS_FAR_AS_WORDS_GO = ["#ffffff", "#000000"];
 
 describe("the colours a colour theme sets", () => {
   const inTheStylesheet = Object.keys(stylesheetTokens.dark).sort();
@@ -52,7 +54,7 @@ describe("the seven numbers", () => {
 
   it.each(SIDES)("give the accent its hue when that hue is free, on the %s side", (side) => {
     const { tokens, turned } = coloursOf(LIKE_SAW, side);
-    expect(turned).toEqual([]);
+    expect(turned.filter((each) => each.what === "accent")).toEqual([]);
     expect(hueDistance(hexToOklch(tokens["--accent"]).h, 255)).toBeLessThan(6);
     expect(tokens["--note-selected"]).toBe(tokens["--accent"]);
   });
@@ -62,43 +64,62 @@ describe("the seven numbers", () => {
   });
 
   it.each(SIDES)("give notes their hue when that hue is free, on the %s side", (side) => {
-    expect(hueDistance(hexToOklch(coloursOf(LIKE_SAW, side).tokens["--note"]).h, 212)).toBeLessThan(8);
+    const { tokens, turned } = coloursOf({ ...LIKE_SAW, noteHue: 330 }, side);
+    expect(turned).toEqual([]);
+    expect(hueDistance(hexToOklch(tokens["--note"]).h, 330)).toBeLessThan(8);
   });
 
   it.each(SIDES)("raise words and edges past the normal lines for bolder contrast, on the %s side", (side) => {
     const normal = coloursOf(LIKE_SAW, side).tokens;
     const bolder = coloursOf({ ...LIKE_SAW, contrast: "bolder" }, side).tokens;
-    for (const panel of ["--bg", "--surface", "--surface-raised"] as const) {
-      expect(contrastRatio(bolder["--text"], bolder[panel])).toBeGreaterThanOrEqual(12);
-      expect(contrastRatio(bolder["--text-muted"], bolder[panel])).toBeGreaterThanOrEqual(7);
-      expect(contrastRatio(bolder["--border"], bolder[panel])).toBeGreaterThanOrEqual(4.5);
+    for (const panel of PANELS) {
+      expect(contrastRatio(bolder["--text"], bolder[panel])).toBeGreaterThanOrEqual(BOLDLY_READABLE);
+      expect(contrastRatio(bolder["--text-muted"], bolder[panel])).toBeGreaterThanOrEqual(EASILY_READABLE);
+      expect(contrastRatio(bolder["--border"], bolder[panel])).toBeGreaterThanOrEqual(READABLE);
       expect(contrastRatio(bolder["--border"], bolder[panel])).toBeGreaterThan(contrastRatio(normal["--border"], normal[panel]));
+    }
+  });
+
+  it.each(SIDES)("go as far as white or black where a ground leaves bolder words no further to go, and never below normal, on the %s side", (side) => {
+    for (const depth of [-100, 0, 100]) {
+      const normal = coloursOf({ ...LIKE_SAW, depth }, side).tokens;
+      const bolder = coloursOf({ ...LIKE_SAW, depth, contrast: "bolder" }, side).tokens;
+      for (const panel of PANELS) {
+        const got = contrastRatio(bolder["--text"], bolder[panel]);
+        expect(got >= BOLDLY_READABLE || AS_FAR_AS_WORDS_GO.includes(bolder["--text"]), `${panel} at depth ${depth}: ${got}`).toBe(true);
+        expect(got).toBeGreaterThanOrEqual(contrastRatio(normal["--text"], normal[panel]));
+        expect(contrastRatio(bolder["--text-muted"], bolder[panel])).toBeGreaterThanOrEqual(contrastRatio(normal["--text-muted"], normal[panel]));
+      }
     }
   });
 });
 
 describe("the colours SAW keeps as its own", () => {
   const kept = ["--meter", "--meter-clipped", "--recording", "--note-proposed", "--playhead"] as const;
-  const A_STEP_OF_LIGHTNESS_MOVES_THE_HUE_UNDER = 12;
+  const ROUNDING_TO_A_SCREEN_COLOUR_MOVES_THE_HUE_UNDER = 4;
+  const STILL_A_COLOUR_OVER = 0.09;
+  const RANDOM_THEMES = 150;
 
-  it.each(bothSides)("%s, %s: the meter's green, the clipping and recording red, the proposal green and the playhead keep the stylesheet's hue", (_, side, theme) => {
-    const { tokens } = coloursOf(theme, side);
-    for (const token of kept) expect(huesApart(tokens[token], stylesheetTokens[side][token]), token).toBeLessThan(A_STEP_OF_LIGHTNESS_MOVES_THE_HUE_UNDER);
-  });
-
-  it("keep it through 40 random themes too, and stay colours, not greys", () => {
-    const random = seededRandom(50);
-    for (let count = 0; count < 40; count += 1) {
-      const theme = randomColourTheme(random);
-      for (const side of SIDES) {
-        const { tokens } = coloursOf(theme, side);
-        for (const token of kept) {
-          expect(huesApart(tokens[token], stylesheetTokens[side][token]), token).toBeLessThan(A_STEP_OF_LIGHTNESS_MOVES_THE_HUE_UNDER);
-          expect(hexToOklch(tokens[token]).c, token).toBeGreaterThan(0.08);
-        }
+  function onlyTheirLightnessMoved(theme: ColourTheme) {
+    for (const side of SIDES) {
+      const { tokens } = coloursOf(theme, side);
+      for (const token of kept) {
+        const said = `${token}, ${side}, ${colourThemeLine(theme)}: ${tokens[token]}`;
+        expect(huesApart(tokens[token], stylesheetTokens[side][token]), said).toBeLessThan(ROUNDING_TO_A_SCREEN_COLOUR_MOVES_THE_HUE_UNDER);
+        expect(hexToOklch(tokens[token]).c, said).toBeGreaterThan(STILL_A_COLOUR_OVER);
       }
     }
-  }, 60_000);
+  }
+
+  it.each(numbered)("%s: the meter's green, the clipping and recording red, the proposal green and the playhead keep the stylesheet's hue and stay full colours", (_, theme) => {
+    onlyTheirLightnessMoved(theme);
+  });
+
+  it(`keep them through ${RANDOM_THEMES} random colour themes, and at the deepest and softest backgrounds with bolder contrast, where they have furthest to move`, () => {
+    const random = seededRandom(50);
+    for (let count = 0; count < RANDOM_THEMES; count += 1) onlyTheirLightnessMoved(randomColourTheme(random));
+    for (const depth of [-100, 100]) for (const backgroundColour of [0, 100]) onlyTheirLightnessMoved({ ...LIKE_SAW, depth, backgroundColour, contrast: "bolder" });
+  }, 120_000);
 
   it.each(bothSides)("%s, %s: the track colours and taught sounds keep their order of hues", (_, side, theme) => {
     const { tokens } = coloursOf(theme, side);
@@ -106,6 +127,7 @@ describe("the colours SAW keeps as its own", () => {
       expect(huesApart(tokens[token], stylesheetTokens[side][token]), token).toBeLessThan(20);
     expect(tokens["--sound-0"]).toBe(tokens["--track-blue"]);
     expect(tokens["--sound-8"]).toBe(tokens["--track-pink"]);
+    for (const ofItsOwn of ["--sound-7", "--sound-9"] as const) expect(huesApart(tokens[ofItsOwn], stylesheetTokens[side][ofItsOwn]), ofItsOwn).toBeLessThan(20);
   });
 });
 
@@ -114,13 +136,13 @@ describe("an accent asked for in a reserved colour", () => {
 
   it.each(SIDES)("is turned away from the warning red and says so, on the %s side", (side) => {
     const { tokens, turned } = withAccent(25, side);
-    expect(turned).toContainEqual({ what: "accent", by: expect.any(Number), awayFrom: "the warning red" });
+    expect(turned).toContainEqual({ what: "accent", by: expect.any(Number) });
     expect(huesApart(tokens["--accent"], tokens["--meter-clipped"])).toBeGreaterThanOrEqual(KEPT_CLEAR_DEGREES);
   });
 
   it.each(SIDES)("is turned away from the proposal green and says so, on the %s side", (side) => {
     const { tokens, turned } = withAccent(145, side);
-    expect(turned).toContainEqual({ what: "accent", by: expect.any(Number), awayFrom: "the proposal green" });
+    expect(turned).toContainEqual({ what: "accent", by: expect.any(Number) });
     expect(huesApart(tokens["--accent"], tokens["--note-proposed"])).toBeGreaterThanOrEqual(KEPT_CLEAR_DEGREES);
   });
 
@@ -130,6 +152,22 @@ describe("an accent asked for in a reserved colour", () => {
       expect(accent?.by).toBeGreaterThan(0);
       expect(accent?.by).toBeLessThanOrEqual(60);
     }
+  });
+});
+
+describe("an accent that would only hold by losing its colour", () => {
+  const sand = galleryColourTheme("Sand")!.theme!;
+
+  it("is turned a little instead, by no more than a twelfth of the wheel, and says so", () => {
+    const { tokens, turned } = coloursOf(sand, "dark");
+    const accent = turned.find((each) => each.what === "accent");
+    expect(accent?.by).toBeGreaterThan(0);
+    expect(accent?.by).toBeLessThanOrEqual(30);
+    expect(hexToOklch(tokens["--accent"]).c).toBeGreaterThan(0.12);
+  });
+
+  it("says nothing was turned when nothing was", () => {
+    expect(coloursOf(galleryColourTheme("Graphite")!.theme!, "dark").turned).toEqual([]);
   });
 });
 

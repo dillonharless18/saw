@@ -1,0 +1,46 @@
+import { act, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { coloursStylesheet } from "../themes/coloursOnPage";
+import { galleryColourTheme } from "../themes/gallery";
+import { useFixedRollSize } from "../testing/rollFixture";
+
+useFixedRollSize();
+
+async function opened(address: string) {
+  vi.resetModules();
+  document.body.innerHTML = '<div id="root"></div>';
+  delete document.body.dataset.scene;
+  window.history.replaceState({}, "", address);
+  await act(async () => {
+    await import("./main");
+  });
+}
+
+const coloursOnThePage = () => document.getElementById("saw-colours")?.textContent ?? null;
+
+afterEach(() => {
+  document.getElementById("saw-colours")?.remove();
+  document.body.innerHTML = "";
+  window.history.replaceState({}, "", "/");
+});
+
+describe("the preview's page", () => {
+  it("opens a coloured scene with that colour theme's colours on the page, and says when the scene is ready", async () => {
+    await opened("/?scene=colours-sunset");
+    expect(coloursOnThePage()).toBe(coloursStylesheet(galleryColourTheme("Sunset")!.theme));
+    await waitFor(() => expect(document.body.dataset.scene).toBe("ready"));
+  });
+
+  it("opens any other scene in SAW's own colours, with nothing put on the page", async () => {
+    await opened("/?scene=lens");
+    expect(coloursOnThePage()).toBeNull();
+    await waitFor(() => expect(document.body.dataset.scene).toBe("ready"));
+  });
+
+  it("lists the scenes when none is asked for, and puts no colours on the page", async () => {
+    await opened("/");
+    expect(coloursOnThePage()).toBeNull();
+    await waitFor(() => expect(document.querySelector("#root a")).not.toBeNull());
+  });
+});

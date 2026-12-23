@@ -21,7 +21,7 @@ const CUTOFF = 1;
 const WOBBLE_RATE = 3;
 const BAR = project.ticksPerBar;
 const GRID_WIDTH = 768;
-const LANE_HEIGHT = 48;
+const PLOT_HEIGHT = 48;
 const GRAB_AREA_PX = 24;
 const DOT_PX = 9;
 const PLOT_TOP_ON_SCREEN = 500;
@@ -100,7 +100,7 @@ describe("an effect knob's lane", () => {
     const { bridge } = await renderLanes();
     await show(CUTOFF_LANE);
 
-    await drawThrough(laneArea(CUTOFF_LANE), [{ clientX: xOf(BAR) + 2, clientY: LANE_HEIGHT / 2 }]);
+    await drawThrough(laneArea(CUTOFF_LANE), [{ clientX: xOf(BAR) + 2, clientY: PLOT_HEIGHT / 2 }]);
 
     expect(curveEdits(bridge)).toEqual([edit(control(CUTOFF), { type: "add", tick: BAR, value: 0.5 })]);
   });
@@ -121,8 +121,8 @@ describe("an effect knob's lane", () => {
     await user.click(within(screen.getByRole("group", { name: "Shape" })).getByRole("button", { name: "Sine" }));
 
     await drawThrough(laneArea(CUTOFF_LANE), [
-      { clientX: xOf(0) + 1, clientY: LANE_HEIGHT * 0.25 },
-      { clientX: xOf(BAR), clientY: LANE_HEIGHT * 0.75 },
+      { clientX: xOf(0) + 1, clientY: PLOT_HEIGHT * 0.25 },
+      { clientX: xOf(BAR), clientY: PLOT_HEIGHT * 0.75 },
     ]);
 
     const edits = curveEdits(bridge);
@@ -140,7 +140,7 @@ describe("an effect knob's lane", () => {
     await user.click(within(screen.getByRole("group", { name: "Automation tool" })).getByRole("button", { name: "Line" }));
 
     await drawThrough(laneArea(CUTOFF_LANE), [
-      { clientX: xOf(0) + 1, clientY: LANE_HEIGHT },
+      { clientX: xOf(0) + 1, clientY: PLOT_HEIGHT },
       { clientX: xOf(BAR), clientY: 0 },
     ]);
 
@@ -237,7 +237,7 @@ describe("an effect knob's lane", () => {
     const { width, height, left, top } = pointsOf(CUTOFF_LANE)[0].style;
 
     expect([width, height]).toEqual([`${GRAB_AREA_PX}px`, `${GRAB_AREA_PX}px`]);
-    expect([Number.parseFloat(left), Number.parseFloat(top)]).toEqual([-GRAB_AREA_PX / 2, LANE_HEIGHT - GRAB_AREA_PX / 2]);
+    expect([Number.parseFloat(left), Number.parseFloat(top)]).toEqual([-GRAB_AREA_PX / 2, PLOT_HEIGHT - GRAB_AREA_PX / 2]);
   });
 
   it("draws the point's own dot at its old 9 px in the middle of that area, and ends a cut name in an ellipsis", () => {
@@ -250,9 +250,9 @@ describe("an effect knob's lane", () => {
     const { bridge } = await renderLanes();
     await show(CUTOFF_LANE);
     const plot = lane(CUTOFF_LANE).querySelector(".automation-lane-plot") as HTMLElement;
-    plot.getBoundingClientRect = () => ({ ...new DOMRect(0, PLOT_TOP_ON_SCREEN, GRID_WIDTH, LANE_HEIGHT).toJSON(), toJSON: () => ({}) });
+    plot.getBoundingClientRect = () => ({ ...new DOMRect(0, PLOT_TOP_ON_SCREEN, GRID_WIDTH, PLOT_HEIGHT).toJSON(), toJSON: () => ({}) });
 
-    await drawThrough(laneArea(CUTOFF_LANE), [{ clientX: xOf(BAR) + 2, clientY: PLOT_TOP_ON_SCREEN + LANE_HEIGHT / 4 }]);
+    await drawThrough(laneArea(CUTOFF_LANE), [{ clientX: xOf(BAR) + 2, clientY: PLOT_TOP_ON_SCREEN + PLOT_HEIGHT / 4 }]);
 
     expect(curveEdits(bridge)).toEqual([edit(control(CUTOFF), { type: "add", tick: BAR, value: 0.75 })]);
   });
@@ -261,7 +261,7 @@ describe("an effect knob's lane", () => {
     const { bridge } = await renderLanes(throughSawsFilter({ [WOBBLE_RATE]: rising }));
     await show(RATE_LANE);
 
-    await drawThrough(laneArea(RATE_LANE), [{ clientX: xOf(BAR) + 2, clientY: LANE_HEIGHT * 0.45 }]);
+    await drawThrough(laneArea(RATE_LANE), [{ clientX: xOf(BAR) + 2, clientY: PLOT_HEIGHT * 0.45 }]);
 
     expect(curveEdits(bridge)).toEqual([edit(control(WOBBLE_RATE), { type: "add", tick: BAR, value: Number((5 / 9).toFixed(6)) })]);
     const line = (lane(RATE_LANE).querySelector(".automation-lane-curve")?.getAttribute("points")?.split(" ") ?? []).map((xy) => xy.split(",").map(Number));

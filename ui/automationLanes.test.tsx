@@ -10,6 +10,7 @@ import { bus, createFakeBridge, track } from "./testing/fakeBridge";
 import { renderLoaded } from "./testing/renderLoaded";
 import { GRID_STEP, GUTTER, low, pinchOver, pressKey, project, ref, sentDuring, tickANoteIsAddedAt, useFixedRollSize } from "./testing/rollFixture";
 import { asks, createScriptedProvider, says } from "./testing/scriptedProvider";
+import { declares } from "./testing/themeRules";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -18,9 +19,9 @@ const SYNTH = 1;
 const BAR = project.ticksPerBar;
 const GRID_WIDTH = 768;
 const TICKS_PER_PX = project.lengthTicks / GRID_WIDTH;
-const LANE_HEIGHT = 48;
-const THREE_QUARTERS_UP = LANE_HEIGHT / 4;
-const HALF_WAY_UP = LANE_HEIGHT / 2;
+const PLOT_HEIGHT = 48;
+const THREE_QUARTERS_UP = PLOT_HEIGHT / 4;
+const HALF_WAY_UP = PLOT_HEIGHT / 2;
 const xOf = (tick: number) => GUTTER + tick / TICKS_PER_PX;
 
 const withSynth = (settings: Parameters<typeof track>[2] = {}, more: Partial<ProjectView> = {}): ProjectView => ({
@@ -572,7 +573,7 @@ describe("dragging a lane's point", () => {
       fireEvent.mouseDown(point(/^Volume point at 2\.1/), { button: 0, ...from });
     });
     for (const tick of [0, BAR / 2, BAR, 1.5 * BAR, 2 * BAR, 3 * BAR]) {
-      for (const clientY of [0, 2, HALF_WAY_UP, LANE_HEIGHT]) {
+      for (const clientY of [0, 2, HALF_WAY_UP, PLOT_HEIGHT]) {
         await act(async () => {
           fireEvent.mouseMove(window, { clientX: xOf(tick), clientY });
         });
@@ -616,6 +617,74 @@ describe("dragging a lane's point", () => {
     await dragPoint(point(/^Volume point at 2\.1/), from, { clientX: from.clientX, clientY: 0 });
 
     expect(curveEdits(bridge)).toEqual([edit(synthVolume, { type: "move", fromTick: BAR, fromWhich: "first", tick: BAR, value: 1 })]);
+  });
+});
+
+describe("the room around a point that takes hold of it", () => {
+  const TEN_PX_ON = Math.round(10 * TICKS_PER_PX);
+  const NEARER_THE_FIRST = 3;
+  const OFF_ITS_MIDDLE = { x: 6, y: 5 };
+  const HEAD_ABOVE_THE_PLOT = -10;
+  const twoClose: CurvePoint[] = [
+    { tick: BAR, value: 0.5 },
+    { tick: BAR + TEN_PX_ON, value: 0.5 },
+  ];
+  const first = () => point(/^Volume point at 2\.1\.000/);
+  const second = () => point(new RegExp(`^Volume point at 2\\.1\\.${TEN_PX_ON}`));
+  const readout = () => lane("Volume").querySelector(".automation-lane-readout")?.textContent ?? null;
+
+  it("gives a press to the nearer of two points whose rooms overlap, though the other is drawn over it", async () => {
+    await renderApp(withSynth({ volumeCurve: twoClose }));
+    await show("Volume");
+
+    await click(second(), { clientX: xOf(BAR) + NEARER_THE_FIRST, clientY: HALF_WAY_UP });
+
+    expect([first().dataset.selected, second().dataset.selected]).toEqual(["true", "false"]);
+    expect(document.activeElement).toBe(first());
+  });
+
+  it("reads the nearer point's value while the pointer is over both rooms", async () => {
+    await renderApp(withSynth({ volumeCurve: [twoClose[0], { ...twoClose[1], value: 1 }] }));
+    await show("Volume");
+
+    fireEvent.mouseMove(second(), { clientX: xOf(BAR) + NEARER_THE_FIRST, clientY: HALF_WAY_UP });
+
+    expect(readout()).toBe("50% at 2.1.000");
+  });
+
+  it("keeps hold of a point where it was grabbed, so it does not jump to the pointer", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: twoPoints }));
+    await show("Volume");
+    const grabbed = { clientX: xOf(BAR) + OFF_ITS_MIDDLE.x, clientY: HALF_WAY_UP + OFF_ITS_MIDDLE.y };
+
+    await dragPoint(point(/^Volume point at 2\.1/), grabbed, { clientX: xOf(1.5 * BAR) + OFF_ITS_MIDDLE.x, clientY: grabbed.clientY }, { altKey: true });
+
+    expect(curveEdits(bridge)).toEqual([edit(synthVolume, { type: "move", fromTick: BAR, fromWhich: "first", tick: 1.5 * BAR, value: 0.5 })]);
+  });
+
+  it("reads a point's value beside it while the keyboard is on it", async () => {
+    await renderApp(withSynth({ volumeCurve: twoPoints }));
+    await show("Volume");
+
+    const before = readout();
+    await act(async () => point(/^Volume point at 2\.1/).focus());
+    const focused = readout();
+    await act(async () => point(/^Volume point at 2\.1/).blur());
+
+    expect([before, focused, readout()]).toEqual([null, "50% at 2.1.000", null]);
+  });
+
+  it("adds no point for a press on the lane's name, above the plot", async () => {
+    const { bridge } = await renderApp(withSynth());
+    await show("Volume");
+
+    await click(laneArea("Volume"), { clientX: xOf(BAR) + 2, clientY: HEAD_ABOVE_THE_PLOT });
+
+    expect(curveEdits(bridge)).toEqual([]);
+  });
+
+  it("keeps points that are out of view from widening the page", () => {
+    expect(declares(".automation-lane", "overflow-x", "clip")).toBe(true);
   });
 });
 
@@ -795,7 +864,7 @@ describe("an instant jump", () => {
     const line = (lane("Volume").querySelector(".automation-lane-curve") as SVGPolylineElement).getAttribute("points") ?? "";
     const [, bottom, top] = line.split(" ").map((pair) => pair.split(",").map(Number));
     expect(bottom[0]).toBeCloseTo(top[0]);
-    expect([bottom[1], top[1]]).toEqual([LANE_HEIGHT, 0]);
+    expect([bottom[1], top[1]]).toEqual([PLOT_HEIGHT, 0]);
     expect(Number.parseFloat(before().style.left)).toBeCloseTo(Number.parseFloat(after().style.left));
   });
 
@@ -890,7 +959,7 @@ describe("several points chosen together", () => {
   }
 
   async function boxTheMiddleTwo() {
-    await drawBox({ clientX: xOf(HALF / 2), clientY: 0 }, { clientX: xOf(1.25 * BAR), clientY: LANE_HEIGHT });
+    await drawBox({ clientX: xOf(HALF / 2), clientY: 0 }, { clientX: xOf(1.25 * BAR), clientY: PLOT_HEIGHT });
   }
 
   it("are chosen by a box dragged across empty lane, while a click without a drag still adds a point", async () => {
@@ -932,7 +1001,7 @@ describe("several points chosen together", () => {
   it("keep the rest chosen when Shift-click takes one away, so Delete still deletes the rest", async () => {
     const { bridge } = await renderApp(withSynth({ volumeCurve: four }));
     await show("Volume");
-    await drawBox({ clientX: xOf(HALF / 2), clientY: 0 }, { clientX: xOf(1.75 * BAR), clientY: LANE_HEIGHT });
+    await drawBox({ clientX: xOf(HALF / 2), clientY: 0 }, { clientX: xOf(1.75 * BAR), clientY: PLOT_HEIGHT });
 
     await click(second(), { clientX: xOf(HALF), clientY: 0 }, { shiftKey: true });
     const sent = await sentDuring(bridge, () => key(document.activeElement as HTMLElement, "Delete"));
@@ -1014,7 +1083,7 @@ describe("a curved ramp", () => {
   const atTheMiddleOfTheRamp = { clientX: xOf(1.5 * BAR), clientY: THREE_QUARTERS_UP };
   const drawnPoints = () => ((lane("Volume").querySelector(".automation-lane-curve") as SVGPolylineElement).getAttribute("points") ?? "").split(" ");
   const bentUpByHalf: CurvePoint[] = [{ ...twoPoints[0], bend: 0.5 }, twoPoints[1]];
-  const onTheBentLine = { clientX: xOf(1.5 * BAR), clientY: LANE_HEIGHT * (1 - (0.5 + 0.5 * (1 - 0.5 ** 2 ** 1.5))) };
+  const onTheBentLine = { clientX: xOf(1.5 * BAR), clientY: PLOT_HEIGHT * (1 - (0.5 + 0.5 * (1 - 0.5 ** 2 ** 1.5))) };
 
   it("bends when Option-dragged up, drawn bent while dragged, as one edit", async () => {
     const { bridge } = await renderApp(withSynth({ volumeCurve: twoPoints }));
@@ -1040,7 +1109,7 @@ describe("a curved ramp", () => {
     const { bridge } = await renderApp(withSynth({ volumeCurve: twoPoints }));
     await show("Volume");
 
-    await dragPoint(laneArea("Volume"), atTheMiddleOfTheRamp, { clientX: atTheMiddleOfTheRamp.clientX, clientY: THREE_QUARTERS_UP + LANE_HEIGHT / 4 }, { altKey: true });
+    await dragPoint(laneArea("Volume"), atTheMiddleOfTheRamp, { clientX: atTheMiddleOfTheRamp.clientX, clientY: THREE_QUARTERS_UP + PLOT_HEIGHT / 4 }, { altKey: true });
 
     expect(curveEdits(bridge)).toEqual([edit(synthVolume, { type: "bend", tick: BAR, which: "first", bend: -0.5 })]);
   });
@@ -1050,7 +1119,7 @@ describe("a curved ramp", () => {
     await show("Volume");
     expect(drawnPoints().length).toBeGreaterThan(4);
 
-    await dragPoint(laneArea("Volume"), onTheBentLine, { clientX: onTheBentLine.clientX, clientY: onTheBentLine.clientY + LANE_HEIGHT / 8 }, { altKey: true });
+    await dragPoint(laneArea("Volume"), onTheBentLine, { clientX: onTheBentLine.clientX, clientY: onTheBentLine.clientY + PLOT_HEIGHT / 8 }, { altKey: true });
 
     expect(curveEdits(bridge)).toEqual([edit(synthVolume, { type: "bend", tick: BAR, which: "first", bend: 0.25 })]);
   });
@@ -1083,7 +1152,7 @@ describe("a curved ramp", () => {
     const { bridge } = await renderApp(withSynth({ volumeCurve: twoPoints }));
     await show("Volume");
 
-    await click(laneArea("Volume"), { clientX: xOf(1.5 * BAR), clientY: LANE_HEIGHT - 2 }, { altKey: true });
+    await click(laneArea("Volume"), { clientX: xOf(1.5 * BAR), clientY: PLOT_HEIGHT - 2 }, { altKey: true });
 
     expect(curveEdits(bridge)).toHaveLength(1);
     expect(curveEdits(bridge)[0]).toMatchObject({ edit: { type: "add" } });
@@ -1145,7 +1214,7 @@ describe("drawing on a lane with Pencil or Line", () => {
       const from = points[Math.max(0, after - 1)];
       const to = points[after === -1 ? points.length - 1 : after];
       const value = to.tick === from.tick ? from.value : from.value + ((to.value - from.value) * (tick - from.tick)) / (to.tick - from.tick);
-      expect(Math.abs((1 - value) * LANE_HEIGHT - waveY(step))).toBeLessThan(2.5);
+      expect(Math.abs((1 - value) * PLOT_HEIGHT - waveY(step))).toBeLessThan(2.5);
     }
   });
 
@@ -1192,7 +1261,7 @@ describe("drawing on a lane with Pencil or Line", () => {
     await drawThrough(laneArea("Volume"), [
       { clientX: xOf(2 * BAR) + 2, clientY: 0 },
       { clientX: xOf(1.5 * BAR), clientY: HALF_WAY_UP },
-      { clientX: xOf(BAR) + 2, clientY: LANE_HEIGHT },
+      { clientX: xOf(BAR) + 2, clientY: PLOT_HEIGHT },
     ]);
 
     expect(curveEdits(bridge)).toEqual([
@@ -1248,7 +1317,7 @@ describe("drawing on a lane with Pencil or Line", () => {
     await show("Volume");
     await pick("Line", user);
 
-    await drawThrough(laneArea("Volume"), [{ clientX: xOf(BAR) + 2, clientY: 0 }, { clientX: xOf(1.5 * BAR) + 2, clientY: LANE_HEIGHT }], { altKey: true });
+    await drawThrough(laneArea("Volume"), [{ clientX: xOf(BAR) + 2, clientY: 0 }, { clientX: xOf(1.5 * BAR) + 2, clientY: PLOT_HEIGHT }], { altKey: true });
 
     expect(writes(bridge)[0].points.map((each) => each.tick)).toEqual([Math.round(BAR + 2 * TICKS_PER_PX), Math.round(1.5 * BAR + 2 * TICKS_PER_PX)]);
   });
@@ -1258,17 +1327,17 @@ describe("drawing on a lane with Pencil or Line", () => {
     await show("Volume");
     await pick("Line", user);
 
-    await drawThrough(laneArea("Volume"), [{ clientX: xOf(1.5 * BAR) + 2, clientY: 0 }, { clientX: xOf(BAR) + 2, clientY: LANE_HEIGHT }], {}, false);
+    await drawThrough(laneArea("Volume"), [{ clientX: xOf(1.5 * BAR) + 2, clientY: 0 }, { clientX: xOf(BAR) + 2, clientY: PLOT_HEIGHT }], {}, false);
 
     expect(screen.getByRole("status", { name: "Drawn point" }).textContent).toBe("0% at 2.1.000");
     await act(async () => {
-      fireEvent.mouseUp(window, { button: 0, clientX: xOf(BAR) + 2, clientY: LANE_HEIGHT });
+      fireEvent.mouseUp(window, { button: 0, clientX: xOf(BAR) + 2, clientY: PLOT_HEIGHT });
     });
   });
 
   it("still deletes a point with an Option-click, and straightens a ramp with an Option-double-click adding no point", async () => {
     const bentUpByHalf: CurvePoint[] = [{ ...twoPoints[0], bend: 0.5 }, twoPoints[1]];
-    const onTheBentLine = { clientX: xOf(1.5 * BAR), clientY: LANE_HEIGHT * (1 - (0.5 + 0.5 * (1 - 0.5 ** 2 ** 1.5))) };
+    const onTheBentLine = { clientX: xOf(1.5 * BAR), clientY: PLOT_HEIGHT * (1 - (0.5 + 0.5 * (1 - 0.5 ** 2 ** 1.5))) };
     const { bridge, user } = await renderApp(withSynth({ volumeCurve: bentUpByHalf }));
     await show("Volume");
     await pick("Pencil", user);

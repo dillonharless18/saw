@@ -31,8 +31,13 @@ import {
   rampWords,
   settingPointWords,
   emptyLaneHint,
+  grabOffset,
   laneMarks,
+  lessOffset,
+  nearestPoint,
+  nowLineY,
   readoutWords,
+  withinThePlot,
   typedPointOf,
   valueAtY,
   type Dragging,
@@ -72,9 +77,9 @@ import type { Meter } from "./noteText";
 import { PointMenu, SetPointValue, type MenuAt } from "./PointMenu";
 import { anyWayFrom, usePointerDrag } from "./pointerDrag";
 import type { Drawing, GroupDragged, PointDragged, PointHeld, RampBent } from "./laneGestures";
-import { lanePicture, type LanePicture } from "./lanePicture";
+import { gestureUnderWay, lanePicture, type LanePicture } from "./lanePicture";
 import { KeptLane } from "./KeptLane";
-import { LANE_HEIGHT, LaneHead, LaneLine, LanePlot, MarkLabels, MarkLines, PLOT_HEIGHT, POINT_SIZE, PointReadout, SettingNow, dotBox, spotInPlot, type Spot } from "./laneParts";
+import { GRAB_SIZE, LANE_HEIGHT, LaneHead, LaneLine, LanePlot, MarkLabels, MarkLines, PLOT_HEIGHT, POINT_SIZE, PointReadout, SettingNow, dotBox, spotInPlot, type Spot } from "./laneParts";
 import { LaneSwitches, type LaneSwitch } from "./LaneSwitches";
 
 type LanesProject = LaneProject & Pick<ProjectView, "ticksPerBar" | "ticksPerBeat" | "lengthTicks">;
@@ -119,6 +124,8 @@ const opensMenu = (event: React.KeyboardEvent) => event.key === "ContextMenu" ||
 const withCommand = (event: React.KeyboardEvent, letter: string) => event.metaKey && !event.altKey && !event.ctrlKey && event.key.toLowerCase() === letter;
 
 const FIRST_PRESS_OF_A_SERIES = 1;
+const GRAB_REACH = GRAB_SIZE / 2;
+const PLOT_EDGE_REACH = POINT_SIZE / 2;
 
 const onTheLaneArea = (event: React.MouseEvent<HTMLElement>) => event.target === event.currentTarget.querySelector(".automation-lane-area");
 
@@ -163,12 +170,15 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
   useEffect(() => {
     const wanted = focusWanted.current;
     if (!wanted) return;
-    const point = lanesRef.current?.querySelector<HTMLElement>(`[data-setting="${wanted.setting}"][data-tick="${wanted.tick}"][data-which="${wanted.which}"]`);
+    const point = dotOf(wanted);
     if (point) {
       focusWanted.current = null;
       point.focus();
     }
   });
+
+  const dotOf = (held: PointHeld) =>
+    lanesRef.current?.querySelector<HTMLElement>(`[data-setting="${held.setting}"][data-tick="${held.tick}"][data-which="${held.which}"]`) ?? null;
 
   const settings = lanesFor(project, trackId);
   const kindIn = (setting: LaneSetting) => kindOf(setting, project);
@@ -185,7 +195,15 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
 
   useEffect(() => setChosen(null), [trackId]);
 
-  const restedIn = (setting: LaneSetting, shown: Curve): LanePoint | null => (rested?.setting === setting ? (pointNamed(shown, rested) ?? null) : null);
+  const restedPoint = rested ? pointNamed(curveOf(rested.setting).curve, rested) : undefined;
+
+  useEffect(() => {
+    if (rested && !restedPoint) setRested(null);
+  }, [rested, restedPoint]);
+
+  const restedIn = (setting: LaneSetting, drawn: Curve): LanePoint | null => (rested?.setting === setting ? (pointNamed(drawn, rested) ?? null) : null);
+
+  const restOn = (setting: LaneSetting, point: PointId) => setRested((was) => (isHeld(was, setting, point) ? was : heldAt(setting, point)));
 
   const chosenIn = (setting: LaneSetting): Selection =>
     chosen?.setting === setting ? chosen.points.filter((point) => pointNamed(curveOf(setting).curve, point) !== undefined) : NOTHING_CHOSEN;
@@ -226,6 +244,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
 
   function pressLane(setting: LaneSetting, event: React.MouseEvent<HTMLDivElement>) {
     if (event.button !== 0 || !onTheLaneArea(event)) return;
+    if (!withinThePlot(spotIn(event.currentTarget, event).y, PLOT_HEIGHT, PLOT_EDGE_REACH)) return;
     const secondPressAfterAPoint = event.detail > FIRST_PRESS_OF_A_SERIES && firstPress.current !== null;
     firstPress.current = null;
     if (secondPressAfterAPoint) return;
@@ -328,12 +347,21 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
     setChosen(onlyThePoint(heldAt(setting, point)));
   }
 
-  function pressPoint(setting: LaneSetting, point: LanePoint, event: React.MouseEvent<HTMLDivElement>) {
+  function aimedAt(setting: LaneSetting, under: LanePoint, event: React.MouseEvent<HTMLElement>): LanePoint {
+    const { viewport } = latest.current;
+    const row = event.currentTarget.closest("[data-lane]");
+    if (!viewport || !row) return under;
+    return nearestPoint(lanePoints(curveOf(setting).curve), spotIn(row, event), viewport, kindIn(setting), PLOT_HEIGHT, GRAB_REACH) ?? under;
+  }
+
+  function pressPoint(setting: LaneSetting, under: LanePoint, event: React.MouseEvent<HTMLDivElement>) {
     if (event.button !== 0 || event.ctrlKey) return;
     event.preventDefault();
     event.stopPropagation();
-    if (event.shiftKey) return toggle(setting, point, event.currentTarget);
-    event.currentTarget.focus();
+    const point = aimedAt(setting, under, event);
+    const dot = dotOf(heldAt(setting, point)) ?? event.currentTarget;
+    if (event.shiftKey) return toggle(setting, point, dot);
+    dot.focus();
     choose(setting, point);
     if (event.detail <= FIRST_PRESS_OF_A_SERIES) firstPress.current = heldAt(setting, point);
     const row = event.currentTarget.closest("[data-lane]");
@@ -409,20 +437,28 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
     return { axis: viewport, kind: kindIn(setting), height: PLOT_HEIGHT, grid, free: pointer.altKey, lengthTicks: project.lengthTicks, dotSize: POINT_SIZE };
   }
 
-  function draggedTo(row: Element, setting: LaneSetting, from: PointId, pointer: MouseEvent): Dragging | null {
+  function spotHeldFrom(row: Element, setting: LaneSetting, point: CurvePoint, pressed: Spot): (pointer: Spot) => LinePoint {
+    const { viewport } = latest.current;
+    if (!viewport) return (pointer) => spotIn(row, pointer);
+    const offset = grabOffset(dotAt(point, viewport, kindIn(setting), PLOT_HEIGHT), spotIn(row, pressed), GRAB_REACH);
+    return (pointer) => lessOffset(spotIn(row, pointer), offset);
+  }
+
+  function draggedTo(setting: LaneSetting, from: PointId, held: LinePoint, pointer: MouseEvent): Dragging | null {
     const view = dragView(setting, pointer);
-    return view && pointDragged(curveOf(setting).curve, from, spotIn(row, pointer), view);
+    return view && pointDragged(curveOf(setting).curve, from, held, view);
   }
 
   function followDrag(row: Element, setting: LaneSetting, point: LanePoint, pressed: Pointer) {
     const from = { tick: point.tick, which: point.which };
+    const heldAtSpot = spotHeldFrom(row, setting, point, pressed);
     followPointer(anyWayFrom(pressed.clientX, pressed.clientY), {
       onDrag(pointer) {
-        const dragging = draggedTo(row, setting, from, pointer);
+        const dragging = draggedTo(setting, from, heldAtSpot(pointer), pointer);
         if (dragging) setDragged({ setting, ...from, dragging });
       },
       onDrop(pointer) {
-        const dragging = draggedTo(row, setting, from, pointer);
+        const dragging = draggedTo(setting, from, heldAtSpot(pointer), pointer);
         if (!dragging) return;
         const { curve } = curveOf(setting);
         const { dragged } = dragPreview(curve, from, dragging);
@@ -435,20 +471,21 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
     });
   }
 
-  function groupDraggedTo(row: Element, setting: LaneSetting, grabbed: PointId, points: Selection, pointer: MouseEvent): Shift | null {
+  function groupDraggedTo(setting: LaneSetting, grabbed: PointId, points: Selection, held: LinePoint, pointer: MouseEvent): Shift | null {
     const view = dragView(setting, pointer);
-    return view && groupDragged(curveOf(setting).curve, points, grabbed, spotIn(row, pointer), view);
+    return view && groupDragged(curveOf(setting).curve, points, grabbed, held, view);
   }
 
   function followGroupDrag(row: Element, setting: LaneSetting, point: LanePoint, points: Selection, pressed: Pointer) {
     const grabbed = { tick: point.tick, which: point.which };
+    const heldAtSpot = spotHeldFrom(row, setting, point, pressed);
     followPointer(anyWayFrom(pressed.clientX, pressed.clientY), {
       onDrag(pointer) {
-        const by = groupDraggedTo(row, setting, grabbed, points, pointer);
+        const by = groupDraggedTo(setting, grabbed, points, heldAtSpot(pointer), pointer);
         if (by) setGroupDrag({ setting, ...grabbed, points, by });
       },
       onDrop(pointer) {
-        const by = groupDraggedTo(row, setting, grabbed, points, pointer);
+        const by = groupDraggedTo(setting, grabbed, points, heldAtSpot(pointer), pointer);
         if (by) sendForSeveral(setting, groupMoved(points, by));
       },
       onStill() {
@@ -543,7 +580,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
               {viewport && (
                 <LanePlot viewport={viewport} gutter={gutter}>
                   <MarkLines marks={marks} width={viewport.width} />
-                  {picture.curve.length === 0 && <SettingNow kind={kind} own={curveOf(setting).own} width={viewport.width} hint={emptyLaneHint(kind, curveOf(setting).own)} />}
+                  {picture.curve.length === 0 && <SettingNow y={nowLineY(kind, curveOf(setting).own, PLOT_HEIGHT)} width={viewport.width} hint={emptyLaneHint(kind, curveOf(setting).own)} />}
                   <LaneLine curve={picture.curve} viewport={viewport} kind={kind} />
                   {lanePoints(picture.curve).map((point) => {
                     const dot = dotAt(point, viewport, kind, PLOT_HEIGHT);
@@ -560,13 +597,18 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
                         className="automation-lane-point"
                         onMouseDown={(event) => pressPoint(setting, point, event)}
                         onKeyDown={(event) => keyOnPoint(setting, point, event)}
-                        onDoubleClick={() => doubleClickPoint(setting, point)}
+                        onDoubleClick={(event) => doubleClickPoint(setting, aimedAt(setting, point, event))}
                         onContextMenu={(event) => {
                           event.preventDefault();
-                          openMenu(setting, point, { x: event.clientX, y: event.clientY });
+                          openMenu(setting, aimedAt(setting, point, event), { x: event.clientX, y: event.clientY });
                         }}
-                        onFocus={() => choose(setting, point)}
-                        onMouseEnter={() => setRested(heldAt(setting, point))}
+                        onFocus={() => {
+                          choose(setting, point);
+                          restOn(setting, point);
+                        }}
+                        onBlur={() => setRested(null)}
+                        onMouseEnter={(event) => restOn(setting, aimedAt(setting, point, event))}
+                        onMouseMove={(event) => restOn(setting, aimedAt(setting, point, event))}
                         onMouseLeave={() => setRested(null)}
                         style={dotBox(dot)}
                       />
@@ -671,8 +713,6 @@ interface LaneReadoutsProps {
   kind: LaneKind;
   meter: Meter;
 }
-
-const gestureUnderWay = ({ dragged, grabbed, bent, drawnAt }: LanePicture) => dragged !== null || grabbed !== null || bent !== null || drawnAt !== null;
 
 function LaneReadouts({ picture, rested, viewport, kind, meter }: LaneReadoutsProps) {
   const { replaced, dragged, grabbed, bent, drawnAt } = picture;

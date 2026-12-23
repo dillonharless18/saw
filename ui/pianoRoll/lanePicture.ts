@@ -71,6 +71,8 @@ function grabbedIn(curve: Curve, drawn: Curve, groupDrag: GroupDragged | null): 
   return (to && pointNamed(drawn, to)) ?? null;
 }
 
+export const gestureUnderWay = ({ dragged, grabbed, bent, drawnAt }: LanePicture) => dragged !== null || grabbed !== null || bent !== null || drawnAt !== null;
+
 export function lanePicture(setting: LaneSetting, curve: Curve, gestures: Gestures, chosen: Selection): LanePicture {
   const groupDrag = inLane(gestures.groupDrag, setting);
   const layered: LanePicture = {

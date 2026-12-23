@@ -102,7 +102,7 @@ export const followed = (controls: readonly EffectControl[], knobs: readonly Kno
     return driven === null ? { ...control, byCurve: false } : { ...control, value: driven, byCurve: true };
   });
 
-export const FOLLOWS_ITS_CURVE = "follows its curve";
+const FOLLOWS_ITS_CURVE = "follows its curve";
 
 const FREE_TO_TURN = "";
 

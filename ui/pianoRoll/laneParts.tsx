@@ -1,13 +1,12 @@
 import type { ReactNode } from "react";
 
-import { hintTop, laneLine, readoutSide, wholeLabel, yOfValue, type LaneKind, type LaneMark, type LinePoint } from "../automationLane";
+import { hintTop, laneLine, readoutSide, wholeLabel, type LaneKind, type LaneMark, type LinePoint } from "../automationLane";
 import type { Curve } from "../automation";
-import { clamp } from "./extent";
 import { gridPoint, type TimeAxis } from "./geometry";
 
 export const LANE_HEAD = 20;
 export const PLOT_HEIGHT = 48;
-export const LANE_FOOT = 10;
+const LANE_FOOT = 10;
 export const LANE_HEIGHT = LANE_HEAD + PLOT_HEIGHT + LANE_FOOT;
 export const POINT_SIZE = 9;
 export const GRAB_SIZE = 24;
@@ -27,13 +26,13 @@ export function spotInPlot(row: Element, pointer: Spot, gutter: number): LinePoi
   return { x: gridPoint(pointer, row, gutter).x, y: pointer.clientY - plot.getBoundingClientRect().top };
 }
 
-interface LaneRowBoxProps {
+interface LanePlotProps {
   viewport: TimeAxis;
   gutter: number;
   children: ReactNode;
 }
 
-export function LanePlot({ viewport, gutter, children }: LaneRowBoxProps) {
+export function LanePlot({ viewport, gutter, children }: LanePlotProps) {
   return (
     <div className="automation-lane-area" style={{ position: "absolute", top: 0, bottom: 0, left: gutter, width: viewport.width }}>
       <div className="automation-lane-plot" style={{ position: "absolute", top: LANE_HEAD, left: 0, width: viewport.width, height: PLOT_HEIGHT }}>
@@ -105,14 +104,12 @@ export function MarkLabels({ marks, gutter }: MarkLabelsProps) {
 }
 
 interface SettingNowProps {
-  kind: LaneKind;
-  own: number;
+  y: number;
   width: number;
   hint: string;
 }
 
-export function SettingNow({ kind, own, width, hint }: SettingNowProps) {
-  const y = clamp(yOfValue(own, kind, PLOT_HEIGHT), 0, PLOT_HEIGHT);
+export function SettingNow({ y, width, hint }: SettingNowProps) {
   return (
     <>
       <svg width={width} height={PLOT_HEIGHT} aria-hidden="true" style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
@@ -136,7 +133,7 @@ export function LaneHead({ kind, gutter, children }: LaneHeadProps) {
     <div className="automation-lane-head" style={{ position: "absolute", left: gutter, right: 0, top: 0, height: LANE_HEAD }}>
       <span className="automation-lane-name" title={wholeLabel(kind)}>
         <span className="automation-lane-label">{kind.label}</span>
-        {kind.of !== "" && <span className="automation-lane-of">{kind.of}</span>}
+        {kind.of !== null && <span className="automation-lane-of">{kind.of}</span>}
       </span>
       {children}
     </div>

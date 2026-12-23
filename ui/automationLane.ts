@@ -36,7 +36,7 @@ export interface LaneKind {
   setting: LaneSetting;
   name: string;
   label: string;
-  of: string;
+  of: string | null;
   inWords: string;
   low: number;
   high: number;
@@ -74,7 +74,7 @@ const panTyped = (text: string): number | null => {
   return centre ? 0 : Number(signed);
 };
 
-const NOTHING_AFTER_ITS_NAME = "";
+const NOTHING_AFTER_ITS_NAME = null;
 
 export const wholeLabel = ({ label, of }: Pick<LaneKind, "label" | "of">) => (of === NOTHING_AFTER_ITS_NAME ? label : `${label} \u00b7 ${of}`);
 
@@ -288,12 +288,17 @@ export interface LaneMark {
   wraps: boolean;
 }
 
-export const MARK_LABEL_GAP_PX = 12;
-export const TWO_LINE_LABEL_GAP_PX = 20;
+const MARK_LABEL_GAP_PX = 12;
+const TWO_LINE_LABEL_GAP_PX = 20;
+const MARK_LINE_GAP_PX = 4;
 
-function markedValues(kind: LaneKind): number[] {
-  if (!kind.stepped) return [kind.low, kind.high];
-  const steps = Math.max(1, Math.round((kind.high - kind.low) / kind.step));
+const stepsOf = (kind: LaneKind) => Math.max(1, Math.round((kind.high - kind.low) / kind.step));
+
+const hasRoomForALineAStep = (kind: LaneKind, height: number) => height / stepsOf(kind) >= MARK_LINE_GAP_PX;
+
+function markedValues(kind: LaneKind, height: number): number[] {
+  if (!kind.stepped || !hasRoomForALineAStep(kind, height)) return [kind.low, kind.high];
+  const steps = stepsOf(kind);
   return Array.from({ length: steps + 1 }, (_, step) => kind.low + ((kind.high - kind.low) * step) / steps);
 }
 
@@ -318,22 +323,38 @@ function wrappingWhereThereIsRoom(marks: readonly LaneMark[]): LaneMark[] {
 
 export function laneMarks(kind: LaneKind, height: number): LaneMark[] {
   if (kind.keptBecause !== null) return [];
-  const marks = markedValues(kind).map((value) => ({ y: yOfValue(value, kind, height), words: kind.reads(value), wraps: false }));
+  const marks = markedValues(kind, height).map((value) => ({ y: yOfValue(value, kind, height), words: kind.reads(value), wraps: false }));
   return wrappingWhereThereIsRoom(labelledWhereThereIsRoom(marks));
 }
 
+export const nowLineY = (kind: LaneKind, own: number, height: number): number => Math.min(height, Math.max(0, yOfValue(own, kind, height)));
+
 export const emptyLaneHint = (kind: LaneKind, own: number) => `Now ${kind.reads(own)}. Click to add a point.`;
 
-export const HINT_CLEAR_OF_ITS_LINE_PX = 2;
+const HINT_CLEAR_OF_ITS_LINE_PX = 2;
 
 export const hintTop = (lineY: number, hintHeight: number): number =>
   lineY >= hintHeight + HINT_CLEAR_OF_ITS_LINE_PX ? lineY - hintHeight - HINT_CLEAR_OF_ITS_LINE_PX : lineY + HINT_CLEAR_OF_ITS_LINE_PX;
 
 export const readoutWords = (point: CurvePoint, kind: LaneKind, meter: Meter) => `${kind.reads(point.value)} at ${positionText(point.tick, meter)}`;
 
-export type ReadoutSide = "left" | "right";
+type ReadoutSide = "left" | "right";
 
 export const readoutSide = (x: number, width: number): ReadoutSide => (x > width / 2 ? "left" : "right");
+
+export function nearestPoint<P extends CurvePoint>(points: readonly P[], spot: LinePoint, axis: TimeAxis, kind: LaneKind, height: number, reach: number): P | null {
+  const away = (point: P) => apart(dotAt(point, axis, kind, height), spot);
+  return points.reduce<P | null>((nearest, point) => (away(point) <= reach && (nearest === null || away(point) < away(nearest)) ? point : nearest), null);
+}
+
+const HELD_BY_ITS_MIDDLE: LinePoint = { x: 0, y: 0 };
+
+export const grabOffset = (dot: LinePoint, pressed: LinePoint, reach: number): LinePoint =>
+  apart(dot, pressed) <= reach ? { x: pressed.x - dot.x, y: pressed.y - dot.y } : HELD_BY_ITS_MIDDLE;
+
+export const lessOffset = (spot: LinePoint, offset: LinePoint): LinePoint => ({ x: spot.x - offset.x, y: spot.y - offset.y });
+
+export const withinThePlot = (y: number, height: number, reach: number) => y >= -reach && y <= height + reach;
 
 const BENT_RAMP_STEPS = 32;
 

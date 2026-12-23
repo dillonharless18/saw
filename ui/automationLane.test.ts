@@ -5,7 +5,11 @@ import {
   addedAs,
   automatedOf,
   kindOf,
+  dotAt,
+  grabOffset,
   laneMarks,
+  lessOffset,
+  nearestPoint,
   readoutSide,
   wholeLabel,
   curveLine,
@@ -439,8 +443,8 @@ describe("a point named for its menu", () => {
 
 describe("what a lane says about itself", () => {
   it("labels a track's own lanes with their name alone", () => {
-    expect(["volume", "pan", "masterVolume"].map((setting) => wholeLabel(kindOf(setting as "volume")))).toEqual(["Volume", "Pan", "Master volume"]);
-    expect(kindOf("send:5", { buses: [bus(5, "Echo")], effectKnobs: [] })).toMatchObject({ label: "Send to Echo", of: "" });
+    expect([LANES.volume, LANES.pan, LANES.masterVolume].map(wholeLabel)).toEqual(["Volume", "Pan", "Master volume"]);
+    expect(kindOf("send:5", { buses: [bus(5, "Echo")], effectKnobs: [] })).toMatchObject({ label: "Send to Echo", of: null });
   });
 
   it("marks the top and the bottom value of volume and pan in their own words", () => {
@@ -452,6 +456,40 @@ describe("what a lane says about itself", () => {
   });
 
   it("puts a point's readout on the side with room: right of it in the lane's first half, left in the second", () => {
-    expect([readoutSide(0, 400), readoutSide(200, 400), readoutSide(201, 400), readoutSide(400, 400)]).toEqual(["right", "right", "left", "left"]);
+    const WIDTH = axis.width;
+    const MIDDLE = WIDTH / 2;
+
+    expect([readoutSide(0, WIDTH), readoutSide(MIDDLE, WIDTH), readoutSide(MIDDLE + 1, WIDTH), readoutSide(WIDTH, WIDTH)]).toEqual(["right", "right", "left", "left"]);
+  });
+});
+
+describe("the point a press is aimed at", () => {
+  const REACH = 12;
+  const PX_PER_TICK = axis.width / (4 * BAR);
+  const TEN_PX = 10 / PX_PER_TICK;
+  const twoClose: Curve = [
+    { tick: BAR, value: 0.5 },
+    { tick: BAR + TEN_PX, value: 0.5 },
+  ];
+  const firstDot = dotAt(twoClose[0], axis, LANES.volume, HEIGHT);
+
+  it("is the nearest point within reach, whichever was drawn last", () => {
+    const nearer = (x: number) => nearestPoint(twoClose, { x, y: firstDot.y }, axis, LANES.volume, HEIGHT, REACH)?.tick;
+
+    expect([nearer(firstDot.x + 3), nearer(firstDot.x + 7), nearer(firstDot.x - REACH)]).toEqual([BAR, BAR + TEN_PX, BAR]);
+  });
+
+  it("is no point when none is within reach", () => {
+    expect(nearestPoint(twoClose, { x: firstDot.x - REACH - 1, y: firstDot.y }, axis, LANES.volume, HEIGHT, REACH)).toBeNull();
+    expect(nearestPoint([], firstDot, axis, LANES.volume, HEIGHT, REACH)).toBeNull();
+  });
+
+  it("is held where it was taken hold of, so a point grabbed off its middle does not jump there", () => {
+    const pressed = { x: firstDot.x + 6, y: firstDot.y + 5 };
+    const offset = grabOffset(firstDot, pressed, REACH);
+
+    expect(offset).toEqual({ x: 6, y: 5 });
+    expect(lessOffset({ x: pressed.x + 40, y: pressed.y - 10 }, offset)).toEqual({ x: firstDot.x + 40, y: firstDot.y - 10 });
+    expect(grabOffset(firstDot, { x: firstDot.x + REACH + 1, y: firstDot.y }, REACH)).toEqual({ x: 0, y: 0 });
   });
 });

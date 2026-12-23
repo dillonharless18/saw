@@ -21,7 +21,7 @@ const A_KNOB_TAKEN_AWAY = 7;
 const KNOBS_OF_A_BIG_EQ = 40;
 const BAR = project.ticksPerBar;
 const GRID_WIDTH = 768;
-const LANE_HEIGHT = 48;
+const PLOT_HEIGHT = 48;
 const xOf = (tick: number) => GUTTER + (tick * GRID_WIDTH) / project.lengthTicks;
 const ON_SYNTH = { strip: "track", track: SYNTH } as const;
 const LOWPASS_LABEL = "AULowpass (Apple)";
@@ -89,7 +89,7 @@ describe("a plugin knob's lane", () => {
     expect(switchNames()).toEqual(["Volume", "Pan", CUTOFF_LANE, `${LOWPASS_LABEL} \u203a Resonance`, "Master volume"]);
     await show(CUTOFF_LANE);
 
-    await press(laneArea(CUTOFF_LANE), { clientX: xOf(BAR) + 2, clientY: LANE_HEIGHT / 2 });
+    await press(laneArea(CUTOFF_LANE), { clientX: xOf(BAR) + 2, clientY: PLOT_HEIGHT / 2 });
 
     const of = { setting: "control", of: ON_SYNTH, slot: LOWPASS_SLOT, control: CUTOFF };
     expect(curveEdits(bridge)).toEqual([{ type: "editCurve", of, edit: { type: "add", tick: BAR, value: 0.5 } } as EditCommand]);
@@ -118,7 +118,7 @@ describe("a lane whose curve is kept and not played", () => {
     const { bridge } = await renderKept(lowpass({}, { state: "missing", knobs: [knobNotOffered(CUTOFF, held)] }), KEPT_LANE);
     const kept = lane(KEPT_LANE);
 
-    await press(laneArea(KEPT_LANE), { clientX: xOf(BAR) + 2, clientY: LANE_HEIGHT / 2 });
+    await press(laneArea(KEPT_LANE), { clientX: xOf(BAR) + 2, clientY: PLOT_HEIGHT / 2 });
     fireEvent.keyDown(kept, { key: "Enter" });
 
     expect(kept.getAttribute("aria-disabled")).toBe("true");
@@ -142,8 +142,8 @@ describe("a lane whose curve is kept and not played", () => {
     const { bridge } = await renderKept(lowpass({}, { knobs: [...lowpass().knobs, knobNotOffered(A_KNOB_TAKEN_AWAY, held)] }), GONE_LANE);
     await show(CUTOFF_LANE);
 
-    await press(laneArea(GONE_LANE), { clientX: xOf(BAR) + 2, clientY: LANE_HEIGHT / 2 });
-    await press(laneArea(CUTOFF_LANE), { clientX: xOf(BAR) + 2, clientY: LANE_HEIGHT / 2 });
+    await press(laneArea(GONE_LANE), { clientX: xOf(BAR) + 2, clientY: PLOT_HEIGHT / 2 });
+    await press(laneArea(CUTOFF_LANE), { clientX: xOf(BAR) + 2, clientY: PLOT_HEIGHT / 2 });
 
     expect(within(lane(GONE_LANE)).getByRole("note").textContent).toBe("The plugin no longer offers this knob: its curve is kept and not played");
     expect(curveEdits(bridge)).toHaveLength(1);

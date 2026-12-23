@@ -3014,6 +3014,7 @@ button.track-plugin-name {
 .automation-lane {
   border-top: 1px solid var(--border);
   cursor: crosshair;
+  overflow-x: clip;
 }
 
 .automation-lane:focus-visible {
@@ -3067,7 +3068,11 @@ button.track-plugin-name {
 }
 
 .automation-lane-mark-label[data-wraps="true"] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .automation-lane-area {
@@ -3147,9 +3152,14 @@ button.track-plugin-name {
 
 .automation-lane-clear {
   flex: none;
+  align-self: flex-start;
+  box-sizing: border-box;
+  height: 14px;
+  margin-top: 1px;
   margin-left: auto;
   font-size: 10px;
-  padding: 1px 6px;
+  line-height: 12px;
+  padding: 0 6px;
   pointer-events: auto;
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { MOST_KNOB_SWITCHES, automatedOf, emptyLaneHint, hintTop, kindOf, knobLane, laneLine, laneMarks, laneOf, laneRow, lanesFor, pointSet, readoutWords, valueAtY, wholeLabel } from "./automationLane";
+import { MOST_KNOB_SWITCHES, automatedOf, emptyLaneHint, hintTop, kindOf, nowLineY, knobLane, laneLine, laneMarks, laneOf, laneRow, lanesFor, pointSet, readoutWords, valueAtY, wholeLabel } from "./automationLane";
 import type { EffectControl, EffectKnobsView } from "./bridge";
 import { positionOf } from "./knobScale";
 import { bus, effectKnobsOf, emptyProject, knobNotOffered, sawsFilterControls, sawsReverbControls, track } from "./testing/fakeBridge";
@@ -15,6 +15,7 @@ const WOBBLE_RATE = 3;
 const WOBBLE_DEPTH = 4;
 const WOBBLE_SHAPE = 5;
 const MODE = 0;
+const NO_SUCH_SLOT = 99;
 const PLOT = 48;
 const BAR = 3_840;
 const meter = { ticksPerBar: BAR, ticksPerBeat: BAR / 4 };
@@ -63,6 +64,7 @@ describe("the lanes of an effect's knobs", () => {
 
     expect([WOBBLE_RATE, WOBBLE_DEPTH, WOBBLE_SHAPE].map(labelOf)).toEqual(["Wobble Rate", "Wobble Depth", "Wobble Shape"]);
     expect(kindOf(cutoffLane, project)).toMatchObject({ label: "Cutoff", of: "Filter (SAW)" });
+    expect(kindOf(knobLane(NO_SUCH_SLOT, 0), project)).toMatchObject({ label: "Knob", of: null });
     expect(kindOf(knobLane(ROOM_REVERB_SLOT, 1), project)).toMatchObject({ label: "Mix", of: "Room: Reverb (SAW)" });
     expect(wholeLabel(kindOf(knobLane(MASTER_FILTER_SLOT, CUTOFF), project))).toBe("Cutoff \u00b7 Master: Filter (SAW)");
   });
@@ -86,9 +88,18 @@ describe("the lanes of an effect's knobs", () => {
 
   it("put that hint just above the line it is about, or just under a line too near the top for it", () => {
     const HINT = 14;
+    const CLEAR_OF_THE_LINE = 2;
 
-    expect([hintTop(PLOT, HINT), hintTop(PLOT / 2, HINT), hintTop(HINT + 2, HINT)]).toEqual([PLOT - HINT - 2, PLOT / 2 - HINT - 2, 0]);
-    expect([hintTop(0, HINT), hintTop(HINT, HINT)]).toEqual([2, HINT + 2]);
+    expect([hintTop(PLOT, HINT), hintTop(PLOT / 2, HINT), hintTop(HINT + CLEAR_OF_THE_LINE, HINT)]).toEqual([PLOT - HINT - CLEAR_OF_THE_LINE, PLOT / 2 - HINT - CLEAR_OF_THE_LINE, 0]);
+    expect([hintTop(0, HINT), hintTop(HINT, HINT)]).toEqual([CLEAR_OF_THE_LINE, HINT + CLEAR_OF_THE_LINE]);
+  });
+
+  it("draw the line for where the knob is now inside the lane, whatever the knob says", () => {
+    const kind = kindOf(cutoffLane, project);
+    const OFF_THE_TOP = 1.4;
+    const OFF_THE_BOTTOM = -1;
+
+    expect([nowLineY(kind, 0.5, PLOT), nowLineY(kind, OFF_THE_TOP, PLOT), nowLineY(kind, OFF_THE_BOTTOM, PLOT)]).toEqual([PLOT / 2, 0, PLOT]);
   });
 
   it("read a point as its value first, then where it is", () => {
@@ -244,6 +255,21 @@ describe("a plugin's knobs in the lanes", () => {
       keptBecause: "The plugin no longer offers this knob: its curve is kept and not played",
     });
     expect(kindOf(knobLane(LOWPASS_SLOT, 0), open).keptBecause).toBeNull();
+  });
+});
+
+describe("a named knob with more steps than the lane has room to rule", () => {
+  const STEPS_OF_A_PROGRAM_KNOB = 128;
+  const programs: EffectControl[] = [
+    { id: 0, name: "Program", unit: "", least: 0, most: STEPS_OF_A_PROGRAM_KNOB - 1, value: 0, rest: 0, valueNames: Array.from({ length: STEPS_OF_A_PROGRAM_KNOB }, (_, step) => `P${step + 1}`), row: 0 },
+  ];
+  const open = { ...project, effectKnobs: [effectKnobsOf({ strip: "track", track: KEYS }, 0, FILTER_SLOT, "Sampler (Acme)", programs)] };
+
+  it("has lines only for its bottom and top names, both labelled", () => {
+    expect(laneMarks(kindOf(knobLane(FILTER_SLOT, 0), open), PLOT)).toEqual([
+      { y: PLOT, words: "P1", wraps: true },
+      { y: 0, words: "P128", wraps: true },
+    ]);
   });
 });
 

@@ -49,6 +49,7 @@ describe("the Groove & drums part a measured tempo and swing suggest", () => {
     expect(measuredGroove(124, straightEighths)?.part).toBe("house.groove");
     expect(measuredGroove(137, straightEighths)?.part).toBe("dubstep.groove");
     expect(measuredGroove(142, straightEighths)?.part).toBe("hip-hop.groove");
+    expect(measuredGroove(160, straightEighths)?.part).toBe("hip-hop.groove");
   });
 
   it("puts a swung feel met above a tempo met, the rarer sign: swung 8ths at 90, 124 and 138 bpm get Jazz's groove, not Hip-hop's, House's or Dubstep's", () => {

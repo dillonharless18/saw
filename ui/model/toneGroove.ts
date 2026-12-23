@@ -54,10 +54,15 @@ const SWUNG_FEEL_MET_WEIGHT = 2;
 
 const feelSetsApart = (feel: Feel | undefined): boolean => feel === "swung";
 
-const metWeight = (beat: Beat, measured: Measured): number =>
-  (tempoMet(beat, measured) === true ? TEMPO_MET_WEIGHT : 0) + (feelMet(beat, measured) === true && feelSetsApart(beat.feel) ? SWUNG_FEEL_MET_WEIGHT : 0);
+const swungFeelMet = (beat: Beat, measured: Measured): boolean => feelMet(beat, measured) === true && feelSetsApart(beat.feel);
 
-const enoughToSuggest = (beat: Beat, measured: Measured): boolean => tempoMet(beat, measured) === true || (feelMet(beat, measured) === true && feelSetsApart(beat.feel));
+const tempoWeight = (beat: Beat, measured: Measured): number => (tempoMet(beat, measured) === true ? TEMPO_MET_WEIGHT : 0);
+
+const feelWeight = (beat: Beat, measured: Measured): number => (swungFeelMet(beat, measured) ? SWUNG_FEEL_MET_WEIGHT : 0);
+
+const metWeight = (beat: Beat, measured: Measured): number => tempoWeight(beat, measured) + feelWeight(beat, measured);
+
+const enoughToSuggest = (beat: Beat, measured: Measured): boolean => tempoMet(beat, measured) === true || swungFeelMet(beat, measured);
 
 const grooveOf = (lens: Lens): PartPicked | undefined => {
   const part = lens.parts.find((each) => each.kind === "groove");

@@ -1,6 +1,6 @@
 use crate::common;
 
-use common::{assert_as_before_but_the_id_counter, four_four_bars_long, heard_from, open_proposal_on, placed, quarter_note, set_clip_length, BAR, C4, QUARTER};
+use common::{assert_as_before_but_the_id_counter, four_four_bars_long, heard_from, open_proposal_on, placed, quarter_note, set_clip_length, BAR, C4, G4, QUARTER};
 use saw_core::{Clip, ClipChange, ClipId, Command, HandStep, NoteRef, Pad, Project, Session, Sound, TrackId, TrackKind};
 
 const BARS: u32 = 16;
@@ -44,7 +44,7 @@ fn band_with_fill(fill: Clip) -> Band {
 }
 
 fn band() -> Band {
-    band_with_fill(fill_of(quarter_note(C4, HIDDEN_PAST_ITS_END)))
+    band_with_fill(fill_of(quarter_note(G4, HIDDEN_PAST_ITS_END)))
 }
 
 fn band_whose_fill_is_all_kit_pads() -> Band {

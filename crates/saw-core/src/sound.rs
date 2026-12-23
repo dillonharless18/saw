@@ -187,11 +187,21 @@ pub enum Pad {
     Ride,
     China,
     Splash,
+    Tambourine,
+    Cowbell,
+    HighBongo,
+    LowBongo,
+    HighConga,
+    LowConga,
+    HighTimbale,
+    LowTimbale,
+    Shaker,
+    Clave,
 }
 
 pub const PADS_BEFORE_THE_RIM_AND_CYMBALS: [Pad; 8] = [Pad::Kick, Pad::Snare, Pad::Clap, Pad::LowTom, Pad::MidTom, Pad::HighTom, Pad::ClosedHat, Pad::OpenHat];
 
-pub const PADS: [Pad; 13] = [
+pub const PADS: [Pad; 23] = [
     Pad::Kick,
     Pad::Rim,
     Pad::Snare,
@@ -205,6 +215,16 @@ pub const PADS: [Pad; 13] = [
     Pad::Ride,
     Pad::China,
     Pad::Splash,
+    Pad::Tambourine,
+    Pad::Cowbell,
+    Pad::HighBongo,
+    Pad::LowBongo,
+    Pad::HighConga,
+    Pad::LowConga,
+    Pad::HighTimbale,
+    Pad::LowTimbale,
+    Pad::Shaker,
+    Pad::Clave,
 ];
 
 impl Pad {
@@ -223,6 +243,16 @@ impl Pad {
             Pad::Ride => "ride",
             Pad::China => "china",
             Pad::Splash => "splash",
+            Pad::Tambourine => "tambourine",
+            Pad::Cowbell => "cowbell",
+            Pad::HighBongo => "high bongo",
+            Pad::LowBongo => "low bongo",
+            Pad::HighConga => "high conga",
+            Pad::LowConga => "low conga",
+            Pad::HighTimbale => "high timbale",
+            Pad::LowTimbale => "low timbale",
+            Pad::Shaker => "shaker",
+            Pad::Clave => "clave",
         }
     }
 
@@ -241,6 +271,16 @@ impl Pad {
             Pad::Ride => 51,
             Pad::China => 52,
             Pad::Splash => 55,
+            Pad::Tambourine => 54,
+            Pad::Cowbell => 56,
+            Pad::HighBongo => 60,
+            Pad::LowBongo => 61,
+            Pad::HighConga => 63,
+            Pad::LowConga => 64,
+            Pad::HighTimbale => 65,
+            Pad::LowTimbale => 66,
+            Pad::Shaker => 70,
+            Pad::Clave => 75,
         }
     }
 
@@ -251,8 +291,20 @@ impl Pad {
     pub const fn band(self) -> DrumBand {
         match self {
             Pad::Kick | Pad::LowTom => DrumBand::Low,
-            Pad::Rim | Pad::Snare | Pad::Clap | Pad::MidTom | Pad::HighTom => DrumBand::Mid,
-            Pad::ClosedHat | Pad::OpenHat | Pad::Crash | Pad::Ride | Pad::China | Pad::Splash => DrumBand::High,
+            Pad::Rim
+            | Pad::Snare
+            | Pad::Clap
+            | Pad::MidTom
+            | Pad::HighTom
+            | Pad::Cowbell
+            | Pad::HighBongo
+            | Pad::LowBongo
+            | Pad::HighConga
+            | Pad::LowConga
+            | Pad::HighTimbale
+            | Pad::LowTimbale
+            | Pad::Clave => DrumBand::Mid,
+            Pad::ClosedHat | Pad::OpenHat | Pad::Crash | Pad::Ride | Pad::China | Pad::Splash | Pad::Tambourine | Pad::Shaker => DrumBand::High,
         }
     }
 }

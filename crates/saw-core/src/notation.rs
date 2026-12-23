@@ -1312,7 +1312,7 @@ mod tests {
                  \"Synth\" (a synth; silent while another track is soloed): one clip, \"Synth\" every bar; 2 notes, by bar 1:1 3:1\n\
                  \"Bass\" (a synth; muted, volume 60%): no clips; no notes\n\
                  \"Lead\" (a synth; soloed): no clips; no notes\n\
-                 \"Drums\" (a drum kit: kick, rim, snare, clap, low-tom, mid-tom, high-tom, closed-hat, open-hat, crash, ride, china, splash; muted, so silent \
+                 \"Drums\" (a drum kit: kick, rim, snare, clap, low-tom, mid-tom, high-tom, closed-hat, open-hat, crash, ride, china, splash, tambourine, cowbell, high-bongo, low-bongo, high-conga, low-conga, high-timbale, low-timbale, shaker, clave; muted, so silent \
                  though soloed): no clips; no notes\n\
                  \"Keys\" (a synth; silent while another track is soloed, its notes are not drawn behind other tracks, other \
                  tracks' notes are not drawn behind it): no clips; no notes\n\

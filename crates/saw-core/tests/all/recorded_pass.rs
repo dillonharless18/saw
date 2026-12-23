@@ -1,7 +1,7 @@
 use crate::common;
 
-use common::{BAR, C4, E4, G4, QUARTER, open_proposal_on, placed, refs, summary};
-use saw_core::{Clip, ClipId, ClipPlacement, Command, CommandError, LeftOut, Note, NoteRef, Pad, Project, Session, Sound, TimeSignature, TrackId, TrackKind, WhySetAside};
+use common::{BAR, C4, C5, E4, G4, QUARTER, open_proposal_on, placed, refs, summary};
+use saw_core::{Clip, ClipId, ClipPlacement, Command, CommandError, LeftOut, Note, NoteRef, PADS, Pad, Project, Session, Sound, TimeSignature, TrackId, TrackKind, WhySetAside};
 
 const BARS: u32 = 16;
 const BAR_5: u64 = 4 * BAR;
@@ -140,11 +140,28 @@ fn on_a_drum_track_only_notes_on_a_pad_are_kept() {
     let mut s = Session::new(project);
     let (kick, snare) = (Pad::Kick.pitch(), Pad::Snare.pitch());
 
-    let joined = s.record_pass(drums, &[played(kick, 0), played(C4, QUARTER), played(snare, QUARTER), played(E4, 2 * QUARTER)], None).unwrap();
+    let joined = s.record_pass(drums, &[played(kick, 0), played(G4, QUARTER), played(snare, QUARTER), played(C5, 2 * QUARTER)], None).unwrap();
 
     assert_eq!(added_notes(&s, &joined.added), [(kick, 0, QUARTER, 90), (snare, QUARTER, QUARTER, 90)]);
     assert_eq!(joined.left_out, LeftOut { not_on_a_pad: 2, ..LeftOut::default() });
     assert_eq!(joined.left_out.in_words(), "2 notes were left out: 2 not on a drum pad.");
+}
+
+#[test]
+fn on_a_drum_track_a_note_played_on_the_key_of_any_pad_is_kept_the_hand_percussion_too() {
+    let mut project = sixteen_bars();
+    let drums = project.add_track_playing("Drums", Sound::DrumKit);
+    let beat = project.add_clip(Clip::midi(PROJECT_END, vec![]));
+    project.place_clip(drums, beat, 0);
+    let mut s = Session::new(project);
+    let a_key_for_each_pad: Vec<Note> = PADS.iter().zip(0..).map(|(pad, step)| played(pad.pitch(), step * QUARTER)).collect();
+
+    let joined = s.record_pass(drums, &a_key_for_each_pad, None).unwrap();
+
+    let kept: Vec<u8> = added_notes(&s, &joined.added).iter().map(|(pitch, ..)| *pitch).collect();
+    assert_eq!(kept, PADS.map(|pad| pad.pitch()));
+    assert_eq!(kept[13..], [54, 56, 60, 61, 63, 64, 65, 66, 70, 75]);
+    assert_eq!(joined.left_out, LeftOut::default());
 }
 
 #[test]

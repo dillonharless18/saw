@@ -398,7 +398,7 @@ fn a_drum_tracks_mix_is_told_after_its_pads() {
 
     let context = s.chat_context(&[], None);
 
-    assert!(context.contains("high-tom, closed-hat, open-hat, crash, ride, china, splash; muted, volume 60%): one clip, \"Drums\" every bar; no notes\n"), "{context}");
+    assert!(context.contains("low-timbale, shaker, clave; muted, volume 60%): one clip, \"Drums\" every bar; no notes\n"), "{context}");
 }
 
 #[test]

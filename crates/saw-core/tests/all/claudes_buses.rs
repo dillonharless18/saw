@@ -191,7 +191,7 @@ fn claude_is_told_where_each_track_goes_and_each_bus_with_its_strip_and_tracks()
 
     let told = band.session.project().overview();
 
-    assert!(told.contains("splash; out to the bus \"Drums\"): no clips"), "{told}");
+    assert!(told.contains("clave; out to the bus \"Drums\"): no clips"), "{told}");
     assert!(told.contains("\"Synth\" (a synth): one clip"), "{told}");
     assert!(
         told.contains("Buses, which each go to Master, with the tracks that go to them:\n\"Drums\" (muted, pan L20): \"Kick\", \"Snare\"\n\"Keys\": no track\n"),

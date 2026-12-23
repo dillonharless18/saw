@@ -328,6 +328,16 @@ fn each_pad_sits_in_one_drum_band() {
             (Pad::Ride, DrumBand::High),
             (Pad::China, DrumBand::High),
             (Pad::Splash, DrumBand::High),
+            (Pad::Tambourine, DrumBand::High),
+            (Pad::Cowbell, DrumBand::Mid),
+            (Pad::HighBongo, DrumBand::Mid),
+            (Pad::LowBongo, DrumBand::Mid),
+            (Pad::HighConga, DrumBand::Mid),
+            (Pad::LowConga, DrumBand::Mid),
+            (Pad::HighTimbale, DrumBand::Mid),
+            (Pad::LowTimbale, DrumBand::Mid),
+            (Pad::Shaker, DrumBand::High),
+            (Pad::Clave, DrumBand::Mid),
         ]
     );
 }

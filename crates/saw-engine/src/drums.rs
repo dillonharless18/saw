@@ -24,6 +24,11 @@ fn loudness(pad: Pad) -> f32 {
         Pad::OpenHat => 0.06,
         Pad::Crash | Pad::China | Pad::Splash => 0.10,
         Pad::Ride => 0.08,
+        Pad::Tambourine => 0.10,
+        Pad::Cowbell => 0.12,
+        Pad::Clave => 0.16,
+        Pad::HighBongo | Pad::LowBongo | Pad::HighConga | Pad::LowConga | Pad::HighTimbale | Pad::LowTimbale => 0.20,
+        Pad::Shaker => 0.09,
     }
 }
 
@@ -201,8 +206,148 @@ const SPLASH: CymbalShape = CymbalShape {
 
 const CYMBALS: [(Pad, CymbalShape); 4] = [(Pad::Crash, CRASH), (Pad::Ride, RIDE), (Pad::China, CHINA), (Pad::Splash, SPLASH)];
 
-fn cymbal_place(pad: Pad) -> Option<usize> {
-    CYMBALS.iter().position(|(cymbal, _)| *cymbal == pad)
+fn place_among<Shape>(shapes: &[(Pad, Shape)], pad: Pad) -> Option<usize> {
+    shapes.iter().position(|(shaped, _)| *shaped == pad)
+}
+
+const COWBELL_TONES_HZ: [f32; 2] = [587.0, 845.0];
+const COWBELL_TONE_LEVELS: [f32; 2] = [0.8, 1.0];
+const COWBELL_BAND_HZ: f32 = 2_640.0;
+const COWBELL_RESONANCE: f32 = 1.5;
+const COWBELL_IMPACT_DECAY_S: f32 = 0.008;
+const COWBELL_IMPACT_OVER_TAIL: f32 = 3.0;
+const COWBELL_TAIL_DECAY_S: f32 = 0.08;
+const COWBELL_NOISE_BELOW_HZ: f32 = 3_000.0;
+const COWBELL_NOISE_LEVEL: f32 = 0.15;
+
+const CLAVE_HZ: f32 = 2_500.0;
+const CLAVE_DECAY_S: f32 = 0.025;
+const CLAVE_MAKE_UP: f32 = 1.8;
+
+const IDEAL_MEMBRANE_PARTIALS: [f32; 2] = [1.59, 2.14];
+
+struct OneHeadedDrum {
+    hz: f32,
+    starts_sharp_by: f32,
+    settles_in_s: f32,
+    decay_s: f32,
+    partials: [Partial; IDEAL_MEMBRANE_PARTIALS.len()],
+    strike: Strike,
+    make_up: f32,
+}
+
+struct Partial {
+    level: f32,
+    decay_s: f32,
+}
+
+struct Strike {
+    hz: f32,
+    resonance: f32,
+    decay_s: f32,
+    level: f32,
+}
+
+const HAND_ON_SKIN_RESONANCE: f32 = 1.2;
+const STICK_ON_SKIN_RESONANCE: f32 = 1.0;
+
+const HIGH_BONGO: OneHeadedDrum = OneHeadedDrum {
+    hz: 520.0,
+    starts_sharp_by: 0.06,
+    settles_in_s: 0.02,
+    decay_s: 0.032,
+    partials: [Partial { level: 0.3, decay_s: 0.016 }, Partial { level: 0.12, decay_s: 0.010 }],
+    strike: Strike { hz: 2_400.0, resonance: HAND_ON_SKIN_RESONANCE, decay_s: 0.004, level: 2.0 },
+    make_up: 0.7,
+};
+
+const LOW_BONGO: OneHeadedDrum = OneHeadedDrum {
+    hz: 390.0,
+    starts_sharp_by: 0.06,
+    settles_in_s: 0.02,
+    decay_s: 0.04,
+    partials: [Partial { level: 0.3, decay_s: 0.02 }, Partial { level: 0.12, decay_s: 0.012 }],
+    strike: Strike { hz: 1_800.0, resonance: HAND_ON_SKIN_RESONANCE, decay_s: 0.004, level: 2.0 },
+    make_up: 0.7,
+};
+
+const HIGH_CONGA: OneHeadedDrum = OneHeadedDrum {
+    hz: 280.0,
+    starts_sharp_by: 0.06,
+    settles_in_s: 0.025,
+    decay_s: 0.055,
+    partials: [Partial { level: 0.25, decay_s: 0.028 }, Partial { level: 0.10, decay_s: 0.016 }],
+    strike: Strike { hz: 1_300.0, resonance: HAND_ON_SKIN_RESONANCE, decay_s: 0.005, level: 2.0 },
+    make_up: 0.75,
+};
+
+const LOW_CONGA: OneHeadedDrum = OneHeadedDrum {
+    hz: 190.0,
+    starts_sharp_by: 0.06,
+    settles_in_s: 0.03,
+    decay_s: 0.075,
+    partials: [Partial { level: 0.25, decay_s: 0.035 }, Partial { level: 0.10, decay_s: 0.02 }],
+    strike: Strike { hz: 900.0, resonance: HAND_ON_SKIN_RESONANCE, decay_s: 0.006, level: 2.0 },
+    make_up: 0.75,
+};
+
+const HIGH_TIMBALE: OneHeadedDrum = OneHeadedDrum {
+    hz: 350.0,
+    starts_sharp_by: 0.03,
+    settles_in_s: 0.03,
+    decay_s: 0.09,
+    partials: [Partial { level: 0.6, decay_s: 0.065 }, Partial { level: 0.4, decay_s: 0.04 }],
+    strike: Strike { hz: 5_000.0, resonance: STICK_ON_SKIN_RESONANCE, decay_s: 0.003, level: 2.0 },
+    make_up: 0.5,
+};
+
+const LOW_TIMBALE: OneHeadedDrum = OneHeadedDrum {
+    hz: 235.0,
+    starts_sharp_by: 0.03,
+    settles_in_s: 0.03,
+    decay_s: 0.11,
+    partials: [Partial { level: 0.6, decay_s: 0.08 }, Partial { level: 0.4, decay_s: 0.05 }],
+    strike: Strike { hz: 4_000.0, resonance: STICK_ON_SKIN_RESONANCE, decay_s: 0.003, level: 2.0 },
+    make_up: 0.5,
+};
+
+const ONE_HEADED_DRUMS: [(Pad, OneHeadedDrum); 6] = [
+    (Pad::HighBongo, HIGH_BONGO),
+    (Pad::LowBongo, LOW_BONGO),
+    (Pad::HighConga, HIGH_CONGA),
+    (Pad::LowConga, LOW_CONGA),
+    (Pad::HighTimbale, HIGH_TIMBALE),
+    (Pad::LowTimbale, LOW_TIMBALE),
+];
+
+const SHAKER_HZ: f32 = 3_200.0;
+const SHAKER_RESONANCE: f32 = 5.7;
+const SHAKER_RISES_IN_S: f32 = 0.008;
+const SHAKER_DECAY_S: f32 = 0.03;
+
+const TAMBOURINE_FRAME_HZ: f32 = 2_300.0;
+const TAMBOURINE_FRAME_RESONANCE: f32 = 4.1;
+const TAMBOURINE_FRAME_LEVEL: f32 = 2.0;
+const JINGLES: usize = 2;
+const JINGLES_HZ: [f32; JINGLES] = [5_600.0, 8_100.0];
+const JINGLE_RESONANCES: [f32; JINGLES] = [40.0, 58.0];
+const JINGLE_LEVELS: [f32; JINGLES] = [0.8, 1.0];
+const JINGLES_RETUNED_BY_UP_TO: f32 = 0.05;
+const JINGLE_TUNINGS: usize = 8;
+const JINGLE_COLLISIONS_A_SECOND: f32 = 1_378.0;
+const TAMBOURINE_DECAY_S: f32 = 0.045;
+const TAMBOURINE_MAKE_UP: f32 = 0.5;
+
+fn jingle_tunings(jingle: usize, sample_rate: f32) -> [StateVariableFilter; JINGLE_TUNINGS] {
+    std::array::from_fn(|tuning| {
+        let from_flattest_to_sharpest = 2.0 * tuning as f32 / (JINGLE_TUNINGS - 1) as f32 - 1.0;
+        let hz = JINGLES_HZ[jingle] * (1.0 + JINGLES_RETUNED_BY_UP_TO * from_flattest_to_sharpest);
+        StateVariableFilter::new(below_the_highest_filter(hz, sample_rate), JINGLE_RESONANCES[jingle], sample_rate)
+    })
+}
+
+fn tuning_picked_by(noise: f32) -> usize {
+    (((noise + 1.0) / 2.0 * JINGLE_TUNINGS as f32) as usize).min(JINGLE_TUNINGS - 1)
 }
 
 struct CymbalFilters {
@@ -234,6 +379,7 @@ struct Hit {
     phases: [f32; OSCILLATORS],
     noise: u32,
     filter_memory: [[f32; 2]; 3],
+    jingles_tuned: [usize; JINGLES],
     left_uncut: f32,
     cut: bool,
     last_sound: f32,
@@ -257,6 +403,7 @@ impl Hit {
         phases: [0.0; OSCILLATORS],
         noise: 0,
         filter_memory: [[0.0; 2]; 3],
+        jingles_tuned: [0; JINGLES],
         left_uncut: 1.0,
         cut: false,
         last_sound: 0.0,
@@ -309,7 +456,65 @@ impl Hit {
             Pad::Clap => self.clap(t, kit),
             Pad::ClosedHat | Pad::OpenHat => self.hat(t, kit),
             Pad::Crash | Pad::Ride | Pad::China | Pad::Splash => self.cymbal(t, kit),
+            Pad::Tambourine => self.tambourine(t, kit),
+            Pad::Cowbell => self.cowbell(t, kit),
+            Pad::HighBongo | Pad::LowBongo | Pad::HighConga | Pad::LowConga | Pad::HighTimbale | Pad::LowTimbale => self.one_headed_drum(t, kit),
+            Pad::Shaker => self.shaker(t, kit),
+            Pad::Clave => self.clave(t, kit),
         }
+    }
+
+    fn cowbell(&mut self, t: f32, kit: &Tuning) -> Voiced {
+        let sample_rate = kit.sample_rate;
+        let tones = COWBELL_TONE_LEVELS[0] * self.triangle(0, COWBELL_TONES_HZ[0], sample_rate) + COWBELL_TONE_LEVELS[1] * self.triangle(1, COWBELL_TONES_HZ[1], sample_rate);
+        let raw = self.next_noise();
+        self.filter_memory[1][0] += kit.cowbell_noise_low * (raw - self.filter_memory[1][0]);
+        let impact = faster_inside(t, COWBELL_IMPACT_DECAY_S, COWBELL_TAIL_DECAY_S);
+        let struck = tones + COWBELL_NOISE_LEVEL * impact * self.filter_memory[1][0];
+        let band = kit.cowbell_band.run(&mut self.filter_memory[0], struck).band;
+        Voiced { sound: band * (1.0 + COWBELL_IMPACT_OVER_TAIL * impact), left: fall(t, COWBELL_TAIL_DECAY_S) }
+    }
+
+    fn clave(&mut self, t: f32, kit: &Tuning) -> Voiced {
+        let tone = self.triangle(0, CLAVE_HZ, kit.sample_rate);
+        let band = kit.clave_band.run(&mut self.filter_memory[0], tone).band;
+        Voiced { sound: CLAVE_MAKE_UP * band, left: fall(t, CLAVE_DECAY_S) }
+    }
+
+    fn one_headed_drum(&mut self, t: f32, kit: &Tuning) -> Voiced {
+        let Some(place) = place_among(&ONE_HEADED_DRUMS, self.pad) else { return Voiced::NOTHING };
+        let (drum, strike_band) = (&ONE_HEADED_DRUMS[place].1, &kit.strikes[place]);
+        let hz = drum.hz * (1.0 + drum.starts_sharp_by * fall(t, drum.settles_in_s));
+        let mut skin = self.sine(0, hz, kit.sample_rate);
+        for (which, partial) in drum.partials.iter().enumerate() {
+            let against_the_skin = faster_inside(t, partial.decay_s, drum.decay_s);
+            skin += partial.level * against_the_skin * self.sine(1 + which, hz * IDEAL_MEMBRANE_PARTIALS[which], kit.sample_rate);
+        }
+        let raw = self.next_noise();
+        let strike = strike_band.run(&mut self.filter_memory[0], raw).band;
+        let strike_against_skin = faster_inside(t, drum.strike.decay_s, drum.decay_s);
+        Voiced { sound: drum.make_up * (skin + drum.strike.level * strike_against_skin * strike), left: fall(t, drum.decay_s) }
+    }
+
+    fn shaker(&mut self, t: f32, kit: &Tuning) -> Voiced {
+        let raw = self.next_noise();
+        let gourd = kit.shaker_band.run(&mut self.filter_memory[0], raw).band;
+        let beans_arriving = 1.0 - fall(t, SHAKER_RISES_IN_S);
+        Voiced { sound: beans_arriving * gourd, left: fall(t, SHAKER_DECAY_S) }
+    }
+
+    fn tambourine(&mut self, t: f32, kit: &Tuning) -> Voiced {
+        let collided = (self.next_noise() + 1.0) / 2.0 < kit.jingle_collision_chance;
+        if collided {
+            self.jingles_tuned = [tuning_picked_by(self.next_noise()), tuning_picked_by(self.next_noise())];
+        }
+        let knock = if collided { 1.0 } else { 0.0 };
+        let mut sound = TAMBOURINE_FRAME_LEVEL * kit.tambourine_frame.run(&mut self.filter_memory[0], knock).band;
+        for jingle in 0..JINGLES {
+            let tuned = &kit.jingles[jingle][self.jingles_tuned[jingle]];
+            sound += JINGLE_LEVELS[jingle] * tuned.run(&mut self.filter_memory[1 + jingle], knock).band;
+        }
+        Voiced { sound: TAMBOURINE_MAKE_UP * sound, left: fall(t, TAMBOURINE_DECAY_S) }
     }
 
     fn rim(&mut self, t: f32, kit: &Tuning) -> Voiced {
@@ -323,7 +528,7 @@ impl Hit {
     }
 
     fn cymbal(&mut self, t: f32, kit: &Tuning) -> Voiced {
-        let Some(place) = cymbal_place(self.pad) else { return Voiced { sound: 0.0, left: 0.0 } };
+        let Some(place) = place_among(&CYMBALS, self.pad) else { return Voiced::NOTHING };
         let (shape, filters) = (&CYMBALS[place].1, &kit.cymbals[place]);
         let mut metal = 0.0;
         for pair in 0..CYMBAL_PAIRS {
@@ -421,6 +626,10 @@ struct Voiced {
     left: f32,
 }
 
+impl Voiced {
+    const NOTHING: Voiced = Voiced { sound: 0.0, left: 0.0 };
+}
+
 fn fall(t: f32, seconds: f32) -> f32 {
     (-t / seconds).exp()
 }
@@ -473,6 +682,14 @@ struct Tuning {
     rim_band: StateVariableFilter,
     rim_click: StateVariableFilter,
     cymbals: [CymbalFilters; CYMBALS.len()],
+    cowbell_band: StateVariableFilter,
+    cowbell_noise_low: f32,
+    clave_band: StateVariableFilter,
+    strikes: [StateVariableFilter; ONE_HEADED_DRUMS.len()],
+    shaker_band: StateVariableFilter,
+    tambourine_frame: StateVariableFilter,
+    jingles: [[StateVariableFilter; JINGLE_TUNINGS]; JINGLES],
+    jingle_collision_chance: f32,
     attack_step: f32,
     cut_step: f32,
 }
@@ -497,6 +714,14 @@ impl DrumKit {
                 rim_band: StateVariableFilter::new(below_the_highest_filter(RIM_BAND_HZ, sr), RIM_RESONANCE, sr),
                 rim_click: StateVariableFilter::new(below_the_highest_filter(RIM_CLICK_ABOVE_HZ, sr), FLAT_HIGH_PASS_RESONANCE, sr),
                 cymbals: CYMBALS.each_ref().map(|(_, shape)| CymbalFilters::of(shape, sr)),
+                cowbell_band: StateVariableFilter::new(below_the_highest_filter(COWBELL_BAND_HZ, sr), COWBELL_RESONANCE, sr),
+                cowbell_noise_low: lowpass_coeff_at(COWBELL_NOISE_BELOW_HZ, sr),
+                clave_band: StateVariableFilter::new(below_the_highest_filter(CLAVE_HZ, sr), FLAT_HIGH_PASS_RESONANCE, sr),
+                strikes: ONE_HEADED_DRUMS.each_ref().map(|(_, drum)| StateVariableFilter::new(below_the_highest_filter(drum.strike.hz, sr), drum.strike.resonance, sr)),
+                shaker_band: StateVariableFilter::new(below_the_highest_filter(SHAKER_HZ, sr), SHAKER_RESONANCE, sr),
+                tambourine_frame: StateVariableFilter::new(below_the_highest_filter(TAMBOURINE_FRAME_HZ, sr), TAMBOURINE_FRAME_RESONANCE, sr),
+                jingles: std::array::from_fn(|jingle| jingle_tunings(jingle, sr)),
+                jingle_collision_chance: JINGLE_COLLISIONS_A_SECOND / sr,
                 attack_step: 1.0 / (ATTACK_S * sr),
                 cut_step: 1.0 / (CUT_S * sr),
             },
@@ -677,6 +902,32 @@ mod tests {
         kit.strike(Pad::Kick, NoteKey { track: 1, ..Hit::NONE.key }, 0, 100, |_| PANNED_LEFT);
 
         assert_eq!(kit.hits[0].replaced_sound, Stereo::centred(LAST_SOUND) * PANNED_LEFT);
+    }
+
+    #[test]
+    fn a_jingle_is_built_at_tunings_spread_evenly_from_5_percent_flat_to_5_percent_sharp_and_noise_picks_among_them_all() {
+        let hz_of = |filter: &StateVariableFilter| (filter.a2 / filter.a1).atan() * 48_000.0 / std::f32::consts::PI;
+        for jingle in 0..JINGLES {
+            let tunings = jingle_tunings(jingle, 48_000.0).map(|filter| hz_of(&filter) / JINGLES_HZ[jingle]);
+            assert!((tunings[0] - 0.95).abs() < 1e-3 && (tunings[JINGLE_TUNINGS - 1] - 1.05).abs() < 1e-3, "{tunings:?}");
+            assert!(tunings.windows(2).all(|pair| (pair[1] - pair[0] - 0.1 / (JINGLE_TUNINGS - 1) as f32).abs() < 1e-3), "{tunings:?}");
+        }
+        assert_eq!([-1.0, -0.76, 0.0, 0.74, 0.99, 1.0].map(tuning_picked_by), [0, 0, 4, 6, 7, 7]);
+    }
+
+    #[test]
+    fn a_shaped_pad_is_found_by_its_place_among_its_kind_and_no_other_pad_is() {
+        assert_eq!(place_among(&CYMBALS, Pad::Ride), Some(1));
+        assert_eq!(place_among(&ONE_HEADED_DRUMS, Pad::LowTimbale), Some(5));
+        assert_eq!(place_among(&ONE_HEADED_DRUMS, Pad::Ride), None);
+        assert_eq!(place_among(&CYMBALS, Pad::Cowbell), None);
+    }
+
+    #[test]
+    fn every_partial_and_strike_of_a_one_headed_drum_dies_before_its_note_does() {
+        for (pad, drum) in &ONE_HEADED_DRUMS {
+            assert!(drum.partials.iter().all(|partial| partial.decay_s < drum.decay_s) && drum.strike.decay_s < drum.decay_s, "{}", pad.name());
+        }
     }
 
     #[test]

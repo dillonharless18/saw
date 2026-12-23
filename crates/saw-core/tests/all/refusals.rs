@@ -124,7 +124,7 @@ fn a_bad_volume_says_the_fader_runs_from_0_to_1() {
 
 #[test]
 fn not_a_pad_names_the_note_and_lists_every_pad_with_its_pitch() {
-    let pads = "kick C2, rim C#2, snare D2, clap D#2, low tom A2, mid tom B2, high tom D3, closed hat F#2, open hat A#2, crash C#3, ride D#3, china E3, splash G3";
+    let pads = "kick C2, rim C#2, snare D2, clap D#2, low tom A2, mid tom B2, high tom D3, closed hat F#2, open hat A#2, crash C#3, ride D#3, china E3, splash G3, tambourine F#3, cowbell G#3, high bongo C4, low bongo C#4, high conga D#4, low conga E4, high timbale F4, low timbale F#4, shaker A#4, clave D#5";
     assert_eq!(
         CommandError::NotAPad(None).to_string(),
         format!("the new note would be on a drum track, which takes only hits on its pads: {pads}")
@@ -429,7 +429,8 @@ fn a_transformed_note_the_project_refuses_is_said_with_its_position_and_the_proj
         refused.to_string(),
         "nothing was proposed: the note at 1.1.000 was refused: the new note would be on a drum track, which takes only hits on \
          its pads: kick C2, rim C#2, snare D2, clap D#2, low tom A2, mid tom B2, high tom D3, closed hat F#2, open hat A#2, crash \
-         C#3, ride D#3, china E3, splash G3"
+         C#3, ride D#3, china E3, splash G3, tambourine F#3, cowbell G#3, high bongo C4, low bongo C#4, high conga D#4, low conga E4, \
+         high timbale F4, low timbale F#4, shaker A#4, clave D#5"
     );
     assert_eq!(s.proposal(), None);
 }

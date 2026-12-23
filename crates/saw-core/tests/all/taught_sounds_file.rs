@@ -83,7 +83,7 @@ fn a_file_from_a_newer_saw_is_refused_in_words() {
 #[test]
 fn damaged_text_is_refused_in_words() {
     let text = taught_sounds_text(&a_few_taught());
-    for damaged in [String::new(), text[..text.len() / 2].to_string(), text.replace("closed hat", "cowbell"), "{\"format\": \"saw-project\", \"version\": 1}".to_string()] {
+    for damaged in [String::new(), text[..text.len() / 2].to_string(), text.replace("closed hat", "gong"), "{\"format\": \"saw-project\", \"version\": 1}".to_string()] {
         let refused = taught_sounds_from_text(&damaged).unwrap_err();
         assert!(matches!(refused, StorageError::Damaged(_)), "{damaged:?} gave {refused:?}");
     }

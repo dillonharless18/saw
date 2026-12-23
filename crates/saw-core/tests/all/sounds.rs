@@ -1,6 +1,6 @@
 use crate::common;
 
-use common::{C4, SIXTEENTH, gliding_for, new_session, saved_json, summary};
+use common::{C4, G4, SIXTEENTH, gliding_for, new_session, saved_json, summary};
 use saw_core::{
     Command, CommandError, Lyric, NoteRef, NotesWrite, PADS, Pad, Project, SOUNDS, Session, Sound, TrackId, TrackKind, TrackSetting, Transform,
     TransformError, TransformTarget,
@@ -57,7 +57,7 @@ fn each_sound_has_a_name_and_a_name_taken_is_numbered_past() {
 }
 
 #[test]
-fn the_kit_has_thirteen_pads_on_their_general_midi_notes_the_drums_then_the_cymbals_each_in_note_order() {
+fn the_kit_has_twenty_three_pads_on_their_general_midi_notes_the_drums_then_the_cymbals_then_the_percussion_each_in_note_order() {
     let pads: Vec<(&str, u8)> = PADS.iter().map(|pad| (pad.name(), pad.pitch())).collect();
     assert_eq!(
         pads,
@@ -75,6 +75,16 @@ fn the_kit_has_thirteen_pads_on_their_general_midi_notes_the_drums_then_the_cymb
             ("ride", 51),
             ("china", 52),
             ("splash", 55),
+            ("tambourine", 54),
+            ("cowbell", 56),
+            ("high bongo", 60),
+            ("low bongo", 61),
+            ("high conga", 63),
+            ("low conga", 64),
+            ("high timbale", 65),
+            ("low timbale", 66),
+            ("shaker", 70),
+            ("clave", 75),
         ]
     );
 
@@ -86,7 +96,7 @@ fn the_kit_has_thirteen_pads_on_their_general_midi_notes_the_drums_then_the_cymb
 #[test]
 fn every_pitch_that_is_no_pads_note_is_refused_on_a_drum_track_naming_the_pads_on_their_new_notes() {
     let (mut s, drums) = new_synth_project_plus_drums();
-    let pads = "kick C2, rim C#2, snare D2, clap D#2, low tom A2, mid tom B2, high tom D3, closed hat F#2, open hat A#2, crash C#3, ride D#3, china E3, splash G3";
+    let pads = "kick C2, rim C#2, snare D2, clap D#2, low tom A2, mid tom B2, high tom D3, closed hat F#2, open hat A#2, crash C#3, ride D#3, china E3, splash G3, tambourine F#3, cowbell G#3, high bongo C4, low bongo C#4, high conga D#4, low conga E4, high timbale F4, low timbale F#4, shaker A#4, clave D#5";
 
     for pitch in (0..=127).filter(|pitch| PADS.iter().all(|pad| pad.pitch() != *pitch)) {
         assert_eq!(Pad::at_pitch(pitch), None, "{pitch}");
@@ -113,12 +123,12 @@ fn a_note_that_is_on_no_pad_is_refused_on_a_drum_track_and_is_fine_on_a_synth() 
     let (mut s, drums) = new_synth_project_plus_drums();
     let synth = s.project().tracks()[0].id;
 
-    let refused = note_at_the_start(&mut s, drums, C4).unwrap_err();
+    let refused = note_at_the_start(&mut s, drums, G4).unwrap_err();
 
     assert_eq!(refused, CommandError::NotAPad(None));
     let reason = refused.to_string();
     assert!(
-        reason.contains("kick C2") && reason.contains("splash G3"),
+        reason.contains("kick C2") && reason.contains("clave D#5"),
         "names every pad with the pitch its hits are written as, for whoever has to try again: {reason}"
     );
     assert!(s.project().timeline_notes().is_empty());
@@ -128,7 +138,7 @@ fn a_note_that_is_on_no_pad_is_refused_on_a_drum_track_and_is_fine_on_a_synth() 
 #[test]
 fn a_hit_can_be_moved_to_another_pad_but_not_off_the_pads() {
     let (mut s, drums) = new_synth_project_plus_drums();
-    let hit = note_at_the_start(&mut s, drums, Pad::Splash.pitch()).unwrap();
+    let hit = note_at_the_start(&mut s, drums, Pad::Clave.pitch()).unwrap();
 
     let off_the_top = s.edit(vec![Command::MoveNotes {
         notes: hit.clone(),
@@ -143,7 +153,7 @@ fn a_hit_can_be_moved_to_another_pad_but_not_off_the_pads() {
         delta_pitch: -1,
     }])
     .unwrap();
-    assert_eq!(s.project().timeline_notes()[0].pitch, Pad::China.pitch());
+    assert_eq!(s.project().timeline_notes()[0].pitch, Pad::Shaker.pitch());
 }
 
 #[test]
@@ -208,23 +218,23 @@ fn shifting_hits_down_takes_each_one_the_same_number_of_pads_down_the_kit() {
 }
 
 #[test]
-fn shifting_a_splash_up_is_refused_naming_the_hit_and_the_top_pad() {
+fn shifting_a_clave_up_is_refused_naming_the_hit_and_the_top_pad() {
     let (mut s, drums) = new_synth_project_plus_drums();
-    note_at_the_start(&mut s, drums, Pad::Splash.pitch()).unwrap();
+    note_at_the_start(&mut s, drums, Pad::Clave.pitch()).unwrap();
 
     let refused = s.transform_notes(drums_bar(1), Transform::ShiftPad { pads: 1 }).unwrap_err();
 
     assert_eq!(
         refused,
         TransformError::PastTheLastPad {
-            hit: "splash".to_string(),
+            hit: "clave".to_string(),
             position: "1.1.000".to_string(),
             above: true,
         }
     );
     assert_eq!(
         refused.to_string(),
-        "nothing was proposed: that would take the splash at 1.1.000 past the top pad, the splash. Shift by \
+        "nothing was proposed: that would take the clave at 1.1.000 past the top pad, the clave. Shift by \
          fewer pads, or leave that hit out."
     );
     assert!(s.proposal().is_none());
@@ -347,14 +357,14 @@ fn a_file_with_a_sound_this_build_does_not_know_or_a_hit_on_no_pad_is_not_opened
     assert!(Project::from_file_text(&unknown.to_string()).is_err());
 
     let synth = s.project().tracks()[0].id;
-    note_at_the_start(&mut s, synth, C4).unwrap();
+    note_at_the_start(&mut s, synth, G4).unwrap();
     let mut synth_holding_a_note_on_no_pad_given_the_kit = saved_json(s.project());
     synth_holding_a_note_on_no_pad_given_the_kit["tracks"][0]["sound"] = json!("drums");
     let refused = Project::from_file_text(&synth_holding_a_note_on_no_pad_given_the_kit.to_string()).unwrap_err();
     assert!(refused.to_string().contains("pad"), "{refused}");
 }
 
-const PAD_WORDS_CLAUDE_READS_AND_WRITES: &str = "kick, rim, snare, clap, low-tom, mid-tom, high-tom, closed-hat, open-hat, crash, ride, china, splash";
+const PAD_WORDS_CLAUDE_READS_AND_WRITES: &str = "kick, rim, snare, clap, low-tom, mid-tom, high-tom, closed-hat, open-hat, crash, ride, china, splash, tambourine, cowbell, high-bongo, low-bongo, high-conga, low-conga, high-timbale, low-timbale, shaker, clave";
 
 #[test]
 fn claude_reads_a_drum_tracks_hits_by_the_names_of_their_pads() {
@@ -433,7 +443,7 @@ fn what_claude_reads_of_a_drum_track_can_be_written_back_as_it_is() {
 fn a_pitch_or_a_word_that_is_no_pad_is_refused_on_a_drum_track_and_the_pads_are_listed() {
     let (mut s, _) = new_synth_project_plus_drums();
 
-    for no_pad in ["C2", "cowbell"] {
+    for no_pad in ["C2", "gong"] {
         let line = format!("1.1.000 {no_pad} 1/16 v100");
         let refused = s.write_notes(NotesWrite::new("Drums", 1, 1, &line)).unwrap_err().to_string();
 
@@ -620,7 +630,7 @@ fn an_empty_track_can_become_a_kit_and_go_back() {
 
     set_sound(&mut s, track, Sound::DrumKit).unwrap();
     assert_eq!(sound_of(&s, track), Some(Sound::DrumKit));
-    assert_eq!(note_at_the_start(&mut s, track, C4), Err(CommandError::NotAPad(None)));
+    assert_eq!(note_at_the_start(&mut s, track, G4), Err(CommandError::NotAPad(None)));
 
     set_sound(&mut s, track, Sound::Bass).unwrap();
     assert_eq!(sound_of(&s, track), Some(Sound::Bass));
@@ -703,7 +713,7 @@ fn each_sound_says_which_rows_an_empty_track_of_it_shows() {
 
     assert_eq!(Sound::Synth.home_range(), C3_TO_B4);
     assert_eq!(Sound::Bass.home_range(), E1_TO_D_SHARP_3, "two octaves up from the bass guitar's lowest note");
-    assert_eq!(Sound::DrumKit.home_range(), (Pad::Kick.pitch(), Pad::Splash.pitch()), "from the lowest pad's note to the highest's");
+    assert_eq!(Sound::DrumKit.home_range(), (Pad::Kick.pitch(), Pad::Clave.pitch()), "from the lowest pad's note to the highest's");
 }
 
 #[test]
@@ -989,7 +999,7 @@ fn every_sound_opens_on_its_own_rows_and_only_the_kit_on_its_pads() {
             (Sound::AltoSax, (53, 76), false),
             (Sound::TenorSax, (46, 69), false),
             (Sound::BaritoneSax, (36, 59), false),
-            (Sound::DrumKit, (36, 55), true),
+            (Sound::DrumKit, (36, 75), true),
         ]
     );
 }
@@ -1058,8 +1068,8 @@ fn moving_a_mixed_selection_of_hits_takes_each_one_the_same_number_of_pads() {
 }
 
 #[test]
-fn moving_the_splash_up_or_the_kick_down_is_refused_and_no_hit_moves() {
-    for (off_the_end, pads) in [(Pad::Splash, 1), (Pad::Kick, -1)] {
+fn moving_the_clave_up_or_the_kick_down_is_refused_and_no_hit_moves() {
+    for (off_the_end, pads) in [(Pad::Clave, 1), (Pad::Kick, -1)] {
         let (mut s, hits) = drums_hitting(&[Pad::Clap, off_the_end]);
         let (before, steps_before) = (summary(s.project()), s.done_step_ids());
 
@@ -1173,6 +1183,15 @@ fn the_open_hat_moved_up_one_lands_on_the_crash_and_each_cymbal_on_the_next() {
 }
 
 #[test]
+fn the_splash_moved_up_one_lands_on_the_tambourine_and_each_high_drum_on_its_low_one() {
+    let (mut s, hits) = drums_hitting(&[Pad::Splash, Pad::HighBongo, Pad::HighConga, Pad::HighTimbale]);
+
+    moved_by(&mut s, &hits, 1).unwrap();
+
+    assert_eq!(pads_hit(&s), [Some(Pad::Tambourine), Some(Pad::LowBongo), Some(Pad::LowConga), Some(Pad::LowTimbale)]);
+}
+
+#[test]
 fn the_high_tom_moved_up_one_lands_on_the_closed_hat_the_next_row_though_a_lower_note() {
     let (mut s, hits) = drums_hitting(&[Pad::HighTom]);
 
@@ -1193,7 +1212,7 @@ fn claudes_shift_pad_1_on_the_kick_and_the_closed_hat_proposes_the_rim_and_the_o
 }
 
 #[test]
-fn claudes_shift_pad_1_takes_each_pad_to_the_next_up_the_kits_list_from_the_kick_to_the_splash() {
+fn claudes_shift_pad_1_takes_each_pad_to_the_next_up_the_kits_list_from_the_kick_to_the_clave() {
     for step in PADS.windows(2) {
         let (mut s, _) = drums_hitting(&[step[0]]);
 

@@ -169,7 +169,7 @@ fn one_hit_left_to_ring(pad: Pad) -> Vec<f32> {
 fn every_pad_dies_away_to_nothing() {
     for pad in PADS {
         let long = one_hit_left_to_ring(pad);
-        let over_by = if PADS_BEFORE_THE_RIM_AND_CYMBALS.contains(&pad) { 2 * SECOND } else { LONGER_THAN_A_CRASH_RINGS };
+        let over_by = if CYMBALS.contains(&pad) { LONGER_THAN_A_CRASH_RINGS } else { 2 * SECOND };
         assert_eq!(peak(&long[over_by..]), 0.0, "{} never ends", pad.name());
     }
 }
@@ -617,4 +617,232 @@ fn a_new_pad_is_in_the_mix_file_and_its_tracks_stem_as_it_is_heard_playing() {
         assert_eq!(mix, playing, "{} in the mix file", pad.name());
         assert_eq!(stem, playing, "{} in the stem", pad.name());
     }
+}
+
+fn power_at(samples: &[f32], hz: f32) -> f32 {
+    let turn = std::f32::consts::TAU * hz / SAMPLE_RATE as f32;
+    let (with, against) = samples.iter().enumerate().fold((0.0f64, 0.0f64), |(with, against), (at, sample)| {
+        let angle = f64::from(turn) * at as f64;
+        (with + f64::from(*sample) * angle.cos(), against + f64::from(*sample) * angle.sin())
+    });
+    ((with * with + against * against) / (samples.len() as f64).powi(2)) as f32
+}
+
+fn loudest_hz_between(samples: &[f32], low: u32, high: u32) -> f32 {
+    (low..=high).map(|hz| hz as f32).max_by(|a, b| power_at(samples, *a).total_cmp(&power_at(samples, *b))).unwrap_or(0.0)
+}
+
+fn power_between(samples: &[f32], low: u32, high: u32) -> f32 {
+    (low..=high).step_by(10).map(|hz| power_at(samples, hz as f32)).sum()
+}
+
+const MS: usize = SECOND / 1_000;
+
+fn one_hit_clear_of_the_fade_in(pad: Pad) -> Vec<f32> {
+    let the_second_beat = SECOND / 2;
+    played_from_its_start(&drums(&[hit(pad, A_BEAT)]).0, the_second_beat + SECOND)[the_second_beat..].to_vec()
+}
+
+fn heard_clear_of_the_fade_in_for_seconds(pad: Pad) -> f32 {
+    one_hit_clear_of_the_fade_in(pad).iter().rposition(|sample| sample.abs() > INAUDIBLE).unwrap_or(0) as f32 / SECOND as f32
+}
+
+fn share_above_1_khz(samples: &[f32]) -> f32 {
+    1.0 - share_below(samples, 1_000.0)
+}
+
+fn within(of: f32, measured: f32, hz: f32) -> bool {
+    (measured - hz).abs() <= of
+}
+
+const THE_HAND_PERCUSSION: [Pad; 10] = [
+    Pad::Tambourine,
+    Pad::Cowbell,
+    Pad::HighBongo,
+    Pad::LowBongo,
+    Pad::HighConga,
+    Pad::LowConga,
+    Pad::HighTimbale,
+    Pad::LowTimbale,
+    Pad::Shaker,
+    Pad::Clave,
+];
+
+#[test]
+fn each_hand_percussion_pad_struck_clear_of_the_fade_in_is_heard_and_is_about_as_loud_as_a_tom_at_most() {
+    let tom = peak(&one_hit_clear_of_the_fade_in(Pad::HighTom));
+    for pad in THE_HAND_PERCUSSION {
+        let heard = peak(&one_hit_clear_of_the_fade_in(pad));
+        assert!(heard > 0.1 && heard < 1.1 * tom, "{}: {heard}, a high tom {tom}", pad.name());
+    }
+}
+
+#[test]
+fn the_cowbells_two_tones_are_within_3_hz_of_587_and_845_hz_the_higher_the_louder() {
+    let heard = one_hit_clear_of_the_fade_in(Pad::Cowbell);
+    let ring = &heard[..SECOND / 4];
+
+    let (lower, higher) = (loudest_hz_between(ring, 400, 700), loudest_hz_between(ring, 701, 1_200));
+
+    assert!(within(3.0, lower, 587.0) && within(3.0, higher, 845.0), "the cowbell's tones are at {lower} and {higher} Hz");
+    assert!(power_at(ring, 845.0) > power_at(ring, 587.0), "a little more of the higher tone gives the clank");
+    assert!(power_at(ring, 700.0) < 0.01 * power_at(ring, 587.0), "nothing sounds between the two tones");
+    assert!(power_at(ring, 3.0 * 845.0) > 0.1 * power_at(ring, 845.0), "the band at 2.64 kHz lifts the overtones near it");
+}
+
+#[test]
+fn a_cowbell_is_a_loud_impact_then_a_quieter_tail_that_rings_a_third_of_a_second() {
+    let heard = one_hit_clear_of_the_fade_in(Pad::Cowbell);
+
+    let (impact, soon_after, later) = (peak(&heard[..5 * MS]), peak(&heard[20 * MS..30 * MS]), peak(&heard[40 * MS..50 * MS]));
+    let seconds = heard_clear_of_the_fade_in_for_seconds(Pad::Cowbell);
+
+    assert!(impact > 2.5 * soon_after, "the impact stands well above the tail: {impact} then {soon_after}");
+    assert!(soon_after < 1.6 * later, "and the tail falls slowly: {soon_after} then {later}");
+    assert!(seconds > 0.25 && seconds < 0.5, "the cowbell is heard for {seconds} s");
+}
+
+#[test]
+fn a_clave_is_one_steady_tone_at_2_5_khz_gone_in_under_a_fifth_of_a_second() {
+    let heard = one_hit_clear_of_the_fade_in(Pad::Clave);
+
+    let tone = loudest_hz_between(&heard[..FIRST_50_MS], 1_000, 5_000);
+    let crossings_in_20_ms = zero_crossings(&heard[5 * MS..25 * MS]);
+    let seconds = heard_clear_of_the_fade_in_for_seconds(Pad::Clave);
+
+    assert!(within(10.0, tone, 2_500.0), "the clave sounds at {tone} Hz");
+    assert!(crossings_in_20_ms.abs_diff(100) <= 2, "a tone at 2.5 kHz with nothing else in it crosses zero 100 times in 20 ms: {crossings_in_20_ms}");
+    assert!(seconds > 0.08 && seconds < 0.2, "the clave is heard for {seconds} s");
+    assert!(seconds < heard_clear_of_the_fade_in_for_seconds(Pad::Cowbell), "shorter than the cowbell");
+}
+
+const ONE_HEADED_DRUMS_AND_THEIR_NOTES: [(Pad, f32); 6] =
+    [(Pad::LowConga, 190.0), (Pad::HighConga, 280.0), (Pad::LowBongo, 390.0), (Pad::HighBongo, 520.0), (Pad::LowTimbale, 235.0), (Pad::HighTimbale, 350.0)];
+
+fn note_ringing(heard: &[f32], near: f32) -> f32 {
+    loudest_hz_between(heard, (0.8 * near) as u32, (1.25 * near) as u32)
+}
+
+#[test]
+fn each_conga_bongo_and_timbale_rings_at_its_own_note_the_congas_lowest_and_the_bongos_highest() {
+    for (pad, hz) in ONE_HEADED_DRUMS_AND_THEIR_NOTES {
+        let heard = one_hit_clear_of_the_fade_in(pad);
+        let settled = note_ringing(&heard[50 * MS..150 * MS], hz);
+        assert!(within(0.01 * hz, settled, hz), "{} settles at {settled} Hz, not {hz}", pad.name());
+        assert_eq!(loudest_hz_between(&heard[50 * MS..150 * MS], 100, 1_500), settled, "{}'s loudest tone is its note", pad.name());
+    }
+}
+
+#[test]
+fn a_conga_or_bongo_starts_sharp_and_settles_more_than_a_timbale_does() {
+    let sharp_at_the_strike = |pad: Pad, hz: f32| {
+        let heard = one_hit_clear_of_the_fade_in(pad);
+        note_ringing(&heard[..25 * MS], hz) / note_ringing(&heard[50 * MS..150 * MS], hz)
+    };
+
+    let [low_conga, high_conga, low_bongo, high_bongo, low_timbale, high_timbale] = ONE_HEADED_DRUMS_AND_THEIR_NOTES.map(|(pad, hz)| sharp_at_the_strike(pad, hz));
+
+    for hand_drum in [low_conga, high_conga, low_bongo, high_bongo] {
+        assert!(hand_drum > 1.02 && hand_drum < 1.06, "about half a semitone sharp over the first 25 ms: {hand_drum}");
+    }
+    for timbale in [low_timbale, high_timbale] {
+        assert!(timbale > 1.005 && timbale < 1.02, "a timbale barely moves: {timbale}");
+    }
+}
+
+#[test]
+fn bongos_are_over_first_then_congas_then_timbales_and_the_low_drum_of_a_pair_rings_longer() {
+    let [low_conga, high_conga, low_bongo, high_bongo, low_timbale, high_timbale] = ONE_HEADED_DRUMS_AND_THEIR_NOTES.map(|(pad, _)| heard_clear_of_the_fade_in_for_seconds(pad));
+
+    assert!(
+        high_bongo < low_bongo && low_bongo < high_conga && high_conga < low_conga && low_conga < high_timbale && high_timbale < low_timbale,
+        "bongos {high_bongo} {low_bongo} s, congas {high_conga} {low_conga} s, timbales {high_timbale} {low_timbale} s"
+    );
+    assert!(high_bongo > 0.1 && low_timbale < heard_clear_of_the_fade_in_for_seconds(Pad::HighTom), "from {high_bongo} s to {low_timbale} s, none as long as a tom");
+}
+
+#[test]
+fn a_conga_bongo_or_timbale_opens_with_a_burst_brighter_than_its_ring() {
+    for (pad, _) in ONE_HEADED_DRUMS_AND_THEIR_NOTES {
+        let heard = one_hit_clear_of_the_fade_in(pad);
+        let (strike, ring) = (share_above_1_khz(&heard[..5 * MS]), share_above_1_khz(&heard[30 * MS..60 * MS]));
+        assert!(strike > 1.5 * ring, "{}: {strike} of the strike is above 1 kHz, {ring} of the ring", pad.name());
+    }
+}
+
+#[test]
+fn a_timbale_rings_with_the_skins_own_overtone_at_1_59_times_its_note_far_more_than_a_conga_does() {
+    let overtone = |pad: Pad, hz: f32| {
+        let heard = one_hit_clear_of_the_fade_in(pad);
+        let ring = &heard[20 * MS..120 * MS];
+        let note = note_ringing(ring, hz);
+        power_at(ring, 1.59 * note) / power_at(ring, note)
+    };
+
+    let [low_conga, high_conga, low_bongo, high_bongo, low_timbale, high_timbale] = ONE_HEADED_DRUMS_AND_THEIR_NOTES.map(|(pad, hz)| overtone(pad, hz));
+
+    for hand_drum in [low_conga, high_conga, low_bongo, high_bongo] {
+        assert!(hand_drum > 0.003 && hand_drum < 0.03, "a hand drum's overtone is there and faint: {hand_drum}");
+    }
+    for timbale in [low_timbale, high_timbale] {
+        assert!(timbale > 0.1 && timbale > 10.0 * low_conga.max(high_conga), "a timbale's overtone rings on: {timbale}");
+    }
+}
+
+#[test]
+fn a_shaker_swells_for_a_moment_before_it_falls_and_is_gone_in_a_fifth_of_a_second() {
+    let heard = one_hit_clear_of_the_fade_in(Pad::Shaker);
+
+    let (at_the_start, a_moment_on, later) = (rms(&heard[..2 * MS]), rms(&heard[8 * MS..16 * MS]), rms(&heard[40 * MS..50 * MS]));
+    let seconds = heard_clear_of_the_fade_in_for_seconds(Pad::Shaker);
+
+    assert!(a_moment_on > 3.0 * at_the_start, "the beans arrive over a few ms: {at_the_start} then {a_moment_on}");
+    assert!(later < 0.5 * a_moment_on, "then it falls: {later}");
+    assert!(seconds > 0.08 && seconds < 0.2, "the shaker is heard for {seconds} s");
+}
+
+#[test]
+fn a_shaker_is_noise_around_3_2_khz_with_little_below_2_or_above_5() {
+    let heard = one_hit_clear_of_the_fade_in(Pad::Shaker);
+    let ring = &heard[..100 * MS];
+
+    let (below, around, above) = (power_between(ring, 500, 2_000), power_between(ring, 2_600, 3_800), power_between(ring, 5_000, 12_000));
+
+    assert!(around > 5.0 * below && around > 5.0 * above, "below 2 kHz {below}, around 3.2 kHz {around}, above 5 kHz {above}");
+    let loudest_bin = power_at(ring, loudest_hz_between(ring, 2_600, 3_800));
+    assert!(loudest_bin < 0.1 * around, "noise, not a tone: its loudest 10 Hz holds {loudest_bin} of {around}");
+}
+
+#[test]
+fn a_tambourine_is_struck_at_once_rings_longer_than_a_shaker_and_is_far_brighter() {
+    let (tambourine, shaker) = (one_hit_clear_of_the_fade_in(Pad::Tambourine), one_hit_clear_of_the_fade_in(Pad::Shaker));
+
+    let (at_the_start, a_moment_on) = (rms(&tambourine[..5 * MS]), rms(&tambourine[8 * MS..16 * MS]));
+    let (seconds, shakers) = (heard_clear_of_the_fade_in_for_seconds(Pad::Tambourine), heard_clear_of_the_fade_in_for_seconds(Pad::Shaker));
+    let brightness = |heard: &[f32]| zero_crossings(&heard[5 * MS..45 * MS]);
+
+    assert!(at_the_start > 0.7 * a_moment_on, "no swell: {at_the_start} then {a_moment_on}");
+    assert!(seconds > shakers && seconds > 0.15 && seconds < 0.35, "the tambourine is heard for {seconds} s, the shaker {shakers} s");
+    assert!(brightness(&tambourine) > 2 * brightness(&shaker), "tambourine {}, shaker {}", brightness(&tambourine), brightness(&shaker));
+}
+
+#[test]
+fn a_tambourines_jingles_ring_around_5_6_and_8_1_khz_each_smeared_wider_than_one_steady_ring_over_a_faint_knock_of_the_frame() {
+    let heard = one_hit_clear_of_the_fade_in(Pad::Tambourine);
+    let ring = &heard[..100 * MS];
+
+    let (lower, between, higher) = (power_between(ring, 5_300, 5_900), power_between(ring, 6_400, 7_200), power_between(ring, 7_700, 8_500));
+    let frame = power_between(ring, 2_000, 2_600);
+    let (lower_centre, higher_centre) = (power_between(ring, 5_530, 5_670), power_between(ring, 8_000, 8_200));
+
+    assert!(lower > 20.0 * between && higher > 20.0 * between, "jingles {lower} and {higher}, between them {between}");
+    assert!(lower_centre < 0.6 * lower && higher_centre < 0.6 * higher, "retuned at each collision, a jingle spreads past its own width: {lower_centre} of {lower}, {higher_centre} of {higher}");
+    assert!(frame > 0.002 * higher && frame < 0.1 * higher, "the frame is faint under the jingles: {frame} against {higher}");
+}
+
+#[test]
+fn known_bug_429_the_rim_struck_clear_of_the_fade_in_is_louder_than_the_ceiling_the_kit_is_held_to() {
+    let rim = peak(&one_hit_clear_of_the_fade_in(Pad::Rim));
+
+    assert!(rim > 0.35, "the rim under the fade-in at the start passes every_pad_sounds_and_none_is_too_loud; clear of it, it peaks at {rim}");
 }

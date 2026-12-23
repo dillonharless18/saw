@@ -2463,7 +2463,7 @@ mod tests {
     #[test]
     fn the_refusal_of_a_hit_on_no_pad_checks_it_as_mapped_and_names_the_pitch_saved() {
         const ON_NO_PAD_TODAY: u8 = 50;
-        const ON_NO_PAD_EVER: u8 = 60;
+        const ON_NO_PAD_EVER: u8 = 20;
         let fifty_was_the_kick = |pitch| if pitch == ON_NO_PAD_TODAY { Some(Pad::Kick) } else { None };
 
         assert_eq!(opened_from_a_kit_clip_of(&[ON_NO_PAD_TODAY], fifty_was_the_kick), Ok(vec![Pad::Kick.pitch()]));

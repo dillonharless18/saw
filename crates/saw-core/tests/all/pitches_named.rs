@@ -97,7 +97,7 @@ fn a_pitch_name_on_a_kit_is_refused_with_the_pad_words_and_nothing_is_found() {
     let words = refused.to_string();
     assert!(words.contains("nothing is selected"), "{words}");
     assert!(words.contains("`G2` is not a pad of the drum kit"), "{words}");
-    assert!(words.contains("kick, rim, snare, clap, low-tom, mid-tom, high-tom, closed-hat, open-hat, crash, ride, china, splash"), "{words}");
+    assert!(words.contains("kick, rim, snare, clap, low-tom, mid-tom, high-tom, closed-hat, open-hat, crash, ride, china, splash, tambourine, cowbell, high-bongo, low-bongo, high-conga, low-conga, high-timbale, low-timbale, shaker, clave"), "{words}");
     assert!(!words.contains("`closed-hat`:"), "{words}");
 }
 

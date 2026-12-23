@@ -713,7 +713,7 @@ fn a_file_with_several_faults_is_refused_for_the_first_rule_checked() {
         ("lost clip, volume", |f| { f["tracks"][0]["placements"][0]["clip"] = json!(99); f["tracks"][0]["volume"] = json!(1.5); }, "track \"Synth\" places clip 99, which is not in the file"),
         ("volume, sound", |f| { f["tracks"][0]["volume"] = json!(1.5); f["tracks"][0]["sound"] = json!("theremin"); }, "track \"Synth\" has a volume of 1.5, which is not from 0 to 1"),
         ("sound, key", |f| { f["tracks"][1]["sound"] = json!("theremin"); f["key"] = json!({ "root": 12, "scale": "major" }); }, "track \"Bass\" has the sound \"theremin\", which this version of SAW does not have"),
-        ("pads, key", |f| { f["tracks"][0]["sound"] = json!("drums"); f["key"] = json!({ "root": 12, "scale": "major" }); }, "drum track \"Synth\" has a note of pitch 60, which is none of the kit's pads"),
+        ("pads, key", |f| { f["tracks"][0]["sound"] = json!("drums"); f["clips"][0]["notes"][0]["pitch"] = json!(67); f["key"] = json!({ "root": 12, "scale": "major" }); }, "drum track \"Synth\" has a note of pitch 67, which is none of the kit's pads"),
         ("earlier track, later track", |f| { f["tracks"][0]["volume"] = json!(1.5); f["tracks"][1]["name"] = json!(""); }, "track \"Synth\" has a volume of 1.5, which is not from 0 to 1"),
         ("track, key", |f| { f["tracks"][0]["name"] = json!(""); f["key"] = json!({ "root": 12, "scale": "major" }); }, "track 2 has no name"),
     ];

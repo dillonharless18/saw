@@ -285,14 +285,24 @@ const CRASH: u8 = 49;
 const HIGH_TOM: u8 = 50;
 const RIDE: u8 = 51;
 const CHINA: u8 = 52;
+const TAMBOURINE: u8 = 54;
 const SPLASH: u8 = 55;
+const COWBELL: u8 = 56;
+const HIGH_BONGO: u8 = 60;
+const LOW_BONGO: u8 = 61;
+const HIGH_CONGA: u8 = 63;
+const LOW_CONGA: u8 = 64;
+const HIGH_TIMBALE: u8 = 65;
+const LOW_TIMBALE: u8 = 66;
+const MARACAS_PLAYED_BY_THE_SHAKER: u8 = 70;
+const CLAVES: u8 = 75;
 
 #[test]
 fn a_drum_tracks_hits_are_on_channel_10_at_their_general_midi_notes() {
     let mut p = four_four_bars_long(BARS);
     let drums = p.add_track_playing("Drums", Sound::DrumKit);
     let hits = PADS.iter().enumerate().map(|(step, pad)| quarter_note(pad.pitch(), step as u64 * QUARTER)).collect();
-    place(&mut p, drums, 4 * BAR, hits, 0);
+    place(&mut p, drums, 6 * BAR, hits, 0);
 
     let bytes = written(&p);
     let smf = read(&bytes);
@@ -301,7 +311,13 @@ fn a_drum_tracks_hits_are_on_channel_10_at_their_general_midi_notes() {
     assert_eq!(channels_in(track), [DRUM_CHANNEL]);
     let mut pitches: Vec<u8> = notes_in(track).iter().map(|note| note.pitch).collect();
     pitches.sort();
-    assert_eq!(pitches, [KICK, RIM, SNARE, CLAP, CLOSED_HAT, LOW_TOM, OPEN_HAT, MID_TOM, CRASH, HIGH_TOM, RIDE, CHINA, SPLASH]);
+    assert_eq!(
+        pitches,
+        [
+            KICK, RIM, SNARE, CLAP, CLOSED_HAT, LOW_TOM, OPEN_HAT, MID_TOM, CRASH, HIGH_TOM, RIDE, CHINA, TAMBOURINE, SPLASH, COWBELL, HIGH_BONGO, LOW_BONGO, HIGH_CONGA, LOW_CONGA,
+            HIGH_TIMBALE, LOW_TIMBALE, MARACAS_PLAYED_BY_THE_SHAKER, CLAVES
+        ]
+    );
 }
 
 #[test]

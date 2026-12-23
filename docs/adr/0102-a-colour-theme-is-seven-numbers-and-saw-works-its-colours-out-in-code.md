@@ -1,4 +1,4 @@
-# 101. A colour theme is seven numbers, and SAW works its colours out in code
+# 102. A colour theme is seven numbers, and SAW works its colours out in code
 
 ## Context
 

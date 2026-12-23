@@ -34,13 +34,13 @@ fn launched(app_data: &Path) -> AppState {
     state
 }
 
-struct Working {
-    state: AppState,
+pub(super) struct Working {
+    pub(super) state: AppState,
     app_data: PathBuf,
-    folder: PathBuf,
+    pub(super) folder: PathBuf,
 }
 
-fn a_saved_song(test: &str) -> Working {
+pub(super) fn a_saved_song(test: &str) -> Working {
     let scratch = scratch(test);
     let (app_data, folder) = (scratch.join("app data"), scratch.join("Song.saw"));
     let state = launched(&app_data);
@@ -60,7 +60,7 @@ fn said(text: &str) -> Vec<ChatEntry> {
 }
 
 impl Working {
-    fn edit(&self, bpm: f64) {
+    pub(super) fn edit(&self, bpm: f64) {
         self.state.session.lock().unwrap().edit(vec![Command::SetTempo { bpm }]).unwrap();
     }
 
@@ -68,7 +68,7 @@ impl Working {
         chat_saved_remembering(&self.state, None, &said(text), &[], None).unwrap();
     }
 
-    fn pause(&self) {
+    pub(super) fn pause(&self) {
         let start = Instant::now();
         safety_copy::look(&self.state, start).unwrap();
         safety_copy::look(&self.state, start + PAUSE_BEFORE_COPYING).unwrap();

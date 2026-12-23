@@ -153,13 +153,13 @@ pub struct CurveAsked<'a> {
 #[derive(Debug, Clone, Copy)]
 struct Placed {
     tick: u64,
-    value: i64,
+    value: f32,
     bend: i64,
 }
 
 impl Placed {
-    fn point(self, setting: CurveSetting) -> AutomationPoint {
-        AutomationPoint { tick: self.tick, value: setting.value_of(self.value), bend: bend_of(self.bend) }
+    fn point(self) -> AutomationPoint {
+        AutomationPoint { tick: self.tick, value: self.value, bend: bend_of(self.bend) }
     }
 }
 
@@ -182,7 +182,7 @@ impl CurveAsked<'_> {
         }
         let placed = points.iter().map(|point| self.placed(point)).collect::<Result<Vec<_>, _>>()?;
         self.check_order(&placed)?;
-        let written: Vec<AutomationPoint> = placed.iter().map(|point| point.point(self.setting)).collect();
+        let written: Vec<AutomationPoint> = placed.iter().map(|point| point.point()).collect();
         let said: Vec<String> = placed.iter().map(|point| self.said_bent(*point)).collect();
         let replaced = self.replaced_in_words(placed[0].tick..=placed[placed.len() - 1].tick);
         let edit = CurveEdit::Write { points: written.clone() };
@@ -196,7 +196,7 @@ impl CurveAsked<'_> {
             [from, to] => (from, Some(to)),
             _ => return Err(CurveAskRefusal::PointsToChange { got: points.len() }),
         };
-        let from = Placed { tick: self.moment_of(&from.at)?, value: from.value, bend: from.bend };
+        let from = Placed { tick: self.moment_of(&from.at)?, value: self.setting.value_of(from.value), bend: from.bend };
         let which = self.which_is(from)?;
         let was = self.said(from.value, from.tick);
         let Some(to) = to else {
@@ -206,7 +206,7 @@ impl CurveAsked<'_> {
         if to.tick != from.tick && self.curve.points().iter().filter(|point| point.tick == to.tick).count() >= 2 {
             return Err(CurveAskRefusal::ThreeAtOnce { at: self.project.position_at(to.tick) });
         }
-        let with = to.point(self.setting);
+        let with = to.point();
         let edit = CurveEdit::MoveWithBend { from_tick: from.tick, from_which: which, with };
         self.check_bends_kept(&edit, &[with])?;
         let what = if (to.tick, to.value) == (from.tick, from.value) {
@@ -235,7 +235,7 @@ impl CurveAsked<'_> {
         };
         let lost = asked.iter().filter(|point| point.bend != STRAIGHT).find(|point| !made.points().contains(point));
         match lost {
-            Some(point) => Err(CurveAskRefusal::NoRampToBend { said: self.said(self.setting.whole_of(point.value), point.tick) }),
+            Some(point) => Err(CurveAskRefusal::NoRampToBend { said: self.said(point.value, point.tick) }),
             None => Ok(()),
         }
     }
@@ -252,7 +252,7 @@ impl CurveAsked<'_> {
         if !BEND_PERCENT.contains(&point.bend) {
             return Err(CurveAskRefusal::BendOutOfRange { at, bend: point.bend });
         }
-        Ok(Placed { tick, value: point.value, bend: point.bend })
+        Ok(Placed { tick, value: self.setting.value_of(point.value), bend: point.bend })
     }
 
     fn moment_of(&self, at: &str) -> Result<u64, CurveAskRefusal> {
@@ -285,14 +285,15 @@ impl CurveAsked<'_> {
 
     fn which_is(&self, asked: Placed) -> Result<Which, CurveAskRefusal> {
         let there: Vec<&AutomationPoint> = self.curve.points().iter().filter(|point| point.tick == asked.tick).collect();
-        match there.iter().position(|point| self.setting.whole_of(point.value) == asked.value) {
+        let said = self.in_words(asked.value);
+        match there.iter().position(|point| self.in_words(point.value) == said) {
             Some(0) => Ok(Which::First),
             Some(_) => Ok(Which::Second),
             None => Err(CurveAskRefusal::NoSuchPoint {
                 curve: self.curve_name.to_string(),
-                said: self.setting.in_words(asked.value),
+                said,
                 at: self.project.position_at(asked.tick),
-                there: there.iter().map(|point| self.setting.in_words(self.setting.whole_of(point.value))).collect(),
+                there: there.iter().map(|point| self.in_words(point.value)).collect(),
             }),
         }
     }
@@ -308,14 +309,18 @@ impl CurveAsked<'_> {
                 self.project.position_at(last.tick)
             ),
             _ => {
-                let said: Vec<String> = replaced.iter().map(|point| self.said(self.setting.whole_of(point.value), point.tick)).collect();
+                let said: Vec<String> = replaced.iter().map(|point| self.said(point.value, point.tick)).collect();
                 format!(", in place of {}", join_with_and(&said))
             }
         }
     }
 
-    fn said(&self, whole: i64, tick: u64) -> String {
-        format!("{} at {}", self.setting.in_words(whole), self.project.position_at(tick))
+    fn in_words(&self, value: f32) -> String {
+        self.setting.in_words(self.setting.whole_of(value))
+    }
+
+    fn said(&self, value: f32, tick: u64) -> String {
+        format!("{} at {}", self.in_words(value), self.project.position_at(tick))
     }
 
     fn said_bent(&self, point: Placed) -> String {

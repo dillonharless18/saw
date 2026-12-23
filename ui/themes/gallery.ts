@@ -1,21 +1,19 @@
-import { readThemeLine, type ColourTheme } from "./colourTheme";
+import { readColourThemeLine, type ColourTheme } from "./colourTheme";
 
-export interface GalleryTheme {
+export interface GalleryColourTheme {
   name: string;
   says: string;
   theme: ColourTheme | null;
 }
 
-export const SAWS_OWN_LOOK = "SAW";
-
-function fromLine(name: string, says: string, line: string): GalleryTheme {
-  const read = readThemeLine(line);
-  if (!read.ok) throw new Error(`The gallery theme ${name} has a bad line: ${read.why}`);
+function fromLine(name: string, says: string, line: string): GalleryColourTheme {
+  const read = readColourThemeLine(line);
+  if (!read.ok) throw new Error(`The gallery's colour theme ${name} has a bad line: ${read.why}`);
   return { name, says, theme: read.theme };
 }
 
-export const GALLERY: readonly GalleryTheme[] = [
-  { name: SAWS_OWN_LOOK, says: "As SAW looks today, unchanged", theme: null },
+export const GALLERY: readonly GalleryColourTheme[] = [
+  { name: "SAW", says: "As SAW looks today, unchanged", theme: null },
   fromLine("Graphite", "Plain grey, blue accent", "saw-theme:1:260:2:10:255:100:200:n"),
   fromLine("Midnight", "Deep blue-black, violet", "saw-theme:1:265:55:-80:295:100:205:n"),
   fromLine("Synthwave", "Purple night, hot pink, cyan notes", "saw-theme:1:305:75:-35:350:100:195:n"),
@@ -33,4 +31,4 @@ export const GALLERY: readonly GalleryTheme[] = [
   fromLine("Bold", "High contrast, for bright rooms and tired eyes", "saw-theme:1:270:5:-100:90:100:205:b"),
 ];
 
-export const galleryTheme = (name: string): GalleryTheme | null => GALLERY.find((each) => each.name === name) ?? null;
+export const galleryColourTheme = (name: string): GalleryColourTheme | null => GALLERY.find((each) => each.name === name) ?? null;

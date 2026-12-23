@@ -23,7 +23,7 @@ export type SolidColours = Record<SolidToken, string>;
 export const painted = (colours: SolidColours, paint: Paint): string =>
   typeof paint === "string" ? colours[paint] : laidOver(painted(colours, paint.lay), paint.at, painted(colours, paint.over));
 
-export const paintName = (paint: Paint): string => (typeof paint === "string" ? paint : `${paintName(paint.lay)} at ${Math.round(paint.at * 100)}% over ${paintName(paint.over)}`);
+const paintName = (paint: Paint): string => (typeof paint === "string" ? paint : `${paintName(paint.lay)} at ${Math.round(paint.at * 100)}% over ${paintName(paint.over)}`);
 
 export type Check =
   | { kind: "contrast"; mark: Paint; ground: Paint; least: number; why: string }
@@ -36,7 +36,7 @@ export interface Checked {
   passes: boolean;
 }
 
-export const PANELS: readonly SolidToken[] = ["--bg", "--surface", "--surface-raised"];
+const PANELS: readonly SolidToken[] = ["--bg", "--surface", "--surface-raised"];
 export const ROWS: readonly SolidToken[] = ["--key-white", "--key-black"];
 export const WRITES_WORDS: readonly SolidToken[] = ["--accent", "--bus", "--recording", "--meter-clipped", "--note-proposed", "--card-accepted", "--card-set-aside", "--card-discarded"];
 

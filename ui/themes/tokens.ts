@@ -1,9 +1,12 @@
 import type { ShownTheme } from "../settings/theme";
+import { colourToken, TRACK_COLOURS, type TrackColour } from "../trackColours";
 
 export type Side = ShownTheme;
 export const SIDES: readonly Side[] = ["dark", "light"];
 
-export const TRACK_TOKENS = ["--track-blue", "--track-orange", "--track-green", "--track-yellow", "--track-purple", "--track-teal", "--track-red", "--track-pink"] as const;
+export type TrackToken = `--track-${TrackColour}`;
+export const trackToken = (colour: TrackColour) => colourToken(colour) as TrackToken;
+export const TRACK_TOKENS: readonly TrackToken[] = TRACK_COLOURS.map(trackToken);
 export const SOUND_TOKENS = ["--sound-0", "--sound-1", "--sound-2", "--sound-3", "--sound-4", "--sound-5", "--sound-6", "--sound-7", "--sound-8", "--sound-9"] as const;
 
 export const SOLID_TOKENS = [
@@ -49,8 +52,8 @@ export type SolidToken = (typeof SOLID_TOKENS)[number];
 export type SeeThroughToken = (typeof SEE_THROUGH_TOKENS)[number];
 export type ColourToken = SolidToken | SeeThroughToken;
 
-export const THEME_TOKENS: readonly ColourToken[] = [...SOLID_TOKENS, ...SEE_THROUGH_TOKENS];
+export const COLOUR_TOKENS: readonly ColourToken[] = [...SOLID_TOKENS, ...SEE_THROUGH_TOKENS];
 
-export type ThemeTokens = Record<ColourToken, string>;
+export type ColourTokens = Record<ColourToken, string>;
 
 export const SAME_IN_EVERY_THEME = ["--note-behind", "--clip-gap", "--outside-proposal", "--kit-brass", "--kit-brass-edge", "--kit-brass-groove", "--kit-ink", "--kit-brass-ink"] as const;

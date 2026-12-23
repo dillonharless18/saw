@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { galleryTheme } from "../themes/gallery";
+import { galleryColourTheme } from "../themes/gallery";
 import { COLOURS_SHOWN, SCENE_NAMES, sceneNamed } from "./scenes";
 
 describe("the preview's scenes", () => {
@@ -68,7 +68,7 @@ describe("the preview's scenes", () => {
     expect(coloured).toEqual(COLOURS_SHOWN.map((theme) => `colours-${theme.toLowerCase()}`));
     for (const theme of COLOURS_SHOWN) {
       const scene = sceneNamed(`colours-${theme.toLowerCase()}`)!;
-      expect(scene.colours).toEqual(galleryTheme(theme)!.theme);
+      expect(scene.colours).toEqual(galleryColourTheme(theme)!.theme);
       const lens = sceneNamed("lens")!;
       expect([scene.project, scene.proposal, scene.opening]).toEqual([lens.project, lens.proposal, lens.opening]);
     }

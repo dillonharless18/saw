@@ -2,6 +2,8 @@ import { NEW_NOTE_VELOCITY } from "../pianoRoll/editing";
 import { proposedVelocityAlpha, velocityAlpha } from "../pianoRoll/rollPicture";
 import { hexToOklch, hueDistance, oklabDistance, seenWith, VISIONS } from "./colour";
 
+export const BOLDLY_READABLE = 12;
+export const EASILY_READABLE = 7;
 export const READABLE = 4.5;
 export const VISIBLE = 3;
 export const COUNTABLE = 2;

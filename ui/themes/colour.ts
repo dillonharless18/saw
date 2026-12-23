@@ -25,7 +25,8 @@ const LINEAR_SRGB_BELOW = 0.0031308;
 const decoded = (value: number) => (value <= SRGB_LINEAR_BELOW ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
 const encoded = (value: number) => (value <= LINEAR_SRGB_BELOW ? 12.92 * value : 1.055 * value ** (1 / 2.4) - 0.055);
 
-const screenNumbers = (hex: string): Triple => [parseInt(hex.slice(1, 3), 16) / 255, parseInt(hex.slice(3, 5), 16) / 255, parseInt(hex.slice(5, 7), 16) / 255];
+export const screenParts = (hex: string): Triple => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+const screenNumbers = (hex: string): Triple => each(screenParts(hex), (part) => part / 255);
 const hexOf = (screen: Triple) => `#${screen.map((value) => Math.round(clamp01(value) * 255).toString(16).padStart(2, "0")).join("")}`;
 
 const linearOf = (hex: string) => each(screenNumbers(hex), decoded);
@@ -103,7 +104,8 @@ export function contrastRatio(one: string, other: string): number {
 export function laidOver(top: string, strength: number, under: string): string {
   const above = screenNumbers(top);
   const below = screenNumbers(under);
-  return hexOf([0, 1, 2].map((at) => above[at] * strength + below[at] * (1 - strength)) as unknown as Triple);
+  const mixed = (at: 0 | 1 | 2) => above[at] * strength + below[at] * (1 - strength);
+  return hexOf([mixed(0), mixed(1), mixed(2)]);
 }
 
 export function oklabDistance(one: string, other: string): number {

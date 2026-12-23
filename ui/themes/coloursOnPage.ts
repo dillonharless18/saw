@@ -1,11 +1,11 @@
 import type { ColourTheme } from "./colourTheme";
 import { coloursOf } from "./coloursOf";
-import { SIDES, THEME_TOKENS, type Side, type ThemeTokens } from "./tokens";
+import { COLOUR_TOKENS, SIDES, type ColourTokens, type Side } from "./tokens";
 
 const OPENS: Record<Side, string> = { dark: ":root {", light: ':root[data-theme="light"] {' };
 const STYLE_ID = "saw-colours";
 
-const block = (side: Side, tokens: ThemeTokens) => [OPENS[side], ...THEME_TOKENS.map((token) => `  ${token}: ${tokens[token]};`), "}"].join("\n");
+const block = (side: Side, tokens: ColourTokens) => [OPENS[side], ...COLOUR_TOKENS.map((token) => `  ${token}: ${tokens[token]};`), "}"].join("\n");
 
 export const coloursStylesheet = (theme: ColourTheme | null): string => (theme === null ? "" : SIDES.map((side) => block(side, coloursOf(theme, side).tokens)).join("\n\n"));
 

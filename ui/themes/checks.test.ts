@@ -3,10 +3,10 @@ import { describe, expect, it } from "vitest";
 import { seededRandom } from "../testing/seededRandom";
 import { rule, stylesheetTokens, tokensWritingWords } from "../testing/themeRules";
 import { CHECKS, checked, checkName, failing, measured, painted, WRITES_WORDS, type Check, type Paint, type SolidColours } from "./checks";
-import { themeLine } from "./colourTheme";
+import { colourThemeLine } from "./colourTheme";
 import { coloursOf } from "./coloursOf";
-import { GALLERY, galleryTheme } from "./gallery";
-import { randomTheme } from "./randomThemes";
+import { GALLERY, galleryColourTheme } from "./gallery";
+import { randomColourTheme } from "../testing/randomColourThemes";
 import { SIDES, type SolidToken } from "./tokens";
 import { KICK_SHELL_SHARE, LIT_SWITCH_SHARE, NOTE_AS_DRAWN, PROPOSED_AS_DRAWN } from "./yardsticks";
 
@@ -14,7 +14,7 @@ const RANDOM_THEMES = 300;
 const numbered = GALLERY.flatMap((each) => (each.theme ? [[each.name, each.theme] as const] : []));
 const bothSides = numbered.flatMap(([name, theme]) => SIDES.map((side) => [name, side, theme] as const));
 const said = (colours: SolidColours) => failing(colours).map(({ check, got }) => `${checkName(check)}: ${got.toFixed(2)}`);
-const graphite = () => ({ ...coloursOf(galleryTheme("Graphite")!.theme!, "dark").tokens });
+const graphite = () => ({ ...coloursOf(galleryColourTheme("Graphite")!.theme!, "dark").tokens });
 
 describe("the checks every colour theme must pass", () => {
   it.each(bothSides)("%s, %s side: passes every one", (_, side, theme) => {
@@ -23,13 +23,13 @@ describe("the checks every colour theme must pass", () => {
 
   it(`${RANDOM_THEMES} random themes from one seed pass every one, on both sides; they reach every hue, every depth and both contrasts, and some had their accent or note colour turned`, () => {
     const random = seededRandom(50);
-    const themes = Array.from({ length: RANDOM_THEMES }, () => randomTheme(random));
+    const themes = Array.from({ length: RANDOM_THEMES }, () => randomColourTheme(random));
     const broken: string[] = [];
     const turned = new Set<string>();
     for (const theme of themes) {
       for (const side of SIDES) {
         const made = coloursOf(theme, side);
-        broken.push(...said(made.tokens).map((each) => `${themeLine(theme)} ${side}: ${each}`));
+        broken.push(...said(made.tokens).map((each) => `${colourThemeLine(theme)} ${side}: ${each}`));
         made.turned.forEach((each) => turned.add(each.what));
       }
     }

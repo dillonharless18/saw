@@ -1,3 +1,5 @@
+import { APART, BOLDLY_READABLE, EASILY_READABLE, KEPT_CLEAR_DEGREES, PLAINLY_APART } from "./yardsticks";
+
 export interface Source {
   what: string;
   by: string;
@@ -36,7 +38,8 @@ export const SOURCES: readonly Source[] = [
 ];
 
 export const SAWS_OWN_YARDSTICKS = [
-  "how far apart two colours must look, colour-blind eyes included (0.07 in Oklab)",
-  "how far apart two colours must look to be plainly different (0.14 in Oklab)",
-  "how many degrees of hue the accent keeps from the warning red and the proposal green (17)",
+  `how far apart two colours must look, colour-blind eyes included (${APART} in Oklab)`,
+  `how far apart two colours must look to be plainly different (${PLAINLY_APART} in Oklab)`,
+  `how many degrees of hue the accent keeps from the warning red and the proposal green, and a note from the proposal green (${KEPT_CLEAR_DEGREES})`,
+  `how far words go for bolder contrast (${BOLDLY_READABLE} to 1, and ${EASILY_READABLE} to 1 for quiet words)`,
 ] as const;

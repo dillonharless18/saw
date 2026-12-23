@@ -1,7 +1,7 @@
 import type { AiAppsView, BusLevelView, BusView, EffectControl, EffectKnobsView, ExamplesPicked, FileMenuItem, LevelView, MasterSideView, NoteView, PluginsView, ProjectOpening, ProjectView, ProposedNote, SavedChatEntry, SendView, SetAsideView, TakeHitView, TakeView, TaughtSoundView, ToneExample, ToneReading, TrackView } from "../bridge";
 import { SAWS_FILTER, SAWS_REVERB } from "../drawnEffects";
 import type { ColourTheme } from "../themes/colourTheme";
-import { galleryTheme } from "../themes/gallery";
+import { galleryColourTheme } from "../themes/gallery";
 import type { SettingsPane } from "../settings/settingsPanes";
 import type { TrackHeadPart } from "../trackHeads";
 import { bus, clipOverBars, effectKnobsOf, emptyProject, type FakeHit, knobNotOffered, NO_AI_APPS, type NextProposal, sawsFilterControls, track } from "../testing/fakeBridge";
@@ -577,7 +577,7 @@ export const COLOURS_SHOWN = ["Midnight", "Sunset", "Forest", "Sand"] as const;
 const colouredScenes: Record<string, () => Scene> = Object.fromEntries(
   COLOURS_SHOWN.map((theme) => {
     const name = `colours-${theme.toLowerCase()}`;
-    return [name, () => lensScene(name, galleryTheme(theme)?.theme ?? null)];
+    return [name, () => lensScene(name, galleryColourTheme(theme)?.theme ?? null)];
   }),
 );
 

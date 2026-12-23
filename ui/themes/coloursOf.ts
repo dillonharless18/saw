@@ -1,13 +1,35 @@
-import { contrastRatio, hexToOklch, hueDistance, laidOver, oklabDistance, oklchToHex } from "./colour";
+import { TRACK_COLOURS, type TrackColour } from "../trackColours";
+import { contrastRatio, hexToOklch, hueDistance, laidOver, oklabDistance, oklchToHex, screenParts } from "./colour";
 import type { ColourTheme, Contrast } from "./colourTheme";
-import type { GalleryTheme } from "./gallery";
-import { SOUND_TOKENS, TRACK_TOKENS, type Side, type ThemeTokens } from "./tokens";
-import { APART, huesApart, KEPT_CLEAR_DEGREES, KICK_SHELL_SHARE, leastApart, LIT_SWITCH_SHARE, NOTE_AS_DRAWN, PLAINLY_APART, PROPOSED_AS_DRAWN, READABLE, SET_APART_FROM_ITS_GROUND, VISIBLE } from "./yardsticks";
+import { SOUND_TOKENS, trackToken, type ColourTokens, type Side } from "./tokens";
+import {
+  APART,
+  BOLDLY_READABLE,
+  COUNTABLE,
+  EASILY_READABLE,
+  huesApart,
+  KEPT_CLEAR_DEGREES,
+  KICK_SHELL_SHARE,
+  leastApart,
+  LIT_SWITCH_SHARE,
+  NOTE_AS_DRAWN,
+  PLAINLY_APART,
+  PROPOSED_AS_DRAWN,
+  READABLE,
+  SET_APART_FROM_ITS_GROUND,
+  VISIBLE,
+} from "./yardsticks";
 
-type Lch = readonly [lightness: number, chroma: number, hue: number];
-type Liked = readonly [from: number, to: number, liked: number];
+type Anchor = readonly [lightness: number, chroma: number, hue: number];
 type Kept = "meter" | "clipped" | "proposed" | "playhead" | "checkMark" | "accepted" | "setAside" | "bus";
 type Step = "surface" | "raised" | "divider" | "gridLine" | "keyWhite" | "keyBlack" | "keyboardBlack" | "kitShell";
+type SoundOfItsOwn = "lime" | "sand";
+
+interface LightnessRange {
+  from: number;
+  to: number;
+  liked: number;
+}
 
 interface SideAnchors {
   towards: 1 | -1;
@@ -22,22 +44,21 @@ interface SideAnchors {
   discarded: number;
   kitSkin: number;
   onColour: number;
-  accent: Liked;
-  note: Liked;
+  accent: LightnessRange;
+  note: LightnessRange;
   noteChroma: number;
-  kept: Record<Kept, Lch>;
-  trackLightness: readonly number[];
+  kept: Record<Kept, Anchor>;
+  trackLightness: Record<TrackColour, number>;
   trackChroma: number;
-  lime: Lch;
-  tan: Lch;
+  soundsOfTheirOwn: Record<SoundOfItsOwn, Anchor>;
   cycleShare: number;
   cycleOffShare: number;
   cycleBarOffShare: number;
   rootLineShare: number;
 }
 
-const TRACK_HUES = [258, 61, 154, 91, 298, 190, 23, 355] as const;
-const SOUND_FROM_TRACK = [0, 1, 2, 3, 4, 5, 6, null, 7, null] as const;
+const TRACK_HUES: Record<TrackColour, number> = { blue: 258, orange: 61, green: 154, yellow: 91, purple: 298, teal: 190, red: 23, pink: 355 };
+const SOUNDS: readonly (TrackColour | SoundOfItsOwn)[] = ["blue", "orange", "green", "yellow", "purple", "teal", "red", "lime", "pink", "sand"];
 
 const ANCHORS: Record<Side, SideAnchors> = {
   dark: {
@@ -53,8 +74,8 @@ const ANCHORS: Record<Side, SideAnchors> = {
     discarded: 0.647,
     kitSkin: 0.892,
     onColour: 0.155,
-    accent: [0.6, 0.9, 0.72],
-    note: [0.6, 0.88, 0.76],
+    accent: { from: 0.6, to: 0.9, liked: 0.72 },
+    note: { from: 0.6, to: 0.88, liked: 0.76 },
     noteChroma: 0.107,
     kept: {
       meter: [0.781, 0.149, 154],
@@ -66,10 +87,9 @@ const ANCHORS: Record<Side, SideAnchors> = {
       setAside: [0.772, 0.131, 77],
       bus: [0.729, 0.141, 258],
     },
-    trackLightness: [0.697, 0.785, 0.781, 0.879, 0.724, 0.781, 0.712, 0.756],
+    trackLightness: { blue: 0.697, orange: 0.785, green: 0.781, yellow: 0.879, purple: 0.724, teal: 0.781, red: 0.712, pink: 0.756 },
     trackChroma: 0.165,
-    lime: [0.85, 0.178, 123],
-    tan: [0.763, 0.076, 70],
+    soundsOfTheirOwn: { lime: [0.85, 0.178, 123], sand: [0.763, 0.076, 70] },
     cycleShare: 0.12,
     cycleOffShare: 0.1,
     cycleBarOffShare: 0.45,
@@ -88,8 +108,8 @@ const ANCHORS: Record<Side, SideAnchors> = {
     discarded: 0.594,
     kitSkin: 1,
     onColour: 0.995,
-    accent: [0.24, 0.64, 0.588],
-    note: [0.24, 0.62, 0.56],
+    accent: { from: 0.24, to: 0.64, liked: 0.588 },
+    note: { from: 0.24, to: 0.62, liked: 0.56 },
     noteChroma: 0.098,
     kept: {
       meter: [0.529, 0.136, 148],
@@ -101,10 +121,9 @@ const ANCHORS: Record<Side, SideAnchors> = {
       setAside: [0.567, 0.127, 65],
       bus: [0.527, 0.166, 260],
     },
-    trackLightness: [0.546, 0.597, 0.559, 0.581, 0.542, 0.572, 0.564, 0.568],
+    trackLightness: { blue: 0.546, orange: 0.597, green: 0.559, yellow: 0.581, purple: 0.542, teal: 0.572, red: 0.564, pink: 0.568 },
     trackChroma: 0.2,
-    lime: [0.566, 0.178, 123],
-    tan: [0.534, 0.084, 70],
+    soundsOfTheirOwn: { lime: [0.566, 0.178, 123], sand: [0.534, 0.084, 70] },
     cycleShare: 0.1,
     cycleOffShare: 0.08,
     cycleBarOffShare: 0.4,
@@ -112,7 +131,7 @@ const ANCHORS: Record<Side, SideAnchors> = {
   },
 };
 
-interface Lines {
+interface RatiosHeld {
   text: number;
   quiet: number;
   word: number;
@@ -120,9 +139,9 @@ interface Lines {
   bar: number;
 }
 
-const LINES: Record<Contrast, Lines> = {
-  normal: { text: 7, quiet: READABLE, word: READABLE, mark: VISIBLE, bar: 2 },
-  bolder: { text: 12, quiet: 7, word: 7, mark: READABLE, bar: VISIBLE },
+const RATIOS_HELD: Record<Contrast, RatiosHeld> = {
+  normal: { text: EASILY_READABLE, quiet: READABLE, word: READABLE, mark: VISIBLE, bar: COUNTABLE },
+  bolder: { text: BOLDLY_READABLE, quiet: EASILY_READABLE, word: EASILY_READABLE, mark: READABLE, bar: VISIBLE },
 };
 
 const GREY_CHROMA = 0.003;
@@ -138,10 +157,18 @@ const HOLD_APART_STEPS = 60;
 const SEARCH_STEP = 0.01;
 const LIGHTNESS_AWAY_COSTS = 0.25;
 const HUE_TURN = 2;
-const ANY_LIGHTNESS = [0.1, 0.99] as const;
+const HALF_THE_WHEEL = 180;
+const ANY_LIGHTNESS = { from: 0.1, to: 0.99 };
 
 type Holds = (colour: string) => boolean;
 type Shade = (lightness: number) => string;
+
+const shadeOf =
+  (chroma: number, hue: number): Shade =>
+  (lightness) =>
+    oklchToHex({ l: lightness, c: chroma, h: hue });
+
+const shadeOfAnchor = ([, chroma, hue]: Anchor): Shade => shadeOf(chroma, hue);
 
 const everyOne =
   (...holds: Holds[]): Holds =>
@@ -197,12 +224,12 @@ function heldApart(colour: string, shade: Shade, from: number, holds: Holds): st
   return colour;
 }
 
-function bestShade(shade: Shade, [from, to, liked]: Liked, chromaOf: (colour: string) => number, holds: Holds): string | null {
+function bestShade(shade: Shade, { from, to, liked }: LightnessRange, holds: Holds): string | null {
   let best: { colour: string; score: number } | null = null;
   for (let lightness = from; lightness <= to + SEARCH_STEP / 2; lightness += SEARCH_STEP) {
     const colour = shade(lightness);
     if (!holds(colour)) continue;
-    const score = chromaOf(colour) - Math.abs(lightness - liked) * LIGHTNESS_AWAY_COSTS;
+    const score = hexToOklch(colour).c - Math.abs(lightness - liked) * LIGHTNESS_AWAY_COSTS;
     if (best === null || score > best.score) best = { colour, score };
   }
   return best?.colour ?? null;
@@ -214,8 +241,8 @@ interface Found {
 }
 
 function nearestHue(hue: number, at: (hue: number) => string | null): Found | null {
-  for (let turn = 0; turn <= 180; turn += HUE_TURN) {
-    for (const side of turn === 0 ? [1] : [1, -1]) {
+  for (let turn = 0; turn <= HALF_THE_WHEEL; turn += HUE_TURN) {
+    for (const side of turn === 0 || turn === HALF_THE_WHEEL ? [1] : [1, -1]) {
       const colour = at(hue + side * turn);
       if (colour !== null) return { colour, turnedBy: turn };
     }
@@ -223,150 +250,194 @@ function nearestHue(hue: number, at: (hue: number) => string | null): Found | nu
   return null;
 }
 
-const firstFound = (searches: readonly (() => Found | null)[]): Found | null => searches.reduce<Found | null>((found, search) => found ?? search(), null);
+const sought = (hue: number, chroma: number, liked: LightnessRange, holds: Holds): Found | null =>
+  [liked, { ...ANY_LIGHTNESS, liked: liked.liked }].reduce<Found | null>(
+    (found, within) => found ?? nearestHue(hue, (turnedTo) => bestShade(shadeOf(chroma, turnedTo), within, holds)),
+    null,
+  );
 
 export type Reserved = "the warning red" | "the proposal green";
 export type Turned = { what: "accent"; by: number; awayFrom: Reserved } | { what: "note"; by: number };
 
 const nearerReserved = (hue: number, { kept }: SideAnchors): Reserved => (hueDistance(hue, kept.clipped[2]) <= hueDistance(hue, kept.proposed[2]) ? "the warning red" : "the proposal green");
 
-export interface ThemeColours {
-  tokens: ThemeTokens;
+export interface WorkedOut {
+  tokens: ColourTokens;
   turned: Turned[];
 }
 
-const seeThrough = (hex: string, share: number) => `rgb(${[1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)).join(" ")} / ${share})`;
+const seeThrough = (hex: string, share: number) => `rgb(${screenParts(hex).join(" ")} / ${share})`;
 
-export function coloursOf(theme: ColourTheme, side: Side): ThemeColours {
-  const anchors = ANCHORS[side];
-  const lines = LINES[theme.contrast];
-  const { towards } = anchors;
+interface Grounds {
+  tinted: (share: number) => Shade;
+  neutral: Shade;
+  bg: string;
+  surface: string;
+  raised: string;
+  divider: string;
+  gridLine: string;
+  keyWhite: string;
+  keyBlack: string;
+  keyboardBlack: string;
+  kitShell: string;
+  panels: readonly string[];
+  rows: readonly string[];
+  onColour: string;
+}
+
+function groundsOf(theme: ColourTheme, anchors: SideAnchors): Grounds {
   const tintChroma = GREY_CHROMA + (theme.backgroundColour / 100) * CHROMA_AT_FULL_COLOUR;
-  const tinted =
-    (share: number): Shade =>
-    (lightness) =>
-      oklchToHex({ l: lightness, c: tintChroma * share, h: theme.backgroundHue });
+  const tinted = (share: number) => shadeOf(tintChroma * share, theme.backgroundHue);
   const neutral = tinted(1);
-  const ink = tinted(INK_SHARE_OF_TINT);
-  const of =
-    ([, chroma, hue]: Lch): Shade =>
-    (lightness) =>
-      oklchToHex({ l: lightness, c: chroma, h: hue });
-
   const backgroundLightness = anchors.background + (theme.depth / 100) * anchors.backgroundPerDepth;
-  const stepped = (step: Step) => neutral(Math.min(1, backgroundLightness + anchors.steps[step]));
+  const stepped = (step: Step) => neutral(backgroundLightness + anchors.steps[step]);
   const bg = neutral(backgroundLightness);
   const surface = stepped("surface");
   const raised = stepped("raised");
   const keyWhite = stepped("keyWhite");
   const keyBlack = stepped("keyBlack");
-  const keyboardBlack = stepped("keyboardBlack");
-  const kitShell = stepped("kitShell");
-  const panels = [bg, surface, raised];
-  const rows = [keyWhite, keyBlack];
-  const everywhere = [...panels, ...rows];
+  return {
+    tinted,
+    neutral,
+    bg,
+    surface,
+    raised,
+    divider: stepped("divider"),
+    gridLine: stepped("gridLine"),
+    keyWhite,
+    keyBlack,
+    keyboardBlack: stepped("keyboardBlack"),
+    kitShell: stepped("kitShell"),
+    panels: [bg, surface, raised],
+    rows: [keyWhite, keyBlack],
+    onColour: tinted(INK_SHARE_OF_TINT)(anchors.onColour),
+  };
+}
 
-  const onColour = ink(anchors.onColour);
-  const asWord = standsOff(panels, lines.word);
-  const asMark = standsOff(panels, lines.mark);
-  const onTheGrid = standsOff(rows, lines.mark);
+interface Lines {
+  asWord: Holds;
+  asMark: Holds;
+  onTheGrid: Holds;
+}
 
-  const keptAt = (name: Kept, holds: Holds) => reach(of(anchors.kept[name]), anchors.kept[name][0], towards, holds);
-  const keptApart = (name: Kept, colour: string, holds: Holds) => heldApart(colour, of(anchors.kept[name]), anchors.kept[name][0], holds);
+const linesOn = ({ panels, rows }: Grounds, held: RatiosHeld): Lines => ({
+  asWord: standsOff(panels, held.word),
+  asMark: standsOff(panels, held.mark),
+  onTheGrid: standsOff(rows, held.mark),
+});
 
+function keptColoursOf(anchors: SideAnchors, { neutral, rows }: Grounds, { asWord, asMark, onTheGrid }: Lines): Record<Kept | "discarded", string> {
+  const { towards, kept } = anchors;
+  const keptAt = (name: Kept, holds: Holds) => reach(shadeOfAnchor(kept[name]), kept[name][0], towards, holds);
+  const keptApart = (name: Kept, colour: string, holds: Holds) => heldApart(colour, shadeOfAnchor(kept[name]), kept[name][0], holds);
   const proposed = keptAt("proposed", everyOne(asWord, onTheGrid, drawnStandsOff(rows, PROPOSED_AS_DRAWN, VISIBLE)));
   const accepted = keptAt("accepted", asWord);
-  const bus = keptAt("bus", asWord);
-  const playhead = keptAt("playhead", everyOne(asMark, onTheGrid));
-  const checkMark = keptAt("checkMark", everyOne(asMark, onTheGrid));
   const clipped = keptAt("clipped", asWord);
-  const meter = keptApart("meter", keptAt("meter", asMark), everyOne(asMark, clearOf([clipped]), plainlyNot([clipped])));
   const setAside = keptApart("setAside", keptAt("setAside", asWord), everyOne(asWord, clearOf([proposed, accepted])));
-  const discardedHolds = everyOne(asWord, clearOf([proposed, accepted, setAside]));
-  const discarded = heldApart(reach(neutral, anchors.discarded, towards, asWord), neutral, anchors.discarded, discardedHolds);
+  return {
+    proposed,
+    accepted,
+    clipped,
+    setAside,
+    bus: keptAt("bus", asWord),
+    playhead: keptAt("playhead", everyOne(asMark, onTheGrid)),
+    checkMark: keptAt("checkMark", everyOne(asMark, onTheGrid)),
+    meter: keptApart("meter", keptAt("meter", asMark), everyOne(asMark, clearOf([clipped]), plainlyNot([clipped]))),
+    discarded: heldApart(reach(neutral, anchors.discarded, towards, asWord), neutral, anchors.discarded, everyOne(asWord, clearOf([proposed, accepted, setAside]))),
+  };
+}
 
-  const chosenOrPlayed = everyOne(onTheGrid, drawnStandsOff(rows, NOTE_AS_DRAWN, VISIBLE), carries(onColour, READABLE, rows, NOTE_AS_DRAWN));
-  const accentChroma = ACCENT_CHROMA_AT_FULL_STRENGTH * (theme.accentStrength / 100);
-  const accentShade = (hue: number): Shade => of([0, accentChroma, hue]);
-  const accentWorks = everyOne(asWord, chosenOrPlayed);
-  const reserved = [clipped, proposed];
-  const chromaOf = (colour: string) => hexToOklch(colour).c;
-  const accentSearch = (range: Liked, holds: Holds) => () => nearestHue(theme.accentHue, (hue) => bestShade(accentShade(hue), range, chromaOf, holds));
-  const anyAccent: Liked = [ANY_LIGHTNESS[0], ANY_LIGHTNESS[1], anchors.accent[2]];
-  const accentFound = firstFound([
-    accentSearch(anchors.accent, everyOne(accentWorks, clearOf(reserved), plainlyNot([proposed]), hueKeptClearOf(reserved))),
-    accentSearch(anyAccent, everyOne(accentWorks, clearOf(reserved), plainlyNot([proposed]), hueKeptClearOf(reserved))),
-    accentSearch(anyAccent, everyOne(accentWorks, clearOf(reserved), hueKeptClearOf(reserved))),
-  ]);
-  const accent = accentFound?.colour ?? reach(accentShade(theme.accentHue), anchors.accent[2], towards, accentWorks);
+const playedOrChosen = ({ rows, onColour }: Grounds, { onTheGrid }: Lines): Holds =>
+  everyOne(onTheGrid, drawnStandsOff(rows, NOTE_AS_DRAWN, VISIBLE), carries(onColour, READABLE, rows, NOTE_AS_DRAWN));
 
-  const noteShade = (hue: number): Shade => of([0, anchors.noteChroma, hue]);
-  const noteSearch = (range: Liked, holds: Holds) => () => nearestHue(theme.noteHue, (hue) => bestShade(noteShade(hue), range, chromaOf, holds));
-  const anyNote: Liked = [ANY_LIGHTNESS[0], ANY_LIGHTNESS[1], anchors.note[2]];
-  const noteApart = everyOne(chosenOrPlayed, clearOf([accent, proposed]), plainlyNot([accent, proposed]), hueKeptClearOf([proposed]));
-  const noteFound = firstFound([noteSearch(anchors.note, noteApart), noteSearch(anyNote, noteApart)]);
-  const note = noteFound?.colour ?? reach(noteShade(theme.noteHue), anchors.note[2], towards, chosenOrPlayed);
+function accentOf(theme: ColourTheme, anchors: SideAnchors, lines: Lines, asNote: Holds, reserved: readonly [clipped: string, proposed: string]): Found {
+  const chroma = ACCENT_CHROMA_AT_FULL_STRENGTH * (theme.accentStrength / 100);
+  const works = everyOne(lines.asWord, asNote);
+  const free = everyOne(works, clearOf(reserved), plainlyNot([reserved[1]]), hueKeptClearOf(reserved));
+  return sought(theme.accentHue, chroma, anchors.accent, free) ?? { colour: reach(shadeOf(chroma, theme.accentHue), anchors.accent.liked, anchors.towards, works), turnedBy: 0 };
+}
+
+function noteOf(theme: ColourTheme, anchors: SideAnchors, asNote: Holds, accent: string, proposed: string): Found {
+  const apart = everyOne(asNote, clearOf([accent, proposed]), plainlyNot([accent, proposed]), hueKeptClearOf([proposed]));
+  return (
+    sought(theme.noteHue, anchors.noteChroma, anchors.note, apart) ?? { colour: reach(shadeOf(anchors.noteChroma, theme.noteHue), anchors.note.liked, anchors.towards, asNote), turnedBy: 0 }
+  );
+}
+
+function tracksAndSoundsOf(anchors: SideAnchors, asMark: Holds) {
+  const seen = (shade: Shade, from: number) => reach(shade, from, anchors.towards, asMark);
+  const tracks = Object.fromEntries(TRACK_COLOURS.map((colour) => [colour, seen(shadeOf(anchors.trackChroma, TRACK_HUES[colour]), anchors.trackLightness[colour])])) as Record<TrackColour, string>;
+  const ofTheirOwn: Record<SoundOfItsOwn, string> = {
+    lime: seen(shadeOfAnchor(anchors.soundsOfTheirOwn.lime), anchors.soundsOfTheirOwn.lime[0]),
+    sand: seen(shadeOfAnchor(anchors.soundsOfTheirOwn.sand), anchors.soundsOfTheirOwn.sand[0]),
+  };
+  return { tracks, sounds: SOUNDS.map((colour) => ({ ...tracks, ...ofTheirOwn })[colour]) };
+}
+
+export function coloursOf(theme: ColourTheme, side: Side): WorkedOut {
+  const anchors = ANCHORS[side];
+  const held = RATIOS_HELD[theme.contrast];
+  const { towards } = anchors;
+  const grounds = groundsOf(theme, anchors);
+  const { tinted, neutral, bg, surface, raised, keyWhite, keyBlack, keyboardBlack, kitShell, panels, rows, onColour } = grounds;
+  const lines = linesOn(grounds, held);
+  const kept = keptColoursOf(anchors, grounds, lines);
+  const asNote = playedOrChosen(grounds, lines);
+  const accentFound = accentOf(theme, anchors, lines, asNote, [kept.clipped, kept.proposed]);
+  const accent = accentFound.colour;
+  const noteFound = noteOf(theme, anchors, asNote, accent, kept.proposed);
+  const note = noteFound.colour;
 
   const litSwitches = panels.map((panel) => laidOver(accent, LIT_SWITCH_SHARE, panel));
-  const text = reach(ink, anchors.text, towards, standsOff([...everywhere, ...litSwitches, laidOver(kitShell, KICK_SHELL_SHARE, surface)], lines.text));
-  const muted = reach(tinted(QUIET_SHARE_OF_TINT), anchors.muted, towards, standsOff([...panels, ...litSwitches], lines.quiet));
-  const border = reach(neutral, anchors.border, towards, asMark);
-  const keyboardWhite = reach(neutral, anchors.keyboardWhite, towards, everyOne(standsOff([keyboardBlack], VISIBLE), standsOff([surface], SET_APART_FROM_ITS_GROUND)));
-
-  const trackShade = (place: number): Shade => of([0, anchors.trackChroma, TRACK_HUES[place]]);
-  const tracks = TRACK_HUES.map((_, place) => reach(trackShade(place), anchors.trackLightness[place], towards, asMark));
-  const ofItsOwn = [reach(of(anchors.lime), anchors.lime[0], towards, asMark), reach(of(anchors.tan), anchors.tan[0], towards, asMark)];
-  const sounds = SOUND_FROM_TRACK.map((track, place) => (track === null ? ofItsOwn[place === 7 ? 0 : 1] : tracks[track]));
+  const text = reach(tinted(INK_SHARE_OF_TINT), anchors.text, towards, standsOff([...panels, ...rows, ...litSwitches, laidOver(kitShell, KICK_SHELL_SHARE, surface)], held.text));
+  const muted = reach(tinted(QUIET_SHARE_OF_TINT), anchors.muted, towards, standsOff([...panels, ...litSwitches], held.quiet));
+  const { tracks, sounds } = tracksAndSoundsOf(anchors, lines.asMark);
 
   const turned: Turned[] = [
-    ...(accentFound && accentFound.turnedBy > 0 ? [{ what: "accent" as const, by: accentFound.turnedBy, awayFrom: nearerReserved(theme.accentHue, anchors) }] : []),
-    ...(noteFound && noteFound.turnedBy > 0 ? [{ what: "note" as const, by: noteFound.turnedBy }] : []),
+    ...(accentFound.turnedBy > 0 ? [{ what: "accent" as const, by: accentFound.turnedBy, awayFrom: nearerReserved(theme.accentHue, anchors) }] : []),
+    ...(noteFound.turnedBy > 0 ? [{ what: "note" as const, by: noteFound.turnedBy }] : []),
   ];
 
-  const tokens: ThemeTokens = {
+  const tokens: ColourTokens = {
     "--bg": bg,
     "--surface": surface,
     "--surface-raised": raised,
-    "--border": border,
-    "--divider": stepped("divider"),
+    "--border": reach(neutral, anchors.border, towards, lines.asMark),
+    "--divider": grounds.divider,
     "--text": text,
     "--text-muted": muted,
     "--switch-off-border": muted,
     "--accent": accent,
     "--accent-text": onColour,
-    "--bus": bus,
-    "--grid-line": stepped("gridLine"),
-    "--grid-bar-line": reach(neutral, anchors.gridBar, towards, standsOff(rows, lines.bar)),
+    "--bus": kept.bus,
+    "--grid-line": grounds.gridLine,
+    "--grid-bar-line": reach(neutral, anchors.gridBar, towards, standsOff(rows, held.bar)),
     "--key-white": keyWhite,
     "--key-black": keyBlack,
-    "--keyboard-white": keyboardWhite,
+    "--keyboard-white": reach(neutral, anchors.keyboardWhite, towards, everyOne(standsOff([keyboardBlack], VISIBLE), standsOff([surface], SET_APART_FROM_ITS_GROUND))),
     "--keyboard-black": keyboardBlack,
     "--note": note,
     "--note-selected": accent,
-    "--note-proposed": proposed,
+    "--note-proposed": kept.proposed,
     "--note-lyric": onColour,
-    "--check-mark": checkMark,
-    "--card-accepted": accepted,
-    "--card-set-aside": setAside,
-    "--card-discarded": discarded,
-    "--playhead": playhead,
-    "--recording": clipped,
-    "--meter": meter,
-    "--meter-clipped": clipped,
-    "--scale-marker": bus,
+    "--check-mark": kept.checkMark,
+    "--card-accepted": kept.accepted,
+    "--card-set-aside": kept.setAside,
+    "--card-discarded": kept.discarded,
+    "--playhead": kept.playhead,
+    "--recording": kept.clipped,
+    "--meter": kept.meter,
+    "--meter-clipped": kept.clipped,
+    "--scale-marker": kept.bus,
     ...(Object.fromEntries(SOUND_TOKENS.map((token, place) => [token, sounds[place]])) as Record<(typeof SOUND_TOKENS)[number], string>),
-    ...(Object.fromEntries(TRACK_TOKENS.map((token, place) => [token, tracks[place]])) as Record<(typeof TRACK_TOKENS)[number], string>),
+    ...(Object.fromEntries(TRACK_COLOURS.map((colour) => [trackToken(colour), tracks[colour]])) as Record<ReturnType<typeof trackToken>, string>),
     "--kit-skin": tinted(KIT_SKIN_SHARE_OF_TINT)(anchors.kitSkin),
     "--kit-shell": kitShell,
     "--note-ghost": seeThrough(note, GHOST_SHARE),
     "--cycle-region": seeThrough(accent, anchors.cycleShare),
     "--cycle-region-off": seeThrough(muted, anchors.cycleOffShare),
     "--cycle-bar-off": seeThrough(muted, anchors.cycleBarOffShare),
-    "--scale-root-line": seeThrough(bus, anchors.rootLineShare),
+    "--scale-root-line": seeThrough(kept.bus, anchors.rootLineShare),
   };
   return { tokens, turned };
 }
-
-const THE_STYLESHEETS_OWN: Partial<ThemeTokens> = {};
-
-export const galleryColours = (pick: GalleryTheme, side: Side): Partial<ThemeTokens> => (pick.theme === null ? THE_STYLESHEETS_OWN : coloursOf(pick.theme, side).tokens);

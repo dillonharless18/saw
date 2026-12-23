@@ -203,7 +203,7 @@ describe("lenses", () => {
     { id: "afrobeats", asks: "voicings for its jazzy chords, drums as notes, copied four-bar loops, the sounds it names and the mix", leansOn: ["voice_chords", "write_notes", "copy_bars", "change_track", "check_mix"] },
     { id: "reggae", asks: "the one drop pattern, rockers, steppers and the skank as notes, swing, copied riddim loops, the sounds it names and the mix", leansOn: ["write_pattern", "write_notes", "transform_notes", "copy_bars", "change_track", "check_mix"] },
     { id: "scoring", asks: "reharmonised themes, themes transposed, lengthened and repeated, cues and layers on their own tracks, the tempo nudged for a hit, and instrument plugins", leansOn: ["rewrite_chords", "transform_notes", "copy_bars", "change_track", "set_project"] },
-    { id: "prog-metal", asks: "riffs, leads and drums as notes across the song's bars, riffs repeated, and the sounds it names", leansOn: ["write_notes", "copy_bars", "change_track"] },
+    { id: "prog-metal", asks: "riffs, leads and drums as notes across the song's bars, riffs repeated and brought back changed or in another key, and the sounds it names", leansOn: ["write_notes", "copy_bars", "transform_notes", "change_track"] },
   ])("$id leans on what its card asks for: $asks", ({ id, leansOn }) => {
     expect(lensOf(id)?.leansOn).toEqual(leansOn);
   });
@@ -220,7 +220,7 @@ describe("lenses", () => {
     { id: "reggae", calls: "straight hats a choice", words: "Hats are usually swung; straight is a choice" },
     { id: "scoring", calls: "audible or seamless joins between a game's segments a choice", words: "joined audibly or seamlessly, a choice" },
     { id: "prog-metal", calls: "opening on riffs heard once a choice", words: "opening on riffs heard once each before repeats is a choice" },
-    { id: "prog-metal", calls: "changing key between sections or holding one a choice", words: "Changing key between sections or holding one is a choice" },
+    { id: "prog-metal", calls: "changing key by section or holding one a choice", words: "Changing key by section or holding one is a choice" },
   ])("$id calls $calls, as its sources disagree", ({ id, words }) => {
     expect(lensOf(id)?.card).toContain(words);
   });
@@ -313,10 +313,11 @@ describe("lenses", () => {
 
   it("prog metal's card says its terms plainly and asks for nothing SAW can't do: it names the one tempo and meter a song has and writes other meters as riffs across the bars", () => {
     const card = lensOf("prog-metal")!.card;
-    for (const term of ["An odd meter has 5, 7 or 11 beats a bar", "Changing meters put bars of different lengths in a row", "In a polymeter a riff of one length loops over a beat of another", "Half time (snare on 3)", "a breakdown, a heavy, slower-feeling section"]) expect(card).toContain(term);
-    expect(card).toContain("A song here has one tempo and one meter, chosen when it's made (4/4, 3/4, 2/4, 5/4, 6/8 or 12/8): say so");
-    expect(card).toContain("as riffs of their own length across its bars, which won't show them");
-    expect(card).toContain("No guitar sound or distortion here: say so");
+    for (const term of ["An odd meter has 5, 7 or 11 beats or 8ths a bar, felt in groups of 2, 3 or 4", "Changing meters vary bar lengths, as 4/4 then 7/8", "In a polymeter a riff of one length loops over a beat of another", "Half time (snare on 3)", "a breakdown: heavy, slower-feeling"]) expect(card).toContain(term);
+    expect(card).toContain("A song here has one tempo and one meter, fixed when made (4/4, 3/4, 2/4, 5/4, 6/8 or 12/8): say so");
+    expect(card).toContain("as riffs of their length across its bars, which won't show them");
+    expect(card).toContain("No guitar sound or built-in distortion here: say so");
+    for (const mode of ["dorian (minor with a major 6th)", "lydian (major with a raised 4th)", "phrygian (minor with a flat 2nd)"]) expect(card).toContain(mode);
     expect(card).not.toMatch(/\d+ bpm|set_project|change the meter|tempo map/);
   });
 

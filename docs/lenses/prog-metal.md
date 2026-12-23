@@ -5,7 +5,7 @@ The card in `ui/model/lenses.ts` (id `prog-metal`), part by part, with the sourc
 The lens builds on Metal's (`docs/lenses/metal.md`): low riffs, power chords and pedal notes are described there. This one adds what sets prog metal apart: odd and changing meters, polymeter, coloured chords, long forms, and clean against heavy.
 
 **Terms, plainly** (the card says them the same way):
-- **Odd meter:** a bar of 5, 7 or 11 beats (or 8ths), heard as groups of 2 and 3 rather than as one even count.
+- **Odd meter:** a bar of 5, 7 or 11 beats (or 8ths), heard as groups of 2, 3 or 4 rather than as one even count.
 - **Changing meters:** bars of different lengths one after another, such as a bar of 4/4 then a bar of 7/8.
 - **Polymeter:** a riff of one length repeating over a beat of another length (a seven-8th riff over 4/4 drums), so the two drift apart and meet again only after a whole cycle.
 - **Half time:** the snare once a bar, on beat 3, instead of on 2 and 4, so the music feels half as fast at the same tempo.
@@ -43,46 +43,46 @@ The card says this, and asks for nothing else. Missing for prog metal, as follow
 - **[BK-math]** Andy Shoniker, "Working with the Math", Berklee College of Music (undated). https://college.berklee.edu/node/1030793
 - **[DR-78]** Adam Tuminaro, "How To Groove Freely In 7/8", Drumeo, updated 22 Aug 2022. https://www.drumeo.com/beat/?p=1724
 
-The Premier Guitar and Guitar World lessons give their riffs in notation, tab and audio; the card takes only what their text teaches. The *Music Theory Online* articles were read on their pages through about the first 40,000 characters each; claims from later in them are not used.
+The Premier Guitar and Guitar World lessons give their riffs in notation, tab and audio; the card takes only what their text teaches. PG-styleguide is a progressive *rock* lesson, and MTO-cohen writes about progressive rock: the card uses them for methods the metal lessons share or don't contradict, and this file says where a line rests on them alone. The *Music Theory Online* articles were read on their pages through about the first 40,000 characters each; claims from later in them are not used.
 
 ## The card, part by part
 
 ### Harmony
 
 - **Colour power chords with a 7th, 9th, minor 3rd or major 7th.** GW-stacking: a power-chord progression given 7ths, then 9ths, then both. PG-periphery: extra notes on power-chord shapes, a minor 3rd added over a power chord, and a minor voicing with a major 7th.
-- **Let high notes ring over a moving bass.** PG-openstring: open top strings kept ringing while the bass note moves, and open-string pedals tying chords outside the key together. PG-styleguide: the top notes of a minor-11 voicing held while its bass moves by half and whole steps.
-- **Dorian, lydian and phrygian join minor.** PG-styleguide: a phrase turned dorian by its major 7th chord, and phrygian in a solo. GW-licks: a dorian lick. PG-openstring: lydian chords built as major-13 shapes. Metal's card covers natural minor and phrygian. **A qualifier:** these are lesson examples, not counts of how often each mode is used.
+- **Let high notes ring over a moving bass.** PG-openstring: open top strings kept ringing while the bass note moves, and open-string pedals tying chords outside the key together. PG-styleguide (progressive rock): the top notes of a minor-11 voicing held while its bass moves by half and whole steps.
+- **Modes join minor: dorian (minor with a major 6th), lydian (major with a raised 4th), phrygian (minor with a flat 2nd).** Each mode is named with the note that sets it apart, so the user needn't know the term. PG-styleguide (progressive rock): a phrase turned dorian by its major 7th chord, and phrygian in a solo. GW-licks: a dorian lick. PG-openstring: lydian chords built as major-13 shapes. Metal's card covers natural minor and phrygian. **A qualifier:** these are lesson examples, not counts of how often each mode is used.
 
 - **Besides the card, the voice-leading rules:** Metal's (loose, parallel and hidden fifths and octaves set aside), as the riffs start from the same power chords.
 
 ### Melody
 
-- **Over changing meters a lead may float on held notes, not every accent.** GW-odd: a solo over riffs that shift meter, played with held and tied notes rather than following each accent.
-- **A line in 3rds or 6ths harmonises it.** PG-styleguide: lines harmonised in 3rds and 6ths.
+- **A lead may float on held notes over changing meters.** GW-odd: a solo over riffs that shift meter, played with held and tied notes rather than following each accent. One writer's solo over one riff, so the card says *may*.
+- **A 3rds or 6ths line harmonises it.** PG-styleguide (progressive rock): lines harmonised in 3rds and 6ths.
 
 ### Groove & drums
 
 No tempo tag and no feel tag. No page read gives prog metal a usual tempo range: none of the guitar or drum lessons gives a tempo, and MTO-garza's 220 and about 58 bpm are one extreme each (¶8, ¶24). No page says prog metal is straight or swung as a style: its lessons mix straight 16ths with 16th triplets (GW-licks), accents felt as 8th-note triplets (GW-odd), and bars of 3/8, 6/8 or 9/8 among quarter-note bars (PG-styleguide). So Set the Tone never suggests this groove from a measurement, and the card names no tempo.
 
-- **An odd meter has 5, 7 or 11 beats a bar, felt in 2s and 3s: 7/8 as 2+2+3 or 4+3.** PG-oddmeter: odd meters counted in groups of 2, 3 or 4; 7/8 as four then three, rather than to seven; 11/8 as 3+3+3+2; 5/4 and 7/4. MD-78: 7/8 grouped 3+4, 4+3, 2+2+3 or 3+2+2. BK-math: 7/8 as a 4/4 bar less an 8th. DR-78: any 4/4 groove cut down to 7/8.
-- **Changing meters put bars of different lengths in a row, as 4/4 then 7/8.** PG-oddmeter: bars moving between 4/4 and 7/8 (which can be written as 15/8). GW-odd: switching between 4/4 and 7/8 as a core way of writing riffs. PG-styleguide: a riff in 6/4, 7/4, 6/4 and 5/4 bars. MTO-mccandless: an introduction whose meter changes nearly every bar (¶31–35).
-- **In a polymeter a riff of one length loops over a beat of another until both meet again: seven 8ths over 4/4 meet every 7 bars.** PG-polymetric: line the two meters up by a common unit (8ths) and they meet again after a whole cycle (28 8ths for 7 against 4). TG-cross: a three-beat riff over 4/4 returns to beat 1 after three bars. PG-polymeters: odd-length riffs over a 4/4 drum part, felt rather than counted. GW-licks: a riff repeating every five 8ths against a 4/4 backbeat. *Every 7 bars* is PG-polymetric's method worked for a seven-8th riff over 8-8th bars (56 8ths). **A qualifier:** MTO-mccandless describes odd riffs over steady drums but doesn't call them polymeter.
+- **An odd meter has 5, 7 or 11 beats or 8ths a bar, felt in groups of 2, 3 or 4: 7/8 as 2+2+3 or 4+3.** PG-oddmeter: odd meters counted in groups of 2, 3 or 4; 7/8 as four then three, rather than to seven; 11/8 as 3+3+3+2; 5/4 and 7/4. MD-78: 7/8 grouped 3+4, 4+3, 2+2+3 or 3+2+2. BK-math: 7/8 as a 4/4 bar less an 8th. DR-78: any 4/4 groove cut down to 7/8.
+- **Changing meters vary bar lengths, as 4/4 then 7/8.** PG-oddmeter: bars moving between 4/4 and 7/8 (which can be written as 15/8). GW-odd: the writer's own habit of switching between 4/4 and 7/8 in his band's riffs, one example beside others. PG-styleguide (progressive rock): a riff in 6/4, 7/4, 6/4 and 5/4 bars. MTO-mccandless: an introduction whose meter changes nearly every bar (¶31–35).
+- **In a polymeter a riff of one length loops over a beat of another until both meet: seven 8ths over 4/4 meet every 7 bars.** PG-polymetric: line the two meters up by a common unit (8ths) and they meet again after a whole cycle (28 8ths for 7 against 4). TG-cross: a three-beat riff over 4/4 returns to beat 1 after three bars. PG-polymeters: odd-length riffs over a 4/4 drum part, felt rather than counted. GW-licks: a riff repeating every five 8ths against a 4/4 backbeat. *Every 7 bars* is PG-polymetric's method worked for a seven-8th riff over 8-8th bars (56 8ths). **A qualifier:** MTO-mccandless describes odd riffs over steady drums but doesn't call them polymeter.
 - **A cymbal on the beat holds the pulse.** MTO-garza: timekeeping cymbals keep a steady pulse while kick and snare vary or syncopate (¶19–20). MTO-mccandless: the drums supply strong and weak beats, so odd lengths are heard as meter (¶29).
-- **Half time (snare on 3) under low notes makes a breakdown, a heavy, slower-feeling section.** MTO-garza: the rate at which kick and snare alternate sets the feel while the tempo stays (¶5); breakdowns are slow-feel riffs in half time with low notes (¶6, ¶12). *Snare on 3* is half time in a 4/4 bar, the snare once a bar instead of twice; Garza places the half-time snare on beat 3 (¶14).
-- **A song here has one tempo and one meter, chosen when it's made (4/4, 3/4, 2/4, 5/4, 6/8 or 12/8): say so. Write other meters, meter changes and polymeters as riffs of their own length across its bars, which won't show them.** SAW's own limits (above), not a source's.
+- **Half time (snare on 3) under low notes makes a breakdown: heavy, slower-feeling.** MTO-garza: the rate at which kick and snare alternate sets the feel while the tempo stays (¶5); breakdowns are slow-feel riffs in half time with low notes (¶6, ¶12). *Snare on 3* is half time in a 4/4 bar, the snare once a bar instead of twice; Garza places the half-time snare on beat 3 (¶14).
+- **A song here has one tempo and one meter, fixed when made (4/4, 3/4, 2/4, 5/4, 6/8 or 12/8): say so. Write other meters, meter changes and polymeters as riffs of their length across its bars, which won't show them.** SAW's own limits (above), not a source's.
 
 ### Form & arrangement
 
-- **Long songs mostly rotate verse and chorus, a long middle of solos, breakdowns or new riffs, and a shortened return.** MTO-hudson: compound AABA, verse and chorus rotations, a contrasting middle and a return, is metal's default form, in 87% of his 195 tracks (¶1.1, ¶2.0.1); the last return is often shortened or altered (¶2.0.2); metal's middles often run over a minute and hold solos, breakdowns and riff variations (¶2.5.0–2.5.1).
+- **Long songs mostly rotate verse and chorus, a long middle of solos, breakdowns or new riffs, and a shortened return.** MTO-hudson: compound AABA, verse and chorus rotations, a contrasting middle and a return, or a close variant is metal's default form, in 87% of his 195 tracks from 20 heavy metal albums (¶1.1, ¶2.0.1); the last return is often shortened or altered (¶2.0.2); many metal bands write middles over a minute long, holding solos, breakdowns and riff variations (¶2.5.0–2.5.1). Hudson's corpus is heavy metal at large, not prog metal; the card says *mostly*.
 - **Opening on riffs heard once each before repeats is a choice.** MTO-hannan: a song that opens on riffs used once each and later settles into repeated riffs (¶2, ¶4, ¶12, ¶14–15). **Where they differ:** MTO-hudson's default against MTO-hannan's one song; the card calls it a choice.
-- **Repeat a riff 2, 4 or 8 times; a new riff or texture starts a section.** MTO-hudson: riffs are units usually repeated two, four or eight times, and a new unit starts when the riff, texture or instruments change (¶2.1.0–2.1.1). MTO-hannan: repetition is the strongest sign of a section (¶14–15).
-- **Mark sections by contrast, clean against heavy.** MTO-hannan: clean guitar against distortion, and other changes of texture, mark section edges (¶19–22). PG-periphery: very low heavy riffs set against clean, ringing parts.
+- **Repeat riffs 2, 4 or 8 times.** MTO-hudson: riffs are units usually repeated two, four or eight times, and a new unit starts when the riff, texture or instruments change (¶2.1.0–2.1.1). MTO-hannan: repetition is the strongest sign of a section (¶14–15).
+- **Contrast sections, clean against heavy.** MTO-hannan: clean guitar against distortion, and other changes of texture, mark section edges (¶19–22). PG-periphery: very low heavy riffs set against clean, ringing parts.
 - **Bring an early riff or solo back, changed.** MTO-hannan: the opening idea returns late in the song with a backbeat (¶27–28). MTO-cohen: a third solo develops the first (¶31–37), and a shortened return of earlier sections (¶22, ¶24, ¶38).
-- **Changing key between sections or holding one is a choice.** MTO-cohen: long progressive pieces usually move through several keys for contrast (¶4–6, ¶11); the song he studies stays in one key, held together by key and pulse (¶33, ¶39). Cohen writes about progressive rock, not metal.
+- **Changing key by section or holding one is a choice.** SAW's transform_notes transposes a copied section. MTO-cohen: long progressive pieces usually move through several keys for contrast (¶4–6, ¶11); the song he studies stays in one key, held together by key and pulse (¶33, ¶39). Cohen writes about progressive rock, not metal.
 
 ### Sound & mix
 
-- **No guitar sound or distortion here: say so; use a distortion plugin found here. Heavy parts on bass, or lead an octave up; clean parts on electric piano, pluck or pad.** SAW's own sounds (`crates/saw-core/src/sound.rs`): no guitar; distortion only as a kind of effect plugin (`crates/saw-core/src/effect_kind.rs`). The lead's range starts at C3, so a low riff goes on the bass, or on the lead an octave up, as in Metal's card. Electric piano, pluck and pad standing in for clean guitar is SAW's choice, not a source's. Mix advice for heavy parts is in Metal's card.
+- **No guitar sound or built-in distortion here: say so; use a distortion plugin found here. Heavy parts on bass, or lead an octave up; clean parts on electric piano, pluck or pad.** SAW's own sounds (`crates/saw-core/src/sound.rs`): no guitar; distortion only as a kind of effect plugin (`crates/saw-core/src/effect_kind.rs`). The lead's range starts at C3, so a low riff goes on the bass, or on the lead an octave up, as in Metal's card. Electric piano, pluck and pad standing in for clean guitar is SAW's choice, not a source's. Mix advice for heavy parts is in Metal's card.
 
 ## Left out
 
@@ -91,5 +91,5 @@ No tempo tag and no feel tag. No page read gives prog metal a usual tempo range:
 - **Riff rotation** (a riff restarted an 8th later): MTO-mccandless finds it once (¶25), too little for a method.
 - **Clean against harsh vocals:** no teaching page read covers them.
 - **Seven- and eight-string range:** PG-periphery and PG-openstring play in low tunings; Metal's card covers low tunings.
-- **Two Premier Guitar lessons named for a player and a band** ("Obsessive Progressive: John Petrucci", "How Opeth Tosses Out the Rules"): read, not used; the lessons above teach the same meter changes and modes without a player's name.
+- **Two Premier Guitar lessons on one player and one band** ("Obsessive Progressive: John Petrucci", "How Opeth Tosses Out the Rules"): read, not used, as PG-oddmeter, PG-styleguide and PG-openstring already teach their meter changes and modes. Lessons that study a band (PG-periphery) are used only for the method; the card names no one.
 - **Not read:** the *Music Theory Online* article on rotated riffs (its link redirected); Hack Music Theory's polymeter drum pages (a blog); the lesson PDFs (downloads).

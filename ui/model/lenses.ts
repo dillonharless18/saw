@@ -505,7 +505,7 @@ export const LENSES: readonly Lens[] = [
       "Give each character, place or idea a short theme; a rhythm or a chord sequence can be one. Bring it back " +
       "changed as the story moves: in another key or mode, inverted, in longer or shorter notes, cut to a fragment, " +
       "reharmonised, or on another instrument."),
-    part("form", ["copy_bars", "change_track"],
+    part("form", ["copy_bars", "transform_notes", "change_track"],
       "Cues spotted by where they start and stop, restrained under dialogue, and game music as loops, layers or segments.",
       "Spot first: agree where each cue starts and stops and what it does. Not every moment needs music; a pause " +
       "can stay silent. Under dialogue, stay out of the voice's way. A sting of a few seconds marks a " +
@@ -523,29 +523,28 @@ export const LENSES: readonly Lens[] = [
   lensOfParts("prog-metal", "Prog Metal", [
     harmony({ voiceLeading: LOOSE_PARALLELS_FINE, offersSchemata: false }, ["write_notes"],
       "Metal's power chords coloured with 7ths, 9ths and modes, high notes ringing over a moving bass.",
-      "Colour power chords with a 7th, 9th, minor 3rd or major 7th; let high notes ring over a moving bass; " +
-      "dorian, lydian and phrygian join minor."),
+      "Colour power chords with a 7th, 9th, minor 3rd or major 7th; let high notes ring over a moving bass. Modes " +
+      "join minor: dorian (minor with a major 6th), lydian (major with a raised 4th), phrygian (minor with a flat 2nd)."),
     part("melody", ["write_notes"],
       "Leads that float over changing meters on held notes, and lines harmonised in 3rds or 6ths.",
-      "Over changing meters a lead may float on held notes, not every accent; a line in 3rds or 6ths harmonises it."),
+      "A lead may float on held notes over changing meters; a 3rds or 6ths line harmonises it."),
     part("groove", ["write_notes"],
       "Odd and changing meters and polymeters written as riffs across the song's bars, with a steady cymbal and half-time breakdowns.",
-      "An odd meter has 5, 7 or 11 beats a bar, felt in 2s and 3s: 7/8 as 2+2+3 or 4+3. Changing meters put bars " +
-      "of different lengths in a row, as 4/4 then 7/8. In a polymeter a riff of one length loops over a beat " +
-      "of another until both meet again: seven 8ths over 4/4 meet every 7 bars. A cymbal on the beat holds the " +
-      "pulse. Half time (snare on 3) under low notes makes a breakdown, a heavy, slower-feeling section. A " +
-      "song here has one tempo and one meter, chosen when it's made (4/4, 3/4, 2/4, 5/4, 6/8 or 12/8): say so. " +
-      "Write other meters, meter changes and polymeters as riffs of their own length across its bars, which won't " +
-      "show them."),
-    part("form", ["copy_bars", "change_track"],
+      "An odd meter has 5, 7 or 11 beats or 8ths a bar, felt in groups of 2, 3 or 4: 7/8 as 2+2+3 or 4+3. " +
+      "Changing meters vary bar lengths, as 4/4 then 7/8. In a polymeter a riff of one length loops over a beat " +
+      "of another until both meet: seven 8ths over 4/4 meet every 7 bars. A cymbal on the beat holds the pulse. " +
+      "Half time (snare on 3) under low notes makes a breakdown: heavy, slower-feeling. A song here has one tempo " +
+      "and one meter, fixed when made (4/4, 3/4, 2/4, 5/4, 6/8 or 12/8): say so. Write other meters, meter " +
+      "changes and polymeters as riffs of their length across its bars, which won't show them."),
+    part("form", ["copy_bars", "transform_notes", "change_track"],
       "Long songs of verses and choruses around a long middle, riffs repeated, clean against heavy, early riffs brought back changed.",
       "Long songs mostly rotate verse and chorus, a long middle of solos, breakdowns or new riffs, and a shortened " +
-      "return; opening on riffs heard once each before repeats is a choice. Repeat a riff 2, 4 or 8 times; a new " +
-      "riff or texture starts a section. Mark sections by contrast, clean against heavy. Bring an early riff or " +
-      "solo back, changed. Changing key between sections or holding one is a choice."),
+      "return; opening on riffs heard once each before repeats is a choice. Repeat riffs 2, 4 or 8 times. " +
+      "Contrast sections, clean against heavy. Bring an early riff or solo back, changed. Changing key by section " +
+      "or holding one is a choice."),
     part("sound", ["change_track"],
       "Claude says SAW has no guitar sound or distortion; heavy parts on bass or lead, clean parts on electric piano, pluck or pad.",
-      "No guitar sound or distortion here: say so; use a distortion plugin found here. Heavy parts " +
+      "No guitar sound or built-in distortion here: say so; use a distortion plugin found here. Heavy parts " +
       "on bass, or lead an octave up; clean parts on electric piano, pluck or pad."),
   ]),
 ];

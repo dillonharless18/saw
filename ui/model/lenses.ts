@@ -550,6 +550,8 @@ export const LENSES: readonly Lens[] = [
   ]),
 ];
 
+export const lensChoice = ({ id, name }: Pick<Lens, "id" | "name">): string => (name.toLowerCase() === id ? id : `${id} (${name})`);
+
 const builtinNamed = (id: string): Lens | undefined => LENSES.find((lens) => lens.id === id);
 
 export interface PartPicked {

@@ -1,6 +1,6 @@
 import type { Bridge, LensBlend, ProjectView, SavedLensesRead, SavedLensesTrouble } from "../bridge";
 import type { Tool } from "./chat";
-import { BLEND_ID, LENSES, NO_LENS_WORD, type Lens } from "./lenses";
+import { BLEND_ID, LENSES, lensChoice, NO_LENS_WORD } from "./lenses";
 import { lensAsked, lensTold, PARTS_LISTED, SAVE_LENS_OPERATIONS, saveLensAsked, type SaveLensAsked } from "./lensRequest";
 import { wasChosen } from "./questions";
 import { DELETE_IT, deleteQuestion, notSaved, RENAME_IT, renameQuestion, START_NEW, startNewQuestion, unreadable, renamed, savedListed, savedNamed, withoutSaved, withSaved } from "./savedLenses";
@@ -10,8 +10,6 @@ import type { AskTheUser } from "./tools";
 
 const withTroubleSaid = <Request>(checked: Checked<Request>, trouble: SavedLensesTrouble | null): Checked<Request> =>
   "refusal" in checked && trouble !== null ? { refusal: `${checked.refusal} ${trouble.said}` } : checked;
-
-const lensChoice = ({ id, name }: Pick<Lens, "id" | "name">): string => (name.toLowerCase() === id ? id : `${id} (${name})`);
 
 const lensChoices = LENSES.map(lensChoice).join(", ");
 

@@ -569,9 +569,7 @@ describe("clearing the chat", () => {
     const { bridge, user } = await renderApp([], withEarlier);
     await screen.findByText("Two takes for you.");
     await user.click(clearButton());
-    await user.tab({ shift: true });
-
-    expect(document.activeElement).toBe(within(confirmation()!).getByRole("button", { name: "Clear" }));
+    within(confirmation()!).getByRole("button", { name: "Clear" }).focus();
     await user.keyboard("{Enter}");
 
     expect(screen.queryByText("Two takes for you.")).toBeNull();

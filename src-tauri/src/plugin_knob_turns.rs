@@ -10,10 +10,11 @@ pub const FRAMES_A_STEP: u64 = 64;
 pub const MOST_KNOBS_TURNED: usize = MOST_TURNS / (MOST_FRAMES / FRAMES_A_STEP as usize);
 
 pub fn knob_scale_of(knob: &Parameter) -> KnobScale {
-    match (knob.value_names.is_empty(), knob.logarithmic) {
-        (false, _) => KnobScale::in_steps(knob.least, knob.most),
-        (true, true) => KnobScale::logarithmic(knob.least, knob.most),
-        (true, false) => KnobScale::linear(knob.least, knob.most),
+    let through_the_octaves = knob.logarithmic && knob.least > 0.0 && knob.most > knob.least;
+    match (knob.value_names.len(), through_the_octaves) {
+        (0, true) => KnobScale::logarithmic(knob.least, knob.most),
+        (0, false) => KnobScale::linear(knob.least, knob.most),
+        (names, _) => KnobScale::in_steps(knob.least, knob.least + (names - 1) as f32),
     }
 }
 
@@ -59,9 +60,15 @@ impl KnobsTurned {
         self.wanted_back.clone()
     }
 
-    pub fn turned_through(&mut self, knobs: Knobs<'_>, frames: usize, mut turn: impl FnMut(usize, u32, f32)) {
+    pub fn turned_through(&mut self, knobs: Knobs<'_>, frames: usize, turn: impl FnMut(usize, u32, f32)) {
+        if self.lets_go_through(knobs, frames, turn) {
+            self.wanted_back.raise();
+        }
+    }
+
+    fn lets_go_through(&mut self, knobs: Knobs<'_>, frames: usize, mut turn: impl FnMut(usize, u32, f32)) -> bool {
         if knobs.is_empty() && self.turned.is_empty() {
-            return;
+            return false;
         }
         self.turning.clear();
         for step in knobs.each_step(frames, FRAMES_A_STEP) {
@@ -74,10 +81,9 @@ impl KnobsTurned {
             }
             turn(step.at, step.control, scale.units_at(step.position));
         }
-        if self.turned.iter().any(|knob| !self.turning.contains(knob)) {
-            self.wanted_back.raise();
-        }
+        let let_go = self.turned.iter().any(|knob| !self.turning.contains(knob));
         std::mem::swap(&mut self.turned, &mut self.turning);
+        let_go
     }
 }
 
@@ -133,6 +139,8 @@ mod tests {
     #[test]
     fn a_knob_with_named_values_steps_a_logarithmic_one_moves_through_the_octaves_and_any_other_moves_evenly() {
         assert_eq!(knob_scale_of(&knob(3, (0.0, 3.0), true, &["Off", "Slow", "Fast", "Wild"])), KnobScale::in_steps(0.0, 3.0));
+        assert_eq!(knob_scale_of(&knob(4, (1.0, 9.0), false, &["One", "Two", "Three"])), KnobScale::in_steps(1.0, 3.0), "one step a name, from the least");
+        assert_eq!(knob_scale_of(&knob(5, (20_000.0, 10.0), true, &[])), KnobScale::linear(20_000.0, 10.0), "as the lane draws it");
         assert_eq!(knob_scale_of(&knob(1, (10.0, 20_000.0), true, &[])), KnobScale::logarithmic(10.0, 20_000.0));
         assert_eq!(knob_scale_of(&knob(0, (-20.0, 40.0), false, &[])), KnobScale::linear(-20.0, 40.0));
     }

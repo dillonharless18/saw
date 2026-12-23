@@ -682,6 +682,9 @@ mod tests {
 
     type KnobsSeen = std::sync::Arc<std::sync::Mutex<Vec<(&'static str, Vec<(u32, f32)>)>>>;
 
+    const SEES_ITS_KNOBS: &str = "test:sees-its-knobs";
+    const LATE: &str = "test:heard-later";
+
     struct SeesItsKnobs(KnobsSeen);
 
     impl Effect for SeesItsKnobs {
@@ -709,7 +712,7 @@ mod tests {
         let mut project = Project::empty_with_track_named("Bass", TimeSignature::new(4, 4));
         let track = project.tracks()[0].id;
         let strip = StripKey::Track(track);
-        for id in ["fake:swept", "fake:lagging"] {
+        for id in [SEES_ITS_KNOBS, LATE] {
             project.apply(Command::AddEffect { strip, effect: PluginRef { id: id.to_string(), state: Vec::new() } }).unwrap();
         }
         let of = Automated::Control { strip, effect: project.strip(strip).unwrap().effect_slots[0].id, control: ControlId(1) };
@@ -719,7 +722,7 @@ mod tests {
         let curves = EffectsCurves::of(&project, |tick| tick);
         let seen = KnobsSeen::default();
         let effects: Vec<Box<dyn Effect>> =
-            vec![crate::knobs::Placed::boxed(0, "fake:swept", Box::new(SeesItsKnobs(seen.clone()))), crate::knobs::Placed::boxed(1, "fake:lagging", Box::new(HeardLater::by(100)))];
+            vec![crate::knobs::Placed::boxed(0, SEES_ITS_KNOBS, Box::new(SeesItsKnobs(seen.clone()))), crate::knobs::Placed::boxed(1, LATE, Box::new(HeardLater::by(100)))];
         let mut chain = EffectChain::new(track.0, effects, &[], SAMPLE_RATE);
         chain.leads_also_by(0);
         chain.told(Transport { playing: true, frame: 400, tempo_bpm: 120.0, meter: TimeSignature::new(4, 4), looped: None });

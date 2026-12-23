@@ -106,12 +106,13 @@ impl KeptEffect {
         }
     }
 
-    pub fn given_its_state_back_if_wanted(&mut self, by: Instant) {
-        if let KeptEffect::Helped(kept, wanted_back) = self
-            && wanted_back.taken()
-        {
-            let saved = kept.plugin.clone();
-            let _a_refusal_leaves_the_knob_where_its_curve_left_it = kept.restated(&saved, by);
+    pub fn given_its_state_back_if_wanted(&mut self, by: Instant) -> Restating {
+        match self {
+            KeptEffect::Helped(kept, wanted_back) if wanted_back.taken() => {
+                let saved = kept.plugin.clone();
+                kept.restated(&saved, by)
+            }
+            _ => Restating::Taken,
         }
     }
 
@@ -147,7 +148,7 @@ mod tests {
     use super::KeptEffect;
     use crate::built_in_effects::{BuiltInsFirst, MIX, SIZE};
     use crate::effect_start::StartsEffects;
-use crate::kept_helper::Edits;
+    use crate::kept_helper::Edits;
     use crate::testing::{saws_reverb, with_no_plugin_helper};
 
     const RATE: u32 = 48_000;

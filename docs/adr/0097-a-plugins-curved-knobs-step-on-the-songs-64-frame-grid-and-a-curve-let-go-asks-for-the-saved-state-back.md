@@ -45,3 +45,20 @@ while the user expects the knob back where they saved it.
 - Starting a plugin effect asks one more question of its helper.
 - A plugin effect is turned only on the frames the grid gives: a curve's
   instant jump between grid frames is heard at the next grid frame.
+- The whole saved state is given back, not the one knob: it holds
+  whatever a hand edit of another knob saved while the curve played
+  (mixer 60's decision), and a plugin may reset its processing on a new
+  state, which can click or cut a tail if a curve is cleared mid-play. A
+  hand edit still inside its quiet window when the state is given back
+  is dropped, as any restate drops it.
+- A plugin whose reported latency changes when given its state back has
+  its chain marked for a restart at the next follow, as a window edit
+  that changes latency is.
+- Knob scales are read once, at start: a plugin that re-lists its knobs
+  later (a preset load) keeps the old scales until its chain restarts.
+- A stopped transport turns each curved knob once a run, so mixer 60's
+  catch-up of a plugin's state never runs while a curve exists on it.
+- A loop wrap takes the curve at the loop's start exactly, while a run
+  that starts on that frame takes it rounded down to 64.
+- A curve cleared while its effect is switched off is given back only
+  once the effect is switched on again, up to 250 ms later.

@@ -158,7 +158,7 @@ fn clearing_a_curve_gives_the_plugin_its_saved_state_back() {
 
     playing.edited(vec![Command::EditCurve { of: level, edit: CurveEdit::Clear }]);
     let left_by_the_curve = *playing.next(4 * BLOCK_FRAMES).last().expect("frames");
-    let _no_edit_from_the_window = playing.helpers.window_edits();
+    playing.helpers.give_back_the_states_curves_let_go();
     let given_back = *playing.next(4 * BLOCK_FRAMES).last().expect("frames");
 
     assert_eq!(left_by_the_curve, curved, "until the plugin is given its state, the knob stays where its curve left it");

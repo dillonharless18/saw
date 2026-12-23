@@ -11,7 +11,7 @@ use crate::effect_start::{RunningEffect, StartsEffects};
 use crate::for_the_engine::PlaysPlugins;
 use crate::helper_starts::Wanted;
 use crate::kept_effect::KeptEffect;
-use crate::kept_helper::{CONTROLS_ANSWERED_WITHIN, News, NotStarted};
+use crate::kept_helper::{CONTROLS_ANSWERED_WITHIN, News, NotStarted, Restating};
 use crate::plugin_helper::{Starting, asked_within};
 use crate::plugin_scan::name_of;
 use crate::track_of;
@@ -287,7 +287,10 @@ impl EffectHelpers {
 
     pub fn give_back_the_states_curves_let_go(&mut self) {
         let by = Instant::now() + CONTROLS_ANSWERED_WITHIN;
-        self.chains.iter_mut().flat_map(|chain| &mut chain.effects).for_each(|kept| kept.given_its_state_back_if_wanted(by));
+        for chain in &mut self.chains {
+            let refused = chain.effects.iter_mut().fold(false, |refused, kept| kept.given_its_state_back_if_wanted(by) == Restating::Refused || refused);
+            chain.latency_changed |= refused;
+        }
     }
 
     pub fn controls_known(&mut self) -> Vec<PlaceRead> {

@@ -406,8 +406,11 @@ impl PluginHelpers {
             edits.extend(made.plugins.into_iter().map(|plugin| Command::SetTrackInstrument { track: kept.track, instrument: Some(plugin) }));
         }
         edits.extend(self.effects.window_edits());
-        self.effects.give_back_the_states_curves_let_go();
         edits
+    }
+
+    pub fn give_back_the_states_curves_let_go(&mut self) {
+        self.effects.give_back_the_states_curves_let_go();
     }
 
     pub fn window_keys(&mut self) -> Vec<Pressed> {

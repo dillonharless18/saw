@@ -197,11 +197,17 @@ pub(crate) fn settled(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+fn states_given_back_where_curves_let_go(state: &AppState) -> Result<(), String> {
+    lock(&state.plugins, "plugins")?.give_back_the_states_curves_let_go();
+    Ok(())
+}
+
 fn watched_once(app: &AppHandle, shown: &mut PluginsNotRunning) -> Result<(), String> {
     let state = app.state::<AppState>();
     let (Ok(notices), Ok(edited), Ok(not_running)) = (notices_now(&state), window_edits_taken(&state, PluginHelpers::window_edits), not_running_followed(&state)) else {
         return Err("a lock was poisoned".to_string());
     };
+    states_given_back_where_curves_let_go(&state)?;
     controls_followed(&state, &found_now(&state)?)?;
     for notice in notices.into_iter().map(PluginStoppedView::of) {
         if let Err(error) = app.emit(PLUGIN_STOPPED, notice) {

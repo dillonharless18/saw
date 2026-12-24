@@ -3,6 +3,7 @@ import { useRef, useState, type CSSProperties } from "react";
 import type { TakeView } from "../../bridge";
 import { useClosedByEscapeOrAPressOutside, useFirstItemFocused } from "../../menuFocus";
 import { classNames } from "./classNames";
+import { OtherPadItems } from "./OtherPadItems";
 import { padShown } from "./teaching";
 import { takeHitsPlaced, takeHitShownName, takeWords, type PlacedTakeHit } from "./takeToFix";
 import { colourShown } from "./teachingViews";
@@ -32,21 +33,15 @@ function TakeHitMenu({ at, pads, onTeach, onClose }: { at: TakeMenuAt; pads: rea
   useFirstItemFocused(menu, at);
   return (
     <div ref={menu} role="menu" aria-label={takeHitShownName(at.hit)} className="clip-menu" style={{ position: "fixed", left: at.x, top: at.y }}>
-      {pads
-        .filter((pad) => pad !== at.hit.pad)
-        .map((pad) => (
-          <button
-            key={pad}
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              onClose();
-              onTeach(at.hit.hit, pad);
-            }}
-          >
-            This hit is a {padShown(pad)}
-          </button>
-        ))}
+      <OtherPadItems
+        pads={pads}
+        on={at.hit.pad}
+        words={(pad) => `This hit is a ${padShown(pad)}`}
+        onPad={(pad) => {
+          onClose();
+          onTeach(at.hit.hit, pad);
+        }}
+      />
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { useRef } from "react";
 
 import type { TaughtSoundView } from "../../bridge";
 import { useClosedByEscapeOrAPressOutside, useFirstItemFocused } from "../../menuFocus";
+import { OtherPadItems } from "./OtherPadItems";
 import { padShown } from "./teaching";
 import { soundShownName } from "./teachingViews";
 
@@ -51,13 +52,7 @@ export function HitMenu({ at, pads, onSplit, onMove, onClose }: HitMenuProps) {
           <hr className="hit-menu-divider" />
         </>
       )}
-      {pads
-        .filter((pad) => pad !== sound.pad)
-        .map((pad) => (
-          <button key={pad} type="button" role="menuitem" onClick={chosen(() => onMove(sound.id, pad))}>
-            Move this sound to {padShown(pad)}
-          </button>
-        ))}
+      <OtherPadItems pads={pads} on={sound.pad} words={(pad) => `Move this sound to ${padShown(pad)}`} onPad={(pad) => chosen(() => onMove(sound.id, pad))()} />
     </div>
   );
 }

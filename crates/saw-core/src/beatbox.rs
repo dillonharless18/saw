@@ -10,13 +10,11 @@ const SAME_SOUND_WITHIN: f32 = 1.6;
 const CHEST_BOOM: HitSound = HitSound { brightness: 60.0, low_share: 1.0, high_share: 0.0, noisiness: 0.0, decay: 0.18 };
 const LIP_KICK: HitSound = HitSound { brightness: 337.0, low_share: 0.21, high_share: 0.0, noisiness: 0.0, decay: 0.018 };
 
-const STARTING_SOUNDS: [(Pad, HitSound); 5] = [
-    (Pad::Kick, CHEST_BOOM),
-    (Pad::Kick, LIP_KICK),
-    (Pad::Snare, HitSound { brightness: 3_322.0, low_share: 0.08, high_share: 0.21, noisiness: 0.28, decay: 0.096 }),
-    (Pad::ClosedHat, HitSound { brightness: 9_797.0, low_share: 0.0, high_share: 0.85, noisiness: 0.41, decay: 0.066 }),
-    (Pad::OpenHat, HitSound { brightness: 9_854.0, low_share: 0.0, high_share: 0.87, noisiness: 0.40, decay: 0.50 }),
-];
+const PSH: HitSound = HitSound { brightness: 3_322.0, low_share: 0.08, high_share: 0.21, noisiness: 0.28, decay: 0.096 };
+const TS: HitSound = HitSound { brightness: 9_797.0, low_share: 0.0, high_share: 0.85, noisiness: 0.41, decay: 0.066 };
+const LONG_TSSS: HitSound = HitSound { brightness: 9_854.0, low_share: 0.0, high_share: 0.87, noisiness: 0.40, decay: 0.50 };
+
+const STARTING_SOUNDS: [(Pad, HitSound); 5] = [(Pad::Kick, CHEST_BOOM), (Pad::Kick, LIP_KICK), (Pad::Snare, PSH), (Pad::ClosedHat, TS), (Pad::OpenHat, LONG_TSSS)];
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct HitSound {

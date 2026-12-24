@@ -1,4 +1,5 @@
 import { act, waitFor } from "@testing-library/react";
+import type { Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { coloursStylesheet } from "../themes/coloursOnPage";
@@ -6,6 +7,20 @@ import { galleryColourTheme } from "../themes/gallery";
 import { useFixedRollSize } from "../testing/rollFixture";
 
 useFixedRollSize();
+
+const rootsThePageMade = vi.hoisted((): Root[] => []);
+
+vi.mock("react-dom/client", async (real) => {
+  const reactDom = await real<typeof import("react-dom/client")>();
+  const createRoot: typeof reactDom.createRoot = (...args) => {
+    const root = reactDom.createRoot(...args);
+    rootsThePageMade.push(root);
+    return root;
+  };
+  return { ...reactDom, createRoot, default: { ...reactDom, createRoot } };
+});
+
+const unmountWhatThePageMounted = () => act(() => rootsThePageMade.splice(0).forEach((root) => root.unmount()));
 
 async function opened(address: string) {
   vi.resetModules();
@@ -20,6 +35,7 @@ async function opened(address: string) {
 const coloursOnThePage = () => document.getElementById("saw-colours")?.textContent ?? null;
 
 afterEach(() => {
+  unmountWhatThePageMounted();
   document.getElementById("saw-colours")?.remove();
   delete document.documentElement.dataset.colourTheme;
   document.body.innerHTML = "";

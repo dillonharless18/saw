@@ -22,10 +22,10 @@ describe("the ruler's picture", () => {
     expect(picture.gridArea).toEqual({ x: 0, y: 0, width: 768, height: RULER_HEIGHT });
   });
 
-  it("shades the cycle the ruler's full height, with a 3 px bar along its bottom edge", () => {
+  it("shades the cycle the ruler's full height, with a 3 px bar in the on fill along its bottom edge", () => {
     const picture = rulerPicture(scene);
     expect(picture.cycleShade).toEqual({ colour: "cycleRegion", rect: { x: 96, y: 0, width: 384, height: 22 } });
-    expect(picture.cycleBar).toEqual({ colour: "accent", rect: { x: 96, y: 19, width: 384, height: 3 } });
+    expect(picture.cycleBar).toEqual({ colour: "onFill", rect: { x: 96, y: 19, width: 384, height: 3 } });
   });
 
   it("draws the cycle's shade and bar faint, in the same place, when the cycle is off", () => {

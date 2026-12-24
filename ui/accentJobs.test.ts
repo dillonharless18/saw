@@ -40,7 +40,7 @@ const WHERE_WHAT_YOU_MOVE_LANDS = [
 
 const THE_KEYBOARDS_FOCUS = [/:focus-visible/, /^\.clip-menu \[role\^="menuitem"\]:hover:not\(:disabled\)$/, /^\.stress-mark:hover$/];
 
-const LEFT_FOR_THEIR_OWN_TICKETS = [".song-map-cycle.is-on", ".stress-mark.is-yours"];
+const LEFT_FOR_THEIR_OWN_TICKETS = [".stress-mark.is-yours"];
 
 const THE_TOKENS = [":root", ".saws-own-colours"];
 
@@ -51,7 +51,7 @@ const allowed = (selector: string) =>
 const usesTheAccent = (body: string) => /var\(--(accent|accent-as-words|lit-fill)\)/.test(body);
 
 describe("the accent", () => {
-  it("is drawn only on a screen's main action and on what you are working on, besides the keyboard's focus and two uses with tickets of their own", () => {
+  it("is drawn only on a screen's main action and on what you are working on, besides the keyboard's focus and one use with a ticket of its own", () => {
     const elsewhere = allRules()
       .filter(({ body }) => usesTheAccent(body))
       .flatMap(({ selectors }) => selectors)
@@ -66,12 +66,12 @@ describe("the accent", () => {
     expect(fromTheAccent.sort()).toEqual(["--clip-edge-held", "--lit-fill"]);
   });
 
-  it("is painted on the piano roll's canvas only as the held clip edge, and on the ruler only as the cycle's bar (bugs 553)", () => {
+  it("is painted on the piano roll's canvas only as the held clip edge, and nowhere on the ruler (bug 553)", () => {
     const painter = (file: string) => readFileSync(join(__dirname, "pianoRoll", file), "utf8");
     expect(painter("paintRoll.ts")).not.toContain('"--accent"');
     expect(painter("paintRoll.ts")).toContain('clipEdgeHeld: "--clip-edge-held"');
-    expect(painter("rulerPicture.ts")).toContain('const CYCLE_COLOURS_ON = { shade: "cycleRegion", bar: "accent" }');
-    expect(painter("rulerPicture.ts").match(/"accent"/g)).toHaveLength(2);
+    expect(painter("paintRuler.ts")).not.toContain('"--accent"');
+    expect(painter("rulerPicture.ts")).not.toContain('"accent"');
   });
 
   it("lights no switch that is on: those are filled with the on fill", () => {

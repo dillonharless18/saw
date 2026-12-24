@@ -52,9 +52,10 @@ panel that sets each of them can only warn after something is broken.
 - **The engine aims 2% over each line.** It mixes colours as screen
   colours, rounded; the check mixes them unrounded. Without the margin
   about one theme-side in four missed a line by a hundredth.
-- **The rows a note is drawn on are tinted by the cycle**, with the
-  accent or with quiet text, so the accent and the colours checked on
-  those rows depend on each other. The engine works them out without the
+- **The rows a note is drawn on are tinted by the cycle**, with quiet
+  text whether it is on or off (the accent until bug 553), so the quiet
+  text, the accent it stands off, and the colours checked on those rows
+  depend on each other. The engine works them out without the
   tints, then again under the tints its own accent and quiet text make,
   until those two stop changing. From one round to the next a colour
   that still holds is kept, and a colour SAW keeps as its own only moves

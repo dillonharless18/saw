@@ -93,7 +93,7 @@ const ANCHORS: Record<Side, SideAnchors> = {
     trackChroma: 0.165,
     soundsOfTheirOwn: { lime: [0.85, 0.178, 123], sand: [0.763, 0.076, 70] },
     clipGap: { ink: "#000000", share: 0.38 },
-    cycleShare: 0.12,
+    cycleShare: 0.1,
     cycleOffShare: 0.1,
     cycleBarOffShare: 0.45,
     rootLineShare: 0.55,
@@ -370,18 +370,13 @@ function groundsOf(theme: ColourTheme, anchors: SideAnchors): Grounds {
   };
 }
 
-interface Veils {
-  accent: string;
-  muted: string;
-}
-
 interface Rows {
   all: readonly string[];
   gaps: readonly string[];
 }
 
-function rowsUnder(anchors: SideAnchors, { rows }: Grounds, veils: Veils | null): Rows {
-  const veiled = (row: string) => (veils === null ? [row] : [row, laidOver(veils.accent, anchors.cycleShare, row), laidOver(veils.muted, anchors.cycleOffShare, row)]);
+function rowsUnder(anchors: SideAnchors, { rows }: Grounds, cycleInk: string | null): Rows {
+  const veiled = (row: string) => (cycleInk === null ? [row] : [row, laidOver(cycleInk, anchors.cycleShare, row), laidOver(cycleInk, anchors.cycleOffShare, row)]);
   return { all: rows.flatMap(veiled), gaps: rows.map((row) => laidOver(anchors.clipGap.ink, anchors.clipGap.share, row)).flatMap(veiled) };
 }
 
@@ -512,7 +507,7 @@ interface Round {
 
 function roundUnder(given: Given, before: Round | null): Round {
   const { anchors, held, grounds } = given;
-  const rows = rowsUnder(anchors, grounds, before && { accent: before.accent.colour, muted: before.muted });
+  const rows = rowsUnder(anchors, grounds, before?.muted ?? null);
   const kept = keptColoursOf(anchors, grounds, rows, linesOn(grounds, rows, held), before?.kept ?? null);
   const asNotes = [...new Set([held.mark, SEEN_RATIO])].map((offItsGround) => playedOrChosen(grounds, rows, offItsGround));
   const accent = accentOf(given, asNotes, [kept.clipped, kept.proposed], before?.accent ?? null);
@@ -547,7 +542,7 @@ export function coloursOf(theme: ColourTheme, side: Side): WorkedOut {
   const { kept, muted } = made;
   const accent = made.accent.colour;
   const note = made.note.colour;
-  const rows = rowsUnder(anchors, grounds, { accent, muted });
+  const rows = rowsUnder(anchors, grounds, muted);
   const lines = linesOn(grounds, rows, held);
 
   const tintedByTheAccent = panels.map((panel) => laidOver(accent, LIT_FILL, panel));
@@ -601,7 +596,7 @@ export function coloursOf(theme: ColourTheme, side: Side): WorkedOut {
     "--kit-skin": tinted(KIT_SKIN_SHARE_OF_TINT)(anchors.kitSkin),
     "--kit-shell": kitShell,
     "--note-ghost": seeThrough(note, GHOST_SHARE),
-    "--cycle-region": seeThrough(accent, anchors.cycleShare),
+    "--cycle-region": seeThrough(muted, anchors.cycleShare),
     "--cycle-region-off": seeThrough(muted, anchors.cycleOffShare),
     "--cycle-bar-off": seeThrough(muted, anchors.cycleBarOffShare),
     "--scale-root-line": seeThrough(kept.bus, anchors.rootLineShare),

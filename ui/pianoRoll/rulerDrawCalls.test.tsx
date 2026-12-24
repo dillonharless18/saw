@@ -6,7 +6,7 @@ import { nameTokensOnRoot, takeStyleOffRoot } from "../testing/rootStyle";
 import { semitoneRows, type Meter, type TickRange, type Viewport } from "./geometry";
 import { Ruler } from "./Ruler";
 
-const THEME_TOKENS = ["--surface", "--cycle-region", "--cycle-region-off", "--cycle-bar-off", "--accent", "--text-muted", "--grid-bar-line", "--playhead"];
+const THEME_TOKENS = ["--surface", "--cycle-region", "--cycle-region-off", "--cycle-bar-off", "--on-fill", "--text-muted", "--grid-bar-line", "--playhead"];
 
 beforeEach(() => {
   nameTokensOnRoot(THEME_TOKENS);
@@ -95,10 +95,10 @@ describe("the ruler's drawing calls", () => {
     expect(drawRuler({ viewport: view(0, bars(2)), cycle: { startTick: bars(1), endTick: bars(4) } })).toMatchSnapshot();
   });
 
-  it("draws the cycle in the usual colours when it is on", () => {
+  it("draws the cycle's bar in the on fill, not the accent, when it is on (bug 553)", () => {
     const frame = drawRuler({ viewport: view(0, bars(2)) });
     expect(frame[frame.indexOf("fillStyle = cycle-region") + 1]).toBe("fillRect(96, 0, 384, 22)");
-    expect(frame[frame.indexOf("fillStyle = accent") + 1]).toBe("fillRect(96, 19, 384, 3)");
+    expect(frame[frame.indexOf("fillStyle = on-fill") + 1]).toBe("fillRect(96, 19, 384, 3)");
     expect(frame).not.toContain("fillStyle = cycle-region-off");
     expect(frame).not.toContain("fillStyle = cycle-bar-off");
   });
@@ -110,7 +110,7 @@ describe("the ruler's drawing calls", () => {
     expect(frame[shadeAt + 1]).toBe("fillRect(96, 0, 384, 22)");
     expect(frame[barAt + 1]).toBe("fillRect(96, 19, 384, 3)");
     expect(frame).not.toContain("fillStyle = cycle-region");
-    expect(frame).not.toContain("fillStyle = accent");
+    expect(frame).not.toContain("fillStyle = on-fill");
   });
 
   it("redraws when only the cycle is turned off", () => {

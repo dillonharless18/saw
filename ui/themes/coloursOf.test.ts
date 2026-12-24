@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { seededRandom } from "../testing/seededRandom";
 import { stylesheetColours } from "../testing/themeRules";
+import { readColour } from "../contrastMaths";
 import { CONTRAST_RULES, SEEN_RATIO, themeContrasts, WORDS_RATIO } from "../themeContrast";
 import { contrastRatio, hexToOklch, hueDistance } from "./colour";
 import { colourThemeLine, type ColourTheme } from "./colourTheme";
@@ -32,6 +33,14 @@ describe("the colours a colour theme sets", () => {
     expect(Object.keys(tokens).sort()).toEqual([...COLOUR_TOKENS].sort());
     for (const token of SOLID_TOKENS) expect(tokens[token], token).toMatch(/^#[0-9a-f]{6}$/);
     for (const token of SEE_THROUGH_TOKENS) expect(tokens[token], token).toMatch(/^rgb\(\d+ \d+ \d+ \/ 0\.\d+\)$/);
+  });
+
+  it.each(SIDES)("tint the cycle in the quiet text's grey whether it is on or off, no fainter when it is on, on the %s side (bug 553)", (side) => {
+    const { tokens } = coloursOf(LIKE_SAW, side);
+    const [quiet, on, off] = [tokens["--text-muted"], tokens["--cycle-region"], tokens["--cycle-region-off"]].map((value) => readColour(value));
+    expect(on?.rgb).toEqual(quiet?.rgb);
+    expect(off?.rgb).toEqual(quiet?.rgb);
+    expect(on?.alpha).toBeGreaterThanOrEqual(off?.alpha ?? 1);
   });
 
   it("are the same each time for the same seven numbers", () => {

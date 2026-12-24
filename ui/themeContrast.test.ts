@@ -106,12 +106,11 @@ describe("SAW's own colours", () => {
     expect(CONTRAST_RULES.find(({ what }) => what === "text")?.grounds).toEqual(expect.arrayContaining([...ROWS]));
   });
 
-  it("known bug 511: a stress mark you made for the whole song, in the accent, falls under 3:1 on a black key's row under the cycle in the light theme", () => {
+  it("holds a stress mark you made, in the accent, at 3:1 on every row now the cycle's tint is grey (bug 553 took away bug 511's one failing ground)", () => {
     const yourMark: ContrastRule = { what: "a stress mark you made", ink: [{ token: "--accent" }], grounds: ROWS, atLeast: SEEN_RATIO };
     expect(declares(".stress-mark.is-yours", "color", "var\\(--accent\\)")).toBe(true);
     expect(failed(stylesheetColours("dark"), [yourMark])).toEqual([]);
-    expect(failed(stylesheetColours("light"), [yourMark])).toEqual(["a stress mark you made on --key-black under --cycle-region: 3.00"]);
-    expect(worst(stylesheetColours("light"), [yourMark])).toBeLessThan(SEEN_RATIO);
+    expect(failed(stylesheetColours("light"), [yourMark])).toEqual([]);
   });
 
   it("checks a note at the two ends of the loudness the rule holds, and each kind of row bare, tinted by the cycle and greyed by a cycle that is off", () => {
@@ -188,7 +187,7 @@ describe("SAW's own colours", () => {
     const overAGap: ContrastRule = { what: "the ring over a gap", ink: [{ token: "--note-proposed" }], grounds: GAPS_BETWEEN_CLIPS, atLeast: SEEN_RATIO };
     expect(failed(stylesheetColours("dark"), [overAGap])).toEqual([]);
     expect(failed(stylesheetColours("light"), [overAGap])).toEqual([
-      "the ring over a gap on --key-black under --clip-gap under --cycle-region: 2.71",
+      "the ring over a gap on --key-black under --clip-gap under --cycle-region: 2.74",
       "the ring over a gap on --key-black under --clip-gap under --cycle-region-off: 2.79",
     ]);
   });

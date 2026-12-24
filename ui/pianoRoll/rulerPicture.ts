@@ -7,10 +7,10 @@ const LABEL_INSET = 4;
 const LABEL_TOP = 3;
 const PLAYHEAD_MARKER_HALF_WIDTH = 5;
 const PLAYHEAD_MARKER_HEIGHT = 8;
-const CYCLE_COLOURS_ON = { shade: "cycleRegion", bar: "accent" } as const;
+const CYCLE_COLOURS_ON = { shade: "cycleRegion", bar: "onFill" } as const;
 const CYCLE_COLOURS_OFF = { shade: "cycleRegionOff", bar: "cycleBarOff" } as const;
 
-export type RulerColour = "surface" | "cycleRegion" | "cycleRegionOff" | "accent" | "cycleBarOff" | "textMuted" | "gridBarLine" | "playhead";
+export type RulerColour = "surface" | "cycleRegion" | "cycleRegionOff" | "onFill" | "cycleBarOff" | "textMuted" | "gridBarLine" | "playhead";
 
 export type RulerColours = Record<RulerColour, string>;
 

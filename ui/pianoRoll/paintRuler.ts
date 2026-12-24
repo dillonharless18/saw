@@ -6,7 +6,7 @@ const COLOUR_TOKENS: Record<RulerColour, string> = {
   surface: "--surface",
   cycleRegion: "--cycle-region",
   cycleRegionOff: "--cycle-region-off",
-  accent: "--accent",
+  onFill: "--on-fill",
   cycleBarOff: "--cycle-bar-off",
   textMuted: "--text-muted",
   gridBarLine: "--grid-bar-line",

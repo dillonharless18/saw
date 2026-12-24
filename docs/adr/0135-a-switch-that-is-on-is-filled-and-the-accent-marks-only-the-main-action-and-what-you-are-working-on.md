@@ -31,7 +31,9 @@ built.
   control that picks what you look at or work on takes the accent.
   - On: the toolbar's switches (Keyboard and Voice too), M and S, lane
     switches, effect on/off, Settings' Brightness, the theme gallery's
-    chosen tile (the theme in use).
+    chosen tile (the theme in use), and the cycle (bug 553): its ruler
+    bar and the song map's mark take `--on-fill`, and its tint over the
+    ruler and the rows is the quiet text's grey, as when it is off.
   - The accent, as what you are working on: the showing track and the
     chosen Mix strip, the showing song-map row, the pane showing on the
     icon strip, Settings' chosen pane, Teach Your Sounds' view and
@@ -56,10 +58,14 @@ built.
 ## Consequences
 
 - Kept on the accent and not either job: the keyboard's focus ring
-  and the menu item under the pointer or keys (rule 12, unanswered);
-  the cycle's tint, its ruler bar and the song map's cycle mark (bug
-  553: the engine's tint rounds and the roll's painter read them); a
+  and the menu item under the pointer or keys (rule 12, unanswered); a
   stress mark you made (bug 511 decides its colour).
+- The cycle's grey tint is barely stronger on than off: 10% of the
+  quiet text on, against 10% (dark) and 8% (light) off. At 11% SAW's own
+  Dark puts a bar line under 1.4 to 1 from a beat line. So the rows
+  under the cycle look nearly alike on and off, and the ruler's solid
+  bar, the song map's mark and the Cycle switch tell them apart (bug
+  553).
 - A fader's fill against its rail is not held to a ratio: under bolder
   contrast the rail brightens to 2.4 to 1 from the fill, and the pink
   fill was never held either. The thumb carries the value.

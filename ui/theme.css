@@ -43,7 +43,7 @@
   --recording: #ff4d4d;
   --meter: #5fd38a;
   --meter-clipped: #ff4d4d;
-  --cycle-region: rgb(255 92 138 / 0.12);
+  --cycle-region: rgb(154 158 168 / 0.1);
   --cycle-region-off: rgb(154 158 168 / 0.1);
   --cycle-bar-off: rgb(154 158 168 / 0.45);
   --clip-gap: rgb(0 0 0 / 0.38);
@@ -118,7 +118,7 @@
   --card-set-aside: #a86400;
   --card-discarded: #7b7e88;
   --playhead: #855a01;
-  --cycle-region: rgb(214 51 108 / 0.1);
+  --cycle-region: rgb(95 99 109 / 0.1);
   --cycle-region-off: rgb(95 99 109 / 0.08);
   --cycle-bar-off: rgb(95 99 109 / 0.4);
   --clip-gap: rgb(20 22 28 / 0.14);
@@ -2327,7 +2327,7 @@ button.track-plugin-name {
 }
 
 .song-map-cycle.is-on {
-  border-color: var(--accent);
+  border-color: var(--on-fill);
 }
 
 .song-map-playhead {

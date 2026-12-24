@@ -117,6 +117,7 @@ export const CONTRAST_RULES: readonly ContrastRule[] = [
   seen("an off switch's edge", "--switch-off-border", PANELS),
   seen("the accent", "--accent", PANELS),
   seen("a switch that is on, against its panel", ON_FILL, PANELS),
+  seen("the cycle's bar when it is on, against the ruler under its tint", ON_FILL, [[{ token: "--surface" }, { token: "--cycle-region" }]]),
   seen("a bus's mark", "--bus", PANELS),
   seen("a meter", "--meter", CARDS),
   seen("a clipped meter", "--meter-clipped", CARDS),

@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { allRules, declares, declaresWhen, rule, stylesheetColours, token, tokenBlocks } from "./testing/themeRules";
-import { contrast } from "./themeContrast";
+import { contrast, ON_FILL } from "./themeContrast";
 import { TRACK_COLOURS, colourToken } from "./trackColours";
 
 const theme = readFileSync(join(__dirname, "theme.css"), "utf8");
@@ -123,7 +123,7 @@ describe("the song map", () => {
   const lane = (block: string) => hexValue(block, token(".song-map-lane", "background"));
   const blockEdges = [...trackColours, token(".song-map-block.is-selected", "border-color"), "--recording"];
   const blocks = themes.flatMap(([name, block]) => blockEdges.map((edge) => [edge, name, block] as const));
-  const marks = [token(".song-map-row.is-showing .song-map-lane", "outline-color"), token(".song-map-cycle.is-on", "border-color")];
+  const marks = [token(".song-map-row.is-showing .song-map-lane", "outline-color")];
   const lit = themes.flatMap(([name, block]) => marks.map((mark) => [mark, name, block] as const));
 
   it.each(blocks)("edge a clip in %s at 3:1 or more against its lane and the map's ground in the %s theme", (edge, _, block) => {
@@ -133,6 +133,11 @@ describe("the song map", () => {
 
   it.each(lit)("draw %s at 3:1 or more against the map's ground in the %s theme", (mark, _, block) => {
     expect(contrast(hexValue(block, mark), ground(block))).toBeGreaterThanOrEqual(3);
+  });
+
+  it.each(themes)("mark a cycle that is on in the on fill, not the accent, at 3:1 or more against the map's ground in the %s theme (bug 553)", (_, block) => {
+    expect(declares(".song-map-cycle.is-on", "border-color", "var\\(--on-fill\\)")).toBe(true);
+    expect(contrast(hexValue(block, ON_FILL), ground(block))).toBeGreaterThanOrEqual(3);
   });
 
   it("draws the showing row's light clear of its lane, so a clip at either end of the song never touches it", () => {

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 
 import { tokenBlocks } from "../testing/themeRules";
+import { takeStyleOffRoot } from "../testing/tokensOnRoot";
 import { coloursOf } from "./coloursOf";
 import { coloursStylesheet, putColoursOnPage, showColours } from "./coloursOnPage";
 import { galleryColourTheme, SAWS_OWN_COLOURS } from "./gallery";
@@ -54,6 +55,8 @@ describe("a colour theme's colours put on the page", () => {
   });
 
   it("are taken off again for SAW's own look, leaving the page as the stylesheet has it", () => {
+    takeStyleOffRoot();
+
     putColoursOnPage(document, sunset);
     putColoursOnPage(document, null);
     expect(onThePage()).toEqual([]);

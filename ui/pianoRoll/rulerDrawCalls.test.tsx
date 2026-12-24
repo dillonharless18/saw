@@ -2,7 +2,7 @@ import { cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { useCanvasStandIn } from "../testing/canvasStandIn";
-import { nameTokensOnRoot, takeTokensOffRoot } from "../testing/tokensOnRoot";
+import { nameTokensOnRoot, takeStyleOffRoot } from "../testing/tokensOnRoot";
 import { semitoneRows, type Meter, type TickRange, type Viewport } from "./geometry";
 import { Ruler } from "./Ruler";
 
@@ -13,7 +13,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
-  takeTokensOffRoot(THEME_TOKENS);
+  takeStyleOffRoot();
 });
 
 const FOUR_FOUR: Meter = { ticksPerBeat: 960, ticksPerBar: 3_840 };

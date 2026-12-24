@@ -93,6 +93,7 @@ pub struct Reverb {
 impl Reverb {
     pub const SIZE: u32 = 0;
     pub const MIX: u32 = 1;
+    pub const KNOBS: u32 = 2;
 
     pub fn new(sample_rate: u32) -> Self {
         Self {
@@ -150,6 +151,7 @@ impl Effect for Reverb {
     }
 
     fn process_following(&mut self, audio: &mut [Stereo], knobs: Knobs<'_>) {
+        let knobs = knobs.of_the_first(Reverb::KNOBS);
         if knobs.is_empty() {
             return self.process(audio);
         }

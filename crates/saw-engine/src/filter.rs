@@ -394,6 +394,7 @@ impl Filter {
     pub const WOBBLE_RATE: u32 = 3;
     pub const WOBBLE_DEPTH: u32 = 4;
     pub const WOBBLE_SHAPE: u32 = 5;
+    pub const KNOBS: u32 = 6;
 
     pub fn from_state(sample_rate: u32, state: &[u8]) -> Filter {
         Filter::at(sample_rate, FilterSetting::from_state(state))
@@ -464,6 +465,7 @@ impl Effect for Filter {
     }
 
     fn process_following(&mut self, audio: &mut [Stereo], knobs: Knobs<'_>) {
+        let knobs = knobs.of_the_first(Filter::KNOBS);
         if knobs.is_empty() {
             return self.process(audio);
         }
@@ -707,6 +709,20 @@ mod tests {
             bits_of(&audio)
         };
         assert_eq!(heard(saved, &curves), heard(there, &[]));
+    }
+
+    #[test]
+    fn a_filter_following_curves_only_on_knobs_it_does_not_have_is_heard_as_one_following_none() {
+        let curves: Vec<KnobFrameCurve> = (Filter::KNOBS..Filter::KNOBS + 128).map(|control| ramp(control, (0, 0.1), (48_000, 0.9))).collect();
+        let heard = |curves: &[KnobFrameCurve]| {
+            let mut filter = Filter::at(RATE, FilterSetting { cutoff_hz: 900.0, resonance: 0.6, ..FilterSetting::AS_ADDED });
+            let mut audio: Vec<Stereo> = (0..2_048).map(|n| Stereo::centred(if n % 64 < 32 { 0.5 } else { -0.5 })).collect();
+            for (run, frames) in audio.chunks_mut(512).enumerate() {
+                filter.process_following(frames, Knobs::following(curves, playing_at(512 * run as u64)));
+            }
+            bits_of(&audio)
+        };
+        assert_eq!(heard(&curves), heard(&[]));
     }
 
     #[test]

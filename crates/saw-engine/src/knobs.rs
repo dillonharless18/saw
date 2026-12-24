@@ -125,6 +125,11 @@ impl<'a> Knobs<'a> {
         self.curves.is_empty()
     }
 
+    pub fn of_the_first(self, knobs: u32) -> Knobs<'a> {
+        let kept = self.curves.partition_point(|knob| knob.control < knobs);
+        Knobs { curves: &self.curves[..kept], now: self.now }
+    }
+
     pub fn each_at(&self, at: usize) -> impl Iterator<Item = (u32, f32)> + 'a {
         let frame = self.now.moved_by(at as i64).frame;
         self.curves.iter().filter_map(move |knob| knob.curve.value_at(frame).map(|position| (knob.control, position)))
@@ -276,6 +281,33 @@ mod tests {
         assert!(curves.knobs_of(strip, Some(&EffectPlace { place: 1, plugin: "fake:quieter".to_string() })).is_empty(), "another plugin still running in that place");
         assert!(curves.knobs_of(Strip::Master, Some(&second)).is_empty());
         assert!(curves.knobs_of(strip, None).is_empty(), "an effect not placed follows nothing");
+    }
+
+    #[test]
+    fn an_effect_follows_only_the_curves_on_the_knobs_it_has() {
+        let held = |control: u32| KnobFrameCurve { control, curve: ramp((0, 0.5), (0, 0.5)) };
+        let curves: Vec<KnobFrameCurve> = [CUTOFF, RESONANCE, Filter::KNOBS, 40, 4_000_000].into_iter().map(held).collect();
+        let knobs = Knobs::following(&curves, playing_at(0));
+        let followed = |knobs: Knobs<'_>| knobs.each_at(0).map(|(control, _)| control).collect::<Vec<_>>();
+
+        assert_eq!(followed(knobs.of_the_first(Filter::KNOBS)), [CUTOFF, RESONANCE]);
+        assert_eq!(followed(knobs.of_the_first(41)), [CUTOFF, RESONANCE, Filter::KNOBS, 40]);
+        assert!(knobs.of_the_first(CUTOFF).is_empty());
+    }
+
+    #[test]
+    fn an_effects_curves_reach_the_engine_in_the_order_of_their_controls() {
+        let (mut project, key) = a_track_with_two_effects_the_second_curved();
+        let slot = project.strip(key).unwrap().effect_slots[1].id;
+        for control in [9, 0, 4] {
+            let of = Automated::Control { strip: key, effect: slot, control: ControlId(control) };
+            project.apply(Command::EditCurve { of, edit: CurveEdit::Add { tick: 0, value: 0.5 } }).unwrap();
+        }
+        let curves = EffectsCurves::of(&project, |tick| tick);
+
+        let found = curves.knobs_of(engine_strip(key), Some(&EffectPlace { place: 1, plugin: FILTER.to_string() }));
+
+        assert_eq!(found.iter().map(|knob| knob.control).collect::<Vec<_>>(), [0, CUTOFF, 4, 9]);
     }
 
     #[test]

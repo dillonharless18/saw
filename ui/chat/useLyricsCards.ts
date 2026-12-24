@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef } from "react";
 
 import type { Bridge, Lyrics, LyricsCard } from "../bridge";
 import { cardOf, lyricsAsText, nextCardId, withCard, withVersionKept, withVersionMadeCurrent, withYours } from "../model/lyrics";
@@ -13,15 +13,12 @@ export interface LyricsCards {
   makeCurrent(id: number, words: Lyrics): void;
   editing: CardEditing;
   listActions: LyricsListActions;
-  listShown: boolean;
-  toggleList(): void;
 }
 
-export function useLyricsCards(lyrics: LyricsCard[], changeLyrics: ChangeLyrics, bridge: Pick<Bridge, "copyText">): LyricsCards {
+export function useLyricsCards(lyrics: LyricsCard[], changeLyrics: ChangeLyrics, bridge: Pick<Bridge, "copyText">, closeList: () => void): LyricsCards {
   const lyricsNow = useRef<LyricsCard[]>(lyrics);
   lyricsNow.current = lyrics;
   const lastId = useRef(0);
-  const [listShown, setListShown] = useState(false);
 
   const cards = useCallback(() => lyricsNow.current, []);
   const addCard = useCallback(
@@ -52,8 +49,8 @@ export function useLyricsCards(lyrics: LyricsCard[], changeLyrics: ChangeLyrics,
   const listActions: LyricsListActions = {
     onMakeCurrent: makeCurrent,
     onCopy: (words) => void bridge.copyText(lyricsAsText(words)),
-    onClose: () => setListShown(false),
+    onClose: closeList,
   };
 
-  return { cards, addCard, makeCurrent, editing, listActions, listShown, toggleList: () => setListShown((shown) => !shown) };
+  return { cards, addCard, makeCurrent, editing, listActions };
 }

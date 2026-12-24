@@ -91,6 +91,7 @@ import type { ReadPicture } from "./readPicture";
 import { windowLooked } from "./windowLook";
 import { quoteInSelection, type Offered } from "./quoteSelection";
 import { useDictation } from "./useDictation";
+import { toggledPane, type RightPane } from "./rightPane";
 import { useLyricsCards } from "./useLyricsCards";
 import { draftKey, draftPlaceholder, keepsEnterOutOfTheBox, type DraftKeyAction } from "./draftKeys";
 import { canClear, showsEmptyHint, type PanelState } from "./panelRules";
@@ -324,12 +325,12 @@ export function ChatPanel({
   const latestFromTheApp = useLatest(fromTheApp);
   const stressListChecked = useLatest(onStressListChecked);
   const openProposal = useLatest(proposal);
-  const lyricsCards = useLyricsCards(lyrics, changeLyrics, bridge);
+  const [pane, setPane] = useState<RightPane>("chat");
+  const lyricsCards = useLyricsCards(lyrics, changeLyrics, bridge, () => setPane("chat"));
   const carded = useRef(new Set<number>());
   const selectedAsked = useRef<Selected>(NOTHING_SELECTED);
   const gridNow = useLatest(grid);
   const lensNow = useLatest(lens);
-  const [lensesShown, setLensesShown] = useState(false);
   const tools = useMemo(() => {
     const onProposed = (project: ProjectView) => {
       const opened = project.proposal;
@@ -408,7 +409,7 @@ export function ChatPanel({
     const ask = askerAside();
     const project = latestFromTheApp.current.projectNow();
     const lens = lensOf(asked);
-    setLensesShown(false);
+    setPane("chat");
     if (ask === null) return add("notice", `Claude can't be asked what ${name} would change until an API key is added.`);
     if (project === null || lens === NO_LENS) return;
     add("notice", `Asking Claude what ${name} would change in this song. Nothing will change.`);
@@ -741,24 +742,18 @@ export function ChatPanel({
         clearButton={clearQuestion.opener}
         onClear={() => setConfirmingClear(true)}
         onChangeKey={changeKey}
-        showingLyrics={lyricsCards.listShown}
-        onLyrics={() => {
-          setLensesShown(false);
-          lyricsCards.toggleList();
-        }}
+        showingLyrics={pane === "lyrics"}
+        onLyrics={() => setPane(toggledPane(pane, "lyrics"))}
         lens={lensOf(lens) === NO_LENS ? "Lens" : `Lens: ${lensNamed(lens)}`}
-        showingLenses={lensesShown}
-        onLenses={() => {
-          if (lyricsCards.listShown) lyricsCards.toggleList();
-          setLensesShown(!lensesShown || lyricsCards.listShown);
-        }}
+        showingLenses={pane === "lens"}
+        onLenses={() => setPane(toggledPane(pane, "lens"))}
       />
 
       {confirmingClear && <ClearConfirm answering={answering} onClear={clear} onCancel={clearQuestion.dismiss} />}
 
-      {lyricsCards.listShown && <LyricsList lyrics={lyrics} actions={lyricsCards.listActions} marks={marks} />}
-      {lensesShown && <LensList bridge={bridge} picked={lens} projectNow={() => latestFromTheApp.current.projectNow()} onAskClaude={(asked, name) => void askWhatLensChanges(asked, name)} onPick={pickLens} onClose={() => setLensesShown(false)} />}
-      <div className="chat-messages" ref={listRef} hidden={lyricsCards.listShown || lensesShown} onMouseUp={offerReply} onKeyUp={offerReply} onScroll={() => setOffered(null)}>
+      {pane === "lyrics" && <LyricsList lyrics={lyrics} actions={lyricsCards.listActions} marks={marks} />}
+      {pane === "lens" && <LensList bridge={bridge} picked={lens} projectNow={() => latestFromTheApp.current.projectNow()} onAskClaude={(asked, name) => void askWhatLensChanges(asked, name)} onPick={pickLens} onClose={() => setPane("chat")} />}
+      <div className="chat-messages" ref={listRef} hidden={pane !== "chat"} onMouseUp={offerReply} onKeyUp={offerReply} onScroll={() => setOffered(null)}>
         {storageError && (
           <p role="alert" className="chat-entry from-notice">
             {storageError}
@@ -785,7 +780,7 @@ export function ChatPanel({
         <SpentSummary label="This chat" name="What this chat cost" spent={spentInChat.spent} className="chat-spent" restored={spentInChat.restored} lensCost={lensCostWorded(lensOf(lens))} />
       )}
 
-      {key.status === "ready" && !lyricsCards.listShown && !lensesShown && <ReplyButton offered={offered} onReply={replyToOffered} />}
+      {key.status === "ready" && pane === "chat" && <ReplyButton offered={offered} onReply={replyToOffered} />}
 
       {key.status === "entering" && (
         <KeyForm

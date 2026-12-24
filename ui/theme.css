@@ -3865,11 +3865,6 @@ button.chat-picture {
   border-right: 1px solid var(--divider);
 }
 
-.mix-strip:not(.is-bus) + .mix-strip.is-bus {
-  margin-left: auto;
-  border-left: 2px solid var(--divider);
-}
-
 .mix-strip.is-selected .mix-strip-foot {
   background: var(--lit-fill);
   box-shadow: inset 0 0 0 1px var(--accent);

@@ -3299,7 +3299,7 @@ exports[`the roll's drawing calls > draws an open proposal while the original is
   "globalAlpha = 0.9043307086614174",
   "fillRect(384.5, 41, 47, 18)",
   "globalAlpha = 1",
-  "globalAlpha = 0.7",
+  "globalAlpha = 1",
   "strokeStyle = note-proposed",
   "lineWidth = 1",
   "strokeRect(241, 141.5, 70, 17)",

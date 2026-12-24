@@ -18,7 +18,6 @@ export const ROLL_COLOUR_TOKENS: Record<Colour, string> = {
   noteGhost: "--note-ghost",
   noteBehind: "--note-behind",
   noteProposed: "--note-proposed",
-  noteProposedLyric: "--note-proposed-lyric",
   lyricDark: "--lyric-dark",
   lyricLight: "--lyric-light",
   checkMark: "--check-mark",
@@ -156,10 +155,10 @@ function paintAdded(ctx: Ctx, colours: Colours, { fill: filled, outline, lyric }
     ctx.globalAlpha = filled.alpha;
     fillRect(ctx, filled.rect);
   }
-  ctx.globalAlpha = outline.alpha;
+  ctx.globalAlpha = 1;
   ctx.strokeStyle = colours.noteProposed;
   ctx.lineWidth = 1;
-  strokeRect(ctx, outline.rect);
+  strokeRect(ctx, outline);
   paintLyric(ctx, colours, lyric);
 }
 

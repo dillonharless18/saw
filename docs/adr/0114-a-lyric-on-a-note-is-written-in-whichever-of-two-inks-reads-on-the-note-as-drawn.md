@@ -15,7 +15,7 @@ Considered and not taken: drawing a sung note at full strength (a quiet note wou
 ## Consequences
 
 - A quiet note looks exactly as quiet as before; only the word's colour changes. Within one phrase the words can change from dark to light as the notes get louder.
-- The ground is read where the note starts: a note that crosses the cycle's edge is judged by its start.
-- A proposed note's lyric still uses its fixed colours (`--note-proposed-lyric`, or `--note-proposed` while the original is heard). Moving it onto the same pick is a matter of giving `addedPaint` a `readableOver` ink (bug 439).
+- The ground is read stretch by stretch: a note is split wherever the ground under it changes (the cycle's edge, a gap between clips, a pad step's cell), and each stretch of the word is written in the ink that reads there.
+- A note a proposal would add follows the same rule (bug 439): while the proposal is heard its word is judged over the row and the proposal's fill at its strength; while the original is heard, over the row alone, as only its outline is drawn. `--note-proposed-lyric` is gone with it. The outline is drawn at full strength in both states, so it holds 3:1 on every row; the missing fill is what says the proposal is not the one heard.
 - `coloursOf.ts` still asks a theme's note colour to carry its on-colour ink from velocity 80; the lyric no longer needs that, but dropping it would move every gallery theme's note colour.
 - ADR 57's line that a lyric is drawn in `--note-lyric` is replaced by this one.

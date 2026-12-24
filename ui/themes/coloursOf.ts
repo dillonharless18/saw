@@ -400,10 +400,7 @@ const leastOn = (ink: string, fills: readonly string[]) => Math.min(...fills.map
 
 const readsOnAll = (ink: string, fills: readonly string[]) => leastOn(ink, fills) >= WORDS_RATIO * A_LITTLE_OVER;
 
-const inkThatCarries = (inks: readonly string[], fills: readonly string[]): string =>
-  inks.find((ink) => readsOnAll(ink, fills)) ?? inks.reduce((best, ink) => (leastOn(ink, fills) > leastOn(best, fills) ? ink : best));
-
-type KeptColours = Record<Kept | "discarded" | "proposedLyric", string>;
+type KeptColours = Record<Kept | "discarded", string>;
 
 function keptColoursOf(anchors: SideAnchors, grounds: Grounds, rows: Rows, { asMark, onCards, onTheGrid }: Lines, before: KeptColours | null): KeptColours {
   const { towards, kept } = anchors;
@@ -422,7 +419,6 @@ function keptColoursOf(anchors: SideAnchors, grounds: Grounds, rows: Rows, { asM
   const discardedHolds = everyOne(onCards, clearOf([proposed, accepted, setAside]));
   return {
     proposed,
-    proposedLyric: inkThatCarries(inks, proposedFills(proposed)),
     accepted,
     clipped,
     setAside,
@@ -589,7 +585,6 @@ export function coloursOf(theme: ColourTheme, side: Side): WorkedOut {
     "--note-proposed": kept.proposed,
     "--lyric-dark": LYRIC_DARK,
     "--lyric-light": LYRIC_LIGHT,
-    "--note-proposed-lyric": kept.proposedLyric,
     "--check-mark": kept.checkMark,
     "--card-accepted": kept.accepted,
     "--card-set-aside": kept.setAside,

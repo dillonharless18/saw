@@ -82,7 +82,7 @@ const CHECKED_VELOCITIES = [QUIETEST_NOTE_CHECKED, MAX_VELOCITY];
 const drawnAsANote = (token: string) => CHECKED_VELOCITIES.map((velocity) => at(token, velocityAlpha(velocity)));
 const SUNG_VELOCITIES = [MIN_VELOCITY, QUIETEST_NOTE_CHECKED, MAX_VELOCITY];
 const underASungNote = (token: string) => SUNG_VELOCITIES.flatMap((velocity) => under(ROWS, at(token, velocityAlpha(velocity))));
-const underAProposedNote = CHECKED_VELOCITIES.flatMap((velocity) => under(ROWS, at("--note-proposed", proposedVelocityAlpha(velocity))));
+const underAProposedNote = SUNG_VELOCITIES.flatMap((velocity) => under(ROWS, at("--note-proposed", proposedVelocityAlpha(velocity))));
 
 const words = (what: string, ink: Stack, grounds: readonly Stack[]): ContrastRule => ({ what, ink, grounds, atLeast: WORDS_RATIO });
 const LYRIC_DARK = solid("--lyric-dark");
@@ -105,7 +105,8 @@ export const CONTRAST_RULES: readonly ContrastRule[] = [
   aLyric("a lyric on a note, in the more readable of its two inks", underASungNote("--note")),
   aLyric("a lyric on a chosen note, in the more readable of its two inks", underASungNote("--note-selected")),
   { what: "a lyric's dark ink against its light one", ink: LYRIC_DARK, grounds: [LYRIC_LIGHT], atLeast: LYRIC_INKS_APART },
-  words("a lyric on a proposed note", solid("--note-proposed-lyric"), underAProposedNote),
+  aLyric("a lyric on a proposed note while the proposal is heard, in the more readable of its two inks", underAProposedNote),
+  aLyric("a lyric on a proposed note while the original is heard, in the more readable of its two inks", ROWS),
 
   seen("a control's edge", "--border", PANELS),
   seen("an off switch's edge", "--switch-off-border", PANELS),

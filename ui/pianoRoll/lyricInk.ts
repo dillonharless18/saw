@@ -23,7 +23,6 @@ export interface Written {
   width: number;
 }
 
-export function writtenIn(colours: Colours, { ink, within }: LyricPaint): Written[] {
-  if ("colour" in ink) return [{ colour: ink.colour, x: within.x, width: within.width }];
-  return ink.readableOver.map(({ from, to, over }) => ({ colour: readableInk(colours, over), x: from, width: to - from }));
+export function writtenIn(colours: Colours, { readableOver }: LyricPaint): Written[] {
+  return readableOver.map(({ from, to, over }) => ({ colour: readableInk(colours, over), x: from, width: to - from }));
 }

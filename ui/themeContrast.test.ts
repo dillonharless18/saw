@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { readColour } from "./contrastMaths";
 import { MAX_VELOCITY, MIN_VELOCITY } from "./pianoRoll/editing";
-import { ORIGINAL_HEARD_ADDED_ALPHA, velocityAlpha } from "./pianoRoll/rollPicture";
+import { proposedVelocityAlpha, velocityAlpha } from "./pianoRoll/rollPicture";
 import { declares, stylesheetColours } from "./testing/themeRules";
 import {
   CONTRAST_RULES,
@@ -131,37 +131,27 @@ describe("SAW's own colours", () => {
     expect(failed(grey, [onGrey("--near-light")])).toHaveLength(1);
   });
 
+  it("checks a lyric on a proposed note in whichever of its two inks reads better, on its fill at every loudness while the proposal is heard and on the bare rows while the original is, as bug 439 asked", () => {
+    const aProposedLyric = CONTRAST_RULES.filter(({ what }) => what.startsWith("a lyric on a proposed note"));
+    expect(aProposedLyric).toHaveLength(2);
+    for (const rule of aProposedLyric) expect(rule).toMatchObject({ ink: [{ token: "--lyric-dark" }], otherInk: [{ token: "--lyric-light" }], atLeast: WORDS_RATIO });
+    expect(aProposedLyric[0].grounds.map((ground) => ground.at(-1))).toEqual(
+      [MIN_VELOCITY, QUIETEST_NOTE_CHECKED, MAX_VELOCITY].flatMap((velocity) => ROWS.map(() => ({ token: "--note-proposed", strength: proposedVelocityAlpha(velocity) }))),
+    );
+    expect(aProposedLyric[1].grounds).toEqual(ROWS);
+    for (const name of THEMES) expect(failed(stylesheetColours(name), aProposedLyric)).toEqual([]);
+  });
+
+  it("checks a proposed note's edge at full strength on every row, as it is drawn whether the proposal or the original is heard, as bug 439 asked", () => {
+    const anEdge = CONTRAST_RULES.filter(({ what }) => what === "a proposed note's edge");
+    expect(anEdge).toEqual([{ what: "a proposed note's edge", ink: [{ token: "--note-proposed" }], grounds: ROWS, atLeast: SEEN_RATIO }]);
+    for (const name of THEMES) expect(failed(stylesheetColours(name), anEdge)).toEqual([]);
+  });
+
   it("checks the playhead over a gap between clips with the cycle's tint laid over the gap, the order the painter fills them", () => {
     const thePlayhead = CONTRAST_RULES.filter(({ what }) => what === "the playhead");
     const grounds = themeContrasts(stylesheetColours("light"), thePlayhead).map(({ on }) => on);
     expect(grounds).toContain("--key-black under --clip-gap under --cycle-region");
     expect(grounds).not.toContain("--key-black under --cycle-region under --clip-gap");
-  });
-});
-
-describe("what the check does not hold yet", () => {
-  const inTheProposalsGreen: ContrastRule = {
-    what: "a proposed note's lyric while the original is heard",
-    ink: [{ token: "--note-proposed" }],
-    grounds: ["--key-white", "--key-black"].map((row) => [{ token: row }]),
-    atLeast: WORDS_RATIO,
-  };
-
-  const aFaintEdge: ContrastRule = {
-    what: "a proposed note's edge while the original is heard",
-    ink: [{ token: "--note-proposed", strength: ORIGINAL_HEARD_ADDED_ALPHA }],
-    grounds: ROWS,
-    atLeast: SEEN_RATIO,
-  };
-
-  it("known bug 439: in light, a proposed note's edge is under 3:1 on every row but a bare white-key row while the original is heard", () => {
-    expect(failed(stylesheetColours("light"), [aFaintEdge])).toHaveLength(ROWS.length - 1);
-    expect(themeContrasts(stylesheetColours("light"), [aFaintEdge])[0]).toMatchObject({ on: "--key-white", ratio: expect.closeTo(3.12, 1) });
-    expect(failed(stylesheetColours("dark"), [aFaintEdge])).toEqual([]);
-  });
-
-  it("known bug 439: in light, a proposed note's lyric is under 4.5:1 on a black-key row while the original is heard", () => {
-    expect(failed(stylesheetColours("light"), [inTheProposalsGreen]).map((line) => line.split(":")[0])).toEqual(["a proposed note's lyric while the original is heard on --key-black"]);
-    expect(failed(stylesheetColours("dark"), [inTheProposalsGreen])).toEqual([]);
   });
 });

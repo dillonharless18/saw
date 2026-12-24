@@ -42,9 +42,9 @@ building an engine that makes whole themes and needs the same rules.
   4.5:1 at every loudness.
 - **Bar lines** stay 2:1 from every row (now the veiled rows too) and are
   1.4:1 from a beat line on the same row. 1.4 is SAW's own yardstick.
-- **Two colours exist for words alone.** `--note-proposed-lyric`: in
-  Light a lyric on a note is white, and on a proposed note's pale fill it
-  must stay dark. `--accent-as-words`: the accent where it is small
+- **A colour exists for words alone.** (There were two; the other,
+  `--note-proposed-lyric`, went when ADR 114 put a proposed note's lyric
+  on the two lyric inks.) `--accent-as-words`: the accent where it is small
   words on a panel ("Recommended"); Dark's is the accent itself, Light's
   is darker, because Light's accent is 3.9:1 there.
 

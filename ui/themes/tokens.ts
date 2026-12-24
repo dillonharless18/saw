@@ -33,7 +33,6 @@ export const SOLID_TOKENS = [
   "--note-proposed",
   "--lyric-dark",
   "--lyric-light",
-  "--note-proposed-lyric",
   "--check-mark",
   "--card-accepted",
   "--card-set-aside",

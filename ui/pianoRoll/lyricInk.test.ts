@@ -11,7 +11,7 @@ import { MAX_VELOCITY, MIN_VELOCITY } from "./editing";
 import { padRows, semitoneRows, type Viewport } from "./geometry";
 import { groundAsDrawn, readableInk, writtenIn } from "./lyricInk";
 import { ROLL_COLOUR_TOKENS } from "./paintRoll";
-import { notePaint, type Colours, type Layer, type LyricPaint, type NoteState, type Veil } from "./rollPicture";
+import { addedPaint, notePaint, type Colours, type Layer, type LyricPaint, type NoteState, type Veil } from "./rollPicture";
 
 const rollColoursOf = (tokens: Readonly<Record<string, string>>): Colours =>
   Object.fromEntries(Object.entries(ROLL_COLOUR_TOKENS).map(([colour, token]) => [colour, tokens[token] ?? ""])) as Colours;
@@ -24,7 +24,7 @@ const EVERY_THEME = [
 describe("the ink a lyric on a note is written in", () => {
   const colours = EVERY_THEME[0][1];
   const on = (colour: "keyWhite" | "keyBlack", alpha: number): Layer[] => [{ colour, alpha: 1 }, { colour: "note", alpha }];
-  const lyric = (ink: LyricPaint["ink"]): LyricPaint => ({ text: "la", font: "12px system-ui", ink, x: 13, y: 30, within: { x: 10, y: 20, width: 60, height: 18 } });
+  const lyric = (readableOver: LyricPaint["readableOver"]): LyricPaint => ({ text: "la", font: "12px system-ui", readableOver, x: 13, y: 30, within: { x: 10, y: 20, width: 60, height: 18 } });
 
   it("is the dark one or the light one, whichever stands further from the note as drawn on its row", () => {
     const pale: Colours = { ...colours, keyWhite: "#ffffff", note: "#bbbbbb" };
@@ -36,7 +36,7 @@ describe("the ink a lyric on a note is written in", () => {
 
   it("is chosen stretch by stretch where the note crosses from one ground to another, each in the ink that reads on its own", () => {
     const greys: Colours = { ...colours, keyWhite: "#e0e0e0", keyBlack: "#141414", note: "#000000" };
-    expect(writtenIn(greys, lyric({ readableOver: [{ from: 10, to: 40, over: on("keyWhite", 0) }, { from: 40, to: 70, over: on("keyBlack", 0) }] }))).toEqual([
+    expect(writtenIn(greys, lyric([{ from: 10, to: 40, over: on("keyWhite", 0) }, { from: 40, to: 70, over: on("keyBlack", 0) }]))).toEqual([
       { colour: "lyricDark", x: 10, width: 30 },
       { colour: "lyricLight", x: 40, width: 30 },
     ]);
@@ -46,11 +46,12 @@ describe("the ink a lyric on a note is written in", () => {
     expect(readableInk({ ...colours, note: "" }, on("keyWhite", 1))).toBe("lyricDark");
     expect(readableInk({ ...colours, lyricLight: "" }, on("keyWhite", 1))).toBe("lyricDark");
   });
-
-  it("is the fixed colour a lyric names, as a proposed note's does", () => {
-    expect(writtenIn(colours, lyric({ colour: "noteProposedLyric" }))).toEqual([{ colour: "noteProposedLyric", x: 10, width: 60 }]);
-  });
 });
+
+const leastContrastOf = (colours: Colours, painted: LyricPaint) => {
+  const written = writtenIn(colours, painted).map(({ colour }) => readColour(colours[colour])!.rgb);
+  return Math.min(...painted.readableOver.map(({ over }, place) => ratio(written[place], groundAsDrawn(colours, over)!)));
+};
 
 describe("a lyric on a note, in SAW's own colours and every colour theme of the gallery, dark and light", () => {
   const BAR = 3_840;
@@ -83,12 +84,32 @@ describe("a lyric on a note, in SAW's own colours and every colour theme of the 
                 for (const startTick of STARTS) {
                   for (const velocity of velocities) {
                     const sung: NoteView = { clipId: 1, noteId: 1, trackId: 1, pitch, startTick, durationTicks: 480, velocity, lyric: "la" };
-                    const painted = notePaint(sung, state, vp).lyric!;
-                    const { ink } = painted;
-                    if (!("readableOver" in ink)) throw new Error("a note's lyric should be told what it is written over");
-                    const written = writtenIn(colours, painted).map(({ colour }) => readColour(colours[colour])!.rgb);
-                    const got = Math.min(...ink.readableOver.map(({ over }, place) => ratio(written[place], groundAsDrawn(colours, over)!)));
+                    const got = leastContrastOf(colours, notePaint(sung, state, vp).lyric!);
                     if (!(got >= WORDS_RATIO)) short.push(`${theme}, pitch ${pitch} at ${startTick}, velocity ${velocity}, ${selected.size ? "chosen" : "not chosen"}, ${veil?.colour ?? "no cycle"}, ${gaps.length} gaps: ${got.toFixed(2)}`);
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    expect(short).toEqual([]);
+  }, 120_000);
+
+  it("reads at 4.5:1 or better on a note a proposal would add, the proposal heard or the original, at every velocity, on every kind of row, in or out of the cycle, across its edge, between clips and on the pad view's cells", () => {
+    const short: string[] = [];
+    for (const [theme, colours] of EVERY_THEME) {
+      for (const { vp, pitches, cells } of places) {
+        for (const veil of veils) {
+          for (const gaps of gapsOf) {
+            for (const hearingProposal of [true, false]) {
+              for (const pitch of pitches) {
+                for (const startTick of STARTS) {
+                  for (const velocity of velocities) {
+                    const proposed = { pitch, startTick, durationTicks: 480, velocity, lyric: "la" };
+                    const got = leastContrastOf(colours, addedPaint(proposed, { hearingProposal, veil, cells, gaps }, vp).lyric!);
+                    if (!(got >= WORDS_RATIO)) short.push(`${theme}, pitch ${pitch} at ${startTick}, velocity ${velocity}, ${hearingProposal ? "proposal" : "original"} heard, ${veil?.colour ?? "no cycle"}, ${gaps.length} gaps: ${got.toFixed(2)}`);
                   }
                 }
               }

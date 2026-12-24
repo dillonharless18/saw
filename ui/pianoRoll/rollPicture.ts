@@ -21,7 +21,6 @@ export type Colour =
   | "noteGhost"
   | "noteBehind"
   | "noteProposed"
-  | "noteProposedLyric"
   | "lyricDark"
   | "lyricLight"
   | "checkMark"
@@ -81,12 +80,10 @@ export interface Stretch {
   over: Layer[];
 }
 
-export type LyricInk = { colour: Colour } | { readableOver: Stretch[] };
-
 export interface LyricPaint {
   text: string;
   font: string;
-  ink: LyricInk;
+  readableOver: Stretch[];
   x: number;
   y: number;
   within: Rect;
@@ -101,7 +98,7 @@ export interface NotePaint {
 
 export interface AddedPaint {
   fill: ShadedRect | null;
-  outline: ShadedRect;
+  outline: Rect;
   lyric: LyricPaint | null;
 }
 
@@ -159,7 +156,6 @@ const KEYBOARD_LABEL_X = KEYBOARD_WIDTH + 4;
 const WHITE_KEYS_WITH_A_WHITE_KEY_BELOW = new Set([0, 5]);
 const WEAK_BEAT_CELL_ALPHA = 0.55;
 export const BEAT_LINE_ALPHA = 0.6;
-export const ORIGINAL_HEARD_ADDED_ALPHA = 0.7;
 const SILENT_NOTE_ALPHA = 0.55;
 const NOTE_ALPHA_GAINED_AT_FULL_VELOCITY = 0.45;
 const SILENT_PROPOSED_ALPHA = 0.45;
@@ -381,10 +377,10 @@ export function stretchesUnder(note: NoteLike, ground: RollGround, vp: Viewport)
 
 const withOnTop = (stretches: readonly Stretch[], top: readonly Layer[]): Stretch[] => stretches.map((stretch) => ({ ...stretch, over: [...stretch.over, ...top] }));
 
-export function lyricPaint(lyric: string, body: Rect, ink: LyricInk): LyricPaint | null {
+export function lyricPaint(lyric: string, body: Rect, readableOver: Stretch[]): LyricPaint | null {
   const px = Math.min(LARGEST_LYRIC_PX, Math.floor(body.height));
   if (lyric === "" || px < SMALLEST_LYRIC_PX || body.width <= 2 * LYRIC_INSET) return null;
-  return { text: lyric, font: `${px}px system-ui`, ink, x: body.x + LYRIC_INSET, y: body.y + body.height / 2, within: body };
+  return { text: lyric, font: `${px}px system-ui`, readableOver, x: body.x + LYRIC_INSET, y: body.y + body.height / 2, within: body };
 }
 
 const bodyColour = (key: string, state: NoteState): Colour => (state.selected.has(key) ? "noteSelected" : "note");
@@ -401,16 +397,19 @@ export function notePaint(note: NoteView, state: NoteState, vp: Viewport): NoteP
     ghost: leftBehind ? filledAt(note, vp) : null,
     body,
     removalRing: removed ? removalRing(r) : null,
-    lyric: lyricPaint(note.lyric, body.rect, { readableOver: withOnTop(stretchesUnder(drawnAt, state, vp), [{ colour: body.colour, alpha: body.alpha }]) }),
+    lyric: lyricPaint(note.lyric, body.rect, withOnTop(stretchesUnder(drawnAt, state, vp), [{ colour: body.colour, alpha: body.alpha }])),
   };
 }
 
-export function addedPaint(note: NoteLike & { velocity: number; lyric: string }, hearingProposal: boolean, vp: Viewport): AddedPaint {
+export type ProposalGround = RollGround & { hearingProposal: boolean };
+
+export function addedPaint(note: NoteLike & { velocity: number; lyric: string }, ground: ProposalGround, vp: Viewport): AddedPaint {
   const r = noteRect(note, vp);
+  const fill = ground.hearingProposal ? { alpha: proposedVelocityAlpha(note.velocity), rect: noteFill(r) } : null;
   return {
-    fill: hearingProposal ? { alpha: proposedVelocityAlpha(note.velocity), rect: noteFill(r) } : null,
-    outline: { alpha: hearingProposal ? 1 : ORIGINAL_HEARD_ADDED_ALPHA, rect: addedOutline(r) },
-    lyric: lyricPaint(note.lyric, noteFill(r), { colour: hearingProposal ? "noteProposedLyric" : "noteProposed" }),
+    fill,
+    outline: addedOutline(r),
+    lyric: lyricPaint(note.lyric, noteFill(r), withOnTop(stretchesUnder(note, ground, vp), fill ? [{ colour: "noteProposed", alpha: fill.alpha }] : [])),
   };
 }
 
@@ -503,7 +502,7 @@ export function rollPicture(scene: RollScene): RollPicture {
     notes: project.notes.map((note) => notePaint(note, state, vp)),
     marks: marksOf(project.notes, scene.marked, vp),
     live: scene.live.map((note) => livePaint(note, vp)),
-    added: (proposed?.added ?? []).map((note) => addedPaint(note, hearingProposal, vp)),
+    added: (proposed?.added ?? []).map((note) => addedPaint(note, state, vp)),
     box: boxPaint(drag),
     drawn: drawnPaint(state.preview, vp),
     heldEdge: heldEdgeFill(drag && heldAt(drag, project, vp, grid), vp),

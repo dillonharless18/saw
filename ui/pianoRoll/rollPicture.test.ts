@@ -23,8 +23,10 @@ import {
   removalRing,
   rowPaint,
   stepCells,
+  proposedVelocityAlpha,
   velocityAlpha,
   type NoteState,
+  type Stretch,
   type Veil,
 } from "./rollPicture";
 
@@ -261,18 +263,16 @@ describe("a note of the track being edited", () => {
     expect(notePaint({ ...note, lyric: "twin" }, plain, keys).lyric).toEqual({
       text: "twin",
       font: "12px system-ui",
-      ink: {
-        readableOver: [
-          {
-            from: 96,
-            to: 144,
-            over: [
-              { colour: "keyWhite", alpha: 1 },
-              { colour: "note", alpha: 1 },
-            ],
-          },
-        ],
-      },
+      readableOver: [
+        {
+          from: 96,
+          to: 144,
+          over: [
+            { colour: "keyWhite", alpha: 1 },
+            { colour: "note", alpha: 1 },
+          ],
+        },
+      ],
       x: 99.5,
       y: 230,
       within: { x: 96.5, y: 221, width: 47, height: 18 },
@@ -280,12 +280,10 @@ describe("a note of the track being edited", () => {
   });
 
   const under = (sung: NoteView, state: NoteState = plain, vp: Viewport = keys) => {
-    const ink = notePaint({ ...sung, lyric: "twin" }, state, vp).lyric?.ink;
-    return ink && "readableOver" in ink ? ink.readableOver.map(({ over }) => over) : null;
+    return notePaint({ ...sung, lyric: "twin" }, state, vp).lyric?.readableOver.map(({ over }) => over) ?? null;
   };
   const stretches = (sung: NoteView, state: NoteState = plain) => {
-    const ink = notePaint({ ...sung, lyric: "twin" }, state, keys).lyric?.ink;
-    return ink && "readableOver" in ink ? ink.readableOver.map(({ from, to }) => [from, to]) : null;
+    return notePaint({ ...sung, lyric: "twin" }, state, keys).lyric?.readableOver.map(({ from, to }) => [from, to]) ?? null;
   };
   const row = (colour: "keyWhite" | "keyBlack") => ({ colour, alpha: 1 }) as const;
   const body = { colour: "note", alpha: 1 } as const;
@@ -352,7 +350,7 @@ describe("a note of the track being edited", () => {
 
 describe("a note's lyric", () => {
   const bar = (width: number, height: number) => ({ x: 10, y: 20, width, height });
-  const INK = { colour: "noteProposedLyric" } as const;
+  const INK: Stretch[] = [];
 
   it("is drawn as large as the row allows, up to a size that sits well in the roll", () => {
     expect(lyricPaint("star", bar(40, 10), INK)?.font).toBe("10px system-ui");
@@ -368,29 +366,47 @@ describe("a note's lyric", () => {
 
 describe("a note a proposal would add", () => {
   const added = { pitch: 60, startTick: 960, durationTicks: 480, velocity: 127, lyric: "" };
+  const bare = { veil: null, cells: null, gaps: [] };
+  const heard = { ...bare, hearingProposal: true };
+  const notHeard = { ...bare, hearingProposal: false };
+  const outline = { x: 97, y: 221.5, width: 46, height: 17 };
 
-  it("is filled and outlined in full while the proposal is heard", () => {
-    expect(addedPaint(added, true, keys)).toEqual({
+  it("is filled and outlined while the proposal is heard", () => {
+    expect(addedPaint(added, heard, keys)).toEqual({
       fill: { alpha: 0.8, rect: { x: 96.5, y: 221, width: 47, height: 18 } },
-      outline: { alpha: 1, rect: { x: 97, y: 221.5, width: 46, height: 17 } },
+      outline,
       lyric: null,
     });
   });
 
-  it("is a faint outline only while the original is heard", () => {
-    expect(addedPaint(added, false, keys)).toMatchObject({ fill: null, outline: { alpha: 0.7 } });
+  it("is outlined only, the outline as strong as ever, while the original is heard", () => {
+    expect(addedPaint(added, notHeard, keys)).toEqual({ fill: null, outline, lyric: null });
   });
 
-  it("shows the lyric it would sing, dark on its fill while the proposal is heard", () => {
-    expect(addedPaint({ ...added, lyric: "star" }, true, keys).lyric).toMatchObject({
+  it("has under its lyric its row and the proposal's fill at its strength while the proposal is heard", () => {
+    expect(addedPaint({ ...added, lyric: "star", velocity: 1 }, heard, keys).lyric).toEqual({
       text: "star",
-      ink: { colour: "noteProposedLyric" },
+      font: "12px system-ui",
+      readableOver: [{ from: 96, to: 144, over: [{ colour: "keyWhite", alpha: 1 }, { colour: "noteProposed", alpha: proposedVelocityAlpha(1) }] }],
+      x: 99.5,
+      y: 230,
       within: { x: 96.5, y: 221, width: 47, height: 18 },
     });
   });
 
-  it("shows the lyric it would sing in the proposal's colour inside its outline while the original is heard", () => {
-    expect(addedPaint({ ...added, lyric: "star" }, false, keys).lyric).toMatchObject({ text: "star", ink: { colour: "noteProposed" } });
+  it("has under its lyric only its row while the original is heard, the outline being all that is drawn of it", () => {
+    expect(addedPaint({ ...added, lyric: "star", pitch: 61 }, notHeard, keys).lyric?.readableOver.map(({ over }) => over)).toEqual([[{ colour: "keyBlack", alpha: 1 }]]);
+  });
+
+  it("has under its lyric each ground it crosses, stretch by stretch, as a note's lyric does", () => {
+    const acrossTheCycle = { ...added, lyric: "star", startTick: 3_600, durationTicks: 480 };
+    const ground = { veil: { colour: "cycleRegion", over: { startTick: 3_840, endTick: 7_680 } } as Veil, cells: null, gaps: [{ startTick: 0, endTick: 3_700 }] };
+    const stretches = addedPaint(acrossTheCycle, { ...ground, hearingProposal: false }, keys).lyric?.readableOver;
+    expect(stretches?.map(({ from, to, over }) => [from, to, over.map(({ colour }) => colour)])).toEqual([
+      [360, 370, ["keyWhite", "clipGap"]],
+      [370, 384, ["keyWhite"]],
+      [384, 408, ["keyWhite", "cycleRegion"]],
+    ]);
   });
 });
 

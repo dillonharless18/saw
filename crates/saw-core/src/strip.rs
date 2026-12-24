@@ -29,7 +29,22 @@ impl fmt::Display for StripKey {
     }
 }
 
+pub const MAX_EFFECTS: usize = 4096;
+
 impl Project {
+    pub fn effects_held(&self) -> usize {
+        let on_tracks = self.tracks().iter().map(|track| &track.strip);
+        let on_buses = self.buses().iter().map(|bus| &bus.strip);
+        on_tracks.chain(on_buses).chain([&self.master]).map(|strip| strip.effects.len()).sum()
+    }
+
+    pub(crate) fn check_room_for_effects(&self, more: usize) -> Result<(), CommandError> {
+        if self.effects_held().saturating_add(more) > MAX_EFFECTS {
+            return Err(CommandError::TooManyEffects { max: MAX_EFFECTS });
+        }
+        Ok(())
+    }
+
     pub fn strip(&self, key: StripKey) -> Option<&Strip> {
         self.strip_named(key).map(|(_, strip)| strip)
     }

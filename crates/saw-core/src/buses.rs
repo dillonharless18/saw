@@ -187,6 +187,7 @@ impl Project {
             return Err(CommandError::BusExists(bus.id));
         }
         bus.strip.check_effects_in_step(&bus.name)?;
+        self.check_room_for_effects(bus.strip.effects.len())?;
         if let Some(missing) = routed.iter().find(|track| self.track_with(**track).is_none()) {
             return Err(CommandError::UnknownTrack(*missing));
         }

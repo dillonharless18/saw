@@ -52,6 +52,7 @@ mod demo;
 mod drag;
 mod effect_curves;
 mod effect_kinds;
+mod effect_limits;
 mod export;
 mod duplicate_clip;
 mod duplicate_clip_to_track;

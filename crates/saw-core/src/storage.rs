@@ -32,7 +32,7 @@ use crate::syllable_splits::SyllableSplits;
 use crate::word_stresses::WordStresses;
 use crate::{
     Automated, AutomationPoint, ControlId, Curve, CurveRefusal, EffectSlot, EffectSlotId, KnobCurve, Lyric, ReverbLeftBehind, TrackAutomation, is_straight,
-    AudioSource, Clip, Fades, ProjectLens, Tone, ClipContent, ClipId, ClipPlacement, Cycling, GlideTime, Metronome, CountInSwitch, Key, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
+    AudioSource, Clip, Fades, ProjectLens, Tone, ClipContent, ClipId, ClipPlacement, Cycling, GlideTime, Metronome, CountInSwitch, Key, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_EFFECTS, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
     HARD_SIDE, LOUDEST_SEND, Send, SendAmount, MASTER_AT_REST, MASTER_RANGE, Pad, Pan, PluginRef, Project, REST_VOLUME, Strip, StripKey, Bus, BusId, MAX_BUSES, Output, RecordInput, Grid, ToolbarItem, TrackHeads, PaneWidths, SONG_MAP_HEIGHT_AS_BUILT, SINE_HARMONICS, Sound, SoundSettings, TimeSignature, Track, TrackColour, TrackId, TrackKind, Wave,
 };
 
@@ -822,10 +822,14 @@ impl ProjectFile {
     }
 }
 
-fn effect_slot_ids<'a>(tracks: &'a [TrackFile], buses: &'a [BusFile], master: &'a [EffectFile]) -> impl Iterator<Item = u32> + 'a {
+fn effects_listed<'a>(tracks: &'a [TrackFile], buses: &'a [BusFile], master: &'a [EffectFile]) -> impl Iterator<Item = &'a EffectFile> + 'a {
     let on_tracks = tracks.iter().flat_map(|track| &track.effects);
     let on_buses = buses.iter().flat_map(|bus| &bus.effects);
-    on_tracks.chain(on_buses).chain(master).filter_map(|effect| effect.slot)
+    on_tracks.chain(on_buses).chain(master)
+}
+
+fn effect_slot_ids<'a>(tracks: &'a [TrackFile], buses: &'a [BusFile], master: &'a [EffectFile]) -> impl Iterator<Item = u32> + 'a {
+    effects_listed(tracks, buses, master).filter_map(|effect| effect.slot)
 }
 
 fn output_of(track: &TrackFile, buses: &[Bus]) -> Result<Output, StorageError> {
@@ -1267,6 +1271,7 @@ impl ProjectFile {
 
         check_id_counter(self.next_id)?;
         check_track_count(self.tracks.len())?;
+        check_effect_count(effects_listed(&self.tracks, &self.buses, &self.master_effects).count())?;
         check_ticks_within_reach(&self.tracks, &self.clips)?;
         check_ids_given_out_once(ids_drawn_from_the_shared_counter(&self.tracks, &self.buses, &self.clips).chain(effect_slot_ids(&self.tracks, &self.buses, &self.master_effects)), self.next_id)?;
         let clips = hits_read_through(pad_at, self.clips, &clips_on_kit_tracks(&self.tracks));
@@ -1408,6 +1413,13 @@ fn check_id_counter(next_id: u32) -> Result<(), StorageError> {
 fn check_track_count(tracks: usize) -> Result<(), StorageError> {
     if tracks > MAX_TRACKS {
         return Err(damaged(format!("it has {tracks} tracks, and a project holds at most {MAX_TRACKS}")));
+    }
+    Ok(())
+}
+
+fn check_effect_count(effects: usize) -> Result<(), StorageError> {
+    if effects > MAX_EFFECTS {
+        return Err(damaged(format!("it has {effects} effects, and a project holds at most {MAX_EFFECTS}")));
     }
     Ok(())
 }

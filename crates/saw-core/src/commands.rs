@@ -545,6 +545,7 @@ pub enum CommandError {
     NoClipLength { clip: String },
     LastTrack,
     TooManyTracks { max: usize },
+    TooManyEffects { max: usize },
     NoIdsLeft,
     TooManyNotesHeard { heard: u64 },
     TooManyAudioTimesThrough { times: u64 },
@@ -658,6 +659,7 @@ impl fmt::Display for CommandError {
             CommandError::TrackExists(track) => write!(f, "track {} is already there", track.0),
             CommandError::LastTrack => f.write_str("a project keeps at least one track"),
             CommandError::TooManyTracks { max } => write!(f, "a project holds at most {max} tracks; delete one before adding another"),
+            CommandError::TooManyEffects { max } => write!(f, "a project holds at most {max} effects; remove one before adding another"),
             CommandError::NoIdsLeft => f.write_str(NO_IDS_LEFT),
             CommandError::NoProposalNumbersLeft => {
                 f.write_str("every number SAW gives a proposal has been given out in this song's chat, so SAW proposes nothing more in it; tell the user, who can still edit the song by hand")
@@ -1502,6 +1504,7 @@ impl Project {
         self.check_room_for_a_track()?;
         let wanted = self.usable_track_name(&name, None)?;
         let original = self.tracks[index].clone();
+        self.check_room_for_effects(original.strip.effects.len())?;
         self.check_ids_left(ids_for_a_track_with(distinct_clips(&original.placements)) + original.strip.effect_slots.len())?;
         let placements = self.copy_clips_for(&original.placements);
         let id = TrackId(self.fresh_id());
@@ -1634,12 +1637,14 @@ impl Project {
 
     fn add_effect(&mut self, strip: StripKey, effect: PluginRef) -> Result<Applied, CommandError> {
         let place = self.strip_mut(strip)?.1.effects.len();
+        self.check_room_for_effects(1)?;
         self.check_ids_left(1)?;
         let slot = EffectSlot::new(EffectSlotId(self.fresh_id()));
         self.restore_effect(strip, place, PlacedEffect { effect, on: true, slot })
     }
 
     fn restore_effect(&mut self, strip: StripKey, place: usize, placed: PlacedEffect) -> Result<Applied, CommandError> {
+        self.check_room_for_effects(1)?;
         let (name, on_the_strip) = self.strip_mut(strip)?;
         on_the_strip.put_effect_back(name, place, placed)?;
         Ok((Vec::new(), Command::RemoveEffect { strip, place }))
@@ -1750,7 +1755,8 @@ impl Project {
         if !self.clip_places_fit_on_restore(clips) {
             return Err(CommandError::ClipsDoNotFit);
         }
-        track.strip.check_effects_in_step(&track.name)
+        track.strip.check_effects_in_step(&track.name)?;
+        self.check_room_for_effects(track.strip.effects.len())
     }
 
     fn already_there_on_restore(&self, track: &Track, clips: &[ClipAt]) -> bool {

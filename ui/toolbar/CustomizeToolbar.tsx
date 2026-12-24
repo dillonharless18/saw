@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef } from "react";
+import { useId, useRef } from "react";
 
+import { useFocusOnOpening } from "../useFocusOnOpening";
 import { flipped, NONE_HIDDEN, shows, TOOLBAR_ZONES, type ToolbarHidden } from "./toolbarItems";
 
 export const CUSTOMIZE_TOOLBAR_TITLE = "Customize Toolbar";
@@ -13,7 +14,7 @@ export interface CustomizeToolbarProps {
 export function CustomizeToolbar({ hidden, onChange, onClose }: CustomizeToolbarProps) {
   const titleId = useId();
   const dialog = useRef<HTMLElement>(null);
-  useEffect(() => dialog.current?.focus(), []);
+  useFocusOnOpening(dialog);
 
   return (
     <div className="dialog-backdrop">

@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef } from "react";
+import { useId, useRef } from "react";
 
 import tauriConfig from "../../src-tauri/tauri.conf.json";
+import { useFocusOnOpening } from "../useFocusOnOpening";
 import type { Notice } from "./notices";
 
 export const ABOUT_TITLE = "About SAW";
@@ -14,7 +15,7 @@ export function AboutWindow({ notices, onClose }: AboutWindowProps) {
   const titleId = useId();
   const licencesId = useId();
   const dialog = useRef<HTMLElement>(null);
-  useEffect(() => dialog.current?.focus(), []);
+  useFocusOnOpening(dialog);
 
   return (
     <div className="dialog-backdrop">

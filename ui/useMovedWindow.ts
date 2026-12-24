@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
 
+import { useFocusOnOpening } from "./useFocusOnOpening";
 import { placedWithin, type Place } from "./windowPlace";
 
 export interface MovedWindow {
@@ -13,7 +14,7 @@ export function useMovedWindow(firstPlace: Place): MovedWindow {
   const own = useRef<HTMLElement>(null);
   const stopMoving = useRef<(() => void) | null>(null);
   useEffect(() => () => stopMoving.current?.(), []);
-  useEffect(() => own.current?.focus(), []);
+  useFocusOnOpening(own);
 
   const startMoving = (event: ReactMouseEvent) => {
     if (event.button !== 0 || (event.target as HTMLElement).closest("button")) return;

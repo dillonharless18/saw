@@ -346,3 +346,79 @@ describe("a word's syllables typed by hand with no mark on it", () => {
     expect(language().value).toBe("es");
   });
 });
+
+describe("which way a word is said", () => {
+  const RECORD_NOUN = { language: "en", word: "record", sounds: "R EH1 K ER0 D" };
+  const BAR = project.ticksPerBar;
+  const recordSung: ProjectView = { ...project, notes: [sung(1, "my", 0, BEAT), sung(2, "rec", BAR, 2 * BEAT), sung(3, "ord", BAR + 2 * BEAT, BEAT)] };
+  const checkRecord: ToolCall = { id: "r1", name: "check_lyric_stress", input: { track: "Synth", start_bar: 0, end_bar: 0, language: "en", words: "my record" } };
+  const said = () => screen.getByRole("combobox", { name: 'How "record" is said' }) as HTMLSelectElement;
+
+  async function recordChecked(scripts: Script[] = []) {
+    const provider = createScriptedProvider(asks(checkRecord), says("REC-ord is sung against its stress."), ...scripts);
+    const bridge = createFakeBridge(recordSung);
+    await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
+    const user = userEvent.setup();
+    await askClaude(user, "do my words sit right?", "REC-ord is sung against its stress.");
+    await waitFor(() => expect(markedInTheRoll()).toBe(2));
+    return { provider, bridge, user };
+  }
+
+  it("is judged by the first way until one is chosen, and the check names the ways for Claude", async () => {
+    const { provider } = await recordChecked();
+    const told = toolResultOf(provider.requests.at(-1)!);
+    expect(told).toContain('"record": said rec-ORD, sung REC-ord');
+    expect(told).toContain('Said more than one way, none chosen, judged by the first: "record" 1 ruh-KORD, 2 REK-erd, 3 ri-KORD.');
+  });
+
+  it("is chosen in the word's entry under Lyrics, a check having found a choice, and the finding goes", async () => {
+    const { bridge, user } = await recordChecked();
+    await user.click(screen.getByRole("button", { name: "Lyrics" }));
+    expect(screen.getByRole("list", { name: "Every stress mark" }).textContent).toContain("record (English): no stress mark; syllables from the notes");
+    await waitFor(() => expect([...said().options].map((option) => option.text)).toEqual(["Not chosen (ruh-KORD)", "ruh-KORD", "REK-erd", "ri-KORD"]));
+
+    await user.selectOptions(said(), "REK-erd");
+
+    expect(bridge.wordWayCalls).toEqual([RECORD_NOUN]);
+    await waitFor(() => expect(markedInTheRoll()).toBe(0));
+    expect(said().value).toBe(RECORD_NOUN.sounds);
+  });
+
+  it("is forgotten by Not chosen, and the finding comes back", async () => {
+    const { bridge, user } = await recordChecked();
+    await user.click(screen.getByRole("button", { name: "Lyrics" }));
+    await waitFor(() => expect(said().options.length).toBe(4));
+    await user.selectOptions(said(), "REK-erd");
+    await waitFor(() => expect(markedInTheRoll()).toBe(0));
+
+    await user.selectOptions(said(), "Not chosen (ruh-KORD)");
+
+    expect(bridge.wordWayCalls.at(-1)).toEqual({ ...RECORD_NOUN, sounds: "" });
+    await waitFor(() => expect(markedInTheRoll()).toBe(2));
+  });
+
+  it("is chosen by Claude too, by its number, through the call the entry makes, and the next check judges the word that way", async () => {
+    const way: ToolCall = { id: "w1", name: "mark_word_stress", input: { action: "way", language: "en", word: "record", stresses: "", syllables: "", way: "2" } };
+    const again: ToolCall = { ...checkRecord, id: "r2" };
+    const { provider, bridge, user } = await recordChecked([asks(way), says("Chosen."), asks(again), says("It sits right now.")]);
+
+    await askClaude(user, "I mean the noun, REC-ord", "Chosen.");
+    await waitFor(() => expect(markedInTheRoll()).toBe(0));
+    await askClaude(user, "check it again", "It sits right now.");
+
+    expect(bridge.wordWayCalls).toEqual([RECORD_NOUN]);
+    expect(toolResultOf(provider.requests.at(-3)!)).toContain('"record" (en) is said REK-erd now, and checks judge it that way.');
+    expect(toolResultOf(provider.requests.at(-1)!)).toContain('no stress mismatches');
+    expect(toolResultOf(provider.requests.at(-1)!)).toContain('Said the way the user chose: "record" REK-erd.');
+  });
+
+  it("lists a word's ways for Claude without changing anything", async () => {
+    const ways: ToolCall = { id: "w1", name: "mark_word_stress", input: { action: "way", language: "en", word: "record", stresses: "", syllables: "", way: "" } };
+    const { provider, bridge, user } = await recordChecked([asks(ways), says("Three ways.")]);
+
+    await askClaude(user, "how can record be said?", "Three ways.");
+
+    expect(bridge.wordWayCalls).toEqual([]);
+    expect(toolResultOf(provider.requests.at(-1)!)).toBe('"record" (en) is said 1 ruh-KORD, 2 REK-erd, 3 ri-KORD; none chosen, so checks judge it by 1.');
+  });
+});

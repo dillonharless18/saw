@@ -5,9 +5,11 @@ import { checkLyricStress, stressCheckPlan, wordsToAsk, type StressCheckAsked, t
 import { isYourMark, overridesKey, overridesOf } from "./wordStress/overrides";
 import { isKnown, stressDigits, thenAskingTheRest, UNKNOWN, type Language, type Stress, type StressAnswers, type StressBatch } from "./wordStress/port";
 import { splitsListed, type Splits } from "./wordStress/splits";
+import { chosenWaysOf, isChosenWay, waysListed } from "./wordStress/ways";
 import type { WordMarks } from "./wordStress/wordsMarked";
 
-export const wordMarksKey = ({ stressOverrides, syllableSplits }: WordMarks): string => `${overridesKey(stressOverrides)} ${JSON.stringify(splitsListed(syllableSplits))}`;
+export const wordMarksKey = ({ stressOverrides, syllableSplits, wordWays }: WordMarks): string =>
+  `${overridesKey(stressOverrides)} ${JSON.stringify(splitsListed(syllableSplits))} ${JSON.stringify(waysListed(wordWays).map(({ language, word, way }) => [language, word, way.sounds]))}`;
 
 export interface KeptStressCheck {
   trackId: TrackId;
@@ -18,6 +20,7 @@ export interface KeptStressCheck {
   beneath: StressAnswers;
   judgedWith: string;
   findings: readonly Finding[];
+  choices: readonly string[];
 }
 
 export interface StressMark {
@@ -34,11 +37,11 @@ export interface StressMark {
 }
 
 const answersBeneath = (before: StressAnswers, answers: StressAnswers): StressAnswers =>
-  new Map([...before, ...[...answers].filter(([, answer]) => isKnown(answer) && !isYourMark(answer))]);
+  new Map([...before, ...[...answers].filter(([, answer]) => isKnown(answer) && !isYourMark(answer) && !isChosenWay(answer))]);
 
 export const keptCheck = (
   asked: StressCheckAsked,
-  { trackId, words, answers, splits, findings }: StressChecked,
+  { trackId, words, answers, splits, findings, choices }: StressChecked,
   marks: WordMarks,
   before: StressAnswers = new Map(),
 ): KeptStressCheck => ({
@@ -50,7 +53,16 @@ export const keptCheck = (
   beneath: answersBeneath(before, answers),
   judgedWith: wordMarksKey(marks),
   findings,
+  choices,
 });
+
+export interface WordInALanguage {
+  language: Language;
+  word: string;
+}
+
+export const wordsWithAChoice = (checks: Iterable<KeptStressCheck>): WordInALanguage[] =>
+  [...checks].flatMap((check) => check.choices.map((word) => ({ language: check.asked.language, word })));
 
 export const isJudgedWith = (check: KeptStressCheck, marks: WordMarks): boolean => check.judgedWith === wordMarksKey(marks);
 
@@ -97,7 +109,8 @@ const cycledAt = (stresses: readonly Stress[], at: number): Stress[] => withStre
 export const markCycled = ({ wordStresses, syllablesSung, syllable }: StressMark): string =>
   stressDigits(cycledAt(wordStresses ?? allWeak(syllablesSung), syllable));
 
-export const yourMarksThen = (marks: WordMarks, rest: StressBatch): StressBatch => thenAskingTheRest(overridesOf(marks.stressOverrides), rest);
+export const yourMarksThen = (marks: WordMarks, rest: StressBatch): StressBatch =>
+  thenAskingTheRest(overridesOf(marks.stressOverrides), thenAskingTheRest(chosenWaysOf(marks.wordWays), rest));
 
 const answeredBefore = (beneath: StressAnswers): StressBatch => ({
   name: "the check's earlier answers",

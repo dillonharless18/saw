@@ -1,14 +1,20 @@
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 import type { SyllableSplits } from "../bridge";
 import { isOneOf } from "../model/toolRequests";
 import { LANGUAGE_NAMES, LANGUAGES, STRESS_IN_WORDS, type Language, type Stress } from "../model/wordStress/port";
 import { splitShown, splitTyped, wordSplitTyped, type Refused, type WordSplit } from "../model/wordStress/splits";
-import { languageOffered, wordsMarked, type WordMarked, type WordMarks } from "../model/wordStress/wordsMarked";
+import { languageOffered, wordsMarked, type WordMarked, type WordMarks, type WordNamed } from "../model/wordStress/wordsMarked";
+import type { Way, WaysOf } from "../model/wordStress/cmudict";
+import { bundledWays } from "../model/wordStress/cmudictLoaded";
+import { wayNamed, waysOffered } from "../model/wordStress/ways";
 
 export interface StressMarkListProps {
   wordMarks: WordMarks;
+  offered: readonly WordNamed[];
   onClear(language: string, word: string): void;
   onSplit(language: string, word: string, syllables: string): void;
+  onWay(language: string, word: string, sounds: string): void;
+  waysOf?: WaysOf;
 }
 
 const stressShown = (stress: Stress) => (stress === "primary" ? STRESS_IN_WORDS.primary.toUpperCase() : STRESS_IN_WORDS[stress]);
@@ -82,6 +88,43 @@ function SplitField({ entry, onSplit }: { entry: WordMarked; onSplit: StressMark
   );
 }
 
+const NOT_CHOSEN = "";
+
+function useWays(entry: WordMarked, waysOf: WaysOf): readonly Way[] {
+  const [ways, setWays] = useState<readonly Way[]>([]);
+  useEffect(() => {
+    let shown = true;
+    if (!isOneOf(LANGUAGES, entry.language)) return;
+    waysOf(entry.word, entry.language).then(
+      (known) => shown && setWays(known),
+      () => shown && setWays([]),
+    );
+    return () => {
+      shown = false;
+    };
+  }, [entry.word, entry.language, waysOf]);
+  return waysOffered(entry.word, ways, entry.way);
+}
+
+function WayMenu({ entry, onWay, waysOf }: { entry: WordMarked; onWay: StressMarkListProps["onWay"]; waysOf: WaysOf }) {
+  const field = useId();
+  const ways = useWays(entry, waysOf);
+  if (ways.length < 2) return null;
+  return (
+    <div className="stress-mark-way">
+      <label htmlFor={field}>Said</label>
+      <select id={field} aria-label={`How "${entry.word}" is said`} value={entry.way ?? NOT_CHOSEN} onChange={(event) => onWay(entry.language, entry.word, event.target.value)}>
+        <option value={NOT_CHOSEN}>Not chosen ({ways[0].spelled})</option>
+        {ways.map((way) => (
+          <option key={way.sounds} value={way.sounds}>
+            {wayNamed(way, ways)}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
 interface AnyWordSplitFieldProps {
   splits: SyllableSplits;
   language: Language;
@@ -127,8 +170,8 @@ function AnyWordSplitField({ splits, language, onLanguage, onSplit }: AnyWordSpl
   );
 }
 
-export function StressMarkList({ wordMarks, onClear, onSplit }: StressMarkListProps) {
-  const marked = wordsMarked(wordMarks);
+export function StressMarkList({ wordMarks, offered, onClear, onSplit, onWay, waysOf = bundledWays }: StressMarkListProps) {
+  const marked = wordsMarked(wordMarks, offered);
   const [language, setLanguage] = useState(() => languageOffered(marked));
   return (
     <section aria-label="Your stress marks" className="stress-mark-list">
@@ -153,6 +196,7 @@ export function StressMarkList({ wordMarks, onClear, onSplit }: StressMarkListPr
                 </button>
               )}
               <SplitField entry={entry} onSplit={onSplit} />
+              <WayMenu entry={entry} onWay={onWay} waysOf={waysOf} />
             </li>
           ))}
         </ul>

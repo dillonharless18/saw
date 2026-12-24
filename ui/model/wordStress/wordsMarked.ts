@@ -3,16 +3,24 @@ import { NO_OVERRIDES, overridesListed } from "./overrides";
 import { isOneOf } from "../toolRequests";
 import { LANGUAGES, type Language, type Stress } from "./port";
 import { NO_SYLLABLE_SPLITS, splitsListed } from "./splits";
+import { NO_WORD_WAYS, waysListed } from "./ways";
+import type { Sounds } from "./cmudict";
 
-export type WordMarks = Pick<ProjectView, "stressOverrides" | "syllableSplits">;
+export type WordMarks = Pick<ProjectView, "stressOverrides" | "syllableSplits" | "wordWays">;
 
-export const NO_WORD_MARKS: WordMarks = { stressOverrides: NO_OVERRIDES, syllableSplits: NO_SYLLABLE_SPLITS };
+export const NO_WORD_MARKS: WordMarks = { stressOverrides: NO_OVERRIDES, syllableSplits: NO_SYLLABLE_SPLITS, wordWays: NO_WORD_WAYS };
 
 export interface WordMarked {
   language: string;
   word: string;
   stresses: readonly Stress[] | null;
   syllables: readonly string[] | null;
+  way: Sounds | null;
+}
+
+export interface WordNamed {
+  language: string;
+  word: string;
 }
 
 const entryKey = ({ language, word }: { language: string; word: string }) => `${language} ${word}`;
@@ -21,13 +29,14 @@ const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 const inOrder = (a: WordMarked, b: WordMarked) => byText(a.language, b.language) || byText(a.word, b.word);
 
-export function wordsMarked({ stressOverrides, syllableSplits }: WordMarks): WordMarked[] {
+export function wordsMarked({ stressOverrides, syllableSplits, wordWays }: WordMarks, offered: readonly WordNamed[] = []): WordMarked[] {
   const marked = new Map<string, WordMarked>();
-  for (const { language, word, stresses } of overridesListed(stressOverrides)) marked.set(entryKey({ language, word }), { language, word, stresses, syllables: null });
-  for (const { language, word, syllables } of splitsListed(syllableSplits)) {
-    const key = entryKey({ language, word });
-    marked.set(key, { language, word, stresses: marked.get(key)?.stresses ?? null, syllables });
-  }
+  const entry = (named: WordNamed) => marked.get(entryKey(named)) ?? { ...named, stresses: null, syllables: null, way: null };
+  const kept = (changed: WordMarked) => marked.set(entryKey(changed), changed);
+  for (const { language, word, stresses } of overridesListed(stressOverrides)) kept({ ...entry({ language, word }), stresses });
+  for (const { language, word, syllables } of splitsListed(syllableSplits)) kept({ ...entry({ language, word }), syllables });
+  for (const { language, word, way } of waysListed(wordWays)) kept({ ...entry({ language, word }), way: way.sounds });
+  for (const named of offered) kept(entry(named));
   return [...marked.values()].sort(inOrder);
 }
 

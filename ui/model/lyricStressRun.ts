@@ -27,6 +27,7 @@ export interface StressChecked {
   words: readonly SungWord[];
   answers: StressAnswers;
   splits: Splits;
+  choices: readonly string[];
 }
 
 const STRESS_BAR_REFUSALS: BarRefusals = {
@@ -68,10 +69,10 @@ export function wordsToAsk(plan: StressCheckPlan, asked: StressCheckAsked): Chec
 
 export async function checkLyricStress(project: ProjectView, asked: StressCheckAsked, source: StressBatch): Promise<StressChecked> {
   const plan = requested(stressCheckPlan(project, asked));
-  if (plan.syllables.length === 0) return { told: `No sung syllables ${plan.where}: put words on the notes first.`, trackId: plan.trackId, findings: [], words: [], answers: new Map(), splits: NO_SPLITS };
+  if (plan.syllables.length === 0) return { told: `No sung syllables ${plan.where}: put words on the notes first.`, trackId: plan.trackId, findings: [], words: [], answers: new Map(), splits: NO_SPLITS, choices: [] };
   const words = requested(wordsToAsk(plan, asked));
   const answers = await source.stressesOf(words.map((word) => word.key), asked.language);
   const splits = splitsIn(project.syllableSplits, asked.language);
   const check = lyricStressCheck({ trackId: plan.trackId, words, answers, splits, meter: plan.meter });
-  return { told: stressCheckTold(check, plan.where), trackId: plan.trackId, findings: check.findings, words, answers, splits };
+  return { told: stressCheckTold(check, plan.where), trackId: plan.trackId, findings: check.findings, words, answers, splits, choices: check.choices.map(({ word }) => word) };
 }

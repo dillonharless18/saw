@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { markAsked, markDoneTold, marksTold } from "./stressMarkRun";
+import { markAsked, markDoneTold, marksTold, wayChosen, waysTold, type WayAsked } from "./stressMarkRun";
+import { waysOf } from "./wordStress/cmudict";
 import { NO_WORD_MARKS } from "./wordStress/wordsMarked";
 
 describe("what Claude asks of the user's stress marks", () => {
@@ -18,7 +19,16 @@ describe("what Claude asks of the user's stress marks", () => {
     });
   });
 
+  it("takes a way to list a word's ways, a number to pick one, or 0 to forget the choice", () => {
+    expect(markAsked({ action: "way", language: "en", word: "Record", stresses: "", syllables: "", way: "" })).toEqual({ request: { action: "way", language: "en", word: "record", way: null } });
+    expect(markAsked({ action: "way", language: "en", word: "record", stresses: "", syllables: "", way: "2" })).toEqual({ request: { action: "way", language: "en", word: "record", way: 2 } });
+    expect(markAsked({ action: "way", language: "en", word: "record", stresses: "", syllables: "", way: "0" })).toEqual({ request: { action: "way", language: "en", word: "record", way: 0 } });
+  });
+
   it.each([
+    [{ action: "way", language: "en", word: "record", stresses: "", syllables: "", way: "REK-erd" }, "way"],
+    [{ action: "way", language: "en", word: "record", stresses: "", syllables: "", way: 2 }, "way"],
+    [{ action: "way", language: "en", word: "record", stresses: "", syllables: "", way: "-1" }, "way"],
     [{ action: "mark", language: "en", word: "desert", stresses: "01" }, "action"],
     [{ action: "set", language: "fr", word: "desert", stresses: "01" }, "language"],
     [{ action: "set", language: "en", word: "two words", stresses: "11" }, "word"],
@@ -39,7 +49,7 @@ describe("what Claude asks of the user's stress marks", () => {
 
   it("tells the marks, or that there are none", () => {
     expect(marksTold(NO_WORD_MARKS)).toBe("The user has marked no word's stress in this project.\nEvery word's syllables come from the notes it is sung on.");
-    expect(marksTold({ stressOverrides: { en: { desert: "01" } }, syllableSplits: { en: { tomorrow: "to-mor-row" } } })).toBe(
+    expect(marksTold({ stressOverrides: { en: { desert: "01" } }, syllableSplits: { en: { tomorrow: "to-mor-row" } }, wordWays: {} })).toBe(
       'The user\'s stress marks in this project:\nen "desert": 01 (2 syllables, stressed on the 2nd)\n' +
         'Words whose syllables the user typed, used in place of the notes they are sung on:\nen "tomorrow": to-mor-row',
     );
@@ -77,5 +87,30 @@ describe("what Claude asks of the user's stress marks", () => {
 
   it("tells a mark with no syllable stressed as none stressed", () => {
     expect(markDoneTold({ action: "set", language: "en", word: "the", stresses: "0" }, NO_WORD_MARKS)).toContain("1 syllable, none stressed.");
+  });
+});
+
+describe("the ways a word is said, as Claude is told them", () => {
+  const RECORD = waysOf("record", ["R AH0 K AO1 R D", "R EH1 K ER0 D", "R IH0 K AO1 R D"]);
+  const asked = (way: number | null): WayAsked => ({ action: "way", language: "en", word: "record", way });
+
+  it("are numbered, saying which the user chose, or that the check judges by the first", () => {
+    expect(waysTold(asked(null), RECORD, null)).toBe('"record" (en) is said 1 ruh-KORD, 2 REK-erd, 3 ri-KORD; none chosen, so checks judge it by 1.');
+    expect(waysTold(asked(null), RECORD, "R EH1 K ER0 D")).toBe('"record" (en) is said 1 ruh-KORD, 2 REK-erd, 3 ri-KORD; the user chose 2.');
+    expect(waysTold(asked(null), waysOf("sky", ["S K AY1"]), null)).toBe('SAW knows one way to say "record" (en), so there is none to choose.');
+  });
+
+  it("give the sounds of the way picked by its number, or none to forget the choice", () => {
+    expect(wayChosen(asked(2), RECORD)).toEqual({ request: "R EH1 K ER0 D" });
+    expect(wayChosen(asked(0), RECORD)).toEqual({ request: "" });
+    expect(wayChosen(asked(4), RECORD)).toEqual({ refusal: expect.stringContaining('way must be "0" to forget the choice, or 1 to 3') });
+    expect(wayChosen(asked(1), waysOf("sky", ["S K AY1"]))).toEqual({ refusal: 'SAW knows one way to say "record", so there is none to choose.' });
+  });
+
+  it("tells a chosen way among the marks, and the way chosen or forgotten", () => {
+    const marks = { ...NO_WORD_MARKS, wordWays: { en: { record: "R EH1 K ER0 D" } } };
+    expect(marksTold(marks)).toContain('Ways the user chose a word is said, which checks judge it by:\nen "record": REK-erd');
+    expect(markDoneTold(asked(2), marks)).toContain('"record" (en) is said REK-erd now, and checks judge it that way.');
+    expect(markDoneTold(asked(0), NO_WORD_MARKS)).toContain(`"record" (en) has no way chosen now; checks judge it by the dictionary's first.`);
   });
 });

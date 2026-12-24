@@ -3,17 +3,31 @@ import { overridesListed } from "./wordStress/overrides";
 import { isStressDigits, LANGUAGES, oneWordKey, stressDigits, type Language } from "./wordStress/port";
 import { splitShown, splitsListed, splitTyped } from "./wordStress/splits";
 import type { WordMarks } from "./wordStress/wordsMarked";
+import type { Sounds, Way } from "./wordStress/cmudict";
+import { chosenSounds, waysListed, waysNumbered } from "./wordStress/ways";
+import { wayOf } from "./wordStress/cmudict";
 import { plural } from "./toldWords";
 
-export const MARK_ACTIONS = ["list", "set", "clear", "split", "from_notes"] as const;
+export const MARK_ACTIONS = ["list", "set", "clear", "split", "from_notes", "way"] as const;
 
 export type MarkAsked =
   | { action: "list" }
   | { action: "set" | "clear"; language: Language; word: string; stresses: string }
-  | { action: "split" | "from_notes"; language: Language; word: string; syllables: string };
+  | { action: "split" | "from_notes"; language: Language; word: string; syllables: string }
+  | WayAsked;
+
+export interface WayAsked {
+  action: "way";
+  language: Language;
+  word: string;
+  way: number | null;
+}
+
+const LISTS_THE_WAYS = "";
+const FORGETS_THE_WAY = 0;
 
 export function markAsked(input: unknown): Checked<MarkAsked> {
-  const { action, language, word, stresses, syllables } = (input ?? {}) as Record<string, unknown>;
+  const { action, language, word, stresses, syllables, way } = (input ?? {}) as Record<string, unknown>;
   if (!isOneOf(MARK_ACTIONS, action)) return invalidInput(`action must be one of: ${MARK_ACTIONS.join(", ")}.`);
   if (action === "list") return { request: { action } };
   if (!isOneOf(LANGUAGES, language)) return invalidInput(`language must be one of: ${LANGUAGES.join(", ")}.`);
@@ -28,7 +42,30 @@ export function markAsked(input: unknown): Checked<MarkAsked> {
       return splitAsked(language, key, syllables);
     case "set":
       return setAsked(language, key, stresses);
+    case "way":
+      return wayAsked(language, key, way);
   }
+}
+
+function wayAsked(language: Language, word: string, way: unknown): Checked<MarkAsked> {
+  if (way === LISTS_THE_WAYS) return { request: { action: "way", language, word, way: null } };
+  if (typeof way !== "string" || !/^\d{1,2}$/.test(way))
+    return invalidInput('way must be "" to list the word\'s ways, a way\'s number from that list to choose it, or "0" to forget the choice.');
+  return { request: { action: "way", language, word, way: Number(way) } };
+}
+
+export function wayChosen({ word, way }: WayAsked, ways: readonly Way[]): Checked<Sounds> {
+  if (way === FORGETS_THE_WAY) return { request: "" };
+  if (ways.length < 2) return { refusal: `SAW knows one way to say "${word}", so there is none to choose.` };
+  const chosen = way === null ? undefined : ways[way - 1];
+  return chosen ? { request: chosen.sounds } : invalidInput(`way must be "0" to forget the choice, or 1 to ${ways.length} for "${word}".`);
+}
+
+export function waysTold({ language, word }: WayAsked, ways: readonly Way[], chosen: Sounds | null): string {
+  if (ways.length < 2) return `SAW knows ${ways.length === 0 ? "no way" : "one way"} to say "${word}" (${language}), so there is none to choose.`;
+  const at = ways.findIndex((way) => way.sounds === chosen);
+  const which = at < 0 ? "none chosen, so checks judge it by 1" : `the user chose ${at + 1}`;
+  return `"${word}" (${language}) is said ${waysNumbered(ways)}; ${which}.`;
 }
 
 function splitAsked(language: Language, word: string, syllables: unknown): Checked<MarkAsked> {
@@ -55,7 +92,12 @@ const endsInElevenToThirteen = (n: number) => n % 100 >= 11 && n % 100 <= 13;
 
 const ordinal = (n: number) => `${n}${endsInElevenToThirteen(n) ? "th" : (ORDINAL_SUFFIXES[n % 10] ?? "th")}`;
 
-export function marksTold({ stressOverrides, syllableSplits }: WordMarks): string {
+const waysChosenLines = (wordWays: WordMarks["wordWays"]) => {
+  const chosen = waysListed(wordWays).map(({ language, word, way }) => `${language} "${word}": ${way.spelled}`);
+  return chosen.length === 0 ? [] : [`Ways the user chose a word is said, which checks judge it by:\n${chosen.join("\n")}`];
+};
+
+export function marksTold({ stressOverrides, syllableSplits, wordWays }: WordMarks): string {
   const marks = overridesListed(stressOverrides).map(({ language, word, stresses }) => `${language} "${word}": ${stressDigits(stresses)} (${syllablesWorded(stressDigits(stresses))})`);
   const typed = splitsListed(syllableSplits).map(({ language, word, syllables }) => `${language} "${word}": ${splitShown(syllables)}`);
   const marksLine = marks.length === 0 ? "The user has marked no word's stress in this project." : `The user's stress marks in this project:\n${marks.join("\n")}`;
@@ -63,11 +105,19 @@ export function marksTold({ stressOverrides, syllableSplits }: WordMarks): strin
     typed.length === 0
       ? "Every word's syllables come from the notes it is sung on."
       : `Words whose syllables the user typed, used in place of the notes they are sung on:\n${typed.join("\n")}`;
-  return `${marksLine}\n${splitsLine}`;
+  return [marksLine, splitsLine, ...waysChosenLines(wordWays)].join("\n");
 }
 
-function doneTold(asked: Exclude<MarkAsked, { action: "list" }>): string {
+function wayDoneTold({ language, word }: WayAsked, marks: WordMarks): string {
+  const sounds = chosenSounds(marks.wordWays, language, word);
+  const way = sounds === null ? null : wayOf(word, sounds);
+  return way ? `"${word}" (${language}) is said ${way.spelled} now, and checks judge it that way.` : `"${word}" (${language}) has no way chosen now; checks judge it by the dictionary's first.`;
+}
+
+function doneTold(asked: Exclude<MarkAsked, { action: "list" }>, marks: WordMarks): string {
   switch (asked.action) {
+    case "way":
+      return wayDoneTold(asked, marks);
     case "set":
       return `Marked "${asked.word}" (${asked.language}) as ${asked.stresses}: ${syllablesWorded(asked.stresses)}.`;
     case "clear":
@@ -81,5 +131,5 @@ function doneTold(asked: Exclude<MarkAsked, { action: "list" }>): string {
 
 export function markDoneTold(asked: MarkAsked, marks: WordMarks): string {
   if (asked.action === "list") return marksTold(marks);
-  return `${doneTold(asked)} The marks and mismatches of checks already run follow it in the piano roll.\n${marksTold(marks)}`;
+  return `${doneTold(asked, marks)} The marks and mismatches of checks already run follow it in the piano roll.\n${marksTold(marks)}`;
 }

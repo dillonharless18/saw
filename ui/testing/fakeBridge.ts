@@ -440,6 +440,7 @@ export const emptyProject: ProjectView = {
   tone: null,
   stressOverrides: {},
   syllableSplits: {},
+  wordWays: {},
   clipsShown: false,
   soundMenus: false,
   gridTicks: 240,
@@ -1466,6 +1467,12 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async setSyllableSplit(language: string, word: string, syllables: string): Promise<ProjectView> {
       fake.syllableSplitCalls.push({ language, word, syllables });
       afterMixing = { ...afterMixing, unsaved: true, syllableSplits: withWord(afterMixing.syllableSplits, language, word, syllables) };
+      return afterMixing;
+    },
+    wordWayCalls: [] as { language: string; word: string; sounds: string }[],
+    async setWordWay(language: string, word: string, sounds: string): Promise<ProjectView> {
+      fake.wordWayCalls.push({ language, word, sounds });
+      afterMixing = { ...afterMixing, unsaved: true, wordWays: withWord(afterMixing.wordWays, language, word, sounds) };
       return afterMixing;
     },
     clipsShownCalls: [] as boolean[],

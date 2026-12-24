@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Bridge, NoteRef, NoteView, ProjectView, TrackId } from "../bridge";
 import { findingsStillTrue, NO_FINDINGS, type Finding, type OnFindings } from "../model/findings";
 import { LYRIC_STRESS } from "../model/lyricStress";
-import { isJudgedWith, markCycled, rechecked, stressMarksOnRoll, wordMarksKey, yourMarksThen, type KeptStressCheck, type StressMark } from "../model/stressMarks";
+import { isJudgedWith, markCycled, rechecked, stressMarksOnRoll, wordMarksKey, wordsWithAChoice, yourMarksThen, type KeptStressCheck, type StressMark } from "../model/stressMarks";
 import { WORD_STRESS } from "../model/wordStress/chain";
 import type { StressBatch } from "../model/wordStress/port";
 import { NO_WORD_MARKS } from "../model/wordStress/wordsMarked";
@@ -41,7 +41,7 @@ export interface ChecksShell {
   shown: ProjectView | null;
   whole: ProjectView | null;
   projectsOpened: number;
-  bridge: Pick<Bridge, "setStressOverride" | "setSyllableSplit">;
+  bridge: Pick<Bridge, "setStressOverride" | "setSyllableSplit" | "setWordWay">;
   onProject(project: ProjectView): void;
   onRefused(why: string): void;
 }
@@ -109,7 +109,14 @@ export function useChecks({ shown, whole, projectsOpened, bridge, onProject, onR
     [setWordMark],
   );
 
+  const onWay = useCallback(
+    (language: string, word: string, sounds: string) =>
+      setWordMark((now) => now.setWordWay(language, word, sounds), sounds === "" ? `The way "${word}" is said was not forgotten` : `The way "${word}" is said was not chosen`),
+    [setWordMark],
+  );
+  const wordsToChoose = useMemo(() => wordsWithAChoice(stressChecks.values()), [stressChecks]);
+
   const marked = useMemo(() => (shown ? markedNotes(findings, shown.trackId, shown.notes) : NO_MARKS), [findings, shown]);
   const stressMarks = useMemo(() => (shown ? stressMarksOnRoll(stressChecks, shown.trackId, shown.notes) : NO_STRESS_MARKS), [stressChecks, shown]);
-  return { onFindings, stressSource, onStressChecked, marked, stressMarks, onStressMark, onClearMark, onSplit };
+  return { onFindings, stressSource, onStressChecked, marked, stressMarks, onStressMark, onClearMark, onSplit, onWay, wordsToChoose };
 }

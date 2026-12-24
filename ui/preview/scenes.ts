@@ -163,9 +163,10 @@ const SUNG_QUIET_TO_LOUD: NoteView[] = [
   ...played(HOOK_TRACK, HOOK_TRACK, [...quietToLoudOn(C5, FIRST_HOOK_BEAT), ...quietToLoudOn(C_SHARP_5, FIRST_HOOK_BEAT + QUIET_TO_LOUD.length)], 300).map((note, place) => ({ ...note, lyric: HOOK_WORDS[place] })),
 ];
 
-const WORDS_MARKED: Pick<ProjectView, "stressOverrides" | "syllableSplits"> = {
+const WORDS_MARKED: Pick<ProjectView, "stressOverrides" | "syllableSplits" | "wordWays"> = {
   stressOverrides: { en: { the: "1", tonight: "01" } },
   syllableSplits: { en: { tonight: "to-night", fire: "fi-re" } },
+  wordWays: { en: { either: "AY1 DH ER0" } },
 };
 
 const CRASH = 49;

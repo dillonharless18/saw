@@ -233,6 +233,7 @@ const ACTIVITY: Record<ChatToolName, Describe> = {
   check_mix: (input) => step(CHECKING, input.start_bar === 0 ? "the mix" : `the mix, ${barRange(input)}`),
   mark_word_stress: (input) => {
     if (input.action === "list") return step(LOOKING, "at your stress marks");
+    if (input.action === "way") return input.way === "" ? step(LOOKING, `at the ways "${input.word}" is said`) : step(SETTING, `the way "${input.word}" is said`);
     if (input.action === "split" || input.action === "from_notes") return step(SETTING, `the syllables of "${input.word}" ${input.action === "split" ? "as you typed them" : "from its notes"}`);
     return step(input.action === "clear" ? REMOVING : SETTING, `your stress mark on "${input.word}"`);
   },

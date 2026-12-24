@@ -1,7 +1,7 @@
 use saw_core::{Project, Session, TimeSignature};
 use serde_json::json;
 
-use crate::{stress_override_set, syllable_split_set};
+use crate::{stress_override_set, syllable_split_set, word_way_set};
 use crate::testing::{app_state_on_an_engine, page_json};
 
 const SAMPLE_RATE: u32 = 48_000;
@@ -73,4 +73,26 @@ fn a_split_that_does_not_spell_its_word_is_refused_and_nothing_changes() {
 
     assert!(refused.contains("cannot be the syllables of"), "{refused}");
     assert!(state.session.lock().unwrap().project().syllable_splits().is_empty());
+}
+
+#[test]
+fn a_chosen_way_shows_in_the_view_leaves_the_project_unsaved_and_none_forgets_it() {
+    let (state, _processor) = app_state_on_an_engine(a_new_project(), SAMPLE_RATE);
+
+    let chosen = page_json(word_way_set(&state, "en", "record", "R EH1 K ER0 D").unwrap());
+    let forgotten = page_json(word_way_set(&state, "en", "record", "").unwrap());
+
+    assert_eq!(chosen["wordWays"], json!({ "en": { "record": "R EH1 K ER0 D" } }));
+    assert_eq!(chosen["unsaved"], true);
+    assert_eq!(forgotten["wordWays"], json!({}));
+}
+
+#[test]
+fn a_way_that_is_not_the_dictionarys_sounds_is_refused_and_nothing_changes() {
+    let (state, _processor) = app_state_on_an_engine(a_new_project(), SAMPLE_RATE);
+
+    let Err(refused) = word_way_set(&state, "en", "record", "REK-erd") else { panic!("a spelling was taken as sounds") };
+
+    assert!(refused.contains("cannot be chosen"), "{refused}");
+    assert!(state.session.lock().unwrap().project().word_ways().is_empty());
 }

@@ -655,6 +655,8 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
               wordMarks: whole ?? NO_WORD_MARKS,
               onClear: checks.onClearMark,
               onSplit: checks.onSplit,
+              offered: checks.wordsToChoose,
+              onWay: checks.onWay,
             }}
           />
         </div>

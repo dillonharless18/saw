@@ -20,7 +20,7 @@ use crate::layout::{Arrangement, Layout, PaneWidths, TrackHeads};
 use crate::mix::set_reporting_change;
 use crate::toolbar::ToolbarItem;
 use crate::beatboxed::relanding;
-use crate::{BeatboxedPass, Bus, BusId, LandedBeatbox, LensAccepted, ProjectLens, ToneAccepted, MOST_STRESS_OVERRIDES, Output, StressOverride, Strip, SyllableSplit, MOST_SPLIT_WORDS, StripKey, StripSetting, TaughtSounds};
+use crate::{BeatboxedPass, Bus, BusId, LandedBeatbox, LensAccepted, ProjectLens, ToneAccepted, MOST_STRESS_OVERRIDES, Output, StressOverride, Strip, SyllableSplit, MOST_SPLIT_WORDS, WordWay, MOST_CHOSEN_WAYS, StripKey, StripSetting, TaughtSounds};
 use crate::recorded::{PassCommands, PassJoined, pass_commands, placed_as_played, snapped};
 use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
@@ -2036,6 +2036,13 @@ impl Session {
             return Err(format!("At most {MOST_SPLIT_WORDS} words can have typed syllables: switch some back to the notes first"));
         }
         Ok(self.set_outside_undo(|project| project.set_syllable_split(typed)))
+    }
+
+    pub fn set_word_way(&mut self, chosen: WordWay) -> Result<bool, String> {
+        if !self.project.has_room_for_word_way(&chosen) {
+            return Err(format!("At most {MOST_CHOSEN_WAYS} words can have a way chosen: forget some first"));
+        }
+        Ok(self.set_outside_undo(|project| project.set_word_way(chosen)))
     }
 
     pub fn set_clips_shown(&mut self, shown: bool) -> bool {

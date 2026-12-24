@@ -1,4 +1,5 @@
-import { known, UNKNOWN, type Stress, type StressSource } from "./port";
+import { soundsSpelled, stressesOfSounds } from "./arpabet";
+import { known, UNKNOWN, type Language, type Stress, type StressSource, type WaySaid } from "./port";
 
 export const CMUDICT = "CMUdict";
 
@@ -10,38 +11,71 @@ export const ENGLISH_WEAK_WORDS: ReadonlySet<string> = new Set(
   ).split(" "),
 );
 
-const STRESS_DIGITS: Readonly<Record<string, Stress>> = { "0": "unstressed", "1": "primary", "2": "secondary" };
+export type Sounds = string;
 
-function entryOf(line: string): [string, Stress[]] | null {
+export type Way = WaySaid;
+
+const ANOTHER_WAY = /\(\d+\)$/;
+
+function entryOf(line: string): [string, Sounds] | null {
   const [said] = line.split("#");
-  const [word, ...phones] = said.trim().split(/\s+/);
-  if (!word || word.includes("(") || phones.length === 0) return null;
-  const stresses = phones.flatMap((phone) => {
-    const stress = STRESS_DIGITS[phone.at(-1) ?? ""];
-    return stress ? [stress] : [];
-  });
-  return stresses.length > 0 ? [word, stresses] : null;
+  const [written, ...phones] = said.trim().split(/\s+/);
+  const sounds = phones.join(" ");
+  if (!written || stressesOfSounds(sounds) === null) return null;
+  return [written.replace(ANOTHER_WAY, ""), sounds];
 }
 
-export function cmudictEntries(text: string): ReadonlyMap<string, readonly Stress[]> {
-  const entries = new Map<string, readonly Stress[]>();
+export function cmudictEntries(text: string): ReadonlyMap<string, readonly Sounds[]> {
+  const entries = new Map<string, Sounds[]>();
   for (const line of text.split("\n")) {
     const entry = entryOf(line);
-    if (entry && !entries.has(entry[0])) entries.set(...entry);
+    if (!entry) continue;
+    const [word, sounds] = entry;
+    const ways = entries.get(word);
+    if (ways) ways.push(sounds);
+    else entries.set(word, [sounds]);
   }
   return entries;
 }
 
-const asSung = (word: string, stresses: readonly Stress[]): readonly Stress[] =>
+export const asSung = (word: string, stresses: readonly Stress[]): readonly Stress[] =>
   stresses.length === 1 && ENGLISH_WEAK_WORDS.has(word) ? ["unstressed"] : stresses;
 
-export function cmudictSource(entries: () => Promise<ReadonlyMap<string, readonly Stress[]>>): StressSource {
+export function wayOf(word: string, sounds: Sounds): Way | null {
+  const stresses = stressesOfSounds(sounds);
+  if (stresses === null) return null;
+  const sung = asSung(word, stresses);
+  return { sounds, stresses: sung, spelled: soundsSpelled(sounds, sung) };
+}
+
+const sameWay = (a: Way, b: Way) => a.spelled === b.spelled && a.stresses.join() === b.stresses.join();
+
+export function waysOf(word: string, written: readonly Sounds[]): Way[] {
+  const ways: Way[] = [];
+  for (const sounds of written) {
+    const way = wayOf(word, sounds);
+    if (way && !ways.some((kept) => sameWay(kept, way))) ways.push(way);
+  }
+  return ways;
+}
+
+export type WaysOf = (word: string, language: Language) => Promise<readonly Way[]>;
+
+export type CmudictEntries = () => Promise<ReadonlyMap<string, readonly Sounds[]>>;
+
+export const cmudictWays =
+  (entries: CmudictEntries): WaysOf =>
+  async (word, language) =>
+    language === "en" ? waysOf(word, (await entries()).get(word) ?? []) : [];
+
+export function cmudictSource(entries: CmudictEntries): StressSource {
+  const ways = cmudictWays(entries);
   return {
     name: CMUDICT,
     async stressOf(word, language) {
-      if (language !== "en") return UNKNOWN;
-      const stresses = (await entries()).get(word);
-      return stresses ? known(CMUDICT, asSung(word, stresses)) : UNKNOWN;
+      const [first, ...others] = await ways(word, language);
+      if (!first) return UNKNOWN;
+      return others.length === 0 ? known(CMUDICT, first.stresses) : { ...known(CMUDICT, first.stresses), ways: [first, ...others] };
     },
   };
 }

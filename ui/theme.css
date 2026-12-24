@@ -4564,6 +4564,17 @@ button.chat-picture {
   width: 10em;
 }
 
+.stress-mark-way {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  font-size: 12px;
+}
+
+.stress-mark-way label {
+  color: var(--text-muted);
+}
+
 .stress-mark-any-word {
   display: flex;
   flex-direction: column;

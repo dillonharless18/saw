@@ -47,6 +47,7 @@ describe("kept stress checks after a re-check", () => {
     beneath: new Map(),
     judgedWith: "[]",
     findings: [],
+    choices: [],
   });
 
   it("takes the new check, or drops one whose words no longer line up, only where the re-checked one is still kept", () => {

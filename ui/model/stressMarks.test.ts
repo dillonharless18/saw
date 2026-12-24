@@ -5,6 +5,7 @@ import { WHOLE_TRACK } from "./barRange";
 import { checkLyricStress, type StressCheckAsked } from "./lyricStressRun";
 import { isJudgedWith, keptCheck, markCycled, rechecked, stressMarksOf, type KeptStressCheck, type StressMark } from "./stressMarks";
 import { overridesOf, YOUR_MARK } from "./wordStress/overrides";
+import { cmudictEntries, cmudictSource } from "./wordStress/cmudict";
 import { askedOneByOne, isKnown, known, stressesOfDigits, thenAskingTheRest, UNKNOWN, type Stress, type StressBatch } from "./wordStress/port";
 
 const BEAT = emptyProject.ticksPerBeat;
@@ -30,7 +31,7 @@ const withNotes = (notes: readonly NoteView[], stressOverrides = {}, syllableSpl
   syllableSplits,
 });
 
-const marksOnly = (stressOverrides = {}, syllableSplits = {}) => ({ stressOverrides, syllableSplits });
+const marksOnly = (stressOverrides = {}, syllableSplits = {}, wordWays = {}) => ({ stressOverrides, syllableSplits, wordWays });
 
 const asked = (words: string): StressCheckAsked => ({ track: "Vocals", startBar: WHOLE_TRACK, endBar: WHOLE_TRACK, language: "en", words });
 
@@ -170,12 +171,27 @@ describe("a check run again after a mark", () => {
     expect(cleared?.findings.map((finding) => finding.about)).toEqual(["glimmer"]);
   });
 
+  it("judges a word again by the way the user chose, and by the dictionary's first once the choice is forgotten", async () => {
+    const record = askedOneByOne(cmudictSource(async () => cmudictEntries("record R AH0 K AO1 R D\nrecord(2) R EH1 K ER0 D")));
+    const project = withNotes([sung("rec", 0, 2 * BEAT), sung("ord", 2 * BEAT, BEAT)]);
+    const first = await checked(project, "record", record);
+    expect(first.findings.map((finding) => finding.about)).toEqual(["record"]);
+
+    const chosen = await rechecked({ ...project, wordWays: { en: { record: "R EH1 K ER0 D" } } }, first, record);
+    expect(chosen?.findings).toEqual([]);
+    expect(chosen?.beneath.get("record")).toMatchObject(known("CMUdict", ["unstressed", "primary"]));
+
+    const forgotten = await rechecked(project, chosen!, record);
+    expect(forgotten?.findings.map((finding) => finding.about)).toEqual(["record"]);
+  });
+
   it("knows which marks it was judged with", async () => {
     const project = desertSungDeSERT();
     const before = await checked(project, "the desert");
     expect(isJudgedWith(before, marksOnly())).toBe(true);
     expect(isJudgedWith(before, marksOnly({ en: { desert: "01" } }))).toBe(false);
     expect(isJudgedWith(before, marksOnly({}, { en: { desert: "de-sert" } }))).toBe(false);
+    expect(isJudgedWith(before, marksOnly({}, {}, { en: { desert: "D EH1 Z ER0 T" } }))).toBe(false);
     const after = await rechecked(withNotes(project.notes, { en: { desert: "01" } }), before, DICTIONARY);
     expect(isJudgedWith(after!, marksOnly({ en: { desert: "01" } }))).toBe(true);
   });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CMUDICT, cmudictEntries, cmudictSource } from "./cmudict";
-import { bundledCmudict } from "./cmudictLoaded";
+import { CMUDICT, cmudictEntries, cmudictSource, cmudictWays } from "./cmudict";
+import { bundledCmudict, bundledWays } from "./cmudictLoaded";
 import { known, UNKNOWN } from "./port";
 
 const FIXTURE = [
@@ -11,30 +11,61 @@ const FIXTURE = [
   "sing S IH1 NG",
   "understand AH2 N D ER0 S T AE1 N D",
   "aalborg AO1 L B AO0 R G # place, danish",
+  "record R AH0 K AO1 R D",
+  "record(2) R EH1 K ER0 D",
+  "record(3) R IH0 K AO1 R D",
+  "ear IY1 R",
+  "ear(2) IH1 R",
 ].join("\n");
 
-const fixtureSource = cmudictSource(async () => cmudictEntries(FIXTURE));
+const fixtureEntries = async () => cmudictEntries(FIXTURE);
+const fixtureSource = cmudictSource(fixtureEntries);
+const fixtureWays = cmudictWays(fixtureEntries);
 
 describe("CMUdict as a word stress source", () => {
-  it("reads each vowel's stress digit, taking a word's first pronunciation", async () => {
+  it("keeps every way a word is said, in the dictionary's order", () => {
+    const entries = cmudictEntries(FIXTURE);
+    expect(entries.get("record")).toEqual(["R AH0 K AO1 R D", "R EH1 K ER0 D", "R IH0 K AO1 R D"]);
+    expect(entries.get("a")).toEqual(["AH0", "EY1"]);
+    expect(entries.get("aalborg")).toEqual(["AO1 L B AO0 R G"]);
+  });
+
+  it("reads each vowel's stress digit, judging a word by its first way", async () => {
     expect(await fixtureSource.stressOf("singing", "en")).toEqual(known(CMUDICT, ["primary", "unstressed"]));
     expect(await fixtureSource.stressOf("understand", "en")).toEqual(known(CMUDICT, ["secondary", "unstressed", "primary"]));
     expect(await fixtureSource.stressOf("aalborg", "en")).toEqual(known(CMUDICT, ["primary", "unstressed"]));
   });
 
-  it("counts one-syllable function words as weak, whatever stress the dictionary gives them", async () => {
+  it("answers a word said more than one way with its ways, the first judging it", async () => {
+    const answer = await fixtureSource.stressOf("record", "en");
+    expect(answer).toMatchObject(known(CMUDICT, ["unstressed", "primary"]));
+    expect(answer !== UNKNOWN && answer.ways?.map((way) => way.spelled)).toEqual(["ruh-KORD", "REK-erd", "ri-KORD"]);
+  });
+
+  it("offers two ways spelled and stressed alike once, keeping the first", async () => {
+    expect(await fixtureWays("ear", "en")).toEqual([{ sounds: "IY1 R", stresses: ["primary"], spelled: "EER" }]);
+    expect(await fixtureSource.stressOf("ear", "en")).toEqual(known(CMUDICT, ["primary"]));
+  });
+
+  it("counts one-syllable function words as weak, whatever way and stress the dictionary gives them", async () => {
     expect(await fixtureSource.stressOf("of", "en")).toEqual(known(CMUDICT, ["unstressed"]));
     expect(await fixtureSource.stressOf("sing", "en")).toEqual(known(CMUDICT, ["primary"]));
+    expect(await fixtureWays("a", "en")).toEqual([
+      { sounds: "AH0", stresses: ["unstressed"], spelled: "uh" },
+      { sounds: "EY1", stresses: ["unstressed"], spelled: "ay" },
+    ]);
   });
 
   it("knows only English, and says unknown for a word it lacks", async () => {
     expect(await fixtureSource.stressOf("glimmerous", "en")).toBe(UNKNOWN);
     expect(await fixtureSource.stressOf("sing", "es")).toBe(UNKNOWN);
+    expect(await fixtureWays("record", "es")).toEqual([]);
   });
 
   it("is bundled with SAW, CMU's licence notice shipped in the same chunk", async () => {
-    expect(await bundledCmudict.stressOf("the", "en")).toEqual(known(CMUDICT, ["unstressed"]));
+    expect(await bundledCmudict.stressOf("the", "en")).toMatchObject(known(CMUDICT, ["unstressed"]));
     expect(await bundledCmudict.stressOf("singing", "en")).toEqual(known(CMUDICT, ["primary", "unstressed"]));
+    expect((await bundledWays("either", "en")).map((way) => way.spelled)).toEqual(["EE-ther", "EYE-ther"]);
     const notice = await bundledCmudict.notice();
     expect(notice).toContain("Copyright (C) 1993-2015 Carnegie Mellon University");
     expect(notice).toContain("AS IS");

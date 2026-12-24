@@ -6,6 +6,9 @@ import { checkLyricStress, stressCheckAsked, type StressCheckAsked } from "./lyr
 import { overridesOf } from "./wordStress/overrides";
 import { askedOneByOne, chainOf, known, thenAskingTheRest, UNKNOWN, type StressSource } from "./wordStress/port";
 import { spanishRules } from "./wordStress/spanish";
+import { cmudictEntries, cmudictSource } from "./wordStress/cmudict";
+import { yourMarksThen } from "./stressMarks";
+import { NO_WORD_MARKS, type WordMarks } from "./wordStress/wordsMarked";
 
 const BEAT = emptyProject.ticksPerBeat;
 const BAR = emptyProject.ticksPerBar;
@@ -99,5 +102,63 @@ describe("what Claude asks for", () => {
     expect(stressCheckAsked({ ...base, language: "fr" })).toHaveProperty("refusal");
     expect(stressCheckAsked({ ...base, words: null })).toHaveProperty("refusal");
     expect(stressCheckAsked({ ...base, words: " " })).toHaveProperty("refusal");
+  });
+});
+
+const A_FEW_WAYS = cmudictSource(async () =>
+  cmudictEntries(
+    [
+      "record R AH0 K AO1 R D",
+      "record(2) R EH1 K ER0 D",
+      "record(3) R IH0 K AO1 R D",
+      "every EH1 V ER0 IY0",
+      "every(2) EH1 V R IY0",
+      "fire F AY1 ER0",
+      "fire(2) F AY1 R",
+      "the DH AH0",
+      "the(2) DH AH1",
+      "my M AY1",
+    ].join("\n"),
+  ),
+);
+
+const RECORD_NOUN = "R EH1 K ER0 D";
+
+const recSungStrongWeak = () => withNotes([sung("my", 0, BEAT), sung("rec", BAR, 2 * BEAT), sung("ord", BAR + 2 * BEAT, BEAT)]);
+
+const checkedWith = (project: ProjectView, words: string, marks: Partial<WordMarks> = {}) =>
+  checkLyricStress(project, asked(words), yourMarksThen({ ...NO_WORD_MARKS, ...marks }, askedOneByOne(A_FEW_WAYS)));
+
+describe("a word said more than one way", () => {
+  it("is judged by its first way when none is chosen, and the result names its ways in one line", async () => {
+    const { told, findings } = await checkedWith(recSungStrongWeak(), "my record");
+    expect(findings.map(({ about, what }) => [about, what])).toEqual([["record", "said rec-ORD, sung REC-ord"]]);
+    expect(told).toContain('Said more than one way, none chosen, judged by the first: "record" 1 ruh-KORD, 2 REK-erd, 3 ri-KORD.');
+  });
+
+  it("is judged by the way the user chose, and the result says so", async () => {
+    const { told, findings } = await checkedWith(recSungStrongWeak(), "my record", { wordWays: { en: { record: RECORD_NOUN } } });
+    expect(findings).toEqual([]);
+    expect(told).toContain('Said the way the user chose: "record" REK-erd.');
+    expect(told).not.toContain("none chosen");
+  });
+
+  it("is judged by the user's stress mark over a chosen way", async () => {
+    const { told, findings } = await checkedWith(recSungStrongWeak(), "my record", { wordWays: { en: { record: RECORD_NOUN } }, stressOverrides: { en: { record: "01" } } });
+    expect(findings.map(({ about }) => about)).toEqual(["record"]);
+    expect(told).toContain("Stressed as the user marked them by hand, which wins over any dictionary: record.");
+    expect(told).not.toContain("Said the way the user chose");
+  });
+
+  it("is named only where another way would be judged differently on these notes", async () => {
+    const project = withNotes([sung("the", 0, BEAT), sung("fire", BEAT, BEAT), sung("ev", BAR, BEAT), sung("er", BAR + BEAT, BEAT), sung("y", BAR + 2 * BEAT, BEAT)]);
+    const { told } = await checkedWith(project, "the fire every");
+    expect(told).not.toContain("Said more than one way");
+  });
+
+  it("is named when its first way doesn't fit the notes and another would", async () => {
+    const project = withNotes([sung("ev", BAR, 2 * BEAT), sung("ery", BAR + 2 * BEAT, BEAT)]);
+    const { told } = await checkedWith(project, "every");
+    expect(told).toContain('Said more than one way, none chosen, judged by the first: "every" 1 EV-er-ee, 2 EV-ree.');
   });
 });

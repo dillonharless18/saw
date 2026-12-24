@@ -324,6 +324,10 @@ _Avoid_: override (in words for the user), stress edit
 How the user says a word splits into syllables, typed with hyphens ("to-mor-row"), in place of the notes it is sung on. Set for any word under Lyrics, marked or not (ADR 112), or by Claude (`mark_word_stress`'s `split`), kept with the project beside the stress marks, removed by switching back to the notes. The check judges the word by them and says plainly where they don't match its notes (ADR 85). The code calls them `SyllableSplit` and `syllable_splits`.
 _Avoid_: hyphenation, syllable override
 
+**Way a word is said**:
+One of the ways CMUdict says an English word ("either" as EE-ther or EYE-ther, "record" as ruh-KORD or REK-erd), with its stresses. The check judges a word by its first way unless the user chose another, under Lyrics or through Claude (`mark_word_stress`'s `way`); a stress mark still wins. The choice is kept with the project per word, as the way's sounds (ADR 115). Shown spelled for reading, never as the dictionary's symbols.
+_Avoid_: pronunciation variant, alternate, phonemes (in words for the user)
+
 **Voicing group**:
 Ted Greene's sorting of a four-note chord of four different notes by how its notes are spread, V-1 (close position) to V-14 (ADR 76). Claude's `voice_chords` gives each voicing's group, and its `style` can ask for one. A triad, with its root doubled, has none. The code calls it `VoicingGroup`.
 _Avoid_: drop voicing (drop-2 is one way to reach V-2), density

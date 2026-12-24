@@ -7,49 +7,31 @@ export interface Piece {
   shape: Shape;
 }
 
-const PAD_SIZE = 11.1;
-const PAD_COLUMNS = [21.1, 35.6, 50.0, 64.4, 78.9];
-const PAD_ROWS = [81.7, 93.6];
-const PADS_IN_THE_BLOCK = [
-  "tambourine",
-  "cowbell",
-  "high bongo",
-  "low bongo",
-  "high conga",
-  "low conga",
-  "high timbale",
-  "low timbale",
-  "shaker",
-  "clave",
-];
+const PAD_SIZE = 15;
+const PAD_COLUMNS = [85, 95];
+const PAD_ROWS = [12, 31, 50, 69, 88];
+const PADS_IN_THE_BLOCK = ["tambourine", "cowbell", "high bongo", "low bongo", "high conga", "low conga", "high timbale", "low timbale", "shaker", "clave"];
 
-const blockPlace = (place: number): Piece => ({
-  x: PAD_COLUMNS[Math.floor(place / PAD_ROWS.length)],
-  y: PAD_ROWS[place % PAD_ROWS.length],
-  size: PAD_SIZE,
-  shape: "pad",
-});
+const blockPlace = (place: number): Piece => ({ x: PAD_COLUMNS[place % PAD_COLUMNS.length], y: PAD_ROWS[Math.floor(place / PAD_COLUMNS.length)], size: PAD_SIZE, shape: "pad" });
 
 const PIECES: Record<string, Piece> = {
-  kick: { x: 50.1, y: 53.3, size: 38.9, shape: "kick" },
-  rim: { x: 20.9, y: 70.0, size: 11.1, shape: "drum" },
-  snare: { x: 31.5, y: 54.4, size: 27.8, shape: "drum" },
-  clap: { x: 89.9, y: 58.3, size: PAD_SIZE, shape: "pad" },
-  "low tom": { x: 69.7, y: 55.6, size: 31.1, shape: "drum" },
-  "mid tom": { x: 56.8, y: 20.6, size: 24.4, shape: "drum" },
-  "high tom": { x: 40.1, y: 20.0, size: 22.2, shape: "drum" },
-  "closed hat": { x: 10.0, y: 54.4, size: 28.9, shape: "cymbal" },
-  "open hat": { x: 24.7, y: 15.6, size: 26.7, shape: "cymbal" },
-  crash: { x: 8.3, y: 15.6, size: 26.7, shape: "cymbal" },
-  ride: { x: 73.2, y: 16.1, size: 26.7, shape: "cymbal" },
-  china: { x: 89.9, y: 13.9, size: 22.2, shape: "cymbal" },
-  splash: { x: 48.2, y: 7.2, size: 13.9, shape: "cymbal" },
-  ...Object.fromEntries(
-    PADS_IN_THE_BLOCK.map((pad, place) => [pad, blockPlace(place)]),
-  ),
+  kick: { x: 43, y: 66, size: 50, shape: "kick" },
+  rim: { x: 22.5, y: 91, size: 13, shape: "drum" },
+  snare: { x: 29, y: 70, size: 36, shape: "drum" },
+  clap: { x: 70.5, y: 74, size: PAD_SIZE, shape: "pad" },
+  "low tom": { x: 58, y: 70, size: 40, shape: "drum" },
+  "mid tom": { x: 51, y: 26, size: 31, shape: "drum" },
+  "high tom": { x: 36, y: 26, size: 28, shape: "drum" },
+  "closed hat": { x: 15, y: 68, size: 38, shape: "cymbal" },
+  "open hat": { x: 21, y: 24, size: 36, shape: "cymbal" },
+  crash: { x: 8, y: 24, size: 36, shape: "cymbal" },
+  ride: { x: 63.5, y: 27, size: 34, shape: "cymbal" },
+  china: { x: 74.5, y: 22, size: 28, shape: "cymbal" },
+  splash: { x: 43.5, y: 10, size: 17, shape: "cymbal" },
+  ...Object.fromEntries(PADS_IN_THE_BLOCK.map((pad, place) => [pad, blockPlace(place)])),
 };
 
-export const LEFT_OVER: Piece = { x: 89.9, y: 41.7, size: 8.3, shape: "pad" };
+export const LEFT_OVER: Piece = { x: 70.5, y: 93, size: 10, shape: "pad" };
 
 export function pieceOf(pad: string): Piece {
   return PIECES[pad] ?? LEFT_OVER;

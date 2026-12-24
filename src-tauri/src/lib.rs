@@ -83,6 +83,7 @@ mod settings_window;
 mod small_jobs;
 mod sound_settings_page;
 mod takes;
+mod teach_sounds_window;
 mod teaching;
 mod teaching_rules;
 mod toolbar;
@@ -311,6 +312,7 @@ enum MenuChoice<'a> {
     About,
     Settings,
     CustomizeToolbar,
+    TeachSounds,
     TrackHead(track_heads::Part),
     Layout(layouts::LayoutChoice<'a>),
     Track(track_menu::TrackChoice<'a>),
@@ -328,6 +330,8 @@ fn menu_choice(id: &str) -> MenuChoice<'_> {
         MenuChoice::Settings
     } else if id == toolbar::MENU_ID {
         MenuChoice::CustomizeToolbar
+    } else if id == teach_sounds_window::MENU_ID {
+        MenuChoice::TeachSounds
     } else if let Some(part) = track_heads::part_chosen_by(id) {
         MenuChoice::TrackHead(part)
     } else if let Some(choice) = layouts::layout_chosen_by(id) {
@@ -346,6 +350,7 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
         MenuChoice::About => about_window::about_chosen(app),
         MenuChoice::Settings => settings_window::settings_chosen(app),
         MenuChoice::CustomizeToolbar => toolbar::customize_toolbar_chosen(app),
+        MenuChoice::TeachSounds => teach_sounds_window::teach_sounds_chosen(app),
         MenuChoice::TrackHead(part) => track_heads::part_chosen(app, part),
         MenuChoice::Layout(choice) => layouts::layout_chosen(app, choice),
         MenuChoice::Track(choice) => track_menu::track_chosen(app, choice),
@@ -361,6 +366,7 @@ fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     track_heads::add_track_heads_menu(app, &menu)?;
     toolbar::add_customize_toolbar_item(app, &menu)?;
     layouts::add_layouts_menu(app, &menu)?;
+    teach_sounds_window::add_teach_sounds_item(app, &menu)?;
     track_menu::add_track_menu(app, &menu)?;
     Ok(menu)
 }
@@ -2375,6 +2381,7 @@ mod tests {
         assert_eq!(menu_choice("aboutSaw"), MenuChoice::About);
         assert_eq!(menu_choice("settings"), MenuChoice::Settings);
         assert_eq!(menu_choice("customizeToolbar"), MenuChoice::CustomizeToolbar);
+        assert_eq!(menu_choice("teachSounds"), MenuChoice::TeachSounds);
         assert_eq!(menu_choice("trackHeadPan"), MenuChoice::TrackHead(track_heads::Part::Pan));
         assert_eq!(menu_choice("layoutApply:Mix"), MenuChoice::Layout(layouts::LayoutChoice::Apply("Mix")));
         assert_eq!(menu_choice("layoutSaveAs"), MenuChoice::Layout(layouts::LayoutChoice::SaveAs));

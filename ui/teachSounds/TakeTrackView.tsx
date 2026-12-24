@@ -58,7 +58,7 @@ export function TakeTrackView({ take, busy, onTeach, onPlay }: TakeTrackViewProp
   return (
     <section className="teach-take" aria-label={`Your take on ${take.track}`}>
       <h3 className="teach-take-title">Your take on {take.track}</h3>
-      <p className="settings-hint">{takeWords(take.hits)}</p>
+      <p className="teach-hint">{takeWords(take.hits)}</p>
       <div className="teach-view">
         <div ref={scroller} className="teach-track">
           <div className="teach-track-pads">

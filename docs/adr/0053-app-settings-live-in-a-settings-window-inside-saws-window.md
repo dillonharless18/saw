@@ -27,14 +27,11 @@ Proposal) and ADR 38 (the Connect an AI App page).
   of colour themes, from ui-ux 51, ADR 107), **Claude** (What Claude Has Cost first, then Model,
   Effort and Cheaper Model for Small Jobs), **Claude's Memory** (When a
   Project Reopens, Remember My Preferences and What Claude Remembers; a tab
-  of the Claude pane from settings 07 until ui-ux 56), **AI Apps** (the
-  former Connect page, whole), and last **Beatbox** (the taught sounds,
-  beatbox 05, shown as a drum track, a kit and stacks since beatbox 07, kept
-  as ADR 61 says, through `taught_sounds`, `start_teaching`,
-  `stop_teaching`, `cancel_teaching`, `move_taught_sound`,
-  `rename_taught_sound`, `delete_taught_sound`, `split_taught_hit`,
-  `play_taught_sound`, `play_taught_hit` and `play_taught_pad`; it stays in
-  the list until it has a window of its own, ui-ux 59).
+  of the Claude pane from settings 07 until ui-ux 56) and **AI Apps** (the
+  former Connect page, whole). Under them, past a line, the list ends in
+  **Teach Your Sounds…**, which is no pane: it closes Settings and opens the
+  Teach Your Sounds window (ADR 111). The taught sounds were a seventh pane,
+  Beatbox, from beatbox 05 until ui-ux 59.
 - The box is one size on every pane, 860 by 680, and shrinks only to fit a
   smaller window; no pane widens it (ui-ux 56; the user chose this shape
   from spike 54). The pane's name is the title. Only the pane scrolls,
@@ -46,8 +43,8 @@ Proposal) and ADR 38 (the Connect an AI App page).
   Home and End go to its ends, and Tab goes from the list into the pane. The
   keyboard starts on the chosen entry. The chosen entry has heavier words
   and an edge as well as its tint, so colour alone never says which pane is
-  open. SAW ▸ Settings… opens on General; the line after a beatbox take with
-  unclear hits opens it on Beatbox.
+  open. SAW ▸ Settings… opens on General. Tab goes from the list to
+  Teach Your Sounds… and from there into the pane.
 - The Edit menu holds none of them, and no menu item carries a tick: each
   setting lives only in `settings.json`. The page reads and sets each one
   by command (`asking_before_discarding`, `undoing_claudes_mix_changes`,

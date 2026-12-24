@@ -21,7 +21,7 @@ export function takeHitShownName(hit: Pick<PlacedTakeHit, "hit" | "pad" | "uncle
 
 export function takeWords(hits: readonly Pick<TakeHitView, "unclear">[]): string {
   const unclear = hits.filter((hit) => hit.unclear).length;
-  const teach = "Drag a hit to the drum it should play, or right-click it: SAW learns the sound, and Done lands this take again with what you taught.";
+  const teach = "Drag a hit to the drum it should play, or right-click it: SAW learns the sound. When you close this window, SAW asks whether to apply what you taught to this take.";
   if (unclear === 0) return `Every hit matches a sound now. ${teach}`;
   const which = unclear === 1 ? "1 hit didn't clearly match a sound and has" : `${unclear} of ${hitsShown(hits.length)} didn't clearly match a sound and have`;
   return `${which} a dashed edge. ${teach}`;

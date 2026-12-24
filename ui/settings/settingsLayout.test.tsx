@@ -10,7 +10,7 @@ import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { createScriptedProvider } from "../testing/scriptedProvider";
 import { declares, rule } from "../testing/themeRules";
-import { SETTINGS_PANES, TEACHING_PANE } from "./settingsPanes";
+import { SETTINGS_PANES } from "./settingsPanes";
 
 const theme = readFileSync(join(__dirname, "..", "theme.css"), "utf8");
 
@@ -112,7 +112,7 @@ describe("one box on every pane", () => {
     expect(screen.getByRole("dialog", { name: "Settings" })).toBe(window);
   });
 
-  it.each(SETTINGS_PANES.filter((pane) => pane !== TEACHING_PANE))("has no second row of tabs on %s", async (pane) => {
+  it.each(SETTINGS_PANES)("has no second row of tabs on %s", async (pane) => {
     const { window, user } = await openSettings();
     await user.click(within(window).getByRole("tab", { name: pane }));
 
@@ -179,12 +179,11 @@ describe("the panes' spacing", () => {
     expect(declares(".settings-group", "gap", "var\\(--settings-gap-inner\\)")).toBe(true);
     expect(declares(".settings-option", "gap", "var\\(--settings-gap-tight\\)")).toBe(true);
     expect(declares(".settings-choice", "gap", "var\\(--settings-gap-inner\\)")).toBe(true);
-    expect(declares(".teach", "gap", "var\\(--settings-gap-inner\\)")).toBe(true);
     expect(declares(".click-sliders", "gap", "var\\(--settings-gap-inner\\)")).toBe(true);
     expect(declares(".settings-choice + .settings-choice", "margin-top", "calc\\(var\\(--settings-gap-between\\) - var\\(--settings-gap-inner\\)\\)")).toBe(true);
   });
 
-  it.each(SETTINGS_PANES.filter((pane) => pane !== TEACHING_PANE))("makes each setting on %s one group", async (pane) => {
+  it.each(SETTINGS_PANES)("makes each setting on %s one group", async (pane) => {
     const { window, user } = await openSettings();
     await user.click(within(window).getByRole("tab", { name: pane }));
     await within(window).findAllByRole(pane === "Sound" ? "slider" : pane === "Appearance" ? "option" : "checkbox");

@@ -21,7 +21,7 @@ export type TaughtSoundsBridge = Pick<
 
 export type Listening = { onPad: string | null } | null;
 
-export function useTaughtSounds(bridge: TaughtSoundsBridge) {
+export function useTaughtSounds(bridge: TaughtSoundsBridge, onTaught: () => void) {
   const [taught, setTaught] = useState<TaughtView | null>(null);
   const [told, setTold] = useState<string | null>(null);
   const [listening, setListening] = useState<Listening>(null);
@@ -43,14 +43,27 @@ export function useTaughtSounds(bridge: TaughtSoundsBridge) {
   }, [bridge]);
 
   const shown = useCallback((change: Promise<TaughtView>) => {
-    change.then(
+    return change.then(
       (now) => {
         setTaught(now);
         setTold(null);
+        return true;
       },
-      (why: unknown) => setTold(messageOf(why)),
+      (why: unknown) => {
+        setTold(messageOf(why));
+        return false;
+      },
     );
   }, []);
+
+  const taughtAnew = useCallback(
+    (change: Promise<TaughtView>) => {
+      void shown(change).then((kept) => {
+        if (kept) onTaught();
+      });
+    },
+    [shown, onTaught],
+  );
 
   const toldIfRefused = useCallback((played: Promise<void>) => {
     played.catch((why: unknown) => setTold(messageOf(why)));
@@ -80,10 +93,11 @@ export function useTaughtSounds(bridge: TaughtSoundsBridge) {
       ({ ended, taught: now }) => {
         setTaught(now);
         setTold(phraseEndedWords(ended));
+        if (ended === "taught") onTaught();
       },
       (why: unknown) => setTold(messageOf(why)),
     );
-  }, [bridge, heard]);
+  }, [bridge, heard, onTaught]);
 
   return {
     taught,
@@ -93,10 +107,10 @@ export function useTaughtSounds(bridge: TaughtSoundsBridge) {
     listening,
     start,
     stop,
-    move: (id: number, pad: string) => shown(bridge.moveTaughtSound(id, pad)),
-    rename: (id: number, name: string) => shown(bridge.renameTaughtSound(id, name)),
-    remove: (id: number) => shown(bridge.deleteTaughtSound(id)),
-    split: (id: number, hit: number) => shown(bridge.splitTaughtHit(id, hit)),
+    move: (id: number, pad: string) => taughtAnew(bridge.moveTaughtSound(id, pad)),
+    rename: (id: number, name: string) => void shown(bridge.renameTaughtSound(id, name)),
+    remove: (id: number) => taughtAnew(bridge.deleteTaughtSound(id)),
+    split: (id: number, hit: number) => taughtAnew(bridge.splitTaughtHit(id, hit)),
     playSound: (id: number) => toldIfRefused(bridge.playTaughtSound(id)),
     playHit: (id: number, hit: number) => toldIfRefused(bridge.playTaughtHit(id, hit)),
     playPad: (pad: string) => toldIfRefused(bridge.playTaughtPad(pad)),

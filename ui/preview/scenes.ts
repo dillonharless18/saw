@@ -15,6 +15,7 @@ export type Opening =
   | { type: "fileMenu"; item: FileMenuItem }
   | { type: "settings"; pane: SettingsPane }
   | { type: "about" }
+  | { type: "teachSounds" }
   | { type: "soundSettings"; track: string }
   | { type: "levels"; levels: LevelView[]; master: MasterSideView[]; buses?: BusLevelView[] }
   | { type: "trackHeads"; hidden: TrackHeadPart[] }
@@ -723,7 +724,7 @@ const SCENES: Record<string, () => Scene> = {
   "stress-marks-none": () => sceneOf("stress-marks-none", song(HOOK_TRACK, { notes: SUNG_HOOK }), { opening: { type: "lyricsList" } }),
   "teach-sounds": () =>
     sceneOf("teach-sounds", song(KEYS), {
-      opening: { type: "settings", pane: "Beatbox" },
+      opening: { type: "teachSounds" },
       taughtSounds: TAUGHT_PHRASE,
       phraseWillTeach: NEXT_PHRASE,
     }),

@@ -1184,6 +1184,7 @@ export interface Bridge {
   setChatOnReopen(choice: ChatOnReopen): Promise<void>;
   onOpenSettings(callback: () => void): Unsubscribe;
   onOpenCustomizeToolbar(callback: () => void): Unsubscribe;
+  onOpenTeachSounds(callback: () => void): Unsubscribe;
   onOpenAbout(callback: () => void): Unsubscribe;
   scales(): Promise<ScaleInfo[]>;
   setTrackSetting(trackId: TrackId, setting: TrackSetting): Promise<ProjectView>;
@@ -1511,6 +1512,7 @@ export const tauriBridge: Bridge = {
   setChatOnReopen: (choice) => invoke<void>("set_chat_on_reopen", { choice }),
   onOpenSettings: (callback) => subscribe("open-settings", () => callback()),
   onOpenCustomizeToolbar: (callback) => subscribe("open-customize-toolbar", () => callback()),
+  onOpenTeachSounds: (callback) => subscribe("open-teach-sounds", () => callback()),
   onOpenAbout: (callback) => subscribe("open-about", () => callback()),
   scales: () => invoke<ScaleInfo[]>("scales"),
   setTrackSetting: (trackId, setting) => invoke<ProjectView>("set_track_setting", { trackId, setting }),

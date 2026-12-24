@@ -11,6 +11,13 @@ describe("the take on the teaching screen", () => {
     expect(takeWords([hit(0, false)])).toMatch(/^Every hit matches a sound now\./);
   });
 
+  it("says what closing the window will ask, and never that anything lands", () => {
+    for (const hits of [[hit(0, true)], [hit(0, false)], [hit(0, true), hit(0.2, true)]]) {
+      expect(takeWords(hits)).toMatch(/When you close this window, SAW asks whether to apply what you taught to this take\.$/);
+      expect(takeWords(hits)).not.toMatch(/\bland/i);
+    }
+  });
+
   it("places each hit after a short lead and leaves room after the last", () => {
     const { hits, length } = takeHitsPlaced([hit(0, false), hit(1, true)]);
     expect(hits.map((each) => [each.hit, each.seconds])).toEqual([

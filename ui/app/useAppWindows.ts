@@ -1,35 +1,28 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { Bridge, ProjectView } from "../bridge";
-import { messageOf } from "../errors";
-import { FIRST_PANE, TEACHING_PANE, type SettingsPane } from "../settings/settingsPanes";
+import type { TeachSounds } from "../teachSounds/useTeachSoundsWindow";
 import type { MenuAt } from "../useKeptOnScreen";
-import type { SetNotice } from "./setNotice";
 import { aDialogIsUp, fileMenuAnswers, sheetOpensFromTheMenu, type WindowsUp } from "./appWindows";
 
-type OthersUp = Omit<WindowsUp, "inSettings" | "customizing" | "savingLayout" | "inAbout">;
+type OthersUp = Omit<WindowsUp, "inSettings" | "customizing" | "savingLayout" | "inAbout" | "askingToApplyToTheTake">;
 
 export interface WindowsShell {
   readonly bridge: Bridge;
   readonly whole: ProjectView | null;
   readonly othersUp: OthersUp;
   readonly covered: boolean;
-  readonly teachingNudge: string | null;
-  readonly setTeachingNudge: (nudge: string | null) => void;
-  readonly showChangeMadeElsewhere: (project: ProjectView) => void;
-  readonly setNotice: SetNotice;
+  readonly teachSounds: Pick<TeachSounds, "asking" | "open" | "openOnTheTake" | "backToTheWindow">;
 }
 
-export function useAppWindows({ bridge, whole, othersUp, covered, teachingNudge, setTeachingNudge, showChangeMadeElsewhere, setNotice }: WindowsShell) {
+export function useAppWindows({ bridge, whole, othersUp, covered, teachSounds }: WindowsShell) {
   const [settingsRaised, setSettingsRaised] = useState<number | null>(null);
-  const [settingsStartOn, setSettingsStartOn] = useState<SettingsPane>(FIRST_PANE);
-  const [settingsOnTake, setSettingsOnTake] = useState(false);
   const inSettings = settingsRaised !== null;
   const [customizing, setCustomizing] = useState(false);
   const [savingLayout, setSavingLayout] = useState(false);
   const [inAbout, setInAbout] = useState(false);
   const [toolbarMenuAt, setToolbarMenuAt] = useState<MenuAt | null>(null);
-  const up: WindowsUp = { ...othersUp, inSettings, customizing, savingLayout, inAbout };
+  const up: WindowsUp = { ...othersUp, inSettings, customizing, savingLayout, inAbout, askingToApplyToTheTake: teachSounds.asking };
 
   const openSettings = useRef(() => {});
   useEffect(() => bridge.onOpenSettings(() => openSettings.current()), [bridge]);
@@ -37,42 +30,29 @@ export function useAppWindows({ bridge, whole, othersUp, covered, teachingNudge,
   useEffect(() => bridge.onOpenCustomizeToolbar(() => openCustomizeToolbar.current()), [bridge]);
   const openAbout = useRef(() => {});
   useEffect(() => bridge.onOpenAbout(() => openAbout.current()), [bridge]);
+  const openTeachSounds = useRef(() => {});
+  useEffect(() => bridge.onOpenTeachSounds(() => openTeachSounds.current()), [bridge]);
 
-  const settingsClosed = () => {
-    setSettingsRaised(null);
-    if (!settingsOnTake) return;
-    setSettingsOnTake(false);
-    setTeachingNudge(null);
-    setNotice((now) => (now === teachingNudge ? null : now));
-    bridge.takeFixed().then(
-      (project) => {
-        if (project !== null) showChangeMadeElsewhere(project);
-      },
-      (why: unknown) => setNotice(messageOf(why)),
-    );
-  };
+  const settingsClosed = () => setSettingsRaised(null);
 
   const closeSheets = () => {
-    if (inSettings) settingsClosed();
+    settingsClosed();
+    teachSounds.backToTheWindow();
     setCustomizing(false);
     setSavingLayout(false);
     setInAbout(false);
   };
 
   const dialogIsUp = aDialogIsUp(up);
-  const raiseSettings = (startOn: SettingsPane) => {
-    if (inSettings || !dialogIsUp) {
-      if (!inSettings) setSettingsStartOn(startOn);
-      setSettingsRaised((raised) => (raised ?? 0) + 1);
-    }
-  };
   openSettings.current = () => {
-    if (!covered) raiseSettings(FIRST_PANE);
+    if (!covered && (inSettings || !dialogIsUp)) setSettingsRaised((raised) => (raised ?? 0) + 1);
   };
   const teachOnTheTake = () => {
-    if (dialogIsUp) return;
-    setSettingsOnTake(true);
-    raiseSettings(TEACHING_PANE);
+    if (!dialogIsUp) teachSounds.openOnTheTake();
+  };
+  const teachFromSettings = () => {
+    settingsClosed();
+    teachSounds.open();
   };
   useEffect(() => {
     if (dialogIsUp) setToolbarMenuAt(null);
@@ -84,6 +64,9 @@ export function useAppWindows({ bridge, whole, othersUp, covered, teachingNudge,
   openAbout.current = () => {
     if (menuOpensASheet) setInAbout(true);
   };
+  openTeachSounds.current = () => {
+    if (menuOpensASheet) teachSounds.open();
+  };
 
   return {
     up,
@@ -91,8 +74,6 @@ export function useAppWindows({ bridge, whole, othersUp, covered, teachingNudge,
     menusAnswer: !(dialogIsUp || covered),
     fileMenuAnswers: !covered && fileMenuAnswers(up),
     settingsRaised,
-    settingsStartOn,
-    settingsOnTake,
     settingsClosed,
     closeSheets,
     customizing,
@@ -105,5 +86,6 @@ export function useAppWindows({ bridge, whole, othersUp, covered, teachingNudge,
     setToolbarMenuAt,
     openCustomizeToolbar: () => openCustomizeToolbar.current(),
     teachOnTheTake,
+    teachFromSettings,
   };
 }

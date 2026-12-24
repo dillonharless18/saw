@@ -1074,10 +1074,44 @@ select:disabled {
   font-size: 0.85em;
 }
 
+.settings-list-opens {
+  position: relative;
+  margin-top: 6px;
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  text-align: left;
+}
+
+.settings-list-opens::before {
+  position: absolute;
+  top: -9px;
+  right: 10px;
+  left: 10px;
+  border-top: 1px solid var(--divider);
+  content: "";
+}
+
 .teach {
   display: flex;
   flex-direction: column;
-  gap: var(--settings-gap-inner);
+  gap: 12px;
+  min-width: 880px;
+}
+
+.teach-hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.85em;
+}
+
+.teach-views > button[aria-selected="true"] {
+  position: relative;
+  z-index: 1;
+  border-color: var(--accent);
+  background: var(--lit-fill);
+  font-weight: 600;
 }
 
 .teach-bar {
@@ -1300,7 +1334,7 @@ select:disabled {
 
 .teach-kit {
   position: relative;
-  height: 360px;
+  height: 300px;
   background:
     radial-gradient(ellipse at 50% 100%, color-mix(in srgb, var(--text) 6%, transparent), transparent 70%),
     var(--surface);
@@ -1317,7 +1351,7 @@ select:disabled {
 }
 
 .kit-piece.is-pad {
-  aspect-ratio: 2;
+  aspect-ratio: 1.8;
 }
 
 .kit-piece-face {
@@ -3249,6 +3283,7 @@ button.track-plugin-name {
   pointer-events: auto;
 }
 
+.teach-window,
 .sound-window,
 .drawn-window {
   position: fixed;
@@ -3264,6 +3299,7 @@ button.track-plugin-name {
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.35);
 }
 
+.teach-window-bar,
 .sound-window-bar,
 .drawn-window-bar {
   display: flex;
@@ -3275,6 +3311,7 @@ button.track-plugin-name {
   user-select: none;
 }
 
+.teach-window-title,
 .sound-window-title,
 .drawn-window-title {
   flex: 1;
@@ -3287,6 +3324,7 @@ button.track-plugin-name {
   white-space: nowrap;
 }
 
+button.teach-window-close,
 button.sound-window-close,
 button.drawn-window-close {
   min-width: 24px;
@@ -3355,6 +3393,7 @@ button.sound-window-default {
   border-top: 1px solid var(--divider);
 }
 
+.teach-window:focus:not(:focus-visible),
 .sound-window:focus:not(:focus-visible),
 .drawn-window:focus:not(:focus-visible) {
   outline: none;
@@ -3362,6 +3401,34 @@ button.sound-window-default {
 
 .drawn-window {
   width: auto;
+}
+
+.teach-window {
+  width: min(960px, calc(100vw - 16px));
+  max-height: calc(100vh - 56px);
+}
+
+.teach-window-body {
+  padding: 16px;
+  overflow: auto;
+}
+
+.teach-window-body::-webkit-scrollbar {
+  width: 14px;
+  height: 14px;
+}
+
+.teach-window-body::-webkit-scrollbar-track,
+.teach-window-body::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+.teach-window-body::-webkit-scrollbar-thumb {
+  min-height: 32px;
+  border: 4px solid transparent;
+  border-radius: 7px;
+  background-color: var(--border);
+  background-clip: content-box;
 }
 
 .drawn-window-body {

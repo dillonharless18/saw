@@ -1,12 +1,10 @@
 export const SETTINGS_NAME = "Settings";
 
-export const SETTINGS_PANES = ["General", "Sound", "Appearance", "Claude", "Claude's Memory", "AI Apps", "Beatbox"] as const;
+export const SETTINGS_PANES = ["General", "Sound", "Appearance", "Claude", "Claude's Memory", "AI Apps"] as const;
 
 export type SettingsPane = (typeof SETTINGS_PANES)[number];
 
 export const FIRST_PANE: SettingsPane = SETTINGS_PANES[0];
-
-export const TEACHING_PANE: SettingsPane = "Beatbox";
 
 const STEPS: Record<string, (at: number, count: number) => number> = {
   ArrowDown: (at, count) => (at + 1) % count,

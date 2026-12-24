@@ -8,9 +8,11 @@ export interface WindowsUp {
   readonly askingToDiscard: boolean;
   readonly askingToSaveFirst: boolean;
   readonly askingToIncludeSilent: boolean;
+  readonly askingToApplyToTheTake: boolean;
 }
 
-export const aSheetIsUp = ({ inSettings, customizing, savingLayout, inAbout }: WindowsUp) => inSettings || customizing || savingLayout || inAbout;
+export const aSheetIsUp = ({ inSettings, customizing, savingLayout, inAbout, askingToApplyToTheTake }: WindowsUp) =>
+  inSettings || customizing || savingLayout || inAbout || askingToApplyToTheTake;
 
 export const fileMenuAnswers = (up: WindowsUp) => !(up.askingToLeave || up.askingToDiscard || up.creating || aSheetIsUp(up));
 

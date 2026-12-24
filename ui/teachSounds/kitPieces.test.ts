@@ -3,11 +3,11 @@ import { describe, expect, it } from "vitest";
 import { THE_KITS_PADS } from "../testing/kitPads";
 import { LEFT_OVER, pieceOf, type Piece } from "./kitPieces";
 
-const KIT_HEIGHT = 360;
-const WIDTHS_SETTINGS_GIVES_THE_KIT = [623, 600];
+const KIT_HEIGHT = 300;
+const WIDEST_AND_NARROWEST_THE_WINDOW_GIVES_THE_KIT = [924, 880];
 const CYMBALS = ["closed hat", "open hat", "crash", "ride", "china", "splash"];
 const HAND_PERCUSSION = THE_KITS_PADS.slice(THE_KITS_PADS.indexOf("tambourine"));
-const WIDTH_OVER_HEIGHT: Record<Piece["shape"], number> = { drum: 1, cymbal: 1, kick: 1 / 1.3, pad: 2 };
+const WIDTH_OVER_HEIGHT: Record<Piece["shape"], number> = { drum: 1, cymbal: 1, kick: 1 / 1.3, pad: 1.8 };
 
 interface Drawn {
   pad: string;
@@ -58,8 +58,8 @@ describe("the drawn kit", () => {
     expect(HAND_PERCUSSION.filter((pad) => pieceOf(pad).shape !== "pad")).toEqual([]);
   });
 
-  it("keeps every piece inside the kit and off every other piece, at the widths Settings gives it", () => {
-    for (const width of WIDTHS_SETTINGS_GIVES_THE_KIT) {
+  it("keeps every piece inside the kit and off every other piece, at the widths the window gives it", () => {
+    for (const width of WIDEST_AND_NARROWEST_THE_WINDOW_GIVES_THE_KIT) {
       const pieces = [...THE_KITS_PADS, "gong"].map((pad) => drawn(pad, width));
       for (const piece of pieces) {
         expect(piece.x - piece.halfWidth, `${piece.pad} at ${width}`).toBeGreaterThanOrEqual(0);

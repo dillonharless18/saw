@@ -67,6 +67,8 @@ import { SoundSettingsWindow } from "./SoundSettingsWindow";
 import { DrawnEffectWindow } from "./DrawnEffectWindow";
 import { useDrawnEffectWindow } from "./useDrawnEffectWindow";
 import { AppToolbar, type ToolbarActions } from "./toolbar/AppToolbar";
+import { TeachSoundsWindow } from "./teachSounds/TeachSoundsWindow";
+import { useTeachSoundsWindow } from "./teachSounds/useTeachSoundsWindow";
 import { colourOfTheShownTrack } from "./trackColours";
 import { TrackList } from "./TrackList";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
@@ -275,6 +277,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     setNotice,
   });
 
+  const teachSounds = useTeachSoundsWindow({ bridge, teachingNudge, setTeachingNudge, showChangeMadeElsewhere, setNotice });
   const windows = useAppWindows({
     bridge,
     whole,
@@ -286,10 +289,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
       askingToIncludeSilent: exports.includeSilentAnswer !== null,
     },
     covered,
-    teachingNudge,
-    setTeachingNudge,
-    showChangeMadeElsewhere,
-    setNotice,
+    teachSounds,
   });
   const { dialogIsUp } = windows;
   const writeWith = useArrangementMenus({ bridge, whole, answers: windows.menusAnswer, chooseTrack, showSetting, saveLayoutAs: () => windows.setSavingLayout(true) });
@@ -540,6 +540,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
           )}
           {!mixing && shown && whole && <PaneDivider {...paneSizes.divider("trackList")} />}
           {drawnWindow.shown && <DrawnEffectWindow {...drawnWindow.shown} playheadTick={playheadTick} sends={drawnWindow.sends} onClose={drawnWindow.close} />}
+          {teachSounds.now && <TeachSoundsWindow bridge={bridge} raised={teachSounds.now.raised} take={teachSounds.now.take} onTaughtOnTheTake={teachSounds.taughtOnTheTake} onClose={teachSounds.close} />}
           {soundWindow.shown && <SoundSettingsWindow key={soundWindow.shown.track.id} {...soundWindow.shown} sends={soundWindow.sends} onGlide={setGlideTime} onClose={soundWindow.close} />}
           {!mixing && (
             <div className="roll-column" style={colourOfTheShownTrack(whole?.tracks, shown?.trackId)}>
@@ -651,6 +652,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
           files={files}
           exports={exports}
           windows={windows}
+          teachSounds={teachSounds}
           edits={edits}
           sessionSpent={sessionSpent}
           toolbarHidden={toolbarHidden}

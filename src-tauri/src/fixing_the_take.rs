@@ -95,7 +95,7 @@ pub(crate) fn take_relanded(state: &AppState) -> Result<Option<ProjectView>, Str
     let unclear = take.passes.iter().map(|pass| pass.unclear(&taught)).sum();
     lock(&state.voice, "voice")?.relanded(take.track, unclear);
     let mut session = session_taken_now(&state.session)?;
-    let changed = session.reland_beatbox(&take.passes, &taught).map_err(|refused| format!("SAW could not land the take again: {refused}"))?;
+    let changed = session.reland_beatbox(&take.passes, &taught).map_err(|refused| format!("SAW could not apply what you taught to the take: {refused}"))?;
     if !changed {
         return Ok(None);
     }

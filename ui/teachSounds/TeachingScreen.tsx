@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ComponentType, type KeyboardEvent } from "react";
+import { useCallback, useId, useRef, useState, type ComponentType, type KeyboardEvent } from "react";
 
 import { HitMenu, type HitMenuAt } from "./HitMenu";
 import { KitView } from "./KitView";
@@ -76,12 +76,23 @@ function ViewTabs({ view, onView, panelId }: { view: TeachingView; onView(view: 
   );
 }
 
-export function TeachingScreen({ bridge, onTake = false }: { bridge: TeachingBridge; onTake?: boolean }) {
+export interface TeachingScreenProps {
+  bridge: TeachingBridge;
+  take: number | null;
+  onTaughtOnTheTake(): void;
+}
+
+export function TeachingScreen({ bridge, take, onTaughtOnTheTake }: TeachingScreenProps) {
   const hintId = useId();
   const panelId = useId();
-  const sounds = useTaughtSounds(bridge);
+  const aTakeShows = useRef(false);
+  const onTaught = useCallback(() => {
+    if (aTakeShows.current) onTaughtOnTheTake();
+  }, [onTaughtOnTheTake]);
+  const sounds = useTaughtSounds(bridge, onTaught);
   const { taught, told, listening, start, stop } = sounds;
-  const fixing = useTakeToFix(bridge, onTake, sounds.showTaught, sounds.tell);
+  const fixing = useTakeToFix({ bridge, takeAsked: take, showTaught: sounds.showTaught, tell: sounds.tell, onTaught });
+  aTakeShows.current = fixing.take !== null;
   const [view, setView] = useTeachingView();
   const [picked, setPicked] = useState<string | null>(null);
   const [menu, setMenu] = useState<HitMenuAt | null>(null);
@@ -132,7 +143,7 @@ export function TeachingScreen({ bridge, onTake = false }: { bridge: TeachingBri
           <ViewTabs view={view} onView={setView} panelId={panelId} />
         </span>
       </div>
-      <p id={hintId} className="settings-hint">
+      <p id={hintId} className="teach-hint">
         Beatbox a short phrase and SAW finds the sounds in it, each in its own colour. Drag a sound to the drum it should play. To teach one drum, pick it first.
         R with Voice on a drum track uses these in every project; drums already recorded don't change.
       </p>
@@ -143,7 +154,7 @@ export function TeachingScreen({ bridge, onTake = false }: { bridge: TeachingBri
           <View {...viewProps} />
         </div>
       )}
-      {taught !== null && taught.sounds.length === 0 && !unreadable && <p className="settings-hint">{NOTHING_TAUGHT}</p>}
+      {taught !== null && taught.sounds.length === 0 && !unreadable && <p className="teach-hint">{NOTHING_TAUGHT}</p>}
       {taught !== null && taught.sounds.length > 0 && <SoundStrip sounds={taught.sounds} busy={busy} onRename={sounds.rename} onDelete={sounds.remove} />}
       {menu !== null && taught !== null && (
         <HitMenu at={menu} pads={taught.pads} onSplit={sounds.split} onMove={sounds.move} onClose={() => setMenu(null)} />

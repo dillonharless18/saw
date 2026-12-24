@@ -179,7 +179,7 @@ fn how_the_take_starts(count_in: bool) -> TakeStart {
 fn answer_when_the_mic_did_not_open(not_started: NotStarted) -> Result<RecordAnswer, String> {
     match not_started {
         NotStarted::NoMicrophone => Ok(RecordAnswer::NoMicrophone),
-        NotStarted::Teaching => Err("SAW is listening for sounds to teach in Settings ▸ Beatbox: stop that first".to_string()),
+        NotStarted::Teaching => Err(format!("SAW is listening for sounds to teach in {}: stop that first", crate::teach_sounds_window::WINDOW_NAME)),
         NotStarted::Failed(why) => Err(format!("the microphone did not open: {why}")),
     }
 }
@@ -831,6 +831,14 @@ mod tests {
     #[test]
     fn with_no_microphone_the_answer_is_that_there_is_none() {
         assert_eq!(answer_when_the_mic_did_not_open(NotStarted::NoMicrophone), Ok(RecordAnswer::NoMicrophone));
+    }
+
+    #[test]
+    fn while_saw_listens_for_sounds_to_teach_a_take_is_refused_and_told_where_to_stop_it() {
+        assert_eq!(
+            answer_when_the_mic_did_not_open(NotStarted::Teaching),
+            Err("SAW is listening for sounds to teach in Teach Your Sounds: stop that first".to_string())
+        );
     }
 
     #[test]

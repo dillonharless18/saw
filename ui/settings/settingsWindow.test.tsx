@@ -36,7 +36,7 @@ describe("the Settings window", () => {
     const { window } = await openSettings();
 
     const tabs = within(window).getAllByRole("tab");
-    expect(tabs.map((tab) => tab.textContent)).toEqual(["General", "Sound", "Appearance", "Claude", "Claude's Memory", "AI Apps", "Beatbox"]);
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["General", "Sound", "Appearance", "Claude", "Claude's Memory", "AI Apps"]);
     expect(within(window).getByRole("tab", { selected: true }).textContent).toBe("General");
     expect(within(window).getByRole("tabpanel", { name: "General" })).toBeTruthy();
   });
@@ -150,7 +150,7 @@ describe("the keyboard and a screen reader", () => {
     expect(within(window).getByRole("tabpanel", { name: "Sound" })).toBeTruthy();
 
     await user.keyboard("{ArrowUp}{ArrowUp}");
-    expect(document.activeElement).toBe(entry(window, "Beatbox"));
+    expect(document.activeElement).toBe(entry(window, "AI Apps"));
 
     await user.keyboard("{Home}");
     expect(document.activeElement).toBe(entry(window, "General"));
@@ -167,7 +167,7 @@ describe("the keyboard and a screen reader", () => {
     expect(entry(window, "General").getAttribute("aria-selected")).toBe("true");
   });
 
-  it("goes with Tab from the list into Claude: what Claude has cost, its model, its effort, the small-jobs switch, then Done", async () => {
+  it("goes with Tab from the list, past the entry that opens Teach Your Sounds, into Claude: what Claude has cost, its model, its effort, the small-jobs switch, then Done", async () => {
     const { window, user } = await openSettings();
     await waitFor(() => expect(document.activeElement).toBe(entry(window, "General")));
 
@@ -177,6 +177,8 @@ describe("the keyboard and a screen reader", () => {
     const effort = within(window).getByRole("radio", { name: "Medium" });
     const smallJobs = await checkbox(window, "Cheaper Model for Small Jobs");
 
+    await user.tab();
+    expect(document.activeElement).toBe(within(window).getByRole("button", { name: "Teach Your Sounds…" }));
     await user.tab();
     expect(document.activeElement).toBe(within(within(window).getByRole("group", { name: "What Claude cost this session" })).getByText(/^This session:/));
     await user.tab();
@@ -198,6 +200,7 @@ describe("the keyboard and a screen reader", () => {
     const onReopen = await within(window).findByRole("radio", { name: "Summary" });
     const remembering = await checkbox(window, "Remember My Preferences");
 
+    await user.tab();
     await user.tab();
     expect(document.activeElement).toBe(onReopen);
     await user.tab();

@@ -3,8 +3,8 @@ import { useId, useState, type ReactNode } from "react";
 import type { Spent } from "../model/usage";
 import type { TryColoursOn } from "../useColourTheme";
 import { AiAppsPane, type ConnectBridge } from "../connect/AiAppsPane";
+import { OPENS_TEACH_YOUR_SOUNDS } from "../teachSounds/teachSoundsState";
 import { AppearancePane, type AppearanceBridge } from "./AppearancePane";
-import { TeachingScreen, type TeachingBridge } from "../teachSounds/TeachingScreen";
 import { ClaudePane, type ClaudeBridge } from "./ClaudePane";
 import { ClaudesMemoryPane, type ClaudesMemoryBridge } from "./ClaudesMemoryPane";
 import { GeneralPane, type GeneralBridge } from "./GeneralPane";
@@ -15,7 +15,6 @@ import { SoundPane, type SoundBridge } from "./SoundPane";
 export type SettingsBridge = ConnectBridge &
   SoundBridge &
   AppearanceBridge &
-  TeachingBridge &
   ClaudeBridge &
   ClaudesMemoryBridge &
   GeneralBridge;
@@ -24,16 +23,15 @@ export interface SettingsWindowProps {
   bridge: SettingsBridge;
   spent: Spent;
   raised: number;
-  startOn?: SettingsPane;
-  onTake?: boolean;
   onTryColoursOn: TryColoursOn;
+  onTeachSounds(): void;
   onClose(): void;
 }
 
-export function SettingsWindow({ bridge, spent, raised, startOn = FIRST_PANE, onTake = false, onTryColoursOn, onClose }: SettingsWindowProps) {
+export function SettingsWindow({ bridge, spent, raised, onTryColoursOn, onTeachSounds, onClose }: SettingsWindowProps) {
   const nameId = useId();
   const ids = useId();
-  const [pane, setPane] = useState<SettingsPane>(startOn);
+  const [pane, setPane] = useState<SettingsPane>(FIRST_PANE);
 
   const entryId = (shown: SettingsPane) => `${ids}-entry-${SETTINGS_PANES.indexOf(shown)}`;
   const panelId = `${ids}-panel`;
@@ -46,11 +44,14 @@ export function SettingsWindow({ bridge, spent, raised, startOn = FIRST_PANE, on
             {SETTINGS_NAME}
           </p>
           <PaneList picked={pane} onPick={setPane} raised={raised} entryId={entryId} panelId={panelId} />
+          <button type="button" className="settings-list-opens" onClick={onTeachSounds}>
+            {OPENS_TEACH_YOUR_SOUNDS}
+          </button>
         </div>
         <div className="settings-main">
           <h2 className="settings-title">{pane}</h2>
           <div key={pane} role="tabpanel" id={panelId} aria-labelledby={entryId(pane)} className="settings-pane">
-            <Pane pane={pane} bridge={bridge} spent={spent} onTake={onTake} onTryColoursOn={onTryColoursOn} />
+            <Pane pane={pane} bridge={bridge} spent={spent} onTryColoursOn={onTryColoursOn} />
           </div>
           <footer className="settings-footer">
             <button type="button" className="primary" onClick={onClose}>
@@ -63,7 +64,7 @@ export function SettingsWindow({ bridge, spent, raised, startOn = FIRST_PANE, on
   );
 }
 
-function Pane({ pane, bridge, spent, onTake, onTryColoursOn }: { pane: SettingsPane; bridge: SettingsBridge; spent: Spent; onTake: boolean; onTryColoursOn: TryColoursOn }) {
+function Pane({ pane, bridge, spent, onTryColoursOn }: { pane: SettingsPane; bridge: SettingsBridge; spent: Spent; onTryColoursOn: TryColoursOn }) {
   const panes: Record<SettingsPane, () => ReactNode> = {
     General: () => <GeneralPane bridge={bridge} />,
     Sound: () => <SoundPane bridge={bridge} />,
@@ -71,7 +72,6 @@ function Pane({ pane, bridge, spent, onTake, onTryColoursOn }: { pane: SettingsP
     Claude: () => <ClaudePane bridge={bridge} spent={spent} />,
     "Claude's Memory": () => <ClaudesMemoryPane bridge={bridge} />,
     "AI Apps": () => <AiAppsPane bridge={bridge} />,
-    Beatbox: () => <TeachingScreen bridge={bridge} onTake={onTake} />,
   };
   return panes[pane]();
 }

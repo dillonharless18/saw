@@ -1,5 +1,6 @@
 import type { PluginStopped } from "../bridge";
 import { actionLabel, SHOW_IN_FINDER, type ListAction } from "../model/wordStress/listHealth";
+import { OPENS_TEACH_YOUR_SOUNDS } from "../teachSounds/teachSoundsState";
 
 export interface AppNoticeProps {
   readonly shownNotice: string | null;
@@ -36,7 +37,7 @@ export function AppNotice({
       <p role="alert">{shownNotice}</p>
       {teachingNudge !== null && teachingNudge === notice && (
         <button type="button" onClick={onTeach}>
-          Teach Your Sounds…
+          {OPENS_TEACH_YOUR_SOUNDS}
         </button>
       )}
       {exportInFinder !== null && (

@@ -8,11 +8,12 @@ import type { Spent } from "../model/usage";
 import { NewProjectDialog } from "../NewProjectDialog";
 import { SaveFirstDialog } from "../SaveFirstDialog";
 import { SettingsWindow } from "../settings/SettingsWindow";
+import { ApplyToTakeDialog } from "../teachSounds/ApplyToTakeDialog";
+import type { TeachSounds } from "../teachSounds/useTeachSoundsWindow";
 import { CustomizeToolbar } from "../toolbar/CustomizeToolbar";
 import { ToolbarMenu } from "../toolbar/ToolbarMenu";
 import type { ToolbarHidden } from "../toolbar/toolbarItems";
 import type { Leaving } from "../leaving";
-import type { SettingsPane } from "../settings/settingsPanes";
 import type { TryColoursOn } from "../useColourTheme";
 import type { MenuAt } from "../useKeptOnScreen";
 import type { EditResults } from "./useEditResults";
@@ -37,9 +38,8 @@ export interface ExportDialogs {
 
 export interface WindowDialogs {
   readonly settingsRaised: number | null;
-  readonly settingsStartOn: SettingsPane;
-  readonly settingsOnTake: boolean;
   readonly settingsClosed: () => void;
+  readonly teachFromSettings: () => void;
   readonly customizing: boolean;
   readonly setCustomizing: (customizing: boolean) => void;
   readonly savingLayout: boolean;
@@ -57,6 +57,7 @@ export interface AppDialogsProps {
   readonly files: FileDialogs;
   readonly exports: ExportDialogs;
   readonly windows: WindowDialogs;
+  readonly teachSounds: Pick<TeachSounds, "asking" | "apply" | "dontApply">;
   readonly edits: Pick<EditResults, "discardAnswer" | "stopAsking">;
   readonly sessionSpent: Spent;
   readonly toolbarHidden: ToolbarHidden;
@@ -64,11 +65,11 @@ export interface AppDialogsProps {
   readonly onTryColoursOn: TryColoursOn;
 }
 
-export function AppDialogs({ bridge, files, exports, windows, edits, sessionSpent, toolbarHidden, setToolbarHidden, onTryColoursOn }: AppDialogsProps) {
+export function AppDialogs({ bridge, files, exports, windows, teachSounds, edits, sessionSpent, toolbarHidden, setToolbarHidden, onTryColoursOn }: AppDialogsProps) {
   const { creating, setCreating, createError, opening, blocked, makeNew, saveFirstAnswer } = files;
   const askingToLeave = files.leaving.leaving.asking;
   const { includeSilentAnswer, silentCount } = exports;
-  const { settingsRaised, settingsStartOn, settingsOnTake, settingsClosed, customizing, setCustomizing, savingLayout, setSavingLayout, inAbout, setInAbout, toolbarMenuAt, setToolbarMenuAt, dialogIsUp, openCustomizeToolbar } = windows;
+  const { settingsRaised, settingsClosed, teachFromSettings, customizing, setCustomizing, savingLayout, setSavingLayout, inAbout, setInAbout, toolbarMenuAt, setToolbarMenuAt, dialogIsUp, openCustomizeToolbar } = windows;
   const { discardAnswer, stopAsking } = edits;
   return (
     <>
@@ -81,11 +82,12 @@ export function AppDialogs({ bridge, files, exports, windows, edits, sessionSpen
           onCancel={() => opening || setCreating(false)}
         />
       )}
-      {settingsRaised !== null && !askingToLeave && <SettingsWindow bridge={bridge} spent={sessionSpent} raised={settingsRaised} startOn={settingsStartOn} onTake={settingsOnTake} onTryColoursOn={onTryColoursOn} onClose={settingsClosed} />}
+      {settingsRaised !== null && !askingToLeave && <SettingsWindow bridge={bridge} spent={sessionSpent} raised={settingsRaised} onTryColoursOn={onTryColoursOn} onTeachSounds={teachFromSettings} onClose={settingsClosed} />}
       {customizing && !askingToLeave && <CustomizeToolbar hidden={toolbarHidden} onChange={setToolbarHidden} onClose={() => setCustomizing(false)} />}
       {savingLayout && !askingToLeave && <SaveLayoutSheet onSave={(name) => bridge.saveLayoutAs(name)} onClose={() => setSavingLayout(false)} />}
       {inAbout && !askingToLeave && <AboutWindow notices={NOTICES_SHIPPED} onClose={() => setInAbout(false)} />}
       {toolbarMenuAt && !dialogIsUp && <ToolbarMenu at={toolbarMenuAt} onCustomize={openCustomizeToolbar} onClose={() => setToolbarMenuAt(null)} />}
+      {teachSounds.asking && !askingToLeave && <ApplyToTakeDialog onApply={teachSounds.apply} onDontApply={teachSounds.dontApply} />}
       {saveFirstAnswer && <SaveFirstDialog onSave={() => saveFirstAnswer(true)} onCancel={() => saveFirstAnswer(false)} />}
       {includeSilentAnswer && (
         <ExportSilentDialog count={silentCount} onLeaveOut={() => includeSilentAnswer(false)} onInclude={() => includeSilentAnswer(true)} />

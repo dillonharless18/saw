@@ -1,6 +1,7 @@
 import { fireEvent, getConfig, screen, waitFor } from "@testing-library/dom";
 
 import { SOUNDS_IN_USE_NAME } from "../pianoRoll/SoundsInUseSwitch";
+import { OPENS_TEACH_YOUR_SOUNDS, TEACH_YOUR_SOUNDS } from "../teachSounds/teachSoundsState";
 import type { PreviewBridge } from "./previewProps";
 import type { Scene } from "./scenes";
 
@@ -43,10 +44,14 @@ export async function openScene(scene: Scene, bridge: PreviewBridge): Promise<vo
       await withinAct(() => bridge.chooseAboutFromMenu());
       await screen.findByRole("dialog", { name: "About SAW" });
       return;
+    case "teachSounds":
+      await withinAct(() => bridge.chooseTeachSoundsFromMenu());
+      await screen.findByRole("dialog", { name: TEACH_YOUR_SOUNDS });
+      return;
     case "takeNudge": {
       const unclear = opening.take.hits.filter((hit) => hit.unclear).length;
       await withinAct(() => bridge.emitRecorded({ project: scene.project, leftOut: "", beatbox: { hits: opening.take.hits.length, unclear } }));
-      fireEvent.click(await screen.findByRole("button", { name: "Teach Your Sounds…" }));
+      fireEvent.click(await screen.findByRole("button", { name: OPENS_TEACH_YOUR_SOUNDS }));
       await screen.findByRole("region", { name: `Your take on ${opening.take.track}` });
       return;
     }

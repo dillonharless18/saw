@@ -21,7 +21,8 @@ import { RULE_SET_CHOICES, VOICE_LEADING, voiceLeadingAsked, voiceLeadingChecked
 import { MIX_TARGETS, mixCheckAsked } from "./mixCheck";
 import { LANGUAGES, type StressBatch } from "./wordStress/port";
 import { keptCheck, type KeptStressCheck } from "./stressMarks";
-import { MARK_ACTIONS, markAsked, markDoneTold, wayChosen, waysTold, type MarkAsked, type WayAsked } from "./stressMarkRun";
+import { MARK_ACTIONS, markAsked, markDoneTold, wayChosen, waysTold, WHOLE_SONG, type MarkAsked, type WayAsked } from "./stressMarkRun";
+import { placeNamed, placesListed } from "./stressPlaces";
 import { bundledWays } from "./wordStress/cmudictLoaded";
 import type { WaysOf } from "./wordStress/cmudict";
 import { chosenSounds, waysOffered } from "./wordStress/ways";
@@ -2275,36 +2276,39 @@ const MARK_WORD_STRESS_SPEC: ToolSpec = {
   name: "mark_word_stress",
   strict: false,
   description:
-    "The user's own stress marks: how a word is said in this song, kept with the project, beating every dictionary in " +
-    "check_lyric_stress. The user clicks the marks over sung syllables in the piano roll after a check, and sees them " +
-    "under Lyrics. split types a word's syllables, used in place of its notes (the check says where they " +
-    "don't match); from_notes undoes it. way picks which of a word's dictionary ways it is said (the check names words " +
-    "with several). Change any only when the user says how a word is said; tell them. It changes no music.",
+    "The user's stress marks: how a word is said in this song, kept in the project, beating every dictionary. The user " +
+    "clicks the marks over sung syllables after a check; Lyrics lists them. split types a word's syllables, used in " +
+    "place of its notes; from_notes undoes it. way picks which dictionary way a word is said. Change any only when the " +
+    "user says how a word is said, or that a missetting is meant (mark there); tell them. It changes no music.",
   inputSchema: {
     type: "object",
     properties: {
       action: {
         type: "string",
         enum: [...MARK_ACTIONS],
-        description: "list all; set or clear a word's mark; split or from_notes; way lists or picks its ways.",
+        description: "list; set or clear a mark; split, from_notes; way lists or picks ways.",
       },
       language: { type: "string", enum: [...LANGUAGES], description: "en English, es Spanish. Any with list." },
       word: { type: "string", description: 'One word, as written. "" with list.' },
-      stresses: { type: "string", description: 'With set: one digit per syllable as sung, 1 strong, 2 a bit hard (secondary), 0 weak, such as "01". "" otherwise.' },
-      syllables: { type: "string", description: 'With split: the word split by hyphens, such as "to-mor-row". "" otherwise.' },
-      way: { type: "string", description: 'With way: "" lists the word\'s ways, a number picks one, "0" forgets. "" otherwise.' },
+      stresses: { type: "string", description: 'With set: a digit per syllable as sung, 1 strong, 2 a bit hard, 0 weak, such as "01". "" otherwise.' },
+      syllables: { type: "string", description: 'With split: hyphenated, as "to-mor-row". "" otherwise.' },
+      way: { type: "string", description: 'With way: "" lists ways, a number picks one, "0" forgets. "" otherwise.' },
+      place: { type: "string", description: 'With set or clear: where the word starts, "bar 3 beat 1 on <track>", for there only; "" for the whole song.' },
     },
-    required: ["action", "language", "word", "stresses", "syllables", "way"],
+    required: ["action", "language", "word", "stresses", "syllables", "way", "place"],
     additionalProperties: false,
   },
 };
 
-type MarkBridge = Pick<Bridge, "setStressOverride" | "setSyllableSplit" | "setWordWay">;
+type MarkBridge = Pick<Bridge, "setStressOverride" | "setSyllableSplit" | "setWordWay" | "setPlaceStress">;
 
 type MarkSet = Exclude<MarkAsked, { action: "list" } | WayAsked>;
 
-const markSet = (bridge: MarkBridge, asked: MarkSet) =>
-  "stresses" in asked ? bridge.setStressOverride(asked.language, asked.word, asked.stresses) : bridge.setSyllableSplit(asked.language, asked.word, asked.syllables);
+function markSet(bridge: MarkBridge, asked: MarkSet, project: ProjectView): Promise<ProjectView> {
+  if (!("stresses" in asked)) return bridge.setSyllableSplit(asked.language, asked.word, asked.syllables);
+  if (asked.place === WHOLE_SONG) return bridge.setStressOverride(asked.language, asked.word, asked.stresses);
+  return bridge.setPlaceStress(requested(placeNamed(project, asked.place, asked.word)), asked.language, asked.word, asked.stresses);
+}
 
 async function wayOrWays(bridge: MarkBridge, asked: WayAsked, project: ProjectView, waysOf: WaysOf): Promise<{ told: string } | { set: Promise<ProjectView> }> {
   const chosen = chosenSounds(project.wordWays, asked.language, asked.word);
@@ -2318,14 +2322,15 @@ export function markWordStressTool(bridge: MarkBridge, projectNow: ProjectNow, o
     spec: MARK_WORD_STRESS_SPEC,
     async run(input) {
       const asked = requested(markAsked(input));
+      const now = projectFrom(projectNow);
       if (asked.action === "list") {
-        return markDoneTold(asked, projectFrom(projectNow));
+        return markDoneTold(asked, now, placesListed(now));
       }
-      const done = asked.action === "way" ? await wayOrWays(bridge, asked, projectFrom(projectNow), waysOf) : { set: markSet(bridge, asked) };
+      const done = asked.action === "way" ? await wayOrWays(bridge, asked, now, waysOf) : { set: markSet(bridge, asked, now) };
       if ("told" in done) return done.told;
       const project = await fromCore(done.set);
       onMarked(project);
-      return markDoneTold(asked, project);
+      return markDoneTold(asked, project, placesListed(project));
     },
   };
 }
@@ -2357,6 +2362,7 @@ export interface ToolWiring {
     | "setStressOverride"
     | "setSyllableSplit"
     | "setWordWay"
+    | "setPlaceStress"
     | "toolRequest"
   >;
   scales: readonly ScaleInfo[];

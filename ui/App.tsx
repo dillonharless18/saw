@@ -654,6 +654,8 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
             marks={{
               wordMarks: whole ?? NO_WORD_MARKS,
               onClear: checks.onClearMark,
+              places: checks.placesShown,
+              onClearPlace: checks.onClearPlace,
               onSplit: checks.onSplit,
               offered: checks.wordsToChoose,
               onWay: checks.onWay,

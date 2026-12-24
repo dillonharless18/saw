@@ -1,7 +1,7 @@
-use saw_core::{Project, Session, TimeSignature};
+use saw_core::{Command, Lyric, Place, Project, Session, TimeSignature};
 use serde_json::json;
 
-use crate::{stress_override_set, syllable_split_set, word_way_set};
+use crate::{place_stress_set, stress_override_set, syllable_split_set, word_way_set};
 use crate::testing::{app_state_on_an_engine, page_json};
 
 const SAMPLE_RATE: u32 = 48_000;
@@ -95,4 +95,40 @@ fn a_way_that_is_not_the_dictionarys_sounds_is_refused_and_nothing_changes() {
 
     assert!(refused.contains("cannot be chosen"), "{refused}");
     assert!(state.session.lock().unwrap().project().word_ways().is_empty());
+}
+
+fn a_project_singing_for() -> (Session, Place) {
+    let mut session = Session::new(Project::empty_with_track_named("Vocal", TimeSignature::new(4, 4)));
+    let track = session.project().tracks()[0].id;
+    session.edit(vec![Command::AddNote { track, pitch: 60, start_tick: 0, duration_ticks: 240, velocity: 100, lyric: Lyric::NONE }]).unwrap();
+    let note = session.project().timeline_notes()[0].id;
+    (session, Place { track, note })
+}
+
+#[test]
+fn a_place_mark_shows_in_the_view_with_its_note_and_none_clears_it() {
+    let (session, place) = a_project_singing_for();
+    let (state, _processor) = app_state_on_an_engine(session, SAMPLE_RATE);
+
+    let marked = page_json(place_stress_set(&state, place, "en", "for", "1").unwrap());
+    let cleared = page_json(place_stress_set(&state, place, "en", "for", "").unwrap());
+
+    assert_eq!(
+        marked["placeStresses"],
+        json!([{ "trackId": place.track.0, "clipId": place.note.clip.0, "noteId": place.note.note.0, "language": "en", "word": "for", "stresses": "1" }])
+    );
+    assert_eq!(marked["unsaved"], true);
+    assert_eq!(cleared["placeStresses"], json!([]));
+}
+
+#[test]
+fn a_place_with_no_note_of_that_track_is_refused_and_nothing_changes() {
+    let (session, place) = a_project_singing_for();
+    let (state, _processor) = app_state_on_an_engine(session, SAMPLE_RATE);
+    let elsewhere = Place { track: saw_core::TrackId(place.track.0 + 50), ..place };
+
+    let Err(refused) = place_stress_set(&state, elsewhere, "en", "for", "1") else { panic!("a place off the track was taken") };
+
+    assert!(refused.contains("No note on that track"), "{refused}");
+    assert!(state.session.lock().unwrap().project().place_stresses().is_empty());
 }

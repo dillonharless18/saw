@@ -1,15 +1,16 @@
-import type { NoteView, ProjectView, TrackId } from "../bridge";
+import type { NoteView, PlaceRef, ProjectView, TrackId } from "../bridge";
 import { stillAsChecked, type Finding, type NoteAsChecked } from "./findings";
-import { isSharedWord, splitDisagrees, stressesJudged, type SungWord } from "./lyricStress";
+import { firstNoteOf, isSharedWord, splitDisagrees, stressesJudged, type SungWord } from "./lyricStress";
 import { checkLyricStress, stressCheckPlan, wordsToAsk, type StressCheckAsked, type StressChecked } from "./lyricStressRun";
 import { isYourMark, overridesKey, overridesOf } from "./wordStress/overrides";
 import { isKnown, stressDigits, thenAskingTheRest, UNKNOWN, type Language, type Stress, type StressAnswers, type StressBatch } from "./wordStress/port";
 import { splitsListed, type Splits } from "./wordStress/splits";
 import { chosenWaysOf, isChosenWay, waysListed } from "./wordStress/ways";
 import type { WordMarks, WordNamed } from "./wordStress/wordsMarked";
+import { answerAt, placeOf, placesKey, type PlacesMarked } from "./wordStress/places";
 
-export const wordMarksKey = ({ stressOverrides, syllableSplits, wordWays }: WordMarks): string =>
-  `${overridesKey(stressOverrides)} ${JSON.stringify(splitsListed(syllableSplits))} ${JSON.stringify(waysListed(wordWays).map(({ language, word, way }) => [language, word, way.sounds]))}`;
+export const wordMarksKey = ({ stressOverrides, syllableSplits, wordWays, placeStresses }: WordMarks): string =>
+  `${overridesKey(stressOverrides)} ${JSON.stringify(splitsListed(syllableSplits))} ${JSON.stringify(waysListed(wordWays).map(({ language, word, way }) => [language, word, way.sounds]))} ${placesKey(placeStresses)}`;
 
 export interface KeptStressCheck {
   trackId: TrackId;
@@ -17,6 +18,7 @@ export interface KeptStressCheck {
   words: readonly SungWord[];
   answers: StressAnswers;
   splits: Splits;
+  places: PlacesMarked;
   beneath: StressAnswers;
   judgedWith: string;
   findings: readonly Finding[];
@@ -24,14 +26,17 @@ export interface KeptStressCheck {
 }
 
 export interface StressMark {
+  place: PlaceRef;
   language: Language;
   word: string;
   syllable: number;
   syllablesSung: number;
   stress: Stress | null;
   wordStresses: readonly Stress[] | null;
+  wholeSongStresses: readonly Stress[] | null;
   answered: boolean;
   yours: boolean;
+  here: boolean;
   splitNotSung: readonly string[] | null;
   note: NoteAsChecked;
 }
@@ -41,7 +46,7 @@ const answersBeneath = (before: StressAnswers, answers: StressAnswers): StressAn
 
 export const keptCheck = (
   asked: StressCheckAsked,
-  { trackId, words, answers, splits, findings, choices }: StressChecked,
+  { trackId, words, answers, splits, places, findings, choices }: StressChecked,
   marks: WordMarks,
   before: StressAnswers = new Map(),
 ): KeptStressCheck => ({
@@ -50,6 +55,7 @@ export const keptCheck = (
   words,
   answers,
   splits,
+  places,
   beneath: answersBeneath(before, answers),
   judgedWith: wordMarksKey(marks),
   findings,
@@ -62,20 +68,27 @@ export const wordsWithAChoice = (checks: Iterable<KeptStressCheck>): WordNamed[]
 export const isJudgedWith = (check: KeptStressCheck, marks: WordMarks): boolean => check.judgedWith === wordMarksKey(marks);
 
 function marksOfWord(word: SungWord, check: KeptStressCheck): StressMark[] {
-  const answer = check.answers.get(word.key);
+  const forTheSong = check.answers.get(word.key);
+  const atThisPlace = answerAt(check.places, firstNoteOf(word), word.key);
+  const answer = atThisPlace ?? forTheSong;
   const split = check.splits.get(word.key);
   const splitNotSung = split !== undefined && splitDisagrees(word, split) ? split : null;
-  const wordStresses = isKnown(answer) ? stressesJudged(word, answer.stresses, split) : null;
-  const yours = isYourMark(answer);
+  const judgedBy = (each: typeof answer) => (isKnown(each) ? stressesJudged(word, each.stresses, split) : null);
+  const wordStresses = judgedBy(answer);
+  const here = atThisPlace !== undefined;
+  const yours = here || isYourMark(answer);
   return word.syllables.map((syllable, at) => ({
+    place: placeOf(check.trackId, firstNoteOf(word)),
     language: check.asked.language,
     word: word.key,
     syllable: at,
     syllablesSung: word.syllables.length,
     stress: wordStresses?.[at] ?? null,
     wordStresses,
+    wholeSongStresses: judgedBy(forTheSong),
     answered: isKnown(answer),
     yours,
+    here,
     splitNotSung,
     note: syllable.notes[0],
   }));
@@ -101,7 +114,10 @@ export const nextOnClick = (stress: Stress | null): Stress => NEXT_ON_CLICK[stre
 
 const cycledAt = (stresses: readonly Stress[], at: number): Stress[] => withStressAt(stresses, at, nextOnClick(stresses[at]));
 
-export const markCycled = ({ wordStresses, syllablesSung, syllable }: StressMark): string =>
+export const markCycled = ({ wholeSongStresses, syllablesSung, syllable }: StressMark): string =>
+  stressDigits(cycledAt(wholeSongStresses ?? allWeak(syllablesSung), syllable));
+
+export const markCycledHere = ({ wordStresses, syllablesSung, syllable }: StressMark): string =>
   stressDigits(cycledAt(wordStresses ?? allWeak(syllablesSung), syllable));
 
 export const yourMarksThen = (marks: WordMarks, rest: StressBatch): StressBatch =>

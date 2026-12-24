@@ -20,7 +20,7 @@ use crate::layout::{Arrangement, Layout, PaneWidths, TrackHeads};
 use crate::mix::set_reporting_change;
 use crate::toolbar::ToolbarItem;
 use crate::beatboxed::relanding;
-use crate::{BeatboxedPass, Bus, BusId, LandedBeatbox, LensAccepted, ProjectLens, ToneAccepted, MOST_STRESS_OVERRIDES, Output, StressOverride, Strip, SyllableSplit, MOST_SPLIT_WORDS, WordWay, MOST_CHOSEN_WAYS, StripKey, StripSetting, TaughtSounds};
+use crate::{BeatboxedPass, Bus, BusId, LandedBeatbox, LensAccepted, ProjectLens, ToneAccepted, MOST_STRESS_OVERRIDES, Output, StressOverride, Strip, SyllableSplit, MOST_SPLIT_WORDS, WordWay, MOST_CHOSEN_WAYS, PlaceStress, MOST_PLACE_STRESSES, StripKey, StripSetting, TaughtSounds};
 use crate::recorded::{PassCommands, PassJoined, pass_commands, placed_as_played, snapped};
 use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
@@ -2043,6 +2043,16 @@ impl Session {
             return Err(format!("At most {MOST_CHOSEN_WAYS} words can have a way chosen: forget some first"));
         }
         Ok(self.set_outside_undo(|project| project.set_word_way(chosen)))
+    }
+
+    pub fn set_place_stress(&mut self, marked: PlaceStress) -> Result<bool, String> {
+        if !self.project.sings_at(marked.place()) {
+            return Err("No note on that track starts a sung word there: check the words' stress again, then mark the word over its notes".to_string());
+        }
+        if !self.project.has_room_for_place_stress(&marked) {
+            return Err(format!("At most {MOST_PLACE_STRESSES} places can be marked: clear some first"));
+        }
+        Ok(self.set_outside_undo(|project| project.set_place_stress(marked)))
     }
 
     pub fn set_clips_shown(&mut self, shown: bool) -> bool {

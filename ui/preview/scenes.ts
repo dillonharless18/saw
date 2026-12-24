@@ -20,8 +20,13 @@ export type Opening =
   | { type: "knobLanes"; lanes: string[]; strip: string; effect: string }
   | { type: "lanes"; lanes: string[] }
   | { type: "soundsInUse" }
-  | { type: "lyricsList" }
+  | { type: "lyricsList"; asked: Asked | null }
   | { type: "tone"; picked: ExamplesPicked; examples: ToneExample[]; reading: ToneReading };
+
+export interface Asked {
+  question: string;
+  shows: string;
+}
 
 export interface Scene {
   name: string;

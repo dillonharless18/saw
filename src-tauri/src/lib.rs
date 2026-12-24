@@ -2,7 +2,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use saw_core::{BusId, Command, CommandError, Grid, HandStep, ProjectLens, StressOverride, SyllableSplit, WordWay, LiveSetting, CountInSwitch, Metronome, NoteRef, Pad, Project, RecordInput, SCALES, Session, Sound, StripSetting, TrackKind, TimeSignature, Track, TrackId, TrackSetting};
+use saw_core::{BusId, Command, CommandError, Grid, HandStep, ProjectLens, StressOverride, SyllableSplit, WordWay, Place, PlaceStress, ClipId, NoteId, LiveSetting, CountInSwitch, Metronome, NoteRef, Pad, Project, RecordInput, SCALES, Session, Sound, StripSetting, TrackKind, TimeSignature, Track, TrackId, TrackSetting};
 use saw_engine::output::{OutputInfo, start_default_output};
 use saw_engine::{AudioPool, DefaultMic, EngineHandle, Keyboards, KeysShowing, Sent, Sequence, audio_regions};
 use security_framework::passwords::{get_generic_password, set_generic_password};
@@ -688,6 +688,18 @@ fn word_way_set(state: &AppState, language: &str, word: &str, sounds: &str) -> R
 }
 
 #[tauri::command]
+fn set_place_stress(state: tauri::State<'_, AppState>, track_id: u32, clip_id: u32, note_id: u32, language: String, word: String, stresses: String) -> Result<ProjectView, String> {
+    place_stress_set(&state, Place { track: TrackId(track_id), note: NoteRef { clip: ClipId(clip_id), note: NoteId(note_id) } }, &language, &word, &stresses)
+}
+
+fn place_stress_set(state: &AppState, place: Place, language: &str, word: &str, stresses: &str) -> Result<ProjectView, String> {
+    let marked = PlaceStress::new(place, language, word, stresses)?;
+    let mut session = session_taken_now(&state.session)?;
+    session.set_place_stress(marked)?;
+    Ok(ProjectView::of(&session))
+}
+
+#[tauri::command]
 fn set_clips_shown(app: AppHandle, state: tauri::State<'_, AppState>, shown: bool) -> Result<ProjectView, String> {
     layouts::kept_as_last_used(&app, &state, clips_shown_set(&state, shown))
 }
@@ -1060,6 +1072,7 @@ pub fn run() {
             set_stress_override,
             set_syllable_split,
             set_word_way,
+            set_place_stress,
             set_clips_shown,
             set_sound_menus,
             set_grid,
@@ -1683,7 +1696,7 @@ mod tests {
         assert_eq!(
             keys_of(&project),
             [
-                "arrangement", "buses", "clipsShown", "countInOn", "cycleOn", "cycleRange", "doneSteps", "edition", "effectKnobs", "gridTicks", "key", "keySnap", "kindsOfChange", "lengthBars", "lengthTicks", "lens", "masterEffects", "masterEffectsOn", "masterVolume", "masterVolumeCurve", "metronomeOn", "notes", "othersShown", "pads", "paneWidths", "proposal",
+                "arrangement", "buses", "clipsShown", "countInOn", "cycleOn", "cycleRange", "doneSteps", "edition", "effectKnobs", "gridTicks", "key", "keySnap", "kindsOfChange", "lengthBars", "lengthTicks", "lens", "masterEffects", "masterEffectsOn", "masterVolume", "masterVolumeCurve", "metronomeOn", "notes", "othersShown", "pads", "paneWidths", "placeStresses", "proposal",
                 "recordInput", "recordSnap", "redoStep", "repeats", "restVolume", "setAside", "songMapHeight", "soundMenus", "sounds", "stressOverrides", "syllableSplits", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "tone", "toolbarHidden", "trackHeads", "trackId",
                 "tracks", "unsaved", "wordWays",
             ]

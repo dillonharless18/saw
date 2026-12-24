@@ -94,6 +94,20 @@ describe("SAW's own colours", () => {
     expect(declares('.clip-menu [role="menuitem"]:disabled', "color", `color-mix\\(in srgb, var\\(--text\\) ${percent(GREYED_MENU_ITEM)}, transparent\\)`)).toBe(true);
   });
 
+  it("draws a stress mark made at one place, and its frame, in the text's ink, which the text's rule holds on every row", () => {
+    expect(declares(".stress-mark.is-here", "color", "var\\(--text\\)")).toBe(true);
+    expect(declares(".stress-mark.is-here", "border", "1px solid currentColor")).toBe(true);
+    expect(CONTRAST_RULES.find(({ what }) => what === "text")?.grounds).toEqual(expect.arrayContaining([...ROWS]));
+  });
+
+  it("known bug 511: a stress mark you made for the whole song, in the accent, falls under 3:1 on a black key's row under the cycle in the light theme", () => {
+    const yourMark: ContrastRule = { what: "a stress mark you made", ink: [{ token: "--accent" }], grounds: ROWS, atLeast: SEEN_RATIO };
+    expect(declares(".stress-mark.is-yours", "color", "var\\(--accent\\)")).toBe(true);
+    expect(failed(stylesheetColours("dark"), [yourMark])).toEqual([]);
+    expect(failed(stylesheetColours("light"), [yourMark])).toEqual(["a stress mark you made on --key-black under --cycle-region: 3.00"]);
+    expect(worst(stylesheetColours("light"), [yourMark])).toBeLessThan(SEEN_RATIO);
+  });
+
   it("checks a note at the two ends of the loudness the rule holds, and each kind of row bare, tinted by the cycle and greyed by a cycle that is off", () => {
     const aNote = CONTRAST_RULES.filter(({ what }) => what.startsWith("a note at velocity"));
     expect(aNote.map(({ what }) => what)).toEqual(["a note at velocity 80", "a note at velocity 127"]);

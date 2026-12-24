@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Bridge, NoteRef, NoteView, ProjectView, TrackId } from "../bridge";
+import type { Bridge, NoteRef, NoteView, PlaceStress, ProjectView, TrackId } from "../bridge";
 import { findingsStillTrue, NO_FINDINGS, type Finding, type OnFindings } from "../model/findings";
 import { LYRIC_STRESS } from "../model/lyricStress";
-import { isJudgedWith, markCycled, rechecked, stressMarksOnRoll, wordMarksKey, wordsWithAChoice, yourMarksThen, type KeptStressCheck, type StressMark } from "../model/stressMarks";
+import { isJudgedWith, markCycled, markCycledHere, rechecked, stressMarksOnRoll, wordMarksKey, wordsWithAChoice, yourMarksThen, type KeptStressCheck, type StressMark } from "../model/stressMarks";
 import { WORD_STRESS } from "../model/wordStress/chain";
+import { NO_PLACES_LISTED, placesListed } from "../model/stressPlaces";
+import { placeOf } from "../model/wordStress/places";
 import type { StressBatch } from "../model/wordStress/port";
 import { NO_WORD_MARKS } from "../model/wordStress/wordsMarked";
 import { messageOf } from "../errors";
@@ -41,7 +43,7 @@ export interface ChecksShell {
   shown: ProjectView | null;
   whole: ProjectView | null;
   projectsOpened: number;
-  bridge: Pick<Bridge, "setStressOverride" | "setSyllableSplit" | "setWordWay">;
+  bridge: Pick<Bridge, "setStressOverride" | "setSyllableSplit" | "setWordWay" | "setPlaceStress">;
   onProject(project: ProjectView): void;
   onRefused(why: string): void;
 }
@@ -93,10 +95,15 @@ export function useChecks({ shown, whole, projectsOpened, bridge, onProject, onR
     [shell],
   );
   const onStressMark = useCallback(
-    (mark: StressMark) => {
+    (mark: StressMark, hereOnly: boolean) => {
       if (mark.splitNotSung) return;
-      setWordMark((now) => now.setStressOverride(mark.language, mark.word, markCycled(mark)), `The stress of "${mark.word}" was not marked`);
+      if (hereOnly) setWordMark((now) => now.setPlaceStress(mark.place, mark.language, mark.word, markCycledHere(mark)), `The stress of "${mark.word}" was not marked here`);
+      else setWordMark((now) => now.setStressOverride(mark.language, mark.word, markCycled(mark)), `The stress of "${mark.word}" was not marked`);
     },
+    [setWordMark],
+  );
+  const onClearPlace = useCallback(
+    (mark: PlaceStress) => setWordMark((now) => now.setPlaceStress(placeOf(mark.trackId, mark), mark.language, mark.word, ""), `The mark on "${mark.word}" here was not cleared`),
     [setWordMark],
   );
   const onClearMark = useCallback(
@@ -115,8 +122,9 @@ export function useChecks({ shown, whole, projectsOpened, bridge, onProject, onR
     [setWordMark],
   );
   const wordsToChoose = useMemo(() => wordsWithAChoice(stressChecks.values()), [stressChecks]);
+  const placesShown = useMemo(() => (whole ? placesListed(whole) : NO_PLACES_LISTED), [whole]);
 
   const marked = useMemo(() => (shown ? markedNotes(findings, shown.trackId, shown.notes) : NO_MARKS), [findings, shown]);
   const stressMarks = useMemo(() => (shown ? stressMarksOnRoll(stressChecks, shown.trackId, shown.notes) : NO_STRESS_MARKS), [stressChecks, shown]);
-  return { onFindings, stressSource, onStressChecked, marked, stressMarks, onStressMark, onClearMark, onSplit, onWay, wordsToChoose };
+  return { onFindings, stressSource, onStressChecked, marked, stressMarks, onStressMark, onClearMark, onClearPlace, placesShown, onSplit, onWay, wordsToChoose };
 }

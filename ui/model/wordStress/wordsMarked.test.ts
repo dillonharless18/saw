@@ -3,38 +3,55 @@ import { languageOffered, wordsMarked } from "./wordsMarked";
 
 describe("the words the user has marked", () => {
   it("are every word with a stress mark or typed syllables, once each, in order", () => {
-    const marked = wordsMarked({ stressOverrides: { en: { tomorrow: "010", the: "1" } }, syllableSplits: { en: { tomorrow: "to-mor-row", every: "ev-ery" } }, wordWays: {} });
+    const marked = wordsMarked({ stressOverrides: { en: { tomorrow: "010", the: "1" } }, syllableSplits: { en: { tomorrow: "to-mor-row", every: "ev-ery" } }, wordWays: {}, placeStresses: [] });
     expect(marked).toEqual([
-      { language: "en", word: "every", stresses: null, syllables: ["ev", "ery"], way: null },
-      { language: "en", word: "the", stresses: ["primary"], syllables: null, way: null },
-      { language: "en", word: "tomorrow", stresses: ["unstressed", "primary", "unstressed"], syllables: ["to", "mor", "row"], way: null },
+      { language: "en", word: "every", stresses: null, syllables: ["ev", "ery"], way: null, places: [] },
+      { language: "en", word: "the", stresses: ["primary"], syllables: null, way: null, places: [] },
+      { language: "en", word: "tomorrow", stresses: ["unstressed", "primary", "unstressed"], syllables: ["to", "mor", "row"], way: null, places: [] },
     ]);
   });
 
   it("include every word with a way chosen, and every word a check found a choice of ways for, once each", () => {
-    const marked = wordsMarked({ stressOverrides: { en: { record: "10" } }, syllableSplits: {}, wordWays: { en: { either: "AY1 DH ER0", record: "R EH1 K ER0 D" } } }, [
+    const marked = wordsMarked({ stressOverrides: { en: { record: "10" } }, syllableSplits: {}, wordWays: { en: { either: "AY1 DH ER0", record: "R EH1 K ER0 D" } }, placeStresses: [] }, [
       { language: "en", word: "present" },
       { language: "en", word: "record" },
     ]);
     expect(marked).toEqual([
-      { language: "en", word: "either", stresses: null, syllables: null, way: "AY1 DH ER0" },
-      { language: "en", word: "present", stresses: null, syllables: null, way: null },
-      { language: "en", word: "record", stresses: ["primary", "unstressed"], syllables: null, way: "R EH1 K ER0 D" },
+      { language: "en", word: "either", stresses: null, syllables: null, way: "AY1 DH ER0", places: [] },
+      { language: "en", word: "present", stresses: null, syllables: null, way: null, places: [] },
+      { language: "en", word: "record", stresses: ["primary", "unstressed"], syllables: null, way: "R EH1 K ER0 D", places: [] },
+    ]);
+  });
+});
+
+describe("the words marked at one place", () => {
+  it("each get an entry listing their places, beside the word's own marks", () => {
+    const at = (noteId: number, word: string) => ({
+      mark: { trackId: 1, clipId: 1, noteId, language: "en", word, stresses: "1" },
+      stresses: ["primary" as const],
+      where: `bar ${noteId} beat 1 on Vocals`,
+    });
+
+    const marked = wordsMarked({ stressOverrides: { en: { the: "0" } }, syllableSplits: {}, wordWays: {}, placeStresses: [] }, [], [at(2, "the"), at(3, "for"), at(4, "the")]);
+
+    expect(marked.map(({ word, stresses, places }) => [word, stresses, places.map(({ where }) => where)])).toEqual([
+      ["for", null, ["bar 3 beat 1 on Vocals"]],
+      ["the", ["unstressed"], ["bar 2 beat 1 on Vocals", "bar 4 beat 1 on Vocals"]],
     ]);
   });
 });
 
 describe("the language offered for a word typed as its syllables", () => {
   it("is the one every listed word shares", () => {
-    expect(languageOffered(wordsMarked({ stressOverrides: { es: { mañana: "010" } }, syllableSplits: { es: { canción: "can-ción" } }, wordWays: {} }))).toBe("es");
+    expect(languageOffered(wordsMarked({ stressOverrides: { es: { mañana: "010" } }, syllableSplits: { es: { canción: "can-ción" } }, wordWays: {}, placeStresses: [] }))).toBe("es");
   });
 
   it("is English when nothing is listed, or the listed words are in more than one language", () => {
     expect(languageOffered([])).toBe("en");
-    expect(languageOffered(wordsMarked({ stressOverrides: { es: { mañana: "010" } }, syllableSplits: { en: { tomorrow: "to-mor-row" } }, wordWays: {} }))).toBe("en");
+    expect(languageOffered(wordsMarked({ stressOverrides: { es: { mañana: "010" } }, syllableSplits: { en: { tomorrow: "to-mor-row" } }, wordWays: {}, placeStresses: [] }))).toBe("en");
   });
 
   it("is English when the one language is none SAW offers", () => {
-    expect(languageOffered(wordsMarked({ stressOverrides: { fr: { demain: "01" } }, syllableSplits: {}, wordWays: {} }))).toBe("en");
+    expect(languageOffered(wordsMarked({ stressOverrides: { fr: { demain: "01" } }, syllableSplits: {}, wordWays: {}, placeStresses: [] }))).toBe("en");
   });
 });

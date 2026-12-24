@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -80,7 +80,7 @@ describe("marking a syllable's stress by hand", () => {
     await user.click(theMark("strong"));
     await waitFor(() => expect(theMark("a bit hard").textContent).toBe("`"));
     expect(markedInTheRoll()).toBe(0);
-    expect(theMark("a bit hard").title).toContain("Click to make it weak. Marks: ´ strong, ` a bit hard, ˘ weak.");
+    expect(theMark("a bit hard").title).toContain("Click to make it weak for the whole song; ⌥-click to make it weak here only. Marks: ´ strong, ` a bit hard, ˘ weak.");
 
     await user.click(theMark("a bit hard"));
     await waitFor(() => expect(markedInTheRoll()).toBe(1));
@@ -423,5 +423,103 @@ describe("which way a word is said", () => {
 
     expect(bridge.wordWayCalls).toEqual([]);
     expect(toolResultOf(provider.requests.at(-1)!)).toBe('"record" (en) is said 1 ruh-KORD, 2 REK-erd, 3 ri-KORD; none chosen, so checks judge it by 1.');
+  });
+});
+
+describe("a stress mark at one place in the song", () => {
+  const BAR = project.ticksPerBar;
+  const theSkyTwice: ProjectView = {
+    ...project,
+    notes: [sung(1, "the", 0, 2 * BEAT), sung(2, "sky", 2 * BEAT, BEAT), sung(3, "the", BAR, 2 * BEAT), sung(4, "sky", BAR + 2 * BEAT, BEAT)],
+  };
+  const checkTwice: ToolCall = { ...check, input: { track: "Synth", start_bar: 0, end_bar: 0, language: "en", words: "the sky the sky" } };
+  const AT_THE_SECOND = { place: { trackId: 1, clipId: 1, noteId: 3 }, language: "en", word: "the", stresses: "1" };
+  const theMarks = () => screen.getAllByRole("button", { name: /^Stress of "the"/ });
+
+  async function checkedTwice(scripts: Script[] = []) {
+    const provider = createScriptedProvider(asks(checkTwice), says("'the' lands on beat 1 twice."), ...scripts);
+    const bridge = createFakeBridge(theSkyTwice);
+    await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
+    const user = userEvent.setup();
+    await askClaude(user, "do my words sit right?", "'the' lands on beat 1 twice.");
+    await waitFor(() => expect(markedInTheRoll()).toBe(2));
+    return { provider, bridge, user };
+  }
+
+  async function optionClicked(user: ReturnType<typeof userEvent.setup>, mark: HTMLElement) {
+    await user.keyboard("{Alt>}");
+    await user.click(mark);
+    await user.keyboard("{/Alt}");
+  }
+
+  it("is set by an option-click on a roll mark: that place's finding goes, the other stays, and the mark is framed as here only", async () => {
+    const { bridge, user } = await checkedTwice();
+
+    await optionClicked(user, theMarks()[1]);
+
+    expect(bridge.placeStressCalls).toEqual([AT_THE_SECOND]);
+    expect(bridge.stressOverrideCalls).toEqual([]);
+    await waitFor(() => expect(markedInTheRoll()).toBe(1));
+    const [first, second] = theMarks();
+    expect(first.getAttribute("aria-label")).toBe('Stress of "the", syllable 1 of 1: weak');
+    expect(second.getAttribute("aria-label")).toBe('Stress of "the", syllable 1 of 1: strong, marked here only');
+    expect(second.className).toContain("is-here");
+    expect(second.title).toContain("Click to make it the word's strong syllable for the whole song; ⌥-click to make it a bit hard here only; clear it here under Lyrics");
+  });
+
+  it("is set by Claude through the call an option-click makes, naming where the word starts", async () => {
+    const byHand = await checkedTwice();
+    await optionClicked(byHand.user, theMarks()[1]);
+    const handCalls = [...byHand.bridge.placeStressCalls];
+    cleanup();
+    const mark: ToolCall = { id: "m1", name: "mark_word_stress", input: { action: "set", language: "en", word: "the", stresses: "1", syllables: "", way: "", place: "bar 2 beat 1 on Synth" } };
+    const byClaude = await checkedTwice([asks(mark), says("Marked there.")]);
+
+    await askClaude(byClaude.user, "I sing 'the' strong in bar 2 on purpose", "Marked there.");
+
+    expect(byClaude.bridge.placeStressCalls).toEqual(handCalls);
+    expect(toolResultOf(byClaude.provider.requests.at(-1)!)).toContain('Marked "the" (en) as 1 at bar 2 beat 1 on Synth only: 1 syllable, stressed on the 1st. Elsewhere the word keeps its mark.');
+    expect(toolResultOf(byClaude.provider.requests.at(-1)!)).toContain('The user\'s marks at one place, which win there over the word\'s mark:\nen "the" at bar 2 beat 1 on Synth: 1');
+    await waitFor(() => expect(markedInTheRoll()).toBe(1));
+  });
+
+  it("is refused for Claude where no syllable of the word starts, and nothing is set", async () => {
+    const mark: ToolCall = { id: "m1", name: "mark_word_stress", input: { action: "set", language: "en", word: "the", stresses: "1", syllables: "", way: "", place: "bar 2 beat 2 on Synth" } };
+    const { provider, bridge, user } = await checkedTwice([asks(mark), says("Not there.")]);
+
+    await askClaude(user, "mark 'the' in bar 2", "Not there.");
+
+    expect(bridge.placeStressCalls).toEqual([]);
+    expect(toolResultOf(provider.requests.at(-1)!)).toContain('No sung syllable of "the" starts at bar 2 beat 2 on Synth');
+  });
+
+  it("is listed under its word in Lyrics with where it is, and Clear there brings the finding back", async () => {
+    const { bridge, user } = await checkedTwice();
+    await optionClicked(user, theMarks()[1]);
+    await waitFor(() => expect(markedInTheRoll()).toBe(1));
+
+    await user.click(screen.getByRole("button", { name: "Lyrics" }));
+    const places = screen.getByRole("list", { name: '"the" marked at one place' });
+    expect(places.textContent).toContain("At bar 2 beat 1 on Synth only: STRONG");
+    expect(screen.getByRole("list", { name: "Every stress mark" }).textContent).toContain("the (English): no stress mark");
+    await user.click(within(places).getByRole("button", { name: 'Clear the mark on "the" at bar 2 beat 1 on Synth' }));
+
+    expect(bridge.placeStressCalls.at(-1)).toEqual({ ...AT_THE_SECOND, stresses: "" });
+    await waitFor(() => expect(markedInTheRoll()).toBe(2));
+    expect(screen.queryByRole("list", { name: '"the" marked at one place' })).toBeNull();
+  });
+
+  it("wins at its place over the word's mark for the whole song, which a plain click still sets", async () => {
+    const { bridge, user } = await checkedTwice();
+    await optionClicked(user, theMarks()[1]);
+    await waitFor(() => expect(markedInTheRoll()).toBe(1));
+
+    await user.click(theMarks()[0]);
+
+    expect(bridge.stressOverrideCalls).toEqual([{ language: "en", word: "the", stresses: "1" }]);
+    await waitFor(() => expect(markedInTheRoll()).toBe(0));
+    await user.click(theMarks()[0]);
+    await waitFor(() => expect(theMarks()[0].getAttribute("aria-label")).toBe('Stress of "the", syllable 1 of 1: a bit hard, as you marked it'));
+    expect(theMarks()[1].getAttribute("aria-label")).toBe('Stress of "the", syllable 1 of 1: strong, marked here only');
   });
 });

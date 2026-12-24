@@ -14,6 +14,7 @@ import {
 import { invalidInput, isOneOf, requested, type Checked } from "./toolRequests";
 import { LANGUAGES, type Language, type StressAnswers, type StressBatch } from "./wordStress/port";
 import { NO_SPLITS, splitsIn, type Splits } from "./wordStress/splits";
+import { NO_PLACES_MARKED, placesOn, type PlacesMarked } from "./wordStress/places";
 
 export interface StressCheckAsked extends Bars {
   language: Language;
@@ -27,6 +28,7 @@ export interface StressChecked {
   words: readonly SungWord[];
   answers: StressAnswers;
   splits: Splits;
+  places: PlacesMarked;
   choices: readonly string[];
 }
 
@@ -51,7 +53,7 @@ export interface StressCheckPlan {
   where: string;
 }
 
-export const meterOf = (project: ProjectView): Meter => ({ ticksPerBeat: project.ticksPerBeat, ticksPerBar: project.ticksPerBar, beatsPerBar: project.timeSignature.numerator });
+export const meterOf = (project: Pick<ProjectView, "ticksPerBeat" | "ticksPerBar" | "timeSignature">): Meter => ({ ticksPerBeat: project.ticksPerBeat, ticksPerBar: project.ticksPerBar, beatsPerBar: project.timeSignature.numerator });
 
 export function stressCheckPlan(project: ProjectView, asked: StressCheckAsked): Checked<StressCheckPlan> {
   const span = barSpanIn(project, asked);
@@ -69,10 +71,11 @@ export function wordsToAsk(plan: StressCheckPlan, asked: StressCheckAsked): Chec
 
 export async function checkLyricStress(project: ProjectView, asked: StressCheckAsked, source: StressBatch): Promise<StressChecked> {
   const plan = requested(stressCheckPlan(project, asked));
-  if (plan.syllables.length === 0) return { told: `No sung syllables ${plan.where}: put words on the notes first.`, trackId: plan.trackId, findings: [], words: [], answers: new Map(), splits: NO_SPLITS, choices: [] };
+  if (plan.syllables.length === 0) return { told: `No sung syllables ${plan.where}: put words on the notes first.`, trackId: plan.trackId, findings: [], words: [], answers: new Map(), splits: NO_SPLITS, places: NO_PLACES_MARKED, choices: [] };
   const words = requested(wordsToAsk(plan, asked));
   const answers = await source.stressesOf(words.map((word) => word.key), asked.language);
   const splits = splitsIn(project.syllableSplits, asked.language);
-  const check = lyricStressCheck({ trackId: plan.trackId, words, answers, splits, meter: plan.meter });
-  return { told: stressCheckTold(check, plan.where), trackId: plan.trackId, findings: check.findings, words, answers, splits, choices: [...check.choices, ...check.chosen].map(({ word }) => word) };
+  const places = placesOn(project.placeStresses, plan.trackId, asked.language);
+  const check = lyricStressCheck({ trackId: plan.trackId, words, answers, splits, places, meter: plan.meter });
+  return { told: stressCheckTold(check, plan.where), trackId: plan.trackId, findings: check.findings, words, answers, splits, places, choices: [...check.choices, ...check.chosen].map(({ word }) => word) };
 }

@@ -1,6 +1,7 @@
 import { SAWS_FILTER, SAWS_REVERB, effectIdAt } from "../drawnEffects";
 import type {
   AskFirst,
+  PlaceRef,
   StressListTrouble,
   EffectControl,
   EffectKnobsView,
@@ -442,6 +443,7 @@ export const emptyProject: ProjectView = {
   stressOverrides: {},
   syllableSplits: {},
   wordWays: {},
+  placeStresses: [],
   clipsShown: false,
   soundMenus: false,
   gridTicks: 240,
@@ -1474,6 +1476,16 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async setWordWay(language: string, word: string, sounds: string): Promise<ProjectView> {
       fake.wordWayCalls.push({ language, word, sounds });
       afterMixing = { ...afterMixing, unsaved: true, wordWays: withWord(afterMixing.wordWays, language, word, sounds) };
+      return afterMixing;
+    },
+    placeStressCalls: [] as { place: PlaceRef; language: string; word: string; stresses: string }[],
+    async setPlaceStress(place: PlaceRef, language: string, word: string, stresses: string): Promise<ProjectView> {
+      fake.placeStressCalls.push({ place, language, word, stresses });
+      const at = (mark: PlaceRef) => mark.trackId === place.trackId && mark.clipId === place.clipId && mark.noteId === place.noteId;
+      if (!afterMixing.notes.some(at)) throw new Error("No note on that track starts a sung word there");
+      const others = afterMixing.placeStresses.filter((mark) => !at(mark));
+      const marked = stresses === "" ? others : [...others, { ...place, language, word, stresses }];
+      afterMixing = { ...afterMixing, unsaved: true, placeStresses: marked };
       return afterMixing;
     },
     clipsShownCalls: [] as boolean[],

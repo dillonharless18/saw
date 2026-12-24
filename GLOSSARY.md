@@ -317,12 +317,16 @@ Matching words onto a melody's notes, a syllable to each, a run held with `-` or
 _Avoid_: align, auto-lyric
 
 **Stress mark**:
-The user's own word for how a word is said in this song: its syllables, as many as the notes it is sung on unless the user typed them (see Typed syllables), and which one is stressed. After Claude checks a line's stress, a mark sits over each sung syllable in the piano roll; clicking it makes that syllable the word's strong one, or weak if it was. Marks are kept with the project, per language, outside undo, listed and cleared under Lyrics, and win over every dictionary and Claude (ADR 83). Claude's `mark_word_stress` lists, sets and clears them. The code calls them `StressOverride` and `stress_overrides`, and the clickable marks `StressMark`.
+The user's own word for how a word is said in this song: its syllables, as many as the notes it is sung on unless the user typed them (see Typed syllables), and which one is stressed. After Claude checks a line's stress, a mark sits over each sung syllable in the piano roll; clicking it makes that syllable the word's strong one, or weak if it was; ⌥-clicking it does so at that place only (see Place mark). Marks are kept with the project, per language, outside undo, listed and cleared under Lyrics, and win over every dictionary and Claude (ADR 83). Claude's `mark_word_stress` lists, sets and clears them. The code calls them `StressOverride` and `stress_overrides`, and the clickable marks `StressMark`.
 _Avoid_: override (in words for the user), stress edit
 
 **Typed syllables**:
 How the user says a word splits into syllables, typed with hyphens ("to-mor-row"), in place of the notes it is sung on. Set for any word under Lyrics, marked or not (ADR 112), or by Claude (`mark_word_stress`'s `split`), kept with the project beside the stress marks, removed by switching back to the notes. The check judges the word by them and says plainly where they don't match its notes (ADR 85). The code calls them `SyllableSplit` and `syllable_splits`.
 _Avoid_: hyphenation, syllable override
+
+**Place mark**:
+A stress mark that holds at one place in the song only: the word's first sung note, on its track. Set by ⌥-clicking a mark in the piano roll, or by Claude (`mark_word_stress` with a `place`); framed in the roll, listed under the word in Lyrics with its bar, beat and track, and cleared there. It wins at its place over the word's stress mark (ADR 121). The code calls it `PlaceStress` and `place_stresses`.
+_Avoid_: local override, instance mark
 
 **Way a word is said**:
 One of the ways CMUdict says an English word ("either" as EE-ther or EYE-ther, "record" as ruh-KORD or REK-erd), with its stresses. The check judges a word by its first way unless the user chose another, under Lyrics or through Claude (`mark_word_stress`'s `way`); a stress mark still wins. The choice is kept with the project per word, as the way's sounds (ADR 115). Shown spelled for reading, never as the dictionary's symbols.

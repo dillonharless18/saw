@@ -762,6 +762,7 @@ pub struct Project {
     stress_overrides: stress_overrides::StressOverrides,
     syllable_splits: syllable_splits::SyllableSplits,
     word_ways: word_ways::WordWays,
+    place_stresses: place_stresses::PlaceStresses,
     master_volume: u8,
     master_volume_curve: Curve,
     master: Strip,
@@ -800,6 +801,7 @@ impl Project {
             stress_overrides: stress_overrides::StressOverrides::default(),
             syllable_splits: syllable_splits::SyllableSplits::default(),
             word_ways: word_ways::WordWays::default(),
+            place_stresses: place_stresses::PlaceStresses::default(),
             master_volume: MASTER_AT_REST,
             master_volume_curve: Curve::EMPTY,
             master: Strip::AT_REST,
@@ -1224,6 +1226,7 @@ mod stress_overrides;
 mod syllables;
 mod word_stresses;
 mod word_ways;
+mod place_stresses;
 mod words_onto_notes;
 mod words_put_on;
 pub mod storage;
@@ -1250,6 +1253,7 @@ pub use tone::{DrumShares, DrumsAtEachTempo, DrumsReading, Fold, KeyGroup, LensA
 pub use syllable_splits::{MOST_SPLIT_WORDS, SyllableSplit, SyllableSplits};
 pub use stress_overrides::{MOST_STRESS_OVERRIDES, StressOverride, StressOverrides};
 pub use word_ways::{MOST_CHOSEN_WAYS, WordWay, WordWays};
+pub use place_stresses::{MOST_PLACE_STRESSES, Place, PlaceMark, PlaceStress, PlaceStresses};
 pub use word_stresses::{LONGEST_STRESSED_WORD, MOST_KEPT_WORD_STRESSES, MOST_STRESSED_SYLLABLES, StressesToKeep, WordStresses};
 pub use metronome::{CLICK_LENGTHS_MS, CLICK_SEMITONES, CLICK_VOLUMES, ClickSound, Metronome};
 pub use count_in::CountInSwitch;

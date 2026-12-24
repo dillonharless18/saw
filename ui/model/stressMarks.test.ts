@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { NoteView, ProjectView } from "../bridge";
+import type { NoteView, PlaceStress, ProjectView } from "../bridge";
 import { emptyProject, track } from "../testing/fakeBridge";
 import { WHOLE_TRACK } from "./barRange";
 import { checkLyricStress, type StressCheckAsked } from "./lyricStressRun";
-import { isJudgedWith, keptCheck, markCycled, rechecked, stressMarksOf, type KeptStressCheck, type StressMark } from "./stressMarks";
+import { isJudgedWith, keptCheck, markCycled, markCycledHere, rechecked, stressMarksOf, type KeptStressCheck, type StressMark } from "./stressMarks";
 import { overridesOf, YOUR_MARK } from "./wordStress/overrides";
 import { cmudictEntries, cmudictSource } from "./wordStress/cmudict";
 import { askedOneByOne, isKnown, known, stressesOfDigits, thenAskingTheRest, UNKNOWN, type Stress, type StressBatch } from "./wordStress/port";
@@ -31,7 +31,7 @@ const withNotes = (notes: readonly NoteView[], stressOverrides = {}, syllableSpl
   syllableSplits,
 });
 
-const marksOnly = (stressOverrides = {}, syllableSplits = {}, wordWays = {}) => ({ stressOverrides, syllableSplits, wordWays });
+const marksOnly = (stressOverrides = {}, syllableSplits = {}, wordWays = {}, placeStresses: readonly PlaceStress[] = []) => ({ stressOverrides, syllableSplits, wordWays, placeStresses });
 
 const asked = (words: string): StressCheckAsked => ({ track: "Vocals", startBar: WHOLE_TRACK, endBar: WHOLE_TRACK, language: "en", words });
 
@@ -50,14 +50,17 @@ async function checked(project: ProjectView, words: string, source: StressBatch 
 }
 
 const mark = (more: Partial<StressMark>): StressMark => ({
+  place: { trackId: 1, clipId: 1, noteId: 1 },
   language: "en",
   word: "desert",
   syllable: 0,
   syllablesSung: 2,
   stress: "primary",
   wordStresses: ["primary", "unstressed"],
+  wholeSongStresses: ["primary", "unstressed"],
   answered: true,
   yours: false,
+  here: false,
   splitNotSung: null,
   note: sung("de", 0, BEAT),
   ...more,
@@ -71,7 +74,7 @@ const stressesOf = (digits: string): readonly Stress[] => {
 const clickedOn = (word: StressMark, times: number): string[] =>
   Array.from({ length: times }).reduce<string[]>((steps) => {
     const before = steps.at(-1);
-    return [...steps, markCycled({ ...word, wordStresses: before === undefined ? word.wordStresses : stressesOf(before) })];
+    return [...steps, markCycled({ ...word, wholeSongStresses: before === undefined ? word.wholeSongStresses : stressesOf(before) })];
   }, []);
 
 describe("a syllable's mark, clicked", () => {
@@ -84,13 +87,13 @@ describe("a syllable's mark, clicked", () => {
   });
 
   it("keeps a middle stress it was not clicked on, and makes a clicked middle stress weak", () => {
-    const threeSyllables = { syllablesSung: 3, wordStresses: ["primary", "unstressed", "secondary"] as Stress[] };
+    const threeSyllables = { syllablesSung: 3, wholeSongStresses: ["primary", "unstressed", "secondary"] as Stress[] };
     expect(markCycled(mark({ ...threeSyllables, syllable: 1, stress: "unstressed" }))).toBe("012");
     expect(markCycled(mark({ ...threeSyllables, syllable: 2, stress: "secondary" }))).toBe("100");
   });
 
   it("gives a word the dictionary could not line up as many syllables as notes it is sung on", () => {
-    expect(markCycled(mark({ syllablesSung: 2, wordStresses: null, stress: null, syllable: 1 }))).toBe("01");
+    expect(markCycled(mark({ syllablesSung: 2, wholeSongStresses: null, stress: null, syllable: 1 }))).toBe("01");
   });
 });
 
@@ -125,6 +128,45 @@ describe("the marks of a check", () => {
   it("leaves out a note that sings several words at once", async () => {
     const marks = stressMarksOf(await checked(withNotes([sung("the desert", 0, BEAT)]), "the desert"));
     expect(marks).toEqual([]);
+  });
+});
+
+describe("a mark at one place, on the roll", () => {
+  const desertTwice = () =>
+    withNotes([sung("de", 0, BEAT), sung("sert", BEAT, BEAT), sung("de", 4 * BEAT, BEAT), sung("sert", 5 * BEAT, BEAT)], { en: { desert: "10" } });
+  const markedAtTheSecond = (project: ProjectView, stresses: string): ProjectView => ({
+    ...project,
+    placeStresses: [{ trackId: 1, clipId: 1, noteId: project.notes[2].noteId, language: "en", word: "desert", stresses }],
+  });
+
+  it("shows the place's stresses where it is, framed as here, and the word's mark everywhere else", async () => {
+    const project = markedAtTheSecond(desertTwice(), "01");
+    const marks = stressMarksOf(await checked(project, "desert desert", overridesFirst(project)));
+
+    expect(marks.map(({ stress, yours, here }) => [stress, yours, here])).toEqual([
+      ["primary", true, false],
+      ["unstressed", true, false],
+      ["unstressed", true, true],
+      ["primary", true, true],
+    ]);
+    expect(marks[3].place).toEqual({ trackId: 1, clipId: 1, noteId: project.notes[2].noteId });
+    expect(marks[3].wholeSongStresses).toEqual(["primary", "unstressed"]);
+  });
+
+  it("steps the place's own stress on an option-click, and the word's for the whole song on a plain click", async () => {
+    const project = markedAtTheSecond(desertTwice(), "01");
+    const second = stressMarksOf(await checked(project, "desert desert", overridesFirst(project)))[2];
+
+    expect(markCycledHere(second)).toBe("10");
+    expect(markCycled(second)).toBe("20");
+  });
+
+  it("is judged again when a place mark changes", async () => {
+    const project = desertTwice();
+    const before = await checked(project, "desert desert", overridesFirst(project));
+
+    expect(isJudgedWith(before, project)).toBe(true);
+    expect(isJudgedWith(before, markedAtTheSecond(project, "01"))).toBe(false);
   });
 });
 

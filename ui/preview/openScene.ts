@@ -73,6 +73,7 @@ export async function openScene(scene: Scene, bridge: PreviewBridge): Promise<vo
       fireEvent.click(await screen.findByRole("button", { name: SOUNDS_IN_USE_NAME }));
       return;
     case "lyricsList":
+      if (opening.asked) await askClaude(opening.asked.question, opening.asked.shows);
       fireEvent.click(await screen.findByRole("button", { name: "Lyrics" }));
       await screen.findByRole("region", { name: "Your stress marks" });
       return;

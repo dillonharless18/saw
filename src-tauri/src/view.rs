@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::ops::Range;
 
-use saw_core::{Arrangement, Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, Lyric, MissingAudio, Note, NoteId, NoteRef, Output, PADS, Pad, PaneWidths, Part, PickedRow, Project, ProjectLens, Proposal, REST_VOLUME, RecordInput, SOUNDS, Session, Sound, StripKey, TimeSignature, TimelineNote, ToolbarItem, Track, TrackColour, TrackHeads, TrackId, TrackJoins, TrackSetting, Variation, Which, WhySetAside};
+use saw_core::{Arrangement, Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, Lyric, MissingAudio, Note, NoteId, NoteRef, Output, PADS, Pad, PaneWidths, Part, PickedRow, PlaceMark, Project, ProjectLens, Proposal, REST_VOLUME, RecordInput, SOUNDS, Session, Sound, StripKey, TimeSignature, TimelineNote, ToolbarItem, Track, TrackColour, TrackHeads, TrackId, TrackJoins, TrackSetting, Variation, Which, WhySetAside};
 use serde::{Deserialize, Serialize};
 
 use crate::built_in_effects::as_added;
@@ -44,6 +44,7 @@ pub(crate) struct ProjectView {
     pub(crate) stress_overrides: BTreeMap<String, BTreeMap<String, String>>,
     pub(crate) syllable_splits: BTreeMap<String, BTreeMap<String, String>>,
     pub(crate) word_ways: BTreeMap<String, BTreeMap<String, String>>,
+    pub(crate) place_stresses: Vec<PlaceStressView>,
     pub(crate) master_volume: u8,
     pub(crate) master_volume_curve: Vec<CurvePointView>,
     pub(crate) master_effects: Vec<String>,
@@ -647,6 +648,30 @@ impl From<TrackSettingDto> for TrackSetting {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+pub(crate) struct PlaceStressView {
+    track_id: u32,
+    clip_id: u32,
+    note_id: u32,
+    language: String,
+    word: String,
+    stresses: String,
+}
+
+impl PlaceStressView {
+    fn of(mark: &PlaceMark) -> Self {
+        PlaceStressView {
+            track_id: mark.place.track.0,
+            clip_id: mark.place.note.clip.0,
+            note_id: mark.place.note.note.0,
+            language: mark.language.clone(),
+            word: mark.word.clone(),
+            stresses: mark.stresses.clone(),
+        }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct NoteView {
     pub(crate) clip_id: u32,
     pub(crate) note_id: u32,
@@ -746,6 +771,7 @@ impl ProjectView {
             stress_overrides: project.stress_overrides().clone(),
             syllable_splits: project.syllable_splits().clone(),
             word_ways: project.word_ways().clone(),
+            place_stresses: project.place_stresses().iter().map(PlaceStressView::of).collect(),
             master_volume: project.master_volume(),
             master_volume_curve: project.curve(Automated::MasterVolume).map(CurvePointView::all_of).unwrap_or_default(),
             master_effects: effects_of(project, StripKey::Master).iter().map(|effect| effect.id.clone()).collect(),

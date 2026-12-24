@@ -108,7 +108,7 @@ const SONG_NOTES: NoteView[] = [
   ...played(PAD_TRACK, PAD_TRACK, PAD, 400),
 ];
 
-const HOOK_WORDS = ["Hold", "on", "to", "me", "now", "the", "night", "is", "cold", "and", "we", "are", "far", "home"];
+export const HOOK_WORDS = ["Hold", "on", "to", "me", "now", "the", "night", "is", "cold", "and", "we", "are", "far", "home"];
 
 export const SUNG_HOOK: NoteView[] = SONG_NOTES.map((note) =>
   note.trackId === HOOK_TRACK ? { ...note, lyric: HOOK_WORDS[note.noteId - 300] ?? "" } : note,
@@ -126,10 +126,13 @@ export const SUNG_QUIET_TO_LOUD: NoteView[] = [
   ...played(HOOK_TRACK, HOOK_TRACK, [...quietToLoudOn(C5, FIRST_HOOK_BEAT), ...quietToLoudOn(C_SHARP_5, FIRST_HOOK_BEAT + QUIET_TO_LOUD.length)], 300).map((note, place) => ({ ...note, lyric: HOOK_WORDS[place] })),
 ];
 
-export const WORDS_MARKED: Pick<ProjectView, "stressOverrides" | "syllableSplits" | "wordWays"> = {
+const IS_SUNG_ON = 307;
+
+export const WORDS_MARKED: Pick<ProjectView, "stressOverrides" | "syllableSplits" | "wordWays" | "placeStresses"> = {
   stressOverrides: { en: { the: "1", tonight: "01" } },
   syllableSplits: { en: { tonight: "to-night", fire: "fi-re" } },
   wordWays: { en: { either: "AY1 DH ER0" } },
+  placeStresses: [{ trackId: HOOK_TRACK, clipId: HOOK_TRACK, noteId: IS_SUNG_ON, language: "en", word: "is", stresses: "1" }],
 };
 
 const CRASH = 49;

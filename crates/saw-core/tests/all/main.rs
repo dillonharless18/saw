@@ -124,6 +124,7 @@ mod storage;
 mod stress_overrides;
 mod syllable_splits;
 mod word_ways;
+mod place_stresses;
 mod strip_keys;
 mod summaries;
 mod taught_sounds_file;

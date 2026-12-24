@@ -1,5 +1,6 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
-import type { SyllableSplits } from "../bridge";
+import type { PlaceStress, SyllableSplits } from "../bridge";
+import type { PlaceListed } from "../model/stressPlaces";
 import { isOneOf } from "../model/toolRequests";
 import { LANGUAGE_NAMES, LANGUAGES, STRESS_IN_WORDS, type Language, type Stress } from "../model/wordStress/port";
 import { splitShown, splitTyped, wordSplitTyped, type Refused, type WordSplit } from "../model/wordStress/splits";
@@ -11,7 +12,9 @@ import { wayNamed, waysOffered } from "../model/wordStress/ways";
 export interface StressMarkListProps {
   wordMarks: WordMarks;
   offered: readonly WordNamed[];
+  places: readonly PlaceListed[];
   onClear(language: string, word: string): void;
+  onClearPlace(mark: PlaceStress): void;
   onSplit(language: string, word: string, syllables: string): void;
   onWay(language: string, word: string, sounds: string): void;
   waysOf?: WaysOf;
@@ -170,8 +173,26 @@ function AnyWordSplitField({ splits, language, onLanguage, onSplit }: AnyWordSpl
   );
 }
 
-export function StressMarkList({ wordMarks, offered, onClear, onSplit, onWay, waysOf = bundledWays }: StressMarkListProps) {
-  const marked = wordsMarked(wordMarks, offered);
+function PlaceMarks({ entry, onClearPlace }: { entry: WordMarked; onClearPlace: StressMarkListProps["onClearPlace"] }) {
+  if (entry.places.length === 0) return null;
+  return (
+    <ul aria-label={`"${entry.word}" marked at one place`} className="stress-mark-places">
+      {entry.places.map(({ mark, stresses, where }) => (
+        <li key={where}>
+          <span>
+            At {where} only: {patternOf(stresses)}
+          </span>{" "}
+          <button type="button" className="quiet" aria-label={`Clear the mark on "${entry.word}" at ${where}`} onClick={() => onClearPlace(mark)}>
+            Clear
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function StressMarkList({ wordMarks, offered, places, onClear, onClearPlace, onSplit, onWay, waysOf = bundledWays }: StressMarkListProps) {
+  const marked = wordsMarked(wordMarks, offered, places);
   const [language, setLanguage] = useState(() => languageOffered(marked));
   return (
     <section aria-label="Your stress marks" className="stress-mark-list">
@@ -180,8 +201,8 @@ export function StressMarkList({ wordMarks, offered, onClear, onSplit, onWay, wa
       {marked.length === 0 ? (
         <p className="lens-note">
           None yet. After Claude checks the words' stress, click the marks over the sung syllables in the piano roll to say how a
-          word is said in this song. A word's syllables come from its notes, unless you type them above. Your marks are kept with
-          the project and win over the dictionaries.
+          word is said in this song, or ⌥-click one to say it for that place only. A word's syllables come from its notes, unless
+          you type them above. Your marks are kept with the project and win over the dictionaries.
         </p>
       ) : (
         <ul aria-label="Every stress mark" className="lyrics-list">
@@ -195,6 +216,7 @@ export function StressMarkList({ wordMarks, offered, onClear, onSplit, onWay, wa
                   Clear
                 </button>
               )}
+              <PlaceMarks entry={entry} onClearPlace={onClearPlace} />
               <SplitField entry={entry} onSplit={onSplit} />
               <WayMenu entry={entry} onWay={onWay} waysOf={waysOf} />
             </li>

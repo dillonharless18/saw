@@ -30,6 +30,7 @@ use crate::set_aside::SetAside;
 use crate::stress_overrides::StressOverrides;
 use crate::syllable_splits::SyllableSplits;
 use crate::word_ways::WordWays;
+use crate::place_stresses::PlaceStresses;
 use crate::word_stresses::WordStresses;
 use crate::{
     Automated, AutomationPoint, ControlId, Curve, CurveRefusal, EffectSlot, EffectSlotId, KnobCurve, Lyric, ReverbLeftBehind, TrackAutomation, is_straight,
@@ -129,6 +130,8 @@ struct ProjectFile {
     syllable_splits: SyllableSplits,
     #[serde(default, deserialize_with = "crate::lenient_read::read_or_default", skip_serializing_if = "WordWays::is_empty")]
     word_ways: WordWays,
+    #[serde(default, deserialize_with = "crate::lenient_read::read_or_default", skip_serializing_if = "PlaceStresses::is_empty")]
+    place_stresses: PlaceStresses,
     #[serde(default = "master_at_rest", skip_serializing_if = "master_is_at_rest")]
     master_volume: u8,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -609,6 +612,7 @@ impl Project {
             stress_overrides: self.stress_overrides.clone(),
             syllable_splits: self.syllable_splits.clone(),
             word_ways: self.word_ways.clone(),
+            place_stresses: self.place_stresses_sung(),
             master_volume: self.master_volume,
             master_volume_curve: points_file(&self.master_volume_curve),
             master_effects: effect_files(&self.master),
@@ -1321,6 +1325,7 @@ impl ProjectFile {
             stress_overrides: self.stress_overrides.clone(),
             syllable_splits: self.syllable_splits.clone(),
             word_ways: self.word_ways.clone(),
+            place_stresses: self.place_stresses.clone(),
             master_volume: self.master_volume,
             master_volume_curve,
             master,

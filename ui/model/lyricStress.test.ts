@@ -14,6 +14,7 @@ import {
 import { known, UNKNOWN, type Stress, type StressAnswer } from "./wordStress/port";
 import { NO_SPLITS, type Splits } from "./wordStress/splits";
 import { YOUR_MARK } from "./wordStress/overrides";
+import { NO_PLACES_MARKED, placesOn, type PlacesMarked } from "./wordStress/places";
 
 const BEAT = 480;
 const BAR = 4 * BEAT;
@@ -47,8 +48,58 @@ function wordsOf(notes: readonly NoteView[], text: string): SungWord[] {
   return linedUp.words;
 }
 
-const checked = (notes: readonly NoteView[], text: string, answers = FAKE_WORDS, splits: Splits = NO_SPLITS) =>
-  lyricStressCheck({ trackId: TRACK, words: wordsOf(notes, text), answers, splits, meter: FOUR_FOUR });
+const checked = (notes: readonly NoteView[], text: string, answers = FAKE_WORDS, splits: Splits = NO_SPLITS, places: PlacesMarked = NO_PLACES_MARKED) =>
+  lyricStressCheck({ trackId: TRACK, words: wordsOf(notes, text), answers, splits, places, meter: FOUR_FOUR });
+
+const markedAt = (note: NoteView, word: string, stresses: string, language = "en"): PlacesMarked =>
+  placesOn([{ trackId: note.trackId, clipId: note.clipId, noteId: note.noteId, language, word, stresses }], TRACK, "en");
+
+describe("a stress mark at one place", () => {
+  const theTwice = () => [sung("the", 0, 2 * BEAT), sung("sky", 2 * BEAT, 2 * BEAT), sung("the", BAR, 2 * BEAT), sung("sky", BAR + 2 * BEAT, 2 * BEAT)];
+
+  it("changes the findings at that place only", () => {
+    const notes = theTwice();
+
+    const { findings, here } = checked(notes, "the sky the sky", FAKE_WORDS, NO_SPLITS, markedAt(notes[2], "the", "1"));
+
+    expect(findings.map(({ bar, about }) => [bar, about])).toEqual([[1, "the"]]);
+    expect(here).toEqual([{ word: "the", bar: 2, beat: 1 }]);
+  });
+
+  it("beats the word's mark, which beats the dictionary", () => {
+    const notes = theTwice();
+    const markedStrong = new Map([...FAKE_WORDS, ["the", known(YOUR_MARK, [P])]]);
+
+    const byTheWordsMark = checked(notes, "the sky the sky", markedStrong);
+    const byThePlace = checked(notes, "the sky the sky", markedStrong, NO_SPLITS, markedAt(notes[0], "the", "0"));
+
+    expect(checked(notes, "the sky the sky").findings.map(({ bar }) => bar)).toEqual([1, 2]);
+    expect(byTheWordsMark.findings).toEqual([]);
+    expect(byThePlace.findings.map(({ bar }) => bar)).toEqual([1]);
+    expect(byThePlace.yours).toEqual(["the"]);
+  });
+
+  it("counts a one-syllable word marked strong there, which a weak word on a strong beat no longer is", () => {
+    const aBar = (at: number) => [sung("the", at, BEAT / 2), sung("sky", at + BEAT, BEAT), sung("for", at + 2 * BEAT, 2 * BEAT)];
+    const notes = [...aBar(0), ...aBar(BAR)];
+    const withFor = new Map([...FAKE_WORDS, ["for", known(FAKE, [U])]]);
+    const found = (places: PlacesMarked) => checked(notes, "the sky for the sky for", withFor, NO_SPLITS, places).findings.map(({ bar, beat, about }) => [bar, beat, about]);
+
+    expect(found(NO_PLACES_MARKED)).toEqual([
+      [1, 3, "for"],
+      [2, 3, "for"],
+    ]);
+    expect(found(markedAt(notes[2], "for", "1"))).toEqual([[2, 3, "for"]]);
+  });
+
+  it("holds only for the word it was made on and in its language", () => {
+    const notes = theTwice();
+
+    expect(checked(notes, "the sky the sky", FAKE_WORDS, NO_SPLITS, markedAt(notes[0], "a", "1")).findings).toHaveLength(2);
+    expect(checked(notes, "the sky the sky", FAKE_WORDS, NO_SPLITS, placesOn([{ ...notes[0], language: "es", word: "the", stresses: "1" }], TRACK, "en")).findings).toHaveLength(2);
+    expect(checked(notes, "the sky the sky", FAKE_WORDS, NO_SPLITS, placesOn([{ ...notes[0], trackId: TRACK + 1, language: "en", word: "the", stresses: "1" }], TRACK, "en")).findings).toHaveLength(2);
+  });
+});
 
 describe("the lyric stress checker", () => {
   it('flags "the" on beat 1 held a half note', () => {

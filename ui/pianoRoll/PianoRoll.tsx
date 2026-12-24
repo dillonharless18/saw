@@ -106,7 +106,7 @@ export interface PianoRollProps {
   behind?: readonly NoteView[];
   marked?: readonly NoteRef[];
   stressMarks?: readonly StressMark[];
-  onStressMark?(mark: StressMark): void;
+  onStressMark?(mark: StressMark, hereOnly: boolean): void;
   live?: readonly LiveNoteView[];
   clips?: readonly ClipView[];
   pads?: readonly PadView[] | null;

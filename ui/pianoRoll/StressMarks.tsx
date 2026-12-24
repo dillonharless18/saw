@@ -8,7 +8,7 @@ export interface StressMarksProps {
   marks: readonly StressMark[];
   viewport: Viewport;
   gutter: number;
-  onMark(mark: StressMark): void;
+  onMark(mark: StressMark, hereOnly: boolean): void;
 }
 
 const MARK_SIZE = 14;
@@ -27,15 +27,22 @@ const stressWorded = (mark: StressMark) => {
   return mark.answered ? `its stresses don't fit its ${mark.syllablesSung} notes` : "not known";
 };
 
-const named = (mark: StressMark) =>
-  `Stress of "${mark.word}", syllable ${mark.syllable + 1} of ${mark.syllablesSung}: ${stressWorded(mark)}${mark.yours ? ", as you marked it" : ""}`;
+const whose = (mark: StressMark) => {
+  if (mark.here) return ", marked here only";
+  return mark.yours ? ", as you marked it" : "";
+};
+
+const named = (mark: StressMark) => `Stress of "${mark.word}", syllable ${mark.syllable + 1} of ${mark.syllablesSung}: ${stressWorded(mark)}${whose(mark)}`;
+
+const stressForTheSong = (mark: StressMark) => mark.wholeSongStresses?.[mark.syllable] ?? null;
 
 const told = (mark: StressMark) => {
   if (mark.splitNotSung) return "Change its syllables, or take them from the notes, under Lyrics in the chat";
-  return `Click to make it ${clickMakes(nextOnClick(mark.stress))}`;
+  const here = `⌥-click to make it ${clickMakes(nextOnClick(mark.stress))} here only`;
+  return `Click to make it ${clickMakes(nextOnClick(stressForTheSong(mark)))} for the whole song; ${here}${mark.here ? "; clear it here under Lyrics in the chat" : ""}`;
 };
 
-const markClassName = (mark: StressMark) => `stress-mark is-${stressOf(mark)}${mark.yours ? " is-yours" : ""}`;
+const markClassName = (mark: StressMark) => `stress-mark is-${stressOf(mark)}${mark.yours ? " is-yours" : ""}${mark.here ? " is-here" : ""}`;
 
 const inView = (x: number, viewport: Viewport) => x >= 0 && x < viewport.width;
 
@@ -53,7 +60,7 @@ export function StressMarks({ marks, viewport, gutter, onMark }: StressMarksProp
             aria-label={named(mark)}
             title={`${named(mark)}. ${told(mark)}. ${LEGEND}.`}
             disabled={mark.splitNotSung !== null}
-            onClick={() => onMark(mark)}
+            onClick={(event) => onMark(mark, event.altKey)}
             style={{ left: gutter + x, top: y - MARK_SIZE, width: MARK_SIZE, height: MARK_SIZE }}
           >
             {GLYPH[stressOf(mark)]}

@@ -43,6 +43,7 @@ describe("kept stress checks after a re-check", () => {
     asked: { track: "Vocals", startBar: 0, endBar: 0, language: "en", words },
     words: [],
     answers: new Map(),
+    places: new Map(),
     splits: new Map(),
     beneath: new Map(),
     judgedWith: "[]",

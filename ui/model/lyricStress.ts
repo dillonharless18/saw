@@ -3,6 +3,7 @@ import { asChecked, type Finding, type NoteAsChecked } from "./findings";
 import { isYourMark, YOUR_MARK } from "./wordStress/overrides";
 import { isKnown, wordKey, type Stress, type StressAnswer, type Way, type WordStress } from "./wordStress/port";
 import { isChosenWay, waysNumbered } from "./wordStress/ways";
+import { answerAt, isYourMarkHere, type PlacesMarked } from "./wordStress/places";
 import { splitShown, type Splits } from "./wordStress/splits";
 import { plural } from "./toldWords";
 
@@ -35,10 +36,17 @@ export interface StressCheck {
   notLinedUp: string[];
   splitNotSung: string[];
   yours: string[];
+  here: WordHere[];
   chosen: WordSaid[];
   choices: ChoiceFound[];
   shared: number;
   words: number;
+}
+
+export interface WordHere {
+  word: string;
+  bar: number;
+  beat: number;
 }
 
 export interface WordSaid {
@@ -271,6 +279,7 @@ export interface StressCheckInput {
   words: readonly SungWord[];
   answers: ReadonlyMap<string, StressAnswer>;
   splits: Splits;
+  places: PlacesMarked;
   meter: Meter;
 }
 
@@ -296,13 +305,18 @@ const addOnce = (words: string[], word: string) => {
   if (!words.includes(word)) words.push(word);
 };
 
-function tally(check: StressCheck, word: SungWord, answer: StressAnswer | undefined, verdict: Verdict): void {
+export const firstNoteOf = (word: SungWord): NoteAsChecked => word.syllables[0].notes[0];
+
+const hereOf = (word: SungWord, meter: Meter): WordHere => ({ word: word.key, bar: barOf(word.syllables[0].startTick, meter), beat: beatOf(word.syllables[0].startTick, meter) });
+
+function tally(check: StressCheck, word: SungWord, answer: StressAnswer | undefined, verdict: Verdict, meter: Meter): void {
   if (verdict.kind === "shared") {
     check.shared++;
     return;
   }
   check.words++;
   if (isYourMark(answer)) addOnce(check.yours, word.key);
+  if (isYourMarkHere(answer)) check.here.push(hereOf(word, meter));
   if (isChosenWay(answer) && !check.chosen.some((each) => each.word === word.key)) check.chosen.push({ word: word.key, way: answer.said });
   if (isKnown(answer) && hasAChoice(word, answer, verdict) && !check.choices.some((each) => each.word === word.key)) check.choices.push({ word: word.key, ways: answer.ways });
   if (verdict.kind === "unknown") addOnce(check.unknown, word.key);
@@ -329,25 +343,25 @@ function sungAs(word: SungWord, verdict: Verdict): SungStress[] {
 
 type AnswerOf = (word: SungWord) => StressAnswer | undefined;
 
-const answerByKey =
-  (answers: ReadonlyMap<string, StressAnswer>): AnswerOf =>
+export const answerHereOrForTheSong =
+  (answers: ReadonlyMap<string, StressAnswer>, places: PlacesMarked): AnswerOf =>
   (word) =>
-    answers.get(word.key);
+    answerAt(places, firstNoteOf(word), word.key) ?? answers.get(word.key);
 
-function judged(words: readonly SungWord[], answerOf: AnswerOf, splits: Splits): { check: StressCheck; sung: SungStress[] } {
-  const check: StressCheck = { findings: [], unknown: [], notLinedUp: [], splitNotSung: [], yours: [], chosen: [], choices: [], shared: 0, words: 0 };
+function judged(words: readonly SungWord[], answerOf: AnswerOf, splits: Splits, meter: Meter): { check: StressCheck; sung: SungStress[] } {
+  const check: StressCheck = { findings: [], unknown: [], notLinedUp: [], splitNotSung: [], yours: [], here: [], chosen: [], choices: [], shared: 0, words: 0 };
   const sung: SungStress[] = [];
   for (const word of words) {
     const answer = answerOf(word);
     const verdict = verdictOn(word, answer, splits.get(word.key));
-    tally(check, word, answer, verdict);
+    tally(check, word, answer, verdict, meter);
     sung.push(...sungAs(word, verdict));
   }
   return { check, sung };
 }
 
-export function lyricStressCheck({ trackId, words, answers, splits, meter }: StressCheckInput): StressCheck {
-  const { check, sung } = judged(words, answerByKey(answers), splits);
+export function lyricStressCheck({ trackId, words, answers, splits, places, meter }: StressCheckInput): StressCheck {
+  const { check, sung } = judged(words, answerHereOrForTheSong(answers, places), splits, meter);
   const found: Found[] = [];
   const wordsFound = new Set<SungWord>();
   sung.forEach(({ judged: judgedWord }, at) => {
@@ -385,8 +399,11 @@ const chosenTold = (chosen: readonly WordSaid[]) => listedWith(chosen.map(({ wor
 
 const choicesTold = (choices: readonly ChoiceFound[]) => listedWith(choices.map(({ word, ways }) => `"${word}" ${waysNumbered(ways)}`), "; ");
 
-const wordsNotJudgedLines = ({ unknown, notLinedUp, splitNotSung, yours, chosen, choices, shared }: StressCheck): string[] =>
+const hereTold = (here: readonly WordHere[]) => listed(here.map(({ word, bar, beat }) => `"${word}" at bar ${bar} beat ${beat}`));
+
+const wordsNotJudgedLines = ({ unknown, notLinedUp, splitNotSung, yours, here, chosen, choices, shared }: StressCheck): string[] =>
   [
+    here.length > 0 ? `Stressed there as the user marked them at one place, which wins there over their mark for the whole song: ${hereTold(here)}.` : "",
     yours.length > 0 ? `Stressed as the user marked them by hand, which wins over any dictionary: ${listed(yours)}.` : "",
     chosen.length > 0 ? `Said the way the user chose: ${chosenTold(chosen)}.` : "",
     choices.length > 0 ? `Said more than one way, none chosen, judged by the first: ${choicesTold(choices)}.` : "",

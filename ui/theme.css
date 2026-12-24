@@ -4603,8 +4603,20 @@ button.chat-picture {
   color: var(--accent);
 }
 
+.stress-mark.is-here {
+  color: var(--text);
+  border: 1px solid currentColor;
+}
+
 .stress-mark:disabled {
   cursor: default;
+}
+
+.stress-mark-places {
+  margin: 2px 0 4px;
+  padding-left: 10px;
+  list-style: none;
+  border-left: 2px solid var(--border);
 }
 
 .stress-mark-split {

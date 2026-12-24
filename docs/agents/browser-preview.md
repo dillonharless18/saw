@@ -12,7 +12,7 @@ SAW's window in an ordinary browser tab, with the UI tests' stand-in engine (`ui
 
 ## Scenes
 
-Each scene is a file of its own in `ui/preview/scenes/`, and the file's name is the scene's name: `ui/preview/scenes/lens.ts` opens at `?scene=lens`. The preview finds the files by itself, so a scene is added by adding a file and nothing else. A scene's file exports `shows`, one line saying what it shows, and `scene(name)`, which builds it, mostly with `sceneOf` and the song, tracks and helpers in `ui/preview/sceneParts.ts`. Data only the new scene uses goes in its own file. `http://localhost:1430/preview/` lists every scene with its `shows` line; so does `grep -h "export const shows" ui/preview/scenes/*.ts`.
+Each scene is a file of its own in `ui/preview/scenes/`, and the file's name is the scene's name: `ui/preview/scenes/lens.ts` opens at `?scene=lens`. The preview finds the files by itself, so a scene is added by adding a file and nothing else. A scene's file exports `shows`, one line saying what it shows, and `scene(name)`, which builds it, mostly with `sceneOf` and the song, tracks and helpers in `ui/preview/sceneParts.ts`. Data only the new scene uses goes in the scene's file, not in `sceneParts.ts`; `scenes/` holds scene files and nothing else, since every `.ts` file there is taken for a scene. A scene in a gallery colour theme is named `colours-<theme>`. `http://localhost:1430/preview/` lists every scene with its `shows` line; so does `grep -h "export const shows" ui/preview/scenes/*.ts`.
 
 Asking Claude anything after a scene's script gets one fixed reply saying the replies are scripted. No API key and no network are used.
 

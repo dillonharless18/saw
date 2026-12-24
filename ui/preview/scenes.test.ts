@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { galleryColourTheme } from "../themes/gallery";
-import { COLOURS_SHOWN, SCENE_NAMES, sceneNamed, sceneShows } from "./scenes";
+import { SCENE_NAMES, sceneNamed, sceneShows } from "./scenes";
 
 const SCENES_OF_2026_12_24 = [
   "about",
@@ -81,14 +81,13 @@ describe("the preview's scenes", () => {
     expect(sceneShows(name).length).toBeGreaterThan(0);
   });
 
-  it("shows the lens scene with each of four gallery colour themes kept, and every other scene on SAW's own", () => {
-    const coloured = SCENE_NAMES.filter((name) => sceneNamed(name)!.colourTheme !== "SAW");
-    expect(coloured).toEqual(COLOURS_SHOWN.map((theme) => `colours-${theme.toLowerCase()}`).sort());
-    for (const theme of COLOURS_SHOWN) {
-      const scene = sceneNamed(`colours-${theme.toLowerCase()}`)!;
-      expect(scene.colourTheme).toBe(theme);
-      expect(galleryColourTheme(theme)?.theme).toBeTruthy();
-      const lens = sceneNamed("lens")!;
+  it("shows a coloured scene as the lens scene with a gallery colour theme kept, named for its theme, and every other scene on SAW's own", () => {
+    const coloured = SCENE_NAMES.map((name) => sceneNamed(name)!).filter((scene) => scene.colourTheme !== "SAW");
+    const lens = sceneNamed("lens")!;
+    expect(coloured.map((scene) => scene.name)).toEqual(expect.arrayContaining(["colours-midnight", "colours-sunset", "colours-forest", "colours-sand"]));
+    for (const scene of coloured) {
+      expect(scene.name).toBe(`colours-${scene.colourTheme.toLowerCase()}`);
+      expect(galleryColourTheme(scene.colourTheme)?.theme).toBeTruthy();
       expect([scene.project, scene.proposal, scene.opening]).toEqual([lens.project, lens.proposal, lens.opening]);
     }
   });

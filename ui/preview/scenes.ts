@@ -4,8 +4,6 @@ import type { TrackHeadPart } from "../trackHeads";
 import type { FakeHit, NextProposal } from "../testing/fakeBridge";
 import type { Script } from "../testing/scriptedProvider";
 
-export { COLOURS_SHOWN } from "./sceneParts";
-
 export type Opening =
   | { type: "none" }
   | { type: "ask"; question: string; shows: string }

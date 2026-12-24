@@ -7,17 +7,17 @@ import { asks, callOn, says } from "../testing/scriptedProvider";
 import { aReading, drumsAt } from "../testing/toneFixture";
 import type { Opening, Scene } from "./scenes";
 
-export const BEAT = emptyProject.ticksPerBeat;
+const BEAT = emptyProject.ticksPerBeat;
 export const BAR = emptyProject.ticksPerBar;
-export const BEATS_PER_BAR = BAR / BEAT;
+const BEATS_PER_BAR = BAR / BEAT;
 export const SONG_BARS = 8;
-export const PREVIEW_KEY = "preview-key";
-export const NO_OPENING: Opening = { type: "none" };
+const PREVIEW_KEY = "preview-key";
+const NO_OPENING: Opening = { type: "none" };
 export const NO_PLUGINS: PluginsView = { scanning: false, found: [], effects: [], notRunning: [] };
 
 export type Played = [pitch: number, beat: number, beats: number, velocity?: number];
 
-export const played = (trackId: number, clipId: number, notes: Played[], firstNoteId: number): NoteView[] =>
+const played = (trackId: number, clipId: number, notes: Played[], firstNoteId: number): NoteView[] =>
   notes.map(([pitch, beat, beats, velocity = 100], index) => ({
     clipId,
     noteId: firstNoteId + index,
@@ -29,14 +29,14 @@ export const played = (trackId: number, clipId: number, notes: Played[], firstNo
     lyric: "",
   }));
 
-export const everyBar = (bars: number, firstBar: number, oneBar: Played[]): Played[] =>
+const everyBar = (bars: number, firstBar: number, oneBar: Played[]): Played[] =>
   Array.from({ length: bars }, (_, bar) => oneBar.map(([pitch, beat, beats, velocity]): Played => [pitch, (firstBar - 1 + bar) * BEATS_PER_BAR + beat, beats, velocity])).flat();
 
-export const KICK = 36;
-export const SNARE = 38;
-export const CLOSED_HAT = 42;
+const KICK = 36;
+const SNARE = 38;
+const CLOSED_HAT = 42;
 
-export const BEAT_BAR: Played[] = [
+const BEAT_BAR: Played[] = [
   [KICK, 0, 0.25],
   [CLOSED_HAT, 0.5, 0.25, 70],
   [SNARE, 1, 0.25],
@@ -47,20 +47,20 @@ export const BEAT_BAR: Played[] = [
   [CLOSED_HAT, 3.5, 0.25, 70],
 ];
 
-export const BASS_LINE: Played[] = [33, 33, 29, 29, 36, 36, 31, 31].flatMap((root, bar): Played[] => [
+const BASS_LINE: Played[] = [33, 33, 29, 29, 36, 36, 31, 31].flatMap((root, bar): Played[] => [
   [root, bar * BEATS_PER_BAR, 1.5],
   [root, bar * BEATS_PER_BAR + 2, 1],
   [root + 7, bar * BEATS_PER_BAR + 3, 1, 85],
 ]);
 
-export const CHORDS: Played[] = [
+const CHORDS: Played[] = [
   [57, 60, 64],
   [53, 57, 60],
   [60, 64, 67],
   [55, 59, 62],
 ].flatMap((chord, index) => chord.map((pitch): Played => [pitch, index * 8, 7.5, 80]));
 
-export const HOOK: Played[] = [
+const HOOK: Played[] = [
   [69, 16, 1],
   [72, 17, 0.5],
   [74, 17.5, 0.5],
@@ -77,7 +77,7 @@ export const HOOK: Played[] = [
   [74, 30, 2],
 ];
 
-export const PAD: Played[] = [
+const PAD: Played[] = [
   [45, 0, 16, 60],
   [52, 0, 16, 60],
   [41, 16, 16, 60],
@@ -88,11 +88,11 @@ export const DRUMS = 1;
 export const BASS = 2;
 export const KEYS = 3;
 export const HOOK_TRACK = 4;
-export const PAD_TRACK = 5;
+const PAD_TRACK = 5;
 
-export const wholeSong = (id: number, name: string) => [clipOverBars(id, name, 1, SONG_BARS, BAR)];
+const wholeSong = (id: number, name: string) => [clipOverBars(id, name, 1, SONG_BARS, BAR)];
 
-export const SONG_TRACKS: TrackView[] = [
+const SONG_TRACKS: TrackView[] = [
   track(DRUMS, "Drums", { sound: "drums", clips: wholeSong(DRUMS, "Beat") }),
   track(BASS, "Bass", { sound: "bass", clips: wholeSong(BASS, "Bassline") }),
   track(KEYS, "Keys", { sound: "epiano", clips: wholeSong(KEYS, "Chords") }),
@@ -100,7 +100,7 @@ export const SONG_TRACKS: TrackView[] = [
   track(PAD_TRACK, "Pad", { sound: "warm-pad", clips: wholeSong(PAD_TRACK, "Pad") }),
 ];
 
-export const SONG_NOTES: NoteView[] = [
+const SONG_NOTES: NoteView[] = [
   ...played(DRUMS, DRUMS, everyBar(SONG_BARS, 1, BEAT_BAR), 1),
   ...played(BASS, BASS, BASS_LINE, 100),
   ...played(KEYS, KEYS, CHORDS, 200),
@@ -108,18 +108,18 @@ export const SONG_NOTES: NoteView[] = [
   ...played(PAD_TRACK, PAD_TRACK, PAD, 400),
 ];
 
-export const HOOK_WORDS = ["Hold", "on", "to", "me", "now", "the", "night", "is", "cold", "and", "we", "are", "far", "home"];
+const HOOK_WORDS = ["Hold", "on", "to", "me", "now", "the", "night", "is", "cold", "and", "we", "are", "far", "home"];
 
 export const SUNG_HOOK: NoteView[] = SONG_NOTES.map((note) =>
   note.trackId === HOOK_TRACK ? { ...note, lyric: HOOK_WORDS[note.noteId - 300] ?? "" } : note,
 );
 
-export const C5 = 72;
-export const C_SHARP_5 = 73;
-export const QUIET_TO_LOUD = [1, 24, 48, 64, 80, 104, 127];
-export const FIRST_HOOK_BEAT = 16;
+const C5 = 72;
+const C_SHARP_5 = 73;
+const QUIET_TO_LOUD = [1, 24, 48, 64, 80, 104, 127];
+const FIRST_HOOK_BEAT = 16;
 
-export const quietToLoudOn = (pitch: number, firstBeat: number): Played[] => QUIET_TO_LOUD.map((velocity, place) => [pitch, firstBeat + place, 1, velocity]);
+const quietToLoudOn = (pitch: number, firstBeat: number): Played[] => QUIET_TO_LOUD.map((velocity, place) => [pitch, firstBeat + place, 1, velocity]);
 
 export const SUNG_QUIET_TO_LOUD: NoteView[] = [
   ...SONG_NOTES.filter((note) => note.trackId !== HOOK_TRACK),
@@ -132,14 +132,14 @@ export const WORDS_MARKED: Pick<ProjectView, "stressOverrides" | "syllableSplits
   wordWays: { en: { either: "AY1 DH ER0" } },
 };
 
-export const CRASH = 49;
-export const A_CRASH_EVERY_FOUR_BARS: Played[] = [
+const CRASH = 49;
+const A_CRASH_EVERY_FOUR_BARS: Played[] = [
   [CRASH, 0, 0.25],
   [CRASH, 4 * BEATS_PER_BAR, 0.25],
 ];
 export const BEAT_WITH_CRASHES: NoteView[] = [...SONG_NOTES, ...played(DRUMS, DRUMS, A_CRASH_EVERY_FOUR_BARS, 500)];
 
-export const A_MINOR = { root: 9, scale: "minor", pitchClasses: [9, 11, 0, 2, 4, 5, 7] };
+const A_MINOR = { root: 9, scale: "minor", pitchClasses: [9, 11, 0, 2, 4, 5, 7] };
 
 export const song = (showing: number, changed: Partial<ProjectView> = {}): ProjectView => ({
   ...emptyProject,
@@ -200,7 +200,7 @@ export const REVIEW_SAID = `It sits well in A minor at this tempo.
 5.1.000 E5 1/4 v96
 \`\`\`
 C#, bar_3 and 5 * 3 stay as written.`;
-export const A_NOTE_THE_STAND_IN_REPLACES = "1.1.000 A3 1/4 v100";
+const A_NOTE_THE_STAND_IN_REPLACES = "1.1.000 A3 1/4 v100";
 
 export const writeMelody: ToolCall = {
   id: "preview-write",
@@ -221,7 +221,7 @@ export const STILL_WRITING_SAID = "Writing the melody now, then a second take";
 export const FIRST_CALL = callOn({ input: 14, cacheWritten1h: 45_600, output: 2_350 });
 export const SECOND_CALL = callOn({ input: 220, cacheWritten1h: 2_600, cacheRead: 45_600, output: 410 });
 
-export const pluckRow = (notes: number, removed: number) => ({
+const pluckRow = (notes: number, removed: number) => ({
   name: "Synth",
   notes: notes + removed,
   kinds: [
@@ -231,7 +231,7 @@ export const pluckRow = (notes: number, removed: number) => ({
   summary: "A plucked line that climbs through the bar.",
 });
 
-export const KEPT_ID = 3;
+const KEPT_ID = 3;
 
 export const EARLIER_CARDS: SavedChatEntry[] = [
   { from: "user", text: "Give me a background line, two ways." },
@@ -309,7 +309,7 @@ export const renameSynth: ToolCall = {
 export const SUNG_LINE_ASKED = "Write a sung line for bars 1 to 4.";
 export const SUNG_LINE_SAID = "I wrote a sung line over bars 1 to 4 on C5 and C#5, from a whisper to full voice. Press Original to hear what was there.";
 
-export const sungFromQuietToLoud = (pitch: number, firstWord: number): ProposedNote[] =>
+const sungFromQuietToLoud = (pitch: number, firstWord: number): ProposedNote[] =>
   QUIET_TO_LOUD.map((velocity, place) => ({ pitch, startTick: place * 2 * BEAT, durationTicks: 2 * BEAT - BEAT / 4, velocity, lyric: HOOK_WORDS[firstWord + place] }));
 
 export const SUNG_LINE: ProposedNote[] = [...sungFromQuietToLoud(C5, 0), ...sungFromQuietToLoud(C_SHARP_5, QUIET_TO_LOUD.length)];
@@ -355,7 +355,7 @@ export const sceneOf = (name: string, project: ProjectView, rest: Partial<Omit<S
 
 export const LOWPASS = { id: "au:aufx:lpas:appl", name: "AULowpass", maker: "Apple", kind: "Filter", drawn: false } as const;
 export const DELAY = { id: "au:aufx:dely:appl", name: "AUDelay", maker: "Apple", kind: "Delay", drawn: false } as const;
-export const NOT_INSTALLED = "au:aufx:Vrb1:Acme";
+const NOT_INSTALLED = "au:aufx:Vrb1:Acme";
 export const EFFECTS_FOUND: PluginsView = { ...NO_PLUGINS, effects: [LOWPASS, DELAY], notRunning: [{ of: { strip: "track", track: KEYS }, effect: 2, state: "missing" }] };
 export const MATRIX_REVERB = { id: "au:aufx:mrev:appl", name: "AUMatrixReverb", maker: "Apple", kind: "Reverb", drawn: false } as const;
 export const REVERB_FOUND: PluginsView = { ...NO_PLUGINS, effects: [LOWPASS, DELAY, MATRIX_REVERB] };
@@ -368,8 +368,8 @@ export const settingUpReverb = (id: string, input: object): ToolCall => ({
 });
 export const MASTER_THROUGH_EFFECTS = { masterEffects: [LOWPASS.id, DELAY.id, NOT_INSTALLED], masterEffectsOn: [true, false, true] };
 export const MASTER_EFFECTS_FOUND: PluginsView = { ...EFFECTS_FOUND, notRunning: [...EFFECTS_FOUND.notRunning, { of: { strip: "master" }, effect: 2, state: "missing" }] };
-export const INSTRUMENT = { id: "au:aumu:dls :appl", name: "DLSMusicDevice", maker: "Apple" };
-export const INSTRUMENT_NOT_INSTALLED = "au:aumu:Smpl:Acme";
+const INSTRUMENT = { id: "au:aumu:dls :appl", name: "DLSMusicDevice", maker: "Apple" };
+const INSTRUMENT_NOT_INSTALLED = "au:aumu:Smpl:Acme";
 export const INSTRUMENTS_FOUND: PluginsView = { ...NO_PLUGINS, found: [INSTRUMENT], notRunning: [{ of: { strip: "track", track: PAD_TRACK }, state: "missing" }] };
 export const PLAYING_PLUGINS: TrackView[] = SONG_TRACKS.map((shown) =>
   shown.id === KEYS ? { ...shown, plugin: INSTRUMENT.id, pluginSound: "80's Sci-Fi Movie" } : shown.id === PAD_TRACK ? { ...shown, plugin: INSTRUMENT_NOT_INSTALLED } : shown,
@@ -377,30 +377,30 @@ export const PLAYING_PLUGINS: TrackView[] = SONG_TRACKS.map((shown) =>
 export const KEYS_THROUGH_EFFECTS: TrackView[] = SONG_TRACKS.map((shown) => (shown.id === KEYS ? { ...shown, effects: [LOWPASS.id, DELAY.id, NOT_INSTALLED], effectsOn: [true, false, true] } : shown));
 export const MIXED_THROUGH_EFFECTS: TrackView[] = MIXED_TRACKS.map((mixed) => (mixed.id === KEYS ? { ...mixed, effects: [LOWPASS.id, DELAY.id, NOT_INSTALLED], effectsOn: [true, false, true] } : mixed));
 
-export const ECHO_BUS = 1;
-export const ROOM_BUS = 2;
-export const PLATE_BUS = 3;
+const ECHO_BUS = 1;
+const ROOM_BUS = 2;
+const PLATE_BUS = 3;
 export const SEND_BUSES: BusView[] = [
   bus(ECHO_BUS, "Echo"),
   bus(ROOM_BUS, "Room"),
   bus(PLATE_BUS, "Plate"),
 ];
-export const ALL_SEND_BUSES = SEND_BUSES.map((bus) => bus.id);
+const ALL_SEND_BUSES = SEND_BUSES.map((bus) => bus.id);
 export const SAWS_REVERB_FOUND = { id: SAWS_REVERB, name: "Reverb", maker: "SAW", kind: "Reverb", drawn: true } as const;
 export const SAWS_FILTER_FOUND = { id: SAWS_FILTER, name: "Filter", maker: "SAW", kind: "Filter", drawn: true } as const;
 export const KEYS_THROUGH_SAWS_FILTER: TrackView[] = SONG_TRACKS.map((shown) => (shown.id === KEYS ? { ...shown, effects: [SAWS_FILTER_FOUND.id], effectsOn: [true] } : shown));
 export const ON_KEYS = { strip: "track", track: KEYS } as const;
 export const KEYS_THROUGH_PLUGINS: TrackView[] = SONG_TRACKS.map((shown) => (shown.id === KEYS ? { ...shown, effects: [LOWPASS.id, NOT_INSTALLED], effectsOn: [true, true] } : shown));
-export const KEYS_LOWPASS_SLOT = 910;
-export const KEYS_MISSING_SLOT = 911;
-export const LOWPASS_LABEL = `${LOWPASS.name} (${LOWPASS.maker})`;
-export const A_KNOB_THE_LOWPASS_TOOK_AWAY = 7;
-export const A_KNOB_OF_THE_MISSING_PLUGIN = 2;
-export const LOWPASS_CONTROLS: EffectControl[] = [
+const KEYS_LOWPASS_SLOT = 910;
+const KEYS_MISSING_SLOT = 911;
+const LOWPASS_LABEL = `${LOWPASS.name} (${LOWPASS.maker})`;
+const A_KNOB_THE_LOWPASS_TOOK_AWAY = 7;
+const A_KNOB_OF_THE_MISSING_PLUGIN = 2;
+const LOWPASS_CONTROLS: EffectControl[] = [
   { id: 0, name: "Cutoff", unit: "Hz", least: 10, most: 21800, value: 6900, rest: 6900, valueNames: [], row: 0 },
   { id: 1, name: "Resonance", unit: "dB", least: -20, most: 40, value: 0, rest: 0, valueNames: [], row: 0 },
 ];
-export const LOWPASS_READ = effectKnobsOf(ON_KEYS, 0, KEYS_LOWPASS_SLOT, LOWPASS_LABEL, LOWPASS_CONTROLS, {
+const LOWPASS_READ = effectKnobsOf(ON_KEYS, 0, KEYS_LOWPASS_SLOT, LOWPASS_LABEL, LOWPASS_CONTROLS, {
   0: [
     { tick: 0, value: 0.3, bend: 0.4 },
     { tick: 4 * BAR, value: 0.95 },
@@ -435,7 +435,7 @@ export const KEYS_PLUGIN_KNOBS: EffectKnobsView[] = [
 export const LOWPASS_CUTOFF_LANE = `${LOWPASS_LABEL} \u203a Cutoff`;
 export const LOWPASS_KNOB_GONE_LANE = `${LOWPASS_LABEL} \u203a Knob ${A_KNOB_THE_LOWPASS_TOOK_AWAY}`;
 export const MISSING_PLUGINS_LANE = `${NOT_INSTALLED} \u203a Knob ${A_KNOB_OF_THE_MISSING_PLUGIN}`;
-export const KEYS_FILTER_SLOT = 900;
+const KEYS_FILTER_SLOT = 900;
 export const KEYS_FILTER_SWEPT = [
   effectKnobsOf({ strip: "track", track: KEYS }, 0, KEYS_FILTER_SLOT, "Filter (SAW)", sawsFilterControls(0, 20000, 0, [0, 50, 0]), {
     1: [
@@ -469,8 +469,8 @@ export const SENDING_TRACKS: TrackView[] = MIXED_THROUGH_EFFECTS.map((mixed) => 
   return { ...mixed, sends: its, busesItMaySendTo: ALL_SEND_BUSES.filter((bus) => !its.some((send) => send.busId === bus)) };
 });
 
-export const DRUM_BUS = 4;
-export const VOCAL_BUS = 5;
+const DRUM_BUS = 4;
+const VOCAL_BUS = 5;
 export const ROUTED_BUSES: BusView[] = [
   bus(DRUM_BUS, "Drum Bus", { effects: [LOWPASS.id], effectsOn: [true], keptHeardBy: ["Drums"], busesItMaySendTo: [VOCAL_BUS] }),
   bus(VOCAL_BUS, "Vocals", { volume: 0.8, pan: -10, busesItMaySendTo: [DRUM_BUS] }),
@@ -495,7 +495,7 @@ export const SOME_NOTES_KEPT_APART: TrackView[] = MIXED_TRACKS.map((shown) =>
 );
 export const DRUMS_BASS_AND_PAD_FOLDED: TrackView[] = MIXED_TRACKS.map((shown) => ({ ...shown, folded: [DRUMS, BASS, PAD_TRACK].includes(shown.id) }));
 
-export const ARRANGED_CLIPS: Record<number, TrackView["clips"]> = {
+const ARRANGED_CLIPS: Record<number, TrackView["clips"]> = {
   [DRUMS]: [clipOverBars(DRUMS, "Beat", 3, 6, BAR)],
   [KEYS]: [clipOverBars(KEYS, "Verse", 1, 4, BAR), clipOverBars(KEYS + 10, "Chorus", 5, 4, BAR)],
   [PAD_TRACK]: [clipOverBars(PAD_TRACK, "Pad", 1, 2, BAR), clipOverBars(PAD_TRACK + 10, "Swell", 7, 2, BAR)],
@@ -506,14 +506,14 @@ export const ARRANGED_THREE_TIMES: TrackView[] = [1, 2, 3].flatMap((take) =>
     take === 1 ? each : { ...each, id: each.id + 100 * take, name: `${each.name} ${take}`, clips: each.clips.map((clip) => ({ ...clip, id: clip.id + 1000 * take })) },
   ),
 );
-export const BIG_SONG_COPIES = 20;
-export const copyId = (id: number, take: number) => id + 1000 * take;
+const BIG_SONG_COPIES = 20;
+const copyId = (id: number, take: number) => id + 1000 * take;
 export const BIG_SONG_TRACKS: TrackView[] = Array.from({ length: BIG_SONG_COPIES }, (_, take) =>
   ARRANGED_TRACKS.map((each) =>
     take === 0 ? each : { ...each, id: copyId(each.id, take), name: `${each.name} ${take + 1}`, clips: each.clips.map((clip) => ({ ...clip, id: copyId(clip.id, take) })) },
   ),
 ).flat();
-export const holdingClip = (note: NoteView) =>
+const holdingClip = (note: NoteView) =>
   ARRANGED_TRACKS.find((each) => each.id === note.trackId)?.clips.find((clip) => note.startTick >= clip.startTick && note.startTick < clip.endTick);
 export const ARRANGED_NOTES: NoteView[] = SONG_NOTES.flatMap((note) => {
   const clip = holdingClip(note);
@@ -545,18 +545,18 @@ export const PLAYING_MASTER: MasterSideView[] = [
   { side: "right", level: 0.6, clipped: false },
 ];
 
-export const LENS_ASKED = "Open up the Keys chords in bars 5 to 8.";
-export const LENS_SAID = "I spread the Keys chords in bars 5 to 8 into rising arpeggios. Have a listen.";
-export const LENS_BARS = { startTick: 4 * BAR, endTick: SONG_BARS * BAR };
-export const keysInLensBars = SONG_NOTES.filter((note) => note.trackId === KEYS && note.startTick >= LENS_BARS.startTick);
-export const ARPEGGIOS: ProposedNote[] = [57, 60, 64, 69, 53, 57, 60, 65, 55, 59, 62, 67, 52, 56, 59, 64].map((pitch, index) => ({
+const LENS_ASKED = "Open up the Keys chords in bars 5 to 8.";
+const LENS_SAID = "I spread the Keys chords in bars 5 to 8 into rising arpeggios. Have a listen.";
+const LENS_BARS = { startTick: 4 * BAR, endTick: SONG_BARS * BAR };
+const keysInLensBars = SONG_NOTES.filter((note) => note.trackId === KEYS && note.startTick >= LENS_BARS.startTick);
+const ARPEGGIOS: ProposedNote[] = [57, 60, 64, 69, 53, 57, 60, 65, 55, 59, 62, 67, 52, 56, 59, 64].map((pitch, index) => ({
   pitch,
   startTick: LENS_BARS.startTick + index * BEAT,
   durationTicks: BEAT * 0.9,
   velocity: 96 - (index % 4) * 6,
   lyric: "",
 }));
-export const writeArpeggios: ToolCall = {
+const writeArpeggios: ToolCall = {
   id: "preview-lens",
   name: "write_notes",
   input: {
@@ -584,8 +584,6 @@ export const REMEMBERED: Preference[] = [
   { text: "Writes in minor keys more often than major", added: "2026-12-14" },
 ];
 
-export const COLOURS_SHOWN = ["Midnight", "Sunset", "Forest", "Sand"] as const;
-
 
 
 export const TONE_READ = aReading({
@@ -608,9 +606,9 @@ export const TONE_READ = aReading({
   swingSelected: 0,
 });
 
-export const SIXTEENTH_SECONDS = 0.15;
+const SIXTEENTH_SECONDS = 0.15;
 
-export const hitsAt = (phrase: number, steps: number[]) => steps.map((step) => ({ phrase, seconds: 0.4 + step * SIXTEENTH_SECONDS }));
+const hitsAt = (phrase: number, steps: number[]) => steps.map((step) => ({ phrase, seconds: 0.4 + step * SIXTEENTH_SECONDS }));
 
 export const TAUGHT_PHRASE: TaughtSoundView[] = [
   { id: 0, pad: "kick", colour: 0, name: null, hits: hitsAt(0, [0, 3, 6, 8, 11]) },
@@ -619,7 +617,7 @@ export const TAUGHT_PHRASE: TaughtSoundView[] = [
   { id: 3, pad: "snare", colour: 3, name: "pencil tap", hits: hitsAt(0, [14]) },
 ];
 
-export const takeHit = (step: number, pad: string, colour: number | null, unclear = false): TakeHitView => ({
+const takeHit = (step: number, pad: string, colour: number | null, unclear = false): TakeHitView => ({
   seconds: step * SIXTEENTH_SECONDS,
   pad,
   sound: colour,

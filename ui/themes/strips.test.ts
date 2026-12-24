@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { asPicked } from "./coloursOf";
+import { accentAsPicked, backgroundAsPicked, noteAsPicked } from "./coloursOf";
 import { galleryColourTheme } from "./gallery";
 import { backgroundColourPlainly, backgroundHuePlainly, heldOnStrip, stopsAlong, stripColours, stripGradient, STRIPS, withStripAt } from "./strips";
 
@@ -35,13 +35,13 @@ describe("the strips", () => {
     const accent = strip("Accent");
     const colours = stripColours(graphite, accent, "dark");
     expect(colours).toHaveLength(stopsAlong(accent).length);
-    expect(colours[0]).toBe(asPicked({ ...graphite, accentHue: 0 }, "dark").accent);
-    expect(stripColours(graphite, strip("Deeper or softer"), "light").at(-1)).toBe(asPicked({ ...graphite, depth: 100 }, "light").background);
+    expect(colours[0]).toBe(accentAsPicked({ ...graphite, accentHue: 0 }, "dark"));
+    expect(stripColours(graphite, strip("Deeper or softer"), "light").at(-1)).toBe(backgroundAsPicked({ ...graphite, depth: 100 }, "light"));
     expect(new Set(colours).size).toBeGreaterThan(8);
     expect(stripColours(graphite, strip("Background"), "dark")[3]).toBe(backgroundHuePlainly({ ...graphite, backgroundHue: 90 }, "dark"));
     expect(stripColours(graphite, strip("How much colour in the background"), "dark")[0]).toBe(backgroundColourPlainly({ ...graphite, backgroundColour: 0 }, "dark"));
     expect(new Set(stripColours(graphite, strip("Background"), "dark")).size).toBeGreaterThan(8);
-    expect(stripColours(graphite, strip("Notes"), "dark")[6]).toBe(asPicked({ ...graphite, noteHue: 180 }, "dark").note);
+    expect(stripColours(graphite, strip("Notes"), "dark")[6]).toBe(noteAsPicked({ ...graphite, noteHue: 180 }, "dark"));
     expect(stripGradient(["#000000", "#ffffff"])).toBe("linear-gradient(to right, #000000, #ffffff)");
   });
 });

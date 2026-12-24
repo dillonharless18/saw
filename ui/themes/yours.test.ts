@@ -19,8 +19,8 @@ describe("your colour themes in the gallery", () => {
     ]);
   });
 
-  it("leave out one whose line this SAW cannot read, and keep the rest", () => {
-    expect(yoursInGallery([{ name: "From a newer SAW", line: "saw-theme:2:1:2:3" }, MOSS]).map((each) => each.name)).toEqual(["Moss"]);
+  it("leave out one whose line this SAW cannot read, or that has the name of one of SAW's own, and keep the rest", () => {
+    expect(yoursInGallery([{ name: "From a newer SAW", line: "saw-theme:2:1:2:3" }, { name: "sunset", line: LATE.line }, MOSS]).map((each) => each.name)).toEqual(["Moss"]);
   });
 
   it("are found by name among SAW's own and yours, and a name found in neither is SAW's own colours", () => {
@@ -65,8 +65,8 @@ describe("saving, renaming and deleting", () => {
   });
 
   it("deleting the kept theme goes back to SAW's own colours; deleting another leaves the kept one", () => {
-    expect(deleted(YOURS, "Moss", "Moss")).toEqual({ themes: [LATE], colourTheme: "SAW" });
-    expect(deleted(YOURS, "Moss", "Late Night")).toEqual({ themes: [LATE], colourTheme: "Late Night" });
+    expect(deleted(YOURS, "Moss", "Moss")).toEqual({ ok: true, kept: { themes: [LATE], colourTheme: "SAW" } });
+    expect(deleted(YOURS, "Moss", "Late Night")).toEqual({ ok: true, kept: { themes: [LATE], colourTheme: "Late Night" } });
   });
 });
 

@@ -1,6 +1,6 @@
 import { COLOUR_THEME_NUMBERS, type ColourTheme, type ColourThemeNumber } from "./colourTheme";
 import { oklchToHex } from "./colour";
-import { asPicked } from "./coloursOf";
+import { accentAsPicked, backgroundAsPicked, noteAsPicked } from "./coloursOf";
 import type { Side } from "./tokens";
 
 export type StripNumber = Exclude<ColourThemeNumber, "accentStrength">;
@@ -21,9 +21,6 @@ const PLAIN_CHROMA = 0.11;
 
 export const backgroundHuePlainly: ColourOnStrip = ({ backgroundHue }) => oklchToHex({ l: PLAIN_LIGHTNESS, c: PLAIN_CHROMA, h: backgroundHue });
 export const backgroundColourPlainly: ColourOnStrip = ({ backgroundHue, backgroundColour }) => oklchToHex({ l: PLAIN_LIGHTNESS, c: (PLAIN_CHROMA * backgroundColour) / 100, h: backgroundHue });
-const backgroundAsPicked: ColourOnStrip = (theme, side) => asPicked(theme, side).background;
-const accentAsPicked: ColourOnStrip = (theme, side) => asPicked(theme, side).accent;
-const noteAsPicked: ColourOnStrip = (theme, side) => asPicked(theme, side).note;
 
 const STRIP_WORDS: readonly Omit<Strip, "from" | "to">[] = [
   { number: "backgroundHue", label: "Background", shows: backgroundHuePlainly, more: false },

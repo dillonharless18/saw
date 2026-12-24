@@ -8,7 +8,7 @@ import { coloursNamed, SAWS_OWN_COLOURS, type GalleryColourTheme } from "../them
 import { SIDES, type Side } from "../themes/tokens";
 import { coloursShown, focusLeft, focusReached, NOTHING_TRIED_ON, pointerLeft, pointerReached, tileAfterKey, triedOn, turnedInWords } from "../themes/tryingOn";
 import { alreadyWorkedOut, stillToWorkOut, workedOutOnce } from "../themes/workedOut";
-import { isYours, startFrom, type ColourThemesChange } from "../themes/yours";
+import { isYours, startFrom, type ColourThemesChangeOf } from "../themes/yours";
 import { useEveryColourTheme, useKeptColourTheme, type TryColoursOn } from "../useColourTheme";
 import { useShownTheme } from "../useTheme";
 import { ColourThemePicture, type PictureColours } from "./ColourThemePicture";
@@ -68,21 +68,20 @@ export function ColourGallery({ bridge, onTryOn }: { bridge: ColourGalleryBridge
   const turned = turnedOf(shown, side);
   const reachedByTab = trying.focused ?? kept.name;
 
-  const keepYours = (change: ColourThemesChange): Promise<boolean> => {
-    if (!change.ok) {
-      setFailed(change.why);
-      return Promise.resolve(false);
-    }
-    return bridge.keepYourColourThemes(change.kept).then(
-      () => {
-        setFailed(null);
-        return true;
-      },
-      (why: unknown) => {
-        setFailed(messageOf(why));
+  const changeYours = async (changeOf: ColourThemesChangeOf): Promise<boolean> => {
+    try {
+      const change = changeOf(await bridge.yourColourThemes());
+      if (!change.ok) {
+        setFailed(change.why);
         return false;
-      },
-    );
+      }
+      await bridge.keepYourColourThemes(change.kept);
+      setFailed(null);
+      return true;
+    } catch (why) {
+      setFailed(messageOf(why));
+      return false;
+    }
   };
 
   const startMaking = () => {
@@ -111,7 +110,7 @@ export function ColourGallery({ bridge, onTryOn }: { bridge: ColourGalleryBridge
 
   return (
     <>
-      {keptName !== null && makingOne && <MakeYourOwn start={startFrom(kept)} side={side} yours={yours} onTryOn={onTryOn} onKeep={keepYours} onClose={making.dismiss} />}
+      {keptName !== null && makingOne && <MakeYourOwn start={startFrom(kept)} side={side} yours={yours} onTryOn={onTryOn} onChange={changeYours} onClose={making.dismiss} />}
       {keptName !== null && !makingOne && (
         <fieldset className="settings-choice">
           <legend>Colours</legend>
@@ -152,7 +151,7 @@ export function ColourGallery({ bridge, onTryOn }: { bridge: ColourGalleryBridge
             <button ref={making.opener} type="button" onClick={startMaking}>
               Make your own…
             </button>
-            {isYours(yours, kept.name) && <YourColourThemeActions key={kept.name} name={kept.name} yours={yours} onKeep={keepYours} />}
+            {isYours(yours, kept.name) && <YourColourThemeActions name={kept.name} onChange={changeYours} />}
           </div>
         </fieldset>
       )}

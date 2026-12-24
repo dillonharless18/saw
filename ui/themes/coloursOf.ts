@@ -533,20 +533,12 @@ function settled(given: Given): Round {
   return round(roundUnder(given, null), SETTLING_ROUNDS);
 }
 
-export interface AsPicked {
-  background: string;
-  accent: string;
-  note: string;
-}
+export const backgroundAsPicked = (theme: ColourTheme, side: Side): string => groundsOf(theme, ANCHORS[side]).bg;
 
-export function asPicked(theme: ColourTheme, side: Side): AsPicked {
-  const anchors = ANCHORS[side];
-  return {
-    background: groundsOf(theme, anchors).bg,
-    accent: shadeOf(ACCENT_CHROMA_AT_FULL_STRENGTH * (theme.accentStrength / 100), theme.accentHue)(anchors.accent.liked),
-    note: shadeOf(anchors.noteChroma, theme.noteHue)(anchors.note.liked),
-  };
-}
+export const accentAsPicked = (theme: ColourTheme, side: Side): string =>
+  shadeOf(ACCENT_CHROMA_AT_FULL_STRENGTH * (theme.accentStrength / 100), theme.accentHue)(ANCHORS[side].accent.liked);
+
+export const noteAsPicked = (theme: ColourTheme, side: Side): string => shadeOf(ANCHORS[side].noteChroma, theme.noteHue)(ANCHORS[side].note.liked);
 
 export function coloursOf(theme: ColourTheme, side: Side): WorkedOut {
   const anchors = ANCHORS[side];

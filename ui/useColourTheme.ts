@@ -1,7 +1,8 @@
 import { useLayoutEffect, useMemo, useState } from "react";
 
 import type { Bridge } from "./bridge";
-import { showColours } from "./themes/coloursOnPage";
+import { showColours, sideOnPage, sidesReadyNow } from "./themes/coloursOnPage";
+import { SIDES } from "./themes/tokens";
 import { coloursNamed, GALLERY, SAWS_OWN_COLOURS, type GalleryColourTheme } from "./themes/gallery";
 import { yoursInGallery, type YourColourTheme } from "./themes/yours";
 import { useFailureInConsole, useKeptForSaw, type KeptForSaw } from "./useKeptForSaw";
@@ -50,7 +51,11 @@ export function useColourTheme(bridge: ColourThemeBridge): TryColoursOn {
   useFailureInConsole(yoursFailed);
   const shown = triedOn ?? coloursNamed(kept ?? SAWS_OWN_COLOURS.name, every);
   useLayoutEffect(() => {
-    showColours(document, shown);
+    const readyNow = sidesReadyNow(shown.theme, sideOnPage(document));
+    showColours(document, shown, readyNow);
+    if (readyNow.length === SIDES.length) return;
+    const timer = window.setTimeout(() => showColours(document, shown), 0);
+    return () => window.clearTimeout(timer);
   }, [shown]);
   useLayoutEffect(() => () => showColours(document, SAWS_OWN_COLOURS), []);
   return setTriedOn;

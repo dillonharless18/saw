@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { useThemeVersion } from "./pianoRoll/useThemeVersion";
 import { createFakeBridge } from "./testing/fakeBridge";
 import { coloursStylesheet } from "./themes/coloursOnPage";
-import { colourThemeLine } from "./themes/colourTheme";
+import { colourThemeLine, type ColourTheme } from "./themes/colourTheme";
 import { coloursNamed, galleryColourTheme } from "./themes/gallery";
 import { useColourTheme } from "./useColourTheme";
 
@@ -18,7 +18,12 @@ function launched(kept: string) {
   const bridge = createFakeBridge();
   bridge.keptColourTheme = kept;
   const hook = renderHook(() => useColourTheme(bridge));
-  return { bridge, tryOn: (name: string | null) => act(() => hook.result.current(name === null ? null : coloursNamed(name))), unmount: hook.unmount };
+  return {
+    bridge,
+    tryOn: (name: string | null) => act(() => hook.result.current(name === null ? null : coloursNamed(name))),
+    tryOnUnnamed: (theme: ColourTheme) => act(() => hook.result.current({ name: "Being made", says: "", theme })),
+    unmount: hook.unmount,
+  };
 }
 
 describe("the colour theme kept for SAW", () => {
@@ -42,7 +47,7 @@ describe("the colour theme kept for SAW", () => {
     await waitFor(() => expect(named()).toBe("Sunset"));
 
     await act(() => bridge.setColourTheme("Midnight"));
-    expect(onThePage()).toBe(coloursOf("Midnight"));
+    await waitFor(() => expect(onThePage()).toBe(coloursOf("Midnight")));
     expect(named()).toBe("Midnight");
 
     await act(() => bridge.setColourTheme("SAW"));
@@ -68,7 +73,7 @@ describe("the colour theme kept for SAW", () => {
     expect(onThePage()).toBe(coloursOf("Sunset"));
 
     await act(() => bridge.keepYourColourThemes({ themes: [{ name: "Dusk", line: colourThemeLine(galleryColourTheme("Forest")!.theme!) }], colourTheme: "Dusk" }));
-    expect(onThePage()).toBe(coloursOf("Forest"));
+    await waitFor(() => expect(onThePage()).toBe(coloursOf("Forest")));
 
     await act(() => bridge.keepYourColourThemes({ themes: [], colourTheme: "Dusk" }));
     expect(onThePage()).toBeNull();
@@ -82,6 +87,20 @@ describe("the colour theme kept for SAW", () => {
 
     expect(onThePage()).toBeNull();
     expect(named()).toBeUndefined();
+  });
+});
+
+describe("a colour theme not yet worked out", () => {
+  it("goes on the page for the side showing first, and for the other side a moment after, so a new theme costs one side's work at a time", async () => {
+    const { tryOnUnnamed } = launched("SAW");
+    const fresh = { ...galleryColourTheme("Ocean")!.theme!, accentHue: 111, noteHue: 271 };
+    document.documentElement.dataset.theme = "light";
+
+    tryOnUnnamed(fresh);
+
+    expect(onThePage()).toBe(coloursStylesheet(fresh, ["light"]));
+    await waitFor(() => expect(onThePage()).toBe(coloursStylesheet(fresh)));
+    delete document.documentElement.dataset.theme;
   });
 });
 

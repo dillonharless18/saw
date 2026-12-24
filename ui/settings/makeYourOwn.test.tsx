@@ -136,6 +136,16 @@ describe("Make your own…", () => {
     expect(within(window).getByRole("status").textContent).toMatch(/^My theme\. One of yours\./);
   });
 
+  it("adds to your themes as SAW keeps them now, not as last heard, so a theme kept a moment before is not lost", async () => {
+    const { bridge, panel, user } = await openMaking();
+    bridge.yourColourThemesKept = [DUSK];
+
+    await user.click(button(panel, "Save as…"));
+    await user.keyboard("{Enter}");
+
+    expect(bridge.keepingYourColourThemesCalls.map(({ themes }) => themes.map((each) => each.name))).toEqual([["Dusk", "My theme"]]);
+  });
+
   it("refuses a name that is taken, in words, and stays open", async () => {
     const { bridge, panel, user } = await openMaking((bridge) => {
       bridge.yourColourThemesKept = [DUSK];
@@ -177,7 +187,7 @@ describe("Make your own…", () => {
 describe("Surprise me", () => {
   it("sets every strip afresh, keeping the contrast chosen", async () => {
     const onTryOn = vi.fn();
-    render(<MakeYourOwn start={{ ...graphite, contrast: "bolder" }} side="dark" yours={[]} onTryOn={onTryOn} onKeep={async () => true} onClose={() => {}} random={seededRandom(3)} />);
+    render(<MakeYourOwn start={{ ...graphite, contrast: "bolder" }} side="dark" yours={[]} onTryOn={onTryOn} onChange={async () => true} onClose={() => {}} random={seededRandom(3)} />);
     const panel = screen.getByRole("group", { name: "Make your own" });
     const user = userEvent.setup();
 
@@ -228,9 +238,23 @@ describe("your colour themes in the gallery", () => {
     await user.clear(name);
     await user.type(name, "Lichen{Enter}");
 
-    expect(bridge.keepingYourColourThemesCalls).toEqual([{ themes: [DUSK, { ...MOSS, name: "Lichen" }], colourTheme: "Lichen" }]);
-    expect(await kept(window)).toBe("Lichen");
+    await waitFor(() => expect(bridge.keepingYourColourThemesCalls).toEqual([{ themes: [DUSK, { ...MOSS, name: "Lichen" }], colourTheme: "Lichen" }]));
+    await waitFor(async () => expect(await kept(window)).toBe("Lichen"));
     expect(onThePage()).toBe("Lichen");
+  });
+
+  it("gives the keyboard back to Rename… after a rename or a Cancel from the keyboard", async () => {
+    const { window, user } = await onAppearance(withYours);
+
+    await user.click(await buttonSoon(window, "Rename Moss"));
+    await user.keyboard("{Tab}{Tab}{Enter}");
+    await waitFor(() => expect(document.activeElement).toBe(button(window, "Rename Moss")));
+
+    await user.keyboard("{Enter}");
+    const name = within(window).getByRole("textbox", { name: "New name for Moss" });
+    await user.clear(name);
+    await user.type(name, "Lichen{Enter}");
+    await waitFor(() => expect(document.activeElement).toBe(button(window, "Rename Lichen")));
   });
 
   it("asks before deleting, with the keyboard on Keep it, so Return keeps it and gives the keyboard back to Delete…", async () => {
@@ -254,8 +278,8 @@ describe("your colour themes in the gallery", () => {
     await user.click(await buttonSoon(window, "Delete Moss"));
     await user.click(within(within(window).getByRole("group", { name: "Delete Moss?" })).getByRole("button", { name: "Delete" }));
 
-    expect(bridge.keepingYourColourThemesCalls).toEqual([{ themes: [DUSK], colourTheme: "SAW" }]);
-    expect(within(await gallery(window)).getAllByRole("option")).toHaveLength(17);
+    await waitFor(() => expect(bridge.keepingYourColourThemesCalls).toEqual([{ themes: [DUSK], colourTheme: "SAW" }]));
+    await waitFor(async () => expect(within(await gallery(window)).getAllByRole("option")).toHaveLength(17));
     expect(await kept(window)).toBe("SAW");
     expect(stylesheetOnThePage()).toBeNull();
   });

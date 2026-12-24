@@ -19,15 +19,17 @@ export const FIRST_FREE_NAME = "My theme";
 const STARTS_FROM_WHEN_SAWS_OWN = "Graphite";
 const FULL_STRENGTH = 100;
 
+const sameName = (one: string, other: string) => one.trim().toLocaleLowerCase() === other.trim().toLocaleLowerCase();
+
+const sawsOwnName = (name: string) => GALLERY.some((each) => sameName(each.name, name));
+
 export const yoursInGallery = (yours: readonly YourColourTheme[]): GalleryColourTheme[] =>
   yours.flatMap(({ name, line }) => {
     const read = readColourThemeLine(line);
-    return read.ok ? [{ name, says: YOURS_SAYS, theme: read.theme }] : [];
+    return read.ok && !sawsOwnName(name) ? [{ name, says: YOURS_SAYS, theme: read.theme }] : [];
   });
 
 export const isYours = (yours: readonly YourColourTheme[], name: string): boolean => yours.some((each) => each.name === name);
-
-const sameName = (one: string, other: string) => one.trim().toLocaleLowerCase() === other.trim().toLocaleLowerCase();
 
 export function nameProblem(name: string, yours: readonly YourColourTheme[], renaming: string | null = null): string | null {
   const trimmed = name.trim();
@@ -62,10 +64,13 @@ export function renamed(yours: readonly YourColourTheme[], from: string, to: str
   );
 }
 
-export const deleted = (yours: readonly YourColourTheme[], name: string, keptName: string): KeptColourThemes => ({
-  themes: yours.filter((each) => each.name !== name),
-  colourTheme: keptName === name ? SAWS_OWN_COLOURS.name : keptName,
-});
+export const deleted = (yours: readonly YourColourTheme[], name: string, keptName: string): ColourThemesChange =>
+  kept(
+    yours.filter((each) => each.name !== name),
+    keptName === name ? SAWS_OWN_COLOURS.name : keptName,
+  );
+
+export type ColourThemesChangeOf = (yours: readonly YourColourTheme[]) => ColourThemesChange;
 
 export function freeName(yours: readonly YourColourTheme[]): string {
   const taken = (name: string) => nameProblem(name, yours) !== null;

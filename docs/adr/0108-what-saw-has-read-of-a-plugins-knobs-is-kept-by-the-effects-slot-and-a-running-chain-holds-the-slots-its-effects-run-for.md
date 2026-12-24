@@ -1,4 +1,4 @@
-# 108. What SAW has read of a plugin's knobs is kept by the effect's slot, and the running helper says which slot it runs for
+# 108. What SAW has read of a plugin's knobs is kept by the effect's slot, and a running chain holds the slots its effects run for
 
 ## Context
 
@@ -25,9 +25,9 @@ place the helpers tell cannot be matched to the project.
 
 ## Decision
 
-- **What was read is kept by the effect's slot.** `ControlsOf` holds a
-  `PluginSlot`: an effect's slot id, or the track for a track's
-  instrument. A slot id never changes when its effect moves, and is
+- **What was read is kept by the effect's slot.** `ControlsOf` says what
+  the plugin is held in (`HeldIn`): an effect slot, by its id, or a
+  track's instrument, by the track. A slot id never changes when its effect moves, and is
   unique in a project (checked when a file is opened), so the strip is
   no part of the key and an effect moved to another strip is still
   found.
@@ -39,10 +39,20 @@ place the helpers tell cannot be matched to the project.
   finds that place's slot in the project as it stands.
 - **A running chain holds its effects' slot ids.** The shell takes them
   from the project when a started chain is handed over, and follows them
-  whenever a chain is kept across an edit, as it follows the switches. A
-  helper's read is told to the session under the slot it runs for, not
-  the place it runs at. While a chain restarts, the old chain's reads
-  still carry their own slots.
+  whenever a chain is kept across an edit, as it follows the switches.
+  What is read of an effect is told to the session under the slot its
+  chain holds for it, not the place it runs at. While a chain restarts,
+  the old chain's reads still carry their own slots.
+- **A chain waiting to restart for another project forgets its slots.**
+  Slot ids are unique in one project, not across two, so when a project
+  replaces another the old chains say nothing until they are replaced or
+  kept for the new project, which gives them its slots.
+- **A set asked of a plugin names the slot it was read in.** Claude's
+  set still reaches the helper by place (`ControlsToSet`), so while a
+  chain restarts the place may hold another effect. The shell refuses
+  the set then ("its strip's effects are restarting. Try again in a
+  moment."), where before the read was not found and the session
+  refused.
 - **Nothing is told again in the edit paths.** The view after any edit,
   undo, redo or accepted proposal finds the knobs by slot with what the
   session already holds.
@@ -54,10 +64,11 @@ place the helpers tell cannot be matched to the project.
   plugin's window.
 - A new effect of the same plugin put where another stood has a new
   slot, so it lists no knobs until its own are read.
-- An effect moved to another strip stops on the old strip at once and
-  starts on the new one. If the watcher looks before it has started, the
-  session is told nothing for its slot and its lanes are away until it
-  runs, as for any plugin still starting.
+- An effect moved to another strip is read from the old strip's chain
+  until that chain is replaced, or stopped at once if the move left the
+  strip with no effects. If the watcher looks after that and before the
+  new strip's chain runs, the session is told nothing for its slot and
+  its lanes are away until it runs, as for any plugin still starting.
 - A chain whose plugins refused their new states (two of one plugin
   swapped) follows the project's slots at once and is restarted; until
   the restart ends a plugin may be read under the other's slot.

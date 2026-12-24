@@ -3,7 +3,7 @@ use std::cell::RefCell;
 use saw_core::{NO_PLUGINS_RUNNING, ON_OR_OFF, Command, ControlSet, ControlsChanged, ControlsToSet, PluginControls, PluginPlace, PluginRef, Session, StripKey, TrackChange, TrackId, controls_set_asked};
 
 use crate::common;
-use crate::plugin_controls::{EQ, SAMPLER, all_read, ranged, eq_controls, keys_with_a_sampler_an_eq_and_a_delay, master_eq_read, sampler_controls, with_an_eq_on_the_master};
+use crate::plugin_controls::{EQ, SAMPLER, all_read, ranged, eq_controls, keys_with_a_sampler_an_eq_and_a_delay, master_eq_read, sampler_controls, held_at, with_an_eq_on_the_master};
 
 fn set(id: u32, value: f32, change: &str) -> ControlSet {
     ControlSet { id, value, change: change.to_string() }
@@ -108,7 +108,7 @@ fn claude_sets_an_effects_controls_through_the_plugin_as_one_carded_undo_step() 
         })
         .expect("the controls are set");
 
-    assert_eq!(asked.into_inner(), Some(ControlsToSet { strip: StripKey::Track(keys), place: PluginPlace::Effect(0), settings: vec![(1, -6.0), (4, 0.0)] }));
+    assert_eq!(asked.into_inner(), Some(ControlsToSet { strip: StripKey::Track(keys), place: PluginPlace::Effect(0), held_in: held_at(&session, StripKey::Track(keys), PluginPlace::Effect(0)), settings: vec![(1, -6.0), (4, 0.0)] }));
     assert_eq!(made.changes, vec!["Controls of \"Fake EQ\", effect 1 on \"Keys\": Gain -6 dB (was 0 dB), Type Parametric (was Shelf)".to_string()]);
     assert_eq!(made.proposal_set_aside, None);
     assert_eq!(eq_state_now(&session, keys), vec![9]);
@@ -144,7 +144,7 @@ fn an_instrument_plugins_controls_are_place_0() {
         })
         .expect("the controls are set");
 
-    assert_eq!(asked.into_inner(), Some(ControlsToSet { strip: StripKey::Track(keys), place: PluginPlace::Instrument, settings: vec![(0, 800.0)] }));
+    assert_eq!(asked.into_inner(), Some(ControlsToSet { strip: StripKey::Track(keys), place: PluginPlace::Instrument, held_in: held_at(&session, StripKey::Track(keys), PluginPlace::Instrument), settings: vec![(0, 800.0)] }));
     assert_eq!(made.changes, vec!["Controls of \"Fake Sampler\", the instrument on \"Keys\": Cutoff 800 Hz (was 1200 Hz)".to_string()]);
 }
 
@@ -254,7 +254,7 @@ fn claude_sets_a_master_effects_controls_with_track_left_empty_as_one_carded_und
         })
         .expect("the controls are set");
 
-    assert_eq!(asked.into_inner(), Some(ControlsToSet { strip: StripKey::Master, place: PluginPlace::Effect(0), settings: vec![(1, -6.0)] }));
+    assert_eq!(asked.into_inner(), Some(ControlsToSet { strip: StripKey::Master, place: PluginPlace::Effect(0), held_in: held_at(&session, StripKey::Master, PluginPlace::Effect(0)), settings: vec![(1, -6.0)] }));
     assert_eq!(made.changes, vec!["Controls of \"Fake EQ\", effect 1 on the master: Gain -6 dB (was 0 dB)".to_string()]);
     assert_eq!(master_eq_state(&session), vec![9]);
     session.undo().expect("the step undoes");

@@ -1,7 +1,7 @@
 use std::io;
 use std::time::Instant;
 
-use saw_core::{Bus, Command, ControlsChanged, EffectSlotId, PluginRef, PluginSlot, Project, StripKey, Track};
+use saw_core::{Bus, Command, ControlsChanged, EffectSlotId, PluginRef, HeldIn, Project, StripKey, Track};
 use saw_engine::{Effect, Placed};
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Found, Parameter, Pressed, Reply, Request, Setting};
@@ -176,7 +176,8 @@ impl KeptChain {
         }
     }
 
-    fn follow_the_slots(&mut self, project: &Project) {
+    fn follow(&mut self, project: &Project, engine: &mut impl PlaysPlugins) {
+        self.follow_the_switches(project, engine);
         self.slots = slots_of(project, self.strip);
     }
 }
@@ -236,8 +237,7 @@ impl EffectHelpers {
             self.chains.retain(|chain| chain.strip != strip);
         }
         for chain in self.chains.iter_mut().filter(|chain| !changes.start.contains(&chain.strip)) {
-            chain.follow_the_switches(project, engine);
-            chain.follow_the_slots(project);
+            chain.follow(project, engine);
         }
         let refused: Vec<StripKey> = changes.restate.into_iter().filter(|&strip| !self.restated(project, strip, starting)).collect();
         let latency_changed: Vec<StripKey> = self.chains.iter().filter(|chain| chain.latency_changed && !changes.start.contains(&chain.strip)).map(|chain| chain.strip).collect();
@@ -303,12 +303,22 @@ impl EffectHelpers {
         }
     }
 
+    pub fn slot_running_at(&mut self, strip: StripKey, place: usize) -> Option<EffectSlotId> {
+        self.chain_on(strip)?.slots.get(place).copied()
+    }
+
+    pub fn forget_the_slots(&mut self) {
+        for chain in &mut self.chains {
+            chain.slots.clear();
+        }
+    }
+
     pub fn controls_known(&mut self) -> Vec<PluginRead> {
         let mut known = Vec::new();
         for chain in &mut self.chains {
             for (kept, slot) in chain.effects.iter_mut().zip(&chain.slots) {
                 if let Some(controls) = kept.controls_known() {
-                    known.push(PluginRead { slot: PluginSlot::Effect(*slot), plugin: kept.plugin().id.clone(), controls });
+                    known.push(PluginRead { held_in: HeldIn::EffectSlot(*slot), plugin: kept.plugin().id.clone(), controls });
                 }
             }
         }

@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use saw_core::{Command, ControlsChanged, PluginRef, PluginSlot, StripKey};
+use saw_core::{Command, ControlsChanged, PluginRef, HeldIn, StripKey};
 use saw_plugin_host::Parameter;
 
 use crate::kept_helper::ControlsSet;
@@ -31,7 +31,7 @@ impl<Key> Default for HelperChanges<Key> {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct PluginRead {
-    pub slot: PluginSlot,
+    pub held_in: HeldIn,
     pub plugin: String,
     pub controls: Vec<Parameter>,
 }

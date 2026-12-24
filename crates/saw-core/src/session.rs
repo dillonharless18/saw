@@ -2490,7 +2490,7 @@ impl Session {
             return self.change_track(change);
         };
         self.end_drag();
-        let ControlsSetCarded { to_set, card, read_in } = self.plugin_controls_to_set(track, place, said)?;
+        let ControlsSetCarded { to_set, card } = self.plugin_controls_to_set(track, place, said)?;
         let changed = set(&to_set).map_err(TrackChangeError::ControlsNotTaken)?;
         let _a_window_with_no_change_leaves_the_session_as_it_was = self.edits_taken_one_by_one(changed.window_edits);
         if self.project.changes_nothing(&changed.set) {
@@ -2498,7 +2498,7 @@ impl Session {
         }
         self.check_on_a_copy(&changed.set)?;
         let made = self.make_track_step(CardedStep { command: changed.set, lines: vec![card] })?;
-        self.plugin_controls.know_set(read_in, &to_set.settings);
+        self.plugin_controls.know_set(&to_set);
         Ok(made)
     }
 

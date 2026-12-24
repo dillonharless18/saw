@@ -242,7 +242,7 @@ fn replace_session_telling<E: From<String>>(
         let mut plugins = lock(&state.plugins, "plugins")?;
         lock(&state.engine, "engine")?.stop();
         let mut for_the_engine = ForTheEngine::default();
-        let starts = plugins.planned(replacement.project(), &mut for_the_engine);
+        let starts = plugins.planned_for_another_project(replacement.project(), &mut for_the_engine);
         let mut engine = lock(&state.engine, "engine")?;
         let mut takes = lock(&state.takes, "takes")?;
         let mut voice = lock(&state.voice, "voice")?;

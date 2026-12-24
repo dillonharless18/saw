@@ -1,4 +1,4 @@
-use saw_core::{ControlId, ControlsOf, EffectSlot, KnobCurve, NotRunning, PluginAt, PluginControl, PluginLabel, PluginRef, PluginSlot, Session, StripKey};
+use saw_core::{ControlId, ControlsOf, EffectSlot, KnobCurve, NotRunning, PluginAt, PluginControl, PluginLabel, PluginRef, HeldIn, Session, StripKey};
 use serde::Serialize;
 
 use crate::built_in_effects::{built_in_controls, built_in_effects};
@@ -100,7 +100,7 @@ fn knobs_of(session: &Session, strip: StripKey, place: usize, effect: &PluginRef
     if let Some(own) = saws_own_knobs(effect, slot) {
         return Some((KnobsState::Read, own));
     }
-    match session.plugin_controls_known().of_plugin_in(PluginSlot::Effect(slot.id), &effect.id) {
+    match session.plugin_controls_known().of_plugin_held_in(HeldIn::EffectSlot(slot.id), &effect.id) {
         Some(read) => Some((KnobsState::Read, knobs_read(read, slot))),
         None => Some((state_of_a_plugin_not_read(session, strip, place)?, slot.curves.iter().map(knob_not_offered).collect())),
     }
@@ -171,7 +171,7 @@ pub fn effect_knobs_of(session: &Session) -> Vec<EffectKnobsView> {
 mod tests {
     use saw_core::{
         Automated, AutomationPoint, Command, ControlId, ControlsOf, CurveEdit, NotRunning, ON_OR_OFF,
-        PluginAt, PluginControl, PluginControls, PluginLabel, PluginRef, PluginSlot, PluginsNotRunning,
+        PluginAt, PluginControl, PluginControls, PluginLabel, PluginRef, HeldIn, PluginsNotRunning,
         Project, Session, StripKey, TimeSignature, TrackId,
     };
     use serde_json::json;
@@ -201,8 +201,8 @@ mod tests {
             .0
     }
 
-    fn plugin_slot(session: &Session, strip: StripKey, place: usize) -> PluginSlot {
-        PluginSlot::Effect(session.project().strip(strip).expect("the strip").effect_slots[place].id)
+    fn held_in(session: &Session, strip: StripKey, place: usize) -> HeldIn {
+        HeldIn::EffectSlot(saw_core::EffectSlotId(slot_of(session, strip, place)))
     }
 
     #[test]
@@ -461,7 +461,7 @@ mod tests {
     fn its_knobs_read(session: &mut Session, strip: StripKey, controls: Vec<PluginControl>) {
         session.know_plugin_controls(PluginControls {
             read: vec![ControlsOf {
-                slot: plugin_slot(session, strip, 0),
+                held_in: held_in(session, strip, 0),
                 plugin: LOWPASS.to_string(),
                 name: "Lowpass".to_string(),
                 controls,
@@ -483,6 +483,19 @@ mod tests {
         let listed = page_json(effect_knobs_of(&session));
         assert_eq!(listed[0]["of"], json!({ "strip": "master" }));
         assert_eq!(names_listed(&session), on_the_track);
+    }
+
+    #[test]
+    fn a_plugin_put_where_another_of_its_kind_stood_lists_no_knobs_until_its_own_are_read() {
+        let (mut session, track) = keys_through_a_lowpass();
+        its_knobs_read(&mut session, track, lowpass_knobs());
+        let another = PluginRef { id: LOWPASS.to_string(), state: vec![1] };
+
+        session
+            .edit(vec![Command::RemoveEffect { strip: track, place: 0 }, Command::AddEffect { strip: track, effect: another }])
+            .expect("the plugin is removed and another of its kind put there");
+
+        assert_eq!(page_json(effect_knobs_of(&session)), json!([]));
     }
 
     fn a_point_on(session: &mut Session, strip: StripKey, control: u32) {
@@ -685,7 +698,7 @@ mod tests {
         session.know_plugin_controls(PluginControls {
             read: places
                 .iter()
-                .map(|&(strip, place)| ControlsOf { slot: plugin_slot(&session, strip, place), plugin: LOWPASS.to_string(), name: "Lowpass".to_string(), controls: knobs() })
+                .map(|&(strip, place)| ControlsOf { held_in: held_in(&session, strip, place), plugin: LOWPASS.to_string(), name: "Lowpass".to_string(), controls: knobs() })
                 .collect(),
         });
         session

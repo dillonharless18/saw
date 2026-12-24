@@ -1,7 +1,7 @@
 use std::sync::Mutex;
 
 use saw_core::tool_input::PluginControlsAsked;
-use saw_core::{ControlsChanged, ControlsOf, ControlsToSet, PluginControl, PluginControls, PluginLabel, PluginPlace, Session, StripKey};
+use saw_core::{ControlsChanged, ControlsOf, ControlsToSet, EffectSlotId, HeldIn, PluginControl, PluginControls, PluginLabel, PluginPlace, Session, StripKey};
 
 use saw_plugin_host::{Found, Parameter};
 
@@ -28,7 +28,7 @@ pub fn controls_for_the_core(read: Vec<PluginRead>, found: &[Found]) -> PluginCo
         read: read
             .into_iter()
             .map(|read| ControlsOf {
-                slot: read.slot,
+                held_in: read.held_in,
                 name: name_of(found, &read.plugin).to_string(),
                 controls: read.controls.iter().map(control_for_the_core).collect(),
                 plugin: read.plugin,
@@ -73,8 +73,15 @@ pub(crate) fn controls_followed_into(session: &mut Session, plugins: &Mutex<Plug
     Ok(labels_news || controls_news)
 }
 
+const ITS_EFFECTS_ARE_RESTARTING: &str = "its strip's effects are restarting. Try again in a moment.";
+
+fn another_effect_runs_there(running: Option<EffectSlotId>, asked: HeldIn) -> bool {
+    running.is_some_and(|slot| HeldIn::EffectSlot(slot) != asked)
+}
+
 pub fn controls_set_through(helpers: &mut PluginHelpers, to_set: &ControlsToSet) -> Result<ControlsChanged, String> {
     let set = match (to_set.place, to_set.strip) {
+        (PluginPlace::Effect(place), strip) if another_effect_runs_there(helpers.effect_slot_running_at(strip, place), to_set.held_in) => return Err(ITS_EFFECTS_ARE_RESTARTING.to_string()),
         (PluginPlace::Effect(place), strip) => helpers.set_effect_controls(strip, place, &to_set.settings),
         (PluginPlace::Instrument, StripKey::Track(track)) => helpers.set_controls(track, &to_set.settings),
         (PluginPlace::Instrument, strip) => return Err(format!("{strip} plays no instrument plugin")),
@@ -90,12 +97,12 @@ pub(crate) fn plugin_controls(state: tauri::State<'_, AppState>, track: String, 
 
 #[cfg(test)]
 mod tests {
-    use saw_core::{EffectSlotId, ON_OR_OFF, PluginSlot, TrackId};
+    use saw_core::{EffectSlotId, ON_OR_OFF, HeldIn, TrackId};
     use saw_plugin_host::{Found, Parameter, PluginKind};
 
     use super::{PluginRead, controls_for_the_core, labels_of, labels_told_unless_known, told_unless_known};
 
-    const A_SLOT: PluginSlot = PluginSlot::Effect(EffectSlotId(7));
+    const A_SLOT: HeldIn = HeldIn::EffectSlot(EffectSlotId(7));
 
     #[test]
     fn the_core_and_the_host_word_on_or_off_alike() {
@@ -105,30 +112,30 @@ mod tests {
     #[test]
     fn controls_read_reach_the_core_named_as_the_scan_found_the_plugin() {
         let cutoff = Parameter { id: 7, name: "Cutoff".to_string(), value: 1200.0, least: 20.0, most: 20_000.0, unit: "Hz".to_string(), writable: true, logarithmic: true, can_ramp: false, value_names: Vec::new() };
-        let read = vec![PluginRead { slot: A_SLOT, plugin: "au:aufx:Filt:ACME".to_string(), controls: vec![cutoff] }];
+        let read = vec![PluginRead { held_in: A_SLOT, plugin: "au:aufx:Filt:ACME".to_string(), controls: vec![cutoff] }];
         let found = [Found { id: "au:aufx:Filt:ACME".to_string(), name: "Filter".to_string(), maker: "ACME".to_string(), kind: PluginKind::Effect, declared: vec![] }];
 
         let core = controls_for_the_core(read, &found);
 
         let told = &core.read[0];
-        assert_eq!((told.slot, told.plugin.as_str(), told.name.as_str()), (A_SLOT, "au:aufx:Filt:ACME", "Filter"));
+        assert_eq!((told.held_in, told.plugin.as_str(), told.name.as_str()), (A_SLOT, "au:aufx:Filt:ACME", "Filter"));
         assert_eq!((told.controls[0].id, told.controls[0].name.as_str(), told.controls[0].value), (7, "Cutoff", 1200.0));
     }
 
     #[test]
     fn an_instruments_controls_reach_the_core_by_its_track() {
-        let read = vec![PluginRead { slot: PluginSlot::Instrument(TrackId(2)), plugin: "au:aumu:Smpl:ACME".to_string(), controls: Vec::new() }];
+        let read = vec![PluginRead { held_in: HeldIn::Instrument(TrackId(2)), plugin: "au:aumu:Smpl:ACME".to_string(), controls: Vec::new() }];
 
         let core = controls_for_the_core(read, &[]);
 
-        assert_eq!(core.read[0].slot, PluginSlot::Instrument(TrackId(2)));
+        assert_eq!(core.read[0].held_in, HeldIn::Instrument(TrackId(2)));
     }
 
     #[test]
     fn what_the_scan_found_and_what_was_read_are_news_to_the_session_only_when_they_differ_from_what_it_knows() {
         let mut session = crate::testing::demo_session();
         let found = [crate::testing::lowpass_found()];
-        let read = || vec![PluginRead { slot: A_SLOT, plugin: found[0].id.clone(), controls: Vec::new() }];
+        let read = || vec![PluginRead { held_in: A_SLOT, plugin: found[0].id.clone(), controls: Vec::new() }];
 
         let news_at_first = (labels_told_unless_known(&mut session, labels_of(&found)), told_unless_known(&mut session, controls_for_the_core(read(), &found)));
         let news_again = (labels_told_unless_known(&mut session, labels_of(&found)), told_unless_known(&mut session, controls_for_the_core(read(), &found)));
@@ -143,7 +150,7 @@ mod tests {
         let saws_filter = |cutoff_hz: f32| {
             let plugin = crate::testing::saws_filter_at(0, 0, cutoff_hz);
             let controls = crate::built_in_effects::built_in_controls(&plugin).expect("SAW's Filter has knobs");
-            controls_for_the_core(vec![PluginRead { slot: A_SLOT, plugin: plugin.id, controls }], &[])
+            controls_for_the_core(vec![PluginRead { held_in: A_SLOT, plugin: plugin.id, controls }], &[])
         };
         told_unless_known(&mut session, saws_filter(400.0));
 

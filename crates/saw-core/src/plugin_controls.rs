@@ -74,18 +74,18 @@ impl PluginPlace {
         }
     }
 
-    fn slot_on(self, strip: &PluginsOn) -> Option<PluginSlot> {
+    fn held_in(self, strip: &PluginsOn) -> Option<HeldIn> {
         match self {
-            PluginPlace::Instrument => strip.key.track().map(PluginSlot::Instrument),
-            PluginPlace::Effect(place) => strip.slots.get(place).map(|slot| PluginSlot::Effect(slot.id)),
+            PluginPlace::Instrument => strip.key.track().map(HeldIn::Instrument),
+            PluginPlace::Effect(_) => slot_at(strip, self).map(|slot| HeldIn::EffectSlot(slot.id)),
         }
     }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PluginSlot {
+pub enum HeldIn {
     Instrument(TrackId),
-    Effect(EffectSlotId),
+    EffectSlot(EffectSlotId),
 }
 
 pub(crate) struct PluginsOn<'p> {
@@ -128,7 +128,7 @@ impl<'p> PluginsOn<'p> {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ControlsOf {
-    pub slot: PluginSlot,
+    pub held_in: HeldIn,
     pub plugin: String,
     pub name: String,
     pub controls: Vec<PluginControl>,
@@ -332,12 +332,12 @@ fn plugin_asked<'p>(strip: &PluginsOn<'p>, place: PluginPlace) -> Result<&'p Plu
 }
 
 impl PluginControls {
-    pub fn of_plugin_in(&self, slot: PluginSlot, plugin: &str) -> Option<&ControlsOf> {
-        self.read.iter().find(|read| read.slot == slot && read.plugin == plugin)
+    pub fn of_plugin_held_in(&self, held_in: HeldIn, plugin: &str) -> Option<&ControlsOf> {
+        self.read.iter().find(|read| read.held_in == held_in && read.plugin == plugin)
     }
 
     fn of(&self, strip: &PluginsOn, place: PluginPlace) -> Option<&ControlsOf> {
-        self.of_plugin_in(place.slot_on(strip)?, &place.plugin_of(strip)?.id)
+        self.of_plugin_held_in(place.held_in(strip)?, &place.plugin_of(strip)?.id)
     }
 
     fn read_at(&self, strip: &PluginsOn, place: PluginPlace) -> Result<&ControlsOf, PluginControlsRefused> {
@@ -370,7 +370,7 @@ impl PluginControls {
         if slot.curves.is_empty() {
             return String::new();
         }
-        let read = self.of_plugin_in(PluginSlot::Effect(slot.id), plugin);
+        let read = self.of_plugin_held_in(HeldIn::EffectSlot(slot.id), plugin);
         match read.and_then(|read| read.names_of(&slot.curves)) {
             Some(names) => format!(", with its {} {}", join_with_and(&names), if names.len() == 1 { "curve" } else { "curves" }),
             None => format!(", with its {}", counted(slot.curves.len(), "curve", "curves")),
@@ -383,14 +383,14 @@ impl PluginControls {
         if asked.is_empty() {
             return Err(ControlsNotSet::AlreadySo);
         }
-        let to_set = ControlsToSet { strip: strip.key, place, settings: asked.iter().map(|set| (set.id, set.value)).collect() };
-        Ok(ControlsSetCarded { to_set, card: controls_card(&read.name, &place.on(strip), &asked), read_in: read.slot })
+        let to_set = ControlsToSet { strip: strip.key, place, held_in: read.held_in, settings: asked.iter().map(|set| (set.id, set.value)).collect() };
+        Ok(ControlsSetCarded { to_set, card: controls_card(&read.name, &place.on(strip), &asked) })
     }
 
-    pub(crate) fn know_set(&mut self, read_in: PluginSlot, settings: &[(u32, f32)]) {
-        let read = self.read.iter_mut().filter(|read| read.slot == read_in);
+    pub(crate) fn know_set(&mut self, set: &ControlsToSet) {
+        let read = self.read.iter_mut().filter(|read| read.held_in == set.held_in);
         for control in read.flat_map(|read| read.controls.iter_mut()) {
-            if let Some((_, value)) = settings.iter().rev().find(|(id, _)| *id == control.id) {
+            if let Some((_, value)) = set.settings.iter().rev().find(|(id, _)| *id == control.id) {
                 control.value = *value;
             }
         }
@@ -472,13 +472,13 @@ pub struct ControlSet {
 pub struct ControlsToSet {
     pub strip: StripKey,
     pub place: PluginPlace,
+    pub held_in: HeldIn,
     pub settings: Vec<(u32, f32)>,
 }
 
 pub(crate) struct ControlsSetCarded {
     pub(crate) to_set: ControlsToSet,
     pub(crate) card: String,
-    pub(crate) read_in: PluginSlot,
 }
 
 pub fn controls_card(plugin: &str, place: &str, set: &[ControlSet]) -> String {

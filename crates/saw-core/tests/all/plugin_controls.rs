@@ -1,5 +1,5 @@
 use saw_core::tool_input::PluginControlsAsked;
-use saw_core::{ControlsOf, ON_OR_OFF, PluginControl, PluginControls, PluginPlace, PluginRef, PluginSlot, Project, Session, StripKey, TimeSignature, TrackId};
+use saw_core::{ControlsOf, ON_OR_OFF, PluginControl, PluginControls, PluginPlace, PluginRef, HeldIn, Project, Session, StripKey, TimeSignature, TrackId};
 
 pub(crate) const SAMPLER: &str = "au:aumu:Smpl:ACME";
 pub(crate) const EQ: &str = "au:aufx:NBEQ:ACME";
@@ -46,16 +46,16 @@ pub(crate) fn sampler_controls() -> Vec<PluginControl> {
     vec![ranged(0, "Cutoff", 20.0, 20_000.0, 1200.0, "Hz"), ranged(1, "Parameter 1", 0.0, 1.0, 0.5, ""), ranged(2, "Parameter 2", 0.0, 1.0, 0.25, "")]
 }
 
-pub(crate) fn slot_at(session: &Session, strip: StripKey, place: PluginPlace) -> PluginSlot {
+pub(crate) fn held_at(session: &Session, strip: StripKey, place: PluginPlace) -> HeldIn {
     match (place, strip) {
-        (PluginPlace::Instrument, StripKey::Track(track)) => PluginSlot::Instrument(track),
+        (PluginPlace::Instrument, StripKey::Track(track)) => HeldIn::Instrument(track),
         (PluginPlace::Instrument, _) => panic!("only a track plays an instrument"),
-        (PluginPlace::Effect(place), _) => PluginSlot::Effect(session.project().strip(strip).expect("the strip").effect_slots[place].id),
+        (PluginPlace::Effect(place), _) => HeldIn::EffectSlot(session.project().strip(strip).expect("the strip").effect_slots[place].id),
     }
 }
 
 pub(crate) fn read(session: &Session, strip: StripKey, place: PluginPlace, plugin: &str, name: &str, controls: Vec<PluginControl>) -> ControlsOf {
-    ControlsOf { slot: slot_at(session, strip, place), plugin: plugin.to_string(), name: name.to_string(), controls }
+    ControlsOf { held_in: held_at(session, strip, place), plugin: plugin.to_string(), name: name.to_string(), controls }
 }
 
 pub(crate) fn with_an_eq_on_the_master() -> (Session, TrackId) {

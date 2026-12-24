@@ -2,7 +2,7 @@ use std::io;
 use std::path::PathBuf;
 use std::time::Instant;
 
-use saw_core::{Command, ControlsChanged, NotRunning, PluginAt, PluginRef, PluginSlot, PluginsNotRunning, Project, Session, StripKey, StripRunning, Track, TrackId};
+use saw_core::{Command, ControlsChanged, EffectSlotId, NotRunning, PluginAt, PluginRef, HeldIn, PluginsNotRunning, Project, Session, StripKey, StripRunning, Track, TrackId};
 use saw_engine::{BusId, Effect, Instrument, NoteEvent, Placed, PlayingThrough, Stereo};
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Deadline, Found, Parameter, Pressed, Reply, Request, Setting};
@@ -265,6 +265,11 @@ impl PluginHelpers {
         self.handed_over(project, starts.started(), engine);
     }
 
+    pub fn planned_for_another_project(&mut self, project: &Project, engine: &mut impl PlaysPlugins) -> Starts {
+        self.effects.forget_the_slots();
+        self.planned(project, engine)
+    }
+
     pub fn planned(&mut self, project: &Project, engine: &mut impl PlaysPlugins) -> Starts {
         let kept: Vec<(TrackId, &PluginRef)> = self.kept.iter().map(|kept| (kept.track, &kept.helper.plugin)).collect();
         let changes = helper_changes(&kept, &plugins_wanted(project));
@@ -385,11 +390,15 @@ impl PluginHelpers {
         self.effects.set_controls(strip, place, settings)
     }
 
+    pub fn effect_slot_running_at(&mut self, strip: StripKey, place: usize) -> Option<EffectSlotId> {
+        self.effects.slot_running_at(strip, place)
+    }
+
     pub fn controls_known(&mut self) -> Vec<PluginRead> {
         let mut known: Vec<PluginRead> = self
             .kept
             .iter_mut()
-            .filter_map(|kept| Some(PluginRead { slot: PluginSlot::Instrument(kept.track), plugin: kept.helper.plugin.id.clone(), controls: kept.helper.controls_known()? }))
+            .filter_map(|kept| Some(PluginRead { held_in: HeldIn::Instrument(kept.track), plugin: kept.helper.plugin.id.clone(), controls: kept.helper.controls_known()? }))
             .collect();
         known.extend(self.effects.controls_known());
         known

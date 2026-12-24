@@ -2,7 +2,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use saw_core::tool_input::PluginControlsAsked;
-use saw_core::{Command, ControlsChanged, PluginRef, PluginSlot, Session, SettingsChange, TrackChange, TrackChangeError, StripKey, TrackId};
+use saw_core::{Command, ControlsChanged, HeldIn, PluginRef, Session, SettingsChange, TrackChange, TrackChangeError, StripKey, TrackId};
 use saw_engine::{EngineHandle, create_engine};
 use saw_lib::effect_knobs::effect_knobs_of;
 use saw_lib::plugin_controls::{controls_for_the_core, controls_set_through, told_unless_known};
@@ -126,8 +126,8 @@ fn the_shell_lists_and_sets_an_effects_controls_by_its_place() {
     assert_eq!(open.settled_after_quiet(), Vec::new(), "the set makes no second step");
 }
 
-fn names_known(open: &mut Open) -> Vec<(PluginSlot, Vec<String>)> {
-    open.helpers.controls_known().into_iter().map(|read| (read.slot, read.controls.into_iter().map(|control| control.name).collect())).collect()
+fn names_known(open: &mut Open) -> Vec<(HeldIn, Vec<String>)> {
+    open.helpers.controls_known().into_iter().map(|read| (read.held_in, read.controls.into_iter().map(|control| control.name).collect())).collect()
 }
 
 fn told(open: &mut Open) {
@@ -144,8 +144,8 @@ fn the_controls_of_every_running_plugin_are_read_once_started_and_reach_claude_t
     let mut open = opened_with(|track| vec![Command::SetTrackInstrument { track, instrument: Some(plugin(FAKE_CONTROLS)) }, Command::AddEffect { strip: StripKey::Track(track), effect: plugin(FAKE_QUIETER) }]);
     let names = |names: &[&str]| names.iter().map(|name| (*name).to_string()).collect::<Vec<_>>();
 
-    let the_effects_slot = PluginSlot::Effect(open.session.project().tracks()[0].strip.effect_slots[0].id);
-    assert_eq!(names_known(&mut open), vec![(PluginSlot::Instrument(open.track), names(&["Level", "Param 2"])), (the_effects_slot, names(&[]))]);
+    let the_effects_slot = HeldIn::EffectSlot(open.session.project().tracks()[0].strip.effect_slots[0].id);
+    assert_eq!(names_known(&mut open), vec![(HeldIn::Instrument(open.track), names(&["Level", "Param 2"])), (the_effects_slot, names(&[]))]);
 
     told(&mut open);
     assert_eq!(
@@ -319,4 +319,64 @@ fn a_plugins_knobs_stay_listed_when_the_watcher_looks_while_its_strips_chain_res
     open.helpers.handed_over(open.session.project(), starts.started(), &mut open.engine);
     told(&mut open);
     assert_eq!(knobs_the_page_lists(&open), vec![level(0, 1.0)], "and once it runs");
+}
+
+#[test]
+fn a_plugins_knobs_stay_listed_for_the_page_when_removing_the_effect_above_it_is_undone() {
+    let mut open = through(FAKE_CONTROLS);
+    told(&mut open);
+    let strip = StripKey::Track(open.track);
+    edited_by_hand(&mut open, Command::RemoveEffect { strip, place: 0 });
+
+    open.session.undo().expect("the removal is undone");
+    open.helpers.follow(open.session.project(), &mut open.engine);
+
+    assert_eq!(knobs_the_page_lists(&open), vec![level(1, 1.0)]);
+}
+
+#[test]
+fn a_plugin_below_one_that_did_not_start_is_read_under_its_own_slot() {
+    let mut open = opened_with(|track| vec![Command::AddEffect { strip: StripKey::Track(track), effect: plugin("fake:not-a-plugin") }, Command::AddEffect { strip: StripKey::Track(track), effect: plugin(FAKE_CONTROLS) }]);
+    let its_slot = HeldIn::EffectSlot(open.session.project().tracks()[0].strip.effect_slots[1].id);
+
+    assert_eq!(names_known(&mut open), vec![(its_slot, vec!["Level".to_string(), "Param 2".to_string()])]);
+}
+
+#[test]
+fn claude_is_told_to_try_again_when_setting_a_plugin_while_its_strips_chain_restarts() {
+    let mut open = through(FAKE_CONTROLS);
+    told(&mut open);
+    open.session.edit(vec![Command::RemoveEffect { strip: StripKey::Track(open.track), place: 0 }]).expect("the edit is taken");
+    let starts = open.helpers.planned(open.session.project(), &mut open.engine);
+
+    let refused = {
+        let Open { session, helpers, .. } = &mut open;
+        session.change_track_with(TrackChange::SetPluginControls { track: "Track", place: 1, said: "Level 0.5" }, |to_set| controls_set_through(helpers, to_set)).expect_err("the old chain still runs")
+    };
+
+    assert_eq!(refused.to_string(), "nothing was changed: the plugin did not take the controls: its strip's effects are restarting. Try again in a moment.");
+    assert_eq!(effect_state(&open, 0), FULL.to_vec());
+    open.helpers.handed_over(open.session.project(), starts.started(), &mut open.engine);
+    claude_set(&mut open, 1, "Level 0.5").expect("the controls are set once the new chain runs");
+    assert_eq!(effect_state(&open, 0), HALF.to_vec());
+}
+
+#[test]
+fn a_chain_waiting_to_restart_for_another_project_says_nothing_under_the_old_projects_slots() {
+    let mut open = through(FAKE_CONTROLS);
+    told(&mut open);
+    let half = || PluginRef { id: FAKE_CONTROLS.to_string(), state: HALF.to_vec() };
+    let (project, track) = project_playing(Vec::new());
+    let mut another = Session::new(project);
+    another.edit(vec![Command::AddEffect { strip: StripKey::Track(track), effect: half() }, Command::AddEffect { strip: StripKey::Track(track), effect: half() }]).expect("the plugins are set");
+    assert_eq!(another.project().tracks()[0].strip.effect_slots[1], open.session.project().tracks()[0].strip.effect_slots[1], "the same slot id in both projects");
+
+    let starts = open.helpers.planned_for_another_project(another.project(), &mut open.engine);
+    open.session = another;
+    told(&mut open);
+    assert_eq!(knobs_the_page_lists(&open), vec![], "while the new project's plugins start");
+
+    open.helpers.handed_over(open.session.project(), starts.started(), &mut open.engine);
+    told(&mut open);
+    assert_eq!(knobs_the_page_lists(&open), vec![level(0, 0.5), level(1, 0.5)]);
 }

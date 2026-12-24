@@ -3,7 +3,7 @@ use saw_core::{
     TimeSignature, TrackChange, TrackId, ValueAsked,
 };
 
-use crate::plugin_controls::{picked, plugin, ranged, slot_at};
+use crate::plugin_controls::{picked, plugin, ranged, held_at};
 
 const BAR: u64 = 3840;
 const FILTER: &str = "saw:filter";
@@ -31,12 +31,12 @@ fn filter_controls() -> Vec<PluginControl> {
 }
 
 fn filter_read(session: &Session, strip: StripKey, place: usize) -> ControlsOf {
-    ControlsOf { slot: slot_at(session, strip, PluginPlace::Effect(place)), plugin: FILTER.to_string(), name: "Filter".to_string(), controls: filter_controls() }
+    ControlsOf { held_in: held_at(session, strip, PluginPlace::Effect(place)), plugin: FILTER.to_string(), name: "Filter".to_string(), controls: filter_controls() }
 }
 
 fn delay_read(session: &Session, keys: TrackId) -> ControlsOf {
     ControlsOf {
-        slot: slot_at(session, StripKey::Track(keys), PluginPlace::Effect(DELAY_PLACE)),
+        held_in: held_at(session, StripKey::Track(keys), PluginPlace::Effect(DELAY_PLACE)),
         plugin: DELAY.to_string(),
         name: "Fake Delay".to_string(),
         controls: vec![

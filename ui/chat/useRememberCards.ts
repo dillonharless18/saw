@@ -1,8 +1,9 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback } from "react";
 
 import type { Bridge } from "../bridge";
 import { messageOf } from "../errors";
 import { dateOf } from "../model/preferences";
+import { useHeldCards } from "./useHeldCards";
 import { isAnswerable, NO_REMEMBER_CARDS, withCard, withState, type RememberCards, type RememberCardState } from "./rememberCards";
 
 export interface RememberCardsShown {
@@ -13,30 +14,16 @@ export interface RememberCardsShown {
 }
 
 export function useRememberCards(bridge: Pick<Bridge, "changePreferences">, today: () => Date = () => new Date()): RememberCardsShown {
-  const [cards, setCards] = useState<RememberCards>(NO_REMEMBER_CARDS);
-  const cardsNow = useRef(cards);
-  const nextId = useRef(1);
+  const { cards, cardsNow, show, added } = useHeldCards<RememberCards>(NO_REMEMBER_CARDS);
 
-  const show = useCallback((next: RememberCards) => {
-    cardsNow.current = next;
-    setCards(next);
-  }, []);
+  const settle = useCallback((id: number, state: RememberCardState) => show(withState(cardsNow.current, id, state)), [cardsNow, show]);
 
-  const settle = useCallback((id: number, state: RememberCardState) => show(withState(cardsNow.current, id, state)), [show]);
-
-  const propose = useCallback(
-    (fact: string) => {
-      const id = nextId.current++;
-      show(withCard(cardsNow.current, id, fact));
-      return id;
-    },
-    [show],
-  );
+  const propose = useCallback((fact: string) => added((held, id) => withCard(held, id, fact)), [added]);
 
   const answerable = useCallback((id: number) => {
     const card = cardsNow.current.get(id);
     return card && isAnswerable(card.state) ? card : null;
-  }, []);
+  }, [cardsNow]);
 
   const accept = useCallback((id: number) => {
     const card = answerable(id);

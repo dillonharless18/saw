@@ -386,6 +386,20 @@ describe("a quit the core asks about under the loading screen", () => {
     expect(behindTheCover()).toBe(false);
   });
 
+  it("names the project still open, and saves it, once the open it interrupted asks first", async () => {
+    const { bridge, user } = await askedUnderTheLoadingScreen();
+    bridge.changedLateSoAskFirst = [{ ...project, tempoBpm: 133, unsaved: true }];
+
+    await act(async () => bridge.finishOpen());
+
+    await waitFor(() => expect(cover()).toBeNull());
+    expect(promptsQuestion()).toBe("Save changes to “Untitled”?");
+    await answerUnsavedPrompt(user, "Save");
+    await waitFor(() => expect(bridge.quitCalls).toBe(1));
+    expect(bridge.saveCalls).toEqual([false]);
+    expect(bridge.chosenOpensLettingUnsavedGo).toEqual([]);
+  });
+
   async function askedWithTheAskBoxFocused() {
     const bridge = createFakeBridge(project);
     bridge.pickedInOpenPanel = dembow;

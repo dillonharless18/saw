@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 
 import { clearedIf, hasUnsavedWork, newProjectBlockedBecause, playsAPlugin, UNTITLED } from "../appView";
-import type { AudioPicked, Bridge, NamedProject, OpenedProject, ProjectView } from "../bridge";
+import { asksFirst, type AskFirst, type AudioPicked, type Bridge, type NamedProject, type OpenedProject, type ProjectView } from "../bridge";
 import type { ChatHandle } from "../chat/ChatPanel";
 import { messageOf } from "../errors";
-import type { LeavingTheProjectFor } from "../leaving";
+import type { AlreadyChosen, LeavingTheProjectFor } from "../leaving";
 import { titleShown } from "../openingState";
 import { useLeaving } from "../useLeaving";
 import { useOpeningScreen } from "../useOpeningScreen";
@@ -54,13 +54,16 @@ export function useProjectFiles({
   const savedAsNow = useRef(savedAs);
   savedAsNow.current = savedAs;
 
-  const replaceProject = useCallback((open: () => Promise<ProjectView>) => {
+  const askFirst = useRef<(leavingFor: AlreadyChosen, about: ProjectView) => void>(() => {});
+
+  const replaceProject = useCallback((open: () => Promise<ProjectView | AskFirst>) => {
     if (projectWorkUnderWay.current) return;
     projectWorkUnderWay.current = true;
     setCreateError(null);
     setOpening(true);
     open()
       .then((opened) => {
+        if (asksFirst(opened)) return askFirst.current("newChosen", opened.askFirst);
         startOn(opened);
         setSavedAs(null);
         setNotice(null);
@@ -100,11 +103,12 @@ export function useProjectFiles({
     bridge.setWindowTitle(title).catch(() => {});
   }, [bridge, title]);
   const showOpened = useCallback(
-    (open: () => Promise<OpenedProject | null>) =>
+    (open: () => Promise<OpenedProject | AskFirst | null>) =>
       withFile(async () => {
         began();
         const opened = await open().finally(ended);
         if (opened === null) return;
+        if (asksFirst(opened)) return askFirst.current("openChosen", opened.askFirst);
         startOn(opened.project);
         setSavedAs(opened.name);
         setNotice(opened.notice);
@@ -112,6 +116,7 @@ export function useProjectFiles({
     [startOn, withFile, began, ended],
   );
   const openAnother = useCallback((unsavedLetGo: boolean) => showOpened(() => bridge.openProject(unsavedLetGo)), [bridge, showOpened]);
+  const openChosen = useCallback((unsavedLetGo: boolean) => showOpened(() => bridge.openChosenProject(unsavedLetGo)), [bridge, showOpened]);
   const reopenLast = useCallback(() => showOpened(() => bridge.reopenLastProject()), [bridge, showOpened]);
 
   const { answer: saveFirstAnswer, ask: askToSaveFirst } = useQuestion();
@@ -126,10 +131,30 @@ export function useProjectFiles({
   }, [askToSaveFirst, bridge, showSaved]);
   const pickAudioForClaude = useCallback(() => claimingFileWork(async () => null, pickAudio), [claimingFileWork, pickAudio]);
 
-  const showNewDialog = useCallback(() => {
-    setCreateError(null);
-    setCreating(true);
-  }, []);
+  const showNewDialog = useCallback(
+    (unsavedLetGo: boolean) => {
+      bridge.leavingForNew(unsavedLetGo).catch(() => {});
+      setCreateError(null);
+      setCreating(true);
+    },
+    [bridge],
+  );
+
+  const chosenNew = useRef<(() => Promise<ProjectView | AskFirst>) | null>(null);
+  const makeNew = useCallback(
+    (make: () => Promise<ProjectView | AskFirst>) => {
+      chosenNew.current = make;
+      replaceProject(make);
+    },
+    [replaceProject],
+  );
+  const makeChosenNew = useCallback(
+    (unsavedLetGo: boolean) => {
+      const make = chosenNew.current;
+      if (make !== null) replaceProject(() => bridge.leavingForNew(unsavedLetGo).then(make));
+    },
+    [bridge, replaceProject],
+  );
 
   const chosenBackup = useRef<string | null>(null);
   const revertToChosen = useCallback(() => {
@@ -142,11 +167,17 @@ export function useProjectFiles({
     projectWorkUnderWay,
     showNewDialog,
     openAnother,
+    makeChosenNew,
+    openChosen,
     revertToChosen,
     setWhole,
     showSaved,
   });
   const { stepLeaving } = leaving;
+  askFirst.current = (leavingFor, about) => {
+    setWhole(about);
+    stepLeaving({ kind: "asked", for: leavingFor, unsaved: true });
+  };
   const leave = useCallback(
     (leavingFor: LeavingTheProjectFor) => {
       const ask = (unsaved: boolean) => stepLeaving({ kind: "asked", for: leavingFor, unsaved });
@@ -216,7 +247,7 @@ export function useProjectFiles({
     opening,
     blocked,
     projectName,
-    replaceProject,
+    makeNew,
     save,
     open,
     revertTo,

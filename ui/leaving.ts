@@ -3,7 +3,9 @@ import { afterSavingToLeave, SOMETHING_CHANGED_WHILE_SAVING } from "./leavingAft
 
 export const ANOTHER_SAVE_UNDER_WAY = "Another save or open has not finished yet. Try again in a moment.";
 
-export type LeavingFor = "new" | "open" | "revert" | "quit";
+export type LeavingFor = "new" | "open" | "revert" | "quit" | AlreadyChosen;
+
+export type AlreadyChosen = "newChosen" | "openChosen";
 
 export type LeavingTheProjectFor = Exclude<LeavingFor, "quit">;
 

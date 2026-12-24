@@ -120,7 +120,7 @@ const answers: {
 ];
 
 describe("the unsaved prompt's answers, for each way of leaving", () => {
-  for (const leavingFor of ["new", "open", "quit"] as const) {
+  for (const leavingFor of ["new", "open", "newChosen", "openChosen", "quit"] as const) {
     for (const { answer, events, actions, up, error, notForQuit } of answers) {
       if (notForQuit && leavingFor === "quit") continue;
       it(`${leavingFor}: ${answer}`, () => {
@@ -241,5 +241,7 @@ describe("telling the shell the prompt is on screen", () => {
     expect(tellsTheShellWhenShown("quit")).toBe(true);
     expect(tellsTheShellWhenShown("new")).toBe(false);
     expect(tellsTheShellWhenShown("open")).toBe(false);
+    expect(tellsTheShellWhenShown("newChosen")).toBe(false);
+    expect(tellsTheShellWhenShown("openChosen")).toBe(false);
   });
 });

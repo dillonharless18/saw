@@ -1,5 +1,6 @@
 import { SAWS_FILTER, SAWS_REVERB, effectIdAt } from "../drawnEffects";
 import type {
+  AskFirst,
   StressListTrouble,
   EffectControl,
   EffectKnobsView,
@@ -1655,9 +1656,15 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.projectCalls += 1;
       return project;
     },
+    leavingForNewLettingUnsavedGo: [] as boolean[],
+    async leavingForNew(unsavedLetGo: boolean): Promise<void> {
+      fake.leavingForNewLettingUnsavedGo.push(unsavedLetGo);
+    },
     newProjectCalls: [] as TimeSignature[],
-    async newProject(meter: TimeSignature): Promise<ProjectView> {
+    async newProject(meter: TimeSignature): Promise<ProjectView | AskFirst> {
       fake.newProjectCalls.push(meter);
+      const changedLate = fake.changedLateSoAskFirst.shift();
+      if (changedLate) return { askFirst: changedLate };
       fake.reopenForgone = true;
       savedIn(null);
       reportStopped();
@@ -1680,8 +1687,10 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       tempoBpm: 110,
       notes: [{ clipId: 1, noteId: 1, trackId: 1, pitch: 57, startTick: 0, durationTicks: 420, velocity: 100, lyric: "" }],
     } as ProjectView,
-    async newFromDemo(): Promise<ProjectView> {
+    async newFromDemo(): Promise<ProjectView | AskFirst> {
       fake.demoCalls += 1;
+      const changedLate = fake.changedLateSoAskFirst.shift();
+      if (changedLate) return { askFirst: changedLate };
       fake.reopenForgone = true;
       savedIn(null);
       reportStopped();
@@ -2092,18 +2101,16 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     holdOpen: false,
     finishOpen: () => {},
     opensLettingUnsavedGo: [] as boolean[],
-    async openProject(unsavedLetGo: boolean): Promise<OpenedProject | null> {
+    changedLateSoAskFirst: [] as ProjectView[],
+    async openProject(unsavedLetGo: boolean): Promise<OpenedProject | AskFirst | null> {
       fake.openCalls += 1;
       fake.opensLettingUnsavedGo.push(unsavedLetGo);
-      if (fake.pickedInOpenPanel === null) return null;
-      if (fake.holdOpen) await new Promise<void>((finished) => (fake.finishOpen = finished));
-      if (fake.refuseOpen !== null) throw fake.refuseOpen;
-      fake.reopenForgone = true;
-      savedIn(fake.pickedInOpenPanel.name);
-      reportStopped();
-      forgetProposals();
-      keepWhatTheChatFileKept(fake.pickedInOpenPanel.name);
-      return { ...fake.pickedInOpenPanel, notice: fake.noticeOnOpen };
+      return openedUnlessAskingFirst(fake.pickedInOpenPanel);
+    },
+    chosenOpensLettingUnsavedGo: [] as boolean[],
+    async openChosenProject(unsavedLetGo: boolean): Promise<OpenedProject | AskFirst | null> {
+      fake.chosenOpensLettingUnsavedGo.push(unsavedLetGo);
+      return openedUnlessAskingFirst(folderAskedAbout);
     },
     tellOpening: (_opening: ProjectOpening) => {},
     onProjectOpening: listenedBy<ProjectOpening>((emit) => {
@@ -2940,6 +2947,23 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.writeCalls.length = recorded;
     }
   }
+  let folderAskedAbout: NamedProject | null = null;
+
+  async function openedUnlessAskingFirst(chosen: NamedProject | null): Promise<OpenedProject | AskFirst | null> {
+    if (chosen === null) return null;
+    if (fake.holdOpen) await new Promise<void>((finished) => (fake.finishOpen = finished));
+    const changedLate = fake.changedLateSoAskFirst.shift();
+    folderAskedAbout = changedLate ? chosen : null;
+    if (changedLate) return { askFirst: changedLate };
+    if (fake.refuseOpen !== null) throw fake.refuseOpen;
+    fake.reopenForgone = true;
+    savedIn(chosen.name);
+    reportStopped();
+    forgetProposals();
+    keepWhatTheChatFileKept(chosen.name);
+    return { ...chosen, notice: fake.noticeOnOpen };
+  }
+
   function savedIn(name: string | null) {
     fake.savedAs = name;
     fake.conversationWaiting = false;

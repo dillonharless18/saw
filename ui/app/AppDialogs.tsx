@@ -1,6 +1,6 @@
 import { AboutWindow } from "../about/AboutWindow";
 import { NOTICES_SHIPPED } from "../about/notices";
-import type { Bridge, ProjectView } from "../bridge";
+import type { AskFirst, Bridge, ProjectView } from "../bridge";
 import { DiscardProposalDialog } from "../DiscardProposalDialog";
 import { ExportSilentDialog } from "../ExportSilentDialog";
 import { SaveLayoutSheet } from "../layouts/SaveLayoutSheet";
@@ -24,7 +24,7 @@ export interface FileDialogs {
   readonly createError: string | null;
   readonly opening: boolean;
   readonly blocked: string | null;
-  readonly replaceProject: (open: () => Promise<ProjectView>) => void;
+  readonly makeNew: (make: () => Promise<ProjectView | AskFirst>) => void;
   readonly saveFirstAnswer: Answer;
   readonly leaving: { readonly leaving: Leaving };
 }
@@ -63,7 +63,7 @@ export interface AppDialogsProps {
 }
 
 export function AppDialogs({ bridge, files, exports, windows, edits, sessionSpent, toolbarHidden, setToolbarHidden }: AppDialogsProps) {
-  const { creating, setCreating, createError, opening, blocked, replaceProject, saveFirstAnswer } = files;
+  const { creating, setCreating, createError, opening, blocked, makeNew, saveFirstAnswer } = files;
   const askingToLeave = files.leaving.leaving.asking;
   const { includeSilentAnswer, silentCount } = exports;
   const { settingsRaised, settingsStartOn, settingsOnTake, settingsClosed, customizing, setCustomizing, savingLayout, setSavingLayout, inAbout, setInAbout, toolbarMenuAt, setToolbarMenuAt, dialogIsUp, openCustomizeToolbar } = windows;
@@ -74,8 +74,8 @@ export function AppDialogs({ bridge, files, exports, windows, edits, sessionSpen
         <NewProjectDialog
           error={createError}
           blocked={blocked}
-          onCreate={(meter) => blocked || replaceProject(() => bridge.newProject(meter))}
-          onDemo={() => blocked || replaceProject(() => bridge.newFromDemo())}
+          onCreate={(meter) => blocked || makeNew(() => bridge.newProject(meter))}
+          onDemo={() => blocked || makeNew(() => bridge.newFromDemo())}
           onCancel={() => opening || setCreating(false)}
         />
       )}

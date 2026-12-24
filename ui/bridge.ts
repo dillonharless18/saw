@@ -622,6 +622,12 @@ export interface OpenedProject {
   notice: string | null;
 }
 
+export interface AskFirst {
+  askFirst: ProjectView;
+}
+
+export const asksFirst = (answer: object): answer is AskFirst => "askFirst" in answer;
+
 export interface ProjectOpening {
   name: string;
   started: number;
@@ -1082,11 +1088,13 @@ export interface Bridge {
   trackShowing(trackId: TrackId | null): Promise<void>;
   keyboards(): Promise<KeyboardName[]>;
   getProject(): Promise<ProjectView>;
-  newProject(meter: TimeSignature): Promise<ProjectView>;
-  newFromDemo(): Promise<ProjectView>;
+  leavingForNew(unsavedLetGo: boolean): Promise<void>;
+  newProject(meter: TimeSignature): Promise<ProjectView | AskFirst>;
+  newFromDemo(): Promise<ProjectView | AskFirst>;
   projectName(): Promise<string | null>;
   saveProject(saveAs: boolean): Promise<NamedProject | null>;
-  openProject(unsavedLetGo: boolean): Promise<OpenedProject | null>;
+  openProject(unsavedLetGo: boolean): Promise<OpenedProject | AskFirst | null>;
+  openChosenProject(unsavedLetGo: boolean): Promise<OpenedProject | AskFirst | null>;
   revertToBackup(backup: string): Promise<OpenedProject | null>;
   onRevertTo(callback: (backup: string) => void): Unsubscribe;
   onProjectOpening(callback: (opening: ProjectOpening) => void): Unsubscribe;
@@ -1390,11 +1398,13 @@ export const tauriBridge: Bridge = {
   trackShowing: (trackId) => invoke<void>("track_showing", { trackId }),
   keyboards: () => invoke<KeyboardName[]>("keyboards"),
   getProject: () => invoke<ProjectView>("get_project"),
-  newProject: (meter) => invoke<ProjectView>("new_project", { timeSignature: meter }),
-  newFromDemo: () => invoke<ProjectView>("new_from_demo"),
+  leavingForNew: (unsavedLetGo) => invoke<void>("leaving_for_new", { unsavedLetGo }),
+  newProject: (meter) => invoke<ProjectView | AskFirst>("new_project", { timeSignature: meter }),
+  newFromDemo: () => invoke<ProjectView | AskFirst>("new_from_demo"),
   projectName: () => invoke<string | null>("project_name"),
   saveProject: (saveAs) => invoke<NamedProject | null>("save_project", { saveAs }),
-  openProject: (unsavedLetGo) => invoke<OpenedProject | null>("open_saved_project", { unsavedLetGo }),
+  openProject: (unsavedLetGo) => invoke<OpenedProject | AskFirst | null>("open_saved_project", { unsavedLetGo }),
+  openChosenProject: (unsavedLetGo) => invoke<OpenedProject | AskFirst | null>("open_chosen_project", { unsavedLetGo }),
   revertToBackup: (backup) => invoke<OpenedProject | null>("revert_to_backup", { backup }),
   onRevertTo: (callback) => subscribe<string>("revert-to", callback),
   onProjectOpening: (callback) => subscribe<ProjectOpening>("project-opening", callback),

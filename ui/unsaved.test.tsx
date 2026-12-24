@@ -327,6 +327,152 @@ describe("leaving a project with unsaved changes", () => {
   });
 });
 
+describe("a change that reaches the shell after the page asked", () => {
+  const changedLate: ProjectView = { ...project, tempoBpm: 133, unsaved: true };
+  const changedAgain: ProjectView = { ...changedLate, tempoBpm: 134 };
+  const openWith = (...asksFirst: ProjectView[]) =>
+    renderApp(project, (b) => {
+      b.pickedInOpenPanel = waltz;
+      b.changedLateSoAskFirst = asksFirst;
+    });
+  const create = (user: ReturnType<typeof userEvent.setup>) => user.click(within(newDialog()!).getByRole("button", { name: "Create" }));
+  const fromDemo = (user: ReturnType<typeof userEvent.setup>) => user.click(within(newDialog()!).getByRole("button", { name: /demo/i }));
+
+  it("is asked about before Open drops it, in the project still open, which shows the change", async () => {
+    const { bridge, user } = await openWith(changedLate);
+    await user.keyboard(OPEN);
+
+    await waitFor(() => expect(prompt()!.textContent).toContain("Save changes to “Untitled”?"));
+    expect(bridge.opensLettingUnsavedGo).toEqual([false]);
+    await waitFor(() => expect([name(), tempo()]).toEqual(["Untitled", "133"]));
+    expect(shownAsEdited()).toBe(true);
+    await answer(user, "Cancel");
+  });
+
+  it("opens the folder already chosen after Don't Save, with no second folder panel", async () => {
+    const { bridge, user } = await openWith(changedLate);
+    await user.keyboard(OPEN);
+    await answer(user, "Don't Save");
+
+    await waitFor(() => expect([name(), tempo()]).toEqual(["Waltz", "95"]));
+    expect(bridge.openCalls).toBe(1);
+    expect(bridge.chosenOpensLettingUnsavedGo).toEqual([true]);
+    expect(bridge.saveCalls).toEqual([]);
+    expect(prompt()).toBeNull();
+  });
+
+  it("saves, then opens the folder already chosen, after Save", async () => {
+    const { bridge, user } = await openWith(changedLate);
+    await user.keyboard(OPEN);
+    await answer(user, "Save");
+
+    await waitFor(() => expect([name(), tempo()]).toEqual(["Waltz", "95"]));
+    expect(bridge.saveCalls).toEqual([false]);
+    expect(bridge.openCalls).toBe(1);
+    expect(bridge.chosenOpensLettingUnsavedGo).toEqual([false]);
+  });
+
+  it("stays in the project on Cancel, opening nothing", async () => {
+    const { bridge, user } = await openWith(changedLate);
+    await user.keyboard(OPEN);
+    await answer(user, "Cancel");
+
+    expect(prompt()).toBeNull();
+    expect(bridge.chosenOpensLettingUnsavedGo).toEqual([]);
+    expect([name(), tempo()]).toEqual(["Untitled", "133"]);
+  });
+
+  it("is asked about again if another change arrives after the answer", async () => {
+    const { bridge, user } = await openWith(changedLate, changedAgain);
+    await user.keyboard(OPEN);
+    await answer(user, "Don't Save");
+
+    await waitFor(() => expect(tempo()).toBe("134"));
+    expect(name()).toBe("Untitled");
+    await answer(user, "Don't Save");
+
+    await waitFor(() => expect(name()).toBe("Waltz"));
+    expect(bridge.chosenOpensLettingUnsavedGo).toEqual([true, true]);
+  });
+
+  it("is asked about after work let go with Don't Save, which is not asked about twice when nothing changes", async () => {
+    const { bridge, user } = await renderApp(edited, (b) => (b.pickedInOpenPanel = waltz));
+    await user.keyboard(OPEN);
+    await answer(user, "Don't Save");
+    await waitFor(() => expect(name()).toBe("Waltz"));
+    expect(bridge.opensLettingUnsavedGo).toEqual([true]);
+    expect(bridge.chosenOpensLettingUnsavedGo).toEqual([]);
+    cleanup();
+
+    const late = await renderApp(edited, (b) => {
+      b.pickedInOpenPanel = waltz;
+      b.changedLateSoAskFirst = [changedLate];
+    });
+    await late.user.keyboard(OPEN);
+    await answer(late.user, "Don't Save");
+    await waitFor(() => expect(tempo()).toBe("133"));
+    expect(name()).toBe("Untitled");
+    await answer(late.user, "Don't Save");
+    await waitFor(() => expect(name()).toBe("Waltz"));
+  });
+
+  it("tells the shell, on the way to the New dialog, whether unsaved work was let go", async () => {
+    const saved = await renderApp(project);
+    await saved.user.keyboard(NEW);
+    await waitFor(() => expect(saved.bridge.leavingForNewLettingUnsavedGo).toEqual([false]));
+    cleanup();
+
+    const unsaved = await renderApp(edited);
+    await unsaved.user.keyboard(NEW);
+    await answer(unsaved.user, "Don't Save");
+    await waitFor(() => expect(unsaved.bridge.leavingForNewLettingUnsavedGo).toEqual([true]));
+  });
+
+  it("is asked about before New drops it, and Don't Save makes the project already chosen, with no second dialog", async () => {
+    const { bridge, user } = await renderApp(project, (b) => (b.changedLateSoAskFirst = [changedLate]));
+    await user.keyboard(NEW);
+    await user.selectOptions(within(newDialog()!).getByLabelText("Meter"), "6/8");
+    await create(user);
+
+    await waitFor(() => expect(prompt()!.textContent).toContain("Save changes to “Untitled”?"));
+    expect(newDialog()).toBeNull();
+    await waitFor(() => expect(tempo()).toBe("133"));
+    await answer(user, "Don't Save");
+
+    const sixEight = { numerator: 6, denominator: 8 };
+    await waitFor(() => expect(bridge.newProjectCalls).toEqual([sixEight, sixEight]));
+    await waitFor(() => expect(tempo()).toBe("120"));
+    expect(bridge.leavingForNewLettingUnsavedGo).toEqual([false, true]);
+    expect(newDialog()).toBeNull();
+    expect(prompt()).toBeNull();
+    expect(shownAsEdited()).toBe(false);
+  });
+
+  it("saves, then starts from the demo already chosen, after Save", async () => {
+    const { bridge, user } = await renderApp(project, (b) => (b.changedLateSoAskFirst = [changedLate]));
+    await user.keyboard(NEW);
+    await fromDemo(user);
+    await answer(user, "Save");
+
+    await waitFor(() => expect(bridge.demoCalls).toBe(2));
+    await waitFor(() => expect(tempo()).toBe("110"));
+    expect(bridge.saveCalls).toEqual([false]);
+    expect(bridge.leavingForNewLettingUnsavedGo).toEqual([false, false]);
+    expect(newDialog()).toBeNull();
+  });
+
+  it("goes back to the New dialog on Cancel, making nothing", async () => {
+    const { bridge, user } = await renderApp(project, (b) => (b.changedLateSoAskFirst = [changedLate]));
+    await user.keyboard(NEW);
+    await create(user);
+    await answer(user, "Cancel");
+
+    expect(newDialog()).not.toBeNull();
+    expect(bridge.newProjectCalls).toHaveLength(1);
+    expect(tempo()).toBe("133");
+  });
+});
+
 describe("leaving a project with nothing unsaved", () => {
   it("asks nothing before New or Open", async () => {
     const { bridge, user } = await renderApp(project, (b) => (b.pickedInOpenPanel = waltz));

@@ -15,15 +15,14 @@ type Fake = ReturnType<typeof createFakeBridge>;
 const SWUNG = { text: "Likes swung drums", added: "2026-12-14" };
 const D_MINOR = { text: "Writes in D minor", added: "2026-12-15" };
 
-async function openClaudePane(setUp: (bridge: Fake) => void = () => {}) {
+async function openClaudesMemory(setUp: (bridge: Fake) => void = () => {}) {
   const bridge = createFakeBridge();
   setUp(bridge);
   await renderLoaded(<App bridge={bridge} createProvider={() => createScriptedProvider()} />);
   act(() => bridge.chooseSettingsFromMenu());
   const window = await screen.findByRole("dialog", { name: "Settings" });
   const user = userEvent.setup();
-  await user.click(within(window).getByRole("tab", { name: "Claude" }));
-  await user.click(within(window).getByRole("tab", { name: "Memory" }));
+  await user.click(within(window).getByRole("tab", { name: "Claude's Memory" }));
   const list = await within(window).findByRole("region", { name: "What Claude remembers" });
   return { bridge, window, list, user };
 }
@@ -32,7 +31,7 @@ const shownFacts = (list: HTMLElement) => within(list).queryAllByRole("listitem"
 
 describe("Claude: Remember My Preferences", () => {
   it("is off until the user turns it on, and turning it on is kept", async () => {
-    const { bridge, window, user } = await openClaudePane();
+    const { bridge, window, user } = await openClaudesMemory();
     const box = await within(window).findByRole<HTMLInputElement>("checkbox", { name: "Remember My Preferences" });
     expect(box.checked).toBe(false);
 
@@ -43,7 +42,7 @@ describe("Claude: Remember My Preferences", () => {
   });
 
   it("lists every fact with the date it was added", async () => {
-    const { list } = await openClaudePane((fake) => {
+    const { list } = await openClaudesMemory((fake) => {
       fake.remembering = true;
       fake.preferencesKept = [SWUNG, D_MINOR];
     });
@@ -53,7 +52,7 @@ describe("Claude: Remember My Preferences", () => {
   });
 
   it("with the switch off keeps the facts and says so, with Delete All", async () => {
-    const { list } = await openClaudePane((fake) => {
+    const { list } = await openClaudesMemory((fake) => {
       fake.preferencesKept = [SWUNG];
     });
 
@@ -62,7 +61,7 @@ describe("Claude: Remember My Preferences", () => {
   });
 
   it("turning the switch off leaves the facts as they are", async () => {
-    const { bridge, window, list, user } = await openClaudePane((fake) => {
+    const { bridge, window, list, user } = await openClaudesMemory((fake) => {
       fake.remembering = true;
       fake.preferencesKept = [SWUNG];
     });
@@ -75,7 +74,7 @@ describe("Claude: Remember My Preferences", () => {
   });
 
   it("edits a fact in place", async () => {
-    const { bridge, list, user } = await openClaudePane((fake) => {
+    const { bridge, list, user } = await openClaudesMemory((fake) => {
       fake.remembering = true;
       fake.preferencesKept = [SWUNG, D_MINOR];
     });
@@ -90,7 +89,7 @@ describe("Claude: Remember My Preferences", () => {
   });
 
   it("leaves a fact as it was when its edit is cancelled", async () => {
-    const { bridge, list, user } = await openClaudePane((fake) => {
+    const { bridge, list, user } = await openClaudesMemory((fake) => {
       fake.preferencesKept = [SWUNG];
     });
 
@@ -103,7 +102,7 @@ describe("Claude: Remember My Preferences", () => {
   });
 
   it("deletes one fact", async () => {
-    const { bridge, list, user } = await openClaudePane((fake) => {
+    const { bridge, list, user } = await openClaudesMemory((fake) => {
       fake.preferencesKept = [SWUNG, D_MINOR];
     });
 
@@ -114,7 +113,7 @@ describe("Claude: Remember My Preferences", () => {
   });
 
   it("deletes them all once the user says yes, and not before", async () => {
-    const { bridge, list, user } = await openClaudePane((fake) => {
+    const { bridge, list, user } = await openClaudesMemory((fake) => {
       fake.preferencesKept = [SWUNG, D_MINOR];
     });
 
@@ -133,7 +132,7 @@ describe("Claude: Remember My Preferences", () => {
   });
 
   it("asks with the keyboard on Cancel and no filled button, so Return keeps them all", async () => {
-    const { bridge, list, user } = await openClaudePane((fake) => {
+    const { bridge, list, user } = await openClaudesMemory((fake) => {
       fake.preferencesKept = [SWUNG, D_MINOR];
     });
 
@@ -150,7 +149,7 @@ describe("Claude: Remember My Preferences", () => {
 
   it("says in words when the file cannot be read, and offers no changes", async () => {
     const why = "SAW cannot read the preferences Claude remembers, in /config/preferences.json: it is not a preferences file SAW can read. The file is left as it is.";
-    const { list } = await openClaudePane((fake) => {
+    const { list } = await openClaudesMemory((fake) => {
       fake.preferencesRefused = why;
     });
 
@@ -159,7 +158,7 @@ describe("Claude: Remember My Preferences", () => {
   });
 
   it("says how many of the oldest are not sent when the list is longer than Claude is given", async () => {
-    const { list } = await openClaudePane((fake) => {
+    const { list } = await openClaudesMemory((fake) => {
       fake.remembering = true;
       fake.preferencesKept = Array.from({ length: 12 }, (_, at) => ({ text: `${at} ${"x".repeat(190)}`, added: "2026-12-15" }));
     });

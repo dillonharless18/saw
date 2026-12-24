@@ -1,4 +1,4 @@
-import type { AiAppsView, BusLevelView, BusView, EffectControl, EffectKnobsView, ExamplesPicked, FileMenuItem, LevelView, MasterSideView, NoteView, PluginsView, ProjectOpening, ProjectView, ProposedNote, SavedChatEntry, SendView, SetAsideView, TakeHitView, TakeView, TaughtSoundView, ToneExample, ToneReading, TrackView } from "../bridge";
+import type { AiAppsView, BusLevelView, BusView, EffectControl, EffectKnobsView, ExamplesPicked, FileMenuItem, LevelView, MasterSideView, NoteView, PluginsView, Preference, ProjectOpening, ProjectView, ProposedNote, SavedChatEntry, SendView, SetAsideView, TakeHitView, TakeView, TaughtSoundView, ToneExample, ToneReading, TrackView } from "../bridge";
 import { SAWS_FILTER, SAWS_REVERB } from "../drawnEffects";
 import type { ColourTheme } from "../themes/colourTheme";
 import { galleryColourTheme } from "../themes/gallery";
@@ -40,6 +40,7 @@ export interface Scene {
   phraseWillTeach: FakeHit[];
   earlier: SavedChatEntry[] | null;
   colours: ColourTheme | null;
+  preferences: Preference[];
 }
 
 const BEAT = emptyProject.ticksPerBeat;
@@ -344,6 +345,7 @@ const sceneOf = (name: string, project: ProjectView, rest: Partial<Omit<Scene, "
   phraseWillTeach: [],
   earlier: null,
   colours: null,
+  preferences: [],
   ...rest,
 });
 
@@ -572,6 +574,12 @@ const lensScene = (name: string, colours: ColourTheme | null): Scene =>
     colours,
   });
 
+const REMEMBERED: Preference[] = [
+  { text: "Likes swung drums", added: "2026-12-02" },
+  { text: "Keeps the bass simple under a busy melody", added: "2026-12-09" },
+  { text: "Writes in minor keys more often than major", added: "2026-12-14" },
+];
+
 export const COLOURS_SHOWN = ["Midnight", "Sunset", "Forest", "Sand"] as const;
 
 const colouredScenes: Record<string, () => Scene> = Object.fromEntries(
@@ -696,6 +704,9 @@ const SCENES: Record<string, () => Scene> = {
   "notes-behind-off": () => sceneOf("notes-behind-off", song(KEYS, { tracks: SOME_NOTES_KEPT_APART, othersShown: false })),
   appearance: () => sceneOf("appearance", song(KEYS), { opening: { type: "settings", pane: "Appearance" } }),
   "claude-settings": () => sceneOf("claude-settings", song(KEYS), { opening: { type: "settings", pane: "Claude" } }),
+  "general-settings": () => sceneOf("general-settings", song(KEYS), { opening: { type: "settings", pane: "General" } }),
+  "settings-sound": () => sceneOf("settings-sound", song(KEYS), { opening: { type: "settings", pane: "Sound" } }),
+  "claudes-memory": () => sceneOf("claudes-memory", song(KEYS), { opening: { type: "settings", pane: "Claude's Memory" }, preferences: REMEMBERED }),
   "song-map": () =>
     sceneOf("song-map", song(KEYS, { tracks: ARRANGED_TRACKS, notes: ARRANGED_NOTES, clipsShown: true, cycleOn: true, cycleRange: { startTick: 4 * BAR, endTick: SONG_BARS * BAR } })),
   "tall-song-map": () =>

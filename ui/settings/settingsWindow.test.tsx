@@ -27,7 +27,7 @@ describe("the Settings window", () => {
     const { window } = await openSettings();
 
     const tabs = within(window).getAllByRole("tab");
-    expect(tabs.map((tab) => tab.textContent)).toEqual(["General", "Sound", "Appearance", "Beatbox", "Claude", "AI Apps"]);
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["General", "Sound", "Appearance", "Claude", "Claude's Memory", "AI Apps", "Beatbox"]);
     expect(within(window).getByRole("tab", { selected: true }).textContent).toBe("General");
     expect(within(window).getByRole("tabpanel", { name: "General" })).toBeTruthy();
   });
@@ -130,21 +130,46 @@ describe("AI Apps: Let AI Apps Connect and the apps allowed", () => {
 });
 
 describe("the keyboard and a screen reader", () => {
-  it("move between panes with the arrow keys, and Tab reaches the pane's choices and switches, what Claude has cost, and Done", async () => {
-    const { window, user } = await openSettings();
-    await checkbox(window, "Ask Before Discarding a Proposal");
-    within(window).getByRole("tab", { name: "General" }).focus();
+  const entry = (window: HTMLElement, name: string) => within(window).getByRole("tab", { name });
 
-    await user.keyboard("{ArrowRight}{ArrowRight}{ArrowRight}{ArrowRight}");
-    expect(document.activeElement).toBe(within(window).getByRole("tab", { name: "Claude" }));
-    expect(within(window).getByRole("tabpanel", { name: "Claude" })).toBeTruthy();
+  it("starts on the chosen entry, so Down and Up move through the list as soon as Settings opens", async () => {
+    const { window, user } = await openSettings();
+    await waitFor(() => expect(document.activeElement).toBe(entry(window, "General")));
+
+    await user.keyboard("{ArrowDown}");
+    expect(document.activeElement).toBe(entry(window, "Sound"));
+    expect(within(window).getByRole("tabpanel", { name: "Sound" })).toBeTruthy();
+
+    await user.keyboard("{ArrowUp}{ArrowUp}");
+    expect(document.activeElement).toBe(entry(window, "Beatbox"));
+
+    await user.keyboard("{Home}");
+    expect(document.activeElement).toBe(entry(window, "General"));
+    await user.keyboard("{End}{ArrowDown}");
+    expect(document.activeElement).toBe(entry(window, "General"));
+  });
+
+  it("leaves Left and Right alone in the list", async () => {
+    const { window, user } = await openSettings();
+    await waitFor(() => expect(document.activeElement).toBe(entry(window, "General")));
+
+    await user.keyboard("{ArrowRight}{ArrowLeft}");
+
+    expect(entry(window, "General").getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("goes with Tab from the list into Claude: what Claude has cost, its model, its effort, the small-jobs switch, then Done", async () => {
+    const { window, user } = await openSettings();
+    await waitFor(() => expect(document.activeElement).toBe(entry(window, "General")));
+
+    await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}");
+    expect(document.activeElement).toBe(entry(window, "Claude"));
     const model = await within(window).findByRole("radio", { name: "Opus 5.6" });
     const effort = within(window).getByRole("radio", { name: "Medium" });
     const smallJobs = await checkbox(window, "Cheaper Model for Small Jobs");
-    const modelTab = within(window).getByRole("tab", { name: "Model" });
 
     await user.tab();
-    expect(document.activeElement).toBe(modelTab);
+    expect(document.activeElement).toBe(within(within(window).getByRole("group", { name: "What Claude cost this session" })).getByText(/^This session:/));
     await user.tab();
     expect(document.activeElement).toBe(model);
     await user.tab();
@@ -152,15 +177,18 @@ describe("the keyboard and a screen reader", () => {
     await user.tab();
     expect(document.activeElement).toBe(smallJobs);
     await user.tab();
-    expect(document.activeElement).toBe(within(within(window).getByRole("group", { name: "What Claude cost this session" })).getByText(/^This session:/));
-    await user.tab();
     expect(document.activeElement).toBe(within(window).getByRole("button", { name: "Done" }));
+  });
 
-    modelTab.focus();
-    await user.keyboard("{ArrowRight}");
-    expect(document.activeElement).toBe(within(window).getByRole("tab", { name: "Memory" }));
+  it("goes with Tab from the list into Claude's Memory: what a reopened project brings back, the remembering switch, then Done", async () => {
+    const { window, user } = await openSettings();
+    await waitFor(() => expect(document.activeElement).toBe(entry(window, "General")));
+
+    await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}");
+    expect(document.activeElement).toBe(entry(window, "Claude's Memory"));
     const onReopen = await within(window).findByRole("radio", { name: "Summary" });
     const remembering = await checkbox(window, "Remember My Preferences");
+
     await user.tab();
     expect(document.activeElement).toBe(onReopen);
     await user.tab();
@@ -173,13 +201,13 @@ describe("the keyboard and a screen reader", () => {
     const { window, user } = await openSettings();
 
     for (const [pane, name] of [
-      [["General"], "Ask Before Discarding a Proposal"],
-      [["General"], "Undo Claude's Mix Changes"],
-      [["Claude", "Model"], "Cheaper Model for Small Jobs"],
-      [["Claude", "Memory"], "Remember My Preferences"],
-      [["AI Apps"], "Let AI Apps Connect"],
+      ["General", "Ask Before Discarding a Proposal"],
+      ["General", "Undo Claude's Mix Changes"],
+      ["Claude", "Cheaper Model for Small Jobs"],
+      ["Claude's Memory", "Remember My Preferences"],
+      ["AI Apps", "Let AI Apps Connect"],
     ] as const) {
-      for (const tab of pane) await user.click(within(window).getByRole("tab", { name: tab }));
+      await user.click(entry(window, pane));
       expect(await checkbox(window, name)).toBeTruthy();
     }
   });

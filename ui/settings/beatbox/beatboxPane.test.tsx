@@ -113,17 +113,6 @@ describe("the Beatbox pane", () => {
   });
 });
 
-describe("Settings grows for the Beatbox pane", () => {
-  it("is wide on Beatbox and its own size on the other panes", async () => {
-    const { window, user } = await openBeatbox();
-    expect(window.classList.contains("is-wide")).toBe(true);
-
-    await user.click(within(window).getByRole("tab", { name: "General" }));
-
-    expect(window.classList.contains("is-wide")).toBe(false);
-  });
-});
-
 describe("the Track view", () => {
   it("shows the phrase as notes on each drum's row, every hit of one sound in its colour", async () => {
     const { window } = await taughtIn("Track");

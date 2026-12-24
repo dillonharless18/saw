@@ -5,16 +5,18 @@ import { AiAppsPane, type ConnectBridge } from "../connect/AiAppsPane";
 import { AppearancePane, type AppearanceBridge } from "./AppearancePane";
 import { BeatboxPane, type BeatboxBridge } from "./beatbox/BeatboxPane";
 import { ClaudePane, type ClaudeBridge } from "./ClaudePane";
+import { ClaudesMemoryPane, type ClaudesMemoryBridge } from "./ClaudesMemoryPane";
 import { GeneralPane, type GeneralBridge } from "./GeneralPane";
-import { FIRST_PANE, SETTINGS_PANES, SETTINGS_TITLE, TEACHING_PANE, type SettingsPane } from "./settingsPanes";
+import { CHOSEN_ENTRY, PaneList } from "./PaneList";
+import { FIRST_PANE, SETTINGS_PANES, SETTINGS_TITLE, type SettingsPane } from "./settingsPanes";
 import { SoundPane, type SoundBridge } from "./SoundPane";
-import { TabRow } from "./TabRow";
 
 export type SettingsBridge = ConnectBridge &
   SoundBridge &
   AppearanceBridge &
   BeatboxBridge &
   ClaudeBridge &
+  ClaudesMemoryBridge &
   GeneralBridge;
 
 export interface SettingsWindowProps {
@@ -27,29 +29,36 @@ export interface SettingsWindowProps {
 }
 
 export function SettingsWindow({ bridge, spent, raised, startOn = FIRST_PANE, onTake = false, onClose }: SettingsWindowProps) {
-  const titleId = useId();
+  const nameId = useId();
   const ids = useId();
   const [pane, setPane] = useState<SettingsPane>(startOn);
-  const dialog = useRef<HTMLElement>(null);
+  const list = useRef<HTMLDivElement>(null);
 
-  useEffect(() => dialog.current?.focus(), [raised]);
+  useEffect(() => list.current?.querySelector<HTMLElement>(CHOSEN_ENTRY)?.focus(), [raised]);
 
-  const tabId = (shown: SettingsPane) => `${ids}-tab-${SETTINGS_PANES.indexOf(shown)}`;
+  const entryId = (shown: SettingsPane) => `${ids}-entry-${SETTINGS_PANES.indexOf(shown)}`;
   const panelId = `${ids}-panel`;
 
   return (
     <div className="dialog-backdrop">
-      <section ref={dialog} role="dialog" aria-modal="true" aria-labelledby={titleId} className={pane === TEACHING_PANE ? "dialog settings-window is-wide" : "dialog settings-window"} tabIndex={-1}>
-        <h2 id={titleId}>{SETTINGS_TITLE}</h2>
-        <TabRow<SettingsPane> label="Panes" className="segmented settings-tabs" tabs={SETTINGS_PANES} picked={pane} onPick={setPane} tabId={tabId} panelId={panelId} />
-        <div key={pane} role="tabpanel" id={panelId} aria-labelledby={tabId(pane)} className="settings-pane">
-          <Pane pane={pane} bridge={bridge} spent={spent} onTake={onTake} />
+      <section role="dialog" aria-modal="true" aria-labelledby={nameId} className="dialog settings-window">
+        <div className="settings-list">
+          <p id={nameId} className="settings-list-name">
+            {SETTINGS_TITLE}
+          </p>
+          <PaneList ref={list} picked={pane} onPick={setPane} entryId={entryId} panelId={panelId} />
         </div>
-        <footer className="settings-footer">
-          <button type="button" className="primary" onClick={onClose}>
-            Done
-          </button>
-        </footer>
+        <div className="settings-main">
+          <h2 className="settings-title">{pane}</h2>
+          <div key={pane} role="tabpanel" id={panelId} aria-labelledby={entryId(pane)} className="settings-pane">
+            <Pane pane={pane} bridge={bridge} spent={spent} onTake={onTake} />
+          </div>
+          <footer className="settings-footer">
+            <button type="button" className="primary" onClick={onClose}>
+              Done
+            </button>
+          </footer>
+        </div>
       </section>
     </div>
   );
@@ -60,9 +69,10 @@ function Pane({ pane, bridge, spent, onTake }: { pane: SettingsPane; bridge: Set
     General: () => <GeneralPane bridge={bridge} />,
     Sound: () => <SoundPane bridge={bridge} />,
     Appearance: () => <AppearancePane bridge={bridge} />,
-    Beatbox: () => <BeatboxPane bridge={bridge} onTake={onTake} />,
     Claude: () => <ClaudePane bridge={bridge} spent={spent} />,
+    "Claude's Memory": () => <ClaudesMemoryPane bridge={bridge} />,
     "AI Apps": () => <AiAppsPane bridge={bridge} />,
+    Beatbox: () => <BeatboxPane bridge={bridge} onTake={onTake} />,
   };
   return panes[pane]();
 }

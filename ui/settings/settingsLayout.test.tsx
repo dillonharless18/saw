@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { act, cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import { createFakeBridge } from "../testing/fakeBridge";
@@ -24,7 +24,7 @@ async function openSettings() {
   return { window, user: userEvent.setup() };
 }
 
-const innermostPanel = (window: HTMLElement) => within(window).getAllByRole("tabpanel").at(-1)!;
+const shownPane = (window: HTMLElement) => within(window).getAllByRole("tabpanel")[0];
 
 const px = (selector: string, token: string) => {
   const found = new RegExp(`\\s${token}:\\s*(\\d+)px;`).exec(rule(selector));
@@ -45,7 +45,7 @@ describe("the Settings window's frame", () => {
 
   it("scrolls only the pane, which may shrink below its content, so a tall pane never runs under Done", () => {
     expect(declares(".settings-window", "overflow", "hidden")).toBe(true);
-    expect(declares(".settings-pane", "overflow-y", "auto")).toBe(true);
+    expect(declares(".settings-pane", "overflow-y", "scroll")).toBe(true);
     expect(declares(".settings-pane", "min-height", "0")).toBe(true);
     expect(declares(".settings-footer", "justify-content", "flex-end")).toBe(true);
     expect(declares(".settings-footer", "border-top", "1px solid var\\(--divider\\)")).toBe(true);
@@ -58,6 +58,86 @@ describe("the Settings window's frame", () => {
     await user.click(within(window).getByRole("tab", { name: "Claude" }));
 
     expect(within(window).getAllByRole("tabpanel")[0]).not.toBe(general);
+  });
+});
+
+describe("one box on every pane", () => {
+  it("is one size, shrinking only to fit a smaller window, and no pane widens it", async () => {
+    const { window, user } = await openSettings();
+    const onGeneral = window.className;
+
+    for (const pane of SETTINGS_PANES) {
+      await user.click(within(window).getByRole("tab", { name: pane }));
+      expect(window.className).toBe(onGeneral);
+    }
+    expect(declares(".settings-window", "width", "min\\(860px, calc\\(100vw - 32px\\)\\)")).toBe(true);
+    expect(declares(".settings-window", "height", "min\\(680px, calc\\(100vh - 32px\\)\\)")).toBe(true);
+    expect(theme).not.toContain(".settings-window.is-wide");
+  });
+
+  it("lists the panes down its left, beside the pane, at a width that does not give", async () => {
+    const { window } = await openSettings();
+
+    const list = within(window).getByRole("tablist", { name: "Panes" });
+    const panel = within(window).getByRole("tabpanel");
+    expect(list.getAttribute("aria-orientation")).toBe("vertical");
+    expect(list.compareDocumentPosition(panel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(declares(".settings-window", "flex-direction", "row")).toBe(true);
+    expect(declares(".settings-list", "flex", "none")).toBe(true);
+    expect(declares(".settings-list", "width", "200px")).toBe(true);
+    expect(declares(".settings-panes", "flex-direction", "column")).toBe(true);
+    expect(declares(".settings-main", "min-width", "0")).toBe(true);
+  });
+
+  it("keeps the list, the title and Done in place: the same three on every pane, none of them inside what changes", async () => {
+    const { window, user } = await openSettings();
+    const fixed = () => [within(window).getByRole("tablist", { name: "Panes" }), within(window).getByRole("heading", { level: 2 }), within(window).getByRole("button", { name: "Done" })];
+    const onGeneral = fixed();
+
+    for (const pane of SETTINGS_PANES) {
+      await user.click(within(window).getByRole("tab", { name: pane }));
+      const now = fixed();
+      expect(now.map((each, at) => each === onGeneral[at])).toEqual([true, true, true]);
+      expect(now.filter((each) => within(window).getAllByRole("tabpanel")[0].contains(each))).toEqual([]);
+    }
+  });
+
+  it("titles the box with the pane's name, and still answers to Settings", async () => {
+    const { window, user } = await openSettings();
+
+    for (const pane of SETTINGS_PANES) {
+      await user.click(within(window).getByRole("tab", { name: pane }));
+      expect(within(window).getByRole("heading", { level: 2 }).textContent).toBe(pane);
+      expect(within(window).getByRole("tabpanel", { name: pane })).toBeTruthy();
+    }
+    expect(screen.getByRole("dialog", { name: "Settings" })).toBe(window);
+  });
+
+  it.each(SETTINGS_PANES.filter((pane) => pane !== TEACHING_PANE))("has no second row of tabs on %s", async (pane) => {
+    const { window, user } = await openSettings();
+    await user.click(within(window).getByRole("tab", { name: pane }));
+
+    expect(within(window).getAllByRole("tablist")).toHaveLength(1);
+    expect(within(window).getAllByRole("tabpanel")).toHaveLength(1);
+  });
+});
+
+describe("the chosen entry in the list", () => {
+  it("is told by heavier words and an edge the others lack, not by its tint alone", () => {
+    expect(declares(".settings-panes > button", "border", "1px solid transparent")).toBe(true);
+    expect(declares(".settings-panes > button", "background", "transparent")).toBe(true);
+    expect(declares('.settings-panes > button[aria-selected="true"]', "font-weight", "600")).toBe(true);
+    expect(declares('.settings-panes > button[aria-selected="true"]', "border-color", "var\\(--accent\\)")).toBe(true);
+    expect(declares('.settings-panes > button[aria-selected="true"]', "background", "var\\(--lit-fill\\)")).toBe(true);
+  });
+});
+
+describe("a pane longer than the box", () => {
+  it("shows that it scrolls: a thumb drawn in the control-edge colour, in a bar whose room is kept on every pane", () => {
+    expect(declares(".settings-pane::-webkit-scrollbar", "width", "var\\(--settings-scroll-bar\\)")).toBe(true);
+    expect(declares(".settings-pane::-webkit-scrollbar-thumb", "background-color", "var\\(--border\\)")).toBe(true);
+    expect(declares(".settings-pane::-webkit-scrollbar-thumb", "background-clip", "content-box")).toBe(true);
+    expect(declares(".settings-pane::-webkit-scrollbar-track", "background", "transparent")).toBe(true);
   });
 });
 
@@ -82,7 +162,7 @@ describe("the panes' spacing", () => {
     await user.click(within(window).getByRole("tab", { name: pane }));
     await within(window).findAllByRole(pane === "Sound" ? "slider" : pane === "Appearance" ? "radio" : "checkbox");
 
-    const children = [...innermostPanel(window).children];
+    const children = [...shownPane(window).children];
     expect(children.length).toBeGreaterThan(0);
     expect(children.filter((child) => !child.classList.contains("settings-group")).map((child) => child.outerHTML.slice(0, 80))).toEqual([]);
   });
@@ -101,28 +181,26 @@ describe("the panes' spacing", () => {
   });
 });
 
-describe("the Claude pane's tabs", () => {
+describe("Claude and Claude's Memory", () => {
   const named = (panel: HTMLElement) =>
     [...panel.querySelectorAll("legend, label, h3")].map((each) => (each.tagName === "LABEL" && each.querySelector("input[type=radio]") ? null : each.textContent)).filter(Boolean);
 
-  it("opens on Model: Model, Effort, Cheaper Model for Small Jobs and What Claude Has Cost, each its own group", async () => {
+  it("puts What Claude Has Cost at the top of Claude, then Model, Effort and Cheaper Model for Small Jobs, each its own group", async () => {
     const { window, user } = await openSettings();
     await user.click(within(window).getByRole("tab", { name: "Claude" }));
     await within(window).findByRole("checkbox", { name: "Cheaper Model for Small Jobs" });
 
-    expect(within(window).getByRole("tab", { name: "Model", selected: true })).toBeTruthy();
-    const panel = within(window).getByRole("tabpanel", { name: "Model" });
-    expect(named(panel)).toEqual(["Model", "Effort", "Cheaper Model for Small Jobs", "What Claude Has Cost"]);
+    const panel = within(window).getByRole("tabpanel", { name: "Claude" });
+    expect(named(panel)).toEqual(["What Claude Has Cost", "Model", "Effort", "Cheaper Model for Small Jobs"]);
     expect([...panel.children].every((child) => child.classList.contains("settings-group"))).toBe(true);
   });
 
-  it("holds When a Project Reopens, Remember My Preferences and What Claude Remembers on Memory, each its own group", async () => {
+  it("holds When a Project Reopens, Remember My Preferences and What Claude Remembers on Claude's Memory, each its own group", async () => {
     const { window, user } = await openSettings();
-    await user.click(within(window).getByRole("tab", { name: "Claude" }));
-    await user.click(within(window).getByRole("tab", { name: "Memory" }));
+    await user.click(within(window).getByRole("tab", { name: "Claude's Memory" }));
     await within(window).findByRole("region", { name: "What Claude remembers" });
 
-    const panel = within(window).getByRole("tabpanel", { name: "Memory" });
+    const panel = within(window).getByRole("tabpanel", { name: "Claude's Memory" });
     expect(named(panel)).toEqual(["When a Project Reopens", "Remember My Preferences", "What Claude Remembers"]);
     expect([...panel.children].every((child) => child.classList.contains("settings-group"))).toBe(true);
   });
@@ -134,41 +212,16 @@ describe("the Claude pane's tabs", () => {
 
     expect(asking.compareDocumentPosition(mixUndo) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
-
-  it("styles the second row as a level below: its own quieter tabs, not the window's", async () => {
-    const { window, user } = await openSettings();
-    await user.click(within(window).getByRole("tab", { name: "Claude" }));
-    expect(within(window).getByRole("tablist", { name: "Claude settings" }).classList.contains("segmented")).toBe(false);
-    expect(within(window).getByRole("tablist", { name: "Panes" }).classList.contains("segmented")).toBe(true);
-    expect(declares(".settings-subtabs > button", "background", "transparent")).toBe(true);
-    expect(declares(".settings-subtabs > button[aria-selected=\"true\"]", "border-bottom-color", "var\\(--accent\\)")).toBe(true);
-    expect(declares(".settings-subpane", "gap", "var\\(--settings-gap-between\\)")).toBe(true);
-  });
-});
-
-describe("picking a Claude tab", () => {
-  it("scrolls its row to the pane's top, so the new tab starts there", async () => {
-    const { window, user } = await openSettings();
-    await user.click(within(window).getByRole("tab", { name: "Claude" }));
-    const row = within(window).getByRole("tablist", { name: "Claude settings" });
-    const scrolled = vi.spyOn(row, "scrollIntoView");
-
-    await user.click(within(window).getByRole("tab", { name: "Memory" }));
-
-    expect(scrolled).toHaveBeenCalledWith({ block: "start" });
-    expect(declares(".settings-subtabs", "scroll-margin-top", "var\\(--settings-pane-inset\\)")).toBe(true);
-  });
 });
 
 describe("Remember My Preferences", () => {
   it("reads as one setting with the list it speaks of", async () => {
     const { window, user } = await openSettings();
-    await user.click(within(window).getByRole("tab", { name: "Claude" }));
-    await user.click(within(window).getByRole("tab", { name: "Memory" }));
+    await user.click(within(window).getByRole("tab", { name: "Claude's Memory" }));
     const remember = await within(window).findByRole("checkbox", { name: "Remember My Preferences" });
     const list = await within(window).findByRole("region", { name: "What Claude remembers" });
 
-    const group = [...innermostPanel(window).children].find((child) => child.contains(remember));
+    const group = [...shownPane(window).children].find((child) => child.contains(remember));
     expect(group?.contains(list)).toBe(true);
   });
 });

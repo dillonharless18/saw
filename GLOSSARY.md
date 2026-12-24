@@ -99,7 +99,7 @@ SAW's own two layouts, the window's two arrangements of the same parts, on ⌘1 
 _Avoid_: Mixer window, console (Mix is the same window, rearranged)
 
 **Settings window**:
-The window for settings that belong to SAW as a whole, not to a project: SAW ▸ Settings… (⌘,), with panes General, Sound, Appearance, Beatbox, Claude (with its own tabs, Model and Memory) and AI Apps. Settings that belong to a project stay in the toolbar. It is drawn inside SAW's window, one at a time, and the song's keys wait while it is open (ADR 53). The settings are kept in `settings.json` in SAW's own folder. The code calls it `SettingsWindow` and each change a `SettingChange`.
+The window for settings that belong to SAW as a whole, not to a project: SAW ▸ Settings… (⌘,), with panes General, Sound, Appearance, Claude, Claude's Memory, AI Apps and Beatbox, listed down the left of a box that is one size on every pane; the pane's name is the box's title. Settings that belong to a project stay in the toolbar. It is drawn inside SAW's window, one at a time, and the song's keys wait while it is open (ADR 53). The settings are kept in `settings.json` in SAW's own folder. The code calls it `SettingsWindow` and each change a `SettingChange`.
 _Avoid_: Preferences, app settings dialog
 
 **Theme**:
@@ -352,7 +352,7 @@ A genre's standard beat on a drum kit's pads, as a magazine lesson programs it, 
 _Avoid_: Groove, preset, loop
 
 **Preference**:
-One short fact about the user's taste that Claude remembers across projects, at most 200 characters, with the day it was added ("Likes swung drums"). Preferences are kept only while **Remember My Preferences** is on in Settings → Claude, which lists them to edit or delete; they live in `preferences.json` in SAW's own folder, never in a project, and with the switch on each message sends them to Claude (ADR 66). Claude proposes one with its `remember` tool (whose field is `fact`) as a **remember card**, a "Remember this?" card in the chat kept only if the user presses Accept. The code calls one a `Preference`.
+One short fact about the user's taste that Claude remembers across projects, at most 200 characters, with the day it was added ("Likes swung drums"). Preferences are kept only while **Remember My Preferences** is on in Settings → Claude's Memory, which lists them to edit or delete; they live in `preferences.json` in SAW's own folder, never in a project, and with the switch on each message sends them to Claude (ADR 66). Claude proposes one with its `remember` tool (whose field is `fact`) as a **remember card**, a "Remember this?" card in the chat kept only if the user presses Accept. The code calls one a `Preference`.
 _Avoid_: memory, fact (except the tool's field), Preferences (for the Settings window)
 
 ### Proposals

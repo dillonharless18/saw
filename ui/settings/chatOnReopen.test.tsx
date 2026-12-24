@@ -11,15 +11,14 @@ afterEach(cleanup);
 
 type Fake = ReturnType<typeof createFakeBridge>;
 
-async function openClaudePane(setUp: (bridge: Fake) => void = () => {}) {
+async function openClaudesMemory(setUp: (bridge: Fake) => void = () => {}) {
   const bridge = createFakeBridge();
   setUp(bridge);
   await renderLoaded(<App bridge={bridge} createProvider={() => createScriptedProvider()} />);
   act(() => bridge.chooseSettingsFromMenu());
   const window = await screen.findByRole("dialog", { name: "Settings" });
   const user = userEvent.setup();
-  await user.click(within(window).getByRole("tab", { name: "Claude" }));
-  await user.click(within(window).getByRole("tab", { name: "Memory" }));
+  await user.click(within(window).getByRole("tab", { name: "Claude's Memory" }));
   return { bridge, window, user };
 }
 
@@ -30,17 +29,17 @@ const lineOf = (input: HTMLElement) => document.getElementById(input.getAttribut
 const GROUP = "When a Project Reopens";
 
 describe("Claude: what it remembers when a project reopens", () => {
-  it("offers the whole conversation, a summary or nothing on the Claude pane's Memory tab, with Summary picked when none is kept", async () => {
-    const { window } = await openClaudePane();
+  it("offers the whole conversation, a summary or nothing on the Claude's Memory pane, with Summary picked when none is kept", async () => {
+    const { window } = await openClaudesMemory();
 
     const group = await within(window).findByRole("group", { name: GROUP });
     expect(within(group).getAllByRole("radio").map((each) => each.closest("label")?.textContent)).toEqual(["Whole conversation", "Summary", "Nothing"]);
     expect((await radio(window, "Summary")).checked).toBe(true);
-    expect(within(window).getByRole("tabpanel", { name: "Memory" }).contains(group)).toBe(true);
+    expect(within(window).getByRole("tabpanel", { name: "Claude's Memory" }).contains(group)).toBe(true);
   });
 
   it("says in a few words what each choice costs", async () => {
-    const { window } = await openClaudePane();
+    const { window } = await openClaudesMemory();
 
     expect(lineOf(await radio(window, "Whole conversation"))).toContain("more on every message");
     expect(lineOf(await radio(window, "Summary"))).toContain("only the gist of the older part");
@@ -50,7 +49,7 @@ describe("Claude: what it remembers when a project reopens", () => {
   });
 
   it("shows the choice kept, and keeps a choice picked", async () => {
-    const { bridge, window, user } = await openClaudePane((fake) => {
+    const { bridge, window, user } = await openClaudesMemory((fake) => {
       fake.keptChatOnReopen = "nothing";
     });
     expect((await radio(window, "Nothing")).checked).toBe(true);
@@ -62,7 +61,7 @@ describe("Claude: what it remembers when a project reopens", () => {
   });
 
   it("says why a pick could not be kept and keeps the one before", async () => {
-    const { window, user } = await openClaudePane((fake) => {
+    const { window, user } = await openClaudesMemory((fake) => {
       fake.chatOnReopenRefusal = "SAW could not keep this setting for the next launch: disk full";
     });
 

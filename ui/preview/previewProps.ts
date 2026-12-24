@@ -21,6 +21,8 @@ export function previewProps(scene: Scene): AppProps & { bridge: PreviewBridge }
   bridge.taughtSoundsKept = scene.taughtSounds.map((sound) => ({ ...sound, hits: sound.hits.map((hit) => ({ ...hit })) }));
   bridge.nextTaughtId = Math.max(-1, ...scene.taughtSounds.map((sound) => sound.id)) + 1;
   bridge.phraseWillTeach = scene.phraseWillTeach;
+  bridge.preferencesKept = [...scene.preferences];
+  bridge.remembering = scene.preferences.length > 0;
   if (scene.opening.type === "takeNudge") bridge.takeKept = scene.opening.take;
   if (scene.opening.type === "projectOpening") {
     bridge.pickedInOpenPanel = { name: scene.opening.opening.name, project: scene.project };

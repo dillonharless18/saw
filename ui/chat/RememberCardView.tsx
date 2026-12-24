@@ -7,7 +7,7 @@ export interface RememberAnswers {
 
 const SETTLED: Record<"keeping" | "kept" | "rejected", string> = {
   keeping: "Remembering…",
-  kept: "Remembered. Settings → Claude lists what Claude remembers.",
+  kept: "Remembered. Settings → Claude's Memory lists what Claude remembers.",
   rejected: "Not remembered.",
 };
 

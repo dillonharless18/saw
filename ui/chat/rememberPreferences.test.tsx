@@ -138,7 +138,7 @@ describe("Claude and the preferences it remembers", () => {
     await user.click(within(card).getByRole("button", { name: "Accept" }));
 
     expect(bridge.preferenceChanges).toEqual([{ action: "add", text: "Likes swung drums", added: dateOf(new Date()) }]);
-    expect(await within(card).findByText("Remembered. Settings → Claude lists what Claude remembers.")).toBeTruthy();
+    expect(await within(card).findByText("Remembered. Settings → Claude's Memory lists what Claude remembers.")).toBeTruthy();
     expect(within(card).queryByRole("button", { name: "Accept" })).toBeNull();
 
     await ask(user, "new project, write drums", "Here are swung drums.");

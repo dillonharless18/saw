@@ -113,6 +113,6 @@ mod tests {
 
     #[test]
     fn a_safety_copy_holds_a_largest_project_and_a_largest_conversation() {
-        assert!(SAFETY_COPY_FILE_LIMIT.largest_bytes > PROJECT_FILE_LIMIT.largest_bytes + CHAT_FILE_LIMIT.largest_bytes);
+        const { assert!(SAFETY_COPY_FILE_LIMIT.largest_bytes > PROJECT_FILE_LIMIT.largest_bytes + CHAT_FILE_LIMIT.largest_bytes) };
     }
 }

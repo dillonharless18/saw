@@ -141,6 +141,21 @@ describe("reading the formatting in Claude's replies", () => {
     ]);
   });
 
+  it("keeps only the cells a row wrote in a table too wide for the panel", () => {
+    expect(formatted("| A | B | C | D |\n|---|---|---|---|\n| 1 | 2 |\n|\n| 1 | | | 4 |")).toEqual([
+      {
+        wideTable: {
+          header: [words("A"), words("B"), words("C"), words("D")],
+          rows: [[words("1"), words("2")], [], [words("1"), [], [], words("4")]],
+        },
+      },
+    ]);
+  });
+
+  it("fills a short row of a narrow table out to its columns", () => {
+    expect(formatted("| A | B | C |\n|---|---|---|\n| 1 |")).toEqual([{ table: { header: [words("A"), words("B"), words("C")], rows: [[words("1"), [], []]] } }]);
+  });
+
   it("never shows a table's pipes as raw text", () => {
     expect(plainText(formatted("| Bar | Chord |\n|---|---|\n| 1 | Am |"))).not.toMatch(/\|\s*\|/);
   });
@@ -322,6 +337,14 @@ describe("reading a reply while it arrives", () => {
   });
 });
 
+const manyColumnsAndShortRows = (columns: number, rows: number) => `${"|".repeat(columns + 1)}\n|${"-|".repeat(columns)}\n${"|\n".repeat(rows)}`;
+
+const cellsIn = (blocks: Block[]) =>
+  blocks.reduce((cells, block) => {
+    const table = "table" in block ? block.table : "wideTable" in block ? block.wideTable : null;
+    return table === null ? cells : cells + table.header.length + table.rows.reduce((inRows, row) => inRows + row.length, 0);
+  }, 0);
+
 describe("reading a long saved reply", () => {
   const TWO_SECONDS = 2_000;
   const longReplies: [string, string][] = [
@@ -336,12 +359,18 @@ describe("reading a long saved reply", () => {
     ["openers inside addresses", "*https://x.co/*a ".repeat(20_000)],
     ["lines with pipes and no divider row", "C | F | G | C\n".repeat(50_000)],
     ["a table without outer pipes of many rows", `a | b\n---|---\n${"1 | 2\n".repeat(100_000)}`],
+    ["a table of many columns and many short rows", manyColumnsAndShortRows(8_000, 8_000)],
   ];
 
   it.each(longReplies)("formats %s within two seconds", (_, reply) => {
     const started = performance.now();
     formatted(reply);
     expect(performance.now() - started).toBeLessThan(TWO_SECONDS);
+  });
+
+  it("builds no more cells for a table of many columns than its text has characters", () => {
+    const reply = manyColumnsAndShortRows(200, 200);
+    expect(cellsIn(formatted(reply))).toBeLessThanOrEqual(reply.length);
   });
 
   it("formats a reply still arriving with many unfinished bold marks within two seconds", () => {

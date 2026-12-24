@@ -319,10 +319,13 @@ function tableHeaderAt(lines: Lines, at: number): "table" | "held" | "no" {
   return undecided ? "held" : "no";
 }
 
+const fitsThePanel = (columns: number) => columns <= WIDEST_TABLE;
+
 function rowOf(line: string, columns: number, arriving: boolean): Inline[][] {
   const written = cellsOf(line);
   const cells = written.length > columns ? [...written.slice(0, columns - 1), written.slice(columns - 1).join(" | ")] : written;
-  return Array.from({ length: columns }, (_, column) => inlineOf(cells[column] ?? "", arriving));
+  const shown = fitsThePanel(columns) ? columns : cells.length;
+  return Array.from({ length: shown }, (_, column) => inlineOf(cells[column] ?? "", arriving));
 }
 
 const startsAnotherBlock = (line: string) => FENCE.test(line) || headingWords(line) !== null || itemLine(line) !== null;
@@ -340,7 +343,7 @@ function tableAt(lines: Lines, at: number): BlockFound {
   const end = linesWhile(lines, firstRow, piped ? isPipeLine : isUnpipedRow);
   const rows = lines.all.slice(firstRow, end).map((line, row) => rowOf(line, columns, endsArriving(lines, firstRow + row + 1)));
   const next = !piped && mightBecomeUnpipedRow(lines, end) ? end + 1 : end;
-  return { block: columns <= WIDEST_TABLE ? { table: { header, rows } } : { wideTable: { header, rows } }, next };
+  return { block: fitsThePanel(columns) ? { table: { header, rows } } : { wideTable: { header, rows } }, next };
 }
 
 const fenceSize = (line: string) => runAt(line, line.indexOf("`"));

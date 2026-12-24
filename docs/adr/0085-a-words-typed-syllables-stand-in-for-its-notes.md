@@ -34,5 +34,5 @@ marks (2026-12-17).
 ## Consequences
 
 - A word reaches the list by a mark or by Claude; a split alone can be set only
-  by Claude.
+  by Claude. (Since ADR 112 the user can type any word's split too.)
 - `mark_word_stress` grows by one field and two actions, about 60 tokens.

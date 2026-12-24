@@ -321,7 +321,7 @@ The user's own word for how a word is said in this song: its syllables, as many 
 _Avoid_: override (in words for the user), stress edit
 
 **Typed syllables**:
-How the user says a word splits into syllables, typed with hyphens ("to-mor-row"), in place of the notes it is sung on. Set per word under Lyrics or by Claude (`mark_word_stress`'s `split`), kept with the project beside the stress marks, removed by switching back to the notes. The check judges the word by them and says plainly where they don't match its notes (ADR 85). The code calls them `SyllableSplit` and `syllable_splits`.
+How the user says a word splits into syllables, typed with hyphens ("to-mor-row"), in place of the notes it is sung on. Set for any word under Lyrics, marked or not (ADR 112), or by Claude (`mark_word_stress`'s `split`), kept with the project beside the stress marks, removed by switching back to the notes. The check judges the word by them and says plainly where they don't match its notes (ADR 85). The code calls them `SyllableSplit` and `syllable_splits`.
 _Avoid_: hyphenation, syllable override
 
 **Voicing group**:

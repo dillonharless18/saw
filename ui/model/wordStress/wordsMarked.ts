@@ -1,6 +1,7 @@
 import type { StressOverrides, SyllableSplits } from "../../bridge";
 import { overridesListed } from "./overrides";
-import type { Stress } from "./port";
+import { isOneOf } from "../toolRequests";
+import { LANGUAGES, type Language, type Stress } from "./port";
 import { splitsListed } from "./splits";
 
 export interface WordMarked {
@@ -24,4 +25,11 @@ export function wordsMarked(overrides: StressOverrides, splits: SyllableSplits):
     marked.set(key, { language, word, stresses: marked.get(key)?.stresses ?? null, syllables });
   }
   return [...marked.values()].sort(inOrder);
+}
+
+const OFFERED_FIRST: Language = "en";
+
+export function languageOffered(marked: readonly WordMarked[]): Language {
+  const [only, ...others] = new Set(marked.map(({ language }) => language));
+  return others.length === 0 && isOneOf(LANGUAGES, only) ? only : OFFERED_FIRST;
 }

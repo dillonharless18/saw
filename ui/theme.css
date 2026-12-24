@@ -4497,6 +4497,19 @@ button.chat-picture {
   width: 10em;
 }
 
+.stress-mark-any-word {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin: 4px 0 8px;
+  font-size: 12px;
+}
+
+.stress-mark-any-word label {
+  color: var(--text-muted);
+}
+
 .roll-rows {
   position: absolute;
   inset: 0;

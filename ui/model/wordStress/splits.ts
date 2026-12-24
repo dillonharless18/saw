@@ -1,5 +1,5 @@
 import type { SyllableSplits } from "../../bridge";
-import { wordKey } from "./port";
+import { oneWordKey, wordKey } from "./port";
 
 export type Splits = ReadonlyMap<string, readonly string[]>;
 
@@ -26,6 +26,15 @@ export function splitTyped(word: string, typed: string): SplitTyped {
   if (!spells || syllables.length > MOST_TYPED_SYLLABLES)
     return { refused: `"${typed}" is not "${word}" split by hyphens, such as ${exampleOf(word)}, in up to ${MOST_TYPED_SYLLABLES} syllables.` };
   return { syllables: splitShown(syllables) };
+}
+
+export type WordSplitTyped = { word: string; syllables: string } | { refused: string };
+
+export function wordSplitTyped(typed: string): WordSplitTyped {
+  const word = oneWordKey(typed);
+  if (word === null) return { refused: 'Type one word split by hyphens, such as "to-mor-row".' };
+  const split = splitTyped(word, typed);
+  return "refused" in split ? split : { word, syllables: split.syllables };
 }
 
 const exampleOf = (word: string) => (word.length < 2 ? `"${word}"` : `"${word.slice(0, Math.ceil(word.length / 2))}-${word.slice(Math.ceil(word.length / 2))}"`);

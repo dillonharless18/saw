@@ -144,6 +144,8 @@ describe("Claude's stress marks", () => {
   });
 });
 
+const SKY_SPLIT = { language: "en", word: "sky", syllables: "sk-y" };
+
 describe("a word's typed syllables", () => {
   const SKY_STRONG = 'Stress of "sky", syllable 1 of 1: strong';
 
@@ -166,6 +168,17 @@ describe("a word's typed syllables", () => {
     await waitFor(() => expect(screen.getByRole("list", { name: "Every stress mark" }).textContent).toContain("sky (English): a bit hard; syllables typed sk-y"));
     const mark = await screen.findByRole("button", { name: /^Stress of "sky", syllable 1 of 1: typed as sk-y, 2 syllables, not the 1 notes/ });
     expect((mark as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("are kept on Return in the word's entry, and the keyboard stays in its field", async () => {
+    const { bridge, user } = await skyMarked();
+    const field = () => screen.getByRole("textbox", { name: 'Syllables of "sky", split by hyphens' }) as HTMLInputElement;
+
+    await user.type(field(), "Sk-y{Enter}");
+
+    expect(bridge.syllableSplitCalls).toEqual([SKY_SPLIT]);
+    await waitFor(() => expect(field().value).toBe("sk-y"));
+    expect(document.activeElement).toBe(field());
   });
 
   it("switch back to the notes, and the roll's mark can be clicked again", async () => {
@@ -211,10 +224,88 @@ describe("a word's typed syllables", () => {
 
     await askClaude(user, "check the line again", "They don't match.");
 
-    expect(bridge.syllableSplitCalls).toEqual([{ language: "en", word: "sky", syllables: "sk-y" }]);
+    expect(bridge.syllableSplitCalls).toEqual([SKY_SPLIT]);
     expect(toolResultOf(provider.requests.at(-3)!)).toContain('"sky" (en) has the syllables sk-y now');
     expect(toolResultOf(provider.requests.at(-1)!)).toContain(
       'Typed syllables that don\'t match the notes they are sung on, not judged: "sky" typed sk-y, 2 syllables, but sung on 1 note (sky).',
     );
+  });
+});
+
+describe("a word's syllables typed by hand with no mark on it", () => {
+  const newSplit = () => screen.getByRole("textbox", { name: "Any word's syllables, split by hyphens" }) as HTMLInputElement;
+  const language = () => screen.getByRole("combobox", { name: "The word's language" }) as HTMLSelectElement;
+  const everyMark = () => screen.queryByRole("list", { name: "Every stress mark" });
+
+  async function typedUnderLyrics(user: ReturnType<typeof userEvent.setup>, typed: string) {
+    await user.type(newSplit(), typed);
+    await user.click(screen.getByRole("button", { name: "Set" }));
+  }
+
+  async function lyricsOpen(scripts: Script[] = []) {
+    const app = await renderApp(scripts);
+    await app.user.click(screen.getByRole("button", { name: "Lyrics" }));
+    return app;
+  }
+
+  it("reach the core by the call Claude's split makes, before any check, and Claude's check then counts them", async () => {
+    const { provider, bridge, user } = await lyricsOpen([asks(check), says("They don't match.")]);
+    expect(everyMark()).toBeNull();
+
+    await typedUnderLyrics(user, "Sk-y");
+
+    expect(bridge.syllableSplitCalls).toEqual([SKY_SPLIT]);
+    await waitFor(() => expect(everyMark()?.textContent).toContain("sky (English): no stress mark; syllables typed sk-y"));
+    expect(newSplit().value).toBe("");
+    await user.click(screen.getByRole("button", { name: "Back to chat" }));
+    await askClaude(user, "do my words sit right?", "They don't match.");
+    expect(toolResultOf(provider.requests.at(-1)!)).toContain(
+      'Typed syllables that don\'t match the notes they are sung on, not judged: "sky" typed sk-y, 2 syllables, but sung on 1 note (sky).',
+    );
+  });
+
+  it("are kept on Return too, and the keyboard stays in the emptied field for the next word", async () => {
+    const { bridge, user } = await lyricsOpen();
+
+    await user.type(newSplit(), "sk-y{Enter}");
+
+    expect(bridge.syllableSplitCalls).toEqual([SKY_SPLIT]);
+    await waitFor(() => expect(newSplit().value).toBe(""));
+    expect(document.activeElement).toBe(newSplit());
+  });
+
+  it("go back to the notes from the word's entry, and the word leaves the list", async () => {
+    const { bridge, user } = await lyricsOpen();
+    await typedUnderLyrics(user, "sk-y");
+    await waitFor(() => expect(everyMark()).toBeTruthy());
+
+    await user.click(screen.getByRole("button", { name: 'Take the syllables of "sky" from the notes' }));
+
+    expect(bridge.syllableSplitCalls.at(-1)).toEqual({ language: "en", word: "sky", syllables: "" });
+    await waitFor(() => expect(everyMark()).toBeNull());
+  });
+
+  it("are refused in place when they are not one word, keeping what was typed and setting nothing", async () => {
+    const { bridge, user } = await lyricsOpen();
+
+    await typedUnderLyrics(user, "the sky");
+
+    expect(screen.getByRole("alert").textContent).toBe('Type one word split by hyphens, such as "to-mor-row".');
+    expect(newSplit().value).toBe("the sky");
+    expect(bridge.syllableSplitCalls).toEqual([]);
+  });
+
+  it("are kept in the language picked, which stays picked for the next word", async () => {
+    const { bridge, user } = await lyricsOpen();
+    expect(language().value).toBe("en");
+    await typedUnderLyrics(user, "sk-y");
+    await waitFor(() => expect(everyMark()).toBeTruthy());
+
+    await user.selectOptions(language(), "Spanish");
+    await typedUnderLyrics(user, "ma-ña-na");
+
+    expect(bridge.syllableSplitCalls.at(-1)).toEqual({ language: "es", word: "mañana", syllables: "ma-ña-na" });
+    await waitFor(() => expect(everyMark()?.textContent).toContain("mañana (Spanish): no stress mark; syllables typed ma-ña-na"));
+    expect(language().value).toBe("es");
   });
 });

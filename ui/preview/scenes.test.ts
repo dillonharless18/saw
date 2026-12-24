@@ -77,9 +77,13 @@ describe("the preview's scenes", () => {
     expect(sceneShows("empty")).toBe("A new project: one Synth track, four bars, no notes.");
   });
 
+  it.each(SCENE_NAMES)("says what %s shows, for the list page", (name) => {
+    expect(sceneShows(name).length).toBeGreaterThan(0);
+  });
+
   it("shows the lens scene with each of four gallery colour themes kept, and every other scene on SAW's own", () => {
     const coloured = SCENE_NAMES.filter((name) => sceneNamed(name)!.colourTheme !== "SAW");
-    expect(coloured).toEqual(COLOURS_SHOWN.map((theme) => `colours-${theme.toLowerCase()}`));
+    expect(coloured).toEqual(COLOURS_SHOWN.map((theme) => `colours-${theme.toLowerCase()}`).sort());
     for (const theme of COLOURS_SHOWN) {
       const scene = sceneNamed(`colours-${theme.toLowerCase()}`)!;
       expect(scene.colourTheme).toBe(theme);

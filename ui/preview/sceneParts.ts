@@ -586,12 +586,6 @@ export const REMEMBERED: Preference[] = [
 
 export const COLOURS_SHOWN = ["Midnight", "Sunset", "Forest", "Sand"] as const;
 
-export const colouredScenes: Record<string, () => Scene> = Object.fromEntries(
-  COLOURS_SHOWN.map((theme) => {
-    const name = `colours-${theme.toLowerCase()}`;
-    return [name, () => lensScene(name, theme)];
-  }),
-);
 
 
 export const TONE_READ = aReading({

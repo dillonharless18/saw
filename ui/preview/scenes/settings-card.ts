@@ -1,5 +1,14 @@
 import { asks, says } from "../../testing/scriptedProvider";
-import { newProject, SETTINGS_ASKED, SETTINGS_SAID, setProject, renameSynth, sceneOf } from "../sceneParts";
+import { newProject, setProject, sceneOf } from "../sceneParts";
+import type { ToolCall } from "../../model/provider";
+
+const SETTINGS_ASKED = "Make it eight bars, a bit slower, and call the synth Lead.";
+const SETTINGS_SAID = "Eight bars at 96 bpm, and the synth is Lead now.";
+const renameSynth: ToolCall = {
+  id: "preview-rename",
+  name: "change_track",
+  input: { operation: "rename", track: "Synth", name: "Lead", sound: "none" },
+};
 
 export const shows = "A new project after asking Claude for three changes in one turn: one \"Project changed\" card listing them.";
 

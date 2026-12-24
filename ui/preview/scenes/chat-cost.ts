@@ -1,5 +1,8 @@
-import { spends } from "../../testing/scriptedProvider";
-import { BAR, NEW_PROJECT_BARS, newProject, MELODY_ASKED, MELODY_SAID, writeMelody, FIRST_CALL, SECOND_CALL, MELODY, sceneOf } from "../sceneParts";
+import { spends, callOn } from "../../testing/scriptedProvider";
+import { BAR, NEW_PROJECT_BARS, newProject, MELODY_ASKED, MELODY_SAID, writeMelody, MELODY, sceneOf } from "../sceneParts";
+
+const FIRST_CALL = callOn({ input: 14, cacheWritten1h: 45_600, output: 2_350 });
+const SECOND_CALL = callOn({ input: 220, cacheWritten1h: 2_600, cacheRead: 45_600, output: 410 });
 
 export const shows = "The proposal scene with each scripted call carrying its token counts: the line under the chat says what the chat cost; click it for the breakdown.";
 

@@ -32,7 +32,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 plutil -create xml1 "$app/Contents/Info.plist"
 plutil -insert CFBundleIdentifier -string "${{FAKE_IDENTIFIER:-com.saw.app}}" "$app/Contents/Info.plist"
 plutil -insert CFBundleExecutable -string saw "$app/Contents/Info.plist"
-cc -o "$app/Contents/MacOS/saw" '{}'
+cc -o "$app/Contents/MacOS/saw" '{}' || exit 1
 echo "$VITE_SAW_COMMIT" > "$app/Contents/Resources/commit"
 "#,
         log.display(),
@@ -132,15 +132,23 @@ impl Running {
         self.0.try_wait().unwrap().is_none()
     }
 
-    fn quit(&mut self) {
+    fn end_its_input(&mut self) {
         drop(self.0.stdin.take());
-        let _ = self.0.wait();
+    }
+
+    fn quit(&mut self) {
+        self.end_its_input();
+        let started = Instant::now();
+        while self.still_running() {
+            assert!(started.elapsed() < Duration::from_secs(15), "the stand-in SAW did not quit at the end of its input: is macOS holding its launch?");
+            std::thread::sleep(Duration::from_millis(50));
+        }
     }
 }
 
 impl Drop for Running {
     fn drop(&mut self) {
-        self.quit();
+        self.end_its_input();
     }
 }
 

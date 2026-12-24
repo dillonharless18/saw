@@ -2,6 +2,7 @@ import type { Hearing, NoteRef } from "./bridge";
 import type { ClipboardHolds } from "./clipboard";
 import type { NudgeWay } from "./pianoRoll/clipMove";
 import { louder, VELOCITY_STEP } from "./pianoRoll/editing";
+import { entryForCode, type StripEntryId } from "./strip/stripEntries";
 
 export interface KeyTarget {
   textEntry: boolean;
@@ -92,7 +93,8 @@ export type KeyAction =
   | { type: "goToStart" }
   | { type: "toggleCycle" }
   | { type: "toggleMetronome" }
-  | { type: "record" };
+  | { type: "record" }
+  | { type: "stripEntry"; id: StripEntryId };
 
 export const TOOLBAR_KEYS = {
   togglePlayback: "Space",
@@ -201,6 +203,13 @@ const toChat: Rule = (press) => {
   const commandK = press.metaKey && letterOf(press) === "k";
   const slashOutsideText = press.key === "/" && noModifier(press) && !press.target.textEntry;
   return commandK || slashOutsideText ? taken({ type: "focusChat" }) : NEXT_RULE;
+};
+
+const optionCommandOnly = (press: KeyPress) => press.metaKey && press.altKey && !press.shiftKey && !press.ctrlKey;
+
+const stripEntryKeys: Rule = (press) => {
+  const entry = optionCommandOnly(press) ? entryForCode(press.code) : null;
+  return entry ? takenOnce(press, { type: "stripEntry", id: entry.id }) : NEXT_RULE;
 };
 
 export const DICTATION_KEY_NAME = "⇧⌘D";
@@ -373,6 +382,7 @@ const RULES_IN_ORDER: readonly Rule[] = [
   settingsOwnKeys,
   projectFiles,
   toChat,
+  stripEntryKeys,
   dictate,
   typingKeepsTheRest,
   escapePutsThePencilDown,

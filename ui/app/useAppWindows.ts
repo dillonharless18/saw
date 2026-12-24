@@ -85,6 +85,8 @@ export function useAppWindows({ bridge, whole, othersUp, covered, teachSounds }:
     toolbarMenuAt,
     setToolbarMenuAt,
     openCustomizeToolbar: () => openCustomizeToolbar.current(),
+    openSettings: () => openSettings.current(),
+    openTeachSounds: () => openTeachSounds.current(),
     teachOnTheTake,
     teachFromSettings,
   };

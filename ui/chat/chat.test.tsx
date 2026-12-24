@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { chatMenuItem, chooseFromChatMenu } from "../testing/chatMenu";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
@@ -311,17 +312,19 @@ describe("going back to the piano roll", () => {
 });
 
 describe("changing the API key", () => {
-  it("is the header's API key…, its tooltip naming the Anthropic API key", async () => {
-    await renderApp([]);
+  it("is API key… in the chat's More menu, its tooltip naming the Anthropic API key", async () => {
+    const { user } = await renderApp([]);
+    await screen.findByLabelText("Ask Claude");
 
-    expect((await screen.findByRole("button", { name: "API key…" })).title).toBe("Change the Anthropic API key Claude uses");
+    expect((await chatMenuItem(user, "API key…")).title).toBe("Change the Anthropic API key Claude uses");
     expect(screen.queryByRole("button", { name: "Change key" })).toBeNull();
   });
 
   it("can be backed out of, keeping the API key in use", async () => {
     const { user, bridge, keysUsed } = await renderApp([says("Still here.")]);
 
-    await user.click(await screen.findByRole("button", { name: "API key…" }));
+    await screen.findByLabelText("Ask Claude");
+    await chooseFromChatMenu(user, "API key…");
     expect(screen.queryByLabelText("Ask Claude")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Keep the current API key" }));
 

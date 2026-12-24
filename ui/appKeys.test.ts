@@ -365,3 +365,32 @@ describe("the toolbar's keys", () => {
     expect(outcome(pressOf(key)).action?.type).toBe(type);
   });
 });
+
+describe("the strip's keys", () => {
+  const optionCommand = (digit: number, extra: Partial<KeyPress> = {}) => press("¡", { code: `Digit${digit}`, metaKey: true, altKey: true, ...extra });
+
+  it.each([
+    [1, "chat"],
+    [2, "lyrics"],
+    [3, "lens"],
+    [4, "teachSounds"],
+  ] as const)("⌥⌘%s chooses %s, also from the chat's box and with notes chosen", (digit, id) => {
+    expect(outcome(optionCommand(digit))).toEqual(taken({ type: "stripEntry", id }));
+    expect(outcome(optionCommand(digit, { target: IN_TEXT }))).toEqual(taken({ type: "stripEntry", id }));
+    expect(outcome(optionCommand(digit), withNotes)).toEqual(taken({ type: "stripEntry", id }));
+  });
+
+  it("does nothing on a held key, and leaves ⌘1, ⌥1, ⌥⌘5 and ⇧⌥⌘1 alone", () => {
+    expect(outcome(optionCommand(1, { repeat: true }))).toEqual(taken(null));
+    expect(outcome(press("1", { code: "Digit1", metaKey: true })).action).toBeNull();
+    expect(outcome(press("¡", { code: "Digit1", altKey: true })).action).toBeNull();
+    expect(outcome(optionCommand(5)).action).toBeNull();
+    expect(outcome(optionCommand(1, { shiftKey: true })).action).toBeNull();
+  });
+
+  it("is not heard while Settings or another box owns the keys", () => {
+    expect(outcome(optionCommand(2), { inSettings: true }).action).toBeNull();
+    expect(outcome(optionCommand(2), { creating: true }).action).toBeNull();
+    expect(outcome(optionCommand(2), askingToDiscard).action).toBeNull();
+  });
+});

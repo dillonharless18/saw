@@ -46,6 +46,8 @@ const toolResultsOf = (request: ModelRequest) => {
 
 const chat = () => within(screen.getByRole("complementary", { name: "Chat" }));
 
+const strip = () => within(screen.getByRole("navigation", { name: "Panels" }));
+
 describe("a project's lens", () => {
   it("with none picked sends no lens text at all", async () => {
     const request = await firstRequestWith(null);
@@ -66,14 +68,14 @@ describe("a project's lens", () => {
   it("is picked from the Lenses panel, where every lens's card can be read", async () => {
     const { bridge, user } = await renderApp(project, []);
 
-    await user.click(chat().getByRole("button", { name: "Lens" }));
+    await user.click(strip().getByRole("button", { name: "Lens" }));
     const lenses = screen.getByRole("region", { name: "Lenses" });
     expect(within(lenses).getByLabelText("What the Country lens tells Claude").textContent).toContain(country.card);
     expect((within(lenses).getByRole("radio", { name: "No lens" }) as HTMLInputElement).checked).toBe(true);
     await user.click(within(lenses).getByRole("radio", { name: "Jazz" }));
 
     expect(bridge.lensCalls).toEqual(["jazz"]);
-    expect(await chat().findByRole("button", { name: "Lens: Jazz" })).toBeTruthy();
+    expect(await strip().findByRole("button", { name: "Lens: Jazz" })).toBeTruthy();
     expect((within(lenses).getByRole("radio", { name: "Jazz" }) as HTMLInputElement).checked).toBe(true);
     expect(within(lenses).getByText(new RegExp(`About ${lensTokens(jazz)} tokens, sent once`))).toBeTruthy();
   });
@@ -87,7 +89,7 @@ describe("a project's lens", () => {
     expect(bridge.lensCalls).toEqual(["country"]);
     expect(toolResultsOf(provider.requests[1])[0]?.content).toContain(lensBlock(country));
     expect(chat().getByText("Set the project's lens to Country")).toBeTruthy();
-    expect(chat().getByRole("button", { name: "Lens: Country" })).toBeTruthy();
+    expect(strip().getByRole("button", { name: "Lens: Country" })).toBeTruthy();
 
     await askClaude(user, "and the chorus?", "Sure.");
 
@@ -116,7 +118,7 @@ describe("a project's lens", () => {
 
     expect(bridge.lensCalls).toEqual([id]);
     expect(toolResultsOf(provider.requests[1])[0]?.content).toContain(lensBlock(lens));
-    await user.click(chat().getByRole("button", { name: `Lens: ${lens.name}` }));
+    await user.click(strip().getByRole("button", { name: `Lens: ${lens.name}` }));
     const lenses = screen.getByRole("region", { name: "Lenses" });
     expect(within(lenses).getByLabelText(`What the ${lens.name} lens tells Claude`).textContent).toContain(lens.card);
     expect((within(lenses).getByRole("radio", { name: lens.name }) as HTMLInputElement).checked).toBe(true);
@@ -127,9 +129,9 @@ describe("a project's lens", () => {
 
     await askClaude(user, "first", "One.");
     await askClaude(user, "second", "Two.");
-    await user.click(chat().getByRole("button", { name: "Lens: Jazz" }));
+    await user.click(strip().getByRole("button", { name: "Lens: Jazz" }));
     await user.click(within(screen.getByRole("region", { name: "Lenses" })).getByRole("radio", { name: "No lens" }));
-    await user.click(await chat().findByRole("button", { name: "Lens" }));
+    await user.click(await strip().findByRole("button", { name: "Lens" }));
     await askClaude(user, "third", "Three.");
 
     expect(userText(provider.requests[0])).toContain(lensBlock(jazz));
@@ -185,7 +187,7 @@ describe("a project's lens", () => {
 
       expect(userText(provider.requests[0])).toContain(lensBlock(lensOf(jazzMetal)!));
       expect(userText(provider.requests[1])).not.toContain("<lens");
-      await user.click(chat().getByRole("button", { name: `Lens: ${jazzMetal.name}` }));
+      await user.click(strip().getByRole("button", { name: `Lens: ${jazzMetal.name}` }));
       const lenses = screen.getByRole("region", { name: "Lenses" });
       expect((within(lenses).getByRole("radio", { name: `Blend: ${jazzMetal.name}` }) as HTMLInputElement).checked).toBe(true);
       expect(within(lenses).getByLabelText("What the blend tells Claude").textContent).toBe(lensOf(jazzMetal)!.card);
@@ -194,7 +196,7 @@ describe("a project's lens", () => {
     it("is built by hand in the Lenses panel, a row per kind, with the clash and cost shown before it is used; Claude gets it next message", async () => {
       const { bridge, provider, user } = await renderApp(project, [says("Here.")]);
 
-      await user.click(chat().getByRole("button", { name: "Lens" }));
+      await user.click(strip().getByRole("button", { name: "Lens" }));
       await user.click(screen.getByRole("button", { name: "Blend…" }));
       const grid = within(screen.getByRole("region", { name: "Blend" }));
       const use = grid.getByRole("button", { name: "Use in this project" }) as HTMLButtonElement;
@@ -221,7 +223,7 @@ describe("a project's lens", () => {
     it("lists in each row only the lenses with that kind, and choosing — clears a row", async () => {
       const { user } = await renderApp({ ...project, lens: jazzMetal }, []);
 
-      await user.click(chat().getByRole("button", { name: `Lens: ${jazzMetal.name}` }));
+      await user.click(strip().getByRole("button", { name: `Lens: ${jazzMetal.name}` }));
       await user.click(screen.getByRole("button", { name: "Blend…" }));
       const grid = within(screen.getByRole("region", { name: "Blend" }));
       const bass = grid.getByRole("combobox", { name: "Bass" }) as HTMLSelectElement;
@@ -242,7 +244,7 @@ describe("a project's lens", () => {
       const metal = lensOf("metal")!;
       const { user } = await renderApp(project, []);
 
-      await user.click(chat().getByRole("button", { name: "Lens" }));
+      await user.click(strip().getByRole("button", { name: "Lens" }));
       await user.click(screen.getByText("3 parts", { selector: "summary" }));
       const parts = screen.getByRole("list", { name: "The Metal lens's parts" });
       expect(parts.textContent).toContain(`Groove & drums: ${metal.parts[1].plain}`);
@@ -259,7 +261,7 @@ describe("a project's lens", () => {
     it("over the limit can't be used, and the cost line names the part to drop", async () => {
       const { user } = await renderApp(project, []);
 
-      await user.click(chat().getByRole("button", { name: "Lens" }));
+      await user.click(strip().getByRole("button", { name: "Lens" }));
       await user.click(screen.getByRole("button", { name: "Blend…" }));
       const grid = within(screen.getByRole("region", { name: "Blend" }));
       await user.selectOptions(grid.getByRole("combobox", { name: "Harmony" }), "rnb-gospel");
@@ -308,7 +310,7 @@ describe("what a lens will change", () => {
 
   async function openLenses(start: ProjectView) {
     const opened = await renderApp(start, []);
-    await opened.user.click(chat().getByRole("button", { name: "Lens" }));
+    await opened.user.click(strip().getByRole("button", { name: "Lens" }));
     return { ...opened, lenses: within(screen.getByRole("region", { name: "Lenses" })) };
   }
 
@@ -350,7 +352,7 @@ describe("what a lens will change", () => {
 
     await user.click(within(lenses.getByRole("group", { name: "What Metal will change in this song" })).getByRole("button", { name: "What it will change in this song" }));
     await user.click(lenses.getByRole("radio", { name: "Metal" }));
-    await chat().findByRole("button", { name: "Lens: Metal" });
+    await strip().findByRole("button", { name: "Lens: Metal" });
 
     expect(bridge.lensCalls).toEqual(["metal"]);
     expect(bridge.commands).toEqual([]);
@@ -365,7 +367,7 @@ describe("asking Claude what a lens would change", () => {
   it("is a button: opening the panel or a preview asks Claude nothing", async () => {
     const { provider, user } = await renderApp(slow, []);
 
-    await user.click(chat().getByRole("button", { name: "Lens" }));
+    await user.click(strip().getByRole("button", { name: "Lens" }));
     await user.click(within(screen.getByRole("group", { name: "What Metal will change in this song" })).getByRole("button", { name: "What it will change in this song" }));
 
     expect(provider.requests).toEqual([]);
@@ -374,7 +376,7 @@ describe("asking Claude what a lens would change", () => {
   it("sends one request per press, with the song, the lens and SAW's preview and no tools, and shows the answer in the chat as a list, changing nothing", async () => {
     const { bridge, provider, user } = await renderApp(slow, [says("Here is what I'd do:\n- Raise the tempo toward 170 bpm.\n- Double the Synth riff an octave down.")]);
 
-    await user.click(chat().getByRole("button", { name: "Lens" }));
+    await user.click(strip().getByRole("button", { name: "Lens" }));
     await user.click(within(screen.getByRole("group", { name: "What Metal will change in this song" })).getByRole("button", { name: "Ask Claude what it would change" }));
 
     expect(await chat().findByText("Raise the tempo toward 170 bpm.")).toBeTruthy();

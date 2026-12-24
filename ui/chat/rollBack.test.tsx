@@ -1,5 +1,6 @@
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { chooseFromChatMenu } from "../testing/chatMenu";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
@@ -148,7 +149,7 @@ describe("after Don't Save, the chat rolls back to what was saved", () => {
       b.chats[SONG] = proposedAndSaved;
     }, edited);
     await screen.findByText(REWROTE);
-    await app.user.click(screen.getByRole("button", { name: "Clear chat" }));
+    await chooseFromChatMenu(app.user, "Clear chat");
     await app.user.click(within(screen.getByRole("alertdialog", { name: "Clear chat" })).getByRole("button", { name: "Clear" }));
     await waitFor(() => expect(app.bridge.chatSaves.at(-1)).toEqual([]));
     await openedAnotherAndCameBack(app, "Don't Save");
@@ -199,7 +200,7 @@ describe("a conversation whose write is answered only after undo took the music 
       const answer = saveChat(entries, lyrics, summary);
       return new Promise<ChatSaved>((resolve) => held.push(() => void answer.then(resolve)));
     };
-    await user.click(screen.getByRole("button", { name: "Clear chat" }));
+    await chooseFromChatMenu(user, "Clear chat");
     await user.click(within(screen.getByRole("alertdialog", { name: "Clear chat" })).getByRole("button", { name: "Clear" }));
     await waitFor(() => expect(held).toHaveLength(1));
     bridge.saveChat = saveChat;

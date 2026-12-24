@@ -1,7 +1,9 @@
-import { useId, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 
 import { DICTATION_KEY_NAME } from "../appKeys";
 import { dismissingOnClick, dismissingOnEscape, type Dismiss } from "../givingKeysBack";
+import { MenuPanel } from "../TrackMenu";
+import type { MenuAt } from "../useKeptOnScreen";
 import { FormattedReply } from "./FormattedReply";
 import { stepsSummary } from "./stepList";
 import type { WhatClaudeHas } from "./restoredHistory";
@@ -11,40 +13,60 @@ interface ChatHeaderProps {
   canClear: boolean;
   keyReady: boolean;
   answering: boolean;
-  showingLyrics: boolean;
-  lens: string;
-  showingLenses: boolean;
-  clearButton: RefObject<HTMLButtonElement | null>;
+  moreButton: RefObject<HTMLButtonElement | null>;
   onClear(): void;
   onChangeKey(): void;
-  onLyrics(): void;
-  onLenses(): void;
 }
 
-export function ChatHeader({ canClear, keyReady, answering, showingLyrics, lens, showingLenses, clearButton, onClear, onChangeKey, onLyrics, onLenses }: ChatHeaderProps) {
+const MORE_WORDS = "Clear chat, API key…";
+
+export function ChatHeader({ canClear, keyReady, answering, moreButton, onClear, onChangeKey }: ChatHeaderProps) {
+  const [at, setAt] = useState<MenuAt | null>(null);
+  const closedByThisPress = useRef(false);
+  const close = () => {
+    setAt(null);
+    moreButton.current?.focus();
+  };
+  const chosen = (action: () => void) => () => {
+    setAt(null);
+    action();
+  };
   return (
     <header className="chat-header">
       <strong>Claude</strong>
-      <button type="button" className="quiet" aria-pressed={showingLyrics} title="Every lyrics card in the project, with its saved versions, and your stress marks" onClick={onLyrics}>
-        Lyrics
-      </button>
-      <button type="button" className="quiet" aria-pressed={showingLenses} title="The genre lens Claude reads, and what each lens tells Claude" onClick={onLenses}>
-        {lens}
-      </button>
       <button
-        ref={clearButton}
+        ref={moreButton}
         type="button"
-        className="quiet"
-        title="Remove the whole conversation. The music is not touched."
-        disabled={!canClear}
-        onClick={onClear}
+        className="quiet chat-more"
+        aria-label="More"
+        aria-haspopup="menu"
+        aria-expanded={at !== null}
+        title={MORE_WORDS}
+        onMouseDown={() => {
+          closedByThisPress.current = at !== null;
+        }}
+        onClick={(event) => {
+          if (closedByThisPress.current) {
+            closedByThisPress.current = false;
+            return;
+          }
+          const edge = event.currentTarget.getBoundingClientRect();
+          setAt({ x: edge.left, y: edge.bottom });
+        }}
       >
-        Clear chat
+        •••
       </button>
-      {keyReady && (
-        <button type="button" className="quiet" title="Change the Anthropic API key Claude uses" disabled={answering} onClick={onChangeKey}>
-          API key…
-        </button>
+      {at && (
+        <MenuPanel label="Claude" at={at} className="clip-menu track-menu" onClose={close}>
+          <button type="button" role="menuitem" title="Remove the whole conversation. The music is not touched." disabled={!canClear} onClick={chosen(onClear)}>
+            Clear chat
+          </button>
+          {keyReady && (
+            <button type="button" role="menuitem" title="Change the Anthropic API key Claude uses" disabled={answering} onClick={chosen(onChangeKey)}>
+              API key…
+            </button>
+          )}
+        </MenuPanel>
       )}
     </header>
   );

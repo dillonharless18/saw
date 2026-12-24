@@ -1,5 +1,6 @@
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
-import userEvent from "@testing-library/user-event";
+import userEvent, { type UserEvent } from "@testing-library/user-event";
+import { chatMenuItem, chatMoreButton, chooseFromChatMenu } from "../testing/chatMenu";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
@@ -83,7 +84,7 @@ const withEarlier = (bridge: Fake) => {
 const sentText = (message: ModelMessage) => (message.role === "user" ? message.text : "");
 
 const divider = () => screen.queryByRole("separator", { name: "Earlier session" });
-const clearButton = () => screen.getByRole("button", { name: "Clear chat" }) as HTMLButtonElement;
+const clearButton = (user: UserEvent) => chatMenuItem(user, "Clear chat");
 const confirmation = () => screen.queryByRole("alertdialog", { name: "Clear chat" });
 const SAVE = "{Meta>}s{/Meta}";
 
@@ -530,7 +531,7 @@ describe("clearing the chat", () => {
   it("asks first, and Cancel keeps everything", async () => {
     const { bridge, user } = await renderApp([], withEarlier);
     await screen.findByText("Two takes for you.");
-    await user.click(clearButton());
+    await chooseFromChatMenu(user, "Clear chat");
 
     expect(confirmation()!.textContent).toMatch(/music, the undo history and the Lyrics list are not touched/);
     await user.click(within(confirmation()!).getByRole("button", { name: "Cancel" }));
@@ -542,7 +543,7 @@ describe("clearing the chat", () => {
   it("dismissed by a click on Cancel, leaves the keyboard with no control", async () => {
     const { user } = await renderApp([], withEarlier);
     await screen.findByText("Two takes for you.");
-    await user.click(clearButton());
+    await chooseFromChatMenu(user, "Clear chat");
     await user.click(within(confirmation()!).getByRole("button", { name: "Cancel" }));
 
     expect(document.activeElement).toBe(document.body);
@@ -551,7 +552,7 @@ describe("clearing the chat", () => {
   it("says its warning to a screen reader as the question's description", async () => {
     const { user } = await renderApp([], withEarlier);
     await screen.findByText("Two takes for you.");
-    await user.click(clearButton());
+    await chooseFromChatMenu(user, "Clear chat");
 
     expect(screen.getByRole("alertdialog", { name: "Clear chat", description: /^Clear the whole conversation\? .* cannot be brought back\./ })).toBe(confirmation());
   });
@@ -559,7 +560,7 @@ describe("clearing the chat", () => {
   it("opens with the keyboard on Cancel, so Return dismisses it and keeps the conversation", async () => {
     const { bridge, user } = await renderApp([], withEarlier);
     await screen.findByText("Two takes for you.");
-    await user.click(clearButton());
+    await chooseFromChatMenu(user, "Clear chat");
 
     expect(document.activeElement).toBe(within(confirmation()!).getByRole("button", { name: "Cancel" }));
     await user.keyboard("{Enter}");
@@ -569,34 +570,35 @@ describe("clearing the chat", () => {
     expect(bridge.chatSaves).toEqual([]);
   });
 
-  it("dismissed by Return on Cancel, puts the keyboard back on Clear chat", async () => {
+  it("dismissed by Return on Cancel, puts the keyboard back on the chat's More button, where Clear chat is", async () => {
     const { user } = await renderApp([], withEarlier);
     await screen.findByText("Two takes for you.");
-    await user.click(clearButton());
+    await chooseFromChatMenu(user, "Clear chat");
     await user.keyboard("{Enter}");
 
     expect(confirmation()).toBeNull();
-    expect(document.activeElement).toBe(clearButton());
+    expect(document.activeElement).toBe(chatMoreButton());
   });
 
-  it("dismissed by Escape, puts the keyboard back on Clear chat", async () => {
+  it("dismissed by Escape, puts the keyboard back on the chat's More button, where Clear chat is", async () => {
     const { user } = await renderApp([], withEarlier);
     await screen.findByText("Two takes for you.");
-    await user.click(clearButton());
+    await chooseFromChatMenu(user, "Clear chat");
     await user.keyboard("{Escape}");
 
     expect(confirmation()).toBeNull();
-    expect(document.activeElement).toBe(clearButton());
+    expect(document.activeElement).toBe(chatMoreButton());
   });
 
-  it("with a proposal open, Return pressed twice asks again and accepts nothing", async () => {
+  it("with a proposal open, Return pressed twice opens the chat's menu again and accepts nothing", async () => {
     const { bridge, user } = await renderApp([asks(writeCall), says("I rewrote bar 1.")], inSong);
     await askClaude(user, "rewrite bar 1", "I rewrote bar 1.");
-    await user.click(clearButton());
+    await chooseFromChatMenu(user, "Clear chat");
     await user.keyboard("{Enter}");
     await user.keyboard("{Enter}");
 
-    expect(confirmation()).not.toBeNull();
+    expect(confirmation()).toBeNull();
+    expect(screen.getByRole("menu", { name: "Claude" })).toBeTruthy();
     expect(bridge.acceptCalls).toEqual([]);
     expect(bridge.openProposal).not.toBeNull();
   });
@@ -604,7 +606,7 @@ describe("clearing the chat", () => {
   it("is dismissed by Escape, which goes no further: an open proposal stays open", async () => {
     const { bridge, user } = await renderApp([asks(writeCall), says("I rewrote bar 1.")], inSong);
     await askClaude(user, "rewrite bar 1", "I rewrote bar 1.");
-    await user.click(clearButton());
+    await chooseFromChatMenu(user, "Clear chat");
     await user.keyboard("{Escape}");
 
     expect(confirmation()).toBeNull();
@@ -617,7 +619,7 @@ describe("clearing the chat", () => {
   it("clears when the keyboard is moved to Clear and Return is pressed", async () => {
     const { bridge, user } = await renderApp([], withEarlier);
     await screen.findByText("Two takes for you.");
-    await user.click(clearButton());
+    await chooseFromChatMenu(user, "Clear chat");
     within(confirmation()!).getByRole("button", { name: "Clear" }).focus();
     await user.keyboard("{Enter}");
 
@@ -628,7 +630,7 @@ describe("clearing the chat", () => {
   it("has no filled button, so nothing invites the eye to Clear", async () => {
     const { user } = await renderApp([], withEarlier);
     await screen.findByText("Two takes for you.");
-    await user.click(clearButton());
+    await chooseFromChatMenu(user, "Clear chat");
 
     expect(filledButtonsIn(confirmation()!)).toEqual([]);
   });
@@ -638,7 +640,7 @@ describe("clearing the chat", () => {
     await screen.findByText("Two takes for you.");
     await askClaude(user, "what is here?", "Two notes.");
 
-    await user.click(clearButton());
+    await chooseFromChatMenu(user, "Clear chat");
     await user.click(within(confirmation()!).getByRole("button", { name: "Clear" }));
 
     expect(screen.queryByText("Two takes for you.")).toBeNull();
@@ -655,7 +657,7 @@ describe("clearing the chat", () => {
   it("before the first question, leaves Claude nothing from the earlier conversation", async () => {
     const { provider, user } = await renderApp([says("Fresh.")], withEarlier);
     await screen.findByText("Two takes for you.");
-    await user.click(clearButton());
+    await chooseFromChatMenu(user, "Clear chat");
     await user.click(within(confirmation()!).getByRole("button", { name: "Clear" }));
 
     await askClaude(user, "hello", "Fresh.");
@@ -666,7 +668,7 @@ describe("clearing the chat", () => {
   it("never touches the music, the undo history or an open proposal", async () => {
     const { bridge, user } = await renderApp([asks(writeCall), says("I rewrote bar 1.")], inSong);
     await askClaude(user, "rewrite bar 1", "I rewrote bar 1.");
-    await user.click(clearButton());
+    await chooseFromChatMenu(user, "Clear chat");
     await user.click(within(confirmation()!).getByRole("button", { name: "Clear" }));
 
     expect(bridge.commands).toEqual([]);
@@ -679,7 +681,7 @@ describe("clearing the chat", () => {
   it("leaves an open proposal somewhere to be answered, outside the saved conversation", async () => {
     const { bridge, user } = await renderApp([asks(writeCall), says("I rewrote bar 1.")], inSong);
     await askClaude(user, "rewrite bar 1", "I rewrote bar 1.");
-    await user.click(clearButton());
+    await chooseFromChatMenu(user, "Clear chat");
     await user.click(within(confirmation()!).getByRole("button", { name: "Clear" }));
 
     screen.getByRole("group", { name: "Proposed change" });
@@ -691,7 +693,7 @@ describe("clearing the chat", () => {
   it("is called off by asking a question, and cannot be confirmed while Claude is answering", async () => {
     const { provider, user } = await renderApp([says("One."), says("Two.")], inSong);
     await askClaude(user, "first", "One.");
-    await user.click(clearButton());
+    await chooseFromChatMenu(user, "Clear chat");
     let release = () => {};
     provider.gate = new Promise<void>((resolve) => (release = resolve));
     await user.type(screen.getByLabelText("Ask Claude"), "second{Enter}");
@@ -706,15 +708,15 @@ describe("clearing the chat", () => {
 
   it("is not offered when there is nothing to clear, or while Claude is answering", async () => {
     const { provider, user } = await renderApp([says("Done.")], inSong);
-    expect(clearButton().disabled).toBe(true);
+    expect((await clearButton(user)).disabled).toBe(true);
 
     let release = () => {};
     provider.gate = new Promise<void>((resolve) => (release = resolve));
     await user.type(screen.getByLabelText("Ask Claude"), "hello{Enter}");
-    expect(clearButton().disabled).toBe(true);
+    expect((await clearButton(user)).disabled).toBe(true);
     await act(async () => release());
     await screen.findByText("Done.");
-    expect(clearButton().disabled).toBe(false);
+    expect((await clearButton(user)).disabled).toBe(false);
   });
 });
 

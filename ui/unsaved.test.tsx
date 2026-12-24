@@ -1,5 +1,6 @@
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { chooseFromChatMenu } from "./testing/chatMenu";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "./App";
@@ -655,7 +656,7 @@ describe("a conversation in a never-saved project", () => {
   it("no longer counts after Clear chat: the marker goes, New asks nothing, and quitting has nothing to ask about", async () => {
     const { bridge, user } = await talkedTo();
     await untilShownAsEdited();
-    await user.click(screen.getByRole("button", { name: "Clear chat" }));
+    await chooseFromChatMenu(user, "Clear chat");
     await user.click(within(screen.getByRole("alertdialog", { name: "Clear chat" })).getByRole("button", { name: "Clear" }));
 
     await waitFor(() => expect(shownAsEdited()).toBe(false));
@@ -674,7 +675,7 @@ describe("a conversation in a never-saved project", () => {
     bridge.saveChat = (entries, lyrics, summary) =>
       new Promise<ChatSaved>((resolve) => answers.push(() => void saveChat(entries, lyrics, summary).then(resolve)));
     await askClaude(user, QUESTION, REPLY);
-    await user.click(screen.getByRole("button", { name: "Clear chat" }));
+    await chooseFromChatMenu(user, "Clear chat");
     await user.click(within(screen.getByRole("alertdialog", { name: "Clear chat" })).getByRole("button", { name: "Clear" }));
     await waitFor(() => expect(reply()).toBeNull());
 

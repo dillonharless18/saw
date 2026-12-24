@@ -1,5 +1,6 @@
 import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { chooseFromChatMenu } from "../testing/chatMenu";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
@@ -86,7 +87,7 @@ describe("the line under the chat that says what it cost", () => {
     await send(user, "go");
     await screen.findByText("Done.");
     await waitFor(() => expect(chatLine()).not.toBeNull());
-    await user.click(screen.getByRole("button", { name: "Clear chat" }));
+    await chooseFromChatMenu(user, "Clear chat");
     await user.click(within(screen.getByRole("alertdialog", { name: "Clear chat" })).getByRole("button", { name: "Clear" }));
 
     expect(chatLine()).toBeNull();
@@ -114,7 +115,7 @@ describe("the session's total in Settings", () => {
 
     await send(user, "go");
     await screen.findByText("Done.");
-    await user.click(screen.getByRole("button", { name: "Clear chat" }));
+    await chooseFromChatMenu(user, "Clear chat");
     await user.click(within(screen.getByRole("alertdialog", { name: "Clear chat" })).getByRole("button", { name: "Clear" }));
     await send(user, "again");
     await screen.findByText("Again.");

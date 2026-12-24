@@ -29,12 +29,14 @@ const saving = (...lenses: LensBlend[]): SavedLensesRead => ({ lenses, trouble: 
 
 const chat = () => within(screen.getByRole("complementary", { name: "Chat" }));
 
+const strip = () => within(screen.getByRole("navigation", { name: "Panels" }));
+
 const lensesPanel = () => within(screen.getByRole("region", { name: "Lenses" }));
 
 const radio = (name: string) => lensesPanel().getByRole("radio", { name }) as HTMLInputElement;
 
 async function openLenses(user: ReturnType<typeof userEvent.setup>, button = "Lens") {
-  await user.click(chat().getByRole("button", { name: button }));
+  await user.click(strip().getByRole("button", { name: button }));
 }
 
 const toolResultsOf = (request: ModelRequest) => {
@@ -71,7 +73,7 @@ describe("saving a blend by hand", () => {
     await user.click(radio("Jazz-metal"));
 
     expect(bridge.lensCalls).toEqual([jazzMetal]);
-    expect(await chat().findByRole("button", { name: "Lens: Jazz-metal" })).toBeTruthy();
+    expect(await strip().findByRole("button", { name: "Lens: Jazz-metal" })).toBeTruthy();
     expect(radio("Jazz-metal").checked).toBe(true);
     expect(lensesPanel().queryByRole("radio", { name: /^Blend:/ })).toBeNull();
   });
@@ -81,7 +83,7 @@ describe("saving a blend by hand", () => {
 
     await openLenses(user, "Lens: Rock");
 
-    expect(radio("Jazz-metal").checked).toBe(false);
+    expect(((await lensesPanel().findByRole("radio", { name: "Jazz-metal" })) as HTMLInputElement).checked).toBe(false);
     expect(radio("Rock").checked).toBe(true);
   });
 });
@@ -113,7 +115,7 @@ describe("renaming and deleting a saved lens by hand", () => {
     expect(bridge.keepSavedLensesCalls.at(-1)).toEqual([]);
     expect(radio("Blend: Jazz-metal").checked).toBe(true);
     expect(bridge.lensCalls).toEqual([]);
-    expect(chat().getByRole("button", { name: "Lens: Jazz-metal" })).toBeTruthy();
+    expect(strip().getByRole("button", { name: "Lens: Jazz-metal" })).toBeTruthy();
   });
 
   it("asks before deleting, and Keep it keeps it", async () => {
@@ -385,7 +387,7 @@ describe("Claude's saved lenses", () => {
     expect(bridge.lensCalls).toEqual([jazzMetal]);
     expect(toolResultsOf(provider.requests[1])[0]).toContain(lensBlock(lensOf(jazzMetal)!));
     expect(chat().getByText(`Set the project's lens to your saved lens "jazz-metal"`)).toBeTruthy();
-    expect(chat().getByRole("button", { name: "Lens: Jazz-metal" })).toBeTruthy();
+    expect(strip().getByRole("button", { name: "Lens: Jazz-metal" })).toBeTruthy();
   });
 
   it("starts a new list only when the list is damaged and the user accepts the card", async () => {

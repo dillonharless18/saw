@@ -1,5 +1,6 @@
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { chooseFromChatMenu } from "../testing/chatMenu";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
@@ -175,7 +176,7 @@ describe("a lyrics card's saved versions", () => {
     const { bridge, user } = await renderApp([asks(proposing(nightLine)), says("Here are some words.")]);
     await askClaude(user, "write a verse and chorus", "Here are some words.");
 
-    await user.click(screen.getByRole("button", { name: "Clear chat" }));
+    await chooseFromChatMenu(user, "Clear chat");
     await user.click(screen.getByRole("button", { name: "Clear" }));
 
     await waitFor(() => expect(bridge.chats[SONG]).toEqual([]));

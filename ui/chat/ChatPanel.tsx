@@ -75,7 +75,7 @@ import type { StressMarkListProps } from "./StressMarkList";
 import { LensList } from "./LensList";
 import { lensChangesRequest, lensChangesWorded } from "../model/lensChanges";
 import { lensPreview } from "../model/lensPreview";
-import { lensCostWorded, lensNamed, lensOf, lensToSend, NO_LENS } from "../model/lenses";
+import { lensCostWorded, lensOf, lensToSend, NO_LENS } from "../model/lenses";
 import { toneToSend } from "../model/tone";
 import { EarlierConversation, type KeptFromEarlier } from "./EarlierConversation";
 import { NOTHING_YET, pendingAfter, type Pending } from "./liveReply";
@@ -91,7 +91,7 @@ import type { ReadPicture } from "./readPicture";
 import { windowLooked } from "./windowLook";
 import { quoteInSelection, type Offered } from "./quoteSelection";
 import { useDictation } from "./useDictation";
-import { toggledPane, type RightPane } from "./rightPane";
+import type { RightPane } from "./rightPane";
 import { useLyricsCards } from "./useLyricsCards";
 import { draftKey, draftPlaceholder, keepsEnterOutOfTheBox, type DraftKeyAction } from "./draftKeys";
 import { canClear, showsEmptyHint, type PanelState } from "./panelRules";
@@ -199,6 +199,8 @@ export interface ChatPanelProps {
   notesForWords: Checked<NotesForWords>;
   lens: ProjectLens;
   marks: StressMarkListProps;
+  pane: RightPane;
+  onPane(pane: RightPane): void;
 }
 
 export function ChatPanel({
@@ -239,6 +241,8 @@ export function ChatPanel({
   notesForWords,
   lens,
   marks,
+  pane,
+  onPane,
 }: ChatPanelProps) {
   const { key, apiKey, keyDraft, keyError, setKeyDraft, saveKey, keepKey, changeKey, askForAnotherKey } = useApiKey(bridge);
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -325,8 +329,7 @@ export function ChatPanel({
   const latestFromTheApp = useLatest(fromTheApp);
   const stressListChecked = useLatest(onStressListChecked);
   const openProposal = useLatest(proposal);
-  const [pane, setPane] = useState<RightPane>("chat");
-  const lyricsCards = useLyricsCards(lyrics, changeLyrics, bridge, () => setPane("chat"));
+  const lyricsCards = useLyricsCards(lyrics, changeLyrics, bridge, () => onPane("chat"));
   const carded = useRef(new Set<number>());
   const selectedAsked = useRef<Selected>(NOTHING_SELECTED);
   const gridNow = useLatest(grid);
@@ -409,7 +412,7 @@ export function ChatPanel({
     const ask = askerAside();
     const project = latestFromTheApp.current.projectNow();
     const lens = lensOf(asked);
-    setPane("chat");
+    onPane("chat");
     if (ask === null) return add("notice", `Claude can't be asked what ${name} would change until an API key is added.`);
     if (project === null || lens === NO_LENS) return;
     add("notice", `Asking Claude what ${name} would change in this song. Nothing will change.`);
@@ -739,20 +742,15 @@ export function ChatPanel({
         canClear={canClear(panel)}
         keyReady={panel.keyReady}
         answering={answering}
-        clearButton={clearQuestion.opener}
+        moreButton={clearQuestion.opener}
         onClear={() => setConfirmingClear(true)}
         onChangeKey={changeKey}
-        showingLyrics={pane === "lyrics"}
-        onLyrics={() => setPane(toggledPane(pane, "lyrics"))}
-        lens={lensOf(lens) === NO_LENS ? "Lens" : `Lens: ${lensNamed(lens)}`}
-        showingLenses={pane === "lens"}
-        onLenses={() => setPane(toggledPane(pane, "lens"))}
       />
 
       {confirmingClear && <ClearConfirm answering={answering} onClear={clear} onCancel={clearQuestion.dismiss} />}
 
       {pane === "lyrics" && <LyricsList lyrics={lyrics} actions={lyricsCards.listActions} marks={marks} />}
-      {pane === "lens" && <LensList bridge={bridge} picked={lens} projectNow={() => latestFromTheApp.current.projectNow()} onAskClaude={(asked, name) => void askWhatLensChanges(asked, name)} onPick={pickLens} onClose={() => setPane("chat")} />}
+      {pane === "lens" && <LensList bridge={bridge} picked={lens} projectNow={() => latestFromTheApp.current.projectNow()} onAskClaude={(asked, name) => void askWhatLensChanges(asked, name)} onPick={pickLens} onClose={() => onPane("chat")} />}
       <div className="chat-messages" ref={listRef} hidden={pane !== "chat"} onMouseUp={offerReply} onKeyUp={offerReply} onScroll={() => setOffered(null)}>
         {storageError && (
           <p role="alert" className="chat-entry from-notice">

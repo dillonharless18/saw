@@ -80,6 +80,9 @@ import { useOpenedKeyboards } from "./useOpenedKeyboards";
 import { usePaneSizes } from "./usePaneSizes";
 import { useColourTheme } from "./useColourTheme";
 import { useTheme } from "./useTheme";
+import { SideStrip } from "./strip/SideStrip";
+import { isPane, lensEntryName, type StripEntryId } from "./strip/stripEntries";
+import { useRightPane } from "./strip/useRightPane";
 
 const DEFAULT_GRID = 240;
 const NONE_SET_ASIDE: SetAsideView[] = [];
@@ -295,6 +298,12 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     teachSounds,
   });
   const { dialogIsUp } = windows;
+  const [pane, showPane] = useRightPane(projectsOpened);
+  const chooseStripEntry = (id: StripEntryId) => {
+    if (isPane(id)) showPane(id);
+    else if (id === "teachSounds") windows.openTeachSounds();
+    else windows.openSettings();
+  };
   const writeWith = useArrangementMenus({ bridge, whole, answers: windows.menusAnswer, chooseTrack, showSetting, saveLayoutAs: () => windows.setSavingLayout(true) });
   useFileMenu(bridge, windows.fileMenuAnswers, {
     new: files.openNewDialog,
@@ -365,6 +374,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     toggleCycle,
     toggleMetronome,
     record: () => record(),
+    stripEntry: ({ id }) => chooseStripEntry(id),
   };
   function keyTakenOnScreenNow(press: KeyPress) {
     const { preventDefault, action } = keyOutcome(press, {
@@ -651,6 +661,8 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
             proposalInRoll={proposalInRoll}
             notesForWords={notesForWords}
             lens={whole?.lens ?? null}
+            pane={pane}
+            onPane={showPane}
             marks={{
               wordMarks: whole ?? NO_WORD_MARKS,
               onClear: checks.onClearMark,
@@ -660,6 +672,11 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
               offered: checks.wordsToChoose,
               onWay: checks.onWay,
             }}
+          />
+          <SideStrip
+            now={{ pane, teachSoundsOpen: teachSounds.now !== null, settingsOpen: windows.settingsRaised !== null }}
+            spoken={{ lens: lensEntryName(whole?.lens ?? null) }}
+            onEntry={chooseStripEntry}
           />
         </div>
         <AppDialogs

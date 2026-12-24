@@ -1,16 +1,18 @@
-# A lyric on a note is written in whichever of two inks reads on the note as drawn
+# 114. A lyric on a note is written in whichever of two inks reads on the note as drawn
 
-Status: accepted (bugs 438, 2026-12-24)
+## Context
 
-A note is drawn fainter the quieter it is, over its row, the cycle's veil and, in the pad view, a step's cell. A lyric was written on it in one fixed colour, `--note-lyric`, so on quiet notes it fell under the 4.5:1 rule for words (ADR 100): down to 2.6:1 in Light and 3.9:1 in Dark at velocity 1. No one fixed colour can hold: a half-strength note on a white row is a mid-tone, where neither a fixed black nor a fixed white reaches 4.5:1 on every row.
+Bugs ticket 438. A note is drawn fainter the quieter it is, over its row, the cycle's veil and, in the pad view, a step's cell. A lyric was written on it in one fixed colour, `--note-lyric`, so on quiet notes it fell under the 4.5:1 rule for words (ADR 100): down to 2.6:1 in Light and 3.9:1 in Dark at velocity 1. No one fixed colour can hold: a half-strength note on a white row is a mid-tone, where neither a fixed black nor a fixed white reaches 4.5:1 on every row.
 
-So a theme now sets two lyric inks, `--lyric-dark` and `--lyric-light`, in place of `--note-lyric`, and the painter writes each word in whichever of the two has the higher contrast against the note as drawn on its row. The picture (`rollPicture.ts`) lists the layers under the word, bottom first; the pick (`pianoRoll/lyricInk.ts`) flattens them and compares; the contrast check (`themeContrast.ts`) measures a rule with an `otherInk` by the better of its two inks, with the same maths (`contrastMaths.ts`).
+## Decision
+
+A theme now sets two lyric inks, `--lyric-dark` and `--lyric-light`, in place of `--note-lyric`, and the painter writes each word in whichever of the two has the higher contrast against the note as drawn on its row. The picture (`rollPicture.ts`) lists the layers under the word, bottom first; the pick (`pianoRoll/lyricInk.ts`) flattens them and compares; the contrast check (`themeContrast.ts`) measures a rule with an `otherInk` by the better of its two inks, with the same maths (`contrastMaths.ts`).
 
 The two inks are black and white in every theme, and the check holds them at least 20.25:1 apart (4.5 squared): that is what guarantees one of them reaches 4.5:1 on any ground. Black and white give at least 4.58:1 (the square root of 21) on anything.
 
 Considered and not taken: drawing a sung note at full strength (a quiet note would then look loud), and a plate behind the word (it hides the note and adds a shape).
 
-Consequences:
+## Consequences
 
 - A quiet note looks exactly as quiet as before; only the word's colour changes. Within one phrase the words can change from dark to light as the notes get louder.
 - The ground is read where the note starts: a note that crosses the cycle's edge is judged by its start.

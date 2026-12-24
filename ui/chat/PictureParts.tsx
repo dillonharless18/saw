@@ -22,6 +22,10 @@ export function PicturesAboveTheBox({ pictures, onRemove }: { pictures: readonly
 }
 
 function EnlargedPicture({ picture, onClose }: { picture: Picture; onClose: Dismiss }) {
+  const closeWithoutTheGround = (event: React.MouseEvent) => {
+    event.stopPropagation();
+    dismissingOnClick(onClose)(event);
+  };
   return (
     <div
       role="dialog"
@@ -37,10 +41,7 @@ function EnlargedPicture({ picture, onClose }: { picture: Picture; onClose: Dism
         className="chat-picture-remove"
         aria-label="Close picture"
         autoFocus
-        onClick={(event) => {
-          event.stopPropagation();
-          dismissingOnClick(onClose)(event);
-        }}
+        onClick={closeWithoutTheGround}
       >
         ×
       </button>
@@ -48,9 +49,15 @@ function EnlargedPicture({ picture, onClose }: { picture: Picture; onClose: Dism
   );
 }
 
+interface Looked {
+  picture: Picture | null;
+  open: boolean;
+}
+
+const NOTHING_LOOKED: Looked = { picture: null, open: false };
+
 export interface EnlargedLook {
-  lastOpened: Picture | null;
-  isOpen: boolean;
+  looked: Looked;
   opener: RefObject<HTMLButtonElement | null>;
   enlarge(picture: Picture): void;
   dismiss: Dismiss;
@@ -58,22 +65,21 @@ export interface EnlargedLook {
 }
 
 export function useEnlargedLook(): EnlargedLook {
-  const [lastOpened, setLastOpened] = useState<Picture | null>(null);
-  const [isOpen, setIsOpen] = useState(false);
-  const { opener, dismiss } = useKeysBackToOpener(() => setIsOpen(false));
-  const enlarge = (picture: Picture) => {
-    setLastOpened(picture);
-    setIsOpen(true);
+  const [looked, setLooked] = useState<Looked>(NOTHING_LOOKED);
+  const { opener, dismiss } = useKeysBackToOpener(() => setLooked((now) => ({ ...now, open: false })));
+  return {
+    looked,
+    opener,
+    enlarge: (picture) => setLooked({ picture, open: true }),
+    dismiss,
+    forget: () => setLooked(NOTHING_LOOKED),
   };
-  const forget = () => {
-    setLastOpened(null);
-    setIsOpen(false);
-  };
-  return { lastOpened, isOpen, opener, enlarge, dismiss, forget };
 }
 
 export function EnlargedLookPicture({ look }: { look: EnlargedLook }) {
-  return look.isOpen && look.lastOpened && <EnlargedPicture picture={look.lastOpened} onClose={look.dismiss} />;
+  const { picture, open } = look.looked;
+  if (!open || !picture) return null;
+  return <EnlargedPicture picture={picture} onClose={look.dismiss} />;
 }
 
 export function LookedAtWindow({ pictures, look }: { pictures: readonly Picture[] | undefined; look: EnlargedLook }) {
@@ -83,7 +89,7 @@ export function LookedAtWindow({ pictures, look }: { pictures: readonly Picture[
       {pictures.map((picture, place) => (
         <button
           key={pictureKey(picture, place)}
-          ref={picture === look.lastOpened ? look.opener : undefined}
+          ref={picture === look.looked.picture ? look.opener : undefined}
           type="button"
           className="chat-looked-line"
           onClick={() => look.enlarge(picture)}

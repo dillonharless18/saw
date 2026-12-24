@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import type { ProposalView, SetAsideView } from "../bridge";
 import {
   kindsChanged,
-  claimCards,
   NOTHING_UNCLAIMED,
   hasNoCard,
   inEffect,
@@ -23,6 +22,7 @@ import {
   type SettingsChange,
   type Standing,
 } from "./entries";
+import { claimCards } from "./cardKinds";
 
 const longer: SettingsChange = { step: 3, changes: ["Length 4 → 8 bars"] };
 const open = { id: 7, notApplied: null } as ProposalView;

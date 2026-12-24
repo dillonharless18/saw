@@ -36,11 +36,9 @@ import { oneTurnOf } from "../model/oneTurn";
 import { chatProfile, smallJobsProfile, type CreateProvider } from "../model/askingAsKept";
 import { claudeStresses, type AskClaude, type KeptStresses, type ListChecked } from "../model/wordStress/claude";
 import { thenAskingTheRest } from "../model/wordStress/port";
-import { ExportedCards } from "./ExportedCards";
 import {
   acceptedCardOf,
   BROUGHT_BACK,
-  claimCards,
   closedCardOf,
   hasNoCard,
   type HeldCards,
@@ -50,7 +48,6 @@ import {
   proposalCarriedOn,
   rowsSeen,
   standingOf,
-  writtenButNotCarded,
   type AcceptedProposal,
   type Entry,
   type ProposalLink,
@@ -72,7 +69,7 @@ import {
   StepList,
 } from "./ChatParts";
 import { useFollowNewest } from "./followNewest";
-import { LyricsCards, type LyricsEditing } from "./LyricsCardView";
+import type { LyricsEditing } from "./LyricsCardView";
 import { LyricsList } from "./LyricsList";
 import type { StressMarkListProps } from "./StressMarkList";
 import { LensList } from "./LensList";
@@ -82,12 +79,11 @@ import { lensCostWorded, lensNamed, lensOf, lensToSend, NO_LENS } from "../model
 import { toneToSend } from "../model/tone";
 import { EarlierConversation, type KeptFromEarlier } from "./EarlierConversation";
 import { NOTHING_YET, pendingAfter, type Pending } from "./liveReply";
-import { nothing, ProposalCard, type ProposalAnswers } from "./ProposalCard";
+import { nothing, type ProposalAnswers } from "./ProposalCard";
 import { SettingsCard } from "./SettingsCard";
-import { QuestionCards } from "./QuestionCardView";
-import { ChecklistView } from "./ChecklistView";
 import { useQuestionCards } from "./useQuestionCards";
 import { CurrentEntry, StillOpen } from "./CurrentEntry";
+import { claimCards, LiveCards, type CardsAt, type SettledCardsAt } from "./cardKinds";
 import { forModel, hasSomethingToSend, NOTHING_QUOTED, partsShown, sentParts, shownText, withoutPart, withQuote, type MessagePart } from "./quotes";
 import { QuotedAboveTheBox, ReplyButton } from "./QuoteParts";
 import { PicturesAboveTheBox } from "./PictureParts";
@@ -716,6 +712,19 @@ export function ChatPanel({
     />
   );
 
+  const cardsAt: CardsAt = {
+    kinds: kindsOfChange,
+    open: proposal,
+    answers,
+    inRoll: proposalInRoll,
+    lyrics,
+    settingsCard,
+    rememberCards: rememberCardsOf,
+    coloursCards: coloursCardsOf,
+    onShowInFinder: showInFinder,
+  };
+  const settledCardsAt: SettledCardsAt = { ...cardsAt, acceptedCard, closedCard, onBringBack: bringBack, lyricsEditing, stillWriting: answering };
+
   return (
     <aside className="chat" aria-label="Chat">
       <ChatHeader
@@ -752,39 +761,12 @@ export function ChatPanel({
         {earlierOnScreen && <EarlierDivider claudeHas={claudeHasEarlier} />}
         {showsEmptyHint(panel) && <EmptyHint />}
         {entries.map((entry) => (
-          <CurrentEntry
-            key={entry.id}
-            kinds={kindsOfChange}
-            entry={entry}
-            open={proposal}
-            acceptedCard={acceptedCard}
-            closedCard={closedCard}
-            onBringBack={bringBack}
-            answers={answers}
-            settingsCard={settingsCard}
-            rememberCards={rememberCardsOf}
-            coloursCards={coloursCardsOf}
-            onShowInFinder={showInFinder}
-            lyrics={lyrics}
-            lyricsEditing={lyricsEditing}
-            onCarryOn={!answering && entry === entries.at(-1) ? carryOn : null}
-            stillWriting={answering}
-            inRoll={proposalInRoll}
-          />
+          <CurrentEntry key={entry.id} entry={entry} cardsAt={settledCardsAt} onCarryOn={!answering && entry === entries.at(-1) ? carryOn : null} />
         ))}
         {proposal && !pending && hasNoCard(proposal, entries) && <StillOpen kinds={kindsOfChange} proposal={proposal} answers={answers} inRoll={proposalInRoll} />}
         {pending && (
           <LiveReply text={pending.text}>
-            <ChecklistView checklist={heldThisAnswer.current.checklist} />
-            {proposal && writtenButNotCarded(proposal, heldThisAnswer.current.proposal, carded.current) && (
-              <ProposalCard kinds={kindsOfChange} open={proposal} accepted={undefined} stillWriting inRoll={proposalInRoll} {...answers} />
-            )}
-            {settingsCard(heldThisAnswer.current.settings)}
-            <LyricsCards ids={heldThisAnswer.current.lyrics} lyrics={lyrics} />
-            <QuestionCards cards={questionCards.asked} onAnswer={questionCards.answer} />
-            {rememberCardsOf(heldThisAnswer.current.remembered)}
-            {coloursCardsOf(heldThisAnswer.current.coloursCards)}
-            <ExportedCards exported={heldThisAnswer.current.exported} onShowInFinder={showInFinder} />
+            <LiveCards held={{ ...heldThisAnswer.current, questions: questionCards.asked }} at={{ ...cardsAt, carded: carded.current, onAnswer: questionCards.answer }} />
             <StepList steps={pending.steps} />
           </LiveReply>
         )}

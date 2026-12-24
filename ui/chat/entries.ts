@@ -57,7 +57,7 @@ export interface UnclaimedCards {
   proposal: ProposalLink | null;
   settings: SettingsChange[];
   lyrics: number[];
-  questions: QuestionCard[];
+  questions: readonly QuestionCard[];
   lookedAt: Picture[];
   remembered: number[];
   coloursCards: number[];
@@ -71,34 +71,8 @@ export const NOTHING_HELD: HeldCards = { proposal: null, settings: [], lyrics: [
 
 export const NOTHING_UNCLAIMED: UnclaimedCards = { ...NOTHING_HELD, questions: [] };
 
-export function claimCards(
-  from: Speaker,
-  unclaimed: UnclaimedCards,
-  carded: ReadonlySet<number>,
-): { cards: Cards; left: UnclaimedCards } {
-  if (from === "user") return { cards: {}, left: unclaimed };
-  const { proposal, settings, lyrics, questions, lookedAt, remembered, coloursCards, checklist, exported } = unclaimed;
-  return {
-    cards: {
-      proposal: notYetCarded(proposal, carded),
-      settings: unlessEmpty(settings),
-      lyrics: unlessEmpty(lyrics),
-      questions: unlessEmpty(questions),
-      lookedAt: unlessEmpty(lookedAt),
-      remembered: unlessEmpty(remembered),
-      coloursCards: unlessEmpty(coloursCards),
-      checklist: leftWhenTheReplyEnded(checklist),
-      exported: unlessEmpty(exported),
-    },
-    left: NOTHING_UNCLAIMED,
-  };
-}
-
 export const proposalCarriedOn = (carriesOn: boolean, open: ProposalView | null): ProposalLink | null =>
   carriesOn && open ? { id: open.id } : null;
-
-const notYetCarded = (written: ProposalLink | null, carded: ReadonlySet<number>): ProposalLink | undefined =>
-  written !== null && !carded.has(written.id) ? written : undefined;
 
 export function savedEntry(entry: Entry, accepted: readonly AcceptedProposal[], doneSteps: readonly number[]): SavedChatEntry {
   const saved: SavedChatEntry = { from: entry.from, text: entry.text };
@@ -303,10 +277,10 @@ const carriesNothing = ({ proposal, settings, steps }: OutsideCards) => !proposa
 const joinsTheLast = (last: Entry | undefined, cards: OutsideCards): last is Entry =>
   last !== undefined && last.app === cards.app && !(last.proposal && cards.proposal);
 
-const leftWhenTheReplyEnded = (checklist: Checklist | null): Checklist | undefined =>
+export const leftWhenTheReplyEnded = (checklist: Checklist | null): Checklist | undefined =>
   checklist === null ? undefined : asLeftWhenTheReplyEnded(checklist);
 
-const unlessEmpty = <T,>(all: readonly T[]): T[] | undefined => (all.length === 0 ? undefined : [...all]);
+export const unlessEmpty = <T,>(all: readonly T[]): T[] | undefined => (all.length === 0 ? undefined : [...all]);
 
 function joined(last: Entry, { proposal, settings, steps }: OutsideCards): Entry {
   return {

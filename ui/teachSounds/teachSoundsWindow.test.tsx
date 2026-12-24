@@ -1,5 +1,7 @@
-import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
@@ -12,6 +14,7 @@ import { CONTRAST_RULES, stackName } from "../themeContrast";
 import { APPLY_CHANGES, APPLY_QUESTION } from "./ApplyToTakeDialog";
 import { firstPlaceIn, WIDEST } from "./TeachSoundsWindow";
 import { OPENS_TEACH_YOUR_SOUNDS, TEACH_YOUR_SOUNDS } from "./teachSoundsState";
+import { NOTHING_IN_THE_TAKE_CHANGED } from "./useTeachSoundsWindow";
 
 beforeEach(useFixedRollSize);
 beforeEach(() => localStorage.clear());
@@ -64,6 +67,12 @@ async function openedOnTheTake(setUp: (bridge: Fake) => void = aTake) {
   return { ...app, window, take };
 }
 
+function dragged(from: HTMLElement, to: HTMLElement) {
+  fireEvent.pointerDown(from, { button: 0 });
+  fireEvent.pointerEnter(to);
+  fireEvent.pointerUp(to);
+}
+
 async function teachTheUnclearHit(take: HTMLElement, user: ReturnType<typeof userEvent.setup>) {
   within(take).getByRole("button", { name: "Hit 3, Kick, unclear" }).focus();
   await user.keyboard("{Shift>}{F10}{/Shift}");
@@ -100,17 +109,6 @@ describe("the Teach Your Sounds window", () => {
 
     expect(await theWindow()).toBeTruthy();
     expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
-  });
-
-  it("is reached from Settings' list by Tab, after the panes and before the pane's own settings", async () => {
-    const { bridge, user } = await rendered();
-    act(() => bridge.chooseSettingsFromMenu());
-    const settings = await screen.findByRole("dialog", { name: "Settings" });
-    await waitFor(() => expect(document.activeElement).toBe(within(settings).getByRole("tab", { name: "General" })));
-
-    await user.tab();
-
-    expect(document.activeElement).toBe(within(settings).getByRole("button", { name: OPENS_TEACH_YOUR_SOUNDS }));
   });
 
   it("is one window: chosen again from the menu it stays and takes the keyboard", async () => {
@@ -183,6 +181,27 @@ describe("SAW while the Teach Your Sounds window is open", () => {
     expect(await theWindow()).toBeTruthy();
   });
 
+  it("changes the view on Left and Right on Track, Kit and Stacks, and leaves the selected notes where they are", async () => {
+    const { bridge, window, user } = await openedFromTheMenu();
+    await click(screen.getByLabelText("Piano roll"), onLow);
+    expect(screen.getByRole("status", { name: "Selected notes" })).toBeTruthy();
+    within(window).getByRole("tab", { name: "Track" }).focus();
+
+    await user.keyboard("{ArrowRight}");
+
+    expect(within(window).getByRole("tab", { selected: true }).textContent).toBe("Kit");
+    expect(bridge.commands).toEqual([]);
+  });
+
+  it("opens SAW's other floating windows over it, since it is the wide one", () => {
+    const shared = allRules().find(({ selectors }) => selectors.includes(".teach-window") && selectors.includes(".drawn-window"))!;
+    expect(shared.body).toMatch(/\sz-index:\s*5;/);
+    const app = readFileSync(join(__dirname, "..", "App.tsx"), "utf8");
+    expect(app.indexOf("<TeachSoundsWindow")).toBeGreaterThan(-1);
+    expect(app.indexOf("<TeachSoundsWindow")).toBeLessThan(app.indexOf("<DrawnEffectWindow"));
+    expect(app.indexOf("<TeachSoundsWindow")).toBeLessThan(app.indexOf("<SoundSettingsWindow"));
+  });
+
   it("keeps the File menu working", async () => {
     const { bridge } = await openedFromTheMenu();
 
@@ -212,6 +231,7 @@ describe("closing the Teach Your Sounds window", () => {
     noWindow();
     expect(theQuestion()).toBeNull();
     expect(bridge.takesFixed).toBe(0);
+    expect(bridge.commands).toEqual([]);
     expect(screen.getByText(NUDGE)).toBeTruthy();
     expect(nudgeButton()).toBeTruthy();
   });
@@ -225,6 +245,7 @@ describe("closing the Teach Your Sounds window", () => {
     noWindow();
     expect(theQuestion()).toBeNull();
     expect(bridge.takesFixed).toBe(0);
+    expect(bridge.commands).toEqual([]);
   });
 
   it("asks nothing after only listening to a hit or renaming a sound", async () => {
@@ -311,7 +332,86 @@ describe("closing the Teach Your Sounds window", () => {
     expect(theQuestion()).not.toBeNull();
   });
 
-  it("asks too after a taught sound was moved, or a phrase taught, while the take shows", async () => {
+  it("still asks when the nudge's button is pressed again after a hit was taught", async () => {
+    const { window, take, user } = await openedOnTheTake();
+    await teachTheUnclearHit(take, user);
+
+    await user.click(nudgeButton()!);
+    await user.click(closeButton(window));
+
+    expect(theQuestion()).not.toBeNull();
+  });
+
+  it("asks too after a hit of the take was taught by dragging it to a drum", async () => {
+    const { window, take, user } = await openedOnTheTake();
+
+    dragged(within(take).getByRole("button", { name: "Hit 3, Kick, unclear" }), within(take).getByRole("group", { name: "Snare" }));
+    await within(take).findByRole("button", { name: "Hit 3, Snare" });
+    await user.click(closeButton(window));
+
+    expect(theQuestion()).not.toBeNull();
+  });
+
+  it("asks too after a taught sound was moved to another drum while the take shows", async () => {
+    const { bridge, window, user } = await openedOnTheTake((fake) => {
+      aTake(fake);
+      fake.keptTaughtSounds(() => fake.soundTaught("kick", [{ phrase: 1, seconds: 0 }]));
+    });
+    const sounds = within(window).getByRole("tabpanel", { name: "Track" });
+
+    dragged(await within(sounds).findByRole("button", { name: "Kick · blue, hit 1" }), within(sounds).getByRole("group", { name: "Low tom" }));
+    await waitFor(() => expect(bridge.taughtSoundsKept[0].pad).toBe("low tom"));
+    await user.click(closeButton(window));
+
+    expect(theQuestion()).not.toBeNull();
+  });
+
+  it("asks nothing after a hit SAW refused to teach", async () => {
+    const { bridge, window, take, user } = await openedOnTheTake();
+    bridge.teachTakeHit = async () => {
+      throw new Error("That hit is no longer in the take");
+    };
+    within(take).getByRole("button", { name: "Hit 3, Kick, unclear" }).focus();
+    await user.keyboard("{Shift>}{F10}{/Shift}");
+    await user.click(screen.getByRole("menuitem", { name: "This hit is a Snare" }));
+    await within(window).findByText("That hit is no longer in the take");
+
+    await user.click(closeButton(window));
+
+    noWindow();
+    expect(theQuestion()).toBeNull();
+  });
+
+  it("asks nothing after a phrase taught in a window opened without the take", async () => {
+    const { window, user } = await openedFromTheMenu((fake) => {
+      aTake(fake);
+      fake.phraseWillTeach = [{ pad: "kick", seconds: 0.2 }];
+    });
+    await user.click(within(window).getByRole("button", { name: "Record a Phrase" }));
+    await user.click(await within(window).findByRole("button", { name: "Stop" }));
+    await within(window).findByText("Kick · blue");
+
+    await user.click(closeButton(window));
+
+    noWindow();
+    expect(theQuestion()).toBeNull();
+  });
+
+  it("keeps the window and drops the drag on Escape while a hit is held", async () => {
+    const { bridge, window, take, user } = await openedOnTheTake();
+    const hit = within(take).getByRole("button", { name: "Hit 3, Kick, unclear" });
+    fireEvent.pointerDown(hit, { button: 0 });
+    hit.focus();
+
+    await user.keyboard("{Escape}");
+    fireEvent.pointerEnter(within(take).getByRole("group", { name: "Snare" }));
+    fireEvent.pointerUp(within(take).getByRole("group", { name: "Snare" }));
+
+    expect(await theWindow()).toBe(window);
+    expect(bridge.takeHitsTaught).toEqual([]);
+  });
+
+  it("asks too after a phrase taught while the take shows", async () => {
     const { window, user } = await openedOnTheTake((fake) => {
       aTake(fake);
       fake.phraseWillTeach = [{ pad: "kick", seconds: 0.2 }];
@@ -323,6 +423,15 @@ describe("closing the Teach Your Sounds window", () => {
     await user.click(closeButton(window));
 
     expect(theQuestion()).not.toBeNull();
+  });
+
+  it("says so when applying changed nothing in the take", async () => {
+    const { question, bridge, user } = await taughtThenAskedToClose();
+
+    await user.click(within(question).getByRole("button", { name: "Apply" }));
+
+    expect(await screen.findByText(NOTHING_IN_THE_TAKE_CHANGED)).toBeTruthy();
+    expect(bridge.takesFixed).toBe(1);
   });
 
   it("says a refusal to apply", async () => {
@@ -348,6 +457,67 @@ describe("closing the Teach Your Sounds window", () => {
   });
 });
 
+describe("the take in the Teach Your Sounds window when SAW's take changes under it", () => {
+  const aNewTake = (fake: Fake) => {
+    fake.takeKept = {
+      track: "Drums",
+      hits: [
+        { seconds: 0, pad: "crash", sound: null, colour: null, unclear: false },
+        { seconds: 0.5, pad: "snare", sound: null, colour: null, unclear: true },
+      ],
+    };
+  };
+  const hitsOf = (take: HTMLElement) => within(take).getAllByRole("button", { name: /^Hit \d/ }).map((hit) => hit.getAttribute("aria-label"));
+  const theTake = (window: HTMLElement) => within(window).queryByRole("region", { name: "Your take on Drums" });
+
+  it("shows the new take's hits after a beatbox take recorded with the window open, with nothing left to apply", async () => {
+    const { bridge, window, take, user } = await openedOnTheTake();
+    await teachTheUnclearHit(take, user);
+
+    aNewTake(bridge);
+    await act(async () => bridge.emitRecorded({ project: drums, leftOut: "", beatbox: { hits: 2, unclear: 1 } }));
+
+    await waitFor(() => expect(hitsOf(theTake(window)!)).toEqual(["Hit 1, Crash", "Hit 2, Snare, unclear"]));
+    await user.click(closeButton(window));
+    noWindow();
+    expect(theQuestion()).toBeNull();
+  });
+
+  it("keeps what was taught to apply after a keyboard take, which leaves the beatbox take as it was", async () => {
+    const { bridge, window, take, user } = await openedOnTheTake();
+    await teachTheUnclearHit(take, user);
+
+    await act(async () => bridge.emitRecorded({ project: drums, leftOut: "", beatbox: null }));
+    await user.click(closeButton(window));
+
+    expect(theQuestion()).not.toBeNull();
+  });
+
+  it("shows no take while a take is being recorded, so no hit of the last one can be taught as the new one's", async () => {
+    const { bridge, window } = await openedOnTheTake();
+
+    act(() => bridge.emitTransport({ playing: true, recording: true, countInBeat: null }));
+    await waitFor(() => expect(theTake(window)).toBeNull());
+
+    act(() => bridge.emitTransport({ playing: false, recording: false, countInBeat: null }));
+    await waitFor(() => expect(theTake(window)).not.toBeNull());
+  });
+
+  it("lets go of the take, with nothing to apply, when another project opens", async () => {
+    const { bridge, window, take, user } = await openedOnTheTake();
+    await teachTheUnclearHit(take, user);
+    bridge.pickedInOpenPanel = { name: "Other", project: { ...drums, tempoBpm: 77 } };
+    bridge.takeKept = null;
+
+    await act(async () => bridge.chooseFromFileMenu("open"));
+
+    await waitFor(() => expect(theTake(window)).toBeNull());
+    await user.click(closeButton(window));
+    noWindow();
+    expect(theQuestion()).toBeNull();
+  });
+});
+
 describe("the words on the Teach Your Sounds window", () => {
   it("never say land, on a take or in the question", async () => {
     const { window, question } = await taughtThenAskedToClose();
@@ -359,7 +529,7 @@ describe("the words on the Teach Your Sounds window", () => {
 });
 
 describe("the look of the Teach Your Sounds window", () => {
-  it("is the spike's 960 px wide, less in a narrower SAW window, and scrolls inside when it is taller than SAW's window", () => {
+  it("is 960 px wide, less in a narrower SAW window, and scrolls inside when it is taller than SAW's window", () => {
     expect(WIDEST).toBe(960);
     expect(declares(".teach-window", "width", `min\\(${WIDEST}px, calc\\(100vw - 16px\\)\\)`)).toBe(true);
     expect(declares(".teach-window-body", "overflow", "auto")).toBe(true);

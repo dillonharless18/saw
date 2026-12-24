@@ -1,5 +1,5 @@
 export const APPLY_QUESTION = "Apply what you taught to the take you just made?";
-export const APPLY_CHANGES = "SAW matches the take's hits again with what you taught, so some move to another drum. Undo puts them back.";
+export const APPLY_CHANGES = "SAW matches the take's hits again with what you taught, so some may move to another drum. Undo puts them back.";
 
 export interface ApplyToTakeDialogProps {
   onApply(): void;

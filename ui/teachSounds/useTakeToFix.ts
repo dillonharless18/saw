@@ -11,9 +11,10 @@ export interface TakeToFixShell {
   showTaught(taught: TaughtView): void;
   tell(told: string | null): void;
   onTaught(): void;
+  onNoTake(): void;
 }
 
-export function useTakeToFix({ bridge, takeAsked, showTaught, tell, onTaught }: TakeToFixShell) {
+export function useTakeToFix({ bridge, takeAsked, showTaught, tell, onTaught, onNoTake }: TakeToFixShell) {
   const [take, setTake] = useState<TakeView | null>(null);
 
   useEffect(() => {
@@ -24,14 +25,16 @@ export function useTakeToFix({ bridge, takeAsked, showTaught, tell, onTaught }: 
     let shownNow = true;
     bridge.takeToFix().then(
       (now) => {
-        if (shownNow) setTake(now);
+        if (!shownNow) return;
+        setTake(now);
+        if (now === null) onNoTake();
       },
       (why: unknown) => tell(messageOf(why)),
     );
     return () => {
       shownNow = false;
     };
-  }, [bridge, takeAsked, tell]);
+  }, [bridge, takeAsked, tell, onNoTake]);
 
   const teach = useCallback(
     (hit: number, pad: string) => {
@@ -39,14 +42,14 @@ export function useTakeToFix({ bridge, takeAsked, showTaught, tell, onTaught }: 
         (now) => {
           setTake(now);
           tell(null);
-          if (now === null) return;
+          if (now === null) return onNoTake();
           showTaught(now.taught);
           onTaught();
         },
         (why: unknown) => tell(messageOf(why)),
       );
     },
-    [bridge, showTaught, tell, onTaught],
+    [bridge, showTaught, tell, onTaught, onNoTake],
   );
 
   const play = useCallback((hit: number) => bridge.playTakeHit(hit).catch((why: unknown) => tell(messageOf(why))), [bridge, tell]);

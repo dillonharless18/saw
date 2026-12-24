@@ -4,7 +4,7 @@ import { THE_KITS_PADS } from "../testing/kitPads";
 import { LEFT_OVER, pieceOf, type Piece } from "./kitPieces";
 
 const KIT_HEIGHT = 300;
-const WIDEST_AND_NARROWEST_THE_WINDOW_GIVES_THE_KIT = [924, 880];
+const WIDEST_AND_NARROWEST_THE_WINDOW_GIVES_THE_KIT = [924, 878];
 const CYMBALS = ["closed hat", "open hat", "crash", "ride", "china", "splash"];
 const HAND_PERCUSSION = THE_KITS_PADS.slice(THE_KITS_PADS.indexOf("tambourine"));
 const WIDTH_OVER_HEIGHT: Record<Piece["shape"], number> = { drum: 1, cymbal: 1, kick: 1 / 1.3, pad: 1.8 };

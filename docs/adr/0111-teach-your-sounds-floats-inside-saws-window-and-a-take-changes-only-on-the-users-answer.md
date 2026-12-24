@@ -31,12 +31,23 @@ extra button on a take, and a question on closing (ui-ux 59, from spike
   nothing while a blocking dialog is up.
 - **Only the line after a take shows the take in it.** Opened from the
   menu or from Settings it shows the taught sounds alone.
+- **The take it shows is the one SAW holds.** It asks for the take again
+  when a take ends and when another project opens, and shows none while a
+  take is being recorded, because the engine finds a hit by its place in
+  whatever take it holds then. A beatbox take recorded with the window
+  open was matched with everything taught, so nothing is left to apply to
+  it; once SAW holds no take, nothing is left to apply at all.
+- **It is drawn under SAW's other floating windows**, since it is the wide
+  one and they share one layer.
+- **Its own keys stay in it.** Left and Right on Track, Kit and Stacks
+  never reach the selected notes, and Escape while a hit or a sound is
+  held drops it and closes nothing.
 - **Closing never changes the project by itself.** If something was taught
   while a take showed (one of the take's hits taught, a taught sound moved,
   split or deleted, or a phrase that taught), closing asks "Apply what you
   taught to the take you just made?". Apply matches the take's hits again
-  as one undo step (`take_fixed`); Don't Apply closes and leaves the notes
-  as they were. Renaming or playing a sound is not teaching. With nothing
+  as one undo step (`take_fixed`), and SAW says so when nothing in the
+  take changed; Don't Apply closes and leaves the notes as they were. Renaming or playing a sound is not teaching. With nothing
   taught, closing asks nothing.
 - **The question is a blocking alert**, outside the page it makes inert.
   The keyboard starts on Apply, because Undo takes it back and Don't Apply
@@ -53,6 +64,7 @@ extra button on a take, and a question on closing (ui-ux 59, from spike
 ## Consequences
 
 - A phrase can be taught, and a taught sound tried, while the song plays.
+- The item is the last in View, after Layouts.
 - The window cannot be dragged outside SAW's window or onto another
   screen, as with ADR 51.
 - The word "land" is gone from the screen and from the refusal the engine

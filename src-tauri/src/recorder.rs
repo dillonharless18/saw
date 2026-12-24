@@ -1649,12 +1649,12 @@ mod tests {
     }
 
     #[test]
-    fn the_takes_hits_are_dropped_when_the_screen_closes_and_by_the_next_take() {
+    fn the_takes_hits_are_dropped_when_what_was_taught_is_applied_and_by_the_next_take() {
         use crate::fixing_the_take::{take_relanded, take_shown};
         let (mut recording, folder, _) = beatbox_taught_onto_the_kit(false, "dropped", &kick_and_hat_taught());
         assert!(take_shown(&recording.state).unwrap().is_some());
 
-        assert!(take_relanded(&recording.state).unwrap().is_none(), "nothing taught, so nothing lands again");
+        assert!(take_relanded(&recording.state).unwrap().is_none(), "nothing taught, so nothing in the take changes");
         assert_eq!(take_shown(&recording.state).unwrap(), None);
         recording.beatbox_onto_the_kit_from(2 * BAR, &folder);
         assert!(take_shown(&recording.state).unwrap().is_some());

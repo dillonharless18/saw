@@ -19,11 +19,12 @@ export interface TeachSoundsWindowProps {
   bridge: TeachingBridge;
   raised: number;
   take: number | null;
-  onTaughtOnTheTake(): void;
+  onTaught(aTakeShows: boolean): void;
+  onNoTake(): void;
   onClose(): void;
 }
 
-export function TeachSoundsWindow({ bridge, raised, take, onTaughtOnTheTake, onClose }: TeachSoundsWindowProps) {
+export function TeachSoundsWindow({ bridge, raised, take, onTaught, onNoTake, onClose }: TeachSoundsWindowProps) {
   const { place, own, startMoving } = useMovedWindow(firstPlaceIn({ width: window.innerWidth, height: window.innerHeight }));
   useEffect(() => own.current?.focus(), [own, raised]);
 
@@ -45,7 +46,7 @@ export function TeachSoundsWindow({ bridge, raised, take, onTaughtOnTheTake, onC
         </button>
       </header>
       <div className="teach-window-body">
-        <TeachingScreen bridge={bridge} take={take} onTaughtOnTheTake={onTaughtOnTheTake} />
+        <TeachingScreen bridge={bridge} take={take} onTaught={onTaught} onNoTake={onNoTake} />
       </div>
     </section>
   );

@@ -50,6 +50,7 @@ function ViewTabs({ view, onView, panelId }: { view: TeachingView; onView(view: 
     const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
     if (step === 0) return;
     event.preventDefault();
+    event.stopPropagation();
     const next = TEACHING_VIEWS[(at + step + TEACHING_VIEWS.length) % TEACHING_VIEWS.length];
     onView(next);
     tabs.current.get(next)?.focus();
@@ -79,19 +80,18 @@ function ViewTabs({ view, onView, panelId }: { view: TeachingView; onView(view: 
 export interface TeachingScreenProps {
   bridge: TeachingBridge;
   take: number | null;
-  onTaughtOnTheTake(): void;
+  onTaught(aTakeShows: boolean): void;
+  onNoTake(): void;
 }
 
-export function TeachingScreen({ bridge, take, onTaughtOnTheTake }: TeachingScreenProps) {
+export function TeachingScreen({ bridge, take, onTaught, onNoTake }: TeachingScreenProps) {
   const hintId = useId();
   const panelId = useId();
   const aTakeShows = useRef(false);
-  const onTaught = useCallback(() => {
-    if (aTakeShows.current) onTaughtOnTheTake();
-  }, [onTaughtOnTheTake]);
-  const sounds = useTaughtSounds(bridge, onTaught);
+  const taughtNow = useCallback(() => onTaught(aTakeShows.current), [onTaught]);
+  const sounds = useTaughtSounds(bridge, taughtNow);
   const { taught, told, listening, start, stop } = sounds;
-  const fixing = useTakeToFix({ bridge, takeAsked: take, showTaught: sounds.showTaught, tell: sounds.tell, onTaught });
+  const fixing = useTakeToFix({ bridge, takeAsked: take, showTaught: sounds.showTaught, tell: sounds.tell, onTaught: taughtNow, onNoTake });
   aTakeShows.current = fixing.take !== null;
   const [view, setView] = useTeachingView();
   const [picked, setPicked] = useState<string | null>(null);

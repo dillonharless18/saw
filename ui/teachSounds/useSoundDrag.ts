@@ -30,11 +30,18 @@ export function usePadDrag<Held extends { pad: string }>(onDrop: (held: Held, pa
       setHeld(null);
       setOver(null);
     };
+    const letGoOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      letGo();
+    };
     window.addEventListener("pointerup", letGo);
     window.addEventListener("blur", letGo);
+    window.addEventListener("keydown", letGoOnEscape, true);
     return () => {
       window.removeEventListener("pointerup", letGo);
       window.removeEventListener("blur", letGo);
+      window.removeEventListener("keydown", letGoOnEscape, true);
     };
   }, [held]);
 

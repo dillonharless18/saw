@@ -198,13 +198,17 @@ describe("Claude looks at SAW's window", () => {
       expect(picture()).not.toBeNull();
     });
 
-    it("stays open when the reply is stopped", async () => {
-      await openedMidReply(stalls(WRITING));
+    it("stays open when the reply is stopped, and Escape then gives the keys to the line", async () => {
+      const { user } = await openedMidReply(stalls(WRITING));
 
       fireEvent.click(screen.getByRole("button", { name: "Stop" }));
       await replyEnded();
 
       expect(picture()).not.toBeNull();
+      screen.getByRole("button", { name: "Close picture" }).focus();
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(picture()).toBeNull());
+      expect(document.activeElement).toBe(lookedLines()[0]);
     });
 
     it("stays open when the reply fails", async () => {

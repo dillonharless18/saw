@@ -3,7 +3,7 @@ use saw_plugin_host::which_sound::Look;
 use saw_plugin_host::{Found, Parameter, PluginKind, Preset};
 
 fn slot(id: u32, name: &str) -> Parameter {
-    Parameter { id, name: name.to_string(), value: 0.0, least: 0.0, most: 1.0, unit: String::new(), writable: true, logarithmic: false, can_ramp: false, value_names: Vec::new() }
+    Parameter { id, name: name.to_string(), ..Parameter::default() }
 }
 
 fn renamed(id: u32, was: &str, now: &str) -> Renamed {

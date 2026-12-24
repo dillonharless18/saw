@@ -78,7 +78,7 @@ pub struct Preset {
     pub name: String,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Parameter {
     pub id: u32,
     pub name: String,

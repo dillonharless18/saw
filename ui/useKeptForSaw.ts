@@ -9,6 +9,12 @@ export interface KeptForSaw<B, T> {
   couldNotRead: string;
 }
 
+export function useFailureInConsole(failed: string | null): void {
+  useEffect(() => {
+    if (failed !== null) console.error(failed);
+  }, [failed]);
+}
+
 export function useKeptForSaw<B, T>(bridge: B, kept: KeptForSaw<B, T>): { value: T | null; failed: string | null } {
   const [value, setValue] = useState<T | null>(null);
   const [failed, setFailed] = useState<string | null>(null);

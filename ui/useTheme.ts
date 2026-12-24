@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useState } from "react";
 
 import type { Bridge } from "./bridge";
 import { shownTheme, THEME_AS_BUILT, type ShownTheme, type Theme } from "./settings/theme";
-import { useKeptForSaw, type KeptForSaw } from "./useKeptForSaw";
+import { useFailureInConsole, useKeptForSaw, type KeptForSaw } from "./useKeptForSaw";
 
 export type ThemeBridge = Pick<Bridge, "theme" | "onTheme">;
 
@@ -41,9 +41,7 @@ export function useShownTheme(bridge: ThemeBridge): { shown: ShownTheme; failed:
 
 export function useTheme(bridge: ThemeBridge): void {
   const { shown, failed } = useShownTheme(bridge);
-  useEffect(() => {
-    if (failed !== null) console.error(failed);
-  }, [failed]);
+  useFailureInConsole(failed);
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = shown;
   }, [shown]);

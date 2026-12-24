@@ -23,7 +23,8 @@ Proposal) and ADR 38 (the Connect an AI App page).
   Undo Claude's Mix Changes, moved from Claude in settings 07),
   **Sound** (the metronome's click: volume, pitch, length and Try, from
   recording 28), **Appearance** (the theme: System, Light or Dark, from
-  ui-ux 19, ADR 55), **Claude** (What Claude Has Cost first, then Model,
+  ui-ux 19, ADR 55, headed Brightness since ui-ux 51; and the gallery
+  of colour themes, from ui-ux 51, ADR 107), **Claude** (What Claude Has Cost first, then Model,
   Effort and Cheaper Model for Small Jobs), **Claude's Memory** (When a
   Project Reopens, Remember My Preferences and What Claude Remembers; a tab
   of the Claude pane from settings 07 until ui-ux 56), **AI Apps** (the

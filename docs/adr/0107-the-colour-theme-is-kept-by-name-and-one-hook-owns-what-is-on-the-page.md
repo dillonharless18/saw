@@ -16,9 +16,9 @@ when the pane opens.
   `theme` (`src-tauri/src/theme.rs`). Not the seven numbers: a gallery
   theme's numbers may be tuned later, and a kept name follows the tuning
   and keeps its tile marked. The shell has no gallery, so it keeps one
-  line of text (1 to 80 characters) and understands none of it. A saved
-  theme's name or a `saw-theme:` line (ui-ux 52 and 53) fits the same
-  setting.
+  line of text (1 to 80 characters) and knows only the name a new
+  install starts on, "SAW". A saved theme's name or a `saw-theme:` line
+  (ui-ux 52 and 53) fits the same setting.
 - **The page decides what a name means** (`coloursNamed`,
   `ui/themes/gallery.ts`). A name this SAW does not know shows SAW's own
   colours and is left as kept, so opening an older SAW once does not
@@ -27,18 +27,27 @@ when the pane opens.
   and no attribute. "SAW" is the stylesheet as built.
 - **One hook owns the page's colours** (`useColourTheme`, called in
   `App`): what shows is the theme tried on, else the kept one. The
-  gallery only reports what it is trying on, through `tryOn(name)`, and
+  gallery only reports what it is trying on, through the function the
+  hook hands back (`onTryColoursOn`, passed down to the pane), and
   reports nothing when it goes. Two writers of one stylesheet element
   would leave the page out of step when the kept theme changes from
   elsewhere while the pointer rests on a tile.
-- **What is tried on is the tile pointed at, else the tile the keyboard
-  is on** (`ui/themes/tryingOn.ts`). The gallery is a list box whose
-  selection does not follow focus: the arrows try on, Return or Space
-  keeps. In a radio group the arrows would keep as they move.
+- **What is tried on is whichever tile the pointer or the keyboard
+  reached last**, and the other one's tile once that one has left
+  (`ui/themes/tryingOn.ts`). A pointer left resting on the tile just
+  clicked does not hold the arrows back, and Return keeps the theme the
+  page shows. A keep the shell refuses stops trying that tile on for
+  the keyboard, so the kept theme is back once the pointer leaves. The
+  gallery is a list box whose selection does not follow focus: the
+  arrows try on, Return or Space keeps. In a radio group the arrows
+  would keep as they move.
 - **A theme's colours are worked out once for each side and kept in
   memory** (`workedOutOnce`, `ui/themes/workedOut.ts`). The gallery works
-  them out a tile at a time between frames, the side showing first, then
-  the other side so a later try-on has nothing left to work out.
+  them out a tile at a time, each in its own turn of the page's timer
+  so the pane can paint in between, the side showing first, then the
+  other side so a later try-on has nothing left to work out. The memo
+  is never emptied: it holds thirty entries for the gallery. ui-ux 52's
+  sliders must not feed it a theme for every position.
 - **Each tile carries its own theme's tokens**, so the pictures do not
   change while another theme is tried on. The "SAW" tile gets SAW's own
   from the stylesheet: its two token blocks also apply to
@@ -61,4 +70,4 @@ when the pane opens.
 - Settings still dims the window behind it (ui-ux 60), so a theme tried
   on shows dimmed outside the box until that lands.
 - A tile whose colours are not worked out yet shows an empty frame for
-  a few frames the first time the pane opens.
+  a moment the first time the pane opens.

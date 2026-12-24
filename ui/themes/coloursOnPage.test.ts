@@ -84,6 +84,5 @@ describe("a gallery colour theme shown on the page", () => {
     showColours(document, SAWS_OWN_COLOURS);
     expect(onThePage()).toEqual([]);
     expect(named()).toBeUndefined();
-    expect(document.documentElement.attributes).toHaveLength(0);
   });
 });

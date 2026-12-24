@@ -2,14 +2,24 @@ import type { Turned } from "./coloursOf";
 import type { Side } from "./tokens";
 
 export interface TryingOn {
-  kept: string;
   pointedAt: string | null;
   focused: string | null;
+  latest: "pointer" | "keyboard";
 }
 
-export const triedOn = ({ pointedAt, focused }: Pick<TryingOn, "pointedAt" | "focused">): string | null => pointedAt ?? focused;
+export const NOTHING_TRIED_ON: TryingOn = { pointedAt: null, focused: null, latest: "pointer" };
 
-export const coloursShown = (trying: TryingOn): string => triedOn(trying) ?? trying.kept;
+export const pointerReached = (trying: TryingOn, name: string): TryingOn => ({ ...trying, pointedAt: name, latest: "pointer" });
+
+export const pointerLeft = (trying: TryingOn, name: string): TryingOn => (trying.pointedAt === name ? { ...trying, pointedAt: null } : trying);
+
+export const focusReached = (trying: TryingOn, name: string): TryingOn => ({ ...trying, focused: name, latest: "keyboard" });
+
+export const focusLeft = (trying: TryingOn, name: string): TryingOn => (trying.focused === name ? { ...trying, focused: null } : trying);
+
+export const triedOn = ({ pointedAt, focused, latest }: TryingOn): string | null => (latest === "keyboard" ? (focused ?? pointedAt) : (pointedAt ?? focused));
+
+export const coloursShown = (kept: string, trying: TryingOn): string => triedOn(trying) ?? kept;
 
 type Step = (at: number, count: number, across: number) => number;
 

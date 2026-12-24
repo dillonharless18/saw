@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 
 import type { Bridge } from "./bridge";
 import { showColours } from "./themes/coloursOnPage";
 import { coloursNamed, SAWS_OWN_COLOURS } from "./themes/gallery";
-import { useKeptForSaw, type KeptForSaw } from "./useKeptForSaw";
+import { useFailureInConsole, useKeptForSaw, type KeptForSaw } from "./useKeptForSaw";
 
 export type ColourThemeBridge = Pick<Bridge, "colourTheme" | "onColourTheme">;
 
@@ -23,9 +23,7 @@ export function useKeptColourTheme(bridge: ColourThemeBridge): { colourTheme: st
 export function useColourTheme(bridge: ColourThemeBridge): TryColoursOn {
   const { colourTheme: kept, failed } = useKeptColourTheme(bridge);
   const [triedOn, setTriedOn] = useState<string | null>(null);
-  useEffect(() => {
-    if (failed !== null) console.error(failed);
-  }, [failed]);
+  useFailureInConsole(failed);
   const shown = triedOn ?? kept ?? SAWS_OWN_COLOURS.name;
   useLayoutEffect(() => {
     showColours(document, coloursNamed(shown));

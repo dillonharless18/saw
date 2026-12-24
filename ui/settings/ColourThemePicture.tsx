@@ -6,9 +6,10 @@ export type PictureColours = { of: "saws-own" } | { of: "a-colour-theme"; tokens
 
 const filled = (token: ColourToken): CSSProperties => ({ fill: `var(${token})` });
 const edged = (token: ColourToken): CSSProperties => ({ fill: "none", stroke: `var(${token})` });
-const lit = (token: ColourToken): CSSProperties => ({ fill: `var(${token})`, fillOpacity: LIT_SHARE, stroke: `var(${token})` });
+const lit = (token: ColourToken, share: number): CSSProperties => ({ fill: `var(${token})`, fillOpacity: share, stroke: `var(${token})` });
 
 const LIT_SHARE = 0.22;
+const PROPOSED_SHARE = 0.4;
 const WIDTH = 96;
 const HEIGHT = 60;
 const TOOLBAR = 9;
@@ -47,7 +48,7 @@ function Drawing() {
       <rect width={WIDTH} height={TOOLBAR} style={filled("--surface")} />
       <rect x={3} y={2.5} width={13} height={4} rx={1.2} style={filled("--accent")} />
       <rect x={19} y={2.5} width={9} height={4} rx={1.2} strokeWidth={0.6} style={edged("--border")} />
-      <rect x={30} y={2.5} width={9} height={4} rx={1.2} strokeWidth={0.6} style={lit("--accent")} />
+      <rect x={30} y={2.5} width={9} height={4} rx={1.2} strokeWidth={0.6} style={lit("--accent", LIT_SHARE)} />
       <rect x={41} y={2.5} width={9} height={4} rx={1.2} strokeWidth={0.6} style={edged("--border")} />
       <rect y={TOOLBAR} width={TRACK_LIST} height={HEIGHT - TOOLBAR} style={filled("--surface")} />
       {TRACKS.map(({ token, showing }, place) => {
@@ -55,7 +56,7 @@ function Drawing() {
         return (
           <g key={token}>
             <rect y={top} width={1.6} height={TRACK_HEAD} style={filled(token)} />
-            <rect x={4} y={top + 1} width={13} height={3.6} rx={1} strokeWidth={0.6} style={showing ? lit("--accent") : edged("--border")} />
+            <rect x={4} y={top + 1} width={13} height={3.6} rx={1} strokeWidth={0.6} style={showing ? lit("--accent", LIT_SHARE) : edged("--border")} />
             <rect x={4} y={top + 7.2} width={15} height={0.9} rx={0.45} style={filled("--accent")} />
           </g>
         );
@@ -70,7 +71,7 @@ function Drawing() {
         <rect key={`${row}-${from}`} x={TRACK_LIST + from} y={rowTop(row) + 0.6} width={long} height={ROW - 1.2} rx={0.8} style={filled(token)} />
       ))}
       {PROPOSED.map(({ row, from, long }) => (
-        <rect key={`${row}-${from}`} x={TRACK_LIST + from} y={rowTop(row) + 0.6} width={long} height={ROW - 1.2} rx={0.8} strokeWidth={0.7} style={{ ...lit("--note-proposed"), fillOpacity: 0.4 }} />
+        <rect key={`${row}-${from}`} x={TRACK_LIST + from} y={rowTop(row) + 0.6} width={long} height={ROW - 1.2} rx={0.8} strokeWidth={0.7} style={lit("--note-proposed", PROPOSED_SHARE)} />
       ))}
       <rect x={TRACK_LIST + PLAYHEAD} y={TOOLBAR} width={0.7} height={HEIGHT - TOOLBAR} style={filled("--playhead")} />
       <rect x={CHAT_FROM} y={TOOLBAR} width={WIDTH - CHAT_FROM} height={HEIGHT - TOOLBAR} style={filled("--surface")} />

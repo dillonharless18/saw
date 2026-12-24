@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { coloursShown, tileAfterKey, triedOn, turnedInWords } from "./tryingOn";
+import { coloursShown, focusLeft, focusReached, NOTHING_TRIED_ON, pointerLeft, pointerReached, tileAfterKey, triedOn, turnedInWords } from "./tryingOn";
 
 const SIXTEEN = 16;
 const SIX_ACROSS = 6;
@@ -8,14 +8,45 @@ const after = (at: number, key: string) => tileAfterKey(at, key, SIXTEEN, SIX_AC
 
 describe("which colour theme shows", () => {
   it("is the kept one while none is pointed at or reached by the keyboard", () => {
-    expect(coloursShown({ kept: "Sunset", pointedAt: null, focused: null })).toBe("Sunset");
-    expect(triedOn({ pointedAt: null, focused: null })).toBeNull();
+    expect(coloursShown("Sunset", NOTHING_TRIED_ON)).toBe("Sunset");
+    expect(triedOn(NOTHING_TRIED_ON)).toBeNull();
   });
 
-  it("is the one the keyboard is on, and the one pointed at before that", () => {
-    expect(coloursShown({ kept: "Sunset", pointedAt: null, focused: "Tape" })).toBe("Tape");
-    expect(coloursShown({ kept: "Sunset", pointedAt: "Mint", focused: "Tape" })).toBe("Mint");
-    expect(triedOn({ pointedAt: "Mint", focused: "Tape" })).toBe("Mint");
+  it("is the one pointed at, and the kept one again once the pointer has left it", () => {
+    const pointing = pointerReached(NOTHING_TRIED_ON, "Mint");
+
+    expect(coloursShown("Sunset", pointing)).toBe("Mint");
+    expect(coloursShown("Sunset", pointerLeft(pointing, "Mint"))).toBe("Sunset");
+  });
+
+  it("is the one the keyboard is on, and the kept one again once the keyboard has left the gallery", () => {
+    const onTape = focusReached(NOTHING_TRIED_ON, "Tape");
+
+    expect(coloursShown("Sunset", onTape)).toBe("Tape");
+    expect(coloursShown("Sunset", focusLeft(onTape, "Tape"))).toBe("Sunset");
+  });
+
+  it("is whichever the pointer or the keyboard reached last, so the arrows are not held back by a pointer left resting on a tile", () => {
+    const restingOnMint = pointerReached(NOTHING_TRIED_ON, "Mint");
+    const thenArrowedToTape = focusReached(restingOnMint, "Tape");
+    const thenPointedAtRose = pointerReached(thenArrowedToTape, "Rose");
+
+    expect(triedOn(thenArrowedToTape)).toBe("Tape");
+    expect(triedOn(thenPointedAtRose)).toBe("Rose");
+  });
+
+  it("falls back to the other one when the last to move has left", () => {
+    const both = focusReached(pointerReached(NOTHING_TRIED_ON, "Mint"), "Tape");
+
+    expect(triedOn(focusLeft(both, "Tape"))).toBe("Mint");
+    expect(triedOn(pointerLeft(pointerReached(both, "Rose"), "Rose"))).toBe("Tape");
+  });
+
+  it("is not disturbed by a leave from a tile that is no longer the one reached", () => {
+    const onTape = focusReached(pointerReached(NOTHING_TRIED_ON, "Mint"), "Tape");
+
+    expect(focusLeft(onTape, "Sunset")).toBe(onTape);
+    expect(pointerLeft(onTape, "Rose")).toBe(onTape);
   });
 });
 

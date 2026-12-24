@@ -343,12 +343,13 @@ describe("Appearance: Brightness", () => {
 
 describe("Appearance: Colours", () => {
   const SIXTEEN = ["SAW", "Graphite", "Midnight", "Synthwave", "Sunset", "Tape", "Forest", "Ocean", "Ember", "Lavender", "Mint", "Rose", "Sand", "Arctic", "Ink", "Bold"];
-  const gallery = (window: HTMLElement) => within(window).findByRole("listbox", { name: "Colours" });
+  const gallery = (window: HTMLElement) => within(window).findByRole("listbox", { name: "Colour themes" });
   const tile = async (window: HTMLElement, name: string) => within(await gallery(window)).getByRole("option", { name });
   const kept = async (window: HTMLElement) => within(await gallery(window)).getByRole("option", { selected: true }).textContent;
   const onThePage = () => document.documentElement.dataset.colourTheme ?? "SAW";
   const stylesheetOnThePage = () => document.getElementById("saw-colours")?.textContent ?? null;
-  const shownLine = (window: HTMLElement) => window.querySelector(".colour-theme-shown")?.textContent;
+  const shownLine = (window: HTMLElement) => within(within(window).getByRole("group", { name: "Colours" })).getByRole("status").textContent;
+  const picture = (tile: HTMLElement) => tile.querySelector<SVGSVGElement>("svg")!;
   const sunset = galleryColourTheme("Sunset")!.theme!;
 
   it("shows the sixteen colour themes six across, SAW first, with the kept one marked", async () => {
@@ -446,6 +447,59 @@ describe("Appearance: Colours", () => {
     expect(bridge.settingColourThemeCalls).toEqual(["Rose"]);
   });
 
+  it("follows the arrows after a click though the pointer still rests on the tile clicked, so Return keeps what the page shows", async () => {
+    const { bridge, window, user } = await onAppearance();
+
+    await user.click(await tile(window, "Sunset"));
+    await waitFor(async () => expect(await kept(window)).toBe("Sunset"));
+
+    await user.keyboard("{ArrowRight}");
+    expect(document.activeElement).toBe(await tile(window, "Tape"));
+    expect(onThePage()).toBe("Tape");
+    await waitFor(() => expect(shownLine(window)).toMatch(/^Tape\. /));
+
+    await user.keyboard("{Enter}");
+    expect(bridge.settingColourThemeCalls).toEqual(["Sunset", "Tape"]);
+    expect(await kept(window)).toBe("Tape");
+    expect(onThePage()).toBe("Tape");
+  });
+
+  it("shows the one kept by Return though the pointer rests on another, and the one pointed at next", async () => {
+    const { window, user } = await onAppearance();
+    (await tile(window, "SAW")).focus();
+    await user.keyboard("{ArrowRight}");
+    await user.hover(await tile(window, "Mint"));
+    expect(onThePage()).toBe("Mint");
+
+    await user.keyboard("{Enter}");
+    expect(await kept(window)).toBe("Graphite");
+    expect(onThePage()).toBe("Graphite");
+
+    await user.hover(await tile(window, "Rose"));
+    expect(onThePage()).toBe("Rose");
+  });
+
+  it("keeps the one the keyboard is on with Space", async () => {
+    const { bridge, window, user } = await onAppearance();
+    (await tile(window, "SAW")).focus();
+
+    await user.keyboard("{ArrowDown}");
+    await user.keyboard(" ");
+
+    expect(bridge.settingColourThemeCalls).toEqual(["Forest"]);
+    expect(await kept(window)).toBe("Forest");
+  });
+
+  it("leaves an arrow pressed with a modifier key alone", async () => {
+    const { window, user } = await onAppearance();
+    const sawTile = await tile(window, "SAW");
+    sawTile.focus();
+
+    await user.keyboard("{Meta>}{ArrowRight}{/Meta}");
+
+    expect(document.activeElement).toBe(sawTile);
+  });
+
   it("puts the kept one back when Settings closes while one is tried on", async () => {
     const { window, user } = await onAppearance((bridge) => {
       bridge.keptColourTheme = "Sunset";
@@ -480,12 +534,12 @@ describe("Appearance: Colours", () => {
     const sunsetTile = await tile(window, "Sunset");
     const accent = coloursOf(sunset, "dark").tokens["--accent"];
 
-    await waitFor(() => expect(sunsetTile.querySelector<HTMLElement>(".colour-theme-picture")?.style.getPropertyValue("--accent")).toBe(accent));
-    expect((await tile(window, "SAW")).querySelector(".colour-theme-picture")?.classList.contains("saws-own-colours")).toBe(true);
+    await waitFor(() => expect(picture(sunsetTile).style.getPropertyValue("--accent")).toBe(accent));
+    expect(picture(await tile(window, "SAW")).classList.contains("saws-own-colours")).toBe(true);
 
     await user.hover(await tile(window, "Forest"));
 
-    expect(sunsetTile.querySelector<HTMLElement>(".colour-theme-picture")?.style.getPropertyValue("--accent")).toBe(accent);
+    expect(picture(sunsetTile).style.getPropertyValue("--accent")).toBe(accent);
   });
 
   it("shows a colour theme kept elsewhere", async () => {
@@ -514,10 +568,15 @@ describe("Appearance: Colours", () => {
 
     expect((await within(window).findByRole("alert")).textContent).toBe("SAW could not keep this setting for the next launch: disk full");
     expect(await kept(window)).toBe("SAW");
+    expect(onThePage()).toBe("Sunset");
 
     await user.unhover(await tile(window, "Sunset"));
-    await user.tab();
 
     expect(onThePage()).toBe("SAW");
+    expect(document.activeElement).toBe(await tile(window, "Sunset"));
+
+    await user.keyboard("{ArrowRight}");
+
+    expect(onThePage()).toBe("Tape");
   });
 });

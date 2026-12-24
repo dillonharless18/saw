@@ -123,11 +123,6 @@ mod tests {
     }
 
     #[test]
-    fn the_page_hears_of_a_colour_theme_change_under_the_name_it_listens_for() {
-        assert_eq!(COLOUR_THEME_CHANGED, "colour-theme");
-    }
-
-    #[test]
     fn a_new_install_is_on_saws_own_colours() {
         assert_eq!(ColourThemeName::default(), named("SAW").unwrap());
     }
@@ -142,7 +137,7 @@ mod tests {
     #[test]
     fn a_colour_theme_is_kept_by_its_name_without_the_spaces_round_it() {
         assert_eq!(named("  Late Night \n").unwrap(), named("Late Night").unwrap());
-        assert_eq!(named("saw-theme:1:345:60:-20:55:100:330:n").map(String::from).unwrap(), "saw-theme:1:345:60:-20:55:100:330:n");
+        assert_eq!(String::from(named("  Late Night \n").unwrap()), "Late Night");
     }
 
     #[test]

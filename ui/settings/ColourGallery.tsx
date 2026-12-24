@@ -4,7 +4,7 @@ import type { Bridge } from "../bridge";
 import { messageOf } from "../errors";
 import { coloursNamed, GALLERY, SAWS_OWN_COLOURS, type GalleryColourTheme } from "../themes/gallery";
 import { SIDES, type Side } from "../themes/tokens";
-import { coloursShown, tileAfterKey, triedOn, turnedInWords } from "../themes/tryingOn";
+import { coloursShown, focusLeft, focusReached, NOTHING_TRIED_ON, pointerLeft, pointerReached, tileAfterKey, triedOn, turnedInWords } from "../themes/tryingOn";
 import { alreadyWorkedOut, stillToWorkOut, workedOutOnce } from "../themes/workedOut";
 import { useKeptColourTheme, type TryColoursOn } from "../useColourTheme";
 import { useShownTheme } from "../useTheme";
@@ -42,34 +42,35 @@ const pictureColours = ({ theme }: GalleryColourTheme, side: Side): PictureColou
 const turnedOf = ({ name, theme }: GalleryColourTheme, side: Side): string | null => (theme === null ? null : turnedInWords(name, side, alreadyWorkedOut(theme, side)?.turned ?? []));
 
 export function ColourGallery({ bridge, onTryOn }: { bridge: ColourGalleryBridge; onTryOn: TryColoursOn }) {
-  const ids = useId();
-  const nameId = `${ids}-name`;
-  const hintId = `${ids}-hint`;
+  const hintId = useId();
   const { colourTheme: keptName, failed: readFailed } = useKeptColourTheme(bridge);
   const { shown: side } = useShownTheme(bridge);
-  const [pointedAt, setPointedAt] = useState<string | null>(null);
-  const [focused, setFocused] = useState<string | null>(null);
+  const [trying, setTrying] = useState(NOTHING_TRIED_ON);
   const [failed, setFailed] = useState<string | null>(null);
   const tiles = useRef<(HTMLButtonElement | null)[]>([]);
   useGalleryWorkedOut(side);
 
-  const tried = triedOn({ pointedAt, focused });
+  const tried = triedOn(trying);
   useEffect(() => onTryOn(tried), [onTryOn, tried]);
   useEffect(() => () => onTryOn(null), [onTryOn]);
 
   const kept = coloursNamed(keptName ?? SAWS_OWN_COLOURS.name);
-  const shown = coloursNamed(coloursShown({ kept: kept.name, pointedAt, focused }));
+  const shown = coloursNamed(coloursShown(kept.name, trying));
   const turned = turnedOf(shown, side);
-  const reachedByTab = focused ?? kept.name;
+  const reachedByTab = trying.focused ?? kept.name;
 
   const keep = (name: string) =>
     bridge.setColourTheme(name).then(
       () => setFailed(null),
-      (why: unknown) => setFailed(messageOf(why)),
+      (why: unknown) => {
+        setFailed(messageOf(why));
+        setTrying((now) => focusLeft(now, name));
+      },
     );
 
   const onKeyDown = (event: KeyboardEvent) => {
-    const at = GALLERY.findIndex(({ name }) => name === focused);
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const at = tiles.current.findIndex((tile) => tile === event.target);
     const next = at === -1 ? null : tileAfterKey(at, event.key, GALLERY.length, TILES_ACROSS);
     if (next === null) return;
     event.preventDefault();
@@ -80,11 +81,11 @@ export function ColourGallery({ bridge, onTryOn }: { bridge: ColourGalleryBridge
     <>
       {keptName !== null && (
         <fieldset className="settings-choice">
-          <legend id={nameId}>Colours</legend>
+          <legend>Colours</legend>
           <p id={hintId} className="settings-hint">
             Point at a colour theme to try it on SAW; click it to keep it. It is kept for SAW as a whole.
           </p>
-          <div role="listbox" aria-labelledby={nameId} aria-describedby={hintId} className="colour-gallery" style={{ gridTemplateColumns: `repeat(${TILES_ACROSS}, minmax(0, 1fr))` }} onKeyDown={onKeyDown}>
+          <div role="listbox" aria-label="Colour themes" aria-describedby={hintId} className="colour-gallery" style={{ gridTemplateColumns: `repeat(${TILES_ACROSS}, minmax(0, 1fr))` }} onKeyDown={onKeyDown}>
             {GALLERY.map((each, place) => (
               <button
                 key={each.name}
@@ -96,12 +97,13 @@ export function ColourGallery({ bridge, onTryOn }: { bridge: ColourGalleryBridge
                 aria-selected={each.name === kept.name}
                 tabIndex={each.name === reachedByTab ? 0 : -1}
                 className="colour-tile"
-                onMouseEnter={() => setPointedAt(each.name)}
-                onMouseLeave={() => setPointedAt(null)}
-                onFocus={() => setFocused(each.name)}
-                onBlur={() => setFocused(null)}
+                onMouseEnter={() => setTrying((now) => pointerReached(now, each.name))}
+                onMouseLeave={() => setTrying((now) => pointerLeft(now, each.name))}
+                onFocus={() => setTrying((now) => focusReached(now, each.name))}
+                onBlur={() => setTrying((now) => focusLeft(now, each.name))}
                 onClick={(event) => {
                   event.currentTarget.focus();
+                  setTrying((now) => focusReached(now, each.name));
                   void keep(each.name);
                 }}
               >

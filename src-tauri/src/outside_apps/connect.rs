@@ -8,6 +8,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use super::allowed::{self, Keeper};
 use super::{is_listening, switch_to};
+use crate::this_copy::{APP_ID, PRODUCT};
 
 const AI_APPS_CHANGED: &str = "ai-apps-changed";
 const NO_HELPER: &str = "SAW's helper for AI apps is not in place yet. Quit SAW and open it again; if this stays, SAW needs reinstalling.";
@@ -45,7 +46,7 @@ fn view_of(on: bool, notice: Option<String>, listed: &[Listed], helper: Option<&
 }
 
 fn helper_link() -> Option<PathBuf> {
-    home_folder().map(|folder| link_in(&folder)).filter(|link| link.exists())
+    home_folder(APP_ID).map(|folder| link_in(&folder)).filter(|link| link.exists())
 }
 
 fn ai_apps_now(app: &AppHandle, notice: Option<String>) -> AiAppsView {
@@ -84,7 +85,7 @@ pub(crate) async fn install_in_claude_desktop() -> Result<(), String> {
 fn install() -> Result<(), String> {
     let link = helper_link().ok_or_else(|| NO_HELPER.to_string())?;
     let mcpb = link.with_file_name(MCPB);
-    std::fs::write(&mcpb, bundle(&link, env!("CARGO_PKG_VERSION"))).map_err(|error| format!("SAW could not write its extension for Claude Desktop ({error}). Check there is room on your Mac, then try again."))?;
+    std::fs::write(&mcpb, bundle(&link, env!("CARGO_PKG_VERSION"), PRODUCT)).map_err(|error| format!("SAW could not write its extension for Claude Desktop ({error}). Check there is room on your Mac, then try again."))?;
     let opened = Command::new("open").arg(&mcpb).output().map_err(|_| NOT_OPENED.to_string())?;
     opened.status.success().then_some(()).ok_or_else(|| NOT_OPENED.to_string())
 }

@@ -10,19 +10,19 @@ const LAUNCHER: &str = "server/saw-mcp-helper";
 const EXECUTABLE: u32 = 0o100_755;
 const READABLE: u32 = 0o100_644;
 
-pub fn bundle(helper_link: &Path, version: &str) -> Vec<u8> {
-    let manifest = serde_json::to_string_pretty(&manifest(version)).expect("a JSON value always serialises");
+pub fn bundle(helper_link: &Path, version: &str, product: &str) -> Vec<u8> {
+    let manifest = serde_json::to_string_pretty(&manifest(version, product)).expect("a JSON value always serialises");
     zip::stored(&[
         zip::Member { name: MANIFEST, mode: READABLE, bytes: manifest.as_bytes() },
         zip::Member { name: LAUNCHER, mode: EXECUTABLE, bytes: launcher(helper_link).as_bytes() },
     ])
 }
 
-fn manifest(version: &str) -> Value {
+fn manifest(version: &str, product: &str) -> Value {
     json!({
         "manifest_version": "0.3",
-        "name": "saw",
-        "display_name": "SAW",
+        "name": product.to_lowercase().replace(' ', "-"),
+        "display_name": product,
         "version": version,
         "description": "Compose in the project open in SAW, the Smart Audio Workshop. Note changes come to SAW as proposals to accept.",
         "author": { "name": "SAW" },

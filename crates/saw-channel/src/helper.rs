@@ -117,8 +117,8 @@ where
     }
 }
 
-pub fn help_from_stdio() -> io::Result<()> {
-    let socket: Option<PathBuf> = home_folder().map(|folder| socket_in(&folder));
+pub fn help_from_stdio(app_id: &str) -> io::Result<()> {
+    let socket: Option<PathBuf> = home_folder(app_id).map(|folder| socket_in(&folder));
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     runtime.block_on(help(tokio::io::stdin(), tokio::io::stdout(), || {
         let socket = socket.clone();

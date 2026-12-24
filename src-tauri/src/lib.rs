@@ -86,6 +86,7 @@ mod takes;
 mod teach_sounds_window;
 mod teaching;
 mod teaching_rules;
+pub mod this_copy;
 mod toolbar;
 #[cfg(test)]
 mod testing;

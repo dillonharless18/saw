@@ -12,6 +12,7 @@ use crate::plugin_controls::controls_set_through;
 use crate::playback::Playback;
 use crate::plugin_helpers::{PluginHelpers, the_windows_settled_into};
 use crate::settings::{AppSettings, SettingChange, change_settings_in, settings_file, settings_in};
+use crate::this_copy::APP_ID;
 use crate::where_saved::WhereSaved;
 use crate::{AppState, PageEditor};
 
@@ -128,7 +129,7 @@ fn listening_as_switched(app: &AppHandle, on: bool) -> Result<(), String> {
 }
 
 fn started(app: &AppHandle, state: &AppState) -> Result<Listening, String> {
-    let folder = home_folder().ok_or_else(|| NO_HOME.to_string())?;
+    let folder = home_folder(APP_ID).ok_or_else(|| NO_HOME.to_string())?;
     let open = Arc::new(OpenProject::of(state));
     let keeper = app.state::<allowed::Keeper>().inner().clone();
     let app = app.clone();
@@ -144,7 +145,7 @@ fn started(app: &AppHandle, state: &AppState) -> Result<Listening, String> {
 }
 
 fn refresh_helper_link() {
-    let (Some(folder), Some(helper)) = (home_folder(), std::env::current_exe().ok().as_deref().and_then(helper_beside)) else {
+    let (Some(folder), Some(helper)) = (home_folder(APP_ID), std::env::current_exe().ok().as_deref().and_then(helper_beside)) else {
         return;
     };
     if !Path::exists(&helper) {

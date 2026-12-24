@@ -3413,7 +3413,7 @@ exports[`the roll's drawing calls > draws an open proposal while the original is
   "strokeStyle = note-proposed",
   "lineWidth = 1",
   "setLineDash([3,2])",
-  "strokeRect(193, 221.5, 46, 17)",
+  "strokeRect(192, 220.5, 48, 19)",
   "setLineDash([])",
   "fillStyle = note",
   "globalAlpha = 0.9043307086614174",

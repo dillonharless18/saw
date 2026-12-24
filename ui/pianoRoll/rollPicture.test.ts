@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { NoteView } from "../bridge";
 import type { Drag } from "./editing";
-import { padRows, semitoneRows, type Viewport } from "./geometry";
+import { padRows, semitoneRows, type Rect, type Viewport } from "./geometry";
 import {
   BEAT_LINE_ALPHA,
   addedOutline,
@@ -47,9 +47,29 @@ describe("a note's rectangles", () => {
     expect(behindOutline({ ...rect, width: 1, height: 2 })).toMatchObject({ width: 1, height: 1 });
   });
 
-  it("is ringed the same way when a proposal would remove it; on a row under 3 px its height goes negative, harmless as the canvas strokes it flipped up into the row", () => {
-    expect(removalRing(rect)).toEqual({ x: 11, y: 21.5, width: 28, height: 17 });
-    expect(removalRing({ ...rect, height: 2 }).height).toBe(-1);
+  describe("when a proposal would remove it, is ringed with a 1 px line on its row, just outside its fill, as bug 442 asked", () => {
+    const insideOfTheLine = (ring: Rect): Rect => ({ x: ring.x + 0.5, y: ring.y + 0.5, width: ring.width - 1, height: ring.height - 1 });
+    const outsideOfTheLine = (ring: Rect): Rect => ({ x: ring.x - 0.5, y: ring.y - 0.5, width: ring.width + 1, height: ring.height + 1 });
+
+    it.each([
+      ["a note", rect],
+      ["a very short note", { ...rect, width: 0.5 }],
+      ["a note on a row 3 px high", { ...rect, height: 3 }],
+    ])("so the line lies around the fill of %s and covers none of it", (_, note) => {
+      expect(insideOfTheLine(removalRing(note))).toEqual(noteFill(note));
+    });
+
+    it("so the line stays on its own row, never on the row above or below", () => {
+      const outside = outsideOfTheLine(removalRing(rect));
+      expect(outside.y).toBe(rect.y);
+      expect(outside.y + outside.height).toBe(rect.y + rect.height);
+    });
+
+    it("so the line stays within the note's own length and leaves its neighbour's fill alone", () => {
+      const outside = outsideOfTheLine(removalRing(rect));
+      expect(outside.x).toBeGreaterThanOrEqual(rect.x - 0.5);
+      expect(outside.x + outside.width).toBeLessThanOrEqual(noteFill({ ...rect, x: rect.x + rect.width }).x);
+    });
   });
 
   it("is outlined one pixel inside its fill when a proposal would add it", () => {
@@ -269,7 +289,7 @@ describe("a note of the track being edited", () => {
   });
 
   it("is ringed while the original is heard and a proposal would remove it", () => {
-    expect(notePaint(note, { ...plain, removed: mine }, keys).removalRing).toEqual({ x: 97, y: 221.5, width: 46, height: 17 });
+    expect(notePaint(note, { ...plain, removed: mine }, keys).removalRing).toEqual({ x: 96, y: 220.5, width: 48, height: 19 });
   });
 
   it("is drawn where a drag would land it, its original left as a ghost", () => {

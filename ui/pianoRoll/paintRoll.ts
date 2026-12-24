@@ -1,7 +1,7 @@
 import type { Rect } from "./geometry";
 import { writtenIn } from "./lyricInk";
 import { clipToGrid, themeColours } from "./painting";
-import { CELL_FILL, type AddedPaint, type BoxPaint, type CellColumn, type Colour, type Colours, type Fill, type GridLine, type LyricPaint, type NotePaint, type RollPicture, type RowFill, type RowPaint, type ShadedFill, type ShadedRect } from "./rollPicture";
+import { CELL_FILL, REMOVAL_RING_LINE, type AddedPaint, type BoxPaint, type CellColumn, type Colour, type Colours, type Fill, type GridLine, type LyricPaint, type NotePaint, type RollPicture, type RowFill, type RowPaint, type ShadedFill, type ShadedRect } from "./rollPicture";
 
 export const ROLL_COLOUR_TOKENS: Record<Colour, string> = {
   surface: "--surface",
@@ -146,7 +146,7 @@ function paintRemovalRing(ctx: Ctx, colours: Colours, ring: Rect | null) {
   if (!ring) return;
   ctx.globalAlpha = 1;
   ctx.strokeStyle = colours.noteProposed;
-  ctx.lineWidth = 1;
+  ctx.lineWidth = REMOVAL_RING_LINE;
   ctx.setLineDash(REMOVAL_DASH);
   strokeRect(ctx, ring);
   ctx.setLineDash([]);

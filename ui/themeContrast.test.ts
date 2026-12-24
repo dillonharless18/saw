@@ -6,6 +6,7 @@ import { proposedVelocityAlpha, velocityAlpha } from "./pianoRoll/rollPicture";
 import { declares, stylesheetColours } from "./testing/themeRules";
 import {
   CONTRAST_RULES,
+  GAPS_BETWEEN_CLIPS,
   GREYED_MENU_ITEM,
   LYRIC_INKS_APART,
   LIT_FILL,
@@ -160,6 +161,25 @@ describe("SAW's own colours", () => {
     const anEdge = CONTRAST_RULES.filter(({ what }) => what === "a proposed note's edge");
     expect(anEdge).toEqual([{ what: "a proposed note's edge", ink: [{ token: "--note-proposed" }], grounds: ROWS, atLeast: SEEN_RATIO }]);
     for (const name of THEMES) expect(failed(stylesheetColours(name), anEdge)).toEqual([]);
+  });
+
+  it("checks the ring on a note a proposal removes on every row it is drawn on, around the note, since on the note it was under 3:1, as bug 442 asked", () => {
+    const theRing = CONTRAST_RULES.filter(({ what }) => what.startsWith("the ring on a note a proposal removes"));
+    expect(theRing).toEqual([{ what: "the ring on a note a proposal removes, on the row around the note", ink: [{ token: "--note-proposed" }], grounds: ROWS, atLeast: SEEN_RATIO }]);
+    const onTheNote: ContrastRule = { ...theRing[0], grounds: [QUIETEST_NOTE_CHECKED, MAX_VELOCITY].flatMap((velocity) => ROWS.map((row) => [...row, { token: "--note", strength: velocityAlpha(velocity) }])) };
+    for (const name of THEMES) {
+      expect(failed(stylesheetColours(name), theRing)).toEqual([]);
+      expect(worst(stylesheetColours(name), [onTheNote])).toBeLessThan(2);
+    }
+  });
+
+  it("known bug 505: the proposal's green over a gap between clips falls under 3:1 on a black key's row in the light theme, so a removed note's ring there is faint as well as a proposed note's edge", () => {
+    const overAGap: ContrastRule = { what: "the ring over a gap", ink: [{ token: "--note-proposed" }], grounds: GAPS_BETWEEN_CLIPS, atLeast: SEEN_RATIO };
+    expect(failed(stylesheetColours("dark"), [overAGap])).toEqual([]);
+    expect(failed(stylesheetColours("light"), [overAGap])).toEqual([
+      "the ring over a gap on --key-black under --clip-gap under --cycle-region: 2.71",
+      "the ring over a gap on --key-black under --clip-gap under --cycle-region-off: 2.79",
+    ]);
   });
 
   it("checks the playhead over a gap between clips with the cycle's tint laid over the gap, the order the painter fills them", () => {

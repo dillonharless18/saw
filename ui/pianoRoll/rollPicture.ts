@@ -184,8 +184,12 @@ export function behindOutline(r: Rect): Rect {
   return { x: r.x + 1, y: r.y + 1.5, width: Math.max(r.width - 2, 1), height: Math.max(r.height - 3, 1) };
 }
 
+export const REMOVAL_RING_LINE = 1;
+
+const aroundTheOutside = (r: Rect, line: number): Rect => ({ x: r.x - line / 2, y: r.y - line / 2, width: r.width + line, height: r.height + line });
+
 export function removalRing(r: Rect): Rect {
-  return { x: r.x + 1, y: r.y + 1.5, width: Math.max(r.width - 2, 1), height: r.height - 3 };
+  return aroundTheOutside(noteFill(r), REMOVAL_RING_LINE);
 }
 
 export function markRing(r: Rect): Rect {

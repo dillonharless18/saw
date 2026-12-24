@@ -129,6 +129,7 @@ export const CONTRAST_RULES: readonly ContrastRule[] = [
   ...noteSeen("a note", "--note"),
   ...noteSeen("a chosen note", "--note-selected"),
   seen("a proposed note's edge", "--note-proposed", ROWS),
+  seen("the ring on a note a proposal removes, on the row around the note", "--note-proposed", ROWS),
   seen("a check mark's ring", "--check-mark", ROWS),
   seen("the playhead", "--playhead", [...ROWS, ...GAPS_BETWEEN_CLIPS, solid("--surface")]),
 

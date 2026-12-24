@@ -4,6 +4,7 @@ import { edgeTick, type ClipEdge } from "./clipRoom";
 import { dragPreview, heldAt, landed, MAX_VELOCITY, NEW_NOTE_VELOCITY, type Drag, type DragDeltas } from "./editing";
 import { keyBand, noteRect, pitchToY, rowHeight, tickSpan, tickToX, type NoteLike, type Rect, type RollRow, type RowMark, type Rows, type TickRange, type Viewport } from "./geometry";
 import { outsideTheProposal, showingPart } from "./proposalFrame";
+import { laidOn, nothingPainted, paintedUnder } from "./paintedRows";
 import { snapDown, snapUp } from "./snap";
 
 export type Colour =
@@ -427,8 +428,36 @@ export function noteDrawn(note: NoteView, state: NoteState, rows: Rows): NoteDra
   };
 }
 
+export type RowPatch = Patch & { pitch: number };
+
+const rangeOf = (note: NoteLike): TickRange => ({ startTick: note.startTick, endTick: note.startTick + note.durationTicks });
+
+const lyingOver = (note: NoteLike, layer: Layer): RowPatch => ({ pitch: note.pitch, over: rangeOf(note), layer });
+
+const ghostLeft = (ghost: NoteLike | null): RowPatch[] => (ghost ? [lyingOver(ghost, solid("noteGhost"))] : []);
+
+export const leftOnTheRoll = ({ ghost, body }: NoteDrawn): RowPatch[] => [...ghostLeft(ghost), ...(body ? [lyingOver(body.at, body.layer)] : [])];
+
+const onItsRow = (note: NoteLike, under: readonly RowPatch[]): Patch[] =>
+  under.filter(({ pitch, over }) => pitch === note.pitch && over.startTick < note.startTick + note.durationTicks && over.endTick > note.startTick);
+
 export function notePaint(note: NoteView, state: NoteState, vp: Viewport): NotePaint {
-  const { ghost, body, removed } = noteDrawn(note, state, vp.rows);
+  const drawn = noteDrawn(note, state, vp.rows);
+  return paintOf(note, drawn, state, vp, () => []);
+}
+
+export function notesPaint(notes: readonly NoteView[], state: NoteState, vp: Viewport): { paints: NotePaint[]; left: RowPatch[] } {
+  const painted = nothingPainted<RowPatch>();
+  const drawn = notes.map((note) => noteDrawn(note, state, vp.rows));
+  const paints = notes.map((note, place) => {
+    const paint = paintOf(note, drawn[place], state, vp, (at) => paintedUnder(painted, at.pitch, rangeOf(at)));
+    laidOn(painted, leftOnTheRoll(drawn[place]));
+    return paint;
+  });
+  return { paints, left: drawn.flatMap(leftOnTheRoll) };
+}
+
+function paintOf(note: NoteView, { ghost, body, removed }: NoteDrawn, ground: RollGround, vp: Viewport, paintedUnderIt: (at: NoteLike) => Patch[]): NotePaint {
   if (!body) return onlyItsGhost(note, vp);
   const r = noteRect(body.at, vp);
   const fill = { ...body.layer, rect: noteFill(r) };
@@ -436,23 +465,32 @@ export function notePaint(note: NoteView, state: NoteState, vp: Viewport): NoteP
     ghost: ghost && filledAt(ghost, vp),
     body: fill,
     removalRing: removed ? removalRing(r) : null,
-    lyric: lyricPaint(note.lyric, fill.rect, withOnTop(stretchesUnder(body.at, state, vp), [body.layer])),
+    lyric: note.lyric === "" ? null : lyricPaint(note.lyric, fill.rect, withOnTop(stretchesUnder(body.at, ground, vp, [...paintedUnderIt(body.at), ...onItsRow(body.at, ghostLeft(ghost))]), [body.layer])),
   };
 }
 
-export type ProposalGround = RollGround & { hearingProposal: boolean; ghosts: readonly NoteLike[] };
+export type ProposalGround = RollGround & { hearingProposal: boolean; under: readonly RowPatch[] };
 
-const ghostsOnItsRow = (note: NoteLike, ghosts: readonly NoteLike[]): Patch[] =>
-  ghosts.filter((ghost) => ghost.pitch === note.pitch).map((ghost) => ({ over: { startTick: ghost.startTick, endTick: ghost.startTick + ghost.durationTicks }, layer: solid("noteGhost") }));
+type AddedNote = NoteLike & { velocity: number; lyric: string };
 
-export function addedPaint(note: NoteLike & { velocity: number; lyric: string }, ground: ProposalGround, vp: Viewport): AddedPaint {
+export function addedPaint(note: AddedNote, ground: ProposalGround, vp: Viewport): AddedPaint {
   const r = noteRect(note, vp);
   const fill = ground.hearingProposal ? { alpha: proposedVelocityAlpha(note.velocity), rect: noteFill(r) } : null;
   return {
     fill,
     outline: addedOutline(r),
-    lyric: lyricPaint(note.lyric, noteFill(r), withOnTop(stretchesUnder(note, ground, vp, ghostsOnItsRow(note, ground.ghosts)), fill ? [{ colour: "noteProposed", alpha: fill.alpha }] : [])),
+    lyric: lyricPaint(note.lyric, noteFill(r), withOnTop(stretchesUnder(note, ground, vp, onItsRow(note, ground.under)), fill ? [{ colour: "noteProposed", alpha: fill.alpha }] : [])),
   };
+}
+
+export function addedPaints(added: readonly AddedNote[], ground: ProposalGround, vp: Viewport): AddedPaint[] {
+  const painted = nothingPainted<RowPatch>();
+  laidOn(painted, ground.under);
+  return added.map((note) => {
+    const paint = addedPaint(note, { ...ground, under: paintedUnder(painted, note.pitch, rangeOf(note)) }, vp);
+    if (paint.fill) laidOn(painted, [lyingOver(note, { colour: "noteProposed", alpha: paint.fill.alpha })]);
+    return paint;
+  });
 }
 
 export const repeatPaint = (repeat: RepeatView, vp: Viewport): ShadedRect => ({
@@ -530,7 +568,7 @@ export function rollPicture(scene: RollScene): RollPicture {
     cells: cells === null ? null : { grid, ticksPerBeat: project.ticksPerBeat },
     gaps,
   };
-  const underTheAdded = { ...state, ghosts: hearingProposal ? project.notes.filter((note) => state.removed.has(noteKey(note))) : [] };
+  const notes = notesPaint(project.notes, state, vp);
   return {
     clearArea: { x: 0, y: 0, width: vp.width + gutter, height: vp.height },
     rows: scene.rows.map((row) => rowPaint(row, vp, gutter)),
@@ -542,10 +580,10 @@ export function rollPicture(scene: RollScene): RollPicture {
     lines: gridLines(project, vp, grid, cells !== null),
     behind: scene.behind.map((note) => behindOutline(noteRect(note, vp))),
     repeats: repeatsOnTheShownTrack(project).map((repeat) => repeatPaint(repeat, vp)),
-    notes: project.notes.map((note) => notePaint(note, state, vp)),
+    notes: notes.paints,
     marks: marksOf(project.notes, scene.marked, vp),
     live: scene.live.map((note) => livePaint(note, vp)),
-    added: (proposed?.added ?? []).map((note) => addedPaint(note, underTheAdded, vp)),
+    added: addedPaints(proposed?.added ?? [], { ...state, under: notes.left }, vp),
     box: boxPaint(drag),
     drawn: drawnPaint(state.preview, vp),
     heldEdge: heldEdgeFill(drag && heldAt(drag, project, vp, grid), vp),

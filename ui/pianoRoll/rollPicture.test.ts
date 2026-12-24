@@ -18,6 +18,8 @@ import {
   noteFill,
   outsideFills,
   notePaint,
+  notesPaint,
+  addedPaints,
   lyricPaint,
   LARGEST_LYRIC_PX,
   SMALLEST_LYRIC_PX,
@@ -27,6 +29,7 @@ import {
   proposedVelocityAlpha,
   velocityAlpha,
   type NoteState,
+  type RowPatch,
   type Stretch,
   type Veil,
 } from "./rollPicture";
@@ -397,6 +400,51 @@ describe("a note of the track being edited", () => {
   });
 });
 
+describe("a word on a note of the track, over what is painted before it on its row", () => {
+  const none = new Set<string>();
+  const plain: NoteState = { selected: none, removed: none, dragged: none, hearingProposal: false, preview: {}, veil: null, cells: null, gaps: [] };
+  const note = (noteId: number, pitch: number, startTick: number, velocity: number, lyric = ""): NoteView => ({ clipId: 1, noteId, trackId: 1, pitch, startTick, durationTicks: 960, velocity, lyric });
+  const groundsUnder = (paints: ReturnType<typeof notesPaint>["paints"], place: number) =>
+    paints[place].lyric?.readableOver.map(({ from, to, over }) => [from, to, over.map(({ colour, alpha }) => `${colour} ${alpha.toFixed(2)}`)]);
+
+  it("has under it an earlier note's body on the same row, at that note's colour and strength, where the two overlap", () => {
+    const { paints } = notesPaint([note(1, 60, 0, 127), note(2, 60, 480, 10, "la"), note(3, 62, 480, 127)], { ...plain, selected: new Set(["1:2"]) }, keys);
+    expect(groundsUnder(paints, 1)).toEqual([
+      [48, 96, ["keyWhite 1.00", "note 1.00", `noteSelected ${velocityAlpha(10).toFixed(2)}`]],
+      [96, 144, ["keyWhite 1.00", `noteSelected ${velocityAlpha(10).toFixed(2)}`]],
+    ]);
+  });
+
+  it("does not have under it a note painted after it, which covers it instead", () => {
+    const { paints } = notesPaint([note(1, 60, 480, 10, "la"), note(2, 60, 0, 127)], plain, keys);
+    expect(groundsUnder(paints, 0)).toEqual([[48, 144, ["keyWhite 1.00", `note ${velocityAlpha(10).toFixed(2)}`]]]);
+  });
+
+  it("has under it its own ghost and other dragged notes' ghosts left on its row while a drag moves it", () => {
+    const moving: NoteState = { ...plain, dragged: new Set(["1:1", "1:2"]), preview: { move: { deltaTicks: 480, deltaPlaces: 0 } } };
+    const { paints } = notesPaint([note(1, 60, 0, 127), note(2, 60, 960, 10, "la")], moving, keys);
+    expect(groundsUnder(paints, 1)).toEqual([
+      [144, 192, ["keyWhite 1.00", "noteGhost 1.00", `note ${velocityAlpha(10).toFixed(2)}`]],
+      [192, 240, ["keyWhite 1.00", `note ${velocityAlpha(10).toFixed(2)}`]],
+    ]);
+  });
+
+  it("has under it the ghost a removed note leaves while the proposal is heard", () => {
+    const { paints } = notesPaint([note(1, 60, 0, 127), note(2, 60, 480, 10, "la")], { ...plain, removed: new Set(["1:1"]), hearingProposal: true }, keys);
+    expect(groundsUnder(paints, 1)?.[0]).toEqual([48, 96, ["keyWhite 1.00", "noteGhost 1.00", `note ${velocityAlpha(10).toFixed(2)}`]]);
+  });
+
+  it("leaves on the roll, for what is painted after the notes, each note's ghost and body in the order they are painted", () => {
+    const moving: NoteState = { ...plain, dragged: new Set(["1:1"]), preview: { move: { deltaTicks: 0, deltaPlaces: 1 } } };
+    const { left } = notesPaint([note(1, 60, 0, 127), note(2, 64, 480, 0)], moving, keys);
+    expect(left).toEqual<RowPatch[]>([
+      { pitch: 60, over: { startTick: 0, endTick: 960 }, layer: { colour: "noteGhost", alpha: 1 } },
+      { pitch: 61, over: { startTick: 0, endTick: 960 }, layer: { colour: "note", alpha: 1 } },
+      { pitch: 64, over: { startTick: 480, endTick: 1_440 }, layer: { colour: "note", alpha: velocityAlpha(0) } },
+    ]);
+  });
+});
+
 describe("a note's lyric", () => {
   const bar = (width: number, height: number) => ({ x: 10, y: 20, width, height });
   const NOTHING_UNDER: Stretch[] = [];
@@ -415,7 +463,7 @@ describe("a note's lyric", () => {
 
 describe("a note a proposal would add", () => {
   const added = { pitch: 60, startTick: 960, durationTicks: 480, velocity: 127, lyric: "" };
-  const bare = { veil: null, cells: null, gaps: [], ghosts: [] };
+  const bare = { veil: null, cells: null, gaps: [], under: [] };
   const heard = { ...bare, hearingProposal: true };
   const notHeard = { ...bare, hearingProposal: false };
   const outline = { x: 97, y: 221.5, width: 46, height: 17 };
@@ -449,7 +497,7 @@ describe("a note a proposal would add", () => {
 
   it("has under its lyric each ground it crosses, stretch by stretch, as a note's lyric does", () => {
     const acrossTheCycle = { ...added, lyric: "star", startTick: 3_600, durationTicks: 480 };
-    const ground = { veil: { colour: "cycleRegion", over: { startTick: 3_840, endTick: 7_680 } } as Veil, cells: null, gaps: [{ startTick: 0, endTick: 3_700 }], ghosts: [] };
+    const ground = { veil: { colour: "cycleRegion", over: { startTick: 3_840, endTick: 7_680 } } as Veil, cells: null, gaps: [{ startTick: 0, endTick: 3_700 }], under: [] };
     const stretches = addedPaint(acrossTheCycle, { ...ground, hearingProposal: false }, keys).lyric?.readableOver;
     expect(stretches?.map(({ from, to, over }) => [from, to, over.map(({ colour }) => colour)])).toEqual([
       [360, 370, ["keyWhite", "clipGap"]],
@@ -458,16 +506,29 @@ describe("a note a proposal would add", () => {
     ]);
   });
 
-  it("has under its lyric the ghost of a note the proposal removes from the same row, where the ghost lies, while the proposal is heard", () => {
-    const ghosts = [
-      { pitch: 60, startTick: 1_200, durationTicks: 960 },
-      { pitch: 61, startTick: 960, durationTicks: 480 },
-    ];
-    const stretches = addedPaint({ ...added, lyric: "star" }, { ...heard, ghosts }, keys).lyric?.readableOver;
-    expect(stretches?.map(({ from, to, over }) => [from, to, over.map(({ colour }) => colour)])).toEqual([
+  const lying = (pitch: number, startTick: number, endTick: number, colour: "noteGhost" | "note", alpha = 1): RowPatch => ({ pitch, over: { startTick, endTick }, layer: { colour, alpha } });
+  const groundsOf = (paint: ReturnType<typeof addedPaint>) => paint.lyric?.readableOver.map(({ from, to, over }) => [from, to, over.map(({ colour }) => colour)]);
+
+  it("has under its lyric what the track's notes leave on the same row, ghosts and bodies, where they lie", () => {
+    const under = [lying(60, 1_200, 2_160, "noteGhost"), lying(61, 960, 1_440, "note"), lying(60, 1_320, 1_440, "note", 0.6)];
+    expect(groundsOf(addedPaint({ ...added, lyric: "star" }, { ...heard, under }, keys))).toEqual([
       [96, 120, ["keyWhite", "noteProposed"]],
-      [120, 144, ["keyWhite", "noteGhost", "noteProposed"]],
+      [120, 132, ["keyWhite", "noteGhost", "noteProposed"]],
+      [132, 144, ["keyWhite", "noteGhost", "note", "noteProposed"]],
     ]);
+  });
+
+  it("has under its lyric a note's body still drawn beneath it while the original is heard", () => {
+    expect(groundsOf(addedPaint({ ...added, lyric: "star" }, { ...notHeard, under: [lying(60, 960, 1_440, "note")] }, keys))).toEqual([[96, 144, ["keyWhite", "note"]]]);
+  });
+
+  it("has under its lyric an earlier added note's fill on the same row while the proposal is heard", () => {
+    const paints = addedPaints([{ ...added, startTick: 720 }, { ...added, lyric: "star" }], heard, keys);
+    expect(groundsOf(paints[1])).toEqual([
+      [96, 120, ["keyWhite", "noteProposed", "noteProposed"]],
+      [120, 144, ["keyWhite", "noteProposed"]],
+    ]);
+    expect(groundsOf(addedPaints([{ ...added, startTick: 720 }, { ...added, lyric: "star" }], notHeard, keys)[1])).toEqual([[96, 144, ["keyWhite"]]]);
   });
 });
 

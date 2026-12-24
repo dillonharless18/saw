@@ -8,10 +8,10 @@ import { coloursOf } from "../themes/coloursOf";
 import { GALLERY } from "../themes/gallery";
 import { SIDES } from "../themes/tokens";
 import { MAX_VELOCITY, MIN_VELOCITY } from "./editing";
-import { padRows, semitoneRows, type Viewport } from "./geometry";
+import { padRows, semitoneRows, tickToX, type Viewport } from "./geometry";
 import { groundAsDrawn, readableInk, writtenIn } from "./lyricInk";
 import { ROLL_COLOUR_TOKENS } from "./paintRoll";
-import { addedPaint, notePaint, type Colours, type Layer, type LyricPaint, type NoteState, type RollGround, type Veil } from "./rollPicture";
+import { addedPaint, notePaint, notesPaint, velocityAlpha, type Colours, type Layer, type LyricPaint, type NoteState, type RollGround, type Veil } from "./rollPicture";
 
 const rollColoursOf = (tokens: Readonly<Record<string, string>>): Colours =>
   Object.fromEntries(Object.entries(ROLL_COLOUR_TOKENS).map(([colour, token]) => [colour, tokens[token] ?? ""])) as Colours;
@@ -79,7 +79,7 @@ describe("a lyric on a note, in SAW's own colours and every colour theme of the 
     velocity: number;
   }
 
-  const wordsUnderTheRule = (kinds: readonly string[], lyricOf: (placed: Placed, kind: string) => LyricPaint) => {
+  const wordsUnderTheRule = (kinds: readonly string[], contrastOf: (colours: Colours, placed: Placed, kind: string) => number) => {
     const short: string[] = [];
     for (const [theme, colours] of EVERY_THEME) {
       for (const { vp, pitches, cells } of places) {
@@ -90,7 +90,7 @@ describe("a lyric on a note, in SAW's own colours and every colour theme of the 
                 for (const startTick of STARTS) {
                   for (const velocity of velocities) {
                     const told = `${theme}, pitch ${pitch} at ${startTick}, velocity ${velocity}, ${kind}, ${veil?.colour ?? "no cycle"}, ${gaps.length} gaps`;
-                    const got = leastContrastOf(colours, lyricOf({ vp, ground: { veil, cells, gaps }, pitch, startTick, velocity }, kind));
+                    const got = contrastOf(colours, { vp, ground: { veil, cells, gaps }, pitch, startTick, velocity }, kind);
                     if (!(got >= WORDS_RATIO)) short.push(`${told}: ${got.toFixed(2)}`);
                   }
                 }
@@ -103,20 +103,74 @@ describe("a lyric on a note, in SAW's own colours and every colour theme of the 
     return short;
   };
 
+  interface Lying {
+    over: { startTick: number; endTick: number };
+    layer: Layer;
+  }
+
+  const stretchAt = <T extends { from: number; to: number }>(stretches: readonly T[], x: number) => stretches.find(({ from, to }) => x >= from && x < to)!;
+
+  const leastContrastWithSomethingUnder = (colours: Colours, painted: LyricPaint, alone: LyricPaint, lying: Lying, layersOnTop: number, vp: Viewport) => {
+    const written = writtenIn(colours, painted).map(({ colour, x, width }) => ({ colour, from: x, to: x + width }));
+    const lyingFrom = tickToX(lying.over.startTick, vp);
+    const lyingTo = tickToX(lying.over.endTick, vp);
+    const edges = [...new Set([...written.flatMap(({ from, to }) => [from, to]), ...alone.readableOver.flatMap(({ from, to }) => [from, to]), lyingFrom, lyingTo])]
+      .filter((x) => x >= written[0].from && x <= written.at(-1)!.to)
+      .sort((a, b) => a - b);
+    const samples = edges.slice(1).map((to, place) => (edges[place] + to) / 2);
+    return Math.min(
+      ...samples.map((x) => {
+        const { over } = stretchAt(alone.readableOver, x);
+        const below = over.slice(0, over.length - layersOnTop);
+        const truth = x >= lyingFrom && x < lyingTo ? [...below, lying.layer, ...over.slice(below.length)] : over;
+        return ratio(readColour(colours[stretchAt(written, x).colour])!.rgb, groundAsDrawn(colours, truth)!);
+      }),
+    );
+  };
+
   it("reads at 4.5:1 or better on every ground under it, at every velocity, chosen or not, on every kind of row, in or out of the cycle, across its edge, between clips and on the pad view's cells", () => {
     expect(EVERY_THEME).toHaveLength(32);
-    const short = wordsUnderTheRule(["not chosen", "chosen"], ({ vp, ground, pitch, startTick, velocity }, kind) => {
+    const short = wordsUnderTheRule(["not chosen", "chosen"], (colours, { vp, ground, pitch, startTick, velocity }, kind) => {
       const state: NoteState = { selected: kind === "chosen" ? new Set(["1:1"]) : none, removed: none, dragged: none, hearingProposal: false, preview: {}, ...ground };
       const sung: NoteView = { clipId: 1, noteId: 1, trackId: 1, pitch, startTick, durationTicks: 480, velocity, lyric: "la" };
-      return notePaint(sung, state, vp).lyric!;
+      return leastContrastOf(colours, notePaint(sung, state, vp).lyric!);
     });
     expect(short).toEqual([]);
   }, 120_000);
 
-  it("reads at 4.5:1 or better on a note a proposal would add, the proposal heard or the original, over a removed note's ghost or not, at every velocity, on every kind of row, in or out of the cycle, across its edge, between clips and on the pad view's cells", () => {
-    const short = wordsUnderTheRule(["proposal heard", "proposal heard over a removed note's ghost", "original heard"], ({ vp, ground, pitch, startTick, velocity }, kind) => {
-      const ghosts = kind.includes("ghost") ? [{ pitch, startTick: startTick + 120, durationTicks: 480 }] : [];
-      return addedPaint({ pitch, startTick, durationTicks: 480, velocity, lyric: "la" }, { ...ground, hearingProposal: kind.startsWith("proposal"), ghosts }, vp).lyric!;
+  const UNDER_VELOCITIES = [MIN_VELOCITY, 64, MAX_VELOCITY];
+  const overAnotherNote = UNDER_VELOCITIES.flatMap((under) => [`over a note of velocity ${under}`, `chosen, over a chosen note of velocity ${under}`]);
+  const velocityUnder = (kind: string) => Number(kind.split(" ").at(-1));
+  const bodyUnder = (kind: string): Layer => ({ colour: kind.includes("chosen") ? "noteSelected" : "note", alpha: velocityAlpha(velocityUnder(kind)) });
+
+  it("reads at 4.5:1 or better over another note painted before it on its row, chosen or not, loud or quiet, and over its own ghost while dragged", () => {
+    const short = wordsUnderTheRule([...overAnotherNote, "dragged over its own ghost"], (colours, { vp, ground, pitch, startTick, velocity }, kind) => {
+      const sung: NoteView = { clipId: 1, noteId: 2, trackId: 1, pitch, startTick, durationTicks: 480, velocity, lyric: "la" };
+      const chosen = kind.startsWith("chosen") ? new Set(["1:1", "1:2"]) : none;
+      const plain: NoteState = { selected: chosen, removed: none, dragged: none, hearingProposal: false, preview: {}, ...ground };
+      if (kind.startsWith("dragged")) {
+        const dragged: NoteState = { ...plain, dragged: new Set(["1:2"]), preview: { move: { deltaTicks: 240, deltaPlaces: 0 } } };
+        const landed = { ...sung, startTick: startTick + 240 };
+        const ghost: Lying = { over: { startTick, endTick: startTick + 480 }, layer: { colour: "noteGhost", alpha: 1 } };
+        return leastContrastWithSomethingUnder(colours, notesPaint([sung], dragged, vp).paints[0].lyric!, notePaint(landed, plain, vp).lyric!, ghost, 1, vp);
+      }
+      const under: NoteView = { ...sung, noteId: 1, startTick: startTick - 240, velocity: velocityUnder(kind), lyric: "" };
+      const lying: Lying = { over: { startTick: under.startTick, endTick: under.startTick + 480 }, layer: bodyUnder(kind) };
+      return leastContrastWithSomethingUnder(colours, notesPaint([under, sung], plain, vp).paints[1].lyric!, notePaint(sung, plain, vp).lyric!, lying, 1, vp);
+    });
+    expect(short).toEqual([]);
+  }, 120_000);
+
+  it("reads at 4.5:1 or better on a note a proposal would add, the proposal heard or the original, over a removed note's ghost, a note still drawn under it or neither, at every velocity, on every kind of row, in or out of the cycle, across its edge, between clips and on the pad view's cells", () => {
+    const kinds = ["proposal heard", "original heard", ...["over a removed note's ghost", ...overAnotherNote].flatMap((over) => [`proposal heard ${over}`, `original heard ${over}`])];
+    const short = wordsUnderTheRule(kinds, (colours, { vp, ground, pitch, startTick, velocity }, kind) => {
+      const added = { pitch, startTick, durationTicks: 480, velocity, lyric: "la" };
+      const hearingProposal = kind.startsWith("proposal");
+      const alone = addedPaint(added, { ...ground, hearingProposal, under: [] }, vp).lyric!;
+      if (!kind.includes(" over ")) return leastContrastOf(colours, alone);
+      const lying: Lying = { over: { startTick: startTick + 120, endTick: startTick + 600 }, layer: kind.includes("ghost") ? { colour: "noteGhost", alpha: 1 } : bodyUnder(kind) };
+      const painted = addedPaint(added, { ...ground, hearingProposal, under: [{ pitch, ...lying }] }, vp).lyric!;
+      return leastContrastWithSomethingUnder(colours, painted, alone, lying, hearingProposal ? 1 : 0, vp);
     });
     expect(short).toEqual([]);
   }, 120_000);

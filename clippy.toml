@@ -1,3 +1,4 @@
 disallowed-methods = [
     { path = "std::env::temp_dir", reason = "a test's scratch path comes from saw_test_folders::scratch, which removes it when the test ends (ADR 119, bug 454)" },
+    { path = "saw_lib::let_go::whatever_stands", reason = "it lets unsaved work go without asking; a way out of a song checks for unsaved work through let_go::LetGo, as Open and New do" },
 ]

@@ -320,6 +320,7 @@ fn reverted_telling(app: &AppHandle, state: &AppState, backup: &str, ask: impl F
 
 const NOT_SAVED_YET: &str = "the song has not been saved yet, so it has no backups";
 
+#[expect(clippy::disallowed_methods, reason = "bug 457: Revert swaps the backup in without checking again for work made after its alert asked")]
 fn reverted(
     state: &AppState,
     folder: &Path,
@@ -607,6 +608,7 @@ pub(crate) fn reopen_last_project(app: AppHandle, state: tauri::State<'_, AppSta
     reopened
 }
 
+#[expect(clippy::disallowed_methods, reason = "bug 458: the reopen at launch swaps the last project in without checking for an edit made before it finishes")]
 fn reopened_at_launch(app: &AppHandle, state: &AppState) -> Result<Option<OpenedProject>, String> {
     reopen_once(&state.reopen_forgone, || {
         if let Some(copy) = safety_copy::never_saved_chosen_at_launch(state, safety_copy::asked_with_an_alert(app)) {
@@ -622,6 +624,7 @@ fn reopened_at_launch(app: &AppHandle, state: &AppState) -> Result<Option<Opened
     })
 }
 
+#[expect(clippy::disallowed_methods, reason = "bug 458: the never-saved song's safety copy is swapped in at launch without checking for an edit made while its alert was up")]
 fn never_saved_brought_back(app: &AppHandle, state: &AppState, SafetyCopy { opened, chat }: SafetyCopy) -> Result<OpenedProject, String> {
     let opened = safety_copy::leaving(state, || replace_with_brought_back(state, opened, chat, None, whatever_stands, |_| {}))?;
     layouts::keep_the_window_layout(app, state);

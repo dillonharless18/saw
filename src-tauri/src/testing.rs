@@ -16,6 +16,7 @@ use crate::{AppState, EditResult, NoteRefDto, ProjectView};
 pub(crate) mod synthetic_hits;
 pub(crate) mod three_strips;
 
+#[expect(clippy::disallowed_methods, reason = "a test swaps songs over its own fake work, with no one to ask")]
 pub(crate) fn whatever_stands(standing: &Standing) -> Result<(), String> {
     crate::let_go::whatever_stands(standing)
 }

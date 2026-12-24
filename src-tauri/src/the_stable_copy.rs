@@ -1,6 +1,6 @@
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Output};
+use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
 const BUILDER: &str = "build-stable-saw.sh";
@@ -21,7 +21,7 @@ fn executable(path: &Path, text: &str) {
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
 }
 
-fn stand_in_tauri(log: &Path) -> String {
+fn stand_in_tauri(log: &Path, saw_source: &Path) -> String {
     format!(
         r#"#!/bin/sh
 echo "[$*] signing=[${{APPLE_SIGNING_IDENTITY-}}] commit=[$VITE_SAW_COMMIT]" >> '{}'
@@ -32,12 +32,21 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 plutil -create xml1 "$app/Contents/Info.plist"
 plutil -insert CFBundleIdentifier -string "${{FAKE_IDENTIFIER:-com.saw.app}}" "$app/Contents/Info.plist"
 plutil -insert CFBundleExecutable -string saw "$app/Contents/Info.plist"
-cp /bin/sleep "$app/Contents/MacOS/saw"
+cc -o "$app/Contents/MacOS/saw" '{}'
 echo "$VITE_SAW_COMMIT" > "$app/Contents/Resources/commit"
 "#,
-        log.display()
+        log.display(),
+        saw_source.display()
     )
 }
+
+const STAND_IN_SAW_QUITS_AT_THE_END_OF_ITS_INPUT: &str = r#"#include <unistd.h>
+int main(void) {
+    char read_into[64];
+    while (read(0, read_into, sizeof read_into) > 0) {}
+    return 0;
+}
+"#;
 
 const STAND_IN_GIT: &str = r#"#!/bin/sh
 case "$*" in
@@ -57,9 +66,11 @@ fn place(name: &str) -> Place {
     let root = saw_test_folders::scratch(&format!("stable-copy-{name}"));
     let checkout = root.join("checkout");
     let builds = root.join("builds.log");
+    let saw_source = root.join("saw.c");
     executable(&checkout.join("scripts").join(BUILDER), &std::fs::read_to_string(repo_folder().join("scripts").join(BUILDER)).unwrap());
-    executable(&checkout.join("node_modules/.bin/tauri"), &stand_in_tauri(&builds));
+    executable(&checkout.join("node_modules/.bin/tauri"), &stand_in_tauri(&builds, &saw_source));
     executable(&root.join("bin/git"), STAND_IN_GIT);
+    std::fs::write(&saw_source, STAND_IN_SAW_QUITS_AT_THE_END_OF_ITS_INPUT).unwrap();
     let destination = root.join("Applications");
     std::fs::create_dir_all(&destination).unwrap();
     Place { checkout, bin: root.join("bin"), destination: destination.canonicalize().unwrap(), builds }
@@ -114,7 +125,7 @@ struct Running(Child);
 
 impl Running {
     fn from(app: &Path) -> Running {
-        Running(Command::new(app.join("Contents/MacOS/saw")).arg("60").spawn().unwrap())
+        Running(Command::new(app.join("Contents/MacOS/saw")).stdin(Stdio::piped()).spawn().unwrap())
     }
 
     fn still_running(&mut self) -> bool {
@@ -122,7 +133,7 @@ impl Running {
     }
 
     fn quit(&mut self) {
-        let _ = self.0.kill();
+        drop(self.0.stdin.take());
         let _ = self.0.wait();
     }
 }

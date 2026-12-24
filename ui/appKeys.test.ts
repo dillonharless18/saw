@@ -29,7 +29,7 @@ const idle: KeyState = {
   leaving: false,
   savingToLeave: false,
   creating: false,
-  inSettings: false,
+  inASheet: false,
   opening: false,
   covered: false,
   selected: 0,
@@ -79,10 +79,10 @@ describe("the app's keyboard", () => {
     ["Escape closes the New dialog", press("Escape"), { creating: true }, passedOn({ type: "closeNewDialog" })],
     ["Escape leaves the New dialog up while a project is opening", press("Escape"), { creating: true, opening: true }, LEFT_ALONE],
     ["the New dialog keeps every other key from the app", press(" "), { creating: true }, LEFT_ALONE],
-    ["Escape closes the Settings window", press("Escape"), { inSettings: true }, passedOn({ type: "closeSettings" })],
-    ["the Settings window keeps every other key from the app", press(" "), { inSettings: true }, LEFT_ALONE],
-    ["the Settings window keeps ⌘S from the app", cmd("s"), { inSettings: true }, LEFT_ALONE],
-    ["the unsaved prompt comes before the Settings window", press("Escape"), { leaving: true, inSettings: true }, passedOn({ type: "cancelLeaving" })],
+    ["Escape closes the Settings window", press("Escape"), { inASheet: true }, passedOn({ type: "closeSettings" })],
+    ["the Settings window keeps every other key from the app", press(" "), { inASheet: true }, LEFT_ALONE],
+    ["the Settings window keeps ⌘S from the app", cmd("s"), { inASheet: true }, LEFT_ALONE],
+    ["the unsaved prompt comes before the Settings window", press("Escape"), { leaving: true, inASheet: true }, passedOn({ type: "cancelLeaving" })],
     ["⌘N puts up the New dialog", cmd("n"), {}, taken({ type: "newProject" })],
     ["a held ⌘N is kept from the browser and does nothing more", cmd("n", { repeat: true }), {}, taken(null)],
     ["⇧⌘N is not New", cmd("N", { shiftKey: true }), {}, LEFT_ALONE],
@@ -389,7 +389,7 @@ describe("the strip's keys", () => {
   });
 
   it("is not heard while Settings or another box owns the keys", () => {
-    expect(outcome(optionCommand(2), { inSettings: true }).action).toBeNull();
+    expect(outcome(optionCommand(2), { inASheet: true }).action).toBeNull();
     expect(outcome(optionCommand(2), { creating: true }).action).toBeNull();
     expect(outcome(optionCommand(2), askingToDiscard).action).toBeNull();
   });

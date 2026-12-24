@@ -386,7 +386,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
       leaving: leaving.asking !== null,
       savingToLeave: leaving.saving,
       creating,
-      inSettings: aSheetIsUp(windows.up),
+      inASheet: aSheetIsUp(windows.up),
       opening,
       covered,
       selected: mixing ? 0 : selection.length,

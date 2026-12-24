@@ -49,6 +49,20 @@ function PreferenceShown({ preference, onEdit, onDelete }: { preference: Prefere
   );
 }
 
+function AskingToDeleteAll({ count, onDeleteAll, onCancel }: { count: number; onDeleteAll: () => void; onCancel: () => void }) {
+  return (
+    <div role="group" aria-label="Delete all preferences">
+      <p>Delete all {counted(count, "preference", "preferences")} Claude remembers? This cannot be undone.</p>
+      <button type="button" onClick={onDeleteAll}>
+        Delete All
+      </button>
+      <button type="button" autoFocus onClick={onCancel}>
+        Cancel
+      </button>
+    </div>
+  );
+}
+
 export function PreferencesList({ bridge, remembering }: { bridge: PreferencesBridge; remembering: boolean }) {
   const [kept, setKept] = useState<readonly Preference[] | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -105,15 +119,7 @@ export function PreferencesList({ bridge, remembering }: { bridge: PreferencesBr
         </button>
       )}
       {deletingAll && kept !== null && (
-        <div role="group" aria-label="Delete all preferences">
-          <p>Delete all {counted(kept.length, "preference", "preferences")} Claude remembers? This cannot be undone.</p>
-          <button type="button" onClick={() => void change({ action: "deleteAll" })}>
-            Delete All
-          </button>
-          <button type="button" autoFocus onClick={() => setDeletingAll(false)}>
-            Cancel
-          </button>
-        </div>
+        <AskingToDeleteAll count={kept.length} onDeleteAll={() => void change({ action: "deleteAll" })} onCancel={() => setDeletingAll(false)} />
       )}
       {failed !== null && <p role="alert">{failed}</p>}
     </section>

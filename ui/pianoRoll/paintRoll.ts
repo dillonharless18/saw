@@ -138,15 +138,18 @@ function paintNote(ctx: Ctx, colours: Colours, { ghost, body, removalRing, lyric
     ctx.globalAlpha = body.alpha;
     fillRect(ctx, body.rect);
   }
-  if (removalRing) {
-    ctx.globalAlpha = 1;
-    ctx.strokeStyle = colours.noteProposed;
-    ctx.lineWidth = 1;
-    ctx.setLineDash(REMOVAL_DASH);
-    strokeRect(ctx, removalRing);
-    ctx.setLineDash([]);
-  }
+  paintRemovalRing(ctx, colours, removalRing);
   paintLyric(ctx, colours, lyric);
+}
+
+function paintRemovalRing(ctx: Ctx, colours: Colours, ring: Rect | null) {
+  if (!ring) return;
+  ctx.globalAlpha = 1;
+  ctx.strokeStyle = colours.noteProposed;
+  ctx.lineWidth = 1;
+  ctx.setLineDash(REMOVAL_DASH);
+  strokeRect(ctx, ring);
+  ctx.setLineDash([]);
 }
 
 function paintMarks(ctx: Ctx, colours: Colours, marks: Rect[]) {

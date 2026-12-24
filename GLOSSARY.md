@@ -376,3 +376,13 @@ _Avoid_: client, external agent, plugin
 **Helper**:
 The tiny program SAW ships, `saw-mcp-helper`, that an outside app starts and speaks MCP to. It passes each message to SAW over a private socket, and answers for SAW when SAW is closed or "Let AI Apps Connect" is off.
 _Avoid_: bridge (that is the page's link to the shell), proxy, sidecar
+
+### Copies of SAW
+
+**Stable copy**:
+`SAW.app`, built in release from the main checkout at a relay milestone by `scripts/build-stable-saw.sh` and put in `~/Applications`. A merge does not change it. Its identifier is `com.saw.app`, so the user's settings, taught sounds and autosaves are its. About SAW names the commit it was built from.
+_Avoid_: release, production, installed SAW
+
+**Dev copy**:
+"SAW Dev", what `npm run tauri dev` runs from a checkout, under the identifier `com.saw.app.dev`, with its own settings and its own channel to outside apps. Merges reload or restart it.
+_Avoid_: debug build, dev server

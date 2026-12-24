@@ -54,6 +54,14 @@ fn the_manifest_runs_the_launcher_in_the_bundle_through_sh() {
 }
 
 #[test]
+fn each_copy_of_saw_installs_its_own_extension_named_for_it() {
+    let (stable, dev) = (manifest(VERSION, "SAW"), manifest(VERSION, "SAW Dev"));
+
+    assert_eq!((&stable["name"], &stable["display_name"]), (&serde_json::json!("saw"), &serde_json::json!("SAW")));
+    assert_eq!((&dev["name"], &dev["display_name"]), (&serde_json::json!("saw-dev"), &serde_json::json!("SAW Dev")));
+}
+
+#[test]
 fn the_launcher_hands_everything_to_the_helpers_stable_link() {
     assert_eq!(
         launcher(Path::new(HELPER_LINK)),

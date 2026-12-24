@@ -1,0 +1,318 @@
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Output};
+use std::time::{Duration, Instant};
+
+const BUILDER: &str = "build-stable-saw.sh";
+const WRAPPER: &str = "tauri.sh";
+const DEV_CONFIG: &str = "src-tauri/tauri.dev.conf.json";
+const A_SIGNING_IDENTITY: &str = "Developer ID Application: Someone (ABCDE12345)";
+const FIRST: &str = "1111111";
+const NEXT: &str = "2222222";
+
+fn repo_folder() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf()
+}
+
+fn executable(path: &Path, text: &str) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+fn stand_in_tauri(log: &Path) -> String {
+    format!(
+        r#"#!/bin/sh
+echo "[$*] signing=[${{APPLE_SIGNING_IDENTITY-}}] commit=[$VITE_SAW_COMMIT]" >> '{}'
+[ -z "$FAKE_BUILD_FAILS" ] || exit 1
+app=target/release/bundle/macos/SAW.app
+rm -rf "$app"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+plutil -create xml1 "$app/Contents/Info.plist"
+plutil -insert CFBundleIdentifier -string "${{FAKE_IDENTIFIER:-com.saw.app}}" "$app/Contents/Info.plist"
+plutil -insert CFBundleExecutable -string saw "$app/Contents/Info.plist"
+cp /bin/sleep "$app/Contents/MacOS/saw"
+echo "$VITE_SAW_COMMIT" > "$app/Contents/Resources/commit"
+"#,
+        log.display()
+    )
+}
+
+const STAND_IN_GIT: &str = r#"#!/bin/sh
+case "$*" in
+  *rev-parse*) echo "$FAKE_COMMIT" ;;
+  *status*) printf '%s' "$FAKE_CHANGES" ;;
+esac
+"#;
+
+struct Place {
+    checkout: PathBuf,
+    bin: PathBuf,
+    destination: PathBuf,
+    builds: PathBuf,
+}
+
+fn place(name: &str) -> Place {
+    let root = saw_test_folders::scratch(&format!("stable-copy-{name}"));
+    let checkout = root.join("checkout");
+    let builds = root.join("builds.log");
+    executable(&checkout.join("scripts").join(BUILDER), &std::fs::read_to_string(repo_folder().join("scripts").join(BUILDER)).unwrap());
+    executable(&checkout.join("node_modules/.bin/tauri"), &stand_in_tauri(&builds));
+    executable(&root.join("bin/git"), STAND_IN_GIT);
+    let destination = root.join("Applications");
+    std::fs::create_dir_all(&destination).unwrap();
+    Place { checkout, bin: root.join("bin"), destination: destination.canonicalize().unwrap(), builds }
+}
+
+impl Place {
+    fn installed(&self) -> PathBuf {
+        self.destination.join("SAW.app")
+    }
+
+    fn run(&self, commit: &str, more: &[(&str, &str)]) -> Output {
+        let path = format!("{}:{}", self.bin.display(), std::env::var("PATH").unwrap_or_default());
+        let mut command = Command::new(self.checkout.join("scripts").join(BUILDER));
+        command
+            .arg(&self.destination)
+            .env("PATH", path)
+            .env("FAKE_COMMIT", commit)
+            .env("FAKE_CHANGES", "")
+            .env("FAKE_BUILD_FAILS", "")
+            .env("APPLE_SIGNING_IDENTITY", A_SIGNING_IDENTITY)
+            .env("SAW_STABLE_POLL_SECONDS", "0.1")
+            .env("SAW_STABLE_GIVE_UP_AFTER_SECONDS", "30");
+        for (name, value) in more {
+            command.env(name, value);
+        }
+        command.output().unwrap()
+    }
+
+    fn installed_commit(&self) -> Option<String> {
+        std::fs::read_to_string(self.installed().join("Contents/Resources/commit")).ok().map(|text| text.trim().to_string())
+    }
+
+    fn installed_inode(&self) -> u64 {
+        std::fs::metadata(self.installed()).unwrap().ino()
+    }
+
+    fn builds(&self) -> Vec<String> {
+        std::fs::read_to_string(&self.builds).unwrap_or_default().lines().map(str::to_owned).collect()
+    }
+
+    fn installed_from(&self, commit: &str) {
+        assert!(self.run(commit, &[]).status.success());
+        assert_eq!(self.installed_commit().as_deref(), Some(commit));
+    }
+}
+
+fn said(output: &Output) -> String {
+    format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr))
+}
+
+struct Running(Child);
+
+impl Running {
+    fn from(app: &Path) -> Running {
+        Running(Command::new(app.join("Contents/MacOS/saw")).arg("60").spawn().unwrap())
+    }
+
+    fn still_running(&mut self) -> bool {
+        self.0.try_wait().unwrap().is_none()
+    }
+
+    fn quit(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        self.quit();
+    }
+}
+
+fn soon(what: impl Fn() -> bool) -> bool {
+    let started = Instant::now();
+    while started.elapsed() < Duration::from_secs(15) {
+        if what() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    false
+}
+
+#[test]
+fn it_installs_the_release_app_built_from_the_commit_with_no_signing_identity() {
+    let place = place("installs");
+
+    let output = place.run(FIRST, &[]);
+
+    assert!(output.status.success(), "{}", said(&output));
+    assert_eq!(place.installed_commit().as_deref(), Some(FIRST));
+    assert_eq!(place.builds(), [format!("[build --bundles app] signing=[] commit=[{FIRST}]")]);
+}
+
+#[test]
+fn run_twice_on_one_commit_it_builds_once_and_leaves_the_same_app() {
+    let place = place("twice");
+    place.installed_from(FIRST);
+    let inode = place.installed_inode();
+
+    let again = place.run(FIRST, &[]);
+
+    assert!(again.status.success(), "{}", said(&again));
+    assert_eq!((place.builds().len(), place.installed_inode(), place.installed_commit().as_deref()), (1, inode, Some(FIRST)));
+    assert!(said(&again).contains("already built from commit"));
+}
+
+#[test]
+fn a_newer_commit_replaces_the_copy_it_installed() {
+    let place = place("newer");
+    place.installed_from(FIRST);
+
+    let output = place.run(NEXT, &[]);
+
+    assert!(output.status.success(), "{}", said(&output));
+    assert_eq!(place.installed_commit().as_deref(), Some(NEXT));
+}
+
+#[test]
+fn a_failed_build_leaves_the_installed_copy_as_it_was() {
+    let place = place("failed");
+    place.installed_from(FIRST);
+    let inode = place.installed_inode();
+
+    let output = place.run(NEXT, &[("FAKE_BUILD_FAILS", "yes")]);
+
+    assert!(!output.status.success());
+    assert!(said(&output).contains("left as it was"));
+    assert_eq!((place.installed_inode(), place.installed_commit().as_deref()), (inode, Some(FIRST)));
+    assert!(!place.destination.join(".saw-stable/incoming").exists());
+}
+
+#[test]
+fn a_saw_app_it_did_not_put_there_is_refused_before_anything_is_built() {
+    let place = place("not-ours");
+    let theirs = place.installed().join("Contents");
+    std::fs::create_dir_all(&theirs).unwrap();
+    std::fs::write(theirs.join("theirs"), "keep me").unwrap();
+
+    let output = place.run(FIRST, &[]);
+
+    assert!(!output.status.success());
+    assert!(said(&output).contains("was not put there by this script"));
+    assert!(place.builds().is_empty());
+    assert_eq!(std::fs::read_to_string(theirs.join("theirs")).unwrap(), "keep me");
+}
+
+#[test]
+fn a_copy_put_back_by_hand_is_not_overwritten() {
+    let place = place("by-hand");
+    place.installed_from(FIRST);
+    let by_hand = place.destination.join("elsewhere.app");
+    assert!(Command::new("ditto").arg(place.installed()).arg(&by_hand).status().unwrap().success());
+    std::fs::remove_dir_all(place.installed()).unwrap();
+    std::fs::rename(&by_hand, place.installed()).unwrap();
+
+    let output = place.run(NEXT, &[]);
+
+    assert!(!output.status.success());
+    assert!(said(&output).contains("was not put there by this script"));
+    assert_eq!(place.installed_commit().as_deref(), Some(FIRST));
+}
+
+#[test]
+fn a_build_under_another_identifier_is_not_installed() {
+    let place = place("dev-identifier");
+
+    let output = place.run(FIRST, &[("FAKE_IDENTIFIER", "com.saw.app.dev")]);
+
+    assert!(!output.status.success());
+    assert!(!place.installed().exists());
+}
+
+#[test]
+fn a_checkout_with_uncommitted_changes_is_not_built() {
+    let place = place("changes");
+
+    let output = place.run(FIRST, &[("FAKE_CHANGES", " M src-tauri/src/lib.rs")]);
+
+    assert!(!output.status.success());
+    assert!(said(&output).contains("not committed"));
+    assert!(place.builds().is_empty());
+}
+
+#[test]
+fn a_destination_that_is_not_an_absolute_path_is_refused() {
+    let output = Command::new(repo_folder().join("scripts").join(BUILDER)).arg("Applications").output().unwrap();
+
+    assert!(!output.status.success());
+    assert!(said(&output).contains("absolute path"));
+}
+
+#[test]
+fn while_the_stable_copy_runs_nothing_is_replaced_and_the_new_build_goes_in_once_it_quits() {
+    let place = place("running");
+    place.installed_from(FIRST);
+    let inode = place.installed_inode();
+    let mut saw = Running::from(&place.installed());
+
+    let output = place.run(NEXT, &[]);
+
+    assert!(output.status.success(), "{}", said(&output));
+    assert!(said(&output).contains("SAW is open, so nothing was replaced"));
+    assert!(saw.still_running());
+    assert_eq!((place.installed_inode(), place.installed_commit().as_deref()), (inode, Some(FIRST)));
+
+    saw.quit();
+
+    assert!(soon(|| place.installed_commit().as_deref() == Some(NEXT)), "the waiting build did not go in after SAW quit");
+    assert!(soon(|| !place.destination.join(".saw-stable/waiter").exists()), "the waiter did not end");
+}
+
+#[test]
+fn a_run_while_a_build_waits_swaps_it_in_first_once_saw_has_quit() {
+    let place = place("waiting");
+    place.installed_from(FIRST);
+    let mut saw = Running::from(&place.installed());
+    assert!(place.run(NEXT, &[("SAW_STABLE_GIVE_UP_AFTER_SECONDS", "1")]).status.success());
+    assert!(soon(|| !place.destination.join(".saw-stable/waiter").exists()));
+    saw.quit();
+
+    let output = place.run(NEXT, &[]);
+
+    assert!(output.status.success(), "{}", said(&output));
+    assert_eq!(place.installed_commit().as_deref(), Some(NEXT));
+    assert_eq!(place.builds().len(), 2);
+}
+
+fn tauri_called_by_the_wrapper_with(args: &[&str], name: &str) -> String {
+    let bin = saw_test_folders::scratch(&format!("stable-copy-wrapper-{name}"));
+    let log = bin.join("tauri.log");
+    executable(&bin.join("tauri"), &format!("#!/bin/sh\nprintf '[%s]' \"$@\" >> '{}'\n", log.display()));
+    let path = format!("{}:{}", bin.display(), std::env::var("PATH").unwrap_or_default());
+    let status = Command::new(repo_folder().join("scripts").join(WRAPPER)).args(args).env("PATH", path).status().unwrap();
+    assert!(status.success());
+    std::fs::read_to_string(log).unwrap()
+}
+
+#[test]
+fn npm_run_tauri_dev_runs_the_dev_copy_under_its_own_config() {
+    let config = repo_folder().canonicalize().unwrap().join(DEV_CONFIG);
+
+    assert_eq!(tauri_called_by_the_wrapper_with(&["dev", "--no-watch"], "dev"), format!("[dev][--config][{}][--no-watch]", config.display()));
+}
+
+#[test]
+fn every_other_tauri_command_is_passed_through_untouched() {
+    assert_eq!(tauri_called_by_the_wrapper_with(&["build", "--bundles", "app"], "build"), "[build][--bundles][app]");
+}
+
+#[test]
+fn npm_runs_tauri_through_the_wrapper() {
+    let package: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(repo_folder().join("package.json")).unwrap()).unwrap();
+
+    assert_eq!(package["scripts"]["tauri"], serde_json::json!(format!("./scripts/{WRAPPER}")));
+}

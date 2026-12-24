@@ -2,7 +2,7 @@ import { act, cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "../App";
 import tauriConfig from "../../src-tauri/tauri.conf.json";
@@ -12,6 +12,7 @@ import { project, useFixedRollSize } from "../testing/rollFixture";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
+afterEach(() => vi.unstubAllEnvs());
 
 const CMUDICT_NOTICE = readFileSync(join(__dirname, "../model/wordStress/cmudict/LICENSE"), "utf8");
 
@@ -28,6 +29,20 @@ describe("SAW ▸ About SAW", () => {
     const { about } = await openFromTheSawMenu();
 
     expect(within(about).getByText(`Version ${tauriConfig.version}`)).toBeTruthy();
+  });
+
+  it("shows the commit a stable copy was built from", async () => {
+    vi.stubEnv("VITE_SAW_COMMIT", "10bb50ef");
+    const { about } = await openFromTheSawMenu();
+
+    expect(within(about).getByText("Built from commit 10bb50ef")).toBeTruthy();
+  });
+
+  it("names no commit in a copy built without one, as the dev copy is", async () => {
+    vi.stubEnv("VITE_SAW_COMMIT", "");
+    const { about } = await openFromTheSawMenu();
+
+    expect(within(about).queryByText(/Built from commit/)).toBeNull();
   });
 
   it("lists CMUdict under Licences with its full notice, as its file reads", async () => {

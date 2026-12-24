@@ -119,6 +119,8 @@ mod the_count_in_switch;
 #[cfg(test)]
 mod the_helpers_ship;
 #[cfg(test)]
+mod the_stable_copy;
+#[cfg(test)]
 mod the_plugin_starters_run_off_the_main_thread;
 #[cfg(test)]
 mod the_record_snap_switch;

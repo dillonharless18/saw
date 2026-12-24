@@ -4,6 +4,9 @@ version = "0.1.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 
+[lints]
+workspace = true
+
 [dependencies]
 rmcp = { version = "3.12.1", default-features = false, features = ["server"] }
 saw-mcp = { path = "../saw-mcp" }
@@ -13,6 +16,3 @@ tokio = { version = "1.54.1", features = ["io-std", "io-util", "macros", "net", 
 [dev-dependencies]
 saw-core = { path = "../saw-core" }
 saw-test-folders = { path = "../saw-test-folders" }
-
-[lints]
-workspace = true

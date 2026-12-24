@@ -4,6 +4,9 @@ version = "0.1.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 
+[lints]
+workspace = true
+
 [dependencies]
 cpal = "0.18.2"
 hound = "3.5.1"
@@ -13,6 +16,3 @@ rubato = "5.1.0"
 symphonia = { version = "0.5.4", default-features = false, features = ["mp3", "aac", "alac", "isomp4"] }
 saw-core = { version = "0.1.0", path = "../saw-core" }
 saw-disk = { path = "../saw-disk" }
-
-[lints]
-workspace = true

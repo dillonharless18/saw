@@ -1006,6 +1006,8 @@ pub fn run() {
             layouts::delete_layout,
             theme::theme,
             theme::set_theme,
+            theme::colour_theme,
+            theme::set_colour_theme,
             brain::brain,
             brain::set_brain,
             chat_on_reopen::chat_on_reopen,

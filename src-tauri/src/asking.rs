@@ -78,7 +78,7 @@ mod tests {
 
         change_settings_in(&file, SettingChange::AskBeforeDiscardingAProposal(false)).unwrap();
         assert!(!asking_in(&file));
-        assert_eq!(fs::read_to_string(&file).unwrap(), r#"{"askBeforeDiscardingAProposal":false,"letAiAppsConnect":false,"allowedAiApps":[],"undoClaudesMixChanges":false,"rememberMyPreferences":false,"click":{"volume":100,"semitones":0,"lengthMs":30},"theme":"system","toolbarHidden":[],"trackHeads":{"pan":true,"notesBehind":true},"othersShown":true,"clipsShown":false,"soundMenus":false,"paneWidths":{"trackList":280,"chat":340},"songMapHeight":132,"layouts":[],"arrangement":"write","brain":{"provider":"anthropic","model":"claude-opus-5-6","effort":"medium"},"chatOnReopen":"summary","smallJobsCheaper":true}"#);
+        assert_eq!(fs::read_to_string(&file).unwrap(), r#"{"askBeforeDiscardingAProposal":false,"letAiAppsConnect":false,"allowedAiApps":[],"undoClaudesMixChanges":false,"rememberMyPreferences":false,"click":{"volume":100,"semitones":0,"lengthMs":30},"theme":"system","colourTheme":"SAW","toolbarHidden":[],"trackHeads":{"pan":true,"notesBehind":true},"othersShown":true,"clipsShown":false,"soundMenus":false,"paneWidths":{"trackList":280,"chat":340},"songMapHeight":132,"layouts":[],"arrangement":"write","brain":{"provider":"anthropic","model":"claude-opus-5-6","effort":"medium"},"chatOnReopen":"summary","smallJobsCheaper":true}"#);
 
         change_settings_in(&file, SettingChange::AskBeforeDiscardingAProposal(true)).unwrap();
         assert!(asking_in(&file));

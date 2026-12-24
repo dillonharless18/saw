@@ -9,7 +9,7 @@ use crate::brain::Brain;
 use crate::chat_on_reopen::ChatOnReopen;
 use crate::files;
 use crate::small_jobs::SmallJobsCheaper;
-use crate::theme::Theme;
+use crate::theme::{ColourThemeName, Theme};
 
 const SETTINGS_FILE: &str = "settings.json";
 const ASKING_BY_DEFAULT: bool = true;
@@ -34,6 +34,8 @@ pub(crate) struct AppSettings {
     pub(crate) click: ClickSound,
     #[serde(default, deserialize_with = "saw_core::read_or_default")]
     pub(crate) theme: Theme,
+    #[serde(default, deserialize_with = "saw_core::read_or_default")]
+    pub(crate) colour_theme: ColourThemeName,
     #[serde(flatten)]
     pub(crate) last_layout: Layout,
     #[serde(default, deserialize_with = "saw_core::saved_layouts_readable")]
@@ -58,6 +60,7 @@ impl Default for AppSettings {
             remember_my_preferences: REMEMBERING_BY_DEFAULT,
             click: ClickSound::AS_BUILT,
             theme: Theme::default(),
+            colour_theme: ColourThemeName::default(),
             last_layout: Layout::DEFAULT,
             layouts: Vec::new(),
             arrangement: Arrangement::Write,
@@ -104,6 +107,7 @@ pub(crate) enum SettingChange {
     RememberMyPreferences(bool),
     Click(ClickSound),
     Theme(Theme),
+    ColourTheme(ColourThemeName),
     LastLayout(Layout),
     Layouts(Vec<SavedLayout>),
     Arrangement(Arrangement),
@@ -121,6 +125,7 @@ pub(crate) fn changed(settings: AppSettings, change: SettingChange) -> AppSettin
         SettingChange::RememberMyPreferences(on) => AppSettings { remember_my_preferences: on, ..settings },
         SettingChange::Click(click) => AppSettings { click, ..settings },
         SettingChange::Theme(theme) => AppSettings { theme, ..settings },
+        SettingChange::ColourTheme(colour_theme) => AppSettings { colour_theme, ..settings },
         SettingChange::LastLayout(last_layout) => AppSettings { last_layout, ..settings },
         SettingChange::Layouts(layouts) => AppSettings { layouts, ..settings },
         SettingChange::Arrangement(arrangement) => AppSettings { arrangement, ..settings },
@@ -142,6 +147,10 @@ pub(crate) fn change_settings_in(file: &Path, change: SettingChange) -> std::io:
 mod tests {
     use super::*;
     use saw_core::{ToolbarItem, TrackHeads};
+
+    fn colour_theme_named(name: &str) -> ColourThemeName {
+        ColourThemeName::try_from(name.to_string()).unwrap()
+    }
 
     fn scratch(name: &str) -> PathBuf {
         let folder = std::env::temp_dir().join(format!("saw-settings-{}-{name}", std::process::id()));
@@ -173,6 +182,7 @@ mod tests {
                 remember_my_preferences: false,
                 click: ClickSound::AS_BUILT,
                 theme: Theme::System,
+                colour_theme: colour_theme_named("SAW"),
                 last_layout: Layout::DEFAULT,
                 layouts: Vec::new(),
                 arrangement: Arrangement::Write,
@@ -208,6 +218,8 @@ mod tests {
         let quieter = ClickSound::new(40, -3, 60).unwrap();
         assert_eq!(changed(start.clone(), SettingChange::Click(quieter)), AppSettings { click: quieter, ..start.clone() });
         assert_eq!(changed(start.clone(), SettingChange::Theme(Theme::Dark)), AppSettings { theme: Theme::Dark, ..start.clone() });
+        let sunset = colour_theme_named("Sunset");
+        assert_eq!(changed(start.clone(), SettingChange::ColourTheme(sunset.clone())), AppSettings { colour_theme: sunset, ..start.clone() });
         let mixing = Layout { clips_shown: true, ..Layout::DEFAULT };
         assert_eq!(changed(start.clone(), SettingChange::LastLayout(mixing.clone())), AppSettings { last_layout: mixing.clone(), ..start.clone() });
         let saved = vec![SavedLayout { name: "Mixing".to_string(), layout: mixing, arrangement: Arrangement::Mix }];
@@ -247,6 +259,22 @@ mod tests {
         let unreadable = settings_from(r#"{"undoClaudesMixChanges": true, "theme": "purple"}"#);
         assert_eq!(unreadable.theme, Theme::System);
         assert!(unreadable.undo_claudes_mix_changes, "the other settings are kept");
+    }
+
+    #[test]
+    fn the_colour_theme_is_kept_by_name_and_a_file_from_before_or_one_unreadable_is_on_saws_own() {
+        let file = settings_file_in(&scratch("colour-theme"));
+
+        change_settings_in(&file, SettingChange::ColourTheme(colour_theme_named("Sunset"))).unwrap();
+        change_settings_in(&file, SettingChange::Theme(Theme::Light)).unwrap();
+
+        assert_eq!(settings_in(&file).colour_theme, colour_theme_named("Sunset"));
+        assert_eq!(settings_in(&file).theme, Theme::Light, "the theme goes on choosing the side");
+        assert_eq!(settings_from(r#"{"undoClaudesMixChanges": true, "theme": "dark"}"#).colour_theme, colour_theme_named("SAW"));
+        let unreadable = settings_from(r#"{"undoClaudesMixChanges": true, "colourTheme": ["Sunset"]}"#);
+        assert_eq!(unreadable.colour_theme, colour_theme_named("SAW"));
+        assert!(unreadable.undo_claudes_mix_changes, "the other settings are kept");
+        assert_eq!(settings_from(r#"{"colourTheme": "A theme a newer SAW made"}"#).colour_theme, colour_theme_named("A theme a newer SAW made"));
     }
 
     #[test]

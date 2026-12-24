@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { readColour } from "./contrastMaths";
 import { ORIGINAL_HEARD_ADDED_ALPHA, velocityAlpha } from "./pianoRoll/rollPicture";
 import { declares, stylesheetColours } from "./testing/themeRules";
 import {
@@ -14,7 +15,6 @@ import {
   WORDS_RATIO,
   contrast,
   contrastFailures,
-  readColour,
   themeContrasts,
   type ContrastRule,
   type ThemeColours,
@@ -30,15 +30,6 @@ describe("the contrast SAW measures", () => {
     expect(contrast("#000000", "#ffffff")).toBeCloseTo(21);
     expect(contrast("#777777", "#ffffff")).toBeCloseTo(4.48, 2);
     expect(contrast("#ffffff", "#777777")).toBeCloseTo(4.48, 2);
-  });
-
-  it("reads a colour written as #rrggbb or as rgb(), with or without a strength", () => {
-    expect(readColour("#1e8aa3")).toEqual({ rgb: [30, 138, 163], alpha: 1 });
-    expect(readColour("rgb(214 51 108 / 0.1)")).toEqual({ rgb: [214, 51, 108], alpha: 0.1 });
-    expect(readColour("rgba(0, 0, 0, 50%)")).toEqual({ rgb: [0, 0, 0], alpha: 0.5 });
-    expect(readColour("rgb(1 2 3)")).toEqual({ rgb: [1, 2, 3], alpha: 1 });
-    expect(readColour("color-mix(in srgb, red, blue)")).toBeNull();
-    expect(readColour("rgb(1.2.3 0 0)")).toBeNull();
   });
 });
 

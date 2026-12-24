@@ -96,11 +96,13 @@ function padRow(pad: RollPad): RollRow {
   return { pitch: pad.pitch, label: pad.name, band: "pad", mark: "none", hovered: false };
 }
 
+export const keyBand = (pitch: number): "white" | "black" => (BLACK_KEYS.has(pitch % 12) ? "black" : "white");
+
 function keyRow(pitch: number, key: RollKey | null, hovered: boolean): RollRow {
   return {
     pitch,
     label: pitch % 12 === 0 || hovered ? pitchName(pitch) : null,
-    band: BLACK_KEYS.has(pitch % 12) ? "black" : "white",
+    band: keyBand(pitch),
     mark: rowInKey(pitch, key),
     hovered,
   };

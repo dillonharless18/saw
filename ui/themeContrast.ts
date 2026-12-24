@@ -1,3 +1,4 @@
+import { laidOver, ratio, readColour, type ReadColour, type Rgb } from "./contrastMaths";
 import { MAX_VELOCITY } from "./pianoRoll/editing";
 import { BEAT_LINE_ALPHA, proposedVelocityAlpha, velocityAlpha } from "./pianoRoll/rollPicture";
 import { TRACK_COLOURS, colourToken } from "./trackColours";
@@ -25,9 +26,6 @@ export interface MeasuredContrast {
   atLeast: number;
 }
 
-type Rgb = readonly [number, number, number];
-type Colour = { rgb: Rgb; alpha: number };
-
 export const WORDS_RATIO = 4.5;
 export const SEEN_RATIO = 3;
 export const BAR_LINE_FROM_ROW_RATIO = 2;
@@ -39,44 +37,13 @@ export const PROPOSAL_BAND = 0.3;
 export const SILENCED_BY_SOLO_TINT = 0.12;
 export const GREYED_MENU_ITEM = 0.5;
 
-const linear = (channel: number) => {
-  const value = channel / 255;
-  return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-};
-
-const luminance = ([red, green, blue]: Rgb) => 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue);
-
-const ratio = (a: Rgb, b: Rgb) => {
-  const [lighter, darker] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (lighter + 0.05) / (darker + 0.05);
-};
-
-const HEX = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i;
-const NUMBER = String.raw`(\d+(?:\.\d+)?)`;
-const RGB = new RegExp(String.raw`^rgba?\(\s*${NUMBER}[\s,]+${NUMBER}[\s,]+${NUMBER}(?:\s*[/,]\s*${NUMBER}(%?))?\s*\)$`, "i");
-
-export function readColour(value: string): Colour | null {
-  const text = value.trim();
-  const hex = HEX.exec(text);
-  if (hex) return { rgb: [parseInt(hex[1], 16), parseInt(hex[2], 16), parseInt(hex[3], 16)], alpha: 1 };
-  const rgb = RGB.exec(text);
-  if (!rgb) return null;
-  const alpha = rgb[4] === undefined ? 1 : Number(rgb[4]) / (rgb[5] === "%" ? 100 : 1);
-  return { rgb: [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])], alpha };
-}
-
-function colourOf(colours: ThemeColours, { token, strength = 1 }: Paint): Colour {
+function colourOf(colours: ThemeColours, { token, strength = 1 }: Paint): ReadColour {
   const value = colours[token];
   if (value === undefined) throw new Error(`The theme has no ${token}, which the contrast check reads.`);
   const colour = readColour(value);
   if (!colour) throw new Error(`${token} is "${value}", which the contrast check cannot read: give it as #rrggbb or rgb().`);
   return { rgb: colour.rgb, alpha: colour.alpha * strength };
 }
-
-const laidOver = (under: Rgb, top: Colour): Rgb => {
-  const mixed = (channel: 0 | 1 | 2) => top.alpha * top.rgb[channel] + (1 - top.alpha) * under[channel];
-  return [mixed(0), mixed(1), mixed(2)];
-};
 
 const named = ({ token, strength }: Paint) => (strength === undefined ? token : `${token} at ${Math.round(strength * 100)}%`);
 

@@ -55,7 +55,7 @@ pub fn not_pending(wanted: Vec<Wanted>, pending: &[Wanted]) -> Vec<Wanted> {
     })
 }
 
-#[expect(clippy::large_enum_variant, reason = "held only in the short list of helpers started together, one per track, so boxing would add an allocation per helper to save a few kilobytes")]
+#[expect(clippy::large_enum_variant, reason = "held only in the short list of helpers started together, one per instrument or effect chain, so boxing would add an allocation per helper to save a few hundred bytes each")]
 pub enum Begun {
     Instrument(TrackId, PluginRef, io::Result<(Helper, InAHelper)>),
     Effects(StripKey, Vec<EffectBegun>),

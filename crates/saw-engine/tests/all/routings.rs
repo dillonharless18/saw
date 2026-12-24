@@ -415,7 +415,7 @@ fn routings_of_the_shard(shard: usize) {
     for (routed, (seed, routing)) in the_routings().enumerate().filter(|(routed, _)| routed % SHARDS == shard) {
         let made = made(&routing);
         let stem_of = made.tracks[routed / SHARDS % made.tracks.len()];
-        let in_the_files = || ((routed / SHARDS).is_multiple_of(FILES_EVERY)).then(|| out_of_line_in_the_files(&routing, &made, stem_of)).flatten();
+        let in_the_files = || (routed / SHARDS).is_multiple_of(FILES_EVERY).then(|| out_of_line_in_the_files(&routing, &made, stem_of)).flatten();
         let found = out_of_line_in_playback(&routing, &made).or_else(in_the_files);
         if let Some(found) = found {
             panic!("routing {routed} (seed {seed:#x}, {} buses, {} deep) is out of line: {found}\n{routing:#?}", routing.buses.len(), depth_of(&routing));

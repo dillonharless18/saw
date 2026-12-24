@@ -379,6 +379,8 @@ export function stretchesUnder(note: NoteLike, ground: RollGround, vp: Viewport)
   return joinedWhereAlike(ticks.map((tick, place) => ({ from: tickToX(tick, vp), to: tickToX(ends[place], vp), over: groundAt(tick, row, ground) })));
 }
 
+const withOnTop = (stretches: readonly Stretch[], top: readonly Layer[]): Stretch[] => stretches.map((stretch) => ({ ...stretch, over: [...stretch.over, ...top] }));
+
 export function lyricPaint(lyric: string, body: Rect, ink: LyricInk): LyricPaint | null {
   const px = Math.min(LARGEST_LYRIC_PX, Math.floor(body.height));
   if (lyric === "" || px < SMALLEST_LYRIC_PX || body.width <= 2 * LYRIC_INSET) return null;
@@ -399,7 +401,7 @@ export function notePaint(note: NoteView, state: NoteState, vp: Viewport): NoteP
     ghost: leftBehind ? filledAt(note, vp) : null,
     body,
     removalRing: removed ? removalRing(r) : null,
-    lyric: lyricPaint(note.lyric, body.rect, { readableOver: stretchesUnder(drawnAt, state, vp).map((stretch) => ({ ...stretch, over: [...stretch.over, { colour: body.colour, alpha: body.alpha }] })) }),
+    lyric: lyricPaint(note.lyric, body.rect, { readableOver: withOnTop(stretchesUnder(drawnAt, state, vp), [{ colour: body.colour, alpha: body.alpha }]) }),
   };
 }
 

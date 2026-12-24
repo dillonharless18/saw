@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 
 import type { Bridge, LensBlend, ProjectLens, SavedLensesRead } from "../bridge";
 import { messageOf } from "../errors";
+import { dismissedByClick, useKeysBackToOpener, type Dismiss } from "../givingKeysBack";
 import { lensOf, type Lens } from "../model/lenses";
 import { droppedParts, droppedWorded, isInUse, renamed, savedCopy, unreadable, withoutSaved, withSaved } from "../model/savedLenses";
 import type { Checked } from "../model/toolRequests";
@@ -110,14 +111,15 @@ export function SaveAs({ blend, onSave }: { blend: LensBlend | null; onSave(lens
 
 type Asking = "nothing" | "rename" | "delete";
 
-function AskingToDelete({ name, onDelete, onKeep }: { name: string; onDelete(): void; onKeep(): void }) {
+function AskingToDelete({ name, onDelete, onKeep }: { name: string; onDelete(): void; onKeep: Dismiss }) {
+  const warning = useId();
   return (
-    <div className="lens-actions" role="group" aria-label={`Delete ${name}?`}>
-      <span className="lens-cost">Delete {name}? Projects using it keep their copy.</span>
+    <div className="lens-actions" role="group" aria-label={`Delete ${name}?`} aria-describedby={warning}>
+      <span id={warning} className="lens-cost">Delete {name}? Projects using it keep their copy.</span>
       <button type="button" onClick={onDelete}>
         Delete
       </button>
-      <button type="button" className="quiet" autoFocus onClick={onKeep}>
+      <button type="button" className="quiet" autoFocus onClick={dismissedByClick(onKeep)}>
         Keep it
       </button>
     </div>
@@ -126,6 +128,7 @@ function AskingToDelete({ name, onDelete, onKeep }: { name: string; onDelete(): 
 
 function SavedLensActions({ lens, saved }: { lens: LensBlend; saved: SavedLenses }) {
   const [asking, setAsking] = useState<Asking>("nothing");
+  const deleteQuestion = useKeysBackToOpener(() => setAsking("nothing"));
   if (asking === "rename") {
     return (
       <NameForm
@@ -137,13 +140,13 @@ function SavedLensActions({ lens, saved }: { lens: LensBlend; saved: SavedLenses
       />
     );
   }
-  if (asking === "delete") return <AskingToDelete name={lens.name} onDelete={() => void saved.remove(lens.name)} onKeep={() => setAsking("nothing")} />;
+  if (asking === "delete") return <AskingToDelete name={lens.name} onDelete={() => void saved.remove(lens.name)} onKeep={deleteQuestion.dismiss} />;
   return (
     <div className="lens-actions">
       <button type="button" className="quiet" aria-label={`Rename ${lens.name}`} onClick={() => setAsking("rename")}>
         Rename
       </button>
-      <button type="button" className="quiet" aria-label={`Delete ${lens.name}`} onClick={() => setAsking("delete")}>
+      <button ref={deleteQuestion.opener} type="button" className="quiet" aria-label={`Delete ${lens.name}`} onClick={() => setAsking("delete")}>
         Delete
       </button>
     </div>

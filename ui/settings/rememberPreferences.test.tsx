@@ -147,6 +147,40 @@ describe("Claude: Remember My Preferences", () => {
     expect(bridge.preferencesKept).toEqual([SWUNG, D_MINOR]);
   });
 
+  it("dismissed by Return on Cancel, puts the keyboard back on Delete All", async () => {
+    const { list, user } = await openClaudesMemory((fake) => {
+      fake.preferencesKept = [SWUNG, D_MINOR];
+    });
+
+    await user.click(await within(list).findByRole("button", { name: "Delete All" }));
+    await user.keyboard("{Enter}");
+
+    expect(within(list).queryByRole("group", { name: "Delete all preferences" })).toBeNull();
+    expect(document.activeElement).toBe(within(list).getByRole("button", { name: "Delete All" }));
+  });
+
+  it("dismissed by a click on Cancel, leaves the keyboard with no control", async () => {
+    const { list, user } = await openClaudesMemory((fake) => {
+      fake.preferencesKept = [SWUNG, D_MINOR];
+    });
+
+    await user.click(await within(list).findByRole("button", { name: "Delete All" }));
+    await user.click(within(list).getByRole("button", { name: "Cancel" }));
+
+    expect(within(list).queryByRole("group", { name: "Delete all preferences" })).toBeNull();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("says the Delete All warning to a screen reader as the question's description", async () => {
+    const { list, user } = await openClaudesMemory((fake) => {
+      fake.preferencesKept = [SWUNG, D_MINOR];
+    });
+
+    await user.click(await within(list).findByRole("button", { name: "Delete All" }));
+
+    expect(within(list).getByRole("group", { name: "Delete all preferences", description: "Delete all 2 preferences Claude remembers? This cannot be undone." })).toBeTruthy();
+  });
+
   it("says in words when the file cannot be read, and offers no changes", async () => {
     const why = "SAW cannot read the preferences Claude remembers, in /config/preferences.json: it is not a preferences file SAW can read. The file is left as it is.";
     const { list } = await openClaudesMemory((fake) => {

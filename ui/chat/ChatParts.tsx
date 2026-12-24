@@ -1,7 +1,7 @@
-import type { KeyboardEvent, ReactNode, RefObject } from "react";
+import { useId, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 
 import { DICTATION_KEY_NAME } from "../appKeys";
-import { closingOnEscape } from "../keyPress";
+import { dismissedByClick, dismissedByEscape, type Dismiss } from "../givingKeysBack";
 import { FormattedReply } from "./FormattedReply";
 import { stepsSummary } from "./stepList";
 import type { WhatClaudeHas } from "./restoredHistory";
@@ -14,13 +14,14 @@ interface ChatHeaderProps {
   showingLyrics: boolean;
   lens: string;
   showingLenses: boolean;
+  clearButton: RefObject<HTMLButtonElement | null>;
   onClear(): void;
   onChangeKey(): void;
   onLyrics(): void;
   onLenses(): void;
 }
 
-export function ChatHeader({ canClear, keyReady, answering, showingLyrics, lens, showingLenses, onClear, onChangeKey, onLyrics, onLenses }: ChatHeaderProps) {
+export function ChatHeader({ canClear, keyReady, answering, showingLyrics, lens, showingLenses, clearButton, onClear, onChangeKey, onLyrics, onLenses }: ChatHeaderProps) {
   return (
     <header className="chat-header">
       <strong>Claude</strong>
@@ -31,6 +32,7 @@ export function ChatHeader({ canClear, keyReady, answering, showingLyrics, lens,
         {lens}
       </button>
       <button
+        ref={clearButton}
         type="button"
         className="quiet"
         title="Remove the whole conversation. The music is not touched."
@@ -48,10 +50,11 @@ export function ChatHeader({ canClear, keyReady, answering, showingLyrics, lens,
   );
 }
 
-export function ClearConfirm({ answering, onClear, onCancel }: { answering: boolean; onClear(): void; onCancel(): void }) {
+export function ClearConfirm({ answering, onClear, onCancel }: { answering: boolean; onClear(): void; onCancel: Dismiss }) {
+  const warning = useId();
   return (
-    <div role="alertdialog" aria-label="Clear chat" className="chat-confirm" onKeyDown={closingOnEscape(onCancel)}>
-      <p>
+    <div role="alertdialog" aria-label="Clear chat" aria-describedby={warning} className="chat-confirm" onKeyDown={dismissedByEscape(onCancel)}>
+      <p id={warning}>
         Clear the whole conversation? It is removed from the saved project too and cannot be brought back. The music, the
         undo history and the Lyrics list are not touched.
       </p>
@@ -59,7 +62,7 @@ export function ClearConfirm({ answering, onClear, onCancel }: { answering: bool
         <button type="button" disabled={answering} onClick={onClear}>
           Clear
         </button>
-        <button type="button" autoFocus onClick={onCancel}>
+        <button type="button" autoFocus onClick={dismissedByClick(onCancel)}>
           Cancel
         </button>
       </div>

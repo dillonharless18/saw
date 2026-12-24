@@ -143,6 +143,40 @@ describe("deleting a saved lens from the keyboard", () => {
     expect(radio("Jazz-metal")).toBeTruthy();
     expect(bridge.keepSavedLensesCalls).toEqual([]);
   });
+
+  it("dismissed by Return on Keep it, puts the keyboard back on the lens's Delete", async () => {
+    const { user } = await renderApp(project, saving(jazzMetal));
+
+    await openLenses(user);
+    (await lensesPanel().findByRole("button", { name: "Delete Jazz-metal" })).focus();
+    await user.keyboard("{Enter}");
+    await user.keyboard("{Enter}");
+
+    expect(lensesPanel().queryByRole("group", { name: "Delete Jazz-metal?" })).toBeNull();
+    expect(document.activeElement).toBe(lensesPanel().getByRole("button", { name: "Delete Jazz-metal" }));
+  });
+});
+
+describe("the question before deleting a saved lens", () => {
+  it("dismissed by a click on Keep it, leaves the keyboard with no control", async () => {
+    const { user } = await renderApp(project, saving(jazzMetal));
+
+    await openLenses(user);
+    await user.click(await lensesPanel().findByRole("button", { name: "Delete Jazz-metal" }));
+    await user.click(lensesPanel().getByRole("button", { name: "Keep it" }));
+
+    expect(lensesPanel().queryByRole("group", { name: "Delete Jazz-metal?" })).toBeNull();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("says its warning to a screen reader as the question's description", async () => {
+    const { user } = await renderApp(project, saving(jazzMetal));
+
+    await openLenses(user);
+    await user.click(await lensesPanel().findByRole("button", { name: "Delete Jazz-metal" }));
+
+    expect(lensesPanel().getByRole("group", { name: "Delete Jazz-metal?", description: "Delete Jazz-metal? Projects using it keep their copy." })).toBeTruthy();
+  });
 });
 
 describe("a saved lens whose part no longer exists", () => {

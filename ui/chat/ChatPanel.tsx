@@ -25,6 +25,7 @@ import { gridLabel } from "../appView";
 import { callsThrough, useLatest } from "../useLatest";
 import { notesIn } from "../selection";
 import { messageOf } from "../errors";
+import { useKeysBackToOpener } from "../givingKeysBack";
 import { wordsOf, wordsSummary } from "../model/lyrics";
 import type { ChatOnReopen } from "../model/chatOnReopen";
 import type { Checked } from "../model/toolRequests";
@@ -247,6 +248,7 @@ export function ChatPanel({
   const seen = rowsSeen(lastSeen, proposal, setAside);
   if (seen !== lastSeen) setLastSeen(seen);
   const [confirmingClear, setConfirmingClear] = useState(false);
+  const clearQuestion = useKeysBackToOpener(() => setConfirmingClear(false));
   const [spentInChat, setSpentInChat] = useState<SpentInChat>(NOTHING_SPENT_IN_CHAT);
   const [pending, setPending] = useState<Pending | null>(null);
   const [draft, setDraft] = useState("");
@@ -711,6 +713,7 @@ export function ChatPanel({
         canClear={canClear(panel)}
         keyReady={panel.keyReady}
         answering={answering}
+        clearButton={clearQuestion.opener}
         onClear={() => setConfirmingClear(true)}
         onChangeKey={changeKey}
         showingLyrics={lyricsCards.listShown}
@@ -726,7 +729,7 @@ export function ChatPanel({
         }}
       />
 
-      {confirmingClear && <ClearConfirm answering={answering} onClear={clear} onCancel={() => setConfirmingClear(false)} />}
+      {confirmingClear && <ClearConfirm answering={answering} onClear={clear} onCancel={clearQuestion.dismiss} />}
 
       {lyricsCards.listShown && <LyricsList lyrics={lyrics} actions={lyricsCards.listActions} marks={marks} />}
       {lensesShown && <LensList bridge={bridge} picked={lens} projectNow={() => latestFromTheApp.current.projectNow()} onAskClaude={(asked, name) => void askWhatLensChanges(asked, name)} onPick={pickLens} onClose={() => setLensesShown(false)} />}

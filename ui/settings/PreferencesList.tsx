@@ -1,7 +1,8 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 
 import type { Bridge, Preference, PreferenceChange } from "../bridge";
 import { messageOf } from "../errors";
+import { dismissedByClick, useKeysBackToOpener, type Dismiss } from "../givingKeysBack";
 import { preferencesSent, MOST_PREFERENCE_CHARACTERS } from "../model/preferences";
 
 export type PreferencesBridge = Pick<Bridge, "preferences" | "changePreferences">;
@@ -49,14 +50,15 @@ function PreferenceShown({ preference, onEdit, onDelete }: { preference: Prefere
   );
 }
 
-function AskingToDeleteAll({ count, onDeleteAll, onCancel }: { count: number; onDeleteAll: () => void; onCancel: () => void }) {
+function AskingToDeleteAll({ count, onDeleteAll, onCancel }: { count: number; onDeleteAll: () => void; onCancel: Dismiss }) {
+  const warning = useId();
   return (
-    <div role="group" aria-label="Delete all preferences">
-      <p>Delete all {counted(count, "preference", "preferences")} Claude remembers? This cannot be undone.</p>
+    <div role="group" aria-label="Delete all preferences" aria-describedby={warning}>
+      <p id={warning}>Delete all {counted(count, "preference", "preferences")} Claude remembers? This cannot be undone.</p>
       <button type="button" onClick={onDeleteAll}>
         Delete All
       </button>
-      <button type="button" autoFocus onClick={onCancel}>
+      <button type="button" autoFocus onClick={dismissedByClick(onCancel)}>
         Cancel
       </button>
     </div>
@@ -68,6 +70,7 @@ export function PreferencesList({ bridge, remembering }: { bridge: PreferencesBr
   const [failed, setFailed] = useState<string | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [deletingAll, setDeletingAll] = useState(false);
+  const deleteAllQuestion = useKeysBackToOpener(() => setDeletingAll(false));
 
   useEffect(() => {
     bridge.preferences().then(setKept, (why: unknown) => setFailed(messageOf(why)));
@@ -114,12 +117,12 @@ export function PreferencesList({ bridge, remembering }: { bridge: PreferencesBr
         </ul>
       )}
       {someKept && !deletingAll && (
-        <button type="button" onClick={() => setDeletingAll(true)}>
+        <button ref={deleteAllQuestion.opener} type="button" onClick={() => setDeletingAll(true)}>
           Delete All
         </button>
       )}
       {deletingAll && kept !== null && (
-        <AskingToDeleteAll count={kept.length} onDeleteAll={() => void change({ action: "deleteAll" })} onCancel={() => setDeletingAll(false)} />
+        <AskingToDeleteAll count={kept.length} onDeleteAll={() => void change({ action: "deleteAll" })} onCancel={deleteAllQuestion.dismiss} />
       )}
       {failed !== null && <p role="alert">{failed}</p>}
     </section>

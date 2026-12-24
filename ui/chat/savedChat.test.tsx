@@ -539,6 +539,23 @@ describe("clearing the chat", () => {
     expect(bridge.chatSaves).toEqual([]);
   });
 
+  it("dismissed by a click on Cancel, leaves the keyboard with no control", async () => {
+    const { user } = await renderApp([], withEarlier);
+    await screen.findByText("Two takes for you.");
+    await user.click(clearButton());
+    await user.click(within(confirmation()!).getByRole("button", { name: "Cancel" }));
+
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("says its warning to a screen reader as the question's description", async () => {
+    const { user } = await renderApp([], withEarlier);
+    await screen.findByText("Two takes for you.");
+    await user.click(clearButton());
+
+    expect(screen.getByRole("alertdialog", { name: "Clear chat", description: /^Clear the whole conversation\? .* cannot be brought back\./ })).toBe(confirmation());
+  });
+
   it("opens with the keyboard on Cancel, so Return dismisses it and keeps the conversation", async () => {
     const { bridge, user } = await renderApp([], withEarlier);
     await screen.findByText("Two takes for you.");
@@ -550,6 +567,38 @@ describe("clearing the chat", () => {
     expect(confirmation()).toBeNull();
     expect(screen.getByText("Two takes for you.")).toBeTruthy();
     expect(bridge.chatSaves).toEqual([]);
+  });
+
+  it("dismissed by Return on Cancel, puts the keyboard back on Clear chat", async () => {
+    const { user } = await renderApp([], withEarlier);
+    await screen.findByText("Two takes for you.");
+    await user.click(clearButton());
+    await user.keyboard("{Enter}");
+
+    expect(confirmation()).toBeNull();
+    expect(document.activeElement).toBe(clearButton());
+  });
+
+  it("dismissed by Escape, puts the keyboard back on Clear chat", async () => {
+    const { user } = await renderApp([], withEarlier);
+    await screen.findByText("Two takes for you.");
+    await user.click(clearButton());
+    await user.keyboard("{Escape}");
+
+    expect(confirmation()).toBeNull();
+    expect(document.activeElement).toBe(clearButton());
+  });
+
+  it("with a proposal open, Return pressed twice asks again and accepts nothing", async () => {
+    const { bridge, user } = await renderApp([asks(writeCall), says("I rewrote bar 1.")], inSong);
+    await askClaude(user, "rewrite bar 1", "I rewrote bar 1.");
+    await user.click(clearButton());
+    await user.keyboard("{Enter}");
+    await user.keyboard("{Enter}");
+
+    expect(confirmation()).not.toBeNull();
+    expect(bridge.acceptCalls).toEqual([]);
+    expect(bridge.openProposal).not.toBeNull();
   });
 
   it("is dismissed by Escape, which goes no further: an open proposal stays open", async () => {

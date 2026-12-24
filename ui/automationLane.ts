@@ -246,26 +246,26 @@ export function automatedOf(setting: LaneSetting, trackId: TrackId | null, { eff
 
 const laneAtRest = (own: number): Lane => ({ curve: [], own });
 
-function laneOfKnob(setting: KnobLane, effectKnobs: readonly EffectKnobsView[]): Lane {
+function laneFromKnob(setting: KnobLane, effectKnobs: readonly EffectKnobsView[]): Lane {
   const found = knobOfLane(setting, effectKnobs);
   return found ? { curve: found.knob.curve, own: clamp(positionOf(found.knob, found.knob.value), 0, 1) } : laneAtRest(0);
 }
 
-function laneOfSend(track: TrackView, busId: BusId): Lane | null {
+function laneFromSend(track: TrackView, busId: BusId): Lane | null {
   const send = track.sends.find((each) => each.busId === busId);
   return send ? { curve: send.curve, own: send.amount } : null;
 }
 
-function laneOnTrack(track: TrackView, setting: FixedLane | SendLane): Lane | null {
+function laneOnTrack(track: TrackView, setting: Exclude<FixedLane, "masterVolume"> | SendLane): Lane | null {
   const busId = busOfLane(setting);
-  if (busId !== null) return laneOfSend(track, busId);
+  if (busId !== null) return laneFromSend(track, busId);
   if (setting === "volume") return { curve: track.volumeCurve, own: track.volume };
   return { curve: track.panCurve, own: track.pan };
 }
 
 export function laneOf(project: LaneProject, trackId: TrackId | null, setting: LaneSetting): Lane {
   if (setting === "masterVolume") return { curve: project.masterVolumeCurve, own: project.masterVolume };
-  if (isKnobLane(setting)) return laneOfKnob(setting, project.effectKnobs);
+  if (isKnobLane(setting)) return laneFromKnob(setting, project.effectKnobs);
   const track = project.tracks.find((each) => each.id === trackId);
   const onTrack = track ? laneOnTrack(track, setting) : null;
   return onTrack ?? laneAtRest(kindOf(setting).rest);

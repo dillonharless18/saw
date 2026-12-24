@@ -1,5 +1,5 @@
 import type { TaughtSoundView } from "../bridge";
-import { MenuPanel } from "../TrackMenu";
+import { MenuPanel } from "../MenuPanel";
 import { OtherPadItems } from "./OtherPadItems";
 import { padShown } from "./teaching";
 import { soundShownName } from "./teachingViews";

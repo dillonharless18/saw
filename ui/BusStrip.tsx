@@ -14,7 +14,7 @@ import { StripLayout } from "./StripLayout";
 import { StripSends } from "./StripSends";
 import { chainActionsOf, ontoAnotherBusTitle, type EffectActions } from "./TrackEffects";
 import { MENU_KEYS } from "./menuKeys";
-import { MenuPanel, useMenuOpener } from "./TrackMenu";
+import { MenuPanel, useMenuOpener } from "./MenuPanel";
 import { Switch } from "./trackMixControls";
 import { UprightFader } from "./UprightFader";
 import type { MenuAt } from "./useKeptOnScreen";

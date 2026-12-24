@@ -1,7 +1,7 @@
 import { useState, type CSSProperties } from "react";
 
 import type { TakeView } from "../bridge";
-import { MenuPanel } from "../TrackMenu";
+import { MenuPanel } from "../MenuPanel";
 import { classNames } from "./classNames";
 import { OtherPadItems } from "./OtherPadItems";
 import { padShown } from "./teaching";

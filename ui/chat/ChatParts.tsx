@@ -2,7 +2,7 @@ import { useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefOb
 
 import { DICTATION_KEY_NAME } from "../appKeys";
 import { dismissingOnClick, dismissingOnEscape, type Dismiss } from "../givingKeysBack";
-import { MenuPanel } from "../TrackMenu";
+import { MenuPanel } from "../MenuPanel";
 import type { MenuAt } from "../useKeptOnScreen";
 import { FormattedReply } from "./FormattedReply";
 import { stepsSummary } from "./stepList";

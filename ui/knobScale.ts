@@ -74,12 +74,14 @@ function numberTyped(knob: KnobShape, text: string): number | null {
   return Number(number) * (kilo === "" ? 1 : HZ_IN_A_KHZ);
 }
 
+function stepTyped(knob: KnobShape, typed: string): number | null {
+  const step = stepNames(knob).findIndex((name) => name.toLowerCase() === typed.toLowerCase());
+  if (step === -1) return null;
+  return isSwitch(knob) && step > 0 ? knob.most : knob.least + step;
+}
+
 export function knobTyped(knob: KnobShape, text: string): number | null {
   const typed = text.trim();
-  if (isStepped(knob)) {
-    const step = stepNames(knob).findIndex((name) => name.toLowerCase() === typed.toLowerCase());
-    return step === -1 ? null : positionOf(knob, isSwitch(knob) && step > 0 ? knob.most : knob.least + step);
-  }
-  const value = numberTyped(knob, typed);
+  const value = isStepped(knob) ? stepTyped(knob, typed) : numberTyped(knob, typed);
   return value === null ? null : positionOf(knob, value);
 }

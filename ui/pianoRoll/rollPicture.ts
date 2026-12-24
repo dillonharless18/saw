@@ -38,6 +38,7 @@ export type Colours = Record<Colour, string>;
 export interface Fill {
   colour: Colour;
   rect: Rect;
+  alpha?: number;
 }
 
 export interface Label {
@@ -207,6 +208,11 @@ function keyboardFills(pitch: number, band: RollRow["band"], y: number, height: 
   return fills;
 }
 
+function seamFills(pitch: number, band: RollRow["band"], y: number, width: number): Fill[] {
+  if (band !== "white" || !WHITE_KEYS_WITH_A_WHITE_KEY_BELOW.has(pitch % 12)) return [];
+  return [{ colour: "gridBarLine", alpha: BEAT_LINE_ALPHA, rect: { x: KEYBOARD_WIDTH, y, width: width - KEYBOARD_WIDTH, height: 1 } }];
+}
+
 function markFills(mark: RowMark, gridRow: Rect): Fill[] {
   const { x: gutter, y, width, height } = gridRow;
   const markerWidth = MARKER_WIDTH[mark];
@@ -226,7 +232,7 @@ export function rowPaint({ pitch, label, band, mark, hovered }: RollRow, vp: Vie
     { colour: GUTTER_FILL[band], rect: { x: 0, y, width: gutter, height } },
   ];
   if (band === "pad") fills.push({ colour: "gridBarLine", rect: { x: 0, y: y + height - 1, width: gutter + vp.width, height: 1 } });
-  fills.push(...keyboardFills(pitch, band, y, height), ...markFills(mark, { x: gutter, y, width: vp.width, height }));
+  fills.push(...keyboardFills(pitch, band, y, height), ...seamFills(pitch, band, y + height - 1, gutter + vp.width), ...markFills(mark, { x: gutter, y, width: vp.width, height }));
   if (label === null) return { fills, label: null };
   const colour = hovered ? "text" : "textMuted";
   return { fills, label: { text: label, font: LABEL_FONT[band], colour, x: LABEL_X[band], y: y + height / 2 } };

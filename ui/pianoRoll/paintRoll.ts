@@ -44,9 +44,11 @@ type Ctx = CanvasRenderingContext2D;
 const fillRect = (ctx: Ctx, r: Rect) => ctx.fillRect(r.x, r.y, r.width, r.height);
 const strokeRect = (ctx: Ctx, r: Rect) => ctx.strokeRect(r.x, r.y, r.width, r.height);
 
-function fill(ctx: Ctx, colours: Colours, { colour, rect }: Fill) {
+function fill(ctx: Ctx, colours: Colours, { colour, rect, alpha = 1 }: Fill) {
   ctx.fillStyle = colours[colour];
+  ctx.globalAlpha = alpha;
   fillRect(ctx, rect);
+  ctx.globalAlpha = 1;
 }
 
 function verticalLine(ctx: Ctx, x: number, height: number) {

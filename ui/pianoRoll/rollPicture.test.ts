@@ -5,6 +5,7 @@ import type { Drag } from "./editing";
 import { padRows, semitoneRows, type Viewport } from "./geometry";
 import {
   addedOutline,
+  BEAT_LINE_ALPHA,
   addedPaint,
   behindOutline,
   boxPaint,
@@ -91,11 +92,37 @@ describe("a row of the roll", () => {
     expect(paint.fills[3]).toEqual({ colour: "keyboardBlack", rect: { x: 0, y: lineY, width: 12, height: 1 } });
   });
 
+  it.each([
+    ["C", 60, 239],
+    ["F", 65, 139],
+  ])("draws a faint line across the gutter and the grid at a %s's foot, so the two white rows meeting there read as two", (_, pitch, lineY) => {
+    const paint = rowPaint({ pitch, label: null, band: "white", mark: "none", hovered: false }, keys, 44);
+
+    expect(paint.fills[4]).toEqual({ colour: "gridBarLine", alpha: BEAT_LINE_ALPHA, rect: { x: 12, y: lineY, width: 800, height: 1 } });
+  });
+
+  it.each([
+    ["B", 71, "white"],
+    ["E", 64, "white"],
+    ["D", 62, "white"],
+    ["A#", 70, "black"],
+  ] as const)("draws no line at a %s's foot", (_, pitch, band) => {
+    const paint = rowPaint({ pitch, label: null, band, mark: "none", hovered: false }, keys, 44);
+
+    expect(paint.fills.some((each) => each.colour === "gridBarLine")).toBe(false);
+  });
+
+  it("keeps a root C's own line over the faint one", () => {
+    const paint = rowPaint({ pitch: 60, label: "C4", band: "white", mark: "root", hovered: false }, keys, 44);
+
+    expect(paint.fills.map(({ colour }) => colour).slice(4)).toEqual(["gridBarLine", "scaleMarker", "scaleRootLine"]);
+  });
+
   it("marks the root wider than another note of the key, and lines the foot of the root's row", () => {
     const root = rowPaint({ pitch: 60, label: "C4", band: "white", mark: "root", hovered: false }, keys, 44);
     const scale = rowPaint({ pitch: 62, label: null, band: "white", mark: "scale", hovered: false }, keys, 44);
 
-    expect(root.fills.slice(4)).toEqual([
+    expect(root.fills.slice(5)).toEqual([
       { colour: "scaleMarker", rect: { x: 34, y: 221, width: 10, height: 18 } },
       { colour: "scaleRootLine", rect: { x: 44, y: 238, width: 768, height: 2 } },
     ]);

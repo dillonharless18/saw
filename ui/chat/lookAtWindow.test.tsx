@@ -1,14 +1,16 @@
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
-import type { ToolResult } from "../model/provider";
+import type { ModelEvent, ToolResult } from "../model/provider";
 import { WINDOW_SEEN } from "../model/tools";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
-import { asks, createScriptedProvider, says, stalls } from "../testing/scriptedProvider";
+import { chooseFromChatMenu } from "../testing/chatMenu";
+import { answerUnsavedPrompt } from "../testing/unsavedPrompt";
+import { asks, createScriptedProvider, says, stalls, type Script } from "../testing/scriptedProvider";
 import type { PictureDrawing } from "./readPicture";
 import { MOST_PICTURE_DATA_IN_A_CONVERSATION, type Size } from "./pictures";
 import { NO_ROOM_FOR_THE_WINDOW } from "./windowLook";
@@ -159,4 +161,123 @@ describe("Claude looks at SAW's window", () => {
 
     expect(resultsSentBack(provider)[0]).toMatchObject({ isError: true, content: NO_ROOM_FOR_THE_WINDOW });
   }, LONGER_THAN_ALL_ITS_WAITS_MS);
+
+  describe("a picture opened while Claude writes", () => {
+    const WRITING = "Still looking at the mix…";
+    const picture = () => screen.queryByRole("dialog", { name: "Picture" });
+
+    function writesUntilReleased(then: ModelEvent[] | Error) {
+      let release = () => {};
+      const released = new Promise<void>((done) => (release = done));
+      const script: Script = async function* () {
+        yield { type: "text", delta: WRITING };
+        await released;
+        if (then instanceof Error) throw then;
+        yield* then;
+      };
+      return { script, release };
+    }
+
+    async function openedMidReply(script: Script) {
+      const app = await askWhileItLooks(script);
+      await screen.findByText(WRITING);
+      await app.user.click(lookedLines()[0]);
+      await screen.findByRole("dialog", { name: "Picture" });
+      return app;
+    }
+
+    const replyEnded = () => waitFor(() => expect(screen.queryByRole("button", { name: "Stop" })).toBeNull());
+
+    it("stays open when the reply ends", async () => {
+      const { script, release } = writesUntilReleased(says(" It looks balanced."));
+      await openedMidReply(script);
+
+      await act(async () => release());
+      await screen.findByText(/It looks balanced\./);
+
+      expect(picture()).not.toBeNull();
+    });
+
+    it("stays open when the reply is stopped", async () => {
+      await openedMidReply(stalls(WRITING));
+
+      fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+      await replyEnded();
+
+      expect(picture()).not.toBeNull();
+    });
+
+    it("stays open when the reply fails", async () => {
+      const { script, release } = writesUntilReleased(new Error("the connection dropped"));
+      await openedMidReply(script);
+
+      await act(async () => release());
+      await screen.findByText(/the connection dropped/);
+      await replyEnded();
+
+      expect(picture()).not.toBeNull();
+    });
+
+    it("closes on Escape once the reply has ended, and gives the keys to the line that opened it", async () => {
+      const { script, release } = writesUntilReleased(says(" It looks balanced."));
+      const { user } = await openedMidReply(script);
+      await act(async () => release());
+      await screen.findByText(/It looks balanced\./);
+
+      await user.keyboard("{Escape}");
+
+      await waitFor(() => expect(picture()).toBeNull());
+      expect(document.activeElement).toBe(lookedLines()[0]);
+    });
+
+    it("closes by its close button from the keyboard, with the keys back on the line", async () => {
+      const { script, release } = writesUntilReleased(says(" It looks balanced."));
+      const { user } = await openedMidReply(script);
+      await act(async () => release());
+      await screen.findByText(/It looks balanced\./);
+
+      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Close picture" }));
+      await user.keyboard("{Enter}");
+
+      await waitFor(() => expect(picture()).toBeNull());
+      expect(document.activeElement).toBe(lookedLines()[0]);
+    });
+
+    it("closes on a click on its dark ground, leaving the keys with no control", async () => {
+      const { script, release } = writesUntilReleased(says(" It looks balanced."));
+      const { user } = await openedMidReply(script);
+      await act(async () => release());
+      await screen.findByText(/It looks balanced\./);
+
+      await user.click(picture()!);
+
+      await waitFor(() => expect(picture()).toBeNull());
+      expect(document.activeElement).toBe(document.body);
+    });
+
+    it("closes when the chat is cleared", async () => {
+      const { script, release } = writesUntilReleased(says(" It looks balanced."));
+      const { user } = await openedMidReply(script);
+      await act(async () => release());
+      await screen.findByText(/It looks balanced\./);
+
+      await chooseFromChatMenu(user, "Clear chat");
+      await user.click(screen.getByRole("button", { name: "Clear" }));
+
+      await waitFor(() => expect(picture()).toBeNull());
+    });
+
+    it("closes when another project opens", async () => {
+      const { script, release } = writesUntilReleased(says(" It looks balanced."));
+      const { bridge, user } = await openedMidReply(script);
+      await act(async () => release());
+      await screen.findByText(/It looks balanced\./);
+      bridge.pickedInOpenPanel = { name: "Other", project: { ...project, tempoBpm: 77 } };
+
+      await act(async () => bridge.chooseFromFileMenu("open"));
+      await answerUnsavedPrompt(user, "Don't Save");
+
+      await waitFor(() => expect(picture()).toBeNull());
+    });
+  });
 });

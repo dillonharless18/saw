@@ -6,7 +6,7 @@ import { ChecklistView } from "./ChecklistView";
 import { leftWhenTheReplyEnded, NOTHING_UNCLAIMED, unlessEmpty, writtenButNotCarded, type AcceptedCard, type Cards, type ClosedCard, type ProposalLink, type SettingsChange, type Speaker, type UnclaimedCards } from "./entries";
 import { ExportedCards } from "./ExportedCards";
 import { LyricsCards, type LyricsEditing } from "./LyricsCardView";
-import { LookedAtWindow } from "./PictureParts";
+import { LookedAtWindow, type EnlargedLook } from "./PictureParts";
 import { ProposalCard, type ProposalAnswers } from "./ProposalCard";
 import { QuestionCards } from "./QuestionCardView";
 
@@ -20,6 +20,7 @@ export interface CardsAt {
   rememberCards(ids: readonly number[] | undefined): ReactNode;
   coloursCards(ids: readonly number[] | undefined): ReactNode;
   onShowInFinder(path: string): void;
+  look: EnlargedLook;
 }
 
 export interface SettledCardsAt extends CardsAt {
@@ -97,8 +98,8 @@ const CARD_KINDS: { [K in CardName]: CardKind<K> } = {
   },
   lookedAt: {
     claimed: unlessEmpty,
-    settled: (pictures) => <LookedAtWindow pictures={pictures} />,
-    live: (pictures) => <LookedAtWindow pictures={pictures} />,
+    settled: (pictures, at) => <LookedAtWindow pictures={pictures} look={at.look} />,
+    live: (pictures, at) => <LookedAtWindow pictures={pictures} look={at.look} />,
   },
   exported: {
     claimed: unlessEmpty,

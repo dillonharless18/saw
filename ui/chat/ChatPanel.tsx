@@ -86,7 +86,7 @@ import { CurrentEntry, StillOpen } from "./CurrentEntry";
 import { claimCards, LiveCards, type CardsAt, type SettledCardsAt } from "./cardKinds";
 import { forModel, hasSomethingToSend, NOTHING_QUOTED, partsShown, sentParts, shownText, withoutPart, withQuote, type MessagePart } from "./quotes";
 import { QuotedAboveTheBox, ReplyButton } from "./QuoteParts";
-import { PicturesAboveTheBox } from "./PictureParts";
+import { EnlargedLookPicture, PicturesAboveTheBox, useEnlargedLook } from "./PictureParts";
 import type { ReadPicture } from "./readPicture";
 import { windowLooked } from "./windowLook";
 import { quoteInSelection, type Offered } from "./quoteSelection";
@@ -252,6 +252,7 @@ export function ChatPanel({
   if (seen !== lastSeen) setLastSeen(seen);
   const [confirmingClear, setConfirmingClear] = useState(false);
   const clearQuestion = useKeysBackToOpener(() => setConfirmingClear(false));
+  const look = useEnlargedLook();
   const [spentInChat, setSpentInChat] = useState<SpentInChat>(NOTHING_SPENT_IN_CHAT);
   const [pending, setPending] = useState<Pending | null>(null);
   const [draft, setDraft] = useState("");
@@ -302,6 +303,7 @@ export function ChatPanel({
     heldThisAnswer.current = NOTHING_HELD;
     questionCards.leave([]);
     setConfirmingClear(false);
+    look.forget();
     setQuoted(NOTHING_QUOTED);
     setOffered(null);
     jumpToNewest();
@@ -726,6 +728,7 @@ export function ChatPanel({
     rememberCards: rememberCardsOf,
     coloursCards: coloursCardsOf,
     onShowInFinder: showInFinder,
+    look,
   };
   const settledCardsAt: SettledCardsAt = {
     ...cardsAt,
@@ -773,6 +776,7 @@ export function ChatPanel({
         {pending && <StatusLine status={pending.status} />}
         {newBelow && <NewMessageButton onClick={jumpToNewest} />}
       </div>
+      <EnlargedLookPicture look={look} />
 
       {tokenTotal(spentInChat.spent.tokens) > 0 && (
         <SpentSummary label="This chat" name="What this chat cost" spent={spentInChat.spent} className="chat-spent" restored={spentInChat.restored} lensCost={lensCostWorded(lensOf(lens))} />

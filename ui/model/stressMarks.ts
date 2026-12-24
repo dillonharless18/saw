@@ -6,7 +6,7 @@ import { isYourMark, overridesKey, overridesOf } from "./wordStress/overrides";
 import { isKnown, stressDigits, thenAskingTheRest, UNKNOWN, type Language, type Stress, type StressAnswers, type StressBatch } from "./wordStress/port";
 import { splitsListed, type Splits } from "./wordStress/splits";
 import { chosenWaysOf, isChosenWay, waysListed } from "./wordStress/ways";
-import type { WordMarks } from "./wordStress/wordsMarked";
+import type { WordMarks, WordNamed } from "./wordStress/wordsMarked";
 
 export const wordMarksKey = ({ stressOverrides, syllableSplits, wordWays }: WordMarks): string =>
   `${overridesKey(stressOverrides)} ${JSON.stringify(splitsListed(syllableSplits))} ${JSON.stringify(waysListed(wordWays).map(({ language, word, way }) => [language, word, way.sounds]))}`;
@@ -56,12 +56,7 @@ export const keptCheck = (
   choices,
 });
 
-export interface WordInALanguage {
-  language: Language;
-  word: string;
-}
-
-export const wordsWithAChoice = (checks: Iterable<KeptStressCheck>): WordInALanguage[] =>
+export const wordsWithAChoice = (checks: Iterable<KeptStressCheck>): WordNamed[] =>
   [...checks].flatMap((check) => check.choices.map((word) => ({ language: check.asked.language, word })));
 
 export const isJudgedWith = (check: KeptStressCheck, marks: WordMarks): boolean => check.judgedWith === wordMarksKey(marks);

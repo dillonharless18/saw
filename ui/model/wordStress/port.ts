@@ -11,11 +11,11 @@ export const STRESS_IN_WORDS: Readonly<Record<Stress, string>> = { primary: "str
 export interface WordStress {
   stresses: readonly Stress[];
   source: string;
-  ways?: readonly WaySaid[];
-  said?: WaySaid;
+  ways?: readonly Way[];
+  said?: Way;
 }
 
-export interface WaySaid {
+export interface Way {
   sounds: string;
   stresses: readonly Stress[];
   spelled: string;

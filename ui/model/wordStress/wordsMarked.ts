@@ -23,7 +23,7 @@ export interface WordNamed {
   word: string;
 }
 
-const entryKey = ({ language, word }: { language: string; word: string }) => `${language} ${word}`;
+const entryKey = ({ language, word }: WordNamed) => `${language} ${word}`;
 
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 

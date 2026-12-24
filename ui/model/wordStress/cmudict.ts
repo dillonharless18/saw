@@ -1,5 +1,5 @@
 import { soundsSpelled, stressesOfSounds } from "./arpabet";
-import { known, UNKNOWN, type Language, type Stress, type StressSource, type WaySaid } from "./port";
+import { known, UNKNOWN, type Language, type Stress, type StressSource, type Way } from "./port";
 
 export const CMUDICT = "CMUdict";
 
@@ -13,7 +13,7 @@ export const ENGLISH_WEAK_WORDS: ReadonlySet<string> = new Set(
 
 export type Sounds = string;
 
-export type Way = WaySaid;
+export type { Way };
 
 const ANOTHER_WAY = /\(\d+\)$/;
 

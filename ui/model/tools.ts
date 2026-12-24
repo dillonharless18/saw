@@ -2279,7 +2279,7 @@ const MARK_WORD_STRESS_SPEC: ToolSpec = {
     "check_lyric_stress. The user clicks the marks over sung syllables in the piano roll after a check, and sees them " +
     "under Lyrics. split types a word's syllables, used in place of its notes (the check says where they " +
     "don't match); from_notes undoes it. way picks which of a word's dictionary ways it is said (the check names words " +
-    "with several). Change one only when the user says how a word is said; tell them. It changes no music.",
+    "with several). Change any only when the user says how a word is said; tell them. It changes no music.",
   inputSchema: {
     type: "object",
     properties: {

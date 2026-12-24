@@ -1,4 +1,5 @@
 import { cmudictEntries, cmudictSource, cmudictWays, type Sounds } from "./cmudict";
+import type { StressSource } from "./port";
 
 let loading: Promise<ReadonlyMap<string, readonly Sounds[]>> | null = null;
 
@@ -8,7 +9,7 @@ const bundledEntries = () => (loading ??= bundle().then(({ DICTIONARY }) => cmud
 
 export const bundledWays = cmudictWays(bundledEntries);
 
-export const bundledCmudict = {
+export const bundledCmudict: StressSource & { notice(): Promise<string> } = {
   ...cmudictSource(bundledEntries),
   notice: async () => (await bundle()).NOTICE,
 };

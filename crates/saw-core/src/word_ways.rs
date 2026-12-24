@@ -29,7 +29,7 @@ impl WordWay {
         let forgets = sounds.is_empty();
         if !is_keepable_word(word) || !(forgets || are_sounds(sounds)) {
             return Err(format!(
-                "\"{word}\" said \"{sounds}\" cannot be chosen: a word is one word of up to {LONGEST_STRESSED_WORD} letters, its way the dictionary's sounds, up to {MOST_STRESSED_SYLLABLES} vowels each with a stress digit of 0, 1 or 2"
+                "\"{word}\" said \"{sounds}\" cannot be chosen: a word is one word of up to {LONGEST_STRESSED_WORD} letters, its way the dictionary's sounds, up to {MOST_SOUNDS} of them and {MOST_STRESSED_SYLLABLES} vowels, each vowel with a stress digit of 0, 1 or 2"
             ));
         }
         Ok(WordWay { language, word: word.to_string(), sounds: (!forgets).then(|| sounds.to_string()) })

@@ -394,7 +394,10 @@ describe("which way a word is said", () => {
     await user.selectOptions(said(), "Not chosen (ruh-KORD)");
 
     expect(bridge.wordWayCalls.at(-1)).toEqual({ ...RECORD_NOUN, sounds: "" });
+    await waitFor(() => expect(said().value).toBe(""));
+    expect(document.activeElement).toBe(said());
     await waitFor(() => expect(markedInTheRoll()).toBe(2));
+    expect(document.activeElement).toBe(said());
   });
 
   it("is chosen by Claude too, by its number, through the call the entry makes, and the next check judges the word that way", async () => {

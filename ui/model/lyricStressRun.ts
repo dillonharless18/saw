@@ -74,5 +74,5 @@ export async function checkLyricStress(project: ProjectView, asked: StressCheckA
   const answers = await source.stressesOf(words.map((word) => word.key), asked.language);
   const splits = splitsIn(project.syllableSplits, asked.language);
   const check = lyricStressCheck({ trackId: plan.trackId, words, answers, splits, meter: plan.meter });
-  return { told: stressCheckTold(check, plan.where), trackId: plan.trackId, findings: check.findings, words, answers, splits, choices: check.choices.map(({ word }) => word) };
+  return { told: stressCheckTold(check, plan.where), trackId: plan.trackId, findings: check.findings, words, answers, splits, choices: [...check.choices, ...check.chosen].map(({ word }) => word) };
 }

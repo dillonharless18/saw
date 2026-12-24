@@ -1,7 +1,7 @@
 import type { NoteView, TrackId } from "../bridge";
 import { asChecked, type Finding, type NoteAsChecked } from "./findings";
 import { isYourMark, YOUR_MARK } from "./wordStress/overrides";
-import { isKnown, wordKey, type Stress, type StressAnswer, type WaySaid, type WordStress } from "./wordStress/port";
+import { isKnown, wordKey, type Stress, type StressAnswer, type Way, type WordStress } from "./wordStress/port";
 import { isChosenWay, waysNumbered } from "./wordStress/ways";
 import { splitShown, type Splits } from "./wordStress/splits";
 import { plural } from "./toldWords";
@@ -36,19 +36,19 @@ export interface StressCheck {
   splitNotSung: string[];
   yours: string[];
   chosen: WordSaid[];
-  choices: WordWays[];
+  choices: ChoiceFound[];
   shared: number;
   words: number;
 }
 
 export interface WordSaid {
   word: string;
-  way: WaySaid;
+  way: Way;
 }
 
-export interface WordWays {
+export interface ChoiceFound {
   word: string;
-  ways: readonly WaySaid[];
+  ways: readonly Way[];
 }
 
 const isShared = (lyric: string) => lyric.trim().includes(" ");
@@ -303,8 +303,8 @@ function tally(check: StressCheck, word: SungWord, answer: StressAnswer | undefi
   }
   check.words++;
   if (isYourMark(answer)) addOnce(check.yours, word.key);
-  if (isKnown(answer) && isChosenWay(answer) && answer.said && !check.chosen.some((each) => each.word === word.key)) check.chosen.push({ word: word.key, way: answer.said });
-  if (isKnown(answer) && hasAChoice(word, answer, verdict) && !check.choices.some((each) => each.word === word.key)) check.choices.push({ word: word.key, ways: answer.ways ?? [] });
+  if (isChosenWay(answer) && !check.chosen.some((each) => each.word === word.key)) check.chosen.push({ word: word.key, way: answer.said });
+  if (isKnown(answer) && hasAChoice(word, answer, verdict) && !check.choices.some((each) => each.word === word.key)) check.choices.push({ word: word.key, ways: answer.ways });
   if (verdict.kind === "unknown") addOnce(check.unknown, word.key);
   if (verdict.kind === "notLinedUp") check.notLinedUp.push(verdict.told);
   if (verdict.kind === "splitNotSung") check.splitNotSung.push(verdict.told);
@@ -312,7 +312,8 @@ function tally(check: StressCheck, word: SungWord, answer: StressAnswer | undefi
 
 const judgedAs = (verdict: Verdict) => (verdict.kind === "judged" ? verdict.stresses.join() : null);
 
-function hasAChoice(word: SungWord, { ways = [] }: WordStress, verdict: Verdict): boolean {
+function hasAChoice(word: SungWord, answer: WordStress, verdict: Verdict): answer is WordStress & { ways: readonly Way[] } {
+  const ways = answer.ways ?? [];
   if (verdict.kind !== "judged" && verdict.kind !== "notLinedUp") return false;
   return ways.slice(1).some((way) => {
     const stresses = stressesJudged(word, way.stresses, verdict.split);
@@ -358,8 +359,11 @@ export const MOST_RESULT_CHARACTERS = 4800;
 
 const MOST_WORDS_LISTED = 30;
 
-const listed = (items: readonly string[]) =>
-  items.length > MOST_WORDS_LISTED ? `${items.slice(0, MOST_WORDS_LISTED).join(", ")} and ${items.length - MOST_WORDS_LISTED} more` : items.join(", ");
+
+const listedWith = (items: readonly string[], between: string) =>
+  items.length > MOST_WORDS_LISTED ? `${items.slice(0, MOST_WORDS_LISTED).join(between)} and ${items.length - MOST_WORDS_LISTED} more` : items.join(between);
+
+const listed = (items: readonly string[]) => listedWith(items, ", ");
 
 const mismatchesCounted = (count: number) => (count === 0 ? "no stress mismatches" : `${count} stress mismatch${count === 1 ? "" : "es"}`);
 
@@ -369,11 +373,10 @@ const findingLines = (findings: readonly Finding[]): string[] => [
   ...[...new Set(findings.map((finding) => finding.why))].map((why) => `Why: ${why}.`),
 ];
 
-const firstListed = <T>(items: readonly T[]) => items.slice(0, MOST_WORDS_LISTED);
 
-const chosenTold = (chosen: readonly WordSaid[]) => firstListed(chosen).map(({ word, way }) => `"${word}" ${way.spelled}`).join(", ");
+const chosenTold = (chosen: readonly WordSaid[]) => listedWith(chosen.map(({ word, way }) => `"${word}" ${way.spelled}`), ", ");
 
-const choicesTold = (choices: readonly WordWays[]) => firstListed(choices).map(({ word, ways }) => `"${word}" ${waysNumbered(ways)}`).join("; ");
+const choicesTold = (choices: readonly ChoiceFound[]) => listedWith(choices.map(({ word, ways }) => `"${word}" ${waysNumbered(ways)}`), "; ");
 
 const wordsNotJudgedLines = ({ unknown, notLinedUp, splitNotSung, yours, chosen, choices, shared }: StressCheck): string[] =>
   [

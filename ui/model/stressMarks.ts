@@ -5,8 +5,7 @@ import { checkLyricStress, stressCheckPlan, wordsToAsk, type StressCheckAsked, t
 import { isYourMark, overridesKey, overridesOf } from "./wordStress/overrides";
 import { isKnown, stressDigits, thenAskingTheRest, UNKNOWN, type Language, type Stress, type StressAnswers, type StressBatch } from "./wordStress/port";
 import { splitsListed, type Splits } from "./wordStress/splits";
-
-export type WordMarks = Pick<ProjectView, "stressOverrides" | "syllableSplits">;
+import type { WordMarks } from "./wordStress/wordsMarked";
 
 export const wordMarksKey = ({ stressOverrides, syllableSplits }: WordMarks): string => `${overridesKey(stressOverrides)} ${JSON.stringify(splitsListed(syllableSplits))}`;
 
@@ -98,6 +97,8 @@ const cycledAt = (stresses: readonly Stress[], at: number): Stress[] => withStre
 export const markCycled = ({ wordStresses, syllablesSung, syllable }: StressMark): string =>
   stressDigits(cycledAt(wordStresses ?? allWeak(syllablesSung), syllable));
 
+export const yourMarksThen = (marks: WordMarks, rest: StressBatch): StressBatch => thenAskingTheRest(overridesOf(marks.stressOverrides), rest);
+
 const answeredBefore = (beneath: StressAnswers): StressBatch => ({
   name: "the check's earlier answers",
   async stressesOf(words) {
@@ -112,6 +113,6 @@ export function stillLinedUp(project: ProjectView, asked: StressCheckAsked): boo
 
 export async function rechecked(project: ProjectView, kept: KeptStressCheck, dictionaries: StressBatch): Promise<KeptStressCheck | null> {
   if (!stillLinedUp(project, kept.asked)) return null;
-  const source = thenAskingTheRest(overridesOf(project.stressOverrides), thenAskingTheRest(answeredBefore(kept.beneath), dictionaries));
+  const source = yourMarksThen(project, thenAskingTheRest(answeredBefore(kept.beneath), dictionaries));
   return keptCheck(kept.asked, await checkLyricStress(project, kept.asked, source), project, kept.beneath);
 }

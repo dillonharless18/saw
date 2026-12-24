@@ -14,8 +14,7 @@ import { useEditResults } from "./app/useEditResults";
 import { useEngineFeeds } from "./app/useEngineFeeds";
 import { useExports } from "./app/useExports";
 import { useChecks } from "./app/useChecks";
-import { NO_OVERRIDES } from "./model/wordStress/overrides";
-import { NO_SYLLABLE_SPLITS } from "./model/wordStress/splits";
+import { NO_WORD_MARKS } from "./model/wordStress/wordsMarked";
 import { useFileMenu } from "./app/useFileMenu";
 import { useFileWork } from "./app/useFileWork";
 import { useLyricEditing } from "./app/useLyricEditing";
@@ -653,8 +652,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
             notesForWords={notesForWords}
             lens={whole?.lens ?? null}
             marks={{
-              overrides: whole?.stressOverrides ?? NO_OVERRIDES,
-              splits: whole?.syllableSplits ?? NO_SYLLABLE_SPLITS,
+              wordMarks: whole ?? NO_WORD_MARKS,
               onClear: checks.onClearMark,
               onSplit: checks.onSplit,
             }}

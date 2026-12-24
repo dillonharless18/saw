@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { markAsked, markDoneTold, marksTold } from "./stressMarkRun";
+import { NO_WORD_MARKS } from "./wordStress/wordsMarked";
 
 describe("what Claude asks of the user's stress marks", () => {
   it("takes a word as its key, and stresses as digits", () => {
@@ -37,8 +38,8 @@ describe("what Claude asks of the user's stress marks", () => {
   });
 
   it("tells the marks, or that there are none", () => {
-    expect(marksTold({}, {})).toBe("The user has marked no word's stress in this project.\nEvery word's syllables come from the notes it is sung on.");
-    expect(marksTold({ en: { desert: "01" } }, { en: { tomorrow: "to-mor-row" } })).toBe(
+    expect(marksTold(NO_WORD_MARKS)).toBe("The user has marked no word's stress in this project.\nEvery word's syllables come from the notes it is sung on.");
+    expect(marksTold({ stressOverrides: { en: { desert: "01" } }, syllableSplits: { en: { tomorrow: "to-mor-row" } } })).toBe(
       'The user\'s stress marks in this project:\nen "desert": 01 (2 syllables, stressed on the 2nd)\n' +
         'Words whose syllables the user typed, used in place of the notes they are sung on:\nen "tomorrow": to-mor-row',
     );
@@ -71,10 +72,10 @@ describe("what Claude asks of the user's stress marks", () => {
     [113, "113th"],
   ])("tells a mark stressed on syllable %i as the %s", (place, told) => {
     const stresses = `${"0".repeat(place - 1)}1`;
-    expect(markDoneTold({ action: "set", language: "en", word: "long", stresses }, {}, {})).toContain(`, stressed on the ${told}.`);
+    expect(markDoneTold({ action: "set", language: "en", word: "long", stresses }, NO_WORD_MARKS)).toContain(`, stressed on the ${told}.`);
   });
 
   it("tells a mark with no syllable stressed as none stressed", () => {
-    expect(markDoneTold({ action: "set", language: "en", word: "the", stresses: "0" }, {}, {})).toContain("1 syllable, none stressed.");
+    expect(markDoneTold({ action: "set", language: "en", word: "the", stresses: "0" }, NO_WORD_MARKS)).toContain("1 syllable, none stressed.");
   });
 });

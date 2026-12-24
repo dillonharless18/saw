@@ -1,13 +1,12 @@
 import { useId, useState, type FormEvent } from "react";
-import type { StressOverrides, SyllableSplits } from "../bridge";
+import type { SyllableSplits } from "../bridge";
 import { isOneOf } from "../model/toolRequests";
 import { LANGUAGE_NAMES, LANGUAGES, STRESS_IN_WORDS, type Language, type Stress } from "../model/wordStress/port";
 import { splitShown, splitTyped, wordSplitTyped, type Refused, type WordSplit } from "../model/wordStress/splits";
-import { languageOffered, wordsMarked, type WordMarked } from "../model/wordStress/wordsMarked";
+import { languageOffered, wordsMarked, type WordMarked, type WordMarks } from "../model/wordStress/wordsMarked";
 
 export interface StressMarkListProps {
-  overrides: StressOverrides;
-  splits: SyllableSplits;
+  wordMarks: WordMarks;
   onClear(language: string, word: string): void;
   onSplit(language: string, word: string, syllables: string): void;
 }
@@ -128,13 +127,13 @@ function AnyWordSplitField({ splits, language, onLanguage, onSplit }: AnyWordSpl
   );
 }
 
-export function StressMarkList({ overrides, splits, onClear, onSplit }: StressMarkListProps) {
-  const marked = wordsMarked(overrides, splits);
+export function StressMarkList({ wordMarks, onClear, onSplit }: StressMarkListProps) {
+  const marked = wordsMarked(wordMarks);
   const [language, setLanguage] = useState(() => languageOffered(marked));
   return (
     <section aria-label="Your stress marks" className="stress-mark-list">
       <h3>Your stress marks</h3>
-      <AnyWordSplitField splits={splits} language={language} onLanguage={setLanguage} onSplit={onSplit} />
+      <AnyWordSplitField splits={wordMarks.syllableSplits} language={language} onLanguage={setLanguage} onSplit={onSplit} />
       {marked.length === 0 ? (
         <p className="lens-note">
           None yet. After Claude checks the words' stress, click the marks over the sung syllables in the piano roll to say how a

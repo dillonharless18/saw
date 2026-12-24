@@ -1,8 +1,8 @@
-import type { StressOverrides, SyllableSplits } from "../bridge";
 import { invalidInput, isOneOf, type Checked } from "./toolRequests";
 import { overridesListed } from "./wordStress/overrides";
 import { isStressDigits, LANGUAGES, oneWordKey, stressDigits, type Language } from "./wordStress/port";
 import { splitShown, splitsListed, splitTyped } from "./wordStress/splits";
+import type { WordMarks } from "./wordStress/wordsMarked";
 import { plural } from "./toldWords";
 
 export const MARK_ACTIONS = ["list", "set", "clear", "split", "from_notes"] as const;
@@ -55,9 +55,9 @@ const endsInElevenToThirteen = (n: number) => n % 100 >= 11 && n % 100 <= 13;
 
 const ordinal = (n: number) => `${n}${endsInElevenToThirteen(n) ? "th" : (ORDINAL_SUFFIXES[n % 10] ?? "th")}`;
 
-export function marksTold(overrides: StressOverrides, splits: SyllableSplits): string {
-  const marks = overridesListed(overrides).map(({ language, word, stresses }) => `${language} "${word}": ${stressDigits(stresses)} (${syllablesWorded(stressDigits(stresses))})`);
-  const typed = splitsListed(splits).map(({ language, word, syllables }) => `${language} "${word}": ${splitShown(syllables)}`);
+export function marksTold({ stressOverrides, syllableSplits }: WordMarks): string {
+  const marks = overridesListed(stressOverrides).map(({ language, word, stresses }) => `${language} "${word}": ${stressDigits(stresses)} (${syllablesWorded(stressDigits(stresses))})`);
+  const typed = splitsListed(syllableSplits).map(({ language, word, syllables }) => `${language} "${word}": ${splitShown(syllables)}`);
   const marksLine = marks.length === 0 ? "The user has marked no word's stress in this project." : `The user's stress marks in this project:\n${marks.join("\n")}`;
   const splitsLine =
     typed.length === 0
@@ -79,7 +79,7 @@ function doneTold(asked: Exclude<MarkAsked, { action: "list" }>): string {
   }
 }
 
-export function markDoneTold(asked: MarkAsked, overrides: StressOverrides, splits: SyllableSplits): string {
-  if (asked.action === "list") return marksTold(overrides, splits);
-  return `${doneTold(asked)} The marks and mismatches of checks already run follow it in the piano roll.\n${marksTold(overrides, splits)}`;
+export function markDoneTold(asked: MarkAsked, marks: WordMarks): string {
+  if (asked.action === "list") return marksTold(marks);
+  return `${doneTold(asked)} The marks and mismatches of checks already run follow it in the piano roll.\n${marksTold(marks)}`;
 }

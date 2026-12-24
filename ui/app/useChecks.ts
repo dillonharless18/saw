@@ -2,11 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Bridge, NoteRef, NoteView, ProjectView, TrackId } from "../bridge";
 import { findingsStillTrue, NO_FINDINGS, type Finding, type OnFindings } from "../model/findings";
 import { LYRIC_STRESS } from "../model/lyricStress";
-import { isJudgedWith, markCycled, rechecked, stressMarksOnRoll, wordMarksKey, type KeptStressCheck, type StressMark } from "../model/stressMarks";
+import { isJudgedWith, markCycled, rechecked, stressMarksOnRoll, wordMarksKey, yourMarksThen, type KeptStressCheck, type StressMark } from "../model/stressMarks";
 import { WORD_STRESS } from "../model/wordStress/chain";
-import { NO_OVERRIDES, overridesOf } from "../model/wordStress/overrides";
-import { NO_SYLLABLE_SPLITS } from "../model/wordStress/splits";
-import { thenAskingTheRest, type StressBatch } from "../model/wordStress/port";
+import type { StressBatch } from "../model/wordStress/port";
+import { NO_WORD_MARKS } from "../model/wordStress/wordsMarked";
 import { messageOf } from "../errors";
 import { useLatest } from "../useLatest";
 
@@ -58,7 +57,7 @@ export function useChecks({ shown, whole, projectsOpened, bridge, onProject, onR
   const onFindings: OnFindings = useCallback((checker, trackIds, fresh) => {
     setFindings((kept) => withFindingsFor(kept, checker, trackIds, fresh));
   }, []);
-  const stressSource = useCallback((): StressBatch => thenAskingTheRest(overridesOf(wholeNow.current?.stressOverrides ?? NO_OVERRIDES), WORD_STRESS), [wholeNow]);
+  const stressSource = useCallback((): StressBatch => yourMarksThen(wholeNow.current ?? NO_WORD_MARKS, WORD_STRESS), [wholeNow]);
   const onStressChecked = useCallback((kept: KeptStressCheck) => setStressChecks((checks) => new Map(checks).set(kept.trackId, kept)), []);
 
   useEffect(() => {
@@ -66,7 +65,7 @@ export function useChecks({ shown, whole, projectsOpened, bridge, onProject, onR
     setFindings(NO_FINDINGS);
   }, [projectsOpened]);
 
-  const marksNow = wordMarksKey({ stressOverrides: whole?.stressOverrides ?? NO_OVERRIDES, syllableSplits: whole?.syllableSplits ?? NO_SYLLABLE_SPLITS });
+  const marksNow = wordMarksKey(whole ?? NO_WORD_MARKS);
   useEffect(() => {
     const project = wholeNow.current;
     if (!project) return;

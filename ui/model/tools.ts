@@ -2302,13 +2302,12 @@ export function markWordStressTool(bridge: Pick<Bridge, "setStressOverride" | "s
     async run(input) {
       const asked = requested(markAsked(input));
       if (asked.action === "list") {
-        const { stressOverrides, syllableSplits } = projectFrom(projectNow);
-        return markDoneTold(asked, stressOverrides, syllableSplits);
+        return markDoneTold(asked, projectFrom(projectNow));
       }
       const set = "stresses" in asked ? bridge.setStressOverride(asked.language, asked.word, asked.stresses) : bridge.setSyllableSplit(asked.language, asked.word, asked.syllables);
       const project = await fromCore(set);
       onMarked(project);
-      return markDoneTold(asked, project.stressOverrides, project.syllableSplits);
+      return markDoneTold(asked, project);
     },
   };
 }

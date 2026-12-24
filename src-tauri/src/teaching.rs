@@ -249,7 +249,7 @@ mod tests {
     use super::*;
     use crate::humming::{Listens, NotStarted, Voice, VoiceTakeKind, listens_for};
     use crate::testing::app_state_on_an_engine;
-    use crate::testing::synthetic_hits::{MIC_RATE, TemporaryFolder, boom_ts_psh, mic_hearing, noise, phrase_of, silence, sounds_of, thump};
+    use crate::testing::synthetic_hits::{MIC_RATE, boom_ts_psh, mic_hearing, noise, phrase_of, silence, sounds_of, thump};
     use crate::testing::NoMic;
 
     const SAMPLE_RATE: u32 = 48_000;
@@ -258,14 +258,14 @@ mod tests {
         view.sounds.iter().map(|sound| sound.hits.len()).sum()
     }
 
-    fn saw_folder(name: &str) -> TemporaryFolder {
-        TemporaryFolder(saw_test_folders::scratch(&format!("teaching-{name}")))
+    fn saw_folder(name: &str) -> std::path::PathBuf {
+        saw_test_folders::scratch(&format!("teaching-{name}"))
     }
 
     struct Teaching {
         state: AppState,
         processor: AudioProcessor,
-        folder: TemporaryFolder,
+        folder: std::path::PathBuf,
     }
 
     impl Teaching {
@@ -273,7 +273,7 @@ mod tests {
             let (state, processor) = app_state_on_an_engine(Session::new(Project::demo()), SAMPLE_RATE);
             let folder = saw_folder(name);
             let mut voice = Voice::from(Box::new(mic));
-            voice.taught_sounds_kept_in(folder.0.clone());
+            voice.taught_sounds_kept_in(folder.clone());
             *state.voice.lock().unwrap() = voice;
             Self { state, processor, folder }
         }
@@ -288,7 +288,7 @@ mod tests {
         }
 
         fn kept(&self) -> TaughtSounds {
-            let kept = taught_sounds_in(&self.folder.0);
+            let kept = taught_sounds_in(&self.folder);
             assert_eq!(kept.refused, None);
             kept.taught
         }
@@ -310,7 +310,7 @@ mod tests {
         assert_eq!(taught.taught.pads, PADS.map(Pad::name));
         assert_eq!(hit_count(&taught.taught), 6);
         for sound in teaching.kept().sounds() {
-            assert_eq!(clips_of(&teaching.folder.0, sound.id).len(), sound.examples.len());
+            assert_eq!(clips_of(&teaching.folder, sound.id).len(), sound.examples.len());
         }
         assert_eq!(taught_sounds_shown(&teaching.state), Ok(taught.taught));
     }
@@ -324,7 +324,7 @@ mod tests {
 
         assert_eq!(shown.sounds[0].pad, "low tom");
         assert_eq!(teaching.kept().sounds()[0].pad, Pad::LowTom);
-        let Listens::Beatbox(next_take) = listens_for(VoiceTakeKind::Beatbox, Some(teaching.folder.0.clone())) else { panic!("a beatbox") };
+        let Listens::Beatbox(next_take) = listens_for(VoiceTakeKind::Beatbox, Some(teaching.folder.clone())) else { panic!("a beatbox") };
         assert_eq!(next_take, teaching.kept());
         assert_eq!(next_take.matched(&next_take.sounds()[0].examples[0].sound).pad, Pad::LowTom);
     }
@@ -339,7 +339,7 @@ mod tests {
         assert_eq!(shown.sounds[0].pad, "cowbell");
         assert_eq!(teaching.kept().sounds()[0].pad, Pad::Cowbell);
         assert_eq!(taught_pad_played(&teaching.state, "cowbell"), Ok(()));
-        let Listens::Beatbox(next_take) = listens_for(VoiceTakeKind::Beatbox, Some(teaching.folder.0.clone())) else { panic!("a beatbox") };
+        let Listens::Beatbox(next_take) = listens_for(VoiceTakeKind::Beatbox, Some(teaching.folder.clone())) else { panic!("a beatbox") };
         assert_eq!(next_take.matched(&next_take.sounds()[0].examples[0].sound), Matched { pad: Pad::Cowbell, clear: true });
     }
 
@@ -374,7 +374,7 @@ mod tests {
 
         assert_eq!(shown.sounds.len(), 2);
         assert!(teaching.kept().sounds().iter().all(|sound| sound.id != TaughtSoundId(gone)));
-        assert!(clips_of(&teaching.folder.0, TaughtSoundId(gone)).is_empty());
+        assert!(clips_of(&teaching.folder, TaughtSoundId(gone)).is_empty());
     }
 
     #[test]
@@ -390,7 +390,7 @@ mod tests {
         let phrases: Vec<Option<u64>> = second.taught.sounds.iter().flat_map(|sound| &sound.hits).map(|hit| hit.phrase).collect();
         assert_eq!(phrases.iter().filter(|phrase| **phrase == Some(1)).count(), 6);
         for sound in teaching.kept().sounds() {
-            assert_eq!(clips_of(&teaching.folder.0, sound.id).len(), sound.examples.len());
+            assert_eq!(clips_of(&teaching.folder, sound.id).len(), sound.examples.len());
         }
     }
 
@@ -402,21 +402,21 @@ mod tests {
 
         let [sound] = taught.taught.sounds.as_slice() else { panic!("one sound: {taught:?}") };
         assert_eq!((sound.pad, sound.hits.len()), ("high tom", 6));
-        assert_eq!(clips_of(&teaching.folder.0, TaughtSoundId(sound.id)).len(), 6);
+        assert_eq!(clips_of(&teaching.folder, TaughtSoundId(sound.id)).len(), 6);
     }
 
     #[test]
     fn a_hit_split_off_is_kept_as_a_sound_of_its_own_with_its_clip() {
         let teaching = Teaching::beatboxing("split", &phrase_of(&[thump(0.5), thump(0.7), thump(0.6)]));
         let kick = teaching.teach(Aim::NewSounds).taught.sounds[0].clone();
-        let second_clip = clips_of(&teaching.folder.0, TaughtSoundId(kick.id))[1].clone();
+        let second_clip = clips_of(&teaching.folder, TaughtSoundId(kick.id))[1].clone();
 
         let shown = taught_hit_split(&teaching.state, kick.id, 1).unwrap();
 
         assert_eq!(shown.sounds.iter().map(|sound| (sound.pad, sound.hits.len())).collect::<Vec<_>>(), [("kick", 2), ("kick", 1)]);
         assert_eq!(shown.sounds[1].hits[0], kick.hits[1]);
-        assert_eq!(clips_of(&teaching.folder.0, TaughtSoundId(shown.sounds[1].id)), vec![second_clip]);
-        assert_eq!(clips_of(&teaching.folder.0, TaughtSoundId(kick.id)).len(), 2);
+        assert_eq!(clips_of(&teaching.folder, TaughtSoundId(shown.sounds[1].id)), vec![second_clip]);
+        assert_eq!(clips_of(&teaching.folder, TaughtSoundId(kick.id)).len(), 2);
         assert_eq!(taught_view(&teaching.kept(), None), shown);
     }
 
@@ -426,13 +426,13 @@ mod tests {
         let kicks = sounds_of(&phrase_of(&[thump(0.5), thump(0.7)]));
         let (taught, kick) = TaughtSounds::default().taught(Pad::Kick, kicks).unwrap();
         let clip = |seed: f32| MonoSound { samples: (0..480).map(|n| (n as f32 * seed).sin() * 0.5).collect(), rate: MIC_RATE };
-        keep_taught_sounds(&teaching.folder.0, &taught, &[(kick, clip(0.01)), (kick, clip(0.02)), (kick, clip(0.03))]).unwrap();
+        keep_taught_sounds(&teaching.folder, &taught, &[(kick, clip(0.01)), (kick, clip(0.02)), (kick, clip(0.03))]).unwrap();
 
         let shown = taught_hit_split(&teaching.state, kick.0, 1).unwrap();
 
         assert_eq!(shown.sounds.len(), 2);
-        assert_eq!(clips_of(&teaching.folder.0, kick).len(), 3);
-        assert!(clips_of(&teaching.folder.0, TaughtSoundId(shown.sounds[1].id)).is_empty());
+        assert_eq!(clips_of(&teaching.folder, kick).len(), 3);
+        assert!(clips_of(&teaching.folder, TaughtSoundId(shown.sounds[1].id)).is_empty());
         assert_eq!(taught_hit_played(&teaching.state, kick.0, 0), Ok(()));
     }
 
@@ -456,7 +456,7 @@ mod tests {
 
         assert_eq!(taught.ended, PhraseEnded::NoHits);
         assert!(taught.taught.sounds.is_empty());
-        assert!(!teaching.folder.0.exists(), "nothing is written");
+        assert!(!teaching.folder.exists(), "nothing is written");
     }
 
     #[test]
@@ -466,7 +466,7 @@ mod tests {
         let taught = teaching.teach(Aim::NewSounds);
 
         assert_eq!(taught.ended, PhraseEnded::MicRefused);
-        assert!(!teaching.folder.0.exists(), "nothing is written");
+        assert!(!teaching.folder.exists(), "nothing is written");
     }
 
     #[test]
@@ -537,7 +537,7 @@ mod tests {
     #[test]
     fn a_taught_sounds_file_saw_cannot_read_is_shown_in_words_and_left_untouched() {
         let teaching = Teaching::beatboxing("unreadable", &boom_ts_psh());
-        let file = teaching.folder.0.join(saw_engine::TAUGHT_SOUNDS_FOLDER).join(saw_core::storage::TAUGHT_SOUNDS_FILE);
+        let file = teaching.folder.join(saw_engine::TAUGHT_SOUNDS_FOLDER).join(saw_core::storage::TAUGHT_SOUNDS_FILE);
         std::fs::create_dir_all(file.parent().unwrap()).unwrap();
         std::fs::write(&file, "not a taught sounds file").unwrap();
 
@@ -557,7 +557,7 @@ mod tests {
     fn a_sound_with_no_clip_kept_says_so_when_played() {
         let teaching = Teaching::beatboxing("no-clip", &phrase_of(&[thump(0.5)]));
         let (taught, id) = TaughtSounds::default().taught(Pad::Kick, sounds_of(&phrase_of(&[thump(0.5)]))).unwrap();
-        keep_taught_sounds(&teaching.folder.0, &taught, &[]).unwrap();
+        keep_taught_sounds(&teaching.folder, &taught, &[]).unwrap();
 
         assert_eq!(taught_sound_played(&teaching.state, id.0), Err(NO_CLIP.to_string()));
     }

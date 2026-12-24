@@ -171,7 +171,6 @@ fn a_folder_is_listed_by_file_name_with_the_sounds_extension_only_and_the_root_h
     assert_eq!(root_holding(std::slice::from_ref(&elsewhere), GALAXY_PAD), None);
     let paths = ["Effects/Reverb/Hall.ir".to_string(), GALAXY_PAD.to_string()];
     assert_eq!(first_held(&[elsewhere, root.clone()], &paths), Some((GALAXY_PAD.to_string(), root.clone())));
-    fs::remove_dir_all(root).expect("scratch folder removed");
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -344,5 +343,4 @@ fn a_path_that_is_absolute_or_climbs_out_of_its_folder_is_held_by_no_sound_folde
     let absolute = root.join(GALAXY_PAD).display().to_string();
     assert_eq!(root_holding(std::slice::from_ref(&root), &absolute), None);
     assert_eq!(root_holding(&[root.join("Instruments")], &format!("../{GALAXY_PAD}")), None);
-    fs::remove_dir_all(root).expect("scratch folder removed");
 }

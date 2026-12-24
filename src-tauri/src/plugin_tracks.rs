@@ -518,12 +518,6 @@ mod tests {
         }
     }
 
-    impl Drop for StandIn {
-        fn drop(&mut self) {
-            let _a_folder_already_gone_needs_no_removing = std::fs::remove_dir_all(&self.folder);
-        }
-    }
-
     const A_PLUGIN_STARTS_ON_A_BUSY_MACHINE_WITHIN: Duration = Duration::from_secs(5);
     const ASKED_TO_LOAD_WITHIN: Duration = Duration::from_secs(10);
     const THE_SHORTEST_START_DEADLINE: Duration = Duration::from_millis(200);

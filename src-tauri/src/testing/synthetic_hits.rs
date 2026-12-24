@@ -71,11 +71,3 @@ pub(crate) fn boom_ts_psh() -> Vec<f32> {
 pub(crate) fn sounds_of(samples: &[f32]) -> Vec<HitSound> {
     hits(samples, MIC_RATE).into_iter().map(|hit| hit.sound).collect()
 }
-
-pub(crate) struct TemporaryFolder(pub(crate) std::path::PathBuf);
-
-impl Drop for TemporaryFolder {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}

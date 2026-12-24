@@ -21,9 +21,7 @@ const BEFORE_IT_NAMED_THE_KNOB_TAKEN_HOLD_OF: &str = "ready 2";
 
 fn refusal_of_a_helper_that_says(first_line: &str) -> std::io::Error {
     let program = a_helper_that_says(first_line);
-    let started = Helper::start(&program, SAMPLE_RATE);
-    let _ = fs::remove_dir_all(program.parent().expect("its folder"));
-    started.err().expect("refused")
+    Helper::start(&program, SAMPLE_RATE).err().expect("refused")
 }
 
 #[test]

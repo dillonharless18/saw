@@ -204,7 +204,6 @@ fn a_state_changed_in_the_window_is_saved_with_the_project_and_restored_on_reope
     open.window_turned();
     open.settled();
     assert_eq!(open.plugin_state(), QUARTER, "turned from the state it was reopened with");
-    let _a_test_folder_left_behind_does_no_harm = std::fs::remove_dir_all(&folder);
 }
 
 fn audio_unit_out_of_sight(id: &str) -> Helper {

@@ -17,14 +17,7 @@ const HELPERS: usize = 2 * MORE_TRACKS_THAN_THE_TIME_ALLOWS;
 const SETTLED_STATE: [u8; 1] = [7];
 
 struct StandIn {
-    folder: PathBuf,
     program: PathBuf,
-}
-
-impl Drop for StandIn {
-    fn drop(&mut self) {
-        let _a_folder_already_gone_needs_no_removing = std::fs::remove_dir_all(&self.folder);
-    }
 }
 
 fn a_helper_slow_to_settle(test: &str) -> StandIn {
@@ -42,7 +35,7 @@ fn a_helper_slow_to_settle(test: &str) -> StandIn {
     );
     std::fs::write(&program, script).expect("the stand-in is written");
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).expect("the stand-in can run");
-    StandIn { folder, program }
+    StandIn { program }
 }
 
 fn session_with_an_instrument_and_an_effect_on(count: usize) -> Session {

@@ -195,5 +195,4 @@ fn a_project_naming_a_plugin_that_is_not_installed_opens_with_its_track_missing_
 
     disk::save(&second, &opened).expect("the project is saved again");
     assert_eq!(instrument_of(&disk::open(&second).expect("it opens again"), track), Some(not_installed));
-    let _ = (std::fs::remove_dir_all(&first), std::fs::remove_dir_all(&second));
 }

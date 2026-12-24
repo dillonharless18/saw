@@ -441,7 +441,7 @@ mod tests {
     use crate::dictation::{Dictation, DictationAnswer};
     use crate::humming::Voice;
     use crate::testing::app_state_on;
-    use crate::testing::synthetic_hits::{A_HIT, MIC_RATE, SUNG, TemporaryFolder, burst, mic_hearing, silence, sine, thump, tick};
+    use crate::testing::synthetic_hits::{A_HIT, MIC_RATE, SUNG, burst, mic_hearing, silence, sine, thump, tick};
 
     const SAMPLE_RATE: u32 = 48_000;
     const STEREO: usize = 2;
@@ -1523,10 +1523,10 @@ mod tests {
         heard[0].sound
     }
 
-    fn saw_folder_taught(name: &str, taught: &[(Pad, Vec<f32>)]) -> TemporaryFolder {
-        let folder = TemporaryFolder(saw_test_folders::scratch(&format!("beatbox-{name}")));
+    fn saw_folder_taught(name: &str, taught: &[(Pad, Vec<f32>)]) -> std::path::PathBuf {
+        let folder = saw_test_folders::scratch(&format!("beatbox-{name}"));
         let sounds = taught.iter().fold(saw_core::TaughtSounds::default(), |sounds, (pad, hit)| sounds.taught(*pad, vec![taught_alone(hit)]).expect("taught").0);
-        saw_engine::keep_taught_sounds(&folder.0, &sounds, &[]).expect("kept");
+        saw_engine::keep_taught_sounds(&folder, &sounds, &[]).expect("kept");
         folder
     }
 
@@ -1539,7 +1539,7 @@ mod tests {
         (recording, sent)
     }
 
-    fn beatbox_taught_onto_the_kit(snap: bool, name: &str, taught: &[(Pad, Vec<f32>)]) -> (Recording, TemporaryFolder, Vec<HandedOver>) {
+    fn beatbox_taught_onto_the_kit(snap: bool, name: &str, taught: &[(Pad, Vec<f32>)]) -> (Recording, std::path::PathBuf, Vec<HandedOver>) {
         let mut recording = Recording::of_two_synths_with_the_second_muted();
         recording.records_voice();
         recording.state.session.lock().unwrap().set_record_snap(snap);
@@ -1550,10 +1550,10 @@ mod tests {
     }
 
     impl Recording {
-        fn beatbox_onto_the_kit_from(&mut self, tick: u64, folder: &TemporaryFolder) -> Vec<HandedOver> {
+        fn beatbox_onto_the_kit_from(&mut self, tick: u64, folder: &std::path::Path) -> Vec<HandedOver> {
             let take = a_beatbox();
             self.mic_will_hear(&take);
-            self.state.voice.lock().unwrap().taught_sounds_kept_in(folder.0.clone());
+            self.state.voice.lock().unwrap().taught_sounds_kept_in(folder.to_path_buf());
             self.seek_to_tick(tick);
             self.record_the_track_showing(KIT);
             assert!(self.is_taking(), "the mic is open");
@@ -1597,7 +1597,7 @@ mod tests {
         let taught = take_hit_taught(&recording.state, burst, "snare").unwrap().expect("the take is still kept");
         assert_eq!((taught.hits[burst].pad, taught.hits[burst].unclear), ("snare", false));
         let sound = taught.hits[burst].sound.expect("the hit is heard as the sound it taught");
-        assert_eq!(saw_engine::clips_of(&folder.0, saw_core::TaughtSoundId(sound)).len(), 1, "the hit's clip is kept with the sound");
+        assert_eq!(saw_engine::clips_of(&folder, saw_core::TaughtSoundId(sound)).len(), 1, "the hit's clip is kept with the sound");
         assert_eq!(pitches_in_order(&recording, KIT), as_landed, "teaching alone changes no drums");
         let relanded = take_relanded(&recording.state).unwrap();
 
@@ -1635,7 +1635,7 @@ mod tests {
     #[test]
     fn a_hit_taught_on_the_drum_it_landed_on_changes_no_note_but_claude_hears_it_is_clear_now() {
         use crate::fixing_the_take::{take_hit_taught, take_relanded, take_shown};
-        let (recording, _folder, _) = beatbox_taught_onto_the_kit(false, "clear-now", &kick_and_hat_taught());
+        let (recording, _, _) = beatbox_taught_onto_the_kit(false, "clear-now", &kick_and_hat_taught());
         let take = take_shown(&recording.state).unwrap().expect("kept");
         let burst = the_unclear_hit(&take);
         let as_landed = pitches_in_order(&recording, KIT);
@@ -1663,7 +1663,7 @@ mod tests {
 
     #[test]
     fn with_voice_a_beatbox_taught_onto_the_cowbell_and_the_crash_lands_as_notes_on_those_pads() {
-        let (recording, _folder, sent) =
+        let (recording, _, sent) =
             beatbox_taught_onto_the_kit(false, "lands-on-the-new-pads", &[(Pad::Kick, thump(0.5)), (Pad::Cowbell, burst(0.5)), (Pad::Crash, tick(0.5))]);
 
         let [HandedOver::Recorded(view)] = sent.as_slice() else { panic!("the page is sent the project once") };

@@ -60,9 +60,7 @@ fn opened_with_effects(test: &str, project: &Project, track: TrackId, effects: &
     let mut json = saved_json(&folder, project);
     track_in(&mut json, track)["effects"] = Value::Array(saved);
     std::fs::write(folder.join(PROJECT_FILE), json.to_string()).expect("the file is written");
-    let opened = disk::open(&folder).expect("the project opens");
-    let _ = std::fs::remove_dir_all(&folder);
-    opened
+    disk::open(&folder).expect("the project opens")
 }
 
 fn effects_of(project: &Project, track: TrackId) -> Vec<PluginRef> {
@@ -304,7 +302,6 @@ fn an_effects_saved_state_is_given_to_its_helper_when_the_project_opens_and_save
     let folder = scratch("state-again");
     disk::save(&folder, &opened).expect("saved again");
     assert_eq!(effects_of(&disk::open(&folder).expect("opens again"), track), vec![quieter_at(A_QUARTER)]);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -363,7 +360,6 @@ fn a_missing_effect_is_bypassed_shown_missing_and_leaves_its_saved_state_in_the_
     let folder = scratch("missing-again");
     disk::save(&folder, &opened).expect("saved again");
     assert_eq!(effects_of(&disk::open(&folder).expect("opens again"), track), vec![not_installed, plugin(QUIETER)]);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 struct Band {

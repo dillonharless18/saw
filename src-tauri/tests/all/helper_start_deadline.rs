@@ -24,14 +24,7 @@ const READY_AFTER_HALF_A_SECOND: &str = "0.5";
 const LONGER_THAN_A_PLUGIN_HAS: &str = "2.5";
 
 struct StandIn {
-    folder: PathBuf,
     program: PathBuf,
-}
-
-impl Drop for StandIn {
-    fn drop(&mut self) {
-        let _a_folder_already_gone_needs_no_removing = std::fs::remove_dir_all(&self.folder);
-    }
 }
 
 fn a_helper_that_never_takes_a_state(test: &str) -> StandIn {
@@ -59,7 +52,7 @@ fn a_stand_in(test: &str, seconds: &str, before_loading: &str) -> StandIn {
     );
     std::fs::write(&program, script).expect("the stand-in is written");
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).expect("the stand-in can run");
-    StandIn { folder, program }
+    StandIn { program }
 }
 
 const GIVEN_UP_ON_WITHIN: StartsWithin = StartsWithin { a_plugin: A_PLUGIN, all_at_once: ALL_AT_ONCE };
@@ -263,7 +256,7 @@ fn a_track_whose_plugin_is_being_started_is_listed_as_starting_until_it_is_hande
 fn a_plugin_whose_helper_cannot_start_at_all_is_missing_but_not_slow_to_start() {
     let (project, tracks) = tracks(1);
     let project = edited(project, vec![Command::SetTrackInstrument { track: tracks[0], instrument: Some(without_state()) }]);
-    let nowhere = StandIn { folder: saw_test_folders::scratch("start-deadline-nowhere"), program: PathBuf::from("/no/such/saw-plugin-helper") };
+    let nowhere = StandIn { program: PathBuf::from("/no/such/saw-plugin-helper") };
 
     let opened = followed(helpers_starting(&nowhere), project);
 
@@ -306,7 +299,7 @@ fn a_restart_gives_an_effect_slow_to_load_the_time_all_plugins_have_at_once_so_i
 #[test]
 fn an_effect_whose_helper_cannot_start_at_all_is_missing_but_not_slow_to_start() {
     let (project, strip) = with_an_effect(1);
-    let nowhere = StandIn { folder: saw_test_folders::scratch("start-deadline-effect-nowhere"), program: PathBuf::from("/no/such/saw-plugin-helper") };
+    let nowhere = StandIn { program: PathBuf::from("/no/such/saw-plugin-helper") };
 
     let opened = followed(helpers_starting(&nowhere), project);
 

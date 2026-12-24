@@ -126,7 +126,6 @@ fn a_song_saved_after_its_plugin_forgot_opens_again_with_the_contents_it_was_giv
     let reopened: Project = disk::open(&folder).expect("the song opens");
 
     assert_eq!(reopened.tracks()[0].instrument.as_ref().map(|plugin| plugin.state.clone()), Some(SUNG.to_vec()));
-    let _a_test_folder_left_behind_does_no_harm = std::fs::remove_dir_all(&folder);
 }
 
 #[test]

@@ -1,28 +1,28 @@
-import { useRef, type KeyboardEvent, type Ref } from "react";
+import { useEffect, useRef, type KeyboardEvent } from "react";
 
 import { SETTINGS_PANES, paneAfterKey, type SettingsPane } from "./settingsPanes";
-
-export const CHOSEN_ENTRY = '[role="tab"][aria-selected="true"]';
 
 interface PaneListProps {
   picked: SettingsPane;
   onPick(pane: SettingsPane): void;
+  raised: number;
   entryId(pane: SettingsPane): string;
   panelId: string;
-  ref: Ref<HTMLDivElement>;
 }
 
-export function PaneList({ picked, onPick, entryId, panelId, ref }: PaneListProps) {
+export function PaneList({ picked, onPick, raised, entryId, panelId }: PaneListProps) {
   const entries = useRef(new Map<SettingsPane, HTMLButtonElement>());
+
+  useEffect(() => entries.current.get(picked)?.focus(), [picked, raised]);
+
   const onKey = (event: KeyboardEvent) => {
     const next = paneAfterKey(picked, event.key);
     if (next === null) return;
     event.preventDefault();
     onPick(next);
-    entries.current.get(next)?.focus();
   };
   return (
-    <div ref={ref} role="tablist" aria-label="Panes" aria-orientation="vertical" className="settings-panes" onKeyDown={onKey}>
+    <div role="tablist" aria-label="Panes" aria-orientation="vertical" className="settings-panes" onKeyDown={onKey}>
       {SETTINGS_PANES.map((each) => (
         <button
           key={each}

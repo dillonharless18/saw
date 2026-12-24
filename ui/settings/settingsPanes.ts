@@ -1,4 +1,4 @@
-export const SETTINGS_TITLE = "Settings";
+export const SETTINGS_NAME = "Settings";
 
 export const SETTINGS_PANES = ["General", "Sound", "Appearance", "Claude", "Claude's Memory", "AI Apps", "Beatbox"] as const;
 

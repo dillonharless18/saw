@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 
 import type { Spent } from "../model/usage";
 import { AiAppsPane, type ConnectBridge } from "../connect/AiAppsPane";
@@ -7,8 +7,8 @@ import { BeatboxPane, type BeatboxBridge } from "./beatbox/BeatboxPane";
 import { ClaudePane, type ClaudeBridge } from "./ClaudePane";
 import { ClaudesMemoryPane, type ClaudesMemoryBridge } from "./ClaudesMemoryPane";
 import { GeneralPane, type GeneralBridge } from "./GeneralPane";
-import { CHOSEN_ENTRY, PaneList } from "./PaneList";
-import { FIRST_PANE, SETTINGS_PANES, SETTINGS_TITLE, type SettingsPane } from "./settingsPanes";
+import { PaneList } from "./PaneList";
+import { FIRST_PANE, SETTINGS_NAME, SETTINGS_PANES, type SettingsPane } from "./settingsPanes";
 import { SoundPane, type SoundBridge } from "./SoundPane";
 
 export type SettingsBridge = ConnectBridge &
@@ -32,9 +32,6 @@ export function SettingsWindow({ bridge, spent, raised, startOn = FIRST_PANE, on
   const nameId = useId();
   const ids = useId();
   const [pane, setPane] = useState<SettingsPane>(startOn);
-  const list = useRef<HTMLDivElement>(null);
-
-  useEffect(() => list.current?.querySelector<HTMLElement>(CHOSEN_ENTRY)?.focus(), [raised]);
 
   const entryId = (shown: SettingsPane) => `${ids}-entry-${SETTINGS_PANES.indexOf(shown)}`;
   const panelId = `${ids}-panel`;
@@ -44,9 +41,9 @@ export function SettingsWindow({ bridge, spent, raised, startOn = FIRST_PANE, on
       <section role="dialog" aria-modal="true" aria-labelledby={nameId} className="dialog settings-window">
         <div className="settings-list">
           <p id={nameId} className="settings-list-name">
-            {SETTINGS_TITLE}
+            {SETTINGS_NAME}
           </p>
-          <PaneList ref={list} picked={pane} onPick={setPane} entryId={entryId} panelId={panelId} />
+          <PaneList picked={pane} onPick={setPane} raised={raised} entryId={entryId} panelId={panelId} />
         </div>
         <div className="settings-main">
           <h2 className="settings-title">{pane}</h2>

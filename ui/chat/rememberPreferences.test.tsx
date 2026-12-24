@@ -10,6 +10,7 @@ import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, toolNamesOffered, type Script } from "../testing/scriptedProvider";
+import { SETTINGS_PANES } from "../settings/settingsPanes";
 import { PREFERENCES_GUIDANCE, PREFERENCES_UNREADABLE, SYSTEM_PROMPT } from "./systemPrompt";
 
 beforeEach(useFixedRollSize);
@@ -105,6 +106,11 @@ describe("Claude and the preferences it remembers", () => {
 
     expect(provider.requests[0].system).toBe(`${SYSTEM_PROMPT}\n\n${PREFERENCES_UNREADABLE}`);
     expect(toolNamesOffered(provider.requests[0])).not.toContain("remember");
+  });
+
+  it("points the user at the pane that says why they could not be read", () => {
+    expect(SETTINGS_PANES).toContain("Claude's Memory");
+    expect(PREFERENCES_UNREADABLE).toContain("Settings, Claude's Memory says why.");
   });
 
   it("reads the switch with each message, so turning it on reaches the next one", async () => {

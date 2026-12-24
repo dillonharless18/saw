@@ -87,7 +87,7 @@ export const PREFERENCES_GUIDANCE =
 export const PREFERENCES_UNREADABLE =
   "The user lets you remember their preferences across projects, but SAW could not read them for this message, so " +
   "you are given none and cannot propose any. If the user refers to one, say SAW could not read them and that " +
-  "Settings, Claude says why.";
+  "Settings, Claude's Memory says why.";
 
 export type Remembering = { now: "off" } | { now: "on"; kept: readonly Preference[] } | { now: "unreadable" };
 

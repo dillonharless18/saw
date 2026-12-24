@@ -838,9 +838,8 @@ select:disabled {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  --dialog-padding: 16px;
   width: min(360px, calc(100vw - 32px));
-  padding: var(--dialog-padding);
+  padding: 16px;
   border: 1px solid var(--divider);
   border-radius: 10px;
   background: var(--surface-raised);

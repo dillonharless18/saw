@@ -52,7 +52,7 @@ The scenes live in `ui/preview/scenes.ts`; add one there when a screen needs it.
 | `notes-behind-off` | The same with Show other tracks off: each head's two switches marked as having no effect, an on one with a dashed edge. |
 | `appearance` | Settings' Appearance pane, opened from SAW ▸ Settings… over the song: the Theme choice, System picked, so the page follows the browser's colour scheme. |
 | `claude-settings` | Settings' Claude pane, opened from SAW ▸ Settings… over the song: what Claude has cost at the top, then Model, Effort and Cheaper Model for Small Jobs. The pane is longer than the box, so its scroll bar shows; only the pane scrolls, between its title and Done. |
-| `general-settings` | Settings' General pane, as SAW ▸ Settings… opens it: Ask Before Discarding a Proposal and Undo Claude's Mix Changes. |
+| `settings-general` | Settings' General pane, as SAW ▸ Settings… opens it: Ask Before Discarding a Proposal and Undo Claude's Mix Changes. |
 | `settings-sound` | Settings' Sound pane: the metronome click's Volume, Pitch and Length, and Try. |
 | `claudes-memory` | Settings' Claude's Memory pane: When a Project Reopens, and Remember My Preferences on with three preferences remembered, each with Edit and Delete. |
 | `song-map` | The song with Keys showing and the song map above the piano roll: a row per track, the Keys row lit, the cycle on over bars 5 to 8. |

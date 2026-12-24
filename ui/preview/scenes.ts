@@ -704,7 +704,7 @@ const SCENES: Record<string, () => Scene> = {
   "notes-behind-off": () => sceneOf("notes-behind-off", song(KEYS, { tracks: SOME_NOTES_KEPT_APART, othersShown: false })),
   appearance: () => sceneOf("appearance", song(KEYS), { opening: { type: "settings", pane: "Appearance" } }),
   "claude-settings": () => sceneOf("claude-settings", song(KEYS), { opening: { type: "settings", pane: "Claude" } }),
-  "general-settings": () => sceneOf("general-settings", song(KEYS), { opening: { type: "settings", pane: "General" } }),
+  "settings-general": () => sceneOf("settings-general", song(KEYS), { opening: { type: "settings", pane: "General" } }),
   "settings-sound": () => sceneOf("settings-sound", song(KEYS), { opening: { type: "settings", pane: "Sound" } }),
   "claudes-memory": () => sceneOf("claudes-memory", song(KEYS), { opening: { type: "settings", pane: "Claude's Memory" }, preferences: REMEMBERED }),
   "song-map": () =>

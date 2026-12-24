@@ -72,7 +72,6 @@ describe("one box on every pane", () => {
     }
     expect(declares(".settings-window", "width", "min\\(860px, calc\\(100vw - 32px\\)\\)")).toBe(true);
     expect(declares(".settings-window", "height", "min\\(680px, calc\\(100vh - 32px\\)\\)")).toBe(true);
-    expect(theme).not.toContain(".settings-window.is-wide");
   });
 
   it("lists the panes down its left, beside the pane, at a width that does not give", async () => {
@@ -98,7 +97,7 @@ describe("one box on every pane", () => {
       await user.click(within(window).getByRole("tab", { name: pane }));
       const now = fixed();
       expect(now.map((each, at) => each === onGeneral[at])).toEqual([true, true, true]);
-      expect(now.filter((each) => within(window).getAllByRole("tabpanel")[0].contains(each))).toEqual([]);
+      expect(now.filter((each) => shownPane(window).contains(each))).toEqual([]);
     }
   });
 

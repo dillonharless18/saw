@@ -40,7 +40,7 @@ describe("the preview's scenes", () => {
       "notes-behind-off",
       "appearance",
       "claude-settings",
-      "general-settings",
+      "settings-general",
       "settings-sound",
       "claudes-memory",
       "song-map",

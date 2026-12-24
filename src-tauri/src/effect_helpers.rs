@@ -95,11 +95,7 @@ pub fn chain_changes(kept: &[Chain<'_>], wanted: &[Chain<'_>]) -> HelperChanges<
 
 pub fn effects_wanted(project: &Project) -> Vec<Chain<'_>> {
     project
-        .tracks()
-        .iter()
-        .map(|track| StripKey::Track(track.id))
-        .chain(project.buses().iter().map(|bus| StripKey::Bus(bus.id)))
-        .chain([StripKey::Master])
+        .strip_keys()
         .map(|strip| (strip, effects_of(project, strip)))
         .filter(|(_, effects)| !effects.is_empty())
         .collect()

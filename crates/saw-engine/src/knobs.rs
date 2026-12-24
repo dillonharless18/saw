@@ -81,18 +81,12 @@ fn engine_strip(key: StripKey) -> Strip {
     }
 }
 
-fn strip_keys(project: &Project) -> impl Iterator<Item = StripKey> + '_ {
-    let tracks = project.tracks().iter().map(|track| StripKey::Track(track.id));
-    let buses = project.buses().iter().map(|bus| StripKey::Bus(bus.id));
-    tracks.chain(buses).chain([StripKey::Master])
-}
-
 impl EffectsCurves {
     pub const NONE: EffectsCurves = EffectsCurves(Vec::new());
 
     pub fn of(project: &Project, frame_at: impl Fn(u64) -> u64 + Copy) -> EffectsCurves {
         let mut curves = Vec::new();
-        for key in strip_keys(project) {
+        for key in project.strip_keys() {
             let Some(strip) = project.strip(key) else { continue };
             for (place, (plugin, slot)) in strip.effects.iter().zip(&strip.effect_slots).enumerate().filter(|(_, (_, slot))| !slot.curves.is_empty()) {
                 let knobs = slot.curves.iter().map(|knob| KnobFrameCurve { control: knob.control.0, curve: FrameCurve::of(&knob.curve, frame_at) }).collect();

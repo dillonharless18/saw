@@ -28,6 +28,30 @@ describe("the listeners a test leaves behind", () => {
     expect(watched.leftByThisTest()).toEqual(["keydown"]);
   });
 
+  it("leaves out a listener the target lets go of by itself, after one event or when its signal aborts", () => {
+    const target = new EventTarget();
+    const watched = watchListeners(target);
+    const leaving = new AbortController();
+
+    watched.startTest();
+    target.addEventListener("keydown", nothing, { once: true });
+    target.addEventListener("mouseup", nothing, { signal: leaving.signal });
+    target.dispatchEvent(new Event("keydown"));
+    leaving.abort();
+
+    expect(watched.leftByThisTest()).toEqual([]);
+  });
+
+  it("names a listener whose signal has not aborted", () => {
+    const target = new EventTarget();
+    const watched = watchListeners(target);
+
+    watched.startTest();
+    target.addEventListener("mouseup", nothing, { signal: new AbortController().signal });
+
+    expect(watched.leftByThisTest()).toEqual(["mouseup"]);
+  });
+
   it("leaves out listeners added before the test began", () => {
     const target = new EventTarget();
     const watched = watchListeners(target);

@@ -1,9 +1,9 @@
 import { afterEach, beforeEach } from "vitest";
 
 type Listener = EventListenerOrEventListenerObject | null;
-type Options = boolean | EventListenerOptions | undefined;
+type CaptureOptions = boolean | EventListenerOptions | undefined;
 
-const captures = (options: Options) => (typeof options === "boolean" ? options : (options?.capture ?? false));
+const captures = (options: CaptureOptions) => (typeof options === "boolean" ? options : (options?.capture ?? false));
 const named = (type: string, capture: boolean) => (capture ? `${type} (capture)` : type);
 
 interface Added {
@@ -23,14 +23,18 @@ export function watchListeners(target: EventTarget): WatchedListeners {
   let addedThisTest: Added[] = [];
   const add = target.addEventListener.bind(target);
   const remove = target.removeEventListener.bind(target);
+  const forget = (gone: Added) => {
+    addedThisTest = addedThisTest.filter((each) => !sameAs(gone)(each));
+  };
   target.addEventListener = (type: string, listener: Listener, options?: boolean | AddEventListenerOptions) => {
     const added = { listener, type, capture: captures(options) };
-    if (!addedThisTest.some(sameAs(added))) addedThisTest.push(added);
+    const letGoByItself = typeof options === "object" && (options.once === true || options.signal?.aborted === true);
+    if (!letGoByItself && !addedThisTest.some(sameAs(added))) addedThisTest.push(added);
+    if (typeof options === "object") options.signal?.addEventListener("abort", () => forget(added), { once: true });
     add(type, listener, options);
   };
-  target.removeEventListener = (type: string, listener: Listener, options?: Options) => {
-    const removed = { listener, type, capture: captures(options) };
-    addedThisTest = addedThisTest.filter((each) => !sameAs(removed)(each));
+  target.removeEventListener = (type: string, listener: Listener, options?: CaptureOptions) => {
+    forget({ listener, type, capture: captures(options) });
     remove(type, listener, options);
   };
   return {

@@ -154,7 +154,7 @@ describe("Claude looks at SAW's window", () => {
     fireEvent.paste(box, { clipboardData: { files: [new File(["png"], "waiting.png", { type: "image/png" })], types: ["Files"], getData: () => "" } });
     await waitFor(() => expect(screen.getByRole("group", { name: "Pictures in your message" })).toBeTruthy());
     pasted();
-    await screen.findByText("No room to look.", {});
+    await screen.findByText("No room to look.");
 
     expect(resultsSentBack(provider)[0]).toMatchObject({ isError: true, content: NO_ROOM_FOR_THE_WINDOW });
   });

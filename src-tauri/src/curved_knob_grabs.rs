@@ -1,4 +1,4 @@
-use saw_core::{ControlId, ControlsOf, PluginPlace, Session};
+use saw_core::{ControlId, ControlsOf, EffectSlot, PluginPlace, PluginRef, Session};
 
 use crate::plugin_helpers::KnobGrabbed;
 
@@ -9,19 +9,23 @@ fn name_read(read: &ControlsOf, control: u32) -> Option<String> {
     told.or_else(|| read.controls.iter().find(|knob| knob.id == control).map(|knob| knob.name.clone()))
 }
 
-fn name_of_the_knob(session: &Session, grabbed: &KnobGrabbed) -> String {
-    let plugin = session.project().strip(grabbed.strip).and_then(|on| on.effects.get(grabbed.place));
-    let read = plugin.and_then(|plugin| session.plugin_controls_known().of_plugin_at(grabbed.strip, PluginPlace::Effect(grabbed.place), &plugin.id));
+fn effect_grabbed<'s>(session: &'s Session, grabbed: &KnobGrabbed) -> Option<(&'s PluginRef, &'s EffectSlot)> {
+    let on = session.project().strip(grabbed.strip)?;
+    Some((on.effects.get(grabbed.place)?, on.effect_slots.get(grabbed.place)?))
+}
+
+fn name_of_the_knob(session: &Session, grabbed: &KnobGrabbed, plugin: &PluginRef) -> String {
+    let read = session.plugin_controls_known().of_plugin_at(grabbed.strip, PluginPlace::Effect(grabbed.place), &plugin.id);
     read.and_then(|read| name_read(read, grabbed.control)).unwrap_or_else(|| A_KNOB_WITH_NO_NAME_READ.to_string())
 }
 
-fn follows_a_curve(session: &Session, grabbed: &KnobGrabbed) -> bool {
-    let slot = session.project().strip(grabbed.strip).and_then(|on| on.effect_slots.get(grabbed.place));
-    slot.is_some_and(|slot| !slot.curve_of(ControlId(grabbed.control)).is_empty())
+fn follows_a_curve(slot: &EffectSlot, grabbed: &KnobGrabbed) -> bool {
+    !slot.curve_of(ControlId(grabbed.control)).is_empty()
 }
 
 pub fn the_curve_wins_note(session: &Session, grabbed: &KnobGrabbed) -> Option<String> {
-    follows_a_curve(session, grabbed).then(|| format!("{} follows its curve: edit or clear the curve to change it", name_of_the_knob(session, grabbed)))
+    let (plugin, slot) = effect_grabbed(session, grabbed)?;
+    follows_a_curve(slot, grabbed).then(|| format!("{} follows its curve: edit or clear the curve to change it", name_of_the_knob(session, grabbed, plugin)))
 }
 
 pub fn the_curve_wins_notes(session: &Session, grabbed: &[KnobGrabbed]) -> Vec<String> {

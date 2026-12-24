@@ -308,7 +308,7 @@ pub(crate) fn revert_to_backup(app: AppHandle, state: tauri::State<'_, AppState>
     reverted
 }
 
-fn reverted_telling(app: &AppHandle, state: &AppState, backup: &str, ask: impl FnOnce(&RevertAsked) -> bool) -> Result<Option<OpenedProject>, String> {
+fn reverted_telling(app: &AppHandle, state: &AppState, backup: &str, ask: impl FnMut(&RevertAsked) -> bool) -> Result<Option<OpenedProject>, String> {
     let folder = known_folder(state)?.ok_or_else(|| could_not_revert_words(&NOT_SAVED_YET))?;
     let name = storage::project_name(&folder);
     let Some(opened) = reverted(state, &folder, backup, ask, |step| tell_opening(app, &name, step))? else {
@@ -325,7 +325,7 @@ fn reverted(
     state: &AppState,
     folder: &Path,
     backup: &str,
-    ask: impl FnOnce(&RevertAsked) -> bool,
+    mut ask: impl FnMut(&RevertAsked) -> bool,
     on_step: impl FnMut(PluginsStarted),
 ) -> Result<Option<OpenedSession>, String> {
     let disk::Backup { opened, chat } = disk::open_backup(folder, backup).map_err(|e| could_not_revert_words(&e))?;

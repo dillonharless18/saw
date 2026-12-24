@@ -95,7 +95,7 @@ impl RevertAsked {
     }
 }
 
-pub(crate) fn asked_with_an_alert(app: &AppHandle) -> impl FnOnce(&RevertAsked) -> bool + '_ {
+pub(crate) fn asked_with_an_alert(app: &AppHandle) -> impl FnMut(&RevertAsked) -> bool + '_ {
     move |asked| {
         app.dialog()
             .message(asked.words())

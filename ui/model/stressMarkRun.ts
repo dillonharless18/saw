@@ -1,7 +1,7 @@
 import type { StressOverrides, SyllableSplits } from "../bridge";
 import { invalidInput, isOneOf, type Checked } from "./toolRequests";
 import { overridesListed } from "./wordStress/overrides";
-import { isStressDigits, LANGUAGES, stressDigits, wordKey, type Language } from "./wordStress/port";
+import { isStressDigits, LANGUAGES, oneWordKey, stressDigits, type Language } from "./wordStress/port";
 import { splitShown, splitsListed, splitTyped } from "./wordStress/splits";
 import { plural } from "./toldWords";
 
@@ -29,12 +29,6 @@ export function markAsked(input: unknown): Checked<MarkAsked> {
     case "set":
       return setAsked(language, key, stresses);
   }
-}
-
-function oneWordKey(word: unknown): string | null {
-  if (typeof word !== "string") return null;
-  const key = wordKey(word);
-  return key === "" || /\s/.test(word.trim()) ? null : key;
 }
 
 function splitAsked(language: Language, word: string, syllables: unknown): Checked<MarkAsked> {

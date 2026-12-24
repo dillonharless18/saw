@@ -38,6 +38,12 @@ export const wordKey = (word: string): string =>
     .replace(/[^\p{L}\p{N}']/gu, "")
     .replace(/^'+|'+$/g, "");
 
+export function oneWordKey(word: unknown): string | null {
+  if (typeof word !== "string") return null;
+  const key = wordKey(word);
+  return key === "" || /\s/.test(word.trim()) ? null : key;
+}
+
 export const known = (source: string, stresses: readonly Stress[]): WordStress => ({ stresses, source });
 
 const STRESS_OF_DIGIT: Readonly<Record<string, Stress>> = { "1": "primary", "2": "secondary", "0": "unstressed" };

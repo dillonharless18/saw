@@ -167,12 +167,15 @@ describe("Fades… in an audio clip's menu", () => {
 
     await user.keyboard("{Meta>}{Alt>}[Digit3]{/Alt}{/Meta}");
     await user.keyboard("{Meta>}k{/Meta}");
+    await user.keyboard("{Meta>}s{/Meta}");
     await act(async () => bridge.chooseFromFileMenu("new"));
 
     expect(screen.queryByRole("region", { name: "Lenses" })).toBeNull();
     expect(screen.getByRole("textbox", { name: "Fade in (seconds)" })).toBe(document.activeElement);
     expect(screen.queryByRole("dialog", { name: "New project" })).toBeNull();
+    expect(bridge.saveCalls).toEqual([]);
     expect(workspace.hasAttribute("inert")).toBe(true);
+    expect(document.querySelector(".toolbar")!.hasAttribute("inert")).toBe(true);
     expect(workspace.contains(dialog)).toBe(false);
     const inertAsTheClipTakesTheKeys: boolean[] = [];
     blockNamed("Chorus take").addEventListener("focus", () => inertAsTheClipTakesTheKeys.push(workspace.hasAttribute("inert")));
@@ -181,6 +184,18 @@ describe("Fades… in an audio clip's menu", () => {
     expect(document.activeElement).toBe(blockNamed("Chorus take"));
     expect(inertAsTheClipTakesTheKeys).toEqual([false]);
     expect(sentOfType(bridge, "fadeClip")).toEqual([]);
+  });
+
+  it("gives the keys back to the clip on Cancel too, once the window behind is no longer inert", async () => {
+    await showing("Vocals", withTheChorus(fades(RATE, 0)));
+    await act(async () => blockNamed("Chorus take").focus());
+    await userEvent.setup().keyboard("{Shift>}{F10}{/Shift}{End}{Enter}");
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByRole("dialog", { name: "Fades of \u201cChorus take\u201d" })).toBeNull();
+    expect(document.activeElement).toBe(blockNamed("Chorus take"));
+    expect(document.querySelector(".workspace")!.hasAttribute("inert")).toBe(false);
   });
 
   it("is greyed out on a clip of notes, saying why", async () => {

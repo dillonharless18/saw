@@ -21,7 +21,8 @@ nothing in "Save the project first?" and "Include silent tracks?"
 - **The keyboard goes back once the page is drawn again.** Closing Fades
   from the keyboard gives the keys back to its clip in an effect
   (`useKeysBackOnceDrawn`), after the render that lifts `inert`;
-  `useKeysBackToOpener` is built on the same hook.
+  `useKeysBackToOpener` is built on the same hook. `useReportedUp` keeps
+  the report it is given steady, so any caller's function will do.
 - **Escape answers a question with its safe answer, through the key
   rules.** With a dialog up, `anyOtherDialogOwnsKeys` turns Escape into
   `cancelQuestion`, and the shell answers no to whichever of the two
@@ -37,3 +38,5 @@ nothing in "Save the project first?" and "Include silent tracks?"
   the order (bugs 551).
 - A Tab from the leaving question can still reach a dialog under it, as
   it can reach a sheet's controls.
+- "Save the project first?" asked for Claude can still come up under the
+  picture or Fades (bugs 562).

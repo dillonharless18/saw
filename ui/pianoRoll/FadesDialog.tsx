@@ -2,13 +2,14 @@ import { useState } from "react";
 
 import type { ClipCrossfade, FadesEdit } from "../bridge";
 import { DrawnOverTheWindow, useReportedUp, type ReportUp } from "../drawnOverTheWindow";
+import { closingOnEscape } from "../keyPress";
 import { secondsShown } from "./clipFades";
 import { FADE_IN_WHERE_IT_CROSSFADES, fadesDialogEdits, type FadesDialogClip } from "./clipCrossfades";
 
 export interface FadesDialogProps {
   clip: FadesDialogClip;
   onSetFades(edits: FadesEdit[]): void;
-  onUp: ReportUp;
+  onFadesUp: ReportUp;
   onClose(): void;
 }
 
@@ -40,8 +41,8 @@ function CrossfadeRow({ join, value, onChange }: { join: ClipCrossfade; value: s
   );
 }
 
-export function FadesDialog({ clip, onSetFades, onUp, onClose }: FadesDialogProps) {
-  const closeAndSaySo = useReportedUp(onUp, onClose);
+export function FadesDialog({ clip, onSetFades, onFadesUp, onClose }: FadesDialogProps) {
+  const closeAndSaySo = useReportedUp(onFadesUp, onClose);
   const shown = (frames: number) => secondsShown(frames, clip.fades.rate);
   const join = clip.crossfade;
   const [fadeIn, setFadeIn] = useState(shown(clip.fades.inFrames));
@@ -62,9 +63,7 @@ export function FadesDialog({ clip, onSetFades, onUp, onClose }: FadesDialogProp
           aria-modal="true"
           aria-label={`Fades of \u201c${clip.name}\u201d`}
           className="dialog"
-          onKeyDown={(event) => {
-            if (event.key === "Escape") closeAndSaySo();
-          }}
+          onKeyDown={closingOnEscape(closeAndSaySo)}
           onSubmit={(event) => {
             event.preventDefault();
             set();

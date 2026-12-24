@@ -6,10 +6,10 @@ import App from "../App";
 import type { SavedChatEntry } from "../bridge";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
-import { zIndexOf } from "../testing/themeRules";
-import { unsavedPrompt } from "../testing/unsavedPrompt";
 import { project, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
+import { zIndexOf } from "../testing/themeRules";
+import { unsavedPrompt } from "../testing/unsavedPrompt";
 import { claudeHasAnswered } from "../testing/askClaude";
 import type { PictureDrawing } from "./readPicture";
 

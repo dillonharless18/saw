@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 
-import type { ReportUp } from "../drawnOverTheWindow";
 import type { ClipId, ClipView, DuplicateClip, FadesEdit, MoveClip } from "../bridge";
+import type { ReportUp } from "../drawnOverTheWindow";
 import { useKeysBackOnceDrawn } from "../givingKeysBack";
 import { MENU_KEYS, menuAskedFromKeys } from "../menuKeys";
 import { canFade } from "./clipFades";
@@ -74,7 +74,7 @@ function OpenClipMenu({ open, clips, tracks, onMoveToTrack, onCopyToTrack, onFad
 
 function OpenFades({ clip, onSetFades, onFadesUp, onClose }: { clip: ClipView | undefined; onClose(): void } & Pick<ClipStripProps, "onSetFades" | "onFadesUp">) {
   if (!clip || !canFade(clip)) return null;
-  return <FadesDialog clip={clip} onSetFades={onSetFades} onUp={onFadesUp} onClose={onClose} />;
+  return <FadesDialog clip={clip} onSetFades={onSetFades} onFadesUp={onFadesUp} onClose={onClose} />;
 }
 
 interface BlockMarks {
@@ -226,8 +226,8 @@ export function ClipStrip({
   const keyOpener = useRef<HTMLElement | null>(null);
   if (menu && !hasClip(clips, menu.clip)) setMenu(null);
   if (fadesOf !== null && !hasClip(clips, fadesOf)) setFadesOf(null);
-  const giveTheKeyboardBack = () => keyOpener.current?.focus();
-  const giveTheKeyboardBackOnceDrawn = useKeysBackOnceDrawn(keyOpener);
+  const giveTheKeyboardBackFromTheMenu = () => keyOpener.current?.focus();
+  const giveTheKeyboardBackOnceNothingIsInert = useKeysBackOnceDrawn(keyOpener);
   const blocks = viewport ? clipBlocks(clips, viewport, ticksPerBar) : [];
   return (
     <div
@@ -311,7 +311,7 @@ export function ClipStrip({
         onFades={setFadesOf}
         onClose={() => {
           setMenu(null);
-          giveTheKeyboardBack();
+          giveTheKeyboardBackFromTheMenu();
         }}
       />
       <OpenFades
@@ -320,7 +320,7 @@ export function ClipStrip({
         onFadesUp={onFadesUp}
         onClose={() => {
           setFadesOf(null);
-          giveTheKeyboardBackOnceDrawn();
+          giveTheKeyboardBackOnceNothingIsInert();
         }}
       />
     </div>

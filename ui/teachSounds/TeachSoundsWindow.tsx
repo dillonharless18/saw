@@ -26,7 +26,9 @@ export interface TeachSoundsWindowProps {
 
 export function TeachSoundsWindow({ bridge, raised, take, onTaught, onNoTake, onClose }: TeachSoundsWindowProps) {
   const { place, own, startMoving } = useMovedWindow(firstPlaceIn({ width: window.innerWidth, height: window.innerHeight }));
-  useEffect(() => own.current?.focus(), [own, raised]);
+  useEffect(() => {
+    own.current?.focus();
+  }, [own, raised]);
 
   return (
     <section

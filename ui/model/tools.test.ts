@@ -2284,7 +2284,7 @@ describe("the set_view tool", () => {
     expect(field.description).toContain("What R records on an instrument or drum track");
     expect(field.description).toContain("a beatbox on a drum track, whose hits land as drum notes");
     expect(field.description).toContain("saved with the project and is not an undo step");
-    expect(field.description).toContain("you still cannot record");
+    expect(field.description).toContain("You still cannot record");
     expect(spec.inputSchema.required).toContain("record_input");
   });
 
@@ -2351,7 +2351,7 @@ describe("the set_view tool", () => {
     expect(field.enum).toEqual(["on", "off", "unchanged"]);
     expect(field.description).toContain("Whether R from stopped counts in one bar of clicks before recording");
     expect(field.description).toContain("saved with the project and is not an undo step");
-    expect(field.description).toContain("you still cannot record");
+    expect(field.description).toContain("You still cannot record");
     expect(spec.inputSchema.required).toContain("count_in");
   });
 

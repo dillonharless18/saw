@@ -13,19 +13,22 @@ export interface StripEntry {
   readonly does: string;
   readonly key: StripKey;
   readonly at: "top" | "foot";
+  readonly alsoFrom: string | null;
 }
 
 const optionCommand = (digit: number): StripKey => ({ code: `Digit${digit}`, name: `⌥⌘${digit}` });
 
 export const STRIP_ENTRIES: readonly StripEntry[] = [
-  { id: "chat", name: "Chat", label: "Chat", does: "Show the chat with Claude", key: optionCommand(1), at: "top" },
-  { id: "lyrics", name: "Lyrics", label: "Lyrics", does: "Show every lyrics card in the project, with its saved versions, and your stress marks", key: optionCommand(2), at: "top" },
-  { id: "lens", name: "Lens", label: "Lens", does: "Show the genre lens Claude reads, and what each lens tells Claude", key: optionCommand(3), at: "top" },
-  { id: "teachSounds", name: "Teach Your Sounds", label: "Teach", does: "Open Teach Your Sounds, where you teach SAW your beatbox sounds", key: optionCommand(4), at: "top" },
-  { id: "settings", name: "Settings", label: "Settings", does: "Open Settings", key: { byMenu: "⌘," }, at: "foot" },
+  { id: "chat", name: "Chat", label: "Chat", does: "Show the chat with Claude", key: optionCommand(1), at: "top", alsoFrom: null },
+  { id: "lyrics", name: "Lyrics", label: "Lyrics", does: "Show every lyrics card in the project, with its saved versions, and your stress marks", key: optionCommand(2), at: "top", alsoFrom: null },
+  { id: "lens", name: "Lens", label: "Lens", does: "Show the genre lens Claude reads, and what each lens tells Claude", key: optionCommand(3), at: "top", alsoFrom: null },
+  { id: "teachSounds", name: "Teach Your Sounds", label: "Teach", does: "Open Teach Your Sounds, where you teach SAW your beatbox sounds", key: optionCommand(4), at: "top", alsoFrom: "View ▸ Teach Your Sounds…" },
+  { id: "settings", name: "Settings", label: "Settings", does: "Open Settings", key: { byMenu: "⌘," }, at: "foot", alsoFrom: "SAW ▸ Settings…" },
 ];
 
 export const keyNameOf = (key: StripKey): string => ("byMenu" in key ? key.byMenu : key.name);
+
+export const otherWayIn = (entry: StripEntry): string => [keyNameOf(entry.key), entry.alsoFrom].filter((way) => way !== null).join(" or ");
 
 export const hoverWords = (entry: StripEntry, spoken: string = entry.name): string =>
   `${spoken === entry.name ? "" : `${spoken}. `}${entry.does} (${keyNameOf(entry.key)})`;

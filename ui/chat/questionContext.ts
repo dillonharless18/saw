@@ -8,6 +8,7 @@ export interface WhatTheAppKnows {
   inView: string | null;
   lyrics: readonly LyricsCard[];
   tracksSelected: readonly string[];
+  strip: string;
 }
 
 const quoted = (name: string) => `"${name}"`;
@@ -15,9 +16,9 @@ const quoted = (name: string) => `"${name}"`;
 const tracksSelectedWords = (names: readonly string[]) =>
   names.length < 2 ? "" : ` They have selected the tracks ${namesInWords(names.map(quoted))}.`;
 
-export function questionContext({ told, grid, inView, lyrics, tracksSelected }: WhatTheAppKnows): string {
+export function questionContext({ told, grid, inView, lyrics, tracksSelected, strip }: WhatTheAppKnows): string {
   const looking = inView === null ? "" : ` Their editor has ${inView} in view.`;
   const facts = `${told.trimEnd()}\nThe user's Grid step is ${grid}.${looking}${tracksSelectedWords(tracksSelected)}`;
-  const said = [facts, lyricsContext(lyrics)];
+  const said = [facts, strip, lyricsContext(lyrics)];
   return said.filter((part) => part !== "").join("\n");
 }

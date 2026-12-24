@@ -12,6 +12,7 @@ import type { TrackHeadPart, TrackHeads } from "./trackHeads";
 import type { TrackColour } from "./trackColours";
 import type { TrackMenuChoice, TrackMenuLook } from "./trackMenuBar";
 import type { Theme } from "./settings/theme";
+import type { StripKept } from "./strip/stripChoice";
 import type { ToolbarHidden } from "./toolbar/toolbarItems";
 
 export type EffectStrip = { strip: "track"; track: TrackId } | { strip: "bus"; bus: BusId } | { strip: "master" };
@@ -1196,6 +1197,9 @@ export interface Bridge {
   yourColourThemes(): Promise<YourColourTheme[]>;
   keepYourColourThemes(kept: KeptColourThemes): Promise<void>;
   onYourColourThemes(callback: (themes: YourColourTheme[]) => void): Unsubscribe;
+  strip(): Promise<StripKept>;
+  setStrip(strip: StripKept): Promise<void>;
+  onStrip(callback: (strip: StripKept) => void): Unsubscribe;
   brain(): Promise<Brain>;
   setBrain(brain: Brain): Promise<void>;
   smallJobsCheaper(): Promise<boolean>;
@@ -1204,6 +1208,7 @@ export interface Bridge {
   setChatOnReopen(choice: ChatOnReopen): Promise<void>;
   onOpenSettings(callback: () => void): Unsubscribe;
   onOpenCustomizeToolbar(callback: () => void): Unsubscribe;
+  onOpenCustomizeStrip(callback: () => void): Unsubscribe;
   onOpenTeachSounds(callback: () => void): Unsubscribe;
   onOpenAbout(callback: () => void): Unsubscribe;
   scales(): Promise<ScaleInfo[]>;
@@ -1529,6 +1534,9 @@ export const tauriBridge: Bridge = {
   yourColourThemes: () => invoke<YourColourTheme[]>("your_colour_themes"),
   keepYourColourThemes: ({ themes, colourTheme }) => invoke<void>("keep_your_colour_themes", { themes, colourTheme }),
   onYourColourThemes: (callback) => subscribe<YourColourTheme[]>("your-colour-themes", callback),
+  strip: () => invoke<StripKept>("strip"),
+  setStrip: (strip) => invoke<void>("set_strip", { strip }),
+  onStrip: (callback) => subscribe<StripKept>("strip", callback),
   brain: () => invoke<Brain>("brain"),
   setBrain: (brain) => invoke<void>("set_brain", { brain }),
   smallJobsCheaper: () => invoke<boolean>("small_jobs_cheaper"),
@@ -1537,6 +1545,7 @@ export const tauriBridge: Bridge = {
   setChatOnReopen: (choice) => invoke<void>("set_chat_on_reopen", { choice }),
   onOpenSettings: (callback) => subscribe("open-settings", () => callback()),
   onOpenCustomizeToolbar: (callback) => subscribe("open-customize-toolbar", () => callback()),
+  onOpenCustomizeStrip: (callback) => subscribe("open-customize-strip", () => callback()),
   onOpenTeachSounds: (callback) => subscribe("open-teach-sounds", () => callback()),
   onOpenAbout: (callback) => subscribe("open-about", () => callback()),
   scales: () => invoke<ScaleInfo[]>("scales"),

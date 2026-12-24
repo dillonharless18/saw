@@ -8,6 +8,7 @@ import { CLICK_PITCHES, CLICK_RANGES } from "../settings/click";
 import { DEFAULT_PANE_WIDTHS, PANE_LIMITS, SONG_MAP_HEIGHT_AS_BUILT } from "../paneSizes";
 import { THEMES } from "../settings/theme";
 import { TOOLBAR_ITEMS } from "../toolbar/toolbarItems";
+import { STRIP_ENTRIES } from "../strip/stripEntries";
 import SOUND_SETTING_WORDS from "../../crates/saw-core/src/sound_setting_words.json";
 import { KNOWN_SINGERS } from "../singers";
 import type { Tool } from "./chat";
@@ -1021,7 +1022,7 @@ const SET_VIEW_SPEC: ToolSpec = {
     "step (where their clicks land and how far the arrow keys move a note), which bars are in view (to zoom " +
     "or scroll to a passage; every bar of the project to show it all), and what is selected: some notes, " +
     `or one clip; what R records on an instrument or drum track, the keyboard or the user's voice (a hum, or a beatbox on a drum track); whether a hum snaps to the key; whether the metronome clicks; whether R from stopped counts in a bar first; whether the user's recordings snap to the Grid step; how the metronome's click sounds (its volume, pitch and length, kept for SAW as a whole); SAW's brightness and colour theme (kept for SAW as a whole too); whether each track head shows its pan knob and its two notes-behind switches, which controls the toolbar leaves out and how wide the track list and the chat are (kept with the project); whether the window is in Write or Mix (SAW's own layouts, kept for SAW as a whole); and a layout the user saved, by its name, which sets those and the song map, the sound menus and the notes behind at once. Give the ones to change and "", 0, -1, "${UNCHANGED}" or ["${UNCHANGED}"] for the rest. It changes nothing in the ` +
-    "music and is not a proposal. Use it when the user asks (\"show me the bass\", \"zoom in on bars 5 to 8\", " +
+    "music and is not a proposal. Use it, and each field, only when the user asks (\"show me the bass\", \"zoom in on bars 5 to 8\", " +
     "\"select the last two bars\", \"select the last beat of bar 4\", \"select only the hats in bars 1 to 4\", \"select the verse clip\", \"select the high C in bar 3\"). Select a clip or notes only when the user asks, " +
     "and do not change the track showing unasked: the user is working there, showing another track lets go " +
     "of what they had selected, and what is selected is what their next key (Delete, the arrows) acts on. " +
@@ -1099,7 +1100,7 @@ const SET_VIEW_SPEC: ToolSpec = {
           `What R records on an instrument or drum track: "keys" (the MIDI keyboard) or "voice" (from the microphone: ` +
           `a hum on an instrument track, which lands as ordinary notes, or a beatbox on a drum track, whose hits land as ` +
           `drum notes on the pads of the sounds the user taught SAW), or "${UNCHANGED}". It is saved with the ` +
-          "project and is not an undo step. Set it only when the user asks; you still cannot record.",
+          "project and is not an undo step. You still cannot record.",
       },
       key_snap: {
         type: "string",
@@ -1107,7 +1108,7 @@ const SET_VIEW_SPEC: ToolSpec = {
         description:
           `Whether the user's hummed takes snap to the project's key: "on" puts each hummed note on the nearest note in the key, ` +
           `"off" on the nearest semitone, "${UNCHANGED}" leaves it. Keyboard takes are never snapped, and with no key set it has no ` +
-          "effect. It is saved with the project and is not an undo step. Set it only when the user asks.",
+          "effect. It is saved with the project and is not an undo step.",
       },
       metronome: {
         type: "string",
@@ -1115,7 +1116,7 @@ const SET_VIEW_SPEC: ToolSpec = {
         description:
           `Whether the metronome clicks while the transport runs, playing or recording: "on", "off", or "${UNCHANGED}". ` +
           "It is saved with the project and is not an undo step. The count-in before a recording clicks either way. " +
-          "Set it only when the user asks; you still cannot play or record.",
+          "You still cannot play or record.",
       },
       count_in: {
         type: "string",
@@ -1123,14 +1124,14 @@ const SET_VIEW_SPEC: ToolSpec = {
         description:
           `Whether R from stopped counts in one bar of clicks before recording: "on" counts in, "off" records at once, "${UNCHANGED}" leaves it. ` +
           "R while playing, and a hummed take, always start at once. It is saved with the project and is not an undo step. " +
-          "Set it only when the user asks; you still cannot record.",
+          "You still cannot record.",
       },
       record_snap: {
         type: "string",
         enum: [...SWITCH],
         description:
           `Whether each pass the user records snaps to the Grid step: "on" lands its notes' starts on the Grid step and keeps their lengths, as Q does, inside the pass's own undo step; "off" keeps the timing as played; "${UNCHANGED}" leaves it. ` +
-          "It is saved with the project and is not an undo step. Set it only when the user asks; you still cannot record. " +
+          "It is saved with the project and is not an undo step. You still cannot record. " +
           "To tighten a take already recorded, use transform_notes' quantise instead.",
       },
       clips_strip: {
@@ -1138,14 +1139,14 @@ const SET_VIEW_SPEC: ToolSpec = {
         enum: [...SWITCH],
         description:
           `Whether the song map shows above the piano roll, one row per track with its clips across the whole song, the cycle and the playhead: "on" shows it, "off" hides it, "${UNCHANGED}" leaves it. ` +
-          "It is saved with the project and is not an undo step. Set it only when the user asks.",
+          "It is saved with the project and is not an undo step.",
       },
       sound_menus: {
         type: "string",
         enum: [...SWITCH],
         description:
           `How each track in the track list shows its sound: "on" as a menu, with an Open plugin button under it for a plugin; "off" as a button with the plugin's name that opens it, and a Change list under it; "${UNCHANGED}" leaves it. ` +
-          "It is saved with the project and is not an undo step. Set it only when the user asks.",
+          "It is saved with the project and is not an undo step.",
       },
       click_volume: {
         type: "integer",
@@ -1154,15 +1155,15 @@ const SET_VIEW_SPEC: ToolSpec = {
         description:
           `How loud the metronome's click is, in percent: ${CLICK_RANGES.volume.max} is as built, 0 silent; -1 leaves it. ` +
           "The count-in clicks with it too, and the master volume still turns it down. It is kept for SAW as a whole, not with the project, and is not an undo step. " +
-          "Set it only when the user asks; for \"quieter\" or \"louder\", move it from the value in <project_context> (100 when it says nothing) by about 20 to 30, and say the number you chose.",
+          "For \"quieter\" or \"louder\", move it from the value in <project_context> (100 when it says nothing) by about 20 to 30, and say the number you chose.",
       },
       click_pitch: {
         type: "string",
         enum: [...CLICK_PITCHES, UNCHANGED],
         description:
           `How high the metronome's click sounds, in semitones from its own pitch: "0" is as built, "-12" an octave lower, "12" an octave higher; "${UNCHANGED}" leaves it. ` +
-          "The first click of each bar stays a fourth above the others. Kept for SAW as a whole, not an undo step. Set it only when the user asks; " +
-          "for \"lower\" or \"higher\", move it from the value in <project_context> (0 when it says nothing) by a few semitones.",
+          "The first click of each bar stays a fourth above the others. Kept for SAW as a whole, not an undo step. " +
+          "For \"lower\" or \"higher\", move it from the value in <project_context> (0 when it says nothing) by a few semitones.",
       },
       click_length: {
         type: "integer",
@@ -1170,41 +1171,48 @@ const SET_VIEW_SPEC: ToolSpec = {
         maximum: CLICK_RANGES.lengthMs.max,
         description:
           `How long the metronome's click rings, in milliseconds, from ${CLICK_RANGES.lengthMs.min} to ${CLICK_RANGES.lengthMs.max} (30 as built); 0 leaves it. ` +
-          "Kept for SAW as a whole, not an undo step. Set it only when the user asks.",
+          "Kept for SAW as a whole, not an undo step.",
       },
       pan_knobs: {
         type: "string",
         enum: [...SWITCH],
         description:
           `Whether each track head in the track list shows its small pan knob: "on" shows it, "off" hides it (the pan stays as it is), "${UNCHANGED}" leaves it. ` +
-          "Kept with the project, not an undo step; the user's too in View ▸ Track Heads. Set it only when the user asks.",
+          "Kept with the project, not an undo step; the user's too in View ▸ Track Heads.",
       },
       notes_behind_switches: {
         type: "string",
         enum: [...SWITCH],
         description:
           `Whether each track head shows its two notes-behind switches (its notes drawn behind the other tracks, the other tracks' notes drawn behind it): "on" shows them, "off" hides them (they keep working as set, and the track's right-click menu still has them), "${UNCHANGED}" leaves it. ` +
-          "Kept with the project, not an undo step. Set it only when the user asks; set_notes_behind sets the switches themselves.",
+          "Kept with the project, not an undo step; set_notes_behind sets the switches themselves.",
       },
       theme: {
         type: "string",
         enum: [...THEMES, UNCHANGED],
         description:
           `SAW's Brightness in Settings ▸ Appearance: "system" is Follow My Mac, "light" and "dark" hold SAW light or dark, "${UNCHANGED}" leaves it. ` +
-          "Kept for SAW as a whole, not an undo step. Set it only when the user asks.",
+          "Kept for SAW as a whole, not an undo step.",
       },
       colours: {
         type: "string",
         description:
           'SAW\'s colour theme (Settings ▸ Appearance): a theme\'s name, or a "saw-theme:" line you make then a short name; "" leaves it. ' +
-          "An unknown name is refused with every name and how to write a line. Only when the user asks.",
+          "An unknown name is refused with every name and how to write a line. ",
       },
       toolbar_hidden: {
         type: "array",
         items: { type: "string", enum: [...TOOLBAR_ITEMS, UNCHANGED] },
         description:
           `Every toolbar control to leave out of the toolbar, the whole list: [] shows them all, ["${UNCHANGED}"] leaves it. Play, Record and the status are always shown, and a hidden control's key still works. ` +
-          "Kept with the project, not an undo step; the user's too in View ▸ Customize Toolbar…. Set it only when the user asks (\"hide the tempo from the toolbar\"), giving the controls already hidden too.",
+          "Kept with the project, not an undo step; the user's too in View ▸ Customize Toolbar…. Give the controls already hidden too.",
+      },
+      strip: {
+        type: "array",
+        items: { type: "string", enum: [...STRIP_ENTRIES.map((entry) => entry.id), UNCHANGED] },
+        description:
+          `The icons on the strip at the window's right edge, in order, each once: the rest come off it and still open by their keys; [] for none, ["${UNCHANGED}"] leaves it. ` +
+          "Kept for SAW as a whole, not an undo step; the user's too in View ▸ Customize Strip….",
       },
       track_list_width: {
         type: "integer",
@@ -1212,7 +1220,7 @@ const SET_VIEW_SPEC: ToolSpec = {
         maximum: PANE_LIMITS.trackList.most,
         description:
           `How wide the track list at the window's left is, in pixels, from ${PANE_LIMITS.trackList.least} to ${PANE_LIMITS.trackList.most} (${DEFAULT_PANE_WIDTHS.trackList} as built); 0 leaves it. ` +
-          "The user's too by dragging its right edge. Part of the project's layout: kept with the project and in a layout saved, not an undo step. Set it only when the user asks (\"make the track list wider\"), moving it by about 60 to 100 for \"wider\" or \"narrower\" from the width <project_context> gives (as built when it gives none).",
+          "The user's too by dragging its right edge. Part of the project's layout: kept with the project and in a layout saved, not an undo step. For \"wider\" or \"narrower\" move it by about 60 to 100 for \"wider\" or \"narrower\" from the width <project_context> gives (as built when it gives none).",
       },
       chat_width: {
         type: "integer",
@@ -1220,7 +1228,7 @@ const SET_VIEW_SPEC: ToolSpec = {
         maximum: PANE_LIMITS.chat.most,
         description:
           `How wide the chat at the window's right is, in pixels, from ${PANE_LIMITS.chat.least} to ${PANE_LIMITS.chat.most} (${DEFAULT_PANE_WIDTHS.chat} as built); 0 leaves it. ` +
-          "The user's too by dragging its left edge. Part of the project's layout: kept with the project and in a layout saved, not an undo step. Set it only when the user asks, moving it by about 60 to 100 for \"wider\" or \"narrower\" from the width <project_context> gives (as built when it gives none).",
+          "The user's too by dragging its left edge. Part of the project's layout: kept with the project and in a layout saved, not an undo step. Move it by about 60 to 100 for \"wider\" or \"narrower\" from the width <project_context> gives (as built when it gives none).",
       },
       song_map_height: {
         type: "integer",
@@ -1228,20 +1236,20 @@ const SET_VIEW_SPEC: ToolSpec = {
         maximum: PANE_LIMITS.songMap.most,
         description:
           `How tall the song map may grow, in pixels, from ${PANE_LIMITS.songMap.least} to ${PANE_LIMITS.songMap.most} (${SONG_MAP_HEIGHT_AS_BUILT} as built); 0 leaves it. A song with fewer tracks keeps the map as short as its rows. ` +
-          "The user's too by dragging its bottom edge. Part of the project's layout: kept with the project and in a layout saved, not an undo step. Set it only when the user asks (\"make the song map taller\"), moving it by about 60 to 100 for \"taller\" or \"shorter\" from the height <project_context> gives (as built when it gives none).",
+          "The user's too by dragging its bottom edge. Part of the project's layout: kept with the project and in a layout saved, not an undo step. Move it by about 60 to 100 for \"taller\" or \"shorter\" from the height <project_context> gives (as built when it gives none).",
       },
       layout: {
         type: "string",
         description:
           "\"Write\" or \"Mix\", SAW's own layouts, or the name of a layout the user saved in View ▸ Layouts, to apply; \"\" leaves it. \"Write\" shows the track list and piano roll, \"Mix\" the song map above the tracks as side-by-side channel strips with Master at the right end; the two change nothing else, are kept for SAW as a whole and leave the project unedited (the user's ⌘1 and ⌘2). A saved layout also sets at once which toolbar controls and track-head parts show, the song map, the sound menus, whether other tracks' notes show behind, the widths of the track list and the chat and the song map's height, and Write or Mix as it was saved; it is applied before the other fields of this call, which then change it. " +
-          "A saved layout's parts are saved with the project, not an undo step. A name that is neither SAW's own nor saved is refused with every name, so try the user's words first. Set it only when the user asks (\"switch to my mixing layout\").",
+          "A saved layout's parts are saved with the project, not an undo step. A name that is neither SAW's own nor saved is refused with every name, so try the user's words first.",
       },
       layout_action: {
         type: "string",
         enum: ["apply", "save", "update", "delete"],
         description:
           "What to do with the layout named in layout: \"apply\" applies it, and is what to send when layout is \"\"; \"save\" saves the layout in the window, after this call's other fields, under that new name; \"update\" makes that saved layout the one in the window, after this call's other fields; \"delete\" deletes it from View ▸ Layouts, projects keeping the layout they have. " +
-          "Saved layouts are kept for SAW as a whole. Set it only when the user asks (\"save this as my mixing layout\", \"delete my old layout\").",
+          "Saved layouts are kept for SAW as a whole.",
       },
     }),
     required: [...listedFields("set_view")],

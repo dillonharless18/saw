@@ -32,6 +32,7 @@ import { SOUNDS } from "./fakeBridge";
 import { CLICK_RANGES } from "../settings/click";
 import { isTheme } from "../settings/theme";
 import { isToolbarItem, TOOLBAR_ITEMS, type ToolbarHidden } from "../toolbar/toolbarItems";
+import { STRIP_ENTRIES, type StripEntryId } from "../strip/stripEntries";
 import { PANE_LIMITS, type Pane } from "../paneSizes";
 
 type Fields = Readonly<Record<string, unknown>>;
@@ -792,10 +793,21 @@ function toolbarHiddenAsked(hidden: unknown): ToolbarHidden | null | typeof MALF
   return hidden;
 }
 
+const STRIP_ICONS: readonly string[] = STRIP_ENTRIES.map((entry) => entry.id);
+
+const isStripIcon = (icon: unknown): icon is StripEntryId => typeof icon === "string" && STRIP_ICONS.includes(icon);
+
+function stripAsked(strip: unknown): StripEntryId[] | null | typeof MALFORMED {
+  if (strip === null) return null;
+  if (!Array.isArray(strip) || !strip.every(isStripIcon) || new Set(strip).size !== strip.length) return MALFORMED;
+  return strip;
+}
+
 function setView(fields: Fields, said: string): Checked<ToolRequests["set_view"]> {
-  const { track, grid, show_start_bar, show_end_bar, select, select_start_bar, select_end_bar, select_start_beat, select_end_beat, select_notes, select_pitches, select_how, record_input, key_snap, metronome, count_in, record_snap, clips_strip, sound_menus, click_volume, click_pitch, click_length, pan_knobs = null, notes_behind_switches = null, theme = null, colours = null, toolbar_hidden = null, track_list_width = null, chat_width = null, song_map_height = null, layout = null, layout_action = null } =
+  const { track, grid, show_start_bar, show_end_bar, select, select_start_bar, select_end_bar, select_start_beat, select_end_beat, select_notes, select_pitches, select_how, record_input, key_snap, metronome, count_in, record_snap, clips_strip, sound_menus, click_volume, click_pitch, click_length, pan_knobs = null, notes_behind_switches = null, theme = null, colours = null, toolbar_hidden = null, strip = null, track_list_width = null, chat_width = null, song_map_height = null, layout = null, layout_action = null } =
     withNamesTrimmed(fields);
   const toolbarHidden = toolbarHiddenAsked(toolbar_hidden);
+  const stripIcons = stripAsked(strip);
   const clickPitch = clickPitchAsked(click_pitch);
   const gridTicks = gridAsked(grid);
   const bars = barsOf(show_start_bar, show_end_bar);
@@ -828,6 +840,7 @@ function setView(fields: Fields, said: string): Checked<ToolRequests["set_view"]
     !isSwitchOrLeft(notes_behind_switches) ||
     !isThemeOrLeft(theme) ||
     toolbarHidden === MALFORMED ||
+    stripIcons === MALFORMED ||
     !isPaneSizeOrLeft("trackList")(track_list_width) ||
     !isPaneSizeOrLeft("chat")(chat_width) ||
     !isPaneSizeOrLeft("songMap")(song_map_height) ||
@@ -835,7 +848,7 @@ function setView(fields: Fields, said: string): Checked<ToolRequests["set_view"]
     !isNameOrNone(colours) ||
     !isLayoutActionOrLeft(layout_action) ||
     (layout_action !== null && layout === null) ||
-    noneAsked(track, gridTicks, bars, selection, record_input, key_snap, metronome, count_in, record_snap, clips_strip, sound_menus, click_volume, clickPitch, click_length, pan_knobs, notes_behind_switches, theme, toolbarHidden, track_list_width, chat_width, song_map_height, layout, colours)
+    noneAsked(track, gridTicks, bars, selection, record_input, key_snap, metronome, count_in, record_snap, clips_strip, sound_menus, click_volume, clickPitch, click_length, pan_knobs, notes_behind_switches, theme, toolbarHidden, stripIcons, track_list_width, chat_width, song_map_height, layout, colours)
   ) {
     return refusedQuoting(
       said,
@@ -848,13 +861,14 @@ function setView(fields: Fields, said: string): Checked<ToolRequests["set_view"]
         `pan_knobs ("on", "off", or "${UNCHANGED}"), notes_behind_switches ("on", "off", or "${UNCHANGED}"), ` +
         `theme ("system", "light", "dark", or "${UNCHANGED}"), colours (a colour theme's name, or a saw-theme: line and a name for it, or empty to leave it), ` +
         `toolbar_hidden (every toolbar control to hide, from ${TOOLBAR_ITEMS.map((item) => `"${item}"`).join(", ")}; [] to show them all, or ["${UNCHANGED}"]), ` +
+        `strip (the icons on the strip, in order, each once, from ${STRIP_ICONS.map((icon) => `"${icon}"`).join(", ")}; [] for none, or ["${UNCHANGED}"]), ` +
         `track_list_width (the track list's width, a whole number of pixels from ${PANE_LIMITS.trackList.least} to ${PANE_LIMITS.trackList.most}, or 0), chat_width (the chat's width, a whole number of pixels from ${PANE_LIMITS.chat.least} to ${PANE_LIMITS.chat.most}, or 0), ` +
         `song_map_height (the song map's most height, a whole number of pixels from ${PANE_LIMITS.songMap.least} to ${PANE_LIMITS.songMap.most}, or 0), ` +
         'layout ("Write" or "Mix", SAW\'s own, or a saved layout\'s name, or empty to leave it) ' +
         'and layout_action ("apply" to apply that layout, or with a name "save" to save the layout in the window under it, "update" to make that saved layout the one in the window, or "delete" to delete it).',
     );
   }
-  return { request: { track, gridTicks, bars, select: selection, recordInput: record_input, keySnap: key_snap, metronome, countIn: count_in, recordSnap: record_snap, clipsShown: clips_strip, soundMenus: sound_menus, clickVolume: click_volume, clickPitch, clickLength: click_length, panKnobs: pan_knobs, behindSwitches: notes_behind_switches, theme, colours: colours?.trim() ?? null, toolbarHidden, trackListWidth: track_list_width, chatWidth: chat_width, songMapHeight: song_map_height, layout, layoutAction: layout_action } };
+  return { request: { track, gridTicks, bars, select: selection, recordInput: record_input, keySnap: key_snap, metronome, countIn: count_in, recordSnap: record_snap, clipsShown: clips_strip, soundMenus: sound_menus, clickVolume: click_volume, clickPitch, clickLength: click_length, panKnobs: pan_knobs, behindSwitches: notes_behind_switches, theme, colours: colours?.trim() ?? null, toolbarHidden, strip: stripIcons, trackListWidth: track_list_width, chatWidth: chat_width, songMapHeight: song_map_height, layout, layoutAction: layout_action } };
 }
 
 function setNotesBehind(fields: Fields, said: string): Checked<ToolRequests["set_notes_behind"]> {

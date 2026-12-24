@@ -9,6 +9,8 @@ import { trackHeadsAskedInWords, type TrackHeadsAsked } from "./trackHeads";
 import { themeAskedInWords, type Theme } from "./settings/theme";
 import { coloursChangedInWords, type ColoursChanged } from "./themes/coloursByClaude";
 import { toolbarHiddenInWords, type ToolbarHidden } from "./toolbar/toolbarItems";
+import { stripInWords } from "./strip/stripChoice";
+import type { StripEntryId } from "./strip/stripEntries";
 import { paneWidthsAskedInWords, songMapHeightInWords, type PaneWidthsAsked } from "./paneSizes";
 
 export type LayoutAction = "save" | "update" | "delete";
@@ -80,6 +82,7 @@ export interface ViewChangeSelecting<Select> {
   theme: Theme | LeftAsItIs;
   colours: string | LeftAsItIs;
   toolbarHidden: ToolbarHidden | LeftAsItIs;
+  strip: readonly StripEntryId[] | LeftAsItIs;
   trackListWidth: number | LeftAsItIs;
   chatWidth: number | LeftAsItIs;
   songMapHeight: number | LeftAsItIs;
@@ -115,6 +118,7 @@ export const NO_VIEW_CHANGE: ViewChange = {
   theme: null,
   colours: null,
   toolbarHidden: null,
+  strip: null,
   trackListWidth: null,
   chatWidth: null,
   songMapHeight: null,
@@ -145,6 +149,7 @@ export interface ViewPlan {
   theme: Theme | NothingToDo;
   colours: ColoursChanged | NothingToDo;
   toolbarHidden: ToolbarHidden | NothingToDo;
+  strip: readonly StripEntryId[] | NothingToDo;
   paneWidths: PaneWidthsAsked | NothingToDo;
   songMapHeight: number | NothingToDo;
   layout: LayoutAsked | NothingToDo;
@@ -202,6 +207,7 @@ const EMPTY_PLAN: ViewPlan = {
   theme: null,
   colours: null,
   toolbarHidden: null,
+  strip: null,
   paneWidths: null,
   songMapHeight: null,
   layout: null,
@@ -495,6 +501,10 @@ function toolbarPart({ toolbarHidden }: ViewToPlan): PlanPart {
   return toolbarHidden === null ? NOTHING_TO_DO : { toolbarHidden, done: [toolbarHiddenInWords(toolbarHidden)] };
 }
 
+function stripPart({ strip }: ViewToPlan): PlanPart {
+  return strip === null ? NOTHING_TO_DO : { strip, done: [stripInWords(strip)] };
+}
+
 function paneWidthsPart({ trackListWidth, chatWidth }: ViewToPlan): PlanPart {
   const paneWidths: PaneWidthsAsked = { trackList: trackListWidth, chat: chatWidth };
   const told = paneWidthsAskedInWords(paneWidths);
@@ -558,6 +568,7 @@ export function planView(
     themePart(change),
     coloursPart(change),
     toolbarPart(change),
+    stripPart(change),
     paneWidthsPart(change),
     songMapHeightPart(change),
   ]);

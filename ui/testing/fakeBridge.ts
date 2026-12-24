@@ -126,6 +126,7 @@ import { TRACK_HEADS_ALL_SHOWN, type TrackHeadPart, type TrackHeads } from "../t
 import type { TrackMenuChoice, TrackMenuLook } from "../trackMenuBar";
 import { TRACK_COLOURS } from "../trackColours";
 import { THEME_AS_BUILT, type Theme } from "../settings/theme";
+import type { StripKept } from "../strip/stripChoice";
 import { SAWS_OWN_COLOURS } from "../themes/gallery";
 import type { KeptColourThemes, YourColourTheme } from "../themes/yours";
 import { BRAIN_AS_BUILT, type Brain } from "../model/brain";
@@ -1966,6 +1967,25 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
         fake.yourColourThemesListeners.delete(callback);
       };
     },
+    keptStrip: [] as StripKept,
+    async strip(): Promise<StripKept> {
+      return fake.keptStrip.map((each) => ({ ...each }));
+    },
+    settingStripCalls: [] as StripKept[],
+    stripRefusal: null as string | null,
+    async setStrip(strip: StripKept): Promise<void> {
+      fake.settingStripCalls.push(strip);
+      if (fake.stripRefusal !== null) throw new Error(fake.stripRefusal);
+      fake.keptStrip = strip.map((each) => ({ ...each }));
+      fake.stripListeners.forEach((listener) => listener(fake.keptStrip));
+    },
+    stripListeners: new Set<(strip: StripKept) => void>(),
+    onStrip(callback: (strip: StripKept) => void) {
+      fake.stripListeners.add(callback);
+      return () => {
+        fake.stripListeners.delete(callback);
+      };
+    },
     keptBrain: BRAIN_AS_BUILT as Brain,
     brainRefusal: null as string | null,
     async brain(): Promise<Brain> {
@@ -2132,6 +2152,10 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     chooseCustomizeToolbarFromMenu: () => {},
     onOpenCustomizeToolbar: listenedBy<void>((emit) => {
       fake.chooseCustomizeToolbarFromMenu = emit;
+    }),
+    chooseCustomizeStripFromMenu: () => {},
+    onOpenCustomizeStrip: listenedBy<void>((emit) => {
+      fake.chooseCustomizeStripFromMenu = emit;
     }),
     chooseTeachSoundsFromMenu: () => {},
     onOpenTeachSounds: listenedBy<void>((emit) => {

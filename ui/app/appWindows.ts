@@ -2,6 +2,7 @@ export interface WindowsUp {
   readonly creating: boolean;
   readonly inSettings: boolean;
   readonly customizing: boolean;
+  readonly customizingStrip: boolean;
   readonly savingLayout: boolean;
   readonly inAbout: boolean;
   readonly askingToLeave: boolean;
@@ -11,8 +12,8 @@ export interface WindowsUp {
   readonly askingToApplyToTheTake: boolean;
 }
 
-export const aSheetIsUp = ({ inSettings, customizing, savingLayout, inAbout, askingToApplyToTheTake }: WindowsUp) =>
-  inSettings || customizing || savingLayout || inAbout || askingToApplyToTheTake;
+export const aSheetIsUp = ({ inSettings, customizing, customizingStrip, savingLayout, inAbout, askingToApplyToTheTake }: WindowsUp) =>
+  inSettings || customizing || customizingStrip || savingLayout || inAbout || askingToApplyToTheTake;
 
 export const fileMenuAnswers = (up: WindowsUp) => !(up.askingToLeave || up.askingToDiscard || up.creating || aSheetIsUp(up));
 

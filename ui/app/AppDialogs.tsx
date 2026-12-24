@@ -12,6 +12,8 @@ import { ApplyToTakeDialog } from "../teachSounds/ApplyToTakeDialog";
 import type { TeachSounds } from "../teachSounds/useTeachSoundsWindow";
 import { CustomizeToolbar } from "../toolbar/CustomizeToolbar";
 import { CustomizeMenu } from "../CustomizeMenu";
+import { CustomizeStrip } from "../strip/CustomizeStrip";
+import type { Strip } from "../strip/useStrip";
 import type { ToolbarHidden } from "../toolbar/toolbarItems";
 import type { Leaving } from "../leaving";
 import type { TryColoursOn } from "../useColourTheme";
@@ -50,6 +52,11 @@ export interface WindowDialogs {
   readonly setToolbarMenuAt: (at: MenuAt | null) => void;
   readonly dialogIsUp: boolean;
   readonly openCustomizeToolbar: () => void;
+  readonly customizingStrip: boolean;
+  readonly setCustomizingStrip: (customizing: boolean) => void;
+  readonly stripMenuAt: MenuAt | null;
+  readonly setStripMenuAt: (at: MenuAt | null) => void;
+  readonly openCustomizeStrip: () => void;
 }
 
 export interface AppDialogsProps {
@@ -63,13 +70,15 @@ export interface AppDialogsProps {
   readonly toolbarHidden: ToolbarHidden;
   readonly setToolbarHidden: (hidden: ToolbarHidden) => Promise<void>;
   readonly onTryColoursOn: TryColoursOn;
+  readonly strip: Strip;
 }
 
-export function AppDialogs({ bridge, files, exports, windows, teachSounds, edits, sessionSpent, toolbarHidden, setToolbarHidden, onTryColoursOn }: AppDialogsProps) {
+export function AppDialogs({ bridge, files, exports, windows, teachSounds, edits, sessionSpent, toolbarHidden, setToolbarHidden, onTryColoursOn, strip }: AppDialogsProps) {
   const { creating, setCreating, createError, opening, blocked, makeNew, saveFirstAnswer } = files;
   const askingToLeave = files.leaving.leaving.asking;
   const { includeSilentAnswer, silentCount } = exports;
   const { settingsRaised, settingsClosed, teachFromSettings, customizing, setCustomizing, savingLayout, setSavingLayout, inAbout, setInAbout, toolbarMenuAt, setToolbarMenuAt, dialogIsUp, openCustomizeToolbar } = windows;
+  const { customizingStrip, setCustomizingStrip, stripMenuAt, setStripMenuAt, openCustomizeStrip } = windows;
   const { discardAnswer, stopAsking } = edits;
   return (
     <>
@@ -84,9 +93,11 @@ export function AppDialogs({ bridge, files, exports, windows, teachSounds, edits
       )}
       {settingsRaised !== null && !askingToLeave && <SettingsWindow bridge={bridge} spent={sessionSpent} raised={settingsRaised} onTryColoursOn={onTryColoursOn} onTeachSounds={teachFromSettings} onClose={settingsClosed} />}
       {customizing && !askingToLeave && <CustomizeToolbar hidden={toolbarHidden} onChange={setToolbarHidden} onClose={() => setCustomizing(false)} />}
+      {customizingStrip && !askingToLeave && <CustomizeStrip arranged={strip.arranged} onChange={strip.arrange} onClose={() => setCustomizingStrip(false)} />}
       {savingLayout && !askingToLeave && <SaveLayoutSheet onSave={(name) => bridge.saveLayoutAs(name)} onClose={() => setSavingLayout(false)} />}
       {inAbout && !askingToLeave && <AboutWindow notices={NOTICES_SHIPPED} onClose={() => setInAbout(false)} />}
       {toolbarMenuAt && !dialogIsUp && <CustomizeMenu at={toolbarMenuAt} label="Toolbar" item="Customize Toolbar…" onCustomize={openCustomizeToolbar} onClose={() => setToolbarMenuAt(null)} />}
+      {stripMenuAt && !dialogIsUp && <CustomizeMenu at={stripMenuAt} label="Strip" item="Customize Strip…" onCustomize={openCustomizeStrip} onClose={() => setStripMenuAt(null)} />}
       {teachSounds.asking && !askingToLeave && <ApplyToTakeDialog onApply={teachSounds.apply} onDontApply={teachSounds.dontApply} />}
       {saveFirstAnswer && <SaveFirstDialog onSave={() => saveFirstAnswer(true)} onCancel={() => saveFirstAnswer(false)} />}
       {includeSilentAnswer && (

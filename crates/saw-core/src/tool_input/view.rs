@@ -15,6 +15,7 @@ const REPLACE: &str = "replace";
 const SELECT_HOWS: [&str; 3] = [REPLACE, "add", "remove"];
 const APPLY: &str = "apply";
 const LAYOUT_ACTIONS: [&str; 3] = ["save", "update", "delete"];
+pub const STRIP_ICONS: [&str; 5] = ["chat", "lyrics", "lens", "teachSounds", "settings"];
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged, rename_all_fields = "camelCase")]
@@ -47,6 +48,7 @@ pub struct ViewAsked {
     pub theme: Option<&'static str>,
     pub colours: Option<String>,
     pub toolbar_hidden: Option<Vec<ToolbarItem>>,
+    pub strip: Option<Vec<&'static str>>,
     pub track_list_width: Option<u16>,
     pub chat_width: Option<u16>,
     pub song_map_height: Option<u16>,
@@ -146,6 +148,16 @@ fn toolbar_hidden_of(value: &serde_json::Value) -> Option<Vec<ToolbarItem>> {
     value.as_array()?.iter().map(|name| text(name).and_then(ToolbarItem::named)).collect()
 }
 
+fn strip_of(value: &serde_json::Value) -> Option<Vec<&'static str>> {
+    let icons: Vec<&'static str> = value.as_array()?.iter().map(|name| text(name).and_then(|name| STRIP_ICONS.into_iter().find(|icon| *icon == name))).collect::<Option<_>>()?;
+    let each_once = icons.iter().enumerate().all(|(at, icon)| !icons[..at].contains(icon));
+    each_once.then_some(icons)
+}
+
+fn strip_icon_names() -> String {
+    STRIP_ICONS.map(|icon| format!("\"{icon}\"")).join(", ")
+}
+
 fn toolbar_item_names() -> String {
     ToolbarItem::ALL.map(|item| format!("\"{}\"", item.name())).join(", ")
 }
@@ -199,6 +211,7 @@ fn view_asked(fields: Fields) -> Option<ViewAsked> {
         theme: theme_of(fields)?,
         colours: fields.named_if_given("colours")?,
         toolbar_hidden: fields.optional("toolbar_hidden", toolbar_hidden_of)?,
+        strip: fields.optional("strip", strip_of)?,
         track_list_width: fields.optional("track_list_width", pixels_within(TRACK_LIST_WIDTHS))?,
         chat_width: fields.optional("chat_width", pixels_within(CHAT_WIDTHS))?,
         song_map_height: fields.optional("song_map_height", pixels_within(SONG_MAP_HEIGHTS))?,
@@ -217,6 +230,7 @@ impl ViewAsked {
 fn set_view_needs() -> String {
     let grids = step_names();
     let toolbar_items = toolbar_item_names();
+    let strip_icons = strip_icon_names();
     let (track_list_least, track_list_most) = (TRACK_LIST_WIDTHS.start(), TRACK_LIST_WIDTHS.end());
     let (chat_least, chat_most) = (CHAT_WIDTHS.start(), CHAT_WIDTHS.end());
     let (song_map_least, song_map_most) = (SONG_MAP_HEIGHTS.start(), SONG_MAP_HEIGHTS.end());
@@ -231,6 +245,7 @@ fn set_view_needs() -> String {
          pan_knobs (\"on\", \"off\", or \"{UNCHANGED}\"), notes_behind_switches (\"on\", \"off\", or \"{UNCHANGED}\"), \
          theme (\"system\", \"light\", \"dark\", or \"{UNCHANGED}\"), colours (a colour theme's name, or a saw-theme: line and a name for it, or empty to leave it), \
          toolbar_hidden (every toolbar control to hide, from {toolbar_items}; [] to show them all, or [\"{UNCHANGED}\"]), \
+         strip (the icons on the strip, in order, each once, from {strip_icons}; [] for none, or [\"{UNCHANGED}\"]), \
          track_list_width (the track list's width, a whole number of pixels from {track_list_least} to {track_list_most}, or 0), chat_width (the chat's width, a whole number of pixels from {chat_least} to {chat_most}, or 0), \
          song_map_height (the song map's most height, a whole number of pixels from {song_map_least} to {song_map_most}, or 0), \
          layout (\"Write\" or \"Mix\", SAW's own, or a saved layout's name, or empty to leave it) \

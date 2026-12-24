@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { paneShown } from "./useRightPane";
-import { entryForCode, hoverWords, isChosen, keyNameOf, lensEntryName, STRIP_ENTRIES, type StripNow } from "./stripEntries";
+import { entryForCode, otherWayIn, hoverWords, isChosen, keyNameOf, lensEntryName, STRIP_ENTRIES, type StripNow } from "./stripEntries";
 
 const AT_REST: StripNow = { pane: "chat", teachSoundsOpen: false, settingsOpen: false };
 
@@ -31,6 +31,12 @@ describe("the strip's entries", () => {
     expect(chosen(AT_REST)).toEqual(["chat"]);
     expect(chosen({ ...AT_REST, pane: "lens" })).toEqual(["lens"]);
     expect(chosen({ pane: "lyrics", teachSoundsOpen: true, settingsOpen: true })).toEqual(["lyrics", "teachSounds", "settings"]);
+  });
+});
+
+describe("the other way in to each entry", () => {
+  it("is its key, and the menu bar's item where it has one, so nothing taken off the strip is out of reach", () => {
+    expect(STRIP_ENTRIES.map(otherWayIn)).toEqual(["⌥⌘1", "⌥⌘2", "⌥⌘3", "⌥⌘4 or View ▸ Teach Your Sounds…", "⌘, or SAW ▸ Settings…"]);
   });
 });
 

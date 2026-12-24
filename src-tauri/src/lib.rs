@@ -87,6 +87,7 @@ mod teach_sounds_window;
 mod teaching;
 mod teaching_rules;
 pub mod this_copy;
+mod strip;
 mod toolbar;
 #[cfg(test)]
 mod testing;
@@ -315,6 +316,7 @@ enum MenuChoice<'a> {
     About,
     Settings,
     CustomizeToolbar,
+    CustomizeStrip,
     TeachSounds,
     TrackHead(track_heads::Part),
     Layout(layouts::LayoutChoice<'a>),
@@ -333,6 +335,8 @@ fn menu_choice(id: &str) -> MenuChoice<'_> {
         MenuChoice::Settings
     } else if id == toolbar::MENU_ID {
         MenuChoice::CustomizeToolbar
+    } else if id == strip::MENU_ID {
+        MenuChoice::CustomizeStrip
     } else if id == teach_sounds_window::MENU_ID {
         MenuChoice::TeachSounds
     } else if let Some(part) = track_heads::part_chosen_by(id) {
@@ -353,6 +357,7 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
         MenuChoice::About => about_window::about_chosen(app),
         MenuChoice::Settings => settings_window::settings_chosen(app),
         MenuChoice::CustomizeToolbar => toolbar::customize_toolbar_chosen(app),
+        MenuChoice::CustomizeStrip => strip::customize_strip_chosen(app),
         MenuChoice::TeachSounds => teach_sounds_window::teach_sounds_chosen(app),
         MenuChoice::TrackHead(part) => track_heads::part_chosen(app, part),
         MenuChoice::Layout(choice) => layouts::layout_chosen(app, choice),
@@ -1043,6 +1048,8 @@ pub fn run() {
             theme::set_colour_theme,
             theme::your_colour_themes,
             theme::keep_your_colour_themes,
+            strip::strip,
+            strip::set_strip,
             brain::brain,
             brain::set_brain,
             chat_on_reopen::chat_on_reopen,
@@ -2412,6 +2419,7 @@ mod tests {
         assert_eq!(menu_choice("aboutSaw"), MenuChoice::About);
         assert_eq!(menu_choice("settings"), MenuChoice::Settings);
         assert_eq!(menu_choice("customizeToolbar"), MenuChoice::CustomizeToolbar);
+        assert_eq!(menu_choice("customizeStrip"), MenuChoice::CustomizeStrip);
         assert_eq!(menu_choice("teachSounds"), MenuChoice::TeachSounds);
         assert_eq!(menu_choice("trackHeadPan"), MenuChoice::TrackHead(track_heads::Part::Pan));
         assert_eq!(menu_choice("layoutApply:Mix"), MenuChoice::Layout(layouts::LayoutChoice::Apply("Mix")));

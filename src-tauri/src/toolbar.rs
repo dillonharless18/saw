@@ -11,8 +11,9 @@ const MENU_TEXT: &str = "Customize Toolbar\u{2026}";
 const OPEN_CUSTOMIZE_TOOLBAR: &str = "open-customize-toolbar";
 
 pub(crate) fn add_customize_toolbar_item(app: &AppHandle, menu: &Menu<Wry>) -> tauri::Result<()> {
-    let item = MenuItem::with_id(app, MENU_ID, MENU_TEXT, true, None::<&str>)?;
-    menus::append_to_view_menu(app, menu, &item)
+    let toolbar = MenuItem::with_id(app, MENU_ID, MENU_TEXT, true, None::<&str>)?;
+    let strip = crate::strip::customize_strip_item(app)?;
+    menus::append_group_to_view_menu(app, menu, &[&toolbar, &strip])
 }
 
 pub(crate) fn customize_toolbar_chosen(app: &AppHandle) {

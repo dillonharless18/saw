@@ -4843,3 +4843,38 @@ button.chat-picture {
   width: 16px;
   height: 16px;
 }
+
+.customize-strip-place ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.customize-strip-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.customize-strip-row label {
+  flex: none;
+  min-width: 150px;
+}
+
+.customize-strip-way {
+  flex: 1;
+  font-size: 0.85em;
+}
+
+.customize-strip-move {
+  width: 28px;
+  padding: 2px 0;
+}
+
+.customize-strip {
+  width: min(540px, calc(100vw - 32px));
+}

@@ -9,6 +9,7 @@ use crate::brain::Brain;
 use crate::chat_on_reopen::ChatOnReopen;
 use crate::files;
 use crate::small_jobs::SmallJobsCheaper;
+use crate::strip::StripPlace;
 use crate::theme::{ColourThemeName, Theme, YourColourTheme};
 
 const SETTINGS_FILE: &str = "settings.json";
@@ -50,6 +51,8 @@ pub(crate) struct AppSettings {
     pub(crate) chat_on_reopen: ChatOnReopen,
     #[serde(default, deserialize_with = "saw_core::read_or_default")]
     pub(crate) small_jobs_cheaper: SmallJobsCheaper,
+    #[serde(default, deserialize_with = "crate::strip::strip_readable")]
+    pub(crate) strip: Vec<StripPlace>,
 }
 
 impl Default for AppSettings {
@@ -70,6 +73,7 @@ impl Default for AppSettings {
             brain: Brain::default(),
             chat_on_reopen: ChatOnReopen::default(),
             small_jobs_cheaper: SmallJobsCheaper::default(),
+            strip: Vec::new(),
         }
     }
 }
@@ -118,6 +122,7 @@ pub(crate) enum SettingChange {
     Brain(Brain),
     ChatOnReopen(ChatOnReopen),
     SmallJobsCheaper(SmallJobsCheaper),
+    Strip(Vec<StripPlace>),
 }
 
 pub(crate) fn changed(settings: AppSettings, change: SettingChange) -> AppSettings {
@@ -137,6 +142,7 @@ pub(crate) fn changed(settings: AppSettings, change: SettingChange) -> AppSettin
         SettingChange::Brain(brain) => AppSettings { brain, ..settings },
         SettingChange::ChatOnReopen(chat_on_reopen) => AppSettings { chat_on_reopen, ..settings },
         SettingChange::SmallJobsCheaper(small_jobs_cheaper) => AppSettings { small_jobs_cheaper, ..settings },
+        SettingChange::Strip(strip) => AppSettings { strip, ..settings },
     }
 }
 
@@ -193,6 +199,7 @@ mod tests {
                 brain: Brain::default(),
                 chat_on_reopen: ChatOnReopen::Summary,
                 small_jobs_cheaper: SmallJobsCheaper(true),
+                strip: Vec::new(),
             }
         );
     }
@@ -234,8 +241,25 @@ mod tests {
         assert_eq!(changed(start.clone(), SettingChange::ChatOnReopen(ChatOnReopen::Nothing)), AppSettings { chat_on_reopen: ChatOnReopen::Nothing, ..start.clone() });
         assert_eq!(
             changed(start.clone(), SettingChange::SmallJobsCheaper(SmallJobsCheaper(false))),
-            AppSettings { small_jobs_cheaper: SmallJobsCheaper(false), ..start }
+            AppSettings { small_jobs_cheaper: SmallJobsCheaper(false), ..start.clone() }
         );
+        let lens_off: Vec<StripPlace> = serde_json::from_str(r#"[{"id": "lens", "shown": false}]"#).unwrap();
+        assert_eq!(changed(start.clone(), SettingChange::Strip(lens_off.clone())), AppSettings { strip: lens_off, ..start });
+    }
+
+    #[test]
+    fn the_strip_is_kept_for_saw_and_a_file_from_before_has_none_and_an_icon_that_cannot_be_read_is_passed_over() {
+        let file = settings_file_in(&scratch("strip"));
+        let kept: Vec<StripPlace> = serde_json::from_str(r#"[{"id": "lens", "shown": true}, {"id": "chat", "shown": false}]"#).unwrap();
+
+        change_settings_in(&file, SettingChange::Strip(kept.clone())).unwrap();
+
+        assert_eq!(settings_in(&file).strip, kept);
+        assert!(settings_from(r#"{"undoClaudesMixChanges": true}"#).strip.is_empty());
+        let unreadable = settings_from(r#"{"undoClaudesMixChanges": true, "strip": [{"id": "lens", "shown": true}, {"id": "../x", "shown": true}, {"id": "chat"}, 7, {"id": "chat", "shown": false}]}"#);
+        assert_eq!(unreadable.strip, kept);
+        assert!(unreadable.undo_claudes_mix_changes, "the other settings are kept");
+        assert!(settings_from(r#"{"strip": "lens"}"#).strip.is_empty());
     }
 
     #[test]

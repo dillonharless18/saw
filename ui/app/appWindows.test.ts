@@ -6,6 +6,7 @@ const NONE_UP: WindowsUp = {
   creating: false,
   inSettings: false,
   customizing: false,
+  customizingStrip: false,
   savingLayout: false,
   inAbout: false,
   askingToLeave: false,
@@ -29,7 +30,7 @@ describe("which windows are up over the project", () => {
     expect(aDialogIsUp(withUp(window))).toBe(true);
   });
 
-  it.each(["inSettings", "customizing", "savingLayout", "inAbout", "askingToApplyToTheTake"] as const)("counts %s as a sheet up", (window) => {
+  it.each(["inSettings", "customizing", "customizingStrip", "savingLayout", "inAbout", "askingToApplyToTheTake"] as const)("counts %s as a sheet up", (window) => {
     expect(aSheetIsUp(withUp(window))).toBe(true);
   });
 
@@ -37,7 +38,7 @@ describe("which windows are up over the project", () => {
     expect(aSheetIsUp(withUp(window))).toBe(false);
   });
 
-  it.each(["creating", "inSettings", "customizing", "savingLayout", "inAbout", "askingToLeave", "askingToDiscard", "askingToApplyToTheTake"] as const)("keeps the File menu quiet while %s", (window) => {
+  it.each(["creating", "inSettings", "customizing", "customizingStrip", "savingLayout", "inAbout", "askingToLeave", "askingToDiscard", "askingToApplyToTheTake"] as const)("keeps the File menu quiet while %s", (window) => {
     expect(fileMenuAnswers(withUp(window))).toBe(false);
   });
 

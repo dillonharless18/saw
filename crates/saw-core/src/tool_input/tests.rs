@@ -547,7 +547,7 @@ fn set_view_reads_what_to_show_and_select() {
         json!({
             "track": null, "gridTicks": 240, "bars": null,
             "select": { "startBar": 2, "endBar": 3, "startBeat": null, "endBeat": null, "pitches": "C4, kick", "how": "replace" }, "recordInput": null, "keySnap": null, "metronome": null, "countIn": null, "recordSnap": null, "clipsShown": null, "soundMenus": null,
-            "clickVolume": null, "clickPitch": null, "clickLength": null, "panKnobs": null, "behindSwitches": null, "theme": null, "colours": null, "toolbarHidden": null, "trackListWidth": null, "chatWidth": null, "songMapHeight": null, "layout": null, "layoutAction": null
+            "clickVolume": null, "clickPitch": null, "clickLength": null, "panKnobs": null, "behindSwitches": null, "theme": null, "colours": null, "toolbarHidden": null, "strip": null, "trackListWidth": null, "chatWidth": null, "songMapHeight": null, "layout": null, "layoutAction": null
         })
     );
     assert_eq!(asked("set_view", json!({ "colours": " Sunset " }))["colours"], json!("Sunset"));
@@ -570,6 +570,8 @@ fn set_view_reads_what_to_show_and_select() {
     }
     assert_eq!(asked("set_view", json!({ "toolbar_hidden": ["tempo", "cycle"] }))["toolbarHidden"], json!(["tempo", "cycle"]));
     assert_eq!(asked("set_view", json!({ "toolbar_hidden": [] }))["toolbarHidden"], json!([]));
+    assert_eq!(asked("set_view", json!({ "strip": ["lens", "chat", "settings"] }))["strip"], json!(["lens", "chat", "settings"]));
+    assert_eq!(asked("set_view", json!({ "strip": [] }))["strip"], json!([]));
     assert_eq!(asked("set_view", json!({ "track_list_width": 200 }))["trackListWidth"], json!(200));
     assert_eq!(asked("set_view", json!({ "track_list_width": 480, "chat_width": 600 }))["chatWidth"], json!(600));
     assert_eq!(asked("set_view", json!({ "chat_width": 280 }))["chatWidth"], json!(280));
@@ -624,6 +626,7 @@ click_volume (a whole number from 0 to 100, or -1), click_pitch (a whole number 
 pan_knobs (\"on\", \"off\", or \"unchanged\"), notes_behind_switches (\"on\", \"off\", or \"unchanged\"), \
 theme (\"system\", \"light\", \"dark\", or \"unchanged\"), colours (a colour theme's name, or a saw-theme: line and a name for it, or empty to leave it), toolbar_hidden (every toolbar control to hide, from \"cycle\", \"metronome\", \"count_in\", \"record_input\", \
 \"key_snap\", \"record_snap\", \"pencil\", \"fit\", \"grid\", \"key\", \"meter\", \"bars\", \"tempo\", \"selection\", \"midi_keyboard\"; [] to show them all, or [\"unchanged\"]), \
+strip (the icons on the strip, in order, each once, from \"chat\", \"lyrics\", \"lens\", \"teachSounds\", \"settings\"; [] for none, or [\"unchanged\"]), \
 track_list_width (the track list's width, a whole number of pixels from 200 to 480, or 0), chat_width (the chat's width, a whole number of pixels from 280 to 600, or 0), \
 song_map_height (the song map's most height, a whole number of pixels from 56 to 360, or 0), \
 layout (\"Write\" or \"Mix\", SAW's own, or a saved layout's name, or empty to leave it) and layout_action (\"apply\" to apply that layout, or with a name \"save\" to save the layout in the window under it, \"update\" to make that saved layout the one in the window, or \"delete\" to delete it). Got ";
@@ -652,6 +655,10 @@ layout (\"Write\" or \"Mix\", SAW's own, or a saved layout's name, or empty to l
         json!({ "toolbar_hidden": ["play"] }),
         json!({ "toolbar_hidden": ["tempo", "unchanged"] }),
         json!({ "toolbar_hidden": "tempo" }),
+        json!({ "strip": ["mixer"] }),
+        json!({ "strip": ["lens", "lens"] }),
+        json!({ "strip": ["chat", "unchanged"] }),
+        json!({ "strip": "lens" }),
         json!({ "track_list_width": 199 }),
         json!({ "track_list_width": 481 }),
         json!({ "chat_width": 279 }),

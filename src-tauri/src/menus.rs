@@ -44,7 +44,17 @@ fn add_to_view_menu(
 }
 
 pub(crate) fn append_to_view_menu(app: &AppHandle, menu: &Menu<Wry>, item: &dyn IsMenuItem<Wry>) -> tauri::Result<()> {
-    add_to_view_menu(app, menu, item, |view| view.append_items(&[&PredefinedMenuItem::separator(app)?, item]))
+    append_group_to_view_menu(app, menu, &[item])
+}
+
+pub(crate) fn append_group_to_view_menu(app: &AppHandle, menu: &Menu<Wry>, items: &[&dyn IsMenuItem<Wry>]) -> tauri::Result<()> {
+    match submenu_titled(menu, VIEW_MENU_TITLE)? {
+        Some(view) => {
+            view.append(&PredefinedMenuItem::separator(app)?)?;
+            view.append_items(items)
+        }
+        None => insert_own_submenu(app, menu, VIEW_MENU_TITLE, VIEW_MENU_POSITION_AFTER_EDIT, items),
+    }
 }
 
 pub(crate) fn prepend_to_view_menu(app: &AppHandle, menu: &Menu<Wry>, item: &dyn IsMenuItem<Wry>) -> tauri::Result<()> {

@@ -9,13 +9,13 @@ const told = "Tempo 120 bpm.\nNothing is selected.\n\n";
 
 describe("the context a question is sent with", () => {
   it("adds the Grid step and the bars in view, which the app knows and the core does not, after what the core told", () => {
-    expect(questionContext({ told, grid: "1/16", inView: "bars 1 to 4", lyrics: [], tracksSelected: [] })).toBe(
+    expect(questionContext({ told, grid: "1/16", inView: "bars 1 to 4", lyrics: [], tracksSelected: [], strip: "" })).toBe(
       "Tempo 120 bpm.\nNothing is selected.\nThe user's Grid step is 1/16. Their editor has bars 1 to 4 in view.",
     );
   });
 
   it("says nothing of the bars in view before the editor has said", () => {
-    expect(questionContext({ told, grid: "1/8", inView: null, lyrics: [], tracksSelected: [] })).toBe(
+    expect(questionContext({ told, grid: "1/8", inView: null, lyrics: [], tracksSelected: [], strip: "" })).toBe(
       "Tempo 120 bpm.\nNothing is selected.\nThe user's Grid step is 1/8.",
     );
   });
@@ -23,13 +23,13 @@ describe("the context a question is sent with", () => {
 
 describe("the tracks selected in the context", () => {
   it("names them when the user has selected several", () => {
-    expect(questionContext({ told, grid: "1/8", inView: null, lyrics: [], tracksSelected: ["Kick", "Snare", "Hats"] })).toBe(
+    expect(questionContext({ told, grid: "1/8", inView: null, lyrics: [], tracksSelected: ["Kick", "Snare", "Hats"], strip: "" })).toBe(
       'Tempo 120 bpm.\nNothing is selected.\nThe user\'s Grid step is 1/8. They have selected the tracks "Kick", "Snare" and "Hats".',
     );
   });
 
   it("says nothing more when only the track showing is selected", () => {
-    expect(questionContext({ told, grid: "1/8", inView: null, lyrics: [], tracksSelected: ["Kick"] })).toBe("Tempo 120 bpm.\nNothing is selected.\nThe user's Grid step is 1/8.");
+    expect(questionContext({ told, grid: "1/8", inView: null, lyrics: [], tracksSelected: ["Kick"], strip: "" })).toBe("Tempo 120 bpm.\nNothing is selected.\nThe user's Grid step is 1/8.");
   });
 });
 
@@ -37,9 +37,16 @@ describe("the lyrics in the context", () => {
   const lyrics = [cardOf(1, 0, { title: "Night Line", sections: [{ name: "Chorus", lines: ["Hold on tonight"] }] })];
 
   it("come after the Grid step", () => {
-    expect(questionContext({ told, grid: "1/8", inView: null, lyrics, tracksSelected: [] })).toBe(
+    expect(questionContext({ told, grid: "1/8", inView: null, lyrics, tracksSelected: [], strip: "" })).toBe(
       `Tempo 120 bpm.\nNothing is selected.\nThe user's Grid step is 1/8.\n${lyricsContext(lyrics)}`,
     );
+  });
+});
+
+describe("the strip in the context", () => {
+  it("comes after the Grid step when the user has changed it", () => {
+    const strip = "The strip shows lens; off it: chat.";
+    expect(questionContext({ told, grid: "1/8", inView: null, lyrics: [], tracksSelected: [], strip })).toBe(`Tempo 120 bpm.\nNothing is selected.\nThe user's Grid step is 1/8.\n${strip}`);
   });
 });
 

@@ -3,6 +3,7 @@ import type { SettingsPane } from "../settings/settingsPanes";
 import type { TrackHeadPart } from "../trackHeads";
 import type { FakeHit, NextProposal } from "../testing/fakeBridge";
 import type { Script } from "../testing/scriptedProvider";
+import type { StripKept } from "../strip/stripChoice";
 
 export type Opening =
   | { type: "none" }
@@ -21,6 +22,7 @@ export type Opening =
   | { type: "lanes"; lanes: string[] }
   | { type: "soundsInUse" }
   | { type: "lyricsList"; asked: Asked | null }
+  | { type: "strip"; kept: StripKept; customizing: boolean }
   | { type: "tone"; picked: ExamplesPicked; examples: ToneExample[]; reading: ToneReading };
 
 export interface Asked {

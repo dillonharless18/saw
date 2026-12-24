@@ -83,6 +83,8 @@ import { useTheme } from "./useTheme";
 import { SideStrip } from "./strip/SideStrip";
 import { isPane, lensEntryName, type StripEntryId } from "./strip/stripEntries";
 import { useRightPane } from "./strip/useRightPane";
+import { useStrip } from "./strip/useStrip";
+import { onStrip, stripInContext } from "./strip/stripChoice";
 
 const DEFAULT_GRID = 240;
 const NONE_SET_ASIDE: SetAsideView[] = [];
@@ -299,6 +301,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   });
   const { dialogIsUp } = windows;
   const [pane, showPane] = useRightPane(projectsOpened);
+  const strip = useStrip(bridge);
   const chooseStripEntry = (id: StripEntryId) => {
     if (dialogIsUp) return;
     if (isPane(id)) showPane(id);
@@ -637,6 +640,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
             selected={onScreenSelection}
             showing={shownTrack}
             tracksSelected={selectedTrackNames}
+            stripSaid={stripInContext(strip.arranged)}
             grid={grid}
             inView={barsInView}
             onView={changeView}
@@ -675,6 +679,8 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
             }}
           />
           <SideStrip
+            shown={onStrip(strip.arranged)}
+            onCustomizeMenu={windows.setStripMenuAt}
             now={{ pane, teachSoundsOpen: teachSounds.now !== null, settingsOpen: windows.settingsRaised !== null }}
             spoken={{ lens: lensEntryName(whole?.lens ?? null) }}
             onEntry={chooseStripEntry}
@@ -691,6 +697,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
           toolbarHidden={toolbarHidden}
           setToolbarHidden={settings.setToolbarHidden}
           onTryColoursOn={tryColoursOn}
+          strip={strip}
         />
       </main>
       <OpeningScreen screen={openingScreen} />

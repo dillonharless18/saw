@@ -96,6 +96,12 @@ export async function openScene(scene: Scene, bridge: PreviewBridge): Promise<vo
       await withinAct(() => bridge.chooseFromFileMenu("setTheTone"));
       await screen.findByRole("region", { name: "The tone" });
       return;
+    case "strip":
+      await withinAct(() => bridge.setStrip(opening.kept));
+      if (!opening.customizing) return;
+      await withinAct(() => bridge.chooseCustomizeStripFromMenu());
+      await screen.findByRole("dialog", { name: "Customize Strip" });
+      return;
     case "trackHeads":
       await withinAct(() => opening.hidden.forEach((part) => bridge.chooseTrackHeadFromMenu(part)));
       return;

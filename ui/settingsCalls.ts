@@ -1,6 +1,7 @@
 import type { Bridge, ProjectView } from "./bridge";
 import { clickAfter, type ClickAsked } from "./settings/click";
 import { paneWidthsAfter } from "./paneSizes";
+import { stripKept, stripShowing } from "./strip/stripChoice";
 import { trackHeadsAfter } from "./trackHeads";
 import type { LayoutAsked, ViewPlan } from "./viewChange";
 
@@ -52,7 +53,7 @@ export interface AppSettingCall {
   set: () => Promise<void>;
 }
 
-export type AppSettingsBridge = Pick<Bridge, "clickSound" | "setClickSound" | "setTheme" | "setColourTheme">;
+export type AppSettingsBridge = Pick<Bridge, "clickSound" | "setClickSound" | "setTheme" | "setColourTheme" | "setStrip">;
 
 const appSettingWhenAsked = <T>(value: T | null, notChanged: string, set: (value: T) => Promise<void>): AppSettingCall[] =>
   value === null ? [] : [{ notChanged, set: () => set(value) }];
@@ -64,5 +65,6 @@ export function appSettingsCallsFor(plan: ViewPlan, bridge: AppSettingsBridge): 
     ...appSettingWhenAsked(plan.click, "the metronome's click was not changed", setClickParts(bridge)),
     ...appSettingWhenAsked(plan.theme, "the brightness was not changed", (theme) => bridge.setTheme(theme)),
     ...appSettingWhenAsked(plan.colours, "the colours were not changed", ({ keep }) => bridge.setColourTheme(keep)),
+    ...appSettingWhenAsked(plan.strip, "the strip was not changed", (strip) => bridge.setStrip(stripKept(stripShowing(strip)))),
   ];
 }

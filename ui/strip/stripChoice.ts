@@ -43,6 +43,9 @@ export const STARTING_STRIP: StripArranged = stripArranged([]);
 
 export const stripKept = (arranged: StripArranged): StripKept => arranged.map(({ entry, shown }) => ({ id: entry.id, shown }));
 
+export const sameKept = (one: StripKept, other: StripKept): boolean =>
+  one.length === other.length && one.every(({ id, shown }, at) => id === other[at].id && shown === other[at].shown);
+
 export const isStarting = (arranged: StripArranged): boolean =>
   arranged.length === STARTING_STRIP.length && arranged.every(({ entry, shown }, at) => shown && entry.id === STARTING_STRIP[at].entry.id);
 
@@ -62,9 +65,9 @@ export function movedBy(arranged: StripArranged, id: StripEntryId, by: -1 | 1): 
 
 export const stripShowing = (ids: readonly StripEntryId[], entries: readonly StripEntry[] = STRIP_ENTRIES): StripArranged =>
   stripArranged(
-    [...ids.map((id) => ({ id, shown: true })), ...entries.filter((entry) => !ids.includes(entry.id)).map((entry) => ({ id: entry.id, shown: false }))],
+    ids.map((id) => ({ id, shown: true })),
     entries,
-  );
+  ).map((each) => ({ ...each, shown: ids.includes(each.entry.id) }));
 
 const listed = (names: readonly string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 

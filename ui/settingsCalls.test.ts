@@ -184,7 +184,7 @@ describe("the app-wide settings a view plan asks for", () => {
       'click {"volume":50,"semitones":2,"lengthMs":40}',
       "theme dark",
       "colours Sunset",
-      "strip lens chat -lyrics -teachSounds -settings",
+      "strip lens -teachSounds chat -lyrics -settings",
     ]);
   });
 

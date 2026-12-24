@@ -38,9 +38,9 @@ describe("the strip, by Claude", () => {
     expect(bridge.settingStripCalls).toEqual([
       [
         { id: "lens", shown: true },
+        { id: "teachSounds", shown: false },
         { id: "chat", shown: true },
         { id: "lyrics", shown: false },
-        { id: "teachSounds", shown: false },
         { id: "settings", shown: true },
       ],
     ]);

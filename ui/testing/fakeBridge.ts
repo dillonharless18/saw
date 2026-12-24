@@ -1976,8 +1976,10 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async setStrip(strip: StripKept): Promise<void> {
       fake.settingStripCalls.push(strip);
       if (fake.stripRefusal !== null) throw new Error(fake.stripRefusal);
-      fake.keptStrip = strip.map((each) => ({ ...each }));
-      fake.stripListeners.forEach((listener) => listener(fake.keptStrip));
+      const kept = strip.map((each) => ({ ...each }));
+      fake.keptStrip = kept;
+      await Promise.resolve();
+      fake.stripListeners.forEach((listener) => listener(kept));
     },
     stripListeners: new Set<(strip: StripKept) => void>(),
     onStrip(callback: (strip: StripKept) => void) {

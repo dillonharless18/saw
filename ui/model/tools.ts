@@ -1198,7 +1198,7 @@ const SET_VIEW_SPEC: ToolSpec = {
         type: "string",
         description:
           'SAW\'s colour theme (Settings ▸ Appearance): a theme\'s name, or a "saw-theme:" line you make then a short name; "" leaves it. ' +
-          "An unknown name is refused with every name and how to write a line. ",
+          "An unknown name is refused with every name and how to write a line.",
       },
       toolbar_hidden: {
         type: "array",
@@ -1220,7 +1220,7 @@ const SET_VIEW_SPEC: ToolSpec = {
         maximum: PANE_LIMITS.trackList.most,
         description:
           `How wide the track list at the window's left is, in pixels, from ${PANE_LIMITS.trackList.least} to ${PANE_LIMITS.trackList.most} (${DEFAULT_PANE_WIDTHS.trackList} as built); 0 leaves it. ` +
-          "The user's too by dragging its right edge. Part of the project's layout: kept with the project and in a layout saved, not an undo step. For \"wider\" or \"narrower\" move it by about 60 to 100 for \"wider\" or \"narrower\" from the width <project_context> gives (as built when it gives none).",
+          "The user's too by dragging its right edge. Part of the project's layout: kept with the project and in a layout saved, not an undo step. Move it by about 60 to 100 for \"wider\" or \"narrower\" from the width <project_context> gives (as built when it gives none).",
       },
       chat_width: {
         type: "integer",

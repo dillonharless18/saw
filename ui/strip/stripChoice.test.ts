@@ -74,8 +74,8 @@ describe("changing the strip", () => {
 });
 
 describe("the strip Claude asks for", () => {
-  it("shows the icons named, in that order, and takes the rest off, each keeping its own end of the strip", () => {
-    expect(ids(stripShowing(["settings", "lens", "chat"]))).toEqual(["lens", "chat", "lyrics off", "teachSounds off", "settings"]);
+  it("shows the icons named, in that order, and takes the rest off, each where it would come back, after the icon before it in the starting set", () => {
+    expect(ids(stripShowing(["settings", "lens", "chat"]))).toEqual(["lens", "teachSounds off", "chat", "lyrics off", "settings"]);
     expect(ids(stripShowing([]))).toEqual(["chat off", "lyrics off", "lens off", "teachSounds off", "settings off"]);
   });
 
@@ -88,7 +88,7 @@ describe("the strip Claude asks for", () => {
 describe("the strip as Claude is told it", () => {
   it("is nothing while it is the starting set, and otherwise names what is on it in order and what is off", () => {
     expect(stripInContext(STARTING_STRIP)).toBe("");
-    expect(stripInContext(stripShowing(["lens", "chat", "settings"]))).toBe("The strip shows lens, chat and settings; off it: lyrics and teachSounds.");
+    expect(stripInContext(stripShowing(["lens", "chat", "settings"]))).toBe("The strip shows lens, chat and settings; off it: teachSounds and lyrics.");
     expect(stripInContext(stripShowing([]))).toBe("The strip shows no icons; off it: chat, lyrics, lens, teachSounds and settings.");
     expect(stripInContext(movedBy(STARTING_STRIP, "lens", -1))).toBe("The strip shows chat, lens, lyrics, teachSounds and settings; off it: none.");
   });

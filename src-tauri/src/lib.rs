@@ -82,12 +82,12 @@ mod settings;
 mod settings_window;
 mod small_jobs;
 mod sound_settings_page;
+mod strip;
 mod takes;
 mod teach_sounds_window;
 mod teaching;
 mod teaching_rules;
 pub mod this_copy;
-mod strip;
 mod toolbar;
 #[cfg(test)]
 mod testing;

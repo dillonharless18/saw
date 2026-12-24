@@ -142,6 +142,9 @@ describe("Customize Strip", () => {
 
     expect(screen.getByRole("region", { name: "Lenses" })).toBeTruthy();
     expect(pressedOnStrip()).toEqual([]);
+
+    await user.click(screen.getByRole("button", { name: /Back to chat/ }));
+    expect(pressedOnStrip()).toEqual(["Chat"]);
   });
 
   it("puts the starting set back in one step", async () => {

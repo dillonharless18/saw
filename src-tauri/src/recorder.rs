@@ -1524,8 +1524,7 @@ mod tests {
     }
 
     fn saw_folder_taught(name: &str, taught: &[(Pad, Vec<f32>)]) -> TemporaryFolder {
-        let folder = TemporaryFolder(std::env::temp_dir().join(format!("saw-beatbox-{}-{name}", std::process::id())));
-        let _ = std::fs::remove_dir_all(&folder.0);
+        let folder = TemporaryFolder(saw_test_folders::scratch(&format!("beatbox-{name}")));
         let sounds = taught.iter().fold(saw_core::TaughtSounds::default(), |sounds, (pad, hit)| sounds.taught(*pad, vec![taught_alone(hit)]).expect("taught").0);
         saw_engine::keep_taught_sounds(&folder.0, &sounds, &[]).expect("kept");
         folder

@@ -25,16 +25,13 @@ pub(crate) fn set_small_jobs_cheaper(app: AppHandle, on: bool) -> Result<(), Str
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
     use std::path::PathBuf;
 
     use super::*;
     use crate::settings::{change_settings_in, settings_file_in, settings_from};
 
     fn scratch(name: &str) -> PathBuf {
-        let folder = std::env::temp_dir().join(format!("saw-small-jobs-{}-{name}", std::process::id()));
-        let _ = fs::remove_dir_all(&folder);
-        folder
+        saw_test_folders::scratch(&format!("small-jobs-{name}"))
     }
 
     #[test]

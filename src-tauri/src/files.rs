@@ -1012,8 +1012,7 @@ mod tests {
     }
 
     fn song_in_scratch(test: &str) -> PathBuf {
-        let folder = std::env::temp_dir().join(format!("saw-shell-{}-{test}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
+        let folder = saw_test_folders::scratch(&format!("shell-{test}"));
         folder.join("Song.saw")
     }
 

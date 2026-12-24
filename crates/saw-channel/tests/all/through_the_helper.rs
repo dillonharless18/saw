@@ -24,8 +24,7 @@ fn a_session() -> Session {
 }
 
 fn socket_for(name: &str) -> PathBuf {
-    let folder = std::env::temp_dir().join(format!("saw-ch-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&folder);
+    let folder = saw_test_folders::scratch(&format!("ch-{name}"));
     folder.join("mcp.sock")
 }
 

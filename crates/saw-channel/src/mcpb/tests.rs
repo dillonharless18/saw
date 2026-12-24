@@ -7,8 +7,7 @@ const VERSION: &str = "1.2.3";
 const HELPER_LINK: &str = "/Users/ada/Library/Application Support/com.saw.app/saw-mcp-helper";
 
 fn scratch(name: &str) -> PathBuf {
-    let folder = std::env::temp_dir().join(format!("saw-mcpb-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&folder);
+    let folder = saw_test_folders::scratch(&format!("mcpb-{name}"));
     std::fs::create_dir_all(&folder).unwrap();
     folder
 }

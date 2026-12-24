@@ -148,9 +148,7 @@ mod tests {
     use super::*;
 
     fn scratch(name: &str) -> PathBuf {
-        let folder = std::env::temp_dir().join(format!("saw-preferences-{}-{name}", std::process::id()));
-        let _ = fs::remove_dir_all(&folder);
-        folder
+        saw_test_folders::scratch(&format!("preferences-{name}"))
     }
 
     fn fact(text: &str, added: &str) -> Preference {

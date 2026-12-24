@@ -122,9 +122,7 @@ mod tests {
     use super::*;
 
     fn scratch(name: &str) -> PathBuf {
-        let folder = std::env::temp_dir().join(format!("saw-summaries-made-{}-{name}", std::process::id()));
-        let _ = fs::remove_dir_all(&folder);
-        folder
+        saw_test_folders::scratch(&format!("summaries-made-{name}"))
     }
 
     const SENT_CHAT: &str = r#"{"format":"saw-chat","version":5,"entries":[{"from":"user","text":"hi"},{"from":"claude","text":"Hello! What shall we write?"}],"summary":{"text":"Delete the track \"Lead\" next.","covers":2}}"#;

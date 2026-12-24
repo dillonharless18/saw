@@ -31,8 +31,7 @@ fn four_bars() -> Project {
 }
 
 fn a_new_song(test: &str) -> Song {
-    let scratch = std::env::temp_dir().join(format!("saw-backups-kept-{}-{test}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&scratch);
+    let scratch = saw_test_folders::scratch(&format!("backups-kept-{test}"));
     std::fs::create_dir_all(&scratch).unwrap();
     let (state, processor) = app_state_on_an_engine(Session::new(four_bars()), RATE);
     state.safety_copies.keep_never_saved_songs_in(scratch.join("app data"));

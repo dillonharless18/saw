@@ -28,8 +28,7 @@ impl Drop for StandIn {
 }
 
 fn a_helper_slow_to_settle(test: &str) -> StandIn {
-    let folder = std::env::temp_dir().join(format!("saw-settle-deadline-{}-{test}", std::process::id()));
-    let _a_folder_left_by_an_earlier_run = std::fs::remove_dir_all(&folder);
+    let folder = saw_test_folders::scratch(&format!("settle-deadline-{test}"));
     std::fs::create_dir_all(&folder).expect("the scratch folder is made");
     let program = folder.join("stand-in-helper");
     let refused = reply_line(&Reply::Refused { reason: "the stand-in answers only load, report and settle".to_string() });

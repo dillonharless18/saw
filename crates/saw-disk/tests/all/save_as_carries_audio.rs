@@ -37,9 +37,7 @@ fn two_takes_in_two_folders() -> WithTakes {
 }
 
 fn scratch(test: &str) -> PathBuf {
-    let folder = std::env::temp_dir().join(format!("saw-save-as-{}-{test}", std::process::id()));
-    let _ = fs::remove_dir_all(&folder);
-    folder
+    saw_test_folders::scratch(&format!("save-as-{test}"))
 }
 
 fn put(folder: &Path, file: &str) {

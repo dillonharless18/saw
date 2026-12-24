@@ -79,8 +79,7 @@ mod tests {
     use std::fs;
 
     fn scratch(test: &str) -> PathBuf {
-        let folder = std::env::temp_dir().join(format!("saw-track-export-{}-{test}", std::process::id()));
-        let _ = fs::remove_dir_all(&folder);
+        let folder = saw_test_folders::scratch(&format!("track-export-{test}"));
         fs::create_dir_all(&folder).unwrap();
         folder
     }

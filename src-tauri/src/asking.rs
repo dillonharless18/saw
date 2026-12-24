@@ -38,9 +38,7 @@ mod tests {
     }
 
     fn scratch(name: &str) -> PathBuf {
-        let folder = std::env::temp_dir().join(format!("saw-asking-{}-{name}", std::process::id()));
-        let _ = fs::remove_dir_all(&folder);
-        folder
+        saw_test_folders::scratch(&format!("asking-{name}"))
     }
 
     #[test]

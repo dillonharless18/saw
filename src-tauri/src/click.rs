@@ -47,7 +47,6 @@ pub(crate) fn try_the_click(state: tauri::State<'_, AppState>) -> Result<(), Str
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
     use std::path::PathBuf;
 
     use saw_core::{Project, Session, TimeSignature};
@@ -64,9 +63,7 @@ mod tests {
     }
 
     fn scratch(name: &str) -> PathBuf {
-        let folder = std::env::temp_dir().join(format!("saw-click-{}-{name}", std::process::id()));
-        let _ = fs::remove_dir_all(&folder);
-        folder
+        saw_test_folders::scratch(&format!("click-{name}"))
     }
 
     fn quieter() -> ClickSound {

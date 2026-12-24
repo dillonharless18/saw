@@ -29,8 +29,7 @@ fn stresses(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
 }
 
 fn scratch_file(name: &str) -> PathBuf {
-    let folder = std::env::temp_dir().join(format!("saw-word-stresses-{}-{name}", std::process::id()));
-    let _ = fs::remove_dir_all(&folder);
+    let folder = saw_test_folders::scratch(&format!("word-stresses-{name}"));
     learned_file_in(&folder.join("not yet made"))
 }
 

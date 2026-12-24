@@ -46,7 +46,7 @@ fn a_plugin_that_prints_on_every_block_it_renders_keeps_playing_and_the_helpers_
 }
 
 fn a_log_file() -> PathBuf {
-    std::env::temp_dir().join(format!("saw-helper-prints-{}.log", std::process::id()))
+    saw_test_folders::scratch("helper-prints.log")
 }
 
 #[test]

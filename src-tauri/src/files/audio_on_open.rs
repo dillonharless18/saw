@@ -55,8 +55,7 @@ fn saved_with_its_take(test: &str) -> PathBuf {
 }
 
 fn saved_as(test: &str, project: &Project) -> PathBuf {
-    let folder = std::env::temp_dir().join(format!("saw-audio-{}-{test}", std::process::id())).join("Song.saw");
-    let _ = std::fs::remove_dir_all(&folder);
+    let folder = saw_test_folders::scratch(&format!("audio-{test}")).join("Song.saw");
     disk::save(&folder, project).unwrap();
     put_the_take_back(&folder);
     folder

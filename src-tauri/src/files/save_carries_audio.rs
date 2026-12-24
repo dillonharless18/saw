@@ -25,9 +25,7 @@ fn a_take_on_bar_2() -> Project {
 }
 
 fn scratch(test: &str) -> PathBuf {
-    let folder = std::env::temp_dir().join(format!("saw-save-in-{}-{test}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&folder);
-    folder
+    saw_test_folders::scratch(&format!("save-in-{test}"))
 }
 
 fn saved_in(folder: &Path, with_its_take: bool) -> AppState {

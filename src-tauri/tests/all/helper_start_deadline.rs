@@ -47,8 +47,7 @@ fn a_helper_whose_load_takes(test: &str, seconds: &str) -> StandIn {
 }
 
 fn a_stand_in(test: &str, seconds: &str, before_loading: &str) -> StandIn {
-    let folder = std::env::temp_dir().join(format!("saw-start-deadline-{}-{test}", std::process::id()));
-    let _a_folder_left_by_an_earlier_run = std::fs::remove_dir_all(&folder);
+    let folder = saw_test_folders::scratch(&format!("start-deadline-{test}"));
     std::fs::create_dir_all(&folder).expect("the scratch folder is made");
     let program = folder.join("stand-in-helper");
     let refused = reply_line(&Reply::Refused { reason: "the stand-in answers only load and report".to_string() });
@@ -264,7 +263,7 @@ fn a_track_whose_plugin_is_being_started_is_listed_as_starting_until_it_is_hande
 fn a_plugin_whose_helper_cannot_start_at_all_is_missing_but_not_slow_to_start() {
     let (project, tracks) = tracks(1);
     let project = edited(project, vec![Command::SetTrackInstrument { track: tracks[0], instrument: Some(without_state()) }]);
-    let nowhere = StandIn { folder: std::env::temp_dir().join(format!("saw-start-deadline-{}-nowhere", std::process::id())), program: PathBuf::from("/no/such/saw-plugin-helper") };
+    let nowhere = StandIn { folder: saw_test_folders::scratch("start-deadline-nowhere"), program: PathBuf::from("/no/such/saw-plugin-helper") };
 
     let opened = followed(helpers_starting(&nowhere), project);
 
@@ -307,7 +306,7 @@ fn a_restart_gives_an_effect_slow_to_load_the_time_all_plugins_have_at_once_so_i
 #[test]
 fn an_effect_whose_helper_cannot_start_at_all_is_missing_but_not_slow_to_start() {
     let (project, strip) = with_an_effect(1);
-    let nowhere = StandIn { folder: std::env::temp_dir().join(format!("saw-start-deadline-{}-effect-nowhere", std::process::id())), program: PathBuf::from("/no/such/saw-plugin-helper") };
+    let nowhere = StandIn { folder: saw_test_folders::scratch("start-deadline-effect-nowhere"), program: PathBuf::from("/no/such/saw-plugin-helper") };
 
     let opened = followed(helpers_starting(&nowhere), project);
 

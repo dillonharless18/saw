@@ -29,9 +29,7 @@ mod tests {
     use std::io::Write;
 
     fn scratch(test: &str) -> PathBuf {
-        let folder = std::env::temp_dir().join(format!("saw-export-unit-{}-{test}", std::process::id()));
-        let _ = fs::remove_dir_all(&folder);
-        folder
+        saw_test_folders::scratch(&format!("export-unit-{test}"))
     }
 
     fn fails_half_written(unfinished: &Path) -> std::io::Result<()> {

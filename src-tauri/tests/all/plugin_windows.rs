@@ -183,9 +183,7 @@ fn a_duplicate_with_the_windows_unsettled_copies_only_the_state_the_core_has_hea
 }
 
 fn a_folder(test: &str) -> PathBuf {
-    let folder = std::env::temp_dir().join(format!("saw-plugin-windows-{}-{test}", std::process::id()));
-    let _a_folder_not_there_needs_no_removing = std::fs::remove_dir_all(&folder);
-    folder
+    saw_test_folders::scratch(&format!("plugin-windows-{test}"))
 }
 
 #[test]

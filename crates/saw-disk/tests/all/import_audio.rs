@@ -1,8 +1,7 @@
 use saw_disk as disk;
 
 fn scratch(test: &str) -> std::path::PathBuf {
-    let folder = std::env::temp_dir().join(format!("saw-import-{}-{test}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&folder);
+    let folder = saw_test_folders::scratch(&format!("import-{test}"));
     std::fs::create_dir_all(&folder).unwrap();
     folder
 }

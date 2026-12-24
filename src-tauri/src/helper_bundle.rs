@@ -140,8 +140,7 @@ mod tests {
     use super::*;
 
     fn scratch(name: &str) -> PathBuf {
-        let folder = std::env::temp_dir().join(format!("saw-helper-bundle-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
+        let folder = saw_test_folders::scratch(&format!("helper-bundle-{name}"));
         std::fs::create_dir_all(&folder).unwrap();
         folder
     }

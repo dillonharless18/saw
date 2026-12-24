@@ -53,16 +53,13 @@ pub(crate) fn set_brain(app: AppHandle, brain: Brain) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
     use std::path::PathBuf;
 
     use super::*;
     use crate::settings::{change_settings_in, settings_file_in, settings_from};
 
     fn scratch(name: &str) -> PathBuf {
-        let folder = std::env::temp_dir().join(format!("saw-brain-{}-{name}", std::process::id()));
-        let _ = fs::remove_dir_all(&folder);
-        folder
+        saw_test_folders::scratch(&format!("brain-{name}"))
     }
 
     const SONNET_AT_LOW: Brain = Brain { provider: Provider::Anthropic, model: ClaudeModel::Sonnet5_5, effort: Effort::Low };

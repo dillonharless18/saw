@@ -92,9 +92,7 @@ impl Open {
 }
 
 fn a_folder(test: &str) -> PathBuf {
-    let folder = std::env::temp_dir().join(format!("saw-plugins-that-forget-{}-{test}", std::process::id()));
-    let _a_folder_not_there_needs_no_removing = std::fs::remove_dir_all(&folder);
-    folder
+    saw_test_folders::scratch(&format!("plugins-that-forget-{test}"))
 }
 
 #[test]

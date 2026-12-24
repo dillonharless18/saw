@@ -3230,6 +3230,7 @@ dependencies = [
  "saw-engine",
  "saw-mcp",
  "saw-plugin-host",
+ "saw-test-folders",
  "security-framework",
  "serde",
  "serde_json",
@@ -3245,6 +3246,7 @@ dependencies = [
  "rmcp",
  "saw-core",
  "saw-mcp",
+ "saw-test-folders",
  "serde_json",
  "tokio",
 ]
@@ -3263,6 +3265,7 @@ name = "saw-disk"
 version = "0.1.0"
 dependencies = [
  "saw-core",
+ "saw-test-folders",
  "serde_json",
 ]
 
@@ -3298,7 +3301,12 @@ dependencies = [
  "objc2-audio-toolbox",
  "objc2-core-audio-types",
  "objc2-core-foundation",
+ "saw-test-folders",
 ]
+
+[[package]]
+name = "saw-test-folders"
+version = "0.1.0"
 
 [[package]]
 name = "schemars"

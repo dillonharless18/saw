@@ -1,6 +1,5 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process;
 
 use saw_plugin_host::assigning::own_data;
 use saw_plugin_host::sound_files::{Findings, Load, NotSwitched, Probed, PutBack, SoundFile, another_sound, estimated_tokens, listing, missing_beside, report, sound_file, sound_paths_in, summary, switch_probe, with_sound_path};
@@ -150,9 +149,7 @@ fn a_path_that_is_absent_twice_or_in_a_shape_not_known_is_refused_and_nothing_is
 }
 
 fn scratch_folder(name: &str) -> PathBuf {
-    let folder = std::env::temp_dir().join(format!("saw-sound-files-{name}-{}", process::id()));
-    let _a_folder_left_by_an_earlier_run_is_replaced = fs::remove_dir_all(&folder);
-    folder
+    saw_test_folders::scratch(&format!("sound-files-{name}"))
 }
 
 fn made(root: &Path, relative: &str) {

@@ -31,9 +31,7 @@ fn busy_project() -> Project {
 }
 
 fn scratch(name: &str) -> PathBuf {
-    let folder = std::env::temp_dir().join(format!("saw-storage-{}-{name}", std::process::id()));
-    let _ = fs::remove_dir_all(&folder);
-    folder
+    saw_test_folders::scratch(&format!("storage-{name}"))
 }
 
 fn song_folder(test: &str) -> PathBuf {

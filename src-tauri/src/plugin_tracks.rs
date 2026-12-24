@@ -566,8 +566,7 @@ mod tests {
     }
 
     fn a_helper_that_never_loads(test: &str) -> StandIn {
-        let folder = std::env::temp_dir().join(format!("saw-starts-unlocked-{}-{test}", std::process::id()));
-        let _a_folder_left_by_an_earlier_run = std::fs::remove_dir_all(&folder);
+        let folder = saw_test_folders::scratch(&format!("starts-unlocked-{test}"));
         std::fs::create_dir_all(&folder).expect("the scratch folder is made");
         let stand_in = StandIn { hangs: folder.join("hangs"), asked_to_load: folder.join("asked-to-load"), folder };
         let program = stand_in.folder.join("stand-in-helper");
@@ -793,8 +792,7 @@ mod tests {
     }
 
     fn a_helper_that_stops_when_told(test: &str) -> StopsWhenTold {
-        let folder = std::env::temp_dir().join(format!("saw-stops-when-told-{}-{test}", std::process::id()));
-        let _a_folder_left_by_an_earlier_run = std::fs::remove_dir_all(&folder);
+        let folder = saw_test_folders::scratch(&format!("stops-when-told-{test}"));
         std::fs::create_dir_all(&folder).expect("the scratch folder is made");
         let stops = folder.join("stops");
         let program = folder.join("stand-in-helper");

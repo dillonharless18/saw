@@ -25,8 +25,7 @@ fn keys_and_pad_on_a_room_bus() -> Project {
 }
 
 fn saved_by_an_older_saw_with_reverb_sends(project: &Project) -> PathBuf {
-    let folder = std::env::temp_dir().join(format!("saw-reverb-left-{}", std::process::id())).join("Song.saw");
-    let _ = std::fs::remove_dir_all(&folder);
+    let folder = saw_test_folders::scratch("reverb-left").join("Song.saw");
     disk::save(&folder, project).unwrap();
     let file = folder.join(saw_core::storage::PROJECT_FILE);
     let mut json: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();

@@ -28,8 +28,7 @@ mod tests {
     use super::*;
 
     fn scratch(name: &str) -> PathBuf {
-        let folder = std::env::temp_dir().join(format!("saw-link-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
+        let folder = saw_test_folders::scratch(&format!("link-{name}"));
         std::fs::create_dir_all(&folder).unwrap();
         folder
     }

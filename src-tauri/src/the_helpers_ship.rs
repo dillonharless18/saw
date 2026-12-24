@@ -47,8 +47,7 @@ fn gaps(conf: &Value, shipped: &Shipped) -> Vec<String> {
 }
 
 fn scratch(name: &str) -> PathBuf {
-    let folder = std::env::temp_dir().join(format!("saw-helpers-ship-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&folder);
+    let folder = saw_test_folders::scratch(&format!("helpers-ship-{name}"));
     std::fs::create_dir_all(&folder).unwrap();
     folder
 }

@@ -6,8 +6,7 @@ use saw_core::{Project, midi_file};
 use saw_disk::export::export_midi;
 
 fn scratch(test: &str) -> PathBuf {
-    let folder = std::env::temp_dir().join(format!("saw-export-{}-{test}", std::process::id()));
-    let _ = fs::remove_dir_all(&folder);
+    let folder = saw_test_folders::scratch(&format!("export-{test}"));
     folder.join("Song Export")
 }
 

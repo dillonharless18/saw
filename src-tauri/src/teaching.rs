@@ -259,9 +259,7 @@ mod tests {
     }
 
     fn saw_folder(name: &str) -> TemporaryFolder {
-        let folder = TemporaryFolder(std::env::temp_dir().join(format!("saw-teaching-{}-{name}", std::process::id())));
-        let _ = std::fs::remove_dir_all(&folder.0);
-        folder
+        TemporaryFolder(saw_test_folders::scratch(&format!("teaching-{name}")))
     }
 
     struct Teaching {

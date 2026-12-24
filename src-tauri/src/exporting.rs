@@ -960,8 +960,7 @@ mod tests {
     }
 
     fn scratch(test: &str) -> PathBuf {
-        let folder = std::env::temp_dir().join(format!("saw-exporting-{}-{test}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
+        let folder = saw_test_folders::scratch(&format!("exporting-{test}"));
         folder.join("Song Export")
     }
 

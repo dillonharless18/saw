@@ -39,16 +39,13 @@ pub(crate) fn set_undoing_claudes_mix_changes(app: AppHandle, undoable: bool) ->
 
 #[cfg(test)]
 mod tests {
-    use std::fs;
     use std::path::PathBuf;
 
     use super::*;
     use crate::settings::{change_settings_in, settings_file_in, settings_from};
 
     fn scratch(name: &str) -> PathBuf {
-        let folder = std::env::temp_dir().join(format!("saw-mix-undo-{}-{name}", std::process::id()));
-        let _ = fs::remove_dir_all(&folder);
-        folder
+        saw_test_folders::scratch(&format!("mix-undo-{name}"))
     }
 
     #[test]

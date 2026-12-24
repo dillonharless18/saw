@@ -36,9 +36,7 @@ fn plugin(id: &str) -> PluginRef {
 }
 
 fn scratch(test: &str) -> PathBuf {
-    let folder = std::env::temp_dir().join(format!("saw-effect-tracks-{}-{test}", std::process::id()));
-    let _a_folder_left_by_an_earlier_run = std::fs::remove_dir_all(&folder);
-    folder
+    saw_test_folders::scratch(&format!("effect-tracks-{test}"))
 }
 
 fn saved_json(folder: &Path, project: &Project) -> Value {

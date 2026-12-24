@@ -26,8 +26,7 @@ struct Importing {
 }
 
 fn scratch(test: &str) -> PathBuf {
-    let folder = std::env::temp_dir().join(format!("saw-import-shell-{}-{test}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&folder);
+    let folder = saw_test_folders::scratch(&format!("import-shell-{test}"));
     std::fs::create_dir_all(&folder).unwrap();
     folder
 }

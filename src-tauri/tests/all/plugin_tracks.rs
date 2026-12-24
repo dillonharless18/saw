@@ -171,9 +171,7 @@ fn a_track_whose_plugin_starts_is_not_missing() {
 }
 
 fn a_project_folder(test: &str) -> PathBuf {
-    let folder = std::env::temp_dir().join(format!("saw-missing-plugin-{}-{test}", std::process::id()));
-    let _a_folder_left_by_an_earlier_run = std::fs::remove_dir_all(&folder);
-    folder
+    saw_test_folders::scratch(&format!("missing-plugin-{test}"))
 }
 
 fn instrument_of(project: &Project, track: TrackId) -> Option<PluginRef> {

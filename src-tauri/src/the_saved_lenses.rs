@@ -5,8 +5,7 @@ use std::path::{Path, PathBuf};
 use crate::saved_lenses::{Cause, MOST_SAVED_LENSES, SavedLens, SavedLenses, damaged_name_at, saved_file_in, saved_text};
 
 fn scratch_file(name: &str) -> PathBuf {
-    let folder = std::env::temp_dir().join(format!("saw-saved-lenses-{}-{name}", std::process::id()));
-    let _ = fs::remove_dir_all(&folder);
+    let folder = saw_test_folders::scratch(&format!("saved-lenses-{name}"));
     saved_file_in(&folder.join("not yet made"))
 }
 

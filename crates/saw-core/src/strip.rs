@@ -141,7 +141,12 @@ impl EffectSlot {
         self.curves.iter().find(|knob| knob.control == control).map_or(&NO_CURVE, |knob| &knob.curve)
     }
 
-    pub(crate) fn check_room_for_curve(&self, control: ControlId, curve: &Curve) -> Result<(), CommandError> {
+    pub(crate) fn replace_curve_where_there_is_room(&mut self, control: ControlId, curve: Curve) -> Result<Curve, CommandError> {
+        self.check_room_for_curve(control, &curve)?;
+        Ok(self.replace_curve(control, curve))
+    }
+
+    fn check_room_for_curve(&self, control: ControlId, curve: &Curve) -> Result<(), CommandError> {
         let one_more = !curve.is_empty() && self.curve_of(control).is_empty();
         if one_more && self.curves.len() >= MAX_CURVES_ON_AN_EFFECT {
             return Err(CommandError::TooManyKnobCurves { max: MAX_CURVES_ON_AN_EFFECT });

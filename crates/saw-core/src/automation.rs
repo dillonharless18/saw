@@ -470,8 +470,7 @@ impl Project {
     pub(crate) fn edit_curve(&mut self, of: Automated, edit: CurveEdit) -> Result<Applied, CommandError> {
         let mut held = self.held_curve(of)?;
         let edited = held.current().edited(edit, of).map_err(CommandError::Automation)?;
-        held.check_room_for(&edited)?;
-        let was = held.put(edited);
+        let was = held.put(edited)?;
         Ok((Vec::new(), Command::EditCurve { of, edit: CurveEdit::Restore { points: was.points } }))
     }
 
@@ -503,17 +502,10 @@ impl HeldCurve<'_> {
         }
     }
 
-    fn check_room_for(&self, curve: &Curve) -> Result<(), CommandError> {
+    fn put(&mut self, curve: Curve) -> Result<Curve, CommandError> {
         match self {
-            HeldCurve::Setting(_) => Ok(()),
-            HeldCurve::Knob(slot, control) => slot.check_room_for_curve(*control, curve),
-        }
-    }
-
-    fn put(&mut self, curve: Curve) -> Curve {
-        match self {
-            HeldCurve::Setting(held) => std::mem::replace(held, curve),
-            HeldCurve::Knob(slot, control) => slot.replace_curve(*control, curve),
+            HeldCurve::Setting(held) => Ok(std::mem::replace(held, curve)),
+            HeldCurve::Knob(slot, control) => slot.replace_curve_where_there_is_room(*control, curve),
         }
     }
 }

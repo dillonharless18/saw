@@ -1,7 +1,7 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { tokenBlocks } from "../testing/themeRules";
-import { takeStyleOffRoot } from "../testing/tokensOnRoot";
+import { takeStyleOffRoot } from "../testing/rootStyle";
 import { coloursOf } from "./coloursOf";
 import { coloursStylesheet, putColoursOnPage, showColours } from "./coloursOnPage";
 import { galleryColourTheme, SAWS_OWN_COLOURS } from "./gallery";
@@ -11,7 +11,13 @@ const sunset = galleryColourTheme("Sunset")!.theme!;
 const midnight = galleryColourTheme("Midnight")!.theme!;
 const onThePage = () => [...document.querySelectorAll("style#saw-colours")];
 
-afterEach(() => showColours(document, SAWS_OWN_COLOURS));
+const sawsOwnPage = () => {
+  takeStyleOffRoot();
+  showColours(document, SAWS_OWN_COLOURS);
+};
+
+beforeEach(sawsOwnPage);
+afterEach(sawsOwnPage);
 
 describe("a colour theme's colours as stylesheet text", () => {
   const sheet = coloursStylesheet(sunset);
@@ -55,8 +61,6 @@ describe("a colour theme's colours put on the page", () => {
   });
 
   it("are taken off again for SAW's own look, leaving the page as the stylesheet has it", () => {
-    takeStyleOffRoot();
-
     putColoursOnPage(document, sunset);
     putColoursOnPage(document, null);
     expect(onThePage()).toEqual([]);

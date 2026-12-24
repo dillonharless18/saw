@@ -2,7 +2,7 @@ import { cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { useCanvasStandIn } from "../testing/canvasStandIn";
-import { nameTokensOnRoot, takeStyleOffRoot } from "../testing/tokensOnRoot";
+import { nameTokensOnRoot, takeStyleOffRoot } from "../testing/rootStyle";
 import { semitoneRows, type Meter, type TickRange, type Viewport } from "./geometry";
 import { Ruler } from "./Ruler";
 

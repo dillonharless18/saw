@@ -5,7 +5,7 @@ import type { NoteRef, NoteView, ProjectView, ProposalView, ProposedNote, Repeat
 import { useCanvasStandIn } from "../testing/canvasStandIn";
 import { clipOverBars, PADS, track } from "../testing/fakeBridge";
 import { FIXED_ROLL_HEIGHT, FIXED_ROLL_WIDTH, GRID_STEP, GUTTER, high, low, project, ref, useFixedRollSize } from "../testing/rollFixture";
-import { nameTokensOnRoot, takeStyleOffRoot } from "../testing/tokensOnRoot";
+import { nameTokensOnRoot, takeStyleOffRoot } from "../testing/rootStyle";
 import { NO_VIEW_REQUEST, PAD_GUTTER, PianoRoll, type ClipGestures, type PianoRollProps } from "./PianoRoll";
 import { velocityAlpha } from "./rollPicture";
 import type { View } from "./view";

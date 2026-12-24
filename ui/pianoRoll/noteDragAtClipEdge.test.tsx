@@ -7,7 +7,7 @@ import { useCanvasStandIn } from "../testing/canvasStandIn";
 import { clipOverBars, createFakeBridge, emptyProject, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { FIXED_ROLL_HEIGHT, FIXED_ROLL_WIDTH, GRID_STEP, GUTTER, high, low, onLow, ref, useFixedRollSize } from "../testing/rollFixture";
-import { nameTokensOnRoot, takeStyleOffRoot } from "../testing/tokensOnRoot";
+import { nameTokensOnRoot, takeStyleOffRoot } from "../testing/rootStyle";
 
 const EDGE_TOKEN = "--clip-edge-held";
 

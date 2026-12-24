@@ -139,14 +139,20 @@ describe("a lyric on a note, in SAW's own colours and every colour theme of the 
   }, 120_000);
 
   const UNDER_VELOCITIES = [MIN_VELOCITY, 64, MAX_VELOCITY];
-  const overAnotherNote = UNDER_VELOCITIES.flatMap((under) => [`over a note of velocity ${under}`, `chosen, over a chosen note of velocity ${under}`]);
+  const overAnotherNote = UNDER_VELOCITIES.flatMap((under) => [
+    `over a note of velocity ${under}`,
+    `chosen, over a note of velocity ${under}`,
+    `over a chosen note of velocity ${under}`,
+    `chosen, over a chosen note of velocity ${under}`,
+  ]);
   const velocityUnder = (kind: string) => Number(kind.split(" ").at(-1));
-  const bodyUnder = (kind: string): Layer => ({ colour: kind.includes("chosen") ? "noteSelected" : "note", alpha: velocityAlpha(velocityUnder(kind)) });
+  const underIsChosen = (kind: string) => kind.includes("over a chosen");
+  const bodyUnder = (kind: string): Layer => ({ colour: underIsChosen(kind) ? "noteSelected" : "note", alpha: velocityAlpha(velocityUnder(kind)) });
 
   it("reads at 4.5:1 or better over another note painted before it on its row, chosen or not, loud or quiet, and over its own ghost while dragged", () => {
     const short = wordsUnderTheRule([...overAnotherNote, "dragged over its own ghost"], (colours, { vp, ground, pitch, startTick, velocity }, kind) => {
       const sung: NoteView = { clipId: 1, noteId: 2, trackId: 1, pitch, startTick, durationTicks: 480, velocity, lyric: "la" };
-      const chosen = kind.startsWith("chosen") ? new Set(["1:1", "1:2"]) : none;
+      const chosen = new Set([...(underIsChosen(kind) ? ["1:1"] : []), ...(kind.startsWith("chosen") ? ["1:2"] : [])]);
       const plain: NoteState = { selected: chosen, removed: none, dragged: none, hearingProposal: false, preview: {}, ...ground };
       if (kind.startsWith("dragged")) {
         const dragged: NoteState = { ...plain, dragged: new Set(["1:2"]), preview: { move: { deltaTicks: 240, deltaPlaces: 0 } } };

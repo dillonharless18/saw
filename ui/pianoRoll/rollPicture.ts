@@ -410,13 +410,13 @@ export function lyricPaint(lyric: string, body: Rect, readableOver: Stretch[]): 
 
 const bodyColour = (key: string, state: NoteState): Colour => (state.selected.has(key) ? "noteSelected" : "note");
 
-export interface NoteDrawn {
+interface NoteDrawn {
   ghost: NoteLike | null;
   body: { at: NoteLike; layer: Layer } | null;
   removed: boolean;
 }
 
-export function noteDrawn(note: NoteView, state: NoteState, rows: Rows): NoteDrawn {
+function noteDrawn(note: NoteView, state: NoteState, rows: Rows): NoteDrawn {
   const key = noteKey(note);
   const removed = state.removed.has(key);
   if (state.hearingProposal && removed) return { ghost: note, body: null, removed };
@@ -436,7 +436,7 @@ const lyingOver = (note: NoteLike, layer: Layer): RowPatch => ({ pitch: note.pit
 
 const ghostLeft = (ghost: NoteLike | null): RowPatch[] => (ghost ? [lyingOver(ghost, solid("noteGhost"))] : []);
 
-export const leftOnTheRoll = ({ ghost, body }: NoteDrawn): RowPatch[] => [...ghostLeft(ghost), ...(body ? [lyingOver(body.at, body.layer)] : [])];
+const leftOnTheRoll = ({ ghost, body }: NoteDrawn): RowPatch[] => [...ghostLeft(ghost), ...(body ? [lyingOver(body.at, body.layer)] : [])];
 
 const onItsRow = (note: NoteLike, under: readonly RowPatch[]): Patch[] =>
   under.filter(({ pitch, over }) => pitch === note.pitch && over.startTick < note.startTick + note.durationTicks && over.endTick > note.startTick);
@@ -457,6 +457,8 @@ export function notesPaint(notes: readonly NoteView[], state: NoteState, vp: Vie
   return { paints, left: drawn.flatMap(leftOnTheRoll) };
 }
 
+const underItsBody = (at: NoteLike, ghost: NoteLike | null, paintedUnderIt: (at: NoteLike) => Patch[]): Patch[] => [...paintedUnderIt(at), ...onItsRow(at, ghostLeft(ghost))];
+
 function paintOf(note: NoteView, { ghost, body, removed }: NoteDrawn, ground: RollGround, vp: Viewport, paintedUnderIt: (at: NoteLike) => Patch[]): NotePaint {
   if (!body) return onlyItsGhost(note, vp);
   const r = noteRect(body.at, vp);
@@ -465,7 +467,7 @@ function paintOf(note: NoteView, { ghost, body, removed }: NoteDrawn, ground: Ro
     ghost: ghost && filledAt(ghost, vp),
     body: fill,
     removalRing: removed ? removalRing(r) : null,
-    lyric: note.lyric === "" ? null : lyricPaint(note.lyric, fill.rect, withOnTop(stretchesUnder(body.at, ground, vp, [...paintedUnderIt(body.at), ...onItsRow(body.at, ghostLeft(ghost))]), [body.layer])),
+    lyric: note.lyric === "" ? null : lyricPaint(note.lyric, fill.rect, withOnTop(stretchesUnder(body.at, ground, vp, underItsBody(body.at, ghost, paintedUnderIt)), [body.layer])),
   };
 }
 

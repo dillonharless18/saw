@@ -112,7 +112,7 @@ impl From<&PlaceMark> for PlaceMarkFile {
 
 impl PlaceMarkFile {
     fn into_mark(self) -> Option<PlaceMark> {
-        (is_language(&self.language) && is_stressable(&self.word, &self.stresses)).then(|| PlaceMark {
+        (is_language(&self.language) && is_stressable(&self.word, &self.stresses)).then_some(PlaceMark {
             place: Place { track: TrackId(self.track), note: NoteRef { clip: ClipId(self.clip), note: NoteId(self.note) } },
             language: self.language,
             word: self.word,

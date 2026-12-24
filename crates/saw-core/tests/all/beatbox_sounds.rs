@@ -9,6 +9,7 @@ enum Kind {
     Click,
     Slap,
     LipKick,
+    Kssshhh,
 }
 
 fn heard(kind: Kind, variant: u32) -> HitSound {
@@ -17,9 +18,10 @@ fn heard(kind: Kind, variant: u32) -> HitSound {
         Kind::Burst => (3_322.0, 0.08, 0.21, 0.28, 0.12),
         Kind::Ts => (9_803.0, 0.0, 0.86, 0.40, 0.08),
         Kind::Tsss => (9_891.0, 0.0, 0.87, 0.40, 0.51),
-        Kind::Click => (4_882.0, 0.01, 0.28, 0.46, 0.03),
+        Kind::Click => (4_882.0, 0.01, 0.28, 0.46, 0.01),
         Kind::Slap => (427.0, 0.44, 0.0, 0.0, 0.06),
         Kind::LipKick => (337.0, 0.21, 0.0, 0.0, 0.018),
+        Kind::Kssshhh => (5_282.0, 0.0, 0.39, 0.44, 0.50),
     };
     let vary = 1.0 + 0.08 * variant as f32;
     let nudge = 0.02 * (variant % 3) as f32 - 0.02;
@@ -81,6 +83,52 @@ fn with_nothing_taught_the_starting_guesses_map_the_kinds_to_kick_snare_closed_a
         [Pad::Kick, Pad::Snare, Pad::ClosedHat, Pad::OpenHat, Pad::Kick, Pad::Snare, Pad::ClosedHat, Pad::OpenHat]
     );
     assert_eq!(take.unclear, 0);
+}
+
+#[test]
+fn with_nothing_taught_a_click_is_the_rim_and_a_long_kssshhh_a_clear_crash() {
+    use Kind::*;
+    let take = matched_take(&phrase(&[Click, Kssshhh, Click, Kssshhh, Click, Kssshhh, Click, Kssshhh]), &TaughtSounds::default());
+
+    assert_eq!(pads(&take), [Pad::Rim, Pad::Crash, Pad::Rim, Pad::Crash, Pad::Rim, Pad::Crash, Pad::Rim, Pad::Crash]);
+    let every_kssshhh_is_clear = take.hits.iter().filter(|hit| hit.pad == Pad::Crash).all(|hit| hit.clear);
+    assert!(every_kssshhh_is_clear, "{take:?}");
+}
+
+#[test]
+fn with_nothing_taught_a_k_twice_as_long_as_a_click_stays_on_the_snare() {
+    let short_k = HitSound { brightness: 3_598.0, low_share: 0.0, high_share: 0.21, noisiness: 0.32, decay: 0.02 };
+
+    assert_eq!(starting_guess(&short_k), Pad::Snare);
+}
+
+#[test]
+fn with_nothing_taught_a_click_and_a_long_kssshhh_among_the_four_group_into_six_sounds_each_guessed_to_its_pad() {
+    use Kind::*;
+    let sounds = sounds_heard(&phrase(&[Boom, Ts, Click, Ts, Burst, Tsss, Boom, Kssshhh, Click, Ts, Burst, Kssshhh]));
+
+    let grouped: Vec<(Vec<usize>, Pad)> = sounds.iter().map(|sound| (sound.hits.clone(), sound.pad)).collect();
+    assert_eq!(
+        grouped,
+        [
+            (vec![0, 6], Pad::Kick),
+            (vec![1, 3, 9], Pad::ClosedHat),
+            (vec![2, 8], Pad::Rim),
+            (vec![4, 10], Pad::Snare),
+            (vec![5], Pad::OpenHat),
+            (vec![7, 11], Pad::Crash),
+        ]
+    );
+}
+
+#[test]
+fn with_nothing_taught_a_hit_near_no_starting_sound_lands_on_the_nearest_ones_pad_and_is_counted_unclear() {
+    use Kind::*;
+    let take = matched_take(&phrase(&[Boom, Slap, Ts]), &TaughtSounds::default());
+
+    assert_eq!(pads(&take), [Pad::Kick, Pad::Kick, Pad::ClosedHat]);
+    assert_eq!(take.hits.iter().map(|hit| hit.clear).collect::<Vec<_>>(), [true, false, true]);
+    assert_eq!(take.unclear, 1);
 }
 
 #[test]

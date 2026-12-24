@@ -14,7 +14,18 @@ const PSH: HitSound = HitSound { brightness: 3_322.0, low_share: 0.08, high_shar
 const TS: HitSound = HitSound { brightness: 9_797.0, low_share: 0.0, high_share: 0.85, noisiness: 0.41, decay: 0.066 };
 const LONG_TSSS: HitSound = HitSound { brightness: 9_854.0, low_share: 0.0, high_share: 0.87, noisiness: 0.40, decay: 0.50 };
 
-const STARTING_SOUNDS: [(Pad, HitSound); 5] = [(Pad::Kick, CHEST_BOOM), (Pad::Kick, LIP_KICK), (Pad::Snare, PSH), (Pad::ClosedHat, TS), (Pad::OpenHat, LONG_TSSS)];
+const CLICK: HitSound = HitSound { brightness: 4_882.0, low_share: 0.01, high_share: 0.28, noisiness: 0.46, decay: 0.003 };
+const LONG_KSSSHHH: HitSound = HitSound { brightness: 3_396.0, low_share: 0.0, high_share: 0.24, noisiness: 0.49, decay: 0.50 };
+
+const STARTING_SOUNDS: [(Pad, HitSound); 7] = [
+    (Pad::Kick, CHEST_BOOM),
+    (Pad::Kick, LIP_KICK),
+    (Pad::Rim, CLICK),
+    (Pad::Snare, PSH),
+    (Pad::ClosedHat, TS),
+    (Pad::OpenHat, LONG_TSSS),
+    (Pad::Crash, LONG_KSSSHHH),
+];
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct HitSound {

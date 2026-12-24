@@ -243,7 +243,7 @@ pub(crate) fn play_taught_pad(state: tauri::State<'_, AppState>, pad: String) ->
 
 #[cfg(test)]
 mod tests {
-    use saw_core::{Pad, Project, Session};
+    use saw_core::{Matched, PADS, Pad, Project, Session};
     use saw_engine::{AudioProcessor, Moment, VoiceInput, clips_of};
 
     use super::*;
@@ -309,7 +309,7 @@ mod tests {
         assert_eq!(taught.ended, PhraseEnded::Taught);
         assert_eq!(taught.taught, taught_view(&teaching.kept(), None));
         assert_eq!(taught.taught.sounds.len(), 3);
-        assert_eq!(taught.taught.pads, ["kick", "snare", "clap", "low tom", "mid tom", "high tom", "closed hat", "open hat"]);
+        assert_eq!(taught.taught.pads, PADS.map(Pad::name));
         assert_eq!(hit_count(&taught.taught), 6);
         for sound in teaching.kept().sounds() {
             assert_eq!(clips_of(&teaching.folder.0, sound.id).len(), sound.examples.len());
@@ -329,6 +329,30 @@ mod tests {
         let Listens::Beatbox(next_take) = listens_for(VoiceTakeKind::Beatbox, Some(teaching.folder.0.clone())) else { panic!("a beatbox") };
         assert_eq!(next_take, teaching.kept());
         assert_eq!(next_take.matched(&next_take.sounds()[0].examples[0].sound).pad, Pad::LowTom);
+    }
+
+    #[test]
+    fn a_sound_moved_to_a_hand_percussion_pad_is_kept_there_played_there_and_the_next_beatbox_take_uses_it() {
+        let teaching = Teaching::beatboxing("moved-to-the-cowbell", &boom_ts_psh());
+        let first = teaching.teach(Aim::NewSounds).taught.sounds[0].id;
+
+        let shown = taught_sound_moved(&teaching.state, first, "cowbell").unwrap();
+
+        assert_eq!(shown.sounds[0].pad, "cowbell");
+        assert_eq!(teaching.kept().sounds()[0].pad, Pad::Cowbell);
+        assert_eq!(taught_pad_played(&teaching.state, "cowbell"), Ok(()));
+        let Listens::Beatbox(next_take) = listens_for(VoiceTakeKind::Beatbox, Some(teaching.folder.0.clone())) else { panic!("a beatbox") };
+        assert_eq!(next_take.matched(&next_take.sounds()[0].examples[0].sound), Matched { pad: Pad::Cowbell, clear: true });
+    }
+
+    #[test]
+    fn a_phrase_taught_on_the_crash_alone_is_one_sound_there() {
+        let teaching = Teaching::beatboxing("only-the-crash", &boom_ts_psh());
+
+        let taught = teaching.teach(aim_of(Some("crash")).unwrap());
+
+        assert_eq!(pads_of(&taught.taught), ["crash"]);
+        assert_eq!(teaching.kept().sounds()[0].pad, Pad::Crash);
     }
 
     #[test]

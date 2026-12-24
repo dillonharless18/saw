@@ -318,7 +318,7 @@ fn tapered(samples: &[f32], fade_in: usize) -> Vec<f32> {
 
 #[cfg(test)]
 mod tests {
-    use saw_core::{Pad, sounds_heard};
+    use saw_core::{Matched, Pad, TaughtSounds, matched_take, sounds_heard};
 
     use super::*;
 
@@ -333,9 +333,10 @@ mod tests {
         LongHiss,
         Click,
         Slap,
+        Kssshhh,
     }
 
-    const KINDS: [Kind; 6] = [Kind::Thump, Kind::Burst, Kind::ShortHiss, Kind::LongHiss, Kind::Click, Kind::Slap];
+    const KINDS: [Kind; 7] = [Kind::Thump, Kind::Burst, Kind::ShortHiss, Kind::LongHiss, Kind::Click, Kind::Slap, Kind::Kssshhh];
 
     struct Noise(u32);
 
@@ -430,6 +431,20 @@ mod tests {
                     rate,
                 );
                 decaying(0.15, 0.015 * vary, rate, |n, _| 6.0 * body[n])
+            }
+            Kind::Kssshhh => {
+                let k = high_passed(low_passed(noise(0.7, seed, rate), 3_000.0 * vary, rate), 1_000.0 * vary, rate);
+                let shush = high_passed(noise(0.7, seed ^ 0x9e37_79b9, rate), 2_500.0 * vary, rate);
+                let fade = samples_in(0.25, rate) as f32;
+                let count = shush.len() as f32;
+                (0..shush.len())
+                    .map(|n| {
+                        let t = n as f32 / rate as f32;
+                        let burst = 3.0 * k[n] * (-t / 0.008).exp();
+                        let hiss = 0.4 * shush[n] * (t / 0.02).min(1.0) * ((count - n as f32) / fade).min(1.0);
+                        (burst + hiss) * (t / 0.002).min(1.0)
+                    })
+                    .collect()
             }
         }
     }
@@ -636,6 +651,57 @@ mod tests {
                 ],
                 "at {rate}"
             );
+        }
+    }
+
+    #[test]
+    fn a_click_and_a_long_kssshhh_among_the_four_group_into_six_sounds_with_the_click_on_rim_and_the_kssshhh_on_crash() {
+        let pattern = [Kind::Thump, Kind::ShortHiss, Kind::Click, Kind::ShortHiss, Kind::Burst, Kind::ShortHiss];
+        for rate in RATES {
+            let mut parts: Vec<(Kind, u32)> =
+                (0..12).map(|n| (pattern[n % pattern.len()], n as u32 / pattern.len() as u32)).collect();
+            parts.extend([(Kind::LongHiss, 0), (Kind::Kssshhh, 0), (Kind::LongHiss, 1), (Kind::Kssshhh, 1)]);
+            let (samples, _) = played(&parts, 0.2, rate);
+            let found: Vec<HitSound> = hits(&samples, rate).iter().map(|hit| hit.sound).collect();
+
+            let grouped: Vec<(Vec<usize>, Pad)> =
+                sounds_heard(&found).into_iter().map(|sound| (sound.hits, sound.pad)).collect();
+
+            assert_eq!(
+                grouped,
+                [
+                    (vec![0, 6], Pad::Kick),
+                    (vec![1, 3, 5, 7, 9, 11], Pad::ClosedHat),
+                    (vec![2, 8], Pad::Rim),
+                    (vec![4, 10], Pad::Snare),
+                    (vec![12, 14], Pad::OpenHat),
+                    (vec![13, 15], Pad::Crash),
+                ],
+                "at {rate}"
+            );
+        }
+    }
+
+    fn guessed_before_teaching(kind: Kind, rate: u32) -> Vec<Matched> {
+        let parts: Vec<(Kind, u32)> = (0..4).map(|variant| (kind, variant)).collect();
+        let (samples, _) = played(&parts, 0.3, rate);
+        let found: Vec<HitSound> = hits(&samples, rate).iter().map(|hit| hit.sound).collect();
+        matched_take(&found, &TaughtSounds::default()).hits
+    }
+
+    #[test]
+    fn before_any_teaching_each_synthetic_long_kssshhh_is_a_clear_crash() {
+        for rate in RATES {
+            assert_eq!(guessed_before_teaching(Kind::Kssshhh, rate), vec![Matched { pad: Pad::Crash, clear: true }; 4], "at {rate}");
+        }
+    }
+
+    #[test]
+    fn before_any_teaching_each_synthetic_click_is_the_rim_clear_or_not() {
+        for rate in RATES {
+            let pads: Vec<Pad> = guessed_before_teaching(Kind::Click, rate).iter().map(|hit| hit.pad).collect();
+
+            assert_eq!(pads, [Pad::Rim; 4], "at {rate}");
         }
     }
 

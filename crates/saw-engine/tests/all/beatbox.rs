@@ -290,6 +290,45 @@ fn before_any_teaching_each_hit_of_the_users_kept_kick_lands_clearly_on_kick() {
     assert_eq!(kicks, vec![Matched { pad: Pad::Kick, clear: true }; ROUNDS]);
 }
 
+const KEPT_CLIPS_GUESSED: [(u64, Pad, bool); 5] =
+    [(9, Pad::Kick, true), (13, Pad::ClosedHat, true), (15, Pad::Snare, true), (18, Pad::Snare, false), (20, Pad::Snare, false)];
+
+fn guessed_before_teaching(sound: &HitSound) -> (Pad, bool) {
+    let Matched { pad, clear } = TaughtSounds::default().matched(sound);
+    (pad, clear)
+}
+
+#[test]
+fn before_any_teaching_each_kept_clip_alone_is_guessed_where_it_was_before_the_rim_and_crash_guesses() {
+    let guessed: Vec<(u64, Pad, bool)> = the_users_kept_clips()
+        .into_iter()
+        .filter(|(sound, _)| sound.id != THE_EMPTY_ONE)
+        .map(|(sound, clip)| {
+            let found = hits(&alone_in_silence(&clip.samples), MIC_RATE);
+            let (pad, clear) = guessed_before_teaching(&found[0].sound);
+            (sound.id.0, pad, clear)
+        })
+        .collect();
+
+    assert_eq!(guessed, KEPT_CLIPS_GUESSED);
+}
+
+#[test]
+fn before_any_teaching_each_kept_clip_in_a_phrase_is_guessed_where_it_was_before_the_rim_and_crash_guesses() {
+    let phrase = Phrase::of_the_users_clips_in_a_room(ROUNDS);
+    let found = hits(&phrase.samples, MIC_RATE);
+
+    let guessed: Vec<(u64, Pad, bool)> = found
+        .iter()
+        .filter_map(|hit| {
+            let (pad, clear) = guessed_before_teaching(&hit.sound);
+            Some((phrase.sound_played_at(hit)?.id.0, pad, clear))
+        })
+        .collect();
+
+    assert_eq!(guessed, KEPT_CLIPS_GUESSED.repeat(ROUNDS));
+}
+
 #[test]
 #[ignore = "prints how the step hears the recorded beatbox and pencil, for the plan"]
 fn print_the_recorded_takes_hits() {

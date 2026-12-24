@@ -1654,6 +1654,16 @@ mod tests {
         assert_eq!(take_shown(&recording.state).unwrap(), None, "a new take drops the last one's hits");
     }
 
+    #[test]
+    fn with_voice_a_beatbox_taught_onto_the_cowbell_and_the_crash_lands_as_notes_on_those_pads() {
+        let (recording, _folder, sent) =
+            beatbox_taught_onto_the_kit(false, "lands-on-the-new-pads", &[(Pad::Kick, thump(0.5)), (Pad::Cowbell, burst(0.5)), (Pad::Crash, tick(0.5))]);
+
+        let [HandedOver::Recorded(view)] = sent.as_slice() else { panic!("the page is sent the project once") };
+        assert_eq!(view.beatbox, Some(HitsCounted { hits: 5, unclear: 0 }));
+        assert_eq!(pitches_in_order(&recording, KIT), [Pad::Kick, Pad::Crash, Pad::Cowbell, Pad::Crash, Pad::Kick].map(Pad::pitch));
+    }
+
     fn eighths_in(beats_counted: &[u64]) -> Vec<u64> {
         beats_counted.iter().map(|eighth| eighth * BEAT / 2).collect()
     }

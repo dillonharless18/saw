@@ -50,6 +50,11 @@ impl Project {
         self.strip_named(key).map(|(_, strip)| strip)
     }
 
+    pub fn strip_keys(&self) -> impl Iterator<Item = StripKey> + '_ {
+        let tracks = self.tracks().iter().map(|track| StripKey::Track(track.id));
+        tracks.chain(self.buses().iter().map(|bus| StripKey::Bus(bus.id))).chain([StripKey::Master])
+    }
+
     pub fn strip_name(&self, key: StripKey) -> Option<&str> {
         self.strip_named(key).map(|(name, _)| name)
     }
@@ -251,6 +256,10 @@ impl Strip {
 
     pub fn effect_slot(&self, id: EffectSlotId) -> Option<&EffectSlot> {
         self.effect_slots.iter().find(|slot| slot.id == id)
+    }
+
+    pub fn place_of_slot(&self, id: EffectSlotId) -> Option<usize> {
+        self.effect_slots.iter().position(|slot| slot.id == id)
     }
 
     pub(crate) fn switch_effect(&mut self, owner: &str, place: usize, on: bool) -> Result<bool, CommandError> {

@@ -152,7 +152,7 @@ pub fn places_starting(wanted: &[PluginRef], running: &[Option<String>]) -> Vec<
     wanted.iter().enumerate().filter(|(place, plugin)| running.get(*place).and_then(Option::as_deref) != Some(plugin.id.as_str())).map(|(place, _)| place).collect()
 }
 
-pub type EffectHeld = (StripKey, usize, Option<EffectSlotId>);
+pub type EffectPlaceAndSlot = (StripKey, usize, Option<EffectSlotId>);
 
 pub type EffectBegun = (PluginRef, io::Result<RunningEffect>);
 
@@ -344,7 +344,7 @@ impl EffectHelpers {
         self.chains.iter_mut().flat_map(|chain| &mut chain.effects).filter_map(KeptEffect::running)
     }
 
-    pub fn stopped(&mut self) -> Vec<EffectHeld> {
+    pub fn stopped(&mut self) -> Vec<EffectPlaceAndSlot> {
         let stopped = |chain: &mut KeptChain| {
             let (strip, slots) = (chain.strip, &chain.slots);
             chain.effects.iter_mut().enumerate().filter_map(|(place, kept)| kept.has_stopped().then(|| (strip, place, slots.get(place).copied()))).collect::<Vec<_>>()
@@ -352,7 +352,7 @@ impl EffectHelpers {
         self.chains.iter_mut().flat_map(stopped).collect()
     }
 
-    fn places_where(&self, is: impl Fn(&KeptEffect) -> bool) -> Vec<EffectHeld> {
+    fn places_where(&self, is: impl Fn(&KeptEffect) -> bool) -> Vec<EffectPlaceAndSlot> {
         let places = |chain: &KeptChain| {
             let (strip, slots) = (chain.strip, &chain.slots);
             chain.effects.iter().enumerate().filter(|(_, kept)| is(kept)).map(move |(place, _)| (strip, place, slots.get(place).copied())).collect::<Vec<_>>()
@@ -360,11 +360,11 @@ impl EffectHelpers {
         self.chains.iter().flat_map(places).collect()
     }
 
-    pub fn missing(&self) -> Vec<EffectHeld> {
+    pub fn missing(&self) -> Vec<EffectPlaceAndSlot> {
         self.places_where(KeptEffect::is_not_started)
     }
 
-    pub fn slow_to_start(&self) -> Vec<EffectHeld> {
+    pub fn slow_to_start(&self) -> Vec<EffectPlaceAndSlot> {
         self.places_where(|kept| kept.is_not_started() && kept.took_too_long())
     }
 

@@ -8,7 +8,7 @@ use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Deadline, Found, Parameter, Pressed, Reply, Request, Setting};
 
 use crate::built_in_effects::BuiltInsFirst;
-use crate::effect_helpers::{EffectHeld, EffectHelpers, effects_heard, effects_of, slots_of, switches_of};
+use crate::effect_helpers::{EffectHelpers, EffectPlaceAndSlot, effects_heard, effects_of, slots_of, switches_of};
 use crate::effect_start::{HeldBy, RunningEffect, StartsEffects};
 use crate::for_the_engine::PlaysPlugins;
 use crate::helper_starts::{Begun, Started, Starts, Wanted, not_pending};
@@ -460,7 +460,7 @@ impl PluginHelpers {
     }
 
     pub fn stopped_effects(&mut self) -> Vec<(StripKey, usize)> {
-        self.effects.stopped().into_iter().map(placed).collect()
+        self.effects.stopped().into_iter().map(strip_and_place).collect()
     }
 
     pub fn slow_to_start(&self) -> Vec<TrackId> {
@@ -478,11 +478,11 @@ impl PluginHelpers {
     }
 
     pub fn missing_effects(&self) -> Vec<(StripKey, usize)> {
-        self.effects.missing().into_iter().map(placed).collect()
+        self.effects.missing().into_iter().map(strip_and_place).collect()
     }
 
     pub fn slow_effects(&self) -> Vec<(StripKey, usize)> {
-        self.effects.slow_to_start().into_iter().map(placed).collect()
+        self.effects.slow_to_start().into_iter().map(strip_and_place).collect()
     }
 
     pub fn starting_effects(&mut self) -> Vec<(StripKey, usize)> {
@@ -498,10 +498,10 @@ impl PluginHelpers {
         let (missing_effects, late_effects, starting_effects) = (self.effects.missing(), self.effects.slow_to_start(), self.starting_effects());
         let (stopped, stopped_effects) = (self.stopped(), self.effects.stopped());
         let instrument = |track: TrackId, state: NotRunning| (PluginAt::Instrument(track), None, state);
-        let effect = |(strip, place, held_in): EffectHeld, state: NotRunning| (PluginAt::Effect(strip, place), held_in, state);
+        let effect = |(strip, place, slot): EffectPlaceAndSlot, state: NotRunning| (PluginAt::Effect(strip, place), slot, state);
         let instruments_not_started = missing.into_iter().map(|track| instrument(track, not_started_as(late.contains(&track))));
         let effects_not_started = missing_effects.into_iter().map(|at| effect(at, not_started_as(late_effects.contains(&at))));
-        PluginsNotRunning::held_in(
+        PluginsNotRunning::told_with_slots(
             instruments_not_started
                 .chain(starting.into_iter().map(|track| instrument(track, NotRunning::Starting)))
                 .chain(stopped.into_iter().map(|track| instrument(track, NotRunning::Stopped)))
@@ -540,7 +540,7 @@ impl PluginHelpers {
     }
 }
 
-fn placed((strip, place, _): EffectHeld) -> (StripKey, usize) {
+fn strip_and_place((strip, place, _): EffectPlaceAndSlot) -> (StripKey, usize) {
     (strip, place)
 }
 

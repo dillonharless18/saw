@@ -151,19 +151,11 @@ fn knobs_on(session: &Session, not_running: &PluginsNotRunning, strip: StripKey)
         .collect()
 }
 
-fn strip_keys(session: &Session) -> impl Iterator<Item = StripKey> + '_ {
-    let project = session.project();
-    let tracks = project
-        .tracks()
-        .iter()
-        .map(|track| StripKey::Track(track.id));
-    let buses = project.buses().iter().map(|bus| StripKey::Bus(bus.id));
-    tracks.chain(buses).chain([StripKey::Master])
-}
-
 pub fn effect_knobs_of(session: &Session) -> Vec<EffectKnobsView> {
     let not_running = session.plugins_not_running_where_they_stand();
-    strip_keys(session)
+    session
+        .project()
+        .strip_keys()
         .flat_map(|strip| knobs_on(session, &not_running, strip))
         .collect()
 }
@@ -665,7 +657,7 @@ mod tests {
         let slot = saw_core::EffectSlotId(slot_of(&session, track, 1));
         let of = Automated::Control { strip: track, effect: slot, control: ControlId(LOWPASS_CUTOFF) };
         session.edit(vec![Command::EditCurve { of, edit: CurveEdit::Add { tick: 0, value: 0.5 } }]).expect("a point");
-        session.know_plugins_not_running(PluginsNotRunning::held_in([(PluginAt::Effect(track, 1), Some(slot), state)]));
+        session.know_plugins_not_running(PluginsNotRunning::told_with_slots([(PluginAt::Effect(track, 1), Some(slot), state)]));
         (session, track)
     }
 
@@ -686,6 +678,11 @@ mod tests {
             let (mut moved, track) = a_reverb_above_a_lowpass_with_a_curve_that_is(state);
             moved.edit(vec![Command::MoveEffect { strip: track, place: 1, to_strip: track, to_place: 0 }]).expect("the plugin moves above the reverb");
             assert_eq!(place_and_state_of_the_greyed_lowpass(&moved), (json!(0), json!(shown)), "{state:?} after it moves above the reverb");
+
+            let (mut to_the_master, track) = a_reverb_above_a_lowpass_with_a_curve_that_is(state);
+            to_the_master.edit(vec![Command::MoveEffect { strip: track, place: 1, to_strip: StripKey::Master, to_place: 0 }]).expect("the plugin moves to the master");
+            let listed = page_json(effect_knobs_of(&to_the_master));
+            assert_eq!((listed[1]["of"].clone(), listed[1]["place"].clone(), listed[1]["state"].clone()), (json!({ "strip": "master" }), json!(0), json!(shown)), "{state:?} after it moves to the master");
         }
     }
 

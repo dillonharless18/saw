@@ -33,5 +33,8 @@ plugin's knobs by keeping what was read by the effect's slot.
 - If the watcher looks while the strip's chain restarts, the plugin may
   be told as starting at its new place and list no lanes until the
   restart ends: a plugin still starting lists no lanes (mixer 62).
+- An effect still starting is told by place, so after an edit it may
+  stand over another effect until the watcher looks again, and hide
+  that effect's lanes for that time.
 - The mixer's greyed effect slots read the plugins view the watcher
   sends, by place, and still blink until its next look (bug 501).

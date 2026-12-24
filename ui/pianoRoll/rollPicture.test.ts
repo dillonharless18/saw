@@ -350,23 +350,23 @@ describe("a note of the track being edited", () => {
 
 describe("a note's lyric", () => {
   const bar = (width: number, height: number) => ({ x: 10, y: 20, width, height });
-  const INK: Stretch[] = [];
+  const NOTHING_UNDER: Stretch[] = [];
 
   it("is drawn as large as the row allows, up to a size that sits well in the roll", () => {
-    expect(lyricPaint("star", bar(40, 10), INK)?.font).toBe("10px system-ui");
-    expect(lyricPaint("star", bar(40, 30), INK)?.font).toBe(`${LARGEST_LYRIC_PX}px system-ui`);
+    expect(lyricPaint("star", bar(40, 10), NOTHING_UNDER)?.font).toBe("10px system-ui");
+    expect(lyricPaint("star", bar(40, 30), NOTHING_UNDER)?.font).toBe(`${LARGEST_LYRIC_PX}px system-ui`);
   });
 
   it("is left out where the row is too short or the bar too narrow to read it", () => {
-    expect(lyricPaint("star", bar(40, SMALLEST_LYRIC_PX - 1), INK)).toBeNull();
-    expect(lyricPaint("star", bar(6, 18), INK)).toBeNull();
-    expect(lyricPaint("", bar(40, 18), INK)).toBeNull();
+    expect(lyricPaint("star", bar(40, SMALLEST_LYRIC_PX - 1), NOTHING_UNDER)).toBeNull();
+    expect(lyricPaint("star", bar(6, 18), NOTHING_UNDER)).toBeNull();
+    expect(lyricPaint("", bar(40, 18), NOTHING_UNDER)).toBeNull();
   });
 });
 
 describe("a note a proposal would add", () => {
   const added = { pitch: 60, startTick: 960, durationTicks: 480, velocity: 127, lyric: "" };
-  const bare = { veil: null, cells: null, gaps: [] };
+  const bare = { veil: null, cells: null, gaps: [], ghosts: [] };
   const heard = { ...bare, hearingProposal: true };
   const notHeard = { ...bare, hearingProposal: false };
   const outline = { x: 97, y: 221.5, width: 46, height: 17 };
@@ -400,12 +400,24 @@ describe("a note a proposal would add", () => {
 
   it("has under its lyric each ground it crosses, stretch by stretch, as a note's lyric does", () => {
     const acrossTheCycle = { ...added, lyric: "star", startTick: 3_600, durationTicks: 480 };
-    const ground = { veil: { colour: "cycleRegion", over: { startTick: 3_840, endTick: 7_680 } } as Veil, cells: null, gaps: [{ startTick: 0, endTick: 3_700 }] };
+    const ground = { veil: { colour: "cycleRegion", over: { startTick: 3_840, endTick: 7_680 } } as Veil, cells: null, gaps: [{ startTick: 0, endTick: 3_700 }], ghosts: [] };
     const stretches = addedPaint(acrossTheCycle, { ...ground, hearingProposal: false }, keys).lyric?.readableOver;
     expect(stretches?.map(({ from, to, over }) => [from, to, over.map(({ colour }) => colour)])).toEqual([
       [360, 370, ["keyWhite", "clipGap"]],
       [370, 384, ["keyWhite"]],
       [384, 408, ["keyWhite", "cycleRegion"]],
+    ]);
+  });
+
+  it("has under its lyric the ghost of a note the proposal removes from the same row, where the ghost lies, while the proposal is heard", () => {
+    const ghosts = [
+      { pitch: 60, startTick: 1_200, durationTicks: 960 },
+      { pitch: 61, startTick: 960, durationTicks: 480 },
+    ];
+    const stretches = addedPaint({ ...added, lyric: "star" }, { ...heard, ghosts }, keys).lyric?.readableOver;
+    expect(stretches?.map(({ from, to, over }) => [from, to, over.map(({ colour }) => colour)])).toEqual([
+      [96, 120, ["keyWhite", "noteProposed"]],
+      [120, 144, ["keyWhite", "noteGhost", "noteProposed"]],
     ]);
   });
 });

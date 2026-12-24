@@ -11,7 +11,7 @@ import { MAX_VELOCITY, MIN_VELOCITY } from "./editing";
 import { padRows, semitoneRows, type Viewport } from "./geometry";
 import { groundAsDrawn, readableInk, writtenIn } from "./lyricInk";
 import { ROLL_COLOUR_TOKENS } from "./paintRoll";
-import { addedPaint, notePaint, type Colours, type Layer, type LyricPaint, type NoteState, type Veil } from "./rollPicture";
+import { addedPaint, notePaint, type Colours, type Layer, type LyricPaint, type NoteState, type RollGround, type Veil } from "./rollPicture";
 
 const rollColoursOf = (tokens: Readonly<Record<string, string>>): Colours =>
   Object.fromEntries(Object.entries(ROLL_COLOUR_TOKENS).map(([colour, token]) => [colour, tokens[token] ?? ""])) as Colours;
@@ -71,21 +71,27 @@ describe("a lyric on a note, in SAW's own colours and every colour theme of the 
     { vp: pads, pitches: [A_PAD], cells: { grid: 240, ticksPerBeat: 960 } },
   ];
 
-  it("reads at 4.5:1 or better on every ground under it, at every velocity, chosen or not, on every kind of row, in or out of the cycle, across its edge, between clips and on the pad view's cells", () => {
-    expect(EVERY_THEME).toHaveLength(32);
+  interface Placed {
+    vp: Viewport;
+    ground: RollGround;
+    pitch: number;
+    startTick: number;
+    velocity: number;
+  }
+
+  const wordsUnderTheRule = (kinds: readonly string[], lyricOf: (placed: Placed, kind: string) => LyricPaint) => {
     const short: string[] = [];
     for (const [theme, colours] of EVERY_THEME) {
       for (const { vp, pitches, cells } of places) {
         for (const veil of veils) {
           for (const gaps of gapsOf) {
-            for (const selected of [none, new Set(["1:1"])]) {
-              const state: NoteState = { selected, removed: none, dragged: none, hearingProposal: false, preview: {}, veil, cells, gaps };
+            for (const kind of kinds) {
               for (const pitch of pitches) {
                 for (const startTick of STARTS) {
                   for (const velocity of velocities) {
-                    const sung: NoteView = { clipId: 1, noteId: 1, trackId: 1, pitch, startTick, durationTicks: 480, velocity, lyric: "la" };
-                    const got = leastContrastOf(colours, notePaint(sung, state, vp).lyric!);
-                    if (!(got >= WORDS_RATIO)) short.push(`${theme}, pitch ${pitch} at ${startTick}, velocity ${velocity}, ${selected.size ? "chosen" : "not chosen"}, ${veil?.colour ?? "no cycle"}, ${gaps.length} gaps: ${got.toFixed(2)}`);
+                    const told = `${theme}, pitch ${pitch} at ${startTick}, velocity ${velocity}, ${kind}, ${veil?.colour ?? "no cycle"}, ${gaps.length} gaps`;
+                    const got = leastContrastOf(colours, lyricOf({ vp, ground: { veil, cells, gaps }, pitch, startTick, velocity }, kind));
+                    if (!(got >= WORDS_RATIO)) short.push(`${told}: ${got.toFixed(2)}`);
                   }
                 }
               }
@@ -94,30 +100,24 @@ describe("a lyric on a note, in SAW's own colours and every colour theme of the 
         }
       }
     }
+    return short;
+  };
+
+  it("reads at 4.5:1 or better on every ground under it, at every velocity, chosen or not, on every kind of row, in or out of the cycle, across its edge, between clips and on the pad view's cells", () => {
+    expect(EVERY_THEME).toHaveLength(32);
+    const short = wordsUnderTheRule(["not chosen", "chosen"], ({ vp, ground, pitch, startTick, velocity }, kind) => {
+      const state: NoteState = { selected: kind === "chosen" ? new Set(["1:1"]) : none, removed: none, dragged: none, hearingProposal: false, preview: {}, ...ground };
+      const sung: NoteView = { clipId: 1, noteId: 1, trackId: 1, pitch, startTick, durationTicks: 480, velocity, lyric: "la" };
+      return notePaint(sung, state, vp).lyric!;
+    });
     expect(short).toEqual([]);
   }, 120_000);
 
-  it("reads at 4.5:1 or better on a note a proposal would add, the proposal heard or the original, at every velocity, on every kind of row, in or out of the cycle, across its edge, between clips and on the pad view's cells", () => {
-    const short: string[] = [];
-    for (const [theme, colours] of EVERY_THEME) {
-      for (const { vp, pitches, cells } of places) {
-        for (const veil of veils) {
-          for (const gaps of gapsOf) {
-            for (const hearingProposal of [true, false]) {
-              for (const pitch of pitches) {
-                for (const startTick of STARTS) {
-                  for (const velocity of velocities) {
-                    const proposed = { pitch, startTick, durationTicks: 480, velocity, lyric: "la" };
-                    const got = leastContrastOf(colours, addedPaint(proposed, { hearingProposal, veil, cells, gaps }, vp).lyric!);
-                    if (!(got >= WORDS_RATIO)) short.push(`${theme}, pitch ${pitch} at ${startTick}, velocity ${velocity}, ${hearingProposal ? "proposal" : "original"} heard, ${veil?.colour ?? "no cycle"}, ${gaps.length} gaps: ${got.toFixed(2)}`);
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    }
+  it("reads at 4.5:1 or better on a note a proposal would add, the proposal heard or the original, over a removed note's ghost or not, at every velocity, on every kind of row, in or out of the cycle, across its edge, between clips and on the pad view's cells", () => {
+    const short = wordsUnderTheRule(["proposal heard", "proposal heard over a removed note's ghost", "original heard"], ({ vp, ground, pitch, startTick, velocity }, kind) => {
+      const ghosts = kind.includes("ghost") ? [{ pitch, startTick: startTick + 120, durationTicks: 480 }] : [];
+      return addedPaint({ pitch, startTick, durationTicks: 480, velocity, lyric: "la" }, { ...ground, hearingProposal: kind.startsWith("proposal"), ghosts }, vp).lyric!;
+    });
     expect(short).toEqual([]);
   }, 120_000);
 });

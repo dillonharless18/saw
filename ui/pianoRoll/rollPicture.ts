@@ -344,18 +344,28 @@ function cellSteps(from: number, to: number, { grid }: CellsShown): number[] {
   return steps;
 }
 
-function ticksWhereTheGroundChanges(note: NoteLike, { veil, cells, gaps }: RollGround): number[] {
+export interface Patch {
+  over: TickRange;
+  layer: Layer;
+}
+
+function ticksWhereTheGroundChanges(note: NoteLike, { veil, cells, gaps }: RollGround, patches: readonly Patch[]): number[] {
   const end = note.startTick + note.durationTicks;
-  const edges = [...(veil ? [veil.over.startTick, veil.over.endTick] : []), ...gaps.flatMap((gap) => [gap.startTick, gap.endTick]), ...(cells ? cellSteps(note.startTick, end, cells) : [])];
+  const edges = [
+    ...(veil ? [veil.over.startTick, veil.over.endTick] : []),
+    ...[...gaps, ...patches.map(({ over }) => over)].flatMap((range) => [range.startTick, range.endTick]),
+    ...(cells ? cellSteps(note.startTick, end, cells) : []),
+  ];
   return [...new Set([note.startTick, ...edges.filter((tick) => tick > note.startTick && tick < end)])].sort((a, b) => a - b);
 }
 
-function groundAt(tick: number, row: Layer, { veil, cells, gaps }: RollGround): Layer[] {
+function groundAt(tick: number, row: Layer, { veil, cells, gaps }: RollGround, patches: readonly Patch[]): Layer[] {
   return [
     row,
     ...(gaps.some((gap) => within(tick, gap)) ? [solid("clipGap")] : []),
     ...(veil && within(tick, veil.over) ? [solid(veil.colour)] : []),
     ...(cells ? [{ colour: CELL_FILL, alpha: cellAlpha(snapDown(tick, cells.grid), cells.ticksPerBeat) }] : []),
+    ...patches.filter(({ over }) => within(tick, over)).map(({ layer }) => layer),
   ];
 }
 
@@ -368,11 +378,11 @@ function joinedWhereAlike(stretches: readonly Stretch[]): Stretch[] {
   }, []);
 }
 
-export function stretchesUnder(note: NoteLike, ground: RollGround, vp: Viewport): Stretch[] {
+export function stretchesUnder(note: NoteLike, ground: RollGround, vp: Viewport, patches: readonly Patch[] = []): Stretch[] {
   const row = solid(KEY_FILL[rowBand(note.pitch, vp.rows)]);
-  const ticks = ticksWhereTheGroundChanges(note, ground);
+  const ticks = ticksWhereTheGroundChanges(note, ground, patches);
   const ends = [...ticks.slice(1), note.startTick + note.durationTicks];
-  return joinedWhereAlike(ticks.map((tick, place) => ({ from: tickToX(tick, vp), to: tickToX(ends[place], vp), over: groundAt(tick, row, ground) })));
+  return joinedWhereAlike(ticks.map((tick, place) => ({ from: tickToX(tick, vp), to: tickToX(ends[place], vp), over: groundAt(tick, row, ground, patches) })));
 }
 
 const withOnTop = (stretches: readonly Stretch[], top: readonly Layer[]): Stretch[] => stretches.map((stretch) => ({ ...stretch, over: [...stretch.over, ...top] }));
@@ -401,7 +411,10 @@ export function notePaint(note: NoteView, state: NoteState, vp: Viewport): NoteP
   };
 }
 
-export type ProposalGround = RollGround & { hearingProposal: boolean };
+export type ProposalGround = RollGround & { hearingProposal: boolean; ghosts: readonly NoteLike[] };
+
+const ghostsOnItsRow = (note: NoteLike, ghosts: readonly NoteLike[]): Patch[] =>
+  ghosts.filter((ghost) => ghost.pitch === note.pitch).map((ghost) => ({ over: { startTick: ghost.startTick, endTick: ghost.startTick + ghost.durationTicks }, layer: solid("noteGhost") }));
 
 export function addedPaint(note: NoteLike & { velocity: number; lyric: string }, ground: ProposalGround, vp: Viewport): AddedPaint {
   const r = noteRect(note, vp);
@@ -409,7 +422,7 @@ export function addedPaint(note: NoteLike & { velocity: number; lyric: string },
   return {
     fill,
     outline: addedOutline(r),
-    lyric: lyricPaint(note.lyric, noteFill(r), withOnTop(stretchesUnder(note, ground, vp), fill ? [{ colour: "noteProposed", alpha: fill.alpha }] : [])),
+    lyric: lyricPaint(note.lyric, noteFill(r), withOnTop(stretchesUnder(note, ground, vp, ghostsOnItsRow(note, ground.ghosts)), fill ? [{ colour: "noteProposed", alpha: fill.alpha }] : [])),
   };
 }
 
@@ -488,6 +501,7 @@ export function rollPicture(scene: RollScene): RollPicture {
     cells: cells === null ? null : { grid, ticksPerBeat: project.ticksPerBeat },
     gaps,
   };
+  const underTheAdded = { ...state, ghosts: hearingProposal ? project.notes.filter((note) => state.removed.has(noteKey(note))) : [] };
   return {
     clearArea: { x: 0, y: 0, width: vp.width + gutter, height: vp.height },
     rows: scene.rows.map((row) => rowPaint(row, vp, gutter)),
@@ -502,7 +516,7 @@ export function rollPicture(scene: RollScene): RollPicture {
     notes: project.notes.map((note) => notePaint(note, state, vp)),
     marks: marksOf(project.notes, scene.marked, vp),
     live: scene.live.map((note) => livePaint(note, vp)),
-    added: (proposed?.added ?? []).map((note) => addedPaint(note, state, vp)),
+    added: (proposed?.added ?? []).map((note) => addedPaint(note, underTheAdded, vp)),
     box: boxPaint(drag),
     drawn: drawnPaint(state.preview, vp),
     heldEdge: heldEdgeFill(drag && heldAt(drag, project, vp, grid), vp),

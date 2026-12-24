@@ -351,6 +351,20 @@ const sungFromQuietToLoud = (pitch: number, firstWord: number): ProposedNote[] =
 
 const SUNG_LINE: ProposedNote[] = [...sungFromQuietToLoud(C5, 0), ...sungFromQuietToLoud(C_SHARP_5, QUIET_TO_LOUD.length)];
 
+const writeSungLine: ToolCall = {
+  id: "preview-sung-line",
+  name: "write_notes",
+  input: {
+    track: "Synth",
+    start_bar: 1,
+    end_bar: 4,
+    notes: A_NOTE_THE_STAND_IN_REPLACES,
+    variation: "",
+    extend: false,
+    summary: "A sung line over bars 1 to 4 on C5 and C#5, from a whisper to full voice.",
+  },
+};
+
 const MELODY: ProposedNote[] = [57, 60, 64, 62, 64, 67, 69, 67, 69, 72, 71, 74, 76, 74, 77, 79].map((pitch, index) => ({
   pitch,
   startTick: index * BEAT,
@@ -744,7 +758,7 @@ const SCENES: Record<string, () => Scene> = {
   "lyrics-quiet-to-loud": () => sceneOf("lyrics-quiet-to-loud", song(HOOK_TRACK, { notes: SUNG_QUIET_TO_LOUD })),
   "proposed-lyrics": () =>
     sceneOf("proposed-lyrics", { ...newProject, cycleOn: true, cycleRange: { startTick: 2 * BAR, endTick: NEW_PROJECT_BARS * BAR } }, {
-      scripts: [asks(writeMelody), says(SUNG_LINE_SAID)],
+      scripts: [asks(writeSungLine), says(SUNG_LINE_SAID)],
       proposal: { range: { startTick: 0, endTick: NEW_PROJECT_BARS * BAR }, removed: [], added: SUNG_LINE },
       opening: { type: "ask", question: SUNG_LINE_ASKED, shows: SUNG_LINE_SAID },
     }),

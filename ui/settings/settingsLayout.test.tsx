@@ -69,11 +69,10 @@ describe("the window behind Settings", () => {
     expect(cover.classList.contains("dialog-backdrop")).toBe(true);
     expect(cover.classList.contains("leaves-the-window-true")).toBe(true);
     expect(declares(".dialog-backdrop.leaves-the-window-true", "background", "none")).toBe(true);
-    expect(rule(".dialog-backdrop")).toMatch(/\sbackground: [^;]+;/);
-    expect(declares(".dialog-backdrop", "background", "none")).toBe(false);
+    expect(declares(".dialog-backdrop", "background", "rgb\\(0 0 0 / 0\\.4\\)")).toBe(true);
   });
 
-  it("still takes clicks outside the box, which change nothing and leave Settings open", async () => {
+  it("still takes clicks outside the box, which leave Settings open", async () => {
     const { window, user } = await openSettings();
 
     await user.click(window.parentElement!);

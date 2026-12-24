@@ -1,4 +1,4 @@
-use saw_core::{ControlId, ControlsOf, EffectSlot, PluginPlace, PluginRef, Session};
+use saw_core::{ControlId, ControlsOf, EffectSlot, PluginRef, PluginSlot, Session};
 
 use crate::plugin_helpers::KnobGrabbed;
 
@@ -14,8 +14,8 @@ fn effect_grabbed<'s>(session: &'s Session, grabbed: &KnobGrabbed) -> Option<(&'
     Some((on.effects.get(grabbed.place)?, on.effect_slots.get(grabbed.place)?))
 }
 
-fn name_of_the_knob(session: &Session, grabbed: &KnobGrabbed, plugin: &PluginRef) -> String {
-    let read = session.plugin_controls_known().of_plugin_at(grabbed.strip, PluginPlace::Effect(grabbed.place), &plugin.id);
+fn name_of_the_knob(session: &Session, grabbed: &KnobGrabbed, plugin: &PluginRef, slot: &EffectSlot) -> String {
+    let read = session.plugin_controls_known().of_plugin_in(PluginSlot::Effect(slot.id), &plugin.id);
     read.and_then(|read| name_read(read, grabbed.control)).unwrap_or_else(|| A_KNOB_WITH_NO_NAME_READ.to_string())
 }
 
@@ -25,7 +25,7 @@ fn follows_a_curve(slot: &EffectSlot, grabbed: &KnobGrabbed) -> bool {
 
 pub fn the_curve_wins_note(session: &Session, grabbed: &KnobGrabbed) -> Option<String> {
     let (plugin, slot) = effect_grabbed(session, grabbed)?;
-    follows_a_curve(slot, grabbed).then(|| format!("{} follows its curve: edit or clear the curve to change it", name_of_the_knob(session, grabbed, plugin)))
+    follows_a_curve(slot, grabbed).then(|| format!("{} follows its curve: edit or clear the curve to change it", name_of_the_knob(session, grabbed, plugin, slot)))
 }
 
 pub fn the_curve_wins_notes(session: &Session, grabbed: &[KnobGrabbed]) -> Vec<String> {
@@ -49,6 +49,10 @@ mod tests {
     const RESONANCE: u32 = 1;
     const SLOT_WITH_NO_NAME: u32 = 4;
 
+    fn slot_of_the_effect(session: &Session, strip: StripKey) -> PluginSlot {
+        PluginSlot::Effect(session.project().strip(strip).expect("the strip").effect_slots[0].id)
+    }
+
     fn knob(id: u32, name: &str) -> PluginControl {
         PluginControl { id, name: name.to_string(), unit: String::new(), least: 0.0, most: 1.0, value: 0.0, value_names: Vec::new(), logarithmic: false }
     }
@@ -58,7 +62,7 @@ mod tests {
         let strip = StripKey::Track(session.project().tracks()[0].id);
         session.edit(vec![Command::AddEffect { strip, effect: PluginRef { id: LOWPASS.to_string(), state: vec![1] } }]).expect("the plugin goes on");
         let controls = vec![knob(CUTOFF, "Cutoff"), knob(RESONANCE, "Resonance"), knob(SLOT_WITH_NO_NAME, "Param 4")];
-        session.know_plugin_controls(PluginControls { read: vec![ControlsOf { strip, place: PluginPlace::Effect(0), plugin: LOWPASS.to_string(), name: "Lowpass".to_string(), controls }] });
+        session.know_plugin_controls(PluginControls { read: vec![ControlsOf { slot: slot_of_the_effect(&session, strip), plugin: LOWPASS.to_string(), name: "Lowpass".to_string(), controls }] });
         (session, strip)
     }
 
@@ -112,10 +116,10 @@ mod tests {
     }
 
     #[test]
-    fn knobs_read_from_another_plugin_that_stood_at_the_place_do_not_name_the_knob() {
+    fn knobs_read_from_another_plugin_that_stood_in_the_slot_do_not_name_the_knob() {
         let (mut session, strip) = keys_through_a_lowpass_read();
         curved(&mut session, strip, CUTOFF);
-        let read_of_another = ControlsOf { strip, place: PluginPlace::Effect(0), plugin: "au:aufx:dely:ACME".to_string(), name: "Delay".to_string(), controls: vec![knob(CUTOFF, "Delay Time")] };
+        let read_of_another = ControlsOf { slot: slot_of_the_effect(&session, strip), plugin: "au:aufx:dely:ACME".to_string(), name: "Delay".to_string(), controls: vec![knob(CUTOFF, "Delay Time")] };
         session.know_plugin_controls(PluginControls { read: vec![read_of_another] });
 
         assert_eq!(the_curve_wins_note(&session, &grabbed(strip, CUTOFF)), Some("This knob follows its curve: edit or clear the curve to change it".to_string()));

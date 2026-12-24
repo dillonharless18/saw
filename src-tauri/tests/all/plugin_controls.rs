@@ -2,8 +2,9 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use saw_core::tool_input::PluginControlsAsked;
-use saw_core::{Command, ControlsChanged, PluginPlace, PluginRef, Session, SettingsChange, TrackChange, TrackChangeError, StripKey, TrackId};
+use saw_core::{Command, ControlsChanged, PluginRef, PluginSlot, Session, SettingsChange, TrackChange, TrackChangeError, StripKey, TrackId};
 use saw_engine::{EngineHandle, create_engine};
+use saw_lib::effect_knobs::effect_knobs_of;
 use saw_lib::plugin_controls::{controls_for_the_core, controls_set_through, told_unless_known};
 use saw_lib::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers, edits_into};
 use saw_plugin_host::link::Helper;
@@ -125,8 +126,8 @@ fn the_shell_lists_and_sets_an_effects_controls_by_its_place() {
     assert_eq!(open.settled_after_quiet(), Vec::new(), "the set makes no second step");
 }
 
-fn names_known(open: &mut Open) -> Vec<(PluginPlace, Vec<String>)> {
-    open.helpers.controls_known().into_iter().map(|read| (read.place, read.controls.into_iter().map(|control| control.name).collect())).collect()
+fn names_known(open: &mut Open) -> Vec<(PluginSlot, Vec<String>)> {
+    open.helpers.controls_known().into_iter().map(|read| (read.slot, read.controls.into_iter().map(|control| control.name).collect())).collect()
 }
 
 fn told(open: &mut Open) {
@@ -143,7 +144,8 @@ fn the_controls_of_every_running_plugin_are_read_once_started_and_reach_claude_t
     let mut open = opened_with(|track| vec![Command::SetTrackInstrument { track, instrument: Some(plugin(FAKE_CONTROLS)) }, Command::AddEffect { strip: StripKey::Track(track), effect: plugin(FAKE_QUIETER) }]);
     let names = |names: &[&str]| names.iter().map(|name| (*name).to_string()).collect::<Vec<_>>();
 
-    assert_eq!(names_known(&mut open), vec![(PluginPlace::Instrument, names(&["Level", "Param 2"])), (PluginPlace::Effect(0), names(&[]))]);
+    let the_effects_slot = PluginSlot::Effect(open.session.project().tracks()[0].strip.effect_slots[0].id);
+    assert_eq!(names_known(&mut open), vec![(PluginSlot::Instrument(open.track), names(&["Level", "Param 2"])), (the_effects_slot, names(&[]))]);
 
     told(&mut open);
     assert_eq!(
@@ -244,4 +246,77 @@ fn claude_sets_an_effects_controls_through_its_helper_by_its_place() {
     assert_eq!(open.settled_after_quiet(), Vec::new(), "the set makes no second step");
     open.session.undo().expect("the step undoes");
     assert_eq!(effect_state(&open, 1), FULL.to_vec());
+}
+
+type KnobsListed = Vec<(u64, Vec<(String, f64)>)>;
+
+fn knobs_the_page_lists(open: &Open) -> KnobsListed {
+    let listed = serde_json::to_value(effect_knobs_of(&open.session)).expect("the page's words");
+    let knobs_of = |effect: &serde_json::Value| {
+        let knobs = effect["knobs"].as_array().expect("knobs").iter();
+        knobs.map(|knob| (knob["name"].as_str().expect("a name").to_string(), knob["value"].as_f64().expect("a value"))).collect()
+    };
+    listed.as_array().expect("a list").iter().map(|effect| (effect["place"].as_u64().expect("a place"), knobs_of(effect))).collect()
+}
+
+fn level(place: u64, value: f64) -> (u64, Vec<(String, f64)>) {
+    (place, vec![("Level".to_string(), value)])
+}
+
+fn edited_by_hand(open: &mut Open, edit: Command) {
+    open.session.edit(vec![edit]).expect("the edit is taken");
+    open.helpers.follow(open.session.project(), &mut open.engine);
+}
+
+#[test]
+fn a_plugins_knobs_stay_listed_for_the_page_when_the_effect_above_it_is_removed_by_hand() {
+    let mut open = through(FAKE_CONTROLS);
+    told(&mut open);
+    let strip = StripKey::Track(open.track);
+    assert_eq!(knobs_the_page_lists(&open), vec![level(1, 1.0)]);
+
+    edited_by_hand(&mut open, Command::RemoveEffect { strip, place: 0 });
+
+    assert_eq!(knobs_the_page_lists(&open), vec![level(0, 1.0)]);
+}
+
+#[test]
+fn a_plugins_knobs_stay_listed_for_the_page_when_it_is_moved_above_another_effect_by_hand() {
+    let mut open = through(FAKE_CONTROLS);
+    told(&mut open);
+    let strip = StripKey::Track(open.track);
+
+    edited_by_hand(&mut open, Command::MoveEffect { strip, place: 1, to_strip: strip, to_place: 0 });
+
+    assert_eq!(knobs_the_page_lists(&open), vec![level(0, 1.0)]);
+}
+
+#[test]
+fn two_of_one_plugin_swapped_by_hand_each_keep_their_own_knobs_values() {
+    let half = || PluginRef { id: FAKE_CONTROLS.to_string(), state: HALF.to_vec() };
+    let mut open = opened_with(|track| vec![Command::AddEffect { strip: StripKey::Track(track), effect: plugin(FAKE_CONTROLS) }, Command::AddEffect { strip: StripKey::Track(track), effect: half() }]);
+    told(&mut open);
+    let strip = StripKey::Track(open.track);
+    assert_eq!(knobs_the_page_lists(&open), vec![level(0, 1.0), level(1, 0.5)]);
+
+    edited_by_hand(&mut open, Command::MoveEffect { strip, place: 1, to_strip: strip, to_place: 0 });
+
+    assert_eq!(knobs_the_page_lists(&open), vec![level(0, 0.5), level(1, 1.0)], "before the helpers are read again");
+    told(&mut open);
+    assert_eq!(knobs_the_page_lists(&open), vec![level(0, 0.5), level(1, 1.0)], "and after");
+}
+
+#[test]
+fn a_plugins_knobs_stay_listed_when_the_watcher_looks_while_its_strips_chain_restarts() {
+    let mut open = through(FAKE_CONTROLS);
+    told(&mut open);
+    open.session.edit(vec![Command::RemoveEffect { strip: StripKey::Track(open.track), place: 0 }]).expect("the edit is taken");
+
+    let starts = open.helpers.planned(open.session.project(), &mut open.engine);
+    told(&mut open);
+    assert_eq!(knobs_the_page_lists(&open), vec![level(0, 1.0)], "while the new chain starts");
+
+    open.helpers.handed_over(open.session.project(), starts.started(), &mut open.engine);
+    told(&mut open);
+    assert_eq!(knobs_the_page_lists(&open), vec![level(0, 1.0)], "and once it runs");
 }

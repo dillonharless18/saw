@@ -11,6 +11,7 @@ use crate::buses::{MASTER_WORD, names_the_master};
 use crate::cut::Cut;
 use crate::effects_asked::{EffectsAsked, MoveRefused};
 use crate::words_put_on::{WordsError, WordsLeft};
+use crate::plugin_controls::ControlsSetCarded;
 use crate::tool_input::PluginControlsAsked;
 use crate::{AudioOnto, AudioSource, Clip, Fades, ControlsChanged, ControlsNotSet, ControlsToSet, MissingAudio, PickedAudio, PluginControls, PluginPlace, PluginControlsRefused, KnobAsked, PluginsOn, PluginLabel, PluginNotPlayable, PluginRef, PluginsFound, PluginsNotRunning, PositionRefused, SoundSettingsRefusal, sound_settings_applied, sound_settings_asked, sound_settings_differing};
 use crate::record_input::RecordInput;
@@ -2489,7 +2490,7 @@ impl Session {
             return self.change_track(change);
         };
         self.end_drag();
-        let (to_set, card) = self.plugin_controls_to_set(track, place, said)?;
+        let ControlsSetCarded { to_set, card, read_in } = self.plugin_controls_to_set(track, place, said)?;
         let changed = set(&to_set).map_err(TrackChangeError::ControlsNotTaken)?;
         let _a_window_with_no_change_leaves_the_session_as_it_was = self.edits_taken_one_by_one(changed.window_edits);
         if self.project.changes_nothing(&changed.set) {
@@ -2497,7 +2498,7 @@ impl Session {
         }
         self.check_on_a_copy(&changed.set)?;
         let made = self.make_track_step(CardedStep { command: changed.set, lines: vec![card] })?;
-        self.plugin_controls.know_set(&to_set);
+        self.plugin_controls.know_set(read_in, &to_set.settings);
         Ok(made)
     }
 
@@ -2520,10 +2521,9 @@ impl Session {
         }
     }
 
-    fn plugin_controls_to_set(&self, name: &str, place: u32, said: &str) -> Result<(ControlsToSet, String), TrackChangeError> {
+    fn plugin_controls_to_set(&self, name: &str, place: u32, said: &str) -> Result<ControlsSetCarded, TrackChangeError> {
         let strip = self.plugins_asked(name)?;
-        let carded = self.plugin_controls.to_set(&strip, PluginPlace::asked(place), said).map_err(TrackChangeError::PluginControls)?;
-        Ok((carded.to_set, carded.card))
+        self.plugin_controls.to_set(&strip, PluginPlace::asked(place), said).map_err(TrackChangeError::PluginControls)
     }
 
     pub fn change_track(&mut self, change: TrackChange) -> Result<SettingsChange, TrackChangeError> {
@@ -2821,7 +2821,7 @@ impl Session {
                 quoted_name(found.name_of(&effect.id)),
                 place + 1,
                 asked.words,
-                asked.strip.effect_slots.get(place).map_or_else(String::new, |slot| self.plugin_controls.curves_gone_with(asked.key, place, &effect.id, slot))
+                asked.strip.effect_slots.get(place).map_or_else(String::new, |slot| self.plugin_controls.curves_gone_with(&effect.id, slot))
             )],
         })
     }

@@ -3,7 +3,7 @@ use saw_core::{
     TimeSignature, TrackChange, TrackId, ValueAsked,
 };
 
-use crate::plugin_controls::{picked, plugin, ranged};
+use crate::plugin_controls::{picked, plugin, ranged, slot_at};
 
 const BAR: u64 = 3840;
 const FILTER: &str = "saw:filter";
@@ -30,14 +30,13 @@ fn filter_controls() -> Vec<PluginControl> {
     ]
 }
 
-fn filter_read(strip: StripKey, place: usize) -> ControlsOf {
-    ControlsOf { strip, place: PluginPlace::Effect(place), plugin: FILTER.to_string(), name: "Filter".to_string(), controls: filter_controls() }
+fn filter_read(session: &Session, strip: StripKey, place: usize) -> ControlsOf {
+    ControlsOf { slot: slot_at(session, strip, PluginPlace::Effect(place)), plugin: FILTER.to_string(), name: "Filter".to_string(), controls: filter_controls() }
 }
 
-fn delay_read(keys: TrackId) -> ControlsOf {
+fn delay_read(session: &Session, keys: TrackId) -> ControlsOf {
     ControlsOf {
-        strip: StripKey::Track(keys),
-        place: PluginPlace::Effect(DELAY_PLACE),
+        slot: slot_at(session, StripKey::Track(keys), PluginPlace::Effect(DELAY_PLACE)),
         plugin: DELAY.to_string(),
         name: "Fake Delay".to_string(),
         controls: vec![
@@ -53,7 +52,7 @@ fn keys_with_a_filter_then_a_delay() -> Keys {
     let mut session = Session::new(project);
     let effect = |id: &str| Command::AddEffect { strip: StripKey::Track(keys), effect: PluginRef { id: id.to_string(), state: vec![1] } };
     session.edit(vec![effect(FILTER), effect(DELAY)]).expect("the effects go on the track");
-    session.know_plugin_controls(PluginControls { read: vec![filter_read(StripKey::Track(keys), 0), delay_read(keys)] });
+    session.know_plugin_controls(PluginControls { read: vec![filter_read(&session, StripKey::Track(keys), 0), delay_read(&session, keys)] });
     Keys { session, keys }
 }
 
@@ -109,6 +108,16 @@ fn claude_opens_saws_filter_over_four_bars_in_hz_on_a_log_scale_with_a_card_nami
     assert_eq!(band.positions(CUTOFF), vec![(12 * BAR, 0.333), (16 * BAR, 1.0)]);
     band.session.undo().expect("the curve undoes");
     assert_eq!(band.positions(CUTOFF), vec![]);
+}
+
+#[test]
+fn claude_curves_a_plugins_knob_once_the_effect_above_it_is_removed_by_hand() {
+    let mut band = keys_with_a_filter_then_a_delay();
+    band.session.edit(vec![Command::RemoveEffect { strip: StripKey::Track(band.keys), place: 0 }]).expect("the filter is removed");
+
+    let card = band.card(on_knob("Keys", 1, "Delay Time", &[at("1", 0), at("3", "1.5")]));
+
+    assert_eq!(card, vec!["Delay Time curve of \"Fake Delay\", effect 1 on \"Keys\": 0 s at 1.1.000 \u{2192} 1.5 s at 3.1.000"]);
 }
 
 #[test]
@@ -266,8 +275,8 @@ fn project_context_says_of_a_curve_on_a_knob_the_plugin_no_longer_offers_that_it
     band.card(on_knob("Keys", DELAY_AS_CLAUDE_COUNTS, "Delay Time", &[at("1", 1)]));
     band.card(on_knob("Keys", DELAY_AS_CLAUDE_COUNTS, "Shape", &[at("1", "Saw")]));
     let keys = band.keys;
-    let updated = ControlsOf { controls: vec![ranged(7, "Feedback", 0.0, 100.0, 20.0, "%")], ..delay_read(keys) };
-    band.session.know_plugin_controls(PluginControls { read: vec![filter_read(StripKey::Track(keys), 0), updated] });
+    let updated = ControlsOf { controls: vec![ranged(7, "Feedback", 0.0, 100.0, 20.0, "%")], ..delay_read(&band.session, keys) };
+    band.session.know_plugin_controls(PluginControls { read: vec![filter_read(&band.session, StripKey::Track(keys), 0), updated] });
 
     let words = band.session.plugin_controls_in_words();
 
@@ -284,7 +293,7 @@ fn a_knob_curve_on_the_master_takes_track_empty() {
     let mut band = keys_with_a_filter_then_a_delay();
     band.session.edit(vec![Command::AddEffect { strip: StripKey::Master, effect: plugin(FILTER) }]).expect("the filter goes on the master");
     let keys = band.keys;
-    band.session.know_plugin_controls(PluginControls { read: vec![filter_read(StripKey::Track(keys), 0), filter_read(StripKey::Master, 0)] });
+    band.session.know_plugin_controls(PluginControls { read: vec![filter_read(&band.session, StripKey::Track(keys), 0), filter_read(&band.session, StripKey::Master, 0)] });
 
     let card = band.card(on_knob("", 1, "Resonance", &[at("1", 0), at("3", 80)]));
 

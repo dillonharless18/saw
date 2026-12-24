@@ -2,13 +2,13 @@ use std::io;
 use std::path::PathBuf;
 use std::time::Instant;
 
-use saw_core::{Command, ControlsChanged, NotRunning, PluginAt, PluginPlace, PluginRef, PluginsNotRunning, Project, Session, StripKey, StripRunning, Track, TrackId};
+use saw_core::{Command, ControlsChanged, NotRunning, PluginAt, PluginRef, PluginSlot, PluginsNotRunning, Project, Session, StripKey, StripRunning, Track, TrackId};
 use saw_engine::{BusId, Effect, Instrument, NoteEvent, Placed, PlayingThrough, Stereo};
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Deadline, Found, Parameter, Pressed, Reply, Request, Setting};
 
 use crate::built_in_effects::BuiltInsFirst;
-use crate::effect_helpers::{EffectHelpers, effects_heard, effects_of, switches_of};
+use crate::effect_helpers::{EffectHelpers, effects_heard, effects_of, slots_of, switches_of};
 use crate::effect_start::{HeldBy, RunningEffect, StartsEffects};
 use crate::for_the_engine::PlaysPlugins;
 use crate::helper_starts::{Begun, Started, Starts, Wanted, not_pending};
@@ -18,7 +18,7 @@ pub use crate::plugin_helper::{PLUGINS_START_WITHIN, Starting, StartsWithin};
 use crate::plugin_helper::{EffectInAHelper, InAHelper, asked, asked_within, effect_started_with_state, started_with_state};
 use crate::plugin_scan::{name_of, now_found};
 use crate::track_of;
-pub use crate::what_helpers_share::{A_WINDOW_OPENS_WITHIN, ANSWER_ITS_WINDOW, HelperChanges, PlaceRead, PluginNotice};
+pub use crate::what_helpers_share::{A_WINDOW_OPENS_WITHIN, ANSWER_ITS_WINDOW, HelperChanges, PluginNotice, PluginRead};
 use crate::what_helpers_share::controls_changed;
 pub use crate::what_helpers_share::KnobGrabbed;
 
@@ -298,7 +298,7 @@ impl PluginHelpers {
                 Begun::Instrument(track, plugin, started) => {
                     let _told_of_through_newly_stopped = self.kept_started(track, plugin, started, engine);
                 }
-                Begun::Effects(strip, begun) => self.effects.kept_chain(strip, begun, switches_of(project, strip), engine),
+                Begun::Effects(strip, begun) => self.effects.kept_chain(strip, begun, switches_of(project, strip), slots_of(project, strip), engine),
             }
         }
     }
@@ -385,11 +385,11 @@ impl PluginHelpers {
         self.effects.set_controls(strip, place, settings)
     }
 
-    pub fn controls_known(&mut self) -> Vec<PlaceRead> {
-        let mut known: Vec<PlaceRead> = self
+    pub fn controls_known(&mut self) -> Vec<PluginRead> {
+        let mut known: Vec<PluginRead> = self
             .kept
             .iter_mut()
-            .filter_map(|kept| Some(PlaceRead { strip: StripKey::Track(kept.track), place: PluginPlace::Instrument, plugin: kept.helper.plugin.id.clone(), controls: kept.helper.controls_known()? }))
+            .filter_map(|kept| Some(PluginRead { slot: PluginSlot::Instrument(kept.track), plugin: kept.helper.plugin.id.clone(), controls: kept.helper.controls_known()? }))
             .collect();
         known.extend(self.effects.controls_known());
         known

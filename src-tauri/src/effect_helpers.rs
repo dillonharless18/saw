@@ -1,7 +1,7 @@
 use std::io;
 use std::time::Instant;
 
-use saw_core::{Bus, Command, ControlsChanged, PluginPlace, PluginRef, Project, StripKey, Track};
+use saw_core::{Bus, Command, ControlsChanged, EffectSlotId, PluginRef, PluginSlot, Project, StripKey, Track};
 use saw_engine::{Effect, Placed};
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Found, Parameter, Pressed, Reply, Request, Setting};
@@ -15,7 +15,7 @@ use crate::kept_helper::{CONTROLS_ANSWERED_WITHIN, News, NotStarted, Restating};
 use crate::plugin_helper::{Starting, asked_within};
 use crate::plugin_scan::name_of;
 use crate::track_of;
-use crate::what_helpers_share::{A_WINDOW_OPENS_WITHIN, ANSWER_ITS_WINDOW, HelperChanges, KnobGrabbed, PlaceRead, PluginNotice, controls_changed};
+use crate::what_helpers_share::{A_WINDOW_OPENS_WITHIN, ANSWER_ITS_WINDOW, HelperChanges, KnobGrabbed, PluginNotice, PluginRead, controls_changed};
 
 pub struct EffectOn {
     called: String,
@@ -117,6 +117,10 @@ pub fn switches_of(project: &Project, strip: StripKey) -> &[bool] {
     project.strip(strip).map_or(&[], |strip| strip.effects_on.as_slice())
 }
 
+pub fn slots_of(project: &Project, strip: StripKey) -> Vec<EffectSlotId> {
+    project.strip(strip).map_or_else(Vec::new, |strip| strip.effect_slots.iter().map(|slot| slot.id).collect())
+}
+
 pub fn effects_heard(project: &Project, strip: StripKey) -> impl Iterator<Item = (usize, &PluginRef)> {
     project.strip(strip).into_iter().flat_map(|strip| strip.effects_switched().enumerate()).filter_map(|(place, (effect, on))| on.then_some((place, effect)))
 }
@@ -158,6 +162,7 @@ struct KeptChain {
     strip: StripKey,
     effects: Vec<KeptEffect>,
     switches: Vec<Switch>,
+    slots: Vec<EffectSlotId>,
     latency_changed: bool,
 }
 
@@ -169,6 +174,10 @@ impl KeptChain {
             }
             self.switches[place] = switch;
         }
+    }
+
+    fn follow_the_slots(&mut self, project: &Project) {
+        self.slots = slots_of(project, self.strip);
     }
 }
 
@@ -198,7 +207,7 @@ impl EffectHelpers {
         self.chains.iter_mut().find(|chain| chain.strip == strip)
     }
 
-    pub fn kept_chain(&mut self, strip: StripKey, begun: Vec<EffectBegun>, on: &[bool], engine: &mut impl PlaysPlugins) {
+    pub fn kept_chain(&mut self, strip: StripKey, begun: Vec<EffectBegun>, on: &[bool], slots: Vec<EffectSlotId>, engine: &mut impl PlaysPlugins) {
         let switches = switches_kept(begun.iter().map(|(_, started)| started.is_ok()), on);
         let mut chain: Vec<Box<dyn Effect>> = Vec::new();
         let mut kept = Vec::new();
@@ -214,7 +223,7 @@ impl EffectHelpers {
         engine.put_switched_effects_on(strip, chain, on_in_the_engine);
         self.chains.retain(|chain| chain.strip != strip);
         if !kept.is_empty() {
-            self.chains.push(KeptChain { strip, effects: kept, switches, latency_changed: false });
+            self.chains.push(KeptChain { strip, effects: kept, switches, slots, latency_changed: false });
         }
     }
 
@@ -228,6 +237,7 @@ impl EffectHelpers {
         }
         for chain in self.chains.iter_mut().filter(|chain| !changes.start.contains(&chain.strip)) {
             chain.follow_the_switches(project, engine);
+            chain.follow_the_slots(project);
         }
         let refused: Vec<StripKey> = changes.restate.into_iter().filter(|&strip| !self.restated(project, strip, starting)).collect();
         let latency_changed: Vec<StripKey> = self.chains.iter().filter(|chain| chain.latency_changed && !changes.start.contains(&chain.strip)).map(|chain| chain.strip).collect();
@@ -293,12 +303,12 @@ impl EffectHelpers {
         }
     }
 
-    pub fn controls_known(&mut self) -> Vec<PlaceRead> {
+    pub fn controls_known(&mut self) -> Vec<PluginRead> {
         let mut known = Vec::new();
         for chain in &mut self.chains {
-            for (place, kept) in chain.effects.iter_mut().enumerate() {
+            for (kept, slot) in chain.effects.iter_mut().zip(&chain.slots) {
                 if let Some(controls) = kept.controls_known() {
-                    known.push(PlaceRead { strip: chain.strip, place: PluginPlace::Effect(place), plugin: kept.plugin().id.clone(), controls });
+                    known.push(PluginRead { slot: PluginSlot::Effect(*slot), plugin: kept.plugin().id.clone(), controls });
                 }
             }
         }

@@ -23,7 +23,7 @@ fn eq_state_now(session: &Session, keys: TrackId) -> Vec<u8> {
 
 fn with_controls_read() -> (Session, TrackId) {
     let (mut session, keys) = keys_with_a_sampler_an_eq_and_a_delay();
-    session.know_plugin_controls(all_read(keys));
+    session.know_plugin_controls(all_read(&session, keys));
     (session, keys)
 }
 
@@ -243,7 +243,7 @@ fn master_eq_state(session: &Session) -> Vec<u8> {
 #[test]
 fn claude_sets_a_master_effects_controls_with_track_left_empty_as_one_carded_undo_step() {
     let (mut session, _) = with_an_eq_on_the_master();
-    session.know_plugin_controls(PluginControls { read: vec![master_eq_read()] });
+    session.know_plugin_controls(PluginControls { read: vec![master_eq_read(&session)] });
     let asked = RefCell::new(None);
     let master_eq_set = Command::SetEffect { strip: StripKey::Master, place: 0, effect: PluginRef { id: EQ.to_string(), state: vec![9] } };
 

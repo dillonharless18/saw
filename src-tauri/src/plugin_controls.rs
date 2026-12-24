@@ -6,7 +6,7 @@ use saw_core::{ControlsChanged, ControlsOf, ControlsToSet, PluginControl, Plugin
 use saw_plugin_host::{Found, Parameter};
 
 use crate::built_in_effects::is_saws_own;
-use crate::plugin_helpers::{PlaceRead, PluginHelpers};
+use crate::plugin_helpers::{PluginHelpers, PluginRead};
 use crate::plugin_scan::name_of;
 use crate::{AppState, lock, session_taken_now};
 
@@ -23,16 +23,15 @@ pub fn control_for_the_core(control: &Parameter) -> PluginControl {
     }
 }
 
-pub fn controls_for_the_core(read: Vec<PlaceRead>, found: &[Found]) -> PluginControls {
+pub fn controls_for_the_core(read: Vec<PluginRead>, found: &[Found]) -> PluginControls {
     PluginControls {
         read: read
             .into_iter()
-            .map(|place| ControlsOf {
-                strip: place.strip,
-                place: place.place,
-                name: name_of(found, &place.plugin).to_string(),
-                controls: place.controls.iter().map(control_for_the_core).collect(),
-                plugin: place.plugin,
+            .map(|read| ControlsOf {
+                slot: read.slot,
+                name: name_of(found, &read.plugin).to_string(),
+                controls: read.controls.iter().map(control_for_the_core).collect(),
+                plugin: read.plugin,
             })
             .collect(),
     }
@@ -91,10 +90,12 @@ pub(crate) fn plugin_controls(state: tauri::State<'_, AppState>, track: String, 
 
 #[cfg(test)]
 mod tests {
-    use saw_core::{ON_OR_OFF, PluginPlace, StripKey, TrackId};
+    use saw_core::{EffectSlotId, ON_OR_OFF, PluginSlot, TrackId};
     use saw_plugin_host::{Found, Parameter, PluginKind};
 
-    use super::{PlaceRead, controls_for_the_core, labels_of, labels_told_unless_known, told_unless_known};
+    use super::{PluginRead, controls_for_the_core, labels_of, labels_told_unless_known, told_unless_known};
+
+    const A_SLOT: PluginSlot = PluginSlot::Effect(EffectSlotId(7));
 
     #[test]
     fn the_core_and_the_host_word_on_or_off_alike() {
@@ -104,30 +105,30 @@ mod tests {
     #[test]
     fn controls_read_reach_the_core_named_as_the_scan_found_the_plugin() {
         let cutoff = Parameter { id: 7, name: "Cutoff".to_string(), value: 1200.0, least: 20.0, most: 20_000.0, unit: "Hz".to_string(), writable: true, logarithmic: true, can_ramp: false, value_names: Vec::new() };
-        let read = vec![PlaceRead { strip: StripKey::Track(TrackId(2)), place: PluginPlace::Effect(0), plugin: "au:aufx:Filt:ACME".to_string(), controls: vec![cutoff] }];
+        let read = vec![PluginRead { slot: A_SLOT, plugin: "au:aufx:Filt:ACME".to_string(), controls: vec![cutoff] }];
         let found = [Found { id: "au:aufx:Filt:ACME".to_string(), name: "Filter".to_string(), maker: "ACME".to_string(), kind: PluginKind::Effect, declared: vec![] }];
 
         let core = controls_for_the_core(read, &found);
 
         let told = &core.read[0];
-        assert_eq!((told.strip, told.place, told.plugin.as_str(), told.name.as_str()), (StripKey::Track(TrackId(2)), PluginPlace::Effect(0), "au:aufx:Filt:ACME", "Filter"));
+        assert_eq!((told.slot, told.plugin.as_str(), told.name.as_str()), (A_SLOT, "au:aufx:Filt:ACME", "Filter"));
         assert_eq!((told.controls[0].id, told.controls[0].name.as_str(), told.controls[0].value), (7, "Cutoff", 1200.0));
     }
 
     #[test]
-    fn a_master_effects_controls_reach_the_core_on_the_master() {
-        let read = vec![PlaceRead { strip: StripKey::Master, place: PluginPlace::Effect(0), plugin: "au:aufx:Comp:ACME".to_string(), controls: Vec::new() }];
+    fn an_instruments_controls_reach_the_core_by_its_track() {
+        let read = vec![PluginRead { slot: PluginSlot::Instrument(TrackId(2)), plugin: "au:aumu:Smpl:ACME".to_string(), controls: Vec::new() }];
 
         let core = controls_for_the_core(read, &[]);
 
-        assert_eq!((core.read[0].strip, core.read[0].place), (StripKey::Master, PluginPlace::Effect(0)));
+        assert_eq!(core.read[0].slot, PluginSlot::Instrument(TrackId(2)));
     }
 
     #[test]
     fn what_the_scan_found_and_what_was_read_are_news_to_the_session_only_when_they_differ_from_what_it_knows() {
         let mut session = crate::testing::demo_session();
         let found = [crate::testing::lowpass_found()];
-        let read = || vec![PlaceRead { strip: StripKey::Master, place: PluginPlace::Effect(0), plugin: found[0].id.clone(), controls: Vec::new() }];
+        let read = || vec![PluginRead { slot: A_SLOT, plugin: found[0].id.clone(), controls: Vec::new() }];
 
         let news_at_first = (labels_told_unless_known(&mut session, labels_of(&found)), told_unless_known(&mut session, controls_for_the_core(read(), &found)));
         let news_again = (labels_told_unless_known(&mut session, labels_of(&found)), told_unless_known(&mut session, controls_for_the_core(read(), &found)));
@@ -142,7 +143,7 @@ mod tests {
         let saws_filter = |cutoff_hz: f32| {
             let plugin = crate::testing::saws_filter_at(0, 0, cutoff_hz);
             let controls = crate::built_in_effects::built_in_controls(&plugin).expect("SAW's Filter has knobs");
-            controls_for_the_core(vec![PlaceRead { strip: StripKey::Master, place: PluginPlace::Effect(0), plugin: plugin.id, controls }], &[])
+            controls_for_the_core(vec![PluginRead { slot: A_SLOT, plugin: plugin.id, controls }], &[])
         };
         told_unless_known(&mut session, saws_filter(400.0));
 

@@ -337,15 +337,15 @@ export function ChatPanel({
   const tools = useMemo(() => {
     const onProposed = (project: ProjectView) => {
       const opened = project.proposal;
-      if (opened) hold(() => ({ written: { id: opened.id } }));
+      if (opened) hold(() => ({ proposal: { id: opened.id } }));
       reportProject.current(project);
     };
     const onApplied = ({ step, changes, project }: SettingsResult) => {
-      hold((now) => ({ applied: [...now.applied, { step, changes }] }));
+      hold((now) => ({ settings: [...now.settings, { step, changes }] }));
       reportProject.current(project);
     };
     const joinable = {
-      answering: () => heldThisAnswer.current.written?.id ?? null,
+      answering: () => heldThisAnswer.current.proposal?.id ?? null,
       open: () => openProposal.current?.id ?? null,
     };
     const keptStresses: KeptStresses = {
@@ -598,7 +598,7 @@ export function ChatPanel({
     carriesOn: boolean,
   ) {
     let unread: readonly UserMessage[] = [];
-    heldThisAnswer.current = { ...NOTHING_HELD, written: proposalCarriedOn(carriesOn, openProposal.current) };
+    heldThisAnswer.current = { ...NOTHING_HELD, proposal: proposalCarriedOn(carriesOn, openProposal.current) };
     questionCards.leave([]);
     selectedAsked.current = selected;
     if (!alreadyShown) showAsked(question, pictures);
@@ -776,10 +776,10 @@ export function ChatPanel({
         {pending && (
           <LiveReply text={pending.text}>
             <ChecklistView checklist={heldThisAnswer.current.checklist} />
-            {proposal && writtenButNotCarded(proposal, heldThisAnswer.current.written, carded.current) && (
+            {proposal && writtenButNotCarded(proposal, heldThisAnswer.current.proposal, carded.current) && (
               <ProposalCard kinds={kindsOfChange} open={proposal} accepted={undefined} stillWriting inRoll={proposalInRoll} {...answers} />
             )}
-            {settingsCard(heldThisAnswer.current.applied)}
+            {settingsCard(heldThisAnswer.current.settings)}
             <LyricsCards ids={heldThisAnswer.current.lyrics} lyrics={lyrics} />
             <QuestionCards cards={questionCards.asked} onAnswer={questionCards.answer} />
             {rememberCardsOf(heldThisAnswer.current.remembered)}

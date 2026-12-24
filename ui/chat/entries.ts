@@ -54,8 +54,8 @@ export interface Entry extends Cards {
 }
 
 export interface UnclaimedCards {
-  written: ProposalLink | null;
-  applied: SettingsChange[];
+  proposal: ProposalLink | null;
+  settings: SettingsChange[];
   lyrics: number[];
   questions: QuestionCard[];
   lookedAt: Picture[];
@@ -67,7 +67,7 @@ export interface UnclaimedCards {
 
 export type HeldCards = Omit<UnclaimedCards, "questions">;
 
-export const NOTHING_HELD: HeldCards = { written: null, applied: [], lyrics: [], lookedAt: [], remembered: [], coloursCards: [], checklist: null, exported: [] };
+export const NOTHING_HELD: HeldCards = { proposal: null, settings: [], lyrics: [], lookedAt: [], remembered: [], coloursCards: [], checklist: null, exported: [] };
 
 export const NOTHING_UNCLAIMED: UnclaimedCards = { ...NOTHING_HELD, questions: [] };
 
@@ -77,11 +77,11 @@ export function claimCards(
   carded: ReadonlySet<number>,
 ): { cards: Cards; left: UnclaimedCards } {
   if (from === "user") return { cards: {}, left: unclaimed };
-  const { written, applied, lyrics, questions, lookedAt, remembered, coloursCards, checklist, exported } = unclaimed;
+  const { proposal, settings, lyrics, questions, lookedAt, remembered, coloursCards, checklist, exported } = unclaimed;
   return {
     cards: {
-      proposal: notYetCarded(written, carded),
-      settings: unlessEmpty(applied),
+      proposal: notYetCarded(proposal, carded),
+      settings: unlessEmpty(settings),
       lyrics: unlessEmpty(lyrics),
       questions: unlessEmpty(questions),
       lookedAt: unlessEmpty(lookedAt),

@@ -5,6 +5,7 @@ readonly APP=SAW.app
 readonly IDENTIFIER=com.saw.app
 readonly POLL_SECONDS="${SAW_STABLE_POLL_SECONDS:-5}"
 readonly GIVE_UP_AFTER_SECONDS="${SAW_STABLE_GIVE_UP_AFTER_SECONDS:-0}"
+readonly LOCK_TRIES=600
 readonly SIGNING_VARIABLES=(APPLE_SIGNING_IDENTITY APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID APPLE_API_KEY APPLE_API_KEY_PATH APPLE_API_ISSUER)
 
 checkout="$(cd "$(dirname "$0")/.." && pwd -P)"
@@ -29,12 +30,17 @@ state="$dest/.saw-stable"
 incoming="$state/incoming/$APP"
 installed_marker="$state/installed.built-from"
 incoming_marker="$state/incoming.built-from"
+previous="$state/previous/$APP"
 
 commit_in() { sed -n 1p "$1" 2>/dev/null || true; }
 inode_in() { sed -n 2p "$1" 2>/dev/null || true; }
 inode_of() { stat -f %i "$1"; }
 info_of() { plutil -extract "$2" raw -o - "$1/Contents/Info.plist" 2>/dev/null || true; }
-mark() { printf '%s\n%s\n' "$2" "$(inode_of "$1")" >"$3"; }
+mark() {
+  local inode
+  inode="$(inode_of "$1")" || return 1
+  printf '%s\n%s\n' "$2" "$inode" >"$3"
+}
 
 is_ours() {
   [[ -f "$2" && "$(info_of "$1" CFBundleIdentifier)" == "$IDENTIFIER" && "$(inode_in "$2")" == "$(inode_of "$1")" ]]
@@ -54,38 +60,48 @@ runs() {
 }
 
 holding_the_lock() {
-  until shlock -f "$state/lock" -p $$; do sleep 0.2; done
+  local tries=0
+  until shlock -f "$state/lock" -p $$; do
+    ((++tries < LOCK_TRIES)) && [[ -d "$state" ]] || return "$FAILED"
+    sleep 0.2
+  done
   local status=0
   "$@" || status=$?
   rm -f "$state/lock"
   return "$status"
 }
 
-readonly SWAPPED=0 STILL_OPEN=1 FAILED=2
+readonly SWAPPED=0 STILL_OPEN=1 FAILED=2 NOT_OURS=3
+
+nothing_runs() {
+  ! runs "$installed" && ! runs "$previous"
+}
 
 swap_in() {
   [[ -d "$incoming" ]] || return "$SWAPPED"
-  runs "$installed" && return "$STILL_OPEN"
+  nothing_runs || return "$STILL_OPEN"
+  is_ours "$incoming" "$incoming_marker" || return "$NOT_OURS"
+  if [[ -e "$installed" || -L "$installed" ]]; then is_ours "$installed" "$installed_marker" || return "$NOT_OURS"; fi
   rm -rf "$state/previous" && mkdir -p "$state/previous" || return "$FAILED"
-  if [[ -e "$installed" ]]; then mv "$installed" "$state/previous/$APP" || return "$FAILED"; fi
+  if [[ -e "$installed" ]]; then mv "$installed" "$previous" || return "$FAILED"; fi
   if ! mv "$incoming" "$installed"; then
-    mv "$state/previous/$APP" "$installed"
+    [[ ! -e "$previous" ]] || mv "$previous" "$installed"
     return "$FAILED"
   fi
   mark "$installed" "$(commit_in "$incoming_marker")" "$installed_marker" && rm -f "$incoming_marker" && rmdir "$state/incoming" || return "$FAILED"
-  runs "$state/previous/$APP" || rm -rf "$state/previous"
   say "SAW built from commit $(commit_in "$installed_marker") is now $installed."
 }
 
 swapped_unless_open() {
   local status=0
   holding_the_lock swap_in || status=$?
+  ((status != NOT_OURS)) || refuse "$installed was not put there by this script, so it is left as it is"
   ((status != FAILED)) || refuse "a build waiting in $state could not be moved in; $installed is as it was"
   return "$status"
 }
 
 take_in() {
-  rm -rf "$state/incoming" && mv "$state/incoming.partial" "$state/incoming" && mark "$incoming" "$1" "$incoming_marker"
+  rm -rf "$state/incoming" && mv "$2" "$state/incoming" && mark "$incoming" "$1" "$incoming_marker"
 }
 
 start_the_waiter() {
@@ -103,7 +119,7 @@ wait_and_swap() {
 }
 
 build() {
-  local unset_signing=()
+  local unset_signing=() variable
   for variable in "${SIGNING_VARIABLES[@]}"; do unset_signing+=(-u "$variable"); done
   (cd "$checkout" && env "${unset_signing[@]}" VITE_SAW_COMMIT="$1" ./node_modules/.bin/tauri build --bundles app)
 }
@@ -134,10 +150,11 @@ build "$commit" || refuse "the build failed, so $installed is left as it was"
 built="$checkout/target/release/bundle/macos/$APP"
 [[ "$(info_of "$built" CFBundleIdentifier)" == "$IDENTIFIER" ]] || refuse "the build is not $IDENTIFIER, so $installed is left as it was"
 
-rm -rf "$state/incoming.partial"
-mkdir -p "$state/incoming.partial"
-ditto "$built" "$state/incoming.partial/$APP"
-holding_the_lock take_in "$commit" || refuse "the build could not be put beside $installed, which is left as it was"
+partial="$state/incoming.partial.$$"
+rm -rf "$partial"
+mkdir -p "$partial"
+ditto "$built" "$partial/$APP" || { rm -rf "$partial"; refuse "the build could not be copied, so $installed is left as it was"; }
+holding_the_lock take_in "$commit" "$partial" || refuse "the build could not be put beside $installed, which is left as it was"
 
 if ! swapped_unless_open; then
   start_the_waiter

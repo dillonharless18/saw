@@ -1,6 +1,5 @@
 use std::path::{Path, PathBuf};
 
-pub const APP_ID: &str = "com.saw.app";
 pub const SOCKET: &str = "mcp.sock";
 pub const HELPER: &str = "saw-mcp-helper";
 
@@ -41,6 +40,8 @@ pub fn home_folder(app_id: &str) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const APP_ID: &str = "com.saw.app";
 
     #[test]
     fn on_a_mac_saw_keeps_the_channel_in_its_application_support_folder() {

@@ -1,18 +1,10 @@
 use std::path::PathBuf;
 
-use saw_channel::APP_ID;
 use saw_mcp::OpenSession;
 
 use crate::testing::{app_state_on_an_engine, demo_session};
 
 use super::*;
-
-#[test]
-fn the_channel_lives_in_the_folder_tauri_gives_this_app() {
-    let config: serde_json::Value = serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
-
-    assert_eq!(config["identifier"], serde_json::json!(APP_ID));
-}
 
 #[test]
 fn a_project_is_named_by_its_folder_or_not_at_all_before_its_first_save() {

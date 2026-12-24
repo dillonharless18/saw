@@ -9,6 +9,7 @@ const DEV_CONFIG: &str = "src-tauri/tauri.dev.conf.json";
 const A_SIGNING_IDENTITY: &str = "Developer ID Application: Someone (ABCDE12345)";
 const FIRST: &str = "1111111";
 const NEXT: &str = "2222222";
+const THIRD: &str = "3333333";
 
 fn repo_folder() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf()
@@ -286,6 +287,45 @@ fn a_run_while_a_build_waits_swaps_it_in_first_once_saw_has_quit() {
     assert!(output.status.success(), "{}", said(&output));
     assert_eq!(place.installed_commit().as_deref(), Some(NEXT));
     assert_eq!(place.builds().len(), 2);
+}
+
+#[test]
+fn a_copy_put_there_by_hand_while_a_build_waits_is_not_swapped_out() {
+    let place = place("by-hand-while-waiting");
+    place.installed_from(FIRST);
+    let mut saw = Running::from(&place.installed());
+    assert!(place.run(NEXT, &[]).status.success());
+    assert!(soon(|| place.destination.join(".saw-stable/waiter").exists()), "no waiter started");
+    std::fs::remove_dir_all(place.installed()).unwrap();
+    let theirs = place.installed().join("Contents");
+    std::fs::create_dir_all(&theirs).unwrap();
+    std::fs::write(theirs.join("theirs"), "keep me").unwrap();
+
+    saw.quit();
+
+    assert!(soon(|| !place.destination.join(".saw-stable/waiter").exists()), "the waiter did not end");
+    assert_eq!(std::fs::read_to_string(theirs.join("theirs")).unwrap(), "keep me");
+    assert!(place.destination.join(".saw-stable/incoming/SAW.app").exists());
+}
+
+#[test]
+fn a_saw_still_running_from_the_copy_it_replaced_is_neither_deleted_nor_swapped_under() {
+    let place = place("previous-running");
+    place.installed_from(FIRST);
+    place.installed_from(NEXT);
+    let previous = place.destination.join(".saw-stable/previous/SAW.app");
+    let mut saw = Running::from(&previous);
+
+    let output = place.run(THIRD, &[]);
+
+    assert!(output.status.success(), "{}", said(&output));
+    assert!(said(&output).contains("SAW is open, so nothing was replaced"));
+    assert!(saw.still_running() && previous.join("Contents/MacOS/saw").exists());
+    assert_eq!(place.installed_commit().as_deref(), Some(NEXT));
+
+    saw.quit();
+
+    assert!(soon(|| place.installed_commit().as_deref() == Some(THIRD)), "the waiting build did not go in after SAW quit");
 }
 
 fn tauri_called_by_the_wrapper_with(args: &[&str], name: &str) -> String {

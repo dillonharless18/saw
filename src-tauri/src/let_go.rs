@@ -55,6 +55,7 @@ impl From<String> for NotLeft {
 
 #[derive(Serialize)]
 #[serde(untagged)]
+#[expect(clippy::large_enum_variant, reason = "made once per ask and dropped once answered, so boxing the large variant would only add an allocation")]
 pub(crate) enum OrAskFirst<T> {
     Left(T),
     AskFirst {

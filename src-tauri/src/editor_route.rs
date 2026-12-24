@@ -23,6 +23,7 @@ Nothing was changed or proposed. Try once more; if it fails again, tell the user
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
 #[serde(tag = "type", rename_all = "camelCase")]
+#[expect(clippy::large_enum_variant, reason = "made once per ask and dropped once answered, so boxing the large variant would only add an allocation")]
 pub(crate) enum EditorAsk {
     Seen,
     Show { change: ViewChangeAsked },

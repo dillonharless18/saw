@@ -109,6 +109,7 @@ impl KeptFor {
     }
 }
 
+#[expect(clippy::large_enum_variant, reason = "made once each time a project opens, so boxing the safety copy would only add an allocation")]
 pub(crate) enum Opening {
     AsSaved,
     BroughtBack(SafetyCopy),

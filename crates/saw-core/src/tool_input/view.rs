@@ -245,6 +245,7 @@ pub fn set_view(fields: Fields, said: &str) -> Result<ViewAsked, String> {
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(untagged)]
+#[expect(clippy::large_enum_variant, reason = "made once per ask and dropped once answered, so boxing the large variant would only add an allocation")]
 pub enum ViewChangeAsked {
     View(ViewAsked),
     NotesBehind(NotesBehindAsked),

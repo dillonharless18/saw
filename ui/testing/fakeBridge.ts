@@ -126,6 +126,7 @@ import type { TrackMenuChoice, TrackMenuLook } from "../trackMenuBar";
 import { TRACK_COLOURS } from "../trackColours";
 import { THEME_AS_BUILT, type Theme } from "../settings/theme";
 import { SAWS_OWN_COLOURS } from "../themes/gallery";
+import type { KeptColourThemes, YourColourTheme } from "../themes/yours";
 import { BRAIN_AS_BUILT, type Brain } from "../model/brain";
 import { SMALL_JOBS_CHEAPER_AS_BUILT } from "../model/smallJobs";
 import { CHAT_ON_REOPEN_AS_BUILT, type ChatOnReopen } from "../model/chatOnReopen";
@@ -1928,6 +1929,27 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.colourThemeListeners.add(callback);
       return () => {
         fake.colourThemeListeners.delete(callback);
+      };
+    },
+    yourColourThemesKept: [] as YourColourTheme[],
+    async yourColourThemes(): Promise<YourColourTheme[]> {
+      return fake.yourColourThemesKept.map((each) => ({ ...each }));
+    },
+    keepingYourColourThemesCalls: [] as KeptColourThemes[],
+    yourColourThemesRefusal: null as string | null,
+    async keepYourColourThemes(kept: KeptColourThemes): Promise<void> {
+      fake.keepingYourColourThemesCalls.push(kept);
+      if (fake.yourColourThemesRefusal !== null) throw new Error(fake.yourColourThemesRefusal);
+      fake.yourColourThemesKept = kept.themes.map((each) => ({ ...each }));
+      fake.keptColourTheme = kept.colourTheme;
+      fake.yourColourThemesListeners.forEach((listener) => listener(kept.themes.map((each) => ({ ...each }))));
+      fake.colourThemeListeners.forEach((listener) => listener(kept.colourTheme));
+    },
+    yourColourThemesListeners: new Set<(themes: YourColourTheme[]) => void>(),
+    onYourColourThemes(callback: (themes: YourColourTheme[]) => void) {
+      fake.yourColourThemesListeners.add(callback);
+      return () => {
+        fake.yourColourThemesListeners.delete(callback);
       };
     },
     keptBrain: BRAIN_AS_BUILT as Brain,

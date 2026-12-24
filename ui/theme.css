@@ -3621,6 +3621,60 @@ button.sound-window-default {
   color: var(--text);
 }
 
+.colour-theme-actions,
+.colour-theme-name-form,
+.make-your-own-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.colour-theme-name-form input {
+  min-width: 14em;
+}
+
+.make-your-own-strips {
+  display: flex;
+  flex-direction: column;
+  gap: var(--settings-gap-inner);
+}
+
+.make-your-own-more {
+  align-self: flex-start;
+}
+
+.theme-strip {
+  display: grid;
+  grid-template-columns: 15em minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+
+.theme-strip input[type="range"] {
+  appearance: none;
+  width: 100%;
+  height: 14px;
+  margin: 0;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+
+.theme-strip input[type="range"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.theme-strip input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 12px;
+  height: 22px;
+  border: 2px solid var(--bg);
+  border-radius: 4px;
+  background: var(--text);
+  box-shadow: 0 0 0 1px var(--border);
+}
+
 .chat-quote {
   margin: 0 0 4px;
   padding-left: 8px;

@@ -1,0 +1,126 @@
+import { useEffect, useId, useRef, useState } from "react";
+
+import type { Contrast, ColourTheme } from "../themes/colourTheme";
+import type { GalleryColourTheme } from "../themes/gallery";
+import { stripColours, stripGradient, STRIPS, withStripAt, type Strip } from "../themes/strips";
+import type { Side } from "../themes/tokens";
+import { turnedInWords } from "../themes/tryingOn";
+import { alreadyWorkedOut, workedOutOnce } from "../themes/workedOut";
+import { freeName, savedAs, surprise, type ColourThemesChange, type YourColourTheme } from "../themes/yours";
+import type { TryColoursOn } from "../useColourTheme";
+import { ColourThemeNameForm } from "./ColourThemeNameForm";
+
+export const TRIED_ON_AT_MOST_EVERY_MS = 120;
+export const BEING_MADE = "This theme";
+const NOTHING_TURNED = "SAW turned nothing: every colour that carries a meaning can be seen and told apart.";
+
+const beingMade = (theme: ColourTheme): GalleryColourTheme => ({ name: BEING_MADE, says: "Being made", theme });
+
+function useTriedOnWhileMaking(theme: ColourTheme, side: Side, onTryOn: TryColoursOn): ColourTheme {
+  const [onPage, setOnPage] = useState(theme);
+  const latest = useRef(theme);
+  const timer = useRef<number | null>(null);
+  latest.current = theme;
+  useEffect(() => {
+    if (timer.current !== null || latest.current === onPage) return;
+    timer.current = window.setTimeout(() => {
+      timer.current = null;
+      setOnPage(latest.current);
+    }, TRIED_ON_AT_MOST_EVERY_MS);
+  }, [theme, onPage]);
+  useEffect(
+    () => () => {
+      if (timer.current !== null) window.clearTimeout(timer.current);
+    },
+    [],
+  );
+  useEffect(() => {
+    workedOutOnce(onPage, side);
+    onTryOn(beingMade(onPage));
+  }, [onPage, side, onTryOn]);
+  return onPage;
+}
+
+function StripInput({ strip, theme, side, onMove }: { strip: Strip; theme: ColourTheme; side: Side; onMove(theme: ColourTheme): void }) {
+  return (
+    <label className="theme-strip">
+      <span>{strip.label}</span>
+      <input
+        type="range"
+        min={strip.from}
+        max={strip.to}
+        step={1}
+        value={theme[strip.number]}
+        style={{ background: stripGradient(stripColours(theme, strip, side)) }}
+        onChange={(event) => onMove(withStripAt(theme, strip, Number(event.target.value)))}
+      />
+    </label>
+  );
+}
+
+export interface MakeYourOwnProps {
+  start: ColourTheme;
+  side: Side;
+  yours: readonly YourColourTheme[];
+  onTryOn: TryColoursOn;
+  onKeep(change: ColourThemesChange): Promise<boolean>;
+  onClose(from: "keyboard" | "pointer"): void;
+  random?: () => number;
+}
+
+export function MakeYourOwn({ start, side, yours, onTryOn, onKeep, onClose, random = Math.random }: MakeYourOwnProps) {
+  const moreId = useId();
+  const [theme, setTheme] = useState(start);
+  const [showingMore, setShowingMore] = useState(false);
+  const [naming, setNaming] = useState(false);
+  const onPage = useTriedOnWhileMaking(theme, side, onTryOn);
+  const turned = turnedInWords(BEING_MADE.toLowerCase(), side, alreadyWorkedOut(onPage, side)?.turned ?? []);
+  const setContrast = (contrast: Contrast) => setTheme((now) => ({ ...now, contrast }));
+  const strips = (more: boolean) => STRIPS.filter((strip) => strip.more === more).map((strip) => <StripInput key={strip.number} strip={strip} theme={theme} side={side} onMove={setTheme} />);
+
+  return (
+    <fieldset className="settings-choice make-your-own">
+      <legend>Make your own</legend>
+      <p className="settings-hint">Drag the strips; SAW works out every other colour, and the whole window follows.</p>
+      {strips(false)}
+      <button type="button" className="quiet make-your-own-more" aria-expanded={showingMore} aria-controls={moreId} onClick={() => setShowingMore((now) => !now)}>
+        {showingMore ? "Fewer" : "More…"}
+      </button>
+      <div id={moreId} className="make-your-own-strips" hidden={!showingMore}>
+        {strips(true)}
+      </div>
+      <div className="make-your-own-row">
+        <button type="button" onClick={() => setTheme(surprise(random, theme.contrast))}>
+          Surprise me
+        </button>
+        <label className="dialog-check">
+          <input type="checkbox" checked={theme.contrast === "bolder"} onChange={(event) => setContrast(event.target.checked ? "bolder" : "normal")} />
+          Bolder contrast
+        </label>
+      </div>
+      <p role="status" className="settings-hint">
+        {turned ?? NOTHING_TURNED}
+      </p>
+      <div className="make-your-own-row">
+        {naming ? (
+          <ColourThemeNameForm
+            label="Name for this colour theme"
+            start={freeName(yours)}
+            submit="Save"
+            onName={(name) => onKeep(savedAs(yours, name, theme)).then((kept) => kept && onClose("keyboard"))}
+            onCancel={() => setNaming(false)}
+          />
+        ) : (
+          <>
+            <button type="button" onClick={() => setNaming(true)}>
+              Save as…
+            </button>
+            <button type="button" className="quiet" onClick={(event) => onClose(event.detail > 0 ? "pointer" : "keyboard")}>
+              Close
+            </button>
+          </>
+        )}
+      </div>
+    </fieldset>
+  );
+}

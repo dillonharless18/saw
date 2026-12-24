@@ -1026,6 +1026,8 @@ pub fn run() {
             theme::set_theme,
             theme::colour_theme,
             theme::set_colour_theme,
+            theme::your_colour_themes,
+            theme::keep_your_colour_themes,
             brain::brain,
             brain::set_brain,
             chat_on_reopen::chat_on_reopen,

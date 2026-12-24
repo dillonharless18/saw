@@ -6,6 +6,7 @@ import type { Checklist } from "./model/checklist";
 import type { MixCheckAsked } from "./model/mixCheck";
 import type { Picture } from "./model/provider";
 import type { ClickSound } from "./settings/click";
+import type { KeptColourThemes, YourColourTheme } from "./themes/yours";
 import type { PaneWidths } from "./paneSizes";
 import type { TrackHeadPart, TrackHeads } from "./trackHeads";
 import type { TrackColour } from "./trackColours";
@@ -1180,6 +1181,9 @@ export interface Bridge {
   colourTheme(): Promise<string>;
   setColourTheme(name: string): Promise<void>;
   onColourTheme(callback: (name: string) => void): Unsubscribe;
+  yourColourThemes(): Promise<YourColourTheme[]>;
+  keepYourColourThemes(kept: KeptColourThemes): Promise<void>;
+  onYourColourThemes(callback: (themes: YourColourTheme[]) => void): Unsubscribe;
   brain(): Promise<Brain>;
   setBrain(brain: Brain): Promise<void>;
   smallJobsCheaper(): Promise<boolean>;
@@ -1509,6 +1513,9 @@ export const tauriBridge: Bridge = {
   colourTheme: () => invoke<string>("colour_theme"),
   setColourTheme: (name) => invoke<void>("set_colour_theme", { colourTheme: name }),
   onColourTheme: (callback) => subscribe<string>("colour-theme", callback),
+  yourColourThemes: () => invoke<YourColourTheme[]>("your_colour_themes"),
+  keepYourColourThemes: ({ themes, colourTheme }) => invoke<void>("keep_your_colour_themes", { themes, colourTheme }),
+  onYourColourThemes: (callback) => subscribe<YourColourTheme[]>("your-colour-themes", callback),
   brain: () => invoke<Brain>("brain"),
   setBrain: (brain) => invoke<void>("set_brain", { brain }),
   smallJobsCheaper: () => invoke<boolean>("small_jobs_cheaper"),

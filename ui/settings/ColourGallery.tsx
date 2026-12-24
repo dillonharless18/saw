@@ -1,27 +1,31 @@
-import { useEffect, useId, useReducer, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useReducer, useRef, useState, type KeyboardEvent } from "react";
 
 import type { Bridge } from "../bridge";
 import { messageOf } from "../errors";
-import { coloursNamed, GALLERY, SAWS_OWN_COLOURS, type GalleryColourTheme } from "../themes/gallery";
+import { useKeysBackToOpener } from "../givingKeysBack";
+import type { ColourTheme } from "../themes/colourTheme";
+import { coloursNamed, SAWS_OWN_COLOURS, type GalleryColourTheme } from "../themes/gallery";
 import { SIDES, type Side } from "../themes/tokens";
 import { coloursShown, focusLeft, focusReached, NOTHING_TRIED_ON, pointerLeft, pointerReached, tileAfterKey, triedOn, turnedInWords } from "../themes/tryingOn";
 import { alreadyWorkedOut, stillToWorkOut, workedOutOnce } from "../themes/workedOut";
-import { useKeptColourTheme, type TryColoursOn } from "../useColourTheme";
+import { isYours, startFrom, type ColourThemesChange } from "../themes/yours";
+import { useEveryColourTheme, useKeptColourTheme, type TryColoursOn } from "../useColourTheme";
 import { useShownTheme } from "../useTheme";
 import { ColourThemePicture, type PictureColours } from "./ColourThemePicture";
+import { MakeYourOwn } from "./MakeYourOwn";
+import { YourColourThemeActions } from "./YourColourThemeActions";
 
-export type ColourGalleryBridge = Pick<Bridge, "colourTheme" | "setColourTheme" | "onColourTheme" | "theme" | "onTheme">;
+export type ColourGalleryBridge = Pick<Bridge, "colourTheme" | "setColourTheme" | "onColourTheme" | "yourColourThemes" | "keepYourColourThemes" | "onYourColourThemes" | "theme" | "onTheme">;
 
 export const TILES_ACROSS = 6;
 
-const GALLERY_THEMES = GALLERY.flatMap(({ theme }) => (theme === null ? [] : [theme]));
-
 const thisSideFirst = (side: Side): Side[] => [side, ...SIDES.filter((each) => each !== side)];
 
-function useGalleryWorkedOut(side: Side): void {
+function useGalleryWorkedOut(every: readonly GalleryColourTheme[], side: Side): void {
   const [, oneMoreWorkedOut] = useReducer((count: number) => count + 1, 0);
+  const themes = useMemo(() => every.flatMap(({ theme }): ColourTheme[] => (theme === null ? [] : [theme])), [every]);
   useEffect(() => {
-    const waiting = stillToWorkOut(GALLERY_THEMES, thisSideFirst(side));
+    const waiting = stillToWorkOut(themes, thisSideFirst(side));
     let timer: number | undefined;
     const workOutFrom = (at: number) => {
       if (at === waiting.length) return;
@@ -33,7 +37,7 @@ function useGalleryWorkedOut(side: Side): void {
     };
     workOutFrom(0);
     return () => window.clearTimeout(timer);
-  }, [side]);
+  }, [themes, side]);
 }
 
 const pictureColours = ({ theme }: GalleryColourTheme, side: Side): PictureColours =>
@@ -44,20 +48,48 @@ const turnedOf = ({ name, theme }: GalleryColourTheme, side: Side): string | nul
 export function ColourGallery({ bridge, onTryOn }: { bridge: ColourGalleryBridge; onTryOn: TryColoursOn }) {
   const hintId = useId();
   const { colourTheme: keptName, failed: readFailed } = useKeptColourTheme(bridge);
+  const { yours, every, failed: yoursFailed } = useEveryColourTheme(bridge);
   const { shown: side } = useShownTheme(bridge);
   const [trying, setTrying] = useState(NOTHING_TRIED_ON);
   const [failed, setFailed] = useState<string | null>(null);
+  const [makingOne, setMaking] = useState(false);
+  const making = useKeysBackToOpener(() => setMaking(false));
   const tiles = useRef<(HTMLButtonElement | null)[]>([]);
-  useGalleryWorkedOut(side);
+  useGalleryWorkedOut(every, side);
 
   const tried = triedOn(trying);
-  useEffect(() => onTryOn(tried === null ? null : coloursNamed(tried)), [onTryOn, tried]);
+  useEffect(() => {
+    if (!makingOne) onTryOn(tried === null ? null : coloursNamed(tried, every));
+  }, [onTryOn, tried, every, makingOne]);
   useEffect(() => () => onTryOn(null), [onTryOn]);
 
-  const kept = coloursNamed(keptName ?? SAWS_OWN_COLOURS.name);
-  const shown = coloursNamed(coloursShown(kept.name, trying));
+  const kept = coloursNamed(keptName ?? SAWS_OWN_COLOURS.name, every);
+  const shown = coloursNamed(coloursShown(kept.name, trying), every);
   const turned = turnedOf(shown, side);
   const reachedByTab = trying.focused ?? kept.name;
+
+  const keepYours = (change: ColourThemesChange): Promise<boolean> => {
+    if (!change.ok) {
+      setFailed(change.why);
+      return Promise.resolve(false);
+    }
+    return bridge.keepYourColourThemes(change.kept).then(
+      () => {
+        setFailed(null);
+        return true;
+      },
+      (why: unknown) => {
+        setFailed(messageOf(why));
+        return false;
+      },
+    );
+  };
+
+  const startMaking = () => {
+    setFailed(null);
+    setTrying(NOTHING_TRIED_ON);
+    setMaking(true);
+  };
 
   const keep = (name: string) =>
     bridge.setColourTheme(name).then(
@@ -71,7 +103,7 @@ export function ColourGallery({ bridge, onTryOn }: { bridge: ColourGalleryBridge
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const at = tiles.current.findIndex((tile) => tile === event.target);
-    const next = at === -1 ? null : tileAfterKey(at, event.key, GALLERY.length, TILES_ACROSS);
+    const next = at === -1 ? null : tileAfterKey(at, event.key, every.length, TILES_ACROSS);
     if (next === null) return;
     event.preventDefault();
     tiles.current[next]?.focus();
@@ -79,14 +111,15 @@ export function ColourGallery({ bridge, onTryOn }: { bridge: ColourGalleryBridge
 
   return (
     <>
-      {keptName !== null && (
+      {keptName !== null && makingOne && <MakeYourOwn start={startFrom(kept)} side={side} yours={yours} onTryOn={onTryOn} onKeep={keepYours} onClose={making.dismiss} />}
+      {keptName !== null && !makingOne && (
         <fieldset className="settings-choice">
           <legend>Colours</legend>
           <p id={hintId} className="settings-hint">
             Point at a colour theme to try it on SAW; click it to keep it. It is kept for SAW as a whole.
           </p>
           <div role="listbox" aria-label="Colour themes" aria-describedby={hintId} className="colour-gallery" style={{ gridTemplateColumns: `repeat(${TILES_ACROSS}, minmax(0, 1fr))` }} onKeyDown={onKeyDown}>
-            {GALLERY.map((each, place) => (
+            {every.map((each, place) => (
               <button
                 key={each.name}
                 ref={(tile) => {
@@ -115,9 +148,16 @@ export function ColourGallery({ bridge, onTryOn }: { bridge: ColourGalleryBridge
           <p role="status" className="settings-hint colour-theme-shown">
             <strong>{shown.name}.</strong> {shown.says}.{turned !== null && ` ${turned}`}
           </p>
+          <div className="colour-theme-actions">
+            <button ref={making.opener} type="button" onClick={startMaking}>
+              Make your own…
+            </button>
+            {isYours(yours, kept.name) && <YourColourThemeActions key={kept.name} name={kept.name} yours={yours} onKeep={keepYours} />}
+          </div>
         </fieldset>
       )}
       {readFailed !== null && <p role="alert">{readFailed}</p>}
+      {yoursFailed !== null && <p role="alert">{yoursFailed}</p>}
       {failed !== null && <p role="alert">{failed}</p>}
     </>
   );

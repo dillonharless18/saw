@@ -9,7 +9,7 @@ use crate::brain::Brain;
 use crate::chat_on_reopen::ChatOnReopen;
 use crate::files;
 use crate::small_jobs::SmallJobsCheaper;
-use crate::theme::{ColourThemeName, Theme};
+use crate::theme::{ColourThemeName, Theme, YourColourTheme};
 
 const SETTINGS_FILE: &str = "settings.json";
 const ASKING_BY_DEFAULT: bool = true;
@@ -36,6 +36,8 @@ pub(crate) struct AppSettings {
     pub(crate) theme: Theme,
     #[serde(default, deserialize_with = "saw_core::read_or_default")]
     pub(crate) colour_theme: ColourThemeName,
+    #[serde(default, deserialize_with = "crate::theme::your_colour_themes_readable")]
+    pub(crate) your_colour_themes: Vec<YourColourTheme>,
     #[serde(flatten)]
     pub(crate) last_layout: Layout,
     #[serde(default, deserialize_with = "saw_core::saved_layouts_readable")]
@@ -61,6 +63,7 @@ impl Default for AppSettings {
             click: ClickSound::AS_BUILT,
             theme: Theme::default(),
             colour_theme: ColourThemeName::default(),
+            your_colour_themes: Vec::new(),
             last_layout: Layout::DEFAULT,
             layouts: Vec::new(),
             arrangement: Arrangement::Write,
@@ -108,6 +111,7 @@ pub(crate) enum SettingChange {
     Click(ClickSound),
     Theme(Theme),
     ColourTheme(ColourThemeName),
+    YourColourThemes(Vec<YourColourTheme>, ColourThemeName),
     LastLayout(Layout),
     Layouts(Vec<SavedLayout>),
     Arrangement(Arrangement),
@@ -126,6 +130,7 @@ pub(crate) fn changed(settings: AppSettings, change: SettingChange) -> AppSettin
         SettingChange::Click(click) => AppSettings { click, ..settings },
         SettingChange::Theme(theme) => AppSettings { theme, ..settings },
         SettingChange::ColourTheme(colour_theme) => AppSettings { colour_theme, ..settings },
+        SettingChange::YourColourThemes(your_colour_themes, colour_theme) => AppSettings { your_colour_themes, colour_theme, ..settings },
         SettingChange::LastLayout(last_layout) => AppSettings { last_layout, ..settings },
         SettingChange::Layouts(layouts) => AppSettings { layouts, ..settings },
         SettingChange::Arrangement(arrangement) => AppSettings { arrangement, ..settings },
@@ -183,6 +188,7 @@ mod tests {
                 click: ClickSound::AS_BUILT,
                 theme: Theme::System,
                 colour_theme: colour_theme_named("SAW"),
+                your_colour_themes: Vec::new(),
                 last_layout: Layout::DEFAULT,
                 layouts: Vec::new(),
                 arrangement: Arrangement::Write,
@@ -275,6 +281,24 @@ mod tests {
         assert_eq!(unreadable.colour_theme, colour_theme_named("SAW"));
         assert!(unreadable.undo_claudes_mix_changes, "the other settings are kept");
         assert_eq!(settings_from(r#"{"colourTheme": "A theme a newer SAW made"}"#).colour_theme, colour_theme_named("A theme a newer SAW made"));
+    }
+
+    #[test]
+    fn your_colour_themes_are_kept_with_the_kept_name_in_one_change_and_a_file_from_before_has_none() {
+        let file = settings_file_in(&scratch("your-colour-themes"));
+        let dusk: YourColourTheme = serde_json::from_value(serde_json::json!({ "name": "Dusk", "line": "saw-theme:1:345:60:-20:55:100:330:n" })).unwrap();
+
+        change_settings_in(&file, SettingChange::Theme(Theme::Dark)).unwrap();
+        change_settings_in(&file, SettingChange::YourColourThemes(vec![dusk.clone()], colour_theme_named("Dusk"))).unwrap();
+
+        let read = settings_in(&file);
+        assert_eq!(read.your_colour_themes, [dusk]);
+        assert_eq!(read.colour_theme, colour_theme_named("Dusk"));
+        assert_eq!(read.theme, Theme::Dark, "the other settings are kept");
+        assert!(settings_from(r#"{"colourTheme": "Sunset"}"#).your_colour_themes.is_empty());
+        let unreadable = settings_from(r#"{"undoClaudesMixChanges": true, "yourColourThemes": {"Dusk": 1}}"#);
+        assert!(unreadable.your_colour_themes.is_empty());
+        assert!(unreadable.undo_claudes_mix_changes, "the other settings are kept");
     }
 
     #[test]

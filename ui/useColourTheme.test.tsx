@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { useThemeVersion } from "./pianoRoll/useThemeVersion";
 import { createFakeBridge } from "./testing/fakeBridge";
 import { coloursStylesheet } from "./themes/coloursOnPage";
+import { colourThemeLine } from "./themes/colourTheme";
 import { coloursNamed, galleryColourTheme } from "./themes/gallery";
 import { useColourTheme } from "./useColourTheme";
 
@@ -55,6 +56,22 @@ describe("the colour theme kept for SAW", () => {
     expect(onThePage()).toBeNull();
     expect(bridge.settingColourThemeCalls).toEqual([]);
     expect(bridge.keptColourTheme).toBe("A theme a newer SAW made");
+  });
+
+  it("may be one of yours, put on the page from its line, and follows a change to yours made anywhere", async () => {
+    const bridge = createFakeBridge();
+    bridge.yourColourThemesKept = [{ name: "Dusk", line: colourThemeLine(galleryColourTheme("Sunset")!.theme!) }];
+    bridge.keptColourTheme = "Dusk";
+    renderHook(() => useColourTheme(bridge));
+
+    await waitFor(() => expect(named()).toBe("Dusk"));
+    expect(onThePage()).toBe(coloursOf("Sunset"));
+
+    await act(() => bridge.keepYourColourThemes({ themes: [{ name: "Dusk", line: colourThemeLine(galleryColourTheme("Forest")!.theme!) }], colourTheme: "Dusk" }));
+    expect(onThePage()).toBe(coloursOf("Forest"));
+
+    await act(() => bridge.keepYourColourThemes({ themes: [], colourTheme: "Dusk" }));
+    expect(onThePage()).toBeNull();
   });
 
   it("is taken off the page when SAW's page goes", async () => {

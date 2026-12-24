@@ -533,6 +533,21 @@ function settled(given: Given): Round {
   return round(roundUnder(given, null), SETTLING_ROUNDS);
 }
 
+export interface AsPicked {
+  background: string;
+  accent: string;
+  note: string;
+}
+
+export function asPicked(theme: ColourTheme, side: Side): AsPicked {
+  const anchors = ANCHORS[side];
+  return {
+    background: groundsOf(theme, anchors).bg,
+    accent: shadeOf(ACCENT_CHROMA_AT_FULL_STRENGTH * (theme.accentStrength / 100), theme.accentHue)(anchors.accent.liked),
+    note: shadeOf(anchors.noteChroma, theme.noteHue)(anchors.note.liked),
+  };
+}
+
 export function coloursOf(theme: ColourTheme, side: Side): WorkedOut {
   const anchors = ANCHORS[side];
   const held = RATIOS_HELD[theme.contrast];

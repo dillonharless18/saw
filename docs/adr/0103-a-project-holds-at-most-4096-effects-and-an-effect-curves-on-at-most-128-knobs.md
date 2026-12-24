@@ -38,5 +38,6 @@ project may hold, as it already is for tracks, buses and points.
   removal is then undone out of order.
 - There is no limit on effects on one strip below the project's, so the
   mixer has none to tell the user about.
-- Clips on a track have no limit: what the view and the song's words
-  work out for a track's clips grows in step with their number.
+- SAW's own effects follow only the curves on knobs they have, so a
+  curve on a knob an effect lacks is kept in the song and costs the
+  audio thread nothing.

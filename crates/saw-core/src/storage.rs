@@ -792,9 +792,7 @@ impl Strip {
 impl EffectFile {
     fn slot_read(&self, what: &str, strip: StripKey) -> Result<EffectSlot, StorageError> {
         let id = EffectSlotId(self.slot.ok_or_else(|| damaged(format!("{what} has no slot id")))?);
-        if self.curves.len() > MAX_CURVES_ON_AN_EFFECT {
-            return Err(damaged(format!("{what} has {} curves, and an effect holds at most {MAX_CURVES_ON_AN_EFFECT}", self.curves.len())));
-        }
+        check_curve_count(what, self.curves.len())?;
         let mut slot = EffectSlot::new(id);
         for knob in &self.curves {
             let control = ControlId(knob.control);
@@ -1423,6 +1421,13 @@ fn check_track_count(tracks: usize) -> Result<(), StorageError> {
 fn check_effect_count(effects: usize) -> Result<(), StorageError> {
     if effects > MAX_EFFECTS {
         return Err(damaged(format!("it has {effects} effects, and a project holds at most {MAX_EFFECTS}")));
+    }
+    Ok(())
+}
+
+fn check_curve_count(what: &str, curves: usize) -> Result<(), StorageError> {
+    if curves > MAX_CURVES_ON_AN_EFFECT {
+        return Err(damaged(format!("{what} has {curves} curves, and an effect holds at most {MAX_CURVES_ON_AN_EFFECT}")));
     }
     Ok(())
 }

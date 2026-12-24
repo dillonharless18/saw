@@ -1642,11 +1642,15 @@ impl Project {
         self.check_room_for_effects(1)?;
         self.check_ids_left(1)?;
         let slot = EffectSlot::new(EffectSlotId(self.fresh_id()));
-        self.restore_effect(strip, place, PlacedEffect { effect, on: true, slot })
+        self.put_effect_on(strip, place, PlacedEffect { effect, on: true, slot })
     }
 
     fn restore_effect(&mut self, strip: StripKey, place: usize, placed: PlacedEffect) -> Result<Applied, CommandError> {
         self.check_room_for_effects(1)?;
+        self.put_effect_on(strip, place, placed)
+    }
+
+    fn put_effect_on(&mut self, strip: StripKey, place: usize, placed: PlacedEffect) -> Result<Applied, CommandError> {
         let (name, on_the_strip) = self.strip_mut(strip)?;
         on_the_strip.put_effect_back(name, place, placed)?;
         Ok((Vec::new(), Command::RemoveEffect { strip, place }))

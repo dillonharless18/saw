@@ -118,7 +118,7 @@ pub fn backup_name_free(at: LocalTime, taken: impl Fn(&str) -> bool) -> String {
 
 pub fn backups_newest_first<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<String> {
     let mut read: Vec<(BackupName, &str)> = names.into_iter().filter_map(|name| Some((BackupName::read(name)?, name))).collect();
-    read.sort_by(|one, other| other.0.cmp(&one.0));
+    read.sort_by_key(|one| std::cmp::Reverse(one.0));
     read.into_iter().map(|(_, name)| name.to_string()).collect()
 }
 

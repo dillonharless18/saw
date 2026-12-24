@@ -376,7 +376,7 @@ interface Rows {
 }
 
 function rowsUnder(anchors: SideAnchors, { rows }: Grounds, cycleInk: string | null): Rows {
-  const veiled = (row: string) => (cycleInk === null ? [row] : [row, laidOver(cycleInk, anchors.cycleShare, row), laidOver(cycleInk, anchors.cycleOffShare, row)]);
+  const veiled = (row: string) => (cycleInk === null ? [row] : [...new Set([row, laidOver(cycleInk, anchors.cycleShare, row), laidOver(cycleInk, anchors.cycleOffShare, row)])]);
   return { all: rows.flatMap(veiled), gaps: rows.map((row) => laidOver(anchors.clipGap.ink, anchors.clipGap.share, row)).flatMap(veiled) };
 }
 

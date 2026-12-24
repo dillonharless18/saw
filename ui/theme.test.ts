@@ -135,8 +135,11 @@ describe("the song map", () => {
     expect(contrast(hexValue(block, mark), ground(block))).toBeGreaterThanOrEqual(3);
   });
 
-  it.each(themes)("mark a cycle that is on in the on fill, not the accent, at 3:1 or more against the map's ground in the %s theme (bug 553)", (_, block) => {
+  it("marks a cycle that is on in the on fill, not the accent (bug 553)", () => {
     expect(declares(".song-map-cycle.is-on", "border-color", "var\\(--on-fill\\)")).toBe(true);
+  });
+
+  it.each(themes)("draw the on fill at 3:1 or more against the map's ground in the %s theme", (_, block) => {
     expect(contrast(hexValue(block, ON_FILL), ground(block))).toBeGreaterThanOrEqual(3);
   });
 

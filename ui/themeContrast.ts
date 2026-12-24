@@ -31,6 +31,7 @@ export const WORDS_RATIO = 4.5;
 export const SEEN_RATIO = 3;
 export const BAR_LINE_FROM_ROW_RATIO = 2;
 export const BAR_LINE_FROM_BEAT_LINE_RATIO = 1.4;
+export const CYCLE_ON_FROM_OFF_RATIO = 2;
 
 export const QUIETEST_NOTE_CHECKED = 80;
 export const LYRIC_INKS_APART = WORDS_RATIO ** 2;
@@ -118,6 +119,7 @@ export const CONTRAST_RULES: readonly ContrastRule[] = [
   seen("the accent", "--accent", PANELS),
   seen("a switch that is on, against its panel", ON_FILL, PANELS),
   seen("the cycle's bar when it is on, against the ruler under its tint", ON_FILL, [[{ token: "--surface" }, { token: "--cycle-region" }]]),
+  { what: "the cycle's bar when it is on, against its bar when it is off", ink: solid(ON_FILL), grounds: [[{ token: "--surface" }, { token: "--cycle-region-off" }, { token: "--cycle-bar-off" }]], atLeast: CYCLE_ON_FROM_OFF_RATIO },
   seen("a bus's mark", "--bus", PANELS),
   seen("a meter", "--meter", CARDS),
   seen("a clipped meter", "--meter-clipped", CARDS),

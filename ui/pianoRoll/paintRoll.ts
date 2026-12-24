@@ -44,8 +44,9 @@ type Ctx = CanvasRenderingContext2D;
 const fillRect = (ctx: Ctx, r: Rect) => ctx.fillRect(r.x, r.y, r.width, r.height);
 const strokeRect = (ctx: Ctx, r: Rect) => ctx.strokeRect(r.x, r.y, r.width, r.height);
 
-function fill(ctx: Ctx, colours: Colours, { colour, rect, alpha = 1 }: Fill) {
+function fill(ctx: Ctx, colours: Colours, { colour, rect, alpha }: Fill) {
   ctx.fillStyle = colours[colour];
+  if (alpha === undefined) return fillRect(ctx, rect);
   ctx.globalAlpha = alpha;
   fillRect(ctx, rect);
   ctx.globalAlpha = 1;

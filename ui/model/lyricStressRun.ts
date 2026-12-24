@@ -48,6 +48,7 @@ export function stressCheckAsked(input: unknown): Checked<StressCheckAsked> {
 
 export interface StressCheckPlan {
   trackId: TrackId;
+  trackName: string;
   syllables: SungSyllable[];
   meter: Meter;
   where: string;
@@ -61,7 +62,7 @@ export function stressCheckPlan(project: ProjectView, asked: StressCheckAsked): 
   const { track, startBar, endBar, fromTick, toTick } = span.request;
   const notes = project.notes.filter((note) => note.trackId === track.id);
   const syllables = startingIn(sungSyllables(notes), fromTick, toTick);
-  return { request: { trackId: track.id, syllables, meter: meterOf(project), where: `on ${track.name}, bars ${startBar} to ${endBar}` } };
+  return { request: { trackId: track.id, trackName: track.name, syllables, meter: meterOf(project), where: `on ${track.name}, bars ${startBar} to ${endBar}` } };
 }
 
 export function wordsToAsk(plan: StressCheckPlan, asked: StressCheckAsked): Checked<SungWord[]> {
@@ -77,5 +78,5 @@ export async function checkLyricStress(project: ProjectView, asked: StressCheckA
   const splits = splitsIn(project.syllableSplits, asked.language);
   const places = placesOn(project.placeStresses, plan.trackId, asked.language);
   const check = lyricStressCheck({ trackId: plan.trackId, words, answers, splits, places, meter: plan.meter });
-  return { told: stressCheckTold(check, plan.where), trackId: plan.trackId, findings: check.findings, words, answers, splits, places, choices: [...check.choices, ...check.chosen].map(({ word }) => word) };
+  return { told: stressCheckTold(check, plan.where, plan.trackName), trackId: plan.trackId, findings: check.findings, words, answers, splits, places, choices: [...check.choices, ...check.chosen].map(({ word }) => word) };
 }

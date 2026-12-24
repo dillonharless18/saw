@@ -325,7 +325,7 @@ How the user says a word splits into syllables, typed with hyphens ("to-mor-row"
 _Avoid_: hyphenation, syllable override
 
 **Place mark**:
-A stress mark that holds at one place in the song only: the word's first sung note, on its track. Set by ⌥-clicking a mark in the piano roll, or by Claude (`mark_word_stress` with a `place`); framed in the roll, listed under the word in Lyrics with its bar, beat and track, and cleared there. It wins at its place over the word's stress mark (ADR 121). The code calls it `PlaceStress` and `place_stresses`.
+A stress mark that holds at one place in the song only: the word's first sung note, on its track. Set by ⌥-clicking a mark in the piano roll (or ⌥-Return on it), or by Claude (`mark_word_stress` with a `place`); framed in the roll, listed under the word in Lyrics with its bar, beat and track, and cleared there. Lyrics says "not in use" when another word is sung on its note now. It wins at its place over the word's stress mark (ADR 121). The code calls it `PlaceMark` in the page, `PlaceStress` for a change asked of the core, and `place_stresses`.
 _Avoid_: local override, instance mark
 
 **Way a word is said**:

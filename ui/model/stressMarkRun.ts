@@ -7,7 +7,7 @@ import type { Sounds, Way } from "./wordStress/cmudict";
 import { chosenSounds, waysListed, waysNumbered } from "./wordStress/ways";
 import { wayOf } from "./wordStress/cmudict";
 import { plural } from "./toldWords";
-import type { PlaceListed } from "./stressPlaces";
+import type { PlaceListed } from "./wordStress/places";
 
 export const MARK_ACTIONS = ["list", "set", "clear", "split", "from_notes", "way"] as const;
 
@@ -38,23 +38,22 @@ const LISTS_THE_WAYS = "";
 const FORGETS_THE_WAY = 0;
 
 export function markAsked(input: unknown): Checked<MarkAsked> {
-  const { action, language, word, stresses, syllables, way, place = WHOLE_SONG } = (input ?? {}) as Record<string, unknown>;
+  const { action, language, word, stresses, syllables, way, place } = (input ?? {}) as Record<string, unknown>;
   if (!isOneOf(MARK_ACTIONS, action)) return invalidInput(`action must be one of: ${MARK_ACTIONS.join(", ")}.`);
   if (action === "list") return { request: { action } };
   if (!isOneOf(LANGUAGES, language)) return invalidInput(`language must be one of: ${LANGUAGES.join(", ")}.`);
   const key = oneWordKey(word);
   if (key === null) return invalidInput("word must be one word, as it is written.");
-  if (typeof place !== "string") return invalidInput('place must be "" for the whole song, or where the word starts, as "bar 3 beat 1 on <track>".');
-  if (place !== WHOLE_SONG && action !== "set" && action !== "clear") return invalidInput(`place must be "" with ${action}: only set and clear mark one place.`);
+  if (action === "set" || action === "clear") {
+    if (typeof place !== "string") return invalidInput('place must be "" for the whole song, or where the word starts, as "bar 3 beat 1 on <track>".');
+    return action === "clear" ? { request: { action, language, word: key, stresses: "", place } } : setAsked(language, key, stresses, place);
+  }
+  if (place !== undefined && place !== WHOLE_SONG) return invalidInput(`place must be "" with ${action}: only set and clear mark one place.`);
   switch (action) {
-    case "clear":
-      return { request: { action, language, word: key, stresses: "", place } };
     case "from_notes":
       return { request: { action, language, word: key, syllables: "" } };
     case "split":
       return splitAsked(language, key, syllables);
-    case "set":
-      return setAsked(language, key, stresses, place);
     case "way":
       return wayAsked(language, key, way);
   }
@@ -111,7 +110,7 @@ const waysChosenLines = (wordWays: WordMarks["wordWays"]) => {
 };
 
 const placesLines = (places: readonly PlaceListed[]) => {
-  const marked = places.map(({ mark, where }) => `${mark.language} "${mark.word}" at ${where}: ${mark.stresses}`);
+  const marked = places.map(({ mark, where, sungNow }) => `${mark.language} "${mark.word}" at ${where}: ${mark.stresses}${sungNow === null ? "" : ` (not in use: "${sungNow}" is sung there now)`}`);
   return marked.length === 0 ? [] : [`The user's marks at one place, which win there over the word's mark:\n${marked.join("\n")}`];
 };
 

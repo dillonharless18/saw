@@ -15,7 +15,7 @@ import { showsFirstStep } from "./firstStep";
 import { FirstStepHint } from "./FirstStepHint";
 import { LyricBox, type LyricThen } from "./LyricBox";
 import { StressMarks } from "./StressMarks";
-import type { StressMark } from "../model/stressMarks";
+import type { MarkReach, StressMark } from "../model/stressMarks";
 import { dragEffect, gestureOutcome, isEmptyGridGesture, pressOutcome, selectedNotes, type Drag, type DragEffect, type PressOutcome } from "./editing";
 import {
   gridPoint as pointOnGrid,
@@ -106,7 +106,7 @@ export interface PianoRollProps {
   behind?: readonly NoteView[];
   marked?: readonly NoteRef[];
   stressMarks?: readonly StressMark[];
-  onStressMark?(mark: StressMark, hereOnly: boolean): void;
+  onStressMark?(mark: StressMark, reach: MarkReach): void;
   live?: readonly LiveNoteView[];
   clips?: readonly ClipView[];
   pads?: readonly PadView[] | null;

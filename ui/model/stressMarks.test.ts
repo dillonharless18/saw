@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { NoteView, PlaceStress, ProjectView } from "../bridge";
+import type { NoteView, PlaceMark, ProjectView } from "../bridge";
 import { emptyProject, track } from "../testing/fakeBridge";
 import { WHOLE_TRACK } from "./barRange";
 import { checkLyricStress, type StressCheckAsked } from "./lyricStressRun";
@@ -31,7 +31,7 @@ const withNotes = (notes: readonly NoteView[], stressOverrides = {}, syllableSpl
   syllableSplits,
 });
 
-const marksOnly = (stressOverrides = {}, syllableSplits = {}, wordWays = {}, placeStresses: readonly PlaceStress[] = []) => ({ stressOverrides, syllableSplits, wordWays, placeStresses });
+const marksOnly = (stressOverrides = {}, syllableSplits = {}, wordWays = {}, placeStresses: readonly PlaceMark[] = []) => ({ stressOverrides, syllableSplits, wordWays, placeStresses });
 
 const asked = (words: string): StressCheckAsked => ({ track: "Vocals", startBar: WHOLE_TRACK, endBar: WHOLE_TRACK, language: "en", words });
 

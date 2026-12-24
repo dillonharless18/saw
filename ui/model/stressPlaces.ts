@@ -1,50 +1,52 @@
-import type { PlaceRef, PlaceStress, ProjectView } from "../bridge";
-import { barOf, beatOf, sungSyllables, type SungSyllable } from "./lyricStress";
+import { noteKey, type NoteView, type PlaceMark, type PlaceRef, type ProjectView, type TrackView } from "../bridge";
+import { barBeatOf, sungSyllables, type SungSyllable } from "./lyricStress";
 import { meterOf } from "./lyricStressRun";
 import { invalidInput, type Checked } from "./toolRequests";
-import { isSamePlace, placeOf } from "./wordStress/places";
-import { isKnown, stressesOfDigits, wordKey, type Stress } from "./wordStress/port";
+import { placeOf, YOUR_MARK_HERE, type PlaceListed } from "./wordStress/places";
+import { isKnown, stressesOfDigits, wordKey } from "./wordStress/port";
 
 export type PlacesSource = Pick<ProjectView, "placeStresses" | "notes" | "tracks" | "ticksPerBeat" | "ticksPerBar" | "timeSignature">;
 
-export interface PlaceListed {
-  mark: PlaceStress;
-  stresses: readonly Stress[];
-  where: string;
-}
-
 export const NO_PLACES_LISTED: readonly PlaceListed[] = [];
 
-const whereOf = (bar: number, beat: number, track: string) => `bar ${bar} beat ${beat} on ${track}`;
+export const placeWhere = (tick: number, project: PlacesSource, track: string) => `${barBeatOf(tick, meterOf(project))} on ${track}`;
 
-function listedAt(project: PlacesSource, mark: PlaceStress): PlaceListed[] {
-  const note = project.notes.find((each) => isSamePlace(placeOf(each.trackId, each), mark));
-  const track = project.tracks.find((each) => each.id === mark.trackId);
-  const answer = stressesOfDigits("", mark.stresses);
+const sungThere = (note: NoteView, word: string): string | null => {
+  const sung = wordKey(note.lyric);
+  return sung !== "" && word.startsWith(sung) ? null : note.lyric.trim();
+};
+
+function listedAt(mark: PlaceMark, note: NoteView | undefined, track: TrackView | undefined, project: PlacesSource): PlaceListed[] {
+  const answer = stressesOfDigits(YOUR_MARK_HERE, mark.stresses);
   if (!note || !track || !isKnown(answer)) return [];
-  const meter = meterOf(project);
-  return [{ mark, stresses: answer.stresses, where: whereOf(barOf(note.startTick, meter), beatOf(note.startTick, meter), track.name) }];
+  return [{ mark, stresses: answer.stresses, where: placeWhere(note.startTick, project, track.name), sungNow: sungThere(note, mark.word) }];
 }
 
-export const placesListed = (project: PlacesSource): PlaceListed[] => project.placeStresses.flatMap((mark) => listedAt(project, mark));
+export function placesListed(project: PlacesSource): PlaceListed[] {
+  if (project.placeStresses.length === 0) return [];
+  const notes = new Map(project.notes.map((note) => [`${note.trackId} ${noteKey(note)}`, note]));
+  const tracks = new Map(project.tracks.map((track) => [track.id, track]));
+  return project.placeStresses.flatMap((mark) => listedAt(mark, notes.get(`${mark.trackId} ${noteKey(mark)}`), tracks.get(mark.trackId), project));
+}
 
 const PLACE_TEXT = /^bar (\d+) beat (\d+(?:\.\d+)?) on (.+)$/;
 
-const startsWord = (syllable: SungSyllable, word: string) => {
-  const sung = wordKey(syllable.text);
-  return !syllable.shared && sung !== "" && word.startsWith(sung);
-};
+function spellsTheWord(syllables: readonly SungSyllable[], from: number, word: string): boolean {
+  let heard = "";
+  for (let at = from; at < syllables.length && !syllables[at].shared && heard.length < word.length; at++) heard += wordKey(syllables[at].text);
+  return heard === word;
+}
+
+const SAID_HOW = 'give place as "bar 3 beat 1 on <track>", where the word starts, as check_lyric_stress names it.';
 
 export function placeNamed(project: PlacesSource, text: string, word: string): Checked<PlaceRef> {
   const [, bar, beat, trackName] = PLACE_TEXT.exec(text) ?? [];
-  if (!trackName) return invalidInput('place must be "" for the whole song, or where the word starts, as "bar 3 beat 1 on <track>", the track named exactly as listed.');
-  const track = project.tracks.find((each) => each.name === trackName);
-  if (!track) return invalidInput(`place names the track "${trackName}", which isn't there: name it exactly as listed.`);
-  const meter = meterOf(project);
-  const startingThere = sungSyllables(project.notes.filter((note) => note.trackId === track.id)).find(
-    (syllable) => barOf(syllable.startTick, meter) === Number(bar) && beatOf(syllable.startTick, meter) === Number(beat),
-  );
-  if (!startingThere || !startsWord(startingThere, word))
-    return invalidInput(`No sung syllable of "${word}" starts at bar ${bar} beat ${beat} on ${trackName}: give the bar and beat where the word starts, as check_lyric_stress names them.`);
-  return { request: placeOf(track.id, startingThere.notes[0]) };
+  if (!trackName) return invalidInput(`place must be "" for the whole song, or where the word starts: ${SAID_HOW}`);
+  const named = project.tracks.filter((each) => each.name === trackName);
+  if (named.length !== 1) return invalidInput(`place names the track "${trackName}", which ${named.length === 0 ? "isn't there" : "more than one track is called"}: name it exactly as listed.`);
+  const [track] = named;
+  const syllables = sungSyllables(project.notes.filter((note) => note.trackId === track.id));
+  const at = syllables.findIndex((syllable) => barBeatOf(syllable.startTick, meterOf(project)) === `bar ${bar} beat ${Number(beat)}`);
+  if (at < 0 || !spellsTheWord(syllables, at, word)) return invalidInput(`"${word}" is not sung starting at bar ${bar} beat ${beat} on ${trackName}: ${SAID_HOW}`);
+  return { request: placeOf(track.id, syllables[at].notes[0]) };
 }

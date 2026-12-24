@@ -63,7 +63,14 @@ describe("a stress mark at one place", () => {
     const { findings, here } = checked(notes, "the sky the sky", FAKE_WORDS, NO_SPLITS, markedAt(notes[2], "the", "1"));
 
     expect(findings.map(({ bar, about }) => [bar, about])).toEqual([[1, "the"]]);
-    expect(here).toEqual([{ word: "the", bar: 2, beat: 1 }]);
+    expect(here).toEqual([{ word: "the", where: "bar 2 beat 1" }]);
+  });
+
+  it("is told to Claude by where the word starts and on which track, as a place is named back", () => {
+    const notes = theTwice();
+    const check = checked(notes, "the sky the sky", FAKE_WORDS, NO_SPLITS, markedAt(notes[2], "the", "1"));
+
+    expect(stressCheckTold(check, "on Vocals", "Vocals")).toContain('which wins there over their mark for the whole song: "the" at bar 2 beat 1 on Vocals.');
   });
 
   it("beats the word's mark, which beats the dictionary", () => {
@@ -141,7 +148,7 @@ describe("the lyric stress checker", () => {
     const check = checked([sung("glorp", 0, 2 * BEAT), sung("glorp", BAR, 2 * BEAT)], "glorp glorp", answers);
     expect(check.unknown).toEqual(["glorp"]);
     expect(check.findings).toEqual([]);
-    expect(stressCheckTold(check, "on Vocals")).toContain("Unknown words, not judged: glorp.");
+    expect(stressCheckTold(check, "on Vocals", "Vocals")).toContain("Unknown words, not judged: glorp.");
   });
 
   it("holds a syllable on over the notes marked as held", () => {
@@ -197,7 +204,7 @@ describe("a word's typed syllables", () => {
 
   it("that don't match the notes are told plainly", () => {
     const check = checked(sungOnTwoNotes(), "tomorrow", tomorrow, typed(["to", "mor", "row"]));
-    expect(stressCheckTold(check, "on Vocals")).toContain(
+    expect(stressCheckTold(check, "on Vocals", "Vocals")).toContain(
       'Typed syllables that don\'t match the notes they are sung on, not judged: "tomorrow" typed to-mor-row, 3 syllables, but sung on 2 notes (to-morrow).',
     );
   });
@@ -233,7 +240,7 @@ describe("the checker's answer to Claude", () => {
     const answers = new Map<string, StressAnswer>([...FAKE_WORDS, ...notes.filter((note) => note.lyric.startsWith("glorp")).map((note) => [note.lyric, UNKNOWN] as const)]);
     const check = checked(notes, text, answers);
     expect(check.findings.length).toBeGreaterThan(MOST_FINDINGS_TOLD);
-    const told = stressCheckTold(check, "on Vocals, bars 1 to 32");
+    const told = stressCheckTold(check, "on Vocals, bars 1 to 32", "Vocals");
     expect(told).toContain(`and ${check.findings.length - MOST_FINDINGS_TOLD} more`);
     expect(told.length).toBeLessThan(MOST_RESULT_CHARACTERS);
   });

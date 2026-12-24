@@ -6,7 +6,7 @@ import { NO_SYLLABLE_SPLITS, splitsListed } from "./splits";
 import { NO_WORD_WAYS, waysListed } from "./ways";
 import type { Sounds } from "./cmudict";
 import { NO_PLACE_STRESSES } from "./places";
-import type { PlaceListed } from "../stressPlaces";
+import type { PlaceListed } from "./places";
 
 export type WordMarks = Pick<ProjectView, "stressOverrides" | "syllableSplits" | "wordWays" | "placeStresses">;
 

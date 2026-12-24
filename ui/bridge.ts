@@ -163,7 +163,7 @@ export interface PlaceRef extends NoteRef {
   trackId: TrackId;
 }
 
-export interface PlaceStress extends PlaceRef {
+export interface PlaceMark extends PlaceRef {
   language: string;
   word: string;
   stresses: string;
@@ -192,7 +192,7 @@ export interface ProjectView {
   stressOverrides: StressOverrides;
   syllableSplits: SyllableSplits;
   wordWays: WordWays;
-  placeStresses: readonly PlaceStress[];
+  placeStresses: readonly PlaceMark[];
   clipsShown: boolean;
   soundMenus: boolean;
   gridTicks: Tick;

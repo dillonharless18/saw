@@ -25,6 +25,8 @@ export interface KeptStressCheck {
   choices: readonly string[];
 }
 
+export type MarkReach = "song" | "here";
+
 export interface StressMark {
   place: PlaceRef;
   language: Language;

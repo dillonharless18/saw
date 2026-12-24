@@ -30,6 +30,7 @@ describe("the words marked at one place", () => {
       mark: { trackId: 1, clipId: 1, noteId, language: "en", word, stresses: "1" },
       stresses: ["primary" as const],
       where: `bar ${noteId} beat 1 on Vocals`,
+      sungNow: null,
     });
 
     const marked = wordsMarked({ stressOverrides: { en: { the: "0" } }, syllableSplits: {}, wordWays: {}, placeStresses: [] }, [], [at(2, "the"), at(3, "for"), at(4, "the")]);

@@ -30,7 +30,7 @@ pub struct PlaceMark {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct PlaceStresses(Vec<PlaceMark>);
+pub struct PlaceStresses(pub(crate) Vec<PlaceMark>);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PlaceStress {
@@ -151,10 +151,6 @@ impl Project {
 
     pub fn place_stresses(&self) -> Vec<PlaceMark> {
         self.place_stresses.sung_in(self).0
-    }
-
-    pub(crate) fn place_stresses_sung(&self) -> PlaceStresses {
-        self.place_stresses.sung_in(self)
     }
 
     pub fn has_room_for_place_stress(&self, marked: &PlaceStress) -> bool {

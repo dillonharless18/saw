@@ -1,5 +1,6 @@
 import { noteKey } from "../bridge";
-import { nextOnClick, type StressMark } from "../model/stressMarks";
+import type { KeyboardEvent } from "react";
+import { nextOnClick, type MarkReach, type StressMark } from "../model/stressMarks";
 import { STRESS_IN_WORDS, type Stress } from "../model/wordStress/port";
 import { splitShown } from "../model/wordStress/splits";
 import { noteRect, type Viewport } from "./geometry";
@@ -8,7 +9,7 @@ export interface StressMarksProps {
   marks: readonly StressMark[];
   viewport: Viewport;
   gutter: number;
-  onMark(mark: StressMark, hereOnly: boolean): void;
+  onMark(mark: StressMark, reach: MarkReach): void;
 }
 
 const MARK_SIZE = 14;
@@ -38,11 +39,15 @@ const stressForTheSong = (mark: StressMark) => mark.wholeSongStresses?.[mark.syl
 
 const told = (mark: StressMark) => {
   if (mark.splitNotSung) return "Change its syllables, or take them from the notes, under Lyrics in the chat";
-  const here = `⌥-click to make it ${clickMakes(nextOnClick(mark.stress))} here only`;
+  const here = `⌥-click (or ⌥-Return) to make it ${clickMakes(nextOnClick(mark.stress))} here only`;
   return `Click to make it ${clickMakes(nextOnClick(stressForTheSong(mark)))} for the whole song; ${here}${mark.here ? "; clear it here under Lyrics in the chat" : ""}`;
 };
 
 const markClassName = (mark: StressMark) => `stress-mark is-${stressOf(mark)}${mark.yours ? " is-yours" : ""}${mark.here ? " is-here" : ""}`;
+
+const reachOf = (optionHeld: boolean): MarkReach => (optionHeld ? "here" : "song");
+
+const isPressedWithOption = (event: KeyboardEvent) => event.altKey && (event.key === "Enter" || event.key === " ");
 
 const inView = (x: number, viewport: Viewport) => x >= 0 && x < viewport.width;
 
@@ -60,7 +65,13 @@ export function StressMarks({ marks, viewport, gutter, onMark }: StressMarksProp
             aria-label={named(mark)}
             title={`${named(mark)}. ${told(mark)}. ${LEGEND}.`}
             disabled={mark.splitNotSung !== null}
-            onClick={(event) => onMark(mark, event.altKey)}
+            aria-keyshortcuts="Alt+Enter"
+            onClick={(event) => onMark(mark, reachOf(event.altKey))}
+            onKeyDown={(event) => {
+              if (!isPressedWithOption(event)) return;
+              event.preventDefault();
+              onMark(mark, "here");
+            }}
             style={{ left: gutter + x, top: y - MARK_SIZE, width: MARK_SIZE, height: MARK_SIZE }}
           >
             {GLYPH[stressOf(mark)]}

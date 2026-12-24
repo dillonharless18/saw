@@ -80,7 +80,7 @@ describe("marking a syllable's stress by hand", () => {
     await user.click(theMark("strong"));
     await waitFor(() => expect(theMark("a bit hard").textContent).toBe("`"));
     expect(markedInTheRoll()).toBe(0);
-    expect(theMark("a bit hard").title).toContain("Click to make it weak for the whole song; ⌥-click to make it weak here only. Marks: ´ strong, ` a bit hard, ˘ weak.");
+    expect(theMark("a bit hard").title).toContain("Click to make it weak for the whole song; ⌥-click (or ⌥-Return) to make it weak here only. Marks: ´ strong, ` a bit hard, ˘ weak.");
 
     await user.click(theMark("a bit hard"));
     await waitFor(() => expect(markedInTheRoll()).toBe(1));
@@ -106,7 +106,7 @@ describe("marking a syllable's stress by hand", () => {
 
 describe("Claude's stress marks", () => {
   it("sets a mark the user asked for, and the line's marks follow", async () => {
-    const mark: ToolCall = { id: "m1", name: "mark_word_stress", input: { action: "set", language: "en", word: "The", stresses: "1" } };
+    const mark: ToolCall = { id: "m1", name: "mark_word_stress", input: { action: "set", language: "en", word: "The", stresses: "1", place: "" } };
     const { provider, bridge, user } = await checked([asks(mark), says("Marked.")]);
 
     await askClaude(user, "I say 'the' strong here", "Marked.");
@@ -117,7 +117,7 @@ describe("Claude's stress marks", () => {
   });
 
   it("clears a mark, and the line's marks follow", async () => {
-    const clear: ToolCall = { id: "m1", name: "mark_word_stress", input: { action: "clear", language: "en", word: "the", stresses: "" } };
+    const clear: ToolCall = { id: "m1", name: "mark_word_stress", input: { action: "clear", language: "en", word: "the", stresses: "", place: "" } };
     const { provider, bridge, user } = await checked([asks(clear), says("Cleared.")]);
     await user.click(screen.getByRole("button", { name: 'Stress of "the", syllable 1 of 1: weak' }));
     await waitFor(() => expect(markedInTheRoll()).toBe(0));
@@ -464,7 +464,18 @@ describe("a stress mark at one place in the song", () => {
     expect(first.getAttribute("aria-label")).toBe('Stress of "the", syllable 1 of 1: weak');
     expect(second.getAttribute("aria-label")).toBe('Stress of "the", syllable 1 of 1: strong, marked here only');
     expect(second.className).toContain("is-here");
-    expect(second.title).toContain("Click to make it the word's strong syllable for the whole song; ⌥-click to make it a bit hard here only; clear it here under Lyrics");
+    expect(second.title).toContain("Click to make it the word's strong syllable for the whole song; ⌥-click (or ⌥-Return) to make it a bit hard here only; clear it here under Lyrics");
+  });
+
+  it("is set from the keyboard by option-Return on a focused roll mark", async () => {
+    const { bridge, user } = await checkedTwice();
+
+    theMarks()[1].focus();
+    await user.keyboard("{Alt>}{Enter}{/Alt}");
+
+    expect(bridge.placeStressCalls).toEqual([AT_THE_SECOND]);
+    expect(bridge.stressOverrideCalls).toEqual([]);
+    expect(theMarks()[1].getAttribute("aria-keyshortcuts")).toBe("Alt+Enter");
   });
 
   it("is set by Claude through the call an option-click makes, naming where the word starts", async () => {
@@ -490,7 +501,7 @@ describe("a stress mark at one place in the song", () => {
     await askClaude(user, "mark 'the' in bar 2", "Not there.");
 
     expect(bridge.placeStressCalls).toEqual([]);
-    expect(toolResultOf(provider.requests.at(-1)!)).toContain('No sung syllable of "the" starts at bar 2 beat 2 on Synth');
+    expect(toolResultOf(provider.requests.at(-1)!)).toContain('"the" is not sung starting at bar 2 beat 2 on Synth');
   });
 
   it("is listed under its word in Lyrics with where it is, and Clear there brings the finding back", async () => {

@@ -612,7 +612,7 @@ impl Project {
             stress_overrides: self.stress_overrides.clone(),
             syllable_splits: self.syllable_splits.clone(),
             word_ways: self.word_ways.clone(),
-            place_stresses: self.place_stresses_sung(),
+            place_stresses: PlaceStresses(self.place_stresses()),
             master_volume: self.master_volume,
             master_volume_curve: points_file(&self.master_volume_curve),
             master_effects: effect_files(&self.master),

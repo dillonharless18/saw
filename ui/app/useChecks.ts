@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Bridge, NoteRef, NoteView, PlaceStress, ProjectView, TrackId } from "../bridge";
+import type { Bridge, NoteRef, NoteView, PlaceMark, ProjectView, TrackId } from "../bridge";
 import { findingsStillTrue, NO_FINDINGS, type Finding, type OnFindings } from "../model/findings";
 import { LYRIC_STRESS } from "../model/lyricStress";
-import { isJudgedWith, markCycled, markCycledHere, rechecked, stressMarksOnRoll, wordMarksKey, wordsWithAChoice, yourMarksThen, type KeptStressCheck, type StressMark } from "../model/stressMarks";
+import { isJudgedWith, markCycled, markCycledHere, rechecked, stressMarksOnRoll, wordMarksKey, wordsWithAChoice, yourMarksThen, type KeptStressCheck, type MarkReach, type StressMark } from "../model/stressMarks";
 import { WORD_STRESS } from "../model/wordStress/chain";
 import { NO_PLACES_LISTED, placesListed } from "../model/stressPlaces";
 import { placeOf } from "../model/wordStress/places";
@@ -95,15 +95,15 @@ export function useChecks({ shown, whole, projectsOpened, bridge, onProject, onR
     [shell],
   );
   const onStressMark = useCallback(
-    (mark: StressMark, hereOnly: boolean) => {
+    (mark: StressMark, reach: MarkReach) => {
       if (mark.splitNotSung) return;
-      if (hereOnly) setWordMark((now) => now.setPlaceStress(mark.place, mark.language, mark.word, markCycledHere(mark)), `The stress of "${mark.word}" was not marked here`);
+      if (reach === "here") setWordMark((now) => now.setPlaceStress(mark.place, mark.language, mark.word, markCycledHere(mark)), `The stress of "${mark.word}" was not marked here`);
       else setWordMark((now) => now.setStressOverride(mark.language, mark.word, markCycled(mark)), `The stress of "${mark.word}" was not marked`);
     },
     [setWordMark],
   );
   const onClearPlace = useCallback(
-    (mark: PlaceStress) => setWordMark((now) => now.setPlaceStress(placeOf(mark.trackId, mark), mark.language, mark.word, ""), `The mark on "${mark.word}" here was not cleared`),
+    (mark: PlaceMark) => setWordMark((now) => now.setPlaceStress(placeOf(mark.trackId, mark), mark.language, mark.word, ""), `The mark on "${mark.word}" here was not cleared`),
     [setWordMark],
   );
   const onClearMark = useCallback(

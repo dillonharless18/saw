@@ -45,8 +45,7 @@ export interface StressCheck {
 
 export interface WordHere {
   word: string;
-  bar: number;
-  beat: number;
+  where: string;
 }
 
 export interface WordSaid {
@@ -85,7 +84,7 @@ const keysOfText = (text: string): string[] => text.split(/[\s\-–—]+/).map(w
 
 export type LinedUp = { words: SungWord[] } | { mismatch: string };
 
-const barBeatOf = (tick: number, meter: Meter) => `bar ${barOf(tick, meter)} beat ${beatOf(tick, meter)}`;
+export const barBeatOf = (tick: number, meter: Meter) => `bar ${barOf(tick, meter)} beat ${beatOf(tick, meter)}`;
 
 function sharedLinedUp(syllable: SungSyllable, keys: readonly string[], from: number): number | null {
   const sung = keysOfText(syllable.text);
@@ -307,7 +306,7 @@ const addOnce = (words: string[], word: string) => {
 
 export const firstNoteOf = (word: SungWord): NoteAsChecked => word.syllables[0].notes[0];
 
-const hereOf = (word: SungWord, meter: Meter): WordHere => ({ word: word.key, bar: barOf(word.syllables[0].startTick, meter), beat: beatOf(word.syllables[0].startTick, meter) });
+const hereOf = (word: SungWord, meter: Meter): WordHere => ({ word: word.key, where: barBeatOf(word.syllables[0].startTick, meter) });
 
 function tally(check: StressCheck, word: SungWord, answer: StressAnswer | undefined, verdict: Verdict, meter: Meter): void {
   if (verdict.kind === "shared") {
@@ -399,11 +398,11 @@ const chosenTold = (chosen: readonly WordSaid[]) => listedWith(chosen.map(({ wor
 
 const choicesTold = (choices: readonly ChoiceFound[]) => listedWith(choices.map(({ word, ways }) => `"${word}" ${waysNumbered(ways)}`), "; ");
 
-const hereTold = (here: readonly WordHere[]) => listed(here.map(({ word, bar, beat }) => `"${word}" at bar ${bar} beat ${beat}`));
+const hereTold = (here: readonly WordHere[], trackName: string) => listed(here.map(({ word, where }) => `"${word}" at ${where} on ${trackName}`));
 
-const wordsNotJudgedLines = ({ unknown, notLinedUp, splitNotSung, yours, here, chosen, choices, shared }: StressCheck): string[] =>
+const wordsNotJudgedLines = ({ unknown, notLinedUp, splitNotSung, yours, here, chosen, choices, shared }: StressCheck, trackName: string): string[] =>
   [
-    here.length > 0 ? `Stressed there as the user marked them at one place, which wins there over their mark for the whole song: ${hereTold(here)}.` : "",
+    here.length > 0 ? `Stressed there as the user marked them at one place, which wins there over their mark for the whole song: ${hereTold(here, trackName)}.` : "",
     yours.length > 0 ? `Stressed as the user marked them by hand, which wins over any dictionary: ${listed(yours)}.` : "",
     chosen.length > 0 ? `Said the way the user chose: ${chosenTold(chosen)}.` : "",
     choices.length > 0 ? `Said more than one way, none chosen, judged by the first: ${choicesTold(choices)}.` : "",
@@ -413,7 +412,7 @@ const wordsNotJudgedLines = ({ unknown, notLinedUp, splitNotSung, yours, here, c
     shared > 0 ? `${plural(shared, "note")} sing several words at once, not judged.` : "",
   ].filter((line) => line !== "");
 
-export function stressCheckTold(check: StressCheck, where: string): string {
+export function stressCheckTold(check: StressCheck, where: string, trackName: string): string {
   const head = `Checked ${check.words} sung words ${where}: ${mismatchesCounted(check.findings.length)}.`;
-  return [head, ...findingLines(check.findings), ...wordsNotJudgedLines(check)].join("\n");
+  return [head, ...findingLines(check.findings), ...wordsNotJudgedLines(check, trackName)].join("\n");
 }

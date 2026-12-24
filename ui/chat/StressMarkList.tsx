@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
-import type { PlaceStress, SyllableSplits } from "../bridge";
-import type { PlaceListed } from "../model/stressPlaces";
+import type { PlaceMark, SyllableSplits } from "../bridge";
+import type { PlaceListed } from "../model/wordStress/places";
 import { isOneOf } from "../model/toolRequests";
 import { LANGUAGE_NAMES, LANGUAGES, STRESS_IN_WORDS, type Language, type Stress } from "../model/wordStress/port";
 import { splitShown, splitTyped, wordSplitTyped, type Refused, type WordSplit } from "../model/wordStress/splits";
@@ -14,7 +14,7 @@ export interface StressMarkListProps {
   offered: readonly WordNamed[];
   places: readonly PlaceListed[];
   onClear(language: string, word: string): void;
-  onClearPlace(mark: PlaceStress): void;
+  onClearPlace(mark: PlaceMark): void;
   onSplit(language: string, word: string, syllables: string): void;
   onWay(language: string, word: string, sounds: string): void;
   waysOf?: WaysOf;
@@ -177,10 +177,11 @@ function PlaceMarks({ entry, onClearPlace }: { entry: WordMarked; onClearPlace: 
   if (entry.places.length === 0) return null;
   return (
     <ul aria-label={`"${entry.word}" marked at one place`} className="stress-mark-places">
-      {entry.places.map(({ mark, stresses, where }) => (
+      {entry.places.map(({ mark, stresses, where, sungNow }) => (
         <li key={where}>
           <span>
             At {where} only: {patternOf(stresses)}
+            {sungNow !== null && `; not in use, "${sungNow}" is sung there now`}
           </span>{" "}
           <button type="button" className="quiet" aria-label={`Clear the mark on "${entry.word}" at ${where}`} onClick={() => onClearPlace(mark)}>
             Clear

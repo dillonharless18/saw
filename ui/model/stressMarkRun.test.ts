@@ -5,8 +5,8 @@ import { NO_WORD_MARKS } from "./wordStress/wordsMarked";
 
 describe("what Claude asks of the user's stress marks", () => {
   it("takes a word as its key, and stresses as digits", () => {
-    expect(markAsked({ action: "set", language: "en", word: "Desert,", stresses: "01" })).toEqual({ request: { action: "set", language: "en", word: "desert", stresses: "01", place: "" } });
-    expect(markAsked({ action: "clear", language: "es", word: "vamo", stresses: "" })).toEqual({ request: { action: "clear", language: "es", word: "vamo", stresses: "", place: "" } });
+    expect(markAsked({ action: "set", language: "en", word: "Desert,", stresses: "01", place: "" })).toEqual({ request: { action: "set", language: "en", word: "desert", stresses: "01", place: "" } });
+    expect(markAsked({ action: "clear", language: "es", word: "vamo", stresses: "", place: "" })).toEqual({ request: { action: "clear", language: "es", word: "vamo", stresses: "", place: "" } });
     expect(markAsked({ action: "list", language: "en", word: "", stresses: "" })).toEqual({ request: { action: "list" } });
   });
 
@@ -30,18 +30,21 @@ describe("what Claude asks of the user's stress marks", () => {
     [{ action: "way", language: "en", word: "record", stresses: "", syllables: "", way: 2 }, "way"],
     [{ action: "way", language: "en", word: "record", stresses: "", syllables: "", way: "-1" }, "way"],
     [{ action: "mark", language: "en", word: "desert", stresses: "01" }, "action"],
-    [{ action: "set", language: "fr", word: "desert", stresses: "01" }, "language"],
-    [{ action: "set", language: "en", word: "two words", stresses: "11" }, "word"],
-    [{ action: "set", language: "en", word: "", stresses: "1" }, "word"],
-    [{ action: "set", language: "en", word: "desert", stresses: "" }, "stresses"],
-    [{ action: "set", language: "en", word: "desert", stresses: "/u" }, "stresses"],
+    [{ action: "set", language: "fr", word: "desert", stresses: "01", place: "" }, "language"],
+    [{ action: "set", language: "en", word: "two words", stresses: "11", place: "" }, "word"],
+    [{ action: "set", language: "en", word: "", stresses: "1", place: "" }, "word"],
+    [{ action: "set", language: "en", word: "desert", stresses: "", place: "" }, "stresses"],
+    [{ action: "set", language: "en", word: "desert", stresses: "/u", place: "" }, "stresses"],
     [{ action: "split", language: "en", word: "tomorrow", stresses: "", syllables: "to-mo-row" }, "syllables"],
     [{ action: "split", language: "en", word: "tomorrow", stresses: "", syllables: "" }, "syllables"],
     [null, "action"],
-    [{ action: "set", language: "en", word: 7, stresses: "1" }, "word"],
-    [{ action: "set", language: "en", word: " desert ", stresses: "" }, "stresses"],
+    [{ action: "set", language: "en", word: "desert", stresses: "01" }, "place"],
+    [{ action: "clear", language: "en", word: "desert", stresses: "" }, "place"],
+    [{ action: "way", language: "en", word: "record", way: "2", place: "bar 1 beat 1 on Vocals" }, "place"],
+    [{ action: "set", language: "en", word: 7, stresses: "1", place: "" }, "word"],
+    [{ action: "set", language: "en", word: " desert ", stresses: "", place: "" }, "stresses"],
     [{ action: "split", language: "fr", word: "two words", stresses: "", syllables: "" }, "language"],
-    [{ action: "set", language: "en", word: "two words", stresses: "" }, "word"],
+    [{ action: "set", language: "en", word: "two words", stresses: "", place: "" }, "word"],
   ])("refuses %o, naming %s", (input, field) => {
     const checked = markAsked(input);
     expect("refusal" in checked && checked.refusal).toContain(`${field} must`);

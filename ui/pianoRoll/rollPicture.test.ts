@@ -55,6 +55,7 @@ describe("a note's rectangles", () => {
       ["a note", rect],
       ["a very short note", { ...rect, width: 0.5 }],
       ["a note on a row 3 px high", { ...rect, height: 3 }],
+      ["a note on a row 2 px high", { ...rect, height: 2 }],
     ])("so the line lies around the fill of %s and covers none of it", (_, note) => {
       expect(insideOfTheLine(removalRing(note))).toEqual(noteFill(note));
     });
@@ -65,9 +66,10 @@ describe("a note's rectangles", () => {
       expect(outside.y + outside.height).toBe(rect.y + rect.height);
     });
 
-    it("so the line stays within the note's own length and leaves its neighbour's fill alone", () => {
+    it("so the line touches neither neighbour's fill when notes meet end to start", () => {
       const outside = outsideOfTheLine(removalRing(rect));
-      expect(outside.x).toBeGreaterThanOrEqual(rect.x - 0.5);
+      const before = noteFill({ ...rect, x: rect.x - rect.width });
+      expect(outside.x).toBeGreaterThanOrEqual(before.x + before.width);
       expect(outside.x + outside.width).toBeLessThanOrEqual(noteFill({ ...rect, x: rect.x + rect.width }).x);
     });
   });

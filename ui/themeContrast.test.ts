@@ -166,11 +166,17 @@ describe("SAW's own colours", () => {
   it("checks the ring on a note a proposal removes on every row it is drawn on, around the note, since on the note it was under 3:1, as bug 442 asked", () => {
     const theRing = CONTRAST_RULES.filter(({ what }) => what.startsWith("the ring on a note a proposal removes"));
     expect(theRing).toEqual([{ what: "the ring on a note a proposal removes, on the row around the note", ink: [{ token: "--note-proposed" }], grounds: ROWS, atLeast: SEEN_RATIO }]);
-    const onTheNote: ContrastRule = { ...theRing[0], grounds: [QUIETEST_NOTE_CHECKED, MAX_VELOCITY].flatMap((velocity) => ROWS.map((row) => [...row, { token: "--note", strength: velocityAlpha(velocity) }])) };
-    for (const name of THEMES) {
-      expect(failed(stylesheetColours(name), theRing)).toEqual([]);
-      expect(worst(stylesheetColours(name), [onTheNote])).toBeLessThan(2);
-    }
+    for (const name of THEMES) expect(failed(stylesheetColours(name), theRing)).toEqual([]);
+  });
+
+  it.each(THEMES)("would lose the ring on the note itself in the %s theme, under 2:1, which is why bug 442 drew it on the row", (name) => {
+    const onTheNote: ContrastRule = {
+      what: "the ring on the note",
+      ink: [{ token: "--note-proposed" }],
+      grounds: [QUIETEST_NOTE_CHECKED, MAX_VELOCITY].flatMap((velocity) => ROWS.map((row) => [...row, { token: "--note", strength: velocityAlpha(velocity) }])),
+      atLeast: SEEN_RATIO,
+    };
+    expect(worst(stylesheetColours(name), [onTheNote])).toBeLessThan(2);
   });
 
   it("known bug 505: the proposal's green over a gap between clips falls under 3:1 on a black key's row in the light theme, so a removed note's ring there is faint as well as a proposed note's edge", () => {

@@ -24,6 +24,7 @@ export type Opening =
   | { type: "knobLanes"; lanes: string[]; strip: string; effect: string }
   | { type: "lanes"; lanes: string[] }
   | { type: "soundsInUse" }
+  | { type: "lyricsList" }
   | { type: "tone"; picked: ExamplesPicked; examples: ToneExample[]; reading: ToneReading };
 
 export interface Scene {
@@ -148,6 +149,11 @@ const HOOK_WORDS = ["Hold", "on", "to", "me", "now", "the", "night", "is", "cold
 const SUNG_HOOK: NoteView[] = SONG_NOTES.map((note) =>
   note.trackId === HOOK_TRACK ? { ...note, lyric: HOOK_WORDS[note.noteId - 300] ?? "" } : note,
 );
+
+const WORDS_MARKED: Pick<ProjectView, "stressOverrides" | "syllableSplits"> = {
+  stressOverrides: { en: { the: "1", tonight: "01" } },
+  syllableSplits: { en: { tonight: "to-night", fire: "fi-re" } },
+};
 
 const CRASH = 49;
 const A_CRASH_EVERY_FOUR_BARS: Played[] = [
@@ -713,6 +719,8 @@ const SCENES: Record<string, () => Scene> = {
   "big-song": () => sceneOf("big-song", song(KEYS, { tracks: BIG_SONG_TRACKS, notes: BIG_SONG_NOTES, clipsShown: true })),
   "wide-panes": () => sceneOf("wide-panes", song(KEYS, { paneWidths: { trackList: 400, chat: 460 } })),
   lyrics: () => sceneOf("lyrics", song(HOOK_TRACK, { notes: SUNG_HOOK })),
+  "stress-marks": () => sceneOf("stress-marks", song(HOOK_TRACK, { notes: SUNG_HOOK, ...WORDS_MARKED }), { opening: { type: "lyricsList" } }),
+  "stress-marks-none": () => sceneOf("stress-marks-none", song(HOOK_TRACK, { notes: SUNG_HOOK }), { opening: { type: "lyricsList" } }),
   "teach-sounds": () =>
     sceneOf("teach-sounds", song(KEYS), {
       opening: { type: "settings", pane: "Beatbox" },

@@ -67,6 +67,10 @@ export async function openScene(scene: Scene, bridge: PreviewBridge): Promise<vo
     case "soundsInUse":
       fireEvent.click(await screen.findByRole("button", { name: SOUNDS_IN_USE_NAME }));
       return;
+    case "lyricsList":
+      fireEvent.click(await screen.findByRole("button", { name: "Lyrics" }));
+      await screen.findByRole("region", { name: "Your stress marks" });
+      return;
     case "levels":
       await withinAct(() => {
         bridge.emitLevels(opening.levels);

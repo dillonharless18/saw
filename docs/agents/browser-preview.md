@@ -60,6 +60,8 @@ The scenes live in `ui/preview/scenes.ts`; add one there when a screen needs it.
 | `big-song` | The song map scene's five tracks twenty times over, a hundred tracks with their notes, for timing clicks on a large project. |
 | `wide-panes` | The song with Keys showing, the track list dragged to 400 px and the chat to 460 px. Drag either pane's edge, double-click it, or focus it and press the arrows, to resize it. |
 | `lyrics` | The song with Vox Hook showing, a word sung on each of its notes. Double-click a note, or choose one and press L, to type its lyric; Tab moves to the next note. |
+| `stress-marks` | The `lyrics` scene with Lyrics open in the chat: Your stress marks lists three words, "fire" with typed syllables and no mark, "the" marked strong, and "tonight" with both. |
+| `stress-marks-none` | The same with no word marked: Your stress marks says how a word gets there. |
 | `teach-sounds` | Settings' Beatbox pane, opened from SAW ▸ Settings… over the song: a phrase taught as four sounds (one renamed "pencil tap", two sharing the snare), shown as Track, Kit or Stacks. Record a Phrase, then Stop, teaches a second phrase whose kicks and hats join the sounds taught and adds one new sound, on the open hat. |
 | `teach-take` | The song after a beatbox take on Drums with two unclear hits: its nudge's Teach Your Sounds… opens Settings' Beatbox pane on the take, its ten hits on their drums, the unclear two with a dashed edge, above the sounds taught. Drag a hit to another drum, or right-click it, to teach it there. |
 | `about` | SAW ▸ About SAW over the song: the version, and under Licences each notice SAW ships, CMUdict's in full. |

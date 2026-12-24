@@ -13,7 +13,7 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::backups::{self, RevertAsked};
 use crate::helper_starts::PluginsStarted;
-use crate::let_go::{LetGo, OrAskFirst, Standing, or_ask_first, whatever_stands};
+use crate::let_go::{LetGo, OrAskFirst, Standing, left_or_asking_first, whatever_stands};
 use crate::menus;
 use crate::quit::has_unsaved_work_in;
 use crate::safety_copy::{self, KeptFor, Opening};
@@ -240,7 +240,7 @@ pub(crate) fn open_chosen_project(
     let_go: tauri::State<'_, LetGo>,
     unsaved_let_go: bool,
 ) -> Result<Option<OrAskFirst<OpenedProject>>, String> {
-    opened_or_asking_first(&app, &state, &let_go, unsaved_let_go, || let_go.folder_asked_about())
+    opened_or_asking_first(&app, &state, &let_go, unsaved_let_go, || let_go.take_the_folder_asked_about())
 }
 
 fn opened_or_asking_first(
@@ -267,7 +267,7 @@ fn opened_or_asking_first(
     if opened.is_ok() {
         remember_as_last(app, &folder);
     }
-    or_ask_first(state, opened).map(Some)
+    left_or_asking_first(state, opened).map(Some)
 }
 
 fn opened_telling<E: From<String>>(

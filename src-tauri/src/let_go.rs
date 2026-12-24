@@ -63,7 +63,7 @@ pub(crate) enum OrAskFirst<T> {
     },
 }
 
-pub(crate) fn or_ask_first<T>(state: &AppState, left: Result<T, NotLeft>) -> Result<OrAskFirst<T>, String> {
+pub(crate) fn left_or_asking_first<T>(state: &AppState, left: Result<T, NotLeft>) -> Result<OrAskFirst<T>, String> {
     match left {
         Ok(left) => Ok(OrAskFirst::Left(left)),
         Err(NotLeft::AskFirst) => Ok(OrAskFirst::AskFirst { about: ProjectView::of(&*session_taken_now(&state.session)?) }),
@@ -150,7 +150,7 @@ impl LetGo {
         only_what_was_let_go(let_go, work_as_it_stands(state))
     }
 
-    pub(crate) fn folder_asked_about(&self) -> Option<PathBuf> {
+    pub(crate) fn take_the_folder_asked_about(&self) -> Option<PathBuf> {
         kept(&self.folder_asked_about).take()
     }
 
@@ -236,9 +236,9 @@ mod tests {
     fn the_page_is_answered_with_what_was_left_for_or_with_the_song_to_ask_about() {
         let state = an_edited_song();
 
-        let left = page_json(or_ask_first(&state, Ok("the song opened")).unwrap());
-        let ask_first = page_json(or_ask_first::<&str>(&state, Err(NotLeft::AskFirst)).unwrap());
-        let failed = or_ask_first::<&str>(&state, Err(NotLeft::Because("it broke".to_string()))).map(|_| ());
+        let left = page_json(left_or_asking_first(&state, Ok("the song opened")).unwrap());
+        let ask_first = page_json(left_or_asking_first::<&str>(&state, Err(NotLeft::AskFirst)).unwrap());
+        let failed = left_or_asking_first::<&str>(&state, Err(NotLeft::Because("it broke".to_string()))).map(|_| ());
 
         assert_eq!(left, "the song opened");
         assert_eq!(ask_first["askFirst"]["tempoBpm"], TEMPO_LET_GO);

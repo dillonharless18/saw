@@ -61,9 +61,18 @@ The shell knows what the page let go with Don't Save, as a value
   keeping a take can wait up to a second.
 - A knob turned in a plugin's own window after the settle, and not yet
   picked up when the swap happens, is still dropped: settling takes the
-  session lock, so it cannot run under it.
+  session lock, so it cannot run under it. The watcher looks every
+  quarter second, so that is the most that can be lost (bugs 459).
+- What was let go is read when the command reaches the shell, not when
+  the page drew its prompt, so a change landing in the milliseconds
+  between counts as let go (as in ADR 98).
 - An open refused at the swap has already forgotten the safety copy of
   the song left (it must go before the other song's is offered); the
-  watcher writes it again after its usual pause.
+  watcher writes it again after its usual pause. If the other song's
+  safety copy was offered and taken with Use It, it is offered again
+  when the folder is opened after the answer; turned down, it is gone
+  and is not offered again.
+- Cancel at New's question goes back to the New dialog, drawn afresh
+  with its usual meter.
 - Revert asks in its own alert and the reopen at launch asks nothing;
   both still leave whatever stands at the swap (bugs 457, 458).

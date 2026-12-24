@@ -382,6 +382,34 @@ describe("a change that reaches the shell after the page asked", () => {
     expect([name(), tempo()]).toEqual(["Untitled", "133"]);
   });
 
+  it("stays on Save if the save panel is cancelled, opening nothing", async () => {
+    const { bridge, user } = await openWith(changedLate);
+    bridge.nameInSavePanel = null;
+    await user.keyboard(OPEN);
+    await answer(user, "Save");
+
+    await waitFor(() => expect(bridge.saveCalls).toEqual([false]));
+    expect(prompt()).not.toBeNull();
+    expect(bridge.chosenOpensLettingUnsavedGo).toEqual([]);
+    expect(name()).toBe("Untitled");
+    await answer(user, "Cancel");
+  });
+
+  it("says why if the folder already chosen cannot be opened, and Open works again afterwards", async () => {
+    const { bridge, user } = await openWith(changedLate);
+    await user.keyboard(OPEN);
+    bridge.refuseOpen = "Could not open “Waltz”: it is not a project";
+    await answer(user, "Don't Save");
+
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toBe("Could not open “Waltz”: it is not a project"));
+    expect(name()).toBe("Untitled");
+    bridge.refuseOpen = null;
+    await user.keyboard(OPEN);
+    await answer(user, "Don't Save");
+    await waitFor(() => expect(name()).toBe("Waltz"));
+    expect(bridge.openCalls).toBe(2);
+  });
+
   it("is asked about again if another change arrives after the answer", async () => {
     const { bridge, user } = await openWith(changedLate, changedAgain);
     await user.keyboard(OPEN);
@@ -459,6 +487,18 @@ describe("a change that reaches the shell after the page asked", () => {
     expect(bridge.saveCalls).toEqual([false]);
     expect(bridge.leavingForNewLettingUnsavedGo).toEqual([false, false]);
     expect(newDialog()).toBeNull();
+  });
+
+  it("starts from the demo already chosen after Don't Save, saving nothing", async () => {
+    const { bridge, user } = await renderApp(project, (b) => (b.changedLateSoAskFirst = [changedLate]));
+    await user.keyboard(NEW);
+    await fromDemo(user);
+    await answer(user, "Don't Save");
+
+    await waitFor(() => expect(bridge.demoCalls).toBe(2));
+    await waitFor(() => expect(tempo()).toBe("110"));
+    expect(bridge.saveCalls).toEqual([]);
+    expect(bridge.leavingForNewLettingUnsavedGo).toEqual([false, true]);
   });
 
   it("goes back to the New dialog on Cancel, making nothing", async () => {

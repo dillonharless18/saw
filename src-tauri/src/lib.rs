@@ -233,12 +233,12 @@ fn replace_session_telling<E: From<String>>(
     leave: impl FnOnce(&let_go::Standing) -> Result<(), E>,
     on_step: impl FnMut(helper_starts::PluginsStarted),
 ) -> Result<ProjectView, E> {
-    learned_stresses::moved_out_of_the_song(&state.learned_stresses, &mut replacement);
-    state.reopen_forgone.store(true, Ordering::SeqCst);
     let (view, starts) = {
         let mut session = session_taken_now(&state.session)?;
         let mut where_saved = lock(&state.where_saved, "where saved")?;
         leave(&let_go::Standing::held(state.opened.load(Ordering::SeqCst), &session, &where_saved))?;
+        learned_stresses::moved_out_of_the_song(&state.learned_stresses, &mut replacement);
+        state.reopen_forgone.store(true, Ordering::SeqCst);
         let mut plugins = lock(&state.plugins, "plugins")?;
         lock(&state.engine, "engine")?.stop();
         let mut for_the_engine = ForTheEngine::default();
@@ -291,7 +291,7 @@ fn made_new_or_asking_first(app: &AppHandle, state: &AppState, let_go: &let_go::
         |let_go_by_the_page| made_new(state, project, |standing| let_go_by_the_page.or_ask_first(standing)),
     );
     backups::show_in_the_menu(app);
-    let_go::or_ask_first(state, made)
+    let_go::left_or_asking_first(state, made)
 }
 
 fn made_new<E: From<String>>(state: &AppState, project: Project, leave: impl FnOnce(&let_go::Standing) -> Result<(), E>) -> Result<ProjectView, E> {
@@ -950,7 +950,6 @@ pub fn run() {
             seek,
             get_project,
             leaving_for_new,
-            leaving_for_new,
             new_project,
             new_from_demo,
             files::project_name,
@@ -961,7 +960,6 @@ pub fn run() {
             track_export::export_track_named,
             mix_checking::check_mix,
             files::open_saved_project,
-            files::open_chosen_project,
             files::open_chosen_project,
             files::revert_to_backup,
             importing::pick_audio,

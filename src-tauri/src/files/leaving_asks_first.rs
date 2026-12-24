@@ -13,12 +13,8 @@ const TEMPO_AS_SAVED: f64 = 120.0;
 
 const A_LATE_CHANGE: f64 = 1.0;
 
-fn tempo_of(song: &Working) -> f64 {
-    song.state.session.lock().unwrap().project().tempo_bpm()
-}
-
 fn a_late_change_to(song: &Working) {
-    song.edit(tempo_of(song) + A_LATE_CHANGE);
+    song.edit(song.tempo() + A_LATE_CHANGE);
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -26,7 +22,7 @@ enum SongLeftChanges {
     Never,
     WhileTheFolderPanelIsUp,
     AsItIsSettled,
-    OnceTheOtherSongIsRead,
+    JustBeforeTheSwap,
 }
 
 #[derive(Debug, PartialEq)]
@@ -38,7 +34,7 @@ struct Stands {
 
 fn stands(song: &Working) -> Stands {
     Stands {
-        tempo: tempo_of(song),
+        tempo: song.tempo(),
         folder: known_folder(&song.state).unwrap(),
         sessions_swapped_in: song.state.opened.load(Ordering::SeqCst),
     }
@@ -67,7 +63,7 @@ fn opened_through(song: &Working, let_go: &LetGo, unsaved_let_go: bool, choose: 
         Ok(())
     };
     let its_safety_copy_is_turned_down = |_: &_| {
-        change_if(SongLeftChanges::OnceTheOtherSongIsRead);
+        change_if(SongLeftChanges::JustBeforeTheSwap);
         false
     };
     let chosen_then_opened = let_go.through_an_open(&song.state, unsaved_let_go, folder_panel, settle, |folder, let_go_by_the_page| {
@@ -120,11 +116,26 @@ fn a_change_made_once_the_other_song_is_read_is_asked_about_at_the_swap() {
     let song = an_edited_song("at-the-swap");
     let another = another_song_with_a_safety_copy("at-the-swap-another");
 
-    let opened = open_another(&song, &LetGo::default(), true, &another, SongLeftChanges::OnceTheOtherSongIsRead);
+    let opened = open_another(&song, &LetGo::default(), true, &another, SongLeftChanges::JustBeforeTheSwap);
 
     assert_eq!(opened, Err(NotLeft::AskFirst));
     assert_eq!(stands(&song), the_song_left_with(&song, TEMPO_LET_GO + A_LATE_CHANGE));
     assert!(song.unsaved());
+}
+
+#[test]
+fn a_swap_that_asks_first_has_not_given_up_the_reopen_at_launch_and_the_safety_copy_is_written_again() {
+    let song = an_edited_song("refused-swap");
+    let another = another_song_with_a_safety_copy("refused-swap-another");
+    song.pause();
+
+    let opened = open_another(&song, &LetGo::default(), true, &another, SongLeftChanges::JustBeforeTheSwap);
+    song.pause();
+
+    assert_eq!(opened, Err(NotLeft::AskFirst));
+    assert!(!song.state.reopen_forgone.load(Ordering::SeqCst));
+    let copy = song.copy_at(&song.folder).expect("the safety copy of the song still open");
+    assert_eq!(copy.opened.project.tempo_bpm(), TEMPO_LET_GO + A_LATE_CHANGE);
 }
 
 #[test]
@@ -167,12 +178,12 @@ fn the_folder_asked_about_is_opened_with_no_folder_panel_once_the_work_is_let_go
     let let_go = LetGo::default();
     let asked_first = open_another(&song, &let_go, false, &another, SongLeftChanges::WhileTheFolderPanelIsUp);
 
-    let opened = opened_through(&song, &let_go, true, || let_go.folder_asked_about(), SongLeftChanges::Never);
+    let opened = opened_through(&song, &let_go, true, || let_go.take_the_folder_asked_about(), SongLeftChanges::Never);
 
     assert_eq!(asked_first, Err(NotLeft::AskFirst));
     assert_eq!(opened, Some(Ok(())));
     assert_eq!(stands(&song), the_other_song(&another, 1));
-    assert_eq!(let_go.folder_asked_about(), None);
+    assert_eq!(let_go.take_the_folder_asked_about(), None);
 }
 
 #[test]
@@ -184,7 +195,7 @@ fn a_folder_is_asked_about_only_when_its_open_asked_first() {
     let opened = open_another(&song, &let_go, true, &another, SongLeftChanges::Never);
 
     assert_eq!(opened, Ok(()));
-    assert_eq!(let_go.folder_asked_about(), None);
+    assert_eq!(let_go.take_the_folder_asked_about(), None);
 }
 
 #[test]
@@ -194,10 +205,10 @@ fn an_open_asked_about_again_is_asked_about_again_and_keeps_its_folder() {
     let let_go = LetGo::default();
     open_another(&song, &let_go, false, &another, SongLeftChanges::WhileTheFolderPanelIsUp).unwrap_err();
 
-    let opened = opened_through(&song, &let_go, true, || let_go.folder_asked_about(), SongLeftChanges::OnceTheOtherSongIsRead);
+    let opened = opened_through(&song, &let_go, true, || let_go.take_the_folder_asked_about(), SongLeftChanges::JustBeforeTheSwap);
 
     assert_eq!(opened, Some(Err(NotLeft::AskFirst)));
-    assert_eq!(let_go.folder_asked_about(), Some(another));
+    assert_eq!(let_go.take_the_folder_asked_about(), Some(another));
 }
 
 fn in_three_four() -> Project {
@@ -211,7 +222,12 @@ fn made_new_through(song: &Working, let_go: &LetGo, changes: SongLeftChanges) ->
         }
         Ok(())
     };
-    let_go.through_a_new(&song.state, settle, |let_go_by_the_page| made_new(&song.state, in_three_four(), |standing| let_go_by_the_page.or_ask_first(standing)).map(|_| ()))
+    let_go.through_a_new(&song.state, settle, |let_go_by_the_page| {
+        if changes == SongLeftChanges::JustBeforeTheSwap {
+            a_late_change_to(song);
+        }
+        made_new(&song.state, in_three_four(), |standing| let_go_by_the_page.or_ask_first(standing)).map(|_| ())
+    })
 }
 
 fn a_new_song() -> Stands {
@@ -242,6 +258,18 @@ fn a_saved_song_changed_while_the_new_dialog_is_up_is_asked_about() {
 
     assert_eq!(made, Err(NotLeft::AskFirst));
     assert_eq!(stands(&song), the_song_left_with(&song, TEMPO_AS_SAVED + A_LATE_CHANGE));
+}
+
+#[test]
+fn a_change_made_just_before_the_new_song_is_swapped_in_is_asked_about_at_the_swap() {
+    let song = an_edited_song("new-at-the-swap");
+    let let_go = LetGo::default();
+    let_go.note_before_the_new_dialog(&song.state, true);
+
+    let made = made_new_through(&song, &let_go, SongLeftChanges::JustBeforeTheSwap);
+
+    assert_eq!(made, Err(NotLeft::AskFirst));
+    assert_eq!(stands(&song), the_song_left_with(&song, TEMPO_LET_GO + A_LATE_CHANGE));
 }
 
 #[test]

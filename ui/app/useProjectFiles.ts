@@ -56,7 +56,7 @@ export function useProjectFiles({
 
   const askFirst = useRef<(leavingFor: AlreadyChosen, about: ProjectView) => void>(() => {});
 
-  const replaceProject = useCallback((open: () => Promise<ProjectView | AskFirst>) => {
+  const replaceWithNew = useCallback((open: () => Promise<ProjectView | AskFirst>) => {
     if (projectWorkUnderWay.current) return;
     projectWorkUnderWay.current = true;
     setCreateError(null);
@@ -144,16 +144,16 @@ export function useProjectFiles({
   const makeNew = useCallback(
     (make: () => Promise<ProjectView | AskFirst>) => {
       chosenNew.current = make;
-      replaceProject(make);
+      replaceWithNew(make);
     },
-    [replaceProject],
+    [replaceWithNew],
   );
   const makeChosenNew = useCallback(
     (unsavedLetGo: boolean) => {
       const make = chosenNew.current;
-      if (make !== null) replaceProject(() => bridge.leavingForNew(unsavedLetGo).then(make));
+      if (make !== null) replaceWithNew(() => bridge.leavingForNew(unsavedLetGo).then(make));
     },
-    [bridge, replaceProject],
+    [bridge, replaceWithNew],
   );
 
   const chosenBackup = useRef<string | null>(null);

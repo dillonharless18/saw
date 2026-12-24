@@ -75,11 +75,11 @@ impl Working {
         safety_copy::look(&self.state, start + PAUSE_BEFORE_COPYING).unwrap();
     }
 
-    fn copy_at(&self, place: &Path) -> Option<saw_core::storage::SafetyCopy> {
+    pub(super) fn copy_at(&self, place: &Path) -> Option<saw_core::storage::SafetyCopy> {
         disk::safety_copy_written(place).map(|_| disk::open_safety_copy(place).unwrap())
     }
 
-    fn tempo(&self) -> f64 {
+    pub(super) fn tempo(&self) -> f64 {
         self.state.session.lock().unwrap().project().tempo_bpm()
     }
 

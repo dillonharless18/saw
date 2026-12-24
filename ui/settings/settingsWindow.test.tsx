@@ -562,6 +562,19 @@ describe("Appearance: Colours", () => {
     expect(await kept(window)).toBe("SAW");
   });
 
+  it("says a theme Claude made is kept but not saved, marks no tile, and Tab still reaches the gallery at SAW", async () => {
+    const { window } = await onAppearance((bridge) => {
+      bridge.keptColourTheme = "saw-theme:1:88:55:-20:25:100:255:n";
+    });
+
+    const options = within(await gallery(window)).getAllByRole("option");
+    expect(options.filter((each) => each.getAttribute("aria-selected") === "true")).toEqual([]);
+    expect(options.filter((each) => each.tabIndex === 0).map((each) => each.textContent)).toEqual(["SAW"]);
+    expect(shownLine(window)).toBe(
+      "Made by Claude. Not saved: Save as… on its card in the chat gives it a name. In Dark, SAW turned this theme's accent 18° round the colour wheel, so that every colour that carries a meaning can still be seen and told apart.",
+    );
+  });
+
   it("says why a colour theme could not be kept and keeps the one before", async () => {
     const { window, user } = await onAppearance((bridge) => {
       bridge.colourThemeRefusal = "SAW could not keep this setting for the next launch: disk full";

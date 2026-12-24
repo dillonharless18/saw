@@ -4,7 +4,7 @@ import type { Bridge } from "../bridge";
 import { messageOf } from "../errors";
 import { useKeysBackToOpener } from "../givingKeysBack";
 import type { ColourTheme } from "../themes/colourTheme";
-import { coloursNamed, SAWS_OWN_COLOURS, type GalleryColourTheme } from "../themes/gallery";
+import { colourThemeTitle, coloursNamed, isMadeNotSaved, SAWS_OWN_COLOURS, type GalleryColourTheme } from "../themes/gallery";
 import { SIDES, type Side } from "../themes/tokens";
 import { coloursShown, focusLeft, focusReached, NOTHING_TRIED_ON, pointerLeft, pointerReached, tileAfterKey, triedOn, turnedInWords } from "../themes/tryingOn";
 import { alreadyWorkedOut, stillToWorkOut, workedOutOnce } from "../themes/workedOut";
@@ -43,7 +43,8 @@ function useGalleryWorkedOut(every: readonly GalleryColourTheme[], side: Side): 
 const pictureColours = ({ theme }: GalleryColourTheme, side: Side): PictureColours =>
   theme === null ? { of: "saws-own" } : { of: "a-colour-theme", tokens: alreadyWorkedOut(theme, side)?.tokens ?? null };
 
-const turnedOf = ({ name, theme }: GalleryColourTheme, side: Side): string | null => (theme === null ? null : turnedInWords(name, side, alreadyWorkedOut(theme, side)?.turned ?? []));
+const turnedOf = (shown: GalleryColourTheme, side: Side): string | null =>
+  shown.theme === null ? null : turnedInWords(isMadeNotSaved(shown) ? "this theme" : shown.name, side, alreadyWorkedOut(shown.theme, side)?.turned ?? []);
 
 export function ColourGallery({ bridge, onTryOn }: { bridge: ColourGalleryBridge; onTryOn: TryColoursOn }) {
   const hintId = useId();
@@ -66,7 +67,7 @@ export function ColourGallery({ bridge, onTryOn }: { bridge: ColourGalleryBridge
   const kept = coloursNamed(keptName ?? SAWS_OWN_COLOURS.name, every);
   const shown = coloursNamed(coloursShown(kept.name, trying), every);
   const turned = turnedOf(shown, side);
-  const reachedByTab = trying.focused ?? kept.name;
+  const reachedByTab = trying.focused ?? (every.includes(kept) ? kept.name : SAWS_OWN_COLOURS.name);
 
   const changeYours = async (changeOf: ColourThemesChangeOf): Promise<boolean> => {
     try {
@@ -145,7 +146,7 @@ export function ColourGallery({ bridge, onTryOn }: { bridge: ColourGalleryBridge
             ))}
           </div>
           <p role="status" className="settings-hint colour-theme-shown">
-            <strong>{shown.name}.</strong> {shown.says}.{turned !== null && ` ${turned}`}
+            <strong>{colourThemeTitle(shown)}.</strong> {shown.says}.{turned !== null && ` ${turned}`}
           </p>
           <div className="colour-theme-actions">
             <button ref={making.opener} type="button" onClick={startMaking}>

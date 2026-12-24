@@ -52,7 +52,7 @@ describe("the theme", () => {
 
     expect(bridge.settingThemeCalls).toEqual(["light"]);
     expect(shown()).toBe("light");
-    expect(JSON.stringify(provider.requests[1].messages.at(-1))).toContain("SAW's theme is set to Light, kept for SAW as a whole and not an undo step");
+    expect(JSON.stringify(provider.requests[1].messages.at(-1))).toContain("SAW's brightness is set to Light, kept for SAW as a whole and not an undo step");
   });
 
   it("tells Claude why when it cannot be kept, and shows the theme as it was", async () => {
@@ -62,17 +62,18 @@ describe("the theme", () => {
 
     await askClaude(user, "make it light", "It did not change.");
 
-    expect(JSON.stringify(provider.requests[1].messages.at(-1))).toContain("the theme was not changed: the disk is full");
+    expect(JSON.stringify(provider.requests[1].messages.at(-1))).toContain("the brightness was not changed: the disk is full");
     expect(shown()).toBe("dark");
   });
 
-  it("is offered to Claude as System, Light or Dark, and named in the system prompt", async () => {
+  it("is offered to Claude as System, Light or Dark, in the pane's own words, and not repeated in the system prompt", async () => {
     const { provider, user } = await renderApp([asks(viewCall("v1", { theme: "dark" })), says("Done.")]);
 
     await askClaude(user, "make it dark", "Done.");
 
     const offered = offeredTool(provider.requests[0], "set_view").inputSchema as { properties: Record<string, { enum?: string[] }> };
     expect(offered.properties.theme.enum).toEqual(["system", "light", "dark", "unchanged"]);
-    expect(provider.requests[0].system).toContain("set_view theme sets SAW's colours");
+    expect(offered.properties.theme).toMatchObject({ description: expect.stringContaining('SAW\'s Brightness in Settings ▸ Appearance: "system" is Follow My Mac') });
+    expect(provider.requests[0].system).not.toContain("set_view theme");
   });
 });

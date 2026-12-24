@@ -21,4 +21,4 @@ const THEME_WORDS: Record<Theme, string> = {
   dark: THEME_LABELS.dark,
 };
 
-export const themeAskedInWords = (theme: Theme) => `SAW's theme is set to ${THEME_WORDS[theme]}, kept for SAW as a whole and not an undo step`;
+export const themeAskedInWords = (theme: Theme) => `SAW's brightness is set to ${THEME_WORDS[theme]}, kept for SAW as a whole and not an undo step`;

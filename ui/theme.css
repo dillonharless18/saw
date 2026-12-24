@@ -4379,6 +4379,19 @@ button.chat-picture {
   margin: 0 0 4px;
 }
 
+.colours-card .proposal-actions {
+  flex-wrap: wrap;
+}
+
+.colours-card button {
+  white-space: nowrap;
+}
+
+.colours-card .colour-theme-name-form input {
+  min-width: 0;
+  flex: 1 1 10em;
+}
+
 .question-answered + .question-answered,
 .question-answered + p {
   margin-top: 6px;

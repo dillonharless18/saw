@@ -52,7 +52,7 @@ export interface AppSettingCall {
   set: () => Promise<void>;
 }
 
-export type AppSettingsBridge = Pick<Bridge, "clickSound" | "setClickSound" | "setTheme">;
+export type AppSettingsBridge = Pick<Bridge, "clickSound" | "setClickSound" | "setTheme" | "setColourTheme">;
 
 const appSettingWhenAsked = <T>(value: T | null, notChanged: string, set: (value: T) => Promise<void>): AppSettingCall[] =>
   value === null ? [] : [{ notChanged, set: () => set(value) }];
@@ -62,6 +62,7 @@ const setClickParts = (bridge: AppSettingsBridge) => async (click: ClickAsked) =
 export function appSettingsCallsFor(plan: ViewPlan, bridge: AppSettingsBridge): AppSettingCall[] {
   return [
     ...appSettingWhenAsked(plan.click, "the metronome's click was not changed", setClickParts(bridge)),
-    ...appSettingWhenAsked(plan.theme, "the theme was not changed", (theme) => bridge.setTheme(theme)),
+    ...appSettingWhenAsked(plan.theme, "the brightness was not changed", (theme) => bridge.setTheme(theme)),
+    ...appSettingWhenAsked(plan.colours, "the colours were not changed", ({ keep }) => bridge.setColourTheme(keep)),
   ];
 }

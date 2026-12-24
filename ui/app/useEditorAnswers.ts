@@ -57,7 +57,7 @@ export function useEditorAnswers({ bridge, latest, chooseTrack, requestView, set
       }
       for (const { notChanged, set } of appSettingsCallsFor(plan, bridge)) await withFailureWords(notChanged, set);
       showPlannedView(plan);
-      return { done: [...plan.done, ...told], selection: plan.selection };
+      return { done: [...plan.done, ...told], selection: plan.selection, ...(plan.colours && { colours: plan.colours }) };
     },
     [bridge, showPlannedView],
   );

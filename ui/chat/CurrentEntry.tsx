@@ -21,6 +21,7 @@ interface CurrentEntryProps {
   answers: ProposalAnswers;
   settingsCard(changes: readonly SettingsChange[]): ReactNode;
   rememberCards(ids: readonly number[] | undefined): ReactNode;
+  coloursCards(ids: readonly number[] | undefined): ReactNode;
   onShowInFinder(path: string): void;
   lyrics: readonly LyricsCard[];
   lyricsEditing: LyricsEditing;
@@ -29,7 +30,7 @@ interface CurrentEntryProps {
   inRoll: boolean;
 }
 
-export function CurrentEntry({ kinds, entry, open, acceptedCard, closedCard, onBringBack, answers, settingsCard, rememberCards, onShowInFinder, lyrics, lyricsEditing, onCarryOn, stillWriting, inRoll }: CurrentEntryProps) {
+export function CurrentEntry({ kinds, entry, open, acceptedCard, closedCard, onBringBack, answers, settingsCard, rememberCards, coloursCards, onShowInFinder, lyrics, lyricsEditing, onCarryOn, stillWriting, inRoll }: CurrentEntryProps) {
   const { proposal } = entry;
   return (
     <div data-entry className={`chat-entry from-${entry.from}`}>
@@ -52,6 +53,7 @@ export function CurrentEntry({ kinds, entry, open, acceptedCard, closedCard, onB
       <LyricsCards ids={entry.lyrics} lyrics={lyrics} editing={lyricsEditing} />
       <QuestionCards cards={entry.questions} onAnswer={null} />
       {rememberCards(entry.remembered)}
+      {coloursCards(entry.coloursCards)}
       <LookedAtWindow pictures={entry.lookedAt} />
       <ExportedCards exported={entry.exported} onShowInFinder={onShowInFinder} />
       <StepList steps={entry.steps} />

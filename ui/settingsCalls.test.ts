@@ -5,6 +5,7 @@ import { project } from "./testing/rollFixture";
 import type { ViewPlan } from "./viewChange";
 
 const NOTHING_ASKED: ViewPlan = {
+  colours: null,
   showTrack: null,
   gridTicks: null,
   range: null,
@@ -144,6 +145,7 @@ const EVERY_APP_SETTING_ASKED: ViewPlan = {
   ...NOTHING_ASKED,
   click: { volume: 50, semitones: null, lengthMs: null },
   theme: "dark",
+  colours: { keep: "Sunset", name: "Sunset", theme: null, made: false, turned: [], before: "SAW" },
 };
 
 function appBridgeTellingWhatIsSet() {
@@ -152,6 +154,7 @@ function appBridgeTellingWhatIsSet() {
     clickSound: async () => ({ volume: 80, semitones: 2, lengthMs: 40 }),
     setClickSound: async (sound) => void set.push(`click ${JSON.stringify(sound)}`),
     setTheme: async (theme) => void set.push(`theme ${theme}`),
+    setColourTheme: async (name) => void set.push(`colours ${name}`),
   };
   return { bridge, set };
 }
@@ -161,10 +164,11 @@ describe("the app-wide settings a view plan asks for", () => {
     expect(appSettingsCallsFor(NOTHING_ASKED, appBridgeTellingWhatIsSet().bridge)).toEqual([]);
   });
 
-  it("are the click and the theme, in that order, each with the words its failure starts with", () => {
+  it("are the click, the brightness and the colours, in that order, each with the words its failure starts with", () => {
     expect(appSettingsCallsFor(EVERY_APP_SETTING_ASKED, appBridgeTellingWhatIsSet().bridge).map((call) => call.notChanged)).toEqual([
       "the metronome's click was not changed",
-      "the theme was not changed",
+      "the brightness was not changed",
+      "the colours were not changed",
     ]);
   });
 
@@ -175,6 +179,7 @@ describe("the app-wide settings a view plan asks for", () => {
     expect(set).toEqual([
       'click {"volume":50,"semitones":2,"lengthMs":40}',
       "theme dark",
+      "colours Sunset",
     ]);
   });
 

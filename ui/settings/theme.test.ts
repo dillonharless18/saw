@@ -16,9 +16,9 @@ describe("the theme", () => {
   });
 
   it("tells Claude what it set", () => {
-    expect(themeAskedInWords("dark")).toBe("SAW's theme is set to Dark, kept for SAW as a whole and not an undo step");
+    expect(themeAskedInWords("dark")).toBe("SAW's brightness is set to Dark, kept for SAW as a whole and not an undo step");
     expect(themeAskedInWords("system")).toBe(
-      "SAW's theme is set to System, following macOS's light or dark appearance, kept for SAW as a whole and not an undo step",
+      "SAW's brightness is set to System, following macOS's light or dark appearance, kept for SAW as a whole and not an undo step",
     );
   });
 });

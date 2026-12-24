@@ -547,9 +547,11 @@ fn set_view_reads_what_to_show_and_select() {
         json!({
             "track": null, "gridTicks": 240, "bars": null,
             "select": { "startBar": 2, "endBar": 3, "startBeat": null, "endBeat": null, "pitches": "C4, kick", "how": "replace" }, "recordInput": null, "keySnap": null, "metronome": null, "countIn": null, "recordSnap": null, "clipsShown": null, "soundMenus": null,
-            "clickVolume": null, "clickPitch": null, "clickLength": null, "panKnobs": null, "behindSwitches": null, "theme": null, "toolbarHidden": null, "trackListWidth": null, "chatWidth": null, "songMapHeight": null, "layout": null, "layoutAction": null
+            "clickVolume": null, "clickPitch": null, "clickLength": null, "panKnobs": null, "behindSwitches": null, "theme": null, "colours": null, "toolbarHidden": null, "trackListWidth": null, "chatWidth": null, "songMapHeight": null, "layout": null, "layoutAction": null
         })
     );
+    assert_eq!(asked("set_view", json!({ "colours": " Sunset " }))["colours"], json!("Sunset"));
+    assert_eq!(asked("set_view", json!({ "colours": "saw-theme:1:88:55:-20:25:100:255:n Red pen" }))["colours"], json!("saw-theme:1:88:55:-20:25:100:255:n Red pen"));
     assert_eq!(asked("set_view", json!({ "clips_strip": true }))["clipsShown"], json!(true));
     assert_eq!(asked("set_view", json!({ "clips_strip": false }))["clipsShown"], json!(false));
     assert_eq!(asked("set_view", json!({ "sound_menus": true }))["soundMenus"], json!(true));
@@ -620,7 +622,7 @@ are the first beat of the first bar and the last beat of the last bar, whole num
 (\"on\", \"off\", or \"unchanged\"), metronome (\"on\", \"off\", or \"unchanged\"), count_in (\"on\", \"off\", or \"unchanged\"), record_snap (\"on\", \"off\", or \"unchanged\"), clips_strip (\"on\", \"off\", or \"unchanged\"), sound_menus (\"on\", \"off\", or \"unchanged\"), \
 click_volume (a whole number from 0 to 100, or -1), click_pitch (a whole number of semitones from -12 to 12, or \"unchanged\"), click_length (a whole number of milliseconds from 10 to 100, or 0), \
 pan_knobs (\"on\", \"off\", or \"unchanged\"), notes_behind_switches (\"on\", \"off\", or \"unchanged\"), \
-theme (\"system\", \"light\", \"dark\", or \"unchanged\"), toolbar_hidden (every toolbar control to hide, from \"cycle\", \"metronome\", \"count_in\", \"record_input\", \
+theme (\"system\", \"light\", \"dark\", or \"unchanged\"), colours (a colour theme's name, or a saw-theme: line and a name for it, or empty to leave it), toolbar_hidden (every toolbar control to hide, from \"cycle\", \"metronome\", \"count_in\", \"record_input\", \
 \"key_snap\", \"record_snap\", \"pencil\", \"fit\", \"grid\", \"key\", \"meter\", \"bars\", \"tempo\", \"selection\", \"midi_keyboard\"; [] to show them all, or [\"unchanged\"]), \
 track_list_width (the track list's width, a whole number of pixels from 200 to 480, or 0), chat_width (the chat's width, a whole number of pixels from 280 to 600, or 0), \
 song_map_height (the song map's most height, a whole number of pixels from 56 to 360, or 0), \

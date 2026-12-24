@@ -39,4 +39,16 @@ export const galleryColourTheme = (name: string, among: readonly GalleryColourTh
 
 export const SAWS_OWN_COLOURS: GalleryColourTheme = GALLERY[0];
 
-export const coloursNamed = (name: string, among: readonly GalleryColourTheme[] = GALLERY): GalleryColourTheme => galleryColourTheme(name, among) ?? SAWS_OWN_COLOURS;
+const MADE_BY_CLAUDE = "Made by Claude";
+const NOT_SAVED = "Not saved: Save as… on its card in the chat gives it a name";
+
+function keptLine(line: string): GalleryColourTheme | null {
+  const read = readColourThemeLine(line);
+  return read.ok ? { name: line, says: NOT_SAVED, theme: read.theme } : null;
+}
+
+export const coloursNamed = (name: string, among: readonly GalleryColourTheme[] = GALLERY): GalleryColourTheme => galleryColourTheme(name, among) ?? keptLine(name) ?? SAWS_OWN_COLOURS;
+
+export const isMadeNotSaved = ({ says }: GalleryColourTheme): boolean => says === NOT_SAVED;
+
+export const colourThemeTitle = (theme: GalleryColourTheme): string => (isMadeNotSaved(theme) ? MADE_BY_CLAUDE : theme.name);

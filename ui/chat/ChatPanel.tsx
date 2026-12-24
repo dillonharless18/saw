@@ -107,6 +107,8 @@ import { useSavedConversation, type ConversationSaved } from "./savedConversatio
 import { NOT_REMEMBERING, offersRemember, systemSetupFor, withContext, type Remembering } from "./systemPrompt";
 import { RememberCardsView, type RememberAnswers } from "./RememberCardView";
 import { useRememberCards } from "./useRememberCards";
+import { ColoursCards } from "./ColoursCardView";
+import { useColoursCards } from "./useColoursCards";
 import { useApiKey } from "./useApiKey";
 import { NO_PICTURES, roomFor, withoutPicture } from "./pictures";
 import { SpentSummary } from "./SpentSummary";
@@ -262,6 +264,7 @@ export function ChatPanel({
   const dictation = useDictation({ bridge, draft, setDraft, inputRef });
   const questionCards = useQuestionCards();
   const rememberCards = useRememberCards(bridge);
+  const coloursCards = useColoursCards(bridge);
   const modelHistory = useRef<ModelMessage[]>([]);
   const nextId = useRef(1);
   const listRef = useRef<HTMLDivElement>(null);
@@ -362,7 +365,12 @@ export function ChatPanel({
       onProposed,
       onApplied,
       onMixed: (project) => reportProject.current(project),
-      onView: (change) => changeView.current(change),
+      onView: async (change) => {
+        const changed = await changeView.current(change);
+        const { colours } = changed;
+        if (colours) hold((now) => ({ coloursCards: [...now.coloursCards, coloursCards.add(colours)] }));
+        return changed;
+      },
       onSelected: (selected) => (selectedAsked.current = selected),
       onBroughtBack: (from, project) => {
         setBroughtBack((already) => new Set(already).add(from));
@@ -386,7 +394,7 @@ export function ChatPanel({
       },
       onExported: (exported) => hold((now) => ({ exported: [...now.exported, exported] })),
     });
-  }, [askClaudeAside, bridge, scales, sounds, lyricsCards.addCard, lyricsCards.cards, lyricsCards.makeCurrent, questionCards.ask, readPicture]);
+  }, [askClaudeAside, bridge, scales, sounds, lyricsCards.addCard, lyricsCards.cards, lyricsCards.makeCurrent, questionCards.ask, readPicture, coloursCards.add]);
   const remember = useMemo(
     () => rememberTool((fact) => hold((now) => ({ remembered: [...now.remembered, rememberCards.propose(fact)] }))),
     [rememberCards.propose],
@@ -695,6 +703,7 @@ export function ChatPanel({
   const rememberAnswers: RememberAnswers = { onAccept: rememberCards.accept, onReject: rememberCards.reject };
   const showInFinder = (path: string) => void bridge.showInFinder(path).catch(() => undefined);
   const rememberCardsOf = (ids: readonly number[] | undefined) => <RememberCardsView ids={ids} cards={rememberCards.cards} answers={rememberAnswers} />;
+  const coloursCardsOf = (ids: readonly number[] | undefined) => <ColoursCards ids={ids} shown={coloursCards} />;
 
   const settingsCard = (changes: readonly SettingsChange[]) => (
     <SettingsCard
@@ -754,6 +763,7 @@ export function ChatPanel({
             answers={answers}
             settingsCard={settingsCard}
             rememberCards={rememberCardsOf}
+            coloursCards={coloursCardsOf}
             onShowInFinder={showInFinder}
             lyrics={lyrics}
             lyricsEditing={lyricsEditing}
@@ -773,6 +783,7 @@ export function ChatPanel({
             <LyricsCards ids={heldThisAnswer.current.lyrics} lyrics={lyrics} />
             <QuestionCards cards={questionCards.asked} onAnswer={questionCards.answer} />
             {rememberCardsOf(heldThisAnswer.current.remembered)}
+            {coloursCardsOf(heldThisAnswer.current.coloursCards)}
             <ExportedCards exported={heldThisAnswer.current.exported} onShowInFinder={showInFinder} />
             <StepList steps={pending.steps} />
           </LiveReply>

@@ -12,9 +12,9 @@ beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
 const BUDGET: FixedTextBudget = {
-  total: 170_581,
+  total: 170_446,
   perTool: 8_500,
-  ownCaps: { set_view: 15_500, change_track: 12_000 },
+  ownCaps: { set_view: 15_600, change_track: 12_000 },
 };
 
 const A_THOUSAND_MORE = "x".repeat(1_000);

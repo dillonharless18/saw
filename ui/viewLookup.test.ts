@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { BarsAndBeats, NoteRef, ProjectView } from "./bridge";
 import { clipOverBars, track } from "./testing/fakeBridge";
 import { project } from "./testing/rollFixture";
+import { galleryColourTheme } from "./themes/gallery";
 import { NO_VIEW_CHANGE, REPLACE } from "./viewChange";
 import { viewToPlan } from "./viewLookup";
 
@@ -45,7 +46,9 @@ function coreAnswering() {
     if (lines !== THE_FIRST_BASS_NOTE) throw NOTHING_THERE_IN_THE_CORE;
     return BASS_NOTES_IN_BAR_1.slice(0, 1);
   };
-  return { asked, askedForNotes, askedByName, core: { clipAt, notesStartingIn, notesNamed } };
+  const colourTheme = async () => "Ocean";
+  const yourColourThemes = async () => [{ name: "Night shift", line: "saw-theme:1:240:30:-60:200:100:150:n" }];
+  return { asked, askedForNotes, askedByName, core: { clipAt, notesStartingIn, notesNamed, colourTheme, yourColourThemes } };
 }
 
 describe("the view to plan from what Claude asks", () => {
@@ -165,5 +168,24 @@ describe("the view to plan from what Claude asks", () => {
       "nothing was changed: no track is showing to select notes on",
     );
     expect(askedByName).toHaveLength(1);
+  });
+});
+
+describe("the colours Claude asks for, read before anything changes", () => {
+  it("are read by name among SAW's themes and yours, with the colours kept before", async () => {
+    const { core } = coreAnswering();
+
+    await expect(viewToPlan({ ...NO_VIEW_CHANGE, colours: "night SHIFT" }, withABassIntro, SYNTH, core)).resolves.toMatchObject({
+      colours: { keep: "Night shift", name: "Night shift", made: false, before: "Ocean" },
+    });
+    await expect(viewToPlan({ ...NO_VIEW_CHANGE, colours: "Sunset" }, withABassIntro, SYNTH, core)).resolves.toMatchObject({
+      colours: { keep: "Sunset", theme: galleryColourTheme("Sunset")!.theme },
+    });
+  });
+
+  it("refuse a name there is no theme for, so nothing in the call changes", async () => {
+    const { core } = coreAnswering();
+
+    await expect(viewToPlan({ ...NO_VIEW_CHANGE, colours: "Sunrise", track: "Bass" }, withABassIntro, SYNTH, core)).rejects.toThrow('nothing was changed: There is no colour theme called "Sunrise"');
   });
 });

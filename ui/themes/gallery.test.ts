@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { colourThemeLine } from "./colourTheme";
-import { coloursNamed, GALLERY, galleryColourTheme, SAWS_OWN_COLOURS } from "./gallery";
+import { colourThemeTitle, coloursNamed, GALLERY, galleryColourTheme, SAWS_OWN_COLOURS } from "./gallery";
 
 describe("the gallery of colour themes", () => {
   it("is the sixteen of the spike's note, in its order, SAW first", () => {
@@ -44,5 +44,15 @@ describe("the gallery of colour themes", () => {
     expect(coloursNamed("Sunset")).toBe(galleryColourTheme("Sunset"));
     expect(coloursNamed("A theme a newer SAW made")).toBe(SAWS_OWN_COLOURS);
     expect(coloursNamed("")).toBe(SAWS_OWN_COLOURS);
+  });
+
+  it("reads a kept line as a theme with no tile, named for what it is: one Claude made and nobody saved", () => {
+    const kept = coloursNamed("saw-theme:1:88:55:-20:25:100:255:n");
+
+    expect(kept.theme).toEqual({ backgroundHue: 88, backgroundColour: 55, depth: -20, accentHue: 25, accentStrength: 100, noteHue: 255, contrast: "normal" });
+    expect(kept.name).toBe("saw-theme:1:88:55:-20:25:100:255:n");
+    expect(colourThemeTitle(kept)).toBe("Made by Claude");
+    expect(kept.says).toBe("Not saved: Save as… on its card in the chat gives it a name");
+    expect(colourThemeTitle(galleryColourTheme("Sunset")!)).toBe("Sunset");
   });
 });

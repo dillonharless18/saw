@@ -37,6 +37,7 @@ export interface Cards {
   questions?: QuestionCard[];
   lookedAt?: Picture[];
   remembered?: number[];
+  coloursCards?: number[];
   checklist?: Checklist;
   exported?: TrackExported[];
 }
@@ -59,13 +60,14 @@ export interface UnclaimedCards {
   questions: QuestionCard[];
   lookedAt: Picture[];
   remembered: number[];
+  coloursCards: number[];
   checklist: Checklist | null;
   exported: TrackExported[];
 }
 
 export type HeldCards = Omit<UnclaimedCards, "questions">;
 
-export const NOTHING_HELD: HeldCards = { written: null, applied: [], lyrics: [], lookedAt: [], remembered: [], checklist: null, exported: [] };
+export const NOTHING_HELD: HeldCards = { written: null, applied: [], lyrics: [], lookedAt: [], remembered: [], coloursCards: [], checklist: null, exported: [] };
 
 export const NOTHING_UNCLAIMED: UnclaimedCards = { ...NOTHING_HELD, questions: [] };
 
@@ -75,7 +77,7 @@ export function claimCards(
   carded: ReadonlySet<number>,
 ): { cards: Cards; left: UnclaimedCards } {
   if (from === "user") return { cards: {}, left: unclaimed };
-  const { written, applied, lyrics, questions, lookedAt, remembered, checklist, exported } = unclaimed;
+  const { written, applied, lyrics, questions, lookedAt, remembered, coloursCards, checklist, exported } = unclaimed;
   return {
     cards: {
       proposal: notYetCarded(written, carded),
@@ -84,6 +86,7 @@ export function claimCards(
       questions: unlessEmpty(questions),
       lookedAt: unlessEmpty(lookedAt),
       remembered: unlessEmpty(remembered),
+      coloursCards: unlessEmpty(coloursCards),
       checklist: leftWhenTheReplyEnded(checklist),
       exported: unlessEmpty(exported),
     },

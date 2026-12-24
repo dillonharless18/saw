@@ -7,6 +7,7 @@ import { quotedName } from "./quotedName";
 import { clickAskedInWords, type ClickAsked } from "./settings/click";
 import { trackHeadsAskedInWords, type TrackHeadsAsked } from "./trackHeads";
 import { themeAskedInWords, type Theme } from "./settings/theme";
+import { coloursChangedInWords, type ColoursChanged } from "./themes/coloursByClaude";
 import { toolbarHiddenInWords, type ToolbarHidden } from "./toolbar/toolbarItems";
 import { paneWidthsAskedInWords, songMapHeightInWords, type PaneWidthsAsked } from "./paneSizes";
 
@@ -77,6 +78,7 @@ export interface ViewChangeSelecting<Select> {
   panKnobs: boolean | LeftAsItIs;
   behindSwitches: boolean | LeftAsItIs;
   theme: Theme | LeftAsItIs;
+  colours: string | LeftAsItIs;
   toolbarHidden: ToolbarHidden | LeftAsItIs;
   trackListWidth: number | LeftAsItIs;
   chatWidth: number | LeftAsItIs;
@@ -87,7 +89,7 @@ export interface ViewChangeSelecting<Select> {
 
 export type ViewChange = ViewChangeSelecting<PitchesInBars | ClipAtBar | NamedNotes>;
 
-export type ViewToPlan = ViewChangeSelecting<FoundNotes | ChosenClip | NotesFoundByName>;
+export type ViewToPlan = Omit<ViewChangeSelecting<FoundNotes | ChosenClip | NotesFoundByName>, "colours"> & { colours: ColoursChanged | NothingToDo };
 
 export const NO_VIEW_CHANGE: ViewChange = {
   track: null,
@@ -111,6 +113,7 @@ export const NO_VIEW_CHANGE: ViewChange = {
   panKnobs: null,
   behindSwitches: null,
   theme: null,
+  colours: null,
   toolbarHidden: null,
   trackListWidth: null,
   chatWidth: null,
@@ -140,6 +143,7 @@ export interface ViewPlan {
   click: ClickAsked | NothingToDo;
   trackHeads: TrackHeadsAsked | NothingToDo;
   theme: Theme | NothingToDo;
+  colours: ColoursChanged | NothingToDo;
   toolbarHidden: ToolbarHidden | NothingToDo;
   paneWidths: PaneWidthsAsked | NothingToDo;
   songMapHeight: number | NothingToDo;
@@ -151,6 +155,7 @@ export interface ViewPlan {
 export interface ViewChanged {
   done: LineForClaude[];
   selection: Selected | null;
+  colours?: ColoursChanged;
 }
 
 export interface ClipToFind {
@@ -195,6 +200,7 @@ const EMPTY_PLAN: ViewPlan = {
   click: null,
   trackHeads: null,
   theme: null,
+  colours: null,
   toolbarHidden: null,
   paneWidths: null,
   songMapHeight: null,
@@ -466,6 +472,10 @@ function themePart({ theme }: ViewToPlan): PlanPart {
   return theme === null ? NOTHING_TO_DO : { theme, done: [themeAskedInWords(theme)] };
 }
 
+function coloursPart({ colours }: ViewToPlan): PlanPart {
+  return colours === null ? NOTHING_TO_DO : { colours, done: [coloursChangedInWords(colours)] };
+}
+
 const LAYOUT_PARTS = "the toolbar, the track heads, the song map and its height, the sound menus, the notes behind and the widths of the track list and the chat";
 
 const LAYOUT_ACTION_WORDS: Record<LayoutAsked["action"], (name: string) => string> = {
@@ -546,6 +556,7 @@ export function planView(
     clickPart(change),
     trackHeadsPart(change),
     themePart(change),
+    coloursPart(change),
     toolbarPart(change),
     paneWidthsPart(change),
     songMapHeightPart(change),

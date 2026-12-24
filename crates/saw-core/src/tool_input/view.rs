@@ -45,6 +45,7 @@ pub struct ViewAsked {
     pub pan_knobs: Option<bool>,
     pub behind_switches: Option<bool>,
     pub theme: Option<&'static str>,
+    pub colours: Option<String>,
     pub toolbar_hidden: Option<Vec<ToolbarItem>>,
     pub track_list_width: Option<u16>,
     pub chat_width: Option<u16>,
@@ -196,6 +197,7 @@ fn view_asked(fields: Fields) -> Option<ViewAsked> {
         pan_knobs: fields.optional("pan_knobs", yes_or_no)?,
         behind_switches: fields.optional("notes_behind_switches", yes_or_no)?,
         theme: theme_of(fields)?,
+        colours: fields.named_if_given("colours")?,
         toolbar_hidden: fields.optional("toolbar_hidden", toolbar_hidden_of)?,
         track_list_width: fields.optional("track_list_width", pixels_within(TRACK_LIST_WIDTHS))?,
         chat_width: fields.optional("chat_width", pixels_within(CHAT_WIDTHS))?,
@@ -227,7 +229,7 @@ fn set_view_needs() -> String {
          key_snap (\"on\", \"off\", or \"{UNCHANGED}\"), metronome (\"on\", \"off\", or \"{UNCHANGED}\"), count_in (\"on\", \"off\", or \"{UNCHANGED}\"), record_snap (\"on\", \"off\", or \"{UNCHANGED}\"), clips_strip (\"on\", \"off\", or \"{UNCHANGED}\"), sound_menus (\"on\", \"off\", or \"{UNCHANGED}\"), \
          click_volume (a whole number from 0 to 100, or -1), click_pitch (a whole number of semitones from -12 to 12, or \"{UNCHANGED}\"), click_length (a whole number of milliseconds from 10 to 100, or 0), \
          pan_knobs (\"on\", \"off\", or \"{UNCHANGED}\"), notes_behind_switches (\"on\", \"off\", or \"{UNCHANGED}\"), \
-         theme (\"system\", \"light\", \"dark\", or \"{UNCHANGED}\"), \
+         theme (\"system\", \"light\", \"dark\", or \"{UNCHANGED}\"), colours (a colour theme's name, or a saw-theme: line and a name for it, or empty to leave it), \
          toolbar_hidden (every toolbar control to hide, from {toolbar_items}; [] to show them all, or [\"{UNCHANGED}\"]), \
          track_list_width (the track list's width, a whole number of pixels from {track_list_least} to {track_list_most}, or 0), chat_width (the chat's width, a whole number of pixels from {chat_least} to {chat_most}, or 0), \
          song_map_height (the song map's most height, a whole number of pixels from {song_map_least} to {song_map_most}, or 0), \

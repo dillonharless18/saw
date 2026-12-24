@@ -38,9 +38,9 @@ type ViewWithTheClipFound = ViewChangeSelecting<PitchesInBars | ChosenClip>;
 
 function withNotesTheFakeCoreFinds(change: ViewWithTheClipFound, whole: ProjectView, showing: number | null): ViewToPlan {
   const { select } = change;
-  if (!isBars(select)) return { ...change, select };
+  if (!isBars(select)) return { ...change, select, colours: null };
   const trackId = trackToSelectBarsOn(change, whole, showing, select);
-  return { ...change, select: { bars: select, notes: fakeNotesStartingIn(whole, trackId, select, select.pitches) } };
+  return { ...change, select: { bars: select, notes: fakeNotesStartingIn(whole, trackId, select, select.pitches) }, colours: null };
 }
 
 const planOn = (whole: ProjectView, change: Partial<ViewWithTheClipFound>, showing: number | null) =>
@@ -73,7 +73,7 @@ describe("a change of view Claude asks for", () => {
   it("selects exactly the notes the core found by name, on the track it is told to show", () => {
     const found = [{ clipId: bassNoteInBar2.clipId, noteId: bassNoteInBar2.noteId }];
 
-    const byName = planView({ ...NO_VIEW_CHANGE, track: "Bass", select: { foundByName: found, how: "replace" } }, fixtureSynthInBars1And2WithABass, SYNTH, NOTHING_SELECTED, gridLabel);
+    const byName = planView({ ...NO_VIEW_CHANGE, colours: null, track: "Bass", select: { foundByName: found, how: "replace" } }, fixtureSynthInBars1And2WithABass, SYNTH, NOTHING_SELECTED, gridLabel);
 
     expect(byName).toMatchObject({ showTrack: BASS, selection: { notes: found } });
     expect(byName.done).toEqual(['The editor shows the track "Bass"', '1 note(s) selected on "Bass"']);
@@ -93,7 +93,7 @@ describe("a change of view Claude asks for", () => {
     const found = { clipId: bassNoteInBar2.clipId, noteId: bassNoteInBar2.noteId };
     const bars = { startBar: 2, endBar: 2, startBeat: null, endBeat: null, pitches: " E2,G2 , ", how: "replace" } as const;
 
-    const planned = planView({ ...NO_VIEW_CHANGE, track: "Bass", select: { bars, notes: [found] } }, fixtureSynthInBars1And2WithABass, SYNTH, NOTHING_SELECTED, gridLabel);
+    const planned = planView({ ...NO_VIEW_CHANGE, colours: null, track: "Bass", select: { bars, notes: [found] } }, fixtureSynthInBars1And2WithABass, SYNTH, NOTHING_SELECTED, gridLabel);
 
     expect(planned.selection).toEqual({ notes: [found] });
     expect(planned.done).toEqual(['The editor shows the track "Bass"', '1 note(s) of E2, G2 selected in bar 2 of "Bass"']);
@@ -102,7 +102,7 @@ describe("a change of view Claude asks for", () => {
   it("says which beats of the bars it selected in, as the meter counts them", () => {
     const found = [{ clipId: bassNoteInBar2.clipId, noteId: bassNoteInBar2.noteId }];
     const within = (startBar: number, startBeat: number | null, endBar: number, endBeat: number | null) =>
-      planView({ ...NO_VIEW_CHANGE, select: { bars: { startBar, startBeat, endBar, endBeat, pitches: "", how: "replace" }, notes: found } }, fixtureSynthInBars1And2WithABass, BASS, NOTHING_SELECTED, gridLabel).done;
+      planView({ ...NO_VIEW_CHANGE, colours: null, select: { bars: { startBar, startBeat, endBar, endBeat, pitches: "", how: "replace" }, notes: found } }, fixtureSynthInBars1And2WithABass, BASS, NOTHING_SELECTED, gridLabel).done;
 
     expect(within(2, 4, 2, 4)).toEqual(['1 note(s) selected in beat 4 of bar 2 of "Bass"']);
     expect(within(2, 3, 2, null)).toEqual(['1 note(s) selected in beats 3 to 4 of bar 2 of "Bass"']);
@@ -138,7 +138,7 @@ const noteRef = (noteId: number): NoteRef => ({ clipId: SYNTH_CLIP, noteId });
 const THREE_SELECTED: Selected = { notes: [noteRef(1), noteRef(2), noteRef(3)] };
 
 const byNameOn = (how: SelectHow, foundByName: NoteRef[], selected: Selected, change: Partial<ViewToPlan> = {}, showing = SYNTH) =>
-  planView({ ...NO_VIEW_CHANGE, ...change, select: { foundByName, how } }, fixtureSynthInBars1And2WithABass, showing, selected, gridLabel);
+  planView({ ...NO_VIEW_CHANGE, ...change, colours: null, select: { foundByName, how } }, fixtureSynthInBars1And2WithABass, showing, selected, gridLabel);
 
 describe("adding notes to the selection, or taking them out, as Claude asks", () => {
   it("adds one note to a selection of three, leaving four selected and telling the whole selection", () => {
@@ -194,7 +194,7 @@ describe("adding notes to the selection, or taking them out, as Claude asks", ()
   it("adds the notes found in bars, saying how many were added", () => {
     const bars: PitchesInBars = { startBar: 1, endBar: 1, startBeat: null, endBeat: null, pitches: "", how: "add" };
 
-    const planned = planView({ ...NO_VIEW_CHANGE, select: { bars, notes: [noteRef(4)] } }, fixtureSynthInBars1And2WithABass, SYNTH, THREE_SELECTED, gridLabel);
+    const planned = planView({ ...NO_VIEW_CHANGE, colours: null, select: { bars, notes: [noteRef(4)] } }, fixtureSynthInBars1And2WithABass, SYNTH, THREE_SELECTED, gridLabel);
 
     expect(planned.selection).toEqual({ notes: [...THREE_SELECTED.notes, noteRef(4)] });
     expect(planned.done).toEqual(['1 note(s) added to the selection on "Synth"']);
@@ -254,6 +254,7 @@ describe("planView, every part at once and at its edges", () => {
       click: { volume: 40, semitones: null, lengthMs: 60 },
       trackHeads: { pan: false, notesBehind: true },
       theme: "dark",
+      colours: null,
       toolbarHidden: ["tempo"],
       paneWidths: { trackList: 360, chat: null },
       songMapHeight: 240,
@@ -280,7 +281,7 @@ describe("planView, every part at once and at its edges", () => {
         "Each track picks its sound from a menu, with Open plugin under it",
         "The metronome's click is set to volume 40%, length 60 ms, kept for SAW as a whole and not an undo step",
         "Each track head shows its notes-behind switches and hides its pan knob, saved with the project and not an undo step",
-        "SAW's theme is set to Dark, kept for SAW as a whole and not an undo step",
+        "SAW's brightness is set to Dark, kept for SAW as a whole and not an undo step",
         "The toolbar leaves out: Tempo. Their keys still work",
         "The track list is 360 pixels wide, kept with the project's layout and not an undo step",
         "The song map is at most 240 pixels tall, kept with the project's layout and not an undo step",
@@ -323,10 +324,19 @@ describe("planView, every part at once and at its edges", () => {
     });
   });
 
+  it("plans the colours the lookup read, telling Claude what they are now", () => {
+    const sunset = { keep: "Sunset", name: "Sunset", theme: null, made: false, turned: [], before: "SAW" };
+
+    expect(planView({ ...NO_VIEW_CHANGE, select: null, colours: sunset }, fixtureSynthInBars1And2WithABass, SYNTH, NOTHING_SELECTED, gridLabel)).toMatchObject({
+      colours: sunset,
+      done: ['The colours are Sunset now, kept for SAW as a whole and not an undo step; before, they were "SAW". A card under your answer lets the user keep them or put the old ones back'],
+    });
+  });
+
   it("says the theme set in words", () => {
     expect(plan({ theme: "light" })).toMatchObject({
       theme: "light",
-      done: ["SAW's theme is set to Light, kept for SAW as a whole and not an undo step"],
+      done: ["SAW's brightness is set to Light, kept for SAW as a whole and not an undo step"],
     });
   });
 
@@ -369,6 +379,7 @@ describe("planView, every part at once and at its edges", () => {
       click: null,
       trackHeads: null,
       theme: null,
+      colours: null,
       toolbarHidden: null,
       paneWidths: null,
       songMapHeight: null,

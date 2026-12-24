@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { galleryColourTheme } from "../themes/gallery";
-import { COLOURS_SHOWN, SCENE_NAMES, sceneNamed } from "./scenes";
+import { COLOURS_SHOWN, SCENE_NAMES, sceneNamed, sceneShows } from "./scenes";
 
 const SCENES_OF_2026_12_24 = [
   "about",
@@ -70,6 +70,11 @@ const SCENES_OF_2026_12_24 = [
 describe("the preview's scenes", () => {
   it("still opens every scene there was on 2026-12-24 at the same address", () => {
     expect(SCENE_NAMES).toEqual(expect.arrayContaining(SCENES_OF_2026_12_24));
+  });
+
+  it("finds a scene by its file in scenes/, named for the file, with the line saying what it shows", () => {
+    expect(sceneNamed("empty")?.name).toBe("empty");
+    expect(sceneShows("empty")).toBe("A new project: one Synth track, four bars, no notes.");
   });
 
   it("shows the lens scene with each of four gallery colour themes kept, and every other scene on SAW's own", () => {

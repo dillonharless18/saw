@@ -1,4 +1,4 @@
-import { SCENE_NAMES } from "./scenes";
+import { SCENE_NAMES, sceneShows } from "./scenes";
 
 export function SceneList({ asked }: { asked: string | null }) {
   return (
@@ -8,7 +8,7 @@ export function SceneList({ asked }: { asked: string | null }) {
       <ul>
         {SCENE_NAMES.map((name) => (
           <li key={name}>
-            <a href={`?scene=${name}`}>{name}</a>
+            <a href={`?scene=${name}`}>{name}</a> <span className="muted small">{sceneShows(name)}</span>
           </li>
         ))}
       </ul>

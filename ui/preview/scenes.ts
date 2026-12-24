@@ -46,7 +46,6 @@ export interface Scene {
 }
 
 const SCENES: Record<string, () => Scene> = {
-  empty: () => sceneOf("empty", newProject),
   tracks: () => sceneOf("tracks", song(KEYS)),
   "piano-roll": () => sceneOf("piano-roll", song(HOOK_TRACK)),
   mix: () => sceneOf("mix", song(BASS, { tracks: MIXED_TRACKS, masterVolume: 85 })),
@@ -219,6 +218,25 @@ const SCENES: Record<string, () => Scene> = {
   ...colouredScenes,
 };
 
-export const SCENE_NAMES: readonly string[] = Object.keys(SCENES);
+export interface SceneFile {
+  shows: string;
+  scene: (name: string) => Scene;
+}
 
-export const sceneNamed = (name: string | null): Scene | null => (name !== null && Object.hasOwn(SCENES, name) ? SCENES[name]() : null);
+const SCENES_FOLDER = "./scenes/";
+
+const nameOfFile = (path: string) => path.slice(SCENES_FOLDER.length, -".ts".length);
+
+const SCENE_FILES: Record<string, SceneFile> = Object.fromEntries(
+  Object.entries(import.meta.glob<SceneFile>("./scenes/*.ts", { eager: true })).map(([path, file]) => [nameOfFile(path), file]),
+);
+
+export const SCENE_NAMES: readonly string[] = [...Object.keys(SCENES), ...Object.keys(SCENE_FILES).sort()];
+
+export const sceneNamed = (name: string | null): Scene | null => {
+  if (name === null) return null;
+  if (Object.hasOwn(SCENE_FILES, name)) return SCENE_FILES[name].scene(name);
+  return Object.hasOwn(SCENES, name) ? SCENES[name]() : null;
+};
+
+export const sceneShows = (name: string): string => (Object.hasOwn(SCENE_FILES, name) ? SCENE_FILES[name].shows : "");

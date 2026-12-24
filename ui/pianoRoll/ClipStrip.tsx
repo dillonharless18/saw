@@ -1,6 +1,8 @@
 import { useRef, useState } from "react";
 
+import type { ReportUp } from "../drawnOverTheWindow";
 import type { ClipId, ClipView, DuplicateClip, FadesEdit, MoveClip } from "../bridge";
+import { useKeysBackOnceDrawn } from "../givingKeysBack";
 import { MENU_KEYS, menuAskedFromKeys } from "../menuKeys";
 import { canFade } from "./clipFades";
 import { FadesDialog } from "./FadesDialog";
@@ -35,6 +37,7 @@ export interface ClipStripProps {
   onMoveToTrack(move: MoveClip): void;
   onCopyToTrack(copy: DuplicateClip): void;
   onSetFades(edits: FadesEdit[]): void;
+  onFadesUp: ReportUp;
 }
 
 export const NOTES_HAVE_NO_FADES = "A clip of notes has no fades: only an audio clip fades in and out.";
@@ -69,9 +72,9 @@ function OpenClipMenu({ open, clips, tracks, onMoveToTrack, onCopyToTrack, onFad
   );
 }
 
-function OpenFades({ clip, onSetFades, onClose }: { clip: ClipView | undefined; onSetFades: ClipStripProps["onSetFades"]; onClose(): void }) {
+function OpenFades({ clip, onSetFades, onFadesUp, onClose }: { clip: ClipView | undefined; onClose(): void } & Pick<ClipStripProps, "onSetFades" | "onFadesUp">) {
   if (!clip || !canFade(clip)) return null;
-  return <FadesDialog clip={clip} onSetFades={onSetFades} onClose={onClose} />;
+  return <FadesDialog clip={clip} onSetFades={onSetFades} onUp={onFadesUp} onClose={onClose} />;
 }
 
 interface BlockMarks {
@@ -215,6 +218,7 @@ export function ClipStrip({
   onMoveToTrack,
   onCopyToTrack,
   onSetFades,
+  onFadesUp,
 }: ClipStripProps) {
   const [renaming, setRenaming] = useState<ClipId | null>(null);
   const [menu, setMenu] = useState<OpenMenu | null>(null);
@@ -223,6 +227,7 @@ export function ClipStrip({
   if (menu && !hasClip(clips, menu.clip)) setMenu(null);
   if (fadesOf !== null && !hasClip(clips, fadesOf)) setFadesOf(null);
   const giveTheKeyboardBack = () => keyOpener.current?.focus();
+  const giveTheKeyboardBackOnceDrawn = useKeysBackOnceDrawn(keyOpener);
   const blocks = viewport ? clipBlocks(clips, viewport, ticksPerBar) : [];
   return (
     <div
@@ -312,9 +317,10 @@ export function ClipStrip({
       <OpenFades
         clip={clips.find((clip) => clip.id === fadesOf)}
         onSetFades={onSetFades}
+        onFadesUp={onFadesUp}
         onClose={() => {
           setFadesOf(null);
-          giveTheKeyboardBack();
+          giveTheKeyboardBackOnceDrawn();
         }}
       />
     </div>

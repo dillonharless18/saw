@@ -315,6 +315,16 @@ describe("Export to Logic with tracks you can't hear", () => {
     expect(bridge.exportedSilent).toEqual([false]);
   });
 
+  it("takes Escape as Leave Out, the answer that adds nothing to the export", async () => {
+    const { bridge, choose, user } = await renderApp(withTracks(track(1, "Bass", { muted: true }), track(2, "Keys")));
+
+    await choose("exportToLogic");
+    await user.keyboard("{Escape}");
+
+    expect(question()).toBeNull();
+    expect(bridge.exportedSilent).toEqual([false]);
+  });
+
   it("says it of one track alone, and Include exports every track", async () => {
     const { bridge, choose, user } = await renderApp(withTracks(track(1, "Bass", { muted: true }), track(2, "Keys")));
 

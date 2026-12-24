@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 
 import { closingOnEscape } from "./keyPress";
 
@@ -21,16 +21,21 @@ export const dismissingOnClick = (dismiss: Dismiss) => (event: React.MouseEvent)
 
 export const dismissingOnEscape = (dismiss: Dismiss) => closingOnEscape(() => dismiss("keyboard"));
 
+export function useKeysBackOnceDrawn(owner: RefObject<HTMLElement | null>) {
+  const [ownerIsOwedTheKeys, setOwnerIsOwedTheKeys] = useState(false);
+  useEffect(() => {
+    if (!ownerIsOwedTheKeys) return;
+    owner.current?.focus();
+    setOwnerIsOwedTheKeys(false);
+  }, [ownerIsOwedTheKeys, owner]);
+  return () => setOwnerIsOwedTheKeys(true);
+}
+
 export function useKeysBackToOpener(close: () => void) {
   const opener = useRef<HTMLButtonElement>(null);
-  const [openerIsOwedTheKeys, setOpenerIsOwedTheKeys] = useState(false);
-  useEffect(() => {
-    if (!openerIsOwedTheKeys) return;
-    opener.current?.focus();
-    setOpenerIsOwedTheKeys(false);
-  }, [openerIsOwedTheKeys]);
+  const giveTheKeysBack = useKeysBackOnceDrawn(opener);
   const dismiss: Dismiss = (from) => {
-    setOpenerIsOwedTheKeys(from === "keyboard");
+    if (from === "keyboard") giveTheKeysBack();
     close();
   };
   return { opener, dismiss };

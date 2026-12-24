@@ -86,6 +86,19 @@ describe("Import Audio… in a project never saved", () => {
     expect(imported(bridge)).toEqual([]);
   });
 
+  it("asks to save first, and Escape cancels as Cancel does", async () => {
+    const { bridge, importAudio, user } = await renderApp({ savedAs: null });
+
+    await importAudio();
+    await findSaveFirst();
+    await user.keyboard("{Escape}");
+
+    expect(saveFirst()).toBeNull();
+    expect(bridge.saveCalls).toEqual([]);
+    expect(bridge.pickAudioCalls).toBe(0);
+    expect(imported(bridge)).toEqual([]);
+  });
+
   it("saves on Save…, then opens the panel and imports", async () => {
     const { bridge, importAudio, user } = await renderApp({ savedAs: null });
 

@@ -56,6 +56,7 @@ export type KeyAction =
   | { type: "cancelLeaving" }
   | { type: "closeNewDialog" }
   | { type: "closeSettings" }
+  | { type: "cancelQuestion" }
   | { type: "newProject" }
   | { type: "save"; saveAs: boolean }
   | { type: "open" }
@@ -192,7 +193,10 @@ const sheetsOwnKeys: Rule = (press, state) => {
   return passedOn(press.key === "Escape" ? { type: "closeSettings" } : null);
 };
 
-const anyOtherDialogOwnsKeys: Rule = (_press, state) => (state.dialogUp ? passedOn(null) : NEXT_RULE);
+const anyOtherDialogOwnsKeys: Rule = (press, state) => {
+  if (!state.dialogUp) return NEXT_RULE;
+  return passedOn(press.key === "Escape" ? { type: "cancelQuestion" } : null);
+};
 
 const PROJECT_FILE_LETTERS = new Map<string, Rule>([
   ["n", (press) => (press.shiftKey ? NEXT_RULE : takenOnce(press, { type: "newProject" }))],

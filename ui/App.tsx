@@ -144,6 +144,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   const [projectsOpened, setProjectsOpened] = useState(0);
   const [claudeBusy, setClaudeBusy] = useState(false);
   const [pictureUp, setPictureUp] = useState(false);
+  const [fadesUp, setFadesUp] = useState(false);
   const [sessionSpent, setSessionSpent] = useState<Spent>(NOTHING_SPENT);
   const addSessionSpent = useCallback((calls: readonly CallUsage[]) => setSessionSpent((now) => spentAfter(now, calls)), []);
   const [conversationWaitingForFirstSave, setConversationWaitingForFirstSave] = useState(false);
@@ -297,6 +298,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
       askingToSaveFirst: files.saveFirstAnswer !== null,
       askingToIncludeSilent: exports.includeSilentAnswer !== null,
       enlargingAPicture: pictureUp,
+      settingFades: fadesUp,
     },
     covered,
     teachSounds,
@@ -332,6 +334,10 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     cancelLeaving,
     closeNewDialog: () => files.setCreating(false),
     closeSettings: windows.closeSheets,
+    cancelQuestion: () => {
+      files.saveFirstAnswer?.(false);
+      exports.includeSilentAnswer?.(false);
+    },
     newProject: () => files.openNewDialog(),
     save: ({ saveAs }) => files.save(saveAs),
     open: () => files.open(),
@@ -613,6 +619,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
                     onFadeClip: fadeClip,
                     onCrossfadeClip: crossfadeClip,
                     onSetClipFades: setClipFades,
+                    onFadesUp: setFadesUp,
                     onRepeatsPressed: setNotice,
                     onDrawClip: drawClip,
                   }}

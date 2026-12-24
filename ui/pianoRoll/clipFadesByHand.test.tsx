@@ -158,6 +158,31 @@ describe("Fades… in an audio clip's menu", () => {
     expect(sentOfType(bridge, "fadeClip")).toEqual([]);
   });
 
+  it("is a dialog like SAW's others: the strip's keys, ⌘K and the File menu do nothing behind it, the window behind is inert, and Escape gives the keys back to the clip", async () => {
+    const { bridge, user } = await showing("Vocals", withTheChorus(fades(RATE, 0)));
+    const workspace = document.querySelector(".workspace")!;
+    await act(async () => blockNamed("Chorus take").focus());
+    await user.keyboard("{Shift>}{F10}{/Shift}{End}{Enter}");
+    const dialog = screen.getByRole("dialog", { name: "Fades of \u201cChorus take\u201d" });
+
+    await user.keyboard("{Meta>}{Alt>}[Digit3]{/Alt}{/Meta}");
+    await user.keyboard("{Meta>}k{/Meta}");
+    await act(async () => bridge.chooseFromFileMenu("new"));
+
+    expect(screen.queryByRole("region", { name: "Lenses" })).toBeNull();
+    expect(screen.getByRole("textbox", { name: "Fade in (seconds)" })).toBe(document.activeElement);
+    expect(screen.queryByRole("dialog", { name: "New project" })).toBeNull();
+    expect(workspace.hasAttribute("inert")).toBe(true);
+    expect(workspace.contains(dialog)).toBe(false);
+    const inertAsTheClipTakesTheKeys: boolean[] = [];
+    blockNamed("Chorus take").addEventListener("focus", () => inertAsTheClipTakesTheKeys.push(workspace.hasAttribute("inert")));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Fades of \u201cChorus take\u201d" })).toBeNull();
+    expect(document.activeElement).toBe(blockNamed("Chorus take"));
+    expect(inertAsTheClipTakesTheKeys).toEqual([false]);
+    expect(sentOfType(bridge, "fadeClip")).toEqual([]);
+  });
+
   it("is greyed out on a clip of notes, saying why", async () => {
     await showing("Synth", withTheChorus(fades(0, 0)));
 

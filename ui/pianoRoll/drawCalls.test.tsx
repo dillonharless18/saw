@@ -56,6 +56,7 @@ const NO_CLIP_GESTURES: ClipGestures = {
   onFadeClip: () => {},
   onCrossfadeClip: () => {},
   onSetClipFades: () => {},
+  onFadesUp: () => {},
   onRepeatsPressed: () => {},
   onDrawClip: () => {},
 };

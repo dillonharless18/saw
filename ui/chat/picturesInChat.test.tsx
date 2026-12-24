@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -6,6 +6,8 @@ import App from "../App";
 import type { SavedChatEntry } from "../bridge";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
+import { zIndexOf } from "../testing/themeRules";
+import { unsavedPrompt } from "../testing/unsavedPrompt";
 import { project, useFixedRollSize } from "../testing/rollFixture";
 import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
 import { claudeHasAnswered } from "../testing/askClaude";
@@ -159,6 +161,27 @@ describe("pictures in the question box", () => {
     expect(screen.queryByRole("dialog", { name: "Picture" })).toBeNull();
     expect(document.activeElement).toBe(thumbnail);
     expect(inertAsTheThumbnailTakesTheKeys).toEqual([false]);
+  });
+
+  it("asks about unsaved changes over an enlarged picture when SAW is quit, and Escape cancels the question and leaves the picture up", async () => {
+    const bridge = createFakeBridge({ ...project, unsaved: true });
+    await renderLoaded(<App bridge={bridge} createProvider={() => createScriptedProvider(says("A compressor."))} pictureDrawing={drawing} />);
+    const user = userEvent.setup();
+    await sentWithAPicture(user);
+    await user.click(screen.getByRole("button", { name: "Enlarge picture 1" }));
+
+    await act(async () => bridge.requestQuit());
+
+    const question = unsavedPrompt()!;
+    expect(question.contains(document.activeElement)).toBe(true);
+    await user.keyboard("{Escape}");
+    expect(unsavedPrompt()).toBeNull();
+    expect(bridge.quitCalls).toBe(0);
+    expect(screen.getByRole("dialog", { name: "Picture" })).toBeTruthy();
+  });
+
+  it("draws the question SAW asks before leaving over an enlarged picture", () => {
+    expect(zIndexOf(".dialog-backdrop.over-the-loading-screen")).toBeGreaterThan(zIndexOf(".chat-picture-large"));
   });
 
   it("takes the pictures of a paste that also carries text, and lets the text into the box", async () => {

@@ -1,0 +1,39 @@
+# 138. A dialog drawn deep in the page reports itself up, and Escape answers a question safely
+
+## Context
+
+ADR 134 made the enlarged chat picture a dialog: it reports itself up to
+`App`, which counts it in `aDialogIsUp`, and it is drawn into
+`document.body`. A clip's Fades dialog, drawn inside the clip strip, was
+still left out, so the strip's keys, ⌘K, ⌘S, the File menu and the
+window behind all answered while it was up (bugs 550). Escape did
+nothing in "Save the project first?" and "Include silent tracks?"
+(bugs 552).
+
+## Decision
+
+- **One way for a dialog drawn deep in the page.** `useReportedUp` and
+  `DrawnOverTheWindow` (`ui/drawnOverTheWindow.tsx`) are shared: a
+  dialog reports "up" from an effect and "down" from its close in the
+  same event, and is drawn into `document.body`. The picture and Fades
+  both use them. `WindowsUp` counts Fades as `settingFades`: a dialog,
+  not a sheet; the File menu stays quiet under it, as under the picture.
+- **The keyboard goes back once the page is drawn again.** Closing Fades
+  from the keyboard gives the keys back to its clip in an effect
+  (`useKeysBackOnceDrawn`), after the render that lifts `inert`;
+  `useKeysBackToOpener` is built on the same hook.
+- **Escape answers a question with its safe answer, through the key
+  rules.** With a dialog up, `anyOtherDialogOwnsKeys` turns Escape into
+  `cancelQuestion`, and the shell answers no to whichever of the two
+  questions is asked: Cancel for Save first, Leave Out for the silent
+  tracks. Leave Out writes nothing: the folder panel comes next. A
+  dialog that handles its own Escape (the picture, Fades) stops it or
+  closes first, so the rule changes nothing for them.
+
+## Consequences
+
+- The question SAW asks before leaving was already drawn over an
+  enlarged picture (layer 101 over 30, since bugs 388); a test now holds
+  the order (bugs 551).
+- A Tab from the leaving question can still reach a dialog under it, as
+  it can reach a sheet's controls.

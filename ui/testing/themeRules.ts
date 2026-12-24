@@ -36,6 +36,12 @@ export const declaresWhen = (query: string, selector: string, property: string, 
   return declaresIn(block.slice(at, block.indexOf("}", at)), property, value);
 };
 
+export const zIndexOf = (selector: string) => {
+  const found = /\sz-index:\s*(-?\d+);/.exec(rule(selector));
+  if (!found) throw new Error(`${selector} sets no z-index`);
+  return Number(found[1]);
+};
+
 export const token = (selector: string, property: string) => {
   const found = new RegExp(`\\s${property}:\\s*var\\((--[\\w-]+)\\);`).exec(rule(selector));
   if (!found) throw new Error(`${selector} sets no ${property} token`);

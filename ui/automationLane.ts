@@ -244,21 +244,31 @@ export function automatedOf(setting: LaneSetting, trackId: TrackId | null, { eff
   return { setting: "send", trackId, busId: Number(setting.slice(SEND_LANE_PREFIX.length)) };
 }
 
-export function laneOf(project: LaneProject, trackId: TrackId | null, setting: LaneSetting): Lane {
-  if (setting === "masterVolume") return { curve: project.masterVolumeCurve, own: project.masterVolume };
-  if (isKnobLane(setting)) {
-    const found = knobOfLane(setting, project.effectKnobs);
-    return found ? { curve: found.knob.curve, own: clamp(positionOf(found.knob, found.knob.value), 0, 1) } : { curve: [], own: 0 };
-  }
-  const track = project.tracks.find((each) => each.id === trackId);
-  if (!track) return { curve: [], own: kindOf(setting).rest };
+const laneAtRest = (own: number): Lane => ({ curve: [], own });
+
+function laneOfKnob(setting: KnobLane, effectKnobs: readonly EffectKnobsView[]): Lane {
+  const found = knobOfLane(setting, effectKnobs);
+  return found ? { curve: found.knob.curve, own: clamp(positionOf(found.knob, found.knob.value), 0, 1) } : laneAtRest(0);
+}
+
+function laneOfSend(track: TrackView, busId: BusId): Lane | null {
+  const send = track.sends.find((each) => each.busId === busId);
+  return send ? { curve: send.curve, own: send.amount } : null;
+}
+
+function laneOnTrack(track: TrackView, setting: FixedLane | SendLane): Lane | null {
   const busId = busOfLane(setting);
-  if (busId !== null) {
-    const send = track.sends.find((each) => each.busId === busId);
-    return send ? { curve: send.curve, own: send.amount } : { curve: [], own: kindOf(setting).rest };
-  }
+  if (busId !== null) return laneOfSend(track, busId);
   if (setting === "volume") return { curve: track.volumeCurve, own: track.volume };
   return { curve: track.panCurve, own: track.pan };
+}
+
+export function laneOf(project: LaneProject, trackId: TrackId | null, setting: LaneSetting): Lane {
+  if (setting === "masterVolume") return { curve: project.masterVolumeCurve, own: project.masterVolume };
+  if (isKnobLane(setting)) return laneOfKnob(setting, project.effectKnobs);
+  const track = project.tracks.find((each) => each.id === trackId);
+  const onTrack = track ? laneOnTrack(track, setting) : null;
+  return onTrack ?? laneAtRest(kindOf(setting).rest);
 }
 
 const onStep = (value: number, kind: LaneKind) => clamp(Math.round(value / kind.fine) * kind.fine, kind.low, kind.high);

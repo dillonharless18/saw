@@ -226,7 +226,7 @@ fn with_the_switch_of(old: &Session, mut new: Session) -> Session {
 
 #[cfg(test)]
 fn replace_session(state: &AppState, replacement: Session, folder: Option<PathBuf>, audio: AudioPool) -> Result<ProjectView, String> {
-    replace_session_telling(state, replacement, folder, audio, let_go::whatever_stands, |_| {})
+    replace_session_telling(state, replacement, folder, audio, testing::whatever_stands, |_| {})
 }
 
 fn replace_session_telling<E: From<String>>(

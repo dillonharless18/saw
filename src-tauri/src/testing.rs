@@ -9,11 +9,16 @@ use serde::Serialize;
 use crate::dictation::Dictation;
 use crate::dictation::fake::FakeRecognizer;
 use crate::humming::Voice;
+use crate::let_go::Standing;
 use crate::where_saved::WhereSaved;
 use crate::{AppState, EditResult, NoteRefDto, ProjectView};
 
 pub(crate) mod synthetic_hits;
 pub(crate) mod three_strips;
+
+pub(crate) fn whatever_stands(standing: &Standing) -> Result<(), String> {
+    crate::let_go::whatever_stands(standing)
+}
 
 pub(crate) const DEMO_BAR_1_REWRITE: &str = "1.1.000 C4 1/4 v100\n1.2.000 E4 1/4 v90";
 

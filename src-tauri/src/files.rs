@@ -386,7 +386,7 @@ struct OpenedSession {
 
 #[cfg(test)]
 fn replace_with_opened(state: &AppState, project: Project, folder: &Path) -> Result<OpenedSession, String> {
-    replace_with_opened_telling(state, OpenedFile { project, reverb_left_behind: Default::default() }, folder, whatever_stands, |_| {})
+    replace_with_opened_telling(state, OpenedFile { project, reverb_left_behind: Default::default() }, folder, crate::testing::whatever_stands, |_| {})
 }
 
 fn replace_with_opened_telling<E: From<String>>(
@@ -908,7 +908,7 @@ mod tests {
     fn the_last_project_is_not_reopened_over_a_project_opened_or_made_before_it_was_asked_for() {
         let (state, _processor) = app_state_on_an_engine(Session::new(Project::demo()), 44_100);
 
-        crate::made_new(&state, Project::empty(saw_core::TimeSignature::new(4, 4)), whatever_stands).unwrap();
+        crate::made_new(&state, Project::empty(saw_core::TimeSignature::new(4, 4)), crate::testing::whatever_stands).unwrap();
 
         assert_eq!(reopen_once(&state.reopen_forgone, || -> Result<Option<&str>, String> { panic!("reopened over it") }), Ok(None));
     }

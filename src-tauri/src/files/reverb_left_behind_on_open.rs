@@ -42,7 +42,7 @@ fn saved_by_an_older_saw_with_reverb_sends(project: &Project) -> PathBuf {
 fn notice_on_opening(folder: &Path) -> Option<String> {
     let (state, _processor) = app_state_on_an_engine(Session::new(Project::new(120.0, TimeSignature::new(4, 4))), RATE);
     let file = disk::open_with_what_was_left_behind(folder).unwrap();
-    let notice = replace_with_opened_telling(&state, file, folder, crate::let_go::whatever_stands, |_| {}).unwrap().notice;
+    let notice = replace_with_opened_telling(&state, file, folder, crate::testing::whatever_stands, |_| {}).unwrap().notice;
     save_in(&state, folder.to_path_buf()).unwrap();
     notice
 }

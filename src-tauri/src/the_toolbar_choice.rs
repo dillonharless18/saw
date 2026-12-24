@@ -38,7 +38,7 @@ fn new_and_new_from_demo_keep_the_toolbar_in_the_window_and_are_not_edited() {
     let (state, _processor) = app_state_on_an_engine(a_new_project(), SAMPLE_RATE);
     toolbar_hidden_set(&state, vec![ToolbarItem::Cycle]).unwrap();
 
-    let view = page_json(made_new(&state, Project::demo(), crate::let_go::whatever_stands).unwrap());
+    let view = page_json(made_new(&state, Project::demo(), crate::testing::whatever_stands).unwrap());
 
     assert_eq!(view["toolbarHidden"], serde_json::json!(["cycle"]));
     assert_eq!(view["unsaved"], false);

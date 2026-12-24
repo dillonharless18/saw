@@ -343,6 +343,14 @@ const renameSynth: ToolCall = {
   input: { operation: "rename", track: "Synth", name: "Lead", sound: "none" },
 };
 
+const SUNG_LINE_ASKED = "Write a sung line for bars 1 to 4.";
+const SUNG_LINE_SAID = "I wrote a sung line over bars 1 to 4 on C5 and C#5, from a whisper to full voice. Press Original to hear what was there.";
+
+const sungFromQuietToLoud = (pitch: number, firstWord: number): ProposedNote[] =>
+  QUIET_TO_LOUD.map((velocity, place) => ({ pitch, startTick: place * 2 * BEAT, durationTicks: 2 * BEAT - BEAT / 4, velocity, lyric: HOOK_WORDS[firstWord + place] }));
+
+const SUNG_LINE: ProposedNote[] = [...sungFromQuietToLoud(C5, 0), ...sungFromQuietToLoud(C_SHARP_5, QUIET_TO_LOUD.length)];
+
 const MELODY: ProposedNote[] = [57, 60, 64, 62, 64, 67, 69, 67, 69, 72, 71, 74, 76, 74, 77, 79].map((pitch, index) => ({
   pitch,
   startTick: index * BEAT,
@@ -734,6 +742,12 @@ const SCENES: Record<string, () => Scene> = {
   "wide-panes": () => sceneOf("wide-panes", song(KEYS, { paneWidths: { trackList: 400, chat: 460 } })),
   lyrics: () => sceneOf("lyrics", song(HOOK_TRACK, { notes: SUNG_HOOK })),
   "lyrics-quiet-to-loud": () => sceneOf("lyrics-quiet-to-loud", song(HOOK_TRACK, { notes: SUNG_QUIET_TO_LOUD })),
+  "proposed-lyrics": () =>
+    sceneOf("proposed-lyrics", { ...newProject, cycleOn: true, cycleRange: { startTick: 2 * BAR, endTick: NEW_PROJECT_BARS * BAR } }, {
+      scripts: [asks(writeMelody), says(SUNG_LINE_SAID)],
+      proposal: { range: { startTick: 0, endTick: NEW_PROJECT_BARS * BAR }, removed: [], added: SUNG_LINE },
+      opening: { type: "ask", question: SUNG_LINE_ASKED, shows: SUNG_LINE_SAID },
+    }),
   "stress-marks": () => sceneOf("stress-marks", song(HOOK_TRACK, { notes: SUNG_HOOK, ...WORDS_MARKED }), { opening: { type: "lyricsList" } }),
   "stress-marks-none": () => sceneOf("stress-marks-none", song(HOOK_TRACK, { notes: SUNG_HOOK }), { opening: { type: "lyricsList" } }),
   "teach-sounds": () =>

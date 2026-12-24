@@ -4,7 +4,7 @@ import type { Spent } from "../model/usage";
 import type { TryColoursOn } from "../useColourTheme";
 import { AiAppsPane, type ConnectBridge } from "../connect/AiAppsPane";
 import { AppearancePane, type AppearanceBridge } from "./AppearancePane";
-import { BeatboxPane, type BeatboxBridge } from "./beatbox/BeatboxPane";
+import { TeachingScreen, type TeachingBridge } from "../teachSounds/TeachingScreen";
 import { ClaudePane, type ClaudeBridge } from "./ClaudePane";
 import { ClaudesMemoryPane, type ClaudesMemoryBridge } from "./ClaudesMemoryPane";
 import { GeneralPane, type GeneralBridge } from "./GeneralPane";
@@ -15,7 +15,7 @@ import { SoundPane, type SoundBridge } from "./SoundPane";
 export type SettingsBridge = ConnectBridge &
   SoundBridge &
   AppearanceBridge &
-  BeatboxBridge &
+  TeachingBridge &
   ClaudeBridge &
   ClaudesMemoryBridge &
   GeneralBridge;
@@ -71,7 +71,7 @@ function Pane({ pane, bridge, spent, onTake, onTryColoursOn }: { pane: SettingsP
     Claude: () => <ClaudePane bridge={bridge} spent={spent} />,
     "Claude's Memory": () => <ClaudesMemoryPane bridge={bridge} />,
     "AI Apps": () => <AiAppsPane bridge={bridge} />,
-    Beatbox: () => <BeatboxPane bridge={bridge} onTake={onTake} />,
+    Beatbox: () => <TeachingScreen bridge={bridge} onTake={onTake} />,
   };
   return panes[pane]();
 }

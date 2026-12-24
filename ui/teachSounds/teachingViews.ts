@@ -1,4 +1,4 @@
-import type { TaughtSoundView } from "../../bridge";
+import type { TaughtSoundView } from "../bridge";
 import { padShown } from "./teaching";
 
 export const TEACHING_VIEWS = ["Track", "Kit", "Stacks"] as const;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { THE_KITS_PADS } from "../../testing/kitPads";
+import { THE_KITS_PADS } from "../testing/kitPads";
 import { LEFT_OVER, pieceOf, type Piece } from "./kitPieces";
 
 const KIT_HEIGHT = 360;

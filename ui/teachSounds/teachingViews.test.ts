@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { TaughtSoundView } from "../../bridge";
+import type { TaughtSoundView } from "../bridge";
 import { NOTHING_TAUGHT } from "./teaching";
 import { colourName, dropMoves, soundShownName, stacksOf, teachingViewKept, timeLine } from "./teachingViews";
 

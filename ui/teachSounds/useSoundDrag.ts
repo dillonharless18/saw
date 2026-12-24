@@ -1,6 +1,6 @@
 import { useEffect, useState, type PointerEvent } from "react";
 
-import type { TaughtSoundView } from "../../bridge";
+import type { TaughtSoundView } from "../bridge";
 import { dropMoves } from "./teachingViews";
 
 export interface PadDrag<Held> {

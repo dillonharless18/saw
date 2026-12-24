@@ -13,7 +13,7 @@ import { useSoundDrag } from "./useSoundDrag";
 import { type Listening, type TaughtSoundsBridge, useTaughtSounds } from "./useTaughtSounds";
 import type { TeachingViewProps } from "./viewProps";
 
-export type BeatboxBridge = TaughtSoundsBridge & TakeToFixBridge;
+export type TeachingBridge = TaughtSoundsBridge & TakeToFixBridge;
 
 const VIEWS: Record<TeachingView, ComponentType<TeachingViewProps>> = { Track: TrackView, Kit: KitView, Stacks: StacksView };
 
@@ -76,7 +76,7 @@ function ViewTabs({ view, onView, panelId }: { view: TeachingView; onView(view: 
   );
 }
 
-export function BeatboxPane({ bridge, onTake = false }: { bridge: BeatboxBridge; onTake?: boolean }) {
+export function TeachingScreen({ bridge, onTake = false }: { bridge: TeachingBridge; onTake?: boolean }) {
   const hintId = useId();
   const panelId = useId();
   const sounds = useTaughtSounds(bridge);

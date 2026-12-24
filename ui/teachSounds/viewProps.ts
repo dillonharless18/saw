@@ -1,7 +1,7 @@
 import type { KeyboardEvent, MouseEvent } from "react";
 
-import type { TaughtSoundView, TaughtView } from "../../bridge";
-import { MENU_KEYS, asksForMenu } from "../../menuKeys";
+import type { TaughtSoundView, TaughtView } from "../bridge";
+import { MENU_KEYS, asksForMenu } from "../menuKeys";
 import type { HitMenuAt } from "./HitMenu";
 import type { SoundDrag } from "./useSoundDrag";
 

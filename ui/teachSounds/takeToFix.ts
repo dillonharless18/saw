@@ -1,4 +1,4 @@
-import type { TakeHitView } from "../../bridge";
+import type { TakeHitView } from "../bridge";
 import { padShown } from "./teaching";
 import { hitsShown } from "./teachingViews";
 

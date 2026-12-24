@@ -2,13 +2,13 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-libra
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import App from "../../App";
-import type { ProjectView } from "../../bridge";
-import { createFakeBridge, type FakeHit } from "../../testing/fakeBridge";
-import { THE_KITS_PADS } from "../../testing/kitPads";
-import { renderLoaded } from "../../testing/renderLoaded";
-import { project, useFixedRollSize } from "../../testing/rollFixture";
-import { MIC_REFUSED, NO_MICROPHONE } from "../../voiceNotices";
+import App from "../App";
+import type { ProjectView } from "../bridge";
+import { createFakeBridge, type FakeHit } from "../testing/fakeBridge";
+import { THE_KITS_PADS } from "../testing/kitPads";
+import { renderLoaded } from "../testing/renderLoaded";
+import { project, useFixedRollSize } from "../testing/rollFixture";
+import { MIC_REFUSED, NO_MICROPHONE } from "../voiceNotices";
 import { NOTHING_TAUGHT, padShown } from "./teaching";
 
 beforeEach(useFixedRollSize);

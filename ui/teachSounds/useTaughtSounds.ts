@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import type { Bridge, TaughtView } from "../../bridge";
-import { messageOf } from "../../errors";
+import type { Bridge, TaughtView } from "../bridge";
+import { messageOf } from "../errors";
 import { phraseEndedWords, teachingAnswerWords } from "./teaching";
 
 export type TaughtSoundsBridge = Pick<

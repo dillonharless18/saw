@@ -1,6 +1,6 @@
 import { useState, type CSSProperties, type KeyboardEvent } from "react";
 
-import type { TaughtSoundView } from "../../bridge";
+import type { TaughtSoundView } from "../bridge";
 import { colourShown, hitsShown, soundShownName } from "./teachingViews";
 
 interface SoundStripProps {

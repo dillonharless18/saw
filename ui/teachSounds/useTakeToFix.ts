@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
-import type { Bridge, TakeView, TaughtView } from "../../bridge";
-import { messageOf } from "../../errors";
+import type { Bridge, TakeView, TaughtView } from "../bridge";
+import { messageOf } from "../errors";
 
 export type TakeToFixBridge = Pick<Bridge, "takeToFix" | "teachTakeHit" | "playTakeHit">;
 

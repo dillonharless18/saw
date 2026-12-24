@@ -338,7 +338,7 @@ const JINGLES: [Jingle; 2] = [Jingle { hz: 5_600.0, resonance: 40.0, level: 0.8 
 const JINGLES_DETUNED_BY_UP_TO: f32 = 0.05;
 const JINGLE_DETUNINGS: usize = 8;
 const FILTERS_A_HIT_REMEMBERS: usize = 3;
-const _: () = assert!(1 + JINGLES.len() <= FILTERS_A_HIT_REMEMBERS);
+const _: () = assert!(JINGLES.len() < FILTERS_A_HIT_REMEMBERS);
 const JINGLE_COLLISIONS_A_SECOND: f32 = 1_378.0;
 const TAMBOURINE_DECAY_S: f32 = 0.045;
 const TAMBOURINE_MAKE_UP: f32 = 0.5;

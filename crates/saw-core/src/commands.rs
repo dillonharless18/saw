@@ -546,6 +546,7 @@ pub enum CommandError {
     LastTrack,
     TooManyTracks { max: usize },
     TooManyEffects { max: usize },
+    TooManyKnobCurves { max: usize },
     NoIdsLeft,
     TooManyNotesHeard { heard: u64 },
     TooManyAudioTimesThrough { times: u64 },
@@ -660,6 +661,7 @@ impl fmt::Display for CommandError {
             CommandError::LastTrack => f.write_str("a project keeps at least one track"),
             CommandError::TooManyTracks { max } => write!(f, "a project holds at most {max} tracks; delete one before adding another"),
             CommandError::TooManyEffects { max } => write!(f, "a project holds at most {max} effects; remove one before adding another"),
+            CommandError::TooManyKnobCurves { max } => write!(f, "an effect holds curves on at most {max} of its knobs; clear one before drawing another"),
             CommandError::NoIdsLeft => f.write_str(NO_IDS_LEFT),
             CommandError::NoProposalNumbersLeft => {
                 f.write_str("every number SAW gives a proposal has been given out in this song's chat, so SAW proposes nothing more in it; tell the user, who can still edit the song by hand")

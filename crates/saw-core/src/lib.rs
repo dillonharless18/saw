@@ -1253,7 +1253,7 @@ pub use commands::{BarSpan, Command, CommandError, CrossfadeJoin, CrossfadeTooLo
 pub use drag::LiveSetting;
 pub use glide::{GlideTime, MAX_GLIDE_MS};
 pub use pan::{HARD_SIDE, Pan};
-pub use strip::{EffectSlot, EffectSlotId, MAX_EFFECTS, Strip, StripKey, StripSetting};
+pub use strip::{EffectSlot, EffectSlotId, MAX_CURVES_ON_AN_EFFECT, MAX_EFFECTS, Strip, StripKey, StripSetting};
 pub use buses::{Bus, BusId, MAX_BUSES, Output};
 pub use sends::{LOUDEST_SEND, Send, SendAmount, SendRefusal, TakenSend};
 pub use reverb_left_behind::{ReverbLeftBehind, SentToTheReverb, StripSending};

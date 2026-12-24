@@ -30,6 +30,7 @@ impl fmt::Display for StripKey {
 }
 
 pub const MAX_EFFECTS: usize = 4096;
+pub const MAX_CURVES_ON_AN_EFFECT: usize = 128;
 
 impl Project {
     pub fn effects_held(&self) -> usize {
@@ -138,6 +139,14 @@ impl EffectSlot {
 
     pub fn curve_of(&self, control: ControlId) -> &Curve {
         self.curves.iter().find(|knob| knob.control == control).map_or(&NO_CURVE, |knob| &knob.curve)
+    }
+
+    pub(crate) fn check_room_for_curve(&self, control: ControlId, curve: &Curve) -> Result<(), CommandError> {
+        let one_more = !curve.is_empty() && self.curve_of(control).is_empty();
+        if one_more && self.curves.len() >= MAX_CURVES_ON_AN_EFFECT {
+            return Err(CommandError::TooManyKnobCurves { max: MAX_CURVES_ON_AN_EFFECT });
+        }
+        Ok(())
     }
 
     pub(crate) fn replace_curve(&mut self, control: ControlId, curve: Curve) -> Curve {

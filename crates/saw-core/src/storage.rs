@@ -32,7 +32,7 @@ use crate::syllable_splits::SyllableSplits;
 use crate::word_stresses::WordStresses;
 use crate::{
     Automated, AutomationPoint, ControlId, Curve, CurveRefusal, EffectSlot, EffectSlotId, KnobCurve, Lyric, ReverbLeftBehind, TrackAutomation, is_straight,
-    AudioSource, Clip, Fades, ProjectLens, Tone, ClipContent, ClipId, ClipPlacement, Cycling, GlideTime, Metronome, CountInSwitch, Key, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_EFFECTS, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
+    AudioSource, Clip, Fades, ProjectLens, Tone, ClipContent, ClipId, ClipPlacement, Cycling, GlideTime, Metronome, CountInSwitch, Key, MAX_AUDIO_TIMES_THROUGH, MAX_BARS, MAX_GLIDE_MS, MAX_COUNTER, MAX_CURVES_ON_AN_EFFECT, MAX_EFFECTS, MAX_HEARD_NOTES, MAX_TEMPO, MAX_TICKS, MAX_TRACKS, MIDI_MAX, MIN_TEMPO, Note, NoteId, PPQ,
     HARD_SIDE, LOUDEST_SEND, Send, SendAmount, MASTER_AT_REST, MASTER_RANGE, Pad, Pan, PluginRef, Project, REST_VOLUME, Strip, StripKey, Bus, BusId, MAX_BUSES, Output, RecordInput, Grid, ToolbarItem, TrackHeads, PaneWidths, SONG_MAP_HEIGHT_AS_BUILT, SINE_HARMONICS, Sound, SoundSettings, TimeSignature, Track, TrackColour, TrackId, TrackKind, Wave,
 };
 
@@ -792,6 +792,9 @@ impl Strip {
 impl EffectFile {
     fn slot_read(&self, what: &str, strip: StripKey) -> Result<EffectSlot, StorageError> {
         let id = EffectSlotId(self.slot.ok_or_else(|| damaged(format!("{what} has no slot id")))?);
+        if self.curves.len() > MAX_CURVES_ON_AN_EFFECT {
+            return Err(damaged(format!("{what} has {} curves, and an effect holds at most {MAX_CURVES_ON_AN_EFFECT}", self.curves.len())));
+        }
         let mut slot = EffectSlot::new(id);
         for knob in &self.curves {
             let control = ControlId(knob.control);

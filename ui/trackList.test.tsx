@@ -8,6 +8,7 @@ import { TrackList, type TrackListProps } from "./TrackList";
 import { TRACK_HEADS_ALL_SHOWN } from "./trackHeads";
 import { TRACK_COLOURS, colourWords } from "./trackColours";
 import { SYNTHESIZER_V_PLUGIN, VOCALOID_PLUGIN } from "./testing/singerPlugins";
+import { declares } from "./testing/themeRules";
 import { chooseFromTrackMenu, openTrackMenu, queryTrackHeadSwitch, queryTrackMenuItem, trackHeadSwitch, trackMenuItem } from "./testing/trackMenu";
 
 afterEach(cleanup);
@@ -167,6 +168,16 @@ describe("one track's block", () => {
 });
 
 describe("a track's row", () => {
+  it("dims all of a muted track's head but M and S, so a muted track is told from across the list and its switches stay readable", () => {
+    renderList({ tracks: [track(SYNTH, "Synth"), track(BASS, "Bass", { sound: "bass", muted: true })] });
+
+    expect(rowOf("Bass").classList.contains("is-muted")).toBe(true);
+    expect(rowOf("Synth").classList.contains("is-muted")).toBe(false);
+    const mute = inRow("Bass").getByRole("button", { name: "Bass: mute" });
+    expect([lineOf(mute).classList.contains("track-head"), mute.parentElement === lineOf(mute), mute.classList.contains("track-switch")]).toEqual([true, true, true]);
+    expect(declares(".track-row.is-muted .track-head > :not(.track-switch)", "opacity", "0.5")).toBe(true);
+  });
+
   it("marks the track showing, and says what a click on each would do", () => {
     renderList();
 

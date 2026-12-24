@@ -48,7 +48,7 @@ function Drawing() {
       <rect width={WIDTH} height={TOOLBAR} style={filled("--surface")} />
       <rect x={3} y={2.5} width={13} height={4} rx={1.2} style={filled("--accent")} />
       <rect x={19} y={2.5} width={9} height={4} rx={1.2} strokeWidth={0.6} style={edged("--border")} />
-      <rect x={30} y={2.5} width={9} height={4} rx={1.2} strokeWidth={0.6} style={lit("--accent", LIT_SHARE)} />
+      <rect x={30} y={2.5} width={9} height={4} rx={1.2} style={filled("--text-muted")} />
       <rect x={41} y={2.5} width={9} height={4} rx={1.2} strokeWidth={0.6} style={edged("--border")} />
       <rect y={TOOLBAR} width={TRACK_LIST} height={HEIGHT - TOOLBAR} style={filled("--surface")} />
       {TRACKS.map(({ token, showing }, place) => {
@@ -57,7 +57,7 @@ function Drawing() {
           <g key={token}>
             <rect y={top} width={1.6} height={TRACK_HEAD} style={filled(token)} />
             <rect x={4} y={top + 1} width={13} height={3.6} rx={1} strokeWidth={0.6} style={showing ? lit("--accent", LIT_SHARE) : edged("--border")} />
-            <rect x={4} y={top + 7.2} width={15} height={0.9} rx={0.45} style={filled("--accent")} />
+            <rect x={4} y={top + 7.2} width={15} height={0.9} rx={0.45} style={filled("--text")} />
           </g>
         );
       })}

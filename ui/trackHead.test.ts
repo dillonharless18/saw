@@ -59,10 +59,11 @@ describe("one track's block", () => {
     expect(declares(".track-behind-caption", "flex", "none")).toBe(true);
   });
 
-  it("dims a switch the all-tracks switch overrules, and gives an overruled one that is on a dashed edge and its fill, so on and off still differ", () => {
+  it("dims a switch the all-tracks switch overrules, and gives an overruled one that is on a dashed edge, a tint of the on fill and heavier words, so on and off still differ", () => {
     expect(declares(".track-switch.is-overruled", "color", "var\\(--text-muted\\)")).toBe(true);
     expect(declares('.track-switch.is-overruled[aria-pressed="true"]', "border-style", "dashed")).toBe(true);
-    expect(declares('.track-switch.is-overruled[aria-pressed="true"]', "background", "var\\(--lit-fill\\)")).toBe(true);
+    expect(declares('.track-switch.is-overruled[aria-pressed="true"]', "border-color", "var\\(--on-fill\\)")).toBe(true);
+    expect(declares('.toolbar-switch[aria-pressed="true"]', "font-weight", "600")).toBe(true);
     expect(rule(".track-switch.is-overruled")).not.toContain("border-style");
   });
 

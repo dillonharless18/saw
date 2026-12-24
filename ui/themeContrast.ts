@@ -37,6 +37,9 @@ export const LYRIC_INKS_APART = WORDS_RATIO ** 2;
 export const LIT_FILL = 0.22;
 export const PROPOSAL_BAND = 0.3;
 export const SILENCED_BY_SOLO_TINT = 0.12;
+export const ON_BUT_OVERRULED_TINT = 0.22;
+export const ON_FILL = "--text-muted";
+export const ON_TEXT = "--bg";
 export const GREYED_MENU_ITEM = 0.5;
 
 function colourOf(colours: ThemeColours, { token, strength = 1 }: Paint): ReadColour {
@@ -98,7 +101,9 @@ export const CONTRAST_RULES: readonly ContrastRule[] = [
   words("words on the accent", solid("--accent-text"), each(["--accent"])),
   words("text on a lit switch", solid("--text"), under(PANELS, at("--accent", LIT_FILL))),
   words("quiet text on a lit switch", solid("--text-muted"), under(each(["--surface"]), at("--accent", LIT_FILL))),
-  words("the letter of a switch silenced by another's solo", solid("--text"), under(PANELS, at("--accent", SILENCED_BY_SOLO_TINT))),
+  words("the letter of a switch silenced by another's solo", solid("--text"), under(PANELS, at(ON_FILL, SILENCED_BY_SOLO_TINT))),
+  words("words on a switch that is on", solid(ON_TEXT), each([ON_FILL])),
+  words("text on a switch that is on but overruled", solid("--text"), under(PANELS, at(ON_FILL, ON_BUT_OVERRULED_TINT))),
   words("text on the proposal bar", solid("--text"), PROPOSAL_BAR),
   words("the warning red as a word", solid("--meter-clipped"), each(["--bg", "--surface"])),
   words("a recommended answer's tag", solid("--accent-as-words"), each(["--surface-raised"])),
@@ -111,6 +116,7 @@ export const CONTRAST_RULES: readonly ContrastRule[] = [
   seen("a control's edge", "--border", PANELS),
   seen("an off switch's edge", "--switch-off-border", PANELS),
   seen("the accent", "--accent", PANELS),
+  seen("a switch that is on, against its panel", ON_FILL, PANELS),
   seen("a bus's mark", "--bus", PANELS),
   seen("a meter", "--meter", CARDS),
   seen("a clipped meter", "--meter-clipped", CARDS),

@@ -6,6 +6,7 @@ import {
   BAR_LINE_FROM_ROW_RATIO,
   GREYED_MENU_ITEM,
   LIT_FILL,
+  ON_BUT_OVERRULED_TINT,
   PROPOSAL_BAND,
   QUIETEST_NOTE_CHECKED,
   SEEN_RATIO,
@@ -549,8 +550,9 @@ export function coloursOf(theme: ColourTheme, side: Side): WorkedOut {
   const rows = rowsUnder(anchors, grounds, { accent, muted });
   const lines = linesOn(grounds, rows, held);
 
-  const tintedByTheAccent = [LIT_FILL, SILENCED_BY_SOLO_TINT].flatMap((share) => panels.map((panel) => laidOver(accent, share, panel)));
-  const tintedUnderWords = [...tintedByTheAccent, laidOver(kept.proposed, PROPOSAL_BAND, raised), laidOver(kitShell, KICK_SHELL_SHARE, surface)];
+  const tintedByTheAccent = panels.map((panel) => laidOver(accent, LIT_FILL, panel));
+  const tintedByTheOnFill = [SILENCED_BY_SOLO_TINT, ON_BUT_OVERRULED_TINT].flatMap((share) => panels.map((panel) => laidOver(muted, share, panel)));
+  const tintedUnderWords = [...tintedByTheAccent, ...tintedByTheOnFill, laidOver(kept.proposed, PROPOSAL_BAND, raised), laidOver(kitShell, KICK_SHELL_SHARE, surface)];
   const asText = everyOne(standsOff([...panels, ...rows.all], held.text), standsOff(tintedUnderWords, held.quiet), seenAt(GREYED_MENU_ITEM, [raised], SEEN_RATIO));
   const text = reach(tinted(INK_SHARE_OF_TINT), anchors.text, towards, asText);
   const barLine = reach(neutral, anchors.gridBar, towards, everyOne(standsOff(rows.all, held.bar), standsOffItselfAt(BEAT_LINE_ALPHA, rows.all, BAR_LINE_FROM_BEAT_LINE_RATIO)));

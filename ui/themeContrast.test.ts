@@ -14,6 +14,9 @@ import {
   QUIETEST_NOTE_CHECKED,
   ROWS,
   SEEN_RATIO,
+  ON_BUT_OVERRULED_TINT,
+  ON_FILL,
+  ON_TEXT,
   SILENCED_BY_SOLO_TINT,
   TOKENS_THE_CHECK_READS,
   WORDS_RATIO,
@@ -91,7 +94,9 @@ describe("SAW's own colours", () => {
   it("are mixed in the stylesheet at the strengths the check measures", () => {
     expect(stylesheetColours("dark")["--lit-fill"]).toBe(`color-mix(in srgb, var(--accent) ${percent(LIT_FILL)}, transparent)`);
     expect(declares(".proposal-bar", "background", `color-mix\\(in srgb, var\\(--note-proposed\\) ${percent(PROPOSAL_BAND)}, var\\(--surface-raised\\)\\)`)).toBe(true);
-    expect(declares('.track-switch.is-implied[aria-pressed="false"]', "background", `color-mix\\(in srgb, var\\(--accent\\) ${percent(SILENCED_BY_SOLO_TINT)}, transparent\\)`)).toBe(true);
+    expect(declares('.track-switch.is-implied[aria-pressed="false"]', "background", `color-mix\\(in srgb, var\\(--on-fill\\) ${percent(SILENCED_BY_SOLO_TINT)}, transparent\\)`)).toBe(true);
+    expect(declares('.track-switch.is-overruled[aria-pressed="true"]', "background", `color-mix\\(in srgb, var\\(--on-fill\\) ${percent(ON_BUT_OVERRULED_TINT)}, transparent\\)`)).toBe(true);
+    expect([stylesheetColours("dark")["--on-fill"], stylesheetColours("dark")["--on-text"]]).toEqual([`var(${ON_FILL})`, `var(${ON_TEXT})`]);
     expect(declares('.clip-menu [role="menuitem"]:disabled', "color", `color-mix\\(in srgb, var\\(--text\\) ${percent(GREYED_MENU_ITEM)}, transparent\\)`)).toBe(true);
   });
 

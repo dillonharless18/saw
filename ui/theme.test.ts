@@ -284,10 +284,10 @@ describe("words at the strength of their colour", () => {
     expect(declares(".question-other input", "border", "1px solid var\\(--border\\)")).toBe(true);
   });
 
-  it("writes the letter of a switch silenced by another's solo in the text colour, inside its dashed accent edge", () => {
+  it("writes the letter of a switch silenced by another's solo in the text colour, inside a dashed edge of the on fill", () => {
     const silenced = '.track-switch.is-implied[aria-pressed="false"]';
     expect(token(silenced, "color")).toBe("--text");
-    expect(token(silenced, "border-color")).toBe("--accent");
+    expect(token(silenced, "border-color")).toBe("--on-fill");
     expect(declares(silenced, "border-style", "dashed")).toBe(true);
   });
 

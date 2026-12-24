@@ -158,10 +158,11 @@ describe("the chosen entry in the list", () => {
 });
 
 describe("the kept colour theme in the gallery", () => {
-  it("is told by heavier words and an edge the others lack, not by its tint alone", () => {
+  it("is on: filled with the on fill, in its words' colour and heavier, as a switch that is on is", () => {
     expect(declares(".colour-tile", "border", "1px solid transparent")).toBe(true);
-    expect(declares('.colour-tile[aria-selected="true"]', "border-color", "var\\(--accent\\)")).toBe(true);
-    expect(declares('.colour-tile[aria-selected="true"]', "background", "var\\(--lit-fill\\)")).toBe(true);
+    expect(declares('.colour-tile[aria-selected="true"]', "border-color", "var\\(--on-fill\\)")).toBe(true);
+    expect(declares('.colour-tile[aria-selected="true"]', "background", "var\\(--on-fill\\)")).toBe(true);
+    expect(declares('.colour-tile[aria-selected="true"]', "color", "var\\(--on-text\\)")).toBe(true);
     expect(declares('.colour-tile[aria-selected="true"]', "font-weight", "600")).toBe(true);
   });
 
@@ -179,9 +180,11 @@ describe("SAW's own colours", () => {
 });
 
 describe("Brightness", () => {
-  it("lights the kept choice with the accent edge and the tint, as the toolbar's switches are lit", () => {
-    expect(declares('.settings-choice .segmented > button[aria-pressed="true"]', "border-color", "var\\(--accent\\)")).toBe(true);
-    expect(declares('.settings-choice .segmented > button[aria-pressed="true"]', "background", "var\\(--lit-fill\\)")).toBe(true);
+  it("fills the kept choice with the on fill, in heavier words, as the toolbar's switches that are on are", () => {
+    expect(declares('.settings-choice .segmented > button[aria-pressed="true"]', "border-color", "var\\(--on-fill\\)")).toBe(true);
+    expect(declares('.settings-choice .segmented > button[aria-pressed="true"]', "background", "var\\(--on-fill\\)")).toBe(true);
+    expect(declares('.settings-choice .segmented > button[aria-pressed="true"]', "color", "var\\(--on-text\\)")).toBe(true);
+    expect(declares('.settings-choice .segmented > button[aria-pressed="true"]', "font-weight", "600")).toBe(true);
   });
 });
 

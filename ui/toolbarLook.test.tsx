@@ -36,14 +36,16 @@ describe("the toolbar's switches", () => {
     }
   });
 
-  it("have an edge when off, and keep the accent edge and fill when on", () => {
+  it("have an edge when off, and are filled with the on fill, in heavier words, when on", () => {
     const off = '.toolbar-switch[aria-pressed="false"]';
     expect(declares(off, "border-color", "var\\(--switch-off-border\\)")).toBe(true);
     expect(declares(off, "color", "var\\(--text\\)")).toBe(true);
 
     const on = '.toolbar-switch[aria-pressed="true"]';
-    expect(declares(on, "border-color", "var\\(--accent\\)")).toBe(true);
-    expect(declares(on, "background", "var\\(--lit-fill\\)")).toBe(true);
+    expect(declares(on, "border-color", "var\\(--on-fill\\)")).toBe(true);
+    expect(declares(on, "background", "var\\(--on-fill\\)")).toBe(true);
+    expect(declares(on, "color", "var\\(--on-text\\)")).toBe(true);
+    expect(declares(on, "font-weight", "600")).toBe(true);
   });
 });
 

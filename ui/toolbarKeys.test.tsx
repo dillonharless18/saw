@@ -36,9 +36,10 @@ describe("the toolbar's keys", () => {
     expect(button(name).hasAttribute("aria-keyshortcuts")).toBe(false);
   });
 
-  it("are in muted text", () => {
+  it("are in muted text, but in the words' own colour on the main action and on a switch that is on", () => {
     expect(declares(".toolbar-key", "color", "var\\(--text-muted\\)")).toBe(true);
     expect(declares("button.primary .toolbar-key", "color", "inherit")).toBe(true);
+    expect(declares('.toolbar-switch[aria-pressed="true"] .toolbar-key', "color", "inherit")).toBe(true);
     expect(rule("button.primary .toolbar-key")).not.toMatch(/opacity/);
   });
 });

@@ -405,8 +405,8 @@ interface TrackRowProps
   onExport(trackId: number): void;
 }
 
-const rowClass = (folded: boolean, isMoving: boolean, dropLine: DropLine) =>
-  ["track-row", folded && "is-folded", isMoving && "is-moving", dropLine && `drops-${dropLine}`].filter(Boolean).join(" ");
+const rowClass = ({ folded, muted }: TrackView, isMoving: boolean, dropLine: DropLine) =>
+  ["track-row", folded && "is-folded", muted && "is-muted", isMoving && "is-moving", dropLine && `drops-${dropLine}`].filter(Boolean).join(" ");
 
 const TrackRow = memo(function TrackRow({
   track,
@@ -439,7 +439,7 @@ const TrackRow = memo(function TrackRow({
   const { folded } = track;
   const menu = useMenuOpener(isRenaming, "button.track");
   return (
-    <li className={rowClass(folded, isMoving, dropLine)} style={trackColourStyle(track.colour)} onContextMenu={menu.openAtPointer} onKeyDown={menu.openFromKeys}>
+    <li className={rowClass(track, isMoving, dropLine)} style={trackColourStyle(track.colour)} onContextMenu={menu.openAtPointer} onKeyDown={menu.openFromKeys}>
       <FoldArrow track={track} onFold={() => onTrackSetting(track.id, { type: "folded", on: !folded })} />
       <TrackNameLine
         track={track}

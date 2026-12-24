@@ -16,6 +16,8 @@
   --accent-text: #16171b;
   --accent-as-words: #ff5c8a;
   --lit-fill: color-mix(in srgb, var(--accent) 22%, transparent);
+  --on-fill: var(--text-muted);
+  --on-text: var(--bg);
 
   --bus: #6ea8ff;
   --bus-fill: color-mix(in srgb, var(--bus) 10%, transparent);
@@ -286,6 +288,10 @@ button.primary .toolbar-key {
   color: inherit;
 }
 
+.toolbar-switch[aria-pressed="true"] .toolbar-key {
+  color: inherit;
+}
+
 .segmented {
   display: flex;
 }
@@ -514,7 +520,7 @@ select:disabled {
 
 .chat-entry.from-notice {
   color: var(--text-muted);
-  border-left: 2px solid var(--accent);
+  border-left: 2px solid var(--text-muted);
   padding-left: 8px;
 }
 
@@ -562,7 +568,7 @@ select:disabled {
   height: 7px;
   flex: none;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--text-muted);
   animation: chat-status-pulse 1.2s ease-in-out infinite;
 }
 
@@ -1619,7 +1625,7 @@ select:disabled {
 .pane-divider:hover::before,
 .pane-divider:focus-visible::before,
 .resizing-a-pane .pane-divider::before {
-  background: linear-gradient(to right, transparent 2px, var(--accent) 2px, var(--accent) 4px, transparent 4px);
+  background: linear-gradient(to right, transparent 2px, var(--text) 2px, var(--text) 4px, transparent 4px);
 }
 
 .pane-divider[aria-orientation="horizontal"] {
@@ -1635,7 +1641,7 @@ select:disabled {
 .pane-divider[aria-orientation="horizontal"]:hover::before,
 .pane-divider[aria-orientation="horizontal"]:focus-visible::before,
 .resizing-a-pane-down .pane-divider[aria-orientation="horizontal"]::before {
-  background: linear-gradient(to bottom, transparent 2px, var(--accent) 2px, var(--accent) 4px, transparent 4px);
+  background: linear-gradient(to bottom, transparent 2px, var(--text) 2px, var(--text) 4px, transparent 4px);
 }
 
 .pane-divider:focus-visible {
@@ -1659,7 +1665,7 @@ select:disabled {
   padding: 6px 16px;
   background: var(--surface-raised);
   border-bottom: 1px solid var(--divider);
-  border-left: 3px solid var(--accent);
+  border-left: 3px solid var(--text-muted);
 }
 
 .app-notice p {
@@ -1713,14 +1719,14 @@ select:disabled {
 }
 
 .opening-screen-card progress::-webkit-progress-value {
-  background: var(--accent);
+  background: var(--text-muted);
 }
 
 .opening-spinner {
   width: 28px;
   height: 28px;
   border: 3px solid var(--surface-raised);
-  border-top-color: var(--accent);
+  border-top-color: var(--text-muted);
   border-radius: 50%;
   animation: opening-spin 0.9s linear infinite;
 }
@@ -2110,6 +2116,11 @@ button.track-plugin-name {
   opacity: 0.45;
 }
 
+.track-row.is-muted > :not(.track-head),
+.track-row.is-muted .track-head > :not(.track-switch) {
+  opacity: 0.5;
+}
+
 .track-row.drops-above::before,
 .track-row.drops-below::after {
   content: "";
@@ -2332,9 +2343,10 @@ button.track-plugin-name {
 
 .track-switch[aria-pressed="true"],
 .toolbar-switch[aria-pressed="true"] {
-  color: var(--text);
-  border-color: var(--accent);
-  background: var(--lit-fill);
+  color: var(--on-text);
+  border-color: var(--on-fill);
+  background: var(--on-fill);
+  font-weight: 600;
 }
 
 .track-switch[aria-pressed="false"],
@@ -2368,16 +2380,17 @@ button.track-plugin-name {
 }
 
 .track-switch.is-implied[aria-pressed="false"] {
-  border-color: var(--accent);
+  border-color: var(--on-fill);
   border-style: dashed;
   color: var(--text);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  background: color-mix(in srgb, var(--on-fill) 12%, transparent);
 }
 
 .track-switch.is-overruled[aria-pressed="true"] {
-  border-color: var(--text-muted);
+  border-color: var(--on-fill);
   border-style: dashed;
-  background: var(--lit-fill);
+  color: var(--text);
+  background: color-mix(in srgb, var(--on-fill) 22%, transparent);
 }
 
 .track-tools {
@@ -2427,7 +2440,7 @@ button.track-plugin-name {
 }
 
 .knob-value {
-  stroke: var(--accent);
+  stroke: var(--text);
   stroke-width: 2.5;
 }
 
@@ -2437,7 +2450,7 @@ button.track-plugin-name {
 }
 
 .knob.slider-set-elsewhere .knob-pointer {
-  stroke: var(--accent);
+  stroke-dasharray: 2 1.5;
 }
 
 .knob:focus-visible {
@@ -2624,7 +2637,7 @@ button.track-plugin-name {
 
 .slider-fill {
   height: 100%;
-  background: var(--accent);
+  background: var(--text);
 }
 
 .slider-thumb {
@@ -2644,7 +2657,8 @@ button.track-plugin-name {
 }
 
 .slider-set-elsewhere .slider-thumb {
-  background: var(--accent);
+  border: 2px solid var(--text);
+  background: var(--surface);
 }
 
 .slider:focus-visible {
@@ -2888,7 +2902,7 @@ button.track-plugin-name {
   color: var(--text);
   background: var(--surface-raised);
   border-bottom: 1px solid var(--divider);
-  border-left: 3px solid var(--accent);
+  border-left: 3px solid var(--text-muted);
 }
 
 .tone-card h2 {
@@ -2946,7 +2960,7 @@ button.track-plugin-name {
 .tone-drums td {
   width: 12px;
   height: 10px;
-  background: var(--accent);
+  background: var(--text-muted);
   border-radius: 2px;
 }
 
@@ -3229,7 +3243,7 @@ button.track-plugin-name {
 
 .lane-switch[data-has-curve="true"]::after {
   content: " •";
-  color: var(--accent);
+  color: inherit;
 }
 
 .automation-lane {
@@ -3326,7 +3340,7 @@ button.track-plugin-name {
 }
 
 .automation-lane-curve {
-  stroke: var(--accent);
+  stroke: var(--text);
   stroke-width: 1.5;
 }
 
@@ -3341,7 +3355,7 @@ button.track-plugin-name {
   position: absolute;
   inset: 7.5px;
   box-sizing: border-box;
-  border: 1.5px solid var(--accent);
+  border: 1.5px solid var(--text);
   border-radius: 50%;
   background: var(--surface);
 }
@@ -3709,8 +3723,10 @@ button.sound-window-default {
 }
 
 .settings-choice .segmented > button[aria-pressed="true"] {
-  border-color: var(--accent);
-  background: var(--lit-fill);
+  color: var(--on-text);
+  border-color: var(--on-fill);
+  background: var(--on-fill);
+  font-weight: 600;
 }
 
 .colour-gallery {
@@ -3735,8 +3751,9 @@ button.sound-window-default {
 }
 
 .colour-tile[aria-selected="true"] {
-  border-color: var(--accent);
-  background: var(--lit-fill);
+  color: var(--on-text);
+  border-color: var(--on-fill);
+  background: var(--on-fill);
   font-weight: 600;
 }
 
@@ -3818,7 +3835,7 @@ button.sound-window-default {
 .chat-quote {
   margin: 0 0 4px;
   padding-left: 8px;
-  border-left: 2px solid var(--accent);
+  border-left: 2px solid var(--text-muted);
   color: var(--text-muted);
 }
 
@@ -4278,8 +4295,8 @@ button.chat-picture {
 }
 
 .effect-slot-switch[aria-pressed="true"] {
-  border-color: var(--accent);
-  background: var(--accent);
+  border-color: var(--on-fill);
+  background: var(--on-fill);
 }
 
 .effect-slot .effect-slot-name {
@@ -4440,7 +4457,7 @@ button.chat-picture {
   right: 0;
   bottom: 0;
   left: 0;
-  background: var(--accent);
+  background: var(--text);
 }
 
 .upright-fader-thumb {
@@ -4457,7 +4474,8 @@ button.chat-picture {
 }
 
 .upright-fader.slider-set-elsewhere .upright-fader-thumb {
-  background: var(--accent);
+  border: 2px solid var(--text);
+  background: var(--surface);
 }
 
 .level-meter.is-upright {
@@ -4638,7 +4656,7 @@ button.chat-picture {
 }
 
 .checklist-step.is-working .checklist-mark {
-  color: var(--accent);
+  color: var(--text);
 }
 
 .checklist-step.is-done .checklist-words {

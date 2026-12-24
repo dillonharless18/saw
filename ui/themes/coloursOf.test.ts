@@ -24,7 +24,7 @@ describe("the colours a colour theme sets", () => {
 
   it("are every colour token of the stylesheet, but those it works out from another token and those that suit any theme", () => {
     expect([...COLOUR_TOKENS, ...SAME_IN_EVERY_THEME, ...worksItselfOut].sort()).toEqual(inTheStylesheet);
-    expect(worksItselfOut).toEqual(["--bus-fill", "--clip-edge-held", "--lit-fill"]);
+    expect(worksItselfOut).toEqual(["--bus-fill", "--clip-edge-held", "--lit-fill", "--on-fill", "--on-text"]);
   });
 
   it.each(SIDES)("come out as exactly those tokens on the %s side, solid ones as six-digit colours and see-through ones with their strength", (side) => {

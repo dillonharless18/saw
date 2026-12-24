@@ -350,8 +350,8 @@ describe("SAW's Filter's window with a curve on a knob", () => {
     expect(window.getByRole("slider", { name: "Synth: Filter: Resonance" }).classList.contains("slider-set-elsewhere")).toBe(false);
   });
 
-  it("draws a following knob's arc, pointer and value in the muted grey, where a free knob's arc is the accent", () => {
-    expect(token(".knob-value", "stroke")).toBe("--accent");
+  it("draws a following knob's arc, pointer and value in the muted grey, where a free knob's arc is the text colour", () => {
+    expect(token(".knob-value", "stroke")).toBe("--text");
     expect(token(".drawn-knob.is-following .knob-value", "stroke")).toBe("--text-muted");
     expect(token(".drawn-knob.is-following .knob-pointer", "stroke")).toBe("--text-muted");
     expect(token(".drawn-knob.is-following .drawn-knob-value", "color")).toBe("--text-muted");

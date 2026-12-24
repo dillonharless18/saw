@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "../../App";
 import type { ProjectView } from "../../bridge";
@@ -8,7 +8,7 @@ import { createFakeBridge, type FakeHit } from "../../testing/fakeBridge";
 import { renderLoaded } from "../../testing/renderLoaded";
 import { project, useFixedRollSize } from "../../testing/rollFixture";
 import { MIC_REFUSED, NO_MICROPHONE } from "../../voiceNotices";
-import { NOTHING_TAUGHT } from "./teaching";
+import { NOTHING_TAUGHT, padShown } from "./teaching";
 
 beforeEach(useFixedRollSize);
 beforeEach(() => localStorage.clear());
@@ -33,6 +33,33 @@ async function openBeatbox(setUp: (bridge: Fake) => void = () => {}) {
 const sounds = (window: HTMLElement) => within(window).queryAllByRole("listitem").filter((item) => item.classList.contains("taught-sound"));
 const soundNames = (window: HTMLElement) => sounds(window).map((row) => row.getAttribute("aria-label"));
 const padsKept = (bridge: Fake) => bridge.taughtSoundsKept.map((sound) => sound.pad);
+
+const THE_KITS_PADS = [
+  "kick",
+  "rim",
+  "snare",
+  "clap",
+  "low tom",
+  "mid tom",
+  "high tom",
+  "closed hat",
+  "open hat",
+  "crash",
+  "ride",
+  "china",
+  "splash",
+  "tambourine",
+  "cowbell",
+  "high bongo",
+  "low bongo",
+  "high conga",
+  "low conga",
+  "high timbale",
+  "low timbale",
+  "shaker",
+  "clave",
+];
+const THE_KITS_PADS_SHOWN = THE_KITS_PADS.map(padShown);
 
 const boomTsPsh: FakeHit[] = [
   { pad: "kick", seconds: 0.2 },
@@ -75,16 +102,12 @@ describe("the Beatbox pane", () => {
 
     expect(await within(window).findByText(NOTHING_TAUGHT)).toBeTruthy();
     expect(sounds(window)).toHaveLength(0);
-    expect(within(shownIn(window, "Track")).getAllByRole("group").map((row) => row.getAttribute("aria-label"))).toEqual([
-      "Open hat",
-      "Closed hat",
-      "High tom",
-      "Mid tom",
-      "Low tom",
-      "Clap",
-      "Snare",
-      "Kick",
-    ]);
+    expect(within(shownIn(window, "Track")).getAllByRole("group").map((row) => row.getAttribute("aria-label"))).toEqual([...THE_KITS_PADS_SHOWN].reverse());
+  });
+
+  it("names the click on the rim and the long kssshhh on the crash among its starting guesses", () => {
+    expect(NOTHING_TAUGHT).toContain("a click on the rim");
+    expect(NOTHING_TAUGHT).toContain('a long "kssshhh" on the crash');
   });
 
   it("names each sound taught by its drum and its colour", async () => {
@@ -165,6 +188,47 @@ describe("the Track view", () => {
     await waitFor(() => expect(bridge.taughtSoundsKept.map((sound) => sound.hits.length)).toEqual([1, 2, 1, 1]));
   });
 
+  it("opens with its rows scrolled to the foot, where the kick is", async () => {
+    const tall = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(598);
+    try {
+      const { window } = await taughtIn("Track");
+
+      expect(shownIn(window, "Track").querySelector(".teach-track")?.scrollTop).toBe(598);
+    } finally {
+      tall.mockRestore();
+    }
+  });
+
+  it("offers every other pad of the kit in its menu, in the kit's order under one heading", async () => {
+    const { window } = await taughtIn("Track");
+
+    fireEvent.contextMenu(within(shownIn(window, "Track")).getByRole("button", { name: "Snare · green, hit 1" }));
+
+    const offered = within(screen.getByRole("menu")).getByRole("group", { name: "Move this sound to" });
+    const others = THE_KITS_PADS_SHOWN.filter((pad) => pad !== "Snare");
+    expect(within(offered).getAllByRole("menuitem").map((item) => item.getAttribute("aria-label"))).toEqual(others.map((pad) => `Move this sound to ${pad}`));
+    expect(within(offered).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(others);
+  });
+
+  it("moves a sound to a hand-percussion pad from the menu, and shows it on that pad's row", async () => {
+    const { bridge, window, user } = await taughtIn("Track");
+
+    fireEvent.contextMenu(within(shownIn(window, "Track")).getByRole("button", { name: "Snare · green, hit 1" }));
+    await user.click(screen.getByRole("menuitem", { name: "Move this sound to Cowbell" }));
+
+    await waitFor(() => expect(hitsIn(placeFor(window, "Track", "Cowbell"))).toEqual(["Cowbell · green, hit 1"]));
+    expect(padsKept(bridge)).toEqual(["kick", "closed hat", "cowbell"]);
+  });
+
+  it("moves through its menu with the arrow keys", async () => {
+    const { bridge, window, user } = await taughtIn("Track");
+    within(shownIn(window, "Track")).getByRole("button", { name: "Kick · blue, hit 1" }).focus();
+
+    await user.keyboard("{Shift>}{F10}{/Shift}{ArrowDown}{ArrowDown}{Enter}");
+
+    await waitFor(() => expect(padsKept(bridge)).toEqual(["snare", "closed hat", "snare"]));
+  });
+
   it("moves a sound from the menu too, and offers no split for a sound's only hit", async () => {
     const { bridge, window, user } = await taughtIn("Track");
 
@@ -185,7 +249,17 @@ describe("the Kit view", () => {
     expect(within(placeFor(window, "Kit", "Kick")).getByRole("button", { name: "Kick, 1 sound" })).toBeTruthy();
     expect(within(placeFor(window, "Kit", "Kick")).getByRole("button", { name: "Kick · blue, 2 hits" })).toBeTruthy();
     expect(within(placeFor(window, "Kit", "Clap")).getByRole("button", { name: "Clap, 0 sounds" })).toBeTruthy();
-    expect(within(shownIn(window, "Kit")).getAllByRole("group")).toHaveLength(8);
+    expect(within(shownIn(window, "Kit")).getAllByRole("group").map((piece) => piece.getAttribute("aria-label"))).toEqual(THE_KITS_PADS_SHOWN);
+  });
+
+  it("keeps a sound moved when its dot is dragged onto the cowbell or a cymbal", async () => {
+    const { bridge, window } = await taughtIn("Kit");
+
+    dragged(within(placeFor(window, "Kit", "Snare")).getByRole("button", { name: "Snare · green, 1 hit" }), placeFor(window, "Kit", "Cowbell"));
+    await waitFor(() => expect(within(placeFor(window, "Kit", "Cowbell")).getByRole("button", { name: "Cowbell · green, 1 hit" })).toBeTruthy());
+    dragged(within(placeFor(window, "Kit", "Closed hat")).getByRole("button", { name: "Closed hat · orange, 2 hits" }), placeFor(window, "Kit", "Crash"));
+
+    await waitFor(() => expect(padsKept(bridge)).toEqual(["kick", "crash", "cowbell"]));
   });
 
   it("moves a sound from its dot's menu, which has no hit to split", async () => {
@@ -233,7 +307,7 @@ describe("the Stacks view", () => {
 
     expect(hitsIn(placeFor(window, "Stacks", "Kick"))).toEqual(["Kick · blue, hit 1", "Kick · blue, hit 2"]);
     expect(hitsIn(placeFor(window, "Stacks", "Clap"))).toEqual([]);
-    expect(within(shownIn(window, "Stacks")).getAllByRole("group").map((column) => column.getAttribute("aria-label"))[0]).toBe("Kick");
+    expect(within(shownIn(window, "Stacks")).getAllByRole("group").map((column) => column.getAttribute("aria-label"))).toEqual(THE_KITS_PADS_SHOWN);
   });
 
   it("plays a block clicked, and keeps a sound moved when a block is dragged to another drum", async () => {
@@ -310,6 +384,17 @@ describe("the taught sounds", () => {
     expect(bridge.teachingCalls).toEqual(["snare"]);
     await waitFor(() => expect(soundNames(window)).toEqual(["Snare · blue"]));
     expect(hitsIn(placeFor(window, "Track", "Snare"))).toHaveLength(5);
+  });
+
+  it("teaches a hand-percussion pad alone when it is picked first", async () => {
+    const { bridge, window, user } = await openBeatbox(taughtBoomTsPsh);
+    await user.click(within(window).getByRole("tab", { name: "Kit" }));
+
+    await user.click(within(placeFor(window, "Kit", "Cowbell")).getByRole("button", { name: "Cowbell, 0 sounds" }));
+    await teachAPhrase(window, user, "Record Cowbell Only");
+
+    expect(bridge.teachingCalls).toEqual(["cowbell"]);
+    await waitFor(() => expect(soundNames(window)).toEqual(["Cowbell · blue"]));
   });
 
   it("picks a drum from the Kit too, and Record Any Drum lets it go", async () => {
@@ -510,6 +595,19 @@ describe("the nudge after a beatbox take", () => {
     await user.click(screen.getByRole("menuitem", { name: "This hit is a Snare" }));
 
     expect(bridge.takeHitsTaught).toEqual([[2, "snare"]]);
+  });
+
+  it("has a row for every pad of the kit, and teaches a hit onto the rim from its menu's one list", async () => {
+    const { bridge, take, user } = await nudgedOntoTheTake();
+    expect(within(take).getAllByRole("group").map((row) => row.getAttribute("aria-label"))).toEqual([...THE_KITS_PADS_SHOWN].reverse());
+
+    fireEvent.contextMenu(within(take).getByRole("button", { name: "Hit 3, Kick, unclear" }));
+    const offered = within(screen.getByRole("menu")).getByRole("group", { name: "This hit is" });
+    expect(within(offered).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(THE_KITS_PADS_SHOWN.filter((pad) => pad !== "Kick"));
+    await user.click(within(offered).getByRole("menuitem", { name: "This hit is a Rim" }));
+
+    await waitFor(() => expect(takeHitsOn(take, "Rim")).toEqual(["Hit 3, Rim"]));
+    expect(bridge.takeHitsTaught).toEqual([[2, "rim"]]);
   });
 
   it("lands the take again at Done, shows the project that gives, and takes the nudge away", async () => {

@@ -1287,7 +1287,31 @@ export const fakeLayoutOf = ({ toolbarHidden, trackHeads, othersShown, clipsShow
   arrangement,
 });
 
-const TAUGHT_PADS = ["kick", "snare", "clap", "low tom", "mid tom", "high tom", "closed hat", "open hat"] as const;
+const TAUGHT_PADS = [
+  "kick",
+  "rim",
+  "snare",
+  "clap",
+  "low tom",
+  "mid tom",
+  "high tom",
+  "closed hat",
+  "open hat",
+  "crash",
+  "ride",
+  "china",
+  "splash",
+  "tambourine",
+  "cowbell",
+  "high bongo",
+  "low bongo",
+  "high conga",
+  "low conga",
+  "high timbale",
+  "low timbale",
+  "shaker",
+  "clave",
+] as const;
 
 export interface FakeHit {
   pad: string;

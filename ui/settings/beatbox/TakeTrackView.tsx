@@ -1,12 +1,13 @@
-import { useRef, useState, type CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 
 import type { TakeView } from "../../bridge";
-import { useClosedByEscapeOrAPressOutside, useFirstItemFocused } from "../../menuFocus";
+import { MenuPanel } from "../../TrackMenu";
 import { classNames } from "./classNames";
 import { OtherPadItems } from "./OtherPadItems";
 import { padShown } from "./teaching";
 import { takeHitsPlaced, takeHitShownName, takeWords, type PlacedTakeHit } from "./takeToFix";
 import { colourShown } from "./teachingViews";
+import { useOpenedAtTheFoot } from "./useOpenedAtTheFoot";
 import { usePadDrag } from "./useSoundDrag";
 import { menuOpenersAt } from "./viewProps";
 
@@ -28,21 +29,19 @@ interface TakeTrackViewProps {
 }
 
 function TakeHitMenu({ at, pads, onTeach, onClose }: { at: TakeMenuAt; pads: readonly string[]; onTeach(hit: number, pad: string): void; onClose(): void }) {
-  const menu = useRef<HTMLDivElement>(null);
-  useClosedByEscapeOrAPressOutside(menu, onClose);
-  useFirstItemFocused(menu, at);
   return (
-    <div ref={menu} role="menu" aria-label={takeHitShownName(at.hit)} className="clip-menu" style={{ position: "fixed", left: at.x, top: at.y }}>
+    <MenuPanel label={takeHitShownName(at.hit)} at={at} className="clip-menu pad-menu" onClose={onClose}>
       <OtherPadItems
         pads={pads}
         on={at.hit.pad}
+        heading="This hit is"
         words={(pad) => `This hit is a ${padShown(pad)}`}
         onPad={(pad) => {
           onClose();
           onTeach(at.hit.hit, pad);
         }}
       />
-    </div>
+    </MenuPanel>
   );
 }
 
@@ -52,12 +51,13 @@ export function TakeTrackView({ take, busy, onTeach, onPlay }: TakeTrackViewProp
   const { hits, length } = takeHitsPlaced(take.hits);
   const width = Math.max(LEAST_WIDTH, Math.ceil(length * PIXELS_PER_SECOND));
   const rows = [...take.taught.pads].reverse();
+  const scroller = useOpenedAtTheFoot<HTMLDivElement>();
   return (
     <section className="teach-take" aria-label={`Your take on ${take.track}`}>
       <h3 className="teach-take-title">Your take on {take.track}</h3>
       <p className="settings-hint">{takeWords(take.hits)}</p>
       <div className="teach-view">
-        <div className="teach-track">
+        <div ref={scroller} className="teach-track">
           <div className="teach-track-pads">
             {rows.map((pad) => (
               <span key={pad} className="teach-track-pad">

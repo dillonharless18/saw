@@ -1,7 +1,5 @@
-import { useRef } from "react";
-
 import type { TaughtSoundView } from "../../bridge";
-import { useClosedByEscapeOrAPressOutside, useFirstItemFocused } from "../../menuFocus";
+import { MenuPanel } from "../../TrackMenu";
 import { OtherPadItems } from "./OtherPadItems";
 import { padShown } from "./teaching";
 import { soundShownName } from "./teachingViews";
@@ -22,22 +20,13 @@ interface HitMenuProps {
 }
 
 export function HitMenu({ at, pads, onSplit, onMove, onClose }: HitMenuProps) {
-  const menu = useRef<HTMLDivElement>(null);
-  useClosedByEscapeOrAPressOutside(menu, onClose);
-  useFirstItemFocused(menu, at);
   const { sound, hit } = at;
   const chosen = (act: () => void) => () => {
     onClose();
     act();
   };
   return (
-    <div
-      ref={menu}
-      role="menu"
-      aria-label={hit === null ? soundShownName(sound) : `${soundShownName(sound)}, hit ${hit + 1}`}
-      className="clip-menu"
-      style={{ position: "fixed", left: at.x, top: at.y }}
-    >
+    <MenuPanel label={hit === null ? soundShownName(sound) : `${soundShownName(sound)}, hit ${hit + 1}`} at={at} className="clip-menu pad-menu" onClose={onClose}>
       {hit !== null && (
         <>
           <button
@@ -52,7 +41,13 @@ export function HitMenu({ at, pads, onSplit, onMove, onClose }: HitMenuProps) {
           <hr className="hit-menu-divider" />
         </>
       )}
-      <OtherPadItems pads={pads} on={sound.pad} words={(pad) => `Move this sound to ${padShown(pad)}`} onPad={(pad) => chosen(() => onMove(sound.id, pad))()} />
-    </div>
+      <OtherPadItems
+        pads={pads}
+        on={sound.pad}
+        heading="Move this sound to"
+        words={(pad) => `Move this sound to ${padShown(pad)}`}
+        onPad={(pad) => chosen(() => onMove(sound.id, pad))()}
+      />
+    </MenuPanel>
   );
 }

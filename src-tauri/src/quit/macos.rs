@@ -79,7 +79,7 @@ fn bring_forward(app: &AppHandle, application: &NSApplication) {
             }
         }
     }
-    #[allow(deprecated)]
+    #[expect(deprecated, reason = "brings SAW forward even while another app is in front, so the quit prompt is never asked out of sight")]
     application.activateIgnoringOtherApps(true);
     application.requestUserAttention(NSRequestUserAttentionType::CriticalRequest);
 }

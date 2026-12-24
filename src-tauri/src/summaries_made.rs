@@ -25,7 +25,7 @@ pub(crate) fn summaries_file_in(config: &Path) -> PathBuf {
 }
 
 fn fingerprint(key: [u64; 2], summary: &ChatSummary) -> u64 {
-    #[allow(deprecated)]
+    #[expect(deprecated, reason = "std's only keyed hasher, SipHash-2-4, whose output stays the same across releases as saved fingerprints need, with no new crate")]
     let mut hasher = std::hash::SipHasher::new_with_keys(key[0], key[1]);
     hasher.write(&summary.covers.to_le_bytes());
     hasher.write(summary.text.as_bytes());

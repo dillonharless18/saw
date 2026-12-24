@@ -1,4 +1,4 @@
-#![allow(dead_code)]
+#![expect(dead_code, reason = "each test file uses only some of the shared helpers")]
 
 pub mod audio_takes;
 pub mod counting;

@@ -50,10 +50,8 @@ pub fn allocations_and_frees_while(work: impl FnOnce()) -> usize {
     COUNTED.with(Cell::get)
 }
 
-#[allow(dead_code)]
 pub const MIB: usize = 1 << 20;
 
-#[allow(dead_code)]
 pub fn most_bytes_held_while<T>(work: impl FnOnce() -> T) -> (T, usize) {
     let before = LIVE_BYTES.with(Cell::get);
     PEAK_BYTES.with(|peak| peak.set(before));

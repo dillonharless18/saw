@@ -1,4 +1,5 @@
 #[path = "../../../crates/saw-engine/tests/counting/mod.rs"]
+#[expect(dead_code, reason = "the app's tests count allocations but never measure the most bytes held, which only the engine's tests do")]
 mod counting;
 
 #[cfg(target_os = "macos")]

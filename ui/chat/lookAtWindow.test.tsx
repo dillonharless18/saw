@@ -8,7 +8,7 @@ import { WINDOW_SEEN } from "../model/tools";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
-import { asks, createScriptedProvider, says } from "../testing/scriptedProvider";
+import { asks, createScriptedProvider, says, stalls } from "../testing/scriptedProvider";
 import type { PictureDrawing } from "./readPicture";
 import { MOST_PICTURE_DATA_IN_A_CONVERSATION, type Size } from "./pictures";
 import { NO_ROOM_FOR_THE_WINDOW } from "./windowLook";
@@ -73,6 +73,19 @@ describe("Claude looks at SAW's window", () => {
     expect(shown.querySelector("img")?.getAttribute("src")).toBe(`data:image/png;base64,${WINDOW_AS_IT_IS}`);
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Picture" })).toBeNull());
+  });
+
+  it("known bug 512: the line saying Claude looked at the window shows only once the reply ends", async () => {
+    const provider = createScriptedProvider(asks(LOOK), stalls("Still looking at the mix…"));
+    const bridge = createFakeBridge(project);
+    await renderLoaded(<App bridge={bridge} createProvider={() => provider} pictureDrawing={drawingOf({ width: 1200, height: 800 })} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByLabelText("Ask Claude"));
+    await user.keyboard("does my mix look balanced?{Enter}");
+    await screen.findByText("Still looking at the mix…");
+
+    expect(bridge.lookAtWindowCalls).toBe(1);
+    expect(screen.queryByRole("button", { name: "Claude looked at the window" })).toBeNull();
   });
 
   it("tells Claude when SAW could not take the picture, and shows no line", async () => {

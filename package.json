@@ -11,7 +11,8 @@
     "tauri": "tauri",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:all": "cargo nextest run --workspace && vitest run"
+    "lint": "cargo clippy --workspace --all-targets -- -D warnings",
+    "test:all": "npm run lint && cargo nextest run --workspace && vitest run"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.8.0",

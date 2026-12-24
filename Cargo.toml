@@ -2,6 +2,11 @@
 resolver = "3"
 members = ["crates/saw-channel", "crates/saw-core", "crates/saw-disk", "crates/saw-engine", "crates/saw-mcp", "crates/saw-plugin-host", "crates/saw-test-folders", "src-tauri"]
 
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+
 [profile.release]
 codegen-units = 1
 lto = true

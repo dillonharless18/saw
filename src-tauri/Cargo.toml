@@ -48,3 +48,6 @@ objc2-speech = { version = "0.3", default-features = false, features = ["std", "
 
 [dev-dependencies]
 saw-test-folders = { path = "../crates/saw-test-folders" }
+
+[lints]
+workspace = true

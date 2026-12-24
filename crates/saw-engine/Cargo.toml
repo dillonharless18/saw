@@ -13,3 +13,6 @@ rubato = "5.1.0"
 symphonia = { version = "0.5.4", default-features = false, features = ["mp3", "aac", "alac", "isomp4"] }
 saw-core = { version = "0.1.0", path = "../saw-core" }
 saw-disk = { path = "../saw-disk" }
+
+[lints]
+workspace = true

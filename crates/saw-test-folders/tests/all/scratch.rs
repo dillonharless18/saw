@@ -22,6 +22,7 @@ fn filled(folder: &Path) {
 }
 
 #[test]
+#[expect(clippy::disallowed_methods, reason = "the test checks the scratch path against the temp folder itself")]
 fn a_scratch_path_is_under_the_temp_folder_named_saw_and_not_made_yet() {
     let folder = scratch("named");
     assert!(folder.starts_with(std::env::temp_dir()), "{folder:?}");

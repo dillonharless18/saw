@@ -5,6 +5,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 pub fn scratch(label: &str) -> PathBuf {
+    #[expect(clippy::disallowed_methods, reason = "this is the one place a test's scratch path is made under the temp folder")]
     let path = std::env::temp_dir().join(format!("saw-test-{}-{:016x}-{label}", std::process::id(), this_tests_mark()));
     let left_by_an_earlier_run = remove_all(std::slice::from_ref(&path));
     assert!(left_by_an_earlier_run.is_empty(), "{path:?} is left from an earlier run and cannot be removed");

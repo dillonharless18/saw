@@ -8,3 +8,6 @@ license = "MIT OR Apache-2.0"
 midly = { version = "0.5.3", default-features = false, features = ["alloc", "std"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
+
+[lints]
+workspace = true

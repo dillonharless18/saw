@@ -11,3 +11,6 @@ serde_json = "1.0.157"
 
 [dev-dependencies]
 tokio = { version = "1.54.1", features = ["io-util", "macros", "rt", "time"] }
+
+[lints]
+workspace = true

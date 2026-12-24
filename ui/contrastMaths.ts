@@ -39,5 +39,7 @@ export function flattened(layers: readonly (ReadColour | null)[]): Rgb | null {
   return above.reduce(laidOver, bottom.rgb);
 }
 
-export const mostReadableOn = (ground: Rgb, inks: readonly Rgb[]): number =>
-  inks.reduce((best, ink, place) => (ratio(ink, ground) > ratio(inks[best], ground) ? place : best), 0);
+const worstOn = (grounds: readonly Rgb[], ink: Rgb) => Math.min(...grounds.map((ground) => ratio(ink, ground)));
+
+export const mostReadableOnEvery = (grounds: readonly Rgb[], inks: readonly Rgb[]): number =>
+  inks.reduce((best, ink, place) => (worstOn(grounds, ink) > worstOn(grounds, inks[best]) ? place : best), 0);

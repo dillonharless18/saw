@@ -27,6 +27,8 @@ added rather than notes changed in place.
 - The piano roll paints a lyric inside its note's bar, from the bar's
   left, clipped to the bar, in `--note-lyric`, as large as the row
   allows up to 12 px; a row under 9 px or a bar too narrow shows none.
+  Its colour is superseded by ADR 114: the more readable of `--lyric-dark`
+  and `--lyric-light` on the note as drawn.
   The drum step grid opens no box.
 - A lyric is typed in a box laid over its note, opened by
   double-clicking the note or by L with notes chosen (the earliest).

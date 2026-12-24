@@ -1,17 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import type { NoteView } from "../bridge";
-import { flattened, ratio, readColour } from "../contrastMaths";
+import { ratio, readColour } from "../contrastMaths";
 import { stylesheetColours } from "../testing/themeRules";
 import { WORDS_RATIO } from "../themeContrast";
 import { coloursOf } from "../themes/coloursOf";
 import { GALLERY } from "../themes/gallery";
 import { SIDES } from "../themes/tokens";
 import { MAX_VELOCITY, MIN_VELOCITY } from "./editing";
-import { semitoneRows, type Viewport } from "./geometry";
-import { lyricColour, readableInk } from "./lyricInk";
+import { padRows, semitoneRows, type Viewport } from "./geometry";
+import { groundAsDrawn, readableInk, writtenIn } from "./lyricInk";
 import { ROLL_COLOUR_TOKENS } from "./paintRoll";
-import { notePaint, type Colours, type Layer, type NoteState, type Veil } from "./rollPicture";
+import { notePaint, type Colours, type Layer, type LyricPaint, type NoteState, type Veil } from "./rollPicture";
 
 const rollColoursOf = (tokens: Readonly<Record<string, string>>): Colours =>
   Object.fromEntries(Object.entries(ROLL_COLOUR_TOKENS).map(([colour, token]) => [colour, tokens[token] ?? ""])) as Colours;
@@ -21,15 +21,10 @@ const EVERY_THEME = [
   ...GALLERY.flatMap(({ name, theme }) => (theme ? SIDES.map((side) => [`${name} ${side}`, rollColoursOf(coloursOf(theme, side).tokens)] as const) : [])),
 ];
 
-const asDrawn = (colours: Colours, layers: readonly Layer[]) =>
-  flattened(layers.map(({ colour, alpha }) => {
-    const read = readColour(colours[colour]);
-    return read && { rgb: read.rgb, alpha: read.alpha * alpha };
-  }));
-
 describe("the ink a lyric on a note is written in", () => {
   const colours = EVERY_THEME[0][1];
   const on = (colour: "keyWhite" | "keyBlack", alpha: number): Layer[] => [{ colour, alpha: 1 }, { colour: "note", alpha }];
+  const lyric = (ink: LyricPaint["ink"]): LyricPaint => ({ text: "la", font: "12px system-ui", ink, x: 13, y: 30, within: { x: 10, y: 20, width: 60, height: 18 } });
 
   it("is the dark one or the light one, whichever stands further from the note as drawn on its row", () => {
     const pale: Colours = { ...colours, keyWhite: "#ffffff", note: "#bbbbbb" };
@@ -39,45 +34,69 @@ describe("the ink a lyric on a note is written in", () => {
     expect(readableInk(deep, on("keyWhite", 0.05))).toBe("lyricDark");
   });
 
+  it("is chosen stretch by stretch where the note crosses from one ground to another, each in the ink that reads on its own", () => {
+    const greys: Colours = { ...colours, keyWhite: "#e0e0e0", keyBlack: "#141414", note: "#000000" };
+    expect(writtenIn(greys, lyric({ readableOver: [{ from: 10, to: 40, over: on("keyWhite", 0) }, { from: 40, to: 70, over: on("keyBlack", 0) }] }))).toEqual([
+      { colour: "lyricDark", x: 10, width: 30 },
+      { colour: "lyricLight", x: 40, width: 30 },
+    ]);
+  });
+
   it("is the dark one where a colour cannot be read, such as on a page with no stylesheet", () => {
     expect(readableInk({ ...colours, note: "" }, on("keyWhite", 1))).toBe("lyricDark");
     expect(readableInk({ ...colours, lyricLight: "" }, on("keyWhite", 1))).toBe("lyricDark");
   });
 
   it("is the fixed colour a lyric names, as a proposed note's does", () => {
-    expect(lyricColour(colours, { colour: "noteProposedLyric" })).toBe("noteProposedLyric");
+    expect(writtenIn(colours, lyric({ colour: "noteProposedLyric" }))).toEqual([{ colour: "noteProposedLyric", x: 10, width: 60 }]);
   });
 });
 
 describe("a lyric on a note, in SAW's own colours and every colour theme of the gallery, dark and light", () => {
-  const vp: Viewport = { startTick: 0, endTick: 7_680, rows: semitoneRows({ lowPitch: 48, highPitch: 71 }), width: 768, height: 480 };
+  const BAR = 3_840;
+  const keys: Viewport = { startTick: 0, endTick: 4 * BAR, rows: semitoneRows({ lowPitch: 48, highPitch: 71 }), width: 768, height: 480 };
+  const pads: Viewport = { startTick: 0, endTick: 4 * BAR, rows: padRows([{ pitch: 36 }, { pitch: 38 }]), width: 768, height: 120 };
   const none = new Set<string>();
-  const veils: (Veil | null)[] = [null, { colour: "cycleRegion", over: { startTick: 0, endTick: 7_680 } }, { colour: "cycleRegionOff", over: { startTick: 0, endTick: 7_680 } }];
+  const overTheSecondBar = { startTick: BAR, endTick: 2 * BAR };
+  const veils: (Veil | null)[] = [null, { colour: "cycleRegion", over: overTheSecondBar }, { colour: "cycleRegionOff", over: overTheSecondBar }];
+  const gapsOf: (readonly { startTick: number; endTick: number }[])[] = [[], [{ startTick: 0, endTick: BAR }]];
   const ON_A_WHITE_KEY = 60;
   const ON_A_BLACK_KEY = 61;
+  const A_PAD = 38;
+  const STARTS = [BAR / 2, BAR - 240];
   const velocities = Array.from({ length: MAX_VELOCITY - MIN_VELOCITY + 1 }, (_, place) => MIN_VELOCITY + place);
+  const places = [
+    { vp: keys, pitches: [ON_A_WHITE_KEY, ON_A_BLACK_KEY], cells: null },
+    { vp: pads, pitches: [A_PAD], cells: { grid: 240, ticksPerBeat: 960 } },
+  ];
 
-  it("reads at 4.5:1 or better at every velocity, chosen or not, on every kind of row, bare or under the cycle on or off", () => {
+  it("reads at 4.5:1 or better on every ground under it, at every velocity, chosen or not, on every kind of row, in or out of the cycle, across its edge, between clips and on the pad view's cells", () => {
     expect(EVERY_THEME).toHaveLength(32);
     const short: string[] = [];
     for (const [theme, colours] of EVERY_THEME) {
-      for (const veil of veils) {
-        for (const selected of [none, new Set(["1:1"])]) {
-          const state: NoteState = { selected, removed: none, dragged: none, hearingProposal: false, preview: {}, veil: veil ?? { colour: "cycleRegion", over: { startTick: 0, endTick: 0 } }, cells: null };
-          for (const pitch of [ON_A_WHITE_KEY, ON_A_BLACK_KEY]) {
-            for (const velocity of velocities) {
-              const sung: NoteView = { clipId: 1, noteId: 1, trackId: 1, pitch, startTick: 960, durationTicks: 480, velocity, lyric: "la" };
-              const ink = notePaint(sung, state, vp).lyric!.ink;
-              if (!("readableOver" in ink)) throw new Error("a note's lyric should be told what it is written over");
-              const ground = asDrawn(colours, ink.readableOver)!;
-              const written = readColour(colours[lyricColour(colours, ink)])!.rgb;
-              const got = ratio(written, ground);
-              if (!(got >= WORDS_RATIO)) short.push(`${theme}, velocity ${velocity}, pitch ${pitch}, ${selected.size ? "chosen" : "not chosen"}, ${veil?.colour ?? "no veil"}: ${got.toFixed(2)}`);
+      for (const { vp, pitches, cells } of places) {
+        for (const veil of veils) {
+          for (const gaps of gapsOf) {
+            for (const selected of [none, new Set(["1:1"])]) {
+              const state: NoteState = { selected, removed: none, dragged: none, hearingProposal: false, preview: {}, veil, cells, gaps };
+              for (const pitch of pitches) {
+                for (const startTick of STARTS) {
+                  for (const velocity of velocities) {
+                    const sung: NoteView = { clipId: 1, noteId: 1, trackId: 1, pitch, startTick, durationTicks: 480, velocity, lyric: "la" };
+                    const painted = notePaint(sung, state, vp).lyric!;
+                    const { ink } = painted;
+                    if (!("readableOver" in ink)) throw new Error("a note's lyric should be told what it is written over");
+                    const written = writtenIn(colours, painted).map(({ colour }) => readColour(colours[colour])!.rgb);
+                    const got = Math.min(...ink.readableOver.map(({ over }, place) => ratio(written[place], groundAsDrawn(colours, over)!)));
+                    if (!(got >= WORDS_RATIO)) short.push(`${theme}, pitch ${pitch} at ${startTick}, velocity ${velocity}, ${selected.size ? "chosen" : "not chosen"}, ${veil?.colour ?? "no cycle"}, ${gaps.length} gaps: ${got.toFixed(2)}`);
+                  }
+                }
+              }
             }
           }
         }
       }
     }
     expect(short).toEqual([]);
-  });
+  }, 120_000);
 });

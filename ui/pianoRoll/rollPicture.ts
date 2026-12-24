@@ -75,7 +75,13 @@ export interface Layer {
   alpha: number;
 }
 
-export type LyricInk = { colour: Colour } | { readableOver: Layer[] };
+export interface Stretch {
+  from: number;
+  to: number;
+  over: Layer[];
+}
+
+export type LyricInk = { colour: Colour } | { readableOver: Stretch[] };
 
 export interface LyricPaint {
   text: string;
@@ -307,8 +313,9 @@ export interface CellsShown {
 }
 
 export interface RollGround {
-  veil: Veil;
+  veil: Veil | null;
   cells: CellsShown | null;
+  gaps: readonly TickRange[];
 }
 
 export interface NoteState extends RollGround {
@@ -333,15 +340,43 @@ const LYRIC_INSET = 3;
 
 const solid = (colour: Colour): Layer => ({ colour, alpha: 1 });
 const rowBand = (pitch: number, rows: Rows): RollRow["band"] => (rows.kind === "pads" ? "pad" : keyBand(pitch));
-const startsUnder = ({ startTick }: NoteLike, { over }: Veil) => startTick >= over.startTick && startTick < over.endTick;
+const within = (tick: number, { startTick, endTick }: TickRange) => tick >= startTick && tick < endTick;
 const cellAlpha = (tick: number, ticksPerBeat: number) => (onStrongBeat(tick, ticksPerBeat) ? 1 : WEAK_BEAT_CELL_ALPHA);
+function cellSteps(from: number, to: number, { grid }: CellsShown): number[] {
+  const steps: number[] = [];
+  for (let step = snapDown(from, grid) + grid; step < to; step += grid) steps.push(step);
+  return steps;
+}
 
-export function groundUnder(note: NoteLike, { veil, cells }: RollGround, rows: Rows): Layer[] {
+function ticksWhereTheGroundChanges(note: NoteLike, { veil, cells, gaps }: RollGround): number[] {
+  const end = note.startTick + note.durationTicks;
+  const edges = [...(veil ? [veil.over.startTick, veil.over.endTick] : []), ...gaps.flatMap((gap) => [gap.startTick, gap.endTick]), ...(cells ? cellSteps(note.startTick, end, cells) : [])];
+  return [...new Set([note.startTick, ...edges.filter((tick) => tick > note.startTick && tick < end)])].sort((a, b) => a - b);
+}
+
+function groundAt(tick: number, row: Layer, { veil, cells, gaps }: RollGround): Layer[] {
   return [
-    solid(KEY_FILL[rowBand(note.pitch, rows)]),
-    ...(startsUnder(note, veil) ? [solid(veil.colour)] : []),
-    ...(cells ? [{ colour: CELL_FILL, alpha: cellAlpha(snapDown(note.startTick, cells.grid), cells.ticksPerBeat) }] : []),
+    row,
+    ...(gaps.some((gap) => within(tick, gap)) ? [solid("clipGap")] : []),
+    ...(veil && within(tick, veil.over) ? [solid(veil.colour)] : []),
+    ...(cells ? [{ colour: CELL_FILL, alpha: cellAlpha(snapDown(tick, cells.grid), cells.ticksPerBeat) }] : []),
   ];
+}
+
+const sameGround = (one: readonly Layer[], other: readonly Layer[]) => JSON.stringify(one) === JSON.stringify(other);
+
+function joinedWhereAlike(stretches: readonly Stretch[]): Stretch[] {
+  return stretches.reduce<Stretch[]>((joined, next) => {
+    const last = joined.at(-1);
+    return last && sameGround(last.over, next.over) ? [...joined.slice(0, -1), { ...last, to: next.to }] : [...joined, next];
+  }, []);
+}
+
+export function stretchesUnder(note: NoteLike, ground: RollGround, vp: Viewport): Stretch[] {
+  const row = solid(KEY_FILL[rowBand(note.pitch, vp.rows)]);
+  const ticks = ticksWhereTheGroundChanges(note, ground);
+  const ends = [...ticks.slice(1), note.startTick + note.durationTicks];
+  return joinedWhereAlike(ticks.map((tick, place) => ({ from: tickToX(tick, vp), to: tickToX(ends[place], vp), over: groundAt(tick, row, ground) })));
 }
 
 export function lyricPaint(lyric: string, body: Rect, ink: LyricInk): LyricPaint | null {
@@ -364,7 +399,7 @@ export function notePaint(note: NoteView, state: NoteState, vp: Viewport): NoteP
     ghost: leftBehind ? filledAt(note, vp) : null,
     body,
     removalRing: removed ? removalRing(r) : null,
-    lyric: lyricPaint(note.lyric, body.rect, { readableOver: [...groundUnder(drawnAt, state, vp.rows), { colour: body.colour, alpha: body.alpha }] }),
+    lyric: lyricPaint(note.lyric, body.rect, { readableOver: stretchesUnder(drawnAt, state, vp).map((stretch) => ({ ...stretch, over: [...stretch.over, { colour: body.colour, alpha: body.alpha }] })) }),
   };
 }
 
@@ -441,6 +476,7 @@ export function rollPicture(scene: RollScene): RollPicture {
   const proposal = project.proposal;
   const hearingProposal = proposal?.hearing === "proposal";
   const proposed = showingPart(proposal);
+  const gaps = gapsOnTheShownTrack(project);
   const state: NoteState = {
     selected: noteKeys(scene.selection),
     removed: noteKeys(proposed?.removed ?? []),
@@ -449,13 +485,14 @@ export function rollPicture(scene: RollScene): RollPicture {
     preview: drag ? dragPreview(drag, project, vp, grid) : {},
     veil: cycleVeil(scene.cycle, project.cycleOn),
     cells: cells === null ? null : { grid, ticksPerBeat: project.ticksPerBeat },
+    gaps,
   };
   return {
     clearArea: { x: 0, y: 0, width: vp.width + gutter, height: vp.height },
     rows: scene.rows.map((row) => rowPaint(row, vp, gutter)),
     gutter,
     gridArea: { x: 0, y: 0, width: vp.width, height: vp.height },
-    gaps: gapFills(gapsOnTheShownTrack(project), vp),
+    gaps: gapFills(gaps, vp),
     cycle: cycleFill(scene.cycle, project.cycleOn, vp),
     cells,
     lines: gridLines(project, vp, grid, cells !== null),

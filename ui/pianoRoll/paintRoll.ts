@@ -1,5 +1,5 @@
 import type { Rect } from "./geometry";
-import { lyricColour } from "./lyricInk";
+import { writtenIn } from "./lyricInk";
 import { clipToGrid, themeColours } from "./painting";
 import { CELL_FILL, type AddedPaint, type BoxPaint, type CellColumn, type Colour, type Colours, type Fill, type GridLine, type LyricPaint, type NotePaint, type RollPicture, type RowPaint, type ShadedRect } from "./rollPicture";
 
@@ -104,16 +104,19 @@ function paintShadedNotes(ctx: Ctx, colours: Colours, shaded: ShadedRect[]) {
 
 function paintLyric(ctx: Ctx, colours: Colours, lyric: LyricPaint | null) {
   if (!lyric) return;
-  ctx.save();
-  ctx.beginPath();
-  ctx.rect(lyric.within.x, lyric.within.y, lyric.within.width, lyric.within.height);
-  ctx.clip();
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = colours[lyricColour(colours, lyric.ink)];
-  ctx.font = lyric.font;
-  ctx.textBaseline = "middle";
-  ctx.fillText(lyric.text, lyric.x, lyric.y);
-  ctx.restore();
+  const { within } = lyric;
+  for (const { colour, x, width } of writtenIn(colours, lyric)) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(Math.max(x, within.x), within.y, Math.min(x + width, within.x + within.width) - Math.max(x, within.x), within.height);
+    ctx.clip();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = colours[colour];
+    ctx.font = lyric.font;
+    ctx.textBaseline = "middle";
+    ctx.fillText(lyric.text, lyric.x, lyric.y);
+    ctx.restore();
+  }
 }
 
 function paintNote(ctx: Ctx, colours: Colours, { ghost, body, removalRing, lyric }: NotePaint) {

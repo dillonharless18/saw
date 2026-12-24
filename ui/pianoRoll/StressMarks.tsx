@@ -35,6 +35,8 @@ const told = (mark: StressMark) => {
   return `Click to make it ${clickMakes(nextOnClick(mark.stress))}`;
 };
 
+const markClassName = (mark: StressMark) => `stress-mark is-${stressOf(mark)}${mark.yours ? " is-yours" : ""}`;
+
 const inView = (x: number, viewport: Viewport) => x >= 0 && x < viewport.width;
 
 export function StressMarks({ marks, viewport, gutter, onMark }: StressMarksProps) {
@@ -47,7 +49,7 @@ export function StressMarks({ marks, viewport, gutter, onMark }: StressMarksProp
           <button
             key={noteKey(mark.note)}
             type="button"
-            className={`stress-mark is-${stressOf(mark)}${mark.yours ? " is-yours" : ""}`}
+            className={markClassName(mark)}
             aria-label={named(mark)}
             title={`${named(mark)}. ${told(mark)}. ${LEGEND}.`}
             disabled={mark.splitNotSung !== null}

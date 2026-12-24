@@ -327,11 +327,18 @@ function sungAs(word: SungWord, verdict: Verdict): SungStress[] {
   return word.syllables.map((syllable, place) => ({ syllable, stress: verdict.stresses[place], judged: judgedWord }));
 }
 
-function judged(words: readonly SungWord[], answers: ReadonlyMap<string, StressAnswer>, splits: Splits): { check: StressCheck; sung: SungStress[] } {
+type AnswerOf = (word: SungWord) => StressAnswer | undefined;
+
+const answerByKey =
+  (answers: ReadonlyMap<string, StressAnswer>): AnswerOf =>
+  (word) =>
+    answers.get(word.key);
+
+function judged(words: readonly SungWord[], answerOf: AnswerOf, splits: Splits): { check: StressCheck; sung: SungStress[] } {
   const check: StressCheck = { findings: [], unknown: [], notLinedUp: [], splitNotSung: [], yours: [], chosen: [], choices: [], shared: 0, words: 0 };
   const sung: SungStress[] = [];
   for (const word of words) {
-    const answer = answers.get(word.key);
+    const answer = answerOf(word);
     const verdict = verdictOn(word, answer, splits.get(word.key));
     tally(check, word, answer, verdict);
     sung.push(...sungAs(word, verdict));
@@ -340,7 +347,7 @@ function judged(words: readonly SungWord[], answers: ReadonlyMap<string, StressA
 }
 
 export function lyricStressCheck({ trackId, words, answers, splits, meter }: StressCheckInput): StressCheck {
-  const { check, sung } = judged(words, answers, splits);
+  const { check, sung } = judged(words, answerByKey(answers), splits);
   const found: Found[] = [];
   const wordsFound = new Set<SungWord>();
   sung.forEach(({ judged: judgedWord }, at) => {

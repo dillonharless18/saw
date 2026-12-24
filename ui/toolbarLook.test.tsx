@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { cleanup, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -8,21 +6,12 @@ import type { KeyView, ProjectView } from "./bridge";
 import { createFakeBridge } from "./testing/fakeBridge";
 import { renderLoaded } from "./testing/renderLoaded";
 import { project, useFixedRollSize } from "./testing/rollFixture";
+import { declares, rule } from "./testing/themeRules";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
 const cMajor: KeyView = { root: 0, scale: "major", pitchClasses: [0, 2, 4, 5, 7, 9, 11] };
-
-const theme = readFileSync(join(__dirname, "theme.css"), "utf8");
-
-const rule = (selector: string) => {
-  const at = theme.search(new RegExp(`\\n${selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(,| \\{)`));
-  expect(at).toBeGreaterThan(-1);
-  return theme.slice(at, theme.indexOf("}", at));
-};
-
-const declares = (body: string, property: string, value: string) => new RegExp(`\\s${property}:\\s*${value.replace(/[()]/g, "\\$&")};`).test(body);
 
 async function toolbar(start: ProjectView = project) {
   await renderLoaded(<App bridge={createFakeBridge(start)} />);
@@ -48,13 +37,13 @@ describe("the toolbar's switches", () => {
   });
 
   it("have an edge when off, and keep the accent edge and fill when on", () => {
-    const off = rule('.toolbar-switch[aria-pressed="false"]');
-    expect(declares(off, "border-color", "var(--switch-off-border)")).toBe(true);
-    expect(declares(off, "color", "var(--text)")).toBe(true);
+    const off = '.toolbar-switch[aria-pressed="false"]';
+    expect(declares(off, "border-color", "var\\(--switch-off-border\\)")).toBe(true);
+    expect(declares(off, "color", "var\\(--text\\)")).toBe(true);
 
-    const on = rule('.toolbar-switch[aria-pressed="true"]');
-    expect(declares(on, "border-color", "var(--accent)")).toBe(true);
-    expect(declares(on, "background", "var(--lit-fill)")).toBe(true);
+    const on = '.toolbar-switch[aria-pressed="true"]';
+    expect(declares(on, "border-color", "var\\(--accent\\)")).toBe(true);
+    expect(declares(on, "background", "var\\(--lit-fill\\)")).toBe(true);
   });
 });
 
@@ -85,11 +74,11 @@ describe("Keyboard and Voice", () => {
   });
 
   it("share their inner edge and square their inner corners", () => {
-    expect(declares(rule(".segmented > button"), "border-radius", "0")).toBe(true);
-    expect(declares(rule(".segmented > button + button"), "margin-left", "-1px")).toBe(true);
-    expect(declares(rule(".segmented > button:first-child"), "border-radius", "6px 0 0 6px")).toBe(true);
-    expect(declares(rule(".segmented > button:last-child"), "border-radius", "0 6px 6px 0")).toBe(true);
-    expect(declares(rule('.segmented > button[aria-pressed="true"]'), "z-index", "1")).toBe(true);
-    expect(declares(rule(".segmented > button:focus-visible"), "z-index", "2")).toBe(true);
+    expect(declares(".segmented > button", "border-radius", "0")).toBe(true);
+    expect(declares(".segmented > button + button", "margin-left", "-1px")).toBe(true);
+    expect(declares(".segmented > button:first-child", "border-radius", "6px 0 0 6px")).toBe(true);
+    expect(declares(".segmented > button:last-child", "border-radius", "0 6px 6px 0")).toBe(true);
+    expect(declares('.segmented > button[aria-pressed="true"]', "z-index", "1")).toBe(true);
+    expect(declares(".segmented > button:focus-visible", "z-index", "2")).toBe(true);
   });
 });

@@ -31,6 +31,10 @@ export const GALLERY: readonly GalleryColourTheme[] = [
   fromLine("Bold", "High contrast, for bright rooms and tired eyes", "saw-theme:1:270:5:-100:90:100:205:b"),
 ];
 
+const sameName = (one: string, other: string) => one.trim().toLocaleLowerCase() === other.trim().toLocaleLowerCase();
+
+export const colourThemeCalled = <Named extends { name: string }>(name: string, among: readonly Named[]): Named | null => among.find((each) => sameName(each.name, name)) ?? null;
+
 export const galleryColourTheme = (name: string, among: readonly GalleryColourTheme[] = GALLERY): GalleryColourTheme | null => among.find((each) => each.name === name) ?? null;
 
 export const SAWS_OWN_COLOURS: GalleryColourTheme = GALLERY[0];

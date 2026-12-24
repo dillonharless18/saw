@@ -1,5 +1,5 @@
 import { colourThemeLine, COLOUR_THEME_NUMBERS, readColourThemeLine, type ColourTheme, type ColourThemeNumber, type Contrast } from "./colourTheme";
-import { GALLERY, galleryColourTheme, SAWS_OWN_COLOURS, type GalleryColourTheme } from "./gallery";
+import { colourThemeCalled, GALLERY, galleryColourTheme, SAWS_OWN_COLOURS, type GalleryColourTheme } from "./gallery";
 
 export interface YourColourTheme {
   name: string;
@@ -19,9 +19,7 @@ export const FIRST_FREE_NAME = "My theme";
 const STARTS_FROM_WHEN_SAWS_OWN = "Graphite";
 const FULL_STRENGTH = 100;
 
-const sameName = (one: string, other: string) => one.trim().toLocaleLowerCase() === other.trim().toLocaleLowerCase();
-
-const sawsOwnName = (name: string) => GALLERY.some((each) => sameName(each.name, name));
+const sawsOwnName = (name: string) => colourThemeCalled(name, GALLERY) !== null;
 
 export const yoursInGallery = (yours: readonly YourColourTheme[]): GalleryColourTheme[] =>
   yours.flatMap(({ name, line }) => {
@@ -37,9 +35,9 @@ export function nameProblem(name: string, yours: readonly YourColourTheme[], ren
   if (length === 0) return "A colour theme needs a name.";
   if (length > LONGEST_NAME) return `A colour theme's name is at most ${LONGEST_NAME} characters; this one has ${length}.`;
   if (/\p{Cc}/u.test(trimmed)) return "A colour theme's name is one line of plain text; this one has a line break or another character that cannot be shown.";
-  const sawsOwn = GALLERY.find((each) => sameName(each.name, trimmed));
+  const sawsOwn = colourThemeCalled(trimmed, GALLERY);
   if (sawsOwn) return `${sawsOwn.name} is one of SAW's colour themes; pick another name.`;
-  const already = yours.find((each) => each.name !== renaming && sameName(each.name, trimmed));
+  const already = colourThemeCalled(trimmed, yours.filter((each) => each.name !== renaming));
   return already ? `You already have a colour theme called ${already.name}; pick another name.` : null;
 }
 

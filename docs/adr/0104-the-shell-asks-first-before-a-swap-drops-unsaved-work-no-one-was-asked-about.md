@@ -75,4 +75,6 @@ The shell knows what the page let go with Don't Save, as a value
 - Cancel at New's question goes back to the New dialog, drawn afresh
   with its usual meter.
 - Revert asks in its own alert and the reopen at launch asks nothing;
-  both still leave whatever stands at the swap (bugs 457, 458).
+  both still leave whatever stands at the swap (bugs 457, 458). Amended by ADR
+  133: Revert now checks at the swap and asks its own alert again; only
+  the reopen at launch still leaves whatever stands (bug 458).

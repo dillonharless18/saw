@@ -329,7 +329,7 @@ fn reverted(
     let disk::Backup { opened, chat } = disk::open_backup(folder, backup).map_err(|e| could_not_revert_words(&e))?;
     let label = storage::backup_label(backup).unwrap_or_else(|| backup.to_string());
     loop {
-        let asked = AskedInItsOwnAlert::now(state)?;
+        let asked = AskedInItsOwnAlert::noted(state)?;
         if !ask(&RevertAsked { label: label.clone(), unsaved: asked.unsaved() }) {
             return Ok(None);
         }

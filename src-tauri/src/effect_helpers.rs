@@ -152,6 +152,8 @@ pub fn places_starting(wanted: &[PluginRef], running: &[Option<String>]) -> Vec<
     wanted.iter().enumerate().filter(|(place, plugin)| running.get(*place).and_then(Option::as_deref) != Some(plugin.id.as_str())).map(|(place, _)| place).collect()
 }
 
+pub type EffectHeld = (StripKey, usize, Option<EffectSlotId>);
+
 pub type EffectBegun = (PluginRef, io::Result<RunningEffect>);
 
 pub fn chain_started(start: &impl StartsEffects, effects: &[PluginRef], starting: Starting) -> Vec<EffectBegun> {
@@ -342,27 +344,27 @@ impl EffectHelpers {
         self.chains.iter_mut().flat_map(|chain| &mut chain.effects).filter_map(KeptEffect::running)
     }
 
-    pub fn stopped(&mut self) -> Vec<(StripKey, usize)> {
+    pub fn stopped(&mut self) -> Vec<EffectHeld> {
         let stopped = |chain: &mut KeptChain| {
-            let strip = chain.strip;
-            chain.effects.iter_mut().enumerate().filter_map(|(place, kept)| kept.has_stopped().then_some((strip, place))).collect::<Vec<_>>()
+            let (strip, slots) = (chain.strip, &chain.slots);
+            chain.effects.iter_mut().enumerate().filter_map(|(place, kept)| kept.has_stopped().then(|| (strip, place, slots.get(place).copied()))).collect::<Vec<_>>()
         };
         self.chains.iter_mut().flat_map(stopped).collect()
     }
 
-    fn places_where(&self, is: impl Fn(&KeptEffect) -> bool) -> Vec<(StripKey, usize)> {
+    fn places_where(&self, is: impl Fn(&KeptEffect) -> bool) -> Vec<EffectHeld> {
         let places = |chain: &KeptChain| {
-            let strip = chain.strip;
-            chain.effects.iter().enumerate().filter(|(_, kept)| is(kept)).map(move |(place, _)| (strip, place)).collect::<Vec<_>>()
+            let (strip, slots) = (chain.strip, &chain.slots);
+            chain.effects.iter().enumerate().filter(|(_, kept)| is(kept)).map(move |(place, _)| (strip, place, slots.get(place).copied())).collect::<Vec<_>>()
         };
         self.chains.iter().flat_map(places).collect()
     }
 
-    pub fn missing(&self) -> Vec<(StripKey, usize)> {
+    pub fn missing(&self) -> Vec<EffectHeld> {
         self.places_where(KeptEffect::is_not_started)
     }
 
-    pub fn slow_to_start(&self) -> Vec<(StripKey, usize)> {
+    pub fn slow_to_start(&self) -> Vec<EffectHeld> {
         self.places_where(|kept| kept.is_not_started() && kept.took_too_long())
     }
 

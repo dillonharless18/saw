@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 use saw_disk as disk;
 use saw_core::storage::PROJECT_FILE;
-use saw_core::{BusId, Clip, Command, Note, Output, PluginRef, Project, Session, Sound, TimeSignature, StripKey, TrackId};
+use saw_core::{BusId, Clip, Command, Note, NotRunning, Output, PluginAt, PluginRef, Project, Session, Sound, TimeSignature, StripKey, TrackId};
 use saw_engine::{AudioProcessor, Effect, EngineHandle, RENDER_SAMPLE_RATE, ScaledAndRaised, Sequence, Stereo, create_engine, render_stem_playing_through_into};
 use saw_lib::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers, PluginNotice, playing_through};
 use saw_plugin_host::Deadline;
@@ -326,6 +326,21 @@ fn a_changed_state_is_given_to_the_running_helper_and_a_chain_taken_off_leaves_t
     playing.follow(&plain);
     let dry = played_through_the_engines_own(&plain, Vec::new(), 2 * BLOCK_FRAMES + HALF_A_SECOND);
     assert_eq!(playing.next(BLOCK_FRAMES), dry[BLOCK_FRAMES + HALF_A_SECOND..2 * BLOCK_FRAMES + HALF_A_SECOND]);
+}
+
+#[test]
+fn a_missing_effect_is_told_with_its_slot_so_it_is_placed_where_it_stands_once_an_effect_above_it_is_removed() {
+    let (plain, track) = a_tune();
+    let not_installed = PluginRef { id: NOT_INSTALLED.to_string(), state: SAVED_STATE.to_vec() };
+    let opened = opened_with_effects("missing-below", &plain, track, &[plugin(QUIETER), not_installed]);
+    let mut playing = following(&opened);
+    playing.next(BLOCK_FRAMES);
+    let mut session = Session::new(opened.clone());
+
+    session.edit(vec![Command::RemoveEffect { strip: StripKey::Track(track), place: 0 }]).expect("the effect above is removed");
+
+    let placed = playing.helpers.not_running().placed_in(session.project());
+    assert_eq!(placed.states().collect::<Vec<_>>(), vec![(PluginAt::Effect(StripKey::Track(track), 0), NotRunning::Missing)]);
 }
 
 #[test]

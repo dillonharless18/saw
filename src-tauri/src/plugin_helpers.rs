@@ -8,7 +8,7 @@ use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Deadline, Found, Parameter, Pressed, Reply, Request, Setting};
 
 use crate::built_in_effects::BuiltInsFirst;
-use crate::effect_helpers::{EffectHelpers, effects_heard, effects_of, slots_of, switches_of};
+use crate::effect_helpers::{EffectHeld, EffectHelpers, effects_heard, effects_of, slots_of, switches_of};
 use crate::effect_start::{HeldBy, RunningEffect, StartsEffects};
 use crate::for_the_engine::PlaysPlugins;
 use crate::helper_starts::{Begun, Started, Starts, Wanted, not_pending};
@@ -460,7 +460,7 @@ impl PluginHelpers {
     }
 
     pub fn stopped_effects(&mut self) -> Vec<(StripKey, usize)> {
-        self.effects.stopped()
+        self.effects.stopped().into_iter().map(placed).collect()
     }
 
     pub fn slow_to_start(&self) -> Vec<TrackId> {
@@ -478,11 +478,11 @@ impl PluginHelpers {
     }
 
     pub fn missing_effects(&self) -> Vec<(StripKey, usize)> {
-        self.effects.missing()
+        self.effects.missing().into_iter().map(placed).collect()
     }
 
     pub fn slow_effects(&self) -> Vec<(StripKey, usize)> {
-        self.effects.slow_to_start()
+        self.effects.slow_to_start().into_iter().map(placed).collect()
     }
 
     pub fn starting_effects(&mut self) -> Vec<(StripKey, usize)> {
@@ -495,18 +495,20 @@ impl PluginHelpers {
 
     pub fn not_running(&mut self) -> PluginsNotRunning {
         let (missing, late, starting) = (self.missing(), self.slow_to_start(), self.starting());
-        let (missing_effects, late_effects, starting_effects) = (self.missing_effects(), self.slow_effects(), self.starting_effects());
-        let (stopped, stopped_effects) = (self.stopped(), self.stopped_effects());
-        let effect = |(strip, place): (StripKey, usize)| PluginAt::Effect(strip, place);
-        let instruments_not_started = missing.into_iter().map(|track| (PluginAt::Instrument(track), not_started_as(late.contains(&track))));
-        let effects_not_started = missing_effects.into_iter().map(|at| (effect(at), not_started_as(late_effects.contains(&at))));
-        instruments_not_started
-            .chain(starting.into_iter().map(|track| (PluginAt::Instrument(track), NotRunning::Starting)))
-            .chain(stopped.into_iter().map(|track| (PluginAt::Instrument(track), NotRunning::Stopped)))
-            .chain(effects_not_started)
-            .chain(starting_effects.into_iter().map(|at| (effect(at), NotRunning::Starting)))
-            .chain(stopped_effects.into_iter().map(|at| (effect(at), NotRunning::Stopped)))
-            .collect()
+        let (missing_effects, late_effects, starting_effects) = (self.effects.missing(), self.effects.slow_to_start(), self.starting_effects());
+        let (stopped, stopped_effects) = (self.stopped(), self.effects.stopped());
+        let instrument = |track: TrackId, state: NotRunning| (PluginAt::Instrument(track), None, state);
+        let effect = |(strip, place, held_in): EffectHeld, state: NotRunning| (PluginAt::Effect(strip, place), held_in, state);
+        let instruments_not_started = missing.into_iter().map(|track| instrument(track, not_started_as(late.contains(&track))));
+        let effects_not_started = missing_effects.into_iter().map(|at| effect(at, not_started_as(late_effects.contains(&at))));
+        PluginsNotRunning::held_in(
+            instruments_not_started
+                .chain(starting.into_iter().map(|track| instrument(track, NotRunning::Starting)))
+                .chain(stopped.into_iter().map(|track| instrument(track, NotRunning::Stopped)))
+                .chain(effects_not_started)
+                .chain(starting_effects.into_iter().map(|(strip, place)| effect((strip, place, None), NotRunning::Starting)))
+                .chain(stopped_effects.into_iter().map(|at| effect(at, NotRunning::Stopped))),
+        )
     }
 
     pub fn start_found(&mut self, project: &Project, found: &[Found], engine: &mut impl PlaysPlugins) {
@@ -536,6 +538,10 @@ impl PluginHelpers {
         notices.extend(self.effects.newly_stopped(project, found));
         notices
     }
+}
+
+fn placed((strip, place, _): EffectHeld) -> (StripKey, usize) {
+    (strip, place)
 }
 
 fn not_started_as(took_too_long: bool) -> NotRunning {

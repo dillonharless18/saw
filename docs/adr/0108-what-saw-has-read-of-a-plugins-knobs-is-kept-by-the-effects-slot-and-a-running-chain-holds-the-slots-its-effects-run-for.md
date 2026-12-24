@@ -75,7 +75,7 @@ place the helpers tell cannot be matched to the project.
 - Whether a plugin is missing or stopped is still kept by place
   (`PluginsNotRunning`), so a missing plugin's greyed lanes can still be
   away for one look of the watcher after an effect above it goes (bug
-  474).
+  474; since ADR 117 it is told with its slot as well).
 - A knob grabbed in a plugin's window is still told by place and matched
   to the project as it stands (ADR 96).
 - ADR 94 stands: the engine's running effect follows the curves of the

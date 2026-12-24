@@ -1,6 +1,6 @@
 use saw_core::NotRunning::{Late, Missing, Starting, Stopped};
 use saw_core::PluginAt::{Effect, Instrument};
-use saw_core::{Command, NotRunning, PluginAt, PluginRef, PluginsNotRunning, Project, Session, Sound, StripKey, StripRunning, TimeSignature, TrackId, plugins_to_restart};
+use saw_core::{Command, EffectSlotId, NotRunning, PluginAt, PluginRef, PluginsNotRunning, Project, Session, Sound, StripKey, StripRunning, TimeSignature, TrackId, plugins_to_restart};
 
 const NOTHING_DOWN: fn(StripKey) -> StripRunning = |_| StripRunning::Running;
 const ALL_DOWN: fn(StripKey) -> StripRunning = |_| StripRunning::Down;
@@ -119,6 +119,50 @@ fn a_track_no_longer_in_the_project_is_left_unsaid() {
     let band = a_band();
     let not_running = listed([(Instrument(TrackId(999)), Missing), (Effect(StripKey::Track(TrackId(999)), 0), Missing)]);
     assert_eq!(not_running.in_words(band.session.project()), "");
+}
+
+fn states_of(not_running: &PluginsNotRunning) -> Vec<(PluginAt, NotRunning)> {
+    not_running.states().collect()
+}
+
+fn slot_at(session: &Session, strip: StripKey, place: usize) -> EffectSlotId {
+    session.project().strip(strip).expect("the strip").effect_slots[place].id
+}
+
+#[test]
+fn an_effect_held_in_a_slot_is_placed_where_its_slot_stands_now_one_whose_slot_is_gone_is_dropped_and_one_with_no_slot_stays() {
+    let mut band = a_band();
+    let keys = StripKey::Track(band.keys);
+    let (eq, delay) = (slot_at(&band.session, keys, 0), slot_at(&band.session, keys, 1));
+    let told = PluginsNotRunning::held_in([(Effect(keys, 0), Some(eq), Stopped), (Effect(keys, 1), Some(delay), Missing), (Effect(StripKey::Master, 0), None, Late)]);
+
+    band.session.edit(vec![Command::RemoveEffect { strip: keys, place: 0 }]).expect("the EQ is removed");
+
+    assert_eq!(states_of(&told.placed_in(band.session.project())), vec![(Effect(keys, 0), Missing), (Effect(StripKey::Master, 0), Late)]);
+}
+
+#[test]
+fn an_effect_moved_to_another_strip_is_placed_on_that_strip() {
+    let mut band = a_band();
+    let keys = StripKey::Track(band.keys);
+    let delay = slot_at(&band.session, keys, 1);
+    let told = PluginsNotRunning::held_in([(Effect(keys, 1), Some(delay), Missing)]);
+
+    band.session.edit(vec![Command::MoveEffect { strip: keys, place: 1, to_strip: band.drums, to_place: 0 }]).expect("the delay moves to the drums");
+
+    assert_eq!(states_of(&told.placed_in(band.session.project())), vec![(Effect(band.drums, 0), Missing)]);
+}
+
+#[test]
+fn claude_is_told_a_missing_effect_at_the_place_it_stands_after_an_effect_above_it_is_removed() {
+    let mut band = a_band();
+    let keys = StripKey::Track(band.keys);
+    let delay = slot_at(&band.session, keys, 1);
+    band.session.know_plugins_not_running(PluginsNotRunning::held_in([(Effect(keys, 1), Some(delay), Missing)]));
+
+    band.session.edit(vec![Command::RemoveEffect { strip: keys, place: 0 }]).expect("the EQ is removed");
+
+    assert!(band.session.plugins_not_running_in_words().contains("\"Keys\": its effect 1 is missing"), "{}", band.session.plugins_not_running_in_words());
 }
 
 #[test]

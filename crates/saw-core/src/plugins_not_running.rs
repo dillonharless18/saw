@@ -1,6 +1,6 @@
 use crate::notation::{quoted, quoted_name};
 use crate::strip::MASTER_NAME;
-use crate::{Project, StripKey, TrackId};
+use crate::{EffectSlotId, Project, StripKey, TrackId};
 
 const CONTEXT_HEADING: &str = "Plugins not running, as the user sees on their strips, where each can be restarted:\n";
 const DID_NOT_START_IN_TIME: &str =
@@ -37,29 +37,57 @@ pub enum PluginAt {
     Effect(StripKey, usize),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Listed {
+    at: PluginAt,
+    held_in: Option<EffectSlotId>,
+    state: NotRunning,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct PluginsNotRunning {
-    listed: Vec<(PluginAt, NotRunning)>,
+    listed: Vec<Listed>,
 }
 
 impl FromIterator<(PluginAt, NotRunning)> for PluginsNotRunning {
     fn from_iter<T: IntoIterator<Item = (PluginAt, NotRunning)>>(listed: T) -> Self {
-        PluginsNotRunning { listed: listed.into_iter().collect() }
+        PluginsNotRunning::held_in(listed.into_iter().map(|(at, state)| (at, None, state)))
     }
 }
 
+fn every_strip(project: &Project) -> impl Iterator<Item = StripKey> + '_ {
+    let tracks = project.tracks().iter().map(|track| StripKey::Track(track.id));
+    tracks.chain(project.buses().iter().map(|bus| StripKey::Bus(bus.id))).chain([StripKey::Master])
+}
+
+fn where_the_slot_stands(project: &Project, slot: EffectSlotId) -> Option<PluginAt> {
+    every_strip(project).find_map(|strip| Some(PluginAt::Effect(strip, project.strip(strip)?.effect_slots.iter().position(|held| held.id == slot)?)))
+}
+
 impl PluginsNotRunning {
+    pub fn held_in(listed: impl IntoIterator<Item = (PluginAt, Option<EffectSlotId>, NotRunning)>) -> Self {
+        PluginsNotRunning { listed: listed.into_iter().map(|(at, held_in, state)| Listed { at, held_in, state }).collect() }
+    }
+
+    pub fn placed_in(&self, project: &Project) -> PluginsNotRunning {
+        let placed = |listed: &Listed| match listed.held_in {
+            Some(slot) => Some(Listed { at: where_the_slot_stands(project, slot)?, ..*listed }),
+            None => Some(*listed),
+        };
+        PluginsNotRunning { listed: self.listed.iter().filter_map(placed).collect() }
+    }
+
     pub fn state_of(&self, at: PluginAt) -> Option<NotRunning> {
         self.listed_at(at).min()
     }
 
     pub fn states(&self) -> impl Iterator<Item = (PluginAt, NotRunning)> + '_ {
-        let first_listed = |(index, (at, _)): &(usize, &(PluginAt, NotRunning))| self.listed[..*index].iter().all(|(earlier, _)| earlier != at);
-        self.listed.iter().enumerate().filter(first_listed).filter_map(|(_, &(at, _))| Some((at, self.state_of(at)?)))
+        let first_listed = |(index, listed): &(usize, &Listed)| self.listed[..*index].iter().all(|earlier| earlier.at != listed.at);
+        self.listed.iter().enumerate().filter(first_listed).filter_map(|(_, listed)| Some((listed.at, self.state_of(listed.at)?)))
     }
 
     fn listed_at(&self, at: PluginAt) -> impl Iterator<Item = NotRunning> + '_ {
-        self.listed.iter().filter(move |(place, _)| *place == at).map(|&(_, state)| state)
+        self.listed.iter().filter(move |listed| listed.at == at).map(|listed| listed.state)
     }
 
     pub fn in_words(&self, project: &Project) -> String {
@@ -81,7 +109,7 @@ impl PluginsNotRunning {
         let instruments = project.tracks().iter().filter_map(|track| {
             Some(Said { strip: StripKey::Track(track.id), called: quoted_name(&track.name), words: instrument_said(self.state_of(PluginAt::Instrument(track.id))?).to_string() })
         });
-        let effects = self.listed.iter().filter_map(move |&(at, listed_as)| match at {
+        let effects = self.listed.iter().filter_map(move |&Listed { at, state: listed_as, .. }| match at {
             PluginAt::Effect(strip, place) if self.effect_told(at, listed_as) => Some(Said { strip, called: strip_called(project, strip)?, words: effect_said(strip, place, listed_as) }),
             PluginAt::Effect(..) | PluginAt::Instrument(_) => None,
         });

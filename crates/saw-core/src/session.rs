@@ -1860,8 +1860,12 @@ impl Session {
         self.plugin_labels.iter().find(|label| label.id == id).map(|label| label.shown.as_str())
     }
 
+    pub fn plugins_not_running_where_they_stand(&self) -> PluginsNotRunning {
+        self.plugins_not_running.placed_in(&self.project)
+    }
+
     pub fn plugins_not_running_in_words(&self) -> String {
-        self.plugins_not_running.in_words(&self.project)
+        self.plugins_not_running_where_they_stand().in_words(&self.project)
     }
 
     pub fn with_audio_missing(self, audio_missing: MissingAudio) -> Self {

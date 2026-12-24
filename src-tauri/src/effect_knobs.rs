@@ -1,4 +1,4 @@
-use saw_core::{ControlId, ControlsOf, EffectSlot, KnobCurve, NotRunning, PluginAt, PluginControl, PluginLabel, PluginRef, HeldIn, Session, StripKey};
+use saw_core::{ControlId, ControlsOf, EffectSlot, KnobCurve, NotRunning, PluginAt, PluginControl, PluginLabel, PluginRef, HeldIn, PluginsNotRunning, Session, StripKey};
 use serde::Serialize;
 
 use crate::built_in_effects::{built_in_controls, built_in_effects};
@@ -88,21 +88,21 @@ fn knobs_read(read: &ControlsOf, slot: &EffectSlot) -> Vec<KnobView> {
     told.iter().map(|(control, name)| offered_knob(control, name.clone(), slot)).chain(curved_and_not_named).collect()
 }
 
-fn state_of_a_plugin_not_read(session: &Session, strip: StripKey, place: usize) -> Option<KnobsState> {
-    match session.plugins_not_running().state_of(PluginAt::Effect(strip, place))? {
+fn state_of_a_plugin_not_read(not_running: &PluginsNotRunning, strip: StripKey, place: usize) -> Option<KnobsState> {
+    match not_running.state_of(PluginAt::Effect(strip, place))? {
         NotRunning::Missing => Some(KnobsState::Missing),
         NotRunning::Late | NotRunning::Stopped => Some(KnobsState::NotRunning),
         NotRunning::Starting => None,
     }
 }
 
-fn knobs_of(session: &Session, strip: StripKey, place: usize, effect: &PluginRef, slot: &EffectSlot) -> Option<(KnobsState, Vec<KnobView>)> {
+fn knobs_of(session: &Session, not_running: &PluginsNotRunning, strip: StripKey, place: usize, effect: &PluginRef, slot: &EffectSlot) -> Option<(KnobsState, Vec<KnobView>)> {
     if let Some(own) = saws_own_knobs(effect, slot) {
         return Some((KnobsState::Read, own));
     }
     match session.plugin_controls_known().of_plugin_held_in(HeldIn::EffectSlot(slot.id), &effect.id) {
         Some(read) => Some((KnobsState::Read, knobs_read(read, slot))),
-        None => Some((state_of_a_plugin_not_read(session, strip, place)?, slot.curves.iter().map(knob_not_offered).collect())),
+        None => Some((state_of_a_plugin_not_read(not_running, strip, place)?, slot.curves.iter().map(knob_not_offered).collect())),
     }
 }
 
@@ -127,7 +127,7 @@ fn labels_on_a_strip(session: &Session, effects: &[PluginRef]) -> Vec<String> {
         .collect()
 }
 
-fn knobs_on(session: &Session, strip: StripKey) -> Vec<EffectKnobsView> {
+fn knobs_on(session: &Session, not_running: &PluginsNotRunning, strip: StripKey) -> Vec<EffectKnobsView> {
     let Some(on) = session.project().strip(strip) else {
         return Vec::new();
     };
@@ -138,7 +138,7 @@ fn knobs_on(session: &Session, strip: StripKey) -> Vec<EffectKnobsView> {
         .zip(labels)
         .enumerate()
         .filter_map(|(place, ((effect, slot), effect_label))| {
-            let (state, knobs) = knobs_of(session, strip, place, effect, slot)?;
+            let (state, knobs) = knobs_of(session, not_running, strip, place, effect, slot)?;
             (!knobs.is_empty()).then(|| EffectKnobsView {
                 of: StripDto::of(strip),
                 place,
@@ -162,8 +162,9 @@ fn strip_keys(session: &Session) -> impl Iterator<Item = StripKey> + '_ {
 }
 
 pub fn effect_knobs_of(session: &Session) -> Vec<EffectKnobsView> {
+    let not_running = session.plugins_not_running_where_they_stand();
     strip_keys(session)
-        .flat_map(|strip| knobs_on(session, strip))
+        .flat_map(|strip| knobs_on(session, &not_running, strip))
         .collect()
 }
 
@@ -654,22 +655,38 @@ mod tests {
         assert_eq!(page_json(effect_knobs_of(&missing)), json!([]));
     }
 
-    #[test]
-    fn known_bug_474_a_missing_plugins_greyed_lane_is_gone_after_the_effect_above_it_is_removed_until_the_watcher_looks() {
+    fn a_reverb_above_a_lowpass_with_a_curve_that_is(state: NotRunning) -> (Session, StripKey) {
         let mut session = a_project();
         let track = StripKey::Track(first_track(&session));
         let lowpass = PluginRef { id: LOWPASS.to_string(), state: vec![1] };
         session
             .edit(vec![Command::AddEffect { strip: track, effect: saws_reverb() }, Command::AddEffect { strip: track, effect: lowpass }])
             .expect("the reverb and the plugin go on");
-        let of = Automated::Control { strip: track, effect: saw_core::EffectSlotId(slot_of(&session, track, 1)), control: ControlId(LOWPASS_CUTOFF) };
+        let slot = saw_core::EffectSlotId(slot_of(&session, track, 1));
+        let of = Automated::Control { strip: track, effect: slot, control: ControlId(LOWPASS_CUTOFF) };
         session.edit(vec![Command::EditCurve { of, edit: CurveEdit::Add { tick: 0, value: 0.5 } }]).expect("a point");
-        session.know_plugins_not_running([(PluginAt::Effect(track, 1), NotRunning::Missing)].into_iter().collect());
-        assert_eq!(page_json(effect_knobs_of(&session))[1]["state"], json!("missing"));
+        session.know_plugins_not_running(PluginsNotRunning::held_in([(PluginAt::Effect(track, 1), Some(slot), state)]));
+        (session, track)
+    }
 
-        session.edit(vec![Command::RemoveEffect { strip: track, place: 0 }]).expect("the reverb is removed");
+    fn place_and_state_of_the_greyed_lowpass(session: &Session) -> (serde_json::Value, serde_json::Value) {
+        let listed = page_json(effect_knobs_of(session));
+        let lowpass = listed.as_array().expect("the list").iter().find(|knobs| knobs["state"] != json!("read")).expect("the lowpass is listed greyed").clone();
+        (lowpass["place"].clone(), lowpass["state"].clone())
+    }
 
-        assert_eq!(page_json(effect_knobs_of(&session)), json!([]));
+    #[test]
+    fn a_missing_or_stopped_plugins_greyed_lane_stays_at_its_new_place_when_the_effect_above_it_is_removed_or_it_is_moved_above_it() {
+        for (state, shown) in [(NotRunning::Missing, "missing"), (NotRunning::Stopped, "notRunning")] {
+            let (mut removed, track) = a_reverb_above_a_lowpass_with_a_curve_that_is(state);
+            assert_eq!(place_and_state_of_the_greyed_lowpass(&removed), (json!(1), json!(shown)));
+            removed.edit(vec![Command::RemoveEffect { strip: track, place: 0 }]).expect("the reverb is removed");
+            assert_eq!(place_and_state_of_the_greyed_lowpass(&removed), (json!(0), json!(shown)), "{state:?} after the reverb is removed");
+
+            let (mut moved, track) = a_reverb_above_a_lowpass_with_a_curve_that_is(state);
+            moved.edit(vec![Command::MoveEffect { strip: track, place: 1, to_strip: track, to_place: 0 }]).expect("the plugin moves above the reverb");
+            assert_eq!(place_and_state_of_the_greyed_lowpass(&moved), (json!(0), json!(shown)), "{state:?} after it moves above the reverb");
+        }
     }
 
     const TRACKS_OF_A_BIG_PROJECT: usize = 30;

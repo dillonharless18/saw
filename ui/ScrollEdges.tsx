@@ -1,12 +1,18 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
-import { edgesClass, edgesHidden, NOTHING_HIDDEN, sameEdges, spanOf, type EdgesHidden, type ScrollAxis } from "./edgesHidden";
+import { edgesClass, edgesHidden, NOTHING_HIDDEN, sameEdges, type EdgesHidden, type ScrollAxis, type ScrollSpan } from "./edgesHidden";
 
 export interface ScrollEdgesProps {
   axis: ScrollAxis;
   className: string;
   label: string;
   children: ReactNode;
+}
+
+function spanOf(element: HTMLElement, axis: ScrollAxis): ScrollSpan {
+  return axis === "x"
+    ? { start: element.scrollLeft, size: element.clientWidth, whole: element.scrollWidth }
+    : { start: element.scrollTop, size: element.clientHeight, whole: element.scrollHeight };
 }
 
 function useEdgesHidden(axis: ScrollAxis) {

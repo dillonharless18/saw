@@ -1718,7 +1718,7 @@ select:disabled {
   min-width: var(--track-list-least, 200px);
   min-height: 0;
   padding: 8px;
-  overflow: hidden;
+  overflow-y: auto;
   background: var(--surface);
   border-right: 1px solid var(--divider);
 }
@@ -3929,17 +3929,20 @@ button.chat-picture {
   align-items: stretch;
   gap: 0;
   min-height: var(--editor-least, 0);
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   background: var(--surface);
 }
 
 .mix-scrolled {
   flex: 1 1 auto;
+  min-height: auto;
 }
 
 .mix-scrolled .scroll-edges-view {
   display: flex;
   align-items: stretch;
+  overflow-y: hidden;
 }
 
 .mix-strip {

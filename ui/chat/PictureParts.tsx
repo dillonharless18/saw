@@ -2,7 +2,7 @@ import { createContext, use, useEffect, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
 import { dismissingOnClick, dismissingOnEscape, useKeysBackToOpener, type Dismiss } from "../givingKeysBack";
-import { useLatest } from "../useLatest";
+import { useSteady } from "../useSteady";
 import { pictureSource, type Picture } from "./pictures";
 
 const pictureKey = (picture: Picture, place: number) => `${place}:${picture.data.length}:${picture.data.slice(-16)}`;
@@ -28,9 +28,7 @@ type ReportPictureUp = (up: boolean) => void;
 export const PictureUpReport = createContext<ReportPictureUp>(() => {});
 
 export function usePictureUpReport(onPictureUp: ReportPictureUp | undefined): ReportPictureUp {
-  const latest = useLatest(onPictureUp);
-  const [report] = useState<ReportPictureUp>(() => (up: boolean) => latest.current?.(up));
-  return report;
+  return useSteady((up: boolean) => onPictureUp?.(up));
 }
 
 function useReportedUp(onClose: Dismiss): Dismiss {

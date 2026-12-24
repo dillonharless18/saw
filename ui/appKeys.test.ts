@@ -89,7 +89,7 @@ describe("the app's keyboard", () => {
     ["any other dialog keeps ⌘S from the app", cmd("s"), { dialogUp: true }, LEFT_ALONE],
     ["any other dialog keeps Escape from the selection behind it", press("Escape"), { dialogUp: true, ...withNotes }, LEFT_ALONE],
     ["⌘. stops Claude under any other dialog, writing on behind it", cmd("."), { dialogUp: true }, taken({ type: "stopClaude" })],
-    ["Escape closes the Settings window before any other dialog's rule", press("Escape"), { inASheet: true, dialogUp: true }, passedOn({ type: "closeSettings" })],
+    ["Escape closes the Settings window while another dialog is up too", press("Escape"), { inASheet: true, dialogUp: true }, passedOn({ type: "closeSettings" })],
     ["⌘N puts up the New dialog", cmd("n"), {}, taken({ type: "newProject" })],
     ["a held ⌘N is kept from the browser and does nothing more", cmd("n", { repeat: true }), {}, taken(null)],
     ["⇧⌘N is not New", cmd("N", { shiftKey: true }), {}, LEFT_ALONE],

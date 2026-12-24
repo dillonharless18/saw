@@ -9,6 +9,7 @@ use saw_engine::{AudioId, Stereo, wav_file};
 
 use super::{OpenedSession, chat_saved_remembering, opened_choosing, replace_with_brought_back, save_in, saved_chat};
 use crate::importing::{imported, take_in};
+use crate::let_go::whatever_stands;
 use crate::safety_copy::{self, KeptFor, PAUSE_BEFORE_COPYING};
 use crate::testing::{app_state_on_an_engine, page_json};
 use crate::{AppState, made_new};
@@ -91,7 +92,7 @@ impl Working {
         let opened = opened_choosing(&self.state, folder, |e| e.to_string(), |kept_for| {
             asked.set(Some(kept_for.clone()));
             use_it
-        }, |_| {})
+        }, whatever_stands, |_| {})
         .unwrap();
         (opened, asked.take())
     }
@@ -173,7 +174,7 @@ fn dont_save_then_new_removes_the_safety_copy() {
     song.edit(97.0);
     song.pause();
 
-    made_new(&song.state, four_bars()).unwrap();
+    made_new(&song.state, four_bars(), whatever_stands).unwrap();
 
     assert!(song.copy_at(&song.folder).is_none());
 }
@@ -279,7 +280,7 @@ fn a_never_saved_songs_safety_copy_is_offered_at_launch_with_its_conversation() 
         true
     })
     .expect("the copy is chosen");
-    safety_copy::leaving(&relaunched, || replace_with_brought_back(&relaunched, copy.opened, copy.chat, None, |_| {})).unwrap();
+    safety_copy::leaving(&relaunched, || replace_with_brought_back(&relaunched, copy.opened, copy.chat, None, whatever_stands, |_| {})).unwrap();
 
     assert_eq!(asked, Some(KeptFor::NeverSaved));
     assert_eq!(relaunched.session.lock().unwrap().project().tempo_bpm(), 97.0);

@@ -226,7 +226,7 @@ pub(crate) fn end(state: &AppState) {
     }
 }
 
-pub(crate) fn leaving<T>(state: &AppState, open: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+pub(crate) fn leaving<T, E: From<String>>(state: &AppState, open: impl FnOnce() -> Result<T, E>) -> Result<T, E> {
     let mut copying = lock(&state.safety_copies.copying, "safety copy")?;
     tell_if_failed(forget_kept(&mut copying));
     let brought_back = std::mem::take(&mut *lock(&state.safety_copies.brought_back, "brought back conversation")?);

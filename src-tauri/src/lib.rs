@@ -220,22 +220,25 @@ fn with_the_switch_of(old: &Session, mut new: Session) -> Session {
     new
 }
 
+#[cfg(test)]
 fn replace_session(state: &AppState, replacement: Session, folder: Option<PathBuf>, audio: AudioPool) -> Result<ProjectView, String> {
-    replace_session_telling(state, replacement, folder, audio, |_| {})
+    replace_session_telling(state, replacement, folder, audio, let_go::whatever_stands, |_| {})
 }
 
-fn replace_session_telling(
+fn replace_session_telling<E: From<String>>(
     state: &AppState,
     mut replacement: Session,
     folder: Option<PathBuf>,
     audio: AudioPool,
+    leave: impl FnOnce(&let_go::Standing) -> Result<(), E>,
     on_step: impl FnMut(helper_starts::PluginsStarted),
-) -> Result<ProjectView, String> {
+) -> Result<ProjectView, E> {
     learned_stresses::moved_out_of_the_song(&state.learned_stresses, &mut replacement);
     state.reopen_forgone.store(true, Ordering::SeqCst);
     let (view, starts) = {
         let mut session = session_taken_now(&state.session)?;
         let mut where_saved = lock(&state.where_saved, "where saved")?;
+        leave(&let_go::Standing::held(state.opened.load(Ordering::SeqCst), &session, &where_saved))?;
         let mut plugins = lock(&state.plugins, "plugins")?;
         lock(&state.engine, "engine")?.stop();
         let mut for_the_engine = ForTheEngine::default();
@@ -268,19 +271,19 @@ fn replace_session_telling(
 
 #[tauri::command]
 fn new_project(app: AppHandle, state: tauri::State<'_, AppState>, time_signature: TimeSignatureDto) -> Result<ProjectView, String> {
-    let made = made_new(&state, Project::empty(time_signature.asked()?));
+    let made = made_new(&state, Project::empty(time_signature.asked()?), let_go::whatever_stands);
     backups::show_in_the_menu(&app);
     made
 }
 
-fn made_new(state: &AppState, project: Project) -> Result<ProjectView, String> {
+fn made_new<E: From<String>>(state: &AppState, project: Project, leave: impl FnOnce(&let_go::Standing) -> Result<(), E>) -> Result<ProjectView, E> {
     let project = layouts::with_the_layout_of(&*session_taken_now(&state.session)?, project);
-    safety_copy::leaving(state, || replace_session(state, Session::new(project), None, AudioPool::new(state.sample_rate)))
+    safety_copy::leaving(state, || replace_session_telling(state, Session::new(project), None, AudioPool::new(state.sample_rate), leave, |_| {}))
 }
 
 #[tauri::command]
 fn new_from_demo(app: AppHandle, state: tauri::State<'_, AppState>) -> Result<ProjectView, String> {
-    let made = made_new(&state, Project::demo());
+    let made = made_new(&state, Project::demo(), let_go::whatever_stands);
     backups::show_in_the_menu(&app);
     made
 }

@@ -13,7 +13,7 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::backups::{self, RevertAsked};
 use crate::helper_starts::PluginsStarted;
-use crate::let_go::LetGo;
+use crate::let_go::{LetGo, Standing, whatever_stands};
 use crate::menus;
 use crate::quit::has_unsaved_work_in;
 use crate::safety_copy::{self, KeptFor, Opening};
@@ -232,7 +232,7 @@ pub(crate) fn open_saved_project(
         &state,
         unsaved_let_go,
         || folder_chosen_to_open(&app, &window),
-        |folder| opened_telling(&app, &state, folder, |name, e| could_not_open_words(name, &e), safety_copy::asked_with_an_alert(&app)),
+        |folder| opened_telling(&app, &state, folder, |name, e| could_not_open_words(name, &e), safety_copy::asked_with_an_alert(&app), whatever_stands),
     );
     let Some((folder, opened)) = chosen_then_opened else {
         return Ok(None);
@@ -243,32 +243,34 @@ pub(crate) fn open_saved_project(
     Ok(Some(opened))
 }
 
-fn opened_telling(
+fn opened_telling<E: From<String>>(
     app: &AppHandle,
     state: &AppState,
     folder: &Path,
     refused: impl FnOnce(&str, StorageError) -> String,
     ask: impl FnOnce(&KeptFor) -> bool,
-) -> Result<OpenedProject, String> {
+    leave: impl FnOnce(&Standing) -> Result<(), E>,
+) -> Result<OpenedProject, E> {
     let name = storage::project_name(folder);
     let tell = |step: PluginsStarted| tell_opening(app, &name, step);
     tell(PluginsStarted { started: 0, of: 0 });
-    let opened = opened_choosing(state, folder, |e| refused(&name, e), ask, tell)?;
+    let opened = opened_choosing(state, folder, |e| refused(&name, e), ask, leave, tell)?;
     layouts::keep_the_window_layout(app, state);
     Ok(OpenedProject { project: opened.view, name: Some(name), notice: opened.notice })
 }
 
-fn opened_choosing(
+fn opened_choosing<E: From<String>>(
     state: &AppState,
     folder: &Path,
     refused: impl FnOnce(StorageError) -> String,
     ask: impl FnOnce(&KeptFor) -> bool,
+    leave: impl FnOnce(&Standing) -> Result<(), E>,
     on_step: impl FnMut(PluginsStarted),
-) -> Result<OpenedSession, String> {
+) -> Result<OpenedSession, E> {
     let file = disk::open_with_what_was_left_behind(folder).map_err(refused)?;
     safety_copy::leaving(state, || match safety_copy::chosen_on_open(folder, ask) {
-        Opening::AsSaved => replace_with_opened_telling(state, file, folder, on_step),
-        Opening::BroughtBack(SafetyCopy { opened, chat }) => replace_with_brought_back(state, opened, chat, Some(folder), on_step),
+        Opening::AsSaved => replace_with_opened_telling(state, file, folder, leave, on_step),
+        Opening::BroughtBack(SafetyCopy { opened, chat }) => replace_with_brought_back(state, opened, chat, Some(folder), leave, on_step),
     })
 }
 
@@ -304,20 +306,21 @@ fn reverted(
     if !ask(&RevertAsked { label, unsaved }) {
         return Ok(None);
     }
-    safety_copy::leaving(state, || replace_with_brought_back(state, opened, chat, Some(folder), on_step)).map(Some)
+    safety_copy::leaving(state, || replace_with_brought_back(state, opened, chat, Some(folder), whatever_stands, on_step)).map(Some)
 }
 
 fn could_not_revert_words(why: &dyn std::fmt::Display) -> String {
     format!("Could not revert: {why}")
 }
 
-fn replace_with_brought_back(
+fn replace_with_brought_back<E: From<String>>(
     state: &AppState,
     OpenedFile { project, reverb_left_behind }: OpenedFile,
     chat: SavedChat,
     folder: Option<&Path>,
+    leave: impl FnOnce(&Standing) -> Result<(), E>,
     on_step: impl FnMut(PluginsStarted),
-) -> Result<OpenedSession, String> {
+) -> Result<OpenedSession, E> {
     let audio = match folder {
         Some(folder) => audio_read_for(&project, folder, state.sample_rate),
         None => AudioPool::new(state.sample_rate),
@@ -325,7 +328,7 @@ fn replace_with_brought_back(
     let missing = audio_missing(&project, |id| audio.buffer(id).is_some());
     let notice = notices_joined([missing_audio_notice(&project, &missing), reverb_left_behind.notice()]);
     let session = with_the_set_aside_of(Session::brought_back(project), chat.clone()).with_audio_missing(missing);
-    let view = replace_session_telling(state, session, folder.map(Path::to_path_buf), audio, on_step)?;
+    let view = replace_session_telling(state, session, folder.map(Path::to_path_buf), audio, leave, on_step)?;
     safety_copy::hold_brought_back(state, chat)?;
     Ok(OpenedSession { view, notice })
 }
@@ -356,17 +359,23 @@ struct OpenedSession {
 
 #[cfg(test)]
 fn replace_with_opened(state: &AppState, project: Project, folder: &Path) -> Result<OpenedSession, String> {
-    replace_with_opened_telling(state, OpenedFile { project, reverb_left_behind: Default::default() }, folder, |_| {})
+    replace_with_opened_telling(state, OpenedFile { project, reverb_left_behind: Default::default() }, folder, whatever_stands, |_| {})
 }
 
-fn replace_with_opened_telling(state: &AppState, file: OpenedFile, folder: &Path, on_step: impl FnMut(PluginsStarted)) -> Result<OpenedSession, String> {
+fn replace_with_opened_telling<E: From<String>>(
+    state: &AppState,
+    file: OpenedFile,
+    folder: &Path,
+    leave: impl FnOnce(&Standing) -> Result<(), E>,
+    on_step: impl FnMut(PluginsStarted),
+) -> Result<OpenedSession, E> {
     let OpenedFile { project, reverb_left_behind } = file;
     let audio = audio_read_for(&project, folder, state.sample_rate);
     let missing = audio_missing(&project, |id| audio.buffer(id).is_some());
     let notice = notices_joined([missing_audio_notice(&project, &missing), reverb_left_behind.notice()]);
     let chat = disk::open_chat(folder, &project.kit_tracks()).ok();
     let session = session_with_the_chat(Session::new(project), chat.clone()).with_audio_missing(missing);
-    let view = replace_session_telling(state, session, Some(folder.to_path_buf()), audio, on_step)?;
+    let view = replace_session_telling(state, session, Some(folder.to_path_buf()), audio, leave, on_step)?;
     if let Some(chat) = chat {
         safety_copy::hold_conversation(state, &chat.entries, &chat.lyrics, chat.summary.as_ref());
     }
@@ -580,14 +589,14 @@ fn reopened_at_launch(app: &AppHandle, state: &AppState) -> Result<Option<Opened
             return Ok(None);
         };
         reopened_as_noted(&marker, |folder| {
-            opened_telling(app, &state, folder, |_, e| why_not_reopened(e, folder, || folder.exists()), safety_copy::asked_with_an_alert(app))
+            opened_telling(app, &state, folder, |_, e| why_not_reopened(e, folder, || folder.exists()), safety_copy::asked_with_an_alert(app), whatever_stands)
         })
         .transpose()
     })
 }
 
 fn never_saved_brought_back(app: &AppHandle, state: &AppState, SafetyCopy { opened, chat }: SafetyCopy) -> Result<OpenedProject, String> {
-    let opened = safety_copy::leaving(state, || replace_with_brought_back(state, opened, chat, None, |_| {}))?;
+    let opened = safety_copy::leaving(state, || replace_with_brought_back(state, opened, chat, None, whatever_stands, |_| {}))?;
     layouts::keep_the_window_layout(app, state);
     Ok(OpenedProject { project: opened.view, name: None, notice: opened.notice })
 }
@@ -872,7 +881,7 @@ mod tests {
     fn the_last_project_is_not_reopened_over_a_project_opened_or_made_before_it_was_asked_for() {
         let (state, _processor) = app_state_on_an_engine(Session::new(Project::demo()), 44_100);
 
-        crate::made_new(&state, Project::empty(saw_core::TimeSignature::new(4, 4))).unwrap();
+        crate::made_new(&state, Project::empty(saw_core::TimeSignature::new(4, 4)), whatever_stands).unwrap();
 
         assert_eq!(reopen_once(&state.reopen_forgone, || -> Result<Option<&str>, String> { panic!("reopened over it") }), Ok(None));
     }

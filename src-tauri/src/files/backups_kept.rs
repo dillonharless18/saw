@@ -155,7 +155,7 @@ fn dont_save_after_a_revert_leaves_the_saved_song_as_it_was() {
     let backups = song.backups();
     song.reverted_to(&backups[0], true);
 
-    made_new(&song.state, four_bars()).unwrap();
+    made_new(&song.state, four_bars(), crate::let_go::whatever_stands).unwrap();
 
     assert_eq!(std::fs::read(song.folder.join(PROJECT_FILE)).unwrap(), saved);
     assert_eq!(disk::open(&song.folder).unwrap().tempo_bpm(), 120.0);

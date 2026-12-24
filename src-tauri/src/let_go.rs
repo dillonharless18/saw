@@ -2,9 +2,10 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use saw_core::SavePoint;
+use saw_core::{SavePoint, Session};
 
 use crate::AppState;
+use crate::where_saved::WhereSaved;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Work {
@@ -13,14 +14,25 @@ pub(crate) struct Work {
     conversation_waiting: bool,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Standing {
+    work: Work,
+}
+
+impl Standing {
+    pub(crate) fn held(opened: u64, session: &Session, where_saved: &WhereSaved) -> Standing {
+        Standing { work: Work { opened, music: session.change_point(), conversation_waiting: where_saved.conversation_waiting() } }
+    }
+}
+
+pub(crate) fn whatever_stands(_: &Standing) -> Result<(), String> {
+    Ok(())
+}
+
 fn work_as_it_stands(state: &AppState) -> Option<Work> {
     let session = state.session.lock().ok()?;
     let where_saved = state.where_saved.lock().ok()?;
-    Some(Work {
-        opened: state.opened.load(Ordering::SeqCst),
-        music: session.change_point(),
-        conversation_waiting: where_saved.conversation_waiting(),
-    })
+    Some(Standing::held(state.opened.load(Ordering::SeqCst), &session, &where_saved).work)
 }
 
 fn let_go_by_the_page(state: &AppState, unsaved_let_go: bool) -> Option<Work> {
@@ -76,11 +88,10 @@ impl LetGo {
 mod tests {
     use std::panic::{AssertUnwindSafe, catch_unwind};
 
-    use saw_core::{Command, Project, Session};
+    use saw_core::{Command, Project};
 
     use super::*;
     use crate::testing::app_state_on_an_engine;
-    use crate::where_saved::WhereSaved;
 
     const RATE: u32 = 48_000;
     const TEMPO_LET_GO: f64 = 97.0;

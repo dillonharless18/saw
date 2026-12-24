@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use super::opened_choosing;
 use super::safety_copies::{Working, a_saved_song};
-use crate::let_go::LetGo;
+use crate::let_go::{LetGo, whatever_stands};
 use crate::quit::unsaved_work_never_let_go;
 
 const TEMPO_LET_GO: f64 = 97.0;
@@ -65,7 +65,7 @@ fn quit_asks_through(song: &Working, open: Open) -> QuitAsks {
         open.use_its_safety_copy
     };
     let chosen_then_opened = let_go.through_an_open(&song.state, open.unsaved_let_go, folder_panel, |folder| {
-        opened_choosing(&song.state, folder, |e| e.to_string(), offered_its_safety_copy, |_| {}).unwrap();
+        opened_choosing(&song.state, folder, |e| e.to_string(), offered_its_safety_copy, whatever_stands, |_| {}).unwrap();
         asks()
     });
     let (_, once_the_song_opened_is_held) = chosen_then_opened.expect("a folder was chosen");
@@ -173,7 +173,7 @@ fn a_song_let_go_is_asked_about_again_once_its_open_has_failed() {
         &song.state,
         true,
         || Some(not_a_song.clone()),
-        |folder| opened_choosing(&song.state, folder, |e| e.to_string(), |_| false, |_| {}).is_err(),
+        |folder| opened_choosing(&song.state, folder, |e| e.to_string(), |_| false, whatever_stands, |_| {}).is_err(),
     );
 
     assert_eq!(chosen_then_opened, Some((not_a_song, true)));

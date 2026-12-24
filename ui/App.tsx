@@ -143,6 +143,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   const [acceptedProposals, setAcceptedProposals] = useState<AcceptedProposal[]>([]);
   const [projectsOpened, setProjectsOpened] = useState(0);
   const [claudeBusy, setClaudeBusy] = useState(false);
+  const [pictureUp, setPictureUp] = useState(false);
   const [sessionSpent, setSessionSpent] = useState<Spent>(NOTHING_SPENT);
   const addSessionSpent = useCallback((calls: readonly CallUsage[]) => setSessionSpent((now) => spentAfter(now, calls)), []);
   const [conversationWaitingForFirstSave, setConversationWaitingForFirstSave] = useState(false);
@@ -295,6 +296,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
       askingToDiscard: discardAnswer !== null,
       askingToSaveFirst: files.saveFirstAnswer !== null,
       askingToIncludeSilent: exports.includeSilentAnswer !== null,
+      enlargingAPicture: pictureUp,
     },
     covered,
     teachSounds,
@@ -387,6 +389,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
       savingToLeave: leaving.saving,
       creating,
       inASheet: aSheetIsUp(windows.up),
+      dialogUp: dialogIsUp,
       opening,
       covered,
       selected: mixing ? 0 : selection.length,
@@ -633,6 +636,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
             recording={takeUnderway}
             key={projectsOpened}
             onBusy={setClaudeBusy}
+            onPictureUp={setPictureUp}
             onSpent={addSessionSpent}
             musicUnsaved={project?.unsaved ?? false}
             onWaitingForFirstSave={setConversationWaitingForFirstSave}

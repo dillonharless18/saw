@@ -30,7 +30,7 @@ three questions only.
 ## Consequences
 
 - A picture the user sends (`SentPictures`) still keeps its own state:
-  its entry never changes under it. Closing it still takes the keyboard
-  nowhere.
+  its entry never changes under it. Closing it gave the keyboard to no
+  control until ADR 134, which gives it back to the thumbnail.
 - If one `Picture` value were drawn on two lines, the ref would go to
   the last one drawn. Today each look is its own value.

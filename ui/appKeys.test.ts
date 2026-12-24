@@ -30,6 +30,7 @@ const idle: KeyState = {
   savingToLeave: false,
   creating: false,
   inASheet: false,
+  dialogUp: false,
   opening: false,
   covered: false,
   selected: 0,
@@ -83,6 +84,12 @@ describe("the app's keyboard", () => {
     ["the Settings window keeps every other key from the app", press(" "), { inASheet: true }, LEFT_ALONE],
     ["the Settings window keeps ⌘S from the app", cmd("s"), { inASheet: true }, LEFT_ALONE],
     ["the unsaved prompt comes before the Settings window", press("Escape"), { leaving: true, inASheet: true }, passedOn({ type: "cancelLeaving" })],
+    ["any other dialog keeps Space from the project behind it", press(" "), { dialogUp: true }, LEFT_ALONE],
+    ["any other dialog keeps ⌘Z from the project behind it", cmd("z"), { dialogUp: true }, LEFT_ALONE],
+    ["any other dialog keeps ⌘S from the app", cmd("s"), { dialogUp: true }, LEFT_ALONE],
+    ["any other dialog keeps Escape from the selection behind it", press("Escape"), { dialogUp: true, ...withNotes }, LEFT_ALONE],
+    ["⌘. stops Claude under any other dialog, writing on behind it", cmd("."), { dialogUp: true }, taken({ type: "stopClaude" })],
+    ["Escape closes the Settings window before any other dialog's rule", press("Escape"), { inASheet: true, dialogUp: true }, passedOn({ type: "closeSettings" })],
     ["⌘N puts up the New dialog", cmd("n"), {}, taken({ type: "newProject" })],
     ["a held ⌘N is kept from the browser and does nothing more", cmd("n", { repeat: true }), {}, taken(null)],
     ["⇧⌘N is not New", cmd("N", { shiftKey: true }), {}, LEFT_ALONE],
@@ -392,5 +399,6 @@ describe("the strip's keys", () => {
     expect(outcome(optionCommand(2), { inASheet: true }).action).toBeNull();
     expect(outcome(optionCommand(2), { creating: true }).action).toBeNull();
     expect(outcome(optionCommand(2), askingToDiscard).action).toBeNull();
+    expect(outcome(optionCommand(2), { dialogUp: true }).action).toBeNull();
   });
 });

@@ -141,6 +141,26 @@ describe("pictures in the question box", () => {
     expect(screen.queryByRole("dialog", { name: "Picture" })).toBeNull();
   });
 
+  it("counts a sent picture, enlarged, as a dialog: the strip's key leaves the chat behind it, the window behind is inert, and Esc gives the keys back to its thumbnail", async () => {
+    const { user } = await renderApp();
+    await sentWithAPicture(user);
+    const workspace = document.querySelector(".workspace")!;
+
+    await user.click(screen.getByRole("button", { name: "Enlarge picture 1" }));
+    await user.keyboard("{Meta>}{Alt>}[Digit3]{/Alt}{/Meta}");
+
+    expect(screen.queryByRole("region", { name: "Lenses" })).toBeNull();
+    expect(workspace.hasAttribute("inert")).toBe(true);
+    expect(workspace.contains(screen.getByRole("dialog", { name: "Picture" }))).toBe(false);
+    const thumbnail = screen.getByRole("button", { name: "Enlarge picture 1" });
+    const inertAsTheThumbnailTakesTheKeys: boolean[] = [];
+    thumbnail.addEventListener("focus", () => inertAsTheThumbnailTakesTheKeys.push(workspace.hasAttribute("inert")));
+    await user.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog", { name: "Picture" })).toBeNull();
+    expect(document.activeElement).toBe(thumbnail);
+    expect(inertAsTheThumbnailTakesTheKeys).toEqual([false]);
+  });
+
   it("takes the pictures of a paste that also carries text, and lets the text into the box", async () => {
     await renderApp();
 

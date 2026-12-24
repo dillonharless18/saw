@@ -35,6 +35,7 @@ export interface KeyState {
   savingToLeave: boolean;
   creating: boolean;
   inASheet: boolean;
+  dialogUp: boolean;
   opening: boolean;
   covered: boolean;
   selected: number;
@@ -190,6 +191,8 @@ const sheetsOwnKeys: Rule = (press, state) => {
   if (!state.inASheet) return NEXT_RULE;
   return passedOn(press.key === "Escape" ? { type: "closeSettings" } : null);
 };
+
+const anyOtherDialogOwnsKeys: Rule = (_press, state) => (state.dialogUp ? passedOn(null) : NEXT_RULE);
 
 const PROJECT_FILE_LETTERS = new Map<string, Rule>([
   ["n", (press) => (press.shiftKey ? NEXT_RULE : takenOnce(press, { type: "newProject" }))],
@@ -380,6 +383,7 @@ const RULES_IN_ORDER: readonly Rule[] = [
   unsavedPromptOwnsKeys,
   newDialogOwnsKeys,
   sheetsOwnKeys,
+  anyOtherDialogOwnsKeys,
   projectFiles,
   toChat,
   stripEntryKeys,

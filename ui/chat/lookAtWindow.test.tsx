@@ -9,7 +9,6 @@ import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
 import { chooseFromChatMenu } from "../testing/chatMenu";
-import { answerUnsavedPrompt } from "../testing/unsavedPrompt";
 import { asks, createScriptedProvider, says, stalls, type Script } from "../testing/scriptedProvider";
 import type { PictureDrawing } from "./readPicture";
 import { MOST_PICTURE_DATA_IN_A_CONVERSATION, type Size } from "./pictures";
@@ -259,6 +258,26 @@ describe("Claude looks at SAW's window", () => {
       expect(document.activeElement).toBe(document.body);
     });
 
+    it("counts as a dialog: the strip's key leaves the chat and its line behind it, the window behind is inert, and Escape gives the keys to the line", async () => {
+      const { script, release } = writesUntilReleased(says(" It looks balanced."));
+      const { user } = await openedMidReply(script);
+      await act(async () => release());
+      await screen.findByText(/It looks balanced\./);
+      const workspace = document.querySelector(".workspace")!;
+
+      await user.keyboard("{Meta>}{Alt>}[Digit2]{/Alt}{/Meta}");
+
+      expect(screen.queryByRole("region", { name: "Lyrics list" })).toBeNull();
+      expect(workspace.hasAttribute("inert")).toBe(true);
+      expect(workspace.contains(picture())).toBe(false);
+      const inertAsTheLineTakesTheKeys: boolean[] = [];
+      lookedLines()[0].addEventListener("focus", () => inertAsTheLineTakesTheKeys.push(workspace.hasAttribute("inert")));
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(picture()).toBeNull());
+      expect(document.activeElement).toBe(lookedLines()[0]);
+      expect(inertAsTheLineTakesTheKeys).toEqual([false]);
+    });
+
     it("closes when the chat is cleared", async () => {
       const { script, release } = writesUntilReleased(says(" It looks balanced."));
       const { user } = await openedMidReply(script);
@@ -269,19 +288,20 @@ describe("Claude looks at SAW's window", () => {
       await user.click(screen.getByRole("button", { name: "Clear" }));
 
       await waitFor(() => expect(picture()).toBeNull());
+      expect(document.querySelector(".workspace")!.hasAttribute("inert")).toBe(false);
     });
 
-    it("closes when another project opens", async () => {
+    it("keeps File ▸ Open quiet, as every sheet does, so no project opens behind it", async () => {
       const { script, release } = writesUntilReleased(says(" It looks balanced."));
-      const { bridge, user } = await openedMidReply(script);
+      const { bridge } = await openedMidReply(script);
       await act(async () => release());
       await screen.findByText(/It looks balanced\./);
       bridge.pickedInOpenPanel = { name: "Other", project: { ...project, tempoBpm: 77 } };
 
       await act(async () => bridge.chooseFromFileMenu("open"));
-      await answerUnsavedPrompt(user, "Don't Save");
 
-      await waitFor(() => expect(picture()).toBeNull());
+      expect(screen.queryByRole("alertdialog", { name: "Unsaved changes" })).toBeNull();
+      expect(picture()).not.toBeNull();
     });
   });
 });

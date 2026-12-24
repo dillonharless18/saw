@@ -86,7 +86,7 @@ import { CurrentEntry, StillOpen } from "./CurrentEntry";
 import { claimCards, LiveCards, type CardsAt, type SettledCardsAt } from "./cardKinds";
 import { forModel, hasSomethingToSend, NOTHING_QUOTED, partsShown, sentParts, shownText, withoutPart, withQuote, type MessagePart } from "./quotes";
 import { QuotedAboveTheBox, ReplyButton } from "./QuoteParts";
-import { EnlargedLookPicture, PicturesAboveTheBox, useEnlargedLook } from "./PictureParts";
+import { EnlargedLookPicture, PictureUpReport, PicturesAboveTheBox, useEnlargedLook, usePictureUpReport } from "./PictureParts";
 import type { ReadPicture } from "./readPicture";
 import { windowLooked } from "./windowLook";
 import { quoteInSelection, type Offered } from "./quoteSelection";
@@ -185,6 +185,7 @@ export interface ChatPanelProps {
   redoStep: number | null;
   onUndoStep(step: number): void;
   onBusy?(busy: boolean): void;
+  onPictureUp?(up: boolean): void;
   onSpent?(calls: readonly CallUsage[]): void;
   musicUnsaved: boolean;
   onWaitingForFirstSave(waiting: boolean): void;
@@ -228,6 +229,7 @@ export function ChatPanel({
   redoStep,
   onUndoStep,
   onBusy,
+  onPictureUp,
   onSpent,
   musicUnsaved,
   onWaitingForFirstSave,
@@ -255,6 +257,7 @@ export function ChatPanel({
   const [confirmingClear, setConfirmingClear] = useState(false);
   const clearQuestion = useKeysBackToOpener(() => setConfirmingClear(false));
   const look = useEnlargedLook();
+  const reportPictureUp = usePictureUpReport(onPictureUp);
   const [spentInChat, setSpentInChat] = useState<SpentInChat>(NOTHING_SPENT_IN_CHAT);
   const [pending, setPending] = useState<Pending | null>(null);
   const [draft, setDraft] = useState("");
@@ -742,89 +745,91 @@ export function ChatPanel({
   };
 
   return (
-    <aside className="chat" aria-label="Chat">
-      <ChatHeader
-        canClear={canClear(panel)}
-        keyReady={panel.keyReady}
-        answering={answering}
-        moreButton={clearQuestion.opener}
-        onClear={() => setConfirmingClear(true)}
-        onChangeKey={changeKey}
-      />
-
-      {confirmingClear && <ClearConfirm answering={answering} onClear={clear} onCancel={clearQuestion.dismiss} />}
-
-      {pane === "lyrics" && <LyricsList lyrics={lyrics} actions={lyricsCards.listActions} marks={marks} />}
-      {pane === "lens" && <LensList bridge={bridge} picked={lens} projectNow={() => latestFromTheApp.current.projectNow()} onAskClaude={(asked, name) => void askWhatLensChanges(asked, name)} onPick={pickLens} onClose={() => onPane("chat")} />}
-      <div className="chat-messages" ref={listRef} hidden={pane !== "chat"} onMouseUp={offerReply} onKeyUp={offerReply} onScroll={() => setOffered(null)}>
-        {storageError && (
-          <p role="alert" className="chat-entry from-notice">
-            {storageError}
-          </p>
-        )}
-        <EarlierConversation earlier={earlier} kinds={kindsOfChange} kept={keptFromEarlier} lyrics={lyrics} editing={lyricsEditing} />
-        {earlierOnScreen && <EarlierDivider claudeHas={claudeHasEarlier} />}
-        {showsEmptyHint(panel) && <EmptyHint />}
-        {entries.map((entry) => (
-          <CurrentEntry key={entry.id} entry={entry} cardsAt={settledCardsAt} onCarryOn={!answering && entry === entries.at(-1) ? carryOn : null} />
-        ))}
-        {proposal && !pending && hasNoCard(proposal, entries) && <StillOpen kinds={kindsOfChange} proposal={proposal} answers={answers} inRoll={proposalInRoll} />}
-        {pending && (
-          <LiveReply text={pending.text}>
-            <LiveCards held={{ ...heldThisAnswer.current, questions: questionCards.asked }} at={{ ...cardsAt, carded: carded.current, onAnswer: questionCards.answer }} />
-            <StepList steps={pending.steps} />
-          </LiveReply>
-        )}
-        {pending && <StatusLine status={pending.status} />}
-        {newBelow && <NewMessageButton onClick={jumpToNewest} />}
-      </div>
-      <EnlargedLookPicture look={look} />
-
-      {tokenTotal(spentInChat.spent.tokens) > 0 && (
-        <SpentSummary label="This chat" name="What this chat cost" spent={spentInChat.spent} className="chat-spent" restored={spentInChat.restored} lensCost={lensCostWorded(lensOf(lens))} />
-      )}
-
-      {key.status === "ready" && pane === "chat" && <ReplyButton offered={offered} onReply={replyToOffered} />}
-
-      {key.status === "entering" && (
-        <KeyForm
-          inputRef={inputRef as RefObject<HTMLInputElement | null>}
-          keyDraft={keyDraft}
-          keyError={keyError}
-          current={key.current}
-          onDraft={setKeyDraft}
-          onSave={saveKey}
-          onKeep={keepKey}
-        />
-      )}
-
-      {key.status === "ready" && (
-        <DraftBox
-          inputRef={inputRef as RefObject<HTMLTextAreaElement | null>}
-          placeholder={draftPlaceholder(notesIn(selected).length)}
-          draft={draft}
+    <PictureUpReport value={reportPictureUp}>
+      <aside className="chat" aria-label="Chat">
+        <ChatHeader
+          canClear={canClear(panel)}
+          keyReady={panel.keyReady}
           answering={answering}
-          answersAQuestion={questionCards.waiting && pictures.length === 0}
-          quoted={<QuotedAboveTheBox parts={quoted} onRemove={(place) => setQuoted(withoutPart(quoted, place))} />}
-          pictures={<PicturesAboveTheBox pictures={pictures} onRemove={(place) => setPictures(withoutPicture(pictures, place))} />}
-          pictureNotice={pictureNotice}
-          onFiles={(files) => void addFiles(files)}
-          onDraft={(typed) => {
-            dictation.stop();
-            setDraft(typed);
-          }}
-          onKeyDown={(event) => {
-            const action = draftKey(
-              { key: event.key, shiftKey: event.shiftKey, repeat: event.repeat, composing: event.nativeEvent.isComposing },
-              { typed: hasSomethingToSend(quoted, draft) || pictures.length > 0, proposalOpen: proposal !== null, answering, dictating: dictation.listening },
-            );
-            if (keepsEnterOutOfTheBox(action)) event.preventDefault();
-            runDraftKey[action](event.currentTarget);
-          }}
-          onStop={stopAndReturnToTheBox}
-          dictation={{ listening: dictation.listening, notice: dictation.notice, recording, onDictate: dictation.toggle }}
+          moreButton={clearQuestion.opener}
+          onClear={() => setConfirmingClear(true)}
+          onChangeKey={changeKey}
         />
-      )}
-    </aside>
+
+        {confirmingClear && <ClearConfirm answering={answering} onClear={clear} onCancel={clearQuestion.dismiss} />}
+
+        {pane === "lyrics" && <LyricsList lyrics={lyrics} actions={lyricsCards.listActions} marks={marks} />}
+        {pane === "lens" && <LensList bridge={bridge} picked={lens} projectNow={() => latestFromTheApp.current.projectNow()} onAskClaude={(asked, name) => void askWhatLensChanges(asked, name)} onPick={pickLens} onClose={() => onPane("chat")} />}
+        <div className="chat-messages" ref={listRef} hidden={pane !== "chat"} onMouseUp={offerReply} onKeyUp={offerReply} onScroll={() => setOffered(null)}>
+          {storageError && (
+            <p role="alert" className="chat-entry from-notice">
+              {storageError}
+            </p>
+          )}
+          <EarlierConversation earlier={earlier} kinds={kindsOfChange} kept={keptFromEarlier} lyrics={lyrics} editing={lyricsEditing} />
+          {earlierOnScreen && <EarlierDivider claudeHas={claudeHasEarlier} />}
+          {showsEmptyHint(panel) && <EmptyHint />}
+          {entries.map((entry) => (
+            <CurrentEntry key={entry.id} entry={entry} cardsAt={settledCardsAt} onCarryOn={!answering && entry === entries.at(-1) ? carryOn : null} />
+          ))}
+          {proposal && !pending && hasNoCard(proposal, entries) && <StillOpen kinds={kindsOfChange} proposal={proposal} answers={answers} inRoll={proposalInRoll} />}
+          {pending && (
+            <LiveReply text={pending.text}>
+              <LiveCards held={{ ...heldThisAnswer.current, questions: questionCards.asked }} at={{ ...cardsAt, carded: carded.current, onAnswer: questionCards.answer }} />
+              <StepList steps={pending.steps} />
+            </LiveReply>
+          )}
+          {pending && <StatusLine status={pending.status} />}
+          {newBelow && <NewMessageButton onClick={jumpToNewest} />}
+        </div>
+        <EnlargedLookPicture look={look} />
+
+        {tokenTotal(spentInChat.spent.tokens) > 0 && (
+          <SpentSummary label="This chat" name="What this chat cost" spent={spentInChat.spent} className="chat-spent" restored={spentInChat.restored} lensCost={lensCostWorded(lensOf(lens))} />
+        )}
+
+        {key.status === "ready" && pane === "chat" && <ReplyButton offered={offered} onReply={replyToOffered} />}
+
+        {key.status === "entering" && (
+          <KeyForm
+            inputRef={inputRef as RefObject<HTMLInputElement | null>}
+            keyDraft={keyDraft}
+            keyError={keyError}
+            current={key.current}
+            onDraft={setKeyDraft}
+            onSave={saveKey}
+            onKeep={keepKey}
+          />
+        )}
+
+        {key.status === "ready" && (
+          <DraftBox
+            inputRef={inputRef as RefObject<HTMLTextAreaElement | null>}
+            placeholder={draftPlaceholder(notesIn(selected).length)}
+            draft={draft}
+            answering={answering}
+            answersAQuestion={questionCards.waiting && pictures.length === 0}
+            quoted={<QuotedAboveTheBox parts={quoted} onRemove={(place) => setQuoted(withoutPart(quoted, place))} />}
+            pictures={<PicturesAboveTheBox pictures={pictures} onRemove={(place) => setPictures(withoutPicture(pictures, place))} />}
+            pictureNotice={pictureNotice}
+            onFiles={(files) => void addFiles(files)}
+            onDraft={(typed) => {
+              dictation.stop();
+              setDraft(typed);
+            }}
+            onKeyDown={(event) => {
+              const action = draftKey(
+                { key: event.key, shiftKey: event.shiftKey, repeat: event.repeat, composing: event.nativeEvent.isComposing },
+                { typed: hasSomethingToSend(quoted, draft) || pictures.length > 0, proposalOpen: proposal !== null, answering, dictating: dictation.listening },
+              );
+              if (keepsEnterOutOfTheBox(action)) event.preventDefault();
+              runDraftKey[action](event.currentTarget);
+            }}
+            onStop={stopAndReturnToTheBox}
+            dictation={{ listening: dictation.listening, notice: dictation.notice, recording, onDictate: dictation.toggle }}
+          />
+        )}
+      </aside>
+    </PictureUpReport>
   );
 }

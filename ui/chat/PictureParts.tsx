@@ -1,6 +1,8 @@
-import { useState, type RefObject } from "react";
+import { createContext, use, useEffect, useState, type RefObject } from "react";
+import { createPortal } from "react-dom";
 
 import { dismissingOnClick, dismissingOnEscape, useKeysBackToOpener, type Dismiss } from "../givingKeysBack";
+import { useLatest } from "../useLatest";
 import { pictureSource, type Picture } from "./pictures";
 
 const pictureKey = (picture: Picture, place: number) => `${place}:${picture.data.length}:${picture.data.slice(-16)}`;
@@ -21,19 +23,42 @@ export function PicturesAboveTheBox({ pictures, onRemove }: { pictures: readonly
   );
 }
 
+type ReportPictureUp = (up: boolean) => void;
+
+export const PictureUpReport = createContext<ReportPictureUp>(() => {});
+
+export function usePictureUpReport(onPictureUp: ReportPictureUp | undefined): ReportPictureUp {
+  const latest = useLatest(onPictureUp);
+  const [report] = useState<ReportPictureUp>(() => (up: boolean) => latest.current?.(up));
+  return report;
+}
+
+function useReportedUp(onClose: Dismiss): Dismiss {
+  const reportUp = use(PictureUpReport);
+  useEffect(() => {
+    reportUp(true);
+    return () => reportUp(false);
+  }, [reportUp]);
+  return (from) => {
+    reportUp(false);
+    onClose(from);
+  };
+}
+
 function EnlargedPicture({ picture, onClose }: { picture: Picture; onClose: Dismiss }) {
+  const closeWithTheCover = useReportedUp(onClose);
   const closeWithoutTheGround = (event: React.MouseEvent) => {
     event.stopPropagation();
-    dismissingOnClick(onClose)(event);
+    dismissingOnClick(closeWithTheCover)(event);
   };
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Picture"
       className="chat-picture-large"
-      onClick={dismissingOnClick(onClose)}
-      onKeyDown={dismissingOnEscape(onClose)}
+      onClick={dismissingOnClick(closeWithTheCover)}
+      onKeyDown={dismissingOnEscape(closeWithTheCover)}
     >
       <img src={pictureSource(picture)} alt="Picture" />
       <button
@@ -45,7 +70,8 @@ function EnlargedPicture({ picture, onClose }: { picture: Picture; onClose: Dism
       >
         ×
       </button>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -101,18 +127,33 @@ export function LookedAtWindow({ pictures, look }: { pictures: readonly Picture[
   );
 }
 
+interface Enlarged {
+  place: number | null;
+  open: boolean;
+}
+
+const NONE_ENLARGED: Enlarged = { place: null, open: false };
+
 export function SentPictures({ pictures }: { pictures: readonly Picture[] | undefined }) {
-  const [enlarged, setEnlarged] = useState<number | null>(null);
+  const [enlarged, setEnlarged] = useState<Enlarged>(NONE_ENLARGED);
+  const { opener, dismiss } = useKeysBackToOpener(() => setEnlarged((now) => ({ ...now, open: false })));
   if (!pictures || pictures.length === 0) return null;
-  const shown = enlarged === null ? undefined : pictures[enlarged];
+  const shown = enlarged.open && enlarged.place !== null ? pictures[enlarged.place] : undefined;
   return (
     <div className="chat-pictures">
       {pictures.map((picture, place) => (
-        <button key={pictureKey(picture, place)} type="button" className="chat-picture" aria-label={`Enlarge picture ${place + 1}`} onClick={() => setEnlarged(place)}>
+        <button
+          key={pictureKey(picture, place)}
+          ref={place === enlarged.place ? opener : undefined}
+          type="button"
+          className="chat-picture"
+          aria-label={`Enlarge picture ${place + 1}`}
+          onClick={() => setEnlarged({ place, open: true })}
+        >
           <img src={pictureSource(picture)} alt="" />
         </button>
       ))}
-      {shown && <EnlargedPicture picture={shown} onClose={() => setEnlarged(null)} />}
+      {shown && <EnlargedPicture picture={shown} onClose={dismiss} />}
     </div>
   );
 }

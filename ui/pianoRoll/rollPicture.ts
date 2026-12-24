@@ -2,7 +2,7 @@ import { noteKey, noteKeys, type LiveNoteView, type NoteRef, type NoteView, type
 import { gapsBetween } from "./clipBlocks";
 import { edgeTick, type ClipEdge } from "./clipRoom";
 import { dragPreview, heldAt, landed, MAX_VELOCITY, NEW_NOTE_VELOCITY, type Drag, type DragDeltas } from "./editing";
-import { noteRect, pitchToY, rowHeight, tickSpan, tickToX, type NoteLike, type Rect, type RollRow, type RowMark, type TickRange, type Viewport } from "./geometry";
+import { keyBand, noteRect, pitchToY, rowHeight, tickSpan, tickToX, type NoteLike, type Rect, type RollRow, type RowMark, type Rows, type TickRange, type Viewport } from "./geometry";
 import { outsideTheProposal, showingPart } from "./proposalFrame";
 import { snapDown, snapUp } from "./snap";
 
@@ -21,8 +21,9 @@ export type Colour =
   | "noteGhost"
   | "noteBehind"
   | "noteProposed"
-  | "noteLyric"
   | "noteProposedLyric"
+  | "lyricDark"
+  | "lyricLight"
   | "checkMark"
   | "playhead"
   | "cycleRegion"
@@ -69,10 +70,17 @@ export interface ShadedRect {
   rect: Rect;
 }
 
+export interface Layer {
+  colour: Colour;
+  alpha: number;
+}
+
+export type LyricInk = { colour: Colour } | { readableOver: Layer[] };
+
 export interface LyricPaint {
   text: string;
   font: string;
-  colour: Colour;
+  ink: LyricInk;
   x: number;
   y: number;
   within: Rect;
@@ -155,6 +163,7 @@ const LIVE_ALPHA_OF_A_NOTES = 0.45;
 const HELD_EDGE_WIDTH = 2;
 
 const KEY_FILL: Record<RollRow["band"], Colour> = { white: "keyWhite", black: "keyBlack", pad: "keyWhite" };
+export const CELL_FILL: Colour = "keyBlack";
 const GUTTER_FILL: Record<RollRow["band"], Colour> = { white: "surface", black: "keyBlack", pad: "surface" };
 const LABEL_FONT: Record<RollRow["band"], string> = { white: "10px system-ui", black: "10px system-ui", pad: "11px system-ui" };
 const LABEL_X: Record<RollRow["band"], number> = { white: KEYBOARD_LABEL_X, black: KEYBOARD_LABEL_X, pad: PAD_LABEL_X };
@@ -287,7 +296,22 @@ export const velocityAlpha = (velocity: number) => SILENT_NOTE_ALPHA + NOTE_ALPH
 export const proposedVelocityAlpha = (velocity: number) =>
   SILENT_PROPOSED_ALPHA + PROPOSED_ALPHA_GAINED_AT_FULL_VELOCITY * (velocity / MAX_VELOCITY);
 
-export interface NoteState {
+export interface Veil {
+  colour: Colour;
+  over: TickRange;
+}
+
+export interface CellsShown {
+  grid: number;
+  ticksPerBeat: number;
+}
+
+export interface RollGround {
+  veil: Veil;
+  cells: CellsShown | null;
+}
+
+export interface NoteState extends RollGround {
   selected: ReadonlySet<string>;
   removed: ReadonlySet<string>;
   dragged: ReadonlySet<string>;
@@ -307,10 +331,23 @@ export const LARGEST_LYRIC_PX = 12;
 export const SMALLEST_LYRIC_PX = 9;
 const LYRIC_INSET = 3;
 
-export function lyricPaint(lyric: string, body: Rect, colour: Colour = "noteLyric"): LyricPaint | null {
+const solid = (colour: Colour): Layer => ({ colour, alpha: 1 });
+const rowBand = (pitch: number, rows: Rows): RollRow["band"] => (rows.kind === "pads" ? "pad" : keyBand(pitch));
+const startsUnder = ({ startTick }: NoteLike, { over }: Veil) => startTick >= over.startTick && startTick < over.endTick;
+const cellAlpha = (tick: number, ticksPerBeat: number) => (onStrongBeat(tick, ticksPerBeat) ? 1 : WEAK_BEAT_CELL_ALPHA);
+
+export function groundUnder(note: NoteLike, { veil, cells }: RollGround, rows: Rows): Layer[] {
+  return [
+    solid(KEY_FILL[rowBand(note.pitch, rows)]),
+    ...(startsUnder(note, veil) ? [solid(veil.colour)] : []),
+    ...(cells ? [{ colour: CELL_FILL, alpha: cellAlpha(snapDown(note.startTick, cells.grid), cells.ticksPerBeat) }] : []),
+  ];
+}
+
+export function lyricPaint(lyric: string, body: Rect, ink: LyricInk): LyricPaint | null {
   const px = Math.min(LARGEST_LYRIC_PX, Math.floor(body.height));
   if (lyric === "" || px < SMALLEST_LYRIC_PX || body.width <= 2 * LYRIC_INSET) return null;
-  return { text: lyric, font: `${px}px system-ui`, colour, x: body.x + LYRIC_INSET, y: body.y + body.height / 2, within: body };
+  return { text: lyric, font: `${px}px system-ui`, ink, x: body.x + LYRIC_INSET, y: body.y + body.height / 2, within: body };
 }
 
 const bodyColour = (key: string, state: NoteState): Colour => (state.selected.has(key) ? "noteSelected" : "note");
@@ -320,13 +357,14 @@ export function notePaint(note: NoteView, state: NoteState, vp: Viewport): NoteP
   const removed = state.removed.has(key);
   if (state.hearingProposal && removed) return onlyItsGhost(note, vp);
   const leftBehind = isLeftBehind(key, state);
-  const r = noteRect(leftBehind ? landed(note, state.preview, vp.rows) : note, vp);
-  const body = noteFill(r);
+  const drawnAt = leftBehind ? landed(note, state.preview, vp.rows) : note;
+  const r = noteRect(drawnAt, vp);
+  const body = { colour: bodyColour(key, state), alpha: velocityAlpha(note.velocity), rect: noteFill(r) };
   return {
     ghost: leftBehind ? filledAt(note, vp) : null,
-    body: { colour: bodyColour(key, state), alpha: velocityAlpha(note.velocity), rect: body },
+    body,
     removalRing: removed ? removalRing(r) : null,
-    lyric: lyricPaint(note.lyric, body),
+    lyric: lyricPaint(note.lyric, body.rect, { readableOver: [...groundUnder(drawnAt, state, vp.rows), { colour: body.colour, alpha: body.alpha }] }),
   };
 }
 
@@ -335,7 +373,7 @@ export function addedPaint(note: NoteLike & { velocity: number; lyric: string },
   return {
     fill: hearingProposal ? { alpha: proposedVelocityAlpha(note.velocity), rect: noteFill(r) } : null,
     outline: { alpha: hearingProposal ? 1 : ORIGINAL_HEARD_ADDED_ALPHA, rect: addedOutline(r) },
-    lyric: lyricPaint(note.lyric, noteFill(r), hearingProposal ? "noteProposedLyric" : "noteProposed"),
+    lyric: lyricPaint(note.lyric, noteFill(r), { colour: hearingProposal ? "noteProposedLyric" : "noteProposed" }),
   };
 }
 
@@ -369,8 +407,11 @@ const fullHeightFill = (colour: Colour, range: TickRange, vp: Viewport): Fill =>
   return { colour, rect: { x, y: 0, width, height: vp.height } };
 };
 
+export const cycleVeil = (cycle: TickRange, cycleOn: boolean): Veil => ({ colour: cycleOn ? "cycleRegion" : "cycleRegionOff", over: cycle });
+
 export function cycleFill(cycle: TickRange, cycleOn: boolean, vp: Viewport): Fill {
-  return fullHeightFill(cycleOn ? "cycleRegion" : "cycleRegionOff", cycle, vp);
+  const { colour, over } = cycleVeil(cycle, cycleOn);
+  return fullHeightFill(colour, over, vp);
 }
 
 export function gapFills(gaps: readonly TickRange[], vp: Viewport): Fill[] {
@@ -406,6 +447,8 @@ export function rollPicture(scene: RollScene): RollPicture {
     dragged: noteKeys(drag?.notes ?? []),
     hearingProposal,
     preview: drag ? dragPreview(drag, project, vp, grid) : {},
+    veil: cycleVeil(scene.cycle, project.cycleOn),
+    cells: cells === null ? null : { grid, ticksPerBeat: project.ticksPerBeat },
   };
   return {
     clearArea: { x: 0, y: 0, width: vp.width + gutter, height: vp.height },

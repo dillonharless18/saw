@@ -55,6 +55,9 @@ interface SideAnchors {
   rootLineShare: number;
 }
 
+const LYRIC_DARK = "#000000";
+const LYRIC_LIGHT = "#ffffff";
+
 const TRACK_HUES: Record<TrackColour, number> = { blue: 258, orange: 61, green: 154, yellow: 91, purple: 298, teal: 190, red: 23, pink: 355 };
 const SOUNDS: readonly (TrackColour | SoundOfItsOwn)[] = ["blue", "orange", "green", "yellow", "purple", "teal", "red", "lime", "pink", "sand"];
 
@@ -577,7 +580,8 @@ export function coloursOf(theme: ColourTheme, side: Side): WorkedOut {
     "--note": note,
     "--note-selected": accent,
     "--note-proposed": kept.proposed,
-    "--note-lyric": onColour,
+    "--lyric-dark": LYRIC_DARK,
+    "--lyric-light": LYRIC_LIGHT,
     "--note-proposed-lyric": kept.proposedLyric,
     "--check-mark": kept.checkMark,
     "--card-accepted": kept.accepted,

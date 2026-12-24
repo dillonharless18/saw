@@ -31,3 +31,13 @@ export const laidOver = (under: Rgb, top: ReadColour): Rgb => {
   const mixed = (channel: 0 | 1 | 2) => top.alpha * top.rgb[channel] + (1 - top.alpha) * under[channel];
   return [mixed(0), mixed(1), mixed(2)];
 };
+
+export function flattened(layers: readonly (ReadColour | null)[]): Rgb | null {
+  const read = layers.filter((layer) => layer !== null);
+  const [bottom, ...above] = read;
+  if (read.length < layers.length || !bottom || bottom.alpha < 1) return null;
+  return above.reduce(laidOver, bottom.rgb);
+}
+
+export const mostReadableOn = (ground: Rgb, inks: readonly Rgb[]): number =>
+  inks.reduce((best, ink, place) => (ratio(ink, ground) > ratio(inks[best], ground) ? place : best), 0);

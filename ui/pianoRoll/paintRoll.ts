@@ -1,8 +1,9 @@
 import type { Rect } from "./geometry";
+import { lyricColour } from "./lyricInk";
 import { clipToGrid, themeColours } from "./painting";
-import type { AddedPaint, BoxPaint, CellColumn, Colour, Colours, Fill, GridLine, LyricPaint, NotePaint, RollPicture, RowPaint, ShadedRect } from "./rollPicture";
+import { CELL_FILL, type AddedPaint, type BoxPaint, type CellColumn, type Colour, type Colours, type Fill, type GridLine, type LyricPaint, type NotePaint, type RollPicture, type RowPaint, type ShadedRect } from "./rollPicture";
 
-const COLOUR_TOKENS: Record<Colour, string> = {
+export const ROLL_COLOUR_TOKENS: Record<Colour, string> = {
   surface: "--surface",
   keyWhite: "--key-white",
   keyBlack: "--key-black",
@@ -17,8 +18,9 @@ const COLOUR_TOKENS: Record<Colour, string> = {
   noteGhost: "--note-ghost",
   noteBehind: "--note-behind",
   noteProposed: "--note-proposed",
-  noteLyric: "--note-lyric",
   noteProposedLyric: "--note-proposed-lyric",
+  lyricDark: "--lyric-dark",
+  lyricLight: "--lyric-light",
   checkMark: "--check-mark",
   playhead: "--playhead",
   cycleRegion: "--cycle-region",
@@ -35,7 +37,7 @@ const PLAYHEAD_WIDTH = 2;
 const MARK_WIDTH = 2;
 
 export function rollColours(): Colours {
-  return themeColours(COLOUR_TOKENS);
+  return themeColours(ROLL_COLOUR_TOKENS);
 }
 
 type Ctx = CanvasRenderingContext2D;
@@ -66,7 +68,7 @@ function paintRow(ctx: Ctx, colours: Colours, { fills, label }: RowPaint) {
 
 function paintCells(ctx: Ctx, colours: Colours, cells: CellColumn[] | null) {
   if (!cells) return;
-  ctx.fillStyle = colours.keyBlack;
+  ctx.fillStyle = colours[CELL_FILL];
   for (const { alpha, rects } of cells) {
     ctx.globalAlpha = alpha;
     for (const rect of rects) fillRect(ctx, rect);
@@ -107,7 +109,7 @@ function paintLyric(ctx: Ctx, colours: Colours, lyric: LyricPaint | null) {
   ctx.rect(lyric.within.x, lyric.within.y, lyric.within.width, lyric.within.height);
   ctx.clip();
   ctx.globalAlpha = 1;
-  ctx.fillStyle = colours[lyric.colour];
+  ctx.fillStyle = colours[lyricColour(colours, lyric.ink)];
   ctx.font = lyric.font;
   ctx.textBaseline = "middle";
   ctx.fillText(lyric.text, lyric.x, lyric.y);

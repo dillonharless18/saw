@@ -31,7 +31,8 @@
   --note-ghost: rgb(79 195 217 / 0.35);
   --note-behind: rgb(255 255 255 / 0.32);
   --note-proposed: #8fe388;
-  --note-lyric: #0b0c0f;
+  --lyric-dark: #000000;
+  --lyric-light: #ffffff;
   --note-proposed-lyric: #0b0c0f;
   --check-mark: #ffb347;
   --card-accepted: #7ea6d8;
@@ -110,7 +111,6 @@
   --note-ghost: rgb(1 103 124 / 0.35);
   --note-behind: rgb(0 0 0 / 0.38);
   --note-proposed: #007b28;
-  --note-lyric: #ffffff;
   --check-mark: #b95a00;
   --card-accepted: #3b6fb0;
   --card-set-aside: #a86400;

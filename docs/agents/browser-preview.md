@@ -60,6 +60,7 @@ The scenes live in `ui/preview/scenes.ts`; add one there when a screen needs it.
 | `big-song` | The song map scene's five tracks twenty times over, a hundred tracks with their notes, for timing clicks on a large project. |
 | `wide-panes` | The song with Keys showing, the track list dragged to 400 px and the chat to 460 px. Drag either pane's edge, double-click it, or focus it and press the arrows, to resize it. |
 | `lyrics` | The song with Vox Hook showing, a word sung on each of its notes. Double-click a note, or choose one and press L, to type its lyric; Tab moves to the next note. |
+| `lyrics-quiet-to-loud` | The song with Vox Hook showing, fourteen sung notes on two rows, a white key and a black key, each row going from velocity 1 to 127: each word is written in whichever of two inks reads on its note. Press ⌘A to see them chosen. |
 | `stress-marks` | The `lyrics` scene with Lyrics open in the chat: Your stress marks lists three words, "fire" with typed syllables and no mark, "the" marked strong, and "tonight" with both. |
 | `stress-marks-none` | The same with no word marked: Your stress marks says how a word gets there. |
 | `teach-sounds` | The Teach Your Sounds window, opened from View ▸ Teach Your Sounds… and floating over the song: a phrase taught as four sounds (one renamed "pencil tap", two sharing the snare), shown as Track, Kit or Stacks. Record a Phrase, then Stop, teaches a second phrase whose kicks and hats join the sounds taught and adds one new sound, on the open hat. |

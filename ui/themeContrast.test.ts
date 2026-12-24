@@ -1,13 +1,16 @@
 import { describe, expect, it } from "vitest";
 
 import { readColour } from "./contrastMaths";
+import { MAX_VELOCITY, MIN_VELOCITY } from "./pianoRoll/editing";
 import { ORIGINAL_HEARD_ADDED_ALPHA, velocityAlpha } from "./pianoRoll/rollPicture";
 import { declares, stylesheetColours } from "./testing/themeRules";
 import {
   CONTRAST_RULES,
   GREYED_MENU_ITEM,
+  LYRIC_INKS_APART,
   LIT_FILL,
   PROPOSAL_BAND,
+  QUIETEST_NOTE_CHECKED,
   ROWS,
   SEEN_RATIO,
   SILENCED_BY_SOLO_TINT,
@@ -104,6 +107,30 @@ describe("SAW's own colours", () => {
     ]);
   });
 
+  it("checks a lyric on a note at the quietest, the loudness the notes are held to and the loudest, in whichever of its two inks reads better", () => {
+    const aLyric = CONTRAST_RULES.filter(({ what }) => what.startsWith("a lyric on a note"));
+    expect(aLyric).toHaveLength(1);
+    expect(aLyric[0]).toMatchObject({ ink: [{ token: "--lyric-dark" }], otherInk: [{ token: "--lyric-light" }] });
+    expect(aLyric[0].grounds.map((ground) => ground.at(-1))).toEqual(
+      [MIN_VELOCITY, QUIETEST_NOTE_CHECKED, MAX_VELOCITY].flatMap((velocity) => ROWS.map(() => ({ token: "--note", strength: velocityAlpha(velocity) }))),
+    );
+  });
+
+  it.each(THEMES)("hold a lyric on the quietest note to 4.5:1 in the %s theme, as bug 438 asked", (name) => {
+    const onTheQuietest = themeContrasts(stylesheetColours(name)).filter(({ what, on }) => what.startsWith("a lyric on") && on.includes(`at ${Math.round(velocityAlpha(MIN_VELOCITY) * 100)}%`));
+    expect(onTheQuietest.length).toBe(2 * ROWS.length);
+    expect(Math.min(...onTheQuietest.map(({ ratio }) => ratio))).toBeGreaterThanOrEqual(WORDS_RATIO);
+  });
+
+  it("keeps a lyric's two inks far enough apart that one of them reads on any ground: at least 4.5:1 times 4.5:1", () => {
+    expect(LYRIC_INKS_APART).toBeCloseTo(20.25);
+    for (const name of THEMES) expect(failed(stylesheetColours(name), CONTRAST_RULES.filter(({ what }) => what.includes("dark ink against")))).toEqual([]);
+    const grey = { "--key-white": "#6b6b6b", "--dark": "#000000", "--light": "#ffffff", "--near-light": "#c0c0c0" };
+    const onGrey = (otherInk: string): ContrastRule => ({ what: "a word", ink: [{ token: "--dark" }], otherInk: [{ token: otherInk }], grounds: [[{ token: "--key-white" }]], atLeast: WORDS_RATIO });
+    expect(failed(grey, [onGrey("--light")])).toEqual([]);
+    expect(failed(grey, [onGrey("--near-light")])).toHaveLength(1);
+  });
+
   it("checks the playhead over a gap between clips with the cycle's tint laid over the gap, the order the painter fills them", () => {
     const thePlayhead = CONTRAST_RULES.filter(({ what }) => what === "the playhead");
     const grounds = themeContrasts(stylesheetColours("light"), thePlayhead).map(({ on }) => on);
@@ -113,23 +140,12 @@ describe("SAW's own colours", () => {
 });
 
 describe("what the check does not hold yet", () => {
-  const QUIETEST_VELOCITY = 1;
-  const onTheQuietestNote: ContrastRule = {
-    what: "a lyric on the quietest note",
-    ink: [{ token: "--note-lyric" }],
-    grounds: ["--key-white", "--key-black"].map((row) => [{ token: row }, { token: "--note", strength: velocityAlpha(QUIETEST_VELOCITY) }]),
-    atLeast: WORDS_RATIO,
-  };
   const inTheProposalsGreen: ContrastRule = {
     what: "a proposed note's lyric while the original is heard",
     ink: [{ token: "--note-proposed" }],
     grounds: ["--key-white", "--key-black"].map((row) => [{ token: row }]),
     atLeast: WORDS_RATIO,
   };
-
-  it.each(THEMES)("known bug 438: a lyric on the quietest note is under 4.5:1 in the %s theme", (name) => {
-    expect(worst(stylesheetColours(name), [onTheQuietestNote])).toBeLessThan(WORDS_RATIO);
-  });
 
   const aFaintEdge: ContrastRule = {
     what: "a proposed note's edge while the original is heard",

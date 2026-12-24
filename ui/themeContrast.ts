@@ -1,5 +1,5 @@
 import { laidOver, ratio, readColour, type ReadColour, type Rgb } from "./contrastMaths";
-import { MAX_VELOCITY } from "./pianoRoll/editing";
+import { MAX_VELOCITY, MIN_VELOCITY } from "./pianoRoll/editing";
 import { BEAT_LINE_ALPHA, proposedVelocityAlpha, velocityAlpha } from "./pianoRoll/rollPicture";
 import { TRACK_COLOURS, colourToken } from "./trackColours";
 
@@ -15,6 +15,7 @@ export type Stack = readonly Paint[];
 export interface ContrastRule {
   what: string;
   ink: Stack;
+  otherInk?: Stack;
   grounds: readonly Stack[];
   atLeast: number;
 }
@@ -32,6 +33,7 @@ export const BAR_LINE_FROM_ROW_RATIO = 2;
 export const BAR_LINE_FROM_BEAT_LINE_RATIO = 1.4;
 
 export const QUIETEST_NOTE_CHECKED = 80;
+export const LYRIC_INKS_APART = WORDS_RATIO ** 2;
 export const LIT_FILL = 0.22;
 export const PROPOSAL_BAND = 0.3;
 export const SILENCED_BY_SOLO_TINT = 0.12;
@@ -78,10 +80,14 @@ const PROPOSAL_BAR = under(each(["--surface-raised"]), at("--note-proposed", PRO
 
 const CHECKED_VELOCITIES = [QUIETEST_NOTE_CHECKED, MAX_VELOCITY];
 const drawnAsANote = (token: string) => CHECKED_VELOCITIES.map((velocity) => at(token, velocityAlpha(velocity)));
-const underANote = (token: string) => drawnAsANote(token).flatMap((note) => under(ROWS, note));
+const SUNG_VELOCITIES = [MIN_VELOCITY, QUIETEST_NOTE_CHECKED, MAX_VELOCITY];
+const underASungNote = (token: string) => SUNG_VELOCITIES.flatMap((velocity) => under(ROWS, at(token, velocityAlpha(velocity))));
 const underAProposedNote = CHECKED_VELOCITIES.flatMap((velocity) => under(ROWS, at("--note-proposed", proposedVelocityAlpha(velocity))));
 
 const words = (what: string, ink: Stack, grounds: readonly Stack[]): ContrastRule => ({ what, ink, grounds, atLeast: WORDS_RATIO });
+const LYRIC_DARK = solid("--lyric-dark");
+const LYRIC_LIGHT = solid("--lyric-light");
+const aLyric = (what: string, grounds: readonly Stack[]): ContrastRule => ({ ...words(what, LYRIC_DARK, grounds), otherInk: LYRIC_LIGHT });
 const seen = (what: string, token: string, grounds: readonly Stack[]): ContrastRule => ({ what, ink: solid(token), grounds, atLeast: SEEN_RATIO });
 const noteSeen = (what: string, token: string): ContrastRule[] =>
   drawnAsANote(token).map((note, place) => ({ what: `${what} at velocity ${CHECKED_VELOCITIES[place]}`, ink: [note], grounds: ROWS, atLeast: SEEN_RATIO }));
@@ -96,8 +102,9 @@ export const CONTRAST_RULES: readonly ContrastRule[] = [
   words("text on the proposal bar", solid("--text"), PROPOSAL_BAR),
   words("the warning red as a word", solid("--meter-clipped"), each(["--bg", "--surface"])),
   words("a recommended answer's tag", solid("--accent-as-words"), each(["--surface-raised"])),
-  words("a lyric on a note", solid("--note-lyric"), underANote("--note")),
-  words("a lyric on a chosen note", solid("--note-lyric"), underANote("--note-selected")),
+  aLyric("a lyric on a note, in the more readable of its two inks", underASungNote("--note")),
+  aLyric("a lyric on a chosen note, in the more readable of its two inks", underASungNote("--note-selected")),
+  { what: "a lyric's dark ink against its light one", ink: LYRIC_DARK, grounds: [LYRIC_LIGHT], atLeast: LYRIC_INKS_APART },
   words("a lyric on a proposed note", solid("--note-proposed-lyric"), underAProposedNote),
 
   seen("a control's edge", "--border", PANELS),
@@ -128,15 +135,17 @@ export const CONTRAST_RULES: readonly ContrastRule[] = [
   { what: "a bar line beside a beat line", ink: solid("--grid-bar-line"), grounds: under(ROWS, at("--grid-bar-line", BEAT_LINE_ALPHA)), atLeast: BAR_LINE_FROM_BEAT_LINE_RATIO },
 ];
 
-const tokensOf = (rule: ContrastRule) => [...rule.ink, ...rule.grounds.flat()].map(({ token }) => token);
+const tokensOf = (rule: ContrastRule) => [...rule.ink, ...(rule.otherInk ?? []), ...rule.grounds.flat()].map(({ token }) => token);
 
 export const TOKENS_THE_CHECK_READS: readonly string[] = [...new Set(CONTRAST_RULES.flatMap(tokensOf))];
 
-const measured = (colours: ThemeColours, { what, ink, grounds, atLeast }: ContrastRule): MeasuredContrast[] =>
+const inkOn = (colours: ThemeColours, ground: Stack, ink: Stack) => ratio(flattened(colours, [...ground, ...ink]), flattened(colours, ground));
+
+const measured = (colours: ThemeColours, { what, ink, otherInk, grounds, atLeast }: ContrastRule): MeasuredContrast[] =>
   grounds.map((ground) => ({
     what,
     on: stackName(ground),
-    ratio: ratio(flattened(colours, [...ground, ...ink]), flattened(colours, ground)),
+    ratio: Math.max(inkOn(colours, ground, ink), otherInk ? inkOn(colours, ground, otherInk) : 0),
     atLeast,
   }));
 

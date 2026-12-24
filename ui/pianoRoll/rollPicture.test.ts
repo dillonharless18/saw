@@ -25,6 +25,7 @@ import {
   stepCells,
   velocityAlpha,
   type NoteState,
+  type Veil,
 } from "./rollPicture";
 
 const meter = { ticksPerBeat: 960, ticksPerBar: 3_840, lengthTicks: 7_680 };
@@ -211,7 +212,8 @@ describe("the grid's lines", () => {
 describe("a note of the track being edited", () => {
   const note: NoteView = { clipId: 1, noteId: 1, trackId: 1, pitch: 60, startTick: 960, durationTicks: 480, velocity: 127, lyric: "" };
   const none = new Set<string>();
-  const plain: NoteState = { selected: none, removed: none, dragged: none, hearingProposal: false, preview: {} };
+  const cycleOverTheSecondBar: Veil = { colour: "cycleRegionOff", over: { startTick: 3_840, endTick: 7_680 } };
+  const plain: NoteState = { selected: none, removed: none, dragged: none, hearingProposal: false, preview: {}, veil: cycleOverTheSecondBar, cells: null };
   const mine = new Set(["1:1"]);
 
   it("is filled in the note colour, as solid as it is loud", () => {
@@ -255,15 +257,80 @@ describe("a note of the track being edited", () => {
   it("leaves no ghost for a resize that changes nothing yet", () => {
     expect(notePaint(note, { ...plain, dragged: mine, preview: { resize: 0 } }, keys).ghost).toBeNull();
   });
-  it("shows its lyric inside its bar, at the bar's left, clipped to the bar", () => {
+  it("shows its lyric inside its bar, at the bar's left, clipped to the bar, in an ink that reads over its row and its own colour", () => {
     expect(notePaint({ ...note, lyric: "twin" }, plain, keys).lyric).toEqual({
       text: "twin",
       font: "12px system-ui",
-      colour: "noteLyric",
+      ink: {
+        readableOver: [
+          { colour: "keyWhite", alpha: 1 },
+          { colour: "note", alpha: 1 },
+        ],
+      },
       x: 99.5,
       y: 230,
       within: { x: 96.5, y: 221, width: 47, height: 18 },
     });
+  });
+
+  const under = (sung: NoteView, state: NoteState = plain, vp: Viewport = keys) => {
+    const ink = notePaint({ ...sung, lyric: "twin" }, state, vp).lyric?.ink;
+    return ink && "readableOver" in ink ? ink.readableOver : null;
+  };
+
+  it("has under its lyric the note as drawn: as faint as it is quiet, in the chosen colour when chosen", () => {
+    expect(under({ ...note, velocity: 1 })).toEqual([
+      { colour: "keyWhite", alpha: 1 },
+      { colour: "note", alpha: velocityAlpha(1) },
+    ]);
+    expect(under(note, { ...plain, selected: mine })?.at(-1)).toEqual({ colour: "noteSelected", alpha: 1 });
+  });
+
+  it("has under its lyric the colour of its row: a black key's, a white key's or a pad's", () => {
+    expect(under({ ...note, pitch: 61 })?.[0]).toEqual({ colour: "keyBlack", alpha: 1 });
+    expect(under({ ...note, pitch: 62 })?.[0]).toEqual({ colour: "keyWhite", alpha: 1 });
+    expect(under({ ...note, pitch: 38 }, plain, pads)?.[0]).toEqual({ colour: "keyWhite", alpha: 1 });
+  });
+
+  it("has the cycle's veil under its lyric when it starts inside the cycle, on or off, and not when it starts outside", () => {
+    const inside = { ...note, startTick: 3_840 };
+    expect(under(inside)).toEqual([
+      { colour: "keyWhite", alpha: 1 },
+      { colour: "cycleRegionOff", alpha: 1 },
+      { colour: "note", alpha: 1 },
+    ]);
+    expect(under(inside, { ...plain, veil: { ...cycleOverTheSecondBar, colour: "cycleRegion" } })?.[1]).toEqual({ colour: "cycleRegion", alpha: 1 });
+    expect(under({ ...note, startTick: 3_839 })).toHaveLength(2);
+    expect(under({ ...note, startTick: 7_680 })).toHaveLength(2);
+  });
+
+  it("has the step's cell under its lyric where the pad view shows cells, over the veil, fainter on a weak beat", () => {
+    const withCells: NoteState = { ...plain, cells: { grid: 240, ticksPerBeat: 960 } };
+    expect(under({ ...note, pitch: 38, startTick: 4_080 }, withCells, pads)).toEqual([
+      { colour: "keyWhite", alpha: 1 },
+      { colour: "cycleRegionOff", alpha: 1 },
+      { colour: "keyBlack", alpha: 1 },
+      { colour: "note", alpha: 1 },
+    ]);
+    expect(under({ ...note, pitch: 38, startTick: 1_200 }, withCells, pads)?.[1]).toEqual({ colour: "keyBlack", alpha: 0.55 });
+  });
+
+  it("has under a dragged note's lyric the row and the veil where the drag would land it", () => {
+    const moving = { ...plain, dragged: mine, preview: { move: { deltaTicks: 2_880, deltaPlaces: 1 } } };
+    expect(under(note, moving)).toEqual([
+      { colour: "keyBlack", alpha: 1 },
+      { colour: "cycleRegionOff", alpha: 1 },
+      { colour: "note", alpha: 1 },
+    ]);
+  });
+
+  it("is as faint as its velocity makes it whether or not it carries a lyric, so a quiet note still looks quiet", () => {
+    for (const velocity of [1, 40, 80, 127]) {
+      const sung = notePaint({ ...note, velocity, lyric: "twin" }, plain, keys).body;
+      expect(sung).toEqual(notePaint({ ...note, velocity }, plain, keys).body);
+      expect(sung?.alpha).toBe(velocityAlpha(velocity));
+    }
+    expect(velocityAlpha(1)).toBeLessThan(velocityAlpha(127));
   });
 
   it("moves its lyric with it while dragged", () => {
@@ -275,16 +342,17 @@ describe("a note of the track being edited", () => {
 
 describe("a note's lyric", () => {
   const bar = (width: number, height: number) => ({ x: 10, y: 20, width, height });
+  const INK = { colour: "noteProposedLyric" } as const;
 
   it("is drawn as large as the row allows, up to a size that sits well in the roll", () => {
-    expect(lyricPaint("star", bar(40, 10))?.font).toBe("10px system-ui");
-    expect(lyricPaint("star", bar(40, 30))?.font).toBe(`${LARGEST_LYRIC_PX}px system-ui`);
+    expect(lyricPaint("star", bar(40, 10), INK)?.font).toBe("10px system-ui");
+    expect(lyricPaint("star", bar(40, 30), INK)?.font).toBe(`${LARGEST_LYRIC_PX}px system-ui`);
   });
 
   it("is left out where the row is too short or the bar too narrow to read it", () => {
-    expect(lyricPaint("star", bar(40, SMALLEST_LYRIC_PX - 1))).toBeNull();
-    expect(lyricPaint("star", bar(6, 18))).toBeNull();
-    expect(lyricPaint("", bar(40, 18))).toBeNull();
+    expect(lyricPaint("star", bar(40, SMALLEST_LYRIC_PX - 1), INK)).toBeNull();
+    expect(lyricPaint("star", bar(6, 18), INK)).toBeNull();
+    expect(lyricPaint("", bar(40, 18), INK)).toBeNull();
   });
 });
 
@@ -306,13 +374,13 @@ describe("a note a proposal would add", () => {
   it("shows the lyric it would sing, dark on its fill while the proposal is heard", () => {
     expect(addedPaint({ ...added, lyric: "star" }, true, keys).lyric).toMatchObject({
       text: "star",
-      colour: "noteProposedLyric",
+      ink: { colour: "noteProposedLyric" },
       within: { x: 96.5, y: 221, width: 47, height: 18 },
     });
   });
 
   it("shows the lyric it would sing in the proposal's colour inside its outline while the original is heard", () => {
-    expect(addedPaint({ ...added, lyric: "star" }, false, keys).lyric).toMatchObject({ text: "star", colour: "noteProposed" });
+    expect(addedPaint({ ...added, lyric: "star" }, false, keys).lyric).toMatchObject({ text: "star", ink: { colour: "noteProposed" } });
   });
 });
 
@@ -391,7 +459,7 @@ describe("the bars outside an open proposal", () => {
 describe("a note played live while recording", () => {
   const played = { pitch: 60, startTick: 960, durationTicks: 480, velocity: 100 };
   const asANote: NoteView = { ...played, clipId: 1, noteId: 1, trackId: 1, lyric: "" };
-  const state: NoteState = { selected: new Set(), removed: new Set(), dragged: new Set(), hearingProposal: false, preview: {} };
+  const state: NoteState = { selected: new Set(), removed: new Set(), dragged: new Set(), hearingProposal: false, preview: {}, veil: { colour: "cycleRegion", over: { startTick: 0, endTick: 0 } }, cells: null };
 
   it("fills the same place a note would, dimmer than a note as loud", () => {
     const live = livePaint(played, keys);

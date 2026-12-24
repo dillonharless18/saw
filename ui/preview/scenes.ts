@@ -151,6 +151,18 @@ const SUNG_HOOK: NoteView[] = SONG_NOTES.map((note) =>
   note.trackId === HOOK_TRACK ? { ...note, lyric: HOOK_WORDS[note.noteId - 300] ?? "" } : note,
 );
 
+const C5 = 72;
+const C_SHARP_5 = 73;
+const QUIET_TO_LOUD = [1, 24, 48, 64, 80, 104, 127];
+const FIRST_HOOK_BEAT = 16;
+
+const quietToLoudOn = (pitch: number, firstBeat: number): Played[] => QUIET_TO_LOUD.map((velocity, place) => [pitch, firstBeat + place, 1, velocity]);
+
+const SUNG_QUIET_TO_LOUD: NoteView[] = [
+  ...SONG_NOTES.filter((note) => note.trackId !== HOOK_TRACK),
+  ...played(HOOK_TRACK, HOOK_TRACK, [...quietToLoudOn(C5, FIRST_HOOK_BEAT), ...quietToLoudOn(C_SHARP_5, FIRST_HOOK_BEAT + QUIET_TO_LOUD.length)], 300).map((note, place) => ({ ...note, lyric: HOOK_WORDS[place] })),
+];
+
 const WORDS_MARKED: Pick<ProjectView, "stressOverrides" | "syllableSplits"> = {
   stressOverrides: { en: { the: "1", tonight: "01" } },
   syllableSplits: { en: { tonight: "to-night", fire: "fi-re" } },
@@ -720,6 +732,7 @@ const SCENES: Record<string, () => Scene> = {
   "big-song": () => sceneOf("big-song", song(KEYS, { tracks: BIG_SONG_TRACKS, notes: BIG_SONG_NOTES, clipsShown: true })),
   "wide-panes": () => sceneOf("wide-panes", song(KEYS, { paneWidths: { trackList: 400, chat: 460 } })),
   lyrics: () => sceneOf("lyrics", song(HOOK_TRACK, { notes: SUNG_HOOK })),
+  "lyrics-quiet-to-loud": () => sceneOf("lyrics-quiet-to-loud", song(HOOK_TRACK, { notes: SUNG_QUIET_TO_LOUD })),
   "stress-marks": () => sceneOf("stress-marks", song(HOOK_TRACK, { notes: SUNG_HOOK, ...WORDS_MARKED }), { opening: { type: "lyricsList" } }),
   "stress-marks-none": () => sceneOf("stress-marks-none", song(HOOK_TRACK, { notes: SUNG_HOOK }), { opening: { type: "lyricsList" } }),
   "teach-sounds": () =>

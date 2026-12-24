@@ -16,7 +16,7 @@ const numbered = GALLERY.flatMap((each) => (each.theme ? [[each.name, each.theme
 const bothSides = numbered.flatMap(([name, theme]) => SIDES.map((side) => [name, side, theme] as const));
 const said = (colours: ThemeColours) => failing(colours).map(({ what, got }) => `${what}: ${got.toFixed(2)}`);
 const graphite = (): ThemeColours => ({ ...coloursOf(galleryColourTheme("Graphite")!.theme!, "dark").tokens });
-const tokensOf = ({ ink, grounds }: ContrastRule) => [...new Set([...ink, ...grounds.flat()].map(({ token }) => token))];
+const tokensOf = ({ ink, otherInk = [], grounds }: ContrastRule) => [...new Set([...ink, ...otherInk, ...grounds.flat()].map(({ token }) => token))];
 
 describe("the checks every colour theme must pass", () => {
   it.each(bothSides)("%s, %s side: passes every one, from its own colours alone", (_, side, theme) => {

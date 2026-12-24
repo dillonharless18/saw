@@ -1,0 +1,19 @@
+# A lyric on a note is written in whichever of two inks reads on the note as drawn
+
+Status: accepted (bugs 438, 2026-12-24)
+
+A note is drawn fainter the quieter it is, over its row, the cycle's veil and, in the pad view, a step's cell. A lyric was written on it in one fixed colour, `--note-lyric`, so on quiet notes it fell under the 4.5:1 rule for words (ADR 100): down to 2.6:1 in Light and 3.9:1 in Dark at velocity 1. No one fixed colour can hold: a half-strength note on a white row is a mid-tone, where neither a fixed black nor a fixed white reaches 4.5:1 on every row.
+
+So a theme now sets two lyric inks, `--lyric-dark` and `--lyric-light`, in place of `--note-lyric`, and the painter writes each word in whichever of the two has the higher contrast against the note as drawn on its row. The picture (`rollPicture.ts`) lists the layers under the word, bottom first; the pick (`pianoRoll/lyricInk.ts`) flattens them and compares; the contrast check (`themeContrast.ts`) measures a rule with an `otherInk` by the better of its two inks, with the same maths (`contrastMaths.ts`).
+
+The two inks are black and white in every theme, and the check holds them at least 20.25:1 apart (4.5 squared): that is what guarantees one of them reaches 4.5:1 on any ground. Black and white give at least 4.58:1 (the square root of 21) on anything.
+
+Considered and not taken: drawing a sung note at full strength (a quiet note would then look loud), and a plate behind the word (it hides the note and adds a shape).
+
+Consequences:
+
+- A quiet note looks exactly as quiet as before; only the word's colour changes. Within one phrase the words can change from dark to light as the notes get louder.
+- The ground is read where the note starts: a note that crosses the cycle's edge is judged by its start.
+- A proposed note's lyric still uses its fixed colours (`--note-proposed-lyric`, or `--note-proposed` while the original is heard). Moving it onto the same pick is a matter of giving `addedPaint` a `readableOver` ink (bug 439).
+- `coloursOf.ts` still asks a theme's note colour to carry its on-colour ink from velocity 80; the lyric no longer needs that, but dropping it would move every gallery theme's note colour.
+- ADR 57's line that a lyric is drawn in `--note-lyric` is replaced by this one.

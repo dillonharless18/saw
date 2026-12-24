@@ -23,7 +23,7 @@ use crate::clips_placed::ClipsPlaced;
 
 mod clip_order;
 mod crossfades;
-pub use crossfades::CrossfadeJoin;
+pub use crossfades::{CrossfadeJoin, TrackJoins};
 use clip_order::{ClipOrder, clip_order_after, clips_after};
 
 #[derive(Debug, Clone, PartialEq)]

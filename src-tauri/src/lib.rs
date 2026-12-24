@@ -91,6 +91,8 @@ mod testing;
 #[cfg(test)]
 mod the_clips_shown_switch;
 #[cfg(test)]
+mod the_view_of_many_clips;
+#[cfg(test)]
 mod the_grid_choice;
 #[cfg(test)]
 mod the_layouts;

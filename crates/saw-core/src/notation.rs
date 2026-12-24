@@ -7,7 +7,7 @@ use crate::claudes_curves::{curve_in_words, named_curve_in_words, send_curve_nam
 use crate::commands::{seconds_words, span_words};
 use crate::repeats::reaches_into;
 
-use crate::{Bus, Clip, ClipOnTimeline, Send, ClipId, Curve, WholeSetting, Cycling, Key, MASTER_AT_REST, MissingAudio, Metronome, CountInSwitch, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Pan, PaneWidths, PluginRef, Position, SONG_MAP_HEIGHT_AS_BUILT, Project, RepeatsHeard, Sound, Strip, TimeSignature, TimelineNote, ToolbarItem, Track, TrackId, TrackKind, sound_settings_differing};
+use crate::{Bus, Clip, ClipOnTimeline, Send, ClipId, Curve, WholeSetting, Cycling, Key, MASTER_AT_REST, MissingAudio, Metronome, CountInSwitch, MAX_TICKS, Note, NoteRef, PADS, PPQ, Pad, Pan, PaneWidths, PluginRef, Position, SONG_MAP_HEIGHT_AS_BUILT, Project, RepeatsHeard, Sound, Strip, TimeSignature, TimelineNote, ToolbarItem, Track, TrackId, TrackJoins, TrackKind, sound_settings_differing};
 
 const LEGEND: &str = "Each note line: bar.beat.tick pitch length velocity. \
 Bars and beats count from 1; tick is ticks into the beat (960 per quarter note). \
@@ -207,7 +207,7 @@ fn audio_bars(clip: &HeardClip, ticks_per_bar: u64) -> String {
 }
 
 impl Project {
-    fn edges_said(&self, on: &ClipOnTimeline) -> String {
+    fn edges_said(&self, joins: &TrackJoins, on: &ClipOnTimeline) -> String {
         let Some(source) = on.clip.audio_source() else { return String::new() };
         let over = |frames: u64| format!("over {}", seconds_words(frames, source.rate));
         let fades = match (source.fades.in_frames, source.fades.out_frames) {
@@ -216,7 +216,7 @@ impl Project {
             (0, fade_out) => format!(", fading out {}", over(fade_out)),
             (fade_in, fade_out) => format!(", fading in {} and out {}", over(fade_in), over(fade_out)),
         };
-        let crossfade = match self.crossfade_join(on.placement.clip) {
+        let crossfade = match joins.join_after(on.placement) {
             Some(join) if join.heard_frames > 0 => format!(", crossfading into {} {}", quoted_name(&join.next_name), over(join.heard_frames)),
             _ => String::new(),
         };
@@ -687,7 +687,7 @@ impl Project {
         let ticks_per_bar = self.time_signature.ticks_per_bar();
         let covered = covered_bars(&on.placement.ticks_played(on.clip.length_ticks), ticks_per_bar);
         let said = format!("clip {} on {}, {covered}", quoted_name(on.clip.name()), quoted_name(&track.name));
-        let with_repeats = || said.clone() + &audio_repeated_in(&on.repeats_heard, ticks_per_bar) + &self.edges_said(&on);
+        let with_repeats = || said.clone() + &audio_repeated_in(&on.repeats_heard, ticks_per_bar) + &self.edges_said(&self.joins_on(track), &on);
         Some(match sound_of(on.clip, missing) {
             ClipSound::Audio => said_of_audio(with_repeats()),
             ClipSound::AudioMissing => said_of_missing_audio(with_repeats()),
@@ -839,13 +839,14 @@ impl Project {
     }
 
     fn clips_of(&self, track: &Track, touching: Range<u64>, missing: &MissingAudio) -> String {
+        let joins = self.joins_on(track);
         let clips: Vec<HeardClip> = self
             .clips_on(track)
             .into_iter()
             .map(|on| HeardClip {
                 name: on.clip.name(),
                 repeats: on.placement.repeats_heard(on.clip.length_ticks, self.length_ticks()),
-                edges: self.edges_said(&on),
+                edges: self.edges_said(&joins, &on),
                 heard: on.heard,
                 sound: sound_of(on.clip, missing),
             })

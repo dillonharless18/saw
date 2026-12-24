@@ -497,7 +497,7 @@ pub struct ClipId(pub u32);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct TrackId(pub u32);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ClipPlacement {
     pub clip: ClipId,
     pub start_tick: u64,
@@ -1249,7 +1249,7 @@ pub use stress_overrides::{MOST_STRESS_OVERRIDES, StressOverride, StressOverride
 pub use word_stresses::{LONGEST_STRESSED_WORD, MOST_KEPT_WORD_STRESSES, MOST_STRESSED_SYLLABLES, StressesToKeep, WordStresses};
 pub use metronome::{CLICK_LENGTHS_MS, CLICK_SEMITONES, CLICK_VOLUMES, ClickSound, Metronome};
 pub use count_in::CountInSwitch;
-pub use commands::{BarSpan, Command, CommandError, CrossfadeJoin, CrossfadeTooLong, NoNotesOnAudio, NoteTimes};
+pub use commands::{BarSpan, Command, CommandError, CrossfadeJoin, CrossfadeTooLong, NoNotesOnAudio, NoteTimes, TrackJoins};
 pub use drag::LiveSetting;
 pub use glide::{GlideTime, MAX_GLIDE_MS};
 pub use pan::{HARD_SIDE, Pan};

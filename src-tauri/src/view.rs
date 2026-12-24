@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::ops::Range;
 
-use saw_core::{Arrangement, Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, Lyric, MissingAudio, Note, NoteId, NoteRef, Output, PADS, Pad, PaneWidths, Part, PickedRow, Project, ProjectLens, Proposal, REST_VOLUME, RecordInput, SOUNDS, Session, Sound, StripKey, TimeSignature, TimelineNote, ToolbarItem, Track, TrackColour, TrackHeads, TrackId, TrackSetting, Variation, Which, WhySetAside};
+use saw_core::{Arrangement, Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, Lyric, MissingAudio, Note, NoteId, NoteRef, Output, PADS, Pad, PaneWidths, Part, PickedRow, Project, ProjectLens, Proposal, REST_VOLUME, RecordInput, SOUNDS, Session, Sound, StripKey, TimeSignature, TimelineNote, ToolbarItem, Track, TrackColour, TrackHeads, TrackId, TrackJoins, TrackSetting, Variation, Which, WhySetAside};
 use serde::{Deserialize, Serialize};
 
 use crate::built_in_effects::as_added;
@@ -399,8 +399,8 @@ pub(crate) struct CrossfadeView {
 }
 
 impl CrossfadeView {
-    fn of(project: &Project, clip: ClipId) -> Option<Self> {
-        let join = project.crossfade_join(clip)?;
+    fn of(joins: &TrackJoins, on: &ClipOnTimeline) -> Option<Self> {
+        let join = joins.join_after(on.placement)?;
         Some(CrossfadeView {
             next_clip_id: join.next.0,
             join_tick: join.join_tick,
@@ -425,9 +425,9 @@ pub(crate) struct FadesView {
 }
 
 impl FadesView {
-    fn of(project: &Project, on: &ClipOnTimeline) -> Option<Self> {
+    fn of(project: &Project, joins: &TrackJoins, on: &ClipOnTimeline) -> Option<Self> {
         let source = on.clip.audio_source()?;
-        let crossfaded = project.crossfaded_edges(on.placement.clip);
+        let crossfaded = joins.crossfaded_edges(on.placement);
         let room = source.fade_room(project.frame_at_tick(on.clip.length_ticks, source.rate));
         Some(FadesView {
             in_frames: source.fades.in_frames,
@@ -460,7 +460,7 @@ impl ClipKindView {
 }
 
 impl ClipView {
-    pub(crate) fn of(project: &Project, on: ClipOnTimeline, missing: &MissingAudio) -> Self {
+    pub(crate) fn of(project: &Project, joins: &TrackJoins, on: ClipOnTimeline, missing: &MissingAudio) -> Self {
         ClipView {
             id: on.placement.clip.0,
             name: on.clip.name().to_string(),
@@ -472,10 +472,15 @@ impl ClipView {
             kind: ClipKindView::of(on.clip, missing),
             waveform: waveforms::WaveformView::of(project, &on, missing),
             audio_reach_tick: project.end_its_audio_reaches(on.placement),
-            fades: FadesView::of(project, &on),
-            crossfade: CrossfadeView::of(project, on.placement.clip),
+            fades: FadesView::of(project, joins, &on),
+            crossfade: CrossfadeView::of(joins, &on),
         }
     }
+}
+
+fn clips_seen(project: &Project, track: &Track, missing: &MissingAudio) -> Vec<ClipView> {
+    let joins = project.joins_on(track);
+    project.clips_on(track).into_iter().map(|on| ClipView::of(project, &joins, on, missing)).collect()
 }
 
 pub(crate) fn offset_ticks_of(project: &Project, on: &ClipOnTimeline) -> u64 {
@@ -510,7 +515,7 @@ impl TrackView {
             output_bus: track.output.bus().map(|bus| bus.0),
             sends: SendView::all_of(&track.strip),
             buses_it_may_send_to: project.buses_it_may_send_to(StripKey::Track(track.id)).into_iter().map(|bus| bus.0).collect(),
-            clips: project.clips_on(track).into_iter().map(|on| ClipView::of(project, on, missing)).collect(),
+            clips: clips_seen(project, track, missing),
         }
     }
 }

@@ -97,20 +97,20 @@ interface ColourItemsProps {
 function ColourItems({ track, onColour }: ColourItemsProps) {
   return (
     <div role="group" aria-label="Colour" className="track-menu-colours">
-        {TRACK_COLOURS.map((colour) => (
-          <button
-            key={colour}
-            type="button"
-            role="menuitemradio"
-            aria-checked={track.colour === colour}
-            className="track-menu-colour"
-            title={colourTitle(track.name, colour)}
-            style={trackColourStyle(colour)}
-            onClick={() => onColour(colour)}
-          >
-            {colourWords(colour)}
-          </button>
-        ))}
+      {TRACK_COLOURS.map((colour) => (
+        <button
+          key={colour}
+          type="button"
+          role="menuitemradio"
+          aria-checked={track.colour === colour}
+          className="track-menu-colour"
+          title={colourTitle(track.name, colour)}
+          style={trackColourStyle(colour)}
+          onClick={() => onColour(colour)}
+        >
+          {colourWords(colour)}
+        </button>
+      ))}
     </div>
   );
 }

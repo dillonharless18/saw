@@ -161,6 +161,7 @@ impl Voice {
         self.tune(key.pitch as f32, settings, sr);
     }
 
+    #[expect(clippy::too_many_arguments, reason = "the audio thread starts a note in one call; grouping its eight values for this one caller would reshape engine code for no gain")]
     fn take_over(&mut self, key: NoteKey, settings: SoundSettings, level_slot: usize, velocity: u8, end_frame: u64, steps: u32, sample_rate: f32) {
         let (env, gain) = envelope_within_full(self.env, self.velocity_gain.now());
         let opening_left = self.opening_left;

@@ -193,8 +193,8 @@ function withWord(all: WordsByLanguage, language: string, word: string, value: s
 }
 
 const FAKE_PROJECT_BARS = 2;
-const ONE_GREY_PIXEL_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg==";
-const windowPictured = () => Uint8Array.from(atob(ONE_GREY_PIXEL_PNG), (byte) => byte.charCodeAt(0));
+const ONE_GREY_PIXEL_PNG_BASE64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg==";
+const windowPictured = () => Uint8Array.from(atob(ONE_GREY_PIXEL_PNG_BASE64), (byte) => byte.charCodeAt(0));
 const GLIDE_AT_REST_MS = 50;
 const FAKE_TICKS_PER_BAR = 3_840;
 

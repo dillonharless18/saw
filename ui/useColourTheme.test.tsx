@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { useThemeVersion } from "./pianoRoll/useThemeVersion";
 import { createFakeBridge } from "./testing/fakeBridge";
 import { coloursStylesheet } from "./themes/coloursOnPage";
-import { galleryColourTheme } from "./themes/gallery";
+import { coloursNamed, galleryColourTheme } from "./themes/gallery";
 import { useColourTheme } from "./useColourTheme";
 
 afterEach(cleanup);
@@ -17,7 +17,7 @@ function launched(kept: string) {
   const bridge = createFakeBridge();
   bridge.keptColourTheme = kept;
   const hook = renderHook(() => useColourTheme(bridge));
-  return { bridge, tryOn: (name: string | null) => act(() => hook.result.current(name)), unmount: hook.unmount };
+  return { bridge, tryOn: (name: string | null) => act(() => hook.result.current(name === null ? null : coloursNamed(name))), unmount: hook.unmount };
 }
 
 describe("the colour theme kept for SAW", () => {

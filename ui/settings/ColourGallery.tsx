@@ -51,7 +51,7 @@ export function ColourGallery({ bridge, onTryOn }: { bridge: ColourGalleryBridge
   useGalleryWorkedOut(side);
 
   const tried = triedOn(trying);
-  useEffect(() => onTryOn(tried), [onTryOn, tried]);
+  useEffect(() => onTryOn(tried === null ? null : coloursNamed(tried)), [onTryOn, tried]);
   useEffect(() => () => onTryOn(null), [onTryOn]);
 
   const kept = coloursNamed(keptName ?? SAWS_OWN_COLOURS.name);

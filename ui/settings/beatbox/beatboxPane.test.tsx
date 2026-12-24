@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../../App";
 import type { ProjectView } from "../../bridge";
 import { createFakeBridge, type FakeHit } from "../../testing/fakeBridge";
+import { THE_KITS_PADS } from "../../testing/kitPads";
 import { renderLoaded } from "../../testing/renderLoaded";
 import { project, useFixedRollSize } from "../../testing/rollFixture";
 import { MIC_REFUSED, NO_MICROPHONE } from "../../voiceNotices";
@@ -34,31 +35,6 @@ const sounds = (window: HTMLElement) => within(window).queryAllByRole("listitem"
 const soundNames = (window: HTMLElement) => sounds(window).map((row) => row.getAttribute("aria-label"));
 const padsKept = (bridge: Fake) => bridge.taughtSoundsKept.map((sound) => sound.pad);
 
-const THE_KITS_PADS = [
-  "kick",
-  "rim",
-  "snare",
-  "clap",
-  "low tom",
-  "mid tom",
-  "high tom",
-  "closed hat",
-  "open hat",
-  "crash",
-  "ride",
-  "china",
-  "splash",
-  "tambourine",
-  "cowbell",
-  "high bongo",
-  "low bongo",
-  "high conga",
-  "low conga",
-  "high timbale",
-  "low timbale",
-  "shaker",
-  "clave",
-];
 const THE_KITS_PADS_SHOWN = THE_KITS_PADS.map(padShown);
 
 const boomTsPsh: FakeHit[] = [
@@ -105,9 +81,11 @@ describe("the Beatbox pane", () => {
     expect(within(shownIn(window, "Track")).getAllByRole("group").map((row) => row.getAttribute("aria-label"))).toEqual([...THE_KITS_PADS_SHOWN].reverse());
   });
 
-  it("names the click on the rim and the long kssshhh on the crash among its starting guesses", () => {
-    expect(NOTHING_TAUGHT).toContain("a click on the rim");
-    expect(NOTHING_TAUGHT).toContain('a long "kssshhh" on the crash');
+  it("with nothing taught names the click on the rim and the long kssshhh on the crash among its starting guesses", async () => {
+    const { window } = await openBeatbox();
+
+    expect(await within(window).findByText(/a click on the rim/)).toBeTruthy();
+    expect(within(window).getByText(/a long "kssshhh" on the crash/)).toBeTruthy();
   });
 
   it("names each sound taught by its drum and its colour", async () => {
@@ -190,12 +168,31 @@ describe("the Track view", () => {
 
   it("opens with its rows scrolled to the foot, where the kick is", async () => {
     const tall = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(598);
+    const short = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(260);
     try {
       const { window } = await taughtIn("Track");
 
-      expect(shownIn(window, "Track").querySelector(".teach-track")?.scrollTop).toBe(598);
+      expect(shownIn(window, "Track").querySelector(".teach-track")?.scrollTop).toBe(338);
     } finally {
       tall.mockRestore();
+      short.mockRestore();
+    }
+  });
+
+  it("scrolls its rows to a sound moved to a pad that was out of view", async () => {
+    const tall = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(598);
+    const short = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(260);
+    try {
+      const { window, user } = await taughtIn("Track");
+
+      fireEvent.contextMenu(within(shownIn(window, "Track")).getByRole("button", { name: "Snare · green, hit 1" }));
+      await user.click(screen.getByRole("menuitem", { name: "Move this sound to Cowbell" }));
+
+      await waitFor(() => expect(hitsIn(placeFor(window, "Track", "Cowbell"))).toEqual(["Cowbell · green, hit 1"]));
+      expect(shownIn(window, "Track").querySelector(".teach-track")?.scrollTop).toBe(208);
+    } finally {
+      tall.mockRestore();
+      short.mockRestore();
     }
   });
 

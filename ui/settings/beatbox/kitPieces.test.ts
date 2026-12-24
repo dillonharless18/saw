@@ -1,35 +1,12 @@
 import { describe, expect, it } from "vitest";
 
+import { THE_KITS_PADS } from "../../testing/kitPads";
 import { LEFT_OVER, pieceOf, type Piece } from "./kitPieces";
 
-const THE_KITS_PADS = [
-  "kick",
-  "rim",
-  "snare",
-  "clap",
-  "low tom",
-  "mid tom",
-  "high tom",
-  "closed hat",
-  "open hat",
-  "crash",
-  "ride",
-  "china",
-  "splash",
-  "tambourine",
-  "cowbell",
-  "high bongo",
-  "low bongo",
-  "high conga",
-  "low conga",
-  "high timbale",
-  "low timbale",
-  "shaker",
-  "clave",
-];
-
 const KIT_HEIGHT = 300;
-const KIT_WIDTHS = [925, 880];
+const WIDTHS_SETTINGS_GIVES_THE_KIT = [925, 880];
+const CYMBALS = ["closed hat", "open hat", "crash", "ride", "china", "splash"];
+const HAND_PERCUSSION = THE_KITS_PADS.slice(THE_KITS_PADS.indexOf("tambourine"));
 const WIDTH_OVER_HEIGHT: Record<Piece["shape"], number> = { drum: 1, cymbal: 1, kick: 1 / 1.3, pad: 1.8 };
 
 interface Drawn {
@@ -75,13 +52,14 @@ describe("the drawn kit", () => {
   });
 
   it("draws the rim and the cymbals round and the hand percussion as pads", () => {
-    expect(THE_KITS_PADS.filter((pad) => pieceOf(pad).shape === "cymbal")).toEqual(["closed hat", "open hat", "crash", "ride", "china", "splash"]);
+    expect(THE_KITS_PADS.filter((pad) => pieceOf(pad).shape === "cymbal")).toEqual(CYMBALS);
     expect(pieceOf("rim").shape).toBe("drum");
-    expect(THE_KITS_PADS.slice(13).map((pad) => pieceOf(pad).shape)).toEqual(Array(10).fill("pad"));
+    expect(HAND_PERCUSSION).toHaveLength(10);
+    expect(HAND_PERCUSSION.filter((pad) => pieceOf(pad).shape !== "pad")).toEqual([]);
   });
 
   it("keeps every piece inside the kit and off every other piece, at the widths Settings gives it", () => {
-    for (const width of KIT_WIDTHS) {
+    for (const width of WIDTHS_SETTINGS_GIVES_THE_KIT) {
       const pieces = [...THE_KITS_PADS, "gong"].map((pad) => drawn(pad, width));
       for (const piece of pieces) {
         expect(piece.x - piece.halfWidth, `${piece.pad} at ${width}`).toBeGreaterThanOrEqual(0);

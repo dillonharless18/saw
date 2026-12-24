@@ -45,8 +45,11 @@ export function HitMenu({ at, pads, onSplit, onMove, onClose }: HitMenuProps) {
         pads={pads}
         on={sound.pad}
         heading="Move this sound to"
-        words={(pad) => `Move this sound to ${padShown(pad)}`}
-        onPad={(pad) => chosen(() => onMove(sound.id, pad))()}
+        label={(pad) => `Move this sound to ${padShown(pad)}`}
+        onPad={(pad) => {
+          onClose();
+          onMove(sound.id, pad);
+        }}
       />
     </MenuPanel>
   );

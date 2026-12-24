@@ -1,4 +1,4 @@
-export type Shape = "drum" | "cymbal" | "kick" | "pad";
+type Shape = "drum" | "cymbal" | "kick" | "pad";
 
 export interface Piece {
   x: number;

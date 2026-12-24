@@ -17,15 +17,8 @@ const LONG_TSSS: HitSound = HitSound { brightness: 9_854.0, low_share: 0.0, high
 const CLICK: HitSound = HitSound { brightness: 4_882.0, low_share: 0.01, high_share: 0.28, noisiness: 0.46, decay: 0.003 };
 const LONG_KSSSHHH: HitSound = HitSound { brightness: 3_396.0, low_share: 0.0, high_share: 0.24, noisiness: 0.49, decay: 0.50 };
 
-const STARTING_SOUNDS: [(Pad, HitSound); 7] = [
-    (Pad::Kick, CHEST_BOOM),
-    (Pad::Kick, LIP_KICK),
-    (Pad::Rim, CLICK),
-    (Pad::Snare, PSH),
-    (Pad::ClosedHat, TS),
-    (Pad::OpenHat, LONG_TSSS),
-    (Pad::Crash, LONG_KSSSHHH),
-];
+const SOUNDS_THAT_TELL_THE_DRUM_BANDS: [(Pad, HitSound); 5] = [(Pad::Kick, CHEST_BOOM), (Pad::Kick, LIP_KICK), (Pad::Snare, PSH), (Pad::ClosedHat, TS), (Pad::OpenHat, LONG_TSSS)];
+const STARTING_SOUNDS_OF_THE_RIM_AND_CRASH: [(Pad, HitSound); 2] = [(Pad::Rim, CLICK), (Pad::Crash, LONG_KSSSHHH)];
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct HitSound {
@@ -79,13 +72,18 @@ pub fn starting_guess(sound: &HitSound) -> Pad {
 }
 
 pub fn drum_band(sound: &HitSound) -> DrumBand {
-    starting_guess(sound).band()
+    let [first, rest @ ..] = SOUNDS_THAT_TELL_THE_DRUM_BANDS;
+    nearest_sound(first, rest, sound).0.band()
 }
 
 fn nearest_starting_sound(hit: &HitSound) -> (Pad, f32) {
-    let [(first_pad, first), rest @ ..] = STARTING_SOUNDS;
+    let [first, rest @ ..] = SOUNDS_THAT_TELL_THE_DRUM_BANDS;
+    nearest_sound(first, rest.into_iter().chain(STARTING_SOUNDS_OF_THE_RIM_AND_CRASH), hit)
+}
+
+fn nearest_sound((first_pad, first): (Pad, HitSound), rest: impl IntoIterator<Item = (Pad, HitSound)>, hit: &HitSound) -> (Pad, f32) {
     let seed = (first_pad, first.distance(hit));
-    rest.iter().map(|&(pad, middle)| (pad, middle.distance(hit))).fold(seed, |a, b| if b.1 < a.1 { b } else { a })
+    rest.into_iter().map(|(pad, middle)| (pad, middle.distance(hit))).fold(seed, |a, b| if b.1 < a.1 { b } else { a })
 }
 
 #[derive(Debug, Clone, PartialEq)]

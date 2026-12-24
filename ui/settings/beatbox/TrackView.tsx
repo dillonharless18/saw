@@ -3,7 +3,7 @@ import type { CSSProperties } from "react";
 import { padShown } from "./teaching";
 import { colourShown, soundShownName, timeLine } from "./teachingViews";
 import { classNames } from "./classNames";
-import { useOpenedAtTheFoot } from "./useOpenedAtTheFoot";
+import { useRowsInView } from "./useRowsInView";
 import { menuOpeners, type TeachingViewProps } from "./viewProps";
 
 const PIXELS_PER_SECOND = 160;
@@ -13,7 +13,10 @@ export function TrackView({ taught, picked, busy, drag, onPick, onPlayHit, onMen
   const line = timeLine(taught.sounds);
   const width = Math.max(LEAST_WIDTH, Math.ceil(line.length * PIXELS_PER_SECOND));
   const rows = [...taught.pads].reverse();
-  const scroller = useOpenedAtTheFoot<HTMLDivElement>();
+  const scroller = useRowsInView<HTMLDivElement>(
+    rows,
+    taught.sounds.map((sound) => sound.pad),
+  );
   return (
     <div ref={scroller} className="teach-track">
       <div className="teach-track-pads">

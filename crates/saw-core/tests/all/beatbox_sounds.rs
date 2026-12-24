@@ -391,6 +391,17 @@ fn each_pad_sits_in_one_drum_band() {
 }
 
 #[test]
+fn a_snare_that_rings_on_and_a_click_sit_in_the_mid_band_as_before_the_rim_and_crash_guesses() {
+    let ringing_snare = HitSound { brightness: 3_322.0, low_share: 0.08, high_share: 0.21, noisiness: 0.28, decay: 0.4 };
+
+    assert_eq!(starting_guess(&ringing_snare), Pad::Crash);
+    assert_eq!(drum_band(&ringing_snare), DrumBand::Mid);
+    for variant in 0..4 {
+        assert_eq!(drum_band(&heard(Kind::Click, variant)), DrumBand::Mid, "click {variant}");
+    }
+}
+
+#[test]
 fn a_hit_sorts_into_the_band_of_the_pad_it_is_first_guessed_as() {
     for (kind, band) in [(Kind::Boom, DrumBand::Low), (Kind::LipKick, DrumBand::Low), (Kind::Burst, DrumBand::Mid), (Kind::Ts, DrumBand::High), (Kind::Tsss, DrumBand::High)] {
         for variant in 0..4 {

@@ -7,7 +7,7 @@ import { OtherPadItems } from "./OtherPadItems";
 import { padShown } from "./teaching";
 import { takeHitsPlaced, takeHitShownName, takeWords, type PlacedTakeHit } from "./takeToFix";
 import { colourShown } from "./teachingViews";
-import { useOpenedAtTheFoot } from "./useOpenedAtTheFoot";
+import { useRowsInView } from "./useRowsInView";
 import { usePadDrag } from "./useSoundDrag";
 import { menuOpenersAt } from "./viewProps";
 
@@ -35,7 +35,7 @@ function TakeHitMenu({ at, pads, onTeach, onClose }: { at: TakeMenuAt; pads: rea
         pads={pads}
         on={at.hit.pad}
         heading="This hit is"
-        words={(pad) => `This hit is a ${padShown(pad)}`}
+        label={(pad) => `This hit is a ${padShown(pad)}`}
         onPad={(pad) => {
           onClose();
           onTeach(at.hit.hit, pad);
@@ -51,7 +51,10 @@ export function TakeTrackView({ take, busy, onTeach, onPlay }: TakeTrackViewProp
   const { hits, length } = takeHitsPlaced(take.hits);
   const width = Math.max(LEAST_WIDTH, Math.ceil(length * PIXELS_PER_SECOND));
   const rows = [...take.taught.pads].reverse();
-  const scroller = useOpenedAtTheFoot<HTMLDivElement>();
+  const scroller = useRowsInView<HTMLDivElement>(
+    rows,
+    hits.map((placed) => placed.pad),
+  );
   return (
     <section className="teach-take" aria-label={`Your take on ${take.track}`}>
       <h3 className="teach-take-title">Your take on {take.track}</h3>

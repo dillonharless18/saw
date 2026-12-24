@@ -1113,7 +1113,7 @@ select:disabled {
 .teach-track {
   display: flex;
   align-items: flex-start;
-  max-height: 208px;
+  max-height: calc(10 * 26px);
   overflow-y: auto;
 }
 

@@ -129,6 +129,7 @@ import { BRAIN_AS_BUILT, type Brain } from "../model/brain";
 import { SMALL_JOBS_CHEAPER_AS_BUILT } from "../model/smallJobs";
 import { CHAT_ON_REOPEN_AS_BUILT, type ChatOnReopen } from "../model/chatOnReopen";
 import { DEFAULT_PANE_WIDTHS, SONG_MAP_HEIGHT_AS_BUILT, withinLimits, type PaneWidths } from "../paneSizes";
+import { THE_KITS_PADS } from "./kitPads";
 
 export const REST_VOLUME = 1;
 export const MASTER_AT_REST = 100;
@@ -1287,31 +1288,6 @@ export const fakeLayoutOf = ({ toolbarHidden, trackHeads, othersShown, clipsShow
   arrangement,
 });
 
-const TAUGHT_PADS = [
-  "kick",
-  "rim",
-  "snare",
-  "clap",
-  "low tom",
-  "mid tom",
-  "high tom",
-  "closed hat",
-  "open hat",
-  "crash",
-  "ride",
-  "china",
-  "splash",
-  "tambourine",
-  "cowbell",
-  "high bongo",
-  "low bongo",
-  "high conga",
-  "low conga",
-  "high timbale",
-  "low timbale",
-  "shaker",
-  "clave",
-] as const;
 
 export interface FakeHit {
   pad: string;
@@ -1976,7 +1952,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     taughtView(): TaughtView {
       return {
         sounds: fake.taughtSoundsKept.map((sound) => ({ ...sound, hits: sound.hits.map((hit) => ({ ...hit })) })),
-        pads: [...TAUGHT_PADS],
+        pads: [...THE_KITS_PADS],
         refused: fake.taughtSoundsRefused,
       };
     },

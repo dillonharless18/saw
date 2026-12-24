@@ -9,6 +9,7 @@ import { SetPointValue } from "./pianoRoll/PointMenu";
 import { PaneList } from "./settings/PaneList";
 import { SETTINGS_PANES, type SettingsPane } from "./settings/settingsPanes";
 import { answersWithAPromise } from "./testing/domCallAnswers";
+import { pageFilesHaving, pageSources } from "./testing/pageSources";
 import { CustomizeToolbar } from "./toolbar/CustomizeToolbar";
 import { NONE_HIDDEN } from "./toolbar/toolbarItems";
 import { useMovedWindow } from "./useMovedWindow";
@@ -23,7 +24,7 @@ const [FIRST_PANE, SECOND_PANE] = SETTINGS_PANES;
 
 function MovedWindow() {
   const { own } = useMovedWindow({ left: 0, top: 0 });
-  return <section ref={own} role="dialog" aria-label="Moved" tabIndex={-1} />;
+  return <section ref={own} role="dialog" aria-label="a window that can be moved" tabIndex={-1} />;
 }
 
 function PanesWithOnePicked() {
@@ -45,13 +46,13 @@ describe("a DOM call that answers with a promise, as Chrome 159's scrollIntoView
     expect(unmount).not.toThrow();
   });
 
-  const takingTheKeyboard: [string, ReactElement, string][] = [
-    ["About SAW", <AboutWindow notices={[]} onClose={nothing} />, "About SAW"],
-    ["Customize Toolbar", <CustomizeToolbar hidden={NONE_HIDDEN} onChange={nothing} onClose={nothing} />, "Customize Toolbar"],
-    ["a window that can be moved", <MovedWindow />, "Moved"],
+  const takingTheKeyboard: [string, ReactElement][] = [
+    ["About SAW", <AboutWindow notices={[]} onClose={nothing} />],
+    ["Customize Toolbar", <CustomizeToolbar hidden={NONE_HIDDEN} onChange={nothing} onClose={nothing} />],
+    ["a window that can be moved", <MovedWindow />],
   ];
 
-  it.each(takingTheKeyboard)("lets %s take the keyboard and close", (_, opened, name) => {
+  it.each(takingTheKeyboard)("lets %s take the keyboard and close", (name, opened) => {
     answersWithAPromise(HTMLElement.prototype, "focus");
 
     const { unmount } = render(opened);
@@ -81,23 +82,14 @@ describe("a DOM call that answers with a promise, as Chrome 159's scrollIntoView
   });
 });
 
-const pageSources = import.meta.glob<string>(["./**/*.{ts,tsx}", "!./**/*.test.{ts,tsx}", "!./testing/**", "!./node_modules/**"], {
-  query: "?raw",
-  import: "default",
-  eager: true,
-});
-const AN_EFFECT_WHOSE_BODY_IS_ONE_DOM_CALL = /\buse(?:Layout|Insertion)?Effect\(\s*\(\)\s*=>\s*(?:\w+\.current|document|window)\b/;
+const AN_EFFECT_RETURNING_WHAT_A_REF_THE_DOCUMENT_OR_THE_WINDOW_ANSWERS = /\buse(?:Layout|Insertion)?Effect\(\s*\(\)\s*=>\s*(?:\w+\.current|document|window)\b/;
 
 describe("what an effect hands React as its clean-up", () => {
   it("reads the page's own sources", () => {
     expect(Object.keys(pageSources)).toEqual(expect.arrayContaining(["./App.tsx", "./chat/BlendGrid.tsx"]));
   });
 
-  it("is never what a call on a ref's element, the document or the window answers", () => {
-    const handingBackADomAnswer = Object.entries(pageSources)
-      .filter(([, source]) => AN_EFFECT_WHOSE_BODY_IS_ONE_DOM_CALL.test(source))
-      .map(([path]) => path);
-
-    expect(handingBackADomAnswer).toEqual([]);
+  it("is never one expression that starts at a ref, the document or the window", () => {
+    expect(pageFilesHaving(AN_EFFECT_RETURNING_WHAT_A_REF_THE_DOCUMENT_OR_THE_WINDOW_ANSWERS)).toEqual([]);
   });
 });

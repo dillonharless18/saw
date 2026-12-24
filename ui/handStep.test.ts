@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { EditCommand } from "./bridge";
 import { askingFirst, commandStep, inTurn, KEPT_THE_PROPOSAL, sendHandStep, type AskFirst } from "./handStep";
 import { createFakeBridge, emptyProject, track } from "./testing/fakeBridge";
+import { pageFilesHaving, pageSources } from "./testing/pageSources";
 
 const twoTracks = { ...emptyProject, tracks: [track(1, "Synth"), track(2, "Bass", { sound: "bass" })] };
 const tempo: EditCommand = { type: "setTempo", bpm: 96 };
@@ -281,10 +282,6 @@ describe("a proposal that changes while the user is asked is not the one their a
   });
 });
 
-const pageSources = import.meta.glob<string>(
-  ["./**/*.{ts,tsx}", "!./**/*.test.{ts,tsx}", "!./testing/**", "!./node_modules/**"],
-  { query: "?raw", import: "default", eager: true },
-);
 const CALLS_THAT_CHANGE_THE_HISTORY = /\.(applyCommands?|undo|redo|undoStep|addTrack|duplicateTrack)\b/;
 const THE_GATE_AND_THE_BRIDGE = ["./handStep.ts", "./bridge.ts"];
 
@@ -294,9 +291,7 @@ describe("one gate for every hand change", () => {
   });
 
   it("leaves no code in the page but the gate calling the bridge for a change to the history", () => {
-    const callers = Object.entries(pageSources)
-      .filter(([path, source]) => !THE_GATE_AND_THE_BRIDGE.includes(path) && CALLS_THAT_CHANGE_THE_HISTORY.test(source))
-      .map(([path]) => path);
+    const callers = pageFilesHaving(CALLS_THAT_CHANGE_THE_HISTORY).filter((path) => !THE_GATE_AND_THE_BRIDGE.includes(path));
 
     expect(callers).toEqual([]);
   });

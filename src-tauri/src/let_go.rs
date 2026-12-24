@@ -95,6 +95,24 @@ impl LetGoByThePage {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct AskedInItsOwnAlert(Standing);
+
+impl AskedInItsOwnAlert {
+    pub(crate) fn now(state: &AppState) -> Result<AskedInItsOwnAlert, String> {
+        Standing::held_now(state).map(AskedInItsOwnAlert)
+    }
+
+    pub(crate) fn unsaved(self) -> bool {
+        self.0.unsaved
+    }
+
+    pub(crate) fn or_ask_again(self, standing: &Standing) -> Result<(), NotLeft> {
+        let said_it_would_be_lost = self.0.unsaved.then_some(self.0.work);
+        if drops_only_what_was_let_go(said_it_would_be_lost, standing) { Ok(()) } else { Err(NotLeft::AskFirst) }
+    }
+}
+
 fn work_as_it_stands(state: &AppState) -> Option<Work> {
     Standing::held_now(state).ok().map(|standing| standing.work)
 }
@@ -231,6 +249,35 @@ mod tests {
 
         assert_eq!(LetGoByThePage::noted(&state, false).or_ask_first(&stands(&state)), Err(NotLeft::AskFirst));
         assert_eq!(LetGoByThePage::noted(&state, true).or_ask_first(&stands(&state)), Ok(()));
+    }
+
+    #[test]
+    fn what_stands_as_its_alert_asked_is_left_by_revert() {
+        let saved = a_song_saved_as_it_is();
+        let edited = an_edited_song();
+
+        assert_eq!(AskedInItsOwnAlert::now(&saved).unwrap().or_ask_again(&stands(&saved)), Ok(()));
+        assert_eq!(AskedInItsOwnAlert::now(&edited).unwrap().or_ask_again(&stands(&edited)), Ok(()));
+    }
+
+    #[test]
+    fn a_change_after_reverts_alert_asked_is_asked_about_again() {
+        let saved = a_song_saved_as_it_is();
+        let edited = an_edited_song();
+        let asked_with_nothing_unsaved = AskedInItsOwnAlert::now(&saved).unwrap();
+        let asked_with_unsaved_work = AskedInItsOwnAlert::now(&edited).unwrap();
+
+        saved.session.lock().unwrap().edit(vec![Command::SetTempo { bpm: TEMPO_LET_GO }]).unwrap();
+        edited.session.lock().unwrap().edit(vec![Command::SetTempo { bpm: TEMPO_LET_GO + 1.0 }]).unwrap();
+
+        assert_eq!(asked_with_nothing_unsaved.or_ask_again(&stands(&saved)), Err(NotLeft::AskFirst));
+        assert_eq!(asked_with_unsaved_work.or_ask_again(&stands(&edited)), Err(NotLeft::AskFirst));
+    }
+
+    #[test]
+    fn reverts_alert_says_whether_unsaved_work_would_be_lost() {
+        assert!(!AskedInItsOwnAlert::now(&a_song_saved_as_it_is()).unwrap().unsaved());
+        assert!(AskedInItsOwnAlert::now(&an_edited_song()).unwrap().unsaved());
     }
 
     #[test]

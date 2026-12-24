@@ -13,9 +13,8 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::backups::{self, RevertAsked};
 use crate::helper_starts::PluginsStarted;
-use crate::let_go::{LetGo, OrAskFirst, Standing, left_or_asking_first, whatever_stands};
+use crate::let_go::{AskedInItsOwnAlert, LetGo, NotLeft, OrAskFirst, Standing, left_or_asking_first, whatever_stands};
 use crate::menus;
-use crate::quit::has_unsaved_work_in;
 use crate::safety_copy::{self, KeptFor, Opening};
 use crate::summaries_made;
 use crate::where_saved::{ChatHolds, ConversationWaits, Music, WhereSaved};
@@ -320,21 +319,29 @@ fn reverted_telling(app: &AppHandle, state: &AppState, backup: &str, ask: impl F
 
 const NOT_SAVED_YET: &str = "the song has not been saved yet, so it has no backups";
 
-#[expect(clippy::disallowed_methods, reason = "bug 457: Revert swaps the backup in without checking again for work made after its alert asked")]
 fn reverted(
     state: &AppState,
     folder: &Path,
     backup: &str,
     mut ask: impl FnMut(&RevertAsked) -> bool,
-    on_step: impl FnMut(PluginsStarted),
+    mut on_step: impl FnMut(PluginsStarted),
 ) -> Result<Option<OpenedSession>, String> {
     let disk::Backup { opened, chat } = disk::open_backup(folder, backup).map_err(|e| could_not_revert_words(&e))?;
     let label = storage::backup_label(backup).unwrap_or_else(|| backup.to_string());
-    let unsaved = has_unsaved_work_in(&state.session, &state.where_saved);
-    if !ask(&RevertAsked { label, unsaved }) {
-        return Ok(None);
+    loop {
+        let asked = AskedInItsOwnAlert::now(state)?;
+        if !ask(&RevertAsked { label: label.clone(), unsaved: asked.unsaved() }) {
+            return Ok(None);
+        }
+        let swapped = safety_copy::leaving(state, || {
+            replace_with_brought_back(state, opened.clone(), chat.clone(), Some(folder), |standing| asked.or_ask_again(standing), &mut on_step)
+        });
+        match swapped {
+            Ok(reverted) => return Ok(Some(reverted)),
+            Err(NotLeft::AskFirst) => continue,
+            Err(NotLeft::Because(why)) => return Err(why),
+        }
     }
-    safety_copy::leaving(state, || replace_with_brought_back(state, opened, chat, Some(folder), whatever_stands, on_step)).map(Some)
 }
 
 fn could_not_revert_words(why: &dyn std::fmt::Display) -> String {
@@ -745,6 +752,7 @@ fn all_but_the_foot_separator<T>(items: &[T]) -> &[T] {
 mod tests {
     use super::*;
     use std::collections::HashSet;
+    use crate::quit::has_unsaved_work_in;
     use crate::testing::{app_state_on_an_engine, demo_session, keys_of, page_json, rewrite_bar_1};
     use saw_core::storage::{PastProposal, Speaker};
     use saw_core::{Command, LiveSetting, MAX_SET_ASIDE_NOTES, NotesWrite, WhySetAside};

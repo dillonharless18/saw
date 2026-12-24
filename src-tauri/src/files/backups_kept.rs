@@ -189,6 +189,66 @@ fn cancelling_a_revert_changes_nothing_and_says_unsaved_changes_would_be_lost() 
     assert_eq!(song.tempo(), 130.0);
 }
 
+fn reverted_changing_while_first_asked(song: &Song, backup: &str, answers: [bool; 2]) -> (Option<OpenedSession>, Vec<bool>) {
+    let mut asked = Vec::new();
+    let opened = reverted(
+        &song.state,
+        &song.folder,
+        backup,
+        |question| {
+            asked.push(question.unsaved);
+            if asked.len() == 1 {
+                song.set_tempo(130.0);
+            }
+            answers[asked.len() - 1]
+        },
+        |_| {},
+    )
+    .unwrap();
+    (opened, asked)
+}
+
+#[test]
+fn a_change_made_while_reverts_alert_is_up_asks_again_saying_it_will_be_lost() {
+    let song = a_new_song("asked-again");
+    song.saved_at(100.0);
+    song.saved_at(120.0);
+
+    let (opened, asked) = reverted_changing_while_first_asked(&song, &song.backups()[0], [true, true]);
+
+    assert_eq!(asked, [false, true]);
+    assert!(opened.is_some());
+    assert_eq!(song.tempo(), 100.0);
+}
+
+#[test]
+fn cancelling_the_alert_asked_again_keeps_the_change_made_while_it_was_first_up() {
+    let song = a_new_song("asked-again-cancelled");
+    song.saved_at(100.0);
+    song.saved_at(120.0);
+
+    let (opened, asked) = reverted_changing_while_first_asked(&song, &song.backups()[0], [true, false]);
+
+    assert_eq!(asked, [false, true]);
+    assert!(opened.is_none());
+    assert_eq!(song.tempo(), 130.0);
+    assert!(song.unsaved());
+}
+
+#[test]
+fn unsaved_work_changed_again_while_reverts_alert_is_up_asks_again() {
+    let song = a_new_song("unsaved-changed");
+    song.saved_at(100.0);
+    song.saved_at(120.0);
+    song.set_tempo(125.0);
+
+    let (opened, asked) = reverted_changing_while_first_asked(&song, &song.backups()[0], [true, false]);
+
+    assert_eq!(asked, [true, true]);
+    assert!(opened.is_none());
+    assert_eq!(song.tempo(), 130.0);
+}
+
 #[test]
 fn a_backup_no_longer_there_is_not_reverted_to_and_says_why() {
     let song = a_new_song("gone");

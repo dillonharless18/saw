@@ -342,7 +342,7 @@ const filledAt = (note: NoteLike, vp: Viewport) => noteFill(noteRect(note, vp));
 
 const isLeftBehind = (key: string, state: NoteState) => state.dragged.has(key) && previewMovesNotes(state.preview);
 
-const onlyItsGhost = (note: NoteView, vp: Viewport): NotePaint => ({ ghost: filledAt(note, vp), body: null, removalRing: null, lyric: null });
+const onlyItsGhost = (note: NoteLike, vp: Viewport): NotePaint => ({ ghost: filledAt(note, vp), body: null, removalRing: null, lyric: null });
 
 export const LARGEST_LYRIC_PX = 12;
 export const SMALLEST_LYRIC_PX = 9;
@@ -409,19 +409,34 @@ export function lyricPaint(lyric: string, body: Rect, readableOver: Stretch[]): 
 
 const bodyColour = (key: string, state: NoteState): Colour => (state.selected.has(key) ? "noteSelected" : "note");
 
-export function notePaint(note: NoteView, state: NoteState, vp: Viewport): NotePaint {
+export interface NoteDrawn {
+  ghost: NoteLike | null;
+  body: { at: NoteLike; layer: Layer } | null;
+  removed: boolean;
+}
+
+export function noteDrawn(note: NoteView, state: NoteState, rows: Rows): NoteDrawn {
   const key = noteKey(note);
   const removed = state.removed.has(key);
-  if (state.hearingProposal && removed) return onlyItsGhost(note, vp);
+  if (state.hearingProposal && removed) return { ghost: note, body: null, removed };
   const leftBehind = isLeftBehind(key, state);
-  const drawnAt = leftBehind ? landed(note, state.preview, vp.rows) : note;
-  const r = noteRect(drawnAt, vp);
-  const body = { colour: bodyColour(key, state), alpha: velocityAlpha(note.velocity), rect: noteFill(r) };
   return {
-    ghost: leftBehind ? filledAt(note, vp) : null,
-    body,
+    ghost: leftBehind ? note : null,
+    body: { at: leftBehind ? landed(note, state.preview, rows) : note, layer: { colour: bodyColour(key, state), alpha: velocityAlpha(note.velocity) } },
+    removed,
+  };
+}
+
+export function notePaint(note: NoteView, state: NoteState, vp: Viewport): NotePaint {
+  const { ghost, body, removed } = noteDrawn(note, state, vp.rows);
+  if (!body) return onlyItsGhost(note, vp);
+  const r = noteRect(body.at, vp);
+  const fill = { ...body.layer, rect: noteFill(r) };
+  return {
+    ghost: ghost && filledAt(ghost, vp),
+    body: fill,
     removalRing: removed ? removalRing(r) : null,
-    lyric: lyricPaint(note.lyric, body.rect, withOnTop(stretchesUnder(drawnAt, state, vp), [{ colour: body.colour, alpha: body.alpha }])),
+    lyric: lyricPaint(note.lyric, fill.rect, withOnTop(stretchesUnder(body.at, state, vp), [body.layer])),
   };
 }
 

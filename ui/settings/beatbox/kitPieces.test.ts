@@ -3,11 +3,11 @@ import { describe, expect, it } from "vitest";
 import { THE_KITS_PADS } from "../../testing/kitPads";
 import { LEFT_OVER, pieceOf, type Piece } from "./kitPieces";
 
-const KIT_HEIGHT = 300;
-const WIDTHS_SETTINGS_GIVES_THE_KIT = [925, 880];
+const KIT_HEIGHT = 360;
+const WIDTHS_SETTINGS_GIVES_THE_KIT = [623, 600];
 const CYMBALS = ["closed hat", "open hat", "crash", "ride", "china", "splash"];
 const HAND_PERCUSSION = THE_KITS_PADS.slice(THE_KITS_PADS.indexOf("tambourine"));
-const WIDTH_OVER_HEIGHT: Record<Piece["shape"], number> = { drum: 1, cymbal: 1, kick: 1 / 1.3, pad: 1.8 };
+const WIDTH_OVER_HEIGHT: Record<Piece["shape"], number> = { drum: 1, cymbal: 1, kick: 1 / 1.3, pad: 2 };
 
 interface Drawn {
   pad: string;

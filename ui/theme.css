@@ -1298,7 +1298,7 @@ select:disabled {
 
 .teach-kit {
   position: relative;
-  height: 300px;
+  height: 360px;
   background:
     radial-gradient(ellipse at 50% 100%, color-mix(in srgb, var(--text) 6%, transparent), transparent 70%),
     var(--surface);
@@ -1315,7 +1315,7 @@ select:disabled {
 }
 
 .kit-piece.is-pad {
-  aspect-ratio: 1.8;
+  aspect-ratio: 2;
 }
 
 .kit-piece-face {

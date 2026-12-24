@@ -61,6 +61,33 @@ describe("the Settings window's frame", () => {
   });
 });
 
+describe("the window behind Settings", () => {
+  it("keeps its true colours: the cover over it paints nothing, while every other dialog's cover still dims", async () => {
+    const { window } = await openSettings();
+
+    const cover = window.parentElement!;
+    expect(cover.classList.contains("dialog-backdrop")).toBe(true);
+    expect(cover.classList.contains("leaves-the-window-true")).toBe(true);
+    expect(declares(".dialog-backdrop.leaves-the-window-true", "background", "none")).toBe(true);
+    expect(rule(".dialog-backdrop")).toMatch(/\sbackground: [^;]+;/);
+    expect(declares(".dialog-backdrop", "background", "none")).toBe(false);
+  });
+
+  it("still takes clicks outside the box, which change nothing and leave Settings open", async () => {
+    const { window, user } = await openSettings();
+
+    await user.click(window.parentElement!);
+
+    expect(screen.getByRole("dialog", { name: "Settings" })).toBe(window);
+  });
+
+  it("is told from the box by an edge in the control-edge colour and a shadow, both tokens, as the dim no longer does it", () => {
+    expect(declares(".settings-window", "border-color", "var\\(--border\\)")).toBe(true);
+    expect(declares(".settings-window", "box-shadow", "0 12px 32px var\\(--raised-shadow\\)")).toBe(true);
+    expect(rule(".settings-window")).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(/i);
+  });
+});
+
 describe("one box on every pane", () => {
   it("is one size, shrinking only to fit a smaller window, and no pane widens it", async () => {
     const { window, user } = await openSettings();

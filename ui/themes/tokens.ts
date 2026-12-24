@@ -58,4 +58,4 @@ export const COLOUR_TOKENS: readonly ColourToken[] = [...SOLID_TOKENS, ...SEE_TH
 
 export type ColourTokens = Record<ColourToken, string>;
 
-export const SAME_IN_EVERY_THEME = ["--note-behind", "--outside-proposal", "--kit-brass", "--kit-brass-edge", "--kit-brass-groove", "--kit-ink", "--kit-brass-ink"] as const;
+export const SAME_IN_EVERY_THEME = ["--note-behind", "--outside-proposal", "--raised-shadow", "--kit-brass", "--kit-brass-edge", "--kit-brass-groove", "--kit-ink", "--kit-brass-ink"] as const;

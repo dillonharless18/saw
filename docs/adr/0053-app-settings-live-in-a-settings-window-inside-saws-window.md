@@ -66,3 +66,14 @@ Proposal) and ADR 38 (the Connect an AI App page).
   and a command pair.
 - The window is modal: while it is open, the song's keys do nothing, as
   with the Connect page before it.
+
+## Note, 2026-12-24 (ui-ux 60)
+
+Settings no longer dims SAW behind it, so a colour theme tried on in the
+gallery shows true on the real window. It still blocks the window until
+Done: its cover stays over the window but paints nothing
+(`.dialog-backdrop.leaves-the-window-true`). Every other dialog keeps
+its dim. With no dim to set it apart, the box has an edge in `--border`,
+which the contrast check (ADR 100) holds at 3 to 1 against every panel
+colour in every theme, and a shadow in `--raised-shadow`, which suits
+any colour theme and is on `SAME_IN_EVERY_THEME` (ADR 102).

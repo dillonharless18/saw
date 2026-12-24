@@ -67,7 +67,7 @@ when the pane opens.
   does. Nothing else needs to know: every other colour is a token.
 - Claude cannot pick a colour theme yet. ui-ux 53 adds the field to
   `set_view`; it only has to call `setColourTheme`.
-- Settings still dims the window behind it (ui-ux 60), so a theme tried
-  on shows dimmed outside the box until that lands.
+- Settings no longer dims the window behind it (ui-ux 60, 2026-12-24),
+  so a theme tried on shows true outside the box too.
 - A tile whose colours are not worked out yet shows an empty frame for
   a moment the first time the pane opens.

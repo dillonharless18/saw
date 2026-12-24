@@ -46,6 +46,7 @@
   --cycle-bar-off: rgb(154 158 168 / 0.45);
   --clip-gap: rgb(0 0 0 / 0.38);
   --outside-proposal: rgb(0 0 0 / 0.35);
+  --raised-shadow: rgb(0 0 0 / 0.55);
   --clip-edge-held: var(--accent);
   --scale-marker: #6ea8ff;
   --scale-root-line: rgb(110 168 255 / 0.55);
@@ -120,6 +121,7 @@
   --cycle-bar-off: rgb(95 99 109 / 0.4);
   --clip-gap: rgb(20 22 28 / 0.14);
   --outside-proposal: rgb(255 255 255 / 0.5);
+  --raised-shadow: rgb(0 0 0 / 0.22);
   --scale-marker: #2463eb;
   --scale-root-line: rgb(36 99 235 / 0.5);
   --sound-0: #2563eb;
@@ -885,6 +887,10 @@ select:disabled {
   z-index: 10;
 }
 
+.dialog-backdrop.leaves-the-window-true {
+  background: none;
+}
+
 .dialog-backdrop.over-the-loading-screen {
   z-index: 101;
 }
@@ -929,6 +935,8 @@ select:disabled {
   width: min(860px, calc(100vw - 32px));
   height: min(680px, calc(100vh - 32px));
   padding: 0;
+  border-color: var(--border);
+  box-shadow: 0 12px 32px var(--raised-shadow);
   overflow: hidden;
 }
 

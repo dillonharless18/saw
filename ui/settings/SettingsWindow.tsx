@@ -37,7 +37,7 @@ export function SettingsWindow({ bridge, spent, raised, onTryColoursOn, onTeachS
   const panelId = `${ids}-panel`;
 
   return (
-    <div className="dialog-backdrop">
+    <div className="dialog-backdrop leaves-the-window-true">
       <section role="dialog" aria-modal="true" aria-labelledby={nameId} className="dialog settings-window">
         <div className="settings-list">
           <p id={nameId} className="settings-list-name">

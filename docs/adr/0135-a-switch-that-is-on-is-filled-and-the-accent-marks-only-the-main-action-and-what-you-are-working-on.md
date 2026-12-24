@@ -42,14 +42,16 @@ built.
   - The accent, as the main action: `button.primary` (Play, Accept,
     Create, Keep, Save) and a question card's recommended answer.
   - `ui/accentJobs.test.ts` lists these, and fails on any other rule
-    that draws the accent.
+    that draws the accent, on any other token worked out from it, and
+    on the roll's or ruler's painter taking it up anywhere new.
 - **Neutral now:** the fader, slider and knob fill (`--text`); a
   control a curve drives is a hollow thumb or a dashed pointer; notice,
   quote and tone-card edges; the chat's status dot; the checklist's
   working mark; the opening screen's bar and spinner; a pane divider
   being dragged; a lane's "has a curve" dot; the automation curve and
   its points' edges.
-- **A muted track's head dims** in Write, all but M and S.
+- **A muted track's head dims**, all but M and S: its head in Write and
+  its strip in Mix.
 
 ## Consequences
 
@@ -61,4 +63,5 @@ built.
 - A fader's fill against its rail is not held to a ratio: under bolder
   contrast the rail brightens to 2.4 to 1 from the fill, and the pink
   fill was never held either. The thumb carries the value.
-- A Mix strip does not dim when muted.
+- What a muted head dims (half strength) is not held by the contrast
+  check, as nothing dimmed on purpose is (ADR 100).

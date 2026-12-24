@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { allRules, declares } from "./testing/themeRules";
+import { allRules, declares, stylesheetColours } from "./testing/themeRules";
 import { ON_FILL, ON_TEXT } from "./themeContrast";
 
 const THE_MAIN_ACTION = ["button.primary", ".question-recommended"];
@@ -55,6 +57,21 @@ describe("the accent", () => {
       .flatMap(({ selectors }) => selectors)
       .filter((selector) => !allowed(selector));
     expect(elsewhere).toEqual([]);
+  });
+
+  it("is passed on only to the tint of what you are working on and to the clip edge you hold", () => {
+    const fromTheAccent = Object.entries(stylesheetColours("dark"))
+      .filter(([, value]) => value.includes("var(--accent)"))
+      .map(([token]) => token);
+    expect(fromTheAccent.sort()).toEqual(["--clip-edge-held", "--lit-fill"]);
+  });
+
+  it("is painted on the piano roll's canvas only as the held clip edge, and on the ruler only as the cycle's bar (bugs 553)", () => {
+    const painter = (file: string) => readFileSync(join(__dirname, "pianoRoll", file), "utf8");
+    expect(painter("paintRoll.ts")).not.toContain('"--accent"');
+    expect(painter("paintRoll.ts")).toContain('clipEdgeHeld: "--clip-edge-held"');
+    expect(painter("rulerPicture.ts")).toContain('const CYCLE_COLOURS_ON = { shade: "cycleRegion", bar: "accent" }');
+    expect(painter("rulerPicture.ts").match(/"accent"/g)).toHaveLength(2);
   });
 
   it("lights no switch that is on: those are filled with the on fill", () => {

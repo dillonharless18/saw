@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { declares, rule } from "./testing/themeRules";
+import { allRules, declares, rule } from "./testing/themeRules";
 
 const pixels = (selector: string, property: string) => {
   const found = new RegExp(`\\s${property}:\\s*(\\d+)px[^;]*;`).exec(rule(selector));
@@ -59,11 +59,12 @@ describe("one track's block", () => {
     expect(declares(".track-behind-caption", "flex", "none")).toBe(true);
   });
 
-  it("dims a switch the all-tracks switch overrules, and gives an overruled one that is on a dashed edge, a tint of the on fill and heavier words, so on and off still differ", () => {
+  it("dims a switch the all-tracks switch overrules, and gives an overruled one that is on a dashed edge of the on fill and the heavier words of every switch that is on, so on and off still differ", () => {
     expect(declares(".track-switch.is-overruled", "color", "var\\(--text-muted\\)")).toBe(true);
     expect(declares('.track-switch.is-overruled[aria-pressed="true"]', "border-style", "dashed")).toBe(true);
     expect(declares('.track-switch.is-overruled[aria-pressed="true"]', "border-color", "var\\(--on-fill\\)")).toBe(true);
-    expect(declares('.toolbar-switch[aria-pressed="true"]', "font-weight", "600")).toBe(true);
+    const trackSwitchOn = allRules().find(({ selectors }) => selectors.includes('.track-switch[aria-pressed="true"]'));
+    expect(trackSwitchOn?.body).toMatch(/\sfont-weight:\s*600;/);
     expect(rule(".track-switch.is-overruled")).not.toContain("border-style");
   });
 

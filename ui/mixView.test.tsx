@@ -8,6 +8,7 @@ import { bus, createFakeBridge, track } from "./testing/fakeBridge";
 import { shownAsEdited } from "./testing/projectTitle";
 import { renderLoaded, renderLoadedInMix } from "./testing/renderLoaded";
 import { project, useFixedRollSize } from "./testing/rollFixture";
+import { declares } from "./testing/themeRules";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -92,6 +93,15 @@ describe("Write and Mix", () => {
 });
 
 describe("a track's strip", () => {
+  it("dims all but M and S when its track is muted, as a muted track's head does in Write", async () => {
+    await renderApp({ ...twoTracks, arrangement: "mix", tracks: [twoTracks.tracks[0], { ...twoTracks.tracks[1], muted: true }] });
+
+    expect(strip("Bass").classList.contains("is-muted")).toBe(true);
+    expect(strip("Synth").classList.contains("is-muted")).toBe(false);
+    expect(within(strip("Bass")).getByRole("button", { name: "Bass: mute" }).closest(".mix-strip > *")?.classList.contains("mix-strip-switches")).toBe(true);
+    expect(declares(".mix-strip.is-muted > :not(.mix-strip-switches)", "opacity", "0.5")).toBe(true);
+  });
+
   it("reads top to bottom like a mixer: effect slots, pan, the fader with its meter, its level, mute and solo, and the name at the foot", async () => {
     const app = await renderApp();
     await inMix(app);

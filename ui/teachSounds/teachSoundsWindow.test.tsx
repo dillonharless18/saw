@@ -558,7 +558,7 @@ describe("the look of the Teach Your Sounds window", () => {
     expect(ground.body).toMatch(/\sbackground:\s*var\(--surface-raised\);/);
 
     const groundsOf = (what: string) => CONTRAST_RULES.find((each) => each.what === what)!.grounds.map(stackName);
-    expect(groundsOf("text on a lit switch")).toContain("--surface-raised under --accent at 22%");
+    expect(groundsOf("text on what you are working on")).toContain("--surface-raised under --accent at 22%");
     expect(groundsOf("the accent")).toContain("--surface-raised");
   });
 });

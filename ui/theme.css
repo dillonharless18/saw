@@ -2121,6 +2121,10 @@ button.track-plugin-name {
   opacity: 0.5;
 }
 
+.mix-strip.is-muted > :not(.mix-strip-switches) {
+  opacity: 0.5;
+}
+
 .track-row.drops-above::before,
 .track-row.drops-below::after {
   content: "";

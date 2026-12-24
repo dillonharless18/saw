@@ -131,7 +131,8 @@ function MasterStrip({ volume, setBy, heard, onVolume, onDragStart, onDragEnd, p
   );
 }
 
-const stripClass = (over: boolean, isSelected: boolean) => ["mix-strip", over && "is-drop-target", isSelected && "is-selected"].filter(Boolean).join(" ");
+const stripClass = (over: boolean, isSelected: boolean, muted: boolean) =>
+  ["mix-strip", over && "is-drop-target", isSelected && "is-selected", muted && "is-muted"].filter(Boolean).join(" ");
 
 const stripNameTitle = (track: TrackView, isSelected: boolean) =>
   `${isSelected ? `${track.name} is selected. ` : ""}Show ${track.name} in the piano roll, in Write (\u23181). ${SELECT_HINT}`;
@@ -145,7 +146,7 @@ function ChannelStrip({ track, isSelected, heard, restVolume, playheadTick, plug
   const menu = useMenuOpener(false, ".mix-strip-name");
   return (
     <div
-      className={stripClass(over, isSelected)}
+      className={stripClass(over, isSelected, track.muted)}
       role="group"
       aria-label={`${track.name} strip`}
       style={trackColourStyle(track.colour)}

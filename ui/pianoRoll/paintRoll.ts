@@ -1,7 +1,7 @@
 import type { Rect } from "./geometry";
 import { writtenIn } from "./lyricInk";
 import { clipToGrid, themeColours } from "./painting";
-import { CELL_FILL, type AddedPaint, type BoxPaint, type CellColumn, type Colour, type Colours, type Fill, type GridLine, type LyricPaint, type NotePaint, type RollPicture, type RowPaint, type ShadedRect } from "./rollPicture";
+import { CELL_FILL, type AddedPaint, type BoxPaint, type CellColumn, type Colour, type Colours, type Fill, type GridLine, type LyricPaint, type NotePaint, type RollPicture, type RowFill, type RowPaint, type ShadedFill, type ShadedRect } from "./rollPicture";
 
 export const ROLL_COLOUR_TOKENS: Record<Colour, string> = {
   surface: "--surface",
@@ -44,13 +44,19 @@ type Ctx = CanvasRenderingContext2D;
 const fillRect = (ctx: Ctx, r: Rect) => ctx.fillRect(r.x, r.y, r.width, r.height);
 const strokeRect = (ctx: Ctx, r: Rect) => ctx.strokeRect(r.x, r.y, r.width, r.height);
 
-function fill(ctx: Ctx, colours: Colours, { colour, rect, alpha }: Fill) {
+function fill(ctx: Ctx, colours: Colours, { colour, rect }: Fill) {
   ctx.fillStyle = colours[colour];
-  if (alpha === undefined) return fillRect(ctx, rect);
-  ctx.globalAlpha = alpha;
   fillRect(ctx, rect);
-  ctx.globalAlpha = 1;
 }
+
+function shadedFill(ctx: Ctx, colours: Colours, { alpha, ...solid }: ShadedFill) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  fill(ctx, colours, solid);
+  ctx.restore();
+}
+
+const rowFill = (ctx: Ctx, colours: Colours, each: RowFill) => ("alpha" in each ? shadedFill(ctx, colours, each) : fill(ctx, colours, each));
 
 function verticalLine(ctx: Ctx, x: number, height: number) {
   ctx.beginPath();
@@ -60,7 +66,7 @@ function verticalLine(ctx: Ctx, x: number, height: number) {
 }
 
 function paintRow(ctx: Ctx, colours: Colours, { fills, label }: RowPaint) {
-  for (const each of fills) fill(ctx, colours, each);
+  for (const each of fills) rowFill(ctx, colours, each);
   if (!label) return;
   ctx.fillStyle = colours[label.colour];
   ctx.font = label.font;

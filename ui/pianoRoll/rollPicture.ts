@@ -38,8 +38,11 @@ export type Colours = Record<Colour, string>;
 export interface Fill {
   colour: Colour;
   rect: Rect;
-  alpha?: number;
 }
+
+export type ShadedFill = Fill & { alpha: number };
+
+export type RowFill = Fill | ShadedFill;
 
 export interface Label {
   text: string;
@@ -50,7 +53,7 @@ export interface Label {
 }
 
 export interface RowPaint {
-  fills: Fill[];
+  fills: RowFill[];
   label: Label | null;
 }
 
@@ -157,6 +160,7 @@ const KEYBOARD_LABEL_X = KEYBOARD_WIDTH + 4;
 const WHITE_KEYS_WITH_A_WHITE_KEY_BELOW = new Set([0, 5]);
 const WEAK_BEAT_CELL_ALPHA = 0.55;
 export const BEAT_LINE_ALPHA = 0.6;
+const ROW_SEAM_ALPHA = BEAT_LINE_ALPHA;
 const SILENT_NOTE_ALPHA = 0.55;
 const NOTE_ALPHA_GAINED_AT_FULL_VELOCITY = 0.45;
 const SILENT_PROPOSED_ALPHA = 0.45;
@@ -208,9 +212,9 @@ function keyboardFills(pitch: number, band: RollRow["band"], y: number, height: 
   return fills;
 }
 
-function seamFills(pitch: number, band: RollRow["band"], y: number, width: number): Fill[] {
-  if (band !== "white" || !WHITE_KEYS_WITH_A_WHITE_KEY_BELOW.has(pitch % 12)) return [];
-  return [{ colour: "gridBarLine", alpha: BEAT_LINE_ALPHA, rect: { x: KEYBOARD_WIDTH, y, width: width - KEYBOARD_WIDTH, height: 1 } }];
+function seamFills(pitch: number, band: RollRow["band"], y: number, width: number): ShadedFill[] {
+  if (band === "pad" || !WHITE_KEYS_WITH_A_WHITE_KEY_BELOW.has(pitch % 12)) return [];
+  return [{ colour: "gridBarLine", alpha: ROW_SEAM_ALPHA, rect: { x: KEYBOARD_WIDTH, y, width: width - KEYBOARD_WIDTH, height: 1 } }];
 }
 
 function markFills(mark: RowMark, gridRow: Rect): Fill[] {
@@ -227,7 +231,7 @@ function markFills(mark: RowMark, gridRow: Rect): Fill[] {
 export function rowPaint({ pitch, label, band, mark, hovered }: RollRow, vp: Viewport, gutter: number): RowPaint {
   const height = rowHeight(vp);
   const y = pitchToY(pitch, vp);
-  const fills: Fill[] = [
+  const fills: RowFill[] = [
     { colour: KEY_FILL[band], rect: { x: gutter, y, width: vp.width, height } },
     { colour: GUTTER_FILL[band], rect: { x: 0, y, width: gutter, height } },
   ];

@@ -4,8 +4,8 @@ import type { NoteView } from "../bridge";
 import type { Drag } from "./editing";
 import { padRows, semitoneRows, type Viewport } from "./geometry";
 import {
-  addedOutline,
   BEAT_LINE_ALPHA,
+  addedOutline,
   addedPaint,
   behindOutline,
   boxPaint,
@@ -98,7 +98,7 @@ describe("a row of the roll", () => {
   ])("draws a faint line across the gutter and the grid at a %s's foot, so the two white rows meeting there read as two", (_, pitch, lineY) => {
     const paint = rowPaint({ pitch, label: null, band: "white", mark: "none", hovered: false }, keys, 44);
 
-    expect(paint.fills[4]).toEqual({ colour: "gridBarLine", alpha: BEAT_LINE_ALPHA, rect: { x: 12, y: lineY, width: 800, height: 1 } });
+    expect(paint.fills).toContainEqual({ colour: "gridBarLine", alpha: BEAT_LINE_ALPHA, rect: { x: 12, y: lineY, width: 800, height: 1 } });
   });
 
   it.each([

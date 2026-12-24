@@ -50,7 +50,7 @@ The scenes live in `ui/preview/scenes.ts`; add one there when a screen needs it.
 | `bare-heads` | The mixed song with View ▸ Track Heads' Pan and Notes Behind Switches both off: each open head is its name, M, S, its sound line, and Vol; Duplicate, Delete and the two notes-behind switches are in its right-click menu. |
 | `notes-behind` | The mixed song with Keys showing: Drums' notes kept off the other tracks and the others' notes kept off Vox Hook, so each head's Notes line shows both switches on and off. |
 | `notes-behind-off` | The same with Show other tracks off: each head's two switches marked as having no effect, an on one with a dashed edge. |
-| `appearance` | Settings' Appearance pane, opened from SAW ▸ Settings… over the song: the Theme choice, System picked, so the page follows the browser's colour scheme. |
+| `appearance` | Settings' Appearance pane, opened from SAW ▸ Settings… over the song: Brightness with Follow My Mac lit, so the page follows the browser's colour scheme, and Colours, the gallery of sixteen colour themes six across with SAW kept. Point at a picture to try it on the page; click one to keep it. |
 | `claude-settings` | Settings' Claude pane, opened from SAW ▸ Settings… over the song: what Claude has cost at the top, then Model, Effort and Cheaper Model for Small Jobs. The pane is longer than the box, so its scroll bar shows; only the pane scrolls, between its title and Done. |
 | `settings-general` | Settings' General pane, as SAW ▸ Settings… opens it: Ask Before Discarding a Proposal and Undo Claude's Mix Changes. |
 | `settings-sound` | Settings' Sound pane: the metronome click's Volume, Pitch and Length, and Try. |
@@ -68,7 +68,7 @@ The scenes live in `ui/preview/scenes.ts`; add one there when a screen needs it.
 | `drum-rows-in-use` | The same with Show Only Sounds in Use on: only the kick, snare, closed hat and crash rows. Delete a row's last hit and the row stays until the switch is flipped again. |
 | `drum-rows-many` | The same song on a kit of twenty-three pads, the switch off: the rows scroll, opening at the foot where the kick is. |
 | `tone-card` | The song after File ▸ Set the Tone… with four examples picked: The tone card, the examples named, tempo ticked with its half and double offered, the key a tie between A minor and C major (unticked), swing ticked, the lens picker, drum habits, loudness and brightness. |
-| `colours-midnight`, `colours-sunset`, `colours-forest`, `colours-sand` | The `lens` scene in a generated colour theme from the gallery (`ui/themes/gallery.ts`): its panels, words, lit switches, notes, Claude's proposed notes on their green band and the chat's card, all worked out from the theme's seven numbers. Set the browser's colour scheme to see its dark side or its light side. |
+| `colours-midnight`, `colours-sunset`, `colours-forest`, `colours-sand` | The `lens` scene with a colour theme from the gallery (`ui/themes/gallery.ts`) kept, as if picked in Settings: its panels, words, lit switches, notes, Claude's proposed notes on their green band and the chat's card, all worked out from the theme's seven numbers. Set the browser's colour scheme to see its dark side or its light side. |
 
 Asking Claude anything after a scene's script gets one fixed reply saying the replies are scripted. No API key and no network are used.
 

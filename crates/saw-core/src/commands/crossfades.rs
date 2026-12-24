@@ -124,7 +124,7 @@ pub struct TrackJoins<'a> {
 
 impl TrackJoins<'_> {
     pub fn crossfaded_edges(&self, placement: ClipPlacement) -> Fades {
-        self.audio.at(placement).map_or(Fades::NONE, |this| edges_of(&self.audio, this, Fades::NONE, |each| each.source.crossfade_frames))
+        self.audio.at(placement).map_or(Fades::NONE, |this| edges_of(&self.audio, this, Fades::NONE, as_it_crossfades_now))
     }
 
     pub fn join_after(&self, placement: ClipPlacement) -> Option<CrossfadeJoin> {
@@ -139,6 +139,25 @@ impl TrackJoins<'_> {
             refused: no_hidden_audio(&first, &second, &reach).or_else(|| (reach.half() == 0).then(|| too_long(&first, &second, &self.track.name, &reach))),
         })
     }
+
+    fn crossfaded(&self, placement: ClipPlacement, frames: u64) -> Result<Vec<(ClipId, Clip)>, CommandError> {
+        let first = *self.audio.at(placement).expect("an audio clip is among the audio placed on its track");
+        let Joined { first, second, reach } =
+            self.project.joined(&self.audio, first).ok_or_else(|| CommandError::NothingToCrossfadeWith { clip: first.name(), track: self.track.name.clone() })?;
+        if let Some(refused) = no_hidden_audio(&first, &second, &reach) {
+            return Err(refused);
+        }
+        if half_of(frames) > reach.half() {
+            return Err(too_long(&first, &second, &self.track.name, &reach));
+        }
+        let first_clip = first.clip.with_fades_changed(|fades| Fades { out_frames: 0, ..fades }).with_crossfade(frames);
+        let second_clip = second.clip.with_fades_changed(|fades| Fades { in_frames: 0, ..fades });
+        Ok(vec![(first.at.clip, first_clip), (second.at.clip, second_clip)])
+    }
+}
+
+fn as_it_crossfades_now(placed: &Placed) -> u64 {
+    placed.source.crossfade_frames
 }
 
 fn at_rate(frames: u64, from: u32, to: u32) -> u64 {
@@ -186,7 +205,7 @@ impl Project {
         let room = |placed: &Placed, ticks: u64, used: u64| placed.source.fade_room(frames_at(ticks, placed.source.rate)).saturating_sub(used);
         let last_time_through = first.ticks_into_its_last_time_through();
         let first_start_in_its_last_time_through = if first.end_tick() - first.at.start_tick > first.clip.length_ticks { 0 } else { first_start };
-        let hidden_after = first.source.frames_after(frames_at(first.ticks_into_its_last_time_through(), first_rate));
+        let hidden_after = first.source.frames_after(frames_at(last_time_through, first_rate));
         let hidden_before = at_rate(second.source.trimmed_frames, second_rate, first_rate);
         let second_room = at_rate(room(second, second.clip.length_ticks, second_end), second_rate, first_rate);
         Reach {
@@ -207,12 +226,16 @@ impl Project {
 
     fn joined<'a>(&self, audio: &AudioOnTrack<'a>, first: Placed<'a>) -> Option<Joined<'a>> {
         let second = audio.next_after(&first)?;
-        let reach = self.reach_between(audio, &first, &second, |each| each.source.crossfade_frames);
+        let reach = self.reach_between(audio, &first, &second, as_it_crossfades_now);
         Some(Joined { first, second, reach })
     }
 
+    fn audio_on<'a>(&'a self, track: &Track) -> AudioOnTrack<'a> {
+        audio_placed(&track.placements, |id| self.clip(id))
+    }
+
     pub fn joins_on<'a>(&'a self, track: &'a Track) -> TrackJoins<'a> {
-        TrackJoins { project: self, track, audio: audio_placed(&track.placements, |id| self.clip(id)) }
+        TrackJoins { project: self, track, audio: self.audio_on(track) }
     }
 
     fn joins_where(&self, clip: ClipId) -> Option<(TrackJoins<'_>, ClipPlacement)> {
@@ -230,8 +253,8 @@ impl Project {
     }
 
     pub fn crossfade_refused(&self, clip: ClipId, frames: u64) -> Option<CommandError> {
-        let (track_id, placement) = self.placed_where(clip)?;
-        self.crossfaded(self.track_with(track_id)?, placement, frames).err()
+        let (joins, placement) = self.joins_where(clip)?;
+        joins.crossfaded(placement, frames).err()
     }
 
     pub(super) fn crossfade_clips(&mut self, clip: ClipId, frames: u64) -> Result<Applied, CommandError> {
@@ -241,25 +264,9 @@ impl Project {
         if !named.is_audio() {
             return Err(CommandError::NotesDoNotCrossfade { clip: named.name().to_string(), track: track.name.clone() });
         }
-        let changed = if frames == 0 { vec![(clip, named.clone().without_its_crossfade())] } else { self.crossfaded(track, placement, frames)? };
+        let changed = if frames == 0 { vec![(clip, named.clone().without_its_crossfade())] } else { self.joins_on(track).crossfaded(placement, frames)? };
         let entries = changed.into_iter().map(|(id, clip)| (self.place_of_clip(id).expect("a placed clip is in the list"), id, Some(clip))).collect();
         self.restore_clips_as_they_were(Vec::new(), entries)
-    }
-
-    fn crossfaded(&self, track: &Track, placement: ClipPlacement, frames: u64) -> Result<Vec<(ClipId, Clip)>, CommandError> {
-        let placed = audio_placed(&track.placements, |id| self.clip(id));
-        let first = *placed.at(placement).expect("an audio clip is among the audio placed on its track");
-        let Joined { first, second, reach } =
-            self.joined(&placed, first).ok_or_else(|| CommandError::NothingToCrossfadeWith { clip: first.name(), track: track.name.clone() })?;
-        if let Some(refused) = no_hidden_audio(&first, &second, &reach) {
-            return Err(refused);
-        }
-        if half_of(frames) > reach.half() {
-            return Err(too_long(&first, &second, &track.name, &reach));
-        }
-        let first_clip = first.clip.with_fades_changed(|fades| Fades { out_frames: 0, ..fades }).with_crossfade(frames);
-        let second_clip = second.clip.with_fades_changed(|fades| Fades { in_frames: 0, ..fades });
-        Ok(vec![(first.at.clip, first_clip), (second.at.clip, second_clip)])
     }
 
     pub(super) fn with_crossfades_kept_where_they_join(&self, tracks: &[TrackPlacements], mut clips: Vec<MaybeClipAt>) -> Vec<MaybeClipAt> {
@@ -310,7 +317,7 @@ impl Project {
     }
 
     fn crossfaded_joins_on(&self, track: &Track) -> HashMap<(u64, ClipId), ClipId> {
-        let placed = audio_placed(&track.placements, |id| self.clip(id));
+        let placed = self.audio_on(track);
         placed
             .crossfading()
             .filter_map(|first| Some(((first.end_tick(), placed.next_after(first)?.at.clip), first.at.clip)))
@@ -326,7 +333,7 @@ impl Project {
 
     pub(super) fn fade_edges_used(&self, track: TrackId, placement: ClipPlacement, fades: Fades) -> Result<Fades, CommandError> {
         let Some(on) = self.track_with(track) else { return Ok(fades) };
-        let placed = audio_placed(&on.placements, |id| self.clip(id));
+        let placed = self.audio_on(on);
         let Some(this) = placed.at(placement) else { return Ok(fades) };
         let refused = |with: &Placed, edge| CommandError::FadeWhereItCrossfades { clip: this.name(), track: on.name.clone(), with: with.name(), edge };
         if fades.out_frames > 0
@@ -340,7 +347,7 @@ impl Project {
         {
             return Err(refused(&before, "start"));
         }
-        Ok(edges_of(&placed, this, fades, |each| each.source.crossfade_frames))
+        Ok(edges_of(&placed, this, fades, as_it_crossfades_now))
     }
 }
 

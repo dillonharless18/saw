@@ -83,7 +83,7 @@ impl Working {
         self.state.session.lock().unwrap().project().tempo_bpm()
     }
 
-    fn unsaved(&self) -> bool {
+    pub(super) fn unsaved(&self) -> bool {
         crate::quit::has_unsaved_work_in(&self.state.session, &self.state.where_saved)
     }
 

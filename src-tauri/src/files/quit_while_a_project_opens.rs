@@ -2,31 +2,36 @@ use std::path::{Path, PathBuf};
 
 use super::opened_choosing;
 use super::safety_copies::{Working, a_saved_song};
-use crate::let_go::{LetGo, whatever_stands};
+use crate::let_go::{LetGo, NotLeft};
 use crate::quit::unsaved_work_never_let_go;
 
-const TEMPO_LET_GO: f64 = 97.0;
-const TEMPO_IN_THE_SAFETY_COPY: f64 = 140.0;
-const TEMPO_AFTER_DONT_SAVE: f64 = 133.0;
+pub(super) const TEMPO_LET_GO: f64 = 97.0;
+pub(super) const TEMPO_IN_THE_SAFETY_COPY: f64 = 140.0;
+pub(super) const TEMPO_AFTER_DONT_SAVE: f64 = 133.0;
 
-fn an_edited_song(test: &str) -> Working {
+pub(super) fn an_edited_song(test: &str) -> Working {
     let song = a_saved_song(test);
     song.edit(TEMPO_LET_GO);
     song
 }
 
-fn another_song_with_a_safety_copy(test: &str) -> PathBuf {
+pub(super) fn another_song_with_a_safety_copy(test: &str) -> PathBuf {
     let other = a_saved_song(test);
     other.edit(TEMPO_IN_THE_SAFETY_COPY);
     other.pause();
     other.folder.clone()
 }
 
+fn settled_already() -> Result<(), String> {
+    Ok(())
+}
+
 #[derive(Debug, PartialEq)]
 struct QuitAsks {
     while_the_folder_panel_is_up: bool,
-    while_the_song_left_is_held: bool,
-    once_the_song_opened_is_held: bool,
+    as_the_song_left_is_settled: bool,
+    while_the_other_songs_safety_copy_is_offered: Option<bool>,
+    once_the_song_opened_is_held: Option<bool>,
     after_the_open: bool,
 }
 
@@ -53,26 +58,32 @@ fn quit_asks_through(song: &Working, open: Open) -> QuitAsks {
         }
     };
     let mut while_the_folder_panel_is_up = None;
-    let mut while_the_song_left_is_held = None;
+    let mut as_the_song_left_is_settled = None;
+    let mut while_the_other_songs_safety_copy_is_offered = None;
     let folder_panel = || {
         change_if(SongLeftChanges::WhileTheFolderPanelIsUp);
         while_the_folder_panel_is_up = Some(asks());
         Some(open.another.to_path_buf())
     };
+    let settle = || {
+        as_the_song_left_is_settled = Some(asks());
+        Ok(())
+    };
     let offered_its_safety_copy = |_: &_| {
         change_if(SongLeftChanges::OnceTheFolderIsChosen);
-        while_the_song_left_is_held = Some(asks());
+        while_the_other_songs_safety_copy_is_offered = Some(asks());
         open.use_its_safety_copy
     };
-    let chosen_then_opened = let_go.through_an_open(&song.state, open.unsaved_let_go, folder_panel, |folder| {
-        opened_choosing(&song.state, folder, |e| e.to_string(), offered_its_safety_copy, whatever_stands, |_| {}).unwrap();
-        asks()
+    let chosen_then_opened = let_go.through_an_open(&song.state, open.unsaved_let_go, folder_panel, settle, |folder, let_go_by_the_page| {
+        opened_choosing(&song.state, folder, |e| e.to_string(), offered_its_safety_copy, |standing| let_go_by_the_page.or_ask_first(standing), |_| {})?;
+        Ok(asks())
     });
     let (_, once_the_song_opened_is_held) = chosen_then_opened.expect("a folder was chosen");
     QuitAsks {
         while_the_folder_panel_is_up: while_the_folder_panel_is_up.expect("the folder panel came up"),
-        while_the_song_left_is_held: while_the_song_left_is_held.expect("the safety copy is offered while the song left is still held"),
-        once_the_song_opened_is_held,
+        as_the_song_left_is_settled: as_the_song_left_is_settled.expect("the song left is settled once a folder is chosen"),
+        while_the_other_songs_safety_copy_is_offered,
+        once_the_song_opened_is_held: once_the_song_opened_is_held.ok(),
         after_the_open: asks(),
     }
 }
@@ -86,7 +97,13 @@ fn a_quit_while_a_song_let_go_with_dont_save_is_still_held_asks_nothing_and_nor_
 
     assert_eq!(
         asks,
-        QuitAsks { while_the_folder_panel_is_up: true, while_the_song_left_is_held: false, once_the_song_opened_is_held: false, after_the_open: false }
+        QuitAsks {
+            while_the_folder_panel_is_up: true,
+            as_the_song_left_is_settled: false,
+            while_the_other_songs_safety_copy_is_offered: Some(false),
+            once_the_song_opened_is_held: Some(false),
+            after_the_open: false,
+        }
     );
 }
 
@@ -99,7 +116,13 @@ fn a_song_brought_back_from_its_safety_copy_is_asked_about_while_it_opens_and_af
 
     assert_eq!(
         asks,
-        QuitAsks { while_the_folder_panel_is_up: true, while_the_song_left_is_held: false, once_the_song_opened_is_held: true, after_the_open: true }
+        QuitAsks {
+            while_the_folder_panel_is_up: true,
+            as_the_song_left_is_settled: false,
+            while_the_other_songs_safety_copy_is_offered: Some(false),
+            once_the_song_opened_is_held: Some(true),
+            after_the_open: true,
+        }
     );
 }
 
@@ -114,12 +137,18 @@ fn a_song_brought_back_is_asked_about_though_the_song_let_go_was_brought_back_an
 
     assert_eq!(
         asks,
-        QuitAsks { while_the_folder_panel_is_up: true, while_the_song_left_is_held: false, once_the_song_opened_is_held: true, after_the_open: true }
+        QuitAsks {
+            while_the_folder_panel_is_up: true,
+            as_the_song_left_is_settled: false,
+            while_the_other_songs_safety_copy_is_offered: Some(false),
+            once_the_song_opened_is_held: Some(true),
+            after_the_open: true,
+        }
     );
 }
 
 #[test]
-fn a_change_made_while_the_folder_panel_is_up_is_asked_about_while_the_song_left_is_still_held() {
+fn a_change_made_while_the_folder_panel_is_up_is_asked_about_while_the_song_left_is_held_and_after_its_open_asks_first() {
     let song = an_edited_song("changed-in-the-panel");
     let another = another_song_with_a_safety_copy("changed-in-the-panel-another");
 
@@ -130,12 +159,18 @@ fn a_change_made_while_the_folder_panel_is_up_is_asked_about_while_the_song_left
 
     assert_eq!(
         asks,
-        QuitAsks { while_the_folder_panel_is_up: true, while_the_song_left_is_held: true, once_the_song_opened_is_held: false, after_the_open: false }
+        QuitAsks {
+            while_the_folder_panel_is_up: true,
+            as_the_song_left_is_settled: true,
+            while_the_other_songs_safety_copy_is_offered: None,
+            once_the_song_opened_is_held: None,
+            after_the_open: true,
+        }
     );
 }
 
 #[test]
-fn a_change_made_once_the_folder_is_chosen_is_asked_about_while_the_song_left_is_still_held() {
+fn a_change_made_once_the_folder_is_chosen_is_asked_about_while_the_song_left_is_held_and_after_its_open_asks_first() {
     let song = an_edited_song("changed-after");
     let another = another_song_with_a_safety_copy("changed-after-another");
 
@@ -146,12 +181,18 @@ fn a_change_made_once_the_folder_is_chosen_is_asked_about_while_the_song_left_is
 
     assert_eq!(
         asks,
-        QuitAsks { while_the_folder_panel_is_up: true, while_the_song_left_is_held: true, once_the_song_opened_is_held: false, after_the_open: false }
+        QuitAsks {
+            while_the_folder_panel_is_up: true,
+            as_the_song_left_is_settled: false,
+            while_the_other_songs_safety_copy_is_offered: Some(true),
+            once_the_song_opened_is_held: None,
+            after_the_open: true,
+        }
     );
 }
 
 #[test]
-fn unsaved_work_the_page_never_asked_about_is_asked_about_while_the_song_left_is_still_held() {
+fn unsaved_work_the_page_never_asked_about_is_asked_about_while_the_song_left_is_held_and_after_its_open_asks_first() {
     let song = an_edited_song("never-asked");
     let another = another_song_with_a_safety_copy("never-asked-another");
 
@@ -159,7 +200,13 @@ fn unsaved_work_the_page_never_asked_about_is_asked_about_while_the_song_left_is
 
     assert_eq!(
         asks,
-        QuitAsks { while_the_folder_panel_is_up: true, while_the_song_left_is_held: true, once_the_song_opened_is_held: false, after_the_open: false }
+        QuitAsks {
+            while_the_folder_panel_is_up: true,
+            as_the_song_left_is_settled: true,
+            while_the_other_songs_safety_copy_is_offered: None,
+            once_the_song_opened_is_held: None,
+            after_the_open: true,
+        }
     );
 }
 
@@ -173,10 +220,13 @@ fn a_song_let_go_is_asked_about_again_once_its_open_has_failed() {
         &song.state,
         true,
         || Some(not_a_song.clone()),
-        |folder| opened_choosing(&song.state, folder, |e| e.to_string(), |_| false, whatever_stands, |_| {}).is_err(),
+        settled_already,
+        |folder, let_go_by_the_page| opened_choosing(&song.state, folder, |e| e.to_string(), |_| false, |standing| let_go_by_the_page.or_ask_first(standing), |_| {}).map(|_| ()),
     );
 
-    assert_eq!(chosen_then_opened, Some((not_a_song, true)));
+    let (folder, opened) = chosen_then_opened.expect("a folder was chosen");
+    assert_eq!(folder, not_a_song);
+    assert!(matches!(opened, Err(NotLeft::Because(_))));
     assert!(unsaved_work_never_let_go(&song.state, &let_go));
 }
 
@@ -186,7 +236,10 @@ fn a_song_let_go_is_asked_about_again_once_the_folder_panel_is_cancelled() {
     let let_go = LetGo::default();
     let mut opens = 0;
 
-    let chosen_then_opened = let_go.through_an_open(&song.state, true, || None, |_| opens += 1);
+    let chosen_then_opened = let_go.through_an_open(&song.state, true, || None, settled_already, |_, _| {
+        opens += 1;
+        Ok(())
+    });
 
     assert_eq!(chosen_then_opened, None);
     assert_eq!(opens, 0);

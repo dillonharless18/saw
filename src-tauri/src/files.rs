@@ -13,7 +13,7 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::backups::{self, RevertAsked};
 use crate::helper_starts::PluginsStarted;
-use crate::let_go::{LetGo, Standing, whatever_stands};
+use crate::let_go::{LetGo, OrAskFirst, Standing, or_ask_first, whatever_stands};
 use crate::menus;
 use crate::quit::has_unsaved_work_in;
 use crate::safety_copy::{self, KeptFor, Opening};
@@ -27,6 +27,8 @@ mod audio_on_open;
 mod backups_kept;
 #[cfg(test)]
 mod import_audio;
+#[cfg(test)]
+mod leaving_asks_first;
 #[cfg(test)]
 mod quit_while_a_project_opens;
 #[cfg(test)]
@@ -227,20 +229,45 @@ pub(crate) fn open_saved_project(
     state: tauri::State<'_, AppState>,
     let_go: tauri::State<'_, LetGo>,
     unsaved_let_go: bool,
-) -> Result<Option<OpenedProject>, String> {
+) -> Result<Option<OrAskFirst<OpenedProject>>, String> {
+    opened_or_asking_first(&app, &state, &let_go, unsaved_let_go, || folder_chosen_to_open(&app, &window))
+}
+
+#[tauri::command(async)]
+pub(crate) fn open_chosen_project(
+    app: AppHandle,
+    state: tauri::State<'_, AppState>,
+    let_go: tauri::State<'_, LetGo>,
+    unsaved_let_go: bool,
+) -> Result<Option<OrAskFirst<OpenedProject>>, String> {
+    opened_or_asking_first(&app, &state, &let_go, unsaved_let_go, || let_go.folder_asked_about())
+}
+
+fn opened_or_asking_first(
+    app: &AppHandle,
+    state: &AppState,
+    let_go: &LetGo,
+    unsaved_let_go: bool,
+    choose: impl FnOnce() -> Option<PathBuf>,
+) -> Result<Option<OrAskFirst<OpenedProject>>, String> {
     let chosen_then_opened = let_go.through_an_open(
-        &state,
+        state,
         unsaved_let_go,
-        || folder_chosen_to_open(&app, &window),
-        |folder| opened_telling(&app, &state, folder, |name, e| could_not_open_words(name, &e), safety_copy::asked_with_an_alert(&app), whatever_stands),
+        choose,
+        || crate::leaving::settled_to_leave(app),
+        |folder, let_go_by_the_page| {
+            let refused = |name: &str, e| could_not_open_words(name, &e);
+            opened_telling(app, state, folder, refused, safety_copy::asked_with_an_alert(app), |standing| let_go_by_the_page.or_ask_first(standing))
+        },
     );
     let Some((folder, opened)) = chosen_then_opened else {
         return Ok(None);
     };
-    backups::show_in_the_menu(&app);
-    let opened = opened?;
-    remember_as_last(&app, &folder);
-    Ok(Some(opened))
+    backups::show_in_the_menu(app);
+    if opened.is_ok() {
+        remember_as_last(app, &folder);
+    }
+    or_ask_first(state, opened).map(Some)
 }
 
 fn opened_telling<E: From<String>>(

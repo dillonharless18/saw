@@ -270,10 +270,28 @@ fn replace_session_telling<E: From<String>>(
 }
 
 #[tauri::command]
-fn new_project(app: AppHandle, state: tauri::State<'_, AppState>, time_signature: TimeSignatureDto) -> Result<ProjectView, String> {
-    let made = made_new(&state, Project::empty(time_signature.asked()?), let_go::whatever_stands);
-    backups::show_in_the_menu(&app);
-    made
+fn leaving_for_new(state: tauri::State<'_, AppState>, let_go: tauri::State<'_, let_go::LetGo>, unsaved_let_go: bool) {
+    let_go.note_before_the_new_dialog(&state, unsaved_let_go);
+}
+
+#[tauri::command(async)]
+fn new_project(
+    app: AppHandle,
+    state: tauri::State<'_, AppState>,
+    let_go: tauri::State<'_, let_go::LetGo>,
+    time_signature: TimeSignatureDto,
+) -> Result<let_go::OrAskFirst<ProjectView>, String> {
+    made_new_or_asking_first(&app, &state, &let_go, Project::empty(time_signature.asked()?))
+}
+
+fn made_new_or_asking_first(app: &AppHandle, state: &AppState, let_go: &let_go::LetGo, project: Project) -> Result<let_go::OrAskFirst<ProjectView>, String> {
+    let made = let_go.through_a_new(
+        state,
+        || leaving::settled_to_leave(app),
+        |let_go_by_the_page| made_new(state, project, |standing| let_go_by_the_page.or_ask_first(standing)),
+    );
+    backups::show_in_the_menu(app);
+    let_go::or_ask_first(state, made)
 }
 
 fn made_new<E: From<String>>(state: &AppState, project: Project, leave: impl FnOnce(&let_go::Standing) -> Result<(), E>) -> Result<ProjectView, E> {
@@ -281,11 +299,9 @@ fn made_new<E: From<String>>(state: &AppState, project: Project, leave: impl FnO
     safety_copy::leaving(state, || replace_session_telling(state, Session::new(project), None, AudioPool::new(state.sample_rate), leave, |_| {}))
 }
 
-#[tauri::command]
-fn new_from_demo(app: AppHandle, state: tauri::State<'_, AppState>) -> Result<ProjectView, String> {
-    let made = made_new(&state, Project::demo(), let_go::whatever_stands);
-    backups::show_in_the_menu(&app);
-    made
+#[tauri::command(async)]
+fn new_from_demo(app: AppHandle, state: tauri::State<'_, AppState>, let_go: tauri::State<'_, let_go::LetGo>) -> Result<let_go::OrAskFirst<ProjectView>, String> {
+    made_new_or_asking_first(&app, &state, &let_go, Project::demo())
 }
 
 #[derive(Debug, PartialEq)]
@@ -933,6 +949,8 @@ pub fn run() {
             dictating::stop_dictation,
             seek,
             get_project,
+            leaving_for_new,
+            leaving_for_new,
             new_project,
             new_from_demo,
             files::project_name,
@@ -943,6 +961,8 @@ pub fn run() {
             track_export::export_track_named,
             mix_checking::check_mix,
             files::open_saved_project,
+            files::open_chosen_project,
+            files::open_chosen_project,
             files::revert_to_backup,
             importing::pick_audio,
             setting_the_tone::pick_examples,

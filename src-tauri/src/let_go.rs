@@ -3,9 +3,10 @@ use std::sync::atomic::Ordering;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use saw_core::{SavePoint, Session};
+use serde::Serialize;
 
-use crate::AppState;
 use crate::where_saved::WhereSaved;
+use crate::{AppState, ProjectView, lock, session_taken_now};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Work {
@@ -17,11 +18,22 @@ pub(crate) struct Work {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Standing {
     work: Work,
+    unsaved: bool,
 }
 
 impl Standing {
     pub(crate) fn held(opened: u64, session: &Session, where_saved: &WhereSaved) -> Standing {
-        Standing { work: Work { opened, music: session.change_point(), conversation_waiting: where_saved.conversation_waiting() } }
+        let conversation_waiting = where_saved.conversation_waiting();
+        Standing {
+            work: Work { opened, music: session.change_point(), conversation_waiting },
+            unsaved: session.has_unsaved_changes() || conversation_waiting,
+        }
+    }
+
+    fn held_now(state: &AppState) -> Result<Standing, String> {
+        let session = lock(&state.session, "session")?;
+        let where_saved = lock(&state.where_saved, "where saved")?;
+        Ok(Standing::held(state.opened.load(Ordering::SeqCst), &session, &where_saved))
     }
 }
 
@@ -29,14 +41,61 @@ pub(crate) fn whatever_stands(_: &Standing) -> Result<(), String> {
     Ok(())
 }
 
-fn work_as_it_stands(state: &AppState) -> Option<Work> {
-    let session = state.session.lock().ok()?;
-    let where_saved = state.where_saved.lock().ok()?;
-    Some(Standing::held(state.opened.load(Ordering::SeqCst), &session, &where_saved).work)
+#[derive(Debug, PartialEq)]
+pub(crate) enum NotLeft {
+    AskFirst,
+    Because(String),
 }
 
-fn let_go_by_the_page(state: &AppState, unsaved_let_go: bool) -> Option<Work> {
-    unsaved_let_go.then(|| work_as_it_stands(state)).flatten()
+impl From<String> for NotLeft {
+    fn from(why: String) -> Self {
+        NotLeft::Because(why)
+    }
+}
+
+#[derive(Serialize)]
+#[serde(untagged)]
+pub(crate) enum OrAskFirst<T> {
+    Left(T),
+    AskFirst {
+        #[serde(rename = "askFirst")]
+        about: ProjectView,
+    },
+}
+
+pub(crate) fn or_ask_first<T>(state: &AppState, left: Result<T, NotLeft>) -> Result<OrAskFirst<T>, String> {
+    match left {
+        Ok(left) => Ok(OrAskFirst::Left(left)),
+        Err(NotLeft::AskFirst) => Ok(OrAskFirst::AskFirst { about: ProjectView::of(&*session_taken_now(&state.session)?) }),
+        Err(NotLeft::Because(why)) => Err(why),
+    }
+}
+
+fn drops_only_what_was_let_go(let_go: Option<Work>, standing: &Standing) -> bool {
+    !standing.unsaved || let_go == Some(standing.work)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct LetGoByThePage(Option<Work>);
+
+impl LetGoByThePage {
+    fn noted(state: &AppState, unsaved_let_go: bool) -> LetGoByThePage {
+        LetGoByThePage(unsaved_let_go.then(|| work_as_it_stands(state)).flatten())
+    }
+
+    pub(crate) fn or_ask_first(self, standing: &Standing) -> Result<(), NotLeft> {
+        if drops_only_what_was_let_go(self.0, standing) { Ok(()) } else { Err(NotLeft::AskFirst) }
+    }
+
+    fn once_settled<T>(self, state: &AppState, settle: impl FnOnce() -> Result<(), String>, leave: impl FnOnce(LetGoByThePage) -> Result<T, NotLeft>) -> Result<T, NotLeft> {
+        settle()?;
+        self.or_ask_first(&Standing::held_now(state)?)?;
+        leave(self)
+    }
+}
+
+fn work_as_it_stands(state: &AppState) -> Option<Work> {
+    Standing::held_now(state).ok().map(|standing| standing.work)
 }
 
 fn only_what_was_let_go(let_go: Option<Work>, stands: Option<Work>) -> bool {
@@ -44,14 +103,22 @@ fn only_what_was_let_go(let_go: Option<Work>, stands: Option<Work>) -> bool {
 }
 
 #[derive(Default)]
-pub(crate) struct LetGo(Mutex<Option<Work>>);
+pub(crate) struct LetGo {
+    while_opening: Mutex<Option<Work>>,
+    before_the_new_dialog: Mutex<Option<Work>>,
+    folder_asked_about: Mutex<Option<PathBuf>>,
+}
 
 struct UntilTheOpenEnds<'a>(&'a LetGo);
 
 impl Drop for UntilTheOpenEnds<'_> {
     fn drop(&mut self) {
-        *self.0.kept() = None;
+        *kept(&self.0.while_opening) = None;
     }
+}
+
+fn kept<T>(held: &Mutex<T>) -> MutexGuard<'_, T> {
+    held.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl LetGo {
@@ -60,27 +127,40 @@ impl LetGo {
         state: &AppState,
         unsaved_let_go: bool,
         choose: impl FnOnce() -> Option<PathBuf>,
-        open: impl FnOnce(&Path) -> T,
-    ) -> Option<(PathBuf, T)> {
-        let let_go_before_the_panel = let_go_by_the_page(state, unsaved_let_go);
+        settle: impl FnOnce() -> Result<(), String>,
+        open: impl FnOnce(&Path, LetGoByThePage) -> Result<T, NotLeft>,
+    ) -> Option<(PathBuf, Result<T, NotLeft>)> {
+        let before_the_panel = LetGoByThePage::noted(state, unsaved_let_go);
         let folder = choose()?;
-        let opened = self.while_opening(let_go_before_the_panel, || open(&folder));
+        let opened = self.while_opening(before_the_panel.0, || before_the_panel.once_settled(state, settle, |let_go| open(&folder, let_go)));
+        if matches!(opened, Err(NotLeft::AskFirst)) {
+            *kept(&self.folder_asked_about) = Some(folder.clone());
+        }
         Some((folder, opened))
     }
 
     fn while_opening<T>(&self, let_go: Option<Work>, open: impl FnOnce() -> T) -> T {
-        *self.kept() = let_go;
+        *kept(&self.while_opening) = let_go;
         let _until_the_open_ends = UntilTheOpenEnds(self);
         open()
     }
 
     pub(crate) fn is_all_that_stands_in(&self, state: &AppState) -> bool {
-        let let_go = *self.kept();
+        let let_go = *kept(&self.while_opening);
         only_what_was_let_go(let_go, work_as_it_stands(state))
     }
 
-    fn kept(&self) -> MutexGuard<'_, Option<Work>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    pub(crate) fn folder_asked_about(&self) -> Option<PathBuf> {
+        kept(&self.folder_asked_about).take()
+    }
+
+    pub(crate) fn note_before_the_new_dialog(&self, state: &AppState, unsaved_let_go: bool) {
+        *kept(&self.before_the_new_dialog) = LetGoByThePage::noted(state, unsaved_let_go).0;
+    }
+
+    pub(crate) fn through_a_new<T>(&self, state: &AppState, settle: impl FnOnce() -> Result<(), String>, make: impl FnOnce(LetGoByThePage) -> Result<T, NotLeft>) -> Result<T, NotLeft> {
+        let before_the_dialog = LetGoByThePage(*kept(&self.before_the_new_dialog));
+        before_the_dialog.once_settled(state, settle, make)
     }
 }
 
@@ -91,7 +171,7 @@ mod tests {
     use saw_core::{Command, Project};
 
     use super::*;
-    use crate::testing::app_state_on_an_engine;
+    use crate::testing::{app_state_on_an_engine, page_json};
 
     const RATE: u32 = 48_000;
     const TEMPO_LET_GO: f64 = 97.0;
@@ -102,11 +182,76 @@ mod tests {
         app_state_on_an_engine(session, RATE).0
     }
 
+    fn a_song_saved_as_it_is() -> AppState {
+        app_state_on_an_engine(Session::new(Project::demo()), RATE).0
+    }
+
+    fn stands(state: &AppState) -> Standing {
+        Standing::held_now(state).unwrap()
+    }
+
+    #[test]
+    fn a_song_with_nothing_unsaved_is_left_whatever_the_page_let_go() {
+        let saved = a_song_saved_as_it_is();
+        let let_go_elsewhere = LetGoByThePage::noted(&an_edited_song(), true);
+
+        assert_eq!(LetGoByThePage::noted(&saved, false).or_ask_first(&stands(&saved)), Ok(()));
+        assert_eq!(let_go_elsewhere.or_ask_first(&stands(&saved)), Ok(()));
+    }
+
+    #[test]
+    fn unsaved_work_is_left_only_when_it_is_exactly_what_the_page_let_go() {
+        let state = an_edited_song();
+        let let_go = LetGoByThePage::noted(&state, true);
+        let never_asked = LetGoByThePage::noted(&state, false);
+
+        assert_eq!(let_go.or_ask_first(&stands(&state)), Ok(()));
+        assert_eq!(never_asked.or_ask_first(&stands(&state)), Err(NotLeft::AskFirst));
+
+        state.session.lock().unwrap().edit(vec![Command::SetTempo { bpm: TEMPO_LET_GO + 1.0 }]).unwrap();
+
+        assert_eq!(let_go.or_ask_first(&stands(&state)), Err(NotLeft::AskFirst));
+    }
+
+    #[test]
+    fn a_conversation_that_starts_waiting_after_dont_save_is_asked_about() {
+        let state = an_edited_song();
+        let let_go = LetGoByThePage::noted(&state, true);
+
+        *state.where_saved.lock().unwrap() = WhereSaved::NotYetWithAConversationWaiting;
+
+        assert_eq!(let_go.or_ask_first(&stands(&state)), Err(NotLeft::AskFirst));
+    }
+
+    #[test]
+    fn a_conversation_waiting_in_a_song_never_edited_is_unsaved_work_to_ask_about() {
+        let state = a_song_saved_as_it_is();
+        *state.where_saved.lock().unwrap() = WhereSaved::NotYetWithAConversationWaiting;
+
+        assert_eq!(LetGoByThePage::noted(&state, false).or_ask_first(&stands(&state)), Err(NotLeft::AskFirst));
+        assert_eq!(LetGoByThePage::noted(&state, true).or_ask_first(&stands(&state)), Ok(()));
+    }
+
+    #[test]
+    fn the_page_is_answered_with_what_was_left_for_or_with_the_song_to_ask_about() {
+        let state = an_edited_song();
+
+        let left = page_json(or_ask_first(&state, Ok("the song opened")).unwrap());
+        let ask_first = page_json(or_ask_first::<&str>(&state, Err(NotLeft::AskFirst)).unwrap());
+        let failed = or_ask_first::<&str>(&state, Err(NotLeft::Because("it broke".to_string()))).map(|_| ());
+
+        assert_eq!(left, "the song opened");
+        assert_eq!(ask_first["askFirst"]["tempoBpm"], TEMPO_LET_GO);
+        assert_eq!(ask_first["askFirst"]["unsaved"], true);
+        assert_eq!(ask_first.as_object().unwrap().len(), 1);
+        assert_eq!(failed, Err("it broke".to_string()));
+    }
+
     #[test]
     fn nothing_is_let_go_unless_the_page_says_the_user_chose_dont_save() {
         let state = an_edited_song();
-        assert_eq!(let_go_by_the_page(&state, false), None);
-        assert!(let_go_by_the_page(&state, true).is_some());
+        assert_eq!(LetGoByThePage::noted(&state, false).0, None);
+        assert!(LetGoByThePage::noted(&state, true).0.is_some());
     }
 
     #[test]
@@ -121,7 +266,7 @@ mod tests {
     fn what_was_let_go_is_all_that_stands_only_while_an_open_holds_it() {
         let state = an_edited_song();
         let let_go = LetGo::default();
-        let noted = let_go_by_the_page(&state, true);
+        let noted = LetGoByThePage::noted(&state, true).0;
         assert!(!let_go.is_all_that_stands_in(&state));
 
         let during = let_go.while_opening(noted, || let_go.is_all_that_stands_in(&state));
@@ -134,7 +279,7 @@ mod tests {
     fn an_open_that_panics_still_stops_holding_what_was_let_go() {
         let state = an_edited_song();
         let let_go = LetGo::default();
-        let noted = let_go_by_the_page(&state, true);
+        let noted = LetGoByThePage::noted(&state, true).0;
 
         let panicked = catch_unwind(AssertUnwindSafe(|| let_go.while_opening(noted, || panic!("the open panics"))));
 
@@ -146,7 +291,7 @@ mod tests {
     fn a_conversation_that_starts_waiting_after_dont_save_was_not_let_go() {
         let state = an_edited_song();
         let let_go = LetGo::default();
-        let noted = let_go_by_the_page(&state, true);
+        let noted = LetGoByThePage::noted(&state, true).0;
 
         let during = let_go.while_opening(noted, || {
             *state.where_saved.lock().unwrap() = WhereSaved::NotYetWithAConversationWaiting;
@@ -160,7 +305,7 @@ mod tests {
     fn a_song_whose_lock_is_poisoned_has_nothing_let_go() {
         let state = an_edited_song();
         let let_go = LetGo::default();
-        let noted = let_go_by_the_page(&state, true);
+        let noted = LetGoByThePage::noted(&state, true).0;
         let poisoned = catch_unwind(AssertUnwindSafe(|| {
             let _held = state.session.lock().unwrap();
             panic!("poison the session's lock");

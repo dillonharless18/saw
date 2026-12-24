@@ -35,6 +35,11 @@ pub(crate) async fn settle_before_leaving(app: AppHandle) -> Result<ProjectView,
     .map_err(|error| format!("the project was not settled before leaving: {error}"))?
 }
 
+pub(crate) fn settled_to_leave(app: &AppHandle) -> Result<(), String> {
+    let settled = settled_before_leaving(&app.state::<AppState>(), waiting_up_to(GIVE_UP_ON_THE_TAKE_AFTER), |handed_over| emit_handed_over(app, handed_over));
+    settled.map(|_the_page_is_shown_the_song_if_it_is_asked_first| ())
+}
+
 pub(crate) fn settled_before_leaving(state: &AppState, wait: impl FnMut() -> Wait, show: impl FnMut(HandedOver)) -> Result<ProjectView, String> {
     match take_kept(state, wait) {
         Ok(handed_over) => handed_over.into_iter().for_each(show),

@@ -45,8 +45,8 @@ interface CardKind<K extends CardName> {
   live: ((held: UnclaimedCards[K], at: LiveCardsAt) => ReactNode) | typeof ONLY_ONCE_THE_REPLY_ENDS;
 }
 
-const notYetCarded = (written: ProposalLink | null, carded: ReadonlySet<number>): ProposalLink | undefined =>
-  written !== null && !carded.has(written.id) ? written : undefined;
+const notYetCarded = (proposal: ProposalLink | null, carded: ReadonlySet<number>): ProposalLink | undefined =>
+  proposal !== null && !carded.has(proposal.id) ? proposal : undefined;
 
 const CARD_KINDS: { [K in CardName]: CardKind<K> } = {
   checklist: {
@@ -69,8 +69,8 @@ const CARD_KINDS: { [K in CardName]: CardKind<K> } = {
           {...at.answers}
         />
       ),
-    live: (written, at) =>
-      at.open && writtenButNotCarded(at.open, written, at.carded) && <ProposalCard kinds={at.kinds} open={at.open} accepted={undefined} stillWriting inRoll={at.inRoll} {...at.answers} />,
+    live: (proposal, at) =>
+      at.open && writtenButNotCarded(at.open, proposal, at.carded) && <ProposalCard kinds={at.kinds} open={at.open} accepted={undefined} stillWriting inRoll={at.inRoll} {...at.answers} />,
   },
   settings: {
     claimed: unlessEmpty,
@@ -111,7 +111,7 @@ const CARD_KINDS: { [K in CardName]: CardKind<K> } = {
 
 const CARD_NAMES = Object.keys(CARD_KINDS) as CardName[];
 
-const claimed = <K extends CardName>(name: K, unclaimed: UnclaimedCards, carded: ReadonlySet<number>): Cards[K] =>
+const claimOne = <K extends CardName>(name: K, unclaimed: UnclaimedCards, carded: ReadonlySet<number>): Cards[K] =>
   CARD_KINDS[name].claimed(unclaimed[name], carded);
 
 export function claimCards(
@@ -120,7 +120,7 @@ export function claimCards(
   carded: ReadonlySet<number>,
 ): { cards: Cards; left: UnclaimedCards } {
   if (from === "user") return { cards: {}, left: unclaimed };
-  const cards = Object.fromEntries(CARD_NAMES.map((name) => [name, claimed(name, unclaimed, carded)])) as Cards;
+  const cards = Object.fromEntries(CARD_NAMES.map((name) => [name, claimOne(name, unclaimed, carded)])) as Cards;
   return { cards, left: NOTHING_UNCLAIMED };
 }
 

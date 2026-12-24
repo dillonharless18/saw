@@ -723,7 +723,14 @@ export function ChatPanel({
     coloursCards: coloursCardsOf,
     onShowInFinder: showInFinder,
   };
-  const settledCardsAt: SettledCardsAt = { ...cardsAt, acceptedCard, closedCard, onBringBack: bringBack, lyricsEditing, stillWriting: answering };
+  const settledCardsAt: SettledCardsAt = {
+    ...cardsAt,
+    acceptedCard,
+    closedCard,
+    onBringBack: bringBack,
+    lyricsEditing,
+    stillWriting: answering,
+  };
 
   return (
     <aside className="chat" aria-label="Chat">

@@ -610,13 +610,13 @@ pub(crate) fn reopen_last_project(app: AppHandle, state: tauri::State<'_, AppSta
 fn reopened_at_launch(app: &AppHandle, state: &AppState) -> Result<Option<OpenedProject>, String> {
     reopen_once(&state.reopen_forgone, || {
         if let Some(copy) = safety_copy::never_saved_chosen_at_launch(state, safety_copy::asked_with_an_alert(app)) {
-            return never_saved_brought_back(app, &state, copy).map(Some);
+            return never_saved_brought_back(app, state, copy).map(Some);
         }
         let Some(marker) = last_project_marker(app) else {
             return Ok(None);
         };
         reopened_as_noted(&marker, |folder| {
-            opened_telling(app, &state, folder, |_, e| why_not_reopened(e, folder, || folder.exists()), safety_copy::asked_with_an_alert(app), whatever_stands)
+            opened_telling(app, state, folder, |_, e| why_not_reopened(e, folder, || folder.exists()), safety_copy::asked_with_an_alert(app), whatever_stands)
         })
         .transpose()
     })

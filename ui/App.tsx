@@ -300,6 +300,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   const { dialogIsUp } = windows;
   const [pane, showPane] = useRightPane(projectsOpened);
   const chooseStripEntry = (id: StripEntryId) => {
+    if (dialogIsUp) return;
     if (isPane(id)) showPane(id);
     else if (id === "teachSounds") windows.openTeachSounds();
     else windows.openSettings();

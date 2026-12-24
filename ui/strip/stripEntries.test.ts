@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { entryForCode, hoverWords, isChosen, keyNameOf, STRIP_ENTRIES, type StripNow } from "./stripEntries";
+import { paneShown } from "./useRightPane";
+import { entryForCode, hoverWords, isChosen, keyNameOf, lensEntryName, STRIP_ENTRIES, type StripNow } from "./stripEntries";
 
 const AT_REST: StripNow = { pane: "chat", teachSoundsOpen: false, settingsOpen: false };
 
@@ -30,5 +31,23 @@ describe("the strip's entries", () => {
     expect(chosen(AT_REST)).toEqual(["chat"]);
     expect(chosen({ ...AT_REST, pane: "lens" })).toEqual(["lens"]);
     expect(chosen({ pane: "lyrics", teachSoundsOpen: true, settingsOpen: true })).toEqual(["lyrics", "teachSounds", "settings"]);
+  });
+});
+
+describe("the Lens entry's name", () => {
+  const lens = STRIP_ENTRIES.find((entry) => entry.id === "lens")!;
+
+  it("is Lens with no lens picked, and names the lens picked otherwise, in its hover words too", () => {
+    expect(lensEntryName(null)).toBe("Lens");
+    expect(lensEntryName("jazz")).toBe("Lens: Jazz");
+    expect(hoverWords(lens, lensEntryName(null))).toBe("Show the genre lens Claude reads, and what each lens tells Claude (⌥⌘3)");
+    expect(hoverWords(lens, lensEntryName("jazz"))).toBe("Lens: Jazz. Show the genre lens Claude reads, and what each lens tells Claude (⌥⌘3)");
+  });
+});
+
+describe("the pane shown", () => {
+  it("is the one asked for in this project, and the chat once another project opens", () => {
+    expect(paneShown({ pane: "lyrics", inProject: 2 }, 2)).toBe("lyrics");
+    expect(paneShown({ pane: "lyrics", inProject: 2 }, 3)).toBe("chat");
   });
 });

@@ -14,7 +14,7 @@ function StripButton({ entry, now, spoken, onEntry }: { entry: StripEntry } & Si
       data-strip-entry={entry.id}
       aria-label={spoken[entry.id] ?? entry.name}
       aria-pressed={isChosen(entry.id, now)}
-      title={hoverWords(entry)}
+      title={hoverWords(entry, spoken[entry.id])}
       onClick={() => onEntry(entry.id)}
     >
       {STRIP_ICONS[entry.id]}

@@ -27,7 +27,8 @@ export const STRIP_ENTRIES: readonly StripEntry[] = [
 
 export const keyNameOf = (key: StripKey): string => ("byMenu" in key ? key.byMenu : key.name);
 
-export const hoverWords = (entry: StripEntry): string => `${entry.does} (${keyNameOf(entry.key)})`;
+export const hoverWords = (entry: StripEntry, spoken: string = entry.name): string =>
+  `${spoken === entry.name ? "" : `${spoken}. `}${entry.does} (${keyNameOf(entry.key)})`;
 
 export const entryForCode = (code: string, entries: readonly StripEntry[] = STRIP_ENTRIES): StripEntry | null =>
   entries.find((entry) => "code" in entry.key && entry.key.code === code) ?? null;

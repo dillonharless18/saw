@@ -29,6 +29,12 @@ disallowed-methods = [
     { path = "std::path::Path::canonicalize", reason = "saw-core touches no file: saved files go through saw_disk, and saw-core takes and gives back text and bytes (ADR 68)" },
     { path = "std::path::Path::read_link", reason = "saw-core touches no file: saved files go through saw_disk, and saw-core takes and gives back text and bytes (ADR 68)" },
     { path = "std::path::Path::read_dir", reason = "saw-core touches no file: saved files go through saw_disk, and saw-core takes and gives back text and bytes (ADR 68)" },
+    { path = "std::fs::soft_link", reason = "saw-core touches no file: saved files go through saw_disk, and saw-core takes and gives back text and bytes (ADR 68)" },
+    { path = "std::os::unix::fs::symlink", reason = "saw-core touches no file: saved files go through saw_disk, and saw-core takes and gives back text and bytes (ADR 68)" },
+    { path = "std::os::unix::fs::chown", reason = "saw-core touches no file: saved files go through saw_disk, and saw-core takes and gives back text and bytes (ADR 68)" },
+    { path = "std::os::unix::fs::lchown", reason = "saw-core touches no file: saved files go through saw_disk, and saw-core takes and gives back text and bytes (ADR 68)" },
+    { path = "midly::Smf::save", reason = "saw-core touches no file: saved files go through saw_disk, and saw-core takes and gives back text and bytes (ADR 68)" },
+    { path = "midly::SmfBytemap::save", reason = "saw-core touches no file: saved files go through saw_disk, and saw-core takes and gives back text and bytes (ADR 68)" },
 ]
 disallowed-types = [
     { path = "std::fs::File", reason = "saw-core touches no file: saved files go through saw_disk, and saw-core takes and gives back text and bytes (ADR 68)" },

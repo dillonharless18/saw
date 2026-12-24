@@ -14,16 +14,16 @@ export interface RememberCardsShown {
 }
 
 export function useRememberCards(bridge: Pick<Bridge, "changePreferences">, today: () => Date = () => new Date()): RememberCardsShown {
-  const { cards, cardsNow, show, added } = useHeldCards<RememberCards>(NO_REMEMBER_CARDS);
+  const { cards, held, show, added } = useHeldCards<RememberCards>(NO_REMEMBER_CARDS);
 
-  const settle = useCallback((id: number, state: RememberCardState) => show(withState(cardsNow.current, id, state)), [cardsNow, show]);
+  const settle = useCallback((id: number, state: RememberCardState) => show(withState(held(), id, state)), [held, show]);
 
-  const propose = useCallback((fact: string) => added((held, id) => withCard(held, id, fact)), [added]);
+  const propose = useCallback((fact: string) => added((now, id) => withCard(now, id, fact)), [added]);
 
   const answerable = useCallback((id: number) => {
-    const card = cardsNow.current.get(id);
+    const card = held().get(id);
     return card && isAnswerable(card.state) ? card : null;
-  }, [cardsNow]);
+  }, [held]);
 
   const accept = useCallback((id: number) => {
     const card = answerable(id);

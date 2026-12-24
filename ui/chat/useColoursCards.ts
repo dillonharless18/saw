@@ -5,8 +5,8 @@ import { messageOf } from "../errors";
 import type { ColoursChanged } from "../themes/coloursByClaude";
 import { freeName, nameProblem, savedAs } from "../themes/yours";
 import { useEveryColourTheme, useKeptColourTheme } from "../useColourTheme";
-import { useHeldCards } from "./useHeldCards";
 import { NO_COLOURS_CARDS, OPEN, withColoursCard, withColoursState, type ColoursCards, type ColoursCardState } from "./coloursCards";
+import { useHeldCards } from "./useHeldCards";
 
 export type ColoursCardsBridge = Pick<Bridge, "colourTheme" | "setColourTheme" | "onColourTheme" | "yourColourThemes" | "keepYourColourThemes" | "onYourColourThemes">;
 
@@ -26,15 +26,15 @@ export interface ColoursCardsShown extends ColoursAnswers {
 export function useColoursCards(bridge: ColoursCardsBridge): ColoursCardsShown {
   const { colourTheme: keptNow } = useKeptColourTheme(bridge);
   const { yours } = useEveryColourTheme(bridge);
-  const { cards, cardsNow, show, added } = useHeldCards<ColoursCards>(NO_COLOURS_CARDS);
+  const { cards, held, show, added } = useHeldCards<ColoursCards>(NO_COLOURS_CARDS);
 
-  const settle = useCallback((id: number, state: ColoursCardState) => show(withColoursState(cardsNow.current, id, state)), [cardsNow, show]);
+  const settle = useCallback((id: number, state: ColoursCardState) => show(withColoursState(held(), id, state)), [held, show]);
 
-  const add = useCallback((changed: ColoursChanged) => added((held, id) => withColoursCard(held, id, changed)), [added]);
+  const add = useCallback((changed: ColoursChanged) => added((now, id) => withColoursCard(now, id, changed)), [added]);
 
   const answering = useCallback(
     (id: number, work: (changed: ColoursChanged) => Promise<ColoursCardState>) => {
-      const card = cardsNow.current.get(id);
+      const card = held().get(id);
       if (!card || card.state.now !== "open") return;
       settle(id, { now: "busy" });
       work(card.changed).then(
@@ -42,7 +42,7 @@ export function useColoursCards(bridge: ColoursCardsBridge): ColoursCardsShown {
         (why: unknown) => settle(id, { ...OPEN, why: messageOf(why) }),
       );
     },
-    [cardsNow, settle],
+    [held, settle],
   );
 
   const keep = useCallback((id: number) => answering(id, async () => ({ now: "kept" })), [answering]);

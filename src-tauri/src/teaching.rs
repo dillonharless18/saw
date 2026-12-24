@@ -258,14 +258,14 @@ mod tests {
         view.sounds.iter().map(|sound| sound.hits.len()).sum()
     }
 
-    fn saw_folder(name: &str) -> std::path::PathBuf {
+    fn saw_folder(name: &str) -> PathBuf {
         saw_test_folders::scratch(&format!("teaching-{name}"))
     }
 
     struct Teaching {
         state: AppState,
         processor: AudioProcessor,
-        folder: std::path::PathBuf,
+        folder: PathBuf,
     }
 
     impl Teaching {

@@ -1,8 +1,8 @@
-import { useCallback, useRef, useState, type MutableRefObject } from "react";
+import { useCallback, useRef, useState } from "react";
 
 export interface HeldCards<Cards> {
   cards: Cards;
-  cardsNow: MutableRefObject<Cards>;
+  held(): Cards;
   show(next: Cards): void;
   added(add: (cards: Cards, id: number) => Cards): number;
 }
@@ -11,6 +11,8 @@ export function useHeldCards<Cards>(none: Cards): HeldCards<Cards> {
   const [cards, setCards] = useState<Cards>(none);
   const cardsNow = useRef(cards);
   const nextId = useRef(1);
+
+  const held = useCallback(() => cardsNow.current, []);
 
   const show = useCallback((next: Cards) => {
     cardsNow.current = next;
@@ -26,5 +28,5 @@ export function useHeldCards<Cards>(none: Cards): HeldCards<Cards> {
     [show],
   );
 
-  return { cards, cardsNow, show, added };
+  return { cards, held, show, added };
 }

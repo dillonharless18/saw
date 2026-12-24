@@ -1,4 +1,4 @@
-import { HOOK_TRACK, song, sceneOf, Played, played, SONG_NOTES, HOOK_WORDS, C5, C_SHARP_5, QUIET_TO_LOUD } from "../sceneParts";
+import { HOOK_TRACK, song, sceneOf, type Played, played, SONG_NOTES, HOOK_WORDS, C5, C_SHARP_5, QUIET_TO_LOUD } from "../sceneParts";
 import type { NoteView } from "../../bridge";
 
 const FIRST_HOOK_BEAT = 16;

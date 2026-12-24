@@ -2,17 +2,18 @@ import { cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { useCanvasStandIn } from "../testing/canvasStandIn";
+import { nameTokensOnRoot, takeTokensOffRoot } from "../testing/tokensOnRoot";
 import { semitoneRows, type Meter, type TickRange, type Viewport } from "./geometry";
 import { Ruler } from "./Ruler";
 
 const THEME_TOKENS = ["--surface", "--cycle-region", "--cycle-region-off", "--cycle-bar-off", "--accent", "--text-muted", "--grid-bar-line", "--playhead"];
 
 beforeEach(() => {
-  for (const token of THEME_TOKENS) document.documentElement.style.setProperty(token, token.slice(2));
+  nameTokensOnRoot(THEME_TOKENS);
 });
 afterEach(() => {
   cleanup();
-  for (const token of THEME_TOKENS) document.documentElement.style.removeProperty(token);
+  takeTokensOffRoot(THEME_TOKENS);
 });
 
 const FOUR_FOUR: Meter = { ticksPerBeat: 960, ticksPerBar: 3_840 };

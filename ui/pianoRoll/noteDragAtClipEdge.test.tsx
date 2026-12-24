@@ -7,16 +7,17 @@ import { useCanvasStandIn } from "../testing/canvasStandIn";
 import { clipOverBars, createFakeBridge, emptyProject, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { FIXED_ROLL_HEIGHT, FIXED_ROLL_WIDTH, GRID_STEP, GUTTER, high, low, onLow, ref, useFixedRollSize } from "../testing/rollFixture";
+import { nameTokensOnRoot, takeTokensOffRoot } from "../testing/tokensOnRoot";
 
 const EDGE_TOKEN = "--clip-edge-held";
 
 beforeEach(() => {
   useFixedRollSize();
-  document.documentElement.style.setProperty(EDGE_TOKEN, EDGE_TOKEN.slice(2));
+  nameTokensOnRoot([EDGE_TOKEN]);
 });
 afterEach(() => {
   cleanup();
-  document.documentElement.style.removeProperty(EDGE_TOKEN);
+  takeTokensOffRoot([EDGE_TOKEN]);
 });
 
 const BAR = emptyProject.ticksPerBar;

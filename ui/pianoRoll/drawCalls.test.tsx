@@ -5,6 +5,7 @@ import type { NoteRef, NoteView, ProjectView, ProposalView, ProposedNote, Repeat
 import { useCanvasStandIn } from "../testing/canvasStandIn";
 import { clipOverBars, PADS, track } from "../testing/fakeBridge";
 import { FIXED_ROLL_HEIGHT, FIXED_ROLL_WIDTH, GRID_STEP, GUTTER, high, low, project, ref, useFixedRollSize } from "../testing/rollFixture";
+import { nameTokensOnRoot, takeTokensOffRoot } from "../testing/tokensOnRoot";
 import { NO_VIEW_REQUEST, PAD_GUTTER, PianoRoll, type ClipGestures, type PianoRollProps } from "./PianoRoll";
 import { velocityAlpha } from "./rollPicture";
 import type { View } from "./view";
@@ -35,11 +36,11 @@ const THEME_TOKENS = [
 
 beforeEach(() => {
   useFixedRollSize();
-  for (const token of THEME_TOKENS) document.documentElement.style.setProperty(token, token.slice(2));
+  nameTokensOnRoot(THEME_TOKENS);
 });
 afterEach(() => {
   cleanup();
-  for (const token of THEME_TOKENS) document.documentElement.style.removeProperty(token);
+  takeTokensOffRoot(THEME_TOKENS);
 });
 
 const BAR = project.ticksPerBar;

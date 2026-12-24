@@ -68,7 +68,9 @@ function ClashNotes({ said }: { said: GridSaid }) {
 export function BlendGrid({ picks, projectNow, onAskClaude, onPicks, onUse, onSave }: BlendGridProps) {
   const said = gridSaid(picks);
   const shown = useRef<HTMLElement>(null);
-  useEffect(() => shown.current?.scrollIntoView?.({ block: "nearest" }), []);
+  useEffect(() => {
+    shown.current?.scrollIntoView?.({ block: "nearest" });
+  }, []);
   return (
     <section aria-label="Blend" className="blend-grid" ref={shown}>
       <p className="lens-note">One part of each kind, from any lens. Claude reads the parts below, each under its kind.</p>

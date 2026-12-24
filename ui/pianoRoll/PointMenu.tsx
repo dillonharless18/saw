@@ -53,7 +53,9 @@ export function SetPointValue({ at, name, start, refusal, onSet, onClose }: SetP
   const form = useRef<HTMLFormElement>(null);
   const [typed, setTyped] = useState(start);
   useClosedByEscapeOrAPressOutside(form, onClose);
-  useEffect(() => form.current?.querySelector("input")?.select(), []);
+  useEffect(() => {
+    form.current?.querySelector("input")?.select();
+  }, []);
   return (
     <form
       ref={form}

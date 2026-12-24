@@ -13,7 +13,9 @@ interface PaneListProps {
 export function PaneList({ picked, onPick, raised, entryId, panelId }: PaneListProps) {
   const entries = useRef(new Map<SettingsPane, HTMLButtonElement>());
 
-  useEffect(() => entries.current.get(picked)?.focus(), [picked, raised]);
+  useEffect(() => {
+    entries.current.get(picked)?.focus();
+  }, [picked, raised]);
 
   const onKey = (event: KeyboardEvent) => {
     const next = paneAfterKey(picked, event.key);

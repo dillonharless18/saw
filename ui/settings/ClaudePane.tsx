@@ -4,16 +4,13 @@ import type { Bridge } from "../bridge";
 import { SpentSummary } from "../chat/SpentSummary";
 import type { Spent } from "../model/usage";
 import { BrainChoice, type BrainBridge } from "./BrainChoice";
-import { ChatOnReopenChoice, type ChatOnReopenBridge } from "./ChatOnReopenChoice";
-import { PreferencesList, type PreferencesBridge } from "./PreferencesList";
+import { ClaudesMemoryPane, type ClaudesMemoryBridge } from "./ClaudesMemoryPane";
 import { CLAUDE_TABS, FIRST_CLAUDE_TAB, type ClaudeTab } from "./settingsPanes";
-import { SwitchRow, SwitchRowView } from "./SwitchRow";
+import { SwitchRow } from "./SwitchRow";
 import { TabRow } from "./TabRow";
-import { useKeptSwitch, type KeptSwitch } from "./useKeptSwitch";
+import type { KeptSwitch } from "./useKeptSwitch";
 
-type ClaudeSwitches = "rememberingPreferences" | "setRememberingPreferences" | "smallJobsCheaper" | "setSmallJobsCheaper";
-
-export type ClaudeBridge = PreferencesBridge & BrainBridge & ChatOnReopenBridge & Pick<Bridge, ClaudeSwitches>;
+export type ClaudeBridge = ClaudesMemoryBridge & BrainBridge & Pick<Bridge, "smallJobsCheaper" | "setSmallJobsCheaper">;
 
 export function ClaudePane({ bridge, spent }: { bridge: ClaudeBridge; spent: Spent }) {
   const ids = useId();
@@ -29,7 +26,7 @@ export function ClaudePane({ bridge, spent }: { bridge: ClaudeBridge; spent: Spe
 
   const tabs: Record<ClaudeTab, () => ReactNode> = {
     Model: () => <ModelTab bridge={bridge} spent={spent} />,
-    Memory: () => <MemoryTab bridge={bridge} />,
+    Memory: () => <ClaudesMemoryPane bridge={bridge} />,
   };
 
   return (
@@ -58,24 +55,6 @@ function ModelTab({ bridge, spent }: { bridge: ClaudeBridge; spent: Spent }) {
         <h3 id={costHeading}>What Claude Has Cost</h3>
         <SpentSummary label="This session" name="What Claude cost this session" spent={spent} />
       </section>
-    </>
-  );
-}
-
-function MemoryTab({ bridge }: { bridge: ClaudeBridge }) {
-  const remembering = useKeptSwitch(
-    useMemo<KeptSwitch>(() => ({ read: () => bridge.rememberingPreferences(), write: (on) => bridge.setRememberingPreferences(on) }), [bridge]),
-  );
-  return (
-    <>
-      <ChatOnReopenChoice bridge={bridge} />
-      <div className="settings-group">
-        <SwitchRowView shown={remembering} label="Remember My Preferences">
-          Claude is sent the preferences below with each message, and may offer to remember more: nothing is kept without your yes. Off,
-          Claude is sent none and leans on its own knowledge of music.
-        </SwitchRowView>
-        {remembering.on !== null && <PreferencesList bridge={bridge} remembering={remembering.on} />}
-      </div>
     </>
   );
 }

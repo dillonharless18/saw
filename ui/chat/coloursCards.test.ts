@@ -25,6 +25,20 @@ describe("a card for the colours Claude changed", () => {
     expect(coloursCardShows(withColoursState(cards, 1, { now: "kept" }).get(1)!, "Ocean")).toBe("kept");
   });
 
+  it("settles an open card as changed since once Claude changes the colours again, even when they are put back to it", () => {
+    const ocean: ColoursChanged = { ...sunset, keep: "Ocean", name: "Ocean", before: "Sunset" };
+    const cards = withColoursCard(withColoursCard(NO_COLOURS_CARDS, 1, sunset), 2, ocean);
+
+    expect(coloursCardShows(cards.get(1)!, "Sunset")).toBe("changedSince");
+    expect(coloursCardShows(cards.get(2)!, "Ocean")).toBe("buttons");
+  });
+
+  it("leaves an answered card as it was when Claude changes the colours again", () => {
+    const answered = withColoursState(withColoursCard(NO_COLOURS_CARDS, 1, sunset), 1, { now: "kept" });
+
+    expect(coloursCardShows(withColoursCard(answered, 2, sunset).get(1)!, "Sunset")).toBe("kept");
+  });
+
   it("leaves the cards as they are when asked about one it does not hold", () => {
     expect(withColoursState(NO_COLOURS_CARDS, 9, { now: "kept" })).toBe(NO_COLOURS_CARDS);
   });

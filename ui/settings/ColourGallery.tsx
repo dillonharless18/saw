@@ -67,7 +67,7 @@ export function ColourGallery({ bridge, onTryOn }: { bridge: ColourGalleryBridge
   const kept = coloursNamed(keptName ?? SAWS_OWN_COLOURS.name, every);
   const shown = coloursNamed(coloursShown(kept.name, trying), every);
   const turned = turnedOf(shown, side);
-  const reachedByTab = trying.focused ?? (every.includes(kept) ? kept.name : SAWS_OWN_COLOURS.name);
+  const reachedByTab = trying.focused ?? (isMadeNotSaved(kept) ? SAWS_OWN_COLOURS.name : kept.name);
 
   const changeYours = async (changeOf: ColourThemesChangeOf): Promise<boolean> => {
     try {

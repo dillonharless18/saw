@@ -56,5 +56,5 @@ write a line are needed only when a theme is asked for.
 - A made theme kept as a line is not in the gallery; if the user never
   saves it and keeps another, it is gone, as an unsaved Make your own
   theme is.
-- Outside AI apps (saw-mcp) still see set_view's `theme` only; adding
-  `colours` there is a follow-up.
+- Outside AI apps (saw-mcp) get set_view's `colours` too, refused with the
+  same names and words.

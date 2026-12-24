@@ -24,7 +24,10 @@ type MasterRowShownProps = MasterShownProps & { plugins: PluginsView; effects: S
 export function MasterRow({ volume, setBy, heard, onVolume, onDragStart, onDragEnd, plugins, effects }: MasterRowShownProps) {
   return (
     <div className="bus-row" role="group" aria-label="Master">
-      <span className="bus-name">Master</span>
+      <div className="master-head">
+        <span className="bus-name">Master</span>
+        <EffectsMenu name={effects.chain.name} plugins={plugins} onEffect={effects.actions.onEffect} />
+      </div>
       <Slider
         name="Master: volume"
         label="Vol"
@@ -40,7 +43,6 @@ export function MasterRow({ volume, setBy, heard, onVolume, onDragStart, onDragE
         onDragEnd={onDragEnd}
       />
       <MasterMeter heard={heard} />
-      <EffectsMenu name={effects.chain.name} plugins={plugins} onEffect={effects.actions.onEffect} />
       <EffectsList chain={effects.chain} actions={effects.actions} />
     </div>
   );

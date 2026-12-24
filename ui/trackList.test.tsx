@@ -996,3 +996,25 @@ describe("a track's menu", () => {
     expect(onMove).not.toHaveBeenCalled();
   });
 });
+
+describe("what stays in view while the tracks scroll", () => {
+  const scrolled = () => screen.getByRole("group", { name: "Track rows" });
+
+  it("scrolls the track rows in a box of their own", () => {
+    renderList();
+
+    expect(scrolled().contains(rowOf("Synth"))).toBe(true);
+    expect(scrolled().contains(rowOf("Bass"))).toBe(true);
+  });
+
+  it("keeps Add track and Master out of the scrolling box, Add track first", () => {
+    renderList();
+    const add = screen.getByRole("combobox", { name: "Add track" });
+    const master = screen.getByRole("group", { name: "Master" });
+
+    expect(scrolled().contains(add)).toBe(false);
+    expect(scrolled().contains(master)).toBe(false);
+    expect(comesBefore(scrolled(), add)).toBe(true);
+    expect(comesBefore(add, master)).toBe(true);
+  });
+});

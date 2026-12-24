@@ -12,6 +12,7 @@ import {
   type TrackView,
 } from "./bridge";
 import { MasterRow, type MasterRowProps } from "./MasterRow";
+import { ScrollEdges } from "./ScrollEdges";
 import type { TrackHeads } from "./trackHeads";
 import type { TrackSliders } from "./trackSliders";
 import { clickGivingKeysBack, choiceGivingKeysBack } from "./givingKeysBack";
@@ -588,46 +589,48 @@ export function TrackList({
         <Switch label="Song map" on={clipsShown} title={clipsShownTitle(clipsShown)} onFlip={() => onClipsShown(!clipsShown)} />
         <Switch label="Sound menus" on={soundMenus} title={soundMenusTitle(soundMenus)} onFlip={() => onSoundMenus(!soundMenus)} />
       </div>
-      <ul className="track-rows" ref={rows}>
-        {tracks.map((track, index) => (
-          <TrackRow
-            key={track.id}
-            track={track}
-            isMoving={moving?.from === index}
-            dropLine={dropLineAt(index, moving, tracks.length)}
-            onStep={steady.step}
-            onGrab={steady.grab}
-            heard={levels.find((level) => level.track === track.id)}
-            isShown={track.id === shown}
-            isSelected={selected.includes(track.id)}
-            isProposed={proposed.includes(track.id)}
-            isRenaming={renaming === track.id}
-            several={several}
-            allShown={othersShown}
-            soundMenus={soundMenus}
-            trackHeads={trackHeads}
-            restVolume={restVolume}
-            playheadTick={playheadTick}
-            sounds={sounds}
-            plugins={plugins}
-            onPick={steady.onPick}
-            onRename={steady.onRename}
-            onDuplicate={steady.onDuplicate}
-            onColour={steady.onColour}
-            onSound={steady.onSound}
-            onOpenPlugin={steady.onOpenPlugin}
-            onRestartPlugin={steady.onRestartPlugin}
-            onOpenSound={steady.onOpenSound}
-            effectActions={effectActions}
-            onDelete={steady.onDelete}
-            onExport={steady.onExport}
-            onTrackSetting={steady.onTrackSetting}
-            sliders={sliders}
-            onStartRename={setRenaming}
-            onRenamed={stopRenaming}
-          />
-        ))}
-      </ul>
+      <ScrollEdges axis="y" className="track-rows-frame" label="Track rows">
+        <ul className="track-rows" ref={rows}>
+          {tracks.map((track, index) => (
+            <TrackRow
+              key={track.id}
+              track={track}
+              isMoving={moving?.from === index}
+              dropLine={dropLineAt(index, moving, tracks.length)}
+              onStep={steady.step}
+              onGrab={steady.grab}
+              heard={levels.find((level) => level.track === track.id)}
+              isShown={track.id === shown}
+              isSelected={selected.includes(track.id)}
+              isProposed={proposed.includes(track.id)}
+              isRenaming={renaming === track.id}
+              several={several}
+              allShown={othersShown}
+              soundMenus={soundMenus}
+              trackHeads={trackHeads}
+              restVolume={restVolume}
+              playheadTick={playheadTick}
+              sounds={sounds}
+              plugins={plugins}
+              onPick={steady.onPick}
+              onRename={steady.onRename}
+              onDuplicate={steady.onDuplicate}
+              onColour={steady.onColour}
+              onSound={steady.onSound}
+              onOpenPlugin={steady.onOpenPlugin}
+              onRestartPlugin={steady.onRestartPlugin}
+              onOpenSound={steady.onOpenSound}
+              effectActions={effectActions}
+              onDelete={steady.onDelete}
+              onExport={steady.onExport}
+              onTrackSetting={steady.onTrackSetting}
+              sliders={sliders}
+              onStartRename={setRenaming}
+              onRenamed={stopRenaming}
+            />
+          ))}
+        </ul>
+      </ScrollEdges>
       <select
         className="track-add"
         aria-label="Add track"

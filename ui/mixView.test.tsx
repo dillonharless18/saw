@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
 import type { PluginsView, ProjectView } from "./bridge";
-import { createFakeBridge, track } from "./testing/fakeBridge";
+import { bus, createFakeBridge, track } from "./testing/fakeBridge";
 import { shownAsEdited } from "./testing/projectTitle";
 import { renderLoaded, renderLoadedInMix } from "./testing/renderLoaded";
 import { project, useFixedRollSize } from "./testing/rollFixture";
@@ -275,6 +275,17 @@ describe("an effect dragged between strips", () => {
 });
 
 describe("the Master strip", () => {
+  it("stays outside the strips that scroll, at their right, while the track strips and buses scroll", async () => {
+    const app = await renderApp({ ...twoTracks, buses: [bus(7, "Drum Bus")] });
+    await inMix(app);
+    const scrolled = within(mixer()!).getByRole("group", { name: "Strips" });
+
+    expect(scrolled.contains(strip("Synth"))).toBe(true);
+    expect(scrolled.contains(strip("Drum Bus"))).toBe(true);
+    expect(scrolled.contains(strip("Master"))).toBe(false);
+    expect(strips().at(-1)).toBe(strip("Master"));
+  });
+
   it("holds the master volume", async () => {
     const app = await renderApp();
     await inMix(app);

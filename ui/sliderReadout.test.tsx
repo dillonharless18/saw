@@ -172,10 +172,10 @@ describe("the readout's room", () => {
     expect(declares(".slider-readout", "white-space", "nowrap")).toBe(true);
   });
 
-  it("puts the Master row's slider on its own line beside the row's name, so the readout leaves the slider room to drag", () => {
+  it("puts the Master row's slider on its own line under the row's name, in the track rows' column, so the readout leaves the slider room to drag", () => {
     expect(declares(".bus-row", "display", "grid")).toBe(true);
-    expect(declares(".bus-row", "grid-template-columns", "auto 1fr")).toBe(true);
-    expect(declares(".bus-row .labelled-slider", "grid-column", "2")).toBe(true);
+    expect(declares(".bus-row", "grid-template-columns", "24px minmax\\(0, 1fr\\)")).toBe(true);
+    expect(declares(".bus-row > *", "grid-column", "2")).toBe(true);
     expect(declares(".bus-row .slider-label", "width", "28px")).toBe(true);
   });
 });

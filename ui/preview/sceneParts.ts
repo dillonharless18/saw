@@ -320,3 +320,15 @@ export const TAUGHT_PHRASE: TaughtSoundView[] = [
   { id: 2, pad: "snare", colour: 2, name: null, hits: hitsAt(0, [4, 12]) },
   { id: 3, pad: "snare", colour: 3, name: "pencil tap", hits: hitsAt(0, [14]) },
 ];
+
+const REAL_PROJECT_COPIES = 5;
+const copiedId = (id: number, take: number) => id + 1000 * take;
+export const REAL_SIZED_TRACKS: TrackView[] = Array.from({ length: REAL_PROJECT_COPIES }, (_, take) =>
+  MIXED_TRACKS.map((each) =>
+    take === 0 ? each : { ...each, id: copiedId(each.id, take), name: `${each.name} ${take + 1}`, clips: each.clips.map((clip) => ({ ...clip, id: copiedId(clip.id, take) })) },
+  ),
+).flat();
+export const REAL_SIZED_BUSES: BusView[] = ["Drum Bus", "Vocals", "Room", "Keys Bus"].map((name, index) => bus(900 + index, name));
+export const REAL_SIZED_LEVELS: LevelView[] = REAL_SIZED_TRACKS.map((each, index) => ({ track: each.id, level: ((index % 7) + 1) / 8, clipped: false }));
+export const THREE_TRACKS: TrackView[] = MIXED_TRACKS.slice(0, 3);
+export const THREE_TRACKS_NOTES: NoteView[] = SONG_NOTES.filter((note) => THREE_TRACKS.some((each) => each.id === note.trackId));

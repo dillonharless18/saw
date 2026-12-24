@@ -5,6 +5,7 @@ import { BusStrip } from "./BusStrip";
 import { EffectSlots } from "./EffectSlots";
 import { LevelMeter, MasterMeter } from "./LevelMeter";
 import { MASTER_AT_REST, masterTitle, type MasterRowProps, type MasterShownProps } from "./MasterRow";
+import { ScrollEdges } from "./ScrollEdges";
 import { StripLayout } from "./StripLayout";
 import { StripSends } from "./StripSends";
 import type { SendActions } from "./sendActions";
@@ -206,10 +207,12 @@ export function MixView({ tracks, levels, busLevels, masterLevel, master, master
   const carrying = useCarrying(onMoveEffect, masterEffects.chain.effects.length);
   return (
     <section className="mixer" aria-label="Mixer" onDragEnd={() => carrying.onCarry(null)}>
-      {tracks.map((track) => (
-        <ChannelStrip key={track.id} track={track} isSelected={selected.includes(track.id)} heard={levels.find((level) => level.track === track.id)} carrying={carrying} {...strip} />
-      ))}
-      <Buses tracks={tracks} busLevels={busLevels} carrying={carrying} {...strip} />
+      <ScrollEdges axis="x" className="mix-scrolled" label="Strips">
+        {tracks.map((track) => (
+          <ChannelStrip key={track.id} track={track} isSelected={selected.includes(track.id)} heard={levels.find((level) => level.track === track.id)} carrying={carrying} {...strip} />
+        ))}
+        <Buses tracks={tracks} busLevels={busLevels} carrying={carrying} {...strip} />
+      </ScrollEdges>
       <MasterStrip {...master} heard={masterLevel} plugins={strip.plugins} effects={masterEffects} carrying={carrying} />
     </section>
   );

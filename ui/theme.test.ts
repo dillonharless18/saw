@@ -337,3 +337,13 @@ describe("a dragged note's ghost", () => {
     }
   });
 });
+
+describe("the Master row in Write", () => {
+  const columnsOf = (selector: string) => /\sgrid-template-columns:\s*([^;]+);/.exec(rule(selector))?.[1];
+
+  it("lays out on the track rows' columns, so its slider and dB line up with theirs", () => {
+    expect(columnsOf(".bus-row")).toBe(columnsOf(".track-row"));
+    expect(rule(".bus-row")).toMatch(/\scolumn-gap: 4px;/);
+    expect(rule(".track-row")).toMatch(/\scolumn-gap: 4px;/);
+  });
+});

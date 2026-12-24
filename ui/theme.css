@@ -1716,8 +1716,9 @@ select:disabled {
   gap: 8px;
   flex: 0 1 var(--track-list-width, 280px);
   min-width: var(--track-list-least, 200px);
+  min-height: 0;
   padding: 8px;
-  overflow-y: auto;
+  overflow: hidden;
   background: var(--surface);
   border-right: 1px solid var(--divider);
 }
@@ -1730,6 +1731,74 @@ select:disabled {
 
 .track-list-switches .track-switch {
   flex: 1 1 auto;
+}
+
+.scroll-edges {
+  --edge-fade: 32px;
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+
+.scroll-edges-view {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+
+.scroll-edges::before,
+.scroll-edges::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms;
+}
+
+.scroll-edges.is-y::before,
+.scroll-edges.is-y::after {
+  left: 0;
+  right: 0;
+  height: var(--edge-fade);
+}
+
+.scroll-edges.is-y::before {
+  top: 0;
+  background: linear-gradient(to top, transparent, var(--surface));
+}
+
+.scroll-edges.is-y::after {
+  bottom: 0;
+  background: linear-gradient(to bottom, transparent, var(--surface));
+}
+
+.scroll-edges.is-x::before,
+.scroll-edges.is-x::after {
+  top: 0;
+  bottom: 0;
+  width: var(--edge-fade);
+}
+
+.scroll-edges.is-x::before {
+  left: 0;
+  background: linear-gradient(to left, transparent, var(--surface));
+}
+
+.scroll-edges.is-x::after {
+  right: 0;
+  background: linear-gradient(to right, transparent, var(--surface));
+}
+
+.scroll-edges.is-more-before::before,
+.scroll-edges.is-more-after::after {
+  opacity: 1;
+}
+
+.track-rows-frame {
+  flex: 0 1 auto;
 }
 
 .track-rows {
@@ -2405,13 +2474,23 @@ button.track-plugin-name {
   --mix-label-width: 28px;
   --mix-readout-width: 8ch;
   display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 4px 8px;
+  grid-template-columns: 24px minmax(0, 1fr);
+  column-gap: 4px;
+  row-gap: 4px;
   align-items: center;
+  padding-right: 8px;
 }
 
-.bus-row .labelled-slider {
+.bus-row > * {
   grid-column: 2;
+}
+
+.master-head {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  justify-content: space-between;
+  min-width: 0;
 }
 
 .bus-row .slider-label {
@@ -3850,8 +3929,17 @@ button.chat-picture {
   align-items: stretch;
   gap: 0;
   min-height: var(--editor-least, 0);
-  overflow: auto;
+  overflow: hidden;
   background: var(--surface);
+}
+
+.mix-scrolled {
+  flex: 1 1 auto;
+}
+
+.mix-scrolled .scroll-edges-view {
+  display: flex;
+  align-items: stretch;
 }
 
 .mix-strip {
@@ -3883,8 +3971,7 @@ button.chat-picture {
   background: var(--bus-fill);
 }
 
-.mixer > .mix-buses + .mix-strip.is-bus {
-  margin-left: auto;
+.mixer > .mix-strip.is-master {
   border-left: 2px solid var(--divider);
 }
 
@@ -4335,13 +4422,7 @@ button.chat-picture {
   gap: 2px;
 }
 
-.bus-row .master-meter,
-.bus-row .track-effects-menu {
-  grid-column: 2;
-}
-
 .bus-row .track-effects {
-  grid-column: 1 / -1;
   min-width: 0;
 }
 

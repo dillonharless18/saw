@@ -4,6 +4,8 @@ import { lensNamed, lensOf, NO_LENS } from "../model/lenses";
 
 export type StripEntryId = RightPane | "teachSounds" | "settings";
 
+export const STRIP_PLACES = ["top", "foot"] as const;
+
 export type StripKey = { readonly code: string; readonly name: string } | { readonly byMenu: string };
 
 export interface StripEntry {
@@ -12,7 +14,7 @@ export interface StripEntry {
   readonly label: string;
   readonly does: string;
   readonly key: StripKey;
-  readonly at: "top" | "foot";
+  readonly at: (typeof STRIP_PLACES)[number];
   readonly alsoFrom: string | null;
 }
 

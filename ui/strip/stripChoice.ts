@@ -1,4 +1,4 @@
-import { STRIP_ENTRIES, type StripEntry, type StripEntryId } from "./stripEntries";
+import { STRIP_ENTRIES, STRIP_PLACES, type StripEntry, type StripEntryId } from "./stripEntries";
 
 export interface StripPlace {
   readonly id: string;
@@ -29,9 +29,7 @@ function withNewcomer(arranged: ArrangedEntry[], entry: StripEntry, entries: rea
   return [...arranged.slice(0, follows + 1), { entry, shown: true }, ...arranged.slice(follows + 1)];
 }
 
-const PLACES: readonly StripEntry["at"][] = ["top", "foot"];
-
-const byPlace = (arranged: ArrangedEntry[]): ArrangedEntry[] => PLACES.flatMap((place) => arranged.filter(({ entry }) => entry.at === place));
+const byPlace = (arranged: ArrangedEntry[]): ArrangedEntry[] => STRIP_PLACES.flatMap((place) => arranged.filter(({ entry }) => entry.at === place));
 
 export function stripArranged(kept: StripKept, entries: readonly StripEntry[] = STRIP_ENTRIES): StripArranged {
   const named = keptAndKnown(kept, entries);

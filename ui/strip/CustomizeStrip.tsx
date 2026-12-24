@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 
 import { useFocusOnOpening } from "../useFocusOnOpening";
 import { isStarting, movedBy, STARTING_STRIP, withShown, type ArrangedEntry, type StripArranged } from "./stripChoice";
-import { otherWayIn, type StripEntry, type StripEntryId } from "./stripEntries";
+import { otherWayIn, STRIP_PLACES, type StripEntry, type StripEntryId } from "./stripEntries";
 
 export const CUSTOMIZE_STRIP_TITLE = "Customize Strip";
 
@@ -72,7 +72,7 @@ export function CustomizeStrip({ arranged, onChange, onClose }: CustomizeStripPr
   const [moved, setMoved] = useState<Moved | null>(null);
   useFocusOnOpening(sheet);
   useFocusKeptOnTheMoved(sheet, moved);
-  const places = (Object.keys(PLACE_NAMES) as StripEntry["at"][]).map((at) => ({ at, rows: arranged.filter(({ entry }) => entry.at === at) }));
+  const places = STRIP_PLACES.map((at) => ({ at, rows: arranged.filter(({ entry }) => entry.at === at) }));
 
   return (
     <div className="dialog-backdrop">

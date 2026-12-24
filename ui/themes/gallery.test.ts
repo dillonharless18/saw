@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { colourThemeLine } from "./colourTheme";
-import { GALLERY, galleryColourTheme } from "./gallery";
+import { coloursNamed, GALLERY, galleryColourTheme, SAWS_OWN_COLOURS } from "./gallery";
 
 describe("the gallery of colour themes", () => {
   it("is the sixteen of the spike's note, in its order, SAW first", () => {
@@ -36,5 +36,13 @@ describe("the gallery of colour themes", () => {
   it("finds a colour theme by its name, and nothing by a name it does not have", () => {
     expect(galleryColourTheme("Sunset")?.says).toBe("Plum dusk, orange, pink notes");
     expect(galleryColourTheme("sunset")).toBeNull();
+  });
+
+  it("shows SAW's own colours for a name this SAW does not know, such as one a newer SAW kept", () => {
+    expect(SAWS_OWN_COLOURS.name).toBe("SAW");
+    expect(SAWS_OWN_COLOURS.theme).toBeNull();
+    expect(coloursNamed("Sunset")).toBe(galleryColourTheme("Sunset"));
+    expect(coloursNamed("A theme a newer SAW made")).toBe(SAWS_OWN_COLOURS);
+    expect(coloursNamed("")).toBe(SAWS_OWN_COLOURS);
   });
 });

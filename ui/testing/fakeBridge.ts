@@ -125,6 +125,7 @@ import { TRACK_HEADS_ALL_SHOWN, type TrackHeadPart, type TrackHeads } from "../t
 import type { TrackMenuChoice, TrackMenuLook } from "../trackMenuBar";
 import { TRACK_COLOURS } from "../trackColours";
 import { THEME_AS_BUILT, type Theme } from "../settings/theme";
+import { SAWS_OWN_COLOURS } from "../themes/gallery";
 import { BRAIN_AS_BUILT, type Brain } from "../model/brain";
 import { SMALL_JOBS_CHEAPER_AS_BUILT } from "../model/smallJobs";
 import { CHAT_ON_REOPEN_AS_BUILT, type ChatOnReopen } from "../model/chatOnReopen";
@@ -1901,6 +1902,25 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.themeListeners.add(callback);
       return () => {
         fake.themeListeners.delete(callback);
+      };
+    },
+    keptColourTheme: SAWS_OWN_COLOURS.name,
+    async colourTheme(): Promise<string> {
+      return fake.keptColourTheme;
+    },
+    settingColourThemeCalls: [] as string[],
+    colourThemeRefusal: null as string | null,
+    async setColourTheme(name: string): Promise<void> {
+      fake.settingColourThemeCalls.push(name);
+      if (fake.colourThemeRefusal !== null) throw new Error(fake.colourThemeRefusal);
+      fake.keptColourTheme = name;
+      fake.colourThemeListeners.forEach((listener) => listener(name));
+    },
+    colourThemeListeners: new Set<(name: string) => void>(),
+    onColourTheme(callback: (name: string) => void) {
+      fake.colourThemeListeners.add(callback);
+      return () => {
+        fake.colourThemeListeners.delete(callback);
       };
     },
     keptBrain: BRAIN_AS_BUILT as Brain,

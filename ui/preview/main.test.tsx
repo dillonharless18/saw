@@ -21,21 +21,23 @@ const coloursOnThePage = () => document.getElementById("saw-colours")?.textConte
 
 afterEach(() => {
   document.getElementById("saw-colours")?.remove();
+  delete document.documentElement.dataset.colourTheme;
   document.body.innerHTML = "";
   window.history.replaceState({}, "", "/");
 });
 
 describe("the preview's page", () => {
-  it("opens a coloured scene with that colour theme's colours on the page, and says when the scene is ready", async () => {
+  it("opens a coloured scene with that colour theme kept, so SAW puts its colours on the page, and says when the scene is ready", async () => {
     await opened("/?scene=colours-sunset");
-    expect(coloursOnThePage()).toBe(coloursStylesheet(galleryColourTheme("Sunset")!.theme));
     await waitFor(() => expect(document.body.dataset.scene).toBe("ready"));
+    expect(coloursOnThePage()).toBe(coloursStylesheet(galleryColourTheme("Sunset")!.theme));
+    expect(document.documentElement.dataset.colourTheme).toBe("Sunset");
   });
 
   it("opens any other scene in SAW's own colours, with nothing put on the page", async () => {
     await opened("/?scene=lens");
-    expect(coloursOnThePage()).toBeNull();
     await waitFor(() => expect(document.body.dataset.scene).toBe("ready"));
+    expect(coloursOnThePage()).toBeNull();
   });
 
   it("lists the scenes when none is asked for, and puts no colours on the page", async () => {

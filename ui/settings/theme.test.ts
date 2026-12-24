@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { shownTheme, THEME_AS_BUILT, THEME_LABELS, THEMES, themeAskedInWords } from "./theme";
 
 describe("the theme", () => {
-  it("is System, Light or Dark, System as built", () => {
-    expect(THEMES.map((theme) => THEME_LABELS[theme])).toEqual(["System", "Light", "Dark"]);
+  it("is System, Light or Dark, System as built, which Settings calls Follow My Mac", () => {
+    expect(THEMES.map((theme) => THEME_LABELS[theme])).toEqual(["Follow My Mac", "Light", "Dark"]);
     expect(THEME_AS_BUILT).toBe("system");
   });
 

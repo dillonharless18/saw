@@ -76,6 +76,7 @@ import { useKeysOnWhatIsShown } from "./useKeysOnWhatIsShown";
 import { useLiveNotesOn } from "./useLiveNotes";
 import { useOpenedKeyboards } from "./useOpenedKeyboards";
 import { usePaneSizes } from "./usePaneSizes";
+import { useColourTheme } from "./useColourTheme";
 import { useTheme } from "./useTheme";
 
 const DEFAULT_GRID = 240;
@@ -244,6 +245,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     setNotice,
   });
   useTheme(bridge);
+  const tryColoursOn = useColourTheme(bridge);
 
   const changeView = useEditorAnswers({ bridge, latest, chooseTrack, requestView, setPicked, setWhole });
 
@@ -653,6 +655,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
           sessionSpent={sessionSpent}
           toolbarHidden={toolbarHidden}
           setToolbarHidden={settings.setToolbarHidden}
+          onTryColoursOn={tryColoursOn}
         />
       </main>
       <OpeningScreen screen={openingScreen} />

@@ -66,12 +66,13 @@ describe("the preview's scenes", () => {
     ]);
   });
 
-  it("shows the lens scene in four gallery themes' numbers, and every other scene in SAW's own colours", () => {
-    const coloured = SCENE_NAMES.filter((name) => sceneNamed(name)!.colours !== null);
+  it("shows the lens scene with each of four gallery colour themes kept, and every other scene on SAW's own", () => {
+    const coloured = SCENE_NAMES.filter((name) => sceneNamed(name)!.colourTheme !== "SAW");
     expect(coloured).toEqual(COLOURS_SHOWN.map((theme) => `colours-${theme.toLowerCase()}`));
     for (const theme of COLOURS_SHOWN) {
       const scene = sceneNamed(`colours-${theme.toLowerCase()}`)!;
-      expect(scene.colours).toEqual(galleryColourTheme(theme)!.theme);
+      expect(scene.colourTheme).toBe(theme);
+      expect(galleryColourTheme(theme)?.theme).toBeTruthy();
       const lens = sceneNamed("lens")!;
       expect([scene.project, scene.proposal, scene.opening]).toEqual([lens.project, lens.proposal, lens.opening]);
     }

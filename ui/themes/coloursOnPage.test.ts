@@ -2,15 +2,15 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { tokenBlocks } from "../testing/themeRules";
 import { coloursOf } from "./coloursOf";
-import { coloursStylesheet, putColoursOnPage } from "./coloursOnPage";
-import { galleryColourTheme } from "./gallery";
+import { coloursStylesheet, putColoursOnPage, showColours } from "./coloursOnPage";
+import { galleryColourTheme, SAWS_OWN_COLOURS } from "./gallery";
 import { COLOUR_TOKENS } from "./tokens";
 
 const sunset = galleryColourTheme("Sunset")!.theme!;
 const midnight = galleryColourTheme("Midnight")!.theme!;
 const onThePage = () => [...document.querySelectorAll("style#saw-colours")];
 
-afterEach(() => putColoursOnPage(document, null));
+afterEach(() => showColours(document, SAWS_OWN_COLOURS));
 
 describe("a colour theme's colours as stylesheet text", () => {
   const sheet = coloursStylesheet(sunset);
@@ -63,5 +63,27 @@ describe("a colour theme's colours put on the page", () => {
   it("leave a page that never had a colour theme alone", () => {
     putColoursOnPage(document, null);
     expect(onThePage()).toEqual([]);
+  });
+});
+
+describe("a gallery colour theme shown on the page", () => {
+  const named = () => document.documentElement.dataset.colourTheme;
+
+  it("puts its colours on the page and its name on the page's root, where the piano roll watches for a change", () => {
+    showColours(document, galleryColourTheme("Sunset")!);
+    expect(onThePage()[0].textContent).toBe(coloursStylesheet(sunset));
+    expect(named()).toBe("Sunset");
+
+    showColours(document, galleryColourTheme("Midnight")!);
+    expect(onThePage()[0].textContent).toBe(coloursStylesheet(midnight));
+    expect(named()).toBe("Midnight");
+  });
+
+  it("leaves nothing on the page for SAW's own: no colours and no name", () => {
+    showColours(document, galleryColourTheme("Sunset")!);
+    showColours(document, SAWS_OWN_COLOURS);
+    expect(onThePage()).toEqual([]);
+    expect(named()).toBeUndefined();
+    expect(document.documentElement.attributes).toHaveLength(0);
   });
 });

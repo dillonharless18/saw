@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
 
 import type { Spent } from "../model/usage";
+import type { TryColoursOn } from "../useColourTheme";
 import { AiAppsPane, type ConnectBridge } from "../connect/AiAppsPane";
 import { AppearancePane, type AppearanceBridge } from "./AppearancePane";
 import { BeatboxPane, type BeatboxBridge } from "./beatbox/BeatboxPane";
@@ -25,10 +26,11 @@ export interface SettingsWindowProps {
   raised: number;
   startOn?: SettingsPane;
   onTake?: boolean;
+  onTryColoursOn: TryColoursOn;
   onClose(): void;
 }
 
-export function SettingsWindow({ bridge, spent, raised, startOn = FIRST_PANE, onTake = false, onClose }: SettingsWindowProps) {
+export function SettingsWindow({ bridge, spent, raised, startOn = FIRST_PANE, onTake = false, onTryColoursOn, onClose }: SettingsWindowProps) {
   const nameId = useId();
   const ids = useId();
   const [pane, setPane] = useState<SettingsPane>(startOn);
@@ -48,7 +50,7 @@ export function SettingsWindow({ bridge, spent, raised, startOn = FIRST_PANE, on
         <div className="settings-main">
           <h2 className="settings-title">{pane}</h2>
           <div key={pane} role="tabpanel" id={panelId} aria-labelledby={entryId(pane)} className="settings-pane">
-            <Pane pane={pane} bridge={bridge} spent={spent} onTake={onTake} />
+            <Pane pane={pane} bridge={bridge} spent={spent} onTake={onTake} onTryColoursOn={onTryColoursOn} />
           </div>
           <footer className="settings-footer">
             <button type="button" className="primary" onClick={onClose}>
@@ -61,11 +63,11 @@ export function SettingsWindow({ bridge, spent, raised, startOn = FIRST_PANE, on
   );
 }
 
-function Pane({ pane, bridge, spent, onTake }: { pane: SettingsPane; bridge: SettingsBridge; spent: Spent; onTake: boolean }) {
+function Pane({ pane, bridge, spent, onTake, onTryColoursOn }: { pane: SettingsPane; bridge: SettingsBridge; spent: Spent; onTake: boolean; onTryColoursOn: TryColoursOn }) {
   const panes: Record<SettingsPane, () => ReactNode> = {
     General: () => <GeneralPane bridge={bridge} />,
     Sound: () => <SoundPane bridge={bridge} />,
-    Appearance: () => <AppearancePane bridge={bridge} />,
+    Appearance: () => <AppearancePane bridge={bridge} onTryColoursOn={onTryColoursOn} />,
     Claude: () => <ClaudePane bridge={bridge} spent={spent} />,
     "Claude's Memory": () => <ClaudesMemoryPane bridge={bridge} />,
     "AI Apps": () => <AiAppsPane bridge={bridge} />,

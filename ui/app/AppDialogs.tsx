@@ -13,6 +13,7 @@ import { ToolbarMenu } from "../toolbar/ToolbarMenu";
 import type { ToolbarHidden } from "../toolbar/toolbarItems";
 import type { Leaving } from "../leaving";
 import type { SettingsPane } from "../settings/settingsPanes";
+import type { TryColoursOn } from "../useColourTheme";
 import type { MenuAt } from "../useKeptOnScreen";
 import type { EditResults } from "./useEditResults";
 
@@ -60,9 +61,10 @@ export interface AppDialogsProps {
   readonly sessionSpent: Spent;
   readonly toolbarHidden: ToolbarHidden;
   readonly setToolbarHidden: (hidden: ToolbarHidden) => Promise<void>;
+  readonly onTryColoursOn: TryColoursOn;
 }
 
-export function AppDialogs({ bridge, files, exports, windows, edits, sessionSpent, toolbarHidden, setToolbarHidden }: AppDialogsProps) {
+export function AppDialogs({ bridge, files, exports, windows, edits, sessionSpent, toolbarHidden, setToolbarHidden, onTryColoursOn }: AppDialogsProps) {
   const { creating, setCreating, createError, opening, blocked, makeNew, saveFirstAnswer } = files;
   const askingToLeave = files.leaving.leaving.asking;
   const { includeSilentAnswer, silentCount } = exports;
@@ -79,7 +81,7 @@ export function AppDialogs({ bridge, files, exports, windows, edits, sessionSpen
           onCancel={() => opening || setCreating(false)}
         />
       )}
-      {settingsRaised !== null && !askingToLeave && <SettingsWindow bridge={bridge} spent={sessionSpent} raised={settingsRaised} startOn={settingsStartOn} onTake={settingsOnTake} onClose={settingsClosed} />}
+      {settingsRaised !== null && !askingToLeave && <SettingsWindow bridge={bridge} spent={sessionSpent} raised={settingsRaised} startOn={settingsStartOn} onTake={settingsOnTake} onTryColoursOn={onTryColoursOn} onClose={settingsClosed} />}
       {customizing && !askingToLeave && <CustomizeToolbar hidden={toolbarHidden} onChange={setToolbarHidden} onClose={() => setCustomizing(false)} />}
       {savingLayout && !askingToLeave && <SaveLayoutSheet onSave={(name) => bridge.saveLayoutAs(name)} onClose={() => setSavingLayout(false)} />}
       {inAbout && !askingToLeave && <AboutWindow notices={NOTICES_SHIPPED} onClose={() => setInAbout(false)} />}

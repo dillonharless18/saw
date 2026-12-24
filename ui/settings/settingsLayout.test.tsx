@@ -131,6 +131,34 @@ describe("the chosen entry in the list", () => {
   });
 });
 
+describe("the kept colour theme in the gallery", () => {
+  it("is told by heavier words and an edge the others lack, not by its tint alone", () => {
+    expect(declares(".colour-tile", "border", "1px solid transparent")).toBe(true);
+    expect(declares('.colour-tile[aria-selected="true"]', "border-color", "var\\(--accent\\)")).toBe(true);
+    expect(declares('.colour-tile[aria-selected="true"]', "background", "var\\(--lit-fill\\)")).toBe(true);
+    expect(declares('.colour-tile[aria-selected="true"]', "font-weight", "600")).toBe(true);
+  });
+
+  it("is drawn with no colour written in: the picture's ground and edge are tokens", () => {
+    expect(rule(".colour-theme-picture")).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(/i);
+    expect(declares(".colour-theme-picture", "background", "var\\(--surface-raised\\)")).toBe(true);
+  });
+});
+
+describe("SAW's own colours", () => {
+  it("are also given to anything marked as showing them, so the SAW picture stays SAW's while another colour theme is on the page", () => {
+    expect(theme.startsWith(".saws-own-colours,\n:root {\n")).toBe(true);
+    expect(theme).toContain('\n:root[data-theme="light"] .saws-own-colours,\n:root[data-theme="light"] {\n');
+  });
+});
+
+describe("Brightness", () => {
+  it("lights the kept choice with the accent edge and the tint, as the toolbar's switches are lit", () => {
+    expect(declares('.settings-choice .segmented > button[aria-pressed="true"]', "border-color", "var\\(--accent\\)")).toBe(true);
+    expect(declares('.settings-choice .segmented > button[aria-pressed="true"]', "background", "var\\(--lit-fill\\)")).toBe(true);
+  });
+});
+
 describe("a pane longer than the box", () => {
   it("shows that it scrolls: a thumb drawn in the control-edge colour, in a bar whose room is kept on every pane", () => {
     expect(declares(".settings-pane::-webkit-scrollbar", "width", "var\\(--settings-scroll-bar\\)")).toBe(true);
@@ -159,7 +187,7 @@ describe("the panes' spacing", () => {
   it.each(SETTINGS_PANES.filter((pane) => pane !== TEACHING_PANE))("makes each setting on %s one group", async (pane) => {
     const { window, user } = await openSettings();
     await user.click(within(window).getByRole("tab", { name: pane }));
-    await within(window).findAllByRole(pane === "Sound" ? "slider" : pane === "Appearance" ? "radio" : "checkbox");
+    await within(window).findAllByRole(pane === "Sound" ? "slider" : pane === "Appearance" ? "option" : "checkbox");
 
     const children = [...shownPane(window).children];
     expect(children.length).toBeGreaterThan(0);

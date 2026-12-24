@@ -32,3 +32,7 @@ export const GALLERY: readonly GalleryColourTheme[] = [
 ];
 
 export const galleryColourTheme = (name: string): GalleryColourTheme | null => GALLERY.find((each) => each.name === name) ?? null;
+
+export const SAWS_OWN_COLOURS: GalleryColourTheme = GALLERY[0];
+
+export const coloursNamed = (name: string): GalleryColourTheme => galleryColourTheme(name) ?? SAWS_OWN_COLOURS;

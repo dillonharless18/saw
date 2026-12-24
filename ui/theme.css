@@ -1,3 +1,4 @@
+.saws-own-colours,
 :root {
   color-scheme: dark;
 
@@ -75,6 +76,7 @@
   --kit-brass-ink: #2a2208;
 }
 
+:root[data-theme="light"] .saws-own-colours,
 :root[data-theme="light"] {
   color-scheme: light;
 
@@ -3493,6 +3495,63 @@ button.sound-window-default {
 
 .settings-choice + .settings-choice {
   margin-top: calc(var(--settings-gap-between) - var(--settings-gap-inner));
+}
+
+.settings-choice .segmented {
+  align-self: flex-start;
+}
+
+.settings-choice .segmented > button[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--lit-fill);
+}
+
+.colour-gallery {
+  display: grid;
+  gap: 8px;
+}
+
+.colour-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding: 5px 5px 6px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+}
+
+.colour-tile:hover {
+  border-color: var(--border);
+}
+
+.colour-tile[aria-selected="true"] {
+  border-color: var(--accent);
+  background: var(--lit-fill);
+  font-weight: 600;
+}
+
+.colour-theme-picture {
+  display: block;
+  width: 100%;
+  aspect-ratio: 8 / 5;
+  border: 1px solid var(--divider);
+  border-radius: 4px;
+  background: var(--surface-raised);
+}
+
+.colour-tile-name {
+  overflow: hidden;
+  padding: 0 1px;
+  font-size: 0.85em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.colour-theme-shown strong {
+  color: var(--text);
 }
 
 .chat-quote {

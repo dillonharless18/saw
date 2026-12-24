@@ -3,7 +3,8 @@ import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import tauriConfig from "../../src-tauri/tauri.conf.json";
-import { noticesShown, SHIPPED_NOTICES } from "./notices";
+import { SOURCES } from "../themes/sources";
+import { NOTICES_SHIPPED, noticesCarried, noticesShown, SHIPPED_NOTICES } from "./notices";
 
 const UI = join(__dirname, "..");
 const VITE_CONFIG = join(__dirname, "../../vite.config.ts");
@@ -47,6 +48,23 @@ describe("the notices SAW ships", () => {
   it("carries CMUdict's notice exactly as its file reads", () => {
     const cmudict = noticesShown(SHIPPED_NOTICES).find((notice) => notice.name === "cmudict");
     expect(cmudict?.text).toBe(readFileSync(join(UI, "model/wordStress/cmudict/LICENSE"), "utf8"));
+  });
+
+  it("carries the notice of each source the colour sums took material from, under who it is by, and none for a source that asks for none", () => {
+    expect(
+      noticesCarried([
+        { by: "A standards body", noticeToCarry: "Copyright, with this notice." },
+        { by: "Someone who gave it away", noticeToCarry: null },
+      ]),
+    ).toEqual([{ name: "A standards body", text: "Copyright, with this notice." }]);
+  });
+
+  it("ships W3C's notice for the contrast sums beside the notices in files, in name order", () => {
+    const wcag = SOURCES.find((source) => source.page === "https://www.w3.org/TR/WCAG22/");
+    expect(NOTICES_SHIPPED.find((notice) => notice.name === wcag?.by)?.text).toBe(
+      "Copyright © 2023 W3C®. This software or document includes material copied from or derived from Web Content Accessibility Guidelines (WCAG) 2.2, https://www.w3.org/TR/WCAG22/.",
+    );
+    expect(NOTICES_SHIPPED.map((notice) => notice.name)).toEqual(["cmudict", "W3C, Web Content Accessibility Guidelines (WCAG) 2.2"]);
   });
 
   it("is built into the page Tauri bundles into each release", async () => {

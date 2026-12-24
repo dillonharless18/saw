@@ -38,6 +38,14 @@ describe("SAW ▸ About SAW", () => {
     expect(cmudict.querySelector("pre")?.textContent).toBe(CMUDICT_NOTICE);
   });
 
+  it("lists W3C's notice for the contrast sums the colour themes use", async () => {
+    const { about } = await openFromTheSawMenu();
+
+    const licences = within(about).getByRole("region", { name: "Licences" });
+    const w3c = within(licences).getByRole("article", { name: "W3C, Web Content Accessibility Guidelines (WCAG) 2.2" });
+    expect(w3c.querySelector("pre")?.textContent).toContain("includes material copied from or derived from Web Content Accessibility Guidelines (WCAG) 2.2");
+  });
+
   it("closes on Done", async () => {
     const { about, user } = await openFromTheSawMenu();
 

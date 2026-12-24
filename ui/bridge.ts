@@ -1173,6 +1173,9 @@ export interface Bridge {
   theme(): Promise<Theme>;
   setTheme(theme: Theme): Promise<void>;
   onTheme(callback: (theme: Theme) => void): Unsubscribe;
+  colourTheme(): Promise<string>;
+  setColourTheme(name: string): Promise<void>;
+  onColourTheme(callback: (name: string) => void): Unsubscribe;
   brain(): Promise<Brain>;
   setBrain(brain: Brain): Promise<void>;
   smallJobsCheaper(): Promise<boolean>;
@@ -1497,6 +1500,9 @@ export const tauriBridge: Bridge = {
   theme: () => invoke<Theme>("theme"),
   setTheme: (theme) => invoke<void>("set_theme", { theme }),
   onTheme: (callback) => subscribe<Theme>("theme", callback),
+  colourTheme: () => invoke<string>("colour_theme"),
+  setColourTheme: (name) => invoke<void>("set_colour_theme", { colourTheme: name }),
+  onColourTheme: (callback) => subscribe<string>("colour-theme", callback),
   brain: () => invoke<Brain>("brain"),
   setBrain: (brain) => invoke<void>("set_brain", { brain }),
   smallJobsCheaper: () => invoke<boolean>("small_jobs_cheaper"),

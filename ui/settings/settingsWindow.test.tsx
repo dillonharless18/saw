@@ -6,6 +6,9 @@ import App from "../App";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { createScriptedProvider } from "../testing/scriptedProvider";
+import { coloursOf } from "../themes/coloursOf";
+import { coloursStylesheet } from "../themes/coloursOnPage";
+import { galleryColourTheme } from "../themes/gallery";
 
 afterEach(cleanup);
 
@@ -18,6 +21,12 @@ async function openSettings(setUp: (bridge: Fake) => void = () => {}) {
   act(() => bridge.chooseSettingsFromMenu());
   const window = await screen.findByRole("dialog", { name: "Settings" });
   return { bridge, window, user: userEvent.setup() };
+}
+
+async function onAppearance(setUp: (bridge: Fake) => void = () => {}) {
+  const opened = await openSettings(setUp);
+  await opened.user.click(within(opened.window).getByRole("tab", { name: "Appearance" }));
+  return opened;
 }
 
 const checkbox = (window: HTMLElement, name: string) => within(window).findByRole<HTMLInputElement>("checkbox", { name });
@@ -283,53 +292,232 @@ describe("Sound: the metronome's click", () => {
   });
 });
 
-describe("Appearance: the theme", () => {
-  const radio = (window: HTMLElement, name: string) => within(window).findByRole<HTMLInputElement>("radio", { name });
+describe("Appearance: Brightness", () => {
+  const choice = (window: HTMLElement, name: string) => within(window).findByRole("button", { name });
+  const pressed = (button: HTMLElement) => button.getAttribute("aria-pressed");
 
-  async function onAppearance(setUp: (bridge: Fake) => void = () => {}) {
-    const opened = await openSettings(setUp);
-    await opened.user.click(within(opened.window).getByRole("tab", { name: "Appearance" }));
-    return opened;
-  }
-
-  it("offers System, Light and Dark under Theme, with the kept one picked", async () => {
+  it("offers Follow My Mac, Light and Dark in one row under Brightness, with the kept one lit", async () => {
     const { window } = await onAppearance((bridge) => {
       bridge.keptTheme = "dark";
     });
 
-    const group = await within(window).findByRole("group", { name: "Theme" });
-    expect(within(group).getAllByRole("radio").map((each) => each.closest("label")?.textContent)).toEqual(["System", "Light", "Dark"]);
-    expect((await radio(window, "Dark")).checked).toBe(true);
+    const group = await within(window).findByRole("group", { name: "Brightness" });
+    expect(within(group).getAllByRole("button").map((each) => [each.textContent, pressed(each)])).toEqual([
+      ["Follow My Mac", "false"],
+      ["Light", "false"],
+      ["Dark", "true"],
+    ]);
     expect(group.getAttribute("aria-describedby")).toBeTruthy();
   });
 
-  it("keeps the theme picked, and the page shows it at once", async () => {
+  it("keeps the one picked, and the page shows it at once", async () => {
     const { bridge, window, user } = await onAppearance();
 
-    await user.click(await radio(window, "Light"));
+    await user.click(await choice(window, "Light"));
 
     expect(bridge.settingThemeCalls).toEqual(["light"]);
-    expect((await radio(window, "Light")).checked).toBe(true);
+    expect(pressed(await choice(window, "Light"))).toBe("true");
     expect(document.documentElement.dataset.theme).toBe("light");
   });
 
   it("shows a theme set elsewhere, such as by Claude", async () => {
     const { bridge, window } = await onAppearance();
-    await radio(window, "System");
+    await choice(window, "Follow My Mac");
 
     await act(() => bridge.setTheme("dark"));
 
-    expect((await radio(window, "Dark")).checked).toBe(true);
+    expect(pressed(await choice(window, "Dark"))).toBe("true");
   });
 
-  it("says why a theme could not be kept and keeps the one before", async () => {
+  it("says why it could not be kept and keeps the one before", async () => {
     const { window, user } = await onAppearance((bridge) => {
       bridge.themeRefusal = "SAW could not keep this setting for the next launch: disk full";
     });
 
-    await user.click(await radio(window, "Light"));
+    await user.click(await choice(window, "Light"));
 
     expect((await within(window).findByRole("alert")).textContent).toBe("SAW could not keep this setting for the next launch: disk full");
-    expect((await radio(window, "System")).checked).toBe(true);
+    expect(pressed(await choice(window, "Follow My Mac"))).toBe("true");
+  });
+});
+
+describe("Appearance: Colours", () => {
+  const SIXTEEN = ["SAW", "Graphite", "Midnight", "Synthwave", "Sunset", "Tape", "Forest", "Ocean", "Ember", "Lavender", "Mint", "Rose", "Sand", "Arctic", "Ink", "Bold"];
+  const gallery = (window: HTMLElement) => within(window).findByRole("listbox", { name: "Colours" });
+  const tile = async (window: HTMLElement, name: string) => within(await gallery(window)).getByRole("option", { name });
+  const kept = async (window: HTMLElement) => within(await gallery(window)).getByRole("option", { selected: true }).textContent;
+  const onThePage = () => document.documentElement.dataset.colourTheme ?? "SAW";
+  const stylesheetOnThePage = () => document.getElementById("saw-colours")?.textContent ?? null;
+  const shownLine = (window: HTMLElement) => window.querySelector(".colour-theme-shown")?.textContent;
+  const sunset = galleryColourTheme("Sunset")!.theme!;
+
+  it("shows the sixteen colour themes six across, SAW first, with the kept one marked", async () => {
+    const { window } = await onAppearance((bridge) => {
+      bridge.keptColourTheme = "Sunset";
+    });
+
+    const list = await gallery(window);
+    expect(within(list).getAllByRole("option").map((each) => each.textContent)).toEqual(SIXTEEN);
+    expect(list.style.gridTemplateColumns).toMatch(/^repeat\(6, /);
+    expect(await kept(window)).toBe("Sunset");
+  });
+
+  it("starts a new install on SAW, with nothing put on the page", async () => {
+    const { window } = await onAppearance();
+
+    expect(await kept(window)).toBe("SAW");
+    expect(stylesheetOnThePage()).toBeNull();
+    expect(document.documentElement.dataset.colourTheme).toBeUndefined();
+  });
+
+  it("keeps the one clicked, and the page shows it at once in both brightnesses", async () => {
+    const { bridge, window, user } = await onAppearance();
+
+    await user.click(await tile(window, "Sunset"));
+
+    expect(bridge.settingColourThemeCalls).toEqual(["Sunset"]);
+    expect(await kept(window)).toBe("Sunset");
+    expect(stylesheetOnThePage()).toBe(coloursStylesheet(sunset));
+    expect(stylesheetOnThePage()).toContain(':root[data-theme="light"] {');
+  });
+
+  it("goes back to exactly SAW's look when SAW is clicked", async () => {
+    const { window, user } = await onAppearance((bridge) => {
+      bridge.keptColourTheme = "Sunset";
+    });
+    await waitFor(() => expect(onThePage()).toBe("Sunset"));
+
+    await user.click(await tile(window, "SAW"));
+    await user.unhover(await tile(window, "SAW"));
+
+    expect(await kept(window)).toBe("SAW");
+    expect(stylesheetOnThePage()).toBeNull();
+    expect(document.documentElement.dataset.colourTheme).toBeUndefined();
+  });
+
+  it("tries on the one pointed at without keeping it, and puts the kept one back when the pointer moves away", async () => {
+    const { bridge, window, user } = await onAppearance((bridge) => {
+      bridge.keptColourTheme = "Sunset";
+    });
+    await waitFor(() => expect(onThePage()).toBe("Sunset"));
+
+    await user.hover(await tile(window, "Forest"));
+    expect(onThePage()).toBe("Forest");
+    expect(await kept(window)).toBe("Sunset");
+
+    await user.hover(await tile(window, "SAW"));
+    expect(stylesheetOnThePage()).toBeNull();
+
+    await user.unhover(await tile(window, "SAW"));
+    expect(onThePage()).toBe("Sunset");
+    expect(bridge.settingColourThemeCalls).toEqual([]);
+  });
+
+  it("is reached by Tab on the kept one, tries each on as the arrows pass it, keeps with Return, and puts the kept one back on Tab away", async () => {
+    const { bridge, window, user } = await onAppearance((bridge) => {
+      bridge.keptColourTheme = "Sunset";
+    });
+    const sunsetTile = await tile(window, "Sunset");
+    within(window).getByRole("button", { name: "Dark" }).focus();
+
+    await user.tab();
+    expect(document.activeElement).toBe(sunsetTile);
+    expect(onThePage()).toBe("Sunset");
+
+    await user.keyboard("{ArrowRight}");
+    expect(document.activeElement).toBe(await tile(window, "Tape"));
+    expect(onThePage()).toBe("Tape");
+
+    await user.keyboard("{ArrowDown}");
+    expect(onThePage()).toBe("Rose");
+    expect(bridge.settingColourThemeCalls).toEqual([]);
+
+    await user.keyboard("{Enter}");
+    expect(bridge.settingColourThemeCalls).toEqual(["Rose"]);
+    expect(await kept(window)).toBe("Rose");
+
+    await user.keyboard("{Home}");
+    expect(stylesheetOnThePage()).toBeNull();
+
+    await user.tab();
+    expect(window.contains(document.activeElement)).toBe(true);
+    expect((await gallery(window)).contains(document.activeElement)).toBe(false);
+    expect(onThePage()).toBe("Rose");
+    expect(bridge.settingColourThemeCalls).toEqual(["Rose"]);
+  });
+
+  it("puts the kept one back when Settings closes while one is tried on", async () => {
+    const { window, user } = await onAppearance((bridge) => {
+      bridge.keptColourTheme = "Sunset";
+    });
+    await user.hover(await tile(window, "Forest"));
+    expect(onThePage()).toBe("Forest");
+
+    await user.keyboard("{Escape}");
+
+    expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
+    expect(onThePage()).toBe("Sunset");
+  });
+
+  it("names the one shown under the gallery, says what it is, and says in words what SAW turned on this side", async () => {
+    const { window, user } = await onAppearance();
+    await gallery(window);
+    expect(shownLine(window)).toBe("SAW. As SAW looks today, unchanged.");
+
+    await user.hover(await tile(window, "Midnight"));
+    await waitFor(() => expect(shownLine(window)).toBe("Midnight. Deep blue-black, violet."));
+
+    await user.hover(await tile(window, "Forest"));
+    await waitFor(() =>
+      expect(shownLine(window)).toBe(
+        "Forest. Dark green, lime. In Dark, SAW turned Forest's accent 20° round the colour wheel, so that every colour that carries a meaning can still be seen and told apart.",
+      ),
+    );
+  });
+
+  it("draws each picture in its own theme's colours, so the pictures stay as they are while one is tried on", async () => {
+    const { window, user } = await onAppearance();
+    const sunsetTile = await tile(window, "Sunset");
+    const accent = coloursOf(sunset, "dark").tokens["--accent"];
+
+    await waitFor(() => expect(sunsetTile.querySelector<HTMLElement>(".colour-theme-picture")?.style.getPropertyValue("--accent")).toBe(accent));
+    expect((await tile(window, "SAW")).querySelector(".colour-theme-picture")?.classList.contains("saws-own-colours")).toBe(true);
+
+    await user.hover(await tile(window, "Forest"));
+
+    expect(sunsetTile.querySelector<HTMLElement>(".colour-theme-picture")?.style.getPropertyValue("--accent")).toBe(accent);
+  });
+
+  it("shows a colour theme kept elsewhere", async () => {
+    const { bridge, window } = await onAppearance();
+    await gallery(window);
+
+    await act(() => bridge.setColourTheme("Ocean"));
+
+    expect(await kept(window)).toBe("Ocean");
+  });
+
+  it("marks SAW for a kept name this SAW does not know", async () => {
+    const { window } = await onAppearance((bridge) => {
+      bridge.keptColourTheme = "A theme a newer SAW made";
+    });
+
+    expect(await kept(window)).toBe("SAW");
+  });
+
+  it("says why a colour theme could not be kept and keeps the one before", async () => {
+    const { window, user } = await onAppearance((bridge) => {
+      bridge.colourThemeRefusal = "SAW could not keep this setting for the next launch: disk full";
+    });
+
+    await user.click(await tile(window, "Sunset"));
+
+    expect((await within(window).findByRole("alert")).textContent).toBe("SAW could not keep this setting for the next launch: disk full");
+    expect(await kept(window)).toBe("SAW");
+
+    await user.unhover(await tile(window, "Sunset"));
+    await user.tab();
+
+    expect(onThePage()).toBe("SAW");
   });
 });

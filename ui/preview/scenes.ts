@@ -1,7 +1,6 @@
 import type { AiAppsView, BusLevelView, BusView, EffectControl, EffectKnobsView, ExamplesPicked, FileMenuItem, LevelView, MasterSideView, NoteView, PluginsView, Preference, ProjectOpening, ProjectView, ProposedNote, SavedChatEntry, SendView, SetAsideView, TakeHitView, TakeView, TaughtSoundView, ToneExample, ToneReading, TrackView } from "../bridge";
 import { SAWS_FILTER, SAWS_REVERB } from "../drawnEffects";
-import type { ColourTheme } from "../themes/colourTheme";
-import { galleryColourTheme } from "../themes/gallery";
+import { SAWS_OWN_COLOURS } from "../themes/gallery";
 import type { SettingsPane } from "../settings/settingsPanes";
 import type { TrackHeadPart } from "../trackHeads";
 import { bus, clipOverBars, effectKnobsOf, emptyProject, type FakeHit, knobNotOffered, NO_AI_APPS, type NextProposal, sawsFilterControls, track } from "../testing/fakeBridge";
@@ -39,7 +38,7 @@ export interface Scene {
   taughtSounds: TaughtSoundView[];
   phraseWillTeach: FakeHit[];
   earlier: SavedChatEntry[] | null;
-  colours: ColourTheme | null;
+  colourTheme: string;
   preferences: Preference[];
 }
 
@@ -344,7 +343,7 @@ const sceneOf = (name: string, project: ProjectView, rest: Partial<Omit<Scene, "
   taughtSounds: [],
   phraseWillTeach: [],
   earlier: null,
-  colours: null,
+  colourTheme: SAWS_OWN_COLOURS.name,
   preferences: [],
   ...rest,
 });
@@ -566,12 +565,12 @@ const writeArpeggios: ToolCall = {
   },
 };
 
-const lensScene = (name: string, colours: ColourTheme | null): Scene =>
+const lensScene = (name: string, colourTheme: string): Scene =>
   sceneOf(name, song(KEYS), {
     scripts: [asks(writeArpeggios), says(LENS_SAID)],
     proposal: { range: LENS_BARS, removed: keysInLensBars.map(({ clipId, noteId }) => ({ clipId, noteId })), added: ARPEGGIOS },
     opening: { type: "ask", question: LENS_ASKED, shows: LENS_SAID },
-    colours,
+    colourTheme,
   });
 
 const REMEMBERED: Preference[] = [
@@ -585,7 +584,7 @@ export const COLOURS_SHOWN = ["Midnight", "Sunset", "Forest", "Sand"] as const;
 const colouredScenes: Record<string, () => Scene> = Object.fromEntries(
   COLOURS_SHOWN.map((theme) => {
     const name = `colours-${theme.toLowerCase()}`;
-    return [name, () => lensScene(name, galleryColourTheme(theme)?.theme ?? null)];
+    return [name, () => lensScene(name, theme)];
   }),
 );
 
@@ -600,7 +599,7 @@ const SCENES: Record<string, () => Scene> = {
       proposal: { range: { startTick: 0, endTick: NEW_PROJECT_BARS * BAR }, removed: [], added: MELODY },
       opening: { type: "ask", question: MELODY_ASKED, shows: MELODY_SAID },
     }),
-  lens: () => lensScene("lens", null),
+  lens: () => lensScene("lens", SAWS_OWN_COLOURS.name),
   writing: () =>
     sceneOf("writing", newProject, {
       scripts: [asks(writeMelody), stalls(STILL_WRITING_SAID)],

@@ -6,7 +6,7 @@ export type ShownTheme = Exclude<Theme, "system">;
 
 export const THEME_AS_BUILT: Theme = "system";
 
-export const THEME_LABELS: Record<Theme, string> = { system: "System", light: "Light", dark: "Dark" };
+export const THEME_LABELS: Record<Theme, string> = { system: "Follow My Mac", light: "Light", dark: "Dark" };
 
 export const isTheme = (value: unknown): value is Theme => THEMES.some((theme) => theme === value);
 

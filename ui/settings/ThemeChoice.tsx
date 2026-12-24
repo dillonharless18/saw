@@ -8,8 +8,7 @@ import { THEME_LABELS, THEMES, type Theme } from "./theme";
 export type ThemeChoiceBridge = Pick<Bridge, "theme" | "setTheme" | "onTheme">;
 
 export function ThemeChoice({ bridge }: { bridge: ThemeChoiceBridge }) {
-  const ids = useId();
-  const hintId = `${ids}-hint`;
+  const hintId = useId();
   const { theme, failed: readFailed } = useKeptTheme(bridge);
   const [failed, setFailed] = useState<string | null>(null);
 
@@ -23,17 +22,18 @@ export function ThemeChoice({ bridge }: { bridge: ThemeChoiceBridge }) {
     <>
       {theme !== null && (
         <fieldset className="settings-choice" aria-describedby={hintId}>
-          <legend>Theme</legend>
-          {THEMES.map((each) => (
-            <label key={each} className="dialog-check">
-              <input type="radio" name={`${ids}-theme`} value={each} checked={each === theme} onChange={() => void pick(each)} />
-              {THEME_LABELS[each]}
-            </label>
-          ))}
+          <legend>Brightness</legend>
+          <div className="segmented">
+            {THEMES.map((each) => (
+              <button key={each} type="button" aria-pressed={each === theme} onClick={() => void pick(each)}>
+                {THEME_LABELS[each]}
+              </button>
+            ))}
+          </div>
         </fieldset>
       )}
       <p id={hintId} className="settings-hint">
-        System follows your Mac's light or dark appearance as it changes; Light and Dark keep SAW that way whatever your Mac does. It is kept for SAW as a whole.
+        Follow My Mac goes light or dark when your Mac does. It is kept for SAW as a whole.
       </p>
       {readFailed !== null && <p role="alert">{readFailed}</p>}
       {failed !== null && <p role="alert">{failed}</p>}

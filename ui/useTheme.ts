@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 
 import type { Bridge } from "./bridge";
-import { messageOf } from "./errors";
-import { shownTheme, THEME_AS_BUILT, type Theme } from "./settings/theme";
+import { shownTheme, THEME_AS_BUILT, type ShownTheme, type Theme } from "./settings/theme";
+import { useKeptForSaw, type KeptForSaw } from "./useKeptForSaw";
 
 export type ThemeBridge = Pick<Bridge, "theme" | "onTheme">;
 
@@ -10,24 +10,15 @@ const MACOS_IS_LIGHT = "(prefers-color-scheme: light)";
 
 const macosLooks = () => window.matchMedia?.(MACOS_IS_LIGHT);
 
+const KEPT_THEME: KeptForSaw<ThemeBridge, Theme> = {
+  read: (bridge) => bridge.theme(),
+  listen: (bridge, heard) => bridge.onTheme(heard),
+  couldNotRead: "SAW could not read its theme",
+};
+
 export function useKeptTheme(bridge: ThemeBridge): { theme: Theme | null; failed: string | null } {
-  const [theme, setTheme] = useState<Theme | null>(null);
-  const [failed, setFailed] = useState<string | null>(null);
-  useEffect(() => {
-    let heard = false;
-    const stop = bridge.onTheme((now) => {
-      heard = true;
-      setTheme(now);
-    });
-    bridge.theme().then(
-      (kept) => {
-        if (!heard) setTheme(kept);
-      },
-      (why: unknown) => setFailed(`SAW could not read its theme: ${messageOf(why)}`),
-    );
-    return stop;
-  }, [bridge]);
-  return { theme, failed };
+  const { value, failed } = useKeptForSaw(bridge, KEPT_THEME);
+  return { theme: value, failed };
 }
 
 function useMacosIsLight(): boolean {
@@ -42,16 +33,20 @@ function useMacosIsLight(): boolean {
   return light;
 }
 
-export function useTheme(bridge: ThemeBridge): void {
+export function useShownTheme(bridge: ThemeBridge): { shown: ShownTheme; failed: string | null } {
   const { theme: kept, failed } = useKeptTheme(bridge);
-  const theme = kept ?? THEME_AS_BUILT;
+  const macosIsLight = useMacosIsLight();
+  return { shown: shownTheme(kept ?? THEME_AS_BUILT, macosIsLight), failed };
+}
+
+export function useTheme(bridge: ThemeBridge): void {
+  const { shown, failed } = useShownTheme(bridge);
   useEffect(() => {
     if (failed !== null) console.error(failed);
   }, [failed]);
-  const macosIsLight = useMacosIsLight();
   useLayoutEffect(() => {
-    document.documentElement.dataset.theme = shownTheme(theme, macosIsLight);
-  }, [theme, macosIsLight]);
+    document.documentElement.dataset.theme = shown;
+  }, [shown]);
   useLayoutEffect(
     () => () => {
       delete document.documentElement.dataset.theme;

@@ -7,6 +7,11 @@ describe("a word's typed syllables", () => {
     expect(splitTyped("tomorrow", "tomorrow")).toEqual({ syllables: "tomorrow" });
   });
 
+  it("are split at an en or em dash too, as a keyboard may turn hyphens into them", () => {
+    expect(splitTyped("tomorrow", "to–mor—row")).toEqual({ syllables: "to-mor-row" });
+    expect(wordSplitTyped("to–mor—row")).toEqual({ word: "tomorrow", syllables: "to-mor-row" });
+  });
+
   it("are refused when they don't spell the word, leave a syllable empty, or are more than sixteen", () => {
     expect(splitTyped("tomorrow", "to-mo-row")).toEqual({ refused: '"to-mo-row" is not "tomorrow" split by hyphens, such as "tomo-rrow", in up to 16 syllables.' });
     expect(splitTyped("tomorrow", "to--morrow")).toHaveProperty("refused");

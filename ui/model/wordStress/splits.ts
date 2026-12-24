@@ -18,17 +18,26 @@ export const splitShown = (syllables: readonly string[]): string => syllables.jo
 export const splitsIn = (splits: SyllableSplits, language: string): Splits =>
   new Map(Object.entries(splits[language] ?? {}).map(([word, typed]) => [word, syllablesOf(typed)]));
 
-export type SplitTyped = { syllables: string } | { refused: string };
+export type Refused = { refused: string };
+
+export type SplitTyped = { syllables: string } | Refused;
+
+const DASHES_TYPED_FOR_HYPHENS = /[–—]/g;
 
 export function splitTyped(word: string, typed: string): SplitTyped {
-  const syllables = syllablesOf(typed.trim()).map(wordKey);
+  const syllables = syllablesOf(typed.trim().replace(DASHES_TYPED_FOR_HYPHENS, SYLLABLE_MARK)).map(wordKey);
   const spells = syllables.every((syllable) => syllable !== "") && syllables.join("") === word;
   if (!spells || syllables.length > MOST_TYPED_SYLLABLES)
     return { refused: `"${typed}" is not "${word}" split by hyphens, such as ${exampleOf(word)}, in up to ${MOST_TYPED_SYLLABLES} syllables.` };
   return { syllables: splitShown(syllables) };
 }
 
-export type WordSplitTyped = { word: string; syllables: string } | { refused: string };
+export interface WordSplit {
+  word: string;
+  syllables: string;
+}
+
+export type WordSplitTyped = WordSplit | Refused;
 
 export function wordSplitTyped(typed: string): WordSplitTyped {
   const word = oneWordKey(typed);

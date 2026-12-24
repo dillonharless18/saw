@@ -295,6 +295,43 @@ describe("a word's syllables typed by hand with no mark on it", () => {
     expect(bridge.syllableSplitCalls).toEqual([]);
   });
 
+  it("replace the split a word already has, and typing the kept split again empties the field too", async () => {
+    const { bridge, user } = await lyricsOpen();
+    await typedUnderLyrics(user, "sk-y");
+    await waitFor(() => expect(everyMark()?.textContent).toContain("syllables typed sk-y"));
+
+    await typedUnderLyrics(user, "s-ky");
+    await waitFor(() => expect(everyMark()?.textContent).toContain("sky (English): no stress mark; syllables typed s-ky"));
+    expect(newSplit().value).toBe("");
+
+    await typedUnderLyrics(user, "S-ky");
+    await waitFor(() => expect(newSplit().value).toBe(""));
+    expect(bridge.syllableSplitCalls.map(({ syllables }) => syllables)).toEqual(["sk-y", "s-ky", "s-ky"]);
+  });
+
+  it("stay in the field, half typed, when another word goes back to its notes", async () => {
+    const { user } = await lyricsOpen();
+    await typedUnderLyrics(user, "sk-y");
+    await waitFor(() => expect(everyMark()).toBeTruthy());
+
+    await user.type(newSplit(), "the");
+    await user.click(screen.getByRole("button", { name: 'Take the syllables of "sky" from the notes' }));
+
+    await waitFor(() => expect(everyMark()).toBeNull());
+    expect(newSplit().value).toBe("the");
+  });
+
+  it("stay in the field when SAW's core refuses them, and the refusal is said in the notice line", async () => {
+    const { bridge, user } = await lyricsOpen();
+    bridge.setSyllableSplit = async () => Promise.reject(new Error("no more than 5000 words can have typed syllables"));
+
+    await typedUnderLyrics(user, "sk-y");
+
+    await screen.findByText('The syllables of "sky" were not typed: no more than 5000 words can have typed syllables');
+    expect(newSplit().value).toBe("sk-y");
+    expect(everyMark()).toBeNull();
+  });
+
   it("are kept in the language picked, which stays picked for the next word", async () => {
     const { bridge, user } = await lyricsOpen();
     expect(language().value).toBe("en");

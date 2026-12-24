@@ -23,10 +23,14 @@ menu on the roll's marks would need a check's marks to hang from.
 - **Any word can be typed, sung yet or not**, as with Claude. A split for a
   word no note sings waits until one does.
 - **The language starts on the one every entry shares, else English**, and
-  stays as picked while Lyrics is open.
-- **The field empties when the split is kept and keeps the keyboard**; a
-  refusal is said under it and what was typed stays. The entry's own field
-  follows the same rule.
+  stays as picked while the list is showing.
+- **The field empties when the split it sent is kept, and keeps the
+  keyboard.** No other change to the splits touches what is being typed. A
+  split the field's own rule refuses is said under it; one the core refuses is
+  said in SAW's notice line; either way what was typed stays. The entry's own
+  field follows the same rule.
+- **An en or em dash counts as a hyphen** in a typed split, for the field, the
+  entry and Claude alike, since a keyboard may turn hyphens into them.
 
 ## Consequences
 

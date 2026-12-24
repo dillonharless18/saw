@@ -4510,6 +4510,10 @@ button.chat-picture {
   color: var(--text-muted);
 }
 
+.stress-mark-any-word .stress-mark-split {
+  flex-wrap: wrap;
+}
+
 .roll-rows {
   position: absolute;
   inset: 0;

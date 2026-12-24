@@ -2,7 +2,7 @@ import { useId, useState, type FormEvent } from "react";
 import type { StressOverrides, SyllableSplits } from "../bridge";
 import { isOneOf } from "../model/toolRequests";
 import { LANGUAGE_NAMES, LANGUAGES, STRESS_IN_WORDS, type Language, type Stress } from "../model/wordStress/port";
-import { splitShown, splitTyped, wordSplitTyped, type WordSplitTyped } from "../model/wordStress/splits";
+import { splitShown, splitTyped, wordSplitTyped, type Refused, type WordSplit } from "../model/wordStress/splits";
 import { languageOffered, wordsMarked, type WordMarked } from "../model/wordStress/wordsMarked";
 
 export interface StressMarkListProps {
@@ -20,40 +20,47 @@ const syllablesShown = (syllables: readonly string[] | null) => (syllables ? `sy
 
 const languageNamed = (language: string) => (isOneOf(LANGUAGES, language) ? LANGUAGE_NAMES[language] : language);
 
-type Refused = { refused: string };
-
 interface TypedSplit<Split> {
-  start: string;
-  startAgainWhen: string;
+  shown: string;
   read(typed: string): Split | Refused;
   onRead(split: Split): void;
+  isKept(sent: Split): boolean;
 }
 
-function useTypedSplit<Split extends object>({ start, startAgainWhen, read, onRead }: TypedSplit<Split>) {
-  const [typed, setTyped] = useState(start);
+function useTypedSplit<Split extends object>({ shown, read, onRead, isKept }: TypedSplit<Split>) {
+  const [typed, setTyped] = useState(shown);
   const [refused, setRefused] = useState<string | null>(null);
-  const [startedWhen, setStartedWhen] = useState(startAgainWhen);
-  if (startedWhen !== startAgainWhen) {
-    setStartedWhen(startAgainWhen);
-    setTyped(start);
+  const [sent, setSent] = useState<Split | null>(null);
+  const [shownBefore, setShownBefore] = useState(shown);
+  const sentIsKept = sent !== null && isKept(sent);
+  if (sentIsKept || shownBefore !== shown) {
+    setSent(null);
+    setShownBefore(shown);
+    setTyped(shown);
     setRefused(null);
   }
+  const type = (text: string) => {
+    setTyped(text);
+    setSent(null);
+  };
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const split = read(typed);
     setRefused("refused" in split ? split.refused : null);
-    if (!("refused" in split)) onRead(split);
+    if ("refused" in split) return;
+    setSent(split);
+    onRead(split);
   };
-  return { typed, setTyped, refused, submit };
+  return { typed, type, refused, submit };
 }
 
 function SplitField({ entry, onSplit }: { entry: WordMarked; onSplit: StressMarkListProps["onSplit"] }) {
   const kept = entry.syllables ? splitShown(entry.syllables) : "";
-  const { typed, setTyped, refused, submit } = useTypedSplit({
-    start: kept,
-    startAgainWhen: kept,
+  const { typed, type, refused, submit } = useTypedSplit({
+    shown: kept,
     read: (text) => splitTyped(entry.word, text),
     onRead: ({ syllables }) => onSplit(entry.language, entry.word, syllables),
+    isKept: ({ syllables }) => syllables === kept,
   });
   return (
     <form className="stress-mark-split" onSubmit={submit}>
@@ -61,7 +68,7 @@ function SplitField({ entry, onSplit }: { entry: WordMarked; onSplit: StressMark
         aria-label={`Syllables of "${entry.word}", split by hyphens`}
         placeholder="to-mor-row"
         value={typed}
-        onChange={(event) => setTyped(event.target.value)}
+        onChange={(event) => type(event.target.value)}
       />
       <button type="submit" className="quiet" aria-label={`Type the syllables of "${entry.word}"`}>
         Set
@@ -83,19 +90,28 @@ interface AnyWordSplitFieldProps {
   onSplit: StressMarkListProps["onSplit"];
 }
 
+interface WordSplitIn extends WordSplit {
+  language: Language;
+}
+
+const isKeptIn = (splits: SyllableSplits, { language, word, syllables }: WordSplitIn) => splits[language]?.[word] === syllables;
+
 function AnyWordSplitField({ splits, language, onLanguage, onSplit }: AnyWordSplitFieldProps) {
   const field = useId();
-  const { typed, setTyped, refused, submit } = useTypedSplit<Exclude<WordSplitTyped, Refused>>({
-    start: "",
-    startAgainWhen: JSON.stringify(splits),
-    read: wordSplitTyped,
-    onRead: ({ word, syllables }) => onSplit(language, word, syllables),
+  const { typed, type, refused, submit } = useTypedSplit<WordSplitIn>({
+    shown: "",
+    read: (text) => {
+      const split = wordSplitTyped(text);
+      return "refused" in split ? split : { ...split, language };
+    },
+    onRead: (split) => onSplit(split.language, split.word, split.syllables),
+    isKept: (sent) => isKeptIn(splits, sent),
   });
   return (
     <form className="stress-mark-any-word" aria-label="Type any word's syllables" onSubmit={submit}>
       <label htmlFor={field}>Any word's syllables, split by hyphens</label>
       <div className="stress-mark-split">
-        <input id={field} placeholder="to-mor-row" value={typed} onChange={(event) => setTyped(event.target.value)} />
+        <input id={field} placeholder="to-mor-row" value={typed} onChange={(event) => type(event.target.value)} />
         <select aria-label="The word's language" value={language} onChange={(event) => isOneOf(LANGUAGES, event.target.value) && onLanguage(event.target.value)}>
           {LANGUAGES.map((each) => (
             <option key={each} value={each}>

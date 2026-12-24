@@ -296,8 +296,9 @@ impl EffectHelpers {
     pub fn give_back_the_states_curves_let_go(&mut self) {
         let by = Instant::now() + CONTROLS_ANSWERED_WITHIN;
         for chain in &mut self.chains {
-            let refused = chain.effects.iter_mut().fold(false, |refused, kept| kept.given_its_state_back_if_wanted(by) == Restating::Refused || refused);
-            chain.latency_changed |= refused;
+            for kept in &mut chain.effects {
+                chain.latency_changed |= kept.given_its_state_back_if_wanted(by) == Restating::Refused;
+            }
         }
     }
 

@@ -193,6 +193,8 @@ function withWord(all: WordsByLanguage, language: string, word: string, value: s
 }
 
 const FAKE_PROJECT_BARS = 2;
+const ONE_GREY_PIXEL_PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg==";
+const windowPictured = () => Uint8Array.from(atob(ONE_GREY_PIXEL_PNG), (byte) => byte.charCodeAt(0));
 const GLIDE_AT_REST_MS = 50;
 const FAKE_TICKS_PER_BAR = 3_840;
 
@@ -2777,7 +2779,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     lookAtWindowCalls: 0,
     async lookAtWindow(): Promise<Blob> {
       fake.lookAtWindowCalls += 1;
-      return new Blob(["png"], { type: "image/png" });
+      return new Blob([windowPictured()], { type: "image/png" });
     },
     restartPluginNamedCalls: [] as string[],
     restartPluginTold: 'Restarted the plugins on "Vocal Guide": they are running now.' as string,

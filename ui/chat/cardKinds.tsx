@@ -37,12 +37,10 @@ export interface LiveCardsAt extends CardsAt {
 
 type CardName = keyof UnclaimedCards;
 
-const ONLY_ONCE_THE_REPLY_ENDS = "only once the reply ends";
-
 interface CardKind<K extends CardName> {
   claimed(held: UnclaimedCards[K], carded: ReadonlySet<number>): Cards[K];
   settled(card: Cards[K], at: SettledCardsAt): ReactNode;
-  live: ((held: UnclaimedCards[K], at: LiveCardsAt) => ReactNode) | typeof ONLY_ONCE_THE_REPLY_ENDS;
+  live(held: UnclaimedCards[K], at: LiveCardsAt): ReactNode;
 }
 
 const notYetCarded = (proposal: ProposalLink | null, carded: ReadonlySet<number>): ProposalLink | undefined =>
@@ -100,7 +98,7 @@ const CARD_KINDS: { [K in CardName]: CardKind<K> } = {
   lookedAt: {
     claimed: unlessEmpty,
     settled: (pictures) => <LookedAtWindow pictures={pictures} />,
-    live: ONLY_ONCE_THE_REPLY_ENDS,
+    live: (pictures) => <LookedAtWindow pictures={pictures} />,
   },
   exported: {
     claimed: unlessEmpty,
@@ -126,10 +124,7 @@ export function claimCards(
 
 const settledCard = <K extends CardName>(name: K, cards: Cards, at: SettledCardsAt): ReactNode => CARD_KINDS[name].settled(cards[name], at);
 
-function liveCard<K extends CardName>(name: K, held: UnclaimedCards, at: LiveCardsAt): ReactNode {
-  const { live } = CARD_KINDS[name];
-  return live === ONLY_ONCE_THE_REPLY_ENDS ? null : live(held[name], at);
-}
+const liveCard = <K extends CardName>(name: K, held: UnclaimedCards, at: LiveCardsAt): ReactNode => CARD_KINDS[name].live(held[name], at);
 
 export function SettledCards({ cards, at }: { cards: Cards; at: SettledCardsAt }) {
   return CARD_NAMES.map((name) => <Fragment key={name}>{settledCard(name, cards, at)}</Fragment>);

@@ -75,17 +75,45 @@ describe("Claude looks at SAW's window", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Picture" })).toBeNull());
   });
 
-  it("known bug 512: the line saying Claude looked at the window shows only once the reply ends", async () => {
-    const provider = createScriptedProvider(asks(LOOK), stalls("Still looking at the mix…"));
+  async function askWhileItLooks(after: Parameters<typeof createScriptedProvider>[number]) {
+    const provider = createScriptedProvider(asks(LOOK), after);
     const bridge = createFakeBridge(project);
     await renderLoaded(<App bridge={bridge} createProvider={() => provider} pictureDrawing={drawingOf({ width: 1200, height: 800 })} />);
     const user = userEvent.setup();
     await user.click(screen.getByLabelText("Ask Claude"));
     await user.keyboard("does my mix look balanced?{Enter}");
+    return { bridge, user };
+  }
+
+  const lookedLines = () => screen.queryAllByRole("button", { name: "Claude looked at the window" });
+
+  it("shows the line as soon as Claude has looked, while the reply is still being written, and its picture opens", async () => {
+    const { bridge, user } = await askWhileItLooks(stalls("Still looking at the mix…"));
     await screen.findByText("Still looking at the mix…");
 
     expect(bridge.lookAtWindowCalls).toBe(1);
-    expect(screen.queryByRole("button", { name: "Claude looked at the window" })).toBeNull();
+    expect(lookedLines()).toHaveLength(1);
+    await user.click(lookedLines()[0]);
+    const shown = await screen.findByRole("dialog", { name: "Picture" });
+    expect(shown.querySelector("img")?.getAttribute("src")).toBe(`data:image/png;base64,${WINDOW_AS_IT_IS}`);
+  });
+
+  it("keeps the line once when the reply is stopped after the look", async () => {
+    const { user } = await askWhileItLooks(stalls("Still looking at the mix…"));
+    await screen.findByText("Still looking at the mix…");
+
+    await user.click(screen.getByRole("button", { name: "Stop" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Stop" })).toBeNull());
+
+    expect(lookedLines()).toHaveLength(1);
+  });
+
+  it("keeps the line once when the reply fails after the look", async () => {
+    await askWhileItLooks(new Error("the connection dropped"));
+    await screen.findByText(/the connection dropped/);
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Stop" })).toBeNull());
+
+    expect(lookedLines()).toHaveLength(1);
   });
 
   it("tells Claude when SAW could not take the picture, and shows no line", async () => {

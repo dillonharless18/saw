@@ -14,12 +14,12 @@ export const choiceGivingKeysBack = (action: (chosen: string) => void) => (event
   action(event.target.value);
 };
 
-export type DismissedFrom = "keyboard" | "pointer";
+type DismissedFrom = "keyboard" | "pointer";
 export type Dismiss = (from: DismissedFrom) => void;
 
-export const dismissedByClick = (dismiss: Dismiss) => (event: React.MouseEvent) => dismiss(isPointerClick(event) ? "pointer" : "keyboard");
+export const dismissingOnClick = (dismiss: Dismiss) => (event: React.MouseEvent) => dismiss(isPointerClick(event) ? "pointer" : "keyboard");
 
-export const dismissedByEscape = (dismiss: Dismiss) => closingOnEscape(() => dismiss("keyboard"));
+export const dismissingOnEscape = (dismiss: Dismiss) => closingOnEscape(() => dismiss("keyboard"));
 
 export function useKeysBackToOpener(close: () => void) {
   const opener = useRef<HTMLButtonElement>(null);

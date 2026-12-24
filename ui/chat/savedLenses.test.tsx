@@ -169,13 +169,15 @@ describe("the question before deleting a saved lens", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
-  it("says its warning to a screen reader as the question's description", async () => {
+  it("says its warning to a screen reader as the description of the question and of Keep it, where the keyboard lands", async () => {
     const { user } = await renderApp(project, saving(jazzMetal));
+    const warning = "Delete Jazz-metal? Projects using it keep their copy.";
 
     await openLenses(user);
     await user.click(await lensesPanel().findByRole("button", { name: "Delete Jazz-metal" }));
 
-    expect(lensesPanel().getByRole("group", { name: "Delete Jazz-metal?", description: "Delete Jazz-metal? Projects using it keep their copy." })).toBeTruthy();
+    expect(lensesPanel().getByRole("group", { name: "Delete Jazz-metal?", description: warning })).toBeTruthy();
+    expect(lensesPanel().getByRole("button", { name: "Keep it", description: warning })).toBe(document.activeElement);
   });
 });
 

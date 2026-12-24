@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 
 import type { Bridge, LensBlend, ProjectLens, SavedLensesRead } from "../bridge";
 import { messageOf } from "../errors";
-import { dismissedByClick, useKeysBackToOpener, type Dismiss } from "../givingKeysBack";
+import { dismissingOnClick, useKeysBackToOpener, type Dismiss } from "../givingKeysBack";
 import { lensOf, type Lens } from "../model/lenses";
 import { droppedParts, droppedWorded, isInUse, renamed, savedCopy, unreadable, withoutSaved, withSaved } from "../model/savedLenses";
 import type { Checked } from "../model/toolRequests";
@@ -119,7 +119,7 @@ function AskingToDelete({ name, onDelete, onKeep }: { name: string; onDelete(): 
       <button type="button" onClick={onDelete}>
         Delete
       </button>
-      <button type="button" className="quiet" autoFocus onClick={dismissedByClick(onKeep)}>
+      <button type="button" className="quiet" autoFocus aria-describedby={warning} onClick={dismissingOnClick(onKeep)}>
         Keep it
       </button>
     </div>

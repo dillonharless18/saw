@@ -1,7 +1,7 @@
 import { useId, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 
 import { DICTATION_KEY_NAME } from "../appKeys";
-import { dismissedByClick, dismissedByEscape, type Dismiss } from "../givingKeysBack";
+import { dismissingOnClick, dismissingOnEscape, type Dismiss } from "../givingKeysBack";
 import { FormattedReply } from "./FormattedReply";
 import { stepsSummary } from "./stepList";
 import type { WhatClaudeHas } from "./restoredHistory";
@@ -53,7 +53,7 @@ export function ChatHeader({ canClear, keyReady, answering, showingLyrics, lens,
 export function ClearConfirm({ answering, onClear, onCancel }: { answering: boolean; onClear(): void; onCancel: Dismiss }) {
   const warning = useId();
   return (
-    <div role="alertdialog" aria-label="Clear chat" aria-describedby={warning} className="chat-confirm" onKeyDown={dismissedByEscape(onCancel)}>
+    <div role="alertdialog" aria-label="Clear chat" aria-describedby={warning} className="chat-confirm" onKeyDown={dismissingOnEscape(onCancel)}>
       <p id={warning}>
         Clear the whole conversation? It is removed from the saved project too and cannot be brought back. The music, the
         undo history and the Lyrics list are not touched.
@@ -62,7 +62,7 @@ export function ClearConfirm({ answering, onClear, onCancel }: { answering: bool
         <button type="button" disabled={answering} onClick={onClear}>
           Clear
         </button>
-        <button type="button" autoFocus onClick={dismissedByClick(onCancel)}>
+        <button type="button" autoFocus onClick={dismissingOnClick(onCancel)}>
           Cancel
         </button>
       </div>

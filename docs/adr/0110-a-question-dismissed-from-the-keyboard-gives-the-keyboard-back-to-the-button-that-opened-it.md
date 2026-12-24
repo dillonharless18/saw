@@ -31,9 +31,11 @@ no longer on the page.
   the page has drawn the opener again.
 - **The question says where it was dismissed from.** A click whose
   `detail` is 0 was a key pressed on the button and is `"keyboard"`; any
-  other click is `"pointer"` (`dismissedByClick`, the same test
-  `clickGivingKeysBack` makes). Escape is `"keyboard"`
-  (`dismissedByEscape`).
+  other click is `"pointer"` (`dismissingOnClick`, the same test
+  `clickGivingKeysBack` makes). Escape, in a question that takes it, is
+  `"keyboard"` (`dismissingOnEscape`). Of the three only Clear chat
+  takes Escape: in Settings it closes the window, and in the Lens panel
+  it is the app's.
 - **After a pointer click nothing is focused.** The keeping button goes
   with the question, the keyboard falls to the page, and the app's keys
   work, as after any other click.
@@ -41,20 +43,33 @@ no longer on the page.
   disabled once the thing is done: there is nothing left to clear or
   delete.
 - **Each question's element names its warning as its description**
-  (`aria-describedby`), so a screen reader that lands on the keeping
-  button can say what would be lost.
+  (`aria-describedby`), so a screen reader can say what would be lost.
+  Clear chat is an `alertdialog`, whose description is read as the
+  keyboard enters it. The other two are a `group`, whose description a
+  screen reader may not read, so their keeping button, where the
+  keyboard lands, names the warning as its own description too.
 
 ## Consequences
 
 - A new question in the page that takes the keyboard when it opens
   should use the hook, and hand `dismiss` to its keeping button through
-  `dismissedByClick`.
+  `dismissingOnClick`.
+- If the opener cannot take the keyboard when the question closes (it
+  is disabled, or not on the page), the keyboard falls to the page, as
+  it did before. None of the three can be dismissed in that state:
+  Clear chat is disabled only while Claude answers or there is nothing
+  to clear, and its question is called off when an answer starts.
 - The rule covers these three questions only. Where the keyboard goes
   when any other box opens or closes (a dialog, a small window, the
   saved lens's Rename form) is not decided here.
 - A keyboard dismissal draws the owning component once more, to clear
   what the opener was owed.
-- Whether VoiceOver in the Mac's web view reads the description of the
-  two `role="group"` questions when the keyboard lands inside is not
-  checked. Chrome's accessibility tree carries it for Clear chat and
-  for Delete All, the two looked at there.
+- No screen reader was run. Chrome's accessibility tree carries the
+  description for Clear chat's question and for Delete All's question
+  and its Cancel, the two questions looked at there. A screen reader
+  that does read a group's description would say the warning of those
+  two questions twice.
+- Return held down on a keeping button dismisses the question, and each
+  repeat of the key then presses whichever button has the keyboard, so
+  the question opens and closes until the key is let go (bugs 479). It
+  never reaches the button that deletes.

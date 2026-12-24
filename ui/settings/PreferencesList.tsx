@@ -2,7 +2,7 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 
 import type { Bridge, Preference, PreferenceChange } from "../bridge";
 import { messageOf } from "../errors";
-import { dismissedByClick, useKeysBackToOpener, type Dismiss } from "../givingKeysBack";
+import { dismissingOnClick, useKeysBackToOpener, type Dismiss } from "../givingKeysBack";
 import { preferencesSent, MOST_PREFERENCE_CHARACTERS } from "../model/preferences";
 
 export type PreferencesBridge = Pick<Bridge, "preferences" | "changePreferences">;
@@ -58,7 +58,7 @@ function AskingToDeleteAll({ count, onDeleteAll, onCancel }: { count: number; on
       <button type="button" onClick={onDeleteAll}>
         Delete All
       </button>
-      <button type="button" autoFocus onClick={dismissedByClick(onCancel)}>
+      <button type="button" autoFocus aria-describedby={warning} onClick={dismissingOnClick(onCancel)}>
         Cancel
       </button>
     </div>

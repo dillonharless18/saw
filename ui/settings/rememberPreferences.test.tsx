@@ -147,7 +147,7 @@ describe("Claude: Remember My Preferences", () => {
     expect(bridge.preferencesKept).toEqual([SWUNG, D_MINOR]);
   });
 
-  it("dismissed by Return on Cancel, puts the keyboard back on Delete All", async () => {
+  it("the Delete All question, dismissed by Return on Cancel, puts the keyboard back on Delete All", async () => {
     const { list, user } = await openClaudesMemory((fake) => {
       fake.preferencesKept = [SWUNG, D_MINOR];
     });
@@ -159,7 +159,7 @@ describe("Claude: Remember My Preferences", () => {
     expect(document.activeElement).toBe(within(list).getByRole("button", { name: "Delete All" }));
   });
 
-  it("dismissed by a click on Cancel, leaves the keyboard with no control", async () => {
+  it("the Delete All question, dismissed by a click on Cancel, leaves the keyboard with no control", async () => {
     const { list, user } = await openClaudesMemory((fake) => {
       fake.preferencesKept = [SWUNG, D_MINOR];
     });
@@ -171,14 +171,16 @@ describe("Claude: Remember My Preferences", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
-  it("says the Delete All warning to a screen reader as the question's description", async () => {
+  it("says the Delete All warning to a screen reader as the description of the question and of Cancel, where the keyboard lands", async () => {
     const { list, user } = await openClaudesMemory((fake) => {
       fake.preferencesKept = [SWUNG, D_MINOR];
     });
+    const warning = "Delete all 2 preferences Claude remembers? This cannot be undone.";
 
     await user.click(await within(list).findByRole("button", { name: "Delete All" }));
 
-    expect(within(list).getByRole("group", { name: "Delete all preferences", description: "Delete all 2 preferences Claude remembers? This cannot be undone." })).toBeTruthy();
+    expect(within(list).getByRole("group", { name: "Delete all preferences", description: warning })).toBeTruthy();
+    expect(within(list).getByRole("button", { name: "Cancel", description: warning })).toBe(document.activeElement);
   });
 
   it("says in words when the file cannot be read, and offers no changes", async () => {

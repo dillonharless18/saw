@@ -1,17 +1,17 @@
 import { useRef } from "react";
 
-import { movesBetweenItems, useClosedByEscapeOrAPressOutside, useFirstItemFocused } from "../menuFocus";
-import { useKeptOnScreen, type MenuAt } from "../useKeptOnScreen";
+import { movesBetweenItems, useClosedByEscapeOrAPressOutside, useFirstItemFocused } from "./menuFocus";
+import { useKeptOnScreen, type MenuAt } from "./useKeptOnScreen";
 
-export const CUSTOMIZE_TOOLBAR_ITEM = "Customize Toolbar…";
-
-export interface ToolbarMenuProps {
+export interface CustomizeMenuProps {
   at: MenuAt;
+  label: string;
+  item: string;
   onCustomize(): void;
   onClose(): void;
 }
 
-export function ToolbarMenu({ at, onCustomize, onClose }: ToolbarMenuProps) {
+export function CustomizeMenu({ at, label, item, onCustomize, onClose }: CustomizeMenuProps) {
   const menu = useRef<HTMLDivElement>(null);
   const place = useKeptOnScreen(menu, at);
   useClosedByEscapeOrAPressOutside(menu, onClose);
@@ -20,7 +20,7 @@ export function ToolbarMenu({ at, onCustomize, onClose }: ToolbarMenuProps) {
     <div
       ref={menu}
       role="menu"
-      aria-label="Toolbar"
+      aria-label={label}
       className="clip-menu"
       style={{ position: "fixed", left: place.left, top: place.top }}
       onKeyDown={(event) => {
@@ -45,7 +45,7 @@ export function ToolbarMenu({ at, onCustomize, onClose }: ToolbarMenuProps) {
           onCustomize();
         }}
       >
-        {CUSTOMIZE_TOOLBAR_ITEM}
+        {item}
       </button>
     </div>
   );

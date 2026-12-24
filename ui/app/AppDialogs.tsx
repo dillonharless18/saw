@@ -11,7 +11,7 @@ import { SettingsWindow } from "../settings/SettingsWindow";
 import { ApplyToTakeDialog } from "../teachSounds/ApplyToTakeDialog";
 import type { TeachSounds } from "../teachSounds/useTeachSoundsWindow";
 import { CustomizeToolbar } from "../toolbar/CustomizeToolbar";
-import { ToolbarMenu } from "../toolbar/ToolbarMenu";
+import { CustomizeMenu } from "../CustomizeMenu";
 import type { ToolbarHidden } from "../toolbar/toolbarItems";
 import type { Leaving } from "../leaving";
 import type { TryColoursOn } from "../useColourTheme";
@@ -86,7 +86,7 @@ export function AppDialogs({ bridge, files, exports, windows, teachSounds, edits
       {customizing && !askingToLeave && <CustomizeToolbar hidden={toolbarHidden} onChange={setToolbarHidden} onClose={() => setCustomizing(false)} />}
       {savingLayout && !askingToLeave && <SaveLayoutSheet onSave={(name) => bridge.saveLayoutAs(name)} onClose={() => setSavingLayout(false)} />}
       {inAbout && !askingToLeave && <AboutWindow notices={NOTICES_SHIPPED} onClose={() => setInAbout(false)} />}
-      {toolbarMenuAt && !dialogIsUp && <ToolbarMenu at={toolbarMenuAt} onCustomize={openCustomizeToolbar} onClose={() => setToolbarMenuAt(null)} />}
+      {toolbarMenuAt && !dialogIsUp && <CustomizeMenu at={toolbarMenuAt} label="Toolbar" item="Customize Toolbar…" onCustomize={openCustomizeToolbar} onClose={() => setToolbarMenuAt(null)} />}
       {teachSounds.asking && !askingToLeave && <ApplyToTakeDialog onApply={teachSounds.apply} onDontApply={teachSounds.dontApply} />}
       {saveFirstAnswer && <SaveFirstDialog onSave={() => saveFirstAnswer(true)} onCancel={() => saveFirstAnswer(false)} />}
       {includeSilentAnswer && (

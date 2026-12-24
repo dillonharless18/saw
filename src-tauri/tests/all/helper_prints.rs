@@ -58,7 +58,6 @@ fn what_a_plugin_prints_to_stdout_as_it_loads_and_renders_lands_in_the_helpers_l
     drop((helper, asker));
 
     let logged = fs::read_to_string(&log).unwrap();
-    let _a_left_temporary_file_is_harmless = fs::remove_file(&log);
 
     assert!(logged.contains(CHATTY_SAYS_AS_IT_LOADS), "the helper's log was {logged:?}");
     assert!(logged.contains(CHATTY_SAYS_AS_IT_RENDERS), "the helper's log was {logged:?}");

@@ -20,6 +20,20 @@ fn rust_files_in(folder: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
+const WAYS_TO_THE_TEMP_FOLDER: [&str; 5] = ["temp_dir", "\"TMPDIR\"", "\"/tmp", "tempfile", "NSTemporaryDirectory"];
+
+fn builds_under_the_temp_folder(source: &str) -> bool {
+    WAYS_TO_THE_TEMP_FOLDER.iter().any(|way| source.contains(way))
+}
+
+#[test]
+fn every_way_to_the_temp_folder_is_seen() {
+    for source in ["std::env::temp_dir ()", "env::var(\"TMPDIR\")", "Path::new(\"/tmp/x\")", "tempfile::tempdir()", "NSTemporaryDirectory()"] {
+        assert!(builds_under_the_temp_folder(source), "{source}");
+    }
+    assert!(!builds_under_the_temp_folder("env!(\"CARGO_TARGET_TMPDIR\")"));
+}
+
 #[test]
 fn no_source_but_the_helper_builds_a_path_under_the_temp_folder() {
     let root = workspace();
@@ -27,7 +41,7 @@ fn no_source_but_the_helper_builds_a_path_under_the_temp_folder() {
         .iter()
         .flat_map(|top| rust_files_in(&root.join(top)))
         .filter(|file| !file.starts_with(root.join(THE_HELPER)))
-        .filter(|file| fs::read_to_string(file).unwrap().contains("temp_dir()"))
+        .filter(|file| builds_under_the_temp_folder(&fs::read_to_string(file).unwrap()))
         .map(|file| file.strip_prefix(&root).unwrap().display().to_string())
         .collect();
     assert!(builders.is_empty(), "these build their own paths under the temp folder, which nothing removes; call saw_test_folders::scratch instead: {builders:?}");

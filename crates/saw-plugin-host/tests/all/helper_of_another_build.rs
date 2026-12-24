@@ -8,7 +8,7 @@ use saw_plugin_host::link::Helper;
 use crate::common::SAMPLE_RATE;
 
 fn a_helper_that_says(first_line: &str) -> PathBuf {
-    let folder = saw_test_folders::scratch("helper-of-another-build");
+    let folder = saw_test_folders::scratch(&format!("helper-of-another-build-{}", first_line.replace(" ", "-")));
     fs::create_dir_all(&folder).expect("a folder for the stand-in");
     let program = folder.join("stand-in");
     fs::write(&program, format!("#!/bin/sh\necho '{first_line}'\nsleep 5\n")).expect("the stand-in is written");

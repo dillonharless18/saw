@@ -26,6 +26,7 @@ fn every_dependency_is_built_only_on_macos() {
     let (_, everywhere_dependencies) = everywhere.split_once("[dependencies]").expect("a dependency table");
     assert_eq!(everywhere_dependencies.trim(), "");
     let (macos, after) = macos.split_once("\n[").unwrap_or((macos, ""));
-    assert!(after.is_empty() || after.starts_with("dev-dependencies]\n") && !after.contains("\n["), "only test-only dependencies may follow: {after}");
+    let test_only = after.strip_prefix("dev-dependencies]\n").unwrap_or(after);
+    assert!(after.is_empty() || (test_only != after && test_only.lines().filter(|line| !line.trim().is_empty()).all(|line| line.starts_with("saw-") && line.contains("path ="))), "only our own test-only crates may follow: {after}");
     assert!(macos.lines().filter(|line| !line.trim().is_empty()).all(|line| line.starts_with("objc2-") || line.starts_with("objc2 =")));
 }

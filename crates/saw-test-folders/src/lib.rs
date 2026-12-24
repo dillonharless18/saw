@@ -1,14 +1,21 @@
 use std::cell::RefCell;
 use std::fs;
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 pub fn scratch(label: &str) -> PathBuf {
-    let path = std::env::temp_dir().join(format!("saw-test-{}-{label}", std::process::id()));
+    let path = std::env::temp_dir().join(format!("saw-test-{}-{:016x}-{label}", std::process::id(), this_tests_mark()));
     let left_by_an_earlier_run = remove_all(std::slice::from_ref(&path));
     assert!(left_by_an_earlier_run.is_empty(), "{path:?} is left from an earlier run and cannot be removed");
     ASKED_FOR_ON_THIS_THREAD.with(|asked| asked.borrow_mut().0.push(path.clone()));
     path
+}
+
+fn this_tests_mark() -> u64 {
+    let mut hasher = DefaultHasher::new();
+    std::thread::current().name().hash(&mut hasher);
+    hasher.finish()
 }
 
 pub fn remove_all(paths: &[PathBuf]) -> Vec<PathBuf> {

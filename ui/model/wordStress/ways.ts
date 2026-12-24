@@ -1,5 +1,6 @@
 import type { WordWays } from "../../bridge";
 import { wayOf, type Sounds, type Way } from "./cmudict";
+import { listedInWordOrder } from "./inWordOrder";
 import { isKnown, known, STRESS_IN_WORDS, UNKNOWN, type StressAnswer, type StressBatch, type WordStress } from "./port";
 
 export const CHOSEN_WAY = "the way you chose";
@@ -33,19 +34,11 @@ export interface ListedWay {
   way: Way;
 }
 
-const inOrder = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-
 export const waysListed = (ways: WordWays): ListedWay[] =>
-  Object.keys(ways)
-    .sort(inOrder)
-    .flatMap((language) =>
-      Object.keys(ways[language])
-        .sort(inOrder)
-        .flatMap((word) => {
-          const way = wayOf(word, ways[language][word]);
-          return way ? [{ language, word, way }] : [];
-        }),
-    );
+  listedInWordOrder(ways, (language, word, sounds) => {
+    const way = wayOf(word, sounds);
+    return way ? [{ language, word, way }] : [];
+  });
 
 export function waysOffered(word: string, ways: readonly Way[], chosen: Sounds | null): readonly Way[] {
   if (chosen === null || ways.some((way) => way.sounds === chosen)) return ways;

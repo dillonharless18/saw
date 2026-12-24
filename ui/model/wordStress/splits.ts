@@ -1,4 +1,5 @@
 import type { SyllableSplits } from "../../bridge";
+import { listedInWordOrder } from "./inWordOrder";
 import { oneWordKey, wordKey } from "./port";
 
 export type Splits = ReadonlyMap<string, readonly string[]>;
@@ -55,10 +56,4 @@ export interface ListedSplit {
 }
 
 export const splitsListed = (splits: SyllableSplits): ListedSplit[] =>
-  Object.keys(splits)
-    .sort()
-    .flatMap((language) =>
-      Object.keys(splits[language])
-        .sort()
-        .map((word) => ({ language, word, syllables: syllablesOf(splits[language][word]) })),
-    );
+  listedInWordOrder(splits, (language, word, typed) => [{ language, word, syllables: syllablesOf(typed) }]);

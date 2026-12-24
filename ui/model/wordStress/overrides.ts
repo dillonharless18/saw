@@ -1,4 +1,5 @@
 import type { StressOverrides } from "../../bridge";
+import { listedInWordOrder } from "./inWordOrder";
 import { isKnown, stressesOfDigits, UNKNOWN, type Stress, type StressAnswer, type StressBatch } from "./port";
 
 export const YOUR_MARK = "your mark";
@@ -25,16 +26,8 @@ export interface ListedOverride {
   stresses: readonly Stress[];
 }
 
-const inOrder = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-
 export const overridesListed = (overrides: StressOverrides): ListedOverride[] =>
-  Object.entries(overrides)
-    .sort(([a], [b]) => inOrder(a, b))
-    .flatMap(([language, words]) =>
-      Object.entries(words)
-        .sort(([a], [b]) => inOrder(a, b))
-        .flatMap(([word, digits]) => {
-          const answer = stressesOfDigits(YOUR_MARK, digits);
-          return isKnown(answer) ? [{ language, word, stresses: answer.stresses }] : [];
-        }),
-    );
+  listedInWordOrder(overrides, (language, word, digits) => {
+    const answer = stressesOfDigits(YOUR_MARK, digits);
+    return isKnown(answer) ? [{ language, word, stresses: answer.stresses }] : [];
+  });

@@ -1,6 +1,7 @@
 import type { ProjectView } from "../../bridge";
 import { NO_OVERRIDES, overridesListed } from "./overrides";
 import { isOneOf } from "../toolRequests";
+import { inTextOrder } from "./inWordOrder";
 import { LANGUAGES, type Language, type Stress } from "./port";
 import { NO_SYLLABLE_SPLITS, splitsListed } from "./splits";
 import { NO_WORD_WAYS, waysListed } from "./ways";
@@ -28,9 +29,7 @@ export interface WordNamed {
 
 const entryKey = ({ language, word }: WordNamed) => `${language} ${word}`;
 
-const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
-
-const inOrder = (a: WordMarked, b: WordMarked) => byText(a.language, b.language) || byText(a.word, b.word);
+const inOrder = (a: WordMarked, b: WordMarked) => inTextOrder(a.language, b.language) || inTextOrder(a.word, b.word);
 
 export function wordsMarked({ stressOverrides, syllableSplits, wordWays }: WordMarks, offered: readonly WordNamed[] = [], places: readonly PlaceListed[] = []): WordMarked[] {
   const marked = new Map<string, WordMarked>();

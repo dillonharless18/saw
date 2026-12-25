@@ -105,6 +105,11 @@ describe("a missing effect's slot, read from a plugins view sent before an edit 
     expect(statesOf(trackChainOf({ id: 7, name: "Keys", effects: ["plugin"], effectsOn: [true], effectSlots: [12] }, late))).toEqual(["late"]);
   });
 
+  it("is found by its slot before an effect still starting is found by the place it was dragged into", () => {
+    const startingThenMissing: PluginsView = { ...plugins(), notRunning: [{ of: keys, effect: 0, state: "starting" }, { of: keys, effect: 1, slot: 12, state: "missing" }] };
+    expect(statesOf(trackChainOf({ id: 7, name: "Keys", effects: ["plugin", "reverb"], effectsOn: [true, true], effectSlots: [12, 11] }, startingThenMissing))).toEqual(["missing", "running"]);
+  });
+
   it("is still read by place for an effect still starting, which holds no slot yet", () => {
     const starting: PluginsView = { ...plugins(), notRunning: [{ of: keys, effect: 1, state: "starting" }] };
     expect(statesOf(trackChainOf({ id: 7, name: "Keys", effects: ["reverb", "plugin"], effectsOn: [true, true], effectSlots: [11, 12] }, starting))).toEqual(["running", "starting"]);

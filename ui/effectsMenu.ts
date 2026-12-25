@@ -1,4 +1,4 @@
-import { EFFECT_KINDS, type BusView, type EditCommand, type EffectKind, type EffectSlot, type EffectStrip, type FoundEffect, type HandStep, type PluginsView, type ProjectView, type TrackView } from "./bridge";
+import { EFFECT_KINDS, type BusView, type EditCommand, type EffectKind, type EffectSlotId, type EffectStrip, type FoundEffect, type HandStep, type PluginsView, type ProjectView, type TrackView } from "./bridge";
 import { busStrip } from "./busActions";
 import { effectStateAt, type PluginState } from "./pluginsNotRunning";
 import { RESCAN_PLUGINS, pluginLabel } from "./soundMenu";
@@ -56,7 +56,7 @@ const labelOf = (id: string, plugins: PluginsView) => {
   return found === undefined ? id : pluginLabel(found);
 };
 
-const placedEffectsOf = (effects: readonly string[], effectsOn: readonly boolean[], slots: readonly EffectSlot[], plugins: PluginsView, strip: EffectStrip): PlacedEffect[] =>
+const placedEffectsOf = (effects: readonly string[], effectsOn: readonly boolean[], slots: readonly EffectSlotId[], plugins: PluginsView, strip: EffectStrip): PlacedEffect[] =>
   effects.map((id, place) => ({
     place,
     label: labelOf(id, plugins),

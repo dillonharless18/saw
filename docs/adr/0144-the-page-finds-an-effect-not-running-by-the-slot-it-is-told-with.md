@@ -30,6 +30,12 @@ its place (bug 501).
   views reaches the page first. An effect whose slot is gone greys nothing.
 - An effect still starting is still matched by place, so for a moment
   after an edit it may grey the effect that took its place (ADR 117).
+- An effect found by its slot is found before one still starting is found
+  by place, so the two never stand on the same effect.
+- Right after another project is opened, the page still holds the closed
+  project's plugins view until the watcher looks; slot ids repeat across
+  projects, so an effect may be greyed for that moment, as places were
+  before (bug 580).
 - A stopped effect is not in the plugins view; the page shows it by the
   strip's stopped notice, as before.
 - The stand-in bridge's strips carry no slots, and its plugins views none,

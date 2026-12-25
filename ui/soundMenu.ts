@@ -1,5 +1,5 @@
 import { isAudioTrack, type FoundPlugin, type HandStep, type PluginsView, type Sound, type SoundView, type TrackView } from "./bridge";
-import { pluginStateAt, type NotRunning, type PluginState } from "./pluginsNotRunning";
+import { instrumentStateOf, type NotRunning, type PluginState } from "./pluginsNotRunning";
 
 export const RESCAN_PLUGINS = "rescan plugins";
 const PLUGIN = "plugin:";
@@ -52,7 +52,7 @@ export const isAnotherChoice = (track: Pick<TrackView, "sound" | "plugin">, valu
 
 export function pluginStateOf(track: Pick<TrackView, "id" | "plugin">, plugins: PluginsView): PluginState {
   if (track.plugin === null) return "running";
-  return pluginStateAt(plugins, { strip: "track", track: track.id });
+  return instrumentStateOf(plugins, { strip: "track", track: track.id });
 }
 
 export const NOT_RUNNING_WORD: Record<NotRunning, string> = { starting: "starting…", late: "didn't start", missing: "missing" };

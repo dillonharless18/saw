@@ -5,8 +5,8 @@ import { A_BUSY_MACHINE_CATCHES_UP_MS, A_TEST_OUTLASTS_ITS_WAITS_MS } from "./te
 import { runOutEverySchedulerSliceAtOnce } from "./testing/busyScheduler";
 import { failATestThatLeavesWindowListeners } from "./testing/listenersLeftBehind";
 
-const jsdomHasNoCanvasSoDrawingIsSkipped = (() => null) as typeof HTMLCanvasElement.prototype.getContext;
-HTMLCanvasElement.prototype.getContext = jsdomHasNoCanvasSoDrawingIsSkipped;
+const jsdomDrawsNowhere = (() => null) as typeof HTMLCanvasElement.prototype.getContext;
+HTMLCanvasElement.prototype.getContext = jsdomDrawsNowhere;
 
 Element.prototype.scrollIntoView = function jsdomScrollsNowhere() {};
 

@@ -18,10 +18,13 @@ export const aSheetIsUp = ({ inSettings, customizing, customizingStrip, savingLa
 
 export const fileMenuAnswers = (up: WindowsUp) => !(up.askingToLeave || up.askingToDiscard || up.creating || up.deepDialogUp || aSheetIsUp(up));
 
-export const aQuestionIsAsked = (up: WindowsUp) =>
-  up.askingToLeave || up.askingToDiscard || up.askingToSaveFirst || up.askingToIncludeSilent || up.askingToApplyToTheTake;
+type QuestionsBeforeTheTake = Pick<WindowsUp, "askingToLeave" | "askingToDiscard" | "askingToSaveFirst" | "askingToIncludeSilent">;
+
+export const theTakeQuestionWaits = (up: QuestionsBeforeTheTake) => up.askingToLeave || up.askingToDiscard || up.askingToSaveFirst || up.askingToIncludeSilent;
+
+export const aQuestionIsAsked = (up: WindowsUp) => theTakeQuestionWaits(up) || up.askingToApplyToTheTake;
 
 export const aDialogIsUp = (up: WindowsUp) =>
-  up.creating || aSheetIsUp(up) || up.askingToLeave || up.askingToDiscard || up.askingToSaveFirst || up.askingToIncludeSilent || up.deepDialogUp;
+  up.creating || aSheetIsUp(up) || aQuestionIsAsked(up) || up.deepDialogUp;
 
 export const sheetOpensFromTheMenu = (up: WindowsUp, covered: boolean) => !covered && !aDialogIsUp(up);

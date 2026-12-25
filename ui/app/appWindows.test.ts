@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { aDialogIsUp, aQuestionIsAsked, aSheetIsUp, fileMenuAnswers, sheetOpensFromTheMenu, type WindowsUp } from "./appWindows";
+import { aDialogIsUp, aQuestionIsAsked, aSheetIsUp, fileMenuAnswers, sheetOpensFromTheMenu, theTakeQuestionWaits, type WindowsUp } from "./appWindows";
 
 const NONE_UP: WindowsUp = {
   creating: false,
@@ -53,6 +53,14 @@ describe("which windows are up over the project", () => {
 
   it.each(["creating", "inSettings", "customizing", "customizingStrip", "savingLayout", "inAbout", "deepDialogUp"] as const)("counts %s as no question", (window) => {
     expect(aQuestionIsAsked(withUp(window))).toBe(false);
+  });
+
+  it.each(["askingToLeave", "askingToDiscard", "askingToSaveFirst", "askingToIncludeSilent"] as const)("keeps the take's question waiting while %s", (window) => {
+    expect(theTakeQuestionWaits(withUp(window))).toBe(true);
+  });
+
+  it("lets the take's question be asked when no other question is", () => {
+    expect(theTakeQuestionWaits(withUp("deepDialogUp"))).toBe(false);
   });
 });
 

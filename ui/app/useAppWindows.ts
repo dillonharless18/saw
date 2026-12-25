@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Bridge, ProjectView } from "../bridge";
 import type { TeachSounds } from "../teachSounds/useTeachSoundsWindow";
 import type { MenuAt } from "../useKeptOnScreen";
-import { aDialogIsUp, fileMenuAnswers, sheetOpensFromTheMenu, type WindowsUp } from "./appWindows";
+import { aDialogIsUp, fileMenuAnswers, sheetOpensFromTheMenu, theTakeQuestionWaits, type WindowsUp } from "./appWindows";
 
 type OthersUp = Omit<WindowsUp, "inSettings" | "customizing" | "customizingStrip" | "savingLayout" | "inAbout" | "askingToApplyToTheTake">;
 
@@ -24,7 +24,7 @@ export function useAppWindows({ bridge, whole, othersUp, covered, teachSounds }:
   const [inAbout, setInAbout] = useState(false);
   const [toolbarMenuAt, setToolbarMenuAt] = useState<MenuAt | null>(null);
   const [stripMenuAt, setStripMenuAt] = useState<MenuAt | null>(null);
-  const up: WindowsUp = { ...othersUp, inSettings, customizing, customizingStrip, savingLayout, inAbout, askingToApplyToTheTake: teachSounds.asking };
+  const up: WindowsUp = { ...othersUp, inSettings, customizing, customizingStrip, savingLayout, inAbout, askingToApplyToTheTake: teachSounds.asking && !theTakeQuestionWaits(othersUp) };
 
   const openSettings = useRef(() => {});
   useEffect(() => bridge.onOpenSettings(() => openSettings.current()), [bridge]);

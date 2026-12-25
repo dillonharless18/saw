@@ -19,7 +19,8 @@ nothing in "Save the project first?" and "Include silent tracks?"
   effect and let go once, from its close in the same event or when it
   goes, whichever comes first, so its close must take it away. `App`
   owns the count (`useDeepDialogCount`) and gives it to every dialog
-  through one context, `DeepDialogsUp`. The picture and Fades both use it.
+  through `DialogsOverTheWindow`, which also says whether a question is
+  asked over them (ADR 142). The picture and Fades both use it.
   `WindowsUp` sees them as one field, `deepDialogUp`: a dialog, not a
   sheet; the File menu stays quiet under it.
 - **The keyboard goes back once the page is drawn again.** Closing Fades

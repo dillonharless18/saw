@@ -18,6 +18,7 @@ import type { ToolbarHidden } from "../toolbar/toolbarItems";
 import type { Leaving } from "../leaving";
 import type { TryColoursOn } from "../useColourTheme";
 import type { MenuAt } from "../useKeptOnScreen";
+import type { WindowsUp } from "./appWindows";
 import type { EditResults } from "./useEditResults";
 
 type Answer = ((yes: boolean) => void) | null;
@@ -39,6 +40,7 @@ export interface ExportDialogs {
 }
 
 export interface WindowDialogs {
+  readonly up: Pick<WindowsUp, "askingToApplyToTheTake">;
   readonly settingsRaised: number | null;
   readonly settingsClosed: () => void;
   readonly teachFromSettings: () => void;
@@ -98,7 +100,7 @@ export function AppDialogs({ bridge, files, exports, windows, teachSounds, edits
       {inAbout && !askingToLeave && <AboutWindow notices={NOTICES_SHIPPED} onClose={() => setInAbout(false)} />}
       {toolbarMenuAt && !dialogIsUp && <CustomizeMenu at={toolbarMenuAt} label="Toolbar" item="Customize Toolbar…" onCustomize={openCustomizeToolbar} onClose={() => setToolbarMenuAt(null)} />}
       {stripMenuAt && !dialogIsUp && <CustomizeMenu at={stripMenuAt} label="Strip" item="Customize Strip…" onCustomize={openCustomizeStrip} onClose={() => setStripMenuAt(null)} />}
-      {teachSounds.asking && !askingToLeave && <ApplyToTakeDialog onApply={teachSounds.apply} onDontApply={teachSounds.dontApply} />}
+      {windows.up.askingToApplyToTheTake && <ApplyToTakeDialog onApply={teachSounds.apply} onDontApply={teachSounds.dontApply} />}
       {saveFirstAnswer && <SaveFirstDialog onSave={() => saveFirstAnswer(true)} onCancel={() => saveFirstAnswer(false)} />}
       {includeSilentAnswer && (
         <ExportSilentDialog count={silentCount} onLeaveOut={() => includeSilentAnswer(false)} onInclude={() => includeSilentAnswer(true)} />

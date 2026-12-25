@@ -10,13 +10,14 @@ import { blockNamed } from "./testing/clipStrip";
 import { clipOverBars, createFakeBridge, emptyProject, track } from "./testing/fakeBridge";
 import type { ToolCall } from "./model/provider";
 import { renderLoaded } from "./testing/renderLoaded";
-import { useFixedRollSize } from "./testing/rollFixture";
+import { project, useFixedRollSize } from "./testing/rollFixture";
 import { asks, createScriptedProvider, says } from "./testing/scriptedProvider";
 import { zIndexOf } from "./testing/themeRules";
 import { DiscardProposalDialog } from "./DiscardProposalDialog";
 import { ExportSilentDialog } from "./ExportSilentDialog";
 import { SaveFirstDialog } from "./SaveFirstDialog";
-import { ApplyToTakeDialog } from "./teachSounds/ApplyToTakeDialog";
+import { APPLY_QUESTION, ApplyToTakeDialog } from "./teachSounds/ApplyToTakeDialog";
+import { OPENS_TEACH_YOUR_SOUNDS, TEACH_YOUR_SOUNDS } from "./teachSounds/teachSoundsState";
 import { UnsavedChangesDialog } from "./UnsavedChangesDialog";
 import type { PictureDrawing } from "./chat/readPicture";
 
@@ -166,7 +167,7 @@ describe("every question SAW asks", () => {
 
   it.each(questions)("draws %s on top of every dialog", (name, question) => {
     render(question);
-    expect(screen.getByRole("alertdialog", { name: new RegExp(`^${name.replace("?", "\\?")}`) }).closest(".asked-on-top")).not.toBeNull();
+    expect(screen.getByRole("alertdialog", { name: (accessible) => accessible.startsWith(name) }).closest(".asked-on-top")).not.toBeNull();
   });
 
   it("gives the keys back to what held them when it came, once it goes", () => {
@@ -184,6 +185,87 @@ describe("every question SAW asks", () => {
     rerender(<Page asking={true} />);
     expect(saveFirst()!.contains(document.activeElement)).toBe(true);
     rerender(<Page asking={false} />);
+    expect(document.activeElement).toBe(typing);
+  });
+});
+
+describe("a question Claude raises while SAW asks about the take", () => {
+  const takeQuestion = () => screen.queryByRole("alertdialog", { name: APPLY_QUESTION });
+
+  async function savingFirstWhileAskedAboutTheTake() {
+    const drums: ProjectView = { ...project, recordInput: "voice" };
+    const bridge = createFakeBridge(drums);
+    bridge.takeKept = {
+      track: "Drums",
+      hits: [
+        { seconds: 0, pad: "kick", sound: null, colour: null, unclear: false },
+        { seconds: 0.5, pad: "kick", sound: null, colour: null, unclear: true },
+      ],
+    };
+    const provider = createScriptedProvider(asks(importCall), says(NOTHING_IMPORTED));
+    await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
+    const user = userEvent.setup();
+    const release = await askToImportWhileHeld(user, provider);
+    await act(async () => bridge.emitRecorded({ project: drums, leftOut: "", beatbox: { hits: 2, unclear: 1 } }));
+    await user.click(screen.getByRole("button", { name: OPENS_TEACH_YOUR_SOUNDS }));
+    const window = await screen.findByRole("dialog", { name: TEACH_YOUR_SOUNDS });
+    const take = await within(window).findByRole("region", { name: "Your take on Drums" });
+    within(take).getByRole("button", { name: "Hit 2, Kick, unclear" }).focus();
+    await user.keyboard("{Shift>}{F10}{/Shift}");
+    await user.click(screen.getByRole("menuitem", { name: "This hit is a Snare" }));
+    await user.click(within(window).getByRole("button", { name: `Close ${TEACH_YOUR_SOUNDS}` }));
+    await screen.findByRole("alertdialog", { name: APPLY_QUESTION });
+    await release();
+    await waitFor(() => expect(saveFirst()).not.toBeNull());
+    return { provider, user };
+  }
+
+  it("is asked first, and one Escape answers it alone before the take's question comes back", async () => {
+    const { provider, user } = await savingFirstWhileAskedAboutTheTake();
+    expect(takeQuestion()).toBeNull();
+
+    await user.keyboard("{Escape}");
+
+    expect(saveFirst()).toBeNull();
+    expect(takeQuestion()).not.toBeNull();
+    expect(takeQuestion()!.contains(document.activeElement)).toBe(true);
+    await claudeToldItWasCancelled(provider);
+  });
+});
+
+describe("questions that follow one another", () => {
+  type Asking = "nothing" | "save first" | "discard" | "both";
+  function Page({ asking }: { asking: Asking }) {
+    return (
+      <>
+        <input aria-label="Typing" />
+        {(asking === "save first" || asking === "both") && <SaveFirstDialog onSave={() => {}} onCancel={() => {}} />}
+        {(asking === "discard" || asking === "both") && <DiscardProposalDialog onDiscard={() => {}} onCancel={() => {}} />}
+      </>
+    );
+  }
+
+  function typingThenAsked(first: Asking) {
+    const page = render(<Page asking="nothing" />);
+    const typing = screen.getByRole("textbox", { name: "Typing" });
+    typing.focus();
+    page.rerender(<Page asking={first} />);
+    return { ...page, typing };
+  }
+
+  it("gives the keys back to what held them before the first, when one replaces the other", () => {
+    const { rerender, typing } = typingThenAsked("save first");
+    rerender(<Page asking="discard" />);
+    expect(screen.getByRole("alertdialog", { name: "Discard the proposal?" }).contains(document.activeElement)).toBe(true);
+    rerender(<Page asking="nothing" />);
+    expect(document.activeElement).toBe(typing);
+  });
+
+  it("gives the keys back to what held them before the first, when the one under is answered first and then the one on top", () => {
+    const { rerender, typing } = typingThenAsked("save first");
+    rerender(<Page asking="both" />);
+    rerender(<Page asking="discard" />);
+    rerender(<Page asking="nothing" />);
     expect(document.activeElement).toBe(typing);
   });
 });

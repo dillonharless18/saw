@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::ops::Range;
 
-use saw_core::{Arrangement, Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, Lyric, MissingAudio, Note, NoteId, NoteRef, Output, PADS, Pad, PaneWidths, Part, PickedRow, PlaceMark, Project, ProjectLens, Proposal, REST_VOLUME, RecordInput, SOUNDS, Session, Sound, StripKey, TimeSignature, TimelineNote, ToolbarItem, Track, TrackColour, TrackHeads, TrackId, TrackJoins, TrackSetting, Variation, Which, WhySetAside};
+use saw_core::{Arrangement, Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, Lyric, MissingAudio, Note, NoteId, NoteRef, Output, PADS, Pad, PaneWidths, Part, PickedRow, PlaceMark, PluginRef, Project, ProjectLens, Proposal, REST_VOLUME, RecordInput, SOUNDS, Session, Sound, StripKey, TimeSignature, TimelineNote, ToolbarItem, Track, TrackColour, TrackHeads, TrackId, TrackJoins, TrackSetting, Variation, Which, WhySetAside};
 use serde::{Deserialize, Serialize};
 
 use crate::built_in_effects::as_added;
@@ -512,7 +512,7 @@ impl TrackView {
             colour: track.colour,
             plugin: track.instrument.as_ref().map(|plugin| plugin.id.clone()),
             plugin_sound: track.instrument.as_ref().and_then(saw_core::PluginRef::sound_name),
-            effects: track.strip.effects.iter().map(|effect| effect.id.clone()).collect(),
+            effects: ids_of(&track.strip.effects),
             effects_on: track.strip.effects_on.clone(),
             output_bus: track.output.bus().map(|bus| bus.0),
             sends: SendView::all_of(&track.strip),
@@ -552,13 +552,17 @@ impl BusView {
                 muted: bus.strip.muted,
                 soloed: bus.strip.soloed,
                 kept_heard_by,
-                effects: bus.strip.effects.iter().map(|effect| effect.id.clone()).collect(),
+                effects: ids_of(&bus.strip.effects),
                 effects_on: bus.strip.effects_on.clone(),
                 sends: SendView::all_of(&bus.strip),
                 buses_it_may_send_to: project.buses_it_may_send_to(StripKey::Bus(bus.id)).into_iter().map(|to| to.0).collect(),
             })
             .collect()
     }
+}
+
+fn ids_of(effects: &[PluginRef]) -> Vec<String> {
+    effects.iter().map(|effect| effect.id.clone()).collect()
 }
 
 fn strips_named(project: &Project, strips: &[StripKey]) -> Vec<String> {
@@ -774,7 +778,7 @@ impl ProjectView {
             place_stresses: project.place_stresses().iter().map(PlaceStressView::of).collect(),
             master_volume: project.master_volume(),
             master_volume_curve: project.curve(Automated::MasterVolume).map(CurvePointView::all_of).unwrap_or_default(),
-            master_effects: effects_of(project, StripKey::Master).iter().map(|effect| effect.id.clone()).collect(),
+            master_effects: ids_of(effects_of(project, StripKey::Master)),
             master_effects_on: switches_of(project, StripKey::Master).to_vec(),
             effect_knobs: effect_knobs_of(session),
             rest_volume: REST_VOLUME,

@@ -47,7 +47,7 @@ describe("the checks every colour theme must pass", () => {
 });
 
 describe("SAW's own colours, which the engine does not make (ADR 102)", () => {
-  it.each(SIDES)("pass every check the engine holds a colour theme to on the %s side: the words and marks, the extra rules with Listening on the Talk button, and the pairs kept apart as colour-blind eyes see them (bugs 554, 571, 456)", (side) => {
+  it.each(SIDES)("pass every check a colour theme is held to, on the %s side (bugs 554, 571, 456)", (side) => {
     expect(said(stylesheetColours(side))).toEqual([]);
   });
 });
@@ -60,11 +60,12 @@ describe("what is checked", () => {
     expect(CONTRAST_HELD).toHaveLength(CONTRAST_RULES.length + ALSO_HELD.length);
   });
 
-  it("and a few more a colour theme could get wrong: words on the kick drum and words written in the bus colour, the recording red and the proposal green, and meters, the playhead, track colours, check marks and the keyboard on the grounds the first list leaves out", () => {
+  it("and a few more a colour theme could get wrong: words on the kick drum and words written in the bus colour, the recording red on the Talk button and in the toolbar, and the proposal green, and meters, the playhead, track colours, check marks and the keyboard on the grounds the first list leaves out", () => {
     expect(ALSO_HELD.map((each) => each.what)).toEqual([
       "text on the kick drum",
       "a bus's name in the mixer",
       "Listening on the Talk button",
+      "Recording in the toolbar",
       "a proposed track's tag",
       "a meter on the page",
       "the playhead on the page",

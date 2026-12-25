@@ -35,6 +35,7 @@ export const ALSO_HELD: readonly ContrastRule[] = [
   { what: "text on the kick drum", ink: on("--text"), grounds: [[{ token: "--surface" }, { token: "--kit-shell", strength: KICK_SHELL_SHARE }]], atLeast: WORDS_RATIO },
   { what: "a bus's name in the mixer", ink: on("--bus"), grounds: PANELS.map(on), atLeast: WORDS_RATIO },
   { what: "Listening on the Talk button", ink: on("--recording"), grounds: [on("--surface-raised")], atLeast: WORDS_RATIO },
+  { what: "Recording in the toolbar", ink: on("--recording"), grounds: [on("--surface")], atLeast: WORDS_RATIO },
   { what: "a proposed track's tag", ink: on("--note-proposed"), grounds: [on("--surface"), on("--surface-raised")], atLeast: WORDS_RATIO },
   { what: "a meter on the page", ink: on("--meter"), grounds: [on("--bg")], atLeast: SEEN_RATIO },
   { what: "the playhead on the page", ink: on("--playhead"), grounds: [on("--bg"), on("--surface-raised")], atLeast: SEEN_RATIO },

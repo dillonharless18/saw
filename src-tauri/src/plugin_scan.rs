@@ -2,7 +2,7 @@ use std::io;
 use std::sync::{Arc, Mutex};
 use std::thread;
 
-use saw_core::{NotRunning, EffectKind, PluginAt, PluginFound, PluginRef, PluginsFound, PluginsNotRunning, StripKey, TrackId};
+use saw_core::{NotRunning, EffectKind, EffectSlotId, PluginAt, PluginFound, PluginRef, PluginsFound, PluginsNotRunning, StripKey, TrackId};
 use saw_plugin_host::{Found, PluginKind};
 use serde::Serialize;
 
@@ -151,11 +151,13 @@ pub struct NotRunningView {
     of: StripDto,
     #[serde(skip_serializing_if = "Option::is_none")]
     effect: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    slot: Option<u32>,
     state: NotRunningState,
 }
 
 impl NotRunningView {
-    fn of(at: PluginAt, listed_as: NotRunning) -> Option<NotRunningView> {
+    fn of(at: PluginAt, slot: Option<EffectSlotId>, listed_as: NotRunning) -> Option<NotRunningView> {
         let state = match listed_as {
             NotRunning::Starting => NotRunningState::Starting,
             NotRunning::Late => NotRunningState::Late,
@@ -166,7 +168,7 @@ impl NotRunningView {
             PluginAt::Instrument(track) => (StripKey::Track(track), None),
             PluginAt::Effect(strip, place) => (strip, Some(place)),
         };
-        Some(NotRunningView { of: StripDto::of(of), effect, state })
+        Some(NotRunningView { of: StripDto::of(of), effect, slot: slot.map(|slot| slot.0), state })
     }
 }
 
@@ -176,7 +178,7 @@ impl PluginsView {
             scanning: scan.is_scanning(),
             found: scan.of_kind(PluginKind::Instrument).map(FoundView::from).collect(),
             effects: scan.of_kind(PluginKind::Effect).map(EffectView::from).collect(),
-            not_running: not_running.states().filter_map(|(at, state)| NotRunningView::of(at, state)).collect(),
+            not_running: not_running.states_with_slots().filter_map(|(at, slot, state)| NotRunningView::of(at, slot, state)).collect(),
         }
     }
 }
@@ -247,6 +249,24 @@ mod tests {
                     { "of": { "strip": "track", "track": 2 }, "effect": 0, "state": "starting" },
                 ],
             })
+        );
+    }
+
+    #[test]
+    fn an_effect_told_with_its_slot_is_sent_to_the_page_with_it_and_one_still_starting_without() {
+        let keys = StripKey::Track(TrackId(2));
+        let told = PluginsNotRunning::told_with_slots([
+            (PluginAt::Effect(keys, 1), Some(EffectSlotId(12)), NotRunning::Missing),
+            (PluginAt::Effect(StripKey::Master, 0), Some(EffectSlotId(4)), NotRunning::Late),
+            (PluginAt::Effect(keys, 0), None, NotRunning::Starting),
+        ]);
+        assert_eq!(
+            page_json(PluginsView::of(&PluginScan { scanning: false, found: Vec::new() }, &told))["notRunning"],
+            serde_json::json!([
+                { "of": { "strip": "track", "track": 2 }, "effect": 1, "slot": 12, "state": "missing" },
+                { "of": { "strip": "master" }, "effect": 0, "slot": 4, "state": "late" },
+                { "of": { "strip": "track", "track": 2 }, "effect": 0, "state": "starting" },
+            ])
         );
     }
 

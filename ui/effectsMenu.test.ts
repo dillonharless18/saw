@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import type { FoundEffect, PluginsView } from "./bridge";
-import { busChainOf, effectGroups, effectStateOf, masterChainOf, trackChainOf } from "./effectsMenu";
-import type { NotRunning, PluginState } from "./pluginsNotRunning";
+import type { EffectStrip, FoundEffect, PluginsView } from "./bridge";
+import { busChainOf, type EffectChain, effectGroups, MASTER_STRIP, masterChainOf, trackChainOf } from "./effectsMenu";
+import { effectStateAt, type NotRunning, type PluginState } from "./pluginsNotRunning";
 
 const effect = (name: string, kind: string) => ({ id: `au:aufx:${name}:ACME`, name, maker: "ACME", kind }) as FoundEffect;
 const plugins = (...effects: FoundEffect[]): PluginsView => ({ scanning: false, found: [], effects, notRunning: [] });
@@ -32,7 +32,7 @@ describe("the effects menu's groups", () => {
 });
 
 describe("a chain's missing effects", () => {
-  const chained = { effects: ["a", "b"], effectsOn: [true, true] };
+  const chained = { effects: ["a", "b"], effectsOn: [true, true], effectSlots: [1, 2] };
   const missingOnBus7AndTrack7: PluginsView = {
     ...plugins(),
     notRunning: [
@@ -46,7 +46,7 @@ describe("a chain's missing effects", () => {
     expect(missingPlaces(busChainOf({ id: 7, name: "Verb", ...chained }, missingOnBus7AndTrack7).effects)).toEqual([1]);
     expect(missingPlaces(busChainOf({ id: 8, name: "Delay", ...chained }, missingOnBus7AndTrack7).effects)).toEqual([]);
     expect(missingPlaces(trackChainOf({ id: 7, name: "Keys", ...chained }, missingOnBus7AndTrack7).effects)).toEqual([0]);
-    expect(missingPlaces(masterChainOf({ masterEffects: ["a", "b"], masterEffectsOn: [true, true] }, missingOnBus7AndTrack7).effects)).toEqual([]);
+    expect(missingPlaces(masterChainOf({ masterEffects: ["a", "b"], masterEffectsOn: [true, true], masterEffectSlots: [3, 4] }, missingOnBus7AndTrack7).effects)).toEqual([]);
   });
 });
 
@@ -64,6 +64,49 @@ describe("which state an effect is in", () => {
   ];
 
   it.each(cases)("is $name", ({ view, state }) => {
-    expect(effectStateOf({ ...plugins(), ...view }, keys, 0)).toBe(state);
+    expect(effectStateAt({ ...plugins(), ...view }, keys, 0, undefined)).toBe(state);
+  });
+});
+
+describe("a missing effect's slot, read from a plugins view sent before an edit beside the project after it", () => {
+  const missingIn = (of: EffectStrip, effect: number, slot: number): PluginsView => ({ ...plugins(), notRunning: [{ of, effect, slot, state: "missing" }] });
+  const statesOf = (chain: EffectChain) => chain.effects.map((each) => each.state);
+  const keys = { strip: "track", track: 7 } as const;
+  const verb = { strip: "bus", bus: 3 } as const;
+
+  it("stays on the effect, not its old place, when the effect above it on a track is removed", () => {
+    const afterTheReverbWent = { id: 7, name: "Keys", effects: ["plugin"], effectsOn: [true], effectSlots: [12] };
+    expect(statesOf(trackChainOf(afterTheReverbWent, missingIn(keys, 1, 12)))).toEqual(["missing"]);
+  });
+
+  it("stays on the effect, and greys none that took its old place, when it is dragged above the effect over it on a bus", () => {
+    const afterTheDrag = { id: 3, name: "Verb", effects: ["plugin", "reverb"], effectsOn: [true, true], effectSlots: [12, 11] };
+    expect(statesOf(busChainOf(afterTheDrag, missingIn(verb, 1, 12)))).toEqual(["missing", "running"]);
+  });
+
+  it("stays on the effect when an effect above it on the master is removed and another is added below", () => {
+    const afterTheEdit = { masterEffects: ["plugin", "delay"], masterEffectsOn: [true, true], masterEffectSlots: [12, 14] };
+    expect(statesOf(masterChainOf(afterTheEdit, missingIn(MASTER_STRIP, 1, 12)))).toEqual(["missing", "running"]);
+  });
+
+  it("follows the effect to another strip it was moved onto, and greys nothing on the strip it left", () => {
+    const keysLeft = { id: 7, name: "Keys", effects: ["reverb"], effectsOn: [true], effectSlots: [11] };
+    const verbNow = { id: 3, name: "Verb", effects: ["plugin"], effectsOn: [true], effectSlots: [12] };
+    expect([statesOf(trackChainOf(keysLeft, missingIn(keys, 0, 12))), statesOf(busChainOf(verbNow, missingIn(keys, 0, 12)))]).toEqual([["running"], ["missing"]]);
+  });
+
+  it("greys nothing once the effect is gone from the project", () => {
+    const afterItWent = { id: 7, name: "Keys", effects: ["reverb"], effectsOn: [true], effectSlots: [11] };
+    expect(statesOf(trackChainOf(afterItWent, missingIn(keys, 1, 12)))).toEqual(["running"]);
+  });
+
+  it("is late as told, kept on the effect the same way", () => {
+    const late: PluginsView = { ...plugins(), notRunning: [{ of: keys, effect: 1, slot: 12, state: "late" }] };
+    expect(statesOf(trackChainOf({ id: 7, name: "Keys", effects: ["plugin"], effectsOn: [true], effectSlots: [12] }, late))).toEqual(["late"]);
+  });
+
+  it("is still read by place for an effect still starting, which holds no slot yet", () => {
+    const starting: PluginsView = { ...plugins(), notRunning: [{ of: keys, effect: 1, state: "starting" }] };
+    expect(statesOf(trackChainOf({ id: 7, name: "Keys", effects: ["reverb", "plugin"], effectsOn: [true, true], effectSlots: [11, 12] }, starting))).toEqual(["running", "starting"]);
   });
 });

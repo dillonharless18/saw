@@ -280,3 +280,23 @@ fn known_bug_326_a_restarting_stopped_effect_is_told_both_starting_and_stopped()
          Master: its effect 1 stopped, so nothing is heard\n"
     );
 }
+
+#[test]
+fn each_state_is_given_with_the_slot_its_effect_was_told_with_and_one_still_starting_with_none() {
+    let band = a_band();
+    let keys = StripKey::Track(band.keys);
+    let delay = slot_at(&band.session, keys, 1);
+    let told = PluginsNotRunning::told_with_slots([(Effect(keys, 1), Some(delay), Missing), (Effect(keys, 0), None, Starting), (Instrument(band.keys), None, Late)]);
+
+    assert_eq!(told.states_with_slots().collect::<Vec<_>>(), vec![(Effect(keys, 1), Some(delay), Missing), (Effect(keys, 0), None, Starting), (Instrument(band.keys), None, Late)]);
+}
+
+#[test]
+fn a_place_told_both_starting_and_missing_is_given_as_starting_with_no_slot() {
+    let band = a_band();
+    let keys = StripKey::Track(band.keys);
+    let delay = slot_at(&band.session, keys, 1);
+    let told = PluginsNotRunning::told_with_slots([(Effect(keys, 1), Some(delay), Missing), (Effect(keys, 1), None, Starting)]);
+
+    assert_eq!(told.states_with_slots().collect::<Vec<_>>(), vec![(Effect(keys, 1), None, Starting)]);
+}

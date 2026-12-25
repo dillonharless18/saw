@@ -84,6 +84,14 @@ impl PluginsNotRunning {
         self.listed.iter().enumerate().filter(first_listed).filter_map(|(_, listed)| Some((listed.at, self.state_of(listed.at)?)))
     }
 
+    pub fn states_with_slots(&self) -> impl Iterator<Item = (PluginAt, Option<EffectSlotId>, NotRunning)> + '_ {
+        self.states().map(|(at, state)| (at, self.slot_told(at, state), state))
+    }
+
+    fn slot_told(&self, at: PluginAt, state: NotRunning) -> Option<EffectSlotId> {
+        self.listed.iter().find(|listed| listed.at == at && listed.state == state)?.slot
+    }
+
     fn listed_at(&self, at: PluginAt) -> impl Iterator<Item = NotRunning> + '_ {
         self.listed.iter().filter(move |listed| listed.at == at).map(|listed| listed.state)
     }

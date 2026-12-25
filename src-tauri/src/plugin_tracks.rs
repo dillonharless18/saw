@@ -482,7 +482,7 @@ mod tests {
         assert_eq!(notices[0].strip, StripKey::Master);
         assert!(notices[0].words.contains("on Master is missing or could not start"), "{}", notices[0].words);
         assert_eq!(notices_now(&state).expect("the locks"), Vec::new());
-        assert_eq!(page_json(plugins_view(&state).expect("the locks"))["notRunning"], serde_json::json!([{ "of": { "strip": "master" }, "effect": 0, "state": "missing" }]));
+        assert_eq!(page_json(plugins_view(&state).expect("the locks"))["notRunning"], serde_json::json!([{ "of": { "strip": "master" }, "effect": 0, "slot": first_slot_on(&state, StripKey::Master), "state": "missing" }]));
     }
 
     #[test]
@@ -501,7 +501,11 @@ mod tests {
         assert_eq!(notices[0].strip, StripKey::Bus(bus));
         assert!(notices[0].words.contains("on “Drums” is missing or could not start"), "{}", notices[0].words);
         assert_eq!(notices_now(&state).expect("the locks"), Vec::new());
-        assert_eq!(page_json(plugins_view(&state).expect("the locks"))["notRunning"], serde_json::json!([{ "of": { "strip": "bus", "bus": bus.0 }, "effect": 0, "state": "missing" }]));
+        assert_eq!(page_json(plugins_view(&state).expect("the locks"))["notRunning"], serde_json::json!([{ "of": { "strip": "bus", "bus": bus.0 }, "effect": 0, "slot": first_slot_on(&state, StripKey::Bus(bus)), "state": "missing" }]));
+    }
+
+    fn first_slot_on(state: &AppState, strip: StripKey) -> u32 {
+        crate::session_taken_now(&state.session).expect("the session").project().strip(strip).expect("the strip").effect_slots[0].id.0
     }
 
     struct StandIn {

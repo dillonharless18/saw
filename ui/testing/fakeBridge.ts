@@ -297,6 +297,7 @@ export function bus(id: number, name: string, settings: Partial<BusView> = {}): 
     keptHeardBy: [],
     effects: [],
     effectsOn: [],
+    effectSlots: [],
     sends: [],
     busesItMaySendTo: [],
     ...settings,
@@ -361,6 +362,7 @@ export function track(id: number, name: string, settings: Partial<TrackView> = {
     pluginSound: null,
     effects: [],
     effectsOn: [],
+    effectSlots: [],
     clips: [clipOverBars(id, name, 1, FAKE_PROJECT_BARS, FAKE_TICKS_PER_BAR)],
     ...settings,
   };
@@ -460,6 +462,7 @@ export const emptyProject: ProjectView = {
   buses: [],
   masterEffects: [],
   masterEffectsOn: [],
+  masterEffectSlots: [],
   effectKnobs: [],
   restVolume: REST_VOLUME,
   sounds: SOUNDS,

@@ -1572,6 +1572,34 @@ mod tests {
     }
 
     #[test]
+    fn each_strip_tells_the_page_the_slot_of_each_effect_which_stays_with_the_effect_when_one_above_it_goes_or_it_moves() {
+        let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+        let keys = saw_core::StripKey::Track(project.add_track_playing("Keys", Sound::Synth));
+        let mut session = Session::new(project);
+        session.edit(vec![Command::AddBus { name: "Verb".to_string() }]).expect("the bus is added");
+        let verb = saw_core::StripKey::Bus(session.project().buses()[0].id);
+        let plugin = |id: &str| saw_core::PluginRef { id: id.to_string(), state: vec![1] };
+        let adds = [(keys, "au:aufx:rvb:ACME"), (keys, "au:aufx:miss:ACME"), (verb, "au:aufx:dly:ACME"), (saw_core::StripKey::Master, "au:aufx:cmp:ACME"), (saw_core::StripKey::Master, "au:aufx:lim:ACME")];
+        session.edit(adds.iter().map(|&(strip, id)| Command::AddEffect { strip, effect: plugin(id) }).collect()).expect("the effects are added");
+        let slots = |session: &Session| {
+            let view = page_json(ProjectView::of(session));
+            (view["tracks"][0]["effectSlots"].clone(), view["buses"][0]["effectSlots"].clone(), view["masterEffectSlots"].clone())
+        };
+        let (on_keys, on_verb, on_the_master) = slots(&session);
+        let slot = |on: &serde_json::Value, place: usize| on[place].as_u64().expect("a slot");
+
+        session
+            .edit(vec![
+                Command::RemoveEffect { strip: keys, place: 0 },
+                Command::MoveEffect { strip: keys, place: 0, to_strip: verb, to_place: 0 },
+                Command::RemoveEffect { strip: saw_core::StripKey::Master, place: 0 },
+            ])
+            .expect("the effects are removed and moved");
+
+        assert_eq!(slots(&session), (serde_json::json!([]), serde_json::json!([slot(&on_keys, 1), slot(&on_verb, 0)]), serde_json::json!([slot(&on_the_master, 1)])));
+    }
+
+    #[test]
     fn the_page_cannot_move_an_effect_between_the_master_and_a_track() {
         let onto_a_track = r#"{"type":"moveEffect","of":{"strip":"master"},"place":0,"onto":{"strip":"track","track":1},"toPlace":0}"#;
         let onto_the_master = r#"{"type":"moveEffect","of":{"strip":"track","track":1},"place":0,"onto":{"strip":"master"},"toPlace":0}"#;
@@ -1706,7 +1734,7 @@ mod tests {
         assert_eq!(
             keys_of(&project),
             [
-                "arrangement", "buses", "clipsShown", "countInOn", "cycleOn", "cycleRange", "doneSteps", "edition", "effectKnobs", "gridTicks", "key", "keySnap", "kindsOfChange", "lengthBars", "lengthTicks", "lens", "masterEffects", "masterEffectsOn", "masterVolume", "masterVolumeCurve", "metronomeOn", "notes", "othersShown", "pads", "paneWidths", "placeStresses", "proposal",
+                "arrangement", "buses", "clipsShown", "countInOn", "cycleOn", "cycleRange", "doneSteps", "edition", "effectKnobs", "gridTicks", "key", "keySnap", "kindsOfChange", "lengthBars", "lengthTicks", "lens", "masterEffectSlots", "masterEffects", "masterEffectsOn", "masterVolume", "masterVolumeCurve", "metronomeOn", "notes", "othersShown", "pads", "paneWidths", "placeStresses", "proposal",
                 "recordInput", "recordSnap", "redoStep", "repeats", "restVolume", "setAside", "songMapHeight", "soundMenus", "sounds", "stressOverrides", "syllableSplits", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "tone", "toolbarHidden", "trackHeads", "trackId",
                 "tracks", "unsaved", "wordWays",
             ]
@@ -1716,7 +1744,7 @@ mod tests {
         assert_eq!(
             keys_of(&project["tracks"][0]),
             [
-                "busesItMaySendTo", "clips", "colour", "effects", "effectsOn", "folded", "glideMs", "id", "muted", "name", "outputBus", "pan", "panCurve", "plugin", "pluginSound", "sends", "shownOnOthers", "showsOthers",
+                "busesItMaySendTo", "clips", "colour", "effectSlots", "effects", "effectsOn", "folded", "glideMs", "id", "muted", "name", "outputBus", "pan", "panCurve", "plugin", "pluginSound", "sends", "shownOnOthers", "showsOthers",
                 "soloed", "sound", "soundSettings", "volume", "volumeCurve",
             ]
         );

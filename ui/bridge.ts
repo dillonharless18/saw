@@ -79,7 +79,9 @@ export type EffectKind = (typeof EFFECT_KINDS)[number];
 
 export type FoundEffect = FoundPlugin & { kind: EffectKind; drawn: boolean };
 
-export type PluginNotRunning = { of: EffectStrip; effect?: number; state: "starting" | "late" | "missing" };
+export type EffectSlot = number;
+
+export type PluginNotRunning = { of: EffectStrip; effect?: number; slot?: EffectSlot; state: "starting" | "late" | "missing" };
 
 export interface PluginsView {
   scanning: boolean;
@@ -207,6 +209,7 @@ export interface ProjectView {
   buses: BusView[];
   masterEffects: string[];
   masterEffectsOn: boolean[];
+  masterEffectSlots: EffectSlot[];
   effectKnobs: EffectKnobsView[];
   restVolume: FaderLevel;
   sounds: SoundView[];
@@ -232,6 +235,7 @@ export interface BusView {
   keptHeardBy: string[];
   effects: string[];
   effectsOn: boolean[];
+  effectSlots: EffectSlot[];
   sends: SendView[];
   busesItMaySendTo: BusId[];
 }
@@ -309,6 +313,7 @@ export interface TrackView {
   pluginSound: string | null;
   effects: string[];
   effectsOn: boolean[];
+  effectSlots: EffectSlot[];
   clips: ClipView[];
 }
 

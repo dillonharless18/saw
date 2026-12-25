@@ -1,6 +1,6 @@
-import { EFFECT_KINDS, type BusView, type EditCommand, type EffectKind, type EffectStrip, type FoundEffect, type HandStep, type PluginsView, type ProjectView, type TrackView } from "./bridge";
+import { EFFECT_KINDS, type BusView, type EditCommand, type EffectKind, type EffectSlot, type EffectStrip, type FoundEffect, type HandStep, type PluginsView, type ProjectView, type TrackView } from "./bridge";
 import { busStrip } from "./busActions";
-import { pluginStateAt, type PluginState } from "./pluginsNotRunning";
+import { effectStateAt, type PluginState } from "./pluginsNotRunning";
 import { RESCAN_PLUGINS, pluginLabel } from "./soundMenu";
 import { sameStrip } from "./strips";
 
@@ -56,13 +56,11 @@ const labelOf = (id: string, plugins: PluginsView) => {
   return found === undefined ? id : pluginLabel(found);
 };
 
-export const effectStateOf = (plugins: PluginsView, strip: EffectStrip, place: number): PluginState => pluginStateAt(plugins, strip, place);
-
-const placedEffectsOf = (effects: readonly string[], effectsOn: readonly boolean[], plugins: PluginsView, strip: EffectStrip): PlacedEffect[] =>
+const placedEffectsOf = (effects: readonly string[], effectsOn: readonly boolean[], slots: readonly EffectSlot[], plugins: PluginsView, strip: EffectStrip): PlacedEffect[] =>
   effects.map((id, place) => ({
     place,
     label: labelOf(id, plugins),
-    state: effectStateOf(plugins, strip, place),
+    state: effectStateAt(plugins, strip, place, slots[place]),
     on: effectsOn[place] ?? true,
   }));
 
@@ -70,14 +68,14 @@ export const trackStrip = (track: Pick<TrackView, "id">): EffectStrip => ({ stri
 
 export const MASTER_STRIP: EffectStrip = { strip: "master" };
 
-export const trackChainOf = (track: Pick<TrackView, "id" | "name" | "effects" | "effectsOn">, plugins: PluginsView): EffectChain => ({
+export const trackChainOf = (track: Pick<TrackView, "id" | "name" | "effects" | "effectsOn" | "effectSlots">, plugins: PluginsView): EffectChain => ({
   name: track.name,
-  effects: placedEffectsOf(track.effects, track.effectsOn, plugins, trackStrip(track)),
+  effects: placedEffectsOf(track.effects, track.effectsOn, track.effectSlots, plugins, trackStrip(track)),
 });
 
-export const busChainOf = (bus: Pick<BusView, "id" | "name" | "effects" | "effectsOn">, plugins: PluginsView): EffectChain => ({
+export const busChainOf = (bus: Pick<BusView, "id" | "name" | "effects" | "effectsOn" | "effectSlots">, plugins: PluginsView): EffectChain => ({
   name: bus.name,
-  effects: placedEffectsOf(bus.effects, bus.effectsOn, plugins, busStrip(bus)),
+  effects: placedEffectsOf(bus.effects, bus.effectsOn, bus.effectSlots, plugins, busStrip(bus)),
 });
 
 const effectCommand = (command: EditCommand): HandStep => ({ type: "command", command });
@@ -93,7 +91,7 @@ export const effectRemoved = (of: EffectStrip, place: number): HandStep => effec
 
 const MASTER = "Master";
 
-export const masterChainOf = (project: Pick<ProjectView, "masterEffects" | "masterEffectsOn">, plugins: PluginsView): EffectChain => ({
+export const masterChainOf = (project: Pick<ProjectView, "masterEffects" | "masterEffectsOn" | "masterEffectSlots">, plugins: PluginsView): EffectChain => ({
   name: MASTER,
-  effects: placedEffectsOf(project.masterEffects, project.masterEffectsOn, plugins, MASTER_STRIP),
+  effects: placedEffectsOf(project.masterEffects, project.masterEffectsOn, project.masterEffectSlots, plugins, MASTER_STRIP),
 });

@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::built_in_effects::as_added;
 use crate::effect_knobs::{EffectKnobsView, effect_knobs_of};
-use crate::effect_helpers::{effects_of, switches_of};
+use crate::effect_helpers::{effects_of, slots_of, switches_of};
 use crate::setting_the_tone::KeptTone;
 use crate::{editions, sound_called, sound_settings_page, waveforms};
 
@@ -49,6 +49,7 @@ pub(crate) struct ProjectView {
     pub(crate) master_volume_curve: Vec<CurvePointView>,
     pub(crate) master_effects: Vec<String>,
     pub(crate) master_effects_on: Vec<bool>,
+    pub(crate) master_effect_slots: Vec<u32>,
     pub(crate) effect_knobs: Vec<EffectKnobsView>,
     pub(crate) rest_volume: f32,
     pub(crate) sounds: Vec<SoundView>,
@@ -337,6 +338,7 @@ pub(crate) struct TrackView {
     pub(crate) plugin_sound: Option<String>,
     pub(crate) effects: Vec<String>,
     pub(crate) effects_on: Vec<bool>,
+    pub(crate) effect_slots: Vec<u32>,
     pub(crate) clips: Vec<ClipView>,
     pub(crate) output_bus: Option<u32>,
     pub(crate) sends: Vec<SendView>,
@@ -514,6 +516,7 @@ impl TrackView {
             plugin_sound: track.instrument.as_ref().and_then(saw_core::PluginRef::sound_name),
             effects: ids_of(&track.strip.effects),
             effects_on: track.strip.effects_on.clone(),
+            effect_slots: slot_ids_of(project, StripKey::Track(track.id)),
             output_bus: track.output.bus().map(|bus| bus.0),
             sends: SendView::all_of(&track.strip),
             buses_it_may_send_to: project.buses_it_may_send_to(StripKey::Track(track.id)).into_iter().map(|bus| bus.0).collect(),
@@ -534,6 +537,7 @@ pub(crate) struct BusView {
     pub(crate) kept_heard_by: Vec<String>,
     pub(crate) effects: Vec<String>,
     pub(crate) effects_on: Vec<bool>,
+    pub(crate) effect_slots: Vec<u32>,
     pub(crate) sends: Vec<SendView>,
     pub(crate) buses_it_may_send_to: Vec<u32>,
 }
@@ -554,6 +558,7 @@ impl BusView {
                 kept_heard_by,
                 effects: ids_of(&bus.strip.effects),
                 effects_on: bus.strip.effects_on.clone(),
+                effect_slots: slot_ids_of(project, StripKey::Bus(bus.id)),
                 sends: SendView::all_of(&bus.strip),
                 buses_it_may_send_to: project.buses_it_may_send_to(StripKey::Bus(bus.id)).into_iter().map(|to| to.0).collect(),
             })
@@ -563,6 +568,10 @@ impl BusView {
 
 fn ids_of(effects: &[PluginRef]) -> Vec<String> {
     effects.iter().map(|effect| effect.id.clone()).collect()
+}
+
+fn slot_ids_of(project: &Project, strip: StripKey) -> Vec<u32> {
+    slots_of(project, strip).into_iter().map(|slot| slot.0).collect()
 }
 
 fn strips_named(project: &Project, strips: &[StripKey]) -> Vec<String> {
@@ -780,6 +789,7 @@ impl ProjectView {
             master_volume_curve: project.curve(Automated::MasterVolume).map(CurvePointView::all_of).unwrap_or_default(),
             master_effects: ids_of(effects_of(project, StripKey::Master)),
             master_effects_on: switches_of(project, StripKey::Master).to_vec(),
+            master_effect_slots: slot_ids_of(project, StripKey::Master),
             effect_knobs: effect_knobs_of(session),
             rest_volume: REST_VOLUME,
             sounds: SOUNDS.iter().map(SoundView::of).collect(),

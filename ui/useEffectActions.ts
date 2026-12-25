@@ -42,12 +42,13 @@ export function useEffectActions({ bridge, whole, plugins, stepOrSay, rescanPlug
 
   const masterEffectsShown = whole?.masterEffects;
   const masterEffectsOn = whole?.masterEffectsOn;
+  const masterEffectSlots = whole?.masterEffectSlots;
   const masterEffects = useMemo<StripEffects>(
     () => ({
-      chain: masterChainOf({ masterEffects: masterEffectsShown ?? [], masterEffectsOn: masterEffectsOn ?? [] }, plugins),
+      chain: masterChainOf({ masterEffects: masterEffectsShown ?? [], masterEffectsOn: masterEffectsOn ?? [], masterEffectSlots: masterEffectSlots ?? [] }, plugins),
       actions: chainActionsOf(MASTER_STRIP, effectActions),
     }),
-    [masterEffectsShown, masterEffectsOn, plugins, effectActions],
+    [masterEffectsShown, masterEffectsOn, masterEffectSlots, plugins, effectActions],
   );
 
   return { effectActions, masterEffects, moveEffect };

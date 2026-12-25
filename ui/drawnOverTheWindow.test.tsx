@@ -84,6 +84,8 @@ describe("a dialog drawn over the window", () => {
     expect(counted()).toBe("a dialog is up");
     fireEvent.click(screen.getByRole("button", { name: "Close Fades" }));
     expect(counted()).toBe("none up");
+    fireEvent.click(screen.getByRole("button", { name: "Open another" }));
+    expect(counted()).toBe("a dialog is up");
   });
 });
 

@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 
 import { useSteady } from "./useSteady";
 
-export type CountDeepDialogs = (by: 1 | -1) => void;
+type CountDeepDialogs = (by: 1 | -1) => void;
 
 export const DeepDialogsUp = createContext<CountDeepDialogs>(() => {});
 

@@ -41,7 +41,7 @@ function CrossfadeRow({ join, value, onChange }: { join: ClipCrossfade; value: s
 }
 
 export function FadesDialog({ clip, onSetFades, onClose }: FadesDialogProps) {
-  const { close: closeAndSaySo, drawOverTheWindow } = useDrawnOverTheWindow(onClose);
+  const { close: closeAndLetGo, drawOverTheWindow } = useDrawnOverTheWindow(onClose);
   const shown = (frames: number) => secondsShown(frames, clip.fades.rate);
   const join = clip.crossfade;
   const [fadeIn, setFadeIn] = useState(shown(clip.fades.inFrames));
@@ -52,7 +52,7 @@ export function FadesDialog({ clip, onSetFades, onClose }: FadesDialogProps) {
     const edits = fadesDialogEdits(clip, fadeIn, fadeOut, crossfade);
     if (edits.type === "refused") return setWhy(edits.why);
     if (edits.edits.length > 0) onSetFades(edits.edits);
-    closeAndSaySo();
+    closeAndLetGo();
   };
   return drawOverTheWindow(
     <div className="dialog-backdrop">
@@ -61,7 +61,7 @@ export function FadesDialog({ clip, onSetFades, onClose }: FadesDialogProps) {
         aria-modal="true"
         aria-label={`Fades of \u201c${clip.name}\u201d`}
         className="dialog"
-        onKeyDown={closingOnEscape(closeAndSaySo)}
+        onKeyDown={closingOnEscape(closeAndLetGo)}
         onSubmit={(event) => {
           event.preventDefault();
           set();
@@ -81,7 +81,7 @@ export function FadesDialog({ clip, onSetFades, onClose }: FadesDialogProps) {
           <button type="submit" className="primary">
             Set
           </button>
-          <button type="button" className="quiet" onClick={() => closeAndSaySo()}>
+          <button type="button" className="quiet" onClick={() => closeAndLetGo()}>
             Cancel
           </button>
         </div>

@@ -5,7 +5,17 @@ import { useSteady } from "./useSteady";
 
 type CountDeepDialogs = (by: 1 | -1) => void;
 
-export const DeepDialogsUp = createContext<CountDeepDialogs>(() => {});
+const DeepDialogsUp = createContext<CountDeepDialogs>(() => {});
+
+const AQuestionIsAsked = createContext(false);
+
+export function DialogsOverTheWindow({ count, questionAsked, children }: { count: CountDeepDialogs; questionAsked: boolean; children: ReactNode }) {
+  return (
+    <DeepDialogsUp value={count}>
+      <AQuestionIsAsked value={questionAsked}>{children}</AQuestionIsAsked>
+    </DeepDialogsUp>
+  );
+}
 
 export function useDeepDialogCount() {
   const [up, setUp] = useState(0);
@@ -15,6 +25,7 @@ export function useDeepDialogCount() {
 
 export function useDrawnOverTheWindow<Closing extends unknown[]>(onClose: (...closing: Closing) => void) {
   const count = useSteady(use(DeepDialogsUp));
+  const underAQuestion = use(AQuestionIsAsked);
   const counted = useRef(false);
   const letGo = useSteady(() => {
     if (!counted.current) return;
@@ -31,6 +42,6 @@ export function useDrawnOverTheWindow<Closing extends unknown[]>(onClose: (...cl
       letGo();
       onClose(...closing);
     },
-    drawOverTheWindow: (dialog: ReactNode) => createPortal(dialog, document.body),
+    drawOverTheWindow: (dialog: ReactNode) => createPortal(<div inert={underAQuestion}>{dialog}</div>, document.body),
   };
 }

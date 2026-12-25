@@ -1,3 +1,5 @@
+import { AskedOnTop } from "./AskedOnTop";
+
 export interface SaveFirstDialogProps {
   onSave(): void;
   onCancel(): void;
@@ -5,7 +7,7 @@ export interface SaveFirstDialogProps {
 
 export function SaveFirstDialog({ onSave, onCancel }: SaveFirstDialogProps) {
   return (
-    <div className="dialog-backdrop">
+    <AskedOnTop>
       <form
         role="alertdialog"
         aria-modal="true"
@@ -27,6 +29,6 @@ export function SaveFirstDialog({ onSave, onCancel }: SaveFirstDialogProps) {
           </button>
         </div>
       </form>
-    </div>
+    </AskedOnTop>
   );
 }

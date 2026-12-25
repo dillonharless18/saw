@@ -1,3 +1,5 @@
+import { AskedOnTop } from "../AskedOnTop";
+
 export const APPLY_QUESTION = "Apply what you taught to the take you just made?";
 export const APPLY_CHANGES = "SAW matches the take's hits again with what you taught, so some may move to another drum. Undo puts them back.";
 
@@ -8,7 +10,7 @@ export interface ApplyToTakeDialogProps {
 
 export function ApplyToTakeDialog({ onApply, onDontApply }: ApplyToTakeDialogProps) {
   return (
-    <div className="dialog-backdrop">
+    <AskedOnTop>
       <form
         role="alertdialog"
         aria-modal="true"
@@ -30,6 +32,6 @@ export function ApplyToTakeDialog({ onApply, onDontApply }: ApplyToTakeDialogPro
           </button>
         </div>
       </form>
-    </div>
+    </AskedOnTop>
   );
 }

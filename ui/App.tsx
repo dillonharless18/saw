@@ -5,7 +5,7 @@ import { barsInViewText, hasUnsavedWork, kindsOf, latestStepOf, noteRefsOf, only
 import { AppDialogs } from "./app/AppDialogs";
 import { AppNotice } from "./app/AppNotice";
 import type { Latest } from "./app/latest";
-import { aSheetIsUp } from "./app/appWindows";
+import { aQuestionIsAsked, aSheetIsUp } from "./app/appWindows";
 import { useAppWindows } from "./app/useAppWindows";
 import { useArrangementMenus } from "./app/useArrangementMenus";
 import { useClipActions } from "./app/useClipActions";
@@ -64,7 +64,7 @@ import { SongMap } from "./SongMap";
 import { noticeShown } from "./soundStopped";
 import { SoundSettingsWindow } from "./SoundSettingsWindow";
 import { DrawnEffectWindow } from "./DrawnEffectWindow";
-import { DeepDialogsUp, useDeepDialogCount } from "./drawnOverTheWindow";
+import { DialogsOverTheWindow, useDeepDialogCount } from "./drawnOverTheWindow";
 import { useDrawnEffectWindow } from "./useDrawnEffectWindow";
 import { AppToolbar, type ToolbarActions } from "./toolbar/AppToolbar";
 import { TeachSoundsWindow } from "./teachSounds/TeachSoundsWindow";
@@ -454,7 +454,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     </>
   );
   return (
-    <DeepDialogsUp value={countDeepDialog}>
+    <DialogsOverTheWindow count={countDeepDialog} questionAsked={aQuestionIsAsked(windows.up)}>
       <main inert={covered} style={{ display: "flex", flexDirection: "column", height: "100%" }}>
         <AppToolbar
           bridge={bridge}
@@ -719,6 +719,6 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
           onCancel={cancelLeaving}
         />
       )}
-    </DeepDialogsUp>
+    </DialogsOverTheWindow>
   );
 }

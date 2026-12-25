@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { aDialogIsUp, aSheetIsUp, fileMenuAnswers, sheetOpensFromTheMenu, type WindowsUp } from "./appWindows";
+import { aDialogIsUp, aQuestionIsAsked, aSheetIsUp, fileMenuAnswers, sheetOpensFromTheMenu, type WindowsUp } from "./appWindows";
 
 const NONE_UP: WindowsUp = {
   creating: false,
@@ -45,6 +45,14 @@ describe("which windows are up over the project", () => {
 
   it.each(["askingToSaveFirst", "askingToIncludeSilent"] as const)("lets the File menu answer while %s", (window) => {
     expect(fileMenuAnswers(withUp(window))).toBe(true);
+  });
+
+  it.each(["askingToLeave", "askingToDiscard", "askingToSaveFirst", "askingToIncludeSilent", "askingToApplyToTheTake"] as const)("counts %s as a question asked over any dialog drawn deep in the page", (window) => {
+    expect(aQuestionIsAsked(withUp(window))).toBe(true);
+  });
+
+  it.each(["creating", "inSettings", "customizing", "customizingStrip", "savingLayout", "inAbout", "deepDialogUp"] as const)("counts %s as no question", (window) => {
+    expect(aQuestionIsAsked(withUp(window))).toBe(false);
   });
 });
 

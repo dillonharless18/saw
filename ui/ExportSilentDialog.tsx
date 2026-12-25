@@ -1,3 +1,4 @@
+import { AskedOnTop } from "./AskedOnTop";
 import { silentTracksQuestion } from "./silentTracks";
 
 export interface ExportSilentDialogProps {
@@ -9,7 +10,7 @@ export interface ExportSilentDialogProps {
 export function ExportSilentDialog({ count, onLeaveOut, onInclude }: ExportSilentDialogProps) {
   const question = silentTracksQuestion(count);
   return (
-    <div className="dialog-backdrop">
+    <AskedOnTop>
       <form
         role="alertdialog"
         aria-modal="true"
@@ -30,6 +31,6 @@ export function ExportSilentDialog({ count, onLeaveOut, onInclude }: ExportSilen
           </button>
         </div>
       </form>
-    </div>
+    </AskedOnTop>
   );
 }

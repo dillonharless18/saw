@@ -18,6 +18,9 @@ export const aSheetIsUp = ({ inSettings, customizing, customizingStrip, savingLa
 
 export const fileMenuAnswers = (up: WindowsUp) => !(up.askingToLeave || up.askingToDiscard || up.creating || up.deepDialogUp || aSheetIsUp(up));
 
+export const aQuestionIsAsked = (up: WindowsUp) =>
+  up.askingToLeave || up.askingToDiscard || up.askingToSaveFirst || up.askingToIncludeSilent || up.askingToApplyToTheTake;
+
 export const aDialogIsUp = (up: WindowsUp) =>
   up.creating || aSheetIsUp(up) || up.askingToLeave || up.askingToDiscard || up.askingToSaveFirst || up.askingToIncludeSilent || up.deepDialogUp;
 

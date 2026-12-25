@@ -1,5 +1,7 @@
 import { useState } from "react";
 
+import { AskedOnTop } from "./AskedOnTop";
+
 export interface DiscardProposalDialogProps {
   onDiscard(dontAskAgain: boolean): void;
   onCancel(): void;
@@ -8,7 +10,7 @@ export interface DiscardProposalDialogProps {
 export function DiscardProposalDialog({ onDiscard, onCancel }: DiscardProposalDialogProps) {
   const [dontAskAgain, setDontAskAgain] = useState(false);
   return (
-    <div className="dialog-backdrop">
+    <AskedOnTop>
       <form
         role="alertdialog"
         aria-modal="true"
@@ -34,6 +36,6 @@ export function DiscardProposalDialog({ onDiscard, onCancel }: DiscardProposalDi
           </button>
         </div>
       </form>
-    </div>
+    </AskedOnTop>
   );
 }

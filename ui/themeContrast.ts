@@ -80,6 +80,7 @@ const underEachCycleVeil = (grounds: readonly Stack[]) => grounds.flatMap((groun
 
 export const ROWS = underEachCycleVeil(KEY_ROWS);
 export const GAPS_BETWEEN_CLIPS = underEachCycleVeil(under(KEY_ROWS, { token: "--clip-gap" }));
+const ROWS_AND_GAPS = [...ROWS, ...GAPS_BETWEEN_CLIPS];
 const PROPOSAL_BAR = under(each(["--surface-raised"]), at("--note-proposed", PROPOSAL_BAND));
 
 const CHECKED_VELOCITIES = [QUIETEST_NOTE_CHECKED, MAX_VELOCITY];
@@ -140,7 +141,7 @@ export const CONTRAST_RULES: readonly ContrastRule[] = [
   seen("a proposed note's edge", "--note-proposed", ROWS),
   seen("the ring on a note a proposal removes, on the row around the note", "--note-proposed", ROWS),
   seen("a check mark's ring", "--check-mark", ROWS),
-  seen("the playhead", "--playhead", [...ROWS, ...GAPS_BETWEEN_CLIPS, solid("--surface")]),
+  seen("the playhead", "--playhead", [...ROWS_AND_GAPS, solid("--surface")]),
 
   { what: "a bar line", ink: solid("--grid-bar-line"), grounds: ROWS, atLeast: BAR_LINE_FROM_ROW_RATIO },
   { what: "a bar line beside a beat line", ink: solid("--grid-bar-line"), grounds: under(ROWS, at("--grid-bar-line", BEAT_LINE_ALPHA)), atLeast: BAR_LINE_FROM_BEAT_LINE_RATIO },

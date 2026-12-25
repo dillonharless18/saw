@@ -64,6 +64,7 @@ import { SongMap } from "./SongMap";
 import { noticeShown } from "./soundStopped";
 import { SoundSettingsWindow } from "./SoundSettingsWindow";
 import { DrawnEffectWindow } from "./DrawnEffectWindow";
+import { DeepDialogsUp, useDeepDialogCount } from "./drawnOverTheWindow";
 import { useDrawnEffectWindow } from "./useDrawnEffectWindow";
 import { AppToolbar, type ToolbarActions } from "./toolbar/AppToolbar";
 import { TeachSoundsWindow } from "./teachSounds/TeachSoundsWindow";
@@ -143,8 +144,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   const [acceptedProposals, setAcceptedProposals] = useState<AcceptedProposal[]>([]);
   const [projectsOpened, setProjectsOpened] = useState(0);
   const [claudeBusy, setClaudeBusy] = useState(false);
-  const [pictureUp, setPictureUp] = useState(false);
-  const [fadesUp, setFadesUp] = useState(false);
+  const { deepDialogUp, count: countDeepDialog } = useDeepDialogCount();
   const [sessionSpent, setSessionSpent] = useState<Spent>(NOTHING_SPENT);
   const addSessionSpent = useCallback((calls: readonly CallUsage[]) => setSessionSpent((now) => spentAfter(now, calls)), []);
   const [conversationWaitingForFirstSave, setConversationWaitingForFirstSave] = useState(false);
@@ -297,8 +297,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
       askingToDiscard: discardAnswer !== null,
       askingToSaveFirst: files.saveFirstAnswer !== null,
       askingToIncludeSilent: exports.includeSilentAnswer !== null,
-      enlargingAPicture: pictureUp,
-      settingFades: fadesUp,
+      deepDialogUp,
     },
     covered,
     teachSounds,
@@ -455,7 +454,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     </>
   );
   return (
-    <>
+    <DeepDialogsUp value={countDeepDialog}>
       <main inert={covered} style={{ display: "flex", flexDirection: "column", height: "100%" }}>
         <AppToolbar
           bridge={bridge}
@@ -619,7 +618,6 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
                     onFadeClip: fadeClip,
                     onCrossfadeClip: crossfadeClip,
                     onSetClipFades: setClipFades,
-                    onFadesUp: setFadesUp,
                     onRepeatsPressed: setNotice,
                     onDrawClip: drawClip,
                   }}
@@ -643,7 +641,6 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
             recording={takeUnderway}
             key={projectsOpened}
             onBusy={setClaudeBusy}
-            onPictureUp={setPictureUp}
             onSpent={addSessionSpent}
             musicUnsaved={project?.unsaved ?? false}
             onWaitingForFirstSave={setConversationWaitingForFirstSave}
@@ -722,6 +719,6 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
           onCancel={cancelLeaving}
         />
       )}
-    </>
+    </DeepDialogsUp>
   );
 }

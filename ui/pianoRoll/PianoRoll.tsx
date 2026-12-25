@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { noteKey, sameNote, type ClipId, type ClipView, type DuplicateClip, type CrossfadeClips, type EditCommand, type FadeClip, type FadesEdit, type LiveNoteView, type LoopClip, type MoveClip, type NoteRef, type NoteView, type PadView, type ProjectView, type ResizeClip } from "../bridge";
 import type { LaneSetting } from "../automationLane";
-import type { ReportUp } from "../drawnOverTheWindow";
 import { AudioLane } from "./AudioLane";
 import { AutomationLanes } from "./AutomationLanes";
 import { ClipStrip } from "./ClipStrip";
@@ -98,7 +97,6 @@ export interface ClipGestures {
   onFadeClip(fade: FadeClip): void;
   onCrossfadeClip(crossfade: CrossfadeClips): void;
   onSetClipFades(edits: FadesEdit[]): void;
-  onFadesUp: ReportUp;
   onRepeatsPressed(notice: string): void;
   onDrawClip(drawn: TickRange): void;
 }
@@ -178,7 +176,7 @@ export function PianoRoll({
   onOpenLyric = NO_LYRIC_EDITING,
   onLyricDone = NO_LYRIC_EDITING,
 }: PianoRollProps) {
-  const { onSelectClip, onRenameClip, onDropClip, tracksToSendTo, onMoveClipToTrack, onCopyClipToTrack, onResizeClip, onLoopClip, onFadeClip, onCrossfadeClip, onSetClipFades, onFadesUp, onRepeatsPressed, onDrawClip } = clipGestures;
+  const { onSelectClip, onRenameClip, onDropClip, tracksToSendTo, onMoveClipToTrack, onCopyClipToTrack, onResizeClip, onLoopClip, onFadeClip, onCrossfadeClip, onSetClipFades, onRepeatsPressed, onDrawClip } = clipGestures;
   const containerRef = useRef<HTMLDivElement>(null);
   const rowsScrollerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -473,7 +471,6 @@ export function PianoRoll({
           onMoveToTrack={onMoveClipToTrack}
           onCopyToTrack={onCopyClipToTrack}
           onSetFades={onSetClipFades}
-          onFadesUp={onFadesUp}
         />
       </div>
       <div ref={containerRef} style={{ flex: 1, minHeight: 0, position: "relative" }}>

@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import type { ClipCrossfade, FadesEdit } from "../bridge";
-import { DrawnOverTheWindow, useReportedUp, type ReportUp } from "../drawnOverTheWindow";
+import { useDrawnOverTheWindow } from "../drawnOverTheWindow";
 import { closingOnEscape } from "../keyPress";
 import { secondsShown } from "./clipFades";
 import { FADE_IN_WHERE_IT_CROSSFADES, fadesDialogEdits, type FadesDialogClip } from "./clipCrossfades";
@@ -9,7 +9,6 @@ import { FADE_IN_WHERE_IT_CROSSFADES, fadesDialogEdits, type FadesDialogClip } f
 export interface FadesDialogProps {
   clip: FadesDialogClip;
   onSetFades(edits: FadesEdit[]): void;
-  onFadesUp: ReportUp;
   onClose(): void;
 }
 
@@ -41,8 +40,8 @@ function CrossfadeRow({ join, value, onChange }: { join: ClipCrossfade; value: s
   );
 }
 
-export function FadesDialog({ clip, onSetFades, onFadesUp, onClose }: FadesDialogProps) {
-  const closeAndSaySo = useReportedUp(onFadesUp, onClose);
+export function FadesDialog({ clip, onSetFades, onClose }: FadesDialogProps) {
+  const { close: closeAndSaySo, drawOverTheWindow } = useDrawnOverTheWindow(onClose);
   const shown = (frames: number) => secondsShown(frames, clip.fades.rate);
   const join = clip.crossfade;
   const [fadeIn, setFadeIn] = useState(shown(clip.fades.inFrames));
@@ -55,40 +54,38 @@ export function FadesDialog({ clip, onSetFades, onFadesUp, onClose }: FadesDialo
     if (edits.edits.length > 0) onSetFades(edits.edits);
     closeAndSaySo();
   };
-  return (
-    <DrawnOverTheWindow>
-      <div className="dialog-backdrop">
-        <form
-          role="dialog"
-          aria-modal="true"
-          aria-label={`Fades of \u201c${clip.name}\u201d`}
-          className="dialog"
-          onKeyDown={closingOnEscape(closeAndSaySo)}
-          onSubmit={(event) => {
-            event.preventDefault();
-            set();
-          }}
-        >
-          <strong>{`Fades of \u201c${clip.name}\u201d`}</strong>
-          <SecondsField label="Fade in" value={fadeIn} autoFocus={true} disabledBecause={clip.fades.crossfadeInFrames > 0 ? FADE_IN_WHERE_IT_CROSSFADES : null} onChange={setFadeIn} />
-          <SecondsField label="Fade out" value={fadeOut} autoFocus={false} onChange={setFadeOut} />
-          <p className="muted small">0 takes a fade off. Together they last no longer than the clip sounds, {shown(clip.fades.roomFrames)} seconds.</p>
-          {join && <CrossfadeRow join={join} value={crossfade} onChange={setCrossfade} />}
-          {why && (
-            <p role="alert" className="small">
-              {why}
-            </p>
-          )}
-          <div className="dialog-actions">
-            <button type="submit" className="primary">
-              Set
-            </button>
-            <button type="button" className="quiet" onClick={() => closeAndSaySo()}>
-              Cancel
-            </button>
-          </div>
-        </form>
-      </div>
-    </DrawnOverTheWindow>
+  return drawOverTheWindow(
+    <div className="dialog-backdrop">
+      <form
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Fades of \u201c${clip.name}\u201d`}
+        className="dialog"
+        onKeyDown={closingOnEscape(closeAndSaySo)}
+        onSubmit={(event) => {
+          event.preventDefault();
+          set();
+        }}
+      >
+        <strong>{`Fades of \u201c${clip.name}\u201d`}</strong>
+        <SecondsField label="Fade in" value={fadeIn} autoFocus={true} disabledBecause={clip.fades.crossfadeInFrames > 0 ? FADE_IN_WHERE_IT_CROSSFADES : null} onChange={setFadeIn} />
+        <SecondsField label="Fade out" value={fadeOut} autoFocus={false} onChange={setFadeOut} />
+        <p className="muted small">0 takes a fade off. Together they last no longer than the clip sounds, {shown(clip.fades.roomFrames)} seconds.</p>
+        {join && <CrossfadeRow join={join} value={crossfade} onChange={setCrossfade} />}
+        {why && (
+          <p role="alert" className="small">
+            {why}
+          </p>
+        )}
+        <div className="dialog-actions">
+          <button type="submit" className="primary">
+            Set
+          </button>
+          <button type="button" className="quiet" onClick={() => closeAndSaySo()}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    </div>,
   );
 }

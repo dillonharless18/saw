@@ -1,8 +1,7 @@
-import { createContext, use, useState, type RefObject } from "react";
+import { useState, type RefObject } from "react";
 
-import { DrawnOverTheWindow, useReportedUp, type ReportUp } from "../drawnOverTheWindow";
+import { useDrawnOverTheWindow } from "../drawnOverTheWindow";
 import { dismissingOnClick, dismissingOnEscape, useKeysBackToOpener, type Dismiss } from "../givingKeysBack";
-import { useSteady } from "../useSteady";
 import { pictureSource, type Picture } from "./pictures";
 
 const pictureKey = (picture: Picture, place: number) => `${place}:${picture.data.length}:${picture.data.slice(-16)}`;
@@ -23,40 +22,32 @@ export function PicturesAboveTheBox({ pictures, onRemove }: { pictures: readonly
   );
 }
 
-export const PictureUpReport = createContext<ReportUp>(() => {});
-
-export function usePictureUpReport(onPictureUp: ReportUp | undefined): ReportUp {
-  return useSteady((up: boolean) => onPictureUp?.(up));
-}
-
 function EnlargedPicture({ picture, onClose }: { picture: Picture; onClose: Dismiss }) {
-  const closeWithTheCover: Dismiss = useReportedUp(use(PictureUpReport), onClose);
+  const { close: closeWithTheCover, drawOverTheWindow } = useDrawnOverTheWindow(onClose);
   const closeWithoutTheGround = (event: React.MouseEvent) => {
     event.stopPropagation();
     dismissingOnClick(closeWithTheCover)(event);
   };
-  return (
-    <DrawnOverTheWindow>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Picture"
-        className="chat-picture-large"
-        onClick={dismissingOnClick(closeWithTheCover)}
-        onKeyDown={dismissingOnEscape(closeWithTheCover)}
+  return drawOverTheWindow(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Picture"
+      className="chat-picture-large"
+      onClick={dismissingOnClick(closeWithTheCover)}
+      onKeyDown={dismissingOnEscape(closeWithTheCover)}
+    >
+      <img src={pictureSource(picture)} alt="Picture" />
+      <button
+        type="button"
+        className="chat-picture-remove"
+        aria-label="Close picture"
+        autoFocus
+        onClick={closeWithoutTheGround}
       >
-        <img src={pictureSource(picture)} alt="Picture" />
-        <button
-          type="button"
-          className="chat-picture-remove"
-          aria-label="Close picture"
-          autoFocus
-          onClick={closeWithoutTheGround}
-        >
-          ×
-        </button>
-      </div>
-    </DrawnOverTheWindow>
+        ×
+      </button>
+    </div>,
   );
 }
 

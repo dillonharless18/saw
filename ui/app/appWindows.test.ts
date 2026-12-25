@@ -14,8 +14,7 @@ const NONE_UP: WindowsUp = {
   askingToSaveFirst: false,
   askingToIncludeSilent: false,
   askingToApplyToTheTake: false,
-  enlargingAPicture: false,
-  settingFades: false,
+  deepDialogUp: false,
 };
 
 const each = Object.keys(NONE_UP) as (keyof WindowsUp)[];
@@ -36,11 +35,11 @@ describe("which windows are up over the project", () => {
     expect(aSheetIsUp(withUp(window))).toBe(true);
   });
 
-  it.each(["creating", "askingToLeave", "askingToDiscard", "askingToSaveFirst", "askingToIncludeSilent", "enlargingAPicture", "settingFades"] as const)("counts %s as no sheet", (window) => {
+  it.each(["creating", "askingToLeave", "askingToDiscard", "askingToSaveFirst", "askingToIncludeSilent", "deepDialogUp"] as const)("counts %s as no sheet", (window) => {
     expect(aSheetIsUp(withUp(window))).toBe(false);
   });
 
-  it.each(["creating", "inSettings", "customizing", "customizingStrip", "savingLayout", "inAbout", "askingToLeave", "askingToDiscard", "askingToApplyToTheTake", "enlargingAPicture", "settingFades"] as const)("keeps the File menu quiet while %s", (window) => {
+  it.each(["creating", "inSettings", "customizing", "customizingStrip", "savingLayout", "inAbout", "askingToLeave", "askingToDiscard", "askingToApplyToTheTake", "deepDialogUp"] as const)("keeps the File menu quiet while %s", (window) => {
     expect(fileMenuAnswers(withUp(window))).toBe(false);
   });
 

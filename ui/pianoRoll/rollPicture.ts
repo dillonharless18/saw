@@ -446,15 +446,16 @@ export function notePaint(note: NoteView, state: NoteState, vp: Viewport): NoteP
   return paintOf(note, drawn, state, vp, () => []);
 }
 
-export function notesPaint(notes: readonly NoteView[], state: NoteState, vp: Viewport): { paints: NotePaint[]; left: RowPatch[] } {
+export function notesPaint(notes: readonly NoteView[], state: NoteState, vp: Viewport, under: readonly RowPatch[] = []): { paints: NotePaint[]; left: RowPatch[] } {
   const painted = nothingPainted<RowPatch>();
+  laidOn(painted, under);
   const drawn = notes.map((note) => noteDrawn(note, state, vp.rows));
   const paints = notes.map((note, place) => {
     const paint = paintOf(note, drawn[place], state, vp, (at) => paintedUnder(painted, at.pitch, rangeOf(at)));
     laidOn(painted, leftOnTheRoll(drawn[place]));
     return paint;
   });
-  return { paints, left: drawn.flatMap(leftOnTheRoll) };
+  return { paints, left: [...under, ...drawn.flatMap(leftOnTheRoll)] };
 }
 
 const underItsBody = (at: NoteLike, ghost: NoteLike | null, paintedUnderIt: (at: NoteLike) => Patch[]): Patch[] => [...paintedUnderIt(at), ...onItsRow(at, ghostLeft(ghost))];
@@ -498,6 +499,10 @@ export function addedPaints(added: readonly AddedNote[], ground: ProposalGround,
 const repeatAlpha = (velocity: number) => velocityAlpha(velocity) * REPEAT_ALPHA_OF_A_NOTES;
 
 const liveAlpha = (velocity: number) => velocityAlpha(velocity) * LIVE_ALPHA_OF_A_NOTES;
+
+export const repeatPatch = (repeat: RepeatView): RowPatch => lyingOver(repeat, { colour: "note", alpha: repeatAlpha(repeat.velocity) });
+
+export const livePatch = (note: LiveNoteView): RowPatch => lyingOver(note, { colour: "note", alpha: liveAlpha(note.velocity) });
 
 export const repeatPaint = (repeat: RepeatView, vp: Viewport): ShadedRect => ({
   alpha: repeatAlpha(repeat.velocity),
@@ -574,7 +579,8 @@ export function rollPicture(scene: RollScene): RollPicture {
     cells: cells === null ? null : { grid, ticksPerBeat: project.ticksPerBeat },
     gaps,
   };
-  const notes = notesPaint(project.notes, state, vp);
+  const repeats = repeatsOnTheShownTrack(project);
+  const notes = notesPaint(project.notes, state, vp, repeats.map(repeatPatch));
   return {
     clearArea: { x: 0, y: 0, width: vp.width + gutter, height: vp.height },
     rows: scene.rows.map((row) => rowPaint(row, vp, gutter)),
@@ -585,11 +591,11 @@ export function rollPicture(scene: RollScene): RollPicture {
     cells,
     lines: gridLines(project, vp, grid, cells !== null),
     behind: scene.behind.map((note) => behindOutline(noteRect(note, vp))),
-    repeats: repeatsOnTheShownTrack(project).map((repeat) => repeatPaint(repeat, vp)),
+    repeats: repeats.map((repeat) => repeatPaint(repeat, vp)),
     notes: notes.paints,
     marks: marksOf(project.notes, scene.marked, vp),
     live: scene.live.map((note) => livePaint(note, vp)),
-    added: addedPaints(proposed?.added ?? [], { ...state, under: notes.left }, vp),
+    added: addedPaints(proposed?.added ?? [], { ...state, under: [...notes.left, ...scene.live.map(livePatch)] }, vp),
     box: boxPaint(drag),
     drawn: drawnPaint(state.preview, vp),
     heldEdge: heldEdgeFill(drag && heldAt(drag, project, vp, grid), vp),

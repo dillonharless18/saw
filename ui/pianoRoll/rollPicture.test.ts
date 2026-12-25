@@ -434,6 +434,16 @@ describe("a word on a note of the track, over what is painted before it on its r
     expect(groundsUnder(paints, 1)?.[0]).toEqual([48, 96, ["keyWhite 1.00", "noteGhost 1.00", `note ${velocityAlpha(10).toFixed(2)}`]]);
   });
 
+  it("has under it what was painted on its row before the notes, and leaves that on the roll first for what is painted after", () => {
+    const repeat: RowPatch = { pitch: 60, over: { startTick: 0, endTick: 960 }, layer: { colour: "note", alpha: 0.2 } };
+    const { paints, left } = notesPaint([note(1, 60, 480, 10, "la")], plain, keys, [repeat]);
+    expect(groundsUnder(paints, 0)).toEqual([
+      [48, 96, ["keyWhite 1.00", "note 0.20", `note ${velocityAlpha(10).toFixed(2)}`]],
+      [96, 144, ["keyWhite 1.00", `note ${velocityAlpha(10).toFixed(2)}`]],
+    ]);
+    expect(left[0]).toEqual(repeat);
+  });
+
   it("leaves on the roll, for what is painted after the notes, each note's ghost and body in the order they are painted", () => {
     const moving: NoteState = { ...plain, dragged: new Set(["1:1"]), preview: { move: { deltaTicks: 0, deltaPlaces: 1 } } };
     const { left } = notesPaint([note(1, 60, 0, 127), note(2, 64, 480, 0)], moving, keys);

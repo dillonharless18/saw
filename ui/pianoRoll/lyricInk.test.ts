@@ -11,7 +11,7 @@ import { MAX_VELOCITY, MIN_VELOCITY } from "./editing";
 import { padRows, semitoneRows, tickToX, type Viewport } from "./geometry";
 import { groundAsDrawn, readableInk, writtenIn } from "./lyricInk";
 import { ROLL_COLOUR_TOKENS } from "./paintRoll";
-import { addedPaint, notePaint, notesPaint, velocityAlpha, type Colours, type Layer, type LyricPaint, type NoteState, type RollGround, type Veil } from "./rollPicture";
+import { addedPaint, livePatch, notePaint, notesPaint, repeatPatch, velocityAlpha, type Colours, type Layer, type LyricPaint, type NoteState, type RollGround, type Veil } from "./rollPicture";
 
 const rollColoursOf = (tokens: Readonly<Record<string, string>>): Colours =>
   Object.fromEntries(Object.entries(ROLL_COLOUR_TOKENS).map(([colour, token]) => [colour, tokens[token] ?? ""])) as Colours;
@@ -176,6 +176,29 @@ describe("a lyric on a note, in SAW's own colours and every colour theme of the 
       if (!kind.includes(" over ")) return leastContrastOf(colours, alone);
       const lying: Lying = { over: { startTick: startTick + 120, endTick: startTick + 600 }, layer: kind.includes("ghost") ? { colour: "noteGhost", alpha: 1 } : bodyUnder(kind) };
       const painted = addedPaint(added, { ...ground, hearingProposal, under: [{ pitch, ...lying }] }, vp).lyric!;
+      return leastContrastWithSomethingUnder(colours, painted, alone, lying, hearingProposal ? 1 : 0, vp);
+    });
+    expect(short).toEqual([]);
+  }, 120_000);
+
+  it("reads at 4.5:1 or better over a pattern repeat under it, and on a note a proposal would add over a repeat or a note being played in, the proposal heard or the original, loud or quiet", () => {
+    const kinds = UNDER_VELOCITIES.flatMap((under) => [
+      `a note over a repeat of velocity ${under}`,
+      ...["proposal heard", "original heard"].flatMap((heard) => [`${heard} over a repeat of velocity ${under}`, `${heard} over a note played in at velocity ${under}`]),
+    ]);
+    const short = wordsUnderTheRule(kinds, (colours, { vp, ground, pitch, startTick, velocity }, kind) => {
+      const shape = { pitch, startTick: startTick + 120, durationTicks: 480, velocity: velocityUnder(kind) };
+      const patch = kind.includes("repeat") ? repeatPatch({ clipId: 1, trackId: 1, ...shape }) : livePatch(shape);
+      const lying: Lying = { over: patch.over, layer: patch.layer };
+      if (kind.startsWith("a note")) {
+        const sung: NoteView = { clipId: 1, noteId: 1, trackId: 1, pitch, startTick, durationTicks: 480, velocity, lyric: "la" };
+        const plain: NoteState = { selected: none, removed: none, dragged: none, hearingProposal: false, preview: {}, ...ground };
+        return leastContrastWithSomethingUnder(colours, notesPaint([sung], plain, vp, [patch]).paints[0].lyric!, notePaint(sung, plain, vp).lyric!, lying, 1, vp);
+      }
+      const added = { pitch, startTick, durationTicks: 480, velocity, lyric: "la" };
+      const hearingProposal = kind.startsWith("proposal");
+      const painted = addedPaint(added, { ...ground, hearingProposal, under: [patch] }, vp).lyric!;
+      const alone = addedPaint(added, { ...ground, hearingProposal, under: [] }, vp).lyric!;
       return leastContrastWithSomethingUnder(colours, painted, alone, lying, hearingProposal ? 1 : 0, vp);
     });
     expect(short).toEqual([]);

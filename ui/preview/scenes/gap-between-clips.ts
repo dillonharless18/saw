@@ -58,7 +58,7 @@ const OCTAVE_UP: SetAsideView = {
 };
 
 export const shows =
-  "Light's colours over a gap between clips: a synth's verse (bars 1 and 2) and ending (bar 4) with a gap in bar 3, the cycle over bars 2 and 3, Claude's proposal writing a run into the gap and taking two verse notes out (press Original for their rings), and above it an accepted card and a set-aside one. Click a note to choose it.";
+  "Colours over a gap between clips, for bugs 445 and 505: a synth's verse (bars 1 and 2) and ending (bar 4) with a gap in bar 3, the cycle over bars 2 and 3, Claude's proposal writing a run into the gap and taking two verse notes out (press Original for their rings), and above it an accepted card and a set-aside one. Click a note to choose it. Set the browser's colour scheme to see the dark side or the light side.";
 
 export const scene = (name: string) =>
   sceneOf(

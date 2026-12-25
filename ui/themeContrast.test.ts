@@ -6,7 +6,6 @@ import { proposedVelocityAlpha, velocityAlpha } from "./pianoRoll/rollPicture";
 import { declares, stylesheetColours } from "./testing/themeRules";
 import {
   CONTRAST_RULES,
-  GAPS_BETWEEN_CLIPS,
   GREYED_MENU_ITEM,
   LYRIC_INKS_APART,
   LIT_FILL,
@@ -16,6 +15,7 @@ import {
   PROPOSAL_BAND,
   QUIETEST_NOTE_CHECKED,
   ROWS,
+  ROWS_AND_GAPS,
   SEEN_RATIO,
   SILENCED_BY_SOLO_TINT,
   TOKENS_THE_CHECK_READS,
@@ -28,7 +28,6 @@ import {
 } from "./themeContrast";
 
 const THEMES = ["dark", "light"] as const;
-const ROWS_AND_GAPS = [...ROWS, ...GAPS_BETWEEN_CLIPS];
 const percent = (share: number) => `${Math.round(share * 100)}%`;
 const failed = (colours: ThemeColours, rules?: readonly ContrastRule[]) => contrastFailures(colours, rules).map(({ what, on, ratio }) => `${what} on ${on}: ${ratio.toFixed(2)}`);
 const worst = (colours: ThemeColours, rules: readonly ContrastRule[]) => Math.min(...themeContrasts(colours, rules).map(({ ratio }) => ratio));
@@ -151,18 +150,18 @@ describe("SAW's own colours", () => {
     expect(failed(grey, [onGrey("--near-light")])).toHaveLength(1);
   });
 
-  it("checks a lyric on a proposed note in whichever of its two inks reads better, on its fill at every loudness while the proposal is heard and on the bare rows while the original is, as bug 439 asked", () => {
+  it("checks a lyric on a proposed note in whichever of its two inks reads better, on its fill at every loudness while the proposal is heard and on the bare rows while the original is, and over gaps between clips, where a proposed note lands, as bugs 439 and 505 asked", () => {
     const aProposedLyric = CONTRAST_RULES.filter(({ what }) => what.startsWith("a lyric on a proposed note"));
     expect(aProposedLyric).toHaveLength(2);
     for (const rule of aProposedLyric) expect(rule).toMatchObject({ ink: [{ token: "--lyric-dark" }], otherInk: [{ token: "--lyric-light" }], atLeast: WORDS_RATIO });
     expect(aProposedLyric[0].grounds.map((ground) => ground.at(-1))).toEqual(
-      [MIN_VELOCITY, QUIETEST_NOTE_CHECKED, MAX_VELOCITY].flatMap((velocity) => ROWS.map(() => ({ token: "--note-proposed", strength: proposedVelocityAlpha(velocity) }))),
+      [MIN_VELOCITY, QUIETEST_NOTE_CHECKED, MAX_VELOCITY].flatMap((velocity) => ROWS_AND_GAPS.map(() => ({ token: "--note-proposed", strength: proposedVelocityAlpha(velocity) }))),
     );
-    expect(aProposedLyric[1].grounds).toEqual(ROWS);
+    expect(aProposedLyric[1].grounds).toEqual(ROWS_AND_GAPS);
     for (const name of THEMES) expect(failed(stylesheetColours(name), aProposedLyric)).toEqual([]);
   });
 
-  it("checks a proposed note's edge at full strength on every row and over every gap between clips, as it is drawn whether the proposal or the original is heard, as bugs 439 and 505 asked", () => {
+  it("checks a proposed note's edge at full strength on every row and over every gap between clips, as it is drawn whether the proposal or the original is heard, as bugs 439 and 505 asked (over a gap on a black key's row under the cycle it was 2.74 in the light theme)", () => {
     const anEdge = CONTRAST_RULES.filter(({ what }) => what === "a proposed note's edge");
     expect(anEdge).toEqual([{ what: "a proposed note's edge", ink: [{ token: "--note-proposed" }], grounds: ROWS_AND_GAPS, atLeast: SEEN_RATIO }]);
     for (const name of THEMES) expect(failed(stylesheetColours(name), anEdge)).toEqual([]);
@@ -182,11 +181,6 @@ describe("SAW's own colours", () => {
       atLeast: SEEN_RATIO,
     };
     expect(worst(stylesheetColours(name), [onTheNote])).toBeLessThan(2);
-  });
-
-  it("holds the proposal's green 3:1 over a gap between clips on every row in both themes, where a black key's row under the cycle was 2.74 in the light theme (bug 505)", () => {
-    const overAGap: ContrastRule = { what: "the green over a gap", ink: [{ token: "--note-proposed" }], grounds: GAPS_BETWEEN_CLIPS, atLeast: SEEN_RATIO };
-    for (const name of THEMES) expect(failed(stylesheetColours(name), [overAGap])).toEqual([]);
   });
 
   it("checks a bar line, and a bar line beside a beat line, on every row and over every gap between clips, as bug 445 asked", () => {

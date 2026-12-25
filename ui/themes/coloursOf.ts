@@ -393,9 +393,8 @@ const linesOn = ({ panels, surface, raised }: Grounds, rows: Rows, held: RatiosH
   onTheGrid: standsOff(rows.all, held.mark),
 });
 
-const leastOn = (ink: string, fills: readonly string[]) => Math.min(...fills.map((fill) => contrastRatio(ink, fill)));
 
-const readsOnAll = (ink: string, fills: readonly string[]) => leastOn(ink, fills) >= WORDS_RATIO * A_LITTLE_OVER;
+const readsOn = (ink: string, fill: string) => reaches(ink, fill, WORDS_RATIO);
 
 type KeptColours = Record<Kept | "discarded", string>;
 
@@ -404,7 +403,7 @@ function keptColoursOf(anchors: SideAnchors, grounds: Grounds, rows: Rows, { asM
   const { neutral, surface, raised, panels } = grounds;
   const asWords = standsOff(panels, WORDS_RATIO);
   const proposedFills = (colour: string) => drawn(colour, PROPOSED_STRENGTHS, rows.all).map(({ fill }) => fill);
-  const carriesALyric: Holds = (colour) => proposedFills(colour).every((fill) => LYRIC_INKS.some((ink) => readsOnAll(ink, [fill])));
+  const carriesALyric: Holds = (colour) => proposedFills(colour).every((fill) => LYRIC_INKS.some((ink) => readsOn(ink, fill)));
   const asBefore = (name: keyof KeptColours, holds: Holds) => (before !== null && holds(before[name]) ? before[name] : null);
   const keptAt = (name: Kept, holds: Holds) => asBefore(name, holds) ?? reach(shadeOfAnchor(kept[name]), kept[name][0], towards, holds);
   const keptApart = (name: Kept, startsAt: Holds, holds: Holds) => asBefore(name, holds) ?? heldApart(keptAt(name, startsAt), shadeOfAnchor(kept[name]), kept[name][0], holds);

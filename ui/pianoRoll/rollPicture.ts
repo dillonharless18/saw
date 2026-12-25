@@ -495,13 +495,17 @@ export function addedPaints(added: readonly AddedNote[], ground: ProposalGround,
   });
 }
 
+const repeatAlpha = (velocity: number) => velocityAlpha(velocity) * REPEAT_ALPHA_OF_A_NOTES;
+
+const liveAlpha = (velocity: number) => velocityAlpha(velocity) * LIVE_ALPHA_OF_A_NOTES;
+
 export const repeatPaint = (repeat: RepeatView, vp: Viewport): ShadedRect => ({
-  alpha: velocityAlpha(repeat.velocity) * REPEAT_ALPHA_OF_A_NOTES,
+  alpha: repeatAlpha(repeat.velocity),
   rect: noteFill(noteRect(repeat, vp)),
 });
 
 export const livePaint = (note: LiveNoteView, vp: Viewport): ShadedRect => ({
-  alpha: velocityAlpha(note.velocity) * LIVE_ALPHA_OF_A_NOTES,
+  alpha: liveAlpha(note.velocity),
   rect: filledAt(note, vp),
 });
 

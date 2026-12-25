@@ -16,11 +16,11 @@ heard only the sheets, so the project's keys worked behind them too.
 
 ## Decision
 
-- **The picture reports itself up to the app.** The chat panel takes
-  `onPictureUp` and hands it down by context (`PictureUpReport`), so a
-  picture deep in an earlier entry reports the same way as the look.
-  `App` counts it as `enlargingAPicture` in `WindowsUp`: a dialog, not a
-  sheet. The File menu stays quiet under it, as under a sheet.
+- **The picture reports itself up to the app.** It counts itself through
+  the context `App` gives every dialog drawn deep in the page (ADR 138),
+  so a picture deep in an earlier entry reports the same way as the
+  look. `WindowsUp` sees it as `deepDialogUp`: a dialog, not a sheet.
+  The File menu stays quiet under it, as under a sheet.
 - **It is drawn into `document.body`** with a portal. The chat panel is
   inside the workspace that goes `inert` while a dialog is up; drawn
   there, the picture would go inert with it.

@@ -12,17 +12,20 @@ nothing in "Save the project first?" and "Include silent tracks?"
 
 ## Decision
 
-- **One way for a dialog drawn deep in the page.** `useReportedUp` and
-  `DrawnOverTheWindow` (`ui/drawnOverTheWindow.tsx`) are shared: a
-  dialog reports "up" from an effect and "down" from its close in the
-  same event, and is drawn into `document.body`. The picture and Fades
-  both use them. `WindowsUp` counts Fades as `settingFades`: a dialog,
-  not a sheet; the File menu stays quiet under it, as under the picture.
+- **One way for a dialog drawn deep in the page.**
+  `useDrawnOverTheWindow` (`ui/drawnOverTheWindow.tsx`) draws a dialog
+  into `document.body` and counts it up, in one step: no other module
+  draws over the window (a test holds it). The dialog is counted from an
+  effect and let go once, from its close in the same event or when it
+  goes, whichever comes first. `App` owns the count
+  (`useDeepDialogCount`) and gives it to every dialog through one
+  context, `DeepDialogsUp`. The picture and Fades both use it.
+  `WindowsUp` sees them as one field, `deepDialogUp`: a dialog, not a
+  sheet; the File menu stays quiet under it.
 - **The keyboard goes back once the page is drawn again.** Closing Fades
   from the keyboard gives the keys back to its clip in an effect
   (`useKeysBackOnceDrawn`), after the render that lifts `inert`;
-  `useKeysBackToOpener` is built on the same hook. `useReportedUp` keeps
-  the report it is given steady, so any caller's function will do.
+  `useKeysBackToOpener` is built on the same hook.
 - **Escape answers a question with its safe answer, through the key
   rules.** With a dialog up, `anyOtherDialogOwnsKeys` turns Escape into
   `cancelQuestion`, and the shell answers no to whichever of the two
@@ -40,3 +43,7 @@ nothing in "Save the project first?" and "Include silent tracks?"
   it can reach a sheet's controls.
 - "Save the project first?" asked for Claude can still come up under the
   picture or Fades (bugs 562).
+- A new dialog drawn deep in the page needs no edit to `App` or
+  `WindowsUp`, as long as it has the same rules as the picture and
+  Fades. One under which the File menu answers would need a field of
+  its own, as Save first has.

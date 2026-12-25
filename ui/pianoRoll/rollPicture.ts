@@ -581,6 +581,7 @@ export function rollPicture(scene: RollScene): RollPicture {
   };
   const repeats = repeatsOnTheShownTrack(project);
   const notes = notesPaint(project.notes, state, vp, repeats.map(repeatPatch));
+  const underTheAdded = [...notes.left, ...scene.live.map(livePatch)];
   return {
     clearArea: { x: 0, y: 0, width: vp.width + gutter, height: vp.height },
     rows: scene.rows.map((row) => rowPaint(row, vp, gutter)),
@@ -595,7 +596,7 @@ export function rollPicture(scene: RollScene): RollPicture {
     notes: notes.paints,
     marks: marksOf(project.notes, scene.marked, vp),
     live: scene.live.map((note) => livePaint(note, vp)),
-    added: addedPaints(proposed?.added ?? [], { ...state, under: [...notes.left, ...scene.live.map(livePatch)] }, vp),
+    added: addedPaints(proposed?.added ?? [], { ...state, under: underTheAdded }, vp),
     box: boxPaint(drag),
     drawn: drawnPaint(state.preview, vp),
     heldEdge: heldEdgeFill(drag && heldAt(drag, project, vp, grid), vp),

@@ -1,11 +1,9 @@
-import type { NoteView, ProposedNote } from "../../bridge";
-import { asks, says } from "../../testing/scriptedProvider";
-import { BAR, BEAT, C5, C_SHARP_5, HOOK_WORDS, NEW_PROJECT_BARS, QUIET_TO_LOUD, newProject, sceneOf, A_NOTE_THE_STAND_IN_REPLACES } from "../sceneParts";
+import type { ProposedNote } from "../../bridge";
 import type { ToolCall } from "../../model/provider";
+import { asks, says } from "../../testing/scriptedProvider";
+import { A_NOTE_THE_STAND_IN_REPLACES, BAR, BEAT, C5, NEW_PROJECT_BARS, newProject, notesOfTrackOne, sceneOf, sungQuietToLoud } from "../sceneParts";
 
-const sungOn = (pitch: number, firstWord: number): NoteView[] =>
-  QUIET_TO_LOUD.map((velocity, place) => ({ clipId: 1, noteId: firstWord + place + 1, trackId: 1, pitch, startTick: place * BEAT, durationTicks: BEAT - BEAT / 8, velocity, lyric: HOOK_WORDS[firstWord + place] }));
-const SUNG = [...sungOn(C5, 0), ...sungOn(C_SHARP_5, QUIET_TO_LOUD.length)];
+const SUNG = notesOfTrackOne(sungQuietToLoud(BEAT));
 const ASKED = "Write a melody for bars 3 and 4.";
 const SAID = "I wrote a short line over bars 3 and 4.";
 const writeBarsThreeAndFour: ToolCall = {

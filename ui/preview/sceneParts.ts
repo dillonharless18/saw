@@ -116,6 +116,13 @@ export const SUNG_HOOK: NoteView[] = SONG_NOTES.map((note) =>
 export const C5 = 72;
 export const C_SHARP_5 = 73;
 export const QUIET_TO_LOUD = [1, 24, 48, 64, 80, 104, 127];
+
+export const sungQuietToLoud = (every: number): ProposedNote[] =>
+  [C5, C_SHARP_5].flatMap((pitch, row) =>
+    QUIET_TO_LOUD.map((velocity, place) => ({ pitch, startTick: place * every, durationTicks: every - every / 8, velocity, lyric: HOOK_WORDS[row * QUIET_TO_LOUD.length + place] })),
+  );
+
+export const notesOfTrackOne = (notes: readonly ProposedNote[]): NoteView[] => notes.map((note, place) => ({ ...note, clipId: 1, noteId: place + 1, trackId: 1 }));
 const CRASH = 49;
 const A_CRASH_EVERY_FOUR_BARS: Played[] = [
   [CRASH, 0, 0.25],

@@ -181,10 +181,10 @@ describe("a lyric on a note, in SAW's own colours and every colour theme of the 
     expect(short).toEqual([]);
   }, 120_000);
 
-  it("reads at 4.5:1 or better over a pattern repeat under it, and on a note a proposal would add over a repeat or a note being played in, the proposal heard or the original, loud or quiet", () => {
+  it("reads at 4.5:1 or better over a repeat under it, and on a note a proposal would add over a repeat or a live note, the proposal heard or the original, loud or quiet", () => {
     const kinds = UNDER_VELOCITIES.flatMap((under) => [
       `a note over a repeat of velocity ${under}`,
-      ...["proposal heard", "original heard"].flatMap((heard) => [`${heard} over a repeat of velocity ${under}`, `${heard} over a note played in at velocity ${under}`]),
+      ...["proposal heard", "original heard"].flatMap((heard) => [`${heard} over a repeat of velocity ${under}`, `${heard} over a live note of velocity ${under}`]),
     ]);
     const short = wordsUnderTheRule(kinds, (colours, { vp, ground, pitch, startTick, velocity }, kind) => {
       const shape = { pitch, startTick: startTick + 120, durationTicks: 480, velocity: velocityUnder(kind) };

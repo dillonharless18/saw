@@ -1,6 +1,8 @@
 // Asked before the open project is left (New, Open, closing the window,
 // Quit) while it has unsaved changes: save them, drop them, or stay.
 
+import { AskedOnTop } from "./AskedOnTop";
+
 export interface UnsavedChangesDialogProps {
   /** The project's name, as the window's title shows it. */
   name: string;
@@ -18,7 +20,7 @@ export interface UnsavedChangesDialogProps {
 
 export function UnsavedChangesDialog({ name, error, saving, onSave, onDiscard, onCancel }: UnsavedChangesDialogProps) {
   return (
-    <div className="dialog-backdrop over-the-loading-screen">
+    <AskedOnTop>
       <form
         role="alertdialog"
         aria-modal="true"
@@ -48,6 +50,6 @@ export function UnsavedChangesDialog({ name, error, saving, onSave, onDiscard, o
           </button>
         </div>
       </form>
-    </div>
+    </AskedOnTop>
   );
 }

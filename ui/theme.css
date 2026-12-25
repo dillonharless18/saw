@@ -897,7 +897,7 @@ select:disabled {
   background: none;
 }
 
-.dialog-backdrop.over-the-loading-screen {
+.dialog-backdrop.asked-on-top {
   z-index: 101;
 }
 

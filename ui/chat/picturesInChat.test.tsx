@@ -181,7 +181,7 @@ describe("pictures in the question box", () => {
   });
 
   it("draws the question SAW asks before leaving over an enlarged picture", () => {
-    expect(zIndexOf(".dialog-backdrop.over-the-loading-screen")).toBeGreaterThan(zIndexOf(".chat-picture-large"));
+    expect(zIndexOf(".dialog-backdrop.asked-on-top")).toBeGreaterThan(zIndexOf(".chat-picture-large"));
   });
 
   it("takes the pictures of a paste that also carries text, and lets the text into the box", async () => {

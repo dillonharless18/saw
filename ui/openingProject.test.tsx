@@ -322,8 +322,8 @@ describe("a quit the core asks about under the loading screen", () => {
     const prompt = unsavedPrompt()!;
     expect(prompt.closest("[inert]")).toBeNull();
     expect(cover()!.compareDocumentPosition(prompt) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect([...prompt.parentElement!.classList]).toEqual(["dialog-backdrop", "over-the-loading-screen"]);
-    expect(stackedAt(".dialog-backdrop.over-the-loading-screen")).toBeGreaterThan(stackedAt(".opening-screen"));
+    expect([...prompt.parentElement!.classList]).toEqual(["dialog-backdrop", "asked-on-top"]);
+    expect(stackedAt(".dialog-backdrop.asked-on-top")).toBeGreaterThan(stackedAt(".opening-screen"));
     await waitFor(() => expect(bridge.quitPromptShownCalls).toBe(1));
   });
 

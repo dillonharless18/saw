@@ -58,6 +58,7 @@ interface SideAnchors {
 
 const LYRIC_DARK = "#000000";
 const LYRIC_LIGHT = "#ffffff";
+const LYRIC_INKS = [LYRIC_DARK, LYRIC_LIGHT];
 
 const TRACK_HUES: Record<TrackColour, number> = { blue: 258, orange: 61, green: 154, yellow: 91, purple: 298, teal: 190, red: 23, pink: 355 };
 const SOUNDS: readonly (TrackColour | SoundOfItsOwn)[] = ["blue", "orange", "green", "yellow", "purple", "teal", "red", "lime", "pink", "sand"];
@@ -400,15 +401,14 @@ type KeptColours = Record<Kept | "discarded", string>;
 
 function keptColoursOf(anchors: SideAnchors, grounds: Grounds, rows: Rows, { asMark, onCards, onTheGrid }: Lines, before: KeptColours | null): KeptColours {
   const { towards, kept } = anchors;
-  const { neutral, surface, raised, panels, onColour, tinted } = grounds;
+  const { neutral, surface, raised, panels } = grounds;
   const asWords = standsOff(panels, WORDS_RATIO);
-  const inks = [onColour, tinted(INK_SHARE_OF_TINT)(anchors.text), "#000000", "#ffffff"];
   const proposedFills = (colour: string) => drawn(colour, PROPOSED_STRENGTHS, rows.all).map(({ fill }) => fill);
-  const carriesALyric: Holds = (colour) => inks.some((ink) => readsOnAll(ink, proposedFills(colour)));
+  const carriesALyric: Holds = (colour) => proposedFills(colour).every((fill) => LYRIC_INKS.some((ink) => readsOnAll(ink, [fill])));
   const asBefore = (name: keyof KeptColours, holds: Holds) => (before !== null && holds(before[name]) ? before[name] : null);
   const keptAt = (name: Kept, holds: Holds) => asBefore(name, holds) ?? reach(shadeOfAnchor(kept[name]), kept[name][0], towards, holds);
   const keptApart = (name: Kept, startsAt: Holds, holds: Holds) => asBefore(name, holds) ?? heldApart(keptAt(name, startsAt), shadeOfAnchor(kept[name]), kept[name][0], holds);
-  const proposed = keptAt("proposed", everyOne(onCards, onTheGrid, standsOffItselfAt(PROPOSAL_BAND, [raised], SEEN_RATIO), carriesALyric, standsOff([surface, raised], WORDS_RATIO)));
+  const proposed = keptAt("proposed", everyOne(onCards, onTheGrid, standsOff(rows.gaps, SEEN_RATIO), standsOffItselfAt(PROPOSAL_BAND, [raised], SEEN_RATIO), carriesALyric, standsOff([surface, raised], WORDS_RATIO)));
   const accepted = keptAt("accepted", onCards);
   const clipped = keptAt("clipped", everyOne(onCards, asWords));
   const setAside = keptApart("setAside", onCards, everyOne(onCards, clearOf([proposed, accepted])));
@@ -550,7 +550,13 @@ export function coloursOf(theme: ColourTheme, side: Side): WorkedOut {
   const tintedUnderWords = [...tintedByTheAccent, ...tintedByTheOnFill, laidOver(kept.proposed, PROPOSAL_BAND, raised), laidOver(kitShell, KICK_SHELL_SHARE, surface)];
   const asText = everyOne(standsOff([...panels, ...rows.all], held.text), standsOff(tintedUnderWords, held.quiet), seenAt(GREYED_MENU_ITEM, [raised], SEEN_RATIO));
   const text = reach(tinted(INK_SHARE_OF_TINT), anchors.text, towards, asText);
-  const barLine = reach(neutral, anchors.gridBar, towards, everyOne(standsOff(rows.all, held.bar), standsOffItselfAt(BEAT_LINE_ALPHA, rows.all, BAR_LINE_FROM_BEAT_LINE_RATIO)));
+  const rowsAndGaps = [...rows.all, ...rows.gaps];
+  const barLine = reach(
+    neutral,
+    anchors.gridBar,
+    towards,
+    everyOne(standsOff(rows.all, held.bar), standsOff(rows.gaps, BAR_LINE_FROM_ROW_RATIO), standsOffItselfAt(BEAT_LINE_ALPHA, rowsAndGaps, BAR_LINE_FROM_BEAT_LINE_RATIO)),
+  );
   const { tracks, sounds } = tracksAndSoundsOf(anchors, lines.asMark);
 
   const turned: Turned[] = [

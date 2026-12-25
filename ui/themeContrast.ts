@@ -138,13 +138,14 @@ export const CONTRAST_RULES: readonly ContrastRule[] = [
 
   ...noteSeen("a note", "--note"),
   ...noteSeen("a chosen note", "--note-selected"),
-  seen("a proposed note's edge", "--note-proposed", ROWS),
-  seen("the ring on a note a proposal removes, on the row around the note", "--note-proposed", ROWS),
+  seen("a proposed note's edge", "--note-proposed", ROWS_AND_GAPS),
+  seen("the ring on a note a proposal removes, on the row around the note", "--note-proposed", ROWS_AND_GAPS),
   seen("a check mark's ring", "--check-mark", ROWS),
+  seen("a stress mark you made", "--accent", ROWS),
   seen("the playhead", "--playhead", [...ROWS_AND_GAPS, solid("--surface")]),
 
-  { what: "a bar line", ink: solid("--grid-bar-line"), grounds: ROWS, atLeast: BAR_LINE_FROM_ROW_RATIO },
-  { what: "a bar line beside a beat line", ink: solid("--grid-bar-line"), grounds: under(ROWS, at("--grid-bar-line", BEAT_LINE_ALPHA)), atLeast: BAR_LINE_FROM_BEAT_LINE_RATIO },
+  { what: "a bar line", ink: solid("--grid-bar-line"), grounds: ROWS_AND_GAPS, atLeast: BAR_LINE_FROM_ROW_RATIO },
+  { what: "a bar line beside a beat line", ink: solid("--grid-bar-line"), grounds: under(ROWS_AND_GAPS, at("--grid-bar-line", BEAT_LINE_ALPHA)), atLeast: BAR_LINE_FROM_BEAT_LINE_RATIO },
 ];
 
 const tokensOf = (rule: ContrastRule) => [...rule.ink, ...(rule.otherInk ?? []), ...rule.grounds.flat()].map(({ token }) => token);

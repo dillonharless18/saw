@@ -28,6 +28,7 @@ import {
 } from "./themeContrast";
 
 const THEMES = ["dark", "light"] as const;
+const ROWS_AND_GAPS = [...ROWS, ...GAPS_BETWEEN_CLIPS];
 const percent = (share: number) => `${Math.round(share * 100)}%`;
 const failed = (colours: ThemeColours, rules?: readonly ContrastRule[]) => contrastFailures(colours, rules).map(({ what, on, ratio }) => `${what} on ${on}: ${ratio.toFixed(2)}`);
 const worst = (colours: ThemeColours, rules: readonly ContrastRule[]) => Math.min(...themeContrasts(colours, rules).map(({ ratio }) => ratio));
@@ -106,11 +107,11 @@ describe("SAW's own colours", () => {
     expect(CONTRAST_RULES.find(({ what }) => what === "text")?.grounds).toEqual(expect.arrayContaining([...ROWS]));
   });
 
-  it("holds a stress mark you made, in the accent, at 3:1 on every row now the cycle's tint is grey (bug 553 took away bug 511's one failing ground)", () => {
-    const yourMark: ContrastRule = { what: "a stress mark you made", ink: [{ token: "--accent" }], grounds: ROWS, atLeast: SEEN_RATIO };
+  it("checks a stress mark you made, in the accent, at 3:1 on every row, so bug 511 cannot come back in any theme", () => {
     expect(declares(".stress-mark.is-yours", "color", "var\\(--accent\\)")).toBe(true);
-    expect(failed(stylesheetColours("dark"), [yourMark])).toEqual([]);
-    expect(failed(stylesheetColours("light"), [yourMark])).toEqual([]);
+    const yourMark = CONTRAST_RULES.filter(({ what }) => what === "a stress mark you made");
+    expect(yourMark).toEqual([{ what: "a stress mark you made", ink: [{ token: "--accent" }], grounds: ROWS, atLeast: SEEN_RATIO }]);
+    for (const name of THEMES) expect(failed(stylesheetColours(name), yourMark)).toEqual([]);
   });
 
   it("checks a note at the two ends of the loudness the rule holds, and each kind of row bare, tinted by the cycle and greyed by a cycle that is off", () => {
@@ -161,15 +162,15 @@ describe("SAW's own colours", () => {
     for (const name of THEMES) expect(failed(stylesheetColours(name), aProposedLyric)).toEqual([]);
   });
 
-  it("checks a proposed note's edge at full strength on every row, as it is drawn whether the proposal or the original is heard, as bug 439 asked", () => {
+  it("checks a proposed note's edge at full strength on every row and over every gap between clips, as it is drawn whether the proposal or the original is heard, as bugs 439 and 505 asked", () => {
     const anEdge = CONTRAST_RULES.filter(({ what }) => what === "a proposed note's edge");
-    expect(anEdge).toEqual([{ what: "a proposed note's edge", ink: [{ token: "--note-proposed" }], grounds: ROWS, atLeast: SEEN_RATIO }]);
+    expect(anEdge).toEqual([{ what: "a proposed note's edge", ink: [{ token: "--note-proposed" }], grounds: ROWS_AND_GAPS, atLeast: SEEN_RATIO }]);
     for (const name of THEMES) expect(failed(stylesheetColours(name), anEdge)).toEqual([]);
   });
 
-  it("checks the ring on a note a proposal removes on every row it is drawn on, around the note, since on the note it was under 3:1, as bug 442 asked", () => {
+  it("checks the ring on a note a proposal removes on every row it is drawn on, around the note, and over a gap between clips, since on the note it was under 3:1, as bugs 442 and 505 asked", () => {
     const theRing = CONTRAST_RULES.filter(({ what }) => what.startsWith("the ring on a note a proposal removes"));
-    expect(theRing).toEqual([{ what: "the ring on a note a proposal removes, on the row around the note", ink: [{ token: "--note-proposed" }], grounds: ROWS, atLeast: SEEN_RATIO }]);
+    expect(theRing).toEqual([{ what: "the ring on a note a proposal removes, on the row around the note", ink: [{ token: "--note-proposed" }], grounds: ROWS_AND_GAPS, atLeast: SEEN_RATIO }]);
     for (const name of THEMES) expect(failed(stylesheetColours(name), theRing)).toEqual([]);
   });
 
@@ -183,13 +184,17 @@ describe("SAW's own colours", () => {
     expect(worst(stylesheetColours(name), [onTheNote])).toBeLessThan(2);
   });
 
-  it("known bug 505: the proposal's green over a gap between clips falls under 3:1 on a black key's row in the light theme, so a removed note's ring there is faint as well as a proposed note's edge", () => {
-    const overAGap: ContrastRule = { what: "the ring over a gap", ink: [{ token: "--note-proposed" }], grounds: GAPS_BETWEEN_CLIPS, atLeast: SEEN_RATIO };
-    expect(failed(stylesheetColours("dark"), [overAGap])).toEqual([]);
-    expect(failed(stylesheetColours("light"), [overAGap])).toEqual([
-      "the ring over a gap on --key-black under --clip-gap under --cycle-region: 2.74",
-      "the ring over a gap on --key-black under --clip-gap under --cycle-region-off: 2.79",
-    ]);
+  it("holds the proposal's green 3:1 over a gap between clips on every row in both themes, where a black key's row under the cycle was 2.74 in the light theme (bug 505)", () => {
+    const overAGap: ContrastRule = { what: "the green over a gap", ink: [{ token: "--note-proposed" }], grounds: GAPS_BETWEEN_CLIPS, atLeast: SEEN_RATIO };
+    for (const name of THEMES) expect(failed(stylesheetColours(name), [overAGap])).toEqual([]);
+  });
+
+  it("checks a bar line, and a bar line beside a beat line, on every row and over every gap between clips, as bug 445 asked", () => {
+    const barLines = CONTRAST_RULES.filter(({ what }) => what.startsWith("a bar line"));
+    expect(barLines.map(({ what }) => what)).toEqual(["a bar line", "a bar line beside a beat line"]);
+    expect(barLines[0].grounds).toEqual(ROWS_AND_GAPS);
+    expect(barLines[1].grounds.map((ground) => ground.slice(0, -1))).toEqual(ROWS_AND_GAPS);
+    for (const name of THEMES) expect(failed(stylesheetColours(name), barLines)).toEqual([]);
   });
 
   it("checks the playhead over a gap between clips with the cycle's tint laid over the gap, the order the painter fills them", () => {

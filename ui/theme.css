@@ -103,7 +103,7 @@
   --bus: #2a66c9;
 
   --grid-line: #e6e7eb;
-  --grid-bar-line: #888b95;
+  --grid-bar-line: #757881;
   --key-white: #ffffff;
   --key-black: #dcdde2;
   --keyboard-white: #e4e5ea;
@@ -112,10 +112,10 @@
   --note-selected: #c31c5d;
   --note-ghost: rgb(1 103 124 / 0.35);
   --note-behind: rgb(0 0 0 / 0.38);
-  --note-proposed: #007b28;
+  --note-proposed: #007023;
   --check-mark: #b95a00;
   --card-accepted: #3b6fb0;
-  --card-set-aside: #a86400;
+  --card-set-aside: #bb7622;
   --card-discarded: #7b7e88;
   --playhead: #855a01;
   --cycle-region: rgb(95 99 109 / 0.1);

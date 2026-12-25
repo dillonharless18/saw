@@ -46,6 +46,13 @@ describe("the checks every colour theme must pass", () => {
   }, 300_000);
 });
 
+describe("SAW's own colours, which the engine does not make (ADR 102)", () => {
+  it.each(SIDES)("keep apart every pair the engine keeps apart, as most eyes and as colour-blind eyes see them, on the %s side (bug 554)", (side) => {
+    const colours = stylesheetColours(side);
+    expect(KEPT_APART.map((check) => apartHeld(colours, check)).filter(({ passes }) => !passes).map(({ what, got }) => `${what}: ${got.toFixed(3)}`)).toEqual([]);
+  });
+});
+
 describe("what is checked", () => {
   const count = (kind: Between) => KEPT_APART.filter((check) => check.kind === kind).length;
 

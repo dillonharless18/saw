@@ -130,6 +130,8 @@ pub trait Alongside: Send {
     fn open_window(&mut self, title: &str) -> Result<(), Refused>;
     fn edits(&mut self) -> Vec<Edit>;
 
+    fn close_window(&mut self) {}
+
     fn controls(&self) -> Vec<Parameter> {
         Vec::new()
     }
@@ -154,6 +156,8 @@ pub trait Plugin: Send {
     fn open_window(&mut self, _title: &str) -> Result<(), Refused> {
         Err(Refused("this plugin has no window".to_string()))
     }
+
+    fn close_window(&mut self) {}
 
     fn edits(&mut self) -> Vec<Edit> {
         Vec::new()

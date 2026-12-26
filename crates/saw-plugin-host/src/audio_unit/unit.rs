@@ -347,6 +347,10 @@ impl Plugin for AudioUnitPlugin {
         self.instance.open_window(title)
     }
 
+    fn close_window(&mut self) {
+        self.instance.close_window();
+    }
+
     fn edits(&mut self) -> Vec<Edit> {
         self.instance.edits()
     }
@@ -403,6 +407,10 @@ impl Alongside for AudioUnitAlongside {
 
     fn open_window(&mut self, title: &str) -> Result<(), Refused> {
         self.0.open_window(title)
+    }
+
+    fn close_window(&mut self) {
+        self.0.close_window();
     }
 
     fn edits(&mut self) -> Vec<Edit> {

@@ -39,8 +39,10 @@ const SET_STATE: &str = "set-state";
 const RESET: &str = "reset";
 const REPORT: &str = "report";
 const OPEN_WINDOW: &str = "open-window";
+const CLOSE_WINDOW: &str = "close-window";
 const SETTLE: &str = "settle";
 const WINDOW_OPENED: &str = "window-opened";
+const WINDOW_CLOSED: &str = "window-closed";
 const SETTLED: &str = "settled";
 const EDITED: &str = "edited";
 const RELISTED: &str = "controls-changed";
@@ -90,6 +92,7 @@ pub fn request_line(request: &Request) -> String {
         Request::Reset => RESET.to_string(),
         Request::Report => REPORT.to_string(),
         Request::OpenWindow { title } => format!("{OPEN_WINDOW} {}", on_one_line(title)),
+        Request::CloseWindow => CLOSE_WINDOW.to_string(),
         Request::Settle => SETTLE.to_string(),
         Request::Controls => CONTROLS.to_string(),
         Request::SetControls { settings } => settings.iter().fold(SET_CONTROLS.to_string(), |mut line, (id, value)| {
@@ -108,6 +111,7 @@ pub fn request_from_line(line: &str) -> Result<Request, Refused> {
         (RESET, "") => Ok(Request::Reset),
         (REPORT, "") => Ok(Request::Report),
         (OPEN_WINDOW, title) => Ok(Request::OpenWindow { title: title.to_string() }),
+        (CLOSE_WINDOW, "") => Ok(Request::CloseWindow),
         (SETTLE, "") => Ok(Request::Settle),
         (CONTROLS, "") => Ok(Request::Controls),
         (SET_CONTROLS, settings) => Ok(Request::SetControls { settings: settings_of(settings)? }),
@@ -124,6 +128,7 @@ pub fn reply_line(reply: &Reply) -> String {
         Reply::Report { latency_frames, tail_frames } => format!("{REPORT} {latency_frames} {tail_frames}"),
         Reply::Refused { reason } => format!("{REFUSED} {}", on_one_line(reason)),
         Reply::WindowOpened => WINDOW_OPENED.to_string(),
+        Reply::WindowClosed => WINDOW_CLOSED.to_string(),
         Reply::Settled => SETTLED.to_string(),
         Reply::Controls { controls } => controls.iter().fold(CONTROLS.to_string(), |mut line, control| {
             line.push(' ');
@@ -152,6 +157,7 @@ pub fn reply_from_line(line: &str) -> Result<Reply, Refused> {
         (REPORT, rest) => latency_and_tail(rest),
         (REFUSED, reason) => Ok(Reply::Refused { reason: reason.to_string() }),
         (WINDOW_OPENED, "") => Ok(Reply::WindowOpened),
+        (WINDOW_CLOSED, "") => Ok(Reply::WindowClosed),
         (SETTLED, "") => Ok(Reply::Settled),
         (CONTROLS, controls) => Ok(Reply::Controls { controls: words(controls).map(control_of).collect::<Result<_, _>>()? }),
         (CONTROLS_SET, edited) => Ok(Reply::ControlsSet { edited: edited_of(edited).ok_or_else(|| Refused(format!("{edited:?} is no edited state")))? }),

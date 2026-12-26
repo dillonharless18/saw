@@ -34,6 +34,7 @@ pub enum Request {
     Reset,
     Report,
     OpenWindow { title: String },
+    CloseWindow,
     Settle,
     Controls,
     SetControls { settings: Vec<Setting> },
@@ -52,6 +53,7 @@ pub enum Reply {
         tail_frames: u32,
     },
     WindowOpened,
+    WindowClosed,
     Settled,
     Controls {
         controls: Vec<Parameter>,
@@ -184,6 +186,10 @@ impl Alongside for UnderTheRenderLock {
 
     fn open_window(&mut self, title: &str) -> Result<(), Refused> {
         self.0.with_plugin(|plugin| plugin.open_window(title))?
+    }
+
+    fn close_window(&mut self) {
+        let _a_plugin_gone_has_no_window_to_close = self.0.with_plugin(|plugin| plugin.close_window());
     }
 
     fn edits(&mut self) -> Vec<Edit> {
@@ -427,6 +433,12 @@ impl Host {
         Ok(())
     }
 
+    fn window_closed(&mut self) -> Result<(), Refused> {
+        self.alongside()?.close_window();
+        self.window_opened = false;
+        Ok(())
+    }
+
     pub fn answer(&mut self, request: Request) -> Reply {
         self.answered(request).unwrap_or_else(Reply::from)
     }
@@ -476,6 +488,10 @@ impl Host {
             Request::OpenWindow { title } => {
                 self.window_opened(&title)?;
                 Ok(Reply::WindowOpened)
+            }
+            Request::CloseWindow => {
+                self.window_closed()?;
+                Ok(Reply::WindowClosed)
             }
             Request::Settle => {
                 self.alongside()?;

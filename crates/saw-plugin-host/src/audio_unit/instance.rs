@@ -66,6 +66,10 @@ impl Instance {
         }
     }
 
+    pub(super) fn close_window(&self) {
+        self.seen().window = None;
+    }
+
     pub(super) fn edits(&self) -> Vec<Edit> {
         self.seen().listening.as_ref().map(Listening::edits).unwrap_or_default()
     }

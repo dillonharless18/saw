@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use saw_plugin_host::{Edit, Edited, Format, Frame, Host, NoteAt, Plugin, QUIET_CLOSES_A_STEP, Refused, Reply, Request, Setup, no_pump};
@@ -8,6 +9,8 @@ const FAKE_KNOB: &str = "fake:knob";
 const FULL: [u8; 4] = 1.0f32.to_le_bytes();
 const HALF: [u8; 4] = 0.5f32.to_le_bytes();
 const QUARTER: [u8; 4] = 0.25f32.to_le_bytes();
+
+static CLOSED: AtomicUsize = AtomicUsize::new(0);
 
 fn open_window(host: &mut Host) -> Reply {
     host.answer(Request::OpenWindow { title: "Piano".to_string() })
@@ -37,6 +40,24 @@ fn a_change_made_in_the_window_is_an_edit_holding_the_whole_state_after_it() {
     assert_eq!(open_window(&mut host), Reply::WindowOpened);
     assert_eq!(ticked(&mut host), vec![HALF.to_vec()]);
     assert_eq!(ticked(&mut host), Vec::<Vec<u8>>::new(), "an edit is taken once");
+}
+
+#[test]
+fn a_change_left_in_a_window_closed_before_it_is_taken_makes_no_edit() {
+    let mut host = loaded(FAKE_KNOB);
+    assert_eq!(open_window(&mut host), Reply::WindowOpened);
+    assert_eq!(host.answer(Request::CloseWindow), Reply::WindowClosed);
+    assert_eq!(ticked(&mut host), Vec::<Vec<u8>>::new());
+    host.tick(Instant::now() + QUIET_CLOSES_A_STEP);
+    assert_eq!(states(&mut host), Vec::<Vec<u8>>::new());
+}
+
+#[test]
+fn a_plugin_is_asked_to_close_its_window_and_one_with_none_is_answered_all_the_same() {
+    let mut host = loaded_unreadable_after_its_window_opens();
+    assert_eq!(host.answer(Request::CloseWindow), Reply::WindowClosed);
+    assert_eq!(CLOSED.load(Ordering::Relaxed), 1);
+    assert_eq!(loaded(FAKE_TONE).answer(Request::CloseWindow), Reply::WindowClosed);
 }
 
 #[test]
@@ -115,6 +136,10 @@ impl Plugin for ReadableUntilItsWindowOpens {
 
     fn edits(&mut self) -> Vec<Edit> {
         std::mem::take(&mut self.edits)
+    }
+
+    fn close_window(&mut self) {
+        CLOSED.fetch_add(1, Ordering::Relaxed);
     }
 }
 

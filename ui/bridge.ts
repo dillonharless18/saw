@@ -156,15 +156,17 @@ export type LayoutChosen = { type: "apply"; name: string } | { type: "saveAs" } 
 
 export type Arrangement = "write" | "mix";
 
-export type StressOverrides = Readonly<Record<string, Readonly<Record<string, string>>>>;
+type WordsByLanguage = Readonly<Record<string, Readonly<Record<string, string>>>>;
 
-export type SongStresses = Readonly<Record<string, Readonly<Record<string, string>>>>;
+export type StressOverrides = WordsByLanguage;
+
+export type SongStresses = WordsByLanguage;
 
 export type WordStressChange = { action: "set"; word: string; stresses: string } | { action: "remove"; word: string } | { action: "clear" };
 
-export type SyllableSplits = Readonly<Record<string, Readonly<Record<string, string>>>>;
+export type SyllableSplits = WordsByLanguage;
 
-export type WordWays = Readonly<Record<string, Readonly<Record<string, string>>>>;
+export type WordWays = WordsByLanguage;
 
 export interface PlaceRef extends NoteRef {
   trackId: TrackId;

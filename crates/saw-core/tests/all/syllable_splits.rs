@@ -86,6 +86,19 @@ fn a_split_that_does_not_spell_its_word_in_up_to_sixteen_syllables_is_refused() 
 }
 
 #[test]
+fn a_split_beside_an_apostrophe_inside_the_word_is_kept() {
+    assert!(SyllableSplit::new("en", "o'clock", "o'-clock").is_ok());
+    assert!(SyllableSplit::new("en", "rock'n'roll", "rock-'n'-roll").is_ok());
+    assert!(SyllableSplit::new("en", "rock'n'roll", "rock'n-'roll").is_ok());
+}
+
+#[test]
+fn a_syllable_with_no_letter_or_number_in_it_is_refused() {
+    assert!(SyllableSplit::new("en", "rock'n'roll", "rock-'-n-'-roll").is_err());
+    assert!(SyllableSplit::new("en", "o'clock", "o-'-clock").is_err());
+}
+
+#[test]
 fn the_splits_are_saved_with_the_project_and_come_back() {
     let mut s = new_session();
     s.set_syllable_split(split("en", "tomorrow", "to-mor-row")).unwrap();

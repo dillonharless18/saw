@@ -1,6 +1,6 @@
 import type { SyllableSplits } from "../../bridge";
 import { listedInWordOrder } from "./inWordOrder";
-import { oneWordKey, wordKey } from "./port";
+import { lettersKept, oneWordKey, withoutEndApostrophes } from "./port";
 
 export type Splits = ReadonlyMap<string, readonly string[]>;
 
@@ -25,9 +25,14 @@ export type SplitTyped = { syllables: string } | Refused;
 
 const DASHES_TYPED_FOR_HYPHENS = /[–—]/g;
 
+const SOUNDED = /[\p{L}\p{N}]/u;
+
+const syllableKeys = (typed: string): string[] =>
+  syllablesOf(withoutEndApostrophes(splitShown(syllablesOf(typed.trim().replace(DASHES_TYPED_FOR_HYPHENS, SYLLABLE_MARK)).map(lettersKept))));
+
 export function splitTyped(word: string, typed: string): SplitTyped {
-  const syllables = syllablesOf(typed.trim().replace(DASHES_TYPED_FOR_HYPHENS, SYLLABLE_MARK)).map(wordKey);
-  const spells = syllables.every((syllable) => syllable !== "") && syllables.join("") === word;
+  const syllables = syllableKeys(typed);
+  const spells = syllables.every((syllable) => SOUNDED.test(syllable)) && syllables.join("") === word;
   if (!spells || syllables.length > MOST_TYPED_SYLLABLES)
     return { refused: `"${typed}" is not "${word}" split by hyphens, such as ${exampleOf(word)}, in up to ${MOST_TYPED_SYLLABLES} syllables.` };
   return { syllables: splitShown(syllables) };
@@ -47,7 +52,11 @@ export function wordSplitTyped(typed: string): WordSplitTyped {
   return "refused" in split ? split : { word, syllables: split.syllables };
 }
 
-const exampleOf = (word: string) => (word.length < 2 ? `"${word}"` : `"${word.slice(0, Math.ceil(word.length / 2))}-${word.slice(Math.ceil(word.length / 2))}"`);
+function exampleOf(word: string): string {
+  const letters = [...word];
+  const half = Math.ceil(letters.length / 2);
+  return letters.length < 2 ? `"${word}"` : `"${letters.slice(0, half).join("")}-${letters.slice(half).join("")}"`;
+}
 
 export interface ListedSplit {
   language: string;

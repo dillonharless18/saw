@@ -19,6 +19,16 @@ describe("what Claude asks of the user's stress marks", () => {
     });
   });
 
+  it("takes a split beside an apostrophe inside the word, as the page does, and refuses a syllable with no letter", () => {
+    expect(markAsked({ action: "split", language: "en", word: "O'clock", stresses: "", syllables: "o'-clock" })).toEqual({
+      request: { action: "split", language: "en", word: "o'clock", syllables: "o'-clock" },
+    });
+    expect(markAsked({ action: "split", language: "en", word: "rock'n'roll", stresses: "", syllables: "rock-'n'-roll" })).toEqual({
+      request: { action: "split", language: "en", word: "rock'n'roll", syllables: "rock-'n'-roll" },
+    });
+    expect(markAsked({ action: "split", language: "en", word: "rock'n'roll", stresses: "", syllables: "rock-'-n-'-roll" })).not.toHaveProperty("request");
+  });
+
   it("takes a way to list a word's ways, a number to pick one, or 0 to forget the choice", () => {
     expect(markAsked({ action: "way", language: "en", word: "Record", stresses: "", syllables: "", way: "" })).toEqual({ request: { action: "way", language: "en", word: "record", way: null } });
     expect(markAsked({ action: "way", language: "en", word: "record", stresses: "", syllables: "", way: "2" })).toEqual({ request: { action: "way", language: "en", word: "record", way: 2 } });

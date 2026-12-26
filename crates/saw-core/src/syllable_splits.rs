@@ -36,7 +36,11 @@ impl SyllableSplit {
 
 fn spells(word: &str, syllables: &str) -> bool {
     let parts: Vec<&str> = syllables.split(SYLLABLE_MARK).collect();
-    parts.len() <= MOST_TYPED_SYLLABLES && parts.iter().all(|part| !part.is_empty()) && parts.concat() == word
+    parts.len() <= MOST_TYPED_SYLLABLES && parts.iter().all(|part| is_sounded(part)) && parts.concat() == word
+}
+
+fn is_sounded(syllable: &str) -> bool {
+    syllable.chars().any(char::is_alphanumeric)
 }
 
 fn is_split(word: &str, syllables: &str) -> bool {

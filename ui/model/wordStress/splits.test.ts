@@ -18,6 +18,29 @@ describe("a word's typed syllables", () => {
     expect(splitTyped("a".repeat(17), Array(17).fill("a").join("-"))).toHaveProperty("refused");
   });
 
+  it("may be split beside an apostrophe inside the word, and only its ends' apostrophes are dropped", () => {
+    expect(splitTyped("o'clock", "o'-clock")).toEqual({ syllables: "o'-clock" });
+    expect(splitTyped("o'clock", "O’-clock")).toEqual({ syllables: "o'-clock" });
+    expect(splitTyped("rock'n'roll", "rock-'n'-roll")).toEqual({ syllables: "rock-'n'-roll" });
+    expect(splitTyped("rock'n'roll", "rock'n-'roll")).toEqual({ syllables: "rock'n-'roll" });
+    expect(splitTyped("tis", "'tis")).toEqual({ syllables: "tis" });
+    expect(splitTyped("goin", "go-in'")).toEqual({ syllables: "go-in" });
+    expect(wordSplitTyped("o'-clock")).toEqual({ word: "o'clock", syllables: "o'-clock" });
+  });
+
+  it("are refused when a syllable has no letter or number in it", () => {
+    expect(splitTyped("rock'n'roll", "rock-'-n-'-roll")).toHaveProperty("refused");
+    expect(wordSplitTyped("rock-'-n-'-roll")).toHaveProperty("refused");
+  });
+
+  it("are refused with an example that would itself be kept", () => {
+    for (const word of ["tomorrow", "o'clock", "rock'n'roll", "a'b", "y'all", "sky", "a", "𝒜𝒷𝒸", "ma'am", "o''''k"]) {
+      const refused = splitTyped(word, "!");
+      const example = "refused" in refused ? (/such as "([^"]*)"/.exec(refused.refused)?.[1] ?? "") : "";
+      expect(splitTyped(word, example), `${word}: ${example}`).toEqual({ syllables: example });
+    }
+  });
+
   it("are read per language, and listed in order", () => {
     const splits = { es: { mañana: "ma-ña-na" }, en: { tomorrow: "to-mor-row", every: "ev-ery" } };
     expect(splitsIn(splits, "en")).toEqual(new Map([["tomorrow", ["to", "mor", "row"]], ["every", ["ev", "ery"]]]));

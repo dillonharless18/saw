@@ -232,17 +232,6 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     if (bringIntoView !== null) setWantedTrack(bringIntoView);
   }, [proposalId]);
 
-  const trackHeads = useTrackMenus({
-    bridge,
-    whole,
-    shownTrack,
-    selectedTracks,
-    latest,
-    covered,
-    actions: { addTrack, newBus: (trackIds) => buses.onNew([...trackIds]), duplicateTrack, deleteTrack, setTrackSetting },
-    setWhole,
-    setNotice,
-  });
   useTheme(bridge);
   const tryColoursOn = useColourTheme(bridge);
 
@@ -303,6 +292,17 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     teachSounds,
   });
   const { dialogIsUp } = windows;
+  const trackHeads = useTrackMenus({
+    bridge,
+    whole,
+    shownTrack,
+    selectedTracks,
+    latest,
+    covered,
+    actions: { addTrack, newBus: (trackIds) => buses.onNew([...trackIds]), duplicateTrack, deleteTrack, setTrackSetting },
+    setWhole,
+    setNotice,
+  });
   const [pane, showPane] = useRightPane(projectsOpened);
   const strip = useStrip(bridge);
   const chooseStripEntry = (id: StripEntryId) => {

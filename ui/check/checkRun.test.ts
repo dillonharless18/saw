@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createFakeBridge } from "../testing/fakeBridge";
 import { project } from "../testing/rollFixture";
-import { type CheckReport, type CheckShell, type CheckStep, MADE_BY_MACOS, STEP_MS, pictureNameOf, playScript } from "./checkRun";
+import { type CheckReport, type CheckShell, type CheckStep, WRITTEN_OUTSIDE_THE_FOLDER, STEP_MS, pictureNameOf, playScript } from "./checkRun";
 import { controlRead, isDarker, isOnTheLeftAlone } from "./scripts";
 
 function shellFor(script: string, { outOfTime = () => new Promise<never>(() => {}) }: { outOfTime?: CheckShell["outOfTime"] } = {}) {
@@ -25,7 +25,7 @@ function shellFor(script: string, { outOfTime = () => new Promise<never>(() => {
         happened.push("done");
       },
     },
-    page: { isDrawn: () => true, sizes: () => ({}), send: () => {}, tablesInChat: () => 0 },
+    page: { isDrawn: () => true, sizes: () => ({ innerWidth: 1200, innerHeight: 768, pageWidth: 1200, pageHeight: 768, drawnHeight: 768, pixelRatio: 2 }), send: () => {}, tablesInChat: () => 0 },
     bridge: createFakeBridge(project),
     show: () => {},
     wait: async () => {},
@@ -46,7 +46,7 @@ describe("playing a check script", () => {
     const report = await playScript(shell, { smoke: [step("one", async () => void played.push("one")), step("two", async () => void played.push("two"))] });
 
     expect(played).toEqual(["one", "two"]);
-    expect(report).toMatchObject({ script: "smoke", passed: true, failure: null, madeByMacos: MADE_BY_MACOS });
+    expect(report).toMatchObject({ script: "smoke", passed: true, failure: null, writtenOutsideTheFolder: WRITTEN_OUTSIDE_THE_FOLDER });
     expect(report.steps.map(({ name, passed }) => [name, passed])).toEqual([
       ["one", true],
       ["two", true],

@@ -14,6 +14,10 @@ const HARD_LEFT = -100;
 const DARKER_BY = 0.8;
 const HEARD = 0.001;
 const ONE_SIDE_BY = 100;
+const TURNED_DOWN_TO = 1 / 20;
+const TURNED_TO = 1 / 8;
+const KEPT_WITHIN = 0.01;
+const THEME_DRAWN_WITHIN_MS = 500;
 
 export function isDarker(filtered: Measured, open: Measured): boolean {
   return filtered.left > HEARD && open.left > HEARD && filtered.brightness < open.brightness * DARKER_BY;
@@ -64,9 +68,9 @@ function cutoffOf(controls: readonly EffectControl[]): EffectControl {
   return cutoff;
 }
 
-async function turnedDown(run: CheckRun, of: EffectStrip, by: number): Promise<void> {
+async function turnedDown(run: CheckRun, of: EffectStrip): Promise<void> {
   const cutoff = cutoffOf(await run.bridge.effectControls(of, 0));
-  await run.bridge.dragEffectControl(of, 0, cutoff.id, cutoff.least + (cutoff.most - cutoff.least) / by);
+  await run.bridge.dragEffectControl(of, 0, cutoff.id, cutoff.least + (cutoff.most - cutoff.least) * TURNED_DOWN_TO);
   run.show(await run.bridge.endDrag());
 }
 
@@ -80,7 +84,9 @@ const pageDraws: CheckStep = {
   name: "the page draws",
   run: async (run) => {
     await run.waitFor("the chat box", run.page.isDrawn);
-    run.note(`sizes ${JSON.stringify(run.page.sizes())}`);
+    const sizes = run.page.sizes();
+    run.note(`sizes ${JSON.stringify(sizes)}`);
+    sure(sizes.innerWidth > 0 && sizes.innerHeight > 0 && sizes.drawnHeight > 0, `the page is drawn at no size: ${JSON.stringify(sizes)}`);
     await run.picture("launch");
   },
 };
@@ -136,11 +142,11 @@ const lowpassLoads: CheckStep = {
 };
 
 const duplicateKeepsTheSetting: CheckStep = {
-  name: "a duplicated track keeps the plugin's setting",
+  name: "a duplicated track keeps the plugin's setting (the AULowpass the step before added)",
   run: async (run) => {
     const original = trackAt(await run.bridge.getProject(), 0);
     const cutoff = await lowpassCutoff(run, original.name);
-    const turned = Math.round(cutoff.least + (cutoff.most - cutoff.least) / 8);
+    const turned = Math.round(cutoff.least + (cutoff.most - cutoff.least) * TURNED_TO);
     run.show((await run.bridge.changeTrack({ type: "setPluginControls", track: original.name, place: FIRST_EFFECT, controls: `${cutoff.name} ${turned}` })).project);
     const { project: duplicated } = await sendHandStep(run.bridge, { type: "duplicateTrack", trackId: original.id });
     run.show(duplicated);
@@ -148,7 +154,7 @@ const duplicateKeepsTheSetting: CheckStep = {
     sure(copy.effects.includes(APPLES_LOWPASS), `the copy has no AULowpass: ${copy.effects.join(", ")}`);
     const copied = await lowpassCutoff(run, copy.name);
     run.note(`${cutoff.name}: turned to ${turned}, the copy's is ${copied.now}`);
-    sure(Math.abs(copied.now - turned) <= Math.abs(turned) * 0.01 + 0.01, `the copy's ${cutoff.name} is ${copied.now}, not ${turned}`);
+    sure(Math.abs(copied.now - turned) <= Math.abs(turned) * KEPT_WITHIN + KEPT_WITHIN, `the copy's ${cutoff.name} is ${copied.now}, not ${turned}`);
     await run.picture("duplicated");
   },
 };
@@ -172,7 +178,7 @@ const filterSurvivesSaveAndReopen: CheckStep = {
     const track = await synthWithANote(run, project);
     const onTrack: EffectStrip = { strip: "track", track: track.id };
     await edited(run, { type: "addEffect", of: onTrack, pluginId: SAWS_FILTER });
-    await turnedDown(run, onTrack, 20);
+    await turnedDown(run, onTrack);
     const { project: bussed } = await sendHandStep(run.bridge, { type: "newBus", trackIds: [track.id] });
     const bus = bussed.buses.at(0);
     sure(bus !== undefined, "no bus was made");
@@ -200,7 +206,7 @@ async function switchedEverywhere(run: CheckRun, project: ProjectView, on: boole
 }
 
 const exportIsDarker: CheckStep = {
-  name: "the export is darker with SAW's Filter than without it",
+  name: "the export is darker with SAW's Filter than without it (the song the step before reopened)",
   run: async (run) => {
     const project = await run.bridge.getProject();
     const track = lastTrack(project);
@@ -262,7 +268,7 @@ const mainScreenInEachTheme: CheckStep = {
     try {
       for (const theme of ["dark", "light"] as const) {
         await run.bridge.setTheme(theme);
-        await run.wait(500);
+        await run.wait(THEME_DRAWN_WITHIN_MS);
         await run.picture(`main-${theme}`);
       }
     } finally {
@@ -274,7 +280,7 @@ const mainScreenInEachTheme: CheckStep = {
 const failsOnPurpose: CheckStep = {
   name: "this step fails on purpose",
   run: async (run) => {
-    await run.waitFor("a button that no page has", () => document.querySelector('[aria-label="No such button"]') !== null, 1_000);
+    await run.waitFor("the chat box gone", () => !run.page.isDrawn(), 1_000);
   },
 };
 

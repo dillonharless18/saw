@@ -1,7 +1,11 @@
 import type { AskFirst, Bridge, NamedProject, OpenedProject, ProjectView } from "../bridge";
 
 export const STEP_MS = 60_000;
-export const MADE_BY_MACOS = ["~/Library/WebKit/com.saw.app.check", "~/Library/Preferences/com.saw.app.check.plist"];
+export const WRITTEN_OUTSIDE_THE_FOLDER = [
+  "~/Library/Application Support/com.saw.app.check",
+  "~/Library/WebKit/com.saw.app.check",
+  "~/Library/Preferences/com.saw.app.check.plist",
+];
 const LOOK_EVERY_MS = 100;
 
 export interface Measured {
@@ -23,9 +27,18 @@ export interface CheckCore {
   done: () => Promise<void>;
 }
 
+export interface PageSizes {
+  innerWidth: number;
+  innerHeight: number;
+  pageWidth: number;
+  pageHeight: number;
+  drawnHeight: number;
+  pixelRatio: number;
+}
+
 export interface CheckPage {
   isDrawn: () => boolean;
-  sizes: () => Record<string, number>;
+  sizes: () => PageSizes;
   send: (words: string) => void;
   tablesInChat: () => number;
 }
@@ -68,7 +81,7 @@ export interface CheckReport {
   ms: number;
   failure: string | null;
   steps: StepReport[];
-  madeByMacos: string[];
+  writtenOutsideTheFolder: string[];
 }
 
 export function pictureNameOf(words: string): string {
@@ -123,7 +136,7 @@ async function played(shell: CheckShell, step: CheckStep): Promise<StepReport> {
 async function reportOf(shell: CheckShell, scripts: Scripts): Promise<CheckReport> {
   const started = shell.now();
   const script = await shell.core.script();
-  const report: CheckReport = { script, passed: false, ms: 0, failure: null, steps: [], madeByMacos: MADE_BY_MACOS };
+  const report: CheckReport = { script, passed: false, ms: 0, failure: null, steps: [], writtenOutsideTheFolder: WRITTEN_OUTSIDE_THE_FOLDER };
   const steps = Object.hasOwn(scripts, script) ? scripts[script] : undefined;
   if (steps === undefined) {
     report.failure = `there is no script called "${script}"; there are ${Object.keys(scripts).join(", ")}`;
@@ -147,7 +160,7 @@ export async function playScript(shell: CheckShell, scripts: Scripts): Promise<C
   try {
     report = await reportOf(shell, scripts);
   } catch (error) {
-    report = { script: "", passed: false, ms: 0, failure: failureOf(error), steps: [], madeByMacos: MADE_BY_MACOS };
+    report = { script: "", passed: false, ms: 0, failure: failureOf(error), steps: [], writtenOutsideTheFolder: WRITTEN_OUTSIDE_THE_FOLDER };
   }
   try {
     await shell.core.writeReport(JSON.stringify(report, null, 2));

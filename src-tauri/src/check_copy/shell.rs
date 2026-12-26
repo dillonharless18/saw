@@ -17,6 +17,8 @@ use crate::window_picture::window_png;
 
 const EXIT_WITH_NO_FOLDER: i32 = 2;
 const SILENT_RATE: u32 = 48_000;
+const WAV_ENDING: &str = "wav";
+const UNSAVED_WORK_LET_GO: bool = true;
 
 pub(crate) fn folder_or_refuse() -> CheckFolder {
     let args: Vec<String> = std::env::args().collect();
@@ -83,7 +85,7 @@ pub(crate) fn check_save(app: AppHandle, state: tauri::State<'_, AppState>, name
 #[tauri::command(async)]
 pub(crate) fn check_open(app: AppHandle, state: tauri::State<'_, AppState>, let_go: tauri::State<'_, LetGo>, name: String) -> Result<Option<OrAskFirst<OpenedProject>>, String> {
     let song = song_folder(&folder_given(&app)?, &name)?;
-    opened_or_asking_first(&app, &state, &let_go, true, || Some(song))
+    opened_or_asking_first(&app, &state, &let_go, UNSAVED_WORK_LET_GO, || Some(song))
 }
 
 #[tauri::command]
@@ -98,7 +100,7 @@ fn measured_in(folder: &Path) -> Result<Vec<Measured>, String> {
         .map_err(|e| format!("{} could not be read: {e}", folder.display()))?
         .filter_map(Result::ok)
         .map(|entry| entry.path())
-        .filter(|path| path.extension().is_some_and(|ending| ending == "wav"))
+        .filter(|path| path.extension().is_some_and(|ending| ending == WAV_ENDING))
         .collect();
     wavs.sort();
     wavs.iter().map(|wav| measured(wav)).collect()

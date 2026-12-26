@@ -6,13 +6,14 @@ readonly FAILED=1
 readonly HUNG=2
 readonly STILL_RUNNING=3
 readonly TERM_GRACE_SECONDS=15
+readonly USAGE=64
 
 checkout="$(cd "$(dirname "$0")/.." && pwd -P)"
 fixtures="$checkout/crates/saw-core/tests/fixtures"
 
 refuse() {
   printf 'run-saw-check: %s\n' "$*" >&2
-  exit 64
+  exit "$USAGE"
 }
 
 [[ $# -ge 2 && $# -le 4 ]] || refuse "usage: $0 '/path/to/SAW Check.app' /path/to/a/new/folder [script, default smoke] [seconds, default 300]"
@@ -23,6 +24,7 @@ seconds="${4:-300}"
 [[ "$app" == /* && -x "$app/Contents/MacOS/saw" ]] || refuse "the first argument is SAW Check.app, by its absolute path"
 [[ "$folder" == /* ]] || refuse "the folder is given by its absolute path"
 [[ "$seconds" =~ ^[0-9]+$ ]] || refuse "the seconds are a whole number"
+[[ "$script" =~ ^[A-Za-z0-9_-]+$ ]] || refuse "a script's name is letters, digits, - and _"
 [[ ! -e "$folder" ]] || [[ -z "$(ls -A "$folder")" ]] || refuse "the folder must be new or empty: $folder"
 
 mkdir -p "$folder/songs"
@@ -37,7 +39,8 @@ done
 started="$(date +%s)"
 open -g -n "$app" --args --check-folder "$folder" --check-script "$script"
 
-check_pid() { ps -axo pid=,command= | grep -F -- "--check-folder $folder --check-script" | grep -v -F grep | awk '{print $1}' | head -n 1; }
+check_pid() { ps -axo pid=,command= | grep -F -- "--check-folder $folder --check-script" | grep -v -F grep | awk '{print $1}' | head -n 1 || true; }
+failed_report() { printf '{\n  "script": "%s",\n  "passed": false,\n  "failure": "%s",\n  "steps": []\n}\n' "$script" "$1"; }
 pid=""
 for _ in $(seq 1 50); do
   pid="$(check_pid)"
@@ -52,7 +55,7 @@ running() { kill -0 "$pid" 2>/dev/null; }
 while running && (($(elapsed) < seconds)); do sleep 1; done
 
 if running; then
-  kill -TERM "$pid"
+  kill -TERM "$pid" 2>/dev/null || true
   for _ in $(seq 1 "$TERM_GRACE_SECONDS"); do
     running || break
     sleep 1
@@ -63,12 +66,15 @@ if running; then
     ended="still running $TERM_GRACE_SECONDS s after SIGTERM, left alone as process $pid"
     outcome=$STILL_RUNNING
   fi
-  printf '{\n  "script": "%s",\n  "passed": false,\n  "failure": "hung: not ended within %s s; %s",\n  "steps": []\n}\n' "$script" "$seconds" "$ended" >"$folder/hung.json"
+  failed_report "hung: not ended within $seconds s; $ended" >"$folder/hung.json"
   [[ -e "$folder/report.json" ]] || cp "$folder/hung.json" "$folder/report.json"
   printf 'SAW Check %s: hung after %s s, %s. %s\n' "$script" "$seconds" "$ended" "$folder/report.json"
   exit "$outcome"
 fi
 
+if [[ ! -e "$folder/report.json" ]]; then
+  failed_report "ended after $(elapsed) s without writing a report" >"$folder/report.json"
+fi
 if [[ "$(plutil -extract passed raw -o - "$folder/report.json" 2>/dev/null)" == true ]]; then
   printf 'SAW Check %s: passed in %s s. %s\n' "$script" "$(elapsed)" "$folder/report.json"
   exit "$PASSED"

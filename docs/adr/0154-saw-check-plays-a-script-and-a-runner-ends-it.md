@@ -16,8 +16,8 @@ page cannot read the files an export writes. A run can hang.
 - **The player** (`ui/check/checkRun.ts`) plays the steps in order and stops
   at the first that throws or runs past 60 s, picturing the window as
   `failed-<step>`. It writes `report.json` (each step's result, time, notes
-  and pictures, and what macOS makes outside the folder: bug 608), then quits
-  the normal way.
+  and pictures, and what it writes outside the folder: its own Application
+  Support folder, and the two macOS makes, bug 608), then quits the normal way.
 - **Check-only commands below the panels.** `check_save`, `check_open` and
   `check_export` call the same save, open and export code the real commands
   call once their panel has answered, with a plain name inside the check
@@ -31,8 +31,9 @@ page cannot read the files an export writes. A run can hang.
   finds it by the folder in its arguments, and waits. Past its time it sends
   SIGTERM to that process id and records a hung run. It never sends SIGKILL,
   which leaves a "quit unexpectedly" box; one still running 15 s after
-  SIGTERM is reported and left alone. Exit 0 passed, 1 failed, 2 hung,
-  3 still running.
+  SIGTERM is reported and left alone. A run that ends without a report gets
+  one saying so. Exit 0 passed, 1 failed, 2 hung, 3 still running, 64 used
+  wrongly or not started.
 
 ## Consequences
 

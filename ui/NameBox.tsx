@@ -36,8 +36,8 @@ export function NameBox({ name, label, className, onDone }: NameBoxProps) {
       onBlur={() => finish(draft)}
       onKeyDown={(event) => {
         if (isComposing(event)) return;
-        if (event.key === "Enter") finish(draft);
-        else if (event.key === "Escape") finish(null);
+        if (event.key === "Enter") void finish(draft);
+        else if (event.key === "Escape") void finish(null);
       }}
     />
   );

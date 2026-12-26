@@ -206,7 +206,7 @@ describe("a repeating shape", () => {
     const perTick = points.reduce((counts, point) => counts.set(point.tick, (counts.get(point.tick) ?? 0) + 1), new Map<number, number>());
 
     expect(Math.max(...perTick.values())).toBeLessThanOrEqual(2);
-    expect(points.map((point) => point.tick)).toEqual([...points.map((point) => point.tick)].sort((a, b) => a - b));
+    expect(points.map((point) => point.tick)).toEqual(points.map((point) => point.tick).sort((a, b) => a - b));
   });
 });
 

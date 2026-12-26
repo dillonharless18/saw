@@ -34,7 +34,7 @@ export const LENS_SYSTEM =
   "You pick a genre lens for a songwriting app from measurements of example songs the user chose; you never hear them. " +
   "Answer with one JSON object and nothing else: " +
   '{"lenses": [up to three lens ids or saved lens names, the best fit first], "why": "one short sentence on the first, from the numbers", ' +
-  '"groove": "the lens id whose Groove & drums best fits the tempo, swing and drums, else \"\"", "grooveWhy": "one short sentence on it, from the numbers"}.';
+  '"groove": "the lens id whose Groove & drums best fits the tempo, swing and drums, else """, "grooveWhy": "one short sentence on it, from the numbers"}.';
 
 const lensList = (): string => LENSES.map(lensChoice).join("\n");
 

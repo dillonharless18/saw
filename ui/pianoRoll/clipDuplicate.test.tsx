@@ -105,7 +105,7 @@ describe("duplicating a clip with ⌘D", () => {
 describe("duplicating a clip with a proposal open", () => {
   it("asks first, and on Cancel sends nothing and leaves the proposal open", async () => {
     const { bridge, user } = await renderApp(PROPOSES_BAR_1);
-    const card = await openBarOneProposal(user);
+    await openBarOneProposal(user);
     await pressBlock("Chorus");
 
     await pressDuplicate();

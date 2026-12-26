@@ -80,7 +80,11 @@ describe("making your own", () => {
     const random = seededRandom(7);
     const themes = Array.from({ length: 50 }, () => surprise(random, "bolder"));
     for (const theme of themes) {
-      for (const { number, from, to } of COLOUR_THEME_NUMBERS) if (number !== "accentStrength") expect(theme[number]).toBeGreaterThanOrEqual(from), expect(theme[number]).toBeLessThanOrEqual(to);
+      for (const { number, from, to } of COLOUR_THEME_NUMBERS) {
+        if (number === "accentStrength") continue;
+        expect(theme[number]).toBeGreaterThanOrEqual(from);
+        expect(theme[number]).toBeLessThanOrEqual(to);
+      }
       expect(theme.accentStrength).toBe(100);
       expect(theme.contrast).toBe("bolder");
     }

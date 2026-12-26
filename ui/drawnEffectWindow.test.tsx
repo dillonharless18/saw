@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within, type BoundFunctions, type queries } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -163,7 +163,7 @@ async function renderWithSawsFilter() {
   return { bridge, user, window };
 }
 
-const pressed = (window: ReturnType<typeof within>) => window.getAllByRole("button", { pressed: true }).map((button: HTMLElement) => button.textContent);
+const pressed = (window: BoundFunctions<typeof queries>) => window.getAllByRole("button", { pressed: true }).map((button: HTMLElement) => button.textContent);
 
 describe("SAW's Filter's window", () => {
   it("opens from its slot, drawn by SAW, with its Mode, a Cutoff knob in hertz, a Resonance knob and the wobble's three knobs", async () => {

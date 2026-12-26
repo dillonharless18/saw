@@ -53,7 +53,7 @@ describe("copy and paste", () => {
     await click(canvas, onLow);
 
     const copy = await pressCommand("c");
-    await movePlayhead(bridge, 2 * BEAT);
+    movePlayhead(bridge, 2 * BEAT);
     const paste = await pressCommand("v");
 
     expect(bridge.batches).toEqual([[lowAt(2 * BEAT)]]);
@@ -72,7 +72,7 @@ describe("copy and paste", () => {
     expect(screen.getByText("2 notes selected")).toBeTruthy();
 
     await pressCommand("c");
-    await movePlayhead(bridge, BEAT);
+    movePlayhead(bridge, BEAT);
     await pressCommand("v");
 
     expect(bridge.batches).toEqual([
@@ -84,7 +84,7 @@ describe("copy and paste", () => {
     const { bridge, canvas } = await renderApp();
     await click(canvas, onLow);
     await pressCommand("c");
-    await movePlayhead(bridge, 2 * BEAT);
+    movePlayhead(bridge, 2 * BEAT);
     bridge.respondBatch = () => ({ project: withPasted, notes: [ref(pasted)] });
 
     await pressCommand("v");
@@ -97,9 +97,9 @@ describe("copy and paste", () => {
     await click(canvas, onLow);
     await pressCommand("c");
 
-    await movePlayhead(bridge, BEAT);
+    movePlayhead(bridge, BEAT);
     await pressCommand("v");
-    await movePlayhead(bridge, 3 * BEAT);
+    movePlayhead(bridge, 3 * BEAT);
     await pressCommand("v");
 
     expect(bridge.batches).toEqual([[lowAt(BEAT)], [lowAt(3 * BEAT)]]);
@@ -110,10 +110,10 @@ describe("copy and paste", () => {
     await click(canvas, onLow);
     await pressCommand("c");
 
-    await movePlayhead(bridge, BEAT + 200);
+    movePlayhead(bridge, BEAT + 200);
     await pressCommand("v");
     // The project is 7_680 ticks long; the last 1/16 step starts at 7_440.
-    await movePlayhead(bridge, 7_670);
+    movePlayhead(bridge, 7_670);
     await pressCommand("v");
 
     expect(bridge.batches).toEqual([[lowAt(BEAT)], [lowAt(7_440)]]);
@@ -125,7 +125,7 @@ describe("copy and paste", () => {
     await click(canvas, onLow);
     await pressCommand("c");
     await click(canvas, onHigh);
-    await movePlayhead(bridge, 2 * BEAT);
+    movePlayhead(bridge, 2 * BEAT);
     bridge.respondBatch = () => ({ project: withPasted, notes: [ref(pasted)] });
     await pressCommand("v");
     bridge.respondHistory = () => ({ project: { ...project, doneSteps: [], redoStep: 1 }, notes: [] });
@@ -182,7 +182,7 @@ describe("cut", () => {
     await click(canvas, onLow);
 
     const cut = await pressCommand("x");
-    await movePlayhead(bridge, BEAT);
+    movePlayhead(bridge, BEAT);
     await pressCommand("v");
 
     expect(bridge.commands).toEqual([{ type: "deleteNotes", notes: [ref(low)] }]);
@@ -198,7 +198,7 @@ describe("a paste that cannot be made", () => {
     await click(canvas, onHigh, { shiftKey: true });
     await pressCommand("c");
     // Two bars long: `high`, a bar after `low`, would land in bar 3.
-    await movePlayhead(bridge, 3_840);
+    movePlayhead(bridge, 3_840);
 
     await pressCommand("v");
 

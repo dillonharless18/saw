@@ -201,7 +201,7 @@ describe("a press or a paste on a loop's repeats", () => {
 
     await click(canvas, onLow);
     await pressKey("c", { metaKey: true });
-    await act(() => bridge.emitPlayhead(BAR));
+    act(() => bridge.emitPlayhead(BAR));
     await pressKey("v", { metaKey: true });
 
     expect(await screen.findByText("Could not paste: bar 2 repeats bar 1 of “Verse”: change bar 1 to change every repeat, or unloop it first.")).toBeTruthy();

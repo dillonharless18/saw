@@ -41,11 +41,17 @@ const READ_REGION: ToolSpec = {
   strict: true,
 };
 
+interface SentBody {
+  readonly messages: readonly unknown[];
+  readonly tools: readonly { name: string; strict: boolean }[];
+  readonly [field: string]: unknown;
+}
+
 interface Sent {
   url: string;
   headers: Headers;
   rawBody: string;
-  body: Record<string, any>;
+  body: SentBody;
 }
 
 function replayingAs(profile: ProviderProfile, ...replies: (string | Response)[]) {
@@ -58,7 +64,7 @@ function replayingAs(profile: ProviderProfile, ...replies: (string | Response)[]
         url: String(url),
         headers: new Headers(Object.fromEntries(init?.headers as Iterable<[string, string]>)),
         rawBody: String(init?.body),
-        body: JSON.parse(String(init?.body)),
+        body: JSON.parse(String(init?.body)) as SentBody,
       });
       const reply = replies.shift();
       if (reply === undefined) throw new Error("no reply left to replay");
@@ -409,9 +415,9 @@ describe("what the Claude adapter reports", () => {
     );
     const { provider } = replaying(unauthorised);
 
-    const failure = await run(provider.streamTurn(request(QUESTION))).catch((e) => e);
+    const failure = await run(provider.streamTurn(request(QUESTION))).catch((e: unknown) => e);
     expect(failure).toBeInstanceOf(ModelError);
-    expect(failure.kind).toBe("auth");
+    expect((failure as ModelError).kind).toBe("auth");
   });
 
   it("drops the request when the reply is stopped, and does not ask again", async () => {
@@ -425,7 +431,7 @@ describe("what the Claude adapter reports", () => {
     const provider = createClaudeProvider({ apiKey: "sk-test", profile: CLAUDE_PROFILE, fetch: replyEndingOnlyWhenDropped });
     const stop = new AbortController();
 
-    const outcome = run(provider.streamTurn(request(QUESTION), stop.signal)).catch((e) => e);
+    const outcome = run(provider.streamTurn(request(QUESTION), stop.signal)).catch((e: unknown) => e);
     await new Promise((resolve) => setTimeout(resolve, 0));
     stop.abort();
 
@@ -632,7 +638,7 @@ describe("the errors the Claude adapter reports", () => {
     });
     const stop = new AbortController();
 
-    const outcome = run(provider.streamTurn(request(QUESTION), stop.signal)).catch((e) => e);
+    const outcome = run(provider.streamTurn(request(QUESTION), stop.signal)).catch((e: unknown) => e);
     await new Promise((resolve) => setTimeout(resolve, 0));
     stop.abort();
 

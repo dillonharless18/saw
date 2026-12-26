@@ -43,6 +43,7 @@ const redrawn = () => ({
 
 async function showSong() {
   const { App, openScene, previewProps, sceneNamed, renderLoaded, useFixedRollSize, TrackMix, overviewBlocks } = loaded;
+  // oxlint-disable-next-line react-hooks/rules-of-hooks -- a test setup helper named like a hook, not a React hook
   useFixedRollSize();
   const scene = sceneNamed(SCENE);
   if (scene === null) throw new Error(`no scene ${SCENE}`);

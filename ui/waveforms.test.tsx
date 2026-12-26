@@ -83,7 +83,7 @@ describe("waveforms on audio clips", () => {
     const { bridge } = await showingVocals(withVocals([audioClip(1, "Vox", 1, TAKE), audioClip(2, "Vox again", 2, TAKE), audioClip(3, "Backing", 3, OTHER_TAKE)]));
 
     await waitFor(() => expect(laneWaveforms()).toHaveLength(3));
-    expect([...bridge.audioPeaksCalls].sort()).toEqual([TAKE, OTHER_TAKE]);
+    expect([...bridge.audioPeaksCalls].sort((a, b) => a - b)).toEqual([TAKE, OTHER_TAKE]);
   });
 
   it("are not asked for again on going to another track and back", async () => {

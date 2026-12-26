@@ -47,15 +47,15 @@ describe("a timeline frame used by something that is not the piano roll", () => 
 
   it("zooms on a pinch over its wheel area, around the pointer", async () => {
     const { area, view } = renderStrip();
-    await pinch(area, 0.5, WIDTH / 2);
+    pinch(area, 0.5, WIDTH / 2);
     expect(view()).toEqual({ startTick: 2 * BAR, endTick: 6 * BAR });
   });
 
   it("scrolls on a swipe and keeps the page from scrolling", async () => {
     const { area, view } = renderStrip();
-    await pinch(area, 0.5, WIDTH / 2);
+    pinch(area, 0.5, WIDTH / 2);
     let leftToThePage = true;
-    await act(() => {
+    act(() => {
       leftToThePage = fireEvent.wheel(area, { deltaX: 100 });
     });
     expect(leftToThePage).toBe(false);
@@ -66,7 +66,7 @@ describe("a timeline frame used by something that is not the piano roll", () => 
     const { area, view, dragUnderway } = renderStrip();
     dragUnderway().current = true;
     let leftToThePage = true;
-    await act(() => {
+    act(() => {
       leftToThePage = fireEvent.wheel(area, { deltaY: -50, ctrlKey: true, clientX: 0 });
     });
     expect(leftToThePage).toBe(false);
@@ -75,22 +75,22 @@ describe("a timeline frame used by something that is not the piano roll", () => 
 
   it("follows the playhead while playing, but not while a drag is under way", async () => {
     const { rerender, view, dragUnderway } = renderStrip({ viewRequest: request(1, { startTick: 0, endTick: 2 * BAR }) });
-    await rerender({ playing: true, playheadTick: BAR });
+    rerender({ playing: true, playheadTick: BAR });
     dragUnderway().current = true;
-    await rerender({ playing: true, playheadTick: 2 * BAR });
+    rerender({ playing: true, playheadTick: 2 * BAR });
     expect(view()).toEqual({ startTick: 0, endTick: 2 * BAR });
 
     dragUnderway().current = false;
-    await rerender({ playing: true, playheadTick: BAR });
-    await rerender({ playing: true, playheadTick: 3 * BAR });
+    rerender({ playing: true, playheadTick: BAR });
+    rerender({ playing: true, playheadTick: 3 * BAR });
     expect(view()).toEqual({ startTick: 3 * BAR, endTick: 5 * BAR });
   });
 
   it("shows what a request asks for, and the whole project again on Fit", async () => {
     const { rerender, view } = renderStrip();
-    await rerender({ viewRequest: request(1, { startTick: BAR, endTick: 2 * BAR }) });
+    rerender({ viewRequest: request(1, { startTick: BAR, endTick: 2 * BAR }) });
     expect(view()).toEqual({ startTick: BAR, endTick: 2 * BAR });
-    await rerender({ viewRequest: request(2, "all") });
+    rerender({ viewRequest: request(2, "all") });
     expect(view()).toEqual({ startTick: 0, endTick: 8 * BAR });
   });
 
@@ -98,40 +98,40 @@ describe("a timeline frame used by something that is not the piano roll", () => 
     const bars1and2 = request(1, { startTick: 0, endTick: 2 * BAR });
     const { rerender, view } = renderStrip({ viewRequest: bars1and2 });
     const bars5and6 = { startTick: 4 * BAR, endTick: 6 * BAR };
-    await rerender({ frameOnce: { id: 7, range: bars5and6 } });
+    rerender({ frameOnce: { id: 7, range: bars5and6 } });
     expect(view()).toEqual(bars5and6);
 
-    await rerender({ frameOnce: { id: 7, range: bars5and6 }, viewRequest: request(2, { startTick: 0, endTick: 2 * BAR }) });
-    await rerender({ frameOnce: { id: 7, range: { startTick: 6 * BAR, endTick: 7 * BAR } } });
+    rerender({ frameOnce: { id: 7, range: bars5and6 }, viewRequest: request(2, { startTick: 0, endTick: 2 * BAR }) });
+    rerender({ frameOnce: { id: 7, range: { startTick: 6 * BAR, endTick: 7 * BAR } } });
     expect(view()).toEqual({ startTick: 0, endTick: 2 * BAR });
 
-    await rerender({ frameOnce: { id: 8, range: { startTick: 6 * BAR, endTick: 7 * BAR } } });
+    rerender({ frameOnce: { id: 8, range: { startTick: 6 * BAR, endTick: 7 * BAR } } });
     expect(view()).toEqual({ startTick: 5 * BAR, endTick: 7 * BAR });
   });
 
   it("zooms out to a proposal's bars only when they cannot fit at the zoom it has", async () => {
     const { rerender, view } = renderStrip({ viewRequest: request(1, { startTick: 0, endTick: 2 * BAR }) });
-    await rerender({ frameOnce: { id: 1, range: { startTick: 3 * BAR, endTick: 7 * BAR } } });
+    rerender({ frameOnce: { id: 1, range: { startTick: 3 * BAR, endTick: 7 * BAR } } });
     expect(view()).toEqual({ startTick: 3 * BAR, endTick: 7 * BAR });
   });
 
   it("moves nothing for a proposal already in view", async () => {
     const heard: View[] = [];
     const { rerender } = renderStrip({ onViewChange: (view) => heard.push(view) });
-    await rerender({ frameOnce: { id: 1, range: { startTick: BAR, endTick: 2 * BAR } } });
+    rerender({ frameOnce: { id: 1, range: { startTick: BAR, endTick: 2 * BAR } } });
     expect(heard).toEqual([{ startTick: 0, endTick: 8 * BAR }]);
   });
 
   it("stays fitted when the project gets longer", async () => {
     const { rerender, view } = renderStrip();
-    await rerender({ limits: { ...LIMITS, lengthTicks: 16 * BAR } });
+    rerender({ limits: { ...LIMITS, lengthTicks: 16 * BAR } });
     expect(view()).toEqual({ startTick: 0, endTick: 16 * BAR });
   });
 
   it("tells its listener each view it moves to", async () => {
     const heard: View[] = [];
     const { area } = renderStrip({ onViewChange: (view) => heard.push(view) });
-    await pinch(area, 0.5, WIDTH / 2);
+    pinch(area, 0.5, WIDTH / 2);
     expect(heard).toEqual([
       { startTick: 0, endTick: 8 * BAR },
       { startTick: 2 * BAR, endTick: 6 * BAR },
@@ -145,7 +145,7 @@ describe("a timeline frame used by something that is not the piano roll", () => 
     }
     render(<Unmeasured />);
     let leftToThePage = false;
-    await act(() => {
+    act(() => {
       leftToThePage = fireEvent.wheel(screen.getByLabelText("Unmeasured"), { deltaY: 10 });
     });
     expect(leftToThePage).toBe(true);

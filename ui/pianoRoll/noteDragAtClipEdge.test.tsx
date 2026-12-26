@@ -46,6 +46,7 @@ const CHORUS_HOLDS = "Notes stay in the clip “Chorus”, which starts at bar 3
 
 let frame: string[] = [];
 const onRoll = (canvas: HTMLCanvasElement) => canvas.getAttribute("aria-label") === "Piano roll";
+// oxlint-disable-next-line react-hooks/rules-of-hooks -- a test setup helper named like a hook, not a React hook
 useCanvasStandIn(
   (method, args, canvas) => {
     if (!onRoll(canvas)) return;

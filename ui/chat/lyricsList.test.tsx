@@ -208,9 +208,9 @@ describe("Claude reading the project's lyrics", () => {
     );
     await askClaude(user, "go back to the chorus from yesterday", "Here is your first edit.");
 
-    const listed = JSON.parse(toolAnswer(provider.requests[1])!.content);
+    const listed = JSON.parse(toolAnswer(provider.requests[1])!.content) as { now: unknown; lyrics: { card: number }[] };
     expect(listed.now).toEqual(expect.any(String));
-    expect(listed.lyrics.map((card: { card: number }) => card.card)).toEqual([3, 2, 1]);
+    expect(listed.lyrics.map((card) => card.card)).toEqual([3, 2, 1]);
     expect(listed.lyrics[2]).toEqual({
       card: 1,
       title: "Night Line",

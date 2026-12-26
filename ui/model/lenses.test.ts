@@ -51,7 +51,7 @@ describe("lenses", () => {
     it.each(LENSES.map((lens) => ({ id: lens.id, lens })))("$id has at most one part of each kind, each with text, a sources heading and its tools", ({ lens }) => {
       const kinds = lens.parts.map((part) => part.kind);
       expect(new Set(kinds).size).toBe(kinds.length);
-      expect(kinds.map(kindOrder)).toEqual([...kinds.map(kindOrder)].sort((a, b) => a - b));
+      expect(kinds.map(kindOrder)).toEqual(kinds.map(kindOrder).sort((a, b) => a - b));
       for (const part of lens.parts) {
         expect(part.text.trim(), `${lens.id} ${part.kind}`).not.toBe("");
         expect(sourcesHeading(part)).toMatch(/^### \S/);

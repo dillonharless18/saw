@@ -78,7 +78,7 @@ describe("copying and pasting a clip with ⌘C and ⌘V", () => {
     await pressBlock("Fill");
     await pressCommand("c");
     await user.click(row("Lead"));
-    await movePlayhead(bridge, startOfBar(5) + BAR / 3);
+    movePlayhead(bridge, startOfBar(5) + BAR / 3);
 
     const event = await pressCommand("v");
 
@@ -95,9 +95,9 @@ describe("copying and pasting a clip with ⌘C and ⌘V", () => {
     await pressBlock("Fill");
     await pressCommand("c");
 
-    await movePlayhead(bridge, startOfBar(3));
+    movePlayhead(bridge, startOfBar(3));
     await pressCommand("v");
-    await movePlayhead(bridge, startOfBar(7));
+    movePlayhead(bridge, startOfBar(7));
     await pressCommand("v");
 
     expect(sentOfType(bridge, "duplicateClip")).toEqual([
@@ -138,7 +138,7 @@ describe("copying and pasting a clip with ⌘C and ⌘V", () => {
     const { bridge } = await renderApp();
     await pressBlock("Fill");
     await pressCommand("c");
-    await movePlayhead(bridge, startOfBar(1) + BAR / 2);
+    movePlayhead(bridge, startOfBar(1) + BAR / 2);
 
     await pressCommand("v");
 
@@ -166,7 +166,7 @@ describe("pasting a clip with a proposal open", () => {
     await openBarOneProposal(user);
     await pressBlock("Fill");
     await pressCommand("c");
-    await movePlayhead(bridge, startOfBar(5));
+    movePlayhead(bridge, startOfBar(5));
 
     await pressCommand("v");
     await answerDiscardPrompt(user, "Cancel");
@@ -183,7 +183,7 @@ describe("pasting a clip with a proposal open", () => {
     respondSettingTheProposalAside(bridge, pastedOnTheSynth);
     await pressBlock("Fill");
     await pressCommand("c");
-    await movePlayhead(bridge, startOfBar(5));
+    movePlayhead(bridge, startOfBar(5));
 
     await pressCommand("v");
     await answerDiscardPrompt(user, "Discard proposal");

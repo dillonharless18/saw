@@ -52,7 +52,7 @@ const movePlayhead = (bridge: ReturnType<typeof createFakeBridge>, tick: number)
 async function copyLowAndPasteAt(bridge: ReturnType<typeof createFakeBridge>, canvas: HTMLElement, tick: number) {
   await click(canvas, onLow);
   await pressCommand("c");
-  await movePlayhead(bridge, tick);
+  movePlayhead(bridge, tick);
   await pressCommand("v");
 }
 
@@ -73,7 +73,7 @@ describe("pasting into bars with no clip", () => {
     expect(screen.getByText("2 notes selected")).toBeTruthy();
 
     await pressCommand("c");
-    await movePlayhead(bridge, BAR);
+    movePlayhead(bridge, BAR);
     await pressCommand("v");
 
     expect(bridge.batches).toEqual([[fillOver(BAR, 2 * BAR), lowAt(BAR), copyAt(lastBeat, 2 * BAR - BEAT)]]);

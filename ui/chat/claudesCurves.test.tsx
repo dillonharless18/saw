@@ -150,7 +150,7 @@ describe("a curve Claude writes on an effect's knob", () => {
     await askClaude(user, "what can you automate?", "Sure.");
 
     const changeTrack = provider.requests[0].tools.find((tool) => tool.name === "change_track");
-    const { properties } = changeTrack?.inputSchema as { properties: Record<string, { enum?: string[]; description: string; items?: { properties: Record<string, { type: unknown }> } }> };
+    const { properties } = changeTrack!.inputSchema as { properties: Record<string, { enum?: string[]; description: string; items?: { properties: Record<string, { type: unknown }> } }> };
     expect(properties.setting.enum).toContain("control");
     expect(properties.setting.description).toContain("control: the knob name of the effect amount on track");
     expect(properties.points.items?.properties.value.type).toEqual(["integer", "string"]);

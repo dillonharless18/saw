@@ -141,7 +141,9 @@ export function fakeSynthesizerV(options: FakeSynthesizerVOptions = {}) {
       },
       addTempoMark: (blicks: number, bpm: number) => void tempoMarks.set(blicks, bpm),
     }),
-    newUndoRecord: () => void seen.undoRecords++,
+    newUndoRecord: () => {
+      seen.undoRecords++;
+    },
   };
 
   let currentGroup: FakeGroupReference = track.getGroupReference(0);
@@ -184,8 +186,12 @@ export function fakeSynthesizerV(options: FakeSynthesizerVOptions = {}) {
 
 export type FakeHost = ReturnType<typeof fakeSynthesizerV>;
 
-export function runScript(source: string, host: FakeHost): { getClientInfo(): Record<string, unknown>; main(): void } {
-  return new Function("SV", `${source}\nreturn { getClientInfo: getClientInfo, main: main };`)(host.SV);
+type ScriptEntries = { getClientInfo(): Record<string, unknown>; main(): void };
+
+export function runScript(source: string, host: FakeHost): ScriptEntries {
+  // oxlint-disable-next-line typescript/no-implied-eval -- runs SAWPart.js as Synthesizer V would, inside the fake host
+  const script = new Function("SV", `${source}\nreturn { getClientInfo: getClientInfo, main: main };`) as (sv: FakeHost["SV"]) => ScriptEntries;
+  return script(host.SV);
 }
 
 export const notesOf = (group: FakeNoteGroup) =>

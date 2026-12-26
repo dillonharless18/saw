@@ -120,7 +120,13 @@ describe("an outside app's proposal", () => {
     let top = 0;
     Object.defineProperty(list, "clientHeight", { configurable: true, get: () => 50 });
     Object.defineProperty(list, "scrollHeight", { configurable: true, get: () => 1_000 });
-    Object.defineProperty(list, "scrollTop", { configurable: true, get: () => top, set: (to: number) => (top = to) });
+    Object.defineProperty(list, "scrollTop", {
+      configurable: true,
+      get: () => top,
+      set: (to: number) => {
+        top = to;
+      },
+    });
     const scrollTo = (to: number) => {
       list.scrollTop = to;
       fireEvent.scroll(list);

@@ -486,7 +486,7 @@ export function ChatPanel({
   }
 
   function bringBack(from: number) {
-    onBringBack(from).then((project) => {
+    void onBringBack(from).then((project) => {
       const opened = project?.proposal;
       if (!opened) return;
       setBroughtBack((already) => new Set(already).add(from));

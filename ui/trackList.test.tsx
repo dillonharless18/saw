@@ -25,7 +25,7 @@ function renderList(props: Partial<TrackListProps> = {}) {
     onDuplicate: vi.fn(),
     onColour: vi.fn(),
     onMove: vi.fn(async () => {}),
-    onSound: vi.fn(),
+    onSound: vi.fn<TrackListProps["onSound"]>(),
     onGlide: vi.fn(),
     onOpenPlugin: vi.fn(),
     onRestartPlugin: vi.fn(),

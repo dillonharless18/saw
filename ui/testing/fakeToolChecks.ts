@@ -28,7 +28,7 @@ import { NOTE_NAMES } from "../pianoRoll/noteText";
 import { SWING_RANGE_WORDS, SWING_STEPS_WORDS } from "../pianoRoll/swing";
 import { HARD_SIDE } from "../pan";
 import { REPLACE, SELECT_HOWS, type Bars, type LayoutAction, type SelectHow, type ViewChange } from "../viewChange";
-import { SOUNDS } from "./fakeBridge";
+import { SOUNDS } from "./fakeSounds";
 import { CLICK_RANGES } from "../settings/click";
 import { isTheme } from "../settings/theme";
 import { isToolbarItem, TOOLBAR_ITEMS, type ToolbarHidden } from "../toolbar/toolbarItems";

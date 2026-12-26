@@ -43,7 +43,9 @@ function givenALayout(list: HTMLElement) {
   Object.defineProperty(list, "scrollTop", {
     configurable: true,
     get: () => Math.min(top, lowest()),
-    set: (to: number) => (top = Math.min(Math.max(0, to), lowest())),
+    set: (to: number) => {
+      top = Math.min(Math.max(0, to), lowest());
+    },
   });
   return {
     atTheBottom: () => list.scrollTop === lowest(),

@@ -6,6 +6,7 @@ import { coloursStylesheet } from "../themes/coloursOnPage";
 import { galleryColourTheme } from "../themes/gallery";
 import { useFixedRollSize } from "../testing/rollFixture";
 
+// oxlint-disable-next-line react-hooks/rules-of-hooks -- a test setup helper named like a hook, not a React hook
 useFixedRollSize();
 
 const rootsThePageMade = vi.hoisted((): Root[] => []);

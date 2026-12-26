@@ -163,7 +163,7 @@ export function useSavedConversation({
     if (!loaded) return;
     if (conversationText !== lastSent.current || keptKey !== keptLastSent.current || writeAskedBeforeLoaded.current) {
       writeAskedBeforeLoaded.current = false;
-      latestWrite.current();
+      void latestWrite.current();
     }
   }, [loaded, conversationText, keptKey]);
 
@@ -171,7 +171,7 @@ export function useSavedConversation({
     const when = whenToWriteWhatWaited(musicUnsaved, latestWriteOutcome, writes.current.stillOpen);
     const [waiting, due] = whatWaitedIsDue(writes.current, when);
     writes.current = waiting;
-    if (due) latestWrite.current();
+    if (due) void latestWrite.current();
   }, [musicUnsaved, latestWriteOutcome, writesSettled]);
 
   function forget() {

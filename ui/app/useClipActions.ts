@@ -50,7 +50,7 @@ export function useClipActions({ whole, shownTrack, selectedClip, latest, playhe
     const ticksPerBar = latest.current.whole?.ticksPerBar;
     if (selectedClip === null || ticksPerBar === undefined) return;
     const split = splitAtThePlayhead(selectedClip, playheadNow.current, ticksPerBar);
-    editOrSay(split, CLIP_NOT_SPLIT);
+    void editOrSay(split, CLIP_NOT_SPLIT);
   }, [editOrSay, selectedClip]);
 
   const dropClip = useCallback((move: MoveClip) => editOrSay(move, CLIP_NOT_MOVED), [editOrSay]);
@@ -82,7 +82,7 @@ export function useClipActions({ whole, shownTrack, selectedClip, latest, playhe
       const nudge = clipNudge(clip, way, whole);
       if (nudge.type === "held") return setNotice(`${CLIP_NOT_MOVED}: ${nudge.why}`);
       setNotice(clearedIfStartsWith(CLIP_NOT_MOVED));
-      editOrSay(nudge, CLIP_NOT_MOVED);
+      void editOrSay(nudge, CLIP_NOT_MOVED);
     },
     [editOrSay, selectedClip],
   );
@@ -98,7 +98,7 @@ export function useClipActions({ whole, shownTrack, selectedClip, latest, playhe
     const copy = pasteOf(whole, held.clipId, playheadNow.current, onTrack);
     if (copy.type === "refused") return setNotice(`${CLIP_NOT_PASTED}: ${copy.why}`);
     const clipsBefore = clipsOf(whole, onTrack);
-    showOrSay(handStep(commandStep(copy)), CLIP_NOT_PASTED, (made) => {
+    void showOrSay(handStep(commandStep(copy)), CLIP_NOT_PASTED, (made) => {
       const pasted = copyMade(clipsBefore, clipsOf(made.project, onTrack), copy.startTick);
       if (pasted) selectClip(pasted.id);
     });
@@ -110,7 +110,7 @@ export function useClipActions({ whole, shownTrack, selectedClip, latest, playhe
     if (!clip || onTrack === null) return;
     const copy = duplicateAfter(clip);
     const clipsBefore = clipsOf(whole, onTrack);
-    showOrSay(handStep(commandStep(copy)), CLIP_NOT_DUPLICATED, (made) => {
+    void showOrSay(handStep(commandStep(copy)), CLIP_NOT_DUPLICATED, (made) => {
       const copyOnTrack = copyMade(clipsBefore, clipsOf(made.project, onTrack), copy.startTick);
       if (copyOnTrack) selectClip(copyOnTrack.id);
     });
@@ -118,13 +118,13 @@ export function useClipActions({ whole, shownTrack, selectedClip, latest, playhe
 
   const drawClip = useCallback(
     (drawn: Span) => {
-      if (shownTrack !== null) editOrSay(emptyClipOver(shownTrack, drawn), CLIP_NOT_MADE);
+      if (shownTrack !== null) void editOrSay(emptyClipOver(shownTrack, drawn), CLIP_NOT_MADE);
     },
     [editOrSay, shownTrack],
   );
 
   const deleteClip = useCallback(() => {
-    if (selectedClip !== null) editOrSay({ type: "deleteClip", clipId: selectedClip }, CLIP_NOT_DELETED);
+    if (selectedClip !== null) void editOrSay({ type: "deleteClip", clipId: selectedClip }, CLIP_NOT_DELETED);
   }, [editOrSay, selectedClip]);
 
   return { renameClip, splitClip, dropClip, copyClipToTrack, clipSendTargets, resizeClip, loopClip, fadeClip, crossfadeClip, setClipFades, nudgeClip, copyClip, pasteClip, duplicateClip, drawClip, deleteClip };

@@ -1398,7 +1398,7 @@ export type HandStep =
 function subscribe<Payload>(event: string, onPayload: (payload: Payload) => void): Unsubscribe {
   const unlisten = listen<Payload>(event, (heard) => onPayload(heard.payload));
   return () => {
-    unlisten.then((stop) => stop());
+    void unlisten.then((stop) => stop());
   };
 }
 

@@ -38,7 +38,7 @@ export interface TrackActionsShell {
 export function useTrackActions({ latest, playheadNow, handStep, showOrSay, stepOrSay, editOrSay, chooseTrack, rescanPlugins, withFile, pickAudio, setNotice }: TrackActionsShell) {
   const addTrack = useCallback(
     (sound: Sound) => {
-      showOrSay(handStep({ type: "addTrack", sound }), TRACK_NOT_ADDED, (added) => {
+      void showOrSay(handStep({ type: "addTrack", sound }), TRACK_NOT_ADDED, (added) => {
         const track = added.project.tracks.at(-1);
         if (track) chooseTrack(track.id);
       });
@@ -77,21 +77,21 @@ export function useTrackActions({ latest, playheadNow, handStep, showOrSay, step
     (track: TrackView, choice: SoundChoice) => {
       if (choice.kind === "rescan") return rescanPlugins();
       const step = choice.kind === "sound" ? soundPicked(track, choice.sound) : pluginPicked(track, choice.id);
-      stepOrSay(step, SOUND_NOT_CHANGED);
+      void stepOrSay(step, SOUND_NOT_CHANGED);
     },
     [stepOrSay, rescanPlugins],
   );
 
   const setGlideTime = useCallback(
     (trackId: number, ms: number) => {
-      editOrSay({ type: "setGlideTime", trackId, ms }, GLIDE_NOT_CHANGED);
+      void editOrSay({ type: "setGlideTime", trackId, ms }, GLIDE_NOT_CHANGED);
     },
     [editOrSay],
   );
 
   const duplicateTrack = useCallback(
     (trackId: number) => {
-      stepOrSay({ type: "duplicateTrack", trackId }, TRACK_NOT_DUPLICATED);
+      void stepOrSay({ type: "duplicateTrack", trackId }, TRACK_NOT_DUPLICATED);
     },
     [stepOrSay],
   );
@@ -99,7 +99,7 @@ export function useTrackActions({ latest, playheadNow, handStep, showOrSay, step
   const deleteTrack = useCallback(
     (trackId: number) => {
       const name = trackNameOf(latest.current.whole, trackId);
-      showOrSay(handStep(commandStep({ type: "removeTrack", trackId })), TRACK_NOT_DELETED, () =>
+      void showOrSay(handStep(commandStep({ type: "removeTrack", trackId })), TRACK_NOT_DELETED, () =>
         setNotice(`${TRACK_DELETED}“${name}”. ⌘Z brings it back.`),
       );
     },

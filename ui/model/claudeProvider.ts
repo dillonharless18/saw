@@ -1,4 +1,5 @@
 import Anthropic from "@anthropic-ai/sdk";
+import type { BetaMessageStream } from "@anthropic-ai/sdk/lib/BetaMessageStream";
 
 import { messageOf } from "../errors";
 import {
@@ -256,7 +257,7 @@ export function toModelError(error: unknown): ModelError {
 }
 
 type StreamParams = Parameters<Anthropic["beta"]["messages"]["stream"]>[0];
-type MessageStream = ReturnType<Anthropic["beta"]["messages"]["stream"]>;
+type MessageStream = BetaMessageStream;
 type StreamEvent = Anthropic.Beta.BetaRawMessageStreamEvent;
 
 export const toolParam = (tool: ToolSpec, profile: ProviderProfile): Anthropic.Beta.BetaToolUnion => ({

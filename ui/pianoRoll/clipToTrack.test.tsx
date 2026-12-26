@@ -125,7 +125,7 @@ describe("moving a clip to another track by hand", () => {
 describe("moving a clip to another track by hand with a proposal open", () => {
   it("asks first, and on Cancel sends nothing and leaves the proposal open", async () => {
     const { bridge, user } = await renderApp(fillOnTheSynth, PROPOSES_BAR_1);
-    const card = await openBarOneProposal(user);
+    await openBarOneProposal(user);
 
     await chooseMoveToTrack(user);
     await user.click(menuItem("Move to track", "Lead"));
@@ -203,7 +203,7 @@ describe("copying a clip to another track by hand", () => {
 describe("copying a clip to another track by hand with a proposal open", () => {
   it("asks first, and on Cancel sends nothing and leaves the proposal open", async () => {
     const { bridge, user } = await renderApp(fillOnTheSynth, PROPOSES_BAR_1);
-    const card = await openBarOneProposal(user);
+    await openBarOneProposal(user);
 
     await chooseCopyToTrack(user);
     await user.click(menuItem("Copy to track", "Lead"));

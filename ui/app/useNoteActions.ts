@@ -75,7 +75,7 @@ export function useNoteActions({
         const step = made.project.doneSteps.at(-1);
         if (step !== undefined) selectionBeforeStep.current.set(step, selection);
       };
-      showOrSay(result, refused, remember, ADD_REFUSALS);
+      void showOrSay(result, refused, remember, ADD_REFUSALS);
     },
     [handStep, intoRepeats, project, selection, showOrSay],
   );
@@ -102,7 +102,7 @@ export function useNoteActions({
     (command: EditCommand) => {
       if (command.type !== "addNote") return edit(command);
       if (intoRepeats([command.startTick], command.trackId, NOTE_NOT_ADDED)) return;
-      stepOrSay(noteStep(command, clipsOf(latest.current.whole, command.trackId)), NOTE_NOT_ADDED);
+      void stepOrSay(noteStep(command, clipsOf(latest.current.whole, command.trackId)), NOTE_NOT_ADDED);
     },
     [edit, intoRepeats, stepOrSay],
   );

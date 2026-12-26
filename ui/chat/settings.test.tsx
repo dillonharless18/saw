@@ -431,7 +431,7 @@ describe("what Claude can do to the project", () => {
     await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
 
     const changeTrack = provider.requests[0].tools.find((tool) => tool.name === "change_track");
-    const { properties, required } = changeTrack?.inputSchema as { properties: Record<string, { type: unknown }>; required: string[] };
+    const { properties, required } = changeTrack!.inputSchema as { properties: Record<string, { type: unknown }>; required: string[] };
     expect(Object.keys(properties)).toEqual(["operation", "track", "name", "sound", "amount", "setting", "points", "plugin", "sound_settings", "controls"]);
     expect(required).toEqual(Object.keys(properties));
     expect(properties.amount.type).toBe("integer");
@@ -442,7 +442,7 @@ describe("what Claude can do to the project", () => {
     await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
 
     const changeTrack = provider.requests[0].tools.find((tool) => tool.name === "change_track");
-    const { properties, required } = changeTrack?.inputSchema as {
+    const { properties, required } = changeTrack!.inputSchema as {
       properties: Record<string, { type: unknown; enum?: string[]; items?: { required: string[] } }>;
       required: string[];
     };
@@ -458,7 +458,7 @@ describe("what Claude can do to the project", () => {
     await askClaude(user, "make it 8 bars and a bit faster", "It's 8 bars now, and a little faster.");
 
     const setProject = provider.requests[0].tools.find((tool) => tool.name === "set_project");
-    const { properties, required } = setProject?.inputSchema as { properties: Record<string, { type: unknown }>; required: string[] };
+    const { properties, required } = setProject!.inputSchema as { properties: Record<string, { type: unknown }>; required: string[] };
     expect(Object.keys(properties)).toContain("master_volume");
     expect(properties.master_volume.type).toBe("integer");
     expect(required).toEqual(Object.keys(properties));
@@ -471,7 +471,7 @@ describe("what Claude can do to the project", () => {
 
     const tools = provider.requests[0].tools;
     const setProject = tools.find((tool) => tool.name === "set_project");
-    const { properties, required } = setProject?.inputSchema as { properties: Record<string, { type: unknown }>; required: string[] };
+    const { properties, required } = setProject!.inputSchema as { properties: Record<string, { type: unknown }>; required: string[] };
     expect(Object.keys(properties).at(-1)).toBe("master_volume");
     expect(Object.keys(properties).filter((field) => field.startsWith("reverb"))).toEqual([]);
     expect(Object.keys(properties)).toHaveLength(10);
@@ -508,7 +508,7 @@ describe("what Claude can do to the project", () => {
 
     const tools = provider.requests[0].tools;
     const changeTrack = tools.find((tool) => tool.name === "change_track");
-    const { properties, required } = changeTrack?.inputSchema as {
+    const { properties, required } = changeTrack!.inputSchema as {
       properties: Record<string, { type: unknown; enum?: string[] }>;
       required: string[];
     };
@@ -528,7 +528,7 @@ describe("what Claude can do to the project", () => {
 
     const tools = provider.requests[0].tools;
     const changeTrack = tools.find((tool) => tool.name === "change_track");
-    const { properties, required } = changeTrack?.inputSchema as {
+    const { properties, required } = changeTrack!.inputSchema as {
       properties: Record<string, { type: unknown; enum?: string[] }>;
       required: string[];
     };
@@ -547,7 +547,7 @@ describe("what Claude can do to the project", () => {
 
     const tools = provider.requests[0].tools;
     const changeTrack = tools.find((tool) => tool.name === "change_track");
-    const { properties } = changeTrack?.inputSchema as { properties: Record<string, { type: unknown; enum?: string[] }> };
+    const { properties } = changeTrack!.inputSchema as { properties: Record<string, { type: unknown; enum?: string[] }> };
     expect(tools.map((tool) => tool.name)).toEqual(TOOLS_OFFERED_IN_ORDER);
     expect(properties.operation.enum).toEqual(expect.arrayContaining(["add_effect", "remove_effect", "move_effect", "effect_off", "effect_on"]));
     expect(Object.keys(properties)).toHaveLength(10);
@@ -618,7 +618,7 @@ describe("what Claude can do to the project", () => {
 
     const tools = provider.requests[0].tools;
     const changeTrack = tools.find((tool) => tool.name === "change_track");
-    const { properties, required } = changeTrack?.inputSchema as {
+    const { properties, required } = changeTrack!.inputSchema as {
       properties: Record<string, { type: unknown; enum?: string[] }>;
       required: string[];
     };

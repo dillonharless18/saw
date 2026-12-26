@@ -67,7 +67,7 @@ export function useEditResults({ bridge, latest, stepAnUndoWouldUndo, selectionB
       .catch((error) => {
         if (keptTheProposal(error)) return;
         console.error("edit rejected:", error);
-        bridge.getProject().then(setWhole);
+        void bridge.getProject().then(setWhole);
       });
   }, [bridge, followChange, isStale]);
 

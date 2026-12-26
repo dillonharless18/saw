@@ -351,6 +351,7 @@ describe("a reply the user stops", () => {
   });
 
   it("takes whatever the dropped request throws as the stop", async () => {
+    // oxlint-disable-next-line require-yield -- a reply that fails before its first event
     const provider = createScriptedProvider(async function* (signal) {
       await new Promise<never>((_, reject) => signal?.addEventListener("abort", () => reject(new Error("closed"))));
     });

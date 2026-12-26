@@ -44,7 +44,7 @@ describe("the strip on the right edge", () => {
     await renderApp();
 
     expect(strip().getAllByRole("button").map((button) => [button.getAttribute("aria-label"), button.title])).toEqual(
-      STRIP_ENTRIES.map((entry) => [entry.name, expect.stringMatching(/\((⌥⌘\d|⌘,)\)$/)]),
+      STRIP_ENTRIES.map((entry): unknown[] => [entry.name, expect.stringMatching(/\((⌥⌘\d|⌘,)\)$/)]),
     );
     expect(pressed()).toEqual(["Chat"]);
   });

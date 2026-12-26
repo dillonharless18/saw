@@ -250,7 +250,7 @@ describe("an effect knob's lane", () => {
     const { bridge } = await renderLanes();
     await show(CUTOFF_LANE);
     const plot = lane(CUTOFF_LANE).querySelector(".automation-lane-plot") as HTMLElement;
-    plot.getBoundingClientRect = () => ({ ...new DOMRect(0, PLOT_TOP_ON_SCREEN, GRID_WIDTH, PLOT_HEIGHT).toJSON(), toJSON: () => ({}) });
+    plot.getBoundingClientRect = () => ({ ...(new DOMRect(0, PLOT_TOP_ON_SCREEN, GRID_WIDTH, PLOT_HEIGHT).toJSON() as Omit<DOMRect, "toJSON">), toJSON: () => ({}) });
 
     await drawThrough(laneArea(CUTOFF_LANE), [{ clientX: xOf(BAR) + 2, clientY: PLOT_TOP_ON_SCREEN + PLOT_HEIGHT / 4 }]);
 

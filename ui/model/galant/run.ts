@@ -16,7 +16,7 @@ import { EVERY_KEY, sameKey } from "./degrees";
 import { findSchemata, readingsOf, type Found, type Readings } from "./find";
 import type { Range } from "../voicing/voicings";
 import { realiseSchema, STYLES, type Placed, type Style } from "./realise";
-import { SCHEMA_IDS, SCHEMATA, schemaOf, type Schema } from "./schemata";
+import { fitsKey, SCHEMA_IDS, SCHEMATA, schemaOf, type Schema } from "./schemata";
 
 export const GALANT_SCHEMATA = "galant schemata";
 
@@ -208,7 +208,7 @@ function placingOf(project: ProjectView, asked: InsertAsked, meter: Meter): Chec
   const { schema } = asked;
   const key = keyOf(project, asked.key);
   if ("refusal" in key) return key;
-  if (schema.majorOnly && key.request.minor) return invalidInput(`the ${schema.name} is written in major keys only; name a major key.`);
+  if (!fitsKey(schema, key.request)) return invalidInput(`the ${schema.name} is written in major keys only; name a major key.`);
   const endBar = asked.startBar + asked.bars - 1;
   if (endBar > project.lengthBars) return invalidInput(`bars ${asked.startBar} to ${endBar} run past the song's end at bar ${project.lengthBars}; make the song longer with set_project first.`);
   const spans = spansIn(project, [asked.melodyTrack, asked.bassTrack], asked.startBar, endBar);

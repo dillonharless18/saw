@@ -1697,7 +1697,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       const changedLate = fake.changedLateSoAskFirst.shift();
       if (changedLate) return { askFirst: changedLate };
       fake.reopenForgone = true;
-      fake.pluginsProject += 1;
+      anotherProjectSwappedIn();
       savedIn(null);
       reportStopped();
       forgetProposals();
@@ -1724,7 +1724,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       const changedLate = fake.changedLateSoAskFirst.shift();
       if (changedLate) return { askFirst: changedLate };
       fake.reopenForgone = true;
-      fake.pluginsProject += 1;
+      anotherProjectSwappedIn();
       savedIn(null);
       reportStopped();
       forgetProposals();
@@ -1805,7 +1805,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       const broughtBack = fake.broughtBackAtLaunch;
       if (broughtBack !== null) {
         savedIn(null);
-        fake.pluginsProject += 1;
+        anotherProjectSwappedIn();
         fake.broughtBackConversation = broughtBack.conversation;
         fake.musicUnsaved = true;
         return { project: broughtBack.project, name: null, notice: null };
@@ -1814,7 +1814,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       if (fake.notReopened !== null) throw fake.notReopened;
       const last = fake.lastProject;
       if (last === null) return null;
-      fake.pluginsProject += 1;
+      anotherProjectSwappedIn();
       savedIn(last.name);
       keepWhatTheChatFileKept(last.name);
       return { ...last, notice: fake.noticeOnReopen };
@@ -2203,7 +2203,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       const kept = fake.backupsKept[backup];
       if (kept === undefined) throw `Could not revert: “${backup}” is not one of the song's backups`;
       if (!fake.revertConfirmed) return null;
-      fake.pluginsProject += 1;
+      anotherProjectSwappedIn();
       fake.broughtBackConversation = kept.conversation;
       fake.musicUnsaved = true;
       return { project: kept.project, name: fake.savedAs, notice: null };
@@ -3075,12 +3075,16 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     if (changedLate) return { askFirst: changedLate };
     if (fake.refuseOpen !== null) throw fake.refuseOpen;
     fake.reopenForgone = true;
-    fake.pluginsProject += 1;
+    anotherProjectSwappedIn();
     savedIn(chosen.name);
     reportStopped();
     forgetProposals();
     keepWhatTheChatFileKept(chosen.name);
     return { ...chosen, notice: fake.noticeOnOpen };
+  }
+
+  function anotherProjectSwappedIn() {
+    fake.pluginsProject += 1;
   }
 
   function savedIn(name: string | null) {

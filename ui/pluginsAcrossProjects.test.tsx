@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "./App";
 import { asksFirst, type FoundEffect, type PluginNotRunning, type PluginsView, type ProjectView, type TrackView } from "./bridge";
 import { createFakeBridge } from "./testing/fakeBridge";
+import { shownName } from "./testing/projectTitle";
 import { renderLoaded } from "./testing/renderLoaded";
 import { project, useFixedRollSize } from "./testing/rollFixture";
 import { createScriptedProvider } from "./testing/scriptedProvider";
@@ -218,8 +219,9 @@ describe("a plugin really missing in the project now shown", () => {
   it("still greys when both projects have the same plugin missing in the same slot", async () => {
     await opened(LEFT, missing(missingInItsSlot), through(NOT_INSTALLED), missing(missingInItsSlot));
 
-    await waitFor(() => expect(screen.queryByRole("button", { name: `${track.name}: restart effect 1, ${NOT_INSTALLED}` })).not.toBeNull());
-    expect(effectStatus(NOT_INSTALLED)).not.toBeNull();
+    await waitFor(() => expect(shownName()).toBe("dembow"));
+
+    await waitFor(() => expect(effectStatus(NOT_INSTALLED)).not.toBeNull());
   });
 
   it("greys by the new project's view told while the page asked, once the answer is in", async () => {

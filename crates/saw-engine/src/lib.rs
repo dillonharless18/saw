@@ -171,7 +171,7 @@ use count_in::{BarOfClicks, CountIn};
 use cycle::{Cycle, Step};
 use drums::DrumKit;
 use effect_chain::{EffectChain, MOST_FRAMES_A_RUN, Strip, WorkedAhead, start_side_by_side, work_side_by_side, work_the_started_side_by_side};
-use owed::{Owed, OwedTo, kept_and_handed_back, owed_to, settled_on_a_strip};
+use owed::{OnAStrip, Owed, OwedTo, kept_and_handed_back, owed_to, settled_on_a_strip};
 use heading::{Destination, Heading};
 pub use frame_curve::FrameCurve;
 use knobs::EffectsCurves;
@@ -1469,22 +1469,25 @@ impl AudioProcessor {
 
     fn settle(&mut self, owed: Owed, run_ends_at: Option<usize>) {
         let played = self.instruments[owed.by].rendered(owed.rendered_at);
-        match owed.to {
-            OwedTo::Chain(chain) => self.chains[chain].adds(owed.at, played),
-            OwedTo::Strip { route, levels, besides } => {
-                let settled = settled_on_a_strip(route, levels, besides, played);
-                let frame = &mut self.run[owed.at];
-                frame.mixed = settled.headed.into_iter().fold(frame.mixed, |mixed, (to, heard)| headed_to(to, heard, mixed, &mut self.bus_inputs[owed.at]));
-                if let Some(sent_as) = self.strips.still_sent(route.sent_as()) {
-                    sent_into(&mut self.bus_inputs[owed.at], levels.heard(played), self.sends.sent_as(sent_as, owed.at));
-                }
-                if let Some((slot, heard)) = settled.metered.filter(|(slot, _)| *slot < self.sequence.tracks.len().min(LEVEL_SLOTS)) {
-                    self.peaks.reach(slot, heard);
-                }
-                if run_ends_at == Some(owed.at + 1) {
-                    self.strips.take(route, played);
-                }
-            }
+        match (owed.to, owed.to.on_a_strip()) {
+            (OwedTo::Chain(chain), _) => self.chains[chain].adds(owed.at, played),
+            (_, Some(on)) => self.settle_on_a_strip(owed.at, on, played, run_ends_at),
+            (_, None) => {}
+        }
+    }
+
+    fn settle_on_a_strip(&mut self, at: usize, on: OnAStrip, played: Stereo, run_ends_at: Option<usize>) {
+        let settled = settled_on_a_strip(on, played);
+        let frame = &mut self.run[at];
+        frame.mixed = settled.headed.into_iter().fold(frame.mixed, |mixed, (to, heard)| headed_to(to, heard, mixed, &mut self.bus_inputs[at]));
+        if let Some(sent_as) = self.strips.still_sent(on.route.sent_as()) {
+            sent_into(&mut self.bus_inputs[at], on.levels.heard(played), self.sends.sent_as(sent_as, at));
+        }
+        if let Some((slot, heard)) = settled.metered.filter(|(slot, _)| *slot < self.sequence.tracks.len().min(LEVEL_SLOTS)) {
+            self.peaks.reach(slot, heard);
+        }
+        if run_ends_at == Some(at + 1) {
+            self.strips.take(on.route, played);
         }
     }
 
@@ -1523,7 +1526,7 @@ impl AudioProcessor {
         for (place, rendered_at, route) in self.owed_this_frame.drain(..) {
             let strips = &self.strips;
             let to = owed_to(route, &self.chain_of_slot, |slot| (strips.levels_of(slot), strips.signal(slot)));
-            if let (OwedTo::Strip { .. }, Route::Track(slot)) = (to, route) {
+            if let OwedTo::Strip { slot, .. } = to {
                 owed_slots.add(slot);
             }
             self.owed.push(Owed { by: place, at, rendered_at, to });
@@ -1941,7 +1944,7 @@ impl AudioProcessor {
         let Some(press) = self.sequence.press(track, pitch, velocity) else { return };
         match self.played_through(track) {
             Some(through) => through.live_on(pitch, velocity, Route::Track(press.level_slot)),
-            None => self.live.down(press, self.strips.heard_at()),
+            None => self.live.down(press),
         }
         if self.recording_stamps_a_key_now() {
             self.stamp(TrackId(track), |held, tick| held.down(pitch, velocity, tick).into_iter().flat_map(KeyDown::recorded));
@@ -2060,7 +2063,7 @@ impl AudioProcessor {
             Command::RecordCountingIn(track, play) => self.numbered(play).ending_any_try().record_counting_in(track),
             Command::Load(sequence) => self.load(sequence),
             Command::Audition(pad, velocity) => {
-                self.auditioned.strike(pad, AUDITION, AUDITION_SLOT, velocity, self.auditioned_strips.heard_at())
+                self.auditioned.strike(pad, AUDITION, AUDITION_SLOT, velocity)
             }
             Command::Seek(frame) => self.seek(frame),
             Command::Metronome(metronome) => self.metronome = metronome,
@@ -2409,11 +2412,11 @@ impl AudioProcessor {
     }
 
     fn start_the_regions_running_at(&mut self, frame: u64) {
-        let (chains, heard_at) = (&self.chains, self.strips.heard_at());
-        self.sources.start_the_regions_running_at(&self.sequence, frame, |track| !worked_ahead(chains, track), &heard_at);
+        let chains = &self.chains;
+        self.sources.start_the_regions_running_at(&self.sequence, frame, |track| !worked_ahead(chains, track));
         for ahead in worked_ahead_at(&mut self.chains, frame, self.sequence.cycle) {
             let track = ahead.track;
-            ahead.sources.start_the_regions_running_at(&self.sequence, ahead.at, |region_on| region_on == track, &heard_at);
+            ahead.sources.start_the_regions_running_at(&self.sequence, ahead.at, |region_on| region_on == track);
         }
     }
 
@@ -2429,6 +2432,7 @@ impl AudioProcessor {
         let headings = carried(seq, old, self.strips.headings(), nothing_sounding, |slot| Heading::settled_at(self.destination_of(slot)));
         self.strips.head_to(std::array::from_fn(|slot| headings[slot].turned_to(self.destination_of(slot))));
         if nothing_sounding {
+            self.sends.forget_what_deleted_tracks_sent();
             self.settle_the_sends();
             self.settle_the_buses();
             self.free_the_buses_gone_quiet();
@@ -2536,13 +2540,13 @@ impl AudioProcessor {
 
     fn start_due_regions(&mut self) {
         let chains = &self.chains;
-        self.sources.start_due_regions(&self.sequence, self.position, |track| !worked_ahead(chains, track), self.strips.heard_at());
+        self.sources.start_due_regions(&self.sequence, self.position, |track| !worked_ahead(chains, track));
     }
 
     fn fill_the_strips_worked_ahead_of(&mut self, position: u64) {
         let (seq, instruments, fade) = (&self.sequence, &self.instruments, self.fade_gain);
         for ahead in worked_ahead_at(&mut self.chains, position, seq.cycle) {
-            ahead.sources.catch_up_to(seq, ahead.at, played_ahead_on(instruments, ahead.track), self.strips.heard_at());
+            ahead.sources.catch_up_to(seq, ahead.at, played_ahead_on(instruments, ahead.track));
             self.strips.take_all(ahead.sources.next_samples(ahead.at, fade));
         }
         for sources in letting_go(&mut self.chains, &mut self.leaving) {
@@ -2578,7 +2582,7 @@ impl AudioProcessor {
 
     fn start_note(&mut self, note: SequenceNote) {
         if played_by_the_sources(&self.instruments, &self.chains, note.key.track) {
-            self.sources.start(note, &self.sequence, self.strips.heard_at());
+            self.sources.start(note, &self.sequence);
         }
     }
 

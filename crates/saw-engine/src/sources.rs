@@ -1,5 +1,4 @@
 use crate::drums::DrumKit;
-use crate::gains::Gains;
 use crate::route::Route;
 use crate::samples::SamplePlayer;
 use crate::stereo::Stereo;
@@ -73,32 +72,32 @@ impl Sources {
         }
     }
 
-    pub fn catch_up_to(&mut self, sequence: &Sequence, at: u64, plays: impl Fn(u32) -> bool, heard_at: impl Fn(Route) -> Gains) {
+    pub fn catch_up_to(&mut self, sequence: &Sequence, at: u64, plays: impl Fn(u32) -> bool) {
         while let Some(note) = sequence.note_due(self.next_note, at) {
             if plays(note.key.track) {
-                self.start(note, sequence, &heard_at);
+                self.start(note, sequence);
             }
             self.next_note += 1;
         }
         while let Some(region) = sequence.region_due(self.next_region, at) {
             if plays(region.key.track) && at < region.end_frame {
-                self.samples.start(region, at, &heard_at);
+                self.samples.start(region, at);
             }
             self.next_region += 1;
         }
     }
 
-    pub fn start_the_regions_running_at(&mut self, sequence: &Sequence, frame: u64, plays: impl Fn(u32) -> bool, heard_at: impl Fn(Route) -> Gains) {
+    pub fn start_the_regions_running_at(&mut self, sequence: &Sequence, frame: u64, plays: impl Fn(u32) -> bool) {
         let running = sequence.regions[..self.next_region].iter().filter(|r| r.started_before_and_plays_at(frame) && plays(r.key.track));
         for region in running {
-            self.samples.start(region, frame, &heard_at);
+            self.samples.start(region, frame);
         }
     }
 
-    pub fn start_due_regions(&mut self, sequence: &Sequence, position: u64, plays: impl Fn(u32) -> bool, heard_at: impl Fn(Route) -> Gains) {
+    pub fn start_due_regions(&mut self, sequence: &Sequence, position: u64, plays: impl Fn(u32) -> bool) {
         while let Some(region) = sequence.region_due(self.next_region, position) {
             if region.start_frame == position && plays(region.key.track) {
-                self.samples.start(region, position, &heard_at);
+                self.samples.start(region, position);
             }
             self.next_region += 1;
         }
@@ -112,10 +111,10 @@ impl Sources {
         }
     }
 
-    pub fn start(&mut self, note: SequenceNote, sequence: &Sequence, heard_at: impl Fn(Route) -> Gains) {
+    pub fn start(&mut self, note: SequenceNote, sequence: &Sequence) {
         match note.played {
             Played::Hit(_) if sequence.is_silent_throughout(note.level_slot) => {}
-            Played::Hit(pad) => self.drums.strike(pad, note.key, note.level_slot, note.velocity, heard_at),
+            Played::Hit(pad) => self.drums.strike(pad, note.key, note.level_slot, note.velocity),
             Played::OneAtATime(settings) if note.glides_in => {
                 self.one_note.glide_on(note.key, settings, note.level_slot, note.velocity, note.end_frame, note.glide_frames)
             }

@@ -1,6 +1,5 @@
 use saw_core::{Clip, Command, Note, Pad, Project, Sound, TimeSignature, TrackId, TrackSetting};
 
-use crate::route::Route;
 use crate::stereo::Stereo;
 use crate::{AudioProcessor, AudioRegion, EngineHandle, SampleBuffer, Sequence, create_engine};
 
@@ -224,7 +223,7 @@ fn an_audio_regions_left_and_right_land_only_in_its_own_tracks_strip_at_its_trac
     let (p, tracks, regions) = a_synth_track_and_a_turned_down_audio_track();
     let (_handle, mut processor) = playing_with_audio(&p, &regions);
     let both = frames(&mut processor, HALF_A_SECOND);
-    let its_gains = processor.strips.gains_of(Route::Track(SECOND));
+    let its_gains = processor.strips.gains()[SECOND];
     let written = regions[0].buffer.frames();
     for (at, frame) in both.iter().enumerate().skip(PAST_THE_FADE_IN) {
         assert_eq!(frame.strips[SECOND], written[at] * its_gains, "written unscaled and heard once at its gains, frame {at}");
@@ -301,18 +300,21 @@ fn drums_turned_down_and_down_again_while_they_ring() -> Vec<Frame> {
     played
 }
 
+const THE_GLIDE_AFTER_THE_RELOAD: std::ops::Range<usize> = A_QUARTER_SECOND..A_QUARTER_SECOND + SAMPLE_RATE as usize / 50;
+const A_FADE_GLIDED_WITH_ITS_STRIP: f32 = 2e-3;
+
 #[test]
-fn a_turned_down_drum_track_struck_again_while_it_rings_plays_as_it_did_before_the_strips() {
+fn a_turned_down_drum_track_struck_again_while_it_rings_plays_as_it_did_before_the_strips_but_its_replaced_hits_fade_under_its_glide() {
     let before = rendered_before_the_strips(DRUMS_TURNED_DOWN_RENDERED_BEFORE_THE_STRIPS);
     let now = drums_turned_down_and_down_again_while_they_ring();
     assert_eq!(before.len(), now.len());
-    assert!(peak(now.iter().map(|f| f.leftover)) > HEARD, "a replaced hit fades out on the leftover path");
 
     for (at, (frame, before)) in now.iter().zip(before).enumerate() {
-        assert!(apart(frame.out, before) <= ROUNDING, "frame {at}: {:?} played against {before:?} before the strips", frame.out);
+        let near = if THE_GLIDE_AFTER_THE_RELOAD.contains(&at) { A_FADE_GLIDED_WITH_ITS_STRIP } else { ROUNDING };
+        assert!(apart(frame.out, before) <= near, "frame {at}: {:?} played against {before:?} before the strips", frame.out);
         if at >= PAST_THE_FADE_IN {
             let added = frame.strips[FIRST] + frame.leftover;
-            assert!(apart(added, before) <= ROUNDING, "frame {at}: {added:?} in the strip and leftover against {before:?}");
+            assert!(apart(added, before) <= near, "frame {at}: {added:?} in the strip and leftover against {before:?}");
         }
     }
 }

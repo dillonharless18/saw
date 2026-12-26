@@ -17,6 +17,7 @@ mod drum_habits;
 mod drums;
 mod effect_latency;
 mod effects;
+mod faded_where_it_was_heard;
 mod full_scale;
 mod golden;
 mod hum;

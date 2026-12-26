@@ -33,11 +33,13 @@ holds its slot.
   keeps it. It is written to one shared leftover sum, scaled by that
   level, and never through the strip of the track that took the slot.
   Since ADR 22 a strip's level and this leftover level are a gain for
-  each side, so a sound keeps its pan too.
+  each side, so a sound keeps its pan too. Since ADR 159 it keeps its
+  slot's heading as well, and the leftover is summed where it heads.
 - **What is already at its loudness in the mix goes on the leftover
   path at level 1** (`Route::AS_HEARD`). The fade-out of a drum hit
   that another hit replaced carries the level the replaced hit was heard
-  at when it was struck, so a strip must not scale it again.
+  at when it was struck, so a strip must not scale it again. Since ADR
+  159 that fade goes unscaled through its own track's strip instead.
 - **The mix is every strip heard plus the leftover.** Each strip's
   signal times its level, all added together, is what the processor
   plays; the pad preview and the channel layout come after it as before.

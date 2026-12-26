@@ -190,7 +190,7 @@ fn a_hard_left_drum_track_struck_again_while_it_rings_never_sounds_on_the_right(
     let sequence = sequence_of(&p).panned(track, Pan::HARD_LEFT);
     let played = frames(&mut playing_sequence(sequence).1, A_QUARTER_SECOND);
 
-    assert!(peak(played.iter().map(|f| f.leftover)) > HEARD, "a replaced hit fades out on the leftover path");
+    assert!(peak(played.iter().map(|f| f.out)) > HEARD);
     assert_eq!(peak(rights(&played)), 0.0, "nothing on the right, the replaced hits' fade-outs included");
 }
 

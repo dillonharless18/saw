@@ -62,12 +62,12 @@ impl<K: Copy + PartialEq> Summed<K> {
 
 pub struct ChannelStrips<const SLOTS: usize> {
     gains: [Gains; SLOTS],
-    gains_before: [Gains; SLOTS],
+    levels_before: Box<[StripLevels]>,
     loads: u32,
     headings: [Heading; SLOTS],
     signals: [Stereo; SLOTS],
     in_use: UsedUpTo,
-    leftover: Stereo,
+    leftover: Summed<Destination>,
     left_to_send: Summed<SentAs>,
     glide: f32,
 }
@@ -76,12 +76,12 @@ impl<const SLOTS: usize> ChannelStrips<SLOTS> {
     pub fn new(sample_rate: u32) -> Self {
         Self {
             gains: [Gains::SILENT; SLOTS],
-            gains_before: [Gains::SILENT; SLOTS],
+            levels_before: vec![StripLevels::SILENT; SLOTS].into_boxed_slice(),
             loads: 0,
             headings: [Heading::TO_THE_MASTER; SLOTS],
             signals: [Stereo::SILENCE; SLOTS],
             in_use: UsedUpTo::NOTHING,
-            leftover: Stereo::SILENCE,
+            leftover: Summed::none(Destination::Master),
             left_to_send: Summed::none(SentAs::Nowhere),
             glide: level_glide(sample_rate),
         }
@@ -97,20 +97,15 @@ impl<const SLOTS: usize> ChannelStrips<SLOTS> {
         &self.gains
     }
 
-    pub fn gains_of(&self, route: Route) -> Gains {
-        route.gains(&self.gains)
-    }
-
-    pub fn heard_at(&self) -> impl Fn(Route) -> Gains + '_ {
-        |route| self.gains_of(route)
-    }
-
     pub fn after_a_load(&self, route: Route, slot_of_its_track: Option<usize>) -> Route {
-        route.after_a_load(slot_of_its_track, &self.gains_before, self.loads)
+        route.after_a_load(slot_of_its_track, &self.levels_before, self.loads)
     }
 
     pub fn carry_over_to(&mut self, gains: [Gains; SLOTS]) {
-        self.gains_before = std::mem::replace(&mut self.gains, gains);
+        for (slot, before) in self.levels_before.iter_mut().enumerate() {
+            *before = StripLevels { gains: self.gains[slot], heading: self.headings[slot] };
+        }
+        self.gains = gains;
         self.loads = self.loads.wrapping_add(1);
     }
 
@@ -147,7 +142,7 @@ impl<const SLOTS: usize> ChannelStrips<SLOTS> {
 
     pub fn clear(&mut self) {
         self.in_use.of_mut(&mut self.signals).fill(Stereo::SILENCE);
-        self.leftover = Stereo::SILENCE;
+        self.leftover.clear();
         self.left_to_send.clear();
     }
 
@@ -157,11 +152,12 @@ impl<const SLOTS: usize> ChannelStrips<SLOTS> {
                 self.signals[slot] = self.signals[slot] + sample;
                 self.in_use.mark(slot);
             }
-            Route::Leftover(gains, sent_as) => {
-                let heard = sample * gains;
-                self.leftover = self.leftover + heard;
+            Route::Leftover(levels, sent_as) => {
+                for (to, heard) in levels.headed(sample) {
+                    self.leftover.add(to, heard);
+                }
                 if let Some(sent_as) = self.still_sent(sent_as) {
-                    self.left_to_send.add(sent_as, heard);
+                    self.left_to_send.add(sent_as, levels.heard(sample));
                 }
             }
         }
@@ -170,8 +166,7 @@ impl<const SLOTS: usize> ChannelStrips<SLOTS> {
     pub fn still_sent(&self, sent_as: SentAs) -> Option<SentAs> {
         match sent_as {
             SentAs::Nowhere => None,
-            SentAs::Track(_) => Some(sent_as),
-            SentAs::Deleted { at_load, .. } => (at_load == self.loads).then_some(sent_as),
+            SentAs::Track(_) | SentAs::Deleted { .. } => Some(sent_as),
         }
     }
 
@@ -202,12 +197,11 @@ impl<const SLOTS: usize> ChannelStrips<SLOTS> {
     }
 
     pub fn leftover(&self) -> Stereo {
-        self.leftover
+        self.leftover.each().iter().map(|(_, heard)| *heard).sum()
     }
 
     pub fn each_headed(&self) -> impl Iterator<Item = (Destination, Stereo)> + '_ {
-        let leftover = std::iter::once((Destination::Master, self.leftover));
-        self.sounding().flat_map(|slot| self.levels_of(slot).headed(self.signals[slot])).chain(leftover)
+        self.sounding().flat_map(|slot| self.levels_of(slot).headed(self.signals[slot])).chain(self.leftover.each().iter().copied())
     }
 
     pub fn sounding(&self) -> impl Iterator<Item = usize> + '_ {
@@ -247,14 +241,14 @@ mod tests {
     }
 
     #[test]
-    fn a_bank_of_as_many_strips_as_tracks_mixes_and_clears_up_to_the_last_strip_written_and_heads_only_those_that_sound() {
+    fn a_bank_of_as_many_strips_as_tracks_mixes_and_clears_up_to_the_last_strip_written_and_heads_only_those_that_sound_and_no_silent_leftover() {
         let mut strips = ChannelStrips::<SLOTS>::new(SAMPLE_RATE);
         strips.settle_at(|_| Gains::UNITY);
         strips.take(Route::Track(SLOTS - 1), SIDES_APART);
         strips.take(Route::Track(2), SIDES_APART);
 
         assert_eq!(strips.sounding().collect::<Vec<_>>(), vec![2, SLOTS - 1]);
-        assert_eq!((strips.mixed(), strips.each_headed().count()), (SIDES_APART + SIDES_APART, 2 * 2 + 1));
+        assert_eq!((strips.mixed(), strips.each_headed().count()), (SIDES_APART + SIDES_APART, 2 * 2));
         strips.clear();
         assert_eq!((strips.sounding().count(), strips.mixed()), (0, Stereo::SILENCE));
     }
@@ -263,18 +257,22 @@ mod tests {
         at_gains(Gains::both(first), Gains::both(second))
     }
 
+    fn at(gains: Gains) -> StripLevels {
+        StripLevels { gains, heading: Heading::TO_THE_MASTER }
+    }
+
     fn left(gains: Gains) -> Route {
-        Route::Leftover(gains, SentAs::Nowhere)
+        Route::Leftover(at(gains), SentAs::Nowhere)
     }
 
     #[test]
-    fn a_leftover_sample_is_kept_to_send_as_its_track_sends_or_as_its_deleted_track_did_until_the_next_load() {
+    fn a_leftover_sample_is_kept_to_send_as_its_track_sends_or_as_its_deleted_track_did_through_later_loads() {
         let mut strips = at_levels(1.0, 1.0);
         strips.carry_over_to([Gains::UNITY; SLOTS]);
         let deleted = SentAs::Deleted { slot: 3, at_load: strips.loads() };
-        strips.take(Route::Leftover(Gains::both(0.5), SentAs::Track(1)), SIDES_APART);
-        strips.take(Route::Leftover(Gains::UNITY, SentAs::Track(1)), SIDES_APART);
-        strips.take(Route::Leftover(Gains::UNITY, deleted), SIDES_APART);
+        strips.take(Route::Leftover(at(Gains::both(0.5)), SentAs::Track(1)), SIDES_APART);
+        strips.take(Route::Leftover(StripLevels::UNITY, SentAs::Track(1)), SIDES_APART);
+        strips.take(Route::Leftover(StripLevels::UNITY, deleted), SIDES_APART);
         strips.take(left(Gains::UNITY), SIDES_APART);
         assert_eq!(strips.left_to_send(), &[(SentAs::Track(1), SIDES_APART * 1.5), (deleted, SIDES_APART)]);
         assert_eq!(strips.leftover(), SIDES_APART * 3.5);
@@ -282,9 +280,20 @@ mod tests {
         strips.clear();
         assert!(strips.left_to_send().is_empty());
         strips.carry_over_to([Gains::UNITY; SLOTS]);
-        strips.take(Route::Leftover(Gains::UNITY, deleted), SIDES_APART);
-        assert!(strips.left_to_send().is_empty(), "the next load let go of what the deletion sent");
-        assert_eq!(strips.leftover(), SIDES_APART);
+        strips.take(Route::Leftover(StripLevels::UNITY, deleted), SIDES_APART);
+        assert_eq!(strips.left_to_send(), &[(deleted, SIDES_APART)], "a later load keeps what the deletion sent");
+    }
+
+    #[test]
+    fn a_leftover_sample_is_heard_where_its_levels_head_it() {
+        let mut strips = at_levels(1.0, 1.0);
+        let crossing = Heading::settled_at(Destination::Bus(2)).turned_to(Destination::Bus(5));
+        strips.take(Route::Leftover(StripLevels { gains: Gains::both(0.5), heading: Heading::settled_at(Destination::Bus(2)) }, SentAs::Nowhere), SIDES_APART);
+        strips.take(Route::Leftover(StripLevels { gains: Gains::UNITY, heading: crossing }, SentAs::Nowhere), SIDES_APART);
+
+        assert_eq!(summed_at(&strips, Destination::Bus(2)), SIDES_APART * 1.5);
+        assert_eq!((summed_at(&strips, Destination::Bus(5)), summed_at(&strips, Destination::Master)), (Stereo::SILENCE, Stereo::SILENCE));
+        assert_eq!(strips.left_to_send(), &[]);
     }
 
     #[test]
@@ -324,18 +333,15 @@ mod tests {
     }
 
     #[test]
-    fn a_tracks_route_is_heard_at_its_strips_gains_now_and_a_leftover_at_its_own() {
-        let strips = at_gains(Gains::UNITY, PANNED_LEFT);
-        assert_eq!(strips.gains_of(Route::Track(1)), PANNED_LEFT);
-        assert_eq!(strips.gains_of(left(Gains::both(0.25))), Gains::both(0.25));
-    }
-
-    #[test]
-    fn after_a_load_a_route_finds_its_tracks_new_slot_else_keeps_the_gains_its_slot_had_before_the_load() {
+    fn after_a_load_a_route_finds_its_tracks_new_slot_else_keeps_the_gains_and_heading_its_slot_had_before_the_load() {
         let mut strips = at_gains(Gains::UNITY, PANNED_LEFT);
+        let on_a_bus = Heading::settled_at(Destination::Bus(4));
+        strips.head_to(std::array::from_fn(|slot| if slot == 1 { on_a_bus } else { Heading::TO_THE_MASTER }));
         strips.carry_over_to([Gains::both(0.75); SLOTS]);
+        strips.head_to([Heading::TO_THE_MASTER; SLOTS]);
+        let before = StripLevels { gains: PANNED_LEFT, heading: on_a_bus };
         assert_eq!(strips.after_a_load(Route::Track(1), Some(0)), Route::Track(0));
-        assert_eq!(strips.after_a_load(Route::Track(1), None), Route::Leftover(PANNED_LEFT, SentAs::Deleted { slot: 1, at_load: strips.loads() }));
+        assert_eq!(strips.after_a_load(Route::Track(1), None), Route::Leftover(before, SentAs::Deleted { slot: 1, at_load: strips.loads() }));
         assert_eq!(strips.after_a_load(left(Gains::both(0.25)), None), left(Gains::both(0.25)));
     }
 

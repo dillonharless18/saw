@@ -526,7 +526,7 @@ fn a_ringing_hit_keeps_its_tracks_level_when_a_track_before_it_is_removed() {
     assert_eq!(ringing_on, render_left(&mut played_unchanged, SECOND / 10));
 }
 
-const RENDER_OF_A_BEAT_ON_THE_EIGHT_PADS_AT_CF7DCC9E: u64 = 6_580_768_707_428_077_129;
+const RENDER_OF_A_BEAT_ON_THE_EIGHT_PADS_SINCE_BUGS_340_AND_341: u64 = 8_354_993_270_890_098_682;
 
 fn fnv1a_of_the_bits(samples: &[f32]) -> u64 {
     samples.iter().flat_map(|sample| sample.to_bits().to_le_bytes()).fold(0xcbf2_9ce4_8422_2325, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3))
@@ -557,7 +557,7 @@ fn a_beat_made_before_the_rim_and_cymbals_renders_to_the_very_bit_as_it_did() {
     let rendered = rendered_for_five_seconds(&a_beat_striking_each_in_turn(&PADS_BEFORE_THE_RIM_AND_CYMBALS));
 
     assert!(peak(&rendered) > 0.1, "the beat is heard: {}", peak(&rendered));
-    assert_eq!(fnv1a_of_the_bits(&rendered), RENDER_OF_A_BEAT_ON_THE_EIGHT_PADS_AT_CF7DCC9E, "recorded on this Mac at main cf7dcc9e: a mismatch is a change to the eight old pads' sound, or another machine's maths library");
+    assert_eq!(fnv1a_of_the_bits(&rendered), RENDER_OF_A_BEAT_ON_THE_EIGHT_PADS_SINCE_BUGS_340_AND_341, "recorded on this Mac once a replaced hit faded on its own strip (bugs 340 and 341): a mismatch is a change to the eight old pads' sound, or another machine's maths library");
 }
 
 const PADS_BEFORE_THE_HAND_PERCUSSION: [Pad; 13] = [
@@ -575,14 +575,14 @@ const PADS_BEFORE_THE_HAND_PERCUSSION: [Pad; 13] = [
     Pad::China,
     Pad::Splash,
 ];
-const RENDER_OF_A_BEAT_ON_THE_THIRTEEN_PADS_AT_BCE195A3: u64 = 8_662_358_249_438_470_285;
+const RENDER_OF_A_BEAT_ON_THE_THIRTEEN_PADS_SINCE_BUGS_340_AND_341: u64 = 15_950_920_994_360_648_687;
 
 #[test]
 fn a_beat_made_before_the_hand_percussion_renders_to_the_very_bit_as_it_did() {
     let rendered = rendered_for_five_seconds(&a_beat_striking_each_in_turn(&PADS_BEFORE_THE_HAND_PERCUSSION));
 
     assert!(peak(&rendered) > 0.1, "the beat is heard: {}", peak(&rendered));
-    assert_eq!(fnv1a_of_the_bits(&rendered), RENDER_OF_A_BEAT_ON_THE_THIRTEEN_PADS_AT_BCE195A3, "recorded on this Mac at main bce195a3: a mismatch is a change to the thirteen earlier pads' sound, or another machine's maths library");
+    assert_eq!(fnv1a_of_the_bits(&rendered), RENDER_OF_A_BEAT_ON_THE_THIRTEEN_PADS_SINCE_BUGS_340_AND_341, "recorded on this Mac once a replaced hit faded on its own strip (bugs 340 and 341): a mismatch is a change to the thirteen earlier pads' sound, or another machine's maths library");
 }
 
 fn every_pad_added_since_the_first_eight() -> Vec<Pad> {
@@ -850,3 +850,4 @@ fn known_bug_429_the_rim_struck_clear_of_the_fade_in_is_louder_than_the_ceiling_
 
     assert!(rim > 0.35, "the rim under the fade-in at the start passes every_pad_sounds_and_none_is_too_loud; clear of it, it peaks at {rim}");
 }
+

@@ -1,6 +1,5 @@
 use crate::used_up_to::UsedUpTo;
 use crate::clip_fades::FadeWindow;
-use crate::gains::Gains;
 use crate::regions::{RegionKey, SequenceRegion, the_region_read_as};
 use crate::route::{LeftBy, Route};
 use crate::sample_buffer::SampleBuffer;
@@ -141,8 +140,8 @@ impl Voice {
         self.reading.is_some() || self.replaced_left > GONE
     }
 
-    fn heard_in_the_mix(&self, heard_at: impl Fn(Route) -> Gains) -> Stereo {
-        let reading = self.reading.as_ref().map_or(Stereo::SILENCE, |r| r.last * heard_at(r.route));
+    fn sound_on_its_strip(&self) -> Stereo {
+        let reading = self.reading.as_ref().map_or(Stereo::SILENCE, |r| r.last);
         reading + self.replaced * self.replaced_left
     }
 
@@ -154,9 +153,9 @@ impl Voice {
         })
     }
 
-    fn take_for(&mut self, region: &SequenceRegion, frame: u64, heard_at: impl Fn(Route) -> Gains) {
+    fn take_for(&mut self, region: &SequenceRegion, frame: u64) {
         *self = Voice {
-            replaced: self.heard_in_the_mix(heard_at),
+            replaced: self.sound_on_its_strip(),
             replaced_left: FULL,
             replaced_by: self.reading.as_ref().map_or(self.replaced_by, |r| LeftBy::sound_on(r.route, r.key.track)),
             reading: Some(Reading::of(region, frame)),
@@ -228,7 +227,7 @@ impl SamplePlayer {
         }
     }
 
-    pub fn start(&mut self, region: &SequenceRegion, frame: u64, heard_at: impl Fn(Route) -> Gains) {
+    pub fn start(&mut self, region: &SequenceRegion, frame: u64) {
         if self.holds(region) {
             return;
         }
@@ -238,7 +237,7 @@ impl SamplePlayer {
         }
         let place = self.voices.iter().position(|v| v.reading.is_none()).unwrap_or_else(|| missed_least(&self.voices));
         self.reached.mark(place);
-        self.voices[place].take_for(region, frame, heard_at);
+        self.voices[place].take_for(region, frame);
     }
 
     fn holds(&self, region: &SequenceRegion) -> bool {
@@ -291,7 +290,9 @@ mod tests {
     use super::*;
     use crate::regions::{AudioRegion, regions_in_frames};
     use crate::route::SentAs;
+    use crate::gains::Gains;
     use crate::route::given::{LOAD, every_track_rerouted, heard_at};
+    use crate::strips::StripLevels;
     use saw_core::TrackId;
 
     const SAMPLE_RATE: u32 = 48_000;
@@ -300,6 +301,7 @@ mod tests {
     const SLOT: usize = 0;
     const LOUD: f32 = 0.5;
     const AT_REST: [f32; 1] = [1.0];
+    const HALF_WAY: StripLevels = StripLevels { gains: Gains::both(0.5), ..StripLevels::UNITY };
     const LONG: usize = 10_000;
 
     fn fade() -> EdgeFade {
@@ -379,8 +381,8 @@ mod tests {
         let buffer = loud();
         let regions = regions(1, &buffer);
         let mut player = SamplePlayer::new(SAMPLE_RATE);
-        player.start(&regions[0], 0, heard_at(&AT_REST));
-        player.start(&regions[0], 0, heard_at(&AT_REST));
+        player.start(&regions[0], 0);
+        player.start(&regions[0], 0);
 
         assert_eq!(player.voices.iter().filter(|v| v.reading.is_some()).count(), 1);
     }
@@ -391,7 +393,7 @@ mod tests {
         let regions = regions(SAMPLE_VOICES + 1, &buffer);
         let mut player = SamplePlayer::new(SAMPLE_RATE);
         for region in &regions[..SAMPLE_VOICES] {
-            player.start(region, region.start_frame, heard_at(&AT_REST));
+            player.start(region, region.start_frame);
         }
         for _ in 0..LONG / 2 {
             mixed(&mut player);
@@ -399,7 +401,7 @@ mod tests {
         let full = SAMPLE_VOICES as f32 * LOUD;
         assert_eq!(mixed(&mut player), Stereo::centred(full));
 
-        player.start(&regions[SAMPLE_VOICES], regions[SAMPLE_VOICES].start_frame, heard_at(&AT_REST));
+        player.start(&regions[SAMPLE_VOICES], regions[SAMPLE_VOICES].start_frame);
         let after: Vec<f32> = (0..2 * FADE).map(|_| mixed(&mut player).left).collect();
 
         assert_eq!(after[0], full);
@@ -410,20 +412,20 @@ mod tests {
     }
 
     #[test]
-    fn a_replaced_reading_fades_out_sent_as_its_own_track_sends_and_a_load_reroutes_it_as_that_track() {
+    fn a_replaced_reading_fades_out_on_its_own_tracks_strip_and_a_load_reroutes_it_as_that_track() {
         let buffer = loud();
         let mut player = SamplePlayer::new(SAMPLE_RATE);
         player.voices = std::array::from_fn(|_| reading(true, FULL, 1));
         let taking_over = &regions(2, &buffer)[1];
-        player.start(taking_over, taking_over.start_frame, heard_at(&AT_REST));
+        player.start(taking_over, taking_over.start_frame);
 
         let heard: Vec<(Route, Stereo)> = player.voices[0].next_sample(&fade()).into();
-        assert_eq!(heard[1].0, Route::Leftover(Gains::UNITY, SentAs::Track(SLOT)));
+        assert_eq!(heard[1].0, Route::Track(SLOT));
 
-        player.retain(&[], 0, every_track_rerouted(Some(3), &[Gains::UNITY]));
-        assert_eq!(player.voices[0].replaced_by.route, Route::Leftover(Gains::UNITY, SentAs::Track(3)));
-        player.retain(&[], 0, every_track_rerouted(None, &[Gains::UNITY; 4]));
-        assert_eq!(player.voices[0].replaced_by.route, Route::Leftover(Gains::UNITY, SentAs::Deleted { slot: 3, at_load: LOAD }));
+        player.retain(&[], 0, every_track_rerouted(Some(3), &[StripLevels::UNITY]));
+        assert_eq!(player.voices[0].replaced_by.route, Route::Track(3));
+        player.retain(&[], 0, every_track_rerouted(None, &[StripLevels::UNITY; 4]));
+        assert_eq!(player.voices[0].replaced_by.route, Route::Leftover(StripLevels::UNITY, SentAs::Deleted { slot: 3, at_load: LOAD }));
     }
 
     #[test]
@@ -431,12 +433,12 @@ mod tests {
         let buffer = loud();
         let regions = regions(1, &buffer);
         let mut player = SamplePlayer::new(SAMPLE_RATE);
-        player.start(&regions[0], 0, heard_at(&AT_REST));
+        player.start(&regions[0], 0);
 
-        player.retain(&[], 0, every_track_rerouted(None, &[Gains::both(0.5)]));
+        player.retain(&[], 0, every_track_rerouted(None, &[HALF_WAY]));
 
         let reading = player.voices[0].reading.as_ref().unwrap();
-        assert_eq!((reading.held, reading.route), (false, Route::Leftover(Gains::both(0.5), SentAs::Deleted { slot: 0, at_load: LOAD })));
+        assert_eq!((reading.held, reading.route), (false, Route::Leftover(HALF_WAY, SentAs::Deleted { slot: 0, at_load: LOAD })));
     }
 
     fn ends_at(region: &mut SequenceRegion, frame: u64) {
@@ -449,14 +451,14 @@ mod tests {
         let buffer = loud();
         let mut regions = regions(1, &buffer);
         let mut player = SamplePlayer::new(SAMPLE_RATE);
-        player.start(&regions[0], 100, heard_at(&AT_REST));
+        player.start(&regions[0], 100);
 
         regions[0].level_slot = 2;
         ends_at(&mut regions[0], 500);
-        player.retain(&regions, 100, every_track_rerouted(Some(2), &[Gains::UNITY]));
+        player.retain(&regions, 100, every_track_rerouted(Some(2), &[StripLevels::UNITY]));
         let kept = player.voices[0].reading.as_ref().map(|r| (r.held, r.source_end, r.route));
         ends_at(&mut regions[0], 100);
-        player.retain(&regions, 100, every_track_rerouted(Some(2), &[Gains::UNITY]));
+        player.retain(&regions, 100, every_track_rerouted(Some(2), &[StripLevels::UNITY]));
         let cut_short = player.voices[0].reading.as_ref().map(|r| r.held);
 
         assert_eq!(kept, Some((true, 500, Route::Track(2))));
@@ -483,7 +485,7 @@ mod tests {
         frames
             .map(|frame| {
                 for region in regions.iter().filter(|region| region.start_frame == frame) {
-                    player.start(region, frame, heard_at(&AT_REST));
+                    player.start(region, frame);
                 }
                 mixed(player).left
             })
@@ -560,10 +562,10 @@ mod tests {
         let mut player = SamplePlayer::new(SAMPLE_RATE);
         played_through(&mut player, &regions[..1], 0..500);
 
-        player.retain(&regions, 500, every_track_rerouted(Some(SLOT), &[Gains::UNITY]));
+        player.retain(&regions, 500, every_track_rerouted(Some(SLOT), &[StripLevels::UNITY]));
         let in_step = the_reading(&player).runs_on;
         regions[0].start_frame = 100;
-        player.retain(&regions, 500, every_track_rerouted(Some(SLOT), &[Gains::UNITY]));
+        player.retain(&regions, 500, every_track_rerouted(Some(SLOT), &[StripLevels::UNITY]));
         let out_of_step = the_reading(&player).runs_on;
 
         assert_eq!((in_step, out_of_step), (true, false));

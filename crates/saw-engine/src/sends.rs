@@ -143,6 +143,7 @@ pub(crate) struct HeldSends {
     len: usize,
     left_behind: [LeftBehind; MOST_SENDS],
     left_behind_len: usize,
+    left_behind_next: usize,
     kept: [f32; MOST_FRAMES_A_RUN],
     by_sender: BySender,
 }
@@ -157,7 +158,7 @@ impl HeldSends {
             *at = so_far;
         }
         let nothing_left = LeftBehind { slot: 0, at_load: 0, to: 0, amount: NOTHING };
-        HeldSends { held: [HeldSend::NONE; MOST_SENDS], len: 0, left_behind: [nothing_left; MOST_SENDS], left_behind_len: 0, kept, by_sender: BySender::NONE }
+        HeldSends { held: [HeldSend::NONE; MOST_SENDS], len: 0, left_behind: [nothing_left; MOST_SENDS], left_behind_len: 0, left_behind_next: 0, kept, by_sender: BySender::NONE }
     }
 
     fn each(&self) -> &[HeldSend] {
@@ -203,12 +204,16 @@ impl HeldSends {
             }
             Sender::Track(_) | Sender::Bus(_) => None,
         });
-        let mut len = 0;
-        for (kept, left) in self.left_behind.iter_mut().zip(gone) {
-            *kept = left;
-            len += 1;
+        for left in gone {
+            self.left_behind[self.left_behind_next] = left;
+            self.left_behind_next = (self.left_behind_next + 1) % MOST_SENDS;
+            self.left_behind_len = (self.left_behind_len + 1).min(MOST_SENDS);
         }
-        self.left_behind_len = len;
+    }
+
+    pub fn forget_what_deleted_tracks_sent(&mut self) {
+        self.left_behind_len = 0;
+        self.left_behind_next = 0;
     }
 
     pub fn placed_by(&mut self, track_slot: impl Fn(u32) -> Option<usize>, bus_slot: impl Fn(u32) -> Option<usize>) {
@@ -473,7 +478,7 @@ mod tests {
     }
 
     #[test]
-    fn a_track_gone_from_the_sequence_leaves_behind_its_sends_as_they_had_reached_at_its_slot_before_the_load_until_the_next_load() {
+    fn a_track_gone_from_the_sequence_leaves_behind_its_sends_as_they_had_reached_at_its_slot_before_the_load_through_later_loads() {
         let mut sends = HeldSends::new(SAMPLE_RATE);
         sends.aimed_at(&[to(4, HALF), to(5, 1.0), SendMix { from: Sender::Track(8), ..to(4, HALF) }]);
         sends.settle();
@@ -490,8 +495,28 @@ mod tests {
         assert!(sends.sent_as(SentAs::Nowhere, 0).next().is_none());
 
         sends.left_behind_by_the_tracks_gone(|track| (track == 7).then_some(1), |_| None, bus_slot, 1);
-        assert!(sends.sent_as(deleted(2), 0).next().is_none());
+        assert_eq!(sends.sent_as(deleted(2), 0).collect::<Vec<_>>(), vec![(4, HALF), (5, 1.0)], "kept through the next load");
         assert_eq!(sends.sent_as(SentAs::Deleted { slot: 1, at_load: 1 }, 0).collect::<Vec<_>>(), vec![(4, HALF), (5, 1.0)], "at the slot the sequence before the load gave it");
+    }
+
+    #[test]
+    fn what_deleted_tracks_sent_is_kept_until_there_is_no_room_and_then_the_oldest_goes_first() {
+        let mut sends = HeldSends::new(SAMPLE_RATE);
+        sends.aimed_at(&[to(4, HALF)]);
+        sends.settle();
+        let deleted_at = |load: u32| SentAs::Deleted { slot: 2, at_load: load };
+        let loads = MOST_SENDS as u32 + 1;
+        for load in 0..loads {
+            sends.left_behind_by_the_tracks_gone(|_| Some(2), |_| None, |bus| Some(bus as usize), load);
+        }
+        assert!(sends.sent_as(deleted_at(0), 0).next().is_none(), "the oldest made room");
+        assert_eq!(sends.sent_as(deleted_at(1), 0).collect::<Vec<_>>(), vec![(4, HALF)]);
+        assert_eq!(sends.sent_as(deleted_at(loads - 1), 0).collect::<Vec<_>>(), vec![(4, HALF)]);
+
+        sends.forget_what_deleted_tracks_sent();
+        assert!(sends.sent_as(deleted_at(loads - 1), 0).next().is_none());
+        sends.left_behind_by_the_tracks_gone(|_| Some(2), |_| None, |bus| Some(bus as usize), loads);
+        assert_eq!(sends.sent_as(deleted_at(loads), 0).collect::<Vec<_>>(), vec![(4, HALF)]);
     }
 
     #[test]

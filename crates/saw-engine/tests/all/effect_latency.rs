@@ -297,15 +297,16 @@ fn a_live_key_on_the_effected_track_sounds_late_by_its_effects_latency() {
 
 
 #[test]
-fn known_bug_96_a_drum_struck_again_fades_its_old_sound_out_beside_the_tracks_effects() {
+fn a_drum_struck_again_fades_its_old_sound_out_through_the_tracks_latent_effects_in_line() {
     let mut project = Project::new(120.0, TimeSignature::new(4, 4));
     let drums = track_of(&mut project, Sound::DrumKit, vec![Note::new(KICK, BEAT, BEAT / 4, LOUD), Note::new(KICK, 2 * BEAT, BEAT / 4, LOUD)]);
     let through = |effects| render_to_the_end_through(&project, &[], PlayingThrough { instruments: Vec::new(), effects: vec![(drums, effects)], ..PlayingThrough::default() }).frames;
 
     let (late, on_time) = (through(latent(TEN_MS)), through(as_it_was()));
 
+    assert_eq!(late.len(), on_time.len());
     let first_apart = late.iter().zip(&on_time).position(|(late, on_time)| late != on_time);
-    assert_eq!(first_apart, Some(2 * FRAMES_A_BEAT - TEN_MS), "the first kick's fading tail comes out a latency before the second kick");
+    assert_eq!(first_apart, None, "the first kick's fading tail comes out with the second kick");
 }
 
 #[test]

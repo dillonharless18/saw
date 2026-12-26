@@ -229,6 +229,8 @@ pub struct PluginHelpers {
     kept: Vec<Kept>,
     effects: EffectHelpers,
     pending: Vec<Wanted>,
+    #[cfg(test)]
+    pub(crate) fake_windows: crate::testing::FakeWindows,
 }
 
 fn instruments_wanted(project: &Project, tracks: impl IntoIterator<Item = TrackId>) -> Vec<Wanted> {
@@ -245,7 +247,14 @@ fn no_plugin_on(track: TrackId) -> io::Error {
 
 impl PluginHelpers {
     pub fn new(start: HelperStart) -> PluginHelpers {
-        PluginHelpers { effects: EffectHelpers::default(), start, kept: Vec::new(), pending: Vec::new() }
+        PluginHelpers {
+            effects: EffectHelpers::default(),
+            start,
+            kept: Vec::new(),
+            pending: Vec::new(),
+            #[cfg(test)]
+            fake_windows: crate::testing::FakeWindows::default(),
+        }
     }
 
     pub fn play(&mut self, project: &Project, track: TrackId, engine: &mut impl PlaysPlugins) -> io::Result<()> {
@@ -288,6 +297,8 @@ impl PluginHelpers {
             self.stop(track, engine);
         }
         self.effects.stop_the_chains_lent_out(engine);
+        #[cfg(test)]
+        self.fake_windows.closed();
         self.planned(project, engine)
     }
 
@@ -491,6 +502,8 @@ impl PluginHelpers {
             edits.extend(made.plugins.into_iter().map(|plugin| Command::SetTrackInstrument { track: kept.track, instrument: Some(plugin) }));
         }
         edits.extend(self.effects.window_edits());
+        #[cfg(test)]
+        edits.extend(self.fake_windows.knobs_turned());
         edits
     }
 

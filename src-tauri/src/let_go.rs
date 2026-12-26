@@ -8,6 +8,9 @@ use serde::Serialize;
 use crate::where_saved::WhereSaved;
 use crate::{AppState, ProjectView, lock, session_taken_now};
 
+#[cfg(test)]
+pub(crate) mod reference;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Work {
     opened: u64,

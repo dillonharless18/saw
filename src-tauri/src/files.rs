@@ -29,6 +29,8 @@ mod import_audio;
 #[cfg(test)]
 mod leaving_asks_first;
 #[cfg(test)]
+mod leaving_never_drops_a_change;
+#[cfg(test)]
 mod quit_while_a_project_opens;
 #[cfg(test)]
 mod reverb_left_behind_on_open;

@@ -21,6 +21,23 @@ pub(crate) fn whatever_stands(standing: &Standing) -> Result<(), String> {
     crate::let_go::whatever_stands(standing)
 }
 
+#[derive(Default)]
+pub(crate) struct FakeWindows(Vec<saw_core::Command>);
+
+impl FakeWindows {
+    pub(crate) fn turned(&mut self, change: saw_core::Command) {
+        self.0.push(change);
+    }
+
+    pub(crate) fn knobs_turned(&mut self) -> Vec<saw_core::Command> {
+        std::mem::take(&mut self.0)
+    }
+
+    pub(crate) fn closed(&mut self) {
+        self.0.clear();
+    }
+}
+
 pub(crate) const DEMO_BAR_1_REWRITE: &str = "1.1.000 C4 1/4 v100\n1.2.000 E4 1/4 v90";
 
 pub(crate) fn rewrite_bar_1(session: &mut Session) -> u32 {

@@ -84,6 +84,9 @@ export async function openScene(scene: Scene, bridge: PreviewBridge): Promise<vo
         bridge.emitBusLevels(opening.buses ?? []);
       });
       return;
+    case "liveNotes":
+      await withinAct(() => bridge.emitLiveNotes(opening.live));
+      return;
     case "projectOpening":
       await withinAct(() => bridge.chooseFromFileMenu("open"));
       await waitFor(() => {

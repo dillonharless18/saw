@@ -1,4 +1,4 @@
-import type { AiAppsView, BusLevelView, ExamplesPicked, FileMenuItem, LevelView, MasterSideView, PluginsView, Preference, ProjectOpening, ProjectView, SavedChatEntry, TakeView, TaughtSoundView, ToneExample, ToneReading } from "../bridge";
+import type { AiAppsView, BusLevelView, ExamplesPicked, FileMenuItem, LevelView, LiveNotesView, MasterSideView, PluginsView, Preference, ProjectOpening, ProjectView, SavedChatEntry, TakeView, TaughtSoundView, ToneExample, ToneReading } from "../bridge";
 import type { SettingsPane } from "../settings/settingsPanes";
 import type { TrackHeadPart } from "../trackHeads";
 import type { FakeHit, NextProposal } from "../testing/fakeBridge";
@@ -22,6 +22,7 @@ export type Opening =
   | { type: "lanes"; lanes: string[] }
   | { type: "soundsInUse" }
   | { type: "lyricsList"; asked: Asked | null }
+  | { type: "liveNotes"; live: LiveNotesView }
   | { type: "strip"; kept: StripKept; customizing: boolean }
   | { type: "tone"; picked: ExamplesPicked; examples: ToneExample[]; reading: ToneReading };
 

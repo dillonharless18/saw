@@ -177,6 +177,10 @@ fn tell_the_page(app: &AppHandle, edited: Option<ProjectView>) {
     }
 }
 
+pub(crate) fn window_edits_looked_at(state: &AppState) -> Result<Option<ProjectView>, String> {
+    window_edits_taken(state, PluginHelpers::window_edits)
+}
+
 fn windows_settled(state: &AppState) -> Result<Option<ProjectView>, String> {
     let settled = every_window_settled(&state.plugins)?;
     window_edits_taken(state, |_| settled)
@@ -207,7 +211,7 @@ fn view_now(state: &AppState) -> Result<ProjectView, String> {
 
 fn watched_once(app: &AppHandle, shown: &mut PluginsNotRunning) -> Result<(), String> {
     let state = app.state::<AppState>();
-    let (Ok(notices), Ok(edited), Ok(not_running)) = (notices_now(&state), window_edits_taken(&state, PluginHelpers::window_edits), not_running_followed(&state)) else {
+    let (Ok(notices), Ok(edited), Ok(not_running)) = (notices_now(&state), window_edits_looked_at(&state), not_running_followed(&state)) else {
         return Err("a lock was poisoned".to_string());
     };
     states_given_back_where_curves_let_go(&state)?;

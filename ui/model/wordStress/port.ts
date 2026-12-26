@@ -47,7 +47,11 @@ export const lettersKept = (typed: string): string =>
 
 export const withoutEndApostrophes = (key: string): string => key.replace(/^'+|'+$/g, "");
 
-export const wordKey = (word: string): string => withoutEndApostrophes(lettersKept(word));
+export const bareWordKey = (word: string): string => withoutEndApostrophes(lettersKept(word));
+
+export const wordKey = bareWordKey;
+
+export const spelledAlike = (one: string, other: string): boolean => withoutEndApostrophes(one) === withoutEndApostrophes(other);
 
 export function oneWordKey(word: unknown): string | null {
   if (typeof word !== "string") return null;

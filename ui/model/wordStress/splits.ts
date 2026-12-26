@@ -33,7 +33,7 @@ const syllableKeys = (typed: string): string[] => syllablesOf(withoutEndApostrop
 
 export function splitTyped(word: string, typed: string): SplitTyped {
   const syllables = syllableKeys(typed);
-  const spells = syllables.every((syllable) => SOUNDED.test(syllable)) && syllables.join("") === word;
+  const spells = syllables.every((syllable) => SOUNDED.test(syllable)) && syllables.join("") === withoutEndApostrophes(word);
   if (!spells || syllables.length > MOST_TYPED_SYLLABLES)
     return { refused: `"${typed}" is not "${word}" split by hyphens, such as ${exampleOf(word)}, in up to ${MOST_TYPED_SYLLABLES} syllables.` };
   return { syllables: splitShown(syllables) };

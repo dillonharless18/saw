@@ -3,7 +3,7 @@ import { barBeatOf, sungSyllables, type SungSyllable } from "./lyricStress";
 import { meterOf } from "./lyricStressRun";
 import { invalidInput, type Checked } from "./toolRequests";
 import { placeOf, YOUR_MARK_HERE, type PlaceListed } from "./wordStress/places";
-import { isKnown, stressesOfDigits, wordKey } from "./wordStress/port";
+import { bareWordKey, isKnown, stressesOfDigits, withoutEndApostrophes } from "./wordStress/port";
 
 export type PlacesSource = Pick<ProjectView, "placeStresses" | "notes" | "tracks" | "ticksPerBeat" | "ticksPerBar" | "timeSignature">;
 
@@ -12,8 +12,8 @@ export const NO_PLACES_LISTED: readonly PlaceListed[] = [];
 export const placeWhere = (tick: number, project: PlacesSource, track: string) => `${barBeatOf(tick, meterOf(project))} on ${track}`;
 
 const sungThere = (note: NoteView, word: string): string | null => {
-  const sung = wordKey(note.lyric);
-  return sung !== "" && word.startsWith(sung) ? null : note.lyric.trim();
+  const sung = bareWordKey(note.lyric);
+  return sung !== "" && withoutEndApostrophes(word).startsWith(sung) ? null : note.lyric.trim();
 };
 
 function listedAt(mark: PlaceMark, note: NoteView | undefined, track: TrackView | undefined, project: PlacesSource): PlaceListed[] {
@@ -32,9 +32,10 @@ export function placesListed(project: PlacesSource): PlaceListed[] {
 const PLACE_TEXT = /^bar (\d+) beat (\d+(?:\.\d+)?) on (.+)$/;
 
 function spellsTheWord(syllables: readonly SungSyllable[], from: number, word: string): boolean {
+  const spelled = withoutEndApostrophes(word);
   let heard = "";
-  for (let at = from; at < syllables.length && !syllables[at].shared && heard.length < word.length; at++) heard += wordKey(syllables[at].text);
-  return heard === word;
+  for (let at = from; at < syllables.length && !syllables[at].shared && heard.length < spelled.length; at++) heard += bareWordKey(syllables[at].text);
+  return heard === spelled;
 }
 
 const SAID_HOW = 'give place as "bar 3 beat 1 on <track>", where the word starts, as check_lyric_stress names it.';

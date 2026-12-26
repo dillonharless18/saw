@@ -1,7 +1,7 @@
 import type { NoteView, TrackId } from "../bridge";
 import { asChecked, type Finding, type NoteAsChecked } from "./findings";
 import { isYourMark, YOUR_MARK } from "./wordStress/overrides";
-import { isKnown, wordKey, type Stress, type StressAnswer, type Way, type WordStress } from "./wordStress/port";
+import { bareWordKey, isKnown, spelledAlike, withoutEndApostrophes, wordKey, type Stress, type StressAnswer, type Way, type WordStress } from "./wordStress/port";
 import { isChosenWay, waysNumbered } from "./wordStress/ways";
 import { answerAt, isYourMarkHere, type PlacesMarked } from "./wordStress/places";
 import { splitShown, type Splits } from "./wordStress/splits";
@@ -88,7 +88,7 @@ export const barBeatOf = (tick: number, meter: Meter) => `bar ${barOf(tick, mete
 
 function sharedLinedUp(syllable: SungSyllable, keys: readonly string[], from: number): number | null {
   const sung = keysOfText(syllable.text);
-  return sung.every((key, place) => keys[from + place] === key) ? from + sung.length : null;
+  return sung.every((key, place) => from + place < keys.length && spelledAlike(keys[from + place], key)) ? from + sung.length : null;
 }
 
 interface Place {
@@ -102,16 +102,17 @@ interface Step {
 }
 
 function syllablesSpelling(key: string, syllables: readonly SungSyllable[], from: number): SungSyllable[] | null {
+  const spelled = withoutEndApostrophes(key);
   const run: SungSyllable[] = [];
   let heard = "";
-  for (let at = from; heard !== key && at < syllables.length; at++) {
+  for (let at = from; heard !== spelled && at < syllables.length; at++) {
     const syllable = syllables[at];
-    const longer = heard + wordKey(syllable.text);
-    if (syllable.shared || !key.startsWith(longer)) break;
+    const longer = heard + bareWordKey(syllable.text);
+    if (syllable.shared || !spelled.startsWith(longer)) break;
     heard = longer;
     run.push(syllable);
   }
-  return heard === key ? run : null;
+  return heard === spelled ? run : null;
 }
 
 function sharedStep(syllable: SungSyllable, keys: readonly string[], { syllableAt, keyAt }: Place): Step | null {

@@ -1239,7 +1239,7 @@ pub use audio_import::{AudioOnto, PickedAudio};
 pub use automation::{Automated, AutomationPoint, ControlId, Curve, CurveEdit, CurveRefusal, KNOB_RANGE, KnobCurve, MAX_AUTOMATION_POINTS, MAX_AUTOMATION_TICK, TrackAutomation, Which, BEND_RANGE, STRAIGHT, is_straight, ramp_value};
 pub use bars_and_beats::{BarsAndBeats, BeatRefused};
 pub use beatbox::{
-    Example, HeardAt, HeardSound, HitSound, Matched, MatchedTake, TaughtSound, TaughtSoundId, TaughtSounds, colour_free, drum_band, matched_take, sounds_heard, starting_guess,
+    Example, HeardAt, HeardSound, HitSound, Matched, MatchedTake, RecordingRemoved, TaughtSound, TaughtSoundId, TaughtSounds, colour_free, drum_band, matched_take, sounds_heard, starting_guess,
 };
 pub use bring_back::{BringBackError, BroughtBack};
 pub use change::{Changed, KINDS_OF_CHANGE, KindCount, KindOfChange};

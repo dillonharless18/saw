@@ -1333,6 +1333,101 @@ select:disabled {
   font-size: 1em;
 }
 
+.teach-hint-lead {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.teach-added {
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--divider);
+  border-radius: 6px;
+  background: var(--surface);
+  font-size: 0.9em;
+}
+
+.teach-recordings {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.teach-recording {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.teach-recording-title {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-size: 0.95em;
+}
+
+.teach-recording-count {
+  color: var(--text-muted);
+  font-size: 0.85em;
+  font-weight: normal;
+}
+
+.teach-recording-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
+
+.teach-recording > div > .teach-recording-remove {
+  align-self: flex-start;
+}
+
+.teach-recording-asking {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.teach-earlier {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.teach-earlier-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.teach-earlier-list > .teach-recording > div:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 0 8px 20px;
+}
+
+button.quiet.teach-recording-fold {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  align-self: flex-start;
+  padding: 3px 6px;
+  color: var(--text);
+  font-size: 0.9em;
+}
+
+.teach-recording-fold-mark {
+  width: 1em;
+  color: var(--text-muted);
+}
+
 .teach-stacks {
   display: grid;
   grid-auto-flow: column;

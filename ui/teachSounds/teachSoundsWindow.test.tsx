@@ -366,6 +366,32 @@ describe("closing the Teach Your Sounds window", () => {
     expect(theQuestion()).not.toBeNull();
   });
 
+  it("titles the take and what SAW was taught as two different things", async () => {
+    const { window } = await openedOnTheTake();
+
+    expect(within(window).getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent)).toEqual(["Your take on Drums", "What you taught SAW"]);
+  });
+
+  it("titles nothing as what SAW was taught when no take shows", async () => {
+    const { window } = await openedFromTheMenu();
+
+    expect(within(window).queryByRole("heading", { name: "What you taught SAW" })).toBeNull();
+  });
+
+  it("asks too after a recording was removed while the take shows", async () => {
+    const { bridge, window, user } = await openedOnTheTake((fake) => {
+      aTake(fake);
+      fake.keptTaughtSounds(() => fake.soundTaught("kick", [{ phrase: 1, seconds: 0 }]));
+    });
+
+    await user.click(await within(window).findByRole("button", { name: "Remove Recording 1" }));
+    await user.click(within(window).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(bridge.taughtRecordingsRemoved).toEqual([1]));
+    await user.click(closeButton(window));
+
+    expect(theQuestion()).not.toBeNull();
+  });
+
   it("asks nothing after a hit SAW refused to teach", async () => {
     const { bridge, window, take, user } = await openedOnTheTake();
     bridge.teachTakeHit = async () => {

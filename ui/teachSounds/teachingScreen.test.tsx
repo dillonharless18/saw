@@ -369,8 +369,12 @@ describe("the taught sounds", () => {
     await teachAPhrase(window, user);
 
     await waitFor(() => expect(soundNames(window)).toEqual(["Kick · blue", "Closed hat · orange", "Snare · green", "Open hat · yellow"]));
-    expect(hitsIn(placeFor(window, "Track", "Kick"))).toEqual(["Kick · blue, hit 1", "Kick · blue, hit 2", "Kick · blue, hit 3"]);
-    expect(hitsIn(placeFor(window, "Track", "Snare"))).toEqual(["Snare · green, hit 1", "Snare · green, hit 2"]);
+    expect(within(window).getByRole("status").textContent).toContain(
+      "Added 3 hits: 1 to Kick · blue, 1 to Snare · green, and 1 as a new sound, Open hat · yellow. Nothing you taught before changed.",
+    );
+    expect(hitsIn(placeFor(window, "Track", "Kick"))).toEqual(["Kick · blue, hit 3"]);
+    expect(hitsIn(placeFor(window, "Track", "Snare"))).toEqual(["Snare · green, hit 2"]);
+    expect(within(window).getByRole("listitem", { name: "Kick · blue" }).textContent).toContain("3 hits");
   });
 
   it("teaches one drum at a time: a drum picked first gets every hit of the phrase", async () => {
@@ -419,6 +423,156 @@ describe("the taught sounds", () => {
     fireEvent.contextMenu(within(window).getByRole("button", { name: "Kick · blue, hit 1" }));
     expect(screen.queryByRole("menu")).toBeNull();
     expect(padsKept(bridge)).toEqual(["kick", "closed hat", "snare"]);
+  });
+});
+
+const recorded = (phrase: number | null, ...steps: number[]) => steps.map((step) => ({ phrase, seconds: phrase === null ? null : 0.2 + step * 0.15 }));
+
+const fiveRecordingsTaught = (fake: Fake) => {
+  fake.keptTaughtSounds(() => {
+    fake.soundTaught("kick", [...recorded(0, 0, 4), ...recorded(1, 0), ...recorded(2, 0, 2, 4), ...recorded(3, 0), ...recorded(4, 0, 4)]);
+    fake.soundTaught("closed hat", [...recorded(1, 2), ...recorded(3, 2, 6), ...recorded(4, 2)]);
+    fake.soundTaught("snare", recorded(2, 1, 3));
+  });
+};
+
+async function openedOnFiveRecordings(setUp: (bridge: Fake) => void = () => {}) {
+  const opened = await openTheWindow((fake) => {
+    fiveRecordingsTaught(fake);
+    setUp(fake);
+  });
+  await within(opened.window).findByRole("region", { name: /^Newest recording/ });
+  return opened;
+}
+
+const earlierList = (window: HTMLElement) => within(window).getByRole("region", { name: "Earlier recordings" });
+const folds = (window: HTMLElement) => within(earlierList(window)).getAllByRole("button", { expanded: false }).map((fold) => fold.textContent);
+
+describe("the recordings taught", () => {
+  it("say on top that teaching adds no notes to the song", async () => {
+    const { window } = await openTheWindow();
+
+    expect(within(window).getByText("Teaches SAW your sounds. Adds no notes to your song.")).toBeTruthy();
+  });
+
+  it("show the newest by itself with its hits in view, the four earlier ones folded under it with their hit counts", async () => {
+    const { window } = await openedOnFiveRecordings();
+
+    const newest = within(window).getByRole("region", { name: /^Newest recording/ });
+    expect(newest.textContent).toContain("Recording 5 · 3 hits");
+    expect(hitsIn(within(newest).getByRole("group", { name: "Kick" }))).toEqual(["Kick · blue, hit 8", "Kick · blue, hit 9"]);
+    expect(hitsIn(within(newest).getByRole("group", { name: "Closed hat" }))).toEqual(["Closed hat · orange, hit 4"]);
+    expect(folds(window)).toEqual(["▸Recording 43 hits", "▸Recording 35 hits", "▸Recording 22 hits", "▸Recording 12 hits"]);
+    expect(within(earlierList(window)).queryAllByRole("group")).toEqual([]);
+    expect(within(newest).getByText(/move its whole sound there, in every recording/)).toBeTruthy();
+  });
+
+  it("open an earlier one in place, with its own hits, and fold it again", async () => {
+    const { window, user } = await openedOnFiveRecordings();
+
+    await user.click(within(earlierList(window)).getByRole("button", { name: /^Recording 3/ }));
+
+    const opened = within(earlierList(window)).getByRole("button", { expanded: true });
+    expect(opened.textContent).toContain("Recording 3");
+    expect(hitsIn(within(earlierList(window)).getByRole("group", { name: "Snare" }))).toEqual(["Snare · green, hit 1", "Snare · green, hit 2"]);
+    expect(within(earlierList(window)).getByRole("button", { name: "Remove Recording 3" })).toBeTruthy();
+
+    await user.click(opened);
+    expect(within(earlierList(window)).queryAllByRole("group")).toEqual([]);
+  });
+
+  it("move a whole sound, in every recording, when a hit of an earlier one is dragged to another drum", async () => {
+    const { bridge, window, user } = await openedOnFiveRecordings();
+    await user.click(within(earlierList(window)).getByRole("button", { name: /^Recording 3/ }));
+    const earlier = earlierList(window);
+
+    dragged(within(earlier).getByRole("button", { name: "Snare · green, hit 1" }), within(earlier).getByRole("group", { name: "Clap" }));
+
+    await waitFor(() => expect(hitsIn(within(earlierList(window)).getByRole("group", { name: "Clap" }))).toEqual(["Clap · green, hit 1", "Clap · green, hit 2"]));
+    expect(padsKept(bridge)).toEqual(["kick", "closed hat", "clap"]);
+  });
+
+  it("show the hits taught before recordings were kept apart as one group, named for what they are", async () => {
+    const { window } = await openTheWindow((fake) => {
+      fake.keptTaughtSounds(() => {
+        fake.soundTaught("kick", [...recorded(null, 0, 0), ...recorded(0, 1)]);
+      });
+    });
+
+    expect((await within(window).findByRole("button", { name: /Taught before SAW kept recordings apart/ })).textContent).toContain("2 hits");
+  });
+
+  it("ask before one is removed, with the keyboard on Keep it, which leaves it as it was", async () => {
+    const { bridge, window, user } = await openedOnFiveRecordings();
+
+    await user.click(within(window).getByRole("button", { name: "Remove Recording 5" }));
+
+    const question = within(window).getByRole("group", { name: "Remove this recording?" });
+    expect(question.textContent).toContain("Remove Recording 5? SAW forgets its 3 hits and their clips. Your other recordings stay as they are.");
+    expect(document.activeElement).toBe(within(question).getByRole("button", { name: "Keep it" }));
+    await user.keyboard("{Enter}");
+    expect(within(window).queryByRole("group", { name: "Remove this recording?" })).toBeNull();
+    expect(bridge.taughtRecordingsRemoved).toEqual([]);
+  });
+
+  it("remove only that recording's hits, and leave every other recording as it was", async () => {
+    const { bridge, window, user } = await openedOnFiveRecordings();
+    const others = bridge.taughtSoundsKept.map((sound) => sound.hits.filter((hit) => hit.phrase !== 4));
+
+    await user.click(within(window).getByRole("button", { name: "Remove Recording 5" }));
+    await user.click(within(window).getByRole("button", { name: "Remove" }));
+
+    await waitFor(() => expect(bridge.taughtRecordingsRemoved).toEqual([4]));
+    expect(bridge.taughtSoundsKept.map((sound) => sound.hits)).toEqual(others);
+    await waitFor(() => expect(within(window).getByRole("region", { name: /^Newest recording/ }).textContent).toContain("Recording 4 · 3 hits"));
+    expect(folds(window)).toHaveLength(3);
+  });
+
+  it("say first which sounds go with a recording, when they have no other hits", async () => {
+    const { window, user } = await openedOnFiveRecordings();
+    await user.click(within(earlierList(window)).getByRole("button", { name: /^Recording 3/ }));
+
+    await user.click(within(window).getByRole("button", { name: "Remove Recording 3" }));
+
+    expect(within(window).getByRole("group", { name: "Remove this recording?" }).textContent).toContain("Snare · green has no other hits, so it goes too.");
+  });
+
+  it("say a removal SAW could not keep, and show every recording as it was", async () => {
+    const { bridge, window, user } = await openedOnFiveRecordings();
+    bridge.taughtSoundsRefused = "SAW could not keep your taught sounds";
+
+    await user.click(within(window).getByRole("button", { name: "Remove Recording 5" }));
+    await user.click(within(window).getByRole("button", { name: "Remove" }));
+
+    expect((await within(window).findByRole("alert")).textContent).toBe("SAW could not keep your taught sounds");
+    expect(within(window).getByRole("region", { name: /^Newest recording/ }).textContent).toContain("Recording 5 · 3 hits");
+    expect(folds(window)).toHaveLength(4);
+  });
+
+  it("put a new recording first, say where its hits went, and fold the one that was newest", async () => {
+    const { window, user } = await openedOnFiveRecordings((fake) => {
+      fake.phraseWillTeach = [
+        { pad: "kick", seconds: 0.1, like: 0 },
+        { pad: "kick", seconds: 0.4, like: 0 },
+      ];
+    });
+
+    await teachAPhrase(window, user);
+
+    expect((await within(window).findByRole("status")).textContent).toContain("Added 2 hits to Kick · blue. Nothing you taught before changed.");
+    expect(within(window).getByRole("region", { name: /^Newest recording/ }).textContent).toContain("Recording 6 · 2 hits");
+    expect(folds(window)[0]).toBe("▸Recording 53 hits");
+  });
+
+  it("say where a one-drum recording went", async () => {
+    const { window, user } = await openedOnFiveRecordings((fake) => {
+      fake.phraseWillTeach = [0.1, 0.3].map((seconds) => ({ pad: "snare", seconds, like: 2 }));
+    });
+    await user.click(within(window).getByRole("button", { name: "Snare" }));
+
+    await teachAPhrase(window, user, "Record Snare Only");
+
+    expect((await within(window).findByRole("status")).textContent).toMatch(/^Added 2 hits to Snare · green\. Nothing you taught before changed\.$/);
   });
 });
 

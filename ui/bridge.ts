@@ -1191,6 +1191,7 @@ export interface Bridge {
   moveTaughtSound(id: number, pad: string): Promise<TaughtView>;
   renameTaughtSound(id: number, name: string): Promise<TaughtView>;
   deleteTaughtSound(id: number): Promise<TaughtView>;
+  removeTaughtRecording(recording: number | null): Promise<TaughtView>;
   splitTaughtHit(id: number, hit: number): Promise<TaughtView>;
   playTaughtSound(id: number): Promise<void>;
   playTaughtHit(id: number, hit: number): Promise<void>;
@@ -1515,6 +1516,7 @@ export const tauriBridge: Bridge = {
   moveTaughtSound: (id, pad) => invoke<TaughtView>("move_taught_sound", { id, pad }),
   renameTaughtSound: (id, name) => invoke<TaughtView>("rename_taught_sound", { id, name }),
   deleteTaughtSound: (id) => invoke<TaughtView>("delete_taught_sound", { id }),
+  removeTaughtRecording: (recording) => invoke<TaughtView>("remove_taught_recording", { recording }),
   splitTaughtHit: (id, hit) => invoke<TaughtView>("split_taught_hit", { id, hit }),
   playTaughtSound: (id) => invoke<void>("play_taught_sound", { id }),
   playTaughtHit: (id, hit) => invoke<void>("play_taught_hit", { id, hit }),

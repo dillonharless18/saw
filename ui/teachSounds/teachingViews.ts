@@ -67,33 +67,55 @@ export interface TimeLine {
   length: number;
 }
 
-type Heard = { sound: TaughtSoundView; hit: number; seconds: number };
+export interface Heard {
+  sound: TaughtSoundView;
+  hit: number;
+  seconds: number | null;
+}
+
+type Timed = Heard & { seconds: number };
+
+function spacedOut(heard: readonly Heard[]): Timed[] {
+  const untimed = heard.filter((each) => each.seconds === null);
+  return heard.map((each) => (each.seconds === null ? { ...each, seconds: untimed.indexOf(each) * UNTIMED_STEP_SECONDS } : (each as Timed)));
+}
+
+function placedFrom(start: number, heard: readonly Heard[]): { hits: PlacedHit[]; end: number } {
+  const timed = spacedOut(heard);
+  const first = Math.min(...timed.map((each) => each.seconds));
+  const last = Math.max(...timed.map((each) => each.seconds));
+  const shift = start + PHRASE_LEAD_SECONDS - first;
+  return { hits: timed.map((each) => ({ ...each, seconds: each.seconds + shift })), end: last + shift + PHRASE_TAIL_SECONDS };
+}
+
+export function placedOnALine(heard: readonly Heard[]): { hits: PlacedHit[]; length: number } {
+  if (heard.length === 0) return { hits: [], length: 0 };
+  const { hits, end } = placedFrom(0, heard);
+  return { hits: hits.sort((a, b) => a.seconds - b.seconds), length: end };
+}
 
 function phrasesOf(sounds: readonly TaughtSoundView[]): Heard[][] {
-  const timed = new Map<number, Heard[]>();
-  const untimed: Heard[] = [];
+  const byPhrase = new Map<number | null, Heard[]>();
   for (const sound of sounds) {
     sound.hits.forEach((heard, hit) => {
-      if (heard.phrase === null || heard.seconds === null) untimed.push({ sound, hit, seconds: 0 });
-      else timed.set(heard.phrase, [...(timed.get(heard.phrase) ?? []), { sound, hit, seconds: heard.seconds }]);
+      const key = heard.seconds === null ? null : heard.phrase;
+      byPhrase.set(key, [...(byPhrase.get(key) ?? []), { sound, hit, seconds: heard.seconds }]);
     });
   }
-  const spacedOut = untimed.map((heard, place) => ({ ...heard, seconds: place * UNTIMED_STEP_SECONDS }));
-  const inOrder = [...timed.entries()].sort(([a], [b]) => a - b).map(([, hits]) => hits);
-  return [spacedOut, ...inOrder].filter((hits) => hits.length > 0);
+  const untimed = byPhrase.get(null) ?? [];
+  const inOrder = [...byPhrase.entries()].filter(([key]) => key !== null).sort(([a], [b]) => (a ?? 0) - (b ?? 0)).map(([, hits]) => hits);
+  return [untimed, ...inOrder].filter((hits) => hits.length > 0);
 }
 
 export function timeLine(sounds: readonly TaughtSoundView[]): TimeLine {
   const placed: PlacedHit[] = [];
   const phrases: PhraseSpan[] = [];
   let at = 0;
-  for (const hits of phrasesOf(sounds)) {
-    const first = Math.min(...hits.map((heard) => heard.seconds));
-    const last = Math.max(...hits.map((heard) => heard.seconds));
+  for (const heard of phrasesOf(sounds)) {
     const start = at;
-    const shift = start + PHRASE_LEAD_SECONDS - first;
-    placed.push(...hits.map((heard) => ({ ...heard, seconds: heard.seconds + shift })));
-    at = last + shift + PHRASE_TAIL_SECONDS;
+    const { hits, end } = placedFrom(start, heard);
+    placed.push(...hits);
+    at = end;
     phrases.push({ start, end: at });
   }
   placed.sort((a, b) => a.seconds - b.seconds);

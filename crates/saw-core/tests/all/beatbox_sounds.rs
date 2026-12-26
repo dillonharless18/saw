@@ -1,4 +1,4 @@
-use saw_core::{DrumBand, Example, HeardAt, HitSound, MatchedTake, PADS, Pad, TaughtSounds, drum_band, matched_take, sounds_heard, starting_guess};
+use saw_core::{DrumBand, Example, HeardAt, HitSound, MatchedTake, PADS, Pad, TaughtSound, TaughtSoundId, TaughtSounds, drum_band, matched_take, sounds_heard, starting_guess};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
@@ -409,4 +409,56 @@ fn a_hit_sorts_into_the_band_of_the_pad_it_is_first_guessed_as() {
             assert_eq!(drum_band(&sound), band, "{kind:?} {variant}");
         }
     }
+}
+
+fn three_recordings_taught() -> (TaughtSounds, [TaughtSoundId; 3]) {
+    use Kind::*;
+    let in_recording = |recording: Option<u64>, kind, variant| Example { sound: heard(kind, variant), heard: recording.map(|phrase| HeardAt { phrase, seconds: 0.1 * variant as f32 }) };
+    let (taught, kick) = TaughtSounds::default()
+        .taught(Pad::Kick, [in_recording(None, Boom, 0), in_recording(Some(0), Boom, 1), in_recording(Some(1), Boom, 2), in_recording(Some(0), Boom, 3)])
+        .unwrap();
+    let (taught, only_in_0) = taught.taught(Pad::Snare, [in_recording(Some(0), Burst, 0), in_recording(Some(0), Burst, 1)]).unwrap();
+    let (taught, hat) = taught.taught(Pad::ClosedHat, [in_recording(Some(1), Ts, 0), in_recording(None, Ts, 1)]).unwrap();
+    let taught = taught.renamed(hat, Some("pencil tap".to_string())).unwrap().put_on(hat, Pad::Cowbell).unwrap();
+    (taught, [kick, only_in_0, hat])
+}
+
+fn as_kept_without(taught: &TaughtSounds, recording: Option<u64>) -> Vec<TaughtSound> {
+    taught
+        .sounds()
+        .iter()
+        .map(|sound| TaughtSound { examples: sound.examples.iter().filter(|example| example.heard.map(|at| at.phrase) != recording).copied().collect(), ..sound.clone() })
+        .filter(|sound| !sound.examples.is_empty())
+        .collect()
+}
+
+#[test]
+fn removing_a_recording_leaves_every_other_recordings_hits_names_colours_and_drums_as_they_were() {
+    let (taught, [kick, only_in_0, hat]) = three_recordings_taught();
+
+    let removed = taught.without_recording(Some(0)).unwrap();
+
+    assert_eq!(removed.taught.sounds(), as_kept_without(&taught, Some(0)));
+    assert_eq!(removed.taught.sounds().iter().map(|sound| sound.id).collect::<Vec<_>>(), [kick, hat], "a sound left with no hits goes");
+    assert_eq!(removed.hits_gone, [(kick, vec![1, 3])], "only the kick's hits in that recording leave a sound that stays");
+    assert!(!removed.taught.sounds().iter().any(|sound| sound.id == only_in_0));
+    assert_eq!(removed.taught.next_id(), taught.next_id(), "a removed sound's id is not given again");
+}
+
+#[test]
+fn the_hits_taught_before_recordings_were_kept_apart_are_removed_as_one_group() {
+    let (taught, [kick, _, hat]) = three_recordings_taught();
+
+    let removed = taught.without_recording(None).unwrap();
+
+    assert_eq!(removed.taught.sounds(), as_kept_without(&taught, None));
+    assert_eq!(removed.hits_gone, [(kick, vec![0]), (hat, vec![1])]);
+}
+
+#[test]
+fn a_recording_with_no_hits_taught_removes_nothing() {
+    let (taught, _) = three_recordings_taught();
+
+    assert_eq!(taught.without_recording(Some(7)), None);
+    assert_eq!(TaughtSounds::default().without_recording(None), None);
 }

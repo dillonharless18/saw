@@ -1,0 +1,74 @@
+import type { TaughtHitView, TaughtSoundView, TaughtView } from "../bridge";
+import { hitsShown, placedOnALine, soundShownName, type PlacedHit } from "./teachingViews";
+
+export const TAUGHT_BEFORE_RECORDINGS = "Taught before SAW kept recordings apart";
+
+export type RecordingKey = number | null;
+
+export interface Recording {
+  key: RecordingKey;
+  name: string;
+  hits: PlacedHit[];
+  length: number;
+}
+
+function keysIn(sounds: readonly TaughtSoundView[]): RecordingKey[] {
+  const keys = new Set(sounds.flatMap((sound) => sound.hits.map((hit) => hit.phrase)));
+  const timed = [...keys].filter((key): key is number => key !== null).sort((a, b) => a - b);
+  return keys.has(null) ? [null, ...timed] : timed;
+}
+
+function inRecording(key: RecordingKey) {
+  return (hit: TaughtHitView) => hit.phrase === key;
+}
+
+export function recordingsOf(sounds: readonly TaughtSoundView[]): Recording[] {
+  let numbered = 0;
+  return keysIn(sounds).map((key) => {
+    const heard = sounds.flatMap((sound) =>
+      sound.hits.flatMap((hit, place) => (inRecording(key)(hit) ? [{ sound, hit: place, seconds: hit.seconds }] : [])),
+    );
+    const name = key === null ? TAUGHT_BEFORE_RECORDINGS : `Recording ${++numbered}`;
+    return { key, name, ...placedOnALine(heard) };
+  });
+}
+
+export function recordingCalled(recording: Pick<Recording, "key" | "name">): string {
+  return recording.key === null ? "the hits taught before SAW kept recordings apart" : recording.name;
+}
+
+export function soundsOnlyIn(sounds: readonly TaughtSoundView[], key: RecordingKey): TaughtSoundView[] {
+  return sounds.filter((sound) => sound.hits.length > 0 && sound.hits.every(inRecording(key)));
+}
+
+export function listed(parts: readonly string[]): string {
+  if (parts.length <= 1) return parts.join("");
+  if (parts.length === 2) return `${parts[0]} and ${parts[1]}`;
+  return `${parts.slice(0, -1).join(", ")}, and ${parts[parts.length - 1]}`;
+}
+
+export function removeQuestion(sounds: readonly TaughtSoundView[], recording: Recording): string {
+  const asked = `Remove ${recordingCalled(recording)}? SAW forgets its ${hitsShown(recording.hits.length)} and their clips. Your other recordings stay as they are.`;
+  const going = soundsOnlyIn(sounds, recording.key).map(soundShownName);
+  if (going.length === 0) return asked;
+  const has = going.length === 1 ? "has no other hits, so it goes" : "have no other hits, so they go";
+  return `${asked} ${listed(going)} ${has} too.`;
+}
+
+export const NOTHING_BEFORE_CHANGED = "Nothing you taught before changed.";
+
+export function recordingAdded(before: TaughtView | null, after: TaughtView): string | null {
+  const newest = keysIn(after.sounds).at(-1);
+  if (newest === undefined || newest === null) return null;
+  if (before !== null && before.sounds.some((sound) => sound.hits.some(inRecording(newest)))) return null;
+  const known = new Set(before?.sounds.map((sound) => sound.id) ?? []);
+  const parts = after.sounds.flatMap((sound) => {
+    const count = sound.hits.filter(inRecording(newest)).length;
+    if (count === 0) return [];
+    return [{ count, words: known.has(sound.id) ? `to ${soundShownName(sound)}` : `as a new sound, ${soundShownName(sound)}` }];
+  });
+  const total = parts.reduce((sum, part) => sum + part.count, 0);
+  const where = parts.length === 1 ? parts[0].words : `: ${listed(parts.map((part) => `${part.count} ${part.words}`))}`;
+  const joiner = parts.length === 1 ? " " : "";
+  return `Added ${hitsShown(total)}${joiner}${where}. ${NOTHING_BEFORE_CHANGED}`;
+}

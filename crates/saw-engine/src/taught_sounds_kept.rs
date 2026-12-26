@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use saw_disk as disk;
 use saw_core::storage::StorageError;
-use saw_core::{HitSound, TaughtSoundId, TaughtSounds};
+use saw_core::{HitSound, RecordingRemoved, TaughtSoundId, TaughtSounds};
 
 use crate::beatbox::hits;
 use crate::wav::{MonoSound, is_a_rate_read, mono_float_wav_file, mono_wav};
@@ -99,6 +99,24 @@ pub fn keep_split(saw_folder: &Path, taught: &TaughtSounds, from: TaughtSoundId,
     keep_taught_sounds(saw_folder, taught, &added)?;
     let Some(left_behind) = left_behind else { return Ok(()) };
     fs::remove_file(left_behind).map_err(|why| format!("SAW split the hit off, but its clip is still kept with the sound it came from too: {why}."))
+}
+
+pub fn keep_recording_removed(saw_folder: &Path, removed: &RecordingRemoved) -> Result<(), String> {
+    let clips_gone: Vec<PathBuf> = removed.hits_gone.iter().flat_map(|(id, places)| clips_at(saw_folder, &removed.taught, *id, places)).collect();
+    keep_taught_sounds(saw_folder, &removed.taught, &[])?;
+    clips_gone
+        .iter()
+        .try_for_each(fs::remove_file)
+        .map_err(|why| format!("SAW removed the recording, but some of its clips are still kept: {why}."))
+}
+
+fn clips_at(saw_folder: &Path, taught_after: &TaughtSounds, id: TaughtSoundId, places: &[usize]) -> Vec<PathBuf> {
+    let files = clip_files_of(saw_folder, id);
+    let hits_left = taught_after.sounds().iter().find(|sound| sound.id == id).map_or(0, |sound| sound.examples.len());
+    if files.len() != hits_left + places.len() {
+        return Vec::new();
+    }
+    places.iter().filter_map(|&place| files.get(place).cloned()).collect()
 }
 
 pub fn clips_in_step(saw_folder: &Path, id: TaughtSoundId, examples: usize) -> bool {

@@ -13,6 +13,9 @@ import { useSoundDrag } from "./useSoundDrag";
 import { type Listening, type TaughtSoundsBridge, useTaughtSounds } from "./useTaughtSounds";
 import type { TeachingViewProps } from "./viewProps";
 
+export const TEACHES_NO_NOTES = "Teaches SAW your sounds. Adds no notes to your song.";
+export const WHAT_YOU_TAUGHT = "What you taught SAW";
+
 export type TeachingBridge = TaughtSoundsBridge & TakeToFixBridge;
 
 const VIEWS: Record<TeachingView, ComponentType<TeachingViewProps>> = { Track: TrackView, Kit: KitView, Stacks: StacksView };
@@ -90,7 +93,7 @@ export function TeachingScreen({ bridge, take, onTaught, onNoTake }: TeachingScr
   const aTakeShows = useRef(false);
   const taughtNow = useCallback(() => onTaught(aTakeShows.current), [onTaught]);
   const sounds = useTaughtSounds(bridge, taughtNow);
-  const { taught, told, listening, start, stop } = sounds;
+  const { taught, told, added, listening, start, stop } = sounds;
   const fixing = useTakeToFix({ bridge, takeAsked: take, showTaught: sounds.showTaught, tell: sounds.tell, onTaught: taughtNow, onNoTake });
   aTakeShows.current = fixing.take !== null;
   const [view, setView] = useTeachingView();
@@ -115,11 +118,13 @@ export function TeachingScreen({ bridge, take, onTaught, onNoTake }: TeachingScr
           onMenu: (at) => {
             if (!busy) setMenu(at);
           },
+          onRemoveRecording: sounds.removeRecording,
         };
 
   return (
     <div className="teach">
       {fixing.take !== null && !unreadable && <TakeTrackView take={fixing.take} busy={busy} onTeach={fixing.teach} onPlay={fixing.play} />}
+      {fixing.take !== null && !unreadable && <h3 className="teach-take-title">{WHAT_YOU_TAUGHT}</h3>}
       <div className="teach-bar">
         <button
           type="button"
@@ -144,13 +149,18 @@ export function TeachingScreen({ bridge, take, onTaught, onNoTake }: TeachingScr
         </span>
       </div>
       <p id={hintId} className="teach-hint">
-        Beatbox a short phrase and SAW finds the sounds in it, each in its own colour. Drag a sound to the drum it should play. To teach one drum, pick it first.
-        R with Voice on a drum track uses these in every project; drums already recorded don't change.
+        <strong className="teach-hint-lead">{TEACHES_NO_NOTES}</strong> Beatbox a short phrase and SAW finds the sounds in it, each in its own colour; each new recording only adds
+        to what you taught. To teach one drum, pick it first. R with Voice on a drum track then uses these in every project; drums already recorded don't change.
       </p>
       {taught?.refused && <p role="alert">{taught.refused}</p>}
       {told !== null && <p role="alert">{told}</p>}
+      {added !== null && (
+        <p role="status" className="teach-added">
+          {added}
+        </p>
+      )}
       {viewProps !== null && !unreadable && (
-        <div id={panelId} role="tabpanel" aria-label={view} className="teach-view">
+        <div id={panelId} role="tabpanel" aria-label={view} className={view === "Track" ? "teach-panel" : "teach-view"}>
           <View {...viewProps} />
         </div>
       )}

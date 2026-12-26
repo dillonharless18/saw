@@ -15,6 +15,7 @@ export interface TeachingViewProps {
   onPlayHit(id: number, hit: number): void;
   onPlayPad(pad: string): void;
   onMenu(at: HitMenuAt): void;
+  onRemoveRecording(recording: number | null): void;
 }
 
 export function menuOpeners(sound: TaughtSoundView, hit: number | null, onMenu: (at: HitMenuAt) => void) {

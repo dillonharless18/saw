@@ -959,6 +959,7 @@ pub fn run() {
             teaching::rename_taught_sound,
             teaching::delete_taught_sound,
             teaching::split_taught_hit,
+            teaching::remove_taught_recording,
             teaching::play_taught_sound,
             teaching::play_taught_hit,
             teaching::play_taught_pad,

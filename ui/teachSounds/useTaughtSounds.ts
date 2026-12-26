@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { Bridge, TaughtView } from "../bridge";
 import { messageOf } from "../errors";
+import { recordingAdded } from "./recordings";
 import { phraseEndedWords, teachingAnswerWords } from "./teaching";
 
 export type TaughtSoundsBridge = Pick<
@@ -13,6 +14,7 @@ export type TaughtSoundsBridge = Pick<
   | "moveTaughtSound"
   | "renameTaughtSound"
   | "deleteTaughtSound"
+  | "removeTaughtRecording"
   | "splitTaughtHit"
   | "playTaughtSound"
   | "playTaughtHit"
@@ -25,6 +27,9 @@ export function useTaughtSounds(bridge: TaughtSoundsBridge, onTaught: () => void
   const [taught, setTaught] = useState<TaughtView | null>(null);
   const [told, setTold] = useState<string | null>(null);
   const [listening, setListening] = useState<Listening>(null);
+  const [added, setAdded] = useState<string | null>(null);
+  const taughtNow = useRef<TaughtView | null>(null);
+  taughtNow.current = taught;
   const listeningNow = useRef<Listening>(null);
   const shownNow = useRef(true);
 
@@ -47,6 +52,7 @@ export function useTaughtSounds(bridge: TaughtSoundsBridge, onTaught: () => void
       (now) => {
         setTaught(now);
         setTold(null);
+        setAdded(null);
         return true;
       },
       (why: unknown) => {
@@ -72,6 +78,7 @@ export function useTaughtSounds(bridge: TaughtSoundsBridge, onTaught: () => void
   const start = useCallback(
     (onPad: string | null) => {
       setTold(null);
+      setAdded(null);
       bridge.startTeaching(onPad).then(
         (answer) => {
           if (answer === "listening" && !shownNow.current) {
@@ -91,6 +98,7 @@ export function useTaughtSounds(bridge: TaughtSoundsBridge, onTaught: () => void
     heard(null);
     bridge.stopTeaching().then(
       ({ ended, taught: now }) => {
+        setAdded(ended === "taught" ? recordingAdded(taughtNow.current, now) : null);
         setTaught(now);
         setTold(phraseEndedWords(ended));
         if (ended === "taught") onTaught();
@@ -102,6 +110,7 @@ export function useTaughtSounds(bridge: TaughtSoundsBridge, onTaught: () => void
   return {
     taught,
     told,
+    added,
     showTaught: setTaught,
     tell: setTold,
     listening,
@@ -110,6 +119,7 @@ export function useTaughtSounds(bridge: TaughtSoundsBridge, onTaught: () => void
     move: (id: number, pad: string) => taughtAnew(bridge.moveTaughtSound(id, pad)),
     rename: (id: number, name: string) => void shown(bridge.renameTaughtSound(id, name)),
     remove: (id: number) => taughtAnew(bridge.deleteTaughtSound(id)),
+    removeRecording: (recording: number | null) => taughtAnew(bridge.removeTaughtRecording(recording)),
     split: (id: number, hit: number) => taughtAnew(bridge.splitTaughtHit(id, hit)),
     playSound: (id: number) => toldIfRefused(bridge.playTaughtSound(id)),
     playHit: (id: number, hit: number) => toldIfRefused(bridge.playTaughtHit(id, hit)),

@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use saw_core::{TaughtSoundId, TaughtSounds};
-use saw_engine::{CapturedBlock, Listening, MicState, MonoSound, clip_at_rate, clip_of, clips_in_step, hits, keep_split, keep_taught_sounds, taught_sounds_in};
+use saw_engine::{CapturedBlock, Listening, MicState, MonoSound, clip_at_rate, clip_of, clips_in_step, hits, keep_recording_removed, keep_split, keep_taught_sounds, taught_sounds_in};
 use serde::Serialize;
 
 use crate::teaching_rules::{Aim, TaughtView, aim_of, clips_cut, one_after_another, pad_called, phrase_heard_as, phrase_taught, taught_view};
@@ -138,6 +138,15 @@ pub(crate) fn taught_sound_deleted(state: &AppState, id: u64) -> Result<TaughtVi
     changed(state, |taught| taught.without(TaughtSoundId(id)))
 }
 
+pub(crate) fn taught_recording_removed(state: &AppState, recording: Option<u64>) -> Result<TaughtView, String> {
+    let folder = saw_folder(state)?;
+    let _one_change_at_a_time = lock(&state.keeping_taught_sounds, "taught sounds")?;
+    let taught = taught_now(&folder)?;
+    let Some(removed) = taught.without_recording(recording) else { return Ok(taught_view(&taught, None)) };
+    keep_recording_removed(&folder, &removed)?;
+    Ok(taught_view(&removed.taught, None))
+}
+
 pub(crate) fn taught_hit_split(state: &AppState, id: u64, hit: usize) -> Result<TaughtView, String> {
     let folder = saw_folder(state)?;
     let _one_change_at_a_time = lock(&state.keeping_taught_sounds, "taught sounds")?;
@@ -222,6 +231,11 @@ pub(crate) fn delete_taught_sound(state: tauri::State<'_, AppState>, id: u64) ->
 }
 
 #[tauri::command]
+pub(crate) fn remove_taught_recording(state: tauri::State<'_, AppState>, recording: Option<u64>) -> Result<TaughtView, String> {
+    taught_recording_removed(&state, recording)
+}
+
+#[tauri::command]
 pub(crate) fn split_taught_hit(state: tauri::State<'_, AppState>, id: u64, hit: usize) -> Result<TaughtView, String> {
     taught_hit_split(&state, id, hit)
 }
@@ -243,7 +257,7 @@ pub(crate) fn play_taught_pad(state: tauri::State<'_, AppState>, pad: String) ->
 
 #[cfg(test)]
 mod tests {
-    use saw_core::{Matched, PADS, Pad, Project, Session};
+    use saw_core::{Example, HeardAt, Matched, PADS, Pad, Project, Session};
     use saw_engine::{AudioProcessor, Moment, VoiceInput, clips_of};
 
     use super::*;
@@ -551,6 +565,52 @@ mod tests {
         assert_eq!(started, Err(shown.refused.unwrap()), "the mic is not opened");
         assert_eq!(teaching_stopped(&teaching.state).map(|taught| taught.ended), Ok(PhraseEnded::NotListening));
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "not a taught sounds file");
+    }
+
+    fn two_recordings_kept(teaching: &Teaching) -> (TaughtSoundId, TaughtSoundId, [MonoSound; 4]) {
+        let clip = |seed: f32| MonoSound { samples: (0..480).map(|n| (n as f32 * seed).sin() * 0.5).collect(), rate: MIC_RATE };
+        let [a, b, c, d] = [clip(0.01), clip(0.02), clip(0.03), clip(0.04)];
+        let kicks = sounds_of(&phrase_of(&[thump(0.5), thump(0.6), thump(0.7)]));
+        let in_recording = |sound, phrase| Example { sound, heard: Some(HeardAt { phrase, seconds: 0.1 }) };
+        let (taught, kick) = TaughtSounds::default().taught(Pad::Kick, [in_recording(kicks[0], 0), in_recording(kicks[1], 1), in_recording(kicks[2], 0)]).unwrap();
+        let (taught, only_in_0) = taught.taught(Pad::Snare, [in_recording(kicks[0], 0)]).unwrap();
+        keep_taught_sounds(&teaching.folder, &taught, &[(kick, a.clone()), (kick, b.clone()), (kick, c.clone()), (only_in_0, d.clone())]).unwrap();
+        (kick, only_in_0, [a, b, c, d])
+    }
+
+    #[test]
+    fn removing_a_recording_takes_its_hits_and_clips_and_leaves_the_others_clips_in_their_places() {
+        let teaching = Teaching::beatboxing("recording-removed", &phrase_of(&[thump(0.5)]));
+        let (kick, only_in_0, [_, b, _, _]) = two_recordings_kept(&teaching);
+
+        let shown = taught_recording_removed(&teaching.state, Some(0)).unwrap();
+
+        assert_eq!(shown, taught_view(&teaching.kept(), None));
+        assert_eq!(shown.sounds.iter().map(|sound| (sound.id, sound.hits.len())).collect::<Vec<_>>(), [(kick.0, 1)]);
+        assert_eq!(clips_of(&teaching.folder, kick), vec![b]);
+        assert!(clips_of(&teaching.folder, only_in_0).is_empty());
+        assert_eq!(taught_hit_played(&teaching.state, kick.0, 0), Ok(()));
+        assert_eq!(taught_recording_removed(&teaching.state, Some(0)), Ok(shown), "a recording already gone removes nothing");
+    }
+
+    #[test]
+    fn a_taught_sounds_folder_saw_cannot_write_leaves_every_recording_as_it_was_and_says_so() {
+        use std::os::unix::fs::PermissionsExt;
+        let teaching = Teaching::beatboxing("recording-not-removed", &phrase_of(&[thump(0.5)]));
+        two_recordings_kept(&teaching);
+        let store = teaching.folder.join(saw_engine::TAUGHT_SOUNDS_FOLDER);
+        let before = (teaching.kept(), every_clip_in(&teaching.folder));
+        std::fs::set_permissions(&store, std::fs::Permissions::from_mode(0o555)).unwrap();
+
+        let refused = taught_recording_removed(&teaching.state, Some(0));
+
+        std::fs::set_permissions(&store, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(refused.as_ref().is_err_and(|why| why.starts_with("SAW could not keep your taught sounds")), "{refused:?}");
+        assert_eq!((teaching.kept(), every_clip_in(&teaching.folder)), before);
+    }
+
+    fn every_clip_in(folder: &Path) -> Vec<Vec<MonoSound>> {
+        (0..4).map(|id| clips_of(folder, TaughtSoundId(id))).collect()
     }
 
     #[test]

@@ -182,6 +182,16 @@ pub struct Matched {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct RecordingRemoved {
+    pub taught: TaughtSounds,
+    pub hits_gone: Vec<(TaughtSoundId, Vec<usize>)>,
+}
+
+fn in_recording(example: &Example, recording: Option<u64>) -> bool {
+    example.heard.map(|at| at.phrase) == recording
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct MatchedTake {
     pub hits: Vec<Matched>,
     pub unclear: usize,
@@ -257,6 +267,22 @@ impl TaughtSounds {
             sounds: self.sounds.iter().filter(|sound| sound.id != id).cloned().collect(),
             next_id: self.next_id,
         })
+    }
+
+    pub fn without_recording(&self, recording: Option<u64>) -> Option<RecordingRemoved> {
+        let places_in = |sound: &TaughtSound| -> Vec<usize> { (0..sound.examples.len()).filter(|&at| in_recording(&sound.examples[at], recording)).collect() };
+        let kept_of = |sound: &TaughtSound| TaughtSound { examples: sound.examples.iter().filter(|example| !in_recording(example, recording)).copied().collect(), ..sound.clone() };
+        if !self.sounds.iter().any(|sound| !places_in(sound).is_empty()) {
+            return None;
+        }
+        let sounds: Vec<TaughtSound> = self.sounds.iter().map(kept_of).filter(|sound| !sound.examples.is_empty()).collect();
+        let hits_gone = sounds
+            .iter()
+            .filter_map(|kept| self.sounds.iter().find(|sound| sound.id == kept.id))
+            .map(|sound| (sound.id, places_in(sound)))
+            .filter(|(_, places)| !places.is_empty())
+            .collect();
+        Some(RecordingRemoved { taught: TaughtSounds { sounds, next_id: self.next_id }, hits_gone })
     }
 
     pub fn like(&self, hit: &HitSound) -> Option<TaughtSoundId> {

@@ -2111,6 +2111,15 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
         fake.taughtSoundsKept = fake.taughtSoundsKept.filter((sound) => sound.id !== id);
       });
     },
+    taughtRecordingsRemoved: [] as (number | null)[],
+    async removeTaughtRecording(recording: number | null): Promise<TaughtView> {
+      fake.taughtRecordingsRemoved.push(recording);
+      return fake.keptTaughtSounds(() => {
+        fake.taughtSoundsKept = fake.taughtSoundsKept
+          .map((sound) => ({ ...sound, hits: sound.hits.filter((hit) => hit.phrase !== recording) }))
+          .filter((sound) => sound.hits.length > 0);
+      });
+    },
     async splitTaughtHit(id: number, hit: number): Promise<TaughtView> {
       return fake.keptTaughtSounds(() => {
         const sound = fake.taughtSoundsKept.find((each) => each.id === id);

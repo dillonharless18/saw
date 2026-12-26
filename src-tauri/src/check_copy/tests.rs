@@ -44,9 +44,21 @@ fn a_picture_is_kept_by_its_plain_name_among_the_pictures() {
     }
 }
 
-#[test]
-fn the_silent_clock_never_touches_the_sound_output_library() {
-    let clock = include_str!("../../../crates/saw-engine/src/silent_clock.rs");
+fn lines_gated_off_in_the_check_copy(source: &str, wanted: &str) -> (usize, usize) {
+    let lines: Vec<&str> = source.lines().map(str::trim).collect();
+    let uses: Vec<usize> = (1..lines.len()).filter(|&at| lines[at].contains(wanted)).collect();
+    let gated = uses.iter().filter(|&&at| lines[at - 1] == "#[cfg(not(feature = \"check-copy\"))]").count();
+    (uses.len(), gated)
+}
 
-    assert!(!clock.contains("cpal"));
+#[test]
+fn the_check_copy_compiles_no_sound_output_keychain_or_music_folder() {
+    let lib = include_str!("../lib.rs");
+    let files = include_str!("../files.rs");
+
+    for (source, wanted) in [(lib, "start_default_output"), (lib, "mod keychain;"), (lib, "keychain::"), (files, "fn projects_folder(")] {
+        let (uses, gated) = lines_gated_off_in_the_check_copy(source, wanted);
+        assert!(uses > 0, "{wanted} is not found");
+        assert_eq!(gated, uses, "every {wanted} is left out of the check copy");
+    }
 }

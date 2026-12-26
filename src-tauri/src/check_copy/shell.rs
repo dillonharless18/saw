@@ -1,3 +1,4 @@
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use saw_engine::EngineHandle;
@@ -13,7 +14,7 @@ const SILENT_RATE: u32 = 48_000;
 
 pub(crate) fn folder_or_refuse() -> CheckFolder {
     let args: Vec<String> = std::env::args().collect();
-    match check_folder_given(&args, std::path::Path::is_dir) {
+    match check_folder_given(&args, Path::is_dir) {
         Ok(folder) => folder,
         Err(refusal) => {
             eprintln!("{refusal}");
@@ -30,7 +31,7 @@ pub(crate) fn apples_own_plugins() -> Find {
     Arc::new(saw_plugin_host::audio_unit::apples_own)
 }
 
-pub(crate) fn songs_folder(app: &AppHandle) -> Option<std::path::PathBuf> {
+pub(crate) fn songs_folder(app: &AppHandle) -> Option<PathBuf> {
     app.try_state::<CheckFolder>().map(|folder| folder.songs())
 }
 

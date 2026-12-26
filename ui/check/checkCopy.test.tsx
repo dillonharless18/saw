@@ -5,7 +5,7 @@ import App from "../App";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { project } from "../testing/rollFixture";
-import { CHECK_KEY, CHECK_REPLY, LAUNCH_PICTURE, NO_KEYCHAIN, checkBridge, createCheckProvider, launchRun, type CheckShell } from "./checkCopy";
+import { CHECK_KEY, CHECK_REPLY, NO_KEYCHAIN, checkBridge, createCheckProvider } from "./checkCopy";
 
 afterEach(cleanup);
 
@@ -16,26 +16,10 @@ function keychainThatMustNotBeAsked() {
   return bridge;
 }
 
-function shell(drawn: boolean[], picture: () => Promise<void> = async () => {}) {
-  const done: string[] = [];
-  const calls: CheckShell = {
-    isDrawn: () => drawn.shift() ?? false,
-    keepPicture: async (name) => {
-      done.push(`picture ${name}`);
-      await picture();
-    },
-    done: async () => {
-      done.push("done");
-    },
-    wait: async () => {},
-  };
-  return { calls, done };
-}
-
 describe("SAW Check's page", () => {
   it("never asks the keychain for the key, nor saves one there", async () => {
     const bridge = keychainThatMustNotBeAsked();
-    const checked = checkBridge(bridge);
+    const checked = checkBridge(bridge).bridge;
 
     await expect(checked.getApiKey()).resolves.toBe(CHECK_KEY);
     await expect(checked.setApiKey("sk-ant-anything")).rejects.toThrow(NO_KEYCHAIN);
@@ -43,44 +27,30 @@ describe("SAW Check's page", () => {
     expect(bridge.setApiKey).not.toHaveBeenCalled();
   });
 
-  it("opens straight to the chat, and Claude's reply there is scripted", async () => {
+  it("opens straight to the chat, and Claude's reply there is scripted, with a table", async () => {
     const bridge = keychainThatMustNotBeAsked();
-    await renderLoaded(<App bridge={checkBridge(bridge)} createProvider={createCheckProvider} />);
+    await renderLoaded(<App bridge={checkBridge(bridge).bridge} createProvider={createCheckProvider} />);
 
     const box = await screen.findByLabelText("Ask Claude");
     fireEvent.input(box, { target: { value: "Anything?" } });
     fireEvent.keyDown(box, { key: "Enter" });
 
     expect(await screen.findByText(CHECK_REPLY)).toBeTruthy();
+    expect(await screen.findByRole("table")).toBeTruthy();
+    expect(document.querySelectorAll(".chat-messages table")).toHaveLength(1);
     expect(bridge.getApiKey).not.toHaveBeenCalled();
   });
-});
 
-describe("the launch run", () => {
-  it("pictures the window once the page is drawn, then quits", async () => {
-    const { calls, done } = shell([false, false, true]);
+  it("shows a project a check step got from the core, as the page's own plugin edits are shown", async () => {
+    const bridge = keychainThatMustNotBeAsked();
+    const { bridge: checked, show } = checkBridge(bridge);
+    const seen: number[] = [];
+    const unsubscribe = checked.onPluginEdited((shown) => seen.push(shown.edition));
 
-    const run = await launchRun(calls);
+    show({ ...project, edition: 7 });
+    unsubscribe();
+    show({ ...project, edition: 8 });
 
-    expect(done).toEqual([`picture ${LAUNCH_PICTURE}`, "done"]);
-    expect(run).toEqual({ drawn: true, pictured: LAUNCH_PICTURE, failure: null });
-  });
-
-  it("still quits when the page is never drawn", async () => {
-    const { calls, done } = shell([]);
-
-    const run = await launchRun(calls);
-
-    expect(done).toEqual(["done"]);
-    expect(run.drawn).toBe(false);
-  });
-
-  it("still quits when the picture fails, and says why", async () => {
-    const { calls, done } = shell([true], () => Promise.reject(new Error("SAW's window could not be pictured.")));
-
-    const run = await launchRun(calls);
-
-    expect(done).toEqual([`picture ${LAUNCH_PICTURE}`, "done"]);
-    expect(run.failure).toContain("could not be pictured");
+    expect(seen).toEqual([7]);
   });
 });

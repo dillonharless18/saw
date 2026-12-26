@@ -62,3 +62,72 @@ fn the_check_copy_compiles_no_sound_output_keychain_or_music_folder() {
         assert_eq!(gated, uses, "every {wanted} is left out of the check copy");
     }
 }
+
+#[test]
+fn the_script_played_is_the_one_named_at_launch_or_the_smoke_script() {
+    assert_eq!(script_given(&args(&["--check-folder", "/scratch", "--check-script", "fails-on-purpose"])), "fails-on-purpose");
+    assert_eq!(script_given(&args(&["--check-folder", "/scratch"])), "smoke");
+    assert_eq!(script_given(&args(&["--check-script"])), "smoke");
+}
+
+#[test]
+fn songs_exports_and_the_report_stay_inside_the_folder_given() {
+    let folder = given("/scratch/check");
+
+    assert_eq!(song_folder(&folder, "smoke-filter"), Ok(PathBuf::from("/scratch/check/songs/smoke-filter.saw")));
+    assert_eq!(export_folder(&folder, "filter-on"), Ok(PathBuf::from("/scratch/check/exports/filter-on")));
+    assert_eq!(folder.report(), PathBuf::from("/scratch/check/report.json"));
+    for name in ["", "../escape", "a/b", "~", ".."] {
+        assert!(song_folder(&folder, name).is_err(), "{name}");
+        assert!(export_folder(&folder, name).is_err(), "{name}");
+    }
+}
+
+#[test]
+fn the_songs_listed_are_the_project_folders_by_name() {
+    let entries = ["old-version-2.saw", "notes.txt", "a.saw", ".DS_Store"].map(String::from).to_vec();
+
+    assert_eq!(songs_named(entries), vec!["a".to_string(), "old-version-2".to_string()]);
+}
+
+fn stereo(left: f32, right: f32) -> saw_engine::Stereo {
+    saw_engine::Stereo { left, right }
+}
+
+#[test]
+fn silence_measures_as_nothing() {
+    let measured = measure("silent.wav", &[stereo(0.0, 0.0); 100]);
+
+    assert_eq!(measured, Measured { file: "silent.wav".to_string(), peak: 0.0, left: 0.0, right: 0.0, brightness: 0.0 });
+}
+
+#[test]
+fn a_sound_on_the_left_alone_measures_loud_left_and_silent_right() {
+    let frames: Vec<_> = (0..1000).map(|at| stereo(if at % 2 == 0 { 0.5 } else { -0.5 }, 0.0)).collect();
+
+    let measured = measure("left.wav", &frames);
+
+    assert!((measured.left - 0.5).abs() < 1e-6);
+    assert_eq!(measured.right, 0.0);
+    assert!((measured.peak - 0.5).abs() < 1e-6);
+}
+
+#[test]
+fn a_rough_sound_measures_brighter_than_a_smooth_one() {
+    let smooth: Vec<_> = (0..4800).map(|at| (at as f32 * 0.01).sin()).map(|s| stereo(s, s)).collect();
+    let rough: Vec<_> = (0..4800).map(|at| (at as f32 * 1.0).sin()).map(|s| stereo(s, s)).collect();
+
+    assert!(measure("smooth.wav", &smooth).brightness < measure("rough.wav", &rough).brightness / 10.0);
+}
+
+#[test]
+fn every_check_command_is_given_to_the_page_only_in_the_check_copy() {
+    let lib = include_str!("../lib.rs");
+    let lines: Vec<&str> = lib.lines().map(str::trim).collect();
+    let commands: Vec<usize> = (1..lines.len()).filter(|&at| lines[at].starts_with("check_copy::check_")).collect();
+
+    assert!(commands.len() >= 8, "the check commands are found");
+    for at in commands {
+        assert_eq!(lines[at - 1], "#[cfg(feature = \"check-copy\")]", "{}", lines[at]);
+    }
+}

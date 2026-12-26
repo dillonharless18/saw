@@ -1121,6 +1121,18 @@ pub fn run() {
             check_copy::check_keep_picture,
             #[cfg(feature = "check-copy")]
             check_copy::check_done,
+            #[cfg(feature = "check-copy")]
+            check_copy::check_script,
+            #[cfg(feature = "check-copy")]
+            check_copy::check_write_report,
+            #[cfg(feature = "check-copy")]
+            check_copy::check_save,
+            #[cfg(feature = "check-copy")]
+            check_copy::check_open,
+            #[cfg(feature = "check-copy")]
+            check_copy::check_songs,
+            #[cfg(feature = "check-copy")]
+            check_copy::check_export,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

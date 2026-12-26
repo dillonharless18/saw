@@ -59,6 +59,36 @@ async function shownOpened() {
   await waitFor(() => expect(shownEffect(LOWPASS_SHOWN)).not.toBeNull());
 }
 
+type Launched = Awaited<ReturnType<typeof launched>>;
+
+async function newWith({ bridge, user }: Launched, made: ProjectView, ofTheNew: PluginsView) {
+  const making = bridge.newProject.bind(bridge);
+  bridge.newProject = async (meter) => {
+    const answer = await making(meter);
+    return asksFirst(answer) ? answer : { ...answer, tracks: made.tracks };
+  };
+  bridge.pluginsView = ofTheNew;
+  await user.keyboard("{Meta>}n{/Meta}");
+  await user.click(within(await screen.findByRole("dialog", { name: "New project" })).getByRole("button", { name: "Create" }));
+}
+
+async function revertedTo({ bridge }: Launched, backup: ProjectView, ofTheBackup: PluginsView) {
+  bridge.savedAs = "My Song";
+  bridge.backupsKept["a backup"] = { project: backup, conversation: [] };
+  bridge.pluginsView = ofTheBackup;
+  await act(async () => bridge.chooseRevertToFromMenu("a backup"));
+}
+
+async function launchingToReopen(atLaunch: ProjectView, ofTheLaunched: PluginsView, last: ProjectView) {
+  const bridge = createFakeBridge(atLaunch);
+  bridge.pluginsView = ofTheLaunched;
+  bridge.lastProject = { name: "dembow", project: last };
+  bridge.holdReopen = true;
+  await renderLoaded(<App bridge={bridge} createProvider={() => createScriptedProvider()} />);
+  await waitFor(() => expect(bridge.reopenCalls).toBe(1));
+  return bridge;
+}
+
 async function opened(leaving: ProjectView, left: PluginsView, openedProject: ProjectView, ofTheOpened: PluginsView) {
   const app = await launched(leaving, left);
   opening(app.bridge, openedProject);
@@ -97,16 +127,9 @@ describe("the project just left greys nothing on the one now shown", () => {
 
   it("after New, the old project's missing effect greys no effect of the new one", async () => {
     const app = await launched(LEFT, missing(missingInItsSlot));
-    const made = app.bridge.newProject.bind(app.bridge);
-    app.bridge.newProject = async (meter) => {
-      const answer = await made(meter);
-      return asksFirst(answer) ? answer : { ...answer, tracks: OPENED.tracks };
-    };
     app.bridge.pluginsGate = new Promise(() => {});
-    app.bridge.pluginsView = found;
 
-    await app.user.keyboard("{Meta>}n{/Meta}");
-    await app.user.click(within(await screen.findByRole("dialog", { name: "New project" })).getByRole("button", { name: "Create" }));
+    await newWith(app, OPENED, found);
 
     await shownOpened();
     expect(effectStatus(LOWPASS_SHOWN)).toBeNull();
@@ -114,24 +137,16 @@ describe("the project just left greys nothing on the one now shown", () => {
 
   it("after Revert, the song's missing effect greys no effect of the backup in the same slot", async () => {
     const app = await launched(LEFT, missing(missingInItsSlot));
-    app.bridge.savedAs = "My Song";
-    app.bridge.backupsKept["a backup"] = { project: OPENED, conversation: [] };
     app.bridge.pluginsGate = new Promise(() => {});
-    app.bridge.pluginsView = found;
 
-    await act(async () => app.bridge.chooseRevertToFromMenu("a backup"));
+    await revertedTo(app, OPENED, found);
 
     await shownOpened();
     expect(effectStatus(LOWPASS_SHOWN)).toBeNull();
   });
 
   it("after the reopen at launch, the launch project's missing effect greys nothing on the project reopened", async () => {
-    const bridge = createFakeBridge(LEFT);
-    bridge.pluginsView = missing(missingInItsSlot);
-    bridge.lastProject = { name: "dembow", project: OPENED };
-    bridge.holdReopen = true;
-    await renderLoaded(<App bridge={bridge} createProvider={() => createScriptedProvider()} />);
-    await waitFor(() => expect(bridge.reopenCalls).toBe(1));
+    const bridge = await launchingToReopen(LEFT, missing(missingInItsSlot), OPENED);
     bridge.pluginsGate = new Promise(() => {});
     bridge.pluginsView = found;
 
@@ -171,6 +186,31 @@ describe("a plugins view of another project", () => {
 describe("a plugin really missing in the project now shown", () => {
   it("still greys, as soon as the new project shows, after Open", async () => {
     await opened(through(DELAY.id), found, OPENED, missing(missingInItsSlot));
+
+    await waitFor(() => expect(effectStatus(LOWPASS_SHOWN)).not.toBeNull());
+  });
+
+  it("still greys, as soon as the new project shows, after New", async () => {
+    const app = await launched(through(DELAY.id), found);
+
+    await newWith(app, OPENED, missing(missingInItsSlot));
+
+    await waitFor(() => expect(effectStatus(LOWPASS_SHOWN)).not.toBeNull());
+  });
+
+  it("still greys, as soon as the backup shows, after Revert", async () => {
+    const app = await launched(through(DELAY.id), found);
+
+    await revertedTo(app, OPENED, missing(missingInItsSlot));
+
+    await waitFor(() => expect(effectStatus(LOWPASS_SHOWN)).not.toBeNull());
+  });
+
+  it("still greys, as soon as the project reopened shows, after the reopen at launch", async () => {
+    const bridge = await launchingToReopen(through(DELAY.id), found, OPENED);
+    bridge.pluginsView = missing(missingInItsSlot);
+
+    await act(async () => bridge.finishReopen());
 
     await waitFor(() => expect(effectStatus(LOWPASS_SHOWN)).not.toBeNull());
   });

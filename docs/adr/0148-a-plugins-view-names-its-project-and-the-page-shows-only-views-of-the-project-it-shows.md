@@ -40,6 +40,12 @@ effects outrank it.
 - Nothing of the project just left greys anything on the one shown, not even
   for a frame. A plugin really missing in the new project greys once the
   page's ask is answered, which follows the open's answer at once.
+- Until the page knows the project (at launch, before its first ask is
+  answered) it takes whatever view comes, so if the reopen at launch swaps
+  first, the reopened project's list may stand over the launch project for
+  a moment. The launch project is normally empty, so nothing shows.
+- If the shell swaps and the command then fails, the page keeps the old
+  project and now drops the new project's views until the next open (bug 593).
 - The swap is unchanged. Claude's words about plugins not running come from
   the session's list, which was already the new project's.
 - A stopped plugin's notice (`plugin-stopped`) names no project, so a late one

@@ -218,7 +218,7 @@ impl EffectHelpers {
         }
         let on_in_the_engine = switches.iter().filter(|switch| switch.in_the_engine.is_some()).map(|switch| switch.on).collect();
         engine.put_switched_effects_on(strip, chain, on_in_the_engine);
-        self.chains.retain(|chain| chain.strip != strip);
+        self.taken_off(strip);
         if !kept.is_empty() {
             self.chains.push(KeptChain { strip, effects: kept, switches, slots, latency_changed: false });
         }
@@ -249,7 +249,12 @@ impl EffectHelpers {
 
     fn stop(&mut self, strip: StripKey, engine: &mut impl PlaysPlugins) {
         engine.put_switched_effects_on(strip, Vec::new(), Vec::new());
-        self.chains.retain(|chain| chain.strip != strip);
+        self.taken_off(strip);
+    }
+
+    fn taken_off(&mut self, strip: StripKey) -> Option<KeptChain> {
+        let place = self.chains.iter().position(|chain| chain.strip == strip)?;
+        Some(self.chains.remove(place))
     }
 
     pub fn any_lent(&self) -> bool {

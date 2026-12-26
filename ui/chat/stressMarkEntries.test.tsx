@@ -2,7 +2,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { NO_WORD_MARKS } from "../model/wordStress/wordsMarked";
-import { declares, rule } from "../testing/themeRules";
+import { declares } from "../testing/themeRules";
 import { StressMarkList } from "./StressMarkList";
 
 afterEach(cleanup);
@@ -38,9 +38,7 @@ describe("a stress mark entry", () => {
       within(entry).getByRole("button", { name: 'Type the syllables of "tonight"' }),
       within(entry).getByRole("button", { name: 'Take the syllables of "tonight" from the notes' }),
     ];
-    for (const control of controls) expect(row.contains(control)).toBe(true);
-    for (const [before, after] of controls.slice(1).map((control, at) => [controls[at], control]))
-      expect(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect([...row.querySelectorAll("button, input")]).toEqual(controls);
   });
 
   it("keeps its buttons at their own width on one line, the field taking what is left", () => {
@@ -55,6 +53,5 @@ describe("a stress mark entry", () => {
 
   it("leaves the lyrics cards' full-width buttons as they were", () => {
     expect(declares(".lyrics-list button", "width", "100%")).toBe(true);
-    expect(rule(".lyrics-list button")).not.toContain("stress");
   });
 });

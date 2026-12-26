@@ -27,8 +27,9 @@ const DASHES_TYPED_FOR_HYPHENS = /[–—]/g;
 
 const SOUNDED = /[\p{L}\p{N}]/u;
 
-const syllableKeys = (typed: string): string[] =>
-  syllablesOf(withoutEndApostrophes(splitShown(syllablesOf(typed.trim().replace(DASHES_TYPED_FOR_HYPHENS, SYLLABLE_MARK)).map(lettersKept))));
+const eachSyllablesLetters = (typed: string): string => splitShown(syllablesOf(typed.trim().replace(DASHES_TYPED_FOR_HYPHENS, SYLLABLE_MARK)).map(lettersKept));
+
+const syllableKeys = (typed: string): string[] => syllablesOf(withoutEndApostrophes(eachSyllablesLetters(typed)));
 
 export function splitTyped(word: string, typed: string): SplitTyped {
   const syllables = syllableKeys(typed);

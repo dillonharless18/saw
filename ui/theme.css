@@ -4645,19 +4645,18 @@ button.chat-picture {
   overflow-wrap: anywhere;
 }
 
-.word-stress-pattern {
-  flex: 1;
-  min-width: 0;
-}
-
+.word-stress-pattern,
 .word-stress-edit input {
   flex: 1;
   min-width: 0;
-  padding: 6px 10px;
 }
 
 .word-stress-add input {
   width: 9em;
+}
+
+.word-stress-add input,
+.word-stress-edit input {
   padding: 6px 10px;
 }
 

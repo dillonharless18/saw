@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { createFakeBridge } from "../testing/fakeBridge";
 import { project } from "../testing/rollFixture";
-import { declares, rule } from "../testing/themeRules";
+import { declares } from "../testing/themeRules";
 import { WordStressesPane } from "./WordStressesPane";
 
 afterEach(cleanup);
@@ -153,12 +153,11 @@ describe("Settings' Word Stresses pane", () => {
 });
 
 describe("the Word Stresses page's look", () => {
-  it("draws its fields as SAW's text fields, as tall as the button beside them", () => {
-    const field = rule(".word-stresses input");
-    for (const declared of ["background: var(--bg)", "border: 1px solid var(--border)", "border-radius: 6px", "font: inherit"]) expect(field).toContain(declared);
-    expect(declares(".word-stress-add input", "padding", "6px 10px")).toBe(true);
-    expect(declares(".word-stress-edit input", "padding", "6px 10px")).toBe(true);
-    expect(rule("button")).toContain("padding: 6px 14px");
+  it("draws its fields as SAW's text fields, padded top and bottom as its buttons are", () => {
+    for (const [property, value] of [["background", "var\\(--bg\\)"], ["border", "1px solid var\\(--border\\)"], ["border-radius", "6px"], ["font", "inherit"]])
+      expect(declares(".word-stresses input", property, value)).toBe(true);
+    expect(declares(".word-stress-add input,\n.word-stress-edit input", "padding", "6px 10px")).toBe(true);
+    expect(declares("button", "padding", "6px 14px")).toBe(true);
   });
 
   it("puts the clear question above its buttons, with room between them all", async () => {

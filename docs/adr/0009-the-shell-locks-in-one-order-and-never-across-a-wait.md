@@ -184,22 +184,29 @@ wait on any of this.
   async runtime's threads, holding no lock, so the page and SAW's own
   commands go on; unlike a call that asks the page, it is not moved off the
   runtime.
-- One wait on a helper is still held under the session and the helpers:
-  giving a running helper a new state inside `play_session`'s plan (an
-  undo of a knob turned, a set refused and put back, another state
-  chosen), at most 20 seconds a helper (`PLUGINS_START_WITHIN.a_plugin`).
-  The plan has to compare the session with what each helper holds and
-  hand the engine one sequence for both, so letting the session go there
-  means splitting every play into plan, restate and hand over, as starts
-  already are (bug 618). A helper lent out when its state is to change is
-  restarted with that state instead, as a refused restate is.
+- Giving a running helper a new state (an undo or redo of a knob turned,
+  a set refused and put back, another state chosen) rides with the helper
+  starts a play plans (bug 618). Under the locks the plan lends the helper
+  out, heading for that state, and the loan goes with the starts; the
+  state is given with no lock held, by the start deadline
+  (`PLUGINS_START_WITHIN.a_plugin`); the hand-over gives the loans back
+  before the starts. A state the helper took becomes the one it holds; one
+  it refused starts it afresh with the project's state, as a refused
+  restate always has. While the loan is out the plan compares the project
+  with the state it heads for, so another play wants nothing more of it,
+  and a hand-over that gave a state back plays the session again, so a
+  state wanted meanwhile (an undo, then a redo) is given next and the last
+  one asked for wins. A loan whose place is gone by then (its track or
+  effect removed, the plugin restarted, another project opened) comes back
+  to nothing and is dropped, as any loan is. A helper out on loan for
+  anything else when its state is to change is restarted with that state.
 - The quit's two small states, whether macOS waits for a reply
   (`MacosQuitState`) and which ask of the page is unseen or alerted
   (`QuitPromptState`, bugs 89), are each taken with no other lock, only
   to step them, and let go before the page is asked, before macOS is
   replied to and before the native alert is shown. The thread that times
   the page holds no lock while it sleeps.
-- No lock is held across a wait, but for the restate named above. Saving and opening are async commands,
+- No lock is held across a wait. Saving and opening are async commands,
   because their panels block: they never run on the main thread and never
   hold a lock while a panel is up. A save copies the project and its save
   point (`copy_to_save`), lets the session go while the disk is written,

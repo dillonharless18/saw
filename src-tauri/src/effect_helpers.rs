@@ -7,9 +7,9 @@ use saw_plugin_host::{Found, Parameter, Pressed, Setting};
 use crate::built_in_effects::saw_draws_its_window;
 use crate::effect_start::{RunningEffect, StartsEffects};
 use crate::for_the_engine::PlaysPlugins;
-use crate::helper_starts::Wanted;
+use crate::helper_starts::{StateToGive, Wanted};
 use crate::kept_effect::{KeptEffect, ToSet};
-use crate::kept_helper::{Answered, Lent, News, NotStarted, Restating, Taken};
+use crate::kept_helper::{Answered, Lent, News, NotStarted, Restating, Taken, ToRestate};
 use crate::plugin_helper::Starting;
 use crate::plugin_scan::name_of;
 use crate::track_of;
@@ -224,8 +224,8 @@ impl EffectHelpers {
         }
     }
 
-    pub fn planned(&mut self, project: &Project, engine: &mut impl PlaysPlugins, starting: Starting) -> Vec<Wanted> {
-        let kept: Vec<(StripKey, Vec<PluginRef>)> = self.chains.iter().map(|chain| (chain.strip, chain.effects.iter().map(|kept| kept.plugin().clone()).collect())).collect();
+    pub fn planned(&mut self, project: &Project, engine: &mut impl PlaysPlugins) -> (Vec<Wanted>, Vec<StateToGive>) {
+        let kept: Vec<(StripKey, Vec<PluginRef>)> = self.chains.iter().map(|chain| (chain.strip, chain.effects.iter().map(|kept| kept.heading_for().clone()).collect())).collect();
         let kept: Vec<Chain<'_>> = kept.iter().map(|(strip, effects)| (*strip, effects.as_slice())).collect();
         let changes = chain_changes(&kept, &effects_wanted(project));
         for strip in changes.stop {
@@ -234,9 +234,16 @@ impl EffectHelpers {
         for chain in self.chains.iter_mut().filter(|chain| !changes.start.contains(&chain.strip)) {
             chain.follow(project, engine);
         }
-        let refused: Vec<StripKey> = changes.restate.into_iter().filter(|&strip| !self.restated(project, strip, starting)).collect();
         let latency_changed: Vec<StripKey> = self.chains.iter().filter(|chain| chain.latency_changed && !changes.start.contains(&chain.strip)).map(|chain| chain.strip).collect();
-        chains_wanted(project, changes.start.into_iter().chain(refused).chain(latency_changed))
+        let mut restates = Vec::new();
+        let mut refused = Vec::new();
+        for strip in changes.restate.into_iter().filter(|strip| !latency_changed.contains(strip)) {
+            match self.lent_to_restate(project, strip) {
+                Some(lent) => restates.extend(lent),
+                None => refused.push(strip),
+            }
+        }
+        (chains_wanted(project, changes.start.into_iter().chain(refused).chain(latency_changed)), restates)
     }
 
     fn stop(&mut self, strip: StripKey, engine: &mut impl PlaysPlugins) {
@@ -255,9 +262,24 @@ impl EffectHelpers {
         }
     }
 
-    fn restated(&mut self, project: &Project, strip: StripKey, starting: Starting) -> bool {
-        let Some(chain) = self.chain_on(strip) else { return true };
-        chain.effects.iter_mut().zip(effects_of(project, strip)).fold(true, |taken, (kept, wanted)| kept.given_the_state(wanted, starting.a_plugin_by()) && taken)
+    fn lent_to_restate(&mut self, project: &Project, strip: StripKey) -> Option<Vec<StateToGive>> {
+        let chain = self.chain_on(strip)?;
+        let mut lent = Vec::new();
+        let mut refused = false;
+        for (kept, wanted) in chain.effects.iter_mut().zip(effects_of(project, strip)) {
+            match kept.lent_to_restate(wanted) {
+                ToRestate::Lent(out, state) => lent.push((out, state)),
+                ToRestate::Refused | ToRestate::NotRunning => refused = true,
+                ToRestate::Taken | ToRestate::OnItsWay => {}
+            }
+        }
+        if !refused {
+            return Some(lent);
+        }
+        for (out, _) in lent {
+            let _put_back_as_the_chain_starts_again = self.given_back(out, Answered::Nothing);
+        }
+        None
     }
 
     pub fn already_running(&mut self, strip: StripKey, effects: &[PluginRef]) -> bool {

@@ -1,5 +1,4 @@
 use std::io;
-use std::time::Instant;
 
 use saw_core::PluginRef;
 use saw_plugin_host::{Parameter, Pressed, Setting};
@@ -7,7 +6,7 @@ use saw_plugin_host::{Parameter, Pressed, Setting};
 use crate::built_in_effects::{BuiltInDial, built_in_controls, built_in_with};
 use crate::effect_start::HeldBy;
 use crate::plugin_knob_turns::StateWantedBack;
-use crate::kept_helper::{Answered, ControlsSet, Edits, Helping, KeptHelper, Latency, Lent, News, NotStarted, Restating, Taken, no_edits, not_running};
+use crate::kept_helper::{Answered, ControlsSet, Edits, Helping, KeptHelper, Latency, Lent, News, NotStarted, Taken, ToRestate, no_edits, not_running};
 
 pub enum ToSet {
     Set(ControlsSet),
@@ -143,23 +142,26 @@ impl KeptEffect {
         }
     }
 
-    pub fn given_the_state(&mut self, wanted: &PluginRef, by: Instant) -> bool {
-        if self.plugin().state == wanted.state {
-            return true;
-        }
+    pub fn heading_for(&self) -> &PluginRef {
         match self {
-            KeptEffect::Helped(kept, _) => match kept.restated(wanted, by) {
-                Restating::Taken => true,
-                Restating::Refused => false,
-                Restating::NotRunning => {
+            KeptEffect::Helped(kept, _) => kept.heading_for(),
+            KeptEffect::InProcess { plugin, .. } => plugin,
+        }
+    }
+
+    pub fn lent_to_restate(&mut self, wanted: &PluginRef) -> ToRestate {
+        match self {
+            KeptEffect::Helped(kept, _) => match kept.lent_to_restate(wanted) {
+                ToRestate::NotRunning => {
                     kept.plugin = wanted.clone();
-                    true
+                    ToRestate::Taken
                 }
+                restate => restate,
             },
             KeptEffect::InProcess { plugin, dial } => {
                 dial.turned_to(wanted);
                 *plugin = wanted.clone();
-                true
+                ToRestate::Taken
             }
         }
     }
@@ -167,12 +169,11 @@ impl KeptEffect {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Instant;
-
     use saw_core::PluginRef;
     use saw_plugin_host::Parameter;
 
     use super::{KeptEffect, ToSet};
+    use crate::kept_helper::ToRestate;
     use crate::built_in_effects::{BuiltInsFirst, MIX, SIZE};
     use crate::effect_start::StartsEffects;
     use crate::kept_helper::Edits;
@@ -222,7 +223,7 @@ mod tests {
     #[test]
     fn saws_reverb_takes_any_state_given_back() {
         let mut reverb = kept(reverb_at(vec![30, 70]));
-        assert!(reverb.given_the_state(&reverb_at(vec![10, 90]), Instant::now()));
+        assert!(matches!(reverb.lent_to_restate(&reverb_at(vec![10, 90])), ToRestate::Taken));
         assert_eq!(reverb.plugin().state, vec![10, 90]);
     }
 
@@ -230,7 +231,7 @@ mod tests {
     fn an_effect_that_did_not_start_is_helped_not_started_and_takes_a_state_given_back_for_when_it_can() {
         let mut quieter = kept(PluginRef { id: "fake:quieter".to_string(), state: vec![1] });
         assert!(quieter.is_not_started() && quieter.is_down());
-        assert!(quieter.given_the_state(&PluginRef { id: "fake:quieter".to_string(), state: vec![2] }, Instant::now()));
+        assert!(matches!(quieter.lent_to_restate(&PluginRef { id: "fake:quieter".to_string(), state: vec![2] }), ToRestate::Taken));
         assert_eq!(quieter.plugin().state, vec![2]);
     }
 }

@@ -26,6 +26,7 @@ const LOOKS_AGAIN_AFTER: Duration = Duration::from_millis(5);
 const LONG_ENOUGH_FOR_A_BUSY_MACHINE: Duration = Duration::from_secs(5);
 const SET_STATE: [u8; 1] = [9];
 const ITS_LEVEL: u32 = 0;
+const REFUSED_ONCE: &str = "ee";
 
 fn level() -> Parameter {
     Parameter { id: ITS_LEVEL, name: "Level".to_string(), value: 1.0, least: 0.0, most: 1.0, unit: String::new(), writable: true, logarithmic: false, can_ramp: false, value_names: Vec::new() }
@@ -43,9 +44,11 @@ fn a_helper_slow_to_set_controls(test: &str) -> StandIn {
     let program = folder.join("stand-in-helper");
     let asked = folder.join("asked");
     let slow_to = folder.join("slow-to");
+    let refused_once = folder.join("refused-once");
     let refused = reply_line(&Reply::Refused { reason: "the stand-in answers only what a set of controls needs".to_string() });
+    let state_refused = reply_line(&Reply::Refused { reason: "the stand-in refuses this state once".to_string() });
     let script = format!(
-        "#!/bin/sh\necho '{ready}'\nwhile read request rest; do\n  echo \"$request $rest\" >> '{asked}'\n  if grep -qx \"$request\" '{slow_to}' 2>/dev/null; then sleep {ANSWERS_A_SET_AFTER} >/dev/null 2>&1; fi\n  case \"$request\" in\n    load) echo '{}' ;;\n    report) echo '{}' ;;\n    set-state) echo '{}' ;;\n    settle) echo '{}'; echo '{}' ;;\n    open-window) echo '{}' ;;\n    controls) echo '{}' ;;\n    set-controls) echo '{}' ;;\n    *) echo '{refused}' ;;\n  esac\ndone\n",
+        "#!/bin/sh\necho '{ready}'\nwhile read request rest; do\n  echo \"$request $rest\" >> '{asked}'\n  if grep -qx \"$request\" '{slow_to}' 2>/dev/null; then sleep {ANSWERS_A_SET_AFTER} >/dev/null 2>&1; fi\n  case \"$request\" in\n    load) echo '{}' ;;\n    report) echo '{}' ;;\n    set-state) if [ \"$rest\" = '{REFUSED_ONCE}' ] && [ ! -f '{refused_once}' ]; then touch '{refused_once}'; echo '{state_refused}'; else echo '{}'; fi ;;\n    settle) echo '{}'; echo '{}' ;;\n    open-window) echo '{}' ;;\n    controls) echo '{}' ;;\n    set-controls) echo '{}' ;;\n    *) echo '{refused}' ;;\n  esac\ndone\n",
         reply_line(&Reply::Loaded),
         reply_line(&Reply::Report { latency_frames: 0, tail_frames: 0 }),
         reply_line(&Reply::StateSet),
@@ -57,6 +60,7 @@ fn a_helper_slow_to_set_controls(test: &str) -> StandIn {
         ready = saw_plugin_host::link::ready_line(),
         asked = asked.display(),
         slow_to = slow_to.display(),
+        refused_once = refused_once.display(),
     );
     std::fs::write(&program, script).expect("the stand-in is written");
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).expect("the stand-in can run");
@@ -98,10 +102,16 @@ impl Open {
 }
 
 fn opened(test: &str, plugins: impl Fn(&Project) -> Vec<Command>) -> Open {
+    opened_with(test, |project| {
+        for command in plugins(project) {
+            project.apply(command).expect("the plugin goes on");
+        }
+    })
+}
+
+fn opened_with(test: &str, prepared: impl FnOnce(&mut Project)) -> Open {
     let mut project = Project::empty_with_track_named("Keys", TimeSignature::new(4, 4));
-    for command in plugins(&project) {
-        project.apply(command).expect("the plugin goes on");
-    }
+    prepared(&mut project);
     let (state, processor) = app_state_on_an_engine(Session::new(Project::new(120.0, TimeSignature::new(4, 4))), RATE);
     let stand_in = a_helper_slow_to_set_controls(test);
     let start = HelperStart { program: stand_in.program, sample_rate: RATE, deadline: Deadline::Fixed(LONG_ENOUGH_FOR_A_BUSY_MACHINE), starts_within: PLUGINS_START_WITHIN };
@@ -301,4 +311,194 @@ fn while_a_slow_plugin_window_is_settled_before_an_edit_play_and_a_seek_go_throu
     assert!(!settling.is_finished(), "the stand-in was still settling while the others went through");
     assert!(others.iter().all(|took| *took < WELL_BEFORE_SETTLING_GIVES_UP), "Play, a seek and Stop took {others:?}");
     settling.join().expect("the edit ran").expect("the edit is taken once settling gives up");
+}
+
+const SET_STATE_ASKED: &str = "set-state";
+
+#[derive(Clone, Copy)]
+enum Place {
+    Instrument,
+    TrackEffect,
+    BusEffect,
+    MasterEffect,
+}
+
+fn slow_at(state: Vec<u8>) -> PluginRef {
+    PluginRef { state, ..slow() }
+}
+
+fn strip_of(place: Place, project: &Project) -> StripKey {
+    match place {
+        Place::Instrument | Place::TrackEffect => StripKey::Track(project.tracks()[0].id),
+        Place::BusEffect => StripKey::Bus(project.buses()[0].id),
+        Place::MasterEffect => StripKey::Master,
+    }
+}
+
+fn put_on(place: Place) -> impl FnOnce(&mut Project) {
+    move |project| {
+        if matches!(place, Place::BusEffect) {
+            project.apply(Command::AddBus { name: "Room".to_string() }).expect("the bus is added");
+        }
+        let command = match place {
+            Place::Instrument => Command::SetTrackInstrument { track: project.tracks()[0].id, instrument: Some(slow()) },
+            _ => Command::AddEffect { strip: strip_of(place, project), effect: slow() },
+        };
+        project.apply(command).expect("the plugin goes on");
+    }
+}
+
+fn given(place: Place, project: &Project, state: Vec<u8>) -> Command {
+    match place {
+        Place::Instrument => Command::SetTrackInstrument { track: project.tracks()[0].id, instrument: Some(slow_at(state)) },
+        _ => Command::SetEffect { strip: strip_of(place, project), place: 0, effect: slow_at(state) },
+    }
+}
+
+fn state_at(place: Place, open: &Open) -> Vec<u8> {
+    let session = open.state.session.lock().unwrap();
+    let project = session.project();
+    match place {
+        Place::Instrument => project.tracks()[0].instrument.as_ref().expect("the instrument is there").state.clone(),
+        _ => project.strip(strip_of(place, project)).expect("the strip is there").effects[0].state.clone(),
+    }
+}
+
+fn edited(state: &AppState, command: impl FnOnce(&Project) -> Command) -> Result<(), String> {
+    let edit = |session: &mut Session| {
+        let command = command(session.project());
+        session.edit(vec![command]).map(|_| Vec::new())
+    };
+    change_with_the_windows_settled(state, edit).map(drop)
+}
+
+fn undone(state: &AppState) -> Result<String, String> {
+    crate::change(state, |session| Ok(session.undo()?.unwrap_or_default())).map(|_| String::new())
+}
+
+fn redone(state: &AppState) -> Result<String, String> {
+    crate::change(state, |session| Ok(session.redo()?.unwrap_or_default())).map(|_| String::new())
+}
+
+fn opened_with_a_state_to_undo(test: &str, place: Place) -> Open {
+    let open = opened_with(test, put_on(place));
+    edited(&open.state, |project| given(place, project, vec![2])).expect("the plugin is given another state");
+    open.slow_to(SET_STATE_ASKED)
+}
+
+fn states_asked(open: &Open) -> Vec<String> {
+    std::fs::read_to_string(&open.asked).unwrap_or_default().lines().filter(|line| line.starts_with(SET_STATE_ASKED)).map(str::to_string).collect()
+}
+
+fn the_last_state_asked(open: &Open) -> Option<String> {
+    states_asked(open).pop()
+}
+
+fn while_an_undo_gives_back_its_state_at(place: Place, test: &str) {
+    let open = opened_with_a_state_to_undo(test, place);
+
+    let (others, undo) = every_other_command_while(&open, |state| undone(&state));
+
+    went_through_at_once(&others);
+    assert!(undo.is_ok(), "{undo:?}");
+    assert_eq!(state_at(place, &open), vec![1], "the undo is taken");
+    assert_eq!(the_last_state_asked(&open).as_deref(), Some("set-state 01"), "the plugin was given the state the undo wants");
+}
+
+#[test]
+fn while_an_undo_gives_a_slow_instrument_back_its_state_an_edit_play_and_a_seek_go_through_at_once() {
+    while_an_undo_gives_back_its_state_at(Place::Instrument, "restate-instrument");
+}
+
+#[test]
+fn while_an_undo_gives_a_slow_track_effect_back_its_state_an_edit_play_and_a_seek_go_through_at_once() {
+    while_an_undo_gives_back_its_state_at(Place::TrackEffect, "restate-track-effect");
+}
+
+#[test]
+fn while_an_undo_gives_a_slow_bus_effect_back_its_state_an_edit_play_and_a_seek_go_through_at_once() {
+    while_an_undo_gives_back_its_state_at(Place::BusEffect, "restate-bus-effect");
+}
+
+#[test]
+fn while_an_undo_gives_a_slow_master_effect_back_its_state_an_edit_play_and_a_seek_go_through_at_once() {
+    while_an_undo_gives_back_its_state_at(Place::MasterEffect, "restate-master-effect");
+}
+
+fn undoing_in_the_background(open: &Open) -> thread::JoinHandle<Result<String, String>> {
+    let state = Arc::clone(&open.state);
+    open.while_the_stand_in_is_asked(|| thread::spawn(move || undone(&state)))
+}
+
+#[test]
+fn a_redo_made_while_the_undos_state_is_still_being_given_wins_with_no_restart() {
+    let open = opened_with_a_state_to_undo("restate-last-wins", Place::Instrument);
+    let loads = open.times_asked("load");
+    let undoing = undoing_in_the_background(&open);
+
+    let redo = took(|| redone(&open.state).map(drop));
+    undoing.join().expect("the undo ran").expect("the undo is taken");
+
+    assert!(redo < AT_ONCE_ON_A_BUSY_MACHINE, "the redo took {redo:?}");
+    assert_eq!(state_at(Place::Instrument, &open), vec![2]);
+    assert_eq!(the_last_state_asked(&open).as_deref(), Some("set-state 02"), "the plugin ends with the state the redo wants");
+    assert_eq!(open.times_asked("load"), loads, "the plugin was not restarted");
+}
+
+#[test]
+fn a_plugin_taken_off_while_its_state_is_still_being_given_is_dropped_and_asked_nothing_more() {
+    let open = opened_with_a_state_to_undo("restate-taken-off", Place::Instrument);
+    let loads = open.times_asked("load");
+    let undoing = undoing_in_the_background(&open);
+    let asked = states_asked(&open).len();
+
+    let taken_off = took(|| edited(&open.state, |project| Command::SetTrackInstrument { track: project.tracks()[0].id, instrument: None }));
+    undoing.join().expect("the undo ran").expect("the undo is taken");
+
+    assert!(taken_off < AT_ONCE_ON_A_BUSY_MACHINE, "taking the plugin off took {taken_off:?}");
+    assert_eq!(states_asked(&open).len(), asked, "no other state was asked of it");
+    assert_eq!(open.times_asked("load"), loads, "nothing was started in its place");
+    assert!(!open.state.plugins.lock().unwrap().any_lent(), "nothing is left out on loan");
+}
+
+#[test]
+fn a_project_opened_while_a_state_is_still_being_given_starts_its_own_plugin_and_never_receives_that_state() {
+    let open = opened_with_a_state_to_undo("restate-another-project", Place::Instrument);
+    let undoing = undoing_in_the_background(&open);
+    let loads = open.times_asked("load");
+    let asked = states_asked(&open).len();
+    let mut another = Project::empty_with_track_named("Keys", TimeSignature::new(4, 4));
+    another.apply(Command::SetTrackInstrument { track: another.tracks()[0].id, instrument: Some(slow_at(Vec::new())) }).expect("the plugin goes on");
+
+    let opening = took(|| crate::replace_session(&open.state, Session::new(another), None, AudioPool::new(RATE)).map(drop));
+    undoing.join().expect("the undo ran").expect("the undo answers");
+
+    assert!(opening < AT_ONCE_ON_A_BUSY_MACHINE, "the open took {opening:?}");
+    assert_eq!(open.times_asked("load"), loads + 1, "the new project's plugin was started afresh");
+    assert_eq!(states_asked(&open).len(), asked, "no state was asked of the new project's plugin");
+    assert_eq!(state_at(Place::Instrument, &open), Vec::<u8>::new(), "the new project keeps its own state");
+}
+
+#[test]
+fn a_save_asked_while_a_state_is_still_being_given_waits_for_it_and_settles_its_window_too() {
+    let open = opened_with_a_state_to_undo("restate-save", Place::Instrument);
+    let undoing = undoing_in_the_background(&open);
+    let settled_before = open.times_asked("settle");
+
+    crate::plugin_tracks::settled_in(&open.state).expect("the windows settle for the save");
+
+    assert_eq!(open.times_asked("settle"), settled_before + 1, "the plugin out being given its state was settled once it was back");
+    undoing.join().expect("the undo ran").expect("the undo is taken");
+}
+
+#[test]
+fn a_state_the_plugin_refuses_starts_it_again_with_that_state() {
+    let open = opened_with("restate-refused", put_on(Place::Instrument));
+    let loads = open.times_asked("load");
+
+    edited(&open.state, |project| given(Place::Instrument, project, vec![0xee])).expect("the plugin is given a state it refuses once");
+
+    assert_eq!(open.times_asked("load"), loads + 1, "the plugin was started again");
+    assert_eq!(the_last_state_asked(&open).as_deref(), Some("set-state ee"), "it started with the project's state");
+    assert!(open.state.plugins.lock().unwrap().missing().is_empty(), "it is running");
 }

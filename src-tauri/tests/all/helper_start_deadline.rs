@@ -246,7 +246,7 @@ fn a_track_whose_plugin_is_being_started_is_listed_as_starting_until_it_is_hande
 
     let starts = helpers.planned(&project, &mut engine);
     assert_eq!(helpers.starting(), tracks);
-    helpers.handed_over(&project, starts.started(), &mut engine);
+    let _only_starts_were_planned = helpers.handed_over(&project, starts.started(), &mut engine);
 
     assert_eq!(helpers.starting(), Vec::<TrackId>::new());
     assert_eq!(helpers.missing(), Vec::<TrackId>::new());
@@ -316,7 +316,7 @@ fn the_effects_of_a_chain_being_started_are_listed_as_starting_until_it_is_hande
 
     let starts = helpers.planned(&project, &mut engine);
     assert_eq!(helpers.starting_effects(), vec![(strip, 0), (strip, 1)]);
-    helpers.handed_over(&project, starts.started(), &mut engine);
+    let _only_starts_were_planned = helpers.handed_over(&project, starts.started(), &mut engine);
 
     assert_eq!(helpers.starting_effects(), Vec::<(StripKey, usize)>::new());
     assert_eq!(helpers.missing_effects(), Vec::<(StripKey, usize)>::new());
@@ -333,6 +333,6 @@ fn an_effect_added_to_a_running_chain_is_the_only_one_listed_as_starting() {
     let starts = helpers.planned(&added, &mut engine);
 
     assert_eq!(helpers.starting_effects(), vec![(strip, 1)], "the effect already playing is not said to be starting");
-    helpers.handed_over(&added, starts.started(), &mut engine);
+    let _only_starts_were_planned = helpers.handed_over(&added, starts.started(), &mut engine);
     assert_eq!(helpers.starting_effects(), Vec::<(StripKey, usize)>::new());
 }

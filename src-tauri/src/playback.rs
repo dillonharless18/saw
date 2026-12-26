@@ -4,6 +4,7 @@ use saw_core::Session;
 use saw_engine::{AudioPool, EngineHandle};
 
 use crate::for_the_engine::ForTheEngine;
+use crate::helper_starts::AfterHandOver;
 use crate::plugin_helpers::PluginHelpers;
 use crate::{AppState, helper_starts, lock, session_taken_now, sequence_of};
 
@@ -46,8 +47,10 @@ impl<'a> Playback<'a> {
 
     pub(crate) fn handed_over(&self, started: helper_starts::Started) -> Result<MutexGuard<'a, Session>, String> {
         let session = session_taken_now(self.session)?;
-        self.loaded(&session, |plugins, engine| plugins.handed_over(session.project(), started, engine))?;
-        Ok(session)
+        match self.loaded(&session, |plugins, engine| plugins.handed_over(session.project(), started, engine))? {
+            AfterHandOver::Done => Ok(session),
+            AfterHandOver::PlanAgain => self.played(session),
+        }
     }
 
     fn loaded<R>(&self, session: &Session, helpers: impl FnOnce(&mut PluginHelpers, &mut ForTheEngine) -> R) -> Result<R, String> {

@@ -322,7 +322,7 @@ fn a_plugins_knobs_stay_listed_when_the_watcher_looks_while_its_strips_chain_res
     told(&mut open);
     assert_eq!(knobs_the_page_lists(&open), vec![level(0, 1.0)], "while the new chain starts");
 
-    open.helpers.handed_over(open.session.project(), starts.started(), &mut open.engine);
+    let _only_starts_were_planned = open.helpers.handed_over(open.session.project(), starts.started(), &mut open.engine);
     told(&mut open);
     assert_eq!(knobs_the_page_lists(&open), vec![level(0, 1.0)], "and once it runs");
 }
@@ -362,7 +362,7 @@ fn claude_is_told_to_try_again_when_setting_a_plugin_while_its_strips_chain_rest
 
     assert_eq!(refused.to_string(), "nothing was changed: the plugin did not take the controls: its strip's effects are restarting. Try again in a moment.");
     assert_eq!(effect_state(&open, 0), FULL.to_vec());
-    open.helpers.handed_over(open.session.project(), starts.started(), &mut open.engine);
+    let _only_starts_were_planned = open.helpers.handed_over(open.session.project(), starts.started(), &mut open.engine);
     claude_set(&mut open, 1, "Level 0.5").expect("the controls are set once the new chain runs");
     assert_eq!(effect_state(&open, 0), HALF.to_vec());
 }
@@ -382,7 +382,7 @@ fn a_chain_waiting_to_restart_for_another_project_says_nothing_under_the_old_pro
     told(&mut open);
     assert_eq!(knobs_the_page_lists(&open), vec![], "while the new project's plugins start");
 
-    open.helpers.handed_over(open.session.project(), starts.started(), &mut open.engine);
+    let _only_starts_were_planned = open.helpers.handed_over(open.session.project(), starts.started(), &mut open.engine);
     told(&mut open);
     assert_eq!(knobs_the_page_lists(&open), vec![level(0, 0.5), level(1, 0.5)]);
 }

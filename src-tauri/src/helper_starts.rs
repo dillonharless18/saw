@@ -4,6 +4,7 @@ use saw_core::{PluginRef, Project, StripKey, TrackId};
 use saw_plugin_host::link::Helper;
 
 use crate::effect_helpers::{EffectBegun, chain_started, effects_of};
+use crate::kept_helper::{Answered, Lent};
 use crate::plugin_helper::InAHelper;
 use crate::plugin_helpers::{HelperStart, Starting, plugin_of};
 
@@ -70,20 +71,34 @@ impl Begun {
     }
 }
 
+pub type StateToGive = (Lent, Vec<u8>);
+
+fn restated(starting: Starting) -> impl FnMut(StateToGive) -> (Lent, Answered) {
+    move |(mut lent, state)| {
+        let reply = lent.given_the_state(&state, starting.a_plugin_by());
+        (lent, Answered::Restated(reply))
+    }
+}
+
 #[must_use = "what was planned is started with no lock held, then handed over"]
 pub struct Starts {
     start: HelperStart,
     starting: Starting,
     wanted: Vec<Wanted>,
+    restates: Vec<StateToGive>,
 }
 
 impl Starts {
     pub fn new(start: HelperStart, starting: Starting, wanted: Vec<Wanted>) -> Starts {
-        Starts { start, starting, wanted }
+        Starts { start, starting, wanted, restates: Vec::new() }
+    }
+
+    pub fn restating(self, restates: Vec<StateToGive>) -> Starts {
+        Starts { restates, ..self }
     }
 
     pub fn is_empty(&self) -> bool {
-        self.wanted.is_empty()
+        self.wanted.is_empty() && self.restates.is_empty()
     }
 
     pub fn started(self) -> Started {
@@ -91,21 +106,21 @@ impl Starts {
     }
 
     pub fn started_telling(self, mut on_step: impl FnMut(PluginsStarted)) -> Started {
-        let Starts { start, starting, wanted } = self;
+        let Starts { start, starting, wanted, restates } = self;
+        let restated = restates.into_iter().map(restated(starting)).collect();
         let of = wanted.iter().map(Wanted::plugins).sum();
         let mut started = 0;
         on_step(PluginsStarted { started, of });
-        Started(
-            wanted
-                .into_iter()
-                .map(|wanted| {
-                    started += wanted.plugins();
-                    let begun = wanted.begun(&start, starting);
-                    on_step(PluginsStarted { started, of });
-                    begun
-                })
-                .collect(),
-        )
+        let begun = wanted
+            .into_iter()
+            .map(|wanted| {
+                started += wanted.plugins();
+                let begun = wanted.begun(&start, starting);
+                on_step(PluginsStarted { started, of });
+                begun
+            })
+            .collect();
+        Started { begun, restated }
     }
 }
 
@@ -116,7 +131,17 @@ pub struct PluginsStarted {
 }
 
 #[must_use = "what started is handed over under the locks"]
-pub struct Started(pub(crate) Vec<Begun>);
+pub struct Started {
+    pub(crate) begun: Vec<Begun>,
+    pub(crate) restated: Vec<(Lent, Answered)>,
+}
+
+#[must_use = "a hand-over that gave a state back plays the session again, so a state wanted meanwhile is given next"]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AfterHandOver {
+    Done,
+    PlanAgain,
+}
 
 #[cfg(test)]
 mod tests {

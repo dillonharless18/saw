@@ -48,9 +48,14 @@ impl Reported for Latency {
     }
 }
 
-fn restated<R: Reported>(helper: &mut Helper, state: &[u8], by: Instant) -> io::Result<R> {
+fn state_given(helper: &mut Helper, state: &[u8], by: Instant) -> io::Result<Reply> {
     asked_by(helper, &Request::SetState { state: state.to_vec() }, by, |reply| matches!(reply, Reply::StateSet).then_some(()))?;
-    asked_by(helper, &Request::Report, by, R::of_reply)
+    asked_by(helper, &Request::Report, by, |reply| Some(reply.clone()))
+}
+
+fn restated<R: Reported>(helper: &mut Helper, state: &[u8], by: Instant) -> io::Result<R> {
+    let reply = state_given(helper, state, by)?;
+    R::of_reply(&reply).ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "the plugin did not report after taking its state"))
 }
 
 pub fn settling_by(asked_at: Instant) -> Instant {
@@ -110,8 +115,7 @@ impl Lent {
 
     pub fn given_the_state(&mut self, state: &[u8], by: Instant) -> io::Result<Reply> {
         let _edits_made_before_the_state_given_back_are_overtaken = self.helper.edits();
-        asked_by(&mut self.helper, &Request::SetState { state: state.to_vec() }, by, |reply| matches!(reply, Reply::StateSet).then_some(()))?;
-        asked_by(&mut self.helper, &Request::Report, by, |reply| Some(reply.clone()))
+        state_given(&mut self.helper, state, by)
     }
 
     pub fn answered_within<T>(&mut self, request: &Request, within: Duration, wanted: impl FnOnce(&Reply) -> Option<T>) -> io::Result<T> {

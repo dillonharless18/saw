@@ -31,6 +31,7 @@ function shellFor(script: string, { outOfTime = () => new Promise<never>(() => {
     wait: async () => {},
     outOfTime,
     now: () => (clock += 10),
+    builtFrom: "10bb50e",
   };
   return { shell, happened };
 }
@@ -46,7 +47,7 @@ describe("playing a check script", () => {
     const report = await playScript(shell, { smoke: [step("one", async () => void played.push("one")), step("two", async () => void played.push("two"))] });
 
     expect(played).toEqual(["one", "two"]);
-    expect(report).toMatchObject({ script: "smoke", passed: true, failure: null, writtenOutsideTheFolder: WRITTEN_OUTSIDE_THE_FOLDER });
+    expect(report).toMatchObject({ script: "smoke", builtFrom: "10bb50e", passed: true, failure: null, writtenOutsideTheFolder: WRITTEN_OUTSIDE_THE_FOLDER });
     expect(report.steps.map(({ name, passed }) => [name, passed])).toEqual([
       ["one", true],
       ["two", true],
@@ -98,6 +99,15 @@ describe("playing a check script", () => {
 
     expect(report.failure).toBe('there is no script called "nonesuch"; there are smoke');
     expect(happened).toEqual(["report failed", "done"]);
+  });
+
+  it("says which commit it checked even when the script cannot be read", async () => {
+    const { shell } = shellFor("smoke");
+    shell.core.script = () => Promise.reject(new Error("no script given"));
+
+    const report = await playScript(shell, { smoke: [step("one")] });
+
+    expect(report).toMatchObject({ builtFrom: "10bb50e", passed: false, failure: "no script given" });
   });
 
   it("quits even when the report cannot be written", async () => {

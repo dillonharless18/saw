@@ -50,7 +50,7 @@ npm run tauri dev -- --no-watch
 
 The first run compiles the Rust workspace, which takes a few minutes. It also builds SAW's two helper programs beside it, `saw-plugin-helper` (each plugin plays in one) and `saw-mcp-helper` (for AI apps); `npm run tauri build` puts both inside `SAW.app`, the plugin helper as its own app, `SAW Plugin Helper.app`, in `Contents/Helpers`. After that, changes to the interface reload on their own. A change to the Rust code needs a full quit and restart.
 
-This is the dev copy, "SAW Dev": it keeps its own settings, apart from the stable copy's. To build the stable copy, `SAW.app`, which no change in the checkout touches until it is built again, run `scripts/build-stable-saw.sh ~/Applications` from a checkout with nothing uncommitted. If SAW is open, the new build goes in when it quits.
+This is the dev copy, "SAW Dev": it keeps its own settings, apart from the stable copy's. To build the stable copy, `SAW.app`, which no change in the checkout touches until it is built again, run `scripts/build-stable-saw.sh ~/Applications` from a checkout with nothing uncommitted. If SAW is open, the new build goes in when it quits. At a relay milestone the build goes in only after SAW Check of the same commit passes: `--hold`, then `scripts/build-saw-check.sh` and `scripts/run-saw-check.sh`, then `--passed` (ADR 158).
 
 **Permissions macOS will ask for:**
 - **Microphone**, for humming and dictation.

@@ -51,6 +51,7 @@ export interface CheckShell {
   wait: (ms: number) => Promise<void>;
   outOfTime: (ms: number) => Promise<never>;
   now: () => number;
+  builtFrom: string;
 }
 
 export interface CheckRun extends CheckShell {
@@ -77,6 +78,7 @@ export interface StepReport {
 
 export interface CheckReport {
   script: string;
+  builtFrom: string;
   passed: boolean;
   ms: number;
   failure: string | null;
@@ -136,7 +138,7 @@ async function played(shell: CheckShell, step: CheckStep): Promise<StepReport> {
 async function reportOf(shell: CheckShell, scripts: Scripts): Promise<CheckReport> {
   const started = shell.now();
   const script = await shell.core.script();
-  const report: CheckReport = { script, passed: false, ms: 0, failure: null, steps: [], writtenOutsideTheFolder: WRITTEN_OUTSIDE_THE_FOLDER };
+  const report: CheckReport = { script, builtFrom: shell.builtFrom, passed: false, ms: 0, failure: null, steps: [], writtenOutsideTheFolder: WRITTEN_OUTSIDE_THE_FOLDER };
   const steps = Object.hasOwn(scripts, script) ? scripts[script] : undefined;
   if (steps === undefined) {
     report.failure = `there is no script called "${script}"; there are ${Object.keys(scripts).join(", ")}`;
@@ -160,7 +162,7 @@ export async function playScript(shell: CheckShell, scripts: Scripts): Promise<C
   try {
     report = await reportOf(shell, scripts);
   } catch (error) {
-    report = { script: "", passed: false, ms: 0, failure: failureOf(error), steps: [], writtenOutsideTheFolder: WRITTEN_OUTSIDE_THE_FOLDER };
+    report = { script: "", builtFrom: shell.builtFrom, passed: false, ms: 0, failure: failureOf(error), steps: [], writtenOutsideTheFolder: WRITTEN_OUTSIDE_THE_FOLDER };
   }
   try {
     await shell.core.writeReport(JSON.stringify(report, null, 2));

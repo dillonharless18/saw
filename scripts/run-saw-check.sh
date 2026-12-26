@@ -76,6 +76,7 @@ if [[ ! -e "$folder/report.json" ]]; then
   failed_report "ended after $(elapsed) s without writing a report" >"$folder/report.json"
 fi
 if [[ "$(plutil -extract passed raw -o - "$folder/report.json" 2>/dev/null)" == true ]]; then
+  rm -rf "$folder/songs" "$folder/exports"
   printf 'SAW Check %s: passed in %s s. %s\n' "$script" "$(elapsed)" "$folder/report.json"
   exit "$PASSED"
 fi

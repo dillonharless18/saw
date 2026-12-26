@@ -4,6 +4,7 @@ use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
 const BUILDER: &str = "build-stable-saw.sh";
+const RELEASE_BUILD: &str = "release-build.sh";
 const WRAPPER: &str = "tauri.sh";
 const DEV_CONFIG: &str = "src-tauri/tauri.dev.conf.json";
 const A_SIGNING_IDENTITY: &str = "Developer ID Application: Someone (ABCDE12345)";
@@ -67,7 +68,9 @@ fn place(name: &str) -> Place {
     let checkout = root.join("checkout");
     let builds = root.join("builds.log");
     let saw_source = root.join("saw.c");
-    executable(&checkout.join("scripts").join(BUILDER), &std::fs::read_to_string(repo_folder().join("scripts").join(BUILDER)).unwrap());
+    for script in [BUILDER, RELEASE_BUILD] {
+        executable(&checkout.join("scripts").join(script), &std::fs::read_to_string(repo_folder().join("scripts").join(script)).unwrap());
+    }
     executable(&checkout.join("node_modules/.bin/tauri"), &stand_in_tauri(&builds, &saw_source));
     executable(&root.join("bin/git"), STAND_IN_GIT);
     std::fs::write(&saw_source, STAND_IN_SAW_QUITS_AT_THE_END_OF_ITS_INPUT).unwrap();
@@ -82,10 +85,14 @@ impl Place {
     }
 
     fn run(&self, commit: &str, more: &[(&str, &str)]) -> Output {
+        self.run_with(&[self.destination.as_os_str()], commit, more)
+    }
+
+    fn run_with(&self, args: &[&std::ffi::OsStr], commit: &str, more: &[(&str, &str)]) -> Output {
         let path = format!("{}:{}", self.bin.display(), std::env::var("PATH").unwrap_or_default());
         let mut command = Command::new(self.checkout.join("scripts").join(BUILDER));
         command
-            .arg(&self.destination)
+            .args(args)
             .env("PATH", path)
             .env("FAKE_COMMIT", commit)
             .env("FAKE_CHANGES", "")
@@ -374,4 +381,215 @@ fn npm_runs_tauri_through_the_wrapper() {
     let package: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(repo_folder().join("package.json")).unwrap()).unwrap();
 
     assert_eq!(package["scripts"]["tauri"], serde_json::json!(format!("./scripts/{WRAPPER}")));
+}
+
+fn check_folder(place: &Place, name: &str, report: &str) -> PathBuf {
+    let folder = place.destination.parent().unwrap().join(format!("check-{name}"));
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("report.json"), report).unwrap();
+    folder
+}
+
+fn passed_report(commit: &str) -> String {
+    format!(r#"{{ "script": "smoke", "passed": true, "builtFrom": "{commit}", "steps": [] }}"#)
+}
+
+fn failed_report(commit: &str) -> String {
+    format!(r#"{{ "script": "smoke", "passed": false, "builtFrom": "{commit}", "steps": [] }}"#)
+}
+
+impl Place {
+    fn held(&self) -> PathBuf {
+        self.destination.join(".saw-stable/held/SAW.app")
+    }
+
+    fn held_commit(&self) -> Option<String> {
+        std::fs::read_to_string(self.held().join("Contents/Resources/commit")).ok().map(|text| text.trim().to_string())
+    }
+
+    fn waiting_commit(&self) -> Option<String> {
+        std::fs::read_to_string(self.destination.join(".saw-stable/incoming/SAW.app/Contents/Resources/commit")).ok().map(|text| text.trim().to_string())
+    }
+
+    fn hold(&self, commit: &str) -> Output {
+        self.run_with(&["--hold".as_ref(), self.destination.as_os_str()], commit, &[])
+    }
+
+    fn held_from(&self, commit: &str) {
+        let output = self.hold(commit);
+        assert!(output.status.success(), "{}", said(&output));
+        assert_eq!(self.held_commit().as_deref(), Some(commit));
+    }
+
+    fn passed(&self, check: &Path) -> Output {
+        self.run_with(&["--passed".as_ref(), check.as_os_str(), self.destination.as_os_str()], "0000000", &[])
+    }
+}
+
+#[test]
+fn a_held_build_waits_beside_the_installed_copy_without_going_in() {
+    let place = place("hold");
+    place.installed_from(FIRST);
+    let inode = place.installed_inode();
+
+    let output = place.hold(NEXT);
+
+    assert!(output.status.success(), "{}", said(&output));
+    assert!(said(&output).contains(&format!("held in {}", place.destination.join(".saw-stable/held").display())), "{}", said(&output));
+    assert_eq!((place.installed_inode(), place.installed_commit().as_deref(), place.held_commit().as_deref()), (inode, Some(FIRST), Some(NEXT)));
+    assert_eq!(place.builds().last().map(String::as_str), Some(format!("[build --bundles app] signing=[] commit=[{NEXT}]").as_str()));
+}
+
+#[test]
+fn holding_one_commit_twice_builds_it_once() {
+    let place = place("hold-twice");
+    place.held_from(NEXT);
+
+    let again = place.hold(NEXT);
+
+    assert!(again.status.success(), "{}", said(&again));
+    assert!(said(&again).contains("already held"), "{}", said(&again));
+    assert_eq!(place.builds().len(), 1);
+}
+
+#[test]
+fn a_checkout_with_uncommitted_changes_is_not_held() {
+    let place = place("hold-changes");
+
+    let output = place.run_with(&["--hold".as_ref(), place.destination.as_os_str()], FIRST, &[("FAKE_CHANGES", " M src-tauri/src/lib.rs")]);
+
+    assert!(!output.status.success());
+    assert!(said(&output).contains("not committed"));
+    assert!(place.builds().is_empty() && !place.held().exists());
+}
+
+#[test]
+fn a_passed_check_of_the_held_commit_swaps_it_in() {
+    let place = place("passed");
+    place.installed_from(FIRST);
+    place.held_from(NEXT);
+    let check = check_folder(&place, "passed", &passed_report(NEXT));
+
+    let output = place.passed(&check);
+
+    assert!(output.status.success(), "{}", said(&output));
+    assert_eq!(place.installed_commit().as_deref(), Some(NEXT));
+    assert!(!place.held().exists());
+    assert_eq!(place.builds().len(), 2);
+}
+
+#[test]
+fn a_failed_check_leaves_the_installed_copy_and_a_build_waiting_for_saw_to_quit_as_they_were() {
+    let place = place("failed-check");
+    place.installed_from(FIRST);
+    let inode = place.installed_inode();
+    let mut saw = Running::from(&place.installed());
+    assert!(place.run(NEXT, &[]).status.success());
+    place.held_from(THIRD);
+    let check = check_folder(&place, "failed", &failed_report(THIRD));
+
+    let output = place.passed(&check);
+
+    assert!(!output.status.success());
+    assert!(said(&output).contains("did not pass"), "{}", said(&output));
+    assert_eq!((place.installed_inode(), place.installed_commit().as_deref()), (inode, Some(FIRST)));
+    assert_eq!((place.waiting_commit().as_deref(), place.held_commit().as_deref()), (Some(NEXT), Some(THIRD)));
+
+    saw.quit();
+
+    assert!(soon(|| place.installed_commit().as_deref() == Some(NEXT)), "the build that was already waiting did not go in after SAW quit");
+    assert_eq!(place.held_commit().as_deref(), Some(THIRD));
+}
+
+#[test]
+fn a_pass_for_another_commit_does_not_let_the_held_build_in() {
+    let place = place("other-commit");
+    place.installed_from(FIRST);
+    place.held_from(NEXT);
+    let check = check_folder(&place, "other", &passed_report(THIRD));
+
+    let output = place.passed(&check);
+
+    assert!(!output.status.success());
+    assert!(said(&output).contains(&format!("of commit {THIRD}, not {NEXT}")), "{}", said(&output));
+    assert_eq!((place.installed_commit().as_deref(), place.held_commit().as_deref()), (Some(FIRST), Some(NEXT)));
+}
+
+#[test]
+fn a_report_that_does_not_say_which_commit_it_checked_lets_nothing_in() {
+    let place = place("no-commit");
+    place.installed_from(FIRST);
+    place.held_from(NEXT);
+    let check = check_folder(&place, "no-commit", r#"{ "script": "smoke", "passed": true, "steps": [] }"#);
+
+    let output = place.passed(&check);
+
+    assert!(!output.status.success());
+    assert_eq!((place.installed_commit().as_deref(), place.held_commit().as_deref()), (Some(FIRST), Some(NEXT)));
+}
+
+#[test]
+fn a_folder_with_no_report_lets_nothing_in() {
+    let place = place("no-report");
+    place.installed_from(FIRST);
+    place.held_from(NEXT);
+    let check = check_folder(&place, "no-report", "");
+    std::fs::remove_file(check.join("report.json")).unwrap();
+
+    let output = place.passed(&check);
+
+    assert!(!output.status.success());
+    assert!(said(&output).contains("did not pass"), "{}", said(&output));
+    assert_eq!((place.installed_commit().as_deref(), place.held_commit().as_deref()), (Some(FIRST), Some(NEXT)));
+}
+
+#[test]
+fn a_pass_with_nothing_held_is_refused() {
+    let place = place("nothing-held");
+    place.installed_from(FIRST);
+    let check = check_folder(&place, "nothing-held", &passed_report(NEXT));
+
+    let output = place.passed(&check);
+
+    assert!(!output.status.success());
+    assert!(said(&output).contains("no build is held"), "{}", said(&output));
+    assert_eq!(place.installed_commit().as_deref(), Some(FIRST));
+}
+
+#[test]
+fn a_held_build_replaced_by_hand_is_not_let_in() {
+    let place = place("held-by-hand");
+    place.installed_from(FIRST);
+    place.held_from(NEXT);
+    let by_hand = place.destination.join("elsewhere.app");
+    assert!(Command::new("ditto").arg(place.held()).arg(&by_hand).status().unwrap().success());
+    std::fs::remove_dir_all(place.held()).unwrap();
+    std::fs::rename(&by_hand, place.held()).unwrap();
+    let check = check_folder(&place, "by-hand", &passed_report(NEXT));
+
+    let output = place.passed(&check);
+
+    assert!(!output.status.success());
+    assert!(said(&output).contains("was not put there by this script"), "{}", said(&output));
+    assert_eq!(place.installed_commit().as_deref(), Some(FIRST));
+}
+
+#[test]
+fn a_passed_check_while_saw_is_open_puts_the_build_in_once_it_quits() {
+    let place = place("passed-open");
+    place.installed_from(FIRST);
+    let mut saw = Running::from(&place.installed());
+    place.held_from(NEXT);
+    let check = check_folder(&place, "passed-open", &passed_report(NEXT));
+
+    let output = place.passed(&check);
+
+    assert!(output.status.success(), "{}", said(&output));
+    assert!(said(&output).contains("SAW is open, so nothing was replaced"), "{}", said(&output));
+    assert_eq!(place.installed_commit().as_deref(), Some(FIRST));
+
+    saw.quit();
+
+    assert!(soon(|| place.installed_commit().as_deref() == Some(NEXT)), "the passed build did not go in after SAW quit");
+    assert!(soon(|| !place.destination.join(".saw-stable/waiter").exists()), "the waiter did not end");
 }

@@ -6,10 +6,10 @@ readonly IDENTIFIER=com.saw.app
 readonly POLL_SECONDS="${SAW_STABLE_POLL_SECONDS:-5}"
 readonly GIVE_UP_AFTER_SECONDS="${SAW_STABLE_GIVE_UP_AFTER_SECONDS:-0}"
 readonly LOCK_TRIES=600
-readonly SIGNING_VARIABLES=(APPLE_SIGNING_IDENTITY APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID APPLE_API_KEY APPLE_API_KEY_PATH APPLE_API_ISSUER)
 
 checkout="$(cd "$(dirname "$0")/.." && pwd -P)"
 script="$checkout/scripts/$(basename "$0")"
+source "$checkout/scripts/release-build.sh"
 
 say() { printf '%s\n' "$*"; }
 refuse() {
@@ -18,8 +18,15 @@ refuse() {
 }
 
 mode=build
-if [[ "${1:-}" == --swap-when-quit ]]; then
-  mode=wait
+case "${1:-}" in
+  --swap-when-quit) mode=wait ;;
+  --hold) mode=hold ;;
+  --passed) mode=passed ;;
+esac
+[[ "$mode" == build ]] || shift
+if [[ "$mode" == passed ]]; then
+  [[ $# -eq 2 && "$1" == /* ]] || refuse "give the check's folder and the folder $APP is in, as absolute paths: $0 --passed /path/to/the/check/folder /path/to/folder"
+  checked_in="$1"
   shift
 fi
 [[ $# -eq 1 && "$1" == /* ]] || refuse "give the folder to put $APP in, as one absolute path: $0 /path/to/folder"
@@ -31,6 +38,8 @@ incoming="$state/incoming/$APP"
 installed_marker="$state/installed.built-from"
 incoming_marker="$state/incoming.built-from"
 previous="$state/previous/$APP"
+held="$state/held/$APP"
+held_marker="$state/held.built-from"
 
 commit_in() { sed -n 1p "$1" 2>/dev/null || true; }
 inode_in() { sed -n 2p "$1" 2>/dev/null || true; }
@@ -100,8 +109,70 @@ swapped_unless_open() {
   return "$status"
 }
 
+put() {
+  rm -rf "$3" && mv "$2" "$3" && mark "$3/$APP" "$1" "$4"
+}
+
 take_in() {
-  rm -rf "$state/incoming" && mv "$2" "$state/incoming" && mark "$incoming" "$1" "$incoming_marker"
+  put "$1" "$2" "$state/incoming" "$incoming_marker"
+}
+
+hold() {
+  put "$1" "$2" "$state/held" "$held_marker"
+}
+
+let_in() {
+  is_ours "$held" "$held_marker" || return "$NOT_OURS"
+  take_in "$(commit_in "$held_marker")" "$state/held" && rm -f "$held_marker"
+}
+
+swapped_or_waiting() {
+  if ! swapped_unless_open; then
+    start_the_waiter
+    say "SAW is open, so nothing was replaced. The build from commit $1 waits in $state and goes in when SAW quits; the next launch is the new one."
+  fi
+}
+
+clean_commit() {
+  ! uncommitted_changes_in "$checkout" || refuse "$checkout has changes that are not committed, so a build would not match any commit"
+  git -C "$checkout" rev-parse --short HEAD
+}
+
+report_says() {
+  plutil -extract "$1" raw -o - "$checked_in/report.json" 2>/dev/null || true
+}
+
+hold_a_build() {
+  refuse_unless_ours "$held" "$held_marker"
+  commit="$(clean_commit)"
+  if [[ -d "$held" && "$(commit_in "$held_marker")" == "$commit" ]]; then
+    say "The build from commit $commit is already held in $state/held."
+    return
+  fi
+  local partial="$state/held.partial.$$"
+  build_a_copy_into "$partial"
+  holding_the_lock hold "$commit" "$partial" || refuse "the build could not be held beside $installed, which is left as it was"
+  say "SAW built from commit $commit is held in $state/held, and $installed is as it was. It goes in only once a check of commit $commit has passed: $script --passed /path/to/the/check/folder $dest"
+}
+
+let_in_what_passed() {
+  local keep="so $installed is left as it was and the held build stays held"
+  [[ "$(report_says passed)" == true ]] || refuse "the check in $checked_in did not pass, $keep"
+  local checked
+  checked="$(report_says builtFrom)"
+  [[ -n "$checked" ]] || refuse "the report in $checked_in does not say which commit it checked, $keep"
+  [[ -d "$held" ]] || refuse "no build is held in $state/held, so $installed is left as it was"
+  refuse_unless_ours "$held" "$held_marker"
+  local commit
+  commit="$(commit_in "$held_marker")"
+  [[ "$checked" == "$commit" ]] || refuse "the check in $checked_in was of commit $checked, not $commit, the held build's, $keep"
+  refuse_unless_ours "$installed" "$installed_marker"
+  refuse_unless_ours "$incoming" "$incoming_marker"
+  local status=0
+  holding_the_lock let_in || status=$?
+  ((status != NOT_OURS)) || refuse "$held was not put there by this script, so it is left as it is"
+  ((status == 0)) || refuse "the held build could not be moved beside $installed, which is left as it was"
+  swapped_or_waiting "$commit"
 }
 
 start_the_waiter() {
@@ -118,14 +189,8 @@ wait_and_swap() {
   done
 }
 
-build() {
-  local unset_signing=() variable
-  for variable in "${SIGNING_VARIABLES[@]}"; do unset_signing+=(-u "$variable"); done
-  (cd "$checkout" && env "${unset_signing[@]}" VITE_SAW_COMMIT="$1" ./node_modules/.bin/tauri build --bundles app)
-}
-
 build_a_copy_into() {
-  build "$commit" || refuse "the build failed, so $installed is left as it was"
+  release_build "$checkout" "$commit" || refuse "the build failed, so $installed is left as it was"
   local built="$checkout/target/release/bundle/macos/$APP"
   [[ "$(info_of "$built" CFBundleIdentifier)" == "$IDENTIFIER" ]] || refuse "the build is not $IDENTIFIER, so $installed is left as it was"
   rm -rf "$1"
@@ -138,11 +203,18 @@ if [[ "$mode" == wait ]]; then
   wait_and_swap
   exit 0
 fi
+if [[ "$mode" == hold ]]; then
+  hold_a_build
+  exit 0
+fi
+if [[ "$mode" == passed ]]; then
+  let_in_what_passed
+  exit 0
+fi
 
 refuse_unless_ours "$installed" "$installed_marker"
 refuse_unless_ours "$incoming" "$incoming_marker"
-[[ -z "$(git -C "$checkout" status --porcelain --untracked-files=no)" ]] || refuse "$checkout has changes that are not committed, so a build would not match any commit"
-commit="$(git -C "$checkout" rev-parse --short HEAD)"
+commit="$(clean_commit)"
 
 swapped_unless_open || true
 if [[ -d "$installed" && "$(commit_in "$installed_marker")" == "$commit" ]]; then
@@ -158,8 +230,4 @@ fi
 partial="$state/incoming.partial.$$"
 build_a_copy_into "$partial"
 holding_the_lock take_in "$commit" "$partial" || refuse "the build could not be put beside $installed, which is left as it was"
-
-if ! swapped_unless_open; then
-  start_the_waiter
-  say "SAW is open, so nothing was replaced. The build from commit $commit waits in $state and goes in when SAW quits; the next launch is the new one."
-fi
+swapped_or_waiting "$commit"

@@ -59,6 +59,7 @@ export function mountCheck(rootElement: HTMLElement) {
       wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
       outOfTime: (ms) => new Promise((_, reject) => setTimeout(() => reject(new Error(`not done within ${ms / 1000} s`)), ms)),
       now: () => performance.now(),
+      builtFrom: import.meta.env.VITE_SAW_COMMIT ?? "",
     },
     SCRIPTS,
   ).then(

@@ -388,7 +388,7 @@ _Avoid_: bridge (that is the page's link to the shell), proxy, sidecar
 ### Copies of SAW
 
 **Stable copy**:
-`SAW.app`, built in release from the main checkout at a relay milestone by `scripts/build-stable-saw.sh` and put in `~/Applications`. A merge does not change it. Its identifier is `com.saw.app`, so the user's settings, taught sounds and autosaves are its. About SAW names the commit it was built from.
+`SAW.app`, built in release from the main checkout at a relay milestone by `scripts/build-stable-saw.sh` and put in `~/Applications`. A merge does not change it. Its identifier is `com.saw.app`, so the user's settings, taught sounds and autosaves are its. About SAW names the commit it was built from. A milestone's build is held beside it and goes in only once SAW Check, built from the same commit, has passed (ADR 158).
 _Avoid_: release, production, installed SAW
 
 **Dev copy**:

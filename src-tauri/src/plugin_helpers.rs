@@ -13,7 +13,7 @@ use crate::effect_start::{HeldBy, RunningEffect, StartsEffects};
 use crate::for_the_engine::PlaysPlugins;
 use crate::helper_starts::{AfterHandOver, Begun, Started, Starts, Wanted, not_pending};
 pub use crate::kept_helper::{A_HELPER_SETTLES_WITHIN, ALL_HELPERS_SETTLE_WITHIN, CONTROLS_ANSWERED_WITHIN};
-use crate::kept_helper::{Answered, Helping, KeptHelper, LatencyAndTail, Lent, News, NotStarted, Restating, Taken, ToRestate, sorted};
+use crate::kept_helper::{Answered, Helping, KeptHelper, LatencyAndTail, Lent, Look, News, NotStarted, Restating, Taken, ToRestate, sorted};
 use crate::lent_helpers::{self, Held};
 pub use crate::plugin_helper::{PLUGINS_START_WITHIN, Starting, StartsWithin};
 use crate::plugin_helper::{EffectInAHelper, InAHelper, asked, effect_started_with_state, started_with_state};
@@ -299,6 +299,10 @@ impl PluginHelpers {
             self.stop(track, engine);
         }
         self.effects.stop_the_chains_lent_out(engine);
+        for kept in &mut self.kept {
+            kept.helper.left_for_another_song();
+        }
+        self.effects.left_for_another_song();
         self.planned(project, engine)
     }
 
@@ -310,7 +314,9 @@ impl PluginHelpers {
             self.stop(track, engine);
         }
         let reported_changed: Vec<TrackId> = self.kept.iter().filter(|kept| kept.reported_changed).map(|kept| kept.track).collect();
-        let asked: Vec<(TrackId, ToRestate)> = changes.restate.into_iter().filter(|track| !reported_changed.contains(track)).map(|track| (track, self.lent_to_restate(project, track))).collect();
+        let in_doubt = self.kept.iter().filter(|kept| kept.helper.state_in_doubt() && !changes.restate.contains(&kept.track)).map(|kept| kept.track);
+        let restate: Vec<TrackId> = changes.restate.iter().copied().chain(in_doubt).collect();
+        let asked: Vec<(TrackId, ToRestate)> = restate.into_iter().filter(|track| !reported_changed.contains(track)).map(|track| (track, self.lent_to_restate(project, track))).collect();
         let (mut restates, refused) = sorted(asked);
         let mut wanted = instruments_wanted(project, changes.start.into_iter().chain(refused).chain(reported_changed));
         let (effects_wanted, effects_restated) = self.effects.planned(project, engine);
@@ -402,7 +408,7 @@ impl PluginHelpers {
         match at {
             HelperAt::Instrument(track) => {
                 self.running(track)?;
-                self.kept_on(track)?.helper.lend()
+                self.kept_on(track)?.helper.lent_to_open_its_window()
             }
             HelperAt::Effect(strip, place) => self.effects.lent_to_open_its_window(strip, place),
         }
@@ -504,13 +510,21 @@ impl PluginHelpers {
     }
 
     pub fn window_edits(&mut self) -> Vec<Command> {
+        self.edits_seen(Look::ByTheWatcher)
+    }
+
+    pub fn edits_before_another_song(&mut self) -> Vec<Command> {
+        self.edits_seen(Look::BeforeAnotherSong)
+    }
+
+    fn edits_seen(&mut self, look: Look) -> Vec<Command> {
         let mut edits = Vec::new();
         for kept in &mut self.kept {
-            let made = kept.helper.edits();
+            let made = kept.helper.edits_seen(look);
             kept.reported_changed |= made.reported_changed;
             edits.extend(made.plugins.into_iter().map(|plugin| Command::SetTrackInstrument { track: kept.track, instrument: Some(plugin) }));
         }
-        edits.extend(self.effects.window_edits());
+        edits.extend(self.effects.edits_seen(look));
         edits.extend((self.edits_from_outside_the_helpers)());
         edits
     }

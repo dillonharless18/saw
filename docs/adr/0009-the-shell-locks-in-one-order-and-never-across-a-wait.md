@@ -142,7 +142,9 @@ wait on any of this.
   gives one back, let go and taken again only when something started, so
   what an edit answers describes the session after the hand-over.
   `replace_session` takes the session, where it is saved and the
-  helpers, stops the engine at once, plans the new project's helpers,
+  helpers, takes into the song being left the window edits that have
+  reached SAW, which waits on no helper, checks the leave (ADR 164),
+  stops the engine at once, plans the new project's helpers,
   then takes the engine and the locks after it and swaps the project as
   one step; the start and the hand-over follow with none held. If one of
   those later locks is poisoned, the helpers have moved to the new
@@ -161,7 +163,10 @@ wait on any of this.
   then reads as running and busy: not down, no window edits or keys taken,
   passed by when windows settle, its controls as last read. The lock is let
   go, the helper is asked, and the helpers' lock is taken again to give it
-  back with its answer, found by the ticket it was lent under; one whose
+  back with its answer, found by the ticket it was lent under. A helper's
+  channel of window edits sits behind a lock of its own, taken last and
+  only to drain it, so the swap can take a lent helper's edits under the
+  helpers' lock (ADR 164). A loan whose
   place is gone by then (its track or effect removed, the plugin
   restarted) is dropped, which stops it. Opening another project stops
   and starts afresh every plugin out on loan, even one the new project

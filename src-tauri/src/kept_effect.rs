@@ -6,7 +6,7 @@ use saw_plugin_host::{Parameter, Pressed, Setting};
 use crate::built_in_effects::{BuiltInDial, built_in_controls, built_in_with};
 use crate::effect_start::HeldBy;
 use crate::plugin_knob_turns::StateWantedBack;
-use crate::kept_helper::{Answered, ControlsSet, Edits, Helping, KeptHelper, Latency, Lent, News, NotStarted, Taken, ToRestate, no_edits, not_running};
+use crate::kept_helper::{Answered, ControlsSet, Edits, Helping, KeptHelper, Latency, Lent, Look, News, NotStarted, Taken, ToRestate, no_edits, not_running};
 
 pub enum ToSet {
     Set(ControlsSet),
@@ -80,8 +80,22 @@ impl KeptEffect {
         self.helped_mut().map(KeptHelper::knobs_grabbed).unwrap_or_default()
     }
 
-    pub fn edits(&mut self) -> Edits {
-        self.helped_mut().map_or_else(no_edits, KeptHelper::edits)
+    pub fn edits(&mut self, look: Look) -> Edits {
+        self.helped_mut().map_or_else(no_edits, |kept| kept.edits_seen(look))
+    }
+
+    pub fn lent_to_open_its_window(&mut self) -> io::Result<Lent> {
+        self.helped_mut().ok_or_else(not_running)?.lent_to_open_its_window()
+    }
+
+    pub fn left_for_another_song(&mut self) {
+        if let Some(kept) = self.helped_mut() {
+            kept.left_for_another_song();
+        }
+    }
+
+    pub fn state_in_doubt(&self) -> bool {
+        self.helped().is_some_and(KeptHelper::state_in_doubt)
     }
 
     pub fn untold(&mut self) -> Option<(&PluginRef, News<'_>)> {
@@ -176,7 +190,7 @@ mod tests {
     use crate::kept_helper::ToRestate;
     use crate::built_in_effects::{BuiltInsFirst, MIX, SIZE};
     use crate::effect_start::StartsEffects;
-    use crate::kept_helper::Edits;
+    use crate::kept_helper::{Edits, Look};
     use crate::testing::{saws_reverb, with_no_plugin_helper};
 
     const RATE: u32 = 48_000;
@@ -201,7 +215,11 @@ mod tests {
         assert!(!reverb.is_down() && !reverb.is_not_started() && !reverb.took_too_long() && !reverb.has_stopped());
         assert!(reverb.lent().is_err());
         assert!(reverb.keys().is_empty());
-        assert_eq!(reverb.edits(), Edits { plugins: Vec::new(), reported_changed: false });
+        assert_eq!(reverb.edits(Look::ByTheWatcher), Edits { plugins: Vec::new(), reported_changed: false });
+        assert_eq!(reverb.edits(Look::BeforeAnotherSong), Edits { plugins: Vec::new(), reported_changed: false });
+        assert!(reverb.lent_to_open_its_window().is_err());
+        reverb.left_for_another_song();
+        assert!(!reverb.state_in_doubt());
         assert!(reverb.untold().is_none());
     }
 

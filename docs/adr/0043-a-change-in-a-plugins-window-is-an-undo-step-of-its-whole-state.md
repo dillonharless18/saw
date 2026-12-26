@@ -120,4 +120,5 @@ let go.
   one slow to take a state costs its track no slice either. A reset still
   takes the render lock, a brief hold.
 - An edit still on its way when undo gives a plugin its state back is
-  dropped: undo wins, and the plugin and the project agree.
+  dropped: undo wins, and the plugin and the project agree. That holds for an edit the helper wrote before its reply to the
+  state given, which is drained after the reply too (ADR 164).

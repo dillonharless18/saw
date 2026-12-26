@@ -70,12 +70,6 @@ impl Step {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum AtBug459 {
-    KnobsInTheWindowsExcused,
-    Reported,
-}
-
 #[derive(Debug)]
 struct Failure {
     why: String,
@@ -166,13 +160,11 @@ struct Case<'a> {
     windows: Sender<Command>,
     let_go: LetGo,
     folders: &'a Folders,
-    at_bug_459: AtBug459,
     tempo_at_first: f64,
     steps: RefCell<VecDeque<Step>>,
     song: RefCell<Song>,
     last_change: Cell<Change>,
     knobs: RefCell<Changes>,
-    excused: RefCell<Changes>,
     taken: RefCell<Vec<String>>,
     expected: Cell<Option<Leaving>>,
     checked_as_settled: Cell<Option<Leaving>>,
@@ -181,7 +173,7 @@ struct Case<'a> {
 }
 
 impl<'a> Case<'a> {
-    fn new(folders: &'a Folders, steps: &[Step], at_bug_459: AtBug459) -> Case<'a> {
+    fn new(folders: &'a Folders, steps: &[Step]) -> Case<'a> {
         let state = launched(&folders.app_data, Some(folders.song.clone()));
         let (windows, turned) = mpsc::channel();
         *state.plugins.lock().unwrap() = PluginHelpers::with_edits_from_outside_the_helpers(plugin_tracks::live_helper_start(RATE), Box::new(move || turned.try_iter().collect()));
@@ -191,13 +183,11 @@ impl<'a> Case<'a> {
             windows,
             let_go: LetGo::default(),
             folders,
-            at_bug_459,
             tempo_at_first,
             steps: RefCell::new(steps.iter().copied().collect()),
             song: RefCell::default(),
             last_change: Cell::new(0),
             knobs: RefCell::default(),
-            excused: RefCell::default(),
             taken: RefCell::default(),
             expected: Cell::new(None),
             checked_as_settled: Cell::new(None),
@@ -219,7 +209,7 @@ impl<'a> Case<'a> {
     }
 
     fn dropped(&self, let_go: Option<&Changes>) -> Changes {
-        self.song.borrow().dropped_unasked(let_go).difference(&self.excused.borrow()).copied().collect()
+        self.song.borrow().dropped_unasked(let_go)
     }
 
     fn failed(&self, why: impl Into<String>, let_go: Option<&Changes>) -> Stop {
@@ -346,28 +336,33 @@ impl<'a> Case<'a> {
     }
 
     fn swap_expected(&self, let_go: Option<&Changes>) {
-        let song = self.song.take();
-        let excused = match self.at_bug_459 {
-            AtBug459::KnobsInTheWindowsExcused => song.knobs_in_the_windows().clone(),
-            AtBug459::Reported => Changes::new(),
-        };
-        let (song, leaving) = if excused.is_empty() {
-            song.swapped(let_go)
-        } else {
-            let leaving = song.checked(let_go);
-            (song, leaving)
-        };
+        let (song, leaving) = self.song.take().swapped(let_go);
         *self.song.borrow_mut() = song;
-        *self.excused.borrow_mut() = excused;
         self.expected.set(Some(leaving));
         *self.let_go_at_the_swap.borrow_mut() = let_go.cloned();
+    }
+
+    fn as_it_stands(&self) -> (bool, f64) {
+        let unsaved = has_unsaved_work_in(&self.state.session, &self.state.where_saved);
+        (unsaved, self.state.session.lock().unwrap().project().tempo_bpm())
+    }
+
+    fn the_song_opened_kept_to_itself(&self, let_go: Option<&Changes>) -> Result<(), Stop> {
+        let opened = self.as_it_stands();
+        plugin_tracks::window_edits_looked_at(&self.state).expect("the watcher looks in the song opened");
+        let looked_at = self.as_it_stands();
+        self.told("the watcher looks in the song opened");
+        if looked_at == opened { Ok(()) } else { Err(self.failed(format!("the watcher's look changed the song just opened from {opened:?} to {looked_at:?} (unsaved, tempo)"), let_go)) }
     }
 
     fn swapped(&self, shell: Leaving) -> Result<(), Stop> {
         let let_go = self.let_go_at_the_swap.borrow().clone();
         self.told(if shell == Leaving::Left { "left" } else { "asks first" });
         match swap_verdict(shell, self.expected.take()) {
-            Ok(Leaving::Left) => self.left_dropping_nothing(Stop::Left, let_go.as_ref()),
+            Ok(Leaving::Left) => {
+                self.the_song_opened_kept_to_itself(let_go.as_ref())?;
+                self.left_dropping_nothing(Stop::Left, let_go.as_ref())
+            }
             Ok(Leaving::AskFirst) => self.stands_as_the_model_says(),
             Err(why) => Err(self.failed(why, let_go.as_ref())),
         }
@@ -471,8 +466,8 @@ impl<'a> Case<'a> {
     }
 }
 
-fn ran(folders: &Folders, steps: &[Step], at_bug_459: AtBug459) -> Result<(), Failure> {
-    let case = Case::new(folders, steps, at_bug_459);
+fn ran(folders: &Folders, steps: &[Step]) -> Result<(), Failure> {
+    let case = Case::new(folders, steps);
     match case.run() {
         Ok(()) | Err(Stop::Left | Stop::Quit) => Ok(()),
         Err(Stop::Failed(failure)) => Err(failure),
@@ -480,10 +475,9 @@ fn ran(folders: &Folders, steps: &[Step], at_bug_459: AtBug459) -> Result<(), Fa
 }
 
 const EVERY_WAY_TO_LEAVE: &[To] = &[To::Open, To::New, To::Revert];
-const OPEN_OR_NEW: &[To] = &[To::Open, To::New];
 
-fn steps(ways_to_leave: &'static [To]) -> impl Strategy<Value = Vec<Step>> {
-    let to = proptest::sample::select(ways_to_leave);
+fn steps() -> impl Strategy<Value = Vec<Step>> {
+    let to = proptest::sample::select(EVERY_WAY_TO_LEAVE);
     let step = prop_oneof![
         3 => Just(Step::OutsideAppEdits),
         3 => Just(Step::KnobTurned),
@@ -510,8 +504,8 @@ fn runner(seed: u64) -> TestRunner {
 
 type Found = Result<(), TestError<Vec<Step>>>;
 
-fn searched(folders: &Folders, seed: u64, ways_to_leave: &'static [To], at_bug_459: AtBug459) -> Found {
-    runner(seed).run(&steps(ways_to_leave), |steps| ran(folders, &steps, at_bug_459).map_err(|failure| TestCaseError::fail(failure.to_string())))
+fn searched(folders: &Folders, seed: u64) -> Found {
+    runner(seed).run(&steps(), |steps| ran(folders, &steps).map_err(|failure| TestCaseError::fail(failure.to_string())))
 }
 
 fn repeat_with(seed: u64) -> String {
@@ -523,34 +517,7 @@ fn leaving_a_song_drops_nothing_nobody_was_asked_about() {
     let folders = folders("drops-nothing");
     let seed = the_seed();
 
-    if let Err(found) = searched(&folders, seed, EVERY_WAY_TO_LEAVE, AtBug459::KnobsInTheWindowsExcused) {
+    if let Err(found) = searched(&folders, seed) {
         panic!("{found}\nrepeat it with {}", repeat_with(seed));
-    }
-}
-
-fn bug_459_found(folders: &Folders, seed: u64, ways_to_leave: &'static [To]) -> (Vec<Step>, Failure) {
-    let Err(TestError::Fail(_, shortest)) = searched(folders, seed, ways_to_leave, AtBug459::Reported) else {
-        panic!("leaving by {ways_to_leave:?}, no sequence dropped a knob turn: has bug 459 been fixed? ({})", repeat_with(seed));
-    };
-    let failure = ran(folders, &shortest, AtBug459::Reported).expect_err("the shortest sequence fails again");
-    println!("bug 459, leaving by {ways_to_leave:?}, found with {}: {shortest:?}\n{failure}", repeat_with(seed));
-    (shortest, failure)
-}
-
-fn left_by(steps: &[Step]) -> Vec<To> {
-    steps.iter().filter_map(|step| if let Step::Leaving { to, .. } = step { Some(*to) } else { None }).collect()
-}
-
-#[test]
-fn known_bug_459_a_knob_turned_after_the_check_is_dropped_at_the_swap() {
-    let folders = folders("bug-459");
-    let seed = the_seed();
-
-    for ways_to_leave in [EVERY_WAY_TO_LEAVE, OPEN_OR_NEW] {
-        let (shortest, failure) = bug_459_found(&folders, seed, ways_to_leave);
-
-        assert!(!failure.dropped.is_empty(), "{failure}");
-        assert!(failure.dropped.is_subset(&failure.knobs), "{failure}");
-        assert!(left_by(&shortest).iter().all(|to| ways_to_leave.contains(to)), "{shortest:?}");
     }
 }

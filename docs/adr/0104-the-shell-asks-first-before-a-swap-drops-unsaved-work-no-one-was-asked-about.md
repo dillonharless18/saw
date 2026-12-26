@@ -63,6 +63,8 @@ The shell knows what the page let go with Don't Save, as a value
   picked up when the swap happens, is still dropped: settling takes the
   session lock, so it cannot run under it. The watcher looks every
   quarter second, so that is the most that can be lost (bugs 459).
+  Amended by ADR 164: the swap takes the window edits that reached SAW
+  before it checks; only a turn still in an open step is dropped.
 - What was let go is read when the command reaches the shell, not when
   the page drew its prompt, so a change landing in the milliseconds
   between counts as let go (as in ADR 98).

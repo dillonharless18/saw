@@ -9,7 +9,7 @@ use crate::effect_start::{RunningEffect, StartsEffects};
 use crate::for_the_engine::PlaysPlugins;
 use crate::helper_starts::Wanted;
 use crate::kept_effect::{KeptEffect, ToSet};
-use crate::kept_helper::{Answered, Lent, News, NotStarted, Restating, StateToGive, Taken, ToRestate, sorted};
+use crate::kept_helper::{Answered, Lent, Look, News, NotStarted, Restating, StateToGive, Taken, ToRestate, sorted};
 use crate::plugin_helper::Starting;
 use crate::plugin_scan::name_of;
 use crate::track_of;
@@ -237,7 +237,9 @@ impl EffectHelpers {
         let latency_changed: Vec<StripKey> = self.chains.iter().filter(|chain| chain.latency_changed && !changes.start.contains(&chain.strip)).map(|chain| chain.strip).collect();
         let mut restates = Vec::new();
         let mut refused = Vec::new();
-        for strip in changes.restate.into_iter().filter(|strip| !latency_changed.contains(strip)) {
+        let in_doubt = self.chains.iter().filter(|chain| chain.effects.iter().any(KeptEffect::state_in_doubt) && !changes.start.contains(&chain.strip)).map(|chain| chain.strip);
+        let restate: Vec<StripKey> = changes.restate.iter().copied().chain(in_doubt.filter(|strip| !changes.restate.contains(strip))).collect();
+        for strip in restate.into_iter().filter(|strip| !latency_changed.contains(strip)) {
             match self.lent_to_restate(project, strip) {
                 Some(lent) => restates.extend(lent),
                 None => refused.push(strip),
@@ -297,7 +299,7 @@ impl EffectHelpers {
         if kept.is_down() {
             return Err(no_effect_window(strip, place));
         }
-        kept.lent().map_err(|_| no_effect_window(strip, place))
+        kept.lent_to_open_its_window().map_err(|_| no_effect_window(strip, place))
     }
 
     pub fn controls_of(&mut self, strip: StripKey, place: usize) -> io::Result<Vec<Parameter>> {
@@ -331,11 +333,17 @@ impl EffectHelpers {
         self.chains.iter_mut().flat_map(|chain| &mut chain.effects).filter_map(|kept| kept.lent().ok()).collect()
     }
 
-    pub fn window_edits(&mut self) -> Vec<Command> {
+    pub fn left_for_another_song(&mut self) {
+        for kept in self.chains.iter_mut().flat_map(|chain| &mut chain.effects) {
+            kept.left_for_another_song();
+        }
+    }
+
+    pub fn edits_seen(&mut self, look: Look) -> Vec<Command> {
         let mut edits = Vec::new();
         for chain in &mut self.chains {
             for (place, kept) in chain.effects.iter_mut().enumerate() {
-                let made = kept.edits();
+                let made = kept.edits(look);
                 chain.latency_changed |= made.reported_changed;
                 edits.extend(made.plugins.into_iter().map(|effect| setting_the_effect(chain.strip, place, effect)));
             }

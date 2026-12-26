@@ -1,7 +1,7 @@
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, TryRecvError};
 use std::time::{Duration, Instant};
@@ -19,11 +19,24 @@ static STARTED: AtomicU32 = AtomicU32::new(0);
 #[must_use]
 pub struct Asked(());
 
+#[derive(Clone)]
+pub struct EditsHeard(Arc<Mutex<Receiver<Edited>>>);
+
+impl EditsHeard {
+    fn of(edits: Receiver<Edited>) -> EditsHeard {
+        EditsHeard(Arc::new(Mutex::new(edits)))
+    }
+
+    pub fn taken(&self) -> Vec<Edited> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).try_iter().collect()
+    }
+}
+
 pub struct Helper {
     child: Child,
     to_it: ChildStdin,
     replies: Receiver<String>,
-    edits: Receiver<Edited>,
+    edits: EditsHeard,
     keys: Receiver<Pressed>,
     grabbed: Receiver<u32>,
     relisted: Receiver<()>,
@@ -130,7 +143,7 @@ impl Helper {
         let helper = started.and_then(|mut child| {
             let (to_it, from_it) = child.stdin.take().zip(child.stdout.take()).ok_or_else(|| broken("the helper's stdin and stdout were not piped"))?;
             let ReadAside { replies, edits, keys, grabbed, relisted, not_held } = read_aside(from_it);
-            let mut helper = Helper { child, to_it, replies, edits, keys, grabbed, relisted, not_held, replies_owed: 0, sample_rate };
+            let mut helper = Helper { child, to_it, replies, edits: EditsHeard::of(edits), keys, grabbed, relisted, not_held, replies_owed: 0, sample_rate };
             match helper.read_line()? {
                 ready if ready == ready_line() => Ok(helper),
                 other => Err(broken(format!("the helper began with {other:?}, not {:?}: it is from another build of SAW", ready_line()))),
@@ -158,7 +171,11 @@ impl Helper {
     }
 
     pub fn edits(&mut self) -> Vec<Edited> {
-        self.edits.try_iter().collect()
+        self.edits.taken()
+    }
+
+    pub fn edits_heard(&self) -> EditsHeard {
+        self.edits.clone()
     }
 
     pub fn keys(&mut self) -> Vec<Pressed> {

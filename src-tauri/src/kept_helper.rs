@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use saw_core::PluginRef;
-use saw_plugin_host::link::{Asked, Helper};
+use saw_plugin_host::link::{Asked, EditsHeard, Helper};
 use saw_plugin_host::{Edited, Parameter, Pressed, Reply, Request, Setting};
 
 use crate::plugin_helper::{asked_by, asked_within};
@@ -71,7 +71,7 @@ fn settled_helpers_together<'a>(helpers: impl IntoIterator<Item = &'a mut Helper
 
 pub enum Helping<R> {
     Running { helper: Helper, reported: R },
-    Lent { reported: R, ticket: u64, restating: Option<PluginRef> },
+    Lent { reported: R, ticket: u64, restating: Option<PluginRef>, edits: EditsHeard },
     NotStarted(NotStarted),
 }
 
@@ -135,7 +135,9 @@ impl Lent {
 
     pub fn given_the_state(&mut self, state: &[u8], by: Instant) -> io::Result<Reply> {
         let _edits_made_before_the_state_given_back_are_overtaken = self.helper.edits();
-        state_given(&mut self.helper, state, by)
+        let given = state_given(&mut self.helper, state, by);
+        let _edits_written_ahead_of_its_reply_are_overtaken_too = self.helper.edits();
+        given
     }
 
     pub fn answered_within<T>(&mut self, request: &Request, within: Duration, wanted: impl FnOnce(&Reply) -> Option<T>) -> io::Result<T> {
@@ -220,12 +222,18 @@ fn taken<R: Reported>(plugin: &mut PluginRef, reported: &R, edited: Edited, edit
     edits.plugins.push(plugin.clone());
 }
 
-fn drained<R: Reported>(helper: &mut Helper, plugin: &mut PluginRef, reported: &R) -> Edits {
+fn drained<R: Reported>(heard: Vec<Edited>, plugin: &mut PluginRef, reported: &R) -> Edits {
     let mut edits = no_edits();
-    for edited in helper.edits() {
+    for edited in heard {
         taken(plugin, reported, edited, &mut edits);
     }
     edits
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Look {
+    ByTheWatcher,
+    BeforeAnotherSong,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -242,11 +250,17 @@ pub struct KeptHelper<R> {
     contents: Contents,
     controls: Option<Vec<Parameter>>,
     controls_stale: bool,
+    window_opened: bool,
+    state_in_doubt: bool,
+}
+
+pub fn wants_its_state_given(heading_for: &PluginRef, wanted: &PluginRef, state_in_doubt: bool) -> bool {
+    state_in_doubt || heading_for.state != wanted.state
 }
 
 impl<R: Reported> KeptHelper<R> {
     pub fn new(plugin: PluginRef, helping: Helping<R>) -> KeptHelper<R> {
-        KeptHelper { plugin, helping, told: false, contents: Contents::Held, controls: None, controls_stale: true }
+        KeptHelper { plugin, helping, told: false, contents: Contents::Held, controls: None, controls_stale: true, window_opened: false, state_in_doubt: false }
     }
 
     pub fn running(&mut self) -> Option<&mut Helper> {
@@ -264,7 +278,7 @@ impl<R: Reported> KeptHelper<R> {
         match mem::replace(&mut self.helping, Helping::NotStarted(NotStarted::TookTooLong)) {
             Helping::Running { helper, reported } => {
                 let ticket = LENT.fetch_add(1, Ordering::Relaxed);
-                self.helping = Helping::Lent { reported, ticket, restating };
+                self.helping = Helping::Lent { reported, ticket, restating, edits: helper.edits_heard() };
                 Ok(Lent { helper, ticket })
             }
             lent @ Helping::Lent { .. } => {
@@ -289,12 +303,29 @@ impl<R: Reported> KeptHelper<R> {
         }
     }
 
+    pub fn lent_to_open_its_window(&mut self) -> io::Result<Lent> {
+        let lent = self.lend()?;
+        self.window_opened = true;
+        Ok(lent)
+    }
+
+    pub fn left_for_another_song(&mut self) {
+        self.state_in_doubt = self.window_opened && matches!(self.helping, Helping::Running { .. });
+    }
+
+    pub fn state_in_doubt(&self) -> bool {
+        self.state_in_doubt
+    }
+
     pub fn lent_to_restate(&mut self, wanted: &PluginRef) -> ToRestate {
-        if self.heading_for().state == wanted.state {
+        if !wants_its_state_given(self.heading_for(), wanted, self.state_in_doubt) {
             return ToRestate::NothingToGive;
         }
         match &self.helping {
-            Helping::Running { .. } => self.lent_heading_for(Some(wanted.clone())).map_or(ToRestate::Refused, |lent| ToRestate::Lent(StateToGive { lent, state: wanted.state.clone() })),
+            Helping::Running { .. } => {
+                self.state_in_doubt = false;
+                self.lent_heading_for(Some(wanted.clone())).map_or(ToRestate::Refused, |lent| ToRestate::Lent(StateToGive { lent, state: wanted.state.clone() }))
+            }
             Helping::Lent { restating: Some(_), .. } => ToRestate::OnItsWay,
             Helping::Lent { restating: None, .. } => ToRestate::Refused,
             Helping::NotStarted(_) => ToRestate::NotRunning,
@@ -303,7 +334,7 @@ impl<R: Reported> KeptHelper<R> {
 
     pub fn back(&mut self, lent: Lent, answered: Answered) -> Taken {
         let restating = match mem::replace(&mut self.helping, Helping::NotStarted(NotStarted::TookTooLong)) {
-            Helping::Lent { reported, ticket, restating } if ticket == lent.ticket => {
+            Helping::Lent { reported, ticket, restating, .. } if ticket == lent.ticket => {
                 self.helping = Helping::Running { helper: lent.helper, reported };
                 restating
             }
@@ -347,7 +378,7 @@ impl<R: Reported> KeptHelper<R> {
 
     fn controls_were_set(&mut self, set: Edited) -> io::Result<ControlsSet> {
         let Helping::Running { helper, reported } = &mut self.helping else { return Err(not_running()) };
-        let mut edits = drained(helper, &mut self.plugin, reported);
+        let mut edits = drained(helper.edits(), &mut self.plugin, reported);
         edits.reported_changed |= R::of_edit(&set) != *reported;
         self.plugin.state = set.state;
         self.controls_stale = true;
@@ -388,9 +419,24 @@ impl<R: Reported> KeptHelper<R> {
 
     pub fn edits(&mut self) -> Edits {
         let Helping::Running { helper, reported } = &mut self.helping else { return no_edits() };
-        let edits = drained(helper, &mut self.plugin, reported);
+        let edits = drained(helper.edits(), &mut self.plugin, reported);
         self.controls_stale |= !edits.plugins.is_empty();
         edits
+    }
+
+    pub fn edits_seen(&mut self, look: Look) -> Edits {
+        match look {
+            Look::ByTheWatcher => self.edits(),
+            Look::BeforeAnotherSong => self.edits_before_another_song(),
+        }
+    }
+
+    fn edits_before_another_song(&mut self) -> Edits {
+        match &mut self.helping {
+            Helping::Lent { reported, restating: None, edits, .. } => drained(edits.taken(), &mut self.plugin, reported),
+            Helping::Running { .. } => self.edits(),
+            Helping::Lent { restating: Some(_), .. } | Helping::NotStarted(_) => no_edits(),
+        }
     }
 
     pub fn wants_reading(&mut self) -> bool {
@@ -450,7 +496,7 @@ mod tests {
 
     use saw_core::PluginRef;
 
-    use super::{Edits, Helping, KeptHelper, Latency, News, NotStarted, ToRestate};
+    use super::{Edits, Helping, KeptHelper, Latency, Look, News, NotStarted, ToRestate, wants_its_state_given};
 
     fn quieter(state: u8) -> PluginRef {
         PluginRef { id: "fake:quieter".to_string(), state: vec![state] }
@@ -499,5 +545,20 @@ mod tests {
         assert_eq!(kept.edits(), Edits { plugins: Vec::new(), reported_changed: false });
         assert!(matches!(kept.lent_to_restate(&quieter(2)), ToRestate::NotRunning));
         assert_eq!(kept.plugin.state, vec![1]);
+    }
+
+    #[test]
+    fn a_kept_plugin_is_given_the_songs_state_when_it_differs_or_when_its_window_may_hold_a_change_unheard() {
+        assert!(!wants_its_state_given(&quieter(1), &quieter(1), false));
+        assert!(wants_its_state_given(&quieter(1), &quieter(2), false));
+        assert!(wants_its_state_given(&quieter(1), &quieter(1), true));
+    }
+
+    #[test]
+    fn a_helper_that_did_not_start_is_never_in_doubt_and_has_nothing_to_hand_over_before_another_song() {
+        let mut kept = missing();
+        kept.left_for_another_song();
+        assert!(!kept.state_in_doubt());
+        assert_eq!(kept.edits_seen(Look::BeforeAnotherSong), Edits { plugins: Vec::new(), reported_changed: false });
     }
 }

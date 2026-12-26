@@ -260,9 +260,16 @@ fn replace_session_telling<E: From<String>>(
     let (view, starts) = {
         let mut session = session_taken_now(&state.session)?;
         let mut where_saved = lock(&state.where_saved, "where saved")?;
-        leave(&let_go::Standing::held(state.opened.load(Ordering::SeqCst), &session, &where_saved))?;
-        state.reopen_forgone.store(true, Ordering::SeqCst);
         let mut plugins = lock(&state.plugins, "plugins")?;
+        let heard_last = plugin_helpers::edits_into(&mut session, plugins.edits_before_another_song());
+        if let Err(not_left) = leave(&let_go::Standing::held(state.opened.load(Ordering::SeqCst), &session, &where_saved)) {
+            drop((plugins, where_saved));
+            if heard_last {
+                drop(play_session(state, session)?);
+            }
+            return Err(not_left);
+        }
+        state.reopen_forgone.store(true, Ordering::SeqCst);
         lock(&state.engine, "engine")?.stop();
         let mut for_the_engine = ForTheEngine::default();
         let starts = plugins.planned_for_another_project(replacement.project(), &mut for_the_engine);

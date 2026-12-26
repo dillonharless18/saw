@@ -30,6 +30,7 @@ window (bugs 457).
   (ADR 104); the watcher writes it again after its usual pause.
 - Revert still does not keep a running take or count plugin windows
   before it asks; a plugin-window knob in the last quarter second
-  before the swap is still dropped (bugs 459).
+  before the swap is still dropped (bugs 459). Amended by ADR 164: the
+  swap takes what plugin windows sent before it checks.
 - Only the reopen at launch still swaps with `whatever_stands`
   (bugs 458).

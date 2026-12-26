@@ -50,4 +50,6 @@ mod plugins_that_forget;
 #[cfg(target_os = "macos")]
 mod the_shipped_helper;
 mod plugin_windows;
+#[cfg(target_os = "macos")]
+mod plugin_windows_at_a_swap;
 mod project_fields_read_leniently;

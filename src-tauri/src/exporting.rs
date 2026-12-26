@@ -41,12 +41,20 @@ struct ExportPanel {
     start_in: Option<PathBuf>,
 }
 
+pub(crate) fn exported_project_name(known: Option<&Path>) -> String {
+    known.map(storage::project_name).unwrap_or_else(|| UNTITLED.to_string())
+}
+
+pub(crate) fn export_starts_in(known: Option<&Path>, projects: Option<PathBuf>) -> Option<PathBuf> {
+    known.and_then(Path::parent).map(Path::to_path_buf).or(projects)
+}
+
 fn export_panel(known: Option<&Path>, projects: Option<PathBuf>, export: &Export) -> ExportPanel {
-    let project_name = known.map(storage::project_name).unwrap_or_else(|| UNTITLED.to_string());
+    let project_name = exported_project_name(known);
     ExportPanel {
         title: panel_title_words(&project_name, export.stems.len(), export.mix.is_some()),
         folder_name: format!("{project_name}{EXPORT_FOLDER_SUFFIX}"),
-        start_in: known.and_then(Path::parent).map(Path::to_path_buf).or(projects),
+        start_in: export_starts_in(known, projects),
         project_name,
     }
 }
@@ -130,9 +138,9 @@ fn panic_reason(panic: &(dyn Any + Send)) -> &str {
     panic.downcast_ref::<&str>().copied().or_else(|| panic.downcast_ref::<String>().map(String::as_str)).unwrap_or(NO_REASON_GIVEN)
 }
 
-fn export_end(project_name: &str, midi: &Path, run: impl FnOnce() -> Result<String, String>) -> ExportFinished {
+fn export_end(project_name: &str, shown: &Path, run: impl FnOnce() -> Result<String, String>) -> ExportFinished {
     match catch_unwind(AssertUnwindSafe(run)) {
-        Ok(Ok(words)) => ExportFinished { words, in_finder: Some(midi.to_string_lossy().into_owned()) },
+        Ok(Ok(words)) => ExportFinished { words, in_finder: Some(shown.to_string_lossy().into_owned()) },
         Ok(Err(words)) => ExportFinished { words, in_finder: None },
         Err(panic) => ExportFinished { words: stopped_unexpectedly_words(project_name, panic_reason(panic.as_ref())), in_finder: None },
     }

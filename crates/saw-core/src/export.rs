@@ -4,7 +4,7 @@ use crate::storage::UNTITLED;
 use crate::{Project, TrackId, track_midi_file};
 
 pub const MIDI_ENDING: &str = "mid";
-const STEM_ENDING: &str = "wav";
+pub const WAV_ENDING: &str = "wav";
 const MIX_SUFFIX: &str = " Mix";
 const NOT_IN_A_FILE_NAME: [char; 3] = ['/', '\\', ':'];
 const IN_THEIR_PLACE: char = '-';
@@ -14,11 +14,11 @@ pub fn midi_file_name(project_name: &str) -> String {
 }
 
 pub fn stem_file_name(number: usize, track_name: &str) -> String {
-    format!("{number:02} {}.{STEM_ENDING}", safe_for_a_file(track_name))
+    format!("{number:02} {}.{WAV_ENDING}", safe_for_a_file(track_name))
 }
 
 pub fn mix_file_name(project_name: &str) -> String {
-    format!("{}{MIX_SUFFIX}.{STEM_ENDING}", safe_for_a_file(project_name))
+    format!("{}{MIX_SUFFIX}.{WAV_ENDING}", safe_for_a_file(project_name))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

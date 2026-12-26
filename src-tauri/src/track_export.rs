@@ -41,12 +41,25 @@ fn export_now(state: &AppState, pick: impl FnOnce(&Project) -> Result<TrackId, S
     track_export(project, pick(project)?, |id| name_of(&found, id).to_string())
 }
 
-fn ask_where(app: &AppHandle, window: &tauri::WebviewWindow, export: &TrackExport, start_in: Option<PathBuf>) -> Option<PathBuf> {
-    let mut panel = app.dialog().file().set_parent(window).set_title(export.panel_title()).set_file_name(&export.file_name).add_filter(MIDI_FILTER, &[MIDI_ENDING]);
+pub(crate) struct OneFilePanel<'a> {
+    pub(crate) title: String,
+    pub(crate) file_name: &'a str,
+    pub(crate) filter: &'a str,
+    pub(crate) ending: &'a str,
+    pub(crate) start_in: Option<PathBuf>,
+}
+
+pub(crate) fn ask_for_one_file(app: &AppHandle, window: &tauri::WebviewWindow, asked: OneFilePanel) -> Option<PathBuf> {
+    let OneFilePanel { title, file_name, filter, ending, start_in } = asked;
+    let mut panel = app.dialog().file().set_parent(window).set_title(title).set_file_name(file_name).add_filter(filter, &[ending]);
     if let Some(start_in) = start_in.filter(|folder| folder.is_dir()) {
         panel = panel.set_directory(start_in);
     }
     panel.blocking_save_file().and_then(|chosen| chosen.into_path().ok())
+}
+
+fn ask_where(app: &AppHandle, window: &tauri::WebviewWindow, export: &TrackExport, start_in: Option<PathBuf>) -> Option<PathBuf> {
+    ask_for_one_file(app, window, OneFilePanel { title: export.panel_title(), file_name: &export.file_name, filter: MIDI_FILTER, ending: MIDI_ENDING, start_in })
 }
 
 fn export_asking(app: &AppHandle, window: &tauri::WebviewWindow, state: &AppState, pick: impl FnOnce(&Project) -> Result<TrackId, String>) -> Result<Option<TrackExported>, String> {

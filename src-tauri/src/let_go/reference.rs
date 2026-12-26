@@ -9,6 +9,7 @@ pub(crate) struct Song {
     in_session: Changes,
     in_windows: Changes,
     saved: Changes,
+    latest: Option<Change>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -21,6 +22,7 @@ impl Song {
     pub(crate) fn changed_in_the_session(mut self, change: Change) -> Song {
         self.made.insert(change);
         self.in_session.insert(change);
+        self.latest = Some(change);
         self
     }
 
@@ -31,8 +33,13 @@ impl Song {
     }
 
     pub(crate) fn settled(mut self) -> Song {
+        self.latest = self.in_windows.last().copied().or(self.latest);
         self.in_session.append(&mut self.in_windows);
         self
+    }
+
+    pub(crate) fn latest_in_the_session(&self) -> Option<Change> {
+        self.latest
     }
 
     pub(crate) fn changed_by_an_outside_app(self, change: Change) -> Song {
@@ -78,7 +85,6 @@ impl Song {
     }
 }
 
-#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -123,6 +129,9 @@ mod tests {
         let turned = Song::default().knob_turned(1);
 
         assert_eq!(turned.clone().changed_by_an_outside_app(2).unsaved(), changes(&[1, 2]));
+        assert_eq!(turned.clone().changed_by_an_outside_app(2).latest_in_the_session(), Some(2));
+        assert_eq!(turned.clone().latest_in_the_session(), None);
+        assert_eq!(turned.clone().settled().latest_in_the_session(), Some(1));
         assert!(turned.saved().unsaved().is_empty());
     }
 

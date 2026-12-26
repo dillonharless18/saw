@@ -35,9 +35,8 @@ pub(crate) async fn settle_before_leaving(app: AppHandle) -> Result<ProjectView,
     .map_err(|error| format!("the project was not settled before leaving: {error}"))?
 }
 
-pub(crate) fn settled_to_leave(app: &AppHandle) -> Result<(), String> {
-    let settled = settled_before_leaving(&app.state::<AppState>(), waiting_up_to(GIVE_UP_ON_THE_TAKE_AFTER), |handed_over| emit_handed_over(app, handed_over));
-    settled.map(drop)
+pub(crate) fn settled_to_leave_showing(state: &AppState, show: impl FnMut(HandedOver)) -> Result<(), String> {
+    settled_before_leaving(state, waiting_up_to(GIVE_UP_ON_THE_TAKE_AFTER), show).map(drop)
 }
 
 pub(crate) fn settled_before_leaving(state: &AppState, wait: impl FnMut() -> Wait, show: impl FnMut(HandedOver)) -> Result<ProjectView, String> {

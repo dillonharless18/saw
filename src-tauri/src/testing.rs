@@ -29,7 +29,7 @@ impl FakeWindows {
         self.0.push(change);
     }
 
-    pub(crate) fn knobs_turned(&mut self) -> Vec<saw_core::Command> {
+    pub(crate) fn knobs_turned_taken(&mut self) -> Vec<saw_core::Command> {
         std::mem::take(&mut self.0)
     }
 

@@ -5,6 +5,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use saw_core::{SavePoint, Session};
 use serde::Serialize;
 
+use crate::leaving::settled_to_leave_showing;
+use crate::recorder::HandedOver;
 use crate::where_saved::WhereSaved;
 use crate::{AppState, ProjectView, lock, session_taken_now};
 
@@ -123,6 +125,8 @@ fn only_what_was_let_go(let_go: Option<Work>, stands: Option<Work>) -> bool {
     let_go.is_some() && let_go == stands
 }
 
+pub(crate) type Leave<'a> = &'a dyn Fn(&Standing) -> Result<(), NotLeft>;
+
 #[derive(Default)]
 pub(crate) struct LetGo {
     while_opening: Mutex<Option<Work>>,
@@ -160,6 +164,18 @@ impl LetGo {
         Some((folder, opened))
     }
 
+    pub(crate) fn opening_once_settled<T>(
+        &self,
+        state: &AppState,
+        unsaved_let_go: bool,
+        choose: impl FnOnce() -> Option<PathBuf>,
+        show: impl FnMut(HandedOver),
+        open: impl FnOnce(&Path, Leave<'_>) -> Result<T, NotLeft>,
+    ) -> Option<(PathBuf, Result<T, NotLeft>)> {
+        let settle = || settled_to_leave_showing(state, show);
+        self.through_an_open(state, unsaved_let_go, choose, settle, |folder, let_go_by_the_page| open(folder, &|standing| let_go_by_the_page.or_ask_first(standing)))
+    }
+
     fn while_opening<T>(&self, let_go: Option<Work>, open: impl FnOnce() -> T) -> T {
         *kept(&self.while_opening) = let_go;
         let _until_the_open_ends = UntilTheOpenEnds(self);
@@ -182,6 +198,10 @@ impl LetGo {
     pub(crate) fn through_a_new<T>(&self, state: &AppState, settle: impl FnOnce() -> Result<(), String>, make: impl FnOnce(LetGoByThePage) -> Result<T, NotLeft>) -> Result<T, NotLeft> {
         let before_the_dialog = LetGoByThePage(*kept(&self.before_the_new_dialog));
         before_the_dialog.once_settled(state, settle, make)
+    }
+
+    pub(crate) fn making_new_once_settled<T>(&self, state: &AppState, show: impl FnMut(HandedOver), make: impl FnOnce(Leave<'_>) -> Result<T, NotLeft>) -> Result<T, NotLeft> {
+        self.through_a_new(state, || settled_to_leave_showing(state, show), |let_go_by_the_page| make(&|standing| let_go_by_the_page.or_ask_first(standing)))
     }
 }
 

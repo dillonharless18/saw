@@ -257,16 +257,10 @@ pub(crate) fn opened_or_asking_first(
     unsaved_let_go: bool,
     choose: impl FnOnce() -> Option<PathBuf>,
 ) -> Result<Option<OrAskFirst<OpenedProject>>, String> {
-    let chosen_then_opened = let_go.through_an_open(
-        state,
-        unsaved_let_go,
-        choose,
-        || crate::leaving::settled_to_leave(app),
-        |folder, let_go_by_the_page| {
-            let refused = |name: &str, e| could_not_open_words(name, &e);
-            opened_telling(app, state, folder, refused, safety_copy::asked_with_an_alert(app), |standing| let_go_by_the_page.or_ask_first(standing))
-        },
-    );
+    let chosen_then_opened = let_go.opening_once_settled(state, unsaved_let_go, choose, |handed_over| crate::recorder::emit_handed_over(app, handed_over), |folder, leave| {
+        let refused = |name: &str, e| could_not_open_words(name, &e);
+        opened_telling(app, state, folder, refused, safety_copy::asked_with_an_alert(app), leave)
+    });
     let Some((folder, opened)) = chosen_then_opened else {
         return Ok(None);
     };

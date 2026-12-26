@@ -503,7 +503,7 @@ impl PluginHelpers {
         }
         edits.extend(self.effects.window_edits());
         #[cfg(test)]
-        edits.extend(self.fake_windows.knobs_turned());
+        edits.extend(self.fake_windows.knobs_turned_taken());
         edits
     }
 

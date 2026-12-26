@@ -6,7 +6,7 @@ use saw_core::Session;
 use tauri::{AppHandle, Emitter, Manager, Window, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
-use crate::AppState;
+use crate::{AppState, ProjectView, plugin_tracks};
 use crate::leaving::{GIVE_UP_ON_THE_TAKE_AFTER, Wait, waiting_up_to};
 use crate::let_go::LetGo;
 use crate::recorder::{HandedOver, emit_handed_over, take_kept};
@@ -23,9 +23,10 @@ const NOT_RESPONDING_MESSAGE: &str =
 const QUIT_ANYWAY: &str = "Quit Anyway";
 const DONT_QUIT: &str = "Don\u{2019}t Quit";
 
-fn plugin_windows_settled(app: &AppHandle) {
-    if let Err(error) = crate::plugin_tracks::settled(app) {
-        eprintln!("changes made in plugins' windows were not counted before quitting: {error}");
+fn plugin_windows_settled(state: &AppState, tell: impl FnOnce(Option<ProjectView>)) {
+    match plugin_tracks::windows_settled(state) {
+        Ok(edited) => tell(edited),
+        Err(error) => eprintln!("changes made in plugins' windows were not counted before quitting: {error}"),
     }
 }
 
@@ -53,13 +54,22 @@ fn conversation_waiting_in(where_saved: &Mutex<WhereSaved>) -> bool {
     where_saved.lock().is_ok_and(|where_saved| where_saved.conversation_waiting())
 }
 
+fn unsaved_work_settled_in(state: &AppState, tell: impl FnOnce(Option<ProjectView>), show: impl FnMut(HandedOver)) -> bool {
+    plugin_windows_settled(state, tell);
+    unsaved_once_the_take_is_kept(state, waiting_up_to(GIVE_UP_ON_THE_TAKE_AFTER), show)
+}
+
 fn unsaved_work_now(app: &AppHandle) -> bool {
-    plugin_windows_settled(app);
-    unsaved_once_the_take_is_kept(&app.state::<AppState>(), waiting_up_to(GIVE_UP_ON_THE_TAKE_AFTER), |handed_over| emit_handed_over(app, handed_over))
+    unsaved_work_settled_in(&app.state::<AppState>(), |edited| plugin_tracks::tell_the_page(app, edited), |handed_over| emit_handed_over(app, handed_over))
+}
+
+pub(crate) fn quitting_needs_the_page_to_ask(state: &AppState, let_go: &LetGo, tell: impl FnOnce(Option<ProjectView>), show: impl FnMut(HandedOver)) -> bool {
+    unsaved_work_settled_in(state, tell, show) && unsaved_work_never_let_go(state, let_go)
 }
 
 fn asked_before_quitting(app: &AppHandle) -> bool {
-    unsaved_work_now(app) && unsaved_work_never_let_go(&app.state::<AppState>(), &app.state::<LetGo>()) && asked_the_page(app)
+    let tell = |edited| plugin_tracks::tell_the_page(app, edited);
+    quitting_needs_the_page_to_ask(&app.state::<AppState>(), &app.state::<LetGo>(), tell, |handed_over| emit_handed_over(app, handed_over)) && asked_the_page(app)
 }
 
 fn asked_the_page(app: &AppHandle) -> bool {

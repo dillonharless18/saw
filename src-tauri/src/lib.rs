@@ -305,11 +305,7 @@ fn new_project(
 }
 
 fn made_new_or_asking_first(app: &AppHandle, state: &AppState, let_go: &let_go::LetGo, project: Project) -> Result<let_go::OrAskFirst<ProjectView>, String> {
-    let made = let_go.through_a_new(
-        state,
-        || leaving::settled_to_leave(app),
-        |let_go_by_the_page| made_new(state, project, |standing| let_go_by_the_page.or_ask_first(standing)),
-    );
+    let made = let_go.making_new_once_settled(state, |handed_over| recorder::emit_handed_over(app, handed_over), |leave| made_new(state, project, leave));
     backups::show_in_the_menu(app);
     let_go::left_or_asking_first(state, made)
 }

@@ -170,7 +170,7 @@ fn window_edits_taken(state: &AppState, taking: impl FnOnce(&mut PluginHelpers) 
     Ok(Some(ProjectView::of(&session)))
 }
 
-fn tell_the_page(app: &AppHandle, edited: Option<ProjectView>) {
+pub(crate) fn tell_the_page(app: &AppHandle, edited: Option<ProjectView>) {
     let Some(project) = edited else { return };
     if let Err(error) = app.emit(PLUGIN_EDITED, &project) {
         eprintln!("a change made in a plugin's window was not shown: {error}");
@@ -181,18 +181,13 @@ pub(crate) fn window_edits_looked_at(state: &AppState) -> Result<Option<ProjectV
     window_edits_taken(state, PluginHelpers::window_edits)
 }
 
-fn windows_settled(state: &AppState) -> Result<Option<ProjectView>, String> {
+pub(crate) fn windows_settled(state: &AppState) -> Result<Option<ProjectView>, String> {
     let settled = every_window_settled(&state.plugins)?;
     window_edits_taken(state, |_| settled)
 }
 
 pub(crate) fn settled_in(state: &AppState) -> Result<(), String> {
     windows_settled(state).map(|_the_save_returns_the_project| ())
-}
-
-pub(crate) fn settled(app: &AppHandle) -> Result<(), String> {
-    tell_the_page(app, windows_settled(&app.state::<AppState>())?);
-    Ok(())
 }
 
 fn states_given_back_where_curves_let_go(state: &AppState) -> Result<(), String> {

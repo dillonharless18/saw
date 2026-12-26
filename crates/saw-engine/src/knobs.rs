@@ -52,6 +52,10 @@ impl Effect for Placed {
         self.effect.latency_frames()
     }
 
+    fn rings_on_after_its_track_is_deleted(&self) -> bool {
+        self.effect.rings_on_after_its_track_is_deleted()
+    }
+
     fn placed(&self) -> Option<&EffectPlace> {
         Some(&self.at)
     }

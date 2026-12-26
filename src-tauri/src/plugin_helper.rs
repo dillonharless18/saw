@@ -285,4 +285,8 @@ impl Effect for EffectInAHelper {
     fn latency_frames(&self) -> u32 {
         self.latency_frames
     }
+
+    fn rings_on_after_its_track_is_deleted(&self) -> bool {
+        false
+    }
 }

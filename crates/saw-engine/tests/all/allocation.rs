@@ -175,6 +175,35 @@ fn the_audio_thread_neither_allocates_nor_frees_running_saws_reverb_through_play
     assert_eq!(processed(&mut processor, &mut buffer), 0, "ringing out after stop");
 }
 
+#[test]
+fn the_audio_thread_neither_allocates_nor_frees_ringing_deleted_tracks_out_through_their_reverb_and_latent_effects_an_undo_and_their_let_go() {
+    let p = synth_bass_and_drums();
+    let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
+    let mut buffer = a_block();
+    let [synth, drums] = [0, 2].map(|place| p.tracks()[place].id);
+    handle.put_effects_on(synth, saws_reverb());
+    handle.put_effects_on(drums, latent_effects());
+    handle.load(sequence_of(&p));
+    handle.play();
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "play");
+
+    let mut deleted = p.clone();
+    deleted.apply(Command::RemoveTrack { track: synth }).unwrap();
+    deleted.apply(Command::RemoveTrack { track: drums }).unwrap();
+    handle.put_effects_on(synth, Vec::new());
+    handle.put_effects_on(drums, Vec::new());
+    handle.load(sequence_of(&deleted));
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "two sounding tracks deleted, ringing out");
+
+    handle.put_effects_on(drums, latent_effects());
+    handle.load(sequence_of(&p));
+    assert_eq!(processed(&mut processor, &mut buffer), 0, "a delete undone while the tails ring");
+
+    for _ in 0..10 {
+        assert_eq!(processed(&mut processor, &mut buffer), 0, "rung out and let go");
+    }
+}
+
 fn saws_filter() -> (Vec<Box<dyn Effect>>, FilterDial) {
     let filter = Filter::from_state(SAMPLE_RATE, &[]);
     let dial = filter.dial();

@@ -272,6 +272,16 @@ impl EffectChain {
         self.ahead.as_mut().map(|sources| WorkedAhead { track, sources, at })
     }
 
+    pub fn rings_on_after_its_track_is_deleted(&self) -> bool {
+        self.effects.iter().all(|switched| switched.effect.rings_on_after_its_track_is_deleted())
+    }
+
+    pub fn sources_ringing_out_at(&mut self, frame: u64, cycle: Cycle) -> Option<(u64, &mut Sources)> {
+        let at = if self.works_ahead() { cycle.heard_ahead(frame, self.lead) } else { frame };
+        self.stops_letting_go_once_silent();
+        self.sources_heard().map(|sources| (at, sources))
+    }
+
     pub fn take(&mut self, at: usize, dry: Stereo, levels: StripLevels) {
         self.run[at] = dry;
         self.levels[at] = levels;

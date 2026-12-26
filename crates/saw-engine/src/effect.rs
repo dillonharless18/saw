@@ -17,6 +17,9 @@ pub trait Effect: Send {
     fn placed(&self) -> Option<&EffectPlace> {
         None
     }
+    fn rings_on_after_its_track_is_deleted(&self) -> bool {
+        true
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]

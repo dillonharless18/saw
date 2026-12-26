@@ -61,6 +61,7 @@ mod rendered_positions;
 mod resample;
 mod reverb;
 mod rhythm;
+mod ringing_out;
 mod route;
 mod sample_buffer;
 mod samples;
@@ -196,6 +197,7 @@ use strip_mix::{StripCurves, StripMix, TrackMix};
 use strips::{ChannelStrips, StripLevels};
 use synth::{NoteKey, Place, takes_over};
 use rendered_positions::RenderedPositions;
+use ringing_out::{RINGING_OUT_AT_ONCE, RingingOut};
 use when_heard::HeardLatest;
 
 pub const COMMAND_QUEUE_CAPACITY: usize = 256;
@@ -697,6 +699,20 @@ fn room_for_each_bus(frames: usize) -> KeptRunsOfEachBus {
     Box::new(std::array::from_fn(|_| KeptRuns::with_room(frames)))
 }
 
+fn ringing_out_as(ringing_out: &mut [RingingOut], route: Route) -> Option<&mut RingingOut> {
+    let Route::Leftover(_, sent_as) = route else { return None };
+    ringing_out.iter_mut().find(|ringing| ringing.sent_as() == sent_as)
+}
+
+fn the_next_load_deletes(commands: &mut Consumer<Command>, track: u32) -> bool {
+    let Ok(waiting) = commands.read_chunk(commands.slots()) else { return false };
+    let (first, then) = waiting.as_slices();
+    first.iter().chain(then).find_map(|command| match command {
+        Command::Load(sequence) => Some(slot_among(&sequence.tracks, track).is_none()),
+        _ => None,
+    }) == Some(true)
+}
+
 fn out_of_a_track_chain(chain: &EffectChain, at: usize, reached: &[u64; BUS_SLOTS], sent: impl Iterator<Item = (usize, f32)>, mixed: Stereo, bus_inputs: &mut [Stereo; BUS_SLOTS]) -> Stereo {
     let latency_at = |to: Destination| match to {
         Destination::Master => 0,
@@ -919,6 +935,7 @@ pub struct AudioProcessor {
     owed_this_frame: Vec<(usize, usize, Route)>,
     chains: Vec<Box<EffectChain>>,
     leaving: Vec<Box<EffectChain>>,
+    ringing_out: Vec<RingingOut>,
     chain_slots: [Option<usize>; CHAINS_HELD],
     chain_bus_slots: [Option<usize>; CHAINS_HELD],
     chain_of_bus_slot: [Option<usize>; BUS_SLOTS],
@@ -1024,6 +1041,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             owed_this_frame: Vec::with_capacity(INSTRUMENTS_AT_ONCE),
             chains: Vec::with_capacity(CHAINS_HELD),
             leaving: Vec::with_capacity(CHAINS_LEAVING_AT_ONCE),
+            ringing_out: Vec::with_capacity(RINGING_OUT_AT_ONCE),
             chain_slots: [None; CHAINS_HELD],
             chain_bus_slots: [None; CHAINS_HELD],
             chain_of_bus_slot: [None; BUS_SLOTS],
@@ -1438,6 +1456,9 @@ impl AudioProcessor {
         for chain in &mut self.chains {
             chain.told(now);
         }
+        for ringing in &mut self.ringing_out {
+            ringing.chain_mut().told(now);
+        }
     }
 
     fn work_the_track_chains_beside_the_instruments(&mut self, run: usize) {
@@ -1446,6 +1467,9 @@ impl AudioProcessor {
         self.settle_what_is_owed(None, Some(run));
         start_side_by_side(&mut self.chains, |place, chain| chain.track().is_some() && waiting[place], run, &self.sequence.effect_curves);
         work_the_started_side_by_side(&mut self.chains, |_, chain| chain.track().is_some(), run, &self.sequence.effect_curves);
+        for ringing in &mut self.ringing_out {
+            ringing.work(run, &self.sequence.effect_curves);
+        }
     }
 
     fn chains_owed_by_an_instrument(&self) -> [bool; CHAINS_HELD] {
@@ -1488,6 +1512,9 @@ impl AudioProcessor {
     }
 
     fn settle_on_a_strip(&mut self, at: usize, on: OnAStrip, played: Stereo, run_ends_at: Option<usize>) {
+        if let Some(ringing) = ringing_out_as(&mut self.ringing_out, on.route) {
+            return ringing.adds(at, played);
+        }
         let settled = settled_on_a_strip(on, played);
         let frame = &mut self.run[at];
         frame.mixed = settled.headed.into_iter().fold(frame.mixed, |mixed, (to, heard)| headed_to(to, heard, mixed, &mut self.bus_inputs[at]));
@@ -1671,6 +1698,7 @@ impl AudioProcessor {
             self.run[at] = RunFrame { mixed, ..frame };
         }
         self.chains.iter_mut().filter(|chain| chain.track().is_some()).for_each(|chain| chain.keeps_the_run(run));
+        self.let_go_of_the_chains_rung_out(run);
         if self.bus_slots.in_use() > 0 {
             self.each_bus_over_the_run(run);
         } else {
@@ -1775,6 +1803,10 @@ impl AudioProcessor {
             let sent = self.chain_slots[place].into_iter().flat_map(|slot| self.sends.sent_by(FromSlot::Track(slot), at));
             mixed = out_of_a_track_chain(chain, at, reached, sent, mixed, &mut self.bus_inputs[at]);
         }
+        for ringing in &self.ringing_out {
+            let sent = self.sends.sent_as(ringing.sent_as(), at);
+            mixed = out_of_a_track_chain(ringing.chain(), at, reached, sent, mixed, &mut self.bus_inputs[at]);
+        }
         mixed
     }
 
@@ -1825,6 +1857,10 @@ impl AudioProcessor {
         for (chain, slot) in self.chains.iter_mut().zip(slots).filter(|(chain, _)| chain.track().is_some()) {
             let (dry, levels) = slot.map_or((Stereo::SILENCE, StripLevels::SILENT), |slot| self.strips.taken_out(slot));
             chain.take(at, dry, levels);
+        }
+        for ringing in &mut self.ringing_out {
+            let dry = self.strips.rung_out_as(ringing.sent_as()).unwrap_or(Stereo::SILENCE);
+            ringing.take(at, dry);
         }
     }
 
@@ -2103,6 +2139,7 @@ impl AudioProcessor {
         self.position = self.sequence.carried_from(&old, self.position);
         self.cue = self.cue.map(|cue| self.sequence.carried_from(&old, cue));
         self.carry_the_mix_over_from(&old);
+        self.ring_out_the_chains_of_the_tracks_gone(&old);
         self.live.reroute(rerouted_after_a_load(&self.sequence, &self.strips));
         self.carry_the_recording_over_from(&old);
         self.carry_the_positions_rendered_over_from(&old);
@@ -2189,6 +2226,13 @@ impl AudioProcessor {
 
     fn take_effects_off(&mut self, strip: Strip) {
         let Some(place) = self.chains.iter().position(|held| held.strip() == strip) else { return };
+        if let Strip::Track(track) = strip
+            && self.chains[place].rings_on_after_its_track_is_deleted()
+            && slot_among(&self.sequence.tracks, track).is_some()
+            && the_next_load_deletes(&mut self.commands, track)
+        {
+            return;
+        }
         if matches!(strip, Strip::Track(_)) && self.chains[place].stands_in_while_it_leads() {
             return self.chains[place].waits_to_leave_until_it_leads_by_nothing();
         }
@@ -2201,6 +2245,48 @@ impl AudioProcessor {
             Strip::Track(_) | Strip::Master => {}
             Strip::Bus(_) => self.lead_each_track_through_its_bus(),
         }
+    }
+
+    fn ring_out_the_chains_of_the_tracks_gone(&mut self, old: &Sequence) {
+        let mut place = 0;
+        while place < self.chains.len() {
+            let chain = &self.chains[place];
+            let gone = chain.track().filter(|track| chain.rings_on_after_its_track_is_deleted() && slot_among(&self.sequence.tracks, *track).is_none());
+            let gone = gone.and_then(|track| slot_among(&old.tracks, track));
+            match gone {
+                Some(slot) => {
+                    let chain = self.chains.remove(place);
+                    self.ring_out(chain, slot);
+                }
+                None => place += 1,
+            }
+        }
+    }
+
+    fn ring_out(&mut self, chain: Box<EffectChain>, slot: usize) {
+        let Route::Leftover(levels, sent_as) = self.strips.after_a_load(Route::Track(slot), None) else { return self.hand_back_the_chain(chain) };
+        if self.ringing_out.len() == RINGING_OUT_AT_ONCE {
+            return self.hand_back_the_chain(chain);
+        }
+        self.ringing_out.push(RingingOut::new(chain, levels, sent_as, self.sample_rate));
+        self.strips.ring_out_as(self.ringing_out.iter().map(RingingOut::sent_as));
+    }
+
+    fn let_go_of_the_chains_rung_out(&mut self, run: usize) {
+        self.ringing_out.iter_mut().for_each(|ringing| ringing.after_a_run(run));
+        if !self.ringing_out.iter().any(RingingOut::is_over) {
+            return;
+        }
+        let mut place = 0;
+        while place < self.ringing_out.len() {
+            if self.ringing_out[place].is_over() {
+                let rung_out = self.ringing_out.swap_remove(place);
+                self.hand_back_the_chain(rung_out.into_chain());
+            } else {
+                place += 1;
+            }
+        }
+        self.strips.ring_out_as(self.ringing_out.iter().map(RingingOut::sent_as));
     }
 
     fn let_it_leave(&mut self, chain: Box<EffectChain>) {
@@ -2389,6 +2475,11 @@ impl AudioProcessor {
         for sources in letting_go(&mut self.chains, &mut self.leaving) {
             sources.keep_what_is_still_there(seq, position, rerouted);
         }
+        for ringing in &mut self.ringing_out {
+            if let Some((at, sources)) = ringing.sources_at(position, seq.cycle) {
+                sources.keep_what_is_still_there(seq, at, rerouted);
+            }
+        }
         for through in &mut self.instruments {
             through.keep(|key| seq.heard_until_of(key, position), rerouted);
         }
@@ -2497,7 +2588,8 @@ impl AudioProcessor {
     }
 
     fn every_set_of_sources(&mut self) -> impl Iterator<Item = &mut Sources> {
-        let chains = self.chains.iter_mut().chain(self.leaving.iter_mut());
+        let ringing_out = self.ringing_out.iter_mut().map(RingingOut::chain_mut);
+        let chains = self.chains.iter_mut().map(|chain| &mut **chain).chain(self.leaving.iter_mut().map(|chain| &mut **chain)).chain(ringing_out);
         std::iter::once(&mut self.sources).chain(chains.filter_map(|chain| chain.sources_heard()))
     }
 
@@ -2553,6 +2645,11 @@ impl AudioProcessor {
         }
         for sources in letting_go(&mut self.chains, &mut self.leaving) {
             self.strips.take_all(sources.next_samples(position, fade));
+        }
+        for ringing in &mut self.ringing_out {
+            if let Some((at, sources)) = ringing.sources_at(position, seq.cycle) {
+                self.strips.take_all(sources.next_samples(at, fade));
+            }
         }
         self.free_the_chains_gone_quiet();
     }

@@ -1,6 +1,7 @@
 use crate::used_up_to::UsedUpTo;
 use crate::gains::{Gains, level_glide};
 use crate::heading::{Destination, Heading};
+use crate::ringing_out::RINGING_OUT_AT_ONCE;
 use crate::route::{Route, SentAs};
 use crate::stereo::Stereo;
 
@@ -30,25 +31,38 @@ impl StripLevels {
 const SUMMED_AT_ONCE: usize = 128;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct Summed<K> {
-    sums: [(K, Stereo); SUMMED_AT_ONCE],
+struct Summed<K, const AT_ONCE: usize = SUMMED_AT_ONCE> {
+    sums: [(K, Stereo); AT_ONCE],
     len: usize,
 }
 
-impl<K: Copy + PartialEq> Summed<K> {
-    const fn none(placeholder: K) -> Summed<K> {
-        Summed { sums: [(placeholder, Stereo::SILENCE); SUMMED_AT_ONCE], len: 0 }
+impl<K: Copy + PartialEq, const AT_ONCE: usize> Summed<K, AT_ONCE> {
+    const fn none(placeholder: K) -> Self {
+        Summed { sums: [(placeholder, Stereo::SILENCE); AT_ONCE], len: 0 }
     }
 
     fn add(&mut self, key: K, heard: Stereo) {
         match self.sums[..self.len].iter_mut().find(|(already, _)| *already == key) {
             Some((_, so_far)) => *so_far = *so_far + heard,
-            None if self.len < SUMMED_AT_ONCE => {
+            None if self.len < AT_ONCE => {
                 self.sums[self.len] = (key, heard);
                 self.len += 1;
             }
             None => {}
         }
+    }
+
+    fn add_if_held(&mut self, key: K, heard: Stereo) -> bool {
+        let held = self.sums[..self.len].iter_mut().find(|(already, _)| *already == key);
+        held.map(|(_, so_far)| *so_far = *so_far + heard).is_some()
+    }
+
+    fn of(&self, key: K) -> Option<Stereo> {
+        self.each().iter().find(|(held, _)| *held == key).map(|(_, sum)| *sum)
+    }
+
+    fn silenced(&mut self) {
+        self.sums[..self.len].iter_mut().for_each(|(_, sum)| *sum = Stereo::SILENCE);
     }
 
     fn each(&self) -> &[(K, Stereo)] {
@@ -69,6 +83,7 @@ pub struct ChannelStrips<const SLOTS: usize> {
     in_use: UsedUpTo,
     leftover: Summed<Destination>,
     left_to_send: Summed<SentAs>,
+    ringing_out: Summed<SentAs, RINGING_OUT_AT_ONCE>,
     glide: f32,
 }
 
@@ -83,6 +98,7 @@ impl<const SLOTS: usize> ChannelStrips<SLOTS> {
             in_use: UsedUpTo::NOTHING,
             leftover: Summed::none(Destination::Master),
             left_to_send: Summed::none(SentAs::Nowhere),
+            ringing_out: Summed::none(SentAs::Nowhere),
             glide: level_glide(sample_rate),
         }
     }
@@ -144,6 +160,16 @@ impl<const SLOTS: usize> ChannelStrips<SLOTS> {
         self.in_use.of_mut(&mut self.signals).fill(Stereo::SILENCE);
         self.leftover.clear();
         self.left_to_send.clear();
+        self.ringing_out.silenced();
+    }
+
+    pub fn ring_out_as(&mut self, sent_as: impl Iterator<Item = SentAs>) {
+        self.ringing_out.clear();
+        sent_as.for_each(|sent_as| self.ringing_out.add(sent_as, Stereo::SILENCE));
+    }
+
+    pub fn rung_out_as(&self, sent_as: SentAs) -> Option<Stereo> {
+        self.ringing_out.of(sent_as)
     }
 
     pub fn take(&mut self, route: Route, sample: Stereo) {
@@ -152,6 +178,7 @@ impl<const SLOTS: usize> ChannelStrips<SLOTS> {
                 self.signals[slot] = self.signals[slot] + sample;
                 self.in_use.mark(slot);
             }
+            Route::Leftover(_, sent_as) if self.ringing_out.add_if_held(sent_as, sample) => {}
             Route::Leftover(levels, sent_as) => {
                 for (to, heard) in levels.headed(sample) {
                     self.leftover.add(to, heard);
@@ -256,6 +283,25 @@ mod tests {
 
     fn at(gains: Gains) -> StripLevels {
         StripLevels { gains, heading: Heading::TO_THE_MASTER }
+    }
+
+    #[test]
+    fn a_leftover_sound_whose_deleted_track_rings_out_is_summed_for_its_chain_and_neither_heard_nor_sent_here() {
+        let mut strips = at_levels(1.0, 1.0);
+        let ringing = SentAs::Deleted { slot: 1, at_load: 3 };
+        let other = SentAs::Deleted { slot: 0, at_load: 3 };
+        strips.ring_out_as([ringing].into_iter());
+
+        strips.take(Route::Leftover(at(Gains::both(0.5)), ringing), SIDES_APART);
+        strips.take(Route::Leftover(at(Gains::both(0.5)), ringing), SIDES_APART);
+        strips.take(Route::Leftover(at(Gains::both(0.5)), other), SIDES_APART);
+
+        assert_eq!(strips.rung_out_as(ringing), Some(SIDES_APART + SIDES_APART));
+        assert_eq!((strips.leftover(), strips.left_to_send()), (SIDES_APART * 0.5, &[(other, SIDES_APART * 0.5)][..]));
+        strips.clear();
+        assert_eq!(strips.rung_out_as(ringing), Some(Stereo::SILENCE), "cleared each frame, still held");
+        strips.ring_out_as(std::iter::empty());
+        assert_eq!(strips.rung_out_as(ringing), None);
     }
 
     fn left(gains: Gains) -> Route {

@@ -18,7 +18,7 @@ Considered and not taken:
 ## Consequences
 
 - Re-striking a pad, or replacing an audio region on a full voice, sounds through the track's effects, bus and sends with no step, also on a latent track or bus.
-- A deleted track on a plain bus rings out through it; on its own effects or a latent bus it does not yet (bug 631).
+- A deleted track on a plain bus rings out through it; on its own effects or a latent bus it does not yet (bug 631, since done by ADR 162).
 - A track deleted while its heading glides to another bus keeps the heading as it was at the load, split between the two.
 - A voice replaced twice within one fade, across two tracks, hears the older fade on the newer sound's strip (bug 633).
 - If a deleted track's bus is also deleted, the tail fades with the bus; a new bus taking that bus's slot during the tail would hear the rest of it.

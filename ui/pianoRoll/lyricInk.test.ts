@@ -11,7 +11,7 @@ import { MAX_VELOCITY, MIN_VELOCITY } from "./editing";
 import { padRows, semitoneRows, tickToX, type Viewport } from "./geometry";
 import { groundAsDrawn, readableInk, writtenIn } from "./lyricInk";
 import { ROLL_COLOUR_TOKENS } from "./paintRoll";
-import { addedPaint, liftedOverLive, livePatch, notePaint, notesPaint, repeatPatch, velocityAlpha, type Colours, type Layer, type LyricPaint, type NoteState, type RollGround, type Veil } from "./rollPicture";
+import { addedPaint, livePatch, notePaint, notesPaint, repeatPatch, velocityAlpha, wordsOverLive, type Colours, type Layer, type LyricPaint, type NoteState, type RollGround, type Veil } from "./rollPicture";
 
 const rollColoursOf = (tokens: Readonly<Record<string, string>>): Colours =>
   Object.fromEntries(Object.entries(ROLL_COLOUR_TOKENS).map(([colour, token]) => [colour, tokens[token] ?? ""])) as Colours;
@@ -185,6 +185,8 @@ describe("a lyric on a note, in SAW's own colours and every colour theme of the 
     const kinds = UNDER_VELOCITIES.flatMap((under) => [
       `a note over a repeat of velocity ${under}`,
       `a note under a live note of velocity ${under}`,
+      `a chosen note under a live note of velocity ${under}`,
+      `a note under two live notes of velocity ${under}`,
       ...["proposal heard", "original heard"].flatMap((heard) => [`${heard} over a repeat of velocity ${under}`, `${heard} over a live note of velocity ${under}`]),
     ]);
     const short = wordsUnderTheRule(kinds, (colours, { vp, ground, pitch, startTick, velocity }, kind) => {
@@ -194,11 +196,13 @@ describe("a lyric on a note, in SAW's own colours and every colour theme of the 
       if (kind.startsWith("a note")) {
         const sung: NoteView = { clipId: 1, noteId: 1, trackId: 1, pitch, startTick, durationTicks: 480, velocity, lyric: "la" };
         const plain: NoteState = { selected: none, removed: none, dragged: none, hearingProposal: false, preview: {}, ...ground };
-        if (kind.includes("under a live note")) {
-          const painted = notesPaint([sung], plain, vp);
-          const { paint, overLive } = liftedOverLive(painted.paints[0], sung, plain, vp, painted.left, [patch]);
-          const whole = { ...paint.lyric!, readableOver: [...paint.lyric!.readableOver, ...overLive!.readableOver].sort((one, other) => one.from - other.from) };
-          return leastContrastWithSomethingUnder(colours, whole, notePaint(sung, plain, vp).lyric!, lying, 0, vp);
+        if (kind.includes("live note")) {
+          const state = kind.includes("chosen") ? { ...plain, selected: new Set(["1:1"]) } : plain;
+          const twice = kind.includes("two live notes");
+          const lyingTwice: Lying = twice ? { ...lying, layer: { colour: "note", alpha: 1 - (1 - patch.layer.alpha) ** 2 } } : lying;
+          const { paints, overLive } = wordsOverLive(notesPaint([sung], state, vp), state, vp, twice ? [patch, patch] : [patch]);
+          const whole = { ...paints[0].lyric!, readableOver: [...paints[0].lyric!.readableOver, ...overLive[0].readableOver].sort((one, other) => one.from - other.from) };
+          return leastContrastWithSomethingUnder(colours, whole, notePaint(sung, state, vp).lyric!, lyingTwice, 0, vp);
         }
         return leastContrastWithSomethingUnder(colours, notesPaint([sung], plain, vp, [patch]).paints[0].lyric!, notePaint(sung, plain, vp).lyric!, lying, 1, vp);
       }

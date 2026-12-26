@@ -453,6 +453,7 @@ export interface NotesPainted {
   paints: NotePaint[];
   left: RowPatch[];
   drawnAt: (NoteLike | null)[];
+  laidBy: RowPatch[][];
 }
 
 export function notesPaint(notes: readonly NoteView[], state: NoteState, vp: Viewport, under: readonly RowPatch[] = []): NotesPainted {
@@ -464,7 +465,8 @@ export function notesPaint(notes: readonly NoteView[], state: NoteState, vp: Vie
     laidOn(painted, leftOnTheRoll(drawn[place]));
     return paint;
   });
-  return { paints, left: [...under, ...drawn.flatMap(leftOnTheRoll)], drawnAt: drawn.map(({ body }) => body?.at ?? null) };
+  const laidBy = drawn.map(leftOnTheRoll);
+  return { paints, left: [...under, ...laidBy.flat()], drawnAt: drawn.map(({ body }) => body?.at ?? null), laidBy };
 }
 
 const underItsBody = (at: NoteLike, ghost: NoteLike | null, paintedUnderIt: (at: NoteLike) => Patch[]): Patch[] => [...paintedUnderIt(at), ...onItsRow(at, ghostLeft(ghost))];
@@ -522,10 +524,10 @@ export const repeatPaint = (repeat: RepeatView, vp: Viewport): ShadedRect => ({
 
 const spotOf = (at: NoteLike | null, lyric: LyricPaint | null): WordSpot => (at && lyric ? { pitch: at.pitch, over: rangeOf(at) } : null);
 
-export function oneWordPerSpot(notes: NotesPainted, added: readonly AddedPaint[], addedNotes: readonly NoteLike[], hearingProposal: boolean): { notes: NotesPainted; added: AddedPaint[] } {
+function oneWordEachSpot(notes: NotesPainted, added: AddedPaint[], addedNotes: readonly NoteLike[], hearingProposal: boolean): { notes: NotesPainted; added: AddedPaint[] } {
   const noteSpots = notes.paints.map(({ lyric }, place) => spotOf(notes.drawnAt[place], lyric));
   const addedSpots = added.map(({ lyric }, place) => spotOf(addedNotes[place], lyric));
-  if (hearingProposal) return { notes: { ...notes, paints: withoutWordsWhere(notes.paints, sharingASpot(noteSpots, addedSpots)) }, added: [...added] };
+  if (hearingProposal) return { notes: { ...notes, paints: withoutWordsWhere(notes.paints, sharingASpot(noteSpots, addedSpots)) }, added };
   return { notes, added: withoutWordsWhere(added, sharingASpot(addedSpots, noteSpots)) };
 }
 
@@ -534,24 +536,39 @@ export interface LiftedOverLive {
   overLive: LyricPaint | null;
 }
 
-export function liftedOverLive(paint: NotePaint, at: NoteLike | null, ground: RollGround, vp: Viewport, onTheRows: readonly RowPatch[], live: readonly RowPatch[]): LiftedOverLive {
+export interface AroundAWord {
+  ground: RollGround;
+  vp: Viewport;
+  painted: readonly RowPatch[];
+  paintedLater: readonly RowPatch[];
+  live: readonly RowPatch[];
+}
+
+const spansOf = (patches: readonly Patch[], vp: Viewport) => patches.map(({ over }) => ({ from: tickToX(over.startTick, vp), to: tickToX(over.endTick, vp) }));
+
+export function liftedOverLive(paint: NotePaint, at: NoteLike | null, { ground, vp, painted, paintedLater, live }: AroundAWord): LiftedOverLive {
   const liveOnItsRow = at ? onItsRow(at, live) : [];
   if (!at || !paint.lyric || liveOnItsRow.length === 0) return { paint, overLive: null };
-  const spans = liveOnItsRow.map(({ over }) => ({ from: tickToX(over.startTick, vp), to: tickToX(over.endTick, vp) }));
-  const underEverything = stretchesUnder(at, ground, vp, [...onItsRow(at, onTheRows), ...liveOnItsRow]);
+  const underEverything = stretchesUnder(at, ground, vp, [...onItsRow(at, painted), ...liveOnItsRow]);
+  const lifted = outsideOf(insideOf(underEverything, spansOf(liveOnItsRow, vp)), spansOf(onItsRow(at, paintedLater), vp));
+  if (lifted.length === 0) return { paint, overLive: null };
   return {
-    paint: { ...paint, lyric: { ...paint.lyric, readableOver: outsideOf(paint.lyric.readableOver, spans) } },
-    overLive: { ...paint.lyric, readableOver: insideOf(underEverything, spans) },
+    paint: { ...paint, lyric: { ...paint.lyric, readableOver: outsideOf(paint.lyric.readableOver, lifted) } },
+    overLive: { ...paint.lyric, readableOver: lifted },
   };
 }
 
-function wordsOverLive(notes: NotesPainted, ground: RollGround, vp: Viewport, live: readonly RowPatch[]): { paints: NotePaint[]; overLive: LyricPaint[] } {
+export function wordsOverLive(notes: NotesPainted, ground: RollGround, vp: Viewport, live: readonly RowPatch[]): { paints: NotePaint[]; overLive: LyricPaint[] } {
   const painted = nothingPainted<RowPatch>();
   laidOn(painted, notes.left);
-  const lifted = notes.paints.map((paint, place) => {
+  const later = nothingPainted<RowPatch>();
+  const lifted: LiftedOverLive[] = [];
+  for (let place = notes.paints.length - 1; place >= 0; place--) {
     const at = notes.drawnAt[place];
-    return liftedOverLive(paint, at, ground, vp, at ? paintedUnder(painted, at.pitch, rangeOf(at)) : [], live);
-  });
+    const onIt = (index: typeof painted) => (at ? paintedUnder(index, at.pitch, rangeOf(at)) : []);
+    lifted[place] = liftedOverLive(notes.paints[place], at, { ground, vp, painted: onIt(painted), paintedLater: onIt(later), live });
+    laidOn(later, notes.laidBy[place]);
+  }
   return { paints: lifted.map(({ paint }) => paint), overLive: lifted.flatMap(({ overLive }) => (overLive ? [overLive] : [])) };
 }
 
@@ -629,7 +646,7 @@ export function rollPicture(scene: RollScene): RollPicture {
   const live = scene.live.map(livePatch);
   const painted = notesPaint(project.notes, state, vp, repeats.map(repeatPatch));
   const addedNotes = proposed?.added ?? [];
-  const words = oneWordPerSpot(painted, addedPaints(addedNotes, { ...state, under: [...painted.left, ...live] }, vp), addedNotes, hearingProposal);
+  const words = oneWordEachSpot(painted, addedPaints(addedNotes, { ...state, under: [...painted.left, ...live] }, vp), addedNotes, hearingProposal);
   const notes = wordsOverLive(words.notes, state, vp, live);
   return {
     clearArea: { x: 0, y: 0, width: vp.width + gutter, height: vp.height },

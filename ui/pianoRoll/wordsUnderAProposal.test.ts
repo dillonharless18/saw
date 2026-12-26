@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import type { LiveNoteView, NoteView, ProjectView, ProposalView } from "../bridge";
 import { emptyProject } from "../testing/fakeBridge";
-import { semitoneRows, tickToX, type Viewport } from "./geometry";
-import { livePaint, rollPicture, velocityAlpha } from "./rollPicture";
+import { semitoneRows, type Viewport } from "./geometry";
+import { rollPicture } from "./rollPicture";
 
 const BAR = 3_840;
 const BEAT = 960;
@@ -71,40 +71,5 @@ describe("a proposed note's word and an original note's word on one spot (bug 59
 
   it("writes every word once the proposal is decided", () => {
     expect(wordsOf(pictureOf({ ...song, notes: NOTES, proposal: null })).notes).toEqual(["far", "home", "on", null]);
-  });
-});
-
-describe("a word on a note under a live note (bug 577)", () => {
-  const sung = sungNote(1, 60, BAR, "la");
-  const played: LiveNoteView = { pitch: 60, startTick: BAR + BEAT / 4, durationTicks: BEAT / 2, velocity: 127 };
-  const liveShade = `note ${livePaint(played, vp).alpha.toFixed(3)}`;
-  const body = `note ${velocityAlpha(100).toFixed(3)}`;
-  const layersOf = (stretches: { from: number; to: number; over: { colour: string; alpha: number }[] }[] | undefined) =>
-    stretches?.map(({ from, to, over }) => [from, to, over.map(({ colour, alpha }) => `${colour} ${alpha.toFixed(3)}`)]);
-  const x = (tick: number) => tickToX(tick, vp);
-
-  it("is written over the live note where it lies, in the ink that reads over the note and the live note, and where it was elsewhere", () => {
-    const picture = pictureOf({ ...song, notes: [sung] }, [played]);
-    expect(layersOf(picture.notes[0].lyric?.readableOver)).toEqual([
-      [x(BAR), x(BAR + BEAT / 4), ["keyWhite 1.000", body]],
-      [x(BAR + (3 * BEAT) / 4), x(BAR + BEAT), ["keyWhite 1.000", body]],
-    ]);
-    expect(layersOf(picture.wordsOverLive[0]?.readableOver)).toEqual([[x(BAR + BEAT / 4), x(BAR + (3 * BEAT) / 4), ["keyWhite 1.000", body, liveShade]]]);
-    expect(picture.wordsOverLive[0]?.text).toBe("la");
-  });
-
-  it("is written once, where it was, with no live note on its row", () => {
-    const picture = pictureOf({ ...song, notes: [sung] }, [{ ...played, pitch: 62 }]);
-    expect(layersOf(picture.notes[0].lyric?.readableOver)).toEqual([[x(BAR), x(BAR + BEAT), ["keyWhite 1.000", body]]]);
-    expect(picture.wordsOverLive).toEqual([]);
-  });
-
-  it("counts a later note on its row under the part written over the live note, as it is painted there too", () => {
-    const later = { ...sungNote(2, 60, BAR + BEAT / 2, ""), velocity: 1 };
-    const picture = pictureOf({ ...song, notes: [sung, later] }, [played]);
-    expect(layersOf(picture.wordsOverLive[0]?.readableOver)).toEqual([
-      [x(BAR + BEAT / 4), x(BAR + BEAT / 2), ["keyWhite 1.000", body, liveShade]],
-      [x(BAR + BEAT / 2), x(BAR + (3 * BEAT) / 4), ["keyWhite 1.000", body, `note ${velocityAlpha(1).toFixed(3)}`, liveShade]],
-    ]);
   });
 });

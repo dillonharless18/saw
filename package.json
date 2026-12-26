@@ -11,7 +11,8 @@
     "tauri": "./scripts/tauri.sh",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "cargo clippy --workspace --all-targets -- -D warnings",
+    "lint": "cargo clippy --workspace --all-targets -- -D warnings && npm run lint:ui",
+    "lint:ui": "oxlint --type-aware --deny-warnings --report-unused-disable-directives ui",
     "test:all": "npm run lint && cargo nextest run --workspace && vitest run"
   },
   "dependencies": {
@@ -32,6 +33,8 @@
     "@vitest/coverage-v8": "^5.1.0",
     "eslint-plugin-sonarjs": "^4.2.2",
     "jsdom": "^31.0.1",
+    "oxlint": "1.97.0",
+    "oxlint-tsgolint": "7.0.2009",
     "typescript": "~6.0.3",
     "vite": "^8.3.8",
     "vitest": "^5.1.0"

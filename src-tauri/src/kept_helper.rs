@@ -221,7 +221,7 @@ fn taken<R: Reported>(plugin: &mut PluginRef, reported: &R, edited: Edited, edit
 }
 
 fn drained<R: Reported>(helper: &mut Helper, plugin: &mut PluginRef, reported: &R) -> Edits {
-    let mut edits = Edits { plugins: Vec::new(), reported_changed: false };
+    let mut edits = no_edits();
     for edited in helper.edits() {
         taken(plugin, reported, edited, &mut edits);
     }

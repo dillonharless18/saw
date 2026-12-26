@@ -1,7 +1,7 @@
 use saw_plugin_host::{Found, PluginKind};
 use std::path::Path;
 
-use saw_plugin_host::audio_unit::{ComponentCodes, Declared, code_text, components_declared, found_as, four_char_code, id_of, installed_declared_in, kind_of, maker_and_name, tags_for};
+use saw_plugin_host::audio_unit::{ComponentCodes, apples_own, Declared, code_text, components_declared, found_as, four_char_code, id_of, installed_declared_in, kind_of, maker_and_name, tags_for};
 
 const DLS_MUSIC_DEVICE: &str = "au:aumu:dls :appl";
 const LOWPASS: &str = "au:aufx:lpas:appl";
@@ -137,4 +137,14 @@ fn the_scan_lists_effects_apart_from_instruments_by_their_type() {
     assert!(of(PluginKind::Instrument).all(|plugin| plugin.id.starts_with("au:aumu:")), "{found:?}");
     assert!(of(PluginKind::Effect).all(|plugin| plugin.id.starts_with("au:aufx:")), "{found:?}");
     assert_eq!(found.len(), of(PluginKind::Instrument).count() + of(PluginKind::Effect).count());
+}
+
+#[test]
+fn apples_own_are_only_the_audio_units_apple_makes_with_the_tags_they_declare() {
+    let found = apples_own();
+
+    assert!(found.iter().all(|plugin| plugin.id.ends_with(":appl")), "{found:?}");
+    let lowpass = found.iter().find(|plugin| plugin.id == LOWPASS).expect("AULowpass ships with macOS");
+    assert_eq!(lowpass.declared, ["Effects", "Filter", "Equalizer"]);
+    assert!(found.iter().any(|plugin| plugin.id == DLS_MUSIC_DEVICE));
 }

@@ -11,6 +11,15 @@ use crate::view::StripDto;
 
 pub type Find = Arc<dyn Fn() -> Vec<Found> + Send + Sync>;
 
+#[cfg(not(feature = "check-copy"))]
+pub(crate) fn plugins_installed() -> Find {
+    #[cfg(target_os = "macos")]
+    let find: Find = Arc::new(saw_plugin_host::audio_unit::installed);
+    #[cfg(not(target_os = "macos"))]
+    let find: Find = Arc::new(Vec::new);
+    find
+}
+
 pub const SCAN_THREAD: &str = "plugin scan";
 
 #[derive(Debug)]

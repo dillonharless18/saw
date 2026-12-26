@@ -66,6 +66,7 @@ mod sample_buffer;
 mod samples;
 mod sends;
 mod sides;
+mod silent_clock;
 mod slot_set;
 mod used_up_to;
 mod solos;
@@ -162,6 +163,7 @@ pub use voice_take::{SungPass, after_the_count_in, heard_lately, passes_sung, su
 pub use taught_sounds_kept::{CLIPS_FOLDER, KeptSounds, TAUGHT_SOUNDS_FOLDER, clip_of, clips_in_step, clips_of, keep_split, keep_taught_sounds, taught_sounds_in};
 pub use wav::{Decoded, MOST_FRAMES_A_WAV_FILE_HOLDS, MonoSound, ReadError, WavFileWriter, WavShape, mono_float_wav_file, mono_wav, wav_file, wav_shape};
 pub use when_heard::{Moment, OutputTimestamp, WhenHeard};
+pub use silent_clock::{SILENT_CLOCK_THREAD, start_silent_clock};
 
 use by_tick::starting_on;
 use clip_heard::ClipPlaying;

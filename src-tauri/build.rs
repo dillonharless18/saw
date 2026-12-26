@@ -16,7 +16,11 @@ fn main() {
     println!("cargo:rerun-if-changed={HELPER_INFO}");
     println!("cargo:rerun-if-changed={CONFIG}");
     println!("cargo:rerun-if-env-changed={CONFIG_GIVEN_TO_THE_TAURI_CLI}");
-    let identity::Identity { app_id, product } = this_copy();
+    let copy = this_copy();
+    if let Err(refusal) = identity::built_as_its_identity_says(&copy, std::env::var_os("CARGO_FEATURE_CHECK_COPY").is_some()) {
+        panic!("{refusal}");
+    }
+    let identity::Identity { app_id, product } = copy;
     println!("cargo:rustc-env=SAW_APP_ID={app_id}");
     println!("cargo:rustc-env=SAW_PRODUCT_NAME={product}");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {

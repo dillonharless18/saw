@@ -48,8 +48,7 @@ fn take_snapshot(web_view: *mut AnyObject, taken: mpsc::Sender<Shot>) {
     let _: () = unsafe { msg_send![web_view, takeSnapshotWithConfiguration: whole_view, completionHandler: &*handler] };
 }
 
-#[tauri::command]
-pub(crate) async fn look_at_window(app: AppHandle) -> Result<Response, String> {
+pub(crate) async fn window_png(app: &AppHandle) -> Result<Vec<u8>, String> {
     let window = app.get_webview_window(MAIN_WINDOW).ok_or(NO_WINDOW)?;
     let (taken, shot) = mpsc::channel();
     window
@@ -57,7 +56,12 @@ pub(crate) async fn look_at_window(app: AppHandle) -> Result<Response, String> {
         .map_err(|_| NOT_PICTURED)?;
     let waited = tauri::async_runtime::spawn_blocking(move || shot.recv_timeout(LONGEST_WAIT)).await;
     match waited {
-        Ok(Ok(Some(png))) => Ok(Response::new(png)),
+        Ok(Ok(Some(png))) => Ok(png),
         _ => Err(NOT_PICTURED.to_string()),
     }
+}
+
+#[tauri::command]
+pub(crate) async fn look_at_window(app: AppHandle) -> Result<Response, String> {
+    window_png(&app).await.map(Response::new)
 }

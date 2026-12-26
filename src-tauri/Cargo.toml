@@ -24,6 +24,7 @@ required-features = ["unbundled-bins"]
 [features]
 default = ["unbundled-bins"]
 unbundled-bins = []
+check-copy = []
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

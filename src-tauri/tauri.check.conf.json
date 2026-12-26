@@ -1,0 +1,22 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "SAW Check",
+  "identifier": "com.saw.app.check",
+  "build": {
+    "beforeBuildCommand": "npm run build -- --mode check",
+    "features": ["check-copy"]
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "SAW Check",
+        "width": 1200,
+        "height": 800,
+        "dragDropEnabled": false,
+        "focus": false,
+        "alwaysOnBottom": true,
+        "incognito": true
+      }
+    ]
+  }
+}

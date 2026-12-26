@@ -2,7 +2,7 @@ use std::ptr::{NonNull, null, null_mut};
 
 use objc2_audio_toolbox::{
     AudioComponent, AudioComponentCopyName, AudioComponentDescription, AudioComponentFindNext,
-    AudioComponentGetDescription, kAudioUnitType_Effect, kAudioUnitType_MusicDevice,
+    AudioComponentGetDescription, kAudioUnitManufacturer_Apple, kAudioUnitType_Effect, kAudioUnitType_MusicDevice,
 };
 use objc2_core_foundation::{CFRetained, CFString};
 
@@ -43,12 +43,14 @@ pub fn found_as(codes: ComponentCodes, full_name: &str, declared: Vec<String>) -
     Some(Found { id: id_of(codes)?, name, maker, kind: kind_of(codes)?, declared })
 }
 
-fn every_kind_of(kind: u32) -> AudioComponentDescription {
-    AudioComponentDescription { componentType: kind, componentSubType: 0, componentManufacturer: 0, componentFlags: 0, componentFlagsMask: 0 }
+const ANY: u32 = 0;
+
+fn wanted(kind: u32, maker: u32) -> AudioComponentDescription {
+    AudioComponentDescription { componentType: kind, componentSubType: ANY, componentManufacturer: maker, componentFlags: 0, componentFlagsMask: 0 }
 }
 
 fn codes_of_component(component: AudioComponent) -> Option<ComponentCodes> {
-    let mut description = every_kind_of(0);
+    let mut description = wanted(ANY, ANY);
     let status = unsafe { AudioComponentGetDescription(component, NonNull::from(&mut description)) };
     (status == NO_ERROR).then_some(ComponentCodes {
         kind: description.componentType,
@@ -80,12 +82,19 @@ pub fn installed() -> Vec<Found> {
 }
 
 pub fn installed_declared_in(folders: &[PathBuf]) -> Vec<Found> {
-    let declared = declared_in(folders);
-    LISTED.into_iter().flat_map(|(kind, _)| every_installed(kind, &declared)).collect()
+    installed_by(ANY, folders)
 }
 
-fn every_installed(kind: u32, declared: &[Declared]) -> Vec<Found> {
-    let wanted = every_kind_of(kind);
+pub fn apples_own() -> Vec<Found> {
+    installed_by(kAudioUnitManufacturer_Apple, &[PathBuf::from(APPLES_COMPONENTS)])
+}
+
+fn installed_by(maker: u32, folders: &[PathBuf]) -> Vec<Found> {
+    let declared = declared_in(folders);
+    LISTED.into_iter().flat_map(|(kind, _)| every_installed(wanted(kind, maker), &declared)).collect()
+}
+
+fn every_installed(wanted: AudioComponentDescription, declared: &[Declared]) -> Vec<Found> {
     let mut found = Vec::new();
     let mut component: AudioComponent = null_mut();
     loop {

@@ -1,4 +1,3 @@
-use std::sync::Arc;
 use std::thread;
 use std::time::Duration;
 
@@ -14,7 +13,7 @@ use crate::view::StripDto;
 use crate::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers, PluginNotice, edits_into};
 use crate::curved_knob_grabs::the_curve_wins_notes;
 use crate::plugin_controls::controls_followed;
-use crate::plugin_scan::{Find, PluginsView, name_of, rescan};
+use crate::plugin_scan::{PluginsView, name_of, rescan};
 use crate::{AppState, ProjectView, handed_over, lock, session_taken_now, play_session, track_of};
 
 const PLUGIN_STOPPED: &str = "plugin-stopped";
@@ -75,14 +74,6 @@ impl From<Pressed> for PluginKeyView {
             typing: pressed.typing,
         }
     }
-}
-
-pub(crate) fn plugins_installed() -> Find {
-    #[cfg(target_os = "macos")]
-    let find: Find = Arc::new(saw_plugin_host::audio_unit::installed);
-    #[cfg(not(target_os = "macos"))]
-    let find: Find = Arc::new(Vec::new);
-    find
 }
 
 fn found_now(state: &AppState) -> Result<Vec<Found>, String> {
@@ -340,6 +331,7 @@ fn restarted_named(state: &AppState, track: &str) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use std::path::PathBuf;
+    use std::sync::Arc;
 
     use saw_core::{Command, NotRunning, PluginAt, PluginRef, Project, Session, Sound, TimeSignature};
 

@@ -39,10 +39,12 @@ mod save_carries_audio;
 #[cfg(test)]
 mod summaries_given_back;
 
+#[cfg(any(test, not(feature = "check-copy")))]
 const PROJECTS_FOLDER_IN_MUSIC: &str = "SAW";
 
 const LAST_PROJECT_MARKER: &str = "last-project.txt";
 
+#[cfg(any(test, not(feature = "check-copy")))]
 fn projects_folder_in(music: &Path) -> PathBuf {
     music.join(PROJECTS_FOLDER_IN_MUSIC)
 }
@@ -51,9 +53,13 @@ fn last_project_marker_in(config: &Path) -> PathBuf {
     config.join(LAST_PROJECT_MARKER)
 }
 
+#[cfg(not(feature = "check-copy"))]
 pub(crate) fn projects_folder(app: &AppHandle) -> Option<PathBuf> {
     app.path().audio_dir().ok().map(|music| projects_folder_in(&music))
 }
+
+#[cfg(feature = "check-copy")]
+pub(crate) use crate::check_copy::songs_folder as projects_folder;
 
 pub(crate) fn config_folder(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_config_dir().ok()

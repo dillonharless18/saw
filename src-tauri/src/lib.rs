@@ -3,7 +3,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use saw_core::{BusId, Command, CommandError, Grid, HandStep, ProjectLens, StressOverride, SyllableSplit, WordWay, Place, PlaceStress, ClipId, NoteId, LiveSetting, CountInSwitch, Metronome, NoteRef, Pad, Project, RecordInput, SCALES, Session, Sound, StripSetting, TrackKind, TimeSignature, Track, TrackId, TrackSetting};
-use saw_engine::output::{OutputInfo, start_default_output};
+use saw_engine::output::OutputInfo;
+#[cfg(not(feature = "check-copy"))]
+use saw_engine::output::start_default_output;
 use saw_engine::{AudioPool, DefaultMic, EngineHandle, Keyboards, KeysShowing, Sent, Sequence, audio_regions};
 use serde::{Deserialize, Serialize};
 use tauri::menu::{Menu, MenuEvent};
@@ -17,6 +19,9 @@ pub(crate) use editor_route::PageEditor;
 #[cfg(target_os = "macos")]
 mod apple_speech;
 mod backups;
+#[cfg(any(test, feature = "check-copy"))]
+mod check_copy;
+#[cfg(not(feature = "check-copy"))]
 mod keychain;
 mod asking;
 mod brain;
@@ -853,7 +858,12 @@ fn launch_project() -> Project {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(feature = "check-copy")]
+    let check_folder = check_copy::folder_or_refuse();
+    #[cfg(not(feature = "check-copy"))]
     let (mut handle, info) = start_default_output().expect("failed to start audio output");
+    #[cfg(feature = "check-copy")]
+    let (mut handle, info) = check_copy::silent_output().expect("failed to start the silent clock");
     eprintln!("{}", output_words(&info));
 
     let project = launch_project();
@@ -886,14 +896,20 @@ pub fn run() {
         grid_step_sent: AtomicU64::default(),
         plugins: Arc::new(Mutex::new(plugin_helpers::PluginHelpers::new(plugin_tracks::live_helper_start(info.sample_rate)))),
         scan: Arc::default(),
-        find: plugin_tracks::plugins_installed(),
+        #[cfg(not(feature = "check-copy"))]
+        find: plugin_scan::plugins_installed(),
+        #[cfg(feature = "check-copy")]
+        find: check_copy::apples_own_plugins(),
         learned_stresses: learned_stresses::LearnedStresses::default(),
         saved_lenses: saved_lenses::SavedLenses::default(),
         sample_rate: info.sample_rate,
     };
     let engine = Arc::clone(&state.engine);
 
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(feature = "check-copy")]
+    let builder = builder.manage(check_folder).activate_ignoring_other_apps(false);
+    builder
         .plugin(tauri_plugin_dialog::init())
         .manage(state)
         .manage(quit::MacosQuitState::default())
@@ -903,6 +919,8 @@ pub fn run() {
         .on_menu_event(on_menu_event)
         .on_window_event(quit::on_window_event)
         .setup(move |app| {
+            #[cfg(feature = "check-copy")]
+            check_copy::kept_back(app);
             learned_stresses::start_as_kept(app.handle());
             saved_lenses::start_as_kept(app.handle());
             layouts::start_as_kept(app.handle(), launch_project());
@@ -1095,8 +1113,14 @@ pub fn run() {
             tools::set_hearing,
             tools::pick_variation,
             tools::pick_variation_named,
+            #[cfg(not(feature = "check-copy"))]
             keychain::get_api_key,
-            keychain::set_api_key
+            #[cfg(not(feature = "check-copy"))]
+            keychain::set_api_key,
+            #[cfg(feature = "check-copy")]
+            check_copy::check_keep_picture,
+            #[cfg(feature = "check-copy")]
+            check_copy::check_done,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

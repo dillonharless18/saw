@@ -386,3 +386,7 @@ _Avoid_: release, production, installed SAW
 **Dev copy**:
 "SAW Dev", what `npm run tauri dev` runs from a checkout, under the identifier `com.saw.app.dev`, with its own settings and its own channel to outside apps. Merges reload or restart it.
 _Avoid_: debug build, dev server
+
+**SAW Check**:
+A third copy, `com.saw.app.check`, built with the `check-copy` feature (ADR 152) for agents to check a build unattended: no keychain, no sound output, Apple's own Audio Units only, a scripted Claude, songs only in the folder given at launch, and a window that never comes forward.
+_Avoid_: test build, CI copy

@@ -196,6 +196,10 @@ fn session_taken_now(session: &Mutex<Session>) -> Result<MutexGuard<'_, Session>
 
 #[tauri::command]
 fn toggle_playback(state: tauri::State<'_, AppState>) -> Result<(), String> {
+    played_or_stopped(&state)
+}
+
+fn played_or_stopped(state: &AppState) -> Result<(), String> {
     let answer = lock(&state.engine, "engine").and_then(|mut engine| what_the_toggle_answers(engine.toggle()));
     if let Err(words) = &answer {
         eprintln!("play or stop: {words}");
@@ -212,6 +216,10 @@ fn what_the_toggle_answers(sent: Sent) -> Result<(), String> {
 
 #[tauri::command]
 fn seek(state: tauri::State<'_, AppState>, tick: u64) -> Result<(), String> {
+    sought(&state, tick)
+}
+
+fn sought(state: &AppState, tick: u64) -> Result<(), String> {
     let frame = session_taken_now(&state.session)?
         .project()
         .frame_at_tick(tick, state.sample_rate);

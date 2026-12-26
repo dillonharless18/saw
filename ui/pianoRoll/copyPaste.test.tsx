@@ -1,9 +1,3 @@
-// Seam: copying, cutting and pasting notes with ⌘C, ⌘X and ⌘V, end to end
-// through the UI.
-//
-// The bridge is faked at the IPC boundary; `respond` and `respondBatch` play
-// the Rust core. What was copied is held by the app, not the system clipboard.
-
 import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -22,7 +16,6 @@ afterEach(() => {
 });
 
 const BEAT = 960;
-/** `low` as the core is asked to add it at `startTick`. */
 const lowAt = (startTick: number) => ({
   type: "addNote",
   trackId: 1,
@@ -32,7 +25,6 @@ const lowAt = (startTick: number) => ({
   velocity: low.velocity,
 });
 const pasted: NoteView = { ...low, noteId: 3, startTick: 2 * BEAT };
-/** The project once the core has pasted `low` at beat 3, as its step 1. */
 const withPasted: ProjectView = { ...project, notes: [low, high, pasted], doneSteps: [1] };
 
 async function renderApp(bridge = createFakeBridge(project)) {
@@ -40,7 +32,6 @@ async function renderApp(bridge = createFakeBridge(project)) {
   return { bridge, canvas };
 }
 
-/** Press a key with ⌘ held and focus on the window. */
 const pressCommand = (key: string, init: KeyboardEventInit = {}) => pressKey(key, { metaKey: true, ...init });
 
 const movePlayhead = (bridge: ReturnType<typeof createFakeBridge>, tick: number) => act(() => bridge.emitPlayhead(tick));
@@ -57,17 +48,14 @@ describe("copy and paste", () => {
     const paste = await pressCommand("v");
 
     expect(bridge.batches).toEqual([[lowAt(2 * BEAT)]]);
-    // Copying changes nothing.
     expect(bridge.commands).toEqual([]);
     expect(copy.defaultPrevented && paste.defaultPrevented).toBe(true);
   });
 
   it("keeps several notes as far apart as they were", async () => {
-    // A second note two beats after `low` starts.
     const later: NoteView = { clipId: 1, noteId: 2, trackId: 1, pitch: 69, startTick: 2 * BEAT, durationTicks: 480, velocity: 80, lyric: "" };
     const { bridge, canvas } = await renderApp(createFakeBridge({ ...project, notes: [low, later] }));
     await click(canvas, onLow);
-    // 0.1 px per tick after the 44 px gutter: x 250 is inside `later`; y 50 is its row.
     await click(canvas, { clientX: 44 + 210, clientY: 50 }, { shiftKey: true });
     expect(screen.getByText("2 notes selected")).toBeTruthy();
 
@@ -112,7 +100,6 @@ describe("copy and paste", () => {
 
     movePlayhead(bridge, BEAT + 200);
     await pressCommand("v");
-    // The project is 7_680 ticks long; the last 1/16 step starts at 7_440.
     movePlayhead(bridge, 7_670);
     await pressCommand("v");
 
@@ -197,7 +184,6 @@ describe("a paste that cannot be made", () => {
     await click(canvas, onLow);
     await click(canvas, onHigh, { shiftKey: true });
     await pressCommand("c");
-    // Two bars long: `high`, a bar after `low`, would land in bar 3.
     movePlayhead(bridge, 3_840);
 
     await pressCommand("v");
@@ -259,7 +245,6 @@ describe("keys that are not for the notes", () => {
 
     expect(copy.defaultPrevented || cut.defaultPrevented).toBe(false);
     expect(bridge.commands).toEqual([]);
-    // What was copied before is still what pastes.
     window.getSelection()?.removeAllRanges();
     await pressCommand("v");
     expect(bridge.batches[0][0]).toMatchObject({ pitch: high.pitch });

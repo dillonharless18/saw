@@ -1,8 +1,3 @@
-// Seam: changing how hard the selected notes are played, by the Velocity
-// field and by Option-Up/Down, end to end through the UI.
-//
-// The bridge is faked at the IPC boundary; `respond` plays the Rust core.
-
 import { cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -27,7 +22,6 @@ import {
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
-// The fixture's notes are both played at 100. These stand for a quiet note, and the size of one key step.
 const QUIET = 40;
 const STEP = 10;
 const quietHigh: NoteView = { ...high, velocity: QUIET };
@@ -40,7 +34,6 @@ async function renderApp(bridge = createFakeBridge(project)) {
 const field = () => screen.queryByLabelText("Velocity") as HTMLInputElement | null;
 const louderKey = (init: KeyboardEventInit = {}) => pressKey("ArrowUp", { altKey: true, ...init });
 const quieterKey = (init: KeyboardEventInit = {}) => pressKey("ArrowDown", { altKey: true, ...init });
-/** `note` as the core is asked to set it. */
 const set = (note: NoteView, velocity: number) => ({ ...ref(note), velocity });
 
 describe("the Velocity field", () => {
@@ -155,14 +148,12 @@ describe("Option-Up and Option-Down", () => {
     const up = await louderKey();
 
     expect(bridge.commands).toEqual([]);
-    // Still ours: the page does not scroll instead.
     expect(up.defaultPrevented).toBe(true);
   });
 
   it("change it again for each repeat of a held key, from where the last one left it", async () => {
     const { bridge, canvas } = await renderApp();
     await click(canvas, onLow);
-    // The core does as asked.
     bridge.respond = (command) => {
       const velocity = command.type === "setVelocities" ? command.notes[0].velocity : low.velocity;
       return { project: { ...project, notes: [{ ...low, velocity }, high] }, notes: [ref(low)] };
@@ -192,7 +183,6 @@ describe("Option-Up and Option-Down", () => {
 
     await louderKey(init);
 
-    // Shift-Option-Up is not a move either.
     expect(bridge.commands).toEqual([]);
   });
 

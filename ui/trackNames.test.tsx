@@ -1,9 +1,3 @@
-// Seam: renaming and deleting tracks in the track list, through the UI.
-//
-// The bridge is faked at the IPC boundary; `respond` and `respondHistory`
-// play the Rust core, which owns the rules for a track's name and takes a
-// deleted track's notes with it.
-
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -33,7 +27,6 @@ const threeTracks: ProjectView = {
   ],
   notes: [low, high, bassNote],
 };
-/** `threeTracks` without the track `id` and its notes, as the core leaves it after a delete (its step 1). */
 const without = (id: number): ProjectView => ({
   ...threeTracks,
   tracks: threeTracks.tracks.filter((track) => track.id !== id),
@@ -133,7 +126,6 @@ describe("renaming a track", () => {
     await user.keyboard("Synth{Enter}");
 
     await waitFor(() => expect(notice()).toBe('Could not rename the track: there is already a track called "Synth"'));
-    // Still open, to be put right; Escape gives the old name back.
     expect(nameBox()?.value).toBe("Synth");
     expect(document.activeElement).toBe(nameBox());
     await user.keyboard("{Escape}");
@@ -262,7 +254,6 @@ describe("deleting a track", () => {
     await user.click(deleteButton("Bass"));
     await waitFor(() => expect(names()).toEqual(["Synth", "Lead"]));
     expect(showing()).toBe("Synth");
-    // The core undoes step 1: the track is back, and its note with it.
     bridge.respondHistory = () => ({ project: { ...threeTracks, redoStep: 1 }, notes: [ref(bassNote)] });
 
     await pressKey("z", { metaKey: true });
@@ -292,7 +283,6 @@ describe("deleting a track", () => {
     bridge.respondHistory = () => ({ project: { ...threeTracks, redoStep: 1 }, notes: [ref(bassNote)] });
     await pressKey("z", { metaKey: true });
     await waitFor(() => expect(showing()).toBe("Bass"));
-    // The core redoes the delete.
     bridge.respondHistory = () => ({ project: without(BASS), notes: [] });
 
     await pressKey("z", { metaKey: true, shiftKey: true });
@@ -362,7 +352,6 @@ describe("the track shown after one has gone", () => {
 
   it("is none when the track is still there, or was never there", () => {
     expect(neighbourOf(threeTracks, threeTracks, BASS)).toBeNull();
-    // Asked for the one before (the track went because what made it was undone): the one before, or after if it was first.
     expect(neighbourOf(threeTracks, without(BASS), BASS, "before")).toBe(threeTracks.tracks[0].id);
     expect(neighbourOf(threeTracks, without(threeTracks.tracks[0].id), threeTracks.tracks[0].id, "before")).toBe(BASS);
     expect(neighbourOf(threeTracks, without(BASS), 99)).toBeNull();

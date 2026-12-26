@@ -1,6 +1,3 @@
-// Seam: the tempo, set by hand in the header, through the UI.
-// The bridge is faked at the IPC boundary; `respond` plays the Rust core.
-
 import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -14,7 +11,7 @@ beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
 async function renderApp() {
-  const bridge = createFakeBridge(project); // 120 bpm
+  const bridge = createFakeBridge(project);
   bridge.respond = (command) => ({
     project: command.type === "setTempo" ? { ...project, tempoBpm: command.bpm } : project,
     notes: [],
@@ -38,7 +35,6 @@ describe("the Tempo field", () => {
 
     expect(bridge.commands).toEqual([{ type: "setTempo", bpm: 95 }]);
     expect(tempo.value).toBe("95");
-    // The keyboard is handed back, so Space plays and ⌘Z undoes straight away.
     expect(document.activeElement).not.toBe(tempo);
   });
 

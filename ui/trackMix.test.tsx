@@ -1,9 +1,3 @@
-// Seam: mute, solo and volume on each track, through the UI.
-//
-// The bridge is faked at the IPC boundary: its `setTrackSetting` plays the
-// Rust core, which keeps the setting (saved with the project, not an undo
-// step) and has the engine play each track at its level.
-
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -23,7 +17,6 @@ afterEach(cleanup);
 
 const SYNTH = 1;
 const BASS = 2;
-/** A quiet setting of the fader, well below rest. */
 const QUIET = 0.3;
 const twoTracks: ProjectView = { ...project, tracks: [track(SYNTH, "Synth"), track(BASS, "Bass")] };
 
@@ -37,18 +30,14 @@ const trackList = () => screen.getByRole("navigation", { name: "Tracks" });
 const muteButton = (name: string) => within(trackList()).getByRole("button", { name: `${name}: mute` });
 const soloButton = (name: string) => within(trackList()).getByRole("button", { name: `${name}: solo` });
 const fader = (name: string) => within(trackList()).getByRole("slider", { name: `${name}: volume` });
-/** Where a fader stands, 0 to 100. */
 const position = (name: string) => Number(fader(name).getAttribute("aria-valuenow"));
 const isOn = (button: HTMLElement) => (button.getAttribute("aria-pressed") ?? button.getAttribute("aria-checked")) === "true";
-/** How wide a fader is taken to be on screen: jsdom lays nothing out, so it is told. */
 const FADER_WIDTH = 200;
-/** The fader of `name`, laid out from x 0 to `FADER_WIDTH`. */
 function laidOut(name: string) {
   const element = fader(name);
   element.getBoundingClientRect = () => ({ left: 0, width: FADER_WIDTH, top: 0, height: 16 }) as DOMRect;
   return element;
 }
-/** The x of a position (0 to 100) on a laid-out fader: the thumb's centre stops half a thumb short of each end. */
 const at = (steps: number) => ({ clientX: FADER_END_INSET + (steps / 100) * (FADER_WIDTH - 2 * FADER_END_INSET) });
 const press = (name: string, steps: number, init: object = {}) =>
   act(async () => {
@@ -69,7 +58,6 @@ describe("a track's row", () => {
 
     expect([isOn(muteButton("Synth")), isOn(soloButton("Synth"))]).toEqual([true, false]);
     expect([isOn(muteButton("Bass")), isOn(soloButton("Bass"))]).toEqual([false, true]);
-    // The fader runs from 0 to 100, and rests at its top.
     expect(position("Synth")).toBe(100);
     expect(fader("Synth").getAttribute("aria-valuemax")).toBe("100");
     expect(position("Bass")).toBe(QUIET * 100);
@@ -162,7 +150,6 @@ describe("the volume fader", () => {
 
     await press("Bass", 30);
     await dragTo(55);
-    // Past either end, it stops at the end.
     await dragTo(140);
     expect(position("Bass")).toBe(100);
     await dragTo(-20);
@@ -176,7 +163,6 @@ describe("the volume fader", () => {
 
   it("shows where it is dragged to at once, and sends the core only the first and the latest position while the core is busy", async () => {
     const { bridge } = await renderApp();
-    // The core takes its time over each change.
     const waiting: (() => void)[] = [];
     const answered = bridge.setTrackSetting.bind(bridge);
     bridge.setTrackSetting = async (trackId, setting) => {
@@ -190,11 +176,9 @@ describe("the volume fader", () => {
     await dragTo(50);
     await dragTo(60);
     expect(position("Bass")).toBe(60);
-    // Only the first has gone to the core so far.
     expect(waiting).toHaveLength(1);
 
     await answer();
-    // Then the latest, not the ones in between.
     expect(waiting).toHaveLength(1);
     await answer();
     await letGo();
@@ -221,7 +205,6 @@ describe("the volume fader", () => {
   it("takes a press on the outer half of its thumb, at either end", async () => {
     await renderApp();
 
-    // The thumb at rest reaches the very end of the fader.
     await act(async () => {
       fireEvent.mouseDown(laidOut("Bass"), { button: 0, clientX: FADER_WIDTH - 1 });
     });
@@ -251,7 +234,6 @@ describe("the volume fader", () => {
     await renderApp();
     await press("Bass", 30);
 
-    // The pointer comes back with no button held.
     await act(async () => {
       fireEvent.mouseMove(window, { buttons: 0, ...at(70) });
     });
@@ -279,7 +261,6 @@ describe("the volume fader", () => {
     await press("Bass", 30);
     await letGo();
 
-    // The bass was at rest, and still is.
     expect(position("Bass")).toBe(100);
   });
 
@@ -307,7 +288,6 @@ describe("the volume fader", () => {
     await pressKey("End", {}, fader("Synth"));
     expect(position("Synth")).toBe(100);
 
-    // The arrows were the fader's: the selected note did not move.
     expect(bridge.commands).toEqual([]);
     expect(down.defaultPrevented).toBe(true);
   });

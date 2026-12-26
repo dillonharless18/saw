@@ -1,8 +1,3 @@
-// Seam: duplicating the selection with ⌘D, end to end through the UI.
-//
-// The bridge is faked at the IPC boundary; `respondBatch` plays the Rust
-// core, which makes the copies as one undo step or none at all.
-
 import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -18,10 +13,8 @@ import { click, high, low, onHigh, onLow, pressKey, project, ref, useFixedRollSi
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
-// `low` is a quarter note at the very start: its copy starts where it ends.
 const LOW_END = low.startTick + low.durationTicks;
 const copyOfLow: NoteView = { ...low, noteId: 3, startTick: LOW_END };
-/** The project once the core has made the copy, as its step 1. */
 const withCopy: ProjectView = { ...project, notes: [low, high, copyOfLow], doneSteps: [1] };
 
 async function renderApp(bridge = createFakeBridge(project)) {
@@ -49,7 +42,6 @@ describe("duplicating the selection", () => {
   });
 
   it("copies several notes together, keeping their spacing", async () => {
-    // A second note an eighth long, a beat after `low` ends: the pair spans 0 to 2_400.
     const later: NoteView = { clipId: 1, noteId: 2, trackId: 1, pitch: 69, startTick: 1_920, durationTicks: 480, velocity: 80, lyric: "" };
     const { bridge, canvas } = await renderApp(createFakeBridge({ ...project, notes: [low, later] }));
     await click(canvas, onLow);
@@ -85,7 +77,6 @@ describe("duplicating the selection", () => {
     await click(canvas, onLow);
     bridge.respondBatch = () => ({ project: withCopy, notes: [ref(copyOfLow)] });
     await pressDuplicate();
-    // The core undoes step 1: the copy is gone, and the step can be redone.
     bridge.respondHistory = () => ({ project: { ...project, doneSteps: [], redoStep: 1 }, notes: [] });
 
     await pressKey("z", { metaKey: true });
@@ -104,12 +95,10 @@ describe("duplicating the selection", () => {
     bridge.respondBatch = () => ({ project: withBoth, notes: [ref(second)] });
     await pressDuplicate();
 
-    // Undo step 2: the second copy goes, the first copy (what it was made from) is selected.
     bridge.respondHistory = () => ({ project: { ...withCopy, redoStep: 2 }, notes: [] });
     await pressKey("z", { metaKey: true });
     expect(readout()).toMatch(/^D3 · 1\.2/);
 
-    // Undo step 1: the first copy goes, the original is selected.
     bridge.respondHistory = () => ({ project: { ...project, doneSteps: [], redoStep: 1 }, notes: [] });
     await pressKey("z", { metaKey: true });
     expect(readout()).toMatch(/^D3 · 1\.1/);
@@ -126,7 +115,6 @@ describe("duplicating the selection", () => {
     await click(canvas, onHigh);
     expect(readout()).toMatch(/^A4 · /);
 
-    // Nothing left to undo: the core hands the same project back.
     await pressKey("z", { metaKey: true });
 
     expect(readout()).toMatch(/^A4 · /);
@@ -137,11 +125,9 @@ describe("duplicating the selection", () => {
     await click(canvas, onLow);
     bridge.respondBatch = () => ({ project: withCopy, notes: [ref(copyOfLow)] });
     await pressDuplicate();
-    // Another project is opened: same note ids, and its steps count from 1 again.
     bridge.pickedInOpenPanel = { project: { ...project, doneSteps: [1] }, name: "Other" };
     await pressKey("o", { metaKey: true });
     await waitFor(() => expect(shownName()).toBe("Other"));
-    // The roll is a new one for the new project.
     await letTheAppRunItsEffects();
     await click(screen.getByLabelText("Piano roll"), onHigh);
 
@@ -164,7 +150,6 @@ describe("duplicating the selection", () => {
 
 describe("a duplicate that cannot be made", () => {
   it("is not sent when a copy would start beyond the end of the project, and says so", async () => {
-    // `low` and `high` together span 0 to 4_320, so the copy of `high` would start at 8_160: past the 2 bars.
     const { bridge, canvas } = await renderApp();
     await click(canvas, onLow);
     await click(canvas, onHigh, { shiftKey: true });

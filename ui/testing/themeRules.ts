@@ -2,20 +2,20 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect } from "vitest";
 
-const theme = readFileSync(join(__dirname, "..", "theme.css"), "utf8");
+export const themeText = readFileSync(join(__dirname, "..", "theme.css"), "utf8");
 
 const blockOpening = (opening: string) => {
-  const at = theme.indexOf(opening);
+  const at = themeText.indexOf(opening);
   if (at === -1) throw new Error(`theme.css has no "${opening}" block`);
-  return theme.slice(at, theme.indexOf("}", at));
+  return themeText.slice(at, themeText.indexOf("}", at));
 };
 
 export const tokenBlocks = { dark: blockOpening(":root {"), light: blockOpening(':root[data-theme="light"] {') } as const;
 
 export const rule = (selector: string) => {
-  const at = theme.indexOf(`\n${selector} {`);
+  const at = themeText.indexOf(`\n${selector} {`);
   expect(at).toBeGreaterThan(-1);
-  return theme.slice(at, theme.indexOf("}", at));
+  return themeText.slice(at, themeText.indexOf("}", at));
 };
 
 const declaresIn = (body: string, property: string, value: string) => new RegExp(`\\s${property}:\\s*${value};`).test(body);
@@ -23,10 +23,10 @@ const declaresIn = (body: string, property: string, value: string) => new RegExp
 export const declares = (selector: string, property: string, value: string) => declaresIn(rule(selector), property, value);
 
 const mediaBlock = (query: string) => {
-  const at = theme.indexOf(`\n@media ${query} {`);
+  const at = themeText.indexOf(`\n@media ${query} {`);
   expect(at).toBeGreaterThan(-1);
-  const end = theme.indexOf("\n}", at);
-  return theme.slice(at, end);
+  const end = themeText.indexOf("\n}", at);
+  return themeText.slice(at, end);
 };
 
 export const declaresWhen = (query: string, selector: string, property: string, value: string) => {
@@ -49,7 +49,7 @@ export const token = (selector: string, property: string) => {
 };
 
 export const allRules = () =>
-  [...theme.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selectors, body]) => ({
+  [...themeText.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selectors, body]) => ({
     selectors: selectors.split(",").map((each) => each.trim().split("\n").pop()!.trim()),
     body,
   }));

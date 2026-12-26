@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { act, cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
@@ -9,10 +6,9 @@ import App from "../App";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { createScriptedProvider } from "../testing/scriptedProvider";
-import { declares, rule } from "../testing/themeRules";
+import { declares, rule, themeText } from "../testing/themeRules";
 import { SETTINGS_PANES } from "./settingsPanes";
 
-const theme = readFileSync(join(__dirname, "..", "theme.css"), "utf8");
 
 afterEach(cleanup);
 
@@ -174,8 +170,8 @@ describe("the kept colour theme in the gallery", () => {
 
 describe("SAW's own colours", () => {
   it("are also given to anything marked as showing them, so the SAW picture stays SAW's while another colour theme is on the page", () => {
-    expect(theme.startsWith(".saws-own-colours,\n:root {\n")).toBe(true);
-    expect(theme).toContain('\n:root[data-theme="light"] .saws-own-colours,\n:root[data-theme="light"] {\n');
+    expect(themeText.startsWith(".saws-own-colours,\n:root {\n")).toBe(true);
+    expect(themeText).toContain('\n:root[data-theme="light"] .saws-own-colours,\n:root[data-theme="light"] {\n');
   });
 });
 
@@ -284,7 +280,7 @@ describe("Remember My Preferences", () => {
 describe("headings and hints", () => {
   it("puts a choice's heading on its own full line, its choices stacked below", () => {
     expect(rule(".settings-choice > legend")).not.toContain("float");
-    expect(theme).not.toMatch(/legend[^{]*\{[^}]*float/);
+    expect(themeText).not.toMatch(/legend[^{]*\{[^}]*float/);
     expect(declares(".settings-choice", "flex-direction", "column")).toBe(true);
   });
 

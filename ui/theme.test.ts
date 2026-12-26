@@ -2,11 +2,10 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { allRules, declares, declaresWhen, rule, stylesheetColours, token, tokenBlocks } from "./testing/themeRules";
+import { allRules, declares, declaresWhen, rule, stylesheetColours, themeText, token, tokenBlocks } from "./testing/themeRules";
 import { contrast, ON_FILL } from "./themeContrast";
 import { TRACK_COLOURS, colourToken } from "./trackColours";
 
-const theme = readFileSync(join(__dirname, "theme.css"), "utf8");
 const { dark, light } = tokenBlocks;
 const themes = [
   ["dark", dark],
@@ -17,7 +16,7 @@ const defines = (block: string, token: string) => new RegExp(`\\s${token}:\\s*[^
 describe("the theme the page picks", () => {
   it("lights the page by its data-theme, so SAW's own choice wins over macOS's", () => {
     expect(light.startsWith(':root[data-theme="light"] {')).toBe(true);
-    expect(theme).not.toContain("prefers-color-scheme");
+    expect(themeText).not.toContain("prefers-color-scheme");
   });
 
   it.each(themes)("draws the system's own controls in the %s theme's scheme", (name, block) => {
@@ -313,8 +312,8 @@ describe("edges on grounds where the usual edge colour is lost", () => {
   it("edges the proposal bar's buttons in the text colour, and the chosen Hear button in the proposal's green", () => {
     expect(token(".proposal-bar button", "border-color")).toBe("--text");
     expect(token(".proposal-hearing button.is-chosen", "border-color")).toBe("--note-proposed");
-    expect(theme.indexOf("\n.proposal-bar button {")).toBeGreaterThan(theme.indexOf("\nbutton.primary {"));
-    expect(theme.indexOf("\n.proposal-bar button {")).toBeGreaterThan(theme.indexOf("\nbutton:hover {"));
+    expect(themeText.indexOf("\n.proposal-bar button {")).toBeGreaterThan(themeText.indexOf("\nbutton.primary {"));
+    expect(themeText.indexOf("\n.proposal-bar button {")).toBeGreaterThan(themeText.indexOf("\nbutton:hover {"));
   });
 
   it("draws an automation lane's top edge as a control's edge", () => {

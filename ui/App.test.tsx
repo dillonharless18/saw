@@ -1,8 +1,3 @@
-// Seam 2: the UI's keyboard-to-transport behaviour.
-//
-// The bridge is faked at the IPC boundary — the only fake in these tests.
-// Everything inside the UI runs for real.
-
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
@@ -29,7 +24,6 @@ describe("transport keyboard control", () => {
     const bridge = createFakeBridge();
     await renderLoaded(<App bridge={bridge} />);
 
-    // The OS sends one keydown, then repeated keydowns flagged `repeat`.
     fireEvent.keyDown(window, { code: "Space", key: " " });
     for (let i = 0; i < 5; i++) {
       fireEvent.keyDown(window, { code: "Space", key: " ", repeat: true });
@@ -48,8 +42,6 @@ describe("transport keyboard control", () => {
     await user.click(screen.getByRole("button", { name: "Play" }));
     expect(await screen.findByRole("button", { name: "Stop" })).toBeTruthy();
 
-    // The button keeps focus after the click; browsers also "click" a focused
-    // button on Space, which must not cause a second toggle.
     await user.keyboard(" ");
 
     expect(bridge.toggleCalls).toBe(2);

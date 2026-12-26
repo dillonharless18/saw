@@ -1,8 +1,3 @@
-// Seam: quantising the selection with Q, end to end through the UI.
-//
-// The bridge is faked at the IPC boundary; `respond` plays the Rust core,
-// which is where the snapping itself is done and tested.
-
 import { cleanup, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -58,7 +53,6 @@ describe("quantising the selection", () => {
   });
 
   it("keeps the selection and shows the notes where the core put them", async () => {
-    // `low` a little late; the core brings it back to the start of the bar.
     const late: NoteView = { ...low, startTick: 30 };
     const { bridge, canvas } = await renderApp(createFakeBridge({ ...project, notes: [late, high] }));
     await click(canvas, onLow);
@@ -99,7 +93,6 @@ describe("Q when it is not for the notes", () => {
 
     const event = await pressKey("q", init);
 
-    // ⌘Q in particular is Quit, and must stay the menu's.
     expect(bridge.commands).toEqual([]);
     expect(event.defaultPrevented).toBe(false);
   });

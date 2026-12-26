@@ -1,6 +1,3 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
 import { cleanup, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -14,6 +11,7 @@ import { renderLoaded } from "../testing/renderLoaded";
 import { useFixedRollSize } from "../testing/rollFixture";
 import { createScriptedProvider } from "../testing/scriptedProvider";
 import { proposalBar } from "../testing/proposalBar";
+import { rule } from "../testing/themeRules";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -78,11 +76,8 @@ describe("a clip Claude's proposal would make", () => {
 });
 
 describe("the look of a proposed clip", () => {
-  const theme = readFileSync(join(__dirname, "../theme.css"), "utf8");
-  const ruleFor = (selector: string) => theme.match(new RegExp(`${selector.replaceAll(".", "\\.")} \\{([^}]*)\\}`))?.[1] ?? "";
-
   it("has a dashed border and lets presses through to the strip", () => {
-    expect(ruleFor(".clip-block.is-proposed")).toMatch(/border-style: dashed;/);
-    expect(ruleFor(".clip-block.is-proposed")).toMatch(/pointer-events: none;/);
+    expect(rule(".clip-block.is-proposed")).toMatch(/border-style: dashed;/);
+    expect(rule(".clip-block.is-proposed")).toMatch(/pointer-events: none;/);
   });
 });

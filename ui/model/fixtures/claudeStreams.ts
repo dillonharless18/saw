@@ -1,9 +1,3 @@
-// Server-sent event streams in the Messages API's wire format, replayed
-// through the SDK's `fetch` option so tests never call the API.
-//
-// HAND-WRITTEN from the documented wire format, not recorded from the API.
-// Replace with real recordings once the app has been run against the API.
-
 type Json = Record<string, unknown>;
 
 function sse(events: Json[]): string {
@@ -105,7 +99,6 @@ const thinkingBlock: Json[] = [
   { type: "content_block_stop", index: 0 },
 ];
 
-/** Thinks, then answers in three pieces. */
 export const TEXT_REPLY = sse([
   messageStart("claude-opus-5-5"),
   ...thinkingBlock,
@@ -113,7 +106,6 @@ export const TEXT_REPLY = sse([
   ...messageEnd("end_turn"),
 ]);
 
-/** Thinks, says a word, then calls `read_region` with its input split across deltas. */
 export const TOOL_CALL = sse([
   messageStart("claude-opus-5-5", WARM_USAGE),
   ...thinkingBlock,
@@ -131,10 +123,8 @@ export const TOOL_CALL = sse([
 
 export const HAIKU_REPLY = sse([messageStart("claude-haiku-5-5"), ...textBlock(0, "Done."), ...messageEnd("end_turn")]);
 
-/** Declines before writing anything. */
 export const REFUSAL = sse([messageStart("claude-opus-5-5"), ...messageEnd("refusal")]);
 
-/** Starts answering, declines, and a fallback model answers instead. */
 export const FALLBACK_REPLY = sse([
   messageStart("claude-opus-5-5"),
   ...textBlock(0, "Abandoned start"),
@@ -153,10 +143,8 @@ export const FALLBACK_REPLY = sse([
   ...messageEnd("end_turn", FALLBACK_FINISHED_USAGE),
 ]);
 
-/** Runs out of output partway through an answer. */
 export const CUT_OFF = sse([messageStart("claude-opus-5-5"), ...textBlock(0, "This goes on"), ...messageEnd("max_tokens")]);
 
-/** A tool call whose input is not JSON at all. */
 export const GARBLED_TOOL_INPUT = sse([
   messageStart("claude-opus-5-5", WARM_USAGE),
   ...textBlock(0, "Looking."),

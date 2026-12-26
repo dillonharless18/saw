@@ -1,20 +1,11 @@
-// Asked before the open project is left (New, Open, closing the window,
-// Quit) while it has unsaved changes: save them, drop them, or stay.
-
 import { AskedOnTop } from "./AskedOnTop";
 
 export interface UnsavedChangesDialogProps {
-  /** The project's name, as the window's title shows it. */
   name: string;
-  /** Why saving from here failed, if it did. The dialog stays up. */
   error: string | null;
-  /** Whether the save is under way: no answer can be given until it is done. */
   saving: boolean;
-  /** Save, then go ahead with whatever was asked for. */
   onSave(): void;
-  /** Go ahead without saving. */
   onDiscard(): void;
-  /** Stay: nothing changes. */
   onCancel(): void;
 }
 

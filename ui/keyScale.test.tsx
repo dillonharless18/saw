@@ -1,9 +1,3 @@
-// Seam: the project's key and scale, chosen in the header, through the UI.
-//
-// The bridge is faked at the IPC boundary: `respond` plays the Rust core,
-// which owns the table of scales and works out which notes a key holds. The
-// fake offers three of the scales, which is enough to choose between.
-
 import { cleanup, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -17,7 +11,6 @@ import { project, useFixedRollSize } from "./testing/rollFixture";
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
 
-/** A minor, as the core would describe it. */
 const aMinor: KeyView = { root: 9, scale: "minor", pitchClasses: [0, 2, 4, 5, 7, 9, 11] };
 
 async function renderApp(open: ProjectView = project) {
@@ -107,7 +100,6 @@ describe("a project in a key", () => {
     await user.selectOptions(scaleMenu()!, "Dorian");
     expect(document.activeElement).not.toBe(scaleMenu());
 
-    // F fits the view; it must not be read as the key of F.
     await user.keyboard("f");
     expect(bridge.commands).toHaveLength(2);
   });
@@ -126,7 +118,6 @@ describe("a project in a key", () => {
     await user.selectOptions(keyMenu(), "A");
     await waitFor(() => expect(scaleMenu()?.selectedOptions[0].textContent).toBe("Minor"));
 
-    // The core undoes the step: no key again.
     bridge.respondHistory = () => ({ project: { ...project, redoStep: 1 }, notes: [] });
     await user.keyboard("{Meta>}z{/Meta}");
 

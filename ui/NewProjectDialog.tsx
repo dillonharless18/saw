@@ -1,14 +1,7 @@
-// The "New project" dialog: pick a meter and start empty, or start from the
-// demo. The meter cannot be changed afterwards, which is why it is asked here.
-
 import { useState } from "react";
 
 import type { TimeSignature } from "./bridge";
 
-/**
- * The meters on offer. Each bar is a whole number of quarter notes long, so
- * every grid step lines up with the bar lines.
- */
 const METERS = ["4/4", "3/4", "2/4", "5/4", "6/8", "12/8"];
 const DEFAULT_METER = "4/4";
 
@@ -18,12 +11,7 @@ function parseMeter(text: string): TimeSignature {
 }
 
 export interface NewProjectDialogProps {
-  /** Why the last attempt failed, if it did. */
   error: string | null;
-  /**
-   * Why a project cannot be started right now, if it cannot (the core is
-   * already opening one, or Claude is mid-answer). The dialog stays up.
-   */
   blocked: string | null;
   onCreate(meter: TimeSignature): void;
   onDemo(): void;
@@ -50,7 +38,6 @@ export function NewProjectDialog({ error, blocked, onCreate, onDemo, onCancel }:
         </p>
         <label>
           Meter{" "}
-          {/* The keyboard starts here, not on Create: ⌘N then Enter must not replace a project. */}
           <select aria-label="Meter" autoFocus value={meter} onChange={(event) => setMeter(event.target.value)}>
             {METERS.map((m) => (
               <option key={m} value={m}>

@@ -169,12 +169,12 @@ const push = (reading: Reading, part: Inline) => {
   reading.parts.push(part);
 };
 
-interface InlineText extends Marks {
+type InlineText = Marks & {
   text: string;
   arriving: boolean;
   depth: number;
   linkAt: (at: number) => Link | null;
-}
+};
 
 type InlineRead = { written: string; next: number } | { part: Inline; next: number };
 
@@ -210,11 +210,11 @@ const otherSize = (size: number) => 3 - size;
 
 function closedByThreeAt({ text, depth, closerOf, runBefore }: InlineText, at: number, size: number): InlineRead | null {
   const close = runAt(text, at) === size ? closerOf(at + size + 1, text[at]!, 3) : -1;
-  const inner = close >= 0 ? runBefore(close) : -1;
+  const innerStart = close >= 0 ? runBefore(close) : -1;
   const innerSize = otherSize(size);
-  if (inner < at + size || runAt(text, inner) !== innerSize || !opensAt(text, inner, innerSize)) return null;
-  const before = inlineOf(text.slice(at + size, inner), false, depth + 1);
-  const innerWords = inlineOf(text.slice(inner + innerSize, close), false, depth + 2);
+  if (innerStart < at + size || runAt(text, innerStart) !== innerSize || !opensAt(text, innerStart, innerSize)) return null;
+  const before = inlineOf(text.slice(at + size, innerStart), false, depth + 1);
+  const innerWords = inlineOf(text.slice(innerStart + innerSize, close), false, depth + 2);
   return { part: emphasisOf(size, [...before, emphasisOf(innerSize, innerWords)]), next: close + 3 };
 }
 
@@ -233,7 +233,7 @@ function emphasisClosedAt(inline: InlineText, at: number, size: number): InlineR
 function boldItalicClosedAt({ text, depth, closerOf }: InlineText, at: number): InlineRead | null {
   if (runAt(text, at) < 3 || !opensAt(text, at, 3)) return null;
   const close = closerOf(at + 4, text[at]!, 3);
-  return close >= 0 ? { part: emphasisOf(1, [emphasisOf(2, inlineOf(text.slice(at + 3, close), false, depth + 1))]), next: close + 3 } : null;
+  return close >= 0 ? { part: { italic: [{ bold: inlineOf(text.slice(at + 3, close), false, depth + 1) }] }, next: close + 3 } : null;
 }
 
 function firstCloserAfterThree({ text, closerOf }: InlineText, at: number): { size: number; close: number } | null {
@@ -243,12 +243,12 @@ function firstCloserAfterThree({ text, closerOf }: InlineText, at: number): { si
 }
 
 function splitThreeAt(inline: InlineText, at: number): InlineRead | null {
-  const { text, depth, closerOf } = inline;
-  const inner = runAt(text, at) === 3 && opensAt(text, at, 3) ? firstCloserAfterThree(inline, at) : null;
-  if (!inner) return null;
-  const outerSize = otherSize(inner.size);
-  const close = closerOf(inner.close + inner.size, text[at]!, outerSize);
-  return close >= 0 ? { part: emphasisOf(outerSize, inlineOf(text.slice(at + outerSize, close), false, depth + 1)), next: close + outerSize } : null;
+  const { text, depth, closerOf, runBefore } = inline;
+  const innerCloser = runAt(text, at) === 3 && opensAt(text, at, 3) ? firstCloserAfterThree(inline, at) : null;
+  if (!innerCloser) return null;
+  const outerSize = otherSize(innerCloser.size);
+  const close = closerOf(innerCloser.close + innerCloser.size, text[at]!, outerSize);
+  return close >= 0 && runBefore(close) === innerCloser.close ? { part: emphasisOf(outerSize, inlineOf(text.slice(at + outerSize, close), false, depth + 1)), next: close + outerSize } : null;
 }
 
 function emphasisAt(inline: InlineText, at: number): InlineRead | null {

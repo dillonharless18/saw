@@ -226,6 +226,8 @@ describe("reading the formatting in Claude's replies", () => {
     ["**x *y***", [{ bold: [{ text: "x " }, { italic: words("y") }] }]],
     ["___x__ y_", [{ italic: [{ bold: words("x") }, { text: " y" }] }]],
     ["_x __y___", [{ italic: [{ text: "x " }, { bold: words("y") }] }]],
+    ["___x_ y__", [{ bold: [{ italic: words("x") }, { text: " y" }] }]],
+    ["__x _y___", [{ bold: [{ text: "x " }, { italic: words("y") }] }]],
     ["A ***loud** hit* here", [{ text: "A " }, { italic: [{ bold: words("loud") }, { text: " hit" }] }, { text: " here" }]],
   ])("reads three marks meeting closers of one and two, %s, as CommonMark does", (reply, paragraph) => {
     expect(formatted(reply)).toEqual([{ paragraph }]);
@@ -236,6 +238,7 @@ describe("reading the formatting in Claude's replies", () => {
     ["*x***", words("*x***")],
     ["*a ***b*** c*", [{ italic: [{ text: "a " }, { italic: [{ bold: words("b") }] }, { text: " c" }] }]],
     ["***x** y", [{ bold: words("*x") }, { text: " y" }]],
+    ["***Note:** see *this* here", [{ bold: words("*Note:") }, { text: " see " }, { italic: words("this") }, { text: " here" }]],
     ["*x \\**y***", words("*x **y***")],
     ["*x `**`y***", [{ text: "*x " }, { code: "**" }, { text: "y***" }]],
   ])("keeps the reading of %s", (reply, paragraph) => {

@@ -38,7 +38,7 @@ describe("writing a schema in as notes", () => {
   });
 
   it("keeps every note of the schemata without altered degrees in the key and the ranges, in major and minor keys", () => {
-    const diatonic = SCHEMATA.filter((schema) => !schema.majorOnly);
+    const diatonic = SCHEMATA.filter((schema) => fitsKey(schema, { minor: true }));
     for (const schema of diatonic) {
       for (const key of [{ tonic: 2, minor: false }, { tonic: 6, minor: false }, { tonic: 9, minor: true }, { tonic: 10, minor: true }]) {
         const { melody, bass } = realiseSchema(asked({ schema, key }));

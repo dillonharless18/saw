@@ -71,10 +71,12 @@ describe("a schema's typical harmony, in the key it is in", () => {
     });
   });
 
-  it("has a minor-key harmony on every stage of exactly the schemata offered in minor", () => {
+  it("has a minor-key chord on every stage of a schema or on none, and none for the Monte, Fonte and Quiescenza", () => {
     for (const schema of SCHEMATA) {
-      expect(schema.stages.every((stage) => (stage.harmony.minor === null) === schema.majorOnly), schema.id).toBe(true);
+      expect(new Set(schema.stages.map((stage) => stage.harmony.minor === null)).size, schema.id).toBe(1);
     }
+    expect(SCHEMATA.filter((schema) => !fitsKey(schema, A_MINOR)).map((schema) => schema.id)).toEqual(["monte", "fonte", "quiescenza"]);
+    expect(() => harmonyIn(schemaNamed("monte"), A_MINOR)).toThrow("the Monte is written in major keys only");
   });
 
   it("names the chord of the notes SAW writes for each stage, bass and melody, in every key the schema is offered in", () => {

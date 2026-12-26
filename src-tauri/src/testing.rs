@@ -1,5 +1,4 @@
 use std::sync::atomic::{AtomicBool, AtomicU64};
-use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
 use saw_core::{ClipId, NoteId, NoteRef, NotesWrite, Project, Session, SettingsChange, TrackChange};
@@ -11,7 +10,6 @@ use crate::dictation::Dictation;
 use crate::dictation::fake::FakeRecognizer;
 use crate::humming::Voice;
 use crate::let_go::Standing;
-use crate::plugin_helpers::WindowsBesideTheHelpers;
 use crate::where_saved::WhereSaved;
 use crate::{AppState, EditResult, NoteRefDto, ProjectView};
 
@@ -21,19 +19,6 @@ pub(crate) mod three_strips;
 #[expect(clippy::disallowed_methods, reason = "a test swaps songs over its own fake work, with no one to ask")]
 pub(crate) fn whatever_stands(standing: &Standing) -> Result<(), String> {
     crate::let_go::whatever_stands(standing)
-}
-
-pub(crate) struct FakeWindows(Receiver<saw_core::Command>);
-
-impl WindowsBesideTheHelpers for FakeWindows {
-    fn edits(&mut self) -> Vec<saw_core::Command> {
-        self.0.try_iter().collect()
-    }
-}
-
-pub(crate) fn fake_windows() -> (Sender<saw_core::Command>, FakeWindows) {
-    let (knobs, windows) = mpsc::channel();
-    (knobs, FakeWindows(windows))
 }
 
 pub(crate) const DEMO_BAR_1_REWRITE: &str = "1.1.000 C4 1/4 v100\n1.2.000 E4 1/4 v90";

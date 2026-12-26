@@ -229,20 +229,10 @@ pub struct PluginHelpers {
     kept: Vec<Kept>,
     effects: EffectHelpers,
     pending: Vec<Wanted>,
-    windows_beside: Box<dyn WindowsBesideTheHelpers>,
+    edits_from_outside_the_helpers: EditsFromOutsideTheHelpers,
 }
 
-pub trait WindowsBesideTheHelpers: Send {
-    fn edits(&mut self) -> Vec<Command>;
-}
-
-pub struct NoWindowsBesideTheHelpers;
-
-impl WindowsBesideTheHelpers for NoWindowsBesideTheHelpers {
-    fn edits(&mut self) -> Vec<Command> {
-        Vec::new()
-    }
-}
+pub(crate) type EditsFromOutsideTheHelpers = Box<dyn FnMut() -> Vec<Command> + Send>;
 
 fn instruments_wanted(project: &Project, tracks: impl IntoIterator<Item = TrackId>) -> Vec<Wanted> {
     tracks.into_iter().filter_map(|track| Some(Wanted::Instrument(track, plugin_of(project, track)?.clone()))).collect()
@@ -258,11 +248,11 @@ fn no_plugin_on(track: TrackId) -> io::Error {
 
 impl PluginHelpers {
     pub fn new(start: HelperStart) -> PluginHelpers {
-        PluginHelpers::with_windows_beside(start, Box::new(NoWindowsBesideTheHelpers))
+        PluginHelpers::with_edits_from_outside_the_helpers(start, Box::new(Vec::new))
     }
 
-    pub fn with_windows_beside(start: HelperStart, windows_beside: Box<dyn WindowsBesideTheHelpers>) -> PluginHelpers {
-        PluginHelpers { effects: EffectHelpers::default(), start, kept: Vec::new(), pending: Vec::new(), windows_beside }
+    pub(crate) fn with_edits_from_outside_the_helpers(start: HelperStart, edits_from_outside_the_helpers: EditsFromOutsideTheHelpers) -> PluginHelpers {
+        PluginHelpers { effects: EffectHelpers::default(), start, kept: Vec::new(), pending: Vec::new(), edits_from_outside_the_helpers }
     }
 
     pub fn play(&mut self, project: &Project, track: TrackId, engine: &mut impl PlaysPlugins) -> io::Result<()> {
@@ -521,7 +511,7 @@ impl PluginHelpers {
             edits.extend(made.plugins.into_iter().map(|plugin| Command::SetTrackInstrument { track: kept.track, instrument: Some(plugin) }));
         }
         edits.extend(self.effects.window_edits());
-        edits.extend(self.windows_beside.edits());
+        edits.extend((self.edits_from_outside_the_helpers)());
         edits
     }
 

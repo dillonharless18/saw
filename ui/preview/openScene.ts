@@ -1,9 +1,9 @@
-import { fireEvent, getConfig, screen, waitFor } from "@testing-library/dom";
+import { fireEvent, getConfig, screen, waitFor, within } from "@testing-library/dom";
 
 import { SOUNDS_IN_USE_NAME } from "../pianoRoll/SoundsInUseSwitch";
 import { OPENS_TEACH_YOUR_SOUNDS, TEACH_YOUR_SOUNDS } from "../teachSounds/teachSoundsState";
 import type { PreviewBridge } from "./previewProps";
-import type { Scene } from "./scenes";
+import type { LensPanelStep, Scene } from "./scenes";
 
 async function askClaude(question: string, shows: string) {
   const box = await screen.findByLabelText("Ask Claude");
@@ -21,6 +21,24 @@ const withinAct = (act: () => unknown): Promise<unknown> => getConfig().asyncWra
 
 async function showLanes(lanes: readonly string[]) {
   for (const lane of lanes) fireEvent.click(await screen.findByRole("button", { name: lane }));
+}
+
+async function takeLensPanelStep(step: LensPanelStep) {
+  const panel = await screen.findByRole("region", { name: "Lenses" });
+  switch (step.type) {
+    case "none":
+      return;
+    case "open":
+      fireEvent.click(await within(panel).findByRole("button", { name: `More about ${step.lens}` }));
+      return;
+    case "find":
+      fireEvent.input(await within(panel).findByRole("searchbox", { name: "Find a lens" }), { target: { value: step.words } });
+      return;
+    case "blend":
+      fireEvent.click(await within(panel).findByRole("button", { name: "Blend…" }));
+      await within(panel).findByRole("region", { name: "Blend" });
+      return;
+  }
 }
 
 export async function openScene(scene: Scene, bridge: PreviewBridge): Promise<void> {
@@ -104,6 +122,10 @@ export async function openScene(scene: Scene, bridge: PreviewBridge): Promise<vo
       if (!opening.customizing) return;
       await withinAct(() => bridge.chooseCustomizeStripFromMenu());
       await screen.findByRole("dialog", { name: "Customize Strip" });
+      return;
+    case "lensPanel":
+      fireEvent.click(await screen.findByRole("button", { name: /^Lens/ }));
+      await takeLensPanelStep(opening.then);
       return;
     case "trackHeads":
       await withinAct(() => opening.hidden.forEach((part) => bridge.chooseTrackHeadFromMenu(part)));

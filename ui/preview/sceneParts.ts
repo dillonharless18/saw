@@ -4,7 +4,7 @@ import { SAWS_OWN_COLOURS } from "../themes/gallery";
 import { bus, clipOverBars, emptyProject, NO_AI_APPS, track } from "../testing/fakeBridge";
 import type { ToolCall } from "../model/provider";
 import { asks, says } from "../testing/scriptedProvider";
-import type { Opening, Scene } from "./scenes";
+import type { LensPanelStep, Opening, Scene } from "./scenes";
 
 export const BEAT = emptyProject.ticksPerBeat;
 export const BAR = emptyProject.ticksPerBar;
@@ -317,6 +317,14 @@ export const lensScene = (name: string, colourTheme: string): Scene =>
     opening: { type: "ask", question: LENS_ASKED, shows: LENS_SAID },
     colourTheme,
   });
+
+const SAVED_LENSES = [
+  { name: "Jazz-metal", parts: ["jazz.harmony", "metal.groove", "jazz.bass"] },
+  { name: "Polka night", parts: ["polka.groove", "country.melody"] },
+];
+
+export const lensPanelScene = (name: string, then: LensPanelStep): Scene =>
+  sceneOf(name, song(KEYS, { lens: "jazz" }), { opening: { type: "lensPanel", saved: SAVED_LENSES, then } });
 
 export const SIXTEENTH_SECONDS = 0.15;
 

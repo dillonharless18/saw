@@ -1,4 +1,4 @@
-import type { AiAppsView, BusLevelView, ExamplesPicked, FileMenuItem, LevelView, LiveNotesView, MasterSideView, PluginsView, Preference, ProjectOpening, ProjectView, SavedChatEntry, TakeView, TaughtSoundView, ToneExample, ToneReading } from "../bridge";
+import type { AiAppsView, LensBlend, BusLevelView, ExamplesPicked, FileMenuItem, LevelView, LiveNotesView, MasterSideView, PluginsView, Preference, ProjectOpening, ProjectView, SavedChatEntry, TakeView, TaughtSoundView, ToneExample, ToneReading } from "../bridge";
 import type { SettingsPane } from "../settings/settingsPanes";
 import type { TrackHeadPart } from "../trackHeads";
 import type { FakeHit, NextProposal } from "../testing/fakeBridge";
@@ -24,7 +24,10 @@ export type Opening =
   | { type: "lyricsList"; asked: Asked | null }
   | { type: "liveNotes"; live: LiveNotesView }
   | { type: "strip"; kept: StripKept; customizing: boolean }
-  | { type: "tone"; picked: ExamplesPicked; examples: ToneExample[]; reading: ToneReading };
+  | { type: "tone"; picked: ExamplesPicked; examples: ToneExample[]; reading: ToneReading }
+  | { type: "lensPanel"; saved: LensBlend[]; then: LensPanelStep };
+
+export type LensPanelStep = { type: "none" } | { type: "open"; lens: string } | { type: "find"; words: string } | { type: "blend" };
 
 export interface Asked {
   question: string;

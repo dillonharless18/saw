@@ -423,7 +423,11 @@ impl<R: Reported> KeptHelper<R> {
 
     fn edits(&mut self) -> Edits {
         let Helping::Running { helper, reported } = &mut self.helping else { return no_edits() };
-        let edits = drained(helper.edits(), &mut self.plugin, reported);
+        let heard = helper.edits();
+        if self.state_in_doubt {
+            return no_edits();
+        }
+        let edits = drained(heard, &mut self.plugin, reported);
         self.controls_stale |= !edits.plugins.is_empty();
         edits
     }

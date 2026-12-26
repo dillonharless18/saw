@@ -8,6 +8,7 @@ const LEAD_IN_SECONDS: f32 = 0.37;
 const TAIL_SECONDS: f32 = 0.5;
 const SHARE_WITHIN: f32 = 0.01;
 const DOWNBEAT_WITHIN_SECONDS: f32 = 0.015;
+const BPM_WITHIN_SHARE: f32 = 0.02;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Drum {
@@ -242,25 +243,25 @@ fn busy_groove() -> Bar {
 }
 
 #[test]
-fn a_rock_groove_reads_at_its_tempo_or_its_half_or_double() {
+fn a_rock_groove_on_the_test_kit_reads_at_its_tempo_or_its_half_or_double() {
     for (name, bar) in [("groove", groove()), ("busy groove", busy_groove())] {
         for bpm in (70..=180).step_by(10).map(|bpm| bpm as f32) {
             let read = rhythm(&Kit::new(bpm, four_four(), vec![bar.clone()]).samples(), RATE).expect("a rhythm").bpm;
             let ratio = read / bpm;
-            assert!([0.5, 1.0, 2.0].iter().any(|played| (ratio - played).abs() <= 0.02 * played), "{name} at {bpm} read {read}");
+            assert!([0.5, 1.0, 2.0].iter().any(|played| (ratio - played).abs() <= BPM_WITHIN_SHARE * played), "{name} at {bpm} read {read}");
         }
     }
 }
 
 #[test]
-fn the_last_beat_read_falls_on_a_beat_not_on_a_fill_kick_after_it() {
+fn the_last_beat_read_is_the_last_beat_played_not_the_fill_kick_after_it() {
     let mut fill = groove();
     fill.push((15, Drum::Kick));
     let kit = Kit::new(118.0, four_four(), vec![groove(), fill]);
     let read = rhythm(&kit.samples(), RATE).expect("a rhythm");
     let last = *read.beats.last().expect("beats");
-    let beats_in = (last - LEAD_IN_SECONDS) / kit.beat_seconds();
-    assert!((beats_in - beats_in.round()).abs() * kit.beat_seconds() <= DOWNBEAT_WITHIN_SECONDS, "the last beat read at {last}s is {beats_in} beats in");
+    let last_played = LEAD_IN_SECONDS + (kit.times_round * kit.bars.len() * kit.meter.numerator as usize - 1) as f32 * kit.beat_seconds();
+    assert!((last - last_played).abs() <= DOWNBEAT_WITHIN_SECONDS, "the last beat read at {last}s, the last played at {last_played}s");
 }
 
 fn shares_on(steps: &[usize], share: f32) -> Vec<f32> {

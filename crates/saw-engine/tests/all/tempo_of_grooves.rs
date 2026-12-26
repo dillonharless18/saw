@@ -10,6 +10,7 @@ const TRIPLET: u64 = QUARTER / 3;
 const FULL: u8 = 127;
 const SECONDS_PLAYED: f64 = 16.0;
 const SECONDS_OF_A_SONG: f64 = 180.0;
+const SECONDS_OF_A_SHORT_LOOP: f64 = 6.0;
 const SWUNG_OFF_BEAT: u64 = QUARTER * 67 / 100;
 const BPM_WITHIN_SHARE: f32 = 0.02;
 const TIMES_TIMED: usize = 5;
@@ -35,7 +36,7 @@ fn sixteenths(steps: &[(u64, Pad)]) -> Vec<Hit> {
     steps.iter().map(|&(step, pad)| (step * SIXTEENTH, pad, FULL)).collect()
 }
 
-fn every(gap: u64, from: u64, pad: Pad, velocity: u8) -> Vec<Hit> {
+fn every_in_four_four(gap: u64, from: u64, pad: Pad, velocity: u8) -> Vec<Hit> {
     (0..).map(|n| from + n * gap).take_while(|&tick| tick < 4 * QUARTER).map(|tick| (tick, pad, velocity)).collect()
 }
 
@@ -59,7 +60,7 @@ fn busy_rock() -> Groove {
 
 fn straight_eighths() -> Groove {
     use Pad::*;
-    four_four("straight 8ths", with(sixteenths(&[(0, Kick), (8, Kick), (4, Snare), (12, Snare)]), every(EIGHTH, 0, ClosedHat, 90)))
+    four_four("straight 8ths", with(sixteenths(&[(0, Kick), (8, Kick), (4, Snare), (12, Snare)]), every_in_four_four(EIGHTH, 0, ClosedHat, 90)))
 }
 
 fn swung_eighths() -> Groove {
@@ -70,22 +71,22 @@ fn swung_eighths() -> Groove {
 
 fn half_time() -> Groove {
     use Pad::*;
-    four_four("half-time", with(sixteenths(&[(0, Kick), (8, Snare)]), every(EIGHTH, 0, ClosedHat, 90)))
+    four_four("half-time", with(sixteenths(&[(0, Kick), (8, Snare)]), every_in_four_four(EIGHTH, 0, ClosedHat, 90)))
 }
 
 fn four_on_the_floor() -> Groove {
     use Pad::*;
-    four_four("four on the floor", with(sixteenths(&[(0, Kick), (4, Kick), (8, Kick), (12, Kick), (4, Clap), (12, Clap)]), every(QUARTER, EIGHTH, OpenHat, 90)))
+    four_four("four on the floor", with(sixteenths(&[(0, Kick), (4, Kick), (8, Kick), (12, Kick), (4, Clap), (12, Clap)]), every_in_four_four(QUARTER, EIGHTH, OpenHat, 90)))
 }
 
 fn sparse_kick() -> Groove {
     use Pad::*;
-    four_four("sparse kick", with(sixteenths(&[(0, Kick), (4, Snare), (12, Snare)]), every(EIGHTH, 0, ClosedHat, 70)))
+    four_four("sparse kick", with(sixteenths(&[(0, Kick), (4, Snare), (12, Snare)]), every_in_four_four(EIGHTH, 0, ClosedHat, 70)))
 }
 
 fn triplet_shuffle() -> Groove {
     use Pad::*;
-    four_four("triplet shuffle", with(vec![(0, Kick, FULL), (2 * QUARTER, Kick, FULL), (QUARTER, Snare, FULL), (3 * QUARTER, Snare, FULL)], every(TRIPLET, 0, ClosedHat, 80)))
+    four_four("triplet shuffle", with(vec![(0, Kick, FULL), (2 * QUARTER, Kick, FULL), (QUARTER, Snare, FULL), (3 * QUARTER, Snare, FULL)], every_in_four_four(TRIPLET, 0, ClosedHat, 80)))
 }
 
 fn six_eight() -> Groove {
@@ -118,7 +119,11 @@ impl Groove {
     }
 
     fn read_at(&self, played_bpm: f32) -> f32 {
-        let (samples, rate) = self.samples(played_bpm, SECONDS_PLAYED);
+        self.read_over(played_bpm, SECONDS_PLAYED)
+    }
+
+    fn read_over(&self, played_bpm: f32, seconds: f64) -> f32 {
+        let (samples, rate) = self.samples(played_bpm, seconds);
         rhythm(&samples, rate).map_or(0.0, |read| read.bpm)
     }
 }
@@ -188,6 +193,18 @@ fn six_eight_reads_its_dotted_quarter_not_a_straight_beat() {
     assert_reads_its_tempo_or_its_half_or_double(six_eight());
 }
 
+fn off_by_a_third_or_a_quarter(read: f32, played: f32) -> bool {
+    [2.0 / 3.0, 0.75, 4.0 / 3.0, 1.5].iter().any(|ratio| (read / played - ratio).abs() <= BPM_WITHIN_SHARE * ratio)
+}
+
+#[test]
+fn a_short_rock_loop_never_reads_a_third_or_a_quarter_off_its_tempo() {
+    for groove in [rock(), busy_rock()] {
+        let off: Vec<(f32, f32)> = played_tempos().map(|bpm| (bpm, groove.read_over(bpm, SECONDS_OF_A_SHORT_LOOP))).filter(|&(bpm, read)| off_by_a_third_or_a_quarter(read, bpm)).collect();
+        assert!(off.is_empty(), "{} over {SECONDS_OF_A_SHORT_LOOP} s: (played, read) {off:?}", groove.name);
+    }
+}
+
 fn median(mut took: Vec<Duration>) -> Duration {
     took.sort();
     took[took.len() / 2]
@@ -207,6 +224,18 @@ fn the_table_of_grooves() {
             format!(" {bpm:.0}:{read:.0}{mark}")
         });
         println!("{:<18}{}", groove.name, marked.collect::<String>());
+    }
+    for groove in grooves() {
+        let marked = played_tempos().map(|bpm| {
+            let read = groove.read_over(bpm, SECONDS_OF_A_SHORT_LOOP);
+            let mark = match reading(read, bpm) {
+                Reading::Played => "",
+                Reading::HalfOrDouble => "~",
+                Reading::Wrong => "!",
+            };
+            format!(" {bpm:.0}:{read:.0}{mark}")
+        });
+        println!("{:<10} {SECONDS_OF_A_SHORT_LOOP} s{}", groove.name, marked.collect::<String>());
     }
     let (song, rate) = rock().samples(140.0, SECONDS_OF_A_SONG);
     let took = (0..TIMES_TIMED)

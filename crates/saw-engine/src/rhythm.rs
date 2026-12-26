@@ -1,4 +1,4 @@
-use std::ops::Range;
+use std::ops::{Range, RangeInclusive};
 
 use saw_core::Grid;
 
@@ -14,10 +14,10 @@ const LONGEST_GAP_OF_PERIOD: f32 = 2.0;
 const TIGHTNESS: f32 = 100.0;
 const FEWEST_BEATS: usize = 4;
 const WEAKEST_END_BEAT_SHARE: f32 = 0.5;
-const STEADY_GAP_OF_PERIOD: Range<f32> = 0.8..1.25;
+const STEADY_GAP_OF_PERIOD: RangeInclusive<f32> = 0.8..=1.25;
 const PEAK_SPREAD_FRAMES: usize = 3;
 const LAG_SEARCH_FRAMES: usize = 2;
-const MULTIPLES_SUMMED: [usize; 8] = [1, 2, 3, 4, 5, 6, 7, 8];
+const MULTIPLES_SUMMED: usize = 8;
 const METRICAL_NEIGHBOURS: [f32; 4] = [2.0 / 3.0, 0.75, 4.0 / 3.0, 1.5];
 const NEIGHBOUR_WITHIN: f32 = 0.03;
 const HIT_SHARE_OF_BEATS: f32 = 0.15;
@@ -118,27 +118,27 @@ impl Correlations {
         self.lag(n) + peak_offset(&self.values[n - 1..=n + 1])
     }
 
-    fn inner(&self) -> Range<usize> {
+    fn with_neighbours(&self) -> Range<usize> {
         1..self.values.len().saturating_sub(1)
     }
 
     fn likeliest(&self, frame_seconds: f32) -> Option<f32> {
         let weighted = |n: usize| self.values[n] * preference(self.lag(n), frame_seconds);
-        let best = self.inner().max_by(|&a, &b| weighted(a).total_cmp(&weighted(b)))?;
+        let best = self.with_neighbours().max_by(|&a, &b| weighted(a).total_cmp(&weighted(b)))?;
         (self.values[best] > 0.0).then(|| self.refined(best))
     }
 
     fn peak_near(&self, lag: f32) -> Option<f32> {
         let spread = lag * NEIGHBOUR_WITHIN;
-        let inner = self.inner();
+        let lags = self.with_neighbours();
         let near = |n: &usize| (self.lag(*n) - lag).abs() <= spread;
-        let best = inner.filter(near).max_by(|&a, &b| self.values[a].total_cmp(&self.values[b]))?;
-        Some(self.refined(best))
+        let best = lags.filter(near).max_by(|&a, &b| self.values[a].total_cmp(&self.values[b]))?;
+        (self.values[best] > 0.0).then(|| self.refined(best))
     }
 
-    fn holds(&self, lag: f32) -> bool {
-        let inner = self.inner();
-        (self.lag(inner.start)..=self.lag(inner.end.saturating_sub(1))).contains(&lag)
+    fn searched(&self, lag: f32) -> bool {
+        let lags = self.with_neighbours();
+        (self.lag(lags.start)..=self.lag(lags.end.saturating_sub(1))).contains(&lag)
     }
 }
 
@@ -147,25 +147,27 @@ fn beat_period(centred: &[f32], frame_seconds: f32) -> Option<f32> {
     let correlations = Correlations::over(centred, lags);
     let likeliest = correlations.likeliest(frame_seconds)?;
     let metrical = most_metrical(centred, &correlations, likeliest);
-    preferred_octave(centred, &correlations, metrical, frame_seconds)
+    Some(preferred_octave(centred, &correlations, metrical, frame_seconds))
 }
 
 fn periodicity(centred: &[f32], lag: f32) -> f32 {
-    MULTIPLES_SUMMED.map(|multiple| correlation_near(centred, lag * multiple as f32)).iter().sum()
+    (1..=MULTIPLES_SUMMED).map(|multiple| correlation_near(centred, lag * multiple as f32)).sum()
+}
+
+struct Scored {
+    lag: f32,
+    periodicity: f32,
 }
 
 fn most_metrical(centred: &[f32], correlations: &Correlations, likeliest: f32) -> f32 {
-    METRICAL_NEIGHBOURS
-        .iter()
-        .filter_map(|ratio| correlations.peak_near(likeliest * ratio))
-        .map(|lag| (lag, periodicity(centred, lag)))
-        .fold((likeliest, periodicity(centred, likeliest)), |kept, other| if other.1 > kept.1 { other } else { kept })
-        .0
+    let scored = |lag: f32| Scored { lag, periodicity: periodicity(centred, lag) };
+    let neighbours = METRICAL_NEIGHBOURS.iter().filter_map(|ratio| correlations.peak_near(likeliest * ratio));
+    neighbours.map(scored).fold(scored(likeliest), |kept, other| if other.periodicity > kept.periodicity { other } else { kept }).lag
 }
 
-fn preferred_octave(centred: &[f32], correlations: &Correlations, lag: f32, frame_seconds: f32) -> Option<f32> {
+fn preferred_octave(centred: &[f32], correlations: &Correlations, lag: f32, frame_seconds: f32) -> f32 {
     let weighted = |lag: f32| correlation_near(centred, lag) * preference(lag, frame_seconds);
-    std::iter::once(lag).chain([lag / 2.0, lag * 2.0].into_iter().filter(|&lag| correlations.holds(lag))).max_by(|&a, &b| weighted(a).total_cmp(&weighted(b)))
+    [lag / 2.0, lag * 2.0].into_iter().filter(|&other| correlations.searched(other)).fold(lag, |kept, other| if weighted(other) > weighted(kept) { other } else { kept })
 }
 
 fn peak_offset(around: &[f32]) -> f32 {

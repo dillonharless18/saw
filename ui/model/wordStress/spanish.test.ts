@@ -12,6 +12,11 @@ describe("Spanish spelling rules as a word stress source", () => {
     expect(spanishStresses("música")).toEqual([P, U, U]);
   });
 
+  it("judge a word clipped with an apostrophe by its letters", async () => {
+    expect(await spanishRules.stressOf("pa'", "es")).toEqual(known(SPANISH_RULES, [P]));
+    expect(await spanishRules.stressOf("'tamos", "es")).toEqual(known(SPANISH_RULES, [P, U]));
+  });
+
   it("stress the second-to-last syllable of a word ending in a vowel, n or s, and otherwise the last", async () => {
     expect(await spanishRules.stressOf("casa", "es")).toEqual(known(SPANISH_RULES, [P, U]));
     expect(spanishStresses("cantan")).toEqual([P, U]);

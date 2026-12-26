@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { markAsked, markDoneTold, marksTold, wayChosen, waysTold, type WayAsked } from "./stressMarkRun";
+import { forgetting, markAsked, markDoneTold, marksTold, wayChosen, waysTold, type WayAsked } from "./stressMarkRun";
 import { waysOf } from "./wordStress/cmudict";
 import { NO_WORD_MARKS } from "./wordStress/wordsMarked";
 
@@ -27,6 +27,21 @@ describe("what Claude asks of the user's stress marks", () => {
       request: { action: "split", language: "en", word: "rock'n'roll", syllables: "rock-'n'-roll" },
     });
     expect(markAsked({ action: "split", language: "en", word: "rock'n'roll", stresses: "", syllables: "rock-'-n-'-roll" })).not.toHaveProperty("request");
+  });
+
+  it("keeps a word clipped with an apostrophe as its key, but splits it by its bare spelling, as the song checks it", () => {
+    expect(markAsked({ action: "set", language: "en", word: "Comin'", stresses: "10", place: "" })).toEqual({ request: { action: "set", language: "en", word: "comin'", stresses: "10", place: "" } });
+    expect(markAsked({ action: "split", language: "en", word: "comin'", stresses: "", syllables: "co-min'" })).toEqual({ request: { action: "split", language: "en", word: "comin", syllables: "co-min" } });
+    expect(markAsked({ action: "from_notes", language: "en", word: "'cause", stresses: "", syllables: "" })).toEqual({ request: { action: "from_notes", language: "en", word: "cause", syllables: "" } });
+  });
+
+  it("forgets the mark or way a clipped word finds: its own, else the bare word's", () => {
+    const marks = { stressOverrides: { en: { comin: "10" } }, wordWays: { en: { "goin'": "G OW1 AH0 N", goin: "G OY1 N" } } };
+    expect(forgetting({ action: "clear", language: "en", word: "comin'", stresses: "", place: "" }, marks)).toMatchObject({ word: "comin" });
+    expect(forgetting({ action: "clear", language: "en", word: "comin'", stresses: "", place: "bar 1 beat 1 on Vocals" }, marks)).toMatchObject({ word: "comin'" });
+    expect(forgetting({ action: "way", language: "en", word: "goin'", way: 0 }, marks)).toMatchObject({ word: "goin'" });
+    expect(forgetting({ action: "way", language: "en", word: "bein'", way: 0 }, marks)).toMatchObject({ word: "bein'" });
+    expect(forgetting({ action: "set", language: "en", word: "comin'", stresses: "01", place: "" }, marks)).toMatchObject({ word: "comin'" });
   });
 
   it("takes a way to list a word's ways, a number to pick one, or 0 to forget the choice", () => {

@@ -26,6 +26,7 @@ describe("a word's typed syllables", () => {
     expect(splitTyped("tis", "'tis")).toEqual({ syllables: "tis" });
     expect(splitTyped("goin", "go-in'")).toEqual({ syllables: "go-in" });
     expect(wordSplitTyped("o'-clock")).toEqual({ word: "o'clock", syllables: "o'-clock" });
+    expect(wordSplitTyped("co-min'")).toEqual({ word: "comin", syllables: "co-min" });
   });
 
   it("are refused when a syllable has no letter or number in it", () => {
@@ -46,7 +47,6 @@ describe("a word's typed syllables", () => {
     expect(splitsIn(splits, "en")).toEqual(new Map([["tomorrow", ["to", "mor", "row"]], ["every", ["ev", "ery"]]]));
     expect(splitsIn(splits, "fr")).toEqual(new Map());
     expect(splitOf(splitsIn({ en: { comin: "co-min" } }, "en"), "comin'")).toEqual(["co", "min"]);
-    expect(splitOf(splitsIn({ en: { comin: "co-min", "comin'": "com-in" } }, "en"), "comin'")).toEqual(["com", "in"]);
     expect(splitOf(splitsIn(splits, "en"), "goin'")).toBeUndefined();
     expect(splitsListed(splits).map(({ language, word }) => `${language} ${word}`)).toEqual(["en every", "en tomorrow", "es mañana"]);
   });

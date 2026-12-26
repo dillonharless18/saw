@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { markedKeyOf, overridesListed, overridesOf, YOUR_MARK } from "./overrides";
+import { overridesListed, overridesOf, YOUR_MARK } from "./overrides";
 import { known, UNKNOWN, type StressAnswer } from "./port";
 
 describe("the user's stress marks as a source", () => {
@@ -27,12 +27,6 @@ describe("the user's stress marks as a source", () => {
         ["goin'", UNKNOWN],
       ]),
     );
-  });
-
-  it("clears the mark a word finds: its own, else the bare word's", () => {
-    expect(markedKeyOf({ en: { comin: "10" } }, "en", "comin'")).toBe("comin");
-    expect(markedKeyOf({ en: { comin: "10", "comin'": "01" } }, "en", "comin'")).toBe("comin'");
-    expect(markedKeyOf({}, "en", "goin'")).toBe("goin'");
   });
 
   it("knows nothing in a language with no marks", async () => {

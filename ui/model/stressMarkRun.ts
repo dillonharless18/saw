@@ -1,6 +1,6 @@
 import { invalidInput, isOneOf, type Checked } from "./toolRequests";
 import { overridesListed } from "./wordStress/overrides";
-import { isStressDigits, LANGUAGES, oneWordKey, stressDigits, type Language } from "./wordStress/port";
+import { isStressDigits, keyToClear, LANGUAGES, oneWordKey, stressDigits, withoutEndApostrophes, type Language } from "./wordStress/port";
 import { splitShown, splitsListed, splitTyped } from "./wordStress/splits";
 import type { WordMarks } from "./wordStress/wordsMarked";
 import type { Sounds, Way } from "./wordStress/cmudict";
@@ -51,9 +51,9 @@ export function markAsked(input: unknown): Checked<MarkAsked> {
   if (place !== undefined && place !== WHOLE_SONG) return invalidInput(`place must be "" with ${action}: only set and clear mark one place.`);
   switch (action) {
     case "from_notes":
-      return { request: { action, language, word: key, syllables: "" } };
+      return { request: { action, language, word: withoutEndApostrophes(key), syllables: "" } };
     case "split":
-      return splitAsked(language, key, syllables);
+      return splitAsked(language, withoutEndApostrophes(key), syllables);
     case "way":
       return wayAsked(language, key, way);
   }
@@ -64,6 +64,12 @@ function wayAsked(language: Language, word: string, way: unknown): Checked<MarkA
   if (typeof way !== "string" || !/^\d{1,2}$/.test(way))
     return invalidInput('way must be "" to list the word\'s ways, a way\'s number from that list to choose it, or "0" to forget the choice.');
   return { request: { action: "way", language, word, way: Number(way) } };
+}
+
+export function forgetting(asked: MarkAsked, marks: Pick<WordMarks, "stressOverrides" | "wordWays">): MarkAsked {
+  if (asked.action === "clear" && asked.place === WHOLE_SONG) return { ...asked, word: keyToClear(marks.stressOverrides[asked.language], asked.word) };
+  if (asked.action === "way" && asked.way === FORGETS_THE_WAY) return { ...asked, word: keyToClear(marks.wordWays[asked.language], asked.word) };
+  return asked;
 }
 
 export function wayChosen({ word, way }: WayAsked, ways: readonly Way[]): Checked<Sounds> {

@@ -51,7 +51,13 @@ const withOneEndApostrophe = (key: string): string => key.replace(/^'+/, "'").re
 
 export const bareWordKey = (word: string): string => withoutEndApostrophes(lettersKept(word));
 
-export const wordKey = (word: string): string => (bareWordKey(word) === "" ? "" : withOneEndApostrophe(lettersKept(word)));
+const isQuoted = (kept: string): boolean => kept.length > 1 && kept.startsWith("'") && kept.endsWith("'");
+
+export function wordKey(word: string): string {
+  const kept = lettersKept(word);
+  const bare = withoutEndApostrophes(kept);
+  return bare === "" || isQuoted(kept) ? bare : withOneEndApostrophe(kept);
+}
 
 export const keysTried = (key: string): string[] => [...new Set([key, withoutEndApostrophes(key)])];
 
@@ -65,6 +71,8 @@ export function oneWordKey(word: unknown): string | null {
   return key === "" || /\s/.test(word.trim()) ? null : key;
 }
 
+export const keyToClear = (entries: Readonly<Record<string, unknown>> | undefined, key: string): string => keyFoundIn(entries ?? {}, key) ?? key;
+
 export const known = (source: string, stresses: readonly Stress[]): WordStress => ({ stresses, source });
 
 const STRESS_OF_DIGIT: Readonly<Record<string, Stress>> = { "1": "primary", "2": "secondary", "0": "unstressed" };
@@ -77,6 +85,15 @@ export const isStressDigits = (digits: unknown): digits is string => typeof digi
 
 export const stressesOfDigits = (source: string, digits: unknown): StressAnswer =>
   isStressDigits(digits) ? known(source, [...digits].map((digit) => STRESS_OF_DIGIT[digit])) : UNKNOWN;
+
+export function digitsAnswers(source: string, digitsByWord: Readonly<Record<string, string>>, words: readonly string[]): StressAnswers {
+  return new Map(
+    [...new Set(words)].map((word) => {
+      const found = keyFoundIn(digitsByWord, word);
+      return [word, found === undefined ? UNKNOWN : stressesOfDigits(source, digitsByWord[found])];
+    }),
+  );
+}
 
 export function chainOf(sources: readonly StressSource[]): StressSource {
   return {

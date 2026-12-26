@@ -1,6 +1,6 @@
 import type { SyllableSplits } from "../../bridge";
 import { listedInWordOrder } from "./inWordOrder";
-import { keysTried, lettersKept, oneWordKey, withoutEndApostrophes } from "./port";
+import { lettersKept, oneWordKey, withoutEndApostrophes } from "./port";
 
 export type Splits = ReadonlyMap<string, readonly string[]>;
 
@@ -19,10 +19,7 @@ export const splitShown = (syllables: readonly string[]): string => syllables.jo
 export const splitsIn = (splits: SyllableSplits, language: string): Splits =>
   new Map(Object.entries(splits[language] ?? {}).map(([word, typed]) => [word, syllablesOf(typed)]));
 
-export const splitOf = (splits: Splits, key: string): readonly string[] | undefined =>
-  keysTried(key)
-    .map((tried) => splits.get(tried))
-    .find((split) => split !== undefined);
+export const splitOf = (splits: Splits, key: string): readonly string[] | undefined => splits.get(withoutEndApostrophes(key));
 
 export type Refused = { refused: string };
 
@@ -51,8 +48,13 @@ export interface WordSplit {
 
 export type WordSplitTyped = WordSplit | Refused;
 
+export function splitKey(typed: unknown): string | null {
+  const key = oneWordKey(typed);
+  return key === null ? null : withoutEndApostrophes(key);
+}
+
 export function wordSplitTyped(typed: string): WordSplitTyped {
-  const word = oneWordKey(typed);
+  const word = splitKey(typed);
   if (word === null) return { refused: 'Type one word split by hyphens, such as "to-mor-row".' };
   const split = splitTyped(word, typed);
   return "refused" in split ? split : { word, syllables: split.syllables };

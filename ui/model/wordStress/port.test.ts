@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { askedOneByOne, chainOf, keyFoundIn, keysTried, known, oneWordKey, thenAskingTheRest, UNKNOWN, wordKey, type StressBatch, type StressSource } from "./port";
+import { askedOneByOne, chainOf, keyFoundIn, keysTried, keyToClear, known, oneWordKey, thenAskingTheRest, UNKNOWN, wordKey, type StressBatch, type StressSource } from "./port";
 
 const sourceKnowing = (name: string, words: Record<string, ReturnType<typeof known>["stresses"]>): StressSource => ({
   name,
@@ -66,7 +66,8 @@ describe("a word as the sources look it up", () => {
   it("keeps an apostrophe that clips the word, one at each end at most, as the dictionary spells it", () => {
     expect(wordKey("'cause")).toBe("'cause");
     expect(wordKey("Comin’")).toBe("comin'");
-    expect(wordKey("‘'em''")).toBe("'em'");
+    expect(wordKey("’'em")).toBe("'em");
+    expect(wordKey("'hello'")).toBe("hello");
     expect(wordKey("airlines',")).toBe("airlines'");
     expect(wordKey("'")).toBe("");
     expect(oneWordKey("goin'")).toBe("goin'");
@@ -79,5 +80,8 @@ describe("a word as the sources look it up", () => {
     expect(keyFoundIn({ comin: "10" }, "comin'")).toBe("comin");
     expect(keyFoundIn({ comin: "10", "comin'": "01" }, "comin'")).toBe("comin'");
     expect(keyFoundIn({ comin: "10" }, "goin'")).toBeUndefined();
+    expect(keyToClear({ comin: "10" }, "comin'")).toBe("comin");
+    expect(keyToClear({ comin: "10", "comin'": "01" }, "comin'")).toBe("comin'");
+    expect(keyToClear(undefined, "goin'")).toBe("goin'");
   });
 });

@@ -1,4 +1,4 @@
-import { known, UNKNOWN, type Stress, type StressSource } from "./port";
+import { known, UNKNOWN, withoutEndApostrophes, type Stress, type StressSource } from "./port";
 
 export const SPANISH_RULES = "Spanish spelling rules";
 
@@ -53,7 +53,7 @@ export function spanishStresses(word: string): Stress[] | null {
 export const spanishRules: StressSource = {
   name: SPANISH_RULES,
   async stressOf(word, language) {
-    const stresses = language === "es" ? spanishStresses(word) : null;
+    const stresses = language === "es" ? spanishStresses(withoutEndApostrophes(word)) : null;
     return stresses ? known(SPANISH_RULES, stresses) : UNKNOWN;
   },
 };

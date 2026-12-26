@@ -286,7 +286,7 @@ describe("words at the strength of their colour", () => {
   it("draws a question card's Other box as SAW's text boxes are drawn", () => {
     for (const [property, colour] of [["color", "--text"], ["background", "--bg"]] as const) {
       expect(token(".question-other input", property)).toBe(colour);
-      expect(rule(".chat-form textarea,\n.chat-form input")).toContain(`${property}: var(${colour});`);
+      expect(rule(".chat-form textarea,\n.chat-form input,\n.word-stresses input")).toContain(`${property}: var(${colour});`);
     }
     expect(declares(".question-other input", "border", "1px solid var\\(--border\\)")).toBe(true);
   });

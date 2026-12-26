@@ -135,12 +135,12 @@ async function played(shell: CheckShell, step: CheckStep): Promise<StepReport> {
   return report;
 }
 
-interface StepsPlayed {
+interface StepsOutcome {
   steps: StepReport[];
   failure: string | null;
 }
 
-async function stepsPlayed(shell: CheckShell, steps: readonly CheckStep[]): Promise<StepsPlayed> {
+async function stepsPlayed(shell: CheckShell, steps: readonly CheckStep[]): Promise<StepsOutcome> {
   const reports: StepReport[] = [];
   for (const step of steps) {
     const done = await played(shell, step);
@@ -150,12 +150,12 @@ async function stepsPlayed(shell: CheckShell, steps: readonly CheckStep[]): Prom
   return { steps: reports, failure: null };
 }
 
-const noScriptCalled = (script: string, scripts: Scripts): StepsPlayed => ({
+const noScriptCalled = (script: string, scripts: Scripts): StepsOutcome => ({
   steps: [],
   failure: `there is no script called "${script}"; there are ${Object.keys(scripts).join(", ")}`,
 });
 
-const checkReport = (shell: CheckShell, script: string, ms: number, { steps, failure }: StepsPlayed): CheckReport => ({
+const checkReport = (shell: CheckShell, script: string, ms: number, { steps, failure }: StepsOutcome): CheckReport => ({
   script,
   builtFrom: shell.builtFrom,
   passed: failure === null,

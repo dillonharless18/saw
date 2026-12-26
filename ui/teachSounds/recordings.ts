@@ -65,14 +65,14 @@ export function removeQuestion(sounds: readonly TaughtSoundView[], recording: Re
 
 export const NOTHING_BEFORE_CHANGED = "Nothing you taught before changed.";
 
-interface AddedTo {
+interface SoundAddedTo {
   count: number;
   words: string;
 }
 
 const heardBefore = (before: TaughtView | null, key: number) => before !== null && before.sounds.some((sound) => sound.hits.some(inRecording(key)));
 
-function addedTo(before: TaughtView | null, after: TaughtView, key: number): AddedTo[] {
+function addedTo(before: TaughtView | null, after: TaughtView, key: number): SoundAddedTo[] {
   const known = new Set(before?.sounds.map((sound) => sound.id) ?? []);
   return after.sounds.flatMap((sound) => {
     const count = sound.hits.filter(inRecording(key)).length;
@@ -81,11 +81,12 @@ function addedTo(before: TaughtView | null, after: TaughtView, key: number): Add
   });
 }
 
-function addedWords(parts: readonly AddedTo[]): string {
-  const added = `Added ${hitsShown(parts.reduce((sum, part) => sum + part.count, 0))}`;
-  if (parts.length === 1) return `${added} ${parts[0].words}. ${NOTHING_BEFORE_CHANGED}`;
-  return `${added}: ${listed(parts.map((part) => `${part.count} ${part.words}`))}. ${NOTHING_BEFORE_CHANGED}`;
+function whereAdded(parts: readonly SoundAddedTo[]): string {
+  if (parts.length === 1) return ` ${parts[0].words}`;
+  return `: ${listed(parts.map((part) => `${part.count} ${part.words}`))}`;
 }
+
+const addedWords = (parts: readonly SoundAddedTo[]): string => `Added ${hitsShown(parts.reduce((sum, part) => sum + part.count, 0))}${whereAdded(parts)}. ${NOTHING_BEFORE_CHANGED}`;
 
 export function recordingAdded(before: TaughtView | null, after: TaughtView): string | null {
   const newest = keysIn(after.sounds).at(-1);

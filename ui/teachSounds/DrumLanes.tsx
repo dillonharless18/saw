@@ -39,7 +39,7 @@ export function DrumLanes<Hit>({ pads, hits, padOf, length, drag, picked, padHea
                 className={classNames("teach-track-row", drag.over === pad && "is-over", picked === pad && "is-picked")}
                 {...drag.target(pad)}
               >
-                {hits.filter((hit) => padOf(hit) === pad).map(note)}
+                {hits.filter((hit) => padOf(hit) === pad).map((hit) => note(hit))}
               </div>
             ))}
           </div>

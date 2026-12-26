@@ -87,7 +87,7 @@ describe("Q when it is not for the notes", () => {
     expect(bridge.commands).toHaveLength(1);
   });
 
-  it.each([{ metaKey: true }, { ctrlKey: true }, { altKey: true }])("does nothing with %o held", async (init) => {
+  it.each([{ metaKey: true }, { ctrlKey: true }, { altKey: true }])("does nothing with %o held, so ⌘Q stays the menu's Quit", async (init) => {
     const { bridge, canvas } = await renderApp();
     await click(canvas, onLow);
 

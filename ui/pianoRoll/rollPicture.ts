@@ -476,13 +476,15 @@ export type ProposalGround = RollGround & { hearingProposal: boolean; under: rea
 
 type AddedNote = NoteLike & { velocity: number; lyric: string };
 
+const proposedFill = (alpha: number): Layer => ({ colour: "noteProposed", alpha });
+
 export function addedPaint(note: AddedNote, ground: ProposalGround, vp: Viewport): AddedPaint {
   const r = noteRect(note, vp);
   const fill = ground.hearingProposal ? { alpha: proposedVelocityAlpha(note.velocity), rect: noteFill(r) } : null;
   return {
     fill,
     outline: addedOutline(r),
-    lyric: lyricPaint(note.lyric, noteFill(r), withOnTop(stretchesUnder(note, ground, vp, onItsRow(note, ground.under)), fill ? [{ colour: "noteProposed", alpha: fill.alpha }] : [])),
+    lyric: lyricPaint(note.lyric, noteFill(r), withOnTop(stretchesUnder(note, ground, vp, onItsRow(note, ground.under)), fill ? [proposedFill(fill.alpha)] : [])),
   };
 }
 
@@ -491,7 +493,7 @@ export function addedPaints(added: readonly AddedNote[], ground: ProposalGround,
   laidOn(painted, ground.under);
   return added.map((note) => {
     const paint = addedPaint(note, { ...ground, under: paintedUnder(painted, note.pitch, rangeOf(note)) }, vp);
-    if (paint.fill) laidOn(painted, [lyingOver(note, { colour: "noteProposed", alpha: paint.fill.alpha })]);
+    if (paint.fill) laidOn(painted, [lyingOver(note, proposedFill(paint.fill.alpha))]);
     return paint;
   });
 }

@@ -1,17 +1,16 @@
 use std::num::NonZeroU64;
-use std::sync::Mutex;
 use std::time::SystemTime;
 
 use saw_core::tool_input::{ClipChangeAsked, MixAsked, SettingsAsked, TrackChangeAsked};
 use saw_core::{
-    BarsAndBeats, BarsCopied, BarsCopy, BringBackError, Grid, BroughtBack, ClipChange, ClipId, KeyChange, MixDone, NoteRef, NotesCopy, NotesWrite, Part, Picked, PickedAudio, PluginsFound, Proposal, Session, SettingsChange, Track, TrackChangeError, TrackId, Transform,
+    BarsAndBeats, BarsCopied, BarsCopy, BringBackError, ControlsAsked, ControlsChanged, Grid, BroughtBack, ClipChange, ClipId, KeyChange, MixDone, NoteRef, NotesCopy, NotesWrite, Part, Picked, PickedAudio, Proposal, Session, SettingsChange, Track, TrackChange, TrackChangeError, TrackId, Transform,
     TransformTarget, Variation, WordsLeft, open_proposal_set_aside_in_words, quoted_name,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::humming::{BeatboxLanded, HitsCounted, Listens};
-use crate::plugin_controls::{controls_followed_into, controls_set_through};
-use crate::plugin_helpers::{PluginHelpers, the_windows_settled_into};
+use crate::plugin_controls::{controls_followed, controls_set_off_the_lock};
+use crate::plugin_helpers::{edits_into, the_windows_settled};
 use crate::while_recording::{claude_waits, claude_waits_unless};
 use crate::{AppState, EditResult, HearingDto, importing, NoteRefDto, PickRowView, ProjectView, change, lock, session_taken_now, play_session, refs, rows_of, track_of};
 
@@ -381,11 +380,6 @@ fn track_change_said(made: Result<SettingsChange, TrackChangeError>, change: &Tr
     Ok((track_change_summary(&made, said_of_the_track_added(change)), made))
 }
 
-fn track_changed_through(session: &mut Session, change: &TrackChangeAsked, found: &PluginsFound, plugins: &Mutex<PluginHelpers>) -> Result<(String, SettingsChange), String> {
-    let made = session.change_track_with(change.as_change(found), |to_set| controls_set_through(&mut *lock(plugins, "plugins")?, to_set));
-    track_change_said(made, change)
-}
-
 fn settles_the_windows_first(change: &TrackChangeAsked) -> bool {
     matches!(change, TrackChangeAsked::Duplicate { .. })
 }
@@ -395,20 +389,32 @@ pub(crate) fn change_track(state: tauri::State<'_, AppState>, change: TrackChang
     track_change_asked(&state, change)
 }
 
+type ControlsAnswered = (ControlsAsked, Result<ControlsChanged, String>);
+
+fn controls_answered(state: &AppState, change: &TrackChange) -> Result<Option<ControlsAnswered>, String> {
+    let Some(Ok(asked)) = session_taken_now(&state.session)?.controls_asked(change) else { return Ok(None) };
+    let changed = controls_set_off_the_lock(&state.plugins, &asked.to_set);
+    Ok(Some((asked, changed)))
+}
+
 pub(crate) fn track_change_asked(state: &AppState, change: TrackChangeAsked) -> Result<SettingsResult, String> {
     claude_waits_unless(change.is_only_mix(), state)?;
     let (found, scanned) = {
         let scan = lock(&state.scan, "plugin scan")?;
         (scan.for_the_core(), scan.found().to_vec())
     };
+    let controls = controls_answered(state, &change.as_change(&found))?;
+    let settled = if settles_the_windows_first(&change) { the_windows_settled(&state.plugins)? } else { Vec::new() };
     let mut session = session_taken_now(&state.session)?;
-    if settles_the_windows_first(&change) {
-        the_windows_settled_into(&mut session, &mut *lock(&state.plugins, "plugins")?);
-    }
-    let (summary, made) = track_changed_through(&mut session, &change, &found, &state.plugins)?;
-    let mut session = play_session(state, session)?;
-    controls_followed_into(&mut session, &state.plugins, &scanned)?;
-    Ok(SettingsResult::of(summary, made, &session))
+    let _a_window_with_no_change_leaves_the_session_as_it_was = edits_into(&mut session, settled);
+    let made = match &controls {
+        Some((asked, changed)) => session.take_controls_set(asked, changed.clone()),
+        None => session.change_track(change.as_change(&found)),
+    };
+    drop(play_session(state, session)?);
+    let (summary, made) = track_change_said(made, &change)?;
+    controls_followed(state, &scanned)?;
+    Ok(SettingsResult::of(summary, made, &*session_taken_now(&state.session)?))
 }
 
 fn clip_change_summary(made: &SettingsChange) -> String {
@@ -1054,8 +1060,10 @@ pub(crate) fn selection_in_words(state: tauri::State<'_, AppState>, notes: Vec<N
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Mutex;
+
     use super::*;
-    use saw_core::{PointAsked, ClipChange, CurveSetting, Command, CycleAsked, Key, MixChange, ProjectSettings, Sound, TrackChange, TrackKind};
+    use saw_core::{PluginsFound, PointAsked, ClipChange, CurveSetting, Command, CycleAsked, Key, MixChange, ProjectSettings, Sound, TrackChange, TrackKind};
     use crate::testing::{DEMO_BAR_1_REWRITE, demo_session, edit_result, keys_of, note, page_json, rewrite_bar_1};
 
     fn track_changed(session: &mut Session, change: &TrackChangeAsked, found: &PluginsFound) -> Result<(String, SettingsChange), String> {

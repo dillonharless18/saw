@@ -127,11 +127,11 @@ fn the_shell_lists_and_sets_an_effects_controls_by_its_place() {
 }
 
 fn names_known(open: &mut Open) -> Vec<(HeldIn, Vec<String>)> {
-    open.helpers.controls_known().into_iter().map(|read| (read.held_in, read.controls.into_iter().map(|control| control.name).collect())).collect()
+    open.helpers.controls_read().into_iter().map(|read| (read.held_in, read.controls.into_iter().map(|control| control.name).collect())).collect()
 }
 
 fn told(open: &mut Open) {
-    let read = open.helpers.controls_known();
+    let read = open.helpers.controls_read();
     told_unless_known(&mut open.session, controls_for_the_core(read, &[]));
 }
 
@@ -207,15 +207,21 @@ fn a_controls_value_is_read_again_once_undo_gives_the_plugin_its_state_back() {
 #[test]
 fn a_plugin_that_stopped_has_no_controls_known() {
     let mut open = playing(FAKE_CONTROLS);
-    assert_eq!(open.helpers.controls_known().len(), 1);
+    assert_eq!(open.helpers.controls_read().len(), 1);
     open.helpers.stop(open.track, &mut open.engine);
-    assert_eq!(open.helpers.controls_known(), Vec::new());
+    assert_eq!(open.helpers.controls_read(), Vec::new());
+}
+
+fn set_as_claude_does(session: &mut Session, helpers: &mut PluginHelpers, change: TrackChange) -> Result<SettingsChange, TrackChangeError> {
+    let asked = session.controls_asked(&change).expect("a set of controls")?;
+    let changed = controls_set_through(helpers, &asked.to_set);
+    session.take_controls_set(&asked, changed)
 }
 
 fn claude_set(open: &mut Open, place: u32, said: &str) -> Result<SettingsChange, TrackChangeError> {
     told(open);
     let Open { session, helpers, .. } = open;
-    session.change_track_with(TrackChange::SetPluginControls { track: "Track", place, said }, |to_set| controls_set_through(helpers, to_set))
+    set_as_claude_does(session, helpers, TrackChange::SetPluginControls { track: "Track", place, said })
 }
 
 fn effect_state(open: &Open, place: usize) -> Vec<u8> {
@@ -351,7 +357,7 @@ fn claude_is_told_to_try_again_when_setting_a_plugin_while_its_strips_chain_rest
 
     let refused = {
         let Open { session, helpers, .. } = &mut open;
-        session.change_track_with(TrackChange::SetPluginControls { track: "Track", place: 1, said: "Level 0.5" }, |to_set| controls_set_through(helpers, to_set)).expect_err("the old chain still runs")
+        set_as_claude_does(session, helpers, TrackChange::SetPluginControls { track: "Track", place: 1, said: "Level 0.5" }).expect_err("the old chain still runs")
     };
 
     assert_eq!(refused.to_string(), "nothing was changed: the plugin did not take the controls: its strip's effects are restarting. Try again in a moment.");
@@ -379,4 +385,34 @@ fn a_chain_waiting_to_restart_for_another_project_says_nothing_under_the_old_pro
     open.helpers.handed_over(open.session.project(), starts.started(), &mut open.engine);
     told(&mut open);
     assert_eq!(knobs_the_page_lists(&open), vec![level(0, 0.5), level(1, 0.5)]);
+}
+
+#[test]
+fn a_helper_lent_out_to_be_asked_reads_as_busy_and_running_until_it_is_given_back() {
+    let mut open = playing(FAKE_CONTROLS);
+    let mut lent = open.helpers.instrument_lent(open.track).expect("the helper is lent");
+
+    let busy = open.helpers.set_controls(open.track, &[(LEVEL, 0.5)]).expect_err("the helper is out");
+    assert!(busy.to_string().contains("still busy"), "{busy}");
+    assert_eq!((open.helpers.stopped(), open.helpers.missing()), (Vec::new(), Vec::new()), "a lent helper is neither stopped nor missing");
+    assert_eq!(open.helpers.settle(), Vec::new(), "settling passes a lent helper by");
+
+    let edited = lent.controls_set(&[(LEVEL, 0.5)]);
+    let changed = open.helpers.controls_were_set(lent, edited).expect("the helper comes back with its set");
+
+    assert_eq!(changed.set, Command::SetTrackInstrument { track: open.track, instrument: Some(PluginRef { id: FAKE_CONTROLS.to_string(), state: HALF.to_vec() }) });
+    assert_eq!(open.helpers.state_of(open.track).expect("the helper answers again"), HALF.to_vec());
+}
+
+#[test]
+fn a_helper_lent_out_whose_plugin_was_taken_off_meanwhile_comes_back_to_nothing_and_its_set_is_refused() {
+    let mut open = playing(FAKE_CONTROLS);
+    let mut lent = open.helpers.instrument_lent(open.track).expect("the helper is lent");
+    let track = open.track;
+    open.helpers.stop(track, &mut open.engine);
+
+    let edited = lent.controls_set(&[(LEVEL, 0.5)]);
+    let refused = open.helpers.controls_were_set(lent, edited).expect_err("its place is gone");
+
+    assert_eq!(refused, saw_core::CHANGED_WHILE_SET);
 }

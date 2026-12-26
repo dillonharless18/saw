@@ -3,7 +3,7 @@ use std::time::SystemTime;
 use saw_core::{Clip, Command, ControlsOf, MissingAudio, Note, NotRunning, NotesWrite, PPQ, PluginAt, PluginControl, PluginControls, PluginRef, HeldIn, PluginsNotRunning, Project, Proposer, Session, TimeSignature};
 use serde_json::{Value, json};
 
-use super::{Asked, MOST_CHARS_A_RESULT, answer, no_plugins_running, asking_app, bars, last_that_fits, overview, proposals};
+use super::{Asked, MOST_CHARS_A_RESULT, answer, asking_app, bars, last_that_fits, overview, proposals};
 
 const BAR: u64 = 4 * PPQ;
 const C4: u8 = 60;
@@ -149,7 +149,7 @@ fn the_proposals_give_the_open_one_and_those_set_aside() {
 #[test]
 fn an_unknown_tool_is_refused_naming_the_tools() {
     let mut s = Session::new(project(8, 4));
-    let asked = Asked { tool: "play", fields: &Value::Null, by: &cursor(), at: SystemTime::now(), seen: None, recording: false, sets_controls: &no_plugins_running };
+    let asked = Asked { tool: "play", fields: &Value::Null, by: &cursor(), at: SystemTime::now(), seen: None, recording: false, controls: None };
 
     assert_eq!(
         answer(&mut s, &asked),
@@ -191,7 +191,7 @@ fn with_a_delay_read() -> Session {
 }
 
 fn asked_of<'a>(tool: &'a str, fields: &'a Value, by: &'a Proposer) -> Asked<'a> {
-    Asked { tool, fields, by, at: SystemTime::now(), seen: None, recording: false, sets_controls: &no_plugins_running }
+    Asked { tool, fields, by, at: SystemTime::now(), seen: None, recording: false, controls: None }
 }
 
 #[test]

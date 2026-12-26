@@ -1,25 +1,26 @@
 use std::io;
 use std::path::PathBuf;
-use std::time::Instant;
+use std::sync::Mutex;
 
-use saw_core::{Command, ControlsChanged, EffectSlotId, NotRunning, PluginAt, PluginRef, HeldIn, PluginsNotRunning, Project, Session, StripKey, StripRunning, Track, TrackId};
+use saw_core::{CHANGED_WHILE_SET, Command, ControlsChanged, EffectSlotId, NotRunning, PluginAt, PluginRef, HeldIn, PluginsNotRunning, Project, Session, StripKey, StripRunning, Track, TrackId};
 use saw_engine::{BusId, Effect, Instrument, NoteEvent, Placed, PlayingThrough, Stereo};
 use saw_plugin_host::link::Helper;
-use saw_plugin_host::{Deadline, Found, Parameter, Pressed, Reply, Request, Setting};
+use saw_plugin_host::{Deadline, Edited, Found, Parameter, Pressed, Reply, Request, Setting};
 
 use crate::built_in_effects::BuiltInsFirst;
-use crate::effect_helpers::{EffectHelpers, EffectPlaceAndSlot, effects_heard, effects_of, slots_of, switches_of};
+use crate::effect_helpers::{EffectHelpers, EffectPlaceAndSlot, effects_heard, effects_of, setting_the_effect, slots_of, switches_of};
 use crate::effect_start::{HeldBy, RunningEffect, StartsEffects};
 use crate::for_the_engine::PlaysPlugins;
 use crate::helper_starts::{Begun, Started, Starts, Wanted, not_pending};
 pub use crate::kept_helper::{A_HELPER_SETTLES_WITHIN, ALL_HELPERS_SETTLE_WITHIN, CONTROLS_ANSWERED_WITHIN};
-use crate::kept_helper::{Helping, KeptHelper, LatencyAndTail, News, NotStarted, Restating, settled_together, settling_by};
+use crate::kept_helper::{Answered, Helping, KeptHelper, LatencyAndTail, Lent, News, NotStarted, Restating, Taken};
+use crate::lent_helpers::{self, Held};
 pub use crate::plugin_helper::{PLUGINS_START_WITHIN, Starting, StartsWithin};
-use crate::plugin_helper::{EffectInAHelper, InAHelper, asked, asked_within, effect_started_with_state, started_with_state};
+use crate::plugin_helper::{EffectInAHelper, InAHelper, asked, effect_started_with_state, started_with_state};
 use crate::plugin_scan::{name_of, now_found};
 use crate::track_of;
 pub use crate::what_helpers_share::{A_WINDOW_OPENS_WITHIN, ANSWER_ITS_WINDOW, HelperChanges, PluginNotice, PluginRead};
-use crate::what_helpers_share::controls_changed;
+use crate::what_helpers_share::{HelperAt, SetOrLent, controls_changed};
 pub use crate::what_helpers_share::KnobGrabbed;
 
 pub fn stopped_notice(plugin: &str, track: &Track) -> String {
@@ -84,6 +85,17 @@ pub fn edits_into(session: &mut Session, edits: Vec<Command>) -> bool {
 
 pub fn the_windows_settled_into(session: &mut Session, helpers: &mut PluginHelpers) {
     let _a_window_with_no_change_leaves_the_session_as_it_was = edits_into(session, helpers.settle());
+}
+
+pub(crate) fn the_windows_settled(plugins: &Mutex<PluginHelpers>) -> Result<Vec<Command>, String> {
+    lent_helpers::windows_settled(plugins)
+}
+
+fn recorded_at(at: HelperAt) -> impl Fn(PluginRef) -> Command {
+    move |plugin| match at {
+        HelperAt::Instrument(track) => Command::SetTrackInstrument { track, instrument: Some(plugin) },
+        HelperAt::Effect(strip, place) => setting_the_effect(strip, place, plugin),
+    }
 }
 
 pub fn plugins_wanted(project: &Project) -> Vec<(TrackId, &PluginRef)> {
@@ -356,8 +368,71 @@ impl PluginHelpers {
     }
 
     pub fn open_window(&mut self, track: TrackId, title: &str) -> io::Result<()> {
-        let opening = Request::OpenWindow { title: title.to_string() };
-        asked_within(self.running(track)?, &opening, A_WINDOW_OPENS_WITHIN, |reply| matches!(reply, Reply::WindowOpened).then_some(()))
+        lent_helpers::window_opened(&Held::of(self), HelperAt::Instrument(track), title).map_err(io::Error::other)?
+    }
+
+    pub fn lent_to_open_a_window(&mut self, at: HelperAt) -> io::Result<Lent> {
+        match at {
+            HelperAt::Instrument(track) => {
+                self.running(track)?;
+                self.kept_on(track)?.helper.lend()
+            }
+            HelperAt::Effect(strip, place) => self.effects.lent_to_open_its_window(strip, place),
+        }
+    }
+
+    pub fn set_controls(&mut self, track: TrackId, settings: &[Setting]) -> io::Result<ControlsChanged> {
+        lent_helpers::controls_set(&Held::of(self), |helpers| helpers.instrument_lent(track).map(SetOrLent::Lent).map_err(|error| error.to_string()), settings).map_err(io::Error::other)
+    }
+
+    pub fn set_effect_controls(&mut self, strip: StripKey, place: usize, settings: &[Setting]) -> io::Result<ControlsChanged> {
+        lent_helpers::controls_set(&Held::of(self), |helpers| helpers.effect_lent_to_set(strip, place, settings).map_err(|error| error.to_string()), settings).map_err(io::Error::other)
+    }
+
+    pub fn instrument_lent(&mut self, track: TrackId) -> io::Result<Lent> {
+        self.kept_on(track)?.helper.lend()
+    }
+
+    pub fn effect_lent_to_set(&mut self, strip: StripKey, place: usize, settings: &[Setting]) -> io::Result<SetOrLent> {
+        self.effects.lent_to_set(strip, place, settings)
+    }
+
+    pub fn given_back(&mut self, lent: Lent, answered: Answered) -> Option<(HelperAt, Taken)> {
+        let Some(kept) = self.kept.iter_mut().find(|kept| kept.helper.lent_as(&lent)) else { return self.effects.given_back(lent, answered) };
+        let taken = kept.helper.back(lent, answered);
+        if let Taken::Set(Ok(set)) = &taken {
+            kept.reported_changed |= set.edits.reported_changed;
+        }
+        Some((HelperAt::Instrument(kept.track), taken))
+    }
+
+    pub fn all_given_back(&mut self, answered: impl IntoIterator<Item = (Lent, Answered)>) {
+        for (lent, answered) in answered {
+            let _a_helper_whose_place_is_gone_is_stopped = self.given_back(lent, answered);
+        }
+    }
+
+    pub fn controls_were_set(&mut self, lent: Lent, edited: io::Result<Edited>) -> Result<ControlsChanged, String> {
+        match self.given_back(lent, Answered::Set(edited)) {
+            Some((at, Taken::Set(set))) => set.map(|set| controls_changed(set, recorded_at(at))).map_err(|error| error.to_string()),
+            _ => Err(CHANGED_WHILE_SET.to_string()),
+        }
+    }
+
+    pub fn lent_to_read(&mut self) -> Vec<Lent> {
+        let mut lent: Vec<Lent> = self.kept.iter_mut().filter_map(|kept| if kept.helper.wants_reading() { kept.helper.lend().ok() } else { None }).collect();
+        lent.extend(self.effects.lent_to_read());
+        lent
+    }
+
+    pub fn lent_to_settle(&mut self) -> Vec<Lent> {
+        let mut lent: Vec<Lent> = self.kept.iter_mut().filter_map(|kept| if kept.helper.running().is_some() { kept.helper.lend().ok() } else { None }).collect();
+        lent.extend(self.effects.lent_to_settle());
+        lent
+    }
+
+    pub fn lent_to_give_states_back(&mut self) -> Vec<(Lent, Vec<u8>)> {
+        self.effects.lent_to_give_states_back()
     }
 
     pub fn state_of(&mut self, track: TrackId) -> io::Result<Vec<u8>> {
@@ -375,20 +450,11 @@ impl PluginHelpers {
         self.kept_on(track)?.helper.controls()
     }
 
-    pub fn set_controls(&mut self, track: TrackId, settings: &[Setting]) -> io::Result<ControlsChanged> {
-        let kept = self.kept_on(track)?;
-        let changed = kept.helper.controls_set(settings)?;
-        kept.reported_changed |= changed.edits.reported_changed;
-        Ok(controls_changed(changed, |plugin| Command::SetTrackInstrument { track, instrument: Some(plugin) }))
-    }
 
     pub fn effect_controls_of(&mut self, strip: StripKey, place: usize) -> io::Result<Vec<Parameter>> {
         self.effects.controls_of(strip, place)
     }
 
-    pub fn set_effect_controls(&mut self, strip: StripKey, place: usize, settings: &[Setting]) -> io::Result<ControlsChanged> {
-        self.effects.set_controls(strip, place, settings)
-    }
 
     pub fn effect_slot_running_at(&mut self, strip: StripKey, place: usize) -> Option<EffectSlotId> {
         self.effects.slot_running_at(strip, place)
@@ -405,7 +471,7 @@ impl PluginHelpers {
     }
 
     pub fn open_effect_window(&mut self, strip: StripKey, place: usize, title: &str) -> io::Result<()> {
-        self.effects.open_window(strip, place, title)
+        lent_helpers::window_opened(&Held::of(self), HelperAt::Effect(strip, place), title).map_err(io::Error::other)?
     }
 
     pub fn window_edits(&mut self) -> Vec<Command> {
@@ -427,7 +493,7 @@ impl PluginHelpers {
     }
 
     pub fn give_back_the_states_curves_let_go(&mut self) {
-        self.effects.give_back_the_states_curves_let_go();
+        let _helpers_held_here_cannot_be_poisoned = lent_helpers::states_given_back_where_curves_let_go(&Held::of(self));
     }
 
     pub fn window_keys(&mut self) -> Vec<Pressed> {
@@ -437,9 +503,11 @@ impl PluginHelpers {
     }
 
     pub fn settle(&mut self) -> Vec<Command> {
-        let instruments = self.kept.iter_mut().filter_map(|kept| kept.helper.running());
-        settled_together(instruments.chain(self.effects.running()), settling_by(Instant::now()));
-        self.window_edits()
+        lent_helpers::windows_settled(&Held::of(self)).unwrap_or_default()
+    }
+
+    pub fn controls_read(&mut self) -> Vec<PluginRead> {
+        lent_helpers::controls_read(&Held::of(self)).unwrap_or_default()
     }
 
     pub fn stop(&mut self, track: TrackId, engine: &mut impl PlaysPlugins) {

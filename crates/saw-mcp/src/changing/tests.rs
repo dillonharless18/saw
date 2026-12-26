@@ -1,10 +1,10 @@
-use std::sync::Mutex;
 use std::time::SystemTime;
 
 use saw_core::{Clip, Command, ControlsChanged, ControlsOf, ControlsToSet, Note, PPQ, PluginControl, PluginControls, NO_PLUGINS_RUNNING, PluginPlace, PluginRef, HeldIn, Project, Proposer, Session, TimeSignature};
 use serde_json::{Value, json};
 
-use crate::answers::{Asked, answer, no_plugins_running};
+use crate::answers::{Asked, ControlsAnswered, answer};
+use crate::changing::controls_wanted;
 use crate::core_table::every_placeholder_of_with;
 
 const BAR: u64 = 4 * PPQ;
@@ -21,7 +21,7 @@ fn session() -> Session {
 }
 
 fn called_by(s: &mut Session, by: &Proposer, tool: &str, fields: Value) -> Result<String, String> {
-    answer(s, &Asked { tool, fields: &fields, by, at: SystemTime::now(), seen: None, recording: false, sets_controls: &no_plugins_running })
+    answer(s, &Asked { tool, fields: &fields, by, at: SystemTime::now(), seen: None, recording: false, controls: None })
 }
 
 fn called(s: &mut Session, tool: &str, fields: Value) -> Result<String, String> {
@@ -240,21 +240,51 @@ fn with_a_delay_read() -> (Session, saw_core::TrackId) {
     (s, track)
 }
 
+fn set_delay_time(fields: &Value) -> Asked<'_> {
+    Asked { tool: "change_track", fields, by: &CURSOR, at: SystemTime::now(), seen: None, recording: false, controls: None }
+}
+
+static CURSOR: std::sync::LazyLock<Proposer> = std::sync::LazyLock::new(|| Proposer::App("Cursor".to_string()));
+
 #[test]
 fn an_app_sets_a_plugins_controls_through_saws_plugins_as_one_step() {
     let (mut s, track) = with_a_delay_read();
-    let asked_of_the_plugin = Mutex::new(None);
-    let sets = |to_set: &ControlsToSet| {
-        *asked_of_the_plugin.lock().unwrap() = Some(to_set.clone());
-        Ok(ControlsChanged { window_edits: Vec::new(), set: Command::SetEffect { strip: saw_core::StripKey::Track(track), place: 0, effect: PluginRef { id: DELAY.to_string(), state: vec![2] } } })
-    };
     let fields = json!({ "operation": "set_plugin_controls", "track": "Synth", "amount": 1, "controls": "Delay Time 0.5" });
+    let wanted = controls_wanted(&s, &set_delay_time(&fields)).expect("the app's set is wanted of the plugin");
+    let set = Command::SetEffect { strip: saw_core::StripKey::Track(track), place: 0, effect: PluginRef { id: DELAY.to_string(), state: vec![2] } };
+    let answered = ControlsAnswered { asked: wanted.clone(), changed: Ok(ControlsChanged { window_edits: Vec::new(), set }) };
 
-    let told = answer(&mut s, &Asked { tool: "change_track", fields: &fields, by: &Proposer::App("Cursor".to_string()), at: SystemTime::now(), seen: None, recording: false, sets_controls: &sets }).unwrap();
+    let told = answer(&mut s, &Asked { controls: Some(&answered), ..set_delay_time(&fields) }).unwrap();
 
     assert!(told.starts_with("Done: Controls of \"AUDelay\", effect 1 on \"Synth\": Delay Time 0.5 s (was 1 s)."), "{told}");
-    assert_eq!(asked_of_the_plugin.into_inner().unwrap(), Some(ControlsToSet { strip: saw_core::StripKey::Track(track), place: PluginPlace::Effect(0), held_in: HeldIn::EffectSlot(s.project().tracks()[0].strip.effect_slots[0].id), settings: vec![(0, 0.5)] }));
+    let held_in = HeldIn::EffectSlot(s.project().tracks()[0].strip.effect_slots[0].id);
+    assert_eq!(wanted.to_set, ControlsToSet { strip: saw_core::StripKey::Track(track), place: PluginPlace::Effect(0), held_in, plugin: DELAY.to_string(), settings: vec![(0, 0.5)] });
     assert_eq!(s.project().tracks()[0].strip.effects[0].state, vec![2]);
+}
+
+#[test]
+fn nothing_is_wanted_of_the_plugin_when_the_app_must_wait_names_no_control_or_is_not_an_app() {
+    let (s, _) = with_a_delay_read();
+    let fields = json!({ "operation": "set_plugin_controls", "track": "Synth", "amount": 1, "controls": "Delay Time 0.5" });
+    let not_listed = json!({ "operation": "set_plugin_controls", "track": "Synth", "amount": 1, "controls": "Feedback 0.5" });
+
+    assert_eq!(controls_wanted(&s, &Asked { recording: true, ..set_delay_time(&fields) }), None);
+    assert_eq!(controls_wanted(&s, &set_delay_time(&not_listed)), None);
+    assert_eq!(controls_wanted(&s, &Asked { by: &Proposer::Assistant, ..set_delay_time(&fields) }), None);
+}
+
+#[test]
+fn a_plugin_that_did_not_take_the_controls_changes_nothing_and_the_app_is_told_why() {
+    let (mut s, _) = with_a_delay_read();
+    let fields = json!({ "operation": "set_plugin_controls", "track": "Synth", "amount": 1, "controls": "Delay Time 0.5" });
+    let wanted = controls_wanted(&s, &set_delay_time(&fields)).expect("wanted");
+    let answered = ControlsAnswered { asked: wanted, changed: Err("it did not answer in time".to_string()) };
+    let before = s.project().clone();
+
+    let refused = answer(&mut s, &Asked { controls: Some(&answered), ..set_delay_time(&fields) }).unwrap_err();
+
+    assert_eq!(refused, "nothing was changed: the plugin did not take the controls: it did not answer in time");
+    assert_eq!(s.project(), &before);
 }
 
 #[test]

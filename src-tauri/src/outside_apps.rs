@@ -8,9 +8,9 @@ use saw_engine::{AudioPool, EngineHandle, KeysShowing};
 use saw_mcp::{OpenSession, Opened, SawMcp, serve};
 use tauri::{AppHandle, Manager};
 
-use crate::plugin_controls::controls_set_through;
+use crate::plugin_controls::controls_set_off_the_lock;
 use crate::playback::Playback;
-use crate::plugin_helpers::{PluginHelpers, the_windows_settled_into};
+use crate::plugin_helpers::{PluginHelpers, edits_into, the_windows_settled};
 use crate::settings::{AppSettings, SettingChange, change_settings_in, settings_file, settings_in};
 use crate::this_copy::APP_ID;
 use crate::where_saved::WhereSaved;
@@ -32,7 +32,7 @@ pub(crate) struct OpenProject {
 }
 
 impl OpenProject {
-    fn of(state: &AppState) -> OpenProject {
+    pub(crate) fn of(state: &AppState) -> OpenProject {
         OpenProject {
             session: Arc::clone(&state.session),
             where_saved: Arc::clone(&state.where_saved),
@@ -61,8 +61,9 @@ impl OpenSession for OpenProject {
     }
 
     fn change<R, S, P>(&self, edit: impl FnOnce(&mut Session) -> R, seen: impl FnOnce(R, &Session) -> S, publish: impl FnOnce(S) -> P) -> Result<P, String> {
+        let settled = the_windows_settled(&self.plugins)?;
         let settled_then_edited = |session: &mut Session| {
-            the_windows_settled_into(session, &mut self.plugins.lock().unwrap_or_else(PoisonError::into_inner));
+            let _a_window_with_no_change_leaves_the_session_as_it_was = edits_into(session, settled);
             edit(session)
         };
         self.playback().published(settled_then_edited, seen, publish)
@@ -79,7 +80,7 @@ impl OpenSession for OpenProject {
     }
 
     fn set_plugin_controls(&self, to_set: &ControlsToSet) -> Result<ControlsChanged, String> {
-        controls_set_through(&mut self.plugins.lock().unwrap_or_else(PoisonError::into_inner), to_set)
+        controls_set_off_the_lock(&self.plugins, to_set)
     }
 }
 

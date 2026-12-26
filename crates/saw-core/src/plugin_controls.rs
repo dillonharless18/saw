@@ -121,6 +121,14 @@ impl<'p> PluginsOn<'p> {
         PluginsOn { key: StripKey::Master, words: MASTER_WORDS.to_string(), instrument: None, effects: &strip.effects, slots: &strip.effect_slots }
     }
 
+    fn keyed(project: &'p Project, key: StripKey) -> Option<Self> {
+        match key {
+            StripKey::Track(track) => project.tracks().iter().find(|t| t.id == track).map(PluginsOn::track),
+            StripKey::Bus(bus) => project.bus_with(bus).map(PluginsOn::bus),
+            StripKey::Master => Some(PluginsOn::master(&project.master)),
+        }
+    }
+
     fn places(&self) -> impl Iterator<Item = PluginPlace> + '_ {
         self.instrument.iter().map(|_| PluginPlace::Instrument).chain((0..self.effects.len()).map(PluginPlace::Effect))
     }
@@ -377,14 +385,14 @@ impl PluginControls {
         }
     }
 
-    pub(crate) fn to_set(&self, strip: &PluginsOn, place: PluginPlace, said: &str) -> Result<ControlsSetCarded, ControlsNotSet> {
+    pub(crate) fn to_set(&self, strip: &PluginsOn, place: PluginPlace, said: &str) -> Result<ControlsAsked, ControlsNotSet> {
         let read = self.read_at(strip, place).map_err(ControlsNotSet::Place)?;
         let asked = controls_set_asked(&read.controls, said).map_err(|refused| ControlsNotSet::Values { plugin: read.name.clone(), refused })?;
         if asked.is_empty() {
             return Err(ControlsNotSet::AlreadySo);
         }
-        let to_set = ControlsToSet { strip: strip.key, place, held_in: read.held_in, settings: asked.iter().map(|set| (set.id, set.value)).collect() };
-        Ok(ControlsSetCarded { to_set, card: controls_card(&read.name, &place.on(strip), &asked) })
+        let to_set = ControlsToSet { strip: strip.key, place, held_in: read.held_in, plugin: read.plugin.clone(), settings: asked.iter().map(|set| (set.id, set.value)).collect() };
+        Ok(ControlsAsked { to_set, card: controls_card(&read.name, &place.on(strip), &asked) })
     }
 
     pub(crate) fn know_set(&mut self, set: &ControlsToSet) {
@@ -473,11 +481,21 @@ pub struct ControlsToSet {
     pub strip: StripKey,
     pub place: PluginPlace,
     pub held_in: HeldIn,
+    pub plugin: String,
     pub settings: Vec<(u32, f32)>,
 }
 
-pub(crate) struct ControlsSetCarded {
-    pub(crate) to_set: ControlsToSet,
+impl ControlsToSet {
+    pub(crate) fn still_held_in(&self, project: &Project) -> bool {
+        PluginsOn::keyed(project, self.strip).is_some_and(|strip| {
+            self.place.held_in(&strip) == Some(self.held_in) && self.place.plugin_of(&strip).is_some_and(|plugin| plugin.id == self.plugin)
+        })
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ControlsAsked {
+    pub to_set: ControlsToSet,
     pub(crate) card: String,
 }
 

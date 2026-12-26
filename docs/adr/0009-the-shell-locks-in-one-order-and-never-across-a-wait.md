@@ -156,13 +156,42 @@ wait on any of this.
   already pending returns before that helper is up. A plain command runs on the main thread, so an edit made
   in the window that starts a plugin still holds the main thread for its
   own start, though no lock.
+- A running plugin's helper is asked with no lock held (bugs 329). Under
+  the helpers' lock its `Helper` is lent out of the `KeptHelper`, which
+  then reads as running and busy: not down, no window edits or keys taken,
+  passed by when windows settle, its controls as last read. The lock is let
+  go, the helper is asked, and the helpers' lock is taken again to give it
+  back with its answer, found by the ticket it was lent under; one whose
+  place is gone by then (its track or effect removed, the plugin
+  restarted, another project opened) is dropped, which stops it. This
+  covers setting a plugin's controls for Claude and for an outside app,
+  reading controls for the lanes, settling plugin windows before an edit,
+  a save or a leave, giving an effect its state back when a curve lets go
+  of a knob, and opening a plugin's window, for instruments and for
+  effects on tracks, buses and the master. A set of controls is worked out
+  in the core under the session (`Session::controls_asked`), asked of the
+  helper holding nothing, then taken in a new hold of the session
+  (`Session::take_controls_set`), which checks again that the same plugin
+  is still in that place; a set it refuses is put back by the play that
+  follows every change, as below. Window edits settled are applied as
+  edits in that later hold. An outside app's set waits on the async
+  runtime's thread, holding no lock, as a call that asks the page does.
+- One wait on a helper is still held under the session and the helpers:
+  giving a running helper a new state inside `play_session`'s plan (an
+  undo of a knob turned, a set refused and put back, another state
+  chosen), at most 20 seconds a helper (`PLUGINS_START_WITHIN.a_plugin`).
+  The plan has to compare the session with what each helper holds and
+  hand the engine one sequence for both, so letting the session go there
+  means splitting every play into plan, restate and hand over, as starts
+  already are (bug 618). A helper lent out when its state is to change is
+  restarted with that state instead, as a refused restate is.
 - The quit's two small states, whether macOS waits for a reply
   (`MacosQuitState`) and which ask of the page is unseen or alerted
   (`QuitPromptState`, bugs 89), are each taken with no other lock, only
   to step them, and let go before the page is asked, before macOS is
   replied to and before the native alert is shown. The thread that times
   the page holds no lock while it sleeps.
-- No lock is held across a wait. Saving and opening are async commands,
+- No lock is held across a wait, but for the restate named above. Saving and opening are async commands,
   because their panels block: they never run on the main thread and never
   hold a lock while a panel is up. A save copies the project and its save
   point (`copy_to_save`), lets the session go while the disk is written,

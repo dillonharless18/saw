@@ -13,14 +13,15 @@ use rmcp::{ErrorData, RoleServer, ServerHandler, ServiceExt};
 use saw_core::{ControlsChanged, ControlsToSet, OutsideWork, Proposer, Session};
 use serde_json::Value;
 
-use crate::answers::{Asked, answering, asking_app, no_plugins_running};
+use crate::answers::{Asked, ControlsAnswered, answering, asking_app, no_plugins_running};
+use crate::changing::controls_wanted;
 use crate::doorkeeper::{Gate, NoGate};
 use crate::editor::{Editor, NoEditor, shown_in_words};
 use crate::instructions::INSTRUCTIONS;
 use crate::opened::{Asks, Opened, another_project_opened, headed, heading};
 use crate::permission::Connection;
 use crate::proposing::brought_back_from;
-use crate::tools::{Answered, Answers, tools};
+use crate::tools::{Answered, Answers, CHANGE_TRACK, tools};
 
 pub const VERSIONS: [ProtocolVersion; 2] = [ProtocolVersion::V_2025_11_25, ProtocolVersion::V_2026_07_28];
 
@@ -133,9 +134,19 @@ impl<S: OpenSession, E: Editor, G: Gate> SawMcp<S, E, G> {
         let saw_tool = answering(tool)?;
         let seen = if (saw_tool.sees)(fields) { Some(self.editor.seen().await?) } else { None };
         let heading = heading(self.another_project_opened(), asks(saw_tool.answers))?;
-        let sets_controls = |to_set: &ControlsToSet| self.open.set_plugin_controls(to_set);
-        let asked = Asked { tool, fields, by, at: SystemTime::now(), seen: seen.as_ref(), recording: self.open.recording(), sets_controls: &sets_controls };
+        let mut asked = Asked { tool, fields, by, at: SystemTime::now(), seen: seen.as_ref(), recording: self.open.recording(), controls: None };
+        let controls = self.controls_answered(&asked)?;
+        asked.controls = controls.as_ref();
         headed(&heading, self.answered_now(saw_tool.answers, &asked).await)
+    }
+
+    fn controls_answered(&self, asked: &Asked<'_>) -> Result<Option<ControlsAnswered>, String> {
+        if asked.tool != CHANGE_TRACK {
+            return Ok(None);
+        }
+        let Some(wanted) = self.open.look(|session| controls_wanted(session, asked))? else { return Ok(None) };
+        let changed = self.open.set_plugin_controls(&wanted.to_set);
+        Ok(Some(ControlsAnswered { asked: wanted, changed }))
     }
 
     async fn answered_now(&self, answers: Answers, asked: &Asked<'_>) -> Answered {

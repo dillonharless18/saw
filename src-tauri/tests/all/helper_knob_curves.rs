@@ -158,7 +158,7 @@ fn a_curve_on_a_logarithmic_knob_reaches_the_plugin_in_hertz_through_the_octaves
 }
 
 fn knobs_read(playing: &mut Playing) {
-    let read = playing.helpers.controls_known();
+    let read = playing.helpers.controls_read();
     told_unless_known(&mut playing.session, controls_for_the_core(read, &[]));
 }
 

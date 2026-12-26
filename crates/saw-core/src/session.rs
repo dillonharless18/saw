@@ -11,9 +11,9 @@ use crate::buses::{MASTER_WORD, names_the_master};
 use crate::cut::Cut;
 use crate::effects_asked::{EffectsAsked, MoveRefused};
 use crate::words_put_on::{WordsError, WordsLeft};
-use crate::plugin_controls::ControlsSetCarded;
+use crate::plugin_controls::ControlsAsked;
 use crate::tool_input::PluginControlsAsked;
-use crate::{AudioOnto, AudioSource, Clip, Fades, ControlsChanged, ControlsNotSet, ControlsToSet, MissingAudio, PickedAudio, PluginControls, PluginPlace, PluginControlsRefused, KnobAsked, PluginsOn, PluginLabel, PluginNotPlayable, PluginRef, PluginsFound, PluginsNotRunning, PositionRefused, SoundSettingsRefusal, sound_settings_applied, sound_settings_asked, sound_settings_differing};
+use crate::{AudioOnto, AudioSource, Clip, Fades, ControlsChanged, ControlsNotSet, MissingAudio, PickedAudio, PluginControls, PluginPlace, PluginControlsRefused, KnobAsked, PluginsOn, PluginLabel, PluginNotPlayable, PluginRef, PluginsFound, PluginsNotRunning, PositionRefused, SoundSettingsRefusal, sound_settings_applied, sound_settings_asked, sound_settings_differing};
 use crate::record_input::RecordInput;
 use crate::grid::Grid;
 use crate::layout::{Arrangement, Layout, PaneWidths, TrackHeads};
@@ -471,6 +471,7 @@ pub enum Hearing {
 
 const NOTHING_CHANGED: &str = "nothing was changed: ";
 pub const NO_PLUGINS_RUNNING: &str = "SAW's plugins are not running here, so no control was set";
+pub const CHANGED_WHILE_SET: &str = "the plugin was moved, removed or restarted while its controls were being set";
 const STATE_UNCHANGED: &str = "its saved state is the same as before, so nothing was recorded; read its controls again to see where they are";
 
 const STILL_OPEN: &str = "A change you proposed is still open: it has not been accepted or rejected, and the music is unchanged.";
@@ -2498,24 +2499,24 @@ impl Session {
             .collect()
     }
 
-    pub fn change_track_with(
-        &mut self,
-        change: TrackChange,
-        set: impl FnOnce(&ControlsToSet) -> Result<ControlsChanged, String>,
-    ) -> Result<SettingsChange, TrackChangeError> {
-        let TrackChange::SetPluginControls { track, place, said } = change else {
-            return self.change_track(change);
-        };
+    pub fn controls_asked(&self, change: &TrackChange) -> Option<Result<ControlsAsked, TrackChangeError>> {
+        let TrackChange::SetPluginControls { track, place, said } = change else { return None };
+        Some(self.plugin_controls_to_set(track, *place, said))
+    }
+
+    pub fn take_controls_set(&mut self, asked: &ControlsAsked, changed: Result<ControlsChanged, String>) -> Result<SettingsChange, TrackChangeError> {
         self.end_drag();
-        let ControlsSetCarded { to_set, card } = self.plugin_controls_to_set(track, place, said)?;
-        let changed = set(&to_set).map_err(TrackChangeError::ControlsNotTaken)?;
+        let changed = changed.map_err(TrackChangeError::ControlsNotTaken)?;
         let _a_window_with_no_change_leaves_the_session_as_it_was = self.edits_taken_one_by_one(changed.window_edits);
+        if !asked.to_set.still_held_in(&self.project) {
+            return Err(TrackChangeError::ControlsNotTaken(CHANGED_WHILE_SET.to_string()));
+        }
         if self.project.changes_nothing(&changed.set) {
             return Err(TrackChangeError::ControlsNotTaken(STATE_UNCHANGED.to_string()));
         }
         self.check_on_a_copy(&changed.set)?;
-        let made = self.make_track_step(CardedStep { command: changed.set, lines: vec![card] })?;
-        self.plugin_controls.know_set(&to_set);
+        let made = self.make_track_step(CardedStep { command: changed.set, lines: vec![asked.card.clone()] })?;
+        self.plugin_controls.know_set(&asked.to_set);
         Ok(made)
     }
 
@@ -2538,7 +2539,7 @@ impl Session {
         }
     }
 
-    fn plugin_controls_to_set(&self, name: &str, place: u32, said: &str) -> Result<ControlsSetCarded, TrackChangeError> {
+    fn plugin_controls_to_set(&self, name: &str, place: u32, said: &str) -> Result<ControlsAsked, TrackChangeError> {
         let strip = self.plugins_asked(name)?;
         self.plugin_controls.to_set(&strip, PluginPlace::asked(place), said).map_err(TrackChangeError::PluginControls)
     }

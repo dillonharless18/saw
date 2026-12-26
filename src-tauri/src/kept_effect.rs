@@ -8,7 +8,12 @@ use saw_plugin_host::{Parameter, Pressed, Setting};
 use crate::built_in_effects::{BuiltInDial, built_in_controls, built_in_with};
 use crate::effect_start::HeldBy;
 use crate::plugin_knob_turns::StateWantedBack;
-use crate::kept_helper::{ControlsSet, Edits, Helping, KeptHelper, Latency, News, NotStarted, Restating, no_edits, not_running};
+use crate::kept_helper::{Answered, ControlsSet, Edits, Helping, KeptHelper, Latency, Lent, News, NotStarted, Restating, Taken, no_edits, not_running};
+
+pub enum ToSet {
+    Set(ControlsSet),
+    Lent(Lent),
+}
 
 pub enum KeptEffect {
     Helped(KeptHelper<Latency>, StateWantedBack),
@@ -99,24 +104,40 @@ impl KeptEffect {
         }
     }
 
-    pub fn controls_set(&mut self, settings: &[Setting]) -> io::Result<ControlsSet> {
+    pub fn lent_to_set(&mut self, settings: &[Setting]) -> io::Result<ToSet> {
         match self {
-            KeptEffect::Helped(kept, _) => kept.controls_set(settings),
+            KeptEffect::Helped(kept, _) => kept.lend().map(ToSet::Lent),
             KeptEffect::InProcess { plugin, dial } => {
                 *plugin = built_in_with(plugin, settings)?;
                 dial.turned_to(plugin);
-                Ok(ControlsSet { edits: no_edits(), set: plugin.clone() })
+                Ok(ToSet::Set(ControlsSet { edits: no_edits(), set: plugin.clone() }))
             }
         }
     }
 
-    pub fn given_its_state_back_if_wanted(&mut self, by: Instant) -> Restating {
+    pub fn lent(&mut self) -> io::Result<Lent> {
+        self.helped_mut().ok_or_else(not_running)?.lend()
+    }
+
+    pub fn lent_as(&self, lent: &Lent) -> bool {
+        self.helped().is_some_and(|kept| kept.lent_as(lent))
+    }
+
+    pub fn back(&mut self, lent: Lent, answered: Answered) -> Taken {
+        self.helped_mut().map_or(Taken::Nothing, |kept| kept.back(lent, answered))
+    }
+
+    pub fn wants_reading(&mut self) -> bool {
+        self.helped_mut().is_some_and(KeptHelper::wants_reading)
+    }
+
+    pub fn lent_to_give_its_state_back(&mut self) -> Option<(Lent, Vec<u8>)> {
         match self {
             KeptEffect::Helped(kept, wanted_back) if wanted_back.taken() => {
-                let saved = kept.plugin.clone();
-                kept.restated(&saved, by)
+                let saved = kept.plugin.state.clone();
+                kept.lend().ok().map(|lent| (lent, saved))
             }
-            _ => Restating::Taken,
+            _ => None,
         }
     }
 
@@ -149,7 +170,7 @@ mod tests {
     use saw_core::PluginRef;
     use saw_plugin_host::Parameter;
 
-    use super::KeptEffect;
+    use super::{KeptEffect, ToSet};
     use crate::built_in_effects::{BuiltInsFirst, MIX, SIZE};
     use crate::effect_start::StartsEffects;
     use crate::kept_helper::Edits;
@@ -187,12 +208,12 @@ mod tests {
         assert_eq!(values(reverb.controls_known()), vec![30.0, 70.0]);
         assert_eq!(values(reverb.controls().ok()), vec![30.0, 70.0]);
 
-        let set = reverb.controls_set(&[(SIZE, 60.0), (MIX, 20.0)]).expect("set");
+        let Ok(ToSet::Set(set)) = reverb.lent_to_set(&[(SIZE, 60.0), (MIX, 20.0)]) else { panic!("SAW's Reverb is set at once, lending nothing") };
 
         assert_eq!(set.set.state, vec![60, 20]);
         assert_eq!(set.edits, Edits { plugins: Vec::new(), reported_changed: false });
         assert_eq!(reverb.plugin().state, vec![60, 20]);
-        assert!(reverb.controls_set(&[(7, 1.0)]).is_err());
+        assert!(reverb.lent_to_set(&[(7, 1.0)]).is_err());
         assert_eq!(reverb.plugin().state, vec![60, 20]);
     }
 

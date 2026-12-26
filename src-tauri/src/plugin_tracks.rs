@@ -10,7 +10,9 @@ use crate::helper_bundle::{the_plugin_helper_at_launch, the_plugin_helper_now};
 use crate::helper_starts::Starts;
 use crate::effect_helpers::effects_of;
 use crate::view::StripDto;
-use crate::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers, PluginNotice, edits_into};
+use crate::lent_helpers::{self, window_opened};
+use crate::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers, PluginNotice, edits_into, the_windows_settled};
+use crate::what_helpers_share::HelperAt;
 use crate::curved_knob_grabs::the_curve_wins_notes;
 use crate::plugin_controls::controls_followed;
 use crate::plugin_scan::{PluginsView, name_of, rescan};
@@ -158,9 +160,7 @@ pub(crate) fn rescan_plugins(app: AppHandle, state: tauri::State<'_, AppState>) 
     rescan_in(&state, move || scan_ended(&app))
 }
 
-type Taking = fn(&mut PluginHelpers) -> Vec<saw_core::Command>;
-
-fn window_edits_taken(state: &AppState, taking: Taking) -> Result<Option<ProjectView>, String> {
+fn window_edits_taken(state: &AppState, taking: impl FnOnce(&mut PluginHelpers) -> Vec<saw_core::Command>) -> Result<Option<ProjectView>, String> {
     let mut session = session_taken_now(&state.session)?;
     let edits = taking(&mut *lock(&state.plugins, "plugins")?);
     if !edits_into(&mut session, edits) {
@@ -178,7 +178,8 @@ fn tell_the_page(app: &AppHandle, edited: Option<ProjectView>) {
 }
 
 fn windows_settled(state: &AppState) -> Result<Option<ProjectView>, String> {
-    window_edits_taken(state, PluginHelpers::settle)
+    let settled = the_windows_settled(&state.plugins)?;
+    window_edits_taken(state, |_| settled)
 }
 
 pub(crate) fn settled_in(state: &AppState) -> Result<(), String> {
@@ -191,8 +192,7 @@ pub(crate) fn settled(app: &AppHandle) -> Result<(), String> {
 }
 
 fn states_given_back_where_curves_let_go(state: &AppState) -> Result<(), String> {
-    lock(&state.plugins, "plugins")?.give_back_the_states_curves_let_go();
-    Ok(())
+    lent_helpers::states_given_back_where_curves_let_go(&*state.plugins)
 }
 
 fn curve_wins_notes_now(state: &AppState) -> Result<Vec<String>, String> {
@@ -266,7 +266,7 @@ pub(crate) fn spawn_plugin_key_watcher(app: AppHandle) {
 pub(crate) fn open_plugin_window(state: tauri::State<'_, AppState>, track: u32) -> Result<(), String> {
     let track = TrackId(track);
     let title = track_of(session_taken_now(&state.session)?.project(), track).map(|t| t.name.clone()).ok_or_else(|| format!("there is no track {}", track.0))?;
-    lock(&state.plugins, "plugins")?.open_window(track, &title).map_err(|error| format!("The plugin's window could not open: {error}"))
+    window_opened(&*state.plugins, HelperAt::Instrument(track), &title)?.map_err(|error| format!("The plugin's window could not open: {error}"))
 }
 
 pub fn effect_window_title(track: &str, effect: &str) -> String {
@@ -283,7 +283,7 @@ pub(crate) fn open_effect_window(state: tauri::State<'_, AppState>, of: StripDto
         let plugin = effects_of(session.project(), strip).get(place).ok_or_else(|| format!("{owner_words} has no effect in place {}", place + 1))?;
         effect_window_title(&name, name_of(&found, &plugin.id))
     };
-    lock(&state.plugins, "plugins")?.open_effect_window(strip, place, &title).map_err(|error| format!("The effect's window could not open: {error}"))
+    window_opened(&*state.plugins, HelperAt::Effect(strip, place), &title)?.map_err(|error| format!("The effect's window could not open: {error}"))
 }
 
 fn strip_named(project: &Project, of: StripDto) -> Result<(String, String), String> {

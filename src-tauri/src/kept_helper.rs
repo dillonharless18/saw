@@ -1,4 +1,6 @@
 use std::io;
+use std::mem;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use saw_core::PluginRef;
@@ -60,7 +62,7 @@ fn asked_to_settle_unless_busy_or_gone(helper: &mut Helper) -> Option<(&mut Help
     Some((helper, asked))
 }
 
-pub fn settled_together<'a>(helpers: impl IntoIterator<Item = &'a mut Helper>, by: Instant) {
+fn settled_helpers_together<'a>(helpers: impl IntoIterator<Item = &'a mut Helper>, by: Instant) {
     let asked: Vec<(&mut Helper, Asked)> = helpers.into_iter().filter_map(asked_to_settle_unless_busy_or_gone).collect();
     for (helper, asked) in asked {
         let _a_helper_slow_to_answer_is_owed_its_reply = helper.answered_by(asked, by);
@@ -69,7 +71,60 @@ pub fn settled_together<'a>(helpers: impl IntoIterator<Item = &'a mut Helper>, b
 
 pub enum Helping<R> {
     Running { helper: Helper, reported: R },
+    Lent { reported: R, ticket: u64 },
     NotStarted(NotStarted),
+}
+
+static LENT: AtomicU64 = AtomicU64::new(0);
+
+pub struct Lent {
+    helper: Helper,
+    ticket: u64,
+}
+
+pub enum Answered {
+    Nothing,
+    Controls(io::Result<Vec<Parameter>>),
+    Set(io::Result<Edited>),
+    StateGivenBack(io::Result<Reply>),
+}
+
+pub enum Taken {
+    Nothing,
+    Set(io::Result<ControlsSet>),
+    Restated(Restating),
+}
+
+fn still_busy() -> io::Error {
+    io::Error::new(io::ErrorKind::WouldBlock, "the plugin is still busy with an earlier request")
+}
+
+impl Lent {
+    pub fn controls(&mut self) -> io::Result<Vec<Parameter>> {
+        asked_within(&mut self.helper, &Request::Controls, CONTROLS_ANSWERED_WITHIN, controls_of)
+    }
+
+    pub fn controls_set(&mut self, settings: &[Setting]) -> io::Result<Edited> {
+        asked_within(&mut self.helper, &Request::SetControls { settings: settings.to_vec() }, CONTROLS_ANSWERED_WITHIN, controls_set_of)
+    }
+
+    pub fn given_the_state(&mut self, state: &[u8], by: Instant) -> io::Result<Reply> {
+        let _edits_made_before_the_state_given_back_are_overtaken = self.helper.edits();
+        asked_by(&mut self.helper, &Request::SetState { state: state.to_vec() }, by, |reply| matches!(reply, Reply::StateSet).then_some(()))?;
+        asked_by(&mut self.helper, &Request::Report, by, |reply| Some(reply.clone()))
+    }
+
+    pub fn answered_within<T>(&mut self, request: &Request, within: Duration, wanted: impl FnOnce(&Reply) -> Option<T>) -> io::Result<T> {
+        asked_within(&mut self.helper, request, within, wanted)
+    }
+
+    pub fn helper(&mut self) -> &mut Helper {
+        &mut self.helper
+    }
+}
+
+pub fn settled_together(lent: &mut [Lent], by: Instant) {
+    settled_helpers_together(lent.iter_mut().map(Lent::helper), by);
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -173,8 +228,68 @@ impl<R: Reported> KeptHelper<R> {
     pub fn running(&mut self) -> Option<&mut Helper> {
         match &mut self.helping {
             Helping::Running { helper, .. } => Some(helper),
-            Helping::NotStarted(_) => None,
+            Helping::Lent { .. } | Helping::NotStarted(_) => None,
         }
+    }
+
+    pub fn lend(&mut self) -> io::Result<Lent> {
+        match mem::replace(&mut self.helping, Helping::NotStarted(NotStarted::TookTooLong)) {
+            Helping::Running { helper, reported } => {
+                let ticket = LENT.fetch_add(1, Ordering::Relaxed);
+                self.helping = Helping::Lent { reported, ticket };
+                Ok(Lent { helper, ticket })
+            }
+            lent @ Helping::Lent { .. } => {
+                self.helping = lent;
+                Err(still_busy())
+            }
+            not_started @ Helping::NotStarted(_) => {
+                self.helping = not_started;
+                Err(not_running())
+            }
+        }
+    }
+
+    pub fn lent_as(&self, lent: &Lent) -> bool {
+        matches!(&self.helping, Helping::Lent { ticket, .. } if *ticket == lent.ticket)
+    }
+
+    pub fn back(&mut self, lent: Lent, answered: Answered) -> Taken {
+        match mem::replace(&mut self.helping, Helping::NotStarted(NotStarted::TookTooLong)) {
+            Helping::Lent { reported, ticket } if ticket == lent.ticket => self.helping = Helping::Running { helper: lent.helper, reported },
+            not_lent_as_this => {
+                self.helping = not_lent_as_this;
+                return Taken::Nothing;
+            }
+        }
+        self.taken(answered)
+    }
+
+    fn taken(&mut self, answered: Answered) -> Taken {
+        match answered {
+            Answered::Nothing => Taken::Nothing,
+            Answered::Controls(read) => {
+                self.controls = read.ok();
+                self.controls_stale = false;
+                Taken::Nothing
+            }
+            Answered::Set(edited) => Taken::Set(edited.and_then(|set| self.controls_were_set(set))),
+            Answered::StateGivenBack(reply) => {
+                self.controls_stale = true;
+                let Helping::Running { reported, .. } = &self.helping else { return Taken::Restated(Restating::NotRunning) };
+                let now = reply.ok().and_then(|reply| R::of_reply(&reply));
+                Taken::Restated(if now.as_ref() == Some(reported) { Restating::Taken } else { Restating::Refused })
+            }
+        }
+    }
+
+    fn controls_were_set(&mut self, set: Edited) -> io::Result<ControlsSet> {
+        let Helping::Running { helper, reported } = &mut self.helping else { return Err(not_running()) };
+        let mut edits = drained(helper, &mut self.plugin, reported);
+        edits.reported_changed |= R::of_edit(&set) != *reported;
+        self.plugin.state = set.state;
+        self.controls_stale = true;
+        Ok(ControlsSet { edits, set: self.plugin.clone() })
     }
 
     pub fn is_not_started(&self) -> bool {
@@ -192,6 +307,7 @@ impl<R: Reported> KeptHelper<R> {
     pub fn is_down(&mut self) -> bool {
         match &mut self.helping {
             Helping::Running { helper, .. } => helper.has_stopped(),
+            Helping::Lent { .. } => false,
             Helping::NotStarted(_) => true,
         }
     }
@@ -211,15 +327,19 @@ impl<R: Reported> KeptHelper<R> {
         edits
     }
 
+    pub fn wants_reading(&mut self) -> bool {
+        if self.is_down() {
+            return false;
+        }
+        let Some(helper) = self.running() else { return false };
+        let relisted = helper.controls_changed();
+        self.controls_stale |= relisted;
+        self.controls_stale
+    }
+
     pub fn controls_known(&mut self) -> Option<Vec<Parameter>> {
         if self.is_down() {
             self.controls = None;
-            return None;
-        }
-        let helper = self.running()?;
-        if helper.controls_changed() || self.controls_stale {
-            self.controls_stale = false;
-            self.controls = self.controls().ok();
         }
         self.controls.clone()
     }
@@ -229,23 +349,10 @@ impl<R: Reported> KeptHelper<R> {
         asked_within(helper, &Request::Controls, CONTROLS_ANSWERED_WITHIN, controls_of)
     }
 
-    pub fn controls_set(&mut self, settings: &[Setting]) -> io::Result<ControlsSet> {
-        let (helper, reported) = match &mut self.helping {
-            Helping::Running { helper, reported } => (helper, reported),
-            Helping::NotStarted(_) => return Err(not_running()),
-        };
-        let setting = Request::SetControls { settings: settings.to_vec() };
-        let set = asked_within(helper, &setting, CONTROLS_ANSWERED_WITHIN, controls_set_of)?;
-        let mut edits = drained(helper, &mut self.plugin, reported);
-        edits.reported_changed |= R::of_edit(&set) != *reported;
-        self.plugin.state = set.state;
-        self.controls_stale = true;
-        Ok(ControlsSet { edits, set: self.plugin.clone() })
-    }
-
     pub fn restated(&mut self, wanted: &PluginRef, by: Instant) -> Restating {
         let (helper, reported) = match &mut self.helping {
             Helping::Running { helper, reported } => (helper, reported),
+            Helping::Lent { .. } => return Restating::Refused,
             Helping::NotStarted(_) => return Restating::NotRunning,
         };
         let _edits_made_before_the_state_given_back_are_overtaken = helper.edits();
@@ -273,7 +380,7 @@ impl<R: Reported> KeptHelper<R> {
         if !self.told && self.is_down() {
             self.told = true;
             let news = match &self.helping {
-                Helping::Running { .. } => News::Stopped,
+                Helping::Running { .. } | Helping::Lent { .. } => News::Stopped,
                 Helping::NotStarted(why) => News::NotStarted(why),
             };
             return Some((&self.plugin, news));

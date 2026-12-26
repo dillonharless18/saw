@@ -1,9 +1,9 @@
 use std::time::Duration;
 
-use saw_core::{Command, ControlsChanged, PluginRef, HeldIn, StripKey};
+use saw_core::{Command, ControlsChanged, PluginRef, HeldIn, StripKey, TrackId};
 use saw_plugin_host::Parameter;
 
-use crate::kept_helper::ControlsSet;
+use crate::kept_helper::{ControlsSet, Lent};
 
 pub const ANSWER_ITS_WINDOW: &str =
     "A plugin that shows a window of its own while it loads, such as an update prompt, waits for your answer there. Restart it, then answer that window. Its settings are kept.";
@@ -45,4 +45,15 @@ pub struct KnobGrabbed {
 
 pub(crate) fn controls_changed(changed: ControlsSet, recorded: impl Fn(PluginRef) -> Command) -> ControlsChanged {
     ControlsChanged { window_edits: changed.edits.plugins.into_iter().map(&recorded).collect(), set: recorded(changed.set) }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HelperAt {
+    Instrument(TrackId),
+    Effect(StripKey, usize),
+}
+
+pub enum SetOrLent {
+    Set(Box<ControlsChanged>),
+    Lent(Lent),
 }

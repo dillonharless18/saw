@@ -204,9 +204,9 @@ impl Playing {
     }
 
     pub fn claude_sets(&self, session: &mut Session, change: TrackChange<'_>) -> SettingsChange {
-        session
-            .change_track_with(change, |to_set| crate::plugin_controls::controls_set_through(&mut self.state.plugins.lock().unwrap(), to_set))
-            .expect("Claude's change is taken")
+        let asked = session.controls_asked(&change).expect("a set of a plugin's controls").expect("the set is wanted");
+        let changed = crate::plugin_controls::controls_set_off_the_lock(&self.state.plugins, &asked.to_set);
+        session.take_controls_set(&asked, changed).expect("Claude's change is taken")
     }
 
     pub fn claude_asks(&self, change: serde_json::Value) {

@@ -1,21 +1,19 @@
 use std::io;
-use std::time::Instant;
 
-use saw_core::{Bus, Command, ControlsChanged, EffectSlotId, PluginRef, HeldIn, Project, StripKey, Track};
+use saw_core::{Bus, Command, EffectSlotId, PluginRef, HeldIn, Project, StripKey, Track};
 use saw_engine::{Effect, Placed};
-use saw_plugin_host::link::Helper;
-use saw_plugin_host::{Found, Parameter, Pressed, Reply, Request, Setting};
+use saw_plugin_host::{Found, Parameter, Pressed, Setting};
 
 use crate::built_in_effects::saw_draws_its_window;
 use crate::effect_start::{RunningEffect, StartsEffects};
 use crate::for_the_engine::PlaysPlugins;
 use crate::helper_starts::Wanted;
-use crate::kept_effect::KeptEffect;
-use crate::kept_helper::{CONTROLS_ANSWERED_WITHIN, News, NotStarted, Restating};
-use crate::plugin_helper::{Starting, asked_within};
+use crate::kept_effect::{KeptEffect, ToSet};
+use crate::kept_helper::{Answered, Lent, News, NotStarted, Restating, Taken};
+use crate::plugin_helper::Starting;
 use crate::plugin_scan::name_of;
 use crate::track_of;
-use crate::what_helpers_share::{A_WINDOW_OPENS_WITHIN, ANSWER_ITS_WINDOW, HelperChanges, KnobGrabbed, PluginNotice, PluginRead, controls_changed};
+use crate::what_helpers_share::{ANSWER_ITS_WINDOW, HelperAt, HelperChanges, KnobGrabbed, PluginNotice, PluginRead, SetOrLent, controls_changed};
 
 pub struct EffectOn {
     called: String,
@@ -192,7 +190,7 @@ fn no_effect_in(strip: StripKey, place: usize) -> io::Error {
     io::Error::new(io::ErrorKind::NotFound, format!("{strip} has no effect in place {}", place + 1))
 }
 
-fn setting_the_effect(strip: StripKey, place: usize, effect: PluginRef) -> Command {
+pub(crate) fn setting_the_effect(strip: StripKey, place: usize, effect: PluginRef) -> Command {
     Command::SetEffect { strip, place, effect }
 }
 
@@ -261,24 +259,46 @@ impl EffectHelpers {
         self.chain_on(strip)?.effects.get_mut(place)
     }
 
-    pub fn open_window(&mut self, strip: StripKey, place: usize, title: &str) -> io::Result<()> {
+    pub fn lent_to_open_its_window(&mut self, strip: StripKey, place: usize) -> io::Result<Lent> {
         if self.kept_effect(strip, place).is_some_and(|kept| saw_draws_its_window(&kept.plugin().id)) {
             return Err(drawn_by_saw());
         }
-        let Some(helper) = self.kept_effect(strip, place).and_then(KeptEffect::running) else { return Err(no_effect_window(strip, place)) };
-        let opening = Request::OpenWindow { title: title.to_string() };
-        asked_within(helper, &opening, A_WINDOW_OPENS_WITHIN, |reply| matches!(reply, Reply::WindowOpened).then_some(()))
+        let Some(kept) = self.kept_effect(strip, place) else { return Err(no_effect_window(strip, place)) };
+        if kept.is_down() {
+            return Err(no_effect_window(strip, place));
+        }
+        kept.lent().map_err(|_| no_effect_window(strip, place))
     }
 
     pub fn controls_of(&mut self, strip: StripKey, place: usize) -> io::Result<Vec<Parameter>> {
         self.kept_effect(strip, place).ok_or_else(|| no_effect_in(strip, place))?.controls()
     }
 
-    pub fn set_controls(&mut self, strip: StripKey, place: usize, settings: &[Setting]) -> io::Result<ControlsChanged> {
-        let chain = self.chain_on(strip).ok_or_else(|| no_effect_in(strip, place))?;
-        let changed = chain.effects.get_mut(place).ok_or_else(|| no_effect_in(strip, place))?.controls_set(settings)?;
-        chain.latency_changed |= changed.edits.reported_changed;
-        Ok(controls_changed(changed, |effect| setting_the_effect(strip, place, effect)))
+    pub fn lent_to_set(&mut self, strip: StripKey, place: usize, settings: &[Setting]) -> io::Result<SetOrLent> {
+        match self.kept_effect(strip, place).ok_or_else(|| no_effect_in(strip, place))?.lent_to_set(settings)? {
+            ToSet::Set(changed) => Ok(SetOrLent::Set(Box::new(controls_changed(changed, |effect| setting_the_effect(strip, place, effect))))),
+            ToSet::Lent(lent) => Ok(SetOrLent::Lent(lent)),
+        }
+    }
+
+    pub fn given_back(&mut self, lent: Lent, answered: Answered) -> Option<(HelperAt, Taken)> {
+        let chain = self.chains.iter_mut().find(|chain| chain.effects.iter().any(|kept| kept.lent_as(&lent)))?;
+        let place = chain.effects.iter().position(|kept| kept.lent_as(&lent))?;
+        let taken = chain.effects[place].back(lent, answered);
+        chain.latency_changed |= match &taken {
+            Taken::Set(Ok(set)) => set.edits.reported_changed,
+            Taken::Restated(restating) => *restating == Restating::Refused,
+            Taken::Set(Err(_)) | Taken::Nothing => false,
+        };
+        Some((HelperAt::Effect(chain.strip, place), taken))
+    }
+
+    pub fn lent_to_read(&mut self) -> Vec<Lent> {
+        self.chains.iter_mut().flat_map(|chain| &mut chain.effects).filter_map(|kept| if kept.wants_reading() { kept.lent().ok() } else { None }).collect()
+    }
+
+    pub fn lent_to_settle(&mut self) -> Vec<Lent> {
+        self.chains.iter_mut().flat_map(|chain| &mut chain.effects).filter_map(|kept| if kept.running().is_some() { kept.lent().ok() } else { None }).collect()
     }
 
     pub fn window_edits(&mut self) -> Vec<Command> {
@@ -293,13 +313,8 @@ impl EffectHelpers {
         edits
     }
 
-    pub fn give_back_the_states_curves_let_go(&mut self) {
-        let by = Instant::now() + CONTROLS_ANSWERED_WITHIN;
-        for chain in &mut self.chains {
-            for kept in &mut chain.effects {
-                chain.latency_changed |= kept.given_its_state_back_if_wanted(by) == Restating::Refused;
-            }
-        }
+    pub fn lent_to_give_states_back(&mut self) -> Vec<(Lent, Vec<u8>)> {
+        self.chains.iter_mut().flat_map(|chain| &mut chain.effects).filter_map(KeptEffect::lent_to_give_its_state_back).collect()
     }
 
     pub fn slot_running_at(&mut self, strip: StripKey, place: usize) -> Option<EffectSlotId> {
@@ -335,10 +350,6 @@ impl EffectHelpers {
 
     pub fn window_keys(&mut self) -> Vec<Pressed> {
         self.chains.iter_mut().flat_map(|chain| &mut chain.effects).flat_map(KeptEffect::keys).collect()
-    }
-
-    pub fn running(&mut self) -> impl Iterator<Item = &mut Helper> {
-        self.chains.iter_mut().flat_map(|chain| &mut chain.effects).filter_map(KeptEffect::running)
     }
 
     pub fn stopped(&mut self) -> Vec<EffectPlaceAndSlot> {

@@ -1,6 +1,6 @@
 use crate::proposer::{LastProposal, Proposer};
 use crate::{
-    BarsCopied, BarsCopy, ClipChange, ClipChangeError, ControlsChanged, ControlsToSet, CopyError, MixChange, MixError, NotesWrite, ProjectSettings, Proposal, Session, SettingsChange,
+    BarsCopied, BarsCopy, ClipChange, ClipChangeError, ControlsChanged, ControlsAsked, CopyError, MixChange, MixError, NotesWrite, ProjectSettings, Proposal, Session, SettingsChange,
     SettingsError, TrackChange, TrackChangeError, Transform, TransformError, TransformTarget, WriteError,
 };
 
@@ -65,12 +65,8 @@ impl OutsideAgent<'_> {
         self.session.change_track(change).map(|made| self.recorded(made))
     }
 
-    pub fn change_track_with(
-        &mut self,
-        change: TrackChange,
-        set: impl FnOnce(&ControlsToSet) -> Result<ControlsChanged, String>,
-    ) -> Result<SettingsChange, TrackChangeError> {
-        self.session.change_track_with(change, set).map(|made| self.recorded(made))
+    pub fn take_controls_set(&mut self, asked: &ControlsAsked, changed: Result<ControlsChanged, String>) -> Result<SettingsChange, TrackChangeError> {
+        self.session.take_controls_set(asked, changed).map(|made| self.recorded(made))
     }
 
     pub fn change_clip(&mut self, change: ClipChange) -> Result<SettingsChange, ClipChangeError> {

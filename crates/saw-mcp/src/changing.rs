@@ -1,5 +1,5 @@
 use saw_core::tool_input::{PLUGIN_OPERATIONS, TrackChangeAsked, change_clip, change_track, mix_track, set_project};
-use saw_core::{OutsideAgent, PluginsFound, Session, SettingsChange, open_proposal_set_aside_in_words};
+use saw_core::{ControlsAsked, OutsideAgent, PluginsFound, Session, SettingsChange, open_proposal_set_aside_in_words};
 
 use crate::answers::Asked;
 use crate::proposing::{agent, no_longer_open_told};
@@ -60,15 +60,29 @@ fn plugins_are_picked_in_saw() -> String {
     format!("INVALID_INPUT: change_track's {} and {last} are not offered to outside apps: the user picks a track's or the master's plugins in SAW.", others.join(", "))
 }
 
-pub fn track(session: &mut Session, asked: &Asked) -> Answered {
+fn track_change_allowed(asked: &Asked) -> Result<TrackChangeAsked, String> {
     let change = asked.read_by(change_track)?;
     if change.is_about_plugins() {
         return Err(plugins_are_picked_in_saw());
     }
     waits_unless(change.is_only_mix(), asked)?;
+    Ok(change)
+}
+
+pub fn controls_wanted(session: &Session, asked: &Asked) -> Option<ControlsAsked> {
+    asked.by.app_name()?;
+    let change = track_change_allowed(asked).ok()?;
+    session.controls_asked(&change.as_change(&PluginsFound::default()))?.ok()
+}
+
+pub fn track(session: &mut Session, asked: &Asked) -> Answered {
+    let change = track_change_allowed(asked)?;
     changed(session, asked, |mut agent| {
-        let made = agent.change_track_with(change.as_change(&PluginsFound::default()), asked.sets_controls).map_err(|refused| refused.to_string())?;
-        Ok(stepped_in_words(&made, said_of_the_track_added(&change)))
+        let made = match asked.controls {
+            Some(answered) => agent.take_controls_set(&answered.asked, answered.changed.clone()),
+            None => agent.change_track(change.as_change(&PluginsFound::default())),
+        };
+        Ok(stepped_in_words(&made.map_err(|refused| refused.to_string())?, said_of_the_track_added(&change)))
     })
 }
 

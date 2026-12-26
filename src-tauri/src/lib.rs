@@ -54,6 +54,7 @@ mod learned_stresses;
 mod saved_lenses;
 mod kept_effect;
 mod kept_helper;
+mod lent_helpers;
 mod leaving;
 mod let_go;
 mod menus;
@@ -96,6 +97,8 @@ pub mod this_copy;
 mod toolbar;
 #[cfg(test)]
 mod testing;
+#[cfg(test)]
+mod a_slow_plugin_holds_nothing_up;
 #[cfg(test)]
 mod the_clips_shown_switch;
 #[cfg(test)]
@@ -418,8 +421,9 @@ fn change_with_the_windows_settled(
     state: &AppState,
     change: impl FnOnce(&mut Session) -> Result<Vec<NoteRef>, CommandError>,
 ) -> Result<EditResult, String> {
+    let settled = plugin_helpers::the_windows_settled(&state.plugins)?;
     let mut session = session_taken_now(&state.session)?;
-    plugin_helpers::the_windows_settled_into(&mut session, &mut *lock(&state.plugins, "plugins")?);
+    let _a_window_with_no_change_leaves_the_session_as_it_was = plugin_helpers::edits_into(&mut session, settled);
     let outcome = change(&mut session);
     edit_answered(state, session, outcome)
 }

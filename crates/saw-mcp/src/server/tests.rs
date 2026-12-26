@@ -3,7 +3,7 @@ use std::time::{Duration, SystemTime};
 use saw_core::{Clip, Command, Note, NotesWrite, PPQ, Project, Proposer, Session, TimeSignature, WhySetAside};
 use serde_json::json;
 
-use crate::answers::{Asked, answer, no_plugins_running};
+use crate::answers::{Asked, answer};
 
 use super::worked_on;
 
@@ -24,7 +24,7 @@ fn a_proposal_an_app_request_sets_aside_is_kept_at_the_time_the_request_came_in(
     let replaced = s.proposal().unwrap().id;
     let came_in = SystemTime::UNIX_EPOCH + Duration::from_secs(1_765_000_042);
     let fields = json!({ "track": "Synth", "start_bar": 3, "end_bar": 3, "notes": "3.1.000 G4 1/4 v100", "summary": "A G." });
-    let asked = Asked { tool: "write_notes", fields: &fields, by: &Proposer::App("Cursor".to_string()), at: came_in, seen: None, recording: false, sets_controls: &no_plugins_running };
+    let asked = Asked { tool: "write_notes", fields: &fields, by: &Proposer::App("Cursor".to_string()), at: came_in, seen: None, recording: false, controls: None };
 
     worked_on(&mut s, &asked, answer).0.unwrap();
 

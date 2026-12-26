@@ -6,9 +6,11 @@ use saw_core::{ControlsChanged, ControlsOf, ControlsToSet, EffectSlotId, HeldIn,
 use saw_plugin_host::{Found, Parameter};
 
 use crate::built_in_effects::is_saws_own;
+use crate::lent_helpers::{self, Held};
 use crate::plugin_helpers::{PluginHelpers, PluginRead};
 use crate::plugin_scan::name_of;
-use crate::{AppState, lock, session_taken_now};
+use crate::what_helpers_share::SetOrLent;
+use crate::{AppState, session_taken_now};
 
 pub fn control_for_the_core(control: &Parameter) -> PluginControl {
     PluginControl {
@@ -63,14 +65,14 @@ pub fn labels_told_unless_known(session: &mut Session, labels: Vec<PluginLabel>)
 }
 
 pub(crate) fn controls_followed(state: &AppState, found: &[Found]) -> Result<bool, String> {
-    controls_followed_into(&mut *session_taken_now(&state.session)?, &state.plugins, found)
+    let read = lent_helpers::controls_read(&*state.plugins)?;
+    Ok(controls_told(&mut *session_taken_now(&state.session)?, read, found))
 }
 
-pub(crate) fn controls_followed_into(session: &mut Session, plugins: &Mutex<PluginHelpers>, found: &[Found]) -> Result<bool, String> {
-    let read = lock(plugins, "plugins")?.controls_known();
+fn controls_told(session: &mut Session, read: Vec<PluginRead>, found: &[Found]) -> bool {
     let labels_news = labels_told_unless_known(session, labels_of(found));
     let controls_news = told_unless_known(session, controls_for_the_core(read, found));
-    Ok(labels_news || controls_news)
+    labels_news || controls_news
 }
 
 const ITS_EFFECTS_ARE_RESTARTING: &str = "its strip's effects are restarting. Try again in a moment.";
@@ -79,14 +81,22 @@ fn another_effect_runs_there(running: Option<EffectSlotId>, asked: HeldIn) -> bo
     running.is_some_and(|slot| HeldIn::EffectSlot(slot) != asked)
 }
 
-pub fn controls_set_through(helpers: &mut PluginHelpers, to_set: &ControlsToSet) -> Result<ControlsChanged, String> {
-    let set = match (to_set.place, to_set.strip) {
+fn lent_or_set(helpers: &mut PluginHelpers, to_set: &ControlsToSet) -> Result<SetOrLent, String> {
+    let lent = match (to_set.place, to_set.strip) {
         (PluginPlace::Effect(place), strip) if another_effect_runs_there(helpers.effect_slot_running_at(strip, place), to_set.held_in) => return Err(ITS_EFFECTS_ARE_RESTARTING.to_string()),
-        (PluginPlace::Effect(place), strip) => helpers.set_effect_controls(strip, place, &to_set.settings),
-        (PluginPlace::Instrument, StripKey::Track(track)) => helpers.set_controls(track, &to_set.settings),
+        (PluginPlace::Effect(place), strip) => helpers.effect_lent_to_set(strip, place, &to_set.settings),
+        (PluginPlace::Instrument, StripKey::Track(track)) => helpers.instrument_lent(track).map(SetOrLent::Lent),
         (PluginPlace::Instrument, strip) => return Err(format!("{strip} plays no instrument plugin")),
     };
-    set.map_err(|error| error.to_string())
+    lent.map_err(|error| error.to_string())
+}
+
+pub fn controls_set_through(helpers: &mut PluginHelpers, to_set: &ControlsToSet) -> Result<ControlsChanged, String> {
+    lent_helpers::controls_set(&Held::of(helpers), |helpers| lent_or_set(helpers, to_set), &to_set.settings)
+}
+
+pub(crate) fn controls_set_off_the_lock(plugins: &Mutex<PluginHelpers>, to_set: &ControlsToSet) -> Result<ControlsChanged, String> {
+    lent_helpers::controls_set(plugins, |helpers| lent_or_set(helpers, to_set), &to_set.settings)
 }
 
 #[tauri::command]

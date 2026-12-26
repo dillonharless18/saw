@@ -103,15 +103,23 @@ impl LearnedStresses {
     }
 
     fn kept_with(&self, change: impl FnOnce(&WordStresses) -> WordStresses) -> Result<WordStresses, NotKept> {
+        self.changed_with(|now| Ok(change(now)), Ok)
+    }
+
+    fn changed_with(
+        &self,
+        change: impl FnOnce(&WordStresses) -> Result<WordStresses, NotKept>,
+        when_too_large: impl FnOnce(WordStresses) -> Result<WordStresses, NotKept>,
+    ) -> Result<WordStresses, NotKept> {
         let file = self.file()?;
         let _keeping = lock(&self.keeping, "word stresses")?;
         let now = learned_in(file)?;
-        let changed = change(&now);
+        let changed = change(&now)?;
         if changed == now {
             return Ok(now);
         }
         let Some(text) = text_within_what_saw_reads(&changed) else {
-            return Ok(now);
+            return when_too_large(now);
         };
         text_written(file, &text).map_err(|error| trouble_in(file, Cause::Unwritable, why_not_changed(&error)))?;
         Ok(changed)

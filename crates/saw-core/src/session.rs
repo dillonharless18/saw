@@ -124,11 +124,19 @@ impl Part {
         self.paired.iter().map(|(_, proposed)| proposed.start_tick..proposed.start_tick + 1)
     }
 
-    fn spans_to_fill(&self) -> Vec<Range<u64>> {
+    fn spans_it_takes(&self) -> Vec<Range<u64>> {
         match self.takes {
-            Takes::Bars => self.spans_of_the_bars_taken().chain(self.spans_where_the_paired_notes_go()).collect(),
+            Takes::Bars => self.spans_of_the_bars_taken().collect(),
             Takes::Notes => self.span_of_the_notes_brought_back().into_iter().collect(),
         }
+    }
+
+    fn spans_to_fill(&self) -> Vec<Range<u64>> {
+        let paired_notes = match self.takes {
+            Takes::Bars => self.spans_where_the_paired_notes_go().collect(),
+            Takes::Notes => Vec::new(),
+        };
+        self.spans_it_takes().into_iter().chain(paired_notes).collect()
     }
 
     pub(crate) fn clips_made(&self, spans: Vec<Range<u64>>, ticks_per_bar: u64, project_end: u64) -> Vec<Range<u64>> {

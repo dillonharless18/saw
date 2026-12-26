@@ -2,7 +2,8 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 import type { PlaceMark, SyllableSplits } from "../bridge";
 import type { PlaceListed } from "../model/wordStress/places";
 import { isOneOf } from "../model/toolRequests";
-import { LANGUAGE_NAMES, LANGUAGES, STRESS_IN_WORDS, type Language, type Stress } from "../model/wordStress/port";
+import { LANGUAGE_NAMES, LANGUAGES, type Language } from "../model/wordStress/port";
+import { patternOf } from "../model/wordStress/patternShown";
 import { splitShown, splitTyped, wordSplitTyped, type Refused, type WordSplit } from "../model/wordStress/splits";
 import { languageOffered, wordsMarked, type WordMarked, type WordMarks, type WordNamed } from "../model/wordStress/wordsMarked";
 import type { Way, WaysOf } from "../model/wordStress/cmudict";
@@ -19,10 +20,6 @@ export interface StressMarkListProps {
   onWay(language: string, word: string, sounds: string): void;
   waysOf?: WaysOf;
 }
-
-const stressShown = (stress: Stress) => (stress === "primary" ? STRESS_IN_WORDS.primary.toUpperCase() : STRESS_IN_WORDS[stress]);
-
-const patternOf = (stresses: readonly Stress[] | null) => (stresses ? stresses.map((stress) => stressShown(stress)).join(" · ") : "no stress mark");
 
 const syllablesShown = (syllables: readonly string[] | null) => (syllables ? `syllables typed ${splitShown(syllables)}` : "syllables from the notes");
 

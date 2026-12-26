@@ -165,7 +165,7 @@ fn assert_kit_reads_as_played(kit: &Kit, within: f32) -> DrumHabits {
 
 #[test]
 fn a_kit_loop_reads_each_bands_hits_on_their_steps() {
-    for bpm in [84.0, 110.0, 124.0] {
+    for bpm in [84.0, 110.0, 124.0, 142.0, 160.0, 176.0] {
         let kit = Kit::new(bpm, four_four(), vec![groove()]);
         let read = assert_kit_reads_as_played(&kit, SHARE_WITHIN);
         assert!(read.bars >= 6, "{bpm}: {} bars", read.bars);
@@ -236,15 +236,31 @@ fn a_grid_without_a_whole_bar_reads_no_habits() {
     assert_eq!(drum_habits(&kit.samples(), RATE, &one_bar, kit.meter), None);
 }
 
-#[test]
-fn known_bug_343_a_rock_groove_reads_at_two_thirds_or_four_thirds_of_its_tempo() {
+fn busy_groove() -> Bar {
     use Drum::*;
-    let busy = vec![(0, Kick), (2, Hat), (4, Snare), (6, Hat), (7, Kick), (10, Kick), (12, Snare), (14, Hat)];
-    let read = |bars: Vec<Bar>, bpm: f32| rhythm(&Kit::new(bpm, four_four(), bars).samples(), RATE).expect("a rhythm").bpm;
-    let at_136 = read(vec![groove()], 136.0);
-    assert!((at_136 - 136.0 * 2.0 / 3.0).abs() <= 3.0, "groove at 136 read {at_136}");
-    let busy_at_110 = read(vec![busy], 110.0);
-    assert!((busy_at_110 - 110.0 * 4.0 / 3.0).abs() <= 3.0, "busy groove at 110 read {busy_at_110}");
+    vec![(0, Kick), (2, Hat), (4, Snare), (6, Hat), (7, Kick), (10, Kick), (12, Snare), (14, Hat)]
+}
+
+#[test]
+fn a_rock_groove_reads_at_its_tempo_or_its_half_or_double() {
+    for (name, bar) in [("groove", groove()), ("busy groove", busy_groove())] {
+        for bpm in (70..=180).step_by(10).map(|bpm| bpm as f32) {
+            let read = rhythm(&Kit::new(bpm, four_four(), vec![bar.clone()]).samples(), RATE).expect("a rhythm").bpm;
+            let ratio = read / bpm;
+            assert!([0.5, 1.0, 2.0].iter().any(|played| (ratio - played).abs() <= 0.02 * played), "{name} at {bpm} read {read}");
+        }
+    }
+}
+
+#[test]
+fn the_last_beat_read_falls_on_a_beat_not_on_a_fill_kick_after_it() {
+    let mut fill = groove();
+    fill.push((15, Drum::Kick));
+    let kit = Kit::new(118.0, four_four(), vec![groove(), fill]);
+    let read = rhythm(&kit.samples(), RATE).expect("a rhythm");
+    let last = *read.beats.last().expect("beats");
+    let beats_in = (last - LEAD_IN_SECONDS) / kit.beat_seconds();
+    assert!((beats_in - beats_in.round()).abs() * kit.beat_seconds() <= DOWNBEAT_WITHIN_SECONDS, "the last beat read at {last}s is {beats_in} beats in");
 }
 
 fn shares_on(steps: &[usize], share: f32) -> Vec<f32> {

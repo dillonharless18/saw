@@ -14,8 +14,12 @@ const LONGEST_GAP_OF_PERIOD: f32 = 2.0;
 const TIGHTNESS: f32 = 100.0;
 const FEWEST_BEATS: usize = 4;
 const WEAKEST_END_BEAT_SHARE: f32 = 0.5;
+const STEADY_GAP_OF_PERIOD: Range<f32> = 0.8..1.25;
 const PEAK_SPREAD_FRAMES: usize = 3;
 const LAG_SEARCH_FRAMES: usize = 2;
+const MULTIPLES_SUMMED: [usize; 8] = [1, 2, 3, 4, 5, 6, 7, 8];
+const METRICAL_NEIGHBOURS: [f32; 4] = [2.0 / 3.0, 0.75, 4.0 / 3.0, 1.5];
+const NEIGHBOUR_WITHIN: f32 = 0.03;
 const HIT_SHARE_OF_BEATS: f32 = 0.15;
 const SWUNG_IN_HALF_THE_BEATS: f32 = 0.5;
 const EIGHTH_OFF_BEAT: Range<f32> = 0.42..0.82;
@@ -96,14 +100,72 @@ fn autocorrelation(centred: &[f32], lag: usize) -> f32 {
     centred.iter().zip(&centred[lag..]).map(|(a, b)| a * b).sum::<f32>() / centred.len() as f32
 }
 
+struct Correlations {
+    first_lag: usize,
+    values: Vec<f32>,
+}
+
+impl Correlations {
+    fn over(centred: &[f32], lags: Range<usize>) -> Self {
+        Correlations { first_lag: lags.start, values: lags.map(|lag| autocorrelation(centred, lag)).collect() }
+    }
+
+    fn lag(&self, n: usize) -> f32 {
+        (self.first_lag + n) as f32
+    }
+
+    fn refined(&self, n: usize) -> f32 {
+        self.lag(n) + peak_offset(&self.values[n - 1..=n + 1])
+    }
+
+    fn inner(&self) -> Range<usize> {
+        1..self.values.len().saturating_sub(1)
+    }
+
+    fn likeliest(&self, frame_seconds: f32) -> Option<f32> {
+        let weighted = |n: usize| self.values[n] * preference(self.lag(n), frame_seconds);
+        let best = self.inner().max_by(|&a, &b| weighted(a).total_cmp(&weighted(b)))?;
+        (self.values[best] > 0.0).then(|| self.refined(best))
+    }
+
+    fn peak_near(&self, lag: f32) -> Option<f32> {
+        let spread = lag * NEIGHBOUR_WITHIN;
+        let inner = self.inner();
+        let near = |n: &usize| (self.lag(*n) - lag).abs() <= spread;
+        let best = inner.filter(near).max_by(|&a, &b| self.values[a].total_cmp(&self.values[b]))?;
+        Some(self.refined(best))
+    }
+
+    fn holds(&self, lag: f32) -> bool {
+        let inner = self.inner();
+        (self.lag(inner.start)..=self.lag(inner.end.saturating_sub(1))).contains(&lag)
+    }
+}
+
 fn beat_period(centred: &[f32], frame_seconds: f32) -> Option<f32> {
     let lags = lag_of(FASTEST_BPM, frame_seconds).floor() as usize..lag_of(SLOWEST_BPM, frame_seconds).ceil() as usize + 1;
-    let correlations: Vec<f32> = lags.clone().map(|lag| autocorrelation(centred, lag)).collect();
-    let best = (1..correlations.len().saturating_sub(1)).max_by(|&a, &b| {
-        let weighted = |n: usize| correlations[n] * preference((lags.start + n) as f32, frame_seconds);
-        weighted(a).total_cmp(&weighted(b))
-    })?;
-    (correlations[best] > 0.0).then(|| lags.start as f32 + best as f32 + peak_offset(&correlations[best - 1..=best + 1]))
+    let correlations = Correlations::over(centred, lags);
+    let likeliest = correlations.likeliest(frame_seconds)?;
+    let metrical = most_metrical(centred, &correlations, likeliest);
+    preferred_octave(centred, &correlations, metrical, frame_seconds)
+}
+
+fn periodicity(centred: &[f32], lag: f32) -> f32 {
+    MULTIPLES_SUMMED.map(|multiple| correlation_near(centred, lag * multiple as f32)).iter().sum()
+}
+
+fn most_metrical(centred: &[f32], correlations: &Correlations, likeliest: f32) -> f32 {
+    METRICAL_NEIGHBOURS
+        .iter()
+        .filter_map(|ratio| correlations.peak_near(likeliest * ratio))
+        .map(|lag| (lag, periodicity(centred, lag)))
+        .fold((likeliest, periodicity(centred, likeliest)), |kept, other| if other.1 > kept.1 { other } else { kept })
+        .0
+}
+
+fn preferred_octave(centred: &[f32], correlations: &Correlations, lag: f32, frame_seconds: f32) -> Option<f32> {
+    let weighted = |lag: f32| correlation_near(centred, lag) * preference(lag, frame_seconds);
+    std::iter::once(lag).chain([lag / 2.0, lag * 2.0].into_iter().filter(|&lag| correlations.holds(lag))).max_by(|&a, &b| weighted(a).total_cmp(&weighted(b)))
 }
 
 fn peak_offset(around: &[f32]) -> f32 {
@@ -153,7 +215,7 @@ fn beat_frames(strength: &[f32], period: f32) -> Vec<f32> {
     let last = (0..score.len()).filter(|&frame| onsets[frame] > 0.0).max_by(|&a, &b| score[a].total_cmp(&score[b]));
     let mut chain: Vec<usize> = std::iter::successors(last, |&frame| previous[frame]).collect();
     chain.reverse();
-    trimmed(&chain, strength).iter().map(|&frame| peak_at(strength, frame)).collect()
+    steady_at_the_ends(trimmed(&chain, strength), period).iter().map(|&frame| peak_at(strength, frame)).collect()
 }
 
 fn trimmed<'a>(chain: &'a [usize], strength: &[f32]) -> &'a [usize] {
@@ -163,6 +225,13 @@ fn trimmed<'a>(chain: &'a [usize], strength: &[f32]) -> &'a [usize] {
     let strong = |frame: &&usize| strength[**frame] >= WEAKEST_END_BEAT_SHARE * typical;
     let first = chain.iter().position(|frame| strong(&frame)).unwrap_or(chain.len());
     let last = chain.iter().rposition(|frame| strong(&frame)).map_or(first, |last| last + 1);
+    &chain[first..last.max(first)]
+}
+
+fn steady_at_the_ends(chain: &[usize], period: f32) -> &[usize] {
+    let steady = |pair: &[usize]| STEADY_GAP_OF_PERIOD.contains(&((pair[1] - pair[0]) as f32 / period));
+    let first = chain.windows(2).position(steady).unwrap_or(chain.len());
+    let last = chain.windows(2).rposition(steady).map_or(first, |last| last + 2);
     &chain[first..last.max(first)]
 }
 

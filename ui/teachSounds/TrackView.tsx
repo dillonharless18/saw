@@ -1,11 +1,11 @@
-import { useId, useState, type CSSProperties } from "react";
+import { useId, useState } from "react";
 
 import { dismissingOnClick, useKeysBackToOpener, type Dismiss } from "../givingKeysBack";
 import { classNames } from "./classNames";
+import { DrumLanes, DrumNote } from "./DrumLanes";
 import { earlierTitle, newestTitle, type Recording, type RecordingKey, recordingsOf, removeQuestion } from "./recordings";
 import { padShown } from "./teaching";
-import { colourShown, hitsShown, laneWidth, PIXELS_PER_SECOND, soundShownName } from "./teachingViews";
-import { useRowsInView } from "./useRowsInView";
+import { colourShown, hitsShown, soundShownName } from "./teachingViews";
 import { menuOpeners, type TeachingViewProps } from "./viewProps";
 
 export const DRAG_MOVES_THE_WHOLE_SOUND = "Drag a hit to another drum to move its whole sound there, in every recording.";
@@ -13,61 +13,33 @@ export const DRAG_MOVES_THE_WHOLE_SOUND = "Drag a hit to another drum to move it
 type GridProps = Omit<TeachingViewProps, "onRemoveRecording"> & { recording: Recording | null };
 
 function RecordingGrid({ taught, recording, picked, busy, drag, onPick, onPlayHit, onMenu }: GridProps) {
-  const hits = recording?.hits ?? [];
-  const width = laneWidth(recording?.length ?? 0);
-  const rows = [...taught.pads].reverse();
-  const scroller = useRowsInView<HTMLDivElement>(
-    rows,
-    hits.map((placed) => placed.sound.pad),
-  );
   return (
-    <div className="teach-view">
-      <div ref={scroller} className="teach-track">
-        <div className="teach-track-pads">
-          {rows.map((pad) => (
-            <button
-              key={pad}
-              type="button"
-              className={classNames("teach-track-pad", picked === pad && "is-picked")}
-              aria-pressed={picked === pad}
-              disabled={busy}
-              onClick={() => onPick(pad)}
-            >
-              {padShown(pad)}
-            </button>
-          ))}
-        </div>
-        <div className="teach-track-lane">
-          <div className="teach-track-rows" style={{ width: `max(100%, ${width}px)` }}>
-            {rows.map((pad) => (
-              <div
-                key={pad}
-                role="group"
-                aria-label={padShown(pad)}
-                className={classNames("teach-track-row", drag.over === pad && "is-over", picked === pad && "is-picked")}
-                {...drag.target(pad)}
-              >
-                {hits
-                  .filter((placed) => placed.sound.pad === pad)
-                  .map(({ sound, hit, seconds }) => (
-                    <button
-                      key={`${sound.id}-${hit}`}
-                      type="button"
-                      className={classNames("teach-note", drag.held?.id === sound.id && "is-held")}
-                      style={{ left: seconds * PIXELS_PER_SECOND, "--sound": colourShown(sound.colour) } as CSSProperties}
-                      aria-label={`${soundShownName(sound)}, hit ${hit + 1}`}
-                      disabled={busy}
-                      onPointerDown={drag.grab(sound)}
-                      onClick={() => onPlayHit(sound.id, hit)}
-                      {...menuOpeners(sound, hit, onMenu)}
-                    />
-                  ))}
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    </div>
+    <DrumLanes
+      pads={taught.pads}
+      hits={recording?.hits ?? []}
+      padOf={(placed) => placed.sound.pad}
+      length={recording?.length ?? 0}
+      drag={drag}
+      picked={picked}
+      padHead={(pad) => (
+        <button type="button" className={classNames("teach-track-pad", picked === pad && "is-picked")} aria-pressed={picked === pad} disabled={busy} onClick={() => onPick(pad)}>
+          {padShown(pad)}
+        </button>
+      )}
+      note={({ sound, hit, seconds }) => (
+        <DrumNote
+          key={`${sound.id}-${hit}`}
+          seconds={seconds}
+          colour={colourShown(sound.colour)}
+          label={`${soundShownName(sound)}, hit ${hit + 1}`}
+          held={drag.held?.id === sound.id}
+          busy={busy}
+          onGrab={drag.grab(sound)}
+          onPlay={() => onPlayHit(sound.id, hit)}
+          openers={menuOpeners(sound, hit, onMenu)}
+        />
+      )}
+    />
   );
 }
 

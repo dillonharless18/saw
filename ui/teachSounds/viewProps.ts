@@ -22,6 +22,8 @@ export function menuOpeners(sound: TaughtSoundView, hit: number | null, onMenu: 
   return menuOpenersAt((x, y) => onMenu({ x, y, sound, hit }));
 }
 
+export type MenuOpeners = ReturnType<typeof menuOpenersAt>;
+
 export function menuOpenersAt(onMenuAt: (x: number, y: number) => void) {
   return {
     "aria-keyshortcuts": MENU_KEYS,

@@ -1,13 +1,12 @@
-import { useState, type CSSProperties } from "react";
+import { useState } from "react";
 
 import type { TakeView } from "../bridge";
 import { MenuPanel } from "../MenuPanel";
-import { classNames } from "./classNames";
+import { DrumLanes, DrumNote } from "./DrumLanes";
 import { OtherPadItems } from "./OtherPadItems";
 import { padShown } from "./teaching";
 import { takeHitsPlaced, takeHitShownName, takeWords, type PlacedTakeHit } from "./takeToFix";
-import { colourShown, laneWidth, PIXELS_PER_SECOND } from "./teachingViews";
-import { useRowsInView } from "./useRowsInView";
+import { colourShown } from "./teachingViews";
 import { usePadDrag } from "./useSoundDrag";
 import { menuOpenersAt } from "./viewProps";
 
@@ -47,52 +46,34 @@ export function TakeTrackView({ take, busy, onTeach, onPlay }: TakeTrackViewProp
   const drag = usePadDrag<PlacedTakeHit>((held, pad) => onTeach(held.hit, pad), busy);
   const [menu, setMenu] = useState<TakeMenuAt | null>(null);
   const { hits, length } = takeHitsPlaced(take.hits);
-  const width = laneWidth(length);
-  const rows = [...take.taught.pads].reverse();
-  const scroller = useRowsInView<HTMLDivElement>(
-    rows,
-    hits.map((placed) => placed.pad),
-  );
   return (
     <section className="teach-take" aria-label={`Your take on ${take.track}`}>
       <h3 className="teach-take-title">Your take on {take.track}</h3>
       <p className="teach-hint">{takeWords(take.hits)}</p>
-      <div className="teach-view">
-        <div ref={scroller} className="teach-track">
-          <div className="teach-track-pads">
-            {rows.map((pad) => (
-              <span key={pad} className="teach-track-pad">
-                {padShown(pad)}
-              </span>
-            ))}
-          </div>
-          <div className="teach-track-lane">
-            <div className="teach-track-rows" style={{ width: `max(100%, ${width}px)` }}>
-              {rows.map((pad) => (
-                <div key={pad} role="group" aria-label={padShown(pad)} className={classNames("teach-track-row", drag.over === pad && "is-over")} {...drag.target(pad)}>
-                  {hits
-                    .filter((placed) => placed.pad === pad)
-                    .map((placed) => (
-                      <button
-                        key={placed.hit}
-                        type="button"
-                        className={classNames("teach-note", placed.unclear && "is-unclear", drag.held?.hit === placed.hit && "is-held")}
-                        style={{ left: placed.seconds * PIXELS_PER_SECOND, "--sound": placed.colour === null ? UNHEARD_COLOUR : colourShown(placed.colour) } as CSSProperties}
-                        aria-label={takeHitShownName(placed)}
-                        disabled={busy}
-                        onPointerDown={drag.grab(placed)}
-                        onClick={() => onPlay(placed.hit)}
-                        {...menuOpenersAt((x, y) => {
-                          if (!busy) setMenu({ x, y, hit: placed });
-                        })}
-                      />
-                    ))}
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
+      <DrumLanes
+        pads={take.taught.pads}
+        hits={hits}
+        padOf={(placed) => placed.pad}
+        length={length}
+        drag={drag}
+        padHead={(pad) => <span className="teach-track-pad">{padShown(pad)}</span>}
+        note={(placed) => (
+          <DrumNote
+            key={placed.hit}
+            seconds={placed.seconds}
+            colour={placed.colour === null ? UNHEARD_COLOUR : colourShown(placed.colour)}
+            label={takeHitShownName(placed)}
+            unclear={placed.unclear}
+            held={drag.held?.hit === placed.hit}
+            busy={busy}
+            onGrab={drag.grab(placed)}
+            onPlay={() => onPlay(placed.hit)}
+            openers={menuOpenersAt((x, y) => {
+              if (!busy) setMenu({ x, y, hit: placed });
+            })}
+          />
+        )}
+      />
       {menu !== null && <TakeHitMenu at={menu} pads={take.taught.pads} onTeach={onTeach} onClose={() => setMenu(null)} />}
     </section>
   );

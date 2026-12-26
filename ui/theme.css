@@ -4899,6 +4899,111 @@ button.chat-picture {
   margin-top: 4px;
 }
 
+.lenses {
+  gap: 6px;
+}
+
+.lens-in-use {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.lens-search {
+  box-sizing: border-box;
+  width: 100%;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 10px;
+}
+
+.lens-search:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.lens-blend {
+  align-self: flex-start;
+}
+
+.lens-list:has(> .lens-line) {
+  gap: 0;
+}
+
+.lens-line {
+  padding: 3px 0;
+  border-bottom: 1px solid var(--divider);
+}
+
+.lens-line-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.lens-line-head label {
+  flex: 1;
+  min-width: 0;
+}
+
+.lens-chevron {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  background: none;
+}
+
+.lens-chevron::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid var(--text-muted);
+  border-bottom: 1.5px solid var(--text-muted);
+  transform: rotate(-45deg);
+}
+
+.lens-chevron:hover::after {
+  border-color: var(--text);
+}
+
+.lens-chevron[aria-expanded="true"]::after {
+  transform: rotate(45deg);
+}
+
+.lens-line > .lens-cost,
+.lens-found {
+  margin: 0 0 2px 22px;
+}
+
+.lens-found {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.lens-found mark {
+  color: var(--text);
+  background: none;
+  font-weight: 600;
+}
+
+.lens-opened {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin: 2px 0 8px 22px;
+}
+
 .blend-clashes {
   margin: 6px 0;
   padding: 0;

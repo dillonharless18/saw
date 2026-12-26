@@ -39,6 +39,10 @@ async function openLenses(user: ReturnType<typeof userEvent.setup>, button = "Le
   await user.click(strip().getByRole("button", { name: button }));
 }
 
+async function openSaved(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(await lensesPanel().findByRole("button", { name: `More about ${name}` }));
+}
+
 const toolResultsOf = (request: ModelRequest) => {
   const told = request.messages.at(-1);
   return told && "results" in told ? told.results.map((result) => result.content) : [];
@@ -68,6 +72,7 @@ describe("saving a blend by hand", () => {
     expect(await lensesPanel().findByRole("radio", { name: "Jazz-metal" })).toBeTruthy();
     expect(bridge.keepSavedLensesCalls).toEqual([[jazzMetal]]);
     expect(bridge.lensCalls).toEqual([]);
+    await openSaved(user, "Jazz-metal");
     expect(lensesPanel().getByLabelText("What your Jazz-metal lens tells Claude").textContent).toBe(lensOf(jazzMetal)!.card);
 
     await user.click(radio("Jazz-metal"));
@@ -94,6 +99,7 @@ describe("renaming and deleting a saved lens by hand", () => {
 
     await openLenses(user, "Lens: Jazz-metal");
     expect((await lensesPanel().findByRole("radio", { name: "Jazz-metal" }) as HTMLInputElement).checked).toBe(true);
+    await openSaved(user, "Jazz-metal");
 
     await user.click(lensesPanel().getByRole("button", { name: "Rename Jazz-metal" }));
     const newName = lensesPanel().getByRole("textbox", { name: "New name for Jazz-metal" });
@@ -122,6 +128,7 @@ describe("renaming and deleting a saved lens by hand", () => {
     const { bridge, user } = await renderApp(project, saving(jazzMetal));
 
     await openLenses(user);
+    await openSaved(user, "Jazz-metal");
     await user.click(await lensesPanel().findByRole("button", { name: "Delete Jazz-metal" }));
     await user.click(lensesPanel().getByRole("button", { name: "Keep it" }));
 
@@ -135,6 +142,7 @@ describe("deleting a saved lens from the keyboard", () => {
     const { bridge, user } = await renderApp(project, saving(jazzMetal));
 
     await openLenses(user);
+    await openSaved(user, "Jazz-metal");
     (await lensesPanel().findByRole("button", { name: "Delete Jazz-metal" })).focus();
     await user.keyboard("{Enter}");
     const asking = within(lensesPanel().getByRole("group", { name: "Delete Jazz-metal?" }));
@@ -150,6 +158,7 @@ describe("deleting a saved lens from the keyboard", () => {
     const { user } = await renderApp(project, saving(jazzMetal));
 
     await openLenses(user);
+    await openSaved(user, "Jazz-metal");
     (await lensesPanel().findByRole("button", { name: "Delete Jazz-metal" })).focus();
     await user.keyboard("{Enter}");
     await user.keyboard("{Enter}");
@@ -164,6 +173,7 @@ describe("the question before deleting a saved lens", () => {
     const { user } = await renderApp(project, saving(jazzMetal));
 
     await openLenses(user);
+    await openSaved(user, "Jazz-metal");
     await user.click(await lensesPanel().findByRole("button", { name: "Delete Jazz-metal" }));
     await user.click(lensesPanel().getByRole("button", { name: "Keep it" }));
 
@@ -176,6 +186,7 @@ describe("the question before deleting a saved lens", () => {
     const warning = "Delete Jazz-metal? Projects using it keep their copy.";
 
     await openLenses(user);
+    await openSaved(user, "Jazz-metal");
     await user.click(await lensesPanel().findByRole("button", { name: "Delete Jazz-metal" }));
 
     expect(lensesPanel().getByRole("group", { name: "Delete Jazz-metal?", description: warning })).toBeTruthy();
@@ -192,6 +203,44 @@ describe("a saved lens whose part no longer exists", () => {
     await user.click(radio("Polka-jazz"));
 
     expect(bridge.lensCalls).toEqual([{ name: "Polka-jazz", parts: ["jazz.harmony"] }]);
+  });
+});
+
+describe("a saved lens none of whose parts exist now", () => {
+  it("can't be picked, says so on its folded line, and opens to Rename and Delete", async () => {
+    const { user } = await renderApp(project, saving({ name: "Polka", parts: ["polka.groove"] }));
+
+    await openLenses(user);
+    expect(await lensesPanel().findByText("None of its parts exist now: polka.groove is left out: no lens has that part now.")).toBeTruthy();
+    expect(radio("Polka").disabled).toBe(true);
+    await openSaved(user, "Polka");
+
+    expect(lensesPanel().getByRole("button", { name: "Rename Polka" })).toBeTruthy();
+    expect(lensesPanel().getByRole("button", { name: "Delete Polka" })).toBeTruthy();
+  });
+});
+
+describe("finding a saved lens", () => {
+  it("finds it by its parts' words under Your lenses, which comes before the built-in lenses", async () => {
+    const { user } = await renderApp(project, saving(jazzMetal));
+
+    await openLenses(user);
+    await user.type(await lensesPanel().findByRole("searchbox", { name: "Find a lens" }), "double kick");
+
+    const yours = lensesPanel().getByRole("list", { name: "Your lenses" });
+    expect(within(yours).getByRole("radio", { name: "Jazz-metal" }).closest("li")!.textContent).toContain("Groove & drums:");
+    expect(lensesPanel().getByRole("heading", { name: "Your lenses (1)" })).toBeTruthy();
+    expect(yours.compareDocumentPosition(lensesPanel().getByRole("list", { name: "Built in" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("hides Your lenses when none of them has the words sought", async () => {
+    const { user } = await renderApp(project, saving(jazzMetal));
+
+    await openLenses(user);
+    await user.type(await lensesPanel().findByRole("searchbox", { name: "Find a lens" }), "shuffle");
+
+    expect(lensesPanel().queryByRole("list", { name: "Your lenses" })).toBeNull();
+    expect(lensesPanel().queryByRole("heading", { name: /^Your lenses/ })).toBeNull();
   });
 });
 

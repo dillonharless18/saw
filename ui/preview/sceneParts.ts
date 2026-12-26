@@ -323,8 +323,10 @@ const SAVED_LENSES = [
   { name: "Polka night", parts: ["polka.groove", "country.melody"] },
 ];
 
-export const lensPanelScene = (name: string, then: LensPanelStep): Scene =>
-  sceneOf(name, song(KEYS, { lens: "jazz" }), { opening: { type: "lensPanel", saved: SAVED_LENSES, then } });
+export const NARROWEST_CHAT: Partial<ProjectView> = { paneWidths: { trackList: 280, chat: 280 } };
+
+export const lensPanelScene = (name: string, step: LensPanelStep, changed: Partial<ProjectView> = {}): Scene =>
+  sceneOf(name, song(KEYS, { lens: "jazz", ...changed }), { opening: { type: "lensPanel", saved: SAVED_LENSES, step } });
 
 export const SIXTEENTH_SECONDS = 0.15;
 

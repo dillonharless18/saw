@@ -6,7 +6,10 @@ import { dismissingOnClick, useKeysBackToOpener, type Dismiss } from "../givingK
 import { lensOf } from "../model/lenses";
 import { droppedParts, droppedWorded, isInUse, renamed, savedCopy, unreadable, withoutSaved, withSaved } from "../model/savedLenses";
 import type { Checked } from "../model/toolRequests";
-import { LensCost, PartLines } from "./LensWillChange";
+import { picksFromProject, type BlendPicks } from "../model/blendGrid";
+import type { LensFound } from "../model/lensSearch";
+import { ClaudeReads, LensLine, StartBlend } from "./LensLine";
+import { PartLines } from "./LensWillChange";
 
 export type SavedLensesBridge = Pick<Bridge, "savedLenses" | "keepSavedLenses" | "startNewSavedLenses">;
 
@@ -157,32 +160,44 @@ export interface SavedLensChoiceProps {
   lens: LensBlend;
   picked: ProjectLens;
   saved: SavedLenses;
+  opened: boolean;
+  found: LensFound;
   onPick(lens: ProjectLens): void;
+  onOpen(): void;
+  onStart(picks: BlendPicks): void;
   children: ReactNode;
 }
 
-export function SavedLensChoice({ lens, picked, saved, onPick, children }: SavedLensChoiceProps) {
+function DroppedNote({ lens, usable }: { lens: LensBlend; usable: boolean }) {
+  const dropped = droppedParts(lens);
+  if (dropped.length === 0) return null;
+  return <p className="lens-cost">{usable ? droppedWorded(dropped) : `None of its parts exist now: ${droppedWorded(dropped)}`}</p>;
+}
+
+export function SavedLensChoice({ lens, picked, saved, opened, found, onPick, onOpen, onStart, children }: SavedLensChoiceProps) {
   const copy = savedCopy(lens);
   const read = copy === null ? null : lensOf(copy);
-  const dropped = droppedParts(lens);
   return (
-    <li>
-      <label>
-        <input type="radio" name="lens" checked={isInUse(picked, lens)} disabled={copy === null} onChange={() => copy && onPick(copy)} /> {lens.name}
-      </label>
-      {dropped.length > 0 && <p className="lens-cost">{copy === null ? `None of its parts exist now: ${droppedWorded(dropped)}` : droppedWorded(dropped)}</p>}
+    <LensLine
+      name={lens.name}
+      checked={isInUse(picked, lens)}
+      disabled={copy === null}
+      opened={opened}
+      found={found}
+      note={<DroppedNote lens={lens} usable={copy !== null} />}
+      onPick={() => copy && onPick(copy)}
+      onOpen={onOpen}
+    >
       {read && (
         <>
-          <LensCost lens={read} />
-          <p className="lens-card" aria-label={`What your ${lens.name} lens tells Claude`}>
-            {read.card}
-          </p>
           <PartLines lens={read} />
           {children}
+          <StartBlend name={lens.name} onStart={() => onStart(picksFromProject(copy))} />
+          <ClaudeReads lens={read} label={`What your ${lens.name} lens tells Claude`} />
         </>
       )}
       <SavedLensActions lens={lens} saved={saved} />
-    </li>
+    </LensLine>
   );
 }
 

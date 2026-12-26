@@ -125,7 +125,7 @@ export async function openScene(scene: Scene, bridge: PreviewBridge): Promise<vo
       return;
     case "lensPanel":
       fireEvent.click(await screen.findByRole("button", { name: /^Lens/ }));
-      await takeLensPanelStep(opening.then);
+      await takeLensPanelStep(opening.step);
       return;
     case "trackHeads":
       await withinAct(() => opening.hidden.forEach((part) => bridge.chooseTrackHeadFromMenu(part)));

@@ -25,7 +25,7 @@ export type Opening =
   | { type: "liveNotes"; live: LiveNotesView }
   | { type: "strip"; kept: StripKept; customizing: boolean }
   | { type: "tone"; picked: ExamplesPicked; examples: ToneExample[]; reading: ToneReading }
-  | { type: "lensPanel"; saved: LensBlend[]; then: LensPanelStep };
+  | { type: "lensPanel"; saved: LensBlend[]; step: LensPanelStep };
 
 export type LensPanelStep = { type: "none" } | { type: "open"; lens: string } | { type: "find"; words: string } | { type: "blend" };
 

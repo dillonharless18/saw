@@ -1,12 +1,13 @@
-import { cleanup, screen, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "../App";
 import type { NoteView, ProjectView } from "../bridge";
 import { BLEND_LIMIT, LENS_SET_ASIDE, LENSES, lensBlock, lensOf, lensTokens, partPicked } from "../model/lenses";
 import type { ModelRequest, ToolCall } from "../model/provider";
 import { LENS_CHANGES_SYSTEM } from "../model/lensChanges";
+import { lensFound, wordsSought } from "../model/lensSearch";
 import { setLensTool } from "../model/lensTools";
 import { askClaude } from "../testing/askClaude";
 import { createFakeBridge } from "../testing/fakeBridge";
@@ -48,6 +49,10 @@ const chat = () => within(screen.getByRole("complementary", { name: "Chat" }));
 
 const strip = () => within(screen.getByRole("navigation", { name: "Panels" }));
 
+const lensesPanel = () => within(screen.getByRole("region", { name: "Lenses" }));
+
+const openLens = (user: ReturnType<typeof userEvent.setup>, name: string) => user.click(lensesPanel().getByRole("button", { name: `More about ${name}` }));
+
 describe("a project's lens", () => {
   it("with none picked sends no lens text at all", async () => {
     const request = await firstRequestWith(null);
@@ -70,13 +75,15 @@ describe("a project's lens", () => {
 
     await user.click(strip().getByRole("button", { name: "Lens" }));
     const lenses = screen.getByRole("region", { name: "Lenses" });
+    await openLens(user, "Country");
     expect(within(lenses).getByLabelText("What the Country lens tells Claude").textContent).toContain(country.card);
-    expect((within(lenses).getByRole("radio", { name: "No lens" }) as HTMLInputElement).checked).toBe(true);
+    expect(within(lenses).getByText("In use:").textContent).toBe("In use: No lens");
     await user.click(within(lenses).getByRole("radio", { name: "Jazz" }));
 
     expect(bridge.lensCalls).toEqual(["jazz"]);
     expect(await strip().findByRole("button", { name: "Lens: Jazz" })).toBeTruthy();
     expect((within(lenses).getByRole("radio", { name: "Jazz" }) as HTMLInputElement).checked).toBe(true);
+    await openLens(user, "Jazz");
     expect(within(lenses).getByText(new RegExp(`About ${lensTokens(jazz)} tokens, sent once`))).toBeTruthy();
   });
 
@@ -120,6 +127,7 @@ describe("a project's lens", () => {
     expect(toolResultsOf(provider.requests[1])[0]?.content).toContain(lensBlock(lens));
     await user.click(strip().getByRole("button", { name: `Lens: ${lens.name}` }));
     const lenses = screen.getByRole("region", { name: "Lenses" });
+    await openLens(user, lens.name);
     expect(within(lenses).getByLabelText(`What the ${lens.name} lens tells Claude`).textContent).toContain(lens.card);
     expect((within(lenses).getByRole("radio", { name: lens.name }) as HTMLInputElement).checked).toBe(true);
   });
@@ -130,7 +138,7 @@ describe("a project's lens", () => {
     await askClaude(user, "first", "One.");
     await askClaude(user, "second", "Two.");
     await user.click(strip().getByRole("button", { name: "Lens: Jazz" }));
-    await user.click(within(screen.getByRole("region", { name: "Lenses" })).getByRole("radio", { name: "No lens" }));
+    await user.click(lensesPanel().getByRole("button", { name: "Use no lens" }));
     await user.click(await strip().findByRole("button", { name: "Lens" }));
     await askClaude(user, "third", "Three.");
 
@@ -190,6 +198,7 @@ describe("a project's lens", () => {
       await user.click(strip().getByRole("button", { name: `Lens: ${jazzMetal.name}` }));
       const lenses = screen.getByRole("region", { name: "Lenses" });
       expect((within(lenses).getByRole("radio", { name: `Blend: ${jazzMetal.name}` }) as HTMLInputElement).checked).toBe(true);
+      await openLens(user, `Blend: ${jazzMetal.name}`);
       expect(within(lenses).getByLabelText("What the blend tells Claude").textContent).toBe(lensOf(jazzMetal)!.card);
     });
 
@@ -245,10 +254,10 @@ describe("a project's lens", () => {
       const { user } = await renderApp(project, []);
 
       await user.click(strip().getByRole("button", { name: "Lens" }));
-      await user.click(screen.getByText("3 parts", { selector: "summary" }));
-      const parts = screen.getByRole("list", { name: "The Metal lens's parts" });
+      await openLens(user, "Metal");
+      const parts = screen.getByRole("list", { name: "What Metal will change" });
       expect(parts.textContent).toContain(`Groove & drums: ${metal.parts[1].plain}`);
-      expect(within(parts).getByLabelText("Groove & drums, as Claude reads it").textContent).toBe(metal.parts[1].text);
+      expect(lensesPanel().getByLabelText("What the Metal lens tells Claude").textContent).toContain(metal.parts[1].text);
       await user.click(screen.getByRole("button", { name: "Start a blend from Metal" }));
 
       const grid = within(screen.getByRole("region", { name: "Blend" }));
@@ -299,6 +308,117 @@ describe("a project's lens", () => {
   });
 });
 
+describe("the Lens panel's list", () => {
+  const isOpen = (name: string) => lensesPanel().getByRole("button", { name: `More about ${name}` }).getAttribute("aria-expanded") === "true";
+  const builtInNames = () => within(lensesPanel().getByRole("list", { name: "Built in" })).getAllByRole("radio").map((radio) => radio.parentElement?.textContent?.trim());
+  const search = () => lensesPanel().getByRole("searchbox", { name: "Find a lens" }) as HTMLInputElement;
+
+  async function openPanel(start: ProjectView = project) {
+    const opened = await renderApp(start, []);
+    await opened.user.click(strip().getByRole("button", { name: /^Lens/ }));
+    return opened;
+  }
+
+  it("opens a lens in place by its chevron, by click or keyboard, without picking it, one lens at a time", async () => {
+    const { bridge, user } = await openPanel();
+
+    expect(isOpen("Blues")).toBe(false);
+    expect(lensesPanel().queryByRole("list", { name: "What Blues will change" })).toBeNull();
+    await openLens(user, "Blues");
+    expect(isOpen("Blues")).toBe(true);
+    expect(lensesPanel().getByRole("list", { name: "What Blues will change" })).toBeTruthy();
+    expect(lensesPanel().getByText("What Claude reads", { selector: "summary" })).toBeTruthy();
+
+    lensesPanel().getByRole("button", { name: "More about Jazz" }).focus();
+    await user.keyboard("{Enter}");
+    expect(isOpen("Jazz")).toBe(true);
+    expect(isOpen("Blues")).toBe(false);
+    await user.keyboard("{Enter}");
+    expect(isOpen("Jazz")).toBe(false);
+
+    expect(bridge.lensCalls).toEqual([]);
+    expect((lensesPanel().getByRole("radio", { name: "Blues" }) as HTMLInputElement).checked).toBe(false);
+  });
+
+  it("picks a lens on its folded line, opening nothing, names it at the top, and Use no lens takes it away", async () => {
+    const { bridge, user } = await openPanel();
+
+    await user.click(lensesPanel().getByRole("radio", { name: "Blues" }));
+
+    expect(bridge.lensCalls).toEqual(["blues"]);
+    expect(isOpen("Blues")).toBe(false);
+    await waitFor(() => expect(lensesPanel().getByText("In use:").textContent).toBe("In use: Blues"));
+    await user.click(lensesPanel().getByRole("button", { name: "Use no lens" }));
+    expect(bridge.lensCalls).toEqual(["blues", null]);
+    await waitFor(() => expect(lensesPanel().getByText("In use:").textContent).toBe("In use: No lens"));
+    expect(lensesPanel().queryByRole("button", { name: "Use no lens" })).toBeNull();
+  });
+
+  it("finds lenses by name as you type, a line found by its name showing no part", async () => {
+    const { user } = await openPanel();
+
+    await user.type(search(), "blu");
+
+    const found = LENSES.filter((lens) => lensFound(lens, wordsSought("blu")) !== null);
+    expect(builtInNames()).toEqual(found.map(({ name }) => name));
+    expect(lensesPanel().getByRole("heading", { name: `Built in (${found.length})` })).toBeTruthy();
+    expect(lensesPanel().getByRole("radio", { name: "Blues" }).closest("li")!.querySelector(".lens-found")).toBeNull();
+  });
+
+  it("finds lenses by the words in their parts, showing on each line the part it was found in, and Escape clears the search first", async () => {
+    const { user } = await openPanel();
+
+    await user.type(search(), "triplet");
+
+    expect(builtInNames()).toEqual(LENSES.filter((lens) => lensFound(lens, wordsSought("triplet")) !== null).map(({ name }) => name));
+    const bluesLine = lensesPanel().getByRole("radio", { name: "Blues" }).closest("li")!;
+    expect(bluesLine.textContent).toContain("Groove & drums: …8ths long-short, a triplet with its middle note left out");
+    expect(within(bluesLine).getByText("triplet", { selector: "mark" })).toBeTruthy();
+
+    await user.keyboard("{Escape}");
+
+    expect(search().value).toBe("");
+    expect(builtInNames()).toEqual(LENSES.map(({ name }) => name));
+    expect(screen.getByRole("region", { name: "Lenses" })).toBeTruthy();
+  });
+
+  it("says when no lens has the words sought", async () => {
+    const { user } = await openPanel();
+
+    await user.type(search(), "polka");
+
+    expect(lensesPanel().getByRole("status").textContent).toBe("No lens has “polka”.");
+    expect(lensesPanel().queryAllByRole("radio")).toEqual([]);
+  });
+
+  it("keeps a lens hidden by the search the one in use", async () => {
+    const { bridge, user } = await openPanel({ ...project, lens: "jazz" });
+
+    await user.type(search(), "blues");
+
+    expect(lensesPanel().queryByRole("radio", { name: "Jazz" })).toBeNull();
+    expect(lensesPanel().getByText("In use:").textContent).toBe("In use: Jazz");
+    await user.clear(search());
+    expect((lensesPanel().getByRole("radio", { name: "Jazz" }) as HTMLInputElement).checked).toBe(true);
+    expect(bridge.lensCalls).toEqual([]);
+  });
+
+  it("opens the blend grid where Blend… is, above the lenses, and brings it into view when a blend starts from a lens", async () => {
+    const shown = vi.fn();
+    Element.prototype.scrollIntoView = shown;
+    const { user } = await openPanel();
+
+    await openLens(user, "Blues");
+    await user.click(lensesPanel().getByRole("button", { name: "Start a blend from Blues" }));
+
+    const grid = lensesPanel().getByRole("region", { name: "Blend" });
+    expect(shown.mock.contexts).toContain(grid);
+    expect(grid.compareDocumentPosition(lensesPanel().getByRole("list", { name: "Built in" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(search().compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+  });
+});
+
 describe("what a lens will change", () => {
   const BEAT = project.ticksPerBeat;
   const swungEighths: NoteView[] = Array.from({ length: 8 }, (_, at) => [
@@ -311,14 +431,15 @@ describe("what a lens will change", () => {
   async function openLenses(start: ProjectView) {
     const opened = await renderApp(start, []);
     await opened.user.click(strip().getByRole("button", { name: "Lens" }));
+    await openLens(opened.user, "Metal");
     return { ...opened, lenses: within(screen.getByRole("region", { name: "Lenses" })) };
   }
 
-  it("says first that picking a lens changes no notes, and gives each of a lens's parts its plain line", async () => {
+  it("says first that picking one changes no notes, and gives each of a lens's parts its plain line", async () => {
     const { lenses } = await openLenses(project);
 
-    expect(lenses.getByText(/Picking a lens changes no notes/)).toBeTruthy();
-    const parts = lenses.getByRole("list", { name: "The Metal lens's parts" });
+    expect(lenses.getByText("A lens tells Claude how a genre works. Picking one changes no notes.")).toBeTruthy();
+    const parts = lenses.getByRole("list", { name: "What Metal will change" });
     for (const part of metal.parts) expect(parts.textContent).toContain(part.plain);
     expect(parts.textContent).toContain("Voice leading is checked by loose rules, with parallel fifths and parallel octaves no longer flagged.");
   });
@@ -368,6 +489,7 @@ describe("asking Claude what a lens would change", () => {
     const { provider, user } = await renderApp(slow, []);
 
     await user.click(strip().getByRole("button", { name: "Lens" }));
+    await openLens(user, "Metal");
     await user.click(within(screen.getByRole("group", { name: "What Metal will change in this song" })).getByRole("button", { name: "What it will change in this song" }));
 
     expect(provider.requests).toEqual([]);
@@ -377,6 +499,7 @@ describe("asking Claude what a lens would change", () => {
     const { bridge, provider, user } = await renderApp(slow, [says("Here is what I'd do:\n- Raise the tempo toward 170 bpm.\n- Double the Synth riff an octave down.")]);
 
     await user.click(strip().getByRole("button", { name: "Lens" }));
+    await openLens(user, "Metal");
     await user.click(within(screen.getByRole("group", { name: "What Metal will change in this song" })).getByRole("button", { name: "Ask Claude what it would change" }));
 
     expect(await chat().findByText("Raise the tempo toward 170 bpm.")).toBeTruthy();

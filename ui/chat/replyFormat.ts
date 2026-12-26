@@ -186,11 +186,12 @@ function addressWrittenAt({ text }: InlineText, at: number): InlineRead | null {
 
 const isEmphasisMark = (character: string | undefined) => character === "*" || character === "_";
 
+const emphasisOf = (size: number, words: Inline[]): Inline => (size === 2 ? { bold: words } : { italic: words });
+
 function emphasisClosedAt({ text, arriving, depth, closerOf }: InlineText, at: number, size: number): InlineRead | null {
   const close = closerOf(at + size + 1, text[at]!, size);
   if (close >= 0) {
-    const inner = inlineOf(text.slice(at + size, close), false, depth + 1);
-    return { part: size === 2 ? { bold: inner } : { italic: inner }, next: close + size };
+    return { part: emphasisOf(size, inlineOf(text.slice(at + size, close), false, depth + 1)), next: close + size };
   }
   const boldStillArriving = arriving && size === 2;
   return boldStillArriving ? { part: { bold: inlineOf(text.slice(at + size), true, depth + 1) }, next: text.length } : null;
@@ -199,7 +200,7 @@ function emphasisClosedAt({ text, arriving, depth, closerOf }: InlineText, at: n
 function boldItalicClosedAt({ text, depth, closerOf }: InlineText, at: number): InlineRead | null {
   if (runAt(text, at) < 3 || !opensAt(text, at, 3)) return null;
   const close = closerOf(at + 4, text[at]!, 3);
-  return close >= 0 ? { part: { italic: [{ bold: inlineOf(text.slice(at + 3, close), false, depth + 1) }] }, next: close + 3 } : null;
+  return close >= 0 ? { part: emphasisOf(1, [emphasisOf(2, inlineOf(text.slice(at + 3, close), false, depth + 1))]), next: close + 3 } : null;
 }
 
 function emphasisAt(inline: InlineText, at: number): InlineRead | null {

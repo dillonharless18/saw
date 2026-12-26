@@ -39,7 +39,8 @@ pub fn rhythm(samples: &[f32], rate: u32) -> Option<Rhythm> {
     let envelope = Envelope::of(samples, rate);
     let accents = accents(&envelope);
     let frame_seconds = envelope.hop as f32 / rate as f32;
-    let period = beat_period(&accents, frame_seconds)?;
+    let centred = centred(&accents);
+    let period = beat_period(&centred, frame_seconds)?;
     let beats = beat_frames(&accents, period);
     if beats.len() < FEWEST_BEATS {
         return None;
@@ -47,7 +48,7 @@ pub fn rhythm(samples: &[f32], rate: u32) -> Option<Rhythm> {
     let bpm = 60.0 / (steady_gap(&beats) * frame_seconds);
     Some(Rhythm {
         bpm,
-        other_tempos: other_tempos(&accents, period, bpm),
+        other_tempos: other_tempos(&centred, period, bpm),
         swing: swing(&rises(&envelope), &beats),
         beats: beats.iter().map(|frame| frame * frame_seconds).collect(),
     })
@@ -95,10 +96,9 @@ fn autocorrelation(centred: &[f32], lag: usize) -> f32 {
     centred.iter().zip(&centred[lag..]).map(|(a, b)| a * b).sum::<f32>() / centred.len() as f32
 }
 
-fn beat_period(strength: &[f32], frame_seconds: f32) -> Option<f32> {
-    let centred = centred(strength);
+fn beat_period(centred: &[f32], frame_seconds: f32) -> Option<f32> {
     let lags = lag_of(FASTEST_BPM, frame_seconds).floor() as usize..lag_of(SLOWEST_BPM, frame_seconds).ceil() as usize + 1;
-    let correlations: Vec<f32> = lags.clone().map(|lag| autocorrelation(&centred, lag)).collect();
+    let correlations: Vec<f32> = lags.clone().map(|lag| autocorrelation(centred, lag)).collect();
     let best = (1..correlations.len().saturating_sub(1)).max_by(|&a, &b| {
         let weighted = |n: usize| correlations[n] * preference((lags.start + n) as f32, frame_seconds);
         weighted(a).total_cmp(&weighted(b))
@@ -119,10 +119,9 @@ fn correlation_near(centred: &[f32], lag: f32) -> f32 {
         .fold(f32::MIN, f32::max)
 }
 
-fn other_tempos(strength: &[f32], period: f32, bpm: f32) -> [f32; 2] {
-    let centred = centred(strength);
+fn other_tempos(centred: &[f32], period: f32, bpm: f32) -> [f32; 2] {
     let (half, double) = (bpm / 2.0, bpm * 2.0);
-    if correlation_near(&centred, period * 2.0) >= correlation_near(&centred, period / 2.0) {
+    if correlation_near(centred, period * 2.0) >= correlation_near(centred, period / 2.0) {
         [half, double]
     } else {
         [double, half]

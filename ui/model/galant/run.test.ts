@@ -13,6 +13,7 @@ const majorKey = (root: number) => ({ root, scale: "major", pitchClasses: [0, 2,
 const IN_C = majorKey(0);
 const IN_D = majorKey(2);
 const IN_EB = majorKey(3);
+const IN_AM = { root: 9, scale: "minor", pitchClasses: [0, 2, 3, 5, 7, 8, 10].map((step) => (9 + step) % 12) } as ProjectView["key"];
 
 let nextId = 1;
 const line = (trackId: number, pitches: readonly number[], fromTick = 0, length = BEAT): NoteView[] =>
@@ -89,6 +90,13 @@ describe("finding schemata in a project", () => {
     const { told, findings } = look(pachelbel, { key: IN_D });
     expect(told).toContain("Romanesca (the Pachelbel kind) in D, melody D5 C#5 B4 A4 over bass D3 A2 B2 F#2 (1 7 6 5 over 1 5 6 3; typical harmony I, V, vi, iii)");
     expect(findings[0].what).toBe("Romanesca (the Pachelbel kind) in D: 1 7 6 5 over 1 5 6 3");
+  });
+
+  it("tells a schema found in a minor key with the minor key's numerals: Am Em F C under C B A G is i, v, VI, III", () => {
+    const pop = [...line(1, [72, 71, 69, 67], 0, BAR), ...line(2, [57, 52, 53, 48], 0, BAR)];
+    const { told } = look(pop, { key: IN_AM });
+    expect(told).toContain("Romanesca (the Pachelbel kind) in Am, melody C5 B4 A4 G4 over bass A3 E3 F3 C3 (3 2 1 7 over 1 5 6 3; typical harmony i, v, VI, III)");
+    expect(told).not.toContain("I, V, vi, iii");
   });
 
   it("names which Romanesca it found, in a song in D: Pachelbel's opening is the Pachelbel kind", () => {
@@ -194,6 +202,11 @@ describe("inserting a schema", () => {
   it("writes the Pachelbel kind in a minor key with the seventh it ends on unraised, as Am Em F C", () => {
     const { writes } = requested(insert({ schema: schemaNamed("romanesca_pachelbel"), key: "Am" }));
     expect(writes.map(({ summary }) => summary)).toEqual(["A Romanesca (the Pachelbel kind) in Am: melody C5 B4 A4 G4", "A Romanesca (the Pachelbel kind) in Am: bass A3 E3 F3 C3"]);
+  });
+
+  it("tells a schema written in a minor key with the minor key's numerals", () => {
+    expect(requested(insert({ schema: schemaNamed("romanesca_pachelbel"), key: "Am" })).told).toContain("melody C5 B4 A4 G4 over bass A3 E3 F3 C3; typical harmony i, v, VI, III.");
+    expect(requested(insert({ key: "Am" })).told).toContain("; typical harmony iv, i6, viio6, i.");
   });
 
   it("writes a Prinner in a minor key with the key's own sixth and third", () => {

@@ -16,7 +16,7 @@ import { EVERY_KEY, sameKey } from "./degrees";
 import { findSchemata, readingsOf, type Found, type Readings } from "./find";
 import type { Range } from "../voicing/voicings";
 import { realiseSchema, STYLES, type Placed, type Style } from "./realise";
-import { fitsKey, SCHEMA_IDS, SCHEMATA, schemaOf, type Schema } from "./schemata";
+import { fitsKey, harmonyIn, SCHEMA_IDS, SCHEMATA, schemaOf, type Schema } from "./schemata";
 
 export const GALANT_SCHEMATA = "galant schemata";
 
@@ -106,13 +106,13 @@ export const tracksSaid = (melodyTrack: string, bassTrack: string) => (melodyTra
 
 const degreesSaid = (schema: Schema) => `${schema.stages.map((stage) => stage.melody).join(" ")} over ${schema.stages.map((stage) => stage.bass).join(" ")}`;
 
-const harmonySaid = (schema: Schema) => `typical harmony ${schema.stages.map((stage) => stage.harmony).join(", ")}`;
+const harmonySaid = (schema: Schema, key: Key) => `typical harmony ${harmonyIn(schema, key).join(", ")}`;
 
 const pitchesSaid = (notes: readonly ({ pitch: Pitch } | null)[]) => notes.map((note) => (note ? pitchName(note.pitch) : "-")).join(" ");
 
 const readingSaid = ({ schema, key }: Found<NoteView>) => `${schema.name} in ${keyName(key)}`;
 
-const readingDetails = ({ heard }: Found<NoteView>) => `${degreesSaid(heard)}; ${harmonySaid(heard)}`;
+const readingDetails = ({ heard, key }: Found<NoteView>) => `${degreesSaid(heard)}; ${harmonySaid(heard, key)}`;
 
 const songKeySaid = (songKey: Key | null) => (songKey ? ` (the song is in ${keyName(songKey)})` : "");
 
@@ -244,6 +244,6 @@ export function schemaWritten(project: ProjectView, asked: InsertAsked): Checked
     ? [write(melodySpan.track, [...bass, ...melody], `melody ${melodySaid} over bass ${bassSaid}`)]
     : [write(melodySpan.track, melody, `melody ${melodySaid}`), write(bassSpan.track, bass, `bass ${bassSaid}`)];
   const below = melodyBelowBass(melody, bass) ? ["The tracks' ranges put the melody at or under the bass somewhere; say so, or pick other tracks."] : [];
-  const told = `Proposed a ${named} on ${tracksSaid(melodySpan.track.name, bassSpan.track.name)}, bars ${asked.startBar} to ${endBar} (${asked.style}): melody ${melodySaid} over bass ${bassSaid}; ${harmonySaid(schema)}. The notes already on those tracks in those bars are replaced.`;
+  const told = `Proposed a ${named} on ${tracksSaid(melodySpan.track.name, bassSpan.track.name)}, bars ${asked.startBar} to ${endBar} (${asked.style}): melody ${melodySaid} over bass ${bassSaid}; ${harmonySaid(schema, key)}. The notes already on those tracks in those bars are replaced.`;
   return { request: { writes, told: [told, ...below].join("\n") } };
 }

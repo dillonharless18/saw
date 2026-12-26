@@ -176,7 +176,7 @@ fn the_audio_thread_neither_allocates_nor_frees_running_saws_reverb_through_play
 }
 
 #[test]
-fn the_audio_thread_neither_allocates_nor_frees_ringing_deleted_tracks_out_through_their_reverb_and_latent_effects_an_undo_and_their_let_go() {
+fn the_audio_thread_neither_allocates_nor_frees_ringing_deleted_tracks_out_through_their_reverb_and_latent_effects_an_undo_and_the_seconds_after() {
     let p = synth_bass_and_drums();
     let (mut handle, mut processor) = create_engine(SAMPLE_RATE);
     let mut buffer = a_block();
@@ -200,7 +200,7 @@ fn the_audio_thread_neither_allocates_nor_frees_ringing_deleted_tracks_out_throu
     assert_eq!(processed(&mut processor, &mut buffer), 0, "a delete undone while the tails ring");
 
     for _ in 0..10 {
-        assert_eq!(processed(&mut processor, &mut buffer), 0, "rung out and let go");
+        assert_eq!(processed(&mut processor, &mut buffer), 0, "ringing out");
     }
 }
 

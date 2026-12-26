@@ -57,11 +57,11 @@ impl<K: Copy + PartialEq, const AT_ONCE: usize> Summed<K, AT_ONCE> {
         held.map(|(_, so_far)| *so_far = *so_far + heard).is_some()
     }
 
-    fn of(&self, key: K) -> Option<Stereo> {
+    fn sum_of(&self, key: K) -> Option<Stereo> {
         self.each().iter().find(|(held, _)| *held == key).map(|(_, sum)| *sum)
     }
 
-    fn silenced(&mut self) {
+    fn silence_each_sum(&mut self) {
         self.sums[..self.len].iter_mut().for_each(|(_, sum)| *sum = Stereo::SILENCE);
     }
 
@@ -160,7 +160,7 @@ impl<const SLOTS: usize> ChannelStrips<SLOTS> {
         self.in_use.of_mut(&mut self.signals).fill(Stereo::SILENCE);
         self.leftover.clear();
         self.left_to_send.clear();
-        self.ringing_out.silenced();
+        self.ringing_out.silence_each_sum();
     }
 
     pub fn ring_out_as(&mut self, sent_as: impl Iterator<Item = SentAs>) {
@@ -169,7 +169,7 @@ impl<const SLOTS: usize> ChannelStrips<SLOTS> {
     }
 
     pub fn rung_out_as(&self, sent_as: SentAs) -> Option<Stereo> {
-        self.ringing_out.of(sent_as)
+        self.ringing_out.sum_of(sent_as)
     }
 
     pub fn take(&mut self, route: Route, sample: Stereo) {

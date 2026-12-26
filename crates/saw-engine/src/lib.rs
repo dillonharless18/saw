@@ -197,7 +197,7 @@ use strip_mix::{StripCurves, StripMix, TrackMix};
 use strips::{ChannelStrips, StripLevels};
 use synth::{NoteKey, Place, takes_over};
 use rendered_positions::RenderedPositions;
-use ringing_out::{RINGING_OUT_AT_ONCE, RingingOut};
+use ringing_out::{RINGING_OUT_AT_ONCE, RingingOut, rings_out_from};
 use when_heard::HeardLatest;
 
 pub const COMMAND_QUEUE_CAPACITY: usize = 256;
@@ -704,16 +704,20 @@ fn ringing_out_as(ringing_out: &mut [RingingOut], route: Route) -> Option<&mut R
     ringing_out.iter_mut().find(|ringing| ringing.sent_as() == sent_as)
 }
 
-fn the_next_load_deletes(commands: &mut Consumer<Command>, track: u32) -> bool {
+fn rings_out_at_the_next_load(commands: &mut Consumer<Command>, chain: &EffectChain, tracks: &[TrackMix]) -> bool {
     let Ok(waiting) = commands.read_chunk(commands.slots()) else { return false };
     let (first, then) = waiting.as_slices();
-    first.iter().chain(then).find_map(|command| match command {
-        Command::Load(sequence) => Some(slot_among(&sequence.tracks, track).is_none()),
-        _ => None,
-    }) == Some(true)
+    first_load_waiting(first.iter().chain(then)).is_some_and(|next| rings_out_from(chain, |track| slot_among(&next.tracks, track), |track| slot_among(tracks, track)).is_some())
 }
 
-fn out_of_a_track_chain(chain: &EffectChain, at: usize, reached: &[u64; BUS_SLOTS], sent: impl Iterator<Item = (usize, f32)>, mixed: Stereo, bus_inputs: &mut [Stereo; BUS_SLOTS]) -> Stereo {
+fn first_load_waiting<'a>(mut waiting: impl Iterator<Item = &'a Command>) -> Option<&'a Sequence> {
+    waiting.find_map(|command| match command {
+        Command::Load(sequence) => Some(&**sequence),
+        _ => None,
+    })
+}
+
+fn mixed_and_sent_out_of_a_track_chain(chain: &EffectChain, at: usize, reached: &[u64; BUS_SLOTS], sent: impl Iterator<Item = (usize, f32)>, mixed: Stereo, bus_inputs: &mut [Stereo; BUS_SLOTS]) -> Stereo {
     let latency_at = |to: Destination| match to {
         Destination::Master => 0,
         Destination::Bus(slot) => reached[slot],
@@ -1801,11 +1805,11 @@ impl AudioProcessor {
                 continue;
             }
             let sent = self.chain_slots[place].into_iter().flat_map(|slot| self.sends.sent_by(FromSlot::Track(slot), at));
-            mixed = out_of_a_track_chain(chain, at, reached, sent, mixed, &mut self.bus_inputs[at]);
+            mixed = mixed_and_sent_out_of_a_track_chain(chain, at, reached, sent, mixed, &mut self.bus_inputs[at]);
         }
         for ringing in &self.ringing_out {
             let sent = self.sends.sent_as(ringing.sent_as(), at);
-            mixed = out_of_a_track_chain(ringing.chain(), at, reached, sent, mixed, &mut self.bus_inputs[at]);
+            mixed = mixed_and_sent_out_of_a_track_chain(ringing.chain(), at, reached, sent, mixed, &mut self.bus_inputs[at]);
         }
         mixed
     }
@@ -2114,7 +2118,7 @@ impl AudioProcessor {
             Command::RoomToLineUp(track, room) => self.give_room_to_line_up(track, room),
             Command::RoomToLineUpTheBuses(rooms) => self.give_the_buses_room_to_line_up(rooms),
             Command::RoomForTheOwed(room) => self.make_room_for_the_owed(room),
-            Command::TakeEffectsOff(strip) => self.take_effects_off(strip),
+            Command::TakeEffectsOff(strip) => self.take_effects_off_as_asked(strip),
             Command::SwitchEffect(strip, place, on) => self.switch_effect(strip, place, on),
         }
     }
@@ -2202,6 +2206,7 @@ impl AudioProcessor {
     fn put_effects(&mut self, chain: Box<EffectChain>) {
         let strip = chain.strip();
         match self.chains.iter().position(|held| held.strip() == strip) {
+            Some(place) if rings_out_at_the_next_load(&mut self.commands, &self.chains[place], &self.sequence.tracks) => return self.hand_back_the_chain(chain),
             Some(place) => {
                 let mut chain = chain;
                 chain.carries_on_from(&mut self.chains[place]);
@@ -2226,13 +2231,6 @@ impl AudioProcessor {
 
     fn take_effects_off(&mut self, strip: Strip) {
         let Some(place) = self.chains.iter().position(|held| held.strip() == strip) else { return };
-        if let Strip::Track(track) = strip
-            && self.chains[place].rings_on_after_its_track_is_deleted()
-            && slot_among(&self.sequence.tracks, track).is_some()
-            && the_next_load_deletes(&mut self.commands, track)
-        {
-            return;
-        }
         if matches!(strip, Strip::Track(_)) && self.chains[place].stands_in_while_it_leads() {
             return self.chains[place].waits_to_leave_until_it_leads_by_nothing();
         }
@@ -2247,12 +2245,18 @@ impl AudioProcessor {
         }
     }
 
+    fn take_effects_off_as_asked(&mut self, strip: Strip) {
+        let (commands, tracks) = (&mut self.commands, &self.sequence.tracks);
+        let chain = self.chains.iter().find(|held| held.strip() == strip);
+        if !chain.is_some_and(|chain| rings_out_at_the_next_load(commands, chain, tracks)) {
+            self.take_effects_off(strip);
+        }
+    }
+
     fn ring_out_the_chains_of_the_tracks_gone(&mut self, old: &Sequence) {
         let mut place = 0;
         while place < self.chains.len() {
-            let chain = &self.chains[place];
-            let gone = chain.track().filter(|track| chain.rings_on_after_its_track_is_deleted() && slot_among(&self.sequence.tracks, *track).is_none());
-            let gone = gone.and_then(|track| slot_among(&old.tracks, track));
+            let gone = rings_out_from(&self.chains[place], |track| slot_among(&self.sequence.tracks, track), |track| slot_among(&old.tracks, track));
             match gone {
                 Some(slot) => {
                     let chain = self.chains.remove(place);

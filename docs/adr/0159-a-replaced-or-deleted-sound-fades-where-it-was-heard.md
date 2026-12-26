@@ -12,7 +12,7 @@ Bugs 340 and 341, and 96 (pinned by `known_bug_96_…`, now `effect_latency::a_d
 - **An owed sample names a track strip or the leftover** (`OwedTo::Strip { slot, .. }`, `OwedTo::Leftover { levels, sent_as }`), so the larger leftover route is not held twice; the room owed stays inside ADR 92's 3.5 MB.
 
 Considered and not taken:
-- **Keeping a deleted track's strip and chain alive until its tail ends.** It is what a deleted track on effects of its own, or on a latent bus, still needs (bug 631): today the chain is taken off and its worked-ahead sources play dry on the leftover path. It means a strip, chain and sends that outlive their track; too large to go with this change.
+- **Keeping a deleted track's strip and chain alive until its tail ends.** It is what a deleted track on effects of its own, or on a latent bus, still needs (bug 631): today the chain is taken off and its worked-ahead sources play dry on the leftover path. It means a strip, chain and sends that outlive their track; too large to go with this change. Since done, without a strip, by ADR 162.
 - **Freezing a replaced fade at the level it was struck at,** as before. It stays on its strip, so it follows the fader like the sound it replaced; the bit-exact drum renders moved by at most one rounding step (6e-8) and were recorded again.
 
 ## Consequences

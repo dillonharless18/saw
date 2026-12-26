@@ -181,8 +181,7 @@ fn a_kick_struck_again_on_a_bus_fades_through_it_unbroken_when_a_load_moves_its_
 }
 
 fn deleted_then_loaded_again(kicks: &Kicks) -> [(usize, Project); 2] {
-    let mut deleted = kicks.project.clone();
-    deleted.apply(Command::RemoveTrack { track: kicks.drums }).unwrap();
+    let deleted = without_the_drums(kicks);
     let mut and_another = deleted.clone();
     and_another.apply(Command::RemoveTrack { track: kicks.before_it }).unwrap();
     [(DELETED_AT_CALL, deleted), (LOADED_AGAIN_AT_CALL, and_another)]
@@ -256,6 +255,19 @@ impl Effect for Echo {
     }
 }
 
+fn without_the_drums(kicks: &Kicks) -> Project {
+    let mut deleted = kicks.project.clone();
+    deleted.apply(Command::RemoveTrack { track: kicks.drums }).unwrap();
+    deleted
+}
+
+fn as_the_app_deletes<'a>(kicks: &'a Kicks, deleted: &'a Project) -> impl Fn(&mut EngineHandle) + Copy + 'a {
+    move |handle| {
+        handle.put_effects_on(kicks.drums, Vec::new());
+        handle.load(Sequence::from_project(deleted, SAMPLE_RATE));
+    }
+}
+
 fn after_the_delete(samples: &[f32]) -> &[f32] {
     &samples[DELETED_AT_CALL * A_CALL * CHANNELS..]
 }
@@ -279,12 +291,8 @@ fn a_track_whose_effects_are_taken_off_just_before_the_load_that_deletes_it_stil
     let kicks = kicks_at(&[PAST_THE_LATENCY_AND_THE_FADE_IN]);
     let put_on = |handle: &mut EngineHandle| handle.put_effects_on(kicks.drums, halved());
     let kept = heard(&kicks.project, put_on, &[]);
-    let mut deleted = kicks.project.clone();
-    deleted.apply(Command::RemoveTrack { track: kicks.drums }).unwrap();
-    let as_the_app_deletes = |handle: &mut EngineHandle| {
-        handle.put_effects_on(kicks.drums, Vec::new());
-        handle.load(Sequence::from_project(&deleted, SAMPLE_RATE));
-    };
+    let deleted = without_the_drums(&kicks);
+    let as_the_app_deletes = as_the_app_deletes(&kicks, &deleted);
 
     let taken_off_then_deleted = heard_edited(&kicks.project, put_on, at_call(DELETED_AT_CALL, as_the_app_deletes), CALLS);
 
@@ -351,12 +359,8 @@ fn a_delete_undone_while_the_tail_rings_out_gives_the_track_back_through_new_eff
     let kicks = kicks_at(&[PAST_THE_LATENCY_AND_THE_FADE_IN, WHILE_THE_FIRST_RINGS + BAR / 2]);
     let put_on = |handle: &mut EngineHandle| handle.put_effects_on(kicks.drums, later_by(LATENCY));
     let kept = heard(&kicks.project, put_on, &[]);
-    let mut deleted = kicks.project.clone();
-    deleted.apply(Command::RemoveTrack { track: kicks.drums }).unwrap();
-    let delete = |handle: &mut EngineHandle| {
-        handle.put_effects_on(kicks.drums, Vec::new());
-        handle.load(Sequence::from_project(&deleted, SAMPLE_RATE));
-    };
+    let deleted = without_the_drums(&kicks);
+    let delete = as_the_app_deletes(&kicks, &deleted);
     let undo = |handle: &mut EngineHandle| {
         handle.put_effects_on(kicks.drums, later_by(LATENCY));
         handle.load(Sequence::from_project(&kicks.project, SAMPLE_RATE));
@@ -378,8 +382,7 @@ const AFTER_THE_KICK_SECONDS: usize = 2;
 fn a_deleted_tracks_effect_that_never_falls_silent_is_let_go_once_its_tail_has_been_heard_for_long_enough() {
     let kicks = kicks_at(&[PAST_THE_LATENCY_AND_THE_FADE_IN]);
     let humming = ScaledAndRaised { scaled_by: 1.0, then_raised_by: 0.01 };
-    let mut deleted = kicks.project.clone();
-    deleted.apply(Command::RemoveTrack { track: kicks.drums }).unwrap();
+    let deleted = without_the_drums(&kicks);
     let delete = |handle: &mut EngineHandle| handle.load(Sequence::from_project(&deleted, SAMPLE_RATE));
     let calls = (SECONDS_A_TAIL_IS_HEARD_AT_MOST + 4) * SAMPLE_RATE as usize / A_CALL;
 
@@ -415,15 +418,47 @@ impl Effect for StoppedWithItsTrack {
 fn known_bug_641_a_track_deleted_through_an_effect_that_stops_with_its_track_rings_out_beside_it() {
     let kicks = kicks_at(&[PAST_THE_LATENCY_AND_THE_FADE_IN]);
     let plain = heard(&kicks.project, nothing_put_on, &[]);
-    let mut deleted = kicks.project.clone();
-    deleted.apply(Command::RemoveTrack { track: kicks.drums }).unwrap();
-    let as_the_app_deletes = |handle: &mut EngineHandle| {
-        handle.put_effects_on(kicks.drums, Vec::new());
-        handle.load(Sequence::from_project(&deleted, SAMPLE_RATE));
-    };
+    let deleted = without_the_drums(&kicks);
+    let as_the_app_deletes = as_the_app_deletes(&kicks, &deleted);
 
     let heard_after = heard_edited(&kicks.project, |handle| handle.put_effects_on(kicks.drums, vec![Box::new(StoppedWithItsTrack)]), at_call(DELETED_AT_CALL, as_the_app_deletes), CALLS);
 
     assert!(sounds(after_the_delete(&plain)));
     assert_close(after_the_delete(&heard_after), after_the_delete(&plain));
+}
+
+#[test]
+fn a_stand_in_left_to_leave_by_one_load_while_a_later_load_in_the_same_call_deletes_its_track_rings_out() {
+    let mut kicks = kicks_at(&[PAST_THE_LATENCY_AND_THE_FADE_IN]);
+    let bus = routed_to_a_new_bus(&mut kicks);
+    let mut to_the_master = kicks.project.clone();
+    to_the_master.apply(Command::RouteTrack { track: kicks.drums, output: Output::Master }).unwrap();
+    let mut then_deleted = to_the_master.clone();
+    then_deleted.apply(Command::RemoveTrack { track: kicks.drums }).unwrap();
+    let routed_away_then_deleted = |handle: &mut EngineHandle| {
+        handle.load(Sequence::from_project(&to_the_master, SAMPLE_RATE));
+        handle.load(Sequence::from_project(&then_deleted, SAMPLE_RATE));
+    };
+
+    let heard = heard_edited(&kicks.project, |handle| handle.put_switched_effects_on_bus(in_the_engine(bus), later_by(LATENCY), &[]), at_call(DELETED_AT_CALL, routed_away_then_deleted), CALLS);
+
+    assert!(heard.iter().all(|sample| sample.is_finite()));
+    assert!(sounds(after_the_delete(&heard)), "the tail rings on after both loads");
+}
+
+#[test]
+fn a_track_with_its_own_effects_on_a_latent_bus_deleted_as_the_app_deletes_rings_out_through_both_in_line() {
+    let mut kicks = kicks_at(&[PAST_THE_LATENCY_AND_THE_FADE_IN]);
+    let bus = routed_to_a_new_bus(&mut kicks);
+    let put_on = |handle: &mut EngineHandle| {
+        handle.put_switched_effects_on_bus(in_the_engine(bus), later_by(LATENCY), &[]);
+        handle.put_effects_on(kicks.drums, halved());
+    };
+    let kept = heard(&kicks.project, put_on, &[]);
+    let deleted = without_the_drums(&kicks);
+
+    let heard_after = heard_edited(&kicks.project, put_on, at_call(DELETED_AT_CALL, as_the_app_deletes(&kicks, &deleted)), CALLS);
+
+    assert!(sounds(after_the_delete(&kept)));
+    assert_close(&heard_after, &kept);
 }

@@ -51,7 +51,7 @@ impl Quieting {
     }
 
     pub fn next_frame(self, rule: LetGo) -> Quieting {
-        let fading = self.fed_nothing_for >= rule.fed_nothing_at_most;
+        let fading = self.fed_nothing_for >= rule.fed_nothing_at_most || self.level < FULL;
         let level = if fading { (self.level - rule.fade_step).max(GONE) } else { self.level };
         Quieting { level, ..self }
     }
@@ -63,6 +63,11 @@ impl Quieting {
     pub fn is_over(self, rule: LetGo) -> bool {
         self.quiet_for >= rule.quiet_long_enough || self.level == GONE
     }
+}
+
+pub fn rings_out_from(chain: &EffectChain, slot_now: impl Fn(u32) -> Option<usize>, slot_before: impl Fn(u32) -> Option<usize>) -> Option<usize> {
+    let track = chain.track().filter(|_| chain.rings_on_after_its_track_is_deleted())?;
+    slot_now(track).map_or_else(|| slot_before(track), |_| None)
 }
 
 fn is_heard(sample: Stereo) -> bool {
@@ -80,7 +85,7 @@ pub struct RingingOut {
 
 impl RingingOut {
     pub fn new(chain: Box<EffectChain>, levels: StripLevels, sent_as: SentAs, sample_rate: u32) -> RingingOut {
-        let rule = LetGo::for_a_chain_of_latency(chain.latency(), sample_rate);
+        let rule = LetGo::for_a_chain_of_latency(chain.lead().max(chain.latency()), sample_rate);
         RingingOut { chain, levels, sent_as, rule, quieting: Quieting::JUST_LEFT, fed: false }
     }
 
@@ -162,15 +167,76 @@ mod tests {
         assert_eq!(nearly.after_a_run(A_RUN, false, true).fed_nothing_for, nearly.fed_nothing_for + A_RUN);
     }
 
+    fn fed_nothing_for_thirty_seconds_and_still_heard() -> Quieting {
+        runs(Quieting::JUST_LEFT, (FED_NOTHING_AT_MOST_SECONDS * u64::from(SAMPLE_RATE)).div_ceil(A_RUN), false, true)
+    }
+
     #[test]
-    fn a_chain_that_never_falls_quiet_is_heard_in_full_until_fed_nothing_for_thirty_seconds_then_faded_out_and_let_go() {
-        let at_most = (FED_NOTHING_AT_MOST_SECONDS * u64::from(SAMPLE_RATE)).div_ceil(A_RUN);
-        let still = runs(Quieting::JUST_LEFT, at_most - 1, false, true).next_frame(rule());
-        assert_eq!(still.level(), FULL);
-        let fading = runs(Quieting::JUST_LEFT, at_most, false, true);
-        let faded = (0..(FADE_SECONDS * SAMPLE_RATE as f32) as usize + 1).fold(fading, |quieting, _| quieting.next_frame(rule()));
-        assert!(fading.next_frame(rule()).level() < FULL && !fading.next_frame(rule()).is_over(rule()));
+    fn a_chain_that_never_falls_quiet_is_heard_in_full_until_fed_nothing_for_thirty_seconds() {
+        let just_before = runs(Quieting::JUST_LEFT, (FED_NOTHING_AT_MOST_SECONDS * u64::from(SAMPLE_RATE)).div_ceil(A_RUN) - 1, false, true);
+        assert_eq!(just_before.next_frame(rule()).level(), FULL);
+    }
+
+    #[test]
+    fn after_thirty_seconds_fed_nothing_a_chain_still_heard_begins_to_fade_and_is_not_yet_let_go() {
+        let first_faded = fed_nothing_for_thirty_seconds_and_still_heard().next_frame(rule());
+        assert!(first_faded.level() < FULL);
+        assert!(!first_faded.is_over(rule()));
+    }
+
+    #[test]
+    fn once_faded_over_the_engines_fade_a_chain_is_silent_and_let_go() {
+        let frames_of_the_fade = (FADE_SECONDS * SAMPLE_RATE as f32) as usize + 1;
+        let faded = (0..frames_of_the_fade).fold(fed_nothing_for_thirty_seconds_and_still_heard(), |quieting, _| quieting.next_frame(rule()));
         assert_eq!(faded.level(), GONE);
         assert!(faded.is_over(rule()));
+    }
+
+    #[test]
+    fn a_fade_once_begun_goes_on_even_if_the_chain_is_fed_again() {
+        let begun = fed_nothing_for_thirty_seconds_and_still_heard().next_frame(rule());
+        let fed_again = begun.after_a_run(A_RUN, true, true).next_frame(rule());
+        assert!(fed_again.level() < begun.level());
+    }
+
+    struct StopsWithItsTrack;
+
+    impl crate::effect::Effect for StopsWithItsTrack {
+        fn process(&mut self, _: &mut [Stereo]) {}
+
+        fn reset(&mut self) {}
+
+        fn latency_frames(&self) -> u32 {
+            0
+        }
+
+        fn rings_on_after_its_track_is_deleted(&self) -> bool {
+            false
+        }
+    }
+
+    const TRACK: u32 = 7;
+    const SLOT_BEFORE: usize = 3;
+
+    fn slot_before(track: u32) -> Option<usize> {
+        (track == TRACK).then_some(SLOT_BEFORE)
+    }
+
+    #[test]
+    fn a_track_chain_rings_out_from_its_slot_before_once_its_track_is_gone() {
+        let chain = EffectChain::new(TRACK, Vec::new(), &[], SAMPLE_RATE);
+        assert_eq!(rings_out_from(&chain, |_| None, slot_before), Some(SLOT_BEFORE));
+        assert_eq!(rings_out_from(&chain, |_| Some(0), slot_before), None, "its track is still there");
+        assert_eq!(rings_out_from(&chain, |_| None, |_| None), None, "its track was not there before either");
+    }
+
+    #[test]
+    fn neither_a_bus_chain_nor_one_with_an_effect_that_stops_with_its_track_rings_out() {
+        let on_a_bus = EffectChain::for_strip(crate::effect_chain::Strip::Bus(TRACK), Vec::new(), &[], SAMPLE_RATE);
+        let stopping = EffectChain::new(TRACK, vec![Box::new(StopsWithItsTrack)], &[], SAMPLE_RATE);
+        let placed = EffectChain::new(TRACK, vec![crate::knobs::Placed::boxed(0, "plugin", Box::new(StopsWithItsTrack))], &[], SAMPLE_RATE);
+        assert_eq!(rings_out_from(&on_a_bus, |_| None, slot_before), None);
+        assert_eq!(rings_out_from(&stopping, |_| None, slot_before), None);
+        assert_eq!(rings_out_from(&placed, |_| None, slot_before), None, "a placed effect says what the effect in it says");
     }
 }

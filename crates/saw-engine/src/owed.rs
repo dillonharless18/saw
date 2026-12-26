@@ -31,12 +31,18 @@ pub struct SettledOnAStrip {
     pub metered: Option<(usize, Stereo)>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Settling {
+    Chain(usize),
+    Strip(OnAStrip),
+}
+
 impl OwedTo {
-    pub fn on_a_strip(self) -> Option<OnAStrip> {
+    pub fn settled_by(self) -> Settling {
         match self {
-            OwedTo::Chain(_) => None,
-            OwedTo::Strip { slot, levels, besides } => Some(OnAStrip { route: Route::Track(slot), levels, besides }),
-            OwedTo::Leftover { levels, sent_as } => Some(OnAStrip { route: Route::Leftover(levels, sent_as), levels, besides: Stereo::SILENCE }),
+            OwedTo::Chain(chain) => Settling::Chain(chain),
+            OwedTo::Strip { slot, levels, besides } => Settling::Strip(OnAStrip { route: Route::Track(slot), levels, besides }),
+            OwedTo::Leftover { levels, sent_as } => Settling::Strip(OnAStrip { route: Route::Leftover(levels, sent_as), levels, besides: Stereo::SILENCE }),
         }
     }
 }
@@ -118,12 +124,14 @@ mod tests {
         assert_eq!(owed_to(Route::Track(1), &chain_of_slot, on_the_strip), OwedTo::Chain(4));
         assert_eq!(owed_to(Route::Track(2), &chain_of_slot, on_the_strip), OwedTo::Strip { slot: 2, levels: LEVELS, besides: BESIDES * 2.0 });
         assert_eq!(owed_to(Route::AS_HEARD, &chain_of_slot, on_the_strip), OwedTo::Leftover { levels: StripLevels::UNITY, sent_as: SentAs::Nowhere });
-        assert_eq!(OwedTo::Chain(4).on_a_strip(), None);
+        assert_eq!(OwedTo::Chain(4).settled_by(), Settling::Chain(4));
     }
 
     #[test]
     fn a_sample_owed_to_a_track_strip_is_heard_at_that_frames_levels_and_metered_with_what_else_the_strip_had() {
-        let settled = settled_on_a_strip(OwedTo::Strip { slot: 3, levels: LEVELS, besides: BESIDES }.on_a_strip().unwrap(), PLAYED);
+        let on = OnAStrip { route: Route::Track(3), levels: LEVELS, besides: BESIDES };
+        assert_eq!(OwedTo::Strip { slot: 3, levels: LEVELS, besides: BESIDES }.settled_by(), Settling::Strip(on));
+        let settled = settled_on_a_strip(on, PLAYED);
 
         assert_eq!(settled.headed, LEVELS.headed(PLAYED));
         assert_eq!(settled.metered, Some((3, LEVELS.heard(BESIDES + PLAYED))));
@@ -133,8 +141,8 @@ mod tests {
     fn a_sample_owed_to_the_leftover_is_heard_at_its_gains_where_its_track_headed_and_unmetered() {
         let gains = Gains::both(0.5);
         let on_a_bus = StripLevels { gains, heading: Heading::settled_at(Destination::Bus(3)) };
-        let on = OwedTo::Leftover { levels: on_a_bus, sent_as: SentAs::Nowhere }.on_a_strip().unwrap();
-        assert_eq!(on, OnAStrip { route: Route::Leftover(on_a_bus, SentAs::Nowhere), levels: on_a_bus, besides: Stereo::SILENCE });
+        let on = OnAStrip { route: Route::Leftover(on_a_bus, SentAs::Nowhere), levels: on_a_bus, besides: Stereo::SILENCE };
+        assert_eq!(OwedTo::Leftover { levels: on_a_bus, sent_as: SentAs::Nowhere }.settled_by(), Settling::Strip(on));
 
         let settled = settled_on_a_strip(on, PLAYED);
 

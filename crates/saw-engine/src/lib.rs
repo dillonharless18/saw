@@ -171,7 +171,7 @@ use count_in::{BarOfClicks, CountIn};
 use cycle::{Cycle, Step};
 use drums::DrumKit;
 use effect_chain::{EffectChain, MOST_FRAMES_A_RUN, Strip, WorkedAhead, start_side_by_side, work_side_by_side, work_the_started_side_by_side};
-use owed::{OnAStrip, Owed, OwedTo, kept_and_handed_back, owed_to, settled_on_a_strip};
+use owed::{OnAStrip, Owed, OwedTo, Settling, kept_and_handed_back, owed_to, settled_on_a_strip};
 use heading::{Destination, Heading};
 pub use frame_curve::FrameCurve;
 use knobs::EffectsCurves;
@@ -1469,10 +1469,9 @@ impl AudioProcessor {
 
     fn settle(&mut self, owed: Owed, run_ends_at: Option<usize>) {
         let played = self.instruments[owed.by].rendered(owed.rendered_at);
-        match (owed.to, owed.to.on_a_strip()) {
-            (OwedTo::Chain(chain), _) => self.chains[chain].adds(owed.at, played),
-            (_, Some(on)) => self.settle_on_a_strip(owed.at, on, played, run_ends_at),
-            (_, None) => {}
+        match owed.to.settled_by() {
+            Settling::Chain(chain) => self.chains[chain].adds(owed.at, played),
+            Settling::Strip(on) => self.settle_on_a_strip(owed.at, on, played, run_ends_at),
         }
     }
 

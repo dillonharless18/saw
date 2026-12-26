@@ -286,7 +286,8 @@ impl HeldSends {
             SentAs::Deleted { slot, at_load } => (None, Some((slot, at_load))),
         };
         let from_a_track = self.placed_at(at).filter(move |(from, _, _)| Some(*from) == live).map(|(_, to, amount)| (to, amount));
-        let left_behind = self.left_behind[..self.left_behind_len].iter().filter(move |left| Some((left.slot, left.at_load)) == deleted).map(|left| (left.to, left.amount));
+        let looked_through = if deleted.is_some() { self.left_behind_len } else { 0 };
+        let left_behind = self.left_behind[..looked_through].iter().filter(move |left| Some((left.slot, left.at_load)) == deleted).map(|left| (left.to, left.amount));
         from_a_track.chain(left_behind)
     }
 

@@ -2,7 +2,7 @@
 
 ## Context
 
-Bugs 340 and 341, and 96 (pinned by `known_bug_96_…`). A drum hit or audio region replaced on the same voice faded out on the leftover path (ADR 16) at the level it was heard at, straight onto the master: it skipped its track's bus, effects and their latency, and was sent dry (bug 47) about one latency early on a latent track. A track deleted while it sounded did the same, and what it sent was one snapshot replaced at the next load, so a second edit during the tail cut its sends in one frame.
+Bugs 340 and 341, and 96 (pinned by `known_bug_96_…`, now `effect_latency::a_drum_struck_again_fades_its_old_sound_out_through_the_tracks_latent_effects_in_line`). A drum hit or audio region replaced on the same voice faded out on the leftover path (ADR 16) at the level it was heard at, straight onto the master: it skipped its track's bus, effects and their latency, and was sent dry (bug 47) about one latency early on a latent track. A track deleted while it sounded did the same, and what it sent was one snapshot replaced at the next load, so a second edit during the tail cut its sends in one frame.
 
 ## Decision
 
@@ -19,5 +19,8 @@ Considered and not taken:
 
 - Re-striking a pad, or replacing an audio region on a full voice, sounds through the track's effects, bus and sends with no step, also on a latent track or bus.
 - A deleted track on a plain bus rings out through it; on its own effects or a latent bus it does not yet (bug 631).
+- A track deleted while its heading glides to another bus keeps the heading as it was at the load, split between the two.
+- A voice replaced twice within one fade, across two tracks, hears the older fade on the newer sound's strip (bug 633).
 - If a deleted track's bus is also deleted, the tail fades with the bus; a new bus taking that bus's slot during the tail would hear the rest of it.
 - The audio thread's processor is about 13.5 KB larger.
+- A deleted tail's sends are looked up among at most 256 kept entries each frame it sounds: bounded, and short in practice, as a load while nothing sounds empties them.

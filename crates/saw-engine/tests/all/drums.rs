@@ -850,4 +850,3 @@ fn known_bug_429_the_rim_struck_clear_of_the_fade_in_is_louder_than_the_ceiling_
 
     assert!(rim > 0.35, "the rim under the fade-in at the start passes every_pad_sounds_and_none_is_too_loud; clear of it, it peaks at {rim}");
 }
-

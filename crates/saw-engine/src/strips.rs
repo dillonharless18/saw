@@ -164,10 +164,7 @@ impl<const SLOTS: usize> ChannelStrips<SLOTS> {
     }
 
     pub fn still_sent(&self, sent_as: SentAs) -> Option<SentAs> {
-        match sent_as {
-            SentAs::Nowhere => None,
-            SentAs::Track(_) | SentAs::Deleted { .. } => Some(sent_as),
-        }
+        (sent_as != SentAs::Nowhere).then_some(sent_as)
     }
 
     pub fn left_to_send(&self) -> &[(SentAs, Stereo)] {

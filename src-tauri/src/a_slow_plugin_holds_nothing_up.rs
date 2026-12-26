@@ -22,7 +22,7 @@ const SLOW: &str = "stand-in:slow-to-set";
 const ANSWERS_A_SET_AFTER: &str = "1.5";
 const SET_CONTROLS: &str = "set-controls";
 const AT_ONCE_ON_A_BUSY_MACHINE: Duration = Duration::from_millis(500);
-const WELL_INTO_THE_SET: Duration = Duration::from_millis(400);
+const LOOKS_AGAIN_AFTER: Duration = Duration::from_millis(5);
 const LONG_ENOUGH_FOR_A_BUSY_MACHINE: Duration = Duration::from_secs(5);
 const SET_STATE: [u8; 1] = [9];
 const ITS_LEVEL: u32 = 0;
@@ -72,12 +72,28 @@ struct Open {
     _processor: AudioProcessor,
     asked: PathBuf,
     slow_to: PathBuf,
+    slow: String,
 }
 
 impl Open {
     fn slow_to(self, request: &str) -> Open {
         std::fs::write(&self.slow_to, format!("{request}\n")).expect("the stand-in is told what to be slow to answer");
-        self
+        Open { slow: request.to_string(), ..self }
+    }
+
+    fn times_asked(&self, request: &str) -> usize {
+        std::fs::read_to_string(&self.asked).unwrap_or_default().lines().filter(|line| line.split(' ').next() == Some(request)).count()
+    }
+
+    fn while_the_stand_in_is_asked<T>(&self, the_ask: impl FnOnce() -> T) -> T {
+        let before = self.times_asked(&self.slow);
+        let asking = the_ask();
+        let began = Instant::now();
+        while self.times_asked(&self.slow) == before {
+            assert!(began.elapsed() < LONG_ENOUGH_FOR_A_BUSY_MACHINE, "the stand-in was never asked to {}", self.slow);
+            thread::sleep(LOOKS_AGAIN_AFTER);
+        }
+        asking
     }
 }
 
@@ -92,7 +108,7 @@ fn opened(test: &str, plugins: impl Fn(&Project) -> Vec<Command>) -> Open {
     *state.plugins.lock().unwrap() = PluginHelpers::new(start);
     crate::replace_session(&state, Session::new(project), None, AudioPool::new(RATE)).expect("the project opens");
     crate::plugin_controls::controls_followed(&state, &[]).expect("the stand-in's controls are read");
-    Open { state: Arc::new(state), _processor: processor, asked: stand_in.asked, slow_to: stand_in.slow_to }
+    Open { state: Arc::new(state), _processor: processor, asked: stand_in.asked, slow_to: stand_in.slow_to, slow: String::new() }
 }
 
 fn on_the_instrument(project: &Project) -> Vec<Command> {
@@ -117,8 +133,7 @@ fn play_or_stop_took(state: &AppState) -> Duration {
 
 fn every_other_command_while(open: &Open, the_set: impl FnOnce(Arc<AppState>) -> Result<String, String> + Send + 'static) -> (Vec<Duration>, Result<String, String>) {
     let state = Arc::clone(&open.state);
-    let setting = thread::spawn(move || the_set(state));
-    thread::sleep(WELL_INTO_THE_SET);
+    let setting = open.while_the_stand_in_is_asked(|| thread::spawn(move || the_set(state)));
     let state = &open.state;
     let tempo = |session: &mut Session| session.edit(vec![Command::SetTempo { bpm: 100.0 }]).map(|_| Vec::new());
     let others = vec![
@@ -183,8 +198,7 @@ fn while_a_slow_master_effect_is_asked_to_set_an_apps_controls_an_edit_play_and_
 fn an_effect_removed_while_its_slow_helper_was_asked_keeps_nothing_of_the_set() {
     let open = opened("removed-meanwhile", on_the_master).slow_to(SET_CONTROLS);
     let state = Arc::clone(&open.state);
-    let setting = thread::spawn(move || claude_sets(1, "")(state));
-    thread::sleep(WELL_INTO_THE_SET);
+    let setting = open.while_the_stand_in_is_asked(|| thread::spawn(move || claude_sets(1, "")(state)));
 
     let removed = |session: &mut Session| session.edit(vec![Command::RemoveEffect { strip: StripKey::Master, place: 0 }]).map(|_| Vec::new());
     change_with_the_windows_settled(&open.state, removed).expect("the effect is removed");
@@ -202,8 +216,7 @@ fn two_slow_effects_on_the_master(_: &Project) -> Vec<Command> {
 fn a_set_the_core_refuses_once_the_slow_helper_answers_puts_the_plugin_back_as_it_was() {
     let open = opened("put-back", two_slow_effects_on_the_master).slow_to(SET_CONTROLS);
     let state = Arc::clone(&open.state);
-    let setting = thread::spawn(move || claude_sets(1, "")(state));
-    thread::sleep(WELL_INTO_THE_SET);
+    let setting = open.while_the_stand_in_is_asked(|| thread::spawn(move || claude_sets(1, "")(state)));
 
     let swapped = |session: &mut Session| session.edit(vec![Command::MoveEffect { strip: StripKey::Master, place: 0, to_strip: StripKey::Master, to_place: 1 }]).map(|_| Vec::new());
     change_with_the_windows_settled(&open.state, swapped).expect("the effects swap places");
@@ -234,6 +247,35 @@ fn while_a_slow_effect_is_read_for_the_lanes_an_edit_play_and_a_seek_go_through_
 }
 
 #[test]
+fn a_set_asked_while_the_plugins_controls_are_read_waits_for_the_read_and_is_made() {
+    let open = opened("set-while-read", on_the_master);
+    a_page_edit(&open.state).expect("a settle tells SAW the stand-in's controls changed");
+    let open = open.slow_to("controls");
+    let state = Arc::clone(&open.state);
+    let reading = open.while_the_stand_in_is_asked(|| thread::spawn(move || crate::plugin_controls::controls_followed(&state, &[]).map(|news| news.to_string())));
+
+    let set = claude_sets(1, "")(Arc::clone(&open.state));
+
+    assert!(set.is_ok(), "{set:?}");
+    assert!(reading.join().expect("the read ran").is_ok());
+}
+
+#[test]
+fn a_save_asked_while_a_slow_plugin_is_read_waits_for_it_and_settles_its_window_too() {
+    let open = opened("save-while-read", on_the_master);
+    a_page_edit(&open.state).expect("a settle tells SAW the stand-in's controls changed");
+    let open = open.slow_to("controls");
+    let state = Arc::clone(&open.state);
+    let reading = open.while_the_stand_in_is_asked(|| thread::spawn(move || crate::plugin_controls::controls_followed(&state, &[]).map(|news| news.to_string())));
+    let settled_before = open.times_asked("settle");
+
+    crate::plugin_tracks::settled_in(&open.state).expect("the windows settle for the save");
+
+    assert_eq!(open.times_asked("settle"), settled_before + 1, "the plugin out being read was settled once it was back");
+    assert!(reading.join().expect("the read ran").is_ok());
+}
+
+#[test]
 fn while_a_slow_instruments_window_opens_an_edit_play_and_a_seek_go_through_at_once() {
     let open = opened("window", on_the_instrument).slow_to("open-window");
     let track = open.state.session.lock().unwrap().project().tracks()[0].id;
@@ -246,15 +288,13 @@ fn while_a_slow_instruments_window_opens_an_edit_play_and_a_seek_go_through_at_o
     assert!(opened.is_ok(), "{opened:?}");
 }
 
-const SETTLING_IS_UNDER_WAY: Duration = Duration::from_millis(50);
 const WELL_BEFORE_SETTLING_GIVES_UP: Duration = Duration::from_millis(250);
 
 #[test]
 fn while_a_slow_plugin_window_is_settled_before_an_edit_play_and_a_seek_go_through_at_once() {
     let open = opened("settle", on_the_instrument).slow_to("settle");
     let state = Arc::clone(&open.state);
-    let settling = thread::spawn(move || a_page_edit(&state));
-    thread::sleep(SETTLING_IS_UNDER_WAY);
+    let settling = open.while_the_stand_in_is_asked(|| thread::spawn(move || a_page_edit(&state)));
 
     let others = [play_or_stop_took(&open.state), took(|| sought(&open.state, 0)), play_or_stop_took(&open.state)];
 

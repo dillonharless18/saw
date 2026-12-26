@@ -392,7 +392,7 @@ fn a_helper_lent_out_to_be_asked_reads_as_busy_and_running_until_it_is_given_bac
     let mut open = playing(FAKE_CONTROLS);
     let mut lent = open.helpers.instrument_lent(open.track).expect("the helper is lent");
 
-    let busy = open.helpers.set_controls(open.track, &[(LEVEL, 0.5)]).expect_err("the helper is out");
+    let Err(busy) = open.helpers.instrument_lent(open.track) else { panic!("the helper is out") };
     assert!(busy.to_string().contains("still busy"), "{busy}");
     assert_eq!((open.helpers.stopped(), open.helpers.missing()), (Vec::new(), Vec::new()), "a lent helper is neither stopped nor missing");
     assert_eq!(open.helpers.settle(), Vec::new(), "settling passes a lent helper by");
@@ -402,6 +402,20 @@ fn a_helper_lent_out_to_be_asked_reads_as_busy_and_running_until_it_is_given_bac
 
     assert_eq!(changed.set, Command::SetTrackInstrument { track: open.track, instrument: Some(PluginRef { id: FAKE_CONTROLS.to_string(), state: HALF.to_vec() }) });
     assert_eq!(open.helpers.state_of(open.track).expect("the helper answers again"), HALF.to_vec());
+}
+
+#[test]
+fn plugins_lent_out_when_another_project_opens_with_the_same_tracks_and_plugins_come_back_to_nothing_and_their_sets_are_refused() {
+    let mut open = through(FAKE_CONTROLS);
+    let mut lent = open.helpers.lent_to_settle();
+    lent.extend(open.helpers.instrument_lent(open.track));
+    assert!(!lent.is_empty(), "the plugins are lent out");
+    let _started_afresh = open.helpers.planned_for_another_project(open.session.project(), &mut open.engine);
+
+    for mut lent in lent {
+        let edited = lent.controls_set(&[(LEVEL, 0.5)]);
+        assert_eq!(open.helpers.controls_were_set(lent, edited), Err(saw_core::CHANGED_WHILE_SET.to_string()));
+    }
 }
 
 #[test]

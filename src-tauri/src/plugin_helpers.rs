@@ -91,6 +91,10 @@ pub(crate) fn the_windows_settled(plugins: &Mutex<PluginHelpers>) -> Result<Vec<
     lent_helpers::windows_settled(plugins)
 }
 
+pub(crate) fn every_window_settled(plugins: &Mutex<PluginHelpers>) -> Result<Vec<Command>, String> {
+    lent_helpers::windows_settled_once_all_are_back(plugins)
+}
+
 fn recorded_at(at: HelperAt) -> impl Fn(PluginRef) -> Command {
     move |plugin| match at {
         HelperAt::Instrument(track) => Command::SetTrackInstrument { track, instrument: Some(plugin) },
@@ -279,6 +283,11 @@ impl PluginHelpers {
 
     pub fn planned_for_another_project(&mut self, project: &Project, engine: &mut impl PlaysPlugins) -> Starts {
         self.effects.forget_the_slots();
+        let lent: Vec<TrackId> = self.kept.iter().filter(|kept| kept.helper.is_lent()).map(|kept| kept.track).collect();
+        for track in lent {
+            self.stop(track, engine);
+        }
+        self.effects.stop_the_chains_lent_out(engine);
         self.planned(project, engine)
     }
 
@@ -382,11 +391,11 @@ impl PluginHelpers {
     }
 
     pub fn set_controls(&mut self, track: TrackId, settings: &[Setting]) -> io::Result<ControlsChanged> {
-        lent_helpers::controls_set(&Held::of(self), |helpers| helpers.instrument_lent(track).map(SetOrLent::Lent).map_err(|error| error.to_string()), settings).map_err(io::Error::other)
+        lent_helpers::controls_set(&Held::of(self), |helpers| helpers.instrument_lent(track).map(SetOrLent::Lent), settings).map_err(io::Error::other)
     }
 
     pub fn set_effect_controls(&mut self, strip: StripKey, place: usize, settings: &[Setting]) -> io::Result<ControlsChanged> {
-        lent_helpers::controls_set(&Held::of(self), |helpers| helpers.effect_lent_to_set(strip, place, settings).map_err(|error| error.to_string()), settings).map_err(io::Error::other)
+        lent_helpers::controls_set(&Held::of(self), |helpers| helpers.effect_lent_to_set(strip, place, settings), settings).map_err(io::Error::other)
     }
 
     pub fn instrument_lent(&mut self, track: TrackId) -> io::Result<Lent> {
@@ -426,7 +435,7 @@ impl PluginHelpers {
     }
 
     pub fn lent_to_settle(&mut self) -> Vec<Lent> {
-        let mut lent: Vec<Lent> = self.kept.iter_mut().filter_map(|kept| if kept.helper.running().is_some() { kept.helper.lend().ok() } else { None }).collect();
+        let mut lent: Vec<Lent> = self.kept.iter_mut().filter_map(|kept| kept.helper.lend().ok()).collect();
         lent.extend(self.effects.lent_to_settle());
         lent
     }
@@ -517,6 +526,10 @@ impl PluginHelpers {
 
     fn not_started(&self) -> impl Iterator<Item = &Kept> {
         self.kept.iter().filter(|kept| kept.helper.is_not_started())
+    }
+
+    pub fn any_lent(&self) -> bool {
+        self.kept.iter().any(|kept| kept.helper.is_lent()) || self.effects.any_lent()
     }
 
     pub fn missing(&self) -> Vec<TrackId> {

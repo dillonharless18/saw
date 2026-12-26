@@ -11,7 +11,7 @@ use crate::helper_starts::Starts;
 use crate::effect_helpers::effects_of;
 use crate::view::StripDto;
 use crate::lent_helpers::{self, window_opened};
-use crate::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers, PluginNotice, edits_into, the_windows_settled};
+use crate::plugin_helpers::{HelperStart, PLUGINS_START_WITHIN, PluginHelpers, PluginNotice, edits_into, every_window_settled};
 use crate::what_helpers_share::HelperAt;
 use crate::curved_knob_grabs::the_curve_wins_notes;
 use crate::plugin_controls::controls_followed;
@@ -178,7 +178,7 @@ fn tell_the_page(app: &AppHandle, edited: Option<ProjectView>) {
 }
 
 fn windows_settled(state: &AppState) -> Result<Option<ProjectView>, String> {
-    let settled = the_windows_settled(&state.plugins)?;
+    let settled = every_window_settled(&state.plugins)?;
     window_edits_taken(state, |_| settled)
 }
 

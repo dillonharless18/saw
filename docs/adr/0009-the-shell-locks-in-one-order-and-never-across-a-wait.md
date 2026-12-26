@@ -163,7 +163,13 @@ wait on any of this.
   go, the helper is asked, and the helpers' lock is taken again to give it
   back with its answer, found by the ticket it was lent under; one whose
   place is gone by then (its track or effect removed, the plugin
-  restarted, another project opened) is dropped, which stops it. This
+  restarted) is dropped, which stops it. Opening another project stops
+  and starts afresh every plugin out on loan, even one the new project
+  holds unchanged, so its loan too comes back to nothing. A set asked of a
+  plugin out on loan waits, holding no lock, for it to come back (at most
+  `CONTROLS_ANSWERED_WITHIN`); settling before an edit passes it by, but
+  settling for a save, a leave or the quit check waits for every plugin
+  out on loan to come back first, so no window edit is missed there. This
   covers setting a plugin's controls for Claude and for an outside app,
   reading controls for the lanes, settling plugin windows before an edit,
   a save or a leave, giving an effect its state back when a curve lets go
@@ -174,8 +180,10 @@ wait on any of this.
   (`Session::take_controls_set`), which checks again that the same plugin
   is still in that place; a set it refuses is put back by the play that
   follows every change, as below. Window edits settled are applied as
-  edits in that later hold. An outside app's set waits on the async
-  runtime's thread, holding no lock, as a call that asks the page does.
+  edits in that later hold. An outside app's set waits on one of the
+  async runtime's threads, holding no lock, so the page and SAW's own
+  commands go on; unlike a call that asks the page, it is not moved off the
+  runtime.
 - One wait on a helper is still held under the session and the helpers:
   giving a running helper a new state inside `play_session`'s plan (an
   undo of a knob turned, a set refused and put back, another state

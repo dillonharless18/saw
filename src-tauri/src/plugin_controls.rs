@@ -1,3 +1,4 @@
+use std::io;
 use std::sync::Mutex;
 
 use saw_core::tool_input::PluginControlsAsked;
@@ -81,14 +82,13 @@ fn another_effect_runs_there(running: Option<EffectSlotId>, asked: HeldIn) -> bo
     running.is_some_and(|slot| HeldIn::EffectSlot(slot) != asked)
 }
 
-fn lent_or_set(helpers: &mut PluginHelpers, to_set: &ControlsToSet) -> Result<SetOrLent, String> {
-    let lent = match (to_set.place, to_set.strip) {
-        (PluginPlace::Effect(place), strip) if another_effect_runs_there(helpers.effect_slot_running_at(strip, place), to_set.held_in) => return Err(ITS_EFFECTS_ARE_RESTARTING.to_string()),
+fn lent_or_set(helpers: &mut PluginHelpers, to_set: &ControlsToSet) -> io::Result<SetOrLent> {
+    match (to_set.place, to_set.strip) {
+        (PluginPlace::Effect(place), strip) if another_effect_runs_there(helpers.effect_slot_running_at(strip, place), to_set.held_in) => Err(io::Error::other(ITS_EFFECTS_ARE_RESTARTING)),
         (PluginPlace::Effect(place), strip) => helpers.effect_lent_to_set(strip, place, &to_set.settings),
         (PluginPlace::Instrument, StripKey::Track(track)) => helpers.instrument_lent(track).map(SetOrLent::Lent),
-        (PluginPlace::Instrument, strip) => return Err(format!("{strip} plays no instrument plugin")),
-    };
-    lent.map_err(|error| error.to_string())
+        (PluginPlace::Instrument, strip) => Err(io::Error::other(format!("{strip} plays no instrument plugin"))),
+    }
 }
 
 pub fn controls_set_through(helpers: &mut PluginHelpers, to_set: &ControlsToSet) -> Result<ControlsChanged, String> {

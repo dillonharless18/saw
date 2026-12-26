@@ -2,7 +2,6 @@ use std::io;
 use std::time::Instant;
 
 use saw_core::PluginRef;
-use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Parameter, Pressed, Setting};
 
 use crate::built_in_effects::{BuiltInDial, built_in_controls, built_in_with};
@@ -50,8 +49,8 @@ impl KeptEffect {
         }
     }
 
-    pub fn running(&mut self) -> Option<&mut Helper> {
-        self.helped_mut().and_then(KeptHelper::running)
+    pub fn is_lent(&self) -> bool {
+        self.helped().is_some_and(KeptHelper::is_lent)
     }
 
     pub fn is_not_started(&self) -> bool {
@@ -133,10 +132,13 @@ impl KeptEffect {
 
     pub fn lent_to_give_its_state_back(&mut self) -> Option<(Lent, Vec<u8>)> {
         match self {
-            KeptEffect::Helped(kept, wanted_back) if wanted_back.taken() => {
-                let saved = kept.plugin.state.clone();
-                kept.lend().ok().map(|lent| (lent, saved))
-            }
+            KeptEffect::Helped(kept, wanted_back) if wanted_back.taken() => match kept.lend() {
+                Ok(lent) => Some((lent, kept.plugin.state.clone())),
+                Err(_) => {
+                    wanted_back.raise();
+                    None
+                }
+            },
             _ => None,
         }
     }
@@ -196,7 +198,7 @@ mod tests {
     fn saws_reverb_is_kept_in_process_and_never_down_running_or_told_of() {
         let mut reverb = kept(reverb_at(vec![30, 70]));
         assert!(!reverb.is_down() && !reverb.is_not_started() && !reverb.took_too_long() && !reverb.has_stopped());
-        assert!(reverb.running().is_none());
+        assert!(reverb.lent().is_err());
         assert!(reverb.keys().is_empty());
         assert_eq!(reverb.edits(), Edits { plugins: Vec::new(), reported_changed: false });
         assert!(reverb.untold().is_none());

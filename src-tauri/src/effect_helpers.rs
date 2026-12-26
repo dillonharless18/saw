@@ -229,8 +229,7 @@ impl EffectHelpers {
         let kept: Vec<Chain<'_>> = kept.iter().map(|(strip, effects)| (*strip, effects.as_slice())).collect();
         let changes = chain_changes(&kept, &effects_wanted(project));
         for strip in changes.stop {
-            engine.put_switched_effects_on(strip, Vec::new(), Vec::new());
-            self.chains.retain(|chain| chain.strip != strip);
+            self.stop(strip, engine);
         }
         for chain in self.chains.iter_mut().filter(|chain| !changes.start.contains(&chain.strip)) {
             chain.follow(project, engine);
@@ -238,6 +237,22 @@ impl EffectHelpers {
         let refused: Vec<StripKey> = changes.restate.into_iter().filter(|&strip| !self.restated(project, strip, starting)).collect();
         let latency_changed: Vec<StripKey> = self.chains.iter().filter(|chain| chain.latency_changed && !changes.start.contains(&chain.strip)).map(|chain| chain.strip).collect();
         chains_wanted(project, changes.start.into_iter().chain(refused).chain(latency_changed))
+    }
+
+    fn stop(&mut self, strip: StripKey, engine: &mut impl PlaysPlugins) {
+        engine.put_switched_effects_on(strip, Vec::new(), Vec::new());
+        self.chains.retain(|chain| chain.strip != strip);
+    }
+
+    pub fn any_lent(&self) -> bool {
+        self.chains.iter().any(|chain| chain.effects.iter().any(KeptEffect::is_lent))
+    }
+
+    pub fn stop_the_chains_lent_out(&mut self, engine: &mut impl PlaysPlugins) {
+        let lent: Vec<StripKey> = self.chains.iter().filter(|chain| chain.effects.iter().any(KeptEffect::is_lent)).map(|chain| chain.strip).collect();
+        for strip in lent {
+            self.stop(strip, engine);
+        }
     }
 
     fn restated(&mut self, project: &Project, strip: StripKey, starting: Starting) -> bool {
@@ -298,7 +313,7 @@ impl EffectHelpers {
     }
 
     pub fn lent_to_settle(&mut self) -> Vec<Lent> {
-        self.chains.iter_mut().flat_map(|chain| &mut chain.effects).filter_map(|kept| if kept.running().is_some() { kept.lent().ok() } else { None }).collect()
+        self.chains.iter_mut().flat_map(|chain| &mut chain.effects).filter_map(|kept| kept.lent().ok()).collect()
     }
 
     pub fn window_edits(&mut self) -> Vec<Command> {

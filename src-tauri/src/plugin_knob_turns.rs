@@ -32,7 +32,7 @@ impl KnobScales {
 pub struct StateWantedBack(Arc<AtomicBool>);
 
 impl StateWantedBack {
-    fn raise(&self) {
+    pub(crate) fn raise(&self) {
         self.0.store(true, Ordering::Release);
     }
 

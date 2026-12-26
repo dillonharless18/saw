@@ -292,6 +292,10 @@ impl<R: Reported> KeptHelper<R> {
         Ok(ControlsSet { edits, set: self.plugin.clone() })
     }
 
+    pub fn is_lent(&self) -> bool {
+        matches!(self.helping, Helping::Lent { .. })
+    }
+
     pub fn is_not_started(&self) -> bool {
         matches!(self.helping, Helping::NotStarted(_))
     }

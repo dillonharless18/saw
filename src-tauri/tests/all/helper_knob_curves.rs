@@ -261,6 +261,25 @@ fn clearing_a_curve_gives_the_plugin_its_saved_state_back() {
 }
 
 #[test]
+fn a_curve_let_go_while_its_plugin_is_out_being_asked_gives_the_plugin_its_saved_state_back_once_it_is_back() {
+    let (mut session, track) = a_track_through(&[swept_at(SAVED_LEVEL)]);
+    let level = curve_on(&session, track, 0, LEVEL);
+    drawn(&mut session, level, &[(0, CURVED_LEVEL)]);
+    let mut playing = Playing::of(session);
+    let curved = *playing.next(LONG_ENOUGH_TO_SETTLE).last().expect("frames");
+    let lent = playing.helpers.lent_to_settle().pop().expect("the effect's helper is lent out");
+
+    playing.edited(vec![Command::EditCurve { of: level, edit: CurveEdit::Clear }]);
+    playing.next(LONG_ENOUGH_TO_SETTLE);
+    playing.helpers.give_back_the_states_curves_let_go();
+    let _asked_of_a_helper_that_was_out = playing.helpers.controls_were_set(lent, Err(std::io::Error::other("asked nothing")));
+    playing.helpers.give_back_the_states_curves_let_go();
+    let given_back = *playing.next(LONG_ENOUGH_TO_SETTLE).last().expect("frames");
+
+    assert!((given_back.left / curved.left - SAVED_LEVEL / CURVED_LEVEL).abs() < NEAR, "{} after {}", given_back.left, curved.left);
+}
+
+#[test]
 fn a_project_whose_plugin_is_missing_opens_keeps_its_curve_plays_and_saves_it_again_unchanged() {
     let (mut session, track) = a_track_through(&[PluginRef { id: "fake:not-installed".to_string(), state: vec![1, 2, 3] }]);
     let knob = curve_on(&session, track, 0, 3);

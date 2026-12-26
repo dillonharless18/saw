@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { SONG_REVIEW } from "../testing/songReview";
 import { plainText } from "../testing/replyText";
-import { type Block, formatted } from "./replyFormat";
+import { type Block, type Inline, formatted } from "./replyFormat";
 
 const words = (text: string) => [{ text }];
 const letters = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, "");
@@ -219,6 +219,29 @@ describe("reading the formatting in Claude's replies", () => {
     expect(formatted("A ***big*** hit")).toEqual([{ paragraph: [{ text: "A " }, { italic: [{ bold: words("big") }] }, { text: " hit" }] }]);
   });
 
+  it.each<[string, Inline[]]>([
+    ["***x** y*", [{ italic: [{ bold: words("x") }, { text: " y" }] }]],
+    ["***x* y**", [{ bold: [{ italic: words("x") }, { text: " y" }] }]],
+    ["*x **y***", [{ italic: [{ text: "x " }, { bold: words("y") }] }]],
+    ["**x *y***", [{ bold: [{ text: "x " }, { italic: words("y") }] }]],
+    ["___x__ y_", [{ italic: [{ bold: words("x") }, { text: " y" }] }]],
+    ["_x __y___", [{ italic: [{ text: "x " }, { bold: words("y") }] }]],
+    ["A ***loud** hit* here", [{ text: "A " }, { italic: [{ bold: words("loud") }, { text: " hit" }] }, { text: " here" }]],
+  ])("reads three marks meeting closers of one and two, %s, as CommonMark does", (reply, paragraph) => {
+    expect(formatted(reply)).toEqual([{ paragraph }]);
+  });
+
+  it.each<[string, Inline[]]>([
+    ["*a ***b***", [{ text: "*a " }, { italic: [{ bold: words("b") }] }]],
+    ["*x***", words("*x***")],
+    ["*a ***b*** c*", [{ italic: [{ text: "a " }, { italic: [{ bold: words("b") }] }, { text: " c" }] }]],
+    ["***x** y", [{ bold: words("*x") }, { text: " y" }]],
+    ["*x \\**y***", words("*x **y***")],
+    ["*x `**`y***", [{ text: "*x " }, { code: "**" }, { text: "y***" }]],
+  ])("keeps the reading of %s", (reply, paragraph) => {
+    expect(formatted(reply)).toEqual([{ paragraph }]);
+  });
+
   it("reads double underscores around a word as bold, as CommonMark and GitHub do", () => {
     expect(formatted("__init__")).toEqual([{ paragraph: [{ bold: words("init") }] }]);
   });
@@ -235,6 +258,7 @@ describe("reading a reply while it arrives", () => {
     "C#, bar_3, ii–V–I, #1. Then 1. at the start. 5 * 3 \\* 2",
     "Try *3 against 2.\nNext _bar_3 is here and don`t go\n**bold\nacross**",
     "| a | b |\n|---|---|\n| 1 | 2 | 3 |\n\n* * *\nEnd.",
+    "A ***loud** hit* and *soft **low*** and **x *y*** then ***z* w** end.",
   ];
 
   it.each(replies)("never throws or takes back a shown letter, fed a character at a time: %#", (reply) => {
@@ -253,6 +277,13 @@ describe("reading a reply while it arrives", () => {
 
   it("shows a half-written bold as bold, not as asterisks", () => {
     expect(formatted("**What I'd ch", true)).toEqual([{ paragraph: [{ bold: words("What I'd ch") }] }]);
+  });
+
+  it("reads a half-written mix of three marks as before until its last closer arrives", () => {
+    expect(formatted("***loud** hi", true)).toEqual([{ paragraph: [{ bold: words("*loud") }, { text: " hi" }] }]);
+    expect(formatted("***loud** hit* n", true)).toEqual([{ paragraph: [{ italic: [{ bold: words("loud") }, { text: " hit" }] }, { text: " n" }] }]);
+    expect(formatted("*soft **low**", true)).toEqual([{ paragraph: [{ text: "*soft " }, { bold: words("low") }] }]);
+    expect(formatted("*soft **low*** n", true)).toEqual([{ paragraph: [{ italic: [{ text: "soft " }, { bold: words("low") }] }, { text: " n" }] }]);
   });
 
   it("leaves a shown line as it was when the next line starts without closing its mark", () => {
@@ -371,6 +402,18 @@ describe("reading a long saved reply", () => {
   it("builds no more cells for a table of many columns than its text has characters", () => {
     const reply = manyColumnsAndShortRows(200, 200);
     expect(cellsIn(formatted(reply))).toBeLessThanOrEqual(reply.length);
+  });
+
+  it.each([
+    ["italic openers before one closing run of three", `${"*a ".repeat(40_000)}**b***`],
+    ["many closing runs of three", "*a **b*** ".repeat(30_000)],
+    ["closing runs of three with no inner opener", "*a b*** ".repeat(30_000)],
+    ["openers of three with mixed closers", "***a** b* ".repeat(30_000)],
+    ["openers of three with only inner closers", "***a** b ".repeat(30_000)],
+  ])("formats %s within two seconds", (_, reply) => {
+    const started = performance.now();
+    formatted(reply);
+    expect(performance.now() - started).toBeLessThan(TWO_SECONDS);
   });
 
   it("formats a reply still arriving with many unfinished bold marks within two seconds", () => {

@@ -91,15 +91,34 @@ function closersOf(text: string, mark: string, size: number, verbatimEnds: Int32
   return closers;
 }
 
-function closerFinder(text: string): (from: number, mark: string, size: number) => number {
+function runStartBefore(text: string, close: number, verbatimEnds: Int32Array): number {
+  const mark = text[close];
+  let end = close - 1;
+  while (end >= 0 && text[end] !== mark) end -= 1;
+  let start = end;
+  while (start > 0 && text[start - 1] === mark) start -= 1;
+  const readable = end >= 0 && verbatimEnds[start]! < 0 && text[start - 1] !== "\\";
+  return readable ? start : -1;
+}
+
+interface Marks {
+  closerOf: (from: number, mark: string, size: number) => number;
+  runBefore: (close: number) => number;
+}
+
+function marksOf(text: string): Marks {
   const made = new Map<string, Int32Array>();
+  const runsBefore = new Map<number, number>();
   let verbatimEnds: Int32Array | null = null;
-  return (from, mark, size) => {
-    if (from >= text.length) return -1;
-    const kind = mark.repeat(size);
-    verbatimEnds ??= verbatimEndsOf(text);
-    const closers = made.get(kind) ?? made.set(kind, closersOf(text, mark, size, verbatimEnds)).get(kind)!;
-    return closers[from]!;
+  const ends = () => (verbatimEnds ??= verbatimEndsOf(text));
+  return {
+    closerOf: (from, mark, size) => {
+      if (from >= text.length) return -1;
+      const kind = mark.repeat(size);
+      const closers = made.get(kind) ?? made.set(kind, closersOf(text, mark, size, ends())).get(kind)!;
+      return closers[from]!;
+    },
+    runBefore: (close) => runsBefore.get(close) ?? runsBefore.set(close, runStartBefore(text, close, ends())).get(close)!,
   };
 }
 
@@ -150,11 +169,10 @@ const push = (reading: Reading, part: Inline) => {
   reading.parts.push(part);
 };
 
-interface InlineText {
+interface InlineText extends Marks {
   text: string;
   arriving: boolean;
   depth: number;
-  closerOf: (from: number, mark: string, size: number) => number;
   linkAt: (at: number) => Link | null;
 }
 
@@ -188,11 +206,26 @@ const isEmphasisMark = (character: string | undefined) => character === "*" || c
 
 const emphasisOf = (size: number, words: Inline[]): Inline => (size === 2 ? { bold: words } : { italic: words });
 
-function emphasisClosedAt({ text, arriving, depth, closerOf }: InlineText, at: number, size: number): InlineRead | null {
+const otherSize = (size: number) => 3 - size;
+
+function closedByThreeAt({ text, depth, closerOf, runBefore }: InlineText, at: number, size: number): InlineRead | null {
+  const close = runAt(text, at) === size ? closerOf(at + size + 1, text[at]!, 3) : -1;
+  const inner = close >= 0 ? runBefore(close) : -1;
+  const innerSize = otherSize(size);
+  if (inner < at + size || runAt(text, inner) !== innerSize || !opensAt(text, inner, innerSize)) return null;
+  const before = inlineOf(text.slice(at + size, inner), false, depth + 1);
+  const innerWords = inlineOf(text.slice(inner + innerSize, close), false, depth + 2);
+  return { part: emphasisOf(size, [...before, emphasisOf(innerSize, innerWords)]), next: close + 3 };
+}
+
+function emphasisClosedAt(inline: InlineText, at: number, size: number): InlineRead | null {
+  const { text, arriving, depth, closerOf } = inline;
   const close = closerOf(at + size + 1, text[at]!, size);
   if (close >= 0) {
     return { part: emphasisOf(size, inlineOf(text.slice(at + size, close), false, depth + 1)), next: close + size };
   }
+  const closedByThree = closedByThreeAt(inline, at, size);
+  if (closedByThree) return closedByThree;
   const boldStillArriving = arriving && size === 2;
   return boldStillArriving ? { part: { bold: inlineOf(text.slice(at + size), true, depth + 1) }, next: text.length } : null;
 }
@@ -203,12 +236,27 @@ function boldItalicClosedAt({ text, depth, closerOf }: InlineText, at: number): 
   return close >= 0 ? { part: emphasisOf(1, [emphasisOf(2, inlineOf(text.slice(at + 3, close), false, depth + 1))]), next: close + 3 } : null;
 }
 
+function firstCloserAfterThree({ text, closerOf }: InlineText, at: number): { size: number; close: number } | null {
+  const [one, two] = [closerOf(at + 4, text[at]!, 1), closerOf(at + 4, text[at]!, 2)];
+  if (two >= 0 && (one < 0 || two < one)) return { size: 2, close: two };
+  return one >= 0 ? { size: 1, close: one } : null;
+}
+
+function splitThreeAt(inline: InlineText, at: number): InlineRead | null {
+  const { text, depth, closerOf } = inline;
+  const inner = runAt(text, at) === 3 && opensAt(text, at, 3) ? firstCloserAfterThree(inline, at) : null;
+  if (!inner) return null;
+  const outerSize = otherSize(inner.size);
+  const close = closerOf(inner.close + inner.size, text[at]!, outerSize);
+  return close >= 0 ? { part: emphasisOf(outerSize, inlineOf(text.slice(at + outerSize, close), false, depth + 1)), next: close + outerSize } : null;
+}
+
 function emphasisAt(inline: InlineText, at: number): InlineRead | null {
   const { text, depth } = inline;
   if (!isEmphasisMark(text[at]) || depth >= MOST_NESTED_MARKS) return null;
   const run = runAt(text, at);
   const size = run >= 2 ? 2 : 1;
-  const emphasis = boldItalicClosedAt(inline, at) ?? (opensAt(text, at, size) ? emphasisClosedAt(inline, at, size) : null);
+  const emphasis = boldItalicClosedAt(inline, at) ?? splitThreeAt(inline, at) ?? (opensAt(text, at, size) ? emphasisClosedAt(inline, at, size) : null);
   return emphasis ?? { written: text[at]!.repeat(run), next: at + run };
 }
 
@@ -216,7 +264,7 @@ const readAt = (inline: InlineText, at: number): InlineRead =>
   escapedAt(inline, at) ?? codeSpanAt(inline, at) ?? linkWrittenAt(inline, at) ?? addressWrittenAt(inline, at) ?? emphasisAt(inline, at) ?? { written: inline.text[at]!, next: at + 1 };
 
 function inlineOf(text: string, arriving: boolean, depth = 0): Inline[] {
-  const inline: InlineText = { text, arriving, depth, closerOf: closerFinder(text), linkAt: linkFinder(text) };
+  const inline: InlineText = { text, arriving, depth, ...marksOf(text), linkAt: linkFinder(text) };
   const reading: Reading = { parts: [], written: "" };
   let at = 0;
   while (at < text.length) {

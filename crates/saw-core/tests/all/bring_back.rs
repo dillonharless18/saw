@@ -974,3 +974,21 @@ fn a_joined_transform_whose_clip_was_moved_since_comes_back_with_a_clip_where_it
     notes.sort_by_key(|&(_, start)| start);
     assert_eq!(notes, [(E4, QUARTER), (G4, BAR), (D4, BAR_3), (C5, BAR_4)]);
 }
+
+#[test]
+fn a_transform_whose_clip_was_moved_since_comes_back_with_a_clip_where_its_note_goes() {
+    let Fixture { mut s, synth, .. } = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4_beside_empty_keys();
+    let c4 = ref_of_note_at(&s, synth, BAR_3);
+    let id = s.transform_notes(TransformTarget::Notes(&[c4]), UP_A_TONE).unwrap().id;
+    s.reject();
+    s.edit(vec![Command::MoveClip { clip: c4.clip, start_tick: 0, to_track: None }]).unwrap();
+
+    let back = s.bring_back(id).unwrap().id;
+    s.accept(back).unwrap();
+
+    let mut notes = pitches_and_starts_on(&s, synth);
+    notes.sort_by_key(|&(_, start)| start);
+    assert_eq!(notes, [(E4, QUARTER), (G4, BAR), (D4, BAR_3)]);
+    let heard: Vec<(u64, u64)> = s.project().clips_on(&s.project().tracks()[0]).iter().map(|on| (on.heard.start, on.heard.end)).collect();
+    assert!(heard.iter().any(|&(start, end)| (start..end).contains(&BAR_3)), "a clip plays where D4 goes: {heard:?}");
+}

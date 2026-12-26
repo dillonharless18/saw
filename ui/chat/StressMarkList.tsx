@@ -203,19 +203,21 @@ export function StressMarkList({ wordMarks, offered, places, onClear, onClearPla
           you type them above. Your marks are kept with the project and win over the dictionaries.
         </p>
       ) : (
-        <ul aria-label="Every stress mark" className="lyrics-list">
+        <ul aria-label="Every stress mark" className="stress-mark-entries">
           {marked.map((entry) => (
             <li key={`${entry.language} ${entry.word}`}>
               <span>
                 {entry.word} ({languageNamed(entry.language)}): {patternOf(entry.stresses)}; {syllablesShown(entry.syllables)}
-              </span>{" "}
-              {entry.stresses && (
-                <button type="button" className="quiet" aria-label={`Clear the mark on "${entry.word}"`} onClick={() => onClear(entry.language, entry.word)}>
-                  Clear
-                </button>
-              )}
+              </span>
+              <div className="stress-mark-entry-row">
+                {entry.stresses && (
+                  <button type="button" className="quiet" aria-label={`Clear the mark on "${entry.word}"`} onClick={() => onClear(entry.language, entry.word)}>
+                    Clear
+                  </button>
+                )}
+                <SplitField entry={entry} onSplit={onSplit} />
+              </div>
               <PlaceMarks entry={entry} onClearPlace={onClearPlace} />
-              <SplitField entry={entry} onSplit={onSplit} />
               <WayMenu entry={entry} onWay={onWay} waysOf={waysOf} />
             </li>
           ))}

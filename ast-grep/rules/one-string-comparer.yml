@@ -1,7 +1,8 @@
 id: one-string-comparer-ts
 language: TypeScript
 severity: error
-message: SAW has one string comparer, inTextOrder in ui/model/wordStress/inWordOrder.ts; sort with it rather than a copy.
+message: SAW has one hand-written comparer, inTextOrder in ui/model/wordStress/inWordOrder.ts; sort strings with it rather than a copy, and numbers by subtracting.
+note: inWordOrder.ts is ignored because it holds the one copy.
 ignores: ["ui/model/wordStress/inWordOrder.ts"]
 files: ["ui/**"]
 rule:
@@ -15,7 +16,8 @@ rule:
 id: one-string-comparer-tsx
 language: Tsx
 severity: error
-message: SAW has one string comparer, inTextOrder in ui/model/wordStress/inWordOrder.ts; sort with it rather than a copy.
+message: SAW has one hand-written comparer, inTextOrder in ui/model/wordStress/inWordOrder.ts; sort strings with it rather than a copy, and numbers by subtracting.
+note: inWordOrder.ts is ignored because it holds the one copy.
 ignores: ["ui/model/wordStress/inWordOrder.ts"]
 files: ["ui/**"]
 rule:

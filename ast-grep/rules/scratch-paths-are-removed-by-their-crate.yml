@@ -31,4 +31,31 @@ rule:
                 kind: call_expression
                 has:
                   field: function
-                  regex: (^|::)scratch$
+                  any:
+                    - regex: ^saw_test_folders::scratch$
+                    - all:
+                        - regex: ^scratch$
+                        - inside:
+                            kind: source_file
+                            stopBy: end
+                            has:
+                              kind: use_declaration
+                              regex: saw_test_folders::(scratch\b|\{[^}]*\bscratch\b)
+                    - all:
+                        - kind: identifier
+                        - pattern: $HELPER
+                        - inside:
+                            kind: source_file
+                            stopBy: end
+                            has:
+                              stopBy: end
+                              kind: function_item
+                              all:
+                                - has:
+                                    field: name
+                                    pattern: $HELPER
+                                - has:
+                                    field: body
+                                    stopBy: end
+                                    kind: scoped_identifier
+                                    regex: ^saw_test_folders::scratch$

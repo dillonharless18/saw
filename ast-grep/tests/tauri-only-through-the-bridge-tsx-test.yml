@@ -6,3 +6,4 @@ invalid:
   - 'import { invoke } from "@tauri-apps/api/core";'
   - "import { listen } from '@tauri-apps/api/event';"
   - 'const { open } = await import("@tauri-apps/plugin-dialog");'
+  - 'export { invoke } from "@tauri-apps/api/core";'

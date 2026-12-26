@@ -7,7 +7,9 @@ ignores: ["ui/bridge.ts", "ui/check/**"]
 files: ["ui/**"]
 rule:
   any:
-    - kind: import_statement
+    - any:
+        - kind: import_statement
+        - kind: export_statement
       has:
         field: source
         regex: ^.@tauri-apps/
@@ -25,7 +27,9 @@ ignores: ["ui/bridge.ts", "ui/check/**"]
 files: ["ui/**"]
 rule:
   any:
-    - kind: import_statement
+    - any:
+        - kind: import_statement
+        - kind: export_statement
       has:
         field: source
         regex: ^.@tauri-apps/

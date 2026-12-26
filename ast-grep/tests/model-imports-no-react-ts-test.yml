@@ -8,3 +8,4 @@ invalid:
   - 'import { createRoot } from "react-dom/client";'
   - 'import { render } from "@testing-library/react";'
   - 'const React = await import("react");'
+  - 'export { useState } from "react";'

@@ -5,7 +5,7 @@ import { SUMMARY_SYSTEM } from "../chat/restoredHistory";
 import { chatProfile, claudeAskingAsKept, smallJobsProfile, type KeptAsking } from "./askingAsKept";
 import { BRAIN_AS_BUILT, type Brain } from "./brain";
 import type { ClaudeProviderOptions } from "./claudeProvider";
-import { HAIKU_REPLY, TEXT_REPLY } from "./fixtures/claudeStreams";
+import { HAIKU_REPLY, TEXT_REPLY } from "./fixtures/handWrittenClaudeStreams";
 import { oneTurnOf } from "./oneTurn";
 import { ModelError, type ModelEvent, type ModelProvider, type ModelRequest } from "./provider";
 import { costOf } from "./usage";

@@ -2,23 +2,23 @@ id: no-comments-ts
 language: TypeScript
 severity: error
 message: SAW's code carries no comments. Say it in a name, a type or a test; a why the code cannot carry goes in the commit message or an ADR.
-note: Only directives a tool reads stay, such as oxlint-disable-next-line, @ts-expect-error, a triple-slash reference and @vite-ignore.
+note: Only directives a tool reads stay - oxlint-disable-next-line and @ts-expect-error each with `-- <reason>`, a triple-slash reference and @vite-ignore. A file-wide oxlint-disable is a blanket exception and is caught.
 files: ["ui/**"]
 rule:
   kind: comment
   not:
-    regex: ^(// oxlint-disable|// @ts-expect-error|/// <reference |/\* @vite-ignore \*/$)
+    regex: ^(// oxlint-disable-next-line .+ -- \S|// @ts-expect-error -- \S|/// <reference |/\* @vite-ignore \*/$)
 ---
 id: no-comments-tsx
 language: Tsx
 severity: error
 message: SAW's code carries no comments. Say it in a name, a type or a test; a why the code cannot carry goes in the commit message or an ADR.
-note: Only directives a tool reads stay, such as oxlint-disable-next-line, @ts-expect-error, a triple-slash reference and @vite-ignore.
+note: Only directives a tool reads stay - oxlint-disable-next-line and @ts-expect-error each with `-- <reason>`, a triple-slash reference and @vite-ignore. A file-wide oxlint-disable is a blanket exception and is caught.
 files: ["ui/**"]
 rule:
   kind: comment
   not:
-    regex: ^(// oxlint-disable|// @ts-expect-error|/// <reference |/\* @vite-ignore \*/$)
+    regex: ^(// oxlint-disable-next-line .+ -- \S|// @ts-expect-error -- \S|/// <reference |/\* @vite-ignore \*/$)
 ---
 id: no-comments-js
 language: JavaScript

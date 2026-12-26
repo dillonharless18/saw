@@ -24,7 +24,7 @@ import {
   TEXT_REPLY,
   TOOL_CALL,
   UNSPLIT_CACHE_WRITE,
-} from "./fixtures/claudeStreams";
+} from "./fixtures/handWrittenClaudeStreams";
 import { ModelError, type ModelEvent, type ModelMessage, type ModelRequest, type ModelTurn, type ToolSpec } from "./provider";
 import { costOf } from "./usage";
 import { CLAUDE_PROFILE, type ProviderProfile } from "./providerProfile";

@@ -2,6 +2,7 @@ id: theme-css-through-its-helper-ts
 language: TypeScript
 severity: error
 message: A test reads theme.css through ui/testing/themeRules.ts (themeText, rule, declares, token), not by itself.
+note: themeRules.ts is ignored because it is the one reader. Caught are readFileSync with theme.css in its arguments and a theme.css? import.
 ignores: ["ui/testing/themeRules.ts"]
 files: ["ui/**"]
 rule:
@@ -23,6 +24,7 @@ id: theme-css-through-its-helper-tsx
 language: Tsx
 severity: error
 message: A test reads theme.css through ui/testing/themeRules.ts (themeText, rule, declares, token), not by itself.
+note: themeRules.ts is ignored because it is the one reader. Caught are readFileSync with theme.css in its arguments and a theme.css? import.
 ignores: ["ui/testing/themeRules.ts"]
 files: ["ui/**"]
 rule:

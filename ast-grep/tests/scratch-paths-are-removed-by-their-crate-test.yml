@@ -20,6 +20,14 @@ valid:
         }
     }
   - |
+    fn scratch(test: &str) -> PathBuf {
+        PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(test)
+    }
+    fn a_build_folder() {
+        let folder = scratch("build");
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+  - |
     fn older(name: &str) {
         let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
         let _ = std::fs::remove_dir_all(&folder);
@@ -33,14 +41,24 @@ invalid:
         let _ = std::fs::remove_dir_all(&folder);
     }
   - |
+    use saw_test_folders::{remove_all, scratch};
     fn with_a_file() {
         let path = scratch("file").join("settings.json");
         fs::remove_file(path).unwrap();
     }
   - |
     fn nested() {
-        let folder = scratch("nested");
+        let folder = saw_test_folders::scratch("nested");
         if true {
             remove_dir_all(&folder).ok();
         }
+    }
+  - |
+    fn scratch_folder(test: &str) -> PathBuf {
+        saw_test_folders::scratch(&format!("sounds-{test}"))
+    }
+    #[test]
+    fn plays() {
+        let folder = scratch_folder("plays");
+        let _ = std::fs::remove_dir_all(&folder);
     }

@@ -17,3 +17,12 @@ invalid:
     /** The project's tempo. */
     export const tempo = 120;
   - 'export const at = 120; /* bpm */'
+  - |
+    // oxlint-disable no-console
+    console.log(1);
+  - |
+    // oxlint-disable-next-line react-hooks/rules-of-hooks
+    useCanvasStandIn();
+  - |
+    // @ts-expect-error
+    fake.missing = 1;

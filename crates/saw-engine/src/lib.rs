@@ -697,6 +697,18 @@ fn room_for_each_bus(frames: usize) -> KeptRunsOfEachBus {
     Box::new(std::array::from_fn(|_| KeptRuns::with_room(frames)))
 }
 
+fn out_of_a_track_chain(chain: &EffectChain, at: usize, reached: &[u64; BUS_SLOTS], sent: impl Iterator<Item = (usize, f32)>, mixed: Stereo, bus_inputs: &mut [Stereo; BUS_SLOTS]) -> Stereo {
+    let latency_at = |to: Destination| match to {
+        Destination::Master => 0,
+        Destination::Bus(slot) => reached[slot],
+    };
+    let mixed = chain.headed_in_line(at, latency_at).into_iter().fold(mixed, |mixed, (to, heard)| headed_to(to, heard, mixed, bus_inputs));
+    for (to, amount) in sent {
+        bus_inputs[to] = bus_inputs[to] + chain.heard_in_line_with(at, reached[to]) * amount;
+    }
+    mixed
+}
+
 fn headed_to(to: Destination, heard: Stereo, mixed: Stereo, bus_inputs: &mut [Stereo; BUS_SLOTS]) -> Stereo {
     match to {
         Destination::Master => mixed + heard,
@@ -1755,22 +1767,13 @@ impl AudioProcessor {
     }
 
     fn through_the_track_chains(&mut self, at: usize, mut mixed: Stereo, reached: &[u64; BUS_SLOTS]) -> Stereo {
-        let latency_at = |to: Destination| match to {
-            Destination::Master => 0,
-            Destination::Bus(slot) => reached[slot],
-        };
         for place in 0..self.chains.len() {
             let chain = &self.chains[place];
             if chain.track().is_none() {
                 continue;
             }
-            let parts = chain.headed_in_line(at, latency_at);
-            mixed = parts.into_iter().fold(mixed, |mixed, (to, heard)| headed_to(to, heard, mixed, &mut self.bus_inputs[at]));
-            if let Some(slot) = self.chain_slots[place] {
-                for (to, amount) in self.sends.sent_by(FromSlot::Track(slot), at) {
-                    self.bus_inputs[at][to] = self.bus_inputs[at][to] + chain.heard_in_line_with(at, reached[to]) * amount;
-                }
-            }
+            let sent = self.chain_slots[place].into_iter().flat_map(|slot| self.sends.sent_by(FromSlot::Track(slot), at));
+            mixed = out_of_a_track_chain(chain, at, reached, sent, mixed, &mut self.bus_inputs[at]);
         }
         mixed
     }

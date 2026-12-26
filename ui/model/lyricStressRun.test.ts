@@ -4,7 +4,8 @@ import { emptyProject, track } from "../testing/fakeBridge";
 import { WHOLE_TRACK } from "./barRange";
 import { checkLyricStress, stressCheckAsked, type StressCheckAsked } from "./lyricStressRun";
 import { overridesOf } from "./wordStress/overrides";
-import { askedOneByOne, chainOf, known, thenAskingTheRest, UNKNOWN, type StressSource } from "./wordStress/port";
+import { askedOneByOne, chainOf, known, thenAskingTheRest, UNKNOWN, type StressBatch, type StressSource } from "./wordStress/port";
+import { bundledCmudict } from "./wordStress/cmudictLoaded";
 import { spanishRules } from "./wordStress/spanish";
 import { cmudictEntries, cmudictSource } from "./wordStress/cmudict";
 import { yourMarksThen } from "./stressMarks";
@@ -85,6 +86,35 @@ describe("checking a track's lyric stress", () => {
 
   it("says so when no notes are sung", async () => {
     expect((await checkLyricStress(withNotes([sung("", 0, BEAT)]), asked("la"), fakeEnglish)).told).toBe(`No sung syllables on Vocals, bars 1 to ${emptyProject.lengthBars}: put words on the notes first.`);
+  });
+});
+
+describe("a word clipped with an apostrophe", () => {
+  const claudeAsked: string[][] = [];
+  const claude: StressBatch = {
+    name: "Claude",
+    async stressesOf(words) {
+      claudeAsked.push([...words]);
+      return new Map(words.map((word) => [word, UNKNOWN]));
+    },
+  };
+  const fromTheDictionary = thenAskingTheRest(askedOneByOne(bundledCmudict), claude);
+
+  it("is judged from the bundled dictionary as the word it is, with nothing left for Claude", async () => {
+    claudeAsked.length = 0;
+    const project = withNotes([sung("co", 0, BEAT), sung("min’", BEAT, BEAT), sung("'cause", BAR, 2 * BEAT), sung("go", BAR + 2 * BEAT, BEAT), sung("in'", BAR + 3 * BEAT, BEAT), sung("'em", 2 * BAR, BEAT)]);
+    const { told, findings } = await checkLyricStress(project, asked("comin’ 'cause goin' 'em"), fromTheDictionary);
+    expect(claudeAsked).toEqual([]);
+    expect(told).not.toMatch(/Unknown|syllables on/);
+    expect(findings.map(({ about, what }) => [about, what.split(",")[0]])).toEqual([["'cause", "weak word on the bar's first beat"]]);
+  });
+
+  it("lines up with syllables sung with or without the apostrophe", async () => {
+    claudeAsked.length = 0;
+    const project = withNotes([sung("co", 0, BEAT), sung("min", BEAT, BEAT), sung("co", 2 * BEAT, BEAT), sung("min'", 3 * BEAT, BEAT)]);
+    const { findings } = await checkLyricStress(project, asked("comin' comin"), fromTheDictionary);
+    expect(findings).toEqual([]);
+    expect(claudeAsked).toEqual([["comin"]]);
   });
 });
 

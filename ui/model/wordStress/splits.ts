@@ -1,6 +1,6 @@
 import type { SyllableSplits } from "../../bridge";
 import { listedInWordOrder } from "./inWordOrder";
-import { lettersKept, oneWordKey, withoutEndApostrophes } from "./port";
+import { keysTried, lettersKept, oneWordKey, withoutEndApostrophes } from "./port";
 
 export type Splits = ReadonlyMap<string, readonly string[]>;
 
@@ -18,6 +18,11 @@ export const splitShown = (syllables: readonly string[]): string => syllables.jo
 
 export const splitsIn = (splits: SyllableSplits, language: string): Splits =>
   new Map(Object.entries(splits[language] ?? {}).map(([word, typed]) => [word, syllablesOf(typed)]));
+
+export const splitOf = (splits: Splits, key: string): readonly string[] | undefined =>
+  keysTried(key)
+    .map((tried) => splits.get(tried))
+    .find((split) => split !== undefined);
 
 export type Refused = { refused: string };
 

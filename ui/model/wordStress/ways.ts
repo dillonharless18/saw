@@ -1,7 +1,7 @@
 import type { WordWays } from "../../bridge";
 import { wayOf, type Sounds, type Way } from "./cmudict";
 import { listedInWordOrder } from "./inWordOrder";
-import { isKnown, known, STRESS_IN_WORDS, UNKNOWN, type StressAnswer, type StressBatch, type WordStress } from "./port";
+import { isKnown, keyFoundIn, known, STRESS_IN_WORDS, UNKNOWN, type StressAnswer, type StressBatch, type WordStress } from "./port";
 
 export const CHOSEN_WAY = "the way you chose";
 
@@ -10,8 +10,10 @@ export const NO_WORD_WAYS: WordWays = {};
 export const isChosenWay = (answer: StressAnswer | undefined): answer is WordStress & { said: Way } =>
   isKnown(answer) && answer.source === CHOSEN_WAY && answer.said !== undefined;
 
-export const chosenSounds = (ways: WordWays, language: string, word: string): Sounds | null =>
-  Object.hasOwn(ways[language] ?? {}, word) ? ways[language][word] : null;
+export function chosenSounds(ways: WordWays, language: string, word: string): Sounds | null {
+  const found = keyFoundIn(ways[language] ?? {}, word);
+  return found === undefined ? null : ways[language][found];
+}
 
 const chosenAnswer = (ways: WordWays, language: string, word: string): StressAnswer => {
   const sounds = chosenSounds(ways, language, word);

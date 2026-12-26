@@ -1,6 +1,6 @@
 import type { StressOverrides } from "../../bridge";
 import { listedInWordOrder } from "./inWordOrder";
-import { isKnown, stressesOfDigits, UNKNOWN, type Stress, type StressAnswer, type StressBatch } from "./port";
+import { isKnown, keyFoundIn, stressesOfDigits, UNKNOWN, type Stress, type StressAnswer, type StressBatch } from "./port";
 
 export const YOUR_MARK = "your mark";
 
@@ -15,10 +15,17 @@ export function overridesOf(overrides: StressOverrides): StressBatch {
     name: "your marks",
     async stressesOf(words, language) {
       const marked = overrides[language] ?? {};
-      return new Map([...new Set(words)].map((word) => [word, Object.hasOwn(marked, word) ? stressesOfDigits(YOUR_MARK, marked[word]) : UNKNOWN]));
+      return new Map(
+        [...new Set(words)].map((word) => {
+          const found = keyFoundIn(marked, word);
+          return [word, found === undefined ? UNKNOWN : stressesOfDigits(YOUR_MARK, marked[found])];
+        }),
+      );
     },
   };
 }
+
+export const markedKeyOf = (overrides: StressOverrides, language: string, word: string): string => keyFoundIn(overrides[language] ?? {}, word) ?? word;
 
 export interface ListedOverride {
   language: string;

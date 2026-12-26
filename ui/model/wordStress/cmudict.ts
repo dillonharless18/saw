@@ -1,5 +1,5 @@
 import { soundsSpelled, stressesOfSounds } from "./arpabet";
-import { known, UNKNOWN, type Language, type Stress, type StressSource, type Way } from "./port";
+import { keysTried, known, UNKNOWN, type Language, type Stress, type StressSource, type Way } from "./port";
 
 export const CMUDICT = "CMUdict";
 
@@ -59,6 +59,11 @@ export function waysOf(word: string, written: readonly Sounds[]): Way[] {
   return ways;
 }
 
+const writtenWays = (entries: ReadonlyMap<string, readonly Sounds[]>, word: string): readonly Sounds[] =>
+  keysTried(word)
+    .map((key) => entries.get(key))
+    .find((ways) => ways !== undefined) ?? [];
+
 export type WaysOf = (word: string, language: Language) => Promise<readonly Way[]>;
 
 export type CmudictEntries = () => Promise<ReadonlyMap<string, readonly Sounds[]>>;
@@ -66,7 +71,7 @@ export type CmudictEntries = () => Promise<ReadonlyMap<string, readonly Sounds[]
 export const cmudictWays =
   (entries: CmudictEntries): WaysOf =>
   async (word, language) =>
-    language === "en" ? waysOf(word, (await entries()).get(word) ?? []) : [];
+    language === "en" ? waysOf(word, writtenWays(await entries(), word)) : [];
 
 export function cmudictSource(entries: CmudictEntries): StressSource {
   const ways = cmudictWays(entries);

@@ -27,6 +27,7 @@ import { placeNamed, placesListed } from "./stressPlaces";
 import { bundledWays } from "./wordStress/cmudictLoaded";
 import type { WaysOf } from "./wordStress/cmudict";
 import { chosenSounds, waysOffered } from "./wordStress/ways";
+import { markedKeyOf } from "./wordStress/overrides";
 import { chartAsked, fromNumbersAsked, numbersTold, numbersWrite } from "./voicing/nashvilleRun";
 import { DRUM_PATTERNS, PATTERN_IDS } from "./drumPatterns/patterns";
 import { patternAsked, patternWrite } from "./drumPatterns/patternRun";
@@ -2320,7 +2321,7 @@ type MarkSet = Exclude<MarkAsked, { action: "list" } | WayAsked>;
 
 function markSet(bridge: MarkBridge, asked: MarkSet, project: ProjectView): Promise<ProjectView> {
   if (!("stresses" in asked)) return bridge.setSyllableSplit(asked.language, asked.word, asked.syllables);
-  if (asked.place === WHOLE_SONG) return bridge.setStressOverride(asked.language, asked.word, asked.stresses);
+  if (asked.place === WHOLE_SONG) return bridge.setStressOverride(asked.language, asked.stresses === "" ? markedKeyOf(project.stressOverrides, asked.language, asked.word) : asked.word, asked.stresses);
   return bridge.setPlaceStress(requested(placeNamed(project, asked.place, asked.word)), asked.language, asked.word, asked.stresses);
 }
 

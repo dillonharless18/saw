@@ -4,7 +4,7 @@ import { firstNoteOf, isSharedWord, splitDisagrees, stressesJudged, type SungWor
 import { checkLyricStress, stressCheckPlan, wordsToAsk, type StressCheckAsked, type StressChecked } from "./lyricStressRun";
 import { isYourMark, overridesKey, overridesOf } from "./wordStress/overrides";
 import { isKnown, stressDigits, thenAskingTheRest, UNKNOWN, type Language, type Stress, type StressAnswers, type StressBatch } from "./wordStress/port";
-import { splitsListed, type Splits } from "./wordStress/splits";
+import { splitOf, splitsListed, type Splits } from "./wordStress/splits";
 import { chosenWaysOf, isChosenWay, waysListed } from "./wordStress/ways";
 import type { WordMarks, WordNamed } from "./wordStress/wordsMarked";
 import { answerAt, placeOf, placesKey, type PlacesMarked } from "./wordStress/places";
@@ -73,7 +73,7 @@ function marksOfWord(word: SungWord, check: KeptStressCheck): StressMark[] {
   const forTheSong = check.answers.get(word.key);
   const atThisPlace = answerAt(check.places, firstNoteOf(word), word.key);
   const answer = atThisPlace ?? forTheSong;
-  const split = check.splits.get(word.key);
+  const split = splitOf(check.splits, word.key);
   const splitNotSung = split !== undefined && splitDisagrees(word, split) ? split : null;
   const judgedBy = (each: typeof answer) => (isKnown(each) ? stressesJudged(word, each.stresses, split) : null);
   const wordStresses = judgedBy(answer);

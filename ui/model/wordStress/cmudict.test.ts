@@ -62,6 +62,25 @@ describe("CMUdict as a word stress source", () => {
     expect(await fixtureWays("record", "es")).toEqual([]);
   });
 
+  it("judges a word clipped with an apostrophe as the dictionary's own clipped word, not its bare look-alike", async () => {
+    const stressesOf = async (word: string) => {
+      const answer = await bundledCmudict.stressOf(word, "en");
+      return answer === UNKNOWN ? UNKNOWN : answer.stresses;
+    };
+    expect(await stressesOf("comin'")).toEqual(["primary", "unstressed"]);
+    expect(await stressesOf("goin'")).toEqual(["primary", "unstressed"]);
+    expect(await stressesOf("bein'")).toEqual(["primary", "unstressed"]);
+    expect(await stressesOf("'cause")).toEqual(["unstressed"]);
+    expect(await stressesOf("'em")).toEqual(["unstressed"]);
+    expect(await stressesOf("airlines'")).toEqual(["primary", "secondary"]);
+    expect((await bundledWays("goin'", "en")).map((way) => way.sounds)).toEqual(["G OW1 AH0 N"]);
+  });
+
+  it("looks a clipped word up bare when the dictionary has only the bare word", async () => {
+    expect(await fixtureSource.stressOf("singing'", "en")).toEqual(known(CMUDICT, ["primary", "unstressed"]));
+    expect(await fixtureSource.stressOf("'sing'", "en")).toEqual(known(CMUDICT, ["primary"]));
+  });
+
   it("is bundled with SAW, CMU's licence notice shipped in the same chunk", async () => {
     expect(await bundledCmudict.stressOf("the", "en")).toMatchObject(known(CMUDICT, ["unstressed"]));
     expect(await bundledCmudict.stressOf("singing", "en")).toEqual(known(CMUDICT, ["primary", "unstressed"]));

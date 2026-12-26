@@ -4,7 +4,7 @@ import { isYourMark, YOUR_MARK } from "./wordStress/overrides";
 import { bareWordKey, isKnown, spelledAlike, withoutEndApostrophes, wordKey, type Stress, type StressAnswer, type Way, type WordStress } from "./wordStress/port";
 import { isChosenWay, waysNumbered } from "./wordStress/ways";
 import { answerAt, isYourMarkHere, type PlacesMarked } from "./wordStress/places";
-import { splitShown, type Splits } from "./wordStress/splits";
+import { splitOf, splitShown, type Splits } from "./wordStress/splits";
 import { plural } from "./toldWords";
 
 export const LYRIC_STRESS = "lyric stress";
@@ -353,7 +353,7 @@ function judged(words: readonly SungWord[], answerOf: AnswerOf, splits: Splits, 
   const sung: SungStress[] = [];
   for (const word of words) {
     const answer = answerOf(word);
-    const verdict = verdictOn(word, answer, splits.get(word.key));
+    const verdict = verdictOn(word, answer, splitOf(splits, word.key));
     tally(check, word, answer, verdict, meter);
     sung.push(...sungAs(word, verdict));
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { askedOneByOne, chainOf, known, thenAskingTheRest, UNKNOWN, wordKey, type StressBatch, type StressSource } from "./port";
+import { askedOneByOne, chainOf, keyFoundIn, keysTried, known, oneWordKey, thenAskingTheRest, UNKNOWN, wordKey, type StressBatch, type StressSource } from "./port";
 
 const sourceKnowing = (name: string, words: Record<string, ReturnType<typeof known>["stresses"]>): StressSource => ({
   name,
@@ -61,6 +61,23 @@ describe("a word as the sources look it up", () => {
   it("is lower case, without punctuation around it, keeping apostrophes and accents", () => {
     expect(wordKey("“Don’t,")).toBe("don't");
     expect(wordKey("¡Canción!")).toBe("canción");
-    expect(wordKey("'cause")).toBe("cause");
+  });
+
+  it("keeps an apostrophe that clips the word, one at each end at most, as the dictionary spells it", () => {
+    expect(wordKey("'cause")).toBe("'cause");
+    expect(wordKey("Comin’")).toBe("comin'");
+    expect(wordKey("‘'em''")).toBe("'em'");
+    expect(wordKey("airlines',")).toBe("airlines'");
+    expect(wordKey("'")).toBe("");
+    expect(oneWordKey("goin'")).toBe("goin'");
+  });
+
+  it("is tried as it is, then without the apostrophes at its ends", () => {
+    expect(keysTried("comin'")).toEqual(["comin'", "comin"]);
+    expect(keysTried("'em")).toEqual(["'em", "em"]);
+    expect(keysTried("sky")).toEqual(["sky"]);
+    expect(keyFoundIn({ comin: "10" }, "comin'")).toBe("comin");
+    expect(keyFoundIn({ comin: "10", "comin'": "01" }, "comin'")).toBe("comin'");
+    expect(keyFoundIn({ comin: "10" }, "goin'")).toBeUndefined();
   });
 });

@@ -11,6 +11,12 @@ describe("the ways the user chose", () => {
     expect(answers.get("sky")).toBe(UNKNOWN);
   });
 
+  it("answer a word clipped with an apostrophe by the way chosen for it, else by the bare word's", async () => {
+    const answers = await chosenWaysOf({ en: { goin: "G OY1 N", "bein'": "B IY1 IH0 N", bein: "B IY1 N" } }).stressesOf(["goin'", "bein'"], "en");
+    expect(answers.get("goin'")).toMatchObject(known(CHOSEN_WAY, ["primary"]));
+    expect(answers.get("bein'")).toMatchObject(known(CHOSEN_WAY, ["primary", "unstressed"]));
+  });
+
   it("know nothing in another language, or of sounds that can't be read", async () => {
     expect((await chosenWaysOf({ en: { record: "R EH1 K ER0 D" } }).stressesOf(["record"], "es")).get("record")).toBe(UNKNOWN);
     expect((await chosenWaysOf({ en: { record: "REK-erd" } }).stressesOf(["record"], "en")).get("record")).toBe(UNKNOWN);

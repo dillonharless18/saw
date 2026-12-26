@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { overridesListed, overridesOf, YOUR_MARK } from "./overrides";
+import { markedKeyOf, overridesListed, overridesOf, YOUR_MARK } from "./overrides";
 import { known, UNKNOWN, type StressAnswer } from "./port";
 
 describe("the user's stress marks as a source", () => {
@@ -15,6 +15,24 @@ describe("the user's stress marks as a source", () => {
         ["vamo", UNKNOWN],
       ]),
     );
+  });
+
+  it("finds a mark saved under the bare word for a word clipped with an apostrophe, a mark of the clipped word first", async () => {
+    const marked = { en: { comin: "10", cause: "1", "'cause": "0" } };
+    const answers = await overridesOf(marked).stressesOf(["comin'", "'cause", "goin'"], "en");
+    expect(answers).toEqual(
+      new Map<string, StressAnswer>([
+        ["comin'", known(YOUR_MARK, ["primary", "unstressed"])],
+        ["'cause", known(YOUR_MARK, ["unstressed"])],
+        ["goin'", UNKNOWN],
+      ]),
+    );
+  });
+
+  it("clears the mark a word finds: its own, else the bare word's", () => {
+    expect(markedKeyOf({ en: { comin: "10" } }, "en", "comin'")).toBe("comin");
+    expect(markedKeyOf({ en: { comin: "10", "comin'": "01" } }, "en", "comin'")).toBe("comin'");
+    expect(markedKeyOf({}, "en", "goin'")).toBe("goin'");
   });
 
   it("knows nothing in a language with no marks", async () => {

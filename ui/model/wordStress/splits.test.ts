@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MOST_TYPED_SYLLABLES, splitsIn, splitsListed, splitTyped, wordSplitTyped } from "./splits";
+import { MOST_TYPED_SYLLABLES, splitOf, splitsIn, splitsListed, splitTyped, wordSplitTyped } from "./splits";
 
 describe("a word's typed syllables", () => {
   it("are the word split by hyphens, kept as its key's letters", () => {
@@ -45,6 +45,9 @@ describe("a word's typed syllables", () => {
     const splits = { es: { mañana: "ma-ña-na" }, en: { tomorrow: "to-mor-row", every: "ev-ery" } };
     expect(splitsIn(splits, "en")).toEqual(new Map([["tomorrow", ["to", "mor", "row"]], ["every", ["ev", "ery"]]]));
     expect(splitsIn(splits, "fr")).toEqual(new Map());
+    expect(splitOf(splitsIn({ en: { comin: "co-min" } }, "en"), "comin'")).toEqual(["co", "min"]);
+    expect(splitOf(splitsIn({ en: { comin: "co-min", "comin'": "com-in" } }, "en"), "comin'")).toEqual(["com", "in"]);
+    expect(splitOf(splitsIn(splits, "en"), "goin'")).toBeUndefined();
     expect(splitsListed(splits).map(({ language, word }) => `${language} ${word}`)).toEqual(["en every", "en tomorrow", "es mañana"]);
   });
 });

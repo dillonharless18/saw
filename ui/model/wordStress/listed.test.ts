@@ -36,6 +36,11 @@ describe("the order a lyric check trusts", () => {
     });
   });
 
+  it("answers a word clipped with an apostrophe from what was taught under it, else under the bare word", async () => {
+    const taught = songsOwn({ en: { comin: "10", "'em": "0", em: "1" } });
+    expect(await judged(taught, ["comin'", "'em"])).toEqual({ "comin'": `${SONGS_OWN}: 10`, "'em": `${SONGS_OWN}: 0` });
+  });
+
   it("goes on without the word stress list when it cannot be read", async () => {
     const unread = digitsListed(SHARED_LIST, () => Promise.reject(new Error("the file is damaged")));
 

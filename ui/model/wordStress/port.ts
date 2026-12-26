@@ -47,9 +47,15 @@ export const lettersKept = (typed: string): string =>
 
 export const withoutEndApostrophes = (key: string): string => key.replace(/^'+|'+$/g, "");
 
+const withOneEndApostrophe = (key: string): string => key.replace(/^'+/, "'").replace(/'+$/, "'");
+
 export const bareWordKey = (word: string): string => withoutEndApostrophes(lettersKept(word));
 
-export const wordKey = bareWordKey;
+export const wordKey = (word: string): string => (bareWordKey(word) === "" ? "" : withOneEndApostrophe(lettersKept(word)));
+
+export const keysTried = (key: string): string[] => [...new Set([key, withoutEndApostrophes(key)])];
+
+export const keyFoundIn = (entries: Readonly<Record<string, unknown>>, key: string): string | undefined => keysTried(key).find((tried) => Object.hasOwn(entries, tried));
 
 export const spelledAlike = (one: string, other: string): boolean => withoutEndApostrophes(one) === withoutEndApostrophes(other);
 

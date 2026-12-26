@@ -161,7 +161,7 @@ pub use transport::{Looped, Transport};
 pub use voice::{FakeVoice, InputInfo, Listening, PreparedBlock, VoiceInput};
 pub use voice_take::{SungPass, after_the_count_in, heard_lately, passes_sung, sung_in_frames};
 pub use taught_sounds_kept::{CLIPS_FOLDER, KeptSounds, TAUGHT_SOUNDS_FOLDER, clip_of, clips_in_step, clips_of, keep_split, keep_taught_sounds, taught_sounds_in};
-pub use wav::{Decoded, MOST_FRAMES_A_WAV_FILE_HOLDS, MonoSound, ReadError, WavFileWriter, WavShape, mono_float_wav_file, mono_wav, wav_file, wav_shape};
+pub use wav::{Decoded, MOST_FRAMES_A_WAV_FILE_HOLDS, MonoSound, ReadError, WavFileWriter, WavShape, mono_float_wav_file, mono_wav, wav_file, wav_frames, wav_shape};
 pub use when_heard::{Moment, OutputTimestamp, WhenHeard};
 pub use silent_clock::{SILENT_CLOCK_THREAD, start_silent_clock};
 

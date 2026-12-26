@@ -176,7 +176,7 @@ pub(crate) fn save_project(
     Ok(Some(saved))
 }
 
-fn save_in(state: &AppState, folder: PathBuf) -> Result<NamedProject, String> {
+pub(crate) fn save_in(state: &AppState, folder: PathBuf) -> Result<NamedProject, String> {
     crate::plugin_tracks::settled_in(state)?;
     let name = storage::project_name(&folder);
     let saved_before = known_folder(state)?;
@@ -248,7 +248,7 @@ pub(crate) fn open_chosen_project(
     opened_or_asking_first(&app, &state, &let_go, unsaved_let_go, || let_go.take_the_folder_asked_about())
 }
 
-fn opened_or_asking_first(
+pub(crate) fn opened_or_asking_first(
     app: &AppHandle,
     state: &AppState,
     let_go: &LetGo,

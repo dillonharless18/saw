@@ -98,7 +98,7 @@ fn stopped_unexpectedly_words(project_name: &str, reason: &str) -> String {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-struct ExportStep {
+pub(crate) struct ExportStep {
     file_name: String,
     step: usize,
     of: usize,
@@ -156,7 +156,7 @@ impl Drop for ExportUnderWay {
     }
 }
 
-struct ExportJob {
+pub(crate) struct ExportJob {
     export: Export,
     project_folder: Option<PathBuf>,
     folder: PathBuf,
@@ -169,7 +169,7 @@ fn export_now(state: &AppState, silent: SilentTracks) -> Result<Export, String> 
     Ok(export_of(session_taken_now(&state.session)?.project(), silent))
 }
 
-fn take_export(state: &AppState, folder: &Path, project_name: &str, silent: SilentTracks) -> Result<ExportJob, String> {
+pub(crate) fn take_export(state: &AppState, folder: &Path, project_name: &str, silent: SilentTracks) -> Result<ExportJob, String> {
     let under_way = ExportUnderWay::take(&state.exporting).ok_or_else(|| ALREADY_UNDER_WAY.to_string())?;
     let project_folder = known_folder(state)?;
     let export = export_now(state, silent)?;
@@ -267,7 +267,7 @@ fn finished_words(exported: String, missing_audio: Option<String>) -> String {
     }
 }
 
-fn put_stem(rendered: &Path, silence_after: u64, unfinished: &Path) -> io::Result<()> {
+pub(crate) fn put_stem(rendered: &Path, silence_after: u64, unfinished: &Path) -> io::Result<()> {
     std::fs::rename(rendered, unfinished)?;
     let mut padding = WavFileWriter::append_to(unfinished)?;
     padding.put_silence(silence_after)?;
@@ -281,7 +281,7 @@ fn files_of(export: &Export, project_name: &str) -> Vec<String> {
     midi.chain(stems).chain(mix).collect()
 }
 
-fn run_export(job: ExportJob, put: impl Fn(&Path, u64, &Path) -> io::Result<()>, mut on_step: impl FnMut(ExportStep)) -> Result<String, String> {
+pub(crate) fn run_export(job: ExportJob, put: impl Fn(&Path, u64, &Path) -> io::Result<()>, mut on_step: impl FnMut(ExportStep)) -> Result<String, String> {
     let ExportJob { export, project_folder, folder, project_name, helpers, .. } = &job;
     let project = &export.project;
     let failed = |error: StorageError| could_not_export_words(project_name, &error);

@@ -228,7 +228,7 @@ impl EffectHelpers {
         let kept: Vec<(StripKey, Vec<PluginRef>)> = self.chains.iter().map(|chain| (chain.strip, chain.effects.iter().map(|kept| kept.heading_for().clone()).collect())).collect();
         let kept: Vec<Chain<'_>> = kept.iter().map(|(strip, effects)| (*strip, effects.as_slice())).collect();
         let changes = chain_changes(&kept, &effects_wanted(project));
-        for strip in changes.stop {
+        for strip in changes.stop.iter().copied() {
             self.stop(strip, engine);
         }
         for chain in self.chains.iter_mut().filter(|chain| !changes.start.contains(&chain.strip)) {
@@ -237,8 +237,7 @@ impl EffectHelpers {
         let latency_changed: Vec<StripKey> = self.chains.iter().filter(|chain| chain.latency_changed && !changes.start.contains(&chain.strip)).map(|chain| chain.strip).collect();
         let mut restates = Vec::new();
         let mut refused = Vec::new();
-        let in_doubt = self.chains.iter().filter(|chain| chain.effects.iter().any(KeptEffect::state_in_doubt) && !changes.start.contains(&chain.strip)).map(|chain| chain.strip);
-        let restate: Vec<StripKey> = changes.restate.iter().copied().chain(in_doubt.filter(|strip| !changes.restate.contains(strip))).collect();
+        let restate = changes.restating_too(self.chains.iter().filter(|chain| chain.effects.iter().any(KeptEffect::state_in_doubt)).map(|chain| chain.strip));
         for strip in restate.into_iter().filter(|strip| !latency_changed.contains(strip)) {
             match self.lent_to_restate(project, strip) {
                 Some(lent) => restates.extend(lent),

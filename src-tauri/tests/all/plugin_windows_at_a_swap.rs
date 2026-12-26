@@ -89,6 +89,13 @@ impl Open {
         .expect("the helper answers");
     }
 
+    fn lent_out(&mut self) -> Box<dyn std::any::Any> {
+        match self.held {
+            Held::AsInstrument => Box::new(self.helpers.instrument_lent(self.track).expect("the instrument is lent out")),
+            Held::AsEffect => Box::new(self.helpers.effect_lent_to_set(StripKey::Track(self.track), 0, &[]).expect("the effect is lent out")),
+        }
+    }
+
     fn turned_to(&self, state: &[u8]) -> Command {
         turned(self.held, self.track, state)
     }
@@ -162,12 +169,11 @@ fn an_effects_turn_in_the_song_opened_right_after_the_swap_counts() {
     a_turn_in_the_song_opened_right_after_the_swap_counts(Held::AsEffect);
 }
 
-#[test]
-fn a_turn_heard_by_a_helper_out_on_loan_at_the_swap_counts_for_the_song_left() {
-    let mut open = Open::playing(Held::AsInstrument);
+fn a_turn_heard_by_a_helper_out_on_loan_at_the_swap_counts_for_the_song_left(held: Held) {
+    let mut open = Open::playing(held);
     open.window_turned();
     open.the_turn_reached_saw();
-    let lent = open.helpers.instrument_lent(open.track).expect("the helper is lent out");
+    let lent = open.lent_out();
 
     let taken = open.helpers.edits_before_another_song();
 
@@ -177,6 +183,16 @@ fn a_turn_heard_by_a_helper_out_on_loan_at_the_swap_counts_for_the_song_left() {
     drop(lent);
     assert_eq!(open.edits_heard_within(LONG_ENOUGH_FOR_A_STEP_TO_CLOSE), Vec::new());
     assert!(!open.session.has_unsaved_changes());
+}
+
+#[test]
+fn a_turn_heard_by_an_instrument_out_on_loan_at_the_swap_counts_for_the_song_left() {
+    a_turn_heard_by_a_helper_out_on_loan_at_the_swap_counts_for_the_song_left(Held::AsInstrument);
+}
+
+#[test]
+fn a_turn_heard_by_an_effect_out_on_loan_at_the_swap_counts_for_the_song_left() {
+    a_turn_heard_by_a_helper_out_on_loan_at_the_swap_counts_for_the_song_left(Held::AsEffect);
 }
 
 fn a_change_the_window_never_told_of_before_the_swap_is_not_settled_into_the_song_opened(held: Held) {

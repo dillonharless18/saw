@@ -254,7 +254,11 @@ pub struct KeptHelper<R> {
     state_in_doubt: bool,
 }
 
-pub fn wants_its_state_given(heading_for: &PluginRef, wanted: &PluginRef, state_in_doubt: bool) -> bool {
+fn may_hold_a_change_unheard(window_opened: bool, running: bool) -> bool {
+    window_opened && running
+}
+
+fn wants_its_state_given(heading_for: &PluginRef, wanted: &PluginRef, state_in_doubt: bool) -> bool {
     state_in_doubt || heading_for.state != wanted.state
 }
 
@@ -310,7 +314,7 @@ impl<R: Reported> KeptHelper<R> {
     }
 
     pub fn left_for_another_song(&mut self) {
-        self.state_in_doubt = self.window_opened && matches!(self.helping, Helping::Running { .. });
+        self.state_in_doubt = may_hold_a_change_unheard(self.window_opened, matches!(self.helping, Helping::Running { .. }));
     }
 
     pub fn state_in_doubt(&self) -> bool {
@@ -417,7 +421,7 @@ impl<R: Reported> KeptHelper<R> {
         self.running().map(Helper::knobs_grabbed).unwrap_or_default()
     }
 
-    pub fn edits(&mut self) -> Edits {
+    fn edits(&mut self) -> Edits {
         let Helping::Running { helper, reported } = &mut self.helping else { return no_edits() };
         let edits = drained(helper.edits(), &mut self.plugin, reported);
         self.controls_stale |= !edits.plugins.is_empty();

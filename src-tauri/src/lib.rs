@@ -264,8 +264,8 @@ fn replace_session_telling<E: From<String>>(
         let heard_last = plugin_helpers::edits_into(&mut session, plugins.edits_before_another_song());
         if let Err(not_left) = leave(&let_go::Standing::held(state.opened.load(Ordering::SeqCst), &session, &where_saved)) {
             drop((plugins, where_saved));
-            if heard_last {
-                drop(play_session(state, session)?);
+            if heard_last && let Err(error) = play_session(state, session) {
+                eprintln!("the windows' last edits were not played before asking about them: {error}");
             }
             return Err(not_left);
         }

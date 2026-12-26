@@ -310,12 +310,11 @@ impl PluginHelpers {
         let kept: Vec<(TrackId, &PluginRef)> = self.kept.iter().map(|kept| (kept.track, kept.helper.heading_for())).collect();
         let changes = helper_changes(&kept, &plugins_wanted(project));
         let starting = self.start.starting();
-        for track in changes.stop {
+        for track in changes.stop.iter().copied() {
             self.stop(track, engine);
         }
         let reported_changed: Vec<TrackId> = self.kept.iter().filter(|kept| kept.reported_changed).map(|kept| kept.track).collect();
-        let in_doubt = self.kept.iter().filter(|kept| kept.helper.state_in_doubt() && !changes.restate.contains(&kept.track)).map(|kept| kept.track);
-        let restate: Vec<TrackId> = changes.restate.iter().copied().chain(in_doubt).collect();
+        let restate = changes.restating_too(self.kept.iter().filter(|kept| kept.helper.state_in_doubt()).map(|kept| kept.track));
         let asked: Vec<(TrackId, ToRestate)> = restate.into_iter().filter(|track| !reported_changed.contains(track)).map(|track| (track, self.lent_to_restate(project, track))).collect();
         let (mut restates, refused) = sorted(asked);
         let mut wanted = instruments_wanted(project, changes.start.into_iter().chain(refused).chain(reported_changed));

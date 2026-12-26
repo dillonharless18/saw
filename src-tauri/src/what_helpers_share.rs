@@ -23,6 +23,13 @@ pub struct HelperChanges<Key> {
     pub restate: Vec<Key>,
 }
 
+impl<Key: Copy + PartialEq> HelperChanges<Key> {
+    pub fn restating_too(&self, in_doubt: impl IntoIterator<Item = Key>) -> Vec<Key> {
+        let doubted = in_doubt.into_iter().filter(|key| !self.restate.contains(key) && !self.start.contains(key) && !self.stop.contains(key));
+        self.restate.iter().copied().chain(doubted).collect()
+    }
+}
+
 impl<Key> Default for HelperChanges<Key> {
     fn default() -> Self {
         HelperChanges { stop: Vec::new(), start: Vec::new(), restate: Vec::new() }
@@ -56,4 +63,17 @@ pub enum HelperAt {
 pub enum SetOrLent {
     Set(Box<ControlsChanged>),
     Lent(Lent),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::HelperChanges;
+
+    #[test]
+    fn helpers_in_doubt_are_restated_too_once_each_unless_started_or_stopped() {
+        let changes = HelperChanges { stop: vec![1], start: vec![2], restate: vec![3] };
+
+        assert_eq!(changes.restating_too([1, 2, 3, 4]), vec![3, 4]);
+        assert_eq!(changes.restating_too([]), vec![3]);
+    }
 }

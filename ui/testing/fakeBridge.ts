@@ -2244,6 +2244,14 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       if (fake.finishedBeforeReplying !== null) fake.finishExport(fake.finishedBeforeReplying);
       return fake.noticeOnExport;
     },
+    songWavCalls: 0,
+    noticeOnSongWav: "Exporting “Untitled.wav”…" as string | null,
+    refuseSongWav: null as string | null,
+    async exportSongWav(): Promise<string | null> {
+      fake.songWavCalls += 1;
+      if (fake.refuseSongWav !== null) throw fake.refuseSongWav;
+      return fake.noticeOnSongWav;
+    },
     tellExportProgress: (_progress: ExportProgress) => {},
     onExportProgress: listenedBy<ExportProgress>((emit) => {
       fake.tellExportProgress = emit;

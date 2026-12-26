@@ -1,4 +1,4 @@
-import type { AiAppsView, BusLevelView, ExamplesPicked, FileMenuItem, LensBlend, LevelView, LiveNotesView, MasterSideView, PluginsView, Preference, ProjectOpening, ProjectView, SavedChatEntry, TakeView, TaughtSoundView, ToneExample, ToneReading } from "../bridge";
+import type { AiAppsView, BusLevelView, ExamplesPicked, ExportFinished, FileMenuItem, LensBlend, LevelView, LiveNotesView, MasterSideView, PluginsView, Preference, ProjectOpening, ProjectView, SavedChatEntry, TakeView, TaughtSoundView, ToneExample, ToneReading } from "../bridge";
 import type { SettingsPane } from "../settings/settingsPanes";
 import type { TrackHeadPart } from "../trackHeads";
 import type { FakeHit, NextProposal } from "../testing/fakeBridge";
@@ -9,6 +9,7 @@ export type Opening =
   | { type: "none" }
   | { type: "ask"; question: string; shows: string }
   | { type: "fileMenu"; item: FileMenuItem }
+  | { type: "exportFinished"; item: FileMenuItem; finished: ExportFinished }
   | { type: "settings"; pane: SettingsPane }
   | { type: "about" }
   | { type: "teachSounds" }

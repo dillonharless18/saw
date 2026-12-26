@@ -80,3 +80,8 @@ pub fn missing_audio_in_export_notice(project: &Project, missing: &MissingAudio)
     let words = NoticeWords { silent_alone: "silent in its stem and in the mix", silent_together: "silent in their stems and in the mix", put_back_and: "export again" };
     notice(&silent_clips(project, missing), words)
 }
+
+pub fn missing_audio_in_song_wav_notice(project: &Project, missing: &MissingAudio) -> Option<String> {
+    let words = NoticeWords { silent_alone: "silent in the song's WAV", silent_together: "silent in the song's WAV", put_back_and: "export again" };
+    notice(&silent_clips(project, missing), words)
+}

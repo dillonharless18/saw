@@ -29,7 +29,7 @@ const EXPORT_FINISHED: &str = "export-finished";
 const EXPORT_PROGRESS: &str = "export-progress";
 const NO_REASON_GIVEN: &str = "no reason was given";
 const NOT_SHOWN: &str = "Could not show the export in Finder.";
-const ALREADY_UNDER_WAY: &str = "An export is already under way; wait for it to finish.";
+pub(crate) const ALREADY_UNDER_WAY: &str = "An export is already under way; wait for it to finish.";
 const RENDERING_SUFFIX: &str = ".rendering";
 const SECONDS_AN_HOUR: u64 = 3_600;
 
@@ -92,11 +92,11 @@ fn exported_words(folder: &Path, project_name: &str, stems: usize, mix: bool) ->
     format!("Exported {files} to “{}”: drag them into Logic at bar 1.", folder_name(folder))
 }
 
-fn could_not_export_words(project_name: &str, error: &StorageError) -> String {
+pub(crate) fn could_not_export_words(project_name: &str, error: &StorageError) -> String {
     format!("Could not export “{project_name}”: {error}")
 }
 
-fn too_long_words(project_name: &str) -> String {
+pub(crate) fn too_long_words(project_name: &str) -> String {
     let hours = MOST_FRAMES_A_WAV_FILE_HOLDS / u64::from(RENDER_SAMPLE_RATE) / SECONDS_AN_HOUR;
     format!("Could not export “{project_name}”: it lasts longer than a WAV file can hold, about {hours} hours; shorten the song or raise its tempo, then export again.")
 }
@@ -113,9 +113,9 @@ pub(crate) struct ExportStep {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
-struct ExportProgress {
-    now: String,
-    still: String,
+pub(crate) struct ExportProgress {
+    pub(crate) now: String,
+    pub(crate) still: String,
 }
 
 fn export_progress(folder: &Path, step: &ExportStep) -> ExportProgress {
@@ -146,14 +146,14 @@ fn export_end(project_name: &str, shown: &Path, run: impl FnOnce() -> Result<Str
     }
 }
 
-fn could_not_start_words(project_name: &str, error: &io::Error) -> String {
+pub(crate) fn could_not_start_words(project_name: &str, error: &io::Error) -> String {
     format!("Could not export “{project_name}”: the export could not start: {error}")
 }
 
-struct ExportUnderWay(Arc<AtomicBool>);
+pub(crate) struct ExportUnderWay(Arc<AtomicBool>);
 
 impl ExportUnderWay {
-    fn take(exporting: &Arc<AtomicBool>) -> Option<Self> {
+    pub(crate) fn take(exporting: &Arc<AtomicBool>) -> Option<Self> {
         exporting.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).ok().map(|_| Self(Arc::clone(exporting)))
     }
 }
@@ -211,13 +211,39 @@ impl Drop for RenderedWavs {
     }
 }
 
-fn rendered_beside(folder: &Path, file_name: String, render: impl FnOnce(&mut WavFileWriter) -> io::Result<u64>) -> Result<RenderedWav, StorageError> {
+struct RemovedUnlessWhole<'a> {
+    unfinished: &'a Path,
+    whole: bool,
+}
+
+impl Drop for RemovedUnlessWhole<'_> {
+    fn drop(&mut self) {
+        if !self.whole {
+            let _ = std::fs::remove_file(self.unfinished);
+        }
+    }
+}
+
+pub(crate) struct PlacedWav {
+    pub(crate) path: PathBuf,
+    pub(crate) frames: u64,
+}
+
+pub(crate) fn wav_rendered_into_place(folder: &Path, file_name: &str, render: impl FnOnce(&mut WavFileWriter) -> io::Result<u64>) -> Result<PlacedWav, StorageError> {
     let mut frames = 0;
-    let rendered = export_file(folder, &format!("{file_name}{RENDERING_SUFFIX}"), |unfinished| {
+    let path = export_file(folder, file_name, |unfinished| {
+        let mut left_behind = RemovedUnlessWhole { unfinished, whole: false };
         let mut wav = WavFileWriter::create(unfinished, RENDER_SAMPLE_RATE)?;
         frames = render(&mut wav)?;
-        wav.finish()
+        wav.finish()?;
+        left_behind.whole = true;
+        Ok(())
     })?;
+    Ok(PlacedWav { path, frames })
+}
+
+fn rendered_beside(folder: &Path, file_name: String, render: impl FnOnce(&mut WavFileWriter) -> io::Result<u64>) -> Result<RenderedWav, StorageError> {
+    let PlacedWav { path: rendered, frames } = wav_rendered_into_place(folder, &format!("{file_name}{RENDERING_SUFFIX}"), render)?;
     Ok(RenderedWav { file_name, rendered, frames })
 }
 
@@ -257,7 +283,7 @@ fn too_long_for_a_wav(export: &Export) -> bool {
 
 pub(crate) struct AudioToRender {
     pub(crate) regions: Vec<AudioRegion>,
-    missing: MissingAudio,
+    pub(crate) missing: MissingAudio,
 }
 
 pub(crate) fn audio_at_the_render_rate(project: &Project, project_folder: Option<&Path>) -> AudioToRender {
@@ -268,7 +294,7 @@ pub(crate) fn audio_at_the_render_rate(project: &Project, project_folder: Option
     }
 }
 
-fn finished_words(exported: String, missing_audio: Option<String>) -> String {
+pub(crate) fn finished_words(exported: String, missing_audio: Option<String>) -> String {
     match missing_audio {
         Some(missing_audio) => format!("{exported} {missing_audio}"),
         None => exported,
@@ -342,12 +368,19 @@ pub(crate) fn say_export_finished(app: &AppHandle, words: String, written: &Path
     emit_or_say_why(app, EXPORT_FINISHED, ExportFinished { words, in_finder: Some(written.to_string_lossy().into_owned()) });
 }
 
+pub(crate) fn tell_export_progress(app: &AppHandle, progress: ExportProgress) {
+    emit_or_say_why(app, EXPORT_PROGRESS, progress);
+}
+
+pub(crate) fn tell_export_end(app: &AppHandle, project_name: &str, shown: &Path, run: impl FnOnce() -> Result<String, String>) {
+    emit_or_say_why(app, EXPORT_FINISHED, export_end(project_name, shown, run));
+}
+
 fn export_then_say_so(app: &AppHandle, job: ExportJob) {
     let midi = job.folder.join(midi_file_name(&job.project_name));
     let project_name = job.project_name.clone();
     let folder = job.folder.clone();
-    let finished = export_end(&project_name, &midi, || run_export(job, put_stem, |step| emit_or_say_why(app, EXPORT_PROGRESS, export_progress(&folder, &step))));
-    emit_or_say_why(app, EXPORT_FINISHED, finished);
+    tell_export_end(app, &project_name, &midi, || run_export(job, put_stem, |step| tell_export_progress(app, export_progress(&folder, &step))));
 }
 
 #[tauri::command(async)]
@@ -1213,6 +1246,62 @@ mod tests {
 
         assert!(take_export(&state, &folder, "Song", SilentTracks::Include).is_ok());
         assert_eq!(names_in(&folder), ["Song.mid"], "no half-rendered WAV is left behind");
+    }
+
+    fn one_wav_beside_an_earlier_one(test: &str) -> PathBuf {
+        let folder = scratch(test);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("Song.wav"), b"the earlier song").unwrap();
+        folder
+    }
+
+    fn assert_only_the_earlier_one_is_there(folder: &Path) {
+        assert_eq!(names_in(folder), ["Song.wav"]);
+        assert_eq!(std::fs::read(folder.join("Song.wav")).unwrap(), b"the earlier song");
+    }
+
+    #[test]
+    fn a_wav_rendered_into_place_replaces_the_file_of_its_name_only_once_it_is_whole() {
+        let folder = one_wav_beside_an_earlier_one("into-place");
+        let render = render_to_the_end(&keys_bass_and_kit().project().clone(), &[]);
+
+        let placed = wav_rendered_into_place(&folder, "Song.wav", |wav| {
+            wav.put(&render.frames)?;
+            Ok(render.frames.len() as u64)
+        })
+        .unwrap();
+
+        assert_eq!((placed.path, placed.frames), (folder.join("Song.wav"), render.frames.len() as u64));
+        assert_eq!(std::fs::read(folder.join("Song.wav")).unwrap(), wav_file(&render.frames, RENDER_SAMPLE_RATE));
+        assert_eq!(names_in(&folder), ["Song.wav"]);
+    }
+
+    #[test]
+    fn a_wav_whose_render_fails_part_way_leaves_no_part_of_it_and_the_earlier_file_as_it_was() {
+        let folder = one_wav_beside_an_earlier_one("render-fails");
+
+        let failed = wav_rendered_into_place(&folder, "Song.wav", |wav| {
+            wav.put(&[Stereo::SILENCE; 64])?;
+            Err(io::Error::other("the plugin went away"))
+        });
+
+        assert!(failed.is_err());
+        assert_only_the_earlier_one_is_there(&folder);
+    }
+
+    #[test]
+    fn a_wav_whose_render_panics_part_way_leaves_no_part_of_it_and_the_earlier_file_as_it_was() {
+        let folder = one_wav_beside_an_earlier_one("render-panics");
+
+        let panicked = catch_unwind(AssertUnwindSafe(|| {
+            wav_rendered_into_place(&folder, "Song.wav", |wav| {
+                wav.put(&[Stereo::SILENCE; 64])?;
+                panic!("a plugin's answer was cut short")
+            })
+        }));
+
+        assert!(panicked.is_err());
+        assert_only_the_earlier_one_is_there(&folder);
     }
 
     #[test]

@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::{BAR, four_four_bars_long, quarter_note, saved_json, track_in, C4};
-use saw_core::{AudioSource, Clip, ClipId, Command, FrameClock, MissingAudio, Project, Session, Sound, TrackId, TrackKind, missing_audio_in_export_notice, missing_audio_notice};
+use saw_core::{AudioSource, Clip, ClipId, Command, FrameClock, MissingAudio, Project, Session, Sound, TrackId, TrackKind, missing_audio_in_export_notice, missing_audio_in_song_wav_notice, missing_audio_notice};
 use serde_json::Value;
 
 const TAKE: &str = "take 2";
@@ -447,6 +447,22 @@ fn the_export_notice_names_every_silent_clip_in_track_order() {
         missing_audio_in_export_notice(&with.project, &missing).as_deref(),
         Some("2 audio clips are silent in their stems and in the mix because their files are missing or cannot be read: “Vox” (audio/vox.wav), “take 2” (audio/take 2.wav). Put them back in the project folder and export again.")
     );
+}
+
+#[test]
+fn the_song_wav_notice_names_the_clip_silent_in_the_songs_wav() {
+    let mut with = a_take_on_an_audio_track();
+
+    assert_eq!(
+        missing_audio_in_song_wav_notice(&with.project, &take_missing()).as_deref(),
+        Some("The audio clip “take 2” is silent in the song's WAV: its file audio/take 2.wav is missing or cannot be read. Put it back in the project folder and export again.")
+    );
+    let other = AudioSource { file: "audio/vox.wav".to_string(), ..take_source() };
+    let vox = with.project.add_clip(Clip::audio(BAR, other).named("Vox"));
+    with.project.place_clip(with.vocals, vox, 0);
+    let missing = MissingAudio::of([TAKE_FILE.to_string(), "audio/vox.wav".to_string()]);
+    assert!(missing_audio_in_song_wav_notice(&with.project, &missing).unwrap().starts_with("2 audio clips are silent in the song's WAV because"));
+    assert_eq!(missing_audio_in_song_wav_notice(&with.project, &MissingAudio::none()), None);
 }
 
 #[test]

@@ -318,6 +318,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     save: () => files.save(false),
     saveAs: () => files.save(true),
     exportToLogic: exports.exportToLogic,
+    exportSongWav: exports.exportSongWav,
     importAudio: tracks.importAudio,
     setTheTone: tone.startByHand,
   }, files.revertTo);

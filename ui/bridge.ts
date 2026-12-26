@@ -959,7 +959,7 @@ export interface RepeatView {
   velocity: Velocity;
 }
 
-export type FileMenuItem = "new" | "open" | "save" | "saveAs" | "exportToLogic" | "importAudio" | "setTheTone";
+export type FileMenuItem = "new" | "open" | "save" | "saveAs" | "exportToLogic" | "exportSongWav" | "importAudio" | "setTheTone";
 
 export interface PluginKey {
   key: string;
@@ -1132,6 +1132,7 @@ export interface Bridge {
   onRevertTo(callback: (backup: string) => void): Unsubscribe;
   onProjectOpening(callback: (opening: ProjectOpening) => void): Unsubscribe;
   exportToLogic(includeSilent: boolean): Promise<string | null>;
+  exportSongWav(): Promise<string | null>;
   onExportProgress(callback: (progress: ExportProgress) => void): Unsubscribe;
   onExportFinished(callback: (finished: ExportFinished) => void): Unsubscribe;
   exportTrack(trackId: TrackId): Promise<TrackExported | null>;
@@ -1457,6 +1458,7 @@ export const tauriBridge: Bridge = {
   onRevertTo: (callback) => subscribe<string>("revert-to", callback),
   onProjectOpening: (callback) => subscribe<ProjectOpening>("project-opening", callback),
   exportToLogic: (includeSilent) => invoke<string | null>("export_to_logic", { includeSilent }),
+  exportSongWav: () => invoke<string | null>("export_song_wav"),
   onExportProgress: (callback) => subscribe<ExportProgress>("export-progress", callback),
   onExportFinished: (callback) => subscribe<ExportFinished>("export-finished", callback),
   exportTrack: (trackId) => invoke<TrackExported | null>("export_track", { trackId }),

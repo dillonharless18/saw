@@ -1,5 +1,5 @@
 use crate::common::track_names;
-use saw_core::export::{SilentTracks, StemToWrite, export_of, midi_file_name, mix_file_name, stem_file_name, track_export, track_named};
+use saw_core::export::{SilentSong, SilentTracks, StemToWrite, export_of, midi_file_name, mix_file_name, song_wav_file_name, song_wav_of, stem_file_name, track_export, track_named};
 use saw_core::{Command, PluginRef, Project, Sound, TimeSignature, TrackId, TrackKind, TrackSetting, track_midi_file};
 
 #[test]
@@ -146,6 +146,43 @@ fn with_silent_tracks_included_the_mix_hears_every_track_with_no_mute_or_solo_as
     assert!(mix.silent_tracks().is_empty());
     assert!(mix.tracks().iter().all(|track| !track.strip.muted && !track.strip.soloed));
     assert_eq!(mix.tracks().iter().map(|track| track.output).collect::<Vec<_>>(), project.tracks().iter().map(|track| track.output).collect::<Vec<_>>());
+}
+
+#[test]
+fn the_songs_wav_is_named_for_the_project_made_safe() {
+    assert_eq!(song_wav_file_name("Song"), "Song.wav");
+    assert_eq!(song_wav_file_name("A/B: C"), "A-B- C.wav");
+    assert_eq!(song_wav_file_name("  "), "Untitled.wav");
+}
+
+#[test]
+fn the_songs_wav_is_the_mix_with_every_track_you_cannot_hear_left_out() {
+    let (mut project, [keys, vox, bass, _]) = keys_vox_bass_kit();
+    set(&mut project, vox, TrackSetting::Muted(true));
+    set(&mut project, keys, TrackSetting::Soloed(true));
+    set(&mut project, bass, TrackSetting::Soloed(true));
+
+    let heard = song_wav_of(&project).unwrap();
+
+    assert_eq!(Some(heard.clone()), export_of(&project, SilentTracks::LeaveOut).mix);
+    assert_eq!(track_names(&heard), ["Keys", "Bass"]);
+}
+
+#[test]
+fn with_every_track_heard_the_songs_wav_is_the_song_as_it_is() {
+    let (project, _) = keys_vox_bass_kit();
+
+    assert_eq!(song_wav_of(&project), Ok(project));
+}
+
+#[test]
+fn a_song_with_no_tracks_or_none_heard_would_be_a_silent_wav() {
+    assert_eq!(song_wav_of(&Project::new(120.0, TimeSignature::new(4, 4))), Err(SilentSong::NoTracks));
+    let (mut project, tracks) = keys_vox_bass_kit();
+    for track in tracks {
+        set(&mut project, track, TrackSetting::Muted(true));
+    }
+    assert_eq!(song_wav_of(&project), Err(SilentSong::NoneHeard));
 }
 
 const SYNTHESIZER_V_ID: &str = "au:aumu:fake:test";

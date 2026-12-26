@@ -24,22 +24,30 @@ export function useExports({ bridge, latest, fileWork, notice, setNotice }: Expo
   const exportNotice = useExportNotice(bridge, setNotice);
   const { answer: includeSilentAnswer, ask: askToIncludeSilent } = useQuestion();
   const [silentCount, setSilentCount] = useState(0);
+  const { starting, replied } = exportNotice;
+  const noticing = useCallback(
+    async (exportNow: () => Promise<string | null>) => {
+      const newsBefore = starting();
+      let exporting: string | null = null;
+      try {
+        exporting = await exportNow();
+      } finally {
+        replied(newsBefore, exporting);
+      }
+    },
+    [starting, replied],
+  );
   const exportToLogic = useCallback(
     () =>
       withFile(async () => {
         const silent = silentTrackCount(latest.current.whole?.tracks ?? []);
         setSilentCount(silent);
         const includeSilent = silent > 0 && (await askToIncludeSilent());
-        const newsBefore = exportNotice.starting();
-        let exporting: string | null = null;
-        try {
-          exporting = await bridge.exportToLogic(includeSilent);
-        } finally {
-          exportNotice.replied(newsBefore, exporting);
-        }
+        await noticing(() => bridge.exportToLogic(includeSilent));
       }),
-    [askToIncludeSilent, bridge, withFile, exportNotice.starting, exportNotice.replied],
+    [askToIncludeSilent, bridge, withFile, noticing],
   );
+  const exportSongWav = useCallback(() => withFile(() => noticing(() => bridge.exportSongWav())), [bridge, withFile, noticing]);
 
   const exportTrack = useCallback(
     (trackId: number) =>
@@ -65,5 +73,5 @@ export function useExports({ bridge, latest, fileWork, notice, setNotice }: Expo
   );
   const exportInFinder = exportNotice.finished?.words === notice ? exportNotice.finished.inFinder : null;
 
-  return { exportToLogic, exportTrack, exportTrackForClaude, includeSilentAnswer, silentCount, showExportInFinder, exportInFinder };
+  return { exportToLogic, exportSongWav, exportTrack, exportTrackForClaude, includeSilentAnswer, silentCount, showExportInFinder, exportInFinder };
 }

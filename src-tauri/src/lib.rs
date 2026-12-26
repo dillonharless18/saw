@@ -41,6 +41,7 @@ mod dictation;
 mod editions;
 mod editor_route;
 mod exporting;
+mod song_wav;
 mod track_export;
 mod file_menu;
 mod files;
@@ -995,6 +996,7 @@ pub fn run() {
             files::project_name,
             files::save_project,
             exporting::export_to_logic,
+            song_wav::export_song_wav,
             exporting::show_in_finder,
             track_export::export_track,
             track_export::export_track_named,

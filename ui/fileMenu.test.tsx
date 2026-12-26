@@ -337,6 +337,67 @@ describe("Export to Logic with tracks you can't hear", () => {
   });
 });
 
+describe("Export Song as WAV", () => {
+  const songWav = "/Music/SAW/Song.wav";
+  const exportedWords = "Exported “Song.wav”: the whole song as you hear it.";
+
+  it("says which file it is exporting, then that it has finished, offering Show in Finder", async () => {
+    const { bridge, choose, user } = await renderApp();
+    bridge.noticeOnSongWav = "Exporting “Song.wav”…";
+
+    await choose("exportSongWav");
+
+    expect(bridge.songWavCalls).toBe(1);
+    await waitFor(() => expect(notice()).toBe("Exporting “Song.wav”…"));
+    act(() => bridge.finishExport({ words: exportedWords, inFinder: songWav }));
+    expect(notice()).toBe(exportedWords);
+    await user.click(screen.getByRole("button", { name: "Show in Finder" }));
+    expect(bridge.shownInFinder).toEqual([songWav]);
+    expect(bridge.saveCalls).toEqual([]);
+    expect(bridge.exportCalls).toBe(0);
+  });
+
+  it("says it is still exporting after a long while", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const { bridge, choose } = await renderApp();
+    bridge.noticeOnSongWav = "Exporting “Song.wav”…";
+
+    await choose("exportSongWav");
+    act(() => bridge.tellExportProgress({ now: "Exporting “Song.wav”…", still: "Still exporting “Song.wav”…" }));
+    await act(async () => vi.advanceTimersByTime(STILL_EXPORTING_AFTER_MS));
+
+    expect(notice()).toBe("Still exporting “Song.wav”…");
+  });
+
+  it("asks nothing about tracks you can't hear: it leaves them out, as you hear the song", async () => {
+    const { bridge, choose } = await renderApp({ ...project, tracks: [track(1, "Bass", { muted: true }), track(2, "Keys")] });
+
+    await choose("exportSongWav");
+
+    expect(screen.queryByRole("alertdialog", { name: /muted/ })).toBeNull();
+    expect(bridge.songWavCalls).toBe(1);
+  });
+
+  it("shows why it is refused", async () => {
+    const { bridge, choose } = await renderApp();
+    bridge.refuseSongWav = "Every track in “Song” is muted or silenced by a solo, so its WAV would be silent; nothing was exported.";
+
+    await choose("exportSongWav");
+
+    await waitFor(() => expect(notice()).toBe("Every track in “Song” is muted or silenced by a solo, so its WAV would be silent; nothing was exported."));
+  });
+
+  it("shows nothing when the panel is cancelled", async () => {
+    const { bridge, choose } = await renderApp();
+    bridge.noticeOnSongWav = null;
+
+    await choose("exportSongWav");
+
+    expect(bridge.songWavCalls).toBe(1);
+    expect(notice()).toBeNull();
+  });
+});
+
 describe("File ▸ Revert to", () => {
   const backup = "2026-12-17 14.03.22";
 

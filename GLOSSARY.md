@@ -290,6 +290,10 @@ _Avoid_: Track bounce, track export, solo render
 The stereo WAV of the whole song an export writes beside the stems, named "<project> Mix.wav": every exported track through its instrument, effects, fader and pan, the buses with their effects and faders, then the master's effects, master volume and limiter, as playback sounds, with a latent master effect's delay cut so bar 1 starts the file. It is rendered at 48 kHz like the stems and padded to their length. With silent tracks left out it is the exported project as heard; with them included, every track's mute and solo are off, so an included track is heard in it as in its stem. There is none when no track is exported. The code chooses its project in `export::export_of` (`Export::mix`), and renders it with `render_to_the_end_playing_through_into`, its plugins started by `playing_the_mix_through`, one that cannot start stopping the export.
 _Avoid_: bounce, mixdown file, master file
 
+**Song WAV**:
+The one stereo WAV File ▸ Export Song as WAV… writes where you choose, named "<project>.wav" at first: the Mix file by itself, with every track you cannot hear (muted, or silenced by another track's solo) left out and nothing asked, so it is the song as playback sounds it. 48 kHz, 24-bit, from bar 1 to the song's end and its ring-out, the cycle ignored, not padded. It works on a song never saved and saves nothing; it is refused when no track would be heard. The code chooses its project with `export::song_wav_of` (the Mix file's project with `SilentTracks::LeaveOut`), and the shell renders it in `song_wav.rs` straight into place with `wav_rendered_into_place`, so the file appears only when whole.
+_Avoid_: bounce (a track rendered back into the song, export 20), mixdown, master
+
 ### Chat
 
 **API key**:

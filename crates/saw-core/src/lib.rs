@@ -1273,7 +1273,7 @@ pub use words_put_on::{WordsError, WordsLeft};
 pub use beatboxed::{BeatboxedPass, LandedBeatbox, PlacedHit, beatboxed_pass};
 pub use hummed::{PlacedSungNote, heard_note, hummed_pass};
 pub use midi_file::{midi_file, track_midi_file};
-pub use missing_audio::{MissingAudio, missing_audio_in_export_notice, missing_audio_notice};
+pub use missing_audio::{MissingAudio, missing_audio_in_export_notice, missing_audio_in_song_wav_notice, missing_audio_notice};
 pub use track_colour::TrackColour;
 pub use mix::{level_of_the_fader, level_of_the_master, VOLUME_RANGE, MASTER_AT_REST, MASTER_RANGE, REST_VOLUME, TrackSetting};
 pub use named_notes::{MAX_NAMED_NOTE_LINES, NamedNotesError};

@@ -21,6 +21,21 @@ pub fn mix_file_name(project_name: &str) -> String {
     format!("{}{MIX_SUFFIX}.{WAV_ENDING}", safe_for_a_file(project_name))
 }
 
+pub fn song_wav_file_name(project_name: &str) -> String {
+    format!("{}.{WAV_ENDING}", safe_for_a_file(project_name))
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SilentSong {
+    NoTracks,
+    NoneHeard,
+}
+
+pub fn song_wav_of(project: &Project) -> Result<Project, SilentSong> {
+    let silent = if project.tracks().is_empty() { SilentSong::NoTracks } else { SilentSong::NoneHeard };
+    export_of(project, SilentTracks::LeaveOut).mix.ok_or(silent)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StemToWrite {
     pub track: TrackId,

@@ -12,6 +12,7 @@ const FILE_MENU_GROUPS: [&[FileItem]; 3] = [
         ("save", "Save", Some("CmdOrCtrl+S")),
         ("saveAs", "Save As…", Some("CmdOrCtrl+Shift+S")),
         ("exportToLogic", "Export to Logic…", None),
+        ("exportSongWav", "Export Song as WAV…", None),
     ],
     &[("importAudio", "Import Audio…", Some("CmdOrCtrl+Shift+I")), ("setTheTone", "Set the Tone…", None)],
 ];
@@ -97,7 +98,7 @@ mod tests {
     #[test]
     fn the_file_menus_items_are_the_ones_the_page_listens_for() {
         assert_eq!(FILE_MENU_CHOSEN, "file-menu");
-        assert_eq!(file_item_ids().collect::<Vec<_>>(), ["new", "open", "save", "saveAs", "exportToLogic", "importAudio", "setTheTone"]);
+        assert_eq!(file_item_ids().collect::<Vec<_>>(), ["new", "open", "save", "saveAs", "exportToLogic", "exportSongWav", "importAudio", "setTheTone"]);
     }
 
     #[test]
@@ -110,6 +111,7 @@ mod tests {
                     ("save", "Save", Some("CmdOrCtrl+S")),
                     ("saveAs", "Save As…", Some("CmdOrCtrl+Shift+S")),
                     ("exportToLogic", "Export to Logic…", None),
+                    ("exportSongWav", "Export Song as WAV…", None),
                 ][..],
                 &[("importAudio", "Import Audio…", Some("CmdOrCtrl+Shift+I")), ("setTheTone", "Set the Tone…", None)][..],
             ]

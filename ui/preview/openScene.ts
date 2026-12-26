@@ -53,6 +53,11 @@ export async function openScene(scene: Scene, bridge: PreviewBridge): Promise<vo
     case "fileMenu":
       await withinAct(() => bridge.chooseFromFileMenu(opening.item));
       return;
+    case "exportFinished":
+      await withinAct(() => bridge.chooseFromFileMenu(opening.item));
+      await withinAct(() => bridge.finishExport(opening.finished));
+      await screen.findByRole("button", { name: "Show in Finder" });
+      return;
     case "settings":
       await withinAct(() => bridge.chooseSettingsFromMenu());
       fireEvent.click(await screen.findByRole("tab", { name: opening.pane }));

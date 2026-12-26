@@ -45,7 +45,7 @@ Any MIDI input SAW has open, a virtual one included, whose keys play as live key
 _Avoid_: MIDI device, controller, port
 
 **Live notes**:
-The notes of a take's current pass drawn on the track being recorded as they are played, each held key's note reaching the playhead, before the pass joins the project. Drawn dimmer than notes and only on that track; nothing selects or edits them, and a hum shows none. The engine sends a held mark (`Recorded::Held`) when a key goes down while recording; the shell sends the page `live-notes`.
+The notes of a take's current pass drawn on the track being recorded as they are played, each held key's note reaching the playhead, before the pass joins the project. Drawn dimmer than notes and only on that track, under the words of the notes they lie on (ADR 114); nothing selects or edits them, and a hum shows none. The engine sends a held mark (`Recorded::Held`) when a key goes down while recording; the shell sends the page `live-notes`.
 _Avoid_: ghost notes, preview notes, pending notes
 
 **Beat**:

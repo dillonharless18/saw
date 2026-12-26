@@ -11,7 +11,7 @@ import { MAX_VELOCITY, MIN_VELOCITY } from "./editing";
 import { padRows, semitoneRows, tickToX, type Viewport } from "./geometry";
 import { groundAsDrawn, readableInk, writtenIn } from "./lyricInk";
 import { ROLL_COLOUR_TOKENS } from "./paintRoll";
-import { addedPaint, livePatch, notePaint, notesPaint, repeatPatch, velocityAlpha, type Colours, type Layer, type LyricPaint, type NoteState, type RollGround, type Veil } from "./rollPicture";
+import { addedPaint, liftedOverLive, livePatch, notePaint, notesPaint, repeatPatch, velocityAlpha, type Colours, type Layer, type LyricPaint, type NoteState, type RollGround, type Veil } from "./rollPicture";
 
 const rollColoursOf = (tokens: Readonly<Record<string, string>>): Colours =>
   Object.fromEntries(Object.entries(ROLL_COLOUR_TOKENS).map(([colour, token]) => [colour, tokens[token] ?? ""])) as Colours;
@@ -181,9 +181,10 @@ describe("a lyric on a note, in SAW's own colours and every colour theme of the 
     expect(short).toEqual([]);
   }, 120_000);
 
-  it("reads at 4.5:1 or better over a repeat under it, and on a note a proposal would add over a repeat or a live note, the proposal heard or the original, loud or quiet", () => {
+  it("reads at 4.5:1 or better over a repeat under it, under a live note over it, and on a note a proposal would add over a repeat or a live note, the proposal heard or the original, loud or quiet", () => {
     const kinds = UNDER_VELOCITIES.flatMap((under) => [
       `a note over a repeat of velocity ${under}`,
+      `a note under a live note of velocity ${under}`,
       ...["proposal heard", "original heard"].flatMap((heard) => [`${heard} over a repeat of velocity ${under}`, `${heard} over a live note of velocity ${under}`]),
     ]);
     const short = wordsUnderTheRule(kinds, (colours, { vp, ground, pitch, startTick, velocity }, kind) => {
@@ -193,6 +194,12 @@ describe("a lyric on a note, in SAW's own colours and every colour theme of the 
       if (kind.startsWith("a note")) {
         const sung: NoteView = { clipId: 1, noteId: 1, trackId: 1, pitch, startTick, durationTicks: 480, velocity, lyric: "la" };
         const plain: NoteState = { selected: none, removed: none, dragged: none, hearingProposal: false, preview: {}, ...ground };
+        if (kind.includes("under a live note")) {
+          const painted = notesPaint([sung], plain, vp);
+          const { paint, overLive } = liftedOverLive(painted.paints[0], sung, plain, vp, painted.left, [patch]);
+          const whole = { ...paint.lyric!, readableOver: [...paint.lyric!.readableOver, ...overLive!.readableOver].sort((one, other) => one.from - other.from) };
+          return leastContrastWithSomethingUnder(colours, whole, notePaint(sung, plain, vp).lyric!, lying, 0, vp);
+        }
         return leastContrastWithSomethingUnder(colours, notesPaint([sung], plain, vp, [patch]).paints[0].lyric!, notePaint(sung, plain, vp).lyric!, lying, 1, vp);
       }
       const added = { pitch, startTick, durationTicks: 480, velocity, lyric: "la" };

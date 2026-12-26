@@ -3,9 +3,11 @@ import { gapsBetween } from "./clipBlocks";
 import { edgeTick, type ClipEdge } from "./clipRoom";
 import { dragPreview, heldAt, landed, MAX_VELOCITY, NEW_NOTE_VELOCITY, type Drag, type DragDeltas } from "./editing";
 import { keyBand, noteRect, pitchToY, rowHeight, tickSpan, tickToX, type NoteLike, type Rect, type RollRow, type RowMark, type Rows, type TickRange, type Viewport } from "./geometry";
+import { sharingASpot, withoutWordsWhere, type WordSpot } from "./oneWordPerSpot";
 import { outsideTheProposal, showingPart } from "./proposalFrame";
 import { laidOn, nothingPainted, paintedUnder } from "./paintedRows";
 import { snapDown, snapUp } from "./snap";
+import { insideOf, outsideOf } from "./stretchCuts";
 
 export type Colour =
   | "surface"
@@ -126,6 +128,7 @@ export interface RollPicture {
   notes: NotePaint[];
   marks: Rect[];
   live: ShadedRect[];
+  wordsOverLive: LyricPaint[];
   added: AddedPaint[];
   box: BoxPaint | null;
   drawn: ShadedRect | null;
@@ -446,7 +449,13 @@ export function notePaint(note: NoteView, state: NoteState, vp: Viewport): NoteP
   return paintOf(note, drawn, state, vp, () => []);
 }
 
-export function notesPaint(notes: readonly NoteView[], state: NoteState, vp: Viewport, under: readonly RowPatch[] = []): { paints: NotePaint[]; left: RowPatch[] } {
+export interface NotesPainted {
+  paints: NotePaint[];
+  left: RowPatch[];
+  drawnAt: (NoteLike | null)[];
+}
+
+export function notesPaint(notes: readonly NoteView[], state: NoteState, vp: Viewport, under: readonly RowPatch[] = []): NotesPainted {
   const painted = nothingPainted<RowPatch>();
   laidOn(painted, under);
   const drawn = notes.map((note) => noteDrawn(note, state, vp.rows));
@@ -455,7 +464,7 @@ export function notesPaint(notes: readonly NoteView[], state: NoteState, vp: Vie
     laidOn(painted, leftOnTheRoll(drawn[place]));
     return paint;
   });
-  return { paints, left: [...under, ...drawn.flatMap(leftOnTheRoll)] };
+  return { paints, left: [...under, ...drawn.flatMap(leftOnTheRoll)], drawnAt: drawn.map(({ body }) => body?.at ?? null) };
 }
 
 const underItsBody = (at: NoteLike, ghost: NoteLike | null, paintedUnderIt: (at: NoteLike) => Patch[]): Patch[] => [...paintedUnderIt(at), ...onItsRow(at, ghostLeft(ghost))];
@@ -510,6 +519,41 @@ export const repeatPaint = (repeat: RepeatView, vp: Viewport): ShadedRect => ({
   alpha: repeatAlpha(repeat.velocity),
   rect: noteFill(noteRect(repeat, vp)),
 });
+
+const spotOf = (at: NoteLike | null, lyric: LyricPaint | null): WordSpot => (at && lyric ? { pitch: at.pitch, over: rangeOf(at) } : null);
+
+export function oneWordPerSpot(notes: NotesPainted, added: readonly AddedPaint[], addedNotes: readonly NoteLike[], hearingProposal: boolean): { notes: NotesPainted; added: AddedPaint[] } {
+  const noteSpots = notes.paints.map(({ lyric }, place) => spotOf(notes.drawnAt[place], lyric));
+  const addedSpots = added.map(({ lyric }, place) => spotOf(addedNotes[place], lyric));
+  if (hearingProposal) return { notes: { ...notes, paints: withoutWordsWhere(notes.paints, sharingASpot(noteSpots, addedSpots)) }, added: [...added] };
+  return { notes, added: withoutWordsWhere(added, sharingASpot(addedSpots, noteSpots)) };
+}
+
+export interface LiftedOverLive {
+  paint: NotePaint;
+  overLive: LyricPaint | null;
+}
+
+export function liftedOverLive(paint: NotePaint, at: NoteLike | null, ground: RollGround, vp: Viewport, onTheRows: readonly RowPatch[], live: readonly RowPatch[]): LiftedOverLive {
+  const liveOnItsRow = at ? onItsRow(at, live) : [];
+  if (!at || !paint.lyric || liveOnItsRow.length === 0) return { paint, overLive: null };
+  const spans = liveOnItsRow.map(({ over }) => ({ from: tickToX(over.startTick, vp), to: tickToX(over.endTick, vp) }));
+  const underEverything = stretchesUnder(at, ground, vp, [...onItsRow(at, onTheRows), ...liveOnItsRow]);
+  return {
+    paint: { ...paint, lyric: { ...paint.lyric, readableOver: outsideOf(paint.lyric.readableOver, spans) } },
+    overLive: { ...paint.lyric, readableOver: insideOf(underEverything, spans) },
+  };
+}
+
+function wordsOverLive(notes: NotesPainted, ground: RollGround, vp: Viewport, live: readonly RowPatch[]): { paints: NotePaint[]; overLive: LyricPaint[] } {
+  const painted = nothingPainted<RowPatch>();
+  laidOn(painted, notes.left);
+  const lifted = notes.paints.map((paint, place) => {
+    const at = notes.drawnAt[place];
+    return liftedOverLive(paint, at, ground, vp, at ? paintedUnder(painted, at.pitch, rangeOf(at)) : [], live);
+  });
+  return { paints: lifted.map(({ paint }) => paint), overLive: lifted.flatMap(({ overLive }) => (overLive ? [overLive] : [])) };
+}
 
 export const livePaint = (note: LiveNoteView, vp: Viewport): ShadedRect => ({
   alpha: liveAlpha(note.velocity),
@@ -582,8 +626,11 @@ export function rollPicture(scene: RollScene): RollPicture {
     gaps,
   };
   const repeats = repeatsOnTheShownTrack(project);
-  const notes = notesPaint(project.notes, state, vp, repeats.map(repeatPatch));
-  const underTheAdded = [...notes.left, ...scene.live.map(livePatch)];
+  const live = scene.live.map(livePatch);
+  const painted = notesPaint(project.notes, state, vp, repeats.map(repeatPatch));
+  const addedNotes = proposed?.added ?? [];
+  const words = oneWordPerSpot(painted, addedPaints(addedNotes, { ...state, under: [...painted.left, ...live] }, vp), addedNotes, hearingProposal);
+  const notes = wordsOverLive(words.notes, state, vp, live);
   return {
     clearArea: { x: 0, y: 0, width: vp.width + gutter, height: vp.height },
     rows: scene.rows.map((row) => rowPaint(row, vp, gutter)),
@@ -598,7 +645,8 @@ export function rollPicture(scene: RollScene): RollPicture {
     notes: notes.paints,
     marks: marksOf(project.notes, scene.marked, vp),
     live: scene.live.map((note) => livePaint(note, vp)),
-    added: addedPaints(proposed?.added ?? [], { ...state, under: underTheAdded }, vp),
+    wordsOverLive: notes.overLive,
+    added: words.added,
     box: boxPaint(drag),
     drawn: drawnPaint(state.preview, vp),
     heldEdge: heldEdgeFill(drag && heldAt(drag, project, vp, grid), vp),

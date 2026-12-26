@@ -212,6 +212,7 @@ export function paintRoll(ctx: Ctx, colours: Colours, picture: RollPicture) {
   ctx.globalAlpha = 1;
   paintMarks(ctx, colours, picture.marks);
   paintShadedNotes(ctx, colours, picture.live);
+  for (const word of picture.wordsOverLive) paintLyric(ctx, colours, word);
   for (const outside of picture.outside) fill(ctx, colours, outside);
   for (const note of picture.added) paintAdded(ctx, colours, note);
   ctx.globalAlpha = 1;

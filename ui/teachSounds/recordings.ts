@@ -65,18 +65,30 @@ export function removeQuestion(sounds: readonly TaughtSoundView[], recording: Re
 
 export const NOTHING_BEFORE_CHANGED = "Nothing you taught before changed.";
 
-export function recordingAdded(before: TaughtView | null, after: TaughtView): string | null {
-  const newest = keysIn(after.sounds).at(-1);
-  if (newest === undefined || newest === null) return null;
-  if (before !== null && before.sounds.some((sound) => sound.hits.some(inRecording(newest)))) return null;
+interface AddedTo {
+  count: number;
+  words: string;
+}
+
+const heardBefore = (before: TaughtView | null, key: number) => before !== null && before.sounds.some((sound) => sound.hits.some(inRecording(key)));
+
+function addedTo(before: TaughtView | null, after: TaughtView, key: number): AddedTo[] {
   const known = new Set(before?.sounds.map((sound) => sound.id) ?? []);
-  const parts = after.sounds.flatMap((sound) => {
-    const count = sound.hits.filter(inRecording(newest)).length;
+  return after.sounds.flatMap((sound) => {
+    const count = sound.hits.filter(inRecording(key)).length;
     if (count === 0) return [];
     return [{ count, words: known.has(sound.id) ? `to ${soundShownName(sound)}` : `as a new sound, ${soundShownName(sound)}` }];
   });
-  const total = parts.reduce((sum, part) => sum + part.count, 0);
-  const where = parts.length === 1 ? parts[0].words : `: ${listed(parts.map((part) => `${part.count} ${part.words}`))}`;
-  const joiner = parts.length === 1 ? " " : "";
-  return `Added ${hitsShown(total)}${joiner}${where}. ${NOTHING_BEFORE_CHANGED}`;
+}
+
+function addedWords(parts: readonly AddedTo[]): string {
+  const added = `Added ${hitsShown(parts.reduce((sum, part) => sum + part.count, 0))}`;
+  if (parts.length === 1) return `${added} ${parts[0].words}. ${NOTHING_BEFORE_CHANGED}`;
+  return `${added}: ${listed(parts.map((part) => `${part.count} ${part.words}`))}. ${NOTHING_BEFORE_CHANGED}`;
+}
+
+export function recordingAdded(before: TaughtView | null, after: TaughtView): string | null {
+  const newest = keysIn(after.sounds).at(-1);
+  if (newest === undefined || newest === null || heardBefore(before, newest)) return null;
+  return addedWords(addedTo(before, after, newest));
 }

@@ -8,7 +8,7 @@ use tauri::menu::{IsMenuItem, MenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Manager, Wry};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
-use crate::{AppState, files, menus};
+use crate::{AppState, file_menu, files, menus};
 
 pub(crate) const SUBMENU_ID: &str = "revertTo";
 const SUBMENU_TEXT: &str = "Revert to";
@@ -131,7 +131,7 @@ pub(crate) fn show_in_the_menu(app: &AppHandle) {
 }
 
 fn listed_in_the_menu(app: &AppHandle, items: &[RevertItem]) -> Result<(), String> {
-    let submenu = files::file_submenu_item(app, SUBMENU_ID).ok_or("the submenu is not there")?;
+    let submenu = file_menu::file_submenu_item(app, SUBMENU_ID).ok_or("the submenu is not there")?;
     let fresh: Vec<MenuItem<Wry>> = items
         .iter()
         .map(|item| MenuItem::with_id(app, &item.id, &item.label, true, None::<&str>))

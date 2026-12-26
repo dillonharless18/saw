@@ -42,6 +42,7 @@ mod editions;
 mod editor_route;
 mod exporting;
 mod track_export;
+mod file_menu;
 mod files;
 mod fixing_the_take;
 mod humming;
@@ -338,7 +339,7 @@ enum MenuChoice<'a> {
 }
 
 fn menu_choice(id: &str) -> MenuChoice<'_> {
-    if files::is_a_file_item(id) {
+    if file_menu::is_a_file_item(id) {
         MenuChoice::FileItem(id)
     } else if let Some(backup) = backups::backup_chosen_by(id) {
         MenuChoice::RevertTo(backup)
@@ -365,7 +366,7 @@ fn menu_choice(id: &str) -> MenuChoice<'_> {
 
 fn on_menu_event(app: &AppHandle, event: MenuEvent) {
     match menu_choice(event.id().as_ref()) {
-        MenuChoice::FileItem(id) => files::file_item_chosen(app, id),
+        MenuChoice::FileItem(id) => file_menu::file_item_chosen(app, id),
         MenuChoice::RevertTo(backup) => backups::backup_chosen(app, backup),
         MenuChoice::About => about_window::about_chosen(app),
         MenuChoice::Settings => settings_window::settings_chosen(app),
@@ -381,7 +382,7 @@ fn on_menu_event(app: &AppHandle, event: MenuEvent) {
 
 fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::default(app)?;
-    files::add_file_items(app, &menu)?;
+    file_menu::add_file_items(app, &menu)?;
     about_window::replace_macos_about_item(app, &menu)?;
     settings_window::add_settings_item(app, &menu)?;
     track_heads::add_track_heads_menu(app, &menu)?;
@@ -2452,7 +2453,7 @@ mod tests {
     #[test]
     fn each_menu_id_is_a_file_item_a_switch_or_not_ours() {
         assert_eq!(menu_choice("quit"), MenuChoice::NotOurs);
-        for id in files::file_item_ids() {
+        for id in file_menu::file_item_ids() {
             assert_eq!(menu_choice(id), MenuChoice::FileItem(id));
         }
         assert_eq!(menu_choice("revertTo:2026-12-17 14.03.22"), MenuChoice::RevertTo("2026-12-17 14.03.22"));

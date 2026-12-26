@@ -71,7 +71,7 @@ fn files_named_by_clips(session: &Session) -> HashSet<String> {
     storage::audio_files_named(session.project()).into_iter().map(str::to_string).collect()
 }
 
-fn decoded_into_the_pool(state: &AppState, folder: &Path, file: &str) -> Result<(), String> {
+pub(crate) fn decoded_into_the_pool(state: &AppState, folder: &Path, file: &str) -> Result<(), String> {
     let copy = disk::audio_file_to_read(folder, file).map_err(|e| read_words(ReadError::CannotOpen(e.to_string())))?.path;
     let pool = lock(&state.audio, "audio")?.clone();
     pool.read(AudioId::new(file), copy.clone()).finished().map(|_| ()).map_err(|e| {

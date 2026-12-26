@@ -230,10 +230,19 @@ pub(crate) struct PlacedWav {
 }
 
 pub(crate) fn wav_rendered_into_place(folder: &Path, file_name: &str, render: impl FnOnce(&mut WavFileWriter) -> io::Result<u64>) -> Result<PlacedWav, StorageError> {
+    wav_written_into_place(folder, file_name, WavFileWriter::create, render)
+}
+
+pub(crate) fn wav_written_into_place(
+    folder: &Path,
+    file_name: &str,
+    create: impl FnOnce(&Path, u32) -> io::Result<WavFileWriter>,
+    render: impl FnOnce(&mut WavFileWriter) -> io::Result<u64>,
+) -> Result<PlacedWav, StorageError> {
     let mut frames = 0;
     let path = export_file(folder, file_name, |unfinished| {
         let mut left_behind = RemovedUnlessWhole { unfinished, whole: false };
-        let mut wav = WavFileWriter::create(unfinished, RENDER_SAMPLE_RATE)?;
+        let mut wav = create(unfinished, RENDER_SAMPLE_RATE)?;
         frames = render(&mut wav)?;
         wav.finish()?;
         left_behind.whole = true;

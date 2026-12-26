@@ -16,9 +16,9 @@ refuse() {
 
 [[ $# -eq 0 ]] || refuse "it takes nothing: it builds SAW Check from this checkout's HEAD, $0"
 ! uncommitted_changes_in "$checkout" || refuse "$checkout has changes that are not committed, so a build would not match any commit"
-commit="$(git -C "$checkout" rev-parse --short HEAD)"
+commit="$(commit_of "$checkout")"
 
 rm -rf "$built"
-release_build "$checkout" "$commit" --config "$CONFIG" || refuse "the build failed"
+release_build "$checkout" "$commit" --config "$CONFIG" || { rm -rf "$built"; refuse "the build failed, or the checkout changed while it ran"; }
 [[ "$(plutil -extract CFBundleIdentifier raw -o - "$built/Contents/Info.plist" 2>/dev/null || true)" == "$IDENTIFIER" ]] || refuse "the build is not $IDENTIFIER"
 printf 'SAW Check built from commit %s: %s\n' "$commit" "$built"

@@ -6,6 +6,7 @@ readonly IDENTIFIER=com.saw.app
 readonly POLL_SECONDS="${SAW_STABLE_POLL_SECONDS:-5}"
 readonly GIVE_UP_AFTER_SECONDS="${SAW_STABLE_GIVE_UP_AFTER_SECONDS:-0}"
 readonly LOCK_TRIES=600
+readonly MILESTONE_SCRIPT=smoke
 
 checkout="$(cd "$(dirname "$0")/.." && pwd -P)"
 script="$checkout/scripts/$(basename "$0")"
@@ -80,7 +81,7 @@ holding_the_lock() {
   return "$status"
 }
 
-readonly SWAPPED=0 STILL_OPEN=1 FAILED=2 NOT_OURS=3
+readonly SWAPPED=0 STILL_OPEN=1 FAILED=2 NOT_OURS=3 ANOTHER_COMMIT=4
 
 nothing_runs() {
   ! runs "$installed" && ! runs "$previous"
@@ -123,7 +124,8 @@ hold() {
 
 let_in() {
   is_ours "$held" "$held_marker" || return "$NOT_OURS"
-  take_in "$(commit_in "$held_marker")" "$state/held" && rm -f "$held_marker"
+  [[ "$(commit_in "$held_marker")" == "$1" ]] || return "$ANOTHER_COMMIT"
+  take_in "$1" "$state/held" && rm -f "$held_marker"
 }
 
 swapped_or_waiting() {
@@ -135,7 +137,7 @@ swapped_or_waiting() {
 
 clean_commit() {
   ! uncommitted_changes_in "$checkout" || refuse "$checkout has changes that are not committed, so a build would not match any commit"
-  git -C "$checkout" rev-parse --short HEAD
+  commit_of "$checkout"
 }
 
 report_says() {
@@ -150,14 +152,15 @@ hold_a_build() {
     return
   fi
   local partial="$state/held.partial.$$"
-  build_a_copy_into "$partial"
-  holding_the_lock hold "$commit" "$partial" || refuse "the build could not be held beside $installed, which is left as it was"
+  build_a_copy_into "$commit" "$partial"
+  holding_the_lock hold "$commit" "$partial" || { rm -rf "$partial"; refuse "the build could not be held beside $installed, which is left as it was"; }
   say "SAW built from commit $commit is held in $state/held, and $installed is as it was. It goes in only once a check of commit $commit has passed: $script --passed /path/to/the/check/folder $dest"
 }
 
 let_in_what_passed() {
   local keep="so $installed is left as it was and the held build stays held"
-  [[ "$(report_says passed)" == true ]] || refuse "the check in $checked_in did not pass, $keep"
+  [[ "$(report_says passed)" == true && ! -e "$checked_in/hung.json" ]] || refuse "the check in $checked_in did not pass, $keep"
+  [[ "$(report_says script)" == "$MILESTONE_SCRIPT" ]] || refuse "the check in $checked_in did not play the $MILESTONE_SCRIPT script, $keep"
   local checked
   checked="$(report_says builtFrom)"
   [[ -n "$checked" ]] || refuse "the report in $checked_in does not say which commit it checked, $keep"
@@ -169,8 +172,9 @@ let_in_what_passed() {
   refuse_unless_ours "$installed" "$installed_marker"
   refuse_unless_ours "$incoming" "$incoming_marker"
   local status=0
-  holding_the_lock let_in || status=$?
+  holding_the_lock let_in "$checked" || status=$?
   ((status != NOT_OURS)) || refuse "$held was not put there by this script, so it is left as it is"
+  ((status != ANOTHER_COMMIT)) || refuse "the held build changed to another commit than $checked while this ran, $keep"
   ((status == 0)) || refuse "the held build could not be moved beside $installed, which is left as it was"
   swapped_or_waiting "$commit"
 }
@@ -190,12 +194,13 @@ wait_and_swap() {
 }
 
 build_a_copy_into() {
-  release_build "$checkout" "$commit" || refuse "the build failed, so $installed is left as it was"
   local built="$checkout/target/release/bundle/macos/$APP"
+  rm -rf "$built"
+  release_build "$checkout" "$1" || refuse "the build failed, or the checkout changed while it ran, so $installed is left as it was"
   [[ "$(info_of "$built" CFBundleIdentifier)" == "$IDENTIFIER" ]] || refuse "the build is not $IDENTIFIER, so $installed is left as it was"
-  rm -rf "$1"
-  mkdir -p "$1"
-  ditto "$built" "$1/$APP" || { rm -rf "$1"; refuse "the build could not be copied, so $installed is left as it was"; }
+  rm -rf "$2"
+  mkdir -p "$2"
+  ditto "$built" "$2/$APP" || { rm -rf "$2"; refuse "the build could not be copied, so $installed is left as it was"; }
 }
 
 mkdir -p "$state"
@@ -228,6 +233,6 @@ if [[ -d "$incoming" && "$(commit_in "$incoming_marker")" == "$commit" ]]; then
 fi
 
 partial="$state/incoming.partial.$$"
-build_a_copy_into "$partial"
+build_a_copy_into "$commit" "$partial"
 holding_the_lock take_in "$commit" "$partial" || refuse "the build could not be put beside $installed, which is left as it was"
 swapped_or_waiting "$commit"

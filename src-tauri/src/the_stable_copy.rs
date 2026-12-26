@@ -27,6 +27,7 @@ fn stand_in_tauri(log: &Path, saw_source: &Path) -> String {
         r#"#!/bin/sh
 echo "[$*] signing=[${{APPLE_SIGNING_IDENTITY-}}] commit=[$VITE_SAW_COMMIT]" >> '{}'
 [ -z "$FAKE_BUILD_FAILS" ] || exit 1
+[ -z "$FAKE_CHANGED_DURING_BUILD" ] || echo " M ui/App.tsx" > "$FAKE_CHANGED_DURING_BUILD"
 app=target/release/bundle/macos/SAW.app
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
@@ -52,7 +53,7 @@ int main(void) {
 const STAND_IN_GIT: &str = r#"#!/bin/sh
 case "$*" in
   *rev-parse*) echo "$FAKE_COMMIT" ;;
-  *status*) printf '%s' "$FAKE_CHANGES" ;;
+  *status*) printf '%s' "$FAKE_CHANGES"; [ -z "$FAKE_CHANGED_DURING_BUILD" ] || cat "$FAKE_CHANGED_DURING_BUILD" 2>/dev/null ;;
 esac
 "#;
 
@@ -97,6 +98,7 @@ impl Place {
             .env("FAKE_COMMIT", commit)
             .env("FAKE_CHANGES", "")
             .env("FAKE_BUILD_FAILS", "")
+            .env("FAKE_CHANGED_DURING_BUILD", "")
             .env("APPLE_SIGNING_IDENTITY", A_SIGNING_IDENTITY)
             .env("SAW_STABLE_POLL_SECONDS", "0.1")
             .env("SAW_STABLE_GIVE_UP_AFTER_SECONDS", "30");
@@ -391,7 +393,11 @@ fn check_folder(place: &Place, name: &str, report: &str) -> PathBuf {
 }
 
 fn passed_report(commit: &str) -> String {
-    format!(r#"{{ "script": "smoke", "passed": true, "builtFrom": "{commit}", "steps": [] }}"#)
+    passed_report_of("smoke", commit)
+}
+
+fn passed_report_of(script: &str, commit: &str) -> String {
+    format!(r#"{{ "script": "{script}", "passed": true, "builtFrom": "{commit}", "steps": [] }}"#)
 }
 
 fn failed_report(commit: &str) -> String {
@@ -592,4 +598,64 @@ fn a_passed_check_while_saw_is_open_puts_the_build_in_once_it_quits() {
 
     assert!(soon(|| place.installed_commit().as_deref() == Some(NEXT)), "the passed build did not go in after SAW quit");
     assert!(soon(|| !place.destination.join(".saw-stable/waiter").exists()), "the waiter did not end");
+}
+
+#[test]
+fn a_checkout_that_changes_during_the_build_holds_nothing() {
+    let place = place("hold-changed-during");
+    let changed = place.destination.parent().unwrap().join("changed");
+
+    let output = place.run_with(&["--hold".as_ref(), place.destination.as_os_str()], NEXT, &[("FAKE_CHANGED_DURING_BUILD", changed.to_str().unwrap())]);
+
+    assert!(!output.status.success());
+    assert!(said(&output).contains("changed while it ran"), "{}", said(&output));
+    assert!(!place.held().exists());
+}
+
+#[test]
+fn a_pass_of_another_script_than_smoke_lets_nothing_in() {
+    let place = place("other-script");
+    place.installed_from(FIRST);
+    place.held_from(NEXT);
+    let check = check_folder(&place, "other-script", &passed_report_of("launch", NEXT));
+
+    let output = place.passed(&check);
+
+    assert!(!output.status.success());
+    assert!(said(&output).contains("did not play the smoke script"), "{}", said(&output));
+    assert_eq!((place.installed_commit().as_deref(), place.held_commit().as_deref()), (Some(FIRST), Some(NEXT)));
+}
+
+#[test]
+fn a_run_the_runner_found_hung_lets_nothing_in_even_if_its_report_says_passed() {
+    let place = place("hung");
+    place.installed_from(FIRST);
+    place.held_from(NEXT);
+    let check = check_folder(&place, "hung", &passed_report(NEXT));
+    std::fs::write(check.join("hung.json"), "{}").unwrap();
+
+    let output = place.passed(&check);
+
+    assert!(!output.status.success());
+    assert!(said(&output).contains("did not pass"), "{}", said(&output));
+    assert_eq!((place.installed_commit().as_deref(), place.held_commit().as_deref()), (Some(FIRST), Some(NEXT)));
+}
+
+#[test]
+fn a_newer_pass_takes_the_place_of_a_build_still_waiting_for_saw_to_quit() {
+    let place = place("newer-pass");
+    place.installed_from(FIRST);
+    let mut saw = Running::from(&place.installed());
+    assert!(place.run(NEXT, &[]).status.success());
+    place.held_from(THIRD);
+    let check = check_folder(&place, "newer-pass", &passed_report(THIRD));
+
+    let output = place.passed(&check);
+
+    assert!(output.status.success(), "{}", said(&output));
+    assert_eq!((place.installed_commit().as_deref(), place.waiting_commit().as_deref()), (Some(FIRST), Some(THIRD)));
+
+    saw.quit();
+
+    assert!(soon(|| place.installed_commit().as_deref() == Some(THIRD)), "the newer passed build did not go in after SAW quit");
 }

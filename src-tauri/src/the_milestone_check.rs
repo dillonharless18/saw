@@ -31,6 +31,7 @@ fn stand_in_tauri(log: &Path) -> String {
         r#"#!/bin/sh
 echo "[$*] signing=[${{APPLE_SIGNING_IDENTITY-}}] commit=[$VITE_SAW_COMMIT]" >> '{}'
 [ -z "$FAKE_BUILD_FAILS" ] || exit 1
+[ -z "$FAKE_CHANGED_DURING_BUILD" ] || echo " M ui/App.tsx" > "$FAKE_CHANGED_DURING_BUILD"
 app="target/release/bundle/macos/SAW Check.app"
 mkdir -p "$app/Contents/MacOS"
 plutil -create xml1 "$app/Contents/Info.plist"
@@ -43,7 +44,7 @@ plutil -insert CFBundleIdentifier -string "${{FAKE_IDENTIFIER:-com.saw.app.check
 const STAND_IN_GIT: &str = r#"#!/bin/sh
 case "$*" in
   *rev-parse*) echo "$FAKE_COMMIT" ;;
-  *status*) printf '%s' "$FAKE_CHANGES" ;;
+  *status*) printf '%s' "$FAKE_CHANGES"; [ -z "$FAKE_CHANGED_DURING_BUILD" ] || cat "$FAKE_CHANGED_DURING_BUILD" 2>/dev/null ;;
 esac
 "#;
 
@@ -73,6 +74,7 @@ impl CheckBuild {
             .env("FAKE_COMMIT", COMMIT)
             .env("FAKE_CHANGES", "")
             .env("FAKE_BUILD_FAILS", "")
+            .env("FAKE_CHANGED_DURING_BUILD", "")
             .env("APPLE_SIGNING_IDENTITY", A_SIGNING_IDENTITY);
         for (name, value) in more {
             command.env(name, value);
@@ -140,15 +142,19 @@ shift 4
 "$app/Contents/MacOS/saw" "$@" </dev/null >/dev/null 2>&1 &
 "#;
 
-const STAND_IN_SAW_CHECK: &str = r#"#!/bin/sh
+fn stand_in_saw_check() -> String {
+    format!(
+        r#"#!/bin/sh
 folder="$2"
 mkdir -p "$folder/pictures" "$folder/exports/smoke"
 echo picture > "$folder/pictures/launch.png"
 echo sound > "$folder/exports/smoke/Master.wav"
 echo song > "$folder/songs/made-by-the-run.saw"
 sleep 1
-printf '{ "script": "smoke", "passed": %s, "builtFrom": "4444444", "steps": [] }' "$(cat "$(dirname "$0")/passes")" > "$folder/report.json"
-"#;
+printf '{{ "script": "smoke", "passed": %s, "builtFrom": "{COMMIT}", "steps": [] }}' "$(cat "$(dirname "$0")/passes")" > "$folder/report.json"
+"#
+    )
+}
 
 struct Run {
     app: PathBuf,
@@ -159,7 +165,7 @@ struct Run {
 fn run_place(name: &str, passes: bool) -> Run {
     let root = saw_test_folders::scratch(&format!("milestone-check-run-{name}"));
     let app = root.join("SAW Check.app");
-    executable(&app.join("Contents/MacOS/saw"), STAND_IN_SAW_CHECK);
+    executable(&app.join("Contents/MacOS/saw"), &stand_in_saw_check());
     std::fs::write(app.join("Contents/MacOS/passes"), if passes { "true" } else { "false" }).unwrap();
     executable(&root.join("bin/open"), STAND_IN_OPEN);
     Run { app, bin: root.join("bin"), folder: root.join("run") }
@@ -198,4 +204,16 @@ fn a_failed_run_keeps_everything_and_says_where() {
     assert_eq!(run.kept(), ["exports", "pictures", "report.json", "songs"]);
     assert!(run.folder.join("songs/made-by-the-run.saw").exists());
     assert!(said(&output).contains(&run.folder.canonicalize().unwrap().join("report.json").display().to_string()), "{}", said(&output));
+}
+
+#[test]
+fn a_checkout_that_changes_during_the_build_leaves_no_saw_check() {
+    let place = check_build("changed-during");
+    let changed = place.checkout.parent().unwrap().join("changed");
+
+    let output = place.run(&[("FAKE_CHANGED_DURING_BUILD", changed.to_str().unwrap())]);
+
+    assert!(!output.status.success());
+    assert!(said(&output).contains("changed while it ran"), "{}", said(&output));
+    assert!(!place.built().exists());
 }

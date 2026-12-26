@@ -27,30 +27,36 @@ impl StripLevels {
     }
 }
 
-const LEFT_TO_SEND_AT_ONCE: usize = 128;
+const SUMMED_AT_ONCE: usize = 128;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct LeftToSend {
-    sent: [(SentAs, Stereo); LEFT_TO_SEND_AT_ONCE],
+struct Summed<K> {
+    sums: [(K, Stereo); SUMMED_AT_ONCE],
     len: usize,
 }
 
-impl LeftToSend {
-    const NONE: LeftToSend = LeftToSend { sent: [(SentAs::Nowhere, Stereo::SILENCE); LEFT_TO_SEND_AT_ONCE], len: 0 };
+impl<K: Copy + PartialEq> Summed<K> {
+    const fn none(placeholder: K) -> Summed<K> {
+        Summed { sums: [(placeholder, Stereo::SILENCE); SUMMED_AT_ONCE], len: 0 }
+    }
 
-    fn add(&mut self, sent_as: SentAs, heard: Stereo) {
-        match self.sent[..self.len].iter_mut().find(|(already, _)| *already == sent_as) {
+    fn add(&mut self, key: K, heard: Stereo) {
+        match self.sums[..self.len].iter_mut().find(|(already, _)| *already == key) {
             Some((_, so_far)) => *so_far = *so_far + heard,
-            None if self.len < LEFT_TO_SEND_AT_ONCE => {
-                self.sent[self.len] = (sent_as, heard);
+            None if self.len < SUMMED_AT_ONCE => {
+                self.sums[self.len] = (key, heard);
                 self.len += 1;
             }
             None => {}
         }
     }
 
-    fn each(&self) -> &[(SentAs, Stereo)] {
-        &self.sent[..self.len]
+    fn each(&self) -> &[(K, Stereo)] {
+        &self.sums[..self.len]
+    }
+
+    fn clear(&mut self) {
+        self.len = 0;
     }
 }
 
@@ -62,7 +68,7 @@ pub struct ChannelStrips<const SLOTS: usize> {
     signals: [Stereo; SLOTS],
     in_use: UsedUpTo,
     leftover: Stereo,
-    left_to_send: LeftToSend,
+    left_to_send: Summed<SentAs>,
     glide: f32,
 }
 
@@ -76,7 +82,7 @@ impl<const SLOTS: usize> ChannelStrips<SLOTS> {
             signals: [Stereo::SILENCE; SLOTS],
             in_use: UsedUpTo::NOTHING,
             leftover: Stereo::SILENCE,
-            left_to_send: LeftToSend::NONE,
+            left_to_send: Summed::none(SentAs::Nowhere),
             glide: level_glide(sample_rate),
         }
     }
@@ -142,7 +148,7 @@ impl<const SLOTS: usize> ChannelStrips<SLOTS> {
     pub fn clear(&mut self) {
         self.in_use.of_mut(&mut self.signals).fill(Stereo::SILENCE);
         self.leftover = Stereo::SILENCE;
-        self.left_to_send.len = 0;
+        self.left_to_send.clear();
     }
 
     pub fn take(&mut self, route: Route, sample: Stereo) {

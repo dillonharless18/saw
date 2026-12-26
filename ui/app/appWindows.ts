@@ -16,8 +16,6 @@ export interface WindowsUp {
 export const aSheetIsUp = ({ inSettings, customizing, customizingStrip, savingLayout, inAbout, askingToApplyToTheTake }: WindowsUp) =>
   inSettings || customizing || customizingStrip || savingLayout || inAbout || askingToApplyToTheTake;
 
-export const fileMenuAnswers = (up: WindowsUp) => !(up.askingToLeave || up.askingToDiscard || up.creating || up.deepDialogUp || aSheetIsUp(up));
-
 type QuestionsBeforeTheTake = Pick<WindowsUp, "askingToLeave" | "askingToDiscard" | "askingToSaveFirst" | "askingToIncludeSilent">;
 
 export const theTakeQuestionWaits = (up: QuestionsBeforeTheTake) => up.askingToLeave || up.askingToDiscard || up.askingToSaveFirst || up.askingToIncludeSilent;
@@ -27,4 +25,4 @@ export const aQuestionIsAsked = (up: WindowsUp) => theTakeQuestionWaits(up) || u
 export const aDialogIsUp = (up: WindowsUp) =>
   up.creating || aSheetIsUp(up) || aQuestionIsAsked(up) || up.deepDialogUp;
 
-export const sheetOpensFromTheMenu = (up: WindowsUp, covered: boolean) => !covered && !aDialogIsUp(up);
+export const menusAnswer = (up: WindowsUp, covered: boolean) => !covered && !aDialogIsUp(up);

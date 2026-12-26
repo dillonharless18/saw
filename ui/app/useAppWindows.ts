@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Bridge, ProjectView } from "../bridge";
 import type { TeachSounds } from "../teachSounds/useTeachSoundsWindow";
 import type { MenuAt } from "../useKeptOnScreen";
-import { aDialogIsUp, fileMenuAnswers, sheetOpensFromTheMenu, theTakeQuestionWaits, type WindowsUp } from "./appWindows";
+import { aDialogIsUp, menusAnswer, theTakeQuestionWaits, type WindowsUp } from "./appWindows";
 
 type OthersUp = Omit<WindowsUp, "inSettings" | "customizing" | "customizingStrip" | "savingLayout" | "inAbout" | "askingToApplyToTheTake">;
 
@@ -49,6 +49,7 @@ export function useAppWindows({ bridge, whole, othersUp, covered, teachSounds }:
   };
 
   const dialogIsUp = aDialogIsUp(up);
+  const menusAnswerNow = menusAnswer(up, covered);
   openSettings.current = () => {
     if (!covered && (inSettings || !dialogIsUp)) setSettingsRaised((raised) => (raised ?? 0) + 1);
   };
@@ -65,25 +66,23 @@ export function useAppWindows({ bridge, whole, othersUp, covered, teachSounds }:
       setStripMenuAt(null);
     }
   }, [dialogIsUp]);
-  const menuOpensASheet = sheetOpensFromTheMenu(up, covered);
   openCustomizeToolbar.current = () => {
-    if (menuOpensASheet && whole) setCustomizing(true);
+    if (menusAnswerNow && whole) setCustomizing(true);
   };
   openCustomizeStrip.current = () => {
-    if (menuOpensASheet) setCustomizingStrip(true);
+    if (menusAnswerNow) setCustomizingStrip(true);
   };
   openAbout.current = () => {
-    if (menuOpensASheet) setInAbout(true);
+    if (menusAnswerNow) setInAbout(true);
   };
   openTeachSounds.current = () => {
-    if (menuOpensASheet) teachSounds.open();
+    if (menusAnswerNow) teachSounds.open();
   };
 
   return {
     up,
     dialogIsUp,
-    menusAnswer: !(dialogIsUp || covered),
-    fileMenuAnswers: !covered && fileMenuAnswers(up),
+    menusAnswer: menusAnswerNow,
     settingsRaised,
     settingsClosed,
     closeSheets,

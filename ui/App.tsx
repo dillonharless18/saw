@@ -38,7 +38,7 @@ import { BROWSER_DRAWING, readPicture, type PictureDrawing } from "./chat/readPi
 import { clipOnTrack } from "./clipCommands";
 import { EMPTY_CLIPBOARD, forAnotherProject, type Clipboard } from "./clipboard";
 import { NOTHING_ON_SCREEN } from "./editorAsked";
-import { textIsSelectedOnPage } from "./keyPress";
+import { aMenuIsOpenOnPage, textIsSelectedOnPage } from "./keyPress";
 import { claudeAskingAsKept, type CreateProvider } from "./model/askingAsKept";
 import { notesForWords as notesForWordsOf } from "./model/toolRequests";
 import { NOTHING_SPENT, spentAfter, type CallUsage, type Spent } from "./model/usage";
@@ -298,7 +298,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     shownTrack,
     selectedTracks,
     latest,
-    covered,
+    answers: windows.menusAnswer,
     actions: { addTrack, newBus: (trackIds) => buses.onNew([...trackIds]), duplicateTrack, deleteTrack, setTrackSetting },
     setWhole,
     setNotice,
@@ -312,7 +312,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     else windows.openSettings();
   };
   const writeWith = useArrangementMenus({ bridge, whole, answers: windows.menusAnswer, chooseTrack, showSetting, saveLayoutAs: () => windows.setSavingLayout(true) });
-  useFileMenu(bridge, windows.fileMenuAnswers, {
+  useFileMenu(bridge, windows.menusAnswer, {
     new: files.openNewDialog,
     open: files.open,
     save: () => files.save(false),
@@ -395,6 +395,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
       creating,
       inASheet: aSheetIsUp(windows.up),
       dialogUp: dialogIsUp,
+      menuOpen: aMenuIsOpenOnPage(),
       opening,
       covered,
       selected: mixing ? 0 : selection.length,

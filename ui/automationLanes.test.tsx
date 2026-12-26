@@ -236,6 +236,20 @@ describe("deleting a point with the mouse", () => {
     expect(pointMenu()).toBeNull();
   });
 
+  it("takes Space in its right-click menu as choosing the item, and starts nothing playing", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: twoPoints }));
+    await show("Volume");
+    const user = userEvent.setup();
+
+    const sent = await sentDuring(bridge, async () => {
+      await rightClick(point(/^Volume point at 2\.1/));
+      await user.keyboard(" ");
+    });
+
+    expect(sent).toEqual([deleteAtBar2]);
+    expect(bridge.toggleCalls).toBe(0);
+  });
+
   it("deletes a point double-clicked, as one edit", async () => {
     const { bridge } = await renderApp(withSynth({ volumeCurve: twoPoints }));
     await show("Volume");
@@ -341,17 +355,15 @@ describe("deleting a point with the mouse", () => {
     expect(pointMenu()).not.toBeNull();
   });
 
-  it("closes the menu when its point goes, by undo, and doesn't bring it back", async () => {
-    const { bridge, user } = await renderApp(withSynth({ volumeCurve: twoPoints }));
+  it("closes the menu when its point goes by a change elsewhere, and doesn't bring it back", async () => {
+    const { bridge } = await renderApp(withSynth({ volumeCurve: twoPoints }));
     await show("Volume");
-    bridge.respondHistory = () => ({ project: withSynth({ volumeCurve: [twoPoints[1]] }), notes: [] });
     await rightClick(point(/^Volume point at 2\.1/));
 
-    await user.keyboard("{Meta>}z{/Meta}");
+    await act(async () => bridge.editInPlugin(withSynth({ volumeCurve: [twoPoints[1]] })));
     await waitFor(() => expect(screen.queryByRole("button", { name: /^Volume point at 2\.1/ })).toBeNull());
     expect(screen.queryByRole("menu")).toBeNull();
-    bridge.respondHistory = () => ({ project: withSynth({ volumeCurve: twoPoints }), notes: [] });
-    await user.keyboard("{Meta>}{Shift>}z{/Shift}{/Meta}");
+    await act(async () => bridge.editInPlugin(withSynth({ volumeCurve: twoPoints })));
     await waitFor(() => expect(point(/^Volume point at 2\.1/)).toBeTruthy());
 
     expect(screen.queryByRole("menu")).toBeNull();

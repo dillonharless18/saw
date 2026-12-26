@@ -180,18 +180,16 @@ describe("the editor's keys on a focused clip block", () => {
 });
 
 describe("a clip menu whose clip goes", () => {
-  it("closes for good: undo bringing the clip back does not bring the menu back", async () => {
+  it("closes for good: a change elsewhere bringing the clip back does not bring the menu back", async () => {
     const { bridge, user } = await renderApp();
     await pressBlock("Chorus");
     await focusBlock("Chorus");
     await user.keyboard("{Shift>}{F10}{/Shift}");
-    const withoutTheChorus: ProjectView = { ...song, tracks: song.tracks.map((each) => (each.id === 1 ? { ...each, clips: each.clips.slice(0, 1) } : each)), doneSteps: [1] };
-    bridge.respond = () => ({ project: withoutTheChorus, notes: [] });
-    bridge.respondHistory = () => ({ project: song, notes: [] });
+    const withoutTheChorus: ProjectView = { ...song, tracks: song.tracks.map((each) => (each.id === 1 ? { ...each, clips: each.clips.slice(0, 1) } : each)) };
 
-    await pressKey("Delete", {}, document.activeElement!);
+    await act(async () => bridge.editInPlugin(withoutTheChorus));
     expect(clipMenu()).toBeNull();
-    await pressKey("z", { metaKey: true });
+    await act(async () => bridge.editInPlugin(song));
 
     await waitFor(() => expect(blockNamed("Chorus")).toBeTruthy());
     expect(clipMenu()).toBeNull();

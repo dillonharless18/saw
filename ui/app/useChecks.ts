@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Bridge, NoteRef, NoteView, PlaceMark, ProjectView, SongStresses, TrackId } from "../bridge";
 import { findingsStillTrue, NO_FINDINGS, type Finding, type OnFindings } from "../model/findings";
 import { LYRIC_STRESS } from "../model/lyricStress";
-import { inTheOrderTrusted, isJudgedWith, markCycled, markCycledHere, rechecked, stressMarksOnRoll, wordMarksKey, wordsWithAChoice, type KeptStressCheck, type MarkReach, type StressMark } from "../model/stressMarks";
+import { beneathYourMarks, isJudgedWith, markCycled, markCycledHere, rechecked, stressMarksOnRoll, wordMarksKey, wordsWithAChoice, yourMarksThen, type KeptStressCheck, type MarkReach, type StressMark } from "../model/stressMarks";
 import { WORD_STRESS } from "../model/wordStress/chain";
 import { digitsListed, SHARED_LIST, songsOwn } from "../model/wordStress/listed";
 import { NO_PLACES_LISTED, placesListed } from "../model/stressPlaces";
@@ -61,11 +61,19 @@ export function useChecks({ shown, whole, projectsOpened, bridge, onProject, onR
   const onFindings: OnFindings = useCallback((checker, trackIds, fresh) => {
     setFindings((kept) => withFindingsFor(kept, checker, trackIds, fresh));
   }, []);
+  const beneathTheMarks = useCallback(
+    (project: ProjectView | null): StressBatch =>
+      beneathYourMarks(
+        digitsListed(SHARED_LIST, (language) => shell.current.bridge.wordStressesKept(language)),
+        WORD_STRESS,
+        songsOwn(project?.songStresses ?? NO_SONG_STRESSES),
+      ),
+    [shell],
+  );
   const stressSource = useCallback((): StressBatch => {
     const project = wholeNow.current;
-    const sharedList = digitsListed(SHARED_LIST, (language) => shell.current.bridge.wordStressesKept(language));
-    return inTheOrderTrusted(project ?? NO_WORD_MARKS, sharedList, WORD_STRESS, songsOwn(project?.songStresses ?? NO_SONG_STRESSES));
-  }, [wholeNow, shell]);
+    return yourMarksThen(project ?? NO_WORD_MARKS, beneathTheMarks(project));
+  }, [wholeNow, beneathTheMarks]);
   const onStressChecked = useCallback((kept: KeptStressCheck) => setStressChecks((checks) => new Map(checks).set(kept.trackId, kept)), []);
 
   useEffect(() => {
@@ -79,7 +87,7 @@ export function useChecks({ shown, whole, projectsOpened, bridge, onProject, onR
     if (!project) return;
     const judgedWithOthers = [...stressChecks.values()].filter((check) => !isJudgedWith(check, project));
     if (judgedWithOthers.length === 0) return;
-    Promise.all(judgedWithOthers.map(async (check) => [check, await rechecked(project, check, WORD_STRESS)] as const)).then(
+    Promise.all(judgedWithOthers.map(async (check) => [check, await rechecked(project, check, beneathTheMarks(project))] as const)).then(
       (again) => {
         const applied = stillKept(checksNow.current, again);
         setStressChecks((checks) => stressChecksAfter(checks, applied));
@@ -87,7 +95,7 @@ export function useChecks({ shown, whole, projectsOpened, bridge, onProject, onR
       },
       (error: unknown) => shell.current.onRefused(`The words' stress was not checked again: ${messageOf(error)}`),
     );
-  }, [marksNow, stressChecks, wholeNow, checksNow, shell, onFindings]);
+  }, [marksNow, stressChecks, wholeNow, checksNow, shell, onFindings, beneathTheMarks]);
 
   const setWordMark = useCallback(
     (set: (bridge: ChecksShell["bridge"]) => Promise<ProjectView>, refused: string) => {

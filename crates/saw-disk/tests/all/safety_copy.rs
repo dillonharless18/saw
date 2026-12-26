@@ -98,3 +98,18 @@ fn an_autosave_folder_outside_the_song_is_neither_written_nor_read_nor_emptied()
 
     assert_eq!(std::fs::read(&others_copy).unwrap(), before);
 }
+
+#[test]
+fn a_songs_own_stresses_come_back_whole_from_its_safety_copy() {
+    let folder = song("own-stresses");
+    let mut file: serde_json::Value = serde_json::from_str(&four_four_bars_long(4).to_file_text()).unwrap();
+    file["word_stresses"] = serde_json::json!({ "en": { "glimmerous": "100" } });
+    let project = saw_core::Project::from_file_text(&file.to_string()).unwrap();
+    let text = safety_copy_text(&project, ConversationKept { entries: &[], lyrics: &[], summary: None, set_aside: &[] }).unwrap();
+
+    keep_safety_copy(&folder, &text).unwrap();
+
+    let back = open_safety_copy(&folder).unwrap();
+    assert_eq!(back.opened.project.song_stresses(), project.song_stresses());
+    assert!(!back.opened.project.song_stresses().is_empty());
+}

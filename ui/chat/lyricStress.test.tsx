@@ -101,6 +101,25 @@ describe("SAW's word stress list, as changed by hand in Settings", () => {
     expect(toolResultOf(provider.requests[2])).not.toContain(`"the": weak word`);
   });
 
+  it.each([
+    ["the dictionary's weak", {}, 1],
+    ["the list's strong", { the: "1" }, 0],
+  ])("judges a word again by %s once its mark is cleared", async (_, listed: Record<string, string>, markedAfter) => {
+    const marked: ProjectView = { ...theSkyIsGlimmerous, stressOverrides: { en: { the: "1" } } };
+    const clear: ToolCall = { id: "m1", name: "mark_word_stress", input: { action: "clear", language: "en", word: "the", stresses: "", syllables: "", way: "", place: "" } };
+    const { user } = await renderApp([asks(check), says("All good."), asks(clear), says("Cleared.")], marked, { en: { glimmerousish: "1000", ...listed } });
+    await askClaude(user, "do my words sit right?", "All good.");
+    expect(markedInTheRoll()).toBe(0);
+
+    await askClaude(user, "forget my mark on the", "Cleared.");
+
+    if (markedAfter === 1) await waitFor(() => expect(markedInTheRoll()).toBe(1));
+    else {
+      await new Promise((settled) => setTimeout(settled, 300));
+      expect(markedInTheRoll()).toBe(0);
+    }
+  });
+
   it("is what the check uses, ahead of the dictionary, for a word the dictionary also knows", async () => {
     const { provider, user } = await renderApp([asks(check), says("All good.")], theSkyIsGlimmerous, { en: { the: "1", glimmerousish: "1000" } });
 

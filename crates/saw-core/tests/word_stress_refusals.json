@@ -1,0 +1,9 @@
+[
+  {"word": "", "stresses": "1", "why": "type a word"},
+  {"word": "two words", "stresses": "11", "why": "\"two words\" is more than one word: type one word"},
+  {"word": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "stresses": "1", "why": "\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\" is longer than 48 letters, the longest word the list keeps"},
+  {"word": "rock-on", "stresses": "11", "why": "\"rock-on\" has a character a word cannot have: use letters, digits and apostrophes"},
+  {"word": "gonna", "stresses": "", "why": "type its stress: a digit per syllable, 1 strong, 2 a bit hard, 0 weak"},
+  {"word": "gonna", "stresses": "13", "why": "\"13\" is not a stress: type a digit per syllable, 1 strong, 2 a bit hard, 0 weak"},
+  {"word": "gonna", "stresses": "11111111111111111", "why": "\"11111111111111111\" is more than 16 syllables, the most a word's stress has"}
+]

@@ -3,7 +3,8 @@ import type { NoteView, PlaceMark, ProjectView } from "../bridge";
 import { emptyProject, track } from "../testing/fakeBridge";
 import { WHOLE_TRACK } from "./barRange";
 import { checkLyricStress, type StressCheckAsked } from "./lyricStressRun";
-import { isJudgedWith, keptCheck, markCycled, markCycledHere, rechecked, stressMarksOf, type KeptStressCheck, type StressMark } from "./stressMarks";
+import { beneathYourMarks, isJudgedWith, keptCheck, markCycled, markCycledHere, rechecked, stressMarksOf, yourMarksThen, type KeptStressCheck, type StressMark } from "./stressMarks";
+import { digitsListed, SHARED_LIST, songsOwn } from "./wordStress/listed";
 import { overridesOf, YOUR_MARK } from "./wordStress/overrides";
 import { cmudictEntries, cmudictSource } from "./wordStress/cmudict";
 import { askedOneByOne, isKnown, known, stressesOfDigits, thenAskingTheRest, UNKNOWN, type Stress, type StressBatch } from "./wordStress/port";
@@ -189,6 +190,18 @@ describe("a check run again after a mark", () => {
     const cleared = await rechecked(project, marked!, DICTIONARY);
 
     expect(cleared?.findings.map((finding) => finding.about)).toEqual(["desert"]);
+  });
+
+  it("goes to the word stress list ahead of the dictionary once a mark set before the first check is cleared", async () => {
+    const project = desertSungDeSERT();
+    const markedProject = withNotes(project.notes, { en: { desert: "10" } });
+    const beneath = beneathYourMarks(digitsListed(SHARED_LIST, async () => ({ desert: "01" })), DICTIONARY, songsOwn({}));
+    const marked = await checked(markedProject, "the desert", yourMarksThen(markedProject, beneath));
+    expect(marked.answers.get("desert")).toEqual(known(YOUR_MARK, ["primary", "unstressed"]));
+
+    const cleared = await rechecked(project, marked, beneath);
+
+    expect(cleared?.answers.get("desert")).toEqual(known(SHARED_LIST, ["unstressed", "primary"]));
   });
 
   it("keeps the answers of the check it repeats, such as Claude's, without asking anyone again", async () => {

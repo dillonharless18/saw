@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use crate::common;
 
 use common::{new_session, saved_json};
-use saw_core::{MOST_KEPT_WORD_STRESSES, Project, Session, StressesToKeep, WordStresses};
+use saw_core::{MOST_KEPT_WORD_STRESSES, Project, Session, StressesToKeep, WordStressChange, WordStresses};
 use serde_json::json;
 
 fn stresses(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
@@ -140,22 +140,39 @@ fn clearing_a_language_leaves_the_others() {
     assert_eq!(cleared.in_language("es"), stresses(&[("vamo", "10")]));
 }
 
+#[derive(serde::Deserialize)]
+struct RefusalCase {
+    word: String,
+    stresses: String,
+    why: String,
+}
+
+fn refusal_cases() -> Vec<RefusalCase> {
+    serde_json::from_str(include_str!("../word_stress_refusals.json")).expect("the refusals the page shares")
+}
+
 #[test]
-fn what_is_typed_by_hand_is_refused_saying_why() {
+fn what_is_typed_by_hand_is_refused_saying_why_as_the_page_does() {
     let list = WordStresses::default();
     let refused = |word: &str, digits: &str| list.with_word_set("en", word, digits).unwrap_err();
 
-    assert_eq!(refused("", "1"), "type a word");
-    assert_eq!(refused("two words", "11"), "\"two words\" is more than one word: type one word");
-    assert_eq!(refused(&"a".repeat(49), "1"), format!("\"{}\" is longer than 48 letters, the longest word the list keeps", "a".repeat(49)));
-    assert_eq!(refused("rock-on", "11"), "\"rock-on\" has a character a word cannot have: use letters, digits and apostrophes");
-    assert_eq!(refused("Gonna", "10"), "\"Gonna\" has capitals: the list keeps words in lowercase");
-    assert_eq!(refused("gonna", ""), "type its stress: a digit per syllable, 1 strong, 2 a bit hard, 0 weak");
-    assert_eq!(refused("gonna", "13"), "\"13\" is not a stress: type a digit per syllable, 1 strong, 2 a bit hard, 0 weak");
-    assert_eq!(refused("gonna", &"1".repeat(17)), format!("\"{}\" is more than 16 syllables, the most a word's stress has", "1".repeat(17)));
+    for case in refusal_cases() {
+        assert_eq!(refused(&case.word, &case.stresses), case.why, "{} stressed {}", case.word, case.stresses);
+    }
     assert!(list.with_word_set("English", "gonna", "10").unwrap_err().contains("is not a language"));
     assert!(list.without_word("English", "gonna").unwrap_err().contains("is not a language"));
     assert!(list.without_language("English").unwrap_err().contains("is not a language"));
+    assert_eq!(refused("Gonna", "10"), "\"Gonna\" has capitals: the list keeps words in lowercase");
+}
+
+#[test]
+fn a_change_sets_removes_or_clears_as_asked() {
+    let list = list_of([english(&[("gonna", "10"), ("yeah", "1")])]);
+    let set = WordStressChange::Set { word: "gonna".to_string(), stresses: "01".to_string() };
+
+    assert_eq!(list.changed("en", &set).unwrap().in_language("en"), stresses(&[("gonna", "01"), ("yeah", "1")]));
+    assert_eq!(list.changed("en", &WordStressChange::Remove { word: "yeah".to_string() }).unwrap().in_language("en"), stresses(&[("gonna", "10")]));
+    assert!(list.changed("en", &WordStressChange::Clear).unwrap().is_empty());
 }
 
 #[test]

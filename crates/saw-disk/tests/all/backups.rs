@@ -166,3 +166,24 @@ fn a_backup_copies_no_file_that_lies_outside_the_song() {
     assert!(backup.join(PROJECT_FILE).is_file());
     assert!(!backup.join(CHAT_FILE).exists());
 }
+
+fn with_its_own_stresses(bars: u32) -> saw_core::Project {
+    let mut file: serde_json::Value = serde_json::from_str(&four_four_bars_long(bars).to_file_text()).unwrap();
+    file["word_stresses"] = serde_json::json!({ "en": { "glimmerous": "100" }, "es": { "vamo": "10" } });
+    saw_core::Project::from_file_text(&file.to_string()).unwrap()
+}
+
+#[test]
+fn a_songs_own_stresses_come_back_whole_from_its_backup() {
+    let folder = scratch_song("own-stresses");
+    let project = with_its_own_stresses(4);
+    saw_disk::save(&folder, &project).unwrap();
+    let started = start_a_backup(&folder, &four_four_bars_long(8), minute(1)).unwrap().unwrap();
+    saw_disk::save(&folder, &four_four_bars_long(8)).unwrap();
+    let kept = started.finish().unwrap();
+
+    let back = open_backup(&folder, &kept).unwrap();
+
+    assert_eq!(back.opened.project.song_stresses(), project.song_stresses());
+    assert!(!back.opened.project.song_stresses().is_empty());
+}

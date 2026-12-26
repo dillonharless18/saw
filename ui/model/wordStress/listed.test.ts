@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { inTheOrderTrusted } from "../stressMarks";
+import { beneathYourMarks, yourMarksThen } from "../stressMarks";
 import { digitsListed, SHARED_LIST, SONGS_OWN, songsOwn } from "./listed";
 import { NO_WORD_MARKS } from "./wordsMarked";
 import { YOUR_MARK } from "./overrides";
@@ -25,7 +25,7 @@ describe("the order a lyric check trusts", () => {
   it("is your marks, then the word stress list, then the dictionaries, then the song's own stresses", async () => {
     const marks = { ...NO_WORD_MARKS, stressOverrides: { en: { glimmer: "01" } } };
 
-    expect(await judged(inTheOrderTrusted(marks, sharedList, dictionary, songStresses), ["glimmer", "hello", "gonna", "sky", "tomorrow", "vamo", "never"])).toEqual({
+    expect(await judged(yourMarksThen(marks, beneathYourMarks(sharedList, dictionary, songStresses)), ["glimmer", "hello", "gonna", "sky", "tomorrow", "vamo", "never"])).toEqual({
       glimmer: `${YOUR_MARK}: 01`,
       hello: `${SHARED_LIST}: 01`,
       gonna: `${SHARED_LIST}: 10`,
@@ -39,7 +39,7 @@ describe("the order a lyric check trusts", () => {
   it("goes on without the word stress list when it cannot be read", async () => {
     const unread = digitsListed(SHARED_LIST, () => Promise.reject(new Error("the file is damaged")));
 
-    expect(await judged(inTheOrderTrusted(NO_WORD_MARKS, unread, dictionary, songStresses), ["hello", "gonna"])).toEqual({
+    expect(await judged(yourMarksThen(NO_WORD_MARKS, beneathYourMarks(unread, dictionary, songStresses)), ["hello", "gonna"])).toEqual({
       hello: `${DICTIONARY}: 10`,
       gonna: `${SONGS_OWN}: 01`,
     });

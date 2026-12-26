@@ -14,6 +14,14 @@ type Stresses = BTreeMap<String, String>;
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct WordStresses(BTreeMap<String, Stresses>);
 
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(tag = "action", rename_all = "camelCase")]
+pub enum WordStressChange {
+    Set { word: String, stresses: String },
+    Remove { word: String },
+    Clear,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StressesToKeep {
     language: String,
@@ -90,6 +98,14 @@ impl WordStresses {
         Ok(WordStresses(with_word(&self.0, &language, word, None)))
     }
 
+    pub fn changed(&self, language: &str, change: &WordStressChange) -> Result<WordStresses, String> {
+        match change {
+            WordStressChange::Set { word, stresses } => self.with_word_set(language, word, stresses),
+            WordStressChange::Remove { word } => self.without_word(language, word),
+            WordStressChange::Clear => self.without_language(language),
+        }
+    }
+
     pub fn without_language(&self, language: &str) -> Result<WordStresses, String> {
         let language = language_checked(language)?;
         let mut cleared = self.clone();
@@ -127,15 +143,17 @@ fn word_typed(word: &str) -> Result<(), String> {
     Ok(())
 }
 
+const STRESS_KEY: &str = "a digit per syllable, 1 strong, 2 a bit hard, 0 weak";
+
 fn stress_typed(digits: &str) -> Result<(), String> {
     if digits.is_empty() {
-        return Err("type its stress: a digit per syllable, 1 strong, 2 a bit hard, 0 weak".to_string());
+        return Err(format!("type its stress: {STRESS_KEY}"));
     }
     if digits.len() > MOST_STRESSED_SYLLABLES {
         return Err(format!("\"{digits}\" is more than {MOST_STRESSED_SYLLABLES} syllables, the most a word's stress has"));
     }
     if !are_stress_digits(digits) {
-        return Err(format!("\"{digits}\" is not a stress: type a digit per syllable, 1 strong, 2 a bit hard, 0 weak"));
+        return Err(format!("\"{digits}\" is not a stress: type {STRESS_KEY}"));
     }
     Ok(())
 }

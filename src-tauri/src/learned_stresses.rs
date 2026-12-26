@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::SystemTime;
 
-use saw_core::{StressesToKeep, WordStresses};
+use saw_core::{StressesToKeep, WordStressChange, WordStresses};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
@@ -268,26 +268,11 @@ pub(crate) fn word_stress_list_started_anew(state: &AppState, date: &str) -> Res
     state.learned_stresses.started_anew_on(date)
 }
 
-#[derive(Debug, Deserialize)]
-#[serde(tag = "action", rename_all = "camelCase")]
-pub(crate) enum WordStressChange {
-    Set { word: String, stresses: String },
-    Remove { word: String },
-    Clear,
-}
-
 const LARGER_THAN_SAW_READS: &str = "the list would grow larger than SAW reads: remove some words first";
 
 pub(crate) fn word_stresses_changed(state: &AppState, language: &str, change: WordStressChange) -> Result<BTreeMap<String, String>, NotKept> {
     let changed = state.learned_stresses.changed_with(
-        |learned| {
-            let changed = match &change {
-                WordStressChange::Set { word, stresses } => learned.with_word_set(language, word, stresses),
-                WordStressChange::Remove { word } => learned.without_word(language, word),
-                WordStressChange::Clear => learned.without_language(language),
-            };
-            changed.map_err(NotKept::from)
-        },
+        |learned| learned.changed(language, &change).map_err(NotKept::from),
         |_| Err(NotKept::from(LARGER_THAN_SAW_READS.to_string())),
     )?;
     Ok(changed.in_language(language))

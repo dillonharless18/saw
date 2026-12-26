@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { createFakeBridge } from "../testing/fakeBridge";
 import { project } from "../testing/rollFixture";
-import { wordStressTyped } from "../model/wordStress/typedByHand";
 import { WordStressesPane } from "./WordStressesPane";
 
 afterEach(cleanup);
@@ -34,25 +33,6 @@ async function add(user: ReturnType<typeof userEvent.setup>, word: string, stres
   await typeInto(user, within(english()).getByRole("textbox", { name: "Stress of the English word to add" }), stresses);
   await user.click(within(english()).getByRole("button", { name: "Add" }));
 }
-
-describe("what is typed by hand into the word stress list", () => {
-  it("is one word, in lowercase, with a digit per syllable", () => {
-    expect(wordStressTyped("  Glimmerous ", " 100 ")).toEqual({ word: "glimmerous", stresses: "100" });
-    expect(wordStressTyped("rock’n’roll", "102")).toEqual({ word: "rock'n'roll", stresses: "102" });
-  });
-
-  it.each([
-    ["", "1", "type a word"],
-    ["two words", "11", '"two words" is more than one word: type one word'],
-    ["a".repeat(49), "1", `"${"a".repeat(49)}" is longer than 48 letters, the longest word the list keeps`],
-    ["rock-on", "11", '"rock-on" has a character a word cannot have: use letters, digits and apostrophes'],
-    ["gonna", "", "type its stress: a digit per syllable, 1 strong, 2 a bit hard, 0 weak"],
-    ["gonna", "13", '"13" is not a stress: type a digit per syllable, 1 strong, 2 a bit hard, 0 weak'],
-    ["gonna", "1".repeat(17), `"${"1".repeat(17)}" is more than 16 syllables, the most a word's stress has`],
-  ])("refuses %j stressed %j, saying %j, as SAW's core does", (word, stresses, why) => {
-    expect(wordStressTyped(word, stresses)).toEqual({ refused: why });
-  });
-});
 
 describe("Settings' Word Stresses pane", () => {
   it("has one list per language, each saying when nothing is kept yet", async () => {

@@ -125,8 +125,8 @@ export const markCycledHere = ({ wordStresses, syllablesSung, syllable }: Stress
 export const yourMarksThen = (marks: WordMarks, rest: StressBatch): StressBatch =>
   thenAskingTheRest(overridesOf(marks.stressOverrides), thenAskingTheRest(chosenWaysOf(marks.wordWays), rest));
 
-export const inTheOrderTrusted = (marks: WordMarks, sharedList: StressBatch, dictionaries: StressBatch, songsOwn: StressBatch): StressBatch =>
-  yourMarksThen(marks, thenAskingTheRest(sharedList, thenAskingTheRest(dictionaries, songsOwn)));
+export const beneathYourMarks = (sharedList: StressBatch, dictionaries: StressBatch, songsOwn: StressBatch): StressBatch =>
+  thenAskingTheRest(sharedList, thenAskingTheRest(dictionaries, songsOwn));
 
 const answeredBefore = (beneath: StressAnswers): StressBatch => ({
   name: "the check's earlier answers",
@@ -140,8 +140,8 @@ export function stillLinedUp(project: ProjectView, asked: StressCheckAsked): boo
   return "request" in plan && "request" in wordsToAsk(plan.request, asked);
 }
 
-export async function rechecked(project: ProjectView, kept: KeptStressCheck, dictionaries: StressBatch): Promise<KeptStressCheck | null> {
+export async function rechecked(project: ProjectView, kept: KeptStressCheck, beneath: StressBatch): Promise<KeptStressCheck | null> {
   if (!stillLinedUp(project, kept.asked)) return null;
-  const source = yourMarksThen(project, thenAskingTheRest(answeredBefore(kept.beneath), dictionaries));
+  const source = yourMarksThen(project, thenAskingTheRest(answeredBefore(kept.beneath), beneath));
   return keptCheck(kept.asked, await checkLyricStress(project, kept.asked, source), project, kept.beneath);
 }

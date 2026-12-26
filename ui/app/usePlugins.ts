@@ -15,6 +15,7 @@ export interface PluginsShell {
 export function usePlugins({ bridge, setWhole, setNotice }: PluginsShell) {
   const [pluginStopped, setPluginStopped] = useState<PluginStopped | null>(null);
   const [plugins, setPlugins] = useState<PluginsView>(NO_PLUGINS_YET);
+  const sayWhyNot = useCallback((error: unknown) => setNotice(messageOf(error)), [setNotice]);
 
   useEffect(
     () =>
@@ -35,24 +36,24 @@ export function usePlugins({ bridge, setWhole, setNotice }: PluginsShell) {
     bridge
       .plugins()
       .then((asked) => changedSince || setPlugins(asked))
-      .catch((error) => setNotice(messageOf(error)));
+      .catch(sayWhyNot);
     return unsubscribe;
   }, [bridge]);
   const rescanPlugins = useCallback(() => {
     bridge
       .rescanPlugins()
       .then(setPlugins)
-      .catch((error) => setNotice(messageOf(error)));
+      .catch(sayWhyNot);
   }, [bridge]);
   const openPlugin = useCallback(
     (trackId: number) => {
-      bridge.openPluginWindow(trackId).catch((error) => setNotice(messageOf(error)));
+      bridge.openPluginWindow(trackId).catch(sayWhyNot);
     },
     [bridge],
   );
   const restartTrackPlugin = useCallback(
     (trackId: TrackId) => {
-      bridge.restartPlugin({ strip: "track", track: trackId }).catch((error) => setNotice(messageOf(error)));
+      bridge.restartPlugin({ strip: "track", track: trackId }).catch(sayWhyNot);
     },
     [bridge],
   );
@@ -61,7 +62,7 @@ export function usePlugins({ bridge, setWhole, setNotice }: PluginsShell) {
       setPluginStopped(null);
       setNotice(null);
       const { notice: _notice, ...of } = stopped;
-      bridge.restartPlugin(of).catch((error) => setNotice(messageOf(error)));
+      bridge.restartPlugin(of).catch(sayWhyNot);
     },
     [bridge],
   );

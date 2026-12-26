@@ -21,6 +21,6 @@ Considered and not taken:
 
 ## Consequences
 
-- 256 lists in about 1.6 s and the known-bug test in about 1 s (measured on this Mac).
+- 256 lists in about 1.6 s alone and 2.8 s inside the Rust suite; the known-bug test about 1 s alone and 3.1 s inside it (measured on this Mac, 2026-12-26).
 - A new way into the swap needs a step here, or the test cannot see it. A model is as good as its list of steps.
 - With Revert's check undone (bug 457) the main test fails every run with `[Leaving Revert, OutsideAppEdits, Chosen]`.

@@ -135,26 +135,41 @@ async function played(shell: CheckShell, step: CheckStep): Promise<StepReport> {
   return report;
 }
 
+interface StepsPlayed {
+  steps: StepReport[];
+  failure: string | null;
+}
+
+async function stepsPlayed(shell: CheckShell, steps: readonly CheckStep[]): Promise<StepsPlayed> {
+  const reports: StepReport[] = [];
+  for (const step of steps) {
+    const done = await played(shell, step);
+    reports.push(done);
+    if (!done.passed) return { steps: reports, failure: `"${done.name}" failed: ${done.failure}` };
+  }
+  return { steps: reports, failure: null };
+}
+
+const noScriptCalled = (script: string, scripts: Scripts): StepsPlayed => ({
+  steps: [],
+  failure: `there is no script called "${script}"; there are ${Object.keys(scripts).join(", ")}`,
+});
+
+const checkReport = (shell: CheckShell, script: string, ms: number, { steps, failure }: StepsPlayed): CheckReport => ({
+  script,
+  builtFrom: shell.builtFrom,
+  passed: failure === null,
+  ms,
+  failure,
+  steps,
+  writtenOutsideTheFolder: WRITTEN_OUTSIDE_THE_FOLDER,
+});
+
 async function reportOf(shell: CheckShell, scripts: Scripts): Promise<CheckReport> {
   const started = shell.now();
   const script = await shell.core.script();
-  const report: CheckReport = { script, builtFrom: shell.builtFrom, passed: false, ms: 0, failure: null, steps: [], writtenOutsideTheFolder: WRITTEN_OUTSIDE_THE_FOLDER };
-  const steps = Object.hasOwn(scripts, script) ? scripts[script] : undefined;
-  if (steps === undefined) {
-    report.failure = `there is no script called "${script}"; there are ${Object.keys(scripts).join(", ")}`;
-  } else {
-    for (const step of steps) {
-      const done = await played(shell, step);
-      report.steps.push(done);
-      if (!done.passed) {
-        report.failure = `"${done.name}" failed: ${done.failure}`;
-        break;
-      }
-    }
-    report.passed = report.failure === null;
-  }
-  report.ms = shell.now() - started;
-  return report;
+  const ran = Object.hasOwn(scripts, script) ? await stepsPlayed(shell, scripts[script]) : noScriptCalled(script, scripts);
+  return checkReport(shell, script, shell.now() - started, ran);
 }
 
 export async function playScript(shell: CheckShell, scripts: Scripts): Promise<CheckReport> {
@@ -162,7 +177,7 @@ export async function playScript(shell: CheckShell, scripts: Scripts): Promise<C
   try {
     report = await reportOf(shell, scripts);
   } catch (error) {
-    report = { script: "", builtFrom: shell.builtFrom, passed: false, ms: 0, failure: failureOf(error), steps: [], writtenOutsideTheFolder: WRITTEN_OUTSIDE_THE_FOLDER };
+    report = checkReport(shell, "", 0, { steps: [], failure: failureOf(error) });
   }
   try {
     await shell.core.writeReport(JSON.stringify(report, null, 2));

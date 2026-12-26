@@ -608,7 +608,8 @@ select:disabled {
 }
 
 .chat-form textarea,
-.chat-form input {
+.chat-form input,
+.word-stresses input {
   font: inherit;
   color: var(--text);
   background: var(--bg);
@@ -619,7 +620,8 @@ select:disabled {
 }
 
 .chat-form textarea:focus-visible,
-.chat-form input:focus-visible {
+.chat-form input:focus-visible,
+.word-stresses input:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
@@ -4643,18 +4645,40 @@ button.chat-picture {
   overflow-wrap: anywhere;
 }
 
-.word-stress-pattern,
-.word-stress-edit input {
+.word-stress-pattern {
   flex: 1;
   min-width: 0;
 }
 
+.word-stress-edit input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+}
+
 .word-stress-add input {
   width: 9em;
+  padding: 6px 10px;
 }
 
 .word-stress-add .settings-hint {
   flex-basis: 100%;
+}
+
+.word-stresses > button {
+  align-self: flex-start;
+}
+
+.word-stress-clearing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.word-stress-clearing p {
+  flex-basis: 100%;
+  margin: 0;
 }
 
 .checklist {

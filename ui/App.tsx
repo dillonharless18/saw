@@ -387,7 +387,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     record: () => record(),
     stripEntry: ({ id }) => chooseStripEntry(id),
   };
-  function keyTakenOnScreenNow(press: KeyPress) {
+  function keyTakenOnScreenNow(press: KeyPress, inThisWindow: boolean) {
     const { preventDefault, action } = keyOutcome(press, {
       askingToDiscard: discardAnswer !== null,
       leaving: leaving.asking !== null,
@@ -395,7 +395,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
       creating,
       inASheet: aSheetIsUp(windows.up),
       dialogUp: dialogIsUp,
-      menuOpen: aMenuIsOpenOnPage(),
+      menuOpen: inThisWindow && aMenuIsOpenOnPage(),
       opening,
       covered,
       selected: mixing ? 0 : selection.length,

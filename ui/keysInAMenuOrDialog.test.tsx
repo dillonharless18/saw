@@ -61,6 +61,15 @@ describe("a key pressed with the clip menu open", () => {
     expect(isSelected("Verse")).toBe(true);
   });
 
+  it("leaves a key pressed in a plugin's window to SAW: Space still plays", async () => {
+    const { bridge } = await showing(song, "Synth");
+    await openClipMenu("Verse");
+
+    await act(async () => bridge.pressInPlugin({ key: " ", code: "Space", metaKey: false, shiftKey: false, altKey: false, ctrlKey: false, repeat: false, typing: false }));
+
+    expect(bridge.toggleCalls).toBe(1);
+  });
+
   it("deletes nothing when no item in it can take the keyboard", async () => {
     const { bridge, user } = await showing(aloneOnItsTrack, "Synth");
     const menu = await openClipMenu("Verse");

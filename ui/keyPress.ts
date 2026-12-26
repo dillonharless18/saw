@@ -45,7 +45,9 @@ export function keyPressOf(event: KeyboardEvent): KeyPress {
   return { key, code, metaKey, shiftKey, altKey, ctrlKey, repeat, target: keyTargetOf(target) };
 }
 
-export const aMenuIsOpenOnPage = () => document.querySelector("[role=menu]") !== null;
+export function aMenuIsOpenOnPage(): boolean {
+  return document.querySelector("[role=menu]") !== null;
+}
 
 export function textIsSelectedOnPage(): boolean {
   const selected = window.getSelection();

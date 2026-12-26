@@ -27,12 +27,16 @@ menu already stopped every key.
 - **The two questions asked inside file work no longer let the File
   menu through.** Under them a File choice could only say another save
   or open had not finished; now it does nothing, as under any dialog.
+  This amends ADR 138's last consequence: no dialog has a field of its
+  own for the File menu any more.
 - **An open pop-up menu keeps the keys.** `KeyState.menuOpen`, read
   from the page by the shell (`aMenuIsOpenOnPage`: any `[role=menu]`),
   and the rule `aMenuOwnsKeys`, after the dialogs' rules: no key
   reaches the project or the app while a menu is open, and none is
   prevented, so the menu's items keep Enter and Space. ⌘. still stops
-  Claude. Each menu's own Escape closes it first.
+  Claude. Each menu's own Escape closes it first. Only a key pressed in
+  SAW's window asks: a key from a plugin's window still plays, saves
+  and undoes while a menu is left open behind it.
 - The page is asked, not React state, so a menu drawn anywhere is
   covered without telling `App`, and a menu whose items are all
   disabled, where the keyboard stays on the clip, keeps the keys too.

@@ -49,7 +49,7 @@ export function useAppWindows({ bridge, whole, othersUp, covered, teachSounds }:
   };
 
   const dialogIsUp = aDialogIsUp(up);
-  const menusAnswerNow = menusAnswer(up, covered);
+  const menusAnswering = menusAnswer(up, covered);
   openSettings.current = () => {
     if (!covered && (inSettings || !dialogIsUp)) setSettingsRaised((raised) => (raised ?? 0) + 1);
   };
@@ -67,22 +67,22 @@ export function useAppWindows({ bridge, whole, othersUp, covered, teachSounds }:
     }
   }, [dialogIsUp]);
   openCustomizeToolbar.current = () => {
-    if (menusAnswerNow && whole) setCustomizing(true);
+    if (menusAnswering && whole) setCustomizing(true);
   };
   openCustomizeStrip.current = () => {
-    if (menusAnswerNow) setCustomizingStrip(true);
+    if (menusAnswering) setCustomizingStrip(true);
   };
   openAbout.current = () => {
-    if (menusAnswerNow) setInAbout(true);
+    if (menusAnswering) setInAbout(true);
   };
   openTeachSounds.current = () => {
-    if (menusAnswerNow) teachSounds.open();
+    if (menusAnswering) teachSounds.open();
   };
 
   return {
     up,
     dialogIsUp,
-    menusAnswer: menusAnswerNow,
+    menusAnswer: menusAnswering,
     settingsRaised,
     settingsClosed,
     closeSheets,

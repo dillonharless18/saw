@@ -1,6 +1,6 @@
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex};
 
 use saw_channel::{Listening, helper_beside, home_folder, link_in, listen, refresh_link, socket_in};
 use saw_core::{ControlsChanged, ControlsToSet, Session, storage};
@@ -70,8 +70,8 @@ impl OpenSession for OpenProject {
     }
 
     fn opened(&self) -> Opened {
-        let _no_project_half_replaced = self.session.lock().unwrap_or_else(PoisonError::into_inner);
-        let where_saved = self.where_saved.lock().unwrap_or_else(PoisonError::into_inner);
+        let _no_project_half_replaced = crate::held_through_a_panic(&self.session);
+        let where_saved = crate::held_through_a_panic(&self.where_saved);
         opened_as(self.opened.load(Ordering::SeqCst), &where_saved)
     }
 
@@ -113,12 +113,12 @@ fn switch_to(app: &AppHandle, on: bool) -> Result<(), String> {
 }
 
 fn is_listening(app: &AppHandle) -> bool {
-    app.state::<AppState>().outside_apps.lock().unwrap_or_else(PoisonError::into_inner).is_some()
+    crate::held_through_a_panic(&app.state::<AppState>().outside_apps).is_some()
 }
 
 fn listening_as_switched(app: &AppHandle, on: bool) -> Result<(), String> {
     let state = app.state::<AppState>();
-    let mut listening = state.outside_apps.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut listening = crate::held_through_a_panic(&state.outside_apps);
     if !on {
         *listening = None;
         return Ok(());

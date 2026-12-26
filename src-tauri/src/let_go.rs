@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::Mutex;
 
 use saw_core::{SavePoint, Session};
 use serde::Serialize;
@@ -8,7 +8,7 @@ use serde::Serialize;
 use crate::leaving::settled_to_leave_showing;
 use crate::recorder::HandedOver;
 use crate::where_saved::WhereSaved;
-use crate::{AppState, ProjectView, lock, session_taken_now};
+use crate::{AppState, ProjectView, held_through_a_panic, lock, session_taken_now};
 
 #[cfg(test)]
 pub(crate) mod reference;
@@ -138,12 +138,8 @@ struct UntilTheOpenEnds<'a>(&'a LetGo);
 
 impl Drop for UntilTheOpenEnds<'_> {
     fn drop(&mut self) {
-        *kept(&self.0.while_opening) = None;
+        *held_through_a_panic(&self.0.while_opening) = None;
     }
-}
-
-fn kept<T>(held: &Mutex<T>) -> MutexGuard<'_, T> {
-    held.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl LetGo {
@@ -159,7 +155,7 @@ impl LetGo {
         let folder = choose()?;
         let opened = self.while_opening(before_the_panel.0, || before_the_panel.once_settled(state, settle, |let_go| open(&folder, let_go)));
         if matches!(opened, Err(NotLeft::AskFirst)) {
-            *kept(&self.folder_asked_about) = Some(folder.clone());
+            *held_through_a_panic(&self.folder_asked_about) = Some(folder.clone());
         }
         Some((folder, opened))
     }
@@ -177,26 +173,26 @@ impl LetGo {
     }
 
     fn while_opening<T>(&self, let_go: Option<Work>, open: impl FnOnce() -> T) -> T {
-        *kept(&self.while_opening) = let_go;
+        *held_through_a_panic(&self.while_opening) = let_go;
         let _until_the_open_ends = UntilTheOpenEnds(self);
         open()
     }
 
     pub(crate) fn is_all_that_stands_in(&self, state: &AppState) -> bool {
-        let let_go = *kept(&self.while_opening);
+        let let_go = *held_through_a_panic(&self.while_opening);
         only_what_was_let_go(let_go, work_as_it_stands(state))
     }
 
     pub(crate) fn take_the_folder_asked_about(&self) -> Option<PathBuf> {
-        kept(&self.folder_asked_about).take()
+        held_through_a_panic(&self.folder_asked_about).take()
     }
 
     pub(crate) fn note_before_the_new_dialog(&self, state: &AppState, unsaved_let_go: bool) {
-        *kept(&self.before_the_new_dialog) = LetGoByThePage::noted(state, unsaved_let_go).0;
+        *held_through_a_panic(&self.before_the_new_dialog) = LetGoByThePage::noted(state, unsaved_let_go).0;
     }
 
     pub(crate) fn through_a_new<T>(&self, state: &AppState, settle: impl FnOnce() -> Result<(), String>, make: impl FnOnce(LetGoByThePage) -> Result<T, NotLeft>) -> Result<T, NotLeft> {
-        let before_the_dialog = LetGoByThePage(*kept(&self.before_the_new_dialog));
+        let before_the_dialog = LetGoByThePage(*held_through_a_panic(&self.before_the_new_dialog));
         before_the_dialog.once_settled(state, settle, make)
     }
 

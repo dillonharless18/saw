@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use saw_core::{BusId, Command, CommandError, Grid, HandStep, ProjectLens, StressOverride, SyllableSplit, WordWay, Place, PlaceStress, ClipId, NoteId, LiveSetting, CountInSwitch, Metronome, NoteRef, Pad, Project, RecordInput, SCALES, Session, Sound, StripSetting, TrackKind, TimeSignature, Track, TrackId, TrackSetting};
 use saw_engine::output::OutputInfo;
@@ -193,6 +193,10 @@ pub(crate) fn track_of(project: &Project, track: TrackId) -> Option<&Track> {
 
 fn lock<'a, T>(mutex: &'a Mutex<T>, name: &str) -> Result<MutexGuard<'a, T>, String> {
     mutex.lock().map_err(|_| format!("{name} lock poisoned"))
+}
+
+fn held_through_a_panic<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn session_taken_now(session: &Mutex<Session>) -> Result<MutexGuard<'_, Session>, String> {

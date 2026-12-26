@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use saw_core::tool_input::ViewChangeAsked;
@@ -79,7 +79,7 @@ impl EditorRoute {
     }
 
     fn waiting(&self) -> MutexGuard<'_, HashMap<u64, Sender<EditorAnswer>>> {
-        self.waiting.lock().unwrap_or_else(PoisonError::into_inner)
+        crate::held_through_a_panic(&self.waiting)
     }
 }
 

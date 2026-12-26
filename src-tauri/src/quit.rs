@@ -1,4 +1,4 @@
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
 
@@ -6,7 +6,7 @@ use saw_core::Session;
 use tauri::{AppHandle, Emitter, Manager, Window, WindowEvent};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
-use crate::{AppState, ProjectView, plugin_tracks};
+use crate::{AppState, ProjectView, held_through_a_panic, plugin_tracks};
 use crate::leaving::{GIVE_UP_ON_THE_TAKE_AFTER, Wait, waiting_up_to};
 use crate::let_go::LetGo;
 use crate::recorder::{HandedOver, emit_handed_over, take_kept};
@@ -230,15 +230,11 @@ fn prompt_state(app: &AppHandle) -> &Mutex<PromptAsked> {
 }
 
 fn macos_quit(app: &AppHandle) -> MutexGuard<'_, MacosQuit> {
-    locked(&app.state::<MacosQuitState>().inner().0)
-}
-
-fn locked<S>(state: &Mutex<S>) -> MutexGuard<'_, S> {
-    state.lock().unwrap_or_else(PoisonError::into_inner)
+    held_through_a_panic(&app.state::<MacosQuitState>().inner().0)
 }
 
 fn stepped_in<S: Copy, T>(state: &Mutex<S>, step: impl FnOnce(S) -> (S, T)) -> T {
-    let mut state = locked(state);
+    let mut state = held_through_a_panic(state);
     let (next, out) = step(*state);
     *state = next;
     out

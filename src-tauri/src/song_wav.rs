@@ -4,17 +4,16 @@ use std::sync::atomic::Ordering;
 use saw_core::export::{SilentSong, WAV_ENDING, song_wav_file_name, song_wav_of};
 use saw_core::storage::StorageError;
 use saw_core::{Project, missing_audio_in_song_wav_notice};
-use saw_engine::{MOST_FRAMES_A_WAV_FILE_HOLDS, RENDER_SAMPLE_RATE, most_frames_a_stem_runs, render_to_the_end_playing_through_into};
+use saw_engine::{RENDER_SAMPLE_RATE, render_to_the_end_playing_through_into};
 use tauri::AppHandle;
 
 use crate::exporting::{
-    ALREADY_UNDER_WAY, ExportProgress, ExportUnderWay, audio_at_the_render_rate, could_not_export_words, could_not_start_words, export_starts_in, exported_project_name,
-    finished_words, tell_export_end, tell_export_progress, too_long_words, wav_rendered_into_place,
+    ALREADY_UNDER_WAY, ExportProgress, ExportUnderWay, OneFilePanel, ask_for_one_file, audio_at_the_render_rate, could_not_export_words, could_not_start_words, export_starts_in, exported_project_name,
+    finished_words, lasts_longer_than_a_wav_holds, tell_export_end, tell_export_progress, too_long_words, wav_rendered_into_place,
 };
 use crate::files::{known_folder, projects_folder};
 use crate::plugin_helpers::{HeldWhileRendering, HelperStart, playing_the_mix_through};
 use crate::plugin_tracks::offline_helper_start;
-use crate::track_export::{OneFilePanel, ask_for_one_file};
 use crate::{AppState, session_taken_now};
 
 const PANEL_TITLE: &str = "Export Song as WAV";
@@ -89,7 +88,7 @@ pub(crate) fn take_song_wav(state: &AppState, chosen: &Path, project_name: &str)
 pub(crate) fn run_song_wav(job: SongWavJob, starting: impl FnOnce(&str)) -> Result<String, String> {
     let SongWavJob { song, project_folder, chosen, project_name, helpers, .. } = &job;
     let failed = |error: StorageError| could_not_export_words(project_name, &error);
-    if most_frames_a_stem_runs(song) > MOST_FRAMES_A_WAV_FILE_HOLDS {
+    if lasts_longer_than_a_wav_holds(song) {
         return Err(too_long_words(project_name));
     }
     let folder = chosen.parent().ok_or_else(|| failed(StorageError::NotWritten(NO_FOLDER.to_string())))?;
@@ -376,7 +375,7 @@ mod tests {
             assert_eq!(take_song_wav(&state, &folder.join("Song.wav"), "Song").err(), Some(words.to_string()));
             assert_eq!(song_now(&state, "Song").err(), Some(words.to_string()));
             assert!(!folder.exists());
-            assert!(take_song_wav(&state, &folder.join("Song.wav"), "Song").is_err(), "a refused export is no longer under way, and refused again");
+            assert_eq!(take_song_wav(&state, &folder.join("Song.wav"), "Song").err(), Some(words.to_string()), "a refused export is no longer under way");
         }
     }
 
@@ -392,8 +391,8 @@ mod tests {
         );
         let never_saved = song_wav_panel(None, Some(PathBuf::from("/Music/SAW")), &exported_project_name(None));
         assert_eq!((never_saved.file_name.as_str(), never_saved.start_in), ("Untitled.wav", Some(PathBuf::from("/Music/SAW"))));
-        let asked = song_wav_panel(None, None, "Song");
-        let asked = asked.asked();
+        let panel = song_wav_panel(None, None, "Song");
+        let asked = panel.asked();
         assert_eq!((asked.filter, asked.ending), ("WAV file", "wav"));
     }
 

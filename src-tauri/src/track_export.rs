@@ -5,9 +5,8 @@ use saw_core::{Project, TrackId};
 use saw_disk::export::export_bytes;
 use serde::Serialize;
 use tauri::AppHandle;
-use tauri_plugin_dialog::DialogExt;
 
-use crate::exporting::say_export_finished;
+use crate::exporting::{OneFilePanel, ask_for_one_file, say_export_finished};
 use crate::files::{known_folder, projects_folder};
 use crate::plugin_scan::name_of;
 use crate::{AppState, lock, session_taken_now};
@@ -39,23 +38,6 @@ fn export_now(state: &AppState, pick: impl FnOnce(&Project) -> Result<TrackId, S
     let session = session_taken_now(&state.session)?;
     let project = session.project();
     track_export(project, pick(project)?, |id| name_of(&found, id).to_string())
-}
-
-pub(crate) struct OneFilePanel<'a> {
-    pub(crate) title: String,
-    pub(crate) file_name: &'a str,
-    pub(crate) filter: &'a str,
-    pub(crate) ending: &'a str,
-    pub(crate) start_in: Option<PathBuf>,
-}
-
-pub(crate) fn ask_for_one_file(app: &AppHandle, window: &tauri::WebviewWindow, asked: OneFilePanel) -> Option<PathBuf> {
-    let OneFilePanel { title, file_name, filter, ending, start_in } = asked;
-    let mut panel = app.dialog().file().set_parent(window).set_title(title).set_file_name(file_name).add_filter(filter, &[ending]);
-    if let Some(start_in) = start_in.filter(|folder| folder.is_dir()) {
-        panel = panel.set_directory(start_in);
-    }
-    panel.blocking_save_file().and_then(|chosen| chosen.into_path().ok())
 }
 
 fn ask_where(app: &AppHandle, window: &tauri::WebviewWindow, export: &TrackExport, start_in: Option<PathBuf>) -> Option<PathBuf> {

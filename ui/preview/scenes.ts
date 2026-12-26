@@ -1,4 +1,4 @@
-import type { AiAppsView, LensBlend, BusLevelView, ExamplesPicked, FileMenuItem, LevelView, LiveNotesView, MasterSideView, PluginsView, Preference, ProjectOpening, ProjectView, SavedChatEntry, TakeView, TaughtSoundView, ToneExample, ToneReading } from "../bridge";
+import type { AiAppsView, BusLevelView, ExamplesPicked, FileMenuItem, LensBlend, LevelView, LiveNotesView, MasterSideView, PluginsView, Preference, ProjectOpening, ProjectView, SavedChatEntry, TakeView, TaughtSoundView, ToneExample, ToneReading } from "../bridge";
 import type { SettingsPane } from "../settings/settingsPanes";
 import type { TrackHeadPart } from "../trackHeads";
 import type { FakeHit, NextProposal } from "../testing/fakeBridge";

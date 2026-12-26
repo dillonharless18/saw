@@ -7,7 +7,6 @@ import type { NoteView, ProjectView } from "../bridge";
 import { BLEND_LIMIT, LENS_SET_ASIDE, LENSES, lensBlock, lensOf, lensTokens, partPicked } from "../model/lenses";
 import type { ModelRequest, ToolCall } from "../model/provider";
 import { LENS_CHANGES_SYSTEM } from "../model/lensChanges";
-import { lensFound, wordsSought } from "../model/lensSearch";
 import { setLensTool } from "../model/lensTools";
 import { askClaude } from "../testing/askClaude";
 import { createFakeBridge } from "../testing/fakeBridge";
@@ -328,6 +327,9 @@ describe("the Lens panel's list", () => {
     expect(isOpen("Blues")).toBe(true);
     expect(lensesPanel().getByRole("list", { name: "What Blues will change" })).toBeTruthy();
     expect(lensesPanel().getByText("What Claude reads", { selector: "summary" })).toBeTruthy();
+    await openLens(user, "Blues");
+    expect(isOpen("Blues")).toBe(false);
+    await openLens(user, "Blues");
 
     lensesPanel().getByRole("button", { name: "More about Jazz" }).focus();
     await user.keyboard("{Enter}");
@@ -359,9 +361,8 @@ describe("the Lens panel's list", () => {
 
     await user.type(search(), "blu");
 
-    const found = LENSES.filter((lens) => lensFound(lens, wordsSought("blu")) !== null);
-    expect(builtInNames()).toEqual(found.map(({ name }) => name));
-    expect(lensesPanel().getByRole("heading", { name: `Built in (${found.length})` })).toBeTruthy();
+    expect(builtInNames()).toEqual(["Rock", "Blues", "Reggae"]);
+    expect(lensesPanel().getByRole("heading", { name: "Built in (3)" })).toBeTruthy();
     expect(lensesPanel().getByRole("radio", { name: "Blues" }).closest("li")!.querySelector(".lens-found")).toBeNull();
   });
 
@@ -370,7 +371,7 @@ describe("the Lens panel's list", () => {
 
     await user.type(search(), "triplet");
 
-    expect(builtInNames()).toEqual(LENSES.filter((lens) => lensFound(lens, wordsSought("triplet")) !== null).map(({ name }) => name));
+    expect(builtInNames()).toEqual(["Hip-hop", "Metal", "Blues", "Dubstep", "Reggae"]);
     const bluesLine = lensesPanel().getByRole("radio", { name: "Blues" }).closest("li")!;
     expect(bluesLine.textContent).toContain("Groove & drums: …8ths long-short, a triplet with its middle note left out");
     expect(within(bluesLine).getByText("triplet", { selector: "mark" })).toBeTruthy();
@@ -406,16 +407,19 @@ describe("the Lens panel's list", () => {
   it("opens the blend grid where Blend… is, above the lenses, and brings it into view when a blend starts from a lens", async () => {
     const shown = vi.fn();
     Element.prototype.scrollIntoView = shown;
-    const { user } = await openPanel();
+    try {
+      const { user } = await openPanel();
 
-    await openLens(user, "Blues");
-    await user.click(lensesPanel().getByRole("button", { name: "Start a blend from Blues" }));
+      await openLens(user, "Blues");
+      await user.click(lensesPanel().getByRole("button", { name: "Start a blend from Blues" }));
 
-    const grid = lensesPanel().getByRole("region", { name: "Blend" });
-    expect(shown.mock.contexts).toContain(grid);
-    expect(grid.compareDocumentPosition(lensesPanel().getByRole("list", { name: "Built in" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(search().compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+      const grid = lensesPanel().getByRole("region", { name: "Blend" });
+      expect(shown.mock.contexts).toContain(grid);
+      expect(grid.compareDocumentPosition(lensesPanel().getByRole("list", { name: "Built in" })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(search().compareDocumentPosition(grid) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    } finally {
+      Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+    }
   });
 });
 

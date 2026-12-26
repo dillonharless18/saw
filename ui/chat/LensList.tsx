@@ -2,9 +2,9 @@ import { useState, type KeyboardEvent } from "react";
 
 import type { LensBlend, ProjectLens } from "../bridge";
 import { picksFromLens, picksFromProject, type BlendPicks } from "../model/blendGrid";
-import { BLEND_ID, LENSES, lensNamed, lensOf, NO_LENS, type Lens } from "../model/lenses";
-import { lensFound, wordsSought, type LensFound } from "../model/lensSearch";
-import { isInUse, savedCopy } from "../model/savedLenses";
+import { lensPanelShown, type Found } from "../model/lensPanel";
+import { lensNamed, lensOf, NO_LENS, type Lens } from "../model/lenses";
+import { wordsSought } from "../model/lensSearch";
 import type { ProjectNow } from "../model/tools";
 import { BlendGrid } from "./BlendGrid";
 import { ClaudeReads, LensLine, StartBlend } from "./LensLine";
@@ -20,24 +20,9 @@ export interface LensListProps {
   onClose(): void;
 }
 
-interface Found<Item> {
-  item: Item;
-  found: LensFound;
-}
-
-const foundAmong = <Item,>(items: readonly Item[], found: (item: Item) => LensFound | null): Found<Item>[] =>
-  items.flatMap((item) => {
-    const each = found(item);
-    return each === null ? [] : [{ item, found: each }];
-  });
-
-const savedSought = (lens: LensBlend) => {
-  const copy = savedCopy(lens);
-  const read = copy === null ? null : lensOf(copy);
-  return read ?? { name: lens.name, parts: [] };
-};
-
 const savedKey = (name: string): string => `saved ${name}`;
+
+const builtInKey = (lens: Lens): string => `built-in ${lens.id}`;
 
 interface Opening {
   opened: string | null;
@@ -65,10 +50,10 @@ function BuiltInLenses({ shown, lenses }: { shown: LensesShown; lenses: readonly
             key={lens.id}
             name={lens.name}
             checked={now?.id === lens.id}
-            opened={shown.opening.opened === `built-in ${lens.id}`}
+            opened={shown.opening.opened === builtInKey(lens)}
             found={found}
             onPick={() => shown.onPick(lens.id)}
-            onOpen={() => shown.opening.open(`built-in ${lens.id}`)}
+            onOpen={() => shown.opening.open(builtInKey(lens))}
           >
             <PartLines lens={lens} />
             <SongPreview name={lens.name} lens={lens.id} projectNow={shown.projectNow} onAskClaude={shown.onAskClaude} />
@@ -107,9 +92,8 @@ function YourLenses({ shown, saved, lenses }: { shown: LensesShown; saved: Saved
           {saved.said}
         </p>
       )}
-      {noneSaved ? (
-        <p className="lens-cost">None saved yet. Build one with Blend… and Save as… to keep it for every project.</p>
-      ) : (
+      {noneSaved && <p className="lens-cost">None saved yet. Build one with Blend… and Save as… to keep it for every project.</p>}
+      {lenses.length > 0 && (
         <ul aria-label="Your lenses" className="lens-list">
           {lenses.map(({ item: lens, found }) => (
             <SavedLensChoice
@@ -177,7 +161,6 @@ function useOpening(): Opening {
 }
 
 export function LensList({ bridge, picked, projectNow, onAskClaude, onPick, onClose }: LensListProps) {
-  const now = lensOf(picked);
   const opening = useOpening();
   const savedNow = useSavedLenses(bridge);
   const saved: SavedLenses = {
@@ -195,14 +178,9 @@ export function LensList({ bridge, picked, projectNow, onAskClaude, onPick, onCl
     setPicks(from);
     setBlendStarts((starts) => starts + 1);
   };
-  const sought = wordsSought(typed);
-  const builtIn = foundAmong(LENSES, (lens) => lensFound(lens, sought));
-  const yours = foundAmong(saved.read.lenses, (lens) => lensFound(savedSought(lens), sought));
-  const unsavedBlend = now?.id === BLEND_ID && !saved.read.lenses.some((lens) => isInUse(picked, lens)) ? foundAmong([now], (lens) => lensFound(lens, sought)) : [];
-  const anySaved = saved.read.lenses.length > 0 || saved.read.trouble !== null;
-  const showsYours = sought === null || yours.length > 0 || saved.read.trouble !== null;
+  const panel = lensPanelShown(picked, saved.read, saved.said !== null, wordsSought(typed));
   const shown: LensesShown = { opening, picked, projectNow, onAskClaude, onPick, onStart };
-  const yourLenses = showsYours && <YourLenses shown={shown} saved={saved} lenses={yours} />;
+  const yourLenses = <YourLenses shown={shown} saved={saved} lenses={panel.yours} />;
   return (
     <section aria-label="Lenses" className="chat-messages lenses">
       <div className="lyrics-list-head">
@@ -226,17 +204,15 @@ export function LensList({ bridge, picked, projectNow, onAskClaude, onPick, onCl
           <BlendGrid key={blendStarts} picks={picks} projectNow={projectNow} onAskClaude={onAskClaude} onPicks={setPicks} onUse={onPick} onSave={saved.save} />
         </>
       )}
-      {sought !== null && builtIn.length + yours.length + unsavedBlend.length === 0 && (
+      {panel.nothingFound && (
         <p className="lens-cost" role="status">
           No lens has “{typed.trim()}”.
         </p>
       )}
-      {unsavedBlend.map((blend) => (
-        <BlendInUse key="blend" shown={shown} blend={blend} />
-      ))}
-      {anySaved && yourLenses}
-      {builtIn.length > 0 && <BuiltInLenses shown={shown} lenses={builtIn} />}
-      {!anySaved && yourLenses}
+      {panel.unsavedBlend && <BlendInUse shown={shown} blend={panel.unsavedBlend} />}
+      {panel.yoursAt === "before built-in" && yourLenses}
+      {panel.builtIn.length > 0 && <BuiltInLenses shown={shown} lenses={panel.builtIn} />}
+      {panel.yoursAt === "after built-in" && yourLenses}
     </section>
   );
 }

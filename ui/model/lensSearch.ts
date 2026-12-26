@@ -26,7 +26,11 @@ export function wordsSought(typed: string): WordsSought | null {
 
 const startOfWordAfter = (text: string, from: number): number => (from <= 0 ? 0 : text.indexOf(" ", from) + 1);
 
-const endOfWordBefore = (text: string, to: number): number => (to >= text.length ? text.length : text.lastIndexOf(" ", to));
+const endOfWordBefore = (text: string, after: number, to: number): number => {
+  if (to >= text.length) return text.length;
+  const space = text.lastIndexOf(" ", to);
+  return space > after ? space : to;
+};
 
 function shownWhole(line: string, at: number, length: number): Shown {
   return { before: line.slice(0, at), word: line.slice(at, at + length), after: line.slice(at + length) };
@@ -35,7 +39,7 @@ function shownWhole(line: string, at: number, length: number): Shown {
 function shownAround(text: string, at: number, length: number): Shown {
   const end = at + length;
   const from = startOfWordAfter(text, at - AROUND_BEFORE);
-  const to = endOfWordBefore(text, end + AROUND_AFTER);
+  const to = endOfWordBefore(text, end, end + AROUND_AFTER);
   return {
     before: (from > 0 ? CUT : "") + text.slice(from, at),
     word: text.slice(at, end),

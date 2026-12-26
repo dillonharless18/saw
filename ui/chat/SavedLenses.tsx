@@ -3,11 +3,11 @@ import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import type { Bridge, LensBlend, ProjectLens, SavedLensesRead } from "../bridge";
 import { messageOf } from "../errors";
 import { dismissingOnClick, useKeysBackToOpener, type Dismiss } from "../givingKeysBack";
-import { lensOf } from "../model/lenses";
+import { picksFromProject, type BlendPicks } from "../model/blendGrid";
+import { savedRead } from "../model/lensPanel";
+import type { LensFound } from "../model/lensSearch";
 import { droppedParts, droppedWorded, isInUse, renamed, savedCopy, unreadable, withoutSaved, withSaved } from "../model/savedLenses";
 import type { Checked } from "../model/toolRequests";
-import { picksFromProject, type BlendPicks } from "../model/blendGrid";
-import type { LensFound } from "../model/lensSearch";
 import { ClaudeReads, LensLine, StartBlend } from "./LensLine";
 import { PartLines } from "./LensWillChange";
 
@@ -176,7 +176,7 @@ function DroppedNote({ lens, usable }: { lens: LensBlend; usable: boolean }) {
 
 export function SavedLensChoice({ lens, picked, saved, opened, found, onPick, onOpen, onStart, children }: SavedLensChoiceProps) {
   const copy = savedCopy(lens);
-  const read = copy === null ? null : lensOf(copy);
+  const read = savedRead(lens);
   return (
     <LensLine
       name={lens.name}

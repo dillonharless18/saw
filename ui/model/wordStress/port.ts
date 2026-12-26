@@ -39,12 +39,15 @@ export interface StressBatch {
 
 export const isKnown = (answer: StressAnswer | undefined): answer is WordStress => answer !== undefined && answer !== UNKNOWN;
 
-export const wordKey = (word: string): string =>
-  word
+export const lettersKept = (typed: string): string =>
+  typed
     .toLowerCase()
     .replace(/[’‘]/g, "'")
-    .replace(/[^\p{L}\p{N}']/gu, "")
-    .replace(/^'+|'+$/g, "");
+    .replace(/[^\p{L}\p{N}']/gu, "");
+
+export const withoutEndApostrophes = (key: string): string => key.replace(/^'+|'+$/g, "");
+
+export const wordKey = (word: string): string => withoutEndApostrophes(lettersKept(word));
 
 export function oneWordKey(word: unknown): string | null {
   if (typeof word !== "string") return null;

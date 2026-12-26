@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "./App";
 import { SLIDER_END_INSET } from "./Slider";
 import type { LiveSetting, ProjectView, SoundSettings } from "./bridge";
-import { createFakeBridge, SOUNDS, track } from "./testing/fakeBridge";
+import { createFakeBridge, track } from "./testing/fakeBridge";
+import { SOUNDS } from "./testing/fakeSounds";
 import { renderLoaded } from "./testing/renderLoaded";
 import { project, useFixedRollSize } from "./testing/rollFixture";
 

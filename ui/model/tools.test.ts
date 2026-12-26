@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import type { AudioPicked, NoteRef, Selected } from "../bridge";
-import { CLAUDE_WAITS, createFakeBridge, emptyProject, settingsAsked, SOUNDS, track } from "../testing/fakeBridge";
+import { CLAUDE_WAITS, createFakeBridge, emptyProject, settingsAsked, track } from "../testing/fakeBridge";
+import { SOUNDS } from "../testing/fakeSounds";
 import { NO_VIEW_CHANGE, type ViewChange } from "../viewChange";
 import { changeClipTool, changeTrackTool, checkReported, claudeToolSpecs, copyBarsTool, exportTrackTool, NO_PROPOSALS, mixTrackTool, pickVariationTool, pluginControlsTool, readRegionTool, restartPluginTool, setAsideProposalsTool, setNotesBehindTool, setViewTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
 import { TRANSFORM_OPERATION_TABLE } from "../testing/fakeToolChecks";

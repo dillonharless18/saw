@@ -114,7 +114,6 @@ import { HARD_SIDE, PAN_CENTRE, panInWords } from "../pan";
 import { MOST_SENT, NOTHING_SENT } from "../sendAmount";
 import { AUDIO, playsOneNoteAtATime } from "../bridge";
 import { defaultsOf, SOUNDS } from "./fakeSounds";
-export { SOUNDS };
 import type { ToolName } from "../model/toolRequests";
 import type { MixCheckAsked } from "../model/mixCheck";
 import { copyOf, duplicateShift, pasteAt } from "../pianoRoll/editing";
@@ -465,6 +464,8 @@ function unsavedIn(answer: unknown): boolean | null {
   return "project" in answer ? unsavedIn(answer.project) : null;
 }
 
+const calledWith = (method: Function, args: unknown[]): unknown => (method as (...args: unknown[]) => unknown)(...args);
+
 function heedingWhetherTheMusicIsUnsaved(fake: { musicUnsaved: boolean } & Record<string, unknown>) {
   const heard = (answer: unknown) => {
     const unsaved = unsavedIn(answer);
@@ -474,7 +475,7 @@ function heedingWhetherTheMusicIsUnsaved(fake: { musicUnsaved: boolean } & Recor
   for (const [name, method] of Object.entries(fake)) {
     if (typeof method !== "function") continue;
     fake[name] = (...args: unknown[]) => {
-      const answer: unknown = (method as (...args: unknown[]) => unknown)(...args);
+      const answer = calledWith(method, args);
       return answer instanceof Promise ? answer.then(heard) : answer;
     };
   }
@@ -521,7 +522,7 @@ function showingTheKeptList(fake: KeepingAList & Record<string, unknown>) {
   for (const [name, method] of Object.entries(fake)) {
     if (typeof method !== "function") continue;
     fake[name] = (...args: unknown[]) => {
-      const answer: unknown = (method as (...args: unknown[]) => unknown)(...args);
+      const answer = calledWith(method, args);
       return answer instanceof Promise ? answer.then((settled) => withTheKeptList(settled, fake)) : answer;
     };
   }

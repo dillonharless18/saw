@@ -2,7 +2,8 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { clipOverBars, emptyProject, MASTER_AT_REST, REST_VOLUME, SOUNDS, track } from "./testing/fakeBridge";
+import { clipOverBars, emptyProject, MASTER_AT_REST, REST_VOLUME, track } from "./testing/fakeBridge";
+import { SOUNDS } from "./testing/fakeSounds";
 import { AUDIO } from "./bridge";
 import { TrackList, type TrackListProps } from "./TrackList";
 import { TRACK_HEADS_ALL_SHOWN } from "./trackHeads";

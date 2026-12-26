@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import type { NoteView, ProjectView } from "./bridge";
-import { emptyProject, PADS, SOUNDS, track } from "./testing/fakeBridge";
+import { emptyProject, PADS, track } from "./testing/fakeBridge";
+import { SOUNDS } from "./testing/fakeSounds";
 import { countingReads, type CountingReads } from "./testing/countingReads";
 import { low, project } from "./testing/rollFixture";
 import { changedTracks, firstNotShowing, neighbourOf, showTrack, trackToShowAfter } from "./tracks";

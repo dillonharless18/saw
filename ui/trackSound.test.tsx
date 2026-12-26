@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
 import type { NoteView, ProjectView } from "./bridge";
-import { createFakeBridge, PADS, SOUNDS, track } from "./testing/fakeBridge";
+import { createFakeBridge, PADS, track } from "./testing/fakeBridge";
+import { SOUNDS } from "./testing/fakeSounds";
 import { renderLoaded } from "./testing/renderLoaded";
 import { addNoteByHand, GUTTER, pressKey, project, useFixedRollSize } from "./testing/rollFixture";
 import { createScriptedProvider } from "./testing/scriptedProvider";

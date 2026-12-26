@@ -1,0 +1,7 @@
+id: no-comments-js
+valid:
+  - 'function getClientInfo() { return { name: "SAW" }; }'
+invalid:
+  - |
+    // Called by Synthesizer V.
+    function main() {}

@@ -11,8 +11,9 @@
     "tauri": "./scripts/tauri.sh",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "cargo clippy --workspace --all-targets -- -D warnings && npm run lint:ui",
+    "lint": "cargo clippy --workspace --all-targets -- -D warnings && npm run lint:ui && npm run lint:rules",
     "lint:ui": "oxlint --type-aware --deny-warnings --report-unused-disable-directives ui",
+    "lint:rules": "node_modules/@ast-grep/cli-darwin-arm64/ast-grep test --skip-snapshot-tests && node_modules/@ast-grep/cli-darwin-arm64/ast-grep scan ui crates src-tauri",
     "test:all": "npm run lint && cargo nextest run --workspace && vitest run"
   },
   "dependencies": {
@@ -22,6 +23,7 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
+    "@ast-grep/cli": "0.51.3",
     "@tauri-apps/cli": "^2.12.4",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "^16.3.3",

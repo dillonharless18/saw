@@ -1,0 +1,31 @@
+id: model-imports-no-react-ts
+language: TypeScript
+severity: error
+message: ui/model is the functional core and knows nothing of React. Put the component or hook beside the screen that draws it.
+files: ["ui/model/**"]
+rule:
+  any:
+    - kind: import_statement
+      has:
+        field: source
+        regex: ^.(react|react-dom|@testing-library/react)(/|.$)
+    - pattern: import($SOURCE)
+constraints:
+  SOURCE:
+    regex: ^.(react|react-dom|@testing-library/react)(/|.$)
+---
+id: model-imports-no-react-tsx
+language: Tsx
+severity: error
+message: ui/model is the functional core and knows nothing of React. Put the component or hook beside the screen that draws it.
+files: ["ui/model/**"]
+rule:
+  any:
+    - kind: import_statement
+      has:
+        field: source
+        regex: ^.(react|react-dom|@testing-library/react)(/|.$)
+    - pattern: import($SOURCE)
+constraints:
+  SOURCE:
+    regex: ^.(react|react-dom|@testing-library/react)(/|.$)

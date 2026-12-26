@@ -1,0 +1,27 @@
+id: one-string-comparer-ts
+language: TypeScript
+severity: error
+message: SAW has one string comparer, inTextOrder in ui/model/wordStress/inWordOrder.ts; sort with it rather than a copy.
+ignores: ["ui/model/wordStress/inWordOrder.ts"]
+files: ["ui/**"]
+rule:
+  any:
+    - pattern: '$A < $B ? -1 : $A > $B ? 1 : 0'
+    - pattern: '$A > $B ? 1 : $A < $B ? -1 : 0'
+    - pattern: '$A < $B ? -1 : $B < $A ? 1 : 0'
+    - pattern: '$A === $B ? 0 : $A < $B ? -1 : 1'
+    - pattern: '$A === $B ? 0 : $A > $B ? 1 : -1'
+---
+id: one-string-comparer-tsx
+language: Tsx
+severity: error
+message: SAW has one string comparer, inTextOrder in ui/model/wordStress/inWordOrder.ts; sort with it rather than a copy.
+ignores: ["ui/model/wordStress/inWordOrder.ts"]
+files: ["ui/**"]
+rule:
+  any:
+    - pattern: '$A < $B ? -1 : $A > $B ? 1 : 0'
+    - pattern: '$A > $B ? 1 : $A < $B ? -1 : 0'
+    - pattern: '$A < $B ? -1 : $B < $A ? 1 : 0'
+    - pattern: '$A === $B ? 0 : $A < $B ? -1 : 1'
+    - pattern: '$A === $B ? 0 : $A > $B ? 1 : -1'

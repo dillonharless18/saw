@@ -1,0 +1,39 @@
+id: no-comments-ts
+language: TypeScript
+severity: error
+message: SAW's code carries no comments. Say it in a name, a type or a test; a why the code cannot carry goes in the commit message or an ADR.
+note: Only directives a tool reads stay, such as oxlint-disable-next-line, @ts-expect-error, a triple-slash reference and @vite-ignore.
+files: ["ui/**"]
+rule:
+  kind: comment
+  not:
+    regex: ^(// oxlint-disable|// @ts-expect-error|/// <reference |/\* @vite-ignore \*/$)
+---
+id: no-comments-tsx
+language: Tsx
+severity: error
+message: SAW's code carries no comments. Say it in a name, a type or a test; a why the code cannot carry goes in the commit message or an ADR.
+note: Only directives a tool reads stay, such as oxlint-disable-next-line, @ts-expect-error, a triple-slash reference and @vite-ignore.
+files: ["ui/**"]
+rule:
+  kind: comment
+  not:
+    regex: ^(// oxlint-disable|// @ts-expect-error|/// <reference |/\* @vite-ignore \*/$)
+---
+id: no-comments-js
+language: JavaScript
+severity: error
+message: SAW's code carries no comments. Say it in a name or a test; a why the code cannot carry goes in the commit message or an ADR.
+files: ["ui/**"]
+rule:
+  kind: comment
+---
+id: no-comments-rust
+language: Rust
+severity: error
+message: SAW's code carries no comments, doc comments included. Say it in a name, a type or a test; a why the code cannot carry goes in the commit message or an ADR. An exception to a lint is #[expect(lint, reason = "…")].
+files: ["crates/**", "src-tauri/**"]
+rule:
+  any:
+    - kind: line_comment
+    - kind: block_comment

@@ -1,0 +1,35 @@
+id: tauri-only-through-the-bridge-ts
+language: TypeScript
+severity: error
+message: Only the bridge talks to Tauri. Import what you need from ui/bridge.ts.
+note: ui/check/ is the check copy's own shell (ADR 152), mounted beside the bridge, so it may reach Tauri too.
+ignores: ["ui/bridge.ts", "ui/check/**"]
+files: ["ui/**"]
+rule:
+  any:
+    - kind: import_statement
+      has:
+        field: source
+        regex: ^.@tauri-apps/
+    - pattern: import($SOURCE)
+constraints:
+  SOURCE:
+    regex: ^.@tauri-apps/
+---
+id: tauri-only-through-the-bridge-tsx
+language: Tsx
+severity: error
+message: Only the bridge talks to Tauri. Import what you need from ui/bridge.ts.
+note: ui/check/ is the check copy's own shell (ADR 152), mounted beside the bridge, so it may reach Tauri too.
+ignores: ["ui/bridge.ts", "ui/check/**"]
+files: ["ui/**"]
+rule:
+  any:
+    - kind: import_statement
+      has:
+        field: source
+        regex: ^.@tauri-apps/
+    - pattern: import($SOURCE)
+constraints:
+  SOURCE:
+    regex: ^.@tauri-apps/

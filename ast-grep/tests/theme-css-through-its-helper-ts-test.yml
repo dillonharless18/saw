@@ -1,0 +1,10 @@
+id: theme-css-through-its-helper-ts
+valid:
+  - 'import { rule, themeText } from "../testing/themeRules";'
+  - 'import "./theme.css";'
+  - 'it("sets every token as theme.css does", () => {});'
+  - 'const notices = readFileSync(join(__dirname, "notices.txt"), "utf8");'
+invalid:
+  - 'const theme = readFileSync(join(__dirname, "..", "theme.css"), "utf8");'
+  - 'const theme = fs.readFileSync("ui/theme.css", "utf8");'
+  - 'import theme from "../theme.css?raw";'

@@ -1,0 +1,10 @@
+id: no-stateful-module-regex-tsx
+valid:
+  - 'const C = /c/g; export const tidy = (s: string) => s.replace(C, "");'
+  - 'const LENS = /<lens>/g; export const all = (s: string) => [...s.matchAll(LENS)];'
+  - 'const PLAIN = /o/; export const has = (s: string) => PLAIN.test(s);'
+  - 'export const has = (s: string) => { const D = /d/g; return D.test(s); };'
+invalid:
+  - 'const ADDRESS = /x/y; export const at = (s: string) => ADDRESS.exec(s);'
+  - 'export const B = new RegExp("a", "g"); export const has = (s: string) => B.test(s);'
+  - 'const C = /c/g; export const from = (n: number) => { C.lastIndex = n; };'

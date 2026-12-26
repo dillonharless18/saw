@@ -1,0 +1,8 @@
+id: tauri-only-through-the-bridge-tsx
+valid:
+  - 'import { tauriBridge } from "./bridge";'
+  - 'vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));'
+invalid:
+  - 'import { invoke } from "@tauri-apps/api/core";'
+  - "import { listen } from '@tauri-apps/api/event';"
+  - 'const { open } = await import("@tauri-apps/plugin-dialog");'

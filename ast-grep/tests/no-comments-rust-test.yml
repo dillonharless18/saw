@@ -1,0 +1,17 @@
+id: no-comments-rust
+valid:
+  - |
+    #[expect(clippy::disallowed_methods, reason = "the one place a scratch path is made")]
+    fn scratch() {}
+  - 'fn url() -> &''static str { "https://example.com//x" }'
+invalid:
+  - |
+    // Makes the folder.
+    fn scratch() {}
+  - |
+    /// The tempo.
+    pub const TEMPO: u32 = 120;
+  - 'fn quiet() -> f32 { /* half */ 0.5 }'
+  - |
+    //! The crate.
+    pub fn f() {}

@@ -1,0 +1,83 @@
+id: no-stateful-module-regex-ts
+language: TypeScript
+severity: error
+message: A module-level regex with the g or y flag keeps lastIndex between calls, so each test or exec starts where the last one stopped. Make the regex inside the function, or drop the flag.
+note: replace, match and matchAll reset or copy the regex, so they are safe and not caught.
+files: ["ui/**"]
+rule:
+  any:
+    - pattern: $RE.test($$$)
+    - pattern: $RE.exec($$$)
+    - pattern: $RE.lastIndex
+  inside:
+    kind: program
+    stopBy: end
+    has:
+      stopBy:
+        not:
+          any:
+            - kind: program
+            - kind: export_statement
+            - kind: lexical_declaration
+      kind: variable_declarator
+      all:
+        - has:
+            field: name
+            pattern: $RE
+        - has:
+            field: value
+            any:
+              - kind: regex
+                has:
+                  field: flags
+                  regex: '[gy]'
+              - all:
+                  - pattern: new RegExp($$$)
+                  - has:
+                      field: arguments
+                      has:
+                        nthChild: 2
+                        kind: string
+                        regex: '[gy]'
+---
+id: no-stateful-module-regex-tsx
+language: Tsx
+severity: error
+message: A module-level regex with the g or y flag keeps lastIndex between calls, so each test or exec starts where the last one stopped. Make the regex inside the function, or drop the flag.
+note: replace, match and matchAll reset or copy the regex, so they are safe and not caught.
+files: ["ui/**"]
+rule:
+  any:
+    - pattern: $RE.test($$$)
+    - pattern: $RE.exec($$$)
+    - pattern: $RE.lastIndex
+  inside:
+    kind: program
+    stopBy: end
+    has:
+      stopBy:
+        not:
+          any:
+            - kind: program
+            - kind: export_statement
+            - kind: lexical_declaration
+      kind: variable_declarator
+      all:
+        - has:
+            field: name
+            pattern: $RE
+        - has:
+            field: value
+            any:
+              - kind: regex
+                has:
+                  field: flags
+                  regex: '[gy]'
+              - all:
+                  - pattern: new RegExp($$$)
+                  - has:
+                      field: arguments
+                      has:
+                        nthChild: 2
+                        kind: string
+                        regex: '[gy]'

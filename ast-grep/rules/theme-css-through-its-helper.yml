@@ -1,0 +1,41 @@
+id: theme-css-through-its-helper-ts
+language: TypeScript
+severity: error
+message: A test reads theme.css through ui/testing/themeRules.ts (themeText, rule, declares, token), not by itself.
+ignores: ["ui/testing/themeRules.ts"]
+files: ["ui/**"]
+rule:
+  any:
+    - all:
+        - any:
+            - pattern: readFileSync($$$)
+            - pattern: $FS.readFileSync($$$)
+        - has:
+            stopBy: end
+            kind: string
+            regex: theme\.css
+    - kind: import_statement
+      has:
+        field: source
+        regex: theme\.css\?
+---
+id: theme-css-through-its-helper-tsx
+language: Tsx
+severity: error
+message: A test reads theme.css through ui/testing/themeRules.ts (themeText, rule, declares, token), not by itself.
+ignores: ["ui/testing/themeRules.ts"]
+files: ["ui/**"]
+rule:
+  any:
+    - all:
+        - any:
+            - pattern: readFileSync($$$)
+            - pattern: $FS.readFileSync($$$)
+        - has:
+            stopBy: end
+            kind: string
+            regex: theme\.css
+    - kind: import_statement
+      has:
+        field: source
+        regex: theme\.css\?

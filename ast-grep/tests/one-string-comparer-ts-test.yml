@@ -1,0 +1,9 @@
+id: one-string-comparer-ts
+valid:
+  - 'words.sort(inTextOrder);'
+  - 'const byTick = (a: Note, b: Note) => a.tick - b.tick;'
+  - 'const sign = a < b ? -1 : 1;'
+invalid:
+  - 'const byWord = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);'
+  - 'words.sort((x, y) => (x.word > y.word ? 1 : x.word < y.word ? -1 : 0));'
+  - 'const order = (a: string, b: string) => (a === b ? 0 : a < b ? -1 : 1);'

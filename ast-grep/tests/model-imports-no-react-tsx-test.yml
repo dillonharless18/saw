@@ -1,0 +1,10 @@
+id: model-imports-no-react-tsx
+valid:
+  - 'import { noteKey, type NoteView } from "../bridge";'
+  - 'import { describe, expect, it } from "vitest";'
+  - 'import { reactsTo } from "./reactions";'
+invalid:
+  - 'import { useState } from "react";'
+  - 'import { createRoot } from "react-dom/client";'
+  - 'import { render } from "@testing-library/react";'
+  - 'const React = await import("react");'

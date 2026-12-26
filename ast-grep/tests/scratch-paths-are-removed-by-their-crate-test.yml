@@ -1,0 +1,46 @@
+id: scratch-paths-are-removed-by-their-crate
+valid:
+  - |
+    #[test]
+    fn keeps() {
+        let folder = saw_test_folders::scratch("keeps");
+        std::fs::create_dir_all(&folder).unwrap();
+    }
+  - |
+    #[test]
+    fn a_missing_take_is_said() {
+        let folder = scratch("missing").join("Song.saw");
+        let take = folder.join("audio/take.wav");
+        std::fs::remove_file(&take).unwrap();
+    }
+  - |
+    impl Drop for StopsWhenTold {
+        fn drop(&mut self) {
+            let _gone = std::fs::remove_dir_all(&self.folder);
+        }
+    }
+  - |
+    fn older(name: &str) {
+        let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+invalid:
+  - |
+    #[test]
+    fn tidies() {
+        let folder = saw_test_folders::scratch("tidies");
+        std::fs::create_dir_all(&folder).unwrap();
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+  - |
+    fn with_a_file() {
+        let path = scratch("file").join("settings.json");
+        fs::remove_file(path).unwrap();
+    }
+  - |
+    fn nested() {
+        let folder = scratch("nested");
+        if true {
+            remove_dir_all(&folder).ok();
+        }
+    }

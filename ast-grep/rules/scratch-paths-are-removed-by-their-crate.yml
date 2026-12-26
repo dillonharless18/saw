@@ -1,0 +1,34 @@
+id: scratch-paths-are-removed-by-their-crate
+language: Rust
+severity: error
+message: saw_test_folders removes every scratch path when the test's thread ends (ADR 119), passed or failed. Removing it by hand as well is code to read for nothing.
+files: ["crates/**", "src-tauri/**"]
+rule:
+  kind: call_expression
+  has:
+    field: function
+    regex: (^|::)(remove_dir_all|remove_file|remove_dir)$
+  all:
+    - has:
+        field: arguments
+        has:
+          any:
+            - pattern: '&$PATH'
+            - pattern: $PATH
+    - inside:
+        kind: block
+        stopBy: end
+        has:
+          stopBy: end
+          kind: let_declaration
+          all:
+            - has:
+                field: pattern
+                pattern: $PATH
+            - has:
+                field: value
+                stopBy: end
+                kind: call_expression
+                has:
+                  field: function
+                  regex: (^|::)scratch$

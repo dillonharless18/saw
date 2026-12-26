@@ -43,11 +43,12 @@ struct PluginStoppedView {
     #[serde(flatten)]
     on: StripDto,
     notice: String,
+    project: u64,
 }
 
 impl PluginStoppedView {
-    fn of(notice: PluginNotice) -> Self {
-        PluginStoppedView { on: StripDto::of(notice.strip), notice: notice.words }
+    fn of(notice: PluginNotice, project: u64) -> Self {
+        PluginStoppedView { on: StripDto::of(notice.strip), notice: notice.words, project }
     }
 }
 
@@ -106,11 +107,11 @@ pub(crate) fn plugins_view(state: &AppState) -> Result<PluginsView, String> {
     Ok(PluginsView::of(&*lock(&state.scan, "plugin scan")?, &not_running, project))
 }
 
-fn notices_now(state: &AppState) -> Result<Vec<PluginNotice>, String> {
+fn notices_in_the_project_now(state: &AppState) -> Result<(Vec<PluginNotice>, u64), String> {
     let found = found_now(state)?;
     let session = session_taken_now(&state.session)?;
-    let notices = lock(&state.plugins, "plugins")?.newly_stopped(session.project(), &found);
-    Ok(notices)
+    let mut plugins = lock(&state.plugins, "plugins")?;
+    Ok((plugins.newly_stopped(session.project(), &found), state.opened.load(Ordering::SeqCst)))
 }
 
 fn start_found(state: &AppState) -> Result<(), String> {
@@ -212,12 +213,12 @@ fn view_now(state: &AppState) -> Result<ProjectView, String> {
 
 fn watched_once(app: &AppHandle, shown: &mut PluginsNotRunning) -> Result<(), String> {
     let state = app.state::<AppState>();
-    let (Ok(notices), Ok(edited), Ok(not_running)) = (notices_now(&state), window_edits_looked_at(&state), not_running_followed(&state)) else {
+    let (Ok((notices, project)), Ok(edited), Ok(not_running)) = (notices_in_the_project_now(&state), window_edits_looked_at(&state), not_running_followed(&state)) else {
         return Err("a lock was poisoned".to_string());
     };
     states_given_back_where_curves_let_go(&state)?;
     let what_the_lanes_list_is_news = controls_followed(&state, &found_now(&state)?)?;
-    for notice in notices.into_iter().map(PluginStoppedView::of) {
+    for notice in notices.into_iter().map(|notice| PluginStoppedView::of(notice, project)) {
         if let Err(error) = app.emit(PLUGIN_STOPPED, notice) {
             eprintln!("a plugin's notice was not shown: {error}");
         }
@@ -347,6 +348,10 @@ mod tests {
     const RATE: u32 = 48_000;
     const NOT_STARTED: &[NotRunning] = &[NotRunning::Late, NotRunning::Missing];
 
+    fn notices_now(state: &AppState) -> Result<Vec<PluginNotice>, String> {
+        notices_in_the_project_now(state).map(|(notices, _project)| notices)
+    }
+
     fn instruments_now(state: &AppState, listed_as: &[NotRunning]) -> Vec<TrackId> {
         let not_running = not_running_now(state).expect("the locks");
         not_running
@@ -455,15 +460,25 @@ mod tests {
     #[test]
     fn the_page_is_told_which_tracks_plugin_stopped_and_the_notice_to_show() {
         let notice = PluginNotice { strip: StripKey::Track(TrackId(4)), words: "The plugin stopped.".to_string() };
-        assert_eq!(page_json(PluginStoppedView::of(notice)), serde_json::json!({ "strip": "track", "track": 4, "notice": "The plugin stopped." }));
+        assert_eq!(page_json(PluginStoppedView::of(notice, 2)), serde_json::json!({ "strip": "track", "track": 4, "notice": "The plugin stopped.", "project": 2 }));
     }
 
     #[test]
     fn the_page_is_told_an_effect_stopped_on_the_master_or_on_a_bus() {
         let on_the_master = PluginNotice { strip: StripKey::Master, words: "The effect stopped.".to_string() };
-        assert_eq!(page_json(PluginStoppedView::of(on_the_master)), serde_json::json!({ "strip": "master", "notice": "The effect stopped." }));
+        assert_eq!(page_json(PluginStoppedView::of(on_the_master, 0)), serde_json::json!({ "strip": "master", "notice": "The effect stopped.", "project": 0 }));
         let on_a_bus = PluginNotice { strip: StripKey::Bus(saw_core::BusId(1)), words: "The effect stopped.".to_string() };
-        assert_eq!(page_json(PluginStoppedView::of(on_a_bus)), serde_json::json!({ "strip": "bus", "bus": 1, "notice": "The effect stopped." }));
+        assert_eq!(page_json(PluginStoppedView::of(on_a_bus, 0)), serde_json::json!({ "strip": "bus", "bus": 1, "notice": "The effect stopped.", "project": 0 }));
+    }
+
+    #[test]
+    fn who_stopped_is_worked_out_with_the_project_it_was_worked_out_in() {
+        let (state, _processor) = app_state_on_an_engine(Session::new(Project::demo()), RATE);
+        assert_eq!(notices_in_the_project_now(&state).expect("the locks").1, 0);
+
+        crate::replace_session(&state, Session::new(Project::demo()), None, saw_engine::AudioPool::new(RATE)).expect("the swap");
+
+        assert_eq!(notices_in_the_project_now(&state).expect("the locks").1, 1, "the project swapped in");
     }
 
     #[test]

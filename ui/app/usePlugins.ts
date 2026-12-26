@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { Bridge, PluginStopped, PluginsTold, ProjectView, TrackId } from "../bridge";
 import { messageOf } from "../errors";
-import { answered, askFailed, asking, NOTHING_HELD_YET, shownOf, told } from "./pluginsOfTheProject";
+import { answered, askFailed, asking, NOTHING_HELD_YET, ofTheProjectShown, shownOf, told } from "./pluginsOfTheProject";
 import type { SetNotice } from "./setNotice";
 
 export interface PluginsShell {
@@ -13,19 +13,12 @@ export interface PluginsShell {
 }
 
 export function usePlugins({ bridge, setWhole, setNotice, projectsOpened }: PluginsShell) {
-  const [pluginStopped, setPluginStopped] = useState<PluginStopped | null>(null);
+  const [stoppedTold, setStoppedTold] = useState<PluginStopped | null>(null);
   const [held, setHeld] = useState(NOTHING_HELD_YET);
   const asks = useRef(0);
   const sayWhyNot = useCallback((error: unknown) => setNotice(messageOf(error)), [setNotice]);
 
-  useEffect(
-    () =>
-      bridge.onPluginStopped((stopped) => {
-        setPluginStopped(stopped);
-        setNotice(stopped.notice);
-      }),
-    [bridge],
-  );
+  useEffect(() => bridge.onPluginStopped(setStoppedTold), [bridge]);
   useEffect(() => bridge.onPluginEdited(setWhole), [bridge]);
   useEffect(() => bridge.onPluginKnobFollows(setNotice), [bridge]);
   const take = useCallback((view: PluginsTold) => setHeld((now) => told(now, view)), []);
@@ -62,15 +55,19 @@ export function usePlugins({ bridge, setWhole, setNotice, projectsOpened }: Plug
   );
   const restartPlugin = useCallback(
     (stopped: PluginStopped) => {
-      setPluginStopped(null);
+      setStoppedTold(null);
       setNotice(null);
-      const { notice: _notice, ...of } = stopped;
+      const { notice: _notice, project: _project, ...of } = stopped;
       bridge.restartPlugin(of).catch(sayWhyNot);
     },
     [bridge],
   );
 
   const plugins = useMemo(() => shownOf(held, projectsOpened), [held, projectsOpened]);
+  const pluginStopped = ofTheProjectShown(stoppedTold, held, projectsOpened);
+  useEffect(() => {
+    if (pluginStopped !== null) setNotice(pluginStopped.notice);
+  }, [pluginStopped]);
 
   return { plugins, pluginStopped, rescanPlugins, openPlugin, restartTrackPlugin, restartPlugin };
 }

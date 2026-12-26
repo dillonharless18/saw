@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { PluginNotRunning, PluginsTold } from "../bridge";
-import { answered, askFailed, asking, NOTHING_HELD_YET, shownOf, told, type PluginsHeld } from "./pluginsOfTheProject";
+import { answered, askFailed, asking, NOTHING_HELD_YET, ofTheProjectShown, shownOf, told, type PluginsHeld } from "./pluginsOfTheProject";
 
 const MISSING: PluginNotRunning = { of: { strip: "track", track: 2 }, effect: 0, slot: 12, state: "missing" };
 const STARTING: PluginNotRunning = { of: { strip: "track", track: 2 }, effect: 1, state: "starting" };
@@ -81,5 +81,39 @@ describe("which plugins view the page shows", () => {
     const takingTheNext = askFailed(failing, 2);
     expect(shownOf(takingTheNext, 1).notRunning).toEqual([]);
     expect(shownOf(told(takingTheNext, viewOf(4, [STARTING])), 1).notRunning).toEqual([STARTING]);
+  });
+});
+
+describe("which plugin-stopped notice the page shows", () => {
+  const stoppedIn = (project: number) => ({ strip: "track" as const, track: 2, notice: "The plugin stopped.", project });
+
+  it("shows one of the project it knows it shows", () => {
+    const stopped = stoppedIn(3);
+
+    expect(ofTheProjectShown(stopped, knownFor(0, viewOf(3)), 0)).toBe(stopped);
+  });
+
+  it("shows none of another project, earlier or later", () => {
+    const held = knownFor(0, viewOf(3));
+
+    expect(ofTheProjectShown(stoppedIn(2), held, 0)).toBeNull();
+    expect(ofTheProjectShown(stoppedIn(4), held, 0)).toBeNull();
+  });
+
+  it("shows none in the very render that shows another project, nor while the page asks which it is", () => {
+    const held = knownFor(0, viewOf(3));
+
+    expect(ofTheProjectShown(stoppedIn(3), held, 1)).toBeNull();
+    expect(ofTheProjectShown(stoppedIn(4), asking(held, 2, 1), 1)).toBeNull();
+  });
+
+  it("shows one told while the page asked once the answer names its project", () => {
+    const held = answered(asking(knownFor(0, viewOf(3)), 2, 1), 2, viewOf(4));
+
+    expect(ofTheProjectShown(stoppedIn(4), held, 1)).toEqual(stoppedIn(4));
+  });
+
+  it("shows nothing when none was told", () => {
+    expect(ofTheProjectShown(null, knownFor(0, viewOf(3)), 0)).toBeNull();
   });
 });

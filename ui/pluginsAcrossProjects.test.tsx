@@ -239,3 +239,77 @@ describe("a plugin really missing in the project now shown", () => {
     expect(effectStatus(LOWPASS_SHOWN)).not.toBeNull();
   });
 });
+
+const STOPPED = `The plugin “${DLS.id}” on “${track.name}” stopped, so that track is silent. Restart it to hear it again.`;
+const stoppedOnTheTrack = { strip: "track" as const, track: track.id, notice: STOPPED };
+const notice = () => screen.queryByRole("alert")?.textContent ?? null;
+const restart = () => screen.queryByRole("button", { name: "Restart" });
+
+describe("a plugin-stopped notice", () => {
+  it("about the song just left, arriving after Open, shows nothing and offers no Restart", async () => {
+    const { bridge } = await opened(project, found, OPENED, found);
+    await shownOpened();
+    await waitFor(() => expect(bridge.pluginsProject).toBe(1));
+
+    act(() => bridge.stopPlugin(stoppedOnTheTrack, 0));
+
+    expect(notice()).toBeNull();
+    expect(restart()).toBeNull();
+  });
+
+  it("about the song just left, told while the page asks, never shows", async () => {
+    const app = await launched(project, found);
+    opening(app.bridge, OPENED);
+    let answer = () => {};
+    app.bridge.pluginsGate = new Promise((given) => (answer = given));
+    await app.user.keyboard(OPEN);
+    await shownOpened();
+
+    act(() => app.bridge.stopPlugin(stoppedOnTheTrack, 0));
+    await act(async () => answer());
+
+    expect(notice()).toBeNull();
+    expect(restart()).toBeNull();
+  });
+
+  it("on screen when another song is opened goes, with its Restart", async () => {
+    const { bridge, user } = await launched(project, found);
+    act(() => bridge.stopPlugin(stoppedOnTheTrack));
+    expect(restart()).not.toBeNull();
+    opening(bridge, OPENED);
+
+    await user.keyboard(OPEN);
+    await shownOpened();
+
+    expect(notice()).toBeNull();
+    expect(restart()).toBeNull();
+  });
+
+  it("about the song now open still shows, and Restart restarts its strip", async () => {
+    const { bridge, user } = await opened(project, found, OPENED, found);
+    await shownOpened();
+    await waitFor(() => expect(bridge.pluginsProject).toBe(1));
+
+    act(() => bridge.stopPlugin(stoppedOnTheTrack, 1));
+    expect(notice()).toBe(STOPPED);
+    await user.click(restart()!);
+
+    expect(bridge.restartPluginCalls).toEqual([{ strip: "track", track: track.id }]);
+  });
+
+  it("about the song now open, told while the page asks, shows once the answer names it", async () => {
+    const app = await launched(project, found);
+    opening(app.bridge, OPENED);
+    let answer = () => {};
+    app.bridge.pluginsGate = new Promise((given) => (answer = given));
+    await app.user.keyboard(OPEN);
+    await shownOpened();
+
+    act(() => app.bridge.stopPlugin(stoppedOnTheTrack, 1));
+    expect(restart()).toBeNull();
+    await act(async () => answer());
+
+    expect(notice()).toBe(STOPPED);
+    expect(restart()).not.toBeNull();
+  });
+});

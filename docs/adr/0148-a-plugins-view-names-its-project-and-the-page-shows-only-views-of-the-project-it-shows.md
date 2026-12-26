@@ -46,7 +46,10 @@ effects outrank it.
   a moment. The launch project is normally empty, so nothing shows.
 - If the shell swaps and the command then fails, the page keeps the old
   project and now drops the new project's views until the next open (bug 593).
+  Amended by ADR 168: once the swap took place the answer is the new song.
 - The swap is unchanged. Claude's words about plugins not running come from
   the session's list, which was already the new project's.
 - A stopped plugin's notice (`plugin-stopped`) names no project, so a late one
   from the project left can still show its notice and Restart (bug 592).
+  Amended by ADR 168: the notice names its project, and the page shows only
+  one of the project it shows.

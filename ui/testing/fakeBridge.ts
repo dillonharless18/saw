@@ -2282,9 +2282,9 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async showInFinder(path: string) {
       fake.shownInFinder.push(path);
     },
-    stopPlugin: (_stopped: PluginStopped) => {},
+    stopPlugin: (_stopped: EffectStrip & { notice: string }, _project?: number) => {},
     onPluginStopped: listenedBy<PluginStopped>((emit) => {
-      fake.stopPlugin = emit;
+      fake.stopPlugin = (stopped, project = fake.pluginsProject) => emit({ ...stopped, project });
     }),
     restartPluginCalls: [] as EffectStrip[],
     async restartPlugin(of: EffectStrip) {

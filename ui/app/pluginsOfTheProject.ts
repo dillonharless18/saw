@@ -51,5 +51,11 @@ export function askFailed(held: PluginsHeld, ask: number): PluginsHeld {
   return meanwhile === null ? { ...held, knowing: { kind: "takingTheNext" } } : knownAs(meanwhile, held.forOpened);
 }
 
+const projectShown = (held: PluginsHeld, opened: number): number | null =>
+  held.knowing.kind === "known" && held.forOpened === opened ? held.knowing.project : null;
+
 export const shownOf = (held: PluginsHeld, opened: number): PluginsView =>
-  held.knowing.kind === "known" && held.forOpened === opened ? held.view : { ...held.view, notRunning: [] };
+  projectShown(held, opened) === null ? { ...held.view, notRunning: [] } : held.view;
+
+export const ofTheProjectShown = <Told extends { readonly project: number }>(told: Told | null, held: PluginsHeld, opened: number): Told | null =>
+  told !== null && told.project === projectShown(held, opened) ? told : null;

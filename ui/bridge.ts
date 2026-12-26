@@ -17,7 +17,7 @@ import type { ToolbarHidden } from "./toolbar/toolbarItems";
 
 export type EffectStrip = { strip: "track"; track: TrackId } | { strip: "bus"; bus: BusId } | { strip: "master" };
 
-export type PluginStopped = EffectStrip & { notice: string };
+export type PluginStopped = EffectStrip & { notice: string; project: number };
 
 export interface EffectControl {
   id: number;

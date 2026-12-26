@@ -1,6 +1,6 @@
 import { AboutWindow } from "../about/AboutWindow";
 import { NOTICES_SHIPPED } from "../about/notices";
-import type { AskFirst, Bridge, ProjectView } from "../bridge";
+import type { AskFirst, Bridge, OpenedProject } from "../bridge";
 import { DiscardProposalDialog } from "../DiscardProposalDialog";
 import { ExportSilentDialog } from "../ExportSilentDialog";
 import { SaveLayoutSheet } from "../layouts/SaveLayoutSheet";
@@ -29,7 +29,7 @@ export interface FileDialogs {
   readonly createError: string | null;
   readonly opening: boolean;
   readonly blocked: string | null;
-  readonly makeNew: (make: () => Promise<ProjectView | AskFirst>) => void;
+  readonly makeNew: (make: () => Promise<OpenedProject | AskFirst>) => void;
   readonly saveFirstAnswer: Answer;
   readonly leaving: { readonly leaving: Leaving };
 }

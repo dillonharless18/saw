@@ -1692,7 +1692,8 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.leavingForNewLettingUnsavedGo.push(unsavedLetGo);
     },
     newProjectCalls: [] as TimeSignature[],
-    async newProject(meter: TimeSignature): Promise<ProjectView | AskFirst> {
+    noticeOnNew: null as string | null,
+    async newProject(meter: TimeSignature): Promise<OpenedProject | AskFirst> {
       fake.newProjectCalls.push(meter);
       const changedLate = fake.changedLateSoAskFirst.shift();
       if (changedLate) return { askFirst: changedLate };
@@ -1703,7 +1704,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       forgetProposals();
       const ticksPerBeat = (960 * 4) / meter.denominator;
       const ticksPerBar = ticksPerBeat * meter.numerator;
-      return {
+      const made = {
         ...emptyProject,
         timeSignature: meter,
         ticksPerBeat,
@@ -1712,6 +1713,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
         lengthTicks: 4 * ticksPerBar,
         cycleRange: { startTick: 0, endTick: 4 * ticksPerBar },
       };
+      return { project: made, name: null, notice: fake.noticeOnNew };
     },
     demoCalls: 0,
     demo: {
@@ -1719,7 +1721,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       tempoBpm: 110,
       notes: [{ clipId: 1, noteId: 1, trackId: 1, pitch: 57, startTick: 0, durationTicks: 420, velocity: 100, lyric: "" }],
     } as ProjectView,
-    async newFromDemo(): Promise<ProjectView | AskFirst> {
+    async newFromDemo(): Promise<OpenedProject | AskFirst> {
       fake.demoCalls += 1;
       const changedLate = fake.changedLateSoAskFirst.shift();
       if (changedLate) return { askFirst: changedLate };
@@ -1728,7 +1730,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       savedIn(null);
       reportStopped();
       forgetProposals();
-      return fake.demo;
+      return { project: fake.demo, name: null, notice: fake.noticeOnNew };
     },
     savedAs: null as string | null,
     async projectName(): Promise<string | null> {

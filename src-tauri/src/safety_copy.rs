@@ -12,7 +12,7 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 
 use crate::quit::has_unsaved_work_in;
 use crate::where_saved::WhereSaved;
-use crate::{AppState, lock};
+use crate::{AppState, held_through_a_panic, lock};
 
 pub(crate) const PAUSE_BEFORE_COPYING: Duration = Duration::from_secs(3);
 const LOOK_EVERY: Duration = Duration::from_secs(1);
@@ -135,6 +135,11 @@ pub(crate) fn hold_conversation(state: &AppState, entries: &[ChatEntry], lyrics:
     }
 }
 
+#[cfg(test)]
+pub(crate) fn the_brought_back_conversation(state: &AppState) -> &Mutex<Option<SavedChat>> {
+    &state.safety_copies.brought_back
+}
+
 pub(crate) fn brought_back_conversation(state: &AppState) -> Result<Option<SavedChat>, String> {
     Ok(lock(&state.safety_copies.brought_back, "brought back conversation")?.clone())
 }
@@ -241,16 +246,15 @@ pub(crate) fn leaving<T, E: From<String>>(state: &AppState, open: impl FnOnce() 
         }
     })?;
     copying.watch = Watch::default();
-    if lock(&state.safety_copies.brought_back, "brought back conversation")?.is_some() {
-        copying.kept_at = lock(&state.where_saved, "where saved").ok().and_then(|where_saved| place_of(&where_saved, state.safety_copies.never_saved_place()));
+    if held_through_a_panic(&state.safety_copies.brought_back).is_some() {
+        copying.kept_at = place_of(&held_through_a_panic(&state.where_saved), state.safety_copies.never_saved_place());
     }
     Ok(opened)
 }
 
-pub(crate) fn hold_brought_back(state: &AppState, chat: SavedChat) -> Result<(), String> {
+pub(crate) fn hold_brought_back(state: &AppState, chat: SavedChat) {
     hold_conversation(state, &chat.entries, &chat.lyrics, chat.summary.as_ref());
-    *lock(&state.safety_copies.brought_back, "brought back conversation")? = Some(chat);
-    Ok(())
+    *held_through_a_panic(&state.safety_copies.brought_back) = Some(chat);
 }
 
 fn forget_at(place: &Path) {

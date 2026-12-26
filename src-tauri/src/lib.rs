@@ -251,7 +251,16 @@ fn with_the_switch_of(old: &Session, mut new: Session) -> Session {
 
 #[cfg(test)]
 fn replace_session(state: &AppState, replacement: Session, folder: Option<PathBuf>, audio: AudioPool) -> Result<ProjectView, String> {
-    replace_session_telling(state, replacement, folder, audio, testing::whatever_stands, |_| {})
+    replace_session_telling(state, replacement, folder, audio, testing::whatever_stands, |_| {}).map(|swapped| swapped.view)
+}
+
+pub(crate) struct SwappedIn {
+    view: ProjectView,
+    notice: Option<String>,
+}
+
+fn plugins_not_started_words(why: &str) -> String {
+    format!("The song's plugins could not be started: {why}.")
 }
 
 fn replace_session_telling<E: From<String>>(
@@ -261,7 +270,7 @@ fn replace_session_telling<E: From<String>>(
     audio: AudioPool,
     leave: impl FnOnce(&let_go::Standing) -> Result<(), E>,
     on_step: impl FnMut(helper_starts::PluginsStarted),
-) -> Result<ProjectView, E> {
+) -> Result<SwappedIn, E> {
     let (view, starts) = {
         let mut session = session_taken_now(&state.session)?;
         let mut where_saved = lock(&state.where_saved, "where saved")?;
@@ -299,9 +308,12 @@ fn replace_session_telling<E: From<String>>(
         (ProjectView::of(&session), starts)
     };
     if starts.is_empty() {
-        return Ok(view);
+        return Ok(SwappedIn { view, notice: None });
     }
-    Ok(ProjectView::of(&*handed_over(state, starts.started_telling(on_step))?))
+    Ok(match handed_over(state, starts.started_telling(on_step)) {
+        Ok(session) => SwappedIn { view: ProjectView::of(&session), notice: None },
+        Err(why) => SwappedIn { view, notice: Some(plugins_not_started_words(&why)) },
+    })
 }
 
 #[tauri::command]
@@ -315,23 +327,23 @@ fn new_project(
     state: tauri::State<'_, AppState>,
     let_go: tauri::State<'_, let_go::LetGo>,
     time_signature: TimeSignatureDto,
-) -> Result<let_go::OrAskFirst<ProjectView>, String> {
+) -> Result<let_go::OrAskFirst<files::OpenedProject>, String> {
     made_new_or_asking_first(&app, &state, &let_go, Project::empty(time_signature.asked()?))
 }
 
-fn made_new_or_asking_first(app: &AppHandle, state: &AppState, let_go: &let_go::LetGo, project: Project) -> Result<let_go::OrAskFirst<ProjectView>, String> {
-    let made = let_go.making_new_once_settled(state, |handed_over| recorder::emit_handed_over(app, handed_over), |leave| made_new(state, project, leave));
+fn made_new_or_asking_first(app: &AppHandle, state: &AppState, let_go: &let_go::LetGo, project: Project) -> Result<let_go::OrAskFirst<files::OpenedProject>, String> {
+    let made = let_go.making_new_once_settled(state, |handed_over| recorder::emit_handed_over(app, handed_over), |leave| made_new(state, project, leave).map(files::OpenedProject::new_song));
     backups::show_in_the_menu(app);
     let_go::left_or_asking_first(state, made)
 }
 
-fn made_new<E: From<String>>(state: &AppState, project: Project, leave: impl FnOnce(&let_go::Standing) -> Result<(), E>) -> Result<ProjectView, E> {
+fn made_new<E: From<String>>(state: &AppState, project: Project, leave: impl FnOnce(&let_go::Standing) -> Result<(), E>) -> Result<SwappedIn, E> {
     let project = layouts::with_the_layout_of(&*session_taken_now(&state.session)?, project);
     safety_copy::leaving(state, || replace_session_telling(state, Session::new(project), None, AudioPool::new(state.sample_rate), leave, |_| {}))
 }
 
 #[tauri::command(async)]
-fn new_from_demo(app: AppHandle, state: tauri::State<'_, AppState>, let_go: tauri::State<'_, let_go::LetGo>) -> Result<let_go::OrAskFirst<ProjectView>, String> {
+fn new_from_demo(app: AppHandle, state: tauri::State<'_, AppState>, let_go: tauri::State<'_, let_go::LetGo>) -> Result<let_go::OrAskFirst<files::OpenedProject>, String> {
     made_new_or_asking_first(&app, &state, &let_go, Project::demo())
 }
 

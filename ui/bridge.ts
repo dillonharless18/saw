@@ -1122,8 +1122,8 @@ export interface Bridge {
   keyboards(): Promise<KeyboardName[]>;
   getProject(): Promise<ProjectView>;
   leavingForNew(unsavedLetGo: boolean): Promise<void>;
-  newProject(meter: TimeSignature): Promise<ProjectView | AskFirst>;
-  newFromDemo(): Promise<ProjectView | AskFirst>;
+  newProject(meter: TimeSignature): Promise<OpenedProject | AskFirst>;
+  newFromDemo(): Promise<OpenedProject | AskFirst>;
   projectName(): Promise<string | null>;
   saveProject(saveAs: boolean): Promise<NamedProject | null>;
   openProject(unsavedLetGo: boolean): Promise<OpenedProject | AskFirst | null>;
@@ -1448,8 +1448,8 @@ export const tauriBridge: Bridge = {
   keyboards: () => invoke<KeyboardName[]>("keyboards"),
   getProject: () => invoke<ProjectView>("get_project"),
   leavingForNew: (unsavedLetGo) => invoke<void>("leaving_for_new", { unsavedLetGo }),
-  newProject: (meter) => invoke<ProjectView | AskFirst>("new_project", { timeSignature: meter }),
-  newFromDemo: () => invoke<ProjectView | AskFirst>("new_from_demo"),
+  newProject: (meter) => invoke<OpenedProject | AskFirst>("new_project", { timeSignature: meter }),
+  newFromDemo: () => invoke<OpenedProject | AskFirst>("new_from_demo"),
   projectName: () => invoke<string | null>("project_name"),
   saveProject: (saveAs) => invoke<NamedProject | null>("save_project", { saveAs }),
   openProject: (unsavedLetGo) => invoke<OpenedProject | AskFirst | null>("open_saved_project", { unsavedLetGo }),

@@ -97,7 +97,7 @@ fn new_and_new_from_demo_keep_the_layout_in_the_window_and_are_not_edited() {
     let (state, _processor) = app_state_on_an_engine(a_new_project(), SAMPLE_RATE);
     state.session.lock().unwrap().set_layout(mixing());
 
-    let view = page_json(made_new(&state, Project::demo(), crate::testing::whatever_stands).unwrap());
+    let view = page_json(made_new(&state, Project::demo(), crate::testing::whatever_stands).unwrap().view);
 
     assert_eq!(view["trackHeads"]["pan"], false);
     assert_eq!(view["clipsShown"], true);
@@ -141,7 +141,7 @@ fn write_or_mix_stays_as_it_is_when_a_new_project_is_made() {
     let (state, _processor) = app_state_on_an_engine(a_new_project(), SAMPLE_RATE);
     arranged(&state, Arrangement::Mix).unwrap();
 
-    let view = page_json(made_new(&state, Project::demo(), crate::testing::whatever_stands).unwrap());
+    let view = page_json(made_new(&state, Project::demo(), crate::testing::whatever_stands).unwrap().view);
 
     assert_eq!(view["arrangement"], "mix");
     assert_eq!(view["unsaved"], false);

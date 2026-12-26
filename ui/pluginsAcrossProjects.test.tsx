@@ -66,7 +66,7 @@ async function newWith({ bridge, user }: Launched, made: ProjectView, ofTheNew: 
   const making = bridge.newProject.bind(bridge);
   bridge.newProject = async (meter) => {
     const answer = await making(meter);
-    return asksFirst(answer) ? answer : { ...answer, tracks: made.tracks };
+    return asksFirst(answer) ? answer : { ...answer, project: { ...answer.project, tracks: made.tracks } };
   };
   bridge.pluginsView = ofTheNew;
   await user.keyboard("{Meta>}n{/Meta}");

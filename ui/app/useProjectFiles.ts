@@ -56,7 +56,7 @@ export function useProjectFiles({
 
   const askFirst = useRef<(leavingFor: AlreadyChosen, about: ProjectView) => void>(() => {});
 
-  const replaceWithNew = useCallback((open: () => Promise<ProjectView | AskFirst>) => {
+  const replaceWithNew = useCallback((open: () => Promise<OpenedProject | AskFirst>) => {
     if (projectWorkUnderWay.current) return;
     projectWorkUnderWay.current = true;
     setCreateError(null);
@@ -64,9 +64,9 @@ export function useProjectFiles({
     open()
       .then((opened) => {
         if (asksFirst(opened)) return askFirst.current("newChosen", opened.askFirst);
-        startOn(opened);
-        setSavedAs(null);
-        setNotice(null);
+        startOn(opened.project);
+        setSavedAs(opened.name);
+        setNotice(opened.notice);
         setCreating(false);
       })
       .catch((error) => setCreateError(messageOf(error)))
@@ -140,9 +140,9 @@ export function useProjectFiles({
     [bridge],
   );
 
-  const chosenNew = useRef<(() => Promise<ProjectView | AskFirst>) | null>(null);
+  const chosenNew = useRef<(() => Promise<OpenedProject | AskFirst>) | null>(null);
   const makeNew = useCallback(
-    (make: () => Promise<ProjectView | AskFirst>) => {
+    (make: () => Promise<OpenedProject | AskFirst>) => {
       chosenNew.current = make;
       replaceWithNew(make);
     },

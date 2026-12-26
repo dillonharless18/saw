@@ -51,8 +51,8 @@ async function freshProject(run: CheckRun): Promise<ProjectView> {
   await run.bridge.leavingForNew(true);
   const made = await run.bridge.newProject(FOUR_FOUR);
   sure(!asksFirst(made), "a new project asked first");
-  run.show(made);
-  return made;
+  run.show(made.project);
+  return made.project;
 }
 
 async function synthWithANote(run: CheckRun, project: ProjectView): Promise<TrackView> {

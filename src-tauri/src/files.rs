@@ -16,7 +16,7 @@ use crate::let_go::{AskedInItsOwnAlert, LetGo, NotLeft, OrAskFirst, Standing, le
 use crate::safety_copy::{self, KeptFor, Opening};
 use crate::summaries_made;
 use crate::where_saved::{ChatHolds, ConversationWaits, Music, WhereSaved};
-use crate::{AppState, ProjectView, layouts, lock, replace_session_telling, session_taken_now};
+use crate::{AppState, ProjectView, SwappedIn, layouts, lock, replace_session_telling, session_taken_now};
 
 #[cfg(test)]
 mod audio_on_open;
@@ -227,6 +227,12 @@ pub(crate) struct OpenedProject {
     notice: Option<String>,
 }
 
+impl OpenedProject {
+    pub(crate) fn new_song(swapped: SwappedIn) -> OpenedProject {
+        OpenedProject { project: swapped.view, name: None, notice: swapped.notice }
+    }
+}
+
 #[tauri::command(async)]
 pub(crate) fn open_saved_project(
     app: AppHandle,
@@ -363,9 +369,9 @@ fn replace_with_brought_back<E: From<String>>(
     let missing = audio_missing(&project, |id| audio.buffer(id).is_some());
     let notice = notices_joined([missing_audio_notice(&project, &missing), reverb_left_behind.notice()]);
     let session = with_the_set_aside_of(Session::brought_back(project), chat.clone()).with_audio_missing(missing);
-    let view = replace_session_telling(state, session, folder.map(Path::to_path_buf), audio, leave, on_step)?;
-    safety_copy::hold_brought_back(state, chat)?;
-    Ok(OpenedSession { view, notice })
+    let swapped = replace_session_telling(state, session, folder.map(Path::to_path_buf), audio, leave, on_step)?;
+    safety_copy::hold_brought_back(state, chat);
+    Ok(OpenedSession { view: swapped.view, notice: notices_joined([notice, swapped.notice]) })
 }
 
 fn folder_chosen_to_open(app: &AppHandle, window: &tauri::WebviewWindow) -> Option<PathBuf> {
@@ -410,11 +416,11 @@ fn replace_with_opened_telling<E: From<String>>(
     let notice = notices_joined([missing_audio_notice(&project, &missing), reverb_left_behind.notice()]);
     let chat = disk::open_chat(folder, &project.kit_tracks()).ok();
     let session = session_with_the_chat(Session::new(project), chat.clone()).with_audio_missing(missing);
-    let view = replace_session_telling(state, session, Some(folder.to_path_buf()), audio, leave, on_step)?;
+    let swapped = replace_session_telling(state, session, Some(folder.to_path_buf()), audio, leave, on_step)?;
     if let Some(chat) = chat {
         safety_copy::hold_conversation(state, &chat.entries, &chat.lyrics, chat.summary.as_ref());
     }
-    Ok(OpenedSession { view, notice })
+    Ok(OpenedSession { view: swapped.view, notice: notices_joined([notice, swapped.notice]) })
 }
 
 fn notices_joined(notices: impl IntoIterator<Item = Option<String>>) -> Option<String> {
@@ -661,6 +667,9 @@ fn reopened_as_noted<T>(marker: &Path, reopen: impl FnOnce(&Path) -> Result<T, S
 pub(crate) fn set_window_title(window: tauri::WebviewWindow, title: String) -> Result<(), String> {
     window.set_title(&title).map_err(|e| e.to_string())
 }
+
+#[cfg(test)]
+mod after_the_swap;
 
 #[cfg(test)]
 mod tests {

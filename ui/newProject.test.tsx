@@ -69,6 +69,19 @@ describe("starting a new project", () => {
     expect(dialog()!.textContent).toMatch(/replaces the open project/);
   });
 
+  it("shows the new project with what went wrong once it was made, beside it", async () => {
+    const { bridge, user } = await renderApp();
+    bridge.noticeOnNew = "The song's plugins could not be started: audio lock poisoned.";
+
+    await user.keyboard("{Meta>}n{/Meta}");
+    await user.selectOptions(within(dialog()!).getByLabelText("Meter"), "6/8");
+    await user.click(within(dialog()!).getByRole("button", { name: "Create" }));
+
+    await waitFor(() => expect(dialog()).toBeNull());
+    expect(meter()).toBe("6/8");
+    expect(screen.queryByRole("alert")?.textContent).toBe("The song's plugins could not be started: audio lock poisoned.");
+  });
+
   it("can start from the demo instead", async () => {
     const { bridge, user } = await renderApp();
     await user.keyboard("{Meta>}n{/Meta}");

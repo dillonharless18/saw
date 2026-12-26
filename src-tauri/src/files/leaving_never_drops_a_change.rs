@@ -4,6 +4,7 @@ use std::collections::hash_map::RandomState;
 use std::fmt;
 use std::hash::BuildHasher;
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::Sender;
 use std::time::Instant;
 
 use proptest::prelude::*;
@@ -19,7 +20,8 @@ use crate::let_go::reference::{Change, Changes, Leaving, Song};
 use crate::let_go::{LetGo, NotLeft};
 use crate::outside_apps::OpenProject;
 use crate::quit::{has_unsaved_work_in, quitting_needs_the_page_to_ask};
-use crate::testing::app_state_on_an_engine;
+use crate::plugin_helpers::PluginHelpers;
+use crate::testing::{app_state_on_an_engine, fake_windows};
 use crate::where_saved::WhereSaved;
 use crate::{AppState, made_new, plugin_tracks};
 
@@ -161,6 +163,7 @@ fn tempo_of(change: Change) -> Command {
 
 struct Case<'a> {
     state: AppState,
+    windows: Sender<Command>,
     let_go: LetGo,
     folders: &'a Folders,
     at_bug_459: AtBug459,
@@ -180,9 +183,12 @@ struct Case<'a> {
 impl<'a> Case<'a> {
     fn new(folders: &'a Folders, steps: &[Step], at_bug_459: AtBug459) -> Case<'a> {
         let state = launched(&folders.app_data, Some(folders.song.clone()));
+        let (windows, fake_windows) = fake_windows();
+        *state.plugins.lock().unwrap() = PluginHelpers::with_windows_beside(plugin_tracks::live_helper_start(RATE), Box::new(fake_windows));
         let tempo_at_first = state.session.lock().unwrap().project().tempo_bpm();
         Case {
             state,
+            windows,
             let_go: LetGo::default(),
             folders,
             at_bug_459,
@@ -279,7 +285,7 @@ impl<'a> Case<'a> {
             }
             Meanwhile::KnobTurned => {
                 let change = self.a_change();
-                self.state.plugins.lock().unwrap().fake_windows.turned(tempo_of(change));
+                self.windows.send(tempo_of(change)).expect("the stand-in for the plugin windows");
                 self.knobs.borrow_mut().insert(change);
                 self.model(|song| song.knob_turned(change));
             }

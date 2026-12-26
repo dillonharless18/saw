@@ -229,8 +229,19 @@ pub struct PluginHelpers {
     kept: Vec<Kept>,
     effects: EffectHelpers,
     pending: Vec<Wanted>,
-    #[cfg(test)]
-    pub(crate) fake_windows: crate::testing::FakeWindows,
+    windows_beside: Box<dyn WindowsBesideTheHelpers>,
+}
+
+pub trait WindowsBesideTheHelpers: Send {
+    fn edits(&mut self) -> Vec<Command>;
+}
+
+pub struct NoWindowsBesideTheHelpers;
+
+impl WindowsBesideTheHelpers for NoWindowsBesideTheHelpers {
+    fn edits(&mut self) -> Vec<Command> {
+        Vec::new()
+    }
 }
 
 fn instruments_wanted(project: &Project, tracks: impl IntoIterator<Item = TrackId>) -> Vec<Wanted> {
@@ -247,14 +258,11 @@ fn no_plugin_on(track: TrackId) -> io::Error {
 
 impl PluginHelpers {
     pub fn new(start: HelperStart) -> PluginHelpers {
-        PluginHelpers {
-            effects: EffectHelpers::default(),
-            start,
-            kept: Vec::new(),
-            pending: Vec::new(),
-            #[cfg(test)]
-            fake_windows: crate::testing::FakeWindows::default(),
-        }
+        PluginHelpers::with_windows_beside(start, Box::new(NoWindowsBesideTheHelpers))
+    }
+
+    pub fn with_windows_beside(start: HelperStart, windows_beside: Box<dyn WindowsBesideTheHelpers>) -> PluginHelpers {
+        PluginHelpers { effects: EffectHelpers::default(), start, kept: Vec::new(), pending: Vec::new(), windows_beside }
     }
 
     pub fn play(&mut self, project: &Project, track: TrackId, engine: &mut impl PlaysPlugins) -> io::Result<()> {
@@ -301,8 +309,6 @@ impl PluginHelpers {
             self.stop(track, engine);
         }
         self.effects.stop_the_chains_lent_out(engine);
-        #[cfg(test)]
-        self.fake_windows.closed();
         self.planned(project, engine)
     }
 
@@ -515,8 +521,7 @@ impl PluginHelpers {
             edits.extend(made.plugins.into_iter().map(|plugin| Command::SetTrackInstrument { track: kept.track, instrument: Some(plugin) }));
         }
         edits.extend(self.effects.window_edits());
-        #[cfg(test)]
-        edits.extend(self.fake_windows.knobs_turned_taken());
+        edits.extend(self.windows_beside.edits());
         edits
     }
 

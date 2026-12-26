@@ -2,8 +2,19 @@ import { useState } from "react";
 
 import type { ProjectLens } from "../bridge";
 import { lensPreview, plainLineOf, type LensPreview } from "../model/lensPreview";
-import { kindName, type Lens } from "../model/lenses";
+import { kindName, lensTokens, type Lens } from "../model/lenses";
 import type { ProjectNow } from "../model/tools";
+
+const tokensWorded = (lens: Lens) =>
+  `About ${lensTokens(lens).toLocaleString("en-US")} tokens, sent once when the lens is picked and then kept in the conversation.`;
+
+export function LensCost({ lens }: { lens: Lens }) {
+  return (
+    <p className="lens-cost">
+      {tokensWorded(lens)} Leans on: {lens.leansOn.join(", ")}.
+    </p>
+  );
+}
 
 export function PartLines({ lens }: { lens: Lens }) {
   return (

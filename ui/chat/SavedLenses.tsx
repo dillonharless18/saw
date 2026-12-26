@@ -3,10 +3,10 @@ import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import type { Bridge, LensBlend, ProjectLens, SavedLensesRead } from "../bridge";
 import { messageOf } from "../errors";
 import { dismissingOnClick, useKeysBackToOpener, type Dismiss } from "../givingKeysBack";
-import { lensOf, type Lens } from "../model/lenses";
+import { lensOf } from "../model/lenses";
 import { droppedParts, droppedWorded, isInUse, renamed, savedCopy, unreadable, withoutSaved, withSaved } from "../model/savedLenses";
 import type { Checked } from "../model/toolRequests";
-import { PartLines } from "./LensWillChange";
+import { LensCost, PartLines } from "./LensWillChange";
 
 export type SavedLensesBridge = Pick<Bridge, "savedLenses" | "keepSavedLenses" | "startNewSavedLenses">;
 
@@ -158,11 +158,10 @@ export interface SavedLensChoiceProps {
   picked: ProjectLens;
   saved: SavedLenses;
   onPick(lens: ProjectLens): void;
-  tokensWorded(lens: Lens): string;
   children: ReactNode;
 }
 
-export function SavedLensChoice({ lens, picked, saved, onPick, tokensWorded, children }: SavedLensChoiceProps) {
+export function SavedLensChoice({ lens, picked, saved, onPick, children }: SavedLensChoiceProps) {
   const copy = savedCopy(lens);
   const read = copy === null ? null : lensOf(copy);
   const dropped = droppedParts(lens);
@@ -174,9 +173,7 @@ export function SavedLensChoice({ lens, picked, saved, onPick, tokensWorded, chi
       {dropped.length > 0 && <p className="lens-cost">{copy === null ? `None of its parts exist now: ${droppedWorded(dropped)}` : droppedWorded(dropped)}</p>}
       {read && (
         <>
-          <p className="lens-cost">
-            {tokensWorded(read)} Leans on: {read.leansOn.join(", ")}.
-          </p>
+          <LensCost lens={read} />
           <p className="lens-card" aria-label={`What your ${lens.name} lens tells Claude`}>
             {read.card}
           </p>

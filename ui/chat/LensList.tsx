@@ -2,12 +2,12 @@ import { useState } from "react";
 
 import type { ProjectLens } from "../bridge";
 import { picksFromLens, picksFromProject, type BlendPicks } from "../model/blendGrid";
-import { BLEND_ID, kindName, LENSES, lensOf, lensTokens, NO_LENS, type Lens } from "../model/lenses";
+import { BLEND_ID, kindName, LENSES, lensOf, NO_LENS, type Lens } from "../model/lenses";
 import { isInUse } from "../model/savedLenses";
 import { plainLineOf } from "../model/lensPreview";
 import type { ProjectNow } from "../model/tools";
 import { BlendGrid } from "./BlendGrid";
-import { PartLines, SongPreview, type AskClaudeAboutLens } from "./LensWillChange";
+import { LensCost, PartLines, SongPreview, type AskClaudeAboutLens } from "./LensWillChange";
 import { SavedLensChoice, SavedLensesTroubleNote, useSavedLenses, type SavedLensesBridge } from "./SavedLenses";
 
 export interface LensListProps {
@@ -18,9 +18,6 @@ export interface LensListProps {
   onPick(lens: ProjectLens): void;
   onClose(): void;
 }
-
-const tokensWorded = (lens: Lens) =>
-  `About ${lensTokens(lens).toLocaleString("en-US")} tokens, sent once when the lens is picked and then kept in the conversation.`;
 
 function LensChoice({ name, checked, onPick, children }: { name: string; checked: boolean; onPick(): void; children: React.ReactNode }) {
   return (
@@ -86,9 +83,7 @@ export function LensList({ bridge, picked, projectNow, onAskClaude, onPick, onCl
         </LensChoice>
         {LENSES.map((lens) => (
           <LensChoice key={lens.id} name={lens.name} checked={now?.id === lens.id} onPick={() => onPick(lens.id)}>
-            <p className="lens-cost">
-              {tokensWorded(lens)} Leans on: {lens.leansOn.join(", ")}.
-            </p>
+            <LensCost lens={lens} />
             <p className="lens-card" aria-label={`What the ${lens.name} lens tells Claude`}>
               {lens.card}
             </p>
@@ -98,9 +93,7 @@ export function LensList({ bridge, picked, projectNow, onAskClaude, onPick, onCl
         ))}
         {now?.id === BLEND_ID && !savedInUse && (
           <LensChoice name={`Blend: ${now.name}`} checked onPick={() => onPick(picked)}>
-            <p className="lens-cost">
-              {tokensWorded(now)} Leans on: {now.leansOn.join(", ")}.
-            </p>
+            <LensCost lens={now} />
             <p className="lens-card" aria-label="What the blend tells Claude">
               {now.card}
             </p>
@@ -120,7 +113,7 @@ export function LensList({ bridge, picked, projectNow, onAskClaude, onPick, onCl
       ) : (
         <ul aria-label="Your lenses" className="lens-list">
           {saved.read.lenses.map((lens) => (
-            <SavedLensChoice key={lens.name} lens={lens} picked={picked} saved={saved} onPick={onPick} tokensWorded={tokensWorded}>
+            <SavedLensChoice key={lens.name} lens={lens} picked={picked} saved={saved} onPick={onPick}>
               <SongPreview name={lens.name} lens={lens} projectNow={projectNow} onAskClaude={onAskClaude} />
             </SavedLensChoice>
           ))}

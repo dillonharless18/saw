@@ -1,4 +1,5 @@
 import { asksFirst, type EditCommand, type EffectControl, type EffectStrip, type ProjectView, type TrackId, type TrackView } from "../bridge";
+import { commandStep, sendHandStep } from "../handStep";
 import type { CheckRun, CheckStep, Measured, Scripts } from "./checkRun";
 
 export const APPLES_LOWPASS = "au:aufx:lpas:appl";
@@ -37,7 +38,7 @@ function lastTrack(project: ProjectView): TrackView {
 }
 
 async function edited(run: CheckRun, command: EditCommand): Promise<ProjectView> {
-  const { project } = await run.bridge.applyCommand(command);
+  const { project } = await sendHandStep(run.bridge, commandStep(command));
   run.show(project);
   return project;
 }
@@ -51,7 +52,7 @@ async function freshProject(run: CheckRun): Promise<ProjectView> {
 }
 
 async function synthWithANote(run: CheckRun, project: ProjectView): Promise<TrackView> {
-  const { project: added } = await run.bridge.addTrack(SYNTH);
+  const { project: added } = await sendHandStep(run.bridge, { type: "addTrack", sound: SYNTH });
   const track = lastTrack(added);
   const filled = await edited(run, { type: "addNote", trackId: track.id, pitch: MIDDLE_C, startTick: 0, durationTicks: project.ticksPerBar * 2, velocity: LOUD });
   return lastTrack(filled);
@@ -141,7 +142,7 @@ const duplicateKeepsTheSetting: CheckStep = {
     const cutoff = await lowpassCutoff(run, original.name);
     const turned = Math.round(cutoff.least + (cutoff.most - cutoff.least) / 8);
     run.show((await run.bridge.changeTrack({ type: "setPluginControls", track: original.name, place: FIRST_EFFECT, controls: `${cutoff.name} ${turned}` })).project);
-    const { project: duplicated } = await run.bridge.duplicateTrack(original.id);
+    const { project: duplicated } = await sendHandStep(run.bridge, { type: "duplicateTrack", trackId: original.id });
     run.show(duplicated);
     const copy = trackAt(duplicated, 1);
     sure(copy.effects.includes(APPLES_LOWPASS), `the copy has no AULowpass: ${copy.effects.join(", ")}`);
@@ -172,7 +173,7 @@ const filterSurvivesSaveAndReopen: CheckStep = {
     const onTrack: EffectStrip = { strip: "track", track: track.id };
     await edited(run, { type: "addEffect", of: onTrack, pluginId: SAWS_FILTER });
     await turnedDown(run, onTrack, 20);
-    const { project: bussed } = await run.bridge.newBus([track.id]);
+    const { project: bussed } = await sendHandStep(run.bridge, { type: "newBus", trackIds: [track.id] });
     const bus = bussed.buses.at(0);
     sure(bus !== undefined, "no bus was made");
     await edited(run, { type: "addEffect", of: { strip: "bus", bus: bus.id }, pluginId: SAWS_FILTER });
@@ -217,7 +218,7 @@ const seventiethTrackMixesOnItsOwn: CheckStep = {
   run: async (run) => {
     const project = await freshProject(run);
     let tracks = project;
-    while (tracks.tracks.length < TRACKS_PAST_THE_OLD_LIMIT) tracks = (await run.bridge.addTrack(SYNTH)).project;
+    while (tracks.tracks.length < TRACKS_PAST_THE_OLD_LIMIT) tracks = (await sendHandStep(run.bridge, { type: "addTrack", sound: SYNTH })).project;
     const last = lastTrack(tracks);
     await edited(run, { type: "addNote", trackId: last.id, pitch: MIDDLE_C, startTick: 0, durationTicks: tracks.ticksPerBar, velocity: LOUD });
     await edited(run, { type: "setTrackPan", trackId: last.id, pan: HARD_LEFT });

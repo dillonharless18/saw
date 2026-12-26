@@ -1,17 +1,15 @@
 import type { CSSProperties } from "react";
 
 import { padShown } from "./teaching";
-import { colourShown, soundShownName, timeLine } from "./teachingViews";
+import { colourShown, laneWidth, PIXELS_PER_SECOND, soundShownName, timeLine } from "./teachingViews";
 import { classNames } from "./classNames";
 import { useRowsInView } from "./useRowsInView";
 import { menuOpeners, type TeachingViewProps } from "./viewProps";
 
-const PIXELS_PER_SECOND = 160;
-const LEAST_WIDTH = 480;
 
 export function TrackView({ taught, picked, busy, drag, onPick, onPlayHit, onMenu }: TeachingViewProps) {
   const line = timeLine(taught.sounds);
-  const width = Math.max(LEAST_WIDTH, Math.ceil(line.length * PIXELS_PER_SECOND));
+  const width = laneWidth(line.length);
   const rows = [...taught.pads].reverse();
   const scroller = useRowsInView<HTMLDivElement>(
     rows,

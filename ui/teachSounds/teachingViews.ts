@@ -15,6 +15,13 @@ const PHRASE_LEAD_SECONDS = 0.15;
 const PHRASE_TAIL_SECONDS = 0.35;
 const UNTIMED_STEP_SECONDS = 0.2;
 
+export const PIXELS_PER_SECOND = 160;
+const LEAST_LANE_WIDTH = 480;
+
+export function laneWidth(seconds: number): number {
+  return Math.max(LEAST_LANE_WIDTH, Math.ceil(seconds * PIXELS_PER_SECOND));
+}
+
 export function teachingViewKept(kept: string | null): TeachingView {
   return TEACHING_VIEWS.find((view) => view === kept) ?? FIRST_TEACHING_VIEW;
 }

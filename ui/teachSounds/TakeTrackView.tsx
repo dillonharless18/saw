@@ -6,13 +6,11 @@ import { classNames } from "./classNames";
 import { OtherPadItems } from "./OtherPadItems";
 import { padShown } from "./teaching";
 import { takeHitsPlaced, takeHitShownName, takeWords, type PlacedTakeHit } from "./takeToFix";
-import { colourShown } from "./teachingViews";
+import { colourShown, laneWidth, PIXELS_PER_SECOND } from "./teachingViews";
 import { useRowsInView } from "./useRowsInView";
 import { usePadDrag } from "./useSoundDrag";
 import { menuOpenersAt } from "./viewProps";
 
-const PIXELS_PER_SECOND = 160;
-const LEAST_WIDTH = 480;
 const UNHEARD_COLOUR = "var(--text-muted)";
 
 interface TakeMenuAt {
@@ -49,7 +47,7 @@ export function TakeTrackView({ take, busy, onTeach, onPlay }: TakeTrackViewProp
   const drag = usePadDrag<PlacedTakeHit>((held, pad) => onTeach(held.hit, pad), busy);
   const [menu, setMenu] = useState<TakeMenuAt | null>(null);
   const { hits, length } = takeHitsPlaced(take.hits);
-  const width = Math.max(LEAST_WIDTH, Math.ceil(length * PIXELS_PER_SECOND));
+  const width = laneWidth(length);
   const rows = [...take.taught.pads].reverse();
   const scroller = useRowsInView<HTMLDivElement>(
     rows,

@@ -124,6 +124,15 @@ build() {
   (cd "$checkout" && env "${unset_signing[@]}" VITE_SAW_COMMIT="$1" ./node_modules/.bin/tauri build --bundles app)
 }
 
+build_a_copy_into() {
+  build "$commit" || refuse "the build failed, so $installed is left as it was"
+  local built="$checkout/target/release/bundle/macos/$APP"
+  [[ "$(info_of "$built" CFBundleIdentifier)" == "$IDENTIFIER" ]] || refuse "the build is not $IDENTIFIER, so $installed is left as it was"
+  rm -rf "$1"
+  mkdir -p "$1"
+  ditto "$built" "$1/$APP" || { rm -rf "$1"; refuse "the build could not be copied, so $installed is left as it was"; }
+}
+
 mkdir -p "$state"
 if [[ "$mode" == wait ]]; then
   wait_and_swap
@@ -146,14 +155,8 @@ if [[ -d "$incoming" && "$(commit_in "$incoming_marker")" == "$commit" ]]; then
   exit 0
 fi
 
-build "$commit" || refuse "the build failed, so $installed is left as it was"
-built="$checkout/target/release/bundle/macos/$APP"
-[[ "$(info_of "$built" CFBundleIdentifier)" == "$IDENTIFIER" ]] || refuse "the build is not $IDENTIFIER, so $installed is left as it was"
-
 partial="$state/incoming.partial.$$"
-rm -rf "$partial"
-mkdir -p "$partial"
-ditto "$built" "$partial/$APP" || { rm -rf "$partial"; refuse "the build could not be copied, so $installed is left as it was"; }
+build_a_copy_into "$partial"
 holding_the_lock take_in "$commit" "$partial" || refuse "the build could not be put beside $installed, which is left as it was"
 
 if ! swapped_unless_open; then

@@ -2020,10 +2020,6 @@ impl Session {
         self.set_outside_undo(|project| project.set_lens(lens))
     }
 
-    pub fn word_stresses_moved_out(&mut self) {
-        self.project.word_stresses_moved_out();
-    }
-
     pub fn set_stress_override(&mut self, marked: StressOverride) -> Result<bool, String> {
         if !self.project.has_room_for_stress_override(&marked) {
             return Err(format!("At most {MOST_STRESS_OVERRIDES} words can be marked: clear some first"));

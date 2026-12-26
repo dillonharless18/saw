@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Bridge, NoteRef, NoteView, PlaceMark, ProjectView, TrackId } from "../bridge";
+import type { Bridge, NoteRef, NoteView, PlaceMark, ProjectView, SongStresses, TrackId } from "../bridge";
 import { findingsStillTrue, NO_FINDINGS, type Finding, type OnFindings } from "../model/findings";
 import { LYRIC_STRESS } from "../model/lyricStress";
-import { isJudgedWith, markCycled, markCycledHere, rechecked, stressMarksOnRoll, wordMarksKey, wordsWithAChoice, yourMarksThen, type KeptStressCheck, type MarkReach, type StressMark } from "../model/stressMarks";
+import { inTheOrderTrusted, isJudgedWith, markCycled, markCycledHere, rechecked, stressMarksOnRoll, wordMarksKey, wordsWithAChoice, type KeptStressCheck, type MarkReach, type StressMark } from "../model/stressMarks";
 import { WORD_STRESS } from "../model/wordStress/chain";
+import { digitsListed, SHARED_LIST, songsOwn } from "../model/wordStress/listed";
 import { NO_PLACES_LISTED, placesListed } from "../model/stressPlaces";
 import { placeOf } from "../model/wordStress/places";
 import type { StressBatch } from "../model/wordStress/port";
@@ -36,6 +37,7 @@ export const stressChecksAfter = (checks: StressChecks, again: Rechecked): Stres
 export const stillKept = (checks: StressChecks, again: Rechecked): Rechecked => again.filter(([was]) => checks.get(was.trackId) === was);
 
 const NO_MARKS: NoteRef[] = [];
+const NO_SONG_STRESSES: SongStresses = {};
 const NO_STRESS_MARKS: StressMark[] = [];
 const NO_STRESS_CHECKS: StressChecks = new Map();
 
@@ -43,7 +45,7 @@ export interface ChecksShell {
   shown: ProjectView | null;
   whole: ProjectView | null;
   projectsOpened: number;
-  bridge: Pick<Bridge, "setStressOverride" | "setSyllableSplit" | "setWordWay" | "setPlaceStress">;
+  bridge: Pick<Bridge, "setStressOverride" | "setSyllableSplit" | "setWordWay" | "setPlaceStress" | "wordStressesKept">;
   onProject(project: ProjectView): void;
   onRefused(why: string): void;
 }
@@ -59,7 +61,11 @@ export function useChecks({ shown, whole, projectsOpened, bridge, onProject, onR
   const onFindings: OnFindings = useCallback((checker, trackIds, fresh) => {
     setFindings((kept) => withFindingsFor(kept, checker, trackIds, fresh));
   }, []);
-  const stressSource = useCallback((): StressBatch => yourMarksThen(wholeNow.current ?? NO_WORD_MARKS, WORD_STRESS), [wholeNow]);
+  const stressSource = useCallback((): StressBatch => {
+    const project = wholeNow.current;
+    const sharedList = digitsListed(SHARED_LIST, (language) => shell.current.bridge.wordStressesKept(language));
+    return inTheOrderTrusted(project ?? NO_WORD_MARKS, sharedList, WORD_STRESS, songsOwn(project?.songStresses ?? NO_SONG_STRESSES));
+  }, [wholeNow, shell]);
   const onStressChecked = useCallback((kept: KeptStressCheck) => setStressChecks((checks) => new Map(checks).set(kept.trackId, kept)), []);
 
   useEffect(() => {

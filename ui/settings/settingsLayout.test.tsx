@@ -211,7 +211,7 @@ describe("the panes' spacing", () => {
   it.each(SETTINGS_PANES)("makes each setting on %s one group", async (pane) => {
     const { window, user } = await openSettings();
     await user.click(within(window).getByRole("tab", { name: pane }));
-    await within(window).findAllByRole(pane === "Sound" ? "slider" : pane === "Appearance" ? "option" : "checkbox");
+    await within(window).findAllByRole(pane === "Sound" ? "slider" : pane === "Appearance" ? "option" : pane === "Word Stresses" ? "textbox" : "checkbox");
 
     const children = [...shownPane(window).children];
     expect(children.length).toBeGreaterThan(0);

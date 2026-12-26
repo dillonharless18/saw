@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use saw_core::{LONGEST_STRESSED_WORD, MOST_KEPT_WORD_STRESSES, MOST_STRESSED_SYLLABLES, Project, Session, TimeSignature};
 use saw_engine::{AudioPool, AudioProcessor};
 
-use crate::learned_stresses::{Cause, ListTrouble, NotKept, learned_file_in, word_stress_list_started_anew, word_stresses_keep, word_stresses_kept};
+use crate::learned_stresses::{Cause, ListTrouble, NotKept, WordStressChange, learned_file_in, word_stress_list_started_anew, word_stresses_changed, word_stresses_keep, word_stresses_kept};
 use crate::testing::{app_state_on_an_engine, page_json};
 use crate::{AppState, replace_session};
 
@@ -114,58 +114,131 @@ fn a_word_kept_in_one_song_is_known_in_another() {
 }
 
 #[test]
-fn a_song_from_ticket_10_moves_its_answers_into_the_list_stays_saved_and_its_next_save_leaves_them_out() {
-    let (state, _processor) = state_keeping_in(&scratch_file("moved"), a_new_project());
+fn a_song_from_ticket_10_keeps_its_answers_as_its_own_opens_saved_and_leaves_the_list_as_it_is() {
+    let file = scratch_file("song-keeps");
+    let (state, _processor) = state_keeping_in(&file, a_new_project());
     word_stresses_keep(&state, "en", stresses(&[("gonna", "10")])).unwrap();
+    let list_before = fs::read_to_string(&file).unwrap();
 
     let view = opened(&state, a_song_from_ticket_10_with(serde_json::json!({ "en": { "gonna": "01", "glimmerous": "100" }, "es": { "vamo": "10" } })));
 
     assert_eq!(view["unsaved"], false);
-    assert!(!is_unsaved(&state));
-    assert_eq!(word_stresses_kept(&state, "en").unwrap(), stresses(&[("glimmerous", "100"), ("gonna", "10")]), "the list's own answer stays");
-    assert_eq!(word_stresses_kept(&state, "es").unwrap(), stresses(&[("vamo", "10")]));
-    assert!(!state.session.lock().unwrap().project().to_file_text().contains("word_stresses"));
+    assert_eq!(view["songStresses"], serde_json::json!({ "en": { "glimmerous": "100", "gonna": "01" }, "es": { "vamo": "10" } }));
+    assert_eq!(fs::read_to_string(&file).unwrap(), list_before);
+    let saved: serde_json::Value = serde_json::from_str(&state.session.lock().unwrap().project().to_file_text()).unwrap();
+    assert_eq!(saved["word_stresses"], serde_json::json!({ "en": { "glimmerous": "100", "gonna": "01" }, "es": { "vamo": "10" } }));
 }
 
 #[test]
-fn a_songs_answers_that_cannot_be_moved_stay_in_the_song() {
-    let file = scratch_file("unmovable");
-    written(&file, "not ours");
+fn a_song_holding_as_many_stresses_as_the_list_keeps_leaves_room_for_claudes_next_answer() {
+    let (state, _processor) = state_keeping_in(&scratch_file("sent-song"), a_new_project());
+    let sent: serde_json::Map<String, serde_json::Value> = (0..MOST_KEPT_WORD_STRESSES).map(|n| (format!("w{n}"), "1".into())).collect();
+
+    opened(&state, a_song_from_ticket_10_with(serde_json::json!({ "en": sent })));
+    word_stresses_keep(&state, "en", stresses(&[("glimmerous", "100")])).unwrap();
+
+    assert_eq!(word_stresses_kept(&state, "en").unwrap(), stresses(&[("glimmerous", "100")]));
+}
+
+#[test]
+fn a_new_project_shows_no_stresses_of_its_own() {
+    let (state, _processor) = state_keeping_in(&scratch_file("new-song"), a_new_project());
+
+    assert_eq!(opened(&state, a_new_project())["songStresses"], serde_json::json!({}));
+}
+
+fn change(state: &AppState, language: &str, change: serde_json::Value) -> Result<BTreeMap<String, String>, NotKept> {
+    word_stresses_changed(state, language, serde_json::from_value::<WordStressChange>(change).unwrap())
+}
+
+fn refused(result: Result<BTreeMap<String, String>, NotKept>) -> String {
+    match result.unwrap_err() {
+        NotKept::Refused(why) => why,
+        NotKept::Trouble(trouble) => panic!("trouble in the list, not a refusal: {}", trouble.why),
+    }
+}
+
+#[test]
+fn a_word_set_by_hand_is_kept_for_every_song_and_a_kept_word_takes_the_new_stress() {
+    let file = scratch_file("by-hand");
+    let (state, _processor) = state_keeping_in(&file, a_new_project());
+    word_stresses_keep(&state, "en", gonna()).unwrap();
+
+    let now = change(&state, "en", serde_json::json!({ "action": "set", "word": "gonna", "stresses": "01" })).unwrap();
+    change(&state, "en", serde_json::json!({ "action": "set", "word": "hello", "stresses": "10" })).unwrap();
+
+    assert_eq!(now, stresses(&[("gonna", "01")]));
+    let (later, _later_processor) = state_keeping_in(&file, a_new_project());
+    assert_eq!(word_stresses_kept(&later, "en").unwrap(), stresses(&[("gonna", "01"), ("hello", "10")]));
+    assert!(!is_unsaved(&state));
+}
+
+#[test]
+fn claudes_later_answer_leaves_a_word_set_by_hand_as_it_is() {
+    let (state, _processor) = state_keeping_in(&scratch_file("hand-stays"), a_new_project());
+    change(&state, "en", serde_json::json!({ "action": "set", "word": "gonna", "stresses": "01" })).unwrap();
+
+    word_stresses_keep(&state, "en", gonna()).unwrap();
+
+    assert_eq!(word_stresses_kept(&state, "en").unwrap(), stresses(&[("gonna", "01")]));
+}
+
+#[test]
+fn a_word_removed_or_a_language_cleared_by_hand_leaves_the_rest() {
+    let (state, _processor) = state_keeping_in(&scratch_file("removed"), a_new_project());
+    word_stresses_keep(&state, "en", stresses(&[("gonna", "10"), ("yeah", "1")])).unwrap();
+    word_stresses_keep(&state, "es", stresses(&[("vamo", "10")])).unwrap();
+
+    assert_eq!(change(&state, "en", serde_json::json!({ "action": "remove", "word": "gonna" })).unwrap(), stresses(&[("yeah", "1")]));
+    assert!(change(&state, "en", serde_json::json!({ "action": "clear" })).unwrap().is_empty());
+
+    assert!(word_stresses_kept(&state, "en").unwrap().is_empty());
+    assert_eq!(word_stresses_kept(&state, "es").unwrap(), stresses(&[("vamo", "10")]));
+}
+
+#[test]
+fn what_is_typed_by_hand_is_refused_in_words_and_nothing_is_written() {
+    let file = scratch_file("refused");
+    let (state, _processor) = state_keeping_in(&file, a_new_project());
+    word_stresses_keep(&state, "en", gonna()).unwrap();
+    let before = fs::read_to_string(&file).unwrap();
+
+    assert_eq!(refused(change(&state, "en", serde_json::json!({ "action": "set", "word": "two words", "stresses": "11" }))), "\"two words\" is more than one word: type one word");
+    assert_eq!(
+        refused(change(&state, "en", serde_json::json!({ "action": "set", "word": "gonna", "stresses": "13" }))),
+        "\"13\" is not a stress: type a digit per syllable, 1 strong, 2 a bit hard, 0 weak"
+    );
+    assert!(refused(change(&state, "English", serde_json::json!({ "action": "clear" }))).contains("is not a language"));
+    assert_eq!(fs::read_to_string(&file).unwrap(), before);
+}
+
+#[test]
+fn a_word_set_by_hand_that_would_make_the_list_larger_than_saw_reads_is_refused_saying_so() {
+    let file = scratch_file("too-large-by-hand");
+    let (state, _processor) = state_keeping_in(&file, a_new_project());
+    let heavy_word = |n: u32| "\u{20000}".repeat(LONGEST_STRESSED_WORD - 1) + &char::from_u32(0x20000 + n).unwrap().to_string();
+    let heavy: BTreeMap<String, String> = (0..4_700).map(|n| (heavy_word(n), "1".repeat(MOST_STRESSED_SYLLABLES))).collect();
+    word_stresses_keep(&state, "en", heavy).unwrap();
+
+    let first_refusal = (4_700..4_800)
+        .map(|n| change(&state, "en", serde_json::json!({ "action": "set", "word": heavy_word(n), "stresses": "1".repeat(MOST_STRESSED_SYLLABLES) })))
+        .find_map(Result::err)
+        .expect("the list reaches what SAW reads before 4,800 of these words");
+
+    assert_eq!(first_refusal.to_string(), "the list would grow larger than SAW reads: remove some words first");
+    assert!(word_stresses_kept(&state, "en").unwrap().len() < MOST_KEPT_WORD_STRESSES);
+}
+
+#[test]
+fn a_hand_change_to_a_damaged_list_says_what_is_wrong_and_leaves_it_as_it_is() {
+    let file = scratch_file("damaged-by-hand");
+    written(&file, NOT_JSON);
     let (state, _processor) = state_keeping_in(&file, a_new_project());
 
-    opened(&state, a_song_from_ticket_10_with(serde_json::json!({ "en": { "gonna": "10" } })));
+    let not_kept = change(&state, "en", serde_json::json!({ "action": "set", "word": "gonna", "stresses": "10" })).unwrap_err();
 
-    assert!(!is_unsaved(&state));
-    assert!(state.session.lock().unwrap().project().to_file_text().contains("word_stresses"));
-    assert_eq!(fs::read_to_string(&file).unwrap(), "not ours");
-}
-
-#[test]
-fn a_songs_answers_stay_in_the_song_when_the_list_is_too_full_to_take_them_all() {
-    let (state, _processor) = state_keeping_in(&scratch_file("full-move"), a_new_project());
-    let many: BTreeMap<String, String> = (0..MOST_KEPT_WORD_STRESSES - 1).map(|n| (format!("w{n}"), "1".to_string())).collect();
-    word_stresses_keep(&state, "en", many).unwrap();
-
-    opened(&state, a_song_from_ticket_10_with(serde_json::json!({ "en": { "gonna": "10", "yeah": "1" } })));
-
-    assert!(!is_unsaved(&state));
-    assert!(state.session.lock().unwrap().project().to_file_text().contains("word_stresses"));
-}
-
-#[test]
-fn a_songs_answers_stay_in_the_song_when_moving_them_would_make_the_list_larger_than_saw_reads() {
-    let (state, _processor) = state_keeping_in(&scratch_file("too-many-bytes"), a_new_project());
-    word_stresses_keep(&state, "en", stresses(&[("gonna", "10")])).unwrap();
-    let longest_letters = |n: u32| "\u{20000}".repeat(LONGEST_STRESSED_WORD - 1) + &char::from_u32(0x20000 + n).unwrap().to_string();
-    let heavy: serde_json::Map<String, serde_json::Value> =
-        (0..MOST_KEPT_WORD_STRESSES as u32 - 1).map(|n| (longest_letters(n), "1".repeat(MOST_STRESSED_SYLLABLES).into())).collect();
-
-    opened(&state, a_song_from_ticket_10_with(serde_json::json!({ "en": heavy })));
-
-    assert_eq!(word_stresses_kept(&state, "en").unwrap(), stresses(&[("gonna", "10")]));
-    assert!(state.session.lock().unwrap().project().to_file_text().contains("word_stresses"));
-    word_stresses_keep(&state, "en", stresses(&[("yeah", "1")])).unwrap();
-    assert_eq!(word_stresses_kept(&state, "en").unwrap(), stresses(&[("gonna", "10"), ("yeah", "1")]));
+    assert!(matches!(not_kept, NotKept::Trouble(ListTrouble { cause: Cause::Damaged, .. })));
+    assert_eq!(fs::read_to_string(&file).unwrap(), NOT_JSON);
 }
 
 #[test]

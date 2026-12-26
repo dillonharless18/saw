@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { FIRST_PANE, SETTINGS_PANES, paneAfterKey } from "./settingsPanes";
 
 describe("the Settings window's panes", () => {
-  it("are General, Sound, Appearance, Claude, Claude's Memory and AI Apps, opening on General", () => {
-    expect(SETTINGS_PANES).toEqual(["General", "Sound", "Appearance", "Claude", "Claude's Memory", "AI Apps"]);
+  it("are General, Sound, Appearance, Claude, Claude's Memory, Word Stresses and AI Apps, opening on General", () => {
+    expect(SETTINGS_PANES).toEqual(["General", "Sound", "Appearance", "Claude", "Claude's Memory", "Word Stresses", "AI Apps"]);
     expect(FIRST_PANE).toBe("General");
   });
 
@@ -13,7 +13,8 @@ describe("the Settings window's panes", () => {
     ["Sound", "ArrowDown", "Appearance"],
     ["Appearance", "ArrowDown", "Claude"],
     ["Claude", "ArrowDown", "Claude's Memory"],
-    ["Claude's Memory", "ArrowDown", "AI Apps"],
+    ["Claude's Memory", "ArrowDown", "Word Stresses"],
+    ["Word Stresses", "ArrowDown", "AI Apps"],
     ["AI Apps", "ArrowDown", "General"],
     ["General", "ArrowUp", "AI Apps"],
     ["Claude's Memory", "ArrowUp", "Claude"],

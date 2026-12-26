@@ -213,6 +213,7 @@ export const sceneOf = (name: string, project: ProjectView, rest: Partial<Omit<S
   earlier: null,
   colourTheme: SAWS_OWN_COLOURS.name,
   preferences: [],
+  wordStresses: {},
   ...rest,
 });
 

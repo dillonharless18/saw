@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 use std::time::SystemTime;
 
-use saw_core::{Session, StressesToKeep, WordStresses};
+use saw_core::{StressesToKeep, WordStresses};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
@@ -268,16 +268,29 @@ pub(crate) fn word_stress_list_started_anew(state: &AppState, date: &str) -> Res
     state.learned_stresses.started_anew_on(date)
 }
 
-pub(crate) fn moved_out_of_the_song(learned: &LearnedStresses, session: &mut Session) {
-    let to_move = session.project().word_stresses_to_move();
-    if to_move.is_empty() {
-        return;
-    }
-    match learned.kept_with(|learned| learned.joined(to_move)) {
-        Ok(kept) if kept.holds_every_word_of(to_move) => session.word_stresses_moved_out(),
-        Ok(_) => eprintln!("the song's word stresses stay in it: SAW's list of them is full"),
-        Err(why) => eprintln!("the song's word stresses stay in it: {why}"),
-    }
+#[derive(Debug, Deserialize)]
+#[serde(tag = "action", rename_all = "camelCase")]
+pub(crate) enum WordStressChange {
+    Set { word: String, stresses: String },
+    Remove { word: String },
+    Clear,
+}
+
+const LARGER_THAN_SAW_READS: &str = "the list would grow larger than SAW reads: remove some words first";
+
+pub(crate) fn word_stresses_changed(state: &AppState, language: &str, change: WordStressChange) -> Result<BTreeMap<String, String>, NotKept> {
+    let changed = state.learned_stresses.changed_with(
+        |learned| {
+            let changed = match &change {
+                WordStressChange::Set { word, stresses } => learned.with_word_set(language, word, stresses),
+                WordStressChange::Remove { word } => learned.without_word(language, word),
+                WordStressChange::Clear => learned.without_language(language),
+            };
+            changed.map_err(NotKept::from)
+        },
+        |_| Err(NotKept::from(LARGER_THAN_SAW_READS.to_string())),
+    )?;
+    Ok(changed.in_language(language))
 }
 
 #[tauri::command]
@@ -288,6 +301,11 @@ pub(crate) fn word_stresses(state: tauri::State<'_, AppState>, language: String)
 #[tauri::command]
 pub(crate) fn keep_word_stresses(state: tauri::State<'_, AppState>, language: String, stresses: BTreeMap<String, String>) -> Result<(), NotKept> {
     word_stresses_keep(&state, &language, stresses)
+}
+
+#[tauri::command]
+pub(crate) fn change_word_stresses(state: tauri::State<'_, AppState>, language: String, change: WordStressChange) -> Result<BTreeMap<String, String>, NotKept> {
+    word_stresses_changed(&state, &language, change)
 }
 
 #[tauri::command]

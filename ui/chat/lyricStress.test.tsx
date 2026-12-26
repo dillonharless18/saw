@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
@@ -83,6 +83,36 @@ describe("Claude's lyric stress check", () => {
   });
 });
 
+describe("SAW's word stress list, as changed by hand in Settings", () => {
+  it("takes a word added in Settings into the next check", async () => {
+    const { provider, bridge, user } = await renderApp([asks(check), says('{"glimmerousish": "1000"}'), says("All good.")]);
+    act(() => bridge.chooseSettingsFromMenu());
+    const settings = await screen.findByRole("dialog", { name: "Settings" });
+    await user.click(within(settings).getByRole("tab", { name: "Word Stresses" }));
+    await user.type(await within(settings).findByRole("textbox", { name: "English word to add" }), "The");
+    await user.type(within(settings).getByRole("textbox", { name: "Stress of the English word to add" }), "1");
+    await user.click(within(settings).getAllByRole("button", { name: "Add" })[0]);
+    await within(settings).findByText("1 word");
+    await user.click(within(settings).getByRole("button", { name: "Done" }));
+
+    await askClaude(user, "do my words sit right?", "All good.");
+
+    expect(toolResultOf(provider.requests[2])).toContain("Checked 3 sung words");
+    expect(toolResultOf(provider.requests[2])).not.toContain(`"the": weak word`);
+  });
+
+  it("is what the check uses, ahead of the dictionary, for a word the dictionary also knows", async () => {
+    const { provider, user } = await renderApp([asks(check), says("All good.")], theSkyIsGlimmerous, { en: { the: "1", glimmerousish: "1000" } });
+
+    await askClaude(user, "do my words sit right?", "All good.");
+
+    expect(provider.requests.map(isStressAsk)).toEqual([false, false]);
+    const told = toolResultOf(provider.requests[1]);
+    expect(told).toContain("Checked 3 sung words");
+    expect(told).not.toContain(`"the": weak word`);
+  });
+});
+
 describe("words the dictionaries don't know", () => {
   it("are asked of Claude in one side request with only those words, and its answers are kept in SAW's own list, leaving the song saved", async () => {
     const { provider, bridge, user } = await renderApp([asks(check), says('{"glimmerousish": "1000"}'), says("All good.")]);
@@ -128,6 +158,18 @@ describe("words the dictionaries don't know", () => {
 
     expect(provider.requests.map(isStressAsk)).toEqual([false, false]);
     expect(toolResultOf(provider.requests[1])).toContain("Stressed as the user marked them by hand, which wins over any dictionary: glimmerousish.");
+  });
+
+  it("are judged by the song's own stresses from an older SAW, for that song only: Claude is not asked and nothing joins SAW's list", async () => {
+    const olderSong: ProjectView = { ...theSkyIsGlimmerous, songStresses: { en: { glimmerousish: "1000" } } };
+    const { provider, bridge, user } = await renderApp([asks(check), says("All good.")], olderSong);
+
+    await askClaude(user, "do my words sit right?", "All good.");
+
+    expect(provider.requests.map(isStressAsk)).toEqual([false, false]);
+    expect(toolResultOf(provider.requests[1])).not.toContain("Unknown words");
+    expect(bridge.keepWordStressesCalls).toEqual([]);
+    expect(bridge.wordStresses).toEqual({});
   });
 
   it("are not asked again once Claude has answered them in this project", async () => {

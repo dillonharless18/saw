@@ -158,6 +158,10 @@ export type Arrangement = "write" | "mix";
 
 export type StressOverrides = Readonly<Record<string, Readonly<Record<string, string>>>>;
 
+export type SongStresses = Readonly<Record<string, Readonly<Record<string, string>>>>;
+
+export type WordStressChange = { action: "set"; word: string; stresses: string } | { action: "remove"; word: string } | { action: "clear" };
+
 export type SyllableSplits = Readonly<Record<string, Readonly<Record<string, string>>>>;
 
 export type WordWays = Readonly<Record<string, Readonly<Record<string, string>>>>;
@@ -192,6 +196,7 @@ export interface ProjectView {
   recordSnap: boolean;
   lens: ProjectLens;
   tone: KeptTone | null;
+  songStresses: SongStresses;
   stressOverrides: StressOverrides;
   syllableSplits: SyllableSplits;
   wordWays: WordWays;
@@ -1077,6 +1082,7 @@ export interface Bridge {
   wordStressesKept(language: string): Promise<Record<string, string>>;
   keepWordStresses(language: string, stresses: Record<string, string>): Promise<void>;
   startNewWordStressList(): Promise<string | null>;
+  changeWordStresses(language: string, change: WordStressChange): Promise<Record<string, string>>;
   savedLenses(): Promise<SavedLensesRead>;
   keepSavedLenses(lenses: LensBlend[]): Promise<void>;
   startNewSavedLenses(): Promise<void>;
@@ -1414,6 +1420,7 @@ export const tauriBridge: Bridge = {
   wordStressesKept: (language) => invoke<Record<string, string>>("word_stresses", { language }),
   keepWordStresses: (language, stresses) => invoke<void>("keep_word_stresses", { language, stresses }),
   startNewWordStressList: () => invoke<string | null>("start_new_word_stress_list"),
+  changeWordStresses: (language, change) => invoke<Record<string, string>>("change_word_stresses", { language, change }),
   savedLenses: () => invoke<SavedLensesRead>("saved_lenses"),
   keepSavedLenses: (lenses) => invoke<void>("keep_saved_lenses", { lenses }),
   startNewSavedLenses: () => invoke<void>("start_new_saved_lenses"),

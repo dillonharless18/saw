@@ -70,7 +70,7 @@ fn the_stresses_claude_kept_in_the_song_are_not_overrides_and_are_left_alone() {
 
     s.set_stress_override(marked("en", "desert", "01")).unwrap();
 
-    assert_eq!(s.project().word_stresses_to_move().in_language("en"), BTreeMap::from([("desert".to_string(), "10".to_string())]));
+    assert_eq!(s.project().song_stresses().in_language("en"), BTreeMap::from([("desert".to_string(), "10".to_string())]));
     assert_eq!(s.project().stress_overrides(), &by_language(&[("en", "desert", "01")]));
 }
 

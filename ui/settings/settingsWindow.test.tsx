@@ -36,7 +36,7 @@ describe("the Settings window", () => {
     const { window } = await openSettings();
 
     const tabs = within(window).getAllByRole("tab");
-    expect(tabs.map((tab) => tab.textContent)).toEqual(["General", "Sound", "Appearance", "Claude", "Claude's Memory", "AI Apps"]);
+    expect(tabs.map((tab) => tab.textContent)).toEqual(["General", "Sound", "Appearance", "Claude", "Claude's Memory", "Word Stresses", "AI Apps"]);
     expect(within(window).getByRole("tab", { selected: true }).textContent).toBe("General");
     expect(within(window).getByRole("tabpanel", { name: "General" })).toBeTruthy();
   });

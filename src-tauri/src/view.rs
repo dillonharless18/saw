@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::ops::Range;
 
-use saw_core::{Arrangement, Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, Lyric, MissingAudio, Note, NoteId, NoteRef, Output, PADS, Pad, PaneWidths, Part, PickedRow, PlaceMark, PluginRef, Project, ProjectLens, Proposal, REST_VOLUME, RecordInput, SOUNDS, Session, Sound, StripKey, TimeSignature, TimelineNote, ToolbarItem, Track, TrackColour, TrackHeads, TrackId, TrackJoins, TrackSetting, Variation, Which, WhySetAside};
+use saw_core::{Arrangement, Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, Lyric, MissingAudio, Note, NoteId, NoteRef, Output, PADS, Pad, PaneWidths, Part, PickedRow, PlaceMark, PluginRef, Project, ProjectLens, Proposal, REST_VOLUME, RecordInput, SOUNDS, Session, Sound, StripKey, TimeSignature, TimelineNote, ToolbarItem, Track, TrackColour, TrackHeads, TrackId, TrackJoins, TrackSetting, Variation, Which, WhySetAside, WordStresses};
 use serde::{Deserialize, Serialize};
 
 use crate::built_in_effects::as_added;
@@ -41,6 +41,7 @@ pub(crate) struct ProjectView {
     pub(crate) record_snap: bool,
     pub(crate) lens: Option<ProjectLens>,
     pub(crate) tone: Option<KeptTone>,
+    pub(crate) song_stresses: WordStresses,
     pub(crate) stress_overrides: BTreeMap<String, BTreeMap<String, String>>,
     pub(crate) syllable_splits: BTreeMap<String, BTreeMap<String, String>>,
     pub(crate) word_ways: BTreeMap<String, BTreeMap<String, String>>,
@@ -781,6 +782,7 @@ impl ProjectView {
             record_snap: project.record_snap(),
             lens: project.lens().cloned(),
             tone: KeptTone::of(project),
+            song_stresses: project.song_stresses().clone(),
             stress_overrides: project.stress_overrides().clone(),
             syllable_splits: project.syllable_splits().clone(),
             word_ways: project.word_ways().clone(),

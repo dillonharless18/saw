@@ -4621,6 +4621,42 @@ button.chat-picture {
   min-width: 0;
 }
 
+.word-stress-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.word-stress-list li,
+.word-stress-edit,
+.word-stress-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: baseline;
+  padding: 4px 0;
+}
+
+.word-stress-word {
+  min-width: 9em;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.word-stress-pattern,
+.word-stress-edit input {
+  flex: 1;
+  min-width: 0;
+}
+
+.word-stress-add input {
+  width: 9em;
+}
+
+.word-stress-add .settings-hint {
+  flex-basis: 100%;
+}
+
 .checklist {
   margin-top: 8px;
   padding: 8px 10px;

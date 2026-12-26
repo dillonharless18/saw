@@ -3,6 +3,7 @@ import type {
   AskFirst,
   PlaceRef,
   StressListTrouble,
+  WordStressChange,
   EffectControl,
   EffectKnobsView,
   KnobView,
@@ -133,6 +134,7 @@ import { SMALL_JOBS_CHEAPER_AS_BUILT } from "../model/smallJobs";
 import { CHAT_ON_REOPEN_AS_BUILT, type ChatOnReopen } from "../model/chatOnReopen";
 import { DEFAULT_PANE_WIDTHS, SONG_MAP_HEIGHT_AS_BUILT, withinLimits, type PaneWidths } from "../paneSizes";
 import { THE_KITS_PADS } from "./kitPads";
+import { wordStressTyped } from "../model/wordStress/typedByHand";
 
 export const REST_VOLUME = 1;
 export const MASTER_AT_REST = 100;
@@ -423,6 +425,7 @@ export const emptyProject: ProjectView = {
   recordSnap: false,
   lens: null,
   tone: null,
+  songStresses: {},
   stressOverrides: {},
   syllableSplits: {},
   wordWays: {},
@@ -1429,6 +1432,26 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.wordStressListTrouble = null;
       fake.wordStresses = {};
       return fake.damagedWordStressListKeptAs;
+    },
+    changeWordStressesCalls: [] as { language: string; change: WordStressChange }[],
+    wordStressChangeRefused: null as string | null,
+    async changeWordStresses(language: string, change: WordStressChange): Promise<Record<string, string>> {
+      fake.changeWordStressesCalls.push({ language, change });
+      if (fake.wordStressListTrouble !== null) throw fake.wordStressListTrouble;
+      if (fake.wordStressChangeRefused !== null) throw fake.wordStressChangeRefused;
+      const words = { ...fake.wordStresses[language] };
+      if (change.action === "clear") {
+        fake.wordStresses = { ...fake.wordStresses, [language]: {} };
+        return {};
+      }
+      if (change.action === "remove") delete words[change.word];
+      else {
+        const typed = wordStressTyped(change.word, change.stresses);
+        if ("refused" in typed) throw typed.refused;
+        words[typed.word] = typed.stresses;
+      }
+      fake.wordStresses = { ...fake.wordStresses, [language]: words };
+      return { ...words };
     },
     savedLensesKept: { lenses: [], trouble: null } as SavedLensesRead,
     async savedLenses(): Promise<SavedLensesRead> {

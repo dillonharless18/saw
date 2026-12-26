@@ -320,6 +320,14 @@ _Avoid_: align, auto-lyric
 The user's own word for how a word is said in this song: its syllables, as many as the notes it is sung on unless the user typed them (see Typed syllables), and which one is stressed. After Claude checks a line's stress, a mark sits over each sung syllable in the piano roll; clicking it makes that syllable the word's strong one, or weak if it was; ⌥-clicking it does so at that place only (see Place mark). Marks are kept with the project, per language, outside undo, listed and cleared under Lyrics, and win over every dictionary and Claude (ADR 83). Claude's `mark_word_stress` lists, sets and clears them. The code calls them `StressOverride` and `stress_overrides`, and the clickable marks `StressMark`.
 _Avoid_: override (in words for the user), stress edit
 
+**Word stress list**:
+SAW's one list, per language, of how words are stressed in every song's lyric checks: Claude's answers for words SAW's dictionaries don't know (ADR 84), and words the user added or changed by hand in Settings ▸ Word Stresses, where words are also removed and a language's list cleared. It is trusted after the song's stress marks and ahead of the dictionaries (ADR 156). Kept in `word-stresses.json` in SAW's own folder; the code calls it `WordStresses`, `learned_stresses` and `change_word_stresses`.
+_Avoid_: dictionary (it is not one), memory (that is the preferences)
+
+**Song's own stresses**:
+Word stresses an older SAW saved inside a song's file (`word_stresses`). They stay with that song and are used only for it, after the dictionaries; they never join the word stress list (ADR 156). The code calls them `song_stresses` and `songStresses`.
+_Avoid_: stresses to move
+
 **Typed syllables**:
 How the user says a word splits into syllables, typed with hyphens ("to-mor-row"), in place of the notes it is sung on. Set for any word under Lyrics, marked or not (ADR 112), or by Claude (`mark_word_stress`'s `split`), kept with the project beside the stress marks, removed by switching back to the notes. The check judges the word by them and says plainly where they don't match its notes (ADR 85). The code calls them `SyllableSplit` and `syllable_splits`.
 _Avoid_: hyphenation, syllable override

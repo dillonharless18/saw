@@ -11,12 +11,14 @@ import { GeneralPane, type GeneralBridge } from "./GeneralPane";
 import { PaneList } from "./PaneList";
 import { FIRST_PANE, SETTINGS_NAME, SETTINGS_PANES, type SettingsPane } from "./settingsPanes";
 import { SoundPane, type SoundBridge } from "./SoundPane";
+import { WordStressesPane, type WordStressesBridge } from "./WordStressesPane";
 
 export type SettingsBridge = ConnectBridge &
   SoundBridge &
   AppearanceBridge &
   ClaudeBridge &
   ClaudesMemoryBridge &
+  WordStressesBridge &
   GeneralBridge;
 
 export interface SettingsWindowProps {
@@ -71,6 +73,7 @@ function Pane({ pane, bridge, spent, onTryColoursOn }: { pane: SettingsPane; bri
     Appearance: () => <AppearancePane bridge={bridge} onTryColoursOn={onTryColoursOn} />,
     Claude: () => <ClaudePane bridge={bridge} spent={spent} />,
     "Claude's Memory": () => <ClaudesMemoryPane bridge={bridge} />,
+    "Word Stresses": () => <WordStressesPane bridge={bridge} />,
     "AI Apps": () => <AiAppsPane bridge={bridge} />,
   };
   return panes[pane]();

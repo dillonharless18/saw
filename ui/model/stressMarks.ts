@@ -125,6 +125,9 @@ export const markCycledHere = ({ wordStresses, syllablesSung, syllable }: Stress
 export const yourMarksThen = (marks: WordMarks, rest: StressBatch): StressBatch =>
   thenAskingTheRest(overridesOf(marks.stressOverrides), thenAskingTheRest(chosenWaysOf(marks.wordWays), rest));
 
+export const inTheOrderTrusted = (marks: WordMarks, sharedList: StressBatch, dictionaries: StressBatch, songsOwn: StressBatch): StressBatch =>
+  yourMarksThen(marks, thenAskingTheRest(sharedList, thenAskingTheRest(dictionaries, songsOwn)));
+
 const answeredBefore = (beneath: StressAnswers): StressBatch => ({
   name: "the check's earlier answers",
   async stressesOf(words) {

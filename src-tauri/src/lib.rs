@@ -237,7 +237,7 @@ fn replace_session(state: &AppState, replacement: Session, folder: Option<PathBu
 
 fn replace_session_telling<E: From<String>>(
     state: &AppState,
-    mut replacement: Session,
+    replacement: Session,
     folder: Option<PathBuf>,
     audio: AudioPool,
     leave: impl FnOnce(&let_go::Standing) -> Result<(), E>,
@@ -247,7 +247,6 @@ fn replace_session_telling<E: From<String>>(
         let mut session = session_taken_now(&state.session)?;
         let mut where_saved = lock(&state.where_saved, "where saved")?;
         leave(&let_go::Standing::held(state.opened.load(Ordering::SeqCst), &session, &where_saved))?;
-        learned_stresses::moved_out_of_the_song(&state.learned_stresses, &mut replacement);
         state.reopen_forgone.store(true, Ordering::SeqCst);
         let mut plugins = lock(&state.plugins, "plugins")?;
         lock(&state.engine, "engine")?.stop();
@@ -1059,6 +1058,7 @@ pub fn run() {
             set_lens,
             learned_stresses::word_stresses,
             learned_stresses::keep_word_stresses,
+            learned_stresses::change_word_stresses,
             learned_stresses::start_new_word_stress_list,
             saved_lenses::saved_lenses,
             saved_lenses::keep_saved_lenses,
@@ -1737,7 +1737,7 @@ mod tests {
             keys_of(&project),
             [
                 "arrangement", "buses", "clipsShown", "countInOn", "cycleOn", "cycleRange", "doneSteps", "edition", "effectKnobs", "gridTicks", "key", "keySnap", "kindsOfChange", "lengthBars", "lengthTicks", "lens", "masterEffectSlots", "masterEffects", "masterEffectsOn", "masterVolume", "masterVolumeCurve", "metronomeOn", "notes", "othersShown", "pads", "paneWidths", "placeStresses", "proposal",
-                "recordInput", "recordSnap", "redoStep", "repeats", "restVolume", "setAside", "songMapHeight", "soundMenus", "sounds", "stressOverrides", "syllableSplits", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "tone", "toolbarHidden", "trackHeads", "trackId",
+                "recordInput", "recordSnap", "redoStep", "repeats", "restVolume", "setAside", "songMapHeight", "songStresses", "soundMenus", "sounds", "stressOverrides", "syllableSplits", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "tone", "toolbarHidden", "trackHeads", "trackId",
                 "tracks", "unsaved", "wordWays",
             ]
         );

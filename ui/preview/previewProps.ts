@@ -23,6 +23,7 @@ export function previewProps(scene: Scene): AppProps & { bridge: PreviewBridge }
   bridge.phraseWillTeach = scene.phraseWillTeach;
   bridge.preferencesKept = [...scene.preferences];
   bridge.remembering = scene.preferences.length > 0;
+  bridge.wordStresses = structuredClone(scene.wordStresses);
   bridge.keptColourTheme = scene.colourTheme;
   if (scene.opening.type === "takeNudge") bridge.takeKept = scene.opening.take;
   if (scene.opening.type === "projectOpening") {

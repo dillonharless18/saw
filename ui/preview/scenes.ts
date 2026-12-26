@@ -45,6 +45,7 @@ export interface Scene {
   earlier: SavedChatEntry[] | null;
   colourTheme: string;
   preferences: Preference[];
+  wordStresses: Record<string, Record<string, string>>;
 }
 
 export interface SceneFile {

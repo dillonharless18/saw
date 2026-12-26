@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::Project;
-use crate::words_by_language::{ReadByLanguage, readable_by, words_count};
+use crate::words_by_language::{ReadByLanguage, holds_word, readable_by, with_word, words_count};
 
 pub const MOST_KEPT_WORD_STRESSES: usize = 5_000;
 pub const LONGEST_STRESSED_WORD: usize = 48;
@@ -75,19 +75,69 @@ impl WordStresses {
         kept
     }
 
-    pub fn joined(&self, other: &WordStresses) -> WordStresses {
-        other.0.iter().fold(self.clone(), |joined, (language, stresses)| {
-            joined.kept(StressesToKeep { language: language.clone(), stresses: stresses.clone() })
-        })
+    pub fn with_word_set(&self, language: &str, word: &str, digits: &str) -> Result<WordStresses, String> {
+        let language = language_checked(language)?;
+        word_typed(word)?;
+        stress_typed(digits)?;
+        if !holds_word(&self.0, &language, word) && self.count() >= MOST_KEPT_WORD_STRESSES {
+            return Err(format!("the list already holds {}, the most it keeps: remove some first", most_kept_shown()));
+        }
+        Ok(WordStresses(with_word(&self.0, &language, word, Some(digits))))
     }
 
-    pub fn holds_every_word_of(&self, other: &WordStresses) -> bool {
-        other.0.iter().all(|(language, words)| self.0.get(language).is_some_and(|held| words.keys().all(|word| held.contains_key(word))))
+    pub fn without_word(&self, language: &str, word: &str) -> Result<WordStresses, String> {
+        let language = language_checked(language)?;
+        Ok(WordStresses(with_word(&self.0, &language, word, None)))
+    }
+
+    pub fn without_language(&self, language: &str) -> Result<WordStresses, String> {
+        let language = language_checked(language)?;
+        let mut cleared = self.clone();
+        cleared.0.remove(&language);
+        Ok(cleared)
     }
 
     fn readable(read: ReadByLanguage) -> WordStresses {
         WordStresses(readable_by(read, is_language, is_stressable))
     }
+}
+
+fn most_kept_shown() -> String {
+    let digits = MOST_KEPT_WORD_STRESSES.to_string();
+    let (thousands, rest) = digits.split_at(digits.len().saturating_sub(3));
+    if thousands.is_empty() { format!("{rest} words") } else { format!("{thousands},{rest} words") }
+}
+
+fn word_typed(word: &str) -> Result<(), String> {
+    if word.is_empty() {
+        return Err("type a word".to_string());
+    }
+    if word.chars().any(char::is_whitespace) {
+        return Err(format!("\"{word}\" is more than one word: type one word"));
+    }
+    if word.chars().count() > LONGEST_STRESSED_WORD {
+        return Err(format!("\"{word}\" is longer than {LONGEST_STRESSED_WORD} letters, the longest word the list keeps"));
+    }
+    if !is_keepable_word(word) {
+        return Err(format!("\"{word}\" has a character a word cannot have: use letters, digits and apostrophes"));
+    }
+    if word.chars().any(char::is_uppercase) {
+        return Err(format!("\"{word}\" has capitals: the list keeps words in lowercase"));
+    }
+    Ok(())
+}
+
+fn stress_typed(digits: &str) -> Result<(), String> {
+    if digits.is_empty() {
+        return Err("type its stress: a digit per syllable, 1 strong, 2 a bit hard, 0 weak".to_string());
+    }
+    if digits.len() > MOST_STRESSED_SYLLABLES {
+        return Err(format!("\"{digits}\" is more than {MOST_STRESSED_SYLLABLES} syllables, the most a word's stress has"));
+    }
+    if !are_stress_digits(digits) {
+        return Err(format!("\"{digits}\" is not a stress: type a digit per syllable, 1 strong, 2 a bit hard, 0 weak"));
+    }
+    Ok(())
 }
 
 impl<'de> Deserialize<'de> for WordStresses {
@@ -97,11 +147,7 @@ impl<'de> Deserialize<'de> for WordStresses {
 }
 
 impl Project {
-    pub fn word_stresses_to_move(&self) -> &WordStresses {
-        &self.word_stresses_to_move
-    }
-
-    pub(crate) fn word_stresses_moved_out(&mut self) {
-        self.word_stresses_to_move = WordStresses::default();
+    pub fn song_stresses(&self) -> &WordStresses {
+        &self.song_stresses
     }
 }

@@ -499,7 +499,7 @@ describe("the recordings taught", () => {
       });
     });
 
-    expect((await within(window).findByRole("button", { name: /Taught before SAW kept recordings apart/ })).textContent).toContain("2 hits");
+    expect((await within(window).findByRole("button", { name: /Taught from a take, or before SAW kept recordings apart/ })).textContent).toContain("2 hits");
   });
 
   it("ask before one is removed, with the keyboard on Keep it, which leaves it as it was", async () => {
@@ -539,7 +539,7 @@ describe("the recordings taught", () => {
 
   it("say a removal SAW could not keep, and show every recording as it was", async () => {
     const { bridge, window, user } = await openedOnFiveRecordings();
-    bridge.taughtSoundsRefused = "SAW could not keep your taught sounds";
+    bridge.removeTaughtRecording = () => Promise.reject(new Error("SAW could not keep your taught sounds"));
 
     await user.click(within(window).getByRole("button", { name: "Remove Recording 5" }));
     await user.click(within(window).getByRole("button", { name: "Remove" }));

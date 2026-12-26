@@ -119,7 +119,11 @@ export function useTaughtSounds(bridge: TaughtSoundsBridge, onTaught: () => void
     move: (id: number, pad: string) => taughtAnew(bridge.moveTaughtSound(id, pad)),
     rename: (id: number, name: string) => void shown(bridge.renameTaughtSound(id, name)),
     remove: (id: number) => taughtAnew(bridge.deleteTaughtSound(id)),
-    removeRecording: (recording: number | null) => taughtAnew(bridge.removeTaughtRecording(recording)),
+    removeRecording: (recording: number | null) =>
+      void shown(bridge.removeTaughtRecording(recording)).then((kept) => {
+        if (kept) onTaught();
+        else bridge.taughtSounds().then(setTaught, () => {});
+      }),
     split: (id: number, hit: number) => taughtAnew(bridge.splitTaughtHit(id, hit)),
     playSound: (id: number) => toldIfRefused(bridge.playTaughtSound(id)),
     playHit: (id: number, hit: number) => toldIfRefused(bridge.playTaughtHit(id, hit)),

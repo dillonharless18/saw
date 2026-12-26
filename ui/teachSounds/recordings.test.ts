@@ -60,10 +60,10 @@ describe("the question before a recording is removed", () => {
     expect(removeQuestion(sounds.slice(0, 2), recordingsOf(sounds.slice(0, 2))[1])).toMatch(/ Snare · orange has no other hits, so it goes too\.$/);
   });
 
-  it("calls the hits taught before recordings were kept apart by what they are", () => {
+  it("calls the hits with no recording, taught from a take or before recordings were kept apart, by what they are", () => {
     const sounds = [sound(0, "kick", 0, [...at(null, 0), ...at(0, 0.1)])];
 
-    expect(removeQuestion(sounds, recordingsOf(sounds)[0])).toMatch(/^Remove the hits taught before SAW kept recordings apart\? SAW forgets its 1 hit /);
+    expect(removeQuestion(sounds, recordingsOf(sounds)[0])).toMatch(/^Remove the hits taught from a take, or before SAW kept recordings apart\? SAW forgets its 1 hit /);
   });
 });
 

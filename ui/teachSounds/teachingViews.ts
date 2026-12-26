@@ -76,8 +76,8 @@ export interface Heard {
 type Timed = Heard & { seconds: number };
 
 function spacedOut(heard: readonly Heard[]): Timed[] {
-  const untimed = heard.filter((each) => each.seconds === null);
-  return heard.map((each) => (each.seconds === null ? { ...each, seconds: untimed.indexOf(each) * UNTIMED_STEP_SECONDS } : (each as Timed)));
+  let untimed = 0;
+  return heard.map(({ seconds, ...each }) => ({ ...each, seconds: seconds ?? untimed++ * UNTIMED_STEP_SECONDS }));
 }
 
 function placedFrom(start: number, heard: readonly Heard[]): { hits: PlacedHit[]; end: number } {
@@ -103,7 +103,7 @@ function phrasesOf(sounds: readonly TaughtSoundView[]): Heard[][] {
     });
   }
   const untimed = byPhrase.get(null) ?? [];
-  const inOrder = [...byPhrase.entries()].filter(([key]) => key !== null).sort(([a], [b]) => (a ?? 0) - (b ?? 0)).map(([, hits]) => hits);
+  const inOrder = [...byPhrase.entries()].filter(([key]) => key !== null).sort(([a], [b]) => Number(a) - Number(b)).map(([, hits]) => hits);
   return [untimed, ...inOrder].filter((hits) => hits.length > 0);
 }
 

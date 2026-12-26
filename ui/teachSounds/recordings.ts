@@ -1,7 +1,7 @@
 import type { TaughtHitView, TaughtSoundView, TaughtView } from "../bridge";
 import { hitsShown, placedOnALine, soundShownName, type PlacedHit } from "./teachingViews";
 
-export const TAUGHT_BEFORE_RECORDINGS = "Taught before SAW kept recordings apart";
+export const TAUGHT_BEFORE_RECORDINGS = "Taught from a take, or before SAW kept recordings apart";
 
 export type RecordingKey = number | null;
 
@@ -33,8 +33,16 @@ export function recordingsOf(sounds: readonly TaughtSoundView[]): Recording[] {
   });
 }
 
+export function newestTitle(recording: Pick<Recording, "key" | "name">): { title: string; shown: string | null } {
+  return recording.key === null ? { title: recording.name, shown: null } : { title: "Newest recording", shown: recording.name };
+}
+
+export function earlierTitle(count: number): string {
+  return count === 1 ? "Earlier recording" : "Earlier recordings";
+}
+
 export function recordingCalled(recording: Pick<Recording, "key" | "name">): string {
-  return recording.key === null ? "the hits taught before SAW kept recordings apart" : recording.name;
+  return recording.key === null ? "the hits taught from a take, or before SAW kept recordings apart" : recording.name;
 }
 
 export function soundsOnlyIn(sounds: readonly TaughtSoundView[], key: RecordingKey): TaughtSoundView[] {

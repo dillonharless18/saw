@@ -2,7 +2,7 @@ import { useId, useState, type CSSProperties } from "react";
 
 import { dismissingOnClick, useKeysBackToOpener, type Dismiss } from "../givingKeysBack";
 import { classNames } from "./classNames";
-import { type Recording, type RecordingKey, recordingsOf, removeQuestion } from "./recordings";
+import { earlierTitle, newestTitle, type Recording, type RecordingKey, recordingsOf, removeQuestion } from "./recordings";
 import { padShown } from "./teaching";
 import { colourShown, hitsShown, laneWidth, PIXELS_PER_SECOND, soundShownName } from "./teachingViews";
 import { useRowsInView } from "./useRowsInView";
@@ -121,14 +121,14 @@ function RecordingShown({ recording, props }: { recording: Recording; props: Tea
 
 function Newest({ recording, props }: { recording: Recording; props: TeachingViewProps }) {
   const titleId = useId();
-  const title = recording.key === null ? recording.name : "Newest recording";
+  const { title, shown } = newestTitle(recording);
   return (
     <section className="teach-recording" aria-labelledby={titleId}>
       <div className="teach-recording-head">
         <h4 id={titleId} className="teach-recording-title">
           {title}
           <span className="teach-recording-count">
-            {recording.key === null ? "" : `${recording.name} · `}
+            {shown === null ? "" : `${shown} · `}
             {hitsShown(recording.hits.length)}
           </span>
         </h4>
@@ -178,8 +178,8 @@ export function TrackView(props: TeachingViewProps) {
     <div className="teach-recordings">
       <Newest key={String(newest.key)} recording={newest} props={props} />
       {earlier.length > 0 && (
-        <section className="teach-earlier" aria-label={earlier.length === 1 ? "Earlier recording" : "Earlier recordings"}>
-          <h4 className="teach-recording-title">{earlier.length === 1 ? "Earlier recording" : "Earlier recordings"}</h4>
+        <section className="teach-earlier" aria-label={earlierTitle(earlier.length)}>
+          <h4 className="teach-recording-title">{earlierTitle(earlier.length)}</h4>
           <ul className="teach-earlier-list">
             {earlier.map((recording) => (
               <Earlier key={String(recording.key)} recording={recording} open={opened.has(recording.key)} onToggle={() => toggle(recording.key)} props={props} />

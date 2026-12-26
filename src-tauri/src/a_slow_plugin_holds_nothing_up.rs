@@ -372,12 +372,12 @@ fn edited(state: &AppState, command: impl FnOnce(&Project) -> Command) -> Result
     change_with_the_windows_settled(state, edit).map(drop)
 }
 
-fn undone(state: &AppState) -> Result<String, String> {
-    crate::change(state, |session| Ok(session.undo()?.unwrap_or_default())).map(|_| String::new())
+fn undone(state: &AppState) -> Result<(), String> {
+    crate::change(state, |session| Ok(session.undo()?.unwrap_or_default())).map(drop)
 }
 
-fn redone(state: &AppState) -> Result<String, String> {
-    crate::change(state, |session| Ok(session.redo()?.unwrap_or_default())).map(|_| String::new())
+fn redone(state: &AppState) -> Result<(), String> {
+    crate::change(state, |session| Ok(session.redo()?.unwrap_or_default())).map(drop)
 }
 
 fn opened_with_a_state_to_undo(test: &str, place: Place) -> Open {
@@ -397,7 +397,7 @@ fn the_last_state_asked(open: &Open) -> Option<String> {
 fn while_an_undo_gives_back_its_state_at(place: Place, test: &str) {
     let open = opened_with_a_state_to_undo(test, place);
 
-    let (others, undo) = every_other_command_while(&open, |state| undone(&state));
+    let (others, undo) = every_other_command_while(&open, |state| undone(&state).map(|()| String::new()));
 
     went_through_at_once(&others);
     assert!(undo.is_ok(), "{undo:?}");
@@ -425,7 +425,7 @@ fn while_an_undo_gives_a_slow_master_effect_back_its_state_an_edit_play_and_a_se
     while_an_undo_gives_back_its_state_at(Place::MasterEffect, "restate-master-effect");
 }
 
-fn undoing_in_the_background(open: &Open) -> thread::JoinHandle<Result<String, String>> {
+fn undoing_in_the_background(open: &Open) -> thread::JoinHandle<Result<(), String>> {
     let state = Arc::clone(&open.state);
     open.while_the_stand_in_is_asked(|| thread::spawn(move || undone(&state)))
 }
@@ -436,7 +436,7 @@ fn a_redo_made_while_the_undos_state_is_still_being_given_wins_with_no_restart()
     let loads = open.times_asked("load");
     let undoing = undoing_in_the_background(&open);
 
-    let redo = took(|| redone(&open.state).map(drop));
+    let redo = took(|| redone(&open.state));
     undoing.join().expect("the undo ran").expect("the undo is taken");
 
     assert!(redo < AT_ONCE_ON_A_BUSY_MACHINE, "the redo took {redo:?}");

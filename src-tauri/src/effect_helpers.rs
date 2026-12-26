@@ -7,9 +7,9 @@ use saw_plugin_host::{Found, Parameter, Pressed, Setting};
 use crate::built_in_effects::saw_draws_its_window;
 use crate::effect_start::{RunningEffect, StartsEffects};
 use crate::for_the_engine::PlaysPlugins;
-use crate::helper_starts::{StateToGive, Wanted};
+use crate::helper_starts::Wanted;
 use crate::kept_effect::{KeptEffect, ToSet};
-use crate::kept_helper::{Answered, Lent, News, NotStarted, Restating, Taken, ToRestate};
+use crate::kept_helper::{Answered, Lent, News, NotStarted, Restating, StateToGive, Taken, ToRestate, sorted};
 use crate::plugin_helper::Starting;
 use crate::plugin_scan::name_of;
 use crate::track_of;
@@ -264,20 +264,13 @@ impl EffectHelpers {
 
     fn lent_to_restate(&mut self, project: &Project, strip: StripKey) -> Option<Vec<StateToGive>> {
         let chain = self.chain_on(strip)?;
-        let mut lent = Vec::new();
-        let mut refused = false;
-        for (kept, wanted) in chain.effects.iter_mut().zip(effects_of(project, strip)) {
-            match kept.lent_to_restate(wanted) {
-                ToRestate::Lent(out, state) => lent.push((out, state)),
-                ToRestate::Refused | ToRestate::NotRunning => refused = true,
-                ToRestate::Taken | ToRestate::OnItsWay => {}
-            }
+        let asked: Vec<(usize, ToRestate)> = chain.effects.iter_mut().zip(effects_of(project, strip)).enumerate().map(|(place, (kept, wanted))| (place, kept.lent_to_restate(wanted))).collect();
+        let (to_give, refused) = sorted(asked);
+        if refused.is_empty() {
+            return Some(to_give);
         }
-        if !refused {
-            return Some(lent);
-        }
-        for (out, _) in lent {
-            let _put_back_as_the_chain_starts_again = self.given_back(out, Answered::Nothing);
+        for give in to_give {
+            let _put_back_as_the_chain_starts_again = self.given_back(give.lent, Answered::Nothing);
         }
         None
     }

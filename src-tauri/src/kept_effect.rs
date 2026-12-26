@@ -154,14 +154,14 @@ impl KeptEffect {
             KeptEffect::Helped(kept, _) => match kept.lent_to_restate(wanted) {
                 ToRestate::NotRunning => {
                     kept.plugin = wanted.clone();
-                    ToRestate::Taken
+                    ToRestate::NothingToGive
                 }
                 restate => restate,
             },
             KeptEffect::InProcess { plugin, dial } => {
                 dial.turned_to(wanted);
                 *plugin = wanted.clone();
-                ToRestate::Taken
+                ToRestate::NothingToGive
             }
         }
     }
@@ -223,7 +223,7 @@ mod tests {
     #[test]
     fn saws_reverb_takes_any_state_given_back() {
         let mut reverb = kept(reverb_at(vec![30, 70]));
-        assert!(matches!(reverb.lent_to_restate(&reverb_at(vec![10, 90])), ToRestate::Taken));
+        assert!(matches!(reverb.lent_to_restate(&reverb_at(vec![10, 90])), ToRestate::NothingToGive));
         assert_eq!(reverb.plugin().state, vec![10, 90]);
     }
 
@@ -231,7 +231,7 @@ mod tests {
     fn an_effect_that_did_not_start_is_helped_not_started_and_takes_a_state_given_back_for_when_it_can() {
         let mut quieter = kept(PluginRef { id: "fake:quieter".to_string(), state: vec![1] });
         assert!(quieter.is_not_started() && quieter.is_down());
-        assert!(matches!(quieter.lent_to_restate(&PluginRef { id: "fake:quieter".to_string(), state: vec![2] }), ToRestate::Taken));
+        assert!(matches!(quieter.lent_to_restate(&PluginRef { id: "fake:quieter".to_string(), state: vec![2] }), ToRestate::NothingToGive));
         assert_eq!(quieter.plugin().state, vec![2]);
     }
 }

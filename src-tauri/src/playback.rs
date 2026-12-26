@@ -45,11 +45,18 @@ impl<'a> Playback<'a> {
         self.handed_over(starts.started())
     }
 
-    pub(crate) fn handed_over(&self, started: helper_starts::Started) -> Result<MutexGuard<'a, Session>, String> {
-        let session = session_taken_now(self.session)?;
-        match self.loaded(&session, |plugins, engine| plugins.handed_over(session.project(), started, engine))? {
-            AfterHandOver::Done => Ok(session),
-            AfterHandOver::PlanAgain => self.played(session),
+    pub(crate) fn handed_over(&self, mut started: helper_starts::Started) -> Result<MutexGuard<'a, Session>, String> {
+        loop {
+            let session = session_taken_now(self.session)?;
+            if self.loaded(&session, |plugins, engine| plugins.handed_over(session.project(), started, engine))? == AfterHandOver::Done {
+                return Ok(session);
+            }
+            let starts = self.loaded(&session, |plugins, engine| plugins.planned(session.project(), engine))?;
+            if starts.is_empty() {
+                return Ok(session);
+            }
+            drop(session);
+            started = starts.started();
         }
     }
 

@@ -4,7 +4,7 @@ use saw_core::{PluginRef, Project, StripKey, TrackId};
 use saw_plugin_host::link::Helper;
 
 use crate::effect_helpers::{EffectBegun, chain_started, effects_of};
-use crate::kept_helper::{Answered, Lent};
+use crate::kept_helper::{Answered, Lent, StateToGive};
 use crate::plugin_helper::InAHelper;
 use crate::plugin_helpers::{HelperStart, Starting, plugin_of};
 
@@ -71,10 +71,8 @@ impl Begun {
     }
 }
 
-pub type StateToGive = (Lent, Vec<u8>);
-
 fn restated(starting: Starting) -> impl FnMut(StateToGive) -> (Lent, Answered) {
-    move |(mut lent, state)| {
+    move |StateToGive { mut lent, state }| {
         let reply = lent.given_the_state(&state, starting.a_plugin_by());
         (lent, Answered::Restated(reply))
     }

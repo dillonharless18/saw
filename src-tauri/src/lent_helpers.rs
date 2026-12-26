@@ -9,10 +9,11 @@ use saw_plugin_host::Request;
 
 use crate::kept_helper::{Answered, CONTROLS_ANSWERED_WITHIN, Lent, settled_together, settling_by};
 use crate::lock;
-use crate::plugin_helpers::PluginHelpers;
+use crate::plugin_helpers::{PLUGINS_START_WITHIN, PluginHelpers};
 use crate::what_helpers_share::{A_WINDOW_OPENS_WITHIN, HelperAt, PluginRead, SetOrLent};
 
 const LOOKS_AGAIN_AFTER: Duration = Duration::from_millis(5);
+const A_STATE_GIVEN_COMES_BACK_WITHIN: Duration = PLUGINS_START_WITHIN.a_plugin;
 
 pub trait HoldsHelpers {
     fn helpers<R>(&self, with: impl FnOnce(&mut PluginHelpers) -> R) -> Result<R, String>;
@@ -50,7 +51,7 @@ pub fn windows_settled(plugins: &impl HoldsHelpers) -> Result<Vec<Command>, Stri
 
 pub fn windows_settled_once_all_are_back(plugins: &impl HoldsHelpers) -> Result<Vec<Command>, String> {
     let asked_at = Instant::now();
-    while plugins.helpers(|helpers| helpers.any_lent())? && asked_at.elapsed() < CONTROLS_ANSWERED_WITHIN {
+    while plugins.helpers(|helpers| helpers.any_lent())? && asked_at.elapsed() < A_STATE_GIVEN_COMES_BACK_WITHIN {
         thread::sleep(LOOKS_AGAIN_AFTER);
     }
     windows_settled(plugins)

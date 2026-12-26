@@ -13,7 +13,7 @@ use crate::effect_start::{HeldBy, RunningEffect, StartsEffects};
 use crate::for_the_engine::PlaysPlugins;
 use crate::helper_starts::{AfterHandOver, Begun, Started, Starts, Wanted, not_pending};
 pub use crate::kept_helper::{A_HELPER_SETTLES_WITHIN, ALL_HELPERS_SETTLE_WITHIN, CONTROLS_ANSWERED_WITHIN};
-use crate::kept_helper::{Answered, Helping, KeptHelper, LatencyAndTail, Lent, News, NotStarted, Restating, Taken, ToRestate};
+use crate::kept_helper::{Answered, Helping, KeptHelper, LatencyAndTail, Lent, News, NotStarted, Restating, Taken, ToRestate, sorted};
 use crate::lent_helpers::{self, Held};
 pub use crate::plugin_helper::{PLUGINS_START_WITHIN, Starting, StartsWithin};
 use crate::plugin_helper::{EffectInAHelper, InAHelper, asked, effect_started_with_state, started_with_state};
@@ -314,15 +314,8 @@ impl PluginHelpers {
             self.stop(track, engine);
         }
         let reported_changed: Vec<TrackId> = self.kept.iter().filter(|kept| kept.reported_changed).map(|kept| kept.track).collect();
-        let mut restates = Vec::new();
-        let mut refused = Vec::new();
-        for track in changes.restate.into_iter().filter(|track| !reported_changed.contains(track)) {
-            match self.lent_to_restate(project, track) {
-                ToRestate::Lent(lent, state) => restates.push((lent, state)),
-                ToRestate::Refused | ToRestate::NotRunning => refused.push(track),
-                ToRestate::Taken | ToRestate::OnItsWay => {}
-            }
-        }
+        let asked: Vec<(TrackId, ToRestate)> = changes.restate.into_iter().filter(|track| !reported_changed.contains(track)).map(|track| (track, self.lent_to_restate(project, track))).collect();
+        let (mut restates, refused) = sorted(asked);
         let mut wanted = instruments_wanted(project, changes.start.into_iter().chain(refused).chain(reported_changed));
         let (effects_wanted, effects_restated) = self.effects.planned(project, engine);
         wanted.extend(effects_wanted);
@@ -397,7 +390,7 @@ impl PluginHelpers {
     }
 
     fn lent_to_restate(&mut self, project: &Project, track: TrackId) -> ToRestate {
-        let (Some(plugin), Some(kept)) = (plugin_of(project, track), self.kept.iter_mut().find(|kept| kept.track == track)) else { return ToRestate::Taken };
+        let (Some(plugin), Some(kept)) = (plugin_of(project, track), self.kept.iter_mut().find(|kept| kept.track == track)) else { return ToRestate::NothingToGive };
         kept.helper.lent_to_restate(plugin)
     }
 

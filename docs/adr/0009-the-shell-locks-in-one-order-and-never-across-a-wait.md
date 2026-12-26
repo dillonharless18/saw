@@ -169,7 +169,9 @@ wait on any of this.
   plugin out on loan waits, holding no lock, for it to come back (at most
   `CONTROLS_ANSWERED_WITHIN`); settling before an edit passes it by, but
   settling for a save, a leave or the quit check waits for every plugin
-  out on loan to come back first, so no window edit is missed there. This
+  out on loan to come back first, so no window edit is missed there. It
+  waits as long as a loan can last, a state given included
+  (`PLUGINS_START_WITHIN.a_plugin`), holding no lock. This
   covers setting a plugin's controls for Claude and for an outside app,
   reading controls for the lanes, settling plugin windows before an edit,
   a save or a leave, giving an effect its state back when a curve lets go

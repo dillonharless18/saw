@@ -90,12 +90,28 @@ pub enum Answered {
     Restated(io::Result<Reply>),
 }
 
+pub struct StateToGive {
+    pub lent: Lent,
+    pub state: Vec<u8>,
+}
+
 pub enum ToRestate {
-    Taken,
-    Lent(Lent, Vec<u8>),
+    NothingToGive,
+    Lent(StateToGive),
     OnItsWay,
     Refused,
     NotRunning,
+}
+
+pub fn sorted<K>(asked: impl IntoIterator<Item = (K, ToRestate)>) -> (Vec<StateToGive>, Vec<K>) {
+    asked.into_iter().fold((Vec::new(), Vec::new()), |(mut to_give, mut refused), (key, restate)| {
+        match restate {
+            ToRestate::Lent(give) => to_give.push(give),
+            ToRestate::Refused | ToRestate::NotRunning => refused.push(key),
+            ToRestate::NothingToGive | ToRestate::OnItsWay => {}
+        }
+        (to_give, refused)
+    })
 }
 
 pub enum Taken {
@@ -275,10 +291,10 @@ impl<R: Reported> KeptHelper<R> {
 
     pub fn lent_to_restate(&mut self, wanted: &PluginRef) -> ToRestate {
         if self.heading_for().state == wanted.state {
-            return ToRestate::Taken;
+            return ToRestate::NothingToGive;
         }
         match &self.helping {
-            Helping::Running { .. } => self.lent_heading_for(Some(wanted.clone())).map_or(ToRestate::Refused, |lent| ToRestate::Lent(lent, wanted.state.clone())),
+            Helping::Running { .. } => self.lent_heading_for(Some(wanted.clone())).map_or(ToRestate::Refused, |lent| ToRestate::Lent(StateToGive { lent, state: wanted.state.clone() })),
             Helping::Lent { restating: Some(_), .. } => ToRestate::OnItsWay,
             Helping::Lent { restating: None, .. } => ToRestate::Refused,
             Helping::NotStarted(_) => ToRestate::NotRunning,

@@ -144,6 +144,7 @@ pub struct PluginsView {
     found: Vec<FoundView>,
     effects: Vec<EffectView>,
     not_running: Vec<NotRunningView>,
+    project: u64,
 }
 
 #[derive(Serialize, Clone, Copy, Debug, PartialEq)]
@@ -182,12 +183,13 @@ impl NotRunningView {
 }
 
 impl PluginsView {
-    pub fn of(scan: &PluginScan, not_running: &PluginsNotRunning) -> PluginsView {
+    pub fn of(scan: &PluginScan, not_running: &PluginsNotRunning, project: u64) -> PluginsView {
         PluginsView {
             scanning: scan.is_scanning(),
             found: scan.of_kind(PluginKind::Instrument).map(FoundView::from).collect(),
             effects: scan.of_kind(PluginKind::Effect).map(EffectView::from).collect(),
             not_running: not_running.states_with_slots().filter_map(|(at, slot, state)| NotRunningView::of(at, slot, state)).collect(),
+            project,
         }
     }
 }
@@ -242,7 +244,8 @@ mod tests {
                     (PluginAt::Effect(StripKey::Bus(saw_core::BusId(9)), 2), NotRunning::Missing),
                     (PluginAt::Effect(StripKey::Track(TrackId(2)), 0), NotRunning::Late),
                     (PluginAt::Effect(StripKey::Track(TrackId(2)), 0), NotRunning::Starting),
-                ])
+                ]),
+                7
             )),
             serde_json::json!({
                 "scanning": true,
@@ -257,6 +260,7 @@ mod tests {
                     { "of": { "strip": "bus", "bus": 9 }, "effect": 2, "state": "missing" },
                     { "of": { "strip": "track", "track": 2 }, "effect": 0, "state": "starting" },
                 ],
+                "project": 7,
             })
         );
     }
@@ -270,7 +274,7 @@ mod tests {
             (PluginAt::Effect(keys, 0), None, NotRunning::Starting),
         ]);
         assert_eq!(
-            page_json(PluginsView::of(&PluginScan { scanning: false, found: Vec::new() }, &told))["notRunning"],
+            page_json(PluginsView::of(&PluginScan { scanning: false, found: Vec::new() }, &told, 0))["notRunning"],
             serde_json::json!([
                 { "of": { "strip": "track", "track": 2 }, "effect": 1, "slot": 12, "state": "missing" },
                 { "of": { "strip": "master" }, "effect": 0, "slot": 4, "state": "late" },
@@ -309,11 +313,11 @@ mod tests {
     #[test]
     fn saws_reverb_and_filter_are_listed_under_reverb_and_filter_by_saw_and_drawn_by_saw_before_any_scan_and_before_what_each_scan_finds() {
         let mut scan = PluginScan::default();
-        assert_eq!(page_json(PluginsView::of(&scan, &PluginsNotRunning::default()))["effects"], serde_json::json!([saws_reverb_listed(), saws_filter_listed()]));
+        assert_eq!(page_json(PluginsView::of(&scan, &PluginsNotRunning::default(), 0))["effects"], serde_json::json!([saws_reverb_listed(), saws_filter_listed()]));
 
         scan.ended(vec![lowpass(), dls()]);
 
-        let view = page_json(PluginsView::of(&scan, &PluginsNotRunning::default()));
+        let view = page_json(PluginsView::of(&scan, &PluginsNotRunning::default(), 0));
         assert_eq!(view["effects"], serde_json::json!([saws_reverb_listed(), saws_filter_listed(), { "id": "au:aufx:lpas:appl", "name": "AULowpass", "maker": "Apple", "kind": "EQ", "drawn": false }]));
         assert_eq!(view["found"], serde_json::json!([{ "id": "au:aumu:dls :appl", "name": "DLSMusicDevice", "maker": "Apple" }]));
     }

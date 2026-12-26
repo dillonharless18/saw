@@ -1,3 +1,4 @@
+use std::sync::atomic::Ordering;
 use std::thread;
 use std::time::Duration;
 
@@ -95,9 +96,14 @@ fn not_running_followed(state: &AppState) -> Result<PluginsNotRunning, String> {
     Ok(not_running)
 }
 
-fn plugins_view(state: &AppState) -> Result<PluginsView, String> {
-    let not_running = not_running_now(state)?;
-    Ok(PluginsView::of(&*lock(&state.scan, "plugin scan")?, &not_running))
+fn not_running_in_the_project_now(state: &AppState) -> Result<(PluginsNotRunning, u64), String> {
+    let mut plugins = lock(&state.plugins, "plugins")?;
+    Ok((plugins.not_running(), state.opened.load(Ordering::SeqCst)))
+}
+
+pub(crate) fn plugins_view(state: &AppState) -> Result<PluginsView, String> {
+    let (not_running, project) = not_running_in_the_project_now(state)?;
+    Ok(PluginsView::of(&*lock(&state.scan, "plugin scan")?, &not_running, project))
 }
 
 fn notices_now(state: &AppState) -> Result<Vec<PluginNotice>, String> {
@@ -497,6 +503,57 @@ mod tests {
 
     fn first_slot_on(state: &AppState, strip: StripKey) -> u32 {
         crate::session_taken_now(&state.session).expect("the session").project().strip(strip).expect("the strip").effect_slots[0].id.0
+    }
+
+    fn on_the_master(effects: &[&str]) -> Session {
+        let mut session = Session::new(Project::new(120.0, TimeSignature::new(4, 4)));
+        let added = effects.iter().map(|id| Command::AddEffect { strip: StripKey::Master, effect: PluginRef { id: (*id).to_string(), state: Vec::new() } }).collect();
+        session.edit(added).expect("the effects are added");
+        session
+    }
+
+    fn opened_instead(state: &AppState, session: Session) {
+        crate::replace_session(state, session, None, saw_engine::AudioPool::new(RATE)).expect("the project opens");
+    }
+
+    fn master_left_with_two_missing() -> (AppState, saw_engine::AudioProcessor) {
+        let (state, processor) = app_state_on_an_engine(Session::new(Project::new(120.0, TimeSignature::new(4, 4))), RATE);
+        with_no_helper_to_start(&state);
+        let session = on_the_master(&["fake:quieter", "fake:wider"]);
+        opened_instead(&state, session);
+        assert_eq!(page_json(plugins_view(&state).expect("the locks"))["notRunning"].as_array().map(Vec::len), Some(2));
+        (state, processor)
+    }
+
+    #[test]
+    fn the_plugins_view_names_the_project_it_is_of_by_how_many_were_opened_before_it() {
+        let (state, _processor) = app_state_on_an_engine(Session::new(Project::new(120.0, TimeSignature::new(4, 4))), RATE);
+        assert_eq!(page_json(plugins_view(&state).expect("the locks"))["project"], 0);
+
+        opened_instead(&state, Session::new(Project::new(120.0, TimeSignature::new(4, 4))));
+
+        assert_eq!(page_json(plugins_view(&state).expect("the locks"))["project"], 1);
+    }
+
+    #[test]
+    fn once_another_project_is_opened_the_plugins_view_lists_nothing_of_the_one_left() {
+        let (state, _processor) = master_left_with_two_missing();
+
+        opened_instead(&state, Session::new(Project::new(120.0, TimeSignature::new(4, 4))));
+
+        let view = page_json(plugins_view(&state).expect("the locks"));
+        assert_eq!((view["project"].clone(), view["notRunning"].clone()), (serde_json::json!(2), serde_json::json!([])));
+    }
+
+    #[test]
+    fn once_another_project_is_opened_the_plugins_view_lists_what_is_missing_in_it_under_its_own_slots_and_nothing_of_the_one_left() {
+        let (state, _processor) = master_left_with_two_missing();
+
+        opened_instead(&state, on_the_master(&["fake:louder"]));
+
+        let view = page_json(plugins_view(&state).expect("the locks"));
+        let missing = serde_json::json!([{ "of": { "strip": "master" }, "effect": 0, "slot": first_slot_on(&state, StripKey::Master), "state": "missing" }]);
+        assert_eq!((view["project"].clone(), view["notRunning"].clone()), (serde_json::json!(2), missing));
     }
 
     struct StandIn {

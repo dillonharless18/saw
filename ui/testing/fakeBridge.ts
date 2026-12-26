@@ -21,6 +21,7 @@ import type {
   ExportFinished,
   TrackExported,
   ExportProgress,
+  PluginsTold,
   PluginsView,
   AudioPick,
   AudioPicked,
@@ -1696,6 +1697,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       const changedLate = fake.changedLateSoAskFirst.shift();
       if (changedLate) return { askFirst: changedLate };
       fake.reopenForgone = true;
+      fake.pluginsProject += 1;
       savedIn(null);
       reportStopped();
       forgetProposals();
@@ -1722,6 +1724,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       const changedLate = fake.changedLateSoAskFirst.shift();
       if (changedLate) return { askFirst: changedLate };
       fake.reopenForgone = true;
+      fake.pluginsProject += 1;
       savedIn(null);
       reportStopped();
       forgetProposals();
@@ -1802,6 +1805,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       const broughtBack = fake.broughtBackAtLaunch;
       if (broughtBack !== null) {
         savedIn(null);
+        fake.pluginsProject += 1;
         fake.broughtBackConversation = broughtBack.conversation;
         fake.musicUnsaved = true;
         return { project: broughtBack.project, name: null, notice: null };
@@ -1810,6 +1814,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       if (fake.notReopened !== null) throw fake.notReopened;
       const last = fake.lastProject;
       if (last === null) return null;
+      fake.pluginsProject += 1;
       savedIn(last.name);
       keepWhatTheChatFileKept(last.name);
       return { ...last, notice: fake.noticeOnReopen };
@@ -2198,6 +2203,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       const kept = fake.backupsKept[backup];
       if (kept === undefined) throw `Could not revert: “${backup}” is not one of the song's backups`;
       if (!fake.revertConfirmed) return null;
+      fake.pluginsProject += 1;
       fake.broughtBackConversation = kept.conversation;
       fake.musicUnsaved = true;
       return { project: kept.project, name: fake.savedAs, notice: null };
@@ -2316,18 +2322,22 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.pressInPlugin = emit;
     }),
     pluginsView: { scanning: false, found: [], effects: [], notRunning: [] } as PluginsView,
-    async plugins(): Promise<PluginsView> {
-      return fake.pluginsView;
+    pluginsProject: 0,
+    pluginsGate: null as Promise<void> | null,
+    async plugins(): Promise<PluginsTold> {
+      const asked = fake.pluginsProject;
+      if (fake.pluginsGate) await fake.pluginsGate;
+      return { ...fake.pluginsView, project: asked };
     },
     rescanPluginsCalls: 0,
-    async rescanPlugins(): Promise<PluginsView> {
+    async rescanPlugins(): Promise<PluginsTold> {
       fake.rescanPluginsCalls += 1;
       fake.pluginsView = { ...fake.pluginsView, scanning: true };
-      return fake.pluginsView;
+      return { ...fake.pluginsView, project: fake.pluginsProject };
     },
-    changePlugins: (_plugins: PluginsView) => {},
-    onPluginsChanged: listenedBy<PluginsView>((emit) => {
-      fake.changePlugins = emit;
+    changePlugins: (_plugins: PluginsView, _project?: number) => {},
+    onPluginsChanged: listenedBy<PluginsTold>((emit) => {
+      fake.changePlugins = (plugins, project = fake.pluginsProject) => emit({ ...plugins, project });
     }),
     pickAudioCalls: 0,
     pickedInAudioPanel: { pick: 1, name: "Vox" } as AudioPicked | null,
@@ -3065,6 +3075,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     if (changedLate) return { askFirst: changedLate };
     if (fake.refuseOpen !== null) throw fake.refuseOpen;
     fake.reopenForgone = true;
+    fake.pluginsProject += 1;
     savedIn(chosen.name);
     reportStopped();
     forgetProposals();

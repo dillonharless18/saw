@@ -90,6 +90,8 @@ export interface PluginsView {
   notRunning: PluginNotRunning[];
 }
 
+export type PluginsTold = PluginsView & { readonly project: number };
+
 export type Tick = number;
 
 export interface CurvePoint {
@@ -1147,9 +1149,9 @@ export interface Bridge {
   onPluginEdited(callback: (project: ProjectView) => void): Unsubscribe;
   onPluginKnobFollows(callback: (note: string) => void): Unsubscribe;
   onPluginKey(callback: (key: PluginKey) => void): Unsubscribe;
-  plugins(): Promise<PluginsView>;
-  rescanPlugins(): Promise<PluginsView>;
-  onPluginsChanged(callback: (plugins: PluginsView) => void): Unsubscribe;
+  plugins(): Promise<PluginsTold>;
+  rescanPlugins(): Promise<PluginsTold>;
+  onPluginsChanged(callback: (plugins: PluginsTold) => void): Unsubscribe;
   pickAudio(): Promise<AudioPicked | null>;
   pickExamples(): Promise<ExamplesPicked | null>;
   measureToneExample(pick: number, index: number): Promise<ToneExample>;
@@ -1472,9 +1474,9 @@ export const tauriBridge: Bridge = {
   onPluginEdited: (callback) => subscribe<ProjectView>("plugin-edited", callback),
   onPluginKnobFollows: (callback) => subscribe<string>("plugin-knob-follows", callback),
   onPluginKey: (callback) => subscribe<PluginKey>("plugin-key", callback),
-  plugins: () => invoke<PluginsView>("plugins"),
-  rescanPlugins: () => invoke<PluginsView>("rescan_plugins"),
-  onPluginsChanged: (callback) => subscribe<PluginsView>("plugins-changed", callback),
+  plugins: () => invoke<PluginsTold>("plugins"),
+  rescanPlugins: () => invoke<PluginsTold>("rescan_plugins"),
+  onPluginsChanged: (callback) => subscribe<PluginsTold>("plugins-changed", callback),
   pickAudio: () => invoke<AudioPicked | null>("pick_audio"),
   pickExamples: () => invoke<ExamplesPicked | null>("pick_examples"),
   measureToneExample: (pick, index) => invoke<ToneExample>("measure_tone_example", { pick, index }),

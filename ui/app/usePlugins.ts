@@ -1,20 +1,21 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import type { Bridge, PluginStopped, PluginsView, ProjectView, TrackId } from "../bridge";
+import type { Bridge, PluginStopped, PluginsTold, ProjectView, TrackId } from "../bridge";
 import { messageOf } from "../errors";
+import { answered, askFailed, asking, NOTHING_HELD_YET, shownOf, told } from "./pluginsOfTheProject";
 import type { SetNotice } from "./setNotice";
-
-const NO_PLUGINS_YET: PluginsView = { scanning: true, found: [], effects: [], notRunning: [] };
 
 export interface PluginsShell {
   readonly bridge: Bridge;
   readonly setWhole: (sent: ProjectView) => void;
   readonly setNotice: SetNotice;
+  readonly projectsOpened: number;
 }
 
-export function usePlugins({ bridge, setWhole, setNotice }: PluginsShell) {
+export function usePlugins({ bridge, setWhole, setNotice, projectsOpened }: PluginsShell) {
   const [pluginStopped, setPluginStopped] = useState<PluginStopped | null>(null);
-  const [plugins, setPlugins] = useState<PluginsView>(NO_PLUGINS_YET);
+  const [held, setHeld] = useState(NOTHING_HELD_YET);
+  const asks = useRef(0);
   const sayWhyNot = useCallback((error: unknown) => setNotice(messageOf(error)), [setNotice]);
 
   useEffect(
@@ -27,22 +28,24 @@ export function usePlugins({ bridge, setWhole, setNotice }: PluginsShell) {
   );
   useEffect(() => bridge.onPluginEdited(setWhole), [bridge]);
   useEffect(() => bridge.onPluginKnobFollows(setNotice), [bridge]);
+  const take = useCallback((view: PluginsTold) => setHeld((now) => told(now, view)), []);
+  useEffect(() => bridge.onPluginsChanged(take), [bridge]);
   useEffect(() => {
-    let changedSince = false;
-    const unsubscribe = bridge.onPluginsChanged((changed) => {
-      changedSince = true;
-      setPlugins(changed);
-    });
+    asks.current += 1;
+    const ask = asks.current;
+    setHeld((now) => asking(now, ask, projectsOpened));
     bridge
       .plugins()
-      .then((asked) => changedSince || setPlugins(asked))
-      .catch(sayWhyNot);
-    return unsubscribe;
-  }, [bridge]);
+      .then((answer) => setHeld((now) => answered(now, ask, answer)))
+      .catch((error) => {
+        setHeld((now) => askFailed(now, ask));
+        sayWhyNot(error);
+      });
+  }, [bridge, projectsOpened]);
   const rescanPlugins = useCallback(() => {
     bridge
       .rescanPlugins()
-      .then(setPlugins)
+      .then(take)
       .catch(sayWhyNot);
   }, [bridge]);
   const openPlugin = useCallback(
@@ -66,6 +69,8 @@ export function usePlugins({ bridge, setWhole, setNotice }: PluginsShell) {
     },
     [bridge],
   );
+
+  const plugins = useMemo(() => shownOf(held, projectsOpened), [held, projectsOpened]);
 
   return { plugins, pluginStopped, rescanPlugins, openPlugin, restartTrackPlugin, restartPlugin };
 }

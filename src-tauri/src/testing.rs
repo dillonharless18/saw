@@ -215,9 +215,7 @@ impl Playing {
     }
 
     pub fn what_the_page_is_told(&self) -> serde_json::Value {
-        let scan = self.state.scan.lock().unwrap();
-        let mut plugins = self.state.plugins.lock().unwrap();
-        page_json(crate::plugin_scan::PluginsView::of(&scan, &plugins.not_running()))
+        page_json(crate::plugin_tracks::plugins_view(&self.state).expect("the locks"))
     }
 }
 

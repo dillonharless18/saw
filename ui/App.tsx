@@ -181,7 +181,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   const { leaving, cancelLeaving } = leavingNow;
   const exports = useExports({ bridge, latest, fileWork, notice, setNotice });
   const wholeNow = useCallback(() => latest.current.whole, []);
-  const { plugins, pluginStopped, rescanPlugins, openPlugin, restartTrackPlugin, restartPlugin } = usePlugins({ bridge, setWhole, setNotice });
+  const { plugins, pluginStopped, rescanPlugins, openPlugin, restartTrackPlugin, restartPlugin } = usePlugins({ bridge, setWhole, setNotice, projectsOpened });
   const shownNotice = noticeShown(notice, soundStopped);
 
   useEffect(() => {

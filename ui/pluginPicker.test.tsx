@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "./App";
-import type { PluginsView, ProjectView } from "./bridge";
+import type { PluginsTold, PluginsView, ProjectView } from "./bridge";
 import { createFakeBridge } from "./testing/fakeBridge";
 import { renderLoaded } from "./testing/renderLoaded";
 import { project, useFixedRollSize } from "./testing/rollFixture";
@@ -92,13 +92,13 @@ describe("picking a plugin for a track", () => {
 
   it("keeps a finished scan's news over an older answer to the first ask", async () => {
     const bridge = createFakeBridge(withMenus);
-    let answer: (plugins: PluginsView) => void = () => {};
+    let answer: (plugins: PluginsTold) => void = () => {};
     bridge.plugins = () => new Promise((resolve) => (answer = resolve));
     const provider = createScriptedProvider();
     await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
 
     act(() => bridge.changePlugins(found));
-    await act(async () => answer({ scanning: true, found: [], effects: [], notRunning: [] }));
+    await act(async () => answer({ scanning: true, found: [], effects: [], notRunning: [], project: 0 }));
 
     expect(pluginLines()).toEqual(["DLSMusicDevice (Apple)", "Rescan plugins"]);
   });

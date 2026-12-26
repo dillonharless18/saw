@@ -1,0 +1,199 @@
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import App from "./App";
+import { asksFirst, type FoundEffect, type PluginNotRunning, type PluginsView, type ProjectView, type TrackView } from "./bridge";
+import { createFakeBridge } from "./testing/fakeBridge";
+import { renderLoaded } from "./testing/renderLoaded";
+import { project, useFixedRollSize } from "./testing/rollFixture";
+import { createScriptedProvider } from "./testing/scriptedProvider";
+
+beforeEach(useFixedRollSize);
+afterEach(cleanup);
+
+type Fake = ReturnType<typeof createFakeBridge>;
+
+const LOWPASS: FoundEffect = { id: "au:aufx:lpas:appl", name: "AULowpass", maker: "Apple", kind: "Filter", drawn: false };
+const DELAY: FoundEffect = { id: "au:aufx:dely:appl", name: "AUDelay", maker: "Apple", kind: "Delay", drawn: false };
+const NOT_INSTALLED = "au:aufx:vrb1:none";
+const DLS = { id: "au:aumu:dls :appl", name: "DLSMusicDevice", maker: "Apple" };
+const CHOIR = "au:aumu:choi:none";
+const SLOT = 12;
+const OPEN = "{Meta>}o{/Meta}";
+const track = project.tracks[0];
+const found: PluginsView = { scanning: false, found: [DLS], effects: [LOWPASS, DELAY], notRunning: [] };
+
+const withTrack = (changed: Partial<TrackView>): ProjectView => ({
+  ...project,
+  soundMenus: true,
+  tracks: project.tracks.map((each, index) => (index === 0 ? { ...each, ...changed } : each)),
+});
+const through = (effect: string) => withTrack({ effects: [effect], effectsOn: [true], effectSlots: [SLOT] });
+
+const missingInItsSlot: PluginNotRunning = { of: { strip: "track", track: track.id }, effect: 0, slot: SLOT, state: "missing" };
+const missingByPlace: PluginNotRunning = { of: { strip: "track", track: track.id }, state: "missing" };
+const missing = (notRunning: PluginNotRunning): PluginsView => ({ ...found, notRunning: [notRunning] });
+
+const effectStatus = (effect: string) => screen.queryByRole("status", { name: `${track.name}: effect 1, ${effect}, missing` });
+const effectsList = () => screen.queryByRole("list", { name: `${track.name}: effects` });
+const shownEffect = (effect: string) => (effectsList() === null ? null : within(effectsList()!).queryByText(effect));
+const instrumentStatus = () => screen.queryByRole("status", { name: `${track.name}: plugin missing` });
+
+const LEFT = through(NOT_INSTALLED);
+const OPENED = through(LOWPASS.id);
+const LOWPASS_SHOWN = "AULowpass (Apple)";
+
+async function launched(leaving: ProjectView, plugins: PluginsView) {
+  const bridge = createFakeBridge(leaving);
+  bridge.pluginsView = plugins;
+  await renderLoaded(<App bridge={bridge} createProvider={() => createScriptedProvider()} />);
+  return { bridge, user: userEvent.setup() };
+}
+
+const opening = (bridge: Fake, opened: ProjectView) => {
+  bridge.pickedInOpenPanel = { name: "dembow", project: opened };
+};
+
+async function shownOpened() {
+  await waitFor(() => expect(shownEffect(LOWPASS_SHOWN)).not.toBeNull());
+}
+
+async function opened(leaving: ProjectView, left: PluginsView, openedProject: ProjectView, ofTheOpened: PluginsView) {
+  const app = await launched(leaving, left);
+  opening(app.bridge, openedProject);
+  app.bridge.pluginsView = ofTheOpened;
+  await app.user.keyboard(OPEN);
+  return app;
+}
+
+describe("the project just left greys nothing on the one now shown", () => {
+  it("after Open, an effect missing in the old project greys no effect of the new one in the same slot", async () => {
+    const { bridge, user } = await launched(LEFT, missing(missingInItsSlot));
+    expect(effectStatus(NOT_INSTALLED)).not.toBeNull();
+    opening(bridge, OPENED);
+    bridge.pluginsGate = new Promise(() => {});
+    bridge.pluginsView = found;
+
+    await user.keyboard(OPEN);
+
+    await shownOpened();
+    expect(effectStatus(LOWPASS_SHOWN)).toBeNull();
+  });
+
+  it("after Open, an instrument missing in the old project greys nothing on the new one's track of the same id", async () => {
+    const app = await launched(withTrack({ plugin: CHOIR }), missing(missingByPlace));
+    expect(instrumentStatus()).not.toBeNull();
+    opening(app.bridge, withTrack({ plugin: DLS.id, name: track.name }));
+    app.bridge.pluginsGate = new Promise(() => {});
+    app.bridge.pluginsView = found;
+
+    await app.user.keyboard(OPEN);
+
+    await waitFor(() => expect(app.bridge.pluginsProject).toBe(1));
+    await waitFor(() => expect(screen.queryByRole("button", { name: `${track.name}: open plugin` })).not.toBeNull());
+    expect(instrumentStatus()).toBeNull();
+  });
+
+  it("after New, the old project's missing effect greys no effect of the new one", async () => {
+    const app = await launched(LEFT, missing(missingInItsSlot));
+    const made = app.bridge.newProject.bind(app.bridge);
+    app.bridge.newProject = async (meter) => {
+      const answer = await made(meter);
+      return asksFirst(answer) ? answer : { ...answer, tracks: OPENED.tracks };
+    };
+    app.bridge.pluginsGate = new Promise(() => {});
+    app.bridge.pluginsView = found;
+
+    await app.user.keyboard("{Meta>}n{/Meta}");
+    await app.user.click(within(await screen.findByRole("dialog", { name: "New project" })).getByRole("button", { name: "Create" }));
+
+    await shownOpened();
+    expect(effectStatus(LOWPASS_SHOWN)).toBeNull();
+  });
+
+  it("after Revert, the song's missing effect greys no effect of the backup in the same slot", async () => {
+    const app = await launched(LEFT, missing(missingInItsSlot));
+    app.bridge.savedAs = "My Song";
+    app.bridge.backupsKept["a backup"] = { project: OPENED, conversation: [] };
+    app.bridge.pluginsGate = new Promise(() => {});
+    app.bridge.pluginsView = found;
+
+    await act(async () => app.bridge.chooseRevertToFromMenu("a backup"));
+
+    await shownOpened();
+    expect(effectStatus(LOWPASS_SHOWN)).toBeNull();
+  });
+
+  it("after the reopen at launch, the launch project's missing effect greys nothing on the project reopened", async () => {
+    const bridge = createFakeBridge(LEFT);
+    bridge.pluginsView = missing(missingInItsSlot);
+    bridge.lastProject = { name: "dembow", project: OPENED };
+    bridge.holdReopen = true;
+    await renderLoaded(<App bridge={bridge} createProvider={() => createScriptedProvider()} />);
+    await waitFor(() => expect(bridge.reopenCalls).toBe(1));
+    bridge.pluginsGate = new Promise(() => {});
+    bridge.pluginsView = found;
+
+    await act(async () => bridge.finishReopen());
+
+    await shownOpened();
+    expect(effectStatus(LOWPASS_SHOWN)).toBeNull();
+  });
+});
+
+describe("a plugins view of another project", () => {
+  it("is ignored when it arrives late, after the new project shows", async () => {
+    const { bridge } = await opened(LEFT, missing(missingInItsSlot), OPENED, found);
+    await shownOpened();
+    await waitFor(() => expect(bridge.pluginsProject).toBe(1));
+
+    act(() => bridge.changePlugins(missing(missingInItsSlot), 0));
+
+    expect(effectStatus(LOWPASS_SHOWN)).toBeNull();
+  });
+
+  it("is ignored when the new project's view arrives before the open's answer", async () => {
+    const app = await launched(through(DELAY.id), found);
+    opening(app.bridge, OPENED);
+    app.bridge.holdOpen = true;
+    app.bridge.pluginsView = missing(missingInItsSlot);
+    await app.user.keyboard(OPEN);
+    await waitFor(() => expect(app.bridge.openCalls).toBe(1));
+
+    act(() => app.bridge.changePlugins(missing(missingInItsSlot), 1));
+
+    expect(effectStatus("AUDelay (Apple)")).toBeNull();
+    expect(shownEffect("AUDelay (Apple)")).not.toBeNull();
+  });
+});
+
+describe("a plugin really missing in the project now shown", () => {
+  it("still greys, as soon as the new project shows, after Open", async () => {
+    await opened(through(DELAY.id), found, OPENED, missing(missingInItsSlot));
+
+    await waitFor(() => expect(effectStatus(LOWPASS_SHOWN)).not.toBeNull());
+  });
+
+  it("still greys when both projects have the same plugin missing in the same slot", async () => {
+    await opened(LEFT, missing(missingInItsSlot), through(NOT_INSTALLED), missing(missingInItsSlot));
+
+    await waitFor(() => expect(screen.queryByRole("button", { name: `${track.name}: restart effect 1, ${NOT_INSTALLED}` })).not.toBeNull());
+    expect(effectStatus(NOT_INSTALLED)).not.toBeNull();
+  });
+
+  it("greys by the new project's view told while the page asked, once the answer is in", async () => {
+    const app = await launched(through(DELAY.id), found);
+    opening(app.bridge, OPENED);
+    let answer = () => {};
+    app.bridge.pluginsGate = new Promise((given) => (answer = given));
+    await app.user.keyboard(OPEN);
+    await shownOpened();
+
+    act(() => app.bridge.changePlugins(missing(missingInItsSlot)));
+    expect(effectStatus(LOWPASS_SHOWN)).toBeNull();
+    await act(async () => answer());
+
+    expect(effectStatus(LOWPASS_SHOWN)).not.toBeNull();
+  });
+});

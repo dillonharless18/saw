@@ -49,7 +49,7 @@ pub fn rhythm(samples: &[f32], rate: u32) -> Option<Rhythm> {
     if beats.len() < FEWEST_BEATS {
         return None;
     }
-    let bpm = 60.0 / (steady_gap(&beats) * frame_seconds);
+    let bpm = 60.0 / (period * frame_seconds);
     Some(Rhythm {
         bpm,
         other_tempos: other_tempos(&centred, period, bpm),
@@ -249,18 +249,6 @@ fn peak_at(strength: &[f32], frame: usize) -> f32 {
 fn median(mut values: Vec<f32>) -> Option<f32> {
     values.sort_by(f32::total_cmp);
     values.get(values.len() / 2).copied()
-}
-
-fn steady_gap(beats: &[f32]) -> f32 {
-    let typical = median(beats.windows(2).map(|pair| pair[1] - pair[0]).collect()).unwrap_or(1.0);
-    let counts: Vec<f32> = beats.iter().map(|beat| ((beat - beats[0]) / typical).round()).collect();
-    let count_mean = counts.iter().sum::<f32>() / counts.len() as f32;
-    let beat_mean = beats.iter().sum::<f32>() / beats.len() as f32;
-    let spread: f32 = counts.iter().map(|count| (count - count_mean).powi(2)).sum();
-    if spread <= 0.0 {
-        return typical;
-    }
-    counts.iter().zip(beats).map(|(count, beat)| (count - count_mean) * (beat - beat_mean)).sum::<f32>() / spread
 }
 
 fn loudest_between(strength: &[f32], from: f32, until: f32) -> Option<(f32, f32)> {

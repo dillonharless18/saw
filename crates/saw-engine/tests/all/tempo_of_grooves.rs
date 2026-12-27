@@ -12,8 +12,10 @@ const SECONDS_PLAYED: f64 = 16.0;
 const SECONDS_OF_A_SONG: f64 = 180.0;
 const SECONDS_OF_A_SHORT_LOOP: f64 = 6.0;
 const SWUNG_OFF_BEAT: u64 = QUARTER * 67 / 100;
-const BPM_WITHIN_SHARE: f32 = 0.02;
+const BPM_WITHIN_SHARE: f32 = 0.01;
 const TIMES_TIMED: usize = 5;
+const SIMPLE_RATIOS: [f32; 9] = [0.5, 2.0 / 3.0, 0.75, 0.8, 1.0, 1.25, 4.0 / 3.0, 1.5, 2.0];
+const TEMPOS_BETWEEN_THE_TABLES_STEPS: [f32; 6] = [72.5, 88.8, 101.3, 117.7, 133.3, 158.9];
 
 type Hit = (u64, Pad, u8);
 
@@ -95,6 +97,46 @@ fn six_eight() -> Groove {
     Groove { name: "6/8", beat_ticks: 3 * EIGHTH, bar_ticks: 6 * EIGHTH, hits: with(vec![(0, Kick, FULL), (3 * EIGHTH, Snare, FULL)], hats) }
 }
 
+fn swung_eighths_at(name: &'static str, percent: u64) -> Groove {
+    use Pad::*;
+    let off_beat = QUARTER * percent / 100;
+    let hats = (0..4).flat_map(|beat| [(beat * QUARTER, ClosedHat, 80), (beat * QUARTER + off_beat, ClosedHat, 70)]).collect();
+    four_four(name, with(vec![(0, Kick, FULL), (2 * QUARTER + off_beat, Kick, FULL), (QUARTER, Snare, FULL), (3 * QUARTER, Snare, FULL)], hats))
+}
+
+fn funk_sixteenths() -> Groove {
+    use Pad::*;
+    let hats = (0..16).map(|n| (n / 2 * EIGHTH + n % 2 * EIGHTH * 62 / 100, ClosedHat, if n % 4 == 0 { 90 } else { 60 })).collect();
+    four_four("funk 16ths", with(sixteenths(&[(0, Kick), (3, Kick), (10, Kick), (4, Snare), (12, Snare), (14, Snare)]), hats))
+}
+
+fn one_drop() -> Groove {
+    use Pad::*;
+    let hats = (0..4).flat_map(|beat| [(beat * QUARTER, ClosedHat, 80), (beat * QUARTER + SWUNG_OFF_BEAT, ClosedHat, 70)]).collect();
+    four_four("one drop", with(vec![(2 * QUARTER, Kick, FULL), (2 * QUARTER, Rim, FULL)], hats))
+}
+
+fn waltz() -> Groove {
+    use Pad::*;
+    let hats = (0..6).map(|n| (n * EIGHTH, ClosedHat, 70)).collect();
+    Groove { name: "waltz", beat_ticks: QUARTER, bar_ticks: 3 * QUARTER, hits: with(vec![(0, Kick, FULL), (QUARTER, Snare, 100), (2 * QUARTER, Snare, 100)], hats) }
+}
+
+fn pushed_rock() -> Groove {
+    four_four("pushed rock", with(rock().hits, sixteenths(&[(7, Pad::Kick), (15, Pad::Kick)])))
+}
+
+fn swung_eighths_played_late_and_unevenly() -> Groove {
+    let lateness = [24, 14, 32, 18, 26, 12, 36, 20];
+    let softer = [0, 12, 4, 20, 8, 16];
+    let hits = swung_eighths().hits.iter().enumerate().map(|(n, &(tick, pad, velocity))| (tick + lateness[n % lateness.len()], pad, velocity - softer[n % softer.len()])).collect();
+    four_four("swung 8ths played late and unevenly", hits)
+}
+
+fn grooves_the_table_does_not_hold() -> [Groove; 7] {
+    [swung_eighths_at("swung 8ths at 60%", 60), swung_eighths_at("swung 8ths at 75%", 75), funk_sixteenths(), one_drop(), waltz(), pushed_rock(), swung_eighths_played_late_and_unevenly()]
+}
+
 fn grooves() -> [Groove; 9] {
     [rock(), busy_rock(), straight_eighths(), swung_eighths(), half_time(), four_on_the_floor(), sparse_kick(), triplet_shuffle(), six_eight()]
 }
@@ -116,10 +158,6 @@ impl Groove {
         project.place_clip(track, clip, 0);
         let render = render_to_the_end(&project, &[]);
         (render.frames.iter().map(|frame: &Stereo| 0.5 * (frame.left + frame.right)).collect(), render.sample_rate)
-    }
-
-    fn read_at(&self, played_bpm: f32) -> f32 {
-        self.read_over(played_bpm, SECONDS_PLAYED)
     }
 
     fn read_over(&self, played_bpm: f32, seconds: f64) -> f32 {
@@ -144,8 +182,10 @@ fn played_tempos() -> impl Iterator<Item = f32> {
 }
 
 fn assert_reads_its_tempo_or_its_half_or_double(groove: Groove) {
-    let wrong: Vec<(f32, f32)> = played_tempos().map(|bpm| (bpm, groove.read_at(bpm))).filter(|&(bpm, read)| reading(read, bpm) == Reading::Wrong).collect();
-    assert!(wrong.is_empty(), "{}: (played, read) {wrong:?}", groove.name);
+    for seconds in [SECONDS_PLAYED, SECONDS_OF_A_SHORT_LOOP] {
+        let wrong: Vec<(f32, f32)> = played_tempos().map(|bpm| (bpm, groove.read_over(bpm, seconds))).filter(|&(bpm, read)| reading(read, bpm) == Reading::Wrong).collect();
+        assert!(wrong.is_empty(), "{} over {seconds} s: (played, read) {wrong:?}", groove.name);
+    }
 }
 
 #[test]
@@ -193,16 +233,35 @@ fn six_eight_reads_its_dotted_quarter_not_a_straight_beat() {
     assert_reads_its_tempo_or_its_half_or_double(six_eight());
 }
 
-fn off_by_a_third_or_a_quarter(read: f32, played: f32) -> bool {
-    [2.0 / 3.0, 0.75, 4.0 / 3.0, 1.5].iter().any(|ratio| (read / played - ratio).abs() <= BPM_WITHIN_SHARE * ratio)
+fn a_simple_ratio_of(read: f32, played: f32) -> bool {
+    SIMPLE_RATIOS.iter().any(|ratio| (read / played - ratio).abs() <= BPM_WITHIN_SHARE * ratio)
+}
+
+fn assert_never_a_few_percent_off_over(seconds: f64) {
+    for groove in grooves_the_table_does_not_hold() {
+        let off: Vec<(f32, f32)> = TEMPOS_BETWEEN_THE_TABLES_STEPS.iter().map(|&bpm| (bpm, groove.read_over(bpm, seconds))).filter(|&(bpm, read)| !a_simple_ratio_of(read, bpm)).collect();
+        assert!(off.is_empty(), "{} over {seconds} s: (played, read) {off:?}", groove.name);
+    }
 }
 
 #[test]
-fn a_short_rock_loop_never_reads_a_third_or_a_quarter_off_its_tempo() {
-    for groove in [rock(), busy_rock()] {
-        let off: Vec<(f32, f32)> = played_tempos().map(|bpm| (bpm, groove.read_over(bpm, SECONDS_OF_A_SHORT_LOOP))).filter(|&(bpm, read)| off_by_a_third_or_a_quarter(read, bpm)).collect();
-        assert!(off.is_empty(), "{} over {SECONDS_OF_A_SHORT_LOOP} s: (played, read) {off:?}", groove.name);
-    }
+fn grooves_the_table_does_not_hold_are_never_a_few_percent_off_over_4_s() {
+    assert_never_a_few_percent_off_over(4.0);
+}
+
+#[test]
+fn grooves_the_table_does_not_hold_are_never_a_few_percent_off_over_6_s() {
+    assert_never_a_few_percent_off_over(6.0);
+}
+
+#[test]
+fn grooves_the_table_does_not_hold_are_never_a_few_percent_off_over_8_s() {
+    assert_never_a_few_percent_off_over(8.0);
+}
+
+#[test]
+fn grooves_the_table_does_not_hold_are_never_a_few_percent_off_over_10_s() {
+    assert_never_a_few_percent_off_over(10.0);
 }
 
 fn median(mut took: Vec<Duration>) -> Duration {

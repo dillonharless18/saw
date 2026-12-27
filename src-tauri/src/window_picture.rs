@@ -39,11 +39,15 @@ unsafe fn png_of(image: *mut AnyObject) -> Shot {
     Some(unsafe { std::slice::from_raw_parts(bytes.cast::<u8>(), length) }.to_vec())
 }
 
-fn take_snapshot(web_view: *mut AnyObject, taken: mpsc::Sender<Shot>) {
-    let handler = RcBlock::new(move |image: *mut AnyObject, _error: *mut AnyObject| {
+fn sent_as_png(taken: mpsc::Sender<Shot>) -> RcBlock<dyn Fn(*mut AnyObject, *mut AnyObject)> {
+    RcBlock::new(move |image: *mut AnyObject, _error: *mut AnyObject| {
         let shot = autoreleasepool(|_| if image.is_null() { None } else { unsafe { png_of(image) } });
         let _ = taken.send(shot);
-    });
+    })
+}
+
+fn take_snapshot(web_view: *mut AnyObject, taken: mpsc::Sender<Shot>) {
+    let handler = sent_as_png(taken);
     let whole_view: *mut AnyObject = std::ptr::null_mut();
     let _: () = unsafe { msg_send![web_view, takeSnapshotWithConfiguration: whole_view, completionHandler: &*handler] };
 }

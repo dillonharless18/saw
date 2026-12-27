@@ -387,3 +387,41 @@ fn the_table_of_grooves() {
         .collect();
     println!("reading {SECONDS_OF_A_SONG} s of rock at 140: median {:?} of {TIMES_TIMED}", median(took));
 }
+
+#[derive(Default)]
+struct Census {
+    readings: usize,
+    off_the_card: usize,
+    off_the_beat: usize,
+}
+
+fn census_of(groove: &Groove, seconds: f64) -> Census {
+    played_tempos().fold(Census::default(), |census, bpm| {
+        let read = groove.rhythm_over(bpm, seconds);
+        let off_the_card = read.as_ref().is_none_or(|read| reading(read.bpm, bpm) == Reading::Wrong);
+        let off_the_beat = read.as_ref().is_some_and(|read| !beats_off_the_played_ones(read, bpm).is_empty());
+        Census { readings: census.readings + 1, off_the_card: census.off_the_card + usize::from(off_the_card), off_the_beat: census.off_the_beat + usize::from(off_the_beat) }
+    })
+}
+
+#[test]
+#[ignore = "prints, for every groove and length, how many readings are off the card's tempos and how many grids have a beat off the played ones, for the plan: run with --run-ignored only --no-capture"]
+fn the_census_of_grooves() {
+    let every_groove: Vec<Groove> = grooves().into_iter().chain(grooves_the_table_does_not_hold()).collect();
+    let rows: Vec<String> = std::thread::scope(|scope| {
+        let counting: Vec<_> = [4.0, 6.0, 8.0, 10.0, SECONDS_PLAYED]
+            .into_iter()
+            .flat_map(|seconds| every_groove.iter().map(move |groove| (seconds, groove)))
+            .map(|(seconds, groove)| {
+                scope.spawn(move || {
+                    let census = census_of(groove, seconds);
+                    format!("{seconds:>4} s {:<36} of {}: off the card {}, off the beat {}", groove.name, census.readings, census.off_the_card, census.off_the_beat)
+                })
+            })
+            .collect();
+        counting.into_iter().map(|row| row.join().expect("a census")).collect()
+    });
+    for row in rows {
+        println!("{row}");
+    }
+}

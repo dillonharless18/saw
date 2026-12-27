@@ -419,6 +419,16 @@ describe("the fake bridge's effects, each kept with its On switch and slot, as S
     expect(chainOf(project, "Drums")).toEqual({ effects: ["d", "e", "f"], effectsOn: [true, true, true], effectSlots: [21, 22, 24] });
   });
 
+  it("never gives a new effect a slot taken before, by an effect since removed or by the master's", () => {
+    const fake = createFakeBridge({ ...chained, masterEffectSlots: [30] });
+    const { project } = changed(fake, { type: "removeEffect", track: "Synth", place: 1 }, { type: "addEffect", track: "Synth", plugin: "c" });
+    expect(chainOf(project, "Synth").effectSlots).toEqual([11, 31]);
+
+    const again = changed(fake, { type: "removeEffect", track: "Synth", place: 1 }, { type: "addEffect", track: "Synth", plugin: "c" });
+
+    expect(chainOf(again.project, "Synth").effectSlots).toEqual([11, 32]);
+  });
+
   it("switches, removes and moves a bus's effects as a track's, between a bus and a track", () => {
     const moved = changed(
       createFakeBridge(chained),

@@ -646,9 +646,10 @@ interface TrackLists {
   ticksPerBar: number;
   ticksPerBeat: number;
   masterVolumeCurve: CurvePoint[];
+  lastSlot: EffectSlotId;
 }
 
-type TracksChanged = Pick<TrackLists, "tracks" | "notes"> & { line: string; masterVolumeCurve?: CurvePoint[]; buses?: BusView[] };
+type TracksChanged = Pick<TrackLists, "tracks" | "notes"> & { line: string; masterVolumeCurve?: CurvePoint[]; buses?: BusView[]; lastSlot?: EffectSlotId };
 
 type Strips = Pick<TrackLists, "tracks" | "buses">;
 
@@ -678,15 +679,21 @@ interface PlacedEffect {
   slot: EffectSlotId;
 }
 
-const freshSlots = ({ tracks, buses }: Strips): (() => EffectSlotId) => {
-  let last = Math.max(0, ...[...tracks, ...buses].flatMap((strip) => strip.effectSlots));
-  return () => (last += 1);
+interface EffectsPlaced {
+  placed: PlacedEffect[];
+  lastSlot: EffectSlotId;
+}
+
+const placedAt = (strip: EffectLists, { placed, lastSlot }: EffectsPlaced, effect: string, at: number): EffectsPlaced => {
+  const slot = strip.effectSlots[at] ?? lastSlot + 1;
+  return { placed: [...placed, { effect, on: strip.effectsOn[at] ?? true, slot }], lastSlot: Math.max(lastSlot, slot) };
 };
 
-const effectsPlaced = (strip: EffectLists, fresh: () => EffectSlotId): { placed: PlacedEffect[]; fresh: () => EffectSlotId } => ({
-  placed: strip.effects.map((effect, at) => ({ effect, on: strip.effectsOn[at] ?? true, slot: strip.effectSlots[at] ?? fresh() })),
-  fresh,
-});
+const effectsPlaced = (strip: EffectLists, lastSlot: EffectSlotId): EffectsPlaced =>
+  strip.effects.reduce<EffectsPlaced>((sofar, effect, at) => placedAt(strip, sofar, effect, at), { placed: [], lastSlot });
+
+const lastSlotIn = ({ tracks, buses, masterEffectSlots }: Pick<ProjectView, "tracks" | "buses" | "masterEffectSlots">): EffectSlotId =>
+  Math.max(0, ...masterEffectSlots, ...[...tracks, ...buses].flatMap((strip) => strip.effectSlots));
 
 const effectLists = (placed: readonly PlacedEffect[]): EffectLists => ({
   effects: placed.map(({ effect }) => effect),
@@ -839,46 +846,52 @@ const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: E
       line: `The track "${change.track}" plays its built-in sound, ${soundName(playing.sound)}`,
     };
   },
-  addEffect: ({ tracks, buses, notes }, change) => {
+  addEffect: ({ tracks, buses, notes, lastSlot }, change) => {
     const effected = stripNamedOrRefused({ tracks, buses }, change.track);
-    const chain = effectsPlaced(effected, freshSlots({ tracks, buses }));
+    const chain = effectsPlaced(effected, lastSlot);
+    const slot = chain.lastSlot + 1;
     return {
-      ...withStripChanged({ tracks, buses }, effected, effectLists([...chain.placed, { effect: change.plugin, on: true, slot: chain.fresh() }])),
+      ...withStripChanged({ tracks, buses }, effected, effectLists([...chain.placed, { effect: change.plugin, on: true, slot }])),
       notes,
+      lastSlot: slot,
       line: `Added the effect "${change.plugin}" to ${stripWords({ tracks, buses }, effected)}, in place ${chain.placed.length + 1}`,
     };
   },
-  removeEffect: ({ tracks, buses, notes }, change) => {
+  removeEffect: ({ tracks, buses, notes, lastSlot }, change) => {
     const effected = stripNamedOrRefused({ tracks, buses }, change.track);
-    const { placed } = effectsPlaced(effected, freshSlots({ tracks, buses }));
+    const chain = effectsPlaced(effected, lastSlot);
+    const { placed } = chain;
     const removed = placed[change.place];
     if (removed === undefined) throw `nothing was changed: ${stripWords({ tracks, buses }, effected)} has no effect in place ${change.place + 1}.`;
     return {
       ...withStripChanged({ tracks, buses }, effected, effectLists(withoutPlace(placed, change.place))),
       notes,
+      lastSlot: chain.lastSlot,
       line: `Removed the effect "${removed.effect}" from place ${change.place + 1} on ${stripWords({ tracks, buses }, effected)}`,
     };
   },
-  moveEffect: ({ tracks, buses, notes }, change) => {
+  moveEffect: ({ tracks, buses, notes, lastSlot }, change) => {
     const from = stripNamedOrRefused({ tracks, buses }, change.track);
-    const slots = freshSlots({ tracks, buses });
-    const { placed } = effectsPlaced(from, slots);
+    const fromChain = effectsPlaced(from, lastSlot);
+    const { placed } = fromChain;
     const moved = placed[change.place];
     if (moved === undefined) throw `nothing was changed: ${stripWords({ tracks, buses }, from)} has no effect in place ${change.place + 1}.`;
     const onto = stripNamedOrRefused({ tracks, buses }, change.to);
     if (onto === from && change.place === placed.length - 1) throw `nothing was changed: the effect is already last on ${stripWords({ tracks, buses }, from)}.`;
     const left = withStripChanged({ tracks, buses }, from, effectLists(withoutPlace(placed, change.place)));
     const ontoNow = stripNamedOrRefused(left, change.to);
-    const ontoChain = effectsPlaced(ontoNow, slots).placed;
+    const ontoChain = effectsPlaced(ontoNow, fromChain.lastSlot);
     return {
-      ...withStripChanged(left, ontoNow, effectLists([...ontoChain, moved])),
+      ...withStripChanged(left, ontoNow, effectLists([...ontoChain.placed, moved])),
       notes,
-      line: `Moved the effect "${moved.effect}" from place ${change.place + 1} on ${stripWords({ tracks, buses }, from)} to place ${ontoChain.length + 1} on ${stripWords({ tracks, buses }, onto)}`,
+      lastSlot: ontoChain.lastSlot,
+      line: `Moved the effect "${moved.effect}" from place ${change.place + 1} on ${stripWords({ tracks, buses }, from)} to place ${ontoChain.placed.length + 1} on ${stripWords({ tracks, buses }, onto)}`,
     };
   },
-  switchEffect: ({ tracks, buses, notes }, change) => {
+  switchEffect: ({ tracks, buses, notes, lastSlot }, change) => {
     const effected = stripNamedOrRefused({ tracks, buses }, change.track);
-    const { placed } = effectsPlaced(effected, freshSlots({ tracks, buses }));
+    const chain = effectsPlaced(effected, lastSlot);
+    const { placed } = chain;
     const switched = placed[change.place];
     if (switched === undefined) throw `nothing was changed: ${stripWords({ tracks, buses }, effected)} has no effect in place ${change.place + 1}.`;
     const word = change.on ? "on" : "off";
@@ -886,6 +899,7 @@ const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: E
     return {
       ...withStripChanged({ tracks, buses }, effected, effectLists(placed.map((each, at) => (at === change.place ? { ...each, on: change.on } : each)))),
       notes,
+      lastSlot: chain.lastSlot,
       line: `Switched ${word} the effect "${switched.effect}" in place ${change.place + 1} on ${stripWords({ tracks, buses }, effected)}`,
     };
   },
@@ -1373,6 +1387,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
   let afterSteps = project;
   let afterMixing = project;
   let stepsMade = 0;
+  let slotsGiven = 0;
   const fake = {
     toggleCalls: 0,
     commands: [] as EditCommand[],
@@ -2647,7 +2662,9 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     trackChanges: [] as TrackChange[],
     refuseTrackChange: null as string | null,
     respondTrackChange: (change: TrackChange): SettingsResult => {
-      const { tracks, notes, line, masterVolumeCurve = afterSteps.masterVolumeCurve, buses = afterSteps.buses } = changeTracks(afterSteps, change);
+      const changed = changeTracks({ ...afterSteps, lastSlot: Math.max(slotsGiven, lastSlotIn(afterSteps)) }, change);
+      const { tracks, notes, line, masterVolumeCurve = afterSteps.masterVolumeCurve, buses = afterSteps.buses } = changed;
+      slotsGiven = changed.lastSlot ?? slotsGiven;
       stepsMade += 1;
       afterSteps = { ...afterSteps, tracks, buses, notes, masterVolumeCurve, doneSteps: [...afterSteps.doneSteps, stepsMade], redoStep: null };
       return { summary: `Done: ${line}.`, changes: [line], step: stepsMade, project: afterSteps };

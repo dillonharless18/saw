@@ -115,7 +115,9 @@ impl Place {
     }
 
     fn a_script_of_its_own_runs(&self) -> bool {
-        let listed = Command::new("ps").args(["-axww", "-o", "command="]).output().unwrap();
+        let Ok(listed) = Command::new("ps").args(["-axww", "-o", "command="]).output() else {
+            return true;
+        };
         String::from_utf8_lossy(&listed.stdout).lines().any(|command| command.contains(BUILDER) && command.contains(&self.root_name))
     }
 

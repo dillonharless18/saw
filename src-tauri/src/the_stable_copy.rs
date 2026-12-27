@@ -108,6 +108,10 @@ impl Place {
         command.output().unwrap()
     }
 
+    fn waiter_lock(&self) -> PathBuf {
+        self.destination.join(".saw-stable/waiter")
+    }
+
     fn installed_commit(&self) -> Option<String> {
         std::fs::read_to_string(self.installed().join("Contents/Resources/commit")).ok().map(|text| text.trim().to_string())
     }
@@ -298,7 +302,7 @@ fn while_the_stable_copy_runs_nothing_is_replaced_and_the_new_build_goes_in_once
     saw.quit();
 
     assert!(soon(|| place.installed_commit().as_deref() == Some(NEXT)), "the waiting build did not go in after SAW quit");
-    assert!(soon(|| !place.destination.join(".saw-stable/waiter").exists()), "the waiter did not end");
+    assert!(soon(|| !place.waiter_lock().exists()), "the waiter did not end");
 }
 
 #[test]
@@ -307,7 +311,7 @@ fn a_run_while_a_build_waits_swaps_it_in_first_once_saw_has_quit() {
     place.installed_from(FIRST);
     let mut saw = Running::from(&place.installed());
     assert!(place.run(NEXT, &[("SAW_STABLE_GIVE_UP_AFTER_SECONDS", "1")]).status.success());
-    assert!(soon(|| !place.destination.join(".saw-stable/waiter").exists()));
+    assert!(soon(|| !place.waiter_lock().exists()));
     saw.quit();
 
     let output = place.run(NEXT, &[]);
@@ -323,7 +327,7 @@ fn a_copy_put_there_by_hand_while_a_build_waits_is_not_swapped_out() {
     place.installed_from(FIRST);
     let mut saw = Running::from(&place.installed());
     assert!(place.run(NEXT, &[]).status.success());
-    assert!(soon(|| place.destination.join(".saw-stable/waiter").exists()), "no waiter started");
+    assert!(soon(|| place.waiter_lock().exists()), "no waiter started");
     std::fs::remove_dir_all(place.installed()).unwrap();
     let theirs = place.installed().join("Contents");
     std::fs::create_dir_all(&theirs).unwrap();
@@ -331,7 +335,7 @@ fn a_copy_put_there_by_hand_while_a_build_waits_is_not_swapped_out() {
 
     saw.quit();
 
-    assert!(soon(|| !place.destination.join(".saw-stable/waiter").exists()), "the waiter did not end");
+    assert!(soon(|| !place.waiter_lock().exists()), "the waiter did not end");
     assert_eq!(std::fs::read_to_string(theirs.join("theirs")).unwrap(), "keep me");
     assert!(place.destination.join(".saw-stable/incoming/SAW.app").exists());
 }
@@ -597,7 +601,7 @@ fn a_passed_check_while_saw_is_open_puts_the_build_in_once_it_quits() {
     saw.quit();
 
     assert!(soon(|| place.installed_commit().as_deref() == Some(NEXT)), "the passed build did not go in after SAW quit");
-    assert!(soon(|| !place.destination.join(".saw-stable/waiter").exists()), "the waiter did not end");
+    assert!(soon(|| !place.waiter_lock().exists()), "the waiter did not end");
 }
 
 #[test]

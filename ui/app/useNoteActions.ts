@@ -1,14 +1,15 @@
-import { useCallback, type RefObject } from "react";
+import { useCallback, type Dispatch, type RefObject, type SetStateAction } from "react";
 
 import { anyStartsFrom, clearedIfStartsWith, shiftedLater } from "../appView";
-import type { AddNote, Bridge, EditCommand, EditResult, NoteRef, NoteView, ProjectView, TrackId, VelocityNote } from "../bridge";
+import type { AddNote, Bridge, EditCommand, EditResult, NoteRef, NoteView, ProjectView, Selected, TrackId, VelocityNote } from "../bridge";
 import { clipsOf, noteStep, oneEditOfNotes } from "../clipCommands";
 import { notesCopied, notesOn, type Clipboard } from "../clipboard";
 import { edgeCrossed, edgeCrossedWords, HELD_AT_AN_EDGE, heldAtEdgeWords, PAST_THE_PROJECT_END } from "../pianoRoll/clipRoom";
 import { repeatsUnderAStart, repeatWords } from "../pianoRoll/clipLoop";
 import { copyOf, duplicateShift, pasteAt, type PlacedNote } from "../pianoRoll/editing";
 import type { DragEffect } from "../pianoRoll/PianoRoll";
-import { NOTE_NOT_ADDED, NOTES_NOT_MOVED } from "../refusedEdit";
+import { commandStep } from "../handStep";
+import { ANY_REFUSED_EDIT, NOTE_NOT_ADDED, NOTES_NOT_MOVED, refusedWords } from "../refusedEdit";
 import type { LatestRef } from "./latest";
 import type { SetNotice } from "./setNotice";
 import type { EditResults } from "./useEditResults";
@@ -22,6 +23,8 @@ export interface NoteActionsShell {
   readonly project: ProjectView | null;
   readonly chosenNotes: NoteView[];
   readonly selection: NoteRef[];
+  readonly picked: Selected;
+  readonly setPicked: Dispatch<SetStateAction<Selected>>;
   readonly grid: number;
   readonly latest: LatestRef;
   readonly playheadNow: RefObject<number>;
@@ -40,6 +43,8 @@ export function useNoteActions({
   project,
   chosenNotes,
   selection,
+  picked,
+  setPicked,
   grid,
   latest,
   playheadNow,
@@ -60,6 +65,14 @@ export function useNoteActions({
     return true;
   }, []);
 
+  const rememberSelectionFor = useCallback(
+    (made: EditResult) => {
+      const step = made.project.doneSteps.at(-1);
+      if (step !== undefined) selectionBeforeStep.current.set(step, selection);
+    },
+    [selection],
+  );
+
   const addAsOneEdit = useCallback(
     (notes: PlacedNote[], refused: string) => {
       if (!project || project.trackId === null) return;
@@ -71,13 +84,9 @@ export function useNoteActions({
       if (intoRepeats(notes.map((note) => note.startTick), trackId, refused)) return;
       const adds: AddNote[] = notes.map((note) => ({ type: "addNote", trackId, ...note }));
       const result = handStep(oneEditOfNotes(adds, clipsOf(latest.current.whole, trackId), lengthTicks));
-      const remember = (made: EditResult) => {
-        const step = made.project.doneSteps.at(-1);
-        if (step !== undefined) selectionBeforeStep.current.set(step, selection);
-      };
-      void showOrSay(result, refused, remember, ADD_REFUSALS);
+      void showOrSay(result, refused, rememberSelectionFor, ADD_REFUSALS);
     },
-    [handStep, intoRepeats, project, selection, showOrSay],
+    [handStep, intoRepeats, project, rememberSelectionFor, showOrSay],
   );
 
   const duplicate = useCallback(() => {
@@ -134,5 +143,18 @@ export function useNoteActions({
     [edit],
   );
 
-  return { duplicate, copy, paste, editOnRoll, showDragEffect, moveSelection, auditionPad, setVelocities };
+  const setVelocitiesKeepingSelection = useCallback(
+    (notes: VelocityNote[]) => {
+      const command: EditCommand = { type: "setVelocities", notes };
+      const kept = picked;
+      const keep = (made: EditResult) => {
+        rememberSelectionFor(made);
+        setPicked(kept);
+      };
+      void showOrSay(handStep(commandStep(command)), refusedWords(command), keep, [...ANY_REFUSED_EDIT]);
+    },
+    [handStep, picked, rememberSelectionFor, setPicked, showOrSay],
+  );
+
+  return { duplicate, copy, paste, editOnRoll, showDragEffect, moveSelection, auditionPad, setVelocities, setVelocitiesKeepingSelection };
 }

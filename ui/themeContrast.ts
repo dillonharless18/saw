@@ -138,6 +138,8 @@ export const CONTRAST_RULES: readonly ContrastRule[] = [
 
   ...noteSeen("a note", "--note"),
   ...noteSeen("a chosen note", "--note-selected"),
+  seen("a note's velocity bar", "--note", each(["--surface"])),
+  seen("a chosen note's velocity bar", "--note-selected", each(["--surface"])),
   seen("a proposed note's edge", "--note-proposed", ROWS_AND_GAPS),
   seen("the ring on a note a proposal removes, on the row around the note", "--note-proposed", ROWS_AND_GAPS),
   seen("a check mark's ring", "--check-mark", ROWS),

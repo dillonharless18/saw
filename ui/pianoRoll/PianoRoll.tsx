@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { noteKey, sameNote, type ClipId, type ClipView, type DuplicateClip, type CrossfadeClips, type EditCommand, type FadeClip, type FadesEdit, type LiveNoteView, type LoopClip, type MoveClip, type NoteRef, type NoteView, type PadView, type ProjectView, type ResizeClip } from "../bridge";
+import { noteKey, sameNote, type VelocityNote, type ClipId, type ClipView, type DuplicateClip, type CrossfadeClips, type EditCommand, type FadeClip, type FadesEdit, type LiveNoteView, type LoopClip, type MoveClip, type NoteRef, type NoteView, type PadView, type ProjectView, type ResizeClip } from "../bridge";
 import type { LaneSetting } from "../automationLane";
 import { AudioLane } from "./AudioLane";
 import { AutomationLanes } from "./AutomationLanes";
@@ -52,6 +52,7 @@ import { useClipCrossfade } from "./useClipCrossfade";
 import { clipsWhileCrossfading, crossfadesHiddenAround } from "./clipCrossfades";
 import { usePadsShown } from "./usePadsShown";
 import { usePeaks, type PeaksOf } from "./usePeaks";
+import { VelocityLane, VelocitySwitch } from "./VelocityLane";
 import type { View, ViewLimits, Wheel } from "./view";
 import { NONE_LIVE } from "../useLiveNotes";
 
@@ -65,6 +66,7 @@ const NO_CLIPS: readonly ClipView[] = [];
 const NO_PEAKS: PeaksOf = async () => null;
 const NO_LANES: readonly LaneSetting[] = [];
 const LEAVE_LANES = () => {};
+const LEAVE_VELOCITIES = () => {};
 const NO_LYRIC_EDITING = () => {};
 const LEAVE_THE_ROWS = () => {};
 const FILLS_ITS_FRAME = { width: "100%", height: "100%" };
@@ -131,6 +133,9 @@ export interface PianoRollProps {
   onPreview?(preview: DragEffect | null): void;
   lanesShown?: readonly LaneSetting[];
   onLanesShown?(shown: readonly LaneSetting[]): void;
+  velocityShown?: boolean;
+  onVelocityShown?(): void;
+  onSetVelocities?(notes: VelocityNote[]): void;
   lyricOf?: NoteRef | null;
   onOpenLyric?(note: NoteView): void;
   onLyricDone?(note: NoteView, typed: string | null, then: LyricThen): void;
@@ -172,6 +177,9 @@ export function PianoRoll({
   onPreview,
   lanesShown = NO_LANES,
   onLanesShown = LEAVE_LANES,
+  velocityShown = false,
+  onVelocityShown = LEAVE_LANES,
+  onSetVelocities = LEAVE_VELOCITIES,
   lyricOf = null,
   onOpenLyric = NO_LYRIC_EDITING,
   onLyricDone = NO_LYRIC_EDITING,
@@ -524,6 +532,8 @@ export function PianoRoll({
         grid={grid}
         playheadTick={playheadTick}
         onEdit={onEdit}
+        noteLaneSwitch={!audio && <VelocitySwitch on={velocityShown} onFlip={onVelocityShown} />}
+        noteLane={!audio && velocityShown && <VelocityLane notes={project.notes} selection={selection} viewport={vp} gutter={gutter} onSet={onSetVelocities} />}
       />
     </div>
   );

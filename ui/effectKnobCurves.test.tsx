@@ -57,7 +57,7 @@ describe("an effect knob's lane", () => {
     return { bridge, user: userEvent.setup() };
   }
 
-  const switches = () => screen.getByRole("toolbar", { name: "Show automation lanes" });
+  const switches = () => screen.getByRole("toolbar", { name: "Show lanes" });
   const laneSwitch = (name: string) => within(switches()).getByRole("button", { name });
   const lane = (name: string) => screen.getByRole("group", { name: `${name} lane` });
   const laneArea = (name: string) => lane(name).querySelector(".automation-lane-area") as HTMLElement;
@@ -84,6 +84,7 @@ describe("an effect knob's lane", () => {
     const names = within(switches()).getAllByRole("button").map((button) => button.textContent);
 
     expect(names).toEqual([
+      "Velocity",
       "Volume",
       "Pan",
       "Filter (SAW) \u203a Mode",

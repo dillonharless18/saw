@@ -3499,6 +3499,24 @@ button.track-plugin-name {
   pointer-events: auto;
 }
 
+.velocity-lane-stem {
+  fill: none;
+  stroke: var(--note);
+  stroke-width: 2;
+}
+
+.velocity-lane-cap {
+  fill: var(--note);
+}
+
+.velocity-lane-stem[data-chosen="true"] {
+  stroke: var(--note-selected);
+}
+
+.velocity-lane-cap[data-chosen="true"] {
+  fill: var(--note-selected);
+}
+
 .lane-more {
   max-width: 260px;
   font-size: 11px;

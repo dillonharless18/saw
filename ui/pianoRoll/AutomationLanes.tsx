@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import {
   kindOf,
@@ -94,6 +94,8 @@ export interface AutomationLanesProps {
   grid: number;
   playheadTick: Tick;
   onEdit(command: EditCommand): void;
+  noteLaneSwitch?: ReactNode;
+  noteLane?: ReactNode;
 }
 
 interface PointAsked extends PointHeld {
@@ -145,7 +147,7 @@ function keyed<E>(event: React.KeyboardEvent, edit: E | null, then: (edit: E | n
   then(edit);
 }
 
-export function AutomationLanes({ project, trackId, shown, onShown, viewport, gutter, grid, playheadTick, onEdit }: AutomationLanesProps) {
+export function AutomationLanes({ project, trackId, shown, onShown, viewport, gutter, grid, playheadTick, onEdit, noteLaneSwitch, noteLane }: AutomationLanesProps) {
   const [chosen, setChosen] = useState<Chosen | null>(null);
   const [dragged, setDragged] = useState<PointDragged | null>(null);
   const [groupDrag, setGroupDrag] = useState<GroupDragged | null>(null);
@@ -546,7 +548,8 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
 
   return (
     <div ref={lanesRef} role="region" aria-label="Automation lanes" className="automation-lanes">
-      <div role="toolbar" aria-label="Show automation lanes" className="automation-lane-switches" style={{ paddingLeft: gutter }}>
+      <div role="toolbar" aria-label="Show lanes" className="automation-lane-switches" style={{ paddingLeft: gutter }}>
+        {noteLaneSwitch}
         <LaneSwitches
           row={laneRow(project, trackId, shown).map((each) => (each.type === "switch" ? switchOf(each.setting) : each))}
           onToggle={(setting) => onShown(lanesToggled(shown, setting, settings))}
@@ -554,6 +557,7 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
         {shown.length > 0 && <PressedChoice label="Automation tool" options={LANE_TOOLS} words={TOOL_WORDS} picked={tool} onPick={setTool} />}
         {shown.length > 0 && tool === "shape" && <PressedChoice label="Shape" options={SHAPES} words={SHAPE_WORDS} picked={shape} onPick={setShape} />}
       </div>
+      {noteLane}
       {settings
         .filter((setting) => shown.includes(setting))
         .map((setting) => {

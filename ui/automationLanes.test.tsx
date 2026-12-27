@@ -36,7 +36,7 @@ async function renderApp(open: ProjectView) {
   return { bridge, canvas, user: userEvent.setup() };
 }
 
-const switches = () => screen.getByRole("toolbar", { name: "Show automation lanes" });
+const switches = () => screen.getByRole("toolbar", { name: "Show lanes" });
 const laneSwitch = (name: string) => within(switches()).getByRole("button", { name });
 const lane = (name: string) => screen.getByRole("group", { name: `${name} lane` });
 const laneArea = (name: string) => lane(name).querySelector(".automation-lane-area") as HTMLElement;
@@ -739,18 +739,18 @@ describe("a lane lines up with the bars of the editor above it", () => {
 });
 
 describe("showing and hiding lanes", () => {
-  it("shows or hides each lane on its own, none shown at first", async () => {
+  it("shows or hides each lane on its own, none but the velocity lane shown at first", async () => {
     await renderApp(withSynth());
-    expect(screen.queryAllByRole("group", { name: / lane$/ })).toEqual([]);
+    expect(screen.queryAllByRole("group", { name: / lane$/ }).map((each) => each.getAttribute("aria-label"))).toEqual(["Velocity lane"]);
 
     await show("Pan");
     await show("Master volume");
-    expect(screen.getAllByRole("group", { name: / lane$/ }).map((each) => each.getAttribute("aria-label"))).toEqual(["Pan lane", "Master volume lane"]);
+    expect(screen.getAllByRole("group", { name: / lane$/ }).map((each) => each.getAttribute("aria-label"))).toEqual(["Velocity lane", "Pan lane", "Master volume lane"]);
     expect(laneSwitch("Pan").getAttribute("aria-pressed")).toBe("true");
     expect(laneSwitch("Volume").getAttribute("aria-pressed")).toBe("false");
 
     await show("Pan");
-    expect(screen.getAllByRole("group", { name: / lane$/ }).map((each) => each.getAttribute("aria-label"))).toEqual(["Master volume lane"]);
+    expect(screen.getAllByRole("group", { name: / lane$/ }).map((each) => each.getAttribute("aria-label"))).toEqual(["Velocity lane", "Master volume lane"]);
   });
 
   it("leaves a hidden lane's curve alone, still playing: its slider still follows it", async () => {

@@ -1,0 +1,117 @@
+import { describe, expect, it } from "vitest";
+
+import type { NoteView } from "../bridge";
+import { NO_STROKE, barTop, heldIn, lanePaths, spotsOf, stroked, strokeSent, velocityAtY, velocityBars } from "./velocityStrokes";
+
+const HEIGHT = 127;
+const axis = { startTick: 0, endTick: 1_000, width: 1_000 };
+const note = (noteId: number, startTick: number, velocity = 100, pitch = 60): NoteView => ({ clipId: 1, noteId, trackId: 1, pitch, startTick, durationTicks: 100, velocity, lyric: "" });
+const ref = ({ clipId, noteId }: NoteView) => ({ clipId, noteId });
+const at = (x: number, velocity: number) => ({ x, y: HEIGHT - (velocity - 1) * (HEIGHT / 126) });
+
+const lone = note(1, 100, 90);
+const chordLow = note(2, 500, 80, 60);
+const chordMid = note(3, 500, 70, 64);
+const chordHigh = note(4, 500, 60, 67);
+const later = note(5, 800, 50);
+const notes = [lone, chordLow, chordMid, chordHigh, later];
+const spots = spotsOf(notes);
+
+const strokeOver = (selection: NoteView[], from: { x: number; y: number }, to = from, before = NO_STROKE) => stroked(before, spots, selection.map(ref), from, to, axis, HEIGHT);
+
+describe("the velocity lane's rules", () => {
+  it("puts notes that start together in one spot, in time order", () => {
+    expect(spotsOf([later, chordMid, lone, chordLow]).map((spot) => [spot.tick, spot.notes.map((each) => each.noteId)])).toEqual([
+      [100, [1]],
+      [500, [3, 2]],
+      [800, [5]],
+    ]);
+  });
+
+  it("holds a chord's selected notes, or the whole chord when none of it is selected", () => {
+    const chord = spots[1];
+    expect(heldIn(chord, [ref(chordMid)])).toEqual([chordMid]);
+    expect(heldIn(chord, [ref(lone)])).toEqual([chordLow, chordMid, chordHigh]);
+    expect(heldIn(chord, [])).toEqual([chordLow, chordMid, chordHigh]);
+  });
+
+  it("reads 1 at the floor and 127 at the top, and keeps within them", () => {
+    expect(velocityAtY(HEIGHT, HEIGHT)).toBe(1);
+    expect(velocityAtY(0, HEIGHT)).toBe(127);
+    expect(velocityAtY(HEIGHT / 2, HEIGHT)).toBe(64);
+    expect(velocityAtY(-40, HEIGHT)).toBe(127);
+    expect(velocityAtY(HEIGHT + 40, HEIGHT)).toBe(1);
+    expect(barTop(127, HEIGHT)).toBe(0);
+    expect(barTop(1, HEIGHT)).toBe(HEIGHT);
+  });
+
+  it("sets the bar pressed to the height pressed", () => {
+    expect(strokeSent(notes, strokeOver([], at(102, 30)))).toEqual([{ ...ref(lone), velocity: 30 }]);
+  });
+
+  it("sets nothing when pressed far from any bar", () => {
+    expect(strokeSent(notes, strokeOver([], at(300, 30)))).toBeNull();
+  });
+
+  it("sets a whole chord with none of it selected, and only the selected notes of it otherwise", () => {
+    expect(strokeSent(notes, strokeOver([], at(500, 110)))).toEqual([chordLow, chordMid, chordHigh].map((each) => ({ ...ref(each), velocity: 110 })));
+    expect(strokeSent(notes, strokeOver([chordHigh, lone], at(500, 110)))).toEqual([{ ...ref(chordHigh), velocity: 110 }]);
+  });
+
+  it("sets every spot a sweep crosses to the height it crossed it at, however fast", () => {
+    const swept = strokeOver([], at(0, 1), at(1_000, 127));
+
+    expect(strokeSent(notes, swept)).toEqual([
+      { ...ref(lone), velocity: velocityAtY(at(0, 1).y + (at(1_000, 127).y - at(0, 1).y) * 0.1, HEIGHT) },
+      ...[chordLow, chordMid, chordHigh].map((each) => ({ ...ref(each), velocity: 64 })),
+      { ...ref(later), velocity: velocityAtY(at(0, 1).y + (at(1_000, 127).y - at(0, 1).y) * 0.8, HEIGHT) },
+    ]);
+  });
+
+  it("lets the pointer's last pass over a note win", () => {
+    const there = strokeOver([], at(90, 20), at(110, 20));
+    const back = strokeOver([], at(110, 20), at(90, 120), there);
+
+    expect(strokeSent(notes, back)).toEqual([{ ...ref(lone), velocity: velocityAtY(at(90, 120).y + (at(110, 20).y - at(90, 120).y) * 0.5, HEIGHT) }]);
+  });
+
+  it("sends nothing when the stroke leaves every velocity as it was", () => {
+    expect(strokeSent(notes, strokeOver([], at(100, 90)))).toBeNull();
+  });
+
+  it("draws a bar for every note at its start, the chosen ones last, the stroke's values over the notes'", () => {
+    const stroke = strokeOver([], at(800, 20));
+    const bars = velocityBars(notes, [ref(chordMid)], stroke, axis, HEIGHT);
+
+    expect(bars.map(({ noteId, x, velocity, chosen }) => [noteId, x, velocity, chosen])).toEqual([
+      [1, 100, 90, false],
+      [2, 500, 80, false],
+      [4, 500, 60, false],
+      [5, 800, 20, false],
+      [3, 500, 70, true],
+    ]);
+    expect(bars[0].top).toBe(barTop(90, HEIGHT));
+  });
+
+  it("leaves out bars scrolled out of view", () => {
+    const scrolled = { startTick: 400, endTick: 900, width: 1_000 };
+
+    expect(velocityBars(notes, [], NO_STROKE, scrolled, HEIGHT).map((bar) => [bar.noteId, bar.x])).toEqual([
+      [2, 200],
+      [3, 200],
+      [4, 200],
+      [5, 800],
+    ]);
+  });
+});
+
+describe("the velocity lane's drawing", () => {
+  it("draws the bars as a stem from the floor and a cap at the velocity, the chosen ones apart", () => {
+    const bars = velocityBars([lone, chordMid], [ref(chordMid)], NO_STROKE, axis, HEIGHT);
+
+    expect(lanePaths(bars, HEIGHT)).toEqual({
+      plain: { stems: `M100 ${HEIGHT}V${barTop(90, HEIGHT)}`, caps: `M97.5 ${barTop(90, HEIGHT) - 2.5}h5v5h-5z` },
+      chosen: { stems: `M500 ${HEIGHT}V${barTop(70, HEIGHT)}`, caps: `M497.5 ${barTop(70, HEIGHT) - 2.5}h5v5h-5z` },
+    });
+  });
+});

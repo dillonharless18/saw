@@ -65,7 +65,7 @@ async function renderLanes(open: ProjectView) {
   return { bridge, user: userEvent.setup() };
 }
 
-const switches = () => screen.getByRole("toolbar", { name: "Show automation lanes" });
+const switches = () => screen.getByRole("toolbar", { name: "Show lanes" });
 const switchNames = () => within(switches()).getAllByRole("button").map((button) => button.textContent);
 const lane = (name: string) => screen.getByRole("group", { name: `${name} lane` });
 const laneArea = (name: string) => lane(name).querySelector(".automation-lane-area") as HTMLElement;
@@ -86,7 +86,7 @@ async function press(target: HTMLElement, at: { clientX: number; clientY: number
 describe("a plugin knob's lane", () => {
   it("is offered beside the track's own lanes, takes a click as a point at the knob's position, and reads it in the plugin's hertz", async () => {
     const { bridge } = await renderLanes(through(lowpass()));
-    expect(switchNames()).toEqual(["Volume", "Pan", CUTOFF_LANE, `${LOWPASS_LABEL} \u203a Resonance`, "Master volume"]);
+    expect(switchNames()).toEqual(["Velocity", "Volume", "Pan", CUTOFF_LANE, `${LOWPASS_LABEL} \u203a Resonance`, "Master volume"]);
     await show(CUTOFF_LANE);
 
     await press(laneArea(CUTOFF_LANE), { clientX: xOf(BAR) + 2, clientY: PLOT_HEIGHT / 2 });
@@ -168,7 +168,7 @@ describe("the lanes' row for a plugin with many knobs", () => {
 
   it("has switches for the knobs that hold a curve and one menu for the rest, which shows a lane and gives it a switch", async () => {
     const { user } = await renderLanes(through(lowpass(), bigEq()));
-    expect(switchNames()).toEqual(["Volume", "Pan", CUTOFF_LANE, `${LOWPASS_LABEL} \u203a Resonance`, `${EQ_LABEL} \u203a Band 3 Gain`, "Master volume"]);
+    expect(switchNames()).toEqual(["Velocity", "Volume", "Pan", CUTOFF_LANE, `${LOWPASS_LABEL} \u203a Resonance`, `${EQ_LABEL} \u203a Band 3 Gain`, "Master volume"]);
     expect(within(addALane()).getAllByRole("option")).toHaveLength(1 + KNOBS_OF_A_BIG_EQ - 1);
 
     await user.selectOptions(addALane(), "Band 9 Gain");

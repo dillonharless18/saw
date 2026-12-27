@@ -133,6 +133,8 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   const grid = whole?.gridTicks ?? DEFAULT_GRID;
   const [pencil, setPencil] = useState(false);
   const [lanesShown, setLanesShown] = useState<readonly LaneSetting[]>([]);
+  const [velocityShown, setVelocityShown] = useState(true);
+  const flipVelocityShown = useCallback(() => setVelocityShown((on) => !on), []);
   const togglePencil = useCallback(() => setPencil((on) => !on), []);
   const [onlySoundsInUse, setOnlySoundsInUse] = useState(false);
   const toggleSoundsInUse = useCallback(() => setOnlySoundsInUse((on) => !on), []);
@@ -246,8 +248,8 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
 
   latest.current.onScreen = { selected: onScreenSelection, showing: shownTrack, inView };
 
-  const notes = useNoteActions({ bridge, project, chosenNotes, selection, grid, latest, playheadNow, clipboard, selectionBeforeStep, handStep, showOrSay, stepOrSay, edit, setDragEffect, setNotice });
-  const { copy, editOnRoll, showDragEffect, auditionPad, setVelocities } = notes;
+  const notes = useNoteActions({ bridge, project, chosenNotes, selection, picked, setPicked, grid, latest, playheadNow, clipboard, selectionBeforeStep, handStep, showOrSay, stepOrSay, edit, setDragEffect, setNotice });
+  const { copy, editOnRoll, showDragEffect, auditionPad, setVelocities, setVelocitiesKeepingSelection } = notes;
   const swing = useSwing({ selection, grid, tone: whole?.tone ?? null, edit });
   const drumPattern = usePattern({ latest, shownTrack, onDrumTrack, playheadNow, stepOrSay, setNotice });
   const { lyricOf, openLyric, lyricDone, editLyric } = useLyricEditing({ project, chosenNotes, inView, latest, selectNotes, requestView, edit });
@@ -634,6 +636,9 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
                   onPreview={showDragEffect}
                   lanesShown={lanesShown}
                   onLanesShown={setLanesShown}
+                  velocityShown={velocityShown}
+                  onVelocityShown={flipVelocityShown}
+                  onSetVelocities={setVelocitiesKeepingSelection}
                   lyricOf={lyricOf}
                   onOpenLyric={openLyric}
                   onLyricDone={lyricDone}

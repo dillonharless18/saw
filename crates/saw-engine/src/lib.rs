@@ -2687,14 +2687,14 @@ impl AudioProcessor {
         let (seq, instruments, fade) = (&self.sequence, &self.instruments, self.fade);
         for ahead in worked_ahead_at(&mut self.chains, position, seq.cycle) {
             ahead.sources.catch_up_to(seq, ahead.at, played_ahead_on(instruments, ahead.track));
-            self.strips.take_all(ahead.sources.next_samples(ahead.at, fade.heard_in(ahead.at - position)));
+            self.strips.take_all(ahead.sources.next_samples(ahead.at, fade.heard_after_a_lead(ahead.at - position)));
         }
         for sources in letting_go(&mut self.chains, &mut self.leaving) {
             self.strips.take_all(sources.next_samples(position, fade.now()));
         }
         for ringing in &mut self.ringing_out {
             if let Some((at, sources)) = ringing.sources_at(position, seq.cycle) {
-                self.strips.take_all(sources.next_samples(at, fade.heard_in(at - position)));
+                self.strips.take_all(sources.next_samples(at, fade.heard_after_a_lead(at - position)));
             }
         }
         self.free_the_chains_gone_quiet();

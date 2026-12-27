@@ -57,7 +57,11 @@ impl TransportFade {
         TransportFade { gain: faded_towards(self.gain, heading, self.step), heading, turn, ..self }
     }
 
-    pub fn heard_in(self, frames: u64) -> f32 {
+    pub fn heard_after_a_lead(self, lead: u64) -> f32 {
+        self.heard_in(lead)
+    }
+
+    fn heard_in(self, frames: u64) -> f32 {
         let (before_the_turn, turn) = match self.turn {
             Some(turn) => (frames.min(turn.after), Some(turn)),
             None => (frames, None),

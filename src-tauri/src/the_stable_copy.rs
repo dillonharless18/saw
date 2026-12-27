@@ -58,6 +58,7 @@ esac
 "#;
 
 struct Place {
+    root_name: String,
     checkout: PathBuf,
     bin: PathBuf,
     destination: PathBuf,
@@ -77,7 +78,8 @@ fn place(name: &str) -> Place {
     std::fs::write(&saw_source, STAND_IN_SAW_QUITS_AT_THE_END_OF_ITS_INPUT).unwrap();
     let destination = root.join("Applications");
     std::fs::create_dir_all(&destination).unwrap();
-    Place { checkout, bin: root.join("bin"), destination: destination.canonicalize().unwrap(), builds }
+    let root_name = root.file_name().unwrap().to_string_lossy().into_owned();
+    Place { root_name, checkout, bin: root.join("bin"), destination: destination.canonicalize().unwrap(), builds }
 }
 
 impl Place {
@@ -112,6 +114,11 @@ impl Place {
         self.destination.join(".saw-stable/waiter")
     }
 
+    fn a_script_of_its_own_runs(&self) -> bool {
+        let listed = Command::new("ps").args(["-axww", "-o", "command="]).output().unwrap();
+        String::from_utf8_lossy(&listed.stdout).lines().any(|command| command.contains(BUILDER) && command.contains(&self.root_name))
+    }
+
     fn installed_commit(&self) -> Option<String> {
         std::fs::read_to_string(self.installed().join("Contents/Resources/commit")).ok().map(|text| text.trim().to_string())
     }
@@ -127,6 +134,13 @@ impl Place {
     fn installed_from(&self, commit: &str) {
         assert!(self.run(commit, &[]).status.success());
         assert_eq!(self.installed_commit().as_deref(), Some(commit));
+    }
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        let ended = soon(|| !self.a_script_of_its_own_runs());
+        assert!(ended || std::thread::panicking(), "a waiting install of {} still runs, so its folder cannot be removed yet", self.root_name);
     }
 }
 

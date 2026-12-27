@@ -210,32 +210,28 @@ fn median(mut took: Vec<Duration>) -> Duration {
     took[took.len() / 2]
 }
 
+fn marked_readings(groove: &Groove, seconds: f64) -> String {
+    played_tempos()
+        .map(|bpm| {
+            let read = groove.read_over(bpm, seconds);
+            let mark = match reading(read, bpm) {
+                Reading::Played => "",
+                Reading::HalfOrDouble => "~",
+                Reading::Wrong => "!",
+            };
+            format!(" {bpm:.0}:{read:.0}{mark}")
+        })
+        .collect()
+}
+
 #[test]
 #[ignore = "prints the table of readings and the time a song-long example takes, for the plan: run with --run-ignored only --no-capture"]
 fn the_table_of_grooves() {
     for groove in grooves() {
-        let marked = played_tempos().map(|bpm| {
-            let read = groove.read_at(bpm);
-            let mark = match reading(read, bpm) {
-                Reading::Played => "",
-                Reading::HalfOrDouble => "~",
-                Reading::Wrong => "!",
-            };
-            format!(" {bpm:.0}:{read:.0}{mark}")
-        });
-        println!("{:<18}{}", groove.name, marked.collect::<String>());
+        println!("{:<18}{}", groove.name, marked_readings(&groove, SECONDS_PLAYED));
     }
     for groove in grooves() {
-        let marked = played_tempos().map(|bpm| {
-            let read = groove.read_over(bpm, SECONDS_OF_A_SHORT_LOOP);
-            let mark = match reading(read, bpm) {
-                Reading::Played => "",
-                Reading::HalfOrDouble => "~",
-                Reading::Wrong => "!",
-            };
-            format!(" {bpm:.0}:{read:.0}{mark}")
-        });
-        println!("{:<10} {SECONDS_OF_A_SHORT_LOOP} s{}", groove.name, marked.collect::<String>());
+        println!("{:<10} {SECONDS_OF_A_SHORT_LOOP} s{}", groove.name, marked_readings(&groove, SECONDS_OF_A_SHORT_LOOP));
     }
     let (song, rate) = rock().samples(140.0, SECONDS_OF_A_SONG);
     let took = (0..TIMES_TIMED)

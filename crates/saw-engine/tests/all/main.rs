@@ -41,6 +41,7 @@ mod saws_reverb;
 mod sends;
 mod sound_settings;
 mod stereo;
+mod stop_answers_at_once;
 mod sustain_pedal;
 mod taught_sounds_kept;
 mod tempo_of_grooves;

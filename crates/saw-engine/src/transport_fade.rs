@@ -1,11 +1,14 @@
 use crate::{FADE_SECONDS, FULL_LEVEL, SILENT, faded_towards};
 
+const LONGEST_WAIT_SECONDS: f32 = 0.01;
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct TransportFade {
     gain: f32,
     step: f32,
     heading: f32,
     turn: Option<Turn>,
+    longest_wait: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -16,7 +19,13 @@ struct Turn {
 
 impl TransportFade {
     pub fn silent_at(sample_rate: u32) -> TransportFade {
-        TransportFade { gain: SILENT, step: FULL_LEVEL / (FADE_SECONDS * sample_rate as f32), heading: SILENT, turn: None }
+        TransportFade {
+            gain: SILENT,
+            step: FULL_LEVEL / (FADE_SECONDS * sample_rate as f32),
+            heading: SILENT,
+            turn: None,
+            longest_wait: (LONGEST_WAIT_SECONDS * sample_rate as f32) as u64,
+        }
     }
 
     pub fn now(self) -> f32 {
@@ -41,7 +50,7 @@ impl TransportFade {
     }
 
     pub fn heading_for(self, target: f32, after: u64) -> TransportFade {
-        match (target == self.heading, after) {
+        match (target == self.heading, after.min(self.longest_wait)) {
             (true, _) => TransportFade { turn: None, ..self },
             (false, 0) => TransportFade { heading: target, turn: None, ..self },
             (false, after) => TransportFade { turn: Some(Turn { after, to: target }), ..self },
@@ -58,7 +67,7 @@ impl TransportFade {
     }
 
     pub fn heard_after_a_lead(self, lead: u64) -> f32 {
-        self.heard_in(lead)
+        self.heard_in(lead.min(self.longest_wait))
     }
 
     fn heard_in(self, frames: u64) -> f32 {
@@ -79,6 +88,8 @@ mod tests {
     const FADE_FRAMES: u64 = 960;
     const LEAD: u64 = 300;
     const ROUNDED: f32 = 1e-5;
+    const LONGEST_WAIT: u64 = 480;
+    const LONGER_THAN_THE_WAIT: u64 = 8_192;
 
     fn stepped(fade: TransportFade, frames: u64) -> TransportFade {
         (0..frames).fold(fade, |fade, _| fade.stepped())
@@ -139,5 +150,38 @@ mod tests {
 
         assert!(silenced.is_silent());
         assert!(stepped(silenced, FADE_FRAMES).is_silent());
+    }
+
+    #[test]
+    fn a_turn_asked_after_longer_than_the_longest_wait_comes_after_the_longest_wait() {
+        let full = TransportFade::silent_at(SAMPLE_RATE).at_full_level();
+
+        let turning = full.heading_for(SILENT, LONGER_THAN_THE_WAIT);
+
+        assert_eq!(stepped(turning, LONGEST_WAIT).now(), FULL_LEVEL);
+        assert!(stepped(turning, LONGEST_WAIT + 1).now() < FULL_LEVEL);
+        assert!(stepped(turning, LONGEST_WAIT + FADE_FRAMES + 1).is_silent());
+    }
+
+    #[test]
+    fn a_set_led_within_the_longest_wait_hears_the_fade_its_lead_on() {
+        let turning = TransportFade::silent_at(SAMPLE_RATE).at_full_level().heading_for(SILENT, LEAD);
+
+        for frames in 0..2 * FADE_FRAMES {
+            let fade = stepped(turning, frames);
+            assert_eq!(fade.heard_after_a_lead(LEAD), fade.heard_in(LEAD));
+        }
+    }
+
+    #[test]
+    fn a_set_led_by_longer_than_the_longest_wait_starts_at_full_when_stopped_and_falls_a_step_a_frame() {
+        let turning = TransportFade::silent_at(SAMPLE_RATE).at_full_level().heading_for(SILENT, LONGER_THAN_THE_WAIT);
+        let step = FULL_LEVEL / FADE_FRAMES as f32;
+
+        let heard: Vec<f32> = (0..2 * FADE_FRAMES).map(|frames| stepped(turning, frames).heard_after_a_lead(LONGER_THAN_THE_WAIT)).collect();
+
+        assert_eq!(heard[0], FULL_LEVEL);
+        assert!(heard.windows(2).all(|pair| (pair[0] - pair[1] - step).abs() <= ROUNDED || pair[1] == SILENT), "{heard:?}");
+        assert_eq!(heard[FADE_FRAMES as usize + 1], SILENT);
     }
 }

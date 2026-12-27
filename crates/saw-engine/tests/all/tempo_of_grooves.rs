@@ -288,10 +288,18 @@ fn its_grid_slips_a_sixteenth(groove: &Groove) -> bool {
     groove.name == pushed_rock().name
 }
 
-fn assert_never_a_few_percent_off_and_beats_where_played_over(seconds: f64) {
+fn its_meter_is_misread_at_times(groove: &Groove) -> bool {
+    groove.name == swung_eighths_played_late_and_unevenly().name
+}
+
+fn read_right(groove: &Groove, read: f32, played: f32) -> bool {
+    if its_meter_is_misread_at_times(groove) { a_simple_ratio_of(read, played) } else { reading(read, played) != Reading::Wrong }
+}
+
+fn assert_reads_its_tempo_or_its_half_or_double_and_beats_where_played_over(seconds: f64) {
     for groove in grooves_the_table_does_not_hold() {
         let readings: Vec<(f32, Option<Rhythm>)> = TEMPOS_BETWEEN_THE_TABLES_STEPS.iter().map(|&bpm| (bpm, groove.rhythm_over(bpm, seconds))).collect();
-        let off: Vec<(f32, f32)> = readings.iter().map(|(bpm, read)| (*bpm, read.as_ref().map_or(0.0, |read| read.bpm))).filter(|&(bpm, read)| !a_simple_ratio_of(read, bpm)).collect();
+        let off: Vec<(f32, f32)> = readings.iter().map(|(bpm, read)| (*bpm, read.as_ref().map_or(0.0, |read| read.bpm))).filter(|&(bpm, read)| !read_right(&groove, read, bpm)).collect();
         assert!(off.is_empty(), "{} over {seconds} s: (played, read) {off:?}", groove.name);
         if its_grid_slips_a_sixteenth(&groove) {
             continue;
@@ -302,29 +310,43 @@ fn assert_never_a_few_percent_off_and_beats_where_played_over(seconds: f64) {
 }
 
 #[test]
+fn fast_swung_eighths_at_60_and_75_percent_read_their_tempo_or_its_half_or_double_over_16_s() {
+    for groove in [swung_eighths_at("swung 8ths at 60%", 60), swung_eighths_at("swung 8ths at 75%", 75)] {
+        let read = groove.read_over(158.9, SECONDS_PLAYED);
+        assert_ne!(reading(read, 158.9), Reading::Wrong, "{} at 158.9 read {read}", groove.name);
+    }
+}
+
+#[test]
+fn known_bug_672_swung_eighths_played_late_and_unevenly_read_three_quarters_of_158_9_over_4_s() {
+    let read = swung_eighths_played_late_and_unevenly().read_over(158.9, 4.0);
+    assert!(near_ratio(read, 158.9, 0.75), "read {read}");
+}
+
+#[test]
 fn known_bug_683_pushed_rocks_beat_grid_slips_a_sixteenth_early() {
     let read = pushed_rock().rhythm_over(101.3, SECONDS_OF_A_SHORT_LOOP).expect("a rhythm");
     assert!(beats_off_the_played_ones(&read, 101.3).len() > read.beats.len() / 2, "{:?}", read.beats);
 }
 
 #[test]
-fn grooves_the_table_does_not_hold_are_never_a_few_percent_off_and_lay_their_beats_where_played_over_4_s() {
-    assert_never_a_few_percent_off_and_beats_where_played_over(4.0);
+fn grooves_the_table_does_not_hold_read_their_tempo_or_its_half_or_double_and_beats_where_played_over_4_s() {
+    assert_reads_its_tempo_or_its_half_or_double_and_beats_where_played_over(4.0);
 }
 
 #[test]
-fn grooves_the_table_does_not_hold_are_never_a_few_percent_off_and_lay_their_beats_where_played_over_6_s() {
-    assert_never_a_few_percent_off_and_beats_where_played_over(6.0);
+fn grooves_the_table_does_not_hold_read_their_tempo_or_its_half_or_double_and_beats_where_played_over_6_s() {
+    assert_reads_its_tempo_or_its_half_or_double_and_beats_where_played_over(6.0);
 }
 
 #[test]
-fn grooves_the_table_does_not_hold_are_never_a_few_percent_off_and_lay_their_beats_where_played_over_8_s() {
-    assert_never_a_few_percent_off_and_beats_where_played_over(8.0);
+fn grooves_the_table_does_not_hold_read_their_tempo_or_its_half_or_double_and_beats_where_played_over_8_s() {
+    assert_reads_its_tempo_or_its_half_or_double_and_beats_where_played_over(8.0);
 }
 
 #[test]
-fn grooves_the_table_does_not_hold_are_never_a_few_percent_off_and_lay_their_beats_where_played_over_10_s() {
-    assert_never_a_few_percent_off_and_beats_where_played_over(10.0);
+fn grooves_the_table_does_not_hold_read_their_tempo_or_its_half_or_double_and_beats_where_played_over_10_s() {
+    assert_reads_its_tempo_or_its_half_or_double_and_beats_where_played_over(10.0);
 }
 
 fn median(mut took: Vec<Duration>) -> Duration {

@@ -20,7 +20,7 @@ const STEADY_GAP_OF_PERIOD: RangeInclusive<f32> = 0.8..=1.25;
 const PEAK_SPREAD_FRAMES: usize = 3;
 const LAG_SEARCH_FRAMES: usize = 2;
 const MULTIPLES_SUMMED: usize = 8;
-const METRICAL_NEIGHBOURS: [f32; 4] = [2.0 / 3.0, 0.75, 4.0 / 3.0, 1.5];
+const METRICAL_SPAN: RangeInclusive<f32> = 2.0 / 3.0..=1.5;
 const NEIGHBOUR_WITHIN: f32 = 0.03;
 const HIT_SHARE_OF_BEATS: f32 = 0.15;
 const SWUNG_IN_HALF_THE_BEATS: f32 = 0.5;
@@ -130,12 +130,9 @@ impl Correlations {
         (self.values[best] > 0.0).then(|| self.refined(best))
     }
 
-    fn peak_near(&self, lag: f32) -> Option<f32> {
-        let spread = lag * NEIGHBOUR_WITHIN;
-        let lags = self.with_neighbours();
-        let near = |n: &usize| (self.lag(*n) - lag).abs() <= spread;
-        let best = lags.filter(near).max_by(|&a, &b| self.values[a].total_cmp(&self.values[b]))?;
-        (self.values[best] > 0.0).then(|| self.refined(best))
+    fn peaks_within(&self, lags: RangeInclusive<f32>) -> impl Iterator<Item = f32> {
+        let peak = |n: &usize| self.values[*n] > 0.0 && self.values[*n] > self.values[n - 1] && self.values[*n] >= self.values[n + 1];
+        self.with_neighbours().filter(move |&n| lags.contains(&self.lag(n))).filter(peak).map(|n| self.refined(n))
     }
 
     fn searched(&self, lag: f32) -> bool {
@@ -163,8 +160,8 @@ struct Scored {
 
 fn most_metrical(centred: &[f32], correlations: &Correlations, likeliest: f32) -> f32 {
     let scored = |lag: f32| Scored { lag, periodicity: periodicity(centred, lag) };
-    let neighbours = METRICAL_NEIGHBOURS.iter().filter_map(|ratio| correlations.peak_near(likeliest * ratio));
-    neighbours.map(scored).fold(scored(likeliest), |kept, other| if other.periodicity > kept.periodicity { other } else { kept }).lag
+    let reach = likeliest * METRICAL_SPAN.start() * (1.0 - NEIGHBOUR_WITHIN)..=likeliest * METRICAL_SPAN.end() * (1.0 + NEIGHBOUR_WITHIN);
+    correlations.peaks_within(reach).map(scored).fold(scored(likeliest), |kept, other| if other.periodicity > kept.periodicity { other } else { kept }).lag
 }
 
 fn preferred_octave(centred: &[f32], correlations: &Correlations, lag: f32, frame_seconds: f32) -> f32 {

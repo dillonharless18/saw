@@ -214,10 +214,19 @@ fn beat_frames(strength: &[f32], period: f32) -> Vec<f32> {
         score[frame] = onsets[frame] + best.map_or(0.0, |(_, carried)| carried);
         previous[frame] = best.map(|(from, _)| from);
     }
-    let last = (0..score.len()).filter(|&frame| onsets[frame] > 0.0).max_by(|&a, &b| score[a].total_cmp(&score[b]));
+    let last = best_scored(0..score.len(), &onsets, &score);
+    let chain = chain_ending_at(last, &previous);
+    steady_at_the_ends(trimmed(&chain, strength), period).iter().map(|&frame| peak_at(strength, frame)).collect()
+}
+
+fn best_scored(frames: impl Iterator<Item = usize>, onsets: &[f32], score: &[f32]) -> Option<usize> {
+    frames.filter(|&frame| onsets[frame] > 0.0).max_by(|&a, &b| score[a].total_cmp(&score[b]))
+}
+
+fn chain_ending_at(last: Option<usize>, previous: &[Option<usize>]) -> Vec<usize> {
     let mut chain: Vec<usize> = std::iter::successors(last, |&frame| previous[frame]).collect();
     chain.reverse();
-    steady_at_the_ends(trimmed(&chain, strength), period).iter().map(|&frame| peak_at(strength, frame)).collect()
+    chain
 }
 
 fn trimmed<'a>(chain: &'a [usize], strength: &[f32]) -> &'a [usize] {

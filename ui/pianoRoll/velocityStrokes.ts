@@ -26,12 +26,15 @@ const clamp = (value: number, low: number, high: number) => Math.min(high, Math.
 
 export function spotsOf(notes: readonly NoteView[]): Spot[] {
   const byTick = new Map<number, NoteView[]>();
-  for (const note of notes) byTick.set(note.startTick, [...(byTick.get(note.startTick) ?? []), note]);
+  for (const note of notes) {
+    const held = byTick.get(note.startTick);
+    if (held) held.push(note);
+    else byTick.set(note.startTick, [note]);
+  }
   return [...byTick].sort(([a], [b]) => a - b).map(([tick, held]) => ({ tick, notes: held }));
 }
 
-export function heldIn(spot: Spot, selection: readonly NoteRef[]): readonly NoteView[] {
-  const chosenKeys = noteKeys(selection);
+export function heldIn(spot: Spot, chosenKeys: ReadonlySet<string>): readonly NoteView[] {
   const chosen = spot.notes.filter((note) => chosenKeys.has(noteKey(note)));
   return chosen.length > 0 ? chosen : spot.notes;
 }
@@ -51,7 +54,10 @@ function nearestWithinReach(spots: readonly Spot[], x: number, axis: TimeAxis): 
   return near.reduce<Spot | null>((best, spot) => (best === null || distance(spot) < distance(best) ? spot : best), null);
 }
 
-function crossings(spots: readonly Spot[], from: Point, to: Point, axis: TimeAxis): Crossing[] {
+const withinTheView = ({ x, y }: Point, axis: TimeAxis): Point => ({ x: clamp(x, 0, axis.width), y });
+
+function crossings(spots: readonly Spot[], pressedFrom: Point, pressedTo: Point, axis: TimeAxis): Crossing[] {
+  const [from, to] = [withinTheView(pressedFrom, axis), withinTheView(pressedTo, axis)];
   const [low, high] = [Math.min(from.x, to.x), Math.max(from.x, to.x)];
   const yAt = (x: number) => (to.x === from.x ? to.y : from.y + ((to.y - from.y) * (x - from.x)) / (to.x - from.x));
   const between = spots
@@ -63,10 +69,10 @@ function crossings(spots: readonly Spot[], from: Point, to: Point, axis: TimeAxi
   return near ? [...between, { spot: near, y: to.y }] : between;
 }
 
-export function stroked(before: Stroke, spots: readonly Spot[], selection: readonly NoteRef[], from: Point, to: Point, axis: TimeAxis, height: number): Stroke {
+export function stroked(before: Stroke, spots: readonly Spot[], chosenKeys: ReadonlySet<string>, from: Point, to: Point, axis: TimeAxis, height: number): Stroke {
   const after = new Map(before);
   for (const { spot, y } of crossings(spots, from, to, axis)) {
-    for (const note of heldIn(spot, selection)) after.set(noteKey(note), velocityAtY(y, height));
+    for (const note of heldIn(spot, chosenKeys)) after.set(noteKey(note), velocityAtY(y, height));
   }
   return after;
 }
@@ -74,22 +80,22 @@ export function stroked(before: Stroke, spots: readonly Spot[], selection: reado
 const velocityIn = (stroke: Stroke, note: NoteView) => stroke.get(noteKey(note)) ?? note.velocity;
 
 export function strokeSent(notes: readonly NoteView[], stroke: Stroke): VelocityNote[] | null {
-  const changed = notes
-    .filter((note) => velocityIn(stroke, note) !== note.velocity)
-    .map((note) => ({ clipId: note.clipId, noteId: note.noteId, velocity: velocityIn(stroke, note) }));
+  const changed = notes.flatMap((note) => {
+    const velocity = velocityIn(stroke, note);
+    return velocity === note.velocity ? [] : [{ clipId: note.clipId, noteId: note.noteId, velocity }];
+  });
   return changed.length > 0 ? changed : null;
 }
 
 export function velocityBars(notes: readonly NoteView[], selection: readonly NoteRef[], stroke: Stroke, axis: TimeAxis, height: number): VelocityBar[] {
   const chosenKeys = noteKeys(selection);
-  const bars = notes
+  return notes
     .map((note) => ({ note, x: tickToX(note.startTick, axis) }))
     .filter(({ x }) => x >= -BAR_REACH && x <= axis.width + BAR_REACH)
     .map(({ note, x }): VelocityBar => {
       const velocity = velocityIn(stroke, note);
       return { clipId: note.clipId, noteId: note.noteId, x, velocity, top: barTop(velocity, height), chosen: chosenKeys.has(noteKey(note)) };
     });
-  return [...bars.filter((bar) => !bar.chosen), ...bars.filter((bar) => bar.chosen)];
 }
 
 export interface BarPaths {

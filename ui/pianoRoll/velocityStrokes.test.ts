@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { NoteView } from "../bridge";
+import { noteKeys, type NoteView } from "../bridge";
 import { NO_STROKE, barTop, heldIn, lanePaths, spotsOf, stroked, strokeSent, velocityAtY, velocityBars } from "./velocityStrokes";
 
 const HEIGHT = 127;
@@ -17,7 +17,8 @@ const later = note(5, 800, 50);
 const notes = [lone, chordLow, chordMid, chordHigh, later];
 const spots = spotsOf(notes);
 
-const strokeOver = (selection: NoteView[], from: { x: number; y: number }, to = from, before = NO_STROKE) => stroked(before, spots, selection.map(ref), from, to, axis, HEIGHT);
+const chosen = (selection: NoteView[]) => noteKeys(selection.map(ref));
+const strokeOver = (selection: NoteView[], from: { x: number; y: number }, to = from, before = NO_STROKE) => stroked(before, spots, chosen(selection), from, to, axis, HEIGHT);
 
 describe("the velocity lane's rules", () => {
   it("puts notes that start together in one spot, in time order", () => {
@@ -30,9 +31,9 @@ describe("the velocity lane's rules", () => {
 
   it("holds a chord's selected notes, or the whole chord when none of it is selected", () => {
     const chord = spots[1];
-    expect(heldIn(chord, [ref(chordMid)])).toEqual([chordMid]);
-    expect(heldIn(chord, [ref(lone)])).toEqual([chordLow, chordMid, chordHigh]);
-    expect(heldIn(chord, [])).toEqual([chordLow, chordMid, chordHigh]);
+    expect(heldIn(chord, chosen([chordMid]))).toEqual([chordMid]);
+    expect(heldIn(chord, chosen([lone]))).toEqual([chordLow, chordMid, chordHigh]);
+    expect(heldIn(chord, chosen([]))).toEqual([chordLow, chordMid, chordHigh]);
   });
 
   it("reads 1 at the floor and 127 at the top, and keeps within them", () => {
@@ -75,20 +76,29 @@ describe("the velocity lane's rules", () => {
     expect(strokeSent(notes, back)).toEqual([{ ...ref(lone), velocity: velocityAtY(at(90, 120).y + (at(110, 20).y - at(90, 120).y) * 0.5, HEIGHT) }]);
   });
 
+  it("sets nothing past the ends of the view, where no bar is drawn", () => {
+    const scrolled = { startTick: 400, endTick: 900, width: 1_000 };
+    const dragged = stroked(NO_STROKE, spots, chosen([]), { x: 210, y: 0 }, { x: -900, y: 0 }, scrolled, HEIGHT);
+    const pastTheEnd = stroked(NO_STROKE, spots, chosen([]), { x: 790, y: 0 }, { x: 1_400, y: 0 }, { startTick: 400, endTick: 750, width: 1_000 }, HEIGHT);
+
+    expect(strokeSent(notes, dragged)?.map((each) => each.noteId)).toEqual([2, 3, 4]);
+    expect(strokeSent(notes, pastTheEnd)).toBeNull();
+  });
+
   it("sends nothing when the stroke leaves every velocity as it was", () => {
     expect(strokeSent(notes, strokeOver([], at(100, 90)))).toBeNull();
   });
 
-  it("draws a bar for every note at its start, the chosen ones last, the stroke's values over the notes'", () => {
+  it("draws a bar for every note at its start, the stroke's values over the notes'", () => {
     const stroke = strokeOver([], at(800, 20));
     const bars = velocityBars(notes, [ref(chordMid)], stroke, axis, HEIGHT);
 
     expect(bars.map(({ noteId, x, velocity, chosen }) => [noteId, x, velocity, chosen])).toEqual([
       [1, 100, 90, false],
       [2, 500, 80, false],
+      [3, 500, 70, true],
       [4, 500, 60, false],
       [5, 800, 20, false],
-      [3, 500, 70, true],
     ]);
     expect(bars[0].top).toBe(barTop(90, HEIGHT));
   });

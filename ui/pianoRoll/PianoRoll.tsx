@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 
-import { noteKey, sameNote, type VelocityNote, type ClipId, type ClipView, type DuplicateClip, type CrossfadeClips, type EditCommand, type FadeClip, type FadesEdit, type LiveNoteView, type LoopClip, type MoveClip, type NoteRef, type NoteView, type PadView, type ProjectView, type ResizeClip } from "../bridge";
+import { noteKey, sameNote, type ClipId, type ClipView, type DuplicateClip, type CrossfadeClips, type EditCommand, type FadeClip, type FadesEdit, type LiveNoteView, type LoopClip, type MoveClip, type NoteRef, type NoteView, type PadView, type ProjectView, type ResizeClip, type VelocityNote } from "../bridge";
 import type { LaneSetting } from "../automationLane";
 import { AudioLane } from "./AudioLane";
 import { AutomationLanes } from "./AutomationLanes";
@@ -67,6 +67,7 @@ const NO_PEAKS: PeaksOf = async () => null;
 const NO_LANES: readonly LaneSetting[] = [];
 const LEAVE_LANES = () => {};
 const LEAVE_VELOCITIES = () => {};
+const LEAVE_VELOCITY_SHOWN = () => {};
 const NO_LYRIC_EDITING = () => {};
 const LEAVE_THE_ROWS = () => {};
 const FILLS_ITS_FRAME = { width: "100%", height: "100%" };
@@ -178,7 +179,7 @@ export function PianoRoll({
   lanesShown = NO_LANES,
   onLanesShown = LEAVE_LANES,
   velocityShown = false,
-  onVelocityShown = LEAVE_LANES,
+  onVelocityShown = LEAVE_VELOCITY_SHOWN,
   onSetVelocities = LEAVE_VELOCITIES,
   lyricOf = null,
   onOpenLyric = NO_LYRIC_EDITING,

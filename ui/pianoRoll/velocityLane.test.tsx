@@ -8,7 +8,7 @@ import { PLOT_HEIGHT } from "./laneParts";
 import { velocityAtY } from "./velocityStrokes";
 import { createFakeBridge, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
-import { click, drag, GUTTER, high, low, onLow, pinchOver, project, ref, useFixedRollSize } from "../testing/rollFixture";
+import { click, drag, GUTTER, high, low, onLow, pinchOver, pressKey, project, ref, useFixedRollSize } from "../testing/rollFixture";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -80,6 +80,17 @@ describe("the velocity lane", () => {
     expect(bridge.commands).toEqual([{ type: "setVelocities", notes: [set(low, 1)] }]);
   });
 
+  it.each([
+    ["the lane's name", -10],
+    ["under the floor", FLOOR + 9],
+  ])("takes no press on %s", async (_, y) => {
+    const { bridge } = await renderApp();
+
+    await click(lane()!, onBar(HIGH_X, y));
+
+    expect(bridge.commands).toEqual([]);
+  });
+
   it("sets every note a drag crosses in one edit", async () => {
     const { bridge } = await renderApp();
 
@@ -135,6 +146,19 @@ describe("the velocity lane", () => {
     await drag(lane()!, onBar(HIGH_X, TOP), onBar(HIGH_X, MIDDLE));
 
     expect(screen.getByText("1 note selected")).toBeTruthy();
+    expect(chosenBars()).toEqual([{ x: LOW_X, velocity: low.velocity }]);
+  });
+
+  it("leaves the selection as it was when the drag is undone", async () => {
+    const { bridge, canvas } = await renderApp(chordAndHigh);
+    await click(canvas, onLow);
+    bridge.respond = () => ({ project: { ...chordAndHigh, notes: [low, lowPartner, { ...high, velocity: 64 }], doneSteps: [1] }, notes: [ref(high)] });
+    await drag(lane()!, onBar(HIGH_X, TOP), onBar(HIGH_X, MIDDLE));
+    bridge.respondHistory = () => ({ project: { ...chordAndHigh, doneSteps: [], redoStep: 1 }, notes: [ref(high)] });
+
+    await pressKey("z", { metaKey: true });
+
+    expect(bridge.undoCalls).toBe(1);
     expect(chosenBars()).toEqual([{ x: LOW_X, velocity: low.velocity }]);
   });
 

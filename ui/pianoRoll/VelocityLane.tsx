@@ -1,14 +1,15 @@
 import { memo, useRef, useState } from "react";
 
-import type { NoteRef, NoteView, VelocityNote } from "../bridge";
-import type { LaneMark } from "../automationLane";
+import { noteKeys, type NoteRef, type NoteView, type VelocityNote } from "../bridge";
+import { withinThePlot, type LaneMark } from "../automationLane";
 import type { Point, TimeAxis } from "./geometry";
-import { LANE_HEAD, LANE_HEIGHT, LanePlot, MarkLabels, MarkLines, PLOT_HEIGHT, PointReadout, spotInPlot } from "./laneParts";
+import { LANE_HEAD, LANE_HEIGHT, LanePlot, MarkLabels, MarkLines, PLOT_HEIGHT, POINT_SIZE, PointReadout, spotInPlot } from "./laneParts";
 import { anyWayFrom, usePointerDrag } from "./pointerDrag";
 import { NO_STROKE, barTop, lanePaths, spotsOf, stroked, strokeSent, velocityAtY, velocityBars, type BarPaths, type Stroke } from "./velocityStrokes";
 import { MAX_VELOCITY, MIN_VELOCITY } from "./editing";
 
 const MIDDLE_VELOCITY = 64;
+const PLOT_EDGE_REACH = POINT_SIZE / 2;
 
 const VELOCITY_MARKS: readonly LaneMark[] = [MAX_VELOCITY, MIDDLE_VELOCITY, MIN_VELOCITY].map((velocity) => ({ y: barTop(velocity, PLOT_HEIGHT), words: String(velocity), wraps: false }));
 
@@ -39,14 +40,15 @@ export function VelocityLane({ notes, selection, viewport, gutter, onSet }: Velo
     const { notes, selection, viewport } = latest.current;
     if (event.button !== 0 || !viewport) return;
     const pressed = spotInPlot(row, event, gutter);
-    if (pressed.x < 0) return;
+    if (pressed.x < 0 || !withinThePlot(pressed.y, PLOT_HEIGHT, PLOT_EDGE_REACH)) return;
     event.preventDefault();
     const spots = spotsOf(notes);
+    const chosenKeys = noteKeys(selection);
     let last = pressed;
-    let stroke = stroked(NO_STROKE, spots, selection, pressed, pressed, viewport, PLOT_HEIGHT);
+    let stroke = stroked(NO_STROKE, spots, chosenKeys, pressed, pressed, viewport, PLOT_HEIGHT);
     const strokeTo = (pointer: MouseEvent) => {
       const at = spotInPlot(row, pointer, gutter);
-      stroke = stroked(stroke, spots, selection, last, at, latest.current.viewport ?? viewport, PLOT_HEIGHT);
+      stroke = stroked(stroke, spots, chosenKeys, last, at, latest.current.viewport ?? viewport, PLOT_HEIGHT);
       last = at;
     };
     const send = () => {

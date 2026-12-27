@@ -7,7 +7,7 @@ use tauri::{ActivationPolicy, App, AppHandle, Manager};
 
 use saw_core::export::SilentTracks;
 
-use super::{CheckFolder, Measured, NO_FOLDER, check_folder_given, export_folder, measure, picture_file, script_given, song_folder, songs_named};
+use super::{CheckFolder, Measured, NO_FOLDER, PictureSize, check_folder_given, export_folder, measure, picture_file, png_size, script_given, song_folder, songs_named};
 use crate::AppState;
 use crate::exporting::{put_stem, run_export, take_export};
 use crate::files::{NamedProject, OpenedProject, opened_or_asking_first, save_in};
@@ -48,12 +48,14 @@ pub(crate) fn kept_back(app: &mut App) {
 }
 
 #[tauri::command]
-pub(crate) async fn check_keep_picture(app: AppHandle, name: String) -> Result<(), String> {
+pub(crate) async fn check_keep_picture(app: AppHandle, name: String) -> Result<PictureSize, String> {
     let folder = folder_given(&app)?;
     let file = picture_file(&folder, &name)?;
     let png = window_png(&app).await?;
+    let size = png_size(&png).ok_or("the window's picture is not a PNG")?;
     std::fs::create_dir_all(folder.pictures()).map_err(|e| format!("the pictures folder could not be made: {e}"))?;
-    std::fs::write(&file, png).map_err(|e| format!("{} could not be written: {e}", file.display()))
+    std::fs::write(&file, png).map_err(|e| format!("{} could not be written: {e}", file.display()))?;
+    Ok(size)
 }
 
 fn folder_given(app: &AppHandle) -> Result<CheckFolder, String> {

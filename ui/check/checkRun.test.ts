@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { createFakeBridge } from "../testing/fakeBridge";
 import { project } from "../testing/rollFixture";
-import { type CheckReport, type CheckShell, type CheckStep, WRITTEN_OUTSIDE_THE_FOLDER, STEP_MS, pictureNameOf, playScript } from "./checkRun";
+import { type CheckReport, type CheckShell, type CheckStep, WRITTEN_OUTSIDE_THE_FOLDER, STEP_MS, pictureMatchesPage, pictureNameOf, playScript } from "./checkRun";
 import { controlRead, isDarker, isOnTheLeftAlone } from "./scripts";
 
 function shellFor(script: string, { outOfTime = () => new Promise<never>(() => {}) }: { outOfTime?: CheckShell["outOfTime"] } = {}) {
@@ -13,6 +13,7 @@ function shellFor(script: string, { outOfTime = () => new Promise<never>(() => {
       script: async () => script,
       keepPicture: async (name) => {
         happened.push(`picture ${name}`);
+        return { width: 2400, height: 1536 };
       },
       writeReport: async (report) => {
         happened.push(`report ${(JSON.parse(report) as CheckReport).passed ? "passed" : "failed"}`);
@@ -124,6 +125,25 @@ describe("playing a check script", () => {
     const report = await playScript(shell, { smoke: [step("waits", (run) => run.waitFor("a button", () => false, 300))] });
 
     expect(report.failure).toBe('"waits" failed: a button: not within 0.3 s');
+  });
+
+  it("hands a step the size of the picture it kept", async () => {
+    const { shell } = shellFor("smoke");
+    const sizes: unknown[] = [];
+
+    await playScript(shell, { smoke: [step("pictured", async (run) => void sizes.push(await run.picture("launch")))] });
+
+    expect(sizes).toEqual([{ width: 2400, height: 1536 }]);
+  });
+
+  it("matches a picture to the page only when it is the page's size at the page's pixel ratio", () => {
+    const page = { innerWidth: 1200, innerHeight: 768, pageWidth: 1200, pageHeight: 768, drawnHeight: 768, pixelRatio: 2 };
+
+    expect(pictureMatchesPage({ width: 2400, height: 1536 }, page)).toBe(true);
+    expect(pictureMatchesPage({ width: 2400, height: 1600 }, page)).toBe(false);
+    expect(pictureMatchesPage({ width: 2400, height: 1472 }, page)).toBe(false);
+    expect(pictureMatchesPage({ width: 1200, height: 768 }, page)).toBe(false);
+    expect(pictureMatchesPage({ width: 1200, height: 768 }, { ...page, pixelRatio: 1 })).toBe(true);
   });
 
   it("names pictures plainly", () => {

@@ -16,9 +16,14 @@ export interface Measured {
   brightness: number;
 }
 
+export interface PictureSize {
+  width: number;
+  height: number;
+}
+
 export interface CheckCore {
   script: () => Promise<string>;
-  keepPicture: (name: string) => Promise<void>;
+  keepPicture: (name: string) => Promise<PictureSize>;
   writeReport: (report: string) => Promise<void>;
   save: (name: string) => Promise<NamedProject>;
   open: (name: string) => Promise<OpenedProject | AskFirst | null>;
@@ -55,7 +60,7 @@ export interface CheckShell {
 }
 
 export interface CheckRun extends CheckShell {
-  picture: (name: string) => Promise<void>;
+  picture: (name: string) => Promise<PictureSize>;
   note: (line: string) => void;
   waitFor: (what: string, test: () => boolean, ms?: number) => Promise<void>;
 }
@@ -94,6 +99,10 @@ export function pictureNameOf(words: string): string {
     .slice(0, 60);
 }
 
+export function pictureMatchesPage(picture: PictureSize, page: PageSizes): boolean {
+  return picture.width === page.innerWidth * page.pixelRatio && picture.height === page.innerHeight * page.pixelRatio;
+}
+
 export function failureOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -109,8 +118,9 @@ function runFor(shell: CheckShell, step: StepReport): CheckRun {
   return {
     ...shell,
     picture: async (name) => {
-      await shell.core.keepPicture(name);
+      const size = await shell.core.keepPicture(name);
       step.pictures.push(name);
+      return size;
     },
     note: (line) => step.notes.push(line),
     waitFor,

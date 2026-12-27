@@ -1,6 +1,6 @@
 import { asksFirst, type EditCommand, type EffectControl, type EffectStrip, type ProjectView, type TrackId, type TrackView } from "../bridge";
 import { commandStep, sendHandStep } from "../handStep";
-import type { CheckRun, CheckStep, Measured, Scripts } from "./checkRun";
+import { type CheckRun, type CheckStep, type Measured, pictureMatchesPage, type Scripts } from "./checkRun";
 
 export const APPLES_LOWPASS = "au:aufx:lpas:appl";
 export const SAWS_FILTER = "saw:filter";
@@ -87,7 +87,9 @@ const pageDraws: CheckStep = {
     const sizes = run.page.sizes();
     run.note(`sizes ${JSON.stringify(sizes)}`);
     sure(sizes.innerWidth > 0 && sizes.innerHeight > 0 && sizes.drawnHeight > 0, `the page is drawn at no size: ${JSON.stringify(sizes)}`);
-    await run.picture("launch");
+    const picture = await run.picture("launch");
+    run.note(`picture ${picture.width}x${picture.height} pixels`);
+    sure(pictureMatchesPage(picture, sizes), `the picture is ${picture.width}x${picture.height} pixels, not the page's ${sizes.innerWidth}x${sizes.innerHeight} points at ${sizes.pixelRatio}x`);
   },
 };
 

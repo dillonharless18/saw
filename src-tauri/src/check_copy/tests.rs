@@ -131,3 +131,30 @@ fn every_check_command_is_given_to_the_page_only_in_the_check_copy() {
         assert_eq!(lines[at - 1], "#[cfg(feature = \"check-copy\")]", "{}", lines[at]);
     }
 }
+
+fn png_header(width: u32, height: u32) -> Vec<u8> {
+    let mut bytes = b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR".to_vec();
+    bytes.extend(width.to_be_bytes());
+    bytes.extend(height.to_be_bytes());
+    bytes.extend([8, 6, 0, 0, 0]);
+    bytes
+}
+
+#[test]
+fn a_picture_s_size_is_read_from_its_png_header() {
+    assert_eq!(png_size(&png_header(2400, 1536)), Some(PictureSize { width: 2400, height: 1536 }));
+}
+
+#[test]
+fn a_picture_that_is_not_a_whole_png_header_has_no_size() {
+    let header = png_header(2400, 1536);
+    let mut not_png = header.clone();
+    not_png[1] = b'J';
+    let mut no_ihdr = header.clone();
+    no_ihdr[12] = b'X';
+
+    assert_eq!(png_size(&header[..23]), None);
+    assert_eq!(png_size(&not_png), None);
+    assert_eq!(png_size(&no_ihdr), None);
+    assert_eq!(png_size(&[]), None);
+}

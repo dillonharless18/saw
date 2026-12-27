@@ -11,7 +11,7 @@ const CHAT_TABLES = ".chat-messages table";
 
 const core: CheckCore = {
   script: () => invoke<string>("check_script"),
-  keepPicture: (name) => invoke<void>("check_keep_picture", { name }),
+  keepPicture: (name) => invoke("check_keep_picture", { name }),
   writeReport: (report) => invoke<void>("check_write_report", { report }),
   save: (name) => invoke("check_save", { name }),
   open: (name) => invoke("check_open", { name }),

@@ -64,6 +64,27 @@ pub(crate) fn picture_file(folder: &CheckFolder, name: &str) -> Result<PathBuf, 
     Ok(folder.pictures().join(name).with_extension(PICTURE_ENDING))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+pub(crate) struct PictureSize {
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+}
+
+const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
+const PNG_HEADER_CHUNK: &[u8] = b"IHDR";
+
+fn big_endian_at(bytes: &[u8], at: usize) -> Option<u32> {
+    Some(u32::from_be_bytes(bytes.get(at..at + 4)?.try_into().ok()?))
+}
+
+pub(crate) fn png_size(png: &[u8]) -> Option<PictureSize> {
+    let is_png = png.starts_with(PNG_SIGNATURE) && png.get(12..16) == Some(PNG_HEADER_CHUNK);
+    if !is_png {
+        return None;
+    }
+    Some(PictureSize { width: big_endian_at(png, 16)?, height: big_endian_at(png, 20)? })
+}
+
 pub(crate) fn song_folder(folder: &CheckFolder, name: &str) -> Result<PathBuf, String> {
     plain("song", name)?;
     Ok(folder.songs().join(name).with_extension(SONG_ENDING))

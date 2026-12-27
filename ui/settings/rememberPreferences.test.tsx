@@ -202,3 +202,32 @@ describe("Claude: Remember My Preferences", () => {
     expect(await within(list).findByText("The 3 oldest are not sent: Claude is sent the newest that fit.")).toBeTruthy();
   });
 });
+
+describe("the Claude's Memory page's look, as Word Stresses'", () => {
+  const kept = (fake: Fake) => {
+    fake.preferencesKept = [SWUNG, D_MINOR];
+  };
+
+  it("keeps Delete All as wide as its words", async () => {
+    const { list } = await openClaudesMemory(kept);
+
+    expect(list.classList).toContain("settings-kept");
+    expect((await within(list).findByRole("button", { name: "Delete All" })).parentElement).toBe(list);
+  });
+
+  it("puts the Delete All question above its buttons, with room between them all", async () => {
+    const { list, user } = await openClaudesMemory(kept);
+    await user.click(await within(list).findByRole("button", { name: "Delete All" }));
+
+    const asking = within(list).getByRole("group", { name: "Delete all preferences" });
+    expect(asking.classList).toContain("settings-asking");
+    expect(asking.firstElementChild?.tagName).toBe("P");
+  });
+
+  it("edits a preference in SAW's own text field", async () => {
+    const { list, user } = await openClaudesMemory(kept);
+    await user.click(await within(list).findByRole("button", { name: "Edit Likes swung drums" }));
+
+    expect(within(list).getByRole("textbox", { name: "Preference" }).closest(".settings-kept")).toBe(list);
+  });
+});

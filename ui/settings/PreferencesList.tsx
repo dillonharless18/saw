@@ -53,7 +53,7 @@ function PreferenceShown({ preference, onEdit, onDelete }: { preference: Prefere
 function AskingToDeleteAll({ count, onDeleteAll, onCancel }: { count: number; onDeleteAll: () => void; onCancel: Dismiss }) {
   const warning = useId();
   return (
-    <div role="group" aria-label="Delete all preferences" aria-describedby={warning}>
+    <div role="group" aria-label="Delete all preferences" aria-describedby={warning} className="settings-asking">
       <p id={warning}>Delete all {counted(count, "preference", "preferences")} Claude remembers? This cannot be undone.</p>
       <button type="button" onClick={onDeleteAll}>
         Delete All
@@ -96,7 +96,7 @@ export function PreferencesList({ bridge, remembering }: { bridge: PreferencesBr
   const someKept = kept !== null && kept.length > 0;
 
   return (
-    <section aria-label="What Claude remembers" className="preferences settings-group">
+    <section aria-label="What Claude remembers" className="preferences settings-group settings-kept">
       <h3>What Claude Remembers</h3>
       {hint && <p className="settings-hint">{hint}</p>}
       {someKept && (

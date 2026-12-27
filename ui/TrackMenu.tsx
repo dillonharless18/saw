@@ -13,6 +13,7 @@ export interface TrackMenuProps {
   onDuplicate(): void;
   onDelete(): void;
   onExport(): void;
+  onBounce(): void;
   onTrackSetting(setting: TrackSetting): void;
   onColour(colour: TrackColour): void;
   onClose(): void;
@@ -87,6 +88,10 @@ function BehindItems({ track, overruled, onTrackSetting }: BehindItemsProps) {
 
 const exportTitle = (name: string) => `Write ${name} alone as a MIDI file, with its notes, its words, the tempo and the time signature, where you choose.`;
 
+export const BOUNCE_WORDS = "Bounce to Audio";
+
+const bounceTitle = (name: string) => `Bounce ${name} to audio: a new audio track under it plays what it plays, through its effects, and ${name} is muted. ⌘Z takes it back.`;
+
 const colourTitle = (name: string, colour: TrackColour) => `Draw ${name} in ${colour}: its head, strip, song map row and clips. ⌘Z takes it back.`;
 
 interface ColourItemsProps {
@@ -120,7 +125,7 @@ const closingFirst = (onClose: () => void) => (action: () => void) => {
   action();
 };
 
-export function TrackMenu({ track, at, several, overruled, exportWords, onDuplicate, onDelete, onExport, onTrackSetting, onColour, onClose }: TrackMenuProps) {
+export function TrackMenu({ track, at, several, overruled, exportWords, onDuplicate, onDelete, onExport, onBounce, onTrackSetting, onColour, onClose }: TrackMenuProps) {
   const choose = closingFirst(onClose);
   const chosen = (action: () => void) => () => choose(action);
   return (
@@ -136,6 +141,9 @@ export function TrackMenu({ track, at, several, overruled, exportWords, onDuplic
           {exportWords}
         </button>
       )}
+      <button type="button" role="menuitem" title={bounceTitle(track.name)} onClick={chosen(onBounce)}>
+        {BOUNCE_WORDS}
+      </button>
       {several && <BehindItems track={track} overruled={overruled} onTrackSetting={(setting) => choose(() => onTrackSetting(setting))} />}
       <div role="separator" className="track-menu-separator" />
       <ColourItems track={track} onColour={(colour) => choose(() => onColour(colour))} />

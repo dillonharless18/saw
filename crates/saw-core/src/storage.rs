@@ -204,6 +204,8 @@ struct TrackFile {
     pan_curve: Vec<PointFile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     sound_settings: Option<SoundSettingsFile>,
+    #[serde(default, skip_serializing_if = "is_off")]
+    pans_as_an_instrument: bool,
     placements: Vec<PlacementFile>,
 }
 
@@ -677,6 +679,7 @@ impl From<&Track> for TrackFile {
             volume_curve: points_file(&track.automation.volume),
             pan_curve: points_file(&track.automation.pan),
             sound_settings: track.settings_tweaked.map(SoundSettingsFile::from),
+            pans_as_an_instrument: track.pans_as_an_instrument,
             placements: track.placements.iter().map(PlacementFile::from).collect(),
         }
     }
@@ -1593,6 +1596,7 @@ impl TrackFile {
             instrument,
             automation,
             settings_tweaked,
+            pans_as_an_instrument: self.pans_as_an_instrument,
             placements: self.placements.iter().map(ClipPlacement::from).collect(),
         })
     }

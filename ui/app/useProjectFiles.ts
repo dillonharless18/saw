@@ -120,15 +120,15 @@ export function useProjectFiles({
   const reopenLast = useCallback(() => showOpened(() => bridge.reopenLastProject()), [bridge, showOpened]);
 
   const { answer: saveFirstAnswer, ask: askToSaveFirst } = useQuestion();
-  const pickAudio = useCallback(async (): Promise<AudioPicked | null> => {
-    if (savedAsNow.current === null) {
-      if (!(await askToSaveFirst())) return null;
-      const saved = await bridge.saveProject(false);
-      if (saved === null) return null;
-      await showSaved(saved);
-    }
-    return bridge.pickAudio();
+  const savedFirst = useCallback(async (): Promise<boolean> => {
+    if (savedAsNow.current !== null) return true;
+    if (!(await askToSaveFirst())) return false;
+    const saved = await bridge.saveProject(false);
+    if (saved === null) return false;
+    await showSaved(saved);
+    return true;
   }, [askToSaveFirst, bridge, showSaved]);
+  const pickAudio = useCallback(async (): Promise<AudioPicked | null> => ((await savedFirst()) ? bridge.pickAudio() : null), [bridge, savedFirst]);
   const pickAudioForClaude = useCallback(() => claimingFileWork(async () => null, pickAudio), [claimingFileWork, pickAudio]);
 
   const showNewDialog = useCallback(
@@ -254,6 +254,7 @@ export function useProjectFiles({
     openNewDialog,
     pickAudio,
     pickAudioForClaude,
+    savedFirst,
     saveFirstAnswer,
     leaving,
   };

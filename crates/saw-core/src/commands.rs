@@ -262,6 +262,11 @@ pub enum Command {
         start_tick: u64,
         clip: Clip,
     },
+    PlaceBounce {
+        of: TrackId,
+        name: String,
+        clip: Clip,
+    },
     EditCurve {
         of: Automated,
         edit: CurveEdit,
@@ -390,7 +395,8 @@ impl Command {
             | Command::RestoreNotes { .. }
             | Command::CreateClip { .. }
             | Command::FillGaps { .. }
-            | Command::PlaceAudio { .. } => false,
+            | Command::PlaceAudio { .. }
+            | Command::PlaceBounce { .. } => false,
         }
     }
 }
@@ -1429,6 +1435,7 @@ impl Project {
             Command::CreateClip { track, start_tick, end_tick, name } => self.create_clip(track, start_tick..end_tick, &name),
             Command::FillGaps { track, start_tick, end_tick } => self.fill_gaps(track, start_tick..end_tick),
             Command::PlaceAudio { onto, start_tick, clip } => self.place_audio(onto, start_tick, clip),
+            Command::PlaceBounce { of, name, clip } => self.place_bounce(of, name, clip),
             Command::EditCurve { of, edit } => self.edit_curve(of, edit),
             Command::AddBus { name } => self.add_bus(name),
             Command::RenameBus { bus, name } => self.rename_bus(bus, name),
@@ -2678,7 +2685,7 @@ impl Project {
         if whole_project || !self.time_signature.holds_a_beat(kept) { (0, end) } else { kept }
     }
 
-    fn track_index(&self, track: TrackId) -> Result<usize, CommandError> {
+    pub(crate) fn track_index(&self, track: TrackId) -> Result<usize, CommandError> {
         self.tracks.iter().position(|t| t.id == track).ok_or(CommandError::UnknownTrack(track))
     }
 

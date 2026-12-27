@@ -134,7 +134,7 @@ struct ExportFinished {
     in_finder: Option<String>,
 }
 
-fn panic_reason(panic: &(dyn Any + Send)) -> &str {
+pub(crate) fn panic_reason(panic: &(dyn Any + Send)) -> &str {
     panic.downcast_ref::<&str>().copied().or_else(|| panic.downcast_ref::<String>().map(String::as_str)).unwrap_or(NO_REASON_GIVEN)
 }
 

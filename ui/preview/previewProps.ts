@@ -36,6 +36,7 @@ export function previewProps(scene: Scene): AppProps & { bridge: PreviewBridge }
     bridge.measuredExamples = examples;
     bridge.readingOf = () => reading;
   }
+  if (scene.opening.type === "bounce") bridge.savedAs = PREVIEW_SONG;
   if (scene.opening.type === "lensPanel") bridge.savedLensesKept = { lenses: structuredClone(scene.opening.saved), trouble: null };
   if (scene.proposal) bridge.nextProposal = scene.proposal;
   if (scene.earlier) withEarlierChat(bridge, scene.earlier);

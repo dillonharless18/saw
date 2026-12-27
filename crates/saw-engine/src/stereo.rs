@@ -24,6 +24,10 @@ impl Stereo {
         Stereo { left: within_full_scale(self.left), right: within_full_scale(self.right) }
     }
 
+    pub fn silent_unless_a_number(self) -> Stereo {
+        Stereo { left: silent_unless_a_number(self.left), right: silent_unless_a_number(self.right) }
+    }
+
     pub fn write_to(self, frame: &mut [f32], channels: usize) {
         for (index, sample) in frame.iter_mut().enumerate() {
             *sample = self.on_channel(index, channels);
@@ -52,7 +56,11 @@ pub(crate) fn bits_of(audio: &[Stereo]) -> Vec<(u32, u32)> {
 }
 
 fn within_full_scale(sample: f32) -> f32 {
-    if sample.is_finite() { sample.clamp(-FULL_SCALE, FULL_SCALE) } else { 0.0 }
+    silent_unless_a_number(sample).clamp(-FULL_SCALE, FULL_SCALE)
+}
+
+fn silent_unless_a_number(sample: f32) -> f32 {
+    if sample.is_finite() { sample } else { 0.0 }
 }
 
 impl Add for Stereo {

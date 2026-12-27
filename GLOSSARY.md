@@ -294,6 +294,10 @@ _Avoid_: bounce, mixdown file, master file
 The one stereo WAV File ▸ Export Song as WAV… writes where you choose, named "<project>.wav" at first: the Mix file by itself, with every track you cannot hear (muted, or silenced by another track's solo) left out and nothing asked, so it is the song as playback sounds it. 48 kHz, 24-bit, from bar 1 to the song's end and its ring-out, the cycle ignored, not padded. It works on a song never saved and saves nothing; it is refused when no track would be heard. The code chooses its project with `export::song_wav_of` (the Mix file's project with `SilentTracks::LeaveOut`), and renders it with `render_to_the_end_playing_through_into` straight into place with `wav_rendered_into_place`, so the file appears only when whole.
 _Avoid_: bounce (a track rendered back into the song), mixdown, master
 
+**Bounce**:
+A track rendered to a new audio track, by **Bounce to Audio** in its menu. The new track, "<track> (audio)", goes straight under it with one clip from bar 1 playing a 32-bit float WAV in the project's `audio/` folder; the original is muted, not deleted, and one undo takes it all back but the file. The file holds the track before its fader: its instrument or clips and its effects with their curves, to its ring-out, with no volume, pan, sends, bus or master limiter. Those, with the curves for them, mute, solo and colour, are copied to the new track, its effects are not, so the song sounds the same. It is refused on a song never saved, on a track with nothing to play or silent, and lands nothing if what the track plays changed while it rendered (ADR 167). The code takes it with `Project::bounce_source` and `track_bounced`, renders it with `render_bounce_playing_through_into`, and places it with `bounce_placed`.
+_Avoid_: freeze (the track is not kept frozen in place), stem (one track at its own level, for an export), render in place, flatten
+
 ### Chat
 
 **API key**:

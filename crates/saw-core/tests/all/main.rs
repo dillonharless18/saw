@@ -14,6 +14,7 @@ mod automation_saved;
 mod beatbox_relanded;
 mod beatbox_sounds;
 mod bent_ramps;
+mod bounce;
 mod bring_back;
 mod brought_back;
 mod buses;

@@ -94,11 +94,20 @@ fn rendered(sequence: Sequence, through: PlayingThrough) -> Render {
     Render { sample_rate: RENDER_SAMPLE_RATE, frames: collected(|put| rendered_into(sequence, through, put)) }
 }
 
-fn playing_to_the_end(sequence: Sequence, through: PlayingThrough) -> (AudioProcessor, usize) {
+#[derive(Clone, Copy, PartialEq)]
+enum TheMaster {
+    Limits,
+    IsOpen,
+}
+
+fn playing_to_the_end(sequence: Sequence, through: PlayingThrough, master: TheMaster) -> (AudioProcessor, usize) {
     let (mut handle, mut processor) = create_engine(RENDER_SAMPLE_RATE);
     handle.note_the_routing_of(&sequence);
     through.handed_to(&mut handle, &mut processor);
     let end = sequence.cycle.end() as usize;
+    if master == TheMaster::IsOpen {
+        processor.open_the_master();
+    }
     processor.play_at_full_level(sequence);
     (processor, end)
 }
@@ -121,8 +130,23 @@ pub fn render_stem_playing_through_into<E>(
     rendered_into(Sequence::for_a_stem(project, track, RENDER_SAMPLE_RATE, regions), through.before_the_master(), put)
 }
 
+pub fn render_bounce_playing_through_into<E>(
+    project: &Project,
+    track: TrackId,
+    regions: &[AudioRegion],
+    through: PlayingThrough,
+    put: impl FnMut(&[Stereo]) -> Result<(), E>,
+) -> Result<u64, E> {
+    let sequence = Sequence::for_a_stem(&project.track_bounced(track), track, RENDER_SAMPLE_RATE, regions);
+    rendered_past_the_master_into(sequence, through.before_the_master(), TheMaster::IsOpen, put)
+}
+
 fn rendered_into<E>(sequence: Sequence, through: PlayingThrough, put: impl FnMut(&[Stereo]) -> Result<(), E>) -> Result<u64, E> {
-    let (mut processor, end) = playing_to_the_end(sequence, through);
+    rendered_past_the_master_into(sequence, through, TheMaster::Limits, put)
+}
+
+fn rendered_past_the_master_into<E>(sequence: Sequence, through: PlayingThrough, master: TheMaster, put: impl FnMut(&[Stereo]) -> Result<(), E>) -> Result<u64, E> {
+    let (mut processor, end) = playing_to_the_end(sequence, through, master);
     past_what_the_master_holds_back(&mut processor);
     rung_out_into(|block| processor.render(block), end, RING_OUT_CAP, put).map(|frames| frames as u64)
 }

@@ -12,6 +12,7 @@ import { useClipActions } from "./app/useClipActions";
 import { useEditorAnswers } from "./app/useEditorAnswers";
 import { useEditResults } from "./app/useEditResults";
 import { useEngineFeeds } from "./app/useEngineFeeds";
+import { useBounces } from "./app/useBounces";
 import { useExports } from "./app/useExports";
 import { useChecks } from "./app/useChecks";
 import { NO_WORD_MARKS } from "./model/wordStress/wordsMarked";
@@ -262,6 +263,8 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     setWhole,
     setNotice,
   });
+
+  const bounces = useBounces({ bridge, savedFirst: files.savedFirst, withFile: fileWork.withFile, showChangeMadeElsewhere, setNotice });
 
   const teachSounds = useTeachSoundsWindow({ bridge, teachingNudge, projectsOpened, setTeachingNudge, showChangeMadeElsewhere, setNotice });
   const { takeRecorded } = teachSounds;
@@ -556,6 +559,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
               effectActions={effectActions}
               onDelete={deleteTrack}
               onExport={exports.exportTrack}
+              onBounce={bounces.bounceTrack}
               onTrackSetting={setTrackSetting}
               onOthersShown={setOthersShown}
               onClipsShown={setClipsShown}

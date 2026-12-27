@@ -143,7 +143,7 @@ pub use midi::{Control, KeyEvent, MidiEvent, MidiReader, Pedal};
 pub use mix_check::{MixMeasured, Target, TrackMeasured, mix_check_words};
 pub use offline::{
     PlayingThrough, RENDER_SAMPLE_RATE, Render, most_frames_a_stem_runs, render_offline, render_stem,
-    render_stem_into, render_stem_playing_through_into, render_stems, render_to_the_end, render_to_the_end_playing_through_into, render_to_the_end_through,
+    render_bounce_playing_through_into, render_stem_into, render_stem_playing_through_into, render_stems, render_to_the_end, render_to_the_end_playing_through_into, render_to_the_end_through,
 };
 pub use peaks::{FRAMES_A_PEAK, Peak, peaks_of};
 pub use pool::{AudioId, AudioPool, FilePeaks, FileToRead, READERS_AT_ONCE, Reading};
@@ -162,7 +162,7 @@ pub use transport::{Looped, Transport};
 pub use voice::{FakeVoice, InputInfo, Listening, PreparedBlock, VoiceInput};
 pub use voice_take::{SungPass, after_the_count_in, heard_lately, passes_sung, sung_in_frames};
 pub use taught_sounds_kept::{CLIPS_FOLDER, KeptSounds, TAUGHT_SOUNDS_FOLDER, clip_of, clips_in_step, clips_of, keep_recording_removed, keep_split, keep_taught_sounds, taught_sounds_in};
-pub use wav::{Decoded, MOST_FRAMES_A_WAV_FILE_HOLDS, MonoSound, ReadError, WavFileWriter, WavShape, mono_float_wav_file, mono_wav, wav_file, wav_frames, wav_shape};
+pub use wav::{Decoded, MOST_FRAMES_A_FLOAT_WAV_FILE_HOLDS, MOST_FRAMES_A_WAV_FILE_HOLDS, MonoSound, ReadError, WavFileWriter, WavShape, float_wav_file, mono_float_wav_file, mono_wav, wav_file, wav_frames, wav_shape};
 pub use when_heard::{Moment, OutputTimestamp, WhenHeard};
 pub use silent_clock::{SILENT_CLOCK_THREAD, start_silent_clock};
 
@@ -752,7 +752,7 @@ fn mixes_of(project: &Project, regions: &[AudioRegion], frame_at: impl Fn(u64) -
         volume: curve_in_frames(project.curve(Automated::Volume(track)).filter(|curve| !curve.is_empty()), frame_at),
         pan: curve_in_frames(project.curve(Automated::Pan(track)), frame_at),
     };
-    project.tracks().iter().map(|track| TrackMix { track: track.id.0, bus: None, strip: strip_of(track, pan_law_of(track.id.0, regions)).following(curves_of(track.id)) }).collect()
+    project.tracks().iter().map(|track| TrackMix { track: track.id.0, bus: None, strip: strip_of(track, pan_law_of(track, regions)).following(curves_of(track.id)) }).collect()
 }
 
 fn strip_of(track: &saw_core::Track, law: PanLaw) -> StripMix {
@@ -764,8 +764,9 @@ fn curve_in_frames(curve: Option<&saw_core::Curve>, frame_at: impl Fn(u64) -> u6
     curve.map_or(FrameCurve::NONE, |curve| FrameCurve::of(curve, frame_at))
 }
 
-fn pan_law_of(track: u32, regions: &[AudioRegion]) -> PanLaw {
-    if regions.iter().any(|region| region.track.0 == track) { PanLaw::Balance } else { PanLaw::ConstantPower }
+fn pan_law_of(track: &saw_core::Track, regions: &[AudioRegion]) -> PanLaw {
+    let plays_audio = regions.iter().any(|region| region.track == track.id);
+    if plays_audio && !track.pans_as_an_instrument { PanLaw::Balance } else { PanLaw::ConstantPower }
 }
 
 fn sounds_of(project: &Project, sample_rate: u32) -> Vec<TrackSound> {
@@ -1646,6 +1647,10 @@ impl AudioProcessor {
         self.load(Box::new(sequence));
         self.play();
         self.fade_gain = FULL_LEVEL;
+    }
+
+    fn open_the_master(&mut self) {
+        self.master = self.master.opened();
     }
 
     #[cfg(test)]

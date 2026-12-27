@@ -18,6 +18,7 @@ import type {
   TrackId,
   AudioFileKey,
   PluginStopped,
+  BounceFinished,
   ExportFinished,
   TrackExported,
   ExportProgress,
@@ -2278,6 +2279,17 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async exportTrackNamed(name: string): Promise<TrackExported | null> {
       return fake.exportedTrack(name);
     },
+    tracksBounced: [] as TrackId[],
+    refuseBounce: null as string | null,
+    async bounceTrack(trackId: TrackId): Promise<string> {
+      fake.tracksBounced.push(trackId);
+      if (fake.refuseBounce !== null) throw fake.refuseBounce;
+      return `Bouncing “${afterMixing.tracks.find((track) => track.id === trackId)?.name ?? ""}”…`;
+    },
+    finishBounce: (_finished: BounceFinished) => {},
+    onBounceFinished: listenedBy<BounceFinished>((emit) => {
+      fake.finishBounce = emit;
+    }),
     shownInFinder: [] as string[],
     async showInFinder(path: string) {
       fake.shownInFinder.push(path);

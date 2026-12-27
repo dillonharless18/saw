@@ -1,0 +1,227 @@
+use saw_core::{
+    Automated, Clip, ClipContent, Command, CurveEdit, NothingToBounce, Note, Output, Pan, PickedAudio, PluginRef, Project, REST_VOLUME, Session, Sound, StripKey, TimeSignature, TrackColour,
+    TrackId, TrackKind, TrackSetting,
+};
+
+const BAR: u64 = 3_840;
+const RATE: u32 = 48_000;
+const TWO_SECONDS: u64 = 2 * RATE as u64;
+const A4: u8 = 69;
+const MODERATE: u8 = 64;
+const HALF_WAY: f32 = 0.5;
+const A_LITTLE_RIGHT: i8 = 30;
+
+struct Song {
+    project: Project,
+    bass: TrackId,
+    vocal: TrackId,
+    keys: TrackId,
+}
+
+fn effect(id: &str) -> PluginRef {
+    PluginRef { id: id.to_string(), state: Vec::new() }
+}
+
+fn bounced_file() -> PickedAudio {
+    PickedAudio { file: "audio/Vocal (audio).wav".to_string(), frames: TWO_SECONDS, rate: RATE }
+}
+
+fn a_song_with_a_mixed_vocal() -> Song {
+    let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+    project.apply(Command::SetLength { bars: 4 }).unwrap();
+    let mut on_a_track = |name: &str| {
+        let clip = project.add_clip(Clip::midi(4 * BAR, vec![Note::new(A4, BAR, BAR, MODERATE)]));
+        let track = project.add_track_playing(name, Sound::Synth);
+        project.place_clip(track, clip, 0);
+        track
+    };
+    let (bass, vocal, keys) = (on_a_track("Bass"), on_a_track("Vocal"), on_a_track("Keys"));
+    project.apply(Command::AddBus { name: "Verb".to_string() }).unwrap();
+    let verb = project.buses()[0].id;
+    project.apply(Command::AddBus { name: "Vocals".to_string() }).unwrap();
+    let vocals = project.buses()[1].id;
+    for command in [
+        Command::SetTrackSetting { track: vocal, setting: TrackSetting::Volume(HALF_WAY) },
+        Command::SetTrackPan { track: vocal, pan: A_LITTLE_RIGHT },
+        Command::SetTrackColour { track: vocal, colour: TrackColour::FIRST.after().after() },
+        Command::AddEffect { strip: StripKey::Track(vocal), effect: effect("saw:filter") },
+        Command::AddSend { strip: StripKey::Track(vocal), place: 0, bus: verb, amount: 40 },
+        Command::RouteTrack { track: vocal, output: Output::Bus(vocals) },
+        Command::EditCurve { of: Automated::Volume(vocal), edit: CurveEdit::Add { tick: BAR, value: 0.25 } },
+        Command::EditCurve { of: Automated::Pan(vocal), edit: CurveEdit::Add { tick: 2 * BAR, value: -20.0 } },
+        Command::EditCurve { of: Automated::Send { from: StripKey::Track(vocal), to: verb }, edit: CurveEdit::Add { tick: BAR, value: 10.0 } },
+    ] {
+        project.apply(command).unwrap();
+    }
+    Song { project, bass, vocal, keys }
+}
+
+fn bounced(song: &Song) -> Session {
+    let mut session = Session::new(song.project.clone());
+    let commands = song.project.bounce_placed(song.vocal, &bounced_file()).unwrap();
+    session.edit(commands).unwrap();
+    session
+}
+
+fn names(project: &Project) -> Vec<&str> {
+    project.tracks().iter().map(|track| track.name.as_str()).collect()
+}
+
+#[test]
+fn the_bounce_is_an_audio_track_straight_under_the_original_named_for_it_with_one_clip_from_bar_1() {
+    let song = a_song_with_a_mixed_vocal();
+
+    let session = bounced(&song);
+
+    let project = session.project();
+    assert_eq!(names(project), ["Bass", "Vocal", "Vocal (audio)", "Keys"]);
+    let new = &project.tracks()[2];
+    assert_eq!(new.kind, TrackKind::Audio);
+    assert_eq!(new.placements.len(), 1);
+    assert_eq!(new.placements[0].start_tick, 0);
+    let clip = project.clip(new.placements[0].clip).unwrap();
+    assert_eq!(clip.name(), "Vocal (audio)");
+    let ClipContent::Audio(source) = &clip.content else { panic!("an audio clip") };
+    assert_eq!((source.file.as_str(), source.start_frame, source.frames, source.rate), ("audio/Vocal (audio).wav", 0, TWO_SECONDS, RATE));
+    assert_eq!(clip.length_ticks, BAR, "two seconds at 120 bpm in 4/4 is one bar");
+}
+
+#[test]
+fn the_bounce_has_the_originals_volume_pan_sends_bus_colour_and_their_curves_and_no_effects() {
+    let song = a_song_with_a_mixed_vocal();
+
+    let session = bounced(&song);
+
+    let (original, new) = (&song.project.tracks()[1], &session.project().tracks()[2]);
+    assert_eq!(new.strip.volume, original.strip.volume);
+    assert_eq!(new.strip.pan, original.strip.pan);
+    assert_eq!(new.strip.sends, original.strip.sends);
+    assert!(!new.strip.sends[0].curve.is_empty(), "the send's curve came with it");
+    assert_eq!(new.output, original.output);
+    assert_eq!(new.colour, original.colour);
+    assert_eq!(new.automation, original.automation);
+    assert!(!new.automation.volume.is_empty() && !new.automation.pan.is_empty());
+    assert!(new.strip.effects.is_empty() && new.strip.effects_on.is_empty() && new.strip.effect_slots.is_empty());
+    assert_eq!(new.instrument, None);
+}
+
+#[test]
+fn the_original_is_muted_and_otherwise_untouched_and_one_undo_takes_it_all_back() {
+    let song = a_song_with_a_mixed_vocal();
+    let mut session = bounced(&song);
+
+    let original = &session.project().tracks()[1];
+    let was = &song.project.tracks()[1];
+    assert_eq!(*original, saw_core::Track { strip: saw_core::Strip { muted: true, ..was.strip.clone() }, ..was.clone() });
+    assert_eq!(session.done_step_ids().len(), 1);
+
+    session.undo().unwrap();
+
+    assert_eq!(session.project().tracks(), song.project.tracks());
+    assert!(session.done_step_ids().is_empty());
+    assert_eq!(saw_core::storage::audio_files_named(session.project()), Vec::<&str>::new(), "the bounced clip went with its track");
+}
+
+#[test]
+fn a_soloed_original_hands_its_solo_to_the_bounce_and_a_muted_one_its_mute() {
+    let mut song = a_song_with_a_mixed_vocal();
+    song.project.apply(Command::SetTrackSetting { track: song.vocal, setting: TrackSetting::Soloed(true) }).unwrap();
+
+    let session = bounced(&song);
+
+    let (original, new) = (&session.project().tracks()[1], &session.project().tracks()[2]);
+    assert!(original.strip.muted && !original.strip.soloed);
+    assert!(new.strip.soloed && !new.strip.muted);
+    let silent = session.project().silent_tracks();
+    assert!(silent.contains(&song.vocal) && silent.contains(&song.bass) && silent.contains(&song.keys) && !silent.contains(&new.id));
+
+    let mut muted = a_song_with_a_mixed_vocal();
+    muted.project.apply(Command::SetTrackSetting { track: muted.vocal, setting: TrackSetting::Muted(true) }).unwrap();
+    let session = bounced(&muted);
+    assert!(session.project().tracks()[2].strip.muted, "a muted original stays unheard after its bounce");
+}
+
+#[test]
+fn a_name_taken_already_is_numbered() {
+    let mut song = a_song_with_a_mixed_vocal();
+    song.project.add_track_of_kind("Vocal (audio)", TrackKind::Audio);
+
+    assert_eq!(song.project.bounce_name(song.vocal).as_deref(), Some("Vocal (audio) 2"));
+    let session = bounced(&song);
+    assert_eq!(session.project().tracks()[2].name, "Vocal (audio) 2");
+}
+
+#[test]
+fn what_is_rendered_is_the_track_alone_before_its_fader_with_its_effects() {
+    let song = a_song_with_a_mixed_vocal();
+
+    let rendered = song.project.track_bounced(song.vocal);
+
+    assert_eq!(names(&rendered), ["Vocal"]);
+    assert!(rendered.buses().is_empty());
+    let track = &rendered.tracks()[0];
+    assert_eq!((track.strip.volume, track.strip.pan, track.output), (REST_VOLUME, Pan::CENTRE, Output::Master));
+    assert!(track.strip.sends.is_empty());
+    assert!(track.automation.volume.is_empty() && track.automation.pan.is_empty());
+    assert_eq!(track.strip.effects, song.project.tracks()[1].strip.effects);
+    assert_eq!(track.placements, song.project.tracks()[1].placements);
+}
+
+#[test]
+fn the_source_changes_with_what_is_in_the_audio_and_not_with_the_mix() {
+    let song = a_song_with_a_mixed_vocal();
+    let source = song.project.bounce_source(song.vocal).unwrap();
+    let after = |command: Command| {
+        let mut project = song.project.clone();
+        project.apply(command).unwrap();
+        project.bounce_source(song.vocal).unwrap()
+    };
+
+    for mix_only in [
+        Command::SetTrackSetting { track: song.vocal, setting: TrackSetting::Volume(0.9) },
+        Command::SetTrackSetting { track: song.vocal, setting: TrackSetting::Muted(true) },
+        Command::SetTrackPan { track: song.vocal, pan: -50 },
+        Command::RenameTrack { track: song.vocal, name: "Lead".to_string() },
+        Command::RouteTrack { track: song.vocal, output: Output::Master },
+        Command::EditCurve { of: Automated::Volume(song.vocal), edit: CurveEdit::Clear },
+        Command::SetTrackSetting { track: song.bass, setting: TrackSetting::Volume(0.1) },
+    ] {
+        assert_eq!(after(mix_only.clone()), source, "{mix_only:?}");
+    }
+    for heard in [
+        Command::SetTempo { bpm: 90.0 },
+        Command::AddEffect { strip: StripKey::Track(song.vocal), effect: effect("saw:reverb") },
+        Command::SetTrackSound { track: song.vocal, sound: Sound::Bass },
+        Command::SetLength { bars: 8 },
+    ] {
+        assert_ne!(after(heard.clone()), source, "{heard:?}");
+    }
+}
+
+#[test]
+fn a_track_with_no_notes_or_clips_has_nothing_to_bounce_and_a_track_gone_is_unknown() {
+    let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+    let empty = project.add_track_playing("Keys", Sound::Synth);
+    let no_clips = project.add_track_of_kind("Audio", TrackKind::Audio);
+    let room = project.add_clip(Clip::midi(BAR, Vec::new()));
+    project.place_clip(empty, room, 0);
+
+    assert_eq!(project.bounce_source(empty), Err(NothingToBounce::Empty));
+    assert_eq!(project.bounce_source(no_clips), Err(NothingToBounce::Empty));
+    assert_eq!(project.bounce_source(TrackId(999)), Err(NothingToBounce::UnknownTrack));
+}
+
+#[test]
+fn a_bounced_instrument_and_a_bounce_of_its_bounce_keep_panning_as_an_instrument_after_saving_and_opening() {
+    let song = a_song_with_a_mixed_vocal();
+    let mut session = bounced(&song);
+    let vox = session.project().tracks()[2].id;
+    let again = session.project().bounce_placed(vox, &PickedAudio { file: "audio/Vocal (audio) (audio).wav".to_string(), ..bounced_file() }).unwrap();
+    session.edit(again).unwrap();
+
+    let opened = Project::from_file_text(&session.project().to_file_text()).unwrap();
+
+    let pans_as_an_instrument: Vec<bool> = opened.tracks().iter().map(|track| track.pans_as_an_instrument).collect();
+    assert_eq!(pans_as_an_instrument, [false, false, true, true, false]);
+    assert!(!song.project.to_file_text().contains("pans_as_an_instrument"), "a song with no bounce is written as before");
+}

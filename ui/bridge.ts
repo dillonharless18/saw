@@ -65,6 +65,11 @@ export interface ExportFinished {
   inFinder: string | null;
 }
 
+export interface BounceFinished {
+  words: string;
+  project: ProjectView | null;
+}
+
 export interface TrackExported {
   words: string;
   fileName: string;
@@ -1136,6 +1141,8 @@ export interface Bridge {
   onExportProgress(callback: (progress: ExportProgress) => void): Unsubscribe;
   onExportFinished(callback: (finished: ExportFinished) => void): Unsubscribe;
   exportTrack(trackId: TrackId): Promise<TrackExported | null>;
+  bounceTrack(trackId: TrackId): Promise<string>;
+  onBounceFinished(callback: (finished: BounceFinished) => void): Unsubscribe;
   exportTrackNamed(name: string): Promise<TrackExported | null>;
   showInFinder(path: string): Promise<void>;
   onPluginStopped(callback: (stopped: PluginStopped) => void): Unsubscribe;
@@ -1462,6 +1469,8 @@ export const tauriBridge: Bridge = {
   onExportProgress: (callback) => subscribe<ExportProgress>("export-progress", callback),
   onExportFinished: (callback) => subscribe<ExportFinished>("export-finished", callback),
   exportTrack: (trackId) => invoke<TrackExported | null>("export_track", { trackId }),
+  bounceTrack: (trackId) => invoke<string>("bounce_track", { trackId }),
+  onBounceFinished: (callback) => subscribe<BounceFinished>("bounce-finished", callback),
   exportTrackNamed: (name) => invoke<TrackExported | null>("export_track_named", { name }),
   showInFinder: (path) => invoke<void>("show_in_finder", { path }),
   onPluginStopped: (callback) => subscribe<PluginStopped>("plugin-stopped", callback),

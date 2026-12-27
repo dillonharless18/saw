@@ -19,7 +19,7 @@ export function SaveFirstDialog({ onSave, onCancel }: SaveFirstDialogProps) {
         }}
       >
         <strong>Save the project first?</strong>
-        <p className="muted small">Imported audio is copied into the project's folder, so the project needs one before you import.</p>
+        <p className="muted small">Imported and bounced audio is kept in the project's folder, so the project needs one first.</p>
         <div className="dialog-actions">
           <button type="submit" className="primary" autoFocus>
             Save…

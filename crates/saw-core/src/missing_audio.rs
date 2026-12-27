@@ -81,6 +81,11 @@ pub fn missing_audio_in_export_notice(project: &Project, missing: &MissingAudio)
     notice(&silent_clips(project, missing), words)
 }
 
+pub fn missing_audio_in_bounce_notice(project: &Project, missing: &MissingAudio) -> Option<String> {
+    let words = NoticeWords { silent_alone: "not there to bounce", silent_together: "not there to bounce", put_back_and: "bounce again" };
+    notice(&silent_clips(project, missing), words)
+}
+
 pub fn missing_audio_in_song_wav_notice(project: &Project, missing: &MissingAudio) -> Option<String> {
     let words = NoticeWords { silent_alone: "silent in the song's WAV", silent_together: "silent in the song's WAV", put_back_and: "export again" };
     notice(&silent_clips(project, missing), words)

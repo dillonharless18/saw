@@ -621,6 +621,7 @@ pub struct Track {
     pub instrument: Option<PluginRef>,
     pub automation: TrackAutomation,
     pub settings_tweaked: Option<SoundSettings>,
+    pub pans_as_an_instrument: bool,
 }
 
 impl Track {
@@ -640,6 +641,7 @@ impl Track {
             instrument: None,
             automation: TrackAutomation::default(),
             settings_tweaked: None,
+            pans_as_an_instrument: false,
         }
     }
 
@@ -1159,6 +1161,7 @@ mod audio_import;
 mod audio_on_its_bars;
 mod automation;
 mod bars_and_beats;
+mod bounce;
 mod base64;
 mod beatbox;
 mod beatboxed;
@@ -1236,6 +1239,7 @@ mod toolbar;
 mod transform;
 
 pub use audio_import::{AudioOnto, PickedAudio};
+pub use bounce::{BounceSource, NothingToBounce};
 pub use automation::{Automated, AutomationPoint, ControlId, Curve, CurveEdit, CurveRefusal, KNOB_RANGE, KnobCurve, MAX_AUTOMATION_POINTS, MAX_AUTOMATION_TICK, TrackAutomation, Which, BEND_RANGE, STRAIGHT, is_straight, ramp_value};
 pub use bars_and_beats::{BarsAndBeats, BeatRefused};
 pub use beatbox::{
@@ -1273,7 +1277,7 @@ pub use words_put_on::{WordsError, WordsLeft};
 pub use beatboxed::{BeatboxedPass, LandedBeatbox, PlacedHit, beatboxed_pass};
 pub use hummed::{PlacedSungNote, heard_note, hummed_pass};
 pub use midi_file::{midi_file, track_midi_file};
-pub use missing_audio::{MissingAudio, missing_audio_in_export_notice, missing_audio_in_song_wav_notice, missing_audio_notice};
+pub use missing_audio::{MissingAudio, missing_audio_in_bounce_notice, missing_audio_in_export_notice, missing_audio_in_song_wav_notice, missing_audio_notice};
 pub use track_colour::TrackColour;
 pub use mix::{level_of_the_fader, level_of_the_master, VOLUME_RANGE, MASTER_AT_REST, MASTER_RANGE, REST_VOLUME, TrackSetting};
 pub use named_notes::{MAX_NAMED_NOTE_LINES, NamedNotesError};

@@ -4,7 +4,7 @@ import { ON_OTHERS_WORDS, OTHERS_HERE_WORDS } from "../notesBehindWords";
 
 type ExportItem = "Export Track as MIDI…" | "Export for Synthesizer V…" | "Export for Vocaloid…";
 
-export type TrackMenuItem = "Duplicate" | "Delete" | ExportItem | "On others" | "Others here";
+export type TrackMenuItem = "Duplicate" | "Delete" | ExportItem | "Bounce to Audio" | "On others" | "Others here";
 
 const WORDS: Record<TrackMenuItem, string> = {
   Duplicate: "Duplicate",
@@ -12,6 +12,7 @@ const WORDS: Record<TrackMenuItem, string> = {
   "Export Track as MIDI…": "Export Track as MIDI…",
   "Export for Synthesizer V…": "Export for Synthesizer V…",
   "Export for Vocaloid…": "Export for Vocaloid…",
+  "Bounce to Audio": "Bounce to Audio",
   "On others": ON_OTHERS_WORDS,
   "Others here": OTHERS_HERE_WORDS,
 };

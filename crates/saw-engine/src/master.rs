@@ -8,13 +8,18 @@ pub struct MasterBus {
     gain: f32,
     glide: f32,
     limiter: Limiter,
+    open: bool,
 }
 
 impl MasterBus {
     pub const LEVEL_AS_WRITTEN: f32 = 1.0;
 
     pub fn new(sample_rate: u32) -> Self {
-        Self { gain: Self::LEVEL_AS_WRITTEN, glide: level_glide(sample_rate), limiter: Limiter::new(sample_rate) }
+        Self { gain: Self::LEVEL_AS_WRITTEN, glide: level_glide(sample_rate), limiter: Limiter::new(sample_rate), open: false }
+    }
+
+    pub fn opened(self) -> Self {
+        Self { open: true, ..self }
     }
 
     pub fn settled_at(self, level: f32) -> Self {
@@ -25,7 +30,7 @@ impl MasterBus {
         let gain = glided(self.gain, level, self.glide);
         let into_the_limiter = met * gain;
         let mut limiter = self.limiter;
-        let heard = through(&mut limiter, into_the_limiter).within_full_scale();
+        let heard = if self.open { into_the_limiter.silent_unless_a_number() } else { through(&mut limiter, into_the_limiter).within_full_scale() };
         (MasterBus { gain, limiter, ..self }, Carried { into_the_limiter, heard })
     }
 }

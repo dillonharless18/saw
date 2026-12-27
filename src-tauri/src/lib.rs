@@ -40,6 +40,7 @@ mod dictating;
 mod dictation;
 mod editions;
 mod editor_route;
+mod bounce;
 mod exporting;
 mod song_wav;
 mod track_export;
@@ -1013,6 +1014,7 @@ pub fn run() {
             files::save_project,
             exporting::export_to_logic,
             song_wav::export_song_wav,
+            bounce::bounce_track,
             exporting::show_in_finder,
             track_export::export_track,
             track_export::export_track_named,

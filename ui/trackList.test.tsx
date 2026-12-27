@@ -34,6 +34,7 @@ function renderList(props: Partial<TrackListProps> = {}) {
     effectActions: { onEffect: vi.fn(), onOpen: vi.fn(), onRemove: vi.fn(), onSwitch: vi.fn(), onRestart: vi.fn() },
     onDelete: vi.fn(),
     onExport: vi.fn(),
+    onBounce: vi.fn(),
     onTrackSetting: vi.fn(async () => {}),
     onOthersShown: vi.fn(),
     onClipsShown: vi.fn(),
@@ -834,11 +835,24 @@ describe("a track's menu", () => {
       "Duplicate",
       "Delete",
       "Export Track as MIDI…",
+      "Bounce to Audio",
       "Show this track’s notes on other tracks",
       "Show other tracks’ notes here",
       ...TRACK_COLOURS.map(colourWords),
     ]);
     expect(document.activeElement).toBe(within(menu).getByRole("menuitem", { name: "Duplicate" }));
+  });
+
+  it("bounces an instrument track or an audio track to audio, saying what it does and how to undo it, and closes", () => {
+    const { onBounce } = renderList({ tracks: [track(SYNTH, "Synth"), track(BASS, "Vox", { sound: AUDIO })] });
+
+    const bounce = trackMenuItem("Synth", "Bounce to Audio");
+    expect(bounce.title).toBe("Bounce Synth to audio: a new audio track under it plays what it plays, through its effects, and Synth is muted. ⌘Z takes it back.");
+    fireEvent.click(bounce);
+    expect(menuOf("Synth")).toBeNull();
+    fireEvent.click(trackMenuItem("Vox", "Bounce to Audio"));
+
+    expect(onBounce.mock.calls).toEqual([[SYNTH], [BASS]]);
   });
 
   it("duplicates and deletes, saying how to undo it, and closes", () => {

@@ -1,6 +1,8 @@
 import { fireEvent, getConfig, screen, waitFor, within } from "@testing-library/dom";
 
+import type { BounceFinished } from "../bridge";
 import { SOUNDS_IN_USE_NAME } from "../pianoRoll/SoundsInUseSwitch";
+import { BOUNCE_WORDS } from "../TrackMenu";
 import { OPENS_TEACH_YOUR_SOUNDS, TEACH_YOUR_SOUNDS } from "../teachSounds/teachSoundsState";
 import type { PreviewBridge } from "./previewProps";
 import type { LensPanelStep, Scene } from "./scenes";
@@ -39,6 +41,19 @@ async function takeLensPanelStep(step: LensPanelStep) {
       await within(panel).findByRole("region", { name: "Blend" });
       return;
   }
+}
+
+async function openTrackMenu(track: string) {
+  fireEvent.contextMenu(within(await screen.findByRole("navigation", { name: "Tracks" })).getByRole("button", { name: track }));
+  return screen.findByRole("menu", { name: track });
+}
+
+async function bounce(bridge: PreviewBridge, track: string, finished: BounceFinished | null) {
+  fireEvent.click(within(await openTrackMenu(track)).getByRole("menuitem", { name: BOUNCE_WORDS }));
+  await screen.findByText(`Bouncing “${track}”…`);
+  if (finished === null) return;
+  await withinAct(() => bridge.finishBounce(finished));
+  await screen.findByText(finished.words);
 }
 
 export async function openScene(scene: Scene, bridge: PreviewBridge): Promise<void> {
@@ -134,6 +149,12 @@ export async function openScene(scene: Scene, bridge: PreviewBridge): Promise<vo
       return;
     case "trackHeads":
       await withinAct(() => opening.hidden.forEach((part) => bridge.chooseTrackHeadFromMenu(part)));
+      return;
+    case "trackMenu":
+      await openTrackMenu(opening.track);
+      return;
+    case "bounce":
+      await bounce(bridge, opening.track, opening.finished);
       return;
   }
 }

@@ -19,6 +19,8 @@ const BYTES_A_WRITTEN_FRAME: u64 = STEREO as u64 * WRITTEN_BITS as u64 / 8;
 const ROOM_FOR_THE_HEADER: u64 = 1_024;
 const SILENCE_FRAMES_A_PUT: usize = 1_024;
 pub const MOST_FRAMES_A_WAV_FILE_HOLDS: u64 = (u32::MAX as u64 - ROOM_FOR_THE_HEADER) / BYTES_A_WRITTEN_FRAME;
+const BYTES_A_FLOAT_FRAME: u64 = STEREO as u64 * FLOAT_BITS as u64 / 8;
+pub const MOST_FRAMES_A_FLOAT_WAV_FILE_HOLDS: u64 = (u32::MAX as u64 - ROOM_FOR_THE_HEADER) / BYTES_A_FLOAT_FRAME;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Decoded {
@@ -143,12 +145,34 @@ fn written_spec(sample_rate: u32) -> WavSpec {
     WavSpec { channels: STEREO, sample_rate, bits_per_sample: WRITTEN_BITS, sample_format: SampleFormat::Int }
 }
 
+fn float_spec(sample_rate: u32) -> WavSpec {
+    WavSpec { channels: STEREO, sample_rate, bits_per_sample: FLOAT_BITS, sample_format: SampleFormat::Float }
+}
+
 fn put_frames<W: Write + Seek>(writer: &mut WavWriter<W>, frames: &[Stereo]) -> hound::Result<()> {
     for frame in frames {
         writer.write_sample(in_24_bits(frame.left))?;
         writer.write_sample(in_24_bits(frame.right))?;
     }
     Ok(())
+}
+
+fn put_float_frames<W: Write + Seek>(writer: &mut WavWriter<W>, frames: &[Stereo]) -> hound::Result<()> {
+    for frame in frames {
+        writer.write_sample(frame.left)?;
+        writer.write_sample(frame.right)?;
+    }
+    Ok(())
+}
+
+pub fn float_wav_file(frames: &[Stereo], sample_rate: u32) -> Vec<u8> {
+    let mut bytes = Cursor::new(Vec::new());
+    let written = WavWriter::new(&mut bytes, float_spec(sample_rate)).and_then(|mut writer| {
+        put_float_frames(&mut writer, frames)?;
+        writer.finalize()
+    });
+    written.expect("writing to memory cannot fail");
+    bytes.into_inner()
 }
 
 pub struct WavFileWriter {
@@ -158,7 +182,15 @@ pub struct WavFileWriter {
 
 impl WavFileWriter {
     pub fn create(path: &Path, sample_rate: u32) -> io::Result<Self> {
-        let writer = WavWriter::create(path, written_spec(sample_rate)).map_err(as_io_error)?;
+        Self::create_as(path, written_spec(sample_rate))
+    }
+
+    pub fn create_float(path: &Path, sample_rate: u32) -> io::Result<Self> {
+        Self::create_as(path, float_spec(sample_rate))
+    }
+
+    fn create_as(path: &Path, spec: WavSpec) -> io::Result<Self> {
+        let writer = WavWriter::create(path, spec).map_err(as_io_error)?;
         Ok(Self { writer, path: path.to_path_buf() })
     }
 
@@ -168,7 +200,11 @@ impl WavFileWriter {
     }
 
     pub fn put(&mut self, frames: &[Stereo]) -> io::Result<()> {
-        put_frames(&mut self.writer, frames).map_err(as_io_error)
+        let put = match self.writer.spec().sample_format {
+            SampleFormat::Float => put_float_frames(&mut self.writer, frames),
+            SampleFormat::Int => put_frames(&mut self.writer, frames),
+        };
+        put.map_err(as_io_error)
     }
 
     pub fn put_silence(&mut self, frames: u64) -> io::Result<()> {

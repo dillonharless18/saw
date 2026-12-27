@@ -182,7 +182,7 @@ describe("the switches", () => {
     bassName.focus();
 
     await user.keyboard("{Shift>}{F10}{/Shift}");
-    await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}");
+    await user.keyboard("{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}{ArrowDown}");
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Show other tracks\u2019 notes here");
     await pressKey(" ", { code: "Space" }, document.activeElement ?? undefined);
     expect(bridge.toggleCalls).toBe(0);

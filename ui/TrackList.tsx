@@ -63,6 +63,7 @@ export interface TrackListProps {
   effectActions: EffectActions;
   onDelete(trackId: number): void;
   onExport(trackId: number): void;
+  onBounce(trackId: number): void;
   onTrackSetting(trackId: number, setting: TrackSetting): Promise<void>;
   onOthersShown(othersShown: boolean): void;
   onClipsShown(clipsShown: boolean): void;
@@ -404,6 +405,7 @@ interface TrackRowProps
   onColour(trackId: number, colour: TrackColour): void;
   onDelete(trackId: number): void;
   onExport(trackId: number): void;
+  onBounce(trackId: number): void;
 }
 
 const rowClass = ({ folded, muted }: TrackView, isMoving: boolean, dropLine: DropLine) =>
@@ -426,6 +428,7 @@ const TrackRow = memo(function TrackRow({
   onColour,
   onDelete,
   onExport,
+  onBounce,
   onStartRename,
   onTrackSetting,
   sliders,
@@ -471,6 +474,7 @@ const TrackRow = memo(function TrackRow({
           onDelete={() => onDelete(track.id)}
           exportWords={isAudioTrack(track) ? null : exportTrackWords(pluginName(track, sounding.plugins))}
           onExport={() => onExport(track.id)}
+          onBounce={() => onBounce(track.id)}
           onTrackSetting={(setting) => void onTrackSetting(track.id, setting)}
           onColour={(colour) => onColour(track.id, colour)}
           onClose={menu.close}
@@ -548,6 +552,7 @@ export function TrackList({
   effectActions,
   onDelete,
   onExport,
+  onBounce,
   onTrackSetting,
   onOthersShown,
   onClipsShown,
@@ -574,6 +579,7 @@ export function TrackList({
     onOpenSound: useSteady(onOpenSound),
     onDelete: useSteady(onDelete),
     onExport: useSteady(onExport),
+    onBounce: useSteady(onBounce),
     onTrackSetting: useSteady(onTrackSetting),
   };
   return (
@@ -624,6 +630,7 @@ export function TrackList({
               effectActions={effectActions}
               onDelete={steady.onDelete}
               onExport={steady.onExport}
+              onBounce={steady.onBounce}
               onTrackSetting={steady.onTrackSetting}
               sliders={sliders}
               onStartRename={setRenaming}

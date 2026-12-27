@@ -5,6 +5,7 @@ use saw_plugin_host::{Parameter, Pressed, Setting};
 
 use crate::built_in_effects::{BuiltInDial, built_in_controls, built_in_with};
 use crate::effect_start::HeldBy;
+use crate::plugin_helper::HeldByTheEngine;
 use crate::plugin_knob_turns::StateWantedBack;
 use crate::kept_helper::{Answered, ControlsSet, Edits, Helping, KeptHelper, Latency, Lent, Look, News, NotStarted, Taken, ToRestate, no_edits, not_running};
 
@@ -14,37 +15,47 @@ pub enum ToSet {
 }
 
 pub enum KeptEffect {
-    Helped(KeptHelper<Latency>, StateWantedBack),
+    Helped(KeptHelper<Latency>, StateWantedBack, HeldByTheEngine),
     InProcess { plugin: PluginRef, dial: BuiltInDial },
 }
 
 impl KeptEffect {
     pub fn of(plugin: PluginRef, held: io::Result<(HeldBy, Latency)>) -> KeptEffect {
         match held {
-            Ok((HeldBy::AHelper(helper, wanted_back), reported)) => KeptEffect::Helped(KeptHelper::new(plugin, Helping::Running { helper, reported }), wanted_back),
+            Ok((HeldBy::AHelper(helper, wanted_back, held), reported)) => KeptEffect::Helped(KeptHelper::new(plugin, Helping::Running { helper, reported }), wanted_back, held),
             Ok((HeldBy::InProcess(dial), _)) => KeptEffect::InProcess { plugin, dial },
-            Err(error) => KeptEffect::Helped(KeptHelper::new(plugin, Helping::NotStarted(NotStarted::of(&error))), StateWantedBack::default()),
+            Err(error) => KeptEffect::Helped(KeptHelper::new(plugin, Helping::NotStarted(NotStarted::of(&error))), StateWantedBack::default(), HeldByTheEngine::default()),
         }
     }
 
     pub fn plugin(&self) -> &PluginRef {
         match self {
-            KeptEffect::Helped(kept, _) => &kept.plugin,
+            KeptEffect::Helped(kept, ..) => &kept.plugin,
             KeptEffect::InProcess { plugin, .. } => plugin,
         }
     }
 
     fn helped_mut(&mut self) -> Option<&mut KeptHelper<Latency>> {
         match self {
-            KeptEffect::Helped(kept, _) => Some(kept),
+            KeptEffect::Helped(kept, ..) => Some(kept),
             KeptEffect::InProcess { .. } => None,
         }
     }
 
     fn helped(&self) -> Option<&KeptHelper<Latency>> {
         match self {
-            KeptEffect::Helped(kept, _) => Some(kept),
+            KeptEffect::Helped(kept, ..) => Some(kept),
             KeptEffect::InProcess { .. } => None,
+        }
+    }
+
+    pub fn is_held_by_the_engine(&self) -> bool {
+        matches!(self, KeptEffect::Helped(_, _, held) if !held.is_let_go())
+    }
+
+    pub fn window_closed(&mut self) {
+        if let Some(kept) = self.helped_mut() {
+            kept.window_closed();
         }
     }
 
@@ -104,21 +115,21 @@ impl KeptEffect {
 
     pub fn controls_known(&mut self) -> Option<Vec<Parameter>> {
         match self {
-            KeptEffect::Helped(kept, _) => kept.controls_known(),
+            KeptEffect::Helped(kept, ..) => kept.controls_known(),
             KeptEffect::InProcess { plugin, .. } => built_in_controls(plugin),
         }
     }
 
     pub fn controls(&mut self) -> io::Result<Vec<Parameter>> {
         match self {
-            KeptEffect::Helped(kept, _) => kept.controls(),
+            KeptEffect::Helped(kept, ..) => kept.controls(),
             KeptEffect::InProcess { plugin, .. } => built_in_controls(plugin).ok_or_else(not_running),
         }
     }
 
     pub fn lent_to_set(&mut self, settings: &[Setting]) -> io::Result<ToSet> {
         match self {
-            KeptEffect::Helped(kept, _) => kept.lend().map(ToSet::Lent),
+            KeptEffect::Helped(kept, ..) => kept.lend().map(ToSet::Lent),
             KeptEffect::InProcess { plugin, dial } => {
                 *plugin = built_in_with(plugin, settings)?;
                 dial.turned_to(plugin);
@@ -145,7 +156,7 @@ impl KeptEffect {
 
     pub fn lent_to_give_its_state_back(&mut self) -> Option<(Lent, Vec<u8>)> {
         match self {
-            KeptEffect::Helped(kept, wanted_back) if wanted_back.taken() => match kept.lend() {
+            KeptEffect::Helped(kept, wanted_back, _) if wanted_back.taken() => match kept.lend() {
                 Ok(lent) => Some((lent, kept.plugin.state.clone())),
                 Err(_) => {
                     wanted_back.raise();
@@ -158,14 +169,14 @@ impl KeptEffect {
 
     pub fn heading_for(&self) -> &PluginRef {
         match self {
-            KeptEffect::Helped(kept, _) => kept.heading_for(),
+            KeptEffect::Helped(kept, ..) => kept.heading_for(),
             KeptEffect::InProcess { plugin, .. } => plugin,
         }
     }
 
     pub fn lent_to_restate(&mut self, wanted: &PluginRef) -> ToRestate {
         match self {
-            KeptEffect::Helped(kept, _) => match kept.lent_to_restate(wanted) {
+            KeptEffect::Helped(kept, ..) => match kept.lent_to_restate(wanted) {
                 ToRestate::NotRunning => {
                     kept.plugin = wanted.clone();
                     ToRestate::NothingToGive

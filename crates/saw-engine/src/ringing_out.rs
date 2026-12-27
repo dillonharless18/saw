@@ -66,7 +66,7 @@ impl Quieting {
 }
 
 pub fn rings_out_from(chain: &EffectChain, slot_now: impl Fn(u32) -> Option<usize>, slot_before: impl Fn(u32) -> Option<usize>) -> Option<usize> {
-    let track = chain.track().filter(|_| chain.rings_on_after_its_track_is_deleted())?;
+    let track = chain.track()?;
     slot_now(track).map_or_else(|| slot_before(track), |_| None)
 }
 
@@ -199,22 +199,6 @@ mod tests {
         assert!(fed_again.level() < begun.level());
     }
 
-    struct StopsWithItsTrack;
-
-    impl crate::effect::Effect for StopsWithItsTrack {
-        fn process(&mut self, _: &mut [Stereo]) {}
-
-        fn reset(&mut self) {}
-
-        fn latency_frames(&self) -> u32 {
-            0
-        }
-
-        fn rings_on_after_its_track_is_deleted(&self) -> bool {
-            false
-        }
-    }
-
     const TRACK: u32 = 7;
     const SLOT_BEFORE: usize = 3;
 
@@ -231,12 +215,8 @@ mod tests {
     }
 
     #[test]
-    fn neither_a_bus_chain_nor_one_with_an_effect_that_stops_with_its_track_rings_out() {
+    fn a_bus_chain_does_not_ring_out() {
         let on_a_bus = EffectChain::for_strip(crate::effect_chain::Strip::Bus(TRACK), Vec::new(), &[], SAMPLE_RATE);
-        let stopping = EffectChain::new(TRACK, vec![Box::new(StopsWithItsTrack)], &[], SAMPLE_RATE);
-        let placed = EffectChain::new(TRACK, vec![crate::knobs::Placed::boxed(0, "plugin", Box::new(StopsWithItsTrack))], &[], SAMPLE_RATE);
         assert_eq!(rings_out_from(&on_a_bus, |_| None, slot_before), None);
-        assert_eq!(rings_out_from(&stopping, |_| None, slot_before), None);
-        assert_eq!(rings_out_from(&placed, |_| None, slot_before), None, "a placed effect says what the effect in it says");
     }
 }

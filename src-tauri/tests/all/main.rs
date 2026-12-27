@@ -44,6 +44,8 @@ mod opening_steps;
 #[cfg(target_os = "macos")]
 mod plugin_controls;
 #[cfg(target_os = "macos")]
+mod plugin_effects_ring_out;
+#[cfg(target_os = "macos")]
 mod plugin_tracks;
 #[cfg(target_os = "macos")]
 mod plugins_that_forget;

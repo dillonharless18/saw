@@ -1,6 +1,7 @@
 use std::io;
 use std::path::PathBuf;
 use std::sync::Mutex;
+use std::time::Instant;
 
 use saw_core::{CHANGED_WHILE_SET, Command, ControlsChanged, EffectSlotId, NotRunning, PluginAt, PluginRef, HeldIn, PluginsNotRunning, Project, Session, StripKey, StripRunning, Track, TrackId};
 use saw_engine::{BusId, Effect, Instrument, NoteEvent, Placed, PlayingThrough, Stereo};
@@ -147,8 +148,8 @@ impl HelperStart {
 impl StartsEffects for HelperStart {
     fn effect_started(&self, plugin: &PluginRef, starting: Starting) -> io::Result<RunningEffect> {
         let (helper, effect) = self.started_effect_within(plugin, starting)?;
-        let wanted_back = effect.state_wanted_back();
-        Ok(RunningEffect { effect: Box::new(effect), held_by: HeldBy::AHelper(helper, wanted_back) })
+        let (wanted_back, held) = (effect.state_wanted_back(), effect.held_by_the_engine());
+        Ok(RunningEffect { effect: Box::new(effect), held_by: HeldBy::AHelper(helper, wanted_back, held) })
     }
 }
 
@@ -198,7 +199,7 @@ pub fn playing_the_mix_through(project: &Project, start: &HelperStart) -> io::Re
 impl HeldWhileRendering {
     fn keep(&mut self, held_by: HeldBy) {
         match held_by {
-            HeldBy::AHelper(helper, _) => self.helpers.push(helper),
+            HeldBy::AHelper(helper, ..) => self.helpers.push(helper),
             HeldBy::InProcess(_) => {}
         }
     }
@@ -303,7 +304,9 @@ impl PluginHelpers {
             kept.helper.left_for_another_song();
         }
         self.effects.left_for_another_song();
-        self.planned(project, engine)
+        let starts = self.planned(project, engine);
+        self.effects.stop_those_ringing_out();
+        starts
     }
 
     pub fn planned(&mut self, project: &Project, engine: &mut impl PlaysPlugins) -> Starts {
@@ -640,6 +643,7 @@ impl PluginHelpers {
     }
 
     pub fn newly_stopped(&mut self, project: &Project, found: &[Found]) -> Vec<PluginNotice> {
+        self.effects.let_go_of_those_rung_out(Instant::now());
         let mut notices = Vec::new();
         for kept in &mut self.kept {
             let Some((_, news)) = kept.helper.untold() else { continue };

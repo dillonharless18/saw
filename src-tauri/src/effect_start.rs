@@ -6,10 +6,10 @@ use saw_plugin_host::link::Helper;
 
 use crate::built_in_effects::BuiltInDial;
 use crate::plugin_knob_turns::StateWantedBack;
-use crate::plugin_helper::Starting;
+use crate::plugin_helper::{HeldByTheEngine, Starting};
 
 pub enum HeldBy {
-    AHelper(Helper, StateWantedBack),
+    AHelper(Helper, StateWantedBack, HeldByTheEngine),
     InProcess(BuiltInDial),
 }
 

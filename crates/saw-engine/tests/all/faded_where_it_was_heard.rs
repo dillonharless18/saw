@@ -354,6 +354,69 @@ fn a_track_deleted_while_its_effects_echo_rings_out_their_echoes_and_sends_them_
     assert_close(&deleted, &kept);
 }
 
+const STOPPED_AT_CALL: usize = 8;
+
+fn echoing_into(room: BusId, drums: TrackId) -> impl Fn(&mut EngineHandle) + Copy {
+    move |handle: &mut EngineHandle| {
+        handle.put_effects_on(drums, vec![Box::new(Echo::new())]);
+        handle.put_switched_effects_on_bus(in_the_engine(room), halved(), &[]);
+    }
+}
+
+fn load_what_is_due(loads: &[(usize, Project)], call: usize, handle: &mut EngineHandle) {
+    for (_, loaded) in loads.iter().filter(|(at, _)| *at == call) {
+        handle.load(Sequence::from_project(loaded, SAMPLE_RATE));
+    }
+}
+
+fn stopped_then(loads: [(usize, Project); 2]) -> impl Fn(usize, &mut EngineHandle) {
+    move |call, handle| {
+        if call == STOPPED_AT_CALL {
+            handle.stop();
+        }
+        load_what_is_due(&loads, call, handle);
+    }
+}
+
+const EDITED_ONCE_THE_STOP_HAS_FADED_AT_CALL: usize = DELETED_AT_CALL + 3;
+
+fn edited_once_the_stop_has_faded([first, (_, edited)]: [(usize, Project); 2]) -> [(usize, Project); 2] {
+    [first, (EDITED_ONCE_THE_STOP_HAS_FADED_AT_CALL, edited)]
+}
+
+fn stopped_just_after_the_first(loads: [(usize, Project); 2]) -> impl Fn(usize, &mut EngineHandle) {
+    move |call, handle| {
+        load_what_is_due(&loads, call, handle);
+        if call == DELETED_AT_CALL {
+            handle.stop();
+        }
+    }
+}
+
+#[test]
+fn a_track_deleted_just_after_stop_while_its_effects_echo_rings_out_their_echoes_and_sends_them_as_if_it_were_kept() {
+    let mut kicks = kicks_at(&[PAST_THE_LATENCY_AND_THE_FADE_IN]);
+    let put_on = echoing_into(sending_to_a_new_bus(&mut kicks, HALF), kicks.drums);
+
+    let kept = heard_edited(&kicks.project, put_on, stopped_then(kept_then_loaded_again(&kicks)), CALLS);
+    let deleted = heard_edited(&kicks.project, put_on, stopped_then(deleted_then_loaded_again(&kicks)), CALLS);
+
+    assert!(sounds(after_the_delete(&kept)), "the echoes ring on after Stop");
+    assert_close(&deleted, &kept);
+}
+
+#[test]
+fn a_track_deleted_while_its_effects_echo_then_stopped_keeps_sending_its_echoes_when_an_edit_loads_the_project_again() {
+    let mut kicks = kicks_at(&[PAST_THE_LATENCY_AND_THE_FADE_IN]);
+    let put_on = echoing_into(sending_to_a_new_bus(&mut kicks, HALF), kicks.drums);
+
+    let kept = heard_edited(&kicks.project, put_on, stopped_just_after_the_first(edited_once_the_stop_has_faded(kept_then_loaded_again(&kicks))), CALLS);
+    let deleted = heard_edited(&kicks.project, put_on, stopped_just_after_the_first(edited_once_the_stop_has_faded(deleted_then_loaded_again(&kicks))), CALLS);
+
+    assert!(sounds(&kept[EDITED_ONCE_THE_STOP_HAS_FADED_AT_CALL * A_CALL * CHANNELS..]), "the echoes ring on after the edit");
+    assert_close(&deleted, &kept);
+}
+
 #[test]
 fn a_delete_undone_while_the_tail_rings_out_gives_the_track_back_through_new_effects_and_the_tail_through_the_old() {
     let kicks = kicks_at(&[PAST_THE_LATENCY_AND_THE_FADE_IN, WHILE_THE_FIRST_RINGS + BAR / 2]);
@@ -394,37 +457,6 @@ fn a_deleted_tracks_effect_that_never_falls_silent_is_let_go_once_its_tail_has_b
     let frames = heard.chunks(CHANNELS).skip(AFTER_THE_KICK_SECONDS * SAMPLE_RATE as usize).map(|frame| frame[0]).collect::<Vec<_>>();
     let steps = frames.windows(2).map(|pair| (pair[1] - pair[0]).abs()).fold(0.0, f32::max);
     assert!(steps < 1e-3, "faded out, not cut: a step of {steps}");
-}
-
-struct StoppedWithItsTrack;
-
-impl Effect for StoppedWithItsTrack {
-    fn process(&mut self, audio: &mut [Stereo]) {
-        audio.iter_mut().for_each(|frame| *frame = *frame * 0.5);
-    }
-
-    fn reset(&mut self) {}
-
-    fn latency_frames(&self) -> u32 {
-        0
-    }
-
-    fn rings_on_after_its_track_is_deleted(&self) -> bool {
-        false
-    }
-}
-
-#[test]
-fn known_bug_641_a_track_deleted_through_an_effect_that_stops_with_its_track_rings_out_beside_it() {
-    let kicks = kicks_at(&[PAST_THE_LATENCY_AND_THE_FADE_IN]);
-    let plain = heard(&kicks.project, nothing_put_on, &[]);
-    let deleted = without_the_drums(&kicks);
-    let as_the_app_deletes = as_the_app_deletes(&kicks, &deleted);
-
-    let heard_after = heard_edited(&kicks.project, |handle| handle.put_effects_on(kicks.drums, vec![Box::new(StoppedWithItsTrack)]), at_call(DELETED_AT_CALL, as_the_app_deletes), CALLS);
-
-    assert!(sounds(after_the_delete(&plain)));
-    assert_close(after_the_delete(&heard_after), after_the_delete(&plain));
 }
 
 #[test]

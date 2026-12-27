@@ -1,4 +1,5 @@
 use std::io;
+use std::time::{Duration, Instant};
 
 use saw_core::{Bus, Command, EffectSlotId, PluginRef, HeldIn, Project, StripKey, Track};
 use saw_engine::{Effect, Placed};
@@ -194,9 +195,21 @@ pub(crate) fn setting_the_effect(strip: StripKey, place: usize, effect: PluginRe
     Command::SetEffect { strip, place, effect }
 }
 
+pub const A_HELPER_RINGS_OUT_AT_MOST: Duration = Duration::from_secs(60);
+
+pub fn keeps_ringing_out(held_by_the_engine: bool, stopped: bool, ringing_for: Duration) -> bool {
+    held_by_the_engine && !stopped && ringing_for < A_HELPER_RINGS_OUT_AT_MOST
+}
+
+struct RingingOut {
+    effect: KeptEffect,
+    since: Instant,
+}
+
 #[derive(Default)]
 pub struct EffectHelpers {
     chains: Vec<KeptChain>,
+    ringing_out: Vec<RingingOut>,
 }
 
 impl EffectHelpers {
@@ -218,7 +231,7 @@ impl EffectHelpers {
         }
         let on_in_the_engine = switches.iter().filter(|switch| switch.in_the_engine.is_some()).map(|switch| switch.on).collect();
         engine.put_switched_effects_on(strip, chain, on_in_the_engine);
-        self.taken_off(strip);
+        self.rings_out(strip);
         if !kept.is_empty() {
             self.chains.push(KeptChain { strip, effects: kept, switches, slots, latency_changed: false });
         }
@@ -249,7 +262,30 @@ impl EffectHelpers {
 
     fn stop(&mut self, strip: StripKey, engine: &mut impl PlaysPlugins) {
         engine.put_switched_effects_on(strip, Vec::new(), Vec::new());
-        self.taken_off(strip);
+        self.rings_out(strip);
+    }
+
+    fn rings_out(&mut self, strip: StripKey) {
+        let Some(chain) = self.taken_off(strip) else { return };
+        let since = Instant::now();
+        for mut effect in chain.effects.into_iter().filter(KeptEffect::is_held_by_the_engine) {
+            effect.window_closed();
+            self.ringing_out.push(RingingOut { effect, since });
+        }
+    }
+
+    pub fn let_go_of_those_rung_out(&mut self, now: Instant) {
+        self.ringing_out.retain_mut(|ringing| keeps_ringing_out(ringing.effect.is_held_by_the_engine(), ringing.effect.has_stopped(), now.saturating_duration_since(ringing.since)));
+    }
+
+    pub fn stop_those_ringing_out(&mut self) {
+        self.ringing_out.clear();
+    }
+
+    fn given_back_ringing_out(&mut self, lent: Lent, answered: Answered) {
+        let Some(ringing) = self.ringing_out.iter_mut().find(|ringing| ringing.effect.lent_as(&lent)) else { return };
+        let _an_answer_after_its_track_is_gone_changes_nothing = ringing.effect.back(lent, answered);
+        ringing.effect.window_closed();
     }
 
     fn taken_off(&mut self, strip: StripKey) -> Option<KeptChain> {
@@ -318,7 +354,10 @@ impl EffectHelpers {
     }
 
     pub fn given_back(&mut self, lent: Lent, answered: Answered) -> Option<(HelperAt, Taken)> {
-        let chain = self.chains.iter_mut().find(|chain| chain.effects.iter().any(|kept| kept.lent_as(&lent)))?;
+        let Some(chain) = self.chains.iter_mut().find(|chain| chain.effects.iter().any(|kept| kept.lent_as(&lent))) else {
+            self.given_back_ringing_out(lent, answered);
+            return None;
+        };
         let place = chain.effects.iter().position(|kept| kept.lent_as(&lent))?;
         let taken = chain.effects[place].back(lent, answered);
         chain.latency_changed |= match &taken {
@@ -452,8 +491,10 @@ mod tests {
 
     use saw_core::{Command, Session};
 
+    use std::time::Duration;
+
     use super::{
-        EffectOn, Switch, chain_changes, places_starting, effect_contents_not_held_notice, effect_not_started_notice, effect_stopped_notice, effects_wanted, switched, switches_kept,
+        A_HELPER_RINGS_OUT_AT_MOST, EffectOn, Switch, chain_changes, keeps_ringing_out, places_starting, effect_contents_not_held_notice, effect_not_started_notice, effect_stopped_notice, effects_wanted, switched, switches_kept,
     };
     use crate::kept_helper::NotStarted;
     use crate::what_helpers_share::HelperChanges;
@@ -550,6 +591,15 @@ mod tests {
             effect_not_started_notice("AULowpass", &EffectOn::bus(bus), &NotStarted::Failed("no such plugin".to_string())),
             "The effect “AULowpass” on “Drums” is missing or could not start (no such plugin), so the bus plays without it. Its settings are kept for when it can start. Restart it to try again."
         );
+    }
+
+    #[test]
+    fn a_helper_rings_out_while_the_engine_holds_its_effect_its_helper_runs_and_for_a_minute_at_most() {
+        let a_while = Duration::from_secs(5);
+        assert!(keeps_ringing_out(true, false, a_while));
+        assert!(!keeps_ringing_out(false, false, a_while), "the engine has let go of it");
+        assert!(!keeps_ringing_out(true, true, a_while), "its helper has stopped");
+        assert!(!keeps_ringing_out(true, false, A_HELPER_RINGS_OUT_AT_MOST), "it has rung out for as long as any tail may");
     }
 
     #[test]

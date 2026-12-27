@@ -1,5 +1,6 @@
 use std::io;
 use std::path::Path;
+use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
 use saw_core::PluginRef;
@@ -21,6 +22,16 @@ pub struct EffectInAHelper {
     asking: Asking,
     latency_frames: u32,
     knobs: KnobsTurned,
+    in_the_engine: Arc<()>,
+}
+
+#[derive(Default)]
+pub struct HeldByTheEngine(Weak<()>);
+
+impl HeldByTheEngine {
+    pub fn is_let_go(&self) -> bool {
+        self.0.strong_count() == 0
+    }
 }
 
 pub struct InAHelper {
@@ -117,7 +128,7 @@ pub(crate) fn started_with_state(program: &Path, plugin: &PluginRef, sample_rate
 pub(crate) fn effect_started_with_state(program: &Path, plugin: &PluginRef, sample_rate: u32, deadline: Deadline, by: Instant) -> io::Result<(Helper, EffectInAHelper)> {
     let (mut helper, asker, (latency_frames, _tail_frames)) = loaded_with_state(program, plugin, sample_rate, by)?;
     let knobs = KnobsTurned::new(knob_scales_asked(&mut helper, by));
-    Ok((helper, EffectInAHelper { asking: Asking::new(asker, deadline, sample_rate), latency_frames, knobs }))
+    Ok((helper, EffectInAHelper { asking: Asking::new(asker, deadline, sample_rate), latency_frames, knobs, in_the_engine: Arc::new(()) }))
 }
 
 fn knob_scales_asked(helper: &mut Helper, by: Instant) -> KnobScales {
@@ -202,6 +213,10 @@ impl EffectInAHelper {
     pub fn state_wanted_back(&self) -> StateWantedBack {
         self.knobs.state_wanted_back()
     }
+
+    pub fn held_by_the_engine(&self) -> HeldByTheEngine {
+        HeldByTheEngine(Arc::downgrade(&self.in_the_engine))
+    }
 }
 
 impl Instrument for InAHelper {
@@ -284,9 +299,5 @@ impl Effect for EffectInAHelper {
 
     fn latency_frames(&self) -> u32 {
         self.latency_frames
-    }
-
-    fn rings_on_after_its_track_is_deleted(&self) -> bool {
-        false
     }
 }

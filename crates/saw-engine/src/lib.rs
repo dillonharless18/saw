@@ -2144,6 +2144,9 @@ impl AudioProcessor {
         self.cue = self.cue.map(|cue| self.sequence.carried_from(&old, cue));
         self.carry_the_mix_over_from(&old);
         self.ring_out_the_chains_of_the_tracks_gone(&old);
+        if self.nothing_is_sounding() && self.ringing_out.is_empty() {
+            self.sends.forget_what_deleted_tracks_sent();
+        }
         self.live.reroute(rerouted_after_a_load(&self.sequence, &self.strips));
         self.carry_the_recording_over_from(&old);
         self.carry_the_positions_rendered_over_from(&old);
@@ -2529,7 +2532,6 @@ impl AudioProcessor {
         let headings = carried(seq, old, self.strips.headings(), nothing_sounding, |slot| Heading::settled_at(self.destination_of(slot)));
         self.strips.head_to(std::array::from_fn(|slot| headings[slot].turned_to(self.destination_of(slot))));
         if nothing_sounding {
-            self.sends.forget_what_deleted_tracks_sent();
             self.settle_the_sends();
             self.settle_the_buses();
             self.free_the_buses_gone_quiet();

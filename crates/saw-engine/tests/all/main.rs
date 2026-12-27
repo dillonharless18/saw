@@ -44,6 +44,7 @@ mod stereo;
 mod sustain_pedal;
 mod taught_sounds_kept;
 mod tempo_of_grooves;
+mod the_songs_end_rings_out;
 mod tone_example;
 mod tech_3341;
 mod transport;

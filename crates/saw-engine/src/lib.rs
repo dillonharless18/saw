@@ -979,6 +979,7 @@ pub struct AudioProcessor {
     taking: PlayNumber,
     ran_to_the_end: PlayNumber,
     fade: TransportFade,
+    held_at_the_end: bool,
     frames_rendered: u64,
     positions_rendered: RenderedPositions,
     latency_frames: u64,
@@ -1085,6 +1086,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             taking: PlayNumber::default(),
             ran_to_the_end: PlayNumber::default(),
             fade: TransportFade::silent_at(sample_rate),
+            held_at_the_end: false,
             frames_rendered: 0,
             positions_rendered: RenderedPositions::starting_at(0),
             latency_frames: 0,
@@ -1683,6 +1685,8 @@ impl AudioProcessor {
             self.take_the_instruments(false, frames_left);
             self.rewind_when_silent(!was_silent);
             self.glide_the_mix();
+        } else if self.held_at_the_end {
+            self.ring_on_held_at_the_end(frames_left);
         } else {
             self.fill_the_strips_from_the_sequence(frames_left);
         }
@@ -2102,6 +2106,8 @@ impl AudioProcessor {
 
     fn stop(&mut self) {
         self.stop_ending_any_take_at(self.tick_heard_while_recording());
+        self.held_at_the_end = false;
+        self.fade = self.fade.heading_for(SILENT);
     }
 
     fn stop_ending_any_take_at(&mut self, take_ends_at: Option<u64>) {
@@ -2144,6 +2150,8 @@ impl AudioProcessor {
             return;
         }
         self.playing = true;
+        self.held_at_the_end = false;
+        self.fade = self.fade.heading_for(FULL_LEVEL);
         self.ringing_past_the_end.release_all();
         let from = self.sequence.cycle.play_from(self.position, self.cue);
         if from != self.position {
@@ -2174,7 +2182,11 @@ impl AudioProcessor {
         if !self.music_is_silent() {
             self.keep_the_worked_ahead_where_they_reached();
         }
-        self.sound_what_is_under_the_playhead();
+        if self.held_at_the_end {
+            self.keep_what_is_still_there();
+        } else {
+            self.sound_what_is_under_the_playhead();
+        }
     }
 
     fn keep_the_worked_ahead_where_they_reached(&mut self) {
@@ -2613,9 +2625,7 @@ impl AudioProcessor {
     }
 
     fn every_set_of_sources(&mut self) -> impl Iterator<Item = &mut Sources> {
-        let ringing_out = self.ringing_out.iter_mut().map(RingingOut::chain_mut);
-        let chains = self.chains.iter_mut().map(|chain| &mut **chain).chain(self.leaving.iter_mut().map(|chain| &mut **chain)).chain(ringing_out);
-        std::iter::once(&mut self.sources).chain(chains.filter_map(|chain| chain.sources_heard()))
+        every_set_of(&mut self.sources, &mut self.chains, &mut self.leaving, &mut self.ringing_out)
     }
 
     fn release_every_held_voice(&mut self) {
@@ -2633,8 +2643,7 @@ impl AudioProcessor {
     }
 
     fn advance_fade(&mut self) {
-        let target = if self.playing { FULL_LEVEL } else { SILENT };
-        self.fade = self.fade.stepped_towards(target);
+        self.fade = self.fade.stepped();
     }
 
     fn fill_the_strips_from_the_sequence(&mut self, frames_left: usize) {
@@ -2677,6 +2686,20 @@ impl AudioProcessor {
             }
         }
         self.free_the_chains_gone_quiet();
+    }
+
+    fn ring_on_held_at_the_end(&mut self, frames_left: usize) {
+        self.glide_the_mix();
+        let (position, fade) = (self.position, self.fade.now());
+        for sources in every_set_of(&mut self.sources, &mut self.chains, &mut self.leaving, &mut self.ringing_out) {
+            self.strips.take_all(sources.next_samples(position, fade));
+        }
+        self.free_the_chains_gone_quiet();
+        self.take_the_instruments(false, frames_left);
+        if self.every_set_of_sources().all(|sources| sources.is_silent()) {
+            self.held_at_the_end = false;
+            self.fade = self.fade.silenced();
+        }
     }
 
     fn free_the_chains_gone_quiet(&mut self) {
@@ -2764,6 +2787,7 @@ impl AudioProcessor {
             self.ran_to_the_end = self.play_in_progress;
             let take_ends_at = self.recording.is_some().then(|| self.cycle_end_tick());
             self.stop_ending_any_take_at(take_ends_at);
+            self.held_at_the_end = true;
         }
     }
 
@@ -2824,6 +2848,17 @@ fn played_ahead_on<'a>(instruments: &'a [PlayedThrough], track: u32) -> impl Fn(
 
 fn played_through_an_instrument(instruments: &[PlayedThrough], track: u32) -> bool {
     instruments.iter().any(|through| through.plays(track))
+}
+
+fn every_set_of<'a>(
+    sources: &'a mut Sources,
+    chains: &'a mut [Box<EffectChain>],
+    leaving: &'a mut [Box<EffectChain>],
+    ringing_out: &'a mut [RingingOut],
+) -> impl Iterator<Item = &'a mut Sources> {
+    let ringing_out = ringing_out.iter_mut().map(RingingOut::chain_mut);
+    let chains = chains.iter_mut().map(|chain| &mut **chain).chain(leaving.iter_mut().map(|chain| &mut **chain)).chain(ringing_out);
+    std::iter::once(sources).chain(chains.filter_map(|chain| chain.sources_heard()))
 }
 
 fn letting_go<'a>(chains: &'a mut [Box<EffectChain>], leaving: &'a mut [Box<EffectChain>]) -> impl Iterator<Item = &'a mut Sources> {

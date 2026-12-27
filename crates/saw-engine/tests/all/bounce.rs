@@ -20,6 +20,7 @@ const BOUNCED: &str = "audio/Vocal (audio).wav";
 const SONG_END: usize = 4 * 2 * 48_000;
 const EDGE_FADE: usize = 144;
 const BLOCK: usize = 512;
+const RINGING_ON_PAST_THE_FADE: usize = 48_000 / 10;
 
 struct Song {
     project: Project,
@@ -303,6 +304,29 @@ fn playing_again_once_playback_has_stopped_lets_the_bounces_ring_out_go() {
 }
 
 #[test]
+fn an_edit_loaded_while_the_song_rings_out_after_playback_stopped_leaves_the_ring_out_as_it_was() {
+    let (project, kit) = a_kick_through_a_reverb_ringing_past_the_end(Cycling::Off);
+    let bounce = bounced_through(&project, kit, a_reverb);
+    let (after, regions) = placed_as_the_bounce_of(&project, kit, &bounce, "audio/Kit (audio).wav");
+    let heard_loading_again = |again: bool| {
+        let (mut handle, mut processor) = create_engine(RENDER_SAMPLE_RATE);
+        handle.load(Sequence::from_project_with_audio(&after, RENDER_SAMPLE_RATE, &regions));
+        handle.play();
+        let mut heard = heard_for(&mut processor, KICK_SONG_END + BLOCK);
+        if again {
+            handle.load(Sequence::from_project_with_audio(&after, RENDER_SAMPLE_RATE, &regions));
+        }
+        heard.extend(heard_for(&mut processor, 8 * BLOCK));
+        heard
+    };
+
+    let loaded_again = heard_loading_again(true);
+
+    assert!(loudest(&loaded_again[KICK_SONG_END + BLOCK..]) > 0.001, "ringing out");
+    assert_eq!(furthest_apart(&loaded_again, &heard_loading_again(false)), 0.0);
+}
+
+#[test]
 fn a_bounce_faded_out_falls_to_nothing_at_the_songs_end_and_its_ring_out_with_it() {
     let (project, kit) = a_kick_through_a_reverb_ringing_past_the_end(Cycling::Off);
     let bounce = bounced_through(&project, kit, a_reverb);
@@ -331,9 +355,11 @@ fn the_same_file_imported_running_past_the_songs_end_still_stops_there() {
     let regions = audio_regions(&imported, RENDER_SAMPLE_RATE, |_| Some(buffer.clone()));
 
     let exported = render_to_the_end_through(&imported, &regions, PlayingThrough::default()).frames;
+    let played = played_to_its_end(&imported, &regions, PlayingThrough::default(), KICK_SONG_END + RINGING_ON_PAST_THE_FADE);
 
     assert!(loudest(&bounce[KICK_SONG_END + EDGE_FADE..]) > 0.001, "the file runs on past the end");
     assert!(loudest(&exported[KICK_SONG_END..]) <= ONE_24_BIT_STEP, "the import stops at the end");
+    assert!(loudest(&played[KICK_SONG_END..]) <= ONE_24_BIT_STEP, "and in playback");
 }
 
 #[test]
@@ -421,13 +447,13 @@ fn known_bug_669_a_bounce_with_a_latent_effect_put_on_its_track_is_cut_at_the_so
 }
 
 #[test]
-fn known_bug_668_playback_stopping_at_the_songs_end_fades_out_a_drum_still_sounding_that_the_export_lets_ring() {
+fn played_to_its_end_with_looping_off_the_songs_own_sounds_ring_out_past_it_as_in_the_export() {
     let (project, kit) = a_kick_through_a_reverb_ringing_past_the_end(Cycling::Off);
     let through = || PlayingThrough { effects: vec![(kit, vec![a_reverb()])], ..PlayingThrough::default() };
     let exported = render_to_the_end_through(&project, &[], through()).frames;
 
     let played = played_to_its_end(&project, &[], through(), exported.len());
 
-    assert!(furthest_apart(&played[..KICK_SONG_END], &exported[..KICK_SONG_END]) <= ONE_24_BIT_STEP, "alike up to the end");
-    assert!(furthest_apart(&played[KICK_SONG_END..], &exported[KICK_SONG_END..]) > 1e-5, "apart past it");
+    let apart = furthest_apart(&played, &exported);
+    assert!(apart <= ONE_24_BIT_STEP, "within one step of a 24-bit file: {apart}");
 }

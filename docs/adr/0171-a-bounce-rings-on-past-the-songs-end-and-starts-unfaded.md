@@ -19,7 +19,7 @@ Considered and not taken:
 ## Consequences
 
 - After a bounce the song renders the same from its first frame to the end of its ring-out, in the Song WAV, in stems and in playback, within a 24-bit step (two where a tail and the next time round are summed in another order).
-- With looping off, past the end a bounce still holds its track's own release, which playback cuts on the original (bug 668).
+- With looping off, past the end playback lets the original's own release ring as the bounce holds it (bug 668, ADR 175).
 - A latent effect put on a bounce's track afterwards cuts its ring-out at the end (bug 669).
 - A bounce split exactly at the song's end loses its ring-out: the part after the split starts at the end, and a clip starting there is not heard.
 - For as long as a ring-out sounds after a stop, SAW counts something as sounding: a Play then glides the mix into place instead of setting it.

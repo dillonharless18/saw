@@ -95,6 +95,10 @@ impl Part {
         Part { summary: summary.to_string(), ..self }
     }
 
+    fn with_pairs(self, paired: Vec<(NoteRef, Note)>, taken: &[TimelineNote]) -> Part {
+        Part { paired, ..self }.retallied(taken)
+    }
+
     pub(crate) fn retallied(self, taken: &[TimelineNote]) -> Part {
         let changed = Changed::tallied(&self.paired, taken, &self.added);
         Part { changed, ..self }
@@ -328,6 +332,14 @@ impl Proposal {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NotesTransformed<'a> {
+    pub target: TransformTarget<'a>,
+    pub transforms: &'a [Transform],
+    pub summary: &'a str,
+    pub into: Option<u32>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NotesWrite<'a> {
     pub track: &'a str,
     pub start_bar: u32,
@@ -425,6 +437,33 @@ impl From<NotProposed> for WriteError {
             NotProposed::TooManyNotes { gained } => WriteError::TooManyNotes { gained, max: MAX_NOTES_GAINED },
         }
     }
+}
+
+fn traced_to_the_project(
+    taken: &[TimelineNote],
+    proposed_earlier: &[(NoteRef, Note)],
+    now: &[TimelineNote],
+    changed_now: &[(NoteRef, Note)],
+) -> (Vec<Note>, Vec<(NoteRef, Note)>) {
+    let in_the_project: HashSet<NoteRef> = taken.iter().map(|note| note.id).collect();
+    let mut unclaimed: Vec<(NoteRef, Note)> = proposed_earlier.iter().filter(|(before, _)| in_the_project.contains(before)).copied().collect();
+    let changed: HashMap<NoteRef, Note> = changed_now.iter().copied().collect();
+    let traced: Vec<(Option<NoteRef>, Note)> = now
+        .iter()
+        .map(|note| {
+            let became = changed.get(&note.id).copied().unwrap_or_else(|| note.as_played());
+            let before = if in_the_project.contains(&note.id) {
+                Some(note.id)
+            } else {
+                unclaimed.iter().position(|(_, proposed)| *proposed == note.as_played()).map(|at| unclaimed.swap_remove(at).0)
+            };
+            (before, became)
+        })
+        .collect();
+    let mut added: Vec<Note> = traced.iter().map(|(_, became)| *became).collect();
+    added.sort_by_key(|note| (note.start_tick, note.pitch));
+    let paired = traced.iter().filter_map(|(before, became)| Some(((*before)?, *became))).collect();
+    (added, paired)
 }
 
 fn plain_of(open: &Proposal) -> Result<&Variation, TransformError> {
@@ -3640,12 +3679,17 @@ impl Session {
     }
 
     pub fn transform_notes_with_summary(&mut self, target: TransformTarget, transform: Transform, summary: &str) -> Result<&Proposal, TransformError> {
-        self.transform_notes_by(target, transform, summary, ASSISTANT)
+        self.transform_notes_with(NotesTransformed { target, transforms: &[transform], summary, into: None })
     }
 
-    pub(crate) fn transform_notes_by(&mut self, target: TransformTarget, transform: Transform, summary: &str, by: &Proposer) -> Result<&Proposal, TransformError> {
+    pub fn transform_notes_with(&mut self, asked: NotesTransformed) -> Result<&Proposal, TransformError> {
+        let joined = self.open_to_join(asked.into, ASSISTANT).map(|open| open.id);
+        self.transform_notes_joining(asked, joined, ASSISTANT)
+    }
+
+    fn transform_notes_by(&mut self, asked: NotesTransformed, by: &Proposer) -> Result<&Proposal, TransformError> {
         self.end_drag();
-        let variation = self.project.transformed(target, &[transform])?.summarised(summary);
+        let variation = self.project.transformed(asked.target, asked.transforms)?.summarised(asked.summary);
         let variation = self.tried(variation)?;
         Ok(self.open_proposal(variation, by))
     }
@@ -3661,29 +3705,48 @@ impl Session {
         Ok((self.open_proposal(variation, by), put.left))
     }
 
-    pub(crate) fn transform_notes_joining_by(&mut self, target: TransformTarget, transform: Transform, summary: &str, by: &Proposer) -> Result<&Proposal, TransformError> {
-        let Some(open) = self.joinable_proposal_by(by) else {
-            return self.transform_notes_by(target, transform, summary, by);
+    pub(crate) fn transform_notes_joining_by(&mut self, asked: NotesTransformed, by: &Proposer) -> Result<&Proposal, TransformError> {
+        let joined = self.joinable_proposal_by(by).map(|open| open.id);
+        self.transform_notes_joining(asked, joined, by)
+    }
+
+    fn transform_notes_joining(&mut self, asked: NotesTransformed, joined: Option<u32>, by: &Proposer) -> Result<&Proposal, TransformError> {
+        let Some(open) = self.proposal.as_ref().filter(|open| Some(open.id) == joined) else {
+            return self.transform_notes_by(asked, by);
         };
         let (joined, place) = (plain_of(open)?.clone(), open.position_of(PLAIN));
         self.end_drag();
-        let rewrite = self.transformed_as_proposed(&joined, target, transform)?.summarised(summary);
-        let merged = self.tried(self.merged(joined, rewrite))?;
+        let rewrite = match self.track_targeted(asked.target) {
+            Some(track) if !joined.parts.iter().any(|part| part.track == track) => self.project.transformed(asked.target, asked.transforms)?,
+            _ => self.transformed_as_proposed(&joined, asked.target, asked.transforms)?,
+        };
+        let merged = self.tried(self.merged(joined, rewrite.summarised(asked.summary)))?;
         Ok(self.place_variation(place, merged))
     }
 
-    fn transformed_as_proposed(&self, joined: &Variation, target: TransformTarget, transform: Transform) -> Result<Variation, TransformError> {
+    fn track_targeted(&self, target: TransformTarget) -> Option<TrackId> {
+        match target {
+            TransformTarget::Bars { track, .. } => self.project.track_called(track).ok().map(|track| track.id),
+            TransformTarget::Notes(refs) => {
+                let first = refs.first()?;
+                self.project.timeline_notes().into_iter().find(|note| note.id == *first).map(|note| note.track)
+            }
+        }
+    }
+
+    fn transformed_as_proposed(&self, joined: &Variation, target: TransformTarget, transforms: &[Transform]) -> Result<Variation, TransformError> {
         let as_proposed = self.with_parts_applied(&joined.parts)?;
-        let transformed = as_proposed.transformed(target, &[transform])?;
+        let transformed = as_proposed.transformed(target, transforms)?;
         let [part] = transformed.parts.as_slice() else {
             return Err(TransformError::SeveralTracks);
         };
         let span = (part.start_tick, part.end_tick);
         let track = self.project.track_with(part.track).ok_or(TransformError::NoNotes)?;
-        let after = self.parts_applied_onto(as_proposed, &transformed.parts)?;
-        let added = notes_starting_in(&after.timeline_notes(), part.track, span).iter().map(TimelineNote::as_played).collect();
         let taken = notes_starting_in(&self.project.timeline_notes(), part.track, span);
-        Ok(Variation::of(PLAIN.to_string(), Part::taking_bars(track, span, &taken, added)))
+        let proposed_earlier: Vec<(NoteRef, Note)> = joined.parts.iter().filter(|earlier| earlier.track == part.track).flat_map(|earlier| earlier.paired.iter().copied()).collect();
+        let now = notes_starting_in(&as_proposed.timeline_notes(), part.track, span);
+        let (added, paired) = traced_to_the_project(&taken, &proposed_earlier, &now, &part.paired);
+        Ok(Variation::of(PLAIN.to_string(), Part::taking_bars(track, span, &taken, added).with_pairs(paired, &taken)))
     }
 
     fn variation_for(&self, write: &NotesWrite) -> Result<Variation, WriteError> {

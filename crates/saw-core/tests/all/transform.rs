@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::{BAR, C4, E4, FIXTURE_CLIP_START, SIXTEENTH, project_with, refs, summary, two_clips_with_a_gap};
-use saw_core::{Clip, ClipEdge, Command, CommandError, Lyric, Note, NoteRef, RegionError, Session, Transform, TransformError, TransformTarget};
+use saw_core::{Clip, ClipEdge, Command, CommandError, Lyric, Note, NoteRef, NotesTransformed, RegionError, Session, Transform, TransformError, TransformTarget};
 
 const G4: u8 = 67;
 const QUARTER: u64 = 960;
@@ -728,7 +728,7 @@ fn an_apps_transform_among_its_proposals_variations_is_refused_saying_what_to_do
     let low = saw_core::NotesWrite { variation: Some("low"), ..saw_core::NotesWrite::new("Synth", 3, 3, "3.1.000 C3 1/4 v100") };
     s.outside_agent("Cursor").write_notes(low).unwrap();
 
-    let refusal = s.outside_agent("Cursor").transform_notes(bar(4), Transform::Transpose { semitones: 2 }, "").unwrap_err();
+    let refusal = s.outside_agent("Cursor").transform_notes(bar(4), &[Transform::Transpose { semitones: 2 }], "").unwrap_err();
 
     assert_eq!(
         refusal.to_string(),
@@ -736,4 +736,152 @@ fn an_apps_transform_among_its_proposals_variations_is_refused_saying_what_to_do
          change, so it cannot join them. Write the changed notes into each variation, or finish the proposal and \
          transform again to start a new one, which sets this one aside (the user can bring it back)."
     );
+}
+
+fn transformed_by(s: &mut Session, target: TransformTarget, transforms: &[Transform], into: Option<u32>) -> Result<u32, TransformError> {
+    s.transform_notes_with(NotesTransformed { target, transforms, summary: "", into }).map(|proposed| proposed.id)
+}
+
+const UP_A_FIFTH_AND_SOFTER: [Transform; 2] = [Transform::Transpose { semitones: A_FIFTH_IN_SEMITONES }, Transform::ScaleVelocity { percent: 50 }];
+
+#[test]
+fn up_a_fifth_and_softer_is_one_proposal_whose_card_counts_each_note_once() {
+    let mut s = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+    let before = summary(s.project());
+
+    transformed_by(&mut s, bar(3), &UP_A_FIFTH_AND_SOFTER, None).unwrap();
+
+    assert_eq!(s.proposal().unwrap().picked_in_words(), "\"Synth\": 2 note(s) (2 transposed, 2 softer)");
+    assert_eq!(summary(s.project()), before, "the project is as it was");
+    assert_eq!(
+        as_if_accepted(&s),
+        vec![(G4, BAR_3, QUARTER, 50), (E4 + 7, BAR_3 + QUARTER, QUARTER, 40), (G4, BAR_3 + BAR, QUARTER, 60)],
+    );
+}
+
+#[test]
+fn a_list_of_one_operation_proposes_what_the_single_transform_proposes() {
+    let mut listed = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+    let mut single = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+
+    transformed_by(&mut listed, bar(3), &UP_A_FIFTH_AND_SOFTER[..1], None).unwrap();
+    single.transform_notes(bar(3), UP_A_FIFTH_AND_SOFTER[0]).unwrap();
+
+    assert_eq!(listed.proposal(), single.proposal());
+}
+
+#[test]
+fn quantise_with_snap_ends_moves_every_start_and_every_end_onto_the_grid_in_one_proposal() {
+    let mut s = session_with(vec![Note::new(C4, 250, 500, 100), Note::new(E4, 470, 260, 100)]);
+
+    transformed_by(&mut s, bar(3), &[Transform::Quantise { step_ticks: SIXTEENTH }, Transform::SnapEnds { step_ticks: SIXTEENTH }], None).unwrap();
+
+    let starts_and_ends: Vec<(u64, u64)> = as_if_accepted(&s).iter().map(|n| (n.1 - BAR_3, n.1 - BAR_3 + n.2)).collect();
+    assert_eq!(starts_and_ends, [(240, 720), (480, 720)]);
+    assert_eq!(s.proposal().unwrap().picked_in_words(), "\"Synth\": 2 note(s) (2 moved, 2 longer or shorter)");
+}
+
+#[test]
+fn a_swing_after_a_move_swings_the_notes_from_where_the_move_left_them() {
+    let mut s = session_with(vec![Note::new(C4, 0, SIXTEENTH, 100)]);
+    let a_sixteenth_later = Transform::Move { ticks: SIXTEENTH as i64 };
+
+    transformed_by(&mut s, bar(3), &[a_sixteenth_later, Transform::Swing { step_ticks: SIXTEENTH, percent: 60 }], None).unwrap();
+
+    assert_eq!(as_if_accepted(&s)[0].1 - BAR_3, 288, "the second sixteenth of the pair sits at 60% of an eighth");
+}
+
+#[test]
+fn operations_that_undo_each_other_change_nothing_and_propose_nothing() {
+    let mut s = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+
+    let refusal = transformed_by(&mut s, bar(3), &[Transform::Transpose { semitones: 7 }, Transform::Transpose { semitones: -7 }], None).unwrap_err();
+
+    assert_eq!(refusal, TransformError::NothingToChange);
+    assert!(s.proposal().is_none());
+}
+
+#[test]
+fn an_operation_refused_anywhere_in_the_list_refuses_the_call_and_says_why() {
+    let mut s = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+
+    let refusal = transformed_by(&mut s, bar(3), &[Transform::Transpose { semitones: 2 }, Transform::ShiftPad { pads: 1 }], None).unwrap_err();
+
+    assert_eq!(refusal, TransformError::PadsOnPitches);
+    assert!(refusal.to_string().contains("use transpose"), "{refusal}");
+    assert!(s.proposal().is_none());
+}
+
+#[test]
+fn an_operation_whose_value_is_refused_whatever_the_notes_refuses_the_call_before_the_notes_are_read() {
+    let mut s = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+    let nowhere = TransformTarget::Bars { track: "Nowhere", start_bar: 1, end_bar: 1, pitches: "" };
+
+    let refusal = transformed_by(&mut s, nowhere, &[Transform::Transpose { semitones: 2 }, Transform::SetLength { ticks: 0 }], None).unwrap_err();
+
+    assert_eq!(refusal, TransformError::NoLength);
+}
+
+fn synth_and_bass() -> Session {
+    let (mut project, _) = project_with(vec![Note::new(C4, 0, QUARTER, 100), Note::new(E4, QUARTER, QUARTER, 80)]);
+    let bass = project.add_track("Bass");
+    let clip = project.add_clip(Clip::midi(BAR, vec![Note::new(C4 - 24, 0, QUARTER, 90)]));
+    project.place_clip(bass, clip, BAR_3);
+    Session::new(project)
+}
+
+fn bass_bar_3() -> TransformTarget<'static> {
+    TransformTarget::Bars { track: "Bass", start_bar: 3, end_bar: 3, pitches: "" }
+}
+
+#[test]
+fn a_transform_into_the_open_proposal_joins_it_so_two_tracks_change_two_ways_in_one_proposal() {
+    let mut s = synth_and_bass();
+    let before = summary(s.project());
+    let softer = transformed_by(&mut s, bar(3), &[Transform::ScaleVelocity { percent: 50 }], None).unwrap();
+
+    let joined = transformed_by(&mut s, bass_bar_3(), &[Transform::Transpose { semitones: 12 }], Some(softer)).unwrap();
+
+    assert_eq!(joined, softer);
+    assert_eq!(s.proposal().unwrap().picked_in_words(), "\"Synth\": 2 note(s) (2 softer); \"Bass\": 1 note(s) (1 transposed)");
+    assert!(s.set_aside_now().is_empty(), "nothing was set aside");
+    s.accept(joined).unwrap();
+    let after = summary(s.project());
+    assert!(after.contains(&(C4, BAR_3, QUARTER, 50)) && after.contains(&(C4 - 12, BAR_3, QUARTER, 90)), "{after:?}");
+    s.undo().unwrap();
+    assert_eq!(summary(s.project()), before, "one undo takes the whole proposal back");
+}
+
+#[test]
+fn a_second_transform_of_the_same_notes_into_the_proposal_works_from_them_as_proposed_and_counts_each_once() {
+    let mut s = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+    let up = transformed_by(&mut s, bar(3), &UP_A_FIFTH_AND_SOFTER[..1], None).unwrap();
+
+    transformed_by(&mut s, bar(3), &UP_A_FIFTH_AND_SOFTER[1..], Some(up)).unwrap();
+
+    assert_eq!(s.proposal().unwrap().picked_in_words(), "\"Synth\": 2 note(s) (2 transposed, 2 softer)");
+    assert_eq!(as_if_accepted(&s)[..2], [(G4, BAR_3, QUARTER, 50), (E4 + 7, BAR_3 + QUARTER, QUARTER, 40)]);
+}
+
+#[test]
+fn a_transform_not_into_the_open_proposal_sets_it_aside_as_before() {
+    let mut s = synth_and_bass();
+    let softer = transformed_by(&mut s, bar(3), &[Transform::ScaleVelocity { percent: 50 }], None).unwrap();
+
+    let next = transformed_by(&mut s, bass_bar_3(), &[Transform::Transpose { semitones: 12 }], None).unwrap();
+
+    assert_ne!(next, softer);
+    assert_eq!(s.set_aside_now().len(), 1);
+}
+
+#[test]
+fn a_second_transform_of_some_of_the_notes_into_the_proposal_keeps_what_was_proposed_for_the_rest() {
+    let mut s = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+    let up = transformed_by(&mut s, bar(3), &UP_A_FIFTH_AND_SOFTER[..1], None).unwrap();
+    let only_the_b4 = TransformTarget::Bars { track: "Synth", start_bar: 3, end_bar: 3, pitches: "B4" };
+
+    transformed_by(&mut s, only_the_b4, &UP_A_FIFTH_AND_SOFTER[1..], Some(up)).unwrap();
+
+    assert_eq!(s.proposal().unwrap().picked_in_words(), "\"Synth\": 2 note(s) (2 transposed, 1 softer)");
+    assert_eq!(as_if_accepted(&s)[..2], [(G4, BAR_3, QUARTER, 100), (E4 + 7, BAR_3 + QUARTER, QUARTER, 40)]);
 }

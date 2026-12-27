@@ -137,7 +137,7 @@ pub fn transform(session: &mut Session, asked: &Asked) -> Answered {
 
 fn transformed(session: &mut Session, by: &Proposer, target: TransformTarget, transform: Transform, summary: &str, words: String) -> Answered {
     proposed(session, by, |mut agent| {
-        let id = agent.transform_notes(target, transform, summary).map_err(|refused| refused.to_string())?.id;
+        let id = agent.transform_notes(target, &[transform], summary).map_err(|refused| refused.to_string())?.id;
         Ok(Done { id, words })
     })
 }

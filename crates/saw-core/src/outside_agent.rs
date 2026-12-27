@@ -1,5 +1,5 @@
 use crate::proposer::{LastProposal, Proposer};
-use crate::{
+use crate::{NotesTransformed, 
     BarsCopied, BarsCopy, ClipChange, ClipChangeError, ControlsChanged, ControlsAsked, CopyError, MixChange, MixError, NotesWrite, ProjectSettings, Proposal, Session, SettingsChange,
     SettingsError, TrackChange, TrackChangeError, Transform, TransformError, TransformTarget, WriteError,
 };
@@ -44,8 +44,8 @@ impl OutsideAgent<'_> {
         self.session.copy_bars_by(BarsCopy { into, ..copy }, &self.by)
     }
 
-    pub fn transform_notes(&mut self, target: TransformTarget, transform: Transform, summary: &str) -> Result<&Proposal, TransformError> {
-        self.session.transform_notes_joining_by(target, transform, summary, &self.by)
+    pub fn transform_notes(&mut self, target: TransformTarget, transforms: &[Transform], summary: &str) -> Result<&Proposal, TransformError> {
+        self.session.transform_notes_joining_by(NotesTransformed { target, transforms, summary, into: None }, &self.by)
     }
 
     pub fn finish_proposal(&mut self) -> Option<u32> {

@@ -19,6 +19,8 @@ use crate::where_saved::{ChatHolds, ConversationWaits, Music, WhereSaved};
 use crate::{AppState, ProjectView, SwappedIn, layouts, lock, replace_session_telling, session_taken_now};
 
 #[cfg(test)]
+mod after_the_swap;
+#[cfg(test)]
 mod audio_on_open;
 #[cfg(test)]
 mod backups_kept;
@@ -667,9 +669,6 @@ fn reopened_as_noted<T>(marker: &Path, reopen: impl FnOnce(&Path) -> Result<T, S
 pub(crate) fn set_window_title(window: tauri::WebviewWindow, title: String) -> Result<(), String> {
     window.set_title(&title).map_err(|e| e.to_string())
 }
-
-#[cfg(test)]
-mod after_the_swap;
 
 #[cfg(test)]
 mod tests {

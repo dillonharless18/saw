@@ -141,7 +141,7 @@ pub(crate) fn the_brought_back_conversation(state: &AppState) -> &Mutex<Option<S
 }
 
 pub(crate) fn brought_back_conversation(state: &AppState) -> Result<Option<SavedChat>, String> {
-    Ok(lock(&state.safety_copies.brought_back, "brought back conversation")?.clone())
+    Ok(held_through_a_panic(&state.safety_copies.brought_back).clone())
 }
 
 struct Snapshot {
@@ -235,12 +235,10 @@ pub(crate) fn end(state: &AppState) {
 pub(crate) fn leaving<T, E: From<String>>(state: &AppState, open: impl FnOnce() -> Result<T, E>) -> Result<T, E> {
     let mut copying = lock(&state.safety_copies.copying, "safety copy")?;
     tell_if_failed(forget_kept(&mut copying));
-    let brought_back = std::mem::take(&mut *lock(&state.safety_copies.brought_back, "brought back conversation")?);
+    let brought_back = std::mem::take(&mut *held_through_a_panic(&state.safety_copies.brought_back));
     let held = std::mem::take(&mut *lock(&state.safety_copies.conversation, "held conversation")?);
     let opened = open().inspect_err(|_| {
-        if let Ok(mut kept) = lock(&state.safety_copies.brought_back, "brought back conversation") {
-            *kept = brought_back;
-        }
+        *held_through_a_panic(&state.safety_copies.brought_back) = brought_back;
         if let Ok(mut kept) = lock(&state.safety_copies.conversation, "held conversation") {
             *kept = held;
         }

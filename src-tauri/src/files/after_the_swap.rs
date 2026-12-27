@@ -99,3 +99,20 @@ fn an_opened_song_whose_plugins_could_not_be_started_after_the_swap_is_answered_
     assert_eq!(page_json(opened.view)["tempoBpm"], THE_SONG_SWAPPED_IN_BPM);
     assert_eq!(opened.notice.as_deref(), Some("The song's plugins could not be started: engine lock poisoned."));
 }
+
+#[test]
+fn a_song_opened_after_one_whose_conversation_could_not_be_held_is_brought_back_as_well() {
+    let (state, _processor) = a_shell_with_no_plugin_helper();
+    let chat = SavedChat { entries: vec![ChatEntry::said(Speaker::Claude, "Here.")], ..SavedChat::default() };
+    let first = OpenedFile { project: a_song_playing_a_plugin(), reverb_left_behind: Default::default() };
+    let _first = safety_copy::leaving(&state, || {
+        replace_with_brought_back(&state, first, SavedChat::default(), None, whatever_stands, first_step_does(|| poisoned(safety_copy::the_brought_back_conversation(&state))))
+    });
+
+    let then = OpenedFile { project: Project::demo(), reverb_left_behind: Default::default() };
+    let brought_back = safety_copy::leaving(&state, || replace_with_brought_back(&state, then, chat.clone(), None, whatever_stands, |_| {}));
+
+    brought_back.expect("the next song is brought back");
+    assert_eq!(state.opened.load(Ordering::SeqCst), 2);
+    assert_eq!(safety_copy::brought_back_conversation(&state), Ok(Some(chat)), "its conversation is held for the safety copy");
+}

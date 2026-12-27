@@ -214,11 +214,8 @@ fn beat_frames(strength: &[f32], period: f32) -> Vec<f32> {
         previous[frame] = best.map(|(from, _)| from);
     }
     let free = chain_ending_at(best_scored(0..score.len(), &onsets, &score), &previous);
-    let on_its_grid = beats_grid(&free, period);
-    let chain = match best_scored((0..score.len()).filter(|&frame| on_its_grid.holds(frame)), &onsets, &score) {
-        Some(last) => chain_ending_at(Some(last), &previous),
-        None => free,
-    };
+    let on_its_grid = BeatGrid::of_last_beats(&free, period);
+    let chain = best_scored((0..score.len()).filter(|&frame| on_its_grid.holds(frame)), &onsets, &score).map_or(free, |last| chain_ending_at(Some(last), &previous));
     steady_at_the_ends(trimmed(&chain, strength), period).iter().map(|&frame| peak_at(strength, frame)).collect()
 }
 
@@ -228,20 +225,20 @@ struct BeatGrid {
 }
 
 impl BeatGrid {
+    fn of_last_beats(chain: &[usize], period: f32) -> Self {
+        let recent = &chain[chain.len().saturating_sub(END_GRID_BEATS)..];
+        let anchor = recent.get(recent.len() / 2).map_or(0.0, |&frame| frame as f32);
+        let off_grid = |frame: &usize| {
+            let from_anchor = *frame as f32 - anchor;
+            from_anchor - (from_anchor / period).round() * period
+        };
+        BeatGrid { origin: anchor + median(recent.iter().map(off_grid).collect()).unwrap_or(0.0), period }
+    }
+
     fn holds(&self, frame: usize) -> bool {
         let beats = (frame as f32 - self.origin) / self.period;
         (beats - beats.round()).abs() <= END_BEAT_WITHIN_PERIOD
     }
-}
-
-fn beats_grid(chain: &[usize], period: f32) -> BeatGrid {
-    let recent = &chain[chain.len().saturating_sub(END_GRID_BEATS)..];
-    let anchor = recent.get(recent.len() / 2).map_or(0.0, |&frame| frame as f32);
-    let off_grid = |frame: &usize| {
-        let from_anchor = *frame as f32 - anchor;
-        from_anchor - (from_anchor / period).round() * period
-    };
-    BeatGrid { origin: anchor + median(recent.iter().map(off_grid).collect()).unwrap_or(0.0), period }
 }
 
 fn best_scored(frames: impl Iterator<Item = usize>, onsets: &[f32], score: &[f32]) -> Option<usize> {

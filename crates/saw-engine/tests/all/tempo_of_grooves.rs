@@ -11,12 +11,13 @@ const FULL: u8 = 127;
 const SECONDS_PLAYED: f64 = 16.0;
 const SECONDS_OF_A_SONG: f64 = 180.0;
 const SECONDS_OF_A_SHORT_LOOP: f64 = 6.0;
+const SECONDS_OF_THE_SHORTEST_LOOP: f64 = 4.0;
 const SWUNG_OFF_BEAT: u64 = QUARTER * 67 / 100;
 const BPM_WITHIN_SHARE: f32 = 0.01;
 const BEAT_WITHIN_BEATS: f32 = 0.1;
 const TIMES_TIMED: usize = 5;
-const SIMPLE_RATIOS: [f32; 9] = [0.5, 2.0 / 3.0, 0.75, 0.8, 1.0, 1.25, 4.0 / 3.0, 1.5, 2.0];
-const TEMPOS_BETWEEN_THE_TABLES_STEPS: [f32; 6] = [72.5, 88.8, 101.3, 117.7, 133.3, 158.9];
+const FASTEST_BETWEEN_THE_TABLES_STEPS: f32 = 158.9;
+const TEMPOS_BETWEEN_THE_TABLES_STEPS: [f32; 6] = [72.5, 88.8, 101.3, 117.7, 133.3, FASTEST_BETWEEN_THE_TABLES_STEPS];
 
 type Hit = (u64, Pad, u8);
 
@@ -27,12 +28,19 @@ enum Reading {
     Wrong,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum KnownBug {
+    GridSlipsASixteenth683,
+    ThreeQuartersOfTheFastestOverAShortLoop672,
+}
+
 #[derive(Debug, Clone)]
 struct Groove {
     name: &'static str,
     beat_ticks: u64,
     bar_ticks: u64,
     hits: Vec<Hit>,
+    known_bug: Option<KnownBug>,
 }
 
 fn sixteenths(steps: &[(u64, Pad)]) -> Vec<Hit> {
@@ -44,7 +52,7 @@ fn every_in_four_four(gap: u64, from: u64, pad: Pad, velocity: u8) -> Vec<Hit> {
 }
 
 fn four_four(name: &'static str, hits: Vec<Hit>) -> Groove {
-    Groove { name, beat_ticks: QUARTER, bar_ticks: 4 * QUARTER, hits }
+    Groove { name, beat_ticks: QUARTER, bar_ticks: 4 * QUARTER, hits, known_bug: None }
 }
 
 fn with(mut hits: Vec<Hit>, more: Vec<Hit>) -> Vec<Hit> {
@@ -93,7 +101,7 @@ fn triplet_shuffle() -> Groove {
 fn six_eight() -> Groove {
     use Pad::*;
     let hats = (0..6).map(|n| (n * EIGHTH, ClosedHat, 80)).collect();
-    Groove { name: "6/8", beat_ticks: 3 * EIGHTH, bar_ticks: 6 * EIGHTH, hits: with(vec![(0, Kick, FULL), (3 * EIGHTH, Snare, FULL)], hats) }
+    Groove { name: "6/8", beat_ticks: 3 * EIGHTH, bar_ticks: 6 * EIGHTH, hits: with(vec![(0, Kick, FULL), (3 * EIGHTH, Snare, FULL)], hats), known_bug: None }
 }
 
 fn swung_eighths_at(name: &'static str, percent: u64) -> Groove {
@@ -118,18 +126,18 @@ fn one_drop() -> Groove {
 fn waltz() -> Groove {
     use Pad::*;
     let hats = (0..6).map(|n| (n * EIGHTH, ClosedHat, 70)).collect();
-    Groove { name: "waltz", beat_ticks: QUARTER, bar_ticks: 3 * QUARTER, hits: with(vec![(0, Kick, FULL), (QUARTER, Snare, 100), (2 * QUARTER, Snare, 100)], hats) }
+    Groove { name: "waltz", beat_ticks: QUARTER, bar_ticks: 3 * QUARTER, hits: with(vec![(0, Kick, FULL), (QUARTER, Snare, 100), (2 * QUARTER, Snare, 100)], hats), known_bug: None }
 }
 
 fn pushed_rock() -> Groove {
-    four_four("pushed rock", with(rock().hits, sixteenths(&[(7, Pad::Kick), (15, Pad::Kick)])))
+    four_four("pushed rock", with(rock().hits, sixteenths(&[(7, Pad::Kick), (15, Pad::Kick)]))).with_known_bug(KnownBug::GridSlipsASixteenth683)
 }
 
 fn swung_eighths_played_late_and_unevenly() -> Groove {
     let lateness = [24, 14, 32, 18, 26, 12, 36, 20];
     let softer = [0, 12, 4, 20, 8, 16];
     let hits = swung_eighths().hits.iter().enumerate().map(|(n, &(tick, pad, velocity))| (tick + lateness[n % lateness.len()], pad, velocity - softer[n % softer.len()])).collect();
-    four_four("swung 8ths played late and unevenly", hits)
+    four_four("swung 8ths played late and unevenly", hits).with_known_bug(KnownBug::ThreeQuartersOfTheFastestOverAShortLoop672)
 }
 
 fn grooves_the_table_does_not_hold() -> [Groove; 7] {
@@ -141,6 +149,10 @@ fn grooves() -> [Groove; 9] {
 }
 
 impl Groove {
+    fn with_known_bug(self, known_bug: KnownBug) -> Self {
+        Groove { known_bug: Some(known_bug), ..self }
+    }
+
     fn project_bpm(&self, played_bpm: f32) -> f64 {
         f64::from(played_bpm) * self.beat_ticks as f64 / QUARTER as f64
     }
@@ -182,6 +194,10 @@ impl Groove {
     }
 }
 
+fn readings_off_the_played_beats<'a>(readings: impl Iterator<Item = (f32, &'a Rhythm)>) -> Vec<(f32, Vec<f32>)> {
+    readings.map(|(bpm, read)| (bpm, beats_off_the_played_ones(read, bpm))).filter(|(_, off)| !off.is_empty()).collect()
+}
+
 fn beats_off_the_played_ones(read: &Rhythm, played: f32) -> Vec<f32> {
     let step = match reading(read.bpm, played) {
         Reading::Wrong => return Vec::new(),
@@ -213,9 +229,17 @@ fn assert_reads_its_tempo_or_its_half_or_double_and_its_beats_where_played(groov
         assert_eq!(readings.len(), played_tempos().count(), "{} over {seconds} s: some tempos read nothing", groove.name);
         let wrong: Vec<(f32, f32)> = readings.iter().map(|(bpm, read)| (*bpm, read.bpm)).filter(|&(bpm, read)| reading(read, bpm) == Reading::Wrong).collect();
         assert!(wrong.is_empty(), "{} over {seconds} s: (played, read) {wrong:?}", groove.name);
-        let off_beat: Vec<(f32, Vec<f32>)> = readings.iter().map(|(bpm, read)| (*bpm, beats_off_the_played_ones(read, *bpm))).filter(|(_, off)| !off.is_empty()).collect();
+        let off_beat = readings_off_the_played_beats(readings.iter().map(|(bpm, read)| (*bpm, read)));
         assert!(off_beat.is_empty(), "{} over {seconds} s: (played, beats off the played ones, in beats) {off_beat:?}", groove.name);
+        let short: Vec<(f32, f32)> = readings.iter().filter_map(|(bpm, read)| short_of_the_last_beat_played(&groove, read, *bpm, seconds).map(|last| (*bpm, last))).collect();
+        assert!(short.is_empty(), "{} over {seconds} s: (played, last beat of the grid, in beats) {short:?}", groove.name);
     }
+}
+
+fn short_of_the_last_beat_played(groove: &Groove, read: &Rhythm, played: f32, seconds: f64) -> Option<f32> {
+    let last = read.beats.last()? * played / 60.0;
+    let beats_a_period = played / read.bpm;
+    (last < groove.last_beat_played(played, seconds) - beats_a_period - BEAT_WITHIN_BEATS).then_some(last)
 }
 
 #[test]
@@ -280,47 +304,36 @@ fn near_ratio(read: f32, played: f32, ratio: f32) -> bool {
     (read / played - ratio).abs() <= BPM_WITHIN_SHARE * ratio
 }
 
-fn a_simple_ratio_of(read: f32, played: f32) -> bool {
-    SIMPLE_RATIOS.iter().any(|&ratio| near_ratio(read, played, ratio))
-}
-
-fn its_grid_slips_a_sixteenth(groove: &Groove) -> bool {
-    groove.name == pushed_rock().name
-}
-
-fn its_meter_is_misread_at_times(groove: &Groove) -> bool {
-    groove.name == swung_eighths_played_late_and_unevenly().name
-}
-
-fn read_right(groove: &Groove, read: f32, played: f32) -> bool {
-    if its_meter_is_misread_at_times(groove) { a_simple_ratio_of(read, played) } else { reading(read, played) != Reading::Wrong }
+fn pinned_by_known_bug_672(groove: &Groove, played: f32, seconds: f64) -> bool {
+    groove.known_bug == Some(KnownBug::ThreeQuartersOfTheFastestOverAShortLoop672) && played == FASTEST_BETWEEN_THE_TABLES_STEPS && seconds == SECONDS_OF_THE_SHORTEST_LOOP
 }
 
 fn assert_reads_its_tempo_or_its_half_or_double_and_beats_where_played_over(seconds: f64) {
     for groove in grooves_the_table_does_not_hold() {
         let readings: Vec<(f32, Option<Rhythm>)> = TEMPOS_BETWEEN_THE_TABLES_STEPS.iter().map(|&bpm| (bpm, groove.rhythm_over(bpm, seconds))).collect();
-        let off: Vec<(f32, f32)> = readings.iter().map(|(bpm, read)| (*bpm, read.as_ref().map_or(0.0, |read| read.bpm))).filter(|&(bpm, read)| !read_right(&groove, read, bpm)).collect();
+        let off: Vec<(f32, f32)> = readings.iter().map(|(bpm, read)| (*bpm, read.as_ref().map_or(0.0, |read| read.bpm))).filter(|&(bpm, read)| reading(read, bpm) == Reading::Wrong && !pinned_by_known_bug_672(&groove, bpm, seconds)).collect();
         assert!(off.is_empty(), "{} over {seconds} s: (played, read) {off:?}", groove.name);
-        if its_grid_slips_a_sixteenth(&groove) {
+        if groove.known_bug == Some(KnownBug::GridSlipsASixteenth683) {
             continue;
         }
-        let off_beat: Vec<(f32, Vec<f32>)> = readings.iter().filter_map(|(bpm, read)| Some((*bpm, beats_off_the_played_ones(read.as_ref()?, *bpm)))).filter(|(_, off)| !off.is_empty()).collect();
+        let off_beat = readings_off_the_played_beats(readings.iter().filter_map(|(bpm, read)| Some((*bpm, read.as_ref()?))));
         assert!(off_beat.is_empty(), "{} over {seconds} s: (played, beats off the played ones, in beats) {off_beat:?}", groove.name);
     }
 }
 
 #[test]
-fn fast_swung_eighths_at_60_and_75_percent_read_their_tempo_or_its_half_or_double_over_16_s() {
-    for groove in [swung_eighths_at("swung 8ths at 60%", 60), swung_eighths_at("swung 8ths at 75%", 75)] {
-        let read = groove.read_over(158.9, SECONDS_PLAYED);
-        assert_ne!(reading(read, 158.9), Reading::Wrong, "{} at 158.9 read {read}", groove.name);
+fn the_fast_grooves_bug_672_names_read_their_tempo_or_its_half_or_double_over_16_s() {
+    let named = [(pushed_rock(), 133.3), (pushed_rock(), FASTEST_BETWEEN_THE_TABLES_STEPS), (swung_eighths_at("swung 8ths at 60%", 60), FASTEST_BETWEEN_THE_TABLES_STEPS), (swung_eighths_at("swung 8ths at 75%", 75), FASTEST_BETWEEN_THE_TABLES_STEPS)];
+    for (groove, bpm) in named {
+        let read = groove.read_over(bpm, SECONDS_PLAYED);
+        assert_ne!(reading(read, bpm), Reading::Wrong, "{} at {bpm} read {read}", groove.name);
     }
 }
 
 #[test]
 fn known_bug_672_swung_eighths_played_late_and_unevenly_read_three_quarters_of_158_9_over_4_s() {
-    let read = swung_eighths_played_late_and_unevenly().read_over(158.9, 4.0);
-    assert!(near_ratio(read, 158.9, 0.75), "read {read}");
+    let read = swung_eighths_played_late_and_unevenly().read_over(FASTEST_BETWEEN_THE_TABLES_STEPS, SECONDS_OF_THE_SHORTEST_LOOP);
+    assert!(near_ratio(read, FASTEST_BETWEEN_THE_TABLES_STEPS, 0.75), "read {read}");
 }
 
 #[test]
@@ -331,7 +344,7 @@ fn known_bug_683_pushed_rocks_beat_grid_slips_a_sixteenth_early() {
 
 #[test]
 fn grooves_the_table_does_not_hold_read_their_tempo_or_its_half_or_double_and_beats_where_played_over_4_s() {
-    assert_reads_its_tempo_or_its_half_or_double_and_beats_where_played_over(4.0);
+    assert_reads_its_tempo_or_its_half_or_double_and_beats_where_played_over(SECONDS_OF_THE_SHORTEST_LOOP);
 }
 
 #[test]
@@ -409,7 +422,7 @@ fn census_of(groove: &Groove, seconds: f64) -> Census {
 fn the_census_of_grooves() {
     let every_groove: Vec<Groove> = grooves().into_iter().chain(grooves_the_table_does_not_hold()).collect();
     let rows: Vec<String> = std::thread::scope(|scope| {
-        let counting: Vec<_> = [4.0, 6.0, 8.0, 10.0, SECONDS_PLAYED]
+        let counting: Vec<_> = [SECONDS_OF_THE_SHORTEST_LOOP, 6.0, 8.0, 10.0, SECONDS_PLAYED]
             .into_iter()
             .flat_map(|seconds| every_groove.iter().map(move |groove| (seconds, groove)))
             .map(|(seconds, groove)| {

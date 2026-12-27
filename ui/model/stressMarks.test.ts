@@ -151,9 +151,9 @@ describe("a click on a word clipped with an apostrophe", () => {
   });
 
   it("is judged by the dictionary again once that one mark is cleared", async () => {
-    const project = cominSung({ en: { comin: "10" } });
-    const { word } = await clicked(project, 1);
-    const cleared = cominSung({ en: Object.fromEntries(Object.entries({ comin: "10" }).filter(([key]) => key !== word)) });
+    const { word } = await clicked(cominSung({ en: { comin: "10" } }), 1);
+    expect(word).toBe("comin");
+    const cleared = cominSung();
 
     expect(stressMarksOf(await checked(cleared, "comin'", overridesFirst(cleared))).map(({ yours }) => yours)).toEqual([false, false]);
   });

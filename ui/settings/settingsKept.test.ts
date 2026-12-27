@@ -1,16 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { allRules, declares } from "../testing/themeRules";
-
-const lastRuleFor = (selector: string) => allRules()
-    .filter(({ selectors }) => selectors.includes(selector))
-    .map(({ body }) => body)
-    .at(-1);
+import { declares, declaresLast } from "../testing/themeRules";
 
 describe("a Settings list you keep, and a question with its buttons", () => {
   it("draws the list's fields as SAW's text fields, padded top and bottom as its buttons are", () => {
     for (const [property, value] of [["background", "var\\(--bg\\)"], ["border", "1px solid var\\(--border\\)"], ["border-radius", "6px"], ["font", "inherit"]])
       expect(declares(".chat-form textarea,\n.chat-form input,\n.settings-kept input", property, value)).toBe(true);
-    expect(lastRuleFor(".settings-kept input")).toMatch(/\spadding: 6px 10px;/);
+    expect(declaresLast(".settings-kept input", "padding", "6px 10px")).toBe(true);
     expect(declares("button", "padding", "6px 14px")).toBe(true);
   });
 

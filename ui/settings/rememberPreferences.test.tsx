@@ -203,7 +203,7 @@ describe("Claude: Remember My Preferences", () => {
   });
 });
 
-describe("the Claude's Memory page's look, as Word Stresses'", () => {
+describe("Claude's Memory looks like Word Stresses", () => {
   const kept = (fake: Fake) => {
     fake.preferencesKept = [SWUNG, D_MINOR];
   };

@@ -54,6 +54,9 @@ export const allRules = () =>
     body,
   }));
 
+export const declaresLast = (selector: string, property: string, value: string) =>
+  declaresIn(allRules().filter(({ selectors }) => selectors.includes(selector)).at(-1)?.body ?? "", property, value);
+
 const tokensIn = (block: string) => Object.fromEntries([...block.matchAll(/\s(--[\w-]+):\s*([^;]+);/g)].map(([, name, value]) => [name, value.trim()]));
 
 export const stylesheetColours = (name: "dark" | "light"): Record<string, string> => {

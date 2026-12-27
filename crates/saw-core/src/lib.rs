@@ -704,6 +704,17 @@ impl TimelineNote {
         Note::new(self.pitch, self.start_tick, self.duration_ticks, self.velocity).sung(self.lyric)
     }
 
+    pub(crate) fn played_as(self, note: Note) -> Self {
+        TimelineNote {
+            pitch: note.pitch,
+            start_tick: note.start_tick,
+            duration_ticks: note.duration_ticks,
+            velocity: note.velocity,
+            lyric: note.lyric,
+            ..self
+        }
+    }
+
     pub(crate) fn timeline_order(&self) -> (u64, u8) {
         (self.start_tick, self.pitch)
     }

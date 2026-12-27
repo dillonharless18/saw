@@ -3645,7 +3645,7 @@ impl Session {
 
     pub(crate) fn transform_notes_by(&mut self, target: TransformTarget, transform: Transform, summary: &str, by: &Proposer) -> Result<&Proposal, TransformError> {
         self.end_drag();
-        let variation = self.project.transformed(target, transform)?.summarised(summary);
+        let variation = self.project.transformed(target, &[transform])?.summarised(summary);
         let variation = self.tried(variation)?;
         Ok(self.open_proposal(variation, by))
     }
@@ -3674,7 +3674,7 @@ impl Session {
 
     fn transformed_as_proposed(&self, joined: &Variation, target: TransformTarget, transform: Transform) -> Result<Variation, TransformError> {
         let as_proposed = self.with_parts_applied(&joined.parts)?;
-        let transformed = as_proposed.transformed(target, transform)?;
+        let transformed = as_proposed.transformed(target, &[transform])?;
         let [part] = transformed.parts.as_slice() else {
             return Err(TransformError::SeveralTracks);
         };

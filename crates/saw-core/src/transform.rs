@@ -233,14 +233,14 @@ impl Project {
         Some(notes)
     }
 
-    pub(crate) fn transformed(&self, target: TransformTarget, transform: Transform) -> Result<Variation, TransformError> {
-        transform.refused_whatever_the_notes()?;
+    pub(crate) fn transformed(&self, target: TransformTarget, transforms: &[Transform]) -> Result<Variation, TransformError> {
+        transforms.iter().try_for_each(|transform| transform.refused_whatever_the_notes())?;
         let notes = self.targeted(target)?;
         let track = notes[0].track;
         if notes.iter().any(|n| n.track != track) {
             return Err(TransformError::SeveralTracks);
         }
-        let added: Vec<Note> = notes.iter().map(|note| self.transform_one(note, transform)).collect::<Result<_, _>>()?;
+        let added: Vec<Note> = notes.iter().map(|note| self.transformed_by_each(note, transforms)).collect::<Result<_, _>>()?;
         if added.iter().zip(&notes).all(|(after, before)| *after == before.as_played()) {
             return Err(TransformError::NothingToChange);
         }
@@ -336,15 +336,22 @@ impl Project {
         })
     }
 
-    fn transform_one(&self, note: &TimelineNote, transform: Transform) -> Result<Note, TransformError> {
+    fn transformed_by_each(&self, first_heard: &TimelineNote, transforms: &[Transform]) -> Result<Note, TransformError> {
+        let last = transforms
+            .iter()
+            .try_fold(*first_heard, |note, transform| self.transform_one(first_heard, &note, *transform).map(|changed| note.played_as(changed)))?;
+        Ok(last.as_played())
+    }
+
+    fn transform_one(&self, first_heard: &TimelineNote, note: &TimelineNote, transform: Transform) -> Result<Note, TransformError> {
         if let Some(refusal) = refused_for_its_sound(note.sound, transform) {
             return Err(refusal);
         }
         let unchanged = note.as_played();
         match transform {
             Transform::Transpose { semitones } => self.transposed(note, semitones),
-            Transform::Quantise { step_ticks } => self.quantised(note, step_ticks),
-            Transform::Swing { step_ticks, percent } => self.swung(note, step_ticks, percent),
+            Transform::Quantise { step_ticks } => self.quantised(first_heard, note, step_ticks),
+            Transform::Swing { step_ticks, percent } => self.swung(first_heard, note, step_ticks, percent),
             Transform::SetVelocity { velocity } => Ok(Note { velocity, ..unchanged }),
             Transform::ScaleVelocity { percent } => Ok(Note {
                 velocity: scaled_velocity(note.velocity, percent),
@@ -395,21 +402,26 @@ impl Project {
         Ok(Note { pitch, ..note.as_played() })
     }
 
-    fn quantised(&self, note: &TimelineNote, step_ticks: u64) -> Result<Note, TransformError> {
-        let shift_of_every_hearing = self.quantise_shift(note.id, SnapGrid::Straight { step: step_ticks }).ok_or(TransformError::NotThere)?;
+    fn quantised(&self, first_heard: &TimelineNote, note: &TimelineNote, step_ticks: u64) -> Result<Note, TransformError> {
+        let shift_of_every_hearing = self.shift_onto(first_heard, note, SnapGrid::Straight { step: step_ticks })?;
         let start_tick = note.start_tick.checked_add_signed(shift_of_every_hearing).ok_or(TransformError::NotThere)?;
         Ok(Note { start_tick, ..note.as_played() })
     }
 
-    fn swung(&self, note: &TimelineNote, step_ticks: u64, percent: u32) -> Result<Note, TransformError> {
+    fn swung(&self, first_heard: &TimelineNote, note: &TimelineNote, step_ticks: u64, percent: u32) -> Result<Note, TransformError> {
         let grid = swung_grid(step_ticks, percent, self.time_signature().ticks_per_bar()).map_err(TransformError::BadSwing)?;
-        let shift_of_every_hearing = self.quantise_shift(note.id, grid).ok_or(TransformError::NotThere)?;
+        let shift_of_every_hearing = self.shift_onto(first_heard, note, grid)?;
         let start_tick = note.start_tick.checked_add_signed(shift_of_every_hearing).ok_or(TransformError::NotThere)?;
         Ok(Note {
             start_tick,
             duration_ticks: length_keeping_its_end(note.start_tick, note.duration_ticks, start_tick),
             ..note.as_played()
         })
+    }
+
+    fn shift_onto(&self, first_heard: &TimelineNote, note: &TimelineNote, grid: SnapGrid) -> Result<i64, TransformError> {
+        let moved_since = note.start_tick as i64 - first_heard.start_tick as i64;
+        self.quantise_shift(note.id, moved_since, grid).ok_or(TransformError::NotThere)
     }
 
     fn moved(&self, note: &TimelineNote, ticks: i64) -> Result<Note, TransformError> {

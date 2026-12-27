@@ -2634,10 +2634,10 @@ impl Project {
         placed.to_clip(target, u64::MAX).expect("the target lies after the clip's start")
     }
 
-    pub(crate) fn quantise_shift(&self, r: NoteRef, grid: SnapGrid) -> Option<i64> {
-        let note = self.note(r)?;
-        let quantised = self.quantised_start(&self.clips_placed([r.clip]), r, note.start_tick, grid);
-        Some(quantised as i64 - note.start_tick as i64)
+    pub(crate) fn quantise_shift(&self, r: NoteRef, moved_since: i64, grid: SnapGrid) -> Option<i64> {
+        let start_in_clip = self.note(r)?.start_tick.checked_add_signed(moved_since)?;
+        let quantised = self.quantised_start(&self.clips_placed([r.clip]), r, start_in_clip, grid);
+        Some(quantised as i64 - start_in_clip as i64)
     }
 
     fn set_starts(&mut self, notes: Vec<(NoteRef, u64)>) -> Vec<(NoteRef, u64)> {

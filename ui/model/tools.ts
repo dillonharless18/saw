@@ -22,7 +22,7 @@ import { RULE_SET_CHOICES, VOICE_LEADING, voiceLeadingAsked, voiceLeadingChecked
 import { MIX_TARGETS, mixCheckAsked } from "./mixCheck";
 import { LANGUAGES, type StressBatch } from "./wordStress/port";
 import { keptCheck, type KeptStressCheck } from "./stressMarks";
-import { forgetting, MARK_ACTIONS, markAsked, markDoneTold, wayChosen, waysTold, WHOLE_SONG, type MarkAsked, type WayAsked } from "./stressMarkRun";
+import { onTheEntryInForce, MARK_ACTIONS, markAsked, markDoneTold, wayChosen, waysTold, WHOLE_SONG, type MarkAsked, type WayAsked } from "./stressMarkRun";
 import { placeNamed, placesListed } from "./stressPlaces";
 import { bundledWays } from "./wordStress/cmudictLoaded";
 import type { WaysOf } from "./wordStress/cmudict";
@@ -2336,7 +2336,7 @@ export function markWordStressTool(bridge: MarkBridge, projectNow: ProjectNow, o
     spec: MARK_WORD_STRESS_SPEC,
     async run(input) {
       const now = projectFrom(projectNow);
-      const asked = forgetting(requested(markAsked(input)), now);
+      const asked = onTheEntryInForce(requested(markAsked(input)), now);
       if (asked.action === "list") {
         return markDoneTold(asked, now, placesListed(now));
       }

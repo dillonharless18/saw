@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { askedOneByOne, chainOf, keyFoundIn, keysTried, keyToClear, known, oneWordKey, thenAskingTheRest, UNKNOWN, wordKey, type StressBatch, type StressSource } from "./port";
+import { askedOneByOne, chainOf, keyFoundIn, keysTried, keyInForce, known, oneWordKey, thenAskingTheRest, UNKNOWN, wordKey, type StressBatch, type StressSource } from "./port";
 
 const sourceKnowing = (name: string, words: Record<string, ReturnType<typeof known>["stresses"]>): StressSource => ({
   name,
@@ -80,8 +80,8 @@ describe("a word as the sources look it up", () => {
     expect(keyFoundIn({ comin: "10" }, "comin'")).toBe("comin");
     expect(keyFoundIn({ comin: "10", "comin'": "01" }, "comin'")).toBe("comin'");
     expect(keyFoundIn({ comin: "10" }, "goin'")).toBeUndefined();
-    expect(keyToClear({ comin: "10" }, "comin'")).toBe("comin");
-    expect(keyToClear({ comin: "10", "comin'": "01" }, "comin'")).toBe("comin'");
-    expect(keyToClear(undefined, "goin'")).toBe("goin'");
+    expect(keyInForce({ comin: "10" }, "comin'")).toBe("comin");
+    expect(keyInForce({ comin: "10", "comin'": "01" }, "comin'")).toBe("comin'");
+    expect(keyInForce(undefined, "goin'")).toBe("goin'");
   });
 });

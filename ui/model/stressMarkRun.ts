@@ -1,6 +1,6 @@
 import { invalidInput, isOneOf, type Checked } from "./toolRequests";
 import { overridesListed } from "./wordStress/overrides";
-import { isStressDigits, keyToClear, LANGUAGES, oneWordKey, stressDigits, withoutEndApostrophes, type Language } from "./wordStress/port";
+import { isStressDigits, keyInForce, LANGUAGES, oneWordKey, stressDigits, withoutEndApostrophes, type Language } from "./wordStress/port";
 import { splitShown, splitsListed, splitTyped } from "./wordStress/splits";
 import type { WordMarks } from "./wordStress/wordsMarked";
 import type { Sounds, Way } from "./wordStress/cmudict";
@@ -66,9 +66,9 @@ function wayAsked(language: Language, word: string, way: unknown): Checked<MarkA
   return { request: { action: "way", language, word, way: Number(way) } };
 }
 
-export function forgetting(asked: MarkAsked, marks: Pick<WordMarks, "stressOverrides" | "wordWays">): MarkAsked {
-  if (asked.action === "clear" && asked.place === WHOLE_SONG) return { ...asked, word: keyToClear(marks.stressOverrides[asked.language], asked.word) };
-  if (asked.action === "way" && asked.way === FORGETS_THE_WAY) return { ...asked, word: keyToClear(marks.wordWays[asked.language], asked.word) };
+export function onTheEntryInForce(asked: MarkAsked, marks: Pick<WordMarks, "stressOverrides" | "wordWays">): MarkAsked {
+  if (asked.action === "clear" && asked.place === WHOLE_SONG) return { ...asked, word: keyInForce(marks.stressOverrides[asked.language], asked.word) };
+  if (asked.action === "way" && asked.way === FORGETS_THE_WAY) return { ...asked, word: keyInForce(marks.wordWays[asked.language], asked.word) };
   return asked;
 }
 

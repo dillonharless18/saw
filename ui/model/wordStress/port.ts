@@ -71,7 +71,7 @@ export function oneWordKey(word: unknown): string | null {
   return key === "" || /\s/.test(word.trim()) ? null : key;
 }
 
-export const keyToClear = (entries: Readonly<Record<string, unknown>> | undefined, key: string): string => keyFoundIn(entries ?? {}, key) ?? key;
+export const keyInForce = (entries: Readonly<Record<string, unknown>> | undefined, key: string): string => keyFoundIn(entries ?? {}, key) ?? key;
 
 export const known = (source: string, stresses: readonly Stress[]): WordStress => ({ stresses, source });
 

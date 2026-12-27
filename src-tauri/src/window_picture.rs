@@ -104,12 +104,12 @@ fn sent_as_png(taken: mpsc::Sender<Shot>) -> RcBlock<dyn Fn(*mut AnyObject, *mut
     })
 }
 
-fn covered_by_the_title_bar(web_view: *mut AnyObject) -> Insets {
+fn covered_by_the_title_bar(web_view: &AnyObject) -> Insets {
     let reports_it: bool = unsafe { msg_send![web_view, respondsToSelector: sel!(obscuredContentInsets)] };
     if reports_it { unsafe { msg_send![web_view, obscuredContentInsets] } } else { Insets::NONE }
 }
 
-fn the_page_only(web_view: *mut AnyObject) -> Retained<AnyObject> {
+fn the_page_only(web_view: &AnyObject) -> Retained<AnyObject> {
     let bounds: Rect = unsafe { msg_send![web_view, bounds] };
     let page = page_rect(bounds.size, covered_by_the_title_bar(web_view));
     let configuration: Retained<AnyObject> = unsafe { msg_send![class!(WKSnapshotConfiguration), new] };
@@ -117,7 +117,7 @@ fn the_page_only(web_view: *mut AnyObject) -> Retained<AnyObject> {
     configuration
 }
 
-fn take_snapshot(web_view: *mut AnyObject, taken: mpsc::Sender<Shot>) {
+fn take_snapshot(web_view: &AnyObject, taken: mpsc::Sender<Shot>) {
     let handler = sent_as_png(taken);
     let configuration = the_page_only(web_view);
     let _: () = unsafe { msg_send![web_view, takeSnapshotWithConfiguration: &*configuration, completionHandler: &*handler] };
@@ -127,7 +127,11 @@ pub(crate) async fn window_png(app: &AppHandle) -> Result<Vec<u8>, String> {
     let window = app.get_webview_window(MAIN_WINDOW).ok_or(NO_WINDOW)?;
     let (taken, shot) = mpsc::channel();
     window
-        .with_webview(move |webview| take_snapshot(webview.inner().cast(), taken))
+        .with_webview(move |webview| {
+            if let Some(web_view) = unsafe { webview.inner().cast::<AnyObject>().as_ref() } {
+                take_snapshot(web_view, taken);
+            }
+        })
         .map_err(|_| NOT_PICTURED)?;
     let waited = tauri::async_runtime::spawn_blocking(move || shot.recv_timeout(LONGEST_WAIT)).await;
     match waited {

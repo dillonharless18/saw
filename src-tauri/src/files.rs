@@ -842,6 +842,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(not(feature = "check-copy"))]
     fn the_users_saw_reopens_its_last_song_at_launch() {
         let (marker, song) = marker_noting_a_song("reopened-at-launch");
 

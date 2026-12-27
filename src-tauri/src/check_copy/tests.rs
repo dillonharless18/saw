@@ -64,6 +64,14 @@ fn the_check_copy_compiles_no_sound_output_keychain_or_music_folder() {
 }
 
 #[test]
+fn the_check_copy_reopens_no_song_at_launch() {
+    let files = include_str!("../files.rs");
+
+    assert!(files.contains("const REOPENS_AT_LAUNCH: bool = !cfg!(feature = \"check-copy\");"));
+    assert_eq!(files.matches("reopen_once(&state.reopen_forgone, REOPENS_AT_LAUNCH, ").count(), 1, "the launch reopen asks REOPENS_AT_LAUNCH");
+}
+
+#[test]
 fn the_script_played_is_the_one_named_at_launch_or_the_smoke_script() {
     assert_eq!(script_given(&args(&["--check-folder", "/scratch", "--check-script", "fails-on-purpose"])), "fails-on-purpose");
     assert_eq!(script_given(&args(&["--check-folder", "/scratch"])), "smoke");

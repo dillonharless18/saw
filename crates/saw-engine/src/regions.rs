@@ -37,6 +37,7 @@ pub struct SequenceRegion {
     pub follows: Option<RegionKey>,
     pub runs_on: bool,
     pub fade: FadeWindow,
+    pub a_render: bool,
 }
 
 impl SequenceRegion {
@@ -135,6 +136,7 @@ fn in_frames(region: &AudioRegion, frame_at: impl Fn(u64) -> u64, level_slot: us
             follows: None,
             runs_on: false,
             fade: FadeWindow::heard_until(region.fades, &frame_at, end_frame),
+            a_render: region.fades.a_render,
         },
         fades: region.fades,
         repeat: region.repeat,

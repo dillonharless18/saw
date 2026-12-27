@@ -155,6 +155,7 @@ pub use reverb::{Reverb, ReverbDial, ReverbSetting};
 pub use rhythm::{Rhythm, Swing, rhythm};
 pub use sample_buffer::SampleBuffer;
 pub use samples::EDGE_FADE_SECONDS;
+use samples::SamplePlayer;
 pub use sides::Sides;
 pub use stereo::Stereo;
 pub use tone_example::{EXAMPLE_ENDINGS, centroid_hz, decoded_example, measure_example, most_example_frames};
@@ -393,6 +394,7 @@ pub struct Sequence {
     master: FrameCurve,
     effect_curves: EffectsCurves,
     cycle: Cycle,
+    song_end: u64,
     clock: Option<FrameClock>,
     tempo_bpm: f64,
     meter: TimeSignature,
@@ -459,6 +461,7 @@ impl Sequence {
             master: curve_in_frames(project.curve(Automated::MasterVolume), frame),
             effect_curves: EffectsCurves::of(project, frame),
             cycle,
+            song_end: end_frame_of(project, sample_rate),
             clock: Some(clock).filter(FrameClock::has_frames),
             tempo_bpm: project.tempo_bpm(),
             meter: project.time_signature(),
@@ -541,6 +544,7 @@ impl Sequence {
             master: FrameCurve::NONE,
             effect_curves: EffectsCurves::NONE,
             cycle: Cycle::OFF,
+            song_end: u64::MAX,
             clock: None,
             tempo_bpm: NO_TEMPO,
             meter: METER_OF_AN_EMPTY_SEQUENCE,
@@ -961,6 +965,7 @@ pub struct AudioProcessor {
     auditioned: DrumKit,
     auditioned_strips: ChannelStrips<AUDITION_SLOTS>,
     live: LiveVoices,
+    ringing_past_the_end: SamplePlayer,
     strips: TrackStrips,
     master: MasterBus,
     playing: bool,
@@ -1067,6 +1072,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             auditioned: DrumKit::new(sample_rate),
             auditioned_strips: ChannelStrips::as_written(sample_rate),
             live: LiveVoices::new(sample_rate),
+            ringing_past_the_end: SamplePlayer::new(sample_rate),
             strips: ChannelStrips::new(sample_rate),
             master: MasterBus::new(sample_rate),
             playing: false,
@@ -1668,6 +1674,7 @@ impl AudioProcessor {
         let was_silent = self.music_is_silent();
         self.advance_fade();
         let click = self.next_click();
+        self.strips.take_all(self.ringing_past_the_end.next_samples());
         if self.music_is_silent() {
             self.take_the_instruments(false, frames_left);
             self.rewind_when_silent(!was_silent);
@@ -2133,6 +2140,7 @@ impl AudioProcessor {
             return;
         }
         self.playing = true;
+        self.ringing_past_the_end.release_all();
         let from = self.sequence.cycle.play_from(self.position, self.cue);
         if from != self.position {
             self.move_to(from);
@@ -2153,6 +2161,7 @@ impl AudioProcessor {
             self.sends.forget_what_deleted_tracks_sent();
         }
         self.live.reroute(rerouted_after_a_load(&self.sequence, &self.strips));
+        self.ringing_past_the_end.reroute(rerouted_after_a_load(&self.sequence, &self.strips));
         self.carry_the_recording_over_from(&old);
         self.carry_the_positions_rendered_over_from(&old);
         self.hand_back_to_be_freed(old);
@@ -2457,6 +2466,7 @@ impl AudioProcessor {
 
     fn seek(&mut self, frame: u64) {
         let frame = self.sequence.cycle.reachable(frame);
+        self.ringing_past_the_end.release_all();
         self.cue = Some(frame);
         self.jump_to(frame);
         let rendered = self.frames_rendered;
@@ -2548,7 +2558,7 @@ impl AudioProcessor {
     }
 
     fn nothing_is_sounding(&self) -> bool {
-        self.music_is_silent() && self.live.is_silent()
+        self.music_is_silent() && self.live.is_silent() && self.ringing_past_the_end.is_silent()
     }
 
     fn settle_the_mix(&mut self) {
@@ -2703,7 +2713,11 @@ impl AudioProcessor {
     }
 
     fn step_on_round_the_cycle(&mut self) {
-        match self.sequence.cycle.after(self.position) {
+        let step = self.sequence.cycle.after(self.position);
+        if !matches!(step, Step::On(_)) && self.sequence.cycle.end() == self.sequence.song_end {
+            self.sources.hand_over_what_rings_on(&mut self.ringing_past_the_end);
+        }
+        match step {
             Step::On(next) => self.position = next,
             Step::Wrap(start) => self.wrap_to(start),
             Step::End(next) => self.run_on_past_the_end(next),

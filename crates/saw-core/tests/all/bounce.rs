@@ -225,3 +225,130 @@ fn a_bounced_instrument_and_a_bounce_of_its_bounce_keep_panning_as_an_instrument
     assert_eq!(pans_as_an_instrument, [false, false, true, true, false]);
     assert!(!song.project.to_file_text().contains("pans_as_an_instrument"), "a song with no bounce is written as before");
 }
+
+const SONG_END_FRAME: u64 = 8 * RATE as u64;
+const A_SECOND_OF_RING_OUT: u64 = RATE as u64;
+
+fn rung_out_file() -> PickedAudio {
+    PickedAudio { file: "audio/Vocal (audio).wav".to_string(), frames: SONG_END_FRAME + A_SECOND_OF_RING_OUT, rate: RATE }
+}
+
+fn bounced_with_its_ring_out(song: &Song) -> (Project, TrackId, saw_core::ClipId) {
+    let mut project = song.project.clone();
+    for command in song.project.bounce_placed(song.vocal, &rung_out_file()).unwrap() {
+        project.apply(command).unwrap();
+    }
+    let bounce = project.tracks()[2].id;
+    let clip = project.tracks()[2].placements[0].clip;
+    (project, bounce, clip)
+}
+
+fn heard_on(project: &Project, track: TrackId) -> Vec<std::ops::Range<u64>> {
+    let track = project.tracks().iter().find(|t| t.id == track).unwrap();
+    project.clips_on(track).into_iter().map(|on| on.heard).collect()
+}
+
+fn the_one_heard(project: &Project, track: TrackId) -> std::ops::Range<u64> {
+    let heard = heard_on(project, track);
+    assert_eq!(heard.len(), 1, "{heard:?}");
+    heard[0].clone()
+}
+
+fn edited(mut project: Project, commands: impl IntoIterator<Item = Command>) -> Project {
+    for command in commands {
+        project.apply(command).unwrap();
+    }
+    project
+}
+
+#[test]
+fn a_bounces_file_is_marked_as_ringing_out_from_where_the_song_ended_and_an_imported_file_is_not() {
+    let song = a_song_with_a_mixed_vocal();
+    let (project, _, clip) = bounced_with_its_ring_out(&song);
+
+    let source = project.clip(clip).unwrap().audio_source().unwrap();
+
+    assert_eq!(source.rings_out_from, Some(SONG_END_FRAME));
+    assert_eq!(saw_core::AudioSource::from(rung_out_file()).rings_out_from, None);
+}
+
+#[test]
+fn a_bounce_still_sounding_at_the_songs_end_is_heard_to_its_own_end_where_imported_audio_is_cut() {
+    let song = a_song_with_a_mixed_vocal();
+    let (project, bounce, _) = bounced_with_its_ring_out(&song);
+    let imported = edited(project.clone(), [project.audio_placed(None, 1, &rung_out_file()).unwrap()]);
+    let import = imported.tracks().last().unwrap().id;
+
+    assert_eq!(the_one_heard(&project, bounce), 0..5 * BAR, "the clip holds five bars and all five are heard");
+    assert_eq!(the_one_heard(&imported, import), 0..4 * BAR, "the same file imported stops at the song's end");
+}
+
+#[test]
+fn a_bounce_rings_on_past_the_end_only_when_the_song_ends_in_its_ring_out() {
+    let song = a_song_with_a_mixed_vocal();
+    let (project, bounce, clip) = bounced_with_its_ring_out(&song);
+
+    let moved_later = edited(project.clone(), [Command::MoveClip { clip, start_tick: BAR, to_track: None }]);
+    let trimmed_and_moved_earlier = edited(project.clone(), [Command::ResizeClip { clip, start_tick: BAR / 2, end_tick: 5 * BAR }, Command::MoveClip { clip, start_tick: 0, to_track: None }]);
+    let longer = edited(project.clone(), [Command::SetLength { bars: 6 }]);
+    let shorter = edited(project.clone(), [Command::SetLength { bars: 3 }]);
+
+    assert_eq!(the_one_heard(&moved_later, bounce), BAR..4 * BAR, "music would be cut, not ring-out: cut as any audio");
+    assert_eq!(the_one_heard(&trimmed_and_moved_earlier, bounce), 0..4 * BAR + BAR / 2, "into its ring-out by the end: heard to its own end");
+    assert_eq!(the_one_heard(&longer, bounce), 0..5 * BAR, "all inside the song");
+    assert_eq!(the_one_heard(&shorter, bounce), 0..3 * BAR, "the end falls in the music: cut there");
+}
+
+#[test]
+fn a_split_or_copied_bounce_and_one_saved_and_opened_keep_ringing_on() {
+    let song = a_song_with_a_mixed_vocal();
+    let (project, bounce, clip) = bounced_with_its_ring_out(&song);
+
+    let split = edited(project.clone(), [Command::SplitClip { clip, bar: 3 }]);
+    let mut copied = project.clone();
+    let other = copied.add_track_of_kind("Copy", TrackKind::Audio);
+    let copied = edited(copied, [Command::DuplicateClip { clip, start_tick: 0, to_track: Some(other) }]);
+    let opened = Project::from_file_text(&project.to_file_text()).unwrap();
+
+    assert_eq!(heard_on(&split, bounce), [0..2 * BAR, 2 * BAR..5 * BAR]);
+    assert_eq!(the_one_heard(&copied, other), 0..5 * BAR);
+    assert_eq!(the_one_heard(&opened, bounce), 0..5 * BAR);
+    assert_eq!(opened.clip(clip).unwrap().audio_source(), project.clip(clip).unwrap().audio_source());
+}
+
+#[test]
+fn a_bounce_of_a_bounce_rings_out_from_where_the_song_ended_in_its_own_file() {
+    let song = a_song_with_a_mixed_vocal();
+    let (project, bounce, _) = bounced_with_its_ring_out(&song);
+    let again = PickedAudio { file: "audio/Vocal (audio) (audio).wav".to_string(), ..rung_out_file() };
+
+    let twice = edited(project.clone(), project.bounce_placed(bounce, &again).unwrap());
+
+    let its_clip = twice.tracks()[3].placements[0].clip;
+    assert_eq!(twice.clip(its_clip).unwrap().audio_source().unwrap().rings_out_from, Some(SONG_END_FRAME));
+    assert_eq!(the_one_heard(&twice, twice.tracks()[3].id), 0..5 * BAR);
+}
+
+#[test]
+fn a_song_saved_before_bounces_rang_out_opens_with_its_audio_cut_at_the_end_as_before() {
+    let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+    project.apply(Command::SetLength { bars: 4 }).unwrap();
+    let imported = edited(project.clone(), [project.audio_placed(None, 1, &rung_out_file()).unwrap()]);
+    let text = imported.to_file_text();
+
+    let opened = Project::from_file_text(&text).unwrap();
+
+    assert!(!text.contains("rings_out_from"), "written as before");
+    assert_eq!(the_one_heard(&opened, opened.tracks()[0].id), 0..4 * BAR);
+}
+
+#[test]
+fn a_saved_ring_out_past_the_last_frame_there_can_be_is_refused_as_damaged() {
+    let song = a_song_with_a_mixed_vocal();
+    let (project, _, _) = bounced_with_its_ring_out(&song);
+    let text = project.to_file_text().replace(&format!("\"rings_out_from\": {SONG_END_FRAME}"), &format!("\"rings_out_from\": {}", u64::MAX));
+
+    let refused = Project::from_file_text(&text).unwrap_err();
+
+    assert!(refused.to_string().contains("rings out from past the last frame there can be"), "{refused}");
+}

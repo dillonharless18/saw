@@ -23,15 +23,18 @@ struct Reading {
     last: Stereo,
     at_frame: u64,
     fade: FadeWindow,
+    a_render: bool,
+    rises_at_once: bool,
 }
 
 impl Reading {
     fn of(region: &SequenceRegion, frame: u64) -> Self {
+        let read_at = region.source_at(frame);
         Self {
             key: region.key,
             buffer: region.buffer.clone(),
             route: Route::Track(region.level_slot),
-            read_at: region.source_at(frame),
+            read_at,
             source_end: region.source_end(),
             heard_for: 0,
             held: true,
@@ -40,6 +43,8 @@ impl Reading {
             last: Stereo::SILENCE,
             at_frame: frame,
             fade: region.fade,
+            a_render: region.a_render,
+            rises_at_once: region.a_render && read_at == 0,
         }
     }
 
@@ -108,7 +113,12 @@ impl Reading {
     }
 
     fn edge_gain(&self, fade: &EdgeFade) -> f32 {
-        if self.runs_on { fade.risen(self.heard_for) } else { fade.at_edges(self.heard_for, self.source_end.saturating_sub(self.read_at)) }
+        let risen = if self.rises_at_once { FULL } else { fade.risen(self.heard_for) };
+        if self.runs_on { risen } else { fade.at_edges(risen, self.source_end.saturating_sub(self.read_at)) }
+    }
+
+    fn rings_on(&self) -> bool {
+        self.a_render && self.held && !self.runs_on && self.read_at < self.source_end
     }
 
     fn held_at_its_seam(&self) -> bool {
@@ -156,12 +166,12 @@ impl Voice {
         })
     }
 
-    fn take_for(&mut self, region: &SequenceRegion, frame: u64) {
+    fn take(&mut self, reading: Reading) {
         *self = Voice {
             replaced: self.sound_on_its_strip(),
             replaced_left: FULL,
             replaced_by: self.reading.as_ref().map_or(self.replaced_by, |r| LeftBy::sound_on(r.route, r.key.track)),
-            reading: Some(Reading::of(region, frame)),
+            reading: Some(reading),
         };
     }
 
@@ -206,8 +216,8 @@ impl EdgeFade {
         (heard_for as f32 / self.frames).min(FULL)
     }
 
-    fn at_edges(&self, heard_for: usize, left: usize) -> f32 {
-        self.risen(heard_for).min(left as f32 / self.frames)
+    fn at_edges(&self, risen: f32, left: usize) -> f32 {
+        risen.min(left as f32 / self.frames)
     }
 
     fn fallen_once(&self, left: f32) -> f32 {
@@ -238,9 +248,21 @@ impl SamplePlayer {
             reading.carry_on_into(region, frame);
             return;
         }
+        self.take(Reading::of(region, frame));
+    }
+
+    fn take(&mut self, reading: Reading) {
         let place = self.voices.iter().position(|v| v.reading.is_none()).unwrap_or_else(|| missed_least(&self.voices));
         self.reached.mark(place);
-        self.voices[place].take_for(region, frame);
+        self.voices[place].take(reading);
+    }
+
+    pub fn hand_over_what_rings_on(&mut self, to: &mut SamplePlayer) {
+        for voice in &mut self.voices {
+            if let Some(reading) = voice.reading.take_if(|reading| reading.rings_on()) {
+                to.take(reading);
+            }
+        }
     }
 
     fn holds(&self, region: &SequenceRegion) -> bool {
@@ -257,6 +279,15 @@ impl SamplePlayer {
             if let Some(reading) = voice.reading.as_mut() {
                 let region = the_region_read_as(regions, reading.key, &reading.buffer);
                 reading.kept_as(region, frame, rerouted);
+            }
+        }
+    }
+
+    pub fn reroute(&mut self, rerouted: impl Fn(Route, u32) -> Route + Copy) {
+        for voice in self.voices.iter_mut() {
+            voice.replaced_by = voice.replaced_by.rerouted(rerouted);
+            if let Some(reading) = voice.reading.as_mut() {
+                reading.route = rerouted(reading.route, reading.key.track);
             }
         }
     }
@@ -340,15 +371,37 @@ mod tests {
         assert_eq!(SamplePlayer::new(SAMPLE_RATE).fade.frames as usize, FADE);
     }
 
+    fn a_region_reading(buffer: &SampleBuffer, source_start: usize, a_render: bool) -> SequenceRegion {
+        let fades = crate::clip_fades::RegionFades { a_render, ..crate::clip_fades::RegionFades::NONE };
+        let region = AudioRegion { track: TrackId(TRACK), start_tick: 0, end_tick: LONG as u64, buffer: buffer.clone(), source_start, source_frames: LONG - source_start, repeat: false, fades };
+        regions_in_frames(&[region], |tick| tick, |_| Some(SLOT)).remove(0)
+    }
+
+    fn first_heard(region: &SequenceRegion, from: u64) -> f32 {
+        let mut player = SamplePlayer::new(SAMPLE_RATE);
+        player.start(region, from);
+        mixed(&mut player).left
+    }
+
+    #[test]
+    fn a_render_read_from_its_files_first_frame_is_heard_at_once_and_any_other_reading_rises_over_3_ms() {
+        let buffer = loud();
+
+        assert_eq!(first_heard(&a_region_reading(&buffer, 0, true), 0), LOUD, "a render from its first frame");
+        assert_eq!(first_heard(&a_region_reading(&buffer, 0, false), 0), 0.0, "imported audio from its first frame");
+        assert_eq!(first_heard(&a_region_reading(&buffer, FADE, true), 0), 0.0, "a render trimmed or split");
+        assert_eq!(first_heard(&a_region_reading(&buffer, 0, true), FADE as u64), 0.0, "a render started part way, as after a seek");
+    }
+
     #[test]
     fn a_voice_rises_from_nothing_into_its_start_falls_to_nothing_into_its_end_and_is_full_between() {
         let fade = fade();
-        assert_eq!(fade.at_edges(0, LONG), 0.0);
-        assert_eq!(fade.at_edges(FADE / 2, LONG), 0.5);
-        assert_eq!(fade.at_edges(FADE, LONG), FULL);
-        assert_eq!(fade.at_edges(LONG, FADE), FULL);
-        assert_eq!(fade.at_edges(LONG, FADE / 4), 0.25);
-        assert_eq!(fade.at_edges(FADE / 2, FADE / 4), 0.25);
+        assert_eq!(fade.at_edges(fade.risen(0), LONG), 0.0);
+        assert_eq!(fade.at_edges(fade.risen(FADE / 2), LONG), 0.5);
+        assert_eq!(fade.at_edges(fade.risen(FADE), LONG), FULL);
+        assert_eq!(fade.at_edges(fade.risen(LONG), FADE), FULL);
+        assert_eq!(fade.at_edges(fade.risen(LONG), FADE / 4), 0.25);
+        assert_eq!(fade.at_edges(fade.risen(FADE / 2), FADE / 4), 0.25);
     }
 
     #[test]

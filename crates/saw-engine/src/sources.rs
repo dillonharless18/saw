@@ -31,6 +31,10 @@ impl Sources {
         self.next_region = sequence.first_region_at_or_after(frame);
     }
 
+    pub fn hand_over_what_rings_on(&mut self, to: &mut SamplePlayer) {
+        self.samples.hand_over_what_rings_on(to);
+    }
+
     pub fn release_every_held_voice(&mut self) {
         self.synth.release_all();
         self.one_note.release_all();

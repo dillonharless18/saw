@@ -20,7 +20,7 @@ Considered and not taken:
 
 ## Consequences
 
-- The song renders the same, after a bounce, up to 3 ms before its end; past the end an audio clip is not heard, so a bounce's ring-out is cut (bug 656), and a bounce sounding from frame 0 fades in over 3 ms (bug 657).
+- The song renders the same after a bounce, from its first frame to the end of its ring-out: a bounce rings on past the song's end and is not faded in at its file's first frame (ADR 171, bugs 656 and 657).
 - A bounce file is twice as large as a 24-bit one would be (about 23 MB a minute).
 - `pans_as_an_instrument` is in a saved song only on such a track; older SAWs ignore it and pan the bounce with the balance law.
 - An undo removes the track and unmutes the original; the file stays in the project's `audio/` folder, as an imported file does.

@@ -178,6 +178,7 @@ pub struct AudioSource {
     pub trimmed_frames: u64,
     pub fades: Fades,
     pub crossfade_frames: u64,
+    pub rings_out_from: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -209,7 +210,7 @@ impl Fades {
 
 impl AudioSource {
     pub fn new(file: impl Into<String>, start_frame: u64, frames: u64, rate: u32) -> Self {
-        AudioSource { file: file.into(), start_frame, frames, rate, trimmed_frames: 0, fades: Fades::NONE, crossfade_frames: 0 }
+        AudioSource { file: file.into(), start_frame, frames, rate, trimmed_frames: 0, fades: Fades::NONE, crossfade_frames: 0, rings_out_from: None }
     }
 
     pub fn faded(self, fades: Fades) -> Self {
@@ -218,6 +219,10 @@ impl AudioSource {
 
     pub fn crossfaded(self, crossfade_frames: u64) -> Self {
         AudioSource { crossfade_frames, ..self }
+    }
+
+    pub fn ringing_out_from(self, rings_out_from: Option<u64>) -> Self {
+        AudioSource { rings_out_from, ..self }
     }
 
     pub fn frames_after(&self, frames_into_the_clip: u64) -> u64 {
@@ -1058,7 +1063,7 @@ impl Project {
             .map(|(placement, clip)| ClipOnTimeline {
                 placement: *placement,
                 clip,
-                heard: placement.heard_within(clip.length_ticks, project_end),
+                heard: placement.heard_within(clip.length_ticks, self.heard_until(placement, clip, project_end)),
                 repeats_heard: placement.repeats_heard(clip.length_ticks, project_end),
             })
             .collect();

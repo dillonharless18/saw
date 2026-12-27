@@ -77,7 +77,8 @@ impl Project {
 
     pub fn bounce_placed(&self, of: TrackId, audio: &PickedAudio) -> Result<Vec<Command>, CommandError> {
         let name = self.bounce_name(of).ok_or(CommandError::UnknownTrack(of))?;
-        let clip = self.audio_import(None, BAR_1, audio)?.clip.named(&name);
+        let song_end = self.frame_at_tick(self.length_ticks(), audio.rate);
+        let clip = ringing_out_from(self.audio_import(None, BAR_1, audio)?.clip.named(&name), song_end);
         Ok(vec![
             Command::PlaceBounce { of, name, clip },
             Command::SetTrackSetting { track: of, setting: TrackSetting::Soloed(false) },
@@ -93,6 +94,25 @@ impl Project {
         let bounced = self.tracks[index].bounced_from(added, empty.name, ClipPlacement::at(clip, 0));
         self.tracks.insert(index + 1, bounced);
         Ok((Vec::new(), Command::RemoveTrack { track: added }))
+    }
+
+    pub(crate) fn heard_until(&self, placement: &ClipPlacement, clip: &Clip, project_end: u64) -> u64 {
+        if self.rings_on_past(project_end, placement, clip) { u64::MAX } else { project_end }
+    }
+
+    fn rings_on_past(&self, project_end: u64, placement: &ClipPlacement, clip: &Clip) -> bool {
+        let Some(source) = clip.audio_source() else { return false };
+        let Some(rings_out_from) = source.rings_out_from else { return false };
+        let clock = self.clock(source.rate);
+        let heard_for_by_the_end = clock.frame_at(project_end).saturating_sub(clock.frame_at(placement.start_tick));
+        placement.start_tick < project_end && source.first_frame_heard().saturating_add(heard_for_by_the_end) >= rings_out_from
+    }
+}
+
+fn ringing_out_from(clip: Clip, song_end: u64) -> Clip {
+    match clip.content {
+        ClipContent::Audio(source) => Clip { content: ClipContent::Audio(source.ringing_out_from(Some(song_end))), ..clip },
+        ClipContent::Midi { .. } => clip,
     }
 }
 

@@ -151,6 +151,7 @@ fn fades_of(on: &ClipOnTimeline<'_>, source: &AudioSource, device_rate: u32) -> 
         out_frames: length_at_rate(source.fades.out_frames, source.rate, device_rate),
         crossing_in: Crossing::NONE,
         crossing_out: Crossing::NONE,
+        a_render: source.rings_out_from.is_some(),
     }
 }
 

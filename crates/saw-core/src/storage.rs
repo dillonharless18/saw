@@ -553,6 +553,8 @@ struct ClipFile {
     fade_out_frames: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     crossfade_frames: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    rings_out_from: Option<u64>,
 }
 
 #[derive(Serialize, Deserialize, Default, PartialEq, Eq, Clone, Copy)]
@@ -886,6 +888,7 @@ impl From<&(ClipId, Clip)> for ClipFile {
             fade_in_frames: None,
             fade_out_frames: None,
             crossfade_frames: None,
+            rings_out_from: None,
         };
         match &clip.content {
             ClipContent::Midi { notes } => ClipFile {
@@ -903,6 +906,7 @@ impl From<&(ClipId, Clip)> for ClipFile {
                 fade_in_frames: Some(source.fades.in_frames).filter(|fade| *fade > 0),
                 fade_out_frames: Some(source.fades.out_frames).filter(|fade| *fade > 0),
                 crossfade_frames: Some(source.crossfade_frames).filter(|crossfade| *crossfade > 0),
+                rings_out_from: source.rings_out_from,
                 ..common_to_every_kind
             },
         }
@@ -1791,6 +1795,7 @@ impl ClipFile {
             || self.fade_in_frames.is_some()
             || self.fade_out_frames.is_some()
             || self.crossfade_frames.is_some()
+            || self.rings_out_from.is_some()
     }
 
     fn into_notes(self) -> Result<(ClipContent, u32), StorageError> {
@@ -1820,7 +1825,8 @@ impl ClipFile {
         )
         .trimmed(self.trimmed_frames.unwrap_or(0))
         .faded(Fades { in_frames: self.fade_in_frames.unwrap_or(0), out_frames: self.fade_out_frames.unwrap_or(0) })
-        .crossfaded(self.crossfade_frames.unwrap_or(0));
+        .crossfaded(self.crossfade_frames.unwrap_or(0))
+        .ringing_out_from(self.rings_out_from);
         check_audio_source(clip, &source)?;
         Ok(source)
     }
@@ -1847,6 +1853,9 @@ fn check_audio_source(clip: u32, source: &AudioSource) -> Result<(), StorageErro
     }
     if source.fades.in_frames.max(source.fades.out_frames).max(source.crossfade_frames) > most_frames_placed_at(source.rate) {
         return Err(damaged(format!("audio clip {clip} fades for longer than a clip can last")));
+    }
+    if source.rings_out_from.is_some_and(|from| from > most_frames_placed_at(source.rate)) {
+        return Err(damaged(format!("audio clip {clip} rings out from past the last frame there can be")));
     }
     Ok(())
 }

@@ -11,11 +11,12 @@ pub struct RegionFades {
     pub out_frames: usize,
     pub crossing_in: Crossing,
     pub crossing_out: Crossing,
+    pub a_render: bool,
 }
 
 impl RegionFades {
     pub const NONE: RegionFades =
-        RegionFades { clip_start_tick: 0, clip_end_tick: 0, in_frames: 0, out_frames: 0, crossing_in: Crossing::NONE, crossing_out: Crossing::NONE };
+        RegionFades { clip_start_tick: 0, clip_end_tick: 0, in_frames: 0, out_frames: 0, crossing_in: Crossing::NONE, crossing_out: Crossing::NONE, a_render: false };
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

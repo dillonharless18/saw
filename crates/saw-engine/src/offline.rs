@@ -29,7 +29,7 @@ impl PlayingThrough {
         PlayingThrough { master_effects: Vec::new(), ..self }
     }
 
-    fn handed_to(self, handle: &mut EngineHandle, processor: &mut AudioProcessor) {
+    pub fn handed_to(self, handle: &mut EngineHandle, processor: &mut AudioProcessor) {
         for (track, instrument) in self.instruments {
             handle.play_through(track, instrument);
             taken_in_full(handle, processor);

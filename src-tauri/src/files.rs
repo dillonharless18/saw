@@ -45,6 +45,7 @@ mod summaries_given_back;
 const PROJECTS_FOLDER_IN_MUSIC: &str = "SAW";
 
 const LAST_PROJECT_MARKER: &str = "last-project.txt";
+const REOPENS_AT_LAUNCH: bool = !cfg!(feature = "check-copy");
 
 #[cfg(any(test, not(feature = "check-copy")))]
 fn projects_folder_in(music: &Path) -> PathBuf {
@@ -627,7 +628,7 @@ pub(crate) fn reopen_last_project(app: AppHandle, state: tauri::State<'_, AppSta
 
 #[expect(clippy::disallowed_methods, reason = "bug 458: the reopen at launch swaps the last project in without checking for an edit made before it finishes")]
 fn reopened_at_launch(app: &AppHandle, state: &AppState) -> Result<Option<OpenedProject>, String> {
-    reopen_once(&state.reopen_forgone, || {
+    reopen_once(&state.reopen_forgone, REOPENS_AT_LAUNCH, || {
         if let Some(copy) = safety_copy::never_saved_chosen_at_launch(state, safety_copy::asked_with_an_alert(app)) {
             return never_saved_brought_back(app, state, copy).map(Some);
         }
@@ -648,8 +649,8 @@ fn never_saved_brought_back(app: &AppHandle, state: &AppState, SafetyCopy { open
     Ok(OpenedProject { project: opened.view, name: None, notice: opened.notice })
 }
 
-fn reopen_once<T>(asked: &AtomicBool, reopen: impl FnOnce() -> Result<Option<T>, String>) -> Result<Option<T>, String> {
-    if asked.swap(true, Ordering::SeqCst) {
+fn reopen_once<T>(asked: &AtomicBool, reopens: bool, reopen: impl FnOnce() -> Result<Option<T>, String>) -> Result<Option<T>, String> {
+    if asked.swap(true, Ordering::SeqCst) || !reopens {
         return Ok(None);
     }
     reopen()
@@ -825,10 +826,28 @@ mod tests {
     fn the_last_project_is_reopened_only_on_the_first_ask() {
         let asked = AtomicBool::new(false);
 
-        let first = reopen_once(&asked, || Ok(Some("dembow")));
-        let second = reopen_once(&asked, || -> Result<Option<&str>, String> { panic!("reopened twice") });
+        let first = reopen_once(&asked, true, || Ok(Some("dembow")));
+        let second = reopen_once(&asked, true, || -> Result<Option<&str>, String> { panic!("reopened twice") });
 
         assert_eq!((first, second), (Ok(Some("dembow")), Ok(None)));
+    }
+
+    #[test]
+    fn the_check_copy_reopens_nothing_at_launch_and_the_ask_is_used_up() {
+        let asked = AtomicBool::new(false);
+
+        let reopened = reopen_once(&asked, false, || -> Result<Option<&str>, String> { panic!("the check copy reopened a song") });
+
+        assert_eq!((reopened, asked.load(Ordering::SeqCst)), (Ok(None), true));
+    }
+
+    #[test]
+    fn the_users_saw_reopens_its_last_song_at_launch() {
+        let (marker, song) = marker_noting_a_song("reopened-at-launch");
+
+        let reopened = reopen_once(&AtomicBool::new(false), REOPENS_AT_LAUNCH, || reopened_as_noted(&marker, |folder| Ok(folder.to_path_buf())).transpose());
+
+        assert_eq!(reopened, Ok(Some(song)));
     }
 
     #[test]
@@ -837,7 +856,7 @@ mod tests {
 
         crate::made_new(&state, Project::empty(saw_core::TimeSignature::new(4, 4)), crate::testing::whatever_stands).unwrap();
 
-        assert_eq!(reopen_once(&state.reopen_forgone, || -> Result<Option<&str>, String> { panic!("reopened over it") }), Ok(None));
+        assert_eq!(reopen_once(&state.reopen_forgone, true, || -> Result<Option<&str>, String> { panic!("reopened over it") }), Ok(None));
     }
 
     #[test]

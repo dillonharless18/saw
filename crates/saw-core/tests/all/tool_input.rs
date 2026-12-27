@@ -107,7 +107,7 @@ fn every_field_an_operation_could_take(tool: &str, operation: &str) -> Value {
         "set_aside_proposals" if operation == "list" => json!({ "proposal": null }),
         "change_track" => json!({ "track": "Bass", "name": "Bass 2", "sound": SOUNDS[0].id(), "amount": 1, "setting": "volume", "points": [], "plugin": "au:aumu:Smpl:ACME", "sound_settings": "breath 0.3", "controls": "Cutoff 800" }),
         "change_clip" => json!({ "track": "Bass", "bar": 2, "name": "Fill", "to_bar": 3, "start_bar": 2, "end_bar": 4, "to_track": "Lead", "seconds": 1.5 }),
-        "transform_notes" => json!({ "target": "bars", "track": "Bass", "start_bar": 1, "end_bar": 2, "semitones": 1, "step": "1/8", "count": 1, "velocity": 10, "percent": 50, "summary": "Changed." }),
+        "transform_notes" => json!({ "target": "bars", "track": "Bass", "start_bar": 1, "end_bar": 2, "operations": [{ "operation": operation, "semitones": 1, "step": "1/8", "count": 1, "velocity": 10, "percent": 50 }], "extend": false, "summary": "Changed." }),
         "set_aside_proposals" => json!({ "proposal": 1 }),
         other => panic!("{other} has no operations to try"),
     }
@@ -115,7 +115,9 @@ fn every_field_an_operation_could_take(tool: &str, operation: &str) -> Value {
 
 fn read_as(tool: &str, operation: &str) -> Result<Value, String> {
     let mut fields = every_field_an_operation_could_take(tool, operation);
-    fields["operation"] = json!(operation);
+    if fields.get("operations").is_none() {
+        fields["operation"] = json!(operation);
+    }
     tool_request(tool, &fields, &fields.to_string())
 }
 
@@ -128,7 +130,7 @@ fn every_tool_the_core_reads_lists_its_fields() {
 
 #[test]
 fn every_operation_listed_is_one_the_core_reads_and_one_not_listed_is_refused() {
-    let with_operations: Vec<&str> = TOOLS_THE_CORE_READS.into_iter().filter(|tool| fields_of(tool).iter().any(|field| field == "operation")).collect();
+    let with_operations: Vec<&str> = TOOLS_THE_CORE_READS.into_iter().filter(|tool| !operations_of(tool).is_empty()).collect();
     assert_eq!(with_operations, ["transform_notes", "change_track", "change_clip", "set_aside_proposals"]);
     for tool in with_operations {
         for operation in operations_of(tool) {

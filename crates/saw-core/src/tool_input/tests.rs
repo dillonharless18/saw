@@ -146,26 +146,50 @@ fn copy_bars_of_the_selection_reads_to_start_bar_0_as_straight_after_it_but_not_
 #[test]
 fn transform_notes_reads_an_operation_on_bars_or_the_selection() {
     assert_eq!(
-        asked("transform_notes", json!({ "target": "bars", "track": "Synth", "start_bar": 2, "end_bar": 3, "operation": "move", "step": "1/8", "count": -2, "summary": "The synth a beat early." })),
-        json!({ "target": "bars", "track": "Synth", "startBar": 2, "endBar": 3, "pitches": "", "transform": { "type": "move", "ticks": -960 }, "summary": "The synth a beat early." })
+        asked("transform_notes", json!({ "target": "bars", "track": "Synth", "start_bar": 2, "end_bar": 3, "operations": [{ "operation": "move", "step": "1/8", "count": -2 }], "extend": false, "summary": "The synth a beat early." })),
+        json!({ "target": "bars", "track": "Synth", "startBar": 2, "endBar": 3, "pitches": "", "transforms": [{ "type": "move", "ticks": -960 }], "extend": false, "summary": "The synth a beat early." })
     );
     assert_eq!(
-        asked("transform_notes", json!({ "target": "selection", "operation": "set_velocity", "velocity": 90, "summary": "Every hit as hard." })),
-        json!({ "target": "selection", "transform": { "type": "setVelocity", "velocity": 90 }, "summary": "Every hit as hard." })
+        asked("transform_notes", json!({ "target": "selection", "operations": [{ "operation": "set_velocity", "velocity": 90 }], "extend": true, "summary": "Every hit as hard." })),
+        json!({ "target": "selection", "transforms": [{ "type": "setVelocity", "velocity": 90 }], "extend": true, "summary": "Every hit as hard." })
     );
+}
+
+#[test]
+fn transform_notes_reads_its_operations_in_order_each_with_its_placeholders_left_unused() {
+    let up_a_fifth_and_softer = json!([
+        { "operation": "transpose", "semitones": 7, "step": "none", "count": 0, "velocity": 0, "percent": 0 },
+        { "operation": "scale_velocity", "semitones": 0, "step": "none", "count": 0, "velocity": 0, "percent": 80 },
+    ]);
+
+    let read = asked("transform_notes", json!({ "target": "selection", "operations": up_a_fifth_and_softer, "extend": false, "summary": "Up a fifth, softer." }));
+
+    assert_eq!(read["transforms"], json!([{ "type": "transpose", "semitones": 7 }, { "type": "scaleVelocity", "percent": 80 }]));
+}
+
+#[test]
+fn transform_notes_refuses_no_operations_and_any_one_it_cannot_read() {
+    let with = |operations: Value| json!({ "target": "selection", "operations": operations, "extend": false, "summary": "x" });
+    let up = json!({ "operation": "transpose", "semitones": 7 });
+
+    for wrong in [json!([]), json!([up, { "operation": "tidy" }]), json!([up, { "operation": "scale_velocity", "percent": 0 }]), json!(up)] {
+        assert!(refusal("transform_notes", with(wrong.clone())).starts_with("INVALID_INPUT: transform_notes needs"), "{wrong}");
+    }
+    let flat_as_before = json!({ "target": "selection", "operation": "transpose", "semitones": 7, "summary": "x" });
+    assert!(refusal("transform_notes", flat_as_before).contains("operations (a list of one or more, done in order"));
 }
 
 #[test]
 fn transform_notes_over_bars_keeps_to_the_pitches_named() {
     assert_eq!(
-        asked("transform_notes", json!({ "target": "bars", "track": "Drums", "start_bar": 1, "end_bar": 2, "pitches": "closed-hat, open-hat", "operation": "change_velocity", "velocity": -10, "summary": "Softer hats." })),
-        json!({ "target": "bars", "track": "Drums", "startBar": 1, "endBar": 2, "pitches": "closed-hat, open-hat", "transform": { "type": "changeVelocity", "amount": -10 }, "summary": "Softer hats." })
+        asked("transform_notes", json!({ "target": "bars", "track": "Drums", "start_bar": 1, "end_bar": 2, "pitches": "closed-hat, open-hat", "operations": [{ "operation": "change_velocity", "velocity": -10 }], "summary": "Softer hats." })),
+        json!({ "target": "bars", "track": "Drums", "startBar": 1, "endBar": 2, "pitches": "closed-hat, open-hat", "transforms": [{ "type": "changeVelocity", "amount": -10 }], "extend": false, "summary": "Softer hats." })
     );
 }
 
 #[test]
 fn transform_notes_refuses_pitches_with_the_selection() {
-    let refused = refusal("transform_notes", json!({ "target": "selection", "pitches": "closed-hat", "operation": "change_velocity", "velocity": -10, "summary": "Softer hats." }));
+    let refused = refusal("transform_notes", json!({ "target": "selection", "pitches": "closed-hat", "operations": [{ "operation": "change_velocity", "velocity": -10 }], "summary": "Softer hats." }));
 
     assert!(refused.starts_with("INVALID_INPUT: transform_notes needs target"), "{refused}");
     assert!(refused.contains("pitches is \"\" unless target is \"bars\""), "{refused}");
@@ -175,7 +199,7 @@ fn proposing_calls() -> [(&'static str, Value); 3] {
     [
         ("write_notes", json!({ "track": "Synth", "start_bar": 1, "end_bar": 1, "notes": "" })),
         ("copy_bars", json!({ "track": "Synth", "from_start_bar": 1, "from_end_bar": 1, "to_start_bar": 2, "times": 1, "on_top": false })),
-        ("transform_notes", json!({ "target": "selection", "operation": "transpose", "semitones": 2 })),
+        ("transform_notes", json!({ "target": "selection", "operations": [{ "operation": "transpose", "semitones": 2 }] })),
     ]
 }
 
@@ -209,19 +233,18 @@ fn each_proposing_tool_refuses_a_call_without_a_summary_or_with_a_blank_one_sayi
 #[test]
 fn transform_notes_refuses_saying_every_operation_with_its_fields_and_values() {
     assert_eq!(
-        refusal("transform_notes", json!({ "target": "everything", "operation": "transpose", "semitones": 2 })),
+        refusal("transform_notes", json!({ "target": "everything", "operations": [{ "operation": "transpose", "semitones": 2 }] })),
         "INVALID_INPUT: transform_notes needs target (\"selection\", or \"bars\" with track, start_bar and end_bar, and pitches naming the pitches or pads \
-to keep to, separated by commas, or \"\" for every pitch; pitches is \"\" unless target is \"bars\"), and operation with its own value: \
-transpose with semitones (a whole number, not 0, at most 127 either way), quantise with step (1/4, 1/8, 1/16, 1/32), swing with step and percent (step 1/8 or 1/16, percent a whole number from 50 (straight) to 75), snap_ends with step (1/4, 1/8, 1/16, 1/32), \
+to keep to, separated by commas, or \"\" for every pitch; pitches is \"\" unless target is \"bars\"), operations (a list of one or more, done in order, \
+each an operation with its own value: transpose with semitones (a whole number, not 0, at most 127 either way), quantise with step (1/4, 1/8, 1/16, 1/32), swing with step and percent (step 1/8 or 1/16, percent a whole number from 50 (straight) to 75), snap_ends with step (1/4, 1/8, 1/16, 1/32), \
 set_velocity with velocity (1 to 127), scale_velocity with percent (a whole number above 0), change_velocity with velocity (a whole number, not 0, at most 126 either way, \
 negative for softer), move with step and count (a whole number, not 0, negative for earlier), set_length with step and count (a whole number from 1), \
 change_length with step and count (a whole number, not 0, negative for shorter), scale_length with percent (a whole number above 0), \
-or shift_pad with count (a whole number, not 0, negative for down); count is at most 32000 either way. \
-Got {\"operation\":\"transpose\",\"semitones\":2,\"target\":\"everything\"}"
+or shift_pad with count (a whole number, not 0, negative for down); count is at most 32000 either way) and extend (true or false). \
+Got {\"operations\":[{\"operation\":\"transpose\",\"semitones\":2}],\"target\":\"everything\"}"
     );
     for wrong in [json!({ "operation": "transpose", "semitones": 0 }), json!({ "operation": "quantise", "step": "constructor" }), json!({ "operation": "tidy" })] {
-        let mut fields = wrong.clone();
-        fields["target"] = json!("selection");
+        let fields = json!({ "target": "selection", "operations": [wrong] });
         assert!(refusal("transform_notes", fields).starts_with("INVALID_INPUT: transform_notes needs"), "{wrong}");
     }
 }
@@ -712,8 +735,8 @@ fn pick_variation_needs_a_variation_and_takes_no_track_as_every_track() {
 fn transform_notes_refuses_a_whole_number_at_either_end_of_what_json_holds_for_every_operation_that_takes_one() {
     for (operation, field) in [("move", "count"), ("change_length", "count"), ("set_length", "count"), ("shift_pad", "count"), ("transpose", "semitones"), ("change_velocity", "velocity")] {
         for number in [i64::MIN, i64::MIN + 1, i64::MAX] {
-            let mut fields = json!({ "target": "selection", "operation": operation, "step": "1/16", "summary": "x" });
-            fields[field] = json!(number);
+            let mut fields = json!({ "target": "selection", "operations": [{ "operation": operation, "step": "1/16" }], "summary": "x" });
+            fields["operations"][0][field] = json!(number);
             let refused = std::panic::catch_unwind(|| refusal("transform_notes", fields));
             assert!(refused.as_ref().is_ok_and(|said| said.starts_with("INVALID_INPUT: transform_notes needs")), "{operation} {field} {number}: {refused:?}");
         }
@@ -723,10 +746,10 @@ fn transform_notes_refuses_a_whole_number_at_either_end_of_what_json_holds_for_e
 #[test]
 fn transform_notes_reads_its_largest_count_at_its_coarsest_step_a_quarter_note_and_refuses_one_more() {
     assert_eq!(Grid::ALL.map(Grid::ticks).into_iter().max(), Some(960));
-    let on = |operation: &str, count: i64| json!({ "target": "selection", "operation": operation, "step": "1/4", "count": count, "summary": "x" });
+    let on = |operation: &str, count: i64| json!({ "target": "selection", "operations": [{ "operation": operation, "step": "1/4", "count": count }], "summary": "x" });
     for (operation, counts) in [("move", &[-32_000, 32_000][..]), ("change_length", &[-32_000, 32_000]), ("set_length", &[32_000])] {
         for &count in counts {
-            let ticks = asked("transform_notes", on(operation, count))["transform"]["ticks"].clone();
+            let ticks = asked("transform_notes", on(operation, count))["transforms"][0]["ticks"].clone();
             assert_eq!(ticks, json!(count.signum() * 30_720_000), "{operation} {count}");
             let one_more = count + count.signum();
             assert!(refusal("transform_notes", on(operation, one_more)).starts_with("INVALID_INPUT: transform_notes needs"), "{operation} {one_more}");
@@ -942,10 +965,10 @@ fn a_change_track_operation_is_about_plugins_exactly_when_the_plugin_operations_
 
 #[test]
 fn swing_is_asked_with_a_step_and_a_percent_and_the_core_judges_which_it_can_swing() {
-    let swing = |step: &str, percent: i64| json!({ "target": "selection", "operation": "swing", "step": step, "percent": percent, "summary": "The hats swing." });
+    let swing = |step: &str, percent: i64| json!({ "target": "selection", "operations": [{ "operation": "swing", "step": step, "percent": percent }], "summary": "The hats swing." });
 
-    assert_eq!(asked("transform_notes", swing("1/8", 60))["transform"], json!({ "type": "swing", "stepTicks": 480, "percent": 60 }));
-    assert_eq!(asked("transform_notes", swing("1/4", 80))["transform"], json!({ "type": "swing", "stepTicks": 960, "percent": 80 }));
+    assert_eq!(asked("transform_notes", swing("1/8", 60))["transforms"][0], json!({ "type": "swing", "stepTicks": 480, "percent": 60 }));
+    assert_eq!(asked("transform_notes", swing("1/4", 80))["transforms"][0], json!({ "type": "swing", "stepTicks": 960, "percent": 80 }));
     assert!(refusal("transform_notes", swing("1/8", -1)).starts_with("INVALID_INPUT: transform_notes needs"));
 }
 

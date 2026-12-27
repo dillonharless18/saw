@@ -3,7 +3,7 @@ use std::time::SystemTime;
 
 use saw_core::tool_input::{ClipChangeAsked, MixAsked, SettingsAsked, TrackChangeAsked};
 use saw_core::{
-    BarsAndBeats, BarsCopied, BarsCopy, BringBackError, ControlsAsked, ControlsChanged, Grid, BroughtBack, ClipChange, ClipId, KeyChange, MixDone, NoteRef, NotesCopy, NotesWrite, Part, Picked, PickedAudio, Proposal, Session, SettingsChange, Track, TrackChange, TrackChangeError, TrackId, Transform,
+    BarsAndBeats, BarsCopied, BarsCopy, NotesTransformed, BringBackError, ControlsAsked, ControlsChanged, Grid, BroughtBack, ClipChange, ClipId, KeyChange, MixDone, NoteRef, NotesCopy, NotesWrite, Part, Picked, PickedAudio, Proposal, Session, SettingsChange, Track, TrackChange, TrackChangeError, TrackId, Transform,
     TransformTarget, Variation, WordsLeft, open_proposal_set_aside_in_words, quoted_name,
 };
 use serde::{Deserialize, Serialize};
@@ -131,7 +131,8 @@ pub(crate) struct NotesTransformDto {
     start_bar: Option<u32>,
     end_bar: Option<u32>,
     pitches: Option<String>,
-    transform: TransformDto,
+    transforms: Vec<TransformDto>,
+    into: Option<u32>,
     summary: String,
 }
 
@@ -267,22 +268,32 @@ impl NotesChosen {
     }
 }
 
+fn what_the_transforms_did(transforms: &[Transform]) -> String {
+    transforms.iter().copied().map(what_the_transform_did).collect::<Vec<_>>().join(", then ")
+}
+
 fn transform_summary(proposed: &Proposal, done: &str, missed: Option<&str>) -> String {
     format!(
-        "Proposed: {} note(s) {done}; every other note is untouched.{}{} The user sees the proposal in their editor, \
-         can hear it, and decides whether to accept it. The music has not changed, so another \
-         transform_notes call would start again from the music as it is and set this proposal aside.",
-        proposed.variations[0].notes_changed(),
+        "Proposed the notes {done}; every other note is untouched.{}{} The user sees the proposal in their editor, \
+         can hear it, and decides whether to accept it. The music has not changed.",
         missed.map(|words| format!(" {words}")).unwrap_or_default(),
         as_picked_on_the_card(Some(proposed)),
     )
 }
 
-fn notes_transformed(session: &mut Session, chosen: &NotesChosen, transform: Transform, summary: &str) -> Result<String, String> {
+struct Transforming<'a> {
+    transforms: &'a [Transform],
+    summary: &'a str,
+    into: Option<u32>,
+}
+
+fn notes_transformed(session: &mut Session, chosen: &NotesChosen, asked: Transforming) -> Result<String, String> {
     proposed_telling_what_was_set_aside(session, |session| {
-        let missed = session.project().pitches_starting_nowhere_in_words(chosen.target()).map_err(|e| e.to_string())?;
-        let proposed = session.transform_notes_with_summary(chosen.target(), transform, summary).map_err(|e| e.to_string())?;
-        Ok(transform_summary(proposed, &what_the_transform_did(transform), missed.as_deref()))
+        let target = chosen.target();
+        let missed = session.project().pitches_starting_nowhere_in_words(target).map_err(|e| e.to_string())?;
+        let Transforming { transforms, summary, into } = asked;
+        let proposed = session.transform_notes_with(NotesTransformed { target, transforms, summary, into }).map_err(|e| e.to_string())?;
+        Ok(transform_summary(proposed, &what_the_transforms_did(transforms), missed.as_deref()))
     })
 }
 
@@ -299,12 +310,14 @@ fn notes_transform_asked(state: &AppState, request: NotesTransformDto) -> Result
         start_bar,
         end_bar,
         pitches,
-        transform,
+        transforms,
+        into,
         summary,
     } = request;
     let chosen = NotesChosen::asked(notes, track, (start_bar, end_bar), pitches)?;
+    let transforms: Vec<Transform> = transforms.into_iter().map(Transform::from).collect();
     let mut session = session_taken_now(&state.session)?;
-    let summary = notes_transformed(&mut session, &chosen, Transform::from(transform), &summary)?;
+    let summary = notes_transformed(&mut session, &chosen, Transforming { transforms: &transforms, summary: &summary, into })?;
     let session = play_session(state, session)?;
     Ok(WriteResult::of(summary, &session))
 }
@@ -1759,7 +1772,7 @@ mod tests {
         NotesChosen::asked(notes, track, (start_bar, end_bar), pitches)
     }
 
-    const QUANTISE: &str = r#""transform":{"type":"quantise","stepTicks":240},"summary":"The synth tightened to sixteenths.""#;
+    const QUANTISE: &str = r#""transforms":[{"type":"quantise","stepTicks":240}],"into":null,"summary":"The synth tightened to sixteenths.""#;
 
     #[test]
     fn a_transform_acts_on_the_notes_given_or_on_a_tracks_bars() {
@@ -1789,18 +1802,34 @@ mod tests {
     }
 
     #[test]
-    fn a_transform_summary_says_what_was_done_and_that_another_call_starts_again() {
-        let transform: Transform = serde_json::from_str::<TransformDto>(r#"{"type":"transpose","semitones":-3}"#).unwrap().into();
-        let done = what_the_transform_did(transform);
+    fn a_transform_summary_says_what_each_operation_did_in_order_and_what_the_card_shows() {
+        let down: Transform = serde_json::from_str::<TransformDto>(r#"{"type":"transpose","semitones":-3}"#).unwrap().into();
+        let softer = Transform::ScaleVelocity { percent: 80 };
         let mut session = demo_session();
-        let bar_1 = TransformTarget::Bars { track: "Synth", start_bar: 1, end_bar: 1, pitches: "" };
-        let proposed = session.transform_notes(bar_1, transform).unwrap().clone();
+        let bar_1 = NotesChosen::Bars { track: "Synth".to_string(), start_bar: 1, end_bar: 1, pitches: String::new() };
+
+        let said = notes_transformed(&mut session, &bar_1, Transforming { transforms: &[down, softer], summary: "", into: None }).unwrap();
+
         assert_eq!(
-            transform_summary(&proposed, &done, None),
-            "Proposed: 9 note(s) transposed down by 3 semitone(s); every other note is untouched. The card shows: \
-             \"Synth\": 9 note(s) (9 transposed). The user sees the proposal in their editor, can hear it, and decides whether to accept it. The music has not changed, so \
-             another transform_notes call would start again from the music as it is and set this proposal aside."
+            said,
+            "Proposed the notes transposed down by 3 semitone(s), then played 80% as hard; every other note is untouched. The card shows: \
+             \"Synth\": 9 note(s) (9 transposed, 9 softer). The user sees the proposal in their editor, can hear it, and decides whether to accept it. \
+             The music has not changed."
         );
+    }
+
+    #[test]
+    fn a_transform_into_the_open_proposal_joins_it_and_sets_nothing_aside() {
+        let mut session = demo_session();
+        transpose_bar_1(&mut session).unwrap();
+        let open = session.proposal().unwrap().id;
+        let bar_2 = NotesChosen::Bars { track: "Synth".to_string(), start_bar: 2, end_bar: 2, pitches: String::new() };
+
+        let said = notes_transformed(&mut session, &bar_2, Transforming { transforms: &[Transform::ScaleVelocity { percent: 50 }], summary: "", into: Some(open) }).unwrap();
+
+        assert_eq!(session.proposal().unwrap().id, open);
+        assert!(!said.contains("was set aside"), "{said}");
+        assert!(session.set_aside_now().is_empty());
     }
 
     #[test]
@@ -1831,10 +1860,10 @@ mod tests {
         let mut session = a_bass_of_a_g2_and_an_a2_in_bar_1();
         let some = NotesChosen::Bars { track: "Bass".to_string(), start_bar: 1, end_bar: 1, pitches: "G2, C3, D3".to_string() };
 
-        let said = notes_transformed(&mut session, &some, Transform::ChangeVelocity { amount: 10 }, "The G harder.").unwrap();
+        let said = notes_transformed(&mut session, &some, harder("The G harder.")).unwrap();
 
         assert!(
-            said.starts_with("Proposed: 1 note(s) made 10 harder; every other note is untouched. No C3 or D3 starts in those bars, so none was changed."),
+            said.starts_with("Proposed the notes made 10 harder; every other note is untouched. No C3 or D3 starts in those bars, so none was changed."),
             "{said}"
         );
     }
@@ -1844,7 +1873,7 @@ mod tests {
         let mut session = a_bass_of_a_g2_and_an_a2_in_bar_1();
         let both = NotesChosen::Bars { track: "Bass".to_string(), start_bar: 1, end_bar: 1, pitches: "G2, A2".to_string() };
 
-        let said = notes_transformed(&mut session, &both, Transform::ChangeVelocity { amount: 10 }, "Harder.").unwrap();
+        let said = notes_transformed(&mut session, &both, harder("Harder.")).unwrap();
 
         assert!(!said.contains("starts in those bars"), "{said}");
     }
@@ -1854,14 +1883,18 @@ mod tests {
         let mut session = a_bass_of_a_g2_and_an_a2_in_bar_1();
         let none = NotesChosen::Bars { track: "Bass".to_string(), start_bar: 1, end_bar: 1, pitches: "C3".to_string() };
 
-        let refused = notes_transformed(&mut session, &none, Transform::ChangeVelocity { amount: 10 }, "Harder.").unwrap_err();
+        let refused = notes_transformed(&mut session, &none, harder("Harder.")).unwrap_err();
 
         assert!(refused.starts_with("nothing was proposed: no C3 starts in bar 1 of \"Bass\", so there is nothing to transform there; what starts there: G2, A2."), "{refused}");
     }
 
+    fn harder(summary: &str) -> Transforming<'_> {
+        Transforming { transforms: &[Transform::ChangeVelocity { amount: 10 }], summary, into: None }
+    }
+
     fn transpose_bar_1(session: &mut Session) -> Result<String, String> {
-        let up = Transform::Transpose { semitones: 2 };
-        notes_transformed(session, &NotesChosen::Bars { track: "Synth".to_string(), start_bar: 1, end_bar: 1, pitches: String::new() }, up, "")
+        let up = Transforming { transforms: &[Transform::Transpose { semitones: 2 }], summary: "", into: None };
+        notes_transformed(session, &NotesChosen::Bars { track: "Synth".to_string(), start_bar: 1, end_bar: 1, pitches: String::new() }, up)
     }
 
     #[test]
@@ -1869,7 +1902,8 @@ mod tests {
         let mut session = demo_session();
         let bar_1 = NotesChosen::Bars { track: "Synth".to_string(), start_bar: 1, end_bar: 1, pitches: String::new() };
 
-        notes_transformed(&mut session, &bar_1, Transform::Transpose { semitones: 2 }, "The synth up a tone.").unwrap();
+        let up = Transforming { transforms: &[Transform::Transpose { semitones: 2 }], summary: "The synth up a tone.", into: None };
+        notes_transformed(&mut session, &bar_1, up).unwrap();
 
         let rows = session.proposal().unwrap().rows();
         assert_eq!(rows.iter().map(|row| row.part.map(|part| part.summary.as_str())).collect::<Vec<_>>(), [Some("The synth up a tone.")]);
@@ -2578,7 +2612,7 @@ mod tests {
             refused_and_unchanged(&state, |state| write_asked(state, write()), "write_notes");
             refused_and_unchanged(
                 &state,
-                |state| notes_transform_asked(state, asked(json!({ "notes": null, "track": "Synth", "startBar": 1, "endBar": 1, "transform": { "type": "transpose", "semitones": 2 }, "summary": "Up." }))),
+                |state| notes_transform_asked(state, asked(json!({ "notes": null, "track": "Synth", "startBar": 1, "endBar": 1, "transforms": [{ "type": "transpose", "semitones": 2 }], "into": null, "summary": "Up." }))),
                 "transform_notes",
             );
             refused_and_unchanged(
@@ -2680,14 +2714,12 @@ mod tests {
             let state = recording();
             state.keys.take_ended();
 
-            let answer = notes_transform_asked(&state, asked(json!({ "notes": null, "track": "Synth", "startBar": 1, "endBar": 1, "transform": { "type": "transpose", "semitones": 2 }, "summary": "Up." }))).unwrap();
+            let answer = notes_transform_asked(&state, asked(json!({ "notes": null, "track": "Synth", "startBar": 1, "endBar": 1, "transforms": [{ "type": "transpose", "semitones": 2 }], "into": null, "summary": "Up." }))).unwrap();
 
             let answer = page_json(answer);
             assert_eq!(
                 answer["summary"],
-                "Proposed: 9 note(s) transposed up by 2 semitone(s); every other note is untouched. The card shows: \"Synth\": 9 note(s) (9 transposed). \
-                 The user sees the proposal in their editor, can hear it, and decides whether to accept it. \
-                 The music has not changed, so another transform_notes call would start again from the music as it is and set this proposal aside.",
+                "Proposed the notes transposed up by 2 semitone(s); every other note is untouched. The card shows: \"Synth\": 9 note(s) (9 transposed). The user sees the proposal in their editor, can hear it, and decides whether to accept it. The music has not changed.",
                 "{answer}"
             );
             assert_eq!(answer["project"]["proposal"]["tracks"][0]["summary"], "Up.", "{answer}");

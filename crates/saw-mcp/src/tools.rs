@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use rmcp::model::{JsonObject, Tool, ToolAnnotations};
-use saw_core::tool_input::{PLUGIN_OPERATIONS, STRIP_ICONS, ViewChangeAsked, fields_of, operations_of, set_notes_behind, set_view};
+use saw_core::tool_input::{PLUGIN_OPERATIONS, STRIP_ICONS, ViewChangeAsked, fields_of, fields_of_each, operations_of, set_notes_behind, set_view};
 use saw_core::{AUDIO_WORD, LOUDEST_SEND, CHAT_WIDTHS, CLICK_LENGTHS_MS, CLICK_SEMITONES, CLICK_VOLUMES, HARD_SIDE, MASTER_AT_REST, MAX_BARS, MAX_GLIDE_MS, MAX_TEMPO, MIN_TEMPO, NOTE_NAMES, SCALES, SOUNDS, PaneWidths, SONG_MAP_HEIGHT_AS_BUILT, SONG_MAP_HEIGHTS, Session, TRACK_LIST_WIDTHS, ToolbarItem, sound_setting_ranges_in_words};
 use serde_json::{Map, Value, json};
 
@@ -63,7 +63,7 @@ variation and summary as for write_notes.";
 
 const TRANSFORM_NOTES_SAYS: &str = "Propose a change to some notes without writing them out: target \"selection\" for \
 the notes the user has selected in SAW (\"make these softer\"), or target \"bars\" for the notes on one track that start \
-in bars start_bar to end_bar; and an operation with its value. transpose (semitones), quantise or snap_ends \
+in bars start_bar to end_bar; and operations, one or more done in order as one change, each an operation with its value. transpose (semitones), quantise or snap_ends \
 (step), swing (step 1/8 or 1/16 and percent 50 to 75: every start snaps to a swung grid whose second step of each pair \
 sits at percent of the pair, 50 straight, about 67 triplets; hand nudges snap too; ends stay put where they can), set_velocity (velocity 1 to 127), scale_velocity (percent), change_velocity (velocity, negative for softer), \
 move, set_length or change_length (step and count, negative for earlier or shorter), scale_length (percent), shift_pad on \
@@ -200,8 +200,8 @@ fn operations_not_offered() -> Vec<(&'static str, &'static str)> {
     std::iter::once((CHANGE_CLIP, "import")).chain(PLUGIN_OPERATIONS.map(|operation| (CHANGE_TRACK, operation))).collect()
 }
 
-const FIELDS_NOT_OFFERED: [(&str, &str); 5] =
-    [(WRITE_NOTES, "extend"), (COPY_BARS, "extend"), (COPY_BARS, "source"), (COPY_BARS, "to_track"), (CHANGE_TRACK, "plugin")];
+const FIELDS_NOT_OFFERED: [(&str, &str); 6] =
+    [(WRITE_NOTES, "extend"), (COPY_BARS, "extend"), (TRANSFORM_NOTES, "extend"), (COPY_BARS, "source"), (COPY_BARS, "to_track"), (CHANGE_TRACK, "plugin")];
 
 fn offered(tool: &str, listed: &'static [String], not_offered: &[(&str, &str)]) -> Vec<&'static str> {
     listed.iter().map(String::as_str).filter(|name| !not_offered.contains(&(tool, *name))).collect()
@@ -297,7 +297,7 @@ fn copy_fields() -> Arc<JsonObject> {
 }
 
 fn transform_fields() -> Arc<JsonObject> {
-    listed_fields(TRANSFORM_NOTES, &["target", "operation", "summary"], |field| {
+    listed_fields(TRANSFORM_NOTES, &["target", "operations", "summary"], |field| {
         Some(match field {
             "target" => json!({ "type": "string", "enum": ["selection", "bars"], "description": "\"selection\" for the notes the user has selected in SAW, or \"bars\" with track, start_bar and end_bar." }),
             "track" => text("With target \"bars\": the track whose notes change."),
@@ -307,16 +307,35 @@ fn transform_fields() -> Arc<JsonObject> {
                 "With target \"bars\": only these pitches or pads change, separated by commas (\"closed-hat, open-hat\", \"G2\"); \
                  leave it out, or give \"\", for every note in those bars.",
             ),
-            "operation" => operations(TRANSFORM_NOTES),
-            "semitones" => json!({ "type": "integer", "description": "For transpose: not 0, at most 127 either way." }),
-            "step" => json!({ "type": "string", "enum": ["1/4", "1/8", "1/16", "1/32"], "description": "For quantise, snap_ends, swing (1/8 or 1/16), move, set_length and change_length." }),
-            "count" => json!({ "type": "integer", "description": "Steps for move, set_length and change_length; pads for shift_pad." }),
-            "velocity" => json!({ "type": "integer", "description": "For set_velocity (1 to 127) and change_velocity (not 0)." }),
-            "percent" => json!({ "type": "integer", "minimum": 1, "description": "For scale_velocity and scale_length; for swing, 50 to 75." }),
+            "operations" => json!({
+                "type": "array",
+                "minItems": 1,
+                "description": "One or more operations, done in order to the same notes as one change (\"up a fifth and softer\" is transpose then scale_velocity).",
+                "items": each_operation(),
+            }),
             "summary" => text(SUMMARY),
             _ => return None,
         })
     })
+}
+
+fn each_operation() -> Value {
+    let properties: Map<String, Value> = fields_of_each(TRANSFORM_NOTES, "operations")
+        .iter()
+        .map(|field| {
+            let form = match field.as_str() {
+                "operation" => operations(TRANSFORM_NOTES),
+                "semitones" => json!({ "type": "integer", "description": "For transpose: not 0, at most 127 either way." }),
+                "step" => json!({ "type": "string", "enum": ["1/4", "1/8", "1/16", "1/32"], "description": "For quantise, snap_ends, swing (1/8 or 1/16), move, set_length and change_length." }),
+                "count" => json!({ "type": "integer", "description": "Steps for move, set_length and change_length; pads for shift_pad." }),
+                "velocity" => json!({ "type": "integer", "description": "For set_velocity (1 to 127) and change_velocity (not 0)." }),
+                "percent" => json!({ "type": "integer", "minimum": 1, "description": "For scale_velocity and scale_length; for swing, 50 to 75." }),
+                _ => panic!("saw-mcp has no form for {TRANSFORM_NOTES}'s operation field {field}"),
+            };
+            (field.clone(), form)
+        })
+        .collect();
+    json!({ "type": "object", "properties": properties, "required": ["operation"], "additionalProperties": false })
 }
 
 fn whole_up_to(most: u8, says: &str) -> Value {

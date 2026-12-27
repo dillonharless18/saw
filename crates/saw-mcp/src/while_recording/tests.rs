@@ -65,7 +65,7 @@ fn while_the_user_records_an_app_is_told_to_wait_and_nothing_is_proposed_or_brou
     );
     refused_changing_nothing(
         "transform_notes",
-        json!({ "target": "bars", "track": "Synth", "start_bar": 1, "end_bar": 1, "operation": "transpose", "semitones": 12, "summary": "Up." }),
+        json!({ "target": "bars", "track": "Synth", "start_bar": 1, "end_bar": 1, "operations": [{ "operation": "transpose", "semitones": 12 }], "summary": "Up." }),
     );
     refused_changing_nothing("bring_back", json!({ "id": 1 }));
 }

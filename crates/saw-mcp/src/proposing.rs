@@ -1,4 +1,4 @@
-use saw_core::tool_input::{CopyAsked, CopySource, NotesTransformAsked, Summarised, WriteAsked, copy_bars, transform_notes, write_notes};
+use saw_core::tool_input::{CopyAsked, CopySource, NotesTransformAsked, Summarised, TransformAsked, WriteAsked, copy_bars, transform_notes, write_notes};
 use saw_core::{
     BarsCopied, BarsCopy, Became, LastProposal, NotesWrite, OutsideAgent, Proposer, Session, Transform, TransformTarget, WhySetAside,
     open_proposal_set_aside_in_words, quoted_name,
@@ -120,24 +120,25 @@ pub fn transform(session: &mut Session, asked: &Asked) -> Answered {
     waits(asked)?;
     let Summarised { asked: transform, summary } = asked.read_by(transform_notes)?;
     match transform {
-        NotesTransformAsked::Bars { track, start_bar, end_bar, pitches, transform } => {
+        NotesTransformAsked::Bars { track, start_bar, end_bar, pitches, transforms, .. } => {
             let target = TransformTarget::Bars { track: &track, start_bar, end_bar, pitches: &pitches };
             let missed = session.project().pitches_starting_nowhere_in_words(target).map_err(|refused| refused.to_string())?;
             let words = format!("Transformed the notes on the track {} in {}", quoted_name(&track), bars_in_words(start_bar, end_bar))
                 + &missed.map(|said| format!(". {}", said.trim_end_matches('.'))).unwrap_or_default();
-            transformed(session, asked.by, target, transform.into(), &summary, words)
+            transformed(session, asked.by, target, &transforms, &summary, words)
         }
-        NotesTransformAsked::Selection { transform } => {
+        NotesTransformAsked::Selection { transforms, .. } => {
             let notes = selected_notes(seen_by(asked)?)?;
             let words = format!("Transformed the {} note(s) the user has selected", notes.len());
-            transformed(session, asked.by, TransformTarget::Notes(notes), transform.into(), &summary, words)
+            transformed(session, asked.by, TransformTarget::Notes(notes), &transforms, &summary, words)
         }
     }
 }
 
-fn transformed(session: &mut Session, by: &Proposer, target: TransformTarget, transform: Transform, summary: &str, words: String) -> Answered {
+fn transformed(session: &mut Session, by: &Proposer, target: TransformTarget, asked: &[TransformAsked], summary: &str, words: String) -> Answered {
+    let transforms: Vec<Transform> = asked.iter().copied().map(Transform::from).collect();
     proposed(session, by, |mut agent| {
-        let id = agent.transform_notes(target, &[transform], summary).map_err(|refused| refused.to_string())?.id;
+        let id = agent.transform_notes(target, &transforms, summary).map_err(|refused| refused.to_string())?.id;
         Ok(Done { id, words })
     })
 }

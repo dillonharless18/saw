@@ -62,7 +62,7 @@ fn a_copy_and_a_transform_join_the_apps_proposal_and_after_finishing_a_write_sta
     let transformed = called(
         &mut s,
         "transform_notes",
-        json!({ "target": "bars", "track": "Synth", "start_bar": 2, "end_bar": 2, "operation": "transpose", "semitones": 12, "summary": "Up an octave." }),
+        json!({ "target": "bars", "track": "Synth", "start_bar": 2, "end_bar": 2, "operations": [{ "operation": "transpose", "semitones": 12 }], "summary": "Up an octave." }),
     )
     .unwrap();
     let finished = called(&mut s, "finish_proposal", json!({})).unwrap();
@@ -118,7 +118,7 @@ fn a_write_the_core_refuses_gets_the_cores_words() {
 fn a_transform_of_the_selection_is_refused_until_the_selection_reaches_apps_saying_what_to_do() {
     let mut s = session();
 
-    let refused = called(&mut s, "transform_notes", json!({ "target": "selection", "operation": "transpose", "semitones": 2, "summary": "Up." }))
+    let refused = called(&mut s, "transform_notes", json!({ "target": "selection", "operations": [{ "operation": "transpose", "semitones": 2 }], "summary": "Up." }))
         .unwrap_err();
 
     assert!(refused.contains("target \"bars\""), "{refused}");
@@ -287,7 +287,7 @@ fn a_transform_over_bars_keeps_to_the_pitches_named() {
     called(
         &mut s,
         "transform_notes",
-        json!({ "target": "bars", "track": "Synth", "start_bar": 1, "end_bar": 2, "pitches": "E4", "operation": "transpose", "semitones": 12, "summary": "The E up an octave." }),
+        json!({ "target": "bars", "track": "Synth", "start_bar": 1, "end_bar": 2, "pitches": "E4", "operations": [{ "operation": "transpose", "semitones": 12 }], "summary": "The E up an octave." }),
     )
     .unwrap();
 
@@ -302,7 +302,7 @@ fn a_transform_names_each_pitch_named_that_starts_nowhere_in_those_bars() {
     let told = called(
         &mut s,
         "transform_notes",
-        json!({ "target": "bars", "track": "Synth", "start_bar": 1, "end_bar": 2, "pitches": "E4, G4, B4", "operation": "transpose", "semitones": 12, "summary": "The E up an octave." }),
+        json!({ "target": "bars", "track": "Synth", "start_bar": 1, "end_bar": 2, "pitches": "E4, G4, B4", "operations": [{ "operation": "transpose", "semitones": 12 }], "summary": "The E up an octave." }),
     )
     .unwrap();
 
@@ -316,7 +316,7 @@ fn a_transform_names_each_pitch_named_that_starts_nowhere_in_those_bars() {
 fn a_transform_naming_pitches_with_the_selection_is_refused() {
     let mut s = session();
 
-    let refused = called(&mut s, "transform_notes", json!({ "target": "selection", "pitches": "E4", "operation": "transpose", "semitones": 12, "summary": "Up." }))
+    let refused = called(&mut s, "transform_notes", json!({ "target": "selection", "pitches": "E4", "operations": [{ "operation": "transpose", "semitones": 12 }], "summary": "Up." }))
         .unwrap_err();
 
     assert!(refused.contains("pitches is \"\" unless target is \"bars\""), "{refused}");
@@ -325,7 +325,7 @@ fn a_transform_naming_pitches_with_the_selection_is_refused() {
 #[test]
 fn transform_notes_sent_every_placeholder_in_the_core_table_changes_only_the_fields_given() {
     let mut s = session();
-    let given = json!({ "target": "bars", "track": "Synth", "start_bar": 1, "end_bar": 1, "operation": "transpose", "semitones": 12, "summary": "Up an octave." });
+    let given = json!({ "target": "bars", "track": "Synth", "start_bar": 1, "end_bar": 1, "operations": [{ "operation": "transpose", "semitones": 12, "step": "none", "count": 0, "velocity": 0, "percent": 0 }], "summary": "Up an octave." });
 
     let transformed = called(&mut s, "transform_notes", crate::core_table::every_placeholder_of_with("transform_notes", given));
 

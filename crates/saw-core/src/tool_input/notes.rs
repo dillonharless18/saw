@@ -4,6 +4,7 @@ use crate::{SWING_PERCENTS, Transform, swing_step_names};
 use crate::bars_and_beats::{AT_THE_BAR_LINE, STRAIGHT_AFTER_BAR};
 
 use super::fields::{Fields, bar_number, refused_quoting, step_names, step_ticks, text, trimmed, whole, whole_in, yes_or_no};
+use super::placeholders::each_read_for;
 
 const MAX_BARS: i64 = 999;
 const MAX_STEPS: i64 = 32_000;
@@ -382,15 +383,16 @@ fn operations_said() -> String {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "target", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum NotesTransformAsked {
-    Selection { transform: TransformAsked },
-    Bars { track: String, start_bar: u32, end_bar: u32, pitches: String, transform: TransformAsked },
+    Selection { transforms: Vec<TransformAsked>, extend: bool },
+    Bars { track: String, start_bar: u32, end_bar: u32, pitches: String, transforms: Vec<TransformAsked>, extend: bool },
 }
 
 fn transform_notes_needs() -> String {
     format!(
         "INVALID_INPUT: transform_notes needs target (\"selection\", or \"bars\" with track, start_bar and end_bar, \
          and pitches naming the pitches or pads to keep to, separated by commas, or \"\" for every pitch; pitches is \"\" \
-         unless target is \"bars\"), and operation with its own value: {}; count is at most {MAX_STEPS} either way.",
+         unless target is \"bars\"), operations (a list of one or more, done in order, each an operation with its own value: {}; \
+         count is at most {MAX_STEPS} either way) and extend (true or false).",
         operations_said()
     )
 }
@@ -405,16 +407,23 @@ fn transform_of(fields: Fields) -> Option<TransformAsked> {
     (operation.asked)(fields)
 }
 
+fn transforms_of(fields: Fields) -> Option<Vec<TransformAsked>> {
+    let listed = fields.needed("operations", serde_json::Value::as_array).filter(|listed| !listed.is_empty())?;
+    listed.iter().map(|each| transform_of(Fields::of(&each_read_for("transform_notes", "operations", each)))).collect()
+}
+
 fn transform_asked(fields: Fields) -> Option<NotesTransformAsked> {
-    let transform = transform_of(fields)?;
+    let transforms = transforms_of(fields)?;
+    let extend = fields.yes_or_no_left_out_as_no("extend")?;
     match fields.needed("target", text)? {
-        "selection" if !fields.is_given("pitches") => Some(NotesTransformAsked::Selection { transform }),
+        "selection" if !fields.is_given("pitches") => Some(NotesTransformAsked::Selection { transforms, extend }),
         "bars" => Some(NotesTransformAsked::Bars {
             track: fields.named("track")?,
             start_bar: fields.needed("start_bar", bar_number)?,
             end_bar: fields.needed("end_bar", bar_number)?,
             pitches: fields.optional("pitches", text)?.unwrap_or_default().to_string(),
-            transform,
+            transforms,
+            extend,
         }),
         _ => None,
     }

@@ -245,7 +245,7 @@ async fn an_app_copies_and_transforms_into_the_same_proposal_then_finishes_it(ve
     let (transformed, _) = cursor
         .call(
             "transform_notes",
-            json!({ "target": "bars", "track": "Synth", "start_bar": 1, "end_bar": 2, "operation": "transpose", "semitones": -12, "summary": "Down an octave." }),
+            json!({ "target": "bars", "track": "Synth", "start_bar": 1, "end_bar": 2, "operations": [{ "operation": "transpose", "semitones": -12 }], "summary": "Down an octave." }),
         )
         .await;
     let heard: Vec<u8> = session.lock().unwrap().audible().timeline_notes().iter().map(|note| note.pitch).collect();
@@ -433,7 +433,7 @@ async fn another_project_opened_while_the_window_answers_holds_the_change(versio
     cursor.call("project_overview", json!({})).await;
 
     let (held, refused) = cursor
-        .call("transform_notes", json!({ "target": "selection", "operation": "transpose", "semitones": 12, "summary": "Up an octave." }))
+        .call("transform_notes", json!({ "target": "selection", "operations": [{ "operation": "transpose", "semitones": 12 }], "summary": "Up an octave." }))
         .await;
 
     assert!(refused && held.starts_with("The user opened another project in SAW: the project \"Song B\"."), "{held}");
@@ -608,7 +608,7 @@ async fn an_app_transforms_the_selected_notes(version: Version) {
     let mut cursor = cursor_seeing(version, &session, &editor).await;
 
     let (told, refused) = cursor
-        .call("transform_notes", json!({ "target": "selection", "operation": "transpose", "semitones": 12, "summary": "Up an octave." }))
+        .call("transform_notes", json!({ "target": "selection", "operations": [{ "operation": "transpose", "semitones": 12 }], "summary": "Up an octave." }))
         .await;
     let heard: Vec<u8> = session.lock().unwrap().audible().timeline_notes().iter().map(|note| note.pitch).collect();
 
@@ -714,7 +714,7 @@ async fn with_nothing_selected_the_app_is_told_so_in_words_for_the_model(version
 
     let (seen, _) = cursor.call("selection_and_view", json!({})).await;
     let transformed = cursor
-        .call("transform_notes", json!({ "target": "selection", "operation": "set_velocity", "velocity": 120, "summary": "Louder." }))
+        .call("transform_notes", json!({ "target": "selection", "operations": [{ "operation": "set_velocity", "velocity": 120 }], "summary": "Louder." }))
         .await;
 
     assert!(seen.starts_with(NOTHING_SELECTED), "{seen}");
@@ -730,7 +730,7 @@ async fn with_a_clip_selected_the_app_reads_the_clip_and_cannot_transform_it_as_
 
     let (seen, _) = cursor.call("selection_and_view", json!({})).await;
     let transformed = cursor
-        .call("transform_notes", json!({ "target": "selection", "operation": "transpose", "semitones": 2, "summary": "Up a step." }))
+        .call("transform_notes", json!({ "target": "selection", "operations": [{ "operation": "transpose", "semitones": 2 }], "summary": "Up a step." }))
         .await;
 
     assert!(seen.starts_with("Selected: clip "), "{seen}");

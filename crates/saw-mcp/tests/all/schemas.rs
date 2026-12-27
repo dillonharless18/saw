@@ -1,10 +1,11 @@
-use saw_core::tool_input::{PLUGIN_OPERATIONS, fields_of, operations_of};
+use saw_core::tool_input::{PLUGIN_OPERATIONS, fields_of, fields_of_each, operations_of};
 use serde_json::Value;
 
-const NOT_OFFERED_BESIDES_THE_PLUGIN_OPERATIONS: [(&str, &str); 6] = [
+const NOT_OFFERED_BESIDES_THE_PLUGIN_OPERATIONS: [(&str, &str); 7] = [
     ("change_clip", "import"),
     ("change_track", "plugin"),
     ("write_notes", "extend"),
+    ("transform_notes", "extend"),
     ("copy_bars", "extend"),
     ("copy_bars", "source"),
     ("copy_bars", "to_track"),
@@ -60,9 +61,18 @@ fn every_field_the_core_lists_is_offered_to_outside_apps_but_the_ones_named_as_n
 fn every_operation_the_core_lists_is_offered_to_outside_apps_but_import_and_the_plugin_ones() {
     for tool in ["transform_notes", "change_track", "change_clip"] {
         let schema = schema_of(tool);
-        let enumerated = schema["properties"]["operation"]["enum"].as_array().expect("an operation enum").iter().map(|name| name.as_str().unwrap().to_string());
+        let operation = if tool == "transform_notes" { &schema["properties"]["operations"]["items"]["properties"]["operation"] } else { &schema["properties"]["operation"] };
+        let enumerated = operation["enum"].as_array().expect("an operation enum").iter().map(|name| name.as_str().unwrap().to_string());
         assert_eq!(sorted(enumerated), offered(tool, operations_of(tool)), "{tool}'s operations");
     }
+}
+
+#[test]
+fn each_transform_operation_offers_every_field_the_core_lists_for_one() {
+    let each = &schema_of("transform_notes")["properties"]["operations"]["items"];
+    let properties = each["properties"].as_object().expect("an operation lists its properties");
+    assert_eq!(sorted(properties.keys().cloned()), sorted(fields_of_each("transform_notes", "operations").iter().cloned()));
+    assert_eq!(each["additionalProperties"], false);
 }
 
 #[test]

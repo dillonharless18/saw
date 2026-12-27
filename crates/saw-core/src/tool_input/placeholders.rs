@@ -1,6 +1,6 @@
 use serde_json::Value;
 
-use super::table::{ToolTable, table_of};
+use super::table::{ToolTable, table_of, table_of_each};
 
 fn is_the_same(value: &Value, placeholder: &Value) -> bool {
     match (value.as_f64(), placeholder.as_f64()) {
@@ -34,9 +34,14 @@ fn switch_says(word: Option<&Value>) -> Value {
 }
 
 pub fn fields_read_for(tool: &str, sent: &Value) -> Value {
-    let Some(ToolTable { unused, switches, .. }) = table_of(tool) else {
-        return sent.clone();
-    };
+    table_of(tool).map_or_else(|| sent.clone(), |table| read_by(table, sent))
+}
+
+pub fn each_read_for(tool: &str, list: &str, sent: &Value) -> Value {
+    table_of_each(tool, list).map_or_else(|| sent.clone(), |table| read_by(table, sent))
+}
+
+fn read_by(ToolTable { unused, switches, .. }: &ToolTable, sent: &Value) -> Value {
     let mut fields = sent.as_object().cloned().unwrap_or_default();
     for (name, placeholder) in unused {
         if says_not_in_use(fields.get(name), placeholder) {

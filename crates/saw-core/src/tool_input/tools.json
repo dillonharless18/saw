@@ -12,9 +12,15 @@
     "unused": {"track": "", "to_track": "", "from_start_bar": 0, "from_end_bar": 0, "variation": ""}
   },
   "transform_notes": {
-    "fields": ["target", "track", "start_bar", "end_bar", "pitches", "operation", "semitones", "step", "count", "velocity", "percent", "summary"],
+    "fields": ["target", "track", "start_bar", "end_bar", "pitches", "operations", "extend", "summary"],
     "operations": ["transpose", "quantise", "swing", "snap_ends", "set_velocity", "scale_velocity", "change_velocity", "move", "set_length", "change_length", "scale_length", "shift_pad"],
-    "unused": {"track": "", "start_bar": 0, "end_bar": 0, "pitches": "", "semitones": 0, "count": 0, "velocity": 0, "percent": 0}
+    "unused": {"track": "", "start_bar": 0, "end_bar": 0, "pitches": ""},
+    "each": {
+      "operations": {
+        "fields": ["operation", "semitones", "step", "count", "velocity", "percent"],
+        "unused": {"semitones": 0, "count": 0, "velocity": 0, "percent": 0}
+      }
+    }
   },
   "put_words_on_notes": {
     "fields": ["target", "track", "start_bar", "end_bar", "words", "summary"],

@@ -332,7 +332,7 @@ impl Proposal {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct NotesTransformed<'a> {
+pub struct NotesTransform<'a> {
     pub target: TransformTarget<'a>,
     pub transforms: &'a [Transform],
     pub summary: &'a str,
@@ -464,6 +464,22 @@ fn traced_to_the_project(
     added.sort_by_key(|note| (note.start_tick, note.pitch));
     let paired = traced.iter().filter_map(|(before, became)| Some(((*before)?, *became))).collect();
     (added, paired)
+}
+
+fn selected_as_proposed(selected: &[NoteRef], proposed_earlier: &[(NoteRef, Note)], now: &[TimelineNote]) -> Vec<NoteRef> {
+    selected
+        .iter()
+        .map(|chosen| {
+            if now.iter().any(|note| note.id == *chosen) {
+                return *chosen;
+            }
+            proposed_earlier
+                .iter()
+                .find(|(before, _)| before == chosen)
+                .and_then(|(_, proposed)| now.iter().find(|note| note.as_played() == *proposed))
+                .map_or(*chosen, |note| note.id)
+        })
+        .collect()
 }
 
 fn plain_of(open: &Proposal) -> Result<&Variation, TransformError> {
@@ -3679,15 +3695,15 @@ impl Session {
     }
 
     pub fn transform_notes_with_summary(&mut self, target: TransformTarget, transform: Transform, summary: &str) -> Result<&Proposal, TransformError> {
-        self.transform_notes_with(NotesTransformed { target, transforms: &[transform], summary, into: None })
+        self.transform_notes_with(NotesTransform { target, transforms: &[transform], summary, into: None })
     }
 
-    pub fn transform_notes_with(&mut self, asked: NotesTransformed) -> Result<&Proposal, TransformError> {
+    pub fn transform_notes_with(&mut self, asked: NotesTransform) -> Result<&Proposal, TransformError> {
         let joined = self.open_to_join(asked.into, ASSISTANT).map(|open| open.id);
         self.transform_notes_joining(asked, joined, ASSISTANT)
     }
 
-    fn transform_notes_by(&mut self, asked: NotesTransformed, by: &Proposer) -> Result<&Proposal, TransformError> {
+    fn transform_notes_by(&mut self, asked: NotesTransform, by: &Proposer) -> Result<&Proposal, TransformError> {
         self.end_drag();
         let variation = self.project.transformed(asked.target, asked.transforms)?.summarised(asked.summary);
         let variation = self.tried(variation)?;
@@ -3705,12 +3721,12 @@ impl Session {
         Ok((self.open_proposal(variation, by), put.left))
     }
 
-    pub(crate) fn transform_notes_joining_by(&mut self, asked: NotesTransformed, by: &Proposer) -> Result<&Proposal, TransformError> {
+    pub(crate) fn transform_notes_joining_by(&mut self, asked: NotesTransform, by: &Proposer) -> Result<&Proposal, TransformError> {
         let joined = self.joinable_proposal_by(by).map(|open| open.id);
         self.transform_notes_joining(asked, joined, by)
     }
 
-    fn transform_notes_joining(&mut self, asked: NotesTransformed, joined: Option<u32>, by: &Proposer) -> Result<&Proposal, TransformError> {
+    fn transform_notes_joining(&mut self, asked: NotesTransform, joined: Option<u32>, by: &Proposer) -> Result<&Proposal, TransformError> {
         let Some(open) = self.proposal.as_ref().filter(|open| Some(open.id) == joined) else {
             return self.transform_notes_by(asked, by);
         };
@@ -3736,6 +3752,12 @@ impl Session {
 
     fn transformed_as_proposed(&self, joined: &Variation, target: TransformTarget, transforms: &[Transform]) -> Result<Variation, TransformError> {
         let as_proposed = self.with_parts_applied(&joined.parts)?;
+        let proposed_anywhere: Vec<(NoteRef, Note)> = joined.parts.iter().flat_map(|earlier| earlier.paired.iter().copied()).collect();
+        let selected = match target {
+            TransformTarget::Notes(chosen) => Some(selected_as_proposed(chosen, &proposed_anywhere, &as_proposed.timeline_notes())),
+            TransformTarget::Bars { .. } => None,
+        };
+        let target = selected.as_deref().map_or(target, TransformTarget::Notes);
         let transformed = as_proposed.transformed(target, transforms)?;
         let [part] = transformed.parts.as_slice() else {
             return Err(TransformError::SeveralTracks);

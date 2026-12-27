@@ -3,7 +3,7 @@ use std::time::SystemTime;
 
 use saw_core::tool_input::{ClipChangeAsked, MixAsked, SettingsAsked, TrackChangeAsked};
 use saw_core::{
-    BarsAndBeats, BarsCopied, BarsCopy, NotesTransformed, BringBackError, ControlsAsked, ControlsChanged, Grid, BroughtBack, ClipChange, ClipId, KeyChange, MixDone, NoteRef, NotesCopy, NotesWrite, Part, Picked, PickedAudio, Proposal, Session, SettingsChange, Track, TrackChange, TrackChangeError, TrackId, Transform,
+    BarsAndBeats, BarsCopied, BarsCopy, BringBackError, ControlsAsked, ControlsChanged, Grid, BroughtBack, ClipChange, ClipId, KeyChange, MixDone, NoteRef, NotesCopy, NotesTransform, NotesWrite, Part, Picked, PickedAudio, Proposal, Session, SettingsChange, Track, TrackChange, TrackChangeError, TrackId, Transform,
     TransformTarget, Variation, WordsLeft, open_proposal_set_aside_in_words, quoted_name,
 };
 use serde::{Deserialize, Serialize};
@@ -292,7 +292,7 @@ fn notes_transformed(session: &mut Session, chosen: &NotesChosen, asked: Transfo
         let target = chosen.target();
         let missed = session.project().pitches_starting_nowhere_in_words(target).map_err(|e| e.to_string())?;
         let Transforming { transforms, summary, into } = asked;
-        let proposed = session.transform_notes_with(NotesTransformed { target, transforms, summary, into }).map_err(|e| e.to_string())?;
+        let proposed = session.transform_notes_with(NotesTransform { target, transforms, summary, into }).map_err(|e| e.to_string())?;
         Ok(transform_summary(proposed, &what_the_transforms_did(transforms), missed.as_deref()))
     })
 }

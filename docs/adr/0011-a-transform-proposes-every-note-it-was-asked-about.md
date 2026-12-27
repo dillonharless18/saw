@@ -18,6 +18,8 @@ transform out as a `Variation`, which `Session::transform_notes` proposes
 like a write or a copy (ADR 2). It opens a proposal of its own, in place
 of any proposal that is open, with the plain label, so a plain write may
 join it afterwards.
+Amended by ADR 179: SAW's assistant's transform joins the open proposal
+as a write does, and one transform carries several operations.
 
 - **Every note asked about is in the proposal.** Each one is taken away and
   its transformed self put back, the ones the transform leaves as they are
@@ -89,3 +91,6 @@ join it afterwards.
   56). A proposal offering labelled variations can't be joined by a
   transform (`TransformError::AmongVariations`). SAW's assistant's
   transform still opens a proposal of its own.
+  Amended by ADR 179: a joined transform pairs each note with what it
+  finally becomes, so the card counts it once, and SAW's assistant's
+  transform joins too.

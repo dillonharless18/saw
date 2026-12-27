@@ -1,5 +1,7 @@
 # 179. A transform carries several operations and joins the open proposal
 
+Amends ADR 11: the assistant's transform joins the open proposal, and a joined transform pairs its notes.
+
 ## Context
 
 `transform_notes` took one operation, and each call opened a new proposal, setting the one before aside. "Up a fifth and softer" could not be one call, so Claude was told to write the result out with `write_notes`: hundreds of output tokens for a part of eight bars, and a chance to mistype a note, which is what the transform exists to avoid. Quantise with snap_ends took two proposals, and "the hats softer and the bass up an octave" either two proposals or the notes written out. The user asked for it to be faster and cheaper (v1-scoping 08, 2026-12-26).

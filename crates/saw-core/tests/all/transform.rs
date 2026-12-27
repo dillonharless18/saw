@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::{BAR, C4, E4, FIXTURE_CLIP_START, SIXTEENTH, project_with, refs, summary, two_clips_with_a_gap};
-use saw_core::{Clip, ClipEdge, Command, CommandError, Lyric, Note, NoteRef, NotesTransformed, RegionError, Session, Transform, TransformError, TransformTarget};
+use saw_core::{Clip, ClipEdge, Command, CommandError, Lyric, Note, NoteRef, NotesTransform, RegionError, Session, Transform, TransformError, TransformTarget};
 
 const G4: u8 = 67;
 const QUARTER: u64 = 960;
@@ -739,7 +739,7 @@ fn an_apps_transform_among_its_proposals_variations_is_refused_saying_what_to_do
 }
 
 fn transformed_by(s: &mut Session, target: TransformTarget, transforms: &[Transform], into: Option<u32>) -> Result<u32, TransformError> {
-    s.transform_notes_with(NotesTransformed { target, transforms, summary: "", into }).map(|proposed| proposed.id)
+    s.transform_notes_with(NotesTransform { target, transforms, summary: "", into }).map(|proposed| proposed.id)
 }
 
 const UP_A_FIFTH_AND_SOFTER: [Transform; 2] = [Transform::Transpose { semitones: A_FIFTH_IN_SEMITONES }, Transform::ScaleVelocity { percent: 50 }];
@@ -884,4 +884,17 @@ fn a_second_transform_of_some_of_the_notes_into_the_proposal_keeps_what_was_prop
 
     assert_eq!(s.proposal().unwrap().picked_in_words(), "\"Synth\": 2 note(s) (2 transposed, 1 softer)");
     assert_eq!(as_if_accepted(&s)[..2], [(G4, BAR_3, QUARTER, 100), (E4 + 7, BAR_3 + QUARTER, QUARTER, 40)]);
+}
+
+#[test]
+fn a_selection_transformed_into_a_proposal_that_already_changes_its_track_works_from_the_selected_notes_as_proposed() {
+    let mut s = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+    let all = refs(s.project());
+    let up = transformed_by(&mut s, bar(3), &UP_A_FIFTH_AND_SOFTER[..1], None).unwrap();
+
+    let joined = transformed_by(&mut s, TransformTarget::Notes(&all[..1]), &UP_A_FIFTH_AND_SOFTER[1..], Some(up));
+
+    assert_eq!(joined, Ok(up));
+    assert_eq!(s.proposal().unwrap().picked_in_words(), "\"Synth\": 2 note(s) (2 transposed, 1 softer)");
+    assert_eq!(as_if_accepted(&s)[..2], [(G4, BAR_3, QUARTER, 50), (E4 + 7, BAR_3 + QUARTER, QUARTER, 80)]);
 }

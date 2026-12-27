@@ -447,6 +447,67 @@ describe("which way a word is said", () => {
   });
 });
 
+describe("the way of a word clipped with an apostrophe", () => {
+  const RECORD_NOUN = "R EH1 K ER0 D";
+  const BAR = project.ticksPerBar;
+  const clippedSung: ProjectView = {
+    ...project,
+    wordWays: { en: { record: RECORD_NOUN } },
+    notes: [sung(1, "my", 0, BEAT), sung(2, "rec", BAR, 2 * BEAT), sung(3, "ord'", BAR + 2 * BEAT, BEAT)],
+  };
+  const checkClipped: ToolCall = { id: "r1", name: "check_lyric_stress", input: { track: "Synth", start_bar: 0, end_bar: 0, language: "en", words: "my record'" } };
+  const said = () => screen.getByRole("combobox", { name: 'How "record\'" is said' }) as HTMLSelectElement;
+
+  async function clippedChecked(scripts: Script[] = []) {
+    const provider = createScriptedProvider(asks(checkClipped), says("It sits right."), ...scripts);
+    const bridge = createFakeBridge(clippedSung);
+    await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
+    const user = userEvent.setup();
+    await askClaude(user, "do my words sit right?", "It sits right.");
+    return { provider, bridge, user };
+  }
+
+  it("shows in the word's entry the bare word's way, the one it is judged by", async () => {
+    const { user } = await clippedChecked();
+    await user.click(screen.getByRole("button", { name: "Lyrics" }));
+
+    await waitFor(() => expect(said().options.length).toBe(4));
+    expect(said().value).toBe(RECORD_NOUN);
+  });
+
+  it("is chosen in the word's entry by changing the bare word's way, so the word keeps one way, and Not chosen leaves it none", async () => {
+    const { bridge, user } = await clippedChecked();
+    await user.click(screen.getByRole("button", { name: "Lyrics" }));
+    await waitFor(() => expect(said().options.length).toBe(4));
+
+    await user.selectOptions(said(), "ruh-KORD");
+    await waitFor(() => expect(said().value).not.toBe(RECORD_NOUN));
+    await user.selectOptions(said(), "Not chosen (ruh-KORD)");
+
+    expect(bridge.wordWayCalls.map(({ word, sounds }) => [word, sounds === ""])).toEqual([
+      ["record", false],
+      ["record", true],
+    ]);
+    await waitFor(() => expect(said().value).toBe(""));
+  });
+
+  it("is chosen by Claude the same way, by changing the bare word's way", async () => {
+    const wayAsked = (id: string, way: string): ToolCall => ({ id, name: "mark_word_stress", input: { action: "way", language: "en", word: "record'", stresses: "", syllables: "", way } });
+    const [way, forget] = [wayAsked("w1", "1"), wayAsked("w2", "0")];
+    const { provider, bridge, user } = await clippedChecked([asks(way), says("Chosen."), asks(forget), says("Forgotten.")]);
+
+    await askClaude(user, "I mean ruh-KORD", "Chosen.");
+    expect(toolResultOf(provider.requests.at(-1)!)).toContain('"record\'" (en) is said ruh-KORD now, and checks judge it that way.');
+    await askClaude(user, "forget that", "Forgotten.");
+
+    expect(bridge.wordWayCalls.map(({ word, sounds }) => [word, sounds === ""])).toEqual([
+      ["record", false],
+      ["record", true],
+    ]);
+    expect(toolResultOf(provider.requests.at(-1)!)).toContain('"record\'" (en) has no way chosen now');
+  });
+});
+
 describe("a stress mark at one place in the song", () => {
   const BAR = project.ticksPerBar;
   const theSkyTwice: ProjectView = {

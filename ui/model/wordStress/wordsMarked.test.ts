@@ -22,6 +22,16 @@ describe("the words the user has marked", () => {
       { language: "en", word: "record", stresses: ["primary", "unstressed"], syllables: null, way: "R EH1 K ER0 D", places: [] },
     ]);
   });
+
+  it("show a word clipped with an apostrophe with the way it is judged by: its own, else the bare word's", () => {
+    const marked = wordsMarked({ stressOverrides: { en: { "bein'": "1" } }, syllableSplits: {}, wordWays: { en: { goin: "G OY1 N", bein: "B IY1 N" } }, placeStresses: [] }, [{ language: "en", word: "goin'" }]);
+    expect(marked.map(({ word, way }) => [word, way])).toEqual([
+      ["bein", "B IY1 N"],
+      ["bein'", "B IY1 N"],
+      ["goin", "G OY1 N"],
+      ["goin'", "G OY1 N"],
+    ]);
+  });
 });
 
 describe("the words marked at one place", () => {

@@ -1,7 +1,7 @@
 import type { WordWays } from "../../bridge";
 import { wayOf, type Sounds, type Way } from "./cmudict";
 import { listedInWordOrder } from "./inWordOrder";
-import { isKnown, keyFoundIn, known, STRESS_IN_WORDS, UNKNOWN, type StressAnswer, type StressBatch, type WordStress } from "./port";
+import { isKnown, keyFoundIn, keyInForce, known, STRESS_IN_WORDS, UNKNOWN, type StressAnswer, type StressBatch, type WordStress } from "./port";
 
 export const CHOSEN_WAY = "the way you chose";
 
@@ -14,6 +14,8 @@ export function chosenSounds(ways: WordWays, language: string, word: string): So
   const found = keyFoundIn(ways[language] ?? {}, word);
   return found === undefined ? null : ways[language][found];
 }
+
+export const wayKeyInForce = (ways: WordWays, language: string, word: string): string => keyInForce(ways[language], word);
 
 const chosenAnswer = (ways: WordWays, language: string, word: string): StressAnswer => {
   const sounds = chosenSounds(ways, language, word);

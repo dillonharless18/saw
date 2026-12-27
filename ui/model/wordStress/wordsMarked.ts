@@ -4,7 +4,7 @@ import { isOneOf } from "../toolRequests";
 import { inTextOrder } from "./inWordOrder";
 import { LANGUAGES, type Language, type Stress } from "./port";
 import { NO_SYLLABLE_SPLITS, splitsListed } from "./splits";
-import { NO_WORD_WAYS, waysListed } from "./ways";
+import { chosenSounds, NO_WORD_WAYS, waysListed } from "./ways";
 import type { Sounds } from "./cmudict";
 import { NO_PLACE_STRESSES } from "./places";
 import type { PlaceListed } from "./places";
@@ -33,11 +33,11 @@ const inOrder = (a: WordMarked, b: WordMarked) => inTextOrder(a.language, b.lang
 
 export function wordsMarked({ stressOverrides, syllableSplits, wordWays }: WordMarks, offered: readonly WordNamed[] = [], places: readonly PlaceListed[] = []): WordMarked[] {
   const marked = new Map<string, WordMarked>();
-  const entry = (named: WordNamed) => marked.get(entryKey(named)) ?? { ...named, stresses: null, syllables: null, way: null, places: [] };
+  const entry = (named: WordNamed) => marked.get(entryKey(named)) ?? { ...named, stresses: null, syllables: null, way: chosenSounds(wordWays, named.language, named.word), places: [] };
   const kept = (changed: WordMarked) => marked.set(entryKey(changed), changed);
   for (const { language, word, stresses } of overridesListed(stressOverrides)) kept({ ...entry({ language, word }), stresses });
   for (const { language, word, syllables } of splitsListed(syllableSplits)) kept({ ...entry({ language, word }), syllables });
-  for (const { language, word, way } of waysListed(wordWays)) kept({ ...entry({ language, word }), way: way.sounds });
+  for (const { language, word } of waysListed(wordWays)) kept(entry({ language, word }));
   for (const place of places) {
     const named = { language: place.mark.language, word: place.mark.word };
     kept({ ...entry(named), places: [...entry(named).places, place] });

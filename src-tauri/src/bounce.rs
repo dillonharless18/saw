@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use saw_core::storage::{self, StorageError};
 use saw_core::{BounceSource, NothingToBounce, PickedAudio, Project, TrackId, missing_audio_in_bounce_notice};
 use saw_disk as disk;
-use saw_engine::{MOST_FRAMES_A_FLOAT_WAV_FILE_HOLDS, RENDER_SAMPLE_RATE, Stereo, WavFileWriter, most_frames_a_stem_runs, render_bounce_playing_through_into};
+use saw_engine::{AudioId, AudioPool, MOST_FRAMES_A_FLOAT_WAV_FILE_HOLDS, RENDER_SAMPLE_RATE, Stereo, WavFileWriter, most_frames_a_stem_runs, render_bounce_playing_through_into};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -15,7 +15,7 @@ use crate::importing::decoded_into_the_pool;
 use crate::plugin_helpers::{HeldWhileRendering, HelperStart, playing_through};
 use crate::plugin_tracks::offline_helper_start;
 use crate::view::ProjectView;
-use crate::{AppState, play_session, session_taken_now};
+use crate::{AppState, lock, play_session, session_taken_now};
 
 const BOUNCE_FINISHED: &str = "bounce-finished";
 const SAVE_FIRST: &str = "Save the project first: a bounce is kept in the project's folder.";
@@ -59,7 +59,7 @@ fn too_long_words(name: &str) -> String {
 
 fn not_landed_words(name: &str, why: NotLanded) -> String {
     match why {
-        NotLanded::SongClosed => format!("The song was closed while “{name}” was bouncing, so nothing was added."),
+        NotLanded::SongClosed => format!("The song was closed or saved somewhere else while “{name}” was bouncing, so nothing was added. Bounce it again in the song now open."),
         NotLanded::TrackDeleted => format!("“{name}” was deleted while it was bouncing, so nothing was added."),
         NotLanded::TrackChanged => format!("“{name}” changed while it was bouncing, so nothing was added. Bounce it again to include the change."),
     }
@@ -98,9 +98,10 @@ pub(crate) struct BounceJob {
     _under_way: ExportUnderWay,
 }
 
-fn file_for(project: &Project, project_folder: &Path, bounce_name: &str) -> String {
+fn file_for(project: &Project, project_folder: &Path, pool: &AudioPool, bounce_name: &str) -> String {
     let named: HashSet<&str> = storage::audio_files_named(project).into_iter().collect();
-    storage::free_audio_file(&format!("{bounce_name}.wav"), |file| named.contains(file) || disk::audio_file_in(project_folder, file).exists())
+    let taken = |file: &str| named.contains(file) || disk::audio_file_in(project_folder, file).exists() || pool.buffer(&AudioId::new(file)).is_some();
+    storage::free_audio_file(&format!("{bounce_name}.wav"), taken)
 }
 
 pub(crate) fn take_bounce(state: &AppState, track: TrackId) -> Result<BounceJob, String> {
@@ -112,13 +113,10 @@ pub(crate) fn take_bounce(state: &AppState, track: TrackId) -> Result<BounceJob,
     let name = song.tracks().iter().find(|t| t.id == track).map(|t| t.name.clone()).ok_or_else(|| NO_SUCH_TRACK.to_string())?;
     let source = song.bounce_source(track).map_err(|nothing| nothing_words(&name, nothing))?;
     let bounce_name = song.bounce_name(track).ok_or_else(|| NO_SUCH_TRACK.to_string())?;
-    let file = file_for(&song, &project_folder, &bounce_name);
+    let pool = lock(&state.audio, "audio")?.clone();
+    let file = file_for(&song, &project_folder, &pool, &bounce_name);
     let helpers = offline_helper_start(RENDER_SAMPLE_RATE);
     Ok(BounceJob { track, name, source, song, project_folder, file, helpers, _under_way: under_way })
-}
-
-pub(crate) struct Rendered {
-    audio: PickedAudio,
 }
 
 fn written_into(project_folder: &Path, file: &str) -> (PathBuf, String) {
@@ -126,7 +124,7 @@ fn written_into(project_folder: &Path, file: &str) -> (PathBuf, String) {
     (disk::audio_file_in(project_folder, folder), file_name.to_string())
 }
 
-pub(crate) fn render_bounce(job: &BounceJob) -> Result<Rendered, String> {
+pub(crate) fn render_bounce(job: &BounceJob) -> Result<PickedAudio, String> {
     let BounceJob { track, name, song, project_folder, file, helpers, .. } = job;
     if most_frames_a_stem_runs(song) > MOST_FRAMES_A_FLOAT_WAV_FILE_HOLDS {
         return Err(too_long_words(name));
@@ -150,7 +148,7 @@ pub(crate) fn render_bounce(job: &BounceJob) -> Result<Rendered, String> {
         let _ = std::fs::remove_file(&placed.path);
         return Err(silent_words(name));
     }
-    Ok(Rendered { audio: PickedAudio { file: file.clone(), frames: placed.frames, rate: RENDER_SAMPLE_RATE } })
+    Ok(PickedAudio { file: file.clone(), frames: placed.frames, rate: RENDER_SAMPLE_RATE })
 }
 
 fn removed(job: &BounceJob, words: String) -> String {
@@ -158,13 +156,13 @@ fn removed(job: &BounceJob, words: String) -> String {
     words
 }
 
-pub(crate) fn land_bounce(state: &AppState, job: &BounceJob, rendered: &Rendered) -> Result<(String, ProjectView), String> {
-    decoded_into_the_pool(state, &job.project_folder, &rendered.audio.file).map_err(|why| removed(job, could_not_words(&job.name, &why)))?;
+pub(crate) fn land_bounce(state: &AppState, job: &BounceJob, rendered: &PickedAudio) -> Result<(String, ProjectView), String> {
+    decoded_into_the_pool(state, &job.project_folder, &rendered.file).map_err(|why| removed(job, could_not_words(&job.name, &why)))?;
     let mut session = session_taken_now(&state.session)?;
     let folder_now = known_folder(state)?;
     landing(&job.source, &job.project_folder, folder_now.as_deref(), session.project().bounce_source(job.track)).map_err(|why| removed(job, not_landed_words(&job.name, why)))?;
     let bounce = session.project().bounce_name(job.track).unwrap_or_default();
-    let placed = session.project().bounce_placed(job.track, &rendered.audio).and_then(|commands| session.edit(commands));
+    let placed = session.project().bounce_placed(job.track, rendered).and_then(|commands| session.edit(commands));
     placed.map_err(|refused| removed(job, could_not_words(&job.name, &refused.to_string())))?;
     let session = play_session(state, session)?;
     Ok((bounced_words(&job.name, &bounce), ProjectView::of(&session)))
@@ -204,7 +202,7 @@ pub(crate) fn bounce_track(app: AppHandle, state: tauri::State<'_, AppState>, tr
 mod tests {
     use super::*;
     use saw_core::{AudioSource, Automated, Clip, Command, CurveEdit, Note, Output, Session, Sound, StripKey, TimeSignature, TrackKind, TrackSetting};
-    use saw_engine::{AudioId, AudioPool, wav_file};
+    use saw_engine::wav_file;
 
     use crate::song_wav::{run_song_wav, take_song_wav};
     use crate::testing::{app_state_on_an_engine, saws_filter_at, saws_reverb, with_no_plugin_helper};
@@ -384,6 +382,15 @@ mod tests {
         assert!(finished.project.is_none());
         assert_eq!(*state.session.lock().unwrap().project(), as_edited, "the edit is kept");
         assert!(audio_files_in(&folder).is_empty());
+        drop(job);
+
+        let finished = bounced_now(&state, song.vocal);
+        assert!(finished.project.is_some(), "{}", finished.words);
+        let [file] = audio_files_in(&folder).try_into().unwrap();
+        let pool = state.audio.lock().unwrap().clone();
+        let played = pool.buffer(&AudioId::new(format!("audio/{file}"))).unwrap();
+        let written = AudioPool::new(RATE).read(AudioId::new("fresh"), folder.join("audio").join(&file)).finished().unwrap();
+        assert_eq!(played.frames(), written.frames(), "bounced again, the new track plays the new render, not the one left out");
     }
 
     #[test]
@@ -398,7 +405,7 @@ mod tests {
         let (state, _processor, _folder) = saved_in(Session::new(song.project), "closed-meanwhile");
         let job = take_bounce(&state, song.vocal).unwrap();
         *state.where_saved.lock().unwrap() = WhereSaved::In(scratch("another").join("Other.saw"));
-        assert_eq!(bounced(&state, &job).words, "The song was closed while “Vocal” was bouncing, so nothing was added.");
+        assert_eq!(bounced(&state, &job).words, "The song was closed or saved somewhere else while “Vocal” was bouncing, so nothing was added. Bounce it again in the song now open.");
     }
 
     #[test]

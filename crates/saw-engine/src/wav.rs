@@ -130,15 +130,17 @@ pub fn mono_wav(reader: impl Read) -> Result<MonoSound, ReadError> {
 }
 
 pub fn wav_file(frames: &[Stereo], sample_rate: u32) -> Vec<u8> {
-    let mut bytes = Cursor::new(Vec::new());
-    write_24_bit_stereo(&mut bytes, frames, sample_rate).expect("writing to memory cannot fail");
-    bytes.into_inner()
+    wav_bytes(written_spec(sample_rate), |writer| put_frames(writer, frames))
 }
 
-fn write_24_bit_stereo(bytes: &mut Cursor<Vec<u8>>, frames: &[Stereo], sample_rate: u32) -> hound::Result<()> {
-    let mut writer = WavWriter::new(bytes, written_spec(sample_rate))?;
-    put_frames(&mut writer, frames)?;
-    writer.finalize()
+fn wav_bytes(spec: WavSpec, put: impl FnOnce(&mut WavWriter<&mut Cursor<Vec<u8>>>) -> hound::Result<()>) -> Vec<u8> {
+    let mut bytes = Cursor::new(Vec::new());
+    let written = WavWriter::new(&mut bytes, spec).and_then(|mut writer| {
+        put(&mut writer)?;
+        writer.finalize()
+    });
+    written.expect("writing to memory cannot fail");
+    bytes.into_inner()
 }
 
 fn written_spec(sample_rate: u32) -> WavSpec {
@@ -166,13 +168,7 @@ fn put_float_frames<W: Write + Seek>(writer: &mut WavWriter<W>, frames: &[Stereo
 }
 
 pub fn float_wav_file(frames: &[Stereo], sample_rate: u32) -> Vec<u8> {
-    let mut bytes = Cursor::new(Vec::new());
-    let written = WavWriter::new(&mut bytes, float_spec(sample_rate)).and_then(|mut writer| {
-        put_float_frames(&mut writer, frames)?;
-        writer.finalize()
-    });
-    written.expect("writing to memory cannot fail");
-    bytes.into_inner()
+    wav_bytes(float_spec(sample_rate), |writer| put_float_frames(writer, frames))
 }
 
 pub struct WavFileWriter {

@@ -78,6 +78,7 @@ mod strips;
 mod synth;
 mod tone_example;
 mod transport;
+mod transport_fade;
 mod taught_sounds_kept;
 mod voice;
 mod voice_take;
@@ -199,6 +200,7 @@ use strips::{ChannelStrips, StripLevels};
 use synth::{NoteKey, Place, takes_over};
 use rendered_positions::RenderedPositions;
 use ringing_out::{RINGING_OUT_AT_ONCE, RingingOut, rings_out_from};
+use transport_fade::TransportFade;
 use when_heard::HeardLatest;
 
 pub const COMMAND_QUEUE_CAPACITY: usize = 256;
@@ -976,8 +978,7 @@ pub struct AudioProcessor {
     play_in_progress: PlayNumber,
     taking: PlayNumber,
     ran_to_the_end: PlayNumber,
-    fade_gain: f32,
-    fade_step: f32,
+    fade: TransportFade,
     frames_rendered: u64,
     positions_rendered: RenderedPositions,
     latency_frames: u64,
@@ -1083,8 +1084,7 @@ pub fn create_engine(sample_rate: u32) -> (EngineHandle, AudioProcessor) {
             play_in_progress: PlayNumber::default(),
             taking: PlayNumber::default(),
             ran_to_the_end: PlayNumber::default(),
-            fade_gain: 0.0,
-            fade_step: 1.0 / (FADE_SECONDS * sample_rate as f32),
+            fade: TransportFade::silent_at(sample_rate),
             frames_rendered: 0,
             positions_rendered: RenderedPositions::starting_at(0),
             latency_frames: 0,
@@ -1656,7 +1656,7 @@ impl AudioProcessor {
     fn play_at_full_level(&mut self, sequence: Sequence) {
         self.load(Box::new(sequence));
         self.play();
-        self.fade_gain = FULL_LEVEL;
+        self.fade = self.fade.at_full_level();
     }
 
     fn open_the_master(&mut self) {
@@ -2558,7 +2558,7 @@ impl AudioProcessor {
     }
 
     fn music_is_silent(&self) -> bool {
-        self.fade_gain == 0.0
+        self.fade.is_silent()
     }
 
     fn nothing_is_sounding(&self) -> bool {
@@ -2634,7 +2634,7 @@ impl AudioProcessor {
 
     fn advance_fade(&mut self) {
         let target = if self.playing { FULL_LEVEL } else { SILENT };
-        self.fade_gain = faded_towards(self.fade_gain, target, self.fade_step);
+        self.fade = self.fade.stepped_towards(target);
     }
 
     fn fill_the_strips_from_the_sequence(&mut self, frames_left: usize) {
@@ -2642,7 +2642,7 @@ impl AudioProcessor {
         self.start_due_regions();
         self.glide_the_mix();
         let position = self.position;
-        self.strips.take_all(self.sources.next_samples(position, self.fade_gain));
+        self.strips.take_all(self.sources.next_samples(position, self.fade.now()));
         self.fill_the_strips_worked_ahead_of(position);
         self.take_the_instruments(self.playing, frames_left);
         self.step_on_round_the_cycle();
@@ -2663,7 +2663,7 @@ impl AudioProcessor {
     }
 
     fn fill_the_strips_worked_ahead_of(&mut self, position: u64) {
-        let (seq, instruments, fade) = (&self.sequence, &self.instruments, self.fade_gain);
+        let (seq, instruments, fade) = (&self.sequence, &self.instruments, self.fade.now());
         for ahead in worked_ahead_at(&mut self.chains, position, seq.cycle) {
             ahead.sources.catch_up_to(seq, ahead.at, played_ahead_on(instruments, ahead.track));
             self.strips.take_all(ahead.sources.next_samples(ahead.at, fade));

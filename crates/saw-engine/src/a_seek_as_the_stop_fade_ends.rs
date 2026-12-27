@@ -47,10 +47,10 @@ fn fresh_play_of(project: &Project, frames: usize) -> Vec<Stereo> {
 fn stopped_until_one_fade_step_is_left(handle: &mut EngineHandle, processor: &mut AudioProcessor) {
     handle.stop();
     processor.apply_pending_commands();
-    while processor.fade_gain > processor.fade_step {
+    while !processor.fade.is_within_a_step_of_silence() {
         processor.next_frame();
     }
-    assert!(processor.fade_gain > 0.0, "the fade must not have reached silence yet");
+    assert!(!processor.fade.is_silent(), "the fade must not have reached silence yet");
 }
 
 #[test]

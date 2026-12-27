@@ -12,6 +12,7 @@ import { asks, createScriptedProvider, offeredTool, says, toolNamesOffered, TOOL
 import { SYSTEM_PROMPT } from "./systemPrompt";
 import { unfold } from "../testing/cardRows";
 import { proposalBar } from "../testing/proposalBar";
+import { asOneOperation } from "../testing/oneOperation";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -20,7 +21,7 @@ const FIFTH = 7;
 const transformCall = (id: string, input: object): ToolCall => ({
   id,
   name: "transform_notes",
-  input: { track: null, start_bar: null, end_bar: null, semitones: null, step: "none", velocity: null, percent: null, ...input },
+  input: asOneOperation({ track: null, start_bar: null, end_bar: null, semitones: null, step: "none", velocity: null, percent: null, ...input }),
 });
 const upAFifth = transformCall("t1", { target: "selection", operation: "transpose", semitones: FIFTH, summary: "A test change." });
 const transposes: Script[] = [asks(upAFifth), says("I moved them up a fifth.")];
@@ -53,7 +54,7 @@ describe("what Claude is told a change of velocity is for", () => {
     expect(transforming).toContain(
       'change how hard they are played ("softer", "harder", "play less hard"; a plain "quieter" or "louder", "turn it down" or "turn it up", about a track or the mix means the fader, with mix_track, not velocity)',
     );
-    expect(transforming).toContain("(up a fifth and softer)");
+    expect(transforming).toContain("(up a fifth and softer: transpose, then scale_velocity)");
     expect(transforming).not.toContain("and quieter)");
     const told = provider.requests[0].system;
     expect(told).toContain("or changing their velocity (softer, harder, all the same)");
@@ -97,7 +98,7 @@ describe("a transform Claude makes", () => {
     await screen.findByText("I moved them up a fifth.");
 
     expect(bridge.transformCalls).toEqual([
-      { notes: [ref(low)], track: null, startBar: null, endBar: null, pitches: null, transform: { type: "transpose", semitones: FIFTH }, summary: "A test change." },
+      { notes: [ref(low)], track: null, startBar: null, endBar: null, pitches: null, transforms: [{ type: "transpose", semitones: FIFTH }], into: null, summary: "A test change." },
     ]);
     expect(bridge.writeCalls).toEqual([]);
     expect(bridge.commands).toEqual([]);
@@ -129,12 +130,51 @@ describe("a transform Claude makes", () => {
     await screen.findByText("The top note is softer.");
 
     expect(bridge.transformCalls).toEqual([
-      { notes: null, track: "Synth", startBar: 1, endBar: 2, pitches: "A4", transform: { type: "changeVelocity", amount: -10 }, summary: "The top note softer." },
+      { notes: null, track: "Synth", startBar: 1, endBar: 2, pitches: "A4", transforms: [{ type: "changeVelocity", amount: -10 }], into: null, summary: "The top note softer." },
     ]);
     expect(screen.getByText("1 note selected")).toBeTruthy();
     await ask(user, "now these up a fifth");
     await screen.findByText("I moved them up a fifth.");
     expect(bridge.transformCalls[1].notes).toEqual([ref(low)]);
+  });
+
+  const operation = (asked: object) => ({ semitones: 0, step: "none", count: 0, velocity: 0, percent: 0, ...asked });
+  const inBars = (id: string, pitches: string, operations: object[]): ToolCall => ({
+    id,
+    name: "transform_notes",
+    input: { target: "bars", track: "Synth", start_bar: 1, end_bar: 2, pitches, operations: operations.map(operation), extend: false, summary: "A test change." },
+  });
+  const UP_A_FIFTH = { operation: "transpose", semitones: FIFTH };
+  const SOFTER = { operation: "scale_velocity", percent: 80 };
+
+  it("makes several kinds of change at once in one call, in order, as one proposal, with no note written out", async () => {
+    const upAFifthAndSofter = inBars("t1", "", [UP_A_FIFTH, SOFTER]);
+    const { bridge, user } = await renderApp([asks(upAFifthAndSofter), says("Up a fifth and softer.")]);
+
+    await ask(user, "up a fifth and quieter");
+    await screen.findByText("Up a fifth and softer.");
+
+    expect(bridge.transformCalls.map((asked) => asked.transforms)).toEqual([
+      [
+        { type: "transpose", semitones: FIFTH },
+        { type: "scaleVelocity", percent: 80 },
+      ],
+    ]);
+    expect(bridge.writeCalls).toEqual([]);
+    expect(screen.getAllByRole("group", { name: "Proposed change" })).toHaveLength(1);
+  });
+
+  it("joins a second transform made while answering into the proposal the first opened, so notes can change in different ways at once", async () => {
+    const topSofter = inBars("t1", "A4", [SOFTER]);
+    const lowUp = inBars("t2", "D3", [{ operation: "transpose", semitones: 12 }]);
+    const { bridge, user } = await renderApp([asks(topSofter, lowUp), says("The top softer and the low note up an octave.")]);
+
+    await ask(user, "the top softer and the low note up an octave");
+    await screen.findByText("The top softer and the low note up an octave.");
+
+    expect(bridge.transformCalls.map((asked) => asked.into)).toEqual([null, 1]);
+    expect(bridge.writeCalls).toEqual([]);
+    expect(screen.getAllByRole("group", { name: "Proposed change" })).toHaveLength(1);
   });
 
   it("is accepted like any other proposal", async () => {
@@ -230,9 +270,17 @@ describe("what Claude is told about transforming", () => {
     expect(wordings).toMatch(/harder, softer, with other words$/);
   });
 
-  it("is told that quantise moves starts and snap_ends moves ends, and that both takes two proposals", () => {
+  it("is told that quantise moves starts and snap_ends moves ends, and that both are one call", () => {
     expect(SYSTEM_PROMPT).toMatch(/quantise moves the starts[^.]*snap_ends moves the ends/);
-    expect(SYSTEM_PROMPT).toMatch(/Doing both takes two proposals[^.]*once the user has accepted the first/);
+    expect(SYSTEM_PROMPT).toContain("To do both, give quantise then snap_ends in one call.");
+    expect(SYSTEM_PROMPT).not.toContain("two proposals");
+  });
+
+  it("is told that several kinds of change at once are one call, and other notes changed another way another call that joins", () => {
+    expect(SYSTEM_PROMPT).toContain("Several kinds of change at once (up a fifth and softer) are several operations in one call");
+    expect(SYSTEM_PROMPT).toContain("transform_notes calls join it too.");
+    expect(SYSTEM_PROMPT).not.toContain("make two kinds of change at once");
+    expect(SYSTEM_PROMPT).not.toContain("transform_notes always starts a new proposal");
   });
 
   it("is told that a hit's pad is changed with shift_pad, not with transpose or by writing the bars again", () => {

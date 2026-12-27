@@ -2,6 +2,7 @@ import { CURVE_SETTINGS, type PointAsked, type ClipChange, type CurveSetting, ty
 import { MOST_SENT } from "../sendAmount";
 import {
   type Checked,
+  eachReadFor,
   everyListedOperation,
   FULL_VOLUME,
   idsWithNames,
@@ -539,21 +540,31 @@ function copiedToChecked(fields: Fields, isToBar: (value: unknown) => value is n
   return { toStartBar: to_start_bar, toBeat: to_beat, times, variation: trimmed(variation), extend, onTop: on_top };
 }
 
+const transformsOf = (operations: unknown): NoteTransform[] | null => {
+  if (!Array.isArray(operations) || operations.length === 0) return null;
+  const transforms = operations.map((each) => {
+    const { operation, ...rest } = eachReadFor("transform_notes", "operations", each);
+    return changeFrom(TRANSFORM_OPERATION_TABLE, operation, rest);
+  });
+  return transforms.every((transform) => transform !== null) ? transforms : null;
+};
+
 function transformChecked(fields: Fields, said: string): Checked<Unsummarised<ToolRequests["transform_notes"]>> {
-  const { target, track, start_bar, end_bar, pitches = null, operation, ...rest } = withNamesTrimmed(fields);
-  const transform = changeFrom(TRANSFORM_OPERATION_TABLE, operation, rest);
+  const { target, track, start_bar, end_bar, pitches = null, operations, extend = false } = withNamesTrimmed(fields);
+  const transforms = transformsOf(operations);
   const onBars = target === "bars" && isName(track) && isBarNumber(start_bar) && isBarNumber(end_bar) && (pitches === null || isText(pitches));
   const onSelection = target === "selection" && pitches === null;
-  if (!transform || (!onSelection && !onBars)) {
+  if (!transforms || !isBoolean(extend) || (!onSelection && !onBars)) {
     return refusedQuoting(
       said,
       'INVALID_INPUT: transform_notes needs target ("selection", or "bars" with track, start_bar and end_bar, and pitches naming the ' +
         'pitches or pads to keep to, separated by commas, or "" for every pitch; pitches is "" unless target is "bars"), ' +
-        `and operation with its own value: ${OPERATIONS_SAID}; count is at most ${MAX_STEPS} either way.`,
+        `operations (a list of one or more, done in order, each an operation with its own value: ${OPERATIONS_SAID}; count is at most ${MAX_STEPS} either way) ` +
+        "and extend (true or false).",
     );
   }
-  if (onBars) return { request: { target: "bars", track, startBar: start_bar, endBar: end_bar, pitches: pitches ?? EVERY_PITCH, transform } };
-  return { request: { target: "selection", transform } };
+  if (onBars) return { request: { target: "bars", track, startBar: start_bar, endBar: end_bar, pitches: pitches ?? EVERY_PITCH, transforms, extend } };
+  return { request: { target: "selection", transforms, extend } };
 }
 
 const isBarOrNone = orNull(isBarNumber);

@@ -724,7 +724,7 @@ describe("the view Claude changes", () => {
     const transposeSelection: ToolCall = {
       id: "t1",
       name: "transform_notes",
-      input: { target: "selection", operation: "transpose", track: null, start_bar: null, end_bar: null, semitones: 12, step: "none", velocity: null, percent: null, summary: "Up an octave." },
+      input: { target: "selection", track: null, start_bar: null, end_bar: null, operations: [{ operation: "transpose", semitones: 12, step: "none", count: null, velocity: null, percent: null }], extend: false, summary: "Up an octave." },
     };
     const { bridge, provider, user } = await renderApp([
       asks(viewCall("v1", { select: "notes", select_notes: "1.1.000 D3" })),

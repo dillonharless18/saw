@@ -56,6 +56,7 @@ interface ToolTable {
   readonly operations?: readonly string[];
   readonly unused: Readonly<Record<string, Placeholder>>;
   readonly switches?: readonly string[];
+  readonly each?: Readonly<Record<string, ToolTable>>;
 }
 
 const TABLES = TOOL_TABLES satisfies Record<string, ToolTable>;
@@ -68,9 +69,21 @@ export const listedFields = (tool: ToolName): readonly string[] => tableOf(tool)
 
 export const listedOperations = (tool: ToolName): readonly string[] => tableOf(tool).operations ?? [];
 
+export const listedFieldsOfEach = (tool: ToolName, list: string): readonly string[] => tableOf(tool).each?.[list]?.fields ?? [];
+
+export function propertiesOfEach<Form>(tool: ToolName, list: string, forms: Readonly<Record<string, Form>>): Record<string, Form> {
+  throwUnlessAsListed(`${tool}'s fields of each of ${list}`, listedFieldsOfEach(tool, list), Object.keys(forms));
+  return Object.fromEntries(listedFieldsOfEach(tool, list).map((field) => [field, forms[field]]));
+}
+
 export function fieldsReadFor(tool: ToolName, input: unknown): Record<string, unknown> {
   const { unused, switches = [] } = tableOf(tool);
   return fieldsInUse(input, unused, switches);
+}
+
+export function eachReadFor(tool: ToolName, list: string, item: unknown): Record<string, unknown> {
+  const table = tableOf(tool).each?.[list];
+  return table ? fieldsInUse(item, table.unused, table.switches ?? []) : { ...fieldsOf(item) };
 }
 
 export function throwUnlessAsListed(what: string, listed: readonly string[], given: readonly string[]): void {
@@ -166,9 +179,9 @@ export interface PluginControlsAsked {
 }
 
 export type TransformAsked = (
-  | { readonly target: "selection"; readonly transform: NoteTransform }
-  | { readonly target: "bars"; readonly track: string; readonly startBar: number; readonly endBar: number; readonly pitches: string; readonly transform: NoteTransform }
-) & { readonly summary: string };
+  | { readonly target: "selection"; readonly transforms: readonly NoteTransform[] }
+  | { readonly target: "bars"; readonly track: string; readonly startBar: number; readonly endBar: number; readonly pitches: string; readonly transforms: readonly NoteTransform[] }
+) & { readonly extend: boolean; readonly summary: string };
 
 export type WordsPutAsked = (
   | { readonly target: "selection"; readonly words: string }
@@ -206,10 +219,11 @@ export async function askedOf<Tool extends ToolName>(bridge: Pick<Bridge, "toolR
   return (await bridge.toolRequest(tool, fieldsReadFor(tool, input), saidOf(input))) as ToolRequests[Tool];
 }
 
-export function notesToTransform(asked: TransformAsked, selected: readonly NoteRef[]): Checked<NotesTransform> {
+export function notesToTransform(asked: TransformAsked, selected: readonly NoteRef[], into: number | null): Checked<NotesTransform> {
+  const transforms = [...asked.transforms];
   if (asked.target === "bars") {
-    const { track, startBar, endBar, pitches, transform, summary } = asked;
-    return { request: { notes: null, track, startBar, endBar, pitches, transform, summary } };
+    const { track, startBar, endBar, pitches, summary } = asked;
+    return { request: { notes: null, track, startBar, endBar, pitches, transforms, into, summary } };
   }
   if (selected.length === 0) {
     return refused(
@@ -217,7 +231,7 @@ export function notesToTransform(asked: TransformAsked, selected: readonly NoteR
         "track and a range of bars.",
     );
   }
-  return { request: { notes: [...selected], track: null, startBar: null, endBar: null, pitches: null, transform: asked.transform, summary: asked.summary } };
+  return { request: { notes: [...selected], track: null, startBar: null, endBar: null, pitches: null, transforms, into, summary: asked.summary } };
 }
 
 export const NO_NOTES_FOR_WORDS = "Select the notes to sing, or show a track with notes in the piano roll.";

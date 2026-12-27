@@ -52,6 +52,7 @@ import {
   idsWithNames,
   LEAVE_VOLUME,
   listedFields,
+  listedFieldsOfEach,
   type Listed,
   MAX_BARS,
   MAX_STEPS,
@@ -66,6 +67,7 @@ import {
   wordsToPut,
   OPERATIONS,
   propertiesOf,
+  propertiesOfEach,
   fromCore,
   requested,
   SET_ASIDE_OPERATIONS,
@@ -268,13 +270,12 @@ const TRANSFORM_NOTES_SPEC: ToolSpec = {
     "write_notes " +
     "whenever the request is to move, tighten or re-weight existing notes and not to change which notes " +
     "there are: it is exact, and it leaves every other note untouched. Like write_notes it changes nothing: " +
-    "it opens a proposal the user hears and accepts or rejects, setting aside one that is still open, and it " +
+    "it proposes, its calls join as write_notes' do, and it " +
     "cannot be one of several variations. Act on the user's selection, or on every note of a track that " +
     'starts in a range of bars, or only on some pitches or pads there with pitches ("make the hats softer" is ' +
     'the closed-hat and open-hat hits; "quantise the G2s in the bass" is G2), leaving the selection as it is. ' +
-    "One operation per call, and calls do not add up: each is worked out from " +
-    "the music as it is and sets the proposal before it aside. For two kinds of change at once (up a fifth " +
-    "and softer), write the result out with write_notes instead.",
+    "For several kinds of change at once give several operations, done in order (up a fifth and softer: " +
+    "transpose, then scale_velocity); to change other notes another way, call again.",
   inputSchema: {
     type: "object",
     properties: propertiesOf("transform_notes", {
@@ -301,65 +302,77 @@ const TRANSFORM_NOTES_SPEC: ToolSpec = {
           '"closed-hat, open-hat" or "G2". "" for every note in those bars, and "" with "selection". Use it for ' +
           '"only the hats" requests instead of selecting those notes: the user\'s selection is left as it is.',
       },
-      operation: {
-        type: "string",
-        enum: [...OPERATIONS],
-        description:
-          "transpose: move every pitch by semitones (refused on a drum kit's track, whose hits are pads, not " +
-          "pitches: use shift_pad there). shift_pad: move every hit on a drum kit's track count pads up the " +
-          "kit's list of pads or (negative count) down, keeping when and how hard it is hit; refused on a track " +
-          "of pitches, and for a hit it would take past the top or bottom pad. move: shift every start by count steps of step, later or (negative count) earlier; " +
-          "lengths are kept, and a note must stay inside its clip and the project. For whole bars work the count out from " +
-          "the time signature (in 4/4 a bar is 4 of 1/4; in 6/8 it is 6 of 1/8). set_length: make every note " +
-          "count steps of step long. change_length: make every note count steps of step longer or (negative " +
-          "count) shorter, each from its own length. scale_length: make every note percent per cent as long " +
-          "as now (50 for staccato, 200 for twice as long). snap_ends: move every end to the nearest step, keeping " +
-          "every start; an end whose nearest step is on or before its start goes to the first step after the start. " +
-          "The four length operations are refused on a drum kit's track, where a hit's length changes nothing. " +
-          "quantise: move every start to the nearest step (lengths are kept). swing: quantise onto a swung grid, " +
-          "the second step of each pair from the bar line at percent of the pair (50 straight, about 67 triplets); " +
-          "every start, hand nudges included, snaps to it and ends stay put where they can. set_velocity: play every note " +
-          "at velocity. scale_velocity: play every note percent per cent as hard as now, keeping them in " +
-          "proportion. change_velocity: make every note velocity " +
-          "harder or (negative velocity) softer, keeping their differences; each note stops at " +
-          `${MIN_VELOCITY} or ${MAX_VELOCITY}.`,
+      operations: {
+        type: "array",
+        minItems: 1,
+        items: {
+          type: "object",
+          properties: propertiesOfEach("transform_notes", "operations", {
+            operation: {
+              type: "string",
+              enum: [...OPERATIONS],
+              description:
+                "transpose: move every pitch by semitones (refused on a drum kit's track, whose hits are pads, not " +
+                "pitches: use shift_pad there). shift_pad: move every hit on a drum kit's track count pads up the " +
+                "kit's list of pads or (negative count) down, keeping when and how hard it is hit; refused on a track " +
+                "of pitches, and for a hit it would take past the top or bottom pad. move: shift every start by count steps of step, later or (negative count) earlier; " +
+                "lengths are kept, and a note must stay inside its clip and the project. For whole bars work the count out from " +
+                "the time signature (in 4/4 a bar is 4 of 1/4; in 6/8 it is 6 of 1/8). set_length: make every note " +
+                "count steps of step long. change_length: make every note count steps of step longer or (negative " +
+                "count) shorter, each from its own length. scale_length: make every note percent per cent as long " +
+                "as now (50 for staccato, 200 for twice as long). snap_ends: move every end to the nearest step, keeping " +
+                "every start; an end whose nearest step is on or before its start goes to the first step after the start. " +
+                "The four length operations are refused on a drum kit's track, where a hit's length changes nothing. " +
+                "quantise: move every start to the nearest step (lengths are kept). swing: quantise onto a swung grid, " +
+                "the second step of each pair from the bar line at percent of the pair (50 straight, about 67 triplets); " +
+                "every start, hand nudges included, snaps to it and ends stay put where they can. set_velocity: play every note " +
+                "at velocity. scale_velocity: play every note percent per cent as hard as now, keeping them in " +
+                "proportion. change_velocity: make every note velocity " +
+                "harder or (negative velocity) softer, keeping their differences; each note stops at " +
+                `${MIN_VELOCITY} or ${MAX_VELOCITY}.`,
+            },
+            semitones: {
+              type: "integer",
+              description:
+                "For transpose: how many semitones up (12 is an octave, 7 a fifth) or, negative, down. Otherwise 0. " +
+                "It moves every note the same distance, so it can take notes out of the project's key.",
+            },
+            step: {
+              type: "string",
+              enum: [...Object.keys(STEP_TICKS), NO_STEP],
+              description:
+                "For quantise and snap_ends: the step to snap to, as a note value. For swing: 1/8 or 1/16. " +
+                "For move, set_length and change_length: the " +
+                `note value that count is in. Otherwise "${NO_STEP}".`,
+            },
+            count: {
+              type: "integer",
+              description:
+                "For move: how many steps later (2 with step 1/16 is an eighth later) or, negative, earlier. For " +
+                "set_length: how many steps long, from 1 (4 with step 1/4 is a whole note). For change_length: how " +
+                "many steps longer or, negative, shorter. For shift_pad: how many pads up the kit's list (1 takes a " +
+                `kick to the rim) or, negative, down. At most ${MAX_STEPS} either way. Otherwise 0.`,
+            },
+            velocity: {
+              type: "integer",
+              description:
+                `For set_velocity: ${MIN_VELOCITY} (softest) to ${MAX_VELOCITY} (hardest). For change_velocity: how much ` +
+                `harder or, negative, softer, not 0 and at most ${MAX_VELOCITY_CHANGE} either way (10 is one press of ` +
+                "Option-Up or Option-Down). Otherwise 0.",
+            },
+            percent: {
+              type: "integer",
+              description:
+                "For scale_velocity: 100 leaves the notes as they are, 80 makes them a little softer, 120 a little " +
+                `harder; each stays within ${MIN_VELOCITY} to ${MAX_VELOCITY}. For scale_length: 100 leaves the ` +
+                "lengths as they are, 50 halves them. For swing: 50 (straight) to 75. Otherwise 0.",
+            },
+          }),
+          required: [...listedFieldsOfEach("transform_notes", "operations")],
+          additionalProperties: false,
+        },
       },
-      semitones: {
-        type: "integer",
-        description:
-          "For transpose: how many semitones up (12 is an octave, 7 a fifth) or, negative, down. Otherwise 0. " +
-          "It moves every note the same distance, so it can take notes out of the project's key.",
-      },
-      step: {
-        type: "string",
-        enum: [...Object.keys(STEP_TICKS), NO_STEP],
-        description:
-          "For quantise and snap_ends: the step to snap to, as a note value. For swing: 1/8 or 1/16. " +
-          "For move, set_length and change_length: the " +
-          `note value that count is in. Otherwise "${NO_STEP}".`,
-      },
-      count: {
-        type: "integer",
-        description:
-          "For move: how many steps later (2 with step 1/16 is an eighth later) or, negative, earlier. For " +
-          "set_length: how many steps long, from 1 (4 with step 1/4 is a whole note). For change_length: how " +
-          "many steps longer or, negative, shorter. For shift_pad: how many pads up the kit's list (1 takes a " +
-          `kick to the rim) or, negative, down. At most ${MAX_STEPS} either way. Otherwise 0.`,
-      },
-      velocity: {
-        type: "integer",
-        description:
-          `For set_velocity: ${MIN_VELOCITY} (softest) to ${MAX_VELOCITY} (hardest). For change_velocity: how much ` +
-          `harder or, negative, softer, not 0 and at most ${MAX_VELOCITY_CHANGE} either way (10 is one press of ` +
-          "Option-Up or Option-Down). Otherwise 0.",
-      },
-      percent: {
-        type: "integer",
-        description:
-          "For scale_velocity: 100 leaves the notes as they are, 80 makes them a little softer, 120 a little " +
-          `harder; each stays within ${MIN_VELOCITY} to ${MAX_VELOCITY}. For scale_length: 100 leaves the ` +
-          "lengths as they are, 50 halves them. For swing: 50 (straight) to 75. Otherwise 0.",
-      },
+      extend: { type: "boolean", description: "As write_notes' extend." },
       summary: summaryField("Every track the change reaches is given it, so with a selection on several tracks say it for them all."),
     }),
     required: [...listedFields("transform_notes")],
@@ -371,11 +384,13 @@ export function transformNotesTool(
   bridge: Pick<Bridge, "transformNotes" | "toolRequest">,
   onProposed: (project: ProjectView) => void,
   selected: () => readonly NoteRef[],
+  proposals: Proposals = NO_PROPOSALS,
 ): Tool {
   return {
     spec: TRANSFORM_NOTES_SPEC,
     async run(input) {
-      const transform = requested(notesToTransform(await fromCore(askedOf(bridge, "transform_notes", input)), selected()));
+      const asked = await fromCore(askedOf(bridge, "transform_notes", input));
+      const transform = requested(notesToTransform(asked, selected(), joinedProposal(proposals, asked.extend)));
       return summaryOnceDone(bridge.transformNotes(transform), ({ project }) => onProposed(project));
     },
   };
@@ -2495,7 +2510,7 @@ function claudeToolRuns({
     plugin_controls: pluginControlsTool(bridge).run,
     write_notes: writeNotesTool(bridge, onProposed, proposals).run,
     copy_bars: copyBarsTool(bridge, onProposed, proposals, { selected: asked, gridTicks }).run,
-    transform_notes: transformNotesTool(bridge, onProposed, asked).run,
+    transform_notes: transformNotesTool(bridge, onProposed, asked, proposals).run,
     put_words_on_notes: putWordsOnNotesTool(bridge, onProposed, asked).run,
     set_project: setProjectTool(bridge, onApplied, scales).run,
     change_track: changeTrackTool(bridge, onApplied, sounds).run,

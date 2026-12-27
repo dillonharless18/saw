@@ -903,7 +903,7 @@ interface NotesInBarsOfATrack {
   pitches: string;
 }
 
-export type NotesTransform = (SelectedNotes | NotesInBarsOfATrack) & { transform: NoteTransform; summary: string };
+export type NotesTransform = (SelectedNotes | NotesInBarsOfATrack) & { transforms: NoteTransform[]; into: number | null; summary: string };
 
 export type NotesForWords = Omit<SelectedNotes, "pitches"> | Omit<NotesInBarsOfATrack, "pitches">;
 

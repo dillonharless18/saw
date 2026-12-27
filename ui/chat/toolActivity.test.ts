@@ -85,6 +85,13 @@ describe("what the panel says Claude is doing while a tool runs", () => {
     );
   });
 
+  it("names a transform saved in a chat before it took a list of operations as it names one now", () => {
+    const savedBefore = { target: "bars", track: "Keys", start_bar: 2, end_bar: 3, operation: "transpose", semitones: 7 };
+    const now = { target: "bars", track: "Keys", start_bar: 2, end_bar: 3, operations: [{ operation: "transpose", semitones: 7 }], extend: false };
+
+    expect(describeToolCall(call("transform_notes", savedBefore))).toBe(describeToolCall(call("transform_notes", now)));
+  });
+
   const copies = (input: Record<string, unknown>) =>
     describeToolCall(call("copy_bars", { track: "", every_track: true, from_start_bar: 1, from_end_bar: 4, to_start_bar: 5, times: 1, ...input }));
 

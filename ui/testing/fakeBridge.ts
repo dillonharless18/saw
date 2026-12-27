@@ -2789,7 +2789,9 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.transformCalls.push(request);
       fake.claudeWaits();
       if (fake.refuseTransform !== null) throw fake.refuseTransform;
-      fake.openProposal = opened(NO_LABEL, { ...withItsClips(fake.nextProposal), trackId: fake.proposalTrack, summary: request.summary });
+      const part: FakePart = { ...withItsClips(fake.nextProposal), trackId: request.track === null ? fake.proposalTrack : (idOfTrackNamed(project, request.track) ?? fake.proposalTrack), summary: request.summary };
+      const open = fake.openProposal;
+      fake.openProposal = open && request.into === open.id ? joined(open, NO_LABEL, part) : opened(NO_LABEL, part);
       return { summary: "Proposed a transform.", project: { ...project, proposal: fake.openProposal } };
     },
     putWordsCalls: [] as WordsPut[],

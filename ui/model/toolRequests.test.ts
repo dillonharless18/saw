@@ -111,19 +111,19 @@ describe("the notes transform_notes acts on", () => {
   const summary = "The synth up a fifth.";
 
   it("are the bars of the track the core read, with the pitches named and its summary", () => {
-    expect(notesToTransform({ target: "bars", track: "Drums", startBar: 2, endBar: 3, pitches: "closed-hat, open-hat", transform: TRANSPOSE, summary }, SELECTED)).toEqual({
-      request: { notes: null, track: "Drums", startBar: 2, endBar: 3, pitches: "closed-hat, open-hat", transform: TRANSPOSE, summary },
+    expect(notesToTransform({ target: "bars", track: "Drums", startBar: 2, endBar: 3, pitches: "closed-hat, open-hat", transforms: [TRANSPOSE], extend: false, summary }, SELECTED, null)).toEqual({
+      request: { notes: null, track: "Drums", startBar: 2, endBar: 3, pitches: "closed-hat, open-hat", transforms: [TRANSPOSE], into: null, summary },
     });
   });
 
   it("are a copy of the notes selected, for the selection, with its summary", () => {
-    const checked = notesToTransform({ target: "selection", transform: TRANSPOSE, summary }, SELECTED);
-    expect(checked).toEqual({ request: { notes: SELECTED, track: null, startBar: null, endBar: null, pitches: null, transform: TRANSPOSE, summary } });
+    const checked = notesToTransform({ target: "selection", transforms: [TRANSPOSE], extend: true, summary }, SELECTED, 4);
+    expect(checked).toEqual({ request: { notes: SELECTED, track: null, startBar: null, endBar: null, pitches: null, transforms: [TRANSPOSE], into: 4, summary } });
     expect("request" in checked && checked.request.notes).not.toBe(SELECTED);
   });
 
   it("are refused, saying to name bars, for the selection when nothing is selected", () => {
-    expect(refusalOf(notesToTransform({ target: "selection", transform: TRANSPOSE, summary }, []))).toBe(
+    expect(refusalOf(notesToTransform({ target: "selection", transforms: [TRANSPOSE], extend: false, summary }, [], null))).toBe(
       'INVALID_INPUT: nothing is selected, so there is no selection to transform. Use target "bars" with a track and a range of bars.',
     );
   });

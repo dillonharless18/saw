@@ -6,6 +6,7 @@ import { SOUNDS } from "../testing/fakeSounds";
 import { NO_VIEW_CHANGE, type ViewChange } from "../viewChange";
 import { changeClipTool, changeTrackTool, checkReported, claudeToolSpecs, copyBarsTool, exportTrackTool, NO_PROPOSALS, mixTrackTool, pickVariationTool, pluginControlsTool, readRegionTool, restartPluginTool, setAsideProposalsTool, setNotesBehindTool, setViewTool, setProjectTool, transformNotesTool, writeNotesTool } from "./tools";
 import { TRANSFORM_OPERATION_TABLE } from "../testing/fakeToolChecks";
+import { asOneOperation, operationOf } from "../testing/oneOperation";
 import { SYSTEM_PROMPT } from "../chat/systemPrompt";
 import { isChatToolName } from "../chat/toolActivity";
 
@@ -675,10 +676,10 @@ describe("the transform_notes tool", () => {
   const tool = (selected = SELECTED) => {
     const bridge = createFakeBridge();
     const proposed: (number | undefined)[] = [];
-    const transform = transformNotesTool(bridge, (project) => proposed.push(project.proposal?.id), () => selected);
-    return { bridge, proposed, transform };
+    const { spec, run } = transformNotesTool(bridge, (project) => proposed.push(project.proposal?.id), () => selected);
+    return { bridge, proposed, transform: { spec, run: (input: unknown) => run(asOneOperation(input)) } };
   };
-  const inBars = { notes: null, track: "Synth", startBar: 1, endBar: 2, pitches: "", summary: "A test change." };
+  const inBars = { notes: null, track: "Synth", startBar: 1, endBar: 2, pitches: "", into: null, summary: "A test change." };
 
   const EIGHTH_TICKS = 480;
 
@@ -692,11 +693,11 @@ describe("the transform_notes tool", () => {
     await transform.run({ ...NOTHING, operation: "scale_velocity", percent: 80 });
 
     expect(bridge.transformCalls).toEqual([
-      { ...inBars, transform: { type: "transpose", semitones: 7 } },
-      { ...inBars, transform: { type: "quantise", stepTicks: EIGHTH_TICKS } },
-      { ...inBars, transform: { type: "snapEnds", stepTicks: EIGHTH_TICKS } },
-      { ...inBars, transform: { type: "setVelocity", velocity: 64 } },
-      { ...inBars, transform: { type: "scaleVelocity", percent: 80 } },
+      { ...inBars, transforms: [{ type: "transpose", semitones: 7 }] },
+      { ...inBars, transforms: [{ type: "quantise", stepTicks: EIGHTH_TICKS }] },
+      { ...inBars, transforms: [{ type: "snapEnds", stepTicks: EIGHTH_TICKS }] },
+      { ...inBars, transforms: [{ type: "setVelocity", velocity: 64 }] },
+      { ...inBars, transforms: [{ type: "scaleVelocity", percent: 80 }] },
     ]);
   });
 
@@ -706,7 +707,7 @@ describe("the transform_notes tool", () => {
     await transform.run({ ...NOTHING, target: "selection", track: null, start_bar: null, end_bar: null, operation: "transpose", semitones: -12, summary: "A test change." });
 
     expect(bridge.transformCalls).toEqual([
-      { notes: SELECTED, track: null, startBar: null, endBar: null, pitches: null, transform: { type: "transpose", semitones: -12 }, summary: "A test change." },
+      { notes: SELECTED, track: null, startBar: null, endBar: null, pitches: null, transforms: [{ type: "transpose", semitones: -12 }], into: null, summary: "A test change." },
     ]);
   });
 
@@ -719,7 +720,7 @@ describe("the transform_notes tool", () => {
       .then(String, (refusal: Error) => refusal.message);
 
     expect(bridge.transformCalls).toEqual([
-      { ...inBars, track: "Drums", pitches: "closed-hat, open-hat", transform: { type: "changeVelocity", amount: -10 } },
+      { ...inBars, track: "Drums", pitches: "closed-hat, open-hat", transforms: [{ type: "changeVelocity", amount: -10 }] },
     ]);
     expect(refused).toMatch(/^INVALID_INPUT: transform_notes needs target/);
     expect(refused).toContain('pitches is "" unless target is "bars"');
@@ -790,7 +791,7 @@ describe("the transform_notes tool", () => {
     await expect(tool().transform.run(input)).rejects.toThrow(
       'INVALID_INPUT: transform_notes needs target ("selection", or "bars" with track, start_bar and end_bar, and pitches naming the ' +
         'pitches or pads to keep to, separated by commas, or "" for every pitch; pitches is "" unless target is "bars"), ' +
-        "and operation with its own value: transpose with semitones (a whole number, not 0, at most 127 either way), " +
+        "operations (a list of one or more, done in order, each an operation with its own value: transpose with semitones (a whole number, not 0, at most 127 either way), " +
         "quantise with step (1/4, 1/8, 1/16, 1/32), swing with step and percent (step 1/8 or 1/16, percent a whole number from 50 " +
         "(straight) to 75), snap_ends with step (1/4, 1/8, 1/16, 1/32), " +
         "set_velocity with velocity (1 to 127), " +
@@ -799,12 +800,12 @@ describe("the transform_notes tool", () => {
         "0, negative for earlier), set_length with step and count (a whole number from 1), change_length " +
         "with step and count (a whole number, not 0, negative for shorter), scale_length with percent (a " +
         "whole number above 0), or shift_pad with count (a whole number, not 0, negative for down); count is " +
-        `at most 32000 either way. Got ${JSON.stringify(input)}`,
+        `at most 32000 either way) and extend (true or false). Got ${JSON.stringify(asOneOperation(input))}`,
     );
   });
 
   it("has a row of its table for every operation its schema offers, and offers every row", () => {
-    const { properties } = tool().transform.spec.inputSchema as { properties: { operation: { enum: string[] } } };
+    const { properties } = operationOf(tool().transform.spec);
 
     expect(Object.keys(TRANSFORM_OPERATION_TABLE).sort()).toEqual([...properties.operation.enum].sort());
   });
@@ -820,7 +821,11 @@ describe("the transform_notes tool", () => {
   it("has a schema strict tool use accepts", () => {
     const { inputSchema } = tool().transform.spec;
     expect(inputSchema).toMatchObject({
-      required: ["target", "track", "start_bar", "end_bar", "pitches", "operation", "semitones", "step", "count", "velocity", "percent", "summary"],
+      required: ["target", "track", "start_bar", "end_bar", "pitches", "operations", "extend", "summary"],
+      additionalProperties: false,
+    });
+    expect(operationOf(tool().transform.spec)).toMatchObject({
+      required: ["operation", "semitones", "step", "count", "velocity", "percent"],
       additionalProperties: false,
     });
   });
@@ -1576,7 +1581,8 @@ describe("the change_clip tool", () => {
 });
 
 describe("the transform_notes tool moving notes, changing their length, moving hits to other pads, and changing velocity by an amount", () => {
-  const call = (changed: object) => ({
+  const call = (changed: object) =>
+  asOneOperation({
     target: "bars",
     track: "Synth",
     start_bar: 1,
@@ -1594,7 +1600,7 @@ describe("the transform_notes tool moving notes, changing their length, moving h
   const run = async (changed: object) => {
     const bridge = createFakeBridge();
     await transformNotesTool(bridge, () => {}, () => []).run(call(changed));
-    return bridge.transformCalls.map((asked) => asked.transform);
+    return bridge.transformCalls.flatMap((asked) => asked.transforms);
   };
 
   it("moves notes by a count of steps of a note value, later or earlier, in the core's ticks", async () => {
@@ -1669,9 +1675,7 @@ describe("the transform_notes tool moving notes, changing their length, moving h
   });
 
   it("says what its velocity field is for each velocity operation that uses it", () => {
-    const { properties } = transformNotesTool(createFakeBridge(), () => {}, () => []).spec.inputSchema as {
-      properties: { operation: { description: string }; velocity: { description: string } };
-    };
+    const { properties } = operationOf(transformNotesTool(createFakeBridge(), () => {}, () => []).spec);
 
     expect(properties.velocity.description).toMatch(/For set_velocity: 1 \(softest\) to 127 \(hardest\)/);
     expect(properties.velocity.description).toMatch(/For change_velocity: how much harder or, negative, softer[^.]*not 0[^.]*126 either way/);
@@ -1679,9 +1683,7 @@ describe("the transform_notes tool moving notes, changing their length, moving h
   });
 
   it("says what snap_ends does with step, beside quantise", () => {
-    const { properties } = transformNotesTool(createFakeBridge(), () => {}, () => []).spec.inputSchema as {
-      properties: { operation: { description: string }; step: { description: string } };
-    };
+    const { properties } = operationOf(transformNotesTool(createFakeBridge(), () => {}, () => []).spec);
 
     expect(properties.operation.description).toMatch(/quantise: move every start to the nearest step[^.]*lengths/);
     expect(properties.operation.description).toMatch(/snap_ends: move every end to the nearest step, keeping every start[^.]*first step after/);
@@ -1690,9 +1692,7 @@ describe("the transform_notes tool moving notes, changing their length, moving h
   });
 
   it("says on transpose that a kit's hits move to other pads with shift_pad", () => {
-    const { properties } = transformNotesTool(createFakeBridge(), () => {}, () => []).spec.inputSchema as {
-      properties: { operation: { description: string }; count: { description: string } };
-    };
+    const { properties } = operationOf(transformNotesTool(createFakeBridge(), () => {}, () => []).spec);
 
     expect(properties.operation.description).toMatch(/transpose: [^.]*refused on a drum kit's track[^.]*use shift_pad/);
     expect(properties.count.description).toMatch(/For shift_pad: how many pads up/);
@@ -2473,14 +2473,14 @@ describe("a field of a tool that is not in use", () => {
 
     await writeNotesTool(bridge, () => {}).run({ track: "Synth", start_bar: 1, end_bar: 1, notes: "1.1.000 C4 1/4 v100", summary: "A test change." });
     await copyBarsTool(bridge, () => {}).run({ track: "Synth", from_start_bar: 1, from_end_bar: 1, to_start_bar: 2, times: 1, on_top: false, summary: "A test change." });
-    await transformNotesTool(bridge, () => {}, () => [{ clipId: 1, noteId: 1 }]).run({ target: "selection", operation: "transpose", semitones: 12, summary: "A test change." });
+    await transformNotesTool(bridge, () => {}, () => [{ clipId: 1, noteId: 1 }]).run({ target: "selection", operations: [{ operation: "transpose", semitones: 12 }], summary: "A test change." });
     await setViewTool(createFakeBridge(), onView).run({ grid: "1/8" });
     await setNotesBehindTool(createFakeBridge(), onView).run({ all: "on" });
     const listed = await setAsideProposalsTool(bridge, () => {}).run({ operation: "list" });
 
     expect(bridge.writeCalls).toEqual([expect.objectContaining({ track: "Synth", variation: null, into: null })]);
     expect(bridge.copyCalls).toEqual([expect.objectContaining({ track: "Synth", fromStartBar: 1, toStartBar: 2, times: 1, variation: null, into: null })]);
-    expect(bridge.transformCalls).toEqual([expect.objectContaining({ transform: { type: "transpose", semitones: 12 } })]);
+    expect(bridge.transformCalls).toEqual([expect.objectContaining({ transforms: [{ type: "transpose", semitones: 12 }] })]);
     expect(viewsAsked).toEqual([
       { ...NO_VIEW_CHANGE, gridTicks: 480 },
       { ...NO_VIEW_CHANGE, behindAll: true },
@@ -2495,12 +2495,8 @@ describe("a field of a tool that is not in use", () => {
       track: NO_TEXT,
       start_bar: UNUSED_NUMBER,
       end_bar: UNUSED_NUMBER,
-      operation: "transpose",
-      semitones: 12,
-      step: "none",
-      count: UNUSED_NUMBER,
-      velocity: UNUSED_NUMBER,
-      percent: UNUSED_NUMBER,
+      operations: [{ operation: "transpose", semitones: 12, step: "none", count: UNUSED_NUMBER, velocity: UNUSED_NUMBER, percent: UNUSED_NUMBER }],
+      extend: false,
       summary: "A test change.",
     });
     await setProjectTool(bridge, () => {}).run({
@@ -2528,7 +2524,7 @@ describe("a field of a tool that is not in use", () => {
     });
 
     expect(bridge.transformCalls).toEqual([
-      { notes: [{ clipId: 1, noteId: 1 }], track: null, startBar: null, endBar: null, pitches: null, transform: { type: "transpose", semitones: 12 }, summary: "A test change." },
+      { notes: [{ clipId: 1, noteId: 1 }], track: null, startBar: null, endBar: null, pitches: null, transforms: [{ type: "transpose", semitones: 12 }], into: null, summary: "A test change." },
     ]);
     expect(bridge.settingsCalls).toEqual([settingsAsked({ lengthBars: 8 })]);
     expect(bridge.trackChanges).toEqual([{ type: "add", name: null, sound: "bass" }]);
@@ -2570,21 +2566,18 @@ describe("a field of a tool that is not in use", () => {
       track: "Synth",
       start_bar: 1,
       end_bar: 2,
-      semitones: UNUSED_NUMBER,
-      step: "none",
-      count: UNUSED_NUMBER,
-      velocity: UNUSED_NUMBER,
-      percent: UNUSED_NUMBER,
+      extend: false,
       summary: "A test change.",
     };
+    const unused = { semitones: UNUSED_NUMBER, step: "none", count: UNUSED_NUMBER, velocity: UNUSED_NUMBER, percent: UNUSED_NUMBER };
     const tool = transformNotesTool(bridge, () => {}, () => []);
 
-    await tool.run({ ...onBars, operation: "scale_velocity", percent: 80 });
-    await tool.run({ ...onBars, operation: "move", step: "1/16", count: -2 });
+    await tool.run({ ...onBars, operations: [{ ...unused, operation: "scale_velocity", percent: 80 }] });
+    await tool.run({ ...onBars, operations: [{ ...unused, operation: "move", step: "1/16", count: -2 }] });
 
     expect(bridge.transformCalls).toEqual([
-      { notes: null, track: "Synth", startBar: 1, endBar: 2, pitches: "", transform: { type: "scaleVelocity", percent: 80 }, summary: "A test change." },
-      { notes: null, track: "Synth", startBar: 1, endBar: 2, pitches: "", transform: { type: "move", ticks: -480 }, summary: "A test change." },
+      { notes: null, track: "Synth", startBar: 1, endBar: 2, pitches: "", transforms: [{ type: "scaleVelocity", percent: 80 }], into: null, summary: "A test change." },
+      { notes: null, track: "Synth", startBar: 1, endBar: 2, pitches: "", transforms: [{ type: "move", ticks: -480 }], into: null, summary: "A test change." },
     ]);
   });
 
@@ -2772,7 +2765,7 @@ describe("the set_aside_proposals tool", () => {
 
   it("brings back a set-aside transform as it brings back a write", async () => {
     const { bridge, setAside, broughtBack } = tool();
-    await bridge.transformNotes({ notes: null, track: "Synth", startBar: 1, endBar: 1, pitches: "", transform: { type: "transpose", semitones: 2 }, summary: "" });
+    await bridge.transformNotes({ notes: null, track: "Synth", startBar: 1, endBar: 1, pitches: "", transforms: [{ type: "transpose", semitones: 2 }], into: null, summary: "" });
     await bridge.rejectProposal();
 
     const answer = await setAside.run(bringBack(1));
@@ -2850,7 +2843,7 @@ describe("the summary each proposing tool takes for the track it changes", () =>
   const SAID = "The bass walks up to the chorus instead of sitting on the root.";
   const WRITE = { track: "Synth", start_bar: 1, end_bar: 1, notes: "1.1.000 C4 1/4 v100", variation: "", extend: false };
   const COPY = { track: "Synth", every_track: false, from_start_bar: 1, from_end_bar: 1, to_start_bar: 2, times: 1, variation: "", extend: false, on_top: false };
-  const TRANSFORM = { target: "bars", track: "Synth", start_bar: 1, end_bar: 1, operation: "transpose", semitones: 2, step: "none", count: 0, velocity: 0, percent: 0 };
+  const TRANSFORM = { target: "bars", track: "Synth", start_bar: 1, end_bar: 1, operations: [{ operation: "transpose", semitones: 2, step: "none", count: 0, velocity: 0, percent: 0 }], extend: false };
   const proposing = () => {
     const bridge = createFakeBridge();
     return {

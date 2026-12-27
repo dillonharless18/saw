@@ -23,7 +23,7 @@ struct Reading {
     last: Stereo,
     at_frame: u64,
     fade: FadeWindow,
-    a_render: bool,
+    is_a_render: bool,
     rises_at_once: bool,
 }
 
@@ -43,8 +43,8 @@ impl Reading {
             last: Stereo::SILENCE,
             at_frame: frame,
             fade: region.fade,
-            a_render: region.a_render,
-            rises_at_once: region.a_render && read_at == 0,
+            is_a_render: region.is_a_render,
+            rises_at_once: region.is_a_render && read_at == 0,
         }
     }
 
@@ -64,6 +64,8 @@ impl Reading {
         self.route = self.route.moved_to(region.level_slot);
         self.at_frame = frame;
         self.fade = region.fade;
+        self.is_a_render = region.is_a_render;
+        self.rises_at_once = false;
     }
 
     fn reads_on_in(&self, region: &SequenceRegion, frame: u64) -> bool {
@@ -118,7 +120,7 @@ impl Reading {
     }
 
     fn rings_on(&self) -> bool {
-        self.a_render && self.held && !self.runs_on && self.read_at < self.source_end
+        self.is_a_render && self.held && !self.runs_on && self.read_at < self.source_end
     }
 
     fn held_at_its_seam(&self) -> bool {
@@ -371,8 +373,8 @@ mod tests {
         assert_eq!(SamplePlayer::new(SAMPLE_RATE).fade.frames as usize, FADE);
     }
 
-    fn a_region_reading(buffer: &SampleBuffer, source_start: usize, a_render: bool) -> SequenceRegion {
-        let fades = crate::clip_fades::RegionFades { a_render, ..crate::clip_fades::RegionFades::NONE };
+    fn a_region_reading(buffer: &SampleBuffer, source_start: usize, is_a_render: bool) -> SequenceRegion {
+        let fades = crate::clip_fades::RegionFades { is_a_render, ..crate::clip_fades::RegionFades::NONE };
         let region = AudioRegion { track: TrackId(TRACK), start_tick: 0, end_tick: LONG as u64, buffer: buffer.clone(), source_start, source_frames: LONG - source_start, repeat: false, fades };
         regions_in_frames(&[region], |tick| tick, |_| Some(SLOT)).remove(0)
     }

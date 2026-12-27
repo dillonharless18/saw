@@ -532,6 +532,10 @@ impl Sequence {
         self.tracks.get(slot).and_then(|mix| mix.bus)
     }
 
+    fn ends_a_pass_at_the_songs_end(&self, step: Step) -> bool {
+        !matches!(step, Step::On(_)) && self.cycle.end() == self.song_end
+    }
+
     fn empty() -> Self {
         Self {
             notes: Vec::new(),
@@ -2714,7 +2718,7 @@ impl AudioProcessor {
 
     fn step_on_round_the_cycle(&mut self) {
         let step = self.sequence.cycle.after(self.position);
-        if !matches!(step, Step::On(_)) && self.sequence.cycle.end() == self.sequence.song_end {
+        if self.sequence.ends_a_pass_at_the_songs_end(step) {
             self.sources.hand_over_what_rings_on(&mut self.ringing_past_the_end);
         }
         match step {

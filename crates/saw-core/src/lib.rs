@@ -600,6 +600,7 @@ pub struct ClipOnTimeline<'a> {
     pub clip: &'a Clip,
     pub heard: Range<u64>,
     pub repeats_heard: Range<u64>,
+    pub rings_out_until: u64,
 }
 
 impl ClipOnTimeline<'_> {
@@ -1063,8 +1064,9 @@ impl Project {
             .map(|(placement, clip)| ClipOnTimeline {
                 placement: *placement,
                 clip,
-                heard: placement.heard_within(clip.length_ticks, self.heard_until(placement, clip, project_end)),
+                heard: placement.heard_within(clip.length_ticks, project_end),
                 repeats_heard: placement.repeats_heard(clip.length_ticks, project_end),
+                rings_out_until: placement.heard_within(clip.length_ticks, self.rings_out_until(placement, clip, project_end)).end,
             })
             .collect();
         clips.sort_by_key(|on| on.placement.start_tick);

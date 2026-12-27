@@ -96,11 +96,11 @@ impl Project {
         Ok((Vec::new(), Command::RemoveTrack { track: added }))
     }
 
-    pub(crate) fn heard_until(&self, placement: &ClipPlacement, clip: &Clip, project_end: u64) -> u64 {
-        if self.rings_on_past(project_end, placement, clip) { u64::MAX } else { project_end }
+    pub(crate) fn rings_out_until(&self, placement: &ClipPlacement, clip: &Clip, project_end: u64) -> u64 {
+        if self.rings_on_past(placement, clip, project_end) { u64::MAX } else { project_end }
     }
 
-    fn rings_on_past(&self, project_end: u64, placement: &ClipPlacement, clip: &Clip) -> bool {
+    fn rings_on_past(&self, placement: &ClipPlacement, clip: &Clip, project_end: u64) -> bool {
         let Some(source) = clip.audio_source() else { return false };
         let Some(rings_out_from) = source.rings_out_from else { return false };
         let clock = self.clock(source.rate);

@@ -11,12 +11,13 @@ pub struct RegionFades {
     pub out_frames: usize,
     pub crossing_in: Crossing,
     pub crossing_out: Crossing,
-    pub a_render: bool,
+    pub is_a_render: bool,
+    pub song_cuts_at_tick: Option<u64>,
 }
 
 impl RegionFades {
     pub const NONE: RegionFades =
-        RegionFades { clip_start_tick: 0, clip_end_tick: 0, in_frames: 0, out_frames: 0, crossing_in: Crossing::NONE, crossing_out: Crossing::NONE, a_render: false };
+        RegionFades { clip_start_tick: 0, clip_end_tick: 0, in_frames: 0, out_frames: 0, crossing_in: Crossing::NONE, crossing_out: Crossing::NONE, is_a_render: false, song_cuts_at_tick: None };
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,6 +62,10 @@ impl Ramp {
         Ramp { start: frame.saturating_sub(half), end: frame.saturating_add(half), shape: crossing.shape }
     }
 
+    fn has_fallen_by(&self, frame: u64) -> bool {
+        self.start < self.end && frame >= self.end
+    }
+
     fn through(&self, frame: u64) -> Option<f32> {
         (self.start..self.end).contains(&frame).then(|| (frame - self.start) as f32 / (self.end - self.start) as f32)
     }
@@ -84,7 +89,8 @@ impl FadeWindow {
 
     pub fn heard_until(fades: RegionFades, frame_at: impl Fn(u64) -> u64, sound_end: u64) -> FadeWindow {
         let start = frame_at(fades.clip_start_tick);
-        let end = frame_at(fades.clip_end_tick).min(sound_end).max(start);
+        let cut = fades.song_cuts_at_tick.map_or(u64::MAX, &frame_at);
+        let end = frame_at(fades.clip_end_tick).min(cut).min(sound_end).max(start);
         let unless_crossed = |crossing: Crossing, frames: usize| if crossing.half_frames > 0 { 0 } else { frames };
         let mut window = FadeWindow::over(start..end, unless_crossed(fades.crossing_in, fades.in_frames), unless_crossed(fades.crossing_out, fades.out_frames));
         if fades.crossing_in.half_frames > 0 {
@@ -102,6 +108,9 @@ impl FadeWindow {
         }
         if let Some(fallen) = self.falling.through(frame) {
             return self.falling.shape.risen(1.0 - fallen);
+        }
+        if self.falling.has_fallen_by(frame) {
+            return 0.0;
         }
         1.0
     }
@@ -140,14 +149,15 @@ mod tests {
     }
 
     #[test]
-    fn a_fade_out_falls_along_the_same_curve_to_nearly_nothing_on_the_clips_last_frame() {
+    fn a_fade_out_falls_along_the_same_curve_to_nearly_nothing_on_the_clips_last_frame_and_stays_at_nothing_past_it() {
         let faded = window(0, 1_000);
 
         assert_eq!(faded.gain_at(END - 1_001), 1.0);
         assert_eq!(faded.gain_at(END - 1_000), 1.0);
         assert!((faded.gain_at(END - 500) - std::f32::consts::FRAC_1_SQRT_2).abs() < 1e-6);
         assert!(faded.gain_at(END - 1) < 0.002);
-        assert_eq!(faded.gain_at(END), 1.0);
+        assert_eq!(faded.gain_at(END), 0.0);
+        assert_eq!(window(0, 0).gain_at(END), 1.0, "with no fade out nothing falls");
     }
 
     #[test]

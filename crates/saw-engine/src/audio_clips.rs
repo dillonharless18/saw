@@ -111,7 +111,7 @@ fn times_through(on: &ClipOnTimeline<'_>) -> impl Iterator<Item = (Range<u64>, b
     let length = on.clip.length_ticks.max(1);
     let repeats = on.repeats_heard.clone();
     let repeat_starts = repeats.clone().step_by(usize::try_from(length).unwrap_or(usize::MAX));
-    iter::once((on.heard.clone(), false)).chain(repeat_starts.map(move |start| (start..start.saturating_add(length).min(repeats.end), true)))
+    iter::once((on.heard.start..on.rings_out_until, false)).chain(repeat_starts.map(move |start| (start..start.saturating_add(length).min(repeats.end), true)))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -151,7 +151,8 @@ fn fades_of(on: &ClipOnTimeline<'_>, source: &AudioSource, device_rate: u32) -> 
         out_frames: length_at_rate(source.fades.out_frames, source.rate, device_rate),
         crossing_in: Crossing::NONE,
         crossing_out: Crossing::NONE,
-        a_render: source.rings_out_from.is_some(),
+        is_a_render: source.rings_out_from.is_some(),
+        song_cuts_at_tick: Some(if on.repeats_heard.is_empty() { on.heard.end } else { on.repeats_heard.end }),
     }
 }
 
@@ -262,7 +263,7 @@ mod tests {
 
         assert_eq!(
             regions,
-            vec![AudioRegion { track: vocals, start_tick: 2 * BAR, end_tick: 4 * BAR, buffer, source_start: 0, source_frames: 96_000, repeat: false, fades: RegionFades { clip_start_tick: 2 * BAR, clip_end_tick: 4 * BAR, ..RegionFades::NONE } }]
+            vec![AudioRegion { track: vocals, start_tick: 2 * BAR, end_tick: 4 * BAR, buffer, source_start: 0, source_frames: 96_000, repeat: false, fades: RegionFades { clip_start_tick: 2 * BAR, clip_end_tick: 4 * BAR, song_cuts_at_tick: Some(4 * BAR), ..RegionFades::NONE } }]
         );
     }
 

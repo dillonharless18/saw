@@ -260,30 +260,80 @@ fn played_to_its_end_a_bounce_rings_on_after_playback_stops_as_it_does_in_the_ex
     assert!(apart <= ONE_24_BIT_STEP, "within one step of a 24-bit file: {apart}");
 }
 
-#[test]
-fn a_seek_once_playback_has_stopped_lets_the_bounces_ring_out_go() {
+fn heard_for(processor: &mut saw_engine::AudioProcessor, frames: usize) -> Vec<Stereo> {
+    let mut call = vec![0.0; BLOCK * 2];
+    let mut heard = Vec::new();
+    while heard.len() < frames {
+        processor.process(&mut call, 2);
+        heard.extend(call.chunks(2).map(|frame| Stereo { left: frame[0], right: frame[1] }));
+    }
+    heard
+}
+
+fn ringing_out_after_playback_stopped() -> (saw_engine::EngineHandle, saw_engine::AudioProcessor) {
     let (project, kit) = a_kick_through_a_reverb_ringing_past_the_end(Cycling::Off);
     let bounce = bounced_through(&project, kit, a_reverb);
     let (after, regions) = placed_as_the_bounce_of(&project, kit, &bounce, "audio/Kit (audio).wav");
     let (mut handle, mut processor) = create_engine(RENDER_SAMPLE_RATE);
     handle.load(Sequence::from_project_with_audio(&after, RENDER_SAMPLE_RATE, &regions));
     handle.play();
-    let mut heard = Vec::new();
-    let mut call = vec![0.0; BLOCK * 2];
-    while heard.len() < KICK_SONG_END + BLOCK {
-        processor.process(&mut call, 2);
-        heard.extend(call.chunks(2).map(|frame| Stereo { left: frame[0], right: frame[1] }));
-    }
+    let heard = heard_for(&mut processor, KICK_SONG_END + BLOCK);
     assert!(loudest(&heard[heard.len() - BLOCK..]) > 0.001, "ringing out");
+    (handle, processor)
+}
+
+#[test]
+fn a_seek_once_playback_has_stopped_lets_the_bounces_ring_out_go() {
+    let (mut handle, mut processor) = ringing_out_after_playback_stopped();
 
     handle.seek(0);
-    let mut after_the_seek = Vec::new();
-    while after_the_seek.len() < 4 * BLOCK {
-        processor.process(&mut call, 2);
-        after_the_seek.extend(call.chunks(2).map(|frame| Stereo { left: frame[0], right: frame[1] }));
-    }
+    let after_the_seek = heard_for(&mut processor, 4 * BLOCK);
 
     assert_eq!(loudest(&after_the_seek[EDGE_FADE + 1..]), 0.0, "gone 3 ms after the seek");
+}
+
+#[test]
+fn playing_again_once_playback_has_stopped_lets_the_bounces_ring_out_go() {
+    let (mut handle, mut processor) = ringing_out_after_playback_stopped();
+
+    handle.play();
+    let played_again = heard_for(&mut processor, 4 * BLOCK);
+
+    assert_eq!(loudest(&played_again[EDGE_FADE + 1..]), 0.0, "gone 3 ms after play, before the kick comes round");
+}
+
+#[test]
+fn a_bounce_faded_out_falls_to_nothing_at_the_songs_end_and_its_ring_out_with_it() {
+    let (project, kit) = a_kick_through_a_reverb_ringing_past_the_end(Cycling::Off);
+    let bounce = bounced_through(&project, kit, a_reverb);
+    let (mut after, regions) = placed_as_the_bounce_of(&project, kit, &bounce, "audio/Kit (audio).wav");
+    let clip = after.tracks().iter().find(|track| track.name == "Kit (audio)").unwrap().placements[0].clip;
+    after.apply(Command::FadeClip { clip, fades: saw_core::Fades { in_frames: 0, out_frames: 12_000 } }).unwrap();
+    let buffer = regions[0].buffer.clone();
+    let regions = audio_regions(&after, RENDER_SAMPLE_RATE, |_| Some(buffer.clone()));
+
+    let exported = render_to_the_end_through(&after, &regions, PlayingThrough::default()).frames;
+
+    assert!(loudest(&exported[KICK_SONG_END - 12_000..KICK_SONG_END - 6_000]) > 0.001, "heard as it fades");
+    assert!(loudest(&exported[KICK_SONG_END..]) <= ONE_24_BIT_STEP, "nothing past the end");
+}
+
+#[test]
+fn the_same_file_imported_running_past_the_songs_end_still_stops_there() {
+    let (project, kit) = a_kick_through_a_reverb_ringing_past_the_end(Cycling::Off);
+    let bounce = bounced_through(&project, kit, a_reverb);
+    let mut imported = project.clone();
+    imported.apply(Command::SetTrackSetting { track: kit, setting: TrackSetting::Muted(true) }).unwrap();
+    let picked = PickedAudio { file: "audio/Kit (audio).wav".to_string(), frames: bounce.len() as u64, rate: RENDER_SAMPLE_RATE };
+    let placed = imported.audio_placed(None, 1, &picked).unwrap();
+    imported.apply(placed).unwrap();
+    let buffer = SampleBuffer::new(read_back_as_written(&bounce));
+    let regions = audio_regions(&imported, RENDER_SAMPLE_RATE, |_| Some(buffer.clone()));
+
+    let exported = render_to_the_end_through(&imported, &regions, PlayingThrough::default()).frames;
+
+    assert!(loudest(&bounce[KICK_SONG_END + EDGE_FADE..]) > 0.001, "the file runs on past the end");
+    assert!(loudest(&exported[KICK_SONG_END..]) <= ONE_24_BIT_STEP, "the import stops at the end");
 }
 
 #[test]
@@ -353,7 +403,6 @@ fn a_bounce_sounding_from_the_songs_first_frame_starts_as_its_track_did_with_no_
     let apart = furthest_apart(&before, &after);
     assert!(apart <= ONE_24_BIT_STEP, "from its first frame to the end of its ring-out: {apart}");
 }
-
 
 #[test]
 fn known_bug_669_a_bounce_with_a_latent_effect_put_on_its_track_is_cut_at_the_songs_end() {

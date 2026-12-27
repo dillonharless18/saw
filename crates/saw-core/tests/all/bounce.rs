@@ -245,7 +245,7 @@ fn bounced_with_its_ring_out(song: &Song) -> (Project, TrackId, saw_core::ClipId
 
 fn heard_on(project: &Project, track: TrackId) -> Vec<std::ops::Range<u64>> {
     let track = project.tracks().iter().find(|t| t.id == track).unwrap();
-    project.clips_on(track).into_iter().map(|on| on.heard).collect()
+    project.clips_on(track).into_iter().map(|on| on.heard.start..on.rings_out_until).collect()
 }
 
 fn the_one_heard(project: &Project, track: TrackId) -> std::ops::Range<u64> {
@@ -351,4 +351,16 @@ fn a_saved_ring_out_past_the_last_frame_there_can_be_is_refused_as_damaged() {
     let refused = Project::from_file_text(&text).unwrap_err();
 
     assert!(refused.to_string().contains("rings out from past the last frame there can be"), "{refused}");
+}
+
+#[test]
+fn what_claude_and_the_page_are_told_a_bounce_plays_stops_at_the_songs_end_and_only_its_sound_rings_on() {
+    let song = a_song_with_a_mixed_vocal();
+    let (project, bounce, _) = bounced_with_its_ring_out(&song);
+    let track = project.tracks().iter().find(|t| t.id == bounce).unwrap();
+
+    let on = project.clips_on(track).remove(0);
+
+    assert_eq!((on.heard, on.rings_out_until), (0..4 * BAR, 5 * BAR));
+    assert!(project.overview().contains("audio clip \"Vocal (audio)\" plays bars 1 to 4"), "{}", project.overview());
 }

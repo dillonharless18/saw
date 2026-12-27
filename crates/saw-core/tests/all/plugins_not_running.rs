@@ -269,15 +269,26 @@ fn a_restart_whose_instrument_is_still_starting_is_said_to_be_starting() {
 }
 
 #[test]
-fn known_bug_326_a_restarting_stopped_effect_is_told_both_starting_and_stopped() {
+fn a_restarting_stopped_effect_is_said_to_be_starting_as_its_slot_shows() {
     let band = a_band();
-    let not_running = listed([(Effect(StripKey::Master, 0), Starting), (Effect(StripKey::Master, 0), Stopped)]);
+    let not_running = listed([(Effect(StripKey::Master, 0), Stopped), (Effect(StripKey::Master, 0), Starting)]);
     assert_eq!(not_running.state_of(Effect(StripKey::Master, 0)), Some(Starting));
     assert_eq!(
         not_running.in_words(band.session.project()),
         "Plugins not running, as the user sees on their strips, where each can be restarted:\n\
-         Master: its effect 1 is still starting, so everything plays without it until it has\n\
-         Master: its effect 1 stopped, so nothing is heard\n"
+         Master: its effect 1 is still starting, so everything plays without it until it has\n"
+    );
+}
+
+#[test]
+fn a_stopped_effect_not_being_restarted_is_said_to_have_stopped() {
+    let band = a_band();
+    let not_running = listed([(Effect(StripKey::Master, 0), Stopped), (Effect(StripKey::Track(band.keys), 0), Starting)]);
+    assert_eq!(
+        not_running.in_words(band.session.project()),
+        "Plugins not running, as the user sees on their strips, where each can be restarted:\n\
+         Master: its effect 1 stopped, so nothing is heard\n\
+         \"Keys\": its effect 1 is still starting, so the track plays without it until it has\n"
     );
 }
 

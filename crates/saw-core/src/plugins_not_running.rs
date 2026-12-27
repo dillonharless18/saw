@@ -123,7 +123,7 @@ impl PluginsNotRunning {
     }
 
     fn effect_told(&self, at: PluginAt, listed_as: NotRunning) -> bool {
-        listed_as == NotRunning::Stopped || self.state_of(at) == Some(listed_as)
+        self.state_of(at) == Some(listed_as)
     }
 }
 

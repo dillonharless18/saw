@@ -13,6 +13,7 @@ With looping off, playback that reached the song's end released every voice and 
   - Play starts at once from where play started. The releases ring on under the new start, as they do over the start of the next time round when looping. A bounce's ring-out still fades out over 3 ms (ADR 171).
   - A seek moves the playhead there and lets the releases ring on; once silent the transport stays there.
   - A load keeps what sounds and moves it to the new song, and starts nothing under the waiting playhead, so a song made longer does not sound its notes there while stopped.
+- **A bounce's ring-out through a latent effect** (bug 669): at a pass's end at the song's end, each latent chain's worked-ahead set hands its ringing readings to the ring-out player too (ADR 171), as the shared sources do. The reading goes on from where it was, a latency ahead, into its track's strip, so the chain's delay keeps it in line. This holds in playback, round a loop over the whole song and in exports.
 - **The transport's fade is a value** (`TransportFade`): Play and Stop set where it heads; the end and the ring-out's silence set it directly.
 
 Considered and not taken:

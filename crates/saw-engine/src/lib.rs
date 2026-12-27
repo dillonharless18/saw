@@ -2742,13 +2742,21 @@ impl AudioProcessor {
     fn step_on_round_the_cycle(&mut self) {
         let step = self.sequence.cycle.after(self.position);
         if self.sequence.ends_a_pass_at_the_songs_end(step) {
-            self.sources.hand_over_what_rings_on(&mut self.ringing_past_the_end);
+            self.hand_over_what_rings_on();
         }
         match step {
             Step::On(next) => self.position = next,
             Step::Wrap(start) => self.wrap_to(start),
             Step::End(next) => self.run_on_past_the_end(next),
             Step::Stop(next) => self.stop_at_the_end(next),
+        }
+    }
+
+    fn hand_over_what_rings_on(&mut self) {
+        let ringing = &mut self.ringing_past_the_end;
+        self.sources.hand_over_what_rings_on(ringing);
+        for sources in self.chains.iter_mut().filter_map(|chain| chain.sources_heard()) {
+            sources.hand_over_what_rings_on(ringing);
         }
     }
 

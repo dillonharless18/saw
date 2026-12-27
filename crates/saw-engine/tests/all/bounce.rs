@@ -431,19 +431,20 @@ fn a_bounce_sounding_from_the_songs_first_frame_starts_as_its_track_did_with_no_
 }
 
 #[test]
-fn known_bug_669_a_bounce_with_a_latent_effect_put_on_its_track_is_cut_at_the_songs_end() {
+fn a_bounce_with_a_latent_effect_put_on_its_track_rings_out_past_the_end_as_it_does_without_one() {
     let (project, kit) = a_kick_through_a_reverb_ringing_past_the_end(Cycling::Off);
     let bounce = bounced_through(&project, kit, a_reverb);
     let (after, regions) = placed_as_the_bounce_of(&project, kit, &bounce, "audio/Kit (audio).wav");
     let bounced = the_track_named(&after, "Kit (audio)");
     let latent = || PlayingThrough { effects: vec![(bounced, vec![Box::new(HeardLater::by(LATENCY)) as Box<dyn Effect>])], ..PlayingThrough::default() };
+    let without = render_to_the_end_through(&after, &regions, PlayingThrough::default()).frames;
 
     let exported = render_to_the_end_through(&after, &regions, latent()).frames;
     let played = played_to_its_end(&after, &regions, latent(), exported.len());
 
-    assert!(loudest(&bounce[KICK_SONG_END + EDGE_FADE..]) > 0.001, "the file rings out");
-    assert!(loudest(&exported[KICK_SONG_END + LATENCY + EDGE_FADE..]) <= ONE_24_BIT_STEP, "cut in the export");
-    assert!(loudest(&played[KICK_SONG_END + LATENCY + EDGE_FADE..]) <= ONE_24_BIT_STEP, "and in playback");
+    assert!(loudest(&exported[KICK_SONG_END + LATENCY + EDGE_FADE..]) > 0.001, "it rings out in the export");
+    assert!(furthest_apart(&exported[..without.len()], &without) <= ONE_24_BIT_STEP, "as it does without the latent effect");
+    assert!(furthest_apart(&played, &exported) <= ONE_24_BIT_STEP, "and in playback");
 }
 
 #[test]

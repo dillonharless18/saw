@@ -66,9 +66,7 @@ fn straight_eighths() -> Groove {
 }
 
 fn swung_eighths() -> Groove {
-    use Pad::*;
-    let hats = (0..4).flat_map(|beat| [(beat * QUARTER, ClosedHat, 80), (beat * QUARTER + SWUNG_OFF_BEAT, ClosedHat, 80)]).collect();
-    four_four("swung 8ths", with(vec![(0, Kick, FULL), (2 * QUARTER + SWUNG_OFF_BEAT, Kick, FULL), (QUARTER, Snare, FULL), (3 * QUARTER, Snare, FULL)], hats))
+    swung_eighths_at("swung 8ths", 67)
 }
 
 fn half_time() -> Groove {
@@ -100,7 +98,7 @@ fn six_eight() -> Groove {
 fn swung_eighths_at(name: &'static str, percent: u64) -> Groove {
     use Pad::*;
     let off_beat = QUARTER * percent / 100;
-    let hats = (0..4).flat_map(|beat| [(beat * QUARTER, ClosedHat, 80), (beat * QUARTER + off_beat, ClosedHat, 70)]).collect();
+    let hats = (0..4).flat_map(|beat| [(beat * QUARTER, ClosedHat, 80), (beat * QUARTER + off_beat, ClosedHat, 80)]).collect();
     four_four(name, with(vec![(0, Kick, FULL), (2 * QUARTER + off_beat, Kick, FULL), (QUARTER, Snare, FULL), (3 * QUARTER, Snare, FULL)], hats))
 }
 
@@ -167,7 +165,7 @@ impl Groove {
 }
 
 fn reading(read: f32, played: f32) -> Reading {
-    let near = |ratio: f32| (read / played - ratio).abs() <= BPM_WITHIN_SHARE * ratio;
+    let near = |ratio: f32| near_ratio(read, played, ratio);
     if near(1.0) {
         Reading::Played
     } else if near(0.5) || near(2.0) {
@@ -233,8 +231,12 @@ fn six_eight_reads_its_dotted_quarter_not_a_straight_beat() {
     assert_reads_its_tempo_or_its_half_or_double(six_eight());
 }
 
+fn near_ratio(read: f32, played: f32, ratio: f32) -> bool {
+    (read / played - ratio).abs() <= BPM_WITHIN_SHARE * ratio
+}
+
 fn a_simple_ratio_of(read: f32, played: f32) -> bool {
-    SIMPLE_RATIOS.iter().any(|ratio| (read / played - ratio).abs() <= BPM_WITHIN_SHARE * ratio)
+    SIMPLE_RATIOS.iter().any(|&ratio| near_ratio(read, played, ratio))
 }
 
 fn assert_never_a_few_percent_off_over(seconds: f64) {

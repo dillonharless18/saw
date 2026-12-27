@@ -7,12 +7,12 @@ Bug 653. `saw_engine::rhythm` found the beat period from the onset curve's autoc
 ## Decision
 
 - **The tempo is the period.** The bpm is 60 over the beat period, the autocorrelation peak refined by a parabola through its neighbours and chosen among its metrical neighbours and octaves as ADR 166 says. The grid no longer sets the tempo; it places the beats and is what swing is read against.
-- The parabola gives the finer-than-a-lag reading the grid fit was for: every groove of the table, over 6 s and 16 s, reads within 0.05% of the tempo it reads; a click track at 127.5 still reads within 0.3 bpm.
-- No tolerance is added, and none of the table's constants change.
+- The parabola gives the finer-than-a-lag reading the grid fit was for: every groove of the table, over 6 s and 16 s, reads within 0.05% of its played tempo or of the half or double it reads; a click track at 127.5 still reads within 0.3 bpm.
+- No tolerance is added, and none of the engine's constants change. The tests' share for a right reading goes from 2% to 1%.
 
 ## Consequences
 
-- Short loops of swung 8ths, swung 8ths at 60% and 75%, funk 16ths and rock with kicks on 2-a and 4-a, at tempos between the table's steps, over 4 to 10 s, read within 1% of their tempo or of the simple ratio of it they read (`tests/all/tempo_of_grooves.rs`); before, they read up to 8% off.
-- A recording whose tempo drifts reads at the period the autocorrelation finds over the whole of it, about its average tempo, as the grid fit did.
+- Seven grooves the table does not hold (swung 8ths at 60% and 75%, funk 16ths, one drop, a waltz, rock with kicks on 2-a and 4-a, swung 8ths played late and unevenly), at tempos between the table's steps, over at least 4 to 10 s (a render runs to the bar after), read within 1% of a simple ratio of their tempo (`tests/all/tempo_of_grooves.rs`); before, they read up to 8% off. The test accepts ⅘, ¾ and the like on purpose: it checks precision, and the meter's misreads are bug 672.
+- A recording whose tempo drifts is unmeasured: it reads at the autocorrelation's peak over the whole of it, where the grid fit read the slope of its beats.
 - The grid of a short loop can still bend toward a loud off-beat at its end (bug 671): the beats drum habits and swing read there are off, though the tempo is not.
 - Some grooves still read at a ratio the card does not offer, such as ⅘ (bug 672); those are the period's choice, not its precision.

@@ -14,6 +14,8 @@ const LONGEST_GAP_OF_PERIOD: f32 = 2.0;
 const TIGHTNESS: f32 = 100.0;
 const FEWEST_BEATS: usize = 4;
 const WEAKEST_END_BEAT_SHARE: f32 = 0.5;
+const END_BEAT_WITHIN_PERIOD: f32 = 0.1;
+const END_GRID_BEATS: usize = 16;
 const STEADY_GAP_OF_PERIOD: RangeInclusive<f32> = 0.8..=1.25;
 const PEAK_SPREAD_FRAMES: usize = 3;
 const LAG_SEARCH_FRAMES: usize = 2;
@@ -214,9 +216,35 @@ fn beat_frames(strength: &[f32], period: f32) -> Vec<f32> {
         score[frame] = onsets[frame] + best.map_or(0.0, |(_, carried)| carried);
         previous[frame] = best.map(|(from, _)| from);
     }
-    let last = best_scored(0..score.len(), &onsets, &score);
-    let chain = chain_ending_at(last, &previous);
+    let free = chain_ending_at(best_scored(0..score.len(), &onsets, &score), &previous);
+    let on_its_grid = beats_grid(&free, period);
+    let chain = match best_scored((0..score.len()).filter(|&frame| on_its_grid.holds(frame)), &onsets, &score) {
+        Some(last) => chain_ending_at(Some(last), &previous),
+        None => free,
+    };
     steady_at_the_ends(trimmed(&chain, strength), period).iter().map(|&frame| peak_at(strength, frame)).collect()
+}
+
+struct BeatGrid {
+    origin: f32,
+    period: f32,
+}
+
+impl BeatGrid {
+    fn holds(&self, frame: usize) -> bool {
+        let beats = (frame as f32 - self.origin) / self.period;
+        (beats - beats.round()).abs() <= END_BEAT_WITHIN_PERIOD
+    }
+}
+
+fn beats_grid(chain: &[usize], period: f32) -> BeatGrid {
+    let recent = &chain[chain.len().saturating_sub(END_GRID_BEATS)..];
+    let anchor = recent.get(recent.len() / 2).map_or(0.0, |&frame| frame as f32);
+    let off_grid = |frame: &usize| {
+        let from_anchor = *frame as f32 - anchor;
+        from_anchor - (from_anchor / period).round() * period
+    };
+    BeatGrid { origin: anchor + median(recent.iter().map(off_grid).collect()).unwrap_or(0.0), period }
 }
 
 fn best_scored(frames: impl Iterator<Item = usize>, onsets: &[f32], score: &[f32]) -> Option<usize> {

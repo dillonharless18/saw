@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
 use saw_core::{Clip, Command, Note, Pad, Project, Sound, TimeSignature};
-use saw_engine::{Stereo, render_to_the_end, rhythm};
+use saw_engine::{Rhythm, Stereo, render_to_the_end, rhythm};
 
 const QUARTER: u64 = 960;
 const SIXTEENTH: u64 = QUARTER / 4;
@@ -13,6 +13,7 @@ const SECONDS_OF_A_SONG: f64 = 180.0;
 const SECONDS_OF_A_SHORT_LOOP: f64 = 6.0;
 const SWUNG_OFF_BEAT: u64 = QUARTER * 67 / 100;
 const BPM_WITHIN_SHARE: f32 = 0.01;
+const BEAT_WITHIN_BEATS: f32 = 0.1;
 const TIMES_TIMED: usize = 5;
 const SIMPLE_RATIOS: [f32; 9] = [0.5, 2.0 / 3.0, 0.75, 0.8, 1.0, 1.25, 4.0 / 3.0, 1.5, 2.0];
 const TEMPOS_BETWEEN_THE_TABLES_STEPS: [f32; 6] = [72.5, 88.8, 101.3, 117.7, 133.3, 158.9];
@@ -140,10 +141,23 @@ fn grooves() -> [Groove; 9] {
 }
 
 impl Groove {
+    fn project_bpm(&self, played_bpm: f32) -> f64 {
+        f64::from(played_bpm) * self.beat_ticks as f64 / QUARTER as f64
+    }
+
+    fn bars_rendered(&self, played_bpm: f32, seconds: f64) -> u32 {
+        (seconds * self.project_bpm(played_bpm) / 240.0).ceil() as u32 + 1
+    }
+
+    fn last_beat_played(&self, played_bpm: f32, seconds: f64) -> f32 {
+        let ticks_played = u64::from(self.bars_rendered(played_bpm, seconds) - 1) * 4 * QUARTER;
+        (ticks_played / self.beat_ticks - 1) as f32
+    }
+
     fn samples(&self, played_bpm: f32, seconds: f64) -> (Vec<f32>, u32) {
-        let project_bpm = f64::from(played_bpm) * self.beat_ticks as f64 / QUARTER as f64;
+        let project_bpm = self.project_bpm(played_bpm);
         let mut project = Project::new(project_bpm, TimeSignature::new(4, 4));
-        let bars = (seconds * project_bpm / 240.0).ceil() as u32 + 1;
+        let bars = self.bars_rendered(played_bpm, seconds);
         project.apply(Command::SetLength { bars }).expect("a length within the most bars");
         let end = u64::from(bars - 1) * 4 * QUARTER;
         let notes = (0..)
@@ -158,10 +172,24 @@ impl Groove {
         (render.frames.iter().map(|frame: &Stereo| 0.5 * (frame.left + frame.right)).collect(), render.sample_rate)
     }
 
-    fn read_over(&self, played_bpm: f32, seconds: f64) -> f32 {
+    fn rhythm_over(&self, played_bpm: f32, seconds: f64) -> Option<Rhythm> {
         let (samples, rate) = self.samples(played_bpm, seconds);
-        rhythm(&samples, rate).map_or(0.0, |read| read.bpm)
+        rhythm(&samples, rate)
     }
+
+    fn read_over(&self, played_bpm: f32, seconds: f64) -> f32 {
+        self.rhythm_over(played_bpm, seconds).map_or(0.0, |read| read.bpm)
+    }
+}
+
+fn beats_off_the_played_ones(read: &Rhythm, played: f32) -> Vec<f32> {
+    let step = match reading(read.bpm, played) {
+        Reading::Wrong => return Vec::new(),
+        Reading::HalfOrDouble if read.bpm > played => 0.5,
+        Reading::Played | Reading::HalfOrDouble => 1.0,
+    };
+    let in_beats_played = read.beats.iter().map(|seconds| seconds * played / 60.0);
+    in_beats_played.filter(|beat| ((beat / step - (beat / step).round()) * step).abs() > BEAT_WITHIN_BEATS).collect()
 }
 
 fn reading(read: f32, played: f32) -> Reading {
@@ -179,56 +207,73 @@ fn played_tempos() -> impl Iterator<Item = f32> {
     (70..=180).step_by(5).map(|bpm| bpm as f32)
 }
 
-fn assert_reads_its_tempo_or_its_half_or_double(groove: Groove) {
+fn assert_reads_its_tempo_or_its_half_or_double_and_its_beats_where_played(groove: Groove) {
     for seconds in [SECONDS_PLAYED, SECONDS_OF_A_SHORT_LOOP] {
-        let wrong: Vec<(f32, f32)> = played_tempos().map(|bpm| (bpm, groove.read_over(bpm, seconds))).filter(|&(bpm, read)| reading(read, bpm) == Reading::Wrong).collect();
+        let readings: Vec<(f32, Rhythm)> = played_tempos().filter_map(|bpm| Some((bpm, groove.rhythm_over(bpm, seconds)?))).collect();
+        assert_eq!(readings.len(), played_tempos().count(), "{} over {seconds} s: some tempos read nothing", groove.name);
+        let wrong: Vec<(f32, f32)> = readings.iter().map(|(bpm, read)| (*bpm, read.bpm)).filter(|&(bpm, read)| reading(read, bpm) == Reading::Wrong).collect();
         assert!(wrong.is_empty(), "{} over {seconds} s: (played, read) {wrong:?}", groove.name);
+        let off_beat: Vec<(f32, Vec<f32>)> = readings.iter().map(|(bpm, read)| (*bpm, beats_off_the_played_ones(read, *bpm))).filter(|(_, off)| !off.is_empty()).collect();
+        assert!(off_beat.is_empty(), "{} over {seconds} s: (played, beats off the played ones, in beats) {off_beat:?}", groove.name);
     }
 }
 
 #[test]
-fn a_rock_groove_reads_its_tempo_or_its_half_or_double() {
-    assert_reads_its_tempo_or_its_half_or_double(rock());
+fn a_rock_groove_reads_its_tempo_or_its_half_or_double_and_beats_where_played() {
+    assert_reads_its_tempo_or_its_half_or_double_and_its_beats_where_played(rock());
 }
 
 #[test]
-fn a_rock_groove_with_a_kick_before_three_reads_its_tempo_or_its_half_or_double() {
-    assert_reads_its_tempo_or_its_half_or_double(busy_rock());
+fn a_rock_groove_with_a_kick_before_three_reads_its_tempo_or_its_half_or_double_and_beats_where_played() {
+    assert_reads_its_tempo_or_its_half_or_double_and_its_beats_where_played(busy_rock());
 }
 
 #[test]
-fn straight_eighths_read_their_tempo_or_its_half_or_double() {
-    assert_reads_its_tempo_or_its_half_or_double(straight_eighths());
+fn straight_eighths_read_their_tempo_or_its_half_or_double_and_beats_where_played() {
+    assert_reads_its_tempo_or_its_half_or_double_and_its_beats_where_played(straight_eighths());
 }
 
 #[test]
-fn swung_eighths_read_their_tempo_or_its_half_or_double() {
-    assert_reads_its_tempo_or_its_half_or_double(swung_eighths());
+fn swung_eighths_read_their_tempo_or_its_half_or_double_and_beats_where_played() {
+    assert_reads_its_tempo_or_its_half_or_double_and_its_beats_where_played(swung_eighths());
 }
 
 #[test]
-fn a_half_time_groove_reads_its_tempo_or_its_half_or_double() {
-    assert_reads_its_tempo_or_its_half_or_double(half_time());
+fn a_short_swung_loops_beat_grid_runs_on_the_beat_to_its_last_beat_played() {
+    let groove = swung_eighths();
+    let short_of_the_end: Vec<(f32, Option<f32>)> = played_tempos()
+        .filter_map(|bpm| {
+            let last = groove.rhythm_over(bpm, SECONDS_OF_A_SHORT_LOOP)?.beats.last().map(|seconds| seconds * bpm / 60.0);
+            let at_the_end = last.is_some_and(|beat| (beat - groove.last_beat_played(bpm, SECONDS_OF_A_SHORT_LOOP)).abs() <= BEAT_WITHIN_BEATS);
+            (!at_the_end).then_some((bpm, last))
+        })
+        .collect();
+    assert!(short_of_the_end.is_empty(), "(played, last beat of the grid, in beats) {short_of_the_end:?}");
 }
 
 #[test]
-fn four_on_the_floor_reads_its_tempo_or_its_half_or_double() {
-    assert_reads_its_tempo_or_its_half_or_double(four_on_the_floor());
+fn a_half_time_groove_reads_its_tempo_or_its_half_or_double_and_beats_where_played() {
+    assert_reads_its_tempo_or_its_half_or_double_and_its_beats_where_played(half_time());
 }
 
 #[test]
-fn a_sparse_kick_reads_its_tempo_or_its_half_or_double() {
-    assert_reads_its_tempo_or_its_half_or_double(sparse_kick());
+fn four_on_the_floor_reads_its_tempo_or_its_half_or_double_and_beats_where_played() {
+    assert_reads_its_tempo_or_its_half_or_double_and_its_beats_where_played(four_on_the_floor());
+}
+
+#[test]
+fn a_sparse_kick_reads_its_tempo_or_its_half_or_double_and_beats_where_played() {
+    assert_reads_its_tempo_or_its_half_or_double_and_its_beats_where_played(sparse_kick());
 }
 
 #[test]
 fn a_triplet_shuffle_reads_its_beat_not_a_straight_one() {
-    assert_reads_its_tempo_or_its_half_or_double(triplet_shuffle());
+    assert_reads_its_tempo_or_its_half_or_double_and_its_beats_where_played(triplet_shuffle());
 }
 
 #[test]
 fn six_eight_reads_its_dotted_quarter_not_a_straight_beat() {
-    assert_reads_its_tempo_or_its_half_or_double(six_eight());
+    assert_reads_its_tempo_or_its_half_or_double_and_its_beats_where_played(six_eight());
 }
 
 fn near_ratio(read: f32, played: f32, ratio: f32) -> bool {
@@ -239,31 +284,47 @@ fn a_simple_ratio_of(read: f32, played: f32) -> bool {
     SIMPLE_RATIOS.iter().any(|&ratio| near_ratio(read, played, ratio))
 }
 
-fn assert_never_a_few_percent_off_over(seconds: f64) {
+fn its_grid_slips_a_sixteenth(groove: &Groove) -> bool {
+    groove.name == pushed_rock().name
+}
+
+fn assert_never_a_few_percent_off_and_beats_where_played_over(seconds: f64) {
     for groove in grooves_the_table_does_not_hold() {
-        let off: Vec<(f32, f32)> = TEMPOS_BETWEEN_THE_TABLES_STEPS.iter().map(|&bpm| (bpm, groove.read_over(bpm, seconds))).filter(|&(bpm, read)| !a_simple_ratio_of(read, bpm)).collect();
+        let readings: Vec<(f32, Option<Rhythm>)> = TEMPOS_BETWEEN_THE_TABLES_STEPS.iter().map(|&bpm| (bpm, groove.rhythm_over(bpm, seconds))).collect();
+        let off: Vec<(f32, f32)> = readings.iter().map(|(bpm, read)| (*bpm, read.as_ref().map_or(0.0, |read| read.bpm))).filter(|&(bpm, read)| !a_simple_ratio_of(read, bpm)).collect();
         assert!(off.is_empty(), "{} over {seconds} s: (played, read) {off:?}", groove.name);
+        if its_grid_slips_a_sixteenth(&groove) {
+            continue;
+        }
+        let off_beat: Vec<(f32, Vec<f32>)> = readings.iter().filter_map(|(bpm, read)| Some((*bpm, beats_off_the_played_ones(read.as_ref()?, *bpm)))).filter(|(_, off)| !off.is_empty()).collect();
+        assert!(off_beat.is_empty(), "{} over {seconds} s: (played, beats off the played ones, in beats) {off_beat:?}", groove.name);
     }
 }
 
 #[test]
-fn grooves_the_table_does_not_hold_are_never_a_few_percent_off_over_4_s() {
-    assert_never_a_few_percent_off_over(4.0);
+fn known_bug_683_pushed_rocks_beat_grid_slips_a_sixteenth_early() {
+    let read = pushed_rock().rhythm_over(101.3, SECONDS_OF_A_SHORT_LOOP).expect("a rhythm");
+    assert!(beats_off_the_played_ones(&read, 101.3).len() > read.beats.len() / 2, "{:?}", read.beats);
 }
 
 #[test]
-fn grooves_the_table_does_not_hold_are_never_a_few_percent_off_over_6_s() {
-    assert_never_a_few_percent_off_over(6.0);
+fn grooves_the_table_does_not_hold_are_never_a_few_percent_off_and_lay_their_beats_where_played_over_4_s() {
+    assert_never_a_few_percent_off_and_beats_where_played_over(4.0);
 }
 
 #[test]
-fn grooves_the_table_does_not_hold_are_never_a_few_percent_off_over_8_s() {
-    assert_never_a_few_percent_off_over(8.0);
+fn grooves_the_table_does_not_hold_are_never_a_few_percent_off_and_lay_their_beats_where_played_over_6_s() {
+    assert_never_a_few_percent_off_and_beats_where_played_over(6.0);
 }
 
 #[test]
-fn grooves_the_table_does_not_hold_are_never_a_few_percent_off_over_10_s() {
-    assert_never_a_few_percent_off_over(10.0);
+fn grooves_the_table_does_not_hold_are_never_a_few_percent_off_and_lay_their_beats_where_played_over_8_s() {
+    assert_never_a_few_percent_off_and_beats_where_played_over(8.0);
+}
+
+#[test]
+fn grooves_the_table_does_not_hold_are_never_a_few_percent_off_and_lay_their_beats_where_played_over_10_s() {
+    assert_never_a_few_percent_off_and_beats_where_played_over(10.0);
 }
 
 fn median(mut took: Vec<Duration>) -> Duration {

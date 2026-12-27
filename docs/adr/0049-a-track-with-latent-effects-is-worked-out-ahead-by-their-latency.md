@@ -50,9 +50,9 @@ frame at the playhead, by sources shared with every other track.
 - One more set of sources per latent chain (its synths and players),
   allocated off the audio thread; the audio thread still neither
   allocates nor frees (ADR 13).
-- The worked-ahead sources take the transport's fade of the moment they
-  are worked, so a latent track fades in and out its latency later; at a
-  20 ms fade this is not heard.
+- The worked-ahead sources take the transport's fade as it will be when
+  they are heard, so a latent track fades in and out with the rest
+  (bug 632, ADR 175).
 - Starting a chain again (a new latency, an effect added or removed)
   sounds the track's notes under the playhead afresh from their start, as
   putting a chain on always has. While playing, a track that becomes

@@ -2107,7 +2107,7 @@ impl AudioProcessor {
     fn stop(&mut self) {
         self.stop_ending_any_take_at(self.tick_heard_while_recording());
         self.held_at_the_end = false;
-        self.fade = self.fade.heading_for(SILENT);
+        self.fade = self.fade.heading_for(SILENT, self.furthest_lead());
     }
 
     fn stop_ending_any_take_at(&mut self, take_ends_at: Option<u64>) {
@@ -2151,7 +2151,8 @@ impl AudioProcessor {
         }
         self.playing = true;
         self.held_at_the_end = false;
-        self.fade = self.fade.heading_for(FULL_LEVEL);
+        let turns_after = if self.music_is_silent() { 0 } else { self.furthest_lead() };
+        self.fade = self.fade.heading_for(FULL_LEVEL, turns_after);
         self.ringing_past_the_end.release_all();
         let from = self.sequence.cycle.play_from(self.position, self.cue);
         if from != self.position {
@@ -2628,6 +2629,11 @@ impl AudioProcessor {
         every_set_of(&mut self.sources, &mut self.chains, &mut self.leaving, &mut self.ringing_out)
     }
 
+    fn furthest_lead(&mut self) -> u64 {
+        let position = self.position;
+        worked_ahead_at(&mut self.chains, position, self.sequence.cycle).map(|ahead| ahead.at - position).max().unwrap_or(0)
+    }
+
     fn release_every_held_voice(&mut self) {
         self.every_set_of_sources().for_each(Sources::release_every_held_voice);
         self.instruments.iter_mut().for_each(PlayedThrough::let_go_of_every_note);
@@ -2672,17 +2678,17 @@ impl AudioProcessor {
     }
 
     fn fill_the_strips_worked_ahead_of(&mut self, position: u64) {
-        let (seq, instruments, fade) = (&self.sequence, &self.instruments, self.fade.now());
+        let (seq, instruments, fade) = (&self.sequence, &self.instruments, self.fade);
         for ahead in worked_ahead_at(&mut self.chains, position, seq.cycle) {
             ahead.sources.catch_up_to(seq, ahead.at, played_ahead_on(instruments, ahead.track));
-            self.strips.take_all(ahead.sources.next_samples(ahead.at, fade));
+            self.strips.take_all(ahead.sources.next_samples(ahead.at, fade.heard_in(ahead.at - position)));
         }
         for sources in letting_go(&mut self.chains, &mut self.leaving) {
-            self.strips.take_all(sources.next_samples(position, fade));
+            self.strips.take_all(sources.next_samples(position, fade.now()));
         }
         for ringing in &mut self.ringing_out {
             if let Some((at, sources)) = ringing.sources_at(position, seq.cycle) {
-                self.strips.take_all(sources.next_samples(at, fade));
+                self.strips.take_all(sources.next_samples(at, fade.heard_in(at - position)));
             }
         }
         self.free_the_chains_gone_quiet();

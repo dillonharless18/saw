@@ -1,4 +1,4 @@
-# 175. Playback rings out past the song's end as the export does
+# 175. Playback rings out past the song's end as the export does, and a latent track fades when heard
 
 ## Context
 
@@ -15,6 +15,7 @@ With looping off, playback that reached the song's end released every voice and 
   - A load keeps what sounds and moves it to the new song, and starts nothing under the waiting playhead, so a song made longer does not sound its notes there while stopped.
 - **A bounce's ring-out through a latent effect** (bug 669): at a pass's end at the song's end, each latent chain's worked-ahead set hands its ringing readings to the ring-out player too (ADR 171), as the shared sources do. The reading goes on from where it was, a latency ahead, into its track's strip, so the chain's delay keeps it in line. This holds in playback, round a loop over the whole song and in exports.
 - **The transport's fade is a value** (`TransportFade`): Play and Stop set where it heads; the end and the ring-out's silence set it directly.
+- **A worked-ahead set takes the fade of when it is heard** (bug 632). A latent track (or one through a latent bus) is worked out its lead ahead (ADR 49) and was scaled by the fade of now, so it faded in and out a lead later than the rest. It is now scaled by the fade as it will be when heard (`TransportFade::heard_in`). So that is known ahead, Stop's turn, and a Play's while the fade still sounds, take effect after the longest lead of any worked-ahead set: every track starts fading out that much later, together. A Play from silence turns at once: nothing is sounding to be out of line, and a worked-ahead set starts at the level the other tracks have when it is heard. With no latent chain the lead is 0 and the fade is as before.
 
 Considered and not taken:
 - **Running the position on past the end, as the export does**: the page would show the playhead running past the song for as long as the ring-out lasts.
@@ -24,5 +25,6 @@ Considered and not taken:
 ## Consequences
 
 - Past the end, playback sounds as the export within a 24-bit step.
+- With a latent effect anywhere in the song, Stop's 20 ms fade starts up to the longest latency later (a few ms for most look-ahead effects). A Play pressed within that latency of a Stop calls the Stop off; a latent track may then dip for up to its latency.
 - After the end, SAW counts the song as sounding until the ring-out is silent: a Play then glides the mix into place instead of setting it, as within 20 ms of a stop.
 - A ring-out has no cap of its own; SAW's own sources always fall silent, and Stop ends one at once. A plugin instrument rings on outside the fade as before.

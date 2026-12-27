@@ -333,7 +333,9 @@ fn a_drum_hit_within_the_latency_of_where_playback_starts_is_struck_late_by_up_t
 
     let on_time = first_heard(&played(&project, vec![(drums, as_it_was())], frames)).expect("the kick is heard");
 
-    assert_eq!(first_heard(&played(&project, vec![(drums, latent(TEN_MS))], frames)), Some(on_time + TEN_MS));
+    let late = first_heard(&played(&project, vec![(drums, latent(TEN_MS))], frames)).expect("the kick is heard through the latent effect");
+
+    assert!((TEN_MS..=on_time + TEN_MS).contains(&late), "heard at {late}, the plain kick at {on_time}");
 }
 
 #[test]

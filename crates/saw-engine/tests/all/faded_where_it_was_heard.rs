@@ -9,7 +9,7 @@ const CALLS: usize = 40;
 const HEARD: f32 = 1e-3;
 const ROUNDED_ON_ANOTHER_PATH: f32 = 1e-5;
 const KICKED_SOFTLY: u8 = 40;
-const PAST_THE_LATENCY_AND_THE_FADE_IN: u64 = 60;
+const PAST_THE_LATENCY_AND_THE_FADE_IN: u64 = 40;
 const WHILE_THE_FIRST_RINGS: u64 = PAST_THE_LATENCY_AND_THE_FADE_IN + 60;
 const LATENCY: usize = 300;
 const ALL: u8 = 100;
@@ -145,6 +145,42 @@ fn a_kick_struck_again_while_it_rings_through_latent_effects_fades_in_line_with_
     let through_latent_effects = heard(&kicks.project, |handle| handle.put_effects_on(kicks.drums, later_by(LATENCY)), &[]);
 
     assert_close(&through_latent_effects, &plain);
+}
+
+#[test]
+fn a_kick_struck_again_while_it_rings_through_a_latent_bus_fades_in_line_with_itself() {
+    let plain = heard(&struck_again_while_it_rings().project, nothing_put_on, &[]);
+    let mut kicks = struck_again_while_it_rings();
+    let bus = routed_to_a_new_bus(&mut kicks);
+
+    let through_the_bus = heard(&kicks.project, |handle| handle.put_switched_effects_on_bus(in_the_engine(bus), later_by(LATENCY), &[]), &[]);
+
+    assert_close(&through_the_bus, &plain);
+}
+
+const STOPPED_WHILE_THE_SECOND_RINGS_AT_CALL: usize = 7;
+
+fn stopped_while_the_second_rings(call: usize, handle: &mut EngineHandle) {
+    if call == STOPPED_WHILE_THE_SECOND_RINGS_AT_CALL {
+        handle.stop();
+    }
+}
+
+#[test]
+fn stopped_while_a_kick_rings_a_latent_track_fades_out_in_line_with_a_plain_one() {
+    let kicks = struck_again_while_it_rings();
+    let leading = |handle: &mut EngineHandle| handle.put_effects_on(kicks.before_it, later_by(LATENCY));
+    let plain = heard_edited(&kicks.project, leading, stopped_while_the_second_rings, CALLS);
+
+    let latent = heard_edited(&kicks.project, |handle| {
+        leading(handle);
+        handle.put_effects_on(kicks.drums, later_by(LATENCY));
+    }, stopped_while_the_second_rings, CALLS);
+
+    let stopped = STOPPED_WHILE_THE_SECOND_RINGS_AT_CALL * A_CALL * CHANNELS;
+    assert!(sounds(&plain[stopped..stopped + A_CALL * CHANNELS]), "the kick rings as Stop is pressed");
+    assert!(!sounds(&plain[stopped + 3 * A_CALL * CHANNELS..]), "and is faded out after it");
+    assert_close(&latent, &plain);
 }
 
 #[test]

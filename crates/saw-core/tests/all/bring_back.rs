@@ -984,11 +984,12 @@ fn a_transform_whose_clip_was_moved_since_comes_back_with_a_clip_where_its_note_
     s.edit(vec![Command::MoveClip { clip: c4.clip, start_tick: 0, to_track: None }]).unwrap();
 
     let back = s.bring_back(id).unwrap().id;
+    assert_eq!(s.project().clips_made_by(&open_parts(&s)[0]), vec![BAR_3..BAR_4], "the card shows the clip it makes");
     s.accept(back).unwrap();
 
     let mut notes = pitches_and_starts_on(&s, synth);
     notes.sort_by_key(|&(_, start)| start);
     assert_eq!(notes, [(E4, QUARTER), (G4, BAR), (D4, BAR_3)]);
     let heard: Vec<(u64, u64)> = s.project().clips_on(&s.project().tracks()[0]).iter().map(|on| (on.heard.start, on.heard.end)).collect();
-    assert!(heard.iter().any(|&(start, end)| (start..end).contains(&BAR_3)), "a clip plays where D4 goes: {heard:?}");
+    assert_eq!(heard, [(0, FIXTURE_CLIP_LENGTH), (BAR_3, BAR_4)], "the moved clip, and one made over the bar D4 goes to");
 }

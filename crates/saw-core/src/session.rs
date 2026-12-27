@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::num::NonZeroU64;
 use std::ops::Range;
@@ -120,8 +120,9 @@ impl Part {
         Some(first_start..last_start + 1)
     }
 
-    fn spans_where_the_paired_notes_go(&self) -> impl Iterator<Item = Range<u64>> + '_ {
-        self.paired.iter().map(|(_, proposed)| proposed.start_tick..proposed.start_tick + 1)
+    fn bars_where_the_paired_notes_go(&self, ticks_per_bar: u64) -> impl Iterator<Item = Range<u64>> {
+        let bar_starts: BTreeSet<u64> = self.paired.iter().map(|(_, proposed)| proposed.start_tick - proposed.start_tick % ticks_per_bar).collect();
+        bar_starts.into_iter().map(move |start| start..start + ticks_per_bar)
     }
 
     fn spans_it_takes(&self) -> Vec<Range<u64>> {
@@ -131,12 +132,12 @@ impl Part {
         }
     }
 
-    fn spans_to_fill(&self) -> Vec<Range<u64>> {
-        self.spans_it_takes().into_iter().chain(self.spans_where_the_paired_notes_go()).collect()
+    fn spans_to_fill(&self, ticks_per_bar: u64) -> Vec<Range<u64>> {
+        self.spans_it_takes().into_iter().chain(self.bars_where_the_paired_notes_go(ticks_per_bar)).collect()
     }
 
     pub(crate) fn clips_made(&self, spans: Vec<Range<u64>>, ticks_per_bar: u64, project_end: u64) -> Vec<Range<u64>> {
-        let (_, made) = self.spans_to_fill().into_iter().fold((spans, Vec::new()), |(mut spans, mut made), wanted| {
+        let (_, made) = self.spans_to_fill(ticks_per_bar).into_iter().fold((spans, Vec::new()), |(mut spans, mut made), wanted| {
             let gaps = gaps_to_fill(&spans, wanted, ticks_per_bar, project_end);
             spans.extend(gaps.iter().cloned());
             made.extend(gaps);
@@ -145,8 +146,8 @@ impl Part {
         made
     }
 
-    fn clips_needed(&self) -> Vec<Command> {
-        self.spans_to_fill()
+    fn clips_needed(&self, ticks_per_bar: u64) -> Vec<Command> {
+        self.spans_to_fill(ticks_per_bar)
             .into_iter()
             .map(|span| Command::FillGaps { track: self.track, start_tick: span.start, end_tick: span.end })
             .collect()
@@ -156,8 +157,8 @@ impl Part {
         self.added.len() + self.removed.len()
     }
 
-    fn commands(&self) -> Vec<Command> {
-        let mut commands = self.clips_needed();
+    fn commands(&self, ticks_per_bar: u64) -> Vec<Command> {
+        let mut commands = self.clips_needed(ticks_per_bar);
         if !self.removed.is_empty() {
             commands.push(Command::DeleteNotes {
                 notes: self.removed.clone(),
@@ -168,8 +169,8 @@ impl Part {
     }
 }
 
-fn commands_of<'a>(parts: impl IntoIterator<Item = &'a Part>) -> Vec<Command> {
-    parts.into_iter().flat_map(Part::commands).collect()
+fn commands_of<'a>(parts: impl IntoIterator<Item = &'a Part>, ticks_per_bar: u64) -> Vec<Command> {
+    parts.into_iter().flat_map(|part| part.commands(ticks_per_bar)).collect()
 }
 
 pub(crate) fn summary_after(earlier: String, later: String) -> String {
@@ -3545,7 +3546,7 @@ impl Session {
 
     fn parts_applied_onto<'a>(&self, mut applied: Project, parts: impl IntoIterator<Item = &'a Part>) -> Result<Project, Refusal> {
         let mut lookup = None;
-        for command in commands_of(parts) {
+        for command in commands_of(parts, applied.time_signature().ticks_per_bar()) {
             let added_at = tick_of_note_added(&command);
             applied.apply_in_a_run(command, &mut lookup).map_err(|reason| Refusal { position: self.position_of_note_added(added_at), reason })?;
         }
@@ -3799,7 +3800,8 @@ impl Session {
             self.refused_accept = Some(RefusedAccept::of(open, refused.to_string()));
             return Err(refused);
         }
-        match self.history.apply(&mut self.project, commands_of(picked)) {
+        let commands = commands_of(picked, self.project.time_signature().ticks_per_bar());
+        match self.history.apply(&mut self.project, commands) {
             Ok(added) => {
                 self.refused_accept = None;
                 if let Some(accepted) = self.take_open_proposal() {

@@ -1,7 +1,7 @@
 import { useCallback, type RefObject } from "react";
 
 import { anyStartsFrom, clearedIfStartsWith, shiftedLater } from "../appView";
-import type { AddNote, Bridge, EditCommand, EditResult, NoteRef, NoteView, ProjectView, TrackId } from "../bridge";
+import type { AddNote, Bridge, EditCommand, EditResult, NoteRef, NoteView, ProjectView, TrackId, VelocityNote } from "../bridge";
 import { clipsOf, noteStep, oneEditOfNotes } from "../clipCommands";
 import { notesCopied, notesOn, type Clipboard } from "../clipboard";
 import { edgeCrossed, edgeCrossedWords, HELD_AT_AN_EDGE, heldAtEdgeWords, PAST_THE_PROJECT_END } from "../pianoRoll/clipRoom";
@@ -129,7 +129,7 @@ export function useNoteActions({
   const auditionPad = useCallback((pitch: number) => void bridge.auditionPad(pitch).catch(console.error), [bridge]);
 
   const setVelocities = useCallback(
-    (notes: readonly (NoteRef & { velocity: number })[]) =>
+    (notes: readonly VelocityNote[]) =>
       edit({ type: "setVelocities", notes: notes.map(({ clipId, noteId, velocity }) => ({ clipId, noteId, velocity })) }),
     [edit],
   );

@@ -1,4 +1,4 @@
-import type { Hearing, NoteRef } from "./bridge";
+import type { Hearing, VelocityNote } from "./bridge";
 import type { ClipboardHolds } from "./clipboard";
 import type { NudgeWay } from "./pianoRoll/clipMove";
 import { louder, VELOCITY_STEP } from "./pianoRoll/editing";
@@ -20,8 +20,6 @@ export interface KeyPress {
   repeat: boolean;
   target: KeyTarget;
 }
-
-export type VelocityNote = NoteRef & { velocity: number };
 
 export interface OpenProposal {
   hearing: Hearing;

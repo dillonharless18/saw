@@ -919,6 +919,8 @@ export interface NoteRef {
   noteId: number;
 }
 
+export type VelocityNote = NoteRef & { velocity: Velocity };
+
 export const sameNote = (a: NoteRef, b: NoteRef) => a.clipId === b.clipId && a.noteId === b.noteId;
 
 export const noteKey = (r: NoteRef) => `${r.clipId}:${r.noteId}`;
@@ -984,7 +986,7 @@ export type EditCommand =
   | { type: "deleteNotes"; notes: NoteRef[] }
   | { type: "quantiseNotes"; notes: NoteRef[]; stepTicks: Tick }
   | { type: "swingNotes"; notes: NoteRef[]; stepTicks: Tick; percent: number }
-  | { type: "setVelocities"; notes: (NoteRef & { velocity: Velocity })[] }
+  | { type: "setVelocities"; notes: VelocityNote[] }
   | { type: "setLyrics"; notes: (NoteRef & { lyric: string })[] }
   | { type: "setLength"; bars: number }
   | { type: "setCycle"; startTick: Tick; endTick: Tick }

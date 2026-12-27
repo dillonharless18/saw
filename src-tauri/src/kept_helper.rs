@@ -315,10 +315,11 @@ impl<R: Reported> KeptHelper<R> {
 
     pub fn window_closed(&mut self) {
         let Helping::Running { helper, .. } = &mut self.helping else { return };
-        if !mem::take(&mut self.window_opened) {
+        if !self.window_opened {
             return;
         }
         if let Ok(asked) = helper.ask(&Request::CloseWindow) {
+            self.window_opened = false;
             let _its_answer_is_owed_and_waited_for_by_no_one = helper.answered_by(asked, Instant::now());
         }
     }

@@ -206,6 +206,12 @@ struct RingingOut {
     since: Instant,
 }
 
+impl RingingOut {
+    fn keeps_ringing_at(&mut self, now: Instant) -> bool {
+        keeps_ringing_out(self.effect.is_held_by_the_engine(), self.effect.has_stopped(), now.saturating_duration_since(self.since))
+    }
+}
+
 #[derive(Default)]
 pub struct EffectHelpers {
     chains: Vec<KeptChain>,
@@ -275,7 +281,10 @@ impl EffectHelpers {
     }
 
     pub fn let_go_of_those_rung_out(&mut self, now: Instant) {
-        self.ringing_out.retain_mut(|ringing| keeps_ringing_out(ringing.effect.is_held_by_the_engine(), ringing.effect.has_stopped(), now.saturating_duration_since(ringing.since)));
+        self.ringing_out.retain_mut(|ringing| ringing.keeps_ringing_at(now));
+        for ringing in &mut self.ringing_out {
+            ringing.effect.window_closed();
+        }
     }
 
     pub fn stop_those_ringing_out(&mut self) {

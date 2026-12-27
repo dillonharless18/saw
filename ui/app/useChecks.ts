@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Bridge, NoteRef, NoteView, PlaceMark, ProjectView, SongStresses, TrackId } from "../bridge";
 import { findingsStillTrue, NO_FINDINGS, type Finding, type OnFindings } from "../model/findings";
 import { LYRIC_STRESS } from "../model/lyricStress";
-import { beneathYourMarks, isJudgedWith, markCycled, markCycledHere, rechecked, stressMarksOnRoll, wordMarksKey, wordsWithAChoice, yourMarksThen, type KeptStressCheck, type MarkReach, type StressMark } from "../model/stressMarks";
+import { beneathYourMarks, isJudgedWith, markCycledHere, rechecked, stressMarksOnRoll, wholeSongMarkSet, wordMarksKey, wordsWithAChoice, yourMarksThen, type KeptStressCheck, type MarkReach, type StressMark } from "../model/stressMarks";
 import { WORD_STRESS } from "../model/wordStress/chain";
 import { digitsListed, SHARED_LIST, songsOwn } from "../model/wordStress/listed";
 import { NO_PLACES_LISTED, placesListed } from "../model/stressPlaces";
@@ -112,9 +112,12 @@ export function useChecks({ shown, whole, projectsOpened, bridge, onProject, onR
     (mark: StressMark, reach: MarkReach) => {
       if (mark.splitNotSung) return;
       if (reach === "here") setWordMark((now) => now.setPlaceStress(mark.place, mark.language, mark.word, markCycledHere(mark)), `The stress of "${mark.word}" was not marked here`);
-      else setWordMark((now) => now.setStressOverride(mark.language, mark.word, markCycled(mark)), `The stress of "${mark.word}" was not marked`);
+      else {
+        const { word, stresses } = wholeSongMarkSet(mark, (wholeNow.current ?? NO_WORD_MARKS).stressOverrides);
+        setWordMark((now) => now.setStressOverride(mark.language, word, stresses), `The stress of "${mark.word}" was not marked`);
+      }
     },
-    [setWordMark],
+    [setWordMark, wholeNow],
   );
   const onClearPlace = useCallback(
     (mark: PlaceMark) => setWordMark((now) => now.setPlaceStress(placeOf(mark.trackId, mark), mark.language, mark.word, ""), `The mark on "${mark.word}" here was not cleared`),

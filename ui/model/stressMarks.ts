@@ -1,9 +1,9 @@
-import type { NoteView, PlaceRef, ProjectView, TrackId } from "../bridge";
+import type { NoteView, PlaceRef, ProjectView, StressOverrides, TrackId } from "../bridge";
 import { stillAsChecked, type Finding, type NoteAsChecked } from "./findings";
 import { firstNoteOf, isSharedWord, splitDisagrees, stressesJudged, type SungWord } from "./lyricStress";
 import { checkLyricStress, stressCheckPlan, wordsToAsk, type StressCheckAsked, type StressChecked } from "./lyricStressRun";
 import { isYourMark, overridesKey, overridesOf } from "./wordStress/overrides";
-import { isKnown, stressDigits, thenAskingTheRest, UNKNOWN, type Language, type Stress, type StressAnswers, type StressBatch } from "./wordStress/port";
+import { isKnown, keyInForce, stressDigits, thenAskingTheRest, UNKNOWN, type Language, type Stress, type StressAnswers, type StressBatch } from "./wordStress/port";
 import { splitOf, splitsListed, type Splits } from "./wordStress/splits";
 import { chosenWaysOf, isChosenWay, waysListed } from "./wordStress/ways";
 import type { WordMarks, WordNamed } from "./wordStress/wordsMarked";
@@ -118,6 +118,11 @@ const cycledAt = (stresses: readonly Stress[], at: number): Stress[] => withStre
 
 export const markCycled = ({ wholeSongStresses, syllablesSung, syllable }: StressMark): string =>
   stressDigits(cycledAt(wholeSongStresses ?? allWeak(syllablesSung), syllable));
+
+export const wholeSongMarkSet = (mark: StressMark, overrides: StressOverrides): { word: string; stresses: string } => ({
+  word: keyInForce(overrides[mark.language], mark.word),
+  stresses: markCycled(mark),
+});
 
 export const markCycledHere = ({ wordStresses, syllablesSung, syllable }: StressMark): string =>
   stressDigits(cycledAt(wordStresses ?? allWeak(syllablesSung), syllable));

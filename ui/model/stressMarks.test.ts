@@ -3,7 +3,7 @@ import type { NoteView, PlaceMark, ProjectView } from "../bridge";
 import { emptyProject, track } from "../testing/fakeBridge";
 import { WHOLE_TRACK } from "./barRange";
 import { checkLyricStress, type StressCheckAsked } from "./lyricStressRun";
-import { beneathYourMarks, isJudgedWith, keptCheck, markCycled, markCycledHere, rechecked, stressMarksOf, yourMarksThen, type KeptStressCheck, type StressMark } from "./stressMarks";
+import { beneathYourMarks, isJudgedWith, keptCheck, markCycled, markCycledHere, rechecked, stressMarksOf, wholeSongMarkSet, yourMarksThen, type KeptStressCheck, type StressMark } from "./stressMarks";
 import { digitsListed, SHARED_LIST, songsOwn } from "./wordStress/listed";
 import { overridesOf, YOUR_MARK } from "./wordStress/overrides";
 import { cmudictEntries, cmudictSource } from "./wordStress/cmudict";
@@ -129,6 +129,33 @@ describe("the marks of a check", () => {
   it("leaves out a note that sings several words at once", async () => {
     const marks = stressMarksOf(await checked(withNotes([sung("the desert", 0, BEAT)]), "the desert"));
     expect(marks).toEqual([]);
+  });
+});
+
+describe("a click on a word clipped with an apostrophe", () => {
+  const cominSung = (stressOverrides = {}) => withNotes([sung("co", 0, BEAT), sung("min'", BEAT, BEAT)], stressOverrides);
+  const clicked = async (project: ProjectView, syllable: number) =>
+    wholeSongMarkSet(stressMarksOf(await checked(project, "comin'", overridesFirst(project)))[syllable], project.stressOverrides);
+
+  it("changes the bare word's mark when that is the one it is judged by, so the word keeps one mark", async () => {
+    expect(await clicked(cominSung({ en: { comin: "10" } }), 1)).toEqual({ word: "comin", stresses: "01" });
+  });
+
+  it("saves under the word itself when it has its own mark, or none", async () => {
+    expect(await clicked(cominSung({ en: { "comin'": "01" } }), 0)).toEqual({ word: "comin'", stresses: "10" });
+    expect(await clicked(cominSung(), 0)).toEqual({ word: "comin'", stresses: "10" });
+  });
+
+  it("changes the word's own mark, the one in force, when the bare word has one too", async () => {
+    expect(await clicked(cominSung({ en: { comin: "10", "comin'": "01" } }), 1)).toEqual({ word: "comin'", stresses: "02" });
+  });
+
+  it("is judged by the dictionary again once that one mark is cleared", async () => {
+    const project = cominSung({ en: { comin: "10" } });
+    const { word } = await clicked(project, 1);
+    const cleared = cominSung({ en: Object.fromEntries(Object.entries({ comin: "10" }).filter(([key]) => key !== word)) });
+
+    expect(stressMarksOf(await checked(cleared, "comin'", overridesFirst(cleared))).map(({ yours }) => yours)).toEqual([false, false]);
   });
 });
 

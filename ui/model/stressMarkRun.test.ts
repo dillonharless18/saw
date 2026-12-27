@@ -35,13 +35,15 @@ describe("what Claude asks of the user's stress marks", () => {
     expect(markAsked({ action: "from_notes", language: "en", word: "'cause", stresses: "", syllables: "" })).toEqual({ request: { action: "from_notes", language: "en", word: "cause", syllables: "" } });
   });
 
-  it("forgets the mark or way a clipped word finds: its own, else the bare word's", () => {
+  it("sets or forgets the mark, or forgets the way, a clipped word finds: its own, else the bare word's", () => {
     const marks = { stressOverrides: { en: { comin: "10" } }, wordWays: { en: { "goin'": "G OW1 AH0 N", goin: "G OY1 N" } } };
     expect(onTheEntryInForce({ action: "clear", language: "en", word: "comin'", stresses: "", place: "" }, marks)).toMatchObject({ word: "comin" });
     expect(onTheEntryInForce({ action: "clear", language: "en", word: "comin'", stresses: "", place: "bar 1 beat 1 on Vocals" }, marks)).toMatchObject({ word: "comin'" });
     expect(onTheEntryInForce({ action: "way", language: "en", word: "goin'", way: 0 }, marks)).toMatchObject({ word: "goin'" });
     expect(onTheEntryInForce({ action: "way", language: "en", word: "bein'", way: 0 }, marks)).toMatchObject({ word: "bein'" });
-    expect(onTheEntryInForce({ action: "set", language: "en", word: "comin'", stresses: "01", place: "" }, marks)).toMatchObject({ word: "comin'" });
+    expect(onTheEntryInForce({ action: "set", language: "en", word: "comin'", stresses: "01", place: "" }, marks)).toMatchObject({ word: "comin" });
+    expect(onTheEntryInForce({ action: "set", language: "en", word: "comin'", stresses: "01", place: "bar 1 beat 1 on Vocals" }, marks)).toMatchObject({ word: "comin'" });
+    expect(onTheEntryInForce({ action: "set", language: "en", word: "goin'", stresses: "10", place: "" }, marks)).toMatchObject({ word: "goin'" });
   });
 
   it("takes a way to list a word's ways, a number to pick one, or 0 to forget the choice", () => {

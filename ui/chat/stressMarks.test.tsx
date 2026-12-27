@@ -104,6 +104,27 @@ describe("marking a syllable's stress by hand", () => {
   });
 });
 
+describe("a click on a word clipped with an apostrophe", () => {
+  const cominMarkedBare: ProjectView = { ...project, notes: [sung(1, "co", 0, BEAT), sung(2, "min'", BEAT, BEAT)], stressOverrides: { en: { comin: "10" } } };
+  const checkComin: ToolCall = { id: "s1", name: "check_lyric_stress", input: { track: "Synth", start_bar: 0, end_bar: 0, language: "en", words: "comin'" } };
+
+  it("changes the old bare-word mark it is judged by, so the Lyrics list keeps one mark, and clearing it leaves the dictionary", async () => {
+    const provider = createScriptedProvider(asks(checkComin), says("Checked."));
+    const bridge = createFakeBridge(cominMarkedBare);
+    await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
+    const user = userEvent.setup();
+    await askClaude(user, "check my words", "Checked.");
+
+    await user.click(await screen.findByRole("button", { name: `Stress of "comin'", syllable 2 of 2: weak, as you marked it` }));
+
+    expect(bridge.stressOverrideCalls).toEqual([{ language: "en", word: "comin", stresses: "01" }]);
+    await user.click(screen.getByRole("button", { name: "Lyrics" }));
+    await waitFor(() => expect(within(screen.getByRole("list", { name: "Every stress mark" })).getAllByRole("listitem")).toHaveLength(1));
+    await user.click(screen.getByRole("button", { name: 'Clear the mark on "comin"' }));
+    await waitFor(() => expect(screen.queryByRole("list", { name: "Every stress mark" })).toBeNull());
+  });
+});
+
 describe("Claude's stress marks", () => {
   it("sets a mark the user asked for, and the line's marks follow", async () => {
     const mark: ToolCall = { id: "m1", name: "mark_word_stress", input: { action: "set", language: "en", word: "The", stresses: "1", place: "" } };

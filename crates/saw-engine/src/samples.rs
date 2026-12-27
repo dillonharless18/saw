@@ -97,8 +97,7 @@ impl Reading {
             self.read_at = self.key.source_start;
         }
         let frame = self.buffer.frames().get(self.read_at).copied().unwrap_or(Stereo::SILENCE);
-        let edges = if self.runs_on { fade.risen(self.heard_for) } else { fade.at_edges(self.heard_for, self.source_end.saturating_sub(self.read_at)) };
-        let gain = edges * self.released_left * self.fade.gain_at(at_frame);
+        let gain = self.edge_gain(fade) * self.released_left * self.fade.gain_at(at_frame);
         self.last = frame * gain;
         self.read_at += 1;
         self.heard_for += 1;
@@ -106,6 +105,10 @@ impl Reading {
             self.released_left = fade.fallen_once(self.released_left);
         }
         self.last
+    }
+
+    fn edge_gain(&self, fade: &EdgeFade) -> f32 {
+        if self.runs_on { fade.risen(self.heard_for) } else { fade.at_edges(self.heard_for, self.source_end.saturating_sub(self.read_at)) }
     }
 
     fn held_at_its_seam(&self) -> bool {

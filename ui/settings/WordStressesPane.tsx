@@ -87,7 +87,7 @@ function AddWord({ language, onAdd }: { language: Language; onAdd: (word: string
 function AskingToClear({ language, count, onClear, onCancel }: { language: Language; count: number; onClear: () => void; onCancel: Dismiss }) {
   const warning = useId();
   return (
-    <div role="group" aria-label={`Clear the ${LANGUAGE_NAMES[language]} list`} aria-describedby={warning} className="word-stress-clearing">
+    <div role="group" aria-label={`Clear the ${LANGUAGE_NAMES[language]} list`} aria-describedby={warning} className="settings-asking">
       <p id={warning}>
         Clear all {counted(count)} from the {LANGUAGE_NAMES[language]} list? Lyric checks will ask Claude about them again. This cannot be undone.
       </p>
@@ -148,7 +148,7 @@ function LanguageList({ language, bridge }: { language: Language; bridge: WordSt
   const words = kept === null ? [] : wordsListed(kept);
 
   return (
-    <section aria-label={`${name} word stresses`} className="settings-group word-stresses">
+    <section aria-label={`${name} word stresses`} className="settings-group settings-kept">
       <h3>{name}</h3>
       {kept !== null && <p className="settings-hint">{words.length === 0 ? "Nothing yet." : counted(words.length)}</p>}
       {kept !== null && <AddWord language={language} onAdd={add} />}

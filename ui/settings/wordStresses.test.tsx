@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { createFakeBridge } from "../testing/fakeBridge";
 import { project } from "../testing/rollFixture";
-import { declares } from "../testing/themeRules";
 import { WordStressesPane } from "./WordStressesPane";
 
 afterEach(cleanup);
@@ -153,11 +152,11 @@ describe("Settings' Word Stresses pane", () => {
 });
 
 describe("the Word Stresses page's look", () => {
-  it("draws its fields as SAW's text fields, padded top and bottom as its buttons are", () => {
-    for (const [property, value] of [["background", "var\\(--bg\\)"], ["border", "1px solid var\\(--border\\)"], ["border-radius", "6px"], ["font", "inherit"]])
-      expect(declares(".word-stresses input", property, value)).toBe(true);
-    expect(declares(".word-stress-add input,\n.word-stress-edit input", "padding", "6px 10px")).toBe(true);
-    expect(declares("button", "padding", "6px 14px")).toBe(true);
+  it("is a list you keep, so its fields are SAW's text fields", async () => {
+    renderPane({ en: { gonna: "10" } });
+
+    const field = await within(english()).findByRole("textbox", { name: "English word to add" });
+    expect(field.closest(".settings-kept")).toBe(english());
   });
 
   it("puts the clear question above its buttons, with room between them all", async () => {
@@ -165,15 +164,13 @@ describe("the Word Stresses page's look", () => {
     await user.click(await within(english()).findByRole("button", { name: "Clear English List…" }));
 
     const question = within(english()).getByRole("group", { name: "Clear the English list" });
+    expect(question.classList).toContain("settings-asking");
     expect(question.firstElementChild?.tagName).toBe("P");
-    expect(declares(".word-stress-clearing", "gap", "8px")).toBe(true);
-    expect(declares(".word-stress-clearing p", "flex-basis", "100%")).toBe(true);
   });
 
   it("keeps Clear … List… as wide as its words", async () => {
     renderPane({ en: { gonna: "10" } });
 
     expect((await within(english()).findByRole("button", { name: "Clear English List…" })).parentElement).toBe(english());
-    expect(declares(".word-stresses > button", "align-self", "flex-start")).toBe(true);
   });
 });

@@ -609,7 +609,7 @@ select:disabled {
 
 .chat-form textarea,
 .chat-form input,
-.word-stresses input {
+.settings-kept input {
   font: inherit;
   color: var(--text);
   background: var(--bg);
@@ -621,7 +621,7 @@ select:disabled {
 
 .chat-form textarea:focus-visible,
 .chat-form input:focus-visible,
-.word-stresses input:focus-visible {
+.settings-kept input:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
@@ -4750,8 +4750,7 @@ button.chat-picture {
   width: 9em;
 }
 
-.word-stress-add input,
-.word-stress-edit input {
+.settings-kept input {
   padding: 6px 10px;
 }
 
@@ -4759,18 +4758,18 @@ button.chat-picture {
   flex-basis: 100%;
 }
 
-.word-stresses > button {
+.settings-kept > button {
   align-self: flex-start;
 }
 
-.word-stress-clearing {
+.settings-asking {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
-.word-stress-clearing p {
+.settings-asking p {
   flex-basis: 100%;
   margin: 0;
 }

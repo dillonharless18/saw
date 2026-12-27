@@ -106,12 +106,12 @@ describe("the velocity lane's rules", () => {
 });
 
 describe("the velocity lane's drawing", () => {
-  it("draws the bars as a stem from the floor and a cap at the velocity, the chosen ones apart", () => {
+  it("draws the bars as a stem from the floor and a flat cap at the velocity, the chosen ones apart", () => {
     const bars = velocityBars([lone, chordMid], [ref(chordMid)], NO_STROKE, axis, HEIGHT);
 
     expect(lanePaths(bars, HEIGHT)).toEqual({
-      plain: { stems: `M100 ${HEIGHT}V${barTop(90, HEIGHT)}`, caps: `M97.5 ${barTop(90, HEIGHT) - 2.5}h5v5h-5z` },
-      chosen: { stems: `M500 ${HEIGHT}V${barTop(70, HEIGHT)}`, caps: `M497.5 ${barTop(70, HEIGHT) - 2.5}h5v5h-5z` },
+      plain: { stems: `M100 ${HEIGHT}V${barTop(90, HEIGHT)}`, caps: `M96.5 ${barTop(90, HEIGHT) - 1.5}h7v3h-7z` },
+      chosen: { stems: `M500 ${HEIGHT}V${barTop(70, HEIGHT)}`, caps: `M496.5 ${barTop(70, HEIGHT) - 1.5}h7v3h-7z` },
     });
   });
 });

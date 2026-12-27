@@ -102,10 +102,11 @@ export interface LanePaths {
   chosen: BarPaths;
 }
 
-export const CAP_SIZE = 5;
+const CAP_WIDTH = 7;
+const CAP_HEIGHT = 3;
 
 const stemOf = ({ x, top }: VelocityBar, height: number) => `M${x} ${height}V${top}`;
-const capOf = ({ x, top }: VelocityBar) => `M${x - CAP_SIZE / 2} ${top - CAP_SIZE / 2}h${CAP_SIZE}v${CAP_SIZE}h${-CAP_SIZE}z`;
+const capOf = ({ x, top }: VelocityBar) => `M${x - CAP_WIDTH / 2} ${top - CAP_HEIGHT / 2}h${CAP_WIDTH}v${CAP_HEIGHT}h${-CAP_WIDTH}z`;
 
 const pathsOf = (bars: readonly VelocityBar[], height: number): BarPaths => ({
   stems: bars.map((bar) => stemOf(bar, height)).join(""),

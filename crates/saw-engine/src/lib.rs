@@ -2077,6 +2077,7 @@ impl AudioProcessor {
             return;
         }
         self.taking = self.play_in_progress;
+        self.move_to_where_play_starts();
         self.begin(Recording::of(track, self.frames_rendered, self.position));
     }
 
@@ -2092,6 +2093,7 @@ impl AudioProcessor {
         match self.sequence.clock {
             Some(clock) if !self.playing => {
                 self.taking = self.play_in_progress;
+                self.move_to_where_play_starts();
                 self.counting_in = Some(CountIn::a_bar(track, clock, self.sequence.meter));
             }
             _ => self.record(track),
@@ -2154,14 +2156,18 @@ impl AudioProcessor {
         let turns_after = if self.music_is_silent() { 0 } else { self.furthest_lead() };
         self.fade = self.fade.heading_for(FULL_LEVEL, turns_after);
         self.ringing_past_the_end.release_all();
-        let from = self.sequence.cycle.play_from(self.position, self.cue);
-        if from != self.position {
-            self.move_to(from);
-        }
+        self.move_to_where_play_starts();
         if self.nothing_is_sounding() {
             self.settle_the_mix();
         }
         self.sound_what_is_under_the_playhead();
+    }
+
+    fn move_to_where_play_starts(&mut self) {
+        let from = self.sequence.cycle.play_from(self.position, self.cue);
+        if from != self.position {
+            self.move_to(from);
+        }
     }
 
     fn load(&mut self, sequence: Box<Sequence>) {

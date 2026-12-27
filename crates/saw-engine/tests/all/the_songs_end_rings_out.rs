@@ -1,5 +1,5 @@
 use saw_core::{Clip, Command, Cycling, Note, Pad, Project, Sound, TimeSignature};
-use saw_engine::{AudioProcessor, EngineHandle, Sequence, Stereo, create_engine};
+use saw_engine::{AudioProcessor, EngineHandle, Sequence, Stereo, create_engine, render_to_the_end};
 
 const SAMPLE_RATE: u32 = 48_000;
 const CHANNELS: usize = 2;
@@ -129,4 +129,24 @@ fn an_edit_loaded_while_the_song_rings_out_starts_nothing_under_the_waiting_play
 
     assert!(loudest(&edited) > HEARD, "the crash rings on");
     assert_eq!(edited, heard_after(&project), "and nothing else is heard");
+}
+
+#[test]
+fn a_synths_and_a_basss_release_past_the_end_are_heard_in_playback_as_in_the_export() {
+    let mut project = Project::new(120.0, TimeSignature::new(4, 4));
+    project.apply(Command::SetLength { bars: 2 }).unwrap();
+    project.apply(Command::SetCycling { cycling: Cycling::Off }).unwrap();
+    for (name, sound, pitch) in [("Synth", Sound::Synth, 64), ("Bass", Sound::Bass, 40)] {
+        let clip = project.add_clip(Clip::midi(2 * BAR, vec![Note::new(pitch, BAR, BAR, 110)]));
+        let track = project.add_track_playing(name, sound);
+        project.place_clip(track, clip, 0);
+    }
+    let exported = render_to_the_end(&project, &[]).frames;
+
+    let (_handle, mut processor) = playing(&project);
+    let played = heard_for(&mut processor, exported.len());
+
+    assert!(loudest(&exported[SONG_END + PAST_THE_STOP_FADE..]) > HEARD, "the releases ring past the stop's fade");
+    let apart = exported.iter().zip(&played).map(|(one, other)| (one.left - other.left).abs().max((one.right - other.right).abs())).fold(0.0, f32::max);
+    assert!(apart <= 1.0 / 8_388_608.0, "within one step of a 24-bit file: {apart}");
 }

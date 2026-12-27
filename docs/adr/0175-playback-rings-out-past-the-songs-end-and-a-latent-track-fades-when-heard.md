@@ -11,6 +11,7 @@ With looping off, playback that reached the song's end released every voice and 
 - **What the user does during the ring-out:**
   - Stop fades it out over 20 ms, as Stop does while playing.
   - Play starts at once from where play started. The releases ring on under the new start, as they do over the start of the next time round when looping. A bounce's ring-out still fades out over 3 ms (ADR 171).
+  - Record, or a count-in, starts from where play started, as Play does: the transport moves there before the take is begun, so its notes are stamped from there.
   - A seek moves the playhead there and lets the releases ring on; once silent the transport stays there.
   - A load keeps what sounds and moves it to the new song, and starts nothing under the waiting playhead, so a song made longer does not sound its notes there while stopped.
 - **A bounce's ring-out through a latent effect** (bug 669): at a pass's end at the song's end, each latent chain's worked-ahead set hands its ringing readings to the ring-out player too (ADR 171), as the shared sources do. The reading goes on from where it was, a latency ahead, into its track's strip, so the chain's delay keeps it in line. This holds in playback, round a loop over the whole song and in exports.
@@ -25,6 +26,6 @@ Considered and not taken:
 ## Consequences
 
 - Past the end, playback sounds as the export within a 24-bit step.
-- With a latent effect anywhere in the song, Stop's 20 ms fade starts up to the longest latency later (a few ms for most look-ahead effects). A Play pressed within that latency of a Stop calls the Stop off; a latent track may then dip for up to its latency.
+- With a latent effect anywhere in the song, Stop's 20 ms fade starts up to the longest latency later (a few ms for most look-ahead effects; as long as the effect reports, with no cap, for one that reports more). A Play pressed within that latency of a Stop calls the Stop off; a latent track may then dip for up to its latency.
 - After the end, SAW counts the song as sounding until the ring-out is silent: a Play then glides the mix into place instead of setting it, as within 20 ms of a stop.
-- A ring-out has no cap of its own; SAW's own sources always fall silent, and Stop ends one at once. A plugin instrument rings on outside the fade as before.
+- A ring-out has no cap of its own; SAW's own sources always fall silent, and Stop fades one out. A plugin instrument rings on outside the fade as before.

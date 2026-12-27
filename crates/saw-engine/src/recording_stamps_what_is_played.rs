@@ -472,3 +472,46 @@ fn the_engine_publishes_that_it_records_from_record_to_stop_and_play_alone_is_no
     take.run(BLOCK_FRAMES);
     assert!(!take.handle.is_recording(), "after stop");
 }
+
+fn ringing_out_past_the_end_of_a_bar() -> (Take, TrackId) {
+    let mut p = Project::new(120.0, TimeSignature::new(4, 4));
+    p.apply(Command::SetLength { bars: 1 }).unwrap();
+    p.apply(Command::SetCycling { cycling: Cycling::Off }).unwrap();
+    let crash = saw_core::Clip::midi(BAR, vec![saw_core::Note::new(Pad::Crash.pitch(), BAR - BEAT / 2, BEAT / 4, LOUD)]);
+    let clip = p.add_clip(crash);
+    let kit = p.add_track_playing("Kit", Sound::DrumKit);
+    p.place_clip(kit, clip, 0);
+    let track = p.add_track_playing("Recorded", Sound::Synth);
+    let mut take = Take::of(&p, NO_LATENCY);
+    take.sent(|handle| handle.play());
+    take.run(A_BAR_OF_FRAMES + A_BEAT_OF_FRAMES / 5);
+    assert!(!take.handle.is_playing() && take.processor.held_at_the_end, "ringing out past the end");
+    (take, track)
+}
+
+#[test]
+fn recording_started_while_the_song_rings_out_past_its_end_stamps_from_where_play_starts() {
+    let (mut take, track) = ringing_out_past_the_end_of_a_bar();
+    take.sent(|handle| handle.record(track));
+
+    take.run(A_BEAT_OF_FRAMES / 2);
+    take.down(track, C4);
+    take.run(A_BEAT_OF_FRAMES);
+    take.up(track, C4);
+
+    assert_eq!(take.ended_so_far(), vec![note(track, C4, BEAT / 2, BEAT)]);
+}
+
+#[test]
+fn a_count_in_started_while_the_song_rings_out_past_its_end_records_from_where_play_starts() {
+    let (mut take, track) = ringing_out_past_the_end_of_a_bar();
+    take.sent(|handle| handle.record_counting_in(track));
+    take.run(A_BAR_OF_FRAMES);
+
+    take.run(A_BEAT_OF_FRAMES / 2);
+    take.down(track, C4);
+    take.run(A_BEAT_OF_FRAMES);
+    take.up(track, C4);
+
+    assert_eq!(take.ended_so_far().into_iter().filter(|recorded| matches!(recorded, Recorded::Note(_))).collect::<Vec<_>>(), vec![note(track, C4, BEAT / 2, BEAT)]);
+}

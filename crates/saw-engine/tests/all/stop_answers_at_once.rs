@@ -59,6 +59,10 @@ fn frames(from: usize, to: usize) -> std::ops::Range<usize> {
     from * CHANNELS..to * CHANNELS
 }
 
+fn after_stop(frames: usize) -> std::ops::RangeFrom<usize> {
+    (STOPPED_AT + frames) * CHANNELS..
+}
+
 #[test]
 fn with_an_effect_reporting_a_long_latency_in_the_song_a_plain_track_is_silent_within_the_fade_and_a_small_margin_after_stop() {
     let song = kicks_beside_another_track();
@@ -66,15 +70,15 @@ fn with_an_effect_reporting_a_long_latency_in_the_song_a_plain_track_is_silent_w
     let heard = stopped_at_call_seven(&song, |handle| handle.put_effects_on(song.other, later_by(A_LONG_LATENCY)));
 
     assert!(sounds(&heard[frames(STOPPED_AT, STOPPED_AT + A_CALL)]), "the kick rings as Stop is pressed");
-    assert!(!sounds(&heard[STOPPED_AT * CHANNELS + (THE_FADE + A_SMALL_MARGIN) * CHANNELS..]));
+    assert!(!sounds(&heard[after_stop(THE_FADE + A_SMALL_MARGIN)]));
 }
 
 #[test]
-fn a_track_through_an_effect_reporting_a_long_latency_rings_on_through_its_delay_then_fades_out_after_stop() {
+fn a_track_through_an_effect_reporting_a_long_latency_rings_on_through_its_delay_after_stop_then_falls_silent() {
     let song = kicks_beside_another_track();
 
     let heard = stopped_at_call_seven(&song, |handle| handle.put_effects_on(song.drums, later_by(A_LONG_LATENCY)));
 
     assert!(sounds(&heard[frames(STOPPED_AT + THE_FADE + A_SMALL_MARGIN, STOPPED_AT + A_LONG_LATENCY)]), "what was in its delay as Stop was pressed");
-    assert!(!sounds(&heard[STOPPED_AT * CHANNELS + (A_LONG_LATENCY + THE_FADE + A_SMALL_MARGIN) * CHANNELS..]));
+    assert!(!sounds(&heard[after_stop(A_LONG_LATENCY + THE_FADE + A_SMALL_MARGIN)]));
 }

@@ -32,6 +32,11 @@ describe("the words the user has marked", () => {
       ["goin'", "G OY1 N"],
     ]);
   });
+
+  it("show no way for a word whose saved way can't be read", () => {
+    const marked = wordsMarked({ stressOverrides: { en: { "goin'": "1" } }, syllableSplits: {}, wordWays: { en: { goin: "GOY-n" } }, placeStresses: [] });
+    expect(marked.map(({ word, way }) => [word, way])).toEqual([["goin'", null]]);
+  });
 });
 
 describe("the words marked at one place", () => {

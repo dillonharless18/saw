@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { EditResult, NoteView, NotesWrite, ProposalPart, ProposedNote, SavedChatEntry } from "../bridge";
-import { createFakeBridge, emptyProject, settingsAsked, track } from "./fakeBridge";
+import type { EditResult, NoteView, NotesWrite, ProjectView, ProposalPart, ProposedNote, SavedChatEntry, TrackChange } from "../bridge";
+import { bus, createFakeBridge, emptyProject, settingsAsked, track } from "./fakeBridge";
 
 const note = (pitch: number): ProposedNote => ({ pitch, startTick: 0, durationTicks: 240, velocity: 100, lyric: "" });
 const onTrack = (trackId: number, noteId: number, clipId = trackId): NoteView => ({
@@ -379,6 +379,63 @@ describe("the fake bridge's respondTrackChange", () => {
     expect(result.step).toBe(2);
     expect(result.project.lengthBars).toBe(8);
     expect(result.project.doneSteps).toEqual([1, 2]);
+  });
+});
+
+describe("the fake bridge's effects, each kept with its On switch and slot, as SAW's core keeps them", () => {
+  const chained = {
+    ...emptyProject,
+    tracks: [track(1, "Synth", { effects: ["a", "b"], effectsOn: [true, true], effectSlots: [11, 12] }), track(2, "Bass", { sound: "bass" })],
+    buses: [bus(7, "Drums", { effects: ["d", "e"], effectsOn: [true, true], effectSlots: [21, 22] })],
+  };
+  const chainOf = ({ tracks, buses }: ProjectView, name: string) => {
+    const strip = [...tracks, ...buses].find((each) => each.name === name)!;
+    return { effects: strip.effects, effectsOn: strip.effectsOn, effectSlots: strip.effectSlots };
+  };
+  const changed = (fake: Fake, ...changes: TrackChange[]) => changes.map((change) => fake.respondTrackChange(change)).at(-1)!;
+
+  it("takes the switch and slot away with an effect removed, so the one that moves up keeps its own", () => {
+    const { project } = changed(createFakeBridge(chained), { type: "switchEffect", track: "Synth", place: 0, on: false }, { type: "removeEffect", track: "Synth", place: 0 });
+
+    expect(chainOf(project, "Synth")).toEqual({ effects: ["b"], effectsOn: [true], effectSlots: [12] });
+  });
+
+  it("moves the switch and slot with an effect, onto another track or to its own track's end", () => {
+    const fake = createFakeBridge(chained);
+    const toItsEnd = changed(fake, { type: "switchEffect", track: "Synth", place: 0, on: false }, { type: "moveEffect", track: "Synth", place: 0, to: "Synth" });
+
+    expect(chainOf(toItsEnd.project, "Synth")).toEqual({ effects: ["b", "a"], effectsOn: [true, false], effectSlots: [12, 11] });
+
+    const { project } = changed(fake, { type: "moveEffect", track: "Synth", place: 1, to: "Bass" });
+
+    expect(chainOf(project, "Synth")).toEqual({ effects: ["b"], effectsOn: [true], effectSlots: [12] });
+    expect(chainOf(project, "Bass")).toEqual({ effects: ["a"], effectsOn: [false], effectSlots: [11] });
+  });
+
+  it("adds an effect switched on, with a slot of its own, on a track or a bus", () => {
+    const { project } = changed(createFakeBridge(chained), { type: "addEffect", track: "Bass", plugin: "c" }, { type: "addEffect", track: "Drums", plugin: "f" });
+
+    expect(chainOf(project, "Bass")).toEqual({ effects: ["c"], effectsOn: [true], effectSlots: [23] });
+    expect(chainOf(project, "Drums")).toEqual({ effects: ["d", "e", "f"], effectsOn: [true, true, true], effectSlots: [21, 22, 24] });
+  });
+
+  it("switches, removes and moves a bus's effects as a track's, between a bus and a track", () => {
+    const moved = changed(
+      createFakeBridge(chained),
+      { type: "switchEffect", track: "Drums", place: 1, on: false },
+      { type: "removeEffect", track: "Drums", place: 0 },
+      { type: "moveEffect", track: "Drums", place: 0, to: "Synth" },
+    );
+
+    expect(moved.changes).toEqual(['Moved the effect "e" from place 1 on the bus "Drums" to place 3 on the track "Synth"']);
+    expect(chainOf(moved.project, "Drums")).toEqual({ effects: [], effectsOn: [], effectSlots: [] });
+    expect(chainOf(moved.project, "Synth")).toEqual({ effects: ["a", "b", "e"], effectsOn: [true, true, false], effectSlots: [11, 12, 22] });
+  });
+
+  it("fills out a strip's switches and slots when it was given fewer than its effects", () => {
+    const { project } = changed(createFakeBridge({ ...emptyProject, tracks: [track(1, "Synth", { effects: ["a", "b"] })] }), { type: "removeEffect", track: "Synth", place: 0 });
+
+    expect(chainOf(project, "Synth")).toEqual({ effects: ["b"], effectsOn: [true], effectSlots: [2] });
   });
 });
 

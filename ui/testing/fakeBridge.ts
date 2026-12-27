@@ -45,6 +45,7 @@ import type {
   Bridge,
   EditCommand,
   EditResult,
+  EffectSlotId,
   FileMenuItem,
   HandStep,
   Hearing,
@@ -665,7 +666,35 @@ function stripNamedOrRefused({ tracks, buses }: Strips, name: string): TrackView
   throw `nothing was changed: there is no track or bus named "${name}". The tracks are: ${tracks.map((t) => `"${t.name}"`).join(", ")}. ${busesSaid}`;
 }
 
-type StripChange = Partial<Pick<BusView, "sends" | "busesItMaySendTo" | "effects" | "effectsOn">>;
+type StripChange = Partial<Pick<BusView, "sends" | "busesItMaySendTo" | EffectListName>>;
+
+type EffectListName = "effects" | "effectsOn" | "effectSlots";
+
+type EffectLists = Pick<BusView, EffectListName>;
+
+interface PlacedEffect {
+  effect: string;
+  on: boolean;
+  slot: EffectSlotId;
+}
+
+const freshSlots = ({ tracks, buses }: Strips): (() => EffectSlotId) => {
+  let last = Math.max(0, ...[...tracks, ...buses].flatMap((strip) => strip.effectSlots));
+  return () => (last += 1);
+};
+
+const effectsPlaced = (strip: EffectLists, fresh: () => EffectSlotId): { placed: PlacedEffect[]; fresh: () => EffectSlotId } => ({
+  placed: strip.effects.map((effect, at) => ({ effect, on: strip.effectsOn[at] ?? true, slot: strip.effectSlots[at] ?? fresh() })),
+  fresh,
+});
+
+const effectLists = (placed: readonly PlacedEffect[]): EffectLists => ({
+  effects: placed.map(({ effect }) => effect),
+  effectsOn: placed.map(({ on }) => on),
+  effectSlots: placed.map(({ slot }) => slot),
+});
+
+const stripWords = ({ tracks }: Strips, strip: TrackView | BusView): string => `${tracks.some((each) => each === strip) ? "the track" : "the bus"} "${strip.name}"`;
 
 const withoutPlace = <T,>(list: readonly T[], place: number): T[] => list.filter((_, at) => at !== place);
 
@@ -811,56 +840,53 @@ const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: E
     };
   },
   addEffect: ({ tracks, buses, notes }, change) => {
-    const onABus = tracks.some(named(change.track)) ? undefined : buses.find(named(change.track));
-    if (onABus) {
-      return {
-        ...withStripChanged({ tracks, buses }, onABus, { effects: [...onABus.effects, change.plugin], effectsOn: [...onABus.effectsOn, true] }),
-        notes,
-        line: `Added the effect "${change.plugin}" to the bus "${onABus.name}", in place ${onABus.effects.length + 1}`,
-      };
-    }
-    const effected = trackNamedOrRefused(tracks, change.track);
+    const effected = stripNamedOrRefused({ tracks, buses }, change.track);
+    const chain = effectsPlaced(effected, freshSlots({ tracks, buses }));
     return {
-      tracks: tracks.map((t) => (t === effected ? { ...t, effects: [...t.effects, change.plugin] } : t)),
+      ...withStripChanged({ tracks, buses }, effected, effectLists([...chain.placed, { effect: change.plugin, on: true, slot: chain.fresh() }])),
       notes,
-      line: `Added the effect "${change.plugin}" to the track "${change.track}", in place ${effected.effects.length + 1}`,
+      line: `Added the effect "${change.plugin}" to ${stripWords({ tracks, buses }, effected)}, in place ${chain.placed.length + 1}`,
     };
   },
-  removeEffect: ({ tracks, notes }, change) => {
-    const effected = trackNamedOrRefused(tracks, change.track);
-    const removed = effected.effects[change.place];
-    if (removed === undefined) throw `nothing was changed: the track "${change.track}" has no effect in place ${change.place + 1}.`;
+  removeEffect: ({ tracks, buses, notes }, change) => {
+    const effected = stripNamedOrRefused({ tracks, buses }, change.track);
+    const { placed } = effectsPlaced(effected, freshSlots({ tracks, buses }));
+    const removed = placed[change.place];
+    if (removed === undefined) throw `nothing was changed: ${stripWords({ tracks, buses }, effected)} has no effect in place ${change.place + 1}.`;
     return {
-      tracks: tracks.map((t) => (t === effected ? { ...t, effects: withoutPlace(t.effects, change.place) } : t)),
+      ...withStripChanged({ tracks, buses }, effected, effectLists(withoutPlace(placed, change.place))),
       notes,
-      line: `Removed the effect "${removed}" from place ${change.place + 1} on the track "${change.track}"`,
+      line: `Removed the effect "${removed.effect}" from place ${change.place + 1} on ${stripWords({ tracks, buses }, effected)}`,
     };
   },
-  moveEffect: ({ tracks, notes }, change) => {
-    const from = trackNamedOrRefused(tracks, change.track);
-    const moved = from.effects[change.place];
-    if (moved === undefined) throw `nothing was changed: the track "${change.track}" has no effect in place ${change.place + 1}.`;
-    const onto = trackNamedOrRefused(tracks, change.to);
-    if (onto === from && change.place === from.effects.length - 1) throw "nothing was changed: the track is already as asked";
-    const left = tracks.map((t) => (t === from ? { ...t, effects: withoutPlace(t.effects, change.place) } : t));
-    const toPlace = left.find((t) => t.id === onto.id)!.effects.length;
+  moveEffect: ({ tracks, buses, notes }, change) => {
+    const from = stripNamedOrRefused({ tracks, buses }, change.track);
+    const slots = freshSlots({ tracks, buses });
+    const { placed } = effectsPlaced(from, slots);
+    const moved = placed[change.place];
+    if (moved === undefined) throw `nothing was changed: ${stripWords({ tracks, buses }, from)} has no effect in place ${change.place + 1}.`;
+    const onto = stripNamedOrRefused({ tracks, buses }, change.to);
+    if (onto === from && change.place === placed.length - 1) throw `nothing was changed: the effect is already last on ${stripWords({ tracks, buses }, from)}.`;
+    const left = withStripChanged({ tracks, buses }, from, effectLists(withoutPlace(placed, change.place)));
+    const ontoNow = stripNamedOrRefused(left, change.to);
+    const ontoChain = effectsPlaced(ontoNow, slots).placed;
     return {
-      tracks: left.map((t) => (t.id === onto.id ? { ...t, effects: [...t.effects, moved] } : t)),
+      ...withStripChanged(left, ontoNow, effectLists([...ontoChain, moved])),
       notes,
-      line: `Moved the effect "${moved}" from place ${change.place + 1} on the track "${change.track}" to place ${toPlace + 1} on the track "${change.to}"`,
+      line: `Moved the effect "${moved.effect}" from place ${change.place + 1} on ${stripWords({ tracks, buses }, from)} to place ${ontoChain.length + 1} on ${stripWords({ tracks, buses }, onto)}`,
     };
   },
-  switchEffect: ({ tracks, notes }, change) => {
-    const effected = trackNamedOrRefused(tracks, change.track);
-    const switched = effected.effects[change.place];
-    if (switched === undefined) throw `nothing was changed: the track "${change.track}" has no effect in place ${change.place + 1}.`;
-    const switches = effected.effects.map((_, at) => effected.effectsOn[at] ?? true);
+  switchEffect: ({ tracks, buses, notes }, change) => {
+    const effected = stripNamedOrRefused({ tracks, buses }, change.track);
+    const { placed } = effectsPlaced(effected, freshSlots({ tracks, buses }));
+    const switched = placed[change.place];
+    if (switched === undefined) throw `nothing was changed: ${stripWords({ tracks, buses }, effected)} has no effect in place ${change.place + 1}.`;
     const word = change.on ? "on" : "off";
-    if (switches[change.place] === change.on) throw `nothing was changed: the effect "${switched}" in place ${change.place + 1} on the track "${change.track}" is already ${word}.`;
+    if (switched.on === change.on) throw `nothing was changed: the effect "${switched.effect}" in place ${change.place + 1} on ${stripWords({ tracks, buses }, effected)} is already ${word}.`;
     return {
-      tracks: tracks.map((t) => (t === effected ? { ...t, effectsOn: switches.map((on, at) => (at === change.place ? change.on : on)) } : t)),
+      ...withStripChanged({ tracks, buses }, effected, effectLists(placed.map((each, at) => (at === change.place ? { ...each, on: change.on } : each)))),
       notes,
-      line: `Switched ${word} the effect "${switched}" in place ${change.place + 1} on the track "${change.track}"`,
+      line: `Switched ${word} the effect "${switched.effect}" in place ${change.place + 1} on ${stripWords({ tracks, buses }, effected)}`,
     };
   },
   setSoundSettings: ({ tracks, notes }, change) => {

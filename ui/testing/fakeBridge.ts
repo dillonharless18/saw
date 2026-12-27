@@ -667,6 +667,8 @@ function stripNamedOrRefused({ tracks, buses }: Strips, name: string): TrackView
 
 type StripChange = Partial<Pick<BusView, "sends" | "busesItMaySendTo" | "effects" | "effectsOn">>;
 
+const withoutPlace = <T,>(list: readonly T[], place: number): T[] => list.filter((_, at) => at !== place);
+
 const withStripChanged = ({ tracks, buses }: Strips, changed: TrackView | BusView, change: StripChange): Strips => ({
   tracks: tracks.map((t) => (t === changed ? { ...t, ...change } : t)),
   buses: buses.map((b) => (b === changed ? { ...b, ...change } : b)),
@@ -829,7 +831,7 @@ const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: E
     const removed = effected.effects[change.place];
     if (removed === undefined) throw `nothing was changed: the track "${change.track}" has no effect in place ${change.place + 1}.`;
     return {
-      tracks: tracks.map((t) => (t === effected ? { ...t, effects: t.effects.filter((_, at) => at !== change.place) } : t)),
+      tracks: tracks.map((t) => (t === effected ? { ...t, effects: withoutPlace(t.effects, change.place) } : t)),
       notes,
       line: `Removed the effect "${removed}" from place ${change.place + 1} on the track "${change.track}"`,
     };
@@ -840,7 +842,7 @@ const trackChanges: { [T in TrackChange["type"]]: (before: TrackLists, change: E
     if (moved === undefined) throw `nothing was changed: the track "${change.track}" has no effect in place ${change.place + 1}.`;
     const onto = trackNamedOrRefused(tracks, change.to);
     if (onto === from && change.place === from.effects.length - 1) throw "nothing was changed: the track is already as asked";
-    const left = tracks.map((t) => (t === from ? { ...t, effects: t.effects.filter((_, at) => at !== change.place) } : t));
+    const left = tracks.map((t) => (t === from ? { ...t, effects: withoutPlace(t.effects, change.place) } : t));
     const toPlace = left.find((t) => t.id === onto.id)!.effects.length;
     return {
       tracks: left.map((t) => (t.id === onto.id ? { ...t, effects: [...t.effects, moved] } : t)),

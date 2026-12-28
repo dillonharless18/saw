@@ -533,8 +533,14 @@ export function PianoRoll({
         grid={grid}
         playheadTick={playheadTick}
         onEdit={onEdit}
-        noteLaneSwitch={!audio && <VelocitySwitch on={velocityShown} onFlip={onVelocityShown} />}
-        noteLane={!audio && velocityShown && <VelocityLane notes={project.notes} selection={selection} viewport={vp} gutter={gutter} onSet={onSetVelocities} />}
+        noteLane={
+          audio
+            ? null
+            : {
+                switch: <VelocitySwitch on={velocityShown} onFlip={onVelocityShown} />,
+                lane: velocityShown && <VelocityLane notes={project.notes} selection={selection} viewport={vp} gutter={gutter} onSet={onSetVelocities} />,
+              }
+        }
       />
     </div>
   );

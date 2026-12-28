@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   kindOf,
@@ -71,7 +71,7 @@ import {
   type Selection,
   type Shift,
 } from "../laneSelection";
-import { LANE_TOOLS, SHAPES, SHAPE_WORDS, TOOL_WORDS, draws, drawingSent, drawnTo, strokeStarted, type LaneTool, type ShapeKind, type ChoiceWords } from "../laneDrawing";
+import { TOOL_WORDS, draws, drawingSent, drawnTo, strokeStarted, type LaneTool, type ShapeKind } from "../laneDrawing";
 import type { TimeAxis } from "./geometry";
 import type { Meter } from "./noteText";
 import { PointMenu, SetPointValue, type MenuAt } from "./PointMenu";
@@ -80,7 +80,8 @@ import type { Drawing, GroupDragged, PointDragged, PointHeld, RampBent } from ".
 import { gestureUnderWay, lanePicture, type LanePicture } from "./lanePicture";
 import { KeptLane } from "./KeptLane";
 import { GRAB_SIZE, LANE_HEIGHT, LaneHead, LaneLine, LanePlot, MarkLabels, MarkLines, PLOT_HEIGHT, POINT_SIZE, PointReadout, SettingNow, dotBox, spotInPlot, type Spot } from "./laneParts";
-import { LaneSwitches, type LaneSwitch } from "./LaneSwitches";
+import type { LaneSwitch } from "./LaneSwitches";
+import { LaneToolbar, type NoteLane } from "./LaneToolbar";
 
 type LanesProject = LaneProject & Pick<ProjectView, "ticksPerBar" | "ticksPerBeat" | "lengthTicks">;
 
@@ -94,8 +95,7 @@ export interface AutomationLanesProps {
   grid: number;
   playheadTick: Tick;
   onEdit(command: EditCommand): void;
-  noteLaneSwitch?: ReactNode;
-  noteLane?: ReactNode;
+  noteLane?: NoteLane | null;
 }
 
 interface PointAsked extends PointHeld {
@@ -147,7 +147,7 @@ function keyed<E>(event: React.KeyboardEvent, edit: E | null, then: (edit: E | n
   then(edit);
 }
 
-export function AutomationLanes({ project, trackId, shown, onShown, viewport, gutter, grid, playheadTick, onEdit, noteLaneSwitch, noteLane }: AutomationLanesProps) {
+export function AutomationLanes({ project, trackId, shown, onShown, viewport, gutter, grid, playheadTick, onEdit, noteLane }: AutomationLanesProps) {
   const [chosen, setChosen] = useState<Chosen | null>(null);
   const [dragged, setDragged] = useState<PointDragged | null>(null);
   const [groupDrag, setGroupDrag] = useState<GroupDragged | null>(null);
@@ -548,16 +548,18 @@ export function AutomationLanes({ project, trackId, shown, onShown, viewport, gu
 
   return (
     <div ref={lanesRef} role="region" aria-label="Automation lanes" className="automation-lanes">
-      <div role="toolbar" aria-label="Show lanes" className="automation-lane-switches" style={{ paddingLeft: gutter }}>
-        {noteLaneSwitch}
-        <LaneSwitches
-          row={laneRow(project, trackId, shown).map((each) => (each.type === "switch" ? switchOf(each.setting) : each))}
-          onToggle={(setting) => onShown(lanesToggled(shown, setting, settings))}
-        />
-        {shown.length > 0 && <PressedChoice label="Automation tool" options={LANE_TOOLS} words={TOOL_WORDS} picked={tool} onPick={setTool} />}
-        {shown.length > 0 && tool === "shape" && <PressedChoice label="Shape" options={SHAPES} words={SHAPE_WORDS} picked={shape} onPick={setShape} />}
-      </div>
-      {noteLane}
+      <LaneToolbar
+        gutter={gutter}
+        noteLaneSwitch={noteLane?.switch}
+        switches={laneRow(project, trackId, shown).map((each) => (each.type === "switch" ? switchOf(each.setting) : each))}
+        onToggle={(setting) => onShown(lanesToggled(shown, setting, settings))}
+        anyLaneShown={shown.length > 0}
+        tool={tool}
+        onTool={setTool}
+        shape={shape}
+        onShape={setShape}
+      />
+      {noteLane?.lane}
       {settings
         .filter((setting) => shown.includes(setting))
         .map((setting) => {
@@ -665,26 +667,6 @@ const laneTitle = (kind: LaneKind, tool: LaneTool) =>
   draws(tool)
     ? `${kind.name} lane. ${TOOL_WORDS[tool].title}. A click on empty lane adds a point; double-click or Option-click a point to delete it; Option-double-click a ramp to straighten it.`
     : `${kind.name} lane: click to add a point, drag one to move it up to its neighbours (hold Option not to snap; dropped onto a neighbour, it replaces it). Drag across empty lane to choose the points in a box, Shift-click to add or take away one; the chosen points move, nudge, delete and copy together, and Command-V pastes them at the playhead. Escape lets them go. Option-drag a ramp up or down to bend it; Option-double-click it to straighten it. To delete a point, double-click it, Option-click it, right-click it for Delete point (or Set value… to type it), or press Delete on the chosen one. Enter adds one at the playhead.`;
-
-interface PressedChoiceProps<T extends string> {
-  label: string;
-  options: readonly T[];
-  words: Readonly<Record<T, ChoiceWords>>;
-  picked: T;
-  onPick(picked: T): void;
-}
-
-function PressedChoice<T extends string>({ label, options, words, picked, onPick }: PressedChoiceProps<T>) {
-  return (
-    <div role="group" aria-label={label} className="automation-lane-tools">
-      {options.map((each) => (
-        <button key={each} type="button" aria-pressed={each === picked} className="track-switch lane-switch" title={words[each].title} onClick={() => onPick(each)}>
-          {words[each].name}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 function ChoosingBox({ box }: { box: Box }) {
   return (

@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 
-import type { LaneSetting, MoreLanes } from "../automationLane";
+import type { LaneSetting } from "../automationLane";
 import { LANE_TOOLS, SHAPES, SHAPE_WORDS, TOOL_WORDS, type ChoiceWords, type LaneTool, type ShapeKind } from "../laneDrawing";
-import { LaneSwitches, type LaneSwitch } from "./LaneSwitches";
+import { LaneSwitches, type LaneRow } from "./LaneSwitches";
 
 export interface NoteLane {
   switch: ReactNode;
@@ -12,7 +12,7 @@ export interface NoteLane {
 interface LaneToolbarProps {
   gutter: number;
   noteLaneSwitch: ReactNode;
-  switches: readonly (LaneSwitch | MoreLanes)[];
+  switches: LaneRow;
   onToggle(setting: LaneSetting): void;
   anyLaneShown: boolean;
   tool: LaneTool;

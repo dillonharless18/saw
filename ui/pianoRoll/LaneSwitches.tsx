@@ -9,8 +9,10 @@ export interface LaneSwitch {
   hasCurve: boolean;
 }
 
+export type LaneRow = readonly (LaneSwitch | MoreLanes)[];
+
 interface LaneSwitchesProps {
-  row: readonly (LaneSwitch | MoreLanes)[];
+  row: LaneRow;
   onToggle(setting: LaneSetting): void;
 }
 

@@ -535,7 +535,7 @@ export function PianoRoll({
         onEdit={onEdit}
         noteLane={
           audio
-            ? null
+            ? undefined
             : {
                 switch: <VelocitySwitch on={velocityShown} onFlip={onVelocityShown} />,
                 lane: velocityShown && <VelocityLane notes={project.notes} selection={selection} viewport={vp} gutter={gutter} onSet={onSetVelocities} />,

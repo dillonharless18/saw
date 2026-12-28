@@ -95,7 +95,7 @@ export interface AutomationLanesProps {
   grid: number;
   playheadTick: Tick;
   onEdit(command: EditCommand): void;
-  noteLane?: NoteLane | null;
+  noteLane?: NoteLane;
 }
 
 interface PointAsked extends PointHeld {

@@ -21,7 +21,10 @@ type Shot = Option<Vec<u8>>;
 const NO_INSETS: NSEdgeInsets = NSEdgeInsets { top: 0.0, left: 0.0, bottom: 0.0, right: 0.0 };
 
 fn page_rect(bounds: NSSize, covered: NSEdgeInsets) -> NSRect {
-    let size = NSSize::new((bounds.width - covered.left - covered.right).max(0.0), (bounds.height - covered.top - covered.bottom).max(0.0));
+    let size = NSSize::new(
+        (bounds.width - covered.left - covered.right).max(0.0),
+        (bounds.height - covered.top - covered.bottom).max(0.0),
+    );
     NSRect::new(NSPoint::ZERO, size)
 }
 

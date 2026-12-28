@@ -4,7 +4,7 @@ use std::time::SystemTime;
 use saw_core::tool_input::{ClipChangeAsked, MixAsked, SettingsAsked, TrackChangeAsked};
 use saw_core::{
     BarsAndBeats, BarsCopied, BarsCopy, BringBackError, ControlsAsked, ControlsChanged, Grid, BroughtBack, ClipChange, ClipId, KeyChange, MixDone, NoteRef, NotesCopy, NotesTransform, NotesWrite, Part, Picked, PickedAudio, Proposal, Session, SettingsChange, Track, TrackChange, TrackChangeError, TrackId, Transform,
-    TransformTarget, Variation, WordsLeft, open_proposal_set_aside_in_words, quoted_name,
+    TransformTarget, Variation, WordsLeft, open_proposal_set_aside_in_words, quoted_name, within_the_operations_cap,
 };
 use serde::{Deserialize, Serialize};
 
@@ -288,10 +288,11 @@ struct Transforming<'a> {
 }
 
 fn notes_transformed(session: &mut Session, chosen: &NotesChosen, asked: Transforming) -> Result<String, String> {
+    let Transforming { transforms, summary, into } = asked;
+    within_the_operations_cap(transforms.len()).map_err(|e| e.to_string())?;
     proposed_telling_what_was_set_aside(session, |session| {
         let target = chosen.target();
         let missed = session.project().pitches_starting_nowhere_in_words(target).map_err(|e| e.to_string())?;
-        let Transforming { transforms, summary, into } = asked;
         let proposed = session.transform_notes_with(NotesTransform { target, transforms, summary, into }).map_err(|e| e.to_string())?;
         Ok(transform_summary(proposed, &what_the_transforms_did(transforms), missed.as_deref()))
     })
@@ -1076,7 +1077,7 @@ mod tests {
     use std::sync::Mutex;
 
     use super::*;
-    use saw_core::{PluginsFound, PointAsked, ClipChange, CurveSetting, Command, CycleAsked, Key, MixChange, ProjectSettings, Sound, TrackChange, TrackKind};
+    use saw_core::{MAX_TRANSFORM_OPERATIONS, TransformError, PluginsFound, PointAsked, ClipChange, CurveSetting, Command, CycleAsked, Key, MixChange, ProjectSettings, Sound, TrackChange, TrackKind};
     use crate::testing::{DEMO_BAR_1_REWRITE, demo_session, edit_result, keys_of, note, page_json, rewrite_bar_1};
 
     fn track_changed(session: &mut Session, change: &TrackChangeAsked, found: &PluginsFound) -> Result<(String, SettingsChange), String> {
@@ -1892,12 +1893,27 @@ mod tests {
     fn a_transform_of_more_operations_than_the_cap_is_refused_in_the_cores_words_and_proposes_nothing() {
         let mut session = demo_session();
         let bar_1 = NotesChosen::Bars { track: "Synth".to_string(), start_bar: 1, end_bar: 1, pitches: String::new() };
-        let too_many = vec![Transform::ChangeVelocity { amount: -1 }; saw_core::MAX_OPERATIONS + 1];
+        let too_many = softer_by_one(MAX_TRANSFORM_OPERATIONS + 1);
 
         let refused = notes_transformed(&mut session, &bar_1, Transforming { transforms: &too_many, summary: "", into: None }).unwrap_err();
 
-        assert_eq!(refused, saw_core::TransformError::TooManyOperations { asked: saw_core::MAX_OPERATIONS + 1 }.to_string());
+        assert_eq!(refused, TransformError::TooManyOperations { asked: MAX_TRANSFORM_OPERATIONS + 1 }.to_string());
         assert!(session.proposal().is_none());
+    }
+
+    #[test]
+    fn a_transform_of_more_operations_than_the_cap_is_refused_for_the_cap_before_its_track_is_read() {
+        let mut session = demo_session();
+        let none = NotesChosen::Bars { track: "Nowhere".to_string(), start_bar: 1, end_bar: 1, pitches: "C3".to_string() };
+        let too_many = softer_by_one(MAX_TRANSFORM_OPERATIONS + 1);
+
+        let refused = notes_transformed(&mut session, &none, Transforming { transforms: &too_many, summary: "", into: None }).unwrap_err();
+
+        assert_eq!(refused, TransformError::TooManyOperations { asked: MAX_TRANSFORM_OPERATIONS + 1 }.to_string());
+    }
+
+    fn softer_by_one(times: usize) -> Vec<Transform> {
+        vec![Transform::ChangeVelocity { amount: -1 }; times]
     }
 
     fn harder(summary: &str) -> Transforming<'_> {

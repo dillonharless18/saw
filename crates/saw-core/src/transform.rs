@@ -118,10 +118,10 @@ impl fmt::Display for ClipEdge {
 
 pub(crate) const NOTHING_PROPOSED: &str = "nothing was proposed: ";
 
-pub const MAX_OPERATIONS: usize = 20;
+pub const MAX_TRANSFORM_OPERATIONS: usize = 20;
 
-pub(crate) fn within_the_operations_cap(asked: usize) -> Result<(), TransformError> {
-    if asked > MAX_OPERATIONS { Err(TransformError::TooManyOperations { asked }) } else { Ok(()) }
+pub fn within_the_operations_cap(asked: usize) -> Result<(), TransformError> {
+    if asked > MAX_TRANSFORM_OPERATIONS { Err(TransformError::TooManyOperations { asked }) } else { Ok(()) }
 }
 
 fn beyond_the_range(above: bool) -> (&'static str, String) {
@@ -229,8 +229,8 @@ impl fmt::Display for TransformError {
             TransformError::NoPitchesThere(none) => none.write(f, Aim::Transform),
             TransformError::TooManyOperations { asked } => write!(
                 f,
-                "one transform_notes call does at most {MAX_OPERATIONS} operations, and this one asks for {asked}. Send \
-                 the first {MAX_OPERATIONS} now and the rest in another call, which joins the open proposal."
+                "one transform_notes call does at most {MAX_TRANSFORM_OPERATIONS} operations, and this one asks for {asked}. Send \
+                 the first {MAX_TRANSFORM_OPERATIONS} now and the rest in another call, which joins the open proposal."
             ),
         }
     }

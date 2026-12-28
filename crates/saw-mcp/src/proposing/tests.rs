@@ -1,6 +1,6 @@
 use std::time::SystemTime;
 
-use saw_core::{Clip, Command, Note, NotesWrite, PPQ, Project, Proposer, Session, TimeSignature};
+use saw_core::{Clip, Command, MAX_TRANSFORM_OPERATIONS, Note, NotesWrite, PPQ, Project, Proposer, Session, TimeSignature, TransformError};
 use serde_json::{Value, json};
 
 use crate::answers::{Asked, answer};
@@ -134,7 +134,7 @@ fn transposed_up_by_one(times: usize) -> Value {
 fn an_apps_transform_of_as_many_operations_as_the_cap_is_proposed() {
     let mut s = session();
 
-    called(&mut s, "transform_notes", transposed_up_by_one(saw_core::MAX_OPERATIONS)).unwrap();
+    called(&mut s, "transform_notes", transposed_up_by_one(MAX_TRANSFORM_OPERATIONS)).unwrap();
 
     assert_eq!(s.proposal().unwrap().by, cursor());
 }
@@ -143,9 +143,9 @@ fn an_apps_transform_of_as_many_operations_as_the_cap_is_proposed() {
 fn an_apps_transform_of_more_operations_than_the_cap_is_refused_naming_the_limit_and_proposes_nothing() {
     let mut s = session();
 
-    let refused = called(&mut s, "transform_notes", transposed_up_by_one(saw_core::MAX_OPERATIONS + 1)).unwrap_err();
+    let refused = called(&mut s, "transform_notes", transposed_up_by_one(MAX_TRANSFORM_OPERATIONS + 1)).unwrap_err();
 
-    assert_eq!(refused, saw_core::TransformError::TooManyOperations { asked: saw_core::MAX_OPERATIONS + 1 }.to_string());
+    assert_eq!(refused, TransformError::TooManyOperations { asked: MAX_TRANSFORM_OPERATIONS + 1 }.to_string());
     assert!(s.proposal().is_none());
 }
 

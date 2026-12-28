@@ -2,7 +2,7 @@ use serde_json::{Value, json};
 
 use crate::Grid;
 use super::{Fields, PLUGIN_OPERATIONS, TransformAsked, change_track, notes, operations_of, tool_request};
-use crate::{MAX_OPERATIONS, Transform, TransformError};
+use crate::{MAX_TRANSFORM_OPERATIONS, Transform, TransformError};
 
 fn asked(tool: &str, fields: Value) -> Value {
     let said = fields.to_string();
@@ -186,16 +186,16 @@ fn softer_by_one_on_bars(times: usize) -> Value {
 
 #[test]
 fn transform_notes_reads_as_many_operations_as_the_cap() {
-    let read = asked("transform_notes", softer_by_one_on_bars(MAX_OPERATIONS));
+    let read = asked("transform_notes", softer_by_one_on_bars(MAX_TRANSFORM_OPERATIONS));
 
-    assert_eq!(read["transforms"].as_array().map(Vec::len), Some(MAX_OPERATIONS));
+    assert_eq!(read["transforms"].as_array().map(Vec::len), Some(MAX_TRANSFORM_OPERATIONS));
 }
 
 #[test]
 fn transform_notes_refuses_more_operations_than_the_cap_naming_the_limit() {
-    let refused = refusal("transform_notes", softer_by_one_on_bars(MAX_OPERATIONS + 1));
+    let refused = refusal("transform_notes", softer_by_one_on_bars(MAX_TRANSFORM_OPERATIONS + 1));
 
-    assert_eq!(refused, TransformError::TooManyOperations { asked: MAX_OPERATIONS + 1 }.to_string());
+    assert_eq!(refused, TransformError::TooManyOperations { asked: MAX_TRANSFORM_OPERATIONS + 1 }.to_string());
 }
 
 #[test]

@@ -79,7 +79,7 @@ fn each_transform_operation_offers_every_field_the_core_lists_for_one() {
 fn a_transform_offers_at_most_as_many_operations_as_the_core_takes_in_one_call() {
     let operations = &schema_of("transform_notes")["properties"]["operations"];
 
-    assert_eq!(operations["maxItems"], saw_core::MAX_OPERATIONS);
+    assert_eq!(operations["maxItems"], saw_core::MAX_TRANSFORM_OPERATIONS);
 }
 
 #[test]

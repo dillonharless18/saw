@@ -91,6 +91,7 @@ pub enum TransformError {
     InRepeats(RepeatsHeard),
     PitchNames(Vec<BadName>),
     NoPitchesThere(NoPitchesThere),
+    TooManyOperations { asked: usize },
 }
 
 struct InBars<'p> {
@@ -116,6 +117,12 @@ impl fmt::Display for ClipEdge {
 }
 
 pub(crate) const NOTHING_PROPOSED: &str = "nothing was proposed: ";
+
+pub const MAX_OPERATIONS: usize = 20;
+
+pub(crate) fn within_the_operations_cap(asked: usize) -> Result<(), TransformError> {
+    if asked > MAX_OPERATIONS { Err(TransformError::TooManyOperations { asked }) } else { Ok(()) }
+}
 
 fn beyond_the_range(above: bool) -> (&'static str, String) {
     if above { ("above the highest note", pitch_name(MIDI_MAX)) } else { ("below the lowest note", pitch_name(0)) }
@@ -220,6 +227,11 @@ impl fmt::Display for TransformError {
             TransformError::AudioTrack(refusal) => write!(f, "{refusal}"),
             TransformError::PitchNames(names) => write_bad_names(f, names, Aim::Transform),
             TransformError::NoPitchesThere(none) => none.write(f, Aim::Transform),
+            TransformError::TooManyOperations { asked } => write!(
+                f,
+                "one transform_notes call does at most {MAX_OPERATIONS} operations, and this one asks for {asked}. Send \
+                 the first {MAX_OPERATIONS} now and the rest in another call, which joins the open proposal."
+            ),
         }
     }
 }

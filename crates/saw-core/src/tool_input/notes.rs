@@ -1,6 +1,7 @@
 use serde::Serialize;
 
 use crate::{SWING_PERCENTS, Transform, swing_step_names};
+use crate::transform::within_the_operations_cap;
 use crate::bars_and_beats::{AT_THE_BAR_LINE, STRAIGHT_AFTER_BAR};
 
 use super::fields::{Fields, bar_number, refused_quoting, step_names, step_ticks, text, trimmed, whole, whole_in, yes_or_no};
@@ -398,6 +399,7 @@ fn transform_notes_needs() -> String {
 }
 
 pub fn transform_notes(fields: Fields, said: &str) -> Result<Summarised<NotesTransformAsked>, String> {
+    within_the_operations_cap(operations_listed(fields)).map_err(|refused| refused.to_string())?;
     summarised("transform_notes", fields, said, transform_asked(fields).ok_or_else(|| refused_quoting(&transform_notes_needs(), said)))
 }
 
@@ -405,6 +407,10 @@ fn transform_of(fields: Fields) -> Option<TransformAsked> {
     let named = fields.needed("operation", text)?;
     let operation = OPERATIONS.iter().find(|operation| operation.name == named)?;
     (operation.asked)(fields)
+}
+
+fn operations_listed(fields: Fields) -> usize {
+    fields.needed("operations", serde_json::Value::as_array).map_or(0, Vec::len)
 }
 
 fn transforms_of(fields: Fields) -> Option<Vec<TransformAsked>> {

@@ -10,6 +10,7 @@ use crate::bars_and_beats::{AT_THE_BAR_LINE, BarsAndBeats, BeatRefused, STRAIGHT
 use crate::buses::{MASTER_WORD, names_the_master};
 use crate::cut::Cut;
 use crate::effects_asked::{EffectsAsked, MoveRefused};
+use crate::transform::within_the_operations_cap;
 use crate::words_put_on::{WordsError, WordsLeft};
 use crate::plugin_controls::ControlsAsked;
 use crate::tool_input::PluginControlsAsked;
@@ -3727,6 +3728,7 @@ impl Session {
     }
 
     fn transform_notes_joining(&mut self, asked: NotesTransform, joined: Option<u32>, by: &Proposer) -> Result<&Proposal, TransformError> {
+        within_the_operations_cap(asked.transforms.len())?;
         let Some(open) = self.proposal.as_ref().filter(|open| Some(open.id) == joined) else {
             return self.transform_notes_by(asked, by);
         };

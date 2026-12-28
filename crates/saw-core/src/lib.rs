@@ -1323,7 +1323,7 @@ pub use toolbar::{ToolbarItem, known_items_only};
 pub use recorded::{LeftOut, PassJoined};
 pub use repeats::RepeatsHeard;
 pub use scale::{Key, NoSuchKey, SCALES, Scale};
-pub use transform::{ClipEdge, Transform, TransformError, TransformTarget};
+pub use transform::{ClipEdge, MAX_OPERATIONS, Transform, TransformError, TransformTarget};
 pub use session::{
     BarsCopied, BarsCopy, ClipChange, ClipChangeError, FadeEnd, CopyError, CycleAsked, NotesCopy, HandStep, Hearing, KeyChange, MAX_NOTES_GAINED, MAX_VARIATIONS, MixChange, NO_PLUGINS_RUNNING, CHANGED_WHILE_SET, MixDone, MixError, NotesTransform, NotesWrite, PickError, Picked, PickedRow, ProjectSettings, Proposal, SavePoint, Session, SettingsChange, SettingsError,
     Part, Takes, TrackChange, TrackChangeError, TrackPlaying, Variation, WriteError,

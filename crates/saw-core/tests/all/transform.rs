@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::{BAR, C4, E4, FIXTURE_CLIP_START, SIXTEENTH, project_with, refs, summary, two_clips_with_a_gap};
-use saw_core::{Clip, ClipEdge, Command, CommandError, Lyric, Note, NoteRef, NotesTransform, RegionError, Session, Transform, TransformError, TransformTarget};
+use saw_core::{Clip, ClipEdge, Command, CommandError, Lyric, MAX_OPERATIONS, Note, NoteRef, NotesTransform, RegionError, Session, Transform, TransformError, TransformTarget};
 
 const G4: u8 = 67;
 const QUARTER: u64 = 960;
@@ -897,4 +897,60 @@ fn a_selection_transformed_into_a_proposal_that_already_changes_its_track_works_
     assert_eq!(joined, Ok(up));
     assert_eq!(s.proposal().unwrap().picked_in_words(), "\"Synth\": 2 note(s) (2 transposed, 1 softer)");
     assert_eq!(as_if_accepted(&s)[..2], [(G4, BAR_3, QUARTER, 50), (E4 + 7, BAR_3 + QUARTER, QUARTER, 80)]);
+}
+
+fn softer_by_one(times: usize) -> Vec<Transform> {
+    vec![Transform::ChangeVelocity { amount: -1 }; times]
+}
+
+#[test]
+fn a_call_of_as_many_operations_as_the_cap_is_proposed() {
+    let mut s = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+
+    transformed_by(&mut s, bar(3), &softer_by_one(MAX_OPERATIONS), None).unwrap();
+
+    assert_eq!(velocities_if_accepted(&s), vec![80, 60, 60]);
+}
+
+#[test]
+fn a_call_of_more_operations_than_the_cap_is_refused_whole_and_proposes_nothing() {
+    let mut s = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+
+    let refused = transformed_by(&mut s, bar(3), &softer_by_one(MAX_OPERATIONS + 1), None);
+
+    assert_eq!(refused, Err(TransformError::TooManyOperations { asked: MAX_OPERATIONS + 1 }));
+    assert!(s.proposal().is_none());
+}
+
+#[test]
+fn a_call_of_more_operations_than_the_cap_into_the_open_proposal_leaves_it_as_it_was() {
+    let mut s = synth_and_bass();
+    let softer = transformed_by(&mut s, bar(3), &[Transform::ScaleVelocity { percent: 50 }], None).unwrap();
+    let open = s.proposal().cloned();
+
+    let refused = transformed_by(&mut s, bass_bar_3(), &softer_by_one(MAX_OPERATIONS + 1), Some(softer));
+
+    assert_eq!(refused, Err(TransformError::TooManyOperations { asked: MAX_OPERATIONS + 1 }));
+    assert_eq!(s.proposal().cloned(), open);
+}
+
+#[test]
+fn an_apps_call_of_more_operations_than_the_cap_is_refused_and_its_open_proposal_kept() {
+    let mut s = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
+    s.outside_agent("Cursor").write_notes(saw_core::NotesWrite::new("Synth", 4, 4, "4.1.000 C3 1/4 v100")).unwrap();
+    let open = s.proposal().cloned();
+
+    let refused = s.outside_agent("Cursor").transform_notes(bar(3), &softer_by_one(MAX_OPERATIONS + 1), "").map(|proposed| proposed.id);
+
+    assert_eq!(refused, Err(TransformError::TooManyOperations { asked: MAX_OPERATIONS + 1 }));
+    assert_eq!(s.proposal().cloned(), open);
+}
+
+#[test]
+fn too_many_operations_names_the_limit_and_how_to_send_the_rest() {
+    assert_eq!(
+        words(TransformError::TooManyOperations { asked: 25 }),
+        "nothing was proposed: one transform_notes call does at most 20 operations, and this one asks for 25. Send the \
+         first 20 now and the rest in another call, which joins the open proposal."
+    );
 }

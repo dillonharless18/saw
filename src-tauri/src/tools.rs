@@ -281,20 +281,12 @@ fn transform_summary(proposed: &Proposal, done: &str, missed: Option<&str>) -> S
     )
 }
 
-struct Transforming<'a> {
-    transforms: &'a [Transform],
-    summary: &'a str,
-    into: Option<u32>,
-}
-
-fn notes_transformed(session: &mut Session, chosen: &NotesChosen, asked: Transforming) -> Result<String, String> {
-    let Transforming { transforms, summary, into } = asked;
-    within_the_operations_cap(transforms.len()).map_err(|e| e.to_string())?;
+fn notes_transformed(session: &mut Session, asked: NotesTransform) -> Result<String, String> {
+    within_the_operations_cap(asked.transforms.len()).map_err(|e| e.to_string())?;
     proposed_telling_what_was_set_aside(session, |session| {
-        let target = chosen.target();
-        let missed = session.project().pitches_starting_nowhere_in_words(target).map_err(|e| e.to_string())?;
-        let proposed = session.transform_notes_with(NotesTransform { target, transforms, summary, into }).map_err(|e| e.to_string())?;
-        Ok(transform_summary(proposed, &what_the_transforms_did(transforms), missed.as_deref()))
+        let missed = session.project().pitches_starting_nowhere_in_words(asked.target).map_err(|e| e.to_string())?;
+        let proposed = session.transform_notes_with(asked).map_err(|e| e.to_string())?;
+        Ok(transform_summary(proposed, &what_the_transforms_did(asked.transforms), missed.as_deref()))
     })
 }
 
@@ -318,7 +310,7 @@ fn notes_transform_asked(state: &AppState, request: NotesTransformDto) -> Result
     let chosen = NotesChosen::asked(notes, track, (start_bar, end_bar), pitches)?;
     let transforms: Vec<Transform> = transforms.into_iter().map(Transform::from).collect();
     let mut session = session_taken_now(&state.session)?;
-    let summary = notes_transformed(&mut session, &chosen, Transforming { transforms: &transforms, summary: &summary, into })?;
+    let summary = notes_transformed(&mut session, NotesTransform { target: chosen.target(), transforms: &transforms, summary: &summary, into })?;
     let session = play_session(state, session)?;
     Ok(WriteResult::of(summary, &session))
 }
@@ -1809,7 +1801,7 @@ mod tests {
         let mut session = demo_session();
         let bar_1 = NotesChosen::Bars { track: "Synth".to_string(), start_bar: 1, end_bar: 1, pitches: String::new() };
 
-        let said = notes_transformed(&mut session, &bar_1, Transforming { transforms: &[down, softer], summary: "", into: None }).unwrap();
+        let said = notes_transformed(&mut session, NotesTransform { target: bar_1.target(), transforms: &[down, softer], summary: "", into: None }).unwrap();
 
         assert_eq!(
             said,
@@ -1826,7 +1818,7 @@ mod tests {
         let open = session.proposal().unwrap().id;
         let bar_2 = NotesChosen::Bars { track: "Synth".to_string(), start_bar: 2, end_bar: 2, pitches: String::new() };
 
-        let said = notes_transformed(&mut session, &bar_2, Transforming { transforms: &[Transform::ScaleVelocity { percent: 50 }], summary: "", into: Some(open) }).unwrap();
+        let said = notes_transformed(&mut session, NotesTransform { target: bar_2.target(), transforms: &[Transform::ScaleVelocity { percent: 50 }], summary: "", into: Some(open) }).unwrap();
 
         assert_eq!(session.proposal().unwrap().id, open);
         assert!(!said.contains("was set aside"), "{said}");
@@ -1861,7 +1853,7 @@ mod tests {
         let mut session = a_bass_of_a_g2_and_an_a2_in_bar_1();
         let some = NotesChosen::Bars { track: "Bass".to_string(), start_bar: 1, end_bar: 1, pitches: "G2, C3, D3".to_string() };
 
-        let said = notes_transformed(&mut session, &some, harder("The G harder.")).unwrap();
+        let said = notes_transformed(&mut session, harder(&some, "The G harder.")).unwrap();
 
         assert!(
             said.starts_with("Proposed the notes made 10 harder; every other note is untouched. No C3 or D3 starts in those bars, so none was changed."),
@@ -1874,7 +1866,7 @@ mod tests {
         let mut session = a_bass_of_a_g2_and_an_a2_in_bar_1();
         let both = NotesChosen::Bars { track: "Bass".to_string(), start_bar: 1, end_bar: 1, pitches: "G2, A2".to_string() };
 
-        let said = notes_transformed(&mut session, &both, harder("Harder.")).unwrap();
+        let said = notes_transformed(&mut session, harder(&both, "Harder.")).unwrap();
 
         assert!(!said.contains("starts in those bars"), "{said}");
     }
@@ -1884,7 +1876,7 @@ mod tests {
         let mut session = a_bass_of_a_g2_and_an_a2_in_bar_1();
         let none = NotesChosen::Bars { track: "Bass".to_string(), start_bar: 1, end_bar: 1, pitches: "C3".to_string() };
 
-        let refused = notes_transformed(&mut session, &none, harder("Harder.")).unwrap_err();
+        let refused = notes_transformed(&mut session, harder(&none, "Harder.")).unwrap_err();
 
         assert!(refused.starts_with("nothing was proposed: no C3 starts in bar 1 of \"Bass\", so there is nothing to transform there; what starts there: G2, A2."), "{refused}");
     }
@@ -1895,7 +1887,7 @@ mod tests {
         let bar_1 = NotesChosen::Bars { track: "Synth".to_string(), start_bar: 1, end_bar: 1, pitches: String::new() };
         let too_many = softer_by_one(MAX_TRANSFORM_OPERATIONS + 1);
 
-        let refused = notes_transformed(&mut session, &bar_1, Transforming { transforms: &too_many, summary: "", into: None }).unwrap_err();
+        let refused = notes_transformed(&mut session, NotesTransform { target: bar_1.target(), transforms: &too_many, summary: "", into: None }).unwrap_err();
 
         assert_eq!(refused, TransformError::TooManyOperations { asked: MAX_TRANSFORM_OPERATIONS + 1 }.to_string());
         assert!(session.proposal().is_none());
@@ -1907,7 +1899,7 @@ mod tests {
         let none = NotesChosen::Bars { track: "Nowhere".to_string(), start_bar: 1, end_bar: 1, pitches: "C3".to_string() };
         let too_many = softer_by_one(MAX_TRANSFORM_OPERATIONS + 1);
 
-        let refused = notes_transformed(&mut session, &none, Transforming { transforms: &too_many, summary: "", into: None }).unwrap_err();
+        let refused = notes_transformed(&mut session, NotesTransform { target: none.target(), transforms: &too_many, summary: "", into: None }).unwrap_err();
 
         assert_eq!(refused, TransformError::TooManyOperations { asked: MAX_TRANSFORM_OPERATIONS + 1 }.to_string());
     }
@@ -1916,13 +1908,13 @@ mod tests {
         vec![Transform::ChangeVelocity { amount: -1 }; times]
     }
 
-    fn harder(summary: &str) -> Transforming<'_> {
-        Transforming { transforms: &[Transform::ChangeVelocity { amount: 10 }], summary, into: None }
+    fn harder<'a>(chosen: &'a NotesChosen, summary: &'a str) -> NotesTransform<'a> {
+        NotesTransform { target: chosen.target(), transforms: &[Transform::ChangeVelocity { amount: 10 }], summary, into: None }
     }
 
     fn transpose_bar_1(session: &mut Session) -> Result<String, String> {
-        let up = Transforming { transforms: &[Transform::Transpose { semitones: 2 }], summary: "", into: None };
-        notes_transformed(session, &NotesChosen::Bars { track: "Synth".to_string(), start_bar: 1, end_bar: 1, pitches: String::new() }, up)
+        let bar_1 = NotesChosen::Bars { track: "Synth".to_string(), start_bar: 1, end_bar: 1, pitches: String::new() };
+        notes_transformed(session, NotesTransform { target: bar_1.target(), transforms: &[Transform::Transpose { semitones: 2 }], summary: "", into: None })
     }
 
     #[test]
@@ -1930,8 +1922,8 @@ mod tests {
         let mut session = demo_session();
         let bar_1 = NotesChosen::Bars { track: "Synth".to_string(), start_bar: 1, end_bar: 1, pitches: String::new() };
 
-        let up = Transforming { transforms: &[Transform::Transpose { semitones: 2 }], summary: "The synth up a tone.", into: None };
-        notes_transformed(&mut session, &bar_1, up).unwrap();
+        let up = NotesTransform { target: bar_1.target(), transforms: &[Transform::Transpose { semitones: 2 }], summary: "The synth up a tone.", into: None };
+        notes_transformed(&mut session, up).unwrap();
 
         let rows = session.proposal().unwrap().rows();
         assert_eq!(rows.iter().map(|row| row.part.map(|part| part.summary.as_str())).collect::<Vec<_>>(), [Some("The synth up a tone.")]);

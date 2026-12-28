@@ -125,6 +125,30 @@ fn a_transform_of_the_selection_is_refused_until_the_selection_reaches_apps_sayi
     assert!(s.proposal().is_none());
 }
 
+fn transposed_up_by_one(times: usize) -> Value {
+    let operations = vec![json!({ "operation": "transpose", "semitones": 1 }); times];
+    json!({ "target": "bars", "track": "Synth", "start_bar": 1, "end_bar": 2, "operations": operations, "summary": "Up." })
+}
+
+#[test]
+fn an_apps_transform_of_as_many_operations_as_the_cap_is_proposed() {
+    let mut s = session();
+
+    called(&mut s, "transform_notes", transposed_up_by_one(saw_core::MAX_OPERATIONS)).unwrap();
+
+    assert_eq!(s.proposal().unwrap().by, cursor());
+}
+
+#[test]
+fn an_apps_transform_of_more_operations_than_the_cap_is_refused_naming_the_limit_and_proposes_nothing() {
+    let mut s = session();
+
+    let refused = called(&mut s, "transform_notes", transposed_up_by_one(saw_core::MAX_OPERATIONS + 1)).unwrap_err();
+
+    assert_eq!(refused, saw_core::TransformError::TooManyOperations { asked: saw_core::MAX_OPERATIONS + 1 }.to_string());
+    assert!(s.proposal().is_none());
+}
+
 #[test]
 fn a_copy_of_the_selection_is_refused_here_saying_to_copy_bars() {
     let mut s = session();

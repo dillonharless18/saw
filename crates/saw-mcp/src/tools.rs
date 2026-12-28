@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use rmcp::model::{JsonObject, Tool, ToolAnnotations};
 use saw_core::tool_input::{PLUGIN_OPERATIONS, STRIP_ICONS, ViewChangeAsked, fields_of, fields_of_each, operations_of, set_notes_behind, set_view};
-use saw_core::{AUDIO_WORD, LOUDEST_SEND, CHAT_WIDTHS, CLICK_LENGTHS_MS, CLICK_SEMITONES, CLICK_VOLUMES, HARD_SIDE, MASTER_AT_REST, MAX_BARS, MAX_GLIDE_MS, MAX_TEMPO, MIN_TEMPO, NOTE_NAMES, SCALES, SOUNDS, PaneWidths, SONG_MAP_HEIGHT_AS_BUILT, SONG_MAP_HEIGHTS, Session, TRACK_LIST_WIDTHS, ToolbarItem, sound_setting_ranges_in_words};
+use saw_core::{AUDIO_WORD, LOUDEST_SEND, CHAT_WIDTHS, CLICK_LENGTHS_MS, CLICK_SEMITONES, CLICK_VOLUMES, HARD_SIDE, MASTER_AT_REST, MAX_BARS, MAX_GLIDE_MS, MAX_OPERATIONS, MAX_TEMPO, MIN_TEMPO, NOTE_NAMES, SCALES, SOUNDS, PaneWidths, SONG_MAP_HEIGHT_AS_BUILT, SONG_MAP_HEIGHTS, Session, TRACK_LIST_WIDTHS, ToolbarItem, sound_setting_ranges_in_words};
 use serde_json::{Map, Value, json};
 
 use crate::answers::{Asked, bars, overview, plugin_controls, proposals, seen_by};
@@ -310,6 +310,7 @@ fn transform_fields() -> Arc<JsonObject> {
             "operations" => json!({
                 "type": "array",
                 "minItems": 1,
+                "maxItems": MAX_OPERATIONS,
                 "description": "One or more operations, done in order to the same notes as one change (\"up a fifth and softer\" is transpose then scale_velocity).",
                 "items": each_operation(),
             }),

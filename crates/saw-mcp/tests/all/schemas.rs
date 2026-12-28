@@ -76,6 +76,13 @@ fn each_transform_operation_offers_every_field_the_core_lists_for_one() {
 }
 
 #[test]
+fn a_transform_offers_at_most_as_many_operations_as_the_core_takes_in_one_call() {
+    let operations = &schema_of("transform_notes")["properties"]["operations"];
+
+    assert_eq!(operations["maxItems"], saw_core::MAX_OPERATIONS);
+}
+
+#[test]
 fn every_field_a_tool_requires_is_one_it_offers() {
     for (tool, _) in READ_BY_THE_CORE_AS {
         let schema = schema_of(tool);

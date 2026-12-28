@@ -1888,6 +1888,18 @@ mod tests {
         assert!(refused.starts_with("nothing was proposed: no C3 starts in bar 1 of \"Bass\", so there is nothing to transform there; what starts there: G2, A2."), "{refused}");
     }
 
+    #[test]
+    fn a_transform_of_more_operations_than_the_cap_is_refused_in_the_cores_words_and_proposes_nothing() {
+        let mut session = demo_session();
+        let bar_1 = NotesChosen::Bars { track: "Synth".to_string(), start_bar: 1, end_bar: 1, pitches: String::new() };
+        let too_many = vec![Transform::ChangeVelocity { amount: -1 }; saw_core::MAX_OPERATIONS + 1];
+
+        let refused = notes_transformed(&mut session, &bar_1, Transforming { transforms: &too_many, summary: "", into: None }).unwrap_err();
+
+        assert_eq!(refused, saw_core::TransformError::TooManyOperations { asked: saw_core::MAX_OPERATIONS + 1 }.to_string());
+        assert!(session.proposal().is_none());
+    }
+
     fn harder(summary: &str) -> Transforming<'_> {
         Transforming { transforms: &[Transform::ChangeVelocity { amount: 10 }], summary, into: None }
     }

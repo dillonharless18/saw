@@ -1,10 +1,10 @@
 use std::ffi::{CString, c_void};
 
-use objc2::encode::{Encode, Encoding};
 use objc2::rc::{Allocated, Retained, autoreleasepool};
 use objc2::runtime::{AnyClass, AnyObject, Bool, Sel};
 use objc2::{msg_send, sel};
 use objc2_audio_toolbox::{AudioUnit, kAudioUnitProperty_CocoaUI};
+use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 
 use super::listening::{default_mode, property_list, run_loop_sources_handled};
 use crate::app::{class, has_launched, launched};
@@ -12,7 +12,7 @@ use crate::keys::{KeyDown, Pressed, sent_to_saw};
 use crate::plugin::{Refused, WINDOWS_OUT_OF_SIGHT};
 
 const GENERIC_VIEWS: &str = "/System/Library/Frameworks/CoreAudioKit.framework";
-const SIZE_ASKED_OF_A_PLUGINS_OWN_VIEW: Size = Size { width: 480.0, height: 320.0 };
+const SIZE_ASKED_OF_A_PLUGINS_OWN_VIEW: CGSize = CGSize::new(480.0, 320.0);
 const TITLED_CLOSABLE_MINIATURIZABLE_AND_NOT_ACTIVATING: usize = 1 | 2 | 4 | 1 << 7;
 const KEY_DOWN: usize = 10;
 const SHIFT: usize = 1 << 17;
@@ -21,40 +21,7 @@ const OPTION: usize = 1 << 19;
 const COMMAND: usize = 1 << 20;
 const BUFFERED: usize = 2;
 const EVERY_EVENT: u64 = u64::MAX;
-const FAR_OFF_SCREEN: Point = Point { x: -20_000.0, y: -20_000.0 };
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug)]
-struct Point {
-    x: f64,
-    y: f64,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug)]
-struct Size {
-    width: f64,
-    height: f64,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug)]
-struct Rect {
-    origin: Point,
-    size: Size,
-}
-
-unsafe impl Encode for Point {
-    const ENCODING: Encoding = Encoding::Struct("CGPoint", &[f64::ENCODING, f64::ENCODING]);
-}
-
-unsafe impl Encode for Size {
-    const ENCODING: Encoding = Encoding::Struct("CGSize", &[f64::ENCODING, f64::ENCODING]);
-}
-
-unsafe impl Encode for Rect {
-    const ENCODING: Encoding = Encoding::Struct("CGRect", &[Point::ENCODING, Size::ENCODING]);
-}
+const FAR_OFF_SCREEN: CGPoint = CGPoint::new(-20_000.0, -20_000.0);
 
 #[link(name = "objc")]
 unsafe extern "C" {
@@ -66,7 +33,7 @@ unsafe extern "C" {
     fn CFRelease(object: *const c_void);
 }
 
-type ViewForAUnitOfSize = unsafe extern "C" fn(*mut AnyObject, Sel, AudioUnit, Size) -> *mut AnyObject;
+type ViewForAUnitOfSize = unsafe extern "C" fn(*mut AnyObject, Sel, AudioUnit, CGSize) -> *mut AnyObject;
 type InitWithAUnit = unsafe extern "C" fn(*mut AnyObject, Sel, AudioUnit) -> *mut AnyObject;
 type KindOfEvent = unsafe extern "C" fn(*const AnyObject, Sel) -> usize;
 
@@ -121,8 +88,8 @@ fn shown(window: &AnyObject) {
 }
 
 fn window_around(view: &AnyObject, title: &str) -> Result<Retained<AnyObject>, Refused> {
-    let frame: Rect = unsafe { msg_send![view, frame] };
-    let rect = Rect { origin: Point { x: 0.0, y: 0.0 }, size: frame.size };
+    let frame: CGRect = unsafe { msg_send![view, frame] };
+    let rect = CGRect::new(CGPoint::ZERO, frame.size);
     let allocated: Allocated<AnyObject> = unsafe { msg_send![class("NSPanel")?, alloc] };
     let window: Option<Retained<AnyObject>> = unsafe {
         msg_send![allocated, initWithContentRect: rect, styleMask: TITLED_CLOSABLE_MINIATURIZABLE_AND_NOT_ACTIVATING, backing: BUFFERED, defer: Bool::NO]

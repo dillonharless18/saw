@@ -5,7 +5,8 @@ use std::time::Duration;
 use block2::RcBlock;
 use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::AnyObject;
-use objc2::{Encode, Encoding, class, msg_send, sel};
+use objc2::{class, msg_send, sel};
+use objc2_foundation::{NSEdgeInsets, NSPoint, NSRect, NSSize};
 use tauri::ipc::Response;
 use tauri::{AppHandle, Manager};
 
@@ -17,62 +18,11 @@ const NOT_PICTURED: &str = "SAW's window could not be pictured.";
 
 type Shot = Option<Vec<u8>>;
 
-#[repr(C)]
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct Point {
-    x: f64,
-    y: f64,
-}
+const NO_INSETS: NSEdgeInsets = NSEdgeInsets { top: 0.0, left: 0.0, bottom: 0.0, right: 0.0 };
 
-#[repr(C)]
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct Size {
-    width: f64,
-    height: f64,
-}
-
-#[repr(C)]
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct Rect {
-    origin: Point,
-    size: Size,
-}
-
-#[repr(C)]
-#[derive(Debug, Clone, Copy, PartialEq)]
-struct Insets {
-    top: f64,
-    left: f64,
-    bottom: f64,
-    right: f64,
-}
-
-impl Insets {
-    const NONE: Self = Self { top: 0.0, left: 0.0, bottom: 0.0, right: 0.0 };
-}
-
-unsafe impl Encode for Point {
-    const ENCODING: Encoding = Encoding::Struct("CGPoint", &[f64::ENCODING, f64::ENCODING]);
-}
-
-unsafe impl Encode for Size {
-    const ENCODING: Encoding = Encoding::Struct("CGSize", &[f64::ENCODING, f64::ENCODING]);
-}
-
-unsafe impl Encode for Rect {
-    const ENCODING: Encoding = Encoding::Struct("CGRect", &[Point::ENCODING, Size::ENCODING]);
-}
-
-unsafe impl Encode for Insets {
-    const ENCODING: Encoding = Encoding::Struct("NSEdgeInsets", &[f64::ENCODING, f64::ENCODING, f64::ENCODING, f64::ENCODING]);
-}
-
-fn page_rect(bounds: Size, covered: Insets) -> Rect {
-    let size = Size {
-        width: (bounds.width - covered.left - covered.right).max(0.0),
-        height: (bounds.height - covered.top - covered.bottom).max(0.0),
-    };
-    Rect { origin: Point { x: 0.0, y: 0.0 }, size }
+fn page_rect(bounds: NSSize, covered: NSEdgeInsets) -> NSRect {
+    let size = NSSize::new((bounds.width - covered.left - covered.right).max(0.0), (bounds.height - covered.top - covered.bottom).max(0.0));
+    NSRect::new(NSPoint::ZERO, size)
 }
 
 unsafe fn png_of(image: *mut AnyObject) -> Shot {
@@ -104,13 +54,13 @@ fn sent_as_png(taken: mpsc::Sender<Shot>) -> RcBlock<dyn Fn(*mut AnyObject, *mut
     })
 }
 
-fn covered_by_the_title_bar(web_view: &AnyObject) -> Insets {
+fn covered_by_the_title_bar(web_view: &AnyObject) -> NSEdgeInsets {
     let reports_it: bool = unsafe { msg_send![web_view, respondsToSelector: sel!(obscuredContentInsets)] };
-    if reports_it { unsafe { msg_send![web_view, obscuredContentInsets] } } else { Insets::NONE }
+    if reports_it { unsafe { msg_send![web_view, obscuredContentInsets] } } else { NO_INSETS }
 }
 
 fn the_page_only(web_view: &AnyObject) -> Retained<AnyObject> {
-    let bounds: Rect = unsafe { msg_send![web_view, bounds] };
+    let bounds: NSRect = unsafe { msg_send![web_view, bounds] };
     let page = page_rect(bounds.size, covered_by_the_title_bar(web_view));
     let configuration: Retained<AnyObject> = unsafe { msg_send![class!(WKSnapshotConfiguration), new] };
     let _: () = unsafe { msg_send![&*configuration, setRect: page] };

@@ -458,3 +458,57 @@ fn played_to_its_end_with_looping_off_the_songs_own_sounds_ring_out_past_it_as_i
     let apart = furthest_apart(&played, &exported);
     assert!(apart <= ONE_24_BIT_STEP, "within one step of a 24-bit file: {apart}");
 }
+
+const JUST_BEFORE_THE_END: usize = KICK_SONG_END - BLOCK;
+
+fn played_through_a_latent_effect_changed_just_before_the_end(
+    project: &Project,
+    regions: &[saw_engine::AudioRegion],
+    bounced: TrackId,
+    frames: usize,
+    changed: impl FnOnce(&mut saw_engine::EngineHandle),
+) -> Vec<Stereo> {
+    let (mut handle, mut processor) = create_engine(RENDER_SAMPLE_RATE);
+    let latent = PlayingThrough { effects: vec![(bounced, vec![Box::new(HeardLater::by(LATENCY)) as Box<dyn Effect>])], ..PlayingThrough::default() };
+    latent.handed_to(&mut handle, &mut processor);
+    handle.load(Sequence::from_project_with_audio(project, RENDER_SAMPLE_RATE, regions));
+    handle.play();
+    let mut heard = heard_for(&mut processor, JUST_BEFORE_THE_END);
+    changed(&mut handle);
+    heard.extend(heard_for(&mut processor, frames + BLOCK - heard.len()));
+    heard.truncate(frames);
+    heard
+}
+
+#[test]
+fn a_bounce_whose_latent_effect_is_taken_off_just_before_the_end_rings_out_past_it_as_with_no_effect() {
+    let (project, kit) = a_kick_through_a_reverb_ringing_past_the_end(Cycling::Off);
+    let bounce = bounced_through(&project, kit, a_reverb);
+    let (after, regions) = placed_as_the_bounce_of(&project, kit, &bounce, "audio/Kit (audio).wav");
+    let bounced = the_track_named(&after, "Kit (audio)");
+    let without = render_to_the_end_through(&after, &regions, PlayingThrough::default()).frames;
+
+    let played = played_through_a_latent_effect_changed_just_before_the_end(&after, &regions, bounced, without.len(), |handle| handle.put_effects_on(bounced, Vec::new()));
+
+    let past_the_end = KICK_SONG_END + LATENCY + EDGE_FADE;
+    assert!(loudest(&without[past_the_end..]) > 0.001, "the bounce rings out past the end");
+    assert!(furthest_apart(&played[past_the_end..], &without[past_the_end..]) <= ONE_24_BIT_STEP, "with its effect's chain leaving, as with no effect");
+}
+
+#[test]
+fn a_bounce_whose_latent_track_is_deleted_just_before_the_end_is_not_heard_past_it() {
+    let (project, kit) = a_kick_through_a_reverb_ringing_past_the_end(Cycling::Off);
+    let bounce = bounced_through(&project, kit, a_reverb);
+    let (after, regions) = placed_as_the_bounce_of(&project, kit, &bounce, "audio/Kit (audio).wav");
+    let bounced = the_track_named(&after, "Kit (audio)");
+    let mut deleted = after.clone();
+    deleted.apply(Command::RemoveTrack { track: bounced }).unwrap();
+    let frames = KICK_SONG_END + RINGING_ON_PAST_THE_FADE;
+
+    let played = played_through_a_latent_effect_changed_just_before_the_end(&after, &regions, bounced, frames, |handle| {
+        handle.load(Sequence::from_project_with_audio(&deleted, RENDER_SAMPLE_RATE, &regions));
+    });
+
+    assert!(loudest(&played[JUST_BEFORE_THE_END - BLOCK..JUST_BEFORE_THE_END]) > 0.001, "the bounce was heard until its track went");
+    assert_eq!(loudest(&played[KICK_SONG_END + LATENCY + EDGE_FADE..]), 0.0, "past its chain's latency nothing of the bounce was left to hand over at the end");
+}

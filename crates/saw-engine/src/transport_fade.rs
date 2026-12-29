@@ -145,6 +145,19 @@ mod tests {
     }
 
     #[test]
+    fn the_gain_heard_after_no_lead_is_the_gain_now_to_the_bit() {
+        let silent = TransportFade::silent_at(SAMPLE_RATE);
+        let full = silent.at_full_level();
+        let rising = stepped(silent.heading_for(FULL_LEVEL, 0), FADE_FRAMES / 3);
+        let falling = stepped(full.heading_for(SILENT, 0), FADE_FRAMES / 3);
+        let turning = stepped(rising.heading_for(SILENT, LEAD), LEAD / 2);
+
+        for fade in [silent, full, rising, falling, turning, full.silenced()] {
+            assert_eq!(fade.heard_after_a_lead(0).to_bits(), fade.now().to_bits(), "{fade:?}");
+        }
+    }
+
+    #[test]
     fn silenced_it_is_silent_at_once_and_stays() {
         let silenced = TransportFade::silent_at(SAMPLE_RATE).at_full_level().heading_for(FULL_LEVEL, 0).silenced();
 

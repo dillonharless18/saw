@@ -17,6 +17,8 @@ const BPM_WITHIN_SHARE: f32 = 0.01;
 const BEAT_WITHIN_BEATS: f32 = 0.1;
 const TIMES_TIMED: usize = 5;
 const FASTEST_BETWEEN_THE_TABLES_STEPS: f32 = 158.9;
+const SLOW_ROCK_BPM: f32 = 80.0;
+const LOOPS_LONG_ENOUGH_FOR_SLOW_ROCKS_BEAT: [f64; 3] = [8.0, 10.0, SECONDS_PLAYED];
 const TEMPOS_BETWEEN_THE_TABLES_STEPS: [f32; 6] = [72.5, 88.8, 101.3, 117.7, 133.3, FASTEST_BETWEEN_THE_TABLES_STEPS];
 
 type Hit = (u64, Pad, u8);
@@ -31,7 +33,6 @@ enum Reading {
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum KnownBug {
     GridSlipsASixteenth683,
-    ThreeQuartersOfTheFastestOverAShortLoop672,
 }
 
 #[derive(Debug, Clone)]
@@ -137,7 +138,7 @@ fn swung_eighths_played_late_and_unevenly() -> Groove {
     let lateness = [24, 14, 32, 18, 26, 12, 36, 20];
     let softer = [0, 12, 4, 20, 8, 16];
     let hits = swung_eighths().hits.iter().enumerate().map(|(n, &(tick, pad, velocity))| (tick + lateness[n % lateness.len()], pad, velocity - softer[n % softer.len()])).collect();
-    four_four("swung 8ths played late and unevenly", hits).with_known_bug(KnownBug::ThreeQuartersOfTheFastestOverAShortLoop672)
+    four_four("swung 8ths played late and unevenly", hits)
 }
 
 fn grooves_the_table_does_not_hold() -> [Groove; 7] {
@@ -304,14 +305,10 @@ fn near_ratio(read: f32, played: f32, ratio: f32) -> bool {
     (read / played - ratio).abs() <= BPM_WITHIN_SHARE * ratio
 }
 
-fn pinned_by_known_bug_672(groove: &Groove, played: f32, seconds: f64) -> bool {
-    groove.known_bug == Some(KnownBug::ThreeQuartersOfTheFastestOverAShortLoop672) && played == FASTEST_BETWEEN_THE_TABLES_STEPS && seconds == SECONDS_OF_THE_SHORTEST_LOOP
-}
-
 fn assert_reads_its_tempo_or_its_half_or_double_and_beats_where_played_over(seconds: f64) {
     for groove in grooves_the_table_does_not_hold() {
         let readings: Vec<(f32, Option<Rhythm>)> = TEMPOS_BETWEEN_THE_TABLES_STEPS.iter().map(|&bpm| (bpm, groove.rhythm_over(bpm, seconds))).collect();
-        let off: Vec<(f32, f32)> = readings.iter().map(|(bpm, read)| (*bpm, read.as_ref().map_or(0.0, |read| read.bpm))).filter(|&(bpm, read)| reading(read, bpm) == Reading::Wrong && !pinned_by_known_bug_672(&groove, bpm, seconds)).collect();
+        let off: Vec<(f32, f32)> = readings.iter().map(|(bpm, read)| (*bpm, read.as_ref().map_or(0.0, |read| read.bpm))).filter(|&(bpm, read)| reading(read, bpm) == Reading::Wrong).collect();
         assert!(off.is_empty(), "{} over {seconds} s: (played, read) {off:?}", groove.name);
         if groove.known_bug == Some(KnownBug::GridSlipsASixteenth683) {
             continue;
@@ -331,9 +328,19 @@ fn the_fast_grooves_bug_672_names_read_their_tempo_or_its_half_or_double_over_16
 }
 
 #[test]
-fn known_bug_672_swung_eighths_played_late_and_unevenly_read_three_quarters_of_158_9_over_4_s() {
+fn rock_and_busy_rock_at_80_read_80_over_8_s_and_longer() {
+    for groove in [rock(), busy_rock()] {
+        for seconds in LOOPS_LONG_ENOUGH_FOR_SLOW_ROCKS_BEAT {
+            let read = groove.read_over(SLOW_ROCK_BPM, seconds);
+            assert_eq!(reading(read, SLOW_ROCK_BPM), Reading::Played, "{} over {seconds} s read {read}", groove.name);
+        }
+    }
+}
+
+#[test]
+fn swung_eighths_played_late_and_unevenly_read_158_9_not_three_quarters_of_it_over_4_s() {
     let read = swung_eighths_played_late_and_unevenly().read_over(FASTEST_BETWEEN_THE_TABLES_STEPS, SECONDS_OF_THE_SHORTEST_LOOP);
-    assert!(near_ratio(read, FASTEST_BETWEEN_THE_TABLES_STEPS, 0.75), "read {read}");
+    assert!(near_ratio(read, FASTEST_BETWEEN_THE_TABLES_STEPS, 1.0), "read {read}");
 }
 
 #[test]

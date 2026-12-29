@@ -64,11 +64,16 @@ pub fn rhythm(samples: &[f32], rate: u32) -> Option<Rhythm> {
 struct Levels {
     now: f32,
     before: f32,
+    quiet: f32,
 }
 
 impl Levels {
     fn floored(now: f32, before: f32, quiet: f32) -> Self {
-        Levels { now: now.max(quiet), before: before.max(quiet) }
+        Levels { now: now.max(quiet), before: before.max(quiet), quiet }
+    }
+
+    fn amplitude_over_quiet(&self, level: f32) -> f32 {
+        (amplitude(level).powi(2) - amplitude(self.quiet).powi(2)).max(0.0).sqrt()
     }
 }
 
@@ -86,7 +91,7 @@ fn onset_strength(envelope: &Envelope, rise: impl Fn(Levels) -> f32) -> Vec<f32>
 }
 
 fn accents(envelope: &Envelope) -> Vec<f32> {
-    onset_strength(envelope, |levels| amplitude(levels.now) - amplitude(levels.before))
+    onset_strength(envelope, |levels| levels.amplitude_over_quiet(levels.now) - levels.amplitude_over_quiet(levels.before))
 }
 
 fn rises(envelope: &Envelope) -> Vec<f32> {
@@ -357,18 +362,32 @@ mod tests {
     const SECOND_HIT_SECONDS: f32 = 0.25;
     const PEAK_WITHIN_FRAMES: usize = 10;
     const UNDER_ITS_OWN_ACCENT: f32 = 0.8;
+    const SECONDS_RENDERED: f32 = 2.0;
+    const LOUD_GAIN: f32 = 0.5;
+    const SOFT_GAIN: f32 = 0.05;
+    const SOFT_HIT_SECONDS: f32 = 1.5;
+    const WITHIN_ITS_OWN_STRENGTH: f32 = 0.05;
 
-    fn ringing_bursts(starts: &[f32]) -> Vec<f32> {
+    struct Burst {
+        at_seconds: f32,
+        gain: f32,
+    }
+
+    fn loud_at(at_seconds: f32) -> Burst {
+        Burst { at_seconds, gain: LOUD_GAIN }
+    }
+
+    fn ringing_bursts(bursts: &[Burst]) -> Vec<f32> {
         let mut seed = 1u32;
         let mut noise = move || {
             seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             (seed >> 8) as f32 / (1u32 << 23) as f32 - 1.0
         };
-        let mut samples = vec![0.0f32; RATE as usize];
-        for &start in starts {
-            let first = (start * RATE as f32) as usize;
+        let mut samples = vec![0.0f32; (SECONDS_RENDERED * RATE as f32) as usize];
+        for burst in bursts {
+            let first = (burst.at_seconds * RATE as f32) as usize;
             for (n, sample) in samples[first..].iter_mut().enumerate() {
-                *sample += 0.5 * noise() * (-(n as f32 / RATE as f32) / RING_SECONDS).exp();
+                *sample += burst.gain * noise() * (-(n as f32 / RATE as f32) / RING_SECONDS).exp();
             }
         }
         samples
@@ -381,10 +400,20 @@ mod tests {
 
     #[test]
     fn known_bug_702_a_hit_struck_while_another_still_rings_reads_well_under_its_own_accent() {
-        let envelope = Envelope::of(&ringing_bursts(&[FIRST_HIT_SECONDS, SECOND_HIT_SECONDS]), RATE);
+        let envelope = Envelope::of(&ringing_bursts(&[loud_at(FIRST_HIT_SECONDS), loud_at(SECOND_HIT_SECONDS)]), RATE);
         let frame_seconds = envelope.hop as f32 / RATE as f32;
         let accents = accents(&envelope);
         let (first, second) = (accent_near(&accents, FIRST_HIT_SECONDS, frame_seconds), accent_near(&accents, SECOND_HIT_SECONDS, frame_seconds));
         assert!(second < UNDER_ITS_OWN_ACCENT * first, "first {first}, second {second}");
+    }
+
+    #[test]
+    fn a_soft_hit_after_silence_reads_the_accent_its_level_says() {
+        let envelope = Envelope::of(&ringing_bursts(&[loud_at(FIRST_HIT_SECONDS), Burst { at_seconds: SOFT_HIT_SECONDS, gain: SOFT_GAIN }]), RATE);
+        let frame_seconds = envelope.hop as f32 / RATE as f32;
+        let accents = accents(&envelope);
+        let (loud, soft) = (accent_near(&accents, FIRST_HIT_SECONDS, frame_seconds), accent_near(&accents, SOFT_HIT_SECONDS, frame_seconds));
+        let level_says = SOFT_GAIN / LOUD_GAIN;
+        assert!((soft / loud - level_says).abs() <= WITHIN_ITS_OWN_STRENGTH * level_says, "loud {loud}, soft {soft}: {} where its level says {level_says}", soft / loud);
     }
 }

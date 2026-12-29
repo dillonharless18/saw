@@ -986,6 +986,7 @@ export type EditCommand =
   | { type: "deleteNotes"; notes: NoteRef[] }
   | { type: "quantiseNotes"; notes: NoteRef[]; stepTicks: Tick }
   | { type: "swingNotes"; notes: NoteRef[]; stepTicks: Tick; percent: number }
+  | { type: "snapNoteEnds"; notes: NoteRef[]; stepTicks: Tick }
   | { type: "setVelocities"; notes: VelocityNote[] }
   | { type: "setLyrics"; notes: (NoteRef & { lyric: string })[] }
   | { type: "setLength"; bars: number }

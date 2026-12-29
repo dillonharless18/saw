@@ -1436,6 +1436,13 @@ mod tests {
         );
         assert_eq!(edit(r#"{"type":"setCycling","on":false}"#), Ok(Command::SetCycling { cycling: Cycling::Off }));
         assert_eq!(edit(r#"{"type":"setCycling","on":true}"#), Ok(Command::SetCycling { cycling: Cycling::On }));
+        assert_eq!(
+            edit(r#"{"type":"snapNoteEnds","notes":[{"clipId":1,"noteId":2}],"stepTicks":240}"#),
+            Ok(Command::SnapNoteEnds {
+                notes: vec![note(1, 2)],
+                step_ticks: 240,
+            })
+        );
         assert_eq!(edit(r#"{"type":"setTempo","bpm":92.5}"#), Ok(Command::SetTempo { bpm: 92.5 }));
         assert_eq!(
             edit(r#"{"type":"renameTrack","trackId":3,"name":"Lead"}"#),

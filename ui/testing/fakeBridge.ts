@@ -1196,6 +1196,7 @@ const ALWAYS_LEAVES_THE_NOTES_ALONE: Record<EditCommand["type"], boolean> = {
   quantiseNotes: false,
   swingNotes: false,
   setVelocities: false,
+  snapNoteEnds: false,
   setLyrics: false,
   setLength: true,
   setCycle: true,

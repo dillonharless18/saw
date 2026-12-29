@@ -890,6 +890,10 @@ pub(crate) enum CommandDto {
         notes: Vec<NoteRefDto>,
         step_ticks: u64,
     },
+    SnapNoteEnds {
+        notes: Vec<NoteRefDto>,
+        step_ticks: u64,
+    },
     SwingNotes {
         notes: Vec<NoteRefDto>,
         step_ticks: u64,
@@ -1215,6 +1219,10 @@ impl TryFrom<CommandDto> for Command {
             },
             CommandDto::DeleteNotes { notes } => Command::DeleteNotes { notes: refs(notes) },
             CommandDto::QuantiseNotes { notes, step_ticks } => Command::QuantiseNotes {
+                notes: refs(notes),
+                step_ticks,
+            },
+            CommandDto::SnapNoteEnds { notes, step_ticks } => Command::SnapNoteEnds {
                 notes: refs(notes),
                 step_ticks,
             },

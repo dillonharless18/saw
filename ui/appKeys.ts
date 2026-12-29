@@ -38,6 +38,7 @@ export interface KeyState {
   opening: boolean;
   covered: boolean;
   selected: number;
+  notesShown: number;
   chosenNotes: readonly VelocityNote[];
   clipboard: ClipboardHolds;
   proposal: OpenProposal | null;
@@ -74,6 +75,7 @@ export type KeyAction =
   | { type: "setVelocities"; notes: VelocityNote[] }
   | { type: "selectVariation"; index: number }
   | { type: "quantise"; stepTicks: number }
+  | { type: "snapEnds"; stepTicks: number }
   | { type: "swing" }
   | { type: "drumPattern" }
   | { type: "toggleSoundsInUse" }
@@ -232,6 +234,8 @@ const typingKeepsTheRest: Rule = (press) => (press.target.textEntry ? LEFT_ALONE
 
 const notesSelected = (state: KeyState) => state.selected > 0;
 
+const notesToActOn = (state: KeyState) => notesSelected(state) || state.notesShown > 0;
+
 const copyOrCutNotes =
   (type: "copy" | "cut"): Rule =>
   (press, state) =>
@@ -277,12 +281,22 @@ const changeLoudness: Rule = (press, state) => {
   return taken(anyChanged ? { type: "setVelocities", notes: notes.map((note, index) => ({ ...note, velocity: velocities[index] })) } : null);
 };
 
+const quantiseOrSwing: Rule = (press, state) => {
+  if (press.shiftKey) return notesSelected(state) ? takenOnce(press, { type: "swing" }) : NEXT_RULE;
+  return notesToActOn(state) ? takenOnce(press, { type: "quantise", stepTicks: state.grid }) : NEXT_RULE;
+};
+
 const NOTE_PLAIN_LETTERS = new Map<string, Rule>([
-  ["q", (press, state) => (notesSelected(state) ? takenOnce(press, press.shiftKey ? { type: "swing" } : { type: "quantise", stepTicks: state.grid }) : NEXT_RULE)],
+  ["q", quantiseOrSwing],
   ["b", (press, state) => (state.onDrumTrack ? takenOnce(press, { type: "drumPattern" }) : NEXT_RULE)],
   [SOUNDS_IN_USE_KEY.toLowerCase(), (press, state) => (state.onDrumTrack ? takenOnce(press, { type: "toggleSoundsInUse" }) : NEXT_RULE)],
   [LYRIC_LETTER, (press, state) => (notesSelected(state) && !state.onDrumTrack ? takenOnce(press, { type: "editLyric" }) : NEXT_RULE)],
 ]);
+
+const snapLengths: Rule = (press, state) => {
+  const applies = optionOnly(press) && press.code === "KeyQ" && !press.target.keyedControl && !state.onDrumTrack && notesToActOn(state);
+  return applies ? takenOnce(press, { type: "snapEnds", stepTicks: state.grid }) : NEXT_RULE;
+};
 
 const isDeleteKey = (key: string) => key === "Delete" || key === "Backspace";
 
@@ -295,6 +309,7 @@ const NOTE_KEYS: readonly Rule[] = [
   lettersWhen(commandOnly, NOTE_COMMAND_LETTERS),
   moveNotes,
   changeLoudness,
+  snapLengths,
   lettersWhen(isPlain, NOTE_PLAIN_LETTERS),
   deleteNotes,
 ];

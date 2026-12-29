@@ -66,9 +66,20 @@ describe("quantising the selection", () => {
   });
 });
 
-describe("Q when it is not for the notes", () => {
-  it("does nothing with no selection", async () => {
+describe("Q with nothing selected", () => {
+  it("quantises every note of the track shown as one edit and leaves nothing selected", async () => {
     const { bridge } = await renderApp();
+    bridge.respond = () => ({ project: { ...project, doneSteps: [1] }, notes: [ref(low), ref(high)] });
+
+    const event = await pressKey("q");
+
+    expect(bridge.commands).toEqual([quantised([low, high])]);
+    expect(event.defaultPrevented).toBe(true);
+    expect(screen.queryByText(/notes? selected/)).toBeNull();
+  });
+
+  it("does nothing on a track with no notes", async () => {
+    const { bridge } = await renderApp(createFakeBridge({ ...project, notes: [] }));
 
     const event = await pressKey("q");
 
@@ -76,7 +87,45 @@ describe("Q when it is not for the notes", () => {
     expect(event.defaultPrevented).toBe(false);
     expect(screen.queryByRole("alert")).toBeNull();
   });
+});
 
+const snapped = (notes: NoteView[], stepTicks = GRID_STEP) => ({ type: "snapNoteEnds", notes: notes.map(ref), stepTicks });
+const optionQ = { altKey: true, code: "KeyQ" };
+
+describe("snapping lengths with ⌥Q", () => {
+  it("snaps the selected notes' lengths to the grid's step and keeps them selected", async () => {
+    const { bridge, canvas } = await renderApp();
+    await click(canvas, onLow);
+    bridge.respond = () => ({ project, notes: [ref(low)] });
+
+    const event = await pressKey("œ", optionQ);
+
+    expect(bridge.commands).toEqual([snapped([low])]);
+    expect(event.defaultPrevented).toBe(true);
+    expect(screen.getByText("1 note selected")).toBeTruthy();
+  });
+
+  it("snaps every note of the track shown with nothing selected and leaves nothing selected", async () => {
+    const { bridge } = await renderApp();
+    bridge.respond = () => ({ project: { ...project, doneSteps: [1] }, notes: [ref(low), ref(high)] });
+
+    await pressKey("œ", optionQ);
+
+    expect(bridge.commands).toEqual([snapped([low, high])]);
+    expect(screen.queryByText(/notes? selected/)).toBeNull();
+  });
+
+  it("leaves Q's own command alone: Q sends no length", async () => {
+    const { bridge, canvas } = await renderApp();
+    await click(canvas, onLow);
+
+    await pressKey("q");
+
+    expect(bridge.commands).toEqual([{ type: "quantiseNotes", notes: [ref(low)], stepTicks: GRID_STEP }]);
+  });
+});
+
+describe("Q when it is not for the notes", () => {
   it("does not repeat while the key is held", async () => {
     const { bridge, canvas } = await renderApp();
     await click(canvas, onLow);
@@ -87,7 +136,7 @@ describe("Q when it is not for the notes", () => {
     expect(bridge.commands).toHaveLength(1);
   });
 
-  it.each([{ metaKey: true }, { ctrlKey: true }, { altKey: true }])("does nothing with %o held, so ⌘Q stays the menu's Quit", async (init) => {
+  it.each([{ metaKey: true }, { ctrlKey: true }])("does nothing with %o held, so ⌘Q stays the menu's Quit", async (init) => {
     const { bridge, canvas } = await renderApp();
     await click(canvas, onLow);
 

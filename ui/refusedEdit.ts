@@ -10,6 +10,7 @@ const WORDS: Partial<Record<EditCommand["type"], string>> = {
   resizeNotes: "Could not resize the notes",
   deleteNotes: "Could not delete the notes",
   quantiseNotes: "Could not quantise the notes",
+  snapNoteEnds: "Could not snap the lengths",
   swingNotes: "Could not swing the notes",
   setVelocities: "Could not change the velocity",
   setLyrics: "Could not change the lyric",

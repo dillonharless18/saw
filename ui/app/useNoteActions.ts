@@ -1,6 +1,6 @@
 import { useCallback, type Dispatch, type RefObject, type SetStateAction } from "react";
 
-import { anyStartsFrom, shiftedLater } from "../appView";
+import { anyStartsFrom, selectionOrEveryNote, shiftedLater } from "../appView";
 import type { AddNote, Bridge, EditCommand, EditResult, NoteRef, NoteView, ProjectView, Selected, TrackId, VelocityNote } from "../bridge";
 import { clipsOf, noteStep, oneEditOfNotes } from "../clipCommands";
 import { notesCopied, notesOn, type Clipboard } from "../clipboard";
@@ -165,5 +165,14 @@ export function useNoteActions({
     [editKeepingTheSelection],
   );
 
-  return { duplicate, copy, paste, editOnRoll, showDragEffect, moveSelection, auditionPad, setVelocities, setVelocitiesKeepingSelection };
+  const editSelectionOrTrack = useCallback(
+    (commandOn: (notes: NoteRef[]) => EditCommand) => {
+      const command = commandOn(selectionOrEveryNote(selection, project?.notes ?? []));
+      if (selection.length > 0) edit(command);
+      else editKeepingTheSelection(command);
+    },
+    [selection, project, edit, editKeepingTheSelection],
+  );
+
+  return { duplicate, copy, paste, editOnRoll, showDragEffect, moveSelection, auditionPad, setVelocities, setVelocitiesKeepingSelection, editSelectionOrTrack };
 }

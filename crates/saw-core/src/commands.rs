@@ -18,7 +18,7 @@ use crate::repeats::RepeatsHeard;
 use crate::notation::{its_notes, join_with_and, pads_with_pitches, quoted_name};
 use crate::sound::{kit_pitches, pad_stepped};
 use crate::sound_settings::tweak_kept;
-use crate::quantise::{SnapGrid, SwingRefusal, length_keeping_its_end, nearest_within, swung_grid};
+use crate::quantise::{SnapGrid, SwingRefusal, length_keeping_its_end, nearest_within, snapped_length, swung_grid};
 use crate::clips_placed::ClipsPlaced;
 
 mod clip_order;
@@ -54,6 +54,10 @@ pub enum Command {
     },
     RestoreStarts {
         notes: Vec<(NoteRef, u64)>,
+    },
+    SnapNoteEnds {
+        notes: Vec<NoteRef>,
+        step_ticks: u64,
     },
     SwingNotes {
         notes: Vec<NoteRef>,
@@ -385,6 +389,7 @@ impl Command {
             | Command::DeleteNotes { .. }
             | Command::QuantiseNotes { .. }
             | Command::RestoreStarts { .. }
+            | Command::SnapNoteEnds { .. }
             | Command::SwingNotes { .. }
             | Command::RestoreTimes { .. }
             | Command::SetVelocities { .. }
@@ -528,6 +533,7 @@ pub enum CommandError {
     OutOfRange(Option<NoteRef>),
     TooShort(Option<NoteRef>),
     TooLong(Option<NoteRef>),
+    HitsHaveNoLength(NoteRef),
     BadLength { bars: u32 },
     BadTempo,
     NoStep,
@@ -644,6 +650,7 @@ impl fmt::Display for CommandError {
             CommandError::OutOfRange(r) => f.write_str(&out_of_range_words(r)),
             CommandError::TooShort(r) => write!(f, "{} would be shorter than one tick", describe(r)),
             CommandError::TooLong(r) => write!(f, "{} would be longer than {MAX_TICKS} ticks", describe(r)),
+            CommandError::HitsHaveNoLength(r) => write!(f, "{} is a hit on a drum track, which has no length to snap", describe(&Some(*r))),
             CommandError::BadLength { bars } => write!(f, "a project must be 1 to {MAX_BARS} bars long (got {bars})"),
             CommandError::NoStep => f.write_str("notes cannot be quantised to a step of no length"),
             CommandError::BadSwing(refusal) => write!(f, "{refusal}"),
@@ -1185,6 +1192,11 @@ fn reach_in_clip(clip_start: u64, clip_ticks: &Range<u64>) -> u64 {
     if hidden_past_its_clip { MAX_TICKS + 1 } else { clip_ticks.end }
 }
 
+fn snapped_times(placed: &ClipsPlaced, r: NoteRef, note: Note, step_ticks: u64) -> NoteTimes {
+    let start_on_the_timeline = placed.first_placement(r.clip).to_timeline(note.start_tick);
+    NoteTimes { start_tick: note.start_tick, duration_ticks: snapped_length(start_on_the_timeline, note.duration_ticks, step_ticks) }
+}
+
 fn quantise_end(start: u64, clip_end: u64, project_end: u64) -> u64 {
     let hidden_past_the_project = start >= project_end;
     if hidden_past_the_project { clip_end } else { clip_end.min(project_end) }
@@ -1383,6 +1395,7 @@ impl Project {
             } => self.move_notes(notes, delta_ticks, delta_pitch),
             Command::ResizeNotes { notes, delta_ticks } => self.resize_notes(notes, delta_ticks),
             Command::QuantiseNotes { notes, step_ticks } => self.quantise_notes(notes, step_ticks),
+            Command::SnapNoteEnds { notes, step_ticks } => self.snap_note_ends(notes, step_ticks),
             Command::RestoreStarts { notes } => self.restore_starts(notes),
             Command::SwingNotes { notes, step_ticks, percent } => self.swing_notes(notes, step_ticks, percent),
             Command::RestoreTimes { notes } => self.restore_times(notes),
@@ -2504,6 +2517,25 @@ impl Project {
         Ok((notes, Command::RestoreStarts { notes: previous }))
     }
 
+    fn snap_note_ends(&mut self, notes: Vec<NoteRef>, step_ticks: u64) -> Result<Applied, CommandError> {
+        if step_ticks == 0 {
+            return Err(CommandError::NoStep);
+        }
+        let placed = self.clips_placed(notes.iter().map(|r| r.clip));
+        let mut snapped = Vec::with_capacity(notes.len());
+        for r in &notes {
+            let note = self.note(*r).ok_or(CommandError::UnknownNote(*r))?;
+            if placed.sound_of(r.clip).is_kit() {
+                return Err(CommandError::HitsHaveNoLength(*r));
+            }
+            let times = snapped_times(&placed, *r, note, step_ticks);
+            self.check_note(&placed, *r, times.on(note), NoteChange::Edit { was: note })?;
+            snapped.push((*r, times));
+        }
+        let previous = self.set_times(snapped);
+        Ok((notes, Command::RestoreTimes { notes: previous }))
+    }
+
     fn swing_notes(&mut self, notes: Vec<NoteRef>, step_ticks: u64, percent: u32) -> Result<Applied, CommandError> {
         let grid = swung_grid(step_ticks, percent, self.time_signature().ticks_per_bar()).map_err(CommandError::BadSwing)?;
         let placed = self.clips_placed(notes.iter().map(|r| r.clip));
@@ -2758,6 +2790,11 @@ impl Project {
                         self.note(*r)
                             .is_some_and(|n| self.quantised_start(&placed, *r, n.start_tick, SnapGrid::Straight { step: *step_ticks }) == n.start_tick)
                     })
+            }
+            Command::SnapNoteEnds { notes, step_ticks } => {
+                let placed = self.clips_placed(notes.iter().map(|r| r.clip));
+                *step_ticks != 0
+                    && notes.iter().all(|r| self.note(*r).is_some_and(|n| snapped_times(&placed, *r, n, *step_ticks) == NoteTimes::of(n)))
             }
             Command::SwingNotes { notes, step_ticks, percent } => {
                 let placed = self.clips_placed(notes.iter().map(|r| r.clip));

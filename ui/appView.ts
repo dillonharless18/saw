@@ -98,6 +98,9 @@ export const notesSelectedWord = (count: number) => (count === 1 ? "note" : "not
 
 export const noteRefsOf = (notes: readonly NoteRef[]): NoteRef[] => notes.map(({ clipId, noteId }) => ({ clipId, noteId }));
 
+export const selectionOrEveryNote = (selection: readonly NoteRef[], notesShown: readonly NoteRef[]): NoteRef[] =>
+  selection.length > 0 ? [...selection] : noteRefsOf(notesShown);
+
 export interface OnScreen {
   project: ProjectView | null;
   trackId: number | null;

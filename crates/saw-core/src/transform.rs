@@ -4,7 +4,7 @@ use std::ops::Range;
 
 use crate::notation::{bars, bars_long, no_track_named, pad_hit_or_else_pitch, pad_word, pitch_name, quoted, quoted_name};
 use crate::pitches_named::{Aim, Pitches, pitches_in_words, pitches_named_in, write_bad_names};
-use crate::quantise::{SnapGrid, SwingRefusal, length_keeping_its_end, nearest_step_within, swing_allowed, swung_grid};
+use crate::quantise::{SnapGrid, SwingRefusal, length_keeping_its_end, snapped_length, swing_allowed, swung_grid};
 use crate::session::PLAIN;
 use crate::sound::{kit_pitches, pad_stepped};
 use crate::{
@@ -532,10 +532,6 @@ fn changed_length(duration_ticks: u64, ticks: i64) -> Option<u64> {
     duration_ticks.checked_add_signed(ticks).filter(|length| *length >= SHORTEST_TICKS)
 }
 
-fn snapped_length(start_tick: u64, duration_ticks: u64, step_ticks: u64) -> u64 {
-    nearest_step_within(start_tick.saturating_add(duration_ticks), step_ticks, start_tick + 1..) - start_tick
-}
-
 fn referred_to(on_timeline: Vec<TimelineNote>, refs: &[NoteRef]) -> Option<Vec<TimelineNote>> {
     let there: HashSet<NoteRef> = on_timeline.iter().map(|n| n.id).collect();
     if refs.iter().any(|r| !there.contains(r)) {
@@ -559,9 +555,9 @@ pub(crate) fn whole_bars_holding(starts: impl Iterator<Item = u64> + Clone, bar:
 #[cfg(test)]
 mod tests {
     use super::{
-        changed_length, changed_velocity, refused_for_its_sound, scaled_length, scaled_velocity, snapped_length, transposed_pitch,
-        whole_bars_holding,
+        changed_length, changed_velocity, refused_for_its_sound, scaled_length, scaled_velocity, transposed_pitch, whole_bars_holding,
     };
+    use crate::quantise::snapped_length;
     use crate::{Sound, Transform, TransformError};
 
     const BAR: u64 = 3_840;

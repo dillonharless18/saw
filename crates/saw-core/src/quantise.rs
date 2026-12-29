@@ -91,6 +91,10 @@ pub(crate) fn nearest_step_within(position: u64, step: u64, range: impl RangeBou
     nearest_within(position, SnapGrid::Straight { step }, range)
 }
 
+pub(crate) fn snapped_length(start_tick: u64, duration_ticks: u64, step_ticks: u64) -> u64 {
+    nearest_step_within(start_tick.saturating_add(duration_ticks), step_ticks, start_tick + 1..) - start_tick
+}
+
 pub(crate) fn nearest_within(position: u64, grid: SnapGrid, range: impl RangeBounds<u64>) -> u64 {
     let (before, after) = grid.points_around(position);
     let (nearest, other) = if position - before < after - position { (before, after) } else { (after, before) };

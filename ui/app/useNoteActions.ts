@@ -146,9 +146,8 @@ export function useNoteActions({
     [edit],
   );
 
-  const setVelocitiesKeepingSelection = useCallback(
-    (notes: VelocityNote[]) => {
-      const command: EditCommand = { type: "setVelocities", notes };
+  const editKeepingTheSelection = useCallback(
+    (command: EditCommand) => {
       const kept = picked;
       const keep = (made: EditResult) => {
         rememberSelectionFor(made);
@@ -159,6 +158,11 @@ export function useNoteActions({
       void showOrSay(handStep(commandStep(command)), refusedWords(command), keep, [...ANY_REFUSED_EDIT]);
     },
     [handStep, picked, rememberSelectionFor, setPicked, showOrSay],
+  );
+
+  const setVelocitiesKeepingSelection = useCallback(
+    (notes: VelocityNote[]) => editKeepingTheSelection({ type: "setVelocities", notes }),
+    [editKeepingTheSelection],
   );
 
   return { duplicate, copy, paste, editOnRoll, showDragEffect, moveSelection, auditionPad, setVelocities, setVelocitiesKeepingSelection };

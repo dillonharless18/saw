@@ -36,8 +36,8 @@ steps cannot be one command.
   earlier pass left waiting for SAW to quit. The held build stays held until
   the next `--hold` replaces it. The run's folder is kept whole.
 - **A passed run** removes the folder's `songs/` (the runner's copies and the
-  songs the run saved) and `exports/` (about 170 MB), and keeps `report.json`
-  and `pictures/`.
+  songs the run saved) and `exports/` (about 170 MB), and keeps `report.json`,
+  `pictures/` and `app-data/` (a few small files).
 - Both release builds unset every Apple signing variable, from one shared
   `scripts/release-build.sh`.
 

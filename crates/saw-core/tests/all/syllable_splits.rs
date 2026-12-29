@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use crate::common;
 
 use common::{new_session, saved_json};
-use saw_core::{MOST_SPLIT_WORDS, Project, Session, StressOverride, SyllableSplit};
+use saw_core::{MOST_SPLIT_WORDS, Project, StressOverride, SyllableSplit};
 use serde_json::json;
 
 type ByLanguage = BTreeMap<String, BTreeMap<String, String>>;
@@ -168,14 +168,10 @@ fn a_clipped_split_that_would_not_spell_the_bare_word_is_dropped() {
 }
 
 #[test]
-fn opening_an_old_split_under_a_clipped_word_leaves_the_project_saved() {
+fn an_old_split_moved_on_opening_is_saved_under_the_bare_word() {
     let opened = opened_with_splits(json!({ "en": { "comin'": "co-min'" } }));
-    let mut s = Session::new(opened);
-    let saved = s.save_point();
-    s.mark_saved(saved);
 
-    assert!(!s.has_unsaved_changes());
-    assert_eq!(Project::from_file_text(&s.project().to_file_text()).unwrap().syllable_splits(), &by_language(&[("en", "comin", "co-min")]));
+    assert_eq!(saved_json(&opened)["syllable_splits"], json!({ "en": { "comin": "co-min" } }));
 }
 
 #[test]

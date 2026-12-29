@@ -27,8 +27,10 @@ the stable and dev copies must carry none of what makes that so.
   is compiled, and the page's `ui/check/` is reached only behind
   `import.meta.env.MODE === "check"`, which Vite folds to false.
 - **A folder given at launch, or no start.** `--check-folder <absolute dir>`:
-  songs go in `<dir>/songs`, pictures in `<dir>/pictures`. Without it, SAW
-  Check prints why and exits with 2 before opening anything.
+  songs go in `<dir>/songs`, pictures in `<dir>/pictures`, and SAW's own app
+  data (settings, layouts, preferences, lenses, learned stresses, summaries)
+  in `<dir>/app-data`, so no run starts from another's (bug 689). Without it,
+  SAW Check prints why and exits with 2 before opening anything.
 - **Out of the way.** Accessory activation policy, no activation at launch,
   a window that is not focused, sits below normal windows and has an
   incognito web view.

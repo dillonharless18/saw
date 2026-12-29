@@ -1,17 +1,22 @@
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::SystemTime;
 
 use saw_core::{Arrangement, ClickSound, Layout, SavedLayout};
 use serde::{Deserialize, Serialize};
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
 use crate::brain::Brain;
 use crate::chat_on_reopen::ChatOnReopen;
-use crate::files;
+use crate::kept_file::{self, text_written};
+use crate::{backups, files};
 use crate::small_jobs::SmallJobsCheaper;
 use crate::strip::StripPlace;
 use crate::theme::{ColourThemeName, Theme, YourColourTheme};
 
+const SETTINGS_NAME: &str = "settings";
 const SETTINGS_FILE: &str = "settings.json";
 const ASKING_BY_DEFAULT: bool = true;
 const AI_APPS_CONNECT_BY_DEFAULT: bool = false;
@@ -97,12 +102,139 @@ pub(crate) fn keep_setting(app: &AppHandle, change: SettingChange) -> Result<(),
     change_settings_in(&file, change).map_err(|error| format!("SAW could not keep this setting for the next launch: {error}"))
 }
 
+#[cfg(test)]
 pub(crate) fn settings_from(text: &str) -> AppSettings {
-    serde_json::from_str(text).unwrap_or_default()
+    settings_read_from(Ok(text.as_bytes().to_vec())).settings()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum SettingsRead {
+    NoneYet,
+    Read(AppSettings),
+    Damaged,
+    CannotOpen(String),
+}
+
+impl SettingsRead {
+    fn settings(self) -> AppSettings {
+        match self {
+            SettingsRead::Read(settings) => settings,
+            SettingsRead::NoneYet | SettingsRead::Damaged | SettingsRead::CannotOpen(_) => AppSettings::default(),
+        }
+    }
+}
+
+pub(crate) fn settings_read_from(found: std::io::Result<Vec<u8>>) -> SettingsRead {
+    match found {
+        Ok(bytes) => std::str::from_utf8(&bytes)
+            .ok()
+            .and_then(|text| serde_json::from_str(text).ok())
+            .map_or(SettingsRead::Damaged, SettingsRead::Read),
+        Err(error) if error.kind() == ErrorKind::NotFound => SettingsRead::NoneYet,
+        Err(error) => SettingsRead::CannotOpen(why_not_opened(&error)),
+    }
+}
+
+fn why_not_opened(error: &std::io::Error) -> String {
+    match error.kind() {
+        ErrorKind::PermissionDenied => "SAW is not allowed to open it".to_string(),
+        _ => format!("it could not be opened ({error})"),
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Keeping {
+    Write(AppSettings),
+    SetAsideThenWrite(AppSettings),
+    Refuse(String),
+}
+
+fn keeping(read: SettingsRead, change: SettingChange) -> Keeping {
+    match read {
+        SettingsRead::NoneYet => Keeping::Write(changed(AppSettings::default(), change)),
+        SettingsRead::Read(settings) => Keeping::Write(changed(settings, change)),
+        SettingsRead::Damaged => Keeping::SetAsideThenWrite(changed(AppSettings::default(), change)),
+        SettingsRead::CannotOpen(why) => Keeping::Refuse(why),
+    }
+}
+
+pub(crate) fn set_aside_notice(aside: &Path) -> String {
+    format!("SAW could not read its settings, so it started with the defaults. The old settings file is kept at {}.", aside.display())
+}
+
+static KEEPING: Mutex<()> = Mutex::new(());
+
+fn kept_alone() -> MutexGuard<'static, ()> {
+    KEEPING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn read_in(file: &Path) -> SettingsRead {
+    settings_read_from(fs::read(file))
+}
+
+pub(crate) fn settings_read_in(file: &Path) -> SettingsRead {
+    let _alone = kept_alone();
+    read_in(file)
 }
 
 pub(crate) fn settings_in(file: &Path) -> AppSettings {
-    fs::read_to_string(file).map_or_else(|_| AppSettings::default(), |text| settings_from(&text))
+    settings_read_in(file).settings()
+}
+
+fn set_aside(file: &Path, date: &str) -> Result<PathBuf, String> {
+    kept_file::set_aside(file, SETTINGS_NAME, date)
+}
+
+pub(crate) fn damaged_set_aside_in(file: &Path, date: &str) -> Result<Option<PathBuf>, String> {
+    let _alone = kept_alone();
+    match read_in(file) {
+        SettingsRead::Damaged => set_aside(file, date).map(Some),
+        SettingsRead::NoneYet | SettingsRead::Read(_) | SettingsRead::CannotOpen(_) => Ok(None),
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct SetAsideAtLaunch(Mutex<Option<String>>);
+
+pub(crate) fn set_aside_at_launch(app: &AppHandle) {
+    let Some(file) = settings_file(app) else {
+        return;
+    };
+    let notice = match damaged_set_aside_in(&file, &today()) {
+        Ok(aside) => aside.map(|aside| set_aside_notice(&aside)),
+        Err(why) => Some(format!("SAW could not read its settings, so it started with the defaults. The old settings file, {}, could not be set aside ({why}), so no setting is kept until it is moved or removed.", file.display())),
+    };
+    if let Some(notice) = notice {
+        eprintln!("warning: {notice}");
+        *app.state::<SetAsideAtLaunch>().0.lock().unwrap_or_else(PoisonError::into_inner) = Some(notice);
+    }
+}
+
+#[tauri::command]
+pub(crate) fn settings_set_aside_notice(told: tauri::State<'_, SetAsideAtLaunch>) -> Option<String> {
+    told.0.lock().unwrap_or_else(PoisonError::into_inner).take()
+}
+
+fn today() -> String {
+    backups::local_time_of(SystemTime::now()).date()
+}
+
+fn left_alone(file: &Path, why: &str) -> std::io::Error {
+    std::io::Error::other(format!("its settings file, {}, cannot be read: {why}. The file is left as it is", file.display()))
+}
+
+pub(crate) fn change_settings_in(file: &Path, change: SettingChange) -> std::io::Result<()> {
+    let _alone = kept_alone();
+    let settings = match keeping(read_in(file), change) {
+        Keeping::Write(settings) => settings,
+        Keeping::SetAsideThenWrite(settings) => {
+            let aside = set_aside(file, &today()).map_err(|why| left_alone(file, &why))?;
+            eprintln!("warning: {}", set_aside_notice(&aside));
+            settings
+        }
+        Keeping::Refuse(why) => return Err(left_alone(file, &why)),
+    };
+    text_written(file, &serde_json::to_string(&settings)?)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -144,14 +276,6 @@ pub(crate) fn changed(settings: AppSettings, change: SettingChange) -> AppSettin
         SettingChange::SmallJobsCheaper(small_jobs_cheaper) => AppSettings { small_jobs_cheaper, ..settings },
         SettingChange::Strip(strip) => AppSettings { strip, ..settings },
     }
-}
-
-pub(crate) fn change_settings_in(file: &Path, change: SettingChange) -> std::io::Result<()> {
-    let settings = changed(settings_in(file), change);
-    if let Some(folder) = file.parent() {
-        fs::create_dir_all(folder)?;
-    }
-    fs::write(file, serde_json::to_string(&settings)?)
 }
 
 #[cfg(test)]
@@ -376,6 +500,173 @@ mod tests {
         change_settings_in(&file, SettingChange::RememberMyPreferences(true)).unwrap();
 
         assert!(settings_in(&file).remember_my_preferences);
+    }
+
+    fn damaged_files_beside(file: &Path) -> Vec<PathBuf> {
+        let mut found: Vec<PathBuf> = fs::read_dir(file.parent().unwrap())
+            .unwrap()
+            .map(|entry| entry.unwrap().path())
+            .filter(|path| path.file_name().unwrap().to_string_lossy().starts_with("settings.damaged-"))
+            .collect();
+        found.sort();
+        found
+    }
+
+    fn mixing() -> Vec<SavedLayout> {
+        vec![SavedLayout { name: "Mixing".to_string(), layout: Layout { sound_menus: true, ..Layout::DEFAULT }, arrangement: Arrangement::Mix }]
+    }
+
+    fn written(file: &Path, bytes: &[u8]) {
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, bytes).unwrap();
+    }
+
+    #[test]
+    fn a_file_not_made_yet_reads_as_none_yet_and_as_the_defaults() {
+        let file = settings_file_in(&scratch("none-yet"));
+
+        assert_eq!(settings_read_in(&file), SettingsRead::NoneYet);
+        assert_eq!(settings_in(&file), AppSettings::default());
+    }
+
+    #[test]
+    fn a_file_saw_wrote_reads_as_read() {
+        let file = settings_file_in(&scratch("read"));
+
+        change_settings_in(&file, SettingChange::Layouts(mixing())).unwrap();
+
+        assert_eq!(settings_read_in(&file), SettingsRead::Read(AppSettings { layouts: mixing(), ..AppSettings::default() }));
+    }
+
+    #[test]
+    fn a_file_cut_short_empty_not_json_not_an_object_or_not_text_reads_as_damaged_and_as_the_defaults() {
+        let file = settings_file_in(&scratch("damaged"));
+        for bytes in [&br#"{"letAiAppsConnect": tr"#[..], b"", b"not json", b"7", b"[]", &[0xff, 0xfe, 0x7b, 0x7d]] {
+            written(&file, bytes);
+
+            assert_eq!(settings_read_in(&file), SettingsRead::Damaged, "{}", String::from_utf8_lossy(bytes));
+            assert_eq!(settings_in(&file), AppSettings::default());
+        }
+    }
+
+    #[test]
+    fn one_field_that_cannot_be_read_still_falls_back_alone_and_the_file_reads() {
+        assert_eq!(
+            settings_read_from(Ok(br#"{"undoClaudesMixChanges": true, "theme": "purple"}"#.to_vec())),
+            SettingsRead::Read(AppSettings { undo_claudes_mix_changes: true, ..AppSettings::default() })
+        );
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_opened_reads_as_the_defaults_and_a_change_is_refused_in_words_and_the_file_left_alone() {
+        use std::os::unix::fs::PermissionsExt;
+        let file = settings_file_in(&scratch("cannot-open"));
+        change_settings_in(&file, SettingChange::Layouts(mixing())).unwrap();
+        let before = fs::read(&file).unwrap();
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o000)).unwrap();
+
+        let read = settings_read_in(&file);
+        let refused = change_settings_in(&file, SettingChange::Theme(Theme::Dark));
+        let shown = settings_in(&file);
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).unwrap();
+
+        assert!(matches!(read, SettingsRead::CannotOpen(_)), "{read:?}");
+        assert_eq!(shown, AppSettings::default());
+        let refused = refused.unwrap_err().to_string();
+        assert!(refused.contains(&file.display().to_string()), "{refused}");
+        assert!(refused.contains("left as it is"), "{refused}");
+        assert_eq!(fs::read(&file).unwrap(), before);
+        assert!(damaged_files_beside(&file).is_empty());
+    }
+
+    #[test]
+    fn a_layout_kept_in_a_file_cut_short_is_not_lost_when_another_setting_changes() {
+        let file = settings_file_in(&scratch("cut-short"));
+        change_settings_in(&file, SettingChange::Layouts(mixing())).unwrap();
+        let whole = fs::read(&file).unwrap();
+        let cut = &whole[..whole.len() / 2];
+        fs::write(&file, cut).unwrap();
+
+        change_settings_in(&file, SettingChange::Theme(Theme::Dark)).unwrap();
+
+        assert_eq!(settings_in(&file), AppSettings { theme: Theme::Dark, ..AppSettings::default() });
+        let aside = damaged_files_beside(&file);
+        assert_eq!(aside.len(), 1);
+        assert_eq!(fs::read(&aside[0]).unwrap(), cut, "the damaged file is kept byte for byte");
+    }
+
+    #[test]
+    fn a_damaged_file_is_set_aside_at_launch_under_a_name_never_taken_and_the_notice_says_where() {
+        let file = settings_file_in(&scratch("set-aside"));
+        written(&file.with_file_name("settings.damaged-2026-12-28.json"), b"an earlier one");
+        written(&file, b"{\"layouts\": [");
+
+        let aside = damaged_set_aside_in(&file, "2026-12-28").unwrap().unwrap();
+
+        assert_eq!(aside, file.with_file_name("settings.damaged-2026-12-28-2.json"));
+        assert_eq!(fs::read(&aside).unwrap(), b"{\"layouts\": [");
+        assert_eq!(fs::read(file.with_file_name("settings.damaged-2026-12-28.json")).unwrap(), b"an earlier one");
+        assert!(!file.exists());
+        assert_eq!(damaged_set_aside_in(&file, "2026-12-28"), Ok(None), "only once");
+        let notice = set_aside_notice(&aside);
+        assert!(notice.starts_with("SAW could not read its settings, so it started with the defaults."), "{notice}");
+        assert!(notice.contains(&aside.display().to_string()), "{notice}");
+    }
+
+    #[test]
+    fn a_file_that_reads_or_is_not_there_is_never_set_aside_at_launch() {
+        let file = settings_file_in(&scratch("not-set-aside"));
+        assert_eq!(damaged_set_aside_in(&file, "2026-12-28"), Ok(None));
+        change_settings_in(&file, SettingChange::Theme(Theme::Dark)).unwrap();
+
+        assert_eq!(damaged_set_aside_in(&file, "2026-12-28"), Ok(None));
+
+        assert_eq!(settings_in(&file).theme, Theme::Dark);
+    }
+
+    #[test]
+    fn changes_made_at_once_from_many_threads_are_all_kept() {
+        let file = settings_file_in(&scratch("at-once"));
+        let changes = vec![
+            SettingChange::AskBeforeDiscardingAProposal(false),
+            SettingChange::LetAiAppsConnect(true),
+            SettingChange::AllowedAiApps(vec!["Zed".to_string()]),
+            SettingChange::UndoClaudesMixChanges(true),
+            SettingChange::RememberMyPreferences(true),
+            SettingChange::Theme(Theme::Dark),
+            SettingChange::ColourTheme(colour_theme_named("Sunset")),
+            SettingChange::Layouts(mixing()),
+            SettingChange::Arrangement(Arrangement::Mix),
+            SettingChange::ChatOnReopen(ChatOnReopen::Nothing),
+            SettingChange::SmallJobsCheaper(SmallJobsCheaper(false)),
+        ];
+        let all_at_once = std::sync::Barrier::new(changes.len());
+
+        std::thread::scope(|threads| {
+            for change in changes.clone() {
+                let (file, all_at_once) = (&file, &all_at_once);
+                threads.spawn(move || {
+                    all_at_once.wait();
+                    change_settings_in(file, change).unwrap();
+                });
+            }
+        });
+
+        assert_eq!(settings_in(&file), changes.into_iter().fold(AppSettings::default(), changed));
+    }
+
+    #[test]
+    fn a_write_that_fails_part_way_leaves_the_old_file_whole() {
+        let file = settings_file_in(&scratch("fails-part-way"));
+        change_settings_in(&file, SettingChange::Layouts(mixing())).unwrap();
+        let before = fs::read(&file).unwrap();
+        fs::create_dir(file.with_extension("json.new")).unwrap();
+
+        let failed = change_settings_in(&file, SettingChange::Theme(Theme::Dark));
+
+        assert!(failed.is_err());
+        assert_eq!(fs::read(&file).unwrap(), before);
+        assert_eq!(settings_in(&file).layouts, mixing());
     }
 
     #[test]

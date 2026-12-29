@@ -1847,6 +1847,12 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     lastProject: null as NamedProject | null,
     notReopened: null as string | null,
     noticeOnReopen: null as string | null,
+    settingsSetAside: null as string | null,
+    async settingsSetAsideNotice(): Promise<string | null> {
+      const told = fake.settingsSetAside;
+      fake.settingsSetAside = null;
+      return told;
+    },
     reopenForgone: false,
     reopenCalls: 0,
     holdReopen: false,

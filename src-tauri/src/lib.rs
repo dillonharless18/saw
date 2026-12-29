@@ -951,12 +951,14 @@ pub fn run() {
         .manage(quit::MacosQuitState::default())
         .manage(quit::QuitPromptState::default())
         .manage(let_go::LetGo::default())
+        .manage(settings::SetAsideAtLaunch::default())
         .menu(app_menu)
         .on_menu_event(on_menu_event)
         .on_window_event(quit::on_window_event)
         .setup(move |app| {
             #[cfg(feature = "check-copy")]
             check_copy::kept_back(app);
+            settings::set_aside_at_launch(app.handle());
             learned_stresses::start_as_kept(app.handle());
             saved_lenses::start_as_kept(app.handle());
             layouts::start_as_kept(app.handle(), launch_project());
@@ -978,6 +980,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             toggle_playback,
+            settings::settings_set_aside_notice,
             teaching::taught_sounds,
             teaching::start_teaching,
             teaching::stop_teaching,

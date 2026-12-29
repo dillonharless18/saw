@@ -1177,6 +1177,7 @@ export interface Bridge {
   saveChat(entries: SavedChatEntry[], lyrics: LyricsCard[], summary: ChatSummary | null): Promise<ChatSaved>;
   copyText(text: string): Promise<void>;
   reopenLastProject(): Promise<OpenedProject | null>;
+  settingsSetAsideNotice(): Promise<string | null>;
   setWindowTitle(title: string): Promise<void>;
   quit(): Promise<void>;
   quitIfSaved(): Promise<boolean>;
@@ -1505,6 +1506,7 @@ export const tauriBridge: Bridge = {
   saveChat: (entries, lyrics, summary) => invoke<ChatSaved>("save_chat", { entries, lyrics, summary }),
   copyText: (text) => navigator.clipboard.writeText(text),
   reopenLastProject: () => invoke<OpenedProject | null>("reopen_last_project"),
+  settingsSetAsideNotice: () => invoke<string | null>("settings_set_aside_notice"),
   setWindowTitle: (title) => invoke<void>("set_window_title", { title }),
   quit: () => invoke<void>("quit"),
   quitIfSaved: () => invoke<boolean>("quit_if_saved"),

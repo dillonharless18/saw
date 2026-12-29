@@ -448,6 +448,8 @@ describe("a quit the core asks about under the loading screen", () => {
   });
 });
 
+const SETTINGS_SET_ASIDE = "SAW could not read its settings, so it started with the defaults. The old settings file is kept at /config/settings.damaged-2026-12-28.json.";
+
 async function launchingWithDembowLast() {
   const bridge = createFakeBridge(project);
   bridge.lastProject = dembow;
@@ -493,6 +495,32 @@ describe("reopening the last project at launch", () => {
     await waitFor(() => expect(notice()).toBe("Could not reopen “dembow”: it is no longer there. A new project was started instead."));
     expect(cover()).toBeNull();
     expect(behindTheCover()).toBe(false);
+  });
+
+  it("says once, after the reopened project's own notice, that the settings were set aside", async () => {
+    const bridge = await launchingWithDembowLast();
+    bridge.noticeOnReopen = "The audio clip “Vox” is silent.";
+    bridge.settingsSetAside = SETTINGS_SET_ASIDE;
+
+    await act(async () => bridge.finishReopen());
+
+    await waitFor(() => expect(notice()).toBe(`The audio clip “Vox” is silent. ${SETTINGS_SET_ASIDE}`));
+    expect(bridge.settingsSetAside).toBeNull();
+  });
+
+  it("says that the settings were set aside when no project reopens, and when the last one cannot be reopened", async () => {
+    const nothingLast = createFakeBridge(project);
+    nothingLast.settingsSetAside = SETTINGS_SET_ASIDE;
+    await renderLoaded(<App bridge={nothingLast} createProvider={() => createScriptedProvider()} />);
+    await waitFor(() => expect(notice()).toBe(SETTINGS_SET_ASIDE));
+    cleanup();
+
+    const bridge = await launchingWithDembowLast();
+    bridge.notReopened = "Could not reopen “dembow”: it is no longer there. A new project was started instead.";
+    bridge.settingsSetAside = SETTINGS_SET_ASIDE;
+    await act(async () => bridge.finishReopen());
+
+    await waitFor(() => expect(notice()).toBe(`Could not reopen “dembow”: it is no longer there. A new project was started instead. ${SETTINGS_SET_ASIDE}`));
   });
 
   it("gives way to the reopened project, with its own notice", async () => {

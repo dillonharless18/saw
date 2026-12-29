@@ -12,6 +12,8 @@ import { useQuestion } from "../useQuestion";
 import type { SetNotice } from "./setNotice";
 import type { FileWork } from "./useFileWork";
 
+const noticesJoined = (now: string | null, told: string) => (now === null ? told : `${now} ${told}`);
+
 const CLAUDE_IS_ANSWERING =
   "Claude is answering. Stop it (⌘.) or wait for it to finish before starting or opening a project.";
 
@@ -102,22 +104,34 @@ export function useProjectFiles({
     document.title = title;
     bridge.setWindowTitle(title).catch(() => {});
   }, [bridge, title]);
-  const showOpened = useCallback(
-    (open: () => Promise<OpenedProject | AskFirst | null>) =>
-      withFile(async () => {
-        began();
-        const opened = await open().finally(ended);
-        if (opened === null) return;
-        if (asksFirst(opened)) return askFirst.current("openChosen", opened.askFirst);
-        startOn(opened.project);
-        setSavedAs(opened.name);
-        setNotice(opened.notice);
-      }),
-    [startOn, withFile, began, ended],
+  const openedShown = useCallback(
+    async (open: () => Promise<OpenedProject | AskFirst | null>) => {
+      began();
+      const opened = await open().finally(ended);
+      if (opened === null) return;
+      if (asksFirst(opened)) return askFirst.current("openChosen", opened.askFirst);
+      startOn(opened.project);
+      setSavedAs(opened.name);
+      setNotice(opened.notice);
+    },
+    [startOn, began, ended],
   );
+  const showOpened = useCallback((open: () => Promise<OpenedProject | AskFirst | null>) => withFile(() => openedShown(open)), [withFile, openedShown]);
   const openAnother = useCallback((unsavedLetGo: boolean) => showOpened(() => bridge.openProject(unsavedLetGo)), [bridge, showOpened]);
   const openChosen = useCallback((unsavedLetGo: boolean) => showOpened(() => bridge.openChosenProject(unsavedLetGo)), [bridge, showOpened]);
-  const reopenLast = useCallback(() => showOpened(() => bridge.reopenLastProject()), [bridge, showOpened]);
+  const reopenLastThenTellOfTheSettings = useCallback(
+    () =>
+      withFile(async () => {
+        const notReopened = await openedShown(() => bridge.reopenLastProject()).then(
+          () => null,
+          (error: unknown) => messageOf(error),
+        );
+        if (notReopened !== null) setNotice(notReopened);
+        const told = await bridge.settingsSetAsideNotice().catch(() => null);
+        if (told !== null) setNotice((now) => noticesJoined(now, told));
+      }),
+    [bridge, withFile, openedShown],
+  );
 
   const { answer: saveFirstAnswer, ask: askToSaveFirst } = useQuestion();
   const savedFirst = useCallback(async (): Promise<boolean> => {
@@ -220,7 +234,7 @@ export function useProjectFiles({
     if (!claudeBusy) setNotice(clearedIf(CLAUDE_IS_ANSWERING));
   }, [claudeBusy]);
 
-  const reopenAtLaunch = useRef(reopenLast);
+  const reopenAtLaunch = useRef(reopenLastThenTellOfTheSettings);
   useEffect(() => {
     let mounted = true;
     Promise.all([bridge.getProject(), bridge.projectName()])

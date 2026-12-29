@@ -358,7 +358,7 @@ impl PluginHelpers {
     fn already_running(&mut self, wanted: &Wanted) -> bool {
         match wanted {
             Wanted::Instrument(track, plugin) => {
-                self.kept.iter_mut().find(|kept| kept.track == *track).is_some_and(|kept| !kept.reported_changed && kept.helper.plugin == *plugin && !kept.helper.wants_a_restart())
+                self.kept.iter_mut().find(|kept| kept.track == *track).is_some_and(|kept| !kept.reported_changed && *kept.helper.plugin() == *plugin && !kept.helper.wants_a_restart())
             }
             Wanted::Effects(strip, effects) => self.effects.already_running(*strip, effects),
         }
@@ -501,7 +501,7 @@ impl PluginHelpers {
         let mut known: Vec<PluginRead> = self
             .kept
             .iter_mut()
-            .filter_map(|kept| Some(PluginRead { held_in: HeldIn::Instrument(kept.track), plugin: kept.helper.plugin.id.clone(), controls: kept.helper.controls_known()? }))
+            .filter_map(|kept| Some(PluginRead { held_in: HeldIn::Instrument(kept.track), plugin: kept.helper.plugin().id.clone(), controls: kept.helper.controls_known()? }))
             .collect();
         known.extend(self.effects.controls_known());
         known
@@ -635,7 +635,7 @@ impl PluginHelpers {
     }
 
     pub fn planned_found(&mut self, project: &Project, found: &[Found]) -> Starts {
-        let missing: Vec<(TrackId, &PluginRef)> = self.not_started().map(|kept| (kept.track, &kept.helper.plugin)).collect();
+        let missing: Vec<(TrackId, &PluginRef)> = self.not_started().map(|kept| (kept.track, kept.helper.plugin())).collect();
         let starting = self.start.starting();
         let mut wanted = instruments_wanted(project, now_found(&missing, found));
         wanted.extend(self.effects.found(project, found));

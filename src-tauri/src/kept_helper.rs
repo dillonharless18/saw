@@ -7,46 +7,14 @@ use saw_core::PluginRef;
 use saw_plugin_host::link::{Asked, EditsHeard, Helper};
 use saw_plugin_host::{Edited, Parameter, Pressed, Reply, Request, Setting};
 
+use crate::helper_life::{Hearing, HelperLife, Restate, Stage, hearing_once_back};
 use crate::plugin_helper::{asked_by, asked_within};
+
+pub use crate::helper_life::{Answered, ControlsSet, Edits, Latency, LatencyAndTail, Look, News, NotStarted, Reported, Restating, Taken, no_edits, not_running};
 
 pub const A_HELPER_SETTLES_WITHIN: Duration = Duration::from_millis(500);
 pub const ALL_HELPERS_SETTLE_WITHIN: Duration = Duration::from_secs(3);
 pub const CONTROLS_ANSWERED_WITHIN: Duration = Duration::from_secs(5);
-
-pub trait Reported: PartialEq + Sized {
-    fn of_reply(reply: &Reply) -> Option<Self>;
-    fn of_edit(edited: &Edited) -> Self;
-}
-
-pub type LatencyAndTail = (u32, u32);
-
-impl Reported for LatencyAndTail {
-    fn of_reply(reply: &Reply) -> Option<Self> {
-        match reply {
-            Reply::Report { latency_frames, tail_frames } => Some((*latency_frames, *tail_frames)),
-            _ => None,
-        }
-    }
-
-    fn of_edit(edited: &Edited) -> Self {
-        (edited.latency_frames, edited.tail_frames)
-    }
-}
-
-pub type Latency = u32;
-
-impl Reported for Latency {
-    fn of_reply(reply: &Reply) -> Option<Self> {
-        match reply {
-            Reply::Report { latency_frames, .. } => Some(*latency_frames),
-            _ => None,
-        }
-    }
-
-    fn of_edit(edited: &Edited) -> Self {
-        edited.latency_frames
-    }
-}
 
 fn state_given(helper: &mut Helper, state: &[u8], by: Instant) -> io::Result<Reply> {
     asked_by(helper, &Request::SetState { state: state.to_vec() }, by, |reply| matches!(reply, Reply::StateSet).then_some(()))?;
@@ -71,7 +39,6 @@ fn settled_helpers_together<'a>(helpers: impl IntoIterator<Item = &'a mut Helper
 
 pub enum Helping<R> {
     Running { helper: Helper, reported: R },
-    Lent { reported: R, ticket: u64, restating: Option<PluginRef>, edits: EditsHeard },
     NotStarted(NotStarted),
 }
 
@@ -80,14 +47,6 @@ static LENT: AtomicU64 = AtomicU64::new(0);
 pub struct Lent {
     helper: Helper,
     ticket: u64,
-}
-
-pub enum Answered {
-    Nothing,
-    Controls(io::Result<Vec<Parameter>>),
-    Set(io::Result<Edited>),
-    StateGivenBack(io::Result<Reply>),
-    Restated(io::Result<Reply>),
 }
 
 pub struct StateToGive {
@@ -112,16 +71,6 @@ pub fn sorted<K>(asked: impl IntoIterator<Item = (K, ToRestate)>) -> (Vec<StateT
         }
         (to_give, refused)
     })
-}
-
-pub enum Taken {
-    Nothing,
-    Set(io::Result<ControlsSet>),
-    Restated(Restating),
-}
-
-fn still_busy() -> io::Error {
-    io::Error::new(io::ErrorKind::WouldBlock, "the plugin is still busy with an earlier request")
 }
 
 impl Lent {
@@ -153,55 +102,6 @@ pub fn settled_together(lent: &mut [Lent], by: Instant) {
     settled_helpers_together(lent.iter_mut().map(Lent::helper), by);
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum NotStarted {
-    TookTooLong,
-    Failed(String),
-}
-
-impl NotStarted {
-    pub fn of(error: &io::Error) -> NotStarted {
-        match error.kind() {
-            io::ErrorKind::TimedOut => NotStarted::TookTooLong,
-            _ => NotStarted::Failed(error.to_string()),
-        }
-    }
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub enum News<'a> {
-    Stopped,
-    NotStarted(&'a NotStarted),
-    ContentsNotHeld,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Restating {
-    Taken,
-    Refused,
-    NotRunning,
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub struct Edits {
-    pub plugins: Vec<PluginRef>,
-    pub reported_changed: bool,
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub struct ControlsSet {
-    pub edits: Edits,
-    pub set: PluginRef,
-}
-
-pub fn no_edits() -> Edits {
-    Edits { plugins: Vec::new(), reported_changed: false }
-}
-
-pub fn not_running() -> io::Error {
-    io::Error::new(io::ErrorKind::NotFound, "the plugin is not running")
-}
-
 fn controls_of(reply: &Reply) -> Option<Vec<Parameter>> {
     match reply {
         Reply::Controls { controls } => Some(controls.clone()),
@@ -216,62 +116,65 @@ fn controls_set_of(reply: &Reply) -> Option<Edited> {
     }
 }
 
-fn taken<R: Reported>(plugin: &mut PluginRef, reported: &R, edited: Edited, edits: &mut Edits) {
-    edits.reported_changed |= R::of_edit(&edited) != *reported;
-    plugin.state = edited.state;
-    edits.plugins.push(plugin.clone());
+enum Held {
+    Here(Helper),
+    Away(EditsHeard),
+    Nothing,
 }
 
-fn drained<R: Reported>(heard: Vec<Edited>, plugin: &mut PluginRef, reported: &R) -> Edits {
-    let mut edits = no_edits();
-    for edited in heard {
-        taken(plugin, reported, edited, &mut edits);
+impl Held {
+    fn helper(&mut self) -> Option<&mut Helper> {
+        match self {
+            Held::Here(helper) => Some(helper),
+            Held::Away(_) | Held::Nothing => None,
+        }
     }
-    edits
-}
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Look {
-    ByTheWatcher,
-    BeforeAnotherSong,
-}
+    fn has_stopped(&mut self) -> bool {
+        self.helper().is_some_and(Helper::has_stopped)
+    }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Contents {
-    Held,
-    NotHeld,
-    NotHeldAndTold,
+    fn contents_not_held(&mut self) -> bool {
+        self.helper().is_some_and(Helper::contents_not_held)
+    }
+
+    fn controls_changed(&mut self) -> bool {
+        self.helper().is_some_and(Helper::controls_changed)
+    }
+
+    fn edits(&mut self, hearing: Hearing) -> Vec<Edited> {
+        match (hearing, self) {
+            (Hearing::TheHelper, Held::Here(helper)) => helper.edits(),
+            (Hearing::TheLoan, Held::Away(edits)) => edits.taken(),
+            _ => Vec::new(),
+        }
+    }
 }
 
 pub struct KeptHelper<R> {
-    pub plugin: PluginRef,
-    helping: Helping<R>,
-    told: bool,
-    contents: Contents,
-    controls: Option<Vec<Parameter>>,
-    controls_stale: bool,
-    window_opened: bool,
-    state_in_doubt: bool,
-}
-
-fn may_hold_a_change_unheard(window_opened: bool, running: bool) -> bool {
-    window_opened && running
-}
-
-fn wants_its_state_given(heading_for: &PluginRef, wanted: &PluginRef, state_in_doubt: bool) -> bool {
-    state_in_doubt || heading_for.state != wanted.state
+    life: Box<HelperLife<R>>,
+    held: Held,
 }
 
 impl<R: Reported> KeptHelper<R> {
     pub fn new(plugin: PluginRef, helping: Helping<R>) -> KeptHelper<R> {
-        KeptHelper { plugin, helping, told: false, contents: Contents::Held, controls: None, controls_stale: true, window_opened: false, state_in_doubt: false }
+        let (stage, held) = match helping {
+            Helping::Running { helper, reported } => (Stage::Running { reported }, Held::Here(helper)),
+            Helping::NotStarted(why) => (Stage::NotStarted(why), Held::Nothing),
+        };
+        KeptHelper { life: Box::new(HelperLife::new(plugin, stage)), held }
+    }
+
+    pub fn plugin(&self) -> &PluginRef {
+        &self.life.plugin
+    }
+
+    pub fn plugin_mut(&mut self) -> &mut PluginRef {
+        &mut self.life.plugin
     }
 
     pub fn running(&mut self) -> Option<&mut Helper> {
-        match &mut self.helping {
-            Helping::Running { helper, .. } => Some(helper),
-            Helping::Lent { .. } | Helping::NotStarted(_) => None,
-        }
+        self.held.helper()
     }
 
     pub fn lend(&mut self) -> io::Result<Lent> {
@@ -279,149 +182,84 @@ impl<R: Reported> KeptHelper<R> {
     }
 
     fn lent_heading_for(&mut self, restating: Option<PluginRef>) -> io::Result<Lent> {
-        match mem::replace(&mut self.helping, Helping::NotStarted(NotStarted::TookTooLong)) {
-            Helping::Running { helper, reported } => {
-                let ticket = LENT.fetch_add(1, Ordering::Relaxed);
-                self.helping = Helping::Lent { reported, ticket, restating, edits: helper.edits_heard() };
-                Ok(Lent { helper, ticket })
-            }
-            lent @ Helping::Lent { .. } => {
-                self.helping = lent;
-                Err(still_busy())
-            }
-            not_started @ Helping::NotStarted(_) => {
-                self.helping = not_started;
-                Err(not_running())
-            }
-        }
+        let ticket = LENT.fetch_add(1, Ordering::Relaxed);
+        self.life.lent(ticket, restating)?;
+        let Held::Here(helper) = mem::replace(&mut self.held, Held::Nothing) else { return Err(not_running()) };
+        self.held = Held::Away(helper.edits_heard());
+        Ok(Lent { helper, ticket })
     }
 
     pub fn lent_as(&self, lent: &Lent) -> bool {
-        matches!(&self.helping, Helping::Lent { ticket, .. } if *ticket == lent.ticket)
+        self.life.lent_as(lent.ticket)
     }
 
     pub fn heading_for(&self) -> &PluginRef {
-        match &self.helping {
-            Helping::Lent { restating: Some(wanted), .. } => wanted,
-            _ => &self.plugin,
-        }
+        self.life.heading_for()
     }
 
     pub fn lent_to_open_its_window(&mut self) -> io::Result<Lent> {
         let lent = self.lend()?;
-        self.window_opened = true;
+        self.life.opened_its_window();
         Ok(lent)
     }
 
     pub fn window_closed(&mut self) {
-        let Helping::Running { helper, .. } = &mut self.helping else { return };
-        if !self.window_opened {
+        if !self.life.asks_its_window_closed() {
             return;
         }
+        let Some(helper) = self.held.helper() else { return };
         if let Ok(asked) = helper.ask(&Request::CloseWindow) {
-            self.window_opened = false;
+            self.life.window_close_asked();
             let _its_answer_is_owed_and_waited_for_by_no_one = helper.answered_by(asked, Instant::now());
         }
     }
 
     pub fn left_for_another_song(&mut self) {
-        self.state_in_doubt = may_hold_a_change_unheard(self.window_opened, matches!(self.helping, Helping::Running { .. }));
+        self.life.left_for_another_song();
     }
 
     pub fn state_in_doubt(&self) -> bool {
-        self.state_in_doubt
+        self.life.state_in_doubt()
     }
 
     pub fn lent_to_restate(&mut self, wanted: &PluginRef) -> ToRestate {
-        if !wants_its_state_given(self.heading_for(), wanted, self.state_in_doubt) {
-            return ToRestate::NothingToGive;
-        }
-        match &self.helping {
-            Helping::Running { .. } => {
-                self.state_in_doubt = false;
-                self.lent_heading_for(Some(wanted.clone())).map_or(ToRestate::Refused, |lent| ToRestate::Lent(StateToGive { lent, state: wanted.state.clone() }))
-            }
-            Helping::Lent { restating: Some(_), .. } => ToRestate::OnItsWay,
-            Helping::Lent { restating: None, .. } => ToRestate::Refused,
-            Helping::NotStarted(_) => ToRestate::NotRunning,
+        match self.life.asked_to_restate(wanted) {
+            Restate::NothingToGive => ToRestate::NothingToGive,
+            Restate::Lend => self.lent_heading_for(Some(wanted.clone())).map_or(ToRestate::Refused, |lent| ToRestate::Lent(StateToGive { lent, state: wanted.state.clone() })),
+            Restate::OnItsWay => ToRestate::OnItsWay,
+            Restate::Refused => ToRestate::Refused,
+            Restate::NotRunning => ToRestate::NotRunning,
         }
     }
 
     pub fn back(&mut self, lent: Lent, answered: Answered) -> Taken {
-        let restating = match mem::replace(&mut self.helping, Helping::NotStarted(NotStarted::TookTooLong)) {
-            Helping::Lent { reported, ticket, restating, .. } if ticket == lent.ticket => {
-                self.helping = Helping::Running { helper: lent.helper, reported };
-                restating
-            }
-            not_lent_as_this => {
-                self.helping = not_lent_as_this;
-                return Taken::Nothing;
-            }
-        };
-        self.taken(answered, restating)
-    }
-
-    fn reports_as_before(&self, reply: io::Result<Reply>) -> Restating {
-        let Helping::Running { reported, .. } = &self.helping else { return Restating::NotRunning };
-        let now = reply.ok().and_then(|reply| R::of_reply(&reply));
-        if now.as_ref() == Some(reported) { Restating::Taken } else { Restating::Refused }
-    }
-
-    fn taken(&mut self, answered: Answered, restating: Option<PluginRef>) -> Taken {
-        match answered {
-            Answered::Nothing => Taken::Nothing,
-            Answered::Controls(read) => {
-                self.controls = read.ok();
-                self.controls_stale = false;
-                Taken::Nothing
-            }
-            Answered::Set(edited) => Taken::Set(edited.and_then(|set| self.controls_were_set(set))),
-            Answered::StateGivenBack(reply) => {
-                self.controls_stale = true;
-                Taken::Restated(self.reports_as_before(reply))
-            }
-            Answered::Restated(reply) => {
-                self.controls_stale = true;
-                let restating_now = self.reports_as_before(reply);
-                if let (Restating::Taken, Some(wanted)) = (restating_now, restating) {
-                    self.plugin = wanted;
-                }
-                Taken::Restated(restating_now)
-            }
+        if !self.life.lent_as(lent.ticket) {
+            return Taken::Nothing;
         }
-    }
-
-    fn controls_were_set(&mut self, set: Edited) -> io::Result<ControlsSet> {
-        let Helping::Running { helper, reported } = &mut self.helping else { return Err(not_running()) };
-        let mut edits = drained(helper.edits(), &mut self.plugin, reported);
-        edits.reported_changed |= R::of_edit(&set) != *reported;
-        self.plugin.state = set.state;
-        self.controls_stale = true;
-        Ok(ControlsSet { edits, set: self.plugin.clone() })
+        self.held = Held::Here(lent.helper);
+        let heard = self.held.edits(hearing_once_back(&answered));
+        self.life.back(lent.ticket, answered, heard)
     }
 
     pub fn is_lent(&self) -> bool {
-        matches!(self.helping, Helping::Lent { .. })
+        self.life.is_lent()
     }
 
     pub fn is_not_started(&self) -> bool {
-        matches!(self.helping, Helping::NotStarted(_))
+        self.life.is_not_started()
     }
 
     pub fn has_stopped(&mut self) -> bool {
-        self.running().is_some_and(Helper::has_stopped)
+        self.held.has_stopped()
     }
 
     pub fn took_too_long(&self) -> bool {
-        matches!(self.helping, Helping::NotStarted(NotStarted::TookTooLong))
+        self.life.took_too_long()
     }
 
     pub fn is_down(&mut self) -> bool {
-        match &mut self.helping {
-            Helping::Running { helper, .. } => helper.has_stopped(),
-            Helping::Lent { .. } => false,
-            Helping::NotStarted(_) => true,
-        }
+        let stopped = self.held.has_stopped();
+        self.life.is_down(stopped)
     }
 
     pub fn keys(&mut self) -> Vec<Pressed> {
@@ -432,47 +270,20 @@ impl<R: Reported> KeptHelper<R> {
         self.running().map(Helper::knobs_grabbed).unwrap_or_default()
     }
 
-    fn edits(&mut self) -> Edits {
-        let Helping::Running { helper, reported } = &mut self.helping else { return no_edits() };
-        let heard = helper.edits();
-        if self.state_in_doubt {
-            return no_edits();
-        }
-        let edits = drained(heard, &mut self.plugin, reported);
-        self.controls_stale |= !edits.plugins.is_empty();
-        edits
-    }
-
     pub fn edits_seen(&mut self, look: Look) -> Edits {
-        match look {
-            Look::ByTheWatcher => self.edits(),
-            Look::BeforeAnotherSong => self.edits_before_another_song(),
-        }
-    }
-
-    fn edits_before_another_song(&mut self) -> Edits {
-        match &mut self.helping {
-            Helping::Lent { reported, restating: None, edits, .. } => drained(edits.taken(), &mut self.plugin, reported),
-            Helping::Running { .. } => self.edits(),
-            Helping::Lent { restating: Some(_), .. } | Helping::NotStarted(_) => no_edits(),
-        }
+        let heard = self.held.edits(self.life.hears(look));
+        self.life.edits_heard(look, heard)
     }
 
     pub fn wants_reading(&mut self) -> bool {
-        if self.is_down() {
-            return false;
-        }
-        let Some(helper) = self.running() else { return false };
-        let relisted = helper.controls_changed();
-        self.controls_stale |= relisted;
-        self.controls_stale
+        let stopped = self.held.has_stopped();
+        let relisted = !self.life.is_down(stopped) && self.held.controls_changed();
+        self.life.wants_reading(stopped, relisted)
     }
 
     pub fn controls_known(&mut self) -> Option<Vec<Parameter>> {
-        if self.is_down() {
-            self.controls = None;
-        }
-        self.controls.clone()
+        let stopped = self.held.has_stopped();
+        self.life.controls_known(stopped)
     }
 
     pub fn controls(&mut self) -> io::Result<Vec<Parameter>> {
@@ -481,31 +292,15 @@ impl<R: Reported> KeptHelper<R> {
     }
 
     pub fn wants_a_restart(&mut self) -> bool {
-        self.is_down() || !self.contents_held()
-    }
-
-    fn contents_held(&mut self) -> bool {
-        let now_not_held = self.running().is_some_and(Helper::contents_not_held);
-        if now_not_held && self.contents == Contents::Held {
-            self.contents = Contents::NotHeld;
-        }
-        self.contents == Contents::Held
+        let stopped = self.held.has_stopped();
+        let contents_not_held = !self.life.is_down(stopped) && self.held.contents_not_held();
+        self.life.wants_a_restart(stopped, contents_not_held)
     }
 
     pub fn untold(&mut self) -> Option<(&PluginRef, News<'_>)> {
-        if !self.told && self.is_down() {
-            self.told = true;
-            let news = match &self.helping {
-                Helping::Running { .. } | Helping::Lent { .. } => News::Stopped,
-                Helping::NotStarted(why) => News::NotStarted(why),
-            };
-            return Some((&self.plugin, news));
-        }
-        if self.contents == Contents::NotHeldAndTold || self.contents_held() {
-            return None;
-        }
-        self.contents = Contents::NotHeldAndTold;
-        Some((&self.plugin, News::ContentsNotHeld))
+        let stopped = self.held.has_stopped();
+        let contents_not_held = self.held.contents_not_held();
+        self.life.untold(stopped, contents_not_held)
     }
 }
 
@@ -515,7 +310,7 @@ mod tests {
 
     use saw_core::PluginRef;
 
-    use super::{Edits, Helping, KeptHelper, Latency, Look, News, NotStarted, ToRestate, wants_its_state_given};
+    use super::{Edits, Helping, KeptHelper, Latency, Look, News, NotStarted, ToRestate};
 
     fn quieter(state: u8) -> PluginRef {
         PluginRef { id: "fake:quieter".to_string(), state: vec![state] }
@@ -561,16 +356,9 @@ mod tests {
     #[test]
     fn a_helper_that_did_not_start_makes_no_edits_and_takes_no_state() {
         let mut kept = missing();
-        assert_eq!(kept.edits(), Edits { plugins: Vec::new(), reported_changed: false });
+        assert_eq!(kept.edits_seen(Look::ByTheWatcher), Edits { plugins: Vec::new(), reported_changed: false });
         assert!(matches!(kept.lent_to_restate(&quieter(2)), ToRestate::NotRunning));
-        assert_eq!(kept.plugin.state, vec![1]);
-    }
-
-    #[test]
-    fn a_kept_plugin_is_given_the_songs_state_when_it_differs_or_when_its_window_may_hold_a_change_unheard() {
-        assert!(!wants_its_state_given(&quieter(1), &quieter(1), false));
-        assert!(wants_its_state_given(&quieter(1), &quieter(2), false));
-        assert!(wants_its_state_given(&quieter(1), &quieter(1), true));
+        assert_eq!(kept.plugin().state, vec![1]);
     }
 
     #[test]

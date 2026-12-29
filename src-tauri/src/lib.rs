@@ -56,6 +56,7 @@ mod layouts;
 mod learned_stresses;
 mod saved_lenses;
 mod kept_effect;
+mod helper_life;
 mod kept_helper;
 mod lent_helpers;
 mod leaving;

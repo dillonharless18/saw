@@ -30,7 +30,7 @@ impl KeptEffect {
 
     pub fn plugin(&self) -> &PluginRef {
         match self {
-            KeptEffect::Helped(kept, ..) => &kept.plugin,
+            KeptEffect::Helped(kept, ..) => kept.plugin(),
             KeptEffect::InProcess { plugin, .. } => plugin,
         }
     }
@@ -157,7 +157,7 @@ impl KeptEffect {
     pub fn lent_to_give_its_state_back(&mut self) -> Option<(Lent, Vec<u8>)> {
         match self {
             KeptEffect::Helped(kept, wanted_back, _) if wanted_back.taken() => match kept.lend() {
-                Ok(lent) => Some((lent, kept.plugin.state.clone())),
+                Ok(lent) => Some((lent, kept.plugin().state.clone())),
                 Err(_) => {
                     wanted_back.raise();
                     None
@@ -178,7 +178,7 @@ impl KeptEffect {
         match self {
             KeptEffect::Helped(kept, ..) => match kept.lent_to_restate(wanted) {
                 ToRestate::NotRunning => {
-                    kept.plugin = wanted.clone();
+                    *kept.plugin_mut() = wanted.clone();
                     ToRestate::NothingToGive
                 }
                 restate => restate,

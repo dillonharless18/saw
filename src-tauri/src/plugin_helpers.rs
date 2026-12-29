@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Instant;
 
-use saw_core::{CHANGED_WHILE_SET, Command, ControlsChanged, EffectSlotId, NotRunning, PluginAt, PluginRef, HeldIn, PluginsNotRunning, Project, Session, StripKey, StripRunning, Track, TrackId};
+use saw_core::{CHANGED_WHILE_SET, Command, ControlsChanged, EffectSlotId, NotRunning, PluginAt, PluginRef, HeldIn, PluginsNotRunning, Project, Session, StripKey, StripRunning, TrackId};
 use saw_engine::{BusId, Effect, Instrument, NoteEvent, Placed, PlayingThrough, Stereo};
 use saw_plugin_host::link::Helper;
 use saw_plugin_host::{Deadline, Edited, Found, Parameter, Pressed, Reply, Request, Setting};
@@ -14,37 +14,16 @@ use crate::effect_start::{HeldBy, RunningEffect, StartsEffects};
 use crate::for_the_engine::PlaysPlugins;
 use crate::helper_starts::{AfterHandOver, Begun, Started, Starts, Wanted, not_pending};
 pub use crate::kept_helper::{A_HELPER_SETTLES_WITHIN, ALL_HELPERS_SETTLE_WITHIN, CONTROLS_ANSWERED_WITHIN};
-use crate::kept_helper::{Answered, Helping, KeptHelper, LatencyAndTail, Lent, Look, News, NotStarted, Restating, Taken, ToRestate, sorted};
+use crate::kept_helper::{Answered, Helping, KeptHelper, LatencyAndTail, Lent, Look, NotStarted, Restating, Taken, ToRestate, sorted};
+use crate::kept_helpers::{held_on, notice};
 use crate::lent_helpers::{self, Held};
 pub use crate::plugin_helper::{PLUGINS_START_WITHIN, Starting, StartsWithin};
 use crate::plugin_helper::{EffectInAHelper, InAHelper, asked, effect_started_with_state, started_with_state};
 use crate::plugin_scan::{name_of, now_found};
 use crate::track_of;
-pub use crate::what_helpers_share::{A_WINDOW_OPENS_WITHIN, ANSWER_ITS_WINDOW, HelperChanges, PluginNotice, PluginRead};
+pub use crate::what_helpers_share::{A_WINDOW_OPENS_WITHIN, HelperChanges, PluginNotice, PluginRead};
 use crate::what_helpers_share::{HelperAt, SetOrLent, controls_changed};
 pub use crate::what_helpers_share::KnobGrabbed;
-
-pub fn stopped_notice(plugin: &str, track: &Track) -> String {
-    format!("The plugin “{plugin}” on “{}” stopped, so that track is silent. Restart it to hear it again.", track.name)
-}
-
-pub fn contents_not_held_notice(plugin: &str, track: &Track) -> String {
-    format!("The plugin “{plugin}” on “{}” opened without its saved settings. SAW has kept them in the song: restart the plugin to try again.", track.name)
-}
-
-pub fn not_started_notice(plugin: &str, track: &Track, why: &NotStarted) -> String {
-    match why {
-        NotStarted::TookTooLong => format!("The plugin “{plugin}” on “{}” took too long to start, so that track is silent. {ANSWER_ITS_WINDOW}", track.name),
-        NotStarted::Failed(why) => format!(
-            "The plugin “{plugin}” on “{}” is missing or could not start ({why}), so that track is silent. Its settings are kept for when it can start. Restart it to try again.",
-            track.name
-        ),
-    }
-}
-
-fn named_from<'a>(found: &'a [Found]) -> impl Fn(&'a Track) -> Option<(&'a str, &'a Track)> {
-    move |track| Some((name_of(found, &track.instrument.as_ref()?.id), track))
-}
 
 struct Silent;
 
@@ -647,11 +626,7 @@ impl PluginHelpers {
         let mut notices = Vec::new();
         for kept in &mut self.kept {
             let Some((_, news)) = kept.helper.untold() else { continue };
-            let words = track_of(project, kept.track).and_then(named_from(found)).map(|(plugin, track)| match news {
-                News::Stopped => stopped_notice(plugin, track),
-                News::NotStarted(why) => not_started_notice(plugin, track, why),
-                News::ContentsNotHeld => contents_not_held_notice(plugin, track),
-            });
+            let words = held_on(project, HelperAt::Instrument(kept.track)).zip(plugin_of(project, kept.track)).map(|(on, plugin)| notice(name_of(found, &plugin.id), &on, &news));
             notices.extend(words.map(|words| PluginNotice { strip: StripKey::Track(kept.track), words }));
         }
         notices.extend(self.effects.newly_stopped(project, found));
@@ -669,18 +644,9 @@ fn not_started_as(took_too_long: bool) -> NotRunning {
 
 #[cfg(test)]
 mod tests {
-    use saw_core::{Command, PluginRef, Project, Session, Sound, StripKey, TimeSignature, Track, TrackId};
+    use saw_core::{Command, PluginRef, Project, Session, Sound, StripKey, TimeSignature, TrackId};
 
-    use super::{HelperChanges, HelperStart, PLUGINS_START_WITHIN, contents_not_held_notice, edits_into, helper_changes, not_started_notice, playing_the_mix_through, stopped_notice};
-    use crate::kept_helper::NotStarted;
-
-    fn strings(instrument: Option<PluginRef>) -> Track {
-        let mut project = Project::new(120.0, TimeSignature::new(4, 4));
-        let id = project.add_track_playing("Strings", Sound::Synth);
-        let mut track = project.tracks().iter().find(|t| t.id == id).cloned().expect("the track just added");
-        track.instrument = instrument;
-        track
-    }
+    use super::{HelperChanges, HelperStart, PLUGINS_START_WITHIN, edits_into, helper_changes, playing_the_mix_through};
 
     fn tone() -> PluginRef {
         PluginRef { id: "fake:tone".to_string(), state: vec![1] }
@@ -700,38 +666,6 @@ mod tests {
         let taken = edits_into(&mut session, vec![Command::SetTempo { bpm: 0.0 }, Command::SetTempo { bpm: 100.0 }]);
         assert!(taken);
         assert_eq!(session.project().tempo_bpm(), 100.0);
-    }
-
-    #[test]
-    fn the_notice_of_contents_not_held_names_the_plugin_and_its_track_and_says_they_are_kept() {
-        assert_eq!(
-            contents_not_held_notice("Synthesizer V", &strings(Some(tone()))),
-            "The plugin “Synthesizer V” on “Strings” opened without its saved settings. SAW has kept them in the song: restart the plugin to try again."
-        );
-    }
-
-    #[test]
-    fn the_notice_names_the_plugin_that_stopped_and_its_track() {
-        assert_eq!(
-            stopped_notice("fake:tone", &strings(Some(tone()))),
-            "The plugin “fake:tone” on “Strings” stopped, so that track is silent. Restart it to hear it again."
-        );
-    }
-
-    #[test]
-    fn the_notice_of_a_plugin_that_could_not_start_says_why_that_its_track_is_silent_and_its_settings_are_kept() {
-        assert_eq!(
-            not_started_notice("fake:tone", &strings(Some(tone())), &NotStarted::Failed("no such plugin".to_string())),
-            "The plugin “fake:tone” on “Strings” is missing or could not start (no such plugin), so that track is silent. Its settings are kept for when it can start. Restart it to try again."
-        );
-    }
-
-    #[test]
-    fn the_notice_of_a_plugin_that_took_too_long_to_start_says_so_and_that_a_window_of_its_own_may_wait_for_an_answer() {
-        assert_eq!(
-            not_started_notice("VOCALOID", &strings(Some(tone())), &NotStarted::TookTooLong),
-            "The plugin “VOCALOID” on “Strings” took too long to start, so that track is silent. A plugin that shows a window of its own while it loads, such as an update prompt, waits for your answer there. Restart it, then answer that window. Its settings are kept."
-        );
     }
 
     #[test]

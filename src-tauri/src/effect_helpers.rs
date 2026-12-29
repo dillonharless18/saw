@@ -1,7 +1,7 @@
 use std::io;
 use std::time::{Duration, Instant};
 
-use saw_core::{Bus, Command, EffectSlotId, PluginRef, HeldIn, Project, StripKey, Track};
+use saw_core::{Command, EffectSlotId, PluginRef, HeldIn, Project, StripKey};
 use saw_engine::{Effect, Placed};
 use saw_plugin_host::{Found, Parameter, Pressed, Setting};
 
@@ -10,65 +10,11 @@ use crate::effect_start::{RunningEffect, StartsEffects};
 use crate::for_the_engine::PlaysPlugins;
 use crate::helper_starts::Wanted;
 use crate::kept_effect::{KeptEffect, ToSet};
-use crate::kept_helper::{Answered, Lent, Look, News, NotStarted, Restating, StateToGive, Taken, ToRestate, sorted};
+use crate::kept_helper::{Answered, Lent, Look, Restating, StateToGive, Taken, ToRestate, sorted};
+use crate::kept_helpers::{held_on, notice};
 use crate::plugin_helper::Starting;
 use crate::plugin_scan::name_of;
-use crate::track_of;
-use crate::what_helpers_share::{ANSWER_ITS_WINDOW, HelperAt, HelperChanges, KnobGrabbed, PluginNotice, PluginRead, SetOrLent, controls_changed};
-
-pub struct EffectOn {
-    called: String,
-    when_stopped: &'static str,
-    without_it: &'static str,
-}
-
-impl EffectOn {
-    pub fn track(track: &Track) -> Self {
-        EffectOn { called: format!("“{}”", track.name), when_stopped: "so that track is silent", without_it: "so the track plays without it" }
-    }
-
-    pub fn bus(bus: &Bus) -> Self {
-        EffectOn { called: format!("“{}”", bus.name), when_stopped: "so that bus is silent", without_it: "so the bus plays without it" }
-    }
-
-    pub fn master() -> Self {
-        EffectOn { called: "Master".to_string(), when_stopped: "so nothing is heard", without_it: "so everything plays without it" }
-    }
-}
-
-pub fn effect_stopped_notice(effect: &str, on: &EffectOn) -> String {
-    format!("The effect “{effect}” on {} stopped, {}. Restart it to hear it again.", on.called, on.when_stopped)
-}
-
-pub fn effect_contents_not_held_notice(effect: &str, on: &EffectOn) -> String {
-    format!("The effect “{effect}” on {} opened without its saved settings. SAW has kept them in the song: restart the effect to try again.", on.called)
-}
-
-pub fn effect_not_started_notice(effect: &str, on: &EffectOn, why: &NotStarted) -> String {
-    match why {
-        NotStarted::TookTooLong => format!("The effect “{effect}” on {} took too long to start, {}. {ANSWER_ITS_WINDOW}", on.called, on.without_it),
-        NotStarted::Failed(why) => format!(
-            "The effect “{effect}” on {} is missing or could not start ({why}), {}. Its settings are kept for when it can start. Restart it to try again.",
-            on.called, on.without_it
-        ),
-    }
-}
-
-fn effect_on(project: &Project, strip: StripKey) -> Option<EffectOn> {
-    match strip {
-        StripKey::Track(track) => track_of(project, track).map(EffectOn::track),
-        StripKey::Master => Some(EffectOn::master()),
-        StripKey::Bus(bus) => project.bus_with(bus).map(EffectOn::bus),
-    }
-}
-
-fn notice_of(project: &Project, strip: StripKey, effect: &str, news: &News) -> Option<String> {
-    effect_on(project, strip).map(|on| match news {
-        News::Stopped => effect_stopped_notice(effect, &on),
-        News::NotStarted(why) => effect_not_started_notice(effect, &on, why),
-        News::ContentsNotHeld => effect_contents_not_held_notice(effect, &on),
-    })
-}
+use crate::what_helpers_share::{HelperAt, HelperChanges, KnobGrabbed, PluginNotice, PluginRead, SetOrLent, controls_changed};
 
 type Chain<'a> = (StripKey, &'a [PluginRef]);
 
@@ -485,9 +431,10 @@ impl EffectHelpers {
         let mut notices = Vec::new();
         for chain in &mut self.chains {
             let strip = chain.strip;
-            for (plugin, news) in chain.effects.iter_mut().filter_map(KeptEffect::untold) {
+            for (place, kept) in chain.effects.iter_mut().enumerate() {
+                let Some((plugin, news)) = kept.untold() else { continue };
                 let effect = name_of(found, &plugin.id);
-                notices.extend(notice_of(project, strip, effect, &news).map(|words| PluginNotice { strip, words }));
+                notices.extend(held_on(project, HelperAt::Effect(strip, place)).map(|on| PluginNotice { strip, words: notice(effect, &on, &news) }));
             }
         }
         notices
@@ -503,9 +450,8 @@ mod tests {
     use std::time::Duration;
 
     use super::{
-        A_HELPER_RINGS_OUT_AT_MOST, EffectOn, Switch, chain_changes, keeps_ringing_out, places_starting, effect_contents_not_held_notice, effect_not_started_notice, effect_stopped_notice, effects_wanted, switched, switches_kept,
+        A_HELPER_RINGS_OUT_AT_MOST, Switch, chain_changes, keeps_ringing_out, places_starting, effects_wanted, switched, switches_kept,
     };
-    use crate::kept_helper::NotStarted;
     use crate::what_helpers_share::HelperChanges;
 
     const TRACK_1: StripKey = StripKey::Track(TrackId(1));
@@ -517,43 +463,6 @@ mod tests {
 
     fn lowpass() -> PluginRef {
         PluginRef { id: "au:aufx:lpas:appl".to_string(), state: Vec::new() }
-    }
-
-    #[test]
-    fn the_notice_names_the_effect_that_stopped_and_its_track() {
-        let mut project = Project::new(120.0, TimeSignature::new(4, 4));
-        let id = project.add_track_playing("Strings", Sound::Synth);
-        let track = project.tracks().iter().find(|t| t.id == id).expect("the track just added");
-        assert_eq!(effect_stopped_notice("AULowpass", &EffectOn::track(track)), "The effect “AULowpass” on “Strings” stopped, so that track is silent. Restart it to hear it again.");
-        assert_eq!(
-            effect_not_started_notice("AULowpass", &EffectOn::track(track), &NotStarted::Failed("no such plugin".to_string())),
-            "The effect “AULowpass” on “Strings” is missing or could not start (no such plugin), so the track plays without it. Its settings are kept for when it can start. Restart it to try again."
-        );
-        assert_eq!(
-            effect_not_started_notice("AULowpass", &EffectOn::track(track), &NotStarted::TookTooLong),
-            "The effect “AULowpass” on “Strings” took too long to start, so the track plays without it. A plugin that shows a window of its own while it loads, such as an update prompt, waits for your answer there. Restart it, then answer that window. Its settings are kept."
-        );
-    }
-
-    #[test]
-    fn the_notice_of_an_effects_contents_not_held_names_it_and_its_strip_and_says_they_are_kept() {
-        assert_eq!(
-            effect_contents_not_held_notice("Valhalla", &EffectOn::master()),
-            "The effect “Valhalla” on Master opened without its saved settings. SAW has kept them in the song: restart the effect to try again."
-        );
-    }
-
-    #[test]
-    fn the_notice_for_a_master_effect_says_what_is_heard_without_it() {
-        assert_eq!(effect_stopped_notice("AULowpass", &EffectOn::master()), "The effect “AULowpass” on Master stopped, so nothing is heard. Restart it to hear it again.");
-        assert_eq!(
-            effect_not_started_notice("AULowpass", &EffectOn::master(), &NotStarted::Failed("no such plugin".to_string())),
-            "The effect “AULowpass” on Master is missing or could not start (no such plugin), so everything plays without it. Its settings are kept for when it can start. Restart it to try again."
-        );
-        assert_eq!(
-            effect_not_started_notice("AULowpass", &EffectOn::master(), &NotStarted::TookTooLong),
-            "The effect “AULowpass” on Master took too long to start, so everything plays without it. A plugin that shows a window of its own while it loads, such as an update prompt, waits for your answer there. Restart it, then answer that window. Its settings are kept."
-        );
     }
 
     #[test]
@@ -587,19 +496,6 @@ mod tests {
 
         let wanted: Vec<StripKey> = effects_wanted(session.project()).into_iter().map(|(strip, _)| strip).collect();
         assert_eq!(wanted, vec![StripKey::Track(track), StripKey::Bus(drums), StripKey::Master]);
-    }
-
-    #[test]
-    fn the_notice_for_a_bus_effect_names_the_bus_and_says_it_is_silent_or_plays_without_it() {
-        let mut session = Session::new(Project::new(120.0, TimeSignature::new(4, 4)));
-        session.edit(vec![Command::AddBus { name: "Drums".to_string() }]).expect("the bus is made");
-        let bus = &session.project().buses()[0];
-
-        assert_eq!(effect_stopped_notice("AULowpass", &EffectOn::bus(bus)), "The effect “AULowpass” on “Drums” stopped, so that bus is silent. Restart it to hear it again.");
-        assert_eq!(
-            effect_not_started_notice("AULowpass", &EffectOn::bus(bus), &NotStarted::Failed("no such plugin".to_string())),
-            "The effect “AULowpass” on “Drums” is missing or could not start (no such plugin), so the bus plays without it. Its settings are kept for when it can start. Restart it to try again."
-        );
     }
 
     #[test]

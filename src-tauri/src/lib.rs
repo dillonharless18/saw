@@ -59,6 +59,7 @@ mod saved_lenses;
 mod kept_effect;
 mod helper_life;
 mod kept_helper;
+mod kept_helpers;
 mod lent_helpers;
 mod leaving;
 mod let_go;

@@ -1470,11 +1470,8 @@ impl AudioProcessor {
 
     fn tell_the_chains_where_the_run_begins(&mut self) {
         let now = self.transport(self.playing);
-        for chain in &mut self.chains {
+        for chain in every_chain_at_work(&mut self.chains, &mut self.ringing_out) {
             chain.told(now);
-        }
-        for ringing in &mut self.ringing_out {
-            ringing.chain_mut().told(now);
         }
     }
 
@@ -2514,17 +2511,9 @@ impl AudioProcessor {
         let (seq, position) = (&self.sequence, self.position);
         let rerouted = rerouted_after_a_load(seq, &self.strips);
         self.sources.keep_what_is_still_there(seq, position, rerouted);
-        for ahead in worked_ahead_at(&mut self.chains, position, seq.cycle) {
-            ahead.sources.keep_what_is_still_there(seq, ahead.at, rerouted);
-        }
-        for sources in letting_go(&mut self.chains, &mut self.leaving) {
-            sources.keep_what_is_still_there(seq, position, rerouted);
-        }
-        for ringing in &mut self.ringing_out {
-            if let Some((at, sources)) = ringing.sources_at(position, seq.cycle) {
-                sources.keep_what_is_still_there(seq, at, rerouted);
-            }
-        }
+        each_chains_set_heard_at(position, seq.cycle, &mut self.chains, &mut self.leaving, &mut self.ringing_out, |set| {
+            set.sources.keep_what_is_still_there(seq, set.at, rerouted);
+        });
         for through in &mut self.instruments {
             through.keep(|key| seq.heard_until_of(key, position), rerouted);
         }
@@ -2632,7 +2621,7 @@ impl AudioProcessor {
     }
 
     fn every_set_of_sources(&mut self) -> impl Iterator<Item = &mut Sources> {
-        every_set_of(&mut self.sources, &mut self.chains, &mut self.leaving, &mut self.ringing_out)
+        every_set_of(&mut self.sources, &mut self.chains, &mut self.leaving, &mut self.ringing_out).map(|(_, sources)| sources)
     }
 
     fn furthest_lead(&mut self) -> u64 {
@@ -2684,26 +2673,20 @@ impl AudioProcessor {
     }
 
     fn fill_the_strips_worked_ahead_of(&mut self, position: u64) {
-        let (seq, instruments, fade) = (&self.sequence, &self.instruments, self.fade);
-        for ahead in worked_ahead_at(&mut self.chains, position, seq.cycle) {
-            ahead.sources.catch_up_to(seq, ahead.at, played_ahead_on(instruments, ahead.track));
-            self.strips.take_all(ahead.sources.next_samples(ahead.at, fade.heard_after_a_lead(ahead.at - position)));
-        }
-        for sources in letting_go(&mut self.chains, &mut self.leaving) {
-            self.strips.take_all(sources.next_samples(position, fade.now()));
-        }
-        for ringing in &mut self.ringing_out {
-            if let Some((at, sources)) = ringing.sources_at(position, seq.cycle) {
-                self.strips.take_all(sources.next_samples(at, fade.heard_after_a_lead(at - position)));
+        let (seq, instruments, fade, strips) = (&self.sequence, &self.instruments, self.fade, &mut self.strips);
+        each_chains_set_heard_at(position, seq.cycle, &mut self.chains, &mut self.leaving, &mut self.ringing_out, |set| {
+            if let Some(track) = set.worked_ahead_for {
+                set.sources.catch_up_to(seq, set.at, played_ahead_on(instruments, track));
             }
-        }
+            strips.take_all(set.sources.next_samples(set.at, fade.heard_after_a_lead(set.at - position)));
+        });
         self.free_the_chains_gone_quiet();
     }
 
     fn ring_on_held_at_the_end(&mut self, frames_left: usize) {
         self.glide_the_mix();
         let (position, fade) = (self.position, self.fade.now());
-        for sources in every_set_of(&mut self.sources, &mut self.chains, &mut self.leaving, &mut self.ringing_out) {
+        for sources in every_set_of(&mut self.sources, &mut self.chains, &mut self.leaving, &mut self.ringing_out).map(|(_, sources)| sources) {
             self.strips.take_all(sources.next_samples(position, fade));
         }
         self.free_the_chains_gone_quiet();
@@ -2766,8 +2749,8 @@ impl AudioProcessor {
 
     fn hand_over_what_rings_on(&mut self) {
         let ringing = &mut self.ringing_past_the_end;
-        self.sources.hand_over_what_rings_on(ringing);
-        for sources in self.chains.iter_mut().filter_map(|chain| chain.sources_heard()) {
+        let every_set = every_set_of(&mut self.sources, &mut self.chains, &mut self.leaving, &mut self.ringing_out);
+        for (_, sources) in every_set.filter(|(holder, _)| matches!(holder, Holder::ThePlayhead | Holder::AChain)) {
             sources.hand_over_what_rings_on(ringing);
         }
     }
@@ -2870,19 +2853,53 @@ fn played_through_an_instrument(instruments: &[PlayedThrough], track: u32) -> bo
     instruments.iter().any(|through| through.plays(track))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Holder {
+    ThePlayhead,
+    AChain,
+    AChainLeaving,
+    AChainRingingOut,
+}
+
 fn every_set_of<'a>(
     sources: &'a mut Sources,
     chains: &'a mut [Box<EffectChain>],
     leaving: &'a mut [Box<EffectChain>],
     ringing_out: &'a mut [RingingOut],
-) -> impl Iterator<Item = &'a mut Sources> {
-    let ringing_out = ringing_out.iter_mut().map(RingingOut::chain_mut);
-    let chains = chains.iter_mut().map(|chain| &mut **chain).chain(leaving.iter_mut().map(|chain| &mut **chain)).chain(ringing_out);
-    std::iter::once(sources).chain(chains.filter_map(|chain| chain.sources_heard()))
+) -> impl Iterator<Item = (Holder, &'a mut Sources)> {
+    let chains = chains.iter_mut().filter_map(|chain| Some((Holder::AChain, chain.sources_heard()?)));
+    let leaving = leaving.iter_mut().filter_map(|chain| Some((Holder::AChainLeaving, chain.sources_heard()?)));
+    let ringing_out = ringing_out.iter_mut().filter_map(|ringing| Some((Holder::AChainRingingOut, ringing.chain_mut().sources_heard()?)));
+    std::iter::once((Holder::ThePlayhead, sources)).chain(chains).chain(leaving).chain(ringing_out)
 }
 
-fn letting_go<'a>(chains: &'a mut [Box<EffectChain>], leaving: &'a mut [Box<EffectChain>]) -> impl Iterator<Item = &'a mut Sources> {
-    chains.iter_mut().chain(leaving.iter_mut()).filter_map(|chain| chain.sources_letting_go())
+struct SetHeardAt<'a> {
+    sources: &'a mut Sources,
+    at: u64,
+    worked_ahead_for: Option<u32>,
+}
+
+fn each_chains_set_heard_at(
+    position: u64,
+    cycle: Cycle,
+    chains: &mut [Box<EffectChain>],
+    leaving: &mut [Box<EffectChain>],
+    ringing_out: &mut [RingingOut],
+    mut each: impl FnMut(SetHeardAt<'_>),
+) {
+    for ahead in worked_ahead_at(chains, position, cycle) {
+        each(SetHeardAt { sources: ahead.sources, at: ahead.at, worked_ahead_for: Some(ahead.track) });
+    }
+    for sources in chains.iter_mut().chain(leaving.iter_mut()).filter_map(|chain| chain.sources_letting_go()) {
+        each(SetHeardAt { sources, at: position, worked_ahead_for: None });
+    }
+    for (at, sources) in ringing_out.iter_mut().filter_map(|ringing| ringing.sources_at(position, cycle)) {
+        each(SetHeardAt { sources, at, worked_ahead_for: None });
+    }
+}
+
+fn every_chain_at_work<'a>(chains: &'a mut [Box<EffectChain>], ringing_out: &'a mut [RingingOut]) -> impl Iterator<Item = &'a mut EffectChain> {
+    chains.iter_mut().map(|chain| &mut **chain).chain(ringing_out.iter_mut().map(RingingOut::chain_mut))
 }
 
 fn worked_ahead_at(chains: &mut [Box<EffectChain>], frame: u64, cycle: Cycle) -> impl Iterator<Item = WorkedAhead<'_>> {

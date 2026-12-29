@@ -2750,7 +2750,7 @@ impl AudioProcessor {
     fn hand_over_what_rings_on(&mut self) {
         let ringing = &mut self.ringing_past_the_end;
         let every_set = every_set_of(&mut self.sources, &mut self.chains, &mut self.leaving, &mut self.ringing_out);
-        for (_, sources) in every_set.filter(|(holder, _)| matches!(holder, Holder::ThePlayhead | Holder::AChain)) {
+        for (_, sources) in every_set.filter(|(holder, _)| holder.can_hold_a_held_voice()) {
             sources.hand_over_what_rings_on(ringing);
         }
     }
@@ -2853,12 +2853,18 @@ fn played_through_an_instrument(instruments: &[PlayedThrough], track: u32) -> bo
     instruments.iter().any(|through| through.plays(track))
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy)]
 enum Holder {
     ThePlayhead,
     AChain,
     AChainLeaving,
     AChainRingingOut,
+}
+
+impl Holder {
+    fn can_hold_a_held_voice(self) -> bool {
+        matches!(self, Holder::ThePlayhead | Holder::AChain)
+    }
 }
 
 fn every_set_of<'a>(

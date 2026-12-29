@@ -72,9 +72,14 @@ impl Levels {
         Levels { now: now.max(quiet), before: before.max(quiet), quiet }
     }
 
-    fn amplitude_over_quiet(&self, level: f32) -> f32 {
-        (amplitude(level).powi(2) - amplitude(self.quiet).powi(2)).max(0.0).sqrt()
+    fn amplitude_rise_over_quiet(self) -> f32 {
+        let quiet = amplitude(self.quiet);
+        amplitude_over(amplitude(self.now), quiet) - amplitude_over(amplitude(self.before), quiet)
     }
+}
+
+fn amplitude_over(level: f32, quiet: f32) -> f32 {
+    (level * level - quiet * quiet).max(0.0).sqrt()
 }
 
 fn onset_strength(envelope: &Envelope, rise: impl Fn(Levels) -> f32) -> Vec<f32> {
@@ -91,7 +96,7 @@ fn onset_strength(envelope: &Envelope, rise: impl Fn(Levels) -> f32) -> Vec<f32>
 }
 
 fn accents(envelope: &Envelope) -> Vec<f32> {
-    onset_strength(envelope, |levels| levels.amplitude_over_quiet(levels.now) - levels.amplitude_over_quiet(levels.before))
+    onset_strength(envelope, Levels::amplitude_rise_over_quiet)
 }
 
 fn rises(envelope: &Envelope) -> Vec<f32> {
@@ -366,7 +371,7 @@ mod tests {
     const LOUD_GAIN: f32 = 0.5;
     const SOFT_GAIN: f32 = 0.05;
     const SOFT_HIT_SECONDS: f32 = 1.5;
-    const WITHIN_ITS_OWN_STRENGTH: f32 = 0.05;
+    const WITHIN_SHARE_OF_ITS_LEVEL: f32 = 0.05;
 
     struct Burst {
         at_seconds: f32,
@@ -414,6 +419,6 @@ mod tests {
         let accents = accents(&envelope);
         let (loud, soft) = (accent_near(&accents, FIRST_HIT_SECONDS, frame_seconds), accent_near(&accents, SOFT_HIT_SECONDS, frame_seconds));
         let level_says = SOFT_GAIN / LOUD_GAIN;
-        assert!((soft / loud - level_says).abs() <= WITHIN_ITS_OWN_STRENGTH * level_says, "loud {loud}, soft {soft}: {} where its level says {level_says}", soft / loud);
+        assert!((soft / loud - level_says).abs() <= WITHIN_SHARE_OF_ITS_LEVEL * level_says, "loud {loud}, soft {soft}: {} where its level says {level_says}", soft / loud);
     }
 }

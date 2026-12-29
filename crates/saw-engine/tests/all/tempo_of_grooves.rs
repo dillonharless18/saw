@@ -19,6 +19,9 @@ const TIMES_TIMED: usize = 5;
 const FASTEST_BETWEEN_THE_TABLES_STEPS: f32 = 158.9;
 const SLOW_ROCK_BPM: f32 = 80.0;
 const LOOPS_LONG_ENOUGH_FOR_SLOW_ROCKS_BEAT: [f64; 3] = [8.0, 10.0, SECONDS_PLAYED];
+const LOOPS_TOO_SHORT_FOR_SLOW_ROCKS_BEAT: [f64; 2] = [SECONDS_OF_THE_SHORTEST_LOOP, SECONDS_OF_A_SHORT_LOOP];
+const TEMPOS_THE_LATE_SWING_READ_THREE_QUARTERS_OF: [f32; 3] = [125.0, 145.0, 150.0];
+const LOOPS_THE_LATE_SWING_READ_THREE_QUARTERS_OVER: [f64; 4] = [SECONDS_OF_A_SHORT_LOOP, 8.0, 10.0, SECONDS_PLAYED];
 const TEMPOS_BETWEEN_THE_TABLES_STEPS: [f32; 6] = [72.5, 88.8, 101.3, 117.7, 133.3, FASTEST_BETWEEN_THE_TABLES_STEPS];
 
 type Hit = (u64, Pad, u8);
@@ -328,11 +331,25 @@ fn the_fast_grooves_bug_672_names_read_their_tempo_or_its_half_or_double_over_16
 }
 
 #[test]
-fn rock_and_busy_rock_at_80_read_80_over_8_s_and_longer() {
+fn rock_and_busy_rock_at_80_read_80_over_8_s_and_longer_and_stay_on_the_card_below() {
     for groove in [rock(), busy_rock()] {
         for seconds in LOOPS_LONG_ENOUGH_FOR_SLOW_ROCKS_BEAT {
             let read = groove.read_over(SLOW_ROCK_BPM, seconds);
             assert_eq!(reading(read, SLOW_ROCK_BPM), Reading::Played, "{} over {seconds} s read {read}", groove.name);
+        }
+        for seconds in LOOPS_TOO_SHORT_FOR_SLOW_ROCKS_BEAT {
+            let read = groove.read_over(SLOW_ROCK_BPM, seconds);
+            assert_ne!(reading(read, SLOW_ROCK_BPM), Reading::Wrong, "{} over {seconds} s read {read}", groove.name);
+        }
+    }
+}
+
+#[test]
+fn swung_eighths_played_late_and_unevenly_read_their_tempo_where_they_read_three_quarters_of_it() {
+    for bpm in TEMPOS_THE_LATE_SWING_READ_THREE_QUARTERS_OF {
+        for seconds in LOOPS_THE_LATE_SWING_READ_THREE_QUARTERS_OVER {
+            let read = swung_eighths_played_late_and_unevenly().read_over(bpm, seconds);
+            assert_eq!(reading(read, bpm), Reading::Played, "{bpm} over {seconds} s read {read}");
         }
     }
 }

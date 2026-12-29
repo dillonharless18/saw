@@ -60,25 +60,37 @@ pub fn rhythm(samples: &[f32], rate: u32) -> Option<Rhythm> {
     })
 }
 
-fn onset_strength(envelope: &Envelope, rise: impl Fn(f32, f32) -> f32) -> Vec<f32> {
+#[derive(Debug, Clone, Copy)]
+struct Levels {
+    now: f32,
+    before: f32,
+}
+
+impl Levels {
+    fn floored(now: f32, before: f32, quiet: f32) -> Self {
+        Levels { now: now.max(quiet), before: before.max(quiet) }
+    }
+}
+
+fn onset_strength(envelope: &Envelope, rise: impl Fn(Levels) -> f32) -> Vec<f32> {
     let quiet = envelope.quiet_level();
     let bands = envelope.onset_bands();
     (0..bands[0].len())
         .map(|frame| {
             bands
                 .iter()
-                .map(|band| rise(band[frame].max(quiet), envelope.loudest_recently(band, frame).max(quiet)).max(0.0))
+                .map(|band| rise(Levels::floored(band[frame], envelope.loudest_recently(band, frame), quiet)).max(0.0))
                 .sum()
         })
         .collect()
 }
 
 fn accents(envelope: &Envelope) -> Vec<f32> {
-    onset_strength(envelope, |now, before| amplitude(now) - amplitude(before))
+    onset_strength(envelope, |levels| amplitude(levels.now) - amplitude(levels.before))
 }
 
 fn rises(envelope: &Envelope) -> Vec<f32> {
-    onset_strength(envelope, |now, before| now - before)
+    onset_strength(envelope, |levels| levels.now - levels.before)
 }
 
 fn lag_of(bpm: f32, frame_seconds: f32) -> f32 {

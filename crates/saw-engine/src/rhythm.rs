@@ -334,3 +334,45 @@ fn swing(strength: &[f32], beats: &[f32]) -> Option<Swing> {
     }
     None
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const RATE: u32 = 48_000;
+    const RING_SECONDS: f32 = 0.2;
+    const FIRST_HIT_SECONDS: f32 = 0.1;
+    const SECOND_HIT_SECONDS: f32 = 0.25;
+    const PEAK_WITHIN_FRAMES: usize = 10;
+    const UNDER_ITS_OWN_ACCENT: f32 = 0.8;
+
+    fn ringing_bursts(starts: &[f32]) -> Vec<f32> {
+        let mut seed = 1u32;
+        let mut noise = move || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 8) as f32 / (1u32 << 23) as f32 - 1.0
+        };
+        let mut samples = vec![0.0f32; RATE as usize];
+        for &start in starts {
+            let first = (start * RATE as f32) as usize;
+            for (n, sample) in samples[first..].iter_mut().enumerate() {
+                *sample += 0.5 * noise() * (-(n as f32 / RATE as f32) / RING_SECONDS).exp();
+            }
+        }
+        samples
+    }
+
+    fn accent_near(accents: &[f32], seconds: f32, frame_seconds: f32) -> f32 {
+        let frame = (seconds / frame_seconds).round() as usize;
+        accents[frame.saturating_sub(PEAK_WITHIN_FRAMES)..frame + PEAK_WITHIN_FRAMES].iter().copied().fold(0.0, f32::max)
+    }
+
+    #[test]
+    fn known_bug_702_a_hit_struck_while_another_still_rings_reads_well_under_its_own_accent() {
+        let envelope = Envelope::of(&ringing_bursts(&[FIRST_HIT_SECONDS, SECOND_HIT_SECONDS]), RATE);
+        let frame_seconds = envelope.hop as f32 / RATE as f32;
+        let accents = accents(&envelope);
+        let (first, second) = (accent_near(&accents, FIRST_HIT_SECONDS, frame_seconds), accent_near(&accents, SECOND_HIT_SECONDS, frame_seconds));
+        assert!(second < UNDER_ITS_OWN_ACCENT * first, "first {first}, second {second}");
+    }
+}

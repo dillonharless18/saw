@@ -77,7 +77,7 @@ export function stroked(before: Stroke, spots: readonly Spot[], chosenKeys: Read
   return after;
 }
 
-const velocityIn = (stroke: Stroke, note: NoteView) => stroke.get(noteKey(note)) ?? note.velocity;
+const velocityIn = (stroke: Stroke, note: NoteView, key = noteKey(note)) => stroke.get(key) ?? note.velocity;
 
 export function withStroke(notes: NoteView[], stroke: Stroke): NoteView[] {
   if (stroke.size === 0) return notes;
@@ -102,7 +102,7 @@ export function velocityBars(notes: readonly NoteView[], selection: readonly Not
     .filter(({ x }) => x >= -BAR_REACH && x <= axis.width + BAR_REACH)
     .map(({ note, x }): VelocityBar => {
       const key = noteKey(note);
-      const velocity = stroke.get(key) ?? note.velocity;
+      const velocity = velocityIn(stroke, note, key);
       return { clipId: note.clipId, noteId: note.noteId, x, velocity, top: barTop(velocity, height), chosen: chosenKeys.has(key) };
     });
 }

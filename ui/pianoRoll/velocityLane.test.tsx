@@ -345,4 +345,18 @@ describe("velocity as you drag", () => {
     await act(async () => bridge.velocityAsYouDragHeard(true));
     expect(strengths().map(({ strength }) => strength)).toEqual([velocityAlpha(100), velocityAlpha(100)]);
   });
+
+  it("leaves no stroke behind when turned off mid-drag and on again after it", async () => {
+    const { bridge } = await renderWatched();
+    await act(async () => {
+      pressOnBar(HIGH_X, TOP);
+      moveTo(HIGH_X, MIDDLE);
+    });
+
+    await act(async () => bridge.velocityAsYouDragHeard(false));
+    await act(async () => letGoWithEscape(HIGH_X, MIDDLE));
+    await act(async () => bridge.velocityAsYouDragHeard(true));
+
+    expect(rollDraws(64)).toBe(false);
+  });
 });

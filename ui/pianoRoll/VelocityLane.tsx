@@ -38,10 +38,6 @@ export function VelocityLane({ notes, selection, viewport, gutter, strength = SO
   const followPointer = usePointerDrag();
   const latest = useRef({ notes, selection, viewport, onSet, onStroke });
   latest.current = { notes, selection, viewport, onSet, onStroke };
-  const showStroking = (now: Stroking | null) => {
-    setStroking(now);
-    latest.current.onStroke(now?.stroke ?? NO_STROKE);
-  };
 
   function press(event: React.MouseEvent<HTMLDivElement>) {
     const row = event.currentTarget;
@@ -50,6 +46,11 @@ export function VelocityLane({ notes, selection, viewport, gutter, strength = SO
     const pressed = spotInPlot(row, event, gutter);
     if (pressed.x < 0 || !withinThePlot(pressed.y, PLOT_HEIGHT, PLOT_EDGE_REACH)) return;
     event.preventDefault();
+    const reportStroke = latest.current.onStroke;
+    const showStroking = (now: Stroking | null) => {
+      setStroking(now);
+      reportStroke(now?.stroke ?? NO_STROKE);
+    };
     const spots = spotsOf(notes);
     const chosenKeys = noteKeys(selection);
     let last = pressed;

@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use std::fmt;
-use std::fs::{self, File};
+use std::fs::File;
 use std::io::{self, BufReader, ErrorKind};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
@@ -10,7 +10,7 @@ use saw_core::{StressesToKeep, WordStressChange, WordStresses};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
-use crate::kept_file::{text_within, text_written};
+use crate::kept_file::{self, text_within, text_written, why_not_changed};
 use crate::{AppState, backups, files, lock};
 
 const LEARNED_NAME: &str = "word-stresses";
@@ -18,7 +18,6 @@ const LEARNED_FILE: &str = "word-stresses.json";
 const FORMAT: &str = "saw-word-stresses";
 const VERSION: u32 = 1;
 const MOST_BYTES: u64 = 1024 * 1024;
-const MOST_SET_ASIDE_IN_A_DAY: u32 = 99;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -167,15 +166,6 @@ fn why_not_opened(error: &io::Error) -> String {
     }
 }
 
-fn why_not_changed(error: &io::Error) -> String {
-    match error.kind() {
-        ErrorKind::StorageFull | ErrorKind::QuotaExceeded => "the disk is full".to_string(),
-        ErrorKind::PermissionDenied => "SAW is not allowed to change the file or its folder".to_string(),
-        ErrorKind::ReadOnlyFilesystem => "the disk cannot be written to".to_string(),
-        _ => format!("the file could not be changed ({error})"),
-    }
-}
-
 enum Unread {
     NotOurs,
     Newer,
@@ -228,24 +218,8 @@ fn learned_in(file: &Path) -> Result<WordStresses, ListTrouble> {
     }
 }
 
-fn damaged_names(file: &Path, date: &str) -> impl Iterator<Item = PathBuf> {
-    let numbered = (2..=MOST_SET_ASIDE_IN_A_DAY).map(|nth| format!("-{nth}"));
-    std::iter::once(String::new()).chain(numbered).map(move |nth| file.with_file_name(format!("{LEARNED_NAME}.damaged-{date}{nth}.json")))
-}
-
-fn free_name(file: &Path, date: &str) -> Result<PathBuf, String> {
-    damaged_names(file, date)
-        .find_map(|name| match name.symlink_metadata() {
-            Ok(_) => None,
-            Err(error) if error.kind() == ErrorKind::NotFound => Some(Ok(name)),
-            Err(error) => Some(Err(why_not_changed(&error))),
-        })
-        .unwrap_or_else(|| Err(format!("{MOST_SET_ASIDE_IN_A_DAY} damaged lists were already set aside today")))
-}
-
 fn set_aside(file: &Path, date: &str) -> Result<String, String> {
-    let aside = free_name(file, date)?;
-    fs::rename(file, &aside).map_err(|error| why_not_changed(&error))?;
+    let aside = kept_file::set_aside(file, LEARNED_NAME, date)?;
     Ok(aside.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default())
 }
 

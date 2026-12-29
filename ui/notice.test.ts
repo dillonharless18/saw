@@ -28,10 +28,10 @@ const table: [string, Notice | null, NoticeEvent, Notice | null][] = [
   ["said in place of its own does not come back once dismissed", null, saidInPlaceOfOwn("export", "Still exporting…"), null],
   ["joined shows alone on an empty line", null, joined("settings set aside", "Settings were set aside."), { from: "settings set aside", words: "Settings were set aside." }],
   [
-    "joined adds its words after another's, which keeps its sayer and loses its button",
+    "joined adds its words after another's, and the whole is the joiner's, with no button",
     stopped,
     joined("settings set aside", "Settings were set aside."),
-    { from: "plugin stopped", words: "The plugin on “Keys” stopped. Settings were set aside." },
+    { from: "settings set aside", words: "The plugin on “Keys” stopped. Settings were set aside." },
   ],
 ];
 

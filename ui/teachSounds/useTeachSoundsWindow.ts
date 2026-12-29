@@ -18,7 +18,7 @@ import {
 } from "./teachSoundsState";
 
 export const NOTHING_IN_THE_TAKE_CHANGED = "Nothing in the take changed.";
-const TAKE_FIXED = "take fixed";
+const TAKE_FIX = "take fix";
 
 export interface TeachSoundsShell {
   readonly bridge: Pick<Bridge, "takeFixed">;
@@ -36,8 +36,8 @@ export function useTeachSoundsWindow({ bridge, projectsOpened, showChangeMadeEls
 
   const applyToTheTake = () => {
     bridge.takeFixed().then(
-      (project) => (project === null ? tell(said(TAKE_FIXED, NOTHING_IN_THE_TAKE_CHANGED)) : showChangeMadeElsewhere(project)),
-      (why: unknown) => tell(said(TAKE_FIXED, messageOf(why))),
+      (project) => (project === null ? tell(said(TAKE_FIX, NOTHING_IN_THE_TAKE_CHANGED)) : showChangeMadeElsewhere(project)),
+      (why: unknown) => tell(said(TAKE_FIX, messageOf(why))),
     );
   };
 

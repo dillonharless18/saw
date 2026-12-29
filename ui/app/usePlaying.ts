@@ -11,7 +11,7 @@ import { MIC_REFUSED, NO_MICROPHONE, USE_HEADPHONES, forgetHeadphonesTold, headp
 import type { LatestRef } from "./latest";
 
 const RECORDING_REFUSED = "recording refused";
-const VOICE = "recording voice";
+const VOICE_RECORDING = "voice recording";
 
 export interface PlayingShell {
   readonly bridge: Bridge;
@@ -53,7 +53,7 @@ export function usePlaying({ bridge, chat, latest, takeUnderway, setPlayheadTick
     if (shownTrack === null) return;
     const refusal = whyRecordingIsRefused(recordingAsked(whole, shownTrack, onDrumTrack, keyboards));
     if (refusal) return tell(said(RECORDING_REFUSED, refusal));
-    tell(cleared(RECORDING_REFUSED, VOICE));
+    tell(cleared(RECORDING_REFUSED, VOICE_RECORDING));
     const hums = whole !== null && recordsVoice(whole, shownTrack);
     takeAskedFor.current = true;
     bridge
@@ -61,11 +61,11 @@ export function usePlaying({ bridge, chat, latest, takeUnderway, setPlayheadTick
       .then((answer) => {
         if (answer === "noMicrophone") {
           takeAskedFor.current = false;
-          return tell(said(VOICE, NO_MICROPHONE));
+          return tell(said(VOICE_RECORDING, NO_MICROPHONE));
         }
         if (!hums || headphonesTold()) return;
         rememberHeadphonesTold();
-        tell(said(VOICE, USE_HEADPHONES));
+        tell(said(VOICE_RECORDING, USE_HEADPHONES));
       })
       .catch((error) => {
         takeAskedFor.current = false;
@@ -77,7 +77,7 @@ export function usePlaying({ bridge, chat, latest, takeUnderway, setPlayheadTick
     () =>
       bridge.onMicRefused(() => {
         forgetHeadphonesTold();
-        tell(said(VOICE, MIC_REFUSED));
+        tell(said(VOICE_RECORDING, MIC_REFUSED));
       }),
     [bridge],
   );

@@ -11,7 +11,7 @@ import type { FileWork } from "./useFileWork";
 import { cleared, refusal, said, type Tell } from "../notice";
 
 const MEASURING = "Measuring example";
-const MEASURING_EXAMPLES = "tone measuring";
+const MEASURING_EXAMPLES = "measuring examples";
 const TONE_NOT_ACCEPTED = "Could not set the tone";
 const SWING_NOT_SWITCHED = "Could not switch the tone's swing";
 

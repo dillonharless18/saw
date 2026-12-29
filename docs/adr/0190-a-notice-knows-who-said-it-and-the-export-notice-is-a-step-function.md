@@ -7,7 +7,7 @@ Architecture review 2026-12-28, pattern E with change 5, and pattern A with chan
 ## Decision
 
 - **A notice is `{ from, words, action? }`** (`ui/notice.ts`). `from` names the sayer: a constant in each hook, and for a refused change `refusal(heading)`. Names are compared whole.
-- **`noticeAfter(now, event)`** decides what the line shows next. The events are the six things hooks did to the line: say, say if the line is empty, say in place of one's own, join, clear one's own, let go of one's own (words stay, button and claim go), empty. Hooks get `tell(event)`; App runs it through `noticeAfter`.
+- **`noticeAfter(now, event)`** decides what the line shows next. The events are the things hooks did to the line: say, say if the line is empty, say in place of one's own, join (the joined words are the joiner's), clear one's own, let go of one's own (words stay, button and claim go), empty. Hooks get `tell(event)`; App runs it through `noticeAfter`.
 - **The button comes with the notice** as an `action`: teach your sounds, Show in Finder, Restart, the word-stress list's action. Restart also needs the stop it came with to still be the stop of the project shown.
 - **The export's notice is `exportStep(state, event) -> { next, action }`** (`ui/exportNotice.ts`), in the shape of `leavingStep` (`ui/leaving.ts`). The action says what to tell the line and whether to start or stop the 15 s timer. `useExportNotice` keeps the state and the timer and carries the action out. Its rules are tested by playing events through `exportStep` and `noticeAfter`.
 

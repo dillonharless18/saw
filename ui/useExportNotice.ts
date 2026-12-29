@@ -28,12 +28,8 @@ export function useExportNotice(bridge: Bridge, tell: Tell) {
   useEffect(() => bridge.onExportFinished((ended) => run({ kind: "finished", ended })), [bridge, run]);
   useEffect(() => stopTimer, [stopTimer]);
 
-  const starting = useCallback(() => {
-    run({ kind: "started" });
-    return state.current.news;
-  }, [run]);
-
-  const replied = useCallback((newsBefore: number, exporting: string | null) => run({ kind: "replied", newsBefore, exporting }), [run]);
+  const starting = useCallback(() => run({ kind: "started" }), [run]);
+  const replied = useCallback((exporting: string | null) => run({ kind: "replied", exporting }), [run]);
 
   return { starting, replied };
 }

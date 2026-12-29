@@ -91,6 +91,8 @@ import { useStrip } from "./strip/useStrip";
 import { onStrip, stripInContext } from "./strip/stripChoice";
 
 const DEFAULT_GRID = 240;
+const CHECKS_REFUSED = "checks refused";
+const REPEATS_PRESSED = "repeats pressed";
 const NONE_SET_ASIDE: SetAsideView[] = [];
 
 export interface AppProps {
@@ -200,7 +202,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   const { show, showOrSay, showChangeMadeElsewhere, handStep, edit, undoStep, stepOrSay, editOrSay, discardAnswer } = edits;
   const askerAside = useCallback(() => chat.current?.askerAside() ?? null, []);
   const tone = useTone({ bridge, fileWork, wholeNow, showChangeMadeElsewhere, tell, projectsOpened, askerAside });
-  const sayChecksRefused = useCallback((why: string) => tell(said("checks", why)), [tell]);
+  const sayChecksRefused = useCallback((why: string) => tell(said(CHECKS_REFUSED, why)), [tell]);
   const checks = useChecks({ shown: project, whole, projectsOpened, bridge, onProject: showChangeMadeElsewhere, onRefused: sayChecksRefused });
   const stressList = useStressList({ bridge, tell });
 
@@ -254,7 +256,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
 
   latest.current.onScreen = { selected: onScreenSelection, showing: shownTrack, inView };
 
-  const sayRepeatsPressed = useCallback((words: string) => tell(said("repeats pressed", words)), [tell]);
+  const sayRepeatsPressed = useCallback((words: string) => tell(said(REPEATS_PRESSED, words)), [tell]);
   const notes = useNoteActions({ bridge, project, chosenNotes, selection, picked, setPicked, grid, latest, playheadNow, clipboard, selectionBeforeStep, stepsKeepingTheSelection, handStep, showOrSay, stepOrSay, edit, setDragEffect, tell });
   const { copy, editOnRoll, showDragEffect, auditionPad, setVelocities, setVelocitiesKeepingSelection } = notes;
   const swing = useSwing({ selection, grid, tone: whole?.tone ?? null, edit });

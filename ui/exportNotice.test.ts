@@ -27,23 +27,21 @@ interface Run {
 
 const startedAt: Run = { state: EXPORT_AT_REST, line: null, timing: false };
 
-function eventOf(step: Step, run: Run, newsAtStart: number): ExportEvent {
+function eventOf(step: Step, run: Run): ExportEvent {
   if (step.kind === "start") return { kind: "started" };
-  if (step.kind === "reply") return { kind: "replied", newsBefore: newsAtStart, exporting: step.exporting };
+  if (step.kind === "reply") return { kind: "replied", exporting: step.exporting };
   if (step.kind === "longWhile" && !run.timing) throw new Error("the long-while timer fired without being started");
   return step as ExportEvent;
 }
 
 function after(steps: readonly Step[]): Run {
   let run = startedAt;
-  let newsAtStart = 0;
   for (const step of steps) {
     if (step.kind === "line") {
       run = { ...run, line: noticeAfter(run.line, step.event) };
       continue;
     }
-    if (step.kind === "start") newsAtStart = run.state.news;
-    const { next, action } = exportStep(run.state, eventOf(step, run, newsAtStart));
+    const { next, action } = exportStep(run.state, eventOf(step, run));
     const timing = action.timer === "start" ? true : action.timer === "stop" ? false : run.timing;
     run = { state: next, line: action.tell ? noticeAfter(run.line, action.tell) : run.line, timing };
   }

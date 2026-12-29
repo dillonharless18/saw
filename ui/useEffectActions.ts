@@ -7,7 +7,8 @@ import { MASTER_STRIP, effectAdded, effectMovedLast, effectRemoved, effectSwitch
 import { chainActionsOf, type EffectActions, type MoveEffect, type StripEffects } from "./TrackEffects";
 
 const EFFECTS_NOT_CHANGED = "Could not change the effects";
-const PLUGIN_WINDOW = "plugin window";
+const EFFECT_WINDOW = "effect window";
+const EFFECT_RESTART = "effect restart";
 
 export interface EffectsShell {
   readonly bridge: Bridge;
@@ -30,12 +31,12 @@ export function useEffectActions({ bridge, whole, plugins, stepOrSay, rescanPlug
       onEffect: (of, choice) => whenChosen(choice, rescanPlugins, (id) => changeEffects(effectAdded(of, id))),
       onOpen: (of, place) => {
         if (isDrawnBySaw(effectsNow.current, effectIdAt(wholeNow.current, { of, place }))) return openDrawn({ of, place });
-        bridge.openEffectWindow(of, place).catch((error) => tell(said(PLUGIN_WINDOW, messageOf(error))));
+        bridge.openEffectWindow(of, place).catch((error) => tell(said(EFFECT_WINDOW, messageOf(error))));
       },
       onRemove: (of, place) => changeEffects(effectRemoved(of, place)),
       onSwitch: (of, place, on) => changeEffects(effectSwitched(of, place, on)),
       onRestart: (of) => {
-        bridge.restartPlugin(of).catch((error) => tell(said(PLUGIN_WINDOW, messageOf(error))));
+        bridge.restartPlugin(of).catch((error) => tell(said(EFFECT_RESTART, messageOf(error))));
       },
     };
     const moveEffect: MoveEffect = (from, place, onto, effectsOnto) => changeEffects(effectMovedLast(from, place, onto, effectsOnto));

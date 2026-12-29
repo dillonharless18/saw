@@ -6,7 +6,8 @@ import { atRest, healthAfter, isTrouble, newListNotStarted, newListStarted, NO_T
 import { cleared, emptied, said, type Tell } from "../notice";
 
 const LIST_TROUBLE = "word stress list trouble";
-const LIST = "word stress list";
+const NEW_LIST = "new word stress list";
+const LIST_IN_FINDER = "word stress list in finder";
 
 export interface StressListShell {
   readonly bridge: Pick<Bridge, "startNewWordStressList" | "showInFinder">;
@@ -30,16 +31,16 @@ export function useStressList({ bridge, tell }: StressListShell) {
   const act = useCallback(
     (action: ListAction) => {
       if (action.type === "showInFinder") {
-        bridge.showInFinder(action.path).catch((error: unknown) => tell(said(LIST, messageOf(error))));
+        bridge.showInFinder(action.path).catch((error: unknown) => tell(said(LIST_IN_FINDER, messageOf(error))));
         return;
       }
       tell(emptied);
       bridge.startNewWordStressList().then(
         (keptAs) => {
           health.current = atRest(health.current);
-          tell(said(LIST, newListStarted(keptAs)));
+          tell(said(NEW_LIST, newListStarted(keptAs)));
         },
-        (error: unknown) => tell(said(LIST, newListNotStarted(messageOf(error)))),
+        (error: unknown) => tell(said(NEW_LIST, newListNotStarted(messageOf(error)))),
       );
     },
     [bridge, tell],

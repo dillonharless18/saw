@@ -8,6 +8,7 @@ const EXPORT_FINISHED = "export finished";
 
 export interface ExportNotice {
   readonly news: number;
+  readonly newsAtStart: number;
   readonly spoken: boolean;
   readonly startedSinceSpoken: boolean;
   readonly progress: ExportProgress | null;
@@ -15,11 +16,11 @@ export interface ExportNotice {
   readonly timing: boolean;
 }
 
-export const EXPORT_AT_REST: ExportNotice = { news: 0, spoken: false, startedSinceSpoken: false, progress: null, longWhile: false, timing: false };
+export const EXPORT_AT_REST: ExportNotice = { news: 0, newsAtStart: 0, spoken: false, startedSinceSpoken: false, progress: null, longWhile: false, timing: false };
 
 export type ExportEvent =
   | { readonly kind: "started" }
-  | { readonly kind: "replied"; readonly newsBefore: number; readonly exporting: string | null }
+  | { readonly kind: "replied"; readonly exporting: string | null }
   | { readonly kind: "progress"; readonly told: ExportProgress }
   | { readonly kind: "longWhile" }
   | { readonly kind: "finished"; readonly ended: ExportFinished };
@@ -39,7 +40,7 @@ const leadsTo = (next: ExportNotice, tell: NoticeEvent | null = null, timer: Exp
 export function exportStep(state: ExportNotice, event: ExportEvent): ExportStep {
   switch (event.kind) {
     case "started":
-      return leadsTo({ ...state, startedSinceSpoken: true });
+      return leadsTo({ ...state, newsAtStart: state.news, startedSinceSpoken: true });
     case "replied":
       return replied(state, event);
     case "progress":
@@ -55,9 +56,9 @@ export function exportStep(state: ExportNotice, event: ExportEvent): ExportStep 
   }
 }
 
-function replied(state: ExportNotice, { newsBefore, exporting }: Extract<ExportEvent, { kind: "replied" }>): ExportStep {
+function replied(state: ExportNotice, { exporting }: Extract<ExportEvent, { kind: "replied" }>): ExportStep {
   if (exporting === null) return leadsTo({ ...state, startedSinceSpoken: false });
-  if (state.news !== newsBefore) return leadsTo(state);
+  if (state.news !== state.newsAtStart) return leadsTo(state);
   return timed(shown(state, exporting));
 }
 

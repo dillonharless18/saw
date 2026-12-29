@@ -55,7 +55,7 @@ export function noticeAfter(now: Notice | null, event: NoticeEvent): Notice | nu
     case "saidInPlaceOfOwn":
       return isFrom(now, event.notice.from) ? event.notice : now;
     case "joined":
-      return now === null ? event.notice : { from: now.from, words: `${now.words} ${event.notice.words}` };
+      return now === null ? event.notice : { from: event.notice.from, words: `${now.words} ${event.notice.words}` };
     case "cleared":
       return now !== null && event.from.includes(now.from) ? null : now;
     case "letGo":

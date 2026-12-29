@@ -26,12 +26,12 @@ export function useExports({ bridge, latest, fileWork, tell }: ExportsShell) {
   const { starting, replied } = useExportNotice(bridge, tell);
   const noticing = useCallback(
     async (exportNow: () => Promise<string | null>) => {
-      const newsBefore = starting();
+      starting();
       let exporting: string | null = null;
       try {
         exporting = await exportNow();
       } finally {
-        replied(newsBefore, exporting);
+        replied(exporting);
       }
     },
     [starting, replied],

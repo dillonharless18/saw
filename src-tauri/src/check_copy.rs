@@ -15,6 +15,7 @@ const EXPORTS: &str = "exports";
 const REPORT: &str = "report.json";
 const SONG_ENDING: &str = saw_core::storage::FOLDER_EXTENSION;
 const PICTURES: &str = "pictures";
+const APP_DATA: &str = "app-data";
 const PICTURE_ENDING: &str = "png";
 pub(crate) const NO_FOLDER: &str = "SAW Check starts only with a folder of its own to work in, given as --check-folder <the absolute path of a folder that exists>. Nothing was opened.";
 
@@ -28,6 +29,10 @@ impl CheckFolder {
 
     pub(crate) fn pictures(&self) -> PathBuf {
         self.0.join(PICTURES)
+    }
+
+    pub(crate) fn app_data(&self) -> PathBuf {
+        self.0.join(APP_DATA)
     }
 
     pub(crate) fn report(&self) -> PathBuf {

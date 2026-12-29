@@ -43,6 +43,10 @@ pub(crate) fn songs_folder(app: &AppHandle) -> Option<PathBuf> {
     app.try_state::<CheckFolder>().map(|folder| folder.songs())
 }
 
+pub(crate) fn app_data_folder(app: &AppHandle) -> Option<PathBuf> {
+    app.try_state::<CheckFolder>().map(|folder| folder.app_data())
+}
+
 pub(crate) fn kept_back(app: &mut App) {
     app.set_activation_policy(ActivationPolicy::Accessory);
 }

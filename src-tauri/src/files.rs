@@ -64,9 +64,13 @@ pub(crate) fn projects_folder(app: &AppHandle) -> Option<PathBuf> {
 #[cfg(feature = "check-copy")]
 pub(crate) use crate::check_copy::songs_folder as projects_folder;
 
+#[cfg(not(feature = "check-copy"))]
 pub(crate) fn config_folder(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_config_dir().ok()
 }
+
+#[cfg(feature = "check-copy")]
+pub(crate) use crate::check_copy::app_data_folder as config_folder;
 
 fn last_project_marker(app: &AppHandle) -> Option<PathBuf> {
     config_folder(app).map(|config| last_project_marker_in(&config))

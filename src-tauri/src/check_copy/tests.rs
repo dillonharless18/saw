@@ -32,6 +32,7 @@ fn songs_and_pictures_go_inside_the_folder_given() {
 
     assert_eq!(folder.songs(), PathBuf::from("/scratch/check/songs"));
     assert_eq!(folder.pictures(), PathBuf::from("/scratch/check/pictures"));
+    assert_eq!(folder.app_data(), PathBuf::from("/scratch/check/app-data"));
 }
 
 #[test]
@@ -69,6 +70,23 @@ fn the_check_copy_reopens_no_song_at_launch() {
 
     assert!(files.contains("const REOPENS_AT_LAUNCH: bool = !cfg!(feature = \"check-copy\");"));
     assert_eq!(files.matches("reopen_once(&state.reopen_forgone, REOPENS_AT_LAUNCH, ").count(), 1, "the launch reopen asks REOPENS_AT_LAUNCH");
+}
+
+#[test]
+fn the_users_saw_keeps_its_app_data_in_its_apps_own_folder_as_before() {
+    let files = include_str!("../files.rs");
+
+    assert!(files.contains("#[cfg(not(feature = \"check-copy\"))]\npub(crate) fn config_folder(app: &AppHandle) -> Option<PathBuf> {\n    app.path().app_config_dir().ok()\n}"));
+}
+
+#[test]
+fn the_check_copy_keeps_its_app_data_in_the_run_folder_and_never_in_its_apps_own() {
+    let files = include_str!("../files.rs");
+    let shell = include_str!("shell.rs");
+
+    assert!(files.contains("#[cfg(feature = \"check-copy\")]\npub(crate) use crate::check_copy::app_data_folder as config_folder;"));
+    assert!(shell.contains("pub(crate) fn app_data_folder(app: &AppHandle) -> Option<PathBuf> {\n    app.try_state::<CheckFolder>().map(|folder| folder.app_data())\n}"));
+    assert!(!shell.contains("app_config_dir"), "no way back to the app's own folder");
 }
 
 #[test]

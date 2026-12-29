@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { noteKeys, type NoteView } from "../bridge";
-import { NO_STROKE, barTop, heldIn, lanePaths, spotsOf, stroked, strokeSent, velocityAtY, velocityBars } from "./velocityStrokes";
+import { velocityAlpha } from "./rollPicture";
+import { NO_STROKE, barTop, heldIn, lanePaths, spotsOf, stroked, strokeSent, velocityAtY, velocityBars, withStroke } from "./velocityStrokes";
 
 const HEIGHT = 127;
 const axis = { startTick: 0, endTick: 1_000, width: 1_000 };
@@ -120,8 +121,36 @@ describe("the velocity lane's drawing", () => {
     const bars = velocityBars([lone, chordMid], [ref(chordMid)], NO_STROKE, axis, HEIGHT);
 
     expect(lanePaths(bars, HEIGHT)).toEqual([
-      { chosen: false, stems: `M100 ${HEIGHT}V${barTop(90, HEIGHT)}`, caps: `M96.5 ${barTop(90, HEIGHT) - 1.5}h7v3h-7z` },
-      { chosen: true, stems: `M500 ${HEIGHT}V${barTop(70, HEIGHT)}`, caps: `M496.5 ${barTop(70, HEIGHT) - 1.5}h7v3h-7z` },
+      { chosen: false, strength: 1, stems: `M100 ${HEIGHT}V${barTop(90, HEIGHT)}`, caps: `M96.5 ${barTop(90, HEIGHT) - 1.5}h7v3h-7z` },
+      { chosen: true, strength: 1, stems: `M500 ${HEIGHT}V${barTop(70, HEIGHT)}`, caps: `M496.5 ${barTop(70, HEIGHT) - 1.5}h7v3h-7z` },
     ]);
+  });
+
+  it("groups the bars by how strong they are drawn, quietest first, the chosen ones after the rest", () => {
+    const bars = velocityBars([lone, chordLow, chordMid, chordHigh, later], [ref(chordMid)], NO_STROKE, axis, HEIGHT);
+
+    expect(lanePaths(bars, HEIGHT, velocityAlpha).map(({ chosen, strength }) => ({ chosen, strength }))).toEqual([
+      { chosen: false, strength: velocityAlpha(50) },
+      { chosen: false, strength: velocityAlpha(60) },
+      { chosen: false, strength: velocityAlpha(80) },
+      { chosen: false, strength: velocityAlpha(90) },
+      { chosen: true, strength: velocityAlpha(70) },
+    ]);
+  });
+
+  it("puts bars of one velocity in one group, and draws all bars solid when not given their strength", () => {
+    const twin = note(6, 300, 90);
+    const bars = velocityBars([lone, twin, later], [], NO_STROKE, axis, HEIGHT);
+
+    expect(lanePaths(bars, HEIGHT, velocityAlpha).map((group) => group.stems.split("M").length - 1)).toEqual([1, 2]);
+    expect(lanePaths(bars, HEIGHT).map(({ chosen, strength }) => ({ chosen, strength }))).toEqual([{ chosen: false, strength: 1 }]);
+  });
+
+  it("gives the notes the velocities a stroke has set so far, and the very same notes when nothing is stroked", () => {
+    const stroke = strokeOver([], at(100, 30));
+
+    expect(withStroke(notes, stroke)).toEqual([{ ...lone, velocity: 30 }, chordLow, chordMid, chordHigh, later]);
+    expect(withStroke(notes, stroke)[1]).toBe(chordLow);
+    expect(withStroke(notes, NO_STROKE)).toBe(notes);
   });
 });

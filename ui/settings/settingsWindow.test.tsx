@@ -1,10 +1,11 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
+import { project as rollProject, useFixedRollSize } from "../testing/rollFixture";
 import { createScriptedProvider } from "../testing/scriptedProvider";
 import { coloursOf } from "../themes/coloursOf";
 import { coloursStylesheet } from "../themes/coloursOnPage";
@@ -341,6 +342,41 @@ describe("Appearance: Brightness", () => {
 
     expect((await within(window).findByRole("alert")).textContent).toBe("SAW could not keep this setting for the next launch: disk full");
     expect(pressed(await choice(window, "Follow My Mac"))).toBe("true");
+  });
+});
+
+describe("Appearance: Show Velocity as You Drag", () => {
+  beforeEach(useFixedRollSize);
+
+  it("is on at first and is kept when turned off, and the velocity lane's bars go solid at once", async () => {
+    const bridge = createFakeBridge(rollProject);
+    await renderLoaded(<App bridge={bridge} createProvider={() => createScriptedProvider()} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Velocity" }));
+    act(() => bridge.chooseSettingsFromMenu());
+    const window = await screen.findByRole("dialog", { name: "Settings" });
+    await user.click(within(window).getByRole("tab", { name: "Appearance" }));
+    const strengths = () => [...document.querySelectorAll(".velocity-lane-stem")].map((stem) => stem.parentElement?.getAttribute("opacity"));
+    const box = await checkbox(window, "Show Velocity as You Drag");
+    await waitFor(() => expect(box.checked).toBe(true));
+    expect(strengths().every((strength) => strength !== "1")).toBe(true);
+
+    await user.click(box);
+
+    expect(bridge.settingVelocityAsYouDragCalls).toEqual([false]);
+    await waitFor(() => expect(box.checked).toBe(false));
+    expect(strengths().length).toBeGreaterThan(0);
+    expect(strengths().every((strength) => strength === "1")).toBe(true);
+  });
+
+  it("shows the setting as kept", async () => {
+    const { window } = await onAppearance((fake) => {
+      fake.velocityShownAsYouDrag = false;
+    });
+
+    const box = await checkbox(window, "Show Velocity as You Drag");
+
+    await waitFor(() => expect(box.checked).toBe(false));
   });
 });
 

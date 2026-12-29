@@ -739,10 +739,11 @@ describe("a lane lines up with the bars of the editor above it", () => {
 });
 
 describe("showing and hiding lanes", () => {
-  it("shows or hides each lane on its own, none but the velocity lane shown at first", async () => {
+  it("shows or hides each lane on its own, none shown at first", async () => {
     await renderApp(withSynth());
-    expect(screen.queryAllByRole("group", { name: / lane$/ }).map((each) => each.getAttribute("aria-label"))).toEqual(["Velocity lane"]);
+    expect(screen.queryAllByRole("group", { name: / lane$/ })).toEqual([]);
 
+    await show("Velocity");
     await show("Pan");
     await show("Master volume");
     expect(screen.getAllByRole("group", { name: / lane$/ }).map((each) => each.getAttribute("aria-label"))).toEqual(["Velocity lane", "Pan lane", "Master volume lane"]);

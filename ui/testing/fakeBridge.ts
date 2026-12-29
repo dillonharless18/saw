@@ -1932,6 +1932,26 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
         fake.askingListeners.delete(callback);
       };
     },
+    velocityShownAsYouDrag: true,
+    async velocityAsYouDrag(): Promise<boolean> {
+      return fake.velocityShownAsYouDrag;
+    },
+    settingVelocityAsYouDragCalls: [] as boolean[],
+    async setVelocityAsYouDrag(on: boolean): Promise<void> {
+      fake.settingVelocityAsYouDragCalls.push(on);
+      fake.velocityAsYouDragHeard(on);
+    },
+    velocityAsYouDragListeners: new Set<(on: boolean) => void>(),
+    velocityAsYouDragHeard(on: boolean) {
+      fake.velocityShownAsYouDrag = on;
+      fake.velocityAsYouDragListeners.forEach((listener) => listener(on));
+    },
+    onVelocityAsYouDrag(callback: (on: boolean) => void) {
+      fake.velocityAsYouDragListeners.add(callback);
+      return () => {
+        fake.velocityAsYouDragListeners.delete(callback);
+      };
+    },
     mixUndo: false,
     async undoingClaudesMixChanges(): Promise<boolean> {
       return fake.mixUndo;

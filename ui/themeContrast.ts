@@ -97,6 +97,9 @@ const seen = (what: string, token: string, grounds: readonly Stack[]): ContrastR
 const noteSeen = (what: string, token: string): ContrastRule[] =>
   drawnAsANote(token).map((note, place) => ({ what: `${what} at velocity ${CHECKED_VELOCITIES[place]}`, ink: [note], grounds: ROWS, atLeast: SEEN_RATIO }));
 
+const barSeen = (what: string, token: string): ContrastRule[] =>
+  drawnAsANote(token).map((bar, place) => ({ what: `${what} at velocity ${CHECKED_VELOCITIES[place]}`, ink: [bar], grounds: each(["--surface"]), atLeast: SEEN_RATIO }));
+
 export const CONTRAST_RULES: readonly ContrastRule[] = [
   words("text", solid("--text"), [...PANELS, ...ROWS]),
   words("quiet text", solid("--text-muted"), PANELS),
@@ -138,8 +141,8 @@ export const CONTRAST_RULES: readonly ContrastRule[] = [
 
   ...noteSeen("a note", "--note"),
   ...noteSeen("a chosen note", "--note-selected"),
-  seen("a note's velocity bar", "--note", each(["--surface"])),
-  seen("a chosen note's velocity bar", "--note-selected", each(["--surface"])),
+  ...barSeen("a note's velocity bar", "--note"),
+  ...barSeen("a chosen note's velocity bar", "--note-selected"),
   seen("a proposed note's edge", "--note-proposed", ROWS_AND_GAPS),
   seen("the ring on a note a proposal removes, on the row around the note", "--note-proposed", ROWS_AND_GAPS),
   seen("a check mark's ring", "--check-mark", ROWS),

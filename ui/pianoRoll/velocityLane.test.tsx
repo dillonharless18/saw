@@ -5,7 +5,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "../App";
 import type { NoteView, ProjectView } from "../bridge";
 import { PLOT_HEIGHT } from "./laneParts";
+import { PAD_GUTTER } from "./PianoRoll";
+import { velocityAlpha } from "./rollPicture";
 import { velocityAtY } from "./velocityStrokes";
+import { useCanvasStandIn } from "../testing/canvasStandIn";
 import { createFakeBridge, track } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { click, drag, GUTTER, high, low, onLow, pinchOver, pressKey, project, ref, useFixedRollSize } from "../testing/rollFixture";
@@ -26,20 +29,27 @@ const LOW_X = 0;
 const HIGH_X = 384;
 const set = (note: NoteView, velocity: number) => ({ ...ref(note), velocity });
 
-async function renderApp(open: ProjectView = project) {
+const velocitySwitch = () => within(screen.getByRole("toolbar", { name: "Show lanes" })).queryByRole("button", { name: "Velocity" });
+
+async function renderApp(open: ProjectView = project, { velocityAsYouDrag = true } = {}) {
   const bridge = createFakeBridge(open);
+  bridge.velocityShownAsYouDrag = velocityAsYouDrag;
   const canvas = await renderLoaded(<App bridge={bridge} />);
-  return { bridge, canvas, user: userEvent.setup() };
+  const user = userEvent.setup();
+  await user.click(velocitySwitch()!);
+  return { bridge, canvas, user };
 }
 
 const lane = () => screen.queryByRole("group", { name: "Velocity lane" });
 const STEM = /M(-?[\d.]+) [\d.]+V(-?[\d.]+)/g;
 const stemsDrawn = (chosen: boolean) =>
-  [...(lane()?.querySelector(`.velocity-lane-stem[data-chosen="${chosen}"]`)?.getAttribute("d") ?? "").matchAll(STEM)].map(([, x, top]) => ({ x: Number(x), velocity: velocityAtY(Number(top), PLOT_HEIGHT) }));
-const bars = () => stemsDrawn(false);
-const chosenBars = () => stemsDrawn(true);
+  [...(lane()?.querySelectorAll(`.velocity-lane-stem[data-chosen="${chosen}"]`) ?? [])].flatMap((stems) =>
+    [...(stems.getAttribute("d") ?? "").matchAll(STEM)].map(([, x, top]) => ({ x: Number(x), velocity: velocityAtY(Number(top), PLOT_HEIGHT), strength: Number(stems.parentElement?.getAttribute("opacity")) })),
+  );
+const bars = () => stemsDrawn(false).map(({ x, velocity }) => ({ x, velocity })).sort((a, b) => a.x - b.x || b.velocity - a.velocity);
+const chosenBars = () => stemsDrawn(true).map(({ x, velocity }) => ({ x, velocity }));
+const strengths = () => [...stemsDrawn(false), ...stemsDrawn(true)].map(({ velocity, strength }) => ({ velocity, strength }));
 const onBar = (x: number, y: number) => ({ clientX: GUTTER + x, clientY: y });
-const velocitySwitch = () => within(screen.getByRole("toolbar", { name: "Show lanes" })).queryByRole("button", { name: "Velocity" });
 
 describe("the velocity lane", () => {
   it("shows a bar for every note of the track, at the note's start, as tall as its velocity", async () => {
@@ -162,6 +172,13 @@ describe("the velocity lane", () => {
     expect(chosenBars()).toEqual([{ x: LOW_X, velocity: low.velocity }]);
   });
 
+  it("is hidden when SAW opens", async () => {
+    await renderLoaded(<App bridge={createFakeBridge(project)} />);
+
+    expect(lane()).toBeNull();
+    expect(velocitySwitch()?.getAttribute("aria-pressed")).toBe("false");
+  });
+
   it("is hidden and shown again by its switch among the lane switches", async () => {
     const { user } = await renderApp();
     expect(velocitySwitch()?.getAttribute("aria-pressed")).toBe("true");
@@ -193,5 +210,108 @@ describe("the velocity lane", () => {
 
     expect(lane()).toBeNull();
     expect(velocitySwitch()).toBeNull();
+  });
+});
+
+const pressOnBar = (x: number, y: number) => fireEvent.mouseDown(lane()!, { button: 0, ...onBar(x, y) });
+const moveTo = (x: number, y: number) => fireEvent.mouseMove(window, onBar(x, y));
+const letGoWithEscape = (x: number, y: number) => {
+  fireEvent.keyDown(window, { key: "Escape" });
+  fireEvent.mouseUp(window, onBar(x, y));
+};
+
+describe("velocity as you drag", () => {
+  let roll: HTMLCanvasElement | null = null;
+  let strengthsSinceTheRollWasWiped: number[] = [];
+  useCanvasStandIn(
+    (method, _args, canvas) => {
+      if (method === "clearRect" && canvas === roll) strengthsSinceTheRollWasWiped = [];
+    },
+    (property, value, canvas) => {
+      if (property === "globalAlpha" && canvas === roll) strengthsSinceTheRollWasWiped.push(Number(value));
+    },
+  );
+  const rollDraws = (velocity: number) => strengthsSinceTheRollWasWiped.includes(velocityAlpha(velocity));
+  const renderWatched = async (open: ProjectView = project, options = {}) => {
+    const shown = await renderApp(open, options);
+    roll = shown.canvas instanceof HTMLCanvasElement ? shown.canvas : null;
+    strengthsSinceTheRollWasWiped = [];
+    return shown;
+  };
+
+  it("draws each bar as strong as its note, by the roll's own rule, chosen or not", async () => {
+    const quiet: NoteView = { ...high, noteId: 4, startTick: 1_920, velocity: 20 };
+    const { canvas } = await renderWatched({ ...project, notes: [low, quiet, high] });
+    await click(canvas, onLow);
+
+    expect(strengths()).toEqual([
+      { velocity: 20, strength: velocityAlpha(20) },
+      { velocity: 100, strength: velocityAlpha(100) },
+      { velocity: 100, strength: velocityAlpha(100) },
+    ]);
+  });
+
+  it("shades the roll's notes as the drag sets them, and Escape puts them back, with nothing sent", async () => {
+    const { bridge } = await renderWatched();
+    expect(rollDraws(64)).toBe(false);
+
+    await act(async () => {
+      pressOnBar(HIGH_X, TOP);
+      moveTo(HIGH_X, MIDDLE);
+    });
+    expect(rollDraws(64)).toBe(true);
+    expect(strengths()).toContainEqual({ velocity: 64, strength: velocityAlpha(64) });
+
+    await act(async () => letGoWithEscape(HIGH_X, MIDDLE));
+
+    expect(rollDraws(64)).toBe(false);
+    expect(bridge.commands).toEqual([]);
+  });
+
+  it("still sends one edit when the drag is let go", async () => {
+    const { bridge } = await renderWatched();
+
+    await drag(lane()!, onBar(LOW_X, MIDDLE), onBar(HIGH_X, MIDDLE));
+
+    expect(bridge.commands).toEqual([{ type: "setVelocities", notes: [set(low, 64), set(high, 64)] }]);
+  });
+
+  it("shades the hits of the drum grid as the drag sets them", async () => {
+    const DRUMS = 2;
+    const kick: NoteView = { clipId: 2, noteId: 9, trackId: DRUMS, pitch: 36, startTick: 0, durationTicks: 240, velocity: 70, lyric: "" };
+    const { user } = await renderWatched({ ...project, tracks: [track(1, "Synth"), track(DRUMS, "Drums", { sound: "drums" })], notes: [...project.notes, kick] });
+    await showTrack(user, "Drums");
+    roll = screen.getByLabelText<HTMLCanvasElement>("Step grid");
+    const onTheKick = (y: number) => ({ clientX: PAD_GUTTER, clientY: y });
+
+    await act(async () => {
+      fireEvent.mouseDown(lane()!, { button: 0, ...onTheKick(TOP) });
+      fireEvent.mouseMove(window, onTheKick(MIDDLE));
+    });
+
+    expect(rollDraws(64)).toBe(true);
+  });
+
+  it("when turned off, draws every bar solid and leaves the roll as it is until the drag is let go", async () => {
+    await renderWatched(project, { velocityAsYouDrag: false });
+    expect(strengths().map(({ strength }) => strength)).toEqual([1, 1]);
+
+    await act(async () => {
+      pressOnBar(HIGH_X, TOP);
+      moveTo(HIGH_X, MIDDLE);
+    });
+
+    expect(rollDraws(64)).toBe(false);
+    expect(bars()[1]).toEqual({ x: HIGH_X, velocity: 64 });
+  });
+
+  it("is turned off and on by Settings at once", async () => {
+    const { bridge } = await renderWatched();
+
+    await act(async () => bridge.velocityAsYouDragHeard(false));
+    expect(strengths().map(({ strength }) => strength)).toEqual([1, 1]);
+
+    await act(async () => bridge.velocityAsYouDragHeard(true));
+    expect(strengths().map(({ strength }) => strength)).toEqual([velocityAlpha(100), velocityAlpha(100)]);
   });
 });

@@ -37,7 +37,7 @@ import {
 import { paintRoll, rollColours } from "./paintRoll";
 import { useSteadyPianoRange } from "./pianoRange";
 import { proposalFrame, proposedClipsOf, proposedNotesOf } from "./proposalFrame";
-import { rollPicture } from "./rollPicture";
+import { rollPicture, velocityAlpha } from "./rollPicture";
 import { gridHeightFor, rowsBandOf, rowsOverflow, scrollTopAtTheFoot, scrollTopShowing, wheelGoesTo } from "./rowScroll";
 import { Ruler } from "./Ruler";
 import { SoundsInUseSwitch } from "./SoundsInUseSwitch";
@@ -53,6 +53,7 @@ import { clipsWhileCrossfading, crossfadesHiddenAround } from "./clipCrossfades"
 import { usePadsShown } from "./usePadsShown";
 import { usePeaks, type PeaksOf } from "./usePeaks";
 import { VelocityLane, VelocitySwitch } from "./VelocityLane";
+import { NO_STROKE, SOLID, withStroke, type Stroke } from "./velocityStrokes";
 import type { View, ViewLimits, Wheel } from "./view";
 import { NONE_LIVE } from "../useLiveNotes";
 
@@ -135,6 +136,7 @@ export interface PianoRollProps {
   lanesShown?: readonly LaneSetting[];
   onLanesShown?(shown: readonly LaneSetting[]): void;
   velocityShown?: boolean;
+  velocityAsYouDrag?: boolean;
   onVelocityShown?(): void;
   onSetVelocities?(notes: VelocityNote[]): void;
   lyricOf?: NoteRef | null;
@@ -179,6 +181,7 @@ export function PianoRoll({
   lanesShown = NO_LANES,
   onLanesShown = LEAVE_LANES,
   velocityShown = false,
+  velocityAsYouDrag = false,
   onVelocityShown = LEAVE_VELOCITY_SHOWN,
   onSetVelocities = LEAVE_VELOCITIES,
   lyricOf = null,
@@ -195,6 +198,13 @@ export function PianoRoll({
   const [cycleDrag, setCycleDrag] = useState<TickRange | null>(null);
   const cycle = cycleDrag ?? project.cycleRange;
   useEffect(() => setCycleDrag(null), [project]);
+
+  const [laneStroke, setLaneStroke] = useState<Stroke>(NO_STROKE);
+  const strokeShown = velocityAsYouDrag && velocityShown ? laneStroke : NO_STROKE;
+  const projectDrawn = useMemo(() => {
+    const notes = withStroke(project.notes, strokeShown);
+    return notes === project.notes ? project : { ...project, notes };
+  }, [project, strokeShown]);
 
   const onPads = Boolean(everyPad);
   const notesToShow = useMemo(() => [...project.notes, ...proposedNotesOf(project.proposal)], [project.notes, project.proposal]);
@@ -257,9 +267,9 @@ export function PianoRoll({
     canvas.width = size.width * dpr;
     canvas.height = gridHeight * dpr;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    const picture = rollPicture({ project, behind, marked, live, vp, playheadTick, selection, drag, grid, cycle, rows: drawnRows, gutter });
+    const picture = rollPicture({ project: projectDrawn, behind, marked, live, vp, playheadTick, selection, drag, grid, cycle, rows: drawnRows, gutter });
     paintRoll(ctx, rollColours(), picture);
-  }, [project, behind, marked, live, pads, playheadTick, size, gridHeight, pianoRange.lowPitch, pianoRange.highPitch, view, themeVersion, selection, drag, grid, cycle.startTick, cycle.endTick, hoveredPitch]);
+  }, [projectDrawn, behind, marked, live, pads, playheadTick, size, gridHeight, pianoRange.lowPitch, pianoRange.highPitch, view, themeVersion, selection, drag, grid, cycle.startTick, cycle.endTick, hoveredPitch]);
 
   const previewListener = useRef(onPreview);
   previewListener.current = onPreview;
@@ -538,7 +548,17 @@ export function PianoRoll({
             ? undefined
             : {
                 switch: <VelocitySwitch on={velocityShown} onFlip={onVelocityShown} />,
-                lane: velocityShown && <VelocityLane notes={project.notes} selection={selection} viewport={vp} gutter={gutter} onSet={onSetVelocities} />,
+                lane: velocityShown && (
+                  <VelocityLane
+                    notes={project.notes}
+                    selection={selection}
+                    viewport={vp}
+                    gutter={gutter}
+                    strength={velocityAsYouDrag ? velocityAlpha : SOLID}
+                    onSet={onSetVelocities}
+                    onStroke={velocityAsYouDrag ? setLaneStroke : undefined}
+                  />
+                ),
               }
         }
       />

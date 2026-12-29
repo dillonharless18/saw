@@ -22,6 +22,7 @@ const ASKING_BY_DEFAULT: bool = true;
 const AI_APPS_CONNECT_BY_DEFAULT: bool = false;
 const MIX_UNDO_BY_DEFAULT: bool = false;
 const REMEMBERING_BY_DEFAULT: bool = false;
+const VELOCITY_AS_YOU_DRAG_BY_DEFAULT: bool = true;
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -58,6 +59,8 @@ pub(crate) struct AppSettings {
     pub(crate) small_jobs_cheaper: SmallJobsCheaper,
     #[serde(default, deserialize_with = "crate::strip::strip_readable")]
     pub(crate) strip: Vec<StripPlace>,
+    #[serde(default = "velocity_as_you_drag_by_default")]
+    pub(crate) show_velocity_as_you_drag: bool,
 }
 
 impl Default for AppSettings {
@@ -79,12 +82,17 @@ impl Default for AppSettings {
             chat_on_reopen: ChatOnReopen::default(),
             small_jobs_cheaper: SmallJobsCheaper::default(),
             strip: Vec::new(),
+            show_velocity_as_you_drag: VELOCITY_AS_YOU_DRAG_BY_DEFAULT,
         }
     }
 }
 
 const fn asking_by_default() -> bool {
     ASKING_BY_DEFAULT
+}
+
+const fn velocity_as_you_drag_by_default() -> bool {
+    VELOCITY_AS_YOU_DRAG_BY_DEFAULT
 }
 
 pub(crate) fn settings_file_in(config: &Path) -> PathBuf {
@@ -263,6 +271,7 @@ pub(crate) enum SettingChange {
     ChatOnReopen(ChatOnReopen),
     SmallJobsCheaper(SmallJobsCheaper),
     Strip(Vec<StripPlace>),
+    ShowVelocityAsYouDrag(bool),
 }
 
 pub(crate) fn changed(settings: AppSettings, change: SettingChange) -> AppSettings {
@@ -283,6 +292,7 @@ pub(crate) fn changed(settings: AppSettings, change: SettingChange) -> AppSettin
         SettingChange::ChatOnReopen(chat_on_reopen) => AppSettings { chat_on_reopen, ..settings },
         SettingChange::SmallJobsCheaper(small_jobs_cheaper) => AppSettings { small_jobs_cheaper, ..settings },
         SettingChange::Strip(strip) => AppSettings { strip, ..settings },
+        SettingChange::ShowVelocityAsYouDrag(show_velocity_as_you_drag) => AppSettings { show_velocity_as_you_drag, ..settings },
     }
 }
 
@@ -332,6 +342,7 @@ mod tests {
                 chat_on_reopen: ChatOnReopen::Summary,
                 small_jobs_cheaper: SmallJobsCheaper(true),
                 strip: Vec::new(),
+                show_velocity_as_you_drag: true,
             }
         );
     }
@@ -376,6 +387,7 @@ mod tests {
             AppSettings { small_jobs_cheaper: SmallJobsCheaper(false), ..start.clone() }
         );
         let lens_off: Vec<StripPlace> = serde_json::from_str(r#"[{"id": "lens", "shown": false}]"#).unwrap();
+        assert_eq!(changed(start.clone(), SettingChange::ShowVelocityAsYouDrag(false)), AppSettings { show_velocity_as_you_drag: false, ..start.clone() });
         assert_eq!(changed(start.clone(), SettingChange::Strip(lens_off.clone())), AppSettings { strip: lens_off, ..start });
     }
 

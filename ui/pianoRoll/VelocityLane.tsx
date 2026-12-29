@@ -5,7 +5,7 @@ import { withinThePlot, type LaneMark } from "../automationLane";
 import type { Point, TimeAxis } from "./geometry";
 import { LANE_HEAD, LANE_HEIGHT, LanePlot, MarkLabels, MarkLines, PLOT_HEIGHT, POINT_SIZE, PointReadout, spotInPlot } from "./laneParts";
 import { anyWayFrom, usePointerDrag } from "./pointerDrag";
-import { NO_STROKE, barTop, lanePaths, spotsOf, stroked, strokeSent, velocityAtY, velocityBars, type BarGroup, type Stroke } from "./velocityStrokes";
+import { NO_STROKE, SOLID, barTop, lanePaths, spotsOf, stroked, strokeSent, velocityAtY, velocityBars, type BarGroup, type Strength, type Stroke } from "./velocityStrokes";
 import { MAX_VELOCITY, MIN_VELOCITY } from "./editing";
 
 const MIDDLE_VELOCITY = 64;
@@ -26,14 +26,22 @@ export interface VelocityLaneProps {
   selection: readonly NoteRef[];
   viewport: TimeAxis | null;
   gutter: number;
+  strength?: Strength;
   onSet(notes: VelocityNote[]): void;
+  onStroke?(stroke: Stroke): void;
 }
 
-export function VelocityLane({ notes, selection, viewport, gutter, onSet }: VelocityLaneProps) {
+const LEAVE_THE_STROKE = () => {};
+
+export function VelocityLane({ notes, selection, viewport, gutter, strength = SOLID, onSet, onStroke = LEAVE_THE_STROKE }: VelocityLaneProps) {
   const [stroking, setStroking] = useState<Stroking | null>(null);
   const followPointer = usePointerDrag();
-  const latest = useRef({ notes, selection, viewport, onSet });
-  latest.current = { notes, selection, viewport, onSet };
+  const latest = useRef({ notes, selection, viewport, onSet, onStroke });
+  latest.current = { notes, selection, viewport, onSet, onStroke };
+  const showStroking = (now: Stroking | null) => {
+    setStroking(now);
+    latest.current.onStroke(now?.stroke ?? NO_STROKE);
+  };
 
   function press(event: React.MouseEvent<HTMLDivElement>) {
     const row = event.currentTarget;
@@ -55,18 +63,18 @@ export function VelocityLane({ notes, selection, viewport, gutter, onSet }: Velo
       const changed = strokeSent(notes, stroke);
       if (changed) latest.current.onSet(changed);
     };
-    setStroking({ stroke, at: pressed });
+    showStroking({ stroke, at: pressed });
     followPointer(anyWayFrom(event.clientX, event.clientY), {
       onDrag(pointer) {
         strokeTo(pointer);
-        setStroking({ stroke, at: last });
+        showStroking({ stroke, at: last });
       },
       onDrop(pointer) {
         strokeTo(pointer);
         send();
       },
       onStill: send,
-      onEnd: () => setStroking(null),
+      onEnd: () => showStroking(null),
     });
   }
 
@@ -76,7 +84,7 @@ export function VelocityLane({ notes, selection, viewport, gutter, onSet }: Velo
       {viewport && (
         <LanePlot viewport={viewport} gutter={gutter}>
           <MarkLines marks={VELOCITY_MARKS} width={viewport.width} />
-          <VelocityBars notes={notes} selection={selection} stroke={stroking?.stroke ?? NO_STROKE} startTick={viewport.startTick} endTick={viewport.endTick} width={viewport.width} />
+          <VelocityBars notes={notes} selection={selection} stroke={stroking?.stroke ?? NO_STROKE} strength={strength} startTick={viewport.startTick} endTick={viewport.endTick} width={viewport.width} />
           {stroking && <PointReadout label="Velocity being set" at={readoutSpot(stroking.at)} width={viewport.width} words={`Velocity ${velocityAtY(stroking.at.y, PLOT_HEIGHT)}`} />}
         </LanePlot>
       )}
@@ -93,14 +101,15 @@ interface VelocityBarsProps extends TimeAxis {
   notes: readonly NoteView[];
   selection: readonly NoteRef[];
   stroke: Stroke;
+  strength: Strength;
 }
 
-const VelocityBars = memo(function VelocityBars({ notes, selection, stroke, ...axis }: VelocityBarsProps) {
-  const groups = lanePaths(velocityBars(notes, selection, stroke, axis, PLOT_HEIGHT), PLOT_HEIGHT);
+const VelocityBars = memo(function VelocityBars({ notes, selection, stroke, strength, ...axis }: VelocityBarsProps) {
+  const groups = lanePaths(velocityBars(notes, selection, stroke, axis, PLOT_HEIGHT), PLOT_HEIGHT, strength);
   return (
     <svg width={axis.width} height={PLOT_HEIGHT} aria-hidden="true" style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
       {groups.map((group) => (
-        <Bars key={String(group.chosen)} group={group} />
+        <Bars key={`${group.chosen}:${group.strength}`} group={group} />
       ))}
     </svg>
   );
@@ -108,10 +117,10 @@ const VelocityBars = memo(function VelocityBars({ notes, selection, stroke, ...a
 
 function Bars({ group }: { group: BarGroup }) {
   return (
-    <>
+    <g opacity={group.strength}>
       <path className="velocity-lane-stem" data-chosen={group.chosen} d={group.stems} />
       <path className="velocity-lane-cap" data-chosen={group.chosen} d={group.caps} />
-    </>
+    </g>
   );
 }
 

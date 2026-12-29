@@ -82,6 +82,7 @@ import { useOpenedKeyboards } from "./useOpenedKeyboards";
 import { usePaneSizes } from "./usePaneSizes";
 import { useColourTheme } from "./useColourTheme";
 import { useTheme } from "./useTheme";
+import { useVelocityAsYouDrag } from "./velocityAsYouDrag";
 import { SideStrip } from "./strip/SideStrip";
 import { isPane, lensEntryName, type StripEntryId } from "./strip/stripEntries";
 import { useRightPane } from "./strip/useRightPane";
@@ -133,8 +134,9 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   const grid = whole?.gridTicks ?? DEFAULT_GRID;
   const [pencil, setPencil] = useState(false);
   const [lanesShown, setLanesShown] = useState<readonly LaneSetting[]>([]);
-  const [velocityShown, setVelocityShown] = useState(true);
+  const [velocityShown, setVelocityShown] = useState(false);
   const flipVelocityShown = useCallback(() => setVelocityShown((on) => !on), []);
+  const velocityAsYouDrag = useVelocityAsYouDrag(bridge);
   const togglePencil = useCallback(() => setPencil((on) => !on), []);
   const [onlySoundsInUse, setOnlySoundsInUse] = useState(false);
   const toggleSoundsInUse = useCallback(() => setOnlySoundsInUse((on) => !on), []);
@@ -637,6 +639,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
                   lanesShown={lanesShown}
                   onLanesShown={setLanesShown}
                   velocityShown={velocityShown}
+                  velocityAsYouDrag={velocityAsYouDrag}
                   onVelocityShown={flipVelocityShown}
                   onSetVelocities={setVelocitiesKeepingSelection}
                   lyricOf={lyricOf}

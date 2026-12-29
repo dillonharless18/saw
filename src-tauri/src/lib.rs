@@ -34,6 +34,7 @@ mod song_map_height;
 mod track_menu;
 mod mix_checking;
 mod mix_undo;
+mod velocity_as_you_drag;
 mod preferences;
 mod summaries_made;
 mod dictating;
@@ -1049,6 +1050,8 @@ pub fn run() {
             quit::quit_prompt_shown,
             asking::asking_before_discarding,
             asking::set_asking_before_discarding,
+            velocity_as_you_drag::velocity_as_you_drag,
+            velocity_as_you_drag::set_velocity_as_you_drag,
             mix_undo::undoing_claudes_mix_changes,
             mix_undo::set_undoing_claudes_mix_changes,
             preferences::remembering_preferences,

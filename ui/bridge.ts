@@ -1189,6 +1189,9 @@ export interface Bridge {
   askingBeforeDiscarding(): Promise<boolean>;
   setAskingBeforeDiscarding(asking: boolean): Promise<void>;
   onAskingBeforeDiscarding(callback: (asking: boolean) => void): Unsubscribe;
+  velocityAsYouDrag(): Promise<boolean>;
+  setVelocityAsYouDrag(on: boolean): Promise<void>;
+  onVelocityAsYouDrag(callback: (on: boolean) => void): Unsubscribe;
   undoingClaudesMixChanges(): Promise<boolean>;
   setUndoingClaudesMixChanges(undoable: boolean): Promise<void>;
   rememberingPreferences(): Promise<boolean>;
@@ -1518,6 +1521,9 @@ export const tauriBridge: Bridge = {
   askingBeforeDiscarding: () => invoke<boolean>("asking_before_discarding"),
   setAskingBeforeDiscarding: (asking) => invoke<void>("set_asking_before_discarding", { asking }),
   onAskingBeforeDiscarding: (callback) => subscribe<boolean>("asking-before-discarding", callback),
+  velocityAsYouDrag: () => invoke<boolean>("velocity_as_you_drag"),
+  setVelocityAsYouDrag: (on) => invoke<void>("set_velocity_as_you_drag", { on }),
+  onVelocityAsYouDrag: (callback) => subscribe<boolean>("velocity-as-you-drag", callback),
   undoingClaudesMixChanges: () => invoke<boolean>("undoing_claudes_mix_changes"),
   setUndoingClaudesMixChanges: (undoable) => invoke<void>("set_undoing_claudes_mix_changes", { undoable }),
   rememberingPreferences: () => invoke<boolean>("remembering_preferences"),

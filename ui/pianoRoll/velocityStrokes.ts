@@ -79,6 +79,14 @@ export function stroked(before: Stroke, spots: readonly Spot[], chosenKeys: Read
 
 const velocityIn = (stroke: Stroke, note: NoteView) => stroke.get(noteKey(note)) ?? note.velocity;
 
+export function withStroke(notes: NoteView[], stroke: Stroke): NoteView[] {
+  if (stroke.size === 0) return notes;
+  return notes.map((note) => {
+    const velocity = velocityIn(stroke, note);
+    return velocity === note.velocity ? note : { ...note, velocity };
+  });
+}
+
 export function strokeSent(notes: readonly NoteView[], stroke: Stroke): VelocityNote[] | null {
   const changed = notes.flatMap((note) => {
     const velocity = velocityIn(stroke, note);
@@ -93,16 +101,22 @@ export function velocityBars(notes: readonly NoteView[], selection: readonly Not
     .map((note) => ({ note, x: tickToX(note.startTick, axis) }))
     .filter(({ x }) => x >= -BAR_REACH && x <= axis.width + BAR_REACH)
     .map(({ note, x }): VelocityBar => {
-      const velocity = velocityIn(stroke, note);
-      return { clipId: note.clipId, noteId: note.noteId, x, velocity, top: barTop(velocity, height), chosen: chosenKeys.has(noteKey(note)) };
+      const key = noteKey(note);
+      const velocity = stroke.get(key) ?? note.velocity;
+      return { clipId: note.clipId, noteId: note.noteId, x, velocity, top: barTop(velocity, height), chosen: chosenKeys.has(key) };
     });
 }
 
 export interface BarGroup {
   chosen: boolean;
+  strength: number;
   stems: string;
   caps: string;
 }
+
+export type Strength = (velocity: number) => number;
+
+export const SOLID: Strength = () => 1;
 
 const CAP_WIDTH = 7;
 const CAP_HEIGHT = 3;
@@ -110,11 +124,23 @@ const CAP_HEIGHT = 3;
 const stemOf = ({ x, top }: VelocityBar, height: number) => `M${x} ${height}V${top}`;
 const capOf = ({ x, top }: VelocityBar) => `M${x - CAP_WIDTH / 2} ${top - CAP_HEIGHT / 2}h${CAP_WIDTH}v${CAP_HEIGHT}h${-CAP_WIDTH}z`;
 
-const groupOf = (bars: readonly VelocityBar[], chosen: boolean, height: number): BarGroup => ({
+const groupOf = (bars: readonly VelocityBar[], chosen: boolean, strength: number, height: number): BarGroup => ({
   chosen,
+  strength,
   stems: bars.map((bar) => stemOf(bar, height)).join(""),
   caps: bars.map(capOf).join(""),
 });
 
-export const lanePaths = (bars: readonly VelocityBar[], height: number): BarGroup[] =>
-  [false, true].map((chosen) => groupOf(bars.filter((bar) => bar.chosen === chosen), chosen, height));
+function byStrength(bars: readonly VelocityBar[], strength: Strength): Map<number, VelocityBar[]> {
+  const groups = new Map<number, VelocityBar[]>();
+  for (const bar of bars) {
+    const at = strength(bar.velocity);
+    const held = groups.get(at);
+    if (held) held.push(bar);
+    else groups.set(at, [bar]);
+  }
+  return new Map([...groups].sort(([a], [b]) => a - b));
+}
+
+export const lanePaths = (bars: readonly VelocityBar[], height: number, strength: Strength = SOLID): BarGroup[] =>
+  [false, true].flatMap((chosen) => [...byStrength(bars.filter((bar) => bar.chosen === chosen), strength)].map(([at, held]) => groupOf(held, chosen, at, height)));

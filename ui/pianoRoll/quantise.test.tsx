@@ -78,6 +78,21 @@ describe("Q with nothing selected", () => {
     expect(screen.queryByText(/notes? selected/)).toBeNull();
   });
 
+  it("leaves nothing selected when it is undone and redone", async () => {
+    const { bridge } = await renderApp();
+    bridge.respond = () => ({ project: { ...project, doneSteps: [1] }, notes: [ref(low), ref(high)] });
+    await pressKey("q");
+    bridge.respondHistory = () => ({ project: { ...project, doneSteps: [], redoStep: 1 }, notes: [ref(low), ref(high)] });
+    await pressKey("z", { metaKey: true });
+    expect(screen.queryByText(/notes? selected/)).toBeNull();
+    bridge.respondHistory = () => ({ project: { ...project, doneSteps: [1], redoStep: null }, notes: [ref(low), ref(high)] });
+
+    await pressKey("Z", { metaKey: true, shiftKey: true });
+
+    expect(bridge.redoCalls).toBe(1);
+    expect(screen.queryByText(/notes? selected/)).toBeNull();
+  });
+
   it("does nothing on a track with no notes", async () => {
     const { bridge } = await renderApp(createFakeBridge({ ...project, notes: [] }));
 

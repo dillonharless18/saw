@@ -533,7 +533,7 @@ pub enum CommandError {
     OutOfRange(Option<NoteRef>),
     TooShort(Option<NoteRef>),
     TooLong(Option<NoteRef>),
-    HitsHaveNoLength(NoteRef),
+    DrumNotesHaveNoLength(NoteRef),
     BadLength { bars: u32 },
     BadTempo,
     NoStep,
@@ -650,7 +650,7 @@ impl fmt::Display for CommandError {
             CommandError::OutOfRange(r) => f.write_str(&out_of_range_words(r)),
             CommandError::TooShort(r) => write!(f, "{} would be shorter than one tick", describe(r)),
             CommandError::TooLong(r) => write!(f, "{} would be longer than {MAX_TICKS} ticks", describe(r)),
-            CommandError::HitsHaveNoLength(r) => write!(f, "{} is a hit on a drum track, which has no length to snap", describe(&Some(*r))),
+            CommandError::DrumNotesHaveNoLength(r) => write!(f, "{} is on a drum track, whose notes have no length to snap", describe(&Some(*r))),
             CommandError::BadLength { bars } => write!(f, "a project must be 1 to {MAX_BARS} bars long (got {bars})"),
             CommandError::NoStep => f.write_str("notes cannot be quantised to a step of no length"),
             CommandError::BadSwing(refusal) => write!(f, "{refusal}"),
@@ -2526,7 +2526,7 @@ impl Project {
         for r in &notes {
             let note = self.note(*r).ok_or(CommandError::UnknownNote(*r))?;
             if placed.sound_of(r.clip).is_kit() {
-                return Err(CommandError::HitsHaveNoLength(*r));
+                return Err(CommandError::DrumNotesHaveNoLength(*r));
             }
             let times = snapped_times(&placed, *r, note, step_ticks);
             self.check_note(&placed, *r, times.on(note), NoteChange::Edit { was: note })?;

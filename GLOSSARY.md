@@ -69,8 +69,12 @@ Everything recorded from R to Stop, or with the cycle off to the project's end, 
 _Avoid_: Recording (for the notes), session
 
 **Snap (recording)**:
-The toolbar switch that lands each pass's note starts on the editor's Grid step as it joins the track, by the rule Q uses with the whole project as its range, keeping each note's length, inside the pass's own undo step; the timing as played is not kept. Off, a take keeps its timing exactly. The switch is saved with the project (`record_snap`), off in a new one and in older files, has no key, and is not an undo step. The Grid step lives on the page, which sends it to the shell whenever Snap is on and Snap or the Grid changes; each pass uses the step last sent. Not the same as key snap, which moves a hum's pitches to the key.
+The toolbar switch that lands each pass's note starts on the editor's Grid step as it joins the track, by the rule Q uses with the whole project as its range, keeping each note's length, inside the pass's own undo step; the timing as played is not kept. Off, a take keeps its timing exactly. The switch is saved with the project (`record_snap`), off in a new one and in older files, has no key, and is not an undo step. The Grid step lives on the page, which sends it to the shell whenever Snap is on and Snap or the Grid changes; each pass uses the step last sent. Not the same as key snap, which moves a hum's pitches to the key, nor as Snap Lengths.
 _Avoid_: Quantise (Q, which moves notes already on the track), record quantise
+
+**Snap Lengths**:
+The editor's ⌥Q: each selected note's end, or with nothing selected each end on the track shown, moves to the nearest line of the Grid step after its start, the start staying, by the rule of Claude's `snap_ends`; an overlap it makes is left. Notes on a drum track have no length to snap. One undo step. The code calls it `SnapNoteEnds`.
+_Avoid_: quantise ends
 
 ### Sounds
 

@@ -73,16 +73,16 @@ fn snapping_with_no_step_or_a_note_that_is_not_there_changes_nothing() {
 }
 
 #[test]
-fn a_hit_on_a_drum_track_has_no_length_to_snap() {
+fn a_note_on_a_drum_track_has_no_length_to_snap() {
     let mut p = Project::empty_with_track_named("Synth", TimeSignature::new(4, 4));
     p.apply(Command::AddTrack { name: "Drums".to_string(), kind: TrackKind::Instrument(Sound::DrumKit) }).unwrap();
     let drums = p.tracks()[1].id;
-    let hit = p.apply(Command::AddNote { track: drums, pitch: Pad::Kick.pitch(), start_tick: 0, duration_ticks: 100, velocity: 100, lyric: Lyric::NONE }).unwrap()[0];
+    let drum_note = p.apply(Command::AddNote { track: drums, pitch: Pad::Kick.pitch(), start_tick: 0, duration_ticks: 100, velocity: 100, lyric: Lyric::NONE }).unwrap()[0];
     let before = summary(&p);
 
-    let refused = p.apply(Command::SnapNoteEnds { notes: vec![hit], step_ticks: SIXTEENTH });
+    let refused = p.apply(Command::SnapNoteEnds { notes: vec![drum_note], step_ticks: SIXTEENTH });
 
-    assert_eq!(refused, Err(CommandError::HitsHaveNoLength(hit)));
+    assert_eq!(refused, Err(CommandError::DrumNotesHaveNoLength(drum_note)));
     assert_eq!(summary(&p), before);
 }
 

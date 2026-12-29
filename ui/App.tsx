@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { keyOutcome, runKeyAction, type KeyHandlers, type KeyPress } from "./appKeys";
-import { barsInViewText, hasUnsavedWork, kindsOf, latestStepOf, noteRefsOf, onlyNotesThere, onScreenOf, proposedTracksOf, soundsOf, undoHistoryOf, whereDraggedTo } from "./appView";
+import { barsInViewText, hasUnsavedWork, redidAStepKeepingTheSelection, kindsOf, latestStepOf, noteRefsOf, onlyNotesThere, onScreenOf, proposedTracksOf, soundsOf, undoHistoryOf, whereDraggedTo } from "./appView";
 import { AppDialogs } from "./app/AppDialogs";
 import { AppNotice } from "./app/AppNotice";
 import type { Latest } from "./app/latest";
@@ -155,6 +155,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   const [conversationWaitingForFirstSave, setConversationWaitingForFirstSave] = useState(false);
 
   const selectionBeforeStep = useRef(new Map<number, NoteRef[]>());
+  const stepsKeepingTheSelection = useRef(new Set<number>());
   const stepAnUndoWouldUndo = useRef<number | undefined>(undefined);
   stepAnUndoWouldUndo.current = latestStepOf(project);
 
@@ -173,6 +174,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     setViewRequest(NO_VIEW_REQUEST);
     setInView(null);
     selectionBeforeStep.current.clear();
+    stepsKeepingTheSelection.current.clear();
     clipboard.current = forAnotherProject(clipboard.current);
   }, []);
 
@@ -250,7 +252,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
 
   latest.current.onScreen = { selected: onScreenSelection, showing: shownTrack, inView };
 
-  const notes = useNoteActions({ bridge, project, chosenNotes, selection, picked, setPicked, grid, latest, playheadNow, clipboard, selectionBeforeStep, handStep, showOrSay, stepOrSay, edit, setDragEffect, setNotice });
+  const notes = useNoteActions({ bridge, project, chosenNotes, selection, picked, setPicked, grid, latest, playheadNow, clipboard, selectionBeforeStep, stepsKeepingTheSelection, handStep, showOrSay, stepOrSay, edit, setDragEffect, setNotice });
   const { copy, editOnRoll, showDragEffect, auditionPad, setVelocities, setVelocitiesKeepingSelection } = notes;
   const swing = useSwing({ selection, grid, tone: whole?.tone ?? null, edit });
   const drumPattern = usePattern({ latest, shownTrack, onDrumTrack, playheadNow, stepOrSay, setNotice });
@@ -384,7 +386,13 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     nudgeClip: ({ way }) => clips.nudgeClip(way),
     duplicateClip: () => clips.duplicateClip(),
     undo: () => show(handStep({ type: "undo" })),
-    redo: () => show(handStep({ type: "redo" })),
+    redo: () => {
+      const kept = picked;
+      const step = latest.current.whole?.redoStep ?? null;
+      show(handStep({ type: "redo" }), (made) => {
+        if (redidAStepKeepingTheSelection(step, made.project.doneSteps, stepsKeepingTheSelection.current)) setPicked(kept);
+      });
+    },
     clearSelection: () => setPicked(NOTHING_SELECTED),
     togglePencil,
     pencilOff: () => setPencil(false),

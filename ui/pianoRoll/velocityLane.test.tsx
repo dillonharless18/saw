@@ -172,6 +172,37 @@ describe("the velocity lane", () => {
     expect(chosenBars()).toEqual([{ x: LOW_X, velocity: low.velocity }]);
   });
 
+  it("leaves the selection as it was when the drag is redone", async () => {
+    const { bridge, canvas } = await renderApp(chordAndHigh);
+    await click(canvas, onLow);
+    const set64 = { ...chordAndHigh, notes: [low, lowPartner, { ...high, velocity: 64 }] };
+    bridge.respond = () => ({ project: { ...set64, doneSteps: [1] }, notes: [ref(high)] });
+    await drag(lane()!, onBar(HIGH_X, TOP), onBar(HIGH_X, MIDDLE));
+    bridge.respondHistory = () => ({ project: { ...chordAndHigh, doneSteps: [], redoStep: 1 }, notes: [ref(high)] });
+    await pressKey("z", { metaKey: true });
+    bridge.respondHistory = () => ({ project: { ...set64, doneSteps: [1], redoStep: null }, notes: [ref(high)] });
+
+    await pressKey("Z", { metaKey: true, shiftKey: true });
+
+    expect(bridge.redoCalls).toBe(1);
+    expect(screen.getByText("1 note selected")).toBeTruthy();
+    expect(chosenBars()).toEqual([{ x: LOW_X, velocity: low.velocity }]);
+  });
+
+  it("leaves Redo of any other edit selecting what it changed", async () => {
+    const { bridge, canvas } = await renderApp(chordAndHigh);
+    await click(canvas, onLow);
+    bridge.respond = () => ({ project: { ...chordAndHigh, doneSteps: [1] }, notes: [ref(high)] });
+    await drag(lane()!, onBar(HIGH_X, TOP), onBar(HIGH_X, MIDDLE));
+    bridge.respondHistory = () => ({ project: { ...chordAndHigh, doneSteps: [1], redoStep: 2 }, notes: [] });
+    await pressKey("z", { metaKey: true });
+    bridge.respondHistory = () => ({ project: { ...chordAndHigh, doneSteps: [1, 2], redoStep: null }, notes: [ref(high)] });
+
+    await pressKey("Z", { metaKey: true, shiftKey: true });
+
+    expect(chosenBars()).toEqual([{ x: HIGH_X, velocity: high.velocity }]);
+  });
+
   it("is hidden when SAW opens", async () => {
     await renderLoaded(<App bridge={createFakeBridge(project)} />);
 

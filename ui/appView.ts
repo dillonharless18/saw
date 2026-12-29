@@ -50,6 +50,9 @@ export function selectedOnTrack(picked: NoteRef[], trackNotes: readonly NoteRef[
 export const tookBackStep = (step: number | undefined, doneSteps: readonly number[]): step is number =>
   step !== undefined && !doneSteps.includes(step);
 
+export const redidAStepKeepingTheSelection = (step: number | null, doneSteps: readonly number[], keeping: ReadonlySet<number>): boolean =>
+  step !== null && keeping.has(step) && doneSteps.includes(step);
+
 export interface ChangeSelection {
   current: NoteRef[];
   made: NoteRef[];

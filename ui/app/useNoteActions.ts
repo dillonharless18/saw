@@ -30,6 +30,7 @@ export interface NoteActionsShell {
   readonly playheadNow: RefObject<number>;
   readonly clipboard: RefObject<Clipboard>;
   readonly selectionBeforeStep: RefObject<Map<number, NoteRef[]>>;
+  readonly stepsKeepingTheSelection: RefObject<Set<number>>;
   readonly handStep: EditResults["handStep"];
   readonly showOrSay: EditResults["showOrSay"];
   readonly stepOrSay: EditResults["stepOrSay"];
@@ -50,6 +51,7 @@ export function useNoteActions({
   playheadNow,
   clipboard,
   selectionBeforeStep,
+  stepsKeepingTheSelection,
   handStep,
   showOrSay,
   stepOrSay,
@@ -149,6 +151,8 @@ export function useNoteActions({
       const kept = picked;
       const keep = (made: EditResult) => {
         rememberSelectionFor(made);
+        const step = made.project.doneSteps.at(-1);
+        if (step !== undefined) stepsKeepingTheSelection.current.add(step);
         setPicked(kept);
       };
       void showOrSay(handStep(commandStep(command)), refusedWords(command), keep, [...ANY_REFUSED_EDIT]);

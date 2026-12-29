@@ -50,6 +50,10 @@ pub struct KnobGrabbed {
     pub control: u32,
 }
 
+pub(crate) fn setting_the_effect(strip: StripKey, place: usize, effect: PluginRef) -> Command {
+    Command::SetEffect { strip, place, effect }
+}
+
 pub(crate) fn controls_changed(changed: ControlsSet, recorded: impl Fn(PluginRef) -> Command) -> ControlsChanged {
     ControlsChanged { window_edits: changed.edits.plugins.into_iter().map(&recorded).collect(), set: recorded(changed.set) }
 }
@@ -66,6 +70,10 @@ impl HelperAt {
             HelperAt::Instrument(track) => StripKey::Track(track),
             HelperAt::Effect(strip, _) => strip,
         }
+    }
+
+    pub fn is_an_effect_on(self, strip: StripKey) -> bool {
+        matches!(self, HelperAt::Effect(on, _) if on == strip)
     }
 }
 

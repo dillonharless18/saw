@@ -19,4 +19,5 @@ Considered and not taken:
 
 - A rule both kinds share is changed in one place.
 - `KeptPlugin` answers each shared call for both kinds by one `match`; a call added to `KeptHelper` that the collection needs is added there too.
+- A strip's effects are in the collection exactly while it has a chain: `kept_chain` keeps both, `rings_out` takes both off, and the chain's own calls rely on it.
 - Planning stays per kind: tracks one helper each (`helper_changes`), strips a chain each (`chain_changes`).

@@ -1,7 +1,7 @@
 use std::io;
 use std::time::{Duration, Instant};
 
-use saw_core::{Command, EffectSlotId, PluginRef, Project, StripKey};
+use saw_core::{EffectSlotId, PluginRef, Project, StripKey};
 use saw_engine::{Effect, Placed};
 use saw_plugin_host::{Found, Parameter, Setting};
 
@@ -13,7 +13,7 @@ use crate::kept_effect::{KeptEffect, ToSet};
 use crate::kept_helper::{Answered, Lent, StateToGive, ToRestate, sorted};
 use crate::kept_helpers::{KeptHelpers, KeptPlugin};
 use crate::plugin_helper::Starting;
-use crate::what_helpers_share::{HelperAt, HelperChanges, SetOrLent, controls_changed};
+use crate::what_helpers_share::{HelperAt, HelperChanges, SetOrLent, controls_changed, setting_the_effect};
 
 type Chain<'a> = (StripKey, &'a [PluginRef]);
 
@@ -134,10 +134,6 @@ fn no_effect_in(strip: StripKey, place: usize) -> io::Error {
     io::Error::new(io::ErrorKind::NotFound, format!("{strip} has no effect in place {}", place + 1))
 }
 
-pub(crate) fn setting_the_effect(strip: StripKey, place: usize, effect: PluginRef) -> Command {
-    Command::SetEffect { strip, place, effect }
-}
-
 pub const A_HELPER_RINGS_OUT_AT_MOST: Duration = Duration::from_secs(60);
 
 pub fn keeps_ringing_out(held_by_the_engine: bool, stopped: bool, ringing_for: Duration) -> bool {
@@ -153,6 +149,32 @@ impl RingingOut {
     fn keeps_ringing_at(&mut self, now: Instant) -> bool {
         keeps_ringing_out(self.effect.is_held_by_the_engine(), self.effect.has_stopped(), now.saturating_duration_since(self.since))
     }
+}
+
+pub fn effect_lent_to_open_its_window(helpers: &mut KeptHelpers, strip: StripKey, place: usize) -> io::Result<Lent> {
+    if helpers.effect(strip, place).is_some_and(|kept| saw_draws_its_window(&kept.plugin().id)) {
+        return Err(drawn_by_saw());
+    }
+    let Some(kept) = helpers.effect(strip, place) else { return Err(no_effect_window(strip, place)) };
+    if kept.is_down() {
+        return Err(no_effect_window(strip, place));
+    }
+    kept.lent_to_open_its_window().map_err(|_| no_effect_window(strip, place))
+}
+
+pub fn effect_controls_of(helpers: &mut KeptHelpers, strip: StripKey, place: usize) -> io::Result<Vec<Parameter>> {
+    helpers.effect(strip, place).ok_or_else(|| no_effect_in(strip, place))?.controls()
+}
+
+pub fn effect_lent_to_set(helpers: &mut KeptHelpers, strip: StripKey, place: usize, settings: &[Setting]) -> io::Result<SetOrLent> {
+    match helpers.effect(strip, place).ok_or_else(|| no_effect_in(strip, place))?.lent_to_set(settings)? {
+        ToSet::Set(changed) => Ok(SetOrLent::Set(Box::new(controls_changed(changed, |effect| setting_the_effect(strip, place, effect))))),
+        ToSet::Lent(lent) => Ok(SetOrLent::Lent(lent)),
+    }
+}
+
+fn running_ids(helpers: &mut KeptHelpers, strip: StripKey) -> Vec<Option<String>> {
+    helpers.on_mut(strip).map(|kept| (!kept.is_down()).then(|| kept.plugin().id.clone())).collect()
 }
 
 #[derive(Default)]
@@ -212,7 +234,7 @@ impl EffectHelpers {
         (chains_wanted(project, changes.start.into_iter().chain(refused).chain(reported_changed)), restates)
     }
 
-    pub fn stop(&mut self, helpers: &mut KeptHelpers, strip: StripKey, engine: &mut impl PlaysPlugins) {
+    fn stop(&mut self, helpers: &mut KeptHelpers, strip: StripKey, engine: &mut impl PlaysPlugins) {
         engine.put_switched_effects_on(strip, Vec::new(), Vec::new());
         self.rings_out(helpers, strip);
     }
@@ -279,28 +301,6 @@ impl EffectHelpers {
         self.chain_on(strip).is_some() && helpers.on_mut(strip).any(KeptPlugin::wants_a_restart)
     }
 
-    pub fn lent_to_open_its_window(helpers: &mut KeptHelpers, strip: StripKey, place: usize) -> io::Result<Lent> {
-        if helpers.effect(strip, place).is_some_and(|kept| saw_draws_its_window(&kept.plugin().id)) {
-            return Err(drawn_by_saw());
-        }
-        let Some(kept) = helpers.effect(strip, place) else { return Err(no_effect_window(strip, place)) };
-        if kept.is_down() {
-            return Err(no_effect_window(strip, place));
-        }
-        kept.lent_to_open_its_window().map_err(|_| no_effect_window(strip, place))
-    }
-
-    pub fn controls_of(helpers: &mut KeptHelpers, strip: StripKey, place: usize) -> io::Result<Vec<Parameter>> {
-        helpers.effect(strip, place).ok_or_else(|| no_effect_in(strip, place))?.controls()
-    }
-
-    pub fn lent_to_set(helpers: &mut KeptHelpers, strip: StripKey, place: usize, settings: &[Setting]) -> io::Result<SetOrLent> {
-        match helpers.effect(strip, place).ok_or_else(|| no_effect_in(strip, place))?.lent_to_set(settings)? {
-            ToSet::Set(changed) => Ok(SetOrLent::Set(Box::new(controls_changed(changed, |effect| setting_the_effect(strip, place, effect))))),
-            ToSet::Lent(lent) => Ok(SetOrLent::Lent(lent)),
-        }
-    }
-
     pub fn slot_running_at(&self, strip: StripKey, place: usize) -> Option<EffectSlotId> {
         self.chain_on(strip)?.slots.get(place).copied()
     }
@@ -318,15 +318,11 @@ impl EffectHelpers {
         }
     }
 
-    fn running_ids(helpers: &mut KeptHelpers, strip: StripKey) -> Vec<Option<String>> {
-        helpers.on_mut(strip).map(|kept| (!kept.is_down()).then(|| kept.plugin().id.clone())).collect()
-    }
-
     pub fn starting<'a>(&self, helpers: &mut KeptHelpers, chains: impl IntoIterator<Item = (StripKey, &'a [PluginRef])>) -> Vec<(StripKey, usize)> {
         chains
             .into_iter()
             .flat_map(|(strip, wanted)| {
-                let running = if self.chain_on(strip).is_some() { EffectHelpers::running_ids(helpers, strip) } else { Vec::new() };
+                let running = if self.chain_on(strip).is_some() { running_ids(helpers, strip) } else { Vec::new() };
                 places_starting(wanted, &running).into_iter().map(move |place| (strip, place))
             })
             .collect()

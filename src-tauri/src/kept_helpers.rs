@@ -1,16 +1,15 @@
 use std::io;
 
-use saw_core::{Bus, Command, PluginRef, Project, StripKey, Track};
+use saw_core::{Bus, Command, PluginRef, Project, StripKey, Track, TrackId};
 use saw_plugin_host::{Found, Parameter, Pressed};
 
-use crate::effect_helpers::setting_the_effect;
 use crate::kept_effect::KeptEffect;
 use crate::kept_helper::{Answered, Edits, KeptHelper, LatencyAndTail, Lent, Look, News, NotStarted, Restating, Taken, ToRestate};
 use crate::plugin_scan::name_of;
 use crate::track_of;
-use crate::what_helpers_share::{ANSWER_ITS_WINDOW, HelperAt, KnobGrabbed, PluginNotice};
+use crate::what_helpers_share::{ANSWER_ITS_WINDOW, HelperAt, KnobGrabbed, PluginNotice, setting_the_effect};
 
-pub struct HeldOn {
+struct HeldOn {
     kind: &'static str,
     called: String,
     when_stopped: &'static str,
@@ -18,24 +17,24 @@ pub struct HeldOn {
 }
 
 impl HeldOn {
-    pub fn instrument(track: &Track) -> Self {
+    fn instrument(track: &Track) -> Self {
         HeldOn { kind: "plugin", called: format!("“{}”", track.name), when_stopped: "so that track is silent", without_it: "so that track is silent" }
     }
 
-    pub fn effect_on_track(track: &Track) -> Self {
+    fn effect_on_track(track: &Track) -> Self {
         HeldOn { kind: "effect", called: format!("“{}”", track.name), when_stopped: "so that track is silent", without_it: "so the track plays without it" }
     }
 
-    pub fn effect_on_bus(bus: &Bus) -> Self {
+    fn effect_on_bus(bus: &Bus) -> Self {
         HeldOn { kind: "effect", called: format!("“{}”", bus.name), when_stopped: "so that bus is silent", without_it: "so the bus plays without it" }
     }
 
-    pub fn effect_on_master() -> Self {
+    fn effect_on_master() -> Self {
         HeldOn { kind: "effect", called: "Master".to_string(), when_stopped: "so nothing is heard", without_it: "so everything plays without it" }
     }
 }
 
-pub fn held_on(project: &Project, at: HelperAt) -> Option<HeldOn> {
+fn held_on(project: &Project, at: HelperAt) -> Option<HeldOn> {
     match at {
         HelperAt::Instrument(track) => track_of(project, track).filter(|track| track.instrument.is_some()).map(HeldOn::instrument),
         HelperAt::Effect(StripKey::Track(track), _) => track_of(project, track).map(HeldOn::effect_on_track),
@@ -44,15 +43,15 @@ pub fn held_on(project: &Project, at: HelperAt) -> Option<HeldOn> {
     }
 }
 
-pub fn stopped_notice(name: &str, on: &HeldOn) -> String {
+fn stopped_notice(name: &str, on: &HeldOn) -> String {
     format!("The {} “{name}” on {} stopped, {}. Restart it to hear it again.", on.kind, on.called, on.when_stopped)
 }
 
-pub fn contents_not_held_notice(name: &str, on: &HeldOn) -> String {
+fn contents_not_held_notice(name: &str, on: &HeldOn) -> String {
     format!("The {} “{name}” on {} opened without its saved settings. SAW has kept them in the song: restart the {} to try again.", on.kind, on.called, on.kind)
 }
 
-pub fn not_started_notice(name: &str, on: &HeldOn, why: &NotStarted) -> String {
+fn not_started_notice(name: &str, on: &HeldOn, why: &NotStarted) -> String {
     match why {
         NotStarted::TookTooLong => format!("The {} “{name}” on {} took too long to start, {}. {ANSWER_ITS_WINDOW}", on.kind, on.called, on.without_it),
         NotStarted::Failed(why) => format!(
@@ -62,7 +61,7 @@ pub fn not_started_notice(name: &str, on: &HeldOn, why: &NotStarted) -> String {
     }
 }
 
-pub fn notice(name: &str, on: &HeldOn, news: &News) -> String {
+fn notice(name: &str, on: &HeldOn, news: &News) -> String {
     match news {
         News::Stopped => stopped_notice(name, on),
         News::NotStarted(why) => not_started_notice(name, on, why),
@@ -219,7 +218,7 @@ impl KeptHelpers {
         self.kept.iter_mut().find(|kept| kept.at == at).map(|kept| &mut kept.plugin)
     }
 
-    pub fn instrument(&mut self, track: saw_core::TrackId) -> Option<&mut KeptHelper<LatencyAndTail>> {
+    pub fn instrument(&mut self, track: TrackId) -> Option<&mut KeptHelper<LatencyAndTail>> {
         match self.at(HelperAt::Instrument(track))? {
             KeptPlugin::Instrument(kept) => Some(kept),
             KeptPlugin::Effect(_) => None,
@@ -238,24 +237,24 @@ impl KeptHelpers {
     }
 
     pub fn on(&self, strip: StripKey) -> impl Iterator<Item = &KeptPlugin> {
-        self.kept.iter().filter(move |kept| matches!(kept.at, HelperAt::Effect(on, _) if on == strip)).map(|kept| &kept.plugin)
+        self.kept.iter().filter(move |kept| kept.at.is_an_effect_on(strip)).map(|kept| &kept.plugin)
     }
 
     pub fn on_mut(&mut self, strip: StripKey) -> impl Iterator<Item = &mut KeptPlugin> {
-        self.kept.iter_mut().filter(move |kept| matches!(kept.at, HelperAt::Effect(on, _) if on == strip)).map(|kept| &mut kept.plugin)
+        self.kept.iter_mut().filter(move |kept| kept.at.is_an_effect_on(strip)).map(|kept| &mut kept.plugin)
     }
 
     pub fn reported_changed_on(&self, strip: StripKey) -> bool {
-        self.kept.iter().any(|kept| kept.reported_changed && matches!(kept.at, HelperAt::Effect(on, _) if on == strip))
+        self.kept.iter().any(|kept| kept.reported_changed && kept.at.is_an_effect_on(strip))
     }
 
     pub fn taken_off_the_strip(&mut self, strip: StripKey) -> Vec<KeptPlugin> {
-        let (off, kept): (Vec<Kept>, Vec<Kept>) = std::mem::take(&mut self.kept).into_iter().partition(|kept| matches!(kept.at, HelperAt::Effect(on, _) if on == strip));
+        let (off, kept): (Vec<Kept>, Vec<Kept>) = std::mem::take(&mut self.kept).into_iter().partition(|kept| kept.at.is_an_effect_on(strip));
         self.kept = kept;
         off.into_iter().map(|kept| kept.plugin).collect()
     }
 
-    pub fn instruments(&self) -> impl Iterator<Item = (saw_core::TrackId, &KeptPlugin)> {
+    pub fn instruments(&self) -> impl Iterator<Item = (TrackId, &KeptPlugin)> {
         self.kept.iter().filter_map(|kept| match kept.at {
             HelperAt::Instrument(track) => Some((track, &kept.plugin)),
             HelperAt::Effect(..) => None,
@@ -347,8 +346,11 @@ impl KeptHelpers {
         let mut grabbed = Vec::new();
         for kept in &mut self.kept {
             let controls = kept.plugin.knobs_grabbed();
-            if let HelperAt::Effect(strip, place) = kept.at {
-                grabbed.extend(controls.into_iter().map(|control| KnobGrabbed { strip, place, control }));
+            match kept.at {
+                HelperAt::Effect(strip, place) => grabbed.extend(controls.into_iter().map(|control| KnobGrabbed { strip, place, control })),
+                HelperAt::Instrument(_) => {
+                    let _an_instruments_knobs_take_no_curves = controls;
+                }
             }
         }
         grabbed
@@ -372,9 +374,7 @@ impl KeptHelpers {
 
 #[cfg(test)]
 mod tests {
-    use saw_core::{Command, Project, Session, Sound, TimeSignature, Track};
-
-    use saw_core::{PluginRef, StripKey, TrackId};
+    use saw_core::{Command, PluginRef, Project, Session, Sound, StripKey, TimeSignature, Track, TrackId};
 
     use super::{HeldOn, KeptHelpers, KeptPlugin, contents_not_held_notice, not_started_notice, stopped_notice};
     use crate::kept_effect::KeptEffect;

@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use crate::common;
 
 use common::{new_session, saved_json};
-use saw_core::{MOST_SPLIT_WORDS, Project, StressOverride, SyllableSplit};
+use saw_core::{MOST_SPLIT_WORDS, Project, Session, StressOverride, SyllableSplit};
 use serde_json::json;
 
 type ByLanguage = BTreeMap<String, BTreeMap<String, String>>;
@@ -124,6 +124,67 @@ fn an_unreadable_split_is_dropped_when_the_file_opens_and_the_rest_are_kept() {
     let opened = Project::from_file_text(&file.to_string()).unwrap();
 
     assert_eq!(opened.syllable_splits(), &by_language(&[("en", "tomorrow", "to-mor-row")]));
+}
+
+fn opened_with_splits(splits: serde_json::Value) -> Project {
+    let mut file = saved_json(&Project::demo());
+    file["syllable_splits"] = splits;
+    Project::from_file_text(&file.to_string()).unwrap()
+}
+
+#[test]
+fn an_old_split_under_a_clipped_word_opens_under_the_bare_word() {
+    let opened = opened_with_splits(json!({ "en": { "comin'": "co-min'", "'til": "'til", "goin'": "go-in'" } }));
+
+    assert_eq!(opened.syllable_splits(), &by_language(&[("en", "comin", "co-min"), ("en", "til", "til"), ("en", "goin", "go-in")]));
+}
+
+#[test]
+fn an_old_split_under_a_clipped_word_is_dropped_when_the_bare_word_has_one() {
+    let opened = opened_with_splits(json!({ "en": { "comin'": "co-min'", "comin": "comin" }, "es": { "pa'": "pa'", "pa": "pa" } }));
+
+    assert_eq!(opened.syllable_splits(), &by_language(&[("en", "comin", "comin"), ("es", "pa", "pa")]));
+}
+
+#[test]
+fn of_two_clipped_spellings_of_one_bare_word_the_first_in_alphabetical_order_is_kept() {
+    let opened = opened_with_splits(json!({ "en": { "comin'": "comin'", "'comin": "'co-min" } }));
+
+    assert_eq!(opened.syllable_splits(), &by_language(&[("en", "comin", "co-min")]));
+}
+
+#[test]
+fn an_apostrophe_inside_a_word_stays_when_its_clipped_ends_go() {
+    let opened = opened_with_splits(json!({ "en": { "o'clock": "o'-clock", "'rock'n'roll'": "'rock-'n'-roll'" } }));
+
+    assert_eq!(opened.syllable_splits(), &by_language(&[("en", "o'clock", "o'-clock"), ("en", "rock'n'roll", "rock-'n'-roll")]));
+}
+
+#[test]
+fn a_clipped_split_that_would_not_spell_the_bare_word_is_dropped() {
+    let opened = opened_with_splits(json!({ "en": { "comin'": "comin-'" } }));
+
+    assert!(opened.syllable_splits().is_empty());
+}
+
+#[test]
+fn opening_an_old_split_under_a_clipped_word_leaves_the_project_saved() {
+    let opened = opened_with_splits(json!({ "en": { "comin'": "co-min'" } }));
+    let mut s = Session::new(opened);
+    let saved = s.save_point();
+    s.mark_saved(saved);
+
+    assert!(!s.has_unsaved_changes());
+    assert_eq!(Project::from_file_text(&s.project().to_file_text()).unwrap().syllable_splits(), &by_language(&[("en", "comin", "co-min")]));
+}
+
+#[test]
+fn a_project_saved_today_opens_with_the_same_splits() {
+    let splits = json!({ "en": { "comin": "co-min", "o'clock": "o'-clock", "tomorrow": "to-mor-row" }, "es": { "mañana": "ma-ña-na" } });
+
+    let opened = opened_with_splits(splits.clone());
+
+    assert_eq!(saved_json(&opened)["syllable_splits"], splits);
 }
 
 #[test]

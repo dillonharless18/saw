@@ -3,9 +3,11 @@ use serde::{Deserialize, Deserializer, Serialize};
 use crate::Project;
 use crate::mix::set_reporting_change;
 use crate::word_stresses::{LONGEST_STRESSED_WORD, MOST_KEPT_WORD_STRESSES, MOST_STRESSED_SYLLABLES, is_language, is_keepable_word, language_checked};
-use crate::words_by_language::{ByLanguage, holds_word, readable_by, with_word, words_count};
+use crate::words_by_language::{ByLanguage, Words, holds_word, readable_by, with_word, words_count};
 
 const SYLLABLE_MARK: char = '-';
+
+const CLIPPING_MARK: char = '\'';
 
 pub const MOST_SPLIT_WORDS: usize = MOST_KEPT_WORD_STRESSES;
 
@@ -47,6 +49,27 @@ fn is_split(word: &str, syllables: &str) -> bool {
     is_keepable_word(word) && spells(word, syllables)
 }
 
+fn unclipped(text: &str) -> &str {
+    text.trim_matches(CLIPPING_MARK)
+}
+
+fn split_under_its_bare_word(word: &str, syllables: &str) -> Option<(String, String)> {
+    let (bare, syllables) = (unclipped(word), unclipped(syllables));
+    is_split(bare, syllables).then(|| (bare.to_string(), syllables.to_string()))
+}
+
+fn with_clipped_words_moved_to_their_bare_words(words: Words) -> Words {
+    let (bare, clipped): (Words, Words) = words.into_iter().partition(|(word, _)| unclipped(word) == word);
+    clipped.iter().filter_map(|(word, syllables)| split_under_its_bare_word(word, syllables)).fold(bare, |mut kept, (word, syllables)| {
+        kept.entry(word).or_insert(syllables);
+        kept
+    })
+}
+
+fn read_as_saved_today(read: ByLanguage) -> ByLanguage {
+    read.into_iter().map(|(language, words)| (language, with_clipped_words_moved_to_their_bare_words(words))).filter(|(_, words)| !words.is_empty()).collect()
+}
+
 impl SyllableSplits {
     pub fn is_empty(&self) -> bool {
         self.0.is_empty()
@@ -63,7 +86,7 @@ impl SyllableSplits {
 
 impl<'de> Deserialize<'de> for SyllableSplits {
     fn deserialize<D: Deserializer<'de>>(kept: D) -> Result<SyllableSplits, D::Error> {
-        Ok(SyllableSplits(readable_by(Deserialize::deserialize(kept)?, is_language, is_split)))
+        Ok(SyllableSplits(read_as_saved_today(readable_by(Deserialize::deserialize(kept)?, is_language, is_split))))
     }
 }
 

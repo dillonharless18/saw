@@ -1,6 +1,7 @@
 use std::io;
 use std::mem;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use saw_core::PluginRef;
@@ -47,6 +48,7 @@ static LENT: AtomicU64 = AtomicU64::new(0);
 pub struct Lent {
     helper: Helper,
     ticket: u64,
+    its_state_given: Arc<AtomicBool>,
 }
 
 pub struct StateToGive {
@@ -86,6 +88,9 @@ impl Lent {
         let _edits_made_before_the_state_given_back_are_overtaken = self.helper.edits();
         let given = state_given(&mut self.helper, state, by);
         let _edits_written_ahead_of_its_reply_are_overtaken_too = self.helper.edits();
+        if given.is_ok() {
+            self.its_state_given.store(true, Ordering::Release);
+        }
         given
     }
 
@@ -116,9 +121,20 @@ fn controls_set_of(reply: &Reply) -> Option<Edited> {
     }
 }
 
+struct Away {
+    edits: EditsHeard,
+    its_state_given: Arc<AtomicBool>,
+}
+
+impl Away {
+    fn edits_once_its_state_is_given(&self) -> Vec<Edited> {
+        if self.its_state_given.load(Ordering::Acquire) { self.edits.taken() } else { Vec::new() }
+    }
+}
+
 enum Held {
     Here(Helper),
-    Away(EditsHeard),
+    Away(Away),
     Nothing,
 }
 
@@ -145,7 +161,8 @@ impl Held {
     fn edits(&mut self, hearing: Hearing) -> Vec<Edited> {
         match (hearing, self) {
             (Hearing::TheHelper, Held::Here(helper)) => helper.edits(),
-            (Hearing::TheLoan, Held::Away(edits)) => edits.taken(),
+            (Hearing::TheLoan, Held::Away(away)) => away.edits.taken(),
+            (Hearing::TheLoanOnceItsStateIsGiven, Held::Away(away)) => away.edits_once_its_state_is_given(),
             _ => Vec::new(),
         }
     }
@@ -187,8 +204,9 @@ impl<R: Reported> KeptHelper<R> {
                 let ticket = LENT.fetch_add(1, Ordering::Relaxed);
                 match self.life.lent(ticket, restating) {
                     Ok(()) => {
-                        self.held = Held::Away(helper.edits_heard());
-                        Ok(Lent { helper, ticket })
+                        let its_state_given = Arc::new(AtomicBool::new(false));
+                        self.held = Held::Away(Away { edits: helper.edits_heard(), its_state_given: Arc::clone(&its_state_given) });
+                        Ok(Lent { helper, ticket, its_state_given })
                     }
                     Err(refused) => {
                         self.held = Held::Here(helper);

@@ -113,6 +113,7 @@ pub enum Hearing {
     Nothing,
     TheHelper,
     TheLoan,
+    TheLoanOnceItsStateIsGiven,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -348,12 +349,13 @@ impl<R: Reported> HelperLife<R> {
         match (look, &self.stage) {
             (_, Stage::Running { .. }) => Hearing::TheHelper,
             (Look::BeforeAnotherSong, Stage::Lent { restating: None, .. }) => Hearing::TheLoan,
-            (_, Stage::Lent { .. } | Stage::NotStarted(_)) => Hearing::Nothing,
+            (Look::BeforeAnotherSong, Stage::Lent { restating: Some(_), .. }) => Hearing::TheLoanOnceItsStateIsGiven,
+            (Look::ByTheWatcher, Stage::Lent { .. }) | (_, Stage::NotStarted(_)) => Hearing::Nothing,
         }
     }
 
     pub fn edits_heard(&mut self, look: Look, heard: Vec<Edited>) -> Edits {
-        match (look, &self.stage) {
+        match (look, &mut self.stage) {
             (_, Stage::Running { reported }) => {
                 if self.state_in_doubt {
                     return no_edits();
@@ -363,7 +365,8 @@ impl<R: Reported> HelperLife<R> {
                 edits
             }
             (Look::BeforeAnotherSong, Stage::Lent { reported, restating: None, .. }) => drained(heard, &mut self.plugin, reported),
-            (_, Stage::Lent { .. } | Stage::NotStarted(_)) => no_edits(),
+            (Look::BeforeAnotherSong, Stage::Lent { reported, restating: Some(heading_for), .. }) => drained(heard, heading_for, reported),
+            (Look::ByTheWatcher, Stage::Lent { .. }) | (_, Stage::NotStarted(_)) => no_edits(),
         }
     }
 
@@ -482,7 +485,7 @@ mod tests {
     }
 
     #[test]
-    fn before_another_song_a_loan_is_heard_through_its_channel_unless_it_heads_for_a_state() {
+    fn before_another_song_a_loan_is_heard_through_its_channel_and_one_heading_for_a_state_once_that_state_is_given() {
         let mut life = lent(1);
         assert_eq!(life.hears(Look::BeforeAnotherSong), Hearing::TheLoan);
         let edits = life.edits_heard(Look::BeforeAnotherSong, vec![edited(2, LATENCY), edited(3, LATENCY + 1)]);
@@ -492,8 +495,21 @@ mod tests {
 
         let mut restating = running();
         assert!(restating.lent(2, Some(quieter(9))).is_ok());
-        assert_eq!(restating.hears(Look::BeforeAnotherSong), Hearing::Nothing);
-        assert_eq!(restating.edits_heard(Look::BeforeAnotherSong, vec![edited(2, LATENCY)]), Edits { plugins: Vec::new(), reported_changed: false });
+        assert_eq!(restating.hears(Look::BeforeAnotherSong), Hearing::TheLoanOnceItsStateIsGiven);
+        assert_eq!(restating.hears(Look::ByTheWatcher), Hearing::Nothing);
+        let edits = restating.edits_heard(Look::BeforeAnotherSong, vec![edited(10, LATENCY)]);
+        assert_eq!(states(&edits), vec![vec![10]]);
+        assert_eq!(restating.plugin, quieter(1));
+        assert_eq!(restating.heading_for(), &quieter(10));
+    }
+
+    #[test]
+    fn a_turn_heard_from_a_restate_before_another_song_is_kept_when_the_state_is_taken() {
+        let mut life = running();
+        assert!(life.lent(1, Some(quieter(2))).is_ok());
+        let _taken_into_the_song_being_left = life.edits_heard(Look::BeforeAnotherSong, vec![edited(5, LATENCY)]);
+        assert!(matches!(life.back(1, Answered::Restated(report(LATENCY)), Vec::new()), Taken::Restated(Restating::Taken)));
+        assert_eq!(life.plugin, quieter(5));
     }
 
     #[test]

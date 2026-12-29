@@ -53,7 +53,6 @@ struct Loan {
 struct Made {
     on: u8,
     holding: u8,
-    passed_by_known_bug_718: bool,
 }
 
 #[derive(Default)]
@@ -61,13 +60,14 @@ struct Model {
     made: BTreeMap<u16, Made>,
     delivered: BTreeMap<u16, u8>,
     overtaken: BTreeSet<u16>,
+    dropped_at_a_restart: BTreeSet<u16>,
 }
 
 impl Model {
     fn owed_to(&self, song: u8) -> Vec<u16> {
         self.made
             .iter()
-            .filter(|(turn, made)| made.on == song && made.holding == song && !made.passed_by_known_bug_718 && !self.overtaken.contains(turn) && !self.delivered.contains_key(turn))
+            .filter(|(turn, made)| made.on == song && made.holding == song && !self.overtaken.contains(turn) && !self.dropped_at_a_restart.contains(turn) && !self.delivered.contains_key(turn))
             .map(|(turn, _)| *turn)
             .collect()
     }
@@ -125,6 +125,7 @@ impl Case {
     fn heard(&mut self, hearing: Hearing) -> Vec<Edited> {
         match (hearing, self.held) {
             (Hearing::TheHelper, Held::Here) | (Hearing::TheLoan, Held::Away) => std::mem::take(&mut self.channel),
+            (Hearing::TheLoanOnceItsStateIsGiven, Held::Away) if self.restate_given_and_out() => std::mem::take(&mut self.channel),
             _ => Vec::new(),
         }
     }
@@ -178,8 +179,7 @@ impl Case {
         let turn = self.next_turn();
         self.unheard = false;
         self.channel.push(edited(self.plugin_holds, turn));
-        let made = Made { on: self.song, holding: self.plugin_holds, passed_by_known_bug_718: self.restate_given_and_out() };
-        self.model.made.insert(turn, made);
+        self.model.made.insert(turn, Made { on: self.song, holding: self.plugin_holds });
     }
 
     fn watcher_looks(&mut self) -> Result<(), String> {
@@ -261,16 +261,22 @@ impl Case {
             Taken::Set(Ok(set)) => {
                 self.delivered(&set.edits, self.song)?;
                 let (holding, turn) = turn_of(&set.set.state).ok_or("a set made no change")?;
-                self.model.made.insert(turn, Made { on: self.song, holding, passed_by_known_bug_718: false });
+                self.model.made.insert(turn, Made { on: self.song, holding });
                 self.delivered_one(&set.set, self.song)
             }
             Taken::Restated(Restating::Refused) => {
+                self.dropped_by_known_bug_722();
                 self.restarted(self.song);
                 Ok(())
             }
             Taken::Nothing | Taken::Restated(_) => Ok(()),
             Taken::Set(Err(error)) => Err(format!("a set was refused: {error}")),
         }
+    }
+
+    fn dropped_by_known_bug_722(&mut self) {
+        let unheard: Vec<u16> = self.channel.iter().filter_map(|edit| turn_of(&edit.state)).map(|(_, turn)| turn).collect();
+        self.model.dropped_at_a_restart.extend(unheard);
     }
 
     fn restarted(&mut self, song: u8) {
@@ -400,14 +406,33 @@ fn the_model_catches_a_turn_dropped_at_a_swap() {
 }
 
 #[test]
-fn known_bug_718_a_turn_made_after_a_restates_reply_and_before_its_loan_is_back_is_dropped_at_a_swap() {
+fn a_turn_made_after_a_restates_reply_and_before_its_loan_is_back_reaches_its_song_at_a_swap() {
     let mut case = Case::new();
     for step in [Step::WindowOpened, Step::LoanBack { reports_as_before: true }, Step::Swapped { same_state: false }, Step::StateGiven, Step::KnobTurned] {
         assert_eq!(case.ran(step), Ok(()));
     }
-    assert_eq!(case.model.made.get(&1), Some(&Made { on: 2, holding: 2, passed_by_known_bug_718: true }));
-    assert_eq!(case.life.hears(Look::BeforeAnotherSong), Hearing::Nothing);
+    assert_eq!(case.model.made.get(&1), Some(&Made { on: 2, holding: 2 }));
+    assert_eq!(case.ran(Step::Swapped { same_state: false }), Ok(()));
+    assert_eq!(case.model.delivered.get(&1), Some(&2));
+}
+
+#[test]
+fn a_turn_made_while_a_restates_state_is_on_its_way_is_overtaken_and_never_heard_at_a_swap() {
+    let mut case = Case::new();
+    for step in [Step::WindowOpened, Step::LoanBack { reports_as_before: true }, Step::Swapped { same_state: false }, Step::KnobTurned] {
+        assert_eq!(case.ran(step), Ok(()));
+    }
     assert_eq!(case.ran(Step::Swapped { same_state: false }), Ok(()));
     assert!(!case.model.delivered.contains_key(&1));
-    assert!(case.channel.is_empty());
+}
+
+#[test]
+fn known_bug_722_a_turn_still_unheard_when_its_helper_restarts_is_dropped() {
+    let mut case = Case::new();
+    for step in [Step::WindowOpened, Step::LoanBack { reports_as_before: true }, Step::Swapped { same_state: false }, Step::StateGiven, Step::KnobTurned, Step::LoanBack { reports_as_before: false }] {
+        assert_eq!(case.ran(step), Ok(()));
+    }
+    assert_eq!(case.model.dropped_at_a_restart, BTreeSet::from([1]));
+    assert_eq!(case.ran(Step::Swapped { same_state: false }), Ok(()));
+    assert!(!case.model.delivered.contains_key(&1));
 }

@@ -20,4 +20,4 @@ Considered and not taken:
 - The running and lent rules have value tests, and the property test runs 1024 lists in about 0.05 s.
 - The doubt that drops the watcher's edits until a restate is not reached by the property test, since the swap lends every helper in doubt at once; a value test keeps it.
 - Ticket 09 merges the instrument and effect collections on top of this.
-- Bug 718 (a turn after a restate's reply, with the loan still out, is dropped by a swap) was found by the property test and is pinned, not fixed.
+- Bug 718 (a turn after a restate's reply, with the loan still out, is dropped by a swap) was found by the property test and is fixed: the life names a fourth channel, the loan's once its state is given (`Hearing::TheLoanOnceItsStateIsGiven`), and takes what it hears there into the state it is heading for. Bug 722 (a turn still unheard when its helper restarts) is pinned in the property test.

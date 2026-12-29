@@ -1,16 +1,12 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 
 import type { TrackId } from "../bridge";
+import { MenuPanel } from "../MenuPanel";
+import type { MenuAt } from "../useKeptOnScreen";
 import type { TrackChoice } from "./clipToTrack";
-import { useClosedByEscapeOrAPressOutside, useFirstItemFocused } from "../menuFocus";
-
-export interface ClipMenuAt {
-  x: number;
-  y: number;
-}
 
 interface ClipMenuProps {
-  at: ClipMenuAt;
+  at: MenuAt;
   tracks: readonly TrackChoice[];
   noTrack: string;
   onMoveToTrack(track: TrackId): void;
@@ -40,14 +36,10 @@ function ToTrackItem({ toTrack, tracks, noTrack, onList }: { toTrack: ToTrack; t
 }
 
 export function ClipMenu({ at, tracks, noTrack, onMoveToTrack, onCopyToTrack, noFades, onFades, onClose }: ClipMenuProps) {
-  const menu = useRef<HTMLDivElement>(null);
   const [listingTracks, setListingTracks] = useState<ToTrack | null>(null);
-  useClosedByEscapeOrAPressOutside(menu, onClose);
-  useFirstItemFocused(menu, listingTracks);
-  const style: React.CSSProperties = { position: "fixed", left: at.x, top: at.y };
   if (listingTracks === null) {
     return (
-      <div ref={menu} role="menu" aria-label="Clip" className="clip-menu" style={style}>
+      <MenuPanel key="Clip" label="Clip" at={at} className="clip-menu" onClose={onClose}>
         <ToTrackItem toTrack={{ label: "Move to track", onChoose: onMoveToTrack }} tracks={tracks} noTrack={noTrack} onList={setListingTracks} />
         <ToTrackItem toTrack={{ label: "Copy to track", onChoose: onCopyToTrack }} tracks={tracks} noTrack={noTrack} onList={setListingTracks} />
         <button
@@ -62,22 +54,11 @@ export function ClipMenu({ at, tracks, noTrack, onMoveToTrack, onCopyToTrack, no
         >
           Fades…
         </button>
-      </div>
+      </MenuPanel>
     );
   }
-  return <TrackList menu={menu} label={listingTracks.label} style={style} tracks={tracks} onChoose={listingTracks.onChoose} onClose={onClose} />;
-}
-
-function TrackList({ menu, label, style, tracks, onChoose, onClose }: {
-  menu: React.RefObject<HTMLDivElement | null>;
-  label: string;
-  style: React.CSSProperties;
-  tracks: readonly TrackChoice[];
-  onChoose(track: TrackId): void;
-  onClose(): void;
-}) {
   return (
-    <div ref={menu} role="menu" aria-label={label} className="clip-menu" style={style}>
+    <MenuPanel key={listingTracks.label} label={listingTracks.label} at={at} className="clip-menu" onClose={onClose}>
       {tracks.map((track) => (
         <button
           key={track.id}
@@ -85,12 +66,12 @@ function TrackList({ menu, label, style, tracks, onChoose, onClose }: {
           role="menuitem"
           onClick={() => {
             onClose();
-            onChoose(track.id);
+            listingTracks.onChoose(track.id);
           }}
         >
           {track.name}
         </button>
       ))}
-    </div>
+    </MenuPanel>
   );
 }

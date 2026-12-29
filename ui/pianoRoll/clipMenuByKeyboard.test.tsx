@@ -44,6 +44,7 @@ const song: ProjectView = {
     track(1, "Synth", { clips: [clipOverBars(VERSE, "Verse", 1, 2, BAR), clipOverBars(CHORUS, "Chorus", 5, 2, BAR)] }),
     track(2, "Vocals", { sound: "audio", clips: [take(VERSE_TAKE, "Verse take", 1, join), take(CHORUS_TAKE, "Chorus take", 5, null)] }),
     track(3, "Drums", { sound: "drums", clips: [clipOverBars(7, "Beat", 1, 2, BAR)] }),
+    track(4, "Backing vocals", { sound: "audio" }),
   ],
 };
 
@@ -111,7 +112,9 @@ describe("the clip menu from the keyboard", () => {
     await showTrack(user, "Vocals");
     const verseTake = await focusBlock("Verse take");
 
-    await user.keyboard("{Shift>}{F10}{/Shift}{End}");
+    await user.keyboard("{Shift>}{F10}{/Shift}");
+    expect(document.activeElement?.textContent).toBe("Move to track…");
+    await user.keyboard("{End}");
     expect(document.activeElement?.textContent).toBe("Fades…");
     await user.keyboard("{Enter}");
 

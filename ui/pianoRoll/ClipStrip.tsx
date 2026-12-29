@@ -6,7 +6,8 @@ import { MENU_KEYS, menuAskedFromKeys } from "../menuKeys";
 import { canFade } from "./clipFades";
 import { FadesDialog } from "./FadesDialog";
 import { NameBox, renamedUnlessKept } from "../NameBox";
-import { ClipMenu, type ClipMenuAt } from "./ClipMenu";
+import { ClipMenu } from "./ClipMenu";
+import type { MenuAt } from "../useKeptOnScreen";
 import { copiedToTrack, movedToTrack, noTrackToSendTo, type TrackChoice } from "./clipToTrack";
 import { SILENT_UNTIL_ITS_FILE_IS_BACK, clipBlockName, clipBlocks, drawnBlock, placedClipName, proposedBlock, repeatBlocks, type ClipBlock, type DrawnBlock } from "./clipBlocks";
 import type { TickRange, Viewport } from "./geometry";
@@ -42,7 +43,7 @@ export const NOTES_HAVE_NO_FADES = "A clip of notes has no fades: only an audio 
 
 interface OpenMenu {
   clip: ClipId;
-  at: ClipMenuAt;
+  at: MenuAt;
 }
 
 function OpenClipMenu({ open, clips, tracks, onMoveToTrack, onCopyToTrack, onFades, onClose }: {

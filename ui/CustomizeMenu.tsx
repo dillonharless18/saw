@@ -1,7 +1,5 @@
-import { useRef } from "react";
-
-import { movesBetweenItems, useClosedByEscapeOrAPressOutside, useFirstItemFocused } from "./menuFocus";
-import { useKeptOnScreen, type MenuAt } from "./useKeptOnScreen";
+import { MenuPanel } from "./MenuPanel";
+import type { MenuAt } from "./useKeptOnScreen";
 
 export interface CustomizeMenuProps {
   at: MenuAt;
@@ -12,31 +10,8 @@ export interface CustomizeMenuProps {
 }
 
 export function CustomizeMenu({ at, label, item, onCustomize, onClose }: CustomizeMenuProps) {
-  const menu = useRef<HTMLDivElement>(null);
-  const place = useKeptOnScreen(menu, at);
-  useClosedByEscapeOrAPressOutside(menu, onClose);
-  useFirstItemFocused(menu, at);
   return (
-    <div
-      ref={menu}
-      role="menu"
-      aria-label={label}
-      className="clip-menu"
-      style={{ position: "fixed", left: place.left, top: place.top }}
-      onKeyDown={(event) => {
-        movesBetweenItems(event);
-        if (event.key === "Tab") {
-          event.preventDefault();
-          onClose();
-        }
-        event.stopPropagation();
-      }}
-      onMouseDown={(event) => event.stopPropagation()}
-      onContextMenu={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-      }}
-    >
+    <MenuPanel label={label} at={at} className="clip-menu" onClose={onClose}>
       <button
         type="button"
         role="menuitem"
@@ -47,6 +22,6 @@ export function CustomizeMenu({ at, label, item, onCustomize, onClose }: Customi
       >
         {item}
       </button>
-    </div>
+    </MenuPanel>
   );
 }

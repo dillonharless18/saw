@@ -74,7 +74,8 @@ import {
 import { TOOL_WORDS, draws, drawingSent, drawnTo, strokeStarted, type LaneTool, type ShapeKind } from "../laneDrawing";
 import type { TimeAxis } from "./geometry";
 import type { Meter } from "./noteText";
-import { PointMenu, SetPointValue, type MenuAt } from "./PointMenu";
+import { PointMenu, SetPointValue } from "./PointMenu";
+import type { MenuAt } from "../useKeptOnScreen";
 import { anyWayFrom, usePointerDrag } from "./pointerDrag";
 import type { Drawing, GroupDragged, PointDragged, PointHeld, RampBent } from "./laneGestures";
 import { gestureUnderWay, lanePicture, type LanePicture } from "./lanePicture";

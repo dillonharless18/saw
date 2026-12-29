@@ -1,4 +1,4 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{SWING_PERCENTS, Transform, swing_step_names};
 use crate::transform::within_the_operations_cap;
@@ -219,7 +219,7 @@ fn copied_to(
     })
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum TransformAsked {
     Transpose { semitones: i32 },

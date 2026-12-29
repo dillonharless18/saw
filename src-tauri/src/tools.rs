@@ -1,7 +1,7 @@
 use std::num::NonZeroU64;
 use std::time::SystemTime;
 
-use saw_core::tool_input::{ClipChangeAsked, MixAsked, SettingsAsked, TrackChangeAsked};
+use saw_core::tool_input::{ClipChangeAsked, MixAsked, SettingsAsked, TrackChangeAsked, TransformAsked};
 use saw_core::{
     BarsAndBeats, BarsCopied, BarsCopy, BringBackError, ControlsAsked, ControlsChanged, Grid, BroughtBack, ClipChange, ClipId, KeyChange, MixDone, NoteRef, NotesCopy, NotesTransform, NotesWrite, Part, Picked, PickedAudio, Proposal, Session, SettingsChange, Track, TrackChange, TrackChangeError, TrackId, Transform,
     TransformTarget, Variation, WordsLeft, open_proposal_set_aside_in_words, quoted_name, within_the_operations_cap,
@@ -131,7 +131,7 @@ pub(crate) struct NotesTransformDto {
     start_bar: Option<u32>,
     end_bar: Option<u32>,
     pitches: Option<String>,
-    transforms: Vec<TransformDto>,
+    transforms: Vec<TransformAsked>,
     into: Option<u32>,
     summary: String,
 }
@@ -145,42 +145,6 @@ pub(crate) struct WordsPutDto {
     end_bar: Option<u32>,
     words: String,
     summary: String,
-}
-
-#[derive(Deserialize)]
-#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
-enum TransformDto {
-    Transpose { semitones: i32 },
-    Quantise { step_ticks: u64 },
-    Swing { step_ticks: u64, percent: u32 },
-    SetVelocity { velocity: u8 },
-    ScaleVelocity { percent: u32 },
-    ChangeVelocity { amount: i32 },
-    Move { ticks: i64 },
-    SetLength { ticks: u64 },
-    ScaleLength { percent: u32 },
-    ChangeLength { ticks: i64 },
-    SnapEnds { step_ticks: u64 },
-    ShiftPad { pads: i32 },
-}
-
-impl From<TransformDto> for Transform {
-    fn from(dto: TransformDto) -> Self {
-        match dto {
-            TransformDto::Transpose { semitones } => Transform::Transpose { semitones },
-            TransformDto::Quantise { step_ticks } => Transform::Quantise { step_ticks },
-            TransformDto::Swing { step_ticks, percent } => Transform::Swing { step_ticks, percent },
-            TransformDto::SetVelocity { velocity } => Transform::SetVelocity { velocity },
-            TransformDto::ScaleVelocity { percent } => Transform::ScaleVelocity { percent },
-            TransformDto::ChangeVelocity { amount } => Transform::ChangeVelocity { amount },
-            TransformDto::Move { ticks } => Transform::Move { ticks },
-            TransformDto::SetLength { ticks } => Transform::SetLength { ticks },
-            TransformDto::ScaleLength { percent } => Transform::ScaleLength { percent },
-            TransformDto::ChangeLength { ticks } => Transform::ChangeLength { ticks },
-            TransformDto::SnapEnds { step_ticks } => Transform::SnapEnds { step_ticks },
-            TransformDto::ShiftPad { pads } => Transform::ShiftPad { pads },
-        }
-    }
 }
 
 fn below_zero_or(amount: impl Into<i64>, below_zero: &'static str, otherwise: &'static str) -> &'static str {
@@ -1101,7 +1065,7 @@ mod tests {
     }
 
     fn transform(json: &str) -> Transform {
-        serde_json::from_str::<TransformDto>(json).expect("the page's words for a transform").into()
+        serde_json::from_str::<TransformAsked>(json).expect("the page's words for a transform").into()
     }
 
     #[test]
@@ -1796,7 +1760,7 @@ mod tests {
 
     #[test]
     fn a_transform_summary_says_what_each_operation_did_in_order_and_what_the_card_shows() {
-        let down: Transform = serde_json::from_str::<TransformDto>(r#"{"type":"transpose","semitones":-3}"#).unwrap().into();
+        let down: Transform = serde_json::from_str::<TransformAsked>(r#"{"type":"transpose","semitones":-3}"#).unwrap().into();
         let softer = Transform::ScaleVelocity { percent: 80 };
         let mut session = demo_session();
         let bar_1 = NotesChosen::Bars { track: "Synth".to_string(), start_bar: 1, end_bar: 1, pitches: String::new() };
@@ -1943,7 +1907,7 @@ mod tests {
 
     #[test]
     fn each_transform_is_said_in_a_few_words() {
-        let done = |json: &str| what_the_transform_did(serde_json::from_str::<TransformDto>(json).unwrap().into());
+        let done = |json: &str| what_the_transform_did(serde_json::from_str::<TransformAsked>(json).unwrap().into());
         assert_eq!(done(r#"{"type":"transpose","semitones":7}"#), "transposed up by 7 semitone(s)");
         assert_eq!(done(r#"{"type":"quantise","stepTicks":240}"#), "moved to the nearest step");
         assert_eq!(done(r#"{"type":"swing","stepTicks":480,"percent":60}"#), "swung at 60% on 1/8 steps");

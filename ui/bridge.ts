@@ -570,6 +570,7 @@ export interface ProjectSettings {
 }
 
 export type LiveSetting =
+  | { type: "tempo"; bpm: number }
   | { type: "masterVolume"; percent: number }
   | { type: "trackPan"; trackId: TrackId; pan: number }
   | { type: "send"; of: EffectStrip; busId: BusId; amount: number }
@@ -985,8 +986,8 @@ export type EditCommand =
   | { type: "resizeNotes"; notes: NoteRef[]; deltaTicks: Tick }
   | { type: "deleteNotes"; notes: NoteRef[] }
   | { type: "quantiseNotes"; notes: NoteRef[]; stepTicks: Tick }
-  | { type: "swingNotes"; notes: NoteRef[]; stepTicks: Tick; percent: number }
   | { type: "snapNoteEnds"; notes: NoteRef[]; stepTicks: Tick }
+  | { type: "swingNotes"; notes: NoteRef[]; stepTicks: Tick; percent: number }
   | { type: "setVelocities"; notes: VelocityNote[] }
   | { type: "setLyrics"; notes: (NoteRef & { lyric: string })[] }
   | { type: "setLength"; bars: number }

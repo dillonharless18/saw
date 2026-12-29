@@ -67,3 +67,92 @@ describe("a number field stepped with the arrow keys", () => {
     expect(onChange.mock.calls).toEqual([[60], [60]]);
   });
 });
+
+describe("a number field whose steps make a run", () => {
+  const props = { label: "Tempo", min: 20, max: 300, pattern: /^\d+(\.\d{1,2})?$/, range: "20 to 300", size: 6, step: 1 };
+
+  function renderField(value = 120) {
+    const onChange = vi.fn<(value: number) => void>();
+    const onStep = vi.fn<(value: number) => void>();
+    const onStepsEnd = vi.fn<() => void>();
+    render(<NumberField {...props} value={value} revision={0} onChange={onChange} onStep={onStep} onStepsEnd={onStepsEnd} />);
+    return { onChange, onStep, onStepsEnd, user: userEvent.setup() };
+  }
+
+  const box = () => screen.getByRole("textbox", { name: "Tempo" });
+
+  it("sends each press as a step of the run, not as a change", async () => {
+    const { onChange, onStep, user } = renderField();
+
+    await user.click(box());
+    await user.keyboard("{ArrowUp}{ArrowUp}{ArrowDown}");
+
+    expect(onStep.mock.calls).toEqual([[121], [122], [121]]);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("repeats while a key is held", async () => {
+    const { onStep, user } = renderField();
+
+    await user.click(box());
+    await user.keyboard("{ArrowUp>3/}");
+
+    expect(onStep.mock.calls).toEqual([[121], [122], [123]]);
+  });
+
+  it("moves a tempo that is not a whole number by 1 and keeps its fraction", async () => {
+    const { onStep, user } = renderField(31.01);
+
+    await user.click(box());
+    await user.keyboard("{ArrowUp}{ArrowDown}{ArrowDown}");
+
+    expect(onStep.mock.calls).toEqual([[32.01], [31.01], [30.01]]);
+  });
+
+  it("stops at its limits", async () => {
+    const { onStep, user } = renderField(299.5);
+
+    await user.click(box());
+    await user.keyboard("{ArrowUp}{ArrowUp}");
+
+    expect(onStep.mock.calls).toEqual([[300]]);
+  });
+
+  it.each([
+    ["clicking elsewhere", "{/}"],
+    ["Enter", "{Enter}"],
+    ["Escape", "{Escape}"],
+    ["Tab", "{Tab}"],
+  ])("ends the run on %s", async (_way, keys) => {
+    const { onStepsEnd, user } = renderField();
+
+    await user.click(box());
+    await user.keyboard("{ArrowUp}{ArrowUp}");
+    expect(onStepsEnd).not.toHaveBeenCalled();
+    if (keys === "{/}") await user.click(document.body);
+    else await user.keyboard(keys);
+
+    expect(onStepsEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it("ends the run when a number is typed, and Enter then sends what was typed as a change", async () => {
+    const { onChange, onStepsEnd, user } = renderField();
+
+    await user.click(box());
+    await user.keyboard("{ArrowUp}");
+    await user.clear(box());
+    expect(onStepsEnd).toHaveBeenCalledTimes(1);
+    await user.keyboard("90{Enter}");
+
+    expect(onChange.mock.calls).toEqual([[90]]);
+  });
+
+  it("ends no run that never began", async () => {
+    const { onStepsEnd, user } = renderField();
+
+    await user.click(box());
+    await user.keyboard("{Enter}");
+
+    expect(onStepsEnd).not.toHaveBeenCalled();
+  });
+});

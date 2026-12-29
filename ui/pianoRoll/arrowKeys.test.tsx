@@ -276,14 +276,14 @@ describe("arrow keys that are not for the notes", () => {
     expect(event.defaultPrevented).toBe(false);
   });
 
-  it("are left to the Tempo field when it has the keyboard", async () => {
+  it("are the Tempo field's when it has the keyboard: they nudge the tempo, not the notes", async () => {
     const { bridge, canvas } = await renderApp();
     await click(canvas, onLow);
 
-    const event = await pressKey("ArrowUp", {}, screen.getByLabelText("Tempo"));
+    await pressKey("ArrowUp", {}, screen.getByLabelText("Tempo"));
 
     expect(bridge.commands).toEqual([]);
-    expect(event.defaultPrevented).toBe(false);
+    expect(bridge.dragCalls.map((call) => call.type)).toEqual(["tempo"]);
   });
 
   it("do nothing while a proposal is open, so a stray arrow cannot discard it", async () => {

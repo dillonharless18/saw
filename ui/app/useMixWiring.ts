@@ -8,6 +8,7 @@ import { masterSlider } from "../masterSlider";
 import { sendActions } from "../sendActions";
 import { trackSliders } from "../trackSliders";
 import { useLiveSlider } from "../useLiveSlider";
+import { tempoNudge } from "../tempoNudge";
 import { useSoundWindow } from "../useSoundWindow";
 import { useBusVolumes, useTrackVolumes } from "../useVolumesInTurn";
 import type { EditResults } from "./useEditResults";
@@ -30,6 +31,7 @@ export function useMixWiring({ bridge, whole, playheadTick, showSetting, stepOrS
   const master = useMemo(() => masterSlider(masterNow.value, masterNow.byCurve, slider), [masterNow.value, masterNow.byCurve, slider]);
   const sliders = useMemo(() => trackSliders(slider), [slider]);
   const sends = useMemo(() => sendActions(slider, editOrSay), [slider, editOrSay]);
+  const tempo = useMemo(() => tempoNudge(slider), [slider]);
 
   const setTrackVolume = useTrackVolumes(bridge, showSetting);
 
@@ -50,5 +52,5 @@ export function useMixWiring({ bridge, whole, playheadTick, showSetting, stepOrS
   );
   const buses = useMemo(() => busActionsOf(slider, stepOrSay, setBusSetting), [slider, stepOrSay, setBusSetting]);
 
-  return { soundWindow, master, sliders, sends, buses, setTrackSetting };
+  return { soundWindow, master, sliders, sends, buses, setTrackSetting, tempo };
 }

@@ -586,6 +586,7 @@ fn set_bus_setting(state: tauri::State<'_, AppState>, bus_id: u32, setting: BusS
 #[derive(Deserialize, Debug, Clone, Copy, PartialEq)]
 #[serde(tag = "type", rename_all = "camelCase")]
 enum LiveSettingDto {
+    Tempo { bpm: f64 },
     MasterVolume { percent: u8 },
     #[serde(rename_all = "camelCase")]
     TrackPan { track_id: u32, pan: i8 },
@@ -600,6 +601,7 @@ enum LiveSettingDto {
 impl From<LiveSettingDto> for LiveSetting {
     fn from(setting: LiveSettingDto) -> Self {
         match setting {
+            LiveSettingDto::Tempo { bpm } => LiveSetting::Tempo { bpm },
             LiveSettingDto::MasterVolume { percent } => LiveSetting::MasterVolume { percent },
             LiveSettingDto::TrackPan { track_id, pan } => LiveSetting::TrackPan { track: TrackId(track_id), pan },
             LiveSettingDto::SoundSettings { track_id, settings } => LiveSetting::SoundSettings {
@@ -1228,6 +1230,22 @@ mod tests {
     }
 
     #[test]
+    fn a_run_of_tempo_nudges_reaches_the_core_live_and_is_one_undo_step() {
+        let mut session = demo_session();
+        let before = session.project().tempo_bpm();
+
+        dragged(&mut session, live(r#"{"type":"tempo","bpm":121.5}"#)).unwrap();
+        let mid_run = page_json(dragged(&mut session, live(r#"{"type":"tempo","bpm":122.5}"#)).unwrap());
+        assert_eq!(mid_run["tempoBpm"], 122.5, "heard at once");
+        assert_eq!(mid_run["doneSteps"], serde_json::json!([]), "not yet a step");
+
+        let ended = page_json(drag_ended(&mut session));
+        assert_eq!(ended["doneSteps"].as_array().map(Vec::len), Some(1), "the run is one step");
+        session.undo().unwrap();
+        assert_eq!(session.project().tempo_bpm(), before);
+    }
+
+    #[test]
     fn a_live_master_volume_past_the_top_is_refused_with_the_cores_reason() {
         let mut session = demo_session();
 
@@ -1419,6 +1437,13 @@ mod tests {
             })
         );
         assert_eq!(
+            edit(r#"{"type":"snapNoteEnds","notes":[{"clipId":1,"noteId":2}],"stepTicks":240}"#),
+            Ok(Command::SnapNoteEnds {
+                notes: vec![note(1, 2)],
+                step_ticks: 240,
+            })
+        );
+        assert_eq!(
             edit(r#"{"type":"swingNotes","notes":[{"clipId":1,"noteId":2}],"stepTicks":480,"percent":60}"#),
             Ok(Command::SwingNotes {
                 notes: vec![note(1, 2)],
@@ -1436,13 +1461,6 @@ mod tests {
         );
         assert_eq!(edit(r#"{"type":"setCycling","on":false}"#), Ok(Command::SetCycling { cycling: Cycling::Off }));
         assert_eq!(edit(r#"{"type":"setCycling","on":true}"#), Ok(Command::SetCycling { cycling: Cycling::On }));
-        assert_eq!(
-            edit(r#"{"type":"snapNoteEnds","notes":[{"clipId":1,"noteId":2}],"stepTicks":240}"#),
-            Ok(Command::SnapNoteEnds {
-                notes: vec![note(1, 2)],
-                step_ticks: 240,
-            })
-        );
         assert_eq!(edit(r#"{"type":"setTempo","bpm":92.5}"#), Ok(Command::SetTempo { bpm: 92.5 }));
         assert_eq!(
             edit(r#"{"type":"renameTrack","trackId":3,"name":"Lead"}"#),

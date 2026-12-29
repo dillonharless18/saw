@@ -19,6 +19,8 @@ export interface NumberFieldProps {
   unit?: string;
   step?: number;
   onChange(value: number): void;
+  onStep?(value: number): void;
+  onStepsEnd?(): void;
 }
 
 const shown = (value: number | NoOneValue) => (value === null ? "" : String(value));
@@ -31,8 +33,10 @@ const leaveGivingKeysBack = (input: HTMLInputElement) => input.blur();
 
 const STEP_KEYS: Readonly<Record<string, number>> = { ArrowUp: 1, ArrowDown: -1 };
 
+const toHundredths = (value: number) => Math.round(value * 100) / 100;
+
 const stepped = (value: number | NoOneValue, by: number, min: number, max: number) =>
-  value === null ? null : Math.min(max, Math.max(min, value + by));
+  value === null ? null : Math.min(max, Math.max(min, toHundredths(value + by)));
 
 type SentButNotYetShown = readonly number[];
 
@@ -79,14 +83,23 @@ export function NumberField({
   unit,
   step,
   onChange,
+  onStep = onChange,
+  onStepsEnd,
 }: NumberFieldProps) {
   const { draft, setDraft, refused, setRefused, backToTheCoresValue } = useDraftFollowingTheCore(value, revision);
   const leavingByEscape = useRef(false);
   const { sentAhead, forgetSentAhead } = useSentAheadOfTheCore(value);
+  const inARunOfSteps = useRef(false);
 
-  function send(next: number) {
+  function send(next: number, through = onChange) {
     sentAhead.current = [...sentAhead.current, next];
-    onChange(next);
+    through(next);
+  }
+
+  function endTheRunOfSteps() {
+    if (!inARunOfSteps.current) return;
+    inARunOfSteps.current = false;
+    onStepsEnd?.();
   }
 
   function proposeWhatWasTyped() {
@@ -104,7 +117,9 @@ export function NumberField({
   function stepBy(by: number) {
     const from = stepFrom(value, sentAhead.current);
     const next = stepped(from, by, min, max);
-    if (next !== null && next !== from) send(next);
+    if (next === null || next === from) return;
+    inARunOfSteps.current = true;
+    send(next, onStep);
   }
 
   function leaveByEscape(input: HTMLInputElement) {
@@ -125,10 +140,12 @@ export function NumberField({
         value={draft}
         placeholder={placeholder}
         onChange={(event) => {
+          endTheRunOfSteps();
           setDraft(event.target.value);
           setRefused(false);
         }}
         onBlur={() => {
+          endTheRunOfSteps();
           forgetSentAhead();
           if (leavingByEscape.current) leavingByEscape.current = false;
           else proposeWhatWasTyped();

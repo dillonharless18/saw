@@ -232,7 +232,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   const settings = useSettingActions({ bridge, whole, grid, edit, setWhole, tell });
   const { showSetting, toggleCycle, toggleMetronome, setOthersShown, setClipsShown, setSoundMenus, toolbarHidden } = settings;
   const paneSizes = usePaneSizes(whole, bridge, showSetting);
-  const { soundWindow, master, sliders, sends, buses, setTrackSetting } = useMixWiring({ bridge, whole, playheadTick, showSetting, stepOrSay, editOrSay });
+  const { soundWindow, master, sliders, sends, buses, setTrackSetting, tempo } = useMixWiring({ bridge, whole, playheadTick, showSetting, stepOrSay, editOrSay });
   const drawnWindow = useDrawnEffectWindow({ bridge, whole, effects: plugins.effects, showSetting });
   const { effectActions, masterEffects, moveEffect } = useEffectActions({ bridge, whole, plugins, stepOrSay, rescanPlugins, tell, openDrawn: drawnWindow.open });
 
@@ -452,6 +452,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     edit,
     setVelocities,
     setToolbarMenuAt: windows.setToolbarMenuAt,
+    tempo,
   };
 
   const swingBox = swing.shown && <SwingBox grid={grid} percent={swing.percent} tone={whole?.tone ?? null} onSwing={swing.swing} onToneSwing={tone.switchSwing} onClose={swing.closeSwing} />;

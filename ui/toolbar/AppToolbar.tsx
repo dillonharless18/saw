@@ -11,6 +11,7 @@ import { MicReadout } from "../MicReadout";
 import { aTakeIsUnderway, PlayControls } from "../PlayControls";
 import { RecordInputSwitch } from "../RecordInputSwitch";
 import { TempoField } from "../TempoField";
+import type { TempoNudge } from "../tempoNudge";
 import { ToolbarKey } from "../ToolbarKey";
 import { ToolbarSwitch, type SwitchWords } from "../ToolbarSwitch";
 import { ToolbarSlot, ToolbarZone } from "../ToolbarZone";
@@ -147,12 +148,14 @@ function ProjectFields({
   scales,
   revision,
   onEdit,
+  tempo,
   shown,
 }: {
   project: ProjectView;
   scales: ScaleInfo[];
   revision: number;
   onEdit: (command: EditCommand) => void;
+  tempo: TempoNudge;
   shown: (item: ToolbarItem) => boolean;
 }) {
   return (
@@ -164,7 +167,7 @@ function ProjectFields({
         </p>
       )}
       {shown("bars") && <BarsField bars={project.lengthBars} revision={revision} onChange={(bars) => onEdit({ type: "setLength", bars })} />}
-      {shown("tempo") && <TempoField bpm={project.tempoBpm} revision={revision} onChange={(bpm) => onEdit({ type: "setTempo", bpm })} />}
+      {shown("tempo") && <TempoField bpm={project.tempoBpm} revision={revision} onChange={(bpm) => onEdit({ type: "setTempo", bpm })} nudge={tempo} />}
     </>
   );
 }
@@ -184,6 +187,7 @@ export interface ToolbarActions {
   readonly edit: (command: EditCommand) => void;
   readonly setVelocities: (notes: NoteView[]) => void;
   readonly setToolbarMenuAt: Dispatch<SetStateAction<MenuAt | null>>;
+  readonly tempo: TempoNudge;
 }
 
 export interface AppToolbarProps {
@@ -292,7 +296,7 @@ export function AppToolbar({
         )}
         {project && zoneShown(toolbarHidden, "Project") && (
           <ToolbarZone name="Project">
-            <ProjectFields project={project} scales={scales} revision={coreAnswers} onEdit={edit} shown={onToolbar} />
+            <ProjectFields project={project} scales={scales} revision={coreAnswers} onEdit={edit} tempo={actions.tempo} shown={onToolbar} />
           </ToolbarZone>
         )}
         {onToolbar("selection") && (

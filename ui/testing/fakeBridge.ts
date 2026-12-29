@@ -196,6 +196,8 @@ function liveSettingOn(project: ProjectView, setting: LiveSetting): Partial<Proj
     tracks: project.tracks.map((track) => (track.id === trackId ? { ...track, ...moved } : track)),
   });
   switch (setting.type) {
+    case "tempo":
+      return { tempoBpm: setting.bpm };
     case "masterVolume":
       return { masterVolume: setting.percent };
     case "trackPan":
@@ -1194,9 +1196,9 @@ const ALWAYS_LEAVES_THE_NOTES_ALONE: Record<EditCommand["type"], boolean> = {
   resizeNotes: false,
   deleteNotes: false,
   quantiseNotes: false,
+  snapNoteEnds: false,
   swingNotes: false,
   setVelocities: false,
-  snapNoteEnds: false,
   setLyrics: false,
   setLength: true,
   setCycle: true,

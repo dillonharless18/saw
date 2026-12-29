@@ -22,6 +22,8 @@ function wordRefusal(word: string): string | null {
   return null;
 }
 
+export const isKeepableWord = (word: string): boolean => wordRefusal(word) === null;
+
 function stressRefusal(stresses: string): string | null {
   if (stresses === "") return `type its stress: ${KEY}`;
   if (stresses.length > MOST_LISTED_SYLLABLES) return `"${stresses}" is more than ${MOST_LISTED_SYLLABLES} syllables, the most a word's stress has`;

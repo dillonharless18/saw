@@ -54,9 +54,11 @@ export interface WordSplit {
 
 export type WordSplitTyped = WordSplit | Refused;
 
+export const splitKeyToSave = (word: string): string => savedKey("splits", word);
+
 export function splitKey(typed: unknown): string | null {
   const key = oneWordKey(typed);
-  return key === null ? null : savedKey("splits", key);
+  return key === null ? null : splitKeyToSave(key);
 }
 
 export function wordSplitTyped(typed: string): WordSplitTyped {

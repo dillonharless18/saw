@@ -137,7 +137,7 @@ import { SMALL_JOBS_CHEAPER_AS_BUILT } from "../model/smallJobs";
 import { CHAT_ON_REOPEN_AS_BUILT, type ChatOnReopen } from "../model/chatOnReopen";
 import { DEFAULT_PANE_WIDTHS, SONG_MAP_HEIGHT_AS_BUILT, withinLimits, type PaneWidths } from "../paneSizes";
 import { THE_KITS_PADS } from "./kitPads";
-import { LONGEST_LISTED_WORD, wordStressTyped } from "../model/wordStress/typedByHand";
+import { isKeepableWord, wordStressTyped } from "../model/wordStress/typedByHand";
 import { MOST_TYPED_SYLLABLES, syllablesOf } from "../model/wordStress/splits";
 
 export const REST_VOLUME = 1;
@@ -169,8 +169,6 @@ export const PADS: PadView[] = [
 ];
 
 type WordsByLanguage = Readonly<Record<string, Readonly<Record<string, string>>>>;
-
-const isKeepableWord = (word: string): boolean => [...word].length >= 1 && [...word].length <= LONGEST_LISTED_WORD && /^[\p{L}\p{N}']+$/u.test(word);
 
 const spellsTheWord = (word: string, syllables: string): boolean => {
   const parts = syllablesOf(syllables);

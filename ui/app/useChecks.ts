@@ -8,7 +8,7 @@ import { digitsListed, SHARED_LIST, songsOwn } from "../model/wordStress/listed"
 import { NO_PLACES_LISTED, placesListed } from "../model/stressPlaces";
 import { placeOf } from "../model/wordStress/places";
 import type { StressBatch } from "../model/wordStress/port";
-import { wayKeyInForce } from "../model/wordStress/ways";
+import { wayKeyToSave } from "../model/wordStress/ways";
 import { NO_WORD_MARKS } from "../model/wordStress/wordsMarked";
 import { messageOf } from "../errors";
 import { useLatest } from "../useLatest";
@@ -137,7 +137,7 @@ export function useChecks({ shown, whole, projectsOpened, bridge, onProject, onR
   const onWay = useCallback(
     (language: string, word: string, sounds: string) =>
       setWordMark(
-        (now) => now.setWordWay(language, wayKeyInForce((wholeNow.current ?? NO_WORD_MARKS).wordWays, language, word), sounds),
+        (now) => now.setWordWay(language, wayKeyToSave((wholeNow.current ?? NO_WORD_MARKS).wordWays, language, word), sounds),
         sounds === "" ? `The way "${word}" is said was not forgotten` : `The way "${word}" is said was not chosen`,
       ),
     [setWordMark, wholeNow],

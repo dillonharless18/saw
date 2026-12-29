@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { waysOf } from "./cmudict";
 import { known, UNKNOWN } from "./port";
-import { CHOSEN_WAY, chosenWaysOf, wayKeyInForce, wayNamed, waysOffered } from "./ways";
+import { CHOSEN_WAY, chosenWaysOf, wayKeyToSave, wayNamed, waysOffered } from "./ways";
 
 describe("the ways the user chose", () => {
   it("answer a chosen word by its way's stresses, and every other word unknown", async () => {
@@ -19,10 +19,10 @@ describe("the ways the user chose", () => {
 
   it("are chosen or forgotten for a clipped word under the way it is judged by: its own, else the bare word's", () => {
     const ways = { en: { goin: "G OY1 N", "bein'": "B IY1 IH0 N", bein: "B IY1 N" } };
-    expect(wayKeyInForce(ways, "en", "goin'")).toBe("goin");
-    expect(wayKeyInForce(ways, "en", "bein'")).toBe("bein'");
-    expect(wayKeyInForce(ways, "en", "comin'")).toBe("comin'");
-    expect(wayKeyInForce(ways, "es", "goin'")).toBe("goin'");
+    expect(wayKeyToSave(ways, "en", "goin'")).toBe("goin");
+    expect(wayKeyToSave(ways, "en", "bein'")).toBe("bein'");
+    expect(wayKeyToSave(ways, "en", "comin'")).toBe("comin'");
+    expect(wayKeyToSave(ways, "es", "goin'")).toBe("goin'");
   });
 
   it("know nothing in another language, or of sounds that can't be read", async () => {

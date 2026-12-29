@@ -4,12 +4,12 @@ import { known, UNKNOWN, type StressAnswer } from "./port";
 
 describe("the saved entry in force for a word", () => {
   it("is a mark, a way, a listed stress or a dictionary entry under the word as spelled, else under it without the apostrophes at its ends", () => {
-    for (const saved of ["marks", "ways", "word lists", "dictionary"] as const) {
-      expect(entryInForce(saved, isSavedIn({ comin: "10" }), "comin'")).toBe("comin");
-      expect(entryInForce(saved, isSavedIn({ comin: "10", "comin'": "01" }), "comin'")).toBe("comin'");
-      expect(entryInForce(saved, isSavedIn({ em: "1" }), "'em")).toBe("em");
-      expect(entryInForce(saved, isSavedIn({ comin: "10" }), "goin'")).toBeUndefined();
-      expect(entryInForce(saved, isSavedIn(undefined), "sky")).toBeUndefined();
+    for (const kind of ["marks", "ways", "word lists", "dictionary"] as const) {
+      expect(entryInForce(kind, isSavedIn({ comin: "10" }), "comin'")).toBe("comin");
+      expect(entryInForce(kind, isSavedIn({ comin: "10", "comin'": "01" }), "comin'")).toBe("comin'");
+      expect(entryInForce(kind, isSavedIn({ em: "1" }), "'em")).toBe("em");
+      expect(entryInForce(kind, isSavedIn({ comin: "10" }), "goin'")).toBeUndefined();
+      expect(entryInForce(kind, isSavedIn(undefined), "sky")).toBeUndefined();
     }
   });
 

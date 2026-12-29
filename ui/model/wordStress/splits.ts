@@ -21,7 +21,7 @@ export const splitsIn = (splits: SyllableSplits, language: string): Splits =>
   new Map(Object.entries(splits[language] ?? {}).map(([word, typed]) => [word, syllablesOf(typed)]));
 
 export function splitOf(splits: Splits, key: string): readonly string[] | undefined {
-  const found = entryInForce("splits", (saved) => splits.has(saved), key);
+  const found = entryInForce("splits", (tried) => splits.has(tried), key);
   return found === undefined ? undefined : splits.get(found);
 }
 

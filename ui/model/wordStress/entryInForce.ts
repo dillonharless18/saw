@@ -1,14 +1,14 @@
 import { spelledAlike, stressesOfDigits, UNKNOWN, withoutEndApostrophes, type StressAnswers } from "./port";
 
-export type SavedEntries = "marks" | "ways" | "word lists" | "dictionary" | "splits";
+export type KindOfEntries = "marks" | "ways" | "word lists" | "dictionary" | "splits";
 
-export type Holds = (key: string) => boolean;
+export type HasKey = (key: string) => boolean;
 
 const asSpelledThenBare = (key: string): readonly string[] => [...new Set([key, withoutEndApostrophes(key)])];
 
 const bareOnly = (key: string): readonly string[] => [withoutEndApostrophes(key)];
 
-const KEYS_LOOKED_UP: Readonly<Record<SavedEntries, (key: string) => readonly string[]>> = {
+const KEYS_LOOKED_UP: Readonly<Record<KindOfEntries, (key: string) => readonly string[]>> = {
   marks: asSpelledThenBare,
   ways: asSpelledThenBare,
   "word lists": asSpelledThenBare,
@@ -17,22 +17,22 @@ const KEYS_LOOKED_UP: Readonly<Record<SavedEntries, (key: string) => readonly st
 };
 
 export const isSavedIn =
-  (entries: Readonly<Record<string, unknown>> | undefined): Holds =>
+  (entries: Readonly<Record<string, unknown>> | undefined): HasKey =>
   (key) =>
     entries !== undefined && Object.hasOwn(entries, key);
 
-export const entryInForce = (saved: SavedEntries, holds: Holds, key: string): string | undefined => KEYS_LOOKED_UP[saved](key).find(holds);
+export const entryInForce = (kind: KindOfEntries, hasKey: HasKey, key: string): string | undefined => KEYS_LOOKED_UP[kind](key).find(hasKey);
 
-export const savedKey = (saved: SavedEntries, key: string): string => KEYS_LOOKED_UP[saved](key)[0];
+export const savedKey = (kind: KindOfEntries, key: string): string => KEYS_LOOKED_UP[kind](key)[0];
 
-export const keyToSave = (saved: SavedEntries, holds: Holds, key: string): string => entryInForce(saved, holds, key) ?? savedKey(saved, key);
+export const keyToSave = (kind: KindOfEntries, hasKey: HasKey, key: string): string => entryInForce(kind, hasKey, key) ?? savedKey(kind, key);
 
 export const placeMarkHolds = (marked: string, word: string): boolean => spelledAlike(marked, word);
 
-export function digitsAnswers(source: string, saved: "marks" | "word lists", digitsByWord: Readonly<Record<string, string>>, words: readonly string[]): StressAnswers {
+export function digitsAnswers(source: string, kind: "marks" | "word lists", digitsByWord: Readonly<Record<string, string>>, words: readonly string[]): StressAnswers {
   return new Map(
     [...new Set(words)].map((word) => {
-      const found = entryInForce(saved, isSavedIn(digitsByWord), word);
+      const found = entryInForce(kind, isSavedIn(digitsByWord), word);
       return [word, found === undefined ? UNKNOWN : stressesOfDigits(source, digitsByWord[found])];
     }),
   );

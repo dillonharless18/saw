@@ -1,6 +1,6 @@
 import type { StressOverrides } from "../../bridge";
 import { listedInWordOrder } from "./inWordOrder";
-import { digitsAnswers } from "./entryInForce";
+import { digitsAnswers, isSavedIn, keyToSave } from "./entryInForce";
 import { isKnown, stressesOfDigits, type Stress, type StressAnswer, type StressBatch } from "./port";
 
 export const YOUR_MARK = "your mark";
@@ -8,6 +8,8 @@ export const YOUR_MARK = "your mark";
 export const isYourMark = (answer: StressAnswer | undefined): boolean => isKnown(answer) && answer.source === YOUR_MARK;
 
 export const NO_OVERRIDES: StressOverrides = {};
+
+export const markKeyToSave = (overrides: StressOverrides, language: string, word: string): string => keyToSave("marks", isSavedIn(overrides[language]), word);
 
 export const overridesKey = (overrides: StressOverrides): string => JSON.stringify(overridesListed(overrides));
 

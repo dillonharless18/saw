@@ -1,6 +1,6 @@
 import { invalidInput, isOneOf, type Checked } from "./toolRequests";
-import { overridesListed } from "./wordStress/overrides";
-import { isSavedIn, keyToSave, savedKey } from "./wordStress/entryInForce";
+import { markKeyToSave, overridesListed } from "./wordStress/overrides";
+import { savedKey } from "./wordStress/entryInForce";
 import { isStressDigits, LANGUAGES, oneWordKey, stressDigits, type Language } from "./wordStress/port";
 import { splitShown, splitsListed, splitTyped } from "./wordStress/splits";
 import type { WordMarks } from "./wordStress/wordsMarked";
@@ -68,7 +68,7 @@ function wayAsked(language: Language, word: string, way: unknown): Checked<MarkA
 }
 
 export function onTheEntryInForce(asked: MarkAsked, marks: Pick<WordMarks, "stressOverrides">): MarkAsked {
-  if ((asked.action === "clear" || asked.action === "set") && asked.place === WHOLE_SONG) return { ...asked, word: keyToSave("marks", isSavedIn(marks.stressOverrides[asked.language]), asked.word) };
+  if ((asked.action === "clear" || asked.action === "set") && asked.place === WHOLE_SONG) return { ...asked, word: markKeyToSave(marks.stressOverrides, asked.language, asked.word) };
   return asked;
 }
 

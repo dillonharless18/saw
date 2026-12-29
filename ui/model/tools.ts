@@ -26,7 +26,7 @@ import { onTheEntryInForce, MARK_ACTIONS, markAsked, markDoneTold, wayChosen, wa
 import { placeNamed, placesListed } from "./stressPlaces";
 import { bundledWays } from "./wordStress/cmudictLoaded";
 import type { WaysOf } from "./wordStress/cmudict";
-import { chosenSounds, wayKeyInForce, waysOffered } from "./wordStress/ways";
+import { chosenSounds, wayKeyToSave, waysOffered } from "./wordStress/ways";
 import { chartAsked, fromNumbersAsked, numbersTold, numbersWrite } from "./voicing/nashvilleRun";
 import { DRUM_PATTERNS, PATTERN_IDS } from "./drumPatterns/patterns";
 import { patternAsked, patternWrite } from "./drumPatterns/patternRun";
@@ -2343,7 +2343,7 @@ async function wayOrWays(bridge: MarkBridge, asked: WayAsked, project: ProjectVi
   const chosen = chosenSounds(project.wordWays, asked.language, asked.word);
   const ways = waysOffered(asked.word, await waysOf(asked.word, asked.language), chosen);
   if (asked.way === null) return { told: waysTold(asked, ways, chosen) };
-  return { set: bridge.setWordWay(asked.language, wayKeyInForce(project.wordWays, asked.language, asked.word), requested(wayChosen(asked, ways))) };
+  return { set: bridge.setWordWay(asked.language, wayKeyToSave(project.wordWays, asked.language, asked.word), requested(wayChosen(asked, ways))) };
 }
 
 export function markWordStressTool(bridge: MarkBridge, projectNow: ProjectNow, onMarked: (project: ProjectView) => void, waysOf: WaysOf = bundledWays): Tool {

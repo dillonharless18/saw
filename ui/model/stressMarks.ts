@@ -2,8 +2,7 @@ import type { NoteView, PlaceRef, ProjectView, StressOverrides, TrackId } from "
 import { stillAsChecked, type Finding, type NoteAsChecked } from "./findings";
 import { firstNoteOf, isSharedWord, splitDisagrees, stressesJudged, type SungWord } from "./lyricStress";
 import { checkLyricStress, stressCheckPlan, wordsToAsk, type StressCheckAsked, type StressChecked } from "./lyricStressRun";
-import { isYourMark, overridesKey, overridesOf } from "./wordStress/overrides";
-import { isSavedIn, keyToSave } from "./wordStress/entryInForce";
+import { isYourMark, markKeyToSave, overridesKey, overridesOf } from "./wordStress/overrides";
 import { isKnown, stressDigits, thenAskingTheRest, UNKNOWN, type Language, type Stress, type StressAnswers, type StressBatch } from "./wordStress/port";
 import { splitOf, splitsListed, type Splits } from "./wordStress/splits";
 import { chosenWaysOf, isChosenWay, waysListed } from "./wordStress/ways";
@@ -121,7 +120,7 @@ export const markCycled = ({ wholeSongStresses, syllablesSung, syllable }: Stres
   stressDigits(cycledAt(wholeSongStresses ?? allWeak(syllablesSung), syllable));
 
 export const wholeSongMarkSet = (mark: StressMark, overrides: StressOverrides): { word: string; stresses: string } => ({
-  word: keyToSave("marks", isSavedIn(overrides[mark.language]), mark.word),
+  word: markKeyToSave(overrides, mark.language, mark.word),
   stresses: markCycled(mark),
 });
 

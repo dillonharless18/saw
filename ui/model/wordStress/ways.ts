@@ -16,7 +16,7 @@ export function chosenSounds(ways: WordWays, language: string, word: string): So
   return found === undefined ? null : ways[language][found];
 }
 
-export const wayKeyInForce = (ways: WordWays, language: string, word: string): string => keyToSave("ways", isSavedIn(ways[language]), word);
+export const wayKeyToSave = (ways: WordWays, language: string, word: string): string => keyToSave("ways", isSavedIn(ways[language]), word);
 
 const chosenAnswer = (ways: WordWays, language: string, word: string): StressAnswer => {
   const sounds = chosenSounds(ways, language, word);

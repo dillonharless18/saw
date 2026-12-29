@@ -1,19 +1,26 @@
-import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useRef } from "react";
 
 import type { Bridge, ExportFinished, ExportProgress } from "./bridge";
+import { said, saidIfQuiet, saidInPlaceOfOwn, type NoticeEvent, type Tell } from "./notice";
 
 export const STILL_EXPORTING_AFTER_MS = 15_000;
 
 const progressWords = (progress: ExportProgress, longWhile: boolean): string => (longWhile ? progress.still : progress.now);
 
-export const exportWordsMayReplace = (now: string | null, ours: string | null, startedSinceOurs: boolean): boolean => startedSinceOurs || now === ours;
+const EXPORTING = "exporting";
+const EXPORT_FINISHED = "export finished";
 
-type SetNotice = Dispatch<SetStateAction<string | null>>;
+export const exportWordsShown = (words: string, spokenBefore: boolean, startedSinceSpoken: boolean): NoticeEvent => {
+  if (startedSinceSpoken) return said(EXPORTING, words);
+  return spokenBefore ? saidInPlaceOfOwn(EXPORTING, words) : saidIfQuiet(EXPORTING, words);
+};
 
-export function useExportNotice(bridge: Bridge, setNotice: SetNotice) {
-  const [finished, setFinished] = useState<ExportFinished | null>(null);
+export const finishedNotice = ({ words, inFinder }: ExportFinished): NoticeEvent =>
+  inFinder === null ? said(EXPORT_FINISHED, words) : said(EXPORT_FINISHED, words, { type: "showInFinder", path: inFinder });
+
+export function useExportNotice(bridge: Bridge, tell: Tell) {
   const news = useRef(0);
-  const ourWords = useRef<string | null>(null);
+  const spoken = useRef(false);
   const startedSinceShown = useRef(false);
   const progress = useRef<ExportProgress | null>(null);
   const longWhile = useRef(false);
@@ -27,13 +34,12 @@ export function useExportNotice(bridge: Bridge, setNotice: SetNotice) {
 
   const showInPlaceOfOurs = useCallback(
     (words: string) => {
-      const ours = ourWords.current;
-      const anyNotice = startedSinceShown.current;
-      ourWords.current = words;
+      const event = exportWordsShown(words, spoken.current, startedSinceShown.current);
+      spoken.current = true;
       startedSinceShown.current = false;
-      setNotice((now) => (exportWordsMayReplace(now, ours, anyNotice) ? words : now));
+      tell(event);
     },
-    [setNotice],
+    [tell],
   );
 
   const showProgress = useCallback(() => {
@@ -65,12 +71,11 @@ export function useExportNotice(bridge: Bridge, setNotice: SetNotice) {
         news.current += 1;
         stopTiming();
         progress.current = null;
-        ourWords.current = null;
+        spoken.current = false;
         startedSinceShown.current = false;
-        setFinished(ended);
-        setNotice(ended.words);
+        tell(finishedNotice(ended));
       }),
-    [bridge, setNotice, stopTiming],
+    [bridge, tell, stopTiming],
   );
 
   useEffect(() => stopTiming, [stopTiming]);
@@ -90,5 +95,5 @@ export function useExportNotice(bridge: Bridge, setNotice: SetNotice) {
     [showInPlaceOfOurs, startTiming],
   );
 
-  return { finished, starting, replied };
+  return { starting, replied };
 }

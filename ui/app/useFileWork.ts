@@ -1,7 +1,9 @@
 import { useCallback, useRef, type RefObject } from "react";
 
 import { messageOf } from "../errors";
-import type { SetNotice } from "./setNotice";
+import { said, type Tell } from "../notice";
+
+const FILE_WORK = "file work";
 
 export interface FileWork {
   readonly projectWorkUnderWay: RefObject<boolean>;
@@ -9,14 +11,14 @@ export interface FileWork {
   readonly claimingFileWork: <T>(whenBusy: () => Promise<T>, work: () => Promise<T>) => Promise<T>;
 }
 
-export function useFileWork(setNotice: SetNotice): FileWork {
+export function useFileWork(tell: Tell): FileWork {
   const projectWorkUnderWay = useRef(false);
 
   const withFile = useCallback((work: () => Promise<void>) => {
     if (projectWorkUnderWay.current) return;
     projectWorkUnderWay.current = true;
     work()
-      .catch((error) => setNotice(messageOf(error)))
+      .catch((error) => tell(said(FILE_WORK, messageOf(error))))
       .finally(() => {
         projectWorkUnderWay.current = false;
       });

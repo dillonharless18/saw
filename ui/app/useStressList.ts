@@ -1,56 +1,49 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef } from "react";
 
 import type { Bridge } from "../bridge";
 import { messageOf } from "../errors";
-import { atRest, healthAfter, isTrouble, newListNotStarted, newListStarted, NO_TROUBLE_YET, noticeDue, type ListAction, type ListNotice, type ListSeen } from "../model/wordStress/listHealth";
-import { useLatest } from "../useLatest";
-import type { SetNotice } from "./setNotice";
+import { atRest, healthAfter, isTrouble, newListNotStarted, newListStarted, NO_TROUBLE_YET, noticeDue, type ListAction, type ListSeen } from "../model/wordStress/listHealth";
+import { cleared, emptied, said, type Tell } from "../notice";
+
+const LIST_TROUBLE = "word stress list trouble";
+const LIST = "word stress list";
 
 export interface StressListShell {
   readonly bridge: Pick<Bridge, "startNewWordStressList" | "showInFinder">;
-  readonly notice: string | null;
-  readonly setNotice: SetNotice;
+  readonly tell: Tell;
 }
 
-export function useStressList({ bridge, notice, setNotice }: StressListShell) {
+export function useStressList({ bridge, tell }: StressListShell) {
   const health = useRef(NO_TROUBLE_YET);
-  const [shown, setShown] = useState<ListNotice | null>(null);
-  const shownNow = useLatest(shown);
 
   const checked = useCallback(
     (seen: ListSeen) => {
       const before = health.current;
       health.current = healthAfter(before, seen);
       const due = isTrouble(seen) ? noticeDue(before, seen) : null;
-      if (due !== null) {
-        setShown(due);
-        setNotice(due.words);
-      } else if (health.current.failing === null) {
-        const ours = shownNow.current?.words;
-        setNotice((now) => (now === ours ? null : now));
-      }
+      if (due !== null) tell(due.action === null ? said(LIST_TROUBLE, due.words) : said(LIST_TROUBLE, due.words, { type: "wordStressList", action: due.action }));
+      else if (health.current.failing === null) tell(cleared(LIST_TROUBLE));
     },
-    [shownNow, setNotice],
+    [tell],
   );
 
   const act = useCallback(
     (action: ListAction) => {
       if (action.type === "showInFinder") {
-        bridge.showInFinder(action.path).catch((error: unknown) => setNotice(messageOf(error)));
+        bridge.showInFinder(action.path).catch((error: unknown) => tell(said(LIST, messageOf(error))));
         return;
       }
-      setNotice(null);
+      tell(emptied);
       bridge.startNewWordStressList().then(
         (keptAs) => {
           health.current = atRest(health.current);
-          setNotice(newListStarted(keptAs));
+          tell(said(LIST, newListStarted(keptAs)));
         },
-        (error: unknown) => setNotice(newListNotStarted(messageOf(error))),
+        (error: unknown) => tell(said(LIST, newListNotStarted(messageOf(error)))),
       );
     },
-    [bridge, setNotice],
+    [bridge, tell],
   );
 
-  const action = shown !== null && shown.words === notice ? shown.action : null;
-  return { checked, action, act };
+  return { checked, act };
 }

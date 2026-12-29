@@ -2,10 +2,12 @@ import { useMemo, useRef } from "react";
 import type { Bridge, HandStep, PluginsView, ProjectView } from "./bridge";
 import { effectIdAt, isDrawnBySaw, type DrawnAt } from "./drawnEffects";
 import { messageOf } from "./errors";
+import { said, type Tell } from "./notice";
 import { MASTER_STRIP, effectAdded, effectMovedLast, effectRemoved, effectSwitched, masterChainOf, type EffectChoice } from "./effectsMenu";
 import { chainActionsOf, type EffectActions, type MoveEffect, type StripEffects } from "./TrackEffects";
 
 const EFFECTS_NOT_CHANGED = "Could not change the effects";
+const PLUGIN_WINDOW = "plugin window";
 
 export interface EffectsShell {
   readonly bridge: Bridge;
@@ -13,11 +15,11 @@ export interface EffectsShell {
   readonly plugins: PluginsView;
   readonly stepOrSay: (step: HandStep, refused: string) => void;
   readonly rescanPlugins: () => void;
-  readonly setNotice: (notice: string) => void;
+  readonly tell: Tell;
   readonly openDrawn: (at: DrawnAt) => void;
 }
 
-export function useEffectActions({ bridge, whole, plugins, stepOrSay, rescanPlugins, setNotice, openDrawn }: EffectsShell) {
+export function useEffectActions({ bridge, whole, plugins, stepOrSay, rescanPlugins, tell, openDrawn }: EffectsShell) {
   const wholeNow = useRef(whole);
   wholeNow.current = whole;
   const effectsNow = useRef(plugins.effects);
@@ -28,17 +30,17 @@ export function useEffectActions({ bridge, whole, plugins, stepOrSay, rescanPlug
       onEffect: (of, choice) => whenChosen(choice, rescanPlugins, (id) => changeEffects(effectAdded(of, id))),
       onOpen: (of, place) => {
         if (isDrawnBySaw(effectsNow.current, effectIdAt(wholeNow.current, { of, place }))) return openDrawn({ of, place });
-        bridge.openEffectWindow(of, place).catch((error) => setNotice(messageOf(error)));
+        bridge.openEffectWindow(of, place).catch((error) => tell(said(PLUGIN_WINDOW, messageOf(error))));
       },
       onRemove: (of, place) => changeEffects(effectRemoved(of, place)),
       onSwitch: (of, place, on) => changeEffects(effectSwitched(of, place, on)),
       onRestart: (of) => {
-        bridge.restartPlugin(of).catch((error) => setNotice(messageOf(error)));
+        bridge.restartPlugin(of).catch((error) => tell(said(PLUGIN_WINDOW, messageOf(error))));
       },
     };
     const moveEffect: MoveEffect = (from, place, onto, effectsOnto) => changeEffects(effectMovedLast(from, place, onto, effectsOnto));
     return { effectActions, moveEffect };
-  }, [bridge, stepOrSay, rescanPlugins, setNotice, openDrawn]);
+  }, [bridge, stepOrSay, rescanPlugins, tell, openDrawn]);
 
   const masterEffectsShown = whole?.masterEffects;
   const masterEffectsOn = whole?.masterEffectsOn;

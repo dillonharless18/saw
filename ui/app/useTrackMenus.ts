@@ -5,7 +5,7 @@ import { messageOf } from "../errors";
 import { flippedPart, TRACK_HEADS_ALL_SHOWN, type TrackHeads } from "../trackHeads";
 import { ticksAsTheTrackHasIt, trackMenuAction, trackMenuLook, type TrackMenuAction, type TrackMenuLook } from "../trackMenuBar";
 import type { LatestRef } from "./latest";
-import type { SetNotice } from "./setNotice";
+import { refusal, said, type Tell } from "../notice";
 
 const TRACK_HEADS_NOT_CHANGED = "Could not change the track heads";
 
@@ -26,10 +26,10 @@ export interface TrackMenusShell {
   readonly answers: boolean;
   readonly actions: TrackMenuActions;
   readonly setWhole: (sent: ProjectView) => void;
-  readonly setNotice: SetNotice;
+  readonly tell: Tell;
 }
 
-export function useTrackMenus({ bridge, whole, shownTrack, selectedTracks, latest, answers, actions, setWhole, setNotice }: TrackMenusShell) {
+export function useTrackMenus({ bridge, whole, shownTrack, selectedTracks, latest, answers, actions, setWhole, tell }: TrackMenusShell) {
   const trackMenu = JSON.stringify(trackMenuLook({ whole, shownTrack, selectedTracks }));
   useEffect(() => {
     const look = JSON.parse(trackMenu) as TrackMenuLook;
@@ -75,7 +75,7 @@ export function useTrackMenus({ bridge, whole, shownTrack, selectedTracks, lates
           .setTrackHeads(asked)
           .then(setWhole)
           .catch((error: unknown) => {
-            setNotice(`${TRACK_HEADS_NOT_CHANGED}: ${messageOf(error)}`);
+            tell(said(refusal(TRACK_HEADS_NOT_CHANGED), `${TRACK_HEADS_NOT_CHANGED}: ${messageOf(error)}`));
             return tickAsShown();
           })
           .finally(() => {

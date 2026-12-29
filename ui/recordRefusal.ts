@@ -12,7 +12,6 @@ export interface RecordingAsked {
 export const PROPOSAL_OPEN = "Accept or reject the proposal first";
 export const RECORDING_AUDIO = "Audio recording isn't built yet: show an instrument or drum track";
 export const NO_KEYBOARD = "No MIDI keyboard is connected";
-export const RECORDING_REFUSALS = [PROPOSAL_OPEN, RECORDING_AUDIO, NO_KEYBOARD];
 
 const recordsKeys = ({ input }: RecordingAsked) => input === "keys";
 

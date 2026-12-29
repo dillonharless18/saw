@@ -102,3 +102,20 @@ describe("where a track's colour is drawn", () => {
     expect(colourDrawn(lane.closest(".roll-column")!)).toBe("var(--track-blue)");
   });
 });
+
+describe("a refused colour", () => {
+  it("stays when a setting whose refusal begins with the same words then goes through", async () => {
+    const app = await renderApp();
+    app.bridge.respond = () => {
+      throw new Error("the project is read-only");
+    };
+    fireEvent.click(colourItems(openTrackMenu("Synth")).find((item) => item.textContent === "Teal")!);
+    await waitFor(() => expect(screen.queryByRole("alert")?.textContent).toBe("Could not change the track's colour: the project is read-only"));
+
+    await app.user.click(within(screen.getByRole("group", { name: "Record from" })).getByRole("button", { name: "Voice" }));
+
+    await waitFor(() => expect(app.bridge.recordInputCalls).toEqual(["voice"]));
+    await waitFor(() => expect(within(screen.getByRole("group", { name: "Record from" })).getByRole("button", { name: "Voice" }).getAttribute("aria-pressed")).toBe("true"));
+    expect(screen.queryByRole("alert")?.textContent).toBe("Could not change the track's colour: the project is read-only");
+  });
+});

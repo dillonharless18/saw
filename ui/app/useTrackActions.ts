@@ -4,10 +4,10 @@ import { trackNameOf } from "../appView";
 import { importPlace } from "../audioImport";
 import type { AudioPicked, Sound, TrackView } from "../bridge";
 import { commandStep } from "../handStep";
+import { said, type Tell } from "../notice";
 import { pluginPicked, soundPicked, type SoundChoice } from "../soundMenu";
 import type { TrackColour } from "../trackColours";
 import type { LatestRef } from "./latest";
-import type { SetNotice } from "./setNotice";
 import type { EditResults } from "./useEditResults";
 import { TRACK_DELETED } from "./useEditResults";
 
@@ -32,10 +32,10 @@ export interface TrackActionsShell {
   readonly rescanPlugins: () => void;
   readonly withFile: (work: () => Promise<void>) => void;
   readonly pickAudio: () => Promise<AudioPicked | null>;
-  readonly setNotice: SetNotice;
+  readonly tell: Tell;
 }
 
-export function useTrackActions({ latest, playheadNow, handStep, showOrSay, stepOrSay, editOrSay, chooseTrack, rescanPlugins, withFile, pickAudio, setNotice }: TrackActionsShell) {
+export function useTrackActions({ latest, playheadNow, handStep, showOrSay, stepOrSay, editOrSay, chooseTrack, rescanPlugins, withFile, pickAudio, tell }: TrackActionsShell) {
   const addTrack = useCallback(
     (sound: Sound) => {
       void showOrSay(handStep({ type: "addTrack", sound }), TRACK_NOT_ADDED, (added) => {
@@ -100,7 +100,7 @@ export function useTrackActions({ latest, playheadNow, handStep, showOrSay, step
     (trackId: number) => {
       const name = trackNameOf(latest.current.whole, trackId);
       void showOrSay(handStep(commandStep({ type: "removeTrack", trackId })), TRACK_NOT_DELETED, () =>
-        setNotice(`${TRACK_DELETED}“${name}”. ⌘Z brings it back.`),
+        tell(said(TRACK_DELETED, `Deleted “${name}”. ⌘Z brings it back.`)),
       );
     },
     [handStep, showOrSay],

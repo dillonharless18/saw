@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { clearedIfStartsWith } from "../appView";
 import type { Bridge, LensBlend, ProjectView, ToneExample, ToneReading } from "../bridge";
 import { messageOf } from "../errors";
 import { keptCardAsHeld, NO_TONE_KEPT, TONE_BUSY, TONE_CANCELLED, toneAccepted, toneCard, toneShownWords, type ToneCard, type ToneChoices } from "../model/tone";
@@ -9,9 +8,10 @@ import { ASKING_FOR_A_LENS, CLAUDE_OFF, NO_LENS_ASKED, suggestLens, type LensAsk
 import type { LensAccepted } from "../model/toneGroove";
 import type { AskClaude } from "../model/wordStress/claude";
 import type { FileWork } from "./useFileWork";
-import type { SetNotice } from "./setNotice";
+import { cleared, refusal, said, type Tell } from "../notice";
 
-export const MEASURING = "Measuring example";
+const MEASURING = "Measuring example";
+const MEASURING_EXAMPLES = "tone measuring";
 const TONE_NOT_ACCEPTED = "Could not set the tone";
 const SWING_NOT_SWITCHED = "Could not switch the tone's swing";
 
@@ -22,7 +22,7 @@ export interface ToneShell {
   readonly fileWork: Pick<FileWork, "withFile" | "claimingFileWork">;
   readonly wholeNow: () => ProjectView | null;
   readonly showChangeMadeElsewhere: (project: ProjectView) => void;
-  readonly setNotice: SetNotice;
+  readonly tell: Tell;
   readonly projectsOpened: number;
   readonly askerAside: () => AskClaude | null;
 }
@@ -51,7 +51,7 @@ interface SavedFor {
 
 const NO_SAVED: readonly LensBlend[] = [];
 
-export function useTone({ bridge, fileWork, wholeNow, showChangeMadeElsewhere, setNotice, projectsOpened, askerAside }: ToneShell) {
+export function useTone({ bridge, fileWork, wholeNow, showChangeMadeElsewhere, tell, projectsOpened, askerAside }: ToneShell) {
   const [shown, setShown] = useState<{ readonly card: ToneCard; readonly serial: number } | null>(null);
   const cardsShown = useRef(0);
   const card = shown?.card ?? null;
@@ -90,7 +90,7 @@ export function useTone({ bridge, fileWork, wholeNow, showChangeMadeElsewhere, s
     const examples: ToneExample[] = [];
     try {
       for (let index = 0; index < picked.names.length; index += 1) {
-        setNotice(measuringWords(index, picked.names.length));
+        tell(said(MEASURING_EXAMPLES, measuringWords(index, picked.names.length)));
         examples.push(await bridge.measureToneExample(picked.pick, index));
       }
       return toneCard(await bridge.toneReading(examples), examples, picked.names);
@@ -98,9 +98,9 @@ export function useTone({ bridge, fileWork, wholeNow, showChangeMadeElsewhere, s
       await forgetQuietly(bridge);
       throw error;
     } finally {
-      setNotice(clearedIfStartsWith(MEASURING));
+      tell(cleared(MEASURING_EXAMPLES));
     }
-  }, [bridge, setNotice]);
+  }, [bridge, tell]);
 
   const startByHand = useCallback(
     () =>
@@ -123,11 +123,11 @@ export function useTone({ bridge, fileWork, wholeNow, showChangeMadeElsewhere, s
   const switchSwing = useCallback(
     (on: boolean) => {
       swingSwitched(on).then(
-        () => setNotice(clearedIfStartsWith(SWING_NOT_SWITCHED)),
-        (error) => setNotice(`${SWING_NOT_SWITCHED}: ${messageOf(error)}`),
+        () => tell(cleared(refusal(SWING_NOT_SWITCHED))),
+        (error) => tell(said(refusal(SWING_NOT_SWITCHED), `${SWING_NOT_SWITCHED}: ${messageOf(error)}`)),
       );
     },
-    [swingSwitched, setNotice],
+    [swingSwitched, tell],
   );
 
   const forClaude = useCallback(
@@ -162,16 +162,16 @@ export function useTone({ bridge, fileWork, wholeNow, showChangeMadeElsewhere, s
       try {
         const result = await bridge.acceptTone(toneAccepted(shown.card, choices, lens));
         setShown((now) => (now?.serial === shown.serial ? null : now));
-        setNotice(clearedIfStartsWith(TONE_NOT_ACCEPTED));
+        tell(cleared(refusal(TONE_NOT_ACCEPTED)));
         showChangeMadeElsewhere(result.project);
       } catch (error) {
-        setNotice(`${TONE_NOT_ACCEPTED}: ${messageOf(error)}`);
+        tell(said(refusal(TONE_NOT_ACCEPTED), `${TONE_NOT_ACCEPTED}: ${messageOf(error)}`));
       } finally {
         acceptingNow.current = false;
         setAccepting(false);
       }
     },
-    [bridge, shown, setNotice, showChangeMadeElsewhere],
+    [bridge, shown, tell, showChangeMadeElsewhere],
   );
 
   const dismiss = useCallback(() => {

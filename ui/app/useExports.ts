@@ -6,25 +6,24 @@ import { silentTrackCount } from "../silentTracks";
 import { useExportNotice } from "../useExportNotice";
 import { useQuestion } from "../useQuestion";
 import type { LatestRef } from "./latest";
-import type { SetNotice } from "./setNotice";
+import { said, type Tell } from "../notice";
 import type { FileWork } from "./useFileWork";
 
+const SHOW_IN_FINDER_FAILED = "show in finder failed";
 const FILE_WORK_UNDER_WAY = "A save, open or export panel is already open in SAW; ask again once the user has closed it.";
 
 export interface ExportsShell {
   readonly bridge: Bridge;
   readonly latest: LatestRef;
   readonly fileWork: FileWork;
-  readonly notice: string | null;
-  readonly setNotice: SetNotice;
+  readonly tell: Tell;
 }
 
-export function useExports({ bridge, latest, fileWork, notice, setNotice }: ExportsShell) {
+export function useExports({ bridge, latest, fileWork, tell }: ExportsShell) {
   const { withFile, claimingFileWork } = fileWork;
-  const exportNotice = useExportNotice(bridge, setNotice);
   const { answer: includeSilentAnswer, ask: askToIncludeSilent } = useQuestion();
   const [silentCount, setSilentCount] = useState(0);
-  const { starting, replied } = exportNotice;
+  const { starting, replied } = useExportNotice(bridge, tell);
   const noticing = useCallback(
     async (exportNow: () => Promise<string | null>) => {
       const newsBefore = starting();
@@ -67,11 +66,10 @@ export function useExports({ bridge, latest, fileWork, notice, setNotice }: Expo
 
   const showExportInFinder = useCallback(
     (shown: string) => {
-      bridge.showInFinder(shown).catch((error) => setNotice(messageOf(error)));
+      bridge.showInFinder(shown).catch((error) => tell(said(SHOW_IN_FINDER_FAILED, messageOf(error))));
     },
     [bridge],
   );
-  const exportInFinder = exportNotice.finished?.words === notice ? exportNotice.finished.inFinder : null;
 
-  return { exportToLogic, exportSongWav, exportTrack, exportTrackForClaude, includeSilentAnswer, silentCount, showExportInFinder, exportInFinder };
+  return { exportToLogic, exportSongWav, exportTrack, exportTrackForClaude, includeSilentAnswer, silentCount, showExportInFinder };
 }

@@ -60,9 +60,10 @@ import { SwingBox } from "./pianoRoll/SwingBox";
 import { viewFromBarLineBefore, type View } from "./pianoRoll/view";
 import { aTakeIsUnderway } from "./PlayControls";
 import { selectedOnScreen, clipIn, notesIn } from "./selection";
-import { afterTheTake } from "./beatboxNotices";
+import { noticeAfterTheTake } from "./beatboxNotices";
 import { SongMap } from "./SongMap";
 import { noticeShown } from "./soundStopped";
+import { emptied, noticeAfter, said, type Notice, type NoticeEvent } from "./notice";
 import { SoundSettingsWindow } from "./SoundSettingsWindow";
 import { DrawnEffectWindow } from "./DrawnEffectWindow";
 import { DialogsOverTheWindow, useDeepDialogCount } from "./drawnOverTheWindow";
@@ -104,9 +105,9 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   useEffect(() => keepDroppedFilesFromOpening(window), []);
   const chatInput = useRef<HTMLTextAreaElement | HTMLInputElement>(null);
   const chat = useRef<ChatHandle>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [teachingNudge, setTeachingNudge] = useState<string | null>(null);
-  const { transport, setTransport, levels, busLevels, masterLevel, playheadTick, setPlayheadTick, scales, soundStopped } = useEngineFeeds(bridge, setNotice);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const tell = useCallback((event: NoticeEvent) => setNotice((now) => noticeAfter(now, event)), []);
+  const { transport, setTransport, levels, busLevels, masterLevel, playheadTick, setPlayheadTick, scales, soundStopped } = useEngineFeeds(bridge, tell);
   const { playing } = transport;
   const takeUnderway = aTakeIsUnderway(transport);
   const [whole, setWholeShown] = useState<ProjectView | null>(null);
@@ -179,28 +180,29 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   }, []);
 
   const unsaved = hasUnsavedWork(project, conversationWaitingForFirstSave);
-  const { takeAskedFor, seek, goToStart, toggle, record } = usePlaying({ bridge, chat, latest, takeUnderway, setPlayheadTick, requestView, setNotice });
-  const fileWork = useFileWork(setNotice);
-  const files = useProjectFiles({ bridge, chat, fileWork, startOn, setWhole, setNotice, whole, unsaved, conversationWaitingForFirstSave, claudeBusy, takeUnderway, takeAskedFor });
+  const { takeAskedFor, seek, goToStart, toggle, record } = usePlaying({ bridge, chat, latest, takeUnderway, setPlayheadTick, requestView, tell });
+  const fileWork = useFileWork(tell);
+  const files = useProjectFiles({ bridge, chat, fileWork, startOn, setWhole, tell, whole, unsaved, conversationWaitingForFirstSave, claudeBusy, takeUnderway, takeAskedFor });
   const { creating, opening, leaving: leavingNow, openingScreen } = files;
   const covered = coversTheProject(openingScreen);
   useFocusKeptUnder(covered);
   const { leaving, cancelLeaving } = leavingNow;
-  const exports = useExports({ bridge, latest, fileWork, notice, setNotice });
+  const exports = useExports({ bridge, latest, fileWork, tell });
   const wholeNow = useCallback(() => latest.current.whole, []);
-  const { plugins, pluginStopped, rescanPlugins, openPlugin, restartTrackPlugin, restartPlugin } = usePlugins({ bridge, setWhole, setNotice, projectsOpened });
-  const shownNotice = noticeShown(notice, soundStopped);
+  const { plugins, pluginStopped, rescanPlugins, openPlugin, restartTrackPlugin, restartPlugin } = usePlugins({ bridge, setWhole, tell, projectsOpened });
+  const shownNotice = noticeShown(notice?.words ?? null, soundStopped);
 
   useEffect(() => {
     bridge.trackShowing(shownTrack).catch((error) => console.error("could not tell the keyboard which track shows:", error));
   }, [bridge, shownTrack]);
 
-  const edits = useEditResults({ bridge, latest, stepAnUndoWouldUndo, selectionBeforeStep, setWhole, setWantedTrack, setPicked, setCoreAnswers, setNotice });
+  const edits = useEditResults({ bridge, latest, stepAnUndoWouldUndo, selectionBeforeStep, setWhole, setWantedTrack, setPicked, setCoreAnswers, tell });
   const { show, showOrSay, showChangeMadeElsewhere, handStep, edit, undoStep, stepOrSay, editOrSay, discardAnswer } = edits;
   const askerAside = useCallback(() => chat.current?.askerAside() ?? null, []);
-  const tone = useTone({ bridge, fileWork, wholeNow, showChangeMadeElsewhere, setNotice, projectsOpened, askerAside });
-  const checks = useChecks({ shown: project, whole, projectsOpened, bridge, onProject: showChangeMadeElsewhere, onRefused: setNotice });
-  const stressList = useStressList({ bridge, notice, setNotice });
+  const tone = useTone({ bridge, fileWork, wholeNow, showChangeMadeElsewhere, tell, projectsOpened, askerAside });
+  const sayChecksRefused = useCallback((why: string) => tell(said("checks", why)), [tell]);
+  const checks = useChecks({ shown: project, whole, projectsOpened, bridge, onProject: showChangeMadeElsewhere, onRefused: sayChecksRefused });
+  const stressList = useStressList({ bridge, tell });
 
 
   const chooseTrack = useCallback((trackId: number) => {
@@ -223,14 +225,14 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     [chooseTrack, selectClip, inView, whole, requestView],
   );
 
-  const tracks = useTrackActions({ latest, playheadNow, handStep, showOrSay, stepOrSay, editOrSay, chooseTrack, rescanPlugins, withFile: fileWork.withFile, pickAudio: files.pickAudio, setNotice });
+  const tracks = useTrackActions({ latest, playheadNow, handStep, showOrSay, stepOrSay, editOrSay, chooseTrack, rescanPlugins, withFile: fileWork.withFile, pickAudio: files.pickAudio, tell });
   const { addTrack, setTrackColour, renameTrack, moveTrack, setTrackSound, setGlideTime, duplicateTrack, deleteTrack } = tracks;
-  const settings = useSettingActions({ bridge, whole, grid, edit, setWhole, setNotice });
+  const settings = useSettingActions({ bridge, whole, grid, edit, setWhole, tell });
   const { showSetting, toggleCycle, toggleMetronome, setOthersShown, setClipsShown, setSoundMenus, toolbarHidden } = settings;
   const paneSizes = usePaneSizes(whole, bridge, showSetting);
   const { soundWindow, master, sliders, sends, buses, setTrackSetting } = useMixWiring({ bridge, whole, playheadTick, showSetting, stepOrSay, editOrSay });
   const drawnWindow = useDrawnEffectWindow({ bridge, whole, effects: plugins.effects, showSetting });
-  const { effectActions, masterEffects, moveEffect } = useEffectActions({ bridge, whole, plugins, stepOrSay, rescanPlugins, setNotice, openDrawn: drawnWindow.open });
+  const { effectActions, masterEffects, moveEffect } = useEffectActions({ bridge, whole, plugins, stepOrSay, rescanPlugins, tell, openDrawn: drawnWindow.open });
 
   const proposedTracks = proposedTracksOf(whole);
   const proposalId = whole?.proposal?.id;
@@ -252,12 +254,13 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
 
   latest.current.onScreen = { selected: onScreenSelection, showing: shownTrack, inView };
 
-  const notes = useNoteActions({ bridge, project, chosenNotes, selection, picked, setPicked, grid, latest, playheadNow, clipboard, selectionBeforeStep, stepsKeepingTheSelection, handStep, showOrSay, stepOrSay, edit, setDragEffect, setNotice });
+  const sayRepeatsPressed = useCallback((words: string) => tell(said("repeats pressed", words)), [tell]);
+  const notes = useNoteActions({ bridge, project, chosenNotes, selection, picked, setPicked, grid, latest, playheadNow, clipboard, selectionBeforeStep, stepsKeepingTheSelection, handStep, showOrSay, stepOrSay, edit, setDragEffect, tell });
   const { copy, editOnRoll, showDragEffect, auditionPad, setVelocities, setVelocitiesKeepingSelection } = notes;
   const swing = useSwing({ selection, grid, tone: whole?.tone ?? null, edit });
-  const drumPattern = usePattern({ latest, shownTrack, onDrumTrack, playheadNow, stepOrSay, setNotice });
+  const drumPattern = usePattern({ latest, shownTrack, onDrumTrack, playheadNow, stepOrSay, tell });
   const { lyricOf, openLyric, lyricDone, editLyric } = useLyricEditing({ project, chosenNotes, inView, latest, selectNotes, requestView, edit });
-  const clips = useClipActions({ whole, shownTrack, selectedClip, latest, playheadNow, clipboard, handStep, showOrSay, editOrSay, selectClip, setNotice });
+  const clips = useClipActions({ whole, shownTrack, selectedClip, latest, playheadNow, clipboard, handStep, showOrSay, editOrSay, selectClip, tell });
   const { renameClip, dropClip, copyClipToTrack, clipSendTargets, resizeClip, loopClip, fadeClip, crossfadeClip, setClipFades, drawClip } = clips;
   const { acceptProposal, rejectProposal, bringBack, hear, pickVariation } = useProposalActions({
     bridge,
@@ -267,24 +270,22 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     show,
     setAcceptedProposals,
     setWhole,
-    setNotice,
+    tell,
   });
 
-  const bounces = useBounces({ bridge, savedFirst: files.savedFirst, withFile: fileWork.withFile, showChangeMadeElsewhere, setNotice });
+  const bounces = useBounces({ bridge, savedFirst: files.savedFirst, withFile: fileWork.withFile, showChangeMadeElsewhere, tell });
 
-  const teachSounds = useTeachSoundsWindow({ bridge, teachingNudge, projectsOpened, setTeachingNudge, showChangeMadeElsewhere, setNotice });
+  const teachSounds = useTeachSoundsWindow({ bridge, projectsOpened, showChangeMadeElsewhere, tell });
   const { takeRecorded } = teachSounds;
 
   useEffect(
     () =>
       bridge.onRecorded(({ project, leftOut, beatbox }) => {
         showChangeMadeElsewhere(project);
-        const told = afterTheTake(leftOut, beatbox);
-        if (told) setNotice(told);
-        setTeachingNudge(beatbox && beatbox.unclear > 0 ? told : null);
+        tell(noticeAfterTheTake(leftOut, beatbox));
         takeRecorded(Boolean(beatbox));
       }),
-    [bridge, showChangeMadeElsewhere, takeRecorded],
+    [bridge, showChangeMadeElsewhere, takeRecorded, tell],
   );
   const windows = useAppWindows({
     bridge,
@@ -310,7 +311,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     answers: windows.menusAnswer,
     actions: { addTrack, newBus: (trackIds) => buses.onNew([...trackIds]), duplicateTrack, deleteTrack, setTrackSetting },
     setWhole,
-    setNotice,
+    tell,
   });
   const [pane, showPane] = useRightPane(projectsOpened);
   const strip = useStrip(bridge);
@@ -497,16 +498,13 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
         <AppNotice
           shownNotice={shownNotice}
           notice={notice}
-          teachingNudge={teachingNudge}
-          exportInFinder={exports.exportInFinder}
           pluginStopped={pluginStopped}
-          stressListAction={stressList.action}
           dialogIsUp={dialogIsUp}
           onTeach={windows.teachOnTheTake}
           onShowInFinder={exports.showExportInFinder}
           onRestart={restartPlugin}
           onStressListAction={stressList.act}
-          onDismiss={() => setNotice(null)}
+          onDismiss={() => tell(emptied)}
         />
         {tone.card && (
           <div inert={dialogIsUp}>
@@ -636,7 +634,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
                     onFadeClip: fadeClip,
                     onCrossfadeClip: crossfadeClip,
                     onSetClipFades: setClipFades,
-                    onRepeatsPressed: setNotice,
+                    onRepeatsPressed: sayRepeatsPressed,
                     onDrawClip: drawClip,
                   }}
                   onSeek={seek}

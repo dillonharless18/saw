@@ -1,18 +1,22 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 
-import { clearedIf, hasUnsavedWork, newProjectBlockedBecause, playsAPlugin, UNTITLED } from "../appView";
+import { hasUnsavedWork, newProjectBlockedBecause, playsAPlugin, UNTITLED } from "../appView";
 import { asksFirst, type AskFirst, type AudioPicked, type Bridge, type NamedProject, type OpenedProject, type ProjectView } from "../bridge";
 import type { ChatHandle } from "../chat/ChatPanel";
 import { messageOf } from "../errors";
+import { cleared, emptied, joined, said, saidIfQuiet, type Tell } from "../notice";
 import type { AlreadyChosen, LeavingTheProjectFor } from "../leaving";
 import { titleShown } from "../openingState";
 import { useLeaving } from "../useLeaving";
 import { useOpeningScreen } from "../useOpeningScreen";
 import { useQuestion } from "../useQuestion";
-import type { SetNotice } from "./setNotice";
 import type { FileWork } from "./useFileWork";
 
-const noticesJoined = (now: string | null, told: string) => (now === null ? told : `${now} ${told}`);
+const OPENED = "project opened";
+const NOT_REOPENED = "project not reopened";
+const SETTINGS_SET_ASIDE = "settings set aside";
+const CLAUDE_ANSWERING = "claude answering";
+const openedNotice = (words: string | null) => (words === null ? emptied : said(OPENED, words));
 
 const CLAUDE_IS_ANSWERING =
   "Claude is answering. Stop it (⌘.) or wait for it to finish before starting or opening a project.";
@@ -23,7 +27,7 @@ export interface ProjectFilesShell {
   readonly fileWork: FileWork;
   readonly startOn: (opened: ProjectView) => void;
   readonly setWhole: (sent: ProjectView) => void;
-  readonly setNotice: SetNotice;
+  readonly tell: Tell;
   readonly whole: ProjectView | null;
   readonly unsaved: boolean;
   readonly conversationWaitingForFirstSave: boolean;
@@ -38,7 +42,7 @@ export function useProjectFiles({
   fileWork,
   startOn,
   setWhole,
-  setNotice,
+  tell,
   whole,
   unsaved,
   conversationWaitingForFirstSave,
@@ -68,7 +72,7 @@ export function useProjectFiles({
         if (asksFirst(opened)) return askFirst.current("newChosen", opened.askFirst);
         startOn(opened.project);
         setSavedAs(opened.name);
-        setNotice(opened.notice);
+        tell(openedNotice(opened.notice));
         setCreating(false);
       })
       .catch((error) => setCreateError(messageOf(error)))
@@ -78,12 +82,12 @@ export function useProjectFiles({
       });
   }, [startOn]);
 
-  const sayClaudeIsAnswering = useCallback(() => setNotice((now) => now ?? CLAUDE_IS_ANSWERING), []);
+  const sayClaudeIsAnswering = useCallback(() => tell(saidIfQuiet(CLAUDE_ANSWERING, CLAUDE_IS_ANSWERING)), []);
 
   const showSaved = useCallback(async (saved: NamedProject) => {
     setSavedAs(saved.name);
     setWhole(saved.project);
-    setNotice(null);
+    tell(emptied);
     return (await chat.current?.save()) ?? "notNow";
   }, []);
 
@@ -112,7 +116,7 @@ export function useProjectFiles({
       if (asksFirst(opened)) return askFirst.current("openChosen", opened.askFirst);
       startOn(opened.project);
       setSavedAs(opened.name);
-      setNotice(opened.notice);
+      tell(openedNotice(opened.notice));
     },
     [startOn, began, ended],
   );
@@ -124,7 +128,7 @@ export function useProjectFiles({
       console.error("could not ask whether the settings were set aside:", error);
       return null;
     });
-    if (told !== null) setNotice((now) => noticesJoined(now, told));
+    if (told !== null) tell(joined(SETTINGS_SET_ASIDE, told));
   }, [bridge]);
   const reopenLastThenTellOfTheSettings = useCallback(
     () =>
@@ -133,7 +137,7 @@ export function useProjectFiles({
           () => null,
           (error: unknown) => messageOf(error),
         );
-        if (notReopened !== null) setNotice(notReopened);
+        if (notReopened !== null) tell(said(NOT_REOPENED, notReopened));
         await tellOfTheSettingsSetAside();
       }),
     [withFile, openedShown, tellOfTheSettingsSetAside],
@@ -237,7 +241,7 @@ export function useProjectFiles({
   }, [claudeBusy, leave]);
 
   useEffect(() => {
-    if (!claudeBusy) setNotice(clearedIf(CLAUDE_IS_ANSWERING));
+    if (!claudeBusy) tell(cleared(CLAUDE_ANSWERING));
   }, [claudeBusy]);
 
   const reopenAtLaunch = useRef(reopenLastThenTellOfTheSettings);

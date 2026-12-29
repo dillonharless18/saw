@@ -1,6 +1,5 @@
 import { useCallback, useMemo, type RefObject } from "react";
 
-import { clearedIfStartsWith } from "../appView";
 import type { ClipId, CrossfadeClips, DuplicateClip, FadeClip, FadesEdit, LoopClip, MoveClip, ProjectView, ResizeClip, TrackId } from "../bridge";
 import { clipCopied, type Clipboard } from "../clipboard";
 import { clipOnTrack, clipsOf, emptyClipOver, splitAtThePlayhead } from "../clipCommands";
@@ -10,13 +9,14 @@ import { clipNudge, type NudgeWay } from "../pianoRoll/clipMove";
 import type { Span } from "../pianoRoll/clipRoom";
 import { tracksToSendTo } from "../pianoRoll/clipToTrack";
 import type { LatestRef } from "./latest";
-import type { SetNotice } from "./setNotice";
+import { cleared, refusal, said, type Tell } from "../notice";
 import type { EditResults } from "./useEditResults";
 
 const CLIP_NOT_SPLIT = "Could not split the clip";
 const CLIP_NOT_RENAMED = "Could not rename the clip";
 const CLIP_NOT_DELETED = "Could not delete the clip";
 const CLIP_NOT_MOVED = "Could not move the clip";
+const CLIP_LOOP = "clip loop";
 const CLIP_NOT_COPIED = "Could not copy the clip";
 const CLIP_NOT_DUPLICATED = "Could not duplicate the clip";
 const CLIP_NOT_PASTED = "Could not paste the clip";
@@ -37,10 +37,10 @@ export interface ClipActionsShell {
   readonly showOrSay: EditResults["showOrSay"];
   readonly editOrSay: EditResults["editOrSay"];
   readonly selectClip: (clip: ClipId) => void;
-  readonly setNotice: SetNotice;
+  readonly tell: Tell;
 }
 
-export function useClipActions({ whole, shownTrack, selectedClip, latest, playheadNow, clipboard, handStep, showOrSay, editOrSay, selectClip, setNotice }: ClipActionsShell) {
+export function useClipActions({ whole, shownTrack, selectedClip, latest, playheadNow, clipboard, handStep, showOrSay, editOrSay, selectClip, tell }: ClipActionsShell) {
   const renameClip = useCallback(
     (clipId: number, name: string) => editOrSay({ type: "renameClip", clipId, name }, CLIP_NOT_RENAMED),
     [editOrSay],
@@ -64,7 +64,7 @@ export function useClipActions({ whole, shownTrack, selectedClip, latest, playhe
   const loopClip = useCallback(
     (loop: LoopClip, stopped: string | null) => {
       void editOrSay(loop, CLIP_NOT_LOOPED).then((done) => {
-        if (done && stopped) setNotice(stopped);
+        if (done && stopped) tell(said(CLIP_LOOP, stopped));
       });
     },
     [editOrSay],
@@ -80,8 +80,8 @@ export function useClipActions({ whole, shownTrack, selectedClip, latest, playhe
       const clip = clipOnTrack(whole, onTrack, selectedClip);
       if (!whole || !clip) return;
       const nudge = clipNudge(clip, way, whole);
-      if (nudge.type === "held") return setNotice(`${CLIP_NOT_MOVED}: ${nudge.why}`);
-      setNotice(clearedIfStartsWith(CLIP_NOT_MOVED));
+      if (nudge.type === "held") return tell(said(refusal(CLIP_NOT_MOVED), `${CLIP_NOT_MOVED}: ${nudge.why}`));
+      tell(cleared(refusal(CLIP_NOT_MOVED)));
       void editOrSay(nudge, CLIP_NOT_MOVED);
     },
     [editOrSay, selectedClip],
@@ -96,7 +96,7 @@ export function useClipActions({ whole, shownTrack, selectedClip, latest, playhe
     const held = clipboard.current;
     if (!whole || onTrack === null || held.holds !== "clip") return;
     const copy = pasteOf(whole, held.clipId, playheadNow.current, onTrack);
-    if (copy.type === "refused") return setNotice(`${CLIP_NOT_PASTED}: ${copy.why}`);
+    if (copy.type === "refused") return tell(said(refusal(CLIP_NOT_PASTED), `${CLIP_NOT_PASTED}: ${copy.why}`));
     const clipsBefore = clipsOf(whole, onTrack);
     void showOrSay(handStep(commandStep(copy)), CLIP_NOT_PASTED, (made) => {
       const pasted = copyMade(clipsBefore, clipsOf(made.project, onTrack), copy.startTick);

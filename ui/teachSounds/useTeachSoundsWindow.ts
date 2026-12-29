@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 
-import type { SetNotice } from "../app/setNotice";
 import type { Bridge, ProjectView } from "../bridge";
 import { messageOf } from "../errors";
+import { TEACHING_NUDGE } from "../beatboxNotices";
+import { cleared, said, type Tell } from "../notice";
 import {
   afterATake,
   answered,
@@ -17,30 +18,26 @@ import {
 } from "./teachSoundsState";
 
 export const NOTHING_IN_THE_TAKE_CHANGED = "Nothing in the take changed.";
+const TAKE_FIXED = "take fixed";
 
 export interface TeachSoundsShell {
   readonly bridge: Pick<Bridge, "takeFixed">;
-  readonly teachingNudge: string | null;
   readonly projectsOpened: number;
-  readonly setTeachingNudge: (nudge: string | null) => void;
   readonly showChangeMadeElsewhere: (project: ProjectView) => void;
-  readonly setNotice: SetNotice;
+  readonly tell: Tell;
 }
 
-export function useTeachSoundsWindow({ bridge, teachingNudge, projectsOpened, setTeachingNudge, showChangeMadeElsewhere, setNotice }: TeachSoundsShell) {
+export function useTeachSoundsWindow({ bridge, projectsOpened, showChangeMadeElsewhere, tell }: TeachSoundsShell) {
   const [now, setNow] = useState<TeachSoundsNow>(null);
 
   useEffect(() => setNow(takeLookedAtAgain), [projectsOpened]);
 
-  const takeTheNudgeAway = () => {
-    setTeachingNudge(null);
-    setNotice((told) => (told === teachingNudge ? null : told));
-  };
+  const takeTheNudgeAway = () => tell(cleared(TEACHING_NUDGE));
 
   const applyToTheTake = () => {
     bridge.takeFixed().then(
-      (project) => (project === null ? setNotice(NOTHING_IN_THE_TAKE_CHANGED) : showChangeMadeElsewhere(project)),
-      (why: unknown) => setNotice(messageOf(why)),
+      (project) => (project === null ? tell(said(TAKE_FIXED, NOTHING_IN_THE_TAKE_CHANGED)) : showChangeMadeElsewhere(project)),
+      (why: unknown) => tell(said(TAKE_FIXED, messageOf(why))),
     );
   };
 

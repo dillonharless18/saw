@@ -1,14 +1,14 @@
 import { useCallback, type Dispatch, type RefObject, type SetStateAction } from "react";
 
-import { clearedIfStartsWith } from "../appView";
 import { isBringBackRefused, type Bridge, type Hearing, type ProjectView, type ProposalView, type TrackId } from "../bridge";
 import type { AcceptedProposal } from "../chat/ChatPanel";
 import { acceptedStep, changedRows, isPickedAlready } from "../chat/entries";
 import { messageOf } from "../errors";
-import type { SetNotice } from "./setNotice";
+import { cleared, said, type Tell } from "../notice";
 import type { EditResults } from "./useEditResults";
 
-const CANT_BRING_BACK = "Can't bring back";
+const BRING_BACK_REFUSED = "bring back refused";
+const BRING_BACK_FAILED = "bring back failed";
 
 export interface ProposalShell {
   readonly bridge: Bridge;
@@ -18,10 +18,10 @@ export interface ProposalShell {
   readonly show: EditResults["show"];
   readonly setAcceptedProposals: Dispatch<SetStateAction<AcceptedProposal[]>>;
   readonly setWhole: (sent: ProjectView) => void;
-  readonly setNotice: SetNotice;
+  readonly tell: Tell;
 }
 
-export function useProposalActions({ bridge, proposal, claudeBusy, stepAnUndoWouldUndo, show, setAcceptedProposals, setWhole, setNotice }: ProposalShell) {
+export function useProposalActions({ bridge, proposal, claudeBusy, stepAnUndoWouldUndo, show, setAcceptedProposals, setWhole, tell }: ProposalShell) {
   const acceptProposal = useCallback(() => {
     if (!proposal || claudeBusy) return;
     const { id } = proposal;
@@ -46,11 +46,11 @@ export function useProposalActions({ bridge, proposal, claudeBusy, stepAnUndoWou
       bridge.bringBack(id).then(
         ({ project }) => {
           setWhole(project);
-          setNotice(clearedIfStartsWith(CANT_BRING_BACK));
+          tell(cleared(BRING_BACK_REFUSED));
           return project;
         },
         (error) => {
-          setNotice(isBringBackRefused(error) ? error.shown : messageOf(error));
+          tell(isBringBackRefused(error) ? said(BRING_BACK_REFUSED, error.shown) : said(BRING_BACK_FAILED, messageOf(error)));
           return null;
         },
       ),

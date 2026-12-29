@@ -65,16 +65,6 @@ export function selectionAfterChange({ current, made, selectedBeforeUndone, note
   return made.length > 0 ? made : onlyNotesThere(current, notesNow);
 }
 
-export const clearedIfStartsWith =
-  (...openings: string[]) =>
-  (notice: string | null): string | null =>
-    notice && openings.some((opening) => notice.startsWith(opening)) ? null : notice;
-
-export const clearedIf =
-  (said: string) =>
-  (notice: string | null): string | null =>
-    notice === said ? null : notice;
-
 export const trackNameOf = (whole: ProjectView | null, trackId: number) =>
   whole?.tracks.find((track) => track.id === trackId)?.name ?? "the track";
 

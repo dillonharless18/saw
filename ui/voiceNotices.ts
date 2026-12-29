@@ -1,7 +1,6 @@
 export const MIC_REFUSED = "SAW can't hear the microphone: allow it in System Settings, Privacy, Microphone";
 export const NO_MICROPHONE = "No microphone found";
 export const USE_HEADPHONES = "Use headphones: the mic hears your speakers";
-export const VOICE_NOTICES = [MIC_REFUSED, NO_MICROPHONE, USE_HEADPHONES];
 
 export const HEADPHONES_TOLD = "saw.headphonesTold";
 

@@ -1,19 +1,19 @@
 import { useCallback, useMemo, type Dispatch, type RefObject, type SetStateAction } from "react";
 
-import { clearedIfStartsWith, tookBackStep } from "../appView";
+import { tookBackStep } from "../appView";
 import type { Bridge, EditCommand, EditResult, HandStep, NoteRef, ProjectView, Selected } from "../bridge";
 import { messageOf } from "../errors";
 import { askingFirst, commandStep, inTurn, keptTheProposal } from "../handStep";
 import { isOlderThanShown } from "../newerProject";
+import { cleared, refusal, said, type Tell } from "../notice";
 import { ANY_REFUSED_EDIT, refusedWords } from "../refusedEdit";
 import { afterChange } from "../selection";
 import { neighbourAfter, trackToShowAfter, type TrackToShow } from "../tracks";
 import { useAskingSwitch } from "../useAskingSwitch";
 import { useDiscardQuestion } from "../useDiscardQuestion";
 import type { LatestRef } from "./latest";
-import type { SetNotice } from "./setNotice";
 
-export const TRACK_DELETED = "Deleted ";
+export const TRACK_DELETED = "track deleted";
 
 export interface EditResults {
   readonly show: <Made extends EditResult>(result: Promise<Made>, after?: (made: Made) => void) => void;
@@ -37,10 +37,10 @@ export interface EditResultsShell {
   readonly setWantedTrack: (trackId: number | null) => void;
   readonly setPicked: Dispatch<SetStateAction<Selected>>;
   readonly setCoreAnswers: Dispatch<SetStateAction<number>>;
-  readonly setNotice: SetNotice;
+  readonly tell: Tell;
 }
 
-export function useEditResults({ bridge, latest, stepAnUndoWouldUndo, selectionBeforeStep, setWhole, setWantedTrack, setPicked, setCoreAnswers, setNotice }: EditResultsShell): EditResults {
+export function useEditResults({ bridge, latest, stepAnUndoWouldUndo, selectionBeforeStep, setWhole, setWantedTrack, setPicked, setCoreAnswers, tell }: EditResultsShell): EditResults {
   const isStale = useCallback((project: ProjectView) => isOlderThanShown(latest.current.whole, project), []);
 
   const followChange = useCallback((project: ProjectView, pickTrack: TrackToShow) => {
@@ -59,7 +59,7 @@ export function useEditResults({ bridge, latest, stepAnUndoWouldUndo, selectionB
         const step = stepAnUndoWouldUndo.current;
         const undone = tookBackStep(step, project.doneSteps);
         followChange(project, (was, now, shownTrack) => trackToShowAfter(was, now, shownTrack, undone));
-        setNotice(clearedIfStartsWith(TRACK_DELETED));
+        tell(cleared(TRACK_DELETED));
         const selectedBeforeUndone = undone ? selectionBeforeStep.current.get(step) : undefined;
         if (!isStale(project)) setPicked((current) => afterChange(current, { made: notes, selectedBeforeUndone, notesNow: project.notes }));
         after?.(made);
@@ -83,13 +83,13 @@ export function useEditResults({ bridge, latest, stepAnUndoWouldUndo, selectionB
   const showOrSay = useCallback(
     <Made extends EditResult>(result: Promise<Made>, refused: string, then: (made: Made) => void, settles: string[] = [refused]) => {
       show(result, (made) => {
-        setNotice(clearedIfStartsWith(...settles));
+        tell(cleared(...settles.map(refusal)));
         then(made);
       });
       return result.then(
         () => true,
         (error) => {
-          if (!keptTheProposal(error)) setNotice(`${refused}: ${messageOf(error)}`);
+          if (!keptTheProposal(error)) tell(said(refusal(refused), `${refused}: ${messageOf(error)}`));
           return false;
         },
       );

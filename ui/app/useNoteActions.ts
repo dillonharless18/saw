@@ -1,22 +1,23 @@
 import { useCallback, type Dispatch, type RefObject, type SetStateAction } from "react";
 
-import { anyStartsFrom, clearedIfStartsWith, shiftedLater } from "../appView";
+import { anyStartsFrom, shiftedLater } from "../appView";
 import type { AddNote, Bridge, EditCommand, EditResult, NoteRef, NoteView, ProjectView, Selected, TrackId, VelocityNote } from "../bridge";
 import { clipsOf, noteStep, oneEditOfNotes } from "../clipCommands";
 import { notesCopied, notesOn, type Clipboard } from "../clipboard";
-import { edgeCrossed, edgeCrossedWords, HELD_AT_AN_EDGE, heldAtEdgeWords, PAST_THE_PROJECT_END } from "../pianoRoll/clipRoom";
+import { edgeCrossed, edgeCrossedWords, heldAtEdgeWords, PAST_THE_PROJECT_END } from "../pianoRoll/clipRoom";
 import { repeatsUnderAStart, repeatWords } from "../pianoRoll/clipLoop";
 import { copyOf, duplicateShift, pasteAt, type PlacedNote } from "../pianoRoll/editing";
 import type { DragEffect } from "../pianoRoll/PianoRoll";
 import { commandStep } from "../handStep";
 import { ANY_REFUSED_EDIT, NOTE_NOT_ADDED, NOTES_NOT_MOVED, refusedWords } from "../refusedEdit";
 import type { LatestRef } from "./latest";
-import type { SetNotice } from "./setNotice";
+import { cleared, refusal, said, type Tell } from "../notice";
 import type { EditResults } from "./useEditResults";
 
 const NOT_DUPLICATED = "Could not duplicate";
 const NOT_PASTED = "Could not paste";
 const ADD_REFUSALS = [NOT_DUPLICATED, NOT_PASTED];
+const NOTES_HELD = "notes held at an edge";
 
 export interface NoteActionsShell {
   readonly bridge: Bridge;
@@ -36,7 +37,7 @@ export interface NoteActionsShell {
   readonly stepOrSay: EditResults["stepOrSay"];
   readonly edit: EditResults["edit"];
   readonly setDragEffect: (effect: DragEffect | null) => void;
-  readonly setNotice: SetNotice;
+  readonly tell: Tell;
 }
 
 export function useNoteActions({
@@ -57,13 +58,13 @@ export function useNoteActions({
   stepOrSay,
   edit,
   setDragEffect,
-  setNotice,
+  tell,
 }: NoteActionsShell) {
   const intoRepeats = useCallback((starts: readonly number[], trackId: TrackId, refused: string) => {
     const { whole } = latest.current;
     const looped = whole ? repeatsUnderAStart(starts, clipsOf(whole, trackId)) : undefined;
     if (!whole || !looped) return false;
-    setNotice(`${refused}: ${repeatWords(looped, whole.ticksPerBar)}.`);
+    tell(said(refusal(refused), `${refused}: ${repeatWords(looped, whole.ticksPerBar)}.`));
     return true;
   }, []);
 
@@ -80,7 +81,7 @@ export function useNoteActions({
       if (!project || project.trackId === null) return;
       const { trackId, lengthTicks } = project;
       if (anyStartsFrom(notes, lengthTicks)) {
-        setNotice(`${refused}: ${PAST_THE_PROJECT_END}`);
+        tell(said(refusal(refused), `${refused}: ${PAST_THE_PROJECT_END}`));
         return;
       }
       if (intoRepeats(notes.map((note) => note.startTick), trackId, refused)) return;
@@ -122,7 +123,7 @@ export function useNoteActions({
     (effect: DragEffect | null) => {
       setDragEffect(effect);
       const edge = effect?.heldAt;
-      setNotice(project && edge ? heldAtEdgeWords(edge, project.ticksPerBar) : clearedIfStartsWith(HELD_AT_AN_EDGE));
+      tell(project && edge ? said(NOTES_HELD, heldAtEdgeWords(edge, project.ticksPerBar)) : cleared(NOTES_HELD));
     },
     [project],
   );
@@ -130,8 +131,8 @@ export function useNoteActions({
   const moveSelection = useCallback(
     (deltaTicks: number, deltaPitch: number) => {
       const edge = project && edgeCrossed(chosenNotes, deltaTicks, project);
-      if (project && edge) return setNotice(`${NOTES_NOT_MOVED}: ${edgeCrossedWords(edge, project.ticksPerBar)}`);
-      setNotice(clearedIfStartsWith(NOTES_NOT_MOVED));
+      if (project && edge) return tell(said(refusal(NOTES_NOT_MOVED), `${NOTES_NOT_MOVED}: ${edgeCrossedWords(edge, project.ticksPerBar)}`));
+      tell(cleared(refusal(NOTES_NOT_MOVED)));
       edit({ type: "moveNotes", notes: selection, deltaTicks, deltaPitch });
     },
     [chosenNotes, edit, project, selection],

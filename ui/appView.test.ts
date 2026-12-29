@@ -3,8 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   anyStartsFrom,
   barsInViewText,
-  clearedIf,
-  clearedIfStartsWith,
   hasUnsavedWork,
   latestStepOf,
   onScreenOf,
@@ -130,21 +128,6 @@ describe("the selection after a change", () => {
   it("is whatever survived a change that made nothing", () => {
     const current = [ref(low), { clipId: 7, noteId: 7 }];
     expect(selectionAfterChange({ current, made: [], selectedBeforeUndone: undefined, notesNow })).toEqual([ref(low)]);
-  });
-});
-
-describe("a notice once something has worked", () => {
-  it("goes when it began with one of the refusals that work settles", () => {
-    const settle = clearedIfStartsWith("Could not paste", "Could not duplicate");
-    expect(settle("Could not paste: no room")).toBeNull();
-    expect(settle("Could not duplicate: no room")).toBeNull();
-    expect(settle("Saved elsewhere")).toBe("Saved elsewhere");
-    expect(settle(null)).toBeNull();
-  });
-
-  it("goes when it is exactly what no longer holds", () => {
-    expect(clearedIf("Wait")("Wait")).toBeNull();
-    expect(clearedIf("Wait")("Wait for it")).toBe("Wait for it");
   });
 });
 

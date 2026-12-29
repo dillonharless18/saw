@@ -6,7 +6,7 @@ import { PATTERN_IDS, type PatternId } from "../model/drumPatterns/patterns";
 import { barsAtFirst, type BarsChosen } from "../pianoRoll/patternBars";
 import type { PatternChosen } from "../pianoRoll/PatternBox";
 import type { LatestRef } from "./latest";
-import type { SetNotice } from "./setNotice";
+import { refusal, said, type Tell } from "../notice";
 
 const NOT_WRITTEN = "Could not write the pattern";
 
@@ -16,10 +16,10 @@ export interface PatternShell {
   readonly onDrumTrack: boolean;
   readonly playheadNow: RefObject<number>;
   readonly stepOrSay: (step: HandStep, refused: string) => Promise<boolean>;
-  readonly setNotice: SetNotice;
+  readonly tell: Tell;
 }
 
-export function usePattern({ latest, shownTrack, onDrumTrack, playheadNow, stepOrSay, setNotice }: PatternShell) {
+export function usePattern({ latest, shownTrack, onDrumTrack, playheadNow, stepOrSay, tell }: PatternShell) {
   const [bars, setBars] = useState<BarsChosen | null>(null);
   const [pattern, setPattern] = useState<PatternId>(PATTERN_IDS[0]);
   useEffect(() => {
@@ -37,7 +37,7 @@ export function usePattern({ latest, shownTrack, onDrumTrack, playheadNow, stepO
     const { whole } = latest.current;
     if (!whole || shownTrack === null) return;
     const step = patternHandStep(whole, shownTrack, chosen);
-    if ("refusal" in step) setNotice(`${NOT_WRITTEN}: ${step.refusal}`);
+    if ("refusal" in step) tell(said(refusal(NOT_WRITTEN), `${NOT_WRITTEN}: ${step.refusal}`));
     else void stepOrSay(step.request, NOT_WRITTEN);
   };
 

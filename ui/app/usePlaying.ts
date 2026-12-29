@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useRef, type RefObject } from "react";
 
-import { clearedIfStartsWith } from "../appView";
+import { cleared, said, type Tell } from "../notice";
 import type { Bridge } from "../bridge";
 import type { ChatHandle } from "../chat/ChatPanel";
 import { START_TICK } from "../pianoRoll/view";
 import type { Shown } from "../pianoRoll/frameState";
-import { RECORDING_REFUSALS, recordingAsked, whyRecordingIsRefused } from "../recordRefusal";
+import { recordingAsked, whyRecordingIsRefused } from "../recordRefusal";
 import { countsIn, recordsVoice } from "../toolbar/recordInputs";
-import { MIC_REFUSED, NO_MICROPHONE, USE_HEADPHONES, VOICE_NOTICES, forgetHeadphonesTold, headphonesTold, rememberHeadphonesTold } from "../voiceNotices";
+import { MIC_REFUSED, NO_MICROPHONE, USE_HEADPHONES, forgetHeadphonesTold, headphonesTold, rememberHeadphonesTold } from "../voiceNotices";
 import type { LatestRef } from "./latest";
-import type { SetNotice } from "./setNotice";
+
+const RECORDING_REFUSED = "recording refused";
+const VOICE = "recording voice";
 
 export interface PlayingShell {
   readonly bridge: Bridge;
@@ -18,10 +20,10 @@ export interface PlayingShell {
   readonly takeUnderway: boolean;
   readonly setPlayheadTick: (tick: number) => void;
   readonly requestView: (show: Shown) => void;
-  readonly setNotice: SetNotice;
+  readonly tell: Tell;
 }
 
-export function usePlaying({ bridge, chat, latest, takeUnderway, setPlayheadTick, requestView, setNotice }: PlayingShell) {
+export function usePlaying({ bridge, chat, latest, takeUnderway, setPlayheadTick, requestView, tell }: PlayingShell) {
   const takeAskedFor = useRef(false);
   useEffect(() => {
     if (takeUnderway) takeAskedFor.current = false;
@@ -50,8 +52,8 @@ export function usePlaying({ bridge, chat, latest, takeUnderway, setPlayheadTick
     const { whole, shownTrack, onDrumTrack, keyboards } = latest.current;
     if (shownTrack === null) return;
     const refusal = whyRecordingIsRefused(recordingAsked(whole, shownTrack, onDrumTrack, keyboards));
-    if (refusal) return setNotice(refusal);
-    setNotice(clearedIfStartsWith(...RECORDING_REFUSALS, ...VOICE_NOTICES));
+    if (refusal) return tell(said(RECORDING_REFUSED, refusal));
+    tell(cleared(RECORDING_REFUSED, VOICE));
     const hums = whole !== null && recordsVoice(whole, shownTrack);
     takeAskedFor.current = true;
     bridge
@@ -59,11 +61,11 @@ export function usePlaying({ bridge, chat, latest, takeUnderway, setPlayheadTick
       .then((answer) => {
         if (answer === "noMicrophone") {
           takeAskedFor.current = false;
-          return setNotice(NO_MICROPHONE);
+          return tell(said(VOICE, NO_MICROPHONE));
         }
         if (!hums || headphonesTold()) return;
         rememberHeadphonesTold();
-        setNotice(USE_HEADPHONES);
+        tell(said(VOICE, USE_HEADPHONES));
       })
       .catch((error) => {
         takeAskedFor.current = false;
@@ -75,7 +77,7 @@ export function usePlaying({ bridge, chat, latest, takeUnderway, setPlayheadTick
     () =>
       bridge.onMicRefused(() => {
         forgetHeadphonesTold();
-        setNotice(MIC_REFUSED);
+        tell(said(VOICE, MIC_REFUSED));
       }),
     [bridge],
   );

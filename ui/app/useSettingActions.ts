@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { clearedIfStartsWith } from "../appView";
 import type { Bridge, EditCommand, ProjectView, RecordInput, Tick } from "../bridge";
 import { messageOf } from "../errors";
 import { NONE_HIDDEN, type ToolbarHidden } from "../toolbar/toolbarItems";
-import type { SetNotice } from "./setNotice";
+import { cleared, refusal, said, type Tell } from "../notice";
 
 const TRACK_NOT_CHANGED = "Could not change the track";
 const GRID_NOT_CHANGED = "Could not change the Grid";
@@ -12,6 +11,7 @@ const TOOLBAR_NOT_CHANGED = "Could not change the toolbar";
 const METRONOME_NOT_SWITCHED = "Could not switch the metronome";
 const COUNT_IN_NOT_SWITCHED = "Could not switch the count-in";
 const SNAP_NOT_SWITCHED = "Could not switch Snap";
+const SNAP_STEP = "snap step";
 const SNAP_STEP_NOT_SENT = "Could not tell Snap the new Grid step: a recording may snap to the step before it, or keep its timing if none was sent";
 
 export type ShowSetting = (result: Promise<ProjectView>, refused?: string) => Promise<void>;
@@ -22,10 +22,10 @@ export interface SettingsShell {
   readonly grid: Tick;
   readonly edit: (command: EditCommand) => void;
   readonly setWhole: (sent: ProjectView) => void;
-  readonly setNotice: SetNotice;
+  readonly tell: Tell;
 }
 
-export function useSettingActions({ bridge, whole, grid, edit, setWhole, setNotice }: SettingsShell) {
+export function useSettingActions({ bridge, whole, grid, edit, setWhole, tell }: SettingsShell) {
   const toggleCycle = useCallback(() => {
     if (whole) edit({ type: "setCycling", on: !whole.cycleOn });
   }, [whole, edit]);
@@ -34,9 +34,9 @@ export function useSettingActions({ bridge, whole, grid, edit, setWhole, setNoti
     return result
       .then((project) => {
         setWhole(project);
-        setNotice(clearedIfStartsWith(refused));
+        tell(cleared(refusal(refused)));
       })
-      .catch((error) => setNotice(`${refused}: ${messageOf(error)}`));
+      .catch((error) => tell(said(refusal(refused), `${refused}: ${messageOf(error)}`)));
   }, []);
 
   const pickRecordInput = useCallback((input: RecordInput) => showSetting(bridge.setRecordInput(input)), [bridge, showSetting]);
@@ -57,7 +57,7 @@ export function useSettingActions({ bridge, whole, grid, edit, setWhole, setNoti
 
   const recordSnapOn = whole?.recordSnap ?? false;
   useEffect(() => {
-    if (recordSnapOn) bridge.setGridStep(grid).catch(() => setNotice(SNAP_STEP_NOT_SENT));
+    if (recordSnapOn) bridge.setGridStep(grid).catch(() => tell(said(SNAP_STEP, SNAP_STEP_NOT_SENT)));
   }, [bridge, recordSnapOn, grid]);
 
   const setOthersShown = useCallback(

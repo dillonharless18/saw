@@ -1,14 +1,12 @@
 import type { PluginStopped } from "../bridge";
 import { actionLabel, SHOW_IN_FINDER, type ListAction } from "../model/wordStress/listHealth";
+import type { Notice, NoticeAction } from "../notice";
 import { OPENS_TEACH_YOUR_SOUNDS } from "../teachSounds/teachSoundsState";
 
 export interface AppNoticeProps {
   readonly shownNotice: string | null;
-  readonly notice: string | null;
-  readonly teachingNudge: string | null;
-  readonly exportInFinder: string | null;
+  readonly notice: Notice | null;
   readonly pluginStopped: PluginStopped | null;
-  readonly stressListAction: ListAction | null;
   readonly dialogIsUp: boolean;
   readonly onTeach: () => void;
   readonly onShowInFinder: (shown: string) => void;
@@ -17,42 +15,35 @@ export interface AppNoticeProps {
   readonly onDismiss: () => void;
 }
 
-export function AppNotice({
-  shownNotice,
-  notice,
-  teachingNudge,
-  exportInFinder,
-  pluginStopped,
-  stressListAction,
-  dialogIsUp,
-  onTeach,
-  onShowInFinder,
-  onRestart,
-  onStressListAction,
-  onDismiss,
-}: AppNoticeProps) {
+interface Button {
+  readonly label: string;
+  readonly press: () => void;
+}
+
+type ButtonProps = Omit<AppNoticeProps, "shownNotice" | "notice" | "dialogIsUp" | "onDismiss">;
+
+function buttonFor(action: NoticeAction, { pluginStopped, onTeach, onShowInFinder, onRestart, onStressListAction }: ButtonProps): Button | null {
+  switch (action.type) {
+    case "teach":
+      return { label: OPENS_TEACH_YOUR_SOUNDS, press: onTeach };
+    case "showInFinder":
+      return { label: SHOW_IN_FINDER, press: () => onShowInFinder(action.path) };
+    case "restart":
+      return pluginStopped === action.stopped ? { label: "Restart", press: () => onRestart(action.stopped) } : null;
+    case "wordStressList":
+      return { label: actionLabel(action.action), press: () => onStressListAction(action.action) };
+  }
+}
+
+export function AppNotice({ shownNotice, notice, dialogIsUp, onDismiss, ...buttons }: AppNoticeProps) {
   if (!shownNotice) return null;
+  const button = notice?.action ? buttonFor(notice.action, buttons) : null;
   return (
     <div className="app-notice" inert={dialogIsUp}>
       <p role="alert">{shownNotice}</p>
-      {teachingNudge !== null && teachingNudge === notice && (
-        <button type="button" onClick={onTeach}>
-          {OPENS_TEACH_YOUR_SOUNDS}
-        </button>
-      )}
-      {exportInFinder !== null && (
-        <button type="button" onClick={() => onShowInFinder(exportInFinder)}>
-          {SHOW_IN_FINDER}
-        </button>
-      )}
-      {pluginStopped?.notice === notice && (
-        <button type="button" onClick={() => onRestart(pluginStopped)}>
-          Restart
-        </button>
-      )}
-      {stressListAction !== null && (
-        <button type="button" onClick={() => onStressListAction(stressListAction)}>
-          {actionLabel(stressListAction)}
+      {button && (
+        <button type="button" onClick={button.press}>
+          {button.label}
         </button>
       )}
       {notice && (

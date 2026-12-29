@@ -182,11 +182,25 @@ impl<R: Reported> KeptHelper<R> {
     }
 
     fn lent_heading_for(&mut self, restating: Option<PluginRef>) -> io::Result<Lent> {
-        let ticket = LENT.fetch_add(1, Ordering::Relaxed);
-        self.life.lent(ticket, restating)?;
-        let Held::Here(helper) = mem::replace(&mut self.held, Held::Nothing) else { return Err(not_running()) };
-        self.held = Held::Away(helper.edits_heard());
-        Ok(Lent { helper, ticket })
+        match mem::replace(&mut self.held, Held::Nothing) {
+            Held::Here(helper) => {
+                let ticket = LENT.fetch_add(1, Ordering::Relaxed);
+                match self.life.lent(ticket, restating) {
+                    Ok(()) => {
+                        self.held = Held::Away(helper.edits_heard());
+                        Ok(Lent { helper, ticket })
+                    }
+                    Err(refused) => {
+                        self.held = Held::Here(helper);
+                        Err(refused)
+                    }
+                }
+            }
+            elsewhere => {
+                self.held = elsewhere;
+                Err(self.life.why_not_lent())
+            }
+        }
     }
 
     pub fn lent_as(&self, lent: &Lent) -> bool {
@@ -277,7 +291,7 @@ impl<R: Reported> KeptHelper<R> {
 
     pub fn wants_reading(&mut self) -> bool {
         let stopped = self.held.has_stopped();
-        let relisted = !self.life.is_down(stopped) && self.held.controls_changed();
+        let relisted = self.life.reads_signs(stopped) && self.held.controls_changed();
         self.life.wants_reading(stopped, relisted)
     }
 
@@ -293,13 +307,13 @@ impl<R: Reported> KeptHelper<R> {
 
     pub fn wants_a_restart(&mut self) -> bool {
         let stopped = self.held.has_stopped();
-        let contents_not_held = !self.life.is_down(stopped) && self.held.contents_not_held();
+        let contents_not_held = self.life.reads_signs(stopped) && self.held.contents_not_held();
         self.life.wants_a_restart(stopped, contents_not_held)
     }
 
     pub fn untold(&mut self) -> Option<(&PluginRef, News<'_>)> {
         let stopped = self.held.has_stopped();
-        let contents_not_held = self.held.contents_not_held();
+        let contents_not_held = self.life.asks_of_its_contents(stopped) && self.held.contents_not_held();
         self.life.untold(stopped, contents_not_held)
     }
 }

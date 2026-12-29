@@ -195,14 +195,17 @@ impl<R: Reported> HelperLife<R> {
                 self.stage = Stage::Lent { reported, ticket, restating };
                 Ok(())
             }
-            lent @ Stage::Lent { .. } => {
-                self.stage = lent;
-                Err(still_busy())
+            not_running => {
+                self.stage = not_running;
+                Err(self.why_not_lent())
             }
-            not_started @ Stage::NotStarted(_) => {
-                self.stage = not_started;
-                Err(not_running())
-            }
+        }
+    }
+
+    pub fn why_not_lent(&self) -> io::Error {
+        match self.stage {
+            Stage::Lent { .. } => still_busy(),
+            Stage::Running { .. } | Stage::NotStarted(_) => not_running(),
         }
     }
 
@@ -329,6 +332,18 @@ impl<R: Reported> HelperLife<R> {
         }
     }
 
+    pub fn reads_signs(&self, stopped: bool) -> bool {
+        !self.is_down(stopped)
+    }
+
+    pub fn tells_of_a_stop(&self, stopped: bool) -> bool {
+        !self.told && self.is_down(stopped)
+    }
+
+    pub fn asks_of_its_contents(&self, stopped: bool) -> bool {
+        !self.tells_of_a_stop(stopped) && self.contents != Contents::NotHeldAndTold
+    }
+
     pub fn hears(&self, look: Look) -> Hearing {
         match (look, &self.stage) {
             (_, Stage::Running { .. }) => Hearing::TheHelper,
@@ -379,7 +394,7 @@ impl<R: Reported> HelperLife<R> {
     }
 
     pub fn untold(&mut self, stopped: bool, contents_not_held: bool) -> Option<(&PluginRef, News<'_>)> {
-        if !self.told && self.is_down(stopped) {
+        if self.tells_of_a_stop(stopped) {
             self.told = true;
             let news = match &self.stage {
                 Stage::Running { .. } | Stage::Lent { .. } => News::Stopped,
@@ -387,7 +402,7 @@ impl<R: Reported> HelperLife<R> {
             };
             return Some((&self.plugin, news));
         }
-        if self.contents == Contents::NotHeldAndTold || self.contents_held(contents_not_held) {
+        if !self.asks_of_its_contents(stopped) || self.contents_held(contents_not_held) {
             return None;
         }
         self.contents = Contents::NotHeldAndTold;
@@ -641,6 +656,28 @@ mod tests {
         assert_eq!(life.untold(false, false), Some((&quieter(1), News::ContentsNotHeld)));
         assert_eq!(life.untold(false, true), None);
         assert!(life.wants_a_restart(false, false));
+    }
+
+    #[test]
+    fn the_process_is_asked_of_its_signs_only_while_it_is_up_and_of_its_contents_only_when_no_stop_is_to_be_told() {
+        let mut life = running();
+        assert!(life.reads_signs(false));
+        assert!(!life.reads_signs(true));
+        assert!(lent(1).reads_signs(true));
+        assert!(life.tells_of_a_stop(true));
+        assert!(!life.asks_of_its_contents(true));
+        assert!(life.asks_of_its_contents(false));
+        let _stop_told = life.untold(true, false);
+        assert!(life.asks_of_its_contents(true));
+    }
+
+    #[test]
+    fn contents_not_held_by_a_helper_that_then_stopped_are_told_after_the_stop() {
+        let mut life = running();
+        assert_eq!(life.untold(true, false), Some((&quieter(1), News::Stopped)));
+        assert_eq!(life.untold(true, true), Some((&quieter(1), News::ContentsNotHeld)));
+        assert!(!life.asks_of_its_contents(true));
+        assert_eq!(life.untold(true, true), None);
     }
 
     #[test]

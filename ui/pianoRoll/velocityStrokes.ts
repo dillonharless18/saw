@@ -98,14 +98,10 @@ export function velocityBars(notes: readonly NoteView[], selection: readonly Not
     });
 }
 
-export interface BarPaths {
+export interface BarGroup {
+  chosen: boolean;
   stems: string;
   caps: string;
-}
-
-export interface LanePaths {
-  plain: BarPaths;
-  chosen: BarPaths;
 }
 
 const CAP_WIDTH = 7;
@@ -114,12 +110,11 @@ const CAP_HEIGHT = 3;
 const stemOf = ({ x, top }: VelocityBar, height: number) => `M${x} ${height}V${top}`;
 const capOf = ({ x, top }: VelocityBar) => `M${x - CAP_WIDTH / 2} ${top - CAP_HEIGHT / 2}h${CAP_WIDTH}v${CAP_HEIGHT}h${-CAP_WIDTH}z`;
 
-const pathsOf = (bars: readonly VelocityBar[], height: number): BarPaths => ({
+const groupOf = (bars: readonly VelocityBar[], chosen: boolean, height: number): BarGroup => ({
+  chosen,
   stems: bars.map((bar) => stemOf(bar, height)).join(""),
   caps: bars.map(capOf).join(""),
 });
 
-export const lanePaths = (bars: readonly VelocityBar[], height: number): LanePaths => ({
-  plain: pathsOf(bars.filter((bar) => !bar.chosen), height),
-  chosen: pathsOf(bars.filter((bar) => bar.chosen), height),
-});
+export const lanePaths = (bars: readonly VelocityBar[], height: number): BarGroup[] =>
+  [false, true].map((chosen) => groupOf(bars.filter((bar) => bar.chosen === chosen), chosen, height));

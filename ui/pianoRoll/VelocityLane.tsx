@@ -5,7 +5,7 @@ import { withinThePlot, type LaneMark } from "../automationLane";
 import type { Point, TimeAxis } from "./geometry";
 import { LANE_HEAD, LANE_HEIGHT, LanePlot, MarkLabels, MarkLines, PLOT_HEIGHT, POINT_SIZE, PointReadout, spotInPlot } from "./laneParts";
 import { anyWayFrom, usePointerDrag } from "./pointerDrag";
-import { NO_STROKE, barTop, lanePaths, spotsOf, stroked, strokeSent, velocityAtY, velocityBars, type BarPaths, type Stroke } from "./velocityStrokes";
+import { NO_STROKE, barTop, lanePaths, spotsOf, stroked, strokeSent, velocityAtY, velocityBars, type BarGroup, type Stroke } from "./velocityStrokes";
 import { MAX_VELOCITY, MIN_VELOCITY } from "./editing";
 
 const MIDDLE_VELOCITY = 64;
@@ -96,20 +96,21 @@ interface VelocityBarsProps extends TimeAxis {
 }
 
 const VelocityBars = memo(function VelocityBars({ notes, selection, stroke, ...axis }: VelocityBarsProps) {
-  const { plain, chosen } = lanePaths(velocityBars(notes, selection, stroke, axis, PLOT_HEIGHT), PLOT_HEIGHT);
+  const groups = lanePaths(velocityBars(notes, selection, stroke, axis, PLOT_HEIGHT), PLOT_HEIGHT);
   return (
     <svg width={axis.width} height={PLOT_HEIGHT} aria-hidden="true" style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
-      <Bars paths={plain} chosen={false} />
-      <Bars paths={chosen} chosen />
+      {groups.map((group) => (
+        <Bars key={String(group.chosen)} group={group} />
+      ))}
     </svg>
   );
 });
 
-function Bars({ paths, chosen }: { paths: BarPaths; chosen: boolean }) {
+function Bars({ group }: { group: BarGroup }) {
   return (
     <>
-      <path className="velocity-lane-stem" data-chosen={chosen} d={paths.stems} />
-      <path className="velocity-lane-cap" data-chosen={chosen} d={paths.caps} />
+      <path className="velocity-lane-stem" data-chosen={group.chosen} d={group.stems} />
+      <path className="velocity-lane-cap" data-chosen={group.chosen} d={group.caps} />
     </>
   );
 }

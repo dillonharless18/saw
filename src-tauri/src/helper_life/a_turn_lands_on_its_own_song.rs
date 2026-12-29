@@ -7,7 +7,7 @@ use proptest::test_runner::{Config, RngAlgorithm, TestCaseError, TestError, Test
 use saw_core::PluginRef;
 use saw_plugin_host::{Edited, Reply};
 
-use super::{Answered, Edits, HelperLife, Hearing, Latency, Look, Restate, Stage, Taken, hearing_once_back};
+use super::{Answered, Edits, HelperLife, Hearing, Latency, Look, Restate, Restating, Stage, Taken, hearing_once_back};
 
 const SEED_FROM: &str = "SAW_HELPER_LIFE_SEED";
 const CASES: u32 = 1024;
@@ -22,7 +22,8 @@ enum Step {
     ChangedUnheard,
     WindowOpened,
     SetAsked,
-    LoanBack,
+    CurveLetGo,
+    LoanBack { reports_as_before: bool },
     StateGiven,
     Swapped { same_state: bool },
 }
@@ -37,6 +38,7 @@ enum Held {
 enum LentFor {
     Window,
     Set,
+    GiveBack,
     Restate { song: u8, given: bool },
 }
 
@@ -201,6 +203,10 @@ impl Case {
         let _refused_when_busy = self.lent(None, LentFor::Set);
     }
 
+    fn curve_let_go(&mut self) {
+        let _refused_when_busy = self.lent(None, LentFor::GiveBack);
+    }
+
     fn overtaken(&mut self) {
         for edit in std::mem::take(&mut self.channel) {
             if let Some((_, turn)) = turn_of(&edit.state) {
@@ -223,7 +229,7 @@ impl Case {
         self.unheard = false;
     }
 
-    fn loan_back(&mut self) -> Result<(), String> {
+    fn loan_back(&mut self, reports_as_before: bool) -> Result<(), String> {
         if self.loans.is_empty() {
             return Ok(());
         }
@@ -234,13 +240,17 @@ impl Case {
                 taken => Err(format!("a loan of a stopped helper came back to {taken:?}")),
             };
         }
-        if let LentFor::Restate { song, given: false } = loan.lent_for {
-            self.given(song);
+        match loan.lent_for {
+            LentFor::Restate { song, given: false } => self.given(song),
+            LentFor::GiveBack => self.given(self.song),
+            LentFor::Window | LentFor::Set | LentFor::Restate { given: true, .. } => {}
         }
+        let report = Ok(Reply::Report { latency_frames: if reports_as_before { LATENCY } else { LATENCY + 1 }, tail_frames: 0 });
         let answered = match loan.lent_for {
             LentFor::Window => Answered::Nothing,
             LentFor::Set => Answered::Set(Ok(edited(self.plugin_holds, self.next_turn()))),
-            LentFor::Restate { .. } => Answered::Restated(Ok(Reply::Report { latency_frames: LATENCY, tail_frames: 0 })),
+            LentFor::GiveBack => Answered::StateGivenBack(report),
+            LentFor::Restate { .. } => Answered::Restated(report),
         };
         if !self.life.lent_as(loan.ticket) {
             return Err(format!("the helper's own loan {} was not taken back", loan.ticket));
@@ -253,6 +263,10 @@ impl Case {
                 let (holding, turn) = turn_of(&set.set.state).ok_or("a set made no change")?;
                 self.model.made.insert(turn, Made { on: self.song, holding, passed_by_known_bug_718: false });
                 self.delivered_one(&set.set, self.song)
+            }
+            Taken::Restated(Restating::Refused) => {
+                self.restarted(self.song);
+                Ok(())
             }
             Taken::Nothing | Taken::Restated(_) => Ok(()),
             Taken::Set(Err(error)) => Err(format!("a set was refused: {error}")),
@@ -315,7 +329,11 @@ impl Case {
                 self.set_asked();
                 Ok(())
             }
-            Step::LoanBack => self.loan_back(),
+            Step::CurveLetGo => {
+                self.curve_let_go();
+                Ok(())
+            }
+            Step::LoanBack { reports_as_before } => self.loan_back(reports_as_before),
             Step::StateGiven => {
                 self.state_given();
                 Ok(())
@@ -340,7 +358,8 @@ fn steps() -> impl Strategy<Value = Vec<Step>> {
         1 => Just(Step::ChangedUnheard),
         3 => Just(Step::WindowOpened),
         2 => Just(Step::SetAsked),
-        4 => Just(Step::LoanBack),
+        1 => Just(Step::CurveLetGo),
+        4 => prop_oneof![5 => Just(true), 1 => Just(false)].prop_map(|reports_as_before| Step::LoanBack { reports_as_before }),
         2 => Just(Step::StateGiven),
         3 => any::<bool>().prop_map(|same_state| Step::Swapped { same_state }),
     ];
@@ -373,7 +392,7 @@ fn every_turn_reaches_the_song_whose_state_it_was_made_on_and_none_is_dropped_un
 #[test]
 fn the_model_catches_a_turn_dropped_at_a_swap() {
     let mut case = Case::new();
-    for step in [Step::WindowOpened, Step::LoanBack, Step::KnobTurned] {
+    for step in [Step::WindowOpened, Step::LoanBack { reports_as_before: true }, Step::KnobTurned] {
         assert_eq!(case.ran(step), Ok(()));
     }
     let _the_turn_never_reaches_the_life = std::mem::take(&mut case.channel);
@@ -383,7 +402,7 @@ fn the_model_catches_a_turn_dropped_at_a_swap() {
 #[test]
 fn known_bug_718_a_turn_made_after_a_restates_reply_and_before_its_loan_is_back_is_dropped_at_a_swap() {
     let mut case = Case::new();
-    for step in [Step::WindowOpened, Step::LoanBack, Step::Swapped { same_state: false }, Step::StateGiven, Step::KnobTurned] {
+    for step in [Step::WindowOpened, Step::LoanBack { reports_as_before: true }, Step::Swapped { same_state: false }, Step::StateGiven, Step::KnobTurned] {
         assert_eq!(case.ran(step), Ok(()));
     }
     assert_eq!(case.model.made.get(&1), Some(&Made { on: 2, holding: 2, passed_by_known_bug_718: true }));

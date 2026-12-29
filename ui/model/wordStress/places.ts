@@ -1,5 +1,6 @@
 import { noteKey, type NoteRef, type PlaceRef, type PlaceMark, type TrackId } from "../../bridge";
-import { isKnown, spelledAlike, stressesOfDigits, type Stress, type StressAnswer, type WordStress } from "./port";
+import { placeMarkHolds } from "./entryInForce";
+import { isKnown, stressesOfDigits, type Stress, type StressAnswer, type WordStress } from "./port";
 
 export const YOUR_MARK_HERE = "your mark at this place";
 
@@ -20,7 +21,7 @@ export const isYourMarkHere = (answer: StressAnswer | undefined): answer is Word
 
 export function answerAt(places: PlacesMarked, firstNote: NoteRef, word: string): StressAnswer | undefined {
   const mark = places.get(noteKey(firstNote));
-  return mark !== undefined && spelledAlike(mark.word, word) ? stressesOfDigits(YOUR_MARK_HERE, mark.stresses) : undefined;
+  return mark !== undefined && placeMarkHolds(mark.word, word) ? stressesOfDigits(YOUR_MARK_HERE, mark.stresses) : undefined;
 }
 
 const placeOrder = (a: PlaceMark, b: PlaceMark) => a.trackId - b.trackId || a.clipId - b.clipId || a.noteId - b.noteId;

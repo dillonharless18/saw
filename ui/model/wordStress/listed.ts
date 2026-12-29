@@ -1,5 +1,6 @@
 import type { SongStresses } from "../../bridge";
-import { digitsAnswers, type Language, type StressBatch } from "./port";
+import { digitsAnswers } from "./entryInForce";
+import type { Language, StressBatch } from "./port";
 
 export const SHARED_LIST = "the word stress list";
 export const SONGS_OWN = "the song's own stresses";
@@ -13,7 +14,7 @@ export function digitsListed(name: string, read: (language: Language) => Promise
     name,
     async stressesOf(words, language) {
       const listed = await read(language).catch(() => NOTHING_LISTED);
-      return digitsAnswers(name, listed, words);
+      return digitsAnswers(name, "word lists", listed, words);
     },
   };
 }

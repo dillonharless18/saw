@@ -1,6 +1,7 @@
 import type { StressOverrides } from "../../bridge";
 import { listedInWordOrder } from "./inWordOrder";
-import { digitsAnswers, isKnown, stressesOfDigits, type Stress, type StressAnswer, type StressBatch } from "./port";
+import { digitsAnswers } from "./entryInForce";
+import { isKnown, stressesOfDigits, type Stress, type StressAnswer, type StressBatch } from "./port";
 
 export const YOUR_MARK = "your mark";
 
@@ -14,7 +15,7 @@ export function overridesOf(overrides: StressOverrides): StressBatch {
   return {
     name: "your marks",
     async stressesOf(words, language) {
-      return digitsAnswers(YOUR_MARK, overrides[language] ?? {}, words);
+      return digitsAnswers(YOUR_MARK, "marks", overrides[language] ?? {}, words);
     },
   };
 }

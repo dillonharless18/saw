@@ -1,6 +1,7 @@
 import { invalidInput, isOneOf, type Checked } from "./toolRequests";
 import { overridesListed } from "./wordStress/overrides";
-import { isStressDigits, keyInForce, LANGUAGES, oneWordKey, stressDigits, withoutEndApostrophes, type Language } from "./wordStress/port";
+import { isSavedIn, keyToSave, savedKey } from "./wordStress/entryInForce";
+import { isStressDigits, LANGUAGES, oneWordKey, stressDigits, type Language } from "./wordStress/port";
 import { splitShown, splitsListed, splitTyped } from "./wordStress/splits";
 import type { WordMarks } from "./wordStress/wordsMarked";
 import type { Sounds, Way } from "./wordStress/cmudict";
@@ -51,9 +52,9 @@ export function markAsked(input: unknown): Checked<MarkAsked> {
   if (place !== undefined && place !== WHOLE_SONG) return invalidInput(`place must be "" with ${action}: only set and clear mark one place.`);
   switch (action) {
     case "from_notes":
-      return { request: { action, language, word: withoutEndApostrophes(key), syllables: "" } };
+      return { request: { action, language, word: savedKey("splits", key), syllables: "" } };
     case "split":
-      return splitAsked(language, withoutEndApostrophes(key), syllables);
+      return splitAsked(language, savedKey("splits", key), syllables);
     case "way":
       return wayAsked(language, key, way);
   }
@@ -67,7 +68,7 @@ function wayAsked(language: Language, word: string, way: unknown): Checked<MarkA
 }
 
 export function onTheEntryInForce(asked: MarkAsked, marks: Pick<WordMarks, "stressOverrides">): MarkAsked {
-  if ((asked.action === "clear" || asked.action === "set") && asked.place === WHOLE_SONG) return { ...asked, word: keyInForce(marks.stressOverrides[asked.language], asked.word) };
+  if ((asked.action === "clear" || asked.action === "set") && asked.place === WHOLE_SONG) return { ...asked, word: keyToSave("marks", isSavedIn(marks.stressOverrides[asked.language]), asked.word) };
   return asked;
 }
 

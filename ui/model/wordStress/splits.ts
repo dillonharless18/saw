@@ -1,5 +1,6 @@
 import type { SyllableSplits } from "../../bridge";
 import { listedInWordOrder } from "./inWordOrder";
+import { entryInForce, savedKey } from "./entryInForce";
 import { lettersKept, oneWordKey, withoutEndApostrophes } from "./port";
 
 export type Splits = ReadonlyMap<string, readonly string[]>;
@@ -19,7 +20,10 @@ export const splitShown = (syllables: readonly string[]): string => syllables.jo
 export const splitsIn = (splits: SyllableSplits, language: string): Splits =>
   new Map(Object.entries(splits[language] ?? {}).map(([word, typed]) => [word, syllablesOf(typed)]));
 
-export const splitOf = (splits: Splits, key: string): readonly string[] | undefined => splits.get(withoutEndApostrophes(key));
+export function splitOf(splits: Splits, key: string): readonly string[] | undefined {
+  const found = entryInForce("splits", (saved) => splits.has(saved), key);
+  return found === undefined ? undefined : splits.get(found);
+}
 
 export type Refused = { refused: string };
 
@@ -50,7 +54,7 @@ export type WordSplitTyped = WordSplit | Refused;
 
 export function splitKey(typed: unknown): string | null {
   const key = oneWordKey(typed);
-  return key === null ? null : withoutEndApostrophes(key);
+  return key === null ? null : savedKey("splits", key);
 }
 
 export function wordSplitTyped(typed: string): WordSplitTyped {

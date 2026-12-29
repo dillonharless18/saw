@@ -33,6 +33,18 @@ describe("the words the user has marked", () => {
     ]);
   });
 
+  it("show a word clipped with an apostrophe with the mark and the syllables it is judged by: its own mark, else the bare word's, and the bare word's syllables", () => {
+    const marked = wordsMarked({ stressOverrides: { en: { goin: "10", "bein'": "1", bein: "10" } }, syllableSplits: { en: { goin: "go-in", bein: "be-in" } }, wordWays: {}, placeStresses: [] }, [
+      { language: "en", word: "goin'" },
+    ]);
+    expect(marked.map(({ word, stresses, syllables }) => [word, stresses, syllables])).toEqual([
+      ["bein", ["primary", "unstressed"], ["be", "in"]],
+      ["bein'", ["primary"], ["be", "in"]],
+      ["goin", ["primary", "unstressed"], ["go", "in"]],
+      ["goin'", ["primary", "unstressed"], ["go", "in"]],
+    ]);
+  });
+
   it("show no way for a word whose saved way can't be read", () => {
     const marked = wordsMarked({ stressOverrides: { en: { "goin'": "1" } }, syllableSplits: {}, wordWays: { en: { goin: "GOY-n" } }, placeStresses: [] });
     expect(marked.map(({ word, way }) => [word, way])).toEqual([["goin'", null]]);

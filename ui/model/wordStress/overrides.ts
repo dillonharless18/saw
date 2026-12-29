@@ -11,6 +11,11 @@ export const NO_OVERRIDES: StressOverrides = {};
 
 export const markKeyToSave = (overrides: StressOverrides, language: string, word: string): string => keyToSave("marks", isSavedIn(overrides[language]), word);
 
+export function markInForce(overrides: StressOverrides, language: string, word: string): readonly Stress[] | null {
+  const answer = digitsAnswers(YOUR_MARK, "marks", overrides[language] ?? {}, [word]).get(word);
+  return isKnown(answer) ? answer.stresses : null;
+}
+
 export const overridesKey = (overrides: StressOverrides): string => JSON.stringify(overridesListed(overrides));
 
 export function overridesOf(overrides: StressOverrides): StressBatch {

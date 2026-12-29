@@ -137,7 +137,8 @@ import { SMALL_JOBS_CHEAPER_AS_BUILT } from "../model/smallJobs";
 import { CHAT_ON_REOPEN_AS_BUILT, type ChatOnReopen } from "../model/chatOnReopen";
 import { DEFAULT_PANE_WIDTHS, SONG_MAP_HEIGHT_AS_BUILT, withinLimits, type PaneWidths } from "../paneSizes";
 import { THE_KITS_PADS } from "./kitPads";
-import { wordStressTyped } from "../model/wordStress/typedByHand";
+import { LONGEST_LISTED_WORD, wordStressTyped } from "../model/wordStress/typedByHand";
+import { MOST_TYPED_SYLLABLES, syllablesOf } from "../model/wordStress/splits";
 
 export const REST_VOLUME = 1;
 export const MASTER_AT_REST = 100;
@@ -168,6 +169,15 @@ export const PADS: PadView[] = [
 ];
 
 type WordsByLanguage = Readonly<Record<string, Readonly<Record<string, string>>>>;
+
+const isKeepableWord = (word: string): boolean => [...word].length >= 1 && [...word].length <= LONGEST_LISTED_WORD && /^[\p{L}\p{N}']+$/u.test(word);
+
+const spellsTheWord = (word: string, syllables: string): boolean => {
+  const parts = syllablesOf(syllables);
+  return parts.length <= MOST_TYPED_SYLLABLES && parts.every((part) => /[\p{L}\p{N}]/u.test(part)) && parts.join("") === word;
+};
+
+const isSyllableSplitTheCoreKeeps = (word: string, syllables: string): boolean => isKeepableWord(word) && (syllables === "" || spellsTheWord(word, syllables));
 
 function withWord(all: WordsByLanguage, language: string, word: string, value: string): WordsByLanguage {
   const { [word]: _was, ...others } = all[language] ?? {};
@@ -1523,6 +1533,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     syllableSplitCalls: [] as { language: string; word: string; syllables: string }[],
     async setSyllableSplit(language: string, word: string, syllables: string): Promise<ProjectView> {
       fake.syllableSplitCalls.push({ language, word, syllables });
+      if (!isSyllableSplitTheCoreKeeps(word, syllables)) throw new Error(`"${syllables}" cannot be the syllables of "${word}"`);
       afterMixing = { ...afterMixing, unsaved: true, syllableSplits: withWord(afterMixing.syllableSplits, language, word, syllables) };
       return afterMixing;
     },

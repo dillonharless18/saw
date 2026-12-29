@@ -758,3 +758,16 @@ describe("the fake's outside app", () => {
     expect(told[0].settings).toHaveLength(1);
   });
 });
+
+describe("the fake bridge's setSyllableSplit", () => {
+  it("refuses, as the core does, syllables that do not spell the word exactly", async () => {
+    const fake = createFakeBridge(emptyProject);
+
+    await expect(fake.setSyllableSplit("en", "comin'", "co-min")).rejects.toThrow('"co-min" cannot be the syllables of "comin\'"');
+    await expect(fake.setSyllableSplit("en", "sky", "sk--y")).rejects.toThrow("cannot be the syllables");
+    await expect(fake.setSyllableSplit("en", "two words", "two-words")).rejects.toThrow("cannot be the syllables");
+    await expect(fake.setSyllableSplit("en", "a", Array.from({ length: 17 }, () => "a").join("-"))).rejects.toThrow("cannot be the syllables");
+    expect((await fake.setSyllableSplit("en", "comin", "co-min")).syllableSplits).toEqual({ en: { comin: "co-min" } });
+    expect((await fake.setSyllableSplit("en", "comin", "")).syllableSplits).toEqual({});
+  });
+});

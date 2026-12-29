@@ -25,6 +25,8 @@ export function splitOf(splits: Splits, key: string): readonly string[] | undefi
   return found === undefined ? undefined : splits.get(found);
 }
 
+export const splitInForce = (splits: SyllableSplits, language: string, word: string): readonly string[] | null => splitOf(splitsIn(splits, language), word) ?? null;
+
 export type Refused = { refused: string };
 
 export type SplitTyped = { syllables: string } | Refused;

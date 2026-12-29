@@ -1,9 +1,9 @@
 import type { ProjectView } from "../../bridge";
-import { NO_OVERRIDES, overridesListed } from "./overrides";
+import { markInForce, NO_OVERRIDES, overridesListed } from "./overrides";
 import { isOneOf } from "../toolRequests";
 import { inTextOrder } from "./inWordOrder";
 import { LANGUAGES, type Language, type Stress } from "./port";
-import { NO_SYLLABLE_SPLITS, splitsListed } from "./splits";
+import { NO_SYLLABLE_SPLITS, splitInForce, splitsListed } from "./splits";
 import { chosenSounds, NO_WORD_WAYS, waysListed } from "./ways";
 import { wayOf, type Sounds } from "./cmudict";
 import { NO_PLACE_STRESSES } from "./places";
@@ -38,10 +38,17 @@ const wayInForce = (ways: WordMarks["wordWays"], { language, word }: WordNamed):
 
 export function wordsMarked({ stressOverrides, syllableSplits, wordWays }: WordMarks, offered: readonly WordNamed[] = [], places: readonly PlaceListed[] = []): WordMarked[] {
   const marked = new Map<string, WordMarked>();
-  const entry = (named: WordNamed) => marked.get(entryKey(named)) ?? { ...named, stresses: null, syllables: null, way: wayInForce(wordWays, named), places: [] };
+  const entry = (named: WordNamed) =>
+    marked.get(entryKey(named)) ?? {
+      ...named,
+      stresses: markInForce(stressOverrides, named.language, named.word),
+      syllables: splitInForce(syllableSplits, named.language, named.word),
+      way: wayInForce(wordWays, named),
+      places: [],
+    };
   const kept = (changed: WordMarked) => marked.set(entryKey(changed), changed);
-  for (const { language, word, stresses } of overridesListed(stressOverrides)) kept({ ...entry({ language, word }), stresses });
-  for (const { language, word, syllables } of splitsListed(syllableSplits)) kept({ ...entry({ language, word }), syllables });
+  for (const { language, word } of overridesListed(stressOverrides)) kept(entry({ language, word }));
+  for (const { language, word } of splitsListed(syllableSplits)) kept(entry({ language, word }));
   for (const { language, word } of waysListed(wordWays)) kept(entry({ language, word }));
   for (const place of places) {
     const named = { language: place.mark.language, word: place.mark.word };

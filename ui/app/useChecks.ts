@@ -9,6 +9,8 @@ import { NO_PLACES_LISTED, placesListed } from "../model/stressPlaces";
 import { placeOf } from "../model/wordStress/places";
 import type { StressBatch } from "../model/wordStress/port";
 import { wayKeyToSave } from "../model/wordStress/ways";
+import { markKeyToSave } from "../model/wordStress/overrides";
+import { savedKey } from "../model/wordStress/entryInForce";
 import { NO_WORD_MARKS, type WordMarks } from "../model/wordStress/wordsMarked";
 import { messageOf } from "../errors";
 import { useLatest } from "../useLatest";
@@ -127,12 +129,16 @@ export function useChecks({ shown, whole, projectsOpened, bridge, onProject, onR
     [setWordMark],
   );
   const onClearMark = useCallback(
-    (language: string, word: string) => setWordMark((now) => now.setStressOverride(language, word, ""), `The mark on "${word}" was not cleared`),
-    [setWordMark],
+    (language: string, word: string) =>
+      setWordMark((now) => now.setStressOverride(language, markKeyToSave(wordMarksOf(wholeNow.current).stressOverrides, language, word), ""), `The mark on "${word}" was not cleared`),
+    [setWordMark, wholeNow],
   );
   const onSplit = useCallback(
     (language: string, word: string, syllables: string) =>
-      setWordMark((now) => now.setSyllableSplit(language, word, syllables), `The syllables of "${word}" were not ${syllables === "" ? "taken from the notes" : "typed"}`),
+      setWordMark(
+        (now) => now.setSyllableSplit(language, savedKey("splits", word), syllables),
+        `The syllables of "${word}" were not ${syllables === "" ? "taken from the notes" : "typed"}`,
+      ),
     [setWordMark],
   );
 

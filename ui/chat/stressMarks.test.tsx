@@ -508,6 +508,57 @@ describe("the way of a word clipped with an apostrophe", () => {
   });
 });
 
+describe("the Lyrics entry of a word clipped with an apostrophe", () => {
+  const BAR = project.ticksPerBar;
+  const entries = () => screen.getByRole("list", { name: "Every stress mark" });
+  const entryOf = (word: string) => within(entries()).getAllByRole("listitem").find((item) => item.textContent?.startsWith(`${word} (English)`))!;
+
+  async function lyricsOf(sung: ProjectView, words: string) {
+    const checkClipped: ToolCall = { id: "c1", name: "check_lyric_stress", input: { track: "Synth", start_bar: 0, end_bar: 0, language: "en", words } };
+    const provider = createScriptedProvider(asks(checkClipped), says("Checked."));
+    const bridge = createFakeBridge(sung);
+    await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
+    const user = userEvent.setup();
+    await askClaude(user, "check my words", "Checked.");
+    await user.click(screen.getByRole("button", { name: "Lyrics" }));
+    return { bridge, user };
+  }
+
+  it("takes typed syllables under the bare word, the split it is judged by, and takes them from the notes again", async () => {
+    const cominMarked: ProjectView = { ...project, notes: [sung(1, "co", 0, BEAT), sung(2, "min'", BEAT, BEAT)], stressOverrides: { en: { "comin'": "10" } } };
+    const { bridge, user } = await lyricsOf(cominMarked, "comin'");
+
+    await user.type(screen.getByRole("textbox", { name: 'Syllables of "comin\'", split by hyphens' }), "co-min");
+    await user.click(screen.getByRole("button", { name: 'Type the syllables of "comin\'"' }));
+
+    expect(bridge.syllableSplitCalls).toEqual([{ language: "en", word: "comin", syllables: "co-min" }]);
+    await waitFor(() => expect(entryOf("comin'").textContent).toContain("comin' (English): STRONG · weak; syllables typed co-min"));
+    expect(screen.queryByText(/were not typed/)).toBeNull();
+    await user.click(screen.getByRole("button", { name: 'Take the syllables of "comin\'" from the notes' }));
+
+    expect(bridge.syllableSplitCalls.at(-1)).toEqual({ language: "en", word: "comin", syllables: "" });
+    await waitFor(() => expect(entryOf("comin'").textContent).toContain("syllables from the notes"));
+  });
+
+  it("shows the bare word's mark and syllables, the ones it is judged by, and clearing the mark clears the bare word's", async () => {
+    const recordMarked: ProjectView = {
+      ...project,
+      wordWays: { en: { record: "R EH1 K ER0 D" } },
+      stressOverrides: { en: { record: "10" } },
+      syllableSplits: { en: { record: "rec-ord" } },
+      placeStresses: [{ trackId: 1, clipId: 1, noteId: 2, language: "en", word: "record'", stresses: "01" }],
+      notes: [sung(1, "my", 0, BEAT), sung(2, "rec", BAR, 2 * BEAT), sung(3, "ord'", BAR + 2 * BEAT, BEAT)],
+    };
+    const { bridge, user } = await lyricsOf(recordMarked, "my record'");
+
+    await waitFor(() => expect(entryOf("record'").textContent).toContain("record' (English): STRONG · weak; syllables typed rec-ord"));
+    await user.click(screen.getByRole("button", { name: 'Clear the mark on "record\'"' }));
+
+    expect(bridge.stressOverrideCalls).toEqual([{ language: "en", word: "record", stresses: "" }]);
+    await waitFor(() => expect(entryOf("record'").textContent).toContain("record' (English): no stress mark; syllables typed rec-ord"));
+  });
+});
+
 describe("a stress mark at one place in the song", () => {
   const BAR = project.ticksPerBar;
   const theSkyTwice: ProjectView = {

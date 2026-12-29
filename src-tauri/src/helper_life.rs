@@ -396,6 +396,9 @@ impl<R: Reported> HelperLife<R> {
 }
 
 #[cfg(test)]
+mod a_turn_lands_on_its_own_song;
+
+#[cfg(test)]
 mod tests {
     use std::io;
 

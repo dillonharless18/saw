@@ -9,7 +9,7 @@ import { NO_PLACES_LISTED, placesListed } from "../model/stressPlaces";
 import { placeOf } from "../model/wordStress/places";
 import type { StressBatch } from "../model/wordStress/port";
 import { wayKeyToSave } from "../model/wordStress/ways";
-import { NO_WORD_MARKS } from "../model/wordStress/wordsMarked";
+import { NO_WORD_MARKS, type WordMarks } from "../model/wordStress/wordsMarked";
 import { messageOf } from "../errors";
 import { useLatest } from "../useLatest";
 
@@ -42,6 +42,8 @@ const NO_SONG_STRESSES: SongStresses = {};
 const NO_STRESS_MARKS: StressMark[] = [];
 const NO_STRESS_CHECKS: StressChecks = new Map();
 
+const wordMarksOf = (project: ProjectView | null): WordMarks => project ?? NO_WORD_MARKS;
+
 export interface ChecksShell {
   shown: ProjectView | null;
   whole: ProjectView | null;
@@ -73,7 +75,7 @@ export function useChecks({ shown, whole, projectsOpened, bridge, onProject, onR
   );
   const stressSource = useCallback((): StressBatch => {
     const project = wholeNow.current;
-    return yourMarksThen(project ?? NO_WORD_MARKS, beneathTheMarks(project));
+    return yourMarksThen(wordMarksOf(project), beneathTheMarks(project));
   }, [wholeNow, beneathTheMarks]);
   const onStressChecked = useCallback((kept: KeptStressCheck) => setStressChecks((checks) => new Map(checks).set(kept.trackId, kept)), []);
 
@@ -82,7 +84,7 @@ export function useChecks({ shown, whole, projectsOpened, bridge, onProject, onR
     setFindings(NO_FINDINGS);
   }, [projectsOpened]);
 
-  const marksNow = wordMarksKey(whole ?? NO_WORD_MARKS);
+  const marksNow = wordMarksKey(wordMarksOf(whole));
   useEffect(() => {
     const project = wholeNow.current;
     if (!project) return;
@@ -114,7 +116,7 @@ export function useChecks({ shown, whole, projectsOpened, bridge, onProject, onR
       if (mark.splitNotSung) return;
       if (reach === "here") setWordMark((now) => now.setPlaceStress(mark.place, mark.language, mark.word, markCycledHere(mark)), `The stress of "${mark.word}" was not marked here`);
       else {
-        const { word, stresses } = wholeSongMarkSet(mark, (wholeNow.current ?? NO_WORD_MARKS).stressOverrides);
+        const { word, stresses } = wholeSongMarkSet(mark, wordMarksOf(wholeNow.current).stressOverrides);
         setWordMark((now) => now.setStressOverride(mark.language, word, stresses), `The stress of "${mark.word}" was not marked`);
       }
     },
@@ -137,7 +139,7 @@ export function useChecks({ shown, whole, projectsOpened, bridge, onProject, onR
   const onWay = useCallback(
     (language: string, word: string, sounds: string) =>
       setWordMark(
-        (now) => now.setWordWay(language, wayKeyToSave((wholeNow.current ?? NO_WORD_MARKS).wordWays, language, word), sounds),
+        (now) => now.setWordWay(language, wayKeyToSave(wordMarksOf(wholeNow.current).wordWays, language, word), sounds),
         sounds === "" ? `The way "${word}" is said was not forgotten` : `The way "${word}" is said was not chosen`,
       ),
     [setWordMark, wholeNow],

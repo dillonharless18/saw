@@ -219,7 +219,7 @@ fn learned_in(file: &Path) -> Result<WordStresses, ListTrouble> {
 }
 
 fn set_aside(file: &Path, date: &str) -> Result<String, String> {
-    let aside = kept_file::set_aside(file, LEARNED_NAME, date)?;
+    let aside = kept_file::set_aside(file, LEARNED_NAME, "lists", date)?;
     Ok(aside.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default())
 }
 

@@ -158,8 +158,20 @@ fn keeping(read: SettingsRead, change: SettingChange) -> Keeping {
     }
 }
 
+const STARTED_ON_THE_DEFAULTS: &str = "SAW could not read its settings, so it started with the defaults.";
+
 pub(crate) fn set_aside_notice(aside: &Path) -> String {
-    format!("SAW could not read its settings, so it started with the defaults. The old settings file is kept at {}.", aside.display())
+    format!("{STARTED_ON_THE_DEFAULTS} The old settings file is kept at {}.", aside.display())
+}
+
+pub(crate) fn launch_notice(file: &Path, set_aside: Result<Option<PathBuf>, String>) -> Option<String> {
+    match set_aside {
+        Ok(aside) => aside.map(|aside| set_aside_notice(&aside)),
+        Err(why) => Some(format!(
+            "{STARTED_ON_THE_DEFAULTS} The old settings file, {}, could not be set aside ({why}), so no setting is kept until it is moved or removed.",
+            file.display()
+        )),
+    }
 }
 
 static KEEPING: Mutex<()> = Mutex::new(());
@@ -182,7 +194,7 @@ pub(crate) fn settings_in(file: &Path) -> AppSettings {
 }
 
 fn set_aside(file: &Path, date: &str) -> Result<PathBuf, String> {
-    kept_file::set_aside(file, SETTINGS_NAME, date)
+    kept_file::set_aside(file, SETTINGS_NAME, "settings files", date)
 }
 
 pub(crate) fn damaged_set_aside_in(file: &Path, date: &str) -> Result<Option<PathBuf>, String> {
@@ -200,11 +212,7 @@ pub(crate) fn set_aside_at_launch(app: &AppHandle) {
     let Some(file) = settings_file(app) else {
         return;
     };
-    let notice = match damaged_set_aside_in(&file, &today()) {
-        Ok(aside) => aside.map(|aside| set_aside_notice(&aside)),
-        Err(why) => Some(format!("SAW could not read its settings, so it started with the defaults. The old settings file, {}, could not be set aside ({why}), so no setting is kept until it is moved or removed.", file.display())),
-    };
-    if let Some(notice) = notice {
+    if let Some(notice) = launch_notice(&file, damaged_set_aside_in(&file, &today())) {
         eprintln!("warning: {notice}");
         *app.state::<SetAsideAtLaunch>().0.lock().unwrap_or_else(PoisonError::into_inner) = Some(notice);
     }
@@ -611,6 +619,17 @@ mod tests {
         let notice = set_aside_notice(&aside);
         assert!(notice.starts_with("SAW could not read its settings, so it started with the defaults."), "{notice}");
         assert!(notice.contains(&aside.display().to_string()), "{notice}");
+    }
+
+    #[test]
+    fn the_launch_says_nothing_when_nothing_was_set_aside_and_says_why_no_setting_is_kept_when_setting_aside_failed() {
+        let file = Path::new("/config/settings.json");
+
+        assert_eq!(launch_notice(file, Ok(None)), None);
+        let failed = launch_notice(file, Err("the disk is full".to_string())).unwrap();
+        assert!(failed.starts_with("SAW could not read its settings, so it started with the defaults."), "{failed}");
+        assert!(failed.contains("/config/settings.json, could not be set aside (the disk is full)"), "{failed}");
+        assert!(failed.contains("no setting is kept until it is moved or removed"), "{failed}");
     }
 
     #[test]

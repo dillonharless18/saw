@@ -508,13 +508,30 @@ describe("reopening the last project at launch", () => {
     expect(bridge.settingsSetAside).toBeNull();
   });
 
-  it("says that the settings were set aside when no project reopens, and when the last one cannot be reopened", async () => {
-    const nothingLast = createFakeBridge(project);
-    nothingLast.settingsSetAside = SETTINGS_SET_ASIDE;
-    await renderLoaded(<App bridge={nothingLast} createProvider={() => createScriptedProvider()} />);
-    await waitFor(() => expect(notice()).toBe(SETTINGS_SET_ASIDE));
-    cleanup();
+  it("says that the settings were set aside when no project reopens", async () => {
+    const bridge = createFakeBridge(project);
+    bridge.settingsSetAside = SETTINGS_SET_ASIDE;
 
+    await renderLoaded(<App bridge={bridge} createProvider={() => createScriptedProvider()} />);
+
+    await waitFor(() => expect(notice()).toBe(SETTINGS_SET_ASIDE));
+  });
+
+  it("says that the settings were set aside even when the project at launch cannot be shown", async () => {
+    const bridge = createFakeBridge(project);
+    bridge.settingsSetAside = SETTINGS_SET_ASIDE;
+    bridge.getProject = () => Promise.reject(new Error("no engine"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await act(async () => {
+      render(<App bridge={bridge} createProvider={() => createScriptedProvider()} />);
+    });
+
+    await waitFor(() => expect(notice()).toBe(SETTINGS_SET_ASIDE));
+    vi.restoreAllMocks();
+  });
+
+  it("says that the settings were set aside after saying why the last project cannot be reopened", async () => {
     const bridge = await launchingWithDembowLast();
     bridge.notReopened = "Could not reopen “dembow”: it is no longer there. A new project was started instead.";
     bridge.settingsSetAside = SETTINGS_SET_ASIDE;

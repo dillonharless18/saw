@@ -119,6 +119,13 @@ export function useProjectFiles({
   const showOpened = useCallback((open: () => Promise<OpenedProject | AskFirst | null>) => withFile(() => openedShown(open)), [withFile, openedShown]);
   const openAnother = useCallback((unsavedLetGo: boolean) => showOpened(() => bridge.openProject(unsavedLetGo)), [bridge, showOpened]);
   const openChosen = useCallback((unsavedLetGo: boolean) => showOpened(() => bridge.openChosenProject(unsavedLetGo)), [bridge, showOpened]);
+  const tellOfTheSettingsSetAside = useCallback(async () => {
+    const told = await bridge.settingsSetAsideNotice().catch((error: unknown) => {
+      console.error("could not ask whether the settings were set aside:", error);
+      return null;
+    });
+    if (told !== null) setNotice((now) => noticesJoined(now, told));
+  }, [bridge]);
   const reopenLastThenTellOfTheSettings = useCallback(
     () =>
       withFile(async () => {
@@ -127,10 +134,9 @@ export function useProjectFiles({
           (error: unknown) => messageOf(error),
         );
         if (notReopened !== null) setNotice(notReopened);
-        const told = await bridge.settingsSetAsideNotice().catch(() => null);
-        if (told !== null) setNotice((now) => noticesJoined(now, told));
+        await tellOfTheSettingsSetAside();
       }),
-    [bridge, withFile, openedShown],
+    [withFile, openedShown, tellOfTheSettingsSetAside],
   );
 
   const { answer: saveFirstAnswer, ask: askToSaveFirst } = useQuestion();
@@ -235,6 +241,7 @@ export function useProjectFiles({
   }, [claudeBusy]);
 
   const reopenAtLaunch = useRef(reopenLastThenTellOfTheSettings);
+  const tellAtLaunch = useRef(tellOfTheSettingsSetAside);
   useEffect(() => {
     let mounted = true;
     Promise.all([bridge.getProject(), bridge.projectName()])
@@ -247,6 +254,7 @@ export function useProjectFiles({
       .catch((error) => {
         console.error("could not show the project at launch:", error);
         ended();
+        void tellAtLaunch.current();
       });
     return () => {
       mounted = false;

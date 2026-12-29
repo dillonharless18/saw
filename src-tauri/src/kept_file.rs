@@ -41,18 +41,18 @@ fn damaged_names<'a>(file: &'a Path, name: &'a str, date: &'a str) -> impl Itera
     std::iter::once(String::new()).chain(numbered).map(move |nth| file.with_file_name(format!("{name}.damaged-{date}{nth}.json")))
 }
 
-fn free_name(file: &Path, name: &str, date: &str) -> Result<PathBuf, String> {
+fn free_name(file: &Path, name: &str, called: &str, date: &str) -> Result<PathBuf, String> {
     damaged_names(file, name, date)
         .find_map(|aside| match aside.symlink_metadata() {
             Ok(_) => None,
             Err(error) if error.kind() == ErrorKind::NotFound => Some(Ok(aside)),
             Err(error) => Some(Err(why_not_changed(&error))),
         })
-        .unwrap_or_else(|| Err(format!("{MOST_SET_ASIDE_IN_A_DAY} damaged lists were already set aside today")))
+        .unwrap_or_else(|| Err(format!("{MOST_SET_ASIDE_IN_A_DAY} damaged {called} were already set aside today")))
 }
 
-pub(crate) fn set_aside(file: &Path, name: &str, date: &str) -> Result<PathBuf, String> {
-    let aside = free_name(file, name, date)?;
+pub(crate) fn set_aside(file: &Path, name: &str, called: &str, date: &str) -> Result<PathBuf, String> {
+    let aside = free_name(file, name, called, date)?;
     fs::rename(file, &aside).map_err(|error| why_not_changed(&error))?;
     Ok(aside)
 }

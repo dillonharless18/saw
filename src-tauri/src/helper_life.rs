@@ -256,6 +256,12 @@ impl<R: Reported> HelperLife<R> {
         }
     }
 
+    pub fn keeps_for_when_it_can_start(&mut self, wanted: &PluginRef) {
+        if self.is_not_started() {
+            self.plugin = wanted.clone();
+        }
+    }
+
     pub fn back(&mut self, ticket: u64, answered: Answered, heard: Vec<Edited>) -> Taken {
         let restating = match mem::replace(&mut self.stage, Stage::NotStarted(NotStarted::TookTooLong)) {
             Stage::Lent { reported, ticket: lent_as, restating } if lent_as == ticket => {
@@ -600,6 +606,17 @@ mod tests {
         assert_eq!(life.plugin, quieter(1));
         assert!(life.lent(2, None).is_ok());
         assert!(matches!(life.back(2, Answered::StateGivenBack(report(LATENCY + 1)), Vec::new()), Taken::Restated(Restating::Refused)));
+    }
+
+    #[test]
+    fn only_a_helper_that_did_not_start_keeps_a_state_for_when_it_can_start() {
+        let mut not_started = HelperLife::<Latency>::new(quieter(1), Stage::NotStarted(NotStarted::TookTooLong));
+        not_started.keeps_for_when_it_can_start(&quieter(2));
+        assert_eq!(not_started.plugin, quieter(2));
+
+        let mut life = running();
+        life.keeps_for_when_it_can_start(&quieter(2));
+        assert_eq!(life.plugin, quieter(1));
     }
 
     #[test]

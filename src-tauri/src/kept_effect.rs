@@ -178,7 +178,7 @@ impl KeptEffect {
         match self {
             KeptEffect::Helped(kept, ..) => match kept.lent_to_restate(wanted) {
                 ToRestate::NotRunning => {
-                    *kept.plugin_mut() = wanted.clone();
+                    kept.keeps_for_when_it_can_start(wanted);
                     ToRestate::NothingToGive
                 }
                 restate => restate,

@@ -186,8 +186,8 @@ impl<R: Reported> KeptHelper<R> {
         &self.life.plugin
     }
 
-    pub fn plugin_mut(&mut self) -> &mut PluginRef {
-        &mut self.life.plugin
+    pub fn keeps_for_when_it_can_start(&mut self, wanted: &PluginRef) {
+        self.life.keeps_for_when_it_can_start(wanted);
     }
 
     pub fn running(&mut self) -> Option<&mut Helper> {

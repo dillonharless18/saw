@@ -60,6 +60,15 @@ pub enum HelperAt {
     Effect(StripKey, usize),
 }
 
+impl HelperAt {
+    pub fn strip(self) -> StripKey {
+        match self {
+            HelperAt::Instrument(track) => StripKey::Track(track),
+            HelperAt::Effect(strip, _) => strip,
+        }
+    }
+}
+
 pub enum SetOrLent {
     Set(Box<ControlsChanged>),
     Lent(Lent),

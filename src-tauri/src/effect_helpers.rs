@@ -1,20 +1,19 @@
 use std::io;
 use std::time::{Duration, Instant};
 
-use saw_core::{Command, EffectSlotId, PluginRef, HeldIn, Project, StripKey};
+use saw_core::{Command, EffectSlotId, PluginRef, Project, StripKey};
 use saw_engine::{Effect, Placed};
-use saw_plugin_host::{Found, Parameter, Pressed, Setting};
+use saw_plugin_host::{Found, Parameter, Setting};
 
 use crate::built_in_effects::saw_draws_its_window;
 use crate::effect_start::{RunningEffect, StartsEffects};
 use crate::for_the_engine::PlaysPlugins;
 use crate::helper_starts::Wanted;
 use crate::kept_effect::{KeptEffect, ToSet};
-use crate::kept_helper::{Answered, Lent, Look, Restating, StateToGive, Taken, ToRestate, sorted};
-use crate::kept_helpers::{held_on, notice};
+use crate::kept_helper::{Answered, Lent, StateToGive, ToRestate, sorted};
+use crate::kept_helpers::{KeptHelpers, KeptPlugin};
 use crate::plugin_helper::Starting;
-use crate::plugin_scan::name_of;
-use crate::what_helpers_share::{HelperAt, HelperChanges, KnobGrabbed, PluginNotice, PluginRead, SetOrLent, controls_changed};
+use crate::what_helpers_share::{HelperAt, HelperChanges, SetOrLent, controls_changed};
 
 type Chain<'a> = (StripKey, &'a [PluginRef]);
 
@@ -103,10 +102,8 @@ pub fn chain_started(start: &impl StartsEffects, effects: &[PluginRef], starting
 
 struct KeptChain {
     strip: StripKey,
-    effects: Vec<KeptEffect>,
     switches: Vec<Switch>,
     slots: Vec<EffectSlotId>,
-    latency_changed: bool,
 }
 
 impl KeptChain {
@@ -165,11 +162,11 @@ pub struct EffectHelpers {
 }
 
 impl EffectHelpers {
-    fn chain_on(&mut self, strip: StripKey) -> Option<&mut KeptChain> {
-        self.chains.iter_mut().find(|chain| chain.strip == strip)
+    fn chain_on(&self, strip: StripKey) -> Option<&KeptChain> {
+        self.chains.iter().find(|chain| chain.strip == strip)
     }
 
-    pub fn kept_chain(&mut self, strip: StripKey, begun: Vec<EffectBegun>, on: &[bool], slots: Vec<EffectSlotId>, engine: &mut impl PlaysPlugins) {
+    pub fn kept_chain(&mut self, helpers: &mut KeptHelpers, strip: StripKey, begun: Vec<EffectBegun>, on: &[bool], slots: Vec<EffectSlotId>, engine: &mut impl PlaysPlugins) {
         let switches = switches_kept(begun.iter().map(|(_, started)| started.is_ok()), on);
         let mut chain: Vec<Box<dyn Effect>> = Vec::new();
         let mut kept = Vec::new();
@@ -183,44 +180,52 @@ impl EffectHelpers {
         }
         let on_in_the_engine = switches.iter().filter(|switch| switch.in_the_engine.is_some()).map(|switch| switch.on).collect();
         engine.put_switched_effects_on(strip, chain, on_in_the_engine);
-        self.rings_out(strip);
+        self.rings_out(helpers, strip);
         if !kept.is_empty() {
-            self.chains.push(KeptChain { strip, effects: kept, switches, slots, latency_changed: false });
+            for (place, effect) in kept.into_iter().enumerate() {
+                helpers.keep(HelperAt::Effect(strip, place), KeptPlugin::Effect(effect));
+            }
+            self.chains.push(KeptChain { strip, switches, slots });
         }
     }
 
-    pub fn planned(&mut self, project: &Project, engine: &mut impl PlaysPlugins) -> (Vec<Wanted>, Vec<StateToGive>) {
-        let kept: Vec<(StripKey, Vec<PluginRef>)> = self.chains.iter().map(|chain| (chain.strip, chain.effects.iter().map(|kept| kept.heading_for().clone()).collect())).collect();
+    pub fn planned(&mut self, helpers: &mut KeptHelpers, project: &Project, engine: &mut impl PlaysPlugins) -> (Vec<Wanted>, Vec<StateToGive>) {
+        let kept: Vec<(StripKey, Vec<PluginRef>)> = self.chains.iter().map(|chain| (chain.strip, helpers.on(chain.strip).map(|kept| kept.heading_for().clone()).collect())).collect();
         let kept: Vec<Chain<'_>> = kept.iter().map(|(strip, effects)| (*strip, effects.as_slice())).collect();
         let changes = chain_changes(&kept, &effects_wanted(project));
         for strip in changes.stop.iter().copied() {
-            self.stop(strip, engine);
+            self.stop(helpers, strip, engine);
         }
         for chain in self.chains.iter_mut().filter(|chain| !changes.start.contains(&chain.strip)) {
             chain.follow(project, engine);
         }
-        let latency_changed: Vec<StripKey> = self.chains.iter().filter(|chain| chain.latency_changed && !changes.start.contains(&chain.strip)).map(|chain| chain.strip).collect();
+        let reported_changed: Vec<StripKey> = self.chains.iter().filter(|chain| helpers.reported_changed_on(chain.strip) && !changes.start.contains(&chain.strip)).map(|chain| chain.strip).collect();
         let mut restates = Vec::new();
         let mut refused = Vec::new();
-        let restate = changes.restating_too(self.chains.iter().filter(|chain| chain.effects.iter().any(KeptEffect::state_in_doubt)).map(|chain| chain.strip));
-        for strip in restate.into_iter().filter(|strip| !latency_changed.contains(strip)) {
-            match self.lent_to_restate(project, strip) {
+        let restate = changes.restating_too(self.chains.iter().filter(|chain| helpers.on(chain.strip).any(KeptPlugin::state_in_doubt)).map(|chain| chain.strip));
+        for strip in restate.into_iter().filter(|strip| !reported_changed.contains(strip)) {
+            match self.lent_to_restate(helpers, project, strip) {
                 Some(lent) => restates.extend(lent),
                 None => refused.push(strip),
             }
         }
-        (chains_wanted(project, changes.start.into_iter().chain(refused).chain(latency_changed)), restates)
+        (chains_wanted(project, changes.start.into_iter().chain(refused).chain(reported_changed)), restates)
     }
 
-    fn stop(&mut self, strip: StripKey, engine: &mut impl PlaysPlugins) {
+    pub fn stop(&mut self, helpers: &mut KeptHelpers, strip: StripKey, engine: &mut impl PlaysPlugins) {
         engine.put_switched_effects_on(strip, Vec::new(), Vec::new());
-        self.rings_out(strip);
+        self.rings_out(helpers, strip);
     }
 
-    fn rings_out(&mut self, strip: StripKey) {
-        let Some(chain) = self.taken_off(strip) else { return };
+    fn rings_out(&mut self, helpers: &mut KeptHelpers, strip: StripKey) {
+        let Some(place) = self.chains.iter().position(|chain| chain.strip == strip) else { return };
+        self.chains.remove(place);
         let since = Instant::now();
-        for mut effect in chain.effects.into_iter().filter(KeptEffect::is_held_by_the_engine) {
+        let effects = helpers.taken_off_the_strip(strip).into_iter().filter_map(|kept| match kept {
+            KeptPlugin::Effect(effect) => Some(effect),
+            KeptPlugin::Instrument(_) => None,
+        });
+        for mut effect in effects.filter(KeptEffect::is_held_by_the_engine) {
             effect.window_closed();
             self.ringing_out.push(RingingOut { effect, since });
         }
@@ -237,123 +242,66 @@ impl EffectHelpers {
         self.ringing_out.clear();
     }
 
-    fn given_back_ringing_out(&mut self, lent: Lent, answered: Answered) {
+    pub fn given_back_ringing_out(&mut self, lent: Lent, answered: Answered) {
         let Some(ringing) = self.ringing_out.iter_mut().find(|ringing| ringing.effect.lent_as(&lent)) else { return };
         let _an_answer_after_its_track_is_gone_changes_nothing = ringing.effect.back(lent, answered);
         ringing.effect.window_closed();
     }
 
-    fn taken_off(&mut self, strip: StripKey) -> Option<KeptChain> {
-        let place = self.chains.iter().position(|chain| chain.strip == strip)?;
-        Some(self.chains.remove(place))
-    }
-
-    pub fn any_lent(&self) -> bool {
-        self.chains.iter().any(|chain| chain.effects.iter().any(KeptEffect::is_lent))
-    }
-
-    pub fn stop_the_chains_lent_out(&mut self, engine: &mut impl PlaysPlugins) {
-        let lent: Vec<StripKey> = self.chains.iter().filter(|chain| chain.effects.iter().any(KeptEffect::is_lent)).map(|chain| chain.strip).collect();
+    pub fn stop_the_chains_lent_out(&mut self, helpers: &mut KeptHelpers, engine: &mut impl PlaysPlugins) {
+        let lent: Vec<StripKey> = self.chains.iter().filter(|chain| helpers.on(chain.strip).any(KeptPlugin::is_lent)).map(|chain| chain.strip).collect();
         for strip in lent {
-            self.stop(strip, engine);
+            self.stop(helpers, strip, engine);
         }
     }
 
-    fn lent_to_restate(&mut self, project: &Project, strip: StripKey) -> Option<Vec<StateToGive>> {
-        let chain = self.chain_on(strip)?;
-        let asked: Vec<(usize, ToRestate)> = chain.effects.iter_mut().zip(effects_of(project, strip)).enumerate().map(|(place, (kept, wanted))| (place, kept.lent_to_restate(wanted))).collect();
+    fn lent_to_restate(&mut self, helpers: &mut KeptHelpers, project: &Project, strip: StripKey) -> Option<Vec<StateToGive>> {
+        self.chain_on(strip)?;
+        let asked: Vec<(usize, ToRestate)> = helpers.on_mut(strip).zip(effects_of(project, strip)).enumerate().map(|(place, (kept, wanted))| (place, kept.lent_to_restate(wanted))).collect();
         let (to_give, refused) = sorted(asked);
         if refused.is_empty() {
             return Some(to_give);
         }
         for give in to_give {
-            let _put_back_as_the_chain_starts_again = self.given_back(give.lent, Answered::Nothing);
+            let _put_back_as_the_chain_starts_again = helpers.given_back(give.lent, Answered::Nothing);
         }
         None
     }
 
-    pub fn already_running(&mut self, strip: StripKey, effects: &[PluginRef]) -> bool {
-        self.chain_on(strip).is_some_and(|chain| {
-            !chain.latency_changed && chain.effects.iter().map(KeptEffect::plugin).eq(effects) && !chain.effects.iter_mut().any(KeptEffect::wants_a_restart)
-        })
+    pub fn already_running(&self, helpers: &mut KeptHelpers, strip: StripKey, effects: &[PluginRef]) -> bool {
+        self.chain_on(strip).is_some()
+            && !helpers.reported_changed_on(strip)
+            && helpers.on(strip).map(KeptPlugin::plugin).eq(effects)
+            && !helpers.on_mut(strip).any(KeptPlugin::wants_a_restart)
     }
 
-    pub fn want_a_restart(&mut self, strip: StripKey) -> bool {
-        self.chain_on(strip).is_some_and(|chain| chain.effects.iter_mut().any(KeptEffect::wants_a_restart))
+    pub fn want_a_restart(&self, helpers: &mut KeptHelpers, strip: StripKey) -> bool {
+        self.chain_on(strip).is_some() && helpers.on_mut(strip).any(KeptPlugin::wants_a_restart)
     }
 
-    fn kept_effect(&mut self, strip: StripKey, place: usize) -> Option<&mut KeptEffect> {
-        self.chain_on(strip)?.effects.get_mut(place)
-    }
-
-    pub fn lent_to_open_its_window(&mut self, strip: StripKey, place: usize) -> io::Result<Lent> {
-        if self.kept_effect(strip, place).is_some_and(|kept| saw_draws_its_window(&kept.plugin().id)) {
+    pub fn lent_to_open_its_window(helpers: &mut KeptHelpers, strip: StripKey, place: usize) -> io::Result<Lent> {
+        if helpers.effect(strip, place).is_some_and(|kept| saw_draws_its_window(&kept.plugin().id)) {
             return Err(drawn_by_saw());
         }
-        let Some(kept) = self.kept_effect(strip, place) else { return Err(no_effect_window(strip, place)) };
+        let Some(kept) = helpers.effect(strip, place) else { return Err(no_effect_window(strip, place)) };
         if kept.is_down() {
             return Err(no_effect_window(strip, place));
         }
         kept.lent_to_open_its_window().map_err(|_| no_effect_window(strip, place))
     }
 
-    pub fn controls_of(&mut self, strip: StripKey, place: usize) -> io::Result<Vec<Parameter>> {
-        self.kept_effect(strip, place).ok_or_else(|| no_effect_in(strip, place))?.controls()
+    pub fn controls_of(helpers: &mut KeptHelpers, strip: StripKey, place: usize) -> io::Result<Vec<Parameter>> {
+        helpers.effect(strip, place).ok_or_else(|| no_effect_in(strip, place))?.controls()
     }
 
-    pub fn lent_to_set(&mut self, strip: StripKey, place: usize, settings: &[Setting]) -> io::Result<SetOrLent> {
-        match self.kept_effect(strip, place).ok_or_else(|| no_effect_in(strip, place))?.lent_to_set(settings)? {
+    pub fn lent_to_set(helpers: &mut KeptHelpers, strip: StripKey, place: usize, settings: &[Setting]) -> io::Result<SetOrLent> {
+        match helpers.effect(strip, place).ok_or_else(|| no_effect_in(strip, place))?.lent_to_set(settings)? {
             ToSet::Set(changed) => Ok(SetOrLent::Set(Box::new(controls_changed(changed, |effect| setting_the_effect(strip, place, effect))))),
             ToSet::Lent(lent) => Ok(SetOrLent::Lent(lent)),
         }
     }
 
-    pub fn given_back(&mut self, lent: Lent, answered: Answered) -> Option<(HelperAt, Taken)> {
-        let Some(chain) = self.chains.iter_mut().find(|chain| chain.effects.iter().any(|kept| kept.lent_as(&lent))) else {
-            self.given_back_ringing_out(lent, answered);
-            return None;
-        };
-        let place = chain.effects.iter().position(|kept| kept.lent_as(&lent))?;
-        let taken = chain.effects[place].back(lent, answered);
-        chain.latency_changed |= match &taken {
-            Taken::Set(Ok(set)) => set.edits.reported_changed,
-            Taken::Restated(restating) => *restating == Restating::Refused,
-            Taken::Set(Err(_)) | Taken::Nothing => false,
-        };
-        Some((HelperAt::Effect(chain.strip, place), taken))
-    }
-
-    pub fn lent_to_read(&mut self) -> Vec<Lent> {
-        self.chains.iter_mut().flat_map(|chain| &mut chain.effects).filter_map(|kept| if kept.wants_reading() { kept.lent().ok() } else { None }).collect()
-    }
-
-    pub fn lent_to_settle(&mut self) -> Vec<Lent> {
-        self.chains.iter_mut().flat_map(|chain| &mut chain.effects).filter_map(|kept| kept.lent().ok()).collect()
-    }
-
-    pub fn left_for_another_song(&mut self) {
-        for kept in self.chains.iter_mut().flat_map(|chain| &mut chain.effects) {
-            kept.left_for_another_song();
-        }
-    }
-
-    pub fn edits_seen(&mut self, look: Look) -> Vec<Command> {
-        let mut edits = Vec::new();
-        for chain in &mut self.chains {
-            for (place, kept) in chain.effects.iter_mut().enumerate() {
-                let made = kept.edits(look);
-                chain.latency_changed |= made.reported_changed;
-                edits.extend(made.plugins.into_iter().map(|effect| setting_the_effect(chain.strip, place, effect)));
-            }
-        }
-        edits
-    }
-
-    pub fn lent_to_give_states_back(&mut self) -> Vec<(Lent, Vec<u8>)> {
-        self.chains.iter_mut().flat_map(|chain| &mut chain.effects).filter_map(KeptEffect::lent_to_give_its_state_back).collect()
-    }
-
-    pub fn slot_running_at(&mut self, strip: StripKey, place: usize) -> Option<EffectSlotId> {
+    pub fn slot_running_at(&self, strip: StripKey, place: usize) -> Option<EffectSlotId> {
         self.chain_on(strip)?.slots.get(place).copied()
     }
 
@@ -363,81 +311,31 @@ impl EffectHelpers {
         }
     }
 
-    pub fn controls_known(&mut self) -> Vec<PluginRead> {
-        let mut known = Vec::new();
-        for chain in &mut self.chains {
-            for (kept, slot) in chain.effects.iter_mut().zip(&chain.slots) {
-                if let Some(controls) = kept.controls_known() {
-                    known.push(PluginRead { held_in: HeldIn::EffectSlot(*slot), plugin: kept.plugin().id.clone(), controls });
-                }
-            }
+    pub fn place_and_slot(&self, at: HelperAt) -> Option<EffectPlaceAndSlot> {
+        match at {
+            HelperAt::Effect(strip, place) => Some((strip, place, self.slot_running_at(strip, place))),
+            HelperAt::Instrument(_) => None,
         }
-        known
     }
 
-    pub fn knobs_grabbed(&mut self) -> Vec<KnobGrabbed> {
-        let grabbed_on = |chain: &mut KeptChain| {
-            let strip = chain.strip;
-            let of_each = chain.effects.iter_mut().enumerate().flat_map(move |(place, kept)| kept.knobs_grabbed().into_iter().map(move |control| KnobGrabbed { strip, place, control }));
-            of_each.collect::<Vec<_>>()
-        };
-        self.chains.iter_mut().flat_map(grabbed_on).collect()
+    fn running_ids(helpers: &mut KeptHelpers, strip: StripKey) -> Vec<Option<String>> {
+        helpers.on_mut(strip).map(|kept| (!kept.is_down()).then(|| kept.plugin().id.clone())).collect()
     }
 
-    pub fn window_keys(&mut self) -> Vec<Pressed> {
-        self.chains.iter_mut().flat_map(|chain| &mut chain.effects).flat_map(KeptEffect::keys).collect()
+    pub fn starting<'a>(&self, helpers: &mut KeptHelpers, chains: impl IntoIterator<Item = (StripKey, &'a [PluginRef])>) -> Vec<(StripKey, usize)> {
+        chains
+            .into_iter()
+            .flat_map(|(strip, wanted)| {
+                let running = if self.chain_on(strip).is_some() { EffectHelpers::running_ids(helpers, strip) } else { Vec::new() };
+                places_starting(wanted, &running).into_iter().map(move |place| (strip, place))
+            })
+            .collect()
     }
 
-    pub fn stopped(&mut self) -> Vec<EffectPlaceAndSlot> {
-        let stopped = |chain: &mut KeptChain| {
-            let (strip, slots) = (chain.strip, &chain.slots);
-            chain.effects.iter_mut().enumerate().filter_map(|(place, kept)| kept.has_stopped().then(|| (strip, place, slots.get(place).copied()))).collect::<Vec<_>>()
-        };
-        self.chains.iter_mut().flat_map(stopped).collect()
-    }
-
-    fn places_where(&self, is: impl Fn(&KeptEffect) -> bool) -> Vec<EffectPlaceAndSlot> {
-        let places = |chain: &KeptChain| {
-            let (strip, slots) = (chain.strip, &chain.slots);
-            chain.effects.iter().enumerate().filter(|(_, kept)| is(kept)).map(move |(place, _)| (strip, place, slots.get(place).copied())).collect::<Vec<_>>()
-        };
-        self.chains.iter().flat_map(places).collect()
-    }
-
-    pub fn missing(&self) -> Vec<EffectPlaceAndSlot> {
-        self.places_where(KeptEffect::is_not_started)
-    }
-
-    pub fn slow_to_start(&self) -> Vec<EffectPlaceAndSlot> {
-        self.places_where(|kept| kept.is_not_started() && kept.took_too_long())
-    }
-
-    fn running_ids(&mut self, strip: StripKey) -> Vec<Option<String>> {
-        let Some(chain) = self.chain_on(strip) else { return Vec::new() };
-        chain.effects.iter_mut().map(|kept| (!kept.is_down()).then(|| kept.plugin().id.clone())).collect()
-    }
-
-    pub fn starting<'a>(&mut self, chains: impl IntoIterator<Item = (StripKey, &'a [PluginRef])>) -> Vec<(StripKey, usize)> {
-        chains.into_iter().flat_map(|(strip, wanted)| places_starting(wanted, &self.running_ids(strip)).into_iter().map(move |place| (strip, place))).collect()
-    }
-
-    pub fn found(&self, project: &Project, found: &[Found]) -> Vec<Wanted> {
+    pub fn found(&self, helpers: &KeptHelpers, project: &Project, found: &[Found]) -> Vec<Wanted> {
         let is_found = |plugin: &PluginRef| found.iter().any(|found| found.id == plugin.id);
-        let now_found = self.chains.iter().filter(|chain| chain.effects.iter().any(|kept| kept.is_not_started() && is_found(kept.plugin()))).map(|chain| chain.strip);
+        let now_found = self.chains.iter().filter(|chain| helpers.on(chain.strip).any(|kept| kept.is_not_started() && is_found(kept.plugin()))).map(|chain| chain.strip);
         chains_wanted(project, now_found)
-    }
-
-    pub fn newly_stopped(&mut self, project: &Project, found: &[Found]) -> Vec<PluginNotice> {
-        let mut notices = Vec::new();
-        for chain in &mut self.chains {
-            let strip = chain.strip;
-            for (place, kept) in chain.effects.iter_mut().enumerate() {
-                let Some((plugin, news)) = kept.untold() else { continue };
-                let effect = name_of(found, &plugin.id);
-                notices.extend(held_on(project, HelperAt::Effect(strip, place)).map(|on| PluginNotice { strip, words: notice(effect, &on, &news) }));
-            }
-        }
-        notices
     }
 }
 

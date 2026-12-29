@@ -91,7 +91,7 @@ impl KeptEffect {
         self.helped_mut().map(KeptHelper::knobs_grabbed).unwrap_or_default()
     }
 
-    pub fn edits(&mut self, look: Look) -> Edits {
+    pub fn edits_seen(&mut self, look: Look) -> Edits {
         self.helped_mut().map_or_else(no_edits, |kept| kept.edits_seen(look))
     }
 
@@ -138,7 +138,7 @@ impl KeptEffect {
         }
     }
 
-    pub fn lent(&mut self) -> io::Result<Lent> {
+    pub fn lend(&mut self) -> io::Result<Lent> {
         self.helped_mut().ok_or_else(not_running)?.lend()
     }
 
@@ -224,10 +224,10 @@ mod tests {
     fn saws_reverb_is_kept_in_process_and_never_down_running_or_told_of() {
         let mut reverb = kept(reverb_at(vec![30, 70]));
         assert!(!reverb.is_down() && !reverb.is_not_started() && !reverb.took_too_long() && !reverb.has_stopped());
-        assert!(reverb.lent().is_err());
+        assert!(reverb.lend().is_err());
         assert!(reverb.keys().is_empty());
-        assert_eq!(reverb.edits(Look::ByTheWatcher), Edits { plugins: Vec::new(), reported_changed: false });
-        assert_eq!(reverb.edits(Look::BeforeAnotherSong), Edits { plugins: Vec::new(), reported_changed: false });
+        assert_eq!(reverb.edits_seen(Look::ByTheWatcher), Edits { plugins: Vec::new(), reported_changed: false });
+        assert_eq!(reverb.edits_seen(Look::BeforeAnotherSong), Edits { plugins: Vec::new(), reported_changed: false });
         assert!(reverb.lent_to_open_its_window().is_err());
         reverb.left_for_another_song();
         assert!(!reverb.state_in_doubt());

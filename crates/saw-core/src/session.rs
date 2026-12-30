@@ -269,8 +269,12 @@ impl Proposal {
         self.variations.get(variation)?.parts.iter().find(|part| part.track == track)
     }
 
+    fn picked_part_of(&self, track: TrackId) -> Option<&Part> {
+        self.part_of(self.picks.of(track), track)
+    }
+
     pub fn picked(&self) -> Vec<&Part> {
-        self.tracks().into_iter().filter_map(|track| self.part_of(self.picks.of(track), track)).collect()
+        self.tracks().into_iter().filter_map(|track| self.picked_part_of(track)).collect()
     }
 
     fn picks_by_track(&self) -> Vec<(TrackId, usize)> {
@@ -299,7 +303,7 @@ impl Proposal {
 
     fn row_of(&self, track: TrackId) -> PickedRow<'_> {
         let picked = self.picks.of(track);
-        let part = self.part_of(picked, track);
+        let part = self.picked_part_of(track);
         let name = self.all_parts().find(|part| part.track == track).map_or("", |part| part.track_name.as_str());
         PickedRow { track, name, picked, part }
     }

@@ -335,7 +335,7 @@ describe("lenses", () => {
   it("prog metal's card says its terms plainly and asks for nothing SAW can't do: it names the one tempo and meter a song has and writes other meters as riffs across the bars", () => {
     const card = lensOf("prog-metal")!.card;
     for (const term of ["An odd meter has 5, 7 or 11 beats or 8ths a bar, felt in groups of 2, 3 or 4", "Changing meters vary bar lengths, as 4/4 then 7/8", "In a polymeter a riff of one length loops over a beat of another", "Half time (snare on 3)", "a breakdown: heavy, slower-feeling"]) expect(card).toContain(term);
-    expect(card).toContain("A song here has one tempo and one meter, fixed when made (4/4, 3/4, 2/4, 5/4, 6/8 or 12/8): say so");
+    expect(card).toContain("A song here has one tempo and one meter for the whole song (4/4, 3/4, 2/4, 5/4, 6/8 or 12/8): say so");
     expect(card).toContain("as riffs of their length across its bars, which won't show them");
     expect(card).toContain("No guitar sound or built-in distortion here: say so");
     for (const mode of ["dorian (minor with a major 6th)", "lydian (major with a raised 4th)", "phrygian (minor with a flat 2nd)"]) expect(card).toContain(mode);

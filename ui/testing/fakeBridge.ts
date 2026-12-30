@@ -2668,7 +2668,6 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
         after = withTimeSignature(after, settings.timeSignature);
         changes.push(`Time signature ${was.timeSignature.numerator}/${was.timeSignature.denominator} → ${settings.timeSignature.numerator}/${settings.timeSignature.denominator}`);
         if (after.lengthBars !== was.lengthBars) changes.push(`Length ${was.lengthBars} → ${after.lengthBars} bars`);
-        changes.push(FAKE_BARS_COUNTED_AFRESH);
       }
       if (settings.lengthBars !== null) {
         changes.push(`Length ${after.lengthBars} → ${settings.lengthBars} bars`);
@@ -2700,6 +2699,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
         changes.push(`Master volume ${after.masterVolume}% → ${settings.masterVolume}%`);
         after = { ...after, masterVolume: settings.masterVolume };
       }
+      if (settings.timeSignature !== null) changes.push(FAKE_BARS_COUNTED_AFRESH);
       stepsMade += 1;
       afterSteps = { ...after, doneSteps: [...afterSteps.doneSteps, stepsMade], redoStep: null };
       return { summary: `Done: ${changes.join("; ")}.`, changes, step: stepsMade, project: afterSteps };

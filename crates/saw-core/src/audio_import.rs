@@ -63,8 +63,7 @@ pub(crate) struct AudioLanding {
 impl Project {
     pub fn bars_to_hold(&self, picked: &PickedAudio) -> u32 {
         let ticks = self.ticks_reaching_frame(picked.frames, picked.rate);
-        let ticks_per_bar = self.time_signature.ticks_per_bar();
-        ticks.div_ceil(ticks_per_bar).max(1) as u32
+        self.time_signature.bars_holding(ticks).max(1) as u32
     }
 
     pub(crate) fn ticks_reaching_frame(&self, frame: u64, rate: u32) -> u64 {

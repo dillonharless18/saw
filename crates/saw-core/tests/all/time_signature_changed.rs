@@ -197,6 +197,19 @@ fn the_length_and_cycle_claude_gives_with_a_signature_are_counted_in_the_new_sig
 }
 
 #[test]
+fn a_cycle_too_short_for_the_new_beat_is_refused_even_when_the_same_call_gives_a_longer_one() {
+    let mut p = Project::empty_with_track_named("Keys", TimeSignature::new(6, 8));
+    p.apply(Command::SetLoop { start_tick: 0, end_tick: EIGHTH }).unwrap();
+    let mut s = Session::new(p);
+    let before = s.project().clone();
+
+    let refusal = s.set_project(ProjectSettings { time_signature: Some(TimeSignature::new(3, 4)), cycle: Some(CycleAsked::bars(1, 2)), ..ProjectSettings::default() });
+
+    assert!(refusal.unwrap_err().to_string().contains("lengthen the cycle first"));
+    assert_eq!(s.project(), &before);
+}
+
+#[test]
 fn a_changed_signature_saves_and_opens_as_it_is() {
     let (mut s, _) = eight_bars_of_four_four_with_a_note_on_each_beat();
     s.edit(vec![set(TimeSignature::new(12, 8))]).unwrap();

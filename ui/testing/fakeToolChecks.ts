@@ -26,6 +26,7 @@ import {
 } from "../model/toolRequests";
 import { changeFrom, operationsChecking, type Operation } from "./operationFields";
 import { NOTE_NAMES } from "../pianoRoll/noteText";
+import { OFFERED_TIME_SIGNATURES } from "../model/timeSignatures";
 import { SWING_RANGE_WORDS, SWING_STEPS_WORDS } from "../pianoRoll/swing";
 import { HARD_SIDE } from "../pan";
 import { REPLACE, SELECT_HOWS, type Bars, type LayoutAction, type SelectHow, type ViewChange } from "../viewChange";
@@ -624,19 +625,19 @@ const asksForAnySetting = ({ timeSignature, lengthBars, cycleStartBar, cycleOn, 
   masterVolume !== null;
 
 const SET_PROJECT_NEEDS =
-  'INVALID_INPUT: set_project needs at least one of time_signature (such as "3/4"), length_bars (a whole number from 1), ' +
+  `INVALID_INPUT: set_project needs at least one of time_signature (one of ${OFFERED_TIME_SIGNATURES.join(" ")}), length_bars (a whole number from 1), ` +
   "cycle_start_bar with cycle_end_bar (whole numbers from 1, both or neither; with them, cycle_start_beat and " +
   'cycle_end_beat, whole numbers from 1, for a cycle that starts or ends inside a bar), cycle ("on" or "off"), tempo_bpm (a number), ' +
   `the key (key_root, one of ${NOTE_NAMES.join(" ")}, with key_scale; or key_root "${NO_KEY}" with ` +
   `key_scale "${UNCHANGED}"), master_volume (a whole number from 0 to ${FULL_VOLUME}); ` +
-  `0 leaves a setting alone, "${UNCHANGED}" leaves the cycle or ` +
+  `0 leaves a setting alone, "${UNCHANGED}" leaves the time signature, the cycle or ` +
   `the key alone, and ${LEAVE_VOLUME} the master volume.`;
 
 const TIME_SIGNATURE_WRITTEN = /^\s*(\d+)\s*\/\s*(\d+)\s*$/;
 
 function timeSignatureAsked(asked: unknown): { timeSignature: TimeSignature | null } | null {
   if (asked === undefined || asked === null) return { timeSignature: null };
-  const written = typeof asked === "string" ? TIME_SIGNATURE_WRITTEN.exec(asked) : null;
+  const written = typeof asked === "string" && OFFERED_TIME_SIGNATURES.includes(asked.replace(/\s+/g, "")) ? TIME_SIGNATURE_WRITTEN.exec(asked) : null;
   return written ? { timeSignature: { numerator: Number(written[1]), denominator: Number(written[2]) } } : null;
 }
 

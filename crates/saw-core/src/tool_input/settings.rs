@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use super::the_old_reverb::refused_if_naming_the_old_reverb;
 use super::fields::{Fields, bar_number, name, number, refused_quoting, text, trimmed, whole, whole_from_one, whole_in, yes_or_no};
 use crate::notation::NOTE_NAMES;
+use crate::time_signature_change::OFFERED_TIME_SIGNATURES;
 use crate::sends::LOUDEST_SEND;
 use crate::{AUDIO_WORD, FadeEnd, PointAsked, ValueAsked, ClipChange, CurveSetting, CycleAsked, Cycling, HARD_SIDE, Key, KeyChange, MAX_GLIDE_MS, MixChange, PluginsFound, ProjectSettings, SCALES, SOUNDS, TimeSignature, TrackChange, TrackKind};
 
@@ -26,8 +27,10 @@ pub struct TimeSignatureAsked {
 }
 
 fn time_signature_asked(value: &serde_json::Value) -> Option<TimeSignatureAsked> {
-    let (numerator, denominator) = text(value)?.trim().split_once('/')?;
-    Some(TimeSignatureAsked { numerator: numerator.trim().parse().ok()?, denominator: denominator.trim().parse().ok()? })
+    let written: String = text(value)?.split_whitespace().collect();
+    let offered = OFFERED_TIME_SIGNATURES.iter().find(|offered| **offered == written)?;
+    let (numerator, denominator) = offered.split_once('/')?;
+    Some(TimeSignatureAsked { numerator: numerator.parse().ok()?, denominator: denominator.parse().ok()? })
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -162,12 +165,13 @@ impl SettingsAsked {
 
 fn set_project_needs() -> String {
     format!(
-        "INVALID_INPUT: set_project needs at least one of time_signature (such as \"3/4\"), length_bars (a whole number from 1), \
+        "INVALID_INPUT: set_project needs at least one of time_signature (one of {}), length_bars (a whole number from 1), \
          cycle_start_bar with cycle_end_bar (whole numbers from 1, both or neither; with them, cycle_start_beat and \
          cycle_end_beat, whole numbers from 1, for a cycle that starts or ends inside a bar), cycle (\"on\" or \"off\"), \
          tempo_bpm (a number), the key (key_root, one of {}, with key_scale; or key_root \"{NO_KEY}\" with \
          key_scale \"{UNCHANGED}\"), master_volume (a whole number from 0 to {FULL_VOLUME}); \
-         0 leaves a setting alone, \"{UNCHANGED}\" leaves the cycle or the key alone, and {LEAVE_VOLUME} the master volume.",
+         0 leaves a setting alone, \"{UNCHANGED}\" leaves the time signature, the cycle or the key alone, and {LEAVE_VOLUME} the master volume.",
+        OFFERED_TIME_SIGNATURES.join(" "),
         NOTE_NAMES.join(" ")
     )
 }

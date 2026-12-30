@@ -90,6 +90,10 @@ impl TimeSignature {
         self.numerator as u32
     }
 
+    pub fn bars_holding(&self, ticks: u64) -> u64 {
+        ticks.div_ceil(self.ticks_per_bar())
+    }
+
     pub fn tick_at(&self, position: Position) -> Result<u64, PositionRefused> {
         Ok(position.bars_before()? * self.ticks_per_bar() + position.beats_before()? * self.ticks_per_beat() + position.tick)
     }

@@ -2147,9 +2147,8 @@ impl Project {
     }
 
     pub fn end_its_audio_reaches(&self, placement: ClipPlacement) -> Option<u64> {
-        let ticks_per_bar = self.time_signature.ticks_per_bar();
         let runs_out = self.tick_its_audio_runs_out(placement)?;
-        Some(runs_out.div_ceil(ticks_per_bar).saturating_mul(ticks_per_bar))
+        Some(self.time_signature.bars_holding(runs_out).saturating_mul(self.time_signature.ticks_per_bar()))
     }
 
     pub fn tick_its_sound_stops(&self, on: &ClipOnTimeline) -> Option<u64> {
@@ -2947,7 +2946,7 @@ pub(crate) fn check_length(bars: u32) -> Result<(), CommandError> {
     Ok(())
 }
 
-fn check_cycle(time_signature: TimeSignature, (start_tick, end_tick): (u64, u64), length_ticks: u64) -> Result<(), CommandError> {
+pub(crate) fn check_cycle(time_signature: TimeSignature, (start_tick, end_tick): (u64, u64), length_ticks: u64) -> Result<(), CommandError> {
     if start_tick >= end_tick || end_tick > length_ticks {
         return Err(CommandError::BadLoop { start_tick, end_tick, length_ticks });
     }

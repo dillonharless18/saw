@@ -243,13 +243,13 @@ const seventiethTrackMixesOnItsOwn: CheckStep = {
 };
 
 const THREE_FOUR = { numerator: 3, denominator: 4 };
-const TWELVE_BEATS_IN_FOUR_FOUR = 3;
+const THREE_BARS = 3;
 
 const timeSignatureMovesNothing: CheckStep = {
   name: "a song exports the same after its time signature changes from 4/4 to 3/4",
   run: async (run) => {
     const track = await synthWithANote(run, await freshProject(run));
-    const project = await edited(run, { type: "setLength", bars: TWELVE_BEATS_IN_FOUR_FOUR });
+    const project = await edited(run, { type: "setLength", bars: THREE_BARS });
     const before = stemOf(await run.core.exportMeasured("in-4-4", false), track.name);
     const changed = await edited(run, { type: "setTimeSignature", timeSignature: THREE_FOUR });
     sure(changed.lengthTicks === project.lengthTicks, `${project.lengthBars} bars of 4/4 became ${changed.lengthBars} bars of 3/4, not ${project.lengthTicks / changed.ticksPerBar}`);

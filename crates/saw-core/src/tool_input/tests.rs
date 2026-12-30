@@ -326,10 +326,10 @@ fn set_project_reads_the_cycle_turned_on_or_off_alone() {
 
 #[test]
 fn set_project_refuses_asking_for_nothing_a_flat_or_beats_without_their_bars() {
-    let words = "INVALID_INPUT: set_project needs at least one of time_signature (such as \"3/4\"), length_bars (a whole number from 1), cycle_start_bar with cycle_end_bar \
+    let words = "INVALID_INPUT: set_project needs at least one of time_signature (one of 4/4 3/4 2/4 5/4 6/8 12/8), length_bars (a whole number from 1), cycle_start_bar with cycle_end_bar \
 (whole numbers from 1, both or neither; with them, cycle_start_beat and cycle_end_beat, whole numbers from 1, for a cycle that starts or ends inside a bar), \
 cycle (\"on\" or \"off\"), tempo_bpm (a number), the key (key_root, one of C C# D D# E F F# G G# A A# B, with key_scale; or key_root \"none\" with key_scale \"unchanged\"), \
-master_volume (a whole number from 0 to 100); 0 leaves a setting alone, \"unchanged\" leaves the cycle or \
+master_volume (a whole number from 0 to 100); 0 leaves a setting alone, \"unchanged\" leaves the time signature, the cycle or \
 the key alone, and -1 the master volume. Got ";
     for fields in [json!({}), json!({ "key_root": "Bb", "key_scale": "major" }), json!({ "cycle_start_beat": 2 }), json!({ "cycle": "sometimes" })] {
         assert_eq!(refusal("set_project", fields.clone()), format!("{words}{fields}"));

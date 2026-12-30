@@ -534,7 +534,7 @@ export const LENSES: readonly Lens[] = [
       "Changing meters vary bar lengths, as 4/4 then 7/8. In a polymeter a riff of one length loops over a beat " +
       "of another until both meet: seven 8ths over 4/4 meet every 7 bars. A cymbal on the beat holds the pulse. " +
       "Half time (snare on 3) under low notes makes a breakdown: heavy, slower-feeling. A song here has one tempo " +
-      "and one meter, fixed when made (4/4, 3/4, 2/4, 5/4, 6/8 or 12/8): say so. Write other meters, meter " +
+      "and one meter for the whole song (4/4, 3/4, 2/4, 5/4, 6/8 or 12/8): say so. Write other meters, meter " +
       "changes and polymeters as riffs of their length across its bars, which won't show them."),
     part("form", ["copy_bars", "transform_notes", "change_track"],
       "Long songs of verses and choruses around a long middle, riffs repeated, clean against heavy, early riffs brought back changed.",

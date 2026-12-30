@@ -30,7 +30,7 @@ use crate::bring_back::{BringBackError, BroughtBack, first_seen, listed, rebuilt
 use crate::outside_agent::AppChange;
 use crate::proposer::{Became, LastProposal, Proposer};
 use crate::set_aside::{KeptAnswers, KeptNow, SetAside, WhySetAside, kept_in_turn, kept_with_newest, to_save};
-use crate::time_signature_change::bars_holding;
+use crate::time_signature_change::bars_in;
 use crate::notation::{AN_AUDIO_TRACK, capitalised, SettingsInWords, bars, bars_long, beat_name, its_notes, join_with_and, kept_on_one_line_inside_the_context, no_track_named, quoted, quoted_name};
 use crate::{
     AUDIO_WORD, Automated, CardedCurveEdit, Curve, CurveAsked, CurveUnits, PointAsked, Changed, ClipId, ClipPlacement, CurveAskRefusal, CurveSetting, WholeSetting, Cycling, CountInSwitch, Metronome, Picks, Command, CommandError, History, Key, MAX_BARS, MAX_COUNTER, NoNotesOnAudio, Note, NoteRef, NotesError, Pan, Project, RegionError, RepeatsHeard, SOUNDS, Sound,
@@ -762,10 +762,6 @@ impl KeyChange {
 }
 
 pub const BARS_COUNTED_AFRESH: &str = "Nothing moved: the notes, clips and cycle sound where they did, and the bars are counted afresh";
-
-fn bars_in(length_ticks: u64, time_signature: TimeSignature) -> u32 {
-    u32::try_from(bars_holding(length_ticks, time_signature)).unwrap_or(u32::MAX)
-}
 
 fn length_that_will_stand(bars: u32) -> Result<Command, SettingsError> {
     if !(1..=MAX_BARS).contains(&bars) {
@@ -2540,7 +2536,10 @@ impl Session {
         let meter = settings.time_signature.map(|time_signature| Command::SetTimeSignature { time_signature });
         let counted_in = settings.time_signature.unwrap_or(self.project.time_signature());
         let length = settings.length_bars.map(length_that_will_stand).transpose()?;
-        let length_after = settings.length_bars.unwrap_or_else(|| bars_in(self.project.length_ticks(), counted_in));
+        let length_after = match settings.length_bars {
+            Some(bars) => bars,
+            None => bars_in(self.project.length_ticks(), counted_in).map_err(SettingsError::Refused)?,
+        };
         let cycle = settings.cycle.map(|asked| asked.ticks_within(counted_in, length_after)).transpose()?;
         let cycle = cycle.map(|(start_tick, end_tick)| Command::SetLoop { start_tick, end_tick });
         let cycling = settings.cycling.map(|cycling| Command::SetCycling { cycling });

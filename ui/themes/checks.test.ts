@@ -9,6 +9,7 @@ import { colourThemeLine } from "./colourTheme";
 import { coloursOf } from "./coloursOf";
 import { GALLERY, galleryColourTheme } from "./gallery";
 import { COLOUR_TOKENS, SIDES } from "./tokens";
+import { SECTION_KINDS } from "../sections/sectionPaints";
 import { KICK_SHELL_SHARE } from "./yardsticks";
 
 const RANDOM_COLOUR_THEMES = 300;
@@ -60,7 +61,7 @@ describe("what is checked", () => {
     expect(CONTRAST_HELD).toHaveLength(CONTRAST_RULES.length + ALSO_HELD.length);
   });
 
-  it("and a few more a colour theme could get wrong: words on the kick drum and words written in the bus colour, the recording red on the Talk button and in the toolbar, and the proposal green, and meters, the playhead, track colours, check marks and the keyboard on the grounds the first list leaves out", () => {
+  it("and a few more a colour theme could get wrong: words on the kick drum and words written in the bus colour, the recording red on the Talk button and in the toolbar, and the proposal green, and meters, the playhead, track colours, check marks, the keyboard and a section's name on its fill, on the grounds the first list leaves out", () => {
     expect(ALSO_HELD.map((each) => each.what)).toEqual([
       "text on the kick drum",
       "a bus's name in the mixer",
@@ -79,6 +80,7 @@ describe("what is checked", () => {
       "the track colour --track-pink on the page",
       "a check mark beside the grid",
       "the keyboard's white keys, set apart from the gutter",
+      ...SECTION_KINDS.map((kind) => `a section's name on the fill of ${kind}`),
     ]);
     expect(rule(".is-kick .kit-piece-face")).toContain(`color-mix(in srgb, var(--kit-shell) ${KICK_SHELL_SHARE * 100}%, var(--surface))`);
   });

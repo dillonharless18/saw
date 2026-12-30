@@ -64,6 +64,10 @@ import { aTakeIsUnderway } from "./PlayControls";
 import { selectedOnScreen, clipIn, notesIn } from "./selection";
 import { noticeAfterTheTake } from "./beatboxNotices";
 import { SongMap } from "./SongMap";
+import { useSections } from "./app/useSections";
+import { SectionLane } from "./sections/SectionLane";
+import { wholeSongInPercent } from "./pianoRoll/clipBlocks";
+import type { TimeAxis } from "./pianoRoll/geometry";
 import { noticeShown } from "./soundStopped";
 import { emptied, noticeAfter, said, type Notice, type NoticeEvent } from "./notice";
 import { SoundSettingsWindow } from "./SoundSettingsWindow";
@@ -202,6 +206,22 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
 
   const edits = useEditResults({ bridge, latest, stepAnUndoWouldUndo, selectionBeforeStep, setWhole, setWantedTrack, setPicked, setCoreAnswers, tell });
   const { show, showOrSay, showChangeMadeElsewhere, handStep, edit, undoStep, stepOrSay, editOrSay, discardAnswer } = edits;
+  const letGoOfNotesAndClips = useCallback(() => setPicked(NOTHING_SELECTED), []);
+  const sectionWork = useSections({ whole, somethingElsePicked: selection.length > 0 || selectedClip !== null, letGoOfTheRest: letGoOfNotesAndClips, editOrSay, requestView });
+  const sectionLane = (axis: TimeAxis | null, gutter: number, onTheMap = false) =>
+    whole && (
+      <SectionLane
+        sections={whole.sections}
+        axis={axis}
+        gutter={gutter}
+        meter={whole}
+        cycle={whole}
+        selected={sectionWork.selected}
+        actions={sectionWork.actions}
+        showsOnClick={onTheMap}
+        addLabel={onTheMap ? "Sections" : undefined}
+      />
+    );
   const askerAside = useCallback(() => chat.current?.askerAside() ?? null, []);
   const tone = useTone({ bridge, fileWork, wholeNow, showChangeMadeElsewhere, tell, projectsOpened, askerAside });
   const sayChecksRefused = useCallback((why: string) => tell(said(CHECKS_REFUSED, why)), [tell]);
@@ -402,12 +422,16 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
         if (redidAStepKeepingTheSelection(step, made.project.doneSteps, stepsKeepingTheSelection.current)) setPicked(kept);
       });
     },
-    clearSelection: () => setPicked(NOTHING_SELECTED),
+    clearSelection: () => {
+      setPicked(NOTHING_SELECTED);
+      sectionWork.letGo();
+    },
     togglePencil,
     pencilOff: () => setPencil(false),
     togglePlayback: () => toggle(),
     goToStart,
     toggleCycle,
+    loopSection: sectionWork.loopSelected,
     toggleMetronome,
     record: () => record(),
     stripEntry: ({ id }) => chooseStripEntry(id),
@@ -433,6 +457,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
       textSelectedOnPage: textIsSelectedOnPage(),
       pencil,
       clipSelected: selectedClip !== null,
+      sectionSelected: sectionWork.selected !== null,
       recording: takeUnderway,
     });
     if (action) runKeyAction(keyHandlers, action);
@@ -480,6 +505,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
         playheadTick={playheadTick}
         selectedClip={selectedClip}
         onShowClip={showClip}
+        sectionLane={sectionLane(wholeSongInPercent(whole.lengthTicks), 0, true)}
       />
       <PaneDivider {...paneSizes.divider("songMap")} />
     </>
@@ -664,6 +690,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
                   lyricOf={lyricOf}
                   onOpenLyric={openLyric}
                   onLyricDone={lyricDone}
+                  sectionLane={sectionLane}
                 />
               )}
             </div>

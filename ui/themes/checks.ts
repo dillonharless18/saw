@@ -2,6 +2,7 @@ import { CONTRAST_RULES, contrast, SEEN_RATIO, themeContrasts, WORDS_RATIO, type
 import { TRACK_TOKENS, type SolidToken } from "./tokens";
 import { APART, huesApart, KEPT_CLEAR_DEGREES, KICK_SHELL_SHARE, leastApart, PLAINLY_APART, SET_APART_FROM_ITS_GROUND } from "./yardsticks";
 import { oklabDistance } from "./colour";
+import { SECTION_NAME_RULES } from "../sections/sectionPaints";
 
 export type Between = "apart" | "plainlyApart" | "hue";
 
@@ -42,6 +43,7 @@ export const ALSO_HELD: readonly ContrastRule[] = [
   ...TRACK_TOKENS.map((token): ContrastRule => ({ what: `the track colour ${token} on the page`, ink: on(token), grounds: [on("--bg")], atLeast: SEEN_RATIO })),
   { what: "a check mark beside the grid", ink: on("--check-mark"), grounds: [on("--surface")], atLeast: SEEN_RATIO },
   { what: "the keyboard's white keys, set apart from the gutter", ink: on("--keyboard-white"), grounds: [on("--surface")], atLeast: SET_APART_FROM_ITS_GROUND },
+  ...SECTION_NAME_RULES,
 ];
 
 export const CONTRAST_HELD: readonly ContrastRule[] = [...CONTRAST_RULES, ...ALSO_HELD];

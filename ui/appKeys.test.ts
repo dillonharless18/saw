@@ -44,6 +44,7 @@ const idle: KeyState = {
   textSelectedOnPage: false,
   pencil: false,
   clipSelected: false,
+  sectionSelected: false,
   recording: false,
 };
 const withNotes: Partial<KeyState> = { selected: 2, chosenNotes: [loud, soft] };
@@ -262,6 +263,9 @@ describe("the app's keyboard", () => {
     ["C turns the cycle off or on", press("c"), {}, taken({ type: "toggleCycle" })],
     ["C with notes selected still turns the cycle off or on", press("c"), withNotes, taken({ type: "toggleCycle" })],
     ["a held C toggles once", held("c"), {}, taken(null)],
+    ["C with a section selected loops that section", press("c"), { sectionSelected: true }, taken({ type: "loopSection" })],
+    ["a held C with a section selected loops it once", held("c"), { sectionSelected: true }, taken(null)],
+    ["⇧C with a section selected is not the cycle", press("c", { shiftKey: true }), { sectionSelected: true }, LEFT_ALONE],
     ["C typed in a text field is typed", press("c", { target: IN_TEXT }), {}, LEFT_ALONE],
     ["C typed at a menu is the menu's", press("c", { target: ON_MENU }), {}, LEFT_ALONE],
     ["⌘C with notes selected copies, and is not the cycle", cmd("c"), withNotes, taken({ type: "copy" })],

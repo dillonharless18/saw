@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { noteKey, sameNote, type ClipId, type ClipView, type DuplicateClip, type CrossfadeClips, type EditCommand, type FadeClip, type FadesEdit, type LiveNoteView, type LoopClip, type MoveClip, type NoteRef, type NoteView, type PadView, type ProjectView, type ResizeClip, type VelocityNote } from "../bridge";
 import type { LaneSetting } from "../automationLane";
@@ -142,6 +142,7 @@ export interface PianoRollProps {
   lyricOf?: NoteRef | null;
   onOpenLyric?(note: NoteView): void;
   onLyricDone?(note: NoteView, typed: string | null, then: LyricThen): void;
+  sectionLane?(axis: Viewport | null, gutter: number): ReactNode;
 }
 
 export { NO_VIEW_REQUEST, type ViewRequest } from "./timelineFrame";
@@ -187,6 +188,7 @@ export function PianoRoll({
   lyricOf = null,
   onOpenLyric = NO_LYRIC_EDITING,
   onLyricDone = NO_LYRIC_EDITING,
+  sectionLane,
 }: PianoRollProps) {
   const { onSelectClip, onRenameClip, onDropClip, tracksToSendTo, onMoveClipToTrack, onCopyClipToTrack, onResizeClip, onLoopClip, onFadeClip, onCrossfadeClip, onSetClipFades, onRepeatsPressed, onDrawClip } = clipGestures;
   const containerRef = useRef<HTMLDivElement>(null);
@@ -453,6 +455,7 @@ export function PianoRoll({
     <div ref={wheelArea} style={{ flex: 1, minWidth: 0, minHeight: "var(--editor-least, 0)", display: "flex", flexDirection: "column" }}>
       <div className="roll-head">
         {onPads && <SoundsInUseSwitch on={onlySoundsInUse} onFlip={onOnlySoundsInUse} />}
+        {sectionLane?.(vp, gutter)}
         <Ruler
           viewport={vp}
           gutter={gutter}

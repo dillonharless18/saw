@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 
 import type { ClipId, Tick, TrackId, TrackView } from "./bridge";
 import { clickGivingKeysBack } from "./givingKeysBack";
@@ -19,6 +19,7 @@ export interface SongMapProps {
   playheadTick: Tick;
   selectedClip: ClipId | null;
   onShowClip(trackId: TrackId, clip: ClipId): void;
+  sectionLane?: ReactNode;
 }
 
 const percent = (share: number) => `${share}%`;
@@ -84,10 +85,11 @@ function CycleBracket({ cycle, cycling, lengthTicks, ticksPerBar }: Pick<SongMap
   return <div className={cycling ? "song-map-cycle is-on" : "song-map-cycle"} role="img" aria-label={name} style={placed(span)} />;
 }
 
-export function SongMap({ tracks, showing, lengthTicks, ticksPerBar, cycle, cycling, playheadTick, selectedClip, onShowClip }: SongMapProps) {
+export function SongMap({ tracks, showing, lengthTicks, ticksPerBar, cycle, cycling, playheadTick, selectedClip, onShowClip, sectionLane }: SongMapProps) {
   const showClip = useSteady(onShowClip);
   return (
     <section className="song-map" aria-label="Song map">
+      <div className="song-map-sections">{sectionLane}</div>
       <div className="song-map-body">
         <ul className="song-map-rows">
           {tracks.map((track) => (

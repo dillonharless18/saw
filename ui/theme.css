@@ -2566,6 +2566,223 @@ button.track-plugin-name {
   background: var(--playhead);
 }
 
+.section-lane {
+  position: relative;
+  flex-shrink: 0;
+  height: 24px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--divider);
+}
+
+.section-add {
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-sizing: border-box;
+  height: 18px;
+  min-width: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  cursor: pointer;
+}
+
+.section-add:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.section-add-label {
+  font-size: 10px;
+}
+
+.section-blocks {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  list-style: none;
+  cursor: copy;
+}
+
+.section-block {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1px solid var(--section-colour);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--section-colour) 26%, var(--surface));
+  cursor: default;
+}
+
+.section-block.is-selected {
+  z-index: 1;
+  outline: 2px solid var(--text);
+  outline-offset: -1px;
+}
+
+.section-block.is-resizing {
+  z-index: 1;
+  cursor: ew-resize;
+}
+
+.section-block.is-drafting {
+  z-index: 2;
+  min-width: 10em;
+  border-style: dashed;
+}
+
+.section-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0 5px;
+  overflow: hidden;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.section-block.is-narrow .section-name {
+  padding: 0 1px;
+  text-align: center;
+  text-overflow: clip;
+}
+
+.section-name:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: -3px;
+}
+
+.section-loop {
+  flex: none;
+  width: 18px;
+  height: 14px;
+  margin-right: 5px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: none;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 14px;
+  cursor: pointer;
+}
+
+.section-loop.is-on {
+  background: var(--on-fill);
+  color: var(--on-text);
+}
+
+.section-edge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  cursor: ew-resize;
+}
+
+.section-edge.is-start {
+  left: 0;
+}
+
+.section-edge.is-end {
+  right: 0;
+}
+
+.section-gap {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  box-sizing: border-box;
+  border: 1px dashed var(--text-muted);
+  border-radius: 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 16px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.section-name-box {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 0 4px;
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 11px;
+}
+
+.section-menu-title {
+  margin: 0;
+  padding: 4px 8px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.section-swatch {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 8px;
+  border-radius: 2px;
+}
+
+.song-map-sections {
+  position: sticky;
+  top: -6px;
+  z-index: 2;
+  margin: -6px 0 4px;
+  padding-top: 6px;
+  background: var(--surface);
+}
+
+.song-map-sections .section-lane {
+  display: grid;
+  grid-template-columns: var(--song-map-names) 1fr;
+  column-gap: var(--song-map-gap);
+  height: 22px;
+  border-bottom: 0;
+}
+
+.song-map-sections .section-add {
+  position: static;
+  align-self: center;
+  width: 100%;
+}
+
+.song-map-sections .section-blocks {
+  position: relative;
+}
+
 .track-switch {
   flex: none;
   font-size: 11px;

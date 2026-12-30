@@ -47,6 +47,7 @@ export interface KeyState {
   textSelectedOnPage: boolean;
   pencil: boolean;
   clipSelected: boolean;
+  sectionSelected: boolean;
   recording: boolean;
 }
 
@@ -95,6 +96,7 @@ export type KeyAction =
   | { type: "togglePlayback" }
   | { type: "goToStart" }
   | { type: "toggleCycle" }
+  | { type: "loopSection" }
   | { type: "toggleMetronome" }
   | { type: "record" }
   | { type: "stripEntry"; id: StripEntryId };
@@ -379,7 +381,7 @@ const APP_PLAIN_LETTERS = new Map<string, Rule>([
   [letterFor("fit"), (press) => takenOnce(press, { type: "fit" })],
   ["a", (press, state) => (state.proposal ? takenOnce(press, { type: "hear", side: otherSide(state.proposal.hearing) }) : NEXT_RULE)],
   [letterFor("togglePencil"), (press) => (press.shiftKey ? NEXT_RULE : takenOnce(press, { type: "togglePencil" }))],
-  [letterFor("toggleCycle"), (press) => (press.shiftKey ? NEXT_RULE : takenOnce(press, { type: "toggleCycle" }))],
+  [letterFor("toggleCycle"), (press, state) => (press.shiftKey ? NEXT_RULE : takenOnce(press, { type: state.sectionSelected ? "loopSection" : "toggleCycle" }))],
   [letterFor("toggleMetronome"), (press) => (press.shiftKey ? NEXT_RULE : takenOnce(press, { type: "toggleMetronome" }))],
   [letterFor("record"), (press, state) => (press.shiftKey ? NEXT_RULE : state.recording ? taken(null) : takenOnce(press, { type: "record" }))],
 ]);

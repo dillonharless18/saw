@@ -16,6 +16,7 @@ function withEarlierChat(bridge: PreviewBridge, entries: SavedChatEntry[]) {
 export function previewProps(scene: Scene): AppProps & { bridge: PreviewBridge } {
   const bridge = createFakeBridge(scene.project);
   bridge.apiKey = scene.apiKey;
+  bridge.appliesTheCycle = true;
   bridge.pluginsView = scene.plugins;
   bridge.aiAppsNow = scene.aiApps;
   bridge.taughtSoundsKept = scene.taughtSounds.map((sound) => ({ ...sound, hits: sound.hits.map((hit) => ({ ...hit })) }));

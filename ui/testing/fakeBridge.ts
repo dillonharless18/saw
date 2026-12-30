@@ -119,6 +119,7 @@ import { HARD_SIDE, PAN_CENTRE, panInWords } from "../pan";
 import { MOST_SENT, NOTHING_SENT } from "../sendAmount";
 import { AUDIO, playsOneNoteAtATime } from "../bridge";
 import { defaultsOf, SOUNDS } from "./fakeSounds";
+import { withCycleChanged, withSectionsChanged } from "./fakeSections";
 import type { ToolName } from "../model/toolRequests";
 import type { MixCheckAsked } from "../model/mixCheck";
 import { copyOf, duplicateShift, pasteAt } from "../pianoRoll/editing";
@@ -1496,6 +1497,7 @@ const CHANGES_THE_FAKE_MAKES: readonly ((project: ProjectView, command: EditComm
   withTrackColourSet,
   withSendsChanged,
   withBusesChanged,
+  withSectionsChanged,
 ];
 
 export function createFakeBridge(project: ProjectView = emptyProject) {
@@ -1507,9 +1509,11 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
   const fake = {
     toggleCalls: 0,
     commands: [] as EditCommand[],
+    appliesTheCycle: false,
     respond: (command: EditCommand): EditResult => {
       afterMixing = command.type === "setTimeSignature" ? withTimeSignature(afterMixing, command.timeSignature) : afterMixing;
       afterMixing = CHANGES_THE_FAKE_MAKES.reduce((project, change) => change(project, command), afterMixing);
+      afterMixing = fake.appliesTheCycle ? withCycleChanged(afterMixing, command) : afterMixing;
       return { project: afterMixing, notes: [] };
     },
     projectCalls: 0,

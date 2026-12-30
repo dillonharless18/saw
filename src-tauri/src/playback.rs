@@ -37,7 +37,7 @@ impl<'a> Playback<'a> {
     }
 
     pub(crate) fn played(&self, session: MutexGuard<'a, Session>) -> Result<MutexGuard<'a, Session>, String> {
-        let starts = self.loaded(&session, |plugins, engine| plugins.planned(session.project(), engine))?;
+        let starts = self.planned(&session)?;
         if starts.is_empty() {
             return Ok(session);
         }
@@ -51,13 +51,17 @@ impl<'a> Playback<'a> {
             if self.loaded(&session, |plugins, engine| plugins.handed_over(session.project(), started, engine))? == AfterHandOver::Done {
                 return Ok(session);
             }
-            let starts = self.loaded(&session, |plugins, engine| plugins.planned(session.project(), engine))?;
+            let starts = self.planned(&session)?;
             if starts.is_empty() {
                 return Ok(session);
             }
             drop(session);
             started = starts.started();
         }
+    }
+
+    fn planned(&self, session: &Session) -> Result<helper_starts::Starts, String> {
+        self.loaded(session, |plugins, engine| plugins.planned(session.project(), engine))
     }
 
     fn loaded<R>(&self, session: &Session, helpers: impl FnOnce(&mut PluginHelpers, &mut ForTheEngine) -> R) -> Result<R, String> {

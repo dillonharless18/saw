@@ -3203,14 +3203,14 @@ impl Session {
         }
     }
 
-    fn refused_on_a_copy(&self, command: &Command) -> Result<(), CommandError> {
+    fn refused_on_a_copy(&self, commands: &[Command]) -> Result<(), CommandError> {
         let mut copy = self.project.clone();
-        copy.apply(command.clone())?;
+        commands.iter().try_for_each(|command| copy.apply(command.clone()).map(drop))?;
         copy.within_what_saves()
     }
 
     fn check_on_a_copy(&self, command: &Command) -> Result<(), TrackChangeError> {
-        self.refused_on_a_copy(command).map_err(|reason| self.track_change_refusal(reason))?;
+        self.refused_on_a_copy(std::slice::from_ref(command)).map_err(|reason| self.track_change_refusal(reason))?;
         if self.project.changes_nothing(command) {
             return Err(if matches!(command, Command::RenameBus { .. }) { TrackChangeError::BusAlreadySo } else { TrackChangeError::AlreadySo });
         }
@@ -3247,7 +3247,7 @@ impl Session {
     pub fn change_clip(&mut self, change: ClipChange) -> Result<SettingsChange, ClipChangeError> {
         self.end_drag();
         let step = self.clip_step(change)?;
-        self.refused_on_a_copy(&step.command).map_err(ClipChangeError::Refused)?;
+        self.refused_on_a_copy(std::slice::from_ref(&step.command)).map_err(ClipChangeError::Refused)?;
         let lines = [step.lines, self.project.loops_cut_in_words_by(&step.command)].concat();
         let made = self.make_carded_step(step.command, lines, WhySetAside::ClipChange).map_err(ClipChangeError::Refused)?;
         Ok(made.expect("a clip change that applies is a step"))

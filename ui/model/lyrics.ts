@@ -1,4 +1,4 @@
-import type { Lyrics, LyricsCard } from "../bridge";
+import type { Lyrics, LyricsCard, LyricsSection } from "../bridge";
 import { jsonForContext } from "../quotedName";
 
 export const sameLyrics = (a: Lyrics, b: Lyrics): boolean => JSON.stringify(a) === JSON.stringify(b);
@@ -137,3 +137,28 @@ export function lyricsMadeCurrent(cards: readonly LyricsCard[], asked: LyricsRea
 export const wordsOf = (lyrics: Lyrics): string => lyrics.sections.flatMap((section) => section.lines).join("\n");
 
 export const wordsSummary = (lyrics: Lyrics): string => `The words of "${lyrics.title}" on the melody.`;
+
+export const withTitle = (lyrics: Lyrics, title: string): Lyrics => ({ ...lyrics, title });
+
+const withSections = (lyrics: Lyrics, sections: LyricsSection[]): Lyrics => ({ ...lyrics, sections });
+
+export const withSectionName = (lyrics: Lyrics, section: number, name: string): Lyrics =>
+  withSections(lyrics, lyrics.sections.map((each, place) => (place === section ? { ...each, name } : each)));
+
+const plainName = (place: number): string => `Section ${place + 1}`;
+
+export const withSectionAdded = (lyrics: Lyrics): Lyrics =>
+  withSections(lyrics, [...lyrics.sections, { name: plainName(lyrics.sections.length), lines: [""] }]);
+
+export const withSectionRemoved = (lyrics: Lyrics, section: number): Lyrics =>
+  withSections(lyrics, lyrics.sections.filter((_, place) => place !== section));
+
+export type Move = -1 | 1;
+
+export function withSectionMoved(lyrics: Lyrics, section: number, by: Move): Lyrics {
+  const to = section + by;
+  if (to < 0 || to >= lyrics.sections.length) return lyrics;
+  const sections = [...lyrics.sections];
+  [sections[section], sections[to]] = [sections[to], sections[section]];
+  return withSections(lyrics, sections);
+}

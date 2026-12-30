@@ -3269,9 +3269,63 @@ button.track-plugin-name {
   resize: vertical;
 }
 
-.lyrics-section textarea:focus-visible {
+.lyrics-section textarea:focus-visible,
+.lyrics-editing input:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
+}
+
+.lyrics-editing input {
+  box-sizing: border-box;
+  min-width: 0;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 2px 6px;
+}
+
+.lyrics-editing input.lyrics-title {
+  width: 100%;
+  font-weight: 600;
+}
+
+.lyrics-section-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 6px 0 2px;
+}
+
+.lyrics-section-head input {
+  flex: 1;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.lyrics-section-moves {
+  display: flex;
+  gap: 2px;
+}
+
+.lyrics-section-moves button,
+.lyrics-add {
+  padding: 1px 6px;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.lyrics-add {
+  margin-top: 6px;
+}
+
+.lyrics-versions-head {
+  margin: 10px 0 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
 }
 
 .lyrics-put {

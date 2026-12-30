@@ -65,7 +65,7 @@ describe("asking Claude for lyrics", () => {
     const { provider, user } = await renderApp([asks(proposing(nightLine)), says("Here are some words.")]);
     const card = await askForLyrics(user);
 
-    expect(within(card).getByText("Night Line")).toBeTruthy();
+    expect((within(card).getByRole("textbox", { name: "Title" }) as HTMLInputElement).value).toBe("Night Line");
     expect(box(card, "Verse").value).toBe("Late train home\nWindow light");
     expect(box(card, "Chorus").value).toBe("Hold on\nHold on");
     const shownAnywhere = screen.queryAllByText(/Late train home/);

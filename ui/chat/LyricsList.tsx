@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import type { Lyrics, LyricsCard } from "../bridge";
 import { cardNumbered, currentVersion, historyOf, newestFirst, sameLyrics, type KeptVersion } from "../model/lyrics";
-import { ReadOnlySections } from "./LyricsCardView";
+import { LyricsCardView, ReadOnlySections, type LyricsEditing } from "./LyricsCardView";
 import { StressMarkList, type StressMarkListProps } from "./StressMarkList";
 
 export const whenText = (ms: number): string => new Date(ms).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -30,7 +30,14 @@ function VersionShown({ card, kept, current, actions }: { card: LyricsCard; kept
   );
 }
 
-function CardHistory({ card, actions, onBack }: { card: LyricsCard; actions: LyricsListActions; onBack(): void }) {
+interface CardPage {
+  card: LyricsCard;
+  actions: LyricsListActions;
+  editing: LyricsEditing;
+  onBack(): void;
+}
+
+function CardHistory({ card, actions, editing, onBack }: CardPage) {
   const history = historyOf(card);
   const [chosen, setChosen] = useState<number | null>(null);
   const shown = history.find((kept) => kept.version === chosen);
@@ -43,6 +50,8 @@ function CardHistory({ card, actions, onBack }: { card: LyricsCard; actions: Lyr
           Back to the list
         </button>
       </div>
+      <LyricsCardView card={card} editing={editing} />
+      <h4 className="lyrics-versions-head">Versions</h4>
       <ul aria-label="Versions" className="lyrics-list">
         {history.map((kept) => (
           <li key={kept.version}>
@@ -58,13 +67,20 @@ function CardHistory({ card, actions, onBack }: { card: LyricsCard; actions: Lyr
   );
 }
 
-export function LyricsList({ lyrics, actions, marks }: { lyrics: readonly LyricsCard[]; actions: LyricsListActions; marks: StressMarkListProps }) {
+interface LyricsListProps {
+  lyrics: readonly LyricsCard[];
+  actions: LyricsListActions;
+  editing: LyricsEditing;
+  marks: StressMarkListProps;
+}
+
+export function LyricsList({ lyrics, actions, editing, marks }: LyricsListProps) {
   const [open, setOpen] = useState<number | null>(null);
   const card = open === null ? undefined : cardNumbered(lyrics, open);
   return (
     <section aria-label="Lyrics list" className="chat-messages lyrics-kept">
       {card ? (
-        <CardHistory key={card.id} card={card} actions={actions} onBack={() => setOpen(null)} />
+        <CardHistory key={card.id} card={card} actions={actions} editing={editing} onBack={() => setOpen(null)} />
       ) : (
         <>
           <div className="lyrics-list-head">

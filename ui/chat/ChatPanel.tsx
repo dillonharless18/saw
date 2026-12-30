@@ -754,7 +754,7 @@ export function ChatPanel({
 
       {confirmingClear && <ClearConfirm answering={answering} onClear={clear} onCancel={clearQuestion.dismiss} />}
 
-      {pane === "lyrics" && <LyricsList lyrics={lyrics} actions={lyricsCards.listActions} marks={marks} />}
+      {pane === "lyrics" && <LyricsList lyrics={lyrics} actions={lyricsCards.listActions} editing={lyricsEditing} marks={marks} />}
       {pane === "lens" && <LensList bridge={bridge} picked={lens} projectNow={() => latestFromTheApp.current.projectNow()} onAskClaude={(asked, name) => void askWhatLensChanges(asked, name)} onPick={pickLens} onClose={() => onPane("chat")} />}
       <div className="chat-messages" ref={listRef} hidden={pane !== "chat"} onMouseUp={offerReply} onKeyUp={offerReply} onScroll={() => setOffered(null)}>
         {storageError && (

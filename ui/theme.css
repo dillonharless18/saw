@@ -2733,7 +2733,7 @@ button.track-plugin-name {
   width: 100%;
   height: 100%;
   padding: 0 4px;
-  border: 1px solid var(--accent);
+  border: 1px solid var(--text);
   border-radius: 3px;
   background: var(--bg);
   color: var(--text);

@@ -422,7 +422,7 @@ pub struct BarSpan {
 }
 
 impl BarSpan {
-    fn of(ticks: Range<u64>, ticks_per_bar: u64) -> BarSpan {
+    pub(crate) fn of(ticks: Range<u64>, ticks_per_bar: u64) -> BarSpan {
         let last_tick = ticks.end.saturating_sub(1).max(ticks.start);
         BarSpan {
             first: bar_number(ticks.start, ticks_per_bar),

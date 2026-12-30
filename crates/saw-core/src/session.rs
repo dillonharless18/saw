@@ -26,6 +26,7 @@ use crate::recorded::{PassCommands, PassJoined, pass_commands, placed_as_played,
 use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
 use crate::change::rows_in_words;
+use crate::pieces::{Piece, Pieces};
 use crate::some_bars::NotesHeard;
 use crate::bring_back::{BringBackError, BroughtBack, first_seen, listed, rebuilt};
 use crate::outside_agent::AppChange;
@@ -1978,6 +1979,7 @@ pub struct Session {
     proposal: Option<Proposal>,
     refused_accept: Option<RefusedAccept>,
     bars_accepted: Option<BarsAccepted>,
+    pieces: Pieces,
     set_aside: Vec<SetAside>,
     bring_back_answers: KeptAnswers<AskedAt, Result<Arc<Proposal>, BringBackError>>,
     joining: Option<u32>,
@@ -2026,6 +2028,7 @@ impl Session {
             proposal: None,
             refused_accept: None,
             bars_accepted: None,
+            pieces: Pieces::default(),
             set_aside: Vec::new(),
             bring_back_answers: KeptAnswers::default(),
             joining: None,
@@ -2569,9 +2572,9 @@ impl Session {
         };
         match step {
             HandStep::Edit(commands) => self.step_would_set_aside(open, Some(commands)),
-            HandStep::Undo => self.step_would_set_aside(open, self.history.next_undo()),
-            HandStep::Redo => self.step_would_set_aside(open, self.history.next_redo()),
-            HandStep::UndoStep(id) => self.history.undoes_next(*id) && self.step_would_set_aside(open, self.history.next_undo()),
+            HandStep::Undo => self.piece_to_undo().is_none() && self.step_would_set_aside(open, self.history.next_undo()),
+            HandStep::Redo => self.piece_to_redo().is_none() && self.step_would_set_aside(open, self.history.next_redo()),
+            HandStep::UndoStep(id) => self.history.undoes_next(*id) && self.piece_to_undo().is_none() && self.step_would_set_aside(open, self.history.next_undo()),
         }
     }
 
@@ -2649,12 +2652,18 @@ impl Session {
 
     pub fn undo(&mut self) -> Result<Option<Vec<NoteRef>>, CommandError> {
         self.end_drag();
+        if let Some(piece) = self.piece_to_undo().cloned() {
+            return self.undo_a_piece(piece);
+        }
         let closes = self.closes_the_proposal(self.history.next_undo(), WhySetAside::Undo);
         self.take_step(closes, |history, project| history.undo(project))
     }
 
     pub fn redo(&mut self) -> Result<Option<Vec<NoteRef>>, CommandError> {
         self.end_drag();
+        if let Some(piece) = self.piece_to_redo().cloned() {
+            return self.redo_a_piece(piece);
+        }
         let closes = self.closes_the_proposal(self.history.next_redo(), WhySetAside::Redo);
         self.take_step(closes, |history, project| history.redo(project))
     }
@@ -4112,14 +4121,17 @@ impl Session {
             self.refused_accept = Some(RefusedAccept::of(open, refused.to_string()));
             return Err(refused);
         }
-        let after = open.picks.bars().map(|bars| (bars, open.rest_after(&NotesHeard::of(&self.project), bars)));
+        let after = open.picks.bars().map(|bars| (bars, open.rest_after(&NotesHeard::of(&self.project), bars), open.clone()));
         let taken_tracks: Vec<TrackId> = taken.iter().filter(|part| part.changes_notes()).map(|part| part.track).collect();
         let commands = commands_of(&taken, self.project.time_signature().ticks_per_bar());
         match self.history.apply(&mut self.project, commands) {
             Ok(added) => {
                 self.refused_accept = None;
                 match after {
-                    Some((bars, rest)) => self.after_bars_accepted(rest, bars, &taken_tracks),
+                    Some((bars, rest, before)) => {
+                        self.remember_piece(before, bars, &rest, &taken_tracks);
+                        self.after_bars_accepted(rest, bars, &taken_tracks);
+                    }
                     None => {
                         if let Some(accepted) = self.take_open_proposal() {
                             self.record_accepted(&accepted, &taken_tracks);
@@ -4146,6 +4158,53 @@ impl Session {
         }
         self.take_open_proposal();
         self.record_accepted(&rest, taken_tracks);
+    }
+
+    fn remember_piece(&mut self, before: Proposal, bars: (u64, u64), rest: &Proposal, taken_tracks: &[TrackId]) {
+        let Some(step) = self.history.undo_step_id() else {
+            return;
+        };
+        let piece = Piece {
+            step,
+            accepted_before: self.bars_accepted_by(before.id),
+            before,
+            hearing_before: self.hearing,
+            bars,
+            rest: rest.clone(),
+            taken_tracks: taken_tracks.to_vec(),
+            next_proposal_id: self.next_proposal_id,
+        };
+        let pieces = std::mem::take(&mut self.pieces).with(piece, |step| self.history.holds(step));
+        self.pieces = pieces;
+    }
+
+    fn piece_to_undo(&self) -> Option<&Piece> {
+        self.pieces.of_step(self.history.undo_step_id()).filter(|piece| piece.undoes_back_to_before(self.proposal.as_ref(), self.next_proposal_id))
+    }
+
+    fn piece_to_redo(&self) -> Option<&Piece> {
+        self.pieces.of_step(self.history.redo_step_id()).filter(|piece| piece.redoes_from(self.proposal.as_ref()))
+    }
+
+    fn undo_a_piece(&mut self, piece: Piece) -> Result<Option<Vec<NoteRef>>, CommandError> {
+        let undone = self.history.undo(&mut self.project)?;
+        let Piece { before, hearing_before, accepted_before, .. } = piece;
+        self.set_aside.retain(|kept| kept.proposal.id != before.id);
+        self.bars_accepted = Some(BarsAccepted { proposal: before.id, bars: accepted_before });
+        self.record_last(&before.by, before.id, Became::StillOpen);
+        self.refused_accept = None;
+        self.proposal = Some(before);
+        self.hearing = hearing_before;
+        Ok(undone)
+    }
+
+    fn redo_a_piece(&mut self, piece: Piece) -> Result<Option<Vec<NoteRef>>, CommandError> {
+        let redone = self.history.redo(&mut self.project)?;
+        let Piece { before, accepted_before, bars, rest, taken_tracks, .. } = piece;
+        self.bars_accepted = Some(BarsAccepted { proposal: before.id, bars: accepted_before });
+        self.refused_accept = None;
+        self.after_bars_accepted(rest, bars, &taken_tracks);
+        Ok(redone)
     }
 
     pub fn parts_taken(&self) -> Vec<Part> {

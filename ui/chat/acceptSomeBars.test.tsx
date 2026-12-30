@@ -78,6 +78,28 @@ describe("accepting only some bars of a proposal", () => {
     expect(bridge.acceptCalls).toEqual([1, 1]);
   });
 
+  it("puts the proposal back as it was when the piece is undone, and Redo takes the piece again", async () => {
+    const { bridge, user } = await renderApp(cycleOver(3, 4));
+    await user.click(onPage().getByRole("button", { name: "Only Bars 3–4" }));
+    await user.click(await onPage().findByRole("button", { name: "Accept Bars 3–4" }));
+    await waitFor(() => expect(screen.queryAllByText("Bars 3–4 accepted · the rest stays open").length).toBeGreaterThan(0));
+
+    act(() => {
+      fireEvent.keyDown(window, { key: "z", code: "KeyZ", metaKey: true });
+    });
+
+    await waitFor(() => expect(onPage().getByRole("button", { name: "Accept Bars 3–4" })).toBeTruthy());
+    expect(screen.queryAllByText(/accepted · the rest stays open/)).toEqual([]);
+    expect(bridge.openProposal?.parts[0].added.map((each) => each.startTick)).toEqual([2 * BAR]);
+
+    act(() => {
+      fireEvent.keyDown(window, { key: "Z", code: "KeyZ", metaKey: true, shiftKey: true });
+    });
+
+    await waitFor(() => expect(screen.queryAllByText("Bars 3–4 accepted · the rest stays open").length).toBeGreaterThan(0));
+    expect(bridge.openProposal?.parts[0].added.map((each) => each.startTick)).toEqual([0]);
+  });
+
   it("is reached by the keyboard: the button, then the bar fields, then Every Bar", async () => {
     const { bridge, user } = await renderApp(cycleOver(2, 3));
     act(() => onPage().getByRole("button", { name: "Only Bars 2–3" }).focus());

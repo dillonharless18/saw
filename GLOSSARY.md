@@ -398,7 +398,7 @@ A track of an open proposal the user has switched off on its card row (the switc
 _Avoid_: excluded, skipped, unchecked
 
 **Only bars**:
-A stretch of bars marked on an open proposal (from the cycle, then typed in the card's two bar fields, or by Claude with `pick_variation` "only bars 5 to 8"): the proposal is heard changed only there, and Accept takes only those bars, as one undo step, while the rest stays open under the same number. A note goes with the bar it starts in; a note a transform moves across the edge is taken away with its old bar and put on with its new one. The code keeps it with the picks, `Picks::bars`, and cuts the parts in `some_bars.rs` (ADR 198).
+A stretch of bars marked on an open proposal (from the cycle, then typed in the card's two bar fields, or by Claude with `pick_variation` "only bars 5 to 8"): the proposal is heard changed only there, and Accept takes only those bars, as one undo step, while the rest stays open under the same number; undoing that step puts the proposal back as it was before (ADR 204). A note goes with the bar it starts in; a note a transform moves across the edge is taken away with its old bar and put on with its new one. The code keeps it with the picks, `Picks::bars`, and cuts the parts in `some_bars.rs` (ADR 198).
 _Avoid_: partial accept, range, selection
 
 **Proposer**:

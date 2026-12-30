@@ -1,7 +1,7 @@
 use crate::common;
 
-use common::four_four_bars_long;
-use saw_core::{BarsCopy, Command, CommandError, Hearing, NotesTransform, NotesWrite, Session, Sound, TrackId, TrackKind, Transform, TransformTarget, WhySetAside};
+use common::{add_a_quarter_by_hand, four_four_bars_long};
+use saw_core::{BarsCopy, Command, CommandError, HandStep, Hearing, Part, Proposal, NotesTransform, NotesWrite, Session, Sound, TrackId, TrackKind, Transform, TransformTarget, WhySetAside};
 
 const BARS: u32 = 8;
 const ONE: &str = "one";
@@ -232,9 +232,9 @@ fn each_piece_is_one_undo_step_and_undoing_one_leaves_the_others() {
     s.undo().unwrap();
 
     assert_eq!(notes_of(s.project()), after_first);
-    assert!(s.proposal().is_none(), "an undo sets the open rest aside, as any undo does");
-    assert_eq!(s.set_aside()[0].why, WhySetAside::Undo);
-    assert_eq!(s.set_aside()[0].proposal.picks.bars(), None);
+    let open = s.proposal().expect("an undo of a piece puts the proposal back");
+    assert_eq!((open.id, open.picks.bars()), (id, Some((4 * 3_840, 6 * 3_840))));
+    assert_eq!(s.bars_accepted(), [(0, 2 * 3_840)]);
 }
 
 #[test]
@@ -270,4 +270,222 @@ fn claude_marks_bars_with_pick_variation_and_is_told_what_is_marked_and_taken() 
     assert_eq!(s.pick_variation_named("", "every bar").unwrap().to_string(), "Marked every bar again: accepting takes the whole proposal. The user hears it and decides whether to accept; the music has not changed.");
     assert_eq!(s.proposal().unwrap().picks.bars(), None);
     assert_eq!(s.pick_variation_named("", "only bars 7 to 9"), Err(saw_core::PickError::BarsOutside { length_bars: BARS }));
+}
+
+#[derive(Debug, PartialEq)]
+struct Moment {
+    project: Heard,
+    heard: Heard,
+    open: Option<Proposal>,
+    accept_writes: Vec<Part>,
+    accepted: Vec<(u64, u64)>,
+    hearing: Hearing,
+    set_aside: Vec<(u32, WhySetAside)>,
+}
+
+fn moment(s: &Session) -> Moment {
+    Moment {
+        project: notes_of(s.project()),
+        heard: notes_of(&s.audible()),
+        open: s.proposal().cloned(),
+        accept_writes: s.parts_taken(),
+        accepted: s.bars_accepted(),
+        hearing: s.hearing(),
+        set_aside: s.set_aside().iter().map(|kept| (kept.proposal.id, kept.why)).collect(),
+    }
+}
+
+struct Taken {
+    before: Vec<Moment>,
+    after: Vec<Moment>,
+}
+
+fn taken_in_pieces(s: &mut Session, id: u32, order: &[(u32, u32)]) -> Taken {
+    let mut taken = Taken { before: Vec::new(), after: Vec::new() };
+    for &bars in order {
+        assert!(s.take_only_bars(id, Some(bars)));
+        let before = moment(s);
+        match s.accept(id) {
+            Ok(accepted) => assert!(accepted.is_some()),
+            Err(CommandError::NothingInTheBars) => {
+                assert!(s.take_only_bars(id, None));
+                continue;
+            }
+            Err(refused) => panic!("{order:?}: piece {bars:?} refused: {refused}"),
+        }
+        taken.before.push(before);
+        taken.after.push(moment(s));
+        if s.proposal().is_none() {
+            break;
+        }
+    }
+    taken
+}
+
+const UNDO: bool = true;
+const REDO: bool = false;
+const BACK_AND_FORTH: [bool; 12] = [UNDO, UNDO, REDO, UNDO, UNDO, REDO, REDO, REDO, UNDO, REDO, UNDO, UNDO];
+
+fn walked(s: &mut Session, taken: &Taken, steps: &[bool], mut done: usize, order: &[(u32, u32)]) -> usize {
+    for (at, &undo) in steps.iter().enumerate() {
+        if undo && done > 0 {
+            s.undo().unwrap().unwrap();
+            done -= 1;
+            assert_eq!(moment(s), taken.before[done], "{order:?}: step {at}, undo back to before piece {done}");
+        } else if !undo && done < taken.after.len() {
+            s.redo().unwrap().unwrap();
+            assert_eq!(moment(s), taken.after[done], "{order:?}: step {at}, redo of piece {done}");
+            done += 1;
+        }
+    }
+    done
+}
+
+fn undo_and_redo_step_through_the_pieces(fixture: fn() -> (Session, u32)) {
+    let (wanted, _) = whole(fixture);
+    let mut tried = 0;
+    for pieces in pieces_of(BARS, 3) {
+        for order in orders(&pieces) {
+            let (mut s, id) = fixture();
+            let taken = taken_in_pieces(&mut s, id, &order);
+            let pieces = taken.after.len();
+            let undone_all = vec![UNDO; pieces];
+            let redone_all = vec![REDO; pieces];
+            let done = walked(&mut s, &taken, &undone_all, pieces, &order);
+            let done = walked(&mut s, &taken, &redone_all, done, &order);
+            let done = walked(&mut s, &taken, &BACK_AND_FORTH, done, &order);
+            walked(&mut s, &taken, &undone_all, done, &order);
+            assert!(s.take_only_bars(id, None));
+            s.accept(id).unwrap().unwrap();
+            assert_eq!(notes_of(s.project()), wanted, "{order:?}: every piece undone, the whole accept");
+            tried += 1;
+        }
+    }
+    assert!(tried > 100);
+}
+
+#[test]
+fn undo_after_pieces_of_writes_and_copies_puts_the_proposal_back_as_it_was_and_redo_takes_them_again() {
+    undo_and_redo_step_through_the_pieces(writes_and_copies_in_variations);
+}
+
+#[test]
+fn undo_after_pieces_of_transforms_puts_the_proposal_back_as_it_was_and_redo_takes_them_again() {
+    undo_and_redo_step_through_the_pieces(transforms_and_writes);
+}
+
+#[test]
+fn an_edit_after_a_piece_is_undone_first_and_then_the_piece_puts_the_proposal_back() {
+    let (mut s, id) = writes_and_copies_in_variations();
+    let synth = s.project().tracks()[0].id;
+    s.take_only_bars(id, Some((1, 4)));
+    let before = moment(&s);
+    s.accept(id).unwrap().unwrap();
+    let after = moment(&s);
+    add_a_quarter_by_hand(&mut s, synth, 72, 7 * 3_840);
+    assert_eq!(s.set_aside()[0].why, WhySetAside::HandEdit);
+
+    s.undo().unwrap().unwrap();
+    assert!(s.proposal().is_none(), "the edit's undo is an undo as always");
+    s.undo().unwrap().unwrap();
+    assert_eq!(moment(&s), before);
+
+    s.redo().unwrap().unwrap();
+    assert_eq!(moment(&s), after);
+}
+
+#[test]
+fn a_change_that_keeps_the_rest_open_is_undone_first_and_keeps_it() {
+    let (mut s, id) = transforms_and_writes();
+    s.take_only_bars(id, Some((3, 4)));
+    let before = moment(&s);
+    s.accept(id).unwrap().unwrap();
+    s.edit(vec![Command::SetTempo { bpm: 97.0 }]).unwrap();
+
+    s.undo().unwrap().unwrap();
+    assert_eq!(s.proposal().map(|open| open.id), Some(id));
+    s.undo().unwrap().unwrap();
+
+    assert_eq!(moment(&s), before);
+}
+
+#[test]
+fn the_last_piece_undone_opens_the_proposal_again_with_its_track_left_out_in_it() {
+    let (mut s, id) = writes_and_copies_in_variations();
+    s.take_only_bars(id, Some((1, 4)));
+    s.accept(id).unwrap().unwrap();
+    s.take_only_bars(id, Some((5, 8)));
+    let before = moment(&s);
+    s.accept(id).unwrap().unwrap();
+    assert!(s.proposal().is_none());
+    assert_eq!(s.set_aside()[0].why, WhySetAside::LeftOut);
+
+    s.undo().unwrap().unwrap();
+
+    assert_eq!(moment(&s), before);
+    assert!(s.set_aside().iter().all(|kept| kept.proposal.id != id));
+}
+
+#[test]
+fn undo_of_a_whole_accept_sets_nothing_back_open() {
+    let (mut s, id) = writes_and_copies_in_variations();
+    s.accept(id).unwrap().unwrap();
+
+    s.undo().unwrap().unwrap();
+
+    assert!(s.proposal().is_none());
+}
+
+#[test]
+fn a_rest_claude_joined_since_is_set_aside_by_the_undo_as_before() {
+    let (mut s, id) = writes_and_copies_in_variations();
+    s.take_only_bars(id, Some((1, 2)));
+    s.accept(id).unwrap().unwrap();
+    write(&mut s, "Keys", (8, 8), "8.1.000 A5 1/4 v60", Some(ONE), Some(id));
+
+    s.undo().unwrap().unwrap();
+
+    assert!(s.proposal().is_none());
+    assert_eq!((s.set_aside()[0].proposal.id, s.set_aside()[0].why), (id, WhySetAside::Undo));
+}
+
+#[test]
+fn a_newer_proposal_makes_the_piece_undo_an_undo_as_before() {
+    let (mut s, id) = writes_and_copies_in_variations();
+    s.take_only_bars(id, Some((1, 2)));
+    s.accept(id).unwrap().unwrap();
+    let newer = write(&mut s, "Keys", (8, 8), "8.1.000 A5 1/4 v60", None, None);
+    s.reject();
+
+    s.undo().unwrap().unwrap();
+
+    assert!(s.proposal().is_none());
+    assert!(s.set_aside().iter().any(|kept| kept.proposal.id == newer));
+}
+
+#[test]
+fn undo_and_redo_of_a_piece_would_set_nothing_aside() {
+    let (mut s, id) = transforms_and_writes();
+    s.take_only_bars(id, Some((1, 2)));
+    s.accept(id).unwrap().unwrap();
+    let step = *s.done_step_ids().last().unwrap();
+
+    assert!(!s.would_set_aside(&HandStep::Undo));
+    assert!(!s.would_set_aside(&HandStep::UndoStep(step)));
+    s.undo().unwrap().unwrap();
+    assert!(!s.would_set_aside(&HandStep::Redo));
+}
+
+#[test]
+fn claude_is_told_the_proposal_as_it_is_after_the_undo() {
+    let (mut s, id) = transforms_and_writes();
+    s.pick_variation_named("", "only bars 1 to 2").unwrap();
+    s.accept(id).unwrap().unwrap();
+    s.pick_variation_named("", "only bar 5").unwrap();
+    s.accept(id).unwrap().unwrap();
+
+    s.undo().unwrap().unwrap();
+
+    let context = s.chat_context(&[], None);
+    assert!(context.contains(" The user has already accepted bars 1 to 2 of it: those are in the music now, and the rest stays open. The user hears only bar 5 of it changed: accepting takes only those."), "{context}");
 }

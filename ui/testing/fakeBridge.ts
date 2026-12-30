@@ -621,6 +621,18 @@ interface FakePicks {
 
 const PICK_THE_FIRST: FakePicks = { every: 0, byTrack: new Map(), leftOut: new Set(), onlyBars: null };
 
+interface ProposalState {
+  open: ProposalView | null;
+  partsOf: Map<string, FakePart[]>;
+  picks: FakePicks;
+  setAside: SetAsideView[];
+}
+
+interface FakePiece {
+  before: ProposalState;
+  after: ProposalState;
+}
+
 type StartOf = (note: NoteRef) => number | undefined;
 
 const within = ({ startTick, endTick }: TickSpan, tick: number) => tick >= startTick && tick < endTick;
@@ -2705,12 +2717,22 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     },
     async undo(): Promise<EditResult> {
       fake.undoCalls += 1;
-      return fake.respondHistory();
+      const piece = pieceToUndo();
+      if (!piece) return fake.respondHistory();
+      fake.pieces.pop();
+      fake.piecesUndone.push(piece);
+      return withProposalAt(fake.respondHistory(), piece.before);
     },
     async redo(): Promise<EditResult> {
       fake.redoCalls += 1;
-      return fake.respondHistory();
+      const piece = pieceToRedo();
+      if (!piece) return fake.respondHistory();
+      fake.piecesUndone.pop();
+      fake.pieces.push(piece);
+      return withProposalAt(fake.respondHistory(), piece.after);
     },
+    pieces: [] as FakePiece[],
+    piecesUndone: [] as FakePiece[],
     settingsCalls: [] as ProjectSettings[],
     refuseSettings: null as string | null,
     respondSettings: (settings: ProjectSettings): SettingsResult => {
@@ -2812,7 +2834,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       return fake.respondStepUndo(step);
     },
     wouldSetAsideCalls: [] as HandStep[],
-    respondWouldSetAside: (step: HandStep): boolean => !keepsAProposalOpen(step, afterSteps),
+    respondWouldSetAside: (step: HandStep): boolean => !undoesOrRedoesAPiece(step) && !keepsAProposalOpen(step, afterSteps),
     async wouldSetAside(step: HandStep): Promise<boolean> {
       fake.wouldSetAsideCalls.push(step);
       return fake.respondWouldSetAside(step);
@@ -3247,7 +3269,30 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
   function startOf(note: NoteRef): number | undefined {
     return project.notes.find((each) => each.clipId === note.clipId && each.noteId === note.noteId)?.startTick;
   }
+  function proposalState(): ProposalState {
+    return { open: fake.openProposal, partsOf: fake.partsOf, picks: fake.picks, setAside: fake.setAside };
+  }
+  function pieceToUndo(): FakePiece | undefined {
+    const piece = fake.pieces.at(-1);
+    return piece && fake.openProposal === piece.after.open ? piece : undefined;
+  }
+  function pieceToRedo(): FakePiece | undefined {
+    const piece = fake.piecesUndone.at(-1);
+    return piece && fake.openProposal === piece.before.open ? piece : undefined;
+  }
+  function undoesOrRedoesAPiece(step: HandStep): boolean {
+    if (step.type === "undo") return pieceToUndo() !== undefined;
+    return step.type === "redo" && pieceToRedo() !== undefined;
+  }
+  function withProposalAt(result: EditResult, state: ProposalState): EditResult {
+    fake.openProposal = state.open;
+    fake.partsOf = state.partsOf;
+    fake.picks = state.picks;
+    fake.setAside = state.setAside;
+    return { ...result, project: { ...result.project, proposal: state.open, setAside: state.setAside } };
+  }
   function barsAccepted(open: ProposalView, onlyBars: TickSpan): AcceptResult {
+    const before = proposalState();
     const result = fake.respondAccept();
     const restOf = (part: FakePart) => (fake.picks.leftOut.has(part.trackId) ? part : cutAt(part, onlyBars, startOf).rest);
     fake.partsOf = new Map([...fake.partsOf].map(([label, parts]) => [label, parts.flatMap((part) => restOf(part) ?? [])]));
@@ -3256,6 +3301,8 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     const stillTaking = rest.tracks.some((row) => !row.leftOut && row.notes > 0);
     fake.openProposal = stillTaking ? rest : null;
     if (!stillTaking) setTheLeftOutAside(rest);
+    fake.pieces.push({ before, after: proposalState() });
+    fake.piecesUndone = [];
     return { ...result, project: { ...result.project, proposal: fake.openProposal } };
   }
   function keptToSave(): KeptInTheChatFile {

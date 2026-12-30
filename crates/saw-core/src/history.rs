@@ -66,6 +66,10 @@ impl History {
         self.undo.iter().map(|step| step.id).collect()
     }
 
+    pub(crate) fn holds(&self, id: u64) -> bool {
+        self.undo.iter().chain(&self.redo).any(|step| step.id == id)
+    }
+
     pub fn redo_step_id(&self) -> Option<u64> {
         self.redo.last().map(|step| step.id)
     }

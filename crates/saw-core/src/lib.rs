@@ -1251,6 +1251,7 @@ mod sections;
 mod sends;
 mod session;
 mod some_bars;
+mod pieces;
 pub mod singer;
 mod saved_set_aside;
 mod set_aside;

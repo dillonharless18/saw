@@ -62,7 +62,7 @@ proposal writes to is not: the track holds no notes yet, or the change would
 be refused, but the proposal's notes for it would then be pitches no pad
 plays, which could not be accepted, or hits read as pitches, which would mean
 something else. So that step closes the proposal. An empty step, and an undo or redo with nothing to take back
-or put back, still close the proposal.
+or put back, still close the proposal. The undo or redo of an accepted piece of the proposal does not close it either: it puts the proposal back as it was before that piece, or after it (ADR 204).
 
 A proposal that closes in any other way than an accept is set aside, not
 dropped: rejected, closed by a hand edit, an undo or a redo, replaced by a

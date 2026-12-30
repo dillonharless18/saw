@@ -13,6 +13,7 @@ pub fn refused_unless(only_mix: bool, recording: bool) -> Result<(), String> {
 impl SettingsAsked {
     pub fn is_only_mix(&self) -> bool {
         let SettingsAsked {
+            time_signature,
             length_bars,
             cycle_start_bar,
             cycle_end_bar,
@@ -24,7 +25,8 @@ impl SettingsAsked {
             clear_key,
             master_volume: _,
         } = self;
-        length_bars.is_none()
+        time_signature.is_none()
+            && length_bars.is_none()
             && cycle_start_bar.is_none()
             && cycle_end_bar.is_none()
             && cycle_start_beat.is_none()

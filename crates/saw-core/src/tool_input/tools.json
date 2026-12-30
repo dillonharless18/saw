@@ -27,8 +27,8 @@
     "unused": {"track": "", "start_bar": 0, "end_bar": 0}
   },
   "set_project": {
-    "fields": ["length_bars", "cycle_start_bar", "cycle_end_bar", "cycle_start_beat", "cycle_end_beat", "cycle", "tempo_bpm", "key_root", "key_scale", "master_volume"],
-    "unused": {"length_bars": 0, "cycle_start_bar": 0, "cycle_end_bar": 0, "cycle_start_beat": 0, "cycle_end_beat": 0, "tempo_bpm": 0, "key_root": "unchanged", "key_scale": "unchanged", "master_volume": -1},
+    "fields": ["time_signature", "length_bars", "cycle_start_bar", "cycle_end_bar", "cycle_start_beat", "cycle_end_beat", "cycle", "tempo_bpm", "key_root", "key_scale", "master_volume"],
+    "unused": {"time_signature": "unchanged", "length_bars": 0, "cycle_start_bar": 0, "cycle_end_bar": 0, "cycle_start_beat": 0, "cycle_end_beat": 0, "tempo_bpm": 0, "key_root": "unchanged", "key_scale": "unchanged", "master_volume": -1},
     "switches": ["cycle"]
   },
   "change_track": {

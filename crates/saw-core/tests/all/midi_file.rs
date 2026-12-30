@@ -199,6 +199,13 @@ fn the_time_signature_stores_its_denominator_as_a_power_of_two_and_clicks_on_the
 }
 
 #[test]
+fn a_song_whose_time_signature_was_changed_is_written_in_its_new_one() {
+    let mut project = four_four_bars_long(BARS);
+    project.apply(saw_core::Command::SetTimeSignature { time_signature: TimeSignature::new(6, 8) }).unwrap();
+    assert_eq!(time_signature_of(&project), (6, 3, 12, 8));
+}
+
+#[test]
 fn the_first_track_ends_at_the_projects_end() {
     let bytes = written(&four_four_bars_long(BARS));
     let smf = read(&bytes);

@@ -4,7 +4,7 @@ use super::the_old_reverb::refused_if_naming_the_old_reverb;
 use super::fields::{Fields, bar_number, name, number, refused_quoting, text, trimmed, whole, whole_from_one, whole_in, yes_or_no};
 use crate::notation::NOTE_NAMES;
 use crate::sends::LOUDEST_SEND;
-use crate::{AUDIO_WORD, FadeEnd, PointAsked, ValueAsked, ClipChange, CurveSetting, CycleAsked, Cycling, HARD_SIDE, Key, KeyChange, MAX_GLIDE_MS, MixChange, PluginsFound, ProjectSettings, SCALES, SOUNDS, TrackChange, TrackKind};
+use crate::{AUDIO_WORD, FadeEnd, PointAsked, ValueAsked, ClipChange, CurveSetting, CycleAsked, Cycling, HARD_SIDE, Key, KeyChange, MAX_GLIDE_MS, MixChange, PluginsFound, ProjectSettings, SCALES, SOUNDS, TimeSignature, TrackChange, TrackKind};
 
 const NO_KEY: &str = "none";
 pub(super) const UNCHANGED: &str = "unchanged";
@@ -19,9 +19,21 @@ pub struct KeyAsked {
     pub scale: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TimeSignatureAsked {
+    pub numerator: u8,
+    pub denominator: u8,
+}
+
+fn time_signature_asked(value: &serde_json::Value) -> Option<TimeSignatureAsked> {
+    let (numerator, denominator) = text(value)?.trim().split_once('/')?;
+    Some(TimeSignatureAsked { numerator: numerator.trim().parse().ok()?, denominator: denominator.trim().parse().ok()? })
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SettingsAsked {
+    pub time_signature: Option<TimeSignatureAsked>,
     pub length_bars: Option<u32>,
     pub cycle_start_bar: Option<u32>,
     pub cycle_end_bar: Option<u32>,
@@ -76,6 +88,7 @@ fn settings_asked(fields: Fields) -> Option<SettingsAsked> {
     let cycle = cycle_asked(fields)?;
     let (key, clear_key) = key_asked(fields)?;
     Some(SettingsAsked {
+        time_signature: fields.optional("time_signature", time_signature_asked)?,
         length_bars: fields.optional("length_bars", bar_number)?,
         cycle_start_bar: cycle.start_bar,
         cycle_end_bar: cycle.end_bar,
@@ -94,9 +107,16 @@ const CYCLE_BEATS_WITHOUT_ITS_BARS: &str =
 
 const CYCLE_NEEDS_BOTH_BARS_OR_NEITHER: &str = "nothing was changed: give both cycle_start_bar and cycle_end_bar, or neither";
 
+impl TimeSignatureAsked {
+    fn usable(self) -> Result<TimeSignature, String> {
+        TimeSignature::try_new(self.numerator, self.denominator).map_err(|bad| format!("nothing was changed: {bad}"))
+    }
+}
+
 impl SettingsAsked {
     pub fn as_settings(&self) -> Result<ProjectSettings, String> {
         Ok(ProjectSettings {
+            time_signature: self.time_signature.map(TimeSignatureAsked::usable).transpose()?,
             length_bars: self.length_bars,
             cycle: self.cycle_in_bars()?,
             cycling: self.cycle_on.map(Cycling::on_if),
@@ -129,7 +149,8 @@ impl SettingsAsked {
     }
 
     fn asks_for_any(&self) -> bool {
-        self.length_bars.is_some()
+        self.time_signature.is_some()
+            || self.length_bars.is_some()
             || self.cycle_start_bar.is_some()
             || self.cycle_on.is_some()
             || self.tempo_bpm.is_some()
@@ -141,7 +162,7 @@ impl SettingsAsked {
 
 fn set_project_needs() -> String {
     format!(
-        "INVALID_INPUT: set_project needs at least one of length_bars (a whole number from 1), \
+        "INVALID_INPUT: set_project needs at least one of time_signature (such as \"3/4\"), length_bars (a whole number from 1), \
          cycle_start_bar with cycle_end_bar (whole numbers from 1, both or neither; with them, cycle_start_beat and \
          cycle_end_beat, whole numbers from 1, for a cycle that starts or ends inside a bar), cycle (\"on\" or \"off\"), \
          tempo_bpm (a number), the key (key_root, one of {}, with key_scale; or key_root \"{NO_KEY}\" with \

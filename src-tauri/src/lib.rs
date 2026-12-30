@@ -1463,6 +1463,11 @@ mod tests {
         assert_eq!(edit(r#"{"type":"setCycling","on":true}"#), Ok(Command::SetCycling { cycling: Cycling::On }));
         assert_eq!(edit(r#"{"type":"setTempo","bpm":92.5}"#), Ok(Command::SetTempo { bpm: 92.5 }));
         assert_eq!(
+            edit(r#"{"type":"setTimeSignature","timeSignature":{"numerator":3,"denominator":4}}"#),
+            Ok(Command::SetTimeSignature { time_signature: saw_core::TimeSignature::new(3, 4) })
+        );
+        assert!(edit(r#"{"type":"setTimeSignature","timeSignature":{"numerator":3,"denominator":5}}"#).is_err());
+        assert_eq!(
             edit(r#"{"type":"renameTrack","trackId":3,"name":"Lead"}"#),
             Ok(Command::RenameTrack {
                 track: TrackId(3),

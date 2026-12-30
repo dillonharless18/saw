@@ -557,6 +557,7 @@ export interface ScaleInfo {
 }
 
 export interface ProjectSettings {
+  timeSignature: TimeSignature | LeftAsItIs;
   lengthBars: number | LeftAsItIs;
   cycleStartBar: number | LeftAsItIs;
   cycleEndBar: number | LeftAsItIs;
@@ -1008,6 +1009,7 @@ export type EditCommand =
   | { type: "removeTrack"; trackId: TrackId }
   | { type: "moveTrack"; trackId: TrackId; place: number }
   | { type: "setTempo"; bpm: number }
+  | { type: "setTimeSignature"; timeSignature: TimeSignature }
   | { type: "setMasterVolume"; percent: number }
   | { type: "splitClip"; clipId: ClipId; bar: number }
   | { type: "renameClip"; clipId: ClipId; name: string }

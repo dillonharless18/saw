@@ -188,7 +188,8 @@ const FAKE_PROJECT_BARS = 2;
 const ONE_GREY_PIXEL_PNG_BASE64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4nGNoAAAAggCBd81ytgAAAABJRU5ErkJggg==";
 const windowPictured = () => Uint8Array.from(atob(ONE_GREY_PIXEL_PNG_BASE64), (byte) => byte.charCodeAt(0));
 const GLIDE_AT_REST_MS = 50;
-const FAKE_TICKS_PER_BAR = 3_840;
+const FAKE_TICKS_PER_QUARTER = 960;
+const FAKE_TICKS_PER_BAR = 4 * FAKE_TICKS_PER_QUARTER;
 
 
 function liveSettingOn(project: ProjectView, setting: LiveSetting): Partial<ProjectView> {
@@ -1166,6 +1167,7 @@ function cycleSwitched(was: boolean, asked: boolean | null): { on: boolean; line
 }
 
 export const settingsAsked = (changed: Partial<ProjectSettings>): ProjectSettings => ({
+  timeSignature: null,
   lengthBars: null,
   cycleStartBar: null,
   cycleEndBar: null,
@@ -1218,6 +1220,7 @@ const ALWAYS_LEAVES_THE_NOTES_ALONE: Record<EditCommand["type"], boolean> = {
   removeTrack: false,
   moveTrack: true,
   setTempo: true,
+  setTimeSignature: true,
   setMasterVolume: true,
   splitClip: false,
   renameClip: true,
@@ -1393,6 +1396,15 @@ function controlsAsAdded(id: string | undefined): EffectControl[] {
   return asAdded();
 }
 
+export const FAKE_BARS_COUNTED_AFRESH = "Nothing moved: the notes, clips and cycle sound where they did, and the bars are counted afresh";
+
+export function withTimeSignature(project: ProjectView, timeSignature: TimeSignature): ProjectView {
+  const ticksPerBeat = (FAKE_TICKS_PER_QUARTER * 4) / timeSignature.denominator;
+  const ticksPerBar = ticksPerBeat * timeSignature.numerator;
+  const lengthBars = Math.ceil(project.lengthTicks / ticksPerBar);
+  return { ...project, unsaved: true, timeSignature, ticksPerBeat, ticksPerBar, lengthBars, lengthTicks: lengthBars * ticksPerBar };
+}
+
 export function createFakeBridge(project: ProjectView = emptyProject) {
   let transport: TransportView = { playing: false, recording: false, countInBeat: null };
   let afterSteps = project;
@@ -1403,6 +1415,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     toggleCalls: 0,
     commands: [] as EditCommand[],
     respond: (command: EditCommand): EditResult => {
+      afterMixing = command.type === "setTimeSignature" ? withTimeSignature(afterMixing, command.timeSignature) : afterMixing;
       afterMixing = withBusesChanged(withSendsChanged(withTrackColourSet(withTrackMoved(withSoundSettingsSet(afterMixing, command), command), command), command), command);
       return { project: afterMixing, notes: [] };
     },
@@ -2650,6 +2663,13 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     respondSettings: (settings: ProjectSettings): SettingsResult => {
       const changes: string[] = [];
       let after = afterSteps;
+      if (settings.timeSignature !== null) {
+        const was = after;
+        after = withTimeSignature(after, settings.timeSignature);
+        changes.push(`Time signature ${was.timeSignature.numerator}/${was.timeSignature.denominator} → ${settings.timeSignature.numerator}/${settings.timeSignature.denominator}`);
+        if (after.lengthBars !== was.lengthBars) changes.push(`Length ${was.lengthBars} → ${after.lengthBars} bars`);
+        changes.push(FAKE_BARS_COUNTED_AFRESH);
+      }
       if (settings.lengthBars !== null) {
         changes.push(`Length ${after.lengthBars} → ${settings.lengthBars} bars`);
         after = { ...after, lengthBars: settings.lengthBars, lengthTicks: settings.lengthBars * after.ticksPerBar };

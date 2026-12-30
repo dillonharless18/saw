@@ -30,6 +30,7 @@ use crate::bring_back::{BringBackError, BroughtBack, first_seen, listed, rebuilt
 use crate::outside_agent::AppChange;
 use crate::proposer::{Became, LastProposal, Proposer};
 use crate::set_aside::{KeptAnswers, KeptNow, SetAside, WhySetAside, kept_in_turn, kept_with_newest, to_save};
+use crate::time_signature_change::bars_holding;
 use crate::notation::{AN_AUDIO_TRACK, capitalised, SettingsInWords, bars, bars_long, beat_name, its_notes, join_with_and, kept_on_one_line_inside_the_context, no_track_named, quoted, quoted_name};
 use crate::{
     AUDIO_WORD, Automated, CardedCurveEdit, Curve, CurveAsked, CurveUnits, PointAsked, Changed, ClipId, ClipPlacement, CurveAskRefusal, CurveSetting, WholeSetting, Cycling, CountInSwitch, Metronome, Picks, Command, CommandError, History, Key, MAX_BARS, MAX_COUNTER, NoNotesOnAudio, Note, NoteRef, NotesError, Pan, Project, RegionError, RepeatsHeard, SOUNDS, Sound,
@@ -724,6 +725,7 @@ impl std::error::Error for WriteError {}
 
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct ProjectSettings {
+    pub time_signature: Option<TimeSignature>,
     pub length_bars: Option<u32>,
     pub cycle: Option<CycleAsked>,
     pub cycling: Option<Cycling>,
@@ -734,7 +736,8 @@ pub struct ProjectSettings {
 
 impl ProjectSettings {
     fn asks_nothing(&self) -> bool {
-        self.length_bars.is_none()
+        self.time_signature.is_none()
+            && self.length_bars.is_none()
             && self.cycle.is_none()
             && self.cycling.is_none()
             && self.tempo_bpm.is_none()
@@ -756,6 +759,12 @@ impl KeyChange {
             KeyChange::Clear => None,
         }
     }
+}
+
+pub const BARS_COUNTED_AFRESH: &str = "Nothing moved: the notes, clips and cycle sound where they did, and the bars are counted afresh";
+
+fn bars_in(length_ticks: u64, time_signature: TimeSignature) -> u32 {
+    u32::try_from(bars_holding(length_ticks, time_signature)).unwrap_or(u32::MAX)
 }
 
 fn length_that_will_stand(bars: u32) -> Result<Command, SettingsError> {
@@ -783,7 +792,7 @@ impl CycleAsked {
         }
     }
 
-    fn ticks_within(self, project: &Project, length_bars: u32) -> Result<(u64, u64), SettingsError> {
+    fn ticks_within(self, time_signature: TimeSignature, length_bars: u32) -> Result<(u64, u64), SettingsError> {
         let Self { start_bar, start_beat, end_bar, end_beat } = self;
         if !is_run_of_bars_within(start_bar, end_bar, length_bars) {
             return Err(SettingsError::BadLoopBars {
@@ -792,7 +801,7 @@ impl CycleAsked {
                 length_bars,
             });
         }
-        let ticks = BarsAndBeats { start_bar, start_beat, end_bar, end_beat }.ticks_in(project.time_signature())?;
+        let ticks = BarsAndBeats { start_bar, start_beat, end_bar, end_beat }.ticks_in(time_signature)?;
         Ok((ticks.start, ticks.end))
     }
 }
@@ -825,7 +834,7 @@ impl fmt::Display for SettingsError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(NOTHING_CHANGED)?;
         match self {
-            SettingsError::NothingAsked => write!(f, "give at least one of the length, the cycle, the tempo, the key and the master volume"),
+            SettingsError::NothingAsked => write!(f, "give at least one of the time signature, the length, the cycle, the tempo, the key and the master volume"),
             SettingsError::BadLoopBars { first, last, length_bars } => write!(
                 f,
                 "the cycle must run from one bar to the same or a later bar, within bars 1 to {length_bars} \
@@ -2495,9 +2504,13 @@ impl Session {
         let commands = self.settings_commands(settings)?;
         let before = self.project.settings_in_words();
         let audio_before = self.project.audio_on_its_bars();
+        let meter_before = self.project.time_signature();
         let step = self.apply_as_new_step(commands)?;
         let proposal_set_aside = self.close_proposal_if_cut_off();
         let mut changes = self.settings_changed_since(before);
+        if self.project.time_signature() != meter_before {
+            changes.push(BARS_COUNTED_AFRESH.to_string());
+        }
         changes.extend(self.project.audio_moved_on_its_bars_since(&audio_before));
         Ok(SettingsChange { step, changes, proposal_set_aside })
     }
@@ -2524,20 +2537,18 @@ impl Session {
     }
 
     fn settings_commands(&self, settings: ProjectSettings) -> Result<Vec<Command>, SettingsError> {
+        let meter = settings.time_signature.map(|time_signature| Command::SetTimeSignature { time_signature });
+        let counted_in = settings.time_signature.unwrap_or(self.project.time_signature());
         let length = settings.length_bars.map(length_that_will_stand).transpose()?;
-        let length_after = settings.length_bars.unwrap_or(self.project.length_bars());
-        let cycle = settings.cycle.map(|asked| self.cycle_command(asked, length_after)).transpose()?;
+        let length_after = settings.length_bars.unwrap_or_else(|| bars_in(self.project.length_ticks(), counted_in));
+        let cycle = settings.cycle.map(|asked| asked.ticks_within(counted_in, length_after)).transpose()?;
+        let cycle = cycle.map(|(start_tick, end_tick)| Command::SetLoop { start_tick, end_tick });
         let cycling = settings.cycling.map(|cycling| Command::SetCycling { cycling });
         let tempo = settings.tempo_bpm.map(|bpm| Command::SetTempo { bpm });
         let key = settings.key.map(|change| Command::SetKey { key: change.key() });
         let master = settings.master_volume.map(|percent| Command::SetMasterVolume { percent });
-        let commands = [length, cycle, cycling, tempo, key, master].into_iter().flatten().collect();
+        let commands = [meter, length, cycle, cycling, tempo, key, master].into_iter().flatten().collect();
         Ok(self.project.with_the_cycle_on_when_its_range_is_set(commands))
-    }
-
-    fn cycle_command(&self, cycle: CycleAsked, length_bars: u32) -> Result<Command, SettingsError> {
-        let (start_tick, end_tick) = cycle.ticks_within(&self.project, length_bars)?;
-        Ok(Command::SetLoop { start_tick, end_tick })
     }
 
     fn apply_as_new_step(&mut self, commands: Vec<Command>) -> Result<u64, SettingsError> {

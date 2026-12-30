@@ -131,6 +131,7 @@ mod strip_keys;
 mod summaries;
 mod taught_sounds_file;
 mod tempo;
+mod time_signature_changed;
 mod tempo_with_audio_clips;
 mod timing;
 mod tool_input;

@@ -474,7 +474,7 @@ describe("what Claude can do to the project", () => {
     const { properties, required } = setProject!.inputSchema as { properties: Record<string, { type: unknown }>; required: string[] };
     expect(Object.keys(properties).at(-1)).toBe("master_volume");
     expect(Object.keys(properties).filter((field) => field.startsWith("reverb"))).toEqual([]);
-    expect(Object.keys(properties)).toHaveLength(10);
+    expect(Object.keys(properties)).toHaveLength(11);
     expect(required).toEqual(Object.keys(properties));
     expect(tools.map((tool) => tool.name)).toEqual(TOOLS_OFFERED_IN_ORDER);
     const offered = whatTheApiCounts(tools);

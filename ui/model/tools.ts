@@ -28,6 +28,7 @@ import { bundledWays } from "./wordStress/cmudictLoaded";
 import type { WaysOf } from "./wordStress/cmudict";
 import { chosenSounds, wayKeyToSave, waysOffered } from "./wordStress/ways";
 import { chartAsked, fromNumbersAsked, numbersTold, numbersWrite } from "./voicing/nashvilleRun";
+import { OFFERED_TIME_SIGNATURES } from "./timeSignatures";
 import { DRUM_PATTERNS, PATTERN_IDS } from "./drumPatterns/patterns";
 import { patternAsked, patternWrite } from "./drumPatterns/patternRun";
 import { STYLES as SCHEMA_STYLES } from "./galant/realise";
@@ -456,12 +457,12 @@ function setProjectSpec(scales: readonly ScaleInfo[]): ToolSpec {
     name: "set_project",
     strict: true,
     description:
-      "Change the project's settings: its length in bars, the bars the cycle plays (or the beats of them), whether the cycle is on, the tempo, " +
-      `the key and the master volume. Give the ones to change and 0 for the rest ("${UNCHANGED}" for the cycle switch and the key, ` +
-      `${LEAVE_VOLUME} for the master volume); any combination in one call is one step for the user to undo. ` +
+      "Change the project's settings: its time signature, length in bars, the bars the cycle plays (or their beats), whether the cycle is on, the tempo, " +
+      `the key and the master volume. Give the ones to change and 0 for the rest ("${UNCHANGED}" for the time signature, cycle switch and key, ` +
+      `${LEAVE_VOLUME} for the master volume); one call is one step for the user to undo. ` +
       "It takes effect at once (it is not a proposal): the user hears it, sees what changed in the chat, " +
-      "and can undo it there. Length, then cycle, then tempo are applied in that order, so the cycle may " +
-      "name bars that only exist at the new length. Shortening the project hides the notes beyond the new " +
+      "and can undo it there. Time signature, length, cycle, then tempo are applied in that order, so length and cycle " +
+      "count bars of the new signature and of the new length. Shortening the project hides the notes beyond the new " +
       "end without deleting them; lengthening brings them back. Lengthening changes no clip: the new bars " +
       "have no clip until notes are written there. The current values are in the user's " +
       `message. Limits: 1 to ${MAX_BARS} bars; ${MIN_TEMPO} to ${MAX_TEMPO} bpm. The key is a guide for the user ` +
@@ -469,6 +470,13 @@ function setProjectSpec(scales: readonly ScaleInfo[]): ToolSpec {
     inputSchema: {
       type: "object",
       properties: propertiesOf("set_project", {
+        time_signature: {
+          type: "string",
+          enum: [...OFFERED_TIME_SIGNATURES, UNCHANGED],
+          description:
+            "The song's one time signature. Nothing moves: notes, clips and cycle sound where they did, and the bars are counted " +
+            "afresh, so bar numbers said before no longer match; the length rounds up to whole bars.",
+        },
         length_bars: {
           type: "integer",
           description: "The project's new length in bars, or 0 to leave it.",

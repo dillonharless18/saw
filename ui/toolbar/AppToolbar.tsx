@@ -3,6 +3,7 @@ import type { Dispatch, SetStateAction } from "react";
 import { TOOLBAR_KEYS, withKey } from "../appKeys";
 import { GRID_OPTIONS, notesSelectedWord, readoutText, selectionKey, sharedVelocity } from "../appView";
 import { BarsField } from "../BarsField";
+import { TimeSignaturePicker } from "../TimeSignaturePicker";
 import type { Bridge, EditCommand, Hearing, KeyboardName, NoteRef, NoteView, PadView, ProjectView, ProposalView, RecordInput, ScaleInfo, Tick, TrackId, TransportView } from "../bridge";
 import { KeyboardStatus } from "../KeyboardStatus";
 import { KeyPicker } from "../KeyPicker";
@@ -161,11 +162,7 @@ function ProjectFields({
   return (
     <>
       {shown("key") && <KeyPicker projectKey={project.key} scales={scales} onChange={(key) => onEdit({ type: "setKey", key })} />}
-      {shown("meter") && (
-        <p className="muted" style={{ margin: 0 }} aria-label="Time signature" title="The meter is fixed for the project">
-          {project.timeSignature.numerator}/{project.timeSignature.denominator}
-        </p>
-      )}
+      {shown("meter") && <TimeSignaturePicker timeSignature={project.timeSignature} onChange={(timeSignature) => onEdit({ type: "setTimeSignature", timeSignature })} />}
       {shown("bars") && <BarsField bars={project.lengthBars} revision={revision} onChange={(bars) => onEdit({ type: "setLength", bars })} />}
       {shown("tempo") && <TempoField bpm={project.tempoBpm} revision={revision} onChange={(bpm) => onEdit({ type: "setTempo", bpm })} nudge={tempo} />}
     </>

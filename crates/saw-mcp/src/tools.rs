@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use rmcp::model::{JsonObject, Tool, ToolAnnotations};
 use saw_core::tool_input::{PLUGIN_OPERATIONS, STRIP_ICONS, ViewChangeAsked, fields_of, fields_of_each, operations_of, set_notes_behind, set_view};
-use saw_core::{AUDIO_WORD, LOUDEST_SEND, CHAT_WIDTHS, CLICK_LENGTHS_MS, CLICK_SEMITONES, CLICK_VOLUMES, HARD_SIDE, MASTER_AT_REST, MAX_BARS, MAX_GLIDE_MS, MAX_TRANSFORM_OPERATIONS, MAX_TEMPO, MIN_TEMPO, NOTE_NAMES, SCALES, SOUNDS, PaneWidths, SONG_MAP_HEIGHT_AS_BUILT, SONG_MAP_HEIGHTS, Session, TRACK_LIST_WIDTHS, ToolbarItem, sound_setting_ranges_in_words};
+use saw_core::{AUDIO_WORD, LOUDEST_SEND, CHAT_WIDTHS, CLICK_LENGTHS_MS, CLICK_SEMITONES, CLICK_VOLUMES, HARD_SIDE, MASTER_AT_REST, MAX_BARS, MAX_GLIDE_MS, MAX_TRANSFORM_OPERATIONS, MAX_TEMPO, MIN_TEMPO, NOTE_NAMES, OFFERED_TIME_SIGNATURES, SCALES, SOUNDS, PaneWidths, SONG_MAP_HEIGHT_AS_BUILT, SONG_MAP_HEIGHTS, Session, TRACK_LIST_WIDTHS, ToolbarItem, sound_setting_ranges_in_words};
 use serde_json::{Map, Value, json};
 
 use crate::answers::{Asked, bars, overview, plugin_controls, proposals, seen_by};
@@ -110,9 +110,9 @@ an open proposal stays open unless this says otherwise. Change it only when the 
 
 fn set_project_says() -> String {
     format!(
-        "Change the project's settings: its length in bars, the bars the cycle plays (or beats of them), whether the \
-         cycle is on, the tempo, the key and the master volume. Give only the ones to change; together they are one step for the user to undo. Length, then cycle, then \
-         tempo apply in that order, so the cycle may name bars that only exist at the new length. Shortening the project \
+        "Change the project's settings: its time signature, length in bars, the bars the cycle plays (or beats of them), whether the \
+         cycle is on, the tempo, the key and the master volume. Give only the ones to change; together they are one step for the user to undo. Time signature, \
+         length, cycle, then tempo apply in that order, so length and cycle count bars of the new signature and length. Shortening the project \
          hides the notes past its new end without deleting them, and sets aside an open proposal that reaches past it; \
          lengthening brings them back and adds no clip. The key is a guide (its notes are marked in the editor) and \
          changes no notes. Audio does not follow the tempo: an audio clip stays on its bars and plays at its own \
@@ -348,6 +348,7 @@ fn settings_fields() -> Arc<JsonObject> {
     let scales: Vec<&str> = SCALES.iter().map(|scale| scale.id).collect();
     listed_fields(SET_PROJECT, &[], |field| {
         Some(match field {
+            "time_signature" => json!({ "type": "string", "enum": *OFFERED_TIME_SIGNATURES, "description": "The song's one time signature. Nothing moves: notes, clips and the cycle sound where they did, the bars are counted afresh (bar numbers said before no longer match), and the length rounds up to whole bars." }),
             "length_bars" => whole_from_one("The project's new length in bars."),
             "cycle_start_bar" => whole_from_one("The cycle's first bar. Give both cycle bars or neither."),
             "cycle_end_bar" => whole_from_one("The cycle's last bar, included."),

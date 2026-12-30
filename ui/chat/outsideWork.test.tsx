@@ -23,6 +23,7 @@ const SONG = "Song";
 const cursorsWrite: NotesWrite = { track: "Synth", startBar: 1, endBar: 1, notes: "1.1.000 D3 1/8 v100", variation: null, into: null, summary: "A busier bar." };
 
 const fasterTempo: ProjectSettings = {
+  timeSignature: null,
   lengthBars: null,
   cycleStartBar: null,
   cycleEndBar: null,

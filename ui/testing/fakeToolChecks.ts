@@ -1,4 +1,4 @@
-import { CURVE_SETTINGS, type PointAsked, type ClipChange, type CurveSetting, type MixChange, type NoteTransform, type ProjectSettings, type RecordInput, type TrackChange } from "../bridge";
+import { CURVE_SETTINGS, type PointAsked, type ClipChange, type CurveSetting, type MixChange, type NoteTransform, type ProjectSettings, type RecordInput, type TimeSignature, type TrackChange } from "../bridge";
 import { MOST_SENT } from "../sendAmount";
 import {
   type Checked,
@@ -613,7 +613,8 @@ function keyAsked(root: unknown, scale: unknown): KeyAsked | null {
   return note >= 0 && isText(scale) ? { key: { root: note, scale }, clearKey: false } : null;
 }
 
-const asksForAnySetting = ({ lengthBars, cycleStartBar, cycleOn, tempoBpm, key, clearKey, masterVolume }: ProjectSettings) =>
+const asksForAnySetting = ({ timeSignature, lengthBars, cycleStartBar, cycleOn, tempoBpm, key, clearKey, masterVolume }: ProjectSettings) =>
+  timeSignature !== null ||
   lengthBars !== null ||
   cycleStartBar !== null ||
   cycleOn !== null ||
@@ -623,7 +624,7 @@ const asksForAnySetting = ({ lengthBars, cycleStartBar, cycleOn, tempoBpm, key, 
   masterVolume !== null;
 
 const SET_PROJECT_NEEDS =
-  "INVALID_INPUT: set_project needs at least one of length_bars (a whole number from 1), " +
+  'INVALID_INPUT: set_project needs at least one of time_signature (such as "3/4"), length_bars (a whole number from 1), ' +
   "cycle_start_bar with cycle_end_bar (whole numbers from 1, both or neither; with them, cycle_start_beat and " +
   'cycle_end_beat, whole numbers from 1, for a cycle that starts or ends inside a bar), cycle ("on" or "off"), tempo_bpm (a number), ' +
   `the key (key_root, one of ${NOTE_NAMES.join(" ")}, with key_scale; or key_root "${NO_KEY}" with ` +
@@ -631,12 +632,22 @@ const SET_PROJECT_NEEDS =
   `0 leaves a setting alone, "${UNCHANGED}" leaves the cycle or ` +
   `the key alone, and ${LEAVE_VOLUME} the master volume.`;
 
+const TIME_SIGNATURE_WRITTEN = /^\s*(\d+)\s*\/\s*(\d+)\s*$/;
+
+function timeSignatureAsked(asked: unknown): { timeSignature: TimeSignature | null } | null {
+  if (asked === undefined || asked === null) return { timeSignature: null };
+  const written = typeof asked === "string" ? TIME_SIGNATURE_WRITTEN.exec(asked) : null;
+  return written ? { timeSignature: { numerator: Number(written[1]), denominator: Number(written[2]) } } : null;
+}
+
 function settingsAsked(asked: Fields): ProjectSettings | null {
   const { length_bars, tempo_bpm, key_root, key_scale, cycle: cycleOn = null, master_volume = null } = asked;
   const cycle = cycleAsked(asked);
   const key = keyAsked(key_root, key_scale);
-  if (!isBarOrNone(length_bars) || !isTempoOrNone(tempo_bpm) || !cycle || !isSwitchOrLeft(cycleOn) || !key || !isVolumeOrLeft(master_volume)) return null;
+  const meter = timeSignatureAsked(asked.time_signature);
+  if (!meter || !isBarOrNone(length_bars) || !isTempoOrNone(tempo_bpm) || !cycle || !isSwitchOrLeft(cycleOn) || !key || !isVolumeOrLeft(master_volume)) return null;
   return {
+    ...meter,
     lengthBars: length_bars,
     ...cycle,
     cycleOn,

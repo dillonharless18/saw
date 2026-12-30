@@ -540,7 +540,7 @@ impl Key {
     }
 }
 
-pub(crate) type SettingsInWords = [SettingInWords; 6];
+pub(crate) type SettingsInWords = [SettingInWords; 7];
 
 impl SettingInWords {
     pub(crate) fn changed_to(&self, after: &SettingInWords) -> String {
@@ -556,6 +556,11 @@ impl SettingInWords {
 impl Project {
     pub(crate) fn settings_in_words(&self) -> SettingsInWords {
         [
+            SettingInWords {
+                name: "Time signature",
+                value: format!("{}/{}", self.time_signature.numerator, self.time_signature.denominator),
+                unit: "",
+            },
             SettingInWords {
                 name: "Length",
                 value: self.length_bars.to_string(),

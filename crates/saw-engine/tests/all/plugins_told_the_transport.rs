@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use saw_core::{Clip, Note, Project, Sound, TimeSignature, TrackId};
+use saw_core::{Clip, Command, Note, Project, Sound, TimeSignature, TrackId};
 use saw_engine::{
     AudioProcessor, Effect, EngineHandle, HeardLater, Instrument, Looped, NoteEvent, PlayingThrough, Sequence, Stereo, Transport, create_engine,
     render_to_the_end_through,
@@ -141,6 +141,22 @@ fn while_playing_each_run_is_told_playing_at_its_first_frame_with_the_tempo_time
     assert_eq!(runs.len(), 3 * A_CALL.div_ceil(512), "runs are cut inside callbacks at the most a block holds, not at the notes");
     assert_eq!(runs[0].now, Transport { playing: true, frame: 0, tempo_bpm: 120.0, meter: TimeSignature::new(3, 4), looped: Some(TWO_LOOPED_BARS) });
     each_run_starts_where_the_last_ended(&runs);
+}
+
+#[test]
+fn a_time_signature_changed_while_playing_is_told_on_the_next_run_with_the_cycle_where_it_was() {
+    let (mut project, track) = a_song_at(120.0);
+    let (mut handle, mut processor, log) = an_engine_through(&project, track);
+    handle.play();
+    rendered(&mut processor, A_CALL);
+    project.apply(Command::SetTimeSignature { time_signature: TimeSignature::new(6, 8) }).unwrap();
+
+    handle.load(Sequence::from_project(&project, SAMPLE_RATE));
+    taken(&log);
+    rendered(&mut processor, A_CALL);
+
+    let now = taken(&log)[0].now;
+    assert_eq!((now.meter, now.looped), (TimeSignature::new(6, 8), Some(TWO_LOOPED_BARS)));
 }
 
 #[test]

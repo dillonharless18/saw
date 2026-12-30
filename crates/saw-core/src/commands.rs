@@ -79,6 +79,13 @@ pub enum Command {
     SetTempo {
         bpm: f64,
     },
+    SetTimeSignature {
+        time_signature: TimeSignature,
+    },
+    RestoreTimeSignature {
+        time_signature: TimeSignature,
+        bars: u32,
+    },
     SetMasterVolume {
         percent: u8,
     },
@@ -337,6 +344,8 @@ impl Command {
             | Command::SetTempo { .. }
             | Command::SetMasterVolume { .. }
             | Command::SetLength { .. }
+            | Command::SetTimeSignature { .. }
+            | Command::RestoreTimeSignature { .. }
             | Command::RestoreExtent { .. }
             | Command::SetKey { .. }
             | Command::SetTone { .. }
@@ -536,6 +545,9 @@ pub enum CommandError {
     DrumNotesHaveNoLength(NoteRef),
     BadLength { bars: u32 },
     BadTempo,
+    BadTimeSignature(crate::BadTimeSignature),
+    TooManyBarsIn { time_signature: TimeSignature, bars: u64 },
+    CycleShorterThanABeatOf { time_signature: TimeSignature },
     NoStep,
     BadSwing(SwingRefusal),
     BadTrackName { name: String },
@@ -652,6 +664,17 @@ impl fmt::Display for CommandError {
             CommandError::TooLong(r) => write!(f, "{} would be longer than {MAX_TICKS} ticks", describe(r)),
             CommandError::DrumNotesHaveNoLength(r) => write!(f, "{} is on a drum track, whose notes have no length to snap", describe(&Some(*r))),
             CommandError::BadLength { bars } => write!(f, "a project must be 1 to {MAX_BARS} bars long (got {bars})"),
+            CommandError::BadTimeSignature(bad) => write!(f, "{bad}"),
+            CommandError::TooManyBarsIn { time_signature: ts, bars } => write!(
+                f,
+                "in {}/{} the song would be {bars} bars long, and a song is at most {MAX_BARS} bars: shorten it first",
+                ts.numerator, ts.denominator
+            ),
+            CommandError::CycleShorterThanABeatOf { time_signature: ts } => write!(
+                f,
+                "the cycle is shorter than a beat of {}/{}, and a cycle lasts a beat at least: lengthen the cycle first",
+                ts.numerator, ts.denominator
+            ),
             CommandError::NoStep => f.write_str("notes cannot be quantised to a step of no length"),
             CommandError::BadSwing(refusal) => write!(f, "{refusal}"),
             CommandError::ClipsDoNotFit => f.write_str(CLIPS_DO_NOT_FIT),
@@ -1403,6 +1426,8 @@ impl Project {
             Command::SetLyrics { notes } => self.set_lyrics(notes),
             Command::SetLength { bars } => self.set_length(bars),
             Command::SetTempo { bpm } => self.set_tempo(bpm),
+            Command::SetTimeSignature { time_signature } => self.set_time_signature(time_signature),
+            Command::RestoreTimeSignature { time_signature, bars } => self.restore_time_signature(time_signature, bars),
             Command::SetMasterVolume { percent } => self.set_master_volume(percent),
             Command::AddTrack { name, kind } => self.add_track_of(name, kind),
             Command::DuplicateTrack { track, name } => self.duplicate_track(track, name),
@@ -2737,6 +2762,8 @@ impl Project {
             Command::SetLoop { start_tick, end_tick } => (*start_tick, *end_tick) == self.loop_range,
             Command::SetCycling { cycling } => *cycling == self.cycling,
             Command::SetTempo { bpm } => *bpm == self.tempo_bpm,
+            Command::SetTimeSignature { time_signature } => *time_signature == self.time_signature,
+            Command::RestoreTimeSignature { time_signature, bars } => *time_signature == self.time_signature && *bars == self.length_bars,
             Command::SetMasterVolume { percent } => *percent == self.master_volume(),
             Command::SetKey { key } => *key == self.key,
             Command::SetTone { tone } => *tone == self.tone,
@@ -2913,7 +2940,7 @@ fn clip_beyond_reach(tracks: &[Track], clips: &[(ClipId, Clip)]) -> Option<ClipI
     placed.or_else(|| clips.iter().find(|(_, clip)| clip.length_ticks > MAX_TICKS).map(|(id, _)| *id))
 }
 
-fn check_length(bars: u32) -> Result<(), CommandError> {
+pub(crate) fn check_length(bars: u32) -> Result<(), CommandError> {
     if !(1..=MAX_BARS).contains(&bars) {
         return Err(CommandError::BadLength { bars });
     }

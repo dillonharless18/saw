@@ -19,6 +19,7 @@ const WORDS: Partial<Record<EditCommand["type"], string>> = {
   setKey: "Could not change the key",
   setLength: "Could not change the project's length",
   setTempo: "Could not change the tempo",
+  setTimeSignature: "Could not change the time signature",
   editCurve: "Could not change the automation",
 };
 

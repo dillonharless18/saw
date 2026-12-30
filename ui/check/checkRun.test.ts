@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { project } from "../testing/rollFixture";
 import { type CheckReport, type CheckShell, type CheckStep, WRITTEN_OUTSIDE_THE_FOLDER, STEP_MS, pictureMatchesPage, pictureNameOf, playScript } from "./checkRun";
-import { controlRead, isDarker, isOnTheLeftAlone } from "./scripts";
+import { controlRead, isDarker, isOnTheLeftAlone, soundsTheSame } from "./scripts";
 
 function shellFor(script: string, { outOfTime = () => new Promise<never>(() => {}) }: { outOfTime?: CheckShell["outOfTime"] } = {}) {
   const happened: string[] = [];
@@ -157,6 +157,9 @@ describe("judging an export", () => {
   it("calls a filtered stem darker only when it is clearly less bright and both were heard", () => {
     expect(isDarker(measured(0.2, 0.2, 0.01), measured(0.3, 0.3, 0.1))).toBe(true);
     expect(isDarker(measured(0.2, 0.2, 0.09), measured(0.3, 0.3, 0.1))).toBe(false);
+    expect(soundsTheSame(measured(0.3, 0.3, 0.1), measured(0.3, 0.3, 0.1))).toBe(true);
+    expect(soundsTheSame(measured(0.2, 0.3, 0.1), measured(0.3, 0.3, 0.1))).toBe(false);
+    expect(soundsTheSame(measured(0, 0, 0), measured(0, 0, 0))).toBe(false);
     expect(isDarker(measured(0, 0, 0), measured(0.3, 0.3, 0.1))).toBe(false);
   });
 

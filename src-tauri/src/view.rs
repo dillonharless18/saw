@@ -975,6 +975,9 @@ pub(crate) enum CommandDto {
     SetTempo {
         bpm: f64,
     },
+    SetTimeSignature {
+        time_signature: TimeSignatureDto,
+    },
     SetMasterVolume {
         percent: u8,
     },
@@ -1241,6 +1244,7 @@ impl TryFrom<CommandDto> for Command {
             CommandDto::SetCycle { start_tick, end_tick } => Command::SetLoop { start_tick, end_tick },
             CommandDto::SetCycling { on } => Command::SetCycling { cycling: Cycling::on_if(on) },
             CommandDto::SetTempo { bpm } => Command::SetTempo { bpm },
+            CommandDto::SetTimeSignature { time_signature } => Command::SetTimeSignature { time_signature: time_signature.asked()? },
             CommandDto::SetMasterVolume { percent } => Command::SetMasterVolume { percent },
             CommandDto::RenameTrack { track_id, name } => Command::RenameTrack {
                 track: TrackId(track_id),

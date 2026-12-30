@@ -1033,7 +1033,7 @@ mod tests {
     use std::sync::Mutex;
 
     use super::*;
-    use saw_core::{MAX_TRANSFORM_OPERATIONS, TransformError, PluginsFound, PointAsked, ClipChange, CurveSetting, Command, CycleAsked, Key, MixChange, ProjectSettings, Sound, TrackChange, TrackKind};
+    use saw_core::{MAX_TRANSFORM_OPERATIONS, TransformError, PluginsFound, PointAsked, ClipChange, CurveSetting, Command, CycleAsked, Key, MixChange, ProjectSettings, Sound, TimeSignature, TrackChange, TrackKind};
     use crate::testing::{DEMO_BAR_1_REWRITE, demo_session, edit_result, keys_of, note, page_json, rewrite_bar_1};
 
     fn track_changed(session: &mut Session, change: &TrackChangeAsked, found: &PluginsFound) -> Result<(String, SettingsChange), String> {
@@ -1358,6 +1358,7 @@ mod tests {
         assert_eq!(
             settings(r#"{"lengthBars":8,"cycleStartBar":1,"cycleEndBar":4,"tempoBpm":90.0,"key":{"root":9,"scale":"minor"},"clearKey":false}"#),
             Ok(ProjectSettings {
+                time_signature: None,
                 length_bars: Some(8),
                 cycle: Some(CycleAsked::bars(1, 4)),
                 cycling: None,
@@ -1378,6 +1379,11 @@ mod tests {
             })
         );
         assert_eq!(settings(&format!(r#"{{{NO_SETTINGS},"key":null,"clearKey":false}}"#)), Ok(ProjectSettings::default()));
+        assert_eq!(
+            settings(&format!(r#"{{{NO_SETTINGS},"timeSignature":{{"numerator":6,"denominator":8}},"key":null,"clearKey":false}}"#)),
+            Ok(ProjectSettings { time_signature: Some(TimeSignature::new(6, 8)), ..ProjectSettings::default() })
+        );
+        assert!(settings(&format!(r#"{{{NO_SETTINGS},"timeSignature":{{"numerator":4,"denominator":3}},"key":null,"clearKey":false}}"#)).is_err());
     }
 
     #[test]

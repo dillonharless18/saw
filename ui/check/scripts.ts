@@ -23,6 +23,11 @@ export function isDarker(filtered: Measured, open: Measured): boolean {
   return filtered.left > HEARD && open.left > HEARD && filtered.brightness < open.brightness * DARKER_BY;
 }
 
+export function soundsTheSame(after: Measured, before: Measured): boolean {
+  const near = (a: number, b: number) => Math.abs(a - b) <= Math.max(Math.abs(b) * KEPT_WITHIN, HEARD);
+  return before.left > HEARD && near(after.left, before.left) && near(after.right, before.right) && near(after.brightness, before.brightness);
+}
+
 export function isOnTheLeftAlone(measured: Measured): boolean {
   return measured.left > HEARD && measured.right < measured.left / ONE_SIDE_BY;
 }
@@ -237,6 +242,24 @@ const seventiethTrackMixesOnItsOwn: CheckStep = {
   },
 };
 
+const THREE_FOUR = { numerator: 3, denominator: 4 };
+const TWELVE_BEATS_IN_FOUR_FOUR = 3;
+
+const timeSignatureMovesNothing: CheckStep = {
+  name: "a song exports the same after its time signature changes from 4/4 to 3/4",
+  run: async (run) => {
+    const track = await synthWithANote(run, await freshProject(run));
+    const project = await edited(run, { type: "setLength", bars: TWELVE_BEATS_IN_FOUR_FOUR });
+    const before = stemOf(await run.core.exportMeasured("in-4-4", false), track.name);
+    const changed = await edited(run, { type: "setTimeSignature", timeSignature: THREE_FOUR });
+    sure(changed.lengthTicks === project.lengthTicks, `${project.lengthBars} bars of 4/4 became ${changed.lengthBars} bars of 3/4, not ${project.lengthTicks / changed.ticksPerBar}`);
+    const after = stemOf(await run.core.exportMeasured("in-3-4", false), track.name);
+    run.note(`in 4/4 ${JSON.stringify(before)}, in 3/4 ${JSON.stringify(after)}`);
+    sure(soundsTheSame(after, before), `in 4/4 ${JSON.stringify(before)}, in 3/4 ${JSON.stringify(after)}`);
+    await run.picture("in-3-4");
+  },
+};
+
 const oldProjectsOpen: CheckStep = {
   name: "projects saved by older versions of SAW open",
   run: async (run) => {
@@ -295,7 +318,7 @@ const hangs: CheckStep = {
 };
 
 export const SCRIPTS: Scripts = {
-  smoke: [pageDraws, lowpassLoads, duplicateKeepsTheSetting, filterSurvivesSaveAndReopen, exportIsDarker, seventiethTrackMixesOnItsOwn, oldProjectsOpen, tableReplyDraws, mainScreenInEachTheme],
+  smoke: [pageDraws, lowpassLoads, duplicateKeepsTheSetting, filterSurvivesSaveAndReopen, exportIsDarker, seventiethTrackMixesOnItsOwn, timeSignatureMovesNothing, oldProjectsOpen, tableReplyDraws, mainScreenInEachTheme],
   "fails-on-purpose": [pageDraws, failsOnPurpose],
   hangs: [pageDraws, hangs],
 };

@@ -1257,6 +1257,8 @@ pub mod storage;
 mod strip;
 pub mod tool_input;
 mod toolbar;
+mod time_signature_change;
+pub use time_signature_change::OFFERED_TIME_SIGNATURES;
 mod transform;
 
 pub use audio_import::{AudioOnto, PickedAudio};
@@ -1328,7 +1330,7 @@ pub use repeats::RepeatsHeard;
 pub use scale::{Key, NoSuchKey, SCALES, Scale};
 pub use transform::{ClipEdge, MAX_TRANSFORM_OPERATIONS, Transform, TransformError, TransformTarget, within_the_operations_cap};
 pub use session::{
-    BarsCopied, BarsCopy, ClipChange, ClipChangeError, FadeEnd, CopyError, CycleAsked, NotesCopy, HandStep, Hearing, KeyChange, MAX_NOTES_GAINED, MAX_VARIATIONS, MixChange, NO_PLUGINS_RUNNING, CHANGED_WHILE_SET, MixDone, MixError, NotesTransform, NotesWrite, PickError, Picked, PickedRow, ProjectSettings, Proposal, SavePoint, Session, SettingsChange, SettingsError,
+    BarsCopied, BarsCopy, ClipChange, ClipChangeError, FadeEnd, CopyError, CycleAsked, NotesCopy, HandStep, Hearing, KeyChange, MAX_NOTES_GAINED, MAX_VARIATIONS, MixChange, NO_PLUGINS_RUNNING, CHANGED_WHILE_SET, MixDone, MixError, NotesTransform, NotesWrite, PickError, Picked, PickedRow, ProjectSettings, Proposal, BARS_COUNTED_AFRESH, SavePoint, Session, SettingsChange, SettingsError,
     Part, Takes, TrackChange, TrackChangeError, TrackPlaying, Variation, WriteError,
 };
 pub use outside_agent::{AppChange, OutsideAgent};

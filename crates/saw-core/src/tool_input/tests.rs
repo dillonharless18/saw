@@ -273,11 +273,21 @@ fn set_project_reads_the_settings_named_the_rest_left_alone() {
     assert_eq!(
         asked("set_project", json!({ "tempo_bpm": 96.5, "key_root": "F#", "key_scale": "dorian" })),
         json!({
-            "lengthBars": null, "cycleStartBar": null, "cycleEndBar": null, "cycleStartBeat": null, "cycleEndBeat": null, "cycleOn": null,
+            "timeSignature": null, "lengthBars": null, "cycleStartBar": null, "cycleEndBar": null, "cycleStartBeat": null, "cycleEndBeat": null, "cycleOn": null,
             "tempoBpm": 96.5, "key": { "root": 6, "scale": "dorian" }, "clearKey": false, "masterVolume": null
         })
     );
     assert_eq!(asked("set_project", json!({ "key_root": "none" }))["clearKey"], json!(true));
+}
+
+#[test]
+fn set_project_reads_a_time_signature_as_its_two_numbers_and_unchanged_as_leaving_it() {
+    assert_eq!(asked("set_project", json!({ "time_signature": "6/8" }))["timeSignature"], json!({ "numerator": 6, "denominator": 8 }));
+    let left = super::fields_read_for("set_project", &json!({ "time_signature": "unchanged", "tempo_bpm": 90 }));
+    assert_eq!(asked("set_project", left)["timeSignature"], json!(null));
+    for wrong in [json!({ "time_signature": "waltz" }), json!({ "time_signature": "3/" }), json!({ "time_signature": 3 })] {
+        assert!(refusal("set_project", wrong.clone()).starts_with("INVALID_INPUT: set_project needs"), "{wrong}");
+    }
 }
 
 #[test]
@@ -316,7 +326,7 @@ fn set_project_reads_the_cycle_turned_on_or_off_alone() {
 
 #[test]
 fn set_project_refuses_asking_for_nothing_a_flat_or_beats_without_their_bars() {
-    let words = "INVALID_INPUT: set_project needs at least one of length_bars (a whole number from 1), cycle_start_bar with cycle_end_bar \
+    let words = "INVALID_INPUT: set_project needs at least one of time_signature (such as \"3/4\"), length_bars (a whole number from 1), cycle_start_bar with cycle_end_bar \
 (whole numbers from 1, both or neither; with them, cycle_start_beat and cycle_end_beat, whole numbers from 1, for a cycle that starts or ends inside a bar), \
 cycle (\"on\" or \"off\"), tempo_bpm (a number), the key (key_root, one of C C# D D# E F F# G G# A A# B, with key_scale; or key_root \"none\" with key_scale \"unchanged\"), \
 master_volume (a whole number from 0 to 100); 0 leaves a setting alone, \"unchanged\" leaves the cycle or \

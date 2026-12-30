@@ -22,7 +22,7 @@ async function renderApp(open: ProjectView = project, scripts: Script[] = []) {
 }
 
 const dialog = () => screen.queryByRole("dialog", { name: "New project" });
-const meter = () => screen.getByLabelText("Time signature").textContent;
+const meter = () => (screen.getByLabelText("Time signature") as HTMLSelectElement).value;
 const field = (label: string) => (screen.getByLabelText(label) as HTMLInputElement).value;
 
 describe("starting a new project", () => {

@@ -48,6 +48,10 @@ _Avoid_: MIDI device, controller, port
 The notes of a take's current pass drawn on the track being recorded as they are played, each held key's note reaching the playhead, before the pass joins the project. Drawn dimmer than notes and only on that track, under the words of the notes they lie on (ADR 114); nothing selects or edits them, and a hum shows none. The engine sends a held mark (`Recorded::Held`) when a key goes down while recording; the shell sends the page `live-notes`.
 _Avoid_: ghost notes, preview notes, pending notes
 
+**Time signature**:
+The song's one meter, such as 4/4, 3/4 or 6/8: how many beats make a bar and which note is the beat. It is chosen in New Project and changed in the toolbar's Project zone or by Claude's `set_project`; a change moves nothing, since every note, clip, curve and the cycle are held in ticks, and only the bar lines, the grid and the bar numbers are drawn afresh. The song's length, held in bars, rounds up to whole bars of the new meter, so nothing is cut (ADR 193). A song has no change of meter partway through. The core's command is `SetTimeSignature`.
+_Avoid_: meter change (there is one meter a song), metre
+
 **Beat**:
 One count of the meter: a quarter note in 4/4, an eighth note in 6/8 (`ticks_per_beat`). A position inside a bar, for the cycle and for a selection Claude makes in bars, is given as a beat counted from 1, the last beat included; Claude gives 0 for the bar line at the start or the whole bar at the end. The core reads bars and beats into ticks with `BarsAndBeats`, and refuses a beat past the meter or a start after the end within one bar.
 _Avoid_: Count (the metronome's word for the beat it clicks), step (a Grid step)

@@ -426,6 +426,7 @@ describe("the set_project tool", () => {
     const { inputSchema } = setProjectTool(createFakeBridge(), () => {}).spec;
     expect(inputSchema).toMatchObject({
       required: [
+        "time_signature",
         "length_bars",
         "cycle_start_bar",
         "cycle_end_bar",

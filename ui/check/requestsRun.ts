@@ -23,6 +23,7 @@ const SETTLED_FOR_MS = 1_500;
 const CARD_SETTLES_WITHIN_MS = 10_000;
 const MOST_CARDS = 6;
 const OPENS_WITHIN_MS = 60_000;
+const DRAWN_AFTER_OPENING_MS = 2_000;
 const LOOK_EVERY_MS = 100;
 
 export interface RequestsPlan {
@@ -326,6 +327,7 @@ async function keptAfterwards(shell: RequestsShell, name: string): Promise<Parti
 export async function playRequest(shell: RequestsShell, recorder: Recorder, trying: Trying): Promise<KeptResult> {
   const started = shell.now();
   await shell.opened;
+  await shell.wait(DRAWN_AFTER_OPENING_MS);
   await waitFor(shell, "the start song open and the chat drawn", shell.page.isDrawn, OPENS_WITHIN_MS);
   await shell.bridge.setBrain({ provider: "anthropic", model: trying.next.model, effort: trying.effort });
   const outcome = await played(shell, recorder, trying).catch((error: unknown): Partial<KeptResult> => ({ verdict: "did not finish", checks: [{ what: failureOf(error), held: false }] }));

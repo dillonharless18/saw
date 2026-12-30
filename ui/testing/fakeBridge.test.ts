@@ -62,7 +62,7 @@ describe("the fake bridge's writeNotes", () => {
       id: 1,
       variations: [{ label: "" }],
       pickedForAll: 0,
-      tracks: [{ trackId: 2, picked: 0, name: "Bass", notes: 3, kinds: [{ kind: "new", notes: 2 }, { kind: "removed", notes: 1 }], summary: "" }],
+      tracks: [{ trackId: 2, picked: 0, leftOut: false, name: "Bass", notes: 3, kinds: [{ kind: "new", notes: 2 }, { kind: "removed", notes: 1 }], summary: "" }],
       parts: [{ ...fake.nextProposal, trackId: 2 }],
       hearing: "proposal",
       notApplied: null,

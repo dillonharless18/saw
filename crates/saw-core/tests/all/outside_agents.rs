@@ -248,7 +248,7 @@ fn an_apps_last_proposal_reports_accepted() {
 
     s.accept(id).unwrap();
 
-    assert_eq!(last_of(&mut s, CURSOR), Some(LastProposal { id, became: Became::Accepted }));
+    assert_eq!(last_of(&mut s, CURSOR), Some(LastProposal { id, became: Became::Accepted { taken: vec!["Synth".to_string()], left_out: vec![] } }));
 }
 
 #[test]
@@ -293,7 +293,7 @@ fn each_app_keeps_its_own_last_proposal() {
 
     s.accept(zeds).unwrap();
 
-    assert_eq!(last_of(&mut s, ZED), Some(LastProposal { id: zeds, became: Became::Accepted }));
+    assert_eq!(last_of(&mut s, ZED), Some(LastProposal { id: zeds, became: Became::Accepted { taken: vec!["Synth".to_string()], left_out: vec![] } }));
     assert_eq!(last_of(&mut s, CURSOR).map(|last| last.id), Some(cursors));
 }
 

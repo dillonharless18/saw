@@ -786,7 +786,7 @@ mod chat {
         vec![
             says(Speaker::User, "make it busier\nand a bit faster"),
             ChatEntry {
-                proposal: Some(PastProposal::Accepted { variation: Some("Busy".to_string()), added: 12, undone: false, tracks }),
+                proposal: Some(PastProposal::Accepted { variation: Some("Busy".to_string()), added: 12, undone: false, tracks, left_out: Vec::new(), id: None }),
                 settings: vec![
                     PastSettingsChange { changes: vec!["Tempo 120 → 126 bpm".to_string()], undone: false },
                     PastSettingsChange { changes: vec!["Length 4 → 8 bars".to_string()], undone: true },
@@ -795,7 +795,7 @@ mod chat {
             },
             ChatEntry { proposal: Some(PastProposal::Discarded), ..says(Speaker::Claude, "Another go.") },
             ChatEntry {
-                proposal: Some(PastProposal::Accepted { variation: None, added: 1, undone: true, tracks: Vec::new() }),
+                proposal: Some(PastProposal::Accepted { variation: None, added: 1, undone: true, tracks: Vec::new(), left_out: Vec::new(), id: None }),
                 ..says(Speaker::Claude, "One note.")
             },
             says(Speaker::Notice, "The reply was cut off before it finished."),
@@ -1260,7 +1260,7 @@ mod chat {
         let row = PastTrackChange { name: String::new(), notes: 0, kinds: Vec::new(), summary: String::new() };
         let mut tracks = vec![row; rows];
         tracks[0].kinds = vec![kind("new", 0); kinds_in_the_first];
-        let proposal = PastProposal::Accepted { variation: None, added: 0, undone: false, tracks };
+        let proposal = PastProposal::Accepted { variation: None, added: 0, undone: false, tracks, left_out: Vec::new(), id: None };
         vec![ChatEntry { proposal: Some(proposal), ..says(Speaker::Claude, "") }]
     }
 
@@ -1305,7 +1305,7 @@ mod chat {
         assert_eq!(
             common::chat_opened_from(before_undone).unwrap().entries,
             vec![ChatEntry {
-                proposal: Some(PastProposal::Accepted { variation: None, added: 2, undone: false, tracks: Vec::new() }),
+                proposal: Some(PastProposal::Accepted { variation: None, added: 2, undone: false, tracks: Vec::new(), left_out: Vec::new(), id: None }),
                 ..says(Speaker::Claude, "Here.")
             }]
         );

@@ -146,8 +146,8 @@ describe("a saved chat's accepted card", () => {
 describe("a track with no summary", () => {
   it("shows no summary line on its row", () => {
     const rows = [
-      { trackId: 1, picked: 0, name: "Keys", notes: 2, kinds: [{ kind: "new", notes: 2 }], summary: "" },
-      { trackId: 2, picked: 0, name: "Bass", notes: 1, kinds: [{ kind: "new", notes: 1 }], summary: BASS_SAID },
+      { trackId: 1, picked: 0, leftOut: false, name: "Keys", notes: 2, kinds: [{ kind: "new", notes: 2 }], summary: "" },
+      { trackId: 2, picked: 0, leftOut: false, name: "Bass", notes: 1, kinds: [{ kind: "new", notes: 1 }], summary: BASS_SAID },
     ];
     const open = { id: 1, variations: [{ label: "" }], pickedForAll: 0, tracks: rows, parts: [], hearing: "proposal" as const, notApplied: null };
 

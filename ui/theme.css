@@ -732,6 +732,10 @@ select:disabled {
   transform: rotate(45deg);
 }
 
+.proposal-card.is-accepted .proposal-fold {
+  flex-basis: 12em;
+}
+
 .proposal-details:not([hidden]) {
   display: flex;
   flex-direction: column;
@@ -837,6 +841,23 @@ select:disabled {
   border-color: var(--note-proposed);
   color: var(--text);
   font-weight: 600;
+}
+
+.proposal-row-take {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.proposal-row-take[aria-checked="true"] {
+  border-color: var(--note-proposed);
+  color: var(--text);
+}
+
+.proposal-tracks li.is-left-out .proposal-row-counts {
+  color: var(--text-muted);
 }
 
 .readout {

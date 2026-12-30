@@ -25,6 +25,7 @@ pub enum WhySetAside {
     ClipChange,
     CutOff,
     Saved,
+    LeftOut,
 }
 
 #[derive(Debug, Clone, PartialEq)]

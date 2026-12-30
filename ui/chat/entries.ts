@@ -21,6 +21,7 @@ export interface AcceptedProposal {
   added: number;
   step: number | null;
   tracks: readonly TrackRow[];
+  leftOut?: readonly string[];
 }
 
 export interface AcceptedCard {
@@ -28,6 +29,7 @@ export interface AcceptedCard {
   added: number;
   standing: Standing;
   tracks: readonly TrackRow[] | undefined;
+  leftOut?: readonly string[];
 }
 
 export interface Cards {
@@ -92,12 +94,14 @@ export function savedEntry(entry: Entry, accepted: readonly AcceptedProposal[], 
 function savedProposal(link: ProposalLink, accepted: readonly AcceptedProposal[], doneSteps: readonly number[]): PastProposal {
   const accepting = acceptanceOf(link.id, accepted);
   if (!accepting) return { outcome: "setaside", id: link.id };
+  const leftOut = accepting.leftOut?.length ? { leftOut: [...accepting.leftOut], id: link.id } : {};
   return {
     outcome: "accepted",
     variation: accepting.variation,
     added: accepting.added,
     undone: acceptanceUndone(accepting.step, doneSteps),
     tracks: [...accepting.tracks],
+    ...leftOut,
   };
 }
 
@@ -133,8 +137,8 @@ export function acceptedCardOf(
 ): AcceptedCard | undefined {
   const accepting = acceptanceOf(id, accepted);
   if (!accepting) return undefined;
-  const { variation, added, step, tracks } = accepting;
-  return { variation, added, standing: acceptanceStanding(step, doneSteps, redoStep), tracks };
+  const { variation, added, step, tracks, leftOut } = accepting;
+  return { variation, added, standing: acceptanceStanding(step, doneSteps, redoStep), tracks, leftOut };
 }
 
 type PastAccepted = Extract<PastProposal, { outcome: "accepted" }>;
@@ -143,8 +147,13 @@ export const pastStanding = ({ undone }: PastSettingsChange | PastAccepted): Sta
 
 export const howAccepted = (proposal: PastProposal): AcceptedCard | undefined =>
   proposal.outcome === "accepted"
-    ? { variation: proposal.variation, added: proposal.added, standing: pastStanding(proposal), tracks: proposal.tracks }
+    ? { variation: proposal.variation, added: proposal.added, standing: pastStanding(proposal), tracks: proposal.tracks, leftOut: proposal.leftOut }
     : undefined;
+
+export const numberKept = (proposal: PastProposal): number | null => {
+  if (proposal.outcome === "setaside") return proposal.id;
+  return proposal.outcome === "accepted" ? (proposal.id ?? null) : null;
+};
 
 export const inEffect = (standing: Standing) => standing === "latest" || standing === "buried";
 
@@ -200,6 +209,7 @@ const WHY_IN_WORDS: Record<WhySetAside, string> = {
   clipChange: "Set aside by a clip change",
   cutOff: "Set aside: the project got too short for it",
   saved: "Set aside when the project was closed",
+  leftOut: "Left out when the rest was accepted",
 };
 
 export const whySetAsideInWords = (why: WhySetAside) => WHY_IN_WORDS[why];
@@ -207,7 +217,13 @@ export const whySetAsideInWords = (why: WhySetAside) => WHY_IN_WORDS[why];
 export const BROUGHT_BACK = "Brought back a proposal from earlier.";
 
 export const changedRows = (rows: readonly PickRow[]): TrackRow[] =>
-  rows.filter((row) => row.notes > 0).map(({ name, notes, kinds, summary }) => ({ name, notes, kinds, summary }));
+  rows.filter((row) => row.notes > 0 && !row.leftOut).map(({ name, notes, kinds, summary }) => ({ name, notes, kinds, summary }));
+
+export const leftOutNames = (rows: readonly PickRow[]): string[] => rows.filter((row) => row.leftOut).map((row) => row.name);
+
+export const takesNothing = (open: ProposalView): boolean => open.tracks.length > 0 && open.tracks.every((row) => row.leftOut);
+
+export const canLeaveOut = (open: ProposalView): boolean => open.tracks.length > 1;
 
 export const keptTracks = (kept: SetAsideView): readonly TrackRow[] => changedRows(kept.tracks);
 
@@ -250,7 +266,7 @@ const proposalAsSaved = ({ id, pickedForAll, variations }: ProposalView | SetAsi
 
 const openAsSaved = (open: ProposalView) => [
   ...proposalAsSaved(open),
-  open.tracks.map(({ trackId, picked, name, notes, kinds, summary }) => [trackId, picked, name, notes, kinds, summary]),
+  open.tracks.map(({ trackId, picked, leftOut, name, notes, kinds, summary }) => [trackId, picked, leftOut, name, notes, kinds, summary]),
 ];
 
 export const whatIsKeptWithTheChat = (open: ProposalView | null, setAside: readonly SetAsideView[]): string =>

@@ -2248,6 +2248,10 @@ pub enum PastProposal {
         undone: bool,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         tracks: Vec<PastTrackChange>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        left_out: Vec<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        id: Option<u32>,
     },
     SetAside {
         id: u32,
@@ -2287,6 +2291,8 @@ struct PastProposalFile {
     undone: bool,
     #[serde(default)]
     tracks: Vec<PastTrackChange>,
+    #[serde(default)]
+    left_out: Vec<String>,
     id: Option<u32>,
 }
 
@@ -2300,14 +2306,17 @@ impl TryFrom<PastProposalFile> for PastProposal {
                 added: file.added.ok_or("missing field `added`")?,
                 undone: file.undone,
                 tracks: file.tracks,
+                left_out: file.left_out,
+                id: file.id.map(proposal_number).transpose()?,
             }),
-            Outcome::SetAside => match file.id.ok_or("missing field `id`")? {
-                id if id > MAX_COUNTER => Err("a proposal number larger than SAW numbers them"),
-                id => Ok(PastProposal::SetAside { id }),
-            },
+            Outcome::SetAside => Ok(PastProposal::SetAside { id: proposal_number(file.id.ok_or("missing field `id`")?)? }),
             Outcome::Discarded => Ok(PastProposal::Discarded),
         }
     }
+}
+
+fn proposal_number(id: u32) -> Result<u32, &'static str> {
+    if id > MAX_COUNTER { Err("a proposal number larger than SAW numbers them") } else { Ok(id) }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -2374,7 +2383,7 @@ fn items_in(entries: &[ChatEntry]) -> usize {
 
 fn rows_and_kinds_in(proposal: &PastProposal) -> usize {
     match proposal {
-        PastProposal::Accepted { tracks, .. } => tracks.iter().map(|row| 1 + row.kinds.len()).sum(),
+        PastProposal::Accepted { tracks, left_out, .. } => tracks.iter().map(|row| 1 + row.kinds.len()).sum::<usize>() + left_out.len(),
         PastProposal::SetAside { .. } | PastProposal::Discarded => 0,
     }
 }
@@ -2444,7 +2453,7 @@ pub fn chat_from_saved_bytes(bytes: Vec<u8>, last_written: SystemTime, kit_track
 
 fn id_named(entry: &ChatEntry) -> Option<u32> {
     match entry.proposal {
-        Some(PastProposal::SetAside { id }) => Some(id),
+        Some(PastProposal::SetAside { id } | PastProposal::Accepted { id: Some(id), .. }) => Some(id),
         _ => None,
     }
 }

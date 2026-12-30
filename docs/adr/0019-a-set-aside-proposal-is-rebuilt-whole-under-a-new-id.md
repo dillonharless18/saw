@@ -93,5 +93,6 @@ it is now, with the pure functions in `crates/saw-core/src/bring_back.rs`.
   brought back" or "can't be brought back: <reason>", in Claude's words.
   The rebuild runs for every view, which the caps of ADR 2 (10 proposals,
   20,000 notes) keep small.
-- Claude's context says nothing about set-aside proposals. Claude asks for
+- Claude's context says nothing about set-aside proposals, except that the
+  tracks an accept left out are set aside (ADR 196). Claude asks for
   the list with `set_aside_proposals`, whose words are the core's.

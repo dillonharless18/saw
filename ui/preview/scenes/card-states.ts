@@ -25,7 +25,7 @@ const KEPT_OCTAVE_UP: SetAsideView = {
   why: "rejected",
   pickedForAll: 0,
   variations: [{ label: "" }],
-  tracks: [{ ...pluckRow(12, 0), trackId: 1, picked: 0 }],
+  tracks: [{ ...pluckRow(12, 0), trackId: 1, picked: 0, leftOut: false }],
   cantBringBack: null,
 };
 

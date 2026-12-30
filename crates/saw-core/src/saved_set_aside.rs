@@ -17,6 +17,8 @@ pub(crate) struct KeptFile {
     picked: usize,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     picked_by_track: Vec<PickFile>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    left_out: Vec<u32>,
     variations: Vec<VariationFile>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     by: Option<String>,
@@ -34,6 +36,7 @@ enum WhyFile {
     ClipChange,
     CutOff,
     Saved,
+    LeftOut,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -130,6 +133,7 @@ impl KeptFile {
             set_aside_at: nanoseconds_since_1970(kept.set_aside_at),
             picked: proposal.picks.for_every_track(),
             picked_by_track: proposal.picks.by_track().iter().map(|&(track, variation)| PickFile { track: track.0, variation }).collect(),
+            left_out: proposal.picks.left_out().iter().map(|track| track.0).collect(),
             variations: proposal.variations.iter().map(VariationFile::of).collect(),
             by: proposal.by.app_name().map(str::to_string),
         }
@@ -155,7 +159,7 @@ impl KeptFile {
     }
 
     fn picks_fault(&self) -> Option<String> {
-        let tracks = self.picked_by_track.len();
+        let tracks = self.picked_by_track.len().max(self.left_out.len());
         (tracks > MAX_TRACKS).then(|| format!("keeps proposal {} picked apart on {tracks} tracks, and a project holds at most {MAX_TRACKS}", self.id))
     }
 
@@ -163,7 +167,7 @@ impl KeptFile {
         if let Some(fault) = self.fault() {
             return Err(fault);
         }
-        let picks = Picks::from_list(self.picked, self.picked_by_track.iter().map(|pick| (TrackId(pick.track), pick.variation)));
+        let picks = Picks::from_list(self.picked, self.picked_by_track.iter().map(|pick| (TrackId(pick.track), pick.variation))).with_left_out(self.left_out.iter().copied().map(TrackId));
         let variations = self.variations.into_iter().map(VariationFile::into_variation).collect();
         let proposal = Proposal { id: self.id, variations, picks, by: Proposer::app_named(self.by) };
         let kept = SetAside::new(proposal, self.why.into(), SystemTime::UNIX_EPOCH + Duration::from_nanos(self.set_aside_at));
@@ -332,6 +336,7 @@ impl From<WhySetAside> for WhyFile {
             WhySetAside::ClipChange => WhyFile::ClipChange,
             WhySetAside::CutOff => WhyFile::CutOff,
             WhySetAside::Saved => WhyFile::Saved,
+            WhySetAside::LeftOut => WhyFile::LeftOut,
         }
     }
 }
@@ -348,6 +353,7 @@ impl From<WhyFile> for WhySetAside {
             WhyFile::ClipChange => WhySetAside::ClipChange,
             WhyFile::CutOff => WhySetAside::CutOff,
             WhyFile::Saved => WhySetAside::Saved,
+            WhyFile::LeftOut => WhySetAside::LeftOut,
         }
     }
 }

@@ -53,7 +53,7 @@ const OCTAVE_UP: SetAsideView = {
   why: "rejected",
   pickedForAll: 0,
   variations: [{ label: "" }],
-  tracks: [{ name: "Synth", notes: 7, kinds: [{ kind: "new", notes: 7 }], summary: "The verse line an octave up.", trackId: SYNTH, picked: 0 }],
+  tracks: [{ name: "Synth", notes: 7, kinds: [{ kind: "new", notes: 7 }], summary: "The verse line an octave up.", trackId: SYNTH, picked: 0, leftOut: false }],
   cantBringBack: null,
 };
 

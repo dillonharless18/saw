@@ -2,7 +2,7 @@ import { useCallback, type Dispatch, type RefObject, type SetStateAction } from 
 
 import { isBringBackRefused, type Bridge, type Hearing, type ProjectView, type ProposalView, type TrackId } from "../bridge";
 import type { AcceptedProposal } from "../chat/ChatPanel";
-import { acceptedStep, changedRows, isPickedAlready } from "../chat/entries";
+import { acceptedStep, changedRows, isPickedAlready, leftOutNames, takesNothing } from "../chat/entries";
 import { messageOf } from "../errors";
 import { cleared, said, type Tell } from "../notice";
 import type { EditResults } from "./useEditResults";
@@ -23,13 +23,13 @@ export interface ProposalShell {
 
 export function useProposalActions({ bridge, proposal, claudeBusy, stepAnUndoWouldUndo, show, setAcceptedProposals, setWhole, tell }: ProposalShell) {
   const acceptProposal = useCallback(() => {
-    if (!proposal || claudeBusy) return;
+    if (!proposal || claudeBusy || takesNothing(proposal)) return;
     const { id } = proposal;
     const newestStepBefore = stepAnUndoWouldUndo.current;
     show(bridge.acceptProposal(id), ({ accepted, variation, notes, project, tracks }) => {
       if (!accepted) return;
       const step = acceptedStep(newestStepBefore, project.doneSteps);
-      setAcceptedProposals((all) => [...all, { id, variation, added: notes.length, step, tracks: changedRows(tracks) }]);
+      setAcceptedProposals((all) => [...all, { id, variation, added: notes.length, step, tracks: changedRows(tracks), leftOut: leftOutNames(tracks) }]);
     });
   }, [bridge, claudeBusy, proposal, show]);
 
@@ -80,5 +80,16 @@ export function useProposalActions({ bridge, proposal, claudeBusy, stepAnUndoWou
     [bridge, proposal],
   );
 
-  return { acceptProposal, rejectProposal, bringBack, hear, pickVariation };
+  const leaveOut = useCallback(
+    (trackId: TrackId, leftOut: boolean) => {
+      if (!proposal) return;
+      bridge
+        .leaveOut(proposal.id, trackId, leftOut)
+        .then(setWhole)
+        .catch((error) => console.error("could not leave the track out:", error));
+    },
+    [bridge, proposal],
+  );
+
+  return { acceptProposal, rejectProposal, bringBack, hear, pickVariation, leaveOut };
 }

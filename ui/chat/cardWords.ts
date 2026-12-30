@@ -1,5 +1,5 @@
 import type { KindCount, KindOfChangeView, ProposalView, SetAsideView, TrackRow } from "../bridge";
-import { kindsChanged, undoneWords, whySetAsideInWords, type AcceptedCard, type ProposalCardState } from "./entries";
+import { kindsChanged, takesNothing, undoneWords, whySetAsideInWords, type AcceptedCard, type ProposalCardState } from "./entries";
 
 export const plural = (count: number) =>
   `${count} ${count === 1 ? "note" : "notes"}`;
@@ -53,10 +53,17 @@ const placeInWords = (tracks: readonly TrackRow[] | undefined): string => {
   return changed.length > 1 ? `${changed.length} tracks` : "";
 };
 
+export function namesInWords(names: readonly string[]): string {
+  if (names.length < 2) return names.join("");
+  return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+}
+
+const leftOutInWords = (leftOut: readonly string[] = []) => (leftOut.length === 0 ? "" : ` · ${namesInWords(leftOut)} left out`);
+
 function acceptedInWords(kinds: readonly KindOfChangeView[], accepted: AcceptedCard): string {
   const what = [accepted.variation ?? "", placeInWords(accepted.tracks)].filter((part) => part !== "").join(" · ");
   const written = writtenInWords(kinds, accepted);
-  return `Accepted: ${what === "" ? written : `${what}, ${written}`}`;
+  return `Accepted: ${what === "" ? written : `${what}, ${written}`}${leftOutInWords(accepted.leftOut)}`;
 }
 
 const SET_ASIDE = "Set aside";
@@ -83,10 +90,13 @@ export function decidedHeadline(
 
 const writingInWords = (variations: number) => `Writing…${variations > 1 ? ` ${variations} variations so far` : ""}`;
 
-export function openHeadline(stillWriting: boolean, variations: number, applied: boolean): string {
+export const EVERY_TRACK_LEFT_OUT = "Every track is left out";
+
+export function openHeadline(stillWriting: boolean, variations: number, applied: boolean, takesNothing = false): string {
   if (stillWriting) return writingInWords(variations);
+  if (takesNothing) return EVERY_TRACK_LEFT_OUT;
   return applied ? "Ready for you" : "Not applied: still open";
 }
 
 export const openHeadlineOf = (open: ProposalView, stillWriting: boolean): string =>
-  openHeadline(stillWriting, open.variations.length, open.notApplied === null);
+  openHeadline(stillWriting, open.variations.length, open.notApplied === null, takesNothing(open));

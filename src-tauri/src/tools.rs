@@ -878,6 +878,14 @@ pub(crate) fn pick_variation(state: tauri::State<'_, AppState>, id: u32, track: 
 }
 
 #[tauri::command]
+pub(crate) fn leave_out(state: tauri::State<'_, AppState>, id: u32, track: u32, left_out: bool) -> Result<ProjectView, String> {
+    let mut session = session_taken_now(&state.session)?;
+    session.leave_out(id, TrackId(track), left_out);
+    let session = play_session(&state, session)?;
+    Ok(ProjectView::of(&session))
+}
+
+#[tauri::command]
 pub(crate) fn pick_variation_named(state: tauri::State<'_, AppState>, track: String, variation: String) -> Result<WriteResult, String> {
     let mut session = session_taken_now(&state.session)?;
     let picked = session.pick_variation_named(&track, &variation).map_err(|e| e.to_string())?;

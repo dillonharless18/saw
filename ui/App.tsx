@@ -264,7 +264,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   const { lyricOf, openLyric, lyricDone, editLyric } = useLyricEditing({ project, chosenNotes, inView, latest, selectNotes, requestView, edit });
   const clips = useClipActions({ whole, shownTrack, selectedClip, latest, playheadNow, clipboard, handStep, showOrSay, editOrSay, selectClip, tell });
   const { renameClip, dropClip, copyClipToTrack, clipSendTargets, resizeClip, loopClip, fadeClip, crossfadeClip, setClipFades, drawClip } = clips;
-  const { acceptProposal, rejectProposal, bringBack, hear, pickVariation } = useProposalActions({
+  const { acceptProposal, rejectProposal, bringBack, hear, pickVariation, leaveOut } = useProposalActions({
     bridge,
     proposal,
     claudeBusy,
@@ -694,6 +694,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
             onReject={rejectProposal}
             onHear={hear}
             onPickVariation={pickVariation}
+            onLeaveOut={leaveOut}
             fromTheApp={{ pickAudio: files.pickAudioForClaude, exportTrack: exports.exportTrackForClaude, onFindings: checks.onFindings, stressSource: checks.stressSource, onStressChecked: checks.onStressChecked, projectNow: wholeNow, setTheTone: tone.forClaude }}
             onStressListChecked={stressList.checked}
             proposalInRoll={proposalInRoll}

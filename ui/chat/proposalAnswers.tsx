@@ -6,11 +6,12 @@ export interface ProposalAnswers {
   onReject(): void;
   onHear(side: Hearing): void;
   onPick(trackId: TrackId | null, index: number): void;
+  onLeaveOut(trackId: TrackId, leftOut: boolean): void;
 }
 
 export const nothing = () => {};
 
-export const NO_ANSWERS: ProposalAnswers = { onAccept: nothing, onReject: nothing, onHear: nothing, onPick: nothing };
+export const NO_ANSWERS: ProposalAnswers = { onAccept: nothing, onReject: nothing, onHear: nothing, onPick: nothing, onLeaveOut: nothing };
 
 const SIDES: { side: Hearing; label: string }[] = [
   { side: "original", label: "Original" },
@@ -56,20 +57,23 @@ export function HearingSwitch({ hearing, onHear }: { hearing: Hearing; onHear(si
   );
 }
 
-export const shortcutsInWords = (variations: number, stillWriting: boolean) =>
-  `${stillWriting ? "" : "Enter accepts · "}Esc rejects · A switches what plays${variations > 1 ? ` · 1–${variations} pick a variation for every track` : ""} (keys work outside this chat box)`;
+export const shortcutsInWords = (variations: number, stillWriting: boolean, acceptable = true) =>
+  `${stillWriting || !acceptable ? "" : "Enter accepts · "}Esc rejects · A switches what plays${variations > 1 ? ` · 1–${variations} pick a variation for every track` : ""} (keys work outside this chat box)`;
 
 interface AcceptOrRejectProps extends Pick<ProposalAnswers, "onAccept" | "onReject"> {
   stillWriting: boolean;
   statusId: string;
+  acceptable: boolean;
 }
 
-export function AcceptOrReject({ stillWriting, statusId, onAccept, onReject }: AcceptOrRejectProps) {
+export function AcceptOrReject({ stillWriting, statusId, acceptable, onAccept, onReject }: AcceptOrRejectProps) {
   return (
     <div className="proposal-actions">
-      <button type="button" className="primary" onClick={onAccept} disabled={stillWriting} aria-describedby={stillWriting ? statusId : undefined} aria-keyshortcuts="Enter">
-        Accept
-      </button>
+      {acceptable && (
+        <button type="button" className="primary" onClick={onAccept} disabled={stillWriting} aria-describedby={stillWriting ? statusId : undefined} aria-keyshortcuts="Enter">
+          Accept
+        </button>
+      )}
       <button type="button" onClick={onReject} aria-keyshortcuts="Escape">
         Reject
       </button>

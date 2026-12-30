@@ -291,6 +291,7 @@ impl WhySetAside {
             WhySetAside::ClipChange => "set aside by a clip change",
             WhySetAside::CutOff => "set aside when the project got too short for it",
             WhySetAside::Saved => "set aside when the project was closed",
+            WhySetAside::LeftOut => "left out when the rest was accepted",
         }
     }
 }
@@ -326,6 +327,7 @@ mod tests {
             (WhySetAside::ClipChange, "set aside by a clip change"),
             (WhySetAside::CutOff, "set aside when the project got too short for it"),
             (WhySetAside::Saved, "set aside when the project was closed"),
+            (WhySetAside::LeftOut, "left out when the rest was accepted"),
         ];
 
         for (why, words) in said {

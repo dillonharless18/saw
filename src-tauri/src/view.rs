@@ -166,6 +166,7 @@ pub(crate) enum WhySetAsideDto {
     ClipChange,
     CutOff,
     Saved,
+    LeftOut,
 }
 
 impl From<WhySetAside> for WhySetAsideDto {
@@ -180,6 +181,7 @@ impl From<WhySetAside> for WhySetAsideDto {
             WhySetAside::ClipChange => WhySetAsideDto::ClipChange,
             WhySetAside::CutOff => WhySetAsideDto::CutOff,
             WhySetAside::Saved => WhySetAsideDto::Saved,
+            WhySetAside::LeftOut => WhySetAsideDto::LeftOut,
         }
     }
 }
@@ -195,6 +197,7 @@ pub(crate) struct KindCountView {
 pub(crate) struct PickRowView {
     pub(crate) track_id: u32,
     pub(crate) picked: usize,
+    pub(crate) left_out: bool,
     pub(crate) name: String,
     pub(crate) notes: usize,
     pub(crate) kinds: Vec<KindCountView>,
@@ -211,6 +214,7 @@ impl PickRowView {
         PickRowView {
             track_id: row.track.0,
             picked: row.picked,
+            left_out: row.left_out,
             name: row.name.to_string(),
             notes: changed.map_or(0, |changed| changed.notes),
             kinds: changed.map_or(Vec::new(), KindCountView::all_of),

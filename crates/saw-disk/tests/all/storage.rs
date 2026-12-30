@@ -84,7 +84,7 @@ fn with_the_busy_take_broken_down_as(tracks: Vec<PastTrackChange>) -> Vec<ChatEn
     vec![
         says(Speaker::User, "make it busier\nand a bit faster"),
         ChatEntry {
-            proposal: Some(PastProposal::Accepted { variation: Some("Busy".to_string()), added: 12, undone: false, tracks }),
+            proposal: Some(PastProposal::Accepted { variation: Some("Busy".to_string()), added: 12, undone: false, tracks, left_out: Vec::new(), id: None }),
             settings: vec![
                 PastSettingsChange { changes: vec!["Tempo 120 → 126 bpm".to_string()], undone: false },
                 PastSettingsChange { changes: vec!["Length 4 → 8 bars".to_string()], undone: true },
@@ -93,7 +93,7 @@ fn with_the_busy_take_broken_down_as(tracks: Vec<PastTrackChange>) -> Vec<ChatEn
         },
         ChatEntry { proposal: Some(PastProposal::Discarded), ..says(Speaker::Claude, "Another go.") },
         ChatEntry {
-            proposal: Some(PastProposal::Accepted { variation: None, added: 1, undone: true, tracks: Vec::new() }),
+            proposal: Some(PastProposal::Accepted { variation: None, added: 1, undone: true, tracks: Vec::new(), left_out: Vec::new(), id: None }),
             ..says(Speaker::Claude, "One note.")
         },
         says(Speaker::Notice, "The reply was cut off before it finished."),

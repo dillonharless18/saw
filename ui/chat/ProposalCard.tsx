@@ -2,10 +2,12 @@ import { useId, useState, type ReactNode } from "react";
 
 import type { KindOfChangeView, PickRow, ProposalView, SetAsideView, TrackRow, VariationView } from "../bridge";
 import {
+  canLeaveOut,
   keptTracks,
   NOT_KEPT,
   notesChanged,
   proposalCardState,
+  takesNothing,
   type AcceptedCard,
   type ClosedCard,
 } from "./entries";
@@ -25,8 +27,10 @@ interface ProposalCardProps extends ProposalAnswers {
   inRoll?: boolean;
 }
 
-const rowInWords = (kinds: readonly KindOfChangeView[], row: TrackRow) =>
-  row.notes === 0 ? `${row.name}: unchanged` : `${row.name}: ${plural(row.notes)} · ${kindsInWords(kinds, row.kinds)}`;
+function rowInWords(kinds: readonly KindOfChangeView[], row: TrackRow & { leftOut?: boolean }): string {
+  if (row.leftOut) return `${row.name}: left out, stays as it is`;
+  return row.notes === 0 ? `${row.name}: unchanged` : `${row.name}: ${plural(row.notes)} · ${kindsInWords(kinds, row.kinds)}`;
+}
 
 const tracksChanged = (tracks: readonly TrackRow[]) => tracks.filter((row) => row.notes > 0).length;
 
@@ -61,9 +65,10 @@ function RowSummary({ summary }: { summary: string }) {
   );
 }
 
-function TrackRowItem({ row, kinds, children }: { row: TrackRow; kinds: readonly KindOfChangeView[]; children?: ReactNode }) {
+function TrackRowItem({ row, kinds, lead, children }: { row: TrackRow & { leftOut?: boolean }; kinds: readonly KindOfChangeView[]; lead?: ReactNode; children?: ReactNode }) {
   return (
-    <li>
+    <li className={row.leftOut ? "is-left-out" : undefined}>
+      {lead}
       <span className="proposal-row-counts">{rowInWords(kinds, row)}</span>
       {children}
       {row.summary && <RowSummary summary={row.summary} />}
@@ -71,16 +76,37 @@ function TrackRowItem({ row, kinds, children }: { row: TrackRow; kinds: readonly
   );
 }
 
-function ChangeSummary({ tracks, kinds, lead = "" }: { tracks: readonly TrackRow[]; kinds: readonly KindOfChangeView[]; lead?: string }) {
+interface ChangeSummaryProps {
+  tracks: readonly TrackRow[];
+  kinds: readonly KindOfChangeView[];
+  lead?: string;
+  leftOut?: readonly string[];
+}
+
+function ChangeSummary({ tracks, kinds, lead = "", leftOut = [] }: ChangeSummaryProps) {
   return (
     <>
       <Total tracks={tracks} lead={lead} />
-      <TrackList count={tracks.length}>
+      <TrackList count={tracks.length + leftOut.length}>
         {tracks.map((row, place) => (
           <TrackRowItem key={place} row={row} kinds={kinds} />
         ))}
+        {leftOut.map((name) => (
+          <li key={`left out ${name}`} className="is-left-out">
+            <span className="proposal-row-counts">{name}: left out</span>
+          </li>
+        ))}
       </TrackList>
     </>
+  );
+}
+
+function TakeSwitch({ row, onLeaveOut }: { row: PickRow; onLeaveOut: ProposalAnswers["onLeaveOut"] }) {
+  const taken = !row.leftOut;
+  return (
+    <button type="button" role="switch" className="proposal-row-take" aria-label={`Take ${row.name}`} aria-checked={taken} onClick={() => onLeaveOut(row.trackId, taken)}>
+      {taken ? "✓" : ""}
+    </button>
   );
 }
 
@@ -102,14 +128,21 @@ function RowPicks({ row, variations, onPick }: { row: PickRow; variations: reado
   );
 }
 
-function PickedSummary({ open, kinds, onPick }: { open: ProposalView; kinds: readonly KindOfChangeView[]; onPick: ProposalAnswers["onPick"] }) {
+interface PickedSummaryProps {
+  open: ProposalView;
+  kinds: readonly KindOfChangeView[];
+  answers: ProposalAnswers;
+}
+
+function PickedSummary({ open, kinds, answers: { onPick, onLeaveOut } }: PickedSummaryProps) {
   const offered = open.variations.length > 1;
+  const switched = canLeaveOut(open);
   return (
     <>
-      <Total tracks={open.tracks} />
+      <Total tracks={open.tracks.filter((row) => !row.leftOut)} />
       <TrackList count={open.tracks.length}>
         {open.tracks.map((row) => (
-          <TrackRowItem key={row.trackId} row={row} kinds={kinds}>
+          <TrackRowItem key={row.trackId} row={row} kinds={kinds} lead={switched && <TakeSwitch row={row} onLeaveOut={onLeaveOut} />}>
             {offered && <RowPicks row={row} variations={open.variations} onPick={onPick} />}
           </TrackRowItem>
         ))}
@@ -126,12 +159,13 @@ interface OpenAnswersProps extends ProposalAnswers {
 
 function OpenAnswers({ open, stillWriting, statusId, onAccept, onReject, onHear, onPick }: OpenAnswersProps) {
   const variations = open.variations.length;
+  const acceptable = !takesNothing(open);
   return (
     <>
       {variations > 1 && <VariationTabs open={open} onPick={onPick} />}
       <HearingSwitch hearing={open.hearing} onHear={onHear} />
-      <AcceptOrReject stillWriting={stillWriting} statusId={statusId} onAccept={onAccept} onReject={onReject} />
-      <p className="muted small">{shortcutsInWords(variations, stillWriting)}</p>
+      <AcceptOrReject stillWriting={stillWriting} statusId={statusId} acceptable={acceptable} onAccept={onAccept} onReject={onReject} />
+      <p className="muted small">{shortcutsInWords(variations, stillWriting, acceptable)}</p>
     </>
   );
 }
@@ -170,7 +204,7 @@ function OpenParts({ kinds, open, stillWriting, answers }: { kinds: readonly Kin
       <p id={statusId} className="proposal-headline" aria-live="polite">
         {openHeadlineOf(open, stillWriting)}
       </p>
-      <PickedSummary open={open} kinds={kinds} onPick={answers.onPick} />
+      <PickedSummary open={open} kinds={kinds} answers={answers} />
       {open.notApplied !== null && <NotApplied reason={open.notApplied} />}
       <OpenAnswers open={open} stillWriting={stillWriting} statusId={statusId} {...answers} />
     </>
@@ -190,8 +224,8 @@ function InRollParts({ kinds, open, stillWriting, answers }: { kinds: readonly K
       <div id={detailsId} className="proposal-details" hidden={folded}>
         {!folded && (
           <>
-            <PickedSummary open={open} kinds={kinds} onPick={answers.onPick} />
-            <p className="muted small">{shortcutsInWords(open.variations.length, stillWriting)}</p>
+            <PickedSummary open={open} kinds={kinds} answers={answers} />
+            <p className="muted small">{shortcutsInWords(open.variations.length, stillWriting, !takesNothing(open))}</p>
           </>
         )}
       </div>
@@ -229,20 +263,23 @@ interface DecidedDetailsProps {
   kinds: readonly KindOfChangeView[];
   kept: SetAsideView | undefined;
   seen: readonly TrackRow[] | undefined;
+  leftOut: readonly string[];
 }
 
-function DecidedDetails({ kinds, kept, seen }: DecidedDetailsProps) {
+function DecidedDetails({ kinds, kept, seen, leftOut }: DecidedDetailsProps) {
   if (kept) return <ChangeSummary tracks={keptTracks(kept)} kinds={kinds} lead={chosenInWords(kept)} />;
+  if (seen && leftOut.length > 0) return <ChangeSummary tracks={seen} kinds={kinds} leftOut={leftOut} />;
   return <ClosedSummary tracks={seen} kinds={kinds} />;
 }
 
 interface DecidedPartsProps extends DecidedDetailsProps {
   headline: Headline;
   undoable: boolean;
+  rest: SetAsideView | undefined;
   onBringBack(): void;
 }
 
-function DecidedParts({ headline, undoable, onBringBack, ...details }: DecidedPartsProps) {
+function DecidedParts({ headline, undoable, rest, onBringBack, ...details }: DecidedPartsProps) {
   const [folded, setFolded] = useState(true);
   const detailsId = useId();
   return (
@@ -250,7 +287,7 @@ function DecidedParts({ headline, undoable, onBringBack, ...details }: DecidedPa
       <div className="proposal-headline">
         <Fold headline={headline} folded={folded} detailsId={detailsId} onToggle={() => setFolded(!folded)} />
         {undoable && <span className="muted small">⌘Z undoes it</span>}
-        {details.kept && <BringBack kept={details.kept} onBringBack={onBringBack} />}
+        {(details.kept ?? rest) && <BringBack kept={(details.kept ?? rest)!} onBringBack={onBringBack} />}
       </div>
       <div id={detailsId} className="proposal-details" hidden={folded}>
         {!folded && <DecidedDetails {...details} />}
@@ -272,6 +309,7 @@ export function ProposalCard({
 }: ProposalCardProps) {
   const state = proposalCardState(open, accepted, closed);
   const kept = state === "setAside" ? closed.kept : undefined;
+  const rest = state === "accepted" && closed.kept?.why === "leftOut" ? closed.kept : undefined;
   const seen = accepted ? accepted.tracks : closed.seen;
   const headline = decidedHeadline(kinds, state, accepted, kept) ?? { mark: "", words: "Proposed change" };
   return (
@@ -279,7 +317,16 @@ export function ProposalCard({
       {open ? (
         <OpenCard kinds={kinds} open={open} stillWriting={stillWriting} answers={answers} inRoll={inRoll} />
       ) : (
-        <DecidedParts kinds={kinds} headline={headline} kept={kept} seen={seen} undoable={state === "accepted" && !past} onBringBack={onBringBack} />
+        <DecidedParts
+          kinds={kinds}
+          headline={headline}
+          kept={kept}
+          rest={rest}
+          seen={seen}
+          leftOut={accepted?.leftOut ?? []}
+          undoable={state === "accepted" && !past}
+          onBringBack={onBringBack}
+        />
       )}
     </div>
   );

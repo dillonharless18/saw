@@ -721,7 +721,7 @@ export interface LyricsCard {
 }
 
 export type PastProposal =
-  | { outcome: "accepted"; variation: string | null; added: number; undone: boolean; tracks?: TrackRow[] }
+  | { outcome: "accepted"; variation: string | null; added: number; undone: boolean; tracks?: TrackRow[]; leftOut?: string[]; id?: ProposalId }
   | { outcome: "setaside"; id: ProposalId }
   | { outcome: "discarded" };
 
@@ -783,6 +783,7 @@ export interface VariationView {
 export interface PickRow extends TrackRow {
   trackId: TrackId;
   picked: number;
+  leftOut: boolean;
   summary: string;
 }
 
@@ -806,7 +807,7 @@ export interface ProposalView {
 
 export type Hearing = "original" | "proposal";
 
-export type WhySetAside = "rejected" | "handEdit" | "undo" | "redo" | "replaced" | "trackChange" | "clipChange" | "cutOff" | "saved";
+export type WhySetAside = "rejected" | "handEdit" | "undo" | "redo" | "replaced" | "trackChange" | "clipChange" | "cutOff" | "saved" | "leftOut";
 
 export interface BringBackRefused {
   said: string;
@@ -1285,6 +1286,7 @@ export interface Bridge {
   claudeMayImport(track: string | null, bar: number): Promise<void>;
   listSetAside(): Promise<string>;
   pickVariation(id: ProposalId, track: TrackId | null, index: number): Promise<ProjectView>;
+  leaveOut(id: ProposalId, track: TrackId, leftOut: boolean): Promise<ProjectView>;
   pickVariationNamed(track: string, variation: string): Promise<WriteResult>;
   hear(side: Hearing): Promise<ProjectView>;
   getApiKey(): Promise<string | null>;
@@ -1631,6 +1633,7 @@ export const tauriBridge: Bridge = {
   claudeMayImport: (track, bar) => invoke<void>("claude_may_import", { track, bar }),
   listSetAside: () => invoke<string>("list_set_aside"),
   pickVariation: (id, track, index) => invoke<ProjectView>("pick_variation", { id, track, index }),
+  leaveOut: (id, track, leftOut) => invoke<ProjectView>("leave_out", { id, track, leftOut }),
   pickVariationNamed: (track, variation) => invoke<WriteResult>("pick_variation_named", { track, variation }),
   hear: (side) => invoke<ProjectView>("set_hearing", { hearing: side }),
   getApiKey: () => invoke<string | null>("get_api_key"),

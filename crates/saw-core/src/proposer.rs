@@ -35,7 +35,7 @@ impl Proposer {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Became {
     StillOpen,
-    Accepted,
+    Accepted { taken: Vec<String>, left_out: Vec<String> },
     SetAside { why: WhySetAside, replaced_by: Option<Proposer> },
 }
 

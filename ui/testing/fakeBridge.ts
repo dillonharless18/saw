@@ -609,14 +609,26 @@ const withVariation = (variations: VariationView[], label: string): VariationVie
 interface FakePicks {
   every: number;
   byTrack: ReadonlyMap<number, number>;
+  leftOut: ReadonlySet<number>;
 }
 
-const PICK_THE_FIRST: FakePicks = { every: 0, byTrack: new Map() };
+const PICK_THE_FIRST: FakePicks = { every: 0, byTrack: new Map(), leftOut: new Set() };
 
 const pickOn = (picks: FakePicks, trackId: number) => picks.byTrack.get(trackId) ?? picks.every;
 
+const withLeftOut = (picks: FakePicks, trackId: number, leftOut: boolean): FakePicks => ({
+  ...picks,
+  leftOut: new Set([...picks.leftOut].filter((each) => each !== trackId).concat(leftOut ? [trackId] : [])),
+});
+
 const withPick = (picks: FakePicks, trackId: number | null, index: number): FakePicks =>
-  trackId === null ? { every: index, byTrack: new Map() } : { every: picks.every, byTrack: new Map([...picks.byTrack, [trackId, index]]) };
+  trackId === null
+    ? { every: index, byTrack: new Map(), leftOut: new Set() }
+    : { ...withLeftOut(picks, trackId, false), byTrack: new Map([...picks.byTrack, [trackId, index]]) };
+
+export const LEFT_OUT = "left out";
+export const TAKEN_IN = "taken in";
+export const EVERY_TRACK_LEFT_OUT = "every track is left out, so accepting would change nothing; take a track back in";
 
 type PickedView = Pick<ProposalView, "pickedForAll" | "tracks" | "parts">;
 
@@ -631,12 +643,12 @@ function pickedView(byVariation: readonly (readonly FakePart[])[], picks: FakePi
   const rowOn = (trackId: number): PickRow => {
     const part = partOn(trackId);
     const row = part ? rowOf(nameOf(trackId), part) : { name: nameOf(trackId), ...NO_CHANGE, summary: "" };
-    return { ...row, trackId, picked: pickOn(picks, trackId) };
+    return { ...row, trackId, picked: pickOn(picks, trackId), leftOut: picks.leftOut.has(trackId) };
   };
   const each = trackIds.map((trackId) => pickOn(picks, trackId));
   const first = each[0] ?? picks.every;
   return {
-    parts: trackIds.flatMap((trackId) => partOn(trackId) ?? []).map(asShown),
+    parts: trackIds.filter((trackId) => !picks.leftOut.has(trackId)).flatMap((trackId) => partOn(trackId) ?? []).map(asShown),
     tracks: trackIds.filter(changes).map(rowOn),
     pickedForAll: each.every((index) => index === first) ? first : null,
   };
@@ -2867,9 +2879,22 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
         if (fake.openProposal?.id === id) fake.openProposal = { ...fake.openProposal, notApplied: fake.refuseAccept };
         throw fake.refuseAccept;
       }
+      const open = fake.openProposal;
+      if (open?.id === id && open.tracks.length > 0 && open.tracks.every((row) => row.leftOut)) throw EVERY_TRACK_LEFT_OUT;
       const result = fake.respondAccept();
       fake.openProposal = null;
+      if (open?.id === id) setTheLeftOutAside(open);
       return result;
+    },
+    leaveOutCalls: [] as { trackId: number; leftOut: boolean }[],
+    async leaveOut(id: number, trackId: number, leftOut: boolean): Promise<ProjectView> {
+      fake.leaveOutCalls.push({ trackId, leftOut });
+      const open = fake.openProposal;
+      if (open && open.id === id && open.tracks.length > 1 && open.tracks.some((row) => row.trackId === trackId)) {
+        fake.picks = withLeftOut(fake.picks, trackId, leftOut);
+        fake.openProposal = { ...open, ...picksShown(open.variations), hearing: "proposal", notApplied: null };
+      }
+      return { ...project, proposal: fake.openProposal };
     },
     async rejectProposal(): Promise<ProjectView> {
       fake.rejectCalls += 1;
@@ -2936,6 +2961,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       if (fake.refusePick !== null) throw fake.refusePick;
       const open = fake.openProposal;
       const index = open?.variations.findIndex((v) => v.label === variation) ?? -1;
+      if (open && index < 0 && (variation === LEFT_OUT || variation === TAKEN_IN)) return leftOutByName(open, track, variation === LEFT_OUT);
       if (!open || index < 0) throw `nothing was picked: the open proposal has no variation "${variation}".`;
       const trackId = track === "" ? null : open.tracks.find((row) => row.name === track)?.trackId;
       if (trackId === undefined) throw `nothing was picked: the open proposal does not change a track named "${track}".`;
@@ -3126,6 +3152,23 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     if (!open) return;
     fake.closed.set(open.id, { proposal: open, partsOf: fake.partsOf, picks: fake.picks });
     fake.setAside = [keptView(open, why), ...fake.setAside];
+  }
+  async function leftOutByName(open: ProposalView, track: string, leftOut: boolean): Promise<WriteResult> {
+    if (open.tracks.length < 2) throw "nothing was left out: the open proposal changes one track only.";
+    const trackId = open.tracks.find((row) => row.name === track)?.trackId;
+    if (trackId === undefined) throw "nothing was left out: name the track to leave out or take back in.";
+    const proposal = await fake.leaveOut(open.id, trackId, leftOut);
+    return { summary: leftOut ? `Left the track "${track}" out.` : `Took the track "${track}" back in.`, project: proposal };
+  }
+  function setTheLeftOutAside(accepted: ProposalView) {
+    const leftOut = fake.picks.leftOut;
+    if (leftOut.size === 0) return;
+    const partsOf = new Map([...fake.partsOf].map(([label, parts]) => [label, parts.filter((part) => leftOut.has(part.trackId))]));
+    const picks = { ...fake.picks, leftOut: new Set<number>() };
+    const shown = pickedView(accepted.variations.map(({ label }) => partsOf.get(label) ?? []), picks, nameOf);
+    const rest: ProposalView = { ...accepted, ...shown, notApplied: null };
+    fake.closed.set(accepted.id, { proposal: rest, partsOf, picks });
+    fake.setAside = [keptView(rest, "leftOut"), ...fake.setAside];
   }
   function nameOf(trackId: number) {
     return project.tracks.find((t) => t.id === trackId)?.name ?? `Track ${trackId}`;

@@ -99,7 +99,7 @@ describe("what is kept with the chat", () => {
   });
 
   it("does not change with the rows a kept one shows now, which are worked out afresh from the project", () => {
-    const counted = { trackId: 2, picked: 0, name: "Synth", notes: 18, kinds: [{ kind: "removed", notes: 17 }], summary: "" };
+    const counted = { trackId: 2, picked: 0, leftOut: false, name: "Synth", notes: 18, kinds: [{ kind: "removed", notes: 17 }], summary: "" };
 
     expect(whatIsKeptWithTheChat(null, [{ ...kept, tracks: [counted] }])).toBe(whatIsKeptWithTheChat(null, [kept]));
   });

@@ -495,7 +495,7 @@ describe("variations", () => {
     const { bridge, user } = await renderApp(threeVariations);
     const card = await askForVariations(user);
     expect(rowsOn(unfold(card))).toEqual(["Synth: 3 notes · 2 new, 1 removed"]);
-    const highsRow = { trackId: 1, picked: 2, name: "Synth", notes: 1, kinds: [{ kind: "new", notes: 1 }], summary: "A test change." };
+    const highsRow = { trackId: 1, picked: 2, leftOut: false, name: "Synth", notes: 1, kinds: [{ kind: "new", notes: 1 }], summary: "A test change." };
     const acceptedOnceTheCoreHadMovedToHigh = () => ({ project, notes: [ref(low)], accepted: true, variation: "high", tracks: [highsRow] });
     bridge.respondAccept = acceptedOnceTheCoreHadMovedToHigh;
 

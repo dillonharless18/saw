@@ -1,7 +1,7 @@
 import { memo } from "react";
 
 import type { KindOfChangeView, LyricsCard, PastProposal, SavedChatEntry, SetAsideView } from "../bridge";
-import { closedCardOf, howAccepted, NOT_KEPT, pastStanding, type ClosedCard, type KeptCards } from "./entries";
+import { closedCardOf, howAccepted, NOT_KEPT, numberKept, pastStanding, type ClosedCard, type KeptCards } from "./entries";
 import { LyricsCards, type LyricsEditing } from "./LyricsCardView";
 import { SaidText } from "./QuoteParts";
 import { SentPictures } from "./PictureParts";
@@ -14,11 +14,15 @@ export interface KeptFromEarlier extends KeptCards {
   onBringBack(id: number): void;
 }
 
-const closedCardFor = (proposal: PastProposal, kept: KeptFromEarlier): ClosedCard =>
-  proposal.outcome === "setaside" ? closedCardOf(proposal.id, kept) : NOT_KEPT;
+function closedCardFor(proposal: PastProposal, kept: KeptFromEarlier): ClosedCard {
+  const id = numberKept(proposal);
+  return id === null ? NOT_KEPT : closedCardOf(id, kept);
+}
 
-const bringBackFor = (proposal: PastProposal, kept: KeptFromEarlier) =>
-  proposal.outcome === "setaside" ? () => kept.onBringBack(proposal.id) : nothing;
+function bringBackFor(proposal: PastProposal, kept: KeptFromEarlier) {
+  const id = numberKept(proposal);
+  return id === null ? nothing : () => kept.onBringBack(id);
+}
 
 interface EarlierEntryProps {
   entry: SavedChatEntry;

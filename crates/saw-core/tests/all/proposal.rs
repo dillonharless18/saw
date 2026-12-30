@@ -900,7 +900,8 @@ fn the_chat_context_ends_with_one_line_naming_three_changed_tracks_as_a_list_end
 
     let context = s.chat_context(&[], None);
 
-    let line = format!("{STILL_OPEN} It changes the tracks \"Drums\", \"Bass\" and \"Synth\".\n");
+    let leave_out_how = " To leave a track out of it, or take one back in, call pick_variation with the track and the variation \"left out\" or \"taken in\".";
+    let line = format!("{STILL_OPEN} It changes the tracks \"Drums\", \"Bass\" and \"Synth\".{leave_out_how}\n");
     assert!(context.ends_with(&line), "{context}");
 }
 

@@ -193,6 +193,7 @@ export interface ChatPanelProps {
   onReject(): void;
   onHear(side: Hearing): void;
   onPickVariation(trackId: TrackId | null, index: number): void;
+  onLeaveOut?(trackId: TrackId, leftOut: boolean): void;
   fromTheApp: FromTheApp;
   onStressListChecked: ListChecked;
   recording: boolean;
@@ -236,6 +237,7 @@ export function ChatPanel({
   onReject,
   onHear,
   onPickVariation,
+  onLeaveOut = nothing,
   fromTheApp,
   onStressListChecked,
   recording,
@@ -684,7 +686,7 @@ export function ChatPanel({
     conversationLength,
     keyReady: key.status === "ready",
   };
-  const answers: ProposalAnswers = { onAccept, onReject, onHear, onPick: onPickVariation };
+  const answers: ProposalAnswers = { onAccept, onReject, onHear, onPick: onPickVariation, onLeaveOut };
   const runDraftKey: Record<DraftKeyAction, (box: HTMLTextAreaElement) => void> = {
     stopDictation: () => dictation.stop(),
     send: () => send(),

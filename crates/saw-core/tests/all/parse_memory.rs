@@ -30,7 +30,7 @@ fn a_file_padded_with_values_saw_does_not_read_opens_without_holding_them_all_in
     assert!(grew < 4 * padded_format.len(), "a project file of {} bytes took {grew} bytes to refuse", padded_format.len());
 
     let said = vec![ChatEntry {
-        proposal: Some(PastProposal::Accepted { variation: None, added: 1, undone: false, tracks: Vec::new() }),
+        proposal: Some(PastProposal::Accepted { variation: None, added: 1, undone: false, tracks: Vec::new(), left_out: Vec::new(), id: None }),
         ..ChatEntry::said(Speaker::Claude, "Here.")
     }];
     let text = common::chat_text(&said, &[]).unwrap();

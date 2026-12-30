@@ -389,6 +389,10 @@ _Avoid_: memory, fact (except the tool's field), Preferences (for the Settings w
 
 ### Proposals
 
+**Left out**:
+A track of an open proposal the user has switched off on its card row (the switch is named **Take** and the track): it plays and stays as it is, and Accept takes the other tracks. What was left out is set aside under the same number and can be brought back. Only a proposal on more than one track has the switch. The code keeps it with the picks, `Picks::left_out` (ADR 196).
+_Avoid_: excluded, skipped, unchecked
+
 **Proposer**:
 Who made a proposal: SAW's assistant, or an outside app by the name it announced. A write joins only a proposal by the same proposer. The code calls it `Proposer`.
 _Avoid_: author, owner, source

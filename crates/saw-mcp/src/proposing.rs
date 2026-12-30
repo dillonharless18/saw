@@ -190,7 +190,15 @@ number opens it again if the user wants it.";
 fn last_in_words(LastProposal { id, became }: &LastProposal, asking: &Proposer) -> String {
     match became {
         Became::StillOpen => format!("Your last proposal, number {id}, is still open: the user has not accepted or rejected it yet."),
-        Became::Accepted => format!("The user accepted your last proposal, number {id}: its notes are in the music now. Read the bars again before you change them."),
+        Became::Accepted { left_out, .. } if left_out.is_empty() => {
+            format!("The user accepted your last proposal, number {id}: its notes are in the music now. Read the bars again before you change them.")
+        }
+        Became::Accepted { left_out, .. } => format!(
+            "The user accepted your last proposal, number {id}, but left out {}, which stayed as it was: the rest of its notes are in the music now. \
+             Read the bars again before you change them. What was left out is set aside under the same number: list_proposals shows it, and bring_back \
+             with its number opens it again if the user wants it.",
+            left_out.iter().map(|name| quoted_name(name)).collect::<Vec<_>>().join(", ")
+        ),
         Became::SetAside { why: WhySetAside::Rejected, .. } => {
             format!("The user rejected your last proposal, number {id}. {SET_ASIDE_CAN_COME_BACK}")
         }

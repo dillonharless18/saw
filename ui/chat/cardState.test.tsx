@@ -26,7 +26,7 @@ const open = (variations = 1): ProposalView => ({
   id: 1,
   variations: Array.from({ length: variations }, (_, index) => ({ label: String(index + 1) })),
   pickedForAll: 0,
-  tracks: [{ ...PLUCK[0], trackId: 2, picked: 0, summary: "A plucked line." }],
+  tracks: [{ ...PLUCK[0], trackId: 2, picked: 0, leftOut: false, summary: "A plucked line." }],
   parts: [],
   hearing: "proposal",
   notApplied: null,

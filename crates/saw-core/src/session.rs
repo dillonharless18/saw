@@ -254,6 +254,7 @@ pub struct PickedRow<'a> {
     pub name: &'a str,
     pub picked: usize,
     pub part: Option<&'a Part>,
+    pub left_out: bool,
 }
 
 impl Proposal {
@@ -274,11 +275,43 @@ impl Proposal {
     }
 
     pub fn picked(&self) -> Vec<&Part> {
-        self.tracks().into_iter().filter_map(|track| self.picked_part_of(track)).collect()
+        self.tracks().into_iter().filter(|&track| !self.picks.leaves_out(track)).filter_map(|track| self.picked_part_of(track)).collect()
     }
 
-    fn picks_by_track(&self) -> Vec<(TrackId, usize)> {
-        self.tracks().into_iter().map(|track| (track, self.picks.of(track))).collect()
+    fn picks_by_track(&self) -> Vec<(TrackId, usize, bool)> {
+        self.tracks().into_iter().map(|track| (track, self.picks.of(track), self.picks.leaves_out(track))).collect()
+    }
+
+    pub fn can_leave_out(&self) -> bool {
+        self.tracks_with_rows().len() > 1
+    }
+
+    fn can_leave_out_track(&self, track: TrackId) -> bool {
+        self.can_leave_out() && self.tracks_with_rows().contains(&track)
+    }
+
+    pub fn takes_nothing(&self) -> bool {
+        let rows = self.tracks_with_rows();
+        !rows.is_empty() && rows.iter().all(|&track| self.picks.leaves_out(track))
+    }
+
+    fn left_out_rows(&self) -> Vec<PickedRow<'_>> {
+        self.rows().into_iter().filter(|row| row.left_out).collect()
+    }
+
+    fn left_out_rest(&self) -> Option<Proposal> {
+        let left_out = self.picks.left_out();
+        let variations: Vec<Variation> = self
+            .variations
+            .iter()
+            .map(|variation| Variation { label: variation.label.clone(), parts: variation.parts.iter().filter(|part| left_out.contains(&part.track)).cloned().collect() })
+            .collect();
+        variations.iter().any(|variation| !variation.parts.is_empty()).then(|| Proposal {
+            id: self.id,
+            variations,
+            picks: self.picks.clone().with_left_out([]),
+            by: self.by.clone(),
+        })
     }
 
     pub fn picked_for_every_track(&self) -> Option<usize> {
@@ -305,7 +338,7 @@ impl Proposal {
         let picked = self.picks.of(track);
         let part = self.picked_part_of(track);
         let name = self.all_parts().find(|part| part.track == track).map_or("", |part| part.track_name.as_str());
-        PickedRow { track, name, picked, part }
+        PickedRow { track, name, picked, part, left_out: self.picks.leaves_out(track) }
     }
 
     pub fn picked_in_words(&self) -> String {
@@ -575,7 +608,7 @@ fn variations_offered_in_words(open: &Proposal, name_now: &dyn Fn(&PickedRow) ->
     let picked = match open.picked_for_every_track() {
         Some(variation) => format!("selected {}", label_of(variation)),
         None => {
-            let each: Vec<String> = open.rows().iter().map(|row| format!("{} for {}", label_of(row.picked), quoted_name(&name_now(row)))).collect();
+            let each: Vec<String> = open.rows().iter().filter(|row| !row.left_out).map(|row| format!("{} for {}", label_of(row.picked), quoted_name(&name_now(row)))).collect();
             format!("picked {}", join_with_and(&each))
         }
     };
@@ -599,16 +632,68 @@ fn sounds_in_words() -> String {
     format!("{sounds}; or {AUDIO_WORD} to add {AN_AUDIO_TRACK}")
 }
 
+const LEFT_OUT: &str = "left out";
+const TAKEN_IN: &str = "taken in";
+
+fn leaving_out_by(open: &Proposal, label: &str) -> Option<bool> {
+    if open.position_of(label).is_some() {
+        return None;
+    }
+    match label {
+        LEFT_OUT => Some(true),
+        TAKEN_IN => Some(false),
+        _ => None,
+    }
+}
+
+fn leaving_out_how(open: &Proposal) -> &'static str {
+    if open.can_leave_out() {
+        " To leave a track out of it, or take one back in, call pick_variation with the track and the variation \"left out\" or \"taken in\"."
+    } else {
+        ""
+    }
+}
+
+fn left_out_in_words(left_out: &[String]) -> String {
+    match left_out {
+        [] => String::new(),
+        [only] => format!(" The user has left out {only}: accepting keeps it as it is."),
+        [first @ .., last] => format!(" The user has left out {} and {last}: accepting keeps them as they are.", first.join(", ")),
+    }
+}
+
+fn accepted_in_words(id: u32, taken: &[String], left_out: &[String]) -> String {
+    if left_out.is_empty() {
+        return String::new();
+    }
+    let quote = |names: &[String]| names.iter().map(|name| quoted_name(name)).collect::<Vec<_>>();
+    let taken = match taken {
+        [only] => format!("the track {}", quoted_name(only)),
+        _ => format!("the tracks {}", join_with_and(&quote(taken))),
+    };
+    let was = if left_out.len() == 1 { "stays as it was" } else { "stay as they were" };
+    format!(
+        "The user accepted your proposal {id} on {taken} and left out {}, which {was}. What was left out is set aside as proposal {id}; set_aside_proposals can bring it back.\n",
+        join_with_and(&quote(left_out))
+    )
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Picked {
     pub label: String,
     pub track: Option<String>,
 }
 
+const HEARS_IT: &str = "The user hears it and decides whether to accept; the music has not changed.";
+
 impl fmt::Display for Picked {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let on = self.track.as_deref().map_or("every track".to_string(), |name| format!("the track {}", quoted_name(name)));
-        write!(f, "Picked variation {} for {on}. The user hears it and decides whether to accept; the music has not changed.", quoted_name(&self.label))
+        match self.label.as_str() {
+            LEFT_OUT => write!(f, "Left {on} out: accepting keeps it as it is. {HEARS_IT}"),
+            TAKEN_IN => write!(f, "Took {on} back in, with the variation it had. {HEARS_IT}"),
+            label => write!(f, "Picked variation {} for {on}. {HEARS_IT}", quoted_name(label)),
+        }
     }
 }
 
@@ -618,6 +703,8 @@ pub enum PickError {
     NoVariations,
     UnknownVariation { label: String, labels: Vec<String> },
     NotOnTheProposal { name: String, tracks: Vec<String> },
+    OneTrackOnly,
+    NameATrack { tracks: Vec<String> },
 }
 
 impl fmt::Display for PickError {
@@ -642,6 +729,12 @@ impl fmt::Display for PickError {
                 quoted_name(name),
                 quoted(tracks)
             ),
+            PickError::OneTrackOnly => f.write_str(
+                "nothing was left out: the open proposal changes one track only. To keep that track as it is, the user rejects the proposal.",
+            ),
+            PickError::NameATrack { tracks } => {
+                write!(f, "nothing was left out: name the track to leave out or take back in. The open proposal changes {}.", quoted(tracks))
+            }
         }
     }
 }
@@ -1790,7 +1883,7 @@ fn changes_what_its_notes_mean(command: &Command, project: &Project, open: &Prop
 #[derive(Debug)]
 struct RefusedAccept {
     proposal: u32,
-    picks: Vec<(TrackId, usize)>,
+    picks: Vec<(TrackId, usize, bool)>,
     tried: Vec<Part>,
     reason: String,
 }
@@ -2275,12 +2368,24 @@ impl Session {
 
     fn context_after(&self, selection_words: String, track_in_editor: Option<TrackId>) -> String {
         let tracks = self.project.tracks_in_words(track_in_editor, &self.audio_missing);
-        let open = self.open_proposal_told_to(ASSISTANT).unwrap_or_default();
+        let open = self.proposal.as_ref().map_or_else(|| self.last_accepted_in_words(), |open| self.open_proposal_for_the_assistant(open));
         let controls = self.plugin_controls_in_words();
         let not_running = self.plugins_not_running_in_words();
         let mix_undo = mix_undo_in_words(self.mix_changes_undoable);
         let arrangement = arrangement_in_words(self.arrangement);
         format!("{selection_words}{tracks}{controls}{not_running}{mix_undo}{arrangement}{open}")
+    }
+
+    fn open_proposal_for_the_assistant(&self, open: &Proposal) -> String {
+        let words = self.open_proposal_in_words(open, ASSISTANT);
+        format!("{}{}\n", words.trim_end_matches('\n'), leaving_out_how(open))
+    }
+
+    fn last_accepted_in_words(&self) -> String {
+        match self.lasts.get(ASSISTANT) {
+            Some(LastProposal { id, became: Became::Accepted { taken, left_out } }) => accepted_in_words(*id, taken, left_out),
+            _ => String::new(),
+        }
     }
 
     pub fn open_proposal_told_to(&self, asking: &Proposer) -> Option<String> {
@@ -2297,9 +2402,11 @@ impl Session {
             .collect();
         let changed = tracks_changed_in_words(&changed);
         let name_now = |row: &PickedRow| self.project.track_with(row.track).map_or(row.name, |track| track.name.as_str()).to_string();
+        let left_out: Vec<String> = open.left_out_rows().iter().map(|row| quoted_name(&name_now(row))).collect();
+        let left_out = left_out_in_words(&left_out);
         let offered = variations_offered_in_words(open, &name_now);
         let still_open = still_open_words(&open.by, asking);
-        format!("{still_open}{not_applied}{changed}{offered}\n")
+        format!("{still_open}{not_applied}{changed}{left_out}{offered}\n")
     }
 
     pub fn hearing(&self) -> Hearing {
@@ -3863,8 +3970,21 @@ impl Session {
         true
     }
 
+    pub fn leave_out(&mut self, id: u32, track: TrackId, left_out: bool) -> bool {
+        self.end_drag();
+        let Some(open) = self.proposal.as_mut().filter(|open| open.id == id && open.can_leave_out_track(track)) else {
+            return false;
+        };
+        open.picks = std::mem::take(&mut open.picks).leaving_out(track, left_out);
+        self.hearing = Hearing::Proposal;
+        true
+    }
+
     pub fn pick_variation_named(&mut self, track: &str, label: &str) -> Result<Picked, PickError> {
         let open = self.proposal.as_ref().ok_or(PickError::NothingOpen)?;
+        if let Some(left_out) = leaving_out_by(open, label) {
+            return self.leave_out_named(open.id, track, label, left_out);
+        }
         if !open.offers_variations() {
             return Err(PickError::NoVariations);
         }
@@ -3878,16 +3998,29 @@ impl Session {
         Ok(Picked { label: label.to_string(), track: picked_track.map(|_| track.to_string()) })
     }
 
+    fn leave_out_named(&mut self, id: u32, track: &str, label: &str, left_out: bool) -> Result<Picked, PickError> {
+        let open = self.proposal.as_ref().ok_or(PickError::NothingOpen)?;
+        if !open.can_leave_out() {
+            return Err(PickError::OneTrackOnly);
+        }
+        let Some(picked_track) = self.track_picked(open, track)? else {
+            return Err(PickError::NameATrack { tracks: self.names_of_rows(open) });
+        };
+        self.leave_out(id, picked_track, left_out);
+        Ok(Picked { label: label.to_string(), track: Some(track.to_string()) })
+    }
+
+    fn names_of_rows(&self, open: &Proposal) -> Vec<String> {
+        open.tracks_with_rows().iter().filter_map(|&id| self.project.track_with(id)).map(|track| track.name.clone()).collect()
+    }
+
     fn track_picked(&self, open: &Proposal, name: &str) -> Result<Option<TrackId>, PickError> {
         if name.is_empty() {
             return Ok(None);
         }
         let tracks = open.tracks_with_rows();
         let named = self.project.tracks().iter().find(|track| track.name == name && tracks.contains(&track.id));
-        named.map(|track| Some(track.id)).ok_or_else(|| PickError::NotOnTheProposal {
-            name: name.to_string(),
-            tracks: tracks.iter().filter_map(|&id| self.project.track_with(id)).map(|track| track.name.clone()).collect(),
-        })
+        named.map(|track| Some(track.id)).ok_or_else(|| PickError::NotOnTheProposal { name: name.to_string(), tracks: self.names_of_rows(open) })
     }
 
     pub fn accept(&mut self, id: u32) -> Result<Option<Vec<NoteRef>>, CommandError> {
@@ -3896,8 +4029,8 @@ impl Session {
             return Ok(None);
         };
         let picked = open.picked();
-        if picked.is_empty() {
-            let refused = CommandError::NothingPicked;
+        if open.takes_nothing() || picked.is_empty() {
+            let refused = if open.takes_nothing() { CommandError::EveryTrackLeftOut } else { CommandError::NothingPicked };
             self.refused_accept = Some(RefusedAccept::of(open, refused.to_string()));
             return Err(refused);
         }
@@ -3906,7 +4039,7 @@ impl Session {
             Ok(added) => {
                 self.refused_accept = None;
                 if let Some(accepted) = self.take_open_proposal() {
-                    self.record_last(&accepted.by, accepted.id, Became::Accepted);
+                    self.record_accepted(&accepted);
                 }
                 Ok(Some(added))
             }
@@ -3914,6 +4047,16 @@ impl Session {
                 self.refused_accept = Some(RefusedAccept::of(open, refused.to_string()));
                 Err(refused)
             }
+        }
+    }
+
+    fn record_accepted(&mut self, accepted: &Proposal) {
+        let name_now = |track: TrackId| self.project.track_with(track).map(|track| track.name.clone());
+        let taken = accepted.picked().into_iter().filter(|part| part.changes_notes()).filter_map(|part| name_now(part.track)).collect();
+        let left_out = accepted.left_out_rows().iter().filter_map(|row| name_now(row.track)).collect();
+        self.record_last(&accepted.by, accepted.id, Became::Accepted { taken, left_out });
+        if let Some(rest) = accepted.left_out_rest() {
+            self.keep_newest_set_aside(SetAside::new(rest, WhySetAside::LeftOut, self.acting_at));
         }
     }
 

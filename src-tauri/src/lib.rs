@@ -1161,6 +1161,7 @@ pub fn run() {
             tools::list_set_aside,
             tools::set_hearing,
             tools::pick_variation,
+            tools::leave_out,
             tools::pick_variation_named,
             #[cfg(not(feature = "check-copy"))]
             keychain::get_api_key,
@@ -2283,7 +2284,7 @@ mod tests {
         assert_eq!(
             proposal["tracks"],
             serde_json::json!([
-                { "trackId": 2, "picked": 0, "name": "Synth", "notes": 11, "kinds": [{ "kind": "new", "notes": 2 }, { "kind": "removed", "notes": 9 }], "summary": "" },
+                { "trackId": 2, "picked": 0, "leftOut": false, "name": "Synth", "notes": 11, "kinds": [{ "kind": "new", "notes": 2 }, { "kind": "removed", "notes": 9 }], "summary": "" },
             ])
         );
         let part = &proposal["parts"][0];
@@ -2351,7 +2352,7 @@ mod tests {
         assert_eq!(keys_of(proposal), ["hearing", "id", "notApplied", "parts", "pickedForAll", "tracks", "variations"]);
         assert_eq!(proposal["hearing"], "proposal");
         assert_eq!(keys_of(&proposal["variations"][0]), ["label"]);
-        assert_eq!(keys_of(&proposal["tracks"][0]), ["kinds", "name", "notes", "picked", "summary", "trackId"]);
+        assert_eq!(keys_of(&proposal["tracks"][0]), ["kinds", "leftOut", "name", "notes", "picked", "summary", "trackId"]);
         assert_eq!(keys_of(&proposal["tracks"][0]["kinds"][0]), ["kind", "notes"]);
         assert_eq!(keys_of(&proposal["parts"][0]), ["added", "clips", "range", "removed", "trackId"]);
         assert_eq!(keys_of(&proposal["parts"][0]["added"][0]), ["durationTicks", "lyric", "pitch", "startTick", "velocity"]);
@@ -2366,7 +2367,7 @@ mod tests {
         let rows = rows_of(session.proposal().unwrap());
         assert_eq!(
             serde_json::to_string(&rows).unwrap(),
-            r#"[{"trackId":2,"picked":0,"name":"Synth","notes":11,"kinds":[{"kind":"new","notes":2},{"kind":"removed","notes":9}],"summary":""}]"#
+            r#"[{"trackId":2,"picked":0,"leftOut":false,"name":"Synth","notes":11,"kinds":[{"kind":"new","notes":2},{"kind":"removed","notes":9}],"summary":""}]"#
         );
     }
 
@@ -2418,8 +2419,8 @@ mod tests {
         assert_eq!(
             proposal["tracks"],
             serde_json::json!([
-                { "trackId": 2, "picked": 0, "name": "Synth", "notes": 11, "kinds": [{ "kind": "new", "notes": 2 }, { "kind": "removed", "notes": 9 }], "summary": "" },
-                { "trackId": bass.0, "picked": 1, "name": "Bass", "notes": 0, "kinds": [], "summary": "" },
+                { "trackId": 2, "picked": 0, "leftOut": false, "name": "Synth", "notes": 11, "kinds": [{ "kind": "new", "notes": 2 }, { "kind": "removed", "notes": 9 }], "summary": "" },
+                { "trackId": bass.0, "picked": 1, "leftOut": false, "name": "Bass", "notes": 0, "kinds": [], "summary": "" },
             ])
         );
         assert_eq!(proposal["parts"].as_array().map(Vec::len), Some(1), "Sparse leaves the bass as it is");

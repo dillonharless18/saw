@@ -15,13 +15,13 @@ const open = (variations = 1): ProposalView => ({
   id: 1,
   variations: Array.from({ length: variations }, (_, index) => ({ label: index === 0 ? "busy" : "sparse" })),
   pickedForAll: 0,
-  tracks: [{ ...PLUCK, trackId: 2, picked: 0 }],
+  tracks: [{ ...PLUCK, trackId: 2, picked: 0, leftOut: false }],
   parts: [],
   hearing: "proposal",
   notApplied: null,
 });
 
-const spyAnswers = (): ProposalAnswers => ({ onAccept: vi.fn(), onReject: vi.fn(), onHear: vi.fn(), onPick: vi.fn() });
+const spyAnswers = (): ProposalAnswers => ({ onAccept: vi.fn(), onReject: vi.fn(), onHear: vi.fn(), onPick: vi.fn(), onLeaveOut: vi.fn() });
 
 const card = () => screen.getByRole("group", { name: "Proposed change" });
 const bar = () => screen.getByRole("region", { name: "Proposal" });

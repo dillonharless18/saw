@@ -592,6 +592,7 @@ pub enum CommandError {
         ticks_per_beat: u64,
     },
     NothingPicked,
+    EveryTrackLeftOut,
     AudioTrack(NoNotesOnAudio),
     NotesOnAudio { clip: String, track: String },
     NotesOffTheKit { clip: String, track: String },
@@ -735,6 +736,7 @@ impl fmt::Display for CommandError {
             CommandError::NothingPicked => f.write_str(
                 "every track is picked from a variation that leaves it as it is, so accepting would change nothing; pick a variation that changes a track",
             ),
+            CommandError::EveryTrackLeftOut => f.write_str("every track is left out, so accepting would change nothing; take a track back in"),
             CommandError::AudioTrack(refusal) => write!(f, "{refusal}"),
             CommandError::NotesOnAudio { clip, track } => write!(
                 f,

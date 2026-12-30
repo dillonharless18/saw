@@ -88,6 +88,22 @@ fn set_aside_writes_copies_and_transforms_with_their_variations_and_picks_come_b
 }
 
 #[test]
+fn a_track_left_out_and_the_rest_left_out_on_accept_are_saved_and_opened_as_they_were() {
+    let mut fixture = synth_and_bass();
+    let id = two_variations_on_two_tracks_with_bass_picked_apart(&mut fixture);
+    let s = &mut fixture.session;
+    assert!(s.leave_out(id, fixture.bass, true));
+    let open_with_bass_left_out = s.set_aside_to_save(SystemTime::UNIX_EPOCH + AT);
+    s.accept(id).unwrap().expect("accepted");
+    let rest = s.set_aside_to_save(SystemTime::UNIX_EPOCH + AT);
+    assert_eq!(open_with_bass_left_out[0].proposal.picks.left_out(), [fixture.bass]);
+    assert_eq!(rest[0].why, WhySetAside::LeftOut);
+
+    assert_eq!(saved_and_opened(&[], &open_with_bass_left_out).set_aside, open_with_bass_left_out);
+    assert_eq!(saved_and_opened(&[], &rest).set_aside, rest);
+}
+
+#[test]
 fn a_transform_brought_back_with_a_note_deleted_since_is_saved_and_opened_with_its_pairs_whole() {
     let SynthAndBass { mut session, .. } = synth_and_bass();
     let id = transformed_and_rejected(&mut session);
@@ -139,6 +155,24 @@ fn a_set_aside_card_saves_its_number_and_reads_as_discarded_once_its_proposal_is
     let opened = common::chat_opened_from(&text).unwrap();
     assert_eq!(opened.entries, [carding(PastProposal::SetAside { id: kept_id }), carding(PastProposal::Discarded)]);
     assert_eq!(opened.ids_named, [kept_id, 99]);
+}
+
+#[test]
+fn an_accepted_card_saves_the_tracks_it_left_out_and_its_number_so_its_rest_can_come_back() {
+    let mut fixture = synth_and_bass();
+    let id = two_variations_on_two_tracks_with_bass_picked_apart(&mut fixture);
+    fixture.session.leave_out(id, fixture.bass, true);
+    fixture.session.accept(id).unwrap();
+    let kept = fixture.session.set_aside_to_save(SystemTime::UNIX_EPOCH + AT);
+    let card = PastProposal::Accepted { variation: None, added: 1, undone: false, tracks: Vec::new(), left_out: vec!["Bass".to_string()], id: Some(id) };
+
+    let text = common::chat_text(&[carding(card.clone())], &kept).unwrap();
+    let opened = common::chat_opened_from(&text).unwrap();
+
+    assert!(text.contains("\"left_out\": [\n          \"Bass\"\n        ]"), "{text}");
+    assert_eq!(opened.entries, [carding(card)]);
+    assert_eq!(opened.ids_named, [id]);
+    assert_eq!(opened.set_aside, kept);
 }
 
 #[test]

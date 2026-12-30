@@ -1,7 +1,7 @@
 use crate::common;
 
 use common::{C4, E4, QUARTER, project_with};
-use saw_core::{Command, CommandError, Hearing, Note, NotesWrite, PickError, Picked, PickedRow, Session, Sound, TrackId, TrackKind};
+use saw_core::{Became, Command, CommandError, Hearing, Note, NotesWrite, PickError, Picked, PickedRow, Proposer, Session, Sound, TrackId, TrackKind, WhySetAside};
 
 const G4: u8 = 67;
 
@@ -320,4 +320,260 @@ fn claude_s_context_says_which_variation_each_track_takes_once_they_differ() {
         ),
         "{context}"
     );
+}
+
+fn as_heard(project: &saw_core::Project) -> Vec<(TrackId, u8, u64, u64, u8)> {
+    let mut notes: Vec<_> = project.timeline_notes().iter().map(|n| (n.track, n.pitch, n.start_tick, n.duration_ticks, n.velocity)).collect();
+    notes.sort_by_key(|&(track, pitch, start, duration, velocity)| (track.0, start, pitch, duration, velocity));
+    notes
+}
+
+fn every_choice(tracks: usize, choices: usize) -> Vec<Vec<usize>> {
+    (0..choices.pow(tracks as u32)).map(|n| (0..tracks).map(|place| n / choices.pow(place as u32) % choices).collect()).collect()
+}
+
+#[test]
+fn what_is_heard_is_what_accepting_does_for_every_pick_and_every_track_left_out() {
+    let tracks = [0, 1, 2, 3];
+    for variations in every_choice(tracks.len(), 3) {
+        for left_out in every_choice(tracks.len(), 2) {
+            let FourTracks { mut s, id, synth, bass, drums, keys } = three_variations_on_four_tracks();
+            let all = [synth, bass, drums, keys];
+            for (&track, &variation) in all.iter().zip(&variations) {
+                s.pick_variation(id, Some(track), variation);
+            }
+            for (&track, &out) in all.iter().zip(&left_out) {
+                assert!(s.leave_out(id, track, out == 1));
+            }
+            let original = as_heard(s.project());
+            s.hear(Hearing::Proposal);
+            let heard = as_heard(&s.audible());
+
+            match s.accept(id) {
+                Ok(Some(_)) => assert_eq!(as_heard(s.project()), heard, "picks {variations:?}, left out {left_out:?}"),
+                Err(CommandError::EveryTrackLeftOut) => {
+                    assert_eq!(left_out, [1, 1, 1, 1]);
+                    assert_eq!(heard, original, "with every track left out, the proposal sounds like the original");
+                }
+                Err(CommandError::NothingPicked) => assert_eq!(heard, original, "picks {variations:?}, left out {left_out:?}"),
+                other => panic!("picks {variations:?}, left out {left_out:?}: {other:?}"),
+            }
+        }
+    }
+}
+
+#[test]
+fn a_track_left_out_is_heard_and_kept_as_it_is_and_the_rest_is_one_undo_step() {
+    let FourTracks { mut s, id, synth, bass, drums, keys } = three_variations_on_four_tracks();
+    s.pick_variation(id, Some(keys), 2);
+    s.hear(Hearing::Original);
+
+    assert!(s.leave_out(id, bass, true));
+
+    assert_eq!(s.hearing(), Hearing::Proposal, "leaving a track out switches to hearing the proposal");
+    assert_eq!((heard_on(&s, synth), heard_on(&s, bass), heard_on(&s, keys)), (vec![E4], vec![], vec![72]));
+    let steps_before = s.done_step_ids().len();
+    s.accept(id).unwrap().expect("accepted");
+    assert_eq!((pitches_on(&s, synth), pitches_on(&s, bass), pitches_on(&s, keys)), (vec![E4], vec![], vec![72]));
+    assert_eq!(pitches_on(&s, drums).len(), 1);
+    assert_eq!(s.done_step_ids().len(), steps_before + 1, "one step");
+}
+
+#[test]
+fn each_row_says_whether_its_track_is_left_out() {
+    let FourTracks { mut s, id, bass, .. } = three_variations_on_four_tracks();
+
+    s.leave_out(id, bass, true);
+
+    let rows: Vec<(&str, bool)> = s.proposal().unwrap().rows().iter().map(|row| (row.name, row.left_out)).collect();
+    assert_eq!(rows, [("Synth", false), ("Bass", true), ("Drums", false), ("Keys", false)]);
+    assert!(s.leave_out(id, bass, false));
+    assert!(s.proposal().unwrap().rows().iter().all(|row| !row.left_out));
+}
+
+#[test]
+fn accepting_with_every_track_left_out_is_refused_and_keeps_the_proposal_open() {
+    let FourTracks { mut s, id, synth, bass, drums, keys } = three_variations_on_four_tracks();
+    for track in [synth, bass, drums, keys] {
+        s.leave_out(id, track, true);
+    }
+    let steps = s.done_step_ids();
+
+    assert!(s.proposal().unwrap().takes_nothing());
+    let refused = s.accept(id).unwrap_err();
+
+    assert_eq!(refused, CommandError::EveryTrackLeftOut);
+    assert_eq!(refused.to_string(), "every track is left out, so accepting would change nothing; take a track back in");
+    assert_eq!(s.proposal().map(|open| open.id), Some(id), "still open");
+    assert_eq!(s.done_step_ids(), steps, "no step");
+    s.leave_out(id, keys, false);
+    assert!(!s.proposal().unwrap().takes_nothing());
+}
+
+#[test]
+fn a_proposal_on_one_track_has_nothing_to_leave_out() {
+    let (p, synth) = project_with(vec![]);
+    let mut s = Session::new(p);
+    let id = write(&mut s, "Synth", ONE, None, "3.1.000 E4 1/4 v100");
+
+    assert!(!s.proposal().unwrap().can_leave_out());
+    assert!(!s.leave_out(id, synth, true));
+    assert_eq!(s.pick_variation_named("Synth", "left out"), Err(PickError::OneTrackOnly));
+}
+
+#[test]
+fn leaving_out_is_refused_for_another_proposal_or_a_track_it_does_not_change() {
+    let FourTracks { mut s, id, bass, .. } = three_variations_on_four_tracks();
+
+    assert!(!s.leave_out(id + 1, bass, true));
+    assert!(!s.leave_out(id, TrackId(99), true));
+    assert!(s.proposal().unwrap().rows().iter().all(|row| !row.left_out));
+}
+
+#[test]
+fn a_track_left_out_stays_out_when_more_is_written_on_it_in_the_same_proposal() {
+    let FourTracks { mut s, id, bass, .. } = three_variations_on_four_tracks();
+    s.leave_out(id, bass, true);
+
+    write(&mut s, "Bass", ONE, Some(id), "3.3.000 G2 1/4 v100");
+
+    assert!(s.proposal().unwrap().picks.leaves_out(bass));
+    assert_eq!(heard_on(&s, bass), Vec::<u8>::new());
+}
+
+#[test]
+fn picking_a_variation_for_a_left_out_track_takes_it_back_in() {
+    let FourTracks { mut s, id, bass, drums, .. } = three_variations_on_four_tracks();
+    s.leave_out(id, bass, true);
+    s.leave_out(id, drums, true);
+
+    s.pick_variation(id, Some(bass), 2);
+    assert_eq!(s.proposal().unwrap().picks.left_out(), [drums]);
+    s.pick_variation(id, None, 1);
+    assert!(s.proposal().unwrap().picks.left_out().is_empty());
+}
+
+#[test]
+fn what_was_left_out_is_set_aside_under_the_same_number_and_can_be_brought_back() {
+    let FourTracks { mut s, id, synth, bass, keys, .. } = three_variations_on_four_tracks();
+    s.pick_variation(id, Some(bass), 2);
+    s.pick_variation(id, Some(keys), 2);
+    s.leave_out(id, bass, true);
+    s.leave_out(id, keys, true);
+
+    s.accept(id).unwrap().expect("accepted");
+
+    let kept = &s.set_aside()[0];
+    assert_eq!((kept.proposal.id, kept.why), (id, WhySetAside::LeftOut));
+    assert_eq!(kept.proposal.tracks(), [bass, keys]);
+    assert!(kept.proposal.picks.left_out().is_empty(), "what comes back is taken in");
+    assert_eq!(s.last_proposal_of(&Proposer::Assistant).map(|last| &last.became), Some(&Became::Accepted { taken: names(&["Synth", "Drums"]), left_out: names(&["Bass", "Keys"]) }));
+    s.bring_back(id).unwrap();
+    assert_eq!((heard_on(&s, synth), heard_on(&s, bass), heard_on(&s, keys)), (vec![E4], vec![E2], vec![72]));
+    assert_eq!(s.proposal().unwrap().tracks(), [bass, keys]);
+}
+
+#[test]
+fn accepting_with_no_track_left_out_sets_nothing_aside() {
+    let FourTracks { mut s, id, .. } = three_variations_on_four_tracks();
+
+    s.accept(id).unwrap().expect("accepted");
+
+    assert!(s.set_aside().is_empty());
+    assert_eq!(s.last_proposal_of(&Proposer::Assistant).map(|last| &last.became), Some(&Became::Accepted { taken: names(&["Synth", "Bass", "Drums"]), left_out: vec![] }));
+}
+
+fn names(names: &[&str]) -> Vec<String> {
+    names.iter().map(|name| name.to_string()).collect()
+}
+
+#[test]
+fn claude_leaves_a_track_out_and_takes_it_back_in_by_name() {
+    let FourTracks { mut s, id, bass, .. } = three_variations_on_four_tracks();
+    s.pick_variation(id, Some(bass), 2);
+
+    let left = s.pick_variation_named("Bass", "left out").unwrap();
+    assert!(s.proposal().unwrap().picks.leaves_out(bass));
+    assert_eq!(left.to_string(), "Left the track \"Bass\" out: accepting keeps it as it is. The user hears it and decides whether to accept; the music has not changed.");
+    let back = s.pick_variation_named("Bass", "taken in").unwrap();
+    assert_eq!((s.proposal().unwrap().picks.leaves_out(bass), s.proposal().unwrap().picks.of(bass)), (false, 2));
+    assert_eq!(back.to_string(), "Took the track \"Bass\" back in, with the variation it had. The user hears it and decides whether to accept; the music has not changed.");
+}
+
+#[test]
+fn claude_leaves_a_track_out_of_a_single_change_too_but_must_name_the_track() {
+    let (p, _) = project_with(vec![]);
+    let mut s = Session::new(p);
+    s.edit(vec![Command::AddTrack { name: "Bass".to_string(), kind: TrackKind::Instrument(Sound::Bass) }]).unwrap();
+    s.write_notes(NotesWrite::new("Synth", 3, 3, "3.1.000 E4 1/4 v100")).unwrap();
+    let id = s.proposal().unwrap().id;
+    s.write_notes(NotesWrite { into: Some(id), ..NotesWrite::new("Bass", 3, 3, &bass_line("C2")) }).unwrap();
+
+    let refused = s.pick_variation_named("", "left out").unwrap_err();
+    assert_eq!(refused, PickError::NameATrack { tracks: names(&["Synth", "Bass"]) });
+    assert_eq!(refused.to_string(), "nothing was left out: name the track to leave out or take back in. The open proposal changes \"Synth\", \"Bass\".");
+    assert!(s.pick_variation_named("Bass", "left out").is_ok());
+    assert_eq!(heard_on(&s, s.project().tracks()[1].id), Vec::<u8>::new());
+}
+
+#[test]
+fn a_variation_labelled_left_out_is_picked_as_a_variation() {
+    let (p, _) = project_with(vec![]);
+    let mut s = Session::new(p);
+    s.edit(vec![Command::AddTrack { name: "Bass".to_string(), kind: TrackKind::Instrument(Sound::Bass) }]).unwrap();
+    let bass = s.project().tracks()[1].id;
+    let id = write(&mut s, "Synth", ONE, None, "3.1.000 E4 1/4 v100");
+    write(&mut s, "Bass", "left out", Some(id), &bass_line("C2"));
+
+    s.pick_variation_named("Bass", "left out").unwrap();
+
+    assert_eq!((s.proposal().unwrap().picks.of(bass), s.proposal().unwrap().picks.leaves_out(bass)), (1, false));
+}
+
+#[test]
+fn claude_s_context_says_which_tracks_are_left_out_and_how_to_leave_one_out() {
+    let FourTracks { mut s, id, synth, bass, keys, .. } = three_variations_on_four_tracks();
+    let before = s.chat_context(&[], None);
+    s.pick_variation(id, Some(synth), 1);
+    s.leave_out(id, bass, true);
+    s.leave_out(id, keys, true);
+
+    let context = s.chat_context(&[], None);
+
+    assert!(before.contains(LEAVE_OUT_HOW), "{before}");
+    assert!(context.contains(" It changes the tracks \"Synth\" and \"Drums\"."), "{context}");
+    assert!(context.contains(" The user has left out \"Bass\" and \"Keys\": accepting keeps them as they are."), "{context}");
+    assert!(
+        context.contains("the user has picked \"two\" for \"Synth\" and \"one\" for \"Drums\"."),
+        "picks are said for the tracks taken: {context}"
+    );
+}
+
+const LEAVE_OUT_HOW: &str = " To leave a track out of it, or take one back in, call pick_variation with the track and the variation \"left out\" or \"taken in\".";
+
+#[test]
+fn claude_s_context_has_no_leaving_out_for_a_proposal_on_one_track() {
+    let (p, _) = project_with(vec![]);
+    let mut s = Session::new(p);
+    write(&mut s, "Synth", ONE, None, "3.1.000 E4 1/4 v100");
+
+    assert!(!s.chat_context(&[], None).contains("left out"));
+}
+
+#[test]
+fn claude_s_context_says_what_an_accept_took_and_left_out_until_claude_proposes_again() {
+    let FourTracks { mut s, id, bass, .. } = three_variations_on_four_tracks();
+    s.leave_out(id, bass, true);
+    s.accept(id).unwrap();
+
+    let context = s.chat_context(&[], None);
+
+    assert!(
+        context.contains(&format!(
+            "The user accepted your proposal {id} on the tracks \"Synth\" and \"Drums\" and left out \"Bass\", which stays as it was. What was left out is set aside as proposal {id}; set_aside_proposals can bring it back.\n"
+        )),
+        "{context}"
+    );
+    write(&mut s, "Synth", "", None, "3.2.000 E4 1/4 v100");
+    assert!(!s.chat_context(&[], None).contains("left out \"Bass\""));
 }

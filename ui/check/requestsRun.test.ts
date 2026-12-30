@@ -25,6 +25,7 @@ function fakeFolder(plan: RequestsPlan, key: string | null) {
     files,
     plan,
     doneCalls: 0,
+    happened: [] as string[],
     keptNamed: (name: string) => JSON.parse(files.get(`kept/${name}`) ?? "null") as Kept | null,
     results: () => [...files].filter(([name]) => name.startsWith("kept/")).map(([, text]) => JSON.parse(text) as Kept).filter((kept): kept is KeptResult => kept.kind === "result"),
   };
@@ -36,6 +37,7 @@ function fakeFolder(plan: RequestsPlan, key: string | null) {
     writePage: async (name, page) => void files.set(`page/${name}`, page),
     songs: async () => [...files.keys()].filter((name) => name.startsWith("song/")).map((name) => name.slice("song/".length)),
     save: async (name) => {
+      folder.happened.push(`saved ${name}`);
       const project = await bridge.getProject();
       files.set(`song/${name}`, JSON.stringify({ project, chats: bridge.chatSaves }));
       return { project, name };
@@ -77,6 +79,16 @@ function chattingPage(given: { key: string | null; createProvider: CreateProvide
   };
 }
 
+function noted(page: ReturnType<typeof chattingPage>, happened: string[]): ReturnType<typeof chattingPage> {
+  return {
+    ...page,
+    send: (words) => {
+      happened.push(`sent ${words}`);
+      page.send(words);
+    },
+  };
+}
+
 const claudeSpending: (keysSeen: string[]) => CreateProvider = (keysSeen) => (apiKey) => {
   keysSeen.push(apiKey);
   const provider: ModelProvider = {
@@ -87,7 +99,7 @@ const claudeSpending: (keysSeen: string[]) => CreateProvider = (keysSeen) => (ap
   return provider;
 };
 
-function makerFor({ core, bridge }: Folder, builtFrom: string, claude: CreateProvider = createCheckProvider): PageMaker {
+function makerFor({ core, bridge, folder }: Folder, builtFrom: string, claude: CreateProvider = createCheckProvider): PageMaker {
   return {
     core,
     builtFrom,
@@ -95,7 +107,7 @@ function makerFor({ core, bridge }: Folder, builtFrom: string, claude: CreatePro
     scripted: createCheckProvider,
     mount: (key, createProvider) => ({
       core,
-      page: chattingPage({ key, createProvider }),
+      page: noted(chattingPage({ key, createProvider }), folder.happened),
       bridge,
       show: () => {},
       wait: () => new Promise((resolve) => setTimeout(resolve, 0)),
@@ -134,6 +146,17 @@ describe("SAW Check running the 20 requests", () => {
     expect(first.songAfter).toBe(`${resultName(BUILD_BEFORE, CLAUDE_HAIKU_5_5, "low", 1)}-after`);
     expect(folder.folder.files.has(`song/${first.songAfter}`)).toBe(true);
     expect(folder.folder.files.has(`picture/${first.picture}`)).toBe(true);
+  }, 60_000);
+
+  it("puts each request's chat in a song of its own, never in the start song, so every request starts on a fresh chat", async () => {
+    const folder = fakeFolder(planOf(), null);
+
+    await livesUntilDone(makerFor(folder, BUILD_BEFORE));
+    const savedOrSent = folder.folder.happened;
+    const first = resultName(BUILD_BEFORE, CLAUDE_HAIKU_5_5, "low", 1);
+
+    expect(savedOrSent.filter((event) => event === `saved ${START_SONG}`)).toHaveLength(1);
+    expect(savedOrSent.slice(1, 4)).toEqual([`saved ${first}-after`, `sent ${REQUESTS[0]!.words}`, `saved ${first}-after`]);
   }, 60_000);
 
   it("leaves request 9 for the user by name, sending nothing", async () => {

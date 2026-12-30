@@ -311,14 +311,16 @@ async function played(shell: RequestsShell, recorder: Recorder, trying: Trying):
   return { finished: true, verdict: judged.verdict, checks: judged.checks, cardsAccepted: seen.cardsAccepted };
 }
 
+const songAfterOf = (name: string) => `${name}-after`;
+
 async function keptAfterwards(shell: RequestsShell, name: string): Promise<Partial<KeptResult>> {
   const kept: Partial<KeptResult> = {};
   await shell.core.keepPicture(name).then(
     () => (kept.picture = name),
     () => {},
   );
-  await shell.core.save(`${name}-after`).then(
-    () => (kept.songAfter = `${name}-after`),
+  await shell.core.save(songAfterOf(name)).then(
+    () => (kept.songAfter = songAfterOf(name)),
     () => {},
   );
   return kept;
@@ -330,9 +332,11 @@ export async function playRequest(shell: RequestsShell, recorder: Recorder, tryi
   await shell.wait(DRAWN_AFTER_OPENING_MS);
   await waitFor(shell, "the start song open and the chat drawn", shell.page.isDrawn, OPENS_WITHIN_MS);
   await shell.bridge.setBrain({ provider: "anthropic", model: trying.next.model, effort: trying.effort });
-  const outcome = await played(shell, recorder, trying).catch((error: unknown): Partial<KeptResult> => ({ verdict: "did not finish", checks: [{ what: failureOf(error), held: false }] }));
   const name = resultName(trying.commit, trying.next.model, trying.effort, trying.next.request.number);
-  const afterwards = trying.next.request.leftForTheUser === undefined ? await keptAfterwards(shell, name) : {};
+  const sends = trying.next.request.leftForTheUser === undefined;
+  if (sends) await shell.core.save(songAfterOf(name));
+  const outcome = await played(shell, recorder, trying).catch((error: unknown): Partial<KeptResult> => ({ verdict: "did not finish", checks: [{ what: failureOf(error), held: false }] }));
+  const afterwards = sends ? await keptAfterwards(shell, name) : {};
   const result = resultOf(trying, recorder.calls(), { ...outcome, ...afterwards, ms: shell.now() - started });
   await shell.core.keep(name, keptText(result));
   return result;

@@ -7,11 +7,12 @@ pub struct Picks {
     every_track: usize,
     by_track: Vec<(TrackId, usize)>,
     left_out: Vec<TrackId>,
+    bars: Option<(u64, u64)>,
 }
 
 impl Picks {
     pub fn every_track(variation: usize) -> Picks {
-        Picks { every_track: variation, by_track: Vec::new(), left_out: Vec::new() }
+        Picks { every_track: variation, by_track: Vec::new(), left_out: Vec::new(), bars: None }
     }
 
     pub fn from_list(every_track: usize, picks: impl IntoIterator<Item = (TrackId, usize)>) -> Picks {
@@ -23,7 +24,7 @@ impl Picks {
             .filter(|&(at, (track, variation))| last_of[&track] == at && variation != every_track)
             .map(|(_, pick)| pick)
             .collect();
-        Picks { every_track, by_track, left_out: Vec::new() }
+        Picks { every_track, by_track, left_out: Vec::new(), bars: None }
     }
 
     pub fn for_every_track(&self) -> usize {
@@ -40,7 +41,7 @@ impl Picks {
 
     pub fn with(self, track: Option<TrackId>, variation: usize) -> Picks {
         let Some(track) = track else {
-            return Picks::every_track(variation);
+            return Picks { bars: self.bars, ..Picks::every_track(variation) };
         };
         let taken_in = self.leaving_out(track, false);
         let others = taken_in.by_track.into_iter().filter(|(picked, _)| *picked != track);
@@ -67,6 +68,14 @@ impl Picks {
         left_out.sort_unstable_by_key(|track| track.0);
         left_out.dedup();
         Picks { left_out, ..self }
+    }
+
+    pub fn bars(&self) -> Option<(u64, u64)> {
+        self.bars
+    }
+
+    pub fn only_bars(self, bars: Option<(u64, u64)>) -> Picks {
+        Picks { bars, ..self }
     }
 
     pub fn shared_by(&self, tracks: &[TrackId]) -> Option<usize> {
@@ -175,6 +184,17 @@ mod tests {
 
         assert_eq!(one_way, other_way);
         assert_eq!(Picks::default().with_left_out([KEYS, BASS, KEYS]), other_way);
+    }
+
+    #[test]
+    fn bars_marked_stay_marked_whatever_is_picked_or_left_out() {
+        let marked = Picks::default().only_bars(Some((3_840, 7_680)));
+
+        let picked = marked.clone().with(Some(BASS), 2).with(None, 1).leaving_out(KEYS, true);
+
+        assert_eq!(picked.bars(), Some((3_840, 7_680)));
+        assert_eq!(picked.only_bars(None).bars(), None);
+        assert_eq!(Picks::default().bars(), None);
     }
 
     #[test]

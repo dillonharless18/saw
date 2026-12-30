@@ -340,7 +340,10 @@ fn a_kept_note_span_or_part_a_project_could_not_hold_or_saw_could_not_write_or_a
         ("a part over ticks", |kept| kept[0]["variations"][0]["parts"][0]["start_tick"] = serde_json::json!(u64::MAX)),
         ("a part over ticks", |kept| kept[0]["variations"][0]["parts"][0]["bars_taken"][0]["end_tick"] = serde_json::json!(0)),
         ("with variation 3 picked, of 2", |kept| kept[0]["picked"] = serde_json::json!(2)),
-        ("a part taking notes with none paired", |kept| kept[1]["variations"][0]["parts"][0]["paired"] = serde_json::json!([])),
+        ("a part taking notes with none paired or added", |kept| {
+            kept[1]["variations"][0]["parts"][0]["paired"] = serde_json::json!([]);
+            kept[1]["variations"][0]["parts"][0]["added"] = serde_json::json!([]);
+        }),
         ("a part taking bars outside its own", |kept| kept[0]["variations"][0]["parts"][0]["bars_taken"][0]["end_tick"] = serde_json::json!(3 * BAR + 1)),
         ("a part taking bars outside its own", |kept| kept[0]["variations"][0]["parts"][0]["bars_taken"][0]["start_tick"] = serde_json::json!(2 * BAR - 1)),
     ];

@@ -619,6 +619,7 @@ pub enum CommandError {
     },
     NothingPicked,
     EveryTrackLeftOut,
+    NothingInTheBars,
     AudioTrack(NoNotesOnAudio),
     NotesOnAudio { clip: String, track: String },
     NotesOffTheKit { clip: String, track: String },
@@ -765,6 +766,7 @@ impl fmt::Display for CommandError {
                 "every track is picked from a variation that leaves it as it is, so accepting would change nothing; pick a variation that changes a track",
             ),
             CommandError::EveryTrackLeftOut => f.write_str("every track is left out, so accepting would change nothing; take a track back in"),
+            CommandError::NothingInTheBars => f.write_str("the proposal changes nothing in the bars marked, so accepting them would change nothing; mark other bars, or every bar"),
             CommandError::AudioTrack(refusal) => write!(f, "{refusal}"),
             CommandError::NotesOnAudio { clip, track } => write!(
                 f,

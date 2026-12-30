@@ -120,6 +120,7 @@ mod sends;
 mod set_aside;
 mod settings;
 mod snap_note_ends;
+mod some_bars;
 mod sounds;
 mod swing;
 mod split;

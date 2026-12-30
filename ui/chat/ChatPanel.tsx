@@ -80,6 +80,7 @@ import { toneToSend } from "../model/tone";
 import { EarlierConversation, type KeptFromEarlier } from "./EarlierConversation";
 import { NOTHING_YET, pendingAfter, type Pending } from "./liveReply";
 import { nothing, type ProposalAnswers } from "./ProposalCard";
+import type { BarsChoice, BarSpan } from "./someBars";
 import { SettingsCard } from "./SettingsCard";
 import { useQuestionCards } from "./useQuestionCards";
 import { CurrentEntry, StillOpen } from "./CurrentEntry";
@@ -194,6 +195,8 @@ export interface ChatPanelProps {
   onHear(side: Hearing): void;
   onPickVariation(trackId: TrackId | null, index: number): void;
   onLeaveOut?(trackId: TrackId, leftOut: boolean): void;
+  onOnlyBars?(bars: BarSpan | null): void;
+  barsChoice?: BarsChoice | null;
   fromTheApp: FromTheApp;
   onStressListChecked: ListChecked;
   recording: boolean;
@@ -238,6 +241,8 @@ export function ChatPanel({
   onHear,
   onPickVariation,
   onLeaveOut = nothing,
+  onOnlyBars,
+  barsChoice = null,
   fromTheApp,
   onStressListChecked,
   recording,
@@ -687,7 +692,7 @@ export function ChatPanel({
     conversationLength,
     keyReady: key.status === "ready",
   };
-  const answers: ProposalAnswers = { onAccept, onReject, onHear, onPick: onPickVariation, onLeaveOut };
+  const answers: ProposalAnswers = { onAccept, onReject, onHear, onPick: onPickVariation, onLeaveOut, onOnlyBars, barsChoice };
   const runDraftKey: Record<DraftKeyAction, (box: HTMLTextAreaElement) => void> = {
     stopDictation: () => dictation.stop(),
     send: () => send(),

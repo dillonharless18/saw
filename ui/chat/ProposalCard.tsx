@@ -13,6 +13,7 @@ import {
 } from "./entries";
 import { chosenInWords, decidedHeadline, kindsInWords, onTracks, openHeadlineOf, plural, tabText, type Headline } from "./cardWords";
 import { AcceptOrReject, HearingSwitch, nothing, NotApplied, shortcutsInWords, VariationTabs, type ProposalAnswers } from "./proposalAnswers";
+import { acceptWords, SomeBars } from "./someBars";
 
 export { NO_ANSWERS, nothing, type ProposalAnswers } from "./proposalAnswers";
 
@@ -159,14 +160,15 @@ interface OpenAnswersProps extends ProposalAnswers {
   statusId: string;
 }
 
-function OpenAnswers({ open, stillWriting, statusId, onAccept, onReject, onHear, onPick }: OpenAnswersProps) {
+function OpenAnswers({ open, stillWriting, statusId, onAccept, onReject, onHear, onPick, onOnlyBars, barsChoice }: OpenAnswersProps) {
   const variations = open.variations.length;
   const acceptable = !takesNothing(open);
   return (
     <>
       {variations > 1 && <VariationTabs open={open} onPick={onPick} />}
       <HearingSwitch hearing={open.hearing} onHear={onHear} />
-      <AcceptOrReject stillWriting={stillWriting} statusId={statusId} acceptable={acceptable} onAccept={onAccept} onReject={onReject} />
+      {barsChoice && onOnlyBars && <SomeBars open={open} choice={barsChoice} onOnlyBars={onOnlyBars} />}
+      <AcceptOrReject stillWriting={stillWriting} statusId={statusId} acceptable={acceptable} acceptWords={acceptWords(open, barsChoice ?? null)} onAccept={onAccept} onReject={onReject} />
       <p className="muted small">{shortcutsInWords(variations, stillWriting, acceptable)}</p>
     </>
   );

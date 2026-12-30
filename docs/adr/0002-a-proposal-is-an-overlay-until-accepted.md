@@ -22,7 +22,8 @@ variation, picked for that track (`Proposal::picks`, in `picks.rs`): the
 first variation until the user picks another, on a track's row of the card
 or for every track at once. A track picked from a variation that has no part
 for it is left as it is, and so is a track the user leaves out (ADR 196). `Proposal::picked` is the part each track takes, and
-every use of "what the proposal would do" goes through it. A variation does not say who or
+`Proposal::taken` that part cut to the bars marked, if any (ADR 198); every use
+of "what the proposal would do" goes through them. A variation does not say who or
 what made it: a write, a copy and a transform all make the same type, and a
 plain write may join a transform's proposal.
 

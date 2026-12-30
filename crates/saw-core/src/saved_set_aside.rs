@@ -232,7 +232,7 @@ impl PartFile {
 
     fn takes_fault(&self) -> Option<String> {
         match self.takes {
-            TakesFile::Notes if self.paired.is_empty() => Some("a part taking notes with none paired".to_string()),
+            TakesFile::Notes if self.paired.is_empty() && self.added.is_empty() => Some("a part taking notes with none paired or added".to_string()),
             TakesFile::Bars if self.takes_bars_outside_its_own() => Some("a part taking bars outside its own".to_string()),
             TakesFile::Notes | TakesFile::Bars => None,
         }

@@ -107,6 +107,8 @@ pub(crate) struct ProposalView {
     pub(crate) parts: Vec<PartView>,
     pub(crate) hearing: HearingDto,
     pub(crate) not_applied: Option<String>,
+    pub(crate) only_bars: Option<TickRange>,
+    pub(crate) bars_accepted: Vec<TickRange>,
 }
 
 #[derive(Serialize)]
@@ -271,7 +273,9 @@ impl ProposalView {
             variations: proposal.variations.iter().map(VariationView::of).collect(),
             picked_for_all: proposal.picked_for_every_track(),
             tracks: rows_of(proposal),
-            parts: proposal.picked().into_iter().map(|part| PartView::of(part, session.project().clips_made_by(part))).collect(),
+            parts: session.parts_taken().iter().map(|part| PartView::of(part, session.project().clips_made_by(part))).collect(),
+            only_bars: proposal.picks.bars().map(|(start, end)| TickRange::of(start..end)),
+            bars_accepted: session.bars_accepted().into_iter().map(|(start, end)| TickRange::of(start..end)).collect(),
         })
     }
 }

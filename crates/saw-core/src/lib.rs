@@ -1250,6 +1250,7 @@ mod scale;
 mod sections;
 mod sends;
 mod session;
+mod some_bars;
 pub mod singer;
 mod saved_set_aside;
 mod set_aside;

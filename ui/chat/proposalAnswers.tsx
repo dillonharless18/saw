@@ -1,5 +1,6 @@
 import type { Hearing, ProposalView, TrackId } from "../bridge";
 import { tabText } from "./cardWords";
+import type { BarsChoice, BarSpan } from "./someBars";
 
 export interface ProposalAnswers {
   onAccept(): void;
@@ -7,6 +8,8 @@ export interface ProposalAnswers {
   onHear(side: Hearing): void;
   onPick(trackId: TrackId | null, index: number): void;
   onLeaveOut(trackId: TrackId, leftOut: boolean): void;
+  onOnlyBars?(bars: BarSpan | null): void;
+  barsChoice?: BarsChoice | null;
 }
 
 export const nothing = () => {};
@@ -64,14 +67,15 @@ interface AcceptOrRejectProps extends Pick<ProposalAnswers, "onAccept" | "onReje
   stillWriting: boolean;
   statusId: string;
   acceptable: boolean;
+  acceptWords?: string;
 }
 
-export function AcceptOrReject({ stillWriting, statusId, acceptable, onAccept, onReject }: AcceptOrRejectProps) {
+export function AcceptOrReject({ stillWriting, statusId, acceptable, acceptWords = "Accept", onAccept, onReject }: AcceptOrRejectProps) {
   return (
     <div className="proposal-actions">
       {acceptable && (
         <button type="button" className="primary" onClick={onAccept} disabled={stillWriting} aria-describedby={stillWriting ? statusId : undefined} aria-keyshortcuts="Enter">
-          Accept
+          {acceptWords}
         </button>
       )}
       <button type="button" onClick={onReject} aria-keyshortcuts="Escape">

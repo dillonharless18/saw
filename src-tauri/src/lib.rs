@@ -1164,6 +1164,7 @@ pub fn run() {
             tools::set_hearing,
             tools::pick_variation,
             tools::leave_out,
+            tools::take_only_bars,
             tools::pick_variation_named,
             #[cfg(not(feature = "check-copy"))]
             keychain::get_api_key,
@@ -2389,7 +2390,7 @@ mod tests {
         rewrite_bar_1(&mut session);
         let project = page_json(ProjectView::of(&session));
         let proposal = &project["proposal"];
-        assert_eq!(keys_of(proposal), ["hearing", "id", "notApplied", "parts", "pickedForAll", "tracks", "variations"]);
+        assert_eq!(keys_of(proposal), ["barsAccepted", "hearing", "id", "notApplied", "onlyBars", "parts", "pickedForAll", "tracks", "variations"]);
         assert_eq!(proposal["hearing"], "proposal");
         assert_eq!(keys_of(&proposal["variations"][0]), ["label"]);
         assert_eq!(keys_of(&proposal["tracks"][0]), ["kinds", "leftOut", "name", "notes", "picked", "summary", "trackId"]);
@@ -2398,6 +2399,25 @@ mod tests {
         assert_eq!(keys_of(&proposal["parts"][0]["added"][0]), ["durationTicks", "lyric", "pitch", "startTick", "velocity"]);
         assert_eq!(keys_of(&proposal["parts"][0]["removed"][0]), ["clipId", "noteId"]);
         assert_eq!(serde_json::from_str::<HearingDto>(r#""original""#).map(Hearing::from).ok(), Some(Hearing::Original));
+    }
+
+    #[test]
+    fn bars_marked_show_the_page_only_their_part() {
+        let mut session = demo_session();
+        let id = rewrite_bar_1(&mut session);
+        let ticks_per_bar = session.project().time_signature().ticks_per_bar();
+        let proposal = |session: &Session| page_json(ProjectView::of(session))["proposal"].clone();
+        assert!(proposal(&session)["onlyBars"].is_null());
+
+        assert!(session.take_only_bars(id, Some((2, 2))));
+
+        assert_eq!(proposal(&session)["onlyBars"], serde_json::json!({ "startTick": ticks_per_bar, "endTick": 2 * ticks_per_bar }));
+        assert_eq!(proposal(&session)["parts"], serde_json::json!([]), "the proposal changes nothing in bar 2");
+        assert!(session.take_only_bars(id, None));
+        let whole = proposal(&session)["parts"].clone();
+        assert_eq!(whole.as_array().map(Vec::len), Some(1));
+        assert!(session.take_only_bars(id, Some((1, 1))));
+        assert_eq!(proposal(&session)["parts"], whole, "bar 1 is all it changes");
     }
 
     #[test]

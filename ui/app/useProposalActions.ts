@@ -2,6 +2,7 @@ import { useCallback, type Dispatch, type RefObject, type SetStateAction } from 
 
 import { isBringBackRefused, type Bridge, type Hearing, type ProjectView, type ProposalView, type TrackId } from "../bridge";
 import type { AcceptedProposal } from "../chat/ChatPanel";
+import type { BarSpan } from "../chat/someBars";
 import { acceptedStep, changedRows, isPickedAlready, leftOutNames, takesNothing } from "../chat/entries";
 import { messageOf } from "../errors";
 import { cleared, said, type Tell } from "../notice";
@@ -27,7 +28,7 @@ export function useProposalActions({ bridge, proposal, claudeBusy, stepAnUndoWou
     const { id } = proposal;
     const newestStepBefore = stepAnUndoWouldUndo.current;
     show(bridge.acceptProposal(id), ({ accepted, variation, notes, project, tracks }) => {
-      if (!accepted) return;
+      if (!accepted || project.proposal?.id === id) return;
       const step = acceptedStep(newestStepBefore, project.doneSteps);
       setAcceptedProposals((all) => [...all, { id, variation, added: notes.length, step, tracks: changedRows(tracks), leftOut: leftOutNames(tracks) }]);
     });
@@ -91,5 +92,16 @@ export function useProposalActions({ bridge, proposal, claudeBusy, stepAnUndoWou
     [bridge, proposal],
   );
 
-  return { acceptProposal, rejectProposal, bringBack, hear, pickVariation, leaveOut };
+  const onlyBars = useCallback(
+    (bars: BarSpan | null) => {
+      if (!proposal) return;
+      bridge
+        .takeOnlyBars(proposal.id, bars)
+        .then(setWhole)
+        .catch((error) => console.error("could not mark the bars:", error));
+    },
+    [bridge, proposal],
+  );
+
+  return { acceptProposal, rejectProposal, bringBack, hear, pickVariation, leaveOut, onlyBars };
 }

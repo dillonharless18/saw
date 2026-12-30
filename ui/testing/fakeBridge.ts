@@ -607,13 +607,40 @@ const rowOf = (name: string, { added, removed, summary }: FakePart): TrackRow & 
 const withVariation = (variations: VariationView[], label: string): VariationView[] =>
   variations.some((v) => v.label === label) ? variations : [...variations, { label }];
 
+interface TickSpan {
+  startTick: number;
+  endTick: number;
+}
+
 interface FakePicks {
   every: number;
   byTrack: ReadonlyMap<number, number>;
   leftOut: ReadonlySet<number>;
+  onlyBars?: TickSpan | null;
 }
 
-const PICK_THE_FIRST: FakePicks = { every: 0, byTrack: new Map(), leftOut: new Set() };
+const PICK_THE_FIRST: FakePicks = { every: 0, byTrack: new Map(), leftOut: new Set(), onlyBars: null };
+
+type StartOf = (note: NoteRef) => number | undefined;
+
+const within = ({ startTick, endTick }: TickSpan, tick: number) => tick >= startTick && tick < endTick;
+
+function cutAt(part: FakePart, bars: TickSpan, startOf: StartOf): { taken: FakePart | null; rest: FakePart | null } {
+  const removedWithin = (note: NoteRef) => {
+    const start = startOf(note);
+    return start !== undefined && within(bars, start);
+  };
+  const side = (taken: boolean): FakePart | null => {
+    const removed = part.removed.filter((note) => removedWithin(note) === taken);
+    const added = part.added.filter((note) => within(bars, note.startTick) === taken);
+    if (removed.length + added.length === 0) return null;
+    const starts = [...removed.flatMap((note) => startOf(note) ?? []), ...added.map((note) => note.startTick)];
+    const bar = FAKE_TICKS_PER_BAR;
+    const range = { startTick: Math.min(...starts) - (Math.min(...starts) % bar), endTick: Math.max(...starts) - (Math.max(...starts) % bar) + bar };
+    return { ...part, removed, added, range: starts.length > 0 ? range : part.range };
+  };
+  return { taken: side(true), rest: side(false) };
+}
 
 const pickOn = (picks: FakePicks, trackId: number) => picks.byTrack.get(trackId) ?? picks.every;
 
@@ -624,20 +651,26 @@ const withLeftOut = (picks: FakePicks, trackId: number, leftOut: boolean): FakeP
 
 const withPick = (picks: FakePicks, trackId: number | null, index: number): FakePicks =>
   trackId === null
-    ? { every: index, byTrack: new Map(), leftOut: new Set() }
+    ? { every: index, byTrack: new Map(), leftOut: new Set(), onlyBars: picks.onlyBars }
     : { ...withLeftOut(picks, trackId, false), byTrack: new Map([...picks.byTrack, [trackId, index]]) };
+
+function barsMarkedBy(label: string): readonly [number, number] | null | undefined {
+  if (label === "every bar") return null;
+  const bars = /^only bars? (\d+)(?: to (\d+))?$/.exec(label);
+  return bars ? [Number(bars[1]), Number(bars[2] ?? bars[1])] : undefined;
+}
 
 export const LEFT_OUT = "left out";
 export const TAKEN_IN = "taken in";
 export const EVERY_TRACK_LEFT_OUT = "every track is left out, so accepting would change nothing; take a track back in";
 
-type PickedView = Pick<ProposalView, "pickedForAll" | "tracks" | "parts">;
+type PickedView = Pick<ProposalView, "pickedForAll" | "tracks" | "parts" | "onlyBars">;
 
 const NO_CHANGE = { notes: 0, kinds: [] };
 
 const changesNotes = ({ added, removed }: ProposalPart) => added.length + removed.length > 0;
 
-function pickedView(byVariation: readonly (readonly FakePart[])[], picks: FakePicks, nameOf: NameOf): PickedView {
+function pickedView(byVariation: readonly (readonly FakePart[])[], picks: FakePicks, nameOf: NameOf, startOf: StartOf = () => undefined): PickedView {
   const trackIds = [...new Set(byVariation.flat().map((part) => part.trackId))];
   const partOn = (trackId: number) => byVariation[pickOn(picks, trackId)]?.find((part) => part.trackId === trackId);
   const changes = (trackId: number) => byVariation.flat().some((part) => part.trackId === trackId && changesNotes(part));
@@ -648,8 +681,11 @@ function pickedView(byVariation: readonly (readonly FakePart[])[], picks: FakePi
   };
   const each = trackIds.map((trackId) => pickOn(picks, trackId));
   const first = each[0] ?? picks.every;
+  const onlyBars = picks.onlyBars ?? null;
+  const taken = (part: FakePart) => (onlyBars ? (cutAt(part, onlyBars, startOf).taken ?? []) : part);
   return {
-    parts: trackIds.filter((trackId) => !picks.leftOut.has(trackId)).flatMap((trackId) => partOn(trackId) ?? []).map(asShown),
+    onlyBars,
+    parts: trackIds.filter((trackId) => !picks.leftOut.has(trackId)).flatMap((trackId) => partOn(trackId) ?? []).flatMap(taken).map(asShown),
     tracks: trackIds.filter(changes).map(rowOn),
     pickedForAll: each.every((index) => index === first) ? first : null,
   };
@@ -2886,10 +2922,23 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       }
       const open = fake.openProposal;
       if (open?.id === id && open.tracks.length > 0 && open.tracks.every((row) => row.leftOut)) throw EVERY_TRACK_LEFT_OUT;
+      const onlyBars = fake.picks.onlyBars;
+      if (open?.id === id && onlyBars) return barsAccepted(open, onlyBars);
       const result = fake.respondAccept();
       fake.openProposal = null;
       if (open?.id === id) setTheLeftOutAside(open);
       return result;
+    },
+    onlyBarsCalls: [] as (readonly [number, number] | null)[],
+    async takeOnlyBars(id: number, bars: readonly [number, number] | null): Promise<ProjectView> {
+      fake.onlyBarsCalls.push(bars);
+      const open = fake.openProposal;
+      if (open && open.id === id) {
+        const onlyBars = bars && { startTick: (bars[0] - 1) * project.ticksPerBar, endTick: bars[1] * project.ticksPerBar };
+        fake.picks = { ...fake.picks, onlyBars };
+        fake.openProposal = { ...open, ...picksShown(open.variations), hearing: "proposal", notApplied: null };
+      }
+      return { ...project, proposal: fake.openProposal };
     },
     leaveOutCalls: [] as { trackId: number; leftOut: boolean }[],
     async leaveOut(id: number, trackId: number, leftOut: boolean): Promise<ProjectView> {
@@ -2967,6 +3016,11 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       const open = fake.openProposal;
       const index = open?.variations.findIndex((v) => v.label === variation) ?? -1;
       if (open && index < 0 && (variation === LEFT_OUT || variation === TAKEN_IN)) return leftOutByName(open, track, variation === LEFT_OUT);
+      const marked = barsMarkedBy(variation);
+      if (open && index < 0 && marked !== undefined) {
+        const proposal = await fake.takeOnlyBars(open.id, marked);
+        return { summary: marked ? `Marked ${variation.slice("only ".length)}.` : "Marked every bar again.", project: proposal };
+      }
       if (!open || index < 0) throw `nothing was picked: the open proposal has no variation "${variation}".`;
       const trackId = track === "" ? null : open.tracks.find((row) => row.name === track)?.trackId;
       if (trackId === undefined) throw `nothing was picked: the open proposal does not change a track named "${track}".`;
@@ -3187,7 +3241,22 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       variations.map(({ label }) => fake.partsOf.get(label) ?? []),
       fake.picks,
       nameOf,
+      startOf,
     );
+  }
+  function startOf(note: NoteRef): number | undefined {
+    return project.notes.find((each) => each.clipId === note.clipId && each.noteId === note.noteId)?.startTick;
+  }
+  function barsAccepted(open: ProposalView, onlyBars: TickSpan): AcceptResult {
+    const result = fake.respondAccept();
+    const restOf = (part: FakePart) => (fake.picks.leftOut.has(part.trackId) ? part : cutAt(part, onlyBars, startOf).rest);
+    fake.partsOf = new Map([...fake.partsOf].map(([label, parts]) => [label, parts.flatMap((part) => restOf(part) ?? [])]));
+    fake.picks = { ...fake.picks, onlyBars: null };
+    const rest: ProposalView = { ...open, ...picksShown(open.variations), barsAccepted: [...(open.barsAccepted ?? []), onlyBars], hearing: "proposal", notApplied: null };
+    const stillTaking = rest.tracks.some((row) => !row.leftOut && row.notes > 0);
+    fake.openProposal = stillTaking ? rest : null;
+    if (!stillTaking) setTheLeftOutAside(rest);
+    return { ...result, project: { ...result.project, proposal: fake.openProposal } };
   }
   function keptToSave(): KeptInTheChatFile {
     const open = fake.openProposal;

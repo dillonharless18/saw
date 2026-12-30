@@ -26,6 +26,7 @@ use crate::recorded::{PassCommands, PassJoined, pass_commands, placed_as_played,
 use crate::drag::{Drag, LiveSetting};
 use crate::history::apply_outside_history;
 use crate::change::rows_in_words;
+use crate::some_bars::NotesHeard;
 use crate::bring_back::{BringBackError, BroughtBack, first_seen, listed, rebuilt};
 use crate::outside_agent::AppChange;
 use crate::proposer::{Became, LastProposal, Proposer};
@@ -126,8 +127,8 @@ impl Part {
         Some(first_start..last_start + 1)
     }
 
-    fn bars_where_the_paired_notes_go(&self, ticks_per_bar: u64) -> impl Iterator<Item = Range<u64>> {
-        let bar_starts: BTreeSet<u64> = self.paired.iter().map(|(_, proposed)| proposed.start_tick - proposed.start_tick % ticks_per_bar).collect();
+    fn bars_where_the_added_notes_go(&self, ticks_per_bar: u64) -> impl Iterator<Item = Range<u64>> {
+        let bar_starts: BTreeSet<u64> = self.added.iter().map(|added| added.start_tick - added.start_tick % ticks_per_bar).collect();
         bar_starts.into_iter().map(move |start| start..start + ticks_per_bar)
     }
 
@@ -139,7 +140,7 @@ impl Part {
     }
 
     fn spans_to_fill(&self, ticks_per_bar: u64) -> Vec<Range<u64>> {
-        self.spans_it_takes().into_iter().chain(self.bars_where_the_paired_notes_go(ticks_per_bar)).collect()
+        self.spans_it_takes().into_iter().chain(self.bars_where_the_added_notes_go(ticks_per_bar)).collect()
     }
 
     pub(crate) fn clips_made(&self, spans: Vec<Range<u64>>, ticks_per_bar: u64, project_end: u64) -> Vec<Range<u64>> {
@@ -642,6 +643,47 @@ fn sounds_in_words() -> String {
     format!("{sounds}; or {AUDIO_WORD} to add {AN_AUDIO_TRACK}")
 }
 
+const EVERY_BAR: &str = "every bar";
+const ONLY: &str = "only ";
+
+fn bars_marked_by(label: &str) -> Option<Option<(u32, u32)>> {
+    if label == EVERY_BAR {
+        return Some(None);
+    }
+    let bars = label.strip_prefix(ONLY)?;
+    let number = |words: &str| words.trim().parse::<u32>().ok();
+    if let Some(bar) = bars.strip_prefix("bar ") {
+        return number(bar).map(|bar| Some((bar, bar)));
+    }
+    let (first, last) = bars.strip_prefix("bars ")?.split_once(" to ")?;
+    Some(Some((number(first)?, number(last)?)))
+}
+
+fn marking_bars_how(open: &Proposal, ticks_per_bar: u64) -> &'static str {
+    if open.all_parts().any(|part| part.end_tick.saturating_sub(part.start_tick) > ticks_per_bar) {
+        " To have the user hear and accept only some bars of it, call pick_variation with no track and the variation \"only bars 5 to 8\" (any bars), or \"every bar\" to hear it whole again."
+    } else {
+        ""
+    }
+}
+
+fn bars_in_words(stretches: &[(u64, u64)], ticks_per_bar: u64) -> Vec<String> {
+    let bar_of = |tick: u64| u32::try_from(tick / ticks_per_bar).unwrap_or(u32::MAX).saturating_add(1);
+    stretches.iter().map(|&(start, end)| bars(bar_of(start), bar_of(end.saturating_sub(1)))).collect()
+}
+
+fn bars_marked_in_words(marked: Option<(u64, u64)>, accepted: &[(u64, u64)], ticks_per_bar: u64) -> String {
+    let marked = bars_in_words(marked.as_slice(), ticks_per_bar);
+    let marked = marked.first().map_or(String::new(), |bars| format!(" The user hears only {bars} of it changed: accepting takes only those."));
+    let accepted = bars_in_words(accepted, ticks_per_bar);
+    let accepted = if accepted.is_empty() {
+        String::new()
+    } else {
+        format!(" The user has already accepted {} of it: those are in the music now, and the rest stays open.", join_with_and(&accepted))
+    };
+    format!("{accepted}{marked}")
+}
+
 const LEFT_OUT: &str = "left out";
 const TAKEN_IN: &str = "taken in";
 
@@ -701,6 +743,8 @@ impl fmt::Display for Picked {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let on = self.track.as_deref().map_or("every track".to_string(), |name| format!("the track {}", quoted_name(name)));
         match self.label.as_str() {
+            EVERY_BAR => write!(f, "Marked every bar again: accepting takes the whole proposal. {HEARS_IT}"),
+            label if bars_marked_by(label).is_some() => write!(f, "Marked {}: the user hears only those bars changed, and accepting takes only them. {HEARS_IT}", &label[ONLY.len()..]),
             LEFT_OUT => write!(f, "Left {on} out: accepting keeps it as it is. {HEARS_IT}"),
             TAKEN_IN => write!(f, "Took {on} back in, with the variation it had. {HEARS_IT}"),
             label => write!(f, "Picked variation {} for {on}. {HEARS_IT}", quoted_name(label)),
@@ -716,6 +760,7 @@ pub enum PickError {
     NotOnTheProposal { name: String, tracks: Vec<String> },
     OneTrackOnly,
     NameATrack { tracks: Vec<String> },
+    BarsOutside { length_bars: u32 },
 }
 
 impl fmt::Display for PickError {
@@ -743,6 +788,9 @@ impl fmt::Display for PickError {
             PickError::OneTrackOnly => f.write_str(
                 "nothing was left out: the open proposal changes one track only. To keep that track as it is, the user rejects the proposal.",
             ),
+            PickError::BarsOutside { length_bars } => {
+                write!(f, "no bars were marked: give bars from 1 to {length_bars}, the end of the project, the first no later than the last.")
+            }
             PickError::NameATrack { tracks } => {
                 write!(f, "nothing was left out: name the track to leave out or take back in. The open proposal changes {}.", quoted(tracks))
             }
@@ -1895,6 +1943,7 @@ fn changes_what_its_notes_mean(command: &Command, project: &Project, open: &Prop
 struct RefusedAccept {
     proposal: u32,
     picks: Vec<(TrackId, usize, bool)>,
+    bars: Option<(u64, u64)>,
     tried: Vec<Part>,
     reason: String,
 }
@@ -1904,14 +1953,21 @@ impl RefusedAccept {
         RefusedAccept {
             proposal: open.id,
             picks: open.picks_by_track(),
+            bars: open.picks.bars(),
             tried: open.picked().into_iter().cloned().collect(),
             reason,
         }
     }
 
     fn still_holds_for(&self, open: &Proposal) -> bool {
-        self.proposal == open.id && open.picks_by_track() == self.picks && open.picked().into_iter().eq(&self.tried)
+        self.proposal == open.id && open.picks_by_track() == self.picks && open.picks.bars() == self.bars && open.picked().into_iter().eq(&self.tried)
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct BarsAccepted {
+    proposal: u32,
+    bars: Vec<(u64, u64)>,
 }
 
 #[derive(Debug)]
@@ -1920,6 +1976,7 @@ pub struct Session {
     history: History,
     proposal: Option<Proposal>,
     refused_accept: Option<RefusedAccept>,
+    bars_accepted: Option<BarsAccepted>,
     set_aside: Vec<SetAside>,
     bring_back_answers: KeptAnswers<AskedAt, Result<Arc<Proposal>, BringBackError>>,
     joining: Option<u32>,
@@ -1967,6 +2024,7 @@ impl Session {
             history: History::new(),
             proposal: None,
             refused_accept: None,
+            bars_accepted: None,
             set_aside: Vec::new(),
             bring_back_answers: KeptAnswers::default(),
             joining: None,
@@ -2389,7 +2447,7 @@ impl Session {
 
     fn open_proposal_for_the_assistant(&self, open: &Proposal) -> String {
         let words = self.open_proposal_in_words(open, ASSISTANT);
-        format!("{}{}\n", words.trim_end_matches('\n'), leaving_out_how(open))
+        format!("{}{}{}\n", words.trim_end_matches('\n'), leaving_out_how(open), marking_bars_how(open, self.project.time_signature().ticks_per_bar()))
     }
 
     fn last_accepted_in_words(&self) -> String {
@@ -2417,7 +2475,8 @@ impl Session {
         let left_out = left_out_in_words(&left_out);
         let offered = variations_offered_in_words(open, &name_now);
         let still_open = still_open_words(&open.by, asking);
-        format!("{still_open}{not_applied}{changed}{left_out}{offered}\n")
+        let marked = bars_marked_in_words(open.picks.bars(), &self.bars_accepted(), self.project.time_signature().ticks_per_bar());
+        format!("{still_open}{not_applied}{changed}{left_out}{marked}{offered}\n")
     }
 
     pub fn hearing(&self) -> Hearing {
@@ -2440,7 +2499,7 @@ impl Session {
 
     pub fn audible(&self) -> Project {
         match (self.hearing, &self.proposal) {
-            (Hearing::Proposal, Some(proposal)) => self.with_parts_applied(proposal.picked()).unwrap_or_else(|_| self.project.clone()),
+            (Hearing::Proposal, Some(proposal)) => self.with_parts_applied(&proposal.taken(&NotesHeard::of(&self.project))).unwrap_or_else(|_| self.project.clone()),
             _ => self.project.clone(),
         }
     }
@@ -2456,6 +2515,7 @@ impl Session {
 
     fn set_open_aside(&mut self, why: WhySetAside, replaced_by: Option<Proposer>) -> Option<u32> {
         let closed = self.take_open_proposal()?;
+        let closed = Proposal { picks: closed.picks.only_bars(None), ..closed };
         let id = closed.id;
         self.record_last(&closed.by, id, Became::SetAside { why, replaced_by });
         self.keep_newest_set_aside(SetAside::new(closed, why, self.acting_at));
@@ -3996,6 +4056,13 @@ impl Session {
         if let Some(left_out) = leaving_out_by(open, label) {
             return self.leave_out_named(open.id, track, label, left_out);
         }
+        if let Some(bars) = bars_marked_by(label).filter(|_| open.position_of(label).is_none()) {
+            let id = open.id;
+            if !self.take_only_bars(id, bars) {
+                return Err(PickError::BarsOutside { length_bars: self.project.length_bars() });
+            }
+            return Ok(Picked { label: label.to_string(), track: None });
+        }
         if !open.offers_variations() {
             return Err(PickError::NoVariations);
         }
@@ -4039,30 +4106,78 @@ impl Session {
         let Some(open) = self.proposal.as_ref().filter(|open| open.id == id) else {
             return Ok(None);
         };
-        let picked = open.picked();
-        if let Some(refused) = open.accept_refused() {
+        let heard = NotesHeard::of(&self.project);
+        let taken = open.taken(&heard);
+        if let Some(refused) = open.accept_refused().or_else(|| taken.is_empty().then_some(CommandError::NothingInTheBars)) {
             self.refused_accept = Some(RefusedAccept::of(open, refused.to_string()));
             return Err(refused);
         }
-        let commands = commands_of(picked, self.project.time_signature().ticks_per_bar());
+        let after = open.picks.bars().map(|bars| (bars, open.rest_after(&heard, bars)));
+        let taken_tracks: Vec<TrackId> = taken.iter().filter(|part| part.changes_notes()).map(|part| part.track).collect();
+        let commands = commands_of(&taken, self.project.time_signature().ticks_per_bar());
         match self.history.apply(&mut self.project, commands) {
             Ok(added) => {
                 self.refused_accept = None;
-                if let Some(accepted) = self.take_open_proposal() {
-                    self.record_accepted(&accepted);
+                match after {
+                    Some((bars, rest)) => self.after_bars_accepted(rest, bars, &taken_tracks),
+                    None => {
+                        if let Some(accepted) = self.take_open_proposal() {
+                            self.record_accepted(&accepted, &taken_tracks);
+                        }
+                    }
                 }
                 Ok(Some(added))
             }
             Err(refused) => {
+                let open = self.proposal.as_ref().expect("the proposal stays open when its accept is refused");
                 self.refused_accept = Some(RefusedAccept::of(open, refused.to_string()));
                 Err(refused)
             }
         }
     }
 
-    fn record_accepted(&mut self, accepted: &Proposal) {
+    fn after_bars_accepted(&mut self, rest: Proposal, bars: (u64, u64), taken_tracks: &[TrackId]) {
+        let earlier = self.bars_accepted.take().filter(|accepted| accepted.proposal == rest.id).map_or_else(Vec::new, |accepted| accepted.bars);
+        self.bars_accepted = Some(BarsAccepted { proposal: rest.id, bars: stretches_joined(&earlier, &[bars]) });
+        if rest.takes_a_row() {
+            self.proposal = Some(rest);
+            self.hearing = Hearing::Proposal;
+            return;
+        }
+        self.take_open_proposal();
+        self.record_accepted(&rest, taken_tracks);
+    }
+
+    pub fn parts_taken(&self) -> Vec<Part> {
+        self.proposal.as_ref().map_or_else(Vec::new, |open| open.taken(&NotesHeard::of(&self.project)))
+    }
+
+    pub fn bars_accepted(&self) -> Vec<(u64, u64)> {
+        let open = self.proposal.as_ref().map(|open| open.id);
+        self.bars_accepted.as_ref().filter(|accepted| Some(accepted.proposal) == open).map_or_else(Vec::new, |accepted| accepted.bars.clone())
+    }
+
+    pub fn take_only_bars(&mut self, id: u32, bars: Option<(u32, u32)>) -> bool {
+        self.end_drag();
+        let ticks = match bars {
+            None => None,
+            Some((first, last)) if last <= self.project.length_bars() => match self.project.bar_range(first, last) {
+                Ok(ticks) => Some(ticks),
+                Err(_) => return false,
+            },
+            Some(_) => return false,
+        };
+        let Some(open) = self.proposal.as_mut().filter(|open| open.id == id) else {
+            return false;
+        };
+        open.picks = std::mem::take(&mut open.picks).only_bars(ticks);
+        self.hearing = Hearing::Proposal;
+        true
+    }
+
+    fn record_accepted(&mut self, accepted: &Proposal, taken_tracks: &[TrackId]) {
         let name_now = |track: TrackId| self.project.track_with(track).map(|track| track.name.clone());
-        let taken = accepted.picked().into_iter().filter(|part| part.changes_notes()).filter_map(|part| name_now(part.track)).collect();
+        let taken = taken_tracks.iter().filter_map(|&track| name_now(track)).collect();
         let left_out = accepted.left_out_rows().iter().filter_map(|row| name_now(row.track)).collect();
         self.record_last(&accepted.by, accepted.id, Became::Accepted { taken, left_out });
         if let Some(rest) = accepted.left_out_rest() {

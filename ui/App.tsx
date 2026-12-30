@@ -35,6 +35,7 @@ import { ToneCardView } from "./ToneCardView";
 import { NOTHING_SELECTED, STOPPED, type Bridge, type ClipId, type NoteRef, type ProjectView, type Selected, type SetAsideView, type TrackId } from "./bridge";
 import { keepDroppedFilesFromOpening } from "./chat/fileDrops";
 import { ChatPanel, type AcceptedProposal, type ChatHandle } from "./chat/ChatPanel";
+import { barsChoiceOf } from "./chat/someBars";
 import { BROWSER_DRAWING, readPicture, type PictureDrawing } from "./chat/readPicture";
 import { clipOnTrack } from "./clipCommands";
 import { EMPTY_CLIPBOARD, forAnotherProject, type Clipboard } from "./clipboard";
@@ -264,7 +265,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   const { lyricOf, openLyric, lyricDone, editLyric } = useLyricEditing({ project, chosenNotes, inView, latest, selectNotes, requestView, edit });
   const clips = useClipActions({ whole, shownTrack, selectedClip, latest, playheadNow, clipboard, handStep, showOrSay, editOrSay, selectClip, tell });
   const { renameClip, dropClip, copyClipToTrack, clipSendTargets, resizeClip, loopClip, fadeClip, crossfadeClip, setClipFades, drawClip } = clips;
-  const { acceptProposal, rejectProposal, bringBack, hear, pickVariation, leaveOut } = useProposalActions({
+  const { acceptProposal, rejectProposal, bringBack, hear, pickVariation, leaveOut, onlyBars } = useProposalActions({
     bridge,
     proposal,
     claudeBusy,
@@ -457,8 +458,9 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
 
   const swingBox = swing.shown && <SwingBox grid={grid} percent={swing.percent} tone={whole?.tone ?? null} onSwing={swing.swing} onToneSwing={tone.switchSwing} onClose={swing.closeSwing} />;
   const patternBox = drumPattern.shown && <PatternBox {...drumPattern.shown} onWrite={drumPattern.write} onClose={drumPattern.closePattern} />;
+  const barsChoice = barsChoiceOf(whole);
   const proposalBar = proposalInRoll && proposal && (
-    <ProposalBar open={proposal} stillWriting={claudeBusy} onAccept={acceptProposal} onReject={rejectProposal} onHear={hear} onPick={pickVariation} />
+    <ProposalBar open={proposal} stillWriting={claudeBusy} onAccept={acceptProposal} onReject={rejectProposal} onHear={hear} onPick={pickVariation} onOnlyBars={onlyBars} barsChoice={barsChoice} />
   );
   const songMap = whole && (
     <>
@@ -695,6 +697,8 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
             onHear={hear}
             onPickVariation={pickVariation}
             onLeaveOut={leaveOut}
+            onOnlyBars={onlyBars}
+            barsChoice={barsChoice}
             fromTheApp={{ pickAudio: files.pickAudioForClaude, exportTrack: exports.exportTrackForClaude, onFindings: checks.onFindings, stressSource: checks.stressSource, onStressChecked: checks.onStressChecked, projectNow: wholeNow, setTheTone: tone.forClaude }}
             onStressListChecked={stressList.checked}
             proposalInRoll={proposalInRoll}

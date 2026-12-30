@@ -21,5 +21,5 @@ Considered and not taken:
 
 ## Consequences
 
-- Accepting only some bars (ticket 04) keeps the rest open rather than setting it aside; a left-out track is simply a part not taken in any of those accepts, and stays in the open rest.
+- Accepting only some bars keeps the rest open rather than setting it aside; a left-out track is a part not taken in any of those accepts, and stays in the open rest (ADR 198).
 - A new reader of "what the proposal would do" goes through `picked()`, as ADR 2 already asks, and so leaves left-out tracks alone.

@@ -395,6 +395,9 @@ _Avoid_: memory, fact (except the tool's field), Preferences (for the Settings w
 
 **Left out**:
 A track of an open proposal the user has switched off on its card row (the switch is named **Take** and the track): it plays and stays as it is, and Accept takes the other tracks. What was left out is set aside under the same number and can be brought back. Only a proposal on more than one track has the switch. The code keeps it with the picks, `Picks::left_out` (ADR 196).
+
+**Only bars**:
+A stretch of bars marked on an open proposal (from the cycle, then typed in the card's two bar fields, or by Claude with `pick_variation` "only bars 5 to 8"): the proposal is heard changed only there, and Accept takes only those bars, as one undo step, while the rest stays open under the same number. A note goes with the bar it starts in; a note a transform moves across the edge is taken away with its old bar and put on with its new one. The code keeps it with the picks, `Picks::bars`, and cuts the parts in `some_bars.rs` (ADR 198).
 _Avoid_: excluded, skipped, unchecked
 
 **Proposer**:

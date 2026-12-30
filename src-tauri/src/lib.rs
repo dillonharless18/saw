@@ -154,6 +154,7 @@ mod the_stress_overrides;
 #[cfg(test)]
 mod the_metronome_switch;
 mod tools;
+mod versions;
 mod view;
 mod waveforms;
 mod what_helpers_share;
@@ -1032,6 +1033,11 @@ pub fn run() {
             files::open_saved_project,
             files::open_chosen_project,
             files::revert_to_backup,
+            files::open_kept_version,
+            versions::kept_versions,
+            versions::keep_version,
+            versions::rename_kept_version,
+            versions::delete_kept_version,
             importing::pick_audio,
             setting_the_tone::pick_examples,
             setting_the_tone::measure_tone_example,

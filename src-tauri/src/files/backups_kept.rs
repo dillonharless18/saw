@@ -185,7 +185,7 @@ fn cancelling_a_revert_changes_nothing_and_says_unsaved_changes_would_be_lost() 
     let (opened, asked) = song.reverted_to(&song.backups()[0], false);
 
     assert!(opened.is_none());
-    assert_eq!(asked.map(|asked| (asked.label.contains(" at "), asked.unsaved)), Some((true, true)));
+    assert_eq!(asked.map(|asked| (asked.title().contains(" at "), asked.unsaved)), Some((true, true)));
     assert_eq!(song.tempo(), 130.0);
 }
 

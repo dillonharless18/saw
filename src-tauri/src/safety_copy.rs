@@ -4,7 +4,7 @@ use std::sync::{Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
-use saw_core::storage::{ChatEntry, ChatSummary, ConversationKept, LyricsCard, SafetyCopy, SavedChat, safety_copy_text};
+use saw_core::storage::{ChatEntry, ChatSummary, ConversationKept, LyricsCard, SafetyCopy, SavedChat, chat_text_to_save, safety_copy_text};
 use saw_core::{Project, SavePoint, SetAside};
 use saw_disk as disk;
 use tauri::{AppHandle, Manager};
@@ -133,6 +133,11 @@ pub(crate) fn hold_conversation(state: &AppState, entries: &[ChatEntry], lyrics:
     if let Ok(mut held) = lock(&state.safety_copies.conversation, "held conversation") {
         *held = HeldConversation { sent: held.sent + 1, entries: entries.to_vec(), lyrics: lyrics.to_vec(), summary: summary.cloned() };
     }
+}
+
+pub(crate) fn conversation_text_now(state: &AppState, set_aside: &[SetAside]) -> Result<String, String> {
+    let held = lock(&state.safety_copies.conversation, "held conversation")?.clone();
+    chat_text_to_save(&held.entries, &held.lyrics, held.summary.as_ref(), set_aside).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

@@ -10,7 +10,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
 
-use crate::backups::{self, RevertAsked};
+use crate::backups::{self, RevertAsked, Reverting};
 use crate::helper_starts::PluginsStarted;
 use crate::let_go::{AskedInItsOwnAlert, LetGo, NotLeft, OrAskFirst, Standing, left_or_asking_first, whatever_stands};
 use crate::safety_copy::{self, KeptFor, Opening};
@@ -24,6 +24,8 @@ mod after_the_swap;
 mod audio_on_open;
 #[cfg(test)]
 mod backups_kept;
+#[cfg(test)]
+mod versions_kept;
 #[cfg(test)]
 mod import_audio;
 #[cfg(test)]
@@ -332,6 +334,36 @@ fn reverted_telling(app: &AppHandle, state: &AppState, backup: &str, ask: impl F
 
 const NOT_SAVED_YET: &str = "the song has not been saved yet, so it has no backups";
 
+#[tauri::command(async)]
+pub(crate) fn open_kept_version(app: AppHandle, state: tauri::State<'_, AppState>, id: String) -> Result<Option<OpenedProject>, String> {
+    let folder = known_folder(&state)?.ok_or_else(|| could_not_open_the_version_words(&"the song has not been saved yet, so it keeps no versions"))?;
+    let name = storage::project_name(&folder);
+    let opened = version_opened(&state, &folder, &id, backups::asked_with_an_alert(&app), |step| tell_opening(&app, &name, step));
+    backups::show_in_the_menu(&app);
+    let Some(opened) = opened? else {
+        return Ok(None);
+    };
+    layouts::keep_the_window_layout(&app, &state);
+    Ok(Some(OpenedProject { project: opened.view, name: Some(name), notice: opened.notice }))
+}
+
+fn version_opened(
+    state: &AppState,
+    folder: &Path,
+    id: &str,
+    ask: impl FnMut(&RevertAsked) -> bool,
+    on_step: impl FnMut(PluginsStarted),
+) -> Result<Option<OpenedSession>, String> {
+    let kept = disk::open_version(folder, id).map_err(|e| could_not_open_the_version_words(&e))?;
+    let name = disk::kept_versions(folder).into_iter().find(|version| version.id == id).and_then(|version| version.read.name().map(str::to_string)).unwrap_or_default();
+    let label = storage::backup_label(id).unwrap_or_else(|| id.to_string());
+    brought_back_asking(state, folder, kept, |unsaved| RevertAsked { to: Reverting::ToVersion { name: name.clone(), label: label.clone() }, unsaved }, ask, on_step)
+}
+
+fn could_not_open_the_version_words(why: &dyn std::fmt::Display) -> String {
+    format!("Could not open the version: {why}")
+}
+
 fn reverted(
     state: &AppState,
     folder: &Path,
@@ -341,7 +373,7 @@ fn reverted(
 ) -> Result<Option<OpenedSession>, String> {
     let kept = disk::open_backup(folder, backup).map_err(|e| could_not_revert_words(&e))?;
     let label = storage::backup_label(backup).unwrap_or_else(|| backup.to_string());
-    brought_back_asking(state, folder, kept, |unsaved| RevertAsked { label: label.clone(), unsaved }, ask, on_step)
+    brought_back_asking(state, folder, kept, |unsaved| RevertAsked { to: Reverting::ToBackup { label: label.clone() }, unsaved }, ask, on_step)
 }
 
 fn brought_back_asking(

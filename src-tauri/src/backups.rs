@@ -15,6 +15,7 @@ const SUBMENU_TEXT: &str = "Revert to";
 const ITEM_PREFIX: &str = "revertTo:";
 const REVERT_TO_CHOSEN: &str = "revert-to";
 const REVERT: &str = "Revert";
+const OPEN: &str = "Open";
 const CANCEL: &str = "Cancel";
 
 pub(crate) fn local_time_of(at: SystemTime) -> LocalTime {
@@ -76,21 +77,41 @@ pub(crate) fn backup_chosen_by(id: &str) -> Option<&str> {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Reverting {
+    ToBackup { label: String },
+    ToVersion { name: String, label: String },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct RevertAsked {
-    pub(crate) label: String,
+    pub(crate) to: Reverting,
     pub(crate) unsaved: bool,
 }
 
 impl RevertAsked {
     pub(crate) fn title(&self) -> String {
-        format!("Revert to the version saved {}?", self.label)
+        match &self.to {
+            Reverting::ToBackup { label } => format!("Revert to the version saved {label}?"),
+            Reverting::ToVersion { name, .. } => format!("Open the kept version \u{201c}{name}\u{201d}?"),
+        }
     }
 
     pub(crate) fn words(&self) -> String {
-        let kept = "The song opens as it was then, marked unsaved. The song as you last saved it stays as it is until you save, so Don\u{2019}t Save takes you back to it.";
+        let back = "The song as you last saved it stays as it is until you save, so Don\u{2019}t Save takes you back to it.";
+        let kept = match &self.to {
+            Reverting::ToBackup { .. } => format!("The song opens as it was then, marked unsaved. {back}"),
+            Reverting::ToVersion { label, .. } => format!("The song opens as it was when you kept this version, {label}, marked unsaved. {back}"),
+        };
         match self.unsaved {
             true => format!("{kept} Changes you have not saved yet will be lost."),
-            false => kept.to_string(),
+            false => kept,
+        }
+    }
+
+    fn button(&self) -> &'static str {
+        match self.to {
+            Reverting::ToBackup { .. } => REVERT,
+            Reverting::ToVersion { .. } => OPEN,
         }
     }
 }
@@ -101,7 +122,7 @@ pub(crate) fn asked_with_an_alert(app: &AppHandle) -> impl FnMut(&RevertAsked) -
             .message(asked.words())
             .title(asked.title())
             .kind(MessageDialogKind::Warning)
-            .buttons(MessageDialogButtons::OkCancelCustom(REVERT.to_string(), CANCEL.to_string()))
+            .buttons(MessageDialogButtons::OkCancelCustom(asked.button().to_string(), CANCEL.to_string()))
             .blocking_show()
     }
 }
@@ -170,14 +191,26 @@ mod tests {
 
     #[test]
     fn reverting_asks_first_and_says_unsaved_changes_are_lost_only_when_there_are_some() {
-        let asked = RevertAsked { label: "Dec 17, 2026 at 2:03:22 PM".to_string(), unsaved: false };
+        let asked = RevertAsked { to: Reverting::ToBackup { label: "Dec 17, 2026 at 2:03:22 PM".to_string() }, unsaved: false };
         assert_eq!(asked.title(), "Revert to the version saved Dec 17, 2026 at 2:03:22 PM?");
         assert_eq!(
             asked.words(),
             "The song opens as it was then, marked unsaved. The song as you last saved it stays as it is until you save, so Don\u{2019}t Save takes you back to it."
         );
-        assert!(RevertAsked { unsaved: true, ..asked }.words().ends_with(" Changes you have not saved yet will be lost."));
-        assert_eq!((REVERT, CANCEL), ("Revert", "Cancel"));
+        assert!(RevertAsked { unsaved: true, ..asked.clone() }.words().ends_with(" Changes you have not saved yet will be lost."));
+        assert_eq!((asked.button(), CANCEL), ("Revert", "Cancel"));
+    }
+
+    #[test]
+    fn opening_a_kept_version_asks_first_by_its_name_and_when_it_was_kept() {
+        let asked = RevertAsked { to: Reverting::ToVersion { name: "before the chorus".to_string(), label: "Dec 17, 2026 at 2:03:22 PM".to_string() }, unsaved: false };
+        assert_eq!(asked.title(), "Open the kept version \u{201c}before the chorus\u{201d}?");
+        assert_eq!(
+            asked.words(),
+            "The song opens as it was when you kept this version, Dec 17, 2026 at 2:03:22 PM, marked unsaved. The song as you last saved it stays as it is until you save, so Don\u{2019}t Save takes you back to it."
+        );
+        assert!(RevertAsked { unsaved: true, ..asked.clone() }.words().ends_with(" Changes you have not saved yet will be lost."));
+        assert_eq!(asked.button(), "Open");
     }
 
     #[test]

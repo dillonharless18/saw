@@ -9,6 +9,8 @@ import {
   isEdited,
   lyricsContext,
   pastedParts,
+  sectionLabels,
+  withoutUntouchedNew,
   usersCardOf,
   withPaste,
   withSectionAdded,
@@ -57,7 +59,20 @@ describe("changing a card's shape", () => {
   });
 });
 
+describe("a section's name for a screen reader", () => {
+  it("is its name, or its place when two share a name or it has none", () => {
+    const repeated: Lyrics = { title: "T", sections: [{ name: "Chorus", lines: [] }, { name: "Verse", lines: [] }, { name: "Chorus", lines: [] }, { name: " ", lines: [] }] };
+    expect(sectionLabels(repeated)).toEqual(["Chorus, Section 1", "Verse", "Chorus, Section 3", "Section 4"]);
+  });
+});
+
 describe("a card the user started", () => {
+  it("is dropped when it is still the empty New Lyrics card, and kept once it is touched", () => {
+    const untouched = usersCardOf(1, 0, NEW_LYRICS);
+    const retitled = withYours(usersCardOf(2, 0, NEW_LYRICS), withTitle(NEW_LYRICS, "Mine"));
+    expect(withoutUntouchedNew([cardOf(3, 0, song), untouched, retitled])).toEqual([cardOf(3, 0, song), retitled]);
+  });
+
   it("has no Claude's words, and its first version is the user's own", () => {
     const card = usersCardOf(5, 100, song);
     expect(card).toEqual({ id: 5, made: 100, yours: song, versions: [{ saved: 100, lyrics: song }] });
@@ -191,6 +206,28 @@ describe("a pasted lyric, whatever its headings, line ends and blank lines", () 
 
       expect(cardLines, JSON.stringify(text)).toEqual(sung);
       expect(named, JSON.stringify(text)).toEqual(headings);
+    }
+  });
+});
+
+const squeezed = (lines: readonly string[]) => lines.join("").replace(/\s/g, "");
+
+describe("a lyric pasted over a selection in a section with words", () => {
+  it("keeps the words before the selection, then the pasted lines, then the words after, in order, and the other sections as they were", () => {
+    const random = seededRandom(1817);
+    for (let tries = 0; tries < 500; tries++) {
+      const typed = ["Late train home", "City asleep tonight"].slice(0, 1 + Math.floor(random() * 2)).join("\n");
+      const start = Math.floor(random() * (typed.length + 1));
+      const end = start + Math.floor(random() * (typed.length - start + 1));
+      const into: Lyrics = { title: "T", sections: [{ name: "Intro", lines: ["Hum"] }, { name: "Verse", lines: typed.split("\n") }, { name: "Outro", lines: ["End"] }] };
+      const { text, sung } = aPastedLyric(random);
+      const card = withPaste(into, 1, start, end, text);
+      if (!card) continue;
+      const spliced = card.sections.slice(1, -1).flatMap((section) => section.lines);
+
+      expect(card.sections[0], JSON.stringify(text)).toEqual(into.sections[0]);
+      expect(card.sections.at(-1), JSON.stringify(text)).toEqual(into.sections[2]);
+      expect(squeezed(spliced), JSON.stringify([typed, start, end, text])).toBe(squeezed([typed.slice(0, start), ...sung, typed.slice(end)]));
     }
   });
 });

@@ -1,4 +1,3 @@
-import { UNTITLED } from "../appView";
 import type { Lyrics, LyricsCard, LyricsSection } from "../bridge";
 import { jsonForContext } from "../quotedName";
 
@@ -10,7 +9,9 @@ export const WRITERS = ["claude", "user"] as const;
 
 export type WrittenBy = (typeof WRITERS)[number];
 
-export const hasWords = (lyrics: Lyrics): boolean => lyrics.sections.some((section) => section.lines.some((line) => line.trim() !== ""));
+export const sectionsHaveWords = (sections: readonly LyricsSection[]): boolean => sections.some((section) => section.lines.some((line) => !isBlank(line)));
+
+export const hasWords = (lyrics: Lyrics): boolean => sectionsHaveWords(lyrics.sections);
 
 export const usersCardOf = (id: number, made: number, words: Lyrics): LyricsCard => ({
   id,
@@ -27,6 +28,8 @@ export const nextCardId = (cards: readonly LyricsCard[], numberedAlready = 0): n
 export const isEdited = ({ claudes, yours }: LyricsCard): boolean => claudes !== undefined && !sameLyrics(claudes, yours);
 
 export const linesOf = (text: string): string[] => text.split("\n");
+
+const isBlank = (line: string): boolean => line.trim() === "";
 
 export const textOf = (lines: readonly string[]): string => lines.join("\n");
 
@@ -51,6 +54,8 @@ export function withVersionKept(card: LyricsCard, now: number): LyricsCard {
   if (isKept(card)) return card;
   return { ...card, versions: [...card.versions, { saved: now, lyrics: card.yours }] };
 }
+
+export const withVersionKeptThenEdit = (card: LyricsCard, yours: Lyrics, now: number): LyricsCard => withYours(withVersionKept(card, now), yours);
 
 export function withVersionMadeCurrent(card: LyricsCard, lyrics: Lyrics, now: number): LyricsCard {
   const draftKept = withVersionKept(card, now);
@@ -174,7 +179,7 @@ const withSections = (lyrics: Lyrics, sections: LyricsSection[]): Lyrics => ({ .
 export const withSectionName = (lyrics: Lyrics, section: number, name: string): Lyrics =>
   withSections(lyrics, lyrics.sections.map((each, place) => (place === section ? { ...each, name } : each)));
 
-const plainName = (place: number): string => `Section ${place + 1}`;
+export const plainName = (place: number): string => `Section ${place + 1}`;
 
 export const withSectionAdded = (lyrics: Lyrics): Lyrics =>
   withSections(lyrics, [...lyrics.sections, { name: plainName(lyrics.sections.length), lines: [""] }]);
@@ -192,7 +197,9 @@ export function withSectionMoved(lyrics: Lyrics, section: number, by: Move): Lyr
   return withSections(lyrics, sections);
 }
 
-export const NEW_LYRICS: Lyrics = { title: UNTITLED, sections: [{ name: plainName(0), lines: [""] }] };
+export const UNTITLED_LYRICS = "Untitled";
+
+export const NEW_LYRICS: Lyrics = { title: UNTITLED_LYRICS, sections: [{ name: plainName(0), lines: [""] }] };
 
 export interface PastedPart {
   heading: string | null;
@@ -209,9 +216,8 @@ function headingOf(line: string): string | null {
   return named ? named[1].trim() : null;
 }
 
-const isBlank = (line: string): boolean => line.trim() === "";
 
-const linesTyped = (text: string): string[] => text.split(/\r\n|\r|\n/);
+const linesWithAnyEnding = (text: string): string[] => text.split(/\r\n|\r|\n/);
 
 function partsAtHeadings(lines: readonly string[]): PastedPart[] {
   const parts: PastedPart[] = [{ heading: null, lines: [] }];
@@ -233,7 +239,7 @@ function partsAtBlankLines(lines: readonly string[]): PastedPart[] {
 }
 
 export function pastedParts(text: string): PastedPart[] {
-  const lines = linesTyped(text);
+  const lines = linesWithAnyEnding(text);
   return lines.some((line) => headingOf(line) !== null) ? partsAtHeadings(lines) : partsAtBlankLines(lines);
 }
 
@@ -271,4 +277,13 @@ export function withPaste(lyrics: Lyrics, section: number, start: number, end: n
     lines: orOneEmptyLine(at === last ? glued(part.lines, linesOf(typed.slice(end))) : part.lines),
   }));
   return withSections(lyrics, [...lyrics.sections.slice(0, section), ...pasted, ...lyrics.sections.slice(section + 1)]);
+}
+
+export const isUntouchedNew = (card: LyricsCard): boolean => isUsers(card) && card.versions.length === 0 && sameLyrics(card.yours, NEW_LYRICS);
+
+export const withoutUntouchedNew = (cards: readonly LyricsCard[]): LyricsCard[] => cards.filter((card) => !isUntouchedNew(card));
+
+export function sectionLabels(lyrics: Lyrics): string[] {
+  const named = lyrics.sections.map((section, place) => section.name.trim() || plainName(place));
+  return named.map((name, place) => (named.indexOf(name) === named.lastIndexOf(name) ? name : `${name}, ${plainName(place)}`));
 }

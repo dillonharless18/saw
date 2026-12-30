@@ -36,5 +36,4 @@ entry would be lost with it.
   sends both with each chat save.
 - Claude's `lyrics_list` tool and the context name cards by these
   numbers.
-
 - Amended by ADR 194: a card the user started has no Claude's words, and a chat file holding one is version 6.

@@ -2,7 +2,7 @@ import TOOL_TABLES from "../../crates/saw-core/src/tool_input/tools.json";
 import type { BarsCopy, Bridge, Lyrics, LyricsSection, ClipChange, MixChange, NoteRef, NotesCopy, NotesTransform, NotesWrite, NoteTransform, NotesForWords, Selected, WordsPut, ProjectSettings, RecordInput, TrackChange } from "../bridge";
 import type { Bars, ViewChange } from "../viewChange";
 import { messageOf } from "../errors";
-import { CURRENT_WORDS, WRITERS, type WrittenBy } from "./lyrics";
+import { CURRENT_WORDS, sectionsHaveWords, WRITERS, type WrittenBy } from "./lyrics";
 
 export type Checked<Request> = { readonly request: Request } | { readonly refusal: string };
 
@@ -260,7 +260,6 @@ function sectionAsked(value: unknown): LyricsSection | null {
 
 const isSection = (section: LyricsSection | null): section is LyricsSection => section !== null;
 
-const hasWords = (sections: readonly LyricsSection[]) => sections.some((section) => section.lines.some((line) => !isBlank(line)));
 
 const lyricsRefused = (why: string) => refused(`INVALID_INPUT: ${why}`);
 
@@ -283,7 +282,7 @@ export function lyricsAsked(input: unknown): Checked<Lyrics> {
   const asked = sections.map(sectionAsked);
   const named = asked.filter(isSection);
   if (named.length < asked.length) return lyricsRefused("each section needs a name (text) and lines (a list of text).");
-  if (!hasWords(named)) return lyricsRefused("the lyrics have no words: give at least one section with a line in it.");
+  if (!sectionsHaveWords(named)) return lyricsRefused("the lyrics have no words: give at least one section with a line in it.");
   return { request: { title, sections: named } };
 }
 

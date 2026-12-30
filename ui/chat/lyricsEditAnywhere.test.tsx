@@ -157,6 +157,21 @@ describe("a lyrics card in the Lyrics panel", () => {
     expect(document.activeElement).toBe(textbox(card, "Section 4 Name"));
   });
 
+  it("moves the focus after Remove to the next section's name, or to Add Section after the last", async () => {
+    const { user } = await renderApp([], reopened);
+    await openCard(user, "Night Line");
+    const card = panelCard();
+
+    button(card, "Remove, Verse").focus();
+    await user.keyboard("{Enter}");
+    expect(document.activeElement).toBe(textbox(card, "Section 1 Name"));
+    expect((document.activeElement as HTMLInputElement).value).toBe("Chorus");
+
+    button(card, "Remove, Bridge").focus();
+    await user.keyboard("{Enter}");
+    expect(document.activeElement).toBe(button(card, "Add Section"));
+  });
+
   it("tells Claude the new title and section names in the next message", async () => {
     const { provider, user } = await renderApp([says("Nice.")], reopened);
     await openCard(user, "Night Line");
@@ -190,6 +205,18 @@ describe("lyrics of the user's own", () => {
     expect(list().textContent).not.toContain("Claude");
     await waitFor(() => expect(bridge.lyricsIn[SONG]).toHaveLength(1));
     expect(savedCard(bridge)).not.toHaveProperty("claudes");
+  });
+
+  it("leave nothing behind when New Lyrics is left untouched", async () => {
+    const { bridge, user } = await renderApp([]);
+    await user.click(lyricsButton());
+    await user.click(within(list()).getByRole("button", { name: "New Lyrics" }));
+    await waitFor(() => expect(bridge.lyricsIn[SONG]).toHaveLength(1));
+
+    await user.click(within(list()).getByRole("button", { name: "Back to the list" }));
+
+    await waitFor(() => expect(bridge.lyricsIn[SONG]).toEqual([]));
+    expect(within(list()).getByText("No lyrics yet. Start your own with New Lyrics, or ask Claude for some.")).toBeTruthy();
   });
 
   it("are kept when typed and left, and come back when the song opens again", async () => {

@@ -1,8 +1,7 @@
 import { useState } from "react";
 
-import { UNTITLED } from "../appView";
 import type { Lyrics, LyricsCard } from "../bridge";
-import { cardNumbered, currentVersion, historyOf, newestFirst, sameLyrics, type KeptVersion } from "../model/lyrics";
+import { UNTITLED_LYRICS, cardNumbered, currentVersion, historyOf, newestFirst, sameLyrics, type KeptVersion } from "../model/lyrics";
 import { LyricsCardView, ReadOnlySections, type LyricsEditing } from "./LyricsCardView";
 import { StressMarkList, type StressMarkListProps } from "./StressMarkList";
 
@@ -13,6 +12,7 @@ export interface LyricsListActions {
   onCopy(lyrics: Lyrics): void;
   onClose(): void;
   onNew(): number;
+  onBack(): void;
 }
 
 
@@ -80,16 +80,17 @@ interface LyricsListProps {
 
 export function LyricsList({ lyrics, actions, editing, marks }: LyricsListProps) {
   const [open, setOpen] = useState<number | null>(null);
-  const [made, setMade] = useState<number | null>(null);
+  const [justMade, setJustMade] = useState<number | null>(null);
   const backToTheList = () => {
+    actions.onBack();
     setOpen(null);
-    setMade(null);
+    setJustMade(null);
   };
   const card = open === null ? undefined : cardNumbered(lyrics, open);
   return (
     <section aria-label="Lyrics list" className="chat-messages lyrics-kept">
       {card ? (
-        <CardHistory key={card.id} card={card} actions={actions} editing={editing} isNew={made === card.id} onBack={backToTheList} />
+        <CardHistory key={card.id} card={card} actions={actions} editing={editing} isNew={justMade === card.id} onBack={backToTheList} />
       ) : (
         <>
           <div className="lyrics-list-head">
@@ -98,7 +99,7 @@ export function LyricsList({ lyrics, actions, editing, marks }: LyricsListProps)
               type="button"
               onClick={() => {
                 const id = actions.onNew();
-                setMade(id);
+                setJustMade(id);
                 setOpen(id);
               }}
             >
@@ -115,7 +116,7 @@ export function LyricsList({ lyrics, actions, editing, marks }: LyricsListProps)
               {newestFirst(lyrics).map((each) => (
                 <li key={each.id}>
                   <button type="button" onClick={() => setOpen(each.id)}>
-                    {each.yours.title.trim() || UNTITLED}, made {whenText(each.made)}
+                    {each.yours.title.trim() || UNTITLED_LYRICS}, made {whenText(each.made)}
                   </button>
                 </li>
               ))}

@@ -147,7 +147,7 @@ describe("a card saved in an earlier chat", () => {
     [{ outcome: "accepted", variation: null, added: 65, undone: false, tracks: PLUCK }, "is-accepted", "Accepted: Pluck, 40 new, 25 removed"],
     [{ outcome: "discarded" }, "is-discarded", "Discarded"],
   ] as const)("shows its state the same way as a card of this session", (proposal, state, words) => {
-    render(<EarlierConversation earlier={earlier(proposal as SavedChatEntry["proposal"])} kinds={KINDS_OF_CHANGE} kept={NOTHING_KEPT} lyrics={[]} editing={{ onEdit: nothing, onKeep: nothing, putOnNotes: async () => null, putWaits: false }} />);
+    render(<EarlierConversation earlier={earlier(proposal as SavedChatEntry["proposal"])} kinds={KINDS_OF_CHANGE} kept={NOTHING_KEPT} lyrics={[]} editing={{ onEdit: nothing, onKeep: nothing, onRemove: nothing, putOnNotes: async () => null, putWaits: false }} />);
     expect(card().classList).toContain(state);
     expect(within(card()).getByRole("button", { name: words, expanded: false })).toBeTruthy();
   });

@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef } from "react";
 
 import type { Bridge, Lyrics, LyricsCard } from "../bridge";
-import { cardOf, lyricsAsText, NEW_LYRICS, type WrittenBy, nextCardId, usersCardOf, withCard, withVersionKept, withVersionMadeCurrent, withYours } from "../model/lyrics";
+import { isUntouchedNew, withoutUntouchedNew, cardOf, lyricsAsText, NEW_LYRICS, type WrittenBy, nextCardId, usersCardOf, withCard, withVersionKept, withVersionKeptThenEdit, withVersionMadeCurrent, withYours } from "../model/lyrics";
 import type { CardEditing } from "./LyricsCardView";
 import type { LyricsListActions } from "./LyricsList";
 
@@ -49,14 +49,25 @@ export function useLyricsCards(lyrics: LyricsCard[], changeLyrics: ChangeLyrics,
     (): CardEditing => ({
       onEdit: (id, yours) => changeCard(id, (card) => withYours(card, yours)),
       onKeep: (id) => changeCard(id, (card) => withVersionKept(card, Date.now())),
+      onRemove: (id, yours) => changeCard(id, (card) => withVersionKeptThenEdit(card, yours, Date.now())),
     }),
     [changeCard],
   );
+  const dropUntouchedNew = () => {
+    if (lyricsNow.current.some(isUntouchedNew)) changeLyrics(withoutUntouchedNew);
+  };
   const listActions: LyricsListActions = {
     onMakeCurrent: makeCurrent,
     onCopy: (words) => void bridge.copyText(lyricsAsText(words)),
-    onClose: closeList,
-    onNew: () => addCard(NEW_LYRICS, "user"),
+    onClose: () => {
+      dropUntouchedNew();
+      closeList();
+    },
+    onBack: dropUntouchedNew,
+    onNew: () => {
+      dropUntouchedNew();
+      return addCard(NEW_LYRICS, "user");
+    },
   };
 
   return { cards, addCard, makeCurrent, editing, listActions };

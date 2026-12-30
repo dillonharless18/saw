@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type FocusEvent } from "react";
 
-import type { Lyrics, LyricsCard, LyricsSection } from "../bridge";
+import type { Lyrics, LyricsCard } from "../bridge";
 import {
   cardNumbered,
   isEdited,
+  plainName,
+  sectionLabels,
   textOf,
   withPaste,
   withSectionAdded,
@@ -65,8 +67,6 @@ function focusOn(card: HTMLElement | null, { place, control }: Focus) {
   (target ?? card?.querySelector<HTMLElement>('[data-control="add"]'))?.focus();
 }
 
-const sectionLabel = (section: LyricsSection, place: number): string => section.name.trim() || `Section ${place + 1}`;
-
 interface SectionEditing {
   lyrics: Lyrics;
   onEdit(yours: Lyrics): void;
@@ -100,15 +100,16 @@ function SectionMoves({ place, label, count, editing }: { place: number; label: 
 
 function EditableSections({ editing }: { editing: SectionEditing }) {
   const { lyrics, onEdit } = editing;
+  const labels = sectionLabels(lyrics);
   return lyrics.sections.map((section, place) => {
-    const label = sectionLabel(section, place);
+    const label = labels[place];
     return (
       <section key={place} className="lyrics-section" aria-label={label}>
         <div className="lyrics-section-head">
           <input
             data-control="name"
             data-place={place}
-            aria-label={`Section ${place + 1} Name`}
+            aria-label={`${plainName(place)} Name`}
             value={section.name}
             onChange={(event) => onEdit(withSectionName(lyrics, place, event.target.value))}
           />
@@ -158,6 +159,7 @@ function EditableCard({ lyrics, onEdit, onRemove, focusTitle }: { lyrics: Lyrics
 export interface CardEditing {
   onEdit(card: number, yours: Lyrics): void;
   onKeep(card: number): void;
+  onRemove(card: number, yours: Lyrics): void;
 }
 
 export interface LyricsEditing extends CardEditing {
@@ -215,10 +217,7 @@ export function LyricsCardView({ card, editing, focusTitle = false }: LyricsCard
           lyrics={card.yours}
           focusTitle={focusTitle}
           onEdit={(yours) => editing.onEdit(card.id, yours)}
-          onRemove={(yours) => {
-            editing.onKeep(card.id);
-            editing.onEdit(card.id, yours);
-          }}
+          onRemove={(yours) => editing.onRemove(card.id, yours)}
         />
       ) : (
         <ReadOnlySections lyrics={showing} />

@@ -1436,7 +1436,7 @@ const PROPOSE_LYRICS_SPEC: ToolSpec = {
   inputSchema: {
     type: "object",
     properties: {
-      title: { type: "string", description: "The title." },
+      title: { type: "string", description: "The song's or the lyrics' title." },
       sections: {
         type: "array",
         description: "A section sung again, such as a chorus, is given again where it comes.",
@@ -1453,7 +1453,7 @@ const PROPOSE_LYRICS_SPEC: ToolSpec = {
       written_by: {
         type: "string",
         enum: [...WRITERS],
-        description: "user: the user's own words, kept as theirs, with no original of yours.",
+        description: "claude: you wrote them. user: the user's own words, with no original of yours.",
       },
     },
     required: ["title", "sections", "written_by"],

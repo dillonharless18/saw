@@ -1,11 +1,11 @@
-import { asksFirst, type EditCommand, type EffectControl, type EffectStrip, type ProjectView, type TrackId, type TrackView } from "../bridge";
-import { commandStep, sendHandStep } from "../handStep";
+import { asksFirst, type EffectControl, type EffectStrip, type ProjectView, type TrackId, type TrackView } from "../bridge";
+import { sendHandStep } from "../handStep";
 import { type CheckRun, type CheckStep, type Measured, pictureMatchesPage, type Scripts } from "./checkRun";
+import { edited, freshProject, lastTrack, sure, trackAt } from "./steps";
 
 export const APPLES_LOWPASS = "au:aufx:lpas:appl";
 export const SAWS_FILTER = "saw:filter";
 export const TABLE_ASKED = "Show the check's table.";
-const FOUR_FOUR = { numerator: 4, denominator: 4 };
 const SYNTH = "synth";
 const MIDDLE_C = 60;
 const LOUD = 100;
@@ -30,34 +30,6 @@ export function soundsTheSame(after: Measured, before: Measured): boolean {
 
 export function isOnTheLeftAlone(measured: Measured): boolean {
   return measured.left > HEARD && measured.right < measured.left / ONE_SIDE_BY;
-}
-
-function sure(holds: boolean, otherwise: string): asserts holds {
-  if (!holds) throw new Error(otherwise);
-}
-
-function trackAt(project: ProjectView, place: number): TrackView {
-  const track = project.tracks.at(place);
-  sure(track !== undefined, `the project has no track at ${place}`);
-  return track;
-}
-
-function lastTrack(project: ProjectView): TrackView {
-  return trackAt(project, project.tracks.length - 1);
-}
-
-async function edited(run: CheckRun, command: EditCommand): Promise<ProjectView> {
-  const { project } = await sendHandStep(run.bridge, commandStep(command));
-  run.show(project);
-  return project;
-}
-
-async function freshProject(run: CheckRun): Promise<ProjectView> {
-  await run.bridge.leavingForNew(true);
-  const made = await run.bridge.newProject(FOUR_FOUR);
-  sure(!asksFirst(made), "a new project asked first");
-  run.show(made.project);
-  return made.project;
 }
 
 async function synthWithANote(run: CheckRun, project: ProjectView): Promise<TrackView> {

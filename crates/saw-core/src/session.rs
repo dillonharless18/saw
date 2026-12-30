@@ -290,6 +290,16 @@ impl Proposal {
         self.can_leave_out() && self.tracks_with_rows().contains(&track)
     }
 
+    fn accept_refused(&self) -> Option<CommandError> {
+        if self.takes_nothing() {
+            Some(CommandError::EveryTrackLeftOut)
+        } else if self.picked().is_empty() {
+            Some(CommandError::NothingPicked)
+        } else {
+            None
+        }
+    }
+
     pub fn takes_nothing(&self) -> bool {
         let rows = self.tracks_with_rows();
         !rows.is_empty() && rows.iter().all(|&track| self.picks.leaves_out(track))
@@ -4030,14 +4040,7 @@ impl Session {
             return Ok(None);
         };
         let picked = open.picked();
-        let refused = if open.takes_nothing() {
-            Some(CommandError::EveryTrackLeftOut)
-        } else if picked.is_empty() {
-            Some(CommandError::NothingPicked)
-        } else {
-            None
-        };
-        if let Some(refused) = refused {
+        if let Some(refused) = open.accept_refused() {
             self.refused_accept = Some(RefusedAccept::of(open, refused.to_string()));
             return Err(refused);
         }

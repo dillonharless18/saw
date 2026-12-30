@@ -12,3 +12,6 @@ dist/
 
 # Tauri generated
 src-tauri/gen/schemas
+
+# Real takes
+crates/saw-engine/tests/real-takes/

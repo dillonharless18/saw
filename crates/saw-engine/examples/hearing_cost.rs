@@ -2,9 +2,12 @@ use std::time::{Duration, Instant};
 
 use saw_engine::{SungNote, hear, hear_analysed_at};
 
-const FIXTURES: [&str; 2] = [
-    concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/test-hum.wav"),
-    concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/test-sung.wav"),
+#[path = "../tests/all/made_voice.rs"]
+mod made_voice;
+
+const REAL_TAKES: [&str; 2] = [
+    concat!(env!("CARGO_MANIFEST_DIR"), "/tests/real-takes/test-hum.wav"),
+    concat!(env!("CARGO_MANIFEST_DIR"), "/tests/real-takes/test-sung.wav"),
 ];
 const TIMED_RUNS: usize = 20;
 const UPSAMPLED_BY: usize = 3;
@@ -239,21 +242,39 @@ fn report_notes(recording: &Recording, analysis_rate: u32) {
 }
 
 fn mono_16_bit(path: &str) -> (Vec<f32>, u32) {
-    let mut wav = hound::WavReader::open(path).expect("a fixture opens");
+    let mut wav = hound::WavReader::open(path).expect("a take opens");
     let spec = wav.spec();
     assert_eq!((spec.channels, spec.bits_per_sample), (1, 16), "one channel of 16-bit samples");
-    let samples = wav.samples::<i16>().map(|sample| f32::from(sample.expect("a fixture decodes")) / FULL_SCALE).collect();
+    let samples = wav.samples::<i16>().map(|sample| f32::from(sample.expect("a take decodes")) / FULL_SCALE).collect();
     (samples, spec.sample_rate)
 }
 
-fn recordings() -> Vec<Recording> {
-    FIXTURES
+fn made_takes() -> Vec<(String, Vec<f32>, u32)> {
+    vec![
+        ("made hum".to_owned(), made_voice::the_made_hum(), made_voice::VOICE_RATE),
+        ("made sung take".to_owned(), made_voice::the_made_sung_take(), made_voice::VOICE_RATE),
+    ]
+}
+
+fn real_takes_on_this_mac() -> Vec<(String, Vec<f32>, u32)> {
+    REAL_TAKES
         .iter()
-        .flat_map(|path| {
+        .filter(|path| std::path::Path::new(path).exists())
+        .map(|path| {
             let (mono, rate) = mono_16_bit(path);
-            let name = std::path::Path::new(path).file_stem().expect("a fixture has a name").to_string_lossy();
+            let name = std::path::Path::new(path).file_stem().expect("a take has a name").to_string_lossy().into_owned();
+            (name, mono, rate)
+        })
+        .collect()
+}
+
+fn recordings() -> Vec<Recording> {
+    made_takes()
+        .into_iter()
+        .chain(real_takes_on_this_mac())
+        .flat_map(|(name, mono, rate)| {
             [
-                Recording { name: format!("{name} (as recorded)"), samples: mono.clone(), rate, upsampled: false },
+                Recording { name: name.clone(), samples: mono.clone(), rate, upsampled: false },
                 Recording {
                     name: format!("{name} ({UPSAMPLED_BY}x upsampled)"),
                     samples: upsampled(&mono, UPSAMPLED_BY),

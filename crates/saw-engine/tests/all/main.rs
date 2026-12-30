@@ -25,6 +25,8 @@ mod hum;
 mod key;
 mod keyboard;
 mod levels;
+mod made_beatbox;
+mod made_voice;
 mod master_volume;
 mod midi;
 mod plugins_told_the_transport;

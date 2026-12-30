@@ -1,0 +1,85 @@
+{
+  "format": "saw-taught-sounds",
+  "version": 1,
+  "next_id": 22,
+  "sounds": [
+    {
+      "id": 9,
+      "pad": "kick",
+      "examples": [
+        {
+          "brightness": 336.99222,
+          "low_share": 0.20585926,
+          "high_share": 0.00030322015,
+          "noisiness": 0.00037738003,
+          "decay": 0.06
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "pad": "closed hat",
+      "examples": [
+        {
+          "brightness": 11507.834,
+          "low_share": 0.00056607055,
+          "high_share": 0.98918325,
+          "noisiness": 0.1118784,
+          "decay": 0.132
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "pad": "clap",
+      "examples": [
+        {
+          "brightness": 2699.6665,
+          "low_share": 0.02517603,
+          "high_share": 0.17511827,
+          "noisiness": 0.047453,
+          "decay": 0.12
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "pad": "clap",
+      "examples": [
+        {
+          "brightness": 4463.4795,
+          "low_share": 0.0001146681,
+          "high_share": 0.4904867,
+          "noisiness": 0.014348387,
+          "decay": 0.054
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "pad": "kick",
+      "examples": [
+        {
+          "brightness": 218.85683,
+          "low_share": 0.7982241,
+          "high_share": 0.00010220258,
+          "noisiness": 0.0005564465,
+          "decay": 0.004
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "pad": "snare",
+      "examples": [
+        {
+          "brightness": 3776.3848,
+          "low_share": 0.17521198,
+          "high_share": 0.5074151,
+          "noisiness": 0.029782724,
+          "decay": 0.166
+        }
+      ]
+    }
+  ]
+}

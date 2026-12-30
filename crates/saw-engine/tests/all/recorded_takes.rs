@@ -1,3 +1,4 @@
+pub const REAL_TAKES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/real-takes");
 const FULL_SCALE: f32 = 32_768.0;
 
 fn chunk(bytes: &[u8], id: &[u8; 4]) -> Option<(usize, usize)> {
@@ -28,4 +29,13 @@ pub fn mono_16_bit(path: &str) -> (Vec<f32>, u32) {
         .map(|pair| f32::from(i16::from_le_bytes(*pair)) / FULL_SCALE)
         .collect();
     (samples, field(4, 4))
+}
+
+pub fn real_take(name: &str) -> Option<String> {
+    let path = format!("{REAL_TAKES}/{name}");
+    if std::path::Path::new(&path).exists() {
+        return Some(path);
+    }
+    eprintln!("skipped: {path} is not on this Mac; real takes are kept out of the repo, in a gitignored folder");
+    None
 }

@@ -1490,6 +1490,14 @@ export function withTimeSignature(project: ProjectView, timeSignature: TimeSigna
   return { ...project, unsaved: true, timeSignature, ticksPerBeat, ticksPerBar, lengthBars, lengthTicks: lengthBars * ticksPerBar };
 }
 
+const CHANGES_THE_FAKE_MAKES: readonly ((project: ProjectView, command: EditCommand) => ProjectView)[] = [
+  withSoundSettingsSet,
+  withTrackMoved,
+  withTrackColourSet,
+  withSendsChanged,
+  withBusesChanged,
+];
+
 export function createFakeBridge(project: ProjectView = emptyProject) {
   let transport: TransportView = { playing: false, recording: false, countInBeat: null };
   let afterSteps = project;
@@ -1501,7 +1509,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     commands: [] as EditCommand[],
     respond: (command: EditCommand): EditResult => {
       afterMixing = command.type === "setTimeSignature" ? withTimeSignature(afterMixing, command.timeSignature) : afterMixing;
-      afterMixing = withBusesChanged(withSendsChanged(withTrackColourSet(withTrackMoved(withSoundSettingsSet(afterMixing, command), command), command), command), command);
+      afterMixing = CHANGES_THE_FAKE_MAKES.reduce((project, change) => change(project, command), afterMixing);
       return { project: afterMixing, notes: [] };
     },
     projectCalls: 0,

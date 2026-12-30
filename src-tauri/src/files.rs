@@ -336,14 +336,25 @@ fn reverted(
     state: &AppState,
     folder: &Path,
     backup: &str,
+    ask: impl FnMut(&RevertAsked) -> bool,
+    on_step: impl FnMut(PluginsStarted),
+) -> Result<Option<OpenedSession>, String> {
+    let kept = disk::open_backup(folder, backup).map_err(|e| could_not_revert_words(&e))?;
+    let label = storage::backup_label(backup).unwrap_or_else(|| backup.to_string());
+    brought_back_asking(state, folder, kept, |unsaved| RevertAsked { label: label.clone(), unsaved }, ask, on_step)
+}
+
+fn brought_back_asking(
+    state: &AppState,
+    folder: &Path,
+    disk::Backup { opened, chat }: disk::Backup,
+    question: impl Fn(bool) -> RevertAsked,
     mut ask: impl FnMut(&RevertAsked) -> bool,
     mut on_step: impl FnMut(PluginsStarted),
 ) -> Result<Option<OpenedSession>, String> {
-    let disk::Backup { opened, chat } = disk::open_backup(folder, backup).map_err(|e| could_not_revert_words(&e))?;
-    let label = storage::backup_label(backup).unwrap_or_else(|| backup.to_string());
     loop {
         let asked = AskedInItsOwnAlert::noted(state)?;
-        if !ask(&RevertAsked { label: label.clone(), unsaved: asked.unsaved() }) {
+        if !ask(&question(asked.unsaved())) {
             return Ok(None);
         }
         let swapped = safety_copy::leaving(state, || {

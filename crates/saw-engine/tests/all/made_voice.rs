@@ -75,7 +75,7 @@ fn eased(through: f32) -> f32 {
     through * through * (3.0 - 2.0 * through)
 }
 
-fn noise(seed: u32) -> impl Iterator<Item = f32> {
+pub fn noise(seed: u32) -> impl Iterator<Item = f32> {
     std::iter::successors(Some(seed), |&state| {
         let state = state ^ (state << 13);
         let state = state ^ (state >> 17);
@@ -97,38 +97,50 @@ fn glide_from(note: &VoicedNote, before: Option<&VoicedNote>) -> (f32, f32) {
     }
 }
 
+fn vibrato(note: &VoicedNote, at: f32) -> f32 {
+    let settled = (at - note.start_seconds - VIBRATO_AFTER_SECONDS).max(0.0);
+    let steadied = eased((note.end_seconds - at) / VIBRATO_AFTER_SECONDS);
+    (TAU * VIBRATO_HZ * settled).sin() * eased(settled / VIBRATO_AFTER_SECONDS) * steadied
+}
+
+fn overshoot(note: &VoicedNote, from: f32, glide: f32, since: f32) -> f32 {
+    let slid_up = note.joined == Joined::Legato && !note.long_scoop && from < note.pitch - 0.5;
+    if slid_up { OVERSHOOT_SEMITONES * raised_cosine(0.5 * (since - glide) / OVERSHOOT_SECONDS).sqrt() } else { 0.0 }
+}
+
+fn pitch_at(note: &VoicedNote, before: Option<&VoicedNote>, at: f32) -> f32 {
+    let since = at - note.start_seconds;
+    let (from, glide) = glide_from(note, before);
+    from + (note.pitch - from) * eased(since / glide) + overshoot(note, from, glide, since) + VIBRATO_SEMITONES * vibrato(note, at)
+}
+
+fn rearticulation(notes: &[VoicedNote], index: usize, at: f32) -> f32 {
+    let dip = |onset: &VoicedNote| raised_cosine((at - onset.start_seconds) / REARTICULATION_SECONDS + 0.5);
+    let before = index.checked_sub(1).map(|n| &notes[n]);
+    let into_next = notes.get(index + 1).filter(|next| rearticulated(next, Some(&notes[index]))).map_or(0.0, dip);
+    let out_of_last = if rearticulated(&notes[index], before) { dip(&notes[index]) } else { 0.0 };
+    into_next.max(out_of_last)
+}
+
+fn level(notes: &[VoicedNote], index: usize, at: f32) -> f32 {
+    let note = &notes[index];
+    let joined_from = note.joined == Joined::Legato && index > 0;
+    let joined_on = notes.get(index + 1).is_some_and(|next| next.joined == Joined::Legato);
+    let fade_in = if joined_from { 1.0 } else { eased((at - note.start_seconds) / FADE_SECONDS) };
+    let fade_out = if joined_on { 1.0 } else { eased((note.end_seconds - at) / FADE_SECONDS) };
+    fade_in * fade_out
+}
+
 fn moment(notes: &[VoicedNote], at: f32) -> Option<Moment> {
     let index = notes.iter().position(|note| (note.start_seconds..note.end_seconds).contains(&at))?;
     let note = &notes[index];
-    let before = index.checked_sub(1).map(|n| &notes[n]);
-    let since = at - note.start_seconds;
-    let (from, glide) = glide_from(note, before);
-    let slid_up = note.joined == Joined::Legato && !note.long_scoop && from < note.pitch - 0.5;
-    let overshoot = if slid_up {
-        OVERSHOOT_SEMITONES * raised_cosine(0.5 * (since - glide) / OVERSHOOT_SECONDS).sqrt()
-    } else {
-        0.0
-    };
-    let settled = (since - VIBRATO_AFTER_SECONDS).max(0.0);
-    let steadied = eased((note.end_seconds - at) / VIBRATO_AFTER_SECONDS);
-    let vibrato = (TAU * VIBRATO_HZ * settled).sin() * eased(settled / VIBRATO_AFTER_SECONDS) * steadied;
-    let pitch = from + (note.pitch - from) * eased(since / glide) + overshoot + VIBRATO_SEMITONES * vibrato;
-    let dip = |at_onset: &VoicedNote| raised_cosine((at - at_onset.start_seconds) / REARTICULATION_SECONDS + 0.5);
-    let into_next = notes.get(index + 1).filter(|next| rearticulated(next, Some(note))).map_or(0.0, dip);
-    let out_of_last = if rearticulated(note, before) { dip(note) } else { 0.0 };
-    let rearticulation = into_next.max(out_of_last);
-    let fade_in = if rearticulated(note, before) || note.joined == Joined::Legato && before.is_some() {
-        1.0
-    } else {
-        eased(since / FADE_SECONDS)
-    };
-    let joined_on = notes.get(index + 1).is_some_and(|next| next.joined == Joined::Legato);
-    let fade_out = if joined_on { 1.0 } else { eased((note.end_seconds - at) / FADE_SECONDS) };
+    let wobble = vibrato(note, at);
+    let dip = rearticulation(notes, index, at);
     Some(Moment {
-        pitch,
-        low_db: WOBBLE_LOW_DB * vibrato - REARTICULATION_LOW_DB * rearticulation,
-        upper_db: WOBBLE_UPPER_DB * vibrato - REARTICULATION_UPPER_DB * rearticulation,
-        level: fade_in * fade_out,
+        pitch: pitch_at(note, index.checked_sub(1).map(|n| &notes[n]), at),
+        low_db: WOBBLE_LOW_DB * wobble - REARTICULATION_LOW_DB * dip,
+        upper_db: WOBBLE_UPPER_DB * wobble - REARTICULATION_UPPER_DB * dip,
+        level: level(notes, index, at),
     })
 }
 

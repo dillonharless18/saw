@@ -144,9 +144,7 @@ const SECONDS_BETWEEN: f32 = 0.1;
 const ROOM_DBFS: f32 = -55.0;
 const ROUNDS: usize = 3;
 
-const REAL_CLIPS_GUESSED: [(u64, Pad, bool); 5] =
-    [(9, Pad::Kick, true), (13, Pad::ClosedHat, true), (15, Pad::Snare, true), (18, Pad::Snare, false), (20, Pad::Snare, false)];
-const MADE_CLIPS_GUESSED: [(u64, Pad, bool); 5] =
+const KEPT_CLIPS_GUESSED: [(u64, Pad, bool); 5] =
     [(9, Pad::Kick, true), (13, Pad::ClosedHat, true), (15, Pad::Snare, true), (18, Pad::Snare, false), (20, Pad::Snare, false)];
 
 fn made_clip_of(id: TaughtSoundId) -> Vec<f32> {
@@ -327,7 +325,7 @@ fn guessed_before_teaching(sound: &HitSound) -> (Pad, bool) {
     (pad, clear)
 }
 
-fn before_any_teaching_each_clip_alone_is_guessed(kept: &[(TaughtSound, MonoSound)], expected: &[(u64, Pad, bool)]) {
+fn before_any_teaching_each_clip_alone_is_guessed_where_it_was_before_the_rim_and_crash_guesses(kept: &[(TaughtSound, MonoSound)]) {
     let guessed: Vec<(u64, Pad, bool)> = kept
         .iter()
         .filter(|(sound, _)| sound.id != THE_EMPTY_ONE)
@@ -338,10 +336,10 @@ fn before_any_teaching_each_clip_alone_is_guessed(kept: &[(TaughtSound, MonoSoun
         })
         .collect();
 
-    assert_eq!(guessed, expected);
+    assert_eq!(guessed, KEPT_CLIPS_GUESSED);
 }
 
-fn before_any_teaching_each_clip_in_a_phrase_is_guessed(kept: &[(TaughtSound, MonoSound)], expected: &[(u64, Pad, bool)]) {
+fn before_any_teaching_each_clip_in_a_phrase_is_guessed_where_it_was_before_the_rim_and_crash_guesses(kept: &[(TaughtSound, MonoSound)]) {
     let phrase = Phrase::of_clips_in_a_room(kept, ROUNDS);
     let found = hits(&phrase.samples, MIC_RATE);
 
@@ -353,7 +351,7 @@ fn before_any_teaching_each_clip_in_a_phrase_is_guessed(kept: &[(TaughtSound, Mo
         })
         .collect();
 
-    assert_eq!(guessed, expected.repeat(ROUNDS));
+    assert_eq!(guessed, KEPT_CLIPS_GUESSED.repeat(ROUNDS));
 }
 
 #[test]
@@ -393,12 +391,12 @@ fn before_any_teaching_each_hit_of_the_made_kick_lands_clearly_on_kick() {
 
 #[test]
 fn before_any_teaching_each_made_clip_alone_is_guessed_where_it_was_before_the_rim_and_crash_guesses() {
-    before_any_teaching_each_clip_alone_is_guessed(&made_kept_clips("guessed-alone"), &MADE_CLIPS_GUESSED);
+    before_any_teaching_each_clip_alone_is_guessed_where_it_was_before_the_rim_and_crash_guesses(&made_kept_clips("guessed-alone"));
 }
 
 #[test]
 fn before_any_teaching_each_made_clip_in_a_phrase_is_guessed_where_it_was_before_the_rim_and_crash_guesses() {
-    before_any_teaching_each_clip_in_a_phrase_is_guessed(&made_kept_clips("guessed-phrase"), &MADE_CLIPS_GUESSED);
+    before_any_teaching_each_clip_in_a_phrase_is_guessed_where_it_was_before_the_rim_and_crash_guesses(&made_kept_clips("guessed-phrase"));
 }
 
 #[test]
@@ -412,8 +410,8 @@ fn the_real_kept_clips_pass_every_check_when_they_are_on_this_mac() {
     the_clips_played_three_times_group_with_no_sound_holding_two_kinds(&kept);
     before_any_teaching_the_kept_kick_grouped_in_a_phrase_is_the_only_sound_on_kick(&kept);
     before_any_teaching_each_hit_of_the_kept_kick_lands_clearly_on_kick(&kept);
-    before_any_teaching_each_clip_alone_is_guessed(&kept, &REAL_CLIPS_GUESSED);
-    before_any_teaching_each_clip_in_a_phrase_is_guessed(&kept, &REAL_CLIPS_GUESSED);
+    before_any_teaching_each_clip_alone_is_guessed_where_it_was_before_the_rim_and_crash_guesses(&kept);
+    before_any_teaching_each_clip_in_a_phrase_is_guessed_where_it_was_before_the_rim_and_crash_guesses(&kept);
 }
 
 #[test]

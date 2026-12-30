@@ -1,12 +1,14 @@
 import { execFileSync } from "node:child_process";
 import { closeSync, existsSync, openSync, readSync } from "node:fs";
 
+const RENDERED_AGAIN = "SAW's own engine rendered it, and the golden tests render it again with UPDATE_GOLDEN=1";
+
 const ALLOWED = [
-  {
-    folder: "crates/saw-engine/tests/golden/",
-    because: "SAW's own engine rendered these, and the golden tests render them again with UPDATE_GOLDEN=1",
-  },
-];
+  "crates/saw-engine/tests/golden/demo_two_bars.i16",
+  "crates/saw-engine/tests/golden/drums_turned_down_before_the_strips.f32",
+  "crates/saw-engine/tests/golden/filter_wobble_an_eighth_at_140.i16",
+  "crates/saw-engine/tests/golden/two_tracks_before_the_strips.f32",
+].map((path) => ({ path, because: RENDERED_AGAIN }));
 
 const SOUND_ENDINGS = [
   "wav", "wave", "aif", "aiff", "aifc", "flac", "mp3", "m4a", "m4b", "aac", "ogg", "oga", "opus",
@@ -17,12 +19,23 @@ const HEAD_BYTES = 12;
 
 const ascii = (bytes, from, to) => String.fromCharCode(...bytes.slice(from, to));
 
+const UTF_16_BYTE_ORDER_MARK = [0xff, 0xfe];
+
+const isMpegFrame = (head) =>
+  !(head[0] === UTF_16_BYTE_ORDER_MARK[0] && head[1] === UTF_16_BYTE_ORDER_MARK[1]) &&
+  head[0] === 0xff &&
+  (head[1] & 0xe0) === 0xe0 &&
+  (head[1] & 0x18) !== 0x08 &&
+  (head[1] & 0x06) !== 0x00 &&
+  (head[2] & 0xf0) !== 0xf0 &&
+  (head[2] & 0x0c) !== 0x0c;
+
 const SOUND_HEADS = [
   { name: "a WAV file", is: (head) => ascii(head, 0, 4) === "RIFF" && ascii(head, 8, 12) === "WAVE" },
   { name: "an AIFF file", is: (head) => ascii(head, 0, 4) === "FORM" && ["AIFF", "AIFC"].includes(ascii(head, 8, 12)) },
   { name: "a FLAC file", is: (head) => ascii(head, 0, 4) === "fLaC" },
   { name: "an Ogg file", is: (head) => ascii(head, 0, 4) === "OggS" },
-  { name: "an MP3 file", is: (head) => ascii(head, 0, 3) === "ID3" || (head[0] === 0xff && (head[1] & 0xe0) === 0xe0) },
+  { name: "an MP3 file", is: (head) => ascii(head, 0, 3) === "ID3" || isMpegFrame(head) },
   { name: "a Core Audio file", is: (head) => ascii(head, 0, 4) === "caff" },
   { name: "an MPEG-4 or QuickTime file", is: (head) => ascii(head, 4, 8) === "ftyp" },
   { name: "a Sun audio file", is: (head) => ascii(head, 0, 4) === ".snd" },
@@ -37,7 +50,7 @@ function soundIn(path, head) {
 
 function soundFilesOutsideTheAllowList(files) {
   return files
-    .filter(({ path }) => !ALLOWED.some(({ folder }) => path.startsWith(folder)))
+    .filter(({ path }) => !ALLOWED.some((allowed) => allowed.path === path))
     .map(({ path, head }) => ({ path, why: soundIn(path, head) }))
     .filter(({ why }) => why !== null);
 }
@@ -52,8 +65,10 @@ const EXAMPLES = [
   { path: "docs/clip.dat", head: [0xff, 0xfb, 0x90, 0x00], found: true },
   { path: "docs/phone-memo", head: bytes("\0\0\0\u0020ftypM4A "), found: true },
   { path: "crates/saw-engine/tests/golden/demo_two_bars.i16", head: [], found: false },
+  { path: "crates/saw-engine/tests/golden/a_take_renamed.i16", head: [], found: true },
   { path: "src-tauri/icons/icon.png", head: [0x89, 0x50, 0x4e, 0x47], found: false },
   { path: "docs/photo.jpg", head: [0xff, 0xd8, 0xff, 0xe0], found: false },
+  { path: "docs/notes-in-utf-16", head: [0xff, 0xfe, 0x48, 0x00], found: false },
   { path: "crates/saw-engine/src/wav.rs", head: bytes("use std::io"), found: false },
 ];
 
@@ -78,8 +93,8 @@ function headOf(path) {
 function trackedFiles() {
   return execFileSync("git", ["ls-files", "-z"], { encoding: "utf8" })
     .split("\0")
-    .filter((path) => path !== "" && existsSync(path))
-    .map((path) => ({ path, head: headOf(path) }));
+    .filter((path) => path !== "")
+    .map((path) => ({ path, head: existsSync(path) ? headOf(path) : [] }));
 }
 
 function main() {

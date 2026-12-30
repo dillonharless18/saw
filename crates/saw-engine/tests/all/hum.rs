@@ -1,9 +1,10 @@
 use std::f32::consts::TAU;
+use std::ops::{Range, RangeInclusive};
 
 use saw_core::{Note, PlacedSungNote, Project, Sound, TimeSignature, hummed_pass};
 use saw_engine::{SungNote, hear, hear_analysed_at};
 
-use crate::made_voice::{HUMMED_ONSETS_MS, HUM_TONIC_MIDI, Joined, TWINKLE, VOICE_RATE, VoicedNote, the_made_hum, the_made_hums_notes, the_made_sung_take, the_sung_takes_notes};
+use crate::made_voice::{HUMMED_ONSETS_MS, noise, HUM_TONIC_MIDI, Joined, TWINKLE, VOICE_RATE, VoicedNote, the_made_hum, the_made_hums_notes, the_made_sung_take, the_sung_takes_notes};
 use crate::recorded_takes::{mono_16_bit, real_take};
 
 const THE_HUM: &str = "test-hum.wav";
@@ -12,10 +13,11 @@ const ANALYSIS_WINDOW: usize = 536;
 const ANALYSIS_HOP: usize = 160;
 const EAR_CORNER_HZ: f32 = 130.0;
 const DIP_REACH_FRAMES: usize = 15;
-const REAL_HUMS_RAW_DIPS_DB: std::ops::RangeInclusive<f32> = 1.5..=2.0;
-const REAL_HUMS_WEIGHTED_DIPS_DB: std::ops::RangeInclusive<f32> = 2.0..=4.0;
+const REAL_HUMS_RAW_DIPS_DB: RangeInclusive<f32> = 1.5..=2.0;
+const REAL_HUMS_WEIGHTED_DIPS_DB: RangeInclusive<f32> = 2.0..=4.0;
 const REAL_HUMS_RAW_WOBBLE_DB: f32 = 2.0;
 const DIP_THE_HEARING_CUTS_AT_DB: f32 = 2.0;
+const SHALLOWEST_WEIGHTED_DIP_WITHIN_DB_OF_THE_CUT: f32 = 0.5;
 const A2: f32 = 45.0;
 const ONSET_TOLERANCE_MS: f32 = 50.0;
 const RIGHT_PITCH_WITHIN: f32 = 0.5;
@@ -128,12 +130,13 @@ impl Contours {
 }
 
 fn dip_depth(contour: &[f32], around: usize) -> f32 {
+    assert!(around > DIP_REACH_FRAMES + 3 && around + DIP_REACH_FRAMES + 3 < contour.len(), "frame {around} is too near an end");
     let at = (around - 3..=around + 3).min_by(|&a, &b| contour[a].total_cmp(&contour[b])).unwrap();
     let highest = |frames: &[f32]| frames.iter().copied().fold(f32::MIN, f32::max);
     highest(&contour[at - DIP_REACH_FRAMES..=at]).min(highest(&contour[at..=at + DIP_REACH_FRAMES])) - contour[at]
 }
 
-fn swing(contour: &[f32], frames: std::ops::Range<usize>) -> f32 {
+fn swing(contour: &[f32], frames: Range<usize>) -> f32 {
     let part = &contour[frames];
     part.iter().copied().fold(f32::MIN, f32::max) - part.iter().copied().fold(f32::MAX, f32::min)
 }
@@ -153,12 +156,18 @@ fn the_made_hums_rearticulations_dip_as_little_raw_and_as_much_weighted_as_the_r
     let onsets = rearticulations(&notes);
     assert!(onsets.len() >= 4, "{onsets:?}");
 
+    let mut shallowest = f32::MAX;
     for onset in onsets {
         let at = Contours::frame_at(onset);
         let (raw, weighted) = (dip_depth(&contours.raw, at), dip_depth(&contours.weighted, at));
         assert!(REAL_HUMS_RAW_DIPS_DB.contains(&raw), "at {onset} s a raw dip of {raw} dB");
         assert!(REAL_HUMS_WEIGHTED_DIPS_DB.contains(&weighted), "at {onset} s a weighted dip of {weighted} dB");
+        shallowest = shallowest.min(weighted);
     }
+    assert!(
+        shallowest <= DIP_THE_HEARING_CUTS_AT_DB + SHALLOWEST_WEIGHTED_DIP_WITHIN_DB_OF_THE_CUT,
+        "the shallowest weighted dip is {shallowest} dB, easier than the real hum's"
+    );
 }
 
 #[test]
@@ -166,7 +175,10 @@ fn the_made_hums_wobble_swings_its_raw_level_as_far_as_the_real_hums_and_its_wei
     let notes = the_made_hums_notes();
     let contours = Contours::of(&the_made_hum());
 
-    for note in notes.iter().filter(|note| note.end_seconds - note.start_seconds >= 0.6) {
+    let held_long: Vec<&VoicedNote> = notes.iter().filter(|note| note.end_seconds - note.start_seconds >= 0.6).collect();
+    assert!(held_long.len() >= 4, "{} notes held long enough to wobble", held_long.len());
+
+    for note in held_long {
         let held = Contours::frame_at(note.start_seconds + 0.25)..Contours::frame_at(note.end_seconds - 0.1);
         let (raw, weighted) = (swing(&contours.raw, held.clone()), swing(&contours.weighted, held));
         assert!(raw >= REAL_HUMS_RAW_WOBBLE_DB, "at {} s the raw level swings {raw} dB", note.start_seconds);
@@ -271,14 +283,7 @@ fn level_followed(samples: &[f32], rate: u32) -> Vec<f32> {
 }
 
 fn white_noise(length: usize) -> impl Iterator<Item = f32> {
-    std::iter::successors(Some(BREATH_SEED), |state| {
-        let state = state ^ (state << 13);
-        let state = state ^ (state >> 17);
-        Some(state ^ (state << 5))
-    })
-    .skip(1)
-    .take(length)
-    .map(|state| state as f32 / u32::MAX as f32 * 2.0 - 1.0)
+    noise(BREATH_SEED).take(length)
 }
 
 fn breath(length: usize, rate: u32) -> Vec<f32> {
@@ -305,7 +310,7 @@ fn breathy(voice: &[f32], rate: u32, breathiness: f32) -> Vec<f32> {
         .collect()
 }
 
-fn a_lightly_breathy_take_lands_the_clean_takes_notes(clean: &[f32], rate: u32) {
+fn a_lightly_breathy_take_lands_the_clean_takes_notes(clean: &[f32], rate: u32) -> usize {
     let expected = landed(&hear(clean, rate), rate);
 
     for breathiness in LIGHT_BREATH {
@@ -315,9 +320,10 @@ fn a_lightly_breathy_take_lands_the_clean_takes_notes(clean: &[f32], rate: u32) 
         let moved = furthest_start_moved_ms(&heard, &expected, rate);
         assert!(moved <= BREATH_MOVES_A_START_MS, "a start moved {moved} ms at breathiness {breathiness}");
     }
+    expected.len()
 }
 
-fn the_hum_lands_the_same_notes_analysed_at_8_khz(hum: &[f32], rate: u32) {
+fn the_hum_lands_the_same_notes_analysed_at_8_khz(hum: &[f32], rate: u32) -> usize {
     let as_heard = landed(&hear(hum, rate), rate);
 
     let at_8_khz = landed(&hear_analysed_at(hum, rate, AT_8_KHZ), rate);
@@ -325,11 +331,14 @@ fn the_hum_lands_the_same_notes_analysed_at_8_khz(hum: &[f32], rate: u32) {
     assert_eq!(pitches(&at_8_khz), pitches(&as_heard));
     let moved = furthest_start_moved_ms(&at_8_khz, &as_heard, rate);
     assert!(moved <= SAME_START_MS, "a start moved {moved} ms");
+    as_heard.len()
 }
 
 #[test]
 fn a_lightly_breathy_made_sung_take_lands_the_clean_takes_notes() {
-    a_lightly_breathy_take_lands_the_clean_takes_notes(&the_made_sung_take(), VOICE_RATE);
+    let landed = a_lightly_breathy_take_lands_the_clean_takes_notes(&the_made_sung_take(), VOICE_RATE);
+
+    assert_eq!(landed, the_sung_takes_notes().len());
 }
 
 #[test]
@@ -337,12 +346,14 @@ fn a_lightly_breathy_real_sung_take_lands_the_clean_takes_notes_when_it_is_on_th
     let Some(path) = real_take(THE_SUNG_TAKE) else { return };
     let (clean, rate) = mono_16_bit(&path);
 
-    a_lightly_breathy_take_lands_the_clean_takes_notes(&clean, rate);
+    assert!(a_lightly_breathy_take_lands_the_clean_takes_notes(&clean, rate) > 0);
 }
 
 #[test]
 fn the_made_hum_lands_the_same_notes_analysed_at_8_khz() {
-    the_hum_lands_the_same_notes_analysed_at_8_khz(&the_made_hum(), VOICE_RATE);
+    let landed = the_hum_lands_the_same_notes_analysed_at_8_khz(&the_made_hum(), VOICE_RATE);
+
+    assert_eq!(landed, TWINKLE.len());
 }
 
 #[test]
@@ -350,5 +361,5 @@ fn the_real_hum_lands_the_same_notes_analysed_at_8_khz_when_it_is_on_this_mac() 
     let Some(path) = real_take(THE_HUM) else { return };
     let (hum, rate) = mono_16_bit(&path);
 
-    the_hum_lands_the_same_notes_analysed_at_8_khz(&hum, rate);
+    assert!(the_hum_lands_the_same_notes_analysed_at_8_khz(&hum, rate) > 0);
 }

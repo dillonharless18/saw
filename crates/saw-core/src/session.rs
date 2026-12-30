@@ -4137,7 +4137,7 @@ impl Session {
     }
 
     fn after_bars_accepted(&mut self, rest: Proposal, bars: (u64, u64), taken_tracks: &[TrackId]) {
-        let earlier = self.bars_accepted.take().filter(|accepted| accepted.proposal == rest.id).map_or_else(Vec::new, |accepted| accepted.bars);
+        let earlier = self.bars_accepted_by(rest.id);
         self.bars_accepted = Some(BarsAccepted { proposal: rest.id, bars: stretches_joined(&earlier, &[bars]) });
         if rest.takes_a_row() {
             self.proposal = Some(rest);
@@ -4153,8 +4153,11 @@ impl Session {
     }
 
     pub fn bars_accepted(&self) -> Vec<(u64, u64)> {
-        let open = self.proposal.as_ref().map(|open| open.id);
-        self.bars_accepted.as_ref().filter(|accepted| Some(accepted.proposal) == open).map_or_else(Vec::new, |accepted| accepted.bars.clone())
+        self.proposal.as_ref().map_or_else(Vec::new, |open| self.bars_accepted_by(open.id))
+    }
+
+    fn bars_accepted_by(&self, id: u32) -> Vec<(u64, u64)> {
+        self.bars_accepted.as_ref().filter(|accepted| accepted.proposal == id).map_or_else(Vec::new, |accepted| accepted.bars.clone())
     }
 
     pub fn take_only_bars(&mut self, id: u32, bars: Option<(u32, u32)>) -> bool {

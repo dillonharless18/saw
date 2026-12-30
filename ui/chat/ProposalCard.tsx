@@ -1,7 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
 
 import type { KindOfChangeView, PickRow, ProposalView, SetAsideView, TrackRow, VariationView } from "../bridge";
-import { keptOutRow, keptOutTakeTitle } from "../keepAiOut";
+import { keptOutRow, keptOutTakeTitle } from "../keepAiOutWords";
 import {
   canLeaveOut,
   keptTracks,

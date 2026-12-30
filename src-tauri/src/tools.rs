@@ -2747,4 +2747,59 @@ mod tests {
             assert_eq!(answer["project"]["tracks"][0]["clips"].as_array().map(Vec::len), Some(2), "{answer}");
         }
     }
+
+    const CLAUDE_CHANGES_A_TRACK_THROUGH: [(&str, &str); 11] = [
+        ("set_project", ".set_project("),
+        ("transform_notes", ".transform_notes_with("),
+        ("put_words_on_notes", ".put_words_on_notes("),
+        ("change_track", ".change_track("),
+        ("change_clip", ".change_clip("),
+        ("mix_track", ".mix_track("),
+        ("copy_bars", ".copy_bars("),
+        ("copy_notes", ".copy_notes("),
+        ("write_notes", ".write_notes("),
+        ("claude_brings_back", ".bring_back("),
+        ("pick_variation_named", ".pick_variation_named("),
+    ];
+
+    const THE_USERS_OR_CHANGES_NO_TRACK: [&str; 16] = [
+        "accept_proposal",
+        "reject_proposal",
+        "bring_back",
+        "claude_may_import",
+        "list_set_aside",
+        "pick_variation",
+        "leave_out",
+        "take_only_bars",
+        "set_hearing",
+        "tool_request",
+        "read_region",
+        "chat_context",
+        "clip_at",
+        "notes_starting_in",
+        "notes_named",
+        "selection_in_words",
+    ];
+
+    fn commands_in(source: &str) -> Vec<String> {
+        let lines: Vec<&str> = source.lines().collect();
+        lines
+            .windows(2)
+            .filter(|pair| pair[0].trim_start().starts_with("#[tauri::command"))
+            .filter_map(|pair| pair[1].split("fn ").nth(1)?.split('(').next().map(str::to_string))
+            .collect()
+    }
+
+    #[test]
+    fn every_command_claudes_tools_call_is_sorted_by_whether_it_changes_a_track_and_each_that_does_is_tried_on_a_kept_out_one() {
+        let mut commands = commands_in(include_str!("tools.rs"));
+        commands.sort();
+        let mut sorted: Vec<String> = CLAUDE_CHANGES_A_TRACK_THROUGH.iter().map(|(command, _)| *command).chain(THE_USERS_OR_CHANGES_NO_TRACK).map(str::to_string).collect();
+        sorted.sort();
+        assert_eq!(commands, sorted);
+
+        let kept_out_tests = include_str!("../../crates/saw-core/tests/all/keep_ai_out.rs");
+        let untried: Vec<&str> = CLAUDE_CHANGES_A_TRACK_THROUGH.iter().filter(|(_, call)| !kept_out_tests.contains(call)).map(|(command, _)| *command).collect();
+        assert_eq!(untried, Vec::<&str>::new());
+    }
 }

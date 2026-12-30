@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 
 import type { TrackSetting, TrackView } from "./bridge";
-import { KEEP_AI_OUT_WORDS, RobotKeptOut, keepAiOutTitle } from "./keepAiOut";
+import { RobotKeptOut } from "./keepAiOut";
+import { KEEP_AI_OUT_WORDS, keepAiOutTitle } from "./keepAiOutWords";
 import { MenuPanel } from "./MenuPanel";
 import { ON_OTHERS_WORDS, OTHERS_HERE_WORDS, OVERRULED_NOTE, onOthersTitle, othersHereTitle, withOverruledNote } from "./notesBehindWords";
 import { TRACK_COLOURS, colourWords, trackColourStyle, type TrackColour } from "./trackColours";

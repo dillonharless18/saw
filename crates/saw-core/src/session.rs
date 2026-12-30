@@ -1484,7 +1484,7 @@ pub enum MixError {
     NothingAsked,
     BadVolume { percent: u8 },
     AlreadySo { muted: bool, soloed: bool, volume_percent: u8 },
-    KeptOut(crate::KeptOut),
+    KeptOut(KeptOut),
 }
 
 impl fmt::Display for MixError {
@@ -2211,7 +2211,7 @@ impl Session {
         }
         let (settings, changes): (Vec<TrackSetting>, Vec<String>) = changing.into_iter().unzip();
         let commands: Vec<Command> = settings.iter().map(|&setting| Command::SetTrackSetting { track: id, setting }).collect();
-        if let Err(CommandError::KeptOut(kept_out)) = self.refused_on_a_copy(&commands) {
+        if let Some(kept_out) = self.kept_out_on_a_copy(&commands) {
             return Err(MixError::KeptOut(kept_out));
         }
         let settings = settings.into_iter();
@@ -2713,7 +2713,9 @@ impl Session {
             return Err(SettingsError::NothingAsked);
         }
         let commands = self.settings_commands(settings)?;
-        self.refused_on_a_copy(&commands).map_err(SettingsError::Refused)?;
+        if let Some(kept_out) = self.kept_out_on_a_copy(&commands) {
+            return Err(SettingsError::Refused(CommandError::KeptOut(kept_out)));
+        }
         let before = self.project.settings_in_words();
         let audio_before = self.project.audio_on_its_bars();
         let meter_before = self.project.time_signature();
@@ -2827,6 +2829,9 @@ impl Session {
     }
 
     fn plugin_controls_to_set(&self, name: &str, place: u32, said: &str) -> Result<ControlsAsked, TrackChangeError> {
+        if let Some(track) = self.track_for_change(name).ok().filter(|track| track.locked) {
+            return Err(self.track_change_refusal(CommandError::KeptOut(KeptOut { tracks: vec![track.name.clone()] })));
+        }
         let strip = self.plugins_asked(name)?;
         self.plugin_controls.to_set(&strip, PluginPlace::asked(place), said).map_err(TrackChangeError::PluginControls)
     }
@@ -3227,11 +3232,20 @@ impl Session {
         }
     }
 
-    fn refused_on_a_copy(&self, commands: &[Command]) -> Result<(), CommandError> {
+    fn applied_to_a_copy(&self, commands: &[Command]) -> Result<Project, CommandError> {
         let mut copy = self.project.clone();
         commands.iter().try_for_each(|command| copy.apply(command.clone()).map(drop))?;
+        Ok(copy)
+    }
+
+    fn refused_on_a_copy(&self, commands: &[Command]) -> Result<(), CommandError> {
+        let copy = self.applied_to_a_copy(commands)?;
         copy.within_what_saves()?;
         kept_out_changed(&self.project, &copy).map_or(Ok(()), |kept_out| Err(CommandError::KeptOut(kept_out)))
+    }
+
+    fn kept_out_on_a_copy(&self, commands: &[Command]) -> Option<KeptOut> {
+        self.applied_to_a_copy(commands).ok().and_then(|copy| kept_out_changed(&self.project, &copy))
     }
 
     fn check_on_a_copy(&self, command: &Command) -> Result<(), TrackChangeError> {
@@ -4123,7 +4137,7 @@ impl Session {
             return Err(PickError::NameATrack { tracks: self.names_of_rows(open) });
         };
         if !left_out && open.picks.keeps_out(picked_track) {
-            return Err(PickError::KeptOut(KeptOut { tracks: vec![track.to_string()] }));
+            return Err(PickError::KeptOut(KeptOut { tracks: self.project.track_with(picked_track).map(|kept| kept.name.clone()).into_iter().collect() }));
         }
         self.leave_out(id, picked_track, left_out);
         Ok(Picked { label: label.to_string(), track: Some(track.to_string()), marks_bars: false })

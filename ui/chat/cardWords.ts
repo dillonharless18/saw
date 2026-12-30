@@ -1,5 +1,5 @@
 import type { KindCount, KindOfChangeView, ProposalView, SetAsideView, TrackRow } from "../bridge";
-import { keptOutOfProposal } from "../keepAiOut";
+import { keptOutOfProposal } from "../keepAiOutWords";
 import { kindsChanged, takesNothing, undoneWords, whySetAsideInWords, type AcceptedCard, type ProposalCardState } from "./entries";
 
 export const plural = (count: number) =>
@@ -101,7 +101,7 @@ export function openHeadline(stillWriting: boolean, variations: number, applied:
 
 const keptOutNames = (open: ProposalView) => open.tracks.filter((row) => row.keptOut).map((row) => row.name);
 
-export const openHeadlineOf = (open: ProposalView, stillWriting: boolean): string =>
-  !stillWriting && takesNothing(open) && keptOutNames(open).length > 0
-    ? keptOutOfProposal(keptOutNames(open))
-    : openHeadline(stillWriting, open.variations.length, open.notApplied === null, takesNothing(open));
+export function openHeadlineOf(open: ProposalView, stillWriting: boolean): string {
+  const keptOut = keptOutNames(open);
+  return !stillWriting && takesNothing(open) && keptOut.length > 0 ? keptOutOfProposal(keptOut) : openHeadline(stillWriting, open.variations.length, open.notApplied === null, takesNothing(open));
+}

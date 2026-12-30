@@ -201,11 +201,27 @@ fn an_outside_app_is_refused_as_claude_is() {
 }
 
 #[test]
-fn plugin_controls_set_by_ai_on_a_kept_out_track_are_refused() {
+fn plugin_controls_asked_by_ai_on_a_kept_out_track_are_refused_before_any_plugin_is_set() {
     let (mut s, keys) = keys_with_a_sampler_an_eq_and_a_delay();
     s.know_plugin_controls(all_read(&s, keys));
     lock(&mut s, keys, true);
+    let before = s.project().clone();
+    let change = TrackChange::SetPluginControls { track: "Keys", place: 1, said: "Gain -6" };
+
+    let asked = s.controls_asked(&change).expect("a set").expect_err("kept out").to_string();
+    let changed = s.change_track(change).expect_err("kept out").to_string();
+
+    assert!(asked.contains("the user keeps AI out of \"Keys\""), "{asked}");
+    assert_eq!(changed, asked);
+    assert_eq!(s.project(), &before);
+}
+
+#[test]
+fn plugin_controls_asked_before_the_track_kept_ai_out_are_refused_when_taken() {
+    let (mut s, keys) = keys_with_a_sampler_an_eq_and_a_delay();
+    s.know_plugin_controls(all_read(&s, keys));
     let asked = s.controls_asked(&TrackChange::SetPluginControls { track: "Keys", place: 1, said: "Gain -6" }).expect("a set").expect("wanted");
+    lock(&mut s, keys, true);
     let before = s.project().clone();
     let set = Command::SetEffect { strip: saw_core::StripKey::Track(keys), place: 0, effect: saw_core::PluginRef { id: crate::plugin_controls::EQ.to_string(), state: vec![9] } };
 

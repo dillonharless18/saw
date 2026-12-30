@@ -1,4 +1,5 @@
 import { SAWS_FILTER, SAWS_REVERB, effectIdAt } from "../drawnEffects";
+import { listed } from "../model/toldWords";
 import type {
   AskFirst,
   PlaceRef,
@@ -707,7 +708,7 @@ export const TAKEN_IN = "taken in";
 export const EVERY_TRACK_LEFT_OUT = "every track is left out, so accepting would change nothing; take a track back in";
 
 export const keptOutWords = (names: readonly string[]) =>
-  `the user keeps AI out of ${names.join(" and ")}: leave ${names.length === 1 ? "it as it is" : "them as they are"}, and make any change again without ${names.length === 1 ? "it" : "them"}`;
+  `the user keeps AI out of ${listed(names)}: leave ${names.length === 1 ? "it as it is" : "them as they are"}, and make any change again without ${names.length === 1 ? "it" : "them"}`;
 
 type PickedView = Pick<ProposalView, "pickedForAll" | "tracks" | "parts" | "onlyBars">;
 

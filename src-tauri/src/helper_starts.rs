@@ -1,6 +1,6 @@
 use std::io;
 
-use saw_core::{PluginRef, Project, StripKey, TrackId};
+use saw_core::{Command, PluginRef, Project, StripKey, TrackId};
 use saw_plugin_host::link::Helper;
 
 use crate::effect_helpers::{EffectBegun, chain_started, effects_of};
@@ -139,6 +139,13 @@ pub struct Started {
 pub enum AfterHandOver {
     Done,
     PlanAgain,
+}
+
+#[must_use = "the turns the replaced helpers still held go into the session the hand-over was for"]
+#[derive(Debug)]
+pub struct HandedOver {
+    pub after: AfterHandOver,
+    pub edits: Vec<Command>,
 }
 
 #[cfg(test)]

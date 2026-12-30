@@ -12,7 +12,7 @@ use crate::built_in_effects::BuiltInsFirst;
 use crate::effect_helpers::{EffectHelpers, EffectPlaceAndSlot, effect_controls_of, effect_lent_to_open_its_window, effect_lent_to_set, effects_heard, effects_of, slots_of, switches_of};
 use crate::effect_start::{HeldBy, RunningEffect, StartsEffects};
 use crate::for_the_engine::PlaysPlugins;
-use crate::helper_starts::{AfterHandOver, Begun, Started, Starts, Wanted, not_pending};
+use crate::helper_starts::{AfterHandOver, Begun, HandedOver, Started, Starts, Wanted, not_pending};
 pub use crate::kept_helper::{A_HELPER_SETTLES_WITHIN, ALL_HELPERS_SETTLE_WITHIN, CONTROLS_ANSWERED_WITHIN};
 use crate::kept_helper::{Answered, Helping, KeptHelper, Lent, Look, NotStarted, Taken, ToRestate, sorted};
 use crate::kept_helpers::{KeptHelpers, KeptPlugin, recorded_at};
@@ -258,11 +258,14 @@ impl PluginHelpers {
         outcome
     }
 
-    pub fn follow(&mut self, project: &Project, engine: &mut impl PlaysPlugins) {
+    pub fn follow(&mut self, project: &Project, engine: &mut impl PlaysPlugins) -> Vec<Command> {
+        let mut edits = Vec::new();
         loop {
             let started = self.planned(project, engine).started();
-            if self.handed_over(project, started, engine) == AfterHandOver::Done {
-                return;
+            let handed = self.handed_over(project, started, engine);
+            edits.extend(handed.edits);
+            if handed.after == AfterHandOver::Done {
+                return edits;
             }
         }
     }
@@ -303,10 +306,11 @@ impl PluginHelpers {
         Starts::new(self.start.clone(), starting, fresh)
     }
 
-    pub fn handed_over(&mut self, project: &Project, started: Started, engine: &mut impl PlaysPlugins) -> AfterHandOver {
+    pub fn handed_over(&mut self, project: &Project, started: Started, engine: &mut impl PlaysPlugins) -> HandedOver {
         let Started { begun, restated } = started;
         let after = if restated.is_empty() { AfterHandOver::Done } else { AfterHandOver::PlanAgain };
         self.all_given_back(restated);
+        let mut edits = Vec::new();
         for begun in begun {
             let wanted = begun.wanted();
             if let Some(place) = self.pending.iter().position(|pending| *pending == wanted) {
@@ -317,12 +321,14 @@ impl PluginHelpers {
             }
             match begun {
                 Begun::Instrument(track, plugin, started) => {
+                    let at = HelperAt::Instrument(track);
+                    edits.extend(self.kept.edits_left_by(at, &plugin.id).into_iter().map(recorded_at(at)));
                     let _told_of_through_newly_stopped = self.kept_started(track, plugin, started, engine);
                 }
-                Begun::Effects(strip, begun) => self.effects.kept_chain(&mut self.kept, strip, begun, switches_of(project, strip), slots_of(project, strip), engine),
+                Begun::Effects(strip, begun) => edits.extend(self.effects.kept_chain(&mut self.kept, strip, begun, switches_of(project, strip), slots_of(project, strip), engine)),
             }
         }
-        after
+        HandedOver { after, edits }
     }
 
     fn already_running(&mut self, wanted: &Wanted) -> bool {
@@ -348,9 +354,9 @@ impl PluginHelpers {
         if instrument_wants_it || self.effects.want_a_restart(&mut self.kept, strip) { StripRunning::Down } else { StripRunning::Running }
     }
 
-    pub fn restart(&mut self, project: &Project, strip: StripKey, engine: &mut impl PlaysPlugins) {
+    pub fn restart(&mut self, project: &Project, strip: StripKey, engine: &mut impl PlaysPlugins) -> Vec<Command> {
         let starts = self.planned_restart(project, strip);
-        let _a_restart_gives_no_state = self.handed_over(project, starts.started(), engine);
+        self.handed_over(project, starts.started(), engine).edits
     }
 
     pub fn planned_restart(&mut self, project: &Project, strip: StripKey) -> Starts {
@@ -589,7 +595,7 @@ impl PluginHelpers {
 
     pub fn start_found(&mut self, project: &Project, found: &[Found], engine: &mut impl PlaysPlugins) {
         let starts = self.planned_found(project, found);
-        let _found_plugins_are_only_started = self.handed_over(project, starts.started(), engine);
+        let _found_plugins_ran_nowhere_to_have_turned = self.handed_over(project, starts.started(), engine);
     }
 
     pub fn planned_found(&mut self, project: &Project, found: &[Found]) -> Starts {

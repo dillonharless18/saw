@@ -1,7 +1,7 @@
 use std::io;
 use std::time::{Duration, Instant};
 
-use saw_core::{EffectSlotId, PluginRef, Project, StripKey};
+use saw_core::{Command, EffectSlotId, PluginRef, Project, StripKey};
 use saw_engine::{Effect, Placed};
 use saw_plugin_host::{Found, Parameter, Setting};
 
@@ -90,6 +90,10 @@ fn switched(kept: &[Switch], wanted: &[bool]) -> Vec<(usize, Switch)> {
 
 pub fn places_starting(wanted: &[PluginRef], running: &[Option<String>]) -> Vec<usize> {
     wanted.iter().enumerate().filter(|(place, plugin)| running.get(*place).and_then(Option::as_deref) != Some(plugin.id.as_str())).map(|(place, _)| place).collect()
+}
+
+pub fn places_kept(slots_then: &[EffectSlotId], slots_now: &[EffectSlotId]) -> Vec<(usize, usize)> {
+    slots_then.iter().enumerate().filter_map(|(then, slot)| Some((then, slots_now.iter().position(|now| now == slot)?))).collect()
 }
 
 pub type EffectPlaceAndSlot = (StripKey, usize, Option<EffectSlotId>);
@@ -188,7 +192,19 @@ impl EffectHelpers {
         self.chains.iter().find(|chain| chain.strip == strip)
     }
 
-    pub fn kept_chain(&mut self, helpers: &mut KeptHelpers, strip: StripKey, begun: Vec<EffectBegun>, on: &[bool], slots: Vec<EffectSlotId>, engine: &mut impl PlaysPlugins) {
+    fn edits_left_on(&self, helpers: &mut KeptHelpers, strip: StripKey, slots_now: &[EffectSlotId], ids_now: &[String]) -> Vec<Command> {
+        let Some(chain) = self.chain_on(strip) else { return Vec::new() };
+        let mut edits = Vec::new();
+        for (then, now) in places_kept(&chain.slots, slots_now) {
+            let Some(id) = ids_now.get(now) else { continue };
+            edits.extend(helpers.edits_left_by(HelperAt::Effect(strip, then), id).into_iter().map(|effect| setting_the_effect(strip, now, effect)));
+        }
+        edits
+    }
+
+    pub fn kept_chain(&mut self, helpers: &mut KeptHelpers, strip: StripKey, begun: Vec<EffectBegun>, on: &[bool], slots: Vec<EffectSlotId>, engine: &mut impl PlaysPlugins) -> Vec<Command> {
+        let ids_now: Vec<String> = begun.iter().map(|(plugin, _)| plugin.id.clone()).collect();
+        let edits = self.edits_left_on(helpers, strip, &slots, &ids_now);
         let switches = switches_kept(begun.iter().map(|(_, started)| started.is_ok()), on);
         let mut chain: Vec<Box<dyn Effect>> = Vec::new();
         let mut kept = Vec::new();
@@ -209,6 +225,7 @@ impl EffectHelpers {
             }
             self.chains.push(KeptChain { strip, switches, slots });
         }
+        edits
     }
 
     pub fn planned(&mut self, helpers: &mut KeptHelpers, project: &Project, engine: &mut impl PlaysPlugins) -> (Vec<Wanted>, Vec<StateToGive>) {
@@ -344,11 +361,19 @@ mod tests {
     use std::time::Duration;
 
     use super::{
-        A_HELPER_RINGS_OUT_AT_MOST, Switch, chain_changes, keeps_ringing_out, places_starting, effects_wanted, switched, switches_kept,
+        A_HELPER_RINGS_OUT_AT_MOST, Switch, chain_changes, keeps_ringing_out, places_kept, places_starting, effects_wanted, switched, switches_kept,
     };
     use crate::what_helpers_share::HelperChanges;
 
     const TRACK_1: StripKey = StripKey::Track(TrackId(1));
+
+    #[test]
+    fn an_effect_restarted_is_found_by_its_slot_at_its_place_now_and_one_taken_off_is_found_nowhere() {
+        let slots = |ids: &[u32]| ids.iter().copied().map(saw_core::EffectSlotId).collect::<Vec<_>>();
+        assert_eq!(places_kept(&slots(&[4, 5, 6]), &slots(&[4, 5, 6])), vec![(0, 0), (1, 1), (2, 2)]);
+        assert_eq!(places_kept(&slots(&[4, 5, 6]), &slots(&[6, 4])), vec![(0, 1), (2, 0)], "the effect in slot 5 was taken off; 6 moved to the front");
+        assert_eq!(places_kept(&[], &slots(&[4])), Vec::new(), "a chain whose slots were let go at a swap names none");
+    }
     const TRACK_2: StripKey = StripKey::Track(TrackId(2));
 
     fn quieter(state: u8) -> PluginRef {

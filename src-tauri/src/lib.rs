@@ -104,6 +104,8 @@ mod toolbar;
 #[cfg(test)]
 mod testing;
 #[cfg(test)]
+mod a_restart_keeps_the_turn;
+#[cfg(test)]
 mod a_slow_plugin_holds_nothing_up;
 #[cfg(test)]
 mod the_clips_shown_switch;

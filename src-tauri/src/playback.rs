@@ -5,7 +5,7 @@ use saw_engine::{AudioPool, EngineHandle};
 
 use crate::for_the_engine::ForTheEngine;
 use crate::helper_starts::AfterHandOver;
-use crate::plugin_helpers::PluginHelpers;
+use crate::plugin_helpers::{PluginHelpers, edits_into};
 use crate::{AppState, helper_starts, lock, session_taken_now, sequence_of};
 
 pub(crate) struct Playback<'a> {
@@ -47,8 +47,10 @@ impl<'a> Playback<'a> {
 
     pub(crate) fn handed_over(&self, mut started: helper_starts::Started) -> Result<MutexGuard<'a, Session>, String> {
         loop {
-            let session = session_taken_now(self.session)?;
-            if self.loaded(&session, |plugins, engine| plugins.handed_over(session.project(), started, engine))? == AfterHandOver::Done {
+            let mut session = session_taken_now(self.session)?;
+            let handed = self.loaded(&session, |plugins, engine| plugins.handed_over(session.project(), started, engine))?;
+            let turned = edits_into(&mut session, handed.edits);
+            if handed.after == AfterHandOver::Done && !turned {
                 return Ok(session);
             }
             let starts = self.planned(&session)?;

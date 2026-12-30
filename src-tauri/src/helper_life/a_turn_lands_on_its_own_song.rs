@@ -60,14 +60,13 @@ struct Model {
     made: BTreeMap<u16, Made>,
     delivered: BTreeMap<u16, u8>,
     overtaken: BTreeSet<u16>,
-    dropped_at_a_restart: BTreeSet<u16>,
 }
 
 impl Model {
     fn owed_to(&self, song: u8) -> Vec<u16> {
         self.made
             .iter()
-            .filter(|(turn, made)| made.on == song && made.holding == song && !self.overtaken.contains(turn) && !self.dropped_at_a_restart.contains(turn) && !self.delivered.contains_key(turn))
+            .filter(|(turn, made)| made.on == song && made.holding == song && !self.overtaken.contains(turn) && !self.delivered.contains_key(turn))
             .map(|(turn, _)| *turn)
             .collect()
     }
@@ -265,18 +264,13 @@ impl Case {
                 self.delivered_one(&set.set, self.song)
             }
             Taken::Restated(Restating::Refused) => {
-                self.dropped_by_known_bug_722();
+                self.watcher_looks()?;
                 self.restarted(self.song);
                 Ok(())
             }
             Taken::Nothing | Taken::Restated(_) => Ok(()),
             Taken::Set(Err(error)) => Err(format!("a set was refused: {error}")),
         }
-    }
-
-    fn dropped_by_known_bug_722(&mut self) {
-        let unheard: Vec<u16> = self.channel.iter().filter_map(|edit| turn_of(&edit.state)).map(|(_, turn)| turn).collect();
-        self.model.dropped_at_a_restart.extend(unheard);
     }
 
     fn restarted(&mut self, song: u8) {
@@ -427,12 +421,11 @@ fn a_turn_made_while_a_restates_state_is_on_its_way_is_overtaken_and_never_heard
 }
 
 #[test]
-fn known_bug_722_a_turn_still_unheard_when_its_helper_restarts_is_dropped() {
+fn a_turn_still_unheard_when_its_helper_restarts_reaches_its_song_at_the_hand_over() {
     let mut case = Case::new();
     for step in [Step::WindowOpened, Step::LoanBack { reports_as_before: true }, Step::Swapped { same_state: false }, Step::StateGiven, Step::KnobTurned, Step::LoanBack { reports_as_before: false }] {
         assert_eq!(case.ran(step), Ok(()));
     }
-    assert_eq!(case.model.dropped_at_a_restart, BTreeSet::from([1]));
+    assert_eq!(case.model.delivered.get(&1), Some(&2));
     assert_eq!(case.ran(Step::Swapped { same_state: false }), Ok(()));
-    assert!(!case.model.delivered.contains_key(&1));
 }

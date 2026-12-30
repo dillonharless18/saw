@@ -232,6 +232,10 @@ impl KeptHelpers {
         }
     }
 
+    pub fn edits_left_by(&mut self, at: HelperAt, id: &str) -> Vec<PluginRef> {
+        self.at(at).filter(|kept| kept.plugin().id == id).map_or_else(Vec::new, |kept| kept.edits_seen(Look::ByTheWatcher).plugins)
+    }
+
     pub fn reported_changed(&self, at: HelperAt) -> bool {
         self.kept.iter().any(|kept| kept.at == at && kept.reported_changed)
     }

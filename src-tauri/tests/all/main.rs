@@ -50,6 +50,8 @@ mod plugin_tracks;
 #[cfg(target_os = "macos")]
 mod plugins_that_forget;
 #[cfg(target_os = "macos")]
+mod plugins_restarted_keep_their_turns;
+#[cfg(target_os = "macos")]
 mod the_shipped_helper;
 mod plugin_windows;
 #[cfg(target_os = "macos")]

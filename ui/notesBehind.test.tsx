@@ -98,7 +98,7 @@ describe("a track that is not to see the others", () => {
 });
 
 describe("a track in the list", () => {
-  it("is an item of a list, with its fold arrow, then its name, M and S, its sound, Change and Effects under it, then its mix", async () => {
+  it("is an item of a list, with its fold arrow, then its name, M, S and Keep AI Out, its sound, Change and Effects under it, then its mix", async () => {
     await renderApp({ ...twoSynthNotesAndOneBassNote, clipsShown: true });
 
     const items = trackRows();
@@ -107,7 +107,7 @@ describe("a track in the list", () => {
     const fold = bass.firstElementChild;
     expect(fold?.getAttribute("aria-label")).toBe("Bass: all controls");
     const nameLine = fold?.nextElementSibling;
-    expect(headOf(nameLine)).toEqual(["Bass", "Bass: mute", "Bass: solo"]);
+    expect(headOf(nameLine)).toEqual(["Bass", "Bass: mute", "Bass: solo", "Bass: keep AI out"]);
     expect(nameLine?.children[0]?.className).toContain("track");
     expect(within(nameLine as HTMLElement).queryByRole("combobox")).toBeNull();
     const mix = within(bass).getByRole("group", { name: "Bass: mix" });
@@ -122,11 +122,11 @@ describe("a track in the list", () => {
     expect(behind.nextElementSibling).toBeNull();
   });
 
-  it("has its fold arrow, its name, M and S, and no switches on its head or in its menu, in a project with one track", async () => {
+  it("has its fold arrow, its name, M, S and Keep AI Out, and no notes-behind switches on its head or in its menu, in a project with one track", async () => {
     await renderApp(project);
 
     const [only] = trackRows();
-    expect(headOf(only.firstElementChild?.nextElementSibling)).toEqual(["Synth", "Synth: mute", "Synth: solo"]);
+    expect(headOf(only.firstElementChild?.nextElementSibling)).toEqual(["Synth", "Synth: mute", "Synth: solo", "Synth: keep AI out"]);
     expect(within(only).queryByRole("group", { name: /other tracks/ })).toBeNull();
     expect(queryTrackMenuItem("Synth", "On others")).toBeNull();
     expect(trackMenuItem("Synth", "Duplicate")).toBeTruthy();

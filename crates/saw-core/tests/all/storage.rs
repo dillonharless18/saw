@@ -9,6 +9,7 @@ use saw_core::{AudioSource, Clip, ClipId, ClipPlacement, Command, Key, Lyric, MA
 use serde_json::{Value, json};
 
 const NEWEST_PROJECT_VERSION: u64 = 20;
+const NEWEST_VERSION_READ: u64 = 21;
 
 fn busy_project() -> Project {
     let mut p = Project::empty_with_track_named("Synth", TimeSignature::new(6, 8));
@@ -236,13 +237,13 @@ fn the_undo_history_and_an_open_proposal_are_not_saved() {
 
 #[test]
 fn a_file_from_a_newer_version_is_refused_as_such_whatever_else_it_holds() {
-    let newer = NEWEST_PROJECT_VERSION + 1;
+    let newer = NEWEST_VERSION_READ + 1;
     let mut file = saved();
     file["version"] = json!(newer);
     file["tempo_bpm"] = json!("fast");
     assert_eq!(
         refusal(&file),
-        format!("it was made by a newer version of SAW (file format {newer}; this version reads up to {NEWEST_PROJECT_VERSION})")
+        format!("it was made by a newer version of SAW (file format {newer}; this version reads up to {NEWEST_VERSION_READ})")
     );
 }
 
@@ -751,8 +752,8 @@ fn a_project_file_that_is_not_text_is_damaged() {
 #[test]
 fn a_project_file_from_a_newer_version_is_refused_as_newer() {
     let mut newer = saved();
-    newer["version"] = json!(NEWEST_PROJECT_VERSION + 1);
-    assert_eq!(refusal_to_open_a_project_file_holding(newer.to_string().as_bytes()), StorageError::NewerVersion { found: NEWEST_PROJECT_VERSION + 1, supported: NEWEST_PROJECT_VERSION });
+    newer["version"] = json!(NEWEST_VERSION_READ + 1);
+    assert_eq!(refusal_to_open_a_project_file_holding(newer.to_string().as_bytes()), StorageError::NewerVersion { found: NEWEST_VERSION_READ + 1, supported: NEWEST_VERSION_READ });
 }
 
 mod chat {

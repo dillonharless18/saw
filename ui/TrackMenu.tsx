@@ -1,4 +1,7 @@
+import type { ReactNode } from "react";
+
 import type { TrackSetting, TrackView } from "./bridge";
+import { KEEP_AI_OUT_WORDS, RobotKeptOut, keepAiOutTitle } from "./keepAiOut";
 import { MenuPanel } from "./MenuPanel";
 import { ON_OTHERS_WORDS, OTHERS_HERE_WORDS, OVERRULED_NOTE, onOthersTitle, othersHereTitle, withOverruledNote } from "./notesBehindWords";
 import { TRACK_COLOURS, colourWords, trackColourStyle, type TrackColour } from "./trackColours";
@@ -16,6 +19,7 @@ export interface TrackMenuProps {
   onBounce(): void;
   onTrackSetting(setting: TrackSetting): void;
   onColour(colour: TrackColour): void;
+  onKeepAiOut(): void;
   onClose(): void;
 }
 
@@ -29,10 +33,11 @@ interface CheckItemProps {
   checked: boolean;
   overruled: boolean;
   title: string;
+  mark?: ReactNode;
   onChoose(): void;
 }
 
-function CheckItem({ words, checked, overruled, title, onChoose }: CheckItemProps) {
+function CheckItem({ words, checked, overruled, title, mark, onChoose }: CheckItemProps) {
   return (
     <button
       type="button"
@@ -47,6 +52,7 @@ function CheckItem({ words, checked, overruled, title, onChoose }: CheckItemProp
         {checked ? "✓" : ""}
       </span>
       <span>
+        {mark}
         {words}
         {overruled && (
           <span className="track-menu-note" aria-hidden="true">
@@ -125,7 +131,7 @@ const closingFirst = (onClose: () => void) => (action: () => void) => {
   action();
 };
 
-export function TrackMenu({ track, at, several, overruled, exportWords, onDuplicate, onDelete, onExport, onBounce, onTrackSetting, onColour, onClose }: TrackMenuProps) {
+export function TrackMenu({ track, at, several, overruled, exportWords, onDuplicate, onDelete, onExport, onBounce, onTrackSetting, onColour, onKeepAiOut, onClose }: TrackMenuProps) {
   const choose = closingFirst(onClose);
   const chosen = (action: () => void) => () => choose(action);
   return (
@@ -145,6 +151,8 @@ export function TrackMenu({ track, at, several, overruled, exportWords, onDuplic
         {BOUNCE_WORDS}
       </button>
       {several && <BehindItems track={track} overruled={overruled} onTrackSetting={(setting) => choose(() => onTrackSetting(setting))} />}
+      <div role="separator" className="track-menu-separator" />
+      <CheckItem words={KEEP_AI_OUT_WORDS} checked={track.locked} overruled={false} title={keepAiOutTitle(track)} onChoose={chosen(onKeepAiOut)} mark={<RobotKeptOut />} />
       <div role="separator" className="track-menu-separator" />
       <ColourItems track={track} onColour={(colour) => choose(() => onColour(colour))} />
     </MenuPanel>

@@ -47,7 +47,9 @@ pub const PROJECT_FILE: &str = "project.json";
 pub const FOLDER_EXTENSION: &str = "saw";
 
 const PROJECT_FORMAT: &str = "saw-project";
-const PROJECT_VERSION: u64 = 20;
+const PROJECT_VERSION: u64 = 21;
+
+const PROJECT_VERSION_BEFORE_KEEP_AI_OUT: u64 = 20;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum StorageError {
@@ -232,6 +234,8 @@ struct TrackFile {
     sound_settings: Option<SoundSettingsFile>,
     #[serde(default, skip_serializing_if = "is_off")]
     pans_as_an_instrument: bool,
+    #[serde(default, skip_serializing_if = "is_off")]
+    keep_ai_out: bool,
     placements: Vec<PlacementFile>,
 }
 
@@ -615,7 +619,7 @@ impl Project {
     pub fn to_file_text(&self) -> String {
         let file = ProjectFile {
             format: PROJECT_FORMAT.to_string(),
-            version: PROJECT_VERSION,
+            version: project_version_holding(&self.tracks),
             ticks_per_quarter_note: PPQ,
             tempo_bpm: self.tempo_bpm,
             time_signature: self.time_signature.into(),
@@ -659,6 +663,10 @@ impl Project {
         let file: ProjectFile = parse_file(text, &PROJECT_KIND)?;
         file.into_project()
     }
+}
+
+fn project_version_holding(tracks: &[Track]) -> u64 {
+    if tracks.iter().any(|track| track.locked) { PROJECT_VERSION } else { PROJECT_VERSION_BEFORE_KEEP_AI_OUT }
 }
 
 impl From<TimeSignature> for TimeSignatureFile {
@@ -709,6 +717,7 @@ impl From<&Track> for TrackFile {
             pan_curve: points_file(&track.automation.pan),
             sound_settings: track.settings_tweaked.map(SoundSettingsFile::from),
             pans_as_an_instrument: track.pans_as_an_instrument,
+            keep_ai_out: track.locked,
             placements: track.placements.iter().map(PlacementFile::from).collect(),
         }
     }
@@ -1635,6 +1644,7 @@ impl TrackFile {
             automation,
             settings_tweaked,
             pans_as_an_instrument: self.pans_as_an_instrument,
+            locked: self.keep_ai_out,
             placements: self.placements.iter().map(ClipPlacement::from).collect(),
         })
     }

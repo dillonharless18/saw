@@ -48,6 +48,15 @@ async function openTrackMenu(track: string) {
   return screen.findByRole("menu", { name: track });
 }
 
+async function keepAiOut(tracks: readonly string[]) {
+  for (const track of tracks) {
+    fireEvent.click(await screen.findByRole("button", { name: `${track}: keep AI out` }));
+    await waitFor(() => {
+      if (screen.getByRole("button", { name: `${track}: keep AI out` }).getAttribute("aria-pressed") !== "true") throw new Error(`${track} does not keep AI out yet`);
+    });
+  }
+}
+
 async function bounce(bridge: PreviewBridge, track: string, finished: BounceFinished | null) {
   fireEvent.click(within(await openTrackMenu(track)).getByRole("menuitem", { name: BOUNCE_WORDS }));
   await screen.findByText(`Bouncing “${track}”…`);
@@ -177,6 +186,11 @@ export async function openScene(scene: Scene, bridge: PreviewBridge): Promise<vo
       return;
     case "keptVersions":
       await showKeptVersions(bridge, opening.kept, opening.step);
+      return;
+    case "keepAiOut":
+      await askClaude(opening.asked.question, opening.asked.shows);
+      await keepAiOut(opening.tracks);
+      fireEvent.click(await screen.findByRole("button", { name: /Proposal open in the piano roll/ }));
       return;
   }
 }

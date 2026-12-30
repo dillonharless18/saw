@@ -201,6 +201,8 @@ pub(crate) struct PickRowView {
     pub(crate) track_id: u32,
     pub(crate) picked: usize,
     pub(crate) left_out: bool,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) kept_out: bool,
     pub(crate) name: String,
     pub(crate) notes: usize,
     pub(crate) kinds: Vec<KindCountView>,
@@ -218,6 +220,7 @@ impl PickRowView {
             track_id: row.track.0,
             picked: row.picked,
             left_out: row.left_out,
+            kept_out: row.kept_out,
             name: row.name.to_string(),
             notes: changed.map_or(0, |changed| changed.notes),
             kinds: changed.map_or(Vec::new(), KindCountView::all_of),
@@ -344,6 +347,7 @@ pub(crate) struct TrackView {
     pub(crate) shows_others: bool,
     pub(crate) folded: bool,
     pub(crate) colour: TrackColour,
+    pub(crate) locked: bool,
     pub(crate) plugin: Option<String>,
     pub(crate) plugin_sound: Option<String>,
     pub(crate) effects: Vec<String>,
@@ -522,6 +526,7 @@ impl TrackView {
             shows_others: track.shows_others,
             folded: track.folded,
             colour: track.colour,
+            locked: track.locked,
             plugin: track.instrument.as_ref().map(|plugin| plugin.id.clone()),
             plugin_sound: track.instrument.as_ref().and_then(saw_core::PluginRef::sound_name),
             effects: ids_of(&track.strip.effects),
@@ -945,6 +950,10 @@ pub(crate) enum CommandDto {
         track_id: u32,
         colour: TrackColour,
     },
+    SetTrackLocked {
+        track_id: u32,
+        locked: bool,
+    },
     RemoveTrack {
         track_id: u32,
     },
@@ -1298,6 +1307,7 @@ impl TryFrom<CommandDto> for Command {
                 name,
             },
             CommandDto::SetTrackColour { track_id, colour } => Command::SetTrackColour { track: TrackId(track_id), colour },
+            CommandDto::SetTrackLocked { track_id, locked } => Command::SetTrackLocked { track: TrackId(track_id), locked },
             CommandDto::RemoveTrack { track_id } => Command::RemoveTrack {
                 track: TrackId(track_id),
             },

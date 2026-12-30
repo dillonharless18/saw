@@ -15,6 +15,7 @@ const TRACK_NOT_ADDED = "Could not add a track";
 const AUDIO_NOT_IMPORTED = "Could not import the audio";
 const TRACK_NOT_RENAMED = "Could not rename the track";
 const TRACK_NOT_COLOURED = "Could not change the track's colour";
+const AI_NOT_KEPT_OUT = "Could not switch Keep AI Out";
 const TRACK_NOT_DELETED = "Could not delete the track";
 const TRACK_NOT_DUPLICATED = "Could not duplicate the track";
 const TRACK_NOT_MOVED = "Could not move the track";
@@ -63,6 +64,11 @@ export function useTrackActions({ latest, playheadNow, handStep, showOrSay, step
     [editOrSay],
   );
 
+  const keepAiOut = useCallback(
+    (trackId: number, locked: boolean) => editOrSay({ type: "setTrackLocked", trackId, locked }, AI_NOT_KEPT_OUT),
+    [editOrSay],
+  );
+
   const renameTrack = useCallback(
     (trackId: number, name: string) => editOrSay({ type: "renameTrack", trackId, name }, TRACK_NOT_RENAMED),
     [editOrSay],
@@ -106,5 +112,5 @@ export function useTrackActions({ latest, playheadNow, handStep, showOrSay, step
     [handStep, showOrSay],
   );
 
-  return { addTrack, importAudio, setTrackColour, renameTrack, moveTrack, setTrackSound, setGlideTime, duplicateTrack, deleteTrack };
+  return { addTrack, importAudio, setTrackColour, keepAiOut, renameTrack, moveTrack, setTrackSound, setGlideTime, duplicateTrack, deleteTrack };
 }

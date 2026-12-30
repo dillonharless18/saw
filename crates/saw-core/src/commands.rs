@@ -106,6 +106,10 @@ pub enum Command {
         track: TrackId,
         colour: TrackColour,
     },
+    SetTrackLocked {
+        track: TrackId,
+        locked: bool,
+    },
     SetTrackSound {
         track: TrackId,
         sound: Sound,
@@ -373,6 +377,7 @@ impl Command {
             | Command::SetLens { .. }
             | Command::RenameTrack { .. }
             | Command::SetTrackColour { .. }
+            | Command::SetTrackLocked { .. }
             | Command::RenameClip { .. }
             | Command::RestoreClipName { .. }
             | Command::FadeClip { .. }
@@ -619,6 +624,7 @@ pub enum CommandError {
     },
     NothingPicked,
     EveryTrackLeftOut,
+    KeptOut(crate::KeptOut),
     NothingInTheBars,
     AudioTrack(NoNotesOnAudio),
     NotesOnAudio { clip: String, track: String },
@@ -665,7 +671,7 @@ impl fmt::Display for NoNotesOnAudio {
 
 impl CommandError {
     pub(crate) fn names_no_note(&self) -> bool {
-        matches!(self, CommandError::TooManyNotesHeard { .. } | CommandError::TooManyAudioTimesThrough { .. } | CommandError::LoopShorterThanABeat { .. } | CommandError::BeyondReach { .. } | CommandError::NoProposalNumbersLeft)
+        matches!(self, CommandError::TooManyNotesHeard { .. } | CommandError::TooManyAudioTimesThrough { .. } | CommandError::LoopShorterThanABeat { .. } | CommandError::BeyondReach { .. } | CommandError::NoProposalNumbersLeft | CommandError::KeptOut(_))
     }
 }
 
@@ -766,6 +772,7 @@ impl fmt::Display for CommandError {
                 "every track is picked from a variation that leaves it as it is, so accepting would change nothing; pick a variation that changes a track",
             ),
             CommandError::EveryTrackLeftOut => f.write_str("every track is left out, so accepting would change nothing; take a track back in"),
+            CommandError::KeptOut(kept_out) => write!(f, "{kept_out}"),
             CommandError::NothingInTheBars => f.write_str("the proposal changes nothing in the bars marked, so accepting them would change nothing; mark other bars, or every bar"),
             CommandError::AudioTrack(refusal) => write!(f, "{refusal}"),
             CommandError::NotesOnAudio { clip, track } => write!(
@@ -1487,6 +1494,7 @@ impl Project {
             Command::DuplicateTrack { track, name } => self.duplicate_track(track, name),
             Command::RenameTrack { track, name } => self.rename_track(track, name),
             Command::SetTrackColour { track, colour } => self.replace_track_colour(track, colour),
+            Command::SetTrackLocked { track, locked } => self.replace_track_locked(track, locked),
             Command::SetTrackSound { track, sound } => self.set_track_sound(track, sound),
             Command::RestoreTrackSound { track, sound, settings_tweaked } => self.restore_track_sound(track, sound, settings_tweaked),
             Command::SetSoundSettings { track, settings } => self.set_sound_settings(track, settings),
@@ -1671,6 +1679,12 @@ impl Project {
         let index = self.track_index(track)?;
         let was = std::mem::replace(&mut self.tracks[index].colour, colour);
         Ok((Vec::new(), Command::SetTrackColour { track, colour: was }))
+    }
+
+    fn replace_track_locked(&mut self, track: TrackId, locked: bool) -> Result<Applied, CommandError> {
+        let index = self.track_index(track)?;
+        let was = std::mem::replace(&mut self.tracks[index].locked, locked);
+        Ok((Vec::new(), Command::SetTrackLocked { track, locked: was }))
     }
 
     fn usable_track_name(&self, name: &str, renaming: Option<TrackId>) -> Result<String, CommandError> {
@@ -2830,6 +2844,7 @@ impl Project {
                 self.track_with(*track).is_some_and(|t| t.name == track_name(name.trim()))
             }
             Command::SetTrackColour { track, colour } => self.track_with(*track).is_some_and(|t| t.colour == *colour),
+            Command::SetTrackLocked { track, locked } => self.track_with(*track).is_some_and(|t| t.locked == *locked),
             Command::SetTrackSound { track, sound } => self.track_with(*track).is_some_and(|t| t.sound() == Some(*sound)),
             Command::MoveTrack { track, place } => self.track_index(*track) == Ok(*place),
             Command::RestoreTrackSound { track, sound, settings_tweaked } => {

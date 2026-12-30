@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
 
 import type { KindOfChangeView, PickRow, ProposalView, SetAsideView, TrackRow, VariationView } from "../bridge";
+import { keptOutRow, keptOutTakeTitle } from "../keepAiOut";
 import {
   canLeaveOut,
   keptTracks,
@@ -28,9 +29,10 @@ interface ProposalCardProps extends ProposalAnswers {
   inRoll?: boolean;
 }
 
-type RowOfCard = TrackRow & { leftOut?: boolean };
+type RowOfCard = TrackRow & { leftOut?: boolean; keptOut?: boolean };
 
 function rowInWords(kinds: readonly KindOfChangeView[], row: RowOfCard): string {
+  if (row.keptOut) return keptOutRow(row.name);
   if (row.leftOut) return `${row.name}: left out, stays as it is`;
   return row.notes === 0 ? `${row.name}: unchanged` : `${row.name}: ${plural(row.notes)} · ${kindsInWords(kinds, row.kinds)}`;
 }
@@ -107,7 +109,16 @@ function ChangeSummary({ tracks, kinds, lead = "", leftOut = [] }: ChangeSummary
 function TakeSwitch({ row, onLeaveOut }: { row: PickRow; onLeaveOut: ProposalAnswers["onLeaveOut"] }) {
   const taken = !row.leftOut;
   return (
-    <button type="button" role="switch" className="proposal-row-take" aria-label={`Take ${row.name}`} aria-checked={taken} onClick={() => onLeaveOut(row.trackId, taken)}>
+    <button
+      type="button"
+      role="switch"
+      className="proposal-row-take"
+      aria-label={`Take ${row.name}`}
+      aria-checked={taken}
+      disabled={row.keptOut}
+      title={row.keptOut ? keptOutTakeTitle(row.name) : undefined}
+      onClick={() => onLeaveOut(row.trackId, taken)}
+    >
       {taken ? "✓" : ""}
     </button>
   );

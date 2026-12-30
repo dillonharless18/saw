@@ -15,6 +15,7 @@ pub enum BringBackError {
     PastTheEnd { first_bar: u32, last_bar: u32, length_bars: u32 },
     WouldChangeNothing,
     NoLongerApplies { label: String, reason: String },
+    KeptOut { tracks: Vec<String> },
 }
 
 impl BringBackError {
@@ -33,6 +34,7 @@ impl BringBackError {
             BringBackError::PastTheEnd { first_bar, last_bar, length_bars } => past_the_end_words(*first_bar, *last_bar, *length_bars),
             BringBackError::WouldChangeNothing => "it would change nothing now".to_string(),
             BringBackError::NoLongerApplies { label, reason } => in_its_variation(label, reason, named),
+            BringBackError::KeptOut { tracks } => format!("AI is kept out of {}", join_with_and(&tracks.iter().map(|name| named(name)).collect::<Vec<_>>())),
         }
     }
 }

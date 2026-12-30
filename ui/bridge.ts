@@ -334,6 +334,7 @@ export interface TrackView {
   showsOthers: boolean;
   folded: boolean;
   colour: TrackColour;
+  locked: boolean;
   plugin: string | null;
   pluginSound: string | null;
   effects: string[];
@@ -804,6 +805,7 @@ export interface PickRow extends TrackRow {
   trackId: TrackId;
   picked: number;
   leftOut: boolean;
+  keptOut?: boolean;
   summary: string;
 }
 
@@ -1020,6 +1022,7 @@ export type EditCommand =
   | { type: "setKey"; key: KeyChoice | null }
   | { type: "renameTrack"; trackId: TrackId; name: string }
   | { type: "setTrackColour"; trackId: TrackId; colour: TrackColour }
+  | { type: "setTrackLocked"; trackId: TrackId; locked: boolean }
   | { type: "addSection"; name: string; startTick: Tick; endTick: Tick }
   | { type: "renameSection"; sectionId: number; name: string }
   | { type: "setSectionRange"; sectionId: number; startTick: Tick; endTick: Tick }

@@ -25,6 +25,7 @@ function renderList(props: Partial<TrackListProps> = {}) {
     onRename: vi.fn(async () => true),
     onDuplicate: vi.fn(),
     onColour: vi.fn(),
+    onKeepAiOut: vi.fn(),
     onMove: vi.fn(async () => {}),
     onSound: vi.fn<TrackListProps["onSound"]>(),
     onGlide: vi.fn(),
@@ -76,7 +77,7 @@ async function renameFromKeys(name: string) {
 }
 
 describe("one track's block", () => {
-  it("heads the track with its fold arrow, its name, M and S on the first line", () => {
+  it("heads the track with its fold arrow, its name, M, S and Keep AI Out on the first line", () => {
     renderList({ proposed: [BASS], clipsShown: true });
 
     const [fold, head] = Array.from(rowOf("Bass").children) as HTMLElement[];
@@ -86,6 +87,7 @@ describe("one track's block", () => {
       "Bass",
       "Bass: mute",
       "Bass: solo",
+      "Bass: keep AI out",
     ]);
     expect(within(head).queryByRole("combobox")).toBeNull();
   });
@@ -749,7 +751,7 @@ describe("folding a track", () => {
     expect(document.activeElement).toBe(arrowOf("Synth"));
   });
 
-  it("shows nothing of a folded track but its arrow, its name, its volume, M and S", () => {
+  it("shows nothing of a folded track but its arrow, its name, its volume, M, S and Keep AI Out", () => {
     renderList({ tracks: [track(SYNTH, "Synth"), track(BASS, "Bass", { folded: true })], clipsShown: true, proposed: [BASS] });
     const row = inRow("Bass");
 
@@ -758,6 +760,7 @@ describe("folding a track", () => {
       "Bass",
       "Bass: mute",
       "Bass: solo",
+      "Bass: keep AI out",
     ]);
     expect(row.getAllByRole("slider").map((slider) => slider.getAttribute("aria-label"))).toEqual(["Bass: volume"]);
     expect(row.queryByRole("combobox")).toBeNull();
@@ -838,6 +841,7 @@ describe("a track's menu", () => {
       "Bounce to Audio",
       "Show this track’s notes on other tracks",
       "Show other tracks’ notes here",
+      "Keep AI Out",
       ...TRACK_COLOURS.map(colourWords),
     ]);
     expect(document.activeElement).toBe(within(menu).getByRole("menuitem", { name: "Duplicate" }));

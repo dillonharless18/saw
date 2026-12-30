@@ -1495,6 +1495,7 @@ mod tests {
             })
         );
         assert_eq!(edit(r#"{"type":"setTrackColour","trackId":4,"colour":"teal"}"#), Ok(Command::SetTrackColour { track: TrackId(4), colour: TrackColour::Teal }));
+        assert_eq!(edit(r#"{"type":"setTrackLocked","trackId":4,"locked":true}"#), Ok(Command::SetTrackLocked { track: TrackId(4), locked: true }));
         assert_eq!(edit(r#"{"type":"removeTrack","trackId":4}"#), Ok(Command::RemoveTrack { track: TrackId(4) }));
         assert_eq!(edit(r#"{"type":"moveTrack","trackId":4,"place":0}"#), Ok(Command::MoveTrack { track: TrackId(4), place: 0 }));
         assert_eq!(
@@ -1856,7 +1857,7 @@ mod tests {
         assert_eq!(
             keys_of(&project["tracks"][0]),
             [
-                "busesItMaySendTo", "clips", "colour", "effectSlots", "effects", "effectsOn", "folded", "glideMs", "id", "muted", "name", "outputBus", "pan", "panCurve", "plugin", "pluginSound", "sends", "shownOnOthers", "showsOthers",
+                "busesItMaySendTo", "clips", "colour", "effectSlots", "effects", "effectsOn", "folded", "glideMs", "id", "locked", "muted", "name", "outputBus", "pan", "panCurve", "plugin", "pluginSound", "sends", "shownOnOthers", "showsOthers",
                 "soloed", "sound", "soundSettings", "volume", "volumeCurve",
             ]
         );

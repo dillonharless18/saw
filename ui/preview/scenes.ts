@@ -29,7 +29,8 @@ export type Opening =
   | { type: "lensPanel"; saved: LensBlend[]; step: LensPanelStep }
   | { type: "trackMenu"; track: string }
   | { type: "bounce"; track: string; finished: BounceFinished | null }
-  | { type: "keptVersions"; kept: KeptVersion[]; step: KeptVersionsStep };
+  | { type: "keptVersions"; kept: KeptVersion[]; step: KeptVersionsStep }
+  | { type: "keepAiOut"; asked: Asked; tracks: string[] };
 
 export type KeptVersionsStep = "keepNeverSaved" | "keep" | "list" | "rename" | "delete";
 

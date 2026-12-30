@@ -329,6 +329,11 @@ function withTrackColourSet(project: ProjectView, command: EditCommand): Project
   return { ...project, tracks: project.tracks.map((shown) => (shown.id === command.trackId ? { ...shown, colour: command.colour } : shown)) };
 }
 
+function withTrackLockedSet(project: ProjectView, command: EditCommand): ProjectView {
+  if (command.type !== "setTrackLocked") return project;
+  return { ...project, tracks: project.tracks.map((shown) => (shown.id === command.trackId ? { ...shown, locked: command.locked } : shown)) };
+}
+
 function withTrackMoved(project: ProjectView, command: EditCommand): ProjectView {
   if (command.type !== "moveTrack") return project;
   return { ...project, tracks: withTrackAt(project.tracks, command.trackId, command.place) };
@@ -354,6 +359,7 @@ export function track(id: number, name: string, settings: Partial<TrackView> = {
     showsOthers: true,
     folded: false,
     colour: TRACK_COLOURS[(id - 1) % TRACK_COLOURS.length],
+    locked: false,
     plugin: null,
     pluginSound: null,
     effects: [],
@@ -637,6 +643,7 @@ interface FakePicks {
   every: number;
   byTrack: ReadonlyMap<number, number>;
   leftOut: ReadonlySet<number>;
+  keptOut?: ReadonlySet<number>;
   onlyBars?: TickSpan | null;
 }
 
@@ -653,6 +660,8 @@ interface FakePiece {
   before: ProposalState;
   after: ProposalState;
 }
+
+const isOut = (picks: FakePicks, trackId: number) => picks.leftOut.has(trackId) || (picks.keptOut?.has(trackId) ?? false);
 
 type StartOf = (note: NoteRef) => number | undefined;
 
@@ -684,7 +693,7 @@ const withLeftOut = (picks: FakePicks, trackId: number, leftOut: boolean): FakeP
 
 const withPick = (picks: FakePicks, trackId: number | null, index: number): FakePicks =>
   trackId === null
-    ? { every: index, byTrack: new Map(), leftOut: new Set(), onlyBars: picks.onlyBars }
+    ? { every: index, byTrack: new Map(), leftOut: new Set(), keptOut: picks.keptOut, onlyBars: picks.onlyBars }
     : { ...withLeftOut(picks, trackId, false), byTrack: new Map([...picks.byTrack, [trackId, index]]) };
 
 function barsMarkedBy(label: string): readonly [number, number] | null | undefined {
@@ -696,6 +705,9 @@ function barsMarkedBy(label: string): readonly [number, number] | null | undefin
 export const LEFT_OUT = "left out";
 export const TAKEN_IN = "taken in";
 export const EVERY_TRACK_LEFT_OUT = "every track is left out, so accepting would change nothing; take a track back in";
+
+export const keptOutWords = (names: readonly string[]) =>
+  `the user keeps AI out of ${names.join(" and ")}: leave ${names.length === 1 ? "it as it is" : "them as they are"}, and make any change again without ${names.length === 1 ? "it" : "them"}`;
 
 type PickedView = Pick<ProposalView, "pickedForAll" | "tracks" | "parts" | "onlyBars">;
 
@@ -710,7 +722,7 @@ function pickedView(byVariation: readonly (readonly FakePart[])[], picks: FakePi
   const rowOn = (trackId: number): PickRow => {
     const part = partOn(trackId);
     const row = part ? rowOf(nameOf(trackId), part) : { name: nameOf(trackId), ...NO_CHANGE, summary: "" };
-    return { ...row, trackId, picked: pickOn(picks, trackId), leftOut: picks.leftOut.has(trackId) };
+    return { ...row, trackId, picked: pickOn(picks, trackId), leftOut: isOut(picks, trackId), keptOut: picks.keptOut?.has(trackId) ?? false };
   };
   const each = trackIds.map((trackId) => pickOn(picks, trackId));
   const first = each[0] ?? picks.every;
@@ -718,7 +730,7 @@ function pickedView(byVariation: readonly (readonly FakePart[])[], picks: FakePi
   const taken = (part: FakePart) => (onlyBars ? (cutAt(part, onlyBars, startOf).taken ?? []) : part);
   return {
     onlyBars: onlyBars ?? undefined,
-    parts: trackIds.filter((trackId) => !picks.leftOut.has(trackId)).flatMap((trackId) => partOn(trackId) ?? []).flatMap(taken).map(asShown),
+    parts: trackIds.filter((trackId) => !isOut(picks, trackId)).flatMap((trackId) => partOn(trackId) ?? []).flatMap(taken).map(asShown),
     tracks: trackIds.filter(changes).map(rowOn),
     pickedForAll: each.every((index) => index === first) ? first : null,
   };
@@ -1290,6 +1302,7 @@ const ALWAYS_LEAVES_THE_NOTES_ALONE: Record<EditCommand["type"], boolean> = {
   setKey: true,
   renameTrack: true,
   setTrackColour: true,
+  setTrackLocked: true,
   setTrackSound: true,
   setTrackPlugin: true,
   addEffect: true,
@@ -1495,6 +1508,7 @@ const CHANGES_THE_FAKE_MAKES: readonly ((project: ProjectView, command: EditComm
   withSoundSettingsSet,
   withTrackMoved,
   withTrackColourSet,
+  withTrackLockedSet,
   withSendsChanged,
   withBusesChanged,
   withSectionsChanged,
@@ -1514,7 +1528,8 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       afterMixing = command.type === "setTimeSignature" ? withTimeSignature(afterMixing, command.timeSignature) : afterMixing;
       afterMixing = CHANGES_THE_FAKE_MAKES.reduce((project, change) => change(project, command), afterMixing);
       afterMixing = fake.appliesTheCycle ? withCycleChanged(afterMixing, command) : afterMixing;
-      return { project: afterMixing, notes: [] };
+      if (command.type === "setTrackLocked") keepLockedTracksOut();
+      return { project: { ...afterMixing, proposal: fake.openProposal }, notes: [] };
     },
     projectCalls: 0,
     undoCalls: 0,
@@ -3009,7 +3024,8 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
         throw fake.refuseAccept;
       }
       const open = fake.openProposal;
-      if (open?.id === id && open.tracks.length > 0 && open.tracks.every((row) => row.leftOut)) throw EVERY_TRACK_LEFT_OUT;
+      const keptOut = open?.tracks.filter((row) => row.keptOut).map((row) => `"${row.name}"`) ?? [];
+      if (open?.id === id && open.tracks.length > 0 && open.tracks.every((row) => row.leftOut)) throw keptOut.length > 0 ? keptOutWords(keptOut) : EVERY_TRACK_LEFT_OUT;
       const onlyBars = fake.picks.onlyBars;
       if (open?.id === id && onlyBars) return barsAccepted(open, onlyBars);
       const result = fake.respondAccept();
@@ -3323,6 +3339,12 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
   function keptView(open: ProposalView, why: WhySetAside): SetAsideView {
     const { id, pickedForAll, variations, tracks } = open;
     return { id, why, pickedForAll, variations, tracks, cantBringBack: null };
+  }
+  function keepLockedTracksOut() {
+    const open = fake.openProposal;
+    if (!open) return;
+    fake.picks = { ...fake.picks, keptOut: new Set(afterMixing.tracks.filter((shown) => shown.locked).map((shown) => shown.id)) };
+    fake.openProposal = { ...open, ...picksShown(open.variations) };
   }
   function picksShown(variations: readonly VariationView[]): PickedView {
     return pickedView(

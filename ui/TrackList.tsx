@@ -31,6 +31,7 @@ import { soundsToAdd } from "./trackMenuBar";
 import { howClicked, SELECT_HINT, type SelectHow } from "./trackSelection";
 import { exportTrackWords } from "./singers";
 import { ON_OTHERS_WORDS, OTHERS_HERE_WORDS, onOthersTitle, othersHereTitle } from "./notesBehindWords";
+import { KeepAiOutSwitch } from "./keepAiOut";
 import { MuteAndSolo, PanControl, Switch, TrackMix, flipsOnASpaceTap, type MixControlProps } from "./trackMixControls";
 import { useSteady } from "./useSteady";
 import { dropLineAt, gapUnder, oneStepFrom, placeForGap, type DropLine, type Step, type TrackMove } from "./trackOrder";
@@ -55,6 +56,7 @@ export interface TrackListProps {
   onRename(trackId: number, name: string): Promise<boolean>;
   onDuplicate(trackId: number): void;
   onColour(trackId: number, colour: TrackColour): void;
+  onKeepAiOut(trackId: number, locked: boolean): void;
   onMove(trackId: number, place: number): Promise<unknown>;
   onSound(track: TrackView, choice: SoundChoice): void;
   onOpenPlugin(trackId: number): void;
@@ -216,14 +218,15 @@ function FoldArrow({ track, onFold }: FoldArrowProps) {
   );
 }
 
-type TrackNameLineProps = TrackNameProps & Pick<TrackBlockProps, "isProposed" | "onGrab"> & { onTrackSetting: TrackListProps["onTrackSetting"] };
+type TrackNameLineProps = TrackNameProps & Pick<TrackBlockProps, "isProposed" | "onGrab"> & { onTrackSetting: TrackListProps["onTrackSetting"]; onKeepAiOut(locked: boolean): void };
 
-function TrackNameLine({ isProposed, onGrab, onTrackSetting, ...naming }: TrackNameLineProps) {
+function TrackNameLine({ isProposed, onGrab, onTrackSetting, onKeepAiOut, ...naming }: TrackNameLineProps) {
   return (
     <div className="track-head" onMouseDown={naming.isRenaming ? undefined : onGrab}>
       <TrackName {...naming} />
       {isProposed && <ProposedMark track={naming.track} />}
       <MuteAndSolo track={naming.track} onTrackSetting={onTrackSetting} />
+      <KeepAiOutSwitch track={naming.track} onFlip={onKeepAiOut} />
     </div>
   );
 }
@@ -403,6 +406,7 @@ interface TrackRowProps
   onPick(trackId: number, how: SelectHow): void;
   onDuplicate(trackId: number): void;
   onColour(trackId: number, colour: TrackColour): void;
+  onKeepAiOut(trackId: number, locked: boolean): void;
   onDelete(trackId: number): void;
   onExport(trackId: number): void;
   onBounce(trackId: number): void;
@@ -426,6 +430,7 @@ const TrackRow = memo(function TrackRow({
   onPick,
   onDuplicate,
   onColour,
+  onKeepAiOut,
   onDelete,
   onExport,
   onBounce,
@@ -459,6 +464,7 @@ const TrackRow = memo(function TrackRow({
         onRenamed={onRenamed}
         onRename={onRename}
         onTrackSetting={onTrackSetting}
+        onKeepAiOut={(locked) => onKeepAiOut(track.id, locked)}
       />
       {!folded && <TrackSoundLines track={track} {...sounding} />}
       <TrackMix track={track} heard={heard} restVolume={restVolume} playheadTick={playheadTick} onTrackSetting={onTrackSetting} />
@@ -477,6 +483,7 @@ const TrackRow = memo(function TrackRow({
           onBounce={() => onBounce(track.id)}
           onTrackSetting={(setting) => void onTrackSetting(track.id, setting)}
           onColour={(colour) => onColour(track.id, colour)}
+          onKeepAiOut={() => onKeepAiOut(track.id, !track.locked)}
           onClose={menu.close}
         />
       )}
@@ -544,6 +551,7 @@ export function TrackList({
   onRename,
   onDuplicate,
   onColour,
+  onKeepAiOut,
   onMove,
   onSound,
   onOpenPlugin,
@@ -573,6 +581,7 @@ export function TrackList({
     onRename: useSteady(onRename),
     onDuplicate: useSteady(onDuplicate),
     onColour: useSteady(onColour),
+    onKeepAiOut: useSteady(onKeepAiOut),
     onSound: useSteady(onSound),
     onOpenPlugin: useSteady(onOpenPlugin),
     onRestartPlugin: useSteady(onRestartPlugin),
@@ -623,6 +632,7 @@ export function TrackList({
               onRename={steady.onRename}
               onDuplicate={steady.onDuplicate}
               onColour={steady.onColour}
+              onKeepAiOut={steady.onKeepAiOut}
               onSound={steady.onSound}
               onOpenPlugin={steady.onOpenPlugin}
               onRestartPlugin={steady.onRestartPlugin}

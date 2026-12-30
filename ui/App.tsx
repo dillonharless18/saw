@@ -55,6 +55,7 @@ import type { LaneSetting } from "./automationLane";
 import type { Shown } from "./pianoRoll/frameState";
 import { NO_VIEW_REQUEST, PianoRoll, type DragEffect, type ViewRequest } from "./pianoRoll/PianoRoll";
 import { ProposalBar } from "./pianoRoll/ProposalBar";
+import { KeptOutLine } from "./keepAiOut";
 import { usePattern } from "./app/usePattern";
 import { useSwing } from "./app/useSwing";
 import { PatternBox } from "./pianoRoll/PatternBox";
@@ -233,7 +234,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
   );
 
   const tracks = useTrackActions({ latest, playheadNow, handStep, showOrSay, stepOrSay, editOrSay, chooseTrack, rescanPlugins, withFile: fileWork.withFile, pickAudio: files.pickAudio, tell });
-  const { addTrack, setTrackColour, renameTrack, moveTrack, setTrackSound, setGlideTime, duplicateTrack, deleteTrack } = tracks;
+  const { addTrack, setTrackColour, keepAiOut, renameTrack, moveTrack, setTrackSound, setGlideTime, duplicateTrack, deleteTrack } = tracks;
   const settings = useSettingActions({ bridge, whole, grid, edit, setWhole, tell });
   const { showSetting, toggleCycle, toggleMetronome, setOthersShown, setClipsShown, setSoundMenus, toolbarHidden } = settings;
   const paneSizes = usePaneSizes(whole, bridge, showSetting);
@@ -583,6 +584,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
               onRename={renameTrack}
               onDuplicate={duplicateTrack}
               onColour={setTrackColour}
+              onKeepAiOut={keepAiOut}
               onMove={moveTrack}
               onSound={setTrackSound}
               onOpenPlugin={openPlugin}
@@ -620,6 +622,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
               {swingBox}
               {patternBox}
               {shown && whole?.clipsShown && songMap}
+              {shown && <KeptOutLine track={whole?.tracks.find((track) => track.id === shown.trackId)} />}
               {shown && (
                 <PianoRoll
                   key={projectsOpened}

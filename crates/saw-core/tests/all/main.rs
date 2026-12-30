@@ -69,6 +69,7 @@ mod grid_saved;
 mod hidden;
 mod import_audio;
 mod history;
+mod keep_ai_out;
 mod key;
 mod key_snap;
 mod knob_scale_cases;

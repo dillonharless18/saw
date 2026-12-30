@@ -9,6 +9,7 @@ use crate::commands::{BarSpan, FILE_STAYS, seconds_words, gaps_to_fill, clip_at_
 use crate::bars_and_beats::{AT_THE_BAR_LINE, BarsAndBeats, BeatRefused, STRAIGHT_AFTER_BAR, ticks_into_the_bar};
 use crate::buses::{MASTER_WORD, names_the_master};
 use crate::cut::Cut;
+use crate::locks::{KeptOut, kept_out_changed, kept_out_proposed};
 use crate::effects_asked::{EffectsAsked, MoveRefused};
 use crate::transform::within_the_operations_cap;
 use crate::words_put_on::{WordsError, WordsLeft};
@@ -257,6 +258,7 @@ pub struct PickedRow<'a> {
     pub picked: usize,
     pub part: Option<&'a Part>,
     pub left_out: bool,
+    pub kept_out: bool,
 }
 
 impl Proposal {
@@ -293,7 +295,10 @@ impl Proposal {
     }
 
     fn accept_refused(&self) -> Option<CommandError> {
-        if self.takes_nothing() {
+        let kept_out: Vec<String> = self.rows().into_iter().filter(|row| row.kept_out).map(|row| row.name.to_string()).collect();
+        if self.takes_nothing() && !kept_out.is_empty() {
+            Some(CommandError::KeptOut(KeptOut { tracks: kept_out }))
+        } else if self.takes_nothing() {
             Some(CommandError::EveryTrackLeftOut)
         } else if self.picked().is_empty() {
             Some(CommandError::NothingPicked)
@@ -312,7 +317,7 @@ impl Proposal {
     }
 
     pub(crate) fn left_out_rest(&self) -> Option<Proposal> {
-        let left_out = self.picks.left_out();
+        let left_out = self.picks.out();
         let variations: Vec<Variation> = self
             .variations
             .iter()
@@ -321,7 +326,7 @@ impl Proposal {
         variations.iter().any(|variation| !variation.parts.is_empty()).then(|| Proposal {
             id: self.id,
             variations,
-            picks: self.picks.clone().with_left_out([]),
+            picks: self.picks.clone().with_left_out([]).keeping_out([]),
             by: self.by.clone(),
         })
     }
@@ -350,7 +355,7 @@ impl Proposal {
         let picked = self.picks.of(track);
         let part = self.picked_part_of(track);
         let name = self.all_parts().find(|part| part.track == track).map_or("", |part| part.track_name.as_str());
-        PickedRow { track, name, picked, part, left_out: self.picks.leaves_out(track) }
+        PickedRow { track, name, picked, part, left_out: self.picks.leaves_out(track), kept_out: self.picks.keeps_out(track) }
     }
 
     pub fn picked_in_words(&self) -> String {
@@ -763,6 +768,7 @@ pub enum PickError {
     OneTrackOnly,
     NameATrack { tracks: Vec<String> },
     BarsOutside { length_bars: u32 },
+    KeptOut(KeptOut),
 }
 
 impl fmt::Display for PickError {
@@ -787,6 +793,7 @@ impl fmt::Display for PickError {
                 quoted_name(name),
                 quoted(tracks)
             ),
+            PickError::KeptOut(kept_out) => write!(f, "nothing was taken in: {kept_out}"),
             PickError::OneTrackOnly => f.write_str(
                 "nothing was left out: the open proposal changes one track only. To keep that track as it is, the user rejects the proposal.",
             ),
@@ -1477,6 +1484,7 @@ pub enum MixError {
     NothingAsked,
     BadVolume { percent: u8 },
     AlreadySo { muted: bool, soloed: bool, volume_percent: u8 },
+    KeptOut(crate::KeptOut),
 }
 
 impl fmt::Display for MixError {
@@ -1487,6 +1495,7 @@ impl fmt::Display for MixError {
                 f.write_str(&no_track_named(name, known))
             }
             MixError::NothingAsked => write!(f, "give at least one of muted, soloed and volume"),
+            MixError::KeptOut(kept_out) => write!(f, "{kept_out}"),
             MixError::BadVolume { percent } => write!(
                 f,
                 "a track's volume is from 0 (silent) to 100 (the top of its fader, where it plays as written), not \
@@ -2201,6 +2210,10 @@ impl Session {
             return Err(as_it_is);
         }
         let (settings, changes): (Vec<TrackSetting>, Vec<String>) = changing.into_iter().unzip();
+        let commands: Vec<Command> = settings.iter().map(|&setting| Command::SetTrackSetting { track: id, setting }).collect();
+        if let Err(CommandError::KeptOut(kept_out)) = self.refused_on_a_copy(&commands) {
+            return Err(MixError::KeptOut(kept_out));
+        }
         let settings = settings.into_iter();
         let step = if self.mix_changes_undoable { Some(self.apply_mix_as_one_step(id, settings)) } else { self.apply_mix_outside_undo(id, settings) };
         Ok(MixDone { changes, step })
@@ -2425,9 +2438,9 @@ impl Session {
 
     fn tried_again(&self, variation: Variation) -> Result<Variation, BringBackError> {
         let label = variation.label.clone();
-        self.tried(variation).map_err(|not_proposed| BringBackError::NoLongerApplies {
-            label,
-            reason: no_longer_applies_words(not_proposed),
+        self.tried(variation).map_err(|not_proposed| match not_proposed {
+            NotProposed::Refused(Refusal { reason: CommandError::KeptOut(kept_out), .. }) => BringBackError::KeptOut { tracks: kept_out.tracks },
+            not_proposed => BringBackError::NoLongerApplies { label, reason: no_longer_applies_words(not_proposed) },
         })
     }
 
@@ -2446,7 +2459,8 @@ impl Session {
         let not_running = self.plugins_not_running_in_words();
         let mix_undo = mix_undo_in_words(self.mix_changes_undoable);
         let arrangement = arrangement_in_words(self.arrangement);
-        format!("{selection_words}{tracks}{controls}{not_running}{mix_undo}{arrangement}{open}")
+        let kept_out = self.project.kept_out_in_words();
+        format!("{selection_words}{tracks}{kept_out}{controls}{not_running}{mix_undo}{arrangement}{open}")
     }
 
     fn open_proposal_for_the_assistant(&self, open: &Proposal) -> String {
@@ -2609,7 +2623,16 @@ impl Session {
         }
         let taken = step(&mut self.history, &mut self.project)?;
         self.close_proposal_if_cut_off();
+        self.keep_locked_tracks_out();
         Ok(taken)
+    }
+
+    fn keep_locked_tracks_out(&mut self) {
+        let locked: Vec<TrackId> = self.project.locked_tracks().iter().map(|track| track.id).collect();
+        if let Some(open) = self.proposal.as_mut() {
+            let kept_out = open.tracks().into_iter().filter(|track| locked.contains(track));
+            open.picks = std::mem::take(&mut open.picks).keeping_out(kept_out);
+        }
     }
 
     pub fn edit(&mut self, commands: Vec<Command>) -> Result<Vec<NoteRef>, CommandError> {
@@ -2690,6 +2713,7 @@ impl Session {
             return Err(SettingsError::NothingAsked);
         }
         let commands = self.settings_commands(settings)?;
+        self.refused_on_a_copy(&commands).map_err(SettingsError::Refused)?;
         let before = self.project.settings_in_words();
         let audio_before = self.project.audio_on_its_bars();
         let meter_before = self.project.time_signature();
@@ -3206,7 +3230,8 @@ impl Session {
     fn refused_on_a_copy(&self, commands: &[Command]) -> Result<(), CommandError> {
         let mut copy = self.project.clone();
         commands.iter().try_for_each(|command| copy.apply(command.clone()).map(drop))?;
-        copy.within_what_saves()
+        copy.within_what_saves()?;
+        kept_out_changed(&self.project, &copy).map_or(Ok(()), |kept_out| Err(CommandError::KeptOut(kept_out)))
     }
 
     fn check_on_a_copy(&self, command: &Command) -> Result<(), TrackChangeError> {
@@ -4033,6 +4058,9 @@ impl Session {
         if gained > MAX_NOTES_GAINED {
             return Err(NotProposed::TooManyNotes { gained });
         }
+        if let Some(kept_out) = kept_out_proposed(&self.project, &variation, self.proposal.as_ref()) {
+            return Err(Refusal { position: String::new(), reason: CommandError::KeptOut(kept_out) }.into());
+        }
         self.with_parts_applied(&variation.parts)?;
         Ok(variation)
     }
@@ -4094,6 +4122,9 @@ impl Session {
         let Some(picked_track) = self.track_picked(open, track)? else {
             return Err(PickError::NameATrack { tracks: self.names_of_rows(open) });
         };
+        if !left_out && open.picks.keeps_out(picked_track) {
+            return Err(PickError::KeptOut(KeptOut { tracks: vec![track.to_string()] }));
+        }
         self.leave_out(id, picked_track, left_out);
         Ok(Picked { label: label.to_string(), track: Some(track.to_string()), marks_bars: false })
     }
@@ -4202,6 +4233,7 @@ impl Session {
         self.refused_accept = None;
         self.proposal = Some(before);
         self.hearing = hearing_before;
+        self.keep_locked_tracks_out();
         Ok(undone)
     }
 
@@ -4215,6 +4247,7 @@ impl Session {
         self.accepted_back_to(before.id, accepted_before);
         self.refused_accept = None;
         self.after_bars_accepted(rest, bars, &taken_tracks);
+        self.keep_locked_tracks_out();
         Ok(redone)
     }
 

@@ -5,6 +5,8 @@ mod core_table;
 mod doorkeeper;
 mod editor;
 mod instructions;
+#[cfg(test)]
+mod kept_out;
 mod opened;
 mod permission;
 mod proposing;

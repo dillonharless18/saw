@@ -96,11 +96,22 @@ describe("the sections lane in a new song", () => {
     expect(bridge.commands).toEqual([{ type: "addSection", name: "Chorus 1", startTick: 4 * BAR, endTick: 10 * BAR }]);
   });
 
-  it("disables the + once the last section reaches the song's end, and says why", async () => {
+  it("fills a gap from the keyboard: the one after the selected section, or the first once there is no room at the end", async () => {
+    const { bridge, user } = await renderSong(song([section(1, "Verse 1", 1, 2), CHORUS, section(3, "Outro", 11, SONG_BARS)]));
+    expect(screen.getAllByRole("button", { name: "Add a section, bars 3 to 4" }).length).toBeGreaterThan(0);
+
+    await user.click(block(/^Chorus 1/u));
+
+    await user.click(screen.getAllByRole("button", { name: "Add a section, bars 9 to 10" }).at(-1)!);
+    await user.click(await screen.findByRole("menuitem", { name: "Bridge" }));
+    expect(bridge.commands).toEqual([{ type: "addSection", name: "Bridge", startTick: 8 * BAR, endTick: 10 * BAR }]);
+  });
+
+  it("disables the + once the sections fill the song, and says why", async () => {
     await renderSong(song([section(1, "Verse 1", 1, SONG_BARS)]));
     const add = screen.getByRole("button", { name: "Add a section" }) as HTMLButtonElement;
     expect(add.disabled).toBe(true);
-    expect(add.title).toMatch(/make the song longer, or point at a gap/u);
+    expect(add.title).toMatch(/make the song longer, or shorten a section/u);
   });
 });
 
@@ -287,5 +298,17 @@ describe("the strip on the song map", () => {
 
     expect(within(onTheMap).getByRole("button", { name: /^Chorus 1/u }).getAttribute("aria-current")).toBe("true");
     expect(block(/^Chorus 1/u).getAttribute("aria-current")).toBe("true");
+  });
+
+  it("pointing at a section in one strip lights it in the other", async () => {
+    const { user } = await renderSong(song([VERSE, CHORUS], { clipsShown: true }));
+    const [onTheMap] = screen.getAllByRole("list", { name: "Sections" });
+    const lit = () => [...rollLane().querySelectorAll(".is-pointed")].map((each) => each.textContent);
+
+    await user.hover(within(onTheMap!).getByRole("button", { name: /^Chorus 1/u }));
+    expect(lit()).toEqual([expect.stringContaining("Chorus 1")]);
+
+    await user.unhover(within(onTheMap!).getByRole("button", { name: /^Chorus 1/u }));
+    expect(lit()).toEqual([]);
   });
 });

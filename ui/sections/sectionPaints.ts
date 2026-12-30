@@ -1,3 +1,5 @@
+import type { CSSProperties } from "react";
+
 import type { SectionKind } from "../bridge";
 import { WORDS_RATIO, type ContrastRule, type Paint, type Stack } from "../themeContrast";
 
@@ -39,7 +41,7 @@ export function laidAt(paints: readonly [Paint] | readonly [Paint, Paint], stren
   ];
 }
 
-export const sectionColourStyle = (kind: SectionKind) => ({ "--section-colour": colourCss(SECTION_COLOURS[kind]) }) as React.CSSProperties;
+export const sectionColourStyle = (kind: SectionKind) => ({ "--section-colour": colourCss(SECTION_COLOURS[kind]) }) as CSSProperties;
 
 export const SECTION_NAME_RULES: readonly ContrastRule[] = SECTION_KINDS.map((kind) => ({
   what: `a section's name on the fill of ${kind}`,

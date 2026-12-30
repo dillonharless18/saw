@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import type { EditCommand, ProjectView } from "../bridge";
+import { wholeSongInPercent } from "../pianoRoll/clipBlocks";
 import type { Shown } from "../pianoRoll/frameState";
-import type { TickRange } from "../pianoRoll/geometry";
-import type { SectionActions } from "../sections/SectionLane";
-import { isLooped, loopRange } from "../sections/sectionPlaces";
+import type { TickRange, TimeAxis } from "../pianoRoll/geometry";
+import { SectionLane, type SectionActions } from "../sections/SectionLane";
+import { loopCommand, loopRange } from "../sections/sectionPlaces";
 
 export const SECTION_NOT_ADDED = "Could not add the section";
 export const SECTION_NOT_RENAMED = "Could not rename the section";
@@ -20,10 +21,12 @@ interface SectionsWiring {
   requestView(show: Shown): void;
 }
 
+const sectionIn = (whole: ProjectView | null, id: number) => whole?.sections.find((section) => section.id === id);
+
 export function useSections({ whole, somethingElsePicked, letGoOfTheRest, editOrSay, requestView }: SectionsWiring) {
   const [picked, setPicked] = useState<number | null>(null);
-  const sections = whole?.sections;
-  const selected = sections?.some((section) => section.id === picked) ? picked : null;
+  const [pointed, setPointed] = useState<number | null>(null);
+  const selected = whole && sectionIn(whole, picked ?? Number.NaN) ? picked : null;
 
   useEffect(() => {
     if (somethingElsePicked) setPicked(null);
@@ -39,11 +42,9 @@ export function useSections({ whole, somethingElsePicked, letGoOfTheRest, editOr
 
   const loop = useCallback(
     (id: number) => {
-      const section = whole?.sections.find((each) => each.id === id);
-      const range = whole && section && loopRange(section, whole.lengthTicks);
-      if (!whole || !section || !range) return;
-      const command: EditCommand = isLooped(section, whole) ? { type: "setCycling", on: false } : { type: "setCycle", ...range };
-      void editOrSay(command, SECTION_NOT_LOOPED);
+      const section = sectionIn(whole, id);
+      const command = whole && section && loopCommand(section, whole);
+      if (command) void editOrSay(command, SECTION_NOT_LOOPED);
     },
     [whole, editOrSay],
   );
@@ -57,11 +58,12 @@ export function useSections({ whole, somethingElsePicked, letGoOfTheRest, editOr
       onSetRange: (id: number, range: TickRange) => void editOrSay({ type: "setSectionRange", sectionId: id, ...range }, SECTION_NOT_CHANGED),
       onRemove: (id: number) => void editOrSay({ type: "removeSection", sectionId: id }, SECTION_NOT_REMOVED),
       onShow: (id: number) => {
-        const section = whole?.sections.find((each) => each.id === id);
+        const section = sectionIn(whole, id);
         select(id);
         const range = whole && section && loopRange(section, whole.lengthTicks);
         if (range) requestView(range);
       },
+      onPoint: setPointed,
     }),
     [select, loop, editOrSay, whole, requestView],
   );
@@ -72,5 +74,23 @@ export function useSections({ whole, somethingElsePicked, letGoOfTheRest, editOr
 
   const letGo = useCallback(() => setPicked(null), []);
 
-  return { selected, actions, loopSelected, letGo };
+  const lane = (axis: TimeAxis | null, gutter: number, onTheMap: boolean): ReactNode =>
+    whole && (
+      <SectionLane
+        sections={whole.sections}
+        axis={axis}
+        gutter={gutter}
+        meter={whole}
+        cycle={whole}
+        selected={selected}
+        pointed={pointed}
+        actions={actions}
+        showsOnClick={onTheMap}
+        addLabel={onTheMap ? "Sections" : undefined}
+      />
+    );
+  const rollLane = (axis: TimeAxis | null, gutter: number) => lane(axis, gutter, false);
+  const mapLane = () => whole && lane(wholeSongInPercent(whole.lengthTicks), 0, true);
+
+  return { selected, actions, loopSelected, letGo, rollLane, mapLane };
 }

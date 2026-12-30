@@ -2637,6 +2637,10 @@ button.track-plugin-name {
   outline-offset: -1px;
 }
 
+.section-block.is-pointed {
+  box-shadow: 0 0 0 1px var(--section-colour);
+}
+
 .section-block.is-resizing {
   z-index: 1;
   cursor: ew-resize;

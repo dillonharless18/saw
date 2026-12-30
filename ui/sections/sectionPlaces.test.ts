@@ -3,14 +3,18 @@ import { describe, expect, it } from "vitest";
 import type { SectionView } from "../bridge";
 import { kindOf } from "../testing/fakeSections";
 import {
+  addedRange,
   draggedRange,
   isLooped,
+  loopCommand,
   loopRange,
   nameShown,
   namesOffered,
   newSectionRange,
   rangeAtTheEnd,
+  rangePlace,
   sectionBlocks,
+  sectionKeyAction,
   sectionName,
   shortName,
   showsItsLoop,
@@ -87,6 +91,23 @@ describe("where a new section goes", () => {
   });
 });
 
+describe("where the + puts a section", () => {
+  it("in the gap after the selected section", () => {
+    expect(addedRange(SONG_SECTIONS, SONG, BAR, CHORUS.id)).toEqual(bars(21, 24));
+  });
+
+  it("at the end when the selected section has no gap after it, or nothing is selected", () => {
+    expect(addedRange(SONG_SECTIONS, SONG, BAR, VERSE.id)).toEqual(bars(33, 40));
+    expect(addedRange(SONG_SECTIONS, SONG, BAR, null)).toEqual(bars(33, 40));
+  });
+
+  it("in the first gap once there is no room at the end, so every gap is reached without a pointer", () => {
+    const toTheEnd = [INTRO, CHORUS, section(4, "Outro", 25, 48)];
+    expect(addedRange(toTheEnd, SONG, BAR, null)).toEqual(bars(5, 12));
+    expect(addedRange([section(1, "Verse 1", 1, 48)], SONG, BAR, 1)).toBeNull();
+  });
+});
+
 describe("dragging an edge", () => {
   it("snaps the end to a bar and stops where the next section starts", () => {
     expect(draggedRange(CHORUS, "end", 22.4 * BAR, BAR, bounds)).toEqual(bars(13, 22));
@@ -134,6 +155,45 @@ describe("looping a section", () => {
     expect(isLooped(CHORUS, { cycleOn: false, cycleRange: bars(13, 20), lengthTicks: SONG })).toBe(false);
     expect(isLooped(CHORUS, { cycleOn: true, cycleRange: bars(13, 21), lengthTicks: SONG })).toBe(false);
   });
+
+  it("sets the cycle to a section not looped, turns the cycle off for one that is, and does nothing past the song's end", () => {
+    expect(loopCommand(CHORUS, { cycleOn: false, cycleRange: bars(13, 20), lengthTicks: SONG })).toEqual({ type: "setCycle", ...bars(13, 20) });
+    expect(loopCommand(CHORUS, { cycleOn: true, cycleRange: bars(13, 20), lengthTicks: SONG })).toEqual({ type: "setCycling", on: false });
+    expect(loopCommand(section(5, "Tag", 49, 52), { cycleOn: false, cycleRange: bars(1, 4), lengthTicks: SONG })).toBeNull();
+  });
+});
+
+describe("keys on a section", () => {
+  const press = (key: string, held: Partial<{ shiftKey: boolean; altKey: boolean; metaKey: boolean; ctrlKey: boolean }> = {}) => ({
+    key,
+    shiftKey: false,
+    altKey: false,
+    metaKey: false,
+    ctrlKey: false,
+    ...held,
+  });
+  const keyOn = (pressed: ReturnType<typeof press>, on = VERSE) => sectionKeyAction(pressed, on, SONG_SECTIONS, BAR, bounds);
+
+  it("arrows, Home and End move between sections, and stop at either end", () => {
+    expect(keyOn(press("ArrowRight"))).toEqual({ type: "focus", id: CHORUS.id });
+    expect(keyOn(press("ArrowLeft"))).toEqual({ type: "focus", id: INTRO.id });
+    expect(keyOn(press("ArrowLeft"), INTRO)).toEqual({ type: "nothing" });
+    expect(keyOn(press("Home"))).toEqual({ type: "focus", id: INTRO.id });
+    expect(keyOn(press("End"))).toEqual({ type: "focus", id: OUTRO.id });
+  });
+
+  it("Shift-arrows move the end a bar, Option-Shift-arrows the start, and a move that changes nothing does nothing", () => {
+    expect(keyOn(press("ArrowLeft", { shiftKey: true }))).toEqual({ type: "setRange", range: bars(5, 11) });
+    expect(keyOn(press("ArrowLeft", { shiftKey: true, altKey: true }))).toEqual({ type: "nothing" });
+    expect(keyOn(press("ArrowRight", { shiftKey: true, altKey: true }))).toEqual({ type: "setRange", range: bars(6, 12) });
+  });
+
+  it("Enter renames; keys with Command, and keys it has no use for, are left to the app", () => {
+    expect(keyOn(press("Enter"))).toEqual({ type: "rename" });
+    expect(keyOn(press("ArrowRight", { metaKey: true }))).toBeNull();
+    expect(keyOn(press("c"))).toBeNull();
+    expect(keyOn(press("Delete"))).toBeNull();
+  });
 });
 
 describe("a block in the lane", () => {
@@ -152,6 +212,17 @@ describe("a block in the lane", () => {
     expect(nameShown({ name: "Chorus 1", kind: "chorus" }, 120, true)).toBe("Chorus 1");
     expect(nameShown({ name: "Chorus 1", kind: "chorus" }, 66, true)).toBe("C1");
     expect(nameShown({ name: "Chorus 1", kind: "chorus" }, 72, false)).toBe("Chorus 1");
+  });
+
+  it("shows no text when even the short form does not fit, leaving its name to the tooltip and screen reader", () => {
+    expect(nameShown({ name: "Break", kind: "break" }, 18, false)).toBe("Bk");
+    expect(nameShown({ name: "Pre-chorus 2", kind: "preChorus" }, 14, false)).toBe("");
+  });
+
+  it("places a range on the axis, or nowhere when it is off it", () => {
+    const axis = { startTick: 0, endTick: 8 * BAR, width: 800 };
+    expect(rangePlace(bars(3, 4), axis)).toEqual({ left: 200, width: 200 });
+    expect(rangePlace(bars(9, 10), axis)).toBeNull();
   });
 
   it("has a short form for every kind, and the first letters of any other name", () => {

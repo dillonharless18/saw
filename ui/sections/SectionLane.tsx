@@ -7,18 +7,20 @@ import { NameBox, renamedUnlessKept, type Typed } from "../NameBox";
 import { xToTick, type TickRange, type TimeAxis } from "../pianoRoll/geometry";
 import type { MenuAt } from "../useKeptOnScreen";
 import {
+  addedRange,
   draggedRange,
   isLooped,
+  NARROW,
   nameShown,
   namesOffered,
   newSectionRange,
-  NO_ROOM_AT_THE_END,
-  rangeAtTheEnd,
+  NO_ROOM_FOR_A_SECTION,
   rangeChanged,
+  rangePlace,
   sectionBars,
   sectionBlocks,
+  sectionKeyAction,
   sectionName,
-  steppedRange,
   showsItsLoop,
   type Cycle,
   type Edge,
@@ -34,6 +36,7 @@ export interface SectionActions {
   onSetRange(id: number, range: TickRange): void;
   onRemove(id: number): void;
   onShow(id: number): void;
+  onPoint(id: number | null): void;
 }
 
 export interface SectionLaneProps {
@@ -42,6 +45,7 @@ export interface SectionLaneProps {
   meter: { ticksPerBar: number; ticksPerBeat: number };
   cycle: Cycle;
   selected: number | null;
+  pointed: number | null;
   actions: SectionActions;
   gutter?: number;
   showsOnClick?: boolean;
@@ -75,10 +79,8 @@ function tickAt(event: { clientX: number }, lane: Element, axis: TimeAxis): Tick
   return xToTick(((event.clientX - box.left) / box.width) * axis.width, axis);
 }
 
-const NARROW = 30;
-
-const blockClass = (selected: boolean, dragged: boolean, pixelsWide: number) =>
-  ["section-block", selected && "is-selected", dragged && "is-resizing", pixelsWide < NARROW && "is-narrow"].filter(Boolean).join(" ");
+const blockClass = (selected: boolean, pointed: boolean, dragged: boolean, pixelsWide: number) =>
+  ["section-block", selected && "is-selected", pointed && "is-pointed", dragged && "is-resizing", pixelsWide < NARROW && "is-narrow"].filter(Boolean).join(" ");
 
 interface MenuOpen {
   id: number;
@@ -178,10 +180,8 @@ function useEdgeDrag(props: SectionLaneProps, lane: React.RefObject<HTMLUListEle
   return { draft, start };
 }
 
-const EDGE_KEYS: Readonly<Record<string, 1 | -1>> = { ArrowRight: 1, ArrowLeft: -1 };
-
 export function SectionLane(props: SectionLaneProps) {
-  const { sections, axis, meter, cycle, selected, actions, gutter = 0, showsOnClick = false, addLabel } = props;
+  const { sections, axis, meter, cycle, selected, pointed, actions, gutter = 0, showsOnClick = false, addLabel } = props;
   const lane = useRef<HTMLUListElement>(null);
   const buttons = useRef(new Map<number, HTMLButtonElement>());
   const [renaming, setRenaming] = useState<number | null>(null);
@@ -194,7 +194,7 @@ export function SectionLane(props: SectionLaneProps) {
   const shown = (id: number) => sections.find((section) => section.id === id);
   const drawn = sections.map((section) => (edges.draft?.id === section.id ? { ...section, ...edges.draft.range } : section));
   const blocks = axis ? sectionBlocks(drawn, axis, cycle.lengthTicks, meter.ticksPerBar) : [];
-  const atTheEnd = rangeAtTheEnd(sections, cycle.lengthTicks, meter.ticksPerBar);
+  const added = addedRange(sections, cycle.lengthTicks, meter.ticksPerBar, selected);
   const tabStop = blocks.some((block) => block.id === selected) ? selected : (blocks[0]?.id ?? null);
   if (menu && !shown(menu.id)) setMenu(null);
 
@@ -214,33 +214,13 @@ export function SectionLane(props: SectionLaneProps) {
     if (!section) return;
     const asked = menuAskedFromKeys(event, () => event.currentTarget);
     if (asked) return setMenu({ id: block.id, at: asked });
-    const place = blocks.findIndex((each) => each.id === block.id);
-    const way = EDGE_KEYS[event.key];
-    const handled = (then: () => void) => {
-      event.preventDefault();
-      event.stopPropagation();
-      then();
-    };
-    if (way !== undefined && event.shiftKey && !event.metaKey && !event.ctrlKey) {
-      const edge: Edge = event.altKey ? "start" : "end";
-      const range = steppedRange(section, edge, way, meter.ticksPerBar, { sections, lengthTicks: cycle.lengthTicks });
-      return handled(() => {
-        if (rangeChanged(section, range)) actions.onSetRange(section.id, range);
-      });
-    }
-    if (way !== undefined && !event.shiftKey && !event.altKey && !event.metaKey && !event.ctrlKey) {
-      const next = blocks[place + way];
-      return handled(() => {
-        if (next) focusBlock(next.id);
-      });
-    }
-    if (event.key === "Home" || event.key === "End") {
-      const next = event.key === "Home" ? blocks[0] : blocks.at(-1);
-      return handled(() => {
-        if (next) focusBlock(next.id);
-      });
-    }
-    if (event.key === "Enter" && !event.shiftKey && !event.altKey && !event.metaKey) return handled(() => setRenaming(block.id));
+    const action = sectionKeyAction(event, section, blocks, meter.ticksPerBar, { sections, lengthTicks: cycle.lengthTicks });
+    if (!action) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (action.type === "setRange") actions.onSetRange(section.id, action.range);
+    if (action.type === "focus") focusBlock(action.id);
+    if (action.type === "rename") setRenaming(block.id);
   }
 
   function openAdding(range: TickRange | null, at: MenuAt) {
@@ -279,12 +259,12 @@ export function SectionLane(props: SectionLaneProps) {
       <button
         type="button"
         className="section-add"
-        aria-label={atTheEnd ? `Add a section, ${sectionBars(atTheEnd, meter.ticksPerBar)}` : "Add a section"}
-        title={atTheEnd ? "Add a section after the last one. To fill a gap, point at it." : NO_ROOM_AT_THE_END}
-        disabled={!atTheEnd}
+        aria-label={added ? `Add a section, ${sectionBars(added, meter.ticksPerBar)}` : "Add a section"}
+        title={added ? "Add a section after the selected one, or after the last. To fill another gap, point at it." : NO_ROOM_FOR_A_SECTION}
+        disabled={!added}
         onClick={(event) => {
           const box = event.currentTarget.getBoundingClientRect();
-          openAdding(atTheEnd, { x: box.left, y: box.bottom });
+          openAdding(added, { x: box.left, y: box.bottom });
         }}
       >
         <span aria-hidden="true">+</span>
@@ -312,7 +292,9 @@ export function SectionLane(props: SectionLaneProps) {
           return (
             <li
               key={block.id}
-              className={blockClass(isSelected, edges.draft?.id === block.id, pixelsWide)}
+              className={blockClass(isSelected, block.id === pointed, edges.draft?.id === block.id, pixelsWide)}
+              onMouseEnter={() => actions.onPoint(block.id)}
+              onMouseLeave={() => actions.onPoint(null)}
               style={{ ...place(axis ?? { startTick: 0, endTick: 1, width: 1 }, block.left, block.width), ...sectionColourStyle(block.kind) }}
               onContextMenu={(event) => {
                 event.preventDefault();
@@ -409,8 +391,7 @@ function useWidthOf(element: React.RefObject<HTMLElement | null>, guess: number)
 }
 
 function GapMark({ gap, axis }: { gap: TickRange; axis: TimeAxis }) {
-  const blocks = sectionBlocks([{ id: -1, name: "", kind: "other", ...gap }], axis, Number.MAX_SAFE_INTEGER, 1);
-  const block = blocks[0];
+  const block = rangePlace(gap, axis);
   if (!block) return null;
   return (
     <li className="section-gap" aria-hidden="true" style={place(axis, block.left, block.width)}>
@@ -420,7 +401,7 @@ function GapMark({ gap, axis }: { gap: TickRange; axis: TimeAxis }) {
 }
 
 function DraftBlock({ range, axis, onDone }: { range: TickRange; axis: TimeAxis; onDone(typed: Typed): Promise<boolean> }) {
-  const block = sectionBlocks([{ id: -1, name: "", kind: "other", ...range }], axis, Number.MAX_SAFE_INTEGER, 1)[0];
+  const block = rangePlace(range, axis);
   if (!block) return null;
   return (
     <li className="section-block is-drafting" style={{ ...place(axis, block.left, block.width), ...sectionColourStyle("other") }}>

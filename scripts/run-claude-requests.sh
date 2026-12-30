@@ -5,6 +5,7 @@ readonly USAGE=64
 readonly ENDED=0
 readonly NO_REPORT=1
 readonly HUNG=2
+readonly STILL_RUNNING=3
 readonly SENDS_A_MODEL=20
 readonly SECONDS_A_REQUEST=360
 readonly TERM_GRACE_SECONDS=15
@@ -117,14 +118,16 @@ ended_by_term() {
     sleep 1
   done
   printf 'SAW Check is still running %s s after it was asked to stop; it is left alone as process %s.\n' "$TERM_GRACE_SECONDS" "$pid"
+  return 1
 }
 
 stopped() {
-  running && ended_by_term
+  local ending=$HUNG
+  if running; then ended_by_term || ending=$STILL_RUNNING; fi
   let_go_of_the_key
   unset key
   printf '\nStopped. What finished is kept in %s: run the same command again to go on from there.\n' "$folder"
-  exit "$HUNG"
+  exit "$ending"
 }
 trap stopped INT TERM
 
@@ -142,8 +145,8 @@ while running && (( $(date +%s) - started < seconds )); do sleep 2; done
 outcome=$ENDED
 if running; then
   printf 'SAW Check had not finished after %s s, so it was asked to stop.\n' "$seconds"
-  ended_by_term
   outcome=$HUNG
+  ended_by_term || outcome=$STILL_RUNNING
 fi
 let_go_of_the_key
 

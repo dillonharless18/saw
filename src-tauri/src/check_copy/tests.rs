@@ -217,6 +217,7 @@ fn the_key_is_held_in_memory_and_no_check_command_writes_it() {
     let shell = include_str!("shell.rs");
     let check_key = &shell[shell.find("pub(crate) fn check_key(").unwrap()..shell.find("pub(crate) fn check_read(").unwrap()];
 
-    assert!(!check_key.contains("write"), "{check_key}");
-    assert!(!check_key.contains("eprintln"), "{check_key}");
+    for writing in ["write", "print", "dbg!", "log::", "fs::copy", "File::create"] {
+        assert!(!check_key.contains(writing), "{writing} in {check_key}");
+    }
 }

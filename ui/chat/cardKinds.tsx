@@ -5,7 +5,7 @@ import type { Answer } from "../model/questions";
 import { ChecklistView } from "./ChecklistView";
 import { leftWhenTheReplyEnded, NOTHING_UNCLAIMED, unlessEmpty, writtenButNotCarded, type AcceptedCard, type Cards, type ClosedCard, type ProposalLink, type SettingsChange, type Speaker, type UnclaimedCards } from "./entries";
 import { ExportedCards } from "./ExportedCards";
-import { LineOffersCards } from "./LineOffersCard";
+import { LineOffersCards } from "./LineOffersCards";
 import { LyricsCards, type LyricsEditing } from "./LyricsCardView";
 import { LookedAtWindow, type EnlargedLook } from "./PictureParts";
 import { ProposalCard, type ProposalAnswers } from "./ProposalCard";

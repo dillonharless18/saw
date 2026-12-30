@@ -1,5 +1,5 @@
 import type { Lyrics, LyricsCard, ProjectView, TrackId } from "../bridge";
-import { cardNumbered, withVersionKeptThenEdit } from "./lyrics";
+import { cardNumbered, plainName, withVersionKeptThenEdit } from "./lyrics";
 import { barOf, keysOfText, lyricStressCheck, runsSpelling, sungSyllables, type Meter, type SungSyllable, type SungWord } from "./lyricStress";
 import { meterOf } from "./lyricStressRun";
 import { invalidInput, isOneOf, type Checked } from "./toolRequests";
@@ -8,8 +8,8 @@ import { placesOn } from "./wordStress/places";
 import { isKnown, LANGUAGES, type Language, type StressAnswers, type StressBatch } from "./wordStress/port";
 import { splitOf, splitsIn, type Splits } from "./wordStress/splits";
 
-export const FEWEST_LINES_OFFERED = 2;
-export const MOST_LINES_OFFERED = 3;
+const FEWEST_LINES_OFFERED = 2;
+const MOST_LINES_OFFERED = 3;
 
 export interface LineAt {
   card: number;
@@ -17,27 +17,33 @@ export interface LineAt {
   line: number;
 }
 
-export interface LineOffersAsked extends LineAt {
+interface LineNamed extends LineAt {
+  sectionName: string;
+  was: string;
+}
+
+export interface LineOffersAsked extends LineNamed {
   lines: string[];
   language: Language;
 }
 
-export type LineVerdict =
-  | { readonly kind: "fits"; readonly told: string }
-  | { readonly kind: "fallsWrong"; readonly told: string }
-  | { readonly kind: "doesNotFit"; readonly told: string }
-  | { readonly kind: "notChecked"; readonly told: string };
+export type VerdictKind = "fits" | "fallsWrong" | "doesNotFit" | "notChecked";
 
-export interface OfferedLine {
+export interface LineVerdict {
+  readonly kind: VerdictKind;
+  readonly told: string;
+}
+
+interface OfferedLine {
   words: string;
   verdict: LineVerdict;
 }
 
-export interface LineOffer extends LineAt {
-  sectionName: string;
-  was: string;
+export interface LineOffer extends LineNamed {
   offered: OfferedLine[];
 }
+
+export type UseLine = (offer: LineOffer, words: string) => void;
 
 const isBlank = (text: string) => text.trim() === "";
 
@@ -66,12 +72,12 @@ export function lineOffersAsked(input: unknown, cards: readonly LyricsCard[]): C
   const refusal = linesRefusal(lines, was);
   if (refusal) return invalidInput(refusal);
   if (!isOneOf(LANGUAGES, language)) return invalidInput(`language must be one of: ${LANGUAGES.join(", ")}.`);
-  return { request: { card, section: section - 1, line: line - 1, lines: lines.map((each) => each.trim()), language } };
+  return { request: { card, section: section - 1, line: line - 1, sectionName: sectionFound.name, was, lines: lines.map((each) => each.trim()), language } };
 }
 
-export const lineNow = (lyrics: Lyrics, { section, line }: Pick<LineAt, "section" | "line">): string | undefined => lyrics.sections[section]?.lines[line];
+const lineNow = (lyrics: Lyrics, { section, line }: Pick<LineAt, "section" | "line">): string | undefined => lyrics.sections[section]?.lines[line];
 
-export interface SungPlace {
+interface SungPlace {
   trackId: TrackId;
   trackName: string;
   words: SungWord[];
@@ -104,7 +110,7 @@ function laidOn(slots: readonly SungSyllable[], keys: readonly string[], counts:
 
 const whereTold = (place: SungPlace, meter: Meter): string => `${place.trackName}, bar ${barOf(slotsOf(place)[0].startTick, meter)}`;
 
-export interface Judging {
+interface Judging {
   answers: StressAnswers;
   splits: Splits;
   meter: Meter;
@@ -128,38 +134,43 @@ function judgedAt(place: SungPlace, keys: readonly string[], counts: readonly nu
   return { kind: "fits", told: `its stresses fall right where the line is sung (${where})` };
 }
 
+const WORST_FIRST: readonly VerdictKind[] = ["fallsWrong", "doesNotFit", "notChecked", "fits"];
+
 const NOT_ON_NOTES: LineVerdict = { kind: "notChecked", told: "the line is not sung on any notes yet, so there is nothing to check its stresses against" };
 
-export function lineJudged(words: string, places: readonly SungPlace[], judging: Judging): LineVerdict {
+function lineJudged(words: string, places: readonly SungPlace[], judging: Judging): LineVerdict {
   if (places.length === 0) return NOT_ON_NOTES;
   const keys = keysOfText(words);
   const counts = keys.map((key) => syllablesIn(key, judging.answers, judging.splits));
-  const unknown = keys.filter((_, place) => counts[place] === null);
-  if (unknown.length > 0) return { kind: "notChecked", told: `SAW does not know how to say ${unknown.map((key) => `"${key}"`).join(", ")}` };
-  const verdicts = places.map((place) => judgedAt(place, keys, counts as number[], judging));
-  return verdicts.find((verdict) => verdict.kind !== "fits") ?? verdicts[0];
+  if (!counts.every((count): count is number => count !== null)) {
+    const unknown = keys.filter((_, place) => counts[place] === null);
+    return { kind: "notChecked", told: `SAW does not know how to say ${unknown.map((key) => `"${key}"`).join(", ")}` };
+  }
+  const verdicts = places.map((place) => judgedAt(place, keys, counts, judging));
+  return [...verdicts].sort((a, b) => WORST_FIRST.indexOf(a.kind) - WORST_FIRST.indexOf(b.kind))[0];
 }
 
-export async function lineOffered(project: ProjectView, cards: readonly LyricsCard[], asked: LineOffersAsked, source: StressBatch): Promise<LineOffer> {
-  const lyrics = cardNumbered(cards, asked.card)!.yours;
-  const was = lineNow(lyrics, asked)!;
-  const places = placesSung(project, was);
+export async function lineOffered(project: ProjectView, asked: LineOffersAsked, source: StressBatch): Promise<LineOffer> {
+  const places = placesSung(project, asked.was);
   const keys = [...new Set(asked.lines.flatMap(keysOfText))];
   const answers = places.length === 0 ? new Map() : await source.stressesOf(keys, asked.language);
   const judging: Judging = { answers, splits: splitsIn(project.syllableSplits, asked.language), meter: meterOf(project), language: asked.language, marks: project.placeStresses };
+  const { card, section, line, sectionName, was } = asked;
   return {
-    card: asked.card,
-    section: asked.section,
-    line: asked.line,
-    sectionName: lyrics.sections[asked.section].name,
+    card,
+    section,
+    line,
+    sectionName,
     was,
     offered: asked.lines.map((words) => ({ words, verdict: lineJudged(words, places, judging) })),
   };
 }
 
-const lineNamed = ({ card, section, line, sectionName }: LineOffer) => `line ${line + 1} of ${sectionName || `section ${section + 1}`} on lyrics card ${card}`;
+export const sectionNamed = ({ section, sectionName }: LineNamed): string => sectionName.trim() || plainName(section);
 
-const VERDICT_WORDS: Record<LineVerdict["kind"], string> = {
+const lineNamed = (offer: LineOffer) => `line ${offer.line + 1} of ${sectionNamed(offer)} on lyrics card ${offer.card}`;
+
+const VERDICT_WORDS: Record<VerdictKind, string> = {
   fits: "fits",
   fallsWrong: "stress falls wrong",
   doesNotFit: "does not fit the notes",
@@ -178,7 +189,7 @@ export const lineOfferTold = (offer: LineOffer): string =>
 export const lineOfferSaved = (offer: LineOffer): string =>
   `Offered other lines for ${lineNamed(offer)} ("${offer.was}"): ${offer.offered.map(({ words, verdict }) => `"${words}" (${VERDICT_WORDS[verdict.kind]})`).join(", ")}`;
 
-export const withLine = (lyrics: Lyrics, { section, line }: Pick<LineAt, "section" | "line">, words: string): Lyrics => ({
+const withLine = (lyrics: Lyrics, { section, line }: Pick<LineAt, "section" | "line">, words: string): Lyrics => ({
   ...lyrics,
   sections: lyrics.sections.map((each, place) => (place === section ? { ...each, lines: each.lines.map((old, at) => (at === line ? words : old)) } : each)),
 });

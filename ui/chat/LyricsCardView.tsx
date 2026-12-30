@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FocusEvent } from "react";
 
 import type { Lyrics, LyricsCard } from "../bridge";
-import type { UseLine } from "./LineOffersCard";
+import type { UseLine } from "../model/lineOffers";
 import {
   cardNumbered,
   isEdited,

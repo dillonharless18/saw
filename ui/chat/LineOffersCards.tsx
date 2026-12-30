@@ -1,17 +1,15 @@
 import type { LyricsCard } from "../bridge";
 import { cardNumbered } from "../model/lyrics";
-import { offerStanding, type LineOffer, type LineVerdict, type OfferStanding } from "../model/lineOffers";
+import { offerStanding, sectionNamed, type LineOffer, type LineVerdict, type OfferStanding, type UseLine, type VerdictKind } from "../model/lineOffers";
 
-export type UseLine = (offer: LineOffer, words: string) => void;
-
-const VERDICT_HEADS: Record<LineVerdict["kind"], string> = {
+const VERDICT_HEADS: Record<VerdictKind, string> = {
   fits: "Fits",
   fallsWrong: "Stress falls wrong",
   doesNotFit: "Doesn't fit the notes",
   notChecked: "Not checked",
 };
 
-const lineNamed = ({ section, line, sectionName }: LineOffer) => `${sectionName.trim() || `Section ${section + 1}`}, line ${line + 1}`;
+const lineNamed = (offer: LineOffer) => `${sectionNamed(offer)}, line ${offer.line + 1}`;
 
 function OfferedLineView({ words, verdict, standing, onUse }: { words: string; verdict: LineVerdict; standing: OfferStanding; onUse: (() => void) | null }) {
   const inCard = standing.kind === "inCard" && standing.words === words;

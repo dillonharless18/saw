@@ -58,13 +58,13 @@ const refusalOf = (more: Record<string, unknown>, cards = [card(["first line", "
 const offer = async (lines: string[], project: ProjectView, cards = [card(["first line", "blue sky"])]): Promise<LineOffer> => {
   const checked = lineOffersAsked(input({ lines }), cards);
   if ("refusal" in checked) throw new Error(checked.refusal);
-  return lineOffered(project, cards, checked.request, fakeEnglish);
+  return lineOffered(project, checked.request, fakeEnglish);
 };
 
 describe("what Claude asks to offer", () => {
   it("names the card, section and line counted from 1", () => {
     expect(lineOffersAsked(input(), [card(["first line", "blue sky"])])).toEqual({
-      request: { card: 4, section: 1, line: 1, lines: ["clear sky", "grey sky"], language: "en" } satisfies LineOffersAsked,
+      request: { card: 4, section: 1, line: 1, sectionName: "Verse 1", was: "blue sky", lines: ["clear sky", "grey sky"], language: "en" } satisfies LineOffersAsked,
     });
   });
 
@@ -146,6 +146,13 @@ describe("judging each line before it is offered", () => {
     expect(offered[1].verdict.kind).toBe("fits");
   });
 
+  it("tells the worst verdict of all the places the line is sung, whatever their order", async () => {
+    const onOneNote = sung("blue sky", 0, 4 * BEAT);
+    const { offered } = await offer(["the sky", "clear sky"], withNotes([onOneNote, ...blueSkyAt(4 * BAR)]));
+    expect(offered[0].verdict.kind).toBe("fallsWrong");
+    expect(offered[1].verdict.kind).toBe("doesNotFit");
+  });
+
   it("asks for every word's stresses in one batch", async () => {
     asked.length = 0;
     await offer(["clear sky", "grey sky"], project);
@@ -160,6 +167,7 @@ describe("what Claude and the saved chat are told", () => {
     expect(told).toContain('under line 2 of Verse 1 on lyrics card 4 ("blue sky")');
     expect(told).toContain('"the sky": stress falls wrong, "the" on Lead');
     expect(told).toContain('"clear sky": fits, its stresses fall right');
+    expect(lineOfferSaved({ ...offered, sectionName: "  " })).toContain("line 2 of Section 2 on lyrics card 4");
     expect(lineOfferSaved(offered)).toBe('Offered other lines for line 2 of Verse 1 on lyrics card 4 ("blue sky"): "the sky" (stress falls wrong), "clear sky" (fits)');
   });
 });
@@ -196,7 +204,9 @@ describe("using an offered line", () => {
 
   it("works on a card Claude wrote too", () => {
     const claudes = cardOf(4, 1_000, mine.yours);
-    expect(withLineUsed(claudes, offered, "grey sky", 2_000).yours.sections[1].lines[1]).toBe("grey sky");
+    const used = withLineUsed(claudes, offered, "grey sky", 2_000);
+    expect(used.yours.sections[1].lines[1]).toBe("grey sky");
+    expect(used.claudes).toEqual(claudes.claudes);
   });
 
   it("switches to another offered line, keeping the first one used as a version", () => {

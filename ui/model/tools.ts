@@ -1555,9 +1555,8 @@ export function offerLinesTool(
   return {
     spec: OFFER_LINES_SPEC,
     async run(input) {
-      const cards = lyricsKept();
-      const asked = requested(lineOffersAsked(input, cards));
-      const offer = await lineOffered(projectFrom(projectNow), cards, asked, stressSource());
+      const asked = requested(lineOffersAsked(input, lyricsKept()));
+      const offer = await lineOffered(projectFrom(projectNow), asked, stressSource());
       onOffered(offer);
       return lineOfferTold(offer);
     },

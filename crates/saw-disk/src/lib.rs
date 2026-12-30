@@ -14,6 +14,9 @@ use saw_core::storage::{SAFETY_COPY_FILE, SAFETY_COPY_FILE_LIMIT, SAFETY_COPY_FO
 use saw_core::{Project, SetAside, TaughtSounds, TrackId};
 
 pub mod export;
+mod versions;
+
+pub use versions::{KeptVersion, VersionToKeep, delete_version, keep_version, kept_versions, open_version, rename_version};
 
 pub fn save(folder: &Path, project: &Project) -> Result<(), StorageError> {
     write_whole(folder, PROJECT_FILE, &project_text_to_save(project)?)
@@ -24,6 +27,7 @@ pub fn save_carrying_audio(from: Option<&Path>, to: &Path, project: &Project) ->
     if let Some(from) = from.filter(|from| !is_the_same_folder(from, to)) {
         let mut carried = HashMap::new();
         audio_files_named(project).into_iter().try_for_each(|file| carry_audio(from, to, file, &mut carried))?;
+        versions::carry_versions(from, to, &mut carried)?;
     }
     write_whole(to, PROJECT_FILE, &text)
 }

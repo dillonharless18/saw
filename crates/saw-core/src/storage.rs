@@ -8,6 +8,7 @@ use serde::{Deserialize, Deserializer, Serialize};
 mod backups;
 mod safety_copy;
 mod taught_sounds;
+mod versions;
 
 pub use backups::{BACKUPS_FOLDER, BACKUPS_KEPT, BackupName, LocalTime, backup_label, backup_name_free, backups_beyond_kept, backups_newest_first};
 
@@ -20,6 +21,9 @@ pub use taught_sounds::{
     taught_sounds_text, taught_sounds_text_to_keep,
 };
 pub use taught_sounds::TAUGHT_SOUNDS_FILE_LIMIT;
+pub use versions::{
+    LONGEST_VERSION_NAME, NameRefused, VERSION_FILE, VERSION_FILE_LIMIT, VERSIONS_FOLDER, VersionRead, version_name_checked, version_read_from_bytes, version_text,
+};
 
 use crate::base64;
 use crate::sections::{Section, SectionId, Sections};

@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::time::SystemTime;
 
-use saw_core::storage::{LocalTime, VersionRead, backup_label, project_text_to_save};
+use saw_core::storage::{LocalTime, StorageError, VersionRead, backup_label, project_text_to_save};
 use saw_disk::{self as disk, KeptVersion, VersionToKeep};
 use serde::Serialize;
 
@@ -60,9 +60,9 @@ pub(crate) fn kept_in(state: &AppState, name: &str, at: LocalTime) -> Result<Vec
     listed_in(state)
 }
 
-fn refused_words(error: &saw_core::storage::StorageError) -> String {
+pub(crate) fn refused_words(error: &StorageError) -> String {
     match error {
-        saw_core::storage::StorageError::NotWritten(why) => why.clone(),
+        StorageError::NotWritten(why) | StorageError::NotRead(why) => why.clone(),
         error => error.to_string(),
     }
 }
@@ -77,21 +77,28 @@ pub(crate) fn keep_version(state: tauri::State<'_, AppState>, name: String) -> R
     kept_in(&state, &name, local_time_of(SystemTime::now()))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn rename_kept_version(state: tauri::State<'_, AppState>, id: String, name: String) -> Result<Vec<KeptVersionView>, String> {
     disk::rename_version(&song_folder(&state)?, &id, &name).map_err(|e| refused_words(&e))?;
     listed_in(&state)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub(crate) fn delete_kept_version(state: tauri::State<'_, AppState>, id: String) -> Result<Vec<KeptVersionView>, String> {
-    disk::delete_version(&song_folder(&state)?, &id).map_err(|e| format!("Could not delete the version: {e}"))?;
+    disk::delete_version(&song_folder(&state)?, &id).map_err(|e| format!("Could not delete the version: {}", refused_words(&e)))?;
     listed_in(&state)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_refusal_reaches_the_page_in_its_own_words() {
+        assert_eq!(refused_words(&StorageError::NotRead("that version is no longer kept".to_string())), "that version is no longer kept");
+        assert_eq!(refused_words(&StorageError::NotWritten("A version called \u{201c}x\u{201d} is already kept.".to_string())), "A version called \u{201c}x\u{201d} is already kept.");
+        assert!(refused_words(&StorageError::NotAProject).contains("not a SAW project"));
+    }
 
     #[test]
     fn the_page_sees_each_version_by_its_name_and_when_it_was_kept_or_why_it_cannot_be_read() {

@@ -82,6 +82,10 @@ impl BackupName {
         parts.next().is_none().then_some(BackupName { at, nth })
     }
 
+    pub fn at(&self) -> LocalTime {
+        self.at
+    }
+
     pub fn label(&self) -> String {
         let LocalTime { year, month, day, hour, minute, second } = self.at;
         let (hour_on_the_clock, half) = match hour {

@@ -16,7 +16,7 @@ use saw_core::{Project, SetAside, TaughtSounds, TrackId};
 pub mod export;
 mod versions;
 
-pub use versions::{KeptVersion, VersionToKeep, delete_version, keep_version, kept_versions, open_version, rename_version};
+pub use versions::{KeptVersion, VersionToKeep, delete_version, keep_version, kept_version_name, kept_versions, open_version, rename_version};
 
 pub fn save(folder: &Path, project: &Project) -> Result<(), StorageError> {
     write_whole(folder, PROJECT_FILE, &project_text_to_save(project)?)
@@ -455,18 +455,22 @@ fn copied_as_a_backup(folder: &Path, backups: &Path, name: &str) -> std::io::Res
         fs::remove_dir_all(&unfinished)?;
     }
     fs::create_dir(&unfinished)?;
-    let copied = [PROJECT_FILE, CHAT_FILE]
-        .into_iter()
-        .filter(|file| ordinary_file_inside(folder, &folder.join(file), BACKED_UP_FILE_CALLED).is_ok())
-        .try_for_each(|file| {
-            fs::copy(folder.join(file), unfinished.join(file))?;
-            File::open(unfinished.join(file))?.sync_all()
-        })
-        .and_then(|()| flush_folder_to_disk(&unfinished));
+    let copied = files_copied_into(folder, &unfinished, &[PROJECT_FILE, CHAT_FILE]);
     if copied.is_err() {
         let _ = fs::remove_dir_all(&unfinished);
     }
     copied
+}
+
+pub(crate) fn files_copied_into(from: &Path, unfinished: &Path, files: &[&str]) -> std::io::Result<()> {
+    files
+        .iter()
+        .filter(|file| ordinary_file_inside(from, &from.join(file), BACKED_UP_FILE_CALLED).is_ok())
+        .try_for_each(|file| {
+            fs::copy(from.join(file), unfinished.join(file))?;
+            File::open(unfinished.join(file))?.sync_all()
+        })
+        .and_then(|()| flush_folder_to_disk(unfinished))
 }
 
 const BACKED_UP_FILE_CALLED: &str = "file to back up";
@@ -490,12 +494,15 @@ pub fn open_backup(folder: &Path, name: &str) -> Result<Backup, StorageError> {
     if BackupName::read(name).is_none() {
         return Err(StorageError::NotRead(format!("“{name}” is not one of the song's backups")));
     }
-    let backup = folder.join(BACKUPS_FOLDER).join(name);
-    let opened = open_with_what_was_left_behind(&backup).map_err(|e| match e {
-        StorageError::NotAProject => StorageError::NotRead("that backup is no longer there".to_string()),
+    kept_copy_opened(&folder.join(BACKUPS_FOLDER).join(name), "that backup is no longer there")
+}
+
+pub(crate) fn kept_copy_opened(kept: &Path, missing: &str) -> Result<Backup, StorageError> {
+    let opened = open_with_what_was_left_behind(kept).map_err(|e| match e {
+        StorageError::NotAProject => StorageError::NotRead(missing.to_string()),
         e => e,
     })?;
-    let chat = open_chat(&backup, &opened.project.kit_tracks())?;
+    let chat = open_chat(kept, &opened.project.kit_tracks())?;
     Ok(Backup { opened, chat })
 }
 

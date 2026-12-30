@@ -38,10 +38,15 @@ export function KeptVersionsPanel({ bridge, saved, onOpen, onClose }: KeptVersio
     };
   }, [bridge]);
 
-  const backToTheList = () => {
-    setDoing(LISTING);
-    panel.current?.focus();
-  };
+  const keysGoBackTo = useRef<string | null>(null);
+  useEffect(() => {
+    const back = keysGoBackTo.current;
+    if (doing.kind !== "listing" || back === null) return;
+    keysGoBackTo.current = null;
+    const button = panel.current?.querySelector<HTMLElement>(`[data-keys-back="${CSS.escape(back)}"]`);
+    (button ?? panel.current)?.focus();
+  }, [doing, versions]);
+  const backToTheList = () => setDoing(LISTING);
   const changed = async (change: () => Promise<KeptVersion[]>) => {
     try {
       setVersions(await change());
@@ -74,11 +79,13 @@ export function KeptVersionsPanel({ bridge, saved, onOpen, onClose }: KeptVersio
               onOpen(id);
             }}
             onRename={(id) => {
+              keysGoBackTo.current = `rename ${id}`;
               setRefused(null);
               setDoing({ kind: "renaming", id });
             }}
             onRenamed={(id, name) => changed(() => bridge.renameKeptVersion(id, name))}
             onDelete={(id, title) => {
+              keysGoBackTo.current = `delete ${id}`;
               setRefused(null);
               setDoing({ kind: "deleting", id, title });
             }}
@@ -124,13 +131,13 @@ function VersionList({ versions, saved, renaming, onOpen, onRename, onRenamed, o
                   <span className="muted small">{shown.kept}</span>
                 </span>
                 <span className="kept-version-actions">
-                  <button type="button" disabled={!shown.opens} title={shown.whyNot ?? undefined} aria-label={`Open “${shown.title}”`} onClick={() => onOpen(version.id)}>
+                  <button type="button" disabled={!shown.opens} title={shown.whyNot ?? undefined} aria-label={`Open “${shown.called}”`} onClick={() => onOpen(version.id)}>
                     Open
                   </button>
-                  <button type="button" disabled={!shown.opens} title={shown.whyNot ?? undefined} aria-label={`Rename “${shown.title}”`} onClick={() => onRename(version.id)}>
+                  <button type="button" disabled={!shown.opens} title={shown.whyNot ?? undefined} aria-label={`Rename “${shown.called}”`} data-keys-back={`rename ${version.id}`} onClick={() => onRename(version.id)}>
                     Rename
                   </button>
-                  <button type="button" className="quiet" aria-label={`Delete “${shown.title}”…`} onClick={() => onDelete(version.id, shown.title)}>
+                  <button type="button" className="quiet" aria-label={`Delete “${shown.called}”…`} data-keys-back={`delete ${version.id}`} onClick={() => onDelete(version.id, shown.called)}>
                     Delete…
                   </button>
                 </span>
@@ -145,17 +152,20 @@ function VersionList({ versions, saved, renaming, onOpen, onRename, onRenamed, o
 
 function RenameForm({ was, onRenamed, onCancel }: { was: string; onRenamed(name: string): Promise<void>; onCancel(): void }) {
   const [name, setName] = useState(was);
+  const [renaming, setRenaming] = useState(false);
   return (
     <form
       className="kept-version-rename"
       onKeyDown={closingOnEscape(onCancel)}
       onSubmit={(event) => {
         event.preventDefault();
-        void onRenamed(name);
+        if (renaming) return;
+        setRenaming(true);
+        void onRenamed(name).finally(() => setRenaming(false));
       }}
     >
       <input autoFocus aria-label={`New name for “${was}”`} value={name} onFocus={(event) => event.currentTarget.select()} onChange={(event) => setName(event.target.value)} />
-      <button type="submit" className="primary" disabled={name.trim() === ""}>
+      <button type="submit" className="primary" disabled={renaming || name.trim() === ""}>
         Rename
       </button>
       <button type="button" className="quiet" onClick={onCancel}>

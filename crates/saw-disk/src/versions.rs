@@ -1,15 +1,15 @@
 use std::collections::HashMap;
-use std::fs::{self, File};
+use std::fs;
 use std::path::{Path, PathBuf};
 
 use saw_core::storage::{
-    BackupName, CHAT_FILE, LocalTime, PROJECT_FILE, StorageError, VERSION_FILE, VERSION_FILE_LIMIT, VERSIONS_FOLDER, VersionRead, audio_files_named,
+    BackupName, CHAT_FILE, LocalTime, PROJECT_FILE, PROJECT_FILE_LIMIT, StorageError, VERSION_FILE, VERSION_FILE_LIMIT, VERSIONS_FOLDER, VersionRead, audio_files_named,
     backup_name_free, backups_newest_first, opened_from_saved_bytes, version_name_checked, version_read_from_bytes, version_text,
 };
 
 use crate::{
-    Backup, FileIdentity, UNFINISHED_SUFFIX, audio_file_in, Writing, carry_audio, flush_folder_to_disk, inside, is_a_folder, names_in, open_chat, open_with_what_was_left_behind,
-    read_whole, write_and_flush_to_disk, write_into_folder,
+    Backup, FileIdentity, UNFINISHED_SUFFIX, Writing, audio_file_in, carry_audio, files_copied_into, flush_folder_to_disk, inside, is_a_folder, kept_copy_opened,
+    names_in, read_whole, write_and_flush_to_disk, write_into_folder,
 };
 
 const REMOVING_SUFFIX: &str = ".removing";
@@ -58,11 +58,15 @@ fn refused(why: impl std::fmt::Display) -> StorageError {
 }
 
 pub fn keep_version(folder: &Path, to_keep: VersionToKeep, at: LocalTime) -> Result<KeptVersion, StorageError> {
+    if !folder.is_dir() {
+        return Err(refused("the song's folder is no longer there"));
+    }
     let taken = names_kept(folder);
     let name = version_name_checked(to_keep.name, taken.iter().map(String::as_str)).map_err(refused)?;
     let versions = versions_folder(folder);
-    fs::create_dir_all(&versions).map_err(refused)?;
-    inside(folder, &versions, VERSIONS_FOLDER_CALLED).map_err(refused)?;
+    let not_kept = |e: std::io::Error| refused(format!("the version could not be kept: {e}"));
+    fs::create_dir_all(&versions).map_err(not_kept)?;
+    inside(folder, &versions, VERSIONS_FOLDER_CALLED).map_err(not_kept)?;
     clear_what_was_left_unfinished(&versions);
     let id = backup_name_free(at, |id| versions.join(id).exists());
     let unfinished = versions.join(format!("{id}{UNFINISHED_SUFFIX}"));
@@ -118,22 +122,22 @@ pub fn delete_version(folder: &Path, id: &str) -> Result<(), StorageError> {
     let version = kept_version_folder(folder, id)?;
     let versions = versions_folder(folder);
     let removing = versions.join(format!("{id}{REMOVING_SUFFIX}"));
+    let not_deleted = |e: std::io::Error| refused(format!("the version could not be deleted: {e}"));
     if is_a_folder(&removing) {
-        fs::remove_dir_all(&removing).map_err(refused)?;
+        fs::remove_dir_all(&removing).map_err(not_deleted)?;
     }
-    fs::rename(&version, &removing).and_then(|()| flush_folder_to_disk(&versions)).map_err(refused)?;
+    fs::rename(&version, &removing).and_then(|()| flush_folder_to_disk(&versions)).map_err(not_deleted)?;
     let _ = fs::remove_dir_all(&removing);
     Ok(())
 }
 
 pub fn open_version(folder: &Path, id: &str) -> Result<Backup, StorageError> {
-    let version = kept_version_folder(folder, id)?;
-    let opened = open_with_what_was_left_behind(&version).map_err(|e| match e {
-        StorageError::NotAProject => StorageError::NotRead("its song file is missing".to_string()),
-        e => e,
-    })?;
-    let chat = open_chat(&version, &opened.project.kit_tracks())?;
-    Ok(Backup { opened, chat })
+    kept_copy_opened(&kept_version_folder(folder, id)?, "its song file is missing")
+}
+
+pub fn kept_version_name(folder: &Path, id: &str) -> Option<String> {
+    let version = kept_version_folder(folder, id).ok()?;
+    version_read_in(&version).name().map(str::to_string)
 }
 
 pub(crate) fn carry_versions(from: &Path, to: &Path, carried: &mut HashMap<FileIdentity, PathBuf>) -> Result<(), StorageError> {
@@ -144,42 +148,47 @@ pub(crate) fn carry_versions(from: &Path, to: &Path, carried: &mut HashMap<FileI
     }
     let to_versions = versions_folder(to);
     fs::create_dir_all(&to_versions).map_err(refused)?;
-    ids.iter().try_for_each(|id| carry_version(from, &from_versions.join(id), &to_versions, id, carried))
+    ids.iter().try_for_each(|id| carry_version(from, &from_versions.join(id), to, id, carried))
 }
 
-fn carry_version(from: &Path, version: &Path, to_versions: &Path, id: &str, carried: &mut HashMap<FileIdentity, PathBuf>) -> Result<(), StorageError> {
+fn carry_version(from: &Path, version: &Path, to: &Path, id: &str, carried: &mut HashMap<FileIdentity, PathBuf>) -> Result<(), StorageError> {
     let called = match version_read_in(version) {
         VersionRead::Named(name) => format!("\u{201c}{name}\u{201d}"),
         _ => format!("kept {id}"),
     };
     let not_carried = |why: String| refused(format!("the version {called} could not be copied: {why}"));
-    let to = to_versions.join(id);
-    if !is_a_folder(&to) {
-        let unfinished = to_versions.join(format!("{id}{UNFINISHED_SUFFIX}"));
+    let to_versions = versions_folder(to);
+    if let Some(free) = place_to_carry(version, &to_versions, id) {
+        let unfinished = to_versions.join(format!("{free}{UNFINISHED_SUFFIX}"));
         let _ = fs::remove_dir_all(&unfinished);
-        copied_folder_then_moved(version, &unfinished, &to, to_versions).map_err(|e| not_carried(e.to_string()))?;
+        copied_folder_then_moved(version, &unfinished, &to_versions.join(&free), &to_versions).map_err(|e| not_carried(e.to_string()))?;
     }
-    let Some(project) = fs::read(version.join(PROJECT_FILE)).ok().and_then(|bytes| opened_from_saved_bytes(bytes).ok()) else {
+    let Some(project) = read_whole(version, PROJECT_FILE, &PROJECT_FILE_LIMIT).ok().and_then(|bytes| opened_from_saved_bytes(bytes).ok()) else {
         return Ok(());
     };
-    let destination = to_versions.parent().unwrap_or(to_versions);
     audio_files_named(&project.project)
         .into_iter()
         .filter(|file| audio_file_in(from, file).is_file())
-        .try_for_each(|file| carry_audio(from, destination, file, carried))
+        .try_for_each(|file| carry_audio(from, to, file, carried))
         .map_err(|e| not_carried(e.to_string()))
+}
+
+fn place_to_carry(version: &Path, to_versions: &Path, id: &str) -> Option<String> {
+    let there = to_versions.join(id);
+    if !is_a_folder(&there) {
+        return Some(id.to_string());
+    }
+    let same = |file: &str| matches!((fs::read(version.join(file)), fs::read(there.join(file))), (Ok(one), Ok(other)) if one == other);
+    if [PROJECT_FILE, CHAT_FILE, VERSION_FILE].into_iter().all(same) {
+        return None;
+    }
+    let read = BackupName::read(id)?;
+    Some(backup_name_free(read.at(), |free| to_versions.join(free).exists()))
 }
 
 fn copied_folder_then_moved(version: &Path, unfinished: &Path, to: &Path, to_versions: &Path) -> std::io::Result<()> {
     fs::create_dir(unfinished)?;
-    let copied = [PROJECT_FILE, CHAT_FILE, VERSION_FILE]
-        .into_iter()
-        .filter(|file| version.join(file).is_file())
-        .try_for_each(|file| {
-            fs::copy(version.join(file), unfinished.join(file))?;
-            File::open(unfinished.join(file))?.sync_all()
-        })
-        .and_then(|()| flush_folder_to_disk(unfinished))
+    let copied = files_copied_into(version, unfinished, &[PROJECT_FILE, CHAT_FILE, VERSION_FILE])
         .and_then(|()| fs::rename(unfinished, to))
         .and_then(|()| flush_folder_to_disk(to_versions));
     if copied.is_err() {

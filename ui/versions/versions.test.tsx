@@ -93,6 +93,20 @@ describe("File ▸ Keep This Version…", () => {
     expect(keepSheet()).toBeNull();
     expect(bridge.versionsKept["My Song"] ?? []).toEqual([]);
   });
+
+  it("waits while Claude is answering, and says why", async () => {
+    const bridge = createFakeBridge(project);
+    bridge.savedAs = "My Song";
+    const provider = createScriptedProvider();
+    provider.gate = new Promise<void>(() => {});
+    await renderLoaded(<App bridge={bridge} createProvider={() => provider} />);
+    await userEvent.setup().type(screen.getByLabelText("Ask Claude"), "hello{Enter}");
+
+    await act(async () => bridge.chooseFromFileMenu("keepVersion"));
+
+    expect(keepSheet()).toBeNull();
+    expect(screen.getByRole("alert").textContent).toMatch(/before keeping a version/);
+  });
 });
 
 describe("File ▸ Kept Versions…", () => {
@@ -148,6 +162,7 @@ describe("File ▸ Kept Versions…", () => {
     await user.keyboard("first draft{Enter}");
 
     expect(await within(panel()!).findByText("first draft")).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(within(panel()!).getByRole("button", { name: "Rename “first draft”" })));
     expect(bridge.versionsKept["My Song"]?.map((version) => version.name)).toEqual(["second", "first draft"]);
   });
 
@@ -159,6 +174,7 @@ describe("File ▸ Kept Versions…", () => {
 
     expect(within(panel()!).getByText("first")).toBeTruthy();
     expect(bridge.versionsKept["My Song"]?.[1]?.name).toBe("first");
+    expect(document.activeElement).toBe(within(panel()!).getByRole("button", { name: "Rename “first”" }));
     await user.keyboard("{Escape}");
     expect(panel()).toBeNull();
   });
@@ -174,6 +190,7 @@ describe("File ▸ Kept Versions…", () => {
 
     expect(within(panel()!).queryByRole("alertdialog")).toBeNull();
     expect(bridge.versionsKept["My Song"]).toHaveLength(2);
+    expect(document.activeElement).toBe(within(panel()!).getByRole("button", { name: "Delete “first”…" }));
   });
 
   it("deletes the version only when Delete Version is pressed", async () => {
@@ -193,9 +210,10 @@ describe("File ▸ Kept Versions…", () => {
     await choose("keptVersions");
 
     expect(await within(panel()!).findByText("Can’t be read")).toBeTruthy();
-    expect(within(panel()!).getByRole("button", { name: "Open “Can’t be read”" })).toHaveProperty("disabled", true);
-    expect(within(panel()!).getByRole("button", { name: "Rename “Can’t be read”" })).toHaveProperty("disabled", true);
-    expect(within(panel()!).getByRole("button", { name: "Delete “Can’t be read”…" })).toHaveProperty("disabled", false);
+    const called = "Can’t be read, Dec 17, 2026 at 2:03:22 PM";
+    expect(within(panel()!).getByRole("button", { name: `Open “${called}”` })).toHaveProperty("disabled", true);
+    expect(within(panel()!).getByRole("button", { name: `Rename “${called}”` })).toHaveProperty("disabled", true);
+    expect(within(panel()!).getByRole("button", { name: `Delete “${called}”…` })).toHaveProperty("disabled", false);
   });
 
   it("on a song never saved says versions start once it is saved", async () => {

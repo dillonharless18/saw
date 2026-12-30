@@ -17,12 +17,12 @@ const OPENED = "project opened";
 const NOT_REOPENED = "project not reopened";
 const SETTINGS_SET_ASIDE = "settings set aside";
 const CLAUDE_ANSWERING = "claude answering";
-type BroughtBack = { readonly backup: string } | { readonly version: string };
-
 const openedNotice = (words: string | null) => (words === null ? emptied : said(OPENED, words));
 
 const CLAUDE_IS_ANSWERING =
   "Claude is answering. Stop it (⌘.) or wait for it to finish before starting or opening a project.";
+
+type BroughtBack = { readonly backup: string } | { readonly version: string };
 
 export interface ProjectFilesShell {
   readonly bridge: Bridge;

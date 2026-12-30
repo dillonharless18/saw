@@ -354,14 +354,14 @@ fn version_opened(
     ask: impl FnMut(&RevertAsked) -> bool,
     on_step: impl FnMut(PluginsStarted),
 ) -> Result<Option<OpenedSession>, String> {
-    let kept = disk::open_version(folder, id).map_err(|e| could_not_open_the_version_words(&e))?;
-    let name = disk::kept_versions(folder).into_iter().find(|version| version.id == id).and_then(|version| version.read.name().map(str::to_string)).unwrap_or_default();
+    let kept = disk::open_version(folder, id).map_err(|e| could_not_open_the_version_words(&crate::versions::refused_words(&e)))?;
+    let name = disk::kept_version_name(folder, id).unwrap_or_default();
     let label = storage::backup_label(id).unwrap_or_else(|| id.to_string());
     brought_back_asking(state, folder, kept, |unsaved| RevertAsked { to: Reverting::ToVersion { name: name.clone(), label: label.clone() }, unsaved }, ask, on_step)
 }
 
 fn could_not_open_the_version_words(why: &dyn std::fmt::Display) -> String {
-    format!("Could not open the version: {why}")
+    format!("Could not open the version: {why}.")
 }
 
 fn reverted(

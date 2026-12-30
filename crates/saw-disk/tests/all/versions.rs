@@ -238,3 +238,57 @@ fn a_version_kept_is_read_back_with_its_conversation_as_written() {
 
     assert_eq!(chat.entries, said("one"));
 }
+
+#[test]
+fn a_song_whose_folder_is_gone_keeps_no_version_and_makes_no_folder() {
+    let folder = saw_test_folders::scratch("versions-gone").join("Song.saw");
+
+    assert!(kept(&folder, "x", &four_four_bars_long(4), &[], 0).unwrap_err().contains("the song's folder is no longer there"));
+    assert!(!folder.exists());
+}
+
+#[test]
+fn save_as_over_a_folder_holding_another_version_of_the_same_second_keeps_both() {
+    let scratch = saw_test_folders::scratch("versions-save-as-clash");
+    let (old, new) = (scratch.join("Song.saw"), scratch.join("Other.saw"));
+    disk::save(&old, &four_four_bars_long(4)).unwrap();
+    disk::save(&new, &four_four_bars_long(2)).unwrap();
+    kept(&old, "ours", &four_four_bars_long(4), &[], 0).unwrap();
+    kept(&new, "theirs", &four_four_bars_long(2), &[], 0).unwrap();
+
+    disk::save_carrying_audio(Some(&old), &new, &four_four_bars_long(4)).unwrap();
+
+    assert_eq!(kept_versions(&new), [named("2026-12-17 14.03.22 2", "ours"), named("2026-12-17 14.03.22", "theirs")]);
+}
+
+#[test]
+fn save_as_again_over_the_same_copy_carries_no_version_twice() {
+    let scratch = saw_test_folders::scratch("versions-save-as-twice");
+    let (old, new) = (scratch.join("Song.saw"), scratch.join("Song copy.saw"));
+    disk::save(&old, &four_four_bars_long(4)).unwrap();
+    let version = kept(&old, "ours", &four_four_bars_long(4), &[], 0).unwrap();
+
+    disk::save_carrying_audio(Some(&old), &new, &four_four_bars_long(4)).unwrap();
+    disk::save_carrying_audio(Some(&old), &new, &four_four_bars_long(4)).unwrap();
+
+    assert_eq!(kept_versions(&new), [version]);
+}
+
+#[cfg(unix)]
+#[test]
+fn save_as_copies_no_file_a_kept_version_only_links_to() {
+    let scratch = saw_test_folders::scratch("versions-save-as-link");
+    let (old, new) = (scratch.join("Song.saw"), scratch.join("Song copy.saw"));
+    disk::save(&old, &four_four_bars_long(4)).unwrap();
+    let version = kept(&old, "linked", &four_four_bars_long(4), &[], 0).unwrap();
+    let outside = scratch.join("private.txt");
+    fs::write(&outside, "not the song's").unwrap();
+    let chat = old.join(VERSIONS_FOLDER).join(&version.id).join(saw_core::storage::CHAT_FILE);
+    fs::remove_file(&chat).unwrap();
+    std::os::unix::fs::symlink(&outside, &chat).unwrap();
+
+    disk::save_carrying_audio(Some(&old), &new, &four_four_bars_long(4)).unwrap();
+
+    assert!(!new.join(VERSIONS_FOLDER).join(&version.id).join(saw_core::storage::CHAT_FILE).exists());
+    assert_eq!(kept_versions(&new), [version]);
+}

@@ -326,7 +326,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     else windows.openSettings();
   };
   const writeWith = useArrangementMenus({ bridge, whole, answers: windows.menusAnswer, chooseTrack, showSetting, saveLayoutAs: () => windows.setSavingLayout(true) });
-  const versions = useKeptVersions({ savedFirst: files.savedFirst, openVersion: files.openVersion });
+  const versions = useKeptVersions({ savedFirst: files.savedFirst, openVersion: files.openVersion, claudeBusy, tell });
   useFileMenu(bridge, windows.menusAnswer, {
     new: files.openNewDialog,
     open: files.open,

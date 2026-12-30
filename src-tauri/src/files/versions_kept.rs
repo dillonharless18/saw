@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use saw_core::storage::{ChatEntry, LocalTime, PROJECT_FILE, Speaker};
+use saw_core::storage::{CHAT_FILE, ChatEntry, LocalTime, PROJECT_FILE, Speaker};
 use saw_core::{Command, Project, Session, TimeSignature};
 use saw_disk as disk;
 
@@ -120,6 +120,7 @@ fn more_than_ten_saves_later_the_named_version_is_still_there_and_opens_as_it_wa
         song.saved_at(f64::from(bpm));
     }
     let saved = std::fs::read(song.folder.join(PROJECT_FILE)).unwrap();
+    let chat_saved = std::fs::read(song.folder.join(CHAT_FILE)).unwrap();
 
     let (opened, asked) = song.opened(&id, true);
 
@@ -132,6 +133,7 @@ fn more_than_ten_saves_later_the_named_version_is_still_there_and_opens_as_it_wa
     assert!(song.unsaved(), "marked unsaved");
     assert_eq!(saved_chat(&song.state).unwrap().map(|chat| chat.entries), Some(said("before the new chorus")));
     assert_eq!(std::fs::read(song.folder.join(PROJECT_FILE)).unwrap(), saved, "nothing on disk changes until Save");
+    assert_eq!(std::fs::read(song.folder.join(CHAT_FILE)).unwrap(), chat_saved);
     assert_eq!(crate::files::known_folder(&song.state).unwrap(), Some(song.folder.clone()));
 }
 
@@ -156,5 +158,5 @@ fn a_version_no_longer_kept_says_so_when_opened() {
 
     let refused = version_opened(&song.state, &song.folder, "2026-12-17 14.03.22", |_| true, |_| {});
 
-    assert_eq!(refused.err(), Some("Could not open the version: it could not be read: that version is no longer kept".to_string()));
+    assert_eq!(refused.err(), Some("Could not open the version: that version is no longer kept.".to_string()));
 }

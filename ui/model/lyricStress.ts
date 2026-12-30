@@ -129,21 +129,29 @@ function spelledStep(syllables: readonly SungSyllable[], keys: readonly string[]
 const stepFrom = (syllables: readonly SungSyllable[], keys: readonly string[], place: Place): Step | null =>
   syllables[place.syllableAt].shared ? sharedStep(syllables[place.syllableAt], keys, place) : spelledStep(syllables, keys, place);
 
-export function wordsLinedUp(syllables: readonly SungSyllable[], text: string, meter: Meter): LinedUp {
-  const keys = keysOfText(text);
+type LinedUpFrom = { words: SungWord[]; after: Place } | { stuckAt: Place };
+
+function linedUpFrom(syllables: readonly SungSyllable[], keys: readonly string[], from: Place): LinedUpFrom {
   const words: SungWord[] = [];
-  let place: Place = { syllableAt: 0, keyAt: 0 };
+  let place = from;
   while (place.syllableAt < syllables.length && place.keyAt < keys.length) {
     const step = stepFrom(syllables, keys, place);
-    if (!step) {
-      const first = syllables[place.syllableAt];
-      return { mismatch: `the word "${keys[place.keyAt]}" does not match the syllables sung from ${barBeatOf(first.startTick, meter)} ("${first.text}")` };
-    }
+    if (!step) return { stuckAt: place };
     words.push(step.word);
     place = step.after;
   }
-  const left = syllables.at(place.syllableAt);
-  return left ? { mismatch: `the words ran out before the syllable "${left.text}" at ${barBeatOf(left.startTick, meter)}` } : { words };
+  return { words, after: place };
+}
+
+export function wordsLinedUp(syllables: readonly SungSyllable[], text: string, meter: Meter): LinedUp {
+  const keys = keysOfText(text);
+  const linedUp = linedUpFrom(syllables, keys, { syllableAt: 0, keyAt: 0 });
+  if ("stuckAt" in linedUp) {
+    const first = syllables[linedUp.stuckAt.syllableAt];
+    return { mismatch: `the word "${keys[linedUp.stuckAt.keyAt]}" does not match the syllables sung from ${barBeatOf(first.startTick, meter)} ("${first.text}")` };
+  }
+  const left = syllables.at(linedUp.after.syllableAt);
+  return left ? { mismatch: `the words ran out before the syllable "${left.text}" at ${barBeatOf(left.startTick, meter)}` } : { words: linedUp.words };
 }
 
 export const barOf = (tick: number, meter: Meter) => Math.floor(tick / meter.ticksPerBar) + 1;

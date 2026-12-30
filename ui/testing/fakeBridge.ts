@@ -452,6 +452,7 @@ export const emptyProject: ProjectView = {
   paneWidths: DEFAULT_PANE_WIDTHS,
   songMapHeight: SONG_MAP_HEIGHT_AS_BUILT,
   arrangement: "write",
+  sections: [],
   masterVolume: MASTER_AT_REST,
   masterVolumeCurve: [],
   buses: [],
@@ -1253,6 +1254,10 @@ const ALWAYS_LEAVES_THE_NOTES_ALONE: Record<EditCommand["type"], boolean> = {
   removeBus: true,
   routeTrack: true,
   setBusPan: true,
+  addSection: true,
+  renameSection: true,
+  setSectionRange: true,
+  removeSection: true,
 };
 
 const CLIP_EDITS_THAT_LEAVE_AUDIO_CLIPS_NOTES_ALONE: ReadonlySet<EditCommand["type"]> = new Set(["moveClip", "deleteClip", "duplicateClip", "splitClip", "resizeClip", "loopClip"]);

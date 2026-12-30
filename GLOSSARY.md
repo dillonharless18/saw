@@ -170,6 +170,10 @@ _Avoid_: Copy, ghost, echo (an echo is a delay), pass
 A slim strip above the piano roll that shows the whole song at once: one thin row per track with its clips as blocks, the showing track's row lit, the cycle as a bracket and the playhead. A click on a block shows that track at that clip's bar, with the clip selected. It is the overview of the piano roll's view, not the arrangement view. The track list's Song map switch shows it; it is saved with the project as `clips_shown`, and Claude switches it with set_view's `clips_strip`.
 _Avoid_: Clips strip, clips bar, overview, arrangement (the arrangement view is another view)
 
+**Section**:
+A named stretch of the song (Intro, Verse 1, Chorus 2), held in ticks from where it starts to where it ends. It belongs to the song, not to a track. Sections are kept in song order and never overlap; a gap between two is allowed, and so are two with one name, told apart by their bars. Its **kind** (intro, verse, pre-chorus, chorus, bridge, break, tag, outro or other) comes from its name, without its number, and gives its colour. Adding, renaming, changing the range of or removing one is one Undo each and never touches the music. Saved with the song from file version 20 (ADR 199). The code calls them `Section`, `SectionKind` and `Sections`.
+_Avoid_: Marker, arrangement marker (Logic's word), region, part
+
 ### Mixing
 
 **Effect**:

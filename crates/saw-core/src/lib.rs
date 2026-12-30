@@ -793,6 +793,7 @@ pub struct Project {
     master_volume: u8,
     master_volume_curve: Curve,
     master: Strip,
+    sections: Sections,
     next_id: u32,
 }
 
@@ -832,6 +833,7 @@ impl Project {
             master_volume: MASTER_AT_REST,
             master_volume_curve: Curve::EMPTY,
             master: Strip::AT_REST,
+            sections: Sections::default(),
             next_id: 1,
         };
         Self { loop_range: project.whole_project_cycle(), ..project }
@@ -1245,6 +1247,7 @@ mod record_input;
 mod recorded;
 mod repeats;
 mod scale;
+mod sections;
 mod sends;
 mod session;
 pub mod singer;
@@ -1294,6 +1297,7 @@ pub use glide::{GlideTime, MAX_GLIDE_MS};
 pub use pan::{HARD_SIDE, Pan};
 pub use strip::{EffectSlot, EffectSlotId, MAX_CURVES_ON_AN_EFFECT, MAX_EFFECTS, Strip, StripKey, StripSetting};
 pub use buses::{Bus, BusId, MAX_BUSES, Output};
+pub use sections::{MAX_SECTION_NAME_CHARS, MAX_SECTIONS, Section, SectionId, SectionKind, SectionRefusal, Sections};
 pub use sends::{LOUDEST_SEND, Send, SendAmount, SendRefusal, TakenSend};
 pub use reverb_left_behind::{ReverbLeftBehind, SentToTheReverb, StripSending};
 pub use history::History;

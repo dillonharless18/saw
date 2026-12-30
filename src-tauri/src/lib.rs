@@ -1204,7 +1204,7 @@ mod tests {
     use super::*;
     use crate::view::{KeyView, WhySetAsideDto};
     use crate::testing::{DEMO_BAR_1_REWRITE, demo_session, edit_result, keys_of, note, page_json, rewrite_bar_1};
-    use saw_core::{Automated, AutomationPoint, BusId, Clip, ClipId, ClipPlacement, CurveEdit, Cycling, Hearing, KINDS_OF_CHANGE, Key, Lyric, MissingAudio, Note, NotesWrite, PADS, SOUNDS, StripKey, TrackChange, TrackColour, Transform, TransformTarget, Which, WhySetAside};
+    use saw_core::{Automated, AutomationPoint, BusId, Clip, ClipId, ClipPlacement, CurveEdit, Cycling, Hearing, KINDS_OF_CHANGE, Key, Lyric, MissingAudio, Note, NotesWrite, PADS, SOUNDS, SectionId, StripKey, TrackChange, TrackColour, Transform, TransformTarget, Which, WhySetAside};
 
     fn edit(json: &str) -> Result<Command, String> {
         Command::try_from(serde_json::from_str::<CommandDto>(json).expect("the page's words for an edit"))
@@ -1488,6 +1488,19 @@ mod tests {
         assert_eq!(edit(r#"{"type":"setTrackColour","trackId":4,"colour":"teal"}"#), Ok(Command::SetTrackColour { track: TrackId(4), colour: TrackColour::Teal }));
         assert_eq!(edit(r#"{"type":"removeTrack","trackId":4}"#), Ok(Command::RemoveTrack { track: TrackId(4) }));
         assert_eq!(edit(r#"{"type":"moveTrack","trackId":4,"place":0}"#), Ok(Command::MoveTrack { track: TrackId(4), place: 0 }));
+        assert_eq!(
+            edit(r#"{"type":"addSection","name":"Chorus 1","startTick":7680,"endTick":15360}"#),
+            Ok(Command::AddSection { name: "Chorus 1".to_string(), start_tick: 7680, end_tick: 15360 })
+        );
+        assert_eq!(
+            edit(r#"{"type":"renameSection","sectionId":5,"name":"Bridge"}"#),
+            Ok(Command::RenameSection { section: SectionId(5), name: "Bridge".to_string() })
+        );
+        assert_eq!(
+            edit(r#"{"type":"setSectionRange","sectionId":5,"startTick":0,"endTick":3840}"#),
+            Ok(Command::SetSectionRange { section: SectionId(5), start_tick: 0, end_tick: 3840 })
+        );
+        assert_eq!(edit(r#"{"type":"removeSection","sectionId":5}"#), Ok(Command::RemoveSection { section: SectionId(5) }));
         assert_eq!(edit(r#"{"type":"splitClip","clipId":3,"bar":9}"#), Ok(Command::SplitClip { clip: ClipId(3), bar: 9 }));
         assert_eq!(
             edit(r#"{"type":"renameClip","clipId":3,"name":"Fill"}"#),
@@ -1825,7 +1838,7 @@ mod tests {
             keys_of(&project),
             [
                 "arrangement", "buses", "clipsShown", "countInOn", "cycleOn", "cycleRange", "doneSteps", "edition", "effectKnobs", "gridTicks", "key", "keySnap", "kindsOfChange", "lengthBars", "lengthTicks", "lens", "masterEffectSlots", "masterEffects", "masterEffectsOn", "masterVolume", "masterVolumeCurve", "metronomeOn", "notes", "othersShown", "pads", "paneWidths", "placeStresses", "proposal",
-                "recordInput", "recordSnap", "redoStep", "repeats", "restVolume", "setAside", "songMapHeight", "songStresses", "soundMenus", "sounds", "stressOverrides", "syllableSplits", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "tone", "toolbarHidden", "trackHeads", "trackId",
+                "recordInput", "recordSnap", "redoStep", "repeats", "restVolume", "sections", "setAside", "songMapHeight", "songStresses", "soundMenus", "sounds", "stressOverrides", "syllableSplits", "tempoBpm", "ticksPerBar", "ticksPerBeat", "timeSignature", "tone", "toolbarHidden", "trackHeads", "trackId",
                 "tracks", "unsaved", "wordWays",
             ]
         );
@@ -1848,6 +1861,21 @@ mod tests {
             ["clipId", "durationTicks", "lyric", "noteId", "pitch", "startTick", "trackId", "velocity"]
         );
         assert!(project["key"].is_null() && project["proposal"].is_null() && project["redoStep"].is_null());
+    }
+
+    #[test]
+    fn the_page_is_sent_each_section_in_song_order_with_its_kind() {
+        let mut session = demo_session();
+        let bar = session.project().time_signature().ticks_per_bar();
+        session.edit(vec![Command::AddSection { name: "Chorus 2".to_string(), start_tick: 4 * bar, end_tick: 8 * bar }]).unwrap();
+        session.edit(vec![Command::AddSection { name: "Pre-chorus".to_string(), start_tick: 0, end_tick: 2 * bar }]).unwrap();
+
+        let project = page_json(ProjectView::of(&session));
+
+        let sections = project["sections"].as_array().unwrap();
+        assert_eq!(keys_of(&sections[0]), ["endTick", "id", "kind", "name", "startTick"]);
+        assert_eq!((sections[0]["name"].as_str(), sections[0]["kind"].as_str(), sections[0]["endTick"].as_u64()), (Some("Pre-chorus"), Some("preChorus"), Some(2 * bar)));
+        assert_eq!((sections[1]["name"].as_str(), sections[1]["kind"].as_str(), sections[1]["startTick"].as_u64()), (Some("Chorus 2"), Some("chorus"), Some(4 * bar)));
     }
 
     #[test]

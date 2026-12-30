@@ -35,6 +35,8 @@ mod clips_proposed;
 mod clips_shown;
 mod instant_jumps;
 mod plugins_not_running;
+mod sections;
+mod sections_saved;
 mod selected_points;
 mod sound_menus;
 mod sound_settings;

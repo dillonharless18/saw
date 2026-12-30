@@ -22,6 +22,8 @@ pub use taught_sounds::{
 pub use taught_sounds::TAUGHT_SOUNDS_FILE_LIMIT;
 
 use crate::base64;
+use crate::sections::{Section, SectionId, Sections};
+use crate::CommandError;
 use crate::clock::FrameClock;
 use crate::commands::{clip_lengths, clips_overlap_on, looped_clip_shorter_than_a_beat};
 use crate::sound_settings::tweak_kept;
@@ -42,7 +44,7 @@ pub const PROJECT_FILE: &str = "project.json";
 pub const FOLDER_EXTENSION: &str = "saw";
 
 const PROJECT_FORMAT: &str = "saw-project";
-const PROJECT_VERSION: u64 = 19;
+const PROJECT_VERSION: u64 = 20;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum StorageError {
@@ -140,9 +142,30 @@ struct ProjectFile {
     master_effects: Vec<EffectFile>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     buses: Vec<BusFile>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    sections: Vec<SectionFile>,
     tracks: Vec<TrackFile>,
     clips: Vec<ClipFile>,
     next_id: u32,
+}
+
+#[derive(Serialize, Deserialize)]
+struct SectionFile {
+    id: u32,
+    name: String,
+    start_tick: u64,
+    end_tick: u64,
+}
+
+impl From<&Section> for SectionFile {
+    fn from(section: &Section) -> Self {
+        SectionFile { id: section.id.0, name: section.name.clone(), start_tick: section.start_tick, end_tick: section.end_tick }
+    }
+}
+
+fn into_sections(listed: Vec<SectionFile>) -> Result<Sections, StorageError> {
+    let sections = listed.into_iter().map(|file| Section { id: SectionId(file.id), name: file.name, start_tick: file.start_tick, end_tick: file.end_tick }).collect();
+    Sections::read(sections).map_err(|refusal| damaged(format!("its sections: {}", CommandError::Section(refusal))))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -621,6 +644,7 @@ impl Project {
             master_volume_curve: points_file(&self.master_volume_curve),
             master_effects: effect_files(&self.master),
             buses: self.buses.iter().map(BusFile::from).collect(),
+            sections: self.sections.in_song_order().iter().map(SectionFile::from).collect(),
             tracks: self.tracks.iter().map(TrackFile::from).collect(),
             clips: self.clips.iter().map(ClipFile::from).collect(),
             next_id: self.next_id,
@@ -1289,7 +1313,13 @@ impl ProjectFile {
         check_track_count(self.tracks.len())?;
         check_effect_count(effects_listed(&self.tracks, &self.buses, &self.master_effects).count())?;
         check_ticks_within_reach(&self.tracks, &self.clips)?;
-        check_ids_given_out_once(ids_drawn_from_the_shared_counter(&self.tracks, &self.buses, &self.clips).chain(effect_slot_ids(&self.tracks, &self.buses, &self.master_effects)), self.next_id)?;
+        check_ids_given_out_once(
+            ids_drawn_from_the_shared_counter(&self.tracks, &self.buses, &self.clips)
+                .chain(effect_slot_ids(&self.tracks, &self.buses, &self.master_effects))
+                .chain(self.sections.iter().map(|section| section.id)),
+            self.next_id,
+        )?;
+        let sections = into_sections(self.sections)?;
         let clips = hits_read_through(pad_at, self.clips, &clips_on_kit_tracks(&self.tracks));
         let clips = into_clips(clips, &track_names_by_clip(&self.tracks))?;
         let buses = into_buses(self.buses)?;
@@ -1336,6 +1366,7 @@ impl ProjectFile {
             master_volume: self.master_volume,
             master_volume_curve,
             master,
+            sections,
             next_id: self.next_id,
         };
         check_times_heard(&project)?;
@@ -1470,7 +1501,7 @@ fn check_ids_given_out_once(ids: impl Iterator<Item = u32>, next_id: u32) -> Res
     let mut seen = HashSet::new();
     for id in ids {
         if !seen.insert(id) {
-            return Err(damaged(format!("two effects, tracks, buses or clips share the id {id}")));
+            return Err(damaged(format!("two effects, tracks, buses, clips or sections share the id {id}")));
         }
         if id >= next_id {
             return Err(damaged("its id counter would give out an id already in use"));

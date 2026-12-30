@@ -449,7 +449,7 @@ fn the_file_lists_each_bus_with_its_strip_and_names_a_tracks_bus_only_when_it_ha
     let (project, drums, snare) = saved_with_a_bus();
     let file: Value = serde_json::from_str(&project.to_file_text()).unwrap();
 
-    assert_eq!(file["version"], json!(19));
+    assert_eq!(file["version"], json!(20));
     assert_eq!(file["buses"][0], json!({"id": drums.0, "name": "Drums", "muted": false, "soloed": true, "volume": 0.5, "pan": -30}));
     assert_eq!(file["buses"][1], json!({"id": drums.0 + 1, "name": "Keys", "muted": false, "soloed": false, "volume": 1.0}));
     let tracks = file["tracks"].as_array().unwrap();

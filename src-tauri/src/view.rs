@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::ops::Range;
 
-use saw_core::{Arrangement, Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, Lyric, MissingAudio, Note, NoteId, NoteRef, Output, PADS, Pad, PaneWidths, Part, PickedRow, PlaceMark, PluginRef, Project, ProjectLens, Proposal, REST_VOLUME, RecordInput, SOUNDS, Session, Sound, StripKey, TimeSignature, TimelineNote, ToolbarItem, Track, TrackColour, TrackHeads, TrackId, TrackJoins, TrackSetting, Variation, Which, WhySetAside, WordStresses};
+use saw_core::{Arrangement, Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, Lyric, MissingAudio, Note, NoteId, NoteRef, Output, PADS, Pad, PaneWidths, Part, PickedRow, PlaceMark, PluginRef, Project, ProjectLens, Proposal, REST_VOLUME, RecordInput, SOUNDS, Section, SectionId, SectionKind, Session, Sound, StripKey, TimeSignature, TimelineNote, ToolbarItem, Track, TrackColour, TrackHeads, TrackId, TrackJoins, TrackSetting, Variation, Which, WhySetAside, WordStresses};
 use serde::{Deserialize, Serialize};
 
 use crate::built_in_effects::as_added;
@@ -34,6 +34,7 @@ pub(crate) struct ProjectView {
     pub(crate) pane_widths: PaneWidths,
     pub(crate) song_map_height: u16,
     pub(crate) arrangement: Arrangement,
+    pub(crate) sections: Vec<SectionView>,
     pub(crate) record_input: RecordInput,
     pub(crate) key_snap: bool,
     pub(crate) metronome_on: bool,
@@ -532,6 +533,22 @@ impl TrackView {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+pub(crate) struct SectionView {
+    pub(crate) id: u32,
+    pub(crate) name: String,
+    pub(crate) kind: SectionKind,
+    pub(crate) start_tick: u64,
+    pub(crate) end_tick: u64,
+}
+
+impl SectionView {
+    fn of(section: &Section) -> Self {
+        SectionView { id: section.id.0, name: section.name.clone(), kind: section.kind(), start_tick: section.start_tick, end_tick: section.end_tick }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct BusView {
     pub(crate) id: u32,
     pub(crate) name: String,
@@ -779,6 +796,7 @@ impl ProjectView {
             pane_widths: project.pane_widths(),
             song_map_height: project.song_map_height(),
             arrangement: session.arrangement(),
+            sections: project.sections().in_song_order().iter().map(SectionView::of).collect(),
             record_input: project.record_input(),
             key_snap: project.key_snap(),
             metronome_on: project.metronome().is_on(),
@@ -984,6 +1002,23 @@ pub(crate) enum CommandDto {
     },
     SetMasterVolume {
         percent: u8,
+    },
+    AddSection {
+        name: String,
+        start_tick: u64,
+        end_tick: u64,
+    },
+    RenameSection {
+        section_id: u32,
+        name: String,
+    },
+    SetSectionRange {
+        section_id: u32,
+        start_tick: u64,
+        end_tick: u64,
+    },
+    RemoveSection {
+        section_id: u32,
     },
     SplitClip {
         clip_id: u32,
@@ -1250,6 +1285,10 @@ impl TryFrom<CommandDto> for Command {
             CommandDto::SetTempo { bpm } => Command::SetTempo { bpm },
             CommandDto::SetTimeSignature { time_signature } => Command::SetTimeSignature { time_signature: time_signature.asked()? },
             CommandDto::SetMasterVolume { percent } => Command::SetMasterVolume { percent },
+            CommandDto::AddSection { name, start_tick, end_tick } => Command::AddSection { name, start_tick, end_tick },
+            CommandDto::RenameSection { section_id, name } => Command::RenameSection { section: SectionId(section_id), name },
+            CommandDto::SetSectionRange { section_id, start_tick, end_tick } => Command::SetSectionRange { section: SectionId(section_id), start_tick, end_tick },
+            CommandDto::RemoveSection { section_id } => Command::RemoveSection { section: SectionId(section_id) },
             CommandDto::RenameTrack { track_id, name } => Command::RenameTrack {
                 track: TrackId(track_id),
                 name,

@@ -185,6 +185,16 @@ export interface PlaceMark extends PlaceRef {
   stresses: string;
 }
 
+export type SectionKind = "intro" | "verse" | "preChorus" | "chorus" | "bridge" | "break" | "tag" | "outro" | "other";
+
+export interface SectionView {
+  id: number;
+  name: string;
+  kind: SectionKind;
+  startTick: Tick;
+  endTick: Tick;
+}
+
 export interface ProjectView {
   edition: number;
   tempoBpm: number;
@@ -218,6 +228,7 @@ export interface ProjectView {
   paneWidths: PaneWidths;
   songMapHeight: number;
   arrangement: Arrangement;
+  sections: SectionView[];
   masterVolume: number;
   masterVolumeCurve: CurvePoint[];
   buses: BusView[];
@@ -998,6 +1009,10 @@ export type EditCommand =
   | { type: "setKey"; key: KeyChoice | null }
   | { type: "renameTrack"; trackId: TrackId; name: string }
   | { type: "setTrackColour"; trackId: TrackId; colour: TrackColour }
+  | { type: "addSection"; name: string; startTick: Tick; endTick: Tick }
+  | { type: "renameSection"; sectionId: number; name: string }
+  | { type: "setSectionRange"; sectionId: number; startTick: Tick; endTick: Tick }
+  | { type: "removeSection"; sectionId: number }
   | { type: "setTrackSound"; trackId: TrackId; sound: Sound }
   | { type: "setTrackPlugin"; trackId: TrackId; pluginId: string | null }
   | { type: "addEffect"; of: EffectStrip; pluginId: string }

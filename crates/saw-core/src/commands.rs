@@ -20,6 +20,7 @@ use crate::sound::{kit_pitches, pad_stepped};
 use crate::sound_settings::tweak_kept;
 use crate::quantise::{SnapGrid, SwingRefusal, length_keeping_its_end, nearest_within, snapped_length, swung_grid};
 use crate::clips_placed::ClipsPlaced;
+use crate::sections::{MAX_SECTION_NAME_CHARS, MAX_SECTIONS, Section, SectionId, SectionRefusal};
 
 mod clip_order;
 mod crossfades;
@@ -330,6 +331,26 @@ pub enum Command {
         bus: BusId,
         amount: u8,
     },
+    AddSection {
+        name: String,
+        start_tick: u64,
+        end_tick: u64,
+    },
+    RenameSection {
+        section: SectionId,
+        name: String,
+    },
+    SetSectionRange {
+        section: SectionId,
+        start_tick: u64,
+        end_tick: u64,
+    },
+    RemoveSection {
+        section: SectionId,
+    },
+    RestoreSection {
+        section: Section,
+    },
 }
 
 impl Command {
@@ -384,7 +405,12 @@ impl Command {
             | Command::AddSend { .. }
             | Command::RemoveSend { .. }
             | Command::RestoreSend { .. }
-            | Command::SetSend { .. } => true,
+            | Command::SetSend { .. }
+            | Command::AddSection { .. }
+            | Command::RenameSection { .. }
+            | Command::SetSectionRange { .. }
+            | Command::RemoveSection { .. }
+            | Command::RestoreSection { .. } => true,
             Command::DeleteClip { clip }
             | Command::MoveClip { clip, .. }
             | Command::DuplicateClip { clip, .. }
@@ -621,6 +647,8 @@ pub enum CommandError {
     BadGlideTime { ms: u64 },
     BadPan { pan: i8 },
     Automation(CurveRefusal),
+    Section(SectionRefusal),
+    SectionInTheWay { name: String, bars: BarSpan },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -833,6 +861,13 @@ impl fmt::Display for CommandError {
                 "a pan is a whole number from -{HARD_SIDE} (hard left) to {HARD_SIDE} (hard right), 0 at the centre (got {pan})"
             ),
             CommandError::Automation(refusal) => refusal.fmt(f),
+            CommandError::Section(refusal) => f.write_str(&section_refusal_words(refusal)),
+            CommandError::SectionInTheWay { name, bars } => write!(
+                f,
+                "the section {} is at {}, and sections never overlap; pick a stretch outside it, or shorten it first",
+                quoted_name(name),
+                span_words(bars)
+            ),
             CommandError::BadGlideTime { ms } => {
                 write!(f, "a glide time is a whole number of milliseconds from 0 to {MAX_GLIDE_MS} (got {ms})")
             }
@@ -872,6 +907,21 @@ fn out_of_range_words(r: &Option<NoteRef>) -> String {
         "{} would start outside its clip or the project, or leave MIDI's 0–127 pitch/velocity range",
         describe(r)
     )
+}
+
+fn section_refusal_words(refusal: &SectionRefusal) -> String {
+    match refusal {
+        SectionRefusal::Unknown(id) => format!("there is no section {}", id.0),
+        SectionRefusal::BadName(name) if name.trim().is_empty() => "a section needs a name".to_string(),
+        SectionRefusal::BadName(name) => {
+            format!("{} cannot name a section: a name is at most {MAX_SECTION_NAME_CHARS} characters on one line", quoted_name(name))
+        }
+        SectionRefusal::NoLength => "a section must end after it starts".to_string(),
+        SectionRefusal::PastTheLimit => format!("a section must end within {MAX_BARS} bars"),
+        SectionRefusal::TooMany => format!("a song holds at most {MAX_SECTIONS} sections; remove one before adding another"),
+        SectionRefusal::Overlaps(section) => format!("the section {} is in the way, and sections never overlap", quoted_name(&section.name)),
+        SectionRefusal::OutOfOrder => "the sections are not in song order".to_string(),
+    }
 }
 
 fn bad_track_name_words(name: &str) -> String {
@@ -1488,6 +1538,11 @@ impl Project {
             Command::RemoveSend { strip, bus } => self.remove_send(strip, bus),
             Command::RestoreSend { strip, place, send } => self.restore_send(strip, place, send),
             Command::SetSend { strip, bus, amount } => self.set_send(strip, bus, amount),
+            Command::AddSection { name, start_tick, end_tick } => self.add_section(&name, start_tick..end_tick),
+            Command::RenameSection { section, name } => self.rename_section(section, &name),
+            Command::SetSectionRange { section, start_tick, end_tick } => self.set_section_range(section, start_tick..end_tick),
+            Command::RemoveSection { section } => self.remove_section(section),
+            Command::RestoreSection { section } => self.restore_section(section),
         }
     }
 
@@ -2790,6 +2845,8 @@ impl Project {
             }
             Command::SwitchEffect { strip, place, on } => self.strip(*strip).is_some_and(|s| s.effects_on.get(*place) == Some(on)),
             Command::SetSend { strip, bus, amount } => self.send_changes_nothing(*strip, *bus, *amount),
+            Command::RenameSection { section, name } => self.section_changes_nothing(*section, Some(name), None),
+            Command::SetSectionRange { section, start_tick, end_tick } => self.section_changes_nothing(*section, None, Some(*start_tick..*end_tick)),
             Command::EditCurve { of, edit } => self.curve_edit_changes_nothing(*of, edit),
             Command::SetTrackSetting { track, setting } => self.track_with(*track).is_some_and(|t| t.setting_like(*setting) == *setting),
             Command::RenameClip { clip, name } => self.clip(*clip).is_some_and(|c| c.name() == clip_name_as_given(name)),

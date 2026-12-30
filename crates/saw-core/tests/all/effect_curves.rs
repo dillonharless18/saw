@@ -362,8 +362,8 @@ fn every_older_project_fixture_still_opens() {
 fn a_damaged_slot_or_knob_curve_is_refused_saying_what_is_wrong() {
     type Damage = fn(&mut Value);
     let cases: Vec<(&str, Damage, &str)> = vec![
-        ("a slot given twice", |f| f["master_effects"][0]["slot"] = json!(8), "two effects, tracks, buses or clips share the id 8"),
-        ("a slot that is a track's id", |f| f["master_effects"][0]["slot"] = json!(2), "two effects, tracks, buses or clips share the id 2"),
+        ("a slot given twice", |f| f["master_effects"][0]["slot"] = json!(8), "two effects, tracks, buses, clips or sections share the id 8"),
+        ("a slot that is a track's id", |f| f["master_effects"][0]["slot"] = json!(2), "two effects, tracks, buses, clips or sections share the id 2"),
         ("a slot past the counter", |f| f["master_effects"][0]["slot"] = json!(70), "its id counter would give out an id already in use"),
         (
             "a knob value past 1",

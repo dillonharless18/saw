@@ -2,7 +2,7 @@ import type { SectionView } from "../../bridge";
 import { kindOf } from "../../testing/fakeSections";
 import { BAR, KEYS, PLAYING_MASTER, REAL_SIZED_BUSES, REAL_SIZED_LEVELS, REAL_SIZED_TRACKS, sceneOf, song } from "../sceneParts";
 
-const SONG_BARS = 72;
+export const SONG_BARS = 72;
 
 const PARTS: readonly (readonly [string, number, number])[] = [
   ["Intro", 1, 4],
@@ -19,7 +19,7 @@ const PARTS: readonly (readonly [string, number, number])[] = [
   ["Outro", 63, 70],
 ];
 
-const SECTIONS: SectionView[] = PARTS.map(([name, first, last], place) => ({
+export const SECTIONS: SectionView[] = PARTS.map(([name, first, last], place) => ({
   id: 500 + place,
   name,
   kind: kindOf(name),

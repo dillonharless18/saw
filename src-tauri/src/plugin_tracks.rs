@@ -169,9 +169,12 @@ pub(crate) fn rescan_plugins(app: AppHandle, state: tauri::State<'_, AppState>) 
 
 fn window_edits_taken(state: &AppState, taking: impl FnOnce(&mut PluginHelpers) -> Vec<saw_core::Command>) -> Result<Option<ProjectView>, String> {
     let mut session = session_taken_now(&state.session)?;
-    let edits = taking(&mut *lock(&state.plugins, "plugins")?);
+    let (edits, handed_over_unshown) = {
+        let mut plugins = lock(&state.plugins, "plugins")?;
+        (taking(&mut plugins), plugins.turns_handed_over_unshown())
+    };
     if !edits_into(&mut session, edits) {
-        return Ok(None);
+        return Ok(handed_over_unshown.then(|| ProjectView::of(&session)));
     }
     let session = play_session(state, session)?;
     Ok(Some(ProjectView::of(&session)))

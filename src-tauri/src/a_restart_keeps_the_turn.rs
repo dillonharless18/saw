@@ -1,6 +1,6 @@
 use std::io;
 use std::os::unix::fs::PermissionsExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use saw_core::{Command, PluginRef, Project, Session, TimeSignature, TrackId};
@@ -26,7 +26,7 @@ struct Open {
     next_turn: PathBuf,
 }
 
-fn a_helper_that_turns_as_told(folder: &PathBuf) -> (PathBuf, PathBuf) {
+fn a_helper_that_turns_as_told(folder: &Path) -> (PathBuf, PathBuf) {
     std::fs::create_dir_all(folder).expect("the scratch folder is made");
     let program = folder.join("stand-in-helper");
     let next_turn = folder.join("next-turn");
@@ -77,6 +77,12 @@ impl Open {
     }
 }
 
+fn but_its_edition(view: &crate::ProjectView) -> serde_json::Value {
+    let mut value = serde_json::to_value(view).expect("a view");
+    let _each_view_counts_its_own_edition = value.as_object_mut().expect("a view is an object").remove("edition");
+    value
+}
+
 #[test]
 fn a_turn_still_unheard_when_its_plugin_restarts_is_in_the_session_once_the_hand_over_lets_it_go() {
     let open = opened("instrument");
@@ -91,4 +97,8 @@ fn a_turn_still_unheard_when_its_plugin_restarts_is_in_the_session_once_the_hand
 
     assert_eq!(open.instrument_in_the_session(), Some(turning(TURNED_TWICE)));
     assert_eq!(open.state.plugins.lock().expect("the plugins").missing(), Vec::new(), "the new stand-in runs");
+    let shown = crate::plugin_tracks::window_edits_looked_at(&open.state).expect("the watcher looks").expect("the page is shown the turn the hand-over took");
+    let now = crate::ProjectView::of(&session_taken_now(&open.state.session).expect("the session"));
+    assert_eq!(but_its_edition(&shown), but_its_edition(&now), "the view shown is of the session with the turn");
+    assert!(crate::plugin_tracks::window_edits_looked_at(&open.state).expect("the watcher looks again").is_none(), "shown once");
 }

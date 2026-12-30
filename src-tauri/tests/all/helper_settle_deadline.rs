@@ -28,7 +28,7 @@ fn a_helper_that_settles_once_every_one_is_asked(test: &str) -> StandIn {
     std::fs::write(&asked, "").expect("no stand-in is asked yet");
     let refused = reply_line(&Reply::Refused { reason: "the stand-in answers only load, report and settle".to_string() });
     let script = format!(
-        "#!/bin/bash\necho '{ready}'\nwhile read request rest; do\n  case \"$request\" in\n    load) echo '{}' ;;\n    report) echo '{}' ;;\n    settle) echo asked >> '{asked}'; n=0; while [ $n -lt {HELPERS} ] && [ $SECONDS -lt {GIVES_UP_AFTER_SECONDS} ]; do n=0; while read line; do n=$((n + 1)); done < '{asked}'; done; echo '{}'; echo '{}' ;;\n    *) echo '{refused}' ;;\n  esac\ndone\n",
+        "#!/bin/bash\necho '{ready}'\nwhile read request rest; do\n  case \"$request\" in\n    load) echo '{}' ;;\n    report) echo '{}' ;;\n    settle) SECONDS=0; echo asked >> '{asked}'; n=0; while [ $n -lt {HELPERS} ] && [ $SECONDS -lt {GIVES_UP_AFTER_SECONDS} ]; do n=0; while read line; do n=$((n + 1)); done < '{asked}'; done; echo '{}'; echo '{}' ;;\n    *) echo '{refused}' ;;\n  esac\ndone\n",
         reply_line(&Reply::Loaded),
         reply_line(&Reply::Report { latency_frames: 0, tail_frames: 0 }),
         unasked_line(&Unasked::Edited(Edited { latency_frames: 0, tail_frames: 0, state: SETTLED_STATE.to_vec() })),

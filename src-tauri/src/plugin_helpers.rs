@@ -197,6 +197,7 @@ pub struct PluginHelpers {
     effects: EffectHelpers,
     pending: Vec<Wanted>,
     edits_from_outside_the_helpers: EditsFromOutsideTheHelpers,
+    turns_handed_over_unshown: bool,
 }
 
 pub(crate) type EditsFromOutsideTheHelpers = Box<dyn FnMut() -> Vec<Command> + Send>;
@@ -228,7 +229,7 @@ impl PluginHelpers {
     }
 
     pub(crate) fn with_edits_from_outside_the_helpers(start: HelperStart, edits_from_outside_the_helpers: EditsFromOutsideTheHelpers) -> PluginHelpers {
-        PluginHelpers { effects: EffectHelpers::default(), start, kept: KeptHelpers::default(), pending: Vec::new(), edits_from_outside_the_helpers }
+        PluginHelpers { effects: EffectHelpers::default(), start, kept: KeptHelpers::default(), pending: Vec::new(), edits_from_outside_the_helpers, turns_handed_over_unshown: false }
     }
 
     pub fn play(&mut self, project: &Project, track: TrackId, engine: &mut impl PlaysPlugins) -> io::Result<()> {
@@ -325,10 +326,19 @@ impl PluginHelpers {
                     edits.extend(self.kept.edits_left_by(at, &plugin.id).into_iter().map(recorded_at(at)));
                     let _told_of_through_newly_stopped = self.kept_started(track, plugin, started, engine);
                 }
-                Begun::Effects(strip, begun) => edits.extend(self.effects.kept_chain(&mut self.kept, strip, begun, switches_of(project, strip), slots_of(project, strip), engine)),
+                Begun::Effects(strip, begun) => {
+                    let ids_now: Vec<String> = begun.iter().map(|(plugin, _)| plugin.id.clone()).collect();
+                    edits.extend(self.effects.edits_left_on(&mut self.kept, strip, &slots_of(project, strip), &ids_now));
+                    self.effects.kept_chain(&mut self.kept, strip, begun, switches_of(project, strip), slots_of(project, strip), engine);
+                }
             }
         }
+        self.turns_handed_over_unshown |= !edits.is_empty();
         HandedOver { after, edits }
+    }
+
+    pub fn turns_handed_over_unshown(&mut self) -> bool {
+        std::mem::take(&mut self.turns_handed_over_unshown)
     }
 
     fn already_running(&mut self, wanted: &Wanted) -> bool {

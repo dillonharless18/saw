@@ -97,6 +97,9 @@ pub(crate) fn check_open(app: AppHandle, state: tauri::State<'_, AppState>, let_
 #[tauri::command]
 pub(crate) fn check_songs(app: AppHandle) -> Result<Vec<String>, String> {
     let songs = folder_given(&app)?.songs();
+    if !songs.exists() {
+        return Ok(Vec::new());
+    }
     let entries = std::fs::read_dir(&songs).map_err(|e| format!("{} could not be read: {e}", songs.display()))?;
     Ok(songs_named(entries.filter_map(Result::ok).map(|entry| entry.file_name().to_string_lossy().into_owned()).collect()))
 }

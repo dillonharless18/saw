@@ -618,8 +618,7 @@ export function ChatPanel({
     setPending(NOTHING_YET);
     try {
       await Promise.race([whenLoaded(), whenStopped(signal)]);
-      const told = await bridge.chatContext(selectedAsked.current, showing);
-      const context = questionContext({ told, grid: gridLabel(grid), inView, lyrics: lyricsCards.cards(), tracksSelected, strip: stripSaid });
+      const context = await contextNow();
       const setup = setupFor(asking.chat, await rememberingNow());
       const history = await historyWithTheEarlierConversation(asking.aside, signal);
       const result = await ask(setup, history, { text: withContext(context, forModel(question), blocksToSend(history)), pictures }, onEvent, signal, inbox);
@@ -638,6 +637,11 @@ export function ChatPanel({
       const next = askedNext(unread, afterStop);
       if (next) startLatestReply.current(next, askingNow.current ?? asking, false);
     }
+  }
+
+  async function contextNow(): Promise<string> {
+    const told = await bridge.chatContext(selectedAsked.current, showing);
+    return questionContext({ told, grid: gridLabel(grid), inView, lyrics: lyricsCards.cards(), tracksSelected, strip: stripSaid });
   }
 
   function blocksToSend(history: readonly ModelMessage[]): string {

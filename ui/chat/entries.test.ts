@@ -29,19 +29,19 @@ const open = { id: 7, notApplied: null } as ProposalView;
 
 describe("which cards a message carries", () => {
   it("leaves the cards for Claude's reply when the user speaks", () => {
-    const unclaimed = { proposal: { id: 7 }, settings: [longer], lyrics: [], questions: [], lookedAt: [], remembered: [], coloursCards: [], checklist: null, exported: [] };
+    const unclaimed = { proposal: { id: 7 }, settings: [longer], lyrics: [], lineOffers: [], questions: [], lookedAt: [], remembered: [], coloursCards: [], checklist: null, exported: [] };
     expect(claimCards("user", unclaimed, new Set())).toStrictEqual({ cards: {}, left: unclaimed });
   });
 
   it("gives the first message after Claude wrote notes or changed settings the cards for them", () => {
-    expect(claimCards("claude", { proposal: { id: 7 }, settings: [longer], lyrics: [], questions: [], lookedAt: [], remembered: [], coloursCards: [], checklist: null, exported: [] }, new Set())).toEqual({
+    expect(claimCards("claude", { proposal: { id: 7 }, settings: [longer], lyrics: [], lineOffers: [], questions: [], lookedAt: [], remembered: [], coloursCards: [], checklist: null, exported: [] }, new Set())).toEqual({
       cards: { proposal: { id: 7 }, settings: [longer] },
       left: NOTHING_UNCLAIMED,
     });
   });
 
   it("gives a notice the cards too, as under a stopped reply", () => {
-    expect(claimCards("notice", { proposal: { id: 7 }, settings: [], lyrics: [], questions: [], lookedAt: [], remembered: [], coloursCards: [], checklist: null, exported: [] }, new Set()).cards).toEqual({
+    expect(claimCards("notice", { proposal: { id: 7 }, settings: [], lyrics: [], lineOffers: [], questions: [], lookedAt: [], remembered: [], coloursCards: [], checklist: null, exported: [] }, new Set()).cards).toEqual({
       proposal: { id: 7 },
       settings: undefined,
     });
@@ -79,7 +79,7 @@ describe("which cards a message carries", () => {
   });
 
   it("gives no second card to a proposal that was only added to, since it has one under an earlier message", () => {
-    expect(claimCards("claude", { proposal: { id: 7 }, settings: [], lyrics: [], questions: [], lookedAt: [], remembered: [], coloursCards: [], checklist: null, exported: [] }, new Set([7]))).toEqual({
+    expect(claimCards("claude", { proposal: { id: 7 }, settings: [], lyrics: [], lineOffers: [], questions: [], lookedAt: [], remembered: [], coloursCards: [], checklist: null, exported: [] }, new Set([7]))).toEqual({
       cards: { proposal: undefined, settings: undefined },
       left: NOTHING_UNCLAIMED,
     });

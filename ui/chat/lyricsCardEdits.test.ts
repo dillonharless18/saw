@@ -7,6 +7,7 @@ import {
   cardOf,
   historyOf,
   isEdited,
+  HELP_WITH_THEIR_WORDS,
   lyricsContext,
   pastedParts,
   sectionLabels,
@@ -93,6 +94,11 @@ describe("a card the user started", () => {
     const card = withYours(usersCardOf(1, 0, song), withTitle(song, "Other"));
     expect(isEdited(card)).toBe(false);
     expect(historyOf(card).some((kept) => kept.name === CLAUDES_ORIGINAL)).toBe(false);
+  });
+
+  it("tells Claude to help with the user's own words only when a card the user started is there", () => {
+    expect(lyricsContext([cardOf(1, 0, song), usersCardOf(2, 0, song)])).toContain(HELP_WITH_THEIR_WORDS);
+    expect(lyricsContext([cardOf(1, 0, song)])).not.toContain(HELP_WITH_THEIR_WORDS);
   });
 
   it("is told to Claude as started by the user; Claude's own cards are not", () => {

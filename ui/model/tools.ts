@@ -15,6 +15,7 @@ import type { Tool } from "./chat";
 import { checklistAsked, checklistTold, MOST_CHECKLIST_STEPS, STEP_STATES, type Checklist } from "./checklist";
 import type { Picture, ToolSpec } from "./provider";
 import { lyricsListed, lyricsMadeCurrent, lyricsVersionRead, WRITERS, type WrittenBy } from "./lyrics";
+import { lineOffered, lineOffersAsked, lineOfferTold, type LineOffer } from "./lineOffers";
 import type { Finding, OnFindings } from "./findings";
 import { LYRIC_STRESS } from "./lyricStress";
 import { checkLyricStress as lyricStressChecked, stressCheckAsked, type StressCheckAsked } from "./lyricStressRun";
@@ -1438,9 +1439,7 @@ const PROPOSE_LYRICS_SPEC: ToolSpec = {
   strict: false,
   description:
     "Show the user lyrics as a card in the chat: a title, then the sections (verse, chorus, bridge and so on) in " +
-    "the order they are sung, each with its lines. The user edits the card in place and can switch to see your " +
-    "original. To revise lyrics, call it again with the whole revised lyrics: that gives a new card and leaves the " +
-    "earlier one as it is.",
+    "the order they are sung, each with its lines.",
   inputSchema: {
     type: "object",
     properties: {
@@ -1484,14 +1483,10 @@ const LYRICS_LIST_SPEC: ToolSpec = {
   name: "lyrics_list",
   strict: false,
   description:
-    "List or read the project's lyrics cards: every card you have shown with propose_lyrics, in this conversation " +
-    "or an earlier one, kept with each version the user saved. list gives them newest first, each by its number " +
-    "with its title, when it was made and its versions with when each was saved, and the time now: version 0 is " +
-    "your original, 1 and up the user's saved edits in order. read gives one version's words; version -1 gives the " +
-    'user\'s current words. Use them when the user refers to lyrics by when or by an earlier version ("the chorus from ' +
-    'yesterday", "my first edit"). make_current makes an old version current, as the user can in the Lyrics list: it ' +
-    "adds that version's words as a new version, so nothing is lost, and the card in the chat shows them. Use it when " +
-    'the user wants old words back on their card ("put my first edit back"); list and read change nothing.',
+    "List or read the project's lyrics cards, from this conversation or an earlier one, each kept with every version " +
+    "the user saved. list gives them newest first, each by its number with its title, when it was made and its " +
+    "versions with when each was saved, and the time now. read gives one version's words. make_current adds an old " +
+    "version's words as a new version, so nothing is lost, and the card in the chat shows them; list and read change nothing.",
   inputSchema: {
     type: "object",
     properties: {
@@ -1527,6 +1522,44 @@ export function lyricsListTool(
       const { card, lyrics, told } = requested(lyricsMadeCurrent(lyricsKept(), asked));
       onMakeCurrent(card, lyrics);
       return told;
+    },
+  };
+}
+
+const OFFER_LINES_SPEC: ToolSpec = {
+  name: "offer_lines",
+  strict: false,
+  description:
+    "Offer other ways to sing one line of a lyrics card, as buttons: a click puts one in place of that line, the old words kept in the card's versions. " +
+    "SAW first checks each against the stresses of the notes the line is sung on; the result says which fit.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      card: { type: "integer" },
+      section: { type: "integer", description: "Counted from 1." },
+      line: { type: "integer", description: "Counted from 1 in its section." },
+      lines: { type: "array", items: { type: "string" }, description: "2 or 3 other lines." },
+      language: { type: "string", enum: [...LANGUAGES] },
+    },
+    required: ["card", "section", "line", "lines", "language"],
+    additionalProperties: false,
+  },
+};
+
+export function offerLinesTool(
+  lyricsKept: () => readonly LyricsCard[],
+  projectNow: ProjectNow,
+  stressSource: () => StressBatch,
+  onOffered: (offer: LineOffer) => void,
+): Tool {
+  return {
+    spec: OFFER_LINES_SPEC,
+    async run(input) {
+      const cards = lyricsKept();
+      const asked = requested(lineOffersAsked(input, cards));
+      const offer = await lineOffered(projectFrom(projectNow), cards, asked, stressSource());
+      onOffered(offer);
+      return lineOfferTold(offer);
     },
   };
 }
@@ -2423,6 +2456,7 @@ export interface ToolWiring {
   onLyrics: (lyrics: Lyrics, by: WrittenBy) => void;
   lyricsKept: () => readonly LyricsCard[];
   onMakeLyricsCurrent: (card: number, lyrics: Lyrics) => void;
+  onLineOffered: (offer: LineOffer) => void;
   askTheUser: AskTheUser;
   onChecklist: (checklist: Checklist) => void;
   lookAtWindow: () => Promise<Picture>;
@@ -2439,7 +2473,7 @@ export interface ToolWiring {
 
 export type FromTheApp = Pick<ToolWiring, "pickAudio" | "exportTrack" | "onFindings" | "stressSource" | "onStressChecked" | "projectNow" | "setTheTone">;
 
-export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "ask_user" | "update_checklist" | "look_at_window" | "remember" | "export_track" | "restart_plugin" | "check_lyric_stress" | "check_voice_leading" | "voice_chords" | "suggest_substitutions" | "rewrite_chords" | "check_mix" | "chart_in_numbers" | "write_from_numbers" | "write_pattern" | "find_schemata" | "insert_schema" | "set_lens" | "save_lens" | "mark_word_stress" | "set_the_tone";
+export type ChatToolName = ToolName | "propose_lyrics" | "lyrics_list" | "offer_lines" | "ask_user" | "update_checklist" | "look_at_window" | "remember" | "export_track" | "restart_plugin" | "check_lyric_stress" | "check_voice_leading" | "voice_chords" | "suggest_substitutions" | "rewrite_chords" | "check_mix" | "chart_in_numbers" | "write_from_numbers" | "write_pattern" | "find_schemata" | "insert_schema" | "set_lens" | "save_lens" | "mark_word_stress" | "set_the_tone";
 
 export type OfferedToolName = Exclude<ChatToolName, "remember">;
 
@@ -2462,6 +2496,7 @@ export function claudeToolSpecs({ scales, sounds }: Pick<ToolWiring, "scales" | 
     pick_variation: PICK_VARIATION_SPEC,
     propose_lyrics: PROPOSE_LYRICS_SPEC,
     lyrics_list: LYRICS_LIST_SPEC,
+    offer_lines: OFFER_LINES_SPEC,
     ask_user: ASK_USER_SPEC,
     update_checklist: UPDATE_CHECKLIST_SPEC,
     look_at_window: LOOK_AT_WINDOW_SPEC,
@@ -2504,6 +2539,7 @@ function claudeToolRuns({
   onLyrics,
   lyricsKept,
   onMakeLyricsCurrent,
+  onLineOffered,
   askTheUser,
   onChecklist,
   lookAtWindow,
@@ -2534,6 +2570,7 @@ function claudeToolRuns({
     pick_variation: pickVariationTool(bridge, onPicked).run,
     propose_lyrics: proposeLyricsTool(onLyrics).run,
     lyrics_list: lyricsListTool(lyricsKept, onMakeLyricsCurrent).run,
+    offer_lines: offerLinesTool(lyricsKept, projectNow, stressSource, onLineOffered).run,
     ask_user: askUserTool(askTheUser).run,
     update_checklist: updateChecklistTool(onChecklist).run,
     look_at_window: lookAtWindowTool(lookAtWindow).run,

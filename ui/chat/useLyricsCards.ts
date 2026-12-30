@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef } from "react";
 
 import type { Bridge, Lyrics, LyricsCard } from "../bridge";
 import { isUntouchedNew, withoutUntouchedNew, cardOf, lyricsAsText, NEW_LYRICS, type WrittenBy, nextCardId, usersCardOf, withCard, withVersionKept, withVersionKeptThenEdit, withVersionMadeCurrent, withYours } from "../model/lyrics";
+import { withLineUsed } from "../model/lineOffers";
 import type { CardEditing } from "./LyricsCardView";
 import type { LyricsListActions } from "./LyricsList";
 
@@ -31,7 +32,9 @@ export function useLyricsCards(lyrics: LyricsCard[], changeLyrics: ChangeLyrics,
     (words: Lyrics, by: WrittenBy) => {
       const id = nextCardId(lyricsNow.current, lastId.current);
       lastId.current = id;
-      changeLyrics((all) => [...all, CARD_MADE[by](id, Date.now(), words)]);
+      const made = CARD_MADE[by](id, Date.now(), words);
+      lyricsNow.current = [...lyricsNow.current, made];
+      changeLyrics((all) => [...all, made]);
       return id;
     },
     [changeLyrics],
@@ -50,6 +53,7 @@ export function useLyricsCards(lyrics: LyricsCard[], changeLyrics: ChangeLyrics,
       onEdit: (id, yours) => changeCard(id, (card) => withYours(card, yours)),
       onKeep: (id) => changeCard(id, (card) => withVersionKept(card, Date.now())),
       onRemove: (id, yours) => changeCard(id, (card) => withVersionKeptThenEdit(card, yours, Date.now())),
+      onUseLine: (offer, words) => changeCard(offer.card, (card) => withLineUsed(card, offer, words, Date.now())),
     }),
     [changeCard],
   );

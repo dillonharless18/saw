@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FocusEvent } from "react";
 
 import type { Lyrics, LyricsCard } from "../bridge";
+import type { UseLine } from "./LineOffersCard";
 import {
   cardNumbered,
   isEdited,
@@ -160,6 +161,7 @@ export interface CardEditing {
   onEdit(card: number, yours: Lyrics): void;
   onKeep(card: number): void;
   onRemove(card: number, yours: Lyrics): void;
+  onUseLine: UseLine;
 }
 
 export interface LyricsEditing extends CardEditing {

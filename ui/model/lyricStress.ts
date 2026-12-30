@@ -80,7 +80,7 @@ export function sungSyllables(notes: readonly NoteView[]): SungSyllable[] {
 export const startingIn = (syllables: readonly SungSyllable[], fromTick: number, toTick: number): SungSyllable[] =>
   syllables.filter((syllable) => syllable.startTick >= fromTick && syllable.startTick < toTick);
 
-const keysOfText = (text: string): string[] => text.split(/[\s\-–—]+/).map(wordKey).filter((key) => key !== "");
+export const keysOfText = (text: string): string[] => text.split(/[\s\-–—]+/).map(wordKey).filter((key) => key !== "");
 
 export type LinedUp = { words: SungWord[] } | { mismatch: string };
 
@@ -141,6 +141,19 @@ function linedUpFrom(syllables: readonly SungSyllable[], keys: readonly string[]
     place = step.after;
   }
   return { words, after: place };
+}
+
+export function runsSpelling(syllables: readonly SungSyllable[], text: string): SungWord[][] {
+  const keys = keysOfText(text);
+  const runs: SungWord[][] = [];
+  if (keys.length === 0) return runs;
+  for (let syllableAt = 0; syllableAt < syllables.length; ) {
+    const linedUp = linedUpFrom(syllables, keys, { syllableAt, keyAt: 0 });
+    const spelled = "words" in linedUp && linedUp.after.keyAt === keys.length;
+    if (spelled) runs.push(linedUp.words);
+    syllableAt = spelled ? linedUp.after.syllableAt : syllableAt + 1;
+  }
+  return runs;
 }
 
 export function wordsLinedUp(syllables: readonly SungSyllable[], text: string, meter: Meter): LinedUp {

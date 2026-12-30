@@ -93,10 +93,15 @@ export const LYRICS_CONTEXT_HEADING =
   "The project's lyrics cards, each by its number and as the user has it now, their edits included. " +
   "Where a card differs from what you proposed, the user's version here is the one to work from:";
 
+export const HELP_WITH_THEIR_WORDS =
+  "A card started by the user holds their own words: help with those rather than writing your own. Point at lines whose stresses fall wrong " +
+  "(check_lyric_stress, once they are on notes), and for a line they ask about, offer_lines. Change no line they did not ask about. Asked outright to write lyrics, still write them.";
+
 export function lyricsContext(cards: readonly LyricsCard[]): string {
   if (cards.length === 0) return "";
   const told = cards.map((card) => `Lyrics card ${card.id}${isUsers(card) ? ", started by the user" : ""}: ${jsonForContext(card.yours)}`);
-  return [LYRICS_CONTEXT_HEADING, ...told].join("\n");
+  const help = cards.some(isUsers) ? [HELP_WITH_THEIR_WORDS] : [];
+  return [LYRICS_CONTEXT_HEADING, ...told, ...help].join("\n");
 }
 
 const timeOf = (ms: number) => new Date(ms).toISOString();

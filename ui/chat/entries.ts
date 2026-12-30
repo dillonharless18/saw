@@ -1,5 +1,6 @@
 import type { KindCount, OutsideWork, PastProposal, PastSettingsChange, PickRow, ProposalView, SavedChatEntry, SetAsideView, TrackExported, TrackId, TrackRow, WhySetAside } from "../bridge";
 import { asLeftWhenTheReplyEnded, type Checklist } from "../model/checklist";
+import { lineOfferSaved, type LineOffer } from "../model/lineOffers";
 import type { Picture } from "../model/provider";
 import { answersSaved, type QuestionCard } from "../model/questions";
 import type { MessagePart } from "./quotes";
@@ -36,6 +37,7 @@ export interface Cards {
   proposal?: ProposalLink;
   settings?: SettingsChange[];
   lyrics?: number[];
+  lineOffers?: LineOffer[];
   questions?: QuestionCard[];
   lookedAt?: Picture[];
   remembered?: number[];
@@ -59,6 +61,7 @@ export interface UnclaimedCards {
   proposal: ProposalLink | null;
   settings: SettingsChange[];
   lyrics: number[];
+  lineOffers: LineOffer[];
   questions: readonly QuestionCard[];
   lookedAt: Picture[];
   remembered: number[];
@@ -69,7 +72,7 @@ export interface UnclaimedCards {
 
 export type HeldCards = Omit<UnclaimedCards, "questions">;
 
-export const NOTHING_HELD: HeldCards = { proposal: null, settings: [], lyrics: [], lookedAt: [], remembered: [], coloursCards: [], checklist: null, exported: [] };
+export const NOTHING_HELD: HeldCards = { proposal: null, settings: [], lyrics: [], lineOffers: [], lookedAt: [], remembered: [], coloursCards: [], checklist: null, exported: [] };
 
 export const NOTHING_UNCLAIMED: UnclaimedCards = { ...NOTHING_HELD, questions: [] };
 
@@ -82,7 +85,7 @@ export function savedEntry(entry: Entry, accepted: readonly AcceptedProposal[], 
   if (entry.settings) {
     saved.settings = entry.settings.map(({ step, changes }) => ({ changes, undone: isUndone(step, doneSteps) }));
   }
-  const steps = [...(entry.steps ?? []), ...(entry.questions ?? []).flatMap(answersSaved)];
+  const steps = [...(entry.steps ?? []), ...(entry.questions ?? []).flatMap(answersSaved), ...(entry.lineOffers ?? []).map(lineOfferSaved)];
   if (steps.length > 0) saved.steps = steps;
   if (entry.app !== undefined) saved.app = entry.app;
   if (entry.lyrics) saved.lyrics = [...entry.lyrics];

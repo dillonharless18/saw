@@ -390,6 +390,7 @@ export function ChatPanel({
       },
       lyricsKept: lyricsCards.cards,
       onMakeLyricsCurrent: lyricsCards.makeCurrent,
+      onLineOffered: (offer) => hold((now) => ({ lineOffers: [...now.lineOffers, offer] })),
       askTheUser: questionCards.ask,
       onChecklist: (checklist) => hold(() => ({ checklist })),
       lookAtWindow: async () => {

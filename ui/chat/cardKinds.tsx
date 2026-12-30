@@ -5,6 +5,7 @@ import type { Answer } from "../model/questions";
 import { ChecklistView } from "./ChecklistView";
 import { leftWhenTheReplyEnded, NOTHING_UNCLAIMED, unlessEmpty, writtenButNotCarded, type AcceptedCard, type Cards, type ClosedCard, type ProposalLink, type SettingsChange, type Speaker, type UnclaimedCards } from "./entries";
 import { ExportedCards } from "./ExportedCards";
+import { LineOffersCards } from "./LineOffersCard";
 import { LyricsCards, type LyricsEditing } from "./LyricsCardView";
 import { LookedAtWindow, type EnlargedLook } from "./PictureParts";
 import { ProposalCard, type ProposalAnswers } from "./ProposalCard";
@@ -80,6 +81,11 @@ const CARD_KINDS: { [K in CardName]: CardKind<K> } = {
     claimed: unlessEmpty,
     settled: (ids, at) => <LyricsCards ids={ids} lyrics={at.lyrics} editing={at.lyricsEditing} />,
     live: (ids, at) => <LyricsCards ids={ids} lyrics={at.lyrics} />,
+  },
+  lineOffers: {
+    claimed: unlessEmpty,
+    settled: (offers, at) => <LineOffersCards offers={offers} lyrics={at.lyrics} onUse={at.lyricsEditing.onUseLine} />,
+    live: (offers, at) => <LineOffersCards offers={offers} lyrics={at.lyrics} onUse={null} />,
   },
   questions: {
     claimed: unlessEmpty,

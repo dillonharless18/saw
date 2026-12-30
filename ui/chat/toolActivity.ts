@@ -214,6 +214,7 @@ const ACTIVITY: Record<ChatToolName, Describe> = {
     input.operation === "bring_back" ? step(BRINGING_BACK, "a proposal set aside") : step(LOOKING, "at the proposals set aside"),
   propose_lyrics: () => step(SHOWING, "lyrics"),
   lyrics_list: byOperation(LYRICS_LIST_USES, THE_LYRICS_LIST),
+  offer_lines: () => step(FINDING, "other ways to sing a line"),
   ask_user: (input) => step(ASKING, `you ${questionCount(input.questions)}`),
   update_checklist: () => step(UPDATING, "the checklist"),
   look_at_window: () => step(LOOKING, "at the window"),

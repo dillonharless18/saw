@@ -1,6 +1,6 @@
-import type { NoteView, ProjectView } from "../../bridge";
-import { pitchesOf } from "../../testing/chordsForTests";
-import { emptyProject, track } from "../../testing/fakeBridge";
+import type { NoteView, ProjectView } from "../bridge";
+import { pitchesOf } from "./chordsForTests";
+import { emptyProject, track } from "./fakeBridge";
 
 export const BEAT = emptyProject.ticksPerBeat;
 export const BAR = emptyProject.ticksPerBar;

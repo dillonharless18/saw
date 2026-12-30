@@ -25,7 +25,7 @@ export const TWO_FIVE_ONE: Source = {
 };
 
 export const MODAL_MIXTURE: Source = {
-  claim: "In a major key, chords take the lowered 3rd, 6th or 7th from the parallel minor: iv, ii°, iiø7, bVI, bIII, bVII, i.",
+  claim: "In a major key, chords take the lowered 3rd, 6th or 7th from the parallel minor: iv, ii°, iiø7, bVI, bIII, bVII, i; a minor v is more likely a tonicization than mixture.",
   authors: "Brian Jarvis",
   chapter: "Modal Mixture (Open Music Theory, version 2)",
   url: `${OPEN_MUSIC_THEORY}modal-mixture/`,
@@ -33,7 +33,7 @@ export const MODAL_MIXTURE: Source = {
 };
 
 export const SYNCOPATION: Source = {
-  claim: "Straight syncopation: notes articulated between the pulses, none right on a pulse, as if shifted early by half their length.",
+  claim: "Straight syncopation: several notes in a row (two or three may do) articulated between the pulses, none right on a pulse, as if shifted early by half their length.",
   authors: "Bryn Hughes, Megan Lavengood and Kris Shaffer",
   chapter: "Rhythm and Meter in Pop Music (Open Music Theory, version 2)",
   url: `${OPEN_MUSIC_THEORY}rhythm-and-meter-in-pop-music/`,

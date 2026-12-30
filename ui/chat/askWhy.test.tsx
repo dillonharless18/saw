@@ -18,7 +18,7 @@ const offBeatHeld = (noteId: number, startTick: number): NoteView => ({ clipId: 
 const syncopated: ProjectView = {
   ...project,
   key: IN_C,
-  notes: [{ ...project.notes[0], durationTicks: project.ticksPerBeat / 2 }, offBeatHeld(3, project.ticksPerBeat / 2), project.notes[1]],
+  notes: [{ ...project.notes[0], durationTicks: project.ticksPerBeat / 2 }, offBeatHeld(3, project.ticksPerBeat / 2), offBeatHeld(4, (3 * project.ticksPerBeat) / 2), project.notes[1]],
 };
 
 async function renderApp(song: ProjectView, ...replies: string[]) {
@@ -54,7 +54,7 @@ describe("asking why some bars work", () => {
     const text = sentText(provider);
     expect(text).toMatch(/^<project_context>\n[\s\S]*The user asks why bar 1 works\. What SAW's own tools found there, in C:\n[\s\S]*<\/project_context>\n\nWhy does bar 1 work\?$/);
     expect(text).toContain('Notable: "Synth", bar 1: syncopated, struck at beats 1.5');
-    expect(text).toContain("say so rather than inventing a reason; word any view of your own as your own; propose no change.");
+    expect(text).toContain("say so rather than inventing a reason; a voice-leading line breaks a rule many styles don't keep, not a reason; word any view of your own as your own; propose no change.");
     expect(screen.getByText("Why does bar 1 work?")).toBeTruthy();
     expect(screen.queryByText(/What SAW's own tools found/), "the facts are for Claude; the panel shows the question").toBeNull();
     expect(bridge.openProposal).toBeNull();
@@ -68,9 +68,11 @@ describe("asking why some bars work", () => {
 
     await user.click(screen.getByRole("button", { name: WHY }));
 
-    await waitFor(() => expect(screen.getByRole("button", { name: WHY })).toHaveProperty("disabled", true));
+    await waitFor(() => expect(screen.getByRole("button", { name: WHY }).getAttribute("aria-disabled")).toBe("true"));
+    await user.click(screen.getByRole("button", { name: WHY }));
     letGo();
     await screen.findByText("Yes.");
-    await waitFor(() => expect(screen.getByRole("button", { name: WHY })).toHaveProperty("disabled", false));
+    await waitFor(() => expect(screen.getByRole("button", { name: WHY }).getAttribute("aria-disabled")).toBe("false"));
+    expect(provider.requests, "a press while Claude answers asks nothing more").toHaveLength(1);
   });
 });

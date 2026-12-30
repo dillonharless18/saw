@@ -11,12 +11,12 @@ export function syncopations(notes: readonly NoteView[], meter: { ticksPerBeat: 
   const slack = beat / SLACK_PER_BEAT;
   const onTheBeat = (tick: number) => Math.abs(tick - nearestBeat(tick, beat)) <= slack;
   const struckNear = (tick: number) => notes.some((note) => Math.abs(note.startTick - tick) <= slack);
-  const starts = notes
-    .filter((note) => note.startTick >= span.fromTick && note.startTick < span.toTick && !onTheBeat(note.startTick))
-    .filter((note) => {
-      const next = beatAfter(note.startTick, beat);
-      return note.startTick + note.durationTicks > next + slack && !struckNear(next);
-    })
-    .map((note) => note.startTick);
-  return [...new Set(starts)].sort((one, other) => one - other);
+  const heldOver = (note: NoteView) => {
+    const next = beatAfter(note.startTick, beat);
+    return !onTheBeat(note.startTick) && note.startTick + note.durationTicks > next + slack && !struckNear(next);
+  };
+  const onsets = [...new Set(notes.map((note) => note.startTick))].sort((one, other) => one - other);
+  const pushed = new Set(notes.filter(heldOver).map((note) => note.startTick));
+  const inARun = (tick: number, at: number) => pushed.has(tick) && (pushed.has(onsets[at - 1]) || pushed.has(onsets[at + 1]));
+  return onsets.filter((tick, at) => inARun(tick, at) && tick >= span.fromTick && tick < span.toTick);
 }

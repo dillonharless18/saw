@@ -34,9 +34,14 @@ describe(`the cadence the bars end on, after ${CADENCES.chapter}`, () => {
 });
 
 describe(`a ii–V–I, after ${TWO_FIVE_ONE.chapter}`, () => {
-  it("is found with sevenths or triads, anywhere in the bars", () => {
+  it("is found with its sevenths, or a 6 chord for the I, anywhere in the bars", () => {
     expect(namesOf(twoFiveOnes(placed("Dm7", "G7", "Cmaj7"), C))).toEqual([[0, 1, 2]]);
-    expect(namesOf(twoFiveOnes(placed("Am", "Dm", "G", "C", "F"), C))).toEqual([[1, 2, 3]]);
+    expect(namesOf(twoFiveOnes(placed("Am7", "Dm7", "G7", "C6", "F"), C))).toEqual([[1, 2, 3]]);
+  });
+
+  it("is not named on triads, which the source doesn't name one", () => {
+    expect(twoFiveOnes(placed("Dm", "G", "C"), C)).toEqual([]);
+    expect(twoFiveOnes(placed("Dm7", "G7", "C7"), C)).toEqual([]);
   });
 
   it("is found in minor with a half-diminished ii", () => {

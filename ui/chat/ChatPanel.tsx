@@ -108,7 +108,7 @@ import { useRememberCards } from "./useRememberCards";
 import { ColoursCards } from "./ColoursCardView";
 import { useColoursCards } from "./useColoursCards";
 import { useApiKey } from "./useApiKey";
-import { kitsOf, whyFacts, whyFactsText, whyQuestion, type WhyBars } from "../model/whyItWorks/whyFacts";
+import { whyFacts, whyFactsText, whyQuestion, type WhyBars } from "../model/whyItWorks/whyFacts";
 import { NO_PICTURES, roomFor, withoutPicture } from "./pictures";
 import { SpentSummary } from "./SpentSummary";
 import { NOTHING_SPENT_IN_CHAT, spentInChatAfter, tokenTotal, type CallUsage, type SpentInChat } from "../model/usage";
@@ -563,7 +563,7 @@ export function ChatPanel({
     onPane("chat");
     if (!asking) return add("notice", "Claude can't be asked why these bars work until an API key is added.");
     if (project === null || inFlight.current) return;
-    const facts = whyFactsText(whyFacts(project, bars, kitsOf(project.tracks, sounds)));
+    const facts = whyFactsText(whyFacts(project, bars));
     startReply({ question: sentParts(NOTHING_QUOTED, whyQuestion(bars)), pictures: NO_PICTURES, alreadyShown: false, facts }, asking, false);
   }
   const latestAskWhy = useRef(askWhy);

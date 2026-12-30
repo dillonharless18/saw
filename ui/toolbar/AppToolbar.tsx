@@ -18,7 +18,8 @@ import { ToolbarSwitch, type SwitchWords } from "../ToolbarSwitch";
 import { ToolbarSlot, ToolbarZone } from "../ToolbarZone";
 import type { MenuAt } from "../useKeptOnScreen";
 import { VelocityField } from "../VelocityField";
-import { selectedBars, WHY_IT_WORKS, type WhyBars } from "../model/whyItWorks/whyFacts";
+import type { WhyBars } from "../model/whyItWorks/whyFacts";
+import { WhyItWorks } from "./WhyItWorks";
 import { countsIn, inputZoneHasControls, snapsAHumToTheKey, takesARecordInput } from "./recordInputs";
 import { shows, zoneShown, type ToolbarHidden, type ToolbarItem } from "./toolbarItems";
 
@@ -98,17 +99,6 @@ function SelectionReadout({ notes, meter, pads }: { notes: NoteView[]; meter: Pr
     <p role="status" aria-label="Selected notes" className="readout">
       {readoutText(notes, meter, pads)}
     </p>
-  );
-}
-
-function WhyItWorks({ notes, ticksPerBar, answering, onAsk }: { notes: readonly NoteView[]; ticksPerBar: number; answering: boolean; onAsk: (bars: WhyBars) => void }) {
-  const bars = selectedBars(notes, ticksPerBar);
-  if (!bars) return null;
-  const title = answering ? "Claude is answering; ask when it has finished" : `Ask Claude what SAW finds in the selection's bars. Nothing changes`;
-  return (
-    <button type="button" className="tool" title={title} disabled={answering} onClick={() => onAsk(bars)}>
-      {WHY_IT_WORKS}
-    </button>
   );
 }
 
@@ -315,7 +305,7 @@ export function AppToolbar({
             <SelectedCount count={selection.length} />
             {project && <SelectionReadout notes={selectedNotes} meter={project} pads={pads} />}
             <SelectionVelocity notes={chosenNotes} revision={coreAnswers} onChange={setVelocities} />
-            {project && <WhyItWorks notes={chosenNotes} ticksPerBar={project.ticksPerBar} answering={actions.claudeAnswering} onAsk={actions.askWhy} />}
+            {project && <WhyItWorks notes={chosenNotes} meter={project} answering={actions.claudeAnswering} onAsk={actions.askWhy} />}
           </ToolbarSlot>
         )}
         {keyboards && onToolbar("midi_keyboard") && (

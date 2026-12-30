@@ -19,6 +19,7 @@ describe(`a chord borrowed from the parallel minor, after ${MODAL_MIXTURE.chapte
   it("is not found on the key's own chords, on chords from neither mode, or in a minor key", () => {
     for (const symbol of ["C", "Dm7", "Em", "F", "G7", "Am", "Bdim"]) expect(borrowedOf(symbol)).toEqual([]);
     for (const symbol of ["D7", "E", "Db"]) expect(borrowedOf(symbol)).toEqual([]);
+    expect(borrowedOf("Gm"), "a minor v is more likely a tonicization").toEqual([]);
     expect(borrowedOf("F", { tonic: 9, minor: true })).toEqual([]);
   });
 });

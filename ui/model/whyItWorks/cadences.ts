@@ -1,5 +1,5 @@
 import type { Key } from "../voicing/rewrites";
-import { degreeOf, hasMinorThird, isDominantChord, isTonicChord, SUPERTONIC } from "./degrees";
+import { isDominantChord, isDominantSeventh, isTonicChord, isTonicSeventhOrSixth, isTwoSeventh } from "./degrees";
 import type { PlacedChord } from "./progression";
 
 export type Cadence = { kind: "authentic"; from: PlacedChord; to: PlacedChord } | { kind: "half"; on: PlacedChord };
@@ -15,10 +15,8 @@ export function cadenceAtTheEnd(progression: readonly PlacedChord[], key: Key): 
   return null;
 }
 
-const isTwo = (placed: PlacedChord, key: Key) => degreeOf(placed.chord, key) === SUPERTONIC && hasMinorThird(placed.chord);
-
 export function twoFiveOnes(progression: readonly PlacedChord[], key: Key): PlacedChord[][] {
   return progression
     .map((_, at) => progression.slice(at, at + TWO_FIVE_ONE))
-    .filter((three) => three.length === TWO_FIVE_ONE && isTwo(three[0], key) && isDominantChord(three[1].chord, key) && isTonicChord(three[2].chord, key));
+    .filter((three) => three.length === TWO_FIVE_ONE && isTwoSeventh(three[0].chord, key) && isDominantSeventh(three[1].chord, key) && isTonicSeventhOrSixth(three[2].chord, key));
 }

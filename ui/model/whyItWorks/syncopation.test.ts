@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BASS, BEAT, HALF_BEAT, line, noteOn } from "./testPassages";
+import { BASS, BEAT, HALF_BEAT, line, noteOn } from "../../testing/whyPassages";
 import { syncopations } from "./syncopation";
 import { SYNCOPATION } from "./sources";
 
@@ -26,7 +26,11 @@ describe(`syncopation on a track, after ${SYNCOPATION.chapter}`, () => {
     expect(syncopations([noteOn(BASS, C2, HALF_BEAT, BEAT), noteOn(BASS, 43, BEAT, HALF_BEAT)], METER, BAR_SPAN)).toEqual([]);
   });
 
+  it("is not one pushed note alone: the source asks for notes in a row", () => {
+    expect(syncopations([noteOn(BASS, C2, 0, 3 * BEAT + HALF_BEAT), noteOn(BASS, C2, 3 * BEAT + HALF_BEAT, BEAT)], METER, BAR_SPAN)).toEqual([]);
+  });
+
   it("counts only notes struck in the bars asked about", () => {
-    expect(syncopations([noteOn(BASS, C2, 4 * BEAT + HALF_BEAT, BEAT)], METER, BAR_SPAN)).toEqual([]);
+    expect(syncopations([noteOn(BASS, C2, 4 * BEAT + HALF_BEAT, BEAT), noteOn(BASS, C2, 5 * BEAT + HALF_BEAT, BEAT)], METER, BAR_SPAN)).toEqual([]);
   });
 });

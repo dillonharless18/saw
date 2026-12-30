@@ -27,7 +27,9 @@ interface ProposalCardProps extends ProposalAnswers {
   inRoll?: boolean;
 }
 
-function rowInWords(kinds: readonly KindOfChangeView[], row: TrackRow & { leftOut?: boolean }): string {
+type RowOfCard = TrackRow & { leftOut?: boolean };
+
+function rowInWords(kinds: readonly KindOfChangeView[], row: RowOfCard): string {
   if (row.leftOut) return `${row.name}: left out, stays as it is`;
   return row.notes === 0 ? `${row.name}: unchanged` : `${row.name}: ${plural(row.notes)} · ${kindsInWords(kinds, row.kinds)}`;
 }
@@ -65,7 +67,7 @@ function RowSummary({ summary }: { summary: string }) {
   );
 }
 
-function TrackRowItem({ row, kinds, lead, children }: { row: TrackRow & { leftOut?: boolean }; kinds: readonly KindOfChangeView[]; lead?: ReactNode; children?: ReactNode }) {
+function TrackRowItem({ row, kinds, lead, children }: { row: RowOfCard; kinds: readonly KindOfChangeView[]; lead?: ReactNode; children?: ReactNode }) {
   return (
     <li className={row.leftOut ? "is-left-out" : undefined}>
       {lead}
@@ -282,12 +284,13 @@ interface DecidedPartsProps extends DecidedDetailsProps {
 function DecidedParts({ headline, undoable, rest, onBringBack, ...details }: DecidedPartsProps) {
   const [folded, setFolded] = useState(true);
   const detailsId = useId();
+  const keptOrRest = details.kept ?? rest;
   return (
     <>
       <div className="proposal-headline">
         <Fold headline={headline} folded={folded} detailsId={detailsId} onToggle={() => setFolded(!folded)} />
         {undoable && <span className="muted small">⌘Z undoes it</span>}
-        {(details.kept ?? rest) && <BringBack kept={(details.kept ?? rest)!} onBringBack={onBringBack} />}
+        {keptOrRest && <BringBack kept={keptOrRest} onBringBack={onBringBack} />}
       </div>
       <div id={detailsId} className="proposal-details" hidden={folded}>
         {!folded && <DecidedDetails {...details} />}

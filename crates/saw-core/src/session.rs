@@ -668,12 +668,13 @@ fn accepted_in_words(id: u32, taken: &[String], left_out: &[String]) -> String {
     }
     let quote = |names: &[String]| names.iter().map(|name| quoted_name(name)).collect::<Vec<_>>();
     let taken = match taken {
-        [only] => format!("the track {}", quoted_name(only)),
-        _ => format!("the tracks {}", join_with_and(&quote(taken))),
+        [] => String::new(),
+        [only] => format!(" on the track {}", quoted_name(only)),
+        _ => format!(" on the tracks {}", join_with_and(&quote(taken))),
     };
     let was = if left_out.len() == 1 { "stays as it was" } else { "stay as they were" };
     format!(
-        "The user accepted your proposal {id} on {taken} and left out {}, which {was}. What was left out is set aside as proposal {id}; set_aside_proposals can bring it back.\n",
+        "The user accepted your proposal {id}{taken} and left out {}, which {was}. What was left out is set aside as proposal {id}; set_aside_proposals can bring it back.\n",
         join_with_and(&quote(left_out))
     )
 }
@@ -4029,8 +4030,14 @@ impl Session {
             return Ok(None);
         };
         let picked = open.picked();
-        if open.takes_nothing() || picked.is_empty() {
-            let refused = if open.takes_nothing() { CommandError::EveryTrackLeftOut } else { CommandError::NothingPicked };
+        let refused = if open.takes_nothing() {
+            Some(CommandError::EveryTrackLeftOut)
+        } else if picked.is_empty() {
+            Some(CommandError::NothingPicked)
+        } else {
+            None
+        };
+        if let Some(refused) = refused {
             self.refused_accept = Some(RefusedAccept::of(open, refused.to_string()));
             return Err(refused);
         }

@@ -116,6 +116,18 @@ describe("leaving a track out of a proposal", () => {
     await waitFor(() => expect(bridge.bringBackCalls).toEqual([1]));
   });
 
+  it("shows a rejected card's left-out rows too, since bringing it back opens them", async () => {
+    const { user } = await renderApp(bothTracks, says("Done."));
+    await user.click(take("Bass"));
+    await waitFor(() => expect(isOn("Bass")).toBe(false));
+
+    await user.click(screen.getAllByRole("button", { name: "Reject" })[0]);
+
+    const rejected = screen.getAllByRole("group", { name: "Proposed change" }).at(-1)!;
+    await waitFor(() => expect(within(rejected).getByRole("button", { name: "Bring back" })).toBeTruthy());
+    expect(rowsOn(unfold(rejected))).toEqual(["Synth: 1 note · 1 new", "Bass: 1 note · 1 new"]);
+  });
+
   it("has no switch on a proposal of one track", async () => {
     await renderApp(asks(writes("w1", "Synth")), says("Done."));
 

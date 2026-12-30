@@ -225,7 +225,7 @@ export const takesNothing = (open: ProposalView): boolean => open.tracks.length 
 
 export const canLeaveOut = (open: ProposalView): boolean => open.tracks.length > 1;
 
-export const keptTracks = (kept: SetAsideView): readonly TrackRow[] => changedRows(kept.tracks);
+export const keptTracks = (kept: SetAsideView): readonly TrackRow[] => changedRows(kept.tracks.map((row) => ({ ...row, leftOut: false })));
 
 export const pickedTracks = (open: ProposalView): readonly TrackRow[] => changedRows(open.tracks);
 

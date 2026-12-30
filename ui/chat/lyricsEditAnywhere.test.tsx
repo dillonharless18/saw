@@ -4,13 +4,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import App from "../App";
 import type { Lyrics, LyricsCard, SavedChatEntry } from "../bridge";
-import type { ModelRequest } from "../model/provider";
+import type { ModelRequest, ToolCall } from "../model/provider";
 import { askClaude } from "../testing/askClaude";
 import { chooseFromChatMenu } from "../testing/chatMenu";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { project, useFixedRollSize } from "../testing/rollFixture";
-import { createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
+import { asks, createScriptedProvider, says, type Script } from "../testing/scriptedProvider";
 
 beforeEach(useFixedRollSize);
 afterEach(cleanup);
@@ -48,6 +48,8 @@ const reopened = (fake: Fake) => {
   fake.lyricsIn[SONG] = [claudesCard];
 };
 
+const proposing = (lyrics: Lyrics, writtenBy: string): ToolCall => ({ id: "p1", name: "propose_lyrics", input: { ...lyrics, written_by: writtenBy } });
+const listing: ToolCall = { id: "l1", name: "lyrics_list", input: { operation: "list", card: -1, version: -1 } };
 
 const lyricsButton = () => screen.getByRole("button", { name: "Lyrics" });
 const list = () => screen.getByRole("region", { name: "Lyrics list" });
@@ -65,9 +67,16 @@ async function openCard(user: User, title: string) {
   await user.click(listed.find((each) => each.textContent?.startsWith(title))!);
 }
 
+const leaveTheCard = (user: User) => user.click(screen.getByLabelText("Ask Claude"));
+
 const lastQuestion = (request: ModelRequest) => {
   const last = request.messages.at(-1);
   return last?.role === "user" ? last.text : "";
+};
+
+const toolAnswer = (request: ModelRequest) => {
+  const last = request.messages.at(-1);
+  return last?.role === "toolResults" ? last.results[0] : undefined;
 };
 
 describe("a lyrics card in the Lyrics panel", () => {
@@ -163,5 +172,103 @@ describe("a lyrics card in the Lyrics panel", () => {
     const asked = lastQuestion(provider.requests[0]);
     expect(asked).toContain('"title":"Last Train"');
     expect(asked).toContain('"name":"Hook"');
+  });
+});
+
+describe("lyrics of the user's own", () => {
+  it("start from New Lyrics as an empty card with its title focused, with no Claude's original anywhere", async () => {
+    const { bridge, user } = await renderApp([]);
+    await user.click(lyricsButton());
+    expect(within(list()).getByText("No lyrics yet. Start your own with New Lyrics, or ask Claude for some.")).toBeTruthy();
+
+    await user.click(within(list()).getByRole("button", { name: "New Lyrics" }));
+
+    const card = panelCard();
+    expect(document.activeElement).toBe(textbox(card, "Title"));
+    expect(textbox(card, "Title").value).toBe("Untitled");
+    expect(within(card).queryByRole("group", { name: "Which lyrics" })).toBeNull();
+    expect(list().textContent).not.toContain("Claude");
+    await waitFor(() => expect(bridge.lyricsIn[SONG]).toHaveLength(1));
+    expect(savedCard(bridge)).not.toHaveProperty("claudes");
+  });
+
+  it("are kept when typed and left, and come back when the song opens again", async () => {
+    const first = await renderApp([]);
+    await first.user.click(lyricsButton());
+    await first.user.click(within(list()).getByRole("button", { name: "New Lyrics" }));
+    await first.user.clear(textbox(panelCard(), "Title"));
+    await first.user.type(textbox(panelCard(), "Title"), "My Own");
+    await first.user.type(textbox(panelCard(), "Section 1"), "A line of mine");
+    await leaveTheCard(first.user);
+    await waitFor(() => expect(savedCard(first.bridge).versions).toHaveLength(1));
+    const saved = first.bridge.lyricsIn[SONG];
+    cleanup();
+
+    const { user } = await renderApp([], (fake) => (fake.lyricsIn[SONG] = saved));
+    await openCard(user, "My Own");
+
+    expect(textbox(panelCard(), "Section 1").value).toBe("A line of mine");
+    expect(versionsListed().map((each) => each.textContent)).toEqual([expect.stringMatching(/^Version 1, .* \(current\)$/)]);
+  });
+
+  it("split a pasted lyric into sections at its headings, keeping every line", async () => {
+    const { bridge, user } = await renderApp([]);
+    await user.click(lyricsButton());
+    await user.click(within(list()).getByRole("button", { name: "New Lyrics" }));
+
+    await user.click(textbox(panelCard(), "Section 1"));
+    await user.paste("[Verse 1]\nLate train home\n\nChorus:\nHold on\nHold on");
+
+    await waitFor(() => expect(savedCard(bridge).yours.sections).toEqual([
+      { name: "Verse 1", lines: ["Late train home"] },
+      { name: "Chorus", lines: ["Hold on", "Hold on"] },
+    ]));
+  });
+
+  it("are put on notes like Claude's", async () => {
+    const { bridge, user } = await renderApp([]);
+    await user.click(lyricsButton());
+    await user.click(within(list()).getByRole("button", { name: "New Lyrics" }));
+    await user.type(textbox(panelCard(), "Section 1"), "Twinkle twinkle");
+
+    await user.click(button(panelCard(), "Put on notes"));
+
+    expect(bridge.putWordsCalls.map((put) => put.words)).toEqual(["Twinkle twinkle"]);
+  });
+
+  it("are given to Claude as started by the user, and listed by title with the user's versions only", async () => {
+    const own: LyricsCard = { id: 2, made: MADE, yours: { title: "My Own", sections: [{ name: "Verse", lines: ["Mine"] }] }, versions: [] };
+    own.versions = [{ saved: MADE, lyrics: own.yours }];
+    const { provider, user } = await renderApp([asks(listing), says("Found it.")], (fake) => {
+      reopened(fake);
+      fake.lyricsIn[SONG] = [claudesCard, own];
+    });
+
+    await askClaude(user, "what do you think of My Own?", "Found it.");
+
+    expect(lastQuestion(provider.requests[0])).toContain('Lyrics card 2, started by the user: {"title":"My Own"');
+    expect(lastQuestion(provider.requests[0])).toContain("Lyrics card 1: {");
+    const listed = JSON.parse(toolAnswer(provider.requests[1])!.content) as { lyrics: { card: number; title: string; started_by: string; versions: { name: string }[] }[] };
+    expect(listed.lyrics.find((card) => card.card === 2)).toMatchObject({ title: "My Own", started_by: "the user", versions: [{ version: 1, name: "Version 1" }] });
+    expect(listed.lyrics.find((card) => card.card === 1)).toMatchObject({ started_by: "you" });
+  });
+
+  it("are what Claude makes when it puts the user's own words on a card", async () => {
+    const { bridge, user } = await renderApp([asks(proposing(nightLine, "user")), says("Here is your card.")]);
+    await askClaude(user, "make a card of my lyric", "Here is your card.");
+
+    await waitFor(() => expect(bridge.lyricsIn[SONG]).toHaveLength(1));
+    expect(savedCard(bridge)).not.toHaveProperty("claudes");
+    expect(savedCard(bridge).versions.map((kept) => kept.lyrics)).toEqual([nightLine]);
+    await user.type(textbox(chatCard(), "Chorus"), " tight");
+    expect(within(chatCard()).queryByRole("group", { name: "Which lyrics" })).toBeNull();
+  });
+
+  it("are refused from Claude without saying who wrote the words", async () => {
+    const { bridge, provider, user } = await renderApp([asks({ id: "p1", name: "propose_lyrics", input: nightLine }), says("Sorry.")]);
+    await askClaude(user, "write a song", "Sorry.");
+
+    expect(toolAnswer(provider.requests[1])).toMatchObject({ isError: true, content: expect.stringContaining("written_by") });
+    expect(bridge.lyricsIn[SONG] ?? []).toEqual([]);
   });
 });

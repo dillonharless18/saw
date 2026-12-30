@@ -71,7 +71,7 @@ const reopened = (fake: Fake) => {
   fake.lyricsIn[SONG] = [editedTwice, keptAfterClearChat, newest];
 };
 
-const proposing = (lyrics: Lyrics): ToolCall => ({ id: "l1", name: "propose_lyrics", input: lyrics });
+const proposing = (lyrics: Lyrics): ToolCall => ({ id: "l1", name: "propose_lyrics", input: { ...lyrics, written_by: "claude" } });
 const listing = (id: string, input: { operation: string; card: number; version: number }): ToolCall => ({ id, name: "lyrics_list", input });
 
 const lyricsButton = () => screen.getByRole("button", { name: "Lyrics" });
@@ -214,6 +214,7 @@ describe("Claude reading the project's lyrics", () => {
     expect(listed.lyrics[2]).toEqual({
       card: 1,
       title: "Night Line",
+      started_by: "you",
       made: new Date(MADE).toISOString(),
       versions: [
         { version: 0, name: "Claude's original", saved: new Date(MADE).toISOString() },

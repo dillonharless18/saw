@@ -714,7 +714,7 @@ export interface LyricsVersion {
 export interface LyricsCard {
   id: number;
   made: number;
-  claudes: Lyrics;
+  claudes?: Lyrics;
   yours: Lyrics;
   versions: LyricsVersion[];
 }

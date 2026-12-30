@@ -14,7 +14,7 @@ import { KNOWN_SINGERS } from "../singers";
 import type { Tool } from "./chat";
 import { checklistAsked, checklistTold, MOST_CHECKLIST_STEPS, STEP_STATES, type Checklist } from "./checklist";
 import type { Picture, ToolSpec } from "./provider";
-import { lyricsListed, lyricsMadeCurrent, lyricsVersionRead } from "./lyrics";
+import { lyricsListed, lyricsMadeCurrent, lyricsVersionRead, WRITERS, type WrittenBy } from "./lyrics";
 import type { Finding, OnFindings } from "./findings";
 import { LYRIC_STRESS } from "./lyricStress";
 import { checkLyricStress as lyricStressChecked, stressCheckAsked, type StressCheckAsked } from "./lyricStressRun";
@@ -41,7 +41,7 @@ import { saveLensTool, SAVE_LENS_SPEC, setLensTool, SET_LENS_SPEC } from "./lens
 import { FEWEST_CHOICES, MOST_CHOICES, MOST_QUESTIONS, questionsAsked, type Question } from "./questions";
 import {
   askedOf,
-  lyricsAsked,
+  lyricsProposedAsked,
   lyricsListAsked,
   trackToExportAsked,
   pluginsToRestartAsked,
@@ -1429,18 +1429,17 @@ const PROPOSE_LYRICS_SPEC: ToolSpec = {
   name: "propose_lyrics",
   strict: false,
   description:
-    "Show the user lyrics you wrote, as a card in the chat: a title, then the sections (verse, chorus, bridge and " +
-    "so on) in the order they are sung, each with its lines. Use it whenever you give the user lyrics, rather than " +
-    "writing them in your reply. The user edits the card in place and can switch to see your original. It changes " +
-    "nothing in the project. To revise lyrics, call it again with the whole revised lyrics: that gives a new card " +
-    "and leaves the earlier one as it is.",
+    "Show the user lyrics as a card in the chat: a title, then the sections (verse, chorus, bridge and so on) in " +
+    "the order they are sung, each with its lines. The user edits the card in place and can switch to see your " +
+    "original. To revise lyrics, call it again with the whole revised lyrics: that gives a new card and leaves the " +
+    "earlier one as it is.",
   inputSchema: {
     type: "object",
     properties: {
-      title: { type: "string", description: "The song's or the lyrics' title." },
+      title: { type: "string", description: "The title." },
       sections: {
         type: "array",
-        description: "The sections in the order they are sung. A section sung again, such as a chorus, is given again where it comes.",
+        description: "A section sung again, such as a chorus, is given again where it comes.",
         items: {
           type: "object",
           properties: {
@@ -1451,17 +1450,23 @@ const PROPOSE_LYRICS_SPEC: ToolSpec = {
           additionalProperties: false,
         },
       },
+      written_by: {
+        type: "string",
+        enum: [...WRITERS],
+        description: "user: the user's own words, kept as theirs, with no original of yours.",
+      },
     },
-    required: ["title", "sections"],
+    required: ["title", "sections", "written_by"],
     additionalProperties: false,
   },
 };
 
-export function proposeLyricsTool(onLyrics: (lyrics: Lyrics) => void): Tool {
+export function proposeLyricsTool(onLyrics: (lyrics: Lyrics, by: WrittenBy) => void): Tool {
   return {
     spec: PROPOSE_LYRICS_SPEC,
     async run(input) {
-      onLyrics(requested(lyricsAsked(input)));
+      const { lyrics, by } = requested(lyricsProposedAsked(input));
+      onLyrics(lyrics, by);
       return LYRICS_SHOWN;
     },
   };
@@ -2407,7 +2412,7 @@ export interface ToolWiring {
   onSelected: (selection: Selected) => void;
   onBroughtBack: (from: number, project: ProjectView) => void;
   onPicked: (project: ProjectView) => void;
-  onLyrics: (lyrics: Lyrics) => void;
+  onLyrics: (lyrics: Lyrics, by: WrittenBy) => void;
   lyricsKept: () => readonly LyricsCard[];
   onMakeLyricsCurrent: (card: number, lyrics: Lyrics) => void;
   askTheUser: AskTheUser;

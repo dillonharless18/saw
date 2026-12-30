@@ -2030,7 +2030,13 @@ pub fn project_name(folder: &Path) -> String {
 
 pub const CHAT_FILE: &str = "chat.json";
 
-const CHAT_VERSION: u64 = 5;
+const CHAT_VERSION: u64 = 6;
+
+const CHAT_VERSION_BEFORE_THE_USERS_OWN_CARDS: u64 = 5;
+
+fn chat_version_holding(lyrics: &[LyricsCard]) -> u64 {
+    if lyrics.iter().any(LyricsCard::is_the_users_own) { CHAT_VERSION } else { CHAT_VERSION_BEFORE_THE_USERS_OWN_CARDS }
+}
 
 const CHAT_KIND: FileKind = FileKind {
     called: "chat file",
@@ -2108,7 +2114,8 @@ pub enum ChecklistStepState {
 pub struct LyricsCard {
     pub id: u32,
     pub made: u64,
-    pub claudes: Lyrics,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claudes: Option<Lyrics>,
     pub yours: Lyrics,
     #[serde(default)]
     pub versions: Vec<LyricsVersion>,
@@ -2135,7 +2142,11 @@ pub struct LyricsSection {
 impl LyricsCard {
     fn items(&self) -> usize {
         let versions: usize = self.versions.iter().map(|version| 1 + version.lyrics.items()).sum();
-        1 + self.claudes.items() + self.yours.items() + versions
+        1 + self.claudes.as_ref().map_or(0, Lyrics::items) + self.yours.items() + versions
+    }
+
+    fn is_the_users_own(&self) -> bool {
+        self.claudes.is_none()
     }
 }
 
@@ -2159,7 +2170,7 @@ impl LyricsCardBeforeHistory {
     fn kept_as(self, id: u32, made: u64) -> LyricsCard {
         let edited = self.yours != self.claudes;
         let versions = if edited { vec![LyricsVersion { saved: made, lyrics: self.yours.clone() }] } else { Vec::new() };
-        LyricsCard { id, made, claudes: self.claudes, yours: self.yours, versions }
+        LyricsCard { id, made, claudes: Some(self.claudes), yours: self.yours, versions }
     }
 }
 
@@ -2402,7 +2413,7 @@ const LYRICS_NUMBERED_TWICE: &str = "two lyrics cards have the same number";
 fn chat_file_text(entries: &[ChatEntry], lyrics: &[LyricsCard], summary: Option<&ChatSummary>, set_aside: &[SetAside]) -> String {
     let file = ChatFileOut {
         format: CHAT_KIND.format,
-        version: CHAT_KIND.newest_version,
+        version: chat_version_holding(lyrics),
         entries,
         lyrics,
         summary,

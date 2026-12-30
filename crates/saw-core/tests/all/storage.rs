@@ -950,7 +950,45 @@ mod chat {
     fn kept(id: u32, made: u64, claudes: Lyrics, versions: &[(u64, Lyrics)]) -> LyricsCard {
         let versions: Vec<LyricsVersion> = versions.iter().map(|(saved, lyrics)| LyricsVersion { saved: *saved, lyrics: lyrics.clone() }).collect();
         let yours = versions.last().map_or_else(|| claudes.clone(), |version| version.lyrics.clone());
-        LyricsCard { id, made, claudes, yours, versions }
+        LyricsCard { id, made, claudes: Some(claudes), yours, versions }
+    }
+
+    fn the_users_own(id: u32, made: u64, versions: &[(u64, Lyrics)]) -> LyricsCard {
+        let versions: Vec<LyricsVersion> = versions.iter().map(|(saved, lyrics)| LyricsVersion { saved: *saved, lyrics: lyrics.clone() }).collect();
+        let yours = versions.last().map_or_else(|| lyrics("Untitled", &[""]), |version| version.lyrics.clone());
+        LyricsCard { id, made, claudes: None, yours, versions }
+    }
+
+    fn version_written(text: &str) -> Value {
+        serde_json::from_str::<Value>(text).unwrap()["version"].clone()
+    }
+
+    #[test]
+    fn a_card_the_user_started_is_saved_with_no_words_of_claudes_and_comes_back() {
+        let lyrics = [lyrics_edited_twice(), the_users_own(8, 1_765_401_000_000, &[(1_765_401_000_000, lyrics("My Own", &["Mine"]))])];
+
+        let text = storage::chat_text_to_save(&[a_reply_showing_lyrics(7)], &lyrics, None, &[]).unwrap();
+
+        let saved: Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(saved["lyrics"][1].get("claudes"), None);
+        assert!(saved["lyrics"][0].get("claudes").is_some());
+        assert_eq!(common::chat_opened_from(&text).unwrap().lyrics, lyrics.to_vec());
+    }
+
+    #[test]
+    fn a_chat_holding_a_card_the_user_started_is_written_as_version_6_so_an_older_saw_refuses_it_rather_than_call_it_claudes() {
+        let users = [the_users_own(1, 0, &[])];
+
+        let text = storage::chat_text_to_save(&[], &users, None, &[]).unwrap();
+
+        assert_eq!(version_written(&text), 6);
+    }
+
+    #[test]
+    fn a_chat_whose_cards_are_all_claudes_is_still_written_as_version_5_so_an_older_saw_opens_it() {
+        let text = storage::chat_text_to_save(&[a_reply_showing_lyrics(7)], &[lyrics_edited_twice()], None, &[]).unwrap();
+        assert_eq!(version_written(&text), 5);
+        assert_eq!(version_written(&storage::chat_text_to_save(&[], &[], None, &[]).unwrap()), 5);
     }
 
     fn lyrics_edited_twice() -> LyricsCard {
@@ -1185,10 +1223,10 @@ mod chat {
 
     #[test]
     fn a_chat_file_from_a_newer_saw_is_refused_with_the_newer_version_words() {
-        let error = opened_from(r#"{"format": "saw-chat", "version": 6, "entries": []}"#).unwrap_err();
+        let error = opened_from(r#"{"format": "saw-chat", "version": 7, "entries": []}"#).unwrap_err();
         assert_eq!(
             error.to_string(),
-            "it was made by a newer version of SAW (file format 6; this version reads up to 5)"
+            "it was made by a newer version of SAW (file format 7; this version reads up to 6)"
         );
     }
 
@@ -1252,8 +1290,8 @@ mod chat {
             "it is damaged: the chat file is not a SAW chat file"
         );
         assert_eq!(
-            with_file(r#"{"format": "saw-chat", "version": 6, "entries": "whatever"}"#),
-            StorageError::NewerVersion { found: 6, supported: 5 }
+            with_file(r#"{"format": "saw-chat", "version": 7, "entries": "whatever"}"#),
+            StorageError::NewerVersion { found: 7, supported: 6 }
         );
         let odd = with_file(r#"{"format": "saw-chat", "version": 1, "entries": [{"from": "nobody", "text": "hi"}]}"#);
         assert!(odd.to_string().starts_with("it is damaged: the chat file is not laid out as expected ("), "{odd}");

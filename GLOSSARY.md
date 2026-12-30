@@ -313,11 +313,11 @@ The list folded under Claude's reply of what it did while answering, one line pe
 _Avoid_: activity log, tool log
 
 **Lyrics card**:
-Lyrics Claude gave with `propose_lyrics`, shown in the chat under its reply and kept in the **Lyrics list**, with a number, the time it was made, Claude's original and the user's words as they are now. Clear chat does not remove it. The code calls it `LyricsCard`; a chat entry holds its cards' numbers.
+Lyrics shown in the chat under Claude's reply and kept in the **Lyrics list**, with a number, the time it was made and the user's words as they are now. Claude's cards, from `propose_lyrics`, also keep **Claude's original**; a card the user started, with **New Lyrics** or by asking Claude to make a card of their words, has none (ADR 194). Its title, section names and words are edited in place, in the chat and in the Lyrics list, where sections can also be added, removed and moved. Clear chat does not remove it. The code calls it `LyricsCard`; a chat entry holds its cards' numbers.
 _Avoid_: lyrics widget, lyrics panel
 
 **Lyrics list**:
-Every lyrics card in the project, newest first, opened from the chat's header. Opening a card shows its history: **Claude's original**, then each saved **version** of the user's edits with its time. A version is saved when the user leaves the card, not on each keystroke. Making an old version **current** adds it as a new version, so nothing is lost.
+Every lyrics card in the project, newest first, opened from the chat's header; **New Lyrics** there starts an empty card of the user's own. Opening a card shows its current words, editable, then its history: **Claude's original** for Claude's cards, then each saved **version** with its time. A version is saved when the user leaves the card, not on each keystroke, and before a section is removed. Making an old version **current** adds it as a new version, so nothing is lost.
 _Avoid_: lyrics history panel, revisions
 
 **Lyric**:

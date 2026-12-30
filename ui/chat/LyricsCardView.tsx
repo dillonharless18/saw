@@ -5,6 +5,7 @@ import {
   cardNumbered,
   isEdited,
   textOf,
+  withPaste,
   withSectionAdded,
   withSectionMoved,
   withSectionName,
@@ -118,6 +119,13 @@ function EditableSections({ editing }: { editing: SectionEditing }) {
           rows={Math.max(section.lines.length, 1)}
           value={textOf(section.lines)}
           onChange={(event) => onEdit(withSectionText(lyrics, place, event.target.value))}
+          onPaste={(event) => {
+            const box = event.currentTarget;
+            const pasted = withPaste(lyrics, place, box.selectionStart, box.selectionEnd, event.clipboardData.getData("text/plain"));
+            if (!pasted) return;
+            event.preventDefault();
+            onEdit(pasted);
+          }}
         />
       </section>
     );

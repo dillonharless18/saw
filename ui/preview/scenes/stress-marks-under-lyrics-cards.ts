@@ -5,7 +5,7 @@ import { scene as stressMarks } from "./stress-marks";
 const lyricsCard = (id: string, title: string, line: string): ToolCall => ({
   id,
   name: "propose_lyrics",
-  input: { title, sections: [{ name: "Verse", lines: [line] }] },
+  input: { title, sections: [{ name: "Verse", lines: [line] }], written_by: "claude" },
 });
 
 export const shows =

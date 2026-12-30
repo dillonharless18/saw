@@ -1,5 +1,6 @@
 import { useState } from "react";
 
+import { UNTITLED } from "../appView";
 import type { Lyrics, LyricsCard } from "../bridge";
 import { cardNumbered, currentVersion, historyOf, newestFirst, sameLyrics, type KeptVersion } from "../model/lyrics";
 import { LyricsCardView, ReadOnlySections, type LyricsEditing } from "./LyricsCardView";
@@ -11,6 +12,7 @@ export interface LyricsListActions {
   onMakeCurrent(card: number, lyrics: Lyrics): void;
   onCopy(lyrics: Lyrics): void;
   onClose(): void;
+  onNew(): number;
 }
 
 
@@ -34,10 +36,11 @@ interface CardPage {
   card: LyricsCard;
   actions: LyricsListActions;
   editing: LyricsEditing;
+  isNew: boolean;
   onBack(): void;
 }
 
-function CardHistory({ card, actions, editing, onBack }: CardPage) {
+function CardHistory({ card, actions, editing, isNew, onBack }: CardPage) {
   const history = historyOf(card);
   const [chosen, setChosen] = useState<number | null>(null);
   const shown = history.find((kept) => kept.version === chosen);
@@ -50,8 +53,9 @@ function CardHistory({ card, actions, editing, onBack }: CardPage) {
           Back to the list
         </button>
       </div>
-      <LyricsCardView card={card} editing={editing} />
+      <LyricsCardView card={card} editing={editing} focusTitle={isNew} />
       <h4 className="lyrics-versions-head">Versions</h4>
+      {history.length === 0 && <p className="chat-entry from-notice">None kept yet. A version is kept when you leave the card.</p>}
       <ul aria-label="Versions" className="lyrics-list">
         {history.map((kept) => (
           <li key={kept.version}>
@@ -76,27 +80,42 @@ interface LyricsListProps {
 
 export function LyricsList({ lyrics, actions, editing, marks }: LyricsListProps) {
   const [open, setOpen] = useState<number | null>(null);
+  const [made, setMade] = useState<number | null>(null);
+  const backToTheList = () => {
+    setOpen(null);
+    setMade(null);
+  };
   const card = open === null ? undefined : cardNumbered(lyrics, open);
   return (
     <section aria-label="Lyrics list" className="chat-messages lyrics-kept">
       {card ? (
-        <CardHistory key={card.id} card={card} actions={actions} editing={editing} onBack={() => setOpen(null)} />
+        <CardHistory key={card.id} card={card} actions={actions} editing={editing} isNew={made === card.id} onBack={backToTheList} />
       ) : (
         <>
           <div className="lyrics-list-head">
             <h3>Lyrics</h3>
+            <button
+              type="button"
+              onClick={() => {
+                const id = actions.onNew();
+                setMade(id);
+                setOpen(id);
+              }}
+            >
+              New Lyrics
+            </button>
             <button type="button" className="quiet" onClick={actions.onClose}>
               Back to chat
             </button>
           </div>
           {lyrics.length === 0 ? (
-            <p className="chat-entry from-notice">No lyrics yet. Lyrics Claude writes for you are kept here.</p>
+            <p className="chat-entry from-notice">No lyrics yet. Start your own with New Lyrics, or ask Claude for some.</p>
           ) : (
             <ul aria-label="Every lyrics card" className="lyrics-list">
               {newestFirst(lyrics).map((each) => (
                 <li key={each.id}>
                   <button type="button" onClick={() => setOpen(each.id)}>
-                    {each.yours.title}, made {whenText(each.made)}
+                    {each.yours.title.trim() || UNTITLED}, made {whenText(each.made)}
                   </button>
                 </li>
               ))}

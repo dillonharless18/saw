@@ -597,7 +597,7 @@ fn lyrics_cards_kept_in_a_version_3_chat_file_join_the_projects_lyrics_made_when
     let edit = LyricsVersion { saved: made, lyrics: yours.clone() };
     assert_eq!(
         opened.lyrics,
-        [LyricsCard { id: 1, made, claudes, yours, versions: vec![edit] }, LyricsCard { id: 2, made, claudes: unedited.clone(), yours: unedited, versions: Vec::new() }]
+        [LyricsCard { id: 1, made, claudes: Some(claudes), yours, versions: vec![edit] }, LyricsCard { id: 2, made, claudes: Some(unedited.clone()), yours: unedited, versions: Vec::new() }]
     );
 }
 

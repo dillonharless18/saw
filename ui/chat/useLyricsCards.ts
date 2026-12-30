@@ -1,15 +1,17 @@
 import { useCallback, useMemo, useRef } from "react";
 
 import type { Bridge, Lyrics, LyricsCard } from "../bridge";
-import { cardOf, lyricsAsText, nextCardId, withCard, withVersionKept, withVersionMadeCurrent, withYours } from "../model/lyrics";
+import { cardOf, lyricsAsText, NEW_LYRICS, type WrittenBy, nextCardId, usersCardOf, withCard, withVersionKept, withVersionMadeCurrent, withYours } from "../model/lyrics";
 import type { CardEditing } from "./LyricsCardView";
 import type { LyricsListActions } from "./LyricsList";
+
+const CARD_MADE: Record<WrittenBy, (id: number, made: number, words: Lyrics) => LyricsCard> = { claude: cardOf, user: usersCardOf };
 
 type ChangeLyrics = (change: (cards: LyricsCard[]) => LyricsCard[]) => void;
 
 export interface LyricsCards {
   cards(): LyricsCard[];
-  addCard(words: Lyrics): number;
+  addCard(words: Lyrics, by: WrittenBy): number;
   makeCurrent(id: number, words: Lyrics): void;
   editing: CardEditing;
   listActions: LyricsListActions;
@@ -26,10 +28,10 @@ export function useLyricsCards(lyrics: LyricsCard[], changeLyrics: ChangeLyrics,
     [changeLyrics],
   );
   const addCard = useCallback(
-    (words: Lyrics) => {
+    (words: Lyrics, by: WrittenBy) => {
       const id = nextCardId(lyricsNow.current, lastId.current);
       lastId.current = id;
-      changeLyrics((all) => [...all, cardOf(id, Date.now(), words)]);
+      changeLyrics((all) => [...all, CARD_MADE[by](id, Date.now(), words)]);
       return id;
     },
     [changeLyrics],
@@ -54,6 +56,7 @@ export function useLyricsCards(lyrics: LyricsCard[], changeLyrics: ChangeLyrics,
     onMakeCurrent: makeCurrent,
     onCopy: (words) => void bridge.copyText(lyricsAsText(words)),
     onClose: closeList,
+    onNew: () => addCard(NEW_LYRICS, "user"),
   };
 
   return { cards, addCard, makeCurrent, editing, listActions };

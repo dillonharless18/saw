@@ -2,7 +2,7 @@ import TOOL_TABLES from "../../crates/saw-core/src/tool_input/tools.json";
 import type { BarsCopy, Bridge, Lyrics, LyricsSection, ClipChange, MixChange, NoteRef, NotesCopy, NotesTransform, NotesWrite, NoteTransform, NotesForWords, Selected, WordsPut, ProjectSettings, RecordInput, TrackChange } from "../bridge";
 import type { Bars, ViewChange } from "../viewChange";
 import { messageOf } from "../errors";
-import { CURRENT_WORDS } from "./lyrics";
+import { CURRENT_WORDS, WRITERS, type WrittenBy } from "./lyrics";
 
 export type Checked<Request> = { readonly request: Request } | { readonly refusal: string };
 
@@ -285,6 +285,20 @@ export function lyricsAsked(input: unknown): Checked<Lyrics> {
   if (named.length < asked.length) return lyricsRefused("each section needs a name (text) and lines (a list of text).");
   if (!hasWords(named)) return lyricsRefused("the lyrics have no words: give at least one section with a line in it.");
   return { request: { title, sections: named } };
+}
+
+export interface LyricsProposed {
+  lyrics: Lyrics;
+  by: WrittenBy;
+}
+
+const isWriter = (value: unknown): value is WrittenBy => WRITERS.some((writer) => writer === value);
+
+export function lyricsProposedAsked(input: unknown): Checked<LyricsProposed> {
+  const { written_by } = fieldsOf(input);
+  if (!isWriter(written_by)) return lyricsRefused('written_by must be "claude" for lyrics you wrote or "user" for the user\'s own words.');
+  const lyrics = lyricsAsked(input);
+  return "refusal" in lyrics ? lyrics : { request: { lyrics: lyrics.request, by: written_by } };
 }
 
 export function notesToCopy(asked: CopyAsked, selected: readonly NoteRef[], gridTicks: number): Checked<Omit<NotesCopy, "into">> {

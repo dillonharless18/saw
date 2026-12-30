@@ -39,7 +39,7 @@ const nightLine: Lyrics = {
 };
 const punchier: Lyrics = { ...nightLine, sections: [nightLine.sections[0], { name: "Chorus", lines: ["HOLD ON"] }] };
 
-const proposing = (lyrics: Lyrics, id = "l1"): ToolCall => ({ id, name: "propose_lyrics", input: lyrics });
+const proposing = (lyrics: Lyrics, id = "l1"): ToolCall => ({ id, name: "propose_lyrics", input: { ...lyrics, written_by: "claude" } });
 
 const chatPanel = () => screen.getByRole("complementary", { name: "Chat" });
 const lyricsCards = () => screen.queryAllByRole("group", { name: "Lyrics" });
@@ -272,7 +272,7 @@ describe("what Claude is told about lyrics", () => {
     const tool = offeredTool(provider.requests[0], "propose_lyrics");
     const schema = tool.inputSchema as { required: string[]; properties: { sections: { items: { required: string[] } } } };
     expect(tool.strict).toBe(false);
-    expect(schema.required).toEqual(["title", "sections"]);
+    expect(schema.required).toEqual(["title", "sections", "written_by"]);
     expect(schema.properties.sections.items.required).toEqual(["name", "lines"]);
   });
 });

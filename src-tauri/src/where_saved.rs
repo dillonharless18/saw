@@ -97,7 +97,7 @@ mod tests {
 
     fn lyrics_kept_after_clear_chat() -> ChatHolds {
         let words = Lyrics { title: "Night Line".to_string(), sections: Vec::new() };
-        ChatHolds::of(&[], &[LyricsCard { id: 1, made: 0, claudes: words.clone(), yours: words, versions: Vec::new() }])
+        ChatHolds::of(&[], &[LyricsCard { id: 1, made: 0, claudes: Some(words.clone()), yours: words, versions: Vec::new() }])
     }
 
     fn song() -> PathBuf {

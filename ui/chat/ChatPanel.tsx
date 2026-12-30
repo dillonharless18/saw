@@ -383,8 +383,8 @@ export function ChatPanel({
       onPicked: (project) => reportProject.current(project),
       onLensSet: (project) => reportProject.current(project),
       onMarked: (project) => reportProject.current(project),
-      onLyrics: (words) => {
-        hold((now) => ({ lyrics: [...now.lyrics, lyricsCards.addCard(words)] }));
+      onLyrics: (words, by) => {
+        hold((now) => ({ lyrics: [...now.lyrics, lyricsCards.addCard(words, by)] }));
       },
       lyricsKept: lyricsCards.cards,
       onMakeLyricsCurrent: lyricsCards.makeCurrent,

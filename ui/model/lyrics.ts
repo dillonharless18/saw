@@ -1,3 +1,4 @@
+import { UNTITLED } from "../appView";
 import type { Lyrics, LyricsCard, LyricsSection } from "../bridge";
 import { jsonForContext } from "../quotedName";
 
@@ -5,10 +6,25 @@ export const sameLyrics = (a: Lyrics, b: Lyrics): boolean => JSON.stringify(a) =
 
 export const cardOf = (id: number, made: number, claudes: Lyrics): LyricsCard => ({ id, made, claudes, yours: claudes, versions: [] });
 
+export const WRITERS = ["claude", "user"] as const;
+
+export type WrittenBy = (typeof WRITERS)[number];
+
+export const hasWords = (lyrics: Lyrics): boolean => lyrics.sections.some((section) => section.lines.some((line) => line.trim() !== ""));
+
+export const usersCardOf = (id: number, made: number, words: Lyrics): LyricsCard => ({
+  id,
+  made,
+  yours: words,
+  versions: hasWords(words) ? [{ saved: made, lyrics: words }] : [],
+});
+
+export const isUsers = (card: LyricsCard): boolean => card.claudes === undefined;
+
 export const nextCardId = (cards: readonly LyricsCard[], numberedAlready = 0): number =>
   cards.reduce((most, card) => Math.max(most, card.id), numberedAlready) + 1;
 
-export const isEdited = ({ claudes, yours }: LyricsCard): boolean => !sameLyrics(claudes, yours);
+export const isEdited = ({ claudes, yours }: LyricsCard): boolean => claudes !== undefined && !sameLyrics(claudes, yours);
 
 export const linesOf = (text: string): string[] => text.split("\n");
 
@@ -22,12 +38,17 @@ export const withSectionText = (lyrics: Lyrics, section: number, text: string): 
 export const lyricsAsText = (lyrics: Lyrics): string =>
   [lyrics.title, ...lyrics.sections.map((section) => [`[${section.name}]`, ...section.lines].join("\n"))].join("\n\n");
 
-const lastKept = (card: LyricsCard): Lyrics => card.versions.at(-1)?.lyrics ?? card.claudes;
+const lastKept = (card: LyricsCard): Lyrics | undefined => card.versions.at(-1)?.lyrics ?? card.claudes;
 
 export const withYours = (card: LyricsCard, yours: Lyrics): LyricsCard => ({ ...card, yours });
 
+const isKept = (card: LyricsCard): boolean => {
+  const kept = lastKept(card);
+  return kept === undefined ? !hasWords(card.yours) : sameLyrics(card.yours, kept);
+};
+
 export function withVersionKept(card: LyricsCard, now: number): LyricsCard {
-  if (sameLyrics(card.yours, lastKept(card))) return card;
+  if (isKept(card)) return card;
   return { ...card, versions: [...card.versions, { saved: now, lyrics: card.yours }] };
 }
 
@@ -55,8 +76,11 @@ export interface KeptVersion {
   lyrics: Lyrics;
 }
 
+const claudesOriginal = ({ claudes, made }: LyricsCard): KeptVersion[] =>
+  claudes ? [{ version: 0, name: CLAUDES_ORIGINAL, when: made, lyrics: claudes }] : [];
+
 export const historyOf = (card: LyricsCard): KeptVersion[] => [
-  { version: 0, name: CLAUDES_ORIGINAL, when: card.made, lyrics: card.claudes },
+  ...claudesOriginal(card),
   ...card.versions.map((kept, place) => ({ version: place + 1, name: `Version ${place + 1}`, when: kept.saved, lyrics: kept.lyrics })),
 ];
 
@@ -66,7 +90,7 @@ export const LYRICS_CONTEXT_HEADING =
 
 export function lyricsContext(cards: readonly LyricsCard[]): string {
   if (cards.length === 0) return "";
-  const told = cards.map((card) => `Lyrics card ${card.id}: ${jsonForContext(card.yours)}`);
+  const told = cards.map((card) => `Lyrics card ${card.id}${isUsers(card) ? ", started by the user" : ""}: ${jsonForContext(card.yours)}`);
   return [LYRICS_CONTEXT_HEADING, ...told].join("\n");
 }
 
@@ -76,6 +100,7 @@ export function lyricsListed(cards: readonly LyricsCard[], now: number): string 
   const listed = newestFirst(cards).map((card) => ({
     card: card.id,
     title: card.yours.title,
+    started_by: isUsers(card) ? "the user" : "you",
     made: timeOf(card.made),
     versions: historyOf(card).map(({ version, name, when }) => ({ version, name, saved: timeOf(when) })),
   }));
@@ -89,13 +114,17 @@ export interface LyricsRead {
   version: number;
 }
 
+const versionsHeld = (history: readonly KeptVersion[]): string =>
+  history.length === 0 ? "It has no saved version yet." : `Its versions are ${history[0].version} to ${history.at(-1)!.version}.`;
+
 type Found<T> = { request: T } | { refusal: string };
 
 function keptVersion(cards: readonly LyricsCard[], { card, version }: LyricsRead): Found<{ found: LyricsCard; kept: KeptVersion }> {
   const found = cardNumbered(cards, card);
   if (!found) return { refusal: `INVALID_INPUT: there is no lyrics card ${card}. List the lyrics to see their numbers.` };
-  const kept = historyOf(found).find((each) => each.version === version);
-  if (!kept) return { refusal: `INVALID_INPUT: lyrics card ${card} has no version ${version}. Its versions are 0 to ${found.versions.length}.` };
+  const history = historyOf(found);
+  const kept = history.find((each) => each.version === version);
+  if (!kept) return { refusal: `INVALID_INPUT: lyrics card ${card} has no version ${version}. ${versionsHeld(history)}` };
   return { request: { found, kept } };
 }
 
@@ -161,4 +190,85 @@ export function withSectionMoved(lyrics: Lyrics, section: number, by: Move): Lyr
   const sections = [...lyrics.sections];
   [sections[section], sections[to]] = [sections[to], sections[section]];
   return withSections(lyrics, sections);
+}
+
+export const NEW_LYRICS: Lyrics = { title: UNTITLED, sections: [{ name: plainName(0), lines: [""] }] };
+
+export interface PastedPart {
+  heading: string | null;
+  lines: string[];
+}
+
+const SECTION_WORDS = "verse|chorus|pre-chorus|post-chorus|bridge|intro|outro|hook|refrain|interlude|breakdown|tag|coda|instrumental|solo";
+const BRACKETED = /^\[([^[\]]*\S[^[\]]*)\]$/;
+const SECTION_WORD = new RegExp(`^((?:${SECTION_WORDS})(?:\\s+(?:\\d+|[a-z]))?)\\s*:?$`, "i");
+
+function headingOf(line: string): string | null {
+  const trimmed = line.trim();
+  const named = BRACKETED.exec(trimmed) ?? SECTION_WORD.exec(trimmed);
+  return named ? named[1].trim() : null;
+}
+
+const isBlank = (line: string): boolean => line.trim() === "";
+
+const linesTyped = (text: string): string[] => text.split(/\r\n|\r|\n/);
+
+function partsAtHeadings(lines: readonly string[]): PastedPart[] {
+  const parts: PastedPart[] = [{ heading: null, lines: [] }];
+  for (const line of lines) {
+    const heading = headingOf(line);
+    if (heading !== null) parts.push({ heading, lines: [] });
+    else if (!isBlank(line)) parts[parts.length - 1].lines.push(line);
+  }
+  return parts[0].lines.length === 0 ? parts.slice(1) : parts;
+}
+
+function partsAtBlankLines(lines: readonly string[]): PastedPart[] {
+  const parts: PastedPart[] = [{ heading: null, lines: [] }];
+  for (const line of lines) {
+    if (!isBlank(line)) parts[parts.length - 1].lines.push(line);
+    else if (parts[parts.length - 1].lines.length > 0) parts.push({ heading: null, lines: [] });
+  }
+  return parts.filter((part) => part.lines.length > 0);
+}
+
+export function pastedParts(text: string): PastedPart[] {
+  const lines = linesTyped(text);
+  return lines.some((line) => headingOf(line) !== null) ? partsAtHeadings(lines) : partsAtBlankLines(lines);
+}
+
+const hasShape = (parts: readonly PastedPart[]): boolean => parts.length > 1 || parts.some((part) => part.heading !== null);
+
+const orOneEmptyLine = (lines: string[]): string[] => (lines.length === 0 ? [""] : lines);
+
+function glued(first: readonly string[], then: readonly string[]): string[] {
+  if (first.length === 0) return [...then];
+  if (then.length === 0) return [...first];
+  return [...first.slice(0, -1), `${first.at(-1)}${then[0]}`, ...then.slice(1)];
+}
+
+interface Placed {
+  name: string | null;
+  lines: string[];
+}
+
+function placedParts(into: LyricsSection, before: readonly string[], parts: readonly PastedPart[]): Placed[] {
+  const [first, ...rest] = parts.map((part) => ({ name: part.heading, lines: part.lines }));
+  if (first.name === null) return [{ name: into.name, lines: glued(before, first.lines) }, ...rest];
+  if (before.every(isBlank)) return [first, ...rest];
+  return [{ name: into.name, lines: before.filter((line, at) => at < before.length - 1 || !isBlank(line)) }, first, ...rest];
+}
+
+export function withPaste(lyrics: Lyrics, section: number, start: number, end: number, text: string): Lyrics | null {
+  const parts = pastedParts(text);
+  if (!hasShape(parts)) return null;
+  const into = lyrics.sections[section];
+  const typed = textOf(into.lines);
+  const placed = placedParts(into, linesOf(typed.slice(0, start)), parts);
+  const last = placed.length - 1;
+  const pasted = placed.map((part, at) => ({
+    name: part.name ?? plainName(section + at),
+    lines: orOneEmptyLine(at === last ? glued(part.lines, linesOf(typed.slice(end))) : part.lines),
+  }));
+  return withSections(lyrics, [...lyrics.sections.slice(0, section), ...pasted, ...lyrics.sections.slice(section + 1)]);
 }

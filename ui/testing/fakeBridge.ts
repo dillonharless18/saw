@@ -684,7 +684,7 @@ function pickedView(byVariation: readonly (readonly FakePart[])[], picks: FakePi
   const onlyBars = picks.onlyBars ?? null;
   const taken = (part: FakePart) => (onlyBars ? (cutAt(part, onlyBars, startOf).taken ?? []) : part);
   return {
-    onlyBars,
+    onlyBars: onlyBars ?? undefined,
     parts: trackIds.filter((trackId) => !picks.leftOut.has(trackId)).flatMap((trackId) => partOn(trackId) ?? []).flatMap(taken).map(asShown),
     tracks: trackIds.filter(changes).map(rowOn),
     pickedForAll: each.every((index) => index === first) ? first : null,

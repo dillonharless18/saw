@@ -21,6 +21,10 @@ export function useLyricsCards(lyrics: LyricsCard[], changeLyrics: ChangeLyrics,
   const lastId = useRef(0);
 
   const cards = useCallback(() => lyricsNow.current, []);
+  const changeCard = useCallback(
+    (id: number, change: (card: LyricsCard) => LyricsCard) => changeLyrics((all) => withCard(all, id, change)),
+    [changeLyrics],
+  );
   const addCard = useCallback(
     (words: Lyrics) => {
       const id = nextCardId(lyricsNow.current, lastId.current);
@@ -41,10 +45,10 @@ export function useLyricsCards(lyrics: LyricsCard[], changeLyrics: ChangeLyrics,
   );
   const editing = useMemo(
     (): CardEditing => ({
-      onEdit: (id, yours) => changeLyrics((all) => withCard(all, id, (card) => withYours(card, yours))),
-      onKeep: (id) => changeLyrics((all) => withCard(all, id, (card) => withVersionKept(card, Date.now()))),
+      onEdit: (id, yours) => changeCard(id, (card) => withYours(card, yours)),
+      onKeep: (id) => changeCard(id, (card) => withVersionKept(card, Date.now())),
     }),
-    [changeLyrics],
+    [changeCard],
   );
   const listActions: LyricsListActions = {
     onMakeCurrent: makeCurrent,

@@ -14,16 +14,33 @@ pub(crate) struct Piece {
 }
 
 impl Piece {
-    pub(crate) fn undoes_back_to_before(&self, open: Option<&Proposal>, next_proposal_id: u32) -> bool {
+    pub(crate) fn undoes_back_to_before<'a>(&self, open: Option<&Proposal>, mut kept: impl Iterator<Item = &'a Proposal>, next_proposal_id: u32) -> bool {
         match open {
             Some(open) => same_proposal(open, &self.rest),
-            None => next_proposal_id == self.next_proposal_id,
+            None => next_proposal_id == self.next_proposal_id && kept.all(|kept| self.left(kept)),
         }
     }
 
-    pub(crate) fn redoes_from(&self, open: Option<&Proposal>) -> bool {
-        open.is_some_and(|open| same_proposal(open, &self.before))
+    fn left(&self, kept: &Proposal) -> bool {
+        same_proposal(kept, &self.rest) || self.rest.left_out_rest().is_some_and(|left_out| same_proposal(kept, &left_out))
     }
+
+    pub(crate) fn redone_from<'a>(&self, open: Option<&Proposal>, mut kept: impl Iterator<Item = &'a Proposal>, next_proposal_id: u32) -> Option<RedoneFrom> {
+        match open {
+            Some(open) => same_proposal(open, &self.before).then_some(RedoneFrom::Open),
+            None => (next_proposal_id == self.next_proposal_id && kept.any(|kept| same_proposal(kept, &self.before))).then_some(RedoneFrom::SetAside),
+        }
+    }
+
+    pub(crate) fn left_to_set_aside(&self) -> Option<Proposal> {
+        if self.rest.takes_a_row() { Some(self.rest.clone()) } else { self.rest.left_out_rest() }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RedoneFrom {
+    Open,
+    SetAside,
 }
 
 fn same_proposal(one: &Proposal, other: &Proposal) -> bool {
@@ -71,24 +88,41 @@ mod tests {
     #[test]
     fn a_piece_undoes_back_while_its_rest_is_open_as_it_left_it() {
         let piece = piece(1);
-        assert!(piece.undoes_back_to_before(Some(&proposal(3, &["a"])), 4));
-        assert!(!piece.undoes_back_to_before(Some(&proposal(3, &["a", "c"])), 4));
-        assert!(!piece.undoes_back_to_before(Some(&proposal(4, &["a"])), 5));
+        assert!(piece.undoes_back_to_before(Some(&proposal(3, &["a"])), [].into_iter(), 4));
+        assert!(!piece.undoes_back_to_before(Some(&proposal(3, &["a", "c"])), [].into_iter(), 4));
+        assert!(!piece.undoes_back_to_before(Some(&proposal(4, &["a"])), [].into_iter(), 5));
     }
 
     #[test]
     fn a_piece_undoes_back_with_nothing_open_while_no_proposal_opened_since() {
         let piece = piece(1);
-        assert!(piece.undoes_back_to_before(None, 4));
-        assert!(!piece.undoes_back_to_before(None, 5));
+        assert!(piece.undoes_back_to_before(None, [].into_iter(), 4));
+        assert!(!piece.undoes_back_to_before(None, [].into_iter(), 5));
+    }
+
+    #[test]
+    fn a_piece_undoes_back_with_nothing_open_only_over_its_own_rest_set_aside() {
+        let piece = piece(1);
+        assert!(piece.undoes_back_to_before(None, [&proposal(3, &["a"])].into_iter(), 4));
+        assert!(!piece.undoes_back_to_before(None, [&proposal(3, &["a", "joined"])].into_iter(), 4));
     }
 
     #[test]
     fn a_piece_redoes_only_from_the_proposal_it_was_taken_from() {
         let piece = piece(1);
-        assert!(piece.redoes_from(Some(&proposal(3, &["a", "b"]))));
-        assert!(!piece.redoes_from(Some(&proposal(3, &["a"]))));
-        assert!(!piece.redoes_from(None));
+        let none = || [].into_iter();
+        assert_eq!(piece.redone_from(Some(&proposal(3, &["a", "b"])), none(), 4), Some(RedoneFrom::Open));
+        assert_eq!(piece.redone_from(Some(&proposal(3, &["a"])), none(), 4), None);
+        assert_eq!(piece.redone_from(None, none(), 4), None);
+    }
+
+    #[test]
+    fn a_piece_redoes_over_the_proposal_it_was_taken_from_set_aside_while_none_opened_since() {
+        let piece = piece(1);
+        let before = proposal(3, &["a", "b"]);
+        assert_eq!(piece.redone_from(None, [&before].into_iter(), 4), Some(RedoneFrom::SetAside));
+        assert_eq!(piece.redone_from(None, [&before].into_iter(), 5), None);
+        assert_eq!(piece.redone_from(None, [&proposal(3, &["a", "joined"])].into_iter(), 4), None);
     }
 
     #[test]

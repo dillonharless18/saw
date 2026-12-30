@@ -2717,11 +2717,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     },
     async undo(): Promise<EditResult> {
       fake.undoCalls += 1;
-      const piece = pieceToUndo();
-      if (!piece) return fake.respondHistory();
-      fake.pieces.pop();
-      fake.piecesUndone.push(piece);
-      return withProposalAt(fake.respondHistory(), piece.before);
+      return withAPieceUndone(fake.respondHistory());
     },
     async redo(): Promise<EditResult> {
       fake.redoCalls += 1;
@@ -2831,7 +2827,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     async undoStep(step: number): Promise<StepUndoResult> {
       fake.stepUndoCalls.push(step);
       afterSteps = project;
-      return fake.respondStepUndo(step);
+      return withAPieceUndone(fake.respondStepUndo(step));
     },
     wouldSetAsideCalls: [] as HandStep[],
     respondWouldSetAside: (step: HandStep): boolean => !undoesOrRedoesAPiece(step) && !keepsAProposalOpen(step, afterSteps),
@@ -3280,11 +3276,18 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     const piece = fake.piecesUndone.at(-1);
     return piece && fake.openProposal === piece.before.open ? piece : undefined;
   }
+  function withAPieceUndone<Result extends EditResult>(result: Result): Result {
+    const piece = pieceToUndo();
+    if (!piece) return result;
+    fake.pieces.pop();
+    fake.piecesUndone.push(piece);
+    return withProposalAt(result, piece.before);
+  }
   function undoesOrRedoesAPiece(step: HandStep): boolean {
-    if (step.type === "undo") return pieceToUndo() !== undefined;
+    if (step.type === "undo" || step.type === "undoStep") return pieceToUndo() !== undefined;
     return step.type === "redo" && pieceToRedo() !== undefined;
   }
-  function withProposalAt(result: EditResult, state: ProposalState): EditResult {
+  function withProposalAt<Result extends EditResult>(result: Result, state: ProposalState): Result {
     fake.openProposal = state.open;
     fake.partsOf = state.partsOf;
     fake.picks = state.picks;

@@ -489,3 +489,55 @@ fn claude_is_told_the_proposal_as_it_is_after_the_undo() {
     let context = s.chat_context(&[], None);
     assert!(context.contains(" The user has already accepted bars 1 to 2 of it: those are in the music now, and the rest stays open. The user hears only bar 5 of it changed: accepting takes only those."), "{context}");
 }
+
+#[test]
+fn a_rest_claude_joined_and_the_user_rejected_stays_set_aside_after_the_undo() {
+    let (mut s, id) = writes_and_copies_in_variations();
+    s.take_only_bars(id, Some((1, 2)));
+    s.accept(id).unwrap().unwrap();
+    write(&mut s, "Keys", (8, 8), "8.1.000 A5 1/4 v60", Some(ONE), Some(id));
+    let joined = s.proposal().unwrap().variations.clone();
+    s.reject();
+
+    s.undo().unwrap().unwrap();
+
+    assert!(s.proposal().is_none());
+    assert!(s.set_aside().iter().any(|kept| kept.proposal.id == id && kept.proposal.variations == joined));
+}
+
+#[test]
+fn a_joined_rest_set_aside_by_one_piece_undo_stays_set_aside_by_the_next() {
+    let (mut s, id) = writes_and_copies_in_variations();
+    s.take_only_bars(id, Some((1, 2)));
+    s.accept(id).unwrap().unwrap();
+    s.take_only_bars(id, Some((3, 4)));
+    s.accept(id).unwrap().unwrap();
+    write(&mut s, "Keys", (8, 8), "8.1.000 A5 1/4 v60", Some(ONE), Some(id));
+    let joined = s.proposal().unwrap().variations.clone();
+
+    s.undo().unwrap().unwrap();
+    s.undo().unwrap().unwrap();
+
+    assert!(s.proposal().is_none());
+    assert!(s.set_aside().iter().any(|kept| kept.proposal.id == id && kept.proposal.variations == joined));
+}
+
+#[test]
+fn a_proposal_rejected_after_its_piece_is_undone_and_brought_back_after_the_redo_is_still_the_whole() {
+    for fixture in [writes_and_copies_in_variations as fn() -> (Session, u32), transforms_and_writes] {
+        let (wanted, _) = whole(fixture);
+        for bar in 1..=BARS {
+            let (mut s, id) = fixture();
+            assert!(s.take_only_bars(id, Some((bar, bar))));
+            if s.accept(id).is_err() || s.proposal().is_none() {
+                continue;
+            }
+            s.undo().unwrap().unwrap();
+            s.reject();
+            s.redo().unwrap().unwrap();
+            let brought = s.bring_back(id).unwrap().id;
+            s.accept(brought).unwrap().unwrap();
+            assert_eq!(notes_of(s.project()), wanted, "bar {bar}");
+        }
+    }
+}

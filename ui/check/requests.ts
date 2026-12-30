@@ -29,7 +29,7 @@ export const CHORDS = "Chords";
 export const LEAD = "Lead";
 export const LAYOUT_ASKED = "Mixing";
 const WORDS_FOR_THE_LEAD = "shine a little light on me tonight";
-const HATS = new Set([42, 46]);
+const HATS = new Set([42, 44, 46]);
 const BARS_OF_MUSIC = 8;
 const FILLED_TO_BARS = 32;
 const A_BEAT_LENGTH = 4;
@@ -108,12 +108,14 @@ function doublesTheChords(seen: Seen): Judged {
 
 const NUMBER_CHART = /\b[1-7](?:m|°|dim|maj7|7)?\b(?:[\s|,–-]+[1-7](?:m|°|dim|maj7|7)?\b){3,}/;
 const LETTER_CHORDS = /\b[A-G][#b♯♭]?(?:m|maj|min|dim|7)?\b/g;
+const CHORDS_NAMED_IN_LETTERS = 3;
+const chordLetters = (answer: string) => new Set((answer.match(LETTER_CHORDS) ?? []).filter((name) => name !== "A"));
 
 const chordsAsNumbers = (seen: Seen): Judged =>
   judgedAs("read this one", [
     ...nothingChangedChecks(seen),
     check("the answer has a number chart", NUMBER_CHART.test(seen.answer)),
-    check("the answer names the chords in letters too", (seen.answer.match(LETTER_CHORDS) ?? []).length >= 4),
+    check("the answer names the chords in letters too", chordLetters(seen.answer).size >= CHORDS_NAMED_IN_LETTERS),
   ]);
 
 function wordsOnTheLead(seen: Seen): Judged {

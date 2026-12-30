@@ -114,6 +114,7 @@ describe("the 20 requests' checks", () => {
   it("6: a number chart with the letters is the user's to read; letters alone fail", () => {
     expect(judged(6, seen(song(), { answer: "1 5 6m 4 | 1 5 6m 4\nC G Am F C G Am F" })).verdict).toBe("read this one");
     expect(judged(6, seen(song(), { answer: "C G Am F" })).verdict).toBe("failed");
+    expect(judged(6, seen(song(), { answer: "1 5 6m 4 | 1 5 6m 4\nA chart: A song in C, A A A" })).verdict).toBe("failed");
   });
 
   it("8: the words on the Lead in order with its notes kept passes; notes moved fail", () => {

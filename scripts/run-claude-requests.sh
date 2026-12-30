@@ -76,7 +76,7 @@ printf '\nThis sends the 20 requests to Claude, each on a fresh chat and a fresh
 printf 'on %s, at effort %s. Request 9 is left for you: it needs a save panel.\n\n' "${models[*]}" "$effort"
 printf 'Expected cost, from the pricing note'"'"'s typical request:\n%s' "$breakdown"
 printf '  about $%s in all.\n' "$expected"
-printf 'It sends no new request once $%s is spent. A call already under way then still finishes,\n' "$limit"
+printf 'It sends no new request once this command has spent $%s. A call already under way then still finishes,\n' "$limit"
 printf 'so the most this run can spend is about $%s.\n\n' "$most"
 printf 'It first builds SAW Check from this checkout (a few minutes), then takes roughly 15 to 40 minutes a model.\n'
 printf 'SAW Check never touches your songs, your settings or your keychain, and plays no sound.\n\n'

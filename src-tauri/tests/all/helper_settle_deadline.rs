@@ -9,29 +9,32 @@ use saw_plugin_host::{Deadline, Edited, Unasked, Reply, unasked_line, reply_line
 
 use crate::common::{LONG_ENOUGH_FOR_A_BUSY_MACHINE, SAMPLE_RATE};
 
-const THE_ID: &str = "stand-in:slow-to-settle";
-const SETTLES_AFTER: &str = "0.2";
+const THE_ID: &str = "stand-in:settles-once-all-are-asked";
 const SLACK_ON_A_BUSY_MACHINE: Duration = Duration::from_secs(2);
-const MORE_TRACKS_THAN_THE_TIME_ALLOWS: usize = 12;
-const HELPERS: usize = 2 * MORE_TRACKS_THAN_THE_TIME_ALLOWS;
+const GIVES_UP_AFTER_SECONDS: u64 = 10;
+const TRACKS: usize = 12;
+const HELPERS: usize = 2 * TRACKS;
 const SETTLED_STATE: [u8; 1] = [7];
 
 struct StandIn {
     program: PathBuf,
 }
 
-fn a_helper_slow_to_settle(test: &str) -> StandIn {
+fn a_helper_that_settles_once_every_one_is_asked(test: &str) -> StandIn {
     let folder = saw_test_folders::scratch(&format!("settle-deadline-{test}"));
     std::fs::create_dir_all(&folder).expect("the scratch folder is made");
     let program = folder.join("stand-in-helper");
+    let asked = folder.join("asked");
+    std::fs::write(&asked, "").expect("no stand-in is asked yet");
     let refused = reply_line(&Reply::Refused { reason: "the stand-in answers only load, report and settle".to_string() });
     let script = format!(
-        "#!/bin/sh\necho '{ready}'\nwhile read request rest; do\n  case \"$request\" in\n    load) echo '{}' ;;\n    report) echo '{}' ;;\n    settle) sleep {SETTLES_AFTER} >/dev/null 2>&1; echo '{}'; echo '{}' ;;\n    *) echo '{refused}' ;;\n  esac\ndone\n",
+        "#!/bin/bash\necho '{ready}'\nwhile read request rest; do\n  case \"$request\" in\n    load) echo '{}' ;;\n    report) echo '{}' ;;\n    settle) echo asked >> '{asked}'; n=0; while [ $n -lt {HELPERS} ] && [ $SECONDS -lt {GIVES_UP_AFTER_SECONDS} ]; do n=0; while read line; do n=$((n + 1)); done < '{asked}'; done; echo '{}'; echo '{}' ;;\n    *) echo '{refused}' ;;\n  esac\ndone\n",
         reply_line(&Reply::Loaded),
         reply_line(&Reply::Report { latency_frames: 0, tail_frames: 0 }),
         unasked_line(&Unasked::Edited(Edited { latency_frames: 0, tail_frames: 0, state: SETTLED_STATE.to_vec() })),
         reply_line(&Reply::Settled),
         ready = saw_plugin_host::link::ready_line(),
+        asked = asked.display(),
     );
     std::fs::write(&program, script).expect("the stand-in is written");
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).expect("the stand-in can run");
@@ -55,22 +58,27 @@ fn the_states_of(session: &Session) -> Vec<Vec<u8>> {
 }
 
 #[test]
-fn many_helpers_slow_to_settle_are_asked_at_once_so_every_one_settles_in_the_time_of_one() {
-    let settles_after = Duration::from_secs_f32(SETTLES_AFTER.parse().expect("seconds"));
-    assert!(settles_after < A_HELPER_SETTLES_WITHIN, "each helper answers within its own time");
-    assert!(settles_after * HELPERS as u32 > A_HELPER_SETTLES_WITHIN + SLACK_ON_A_BUSY_MACHINE, "settling every helper in turn takes longer than the test allows");
-    let stand_in = a_helper_slow_to_settle("many");
-    let mut session = session_with_an_instrument_and_an_effect_on(MORE_TRACKS_THAN_THE_TIME_ALLOWS);
+fn many_helpers_that_settle_only_once_every_one_is_asked_are_asked_at_once_so_every_one_settles_in_the_time_of_one() {
+    let stand_in = a_helper_that_settles_once_every_one_is_asked("many");
+    let mut session = session_with_an_instrument_and_an_effect_on(TRACKS);
     let start = HelperStart { program: stand_in.program.clone(), sample_rate: SAMPLE_RATE, deadline: Deadline::Fixed(LONG_ENOUGH_FOR_A_BUSY_MACHINE), starts_within: PLUGINS_START_WITHIN };
     let (mut engine, _processor) = create_engine(SAMPLE_RATE);
     let mut helpers = PluginHelpers::new(start);
-    helpers.follow(session.project(), &mut engine);
-    assert_eq!((helpers.missing(), helpers.missing_effects()), (Vec::new(), Vec::new()), "every stand-in started");
+    let starting = Instant::now();
+    let _nothing_ran_before = helpers.follow(session.project(), &mut engine);
+    let started_in = starting.elapsed();
+    assert_eq!((helpers.missing(), helpers.missing_effects()), (Vec::new(), Vec::new()), "every stand-in started (the starts took {started_in:?})");
 
     let began = Instant::now();
     the_windows_settled_into(&mut session, &mut helpers);
     let took = began.elapsed();
 
-    assert_eq!(the_states_of(&session), vec![SETTLED_STATE.to_vec(); HELPERS], "every helper settled, the last as well as the first");
-    assert!(took < A_HELPER_SETTLES_WITHIN + SLACK_ON_A_BUSY_MACHINE, "settling took {took:?}");
+    let unsettled = not_settled(&the_states_of(&session));
+    assert!(unsettled.is_empty(), "helpers {unsettled:?} of {HELPERS} did not settle within {A_HELPER_SETTLES_WITHIN:?} of being asked; settling took {took:?}, the starts {started_in:?}");
+    assert!(took < A_HELPER_SETTLES_WITHIN + SLACK_ON_A_BUSY_MACHINE, "every helper settled, but settling took {took:?}, past {:?}", A_HELPER_SETTLES_WITHIN + SLACK_ON_A_BUSY_MACHINE);
+}
+
+fn not_settled(states: &[Vec<u8>]) -> Vec<usize> {
+    let missing = HELPERS.saturating_sub(states.len());
+    states.iter().enumerate().filter(|(_, state)| state.as_slice() != SETTLED_STATE).map(|(helper, _)| helper).chain(states.len()..states.len() + missing).collect()
 }

@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use crate::{Position, PositionRefused, Project, TimeSignature};
+use crate::{Position, PositionRefused, TimeSignature};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BarsAndBeats {
@@ -34,16 +34,15 @@ impl BarsAndBeats {
         }
     }
 
-    pub(crate) fn ticks_in(self, project: &Project) -> Result<Range<u64>, BeatRefused> {
+    pub(crate) fn ticks_in(self, time_signature: TimeSignature) -> Result<Range<u64>, BeatRefused> {
         let Self { start_bar, start_beat, end_bar, end_beat } = self;
-        let time_signature = project.time_signature();
         let first_beat = beat_or(start_beat, FIRST_BEAT, time_signature)?;
         let last_beat = beat_or(end_beat, time_signature.beats_per_bar(), time_signature)?;
         if start_bar == end_bar && first_beat > last_beat {
             return Err(BeatRefused::StartsAfterItsEnd { bar: start_bar, start_beat: first_beat, end_beat: last_beat });
         }
-        let start_tick = project.tick_at(Position::new(start_bar, first_beat, 0)).map_err(BeatRefused::Uncounted)?;
-        let after_the_last_beat = project.tick_at(Position::new(end_bar, last_beat, 0)).map_err(BeatRefused::Uncounted)? + time_signature.ticks_per_beat();
+        let start_tick = time_signature.tick_at(Position::new(start_bar, first_beat, 0)).map_err(BeatRefused::Uncounted)?;
+        let after_the_last_beat = time_signature.tick_at(Position::new(end_bar, last_beat, 0)).map_err(BeatRefused::Uncounted)? + time_signature.ticks_per_beat();
         Ok(start_tick..after_the_last_beat)
     }
 }

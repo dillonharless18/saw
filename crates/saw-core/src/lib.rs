@@ -89,6 +89,10 @@ impl TimeSignature {
     pub fn beats_per_bar(&self) -> u32 {
         self.numerator as u32
     }
+
+    pub fn tick_at(&self, position: Position) -> Result<u64, PositionRefused> {
+        Ok(position.bars_before()? * self.ticks_per_bar() + position.beats_before()? * self.ticks_per_beat() + position.tick)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1093,8 +1097,7 @@ impl Project {
     }
 
     pub fn tick_at(&self, position: Position) -> Result<u64, PositionRefused> {
-        let ts = self.time_signature;
-        Ok(position.bars_before()? * ts.ticks_per_bar() + position.beats_before()? * ts.ticks_per_beat() + position.tick)
+        self.time_signature.tick_at(position)
     }
 
     pub fn clock(&self, sample_rate: u32) -> FrameClock {

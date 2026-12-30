@@ -183,7 +183,7 @@ impl Project {
     }
 
     pub fn notes_starting_in_beats(&self, track: TrackId, span: BarsAndBeats, pitches: &str) -> Result<Vec<NoteRef>, NotesStartingInError> {
-        let ticks = span.ticks_in(self).map_err(NotesStartingInError::Beats)?;
+        let ticks = span.ticks_in(self.time_signature).map_err(NotesStartingInError::Beats)?;
         self.notes_starting_in(track, ticks, pitches).map_err(|refused| refused.naming(span.in_words(self.time_signature())))
     }
 

@@ -792,7 +792,7 @@ impl CycleAsked {
                 length_bars,
             });
         }
-        let ticks = BarsAndBeats { start_bar, start_beat, end_bar, end_beat }.ticks_in(project)?;
+        let ticks = BarsAndBeats { start_bar, start_beat, end_bar, end_beat }.ticks_in(project.time_signature())?;
         Ok((ticks.start, ticks.end))
     }
 }

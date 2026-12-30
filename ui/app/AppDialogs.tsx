@@ -6,7 +6,7 @@ import { ExportSilentDialog } from "../ExportSilentDialog";
 import { SaveLayoutSheet } from "../layouts/SaveLayoutSheet";
 import type { Spent } from "../model/usage";
 import { NewProjectDialog } from "../NewProjectDialog";
-import { SaveFirstDialog } from "../SaveFirstDialog";
+import { SaveFirstDialog, type SaveFirstWhy } from "../SaveFirstDialog";
 import { SettingsWindow } from "../settings/SettingsWindow";
 import { ApplyToTakeDialog } from "../teachSounds/ApplyToTakeDialog";
 import type { TeachSounds } from "../teachSounds/useTeachSoundsWindow";
@@ -31,6 +31,7 @@ export interface FileDialogs {
   readonly blocked: string | null;
   readonly makeNew: (make: () => Promise<OpenedProject | AskFirst>) => void;
   readonly saveFirstAnswer: Answer;
+  readonly saveFirstWhy: SaveFirstWhy;
   readonly leaving: { readonly leaving: Leaving };
 }
 
@@ -101,7 +102,7 @@ export function AppDialogs({ bridge, files, exports, windows, teachSounds, edits
       {toolbarMenuAt && !dialogIsUp && <CustomizeMenu at={toolbarMenuAt} label="Toolbar" item="Customize Toolbar…" onCustomize={openCustomizeToolbar} onClose={() => setToolbarMenuAt(null)} />}
       {stripMenuAt && !dialogIsUp && <CustomizeMenu at={stripMenuAt} label="Strip" item="Customize Strip…" onCustomize={openCustomizeStrip} onClose={() => setStripMenuAt(null)} />}
       {windows.up.askingToApplyToTheTake && <ApplyToTakeDialog onApply={teachSounds.apply} onDontApply={teachSounds.dontApply} />}
-      {saveFirstAnswer && <SaveFirstDialog onSave={() => saveFirstAnswer(true)} onCancel={() => saveFirstAnswer(false)} />}
+      {saveFirstAnswer && <SaveFirstDialog why={files.saveFirstWhy} onSave={() => saveFirstAnswer(true)} onCancel={() => saveFirstAnswer(false)} />}
       {includeSilentAnswer && (
         <ExportSilentDialog count={silentCount} onLeaveOut={() => includeSilentAnswer(false)} onInclude={() => includeSilentAnswer(true)} />
       )}

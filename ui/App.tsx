@@ -17,6 +17,7 @@ import { useExports } from "./app/useExports";
 import { useChecks } from "./app/useChecks";
 import { NO_WORD_MARKS } from "./model/wordStress/wordsMarked";
 import { useFileMenu } from "./app/useFileMenu";
+import { KeptVersionsDialogs, useKeptVersions } from "./versions/VersionsDialogs";
 import { useFileWork } from "./app/useFileWork";
 import { useLyricEditing } from "./app/useLyricEditing";
 import { useMixWiring } from "./app/useMixWiring";
@@ -325,11 +326,14 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     else windows.openSettings();
   };
   const writeWith = useArrangementMenus({ bridge, whole, answers: windows.menusAnswer, chooseTrack, showSetting, saveLayoutAs: () => windows.setSavingLayout(true) });
+  const versions = useKeptVersions({ savedFirst: files.savedFirst, openVersion: files.openVersion });
   useFileMenu(bridge, windows.menusAnswer, {
     new: files.openNewDialog,
     open: files.open,
     save: () => files.save(false),
     saveAs: () => files.save(true),
+    keepVersion: versions.keepThisVersion,
+    keptVersions: versions.showKeptVersions,
     exportToLogic: exports.exportToLogic,
     exportSongWav: exports.exportSongWav,
     importAudio: tracks.importAudio,
@@ -726,6 +730,7 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
             onEntry={chooseStripEntry}
           />
         </div>
+        <KeptVersionsDialogs bridge={bridge} versions={versions} saved={files.saved} />
         <AppDialogs
           bridge={bridge}
           files={files}

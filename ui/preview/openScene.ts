@@ -1,11 +1,11 @@
 import { fireEvent, getConfig, screen, waitFor, within } from "@testing-library/dom";
 
-import type { BounceFinished } from "../bridge";
+import type { BounceFinished, KeptVersion } from "../bridge";
 import { SOUNDS_IN_USE_NAME } from "../pianoRoll/SoundsInUseSwitch";
 import { BOUNCE_WORDS } from "../TrackMenu";
 import { OPENS_TEACH_YOUR_SOUNDS, TEACH_YOUR_SOUNDS } from "../teachSounds/teachSoundsState";
 import type { PreviewBridge } from "./previewProps";
-import type { LensPanelStep, Scene } from "./scenes";
+import type { KeptVersionsStep, LensPanelStep, Scene } from "./scenes";
 
 async function askClaude(question: string, shows: string) {
   const box = await screen.findByLabelText("Ask Claude");
@@ -54,6 +54,25 @@ async function bounce(bridge: PreviewBridge, track: string, finished: BounceFini
   if (finished === null) return;
   await withinAct(() => bridge.finishBounce(finished));
   await screen.findByText(finished.words);
+}
+
+async function showKeptVersions(bridge: PreviewBridge, kept: KeptVersion[], step: KeptVersionsStep) {
+  bridge.keptVersions = async () => kept;
+  if (step === "keepNeverSaved") {
+    await withinAct(() => bridge.chooseFromFileMenu("keepVersion"));
+    await screen.findByRole("alertdialog", { name: "Save the project first?" });
+    return;
+  }
+  if (step === "keep") {
+    await withinAct(() => bridge.chooseFromFileMenu("keepVersion"));
+    fireEvent.input(await screen.findByRole("textbox", { name: "Name" }), { target: { value: "before the new chorus" } });
+    return;
+  }
+  await withinAct(() => bridge.chooseFromFileMenu("keptVersions"));
+  const first = kept[0]?.name ?? "";
+  const panel = await screen.findByRole("dialog", { name: "Kept Versions" });
+  if (step === "rename") fireEvent.click(await within(panel).findByRole("button", { name: `Rename “${first}”` }));
+  if (step === "delete") fireEvent.click(await within(panel).findByRole("button", { name: `Delete “${first}”…` }));
 }
 
 export async function openScene(scene: Scene, bridge: PreviewBridge): Promise<void> {
@@ -155,6 +174,9 @@ export async function openScene(scene: Scene, bridge: PreviewBridge): Promise<vo
       return;
     case "bounce":
       await bounce(bridge, opening.track, opening.finished);
+      return;
+    case "keptVersions":
+      await showKeptVersions(bridge, opening.kept, opening.step);
       return;
   }
 }

@@ -1,4 +1,4 @@
-import type { AiAppsView, BounceFinished, BusLevelView, ExamplesPicked, ExportFinished, FileMenuItem, LensBlend, LevelView, LiveNotesView, MasterSideView, PluginsView, Preference, ProjectOpening, ProjectView, SavedChatEntry, TakeView, TaughtSoundView, ToneExample, ToneReading } from "../bridge";
+import type { AiAppsView, BounceFinished, BusLevelView, ExamplesPicked, ExportFinished, FileMenuItem, KeptVersion, LensBlend, LevelView, LiveNotesView, MasterSideView, PluginsView, Preference, ProjectOpening, ProjectView, SavedChatEntry, TakeView, TaughtSoundView, ToneExample, ToneReading } from "../bridge";
 import type { SettingsPane } from "../settings/settingsPanes";
 import type { TrackHeadPart } from "../trackHeads";
 import type { FakeHit, NextProposal } from "../testing/fakeBridge";
@@ -28,7 +28,10 @@ export type Opening =
   | { type: "tone"; picked: ExamplesPicked; examples: ToneExample[]; reading: ToneReading }
   | { type: "lensPanel"; saved: LensBlend[]; step: LensPanelStep }
   | { type: "trackMenu"; track: string }
-  | { type: "bounce"; track: string; finished: BounceFinished | null };
+  | { type: "bounce"; track: string; finished: BounceFinished | null }
+  | { type: "keptVersions"; kept: KeptVersion[]; step: KeptVersionsStep };
+
+export type KeptVersionsStep = "keepNeverSaved" | "keep" | "list" | "rename" | "delete";
 
 export type LensPanelStep = { type: "none" } | { type: "open"; lens: string } | { type: "find"; words: string } | { type: "blend" };
 

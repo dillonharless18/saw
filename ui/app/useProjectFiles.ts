@@ -9,6 +9,7 @@ import type { AlreadyChosen, LeavingTheProjectFor } from "../leaving";
 import { titleShown } from "../openingState";
 import { useLeaving } from "../useLeaving";
 import { useOpeningScreen } from "../useOpeningScreen";
+import type { SaveFirstWhy } from "../SaveFirstDialog";
 import { useQuestion } from "../useQuestion";
 import type { FileWork } from "./useFileWork";
 
@@ -16,6 +17,8 @@ const OPENED = "project opened";
 const NOT_REOPENED = "project not reopened";
 const SETTINGS_SET_ASIDE = "settings set aside";
 const CLAUDE_ANSWERING = "claude answering";
+type BroughtBack = { readonly backup: string } | { readonly version: string };
+
 const openedNotice = (words: string | null) => (words === null ? emptied : said(OPENED, words));
 
 const CLAUDE_IS_ANSWERING =
@@ -144,8 +147,10 @@ export function useProjectFiles({
   );
 
   const { answer: saveFirstAnswer, ask: askToSaveFirst } = useQuestion();
-  const savedFirst = useCallback(async (): Promise<boolean> => {
+  const [saveFirstWhy, setSaveFirstWhy] = useState<SaveFirstWhy>("audio");
+  const savedFirst = useCallback(async (why: SaveFirstWhy = "audio"): Promise<boolean> => {
     if (savedAsNow.current !== null) return true;
+    setSaveFirstWhy(why);
     if (!(await askToSaveFirst())) return false;
     const saved = await bridge.saveProject(false);
     if (saved === null) return false;
@@ -180,10 +185,11 @@ export function useProjectFiles({
     [bridge, replaceWithNew],
   );
 
-  const chosenBackup = useRef<string | null>(null);
+  const chosenToBringBack = useRef<BroughtBack | null>(null);
   const revertToChosen = useCallback(() => {
-    const backup = chosenBackup.current;
-    if (backup !== null) showOpened(() => bridge.revertToBackup(backup));
+    const chosen = chosenToBringBack.current;
+    if (chosen === null) return;
+    showOpened(() => ("backup" in chosen ? bridge.revertToBackup(chosen.backup) : bridge.openKeptVersion(chosen.version)));
   }, [bridge, showOpened]);
 
   const leaving = useLeaving({
@@ -224,15 +230,17 @@ export function useProjectFiles({
     leave("open");
   }, [claudeBusy, leave]);
 
-  const revertTo = useCallback(
-    (backup: string) => {
+  const bringBack = useCallback(
+    (chosen: BroughtBack) => {
       if (projectWorkUnderWay.current) return;
       if (claudeBusy) return sayClaudeIsAnswering();
-      chosenBackup.current = backup;
+      chosenToBringBack.current = chosen;
       leave("revert");
     },
     [claudeBusy, leave],
   );
+  const revertTo = useCallback((backup: string) => bringBack({ backup }), [bringBack]);
+  const openVersion = useCallback((version: string) => bringBack({ version }), [bringBack]);
 
   const openNewDialog = useCallback(() => {
     if (projectWorkUnderWay.current) return;
@@ -277,11 +285,14 @@ export function useProjectFiles({
     save,
     open,
     revertTo,
+    openVersion,
+    saved: savedAs !== null,
     openNewDialog,
     pickAudio,
     pickAudioForClaude,
     savedFirst,
     saveFirstAnswer,
+    saveFirstWhy,
     leaving,
   };
 }

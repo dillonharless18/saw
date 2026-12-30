@@ -26,6 +26,7 @@ export function previewProps(scene: Scene): AppProps & { bridge: PreviewBridge }
   bridge.wordStresses = structuredClone(scene.wordStresses);
   bridge.keptColourTheme = scene.colourTheme;
   if (scene.opening.type === "takeNudge") bridge.takeKept = scene.opening.take;
+  if (scene.opening.type === "keptVersions" && scene.opening.step !== "keepNeverSaved") bridge.savedAs = PREVIEW_SONG;
   if (scene.opening.type === "projectOpening") {
     bridge.pickedInOpenPanel = { name: scene.opening.opening.name, project: scene.project };
     bridge.holdOpen = true;

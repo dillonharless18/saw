@@ -670,6 +670,15 @@ export interface OpenedProject {
   notice: string | null;
 }
 
+export type KeptVersionState = "named" | "damaged" | "newer";
+
+export interface KeptVersion {
+  readonly id: string;
+  readonly name: string | null;
+  readonly kept: string;
+  readonly state: KeptVersionState;
+}
+
 export interface AskFirst {
   askFirst: ProjectView;
 }
@@ -982,7 +991,7 @@ export interface RepeatView {
   velocity: Velocity;
 }
 
-export type FileMenuItem = "new" | "open" | "save" | "saveAs" | "exportToLogic" | "exportSongWav" | "importAudio" | "setTheTone";
+export type FileMenuItem = "new" | "open" | "save" | "saveAs" | "keepVersion" | "keptVersions" | "exportToLogic" | "exportSongWav" | "importAudio" | "setTheTone";
 
 export interface PluginKey {
   key: string;
@@ -1159,6 +1168,11 @@ export interface Bridge {
   openChosenProject(unsavedLetGo: boolean): Promise<OpenedProject | AskFirst | null>;
   revertToBackup(backup: string): Promise<OpenedProject | null>;
   onRevertTo(callback: (backup: string) => void): Unsubscribe;
+  keptVersions(): Promise<KeptVersion[]>;
+  keepVersion(name: string): Promise<KeptVersion[]>;
+  renameKeptVersion(id: string, name: string): Promise<KeptVersion[]>;
+  deleteKeptVersion(id: string): Promise<KeptVersion[]>;
+  openKeptVersion(id: string): Promise<OpenedProject | null>;
   onProjectOpening(callback: (opening: ProjectOpening) => void): Unsubscribe;
   exportToLogic(includeSilent: boolean): Promise<string | null>;
   exportSongWav(): Promise<string | null>;
@@ -1493,6 +1507,11 @@ export const tauriBridge: Bridge = {
   openChosenProject: (unsavedLetGo) => invoke<OpenedProject | AskFirst | null>("open_chosen_project", { unsavedLetGo }),
   revertToBackup: (backup) => invoke<OpenedProject | null>("revert_to_backup", { backup }),
   onRevertTo: (callback) => subscribe<string>("revert-to", callback),
+  keptVersions: () => invoke<KeptVersion[]>("kept_versions"),
+  keepVersion: (name) => invoke<KeptVersion[]>("keep_version", { name }),
+  renameKeptVersion: (id, name) => invoke<KeptVersion[]>("rename_kept_version", { id, name }),
+  deleteKeptVersion: (id) => invoke<KeptVersion[]>("delete_kept_version", { id }),
+  openKeptVersion: (id) => invoke<OpenedProject | null>("open_kept_version", { id }),
   onProjectOpening: (callback) => subscribe<ProjectOpening>("project-opening", callback),
   exportToLogic: (includeSilent) => invoke<string | null>("export_to_logic", { includeSilent }),
   exportSongWav: () => invoke<string | null>("export_song_wav"),

@@ -982,6 +982,80 @@ select:disabled {
   gap: 6px;
 }
 
+.dialog.kept-versions {
+  width: min(480px, calc(100vw - 32px));
+  max-height: min(560px, calc(100vh - 32px));
+  box-shadow: 0 12px 32px var(--raised-shadow);
+}
+
+.kept-versions-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.kept-versions-head h2 {
+  margin: 0;
+}
+
+.kept-versions-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.kept-version {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 40px;
+  padding: 6px 0;
+  border-top: 1px solid var(--divider);
+}
+
+.kept-version:first-child {
+  border-top: none;
+}
+
+.kept-version-words {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.kept-version-words strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kept-version-actions,
+.kept-version-rename {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
+.kept-version-rename {
+  flex: 1;
+}
+
+.kept-version-rename input {
+  flex: 1;
+  min-width: 0;
+}
+
+.kept-version-delete {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 .settings-window {
   --settings-gap-tight: 4px;
   --settings-gap-inner: 12px;

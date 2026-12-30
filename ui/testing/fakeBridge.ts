@@ -47,6 +47,7 @@ import type {
   EditResult,
   EffectSlotId,
   FileMenuItem,
+  KeptVersion,
   HandStep,
   Hearing,
   KeyboardName,
@@ -475,6 +476,25 @@ export const emptyProject: ProjectView = {
 };
 
 const NO_LABEL = "";
+
+interface FakeVersion {
+  id: string;
+  name: string;
+  kept: string;
+  state: "named";
+  project: ProjectView;
+  conversation: SavedChatEntry[];
+}
+
+const shownVersion = ({ id, name, kept, state }: FakeVersion): KeptVersion => ({ id, name, kept, state });
+
+function versionNameChecked(typed: string, others: readonly string[]): string {
+  const name = typed.trim();
+  if (name === "") throw "Give the version a name.";
+  const taken = others.find((other) => other.toLowerCase() === name.toLowerCase());
+  if (taken !== undefined) throw `A version called “${taken}” is already kept.`;
+  return name;
+}
 
 function unsavedIn(answer: unknown): boolean | null {
   if (typeof answer !== "object" || answer === null) return null;
@@ -2369,6 +2389,44 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
       fake.broughtBackConversation = kept.conversation;
       fake.musicUnsaved = true;
       return { project: kept.project, name: fake.savedAs, notice: null };
+    },
+    versionsKept: {} as Record<string, FakeVersion[]>,
+    keptVersionsOfTheSong: (): FakeVersion[] => (fake.savedAs === null ? [] : (fake.versionsKept[fake.savedAs] ??= [])),
+    versionKeptAt: "Dec 30, 2026 at 11:44:02 AM",
+    async keptVersions(): Promise<KeptVersion[]> {
+      return fake.keptVersionsOfTheSong().map(shownVersion);
+    },
+    async keepVersion(typed: string): Promise<KeptVersion[]> {
+      if (fake.savedAs === null) throw "Save the song first: its versions are kept in its folder.";
+      const versions = fake.keptVersionsOfTheSong();
+      const name = versionNameChecked(typed, versions.map((version) => version.name));
+      versions.unshift({ id: `version ${versions.length + 1}`, name, kept: fake.versionKeptAt, state: "named", project, conversation: fake.chatSaves.at(-1) ?? [] });
+      return versions.map(shownVersion);
+    },
+    async renameKeptVersion(id: string, typed: string): Promise<KeptVersion[]> {
+      const versions = fake.keptVersionsOfTheSong();
+      const renamed = versions.find((version) => version.id === id);
+      if (renamed === undefined) throw "that version is no longer kept";
+      renamed.name = versionNameChecked(typed, versions.filter((version) => version !== renamed).map((version) => version.name));
+      return versions.map(shownVersion);
+    },
+    async deleteKeptVersion(id: string): Promise<KeptVersion[]> {
+      const versions = fake.keptVersionsOfTheSong();
+      const at = versions.findIndex((version) => version.id === id);
+      if (at < 0) throw "Could not delete the version: that version is no longer kept";
+      versions.splice(at, 1);
+      return versions.map(shownVersion);
+    },
+    openVersionCalls: [] as string[],
+    async openKeptVersion(id: string): Promise<OpenedProject | null> {
+      fake.openVersionCalls.push(id);
+      const kept = fake.keptVersionsOfTheSong().find((version) => version.id === id);
+      if (kept === undefined) throw "Could not open the version: that version is no longer kept";
+      if (!fake.revertConfirmed) return null;
+      anotherProjectSwappedIn();
+      fake.broughtBackConversation = kept.conversation;
+      fake.musicUnsaved = true;
+      return { project: { ...kept.project, unsaved: true }, name: fake.savedAs, notice: null };
     },
     openCalls: 0,
     pickedInOpenPanel: null as NamedProject | null,

@@ -44,7 +44,7 @@ fn a_kept_version_holds_the_song_and_its_conversation_and_opens_as_it_was() {
     let version = kept(&folder, "before the new chorus", &four_four_bars_long(8), &said("eight bars now"), 0).unwrap();
 
     assert_eq!(version, named("2026-12-17 14.03.22", "before the new chorus"));
-    assert_eq!(kept_versions(&folder), [version.clone()]);
+    assert_eq!(kept_versions(&folder), std::slice::from_ref(&version));
     let opened = open_version(&folder, &version.id).unwrap();
     assert_eq!(opened.opened.project, four_four_bars_long(8));
     assert_eq!(opened.chat.entries, said("eight bars now"));
@@ -209,7 +209,7 @@ fn save_as_takes_the_kept_versions_and_the_audio_only_they_use_to_the_new_folder
     disk::save_carrying_audio(Some(&old), &new, &without).unwrap();
     fs::remove_dir_all(&old).unwrap();
 
-    assert_eq!(kept_versions(&new), [version.clone()]);
+    assert_eq!(kept_versions(&new), std::slice::from_ref(&version));
     let opened = open_version(&new, &version.id).unwrap();
     assert_eq!(opened.opened.project, with_take);
     assert_eq!(opened.chat.entries, said("a take"));

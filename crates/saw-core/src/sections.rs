@@ -3,9 +3,9 @@ use std::ops::Range;
 use serde::Serialize;
 
 use crate::commands::{Applied, BarSpan, CommandError};
-use crate::{Command, MAX_TICKS, Project};
+use crate::{Command, MAX_BARS, MAX_TICKS, Project};
 
-pub const MAX_SECTIONS: usize = 999;
+pub const MAX_SECTIONS: usize = MAX_BARS as usize;
 pub const MAX_SECTION_NAME_CHARS: usize = 64;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -125,7 +125,7 @@ impl Sections {
     pub fn renamed(&self, id: SectionId, name: &str) -> Result<(Sections, String), SectionRefusal> {
         let (others, section) = self.without(id)?;
         let was = section.name.clone();
-        Ok((others.placed(Section { name: name.trim().to_string(), ..section })?, was))
+        Ok((others.placed(Section { name: as_named(name), ..section })?, was))
     }
 
     pub fn with_range(&self, id: SectionId, ticks: Range<u64>) -> Result<(Sections, Range<u64>), SectionRefusal> {
@@ -133,6 +133,10 @@ impl Sections {
         let was = section.ticks();
         Ok((others.placed(Section { start_tick: ticks.start, end_tick: ticks.end, ..section })?, was))
     }
+}
+
+pub(crate) fn as_named(name: &str) -> String {
+    name.trim().to_string()
 }
 
 fn check_name(name: &str) -> Result<(), SectionRefusal> {
@@ -159,7 +163,7 @@ impl Project {
         if self.ids_left() == 0 {
             return Err(CommandError::NoIdsLeft);
         }
-        let section = Section { id: SectionId(self.fresh_id()), name: name.trim().to_string(), start_tick: ticks.start, end_tick: ticks.end };
+        let section = Section { id: SectionId(self.fresh_id()), name: as_named(name), start_tick: ticks.start, end_tick: ticks.end };
         self.restore_section(section)
     }
 
@@ -187,8 +191,12 @@ impl Project {
         Ok((Vec::new(), Command::SetSectionRange { section: id, start_tick: was.start, end_tick: was.end }))
     }
 
-    pub(crate) fn section_changes_nothing(&self, id: SectionId, name: Option<&str>, ticks: Option<Range<u64>>) -> bool {
-        self.sections.get(id).is_some_and(|section| name.is_none_or(|name| section.name == name.trim()) && ticks.is_none_or(|ticks| section.ticks() == ticks))
+    pub(crate) fn section_named_already(&self, id: SectionId, name: &str) -> bool {
+        self.sections.get(id).is_some_and(|section| section.name == as_named(name))
+    }
+
+    pub(crate) fn section_over_already(&self, id: SectionId, ticks: Range<u64>) -> bool {
+        self.sections.get(id).is_some_and(|section| section.ticks() == ticks)
     }
 
     fn section_refusal(&self, refusal: SectionRefusal) -> CommandError {

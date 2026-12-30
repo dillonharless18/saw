@@ -23,9 +23,8 @@ pub use taught_sounds::TAUGHT_SOUNDS_FILE_LIMIT;
 
 use crate::base64;
 use crate::sections::{Section, SectionId, Sections};
-use crate::CommandError;
 use crate::clock::FrameClock;
-use crate::commands::{clip_lengths, clips_overlap_on, looped_clip_shorter_than_a_beat};
+use crate::commands::{clip_lengths, section_refusal_words, clips_overlap_on, looped_clip_shorter_than_a_beat};
 use crate::sound_settings::tweak_kept;
 use crate::saved_set_aside::{KeptFile, items_held, kept_from_files};
 use crate::set_aside::SetAside;
@@ -165,7 +164,7 @@ impl From<&Section> for SectionFile {
 
 fn into_sections(listed: Vec<SectionFile>) -> Result<Sections, StorageError> {
     let sections = listed.into_iter().map(|file| Section { id: SectionId(file.id), name: file.name, start_tick: file.start_tick, end_tick: file.end_tick }).collect();
-    Sections::read(sections).map_err(|refusal| damaged(format!("its sections: {}", CommandError::Section(refusal))))
+    Sections::read(sections).map_err(|refusal| damaged(format!("its sections: {}", section_refusal_words(&refusal))))
 }
 
 #[derive(Serialize, Deserialize)]

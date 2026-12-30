@@ -909,7 +909,7 @@ fn out_of_range_words(r: &Option<NoteRef>) -> String {
     )
 }
 
-fn section_refusal_words(refusal: &SectionRefusal) -> String {
+pub(crate) fn section_refusal_words(refusal: &SectionRefusal) -> String {
     match refusal {
         SectionRefusal::Unknown(id) => format!("there is no section {}", id.0),
         SectionRefusal::BadName(name) if name.trim().is_empty() => "a section needs a name".to_string(),
@@ -2845,8 +2845,8 @@ impl Project {
             }
             Command::SwitchEffect { strip, place, on } => self.strip(*strip).is_some_and(|s| s.effects_on.get(*place) == Some(on)),
             Command::SetSend { strip, bus, amount } => self.send_changes_nothing(*strip, *bus, *amount),
-            Command::RenameSection { section, name } => self.section_changes_nothing(*section, Some(name), None),
-            Command::SetSectionRange { section, start_tick, end_tick } => self.section_changes_nothing(*section, None, Some(*start_tick..*end_tick)),
+            Command::RenameSection { section, name } => self.section_named_already(*section, name),
+            Command::SetSectionRange { section, start_tick, end_tick } => self.section_over_already(*section, *start_tick..*end_tick),
             Command::EditCurve { of, edit } => self.curve_edit_changes_nothing(*of, edit),
             Command::SetTrackSetting { track, setting } => self.track_with(*track).is_some_and(|t| t.setting_like(*setting) == *setting),
             Command::RenameClip { clip, name } => self.clip(*clip).is_some_and(|c| c.name() == clip_name_as_given(name)),

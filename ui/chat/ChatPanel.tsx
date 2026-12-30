@@ -108,6 +108,7 @@ import { useRememberCards } from "./useRememberCards";
 import { ColoursCards } from "./ColoursCardView";
 import { useColoursCards } from "./useColoursCards";
 import { useApiKey } from "./useApiKey";
+import { kitsOf, whyFacts, whyFactsText, whyQuestion, type WhyBars } from "../model/whyItWorks/whyFacts";
 import { NO_PICTURES, roomFor, withoutPicture } from "./pictures";
 import { SpentSummary } from "./SpentSummary";
 import { NOTHING_SPENT_IN_CHAT, spentInChatAfter, tokenTotal, type CallUsage, type SpentInChat } from "../model/usage";
@@ -125,18 +126,25 @@ interface Asked {
   question: readonly MessagePart[];
   pictures: readonly Picture[];
   alreadyShown: boolean;
+  facts: string;
 }
+
+const NO_FACTS = "";
+
+const withFacts = (context: string, facts: string) => (facts === NO_FACTS ? context : `${context}\n${facts}`);
 
 const askedAgain = (unread: readonly UserMessage[]): Asked => ({
   question: unread.flatMap((message) => sentParts(NOTHING_QUOTED, message.text)),
   pictures: unread.flatMap((message) => message.pictures ?? NO_PICTURES),
   alreadyShown: true,
+  facts: NO_FACTS,
 });
 
 const askedTogether = (asked: readonly Asked[]): Asked => ({
   question: asked.flatMap((one) => one.question),
   pictures: asked.flatMap((one) => one.pictures),
   alreadyShown: false,
+  facts: asked.map((one) => one.facts).filter((facts) => facts !== NO_FACTS).join("\n"),
 });
 
 function askedNext(unread: readonly UserMessage[], afterStop: readonly Asked[]): Asked | null {
@@ -160,6 +168,7 @@ export interface ChatHandle {
   stop(): void;
   stopDictation(): void;
   toggleDictation(): void;
+  askWhy(bars: WhyBars): void;
 }
 
 export interface ChatPanelProps {
@@ -298,7 +307,7 @@ export function ChatPanel({
   const inFlight = useRef<Reply | null>(null);
   const replySoFar = useRef<Pending>(NOTHING_YET);
   const stop = () => inFlight.current?.stop();
-  useImperativeHandle(ref, (): ChatHandle => ({ askerAside, save, stop, stopDictation: dictation.stop, toggleDictation: dictation.toggle }), []);
+  useImperativeHandle(ref, (): ChatHandle => ({ askerAside, save, stop, stopDictation: dictation.stop, toggleDictation: dictation.toggle, askWhy: (bars) => latestAskWhy.current(bars) }), []);
   useEffect(function stopTheReplyWhenThePanelGoes() {
     return () => inFlight.current?.stop();
   }, []);
@@ -540,7 +549,7 @@ export function ChatPanel({
     if (sentPictures.length === 0 && questionCards.answerWithMessage(shownText(question))) return;
     picturesSent.current = [...picturesSent.current, ...sentPictures];
     const running = inFlight.current;
-    const asked: Asked = { question, pictures: sentPictures, alreadyShown: false };
+    const asked: Asked = { question, pictures: sentPictures, alreadyShown: false, facts: NO_FACTS };
     if (!running) return startReply(asked, asking, false);
     if (running.stopped.aborted) return void running.afterStop.push(asked);
     questionCards.passOver();
@@ -549,8 +558,19 @@ export function ChatPanel({
     jumpToNewest();
   }
 
+  function askWhy(bars: WhyBars) {
+    const project = latestFromTheApp.current.projectNow();
+    onPane("chat");
+    if (!asking) return add("notice", "Claude can't be asked why these bars work until an API key is added.");
+    if (project === null || inFlight.current) return;
+    const facts = whyFactsText(whyFacts(project, bars, kitsOf(project.tracks, sounds)));
+    startReply({ question: sentParts(NOTHING_QUOTED, whyQuestion(bars)), pictures: NO_PICTURES, alreadyShown: false, facts }, asking, false);
+  }
+  const latestAskWhy = useRef(askWhy);
+  latestAskWhy.current = askWhy;
+
   function carryOn() {
-    if (asking) startReply({ question: sentParts(NOTHING_QUOTED, CARRY_ON), pictures: NO_PICTURES, alreadyShown: false }, asking, true);
+    if (asking) startReply({ question: sentParts(NOTHING_QUOTED, CARRY_ON), pictures: NO_PICTURES, alreadyShown: false, facts: NO_FACTS }, asking, true);
   }
 
   async function addFiles(files: readonly File[]) {
@@ -604,7 +624,7 @@ export function ChatPanel({
   }
 
   async function answer(
-    { question, pictures, alreadyShown }: Asked,
+    { question, pictures, alreadyShown, facts }: Asked,
     asking: Asking,
     { stopped: signal, inbox, afterStop }: Reply,
     carriesOn: boolean,
@@ -618,7 +638,7 @@ export function ChatPanel({
     setPending(NOTHING_YET);
     try {
       await Promise.race([whenLoaded(), whenStopped(signal)]);
-      const context = await contextNow();
+      const context = withFacts(await contextNow(), facts);
       const setup = setupFor(asking.chat, await rememberingNow());
       const history = await historyWithTheEarlierConversation(asking.aside, signal);
       const result = await ask(setup, history, { text: withContext(context, forModel(question), blocksToSend(history)), pictures }, onEvent, signal, inbox);

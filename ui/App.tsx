@@ -454,6 +454,8 @@ export default function App({ bridge, createProvider: givenProvider, pictureDraw
     setVelocities,
     setToolbarMenuAt: windows.setToolbarMenuAt,
     tempo,
+    askWhy: (bars) => chat.current?.askWhy(bars),
+    claudeAnswering: claudeBusy,
   };
 
   const swingBox = swing.shown && <SwingBox grid={grid} percent={swing.percent} tone={whole?.tone ?? null} onSwing={swing.swing} onToneSwing={tone.switchSwing} onClose={swing.closeSwing} />;

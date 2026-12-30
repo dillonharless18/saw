@@ -735,6 +735,7 @@ fn accepted_in_words(id: u32, taken: &[String], left_out: &[String]) -> String {
 pub struct Picked {
     pub label: String,
     pub track: Option<String>,
+    pub marks_bars: bool,
 }
 
 const HEARS_IT: &str = "The user hears it and decides whether to accept; the music has not changed.";
@@ -743,8 +744,8 @@ impl fmt::Display for Picked {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let on = self.track.as_deref().map_or("every track".to_string(), |name| format!("the track {}", quoted_name(name)));
         match self.label.as_str() {
-            EVERY_BAR => write!(f, "Marked every bar again: accepting takes the whole proposal. {HEARS_IT}"),
-            label if bars_marked_by(label).is_some() => write!(f, "Marked {}: the user hears only those bars changed, and accepting takes only them. {HEARS_IT}", &label[ONLY.len()..]),
+            EVERY_BAR if self.marks_bars => write!(f, "Marked every bar again: accepting takes the whole proposal. {HEARS_IT}"),
+            label if self.marks_bars => write!(f, "Marked {}: the user hears only those bars changed, and accepting takes only them. {HEARS_IT}", &label[ONLY.len()..]),
             LEFT_OUT => write!(f, "Left {on} out: accepting keeps it as it is. {HEARS_IT}"),
             TAKEN_IN => write!(f, "Took {on} back in, with the variation it had. {HEARS_IT}"),
             label => write!(f, "Picked variation {} for {on}. {HEARS_IT}", quoted_name(label)),
@@ -2499,7 +2500,7 @@ impl Session {
 
     pub fn audible(&self) -> Project {
         match (self.hearing, &self.proposal) {
-            (Hearing::Proposal, Some(proposal)) => self.with_parts_applied(&proposal.taken(&NotesHeard::of(&self.project))).unwrap_or_else(|_| self.project.clone()),
+            (Hearing::Proposal, Some(proposal)) => self.with_parts_applied(&proposal.taken(&self.project)).unwrap_or_else(|_| self.project.clone()),
             _ => self.project.clone(),
         }
     }
@@ -4061,7 +4062,7 @@ impl Session {
             if !self.take_only_bars(id, bars) {
                 return Err(PickError::BarsOutside { length_bars: self.project.length_bars() });
             }
-            return Ok(Picked { label: label.to_string(), track: None });
+            return Ok(Picked { label: label.to_string(), track: None, marks_bars: true });
         }
         if !open.offers_variations() {
             return Err(PickError::NoVariations);
@@ -4073,7 +4074,7 @@ impl Session {
         let picked_track = self.track_picked(open, track)?;
         let id = open.id;
         self.pick_variation(id, picked_track, variation);
-        Ok(Picked { label: label.to_string(), track: picked_track.map(|_| track.to_string()) })
+        Ok(Picked { label: label.to_string(), track: picked_track.map(|_| track.to_string()), marks_bars: false })
     }
 
     fn leave_out_named(&mut self, id: u32, track: &str, label: &str, left_out: bool) -> Result<Picked, PickError> {
@@ -4085,7 +4086,7 @@ impl Session {
             return Err(PickError::NameATrack { tracks: self.names_of_rows(open) });
         };
         self.leave_out(id, picked_track, left_out);
-        Ok(Picked { label: label.to_string(), track: Some(track.to_string()) })
+        Ok(Picked { label: label.to_string(), track: Some(track.to_string()), marks_bars: false })
     }
 
     fn names_of_rows(&self, open: &Proposal) -> Vec<String> {
@@ -4106,13 +4107,12 @@ impl Session {
         let Some(open) = self.proposal.as_ref().filter(|open| open.id == id) else {
             return Ok(None);
         };
-        let heard = NotesHeard::of(&self.project);
-        let taken = open.taken(&heard);
+        let taken = open.taken(&self.project);
         if let Some(refused) = open.accept_refused().or_else(|| taken.is_empty().then_some(CommandError::NothingInTheBars)) {
             self.refused_accept = Some(RefusedAccept::of(open, refused.to_string()));
             return Err(refused);
         }
-        let after = open.picks.bars().map(|bars| (bars, open.rest_after(&heard, bars)));
+        let after = open.picks.bars().map(|bars| (bars, open.rest_after(&NotesHeard::of(&self.project), bars)));
         let taken_tracks: Vec<TrackId> = taken.iter().filter(|part| part.changes_notes()).map(|part| part.track).collect();
         let commands = commands_of(&taken, self.project.time_signature().ticks_per_bar());
         match self.history.apply(&mut self.project, commands) {
@@ -4149,7 +4149,7 @@ impl Session {
     }
 
     pub fn parts_taken(&self) -> Vec<Part> {
-        self.proposal.as_ref().map_or_else(Vec::new, |open| open.taken(&NotesHeard::of(&self.project)))
+        self.proposal.as_ref().map_or_else(Vec::new, |open| open.taken(&self.project))
     }
 
     pub fn bars_accepted(&self) -> Vec<(u64, u64)> {

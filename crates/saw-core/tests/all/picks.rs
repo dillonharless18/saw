@@ -213,22 +213,31 @@ fn a_pick_on_a_track_ends_the_could_not_be_applied_until_what_was_tried_is_picke
 fn claude_picks_a_variation_by_its_label_for_one_track_by_name_or_for_every_track() {
     let FourTracks { mut s, synth, bass, drums, keys, .. } = three_variations_on_four_tracks();
 
-    assert_eq!(s.pick_variation_named("Bass", TWO), Ok(Picked { label: TWO.to_string(), track: Some("Bass".to_string()) }));
+    assert_eq!(s.pick_variation_named("Bass", TWO), Ok(Picked { label: TWO.to_string(), track: Some("Bass".to_string()), marks_bars: false }));
     assert_eq!(picked_from(&s), [(synth, 0), (bass, 1), (drums, 0), (keys, 0)]);
-    assert_eq!(s.pick_variation_named("", THREE), Ok(Picked { label: THREE.to_string(), track: None }));
+    assert_eq!(s.pick_variation_named("", THREE), Ok(Picked { label: THREE.to_string(), track: None, marks_bars: false }));
     assert_eq!(s.proposal().unwrap().picked_for_every_track(), Some(2));
 }
 
 #[test]
 fn claude_is_told_what_was_picked_and_that_the_music_has_not_changed() {
-    let one = Picked { label: TWO.to_string(), track: Some("Bass".to_string()) };
-    let every = Picked { label: TWO.to_string(), track: None };
+    let one = Picked { label: TWO.to_string(), track: Some("Bass".to_string()), marks_bars: false };
+    let every = Picked { label: TWO.to_string(), track: None, marks_bars: false };
 
     assert_eq!(
         one.to_string(),
         "Picked variation \"two\" for the track \"Bass\". The user hears it and decides whether to accept; the music has not changed."
     );
     assert!(every.to_string().starts_with("Picked variation \"two\" for every track."));
+}
+
+#[test]
+fn a_variation_named_like_bars_is_told_as_a_variation_picked() {
+    let variation = Picked { label: "only bars 1 to 2".to_string(), track: None, marks_bars: false };
+    let bars = Picked { label: "only bars 1 to 2".to_string(), track: None, marks_bars: true };
+
+    assert!(variation.to_string().starts_with("Picked variation \"only bars 1 to 2\""));
+    assert!(bars.to_string().starts_with("Marked bars 1 to 2:"));
 }
 
 #[test]

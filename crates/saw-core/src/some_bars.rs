@@ -78,10 +78,13 @@ fn outside(stretches: &[Bars], (start, end): Bars) -> Vec<Bars> {
 }
 
 impl Proposal {
-    pub(crate) fn taken(&self, heard: &NotesHeard) -> Vec<Part> {
+    pub(crate) fn taken(&self, project: &Project) -> Vec<Part> {
         let picked = self.picked().into_iter();
         match self.picks.bars() {
-            Some(bars) => picked.filter_map(|part| cut(part, heard, bars).taken).collect(),
+            Some(bars) => {
+                let heard = NotesHeard::of(project);
+                picked.filter_map(|part| cut(part, &heard, bars).taken).collect()
+            }
             None => picked.cloned().collect(),
         }
     }

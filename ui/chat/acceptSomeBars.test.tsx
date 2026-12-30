@@ -68,7 +68,7 @@ describe("accepting only some bars of a proposal", () => {
     await user.click(onPage().getByRole("button", { name: "Only Bars 3–4" }));
     await user.click(await onPage().findByRole("button", { name: "Accept Bars 3–4" }));
 
-    await waitFor(() => expect(onPage().getByText("Bars 3–4 accepted · the rest stays open")).toBeTruthy());
+    await waitFor(() => expect(onPage().getByRole("status", { name: "" }).textContent).toBe("Bars 3–4 accepted · the rest stays open"));
     expect(onPage().getByRole("button", { name: "Accept" })).toBeTruthy();
     expect(bridge.openProposal?.parts[0].added.map((each) => each.startTick)).toEqual([0]);
 
@@ -91,6 +91,18 @@ describe("accepting only some bars of a proposal", () => {
 
     await waitFor(() => expect(onPage().getByRole("button", { name: "Accept" })).toBeTruthy());
     expect(bridge.onlyBarsCalls).toEqual([[2, 3], [2, 4], null]);
+  });
+
+  it("moves the other bar along when the first is typed past the last, or the last before the first", async () => {
+    const { bridge, user } = await renderApp(cycleOver(2, 3));
+    await user.click(onPage().getByRole("button", { name: "Only Bars 2–3" }));
+
+    fireEvent.change(await onPage().findByRole("spinbutton", { name: "First bar" }), { target: { value: "5" } });
+    await waitFor(() => expect(onPage().getByRole("button", { name: "Accept Bar 5" })).toBeTruthy());
+    fireEvent.change(onPage().getByRole("spinbutton", { name: "Last bar" }), { target: { value: "1" } });
+
+    await waitFor(() => expect(onPage().getByRole("button", { name: "Accept Bar 1" })).toBeTruthy());
+    expect(bridge.onlyBarsCalls).toEqual([[2, 3], [5, 5], [1, 1]]);
   });
 
   it("lets Claude mark the bars by name", async () => {

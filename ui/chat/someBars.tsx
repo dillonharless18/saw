@@ -53,6 +53,8 @@ export function acceptWords(open: ProposalView, choice: BarsChoice | null): stri
 
 const BY_START = "A note goes with the bar it starts in.";
 
+const offeredWhy = (offered: BarSpan) => `Hear and accept only ${spoken(offered)}. The bars offered are the cycle's, where it lies over the proposal. ${BY_START}`;
+
 interface SomeBarsProps {
   open: ProposalView;
   choice: BarsChoice;
@@ -82,9 +84,9 @@ function Marked({ marked, choice, onOnlyBars }: { marked: BarSpan; choice: BarsC
   return (
     <div className="proposal-some-bars is-marked" role="group" aria-label="Bars to accept" aria-describedby={describedBy}>
       <span>Only bars</span>
-      <BarField label="First bar" value={first} min={1} max={last} onValue={(bar) => onOnlyBars([bar, last])} />
+      <BarField label="First bar" value={first} min={1} max={choice.lengthBars} onValue={(bar) => onOnlyBars([bar, Math.max(bar, last)])} />
       <span>to</span>
-      <BarField label="Last bar" value={last} min={first} max={choice.lengthBars} onValue={(bar) => onOnlyBars([first, bar])} />
+      <BarField label="Last bar" value={last} min={1} max={choice.lengthBars} onValue={(bar) => onOnlyBars([Math.min(first, bar), bar])} />
       <button type="button" onClick={() => onOnlyBars(null)}>
         Every Bar
       </button>
@@ -99,7 +101,7 @@ function Accepted({ open, ticksPerBar }: { open: ProposalView; ticksPerBar: numb
   const accepted = open.barsAccepted ?? [];
   if (accepted.length === 0) return null;
   const taken = accepted.map((range) => barsInWords(barSpanOf(range, ticksPerBar)));
-  return <p className="small proposal-bars-accepted">{`${taken.join(", ")} accepted · the rest stays open`}</p>;
+  return <p className="small proposal-bars-accepted" role="status">{`${taken.join(", ")} accepted · the rest stays open`}</p>;
 }
 
 export function SomeBars({ open, choice, onOnlyBars }: SomeBarsProps) {
@@ -111,7 +113,7 @@ export function SomeBars({ open, choice, onOnlyBars }: SomeBarsProps) {
       {marked && <Marked marked={marked} choice={choice} onOnlyBars={onOnlyBars} />}
       {offered && (
         <div className="proposal-some-bars">
-          <button type="button" onClick={() => onOnlyBars(offered)} title={`Hear and accept only ${spoken(offered)}. The bars offered are the cycle's, where it lies over the proposal. ${BY_START}`}>
+          <button type="button" onClick={() => onOnlyBars(offered)} title={offeredWhy(offered)} aria-description={offeredWhy(offered)}>
             {`Only ${barsInWords(offered)}`}
           </button>
         </div>

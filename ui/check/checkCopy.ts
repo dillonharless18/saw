@@ -1,4 +1,4 @@
-import type { Bridge, ProjectView } from "../bridge";
+import type { Bridge, OpenedProject, ProjectView } from "../bridge";
 import type { CreateProvider } from "../model/askingAsKept";
 import type { ModelEvent, ModelProvider } from "../model/provider";
 import { NO_CALLS } from "../model/usage";
@@ -49,3 +49,53 @@ async function* checkReply(): AsyncIterable<ModelEvent> {
 const checkProvider: ModelProvider = { streamTurn: () => checkReply() };
 
 export const createCheckProvider: CreateProvider = () => checkProvider;
+
+export const NO_PANELS = "SAW Check opens no macOS panel while it runs the requests, so this was not done. Say so to the user.";
+
+export interface RequestsBridgeGiven {
+  key: string | null;
+  openStart: () => Promise<OpenedProject | null>;
+}
+
+export interface RequestsBridge extends CheckBridge {
+  opened: Promise<void>;
+}
+
+const refused = async (): Promise<never> => {
+  throw new Error(NO_PANELS);
+};
+
+export function requestsBridge(bridge: Bridge, { key, openStart }: RequestsBridgeGiven): RequestsBridge {
+  const checked = checkBridge(bridge);
+  let opening: { resolve: () => void; reject: (why: unknown) => void } = { resolve: () => {}, reject: () => {} };
+  const opened = new Promise<void>((resolve, reject) => (opening = { resolve, reject }));
+  const openFirst = () =>
+    openStart().then(
+      (start) => {
+        opening.resolve();
+        return start;
+      },
+      (why: unknown) => {
+        opening.reject(why);
+        throw why;
+      },
+    );
+  return {
+    ...checked,
+    opened,
+    bridge: {
+      ...checked.bridge,
+      getApiKey: async () => key ?? CHECK_KEY,
+      reopenLastProject: openFirst,
+      saveProject: refused,
+      openProject: refused,
+      openChosenProject: refused,
+      exportToLogic: refused,
+      exportSongWav: refused,
+      exportTrack: refused,
+      exportTrackNamed: refused,
+      pickAudio: refused,
+      pickExamples: refused,
+    },
+  };
+}

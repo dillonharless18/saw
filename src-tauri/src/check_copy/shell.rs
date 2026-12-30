@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use saw_engine::EngineHandle;
 use saw_engine::output::OutputInfo;
@@ -7,7 +7,7 @@ use tauri::{ActivationPolicy, App, AppHandle, Manager};
 
 use saw_core::export::SilentTracks;
 
-use super::{CheckFolder, Measured, NO_FOLDER, PictureSize, check_folder_given, export_folder, measure, picture_file, png_size, script_given, song_folder, songs_named};
+use super::{CheckFolder, JSON_ENDING, Measured, NO_FOLDER, PictureSize, check_folder_given, export_folder, kept_file, key_read_from, measure, page_file, picture_file, plan_file, png_size, script_given, song_folder, songs_named};
 use crate::AppState;
 use crate::exporting::{put_stem, run_export, take_export};
 use crate::files::{NamedProject, OpenedProject, opened_or_asking_first, save_in};
@@ -131,4 +131,58 @@ pub(crate) fn check_export(app: AppHandle, state: tauri::State<'_, AppState>, na
 #[tauri::command]
 pub(crate) fn check_done(app: AppHandle) {
     app.exit(0);
+}
+
+#[derive(Default)]
+pub(crate) struct KeyHeld(Mutex<Option<Option<String>>>);
+
+#[tauri::command(async)]
+pub(crate) fn check_key(app: AppHandle, held: tauri::State<'_, KeyHeld>) -> Result<Option<String>, String> {
+    let mut held = held.0.lock().map_err(|_| "the key held for this run could not be reached")?;
+    if let Some(key) = held.as_ref() {
+        return Ok(key.clone());
+    }
+    let pipe = folder_given(&app)?.key_pipe();
+    let key = if pipe.exists() { key_read_from(std::fs::File::open(&pipe).map_err(|e| format!("the key's pipe could not be opened: {e}"))?)? } else { None };
+    *held = Some(key.clone());
+    Ok(key)
+}
+
+#[tauri::command]
+pub(crate) fn check_read(app: AppHandle, name: String) -> Result<Option<String>, String> {
+    let file = plan_file(&folder_given(&app)?, &name)?;
+    if !file.exists() {
+        return Ok(None);
+    }
+    std::fs::read_to_string(&file).map(Some).map_err(|e| format!("{} could not be read: {e}", file.display()))
+}
+
+#[tauri::command]
+pub(crate) fn check_keep(app: AppHandle, name: String, text: String) -> Result<(), String> {
+    let folder = folder_given(&app)?;
+    let file = kept_file(&folder, &name)?;
+    made(&folder.kept())?;
+    std::fs::write(&file, text).map_err(|e| format!("{} could not be written: {e}", file.display()))
+}
+
+#[tauri::command]
+pub(crate) fn check_kept(app: AppHandle) -> Result<Vec<String>, String> {
+    let kept = folder_given(&app)?.kept();
+    if !kept.exists() {
+        return Ok(Vec::new());
+    }
+    let mut files: Vec<PathBuf> = std::fs::read_dir(&kept)
+        .map_err(|e| format!("{} could not be read: {e}", kept.display()))?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ending| ending == JSON_ENDING))
+        .collect();
+    files.sort();
+    files.iter().map(|file| std::fs::read_to_string(file).map_err(|e| format!("{} could not be read: {e}", file.display()))).collect()
+}
+
+#[tauri::command]
+pub(crate) fn check_write_page(app: AppHandle, name: String, page: String) -> Result<(), String> {
+    let file = page_file(&folder_given(&app)?, &name)?;
+    std::fs::write(&file, page).map_err(|e| format!("{} could not be written: {e}", file.display()))
 }

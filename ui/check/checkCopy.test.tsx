@@ -5,7 +5,7 @@ import App from "../App";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
 import { project } from "../testing/rollFixture";
-import { CHECK_KEY, CHECK_REPLY, NO_KEYCHAIN, checkBridge, createCheckProvider } from "./checkCopy";
+import { CHECK_KEY, CHECK_REPLY, NO_KEYCHAIN, NO_PANELS, checkBridge, createCheckProvider, requestsBridge } from "./checkCopy";
 
 afterEach(cleanup);
 
@@ -52,5 +52,39 @@ describe("SAW Check's page", () => {
     show({ ...project, edition: 8 });
 
     expect(seen).toEqual([7]);
+  });
+});
+
+describe("SAW Check's page running the 20 requests", () => {
+  const opened = { project, name: "requests-start", notice: null };
+
+  it("gives Claude the key the runner handed it, never the keychain's, and saves none", async () => {
+    const bridge = keychainThatMustNotBeAsked();
+    const checked = requestsBridge(bridge, { key: "sk-ant-handed-over", openStart: async () => opened }).bridge;
+
+    await expect(checked.getApiKey()).resolves.toBe("sk-ant-handed-over");
+    await expect(checked.setApiKey("sk-ant-anything")).rejects.toThrow(NO_KEYCHAIN);
+    expect(bridge.getApiKey).not.toHaveBeenCalled();
+  });
+
+  it("with no key handed over, the scripted Claude's stand-in key is used", async () => {
+    const checked = requestsBridge(keychainThatMustNotBeAsked(), { key: null, openStart: async () => null }).bridge;
+
+    await expect(checked.getApiKey()).resolves.toBe(CHECK_KEY);
+  });
+
+  it("opens the start song where SAW reopens the last song at launch, and says when it is open", async () => {
+    const { bridge, opened: isOpen } = requestsBridge(keychainThatMustNotBeAsked(), { key: null, openStart: async () => opened });
+
+    await expect(bridge.reopenLastProject()).resolves.toBe(opened);
+    await expect(isOpen).resolves.toBeUndefined();
+  });
+
+  it("refuses every tool that would open a macOS panel, so a run never waits on one", async () => {
+    const { bridge } = requestsBridge(keychainThatMustNotBeAsked(), { key: null, openStart: async () => null });
+
+    for (const opensAPanel of [bridge.saveProject(true), bridge.openProject(true), bridge.exportSongWav(), bridge.exportTrackNamed("Lead"), bridge.pickAudio()]) {
+      await expect(opensAPanel).rejects.toThrow(NO_PANELS);
+    }
   });
 });

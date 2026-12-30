@@ -17,6 +17,10 @@ const SONG_ENDING: &str = saw_core::storage::FOLDER_EXTENSION;
 const PICTURES: &str = "pictures";
 const APP_DATA: &str = "app-data";
 const PICTURE_ENDING: &str = "png";
+const KEPT: &str = "kept";
+const KEY_PIPE: &str = "key";
+pub(crate) const JSON_ENDING: &str = "json";
+const PAGE_ENDING: &str = "html";
 pub(crate) const NO_FOLDER: &str = "SAW Check starts only with a folder of its own to work in, given as --check-folder <the absolute path of a folder that exists>. Nothing was opened.";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,6 +41,14 @@ impl CheckFolder {
 
     pub(crate) fn report(&self) -> PathBuf {
         self.0.join(REPORT)
+    }
+
+    pub(crate) fn kept(&self) -> PathBuf {
+        self.0.join(KEPT)
+    }
+
+    pub(crate) fn key_pipe(&self) -> PathBuf {
+        self.0.join(KEY_PIPE)
     }
 }
 
@@ -98,6 +110,28 @@ pub(crate) fn song_folder(folder: &CheckFolder, name: &str) -> Result<PathBuf, S
 pub(crate) fn export_folder(folder: &CheckFolder, name: &str) -> Result<PathBuf, String> {
     plain("export", name)?;
     Ok(folder.0.join(EXPORTS).join(name))
+}
+
+pub(crate) fn kept_file(folder: &CheckFolder, name: &str) -> Result<PathBuf, String> {
+    plain("kept file", name)?;
+    Ok(folder.kept().join(name).with_extension(JSON_ENDING))
+}
+
+pub(crate) fn plan_file(folder: &CheckFolder, name: &str) -> Result<PathBuf, String> {
+    plain("plan", name)?;
+    Ok(folder.0.join(name).with_extension(JSON_ENDING))
+}
+
+pub(crate) fn page_file(folder: &CheckFolder, name: &str) -> Result<PathBuf, String> {
+    plain("page", name)?;
+    Ok(folder.0.join(name).with_extension(PAGE_ENDING))
+}
+
+pub(crate) fn key_read_from(mut pipe: impl std::io::Read) -> Result<Option<String>, String> {
+    let mut given = String::new();
+    pipe.read_to_string(&mut given).map_err(|e| format!("the key could not be read from its pipe: {e}"))?;
+    let key = given.trim();
+    Ok((!key.is_empty()).then(|| key.to_string()))
 }
 
 pub(crate) fn songs_named(entries: Vec<String>) -> Vec<String> {

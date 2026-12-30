@@ -4,6 +4,7 @@ import { tauriBridge } from "../bridge";
 import { mountSaw } from "../mountSaw";
 import { checkBridge, createCheckProvider } from "./checkCopy";
 import { type CheckCore, type CheckPage, failureOf, playScript } from "./checkRun";
+import { REQUESTS_SCRIPT } from "./requestsRun";
 import { SCRIPTS } from "./scripts";
 
 const CHAT_BOX = '[aria-label="Ask Claude"]';
@@ -47,7 +48,7 @@ const page: CheckPage = {
   tablesInChat: () => document.querySelectorAll(CHAT_TABLES).length,
 };
 
-export function mountCheck(rootElement: HTMLElement) {
+function mountTheScript(rootElement: HTMLElement) {
   const { bridge, show } = checkBridge(tauriBridge);
   mountSaw(rootElement, { bridge, createProvider: createCheckProvider });
   playScript(
@@ -65,5 +66,12 @@ export function mountCheck(rootElement: HTMLElement) {
   ).then(
     (report) => console.info("SAW Check", report.passed ? "passed" : "failed", report.failure ?? ""),
     (error: unknown) => console.error("SAW Check could not finish", failureOf(error)),
+  );
+}
+
+export function mountCheck(rootElement: HTMLElement) {
+  core.script().then(
+    (script) => (script === REQUESTS_SCRIPT ? void import("./mountRequests").then(({ mountRequests }) => mountRequests(rootElement)) : mountTheScript(rootElement)),
+    () => mountTheScript(rootElement),
   );
 }

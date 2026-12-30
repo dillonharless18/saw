@@ -948,7 +948,7 @@ pub fn run() {
 
     let builder = tauri::Builder::default();
     #[cfg(feature = "check-copy")]
-    let builder = builder.manage(check_folder).activate_ignoring_other_apps(false);
+    let builder = builder.manage(check_folder).manage(check_copy::KeyHeld::default()).activate_ignoring_other_apps(false);
     builder
         .plugin(tauri_plugin_dialog::init())
         .manage(state)
@@ -1183,6 +1183,16 @@ pub fn run() {
             check_copy::check_songs,
             #[cfg(feature = "check-copy")]
             check_copy::check_export,
+            #[cfg(feature = "check-copy")]
+            check_copy::check_key,
+            #[cfg(feature = "check-copy")]
+            check_copy::check_read,
+            #[cfg(feature = "check-copy")]
+            check_copy::check_keep,
+            #[cfg(feature = "check-copy")]
+            check_copy::check_kept,
+            #[cfg(feature = "check-copy")]
+            check_copy::check_write_page,
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

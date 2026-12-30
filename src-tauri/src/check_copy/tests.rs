@@ -184,3 +184,39 @@ fn a_picture_that_is_not_a_whole_png_header_has_no_size() {
     assert_eq!(png_size(&no_ihdr), None);
     assert_eq!(png_size(&[]), None);
 }
+
+#[test]
+fn what_the_requests_run_keeps_stays_inside_the_folder_given_by_plain_name() {
+    let folder = given("/scratch/check");
+
+    assert_eq!(kept_file(&folder, "abc123_claude-haiku-5-5_low_08"), Ok(PathBuf::from("/scratch/check/kept/abc123_claude-haiku-5-5_low_08.json")));
+    assert_eq!(plan_file(&folder, "requests-plan"), Ok(PathBuf::from("/scratch/check/requests-plan.json")));
+    assert_eq!(page_file(&folder, "report"), Ok(PathBuf::from("/scratch/check/report.html")));
+    assert_eq!(folder.key_pipe(), PathBuf::from("/scratch/check/key"));
+    for name in ["", "../escape", "a/b", "dot.json", "~"] {
+        assert!(kept_file(&folder, name).is_err(), "{name}");
+        assert!(plan_file(&folder, name).is_err(), "{name}");
+        assert!(page_file(&folder, name).is_err(), "{name}");
+    }
+}
+
+#[test]
+fn the_key_is_read_from_its_pipe_without_the_line_end_the_shell_adds() {
+    assert_eq!(key_read_from("sk-ant-made-up\n".as_bytes()), Ok(Some("sk-ant-made-up".to_string())));
+    assert_eq!(key_read_from("  sk-ant-made-up  ".as_bytes()), Ok(Some("sk-ant-made-up".to_string())));
+}
+
+#[test]
+fn an_empty_pipe_gives_no_key_and_the_scripted_claude_answers() {
+    assert_eq!(key_read_from("".as_bytes()), Ok(None));
+    assert_eq!(key_read_from("\n".as_bytes()), Ok(None));
+}
+
+#[test]
+fn the_key_is_held_in_memory_and_no_check_command_writes_it() {
+    let shell = include_str!("shell.rs");
+    let check_key = &shell[shell.find("pub(crate) fn check_key(").unwrap()..shell.find("pub(crate) fn check_read(").unwrap()];
+
+    assert!(!check_key.contains("write"), "{check_key}");
+    assert!(!check_key.contains("eprintln"), "{check_key}");
+}

@@ -7,7 +7,9 @@ use saw_core::storage::{self, ChatEntry, ChatSummary, LyricsCard, OpenedFile, Sa
 use saw_core::{Project, SavePoint, Session, SetAside, missing_audio_notice};
 use saw_engine::{AudioPool, audio_files, audio_missing, grouped_by_file};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager};
+#[cfg(not(feature = "check-copy"))]
+use tauri::Manager;
+use tauri::{AppHandle, Emitter};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::backups::{self, RevertAsked, Reverting};

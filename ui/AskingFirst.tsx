@@ -1,6 +1,6 @@
 import { useId } from "react";
 
-import { dismissingOnClick, type Dismiss } from "./givingKeysBack";
+import { dismissingOnClick, dismissingOnEscape, type Dismiss } from "./givingKeysBack";
 
 export type QuestionShape = { above: true } | { above: false; className: string };
 
@@ -27,7 +27,7 @@ function Question({ id, question, shape }: { id: string; question: string; shape
 export function AskingFirst({ label, question, shape, className, act, onAct, keep, onKeep }: AskingFirstProps) {
   const asked = useId();
   return (
-    <div role="group" aria-label={label} aria-describedby={asked} className={className}>
+    <div role="group" aria-label={label} aria-describedby={asked} className={className} onKeyDown={dismissingOnEscape(onKeep)}>
       <Question id={asked} question={question} shape={shape} />
       <button type="button" onClick={onAct}>
         {act}

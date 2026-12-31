@@ -67,6 +67,7 @@ mod menus;
 mod meter_hold;
 mod outside_apps;
 mod playback;
+mod safe_answer;
 pub mod built_in_effects;
 mod built_in_windows;
 pub mod curved_knob_grabs;

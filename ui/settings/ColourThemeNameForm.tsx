@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { dismissingOnClick, type Dismiss } from "../givingKeysBack";
+import { dismissingOnClick, dismissingOnEscape, type Dismiss } from "../givingKeysBack";
 
 export interface ColourThemeNameFormProps {
   label: string;
@@ -15,6 +15,7 @@ export function ColourThemeNameForm({ label, start, submit, onName, onCancel }: 
   return (
     <form
       className="colour-theme-name-form"
+      onKeyDown={dismissingOnEscape(onCancel)}
       onSubmit={(event) => {
         event.preventDefault();
         onName(name);

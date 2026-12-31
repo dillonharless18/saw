@@ -4,7 +4,9 @@ use std::time::Duration;
 
 use saw_core::Session;
 use tauri::{AppHandle, Emitter, Manager, Window, WindowEvent};
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
+
+use crate::safe_answer::SafeAnswerFirst;
 
 use crate::{AppState, ProjectView, held_through_a_panic, plugin_tracks};
 use crate::leaving::{GIVE_UP_ON_THE_TAKE_AFTER, Wait, waiting_up_to};
@@ -22,6 +24,7 @@ const NOT_RESPONDING_MESSAGE: &str =
     "SAW asked its window about your unsaved changes, and it has not answered. If you quit now, changes since you last saved will be lost.";
 const QUIT_ANYWAY: &str = "Quit Anyway";
 const DONT_QUIT: &str = "Don\u{2019}t Quit";
+const QUIT_ALERT: SafeAnswerFirst = SafeAnswerFirst { safe: DONT_QUIT, risky: QUIT_ANYWAY };
 
 fn plugin_windows_settled(state: &AppState, tell: impl FnOnce(Option<ProjectView>)) {
     match plugin_tracks::windows_settled(state) {
@@ -101,8 +104,8 @@ fn ask_whether_to_quit_anyway(app: &AppHandle, ask: u64) {
         .message(NOT_RESPONDING_MESSAGE)
         .title(NOT_RESPONDING_TITLE)
         .kind(MessageDialogKind::Warning)
-        .buttons(MessageDialogButtons::OkCancelCustom(QUIT_ANYWAY.to_string(), DONT_QUIT.to_string()))
-        .show(move |quit_anyway| alert_answered_for(&answering, ask, quit_anyway));
+        .buttons(QUIT_ALERT.buttons())
+        .show_with_result(move |answer| alert_answered_for(&answering, ask, QUIT_ALERT.risky_chosen(&answer)));
 }
 
 fn alert_answered_for(app: &AppHandle, ask: u64, quit_anyway: bool) {
@@ -328,6 +331,12 @@ mod tests {
     use saw_core::{Command, Project};
     use std::path::PathBuf;
     use std::sync::Arc;
+
+    #[test]
+    fn the_not_responding_alert_has_dont_quit_as_the_return_key_and_only_quit_anyway_quits() {
+        assert_eq!(QUIT_ALERT.first_button().as_deref(), Some("Don\u{2019}t Quit"));
+        assert_eq!(QUIT_ALERT.risky, "Quit Anyway");
+    }
 
     #[test]
     fn a_session_with_no_edits_has_nothing_to_lose() {

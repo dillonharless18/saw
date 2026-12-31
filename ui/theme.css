@@ -1534,7 +1534,8 @@ select:disabled {
   align-self: flex-start;
 }
 
-.teach-recording-asking {
+.teach-recording-asking,
+.taught-sound-asking {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

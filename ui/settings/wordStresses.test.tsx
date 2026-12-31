@@ -47,8 +47,8 @@ describe("Settings' Word Stresses pane", () => {
     renderPane({ en: { gonna: "10", glimmerous: "100", yeah: "1" }, es: { vamo: "10" } });
 
     expect(await within(english()).findByText("3 words")).toBeTruthy();
-    expect(rowsOf(english())).toEqual(["glimmerousSTRONG · weak · weakChangeRemove", "gonnaSTRONG · weakChangeRemove", "yeahSTRONGChangeRemove"]);
-    expect(rowsOf(spanish())).toEqual(["vamoSTRONG · weakChangeRemove"]);
+    expect(rowsOf(english())).toEqual(["glimmerousSTRONG · weak · weakChangeRemove…", "gonnaSTRONG · weakChangeRemove…", "yeahSTRONGChangeRemove…"]);
+    expect(rowsOf(spanish())).toEqual(["vamoSTRONG · weakChangeRemove…"]);
   });
 
   it("changes a word's stress", async () => {
@@ -59,16 +59,32 @@ describe("Settings' Word Stresses pane", () => {
     await user.click(within(english()).getByRole("button", { name: "Save" }));
 
     expect(bridge.changeWordStressesCalls).toEqual([{ language: "en", change: { action: "set", word: "gonna", stresses: "01" } }]);
-    await waitFor(() => expect(rowsOf(english())).toEqual(["gonnaweak · STRONGChangeRemove"]));
+    await waitFor(() => expect(rowsOf(english())).toEqual(["gonnaweak · STRONGChangeRemove…"]));
   });
 
-  it("removes a word", async () => {
+  it("asks before removing a word, naming it, with the keyboard on Keep it, so Return keeps it and gives the keyboard back", async () => {
+    const { bridge, user } = renderPane({ en: { gonna: "10", yeah: "1" } });
+    const remove = await within(english()).findByRole("button", { name: 'Remove "gonna"…' });
+
+    await user.click(remove);
+
+    const question = within(english()).getByRole("group", { name: 'Remove "gonna"?' });
+    expect(question.textContent).toContain('Remove "gonna" from the English list? Lyric checks will ask Claude about it again.');
+    expect(document.activeElement).toBe(within(question).getByRole("button", { name: "Keep it" }));
+    await user.keyboard("{Enter}");
+    expect(bridge.changeWordStressesCalls).toEqual([]);
+    expect(rowsOf(english())).toEqual(["gonnaSTRONG · weakChangeRemove…", "yeahSTRONGChangeRemove…"]);
+    expect(document.activeElement).toBe(within(english()).getByRole("button", { name: 'Remove "gonna"…' }));
+  });
+
+  it("removes a word once asked", async () => {
     const { bridge, user } = renderPane({ en: { gonna: "10", yeah: "1" } });
 
-    await user.click(await within(english()).findByRole("button", { name: 'Remove "gonna"' }));
+    await user.click(await within(english()).findByRole("button", { name: 'Remove "gonna"…' }));
+    await user.click(within(english()).getByRole("button", { name: "Remove" }));
 
     expect(bridge.changeWordStressesCalls).toEqual([{ language: "en", change: { action: "remove", word: "gonna" } }]);
-    await waitFor(() => expect(rowsOf(english())).toEqual(["yeahSTRONGChangeRemove"]));
+    await waitFor(() => expect(rowsOf(english())).toEqual(["yeahSTRONGChangeRemove…"]));
   });
 
   it("adds a word Claude never answered, in lowercase, and empties the fields", async () => {
@@ -78,7 +94,7 @@ describe("Settings' Word Stresses pane", () => {
     await add(user, "Hello", "01");
 
     expect(bridge.changeWordStressesCalls).toEqual([{ language: "en", change: { action: "set", word: "hello", stresses: "01" } }]);
-    await waitFor(() => expect(rowsOf(english())).toEqual(["helloweak · STRONGChangeRemove"]));
+    await waitFor(() => expect(rowsOf(english())).toEqual(["helloweak · STRONGChangeRemove…"]));
     expect(within(english()).getByRole("textbox", { name: "English word to add" })).toHaveProperty("value", "");
   });
 
@@ -113,7 +129,7 @@ describe("Settings' Word Stresses pane", () => {
     await add(user, "hello", "01");
 
     expect((await within(english()).findByRole("alert")).textContent).toBe("Not changed: the list already holds 5,000 words, the most it keeps: remove some first.");
-    expect(rowsOf(english())).toEqual(["gonnaSTRONG · weakChangeRemove"]);
+    expect(rowsOf(english())).toEqual(["gonnaSTRONG · weakChangeRemove…"]);
   });
 
   it("says what is wrong with a list SAW can't read", async () => {
@@ -147,7 +163,7 @@ describe("Settings' Word Stresses pane", () => {
 
     expect(bridge.changeWordStressesCalls).toEqual([{ language: "en", change: { action: "clear" } }]);
     expect(await within(english()).findByText("Nothing yet.")).toBeTruthy();
-    expect(rowsOf(spanish())).toEqual(["vamoSTRONG · weakChangeRemove"]);
+    expect(rowsOf(spanish())).toEqual(["vamoSTRONG · weakChangeRemove…"]);
   });
 });
 

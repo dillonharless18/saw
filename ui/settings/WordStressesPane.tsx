@@ -2,6 +2,7 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 
 import { isStressListTrouble, type Bridge, type WordStressChange } from "../bridge";
 import { messageOf } from "../errors";
+import { closingOnEscape } from "../keyPress";
 import { AskingFirst } from "../AskingFirst";
 import { useKeysBackToOpener, type Dismiss } from "../givingKeysBack";
 import { patternOf } from "../model/wordStress/patternShown";
@@ -33,7 +34,7 @@ const whyOf = (error: unknown): string => (isStressListTrouble(error) ? error.wh
 
 function StressEdit({ word, editing, onDraft, onSave, onCancel }: { word: string; editing: Editing; onDraft: (draft: string) => void; onSave: (event: FormEvent) => void; onCancel: () => void }) {
   return (
-    <form onSubmit={onSave} className="word-stress-edit">
+    <form onSubmit={onSave} className="word-stress-edit" onKeyDown={closingOnEscape(onCancel)}>
       <span className="word-stress-word">{word}</span>
       <input aria-label={`Stress of "${word}"`} value={editing.draft} onChange={(event) => onDraft(event.target.value)} autoFocus />
       <button type="submit" className="primary">
@@ -46,7 +47,26 @@ function StressEdit({ word, editing, onDraft, onSave, onCancel }: { word: string
   );
 }
 
-function StressShown({ word, digits, onChange, onRemove }: { word: string; digits: string; onChange: () => void; onRemove: () => void }) {
+export const removeStressQuestion = (word: string, language: Language) =>
+  `Remove "${word}" from the ${LANGUAGE_NAMES[language]} list? Lyric checks will ask Claude about it again.`;
+
+function StressShown({ word, digits, language, onChange, onRemove }: { word: string; digits: string; language: Language; onChange: () => void; onRemove: () => void }) {
+  const [asking, setAsking] = useState(false);
+  const question = useKeysBackToOpener(() => setAsking(false));
+  if (asking) {
+    return (
+      <AskingFirst
+        label={`Remove "${word}"?`}
+        question={removeStressQuestion(word, language)}
+        shape={{ above: true }}
+        className="settings-asking"
+        act="Remove"
+        onAct={onRemove}
+        keep="Keep it"
+        onKeep={question.dismiss}
+      />
+    );
+  }
   return (
     <>
       <span className="word-stress-word">{word}</span>
@@ -54,8 +74,8 @@ function StressShown({ word, digits, onChange, onRemove }: { word: string; digit
       <button type="button" aria-label={`Change the stress of "${word}"`} onClick={onChange}>
         Change
       </button>
-      <button type="button" aria-label={`Remove "${word}"`} onClick={onRemove}>
-        Remove
+      <button ref={question.opener} type="button" aria-label={`Remove "${word}"…`} onClick={() => setAsking(true)}>
+        Remove…
       </button>
     </>
   );
@@ -65,16 +85,19 @@ function AddWord({ language, onAdd }: { language: Language; onAdd: (word: string
   const [word, setWord] = useState("");
   const [stresses, setStresses] = useState("");
   const key = useId();
+  const emptied = () => {
+    setWord("");
+    setStresses("");
+  };
   const add = (event: FormEvent) => {
     event.preventDefault();
     void onAdd(word, stresses).then((added) => {
-      if (!added) return;
-      setWord("");
-      setStresses("");
+      if (added) emptied();
     });
   };
+  const somethingTyped = word !== "" || stresses !== "";
   return (
-    <form onSubmit={add} className="word-stress-add" aria-describedby={key}>
+    <form onSubmit={add} className="word-stress-add" aria-describedby={key} onKeyDown={somethingTyped ? closingOnEscape(emptied) : undefined}>
       <input aria-label={`${LANGUAGE_NAMES[language]} word to add`} placeholder="Word" value={word} onChange={(event) => setWord(event.target.value)} />
       <input aria-label={`Stress of the ${LANGUAGE_NAMES[language]} word to add`} placeholder="010" value={stresses} onChange={(event) => setStresses(event.target.value)} />
       <button type="submit">Add</button>
@@ -158,7 +181,7 @@ function LanguageList({ language, bridge }: { language: Language; bridge: WordSt
               {editing?.word === word ? (
                 <StressEdit word={word} editing={editing} onDraft={(draft) => setEditing({ word, draft })} onSave={save} onCancel={() => setEditing(null)} />
               ) : (
-                <StressShown word={word} digits={digits} onChange={() => setEditing({ word, draft: digits })} onRemove={() => void change({ action: "remove", word })} />
+                <StressShown word={word} digits={digits} language={language} onChange={() => setEditing({ word, draft: digits })} onRemove={() => void change({ action: "remove", word })} />
               )}
             </li>
           ))}

@@ -348,10 +348,31 @@ describe("the taught sounds", () => {
     expect(within(placeFor(window, "Track", "Snare")).getByRole("button", { name: "pencil tap, hit 1" })).toBeTruthy();
   });
 
-  it("keeps a sound deleted", async () => {
+  it("asks before a sound is deleted, naming its hits, with the keyboard on Keep it, so Return or Escape keeps it", async () => {
+    const { bridge, window, user } = await taughtIn("Track");
+    const before = bridge.taughtSoundsKept;
+
+    await user.click(within(window).getByRole("button", { name: "Delete Kick · blue…" }));
+
+    const question = within(window).getByRole("group", { name: "Delete Kick · blue?" });
+    expect(question.textContent).toContain(`Delete Kick · blue? SAW forgets its ${before[0].hits.length} hits in every recording.`);
+    expect(document.activeElement).toBe(within(question).getByRole("button", { name: "Keep it" }));
+    await user.keyboard("{Enter}");
+    expect(within(window).queryByRole("group", { name: "Delete Kick · blue?" })).toBeNull();
+    expect(document.activeElement).toBe(within(window).getByRole("button", { name: "Delete Kick · blue…" }));
+
+    await user.click(within(window).getByRole("button", { name: "Delete Kick · blue…" }));
+    await user.keyboard("{Escape}");
+    expect(within(window).queryByRole("group", { name: "Delete Kick · blue?" })).toBeNull();
+    expect(screen.getByRole("dialog", { name: TEACH_YOUR_SOUNDS })).toBe(window);
+    expect(bridge.taughtSoundsKept).toBe(before);
+  });
+
+  it("keeps a sound deleted once asked", async () => {
     const { bridge, window, user } = await taughtIn("Track");
 
-    await user.click(within(window).getByRole("button", { name: "Delete Kick · blue" }));
+    await user.click(within(window).getByRole("button", { name: "Delete Kick · blue…" }));
+    await user.click(within(window).getByRole("button", { name: "Delete" }));
 
     await waitFor(() => expect(soundNames(window)).toEqual(["Closed hat · orange", "Snare · green"]));
     expect(padsKept(bridge)).toEqual(["closed hat", "snare"]);
@@ -418,7 +439,7 @@ describe("the taught sounds", () => {
     await user.click(within(window).getByRole("button", { name: "Record a Phrase" }));
 
     await waitFor(() => expect(within(window).getByRole<HTMLButtonElement>("button", { name: "Kick · blue, hit 1" }).disabled).toBe(true));
-    expect(within(window).getByRole<HTMLButtonElement>("button", { name: "Delete Kick · blue" }).disabled).toBe(true);
+    expect(within(window).getByRole<HTMLButtonElement>("button", { name: "Delete Kick · blue…" }).disabled).toBe(true);
     dragged(within(window).getByRole("button", { name: "Kick · blue, hit 1" }), placeFor(window, "Track", "Clap"));
     fireEvent.contextMenu(within(window).getByRole("button", { name: "Kick · blue, hit 1" }));
     expect(screen.queryByRole("menu")).toBeNull();
@@ -621,7 +642,8 @@ describe("the teaching screen's words", () => {
     const { bridge, window, user } = await taughtIn("Track");
     bridge.taughtSoundsRefused = "SAW could not keep your taught sounds";
 
-    await user.click(within(window).getByRole("button", { name: "Delete Kick · blue" }));
+    await user.click(within(window).getByRole("button", { name: "Delete Kick · blue…" }));
+    await user.click(within(window).getByRole("button", { name: "Delete" }));
 
     expect((await within(window).findByRole("alert")).textContent).toBe("SAW could not keep your taught sounds");
   });

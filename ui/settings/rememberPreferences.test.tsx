@@ -47,7 +47,7 @@ describe("Claude: Remember My Preferences", () => {
       fake.preferencesKept = [SWUNG, D_MINOR];
     });
 
-    await waitFor(() => expect(shownFacts(list)).toEqual(["Likes swung drums Added 2026-12-14EditDelete", "Writes in D minor Added 2026-12-15EditDelete"]));
+    await waitFor(() => expect(shownFacts(list)).toEqual(["Likes swung drums Added 2026-12-14EditDelete…", "Writes in D minor Added 2026-12-15EditDelete…"]));
     expect(within(list).queryByText(/Remembering is off/)).toBeNull();
   });
 
@@ -85,7 +85,7 @@ describe("Claude: Remember My Preferences", () => {
     await user.type(box, "Likes straight drums{Enter}");
 
     expect(bridge.preferenceChanges).toEqual([{ action: "edit", at: 0, text: "Likes straight drums" }]);
-    await waitFor(() => expect(shownFacts(list)[0]).toBe("Likes straight drums Added 2026-12-14EditDelete"));
+    await waitFor(() => expect(shownFacts(list)[0]).toBe("Likes straight drums Added 2026-12-14EditDelete…"));
   });
 
   it("leaves a fact as it was when its edit is cancelled", async () => {
@@ -98,18 +98,35 @@ describe("Claude: Remember My Preferences", () => {
     await user.click(within(list).getByRole("button", { name: "Cancel" }));
 
     expect(bridge.preferenceChanges).toEqual([]);
-    expect(shownFacts(list)).toEqual(["Likes swung drums Added 2026-12-14EditDelete"]);
+    expect(shownFacts(list)).toEqual(["Likes swung drums Added 2026-12-14EditDelete…"]);
   });
 
-  it("deletes one fact", async () => {
+  it("asks before deleting one fact, naming it, with the keyboard on Keep it, so Return keeps it and gives the keyboard back", async () => {
     const { bridge, list, user } = await openClaudesMemory((fake) => {
       fake.preferencesKept = [SWUNG, D_MINOR];
     });
 
-    await user.click(await within(list).findByRole("button", { name: "Delete Likes swung drums" }));
+    await user.click(await within(list).findByRole("button", { name: "Delete Likes swung drums…" }));
+
+    const question = within(list).getByRole("group", { name: "Delete “Likes swung drums”?" });
+    expect(question.textContent).toContain("Delete “Likes swung drums”? Claude forgets it, and this cannot be undone.");
+    expect(document.activeElement).toBe(within(question).getByRole("button", { name: "Keep it" }));
+    await user.keyboard("{Enter}");
+    expect(bridge.preferenceChanges).toEqual([]);
+    expect(shownFacts(list)).toHaveLength(2);
+    expect(document.activeElement).toBe(within(list).getByRole("button", { name: "Delete Likes swung drums…" }));
+  });
+
+  it("deletes one fact once asked", async () => {
+    const { bridge, list, user } = await openClaudesMemory((fake) => {
+      fake.preferencesKept = [SWUNG, D_MINOR];
+    });
+
+    await user.click(await within(list).findByRole("button", { name: "Delete Likes swung drums…" }));
+    await user.click(within(list).getByRole("button", { name: "Delete" }));
 
     expect(bridge.preferenceChanges).toEqual([{ action: "delete", at: 0 }]);
-    await waitFor(() => expect(shownFacts(list)).toEqual(["Writes in D minor Added 2026-12-15EditDelete"]));
+    await waitFor(() => expect(shownFacts(list)).toEqual(["Writes in D minor Added 2026-12-15EditDelete…"]));
   });
 
   it("deletes them all once the user says yes, and not before", async () => {

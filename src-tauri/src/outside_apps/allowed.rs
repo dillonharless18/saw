@@ -2,7 +2,9 @@ use std::collections::BTreeSet;
 
 use saw_mcp::{Answer, Doorkeeper, Listed, User};
 use tauri::{AppHandle, Manager};
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
+
+use crate::safe_answer::SafeAnswerFirst;
 
 use super::connect::show_changed;
 use crate::settings_window::where_ai_apps_are_let_in;
@@ -10,6 +12,7 @@ use crate::settings::{SettingChange, change_settings_in, settings_file, settings
 
 const ALLOW: &str = "Allow";
 const DONT_ALLOW: &str = "Don't Allow";
+const ALLOW_ALERT: SafeAnswerFirst = SafeAnswerFirst { safe: DONT_ALLOW, risky: ALLOW };
 
 pub(crate) type Keeper = Doorkeeper<AskingInSaw>;
 
@@ -42,8 +45,8 @@ impl User for AskingInSaw {
             .message(message)
             .title(title)
             .kind(MessageDialogKind::Info)
-            .buttons(MessageDialogButtons::OkCancelCustom(ALLOW.to_string(), DONT_ALLOW.to_string()))
-            .show(answer);
+            .buttons(ALLOW_ALERT.buttons())
+            .show_with_result(move |chosen| answer(ALLOW_ALERT.risky_chosen(&chosen)));
     }
 
     fn keep(&self, _: &BTreeSet<String>) {

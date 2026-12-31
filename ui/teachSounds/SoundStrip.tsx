@@ -1,6 +1,8 @@
 import { useState, type CSSProperties, type KeyboardEvent } from "react";
 
+import { AskingFirst } from "../AskingFirst";
 import type { TaughtSoundView } from "../bridge";
+import { useKeysBackToOpener } from "../givingKeysBack";
 import { colourShown, hitsShown, soundShownName } from "./teachingViews";
 
 interface SoundStripProps {
@@ -33,6 +35,70 @@ function NameBox({ sound, onDone }: { sound: TaughtSoundView; onDone(name: strin
   );
 }
 
+export const deleteSoundQuestion = (sound: TaughtSoundView) =>
+  `Delete ${soundShownName(sound)}? SAW forgets its ${hitsShown(sound.hits.length)} in every recording.`;
+
+interface ChipProps {
+  sound: TaughtSoundView;
+  busy: boolean;
+  renaming: boolean;
+  onStartRenaming(): void;
+  onRenamed(name: string | null): void;
+  onDelete(): void;
+}
+
+function TaughtSoundChip({ sound, busy, renaming, onStartRenaming, onRenamed, onDelete }: ChipProps) {
+  const [asking, setAsking] = useState(false);
+  const question = useKeysBackToOpener(() => setAsking(false));
+  const name = soundShownName(sound);
+  return (
+    <li aria-label={name} className="taught-sound" style={{ "--sound": colourShown(sound.colour) } as CSSProperties}>
+      <span className="taught-sound-swatch" aria-hidden="true" />
+      {asking ? (
+        <AskingFirst
+          label={`Delete ${name}?`}
+          question={deleteSoundQuestion(sound)}
+          shape={{ above: false, className: "teach-hint" }}
+          className="taught-sound-asking"
+          act="Delete"
+          onAct={() => {
+            setAsking(false);
+            onDelete();
+          }}
+          keep="Keep it"
+          onKeep={question.dismiss}
+        />
+      ) : (
+        <>
+          {renaming ? (
+            <NameBox sound={sound} onDone={onRenamed} />
+          ) : (
+            <button
+              type="button"
+              className="taught-sound-name"
+              aria-label={`Rename ${name}`}
+              title="Double-click to rename"
+              disabled={busy}
+              onDoubleClick={() => {
+                if (!busy) onStartRenaming();
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !busy) onStartRenaming();
+              }}
+            >
+              {name}
+            </button>
+          )}
+          <span className="taught-sound-hits">{hitsShown(sound.hits.length)}</span>
+          <button ref={question.opener} type="button" className="taught-sound-delete" aria-label={`Delete ${name}…`} disabled={busy} onClick={() => setAsking(true)}>
+            Delete…
+          </button>
+        </>
+      )}
+    </li>
+  );
+}
+
 export function SoundStrip({ sounds, busy, onRename, onDelete }: SoundStripProps) {
   const [renaming, setRenaming] = useState<number | null>(null);
   const done = (sound: TaughtSoundView) => (name: string | null) => {
@@ -41,37 +107,17 @@ export function SoundStrip({ sounds, busy, onRename, onDelete }: SoundStripProps
   };
   return (
     <ul aria-label="Taught sounds" className="taught-sounds">
-      {sounds.map((sound) => {
-        const name = soundShownName(sound);
-        return (
-          <li key={sound.id} aria-label={name} className="taught-sound" style={{ "--sound": colourShown(sound.colour) } as CSSProperties}>
-            <span className="taught-sound-swatch" aria-hidden="true" />
-            {renaming === sound.id ? (
-              <NameBox sound={sound} onDone={done(sound)} />
-            ) : (
-              <button
-                type="button"
-                className="taught-sound-name"
-                aria-label={`Rename ${name}`}
-                title="Double-click to rename"
-                disabled={busy}
-                onDoubleClick={() => {
-                  if (!busy) setRenaming(sound.id);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" && !busy) setRenaming(sound.id);
-                }}
-              >
-                {name}
-              </button>
-            )}
-            <span className="taught-sound-hits">{hitsShown(sound.hits.length)}</span>
-            <button type="button" className="taught-sound-delete" aria-label={`Delete ${name}`} disabled={busy} onClick={() => onDelete(sound.id)}>
-              Delete
-            </button>
-          </li>
-        );
-      })}
+      {sounds.map((sound) => (
+        <TaughtSoundChip
+          key={sound.id}
+          sound={sound}
+          busy={busy}
+          renaming={renaming === sound.id}
+          onStartRenaming={() => setRenaming(sound.id)}
+          onRenamed={done(sound)}
+          onDelete={() => onDelete(sound.id)}
+        />
+      ))}
     </ul>
   );
 }

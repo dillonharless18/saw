@@ -2,7 +2,9 @@ use saw_core::{Arrangement, Layout, LayoutRefused, Project, SavedLayout, Session
 use serde::Serialize;
 use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, Manager, Wry};
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
+
+use crate::safe_answer::SafeAnswerFirst;
 
 use crate::menus::{self, VIEW_MENU_TITLE};
 use crate::settings::{SettingChange, keep_setting, settings_file, settings_in};
@@ -217,20 +219,26 @@ fn told_the_page(app: &AppHandle, told: ToThePage) -> Result<(), String> {
     app.emit(LAYOUT_CHOSEN, told).map_err(|error| error.to_string())
 }
 
-fn delete_question(name: &str) -> String {
-    format!("Delete the layout {}? Projects keep the layout they have, but it leaves View \u{25b8} {SUBMENU_TEXT}, and this can\u{2019}t be undone.", saw_core::quoted_name(name))
+const DELETE_ALERT: SafeAnswerFirst = SafeAnswerFirst { safe: "Cancel", risky: "Delete" };
+
+fn delete_title(name: &str) -> String {
+    format!("Delete the layout {}?", saw_core::quoted_name(name))
+}
+
+fn delete_message() -> String {
+    format!("Projects keep the layout they have, but it leaves View \u{25b8} {SUBMENU_TEXT}, and this can\u{2019}t be undone.")
 }
 
 fn ask_before_deleting(app: &AppHandle, name: &str) {
     let answering = app.clone();
     let name = name.to_string();
     app.dialog()
-        .message(delete_question(&name))
-        .title(DELETE_TEXT)
+        .message(delete_message())
+        .title(delete_title(&name))
         .kind(MessageDialogKind::Warning)
-        .buttons(MessageDialogButtons::OkCancelCustom("Delete".to_string(), "Cancel".to_string()))
-        .show(move |delete| {
-            if delete && let Err(error) = deleted_from_disk(&answering, &name) {
+        .buttons(DELETE_ALERT.buttons())
+        .show_with_result(move |answer| {
+            if DELETE_ALERT.risky_chosen(&answer) && let Err(error) = deleted_from_disk(&answering, &name) {
                 eprintln!("warning: the layout was not deleted: {error}");
             }
         });
@@ -339,10 +347,14 @@ mod tests {
     }
 
     #[test]
-    fn deleting_asks_first_and_says_it_cannot_be_undone() {
-        assert_eq!(
-            delete_question("Mix"),
-            "Delete the layout \"Mix\"? Projects keep the layout they have, but it leaves View \u{25b8} Layouts, and this can\u{2019}t be undone."
-        );
+    fn deleting_asks_first_naming_the_layout_and_says_it_cannot_be_undone() {
+        assert_eq!(delete_title("Mix"), "Delete the layout \"Mix\"?");
+        assert_eq!(delete_message(), "Projects keep the layout they have, but it leaves View \u{25b8} Layouts, and this can\u{2019}t be undone.");
+    }
+
+    #[test]
+    fn deleting_a_layout_has_cancel_as_the_return_key_and_only_delete_deletes() {
+        assert_eq!(DELETE_ALERT.first_button().as_deref(), Some("Cancel"));
+        assert_eq!(DELETE_ALERT.risky, "Delete");
     }
 }

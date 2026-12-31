@@ -3,6 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { AskingFirst } from "../AskingFirst";
 import type { Bridge, Preference, PreferenceChange } from "../bridge";
 import { messageOf } from "../errors";
+import { closingOnEscape } from "../keyPress";
 import { useKeysBackToOpener, type Dismiss } from "../givingKeysBack";
 import { preferencesSent, MOST_PREFERENCE_CHARACTERS } from "../model/preferences";
 
@@ -24,7 +25,7 @@ export function preferencesHint(kept: readonly Preference[], remembering: boolea
 
 function PreferenceEdit({ draft, onDraft, onSave, onCancel }: { draft: string; onDraft: (draft: string) => void; onSave: (event: FormEvent) => void; onCancel: () => void }) {
   return (
-    <form onSubmit={onSave} className="preferences-edit">
+    <form onSubmit={onSave} className="preferences-edit" onKeyDown={closingOnEscape(onCancel)}>
       <input aria-label="Preference" value={draft} maxLength={MOST_PREFERENCE_CHARACTERS} onChange={(event) => onDraft(event.target.value)} autoFocus />
       <button type="submit" className="primary" disabled={!draft.trim()}>
         Save
@@ -36,7 +37,25 @@ function PreferenceEdit({ draft, onDraft, onSave, onCancel }: { draft: string; o
   );
 }
 
+export const deletePreferenceQuestion = (text: string) => `Delete “${text}”? Claude forgets it, and this cannot be undone.`;
+
 function PreferenceShown({ preference, onEdit, onDelete }: { preference: Preference; onEdit: () => void; onDelete: () => void }) {
+  const [asking, setAsking] = useState(false);
+  const question = useKeysBackToOpener(() => setAsking(false));
+  if (asking) {
+    return (
+      <AskingFirst
+        label={`Delete “${preference.text}”?`}
+        question={deletePreferenceQuestion(preference.text)}
+        shape={{ above: true }}
+        className="settings-asking"
+        act="Delete"
+        onAct={onDelete}
+        keep="Keep it"
+        onKeep={question.dismiss}
+      />
+    );
+  }
   return (
     <>
       <span>{preference.text}</span>
@@ -44,8 +63,8 @@ function PreferenceShown({ preference, onEdit, onDelete }: { preference: Prefere
       <button type="button" aria-label={`Edit ${preference.text}`} onClick={onEdit}>
         Edit
       </button>
-      <button type="button" aria-label={`Delete ${preference.text}`} onClick={onDelete}>
-        Delete
+      <button ref={question.opener} type="button" aria-label={`Delete ${preference.text}…`} onClick={() => setAsking(true)}>
+        Delete…
       </button>
     </>
   );

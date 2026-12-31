@@ -574,6 +574,22 @@ mod tests {
         }
     }
 
+    fn envelope_of_levels(levels: &[f32]) -> Envelope {
+        Envelope { rate: 44_100, hop: 1, levels: levels.to_vec(), quick: Vec::new(), high: Vec::new(), hiss: Vec::new(), boom: Vec::new(), ringing: Vec::new() }
+    }
+
+    #[test]
+    fn a_hit_must_come_within_3_db_of_the_quiet_level() {
+        let quiet = -40.0;
+        let just_within = envelope_of_levels(&[-60.0, quiet - SHORT_HIT_ALLOWANCE_DB + 0.5, -60.0]);
+        let just_short = envelope_of_levels(&[-60.0, quiet - SHORT_HIT_ALLOWANCE_DB - 0.5, -60.0]);
+
+        assert_eq!(SHORT_HIT_ALLOWANCE_DB, 3.0);
+        assert!(just_within.reaches(0..3, quiet));
+        assert!(!just_short.reaches(0..3, quiet));
+        assert!(!just_within.reaches(2..3, quiet));
+    }
+
     #[test]
     fn noise_below_the_quiet_level_has_no_hits() {
         for rate in RATES {

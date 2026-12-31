@@ -99,11 +99,10 @@ describe("Make your own…", () => {
     expect(within(plain.panel).getByRole("status").textContent).toBe("SAW turned nothing: every colour that carries a meaning can be seen and told apart.");
   });
 
-  it("Close puts the kept theme back on the page, keeps nothing, and gives the keyboard back to Make your own… when closed from it", async () => {
+  it("Close with nothing changed asks nothing, puts the kept theme back on the page, keeps nothing, and gives the keyboard back to Make your own…", async () => {
     const { bridge, window, panel, user } = await openMaking((bridge) => {
       bridge.keptColourTheme = "Sunset";
     });
-    fireEvent.change(strip(panel, "Background"), { target: { value: "120" } });
     await waitFor(() => expect(onThePage()).toBe(BEING_MADE));
 
     button(panel, "Close").focus();
@@ -114,6 +113,95 @@ describe("Make your own…", () => {
     expect(stylesheetOnThePage()).toBe(coloursStylesheet(sunset));
     expect(document.activeElement).toBe(button(window, "Make your own…"));
     expect(bridge.keepingYourColourThemesCalls).toEqual([]);
+  });
+
+  it("Close with colours changed asks whether to keep them, with the keyboard on Keep, so Return keeps them as My theme", async () => {
+    const { bridge, window, panel, user } = await openMaking((bridge) => {
+      bridge.keptColourTheme = "Sunset";
+    });
+    fireEvent.change(strip(panel, "Background"), { target: { value: "120" } });
+    const made = { ...sunset, backgroundHue: 120 };
+
+    await user.click(button(panel, "Close"));
+
+    const question = within(panel).getByRole("group", { name: "Keep these colours?" });
+    expect(question.textContent).toContain("Keep these colours? Keep saves them as “My theme”, which you can rename later.");
+    expect(document.activeElement).toBe(within(question).getByRole("button", { name: "Keep" }));
+    await user.keyboard("{Enter}");
+
+    expect(bridge.keepingYourColourThemesCalls).toEqual([{ themes: [{ name: "My theme", line: colourThemeLine(made) }], colourTheme: "My theme" }]);
+    expect(await kept(window)).toBe("My theme");
+    await waitFor(() => expect(onThePage()).toBe("My theme"));
+  });
+
+  it("Don't Keep drops the colours being made and puts the kept theme back", async () => {
+    const { bridge, window, panel, user } = await openMaking((bridge) => {
+      bridge.keptColourTheme = "Sunset";
+    });
+    fireEvent.change(strip(panel, "Background"), { target: { value: "120" } });
+
+    await user.click(button(panel, "Close"));
+    await user.click(button(panel, "Don't Keep"));
+
+    expect(await kept(window)).toBe("Sunset");
+    expect(onThePage()).toBe("Sunset");
+    expect(bridge.keepingYourColourThemesCalls).toEqual([]);
+  });
+
+  it("Escape on the question goes back to making, with the colours as they were", async () => {
+    const { bridge, window, panel, user } = await openMaking();
+    fireEvent.change(strip(panel, "Accent"), { target: { value: "200" } });
+
+    await user.click(button(panel, "Close"));
+    await user.keyboard("{Escape}");
+
+    expect(screen.queryByRole("dialog", { name: "Settings" })).toBe(window);
+    expect(within(panel).queryByRole("group", { name: "Keep these colours?" })).toBeNull();
+    expect(strip(panel, "Accent").value).toBe("200");
+    expect(document.activeElement).toBe(button(panel, "Close"));
+    expect(bridge.keepingYourColourThemesCalls).toEqual([]);
+  });
+
+  const LEAVING: { way: string; leave(window: HTMLElement, user: ReturnType<typeof userEvent.setup>): Promise<void> }[] = [
+    { way: "Done", leave: (window, user) => user.click(button(window, "Done")) },
+    { way: "Escape", leave: async (_window, user) => user.keyboard("{Escape}") },
+    { way: "another pane", leave: (window, user) => user.click(within(window).getByRole("tab", { name: "General" })) },
+  ];
+
+  it.each(LEAVING)("leaving by $way with colours changed keeps them as My theme without asking", async ({ leave }) => {
+    const { bridge, window, panel, user } = await openMaking((bridge) => {
+      bridge.yourColourThemesKept = [DUSK];
+    });
+    await user.click(button(panel, "Surprise me"));
+
+    await leave(window, user);
+
+    await waitFor(() => expect(bridge.keepingYourColourThemesCalls).toHaveLength(1));
+    const [{ themes, colourTheme }] = bridge.keepingYourColourThemesCalls;
+    expect(themes.map((each) => each.name)).toEqual(["Dusk", "My theme"]);
+    expect(colourTheme).toBe("My theme");
+    await waitFor(() => expect(onThePage()).toBe("My theme"));
+  });
+
+  it("leaving with nothing changed keeps nothing", async () => {
+    const { bridge, window, user } = await openMaking();
+
+    await user.click(button(window, "Done"));
+
+    expect(bridge.keepingYourColourThemesCalls).toEqual([]);
+    expect(bridge.settingColourThemeCalls).toEqual([]);
+  });
+
+  it("leaving after Save as… keeps the named theme only once", async () => {
+    const { bridge, window, panel, user } = await openMaking();
+    fireEvent.change(strip(panel, "Accent"), { target: { value: "200" } });
+    await user.click(button(panel, "Save as…"));
+    await user.keyboard("Dawn{Enter}");
+    await waitFor(() => expect(within(window).queryByRole("group", { name: "Make your own" })).toBeNull());
+
+    await user.click(button(window, "Done"));
+
+    expect(bridge.keepingYourColourThemesCalls.map(({ colourTheme }) => colourTheme)).toEqual(["Dawn"]);
   });
 
   it("Save as… keeps it under a name, first My theme, and it joins the gallery after SAW's sixteen, kept", async () => {

@@ -1,13 +1,14 @@
 import { useEffect, useId, useRef, useState } from "react";
 
-import { dismissingOnClick, type Dismiss } from "../givingKeysBack";
+import { AskingFirst } from "../AskingFirst";
+import { dismissingOnClick, useKeysBackToOpener, type Dismiss } from "../givingKeysBack";
 import type { Contrast, ColourTheme } from "../themes/colourTheme";
 import type { GalleryColourTheme } from "../themes/gallery";
 import { stripColours, stripGradient, STRIPS, withStripAt, type Strip } from "../themes/strips";
 import type { Side } from "../themes/tokens";
 import { turnedInWords } from "../themes/tryingOn";
 import { alreadyWorkedOut, workedOutOnce } from "../themes/workedOut";
-import { freeName, savedAs, surprise, type ColourThemesChangeOf, type YourColourTheme } from "../themes/yours";
+import { changedFrom, freeName, keptUnderAFreeName, savedAs, surprise, type ColourThemesChangeOf, type YourColourTheme } from "../themes/yours";
 import type { TryColoursOn } from "../useColourTheme";
 import { ColourThemeNameForm } from "./ColourThemeNameForm";
 
@@ -42,6 +43,23 @@ function useTriedOnWhileMaking(theme: ColourTheme, side: Side, onTryOn: TryColou
   return onPage;
 }
 
+export const keepTheseColoursQuestion = (name: string) => `Keep these colours? Keep saves them as “${name}”, which you can rename later.`;
+
+function useKeptOnLeaving(start: ColourTheme, theme: ColourTheme, onChange: (change: ColourThemesChangeOf) => Promise<boolean>) {
+  const leaving = useRef({ start, theme, onChange, settled: false });
+  leaving.current = { ...leaving.current, theme, onChange };
+  useEffect(
+    () => () => {
+      const { start: from, theme: left, onChange: change, settled } = leaving.current;
+      if (!settled && changedFrom(from, left)) void change(keptUnderAFreeName(left));
+    },
+    [],
+  );
+  return () => {
+    leaving.current.settled = true;
+  };
+}
+
 function StripInput({ strip, theme, drawnFor, side, onMove }: { strip: Strip; theme: ColourTheme; drawnFor: ColourTheme; side: Side; onMove(theme: ColourTheme): void }) {
   return (
     <label className="theme-strip">
@@ -74,7 +92,19 @@ export function MakeYourOwn({ start, side, yours, onTryOn, onChange, onClose, ra
   const [theme, setTheme] = useState(start);
   const [showingMore, setShowingMore] = useState(false);
   const [naming, setNaming] = useState(false);
+  const [askingToKeep, setAskingToKeep] = useState(false);
+  const keepQuestion = useKeysBackToOpener(() => setAskingToKeep(false));
+  const settled = useKeptOnLeaving(start, theme, onChange);
   const onPage = useTriedOnWhileMaking(theme, side, onTryOn);
+  const closedSettled = (from: Parameters<Dismiss>[0]) => {
+    settled();
+    onClose(from);
+  };
+  const keptAnd = (close: () => void) => (kept: boolean) => {
+    if (!kept) return;
+    settled();
+    close();
+  };
   const turned = turnedInWords(BEING_MADE.toLowerCase(), side, alreadyWorkedOut(onPage, side)?.turned ?? []);
   const setContrast = (contrast: Contrast) => setTheme((now) => ({ ...now, contrast }));
   const stripsShown = (more: boolean) =>
@@ -104,20 +134,39 @@ export function MakeYourOwn({ start, side, yours, onTryOn, onChange, onClose, ra
         {turned ?? NOTHING_TURNED}
       </p>
       <div className="make-your-own-row">
-        {naming ? (
+        {naming && (
           <ColourThemeNameForm
             label="Name for this colour theme"
             start={freeName(yours)}
             submit="Save"
-            onName={(name) => onChange((now) => savedAs(now, name, theme)).then((kept) => kept && onClose("keyboard"))}
+            onName={(name) => void onChange((now) => savedAs(now, name, theme)).then(keptAnd(() => onClose("keyboard")))}
             onCancel={() => setNaming(false)}
           />
-        ) : (
+        )}
+        {askingToKeep && (
+          <AskingFirst
+            label="Keep these colours?"
+            question={keepTheseColoursQuestion(freeName(yours))}
+            shape={{ above: true }}
+            className="settings-asking"
+            act="Don't Keep"
+            onAct={dismissingOnClick(closedSettled)}
+            keep="Keep"
+            onKeep={(from) => void onChange(keptUnderAFreeName(theme)).then(keptAnd(() => onClose(from)))}
+            onEscape={keepQuestion.dismiss}
+          />
+        )}
+        {!naming && !askingToKeep && (
           <>
             <button type="button" onClick={() => setNaming(true)}>
               Save as…
             </button>
-            <button type="button" className="quiet" onClick={dismissingOnClick(onClose)}>
+            <button
+              ref={keepQuestion.opener}
+              type="button"
+              className="quiet"
+              onClick={changedFrom(start, theme) ? () => setAskingToKeep(true) : dismissingOnClick(closedSettled)}
+            >
               Close
             </button>
           </>

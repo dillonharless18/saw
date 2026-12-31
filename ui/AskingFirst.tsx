@@ -10,9 +10,10 @@ export interface AskingFirstProps {
   shape: QuestionShape;
   className: string;
   act: string;
-  onAct(): void;
+  onAct(event: React.MouseEvent): void;
   keep: string;
   onKeep: Dismiss;
+  onEscape?: Dismiss;
 }
 
 function Question({ id, question, shape }: { id: string; question: string; shape: QuestionShape }) {
@@ -24,10 +25,10 @@ function Question({ id, question, shape }: { id: string; question: string; shape
   );
 }
 
-export function AskingFirst({ label, question, shape, className, act, onAct, keep, onKeep }: AskingFirstProps) {
+export function AskingFirst({ label, question, shape, className, act, onAct, keep, onKeep, onEscape = onKeep }: AskingFirstProps) {
   const asked = useId();
   return (
-    <div role="group" aria-label={label} aria-describedby={asked} className={className} onKeyDown={dismissingOnEscape(onKeep)}>
+    <div role="group" aria-label={label} aria-describedby={asked} className={className} onKeyDown={dismissingOnEscape(onEscape)}>
       <Question id={asked} question={question} shape={shape} />
       <button type="button" onClick={onAct}>
         {act}

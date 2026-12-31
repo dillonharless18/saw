@@ -79,6 +79,13 @@ export function freeName(yours: readonly YourColourTheme[]): string {
   return counted(1);
 }
 
+export const changedFrom = (start: ColourTheme, theme: ColourTheme): boolean => colourThemeLine(start) !== colourThemeLine(theme);
+
+export const keptUnderAFreeName =
+  (theme: ColourTheme): ColourThemesChangeOf =>
+  (yours) =>
+    savedAs(yours, freeName(yours), theme);
+
 export const startFrom = ({ theme }: GalleryColourTheme): ColourTheme => theme ?? galleryColourTheme(STARTS_FROM_WHEN_SAWS_OWN)!.theme!;
 
 const somewhereIn = (random: () => number, from: number, to: number) => from + Math.floor(random() * (to - from + 1));

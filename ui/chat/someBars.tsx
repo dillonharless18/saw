@@ -1,6 +1,7 @@
 import { useId } from "react";
 
-import type { ProjectView, ProposalView, Tick } from "../bridge";
+import type { ProjectView, ProposalView } from "../bridge";
+import type { TickRange } from "../pianoRoll/geometry";
 
 export type BarSpan = readonly [first: number, last: number];
 
@@ -10,12 +11,7 @@ export interface BarsChoice {
   ticksPerBar: number;
 }
 
-interface TickSpan {
-  startTick: Tick;
-  endTick: Tick;
-}
-
-export const barSpanOf = ({ startTick, endTick }: TickSpan, ticksPerBar: number): BarSpan => [
+export const barSpanOf = ({ startTick, endTick }: TickRange, ticksPerBar: number): BarSpan => [
   Math.floor(startTick / ticksPerBar) + 1,
   Math.max(Math.floor(startTick / ticksPerBar) + 1, Math.ceil(endTick / ticksPerBar)),
 ];
@@ -29,9 +25,8 @@ const spoken = ([first, last]: BarSpan) => (first === last ? `bar ${first}` : `b
 
 export function reachOf(open: ProposalView, ticksPerBar: number): BarSpan | null {
   if (open.parts.length === 0) return null;
-  const first = Math.min(...open.parts.map((part) => barSpanOf(part.range, ticksPerBar)[0]));
-  const last = Math.max(...open.parts.map((part) => barSpanOf(part.range, ticksPerBar)[1]));
-  return [first, last];
+  const spans = open.parts.map((part) => barSpanOf(part.range, ticksPerBar));
+  return [Math.min(...spans.map(([first]) => first)), Math.max(...spans.map(([, last]) => last))];
 }
 
 export function barsOnOffer(open: ProposalView, { cycle, ticksPerBar }: BarsChoice): BarSpan | null {

@@ -124,6 +124,7 @@ import { withCycleChanged, withSectionsChanged } from "./fakeSections";
 import type { ToolName } from "../model/toolRequests";
 import type { MixCheckAsked } from "../model/mixCheck";
 import { copyOf, duplicateShift, pasteAt } from "../pianoRoll/editing";
+import type { TickRange } from "../pianoRoll/geometry";
 import { pitchName, positionText, positionTyped, type Meter } from "../pianoRoll/noteText";
 import { withTrackAt } from "../trackOrder";
 import { fakeCoreRequest } from "./fakeToolChecks";
@@ -635,17 +636,12 @@ const rowOf = (name: string, { added, removed, summary }: FakePart): TrackRow & 
 const withVariation = (variations: VariationView[], label: string): VariationView[] =>
   variations.some((v) => v.label === label) ? variations : [...variations, { label }];
 
-interface TickSpan {
-  startTick: number;
-  endTick: number;
-}
-
 interface FakePicks {
   every: number;
   byTrack: ReadonlyMap<number, number>;
   leftOut: ReadonlySet<number>;
   keptOut?: ReadonlySet<number>;
-  onlyBars?: TickSpan | null;
+  onlyBars?: TickRange | null;
 }
 
 const PICK_THE_FIRST: FakePicks = { every: 0, byTrack: new Map(), leftOut: new Set(), onlyBars: null };
@@ -666,9 +662,9 @@ const isOut = (picks: FakePicks, trackId: number) => picks.leftOut.has(trackId) 
 
 type StartOf = (note: NoteRef) => number | undefined;
 
-const within = ({ startTick, endTick }: TickSpan, tick: number) => tick >= startTick && tick < endTick;
+const within = ({ startTick, endTick }: TickRange, tick: number) => tick >= startTick && tick < endTick;
 
-function cutAt(part: FakePart, bars: TickSpan, startOf: StartOf): { taken: FakePart | null; rest: FakePart | null } {
+function cutAt(part: FakePart, bars: TickRange, startOf: StartOf): { taken: FakePart | null; rest: FakePart | null } {
   const removedWithin = (note: NoteRef) => {
     const start = startOf(note);
     return start !== undefined && within(bars, start);
@@ -3387,7 +3383,7 @@ export function createFakeBridge(project: ProjectView = emptyProject) {
     fake.setAside = state.setAside;
     return { ...result, project: { ...result.project, proposal: state.open, setAside: state.setAside } };
   }
-  function barsAccepted(open: ProposalView, onlyBars: TickSpan): AcceptResult {
+  function barsAccepted(open: ProposalView, onlyBars: TickRange): AcceptResult {
     const before = proposalState();
     const result = fake.respondAccept();
     const restOf = (part: FakePart) => (fake.picks.leftOut.has(part.trackId) ? part : cutAt(part, onlyBars, startOf).rest);

@@ -212,7 +212,7 @@ function fitPitchRange(notes: readonly NoteLike[], home: PitchRange = C3_TO_B4):
 
 export function fitViewport(
   notes: readonly NoteLike[],
-  range: { startTick: number; endTick: number },
+  range: TickRange,
   size: { width: number; height: number },
 ): Viewport {
   return { ...range, rows: semitoneRows(fitPitchRange(notes)), ...size };
@@ -238,7 +238,7 @@ export function rowsFor(pads: readonly Pitched[] | null, range: PitchRange, kit:
 }
 
 export function viewportOf(
-  view: { startTick: number; endTick: number },
+  view: TickRange,
   rows: Rows,
   size: { width: number; height: number },
   gutter: number,

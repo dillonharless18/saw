@@ -1,6 +1,6 @@
 # Third-party notices
 
-SAW includes the open-source crates and packages below. Each is listed with the licence SAW takes it under, then each licence text with the items it covers.
+SAW includes the open-source crates and packages below. Each is listed with the licence SAW takes it under, then each licence text with the items it covers. The data and material SAW ships with a notice of its own come last.
 This file is written from what SAW ships: `UPDATE_NOTICES=1 npx vitest run ui/about/thirdParty` writes it again, and the tests fail while it is out of date.
 
 | Name | Version | From | Licence |
@@ -29,8 +29,8 @@ This file is written from what SAW ships: `UPDATE_NOTICES=1 npx vitest run ui/ab
 | bytemuck | 1.25.2 | crates.io | MIT |
 | bytes | 1.12.2 | crates.io | MIT |
 | camino | 1.2.6 | crates.io | MIT |
-| cargo_metadata | 0.19.2 | crates.io | MIT |
 | cargo-platform | 0.1.9 | crates.io | MIT |
+| cargo_metadata | 0.19.2 | crates.io | MIT |
 | cfb | 0.14.0 | crates.io | MIT |
 | cfg-if | 1.0.5 | crates.io | MIT |
 | chrono | 0.4.45 | crates.io | MIT |
@@ -190,11 +190,11 @@ This file is written from what SAW ships: `UPDATE_NOTICES=1 npx vitest run ui/ab
 | selectors | 0.38.0 | crates.io | MPL-2.0 |
 | semver | 1.0.28 | crates.io | MIT |
 | serde | 1.0.229 | crates.io | MIT |
+| serde-untagged | 0.1.9 | crates.io | MIT |
 | serde_core | 1.0.229 | crates.io | MIT |
 | serde_json | 1.0.157 | crates.io | MIT |
 | serde_spanned | 1.1.3 | crates.io | MIT |
 | serde_with | 3.25.0 | crates.io | MIT |
-| serde-untagged | 0.1.9 | crates.io | MIT |
 | serialize-to-javascript | 0.1.2 | crates.io | MIT |
 | servo_arc | 0.4.3 | crates.io | MIT |
 | sha2 | 0.11.1 | crates.io | MIT |
@@ -246,12 +246,12 @@ This file is written from what SAW ships: `UPDATE_NOTICES=1 npx vitest run ui/ab
 | unicode-normalization | 0.1.26 | crates.io | MIT AND Unicode-3.0 |
 | url | 2.5.9 | crates.io | MIT |
 | urlpattern | 0.6.0 | crates.io | MIT |
-| utf_types | 1.0.0 | crates.io | MIT |
 | utf8_iter | 1.1.0 | crates.io | MIT |
+| utf_types | 1.0.0 | crates.io | MIT |
 | uuid | 1.29.3 | crates.io | MIT |
 | walkdir | 2.5.0 | crates.io | MIT |
-| web_atoms | 0.2.6 | crates.io | MIT |
 | web-time | 1.1.0 | crates.io | MIT |
+| web_atoms | 0.2.6 | crates.io | MIT |
 | window-vibrancy | 0.8.1 | crates.io | MIT |
 | windowfunctions | 0.1.1 | crates.io | MIT |
 | winnow | 1.0.5 | crates.io | MIT |
@@ -280,7 +280,7 @@ This file is written from what SAW ships: `UPDATE_NOTICES=1 npx vitest run ui/ab
 
 - The source of cssparser 0.37.0, under the Mozilla Public License 2.0, is at https://crates.io/crates/cssparser/0.37.0 and https://github.com/servo/rust-cssparser. SAW uses it unchanged.
 - The source of dtoa-short 0.3.5, under the Mozilla Public License 2.0, is at https://crates.io/crates/dtoa-short/0.3.5 and https://github.com/upsuper/dtoa-short. SAW uses it unchanged.
-- The source of option-ext 0.2.0, under the Mozilla Public License 2.0, is at https://crates.io/crates/option-ext/0.2.0 and https://github.com/soc/option-ext.git. SAW uses it unchanged.
+- The source of option-ext 0.2.0, under the Mozilla Public License 2.0, is at https://crates.io/crates/option-ext/0.2.0 and https://github.com/soc/option-ext. SAW uses it unchanged.
 - The source of selectors 0.38.0, under the Mozilla Public License 2.0, is at https://crates.io/crates/selectors/0.38.0 and https://github.com/servo/stylo. SAW uses it unchanged.
 - The source of symphonia 0.5.5, under the Mozilla Public License 2.0, is at https://crates.io/crates/symphonia/0.5.5 and https://github.com/pdeljanov/Symphonia. SAW uses it unchanged.
 - The source of symphonia-bundle-mp3 0.5.5, under the Mozilla Public License 2.0, is at https://crates.io/crates/symphonia-bundle-mp3/0.5.5 and https://github.com/pdeljanov/Symphonia. SAW uses it unchanged.
@@ -291,11 +291,44 @@ This file is written from what SAW ships: `UPDATE_NOTICES=1 npx vitest run ui/ab
 - The source of symphonia-metadata 0.5.5, under the Mozilla Public License 2.0, is at https://crates.io/crates/symphonia-metadata/0.5.5 and https://github.com/pdeljanov/Symphonia. SAW uses it unchanged.
 - The source of symphonia-utils-xiph 0.5.5, under the Mozilla Public License 2.0, is at https://crates.io/crates/symphonia-utils-xiph/0.5.5 and https://github.com/pdeljanov/Symphonia. SAW uses it unchanged.
 
+## Texts written out by SAW
+
+- alloc-stdlib 0.3.0 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.
+- block2 0.6.2 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.
+- dasp_sample 0.11.0 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.
+- dispatch2 0.3.1 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.
+- midly 0.5.3 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.
+- objc2 0.6.5 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.
+- objc2-app-kit 0.3.2 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.
+- objc2-audio-toolbox 0.3.2 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.
+- objc2-avf-audio 0.3.2 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.
+- objc2-core-audio 0.3.2 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.
+- objc2-core-audio-types 0.3.2 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.
+- objc2-core-foundation 0.3.2 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.
+- objc2-core-graphics 0.3.2 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.
+- objc2-encode 4.1.0 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.
+- objc2-exception-helper 0.1.1 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.
+- objc2-foundation 0.3.2 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.
+- objc2-io-surface 0.3.2 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.
+- objc2-quartz-core 0.3.2 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.
+- objc2-speech 0.3.2 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.
+- objc2-web-kit 0.3.2 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.
+- selectors 0.38.0 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.
+- symphonia 0.5.5 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.
+- symphonia-bundle-mp3 0.5.5 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.
+- symphonia-codec-aac 0.5.5 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.
+- symphonia-codec-alac 0.5.5 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.
+- symphonia-core 0.5.5 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.
+- symphonia-format-isomp4 0.5.5 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.
+- symphonia-metadata 0.5.5 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.
+- symphonia-utils-xiph 0.5.5 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.
+- standardwebhooks 1.1.1 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.
+
 ## Licence texts
 
 ### Text 1
 
-For adler2 2.0.1, anyhow 1.0.104, camino 1.2.6, cargo_metadata 0.19.2, cargo-platform 0.1.9, dtoa 1.0.11, dyn-clone 1.0.20, erased-serde 0.4.11, itoa 1.0.19, lazy_static 1.5.1, once_cell 1.21.4, pin-project-lite 0.2.18, proc-macro2 1.0.107, quote 1.0.47, ref-cast 1.0.27, rtrb 0.4.1, semver 1.0.28, serde 1.0.229, serde_core 1.0.229, serde_json 1.0.157, serde-untagged 0.1.9, servo_arc 0.4.3, thiserror 2.0.21, typeid 1.0.3, unicode-ident 1.0.27, zmij 1.0.23.
+For adler2 2.0.1, anyhow 1.0.104, camino 1.2.6, cargo-platform 0.1.9, cargo_metadata 0.19.2, dtoa 1.0.11, dyn-clone 1.0.20, erased-serde 0.4.11, itoa 1.0.19, lazy_static 1.5.1, once_cell 1.21.4, pin-project-lite 0.2.18, proc-macro2 1.0.107, quote 1.0.47, ref-cast 1.0.27, rtrb 0.4.1, semver 1.0.28, serde 1.0.229, serde-untagged 0.1.9, serde_core 1.0.229, serde_json 1.0.157, servo_arc 0.4.3, thiserror 2.0.21, typeid 1.0.3, unicode-ident 1.0.27, zmij 1.0.23.
 
 ~~~~~~~~
 Permission is hereby granted, free of charge, to any
@@ -3056,7 +3089,7 @@ SOFTWARE.
 
 ### Text 43
 
-For encoding_rs 0.8.44, utf_types 1.0.0, utf8_iter 1.1.0.
+For encoding_rs 0.8.44, utf8_iter 1.1.0, utf_types 1.0.0.
 
 ~~~~~~~~
 Copyright Mozilla Foundation
@@ -6948,4 +6981,50 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+~~~~~~~~
+
+## Data and material SAW ships
+
+### cmudict
+
+~~~~~~~~
+Copyright (C) 1993-2015 Carnegie Mellon University. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+   The contents of this file are deemed to be source code.
+
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in
+   the documentation and/or other materials provided with the
+   distribution.
+
+This work was supported in part by funding from the Defense Advanced
+Research Projects Agency, the Office of Naval Research and the National
+Science Foundation of the United States of America, and by member
+companies of the Carnegie Mellon Sphinx Speech Consortium. We acknowledge
+the contributions of many volunteers to the expansion and improvement of
+this dictionary.
+
+THIS SOFTWARE IS PROVIDED BY CARNEGIE MELLON UNIVERSITY ``AS IS'' AND
+ANY EXPRESSED OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
+THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL CARNEGIE MELLON UNIVERSITY
+NOR ITS EMPLOYEES BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+~~~~~~~~
+
+### W3C, Web Content Accessibility Guidelines (WCAG) 2.2
+
+~~~~~~~~
+Copyright © 2023 W3C®. This software or document includes material copied from or derived from Web Content Accessibility Guidelines (WCAG) 2.2, https://www.w3.org/TR/WCAG22/.
 ~~~~~~~~

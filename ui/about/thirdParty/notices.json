@@ -145,6 +145,7 @@
    "version": "2.0.1",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     0
    ]
@@ -155,6 +156,7 @@
    "version": "1.1.5",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     1
    ]
@@ -165,6 +167,7 @@
    "version": "3.0.0",
    "licence": "BSD-3-Clause",
    "source": null,
+   "note": null,
    "texts": [
     2
    ]
@@ -175,6 +178,7 @@
    "version": "0.3.0",
    "licence": "BSD-3-Clause",
    "source": null,
+   "note": "alloc-stdlib 0.3.0 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.",
    "texts": [
     2
    ]
@@ -185,6 +189,7 @@
    "version": "1.0.104",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     0
    ]
@@ -195,6 +200,7 @@
    "version": "0.7.9",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     3
    ]
@@ -205,6 +211,7 @@
    "version": "0.8.1",
    "licence": "Apache-2.0",
    "source": null,
+   "note": null,
    "texts": [
     4
    ]
@@ -215,6 +222,7 @@
    "version": "5.0.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     5
    ]
@@ -225,6 +233,7 @@
    "version": "5.2.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     5
    ]
@@ -235,6 +244,7 @@
    "version": "5.2.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     5
    ]
@@ -245,6 +255,7 @@
    "version": "0.21.7",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     6
    ]
@@ -255,6 +266,7 @@
    "version": "0.23.1",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     7
    ]
@@ -265,6 +277,7 @@
    "version": "0.8.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     8
    ]
@@ -275,6 +288,7 @@
    "version": "0.8.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     8
    ]
@@ -285,6 +299,7 @@
    "version": "1.3.2",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     9
    ]
@@ -295,6 +310,7 @@
    "version": "2.13.2",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     9
    ]
@@ -305,6 +321,7 @@
    "version": "0.12.1",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     10
    ]
@@ -315,6 +332,7 @@
    "version": "0.6.2",
    "licence": "MIT",
    "source": null,
+   "note": "block2 0.6.2 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.",
    "texts": [
     11
    ]
@@ -325,6 +343,7 @@
    "version": "9.1.3",
    "licence": "MIT AND BSD-3-Clause",
    "source": null,
+   "note": null,
    "texts": [
     12,
     2
@@ -336,6 +355,7 @@
    "version": "6.3.2",
    "licence": "BSD-3-Clause",
    "source": null,
+   "note": null,
    "texts": [
     2
    ]
@@ -346,6 +366,7 @@
    "version": "0.5.1",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     13
    ]
@@ -356,6 +377,7 @@
    "version": "1.25.2",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     14
    ]
@@ -366,6 +388,7 @@
    "version": "1.12.2",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     15
    ]
@@ -376,16 +399,7 @@
    "version": "1.2.6",
    "licence": "MIT",
    "source": null,
-   "texts": [
-    0
-   ]
-  },
-  {
-   "registry": "crates.io",
-   "name": "cargo_metadata",
-   "version": "0.19.2",
-   "licence": "MIT",
-   "source": null,
+   "note": null,
    "texts": [
     0
    ]
@@ -396,6 +410,18 @@
    "version": "0.1.9",
    "licence": "MIT",
    "source": null,
+   "note": null,
+   "texts": [
+    0
+   ]
+  },
+  {
+   "registry": "crates.io",
+   "name": "cargo_metadata",
+   "version": "0.19.2",
+   "licence": "MIT",
+   "source": null,
+   "note": null,
    "texts": [
     0
    ]
@@ -406,6 +432,7 @@
    "version": "0.14.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     16
    ]
@@ -416,6 +443,7 @@
    "version": "1.0.5",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     17
    ]
@@ -426,6 +454,7 @@
    "version": "0.4.45",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     18
    ]
@@ -436,6 +465,7 @@
    "version": "0.10.3",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     19
    ]
@@ -446,6 +476,7 @@
    "version": "0.18.2",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     20
    ]
@@ -456,6 +487,7 @@
    "version": "0.10.1",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     21
    ]
@@ -466,6 +498,7 @@
    "version": "0.8.7",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     21
    ]
@@ -476,6 +509,7 @@
    "version": "0.25.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     21
    ]
@@ -486,6 +520,7 @@
    "version": "0.2.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     21
    ]
@@ -496,6 +531,7 @@
    "version": "0.14.2",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     22
    ]
@@ -506,6 +542,7 @@
    "version": "0.9.2",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     23
    ]
@@ -516,6 +553,7 @@
    "version": "3.2.1",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     24
    ]
@@ -526,6 +564,7 @@
    "version": "0.18.2",
    "licence": "Apache-2.0",
    "source": null,
+   "note": null,
    "texts": [
     25
    ]
@@ -536,6 +575,7 @@
    "version": "0.3.1",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     19
    ]
@@ -546,6 +586,7 @@
    "version": "1.5.5",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     26
    ]
@@ -556,6 +597,7 @@
    "version": "0.5.17",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     27
    ]
@@ -566,6 +608,7 @@
    "version": "0.8.23",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     27
    ]
@@ -576,6 +619,7 @@
    "version": "0.2.2",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     28
    ]
@@ -586,6 +630,7 @@
    "version": "0.37.0",
    "licence": "MPL-2.0",
    "source": "The source of cssparser 0.37.0, under the Mozilla Public License 2.0, is at https://crates.io/crates/cssparser/0.37.0 and https://github.com/servo/rust-cssparser. SAW uses it unchanged.",
+   "note": null,
    "texts": [
     29
    ]
@@ -596,6 +641,7 @@
    "version": "1.0.14",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     30
    ]
@@ -606,6 +652,7 @@
    "version": "0.11.0",
    "licence": "MIT",
    "source": null,
+   "note": "dasp_sample 0.11.0 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.",
    "texts": [
     31
    ]
@@ -616,6 +663,7 @@
    "version": "0.5.9",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     32
    ]
@@ -626,6 +674,7 @@
    "version": "2.1.1",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     33
    ]
@@ -636,6 +685,7 @@
    "version": "0.11.3",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     34
    ]
@@ -646,6 +696,7 @@
    "version": "7.0.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     35
    ]
@@ -656,6 +707,7 @@
    "version": "0.5.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     35
    ]
@@ -666,6 +718,7 @@
    "version": "0.3.1",
    "licence": "MIT",
    "source": null,
+   "note": "dispatch2 0.3.1 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.",
    "texts": [
     11
    ]
@@ -676,6 +729,7 @@
    "version": "0.28.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     36
    ]
@@ -686,6 +740,7 @@
    "version": "0.1.2",
    "licence": "MIT AND Apache-2.0",
    "source": null,
+   "note": null,
    "texts": [
     37,
     38
@@ -697,6 +752,7 @@
    "version": "1.0.11",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     0
    ]
@@ -707,6 +763,7 @@
    "version": "0.3.5",
    "licence": "MPL-2.0",
    "source": "The source of dtoa-short 0.3.5, under the Mozilla Public License 2.0, is at https://crates.io/crates/dtoa-short/0.3.5 and https://github.com/upsuper/dtoa-short. SAW uses it unchanged.",
+   "note": null,
    "texts": [
     39
    ]
@@ -717,6 +774,7 @@
    "version": "1.0.5",
    "licence": "CC0-1.0",
    "source": null,
+   "note": null,
    "texts": [
     40
    ]
@@ -727,6 +785,7 @@
    "version": "1.0.20",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     0
    ]
@@ -737,6 +796,7 @@
    "version": "1.2.2",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     41
    ]
@@ -747,6 +807,7 @@
    "version": "0.8.44",
    "licence": "MIT AND BSD-3-Clause",
    "source": null,
+   "note": null,
    "texts": [
     42,
     43
@@ -758,6 +819,7 @@
    "version": "1.0.3",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     44
    ]
@@ -768,6 +830,7 @@
    "version": "0.4.11",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     0
    ]
@@ -778,6 +841,7 @@
    "version": "0.3.7",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     45
    ]
@@ -788,6 +852,7 @@
    "version": "1.1.11",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     46
    ]
@@ -798,6 +863,7 @@
    "version": "1.0.7",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     47
    ]
@@ -808,6 +874,7 @@
    "version": "0.2.0",
    "licence": "Zlib",
    "source": null,
+   "note": null,
    "texts": [
     48
    ]
@@ -818,6 +885,7 @@
    "version": "0.5.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     49
    ]
@@ -828,6 +896,7 @@
    "version": "0.3.1",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     49
    ]
@@ -838,6 +907,7 @@
    "version": "1.2.3",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     50
    ]
@@ -848,6 +918,7 @@
    "version": "0.3.34",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     51
    ]
@@ -858,6 +929,7 @@
    "version": "0.3.34",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     51
    ]
@@ -868,6 +940,7 @@
    "version": "0.3.34",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     51
    ]
@@ -878,6 +951,7 @@
    "version": "0.3.34",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     51
    ]
@@ -888,6 +962,7 @@
    "version": "0.3.34",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     51
    ]
@@ -898,6 +973,7 @@
    "version": "0.3.34",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     51
    ]
@@ -908,6 +984,7 @@
    "version": "0.3.34",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     51
    ]
@@ -918,6 +995,7 @@
    "version": "0.3.34",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     51
    ]
@@ -928,6 +1006,7 @@
    "version": "0.3.4",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     52
    ]
@@ -938,6 +1017,7 @@
    "version": "0.4.3",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     53
    ]
@@ -948,6 +1028,7 @@
    "version": "0.3.4",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     9
    ]
@@ -958,6 +1039,7 @@
    "version": "0.12.3",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     54
    ]
@@ -968,6 +1050,7 @@
    "version": "0.17.1",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     54
    ]
@@ -978,6 +1061,7 @@
    "version": "0.5.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     55
    ]
@@ -988,6 +1072,7 @@
    "version": "0.4.3",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     56
    ]
@@ -998,6 +1083,7 @@
    "version": "3.5.1",
    "licence": "Apache-2.0",
    "source": null,
+   "note": null,
    "texts": [
     57
    ]
@@ -1008,6 +1094,7 @@
    "version": "0.39.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     58
    ]
@@ -1018,6 +1105,7 @@
    "version": "1.5.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     59
    ]
@@ -1028,6 +1116,7 @@
    "version": "0.4.15",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     60
    ]
@@ -1038,6 +1127,7 @@
    "version": "0.1.65",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     61
    ]
@@ -1048,6 +1138,7 @@
    "version": "2.4.0",
    "licence": "Unicode-3.0",
    "source": null,
+   "note": null,
    "texts": [
     62
    ]
@@ -1058,6 +1149,7 @@
    "version": "2.4.0",
    "licence": "Unicode-3.0",
    "source": null,
+   "note": null,
    "texts": [
     62
    ]
@@ -1068,6 +1160,7 @@
    "version": "2.4.0",
    "licence": "Unicode-3.0",
    "source": null,
+   "note": null,
    "texts": [
     62
    ]
@@ -1078,6 +1171,7 @@
    "version": "2.4.0",
    "licence": "Unicode-3.0",
    "source": null,
+   "note": null,
    "texts": [
     62
    ]
@@ -1088,6 +1182,7 @@
    "version": "2.4.0",
    "licence": "Unicode-3.0",
    "source": null,
+   "note": null,
    "texts": [
     62
    ]
@@ -1098,6 +1193,7 @@
    "version": "2.4.0",
    "licence": "Unicode-3.0",
    "source": null,
+   "note": null,
    "texts": [
     62
    ]
@@ -1108,6 +1204,7 @@
    "version": "2.4.0",
    "licence": "Unicode-3.0",
    "source": null,
+   "note": null,
    "texts": [
     62
    ]
@@ -1118,6 +1215,7 @@
    "version": "1.1.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     63
    ]
@@ -1128,6 +1226,7 @@
    "version": "1.2.2",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     64
    ]
@@ -1138,6 +1237,7 @@
    "version": "1.9.3",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     65
    ]
@@ -1148,6 +1248,7 @@
    "version": "2.14.2",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     65
    ]
@@ -1158,6 +1259,7 @@
    "version": "0.22.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     66
    ]
@@ -1168,6 +1270,7 @@
    "version": "1.0.19",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     0
    ]
@@ -1178,6 +1281,7 @@
    "version": "0.2.46",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     1
    ]
@@ -1188,6 +1292,7 @@
    "version": "1.0.1",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     1
    ]
@@ -1198,6 +1303,7 @@
    "version": "0.1.8",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     1
    ]
@@ -1208,6 +1314,7 @@
    "version": "1.0.1",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     1
    ]
@@ -1218,6 +1325,7 @@
    "version": "4.2.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     67
    ]
@@ -1228,6 +1336,7 @@
    "version": "0.7.1",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     68
    ]
@@ -1238,6 +1347,7 @@
    "version": "0.8.3",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     69
    ]
@@ -1248,6 +1358,7 @@
    "version": "1.5.1",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     0
    ]
@@ -1258,6 +1369,7 @@
    "version": "0.2.191",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     70
    ]
@@ -1268,6 +1380,7 @@
    "version": "0.8.3",
    "licence": "Unicode-3.0",
    "source": null,
+   "note": null,
    "texts": [
     62
    ]
@@ -1278,6 +1391,7 @@
    "version": "0.4.14",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     71
    ]
@@ -1288,6 +1402,7 @@
    "version": "0.4.35",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     9
    ]
@@ -1298,6 +1413,7 @@
    "version": "0.6.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     72
    ]
@@ -1308,6 +1424,7 @@
    "version": "0.39.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     58
    ]
@@ -1318,6 +1435,7 @@
    "version": "2.8.3",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     1
    ]
@@ -1328,6 +1446,7 @@
    "version": "0.11.2",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     73
    ]
@@ -1338,6 +1457,7 @@
    "version": "0.5.3",
    "licence": "Unlicense",
    "source": null,
+   "note": "midly 0.5.3 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.",
    "texts": [
     74
    ]
@@ -1348,6 +1468,7 @@
    "version": "0.3.18",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     75
    ]
@@ -1358,6 +1479,7 @@
    "version": "0.8.9",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     76
    ]
@@ -1368,6 +1490,7 @@
    "version": "0.9.1",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     76
    ]
@@ -1378,6 +1501,7 @@
    "version": "1.2.5",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     77
    ]
@@ -1388,6 +1512,7 @@
    "version": "0.20.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     78
    ]
@@ -1398,6 +1523,7 @@
    "version": "1.0.6",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     79
    ]
@@ -1408,6 +1534,7 @@
    "version": "0.4.6",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     9
    ]
@@ -1418,6 +1545,7 @@
    "version": "0.2.2",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     80
    ]
@@ -1428,6 +1556,7 @@
    "version": "0.1.47",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     9
    ]
@@ -1438,6 +1567,7 @@
    "version": "0.2.19",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     9
    ]
@@ -1448,6 +1578,7 @@
    "version": "0.6.5",
    "licence": "MIT",
    "source": null,
+   "note": "objc2 0.6.5 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.",
    "texts": [
     11
    ]
@@ -1458,6 +1589,7 @@
    "version": "0.3.2",
    "licence": "MIT",
    "source": null,
+   "note": "objc2-app-kit 0.3.2 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.",
    "texts": [
     11
    ]
@@ -1468,6 +1600,7 @@
    "version": "0.3.2",
    "licence": "MIT",
    "source": null,
+   "note": "objc2-audio-toolbox 0.3.2 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.",
    "texts": [
     11
    ]
@@ -1478,6 +1611,7 @@
    "version": "0.3.2",
    "licence": "MIT",
    "source": null,
+   "note": "objc2-avf-audio 0.3.2 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.",
    "texts": [
     11
    ]
@@ -1488,6 +1622,7 @@
    "version": "0.3.2",
    "licence": "MIT",
    "source": null,
+   "note": "objc2-core-audio 0.3.2 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.",
    "texts": [
     11
    ]
@@ -1498,6 +1633,7 @@
    "version": "0.3.2",
    "licence": "MIT",
    "source": null,
+   "note": "objc2-core-audio-types 0.3.2 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.",
    "texts": [
     11
    ]
@@ -1508,6 +1644,7 @@
    "version": "0.3.2",
    "licence": "MIT",
    "source": null,
+   "note": "objc2-core-foundation 0.3.2 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.",
    "texts": [
     11
    ]
@@ -1518,6 +1655,7 @@
    "version": "0.3.2",
    "licence": "MIT",
    "source": null,
+   "note": "objc2-core-graphics 0.3.2 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.",
    "texts": [
     11
    ]
@@ -1528,6 +1666,7 @@
    "version": "4.1.0",
    "licence": "MIT",
    "source": null,
+   "note": "objc2-encode 4.1.0 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.",
    "texts": [
     11
    ]
@@ -1538,6 +1677,7 @@
    "version": "0.1.1",
    "licence": "MIT",
    "source": null,
+   "note": "objc2-exception-helper 0.1.1 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.",
    "texts": [
     11
    ]
@@ -1548,6 +1688,7 @@
    "version": "0.3.2",
    "licence": "MIT",
    "source": null,
+   "note": "objc2-foundation 0.3.2 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.",
    "texts": [
     11
    ]
@@ -1558,6 +1699,7 @@
    "version": "0.3.2",
    "licence": "MIT",
    "source": null,
+   "note": "objc2-io-surface 0.3.2 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.",
    "texts": [
     11
    ]
@@ -1568,6 +1710,7 @@
    "version": "0.3.2",
    "licence": "MIT",
    "source": null,
+   "note": "objc2-quartz-core 0.3.2 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.",
    "texts": [
     11
    ]
@@ -1578,6 +1721,7 @@
    "version": "0.3.2",
    "licence": "MIT",
    "source": null,
+   "note": "objc2-speech 0.3.2 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.",
    "texts": [
     11
    ]
@@ -1588,6 +1732,7 @@
    "version": "0.3.2",
    "licence": "MIT",
    "source": null,
+   "note": "objc2-web-kit 0.3.2 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.",
    "texts": [
     11
    ]
@@ -1598,6 +1743,7 @@
    "version": "1.21.4",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     0
    ]
@@ -1607,7 +1753,8 @@
    "name": "option-ext",
    "version": "0.2.0",
    "licence": "MPL-2.0",
-   "source": "The source of option-ext 0.2.0, under the Mozilla Public License 2.0, is at https://crates.io/crates/option-ext/0.2.0 and https://github.com/soc/option-ext.git. SAW uses it unchanged.",
+   "source": "The source of option-ext 0.2.0, under the Mozilla Public License 2.0, is at https://crates.io/crates/option-ext/0.2.0 and https://github.com/soc/option-ext. SAW uses it unchanged.",
+   "note": null,
    "texts": [
     81
    ]
@@ -1618,6 +1765,7 @@
    "version": "0.12.5",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     71
    ]
@@ -1628,6 +1776,7 @@
    "version": "0.9.12",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     71
    ]
@@ -1638,6 +1787,7 @@
    "version": "2.3.2",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     63
    ]
@@ -1648,6 +1798,7 @@
    "version": "0.13.1",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     82
    ]
@@ -1658,6 +1809,7 @@
    "version": "0.13.1",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     82
    ]
@@ -1668,6 +1820,7 @@
    "version": "0.2.18",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     0
    ]
@@ -1678,6 +1831,7 @@
    "version": "1.10.4",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     83
    ]
@@ -1688,6 +1842,7 @@
    "version": "0.18.1",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     84
    ]
@@ -1698,6 +1853,7 @@
    "version": "0.1.6",
    "licence": "Unicode-3.0",
    "source": null,
+   "note": null,
    "texts": [
     62
    ]
@@ -1708,6 +1864,7 @@
    "version": "0.2.1",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     85
    ]
@@ -1718,6 +1875,7 @@
    "version": "0.1.1",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     86
    ]
@@ -1728,6 +1886,7 @@
    "version": "0.3.4",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     87
    ]
@@ -1738,6 +1897,7 @@
    "version": "1.0.107",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     0
    ]
@@ -1748,6 +1908,7 @@
    "version": "0.42.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     88
    ]
@@ -1758,6 +1919,7 @@
    "version": "1.0.47",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     0
    ]
@@ -1768,6 +1930,7 @@
    "version": "0.10.1",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     89
    ]
@@ -1778,6 +1941,7 @@
    "version": "0.6.2",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     90
    ]
@@ -1788,6 +1952,7 @@
    "version": "3.5.1",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     91
    ]
@@ -1798,6 +1963,7 @@
    "version": "1.0.27",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     0
    ]
@@ -1808,6 +1974,7 @@
    "version": "1.13.2",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     9
    ]
@@ -1818,6 +1985,7 @@
    "version": "0.4.19",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     9
    ]
@@ -1828,6 +1996,7 @@
    "version": "0.8.12",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     9
    ]
@@ -1838,6 +2007,7 @@
    "version": "0.17.2",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     92
    ]
@@ -1848,6 +2018,7 @@
    "version": "3.12.1",
    "licence": "Apache-2.0",
    "source": null,
+   "note": null,
    "texts": [
     93
    ]
@@ -1858,6 +2029,7 @@
    "version": "0.4.1",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     0
    ]
@@ -1868,6 +2040,7 @@
    "version": "5.1.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     94
    ]
@@ -1878,6 +2051,7 @@
    "version": "2.1.3",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     95
    ]
@@ -1888,6 +2062,7 @@
    "version": "6.4.1",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     96
    ]
@@ -1898,6 +2073,7 @@
    "version": "1.0.6",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     97
    ]
@@ -1908,6 +2084,7 @@
    "version": "0.8.22",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     98
    ]
@@ -1918,6 +2095,7 @@
    "version": "0.9.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     98
    ]
@@ -1928,6 +2106,7 @@
    "version": "1.2.3",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     98
    ]
@@ -1938,6 +2117,7 @@
    "version": "1.2.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     99
    ]
@@ -1948,6 +2128,7 @@
    "version": "3.7.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     100
    ]
@@ -1958,6 +2139,7 @@
    "version": "2.17.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     100
    ]
@@ -1968,6 +2150,7 @@
    "version": "0.38.0",
    "licence": "MPL-2.0",
    "source": "The source of selectors 0.38.0, under the Mozilla Public License 2.0, is at https://crates.io/crates/selectors/0.38.0 and https://github.com/servo/stylo. SAW uses it unchanged.",
+   "note": "selectors 0.38.0 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.",
    "texts": [
     29
    ]
@@ -1978,6 +2161,7 @@
    "version": "1.0.28",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     0
    ]
@@ -1988,6 +2172,18 @@
    "version": "1.0.229",
    "licence": "MIT",
    "source": null,
+   "note": null,
+   "texts": [
+    0
+   ]
+  },
+  {
+   "registry": "crates.io",
+   "name": "serde-untagged",
+   "version": "0.1.9",
+   "licence": "MIT",
+   "source": null,
+   "note": null,
    "texts": [
     0
    ]
@@ -1998,6 +2194,7 @@
    "version": "1.0.229",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     0
    ]
@@ -2008,6 +2205,7 @@
    "version": "1.0.157",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     0
    ]
@@ -2018,6 +2216,7 @@
    "version": "1.1.3",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     101
    ]
@@ -2028,18 +2227,9 @@
    "version": "3.25.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     22
-   ]
-  },
-  {
-   "registry": "crates.io",
-   "name": "serde-untagged",
-   "version": "0.1.9",
-   "licence": "MIT",
-   "source": null,
-   "texts": [
-    0
    ]
   },
   {
@@ -2048,6 +2238,7 @@
    "version": "0.1.2",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     102
    ]
@@ -2058,6 +2249,7 @@
    "version": "0.4.3",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     0
    ]
@@ -2068,6 +2260,7 @@
    "version": "0.11.1",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     103
    ]
@@ -2078,6 +2271,7 @@
    "version": "0.3.10",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     104
    ]
@@ -2088,6 +2282,7 @@
    "version": "0.1.5",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     105
    ]
@@ -2098,6 +2293,7 @@
    "version": "1.0.4",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     106
    ]
@@ -2108,6 +2304,7 @@
    "version": "0.4.12",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     107
    ]
@@ -2118,6 +2315,7 @@
    "version": "1.16.6",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     108
    ]
@@ -2128,6 +2326,7 @@
    "version": "0.6.5",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     17
    ]
@@ -2138,6 +2337,7 @@
    "version": "1.2.1",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     109
    ]
@@ -2148,6 +2348,7 @@
    "version": "0.2.4",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     96
    ]
@@ -2158,6 +2359,7 @@
    "version": "0.9.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     21
    ]
@@ -2168,6 +2370,7 @@
    "version": "1.0.9",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     110
    ]
@@ -2178,6 +2381,7 @@
    "version": "0.5.5",
    "licence": "MPL-2.0",
    "source": "The source of symphonia 0.5.5, under the Mozilla Public License 2.0, is at https://crates.io/crates/symphonia/0.5.5 and https://github.com/pdeljanov/Symphonia. SAW uses it unchanged.",
+   "note": "symphonia 0.5.5 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.",
    "texts": [
     29
    ]
@@ -2188,6 +2392,7 @@
    "version": "0.5.5",
    "licence": "MPL-2.0",
    "source": "The source of symphonia-bundle-mp3 0.5.5, under the Mozilla Public License 2.0, is at https://crates.io/crates/symphonia-bundle-mp3/0.5.5 and https://github.com/pdeljanov/Symphonia. SAW uses it unchanged.",
+   "note": "symphonia-bundle-mp3 0.5.5 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.",
    "texts": [
     29
    ]
@@ -2198,6 +2403,7 @@
    "version": "0.5.5",
    "licence": "MPL-2.0",
    "source": "The source of symphonia-codec-aac 0.5.5, under the Mozilla Public License 2.0, is at https://crates.io/crates/symphonia-codec-aac/0.5.5 and https://github.com/pdeljanov/Symphonia. SAW uses it unchanged.",
+   "note": "symphonia-codec-aac 0.5.5 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.",
    "texts": [
     29
    ]
@@ -2208,6 +2414,7 @@
    "version": "0.5.5",
    "licence": "MPL-2.0",
    "source": "The source of symphonia-codec-alac 0.5.5, under the Mozilla Public License 2.0, is at https://crates.io/crates/symphonia-codec-alac/0.5.5 and https://github.com/pdeljanov/Symphonia. SAW uses it unchanged.",
+   "note": "symphonia-codec-alac 0.5.5 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.",
    "texts": [
     29
    ]
@@ -2218,6 +2425,7 @@
    "version": "0.5.5",
    "licence": "MPL-2.0",
    "source": "The source of symphonia-core 0.5.5, under the Mozilla Public License 2.0, is at https://crates.io/crates/symphonia-core/0.5.5 and https://github.com/pdeljanov/Symphonia. SAW uses it unchanged.",
+   "note": "symphonia-core 0.5.5 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.",
    "texts": [
     29
    ]
@@ -2228,6 +2436,7 @@
    "version": "0.5.5",
    "licence": "MPL-2.0",
    "source": "The source of symphonia-format-isomp4 0.5.5, under the Mozilla Public License 2.0, is at https://crates.io/crates/symphonia-format-isomp4/0.5.5 and https://github.com/pdeljanov/Symphonia. SAW uses it unchanged.",
+   "note": "symphonia-format-isomp4 0.5.5 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.",
    "texts": [
     29
    ]
@@ -2238,6 +2447,7 @@
    "version": "0.5.5",
    "licence": "MPL-2.0",
    "source": "The source of symphonia-metadata 0.5.5, under the Mozilla Public License 2.0, is at https://crates.io/crates/symphonia-metadata/0.5.5 and https://github.com/pdeljanov/Symphonia. SAW uses it unchanged.",
+   "note": "symphonia-metadata 0.5.5 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.",
    "texts": [
     29
    ]
@@ -2248,6 +2458,7 @@
    "version": "0.5.5",
    "licence": "MPL-2.0",
    "source": "The source of symphonia-utils-xiph 0.5.5, under the Mozilla Public License 2.0, is at https://crates.io/crates/symphonia-utils-xiph/0.5.5 and https://github.com/pdeljanov/Symphonia. SAW uses it unchanged.",
+   "note": "symphonia-utils-xiph 0.5.5 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.",
    "texts": [
     29
    ]
@@ -2258,6 +2469,7 @@
    "version": "0.37.3",
    "licence": "Apache-2.0",
    "source": null,
+   "note": null,
    "texts": [
     38
    ]
@@ -2268,6 +2480,7 @@
    "version": "2.12.7",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     111
    ]
@@ -2278,6 +2491,7 @@
    "version": "2.8.4",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     112
    ]
@@ -2288,6 +2502,7 @@
    "version": "2.7.1",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     112
    ]
@@ -2298,6 +2513,7 @@
    "version": "2.12.4",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     111
    ]
@@ -2308,6 +2524,7 @@
    "version": "2.12.5",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     111
    ]
@@ -2318,6 +2535,7 @@
    "version": "2.10.4",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     111
    ]
@@ -2328,6 +2546,7 @@
    "version": "0.5.1",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     113
    ]
@@ -2338,6 +2557,7 @@
    "version": "2.0.21",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     0
    ]
@@ -2348,6 +2568,7 @@
    "version": "0.3.55",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     114
    ]
@@ -2358,6 +2579,7 @@
    "version": "0.1.9",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     114
    ]
@@ -2368,6 +2590,7 @@
    "version": "0.8.5",
    "licence": "Unicode-3.0",
    "source": null,
+   "note": null,
    "texts": [
     62
    ]
@@ -2378,6 +2601,7 @@
    "version": "1.13.3",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     115
    ]
@@ -2388,6 +2612,7 @@
    "version": "1.54.1",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     116
    ]
@@ -2398,6 +2623,7 @@
    "version": "0.7.20",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     116
    ]
@@ -2408,6 +2634,7 @@
    "version": "1.2.1+spec-1.1.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     101
    ]
@@ -2418,6 +2645,7 @@
    "version": "1.1.3+spec-1.1.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     101
    ]
@@ -2428,6 +2656,7 @@
    "version": "1.1.5+spec-1.1.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     101
    ]
@@ -2438,6 +2667,7 @@
    "version": "1.2.0+spec-1.1.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     101
    ]
@@ -2448,6 +2678,7 @@
    "version": "0.1.44",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     117
    ]
@@ -2458,6 +2689,7 @@
    "version": "0.1.36",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     117
    ]
@@ -2468,6 +2700,7 @@
    "version": "0.2.3",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     118
    ]
@@ -2478,6 +2711,7 @@
    "version": "0.25.1",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     78
    ]
@@ -2488,6 +2722,7 @@
    "version": "1.0.3",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     0
    ]
@@ -2498,6 +2733,7 @@
    "version": "1.20.1",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     119
    ]
@@ -2508,6 +2744,7 @@
    "version": "1.1.0",
    "licence": "Apache-2.0",
    "source": null,
+   "note": null,
    "texts": [
     120
    ]
@@ -2518,6 +2755,7 @@
    "version": "1.0.27",
    "licence": "MIT AND Unicode-3.0",
    "source": null,
+   "note": null,
    "texts": [
     0,
     121
@@ -2529,6 +2767,7 @@
    "version": "0.1.26",
    "licence": "MIT AND Unicode-3.0",
    "source": null,
+   "note": null,
    "texts": [
     55,
     121
@@ -2540,6 +2779,7 @@
    "version": "2.5.9",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     63
    ]
@@ -2550,18 +2790,9 @@
    "version": "0.6.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     122
-   ]
-  },
-  {
-   "registry": "crates.io",
-   "name": "utf_types",
-   "version": "1.0.0",
-   "licence": "MIT",
-   "source": null,
-   "texts": [
-    42
    ]
   },
   {
@@ -2570,6 +2801,18 @@
    "version": "1.1.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
+   "texts": [
+    42
+   ]
+  },
+  {
+   "registry": "crates.io",
+   "name": "utf_types",
+   "version": "1.0.0",
+   "licence": "MIT",
+   "source": null,
+   "note": null,
    "texts": [
     42
    ]
@@ -2580,6 +2823,7 @@
    "version": "1.29.3",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     123
    ]
@@ -2590,18 +2834,9 @@
    "version": "2.5.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     1
-   ]
-  },
-  {
-   "registry": "crates.io",
-   "name": "web_atoms",
-   "version": "0.2.6",
-   "licence": "MIT",
-   "source": null,
-   "texts": [
-    58
    ]
   },
   {
@@ -2610,8 +2845,20 @@
    "version": "1.1.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     124
+   ]
+  },
+  {
+   "registry": "crates.io",
+   "name": "web_atoms",
+   "version": "0.2.6",
+   "licence": "MIT",
+   "source": null,
+   "note": null,
+   "texts": [
+    58
    ]
   },
   {
@@ -2620,6 +2867,7 @@
    "version": "0.8.1",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     125
    ]
@@ -2630,6 +2878,7 @@
    "version": "0.1.1",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     126
    ]
@@ -2640,6 +2889,7 @@
    "version": "1.0.5",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     127
    ]
@@ -2650,6 +2900,7 @@
    "version": "0.6.4",
    "licence": "Unicode-3.0",
    "source": null,
+   "note": null,
    "texts": [
     62
    ]
@@ -2660,6 +2911,7 @@
    "version": "0.57.3",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     128
    ]
@@ -2670,6 +2922,7 @@
    "version": "0.8.4",
    "licence": "Unicode-3.0",
    "source": null,
+   "note": null,
    "texts": [
     62
    ]
@@ -2680,6 +2933,7 @@
    "version": "0.1.8",
    "licence": "Unicode-3.0",
    "source": null,
+   "note": null,
    "texts": [
     62
    ]
@@ -2690,6 +2944,7 @@
    "version": "0.2.5",
    "licence": "Unicode-3.0",
    "source": null,
+   "note": null,
    "texts": [
     62
    ]
@@ -2700,6 +2955,7 @@
    "version": "0.11.9",
    "licence": "Unicode-3.0",
    "source": null,
+   "note": null,
    "texts": [
     62
    ]
@@ -2710,6 +2966,7 @@
    "version": "0.6.8",
    "licence": "Zlib",
    "source": null,
+   "note": null,
    "texts": [
     129
    ]
@@ -2720,6 +2977,7 @@
    "version": "1.0.23",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     0
    ]
@@ -2730,6 +2988,7 @@
    "version": "1.8.0",
    "licence": "Apache-2.0",
    "source": null,
+   "note": null,
    "texts": [
     130
    ]
@@ -2740,6 +2999,7 @@
    "version": "7.29.14",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     131
    ]
@@ -2750,6 +3010,7 @@
    "version": "1.10.0",
    "licence": "Apache-2.0",
    "source": null,
+   "note": null,
    "texts": [
     25
    ]
@@ -2760,6 +3021,7 @@
    "version": "1.0.1",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     132
    ]
@@ -2770,6 +3032,7 @@
    "version": "2.12.4",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     111
    ]
@@ -2780,6 +3043,7 @@
    "version": "1.3.0",
    "licence": "Unlicense",
    "source": null,
+   "note": null,
    "texts": [
     133
    ]
@@ -2790,6 +3054,7 @@
    "version": "3.1.1",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     134
    ]
@@ -2800,6 +3065,7 @@
    "version": "19.3.1",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     135
    ]
@@ -2810,6 +3076,7 @@
    "version": "19.3.1",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     135
    ]
@@ -2820,6 +3087,7 @@
    "version": "0.28.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     135
    ]
@@ -2830,6 +3098,7 @@
    "version": "1.1.1",
    "licence": "MIT",
    "source": null,
+   "note": "standardwebhooks 1.1.1 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.",
    "texts": [
     136
    ]
@@ -2840,6 +3109,7 @@
    "version": "2.0.0",
    "licence": "MIT",
    "source": null,
+   "note": null,
    "texts": [
     134
    ]

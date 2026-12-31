@@ -1,10 +1,11 @@
-import { act, cleanup, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import App from "../App";
+import { AboutWindow } from "./AboutWindow";
 import tauriConfig from "../../src-tauri/tauri.conf.json";
 import { createFakeBridge } from "../testing/fakeBridge";
 import { renderLoaded } from "../testing/renderLoaded";
@@ -79,6 +80,22 @@ describe("SAW ▸ About SAW", () => {
     expect(symphonia.querySelector("p")?.textContent).toBe(
       "The source of symphonia 0.5.5, under the Mozilla Public License 2.0, is at https://crates.io/crates/symphonia/0.5.5 and https://github.com/pdeljanov/Symphonia. SAW uses it unchanged.",
     );
+  });
+
+  it("says when a notice's text was written out by SAW because the crate ships none", async () => {
+    const { about } = await openFromTheSawMenu();
+
+    const objc2 = await within(about).findByRole("group", { name: "objc2 0.6.5" });
+    expect([...objc2.querySelectorAll("p")].map((line) => line.textContent)).toEqual([
+      "objc2 0.6.5 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.",
+    ]);
+  });
+
+  it("tells the reader where else the notices are when they cannot be opened", async () => {
+    render(<AboutWindow notices={[]} thirdPartyNotices={() => Promise.reject(new Error("no chunk"))} onClose={() => {}} />);
+
+    const told = await screen.findByText("The third-party notices could not be opened. They are also in THIRD-PARTY-NOTICES.md, in SAW's Resources folder.");
+    expect(told.getAttribute("role")).toBe("status");
   });
 
   it("closes on Done", async () => {

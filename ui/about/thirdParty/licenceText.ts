@@ -1,6 +1,6 @@
 import type { AcceptedLicence } from "./licenceChoice";
 
-const plainly = (text: string) => text.toLowerCase().replaceAll(/[\s*#>/]+/g, " ").replaceAll(/[“”]/g, '"').replaceAll(/[‘’]/g, "'");
+const plainly = (text: string) => text.toLowerCase().replaceAll(/[\s*#>]+/g, " ").replaceAll(/[“”]/g, '"').replaceAll(/[‘’]/g, "'");
 
 const has = (text: string, ...words: readonly string[]) => words.every((word) => text.includes(word));
 

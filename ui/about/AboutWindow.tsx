@@ -21,15 +21,19 @@ function NoticesInFull({ notices }: { notices: readonly Notice[] }) {
 }
 
 export const THIRD_PARTY_TITLE = "Third-party notices";
+const NOTICES_FILE = "THIRD-PARTY-NOTICES.md";
 
 const itemOf = ({ registry, name, version }: ThirdPartyNotice) => `${registry} ${name} ${version}`;
 
 function ThirdPartyNotices({ load }: { load(): Promise<readonly ThirdPartyNotice[]> }) {
   const titleId = useId();
-  const [notices, setNotices] = useState<readonly ThirdPartyNotice[] | null>(null);
+  const [notices, setNotices] = useState<readonly ThirdPartyNotice[] | "loading" | "failed">("loading");
   useEffect(() => {
     let open = true;
-    void load().then((loaded) => open && setNotices(loaded));
+    load().then(
+      (loaded) => open && setNotices(loaded),
+      () => open && setNotices("failed"),
+    );
     return () => {
       open = false;
     };
@@ -38,8 +42,10 @@ function ThirdPartyNotices({ load }: { load(): Promise<readonly ThirdPartyNotice
   return (
     <section aria-labelledby={titleId} className="about-third-party">
       <h4 id={titleId}>{THIRD_PARTY_TITLE}</h4>
-      {notices === null ? (
-        <p className="muted">Loading…</p>
+      {notices === "loading" || notices === "failed" ? (
+        <p className="muted" role="status">
+          {notices === "loading" ? "Loading…" : `The third-party notices could not be opened. They are also in ${NOTICES_FILE}, in SAW's Resources folder.`}
+        </p>
       ) : (
         <>
           <p className="muted">SAW includes these {notices.length} open-source crates and packages, each under the licence named beside it.</p>
@@ -49,6 +55,7 @@ function ThirdPartyNotices({ load }: { load(): Promise<readonly ThirdPartyNotice
                 {notice.name} {notice.version} · {notice.licence}
               </summary>
               {notice.source !== null && <p>{notice.source}</p>}
+              {notice.note !== null && <p>{notice.note}</p>}
               {notice.texts.map((text, at) => (
                 <pre key={at}>{text}</pre>
               ))}

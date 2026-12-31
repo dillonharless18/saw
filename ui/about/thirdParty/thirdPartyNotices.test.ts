@@ -6,6 +6,7 @@ import tauriConfig from "../../../src-tauri/tauri.conf.json";
 import { acceptedChoices, choicesIn } from "./licenceChoice";
 import { licenceOfText, licencesInText } from "./licenceText";
 import { type CargoMetadata, cratesLinkedInto, type Lockfile, OVERRIDES, packagesBundledFrom, shippedItems } from "./shipped";
+import { NOTICES_SHIPPED } from "../notices";
 import { isUnshippable, noticeFor, noticesDocument, noticesFile, noticesRead, type ShippedItem, type ThirdPartyNotice } from "./thirdPartyNotices";
 
 const REPO = join(__dirname, "../../..");
@@ -33,7 +34,7 @@ const item = (licence: string, files: Record<string, string>, more: Partial<Ship
   version: "1.2.3",
   licence,
   repository: "https://example.org/a-crate",
-  files: Object.entries(files).map(([name, text]) => ({ name, text })),
+  files: Object.entries(files).map(([name, text]) => ({ name, text, writtenBySaw: false })),
   ...more,
 });
 
@@ -72,6 +73,12 @@ describe("what licence a text is", () => {
     expect([MIT, APACHE, MPL, BSD_3, UNLICENSE, UNICODE].map(licenceOfText)).toEqual(["MIT", "Apache-2.0", "MPL-2.0", "BSD-3-Clause", "Unlicense", "Unicode-3.0"]);
   });
 
+  it("tells ISC from 0BSD by its condition", () => {
+    const grant = "Permission to use, copy, modify, and/or distribute this software for any purpose with or without fee is hereby granted";
+    expect(licenceOfText(`Copyright (c) Someone\n\n${grant}, provided that the above copyright notice and this permission notice appear in all copies.`)).toBe("ISC");
+    expect(licenceOfText(`${grant}.`)).toBe("0BSD");
+  });
+
   it("does not take a pointer to a licence for its text", () => {
     expect(licenceOfText("Licensed under either of Apache License, Version 2.0 or MIT license at your option.")).toBeNull();
   });
@@ -90,6 +97,7 @@ describe("an item's notice", () => {
       version: "1.2.3",
       licence: "MIT",
       source: null,
+      note: null,
       texts: [MIT],
     });
   });
@@ -122,11 +130,33 @@ describe("an item's notice", () => {
     });
   });
 
+  it("says so when its text was written out by SAW, because the item ships none", () => {
+    const written = { name: "objc2-MIT.txt", text: MIT, writtenBySaw: true };
+    expect(noticeFor({ ...item("MIT", {}), files: [written] })).toMatchObject({
+      note: "a-crate 1.2.3 ships no licence file of its own. This text is the licence its upstream repository gives, with the copyright line read there, written out by SAW.",
+      texts: [MIT],
+    });
+  });
+
+  it("names its repository without the .git ending", () => {
+    expect(noticeFor(item("MPL-2.0", { LICENSE: MPL }, { repository: "https://example.org/a-crate.git" }))).toMatchObject({
+      source: "The source of a-crate 1.2.3, under the Mozilla Public License 2.0, is at https://crates.io/crates/a-crate/1.2.3 and https://example.org/a-crate. SAW uses it unchanged.",
+    });
+  });
+
   it("cannot be made for a licence outside the accepted list", () => {
     expect(noticeFor(item("GPL-3.0-only", { COPYING: "GNU GENERAL PUBLIC LICENSE" }))).toEqual({
       name: "a-crate",
       version: "1.2.3",
       why: "its licence, GPL-3.0-only, is not one the licence audit accepted",
+    });
+  });
+
+  it("cannot be made from a licence expression it cannot read, and says which", () => {
+    expect(noticeFor(item("MIT or Apache-2.0", { "LICENSE-MIT": MIT }))).toEqual({
+      name: "a-crate",
+      version: "1.2.3",
+      why: "its licence, MIT or Apache-2.0, cannot be read as a licence expression",
     });
   });
 
@@ -141,6 +171,7 @@ const notice = (name: string, texts: readonly string[], registry: ThirdPartyNoti
   version: "1.0.0",
   licence: "MIT",
   source: null,
+  note: null,
   texts,
 });
 
@@ -158,10 +189,11 @@ describe("the notices files", () => {
   });
 
   it("lists each item, then each text once with the items it covers", () => {
-    const document = noticesDocument([notice("zeta", ["Shared"]), notice("alpha", ["Shared"])]);
+    const document = noticesDocument([notice("zeta", ["Shared"]), notice("alpha", ["Shared"])], [{ name: "A dictionary", text: "Its notice." }]);
     expect(document).toContain("| alpha | 1.0.0 | crates.io | MIT |\n| zeta | 1.0.0 | crates.io | MIT |");
     expect(document).toContain("### Text 1\n\nFor alpha 1.0.0, zeta 1.0.0.\n\n~~~~~~~~\nShared\n~~~~~~~~");
     expect(document).not.toContain("### Text 2");
+    expect(document).toContain("## Data and material SAW ships\n\n### A dictionary\n\n~~~~~~~~\nIts notice.\n~~~~~~~~");
   });
 });
 
@@ -208,7 +240,7 @@ describe("what ships", () => {
         "node_modules/vite": { version: "8.0.0", license: "MIT", dev: true },
       },
     };
-    expect(packagesBundledFrom(lockfile, REPO).map(({ name, version, licence }) => [name, version, licence])).toEqual([
+    expect(packagesBundledFrom(lockfile, REPO, () => true).map(({ name, version, licence }) => [name, version, licence])).toEqual([
       ["react", "19.0.0", "MIT"],
       ["@scope/kit", "2.0.0", "Apache-2.0"],
     ]);
@@ -228,7 +260,7 @@ describe("the third-party notices SAW ships", () => {
 
   it("are the files written from what ships today (UPDATE_NOTICES=1 writes them again)", () => {
     const json = `${JSON.stringify(noticesFile(notices), null, 1)}\n`;
-    const document = noticesDocument(notices);
+    const document = noticesDocument(notices, NOTICES_SHIPPED);
     if (process.env.UPDATE_NOTICES === "1") {
       writeFileSync(NOTICES_JSON, json);
       writeFileSync(NOTICES_DOCUMENT, document);

@@ -70,10 +70,10 @@ export function cratesLinkedInto(app: string, metadata: CargoMetadata): Found[] 
 
 const nameInLockfile = (path: string) => path.slice(path.lastIndexOf("node_modules/") + "node_modules/".length);
 
-export function packagesBundledFrom(lockfile: Lockfile, root: string): Found[] {
+export function packagesBundledFrom(lockfile: Lockfile, root: string, installed: (folder: string) => boolean): Found[] {
   return Object.entries(lockfile.packages)
     .filter(([path, entry]) => path !== "" && entry.dev !== true)
-    .filter(([path, entry]) => entry.optional !== true || existsSync(join(root, path)))
+    .filter(([path, entry]) => entry.optional !== true || installed(join(root, path)))
     .map(([path, entry]) => ({
       name: nameInLockfile(path),
       version: entry.version ?? "",
@@ -96,7 +96,8 @@ function licenceFilesIn(registry: Registry, found: Found): LicenceFile[] {
     .map((entry) => join(found.folder, entry.name));
   const named = found.licenceFile !== null && existsSync(found.licenceFile) ? [found.licenceFile] : [];
   const extra = (OVERRIDES[registry][found.name] ?? []).map((name) => join(OVERRIDE_TEXTS, name));
-  return [...new Set([...own, ...named, ...extra])].map((path) => ({ name: basename(path), text: readFileSync(path, "utf8") }));
+  const read = (writtenBySaw: boolean) => (path: string) => ({ name: basename(path), text: readFileSync(path, "utf8"), writtenBySaw });
+  return [...[...new Set([...own, ...named])].map(read(false)), ...extra.map(read(true))];
 }
 
 const asItem = (registry: Registry) => (found: Found): ShippedItem => ({
@@ -115,6 +116,6 @@ export function shippedItems(repo: string): ShippedItem[] {
   const lockfile = JSON.parse(readFileSync(join(repo, "package-lock.json"), "utf8")) as Lockfile;
   return [
     ...cratesLinkedInto(APP_PACKAGE, metadata).map(asItem("crates.io")),
-    ...packagesBundledFrom(lockfile, repo).map(asItem("npm")),
+    ...packagesBundledFrom(lockfile, repo, existsSync).map(asItem("npm")),
   ];
 }

@@ -7,13 +7,12 @@ pub struct Picks {
     every_track: usize,
     by_track: Vec<(TrackId, usize)>,
     left_out: Vec<TrackId>,
-    kept_out: Vec<TrackId>,
     bars: Option<(u64, u64)>,
 }
 
 impl Picks {
     pub fn every_track(variation: usize) -> Picks {
-        Picks { every_track: variation, by_track: Vec::new(), left_out: Vec::new(), kept_out: Vec::new(), bars: None }
+        Picks { every_track: variation, by_track: Vec::new(), left_out: Vec::new(), bars: None }
     }
 
     pub fn from_list(every_track: usize, picks: impl IntoIterator<Item = (TrackId, usize)>) -> Picks {
@@ -25,7 +24,7 @@ impl Picks {
             .filter(|&(at, (track, variation))| last_of[&track] == at && variation != every_track)
             .map(|(_, pick)| pick)
             .collect();
-        Picks { every_track, by_track, left_out: Vec::new(), kept_out: Vec::new(), bars: None }
+        Picks { every_track, by_track, left_out: Vec::new(), bars: None }
     }
 
     pub fn for_every_track(&self) -> usize {
@@ -42,7 +41,7 @@ impl Picks {
 
     pub fn with(self, track: Option<TrackId>, variation: usize) -> Picks {
         let Some(track) = track else {
-            return Picks { bars: self.bars, kept_out: self.kept_out, ..Picks::every_track(variation) };
+            return Picks { bars: self.bars, ..Picks::every_track(variation) };
         };
         let taken_in = self.leaving_out(track, false);
         let others = taken_in.by_track.into_iter().filter(|(picked, _)| *picked != track);
@@ -55,19 +54,7 @@ impl Picks {
     }
 
     pub fn leaves_out(&self, track: TrackId) -> bool {
-        self.left_out.contains(&track) || self.keeps_out(track)
-    }
-
-    pub fn keeps_out(&self, track: TrackId) -> bool {
-        self.kept_out.contains(&track)
-    }
-
-    pub(crate) fn keeping_out(self, tracks: impl IntoIterator<Item = TrackId>) -> Picks {
-        Picks { kept_out: tracks.into_iter().collect(), ..self }
-    }
-
-    pub(crate) fn out(&self) -> Vec<TrackId> {
-        self.left_out.iter().chain(&self.kept_out).copied().collect()
+        self.left_out.contains(&track)
     }
 
     pub fn leaving_out(self, track: TrackId, left_out: bool) -> Picks {

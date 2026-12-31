@@ -139,7 +139,7 @@ fn each_track_some_variation_changes_has_a_row_with_its_pick_and_its_picked_part
 
     let open = s.proposal().unwrap();
     let notes_changed = |row: &PickedRow| row.part.map_or(0, |part| part.changed.notes);
-    let rows: Vec<(TrackId, &str, usize, usize)> = open.rows().iter().map(|row| (row.track, row.name, row.picked, notes_changed(row))).collect();
+    let rows: Vec<(TrackId, &str, usize, usize)> = open.rows(&s.project().locks()).iter().map(|row| (row.track, row.name, row.picked, notes_changed(row))).collect();
 
     assert_eq!(rows, [(synth, "Synth", 0, 2), (bass, "Bass", 2, 1), (drums, "Drums", 0, 1), (keys, "Keys", 0, 0)]);
 }
@@ -289,7 +289,7 @@ fn a_track_no_variation_really_changes_has_no_row_and_cannot_be_picked_for() {
 
     assert!(!s.pick_variation(id, Some(synth), 1));
     assert_eq!(s.pick_variation_named("Synth", TWO), Err(PickError::NotOnTheProposal { name: "Synth".to_string(), tracks: vec!["Bass".to_string()] }));
-    assert_eq!(s.proposal().unwrap().rows().iter().map(|row| row.name).collect::<Vec<_>>(), ["Bass"]);
+    assert_eq!(s.proposal().unwrap().rows(&s.project().locks()).iter().map(|row| row.name).collect::<Vec<_>>(), ["Bass"]);
 }
 
 #[test]
@@ -394,10 +394,10 @@ fn each_row_says_whether_its_track_is_left_out() {
 
     s.leave_out(id, bass, true);
 
-    let rows: Vec<(&str, bool)> = s.proposal().unwrap().rows().iter().map(|row| (row.name, row.left_out)).collect();
+    let rows: Vec<(&str, bool)> = s.proposal().unwrap().rows(&s.project().locks()).iter().map(|row| (row.name, row.left_out)).collect();
     assert_eq!(rows, [("Synth", false), ("Bass", true), ("Drums", false), ("Keys", false)]);
     assert!(s.leave_out(id, bass, false));
-    assert!(s.proposal().unwrap().rows().iter().all(|row| !row.left_out));
+    assert!(s.proposal().unwrap().rows(&s.project().locks()).iter().all(|row| !row.left_out));
 }
 
 #[test]
@@ -408,7 +408,7 @@ fn accepting_with_every_track_left_out_is_refused_and_keeps_the_proposal_open() 
     }
     let steps = s.done_step_ids();
 
-    assert!(s.proposal().unwrap().takes_nothing());
+    assert!(s.proposal().unwrap().takes_nothing(&s.project().locks()));
     let refused = s.accept(id).unwrap_err();
 
     assert_eq!(refused, CommandError::EveryTrackLeftOut);
@@ -416,7 +416,7 @@ fn accepting_with_every_track_left_out_is_refused_and_keeps_the_proposal_open() 
     assert_eq!(s.proposal().map(|open| open.id), Some(id), "still open");
     assert_eq!(s.done_step_ids(), steps, "no step");
     s.leave_out(id, keys, false);
-    assert!(!s.proposal().unwrap().takes_nothing());
+    assert!(!s.proposal().unwrap().takes_nothing(&s.project().locks()));
 }
 
 #[test]
@@ -436,7 +436,7 @@ fn leaving_out_is_refused_for_another_proposal_or_a_track_it_does_not_change() {
 
     assert!(!s.leave_out(id + 1, bass, true));
     assert!(!s.leave_out(id, TrackId(99), true));
-    assert!(s.proposal().unwrap().rows().iter().all(|row| !row.left_out));
+    assert!(s.proposal().unwrap().rows(&s.project().locks()).iter().all(|row| !row.left_out));
 }
 
 #[test]

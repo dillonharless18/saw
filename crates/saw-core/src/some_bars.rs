@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use crate::transform::whole_bars_holding;
-use crate::{Note, NoteRef, Part, Project, Proposal, TimelineNote, TrackId, Variation};
+use crate::{Locks, Note, NoteRef, Part, Project, Proposal, TimelineNote, TrackId, Variation};
 
 pub(crate) type Bars = (u64, u64);
 
@@ -79,7 +79,7 @@ fn outside(stretches: &[Bars], (start, end): Bars) -> Vec<Bars> {
 
 impl Proposal {
     pub(crate) fn taken(&self, project: &Project) -> Vec<Part> {
-        let picked = self.picked().into_iter();
+        let picked = self.picked_let_in(&project.locks()).into_iter();
         match self.picks.bars() {
             Some(bars) => {
                 let heard = NotesHeard::of(project);
@@ -89,14 +89,14 @@ impl Proposal {
         }
     }
 
-    pub(crate) fn rest_after(&self, heard: &NotesHeard, bars: Bars) -> Proposal {
-        let rest_of = |part: &Part| if self.picks.leaves_out(part.track) { Some(part.clone()) } else { cut(part, heard, bars).rest };
+    pub(crate) fn rest_after(&self, heard: &NotesHeard, bars: Bars, locks: &Locks) -> Proposal {
+        let rest_of = |part: &Part| if self.is_out(part.track, locks) { Some(part.clone()) } else { cut(part, heard, bars).rest };
         let variations = self.variations.iter().map(|variation| Variation { label: variation.label.clone(), parts: variation.parts.iter().filter_map(rest_of).collect() }).collect();
         Proposal { id: self.id, variations, picks: self.picks.clone().only_bars(None), by: self.by.clone() }
     }
 
-    pub(crate) fn takes_a_row(&self) -> bool {
-        self.rows().iter().any(|row| !row.left_out)
+    pub(crate) fn takes_a_row(&self, locks: &Locks) -> bool {
+        self.rows(locks).iter().any(|row| !row.left_out)
     }
 }
 

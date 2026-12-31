@@ -45,7 +45,7 @@ fn proposed(session: &mut Session, by: &Proposer, propose: impl FnOnce(OutsideAg
     let became_of_the_last = no_longer_open_told(session, by);
     let Done { id, words } = propose(agent(session, by)?)?;
     let opened_or_joined = if open_before == Some(id) { "joined" } else { "opened" };
-    let card = session.proposal().map(|open| open.picked_in_words()).unwrap_or_default();
+    let card = session.proposal().map(|open| open.picked_in_words(&session.project().locks())).unwrap_or_default();
     let set_aside = open_before.filter(|before| *before != id);
     Ok(format!(
         "{became_of_the_last}{words}. It {opened_or_joined} your proposal {id}. {STILL_YOURS_TO_JOIN} The card shows: {card}.{}",
@@ -165,7 +165,7 @@ pub fn bring_back(session: &mut Session, asked: &Asked) -> Answered {
     waits(asked)?;
     let id = id_asked(asked.fields).ok_or_else(|| format!("{BRING_BACK_NEEDS} Got {}", said(asked.fields)))?;
     let brought = session.bring_back(id).map_err(|refused| refused.to_string())?;
-    let card = session.proposal().map(|open| open.picked_in_words()).unwrap_or_default();
+    let card = session.proposal().map(|open| open.picked_in_words(&session.project().locks())).unwrap_or_default();
     Ok(format!("{brought} The card shows: {card}. {BROUGHT_BACK_IS_NOT_JOINED}"))
 }
 

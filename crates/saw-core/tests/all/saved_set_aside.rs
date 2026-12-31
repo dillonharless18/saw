@@ -4,7 +4,7 @@ use std::time::{Duration, SystemTime};
 
 use common::{BAR, C4, E4, FIXTURE_CLIP_START, G4, QUARTER, kinds, labelled, project_with};
 use saw_core::storage::{self, ChatEntry, PastProposal, PastSettingsChange, Speaker};
-use saw_core::{BarsCopy, Clip, Command, CommandError, MAX_TRACKS, Note, NoteRef, NotesWrite, PADS, Pad, Project, Session, SetAside, Sound, Takes, TimelineNote, TrackId, Transform, TransformTarget, WhySetAside, WriteError};
+use saw_core::{BarsCopy, Clip, Command, CommandError, Locks, MAX_TRACKS, Note, NoteRef, NotesWrite, PADS, Pad, Project, Session, SetAside, Sound, Takes, TimelineNote, TrackId, Transform, TransformTarget, WhySetAside, WriteError};
 
 const AT: Duration = Duration::from_nanos(1_764_590_400_123_456_789);
 
@@ -128,7 +128,7 @@ fn a_set_aside_proposals_rows_keep_each_tracks_name_count_and_kinds() {
     let rows = |kept: &[SetAside]| -> Vec<Vec<Row>> {
         kept.iter()
             .map(|kept| {
-                kept.proposal.rows().iter().map(|row| {
+                kept.proposal.rows(&Locks::none()).iter().map(|row| {
                     let part = row.part.expect("a row has its part");
                     (row.name.to_string(), part.changed.notes, kinds(part))
                 })
@@ -542,7 +542,7 @@ fn a_kept_part_brought_back_counts_on_its_card_every_note_its_accept_takes_away_
     let id = session.bring_back(1).unwrap().id;
     let card = session.proposal().unwrap();
     let counted: usize = card.picked().iter().map(|part| part.changed.notes).sum();
-    let in_words = card.picked_in_words();
+    let in_words = card.picked_in_words(&session.project().locks());
     session.accept(id).unwrap();
     let left = session.project().timeline_notes().len();
 
@@ -559,10 +559,10 @@ fn a_kept_parts_row_and_claudes_list_count_what_bringing_it_back_would_change_no
     let mut session = Session::new(project);
     session.keep_set_aside(chat_keeping(part).unwrap().set_aside, []);
 
-    let row = session.set_aside_now()[0].card().picked_in_words();
+    let row = session.set_aside_now()[0].card().picked_in_words(&Locks::none());
     let listed = session.set_aside_in_words(SystemTime::UNIX_EPOCH);
     session.bring_back(1).unwrap();
-    let opened = session.proposal().unwrap().picked_in_words();
+    let opened = session.proposal().unwrap().picked_in_words(&session.project().locks());
 
     assert_eq!(row, format!("\"Synth\": {before} note(s) ({} removed, 1 harder)", before - 1));
     assert_eq!(row, opened);

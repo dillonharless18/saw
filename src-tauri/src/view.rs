@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::ops::Range;
 
-use saw_core::{Arrangement, Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, Lyric, MissingAudio, Note, NoteId, NoteRef, Output, PADS, Pad, PaneWidths, Part, PickedRow, PlaceMark, PluginRef, Project, ProjectLens, Proposal, REST_VOLUME, RecordInput, SOUNDS, Section, SectionId, SectionKind, Session, Sound, StripKey, TimeSignature, TimelineNote, ToolbarItem, Track, TrackColour, TrackHeads, TrackId, TrackJoins, TrackSetting, Variation, Which, WhySetAside, WordStresses};
+use saw_core::{Arrangement, Automated, AutomationPoint, BringBackError, Changed, Clip, ClipContent, ClipId, ClipOnTimeline, Command, CommandError, Curve, CurveEdit, Cycling, Hearing, KINDS_OF_CHANGE, Key, KeptNow, KindOfChange, Locks, Lyric, MissingAudio, Note, NoteId, NoteRef, Output, PADS, Pad, PaneWidths, Part, PickedRow, PlaceMark, PluginRef, Project, ProjectLens, Proposal, REST_VOLUME, RecordInput, SOUNDS, Section, SectionId, SectionKind, Session, Sound, StripKey, TimeSignature, TimelineNote, ToolbarItem, Track, TrackColour, TrackHeads, TrackId, TrackJoins, TrackSetting, Variation, Which, WhySetAside, WordStresses};
 use serde::{Deserialize, Serialize};
 
 use crate::built_in_effects::as_added;
@@ -209,8 +209,8 @@ pub(crate) struct PickRowView {
     pub(crate) summary: String,
 }
 
-pub(crate) fn rows_of(proposal: &Proposal) -> Vec<PickRowView> {
-    proposal.rows().iter().map(PickRowView::of).collect()
+pub(crate) fn rows_of(proposal: &Proposal, locks: &Locks) -> Vec<PickRowView> {
+    proposal.rows(locks).iter().map(PickRowView::of).collect()
 }
 
 impl PickRowView {
@@ -238,7 +238,7 @@ impl SetAsideView {
             why: kept.why.into(),
             picked_for_all: proposal.picked_for_every_track(),
             variations: proposal.variations.iter().map(VariationView::of).collect(),
-            tracks: rows_of(proposal),
+            tracks: rows_of(proposal, &Locks::none()),
             cant_bring_back: kept_now.refusal().map(BringBackError::shown),
         }
     }
@@ -275,7 +275,7 @@ impl ProposalView {
             id: proposal.id,
             variations: proposal.variations.iter().map(VariationView::of).collect(),
             picked_for_all: proposal.picked_for_every_track(),
-            tracks: rows_of(proposal),
+            tracks: rows_of(proposal, &session.project().locks()),
             parts: session.parts_taken().iter().map(|part| PartView::of(part, session.project().clips_made_by(part))).collect(),
             only_bars: proposal.picks.bars().map(|(start, end)| TickRange::of(start..end)),
             bars_accepted: session.bars_accepted().into_iter().map(|(start, end)| TickRange::of(start..end)).collect(),

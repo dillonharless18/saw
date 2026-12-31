@@ -342,7 +342,7 @@ fn a_proposal_open_when_its_track_is_kept_out_stays_open_and_accepting_takes_the
     lock(&mut s, synth, true);
 
     let open = s.proposal().expect("it stays open");
-    let rows = open.rows();
+    let rows = open.rows(&s.project().locks());
     assert_eq!(rows.iter().map(|row| (row.track, row.left_out, row.kept_out)).collect::<Vec<_>>(), [(synth, true, true), (bass, false, false)]);
     assert_eq!(heard_on(&s, synth), 2, "what is heard is what Accept does");
     s.accept(id).unwrap();
@@ -360,7 +360,7 @@ fn letting_ai_back_in_takes_the_track_back_into_the_open_proposal() {
     lock(&mut s, synth, true);
     lock(&mut s, synth, false);
 
-    let rows = s.proposal().unwrap().rows();
+    let rows = s.proposal().unwrap().rows(&s.project().locks());
     assert_eq!(rows.iter().map(|row| row.left_out).collect::<Vec<_>>(), [false, true], "the user's own pick stays");
 }
 
@@ -373,7 +373,7 @@ fn an_undo_of_the_switch_keeps_the_open_proposal_and_takes_the_track_back_in() {
     s.undo().unwrap();
 
     assert_eq!(s.proposal().map(|open| open.id), Some(id));
-    assert!(s.proposal().unwrap().rows().iter().all(|row| !row.left_out));
+    assert!(s.proposal().unwrap().rows(&s.project().locks()).iter().all(|row| !row.left_out));
 }
 
 #[test]
@@ -400,7 +400,7 @@ fn claude_cannot_take_a_kept_out_track_back_into_the_proposal() {
 
     assert!(matches!(refused, PickError::KeptOut(_)));
     assert!(refused.to_string().contains(KEPT_OUT_OF_SYNTH));
-    assert!(s.proposal().unwrap().rows()[0].left_out);
+    assert!(s.proposal().unwrap().rows(&s.project().locks())[0].left_out);
 }
 
 #[test]
@@ -412,7 +412,7 @@ fn claude_adding_to_an_open_proposal_on_another_track_keeps_the_kept_out_part_to
     let joined = s.write_notes(NotesWrite { into: Some(id), ..NotesWrite::new("Bass", 6, 6, "6.1.000 D2 1/4 v100") });
 
     assert!(joined.is_ok(), "{:?}", joined.map(drop));
-    assert!(s.proposal().unwrap().rows()[0].kept_out);
+    assert!(s.proposal().unwrap().rows(&s.project().locks())[0].kept_out);
 }
 
 #[test]
@@ -438,7 +438,7 @@ fn undoing_and_redoing_an_accepted_piece_keeps_a_kept_out_track_out_of_the_propo
     lock(&mut s, synth, true);
     assert!(s.take_only_bars(id, Some((5, 5))));
     s.accept(id).unwrap();
-    let kept_out_rows = |s: &Session| s.proposal().expect("open").rows().iter().map(|row| (row.track, row.kept_out)).collect::<Vec<_>>();
+    let kept_out_rows = |s: &Session| s.proposal().expect("open").rows(&s.project().locks()).iter().map(|row| (row.track, row.kept_out)).collect::<Vec<_>>();
 
     s.undo().unwrap();
 
@@ -448,4 +448,34 @@ fn undoing_and_redoing_an_accepted_piece_keeps_a_kept_out_track_out_of_the_propo
     s.accept(id).unwrap();
     assert_eq!(synth_notes(&s, synth).len(), 2, "the kept-out track is as it was");
     assert_eq!(s.project().timeline_notes().iter().filter(|note| note.track == bass).count(), 2);
+}
+
+#[test]
+fn a_proposal_set_aside_while_its_track_is_kept_out_and_brought_back_after_ai_is_let_in_is_taken_whole() {
+    let Song { mut s, synth, .. } = synth_and_bass();
+    let id = s.write_notes(NotesWrite::new("Synth", 5, 5, "5.1.000 E4 1/4 v100")).unwrap().id;
+    lock(&mut s, synth, true);
+    s.reject();
+    lock(&mut s, synth, false);
+
+    let brought = s.bring_back(id).expect("AI is let in").id;
+
+    assert!(s.proposal().unwrap().rows(&s.project().locks()).iter().all(|row| !row.kept_out && !row.left_out));
+    s.accept(brought).expect("nothing is kept out");
+    assert_eq!(synth_notes(&s, synth).len(), 3);
+}
+
+#[test]
+fn claude_proposing_the_same_part_again_on_a_kept_out_track_keeps_it_out_of_the_new_proposal() {
+    let Song { mut s, synth, .. } = synth_and_bass();
+    let on_synth = || NotesWrite::new("Synth", 5, 5, "5.1.000 E4 1/4 v100");
+    s.write_notes(on_synth()).unwrap();
+    lock(&mut s, synth, true);
+
+    let again = s.write_notes(on_synth()).expect("the part is held open").id;
+
+    assert!(s.proposal().unwrap().rows(&s.project().locks())[0].kept_out);
+    let refused = s.accept(again).expect_err("kept out");
+    assert!(matches!(&refused, CommandError::KeptOut(kept_out) if kept_out.tracks == ["Synth"]), "{refused:?}");
+    assert_eq!(synth_notes(&s, synth).len(), 2);
 }

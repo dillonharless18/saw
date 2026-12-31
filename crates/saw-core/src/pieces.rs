@@ -1,5 +1,5 @@
 use crate::some_bars::Bars;
-use crate::{Hearing, Proposal, TrackId};
+use crate::{Hearing, Locks, Proposal, TrackId};
 
 #[derive(Debug, Clone)]
 pub(crate) struct Piece {
@@ -14,15 +14,15 @@ pub(crate) struct Piece {
 }
 
 impl Piece {
-    pub(crate) fn undoes_back_to_before<'a>(&self, open: Option<&Proposal>, mut kept: impl Iterator<Item = &'a Proposal>, next_proposal_id: u32) -> bool {
+    pub(crate) fn undoes_back_to_before<'a>(&self, open: Option<&Proposal>, mut kept: impl Iterator<Item = &'a Proposal>, next_proposal_id: u32, locks: &Locks) -> bool {
         match open {
             Some(open) => same_proposal(open, &self.rest),
-            None => next_proposal_id == self.next_proposal_id && kept.all(|kept| self.left(kept)),
+            None => next_proposal_id == self.next_proposal_id && kept.all(|kept| self.left(kept, locks)),
         }
     }
 
-    fn left(&self, kept: &Proposal) -> bool {
-        same_proposal(kept, &self.rest) || self.rest.left_out_rest().is_some_and(|left_out| same_proposal(kept, &left_out))
+    fn left(&self, kept: &Proposal, locks: &Locks) -> bool {
+        same_proposal(kept, &self.rest) || self.rest.left_out_rest(locks).is_some_and(|left_out| same_proposal(kept, &left_out))
     }
 
     pub(crate) fn redone_from<'a>(&self, open: Option<&Proposal>, mut kept: impl Iterator<Item = &'a Proposal>, next_proposal_id: u32) -> Option<RedoneFrom> {
@@ -32,8 +32,8 @@ impl Piece {
         }
     }
 
-    pub(crate) fn left_to_set_aside(&self) -> Option<Proposal> {
-        if self.rest.takes_a_row() { Some(self.rest.clone()) } else { self.rest.left_out_rest() }
+    pub(crate) fn left_to_set_aside(&self, locks: &Locks) -> Option<Proposal> {
+        if self.rest.takes_a_row(locks) { Some(self.rest.clone()) } else { self.rest.left_out_rest(locks) }
     }
 }
 
@@ -88,23 +88,23 @@ mod tests {
     #[test]
     fn a_piece_undoes_back_while_its_rest_is_open_as_it_left_it() {
         let piece = piece(1);
-        assert!(piece.undoes_back_to_before(Some(&proposal(3, &["a"])), [].into_iter(), 4));
-        assert!(!piece.undoes_back_to_before(Some(&proposal(3, &["a", "c"])), [].into_iter(), 4));
-        assert!(!piece.undoes_back_to_before(Some(&proposal(4, &["a"])), [].into_iter(), 5));
+        assert!(piece.undoes_back_to_before(Some(&proposal(3, &["a"])), [].into_iter(), 4, &Locks::none()));
+        assert!(!piece.undoes_back_to_before(Some(&proposal(3, &["a", "c"])), [].into_iter(), 4, &Locks::none()));
+        assert!(!piece.undoes_back_to_before(Some(&proposal(4, &["a"])), [].into_iter(), 5, &Locks::none()));
     }
 
     #[test]
     fn a_piece_undoes_back_with_nothing_open_while_no_proposal_opened_since() {
         let piece = piece(1);
-        assert!(piece.undoes_back_to_before(None, [].into_iter(), 4));
-        assert!(!piece.undoes_back_to_before(None, [].into_iter(), 5));
+        assert!(piece.undoes_back_to_before(None, [].into_iter(), 4, &Locks::none()));
+        assert!(!piece.undoes_back_to_before(None, [].into_iter(), 5, &Locks::none()));
     }
 
     #[test]
     fn a_piece_undoes_back_with_nothing_open_only_over_its_own_rest_set_aside() {
         let piece = piece(1);
-        assert!(piece.undoes_back_to_before(None, [&proposal(3, &["a"])].into_iter(), 4));
-        assert!(!piece.undoes_back_to_before(None, [&proposal(3, &["a", "joined"])].into_iter(), 4));
+        assert!(piece.undoes_back_to_before(None, [&proposal(3, &["a"])].into_iter(), 4, &Locks::none()));
+        assert!(!piece.undoes_back_to_before(None, [&proposal(3, &["a", "joined"])].into_iter(), 4, &Locks::none()));
     }
 
     #[test]

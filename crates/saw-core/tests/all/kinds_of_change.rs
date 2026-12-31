@@ -188,7 +188,7 @@ fn claude_reads_the_rows_in_words_from_the_same_list_as_the_card() {
     let mut s = synth_with_c4_and_e4_in_bar_3_and_g4_in_bar_4();
     s.write_notes(NotesWrite::new("Synth", 3, 3, "3.1.000 C4 1/4 v100\n3.3.000 G4 1/4 v100")).unwrap();
 
-    assert_eq!(s.proposal().unwrap().picked_in_words(), "\"Synth\": 2 note(s) (1 new, 1 removed)");
+    assert_eq!(s.proposal().unwrap().picked_in_words(&s.project().locks()), "\"Synth\": 2 note(s) (1 new, 1 removed)");
 }
 
 #[test]
@@ -196,7 +196,7 @@ fn a_proposal_that_changes_nothing_says_so_in_words() {
     let mut s = synth_with_c4_and_e4_in_bar_3_and_g4_in_bar_4();
     s.write_notes(NotesWrite::new("Synth", 3, 3, "3.1.000 C4 1/4 v100\n3.2.000 E4 1/4 v90")).unwrap();
 
-    assert_eq!(s.proposal().unwrap().picked_in_words(), "no note changes");
+    assert_eq!(s.proposal().unwrap().picked_in_words(&s.project().locks()), "no note changes");
 }
 
 #[test]

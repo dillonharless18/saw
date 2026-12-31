@@ -6,7 +6,7 @@ use crate::notation::{bars_long, join_with_and, quoted_name};
 use crate::session::PLAIN;
 use crate::set_aside::{KeptNow, WhySetAside, open_proposal_set_aside_in_words};
 use crate::transform::whole_bars_holding;
-use crate::{Note, NoteRef, Part, Project, Proposal, Takes, TimelineNote, Variation};
+use crate::{Locks, Note, NoteRef, Part, Project, Proposal, Takes, TimelineNote, Variation};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum BringBackError {
@@ -235,7 +235,7 @@ fn kept_in_words(kept_now: &KeptNow, ticks_per_bar: u64, now: SystemTime) -> Str
     let why = kept.why.in_words();
     let ago = ago_in_words(kept.set_aside_at, now);
     let whether = whether_in_words(kept_now.refusal());
-    let shown = proposal.picked_in_words();
+    let shown = proposal.picked_in_words(&Locks::none());
     let from = proposal.by.app_in_words().map_or_else(String::new, |app| format!("from {app}, "));
     format!("{}: {from}{variations}{tracks}, {bars}; the card shows {shown}; {why} {ago}; {whether}", proposal.id)
 }

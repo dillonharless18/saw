@@ -3,7 +3,7 @@ use crate::common;
 use std::time::{Duration, SystemTime};
 
 use common::{BAR, C4, E4, FIXTURE_CLIP_START, G4, QUARTER, project_with};
-use saw_core::{BarsCopy, Clip, Note, NotesWrite, Proposal, Session, Transform, TransformTarget};
+use saw_core::{BarsCopy, Clip, Locks, Note, NotesWrite, Proposal, Session, Transform, TransformTarget};
 
 const BUSY_SYNTH: &str = "A busier synth line, climbing to G.";
 const ROOTS: &str = "The bass holds the root under each chord.";
@@ -26,7 +26,7 @@ fn copy_of_bar_3(track: Option<&'static str>, summary: &'static str, into: Optio
 }
 
 fn summaries(proposal: &Proposal) -> Vec<(String, String)> {
-    proposal.rows().iter().map(|row| (row.name.to_string(), row.part.map_or(String::new(), |part| part.summary.clone()))).collect()
+    proposal.rows(&Locks::none()).iter().map(|row| (row.name.to_string(), row.part.map_or(String::new(), |part| part.summary.clone()))).collect()
 }
 
 fn summaries_open(s: &Session) -> Vec<(String, String)> {

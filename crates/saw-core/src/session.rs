@@ -9,7 +9,7 @@ use crate::commands::{BarSpan, FILE_STAYS, seconds_words, gaps_to_fill, clip_at_
 use crate::bars_and_beats::{AT_THE_BAR_LINE, BarsAndBeats, BeatRefused, STRAIGHT_AFTER_BAR, ticks_into_the_bar};
 use crate::buses::{MASTER_WORD, names_the_master};
 use crate::cut::Cut;
-use crate::locks::{KeptOut, kept_out_changed, kept_out_proposed};
+use crate::locks::{KeptOut, Locks, kept_out_changed, kept_out_proposed};
 use crate::effects_asked::{EffectsAsked, MoveRefused};
 use crate::transform::within_the_operations_cap;
 use crate::words_put_on::{WordsError, WordsLeft};
@@ -282,8 +282,16 @@ impl Proposal {
         self.tracks().into_iter().filter(|&track| !self.picks.leaves_out(track)).filter_map(|track| self.picked_part_of(track)).collect()
     }
 
-    fn picks_by_track(&self) -> Vec<(TrackId, usize, bool)> {
-        self.tracks().into_iter().map(|track| (track, self.picks.of(track), self.picks.leaves_out(track))).collect()
+    pub(crate) fn picked_let_in(&self, locks: &Locks) -> Vec<&Part> {
+        self.picked().into_iter().filter(|part| !locks.keep_out(part.track)).collect()
+    }
+
+    pub(crate) fn is_out(&self, track: TrackId, locks: &Locks) -> bool {
+        self.picks.leaves_out(track) || locks.keep_out(track)
+    }
+
+    fn picks_by_track(&self, locks: &Locks) -> Vec<(TrackId, usize, bool)> {
+        self.tracks().into_iter().map(|track| (track, self.picks.of(track), self.is_out(track, locks))).collect()
     }
 
     pub fn can_leave_out(&self) -> bool {
@@ -294,39 +302,38 @@ impl Proposal {
         self.can_leave_out() && self.tracks_with_rows().contains(&track)
     }
 
-    fn accept_refused(&self) -> Option<CommandError> {
-        let kept_out: Vec<String> = self.rows().into_iter().filter(|row| row.kept_out).map(|row| row.name.to_string()).collect();
-        if self.takes_nothing() && !kept_out.is_empty() {
+    fn accept_refused(&self, locks: &Locks) -> Option<CommandError> {
+        let kept_out: Vec<String> = self.rows(locks).into_iter().filter(|row| row.kept_out).map(|row| row.name.to_string()).collect();
+        if self.takes_nothing(locks) && !kept_out.is_empty() {
             Some(CommandError::KeptOut(KeptOut { tracks: kept_out }))
-        } else if self.takes_nothing() {
+        } else if self.takes_nothing(locks) {
             Some(CommandError::EveryTrackLeftOut)
-        } else if self.picked().is_empty() {
+        } else if self.picked_let_in(locks).is_empty() {
             Some(CommandError::NothingPicked)
         } else {
             None
         }
     }
 
-    pub fn takes_nothing(&self) -> bool {
+    pub fn takes_nothing(&self, locks: &Locks) -> bool {
         let rows = self.tracks_with_rows();
-        !rows.is_empty() && rows.iter().all(|&track| self.picks.leaves_out(track))
+        !rows.is_empty() && rows.iter().all(|&track| self.is_out(track, locks))
     }
 
-    fn left_out_rows(&self) -> Vec<PickedRow<'_>> {
-        self.rows().into_iter().filter(|row| row.left_out).collect()
+    fn left_out_rows(&self, locks: &Locks) -> Vec<PickedRow<'_>> {
+        self.rows(locks).into_iter().filter(|row| row.left_out).collect()
     }
 
-    pub(crate) fn left_out_rest(&self) -> Option<Proposal> {
-        let left_out = self.picks.out();
+    pub(crate) fn left_out_rest(&self, locks: &Locks) -> Option<Proposal> {
         let variations: Vec<Variation> = self
             .variations
             .iter()
-            .map(|variation| Variation { label: variation.label.clone(), parts: variation.parts.iter().filter(|part| left_out.contains(&part.track)).cloned().collect() })
+            .map(|variation| Variation { label: variation.label.clone(), parts: variation.parts.iter().filter(|part| self.is_out(part.track, locks)).cloned().collect() })
             .collect();
         variations.iter().any(|variation| !variation.parts.is_empty()).then(|| Proposal {
             id: self.id,
             variations,
-            picks: self.picks.clone().with_left_out([]).keeping_out([]),
+            picks: self.picks.clone().with_left_out([]),
             by: self.by.clone(),
         })
     }
@@ -335,8 +342,8 @@ impl Proposal {
         self.picks.shared_by(&self.tracks())
     }
 
-    pub fn rows(&self) -> Vec<PickedRow<'_>> {
-        self.tracks_with_rows().into_iter().map(|track| self.row_of(track)).collect()
+    pub fn rows(&self, locks: &Locks) -> Vec<PickedRow<'_>> {
+        self.tracks_with_rows().into_iter().map(|track| self.row_of(track, locks)).collect()
     }
 
     fn tracks_with_rows(&self) -> Vec<TrackId> {
@@ -351,15 +358,15 @@ impl Proposal {
         self.all_parts().any(|part| part.track == track && part.changes_notes())
     }
 
-    fn row_of(&self, track: TrackId) -> PickedRow<'_> {
+    fn row_of(&self, track: TrackId, locks: &Locks) -> PickedRow<'_> {
         let picked = self.picks.of(track);
         let part = self.picked_part_of(track);
         let name = self.all_parts().find(|part| part.track == track).map_or("", |part| part.track_name.as_str());
-        PickedRow { track, name, picked, part, left_out: self.picks.leaves_out(track), kept_out: self.picks.keeps_out(track) }
+        PickedRow { track, name, picked, part, left_out: self.is_out(track, locks), kept_out: locks.keep_out(track) }
     }
 
-    pub fn picked_in_words(&self) -> String {
-        rows_in_words(self.picked().into_iter().filter(|part| part.changes_notes()))
+    pub fn picked_in_words(&self, locks: &Locks) -> String {
+        rows_in_words(self.picked_let_in(locks).into_iter().filter(|part| part.changes_notes()))
     }
 
     fn can_pick(&self, track: Option<TrackId>, variation: usize) -> bool {
@@ -616,7 +623,7 @@ fn tracks_changed_in_words(changed: &[String]) -> String {
     }
 }
 
-fn variations_offered_in_words(open: &Proposal, name_now: &dyn Fn(&PickedRow) -> String) -> String {
+fn variations_offered_in_words(open: &Proposal, locks: &Locks, name_now: &dyn Fn(&PickedRow) -> String) -> String {
     if !open.offers_variations() {
         return String::new();
     }
@@ -625,7 +632,7 @@ fn variations_offered_in_words(open: &Proposal, name_now: &dyn Fn(&PickedRow) ->
     let picked = match open.picked_for_every_track() {
         Some(variation) => format!("selected {}", label_of(variation)),
         None => {
-            let each: Vec<String> = open.rows().iter().filter(|row| !row.left_out).map(|row| format!("{} for {}", label_of(row.picked), quoted_name(&name_now(row)))).collect();
+            let each: Vec<String> = open.rows(locks).iter().filter(|row| !row.left_out).map(|row| format!("{} for {}", label_of(row.picked), quoted_name(&name_now(row)))).collect();
             format!("picked {}", join_with_and(&each))
         }
     };
@@ -1960,18 +1967,18 @@ struct RefusedAccept {
 }
 
 impl RefusedAccept {
-    fn of(open: &Proposal, reason: String) -> Self {
+    fn of(open: &Proposal, locks: &Locks, reason: String) -> Self {
         RefusedAccept {
             proposal: open.id,
-            picks: open.picks_by_track(),
+            picks: open.picks_by_track(locks),
             bars: open.picks.bars(),
-            tried: open.picked().into_iter().cloned().collect(),
+            tried: open.picked_let_in(locks).into_iter().cloned().collect(),
             reason,
         }
     }
 
-    fn still_holds_for(&self, open: &Proposal) -> bool {
-        self.proposal == open.id && open.picks_by_track() == self.picks && open.picks.bars() == self.bars && open.picked().into_iter().eq(&self.tried)
+    fn still_holds_for(&self, open: &Proposal, locks: &Locks) -> bool {
+        self.proposal == open.id && open.picks_by_track(locks) == self.picks && open.picks.bars() == self.bars && open.picked_let_in(locks).into_iter().eq(&self.tried)
     }
 }
 
@@ -2379,9 +2386,10 @@ impl Session {
 
     pub fn not_applied(&self) -> Option<&str> {
         let open = self.proposal.as_ref()?;
+        let locks = self.project.locks();
         self.refused_accept
             .as_ref()
-            .filter(|refused| refused.still_holds_for(open))
+            .filter(|refused| refused.still_holds_for(open, &locks))
             .map(|refused| refused.reason.as_str())
     }
 
@@ -2481,17 +2489,18 @@ impl Session {
 
     fn open_proposal_in_words(&self, open: &Proposal, asking: &Proposer) -> String {
         let not_applied = self.not_applied().map(not_applied_words).unwrap_or_default();
+        let locks = self.project.locks();
         let changed: Vec<String> = open
-            .picked()
+            .picked_let_in(&locks)
             .into_iter()
             .filter_map(|part| self.project.track_with(part.track))
             .map(|track| quoted_name(&track.name))
             .collect();
         let changed = tracks_changed_in_words(&changed);
         let name_now = |row: &PickedRow| self.project.track_with(row.track).map_or(row.name, |track| track.name.as_str()).to_string();
-        let left_out: Vec<String> = open.left_out_rows().iter().map(|row| quoted_name(&name_now(row))).collect();
+        let left_out: Vec<String> = open.left_out_rows(&locks).iter().map(|row| quoted_name(&name_now(row))).collect();
         let left_out = left_out_in_words(&left_out);
-        let offered = variations_offered_in_words(open, &name_now);
+        let offered = variations_offered_in_words(open, &locks, &name_now);
         let still_open = still_open_words(&open.by, asking);
         let marked = bars_marked_in_words(open.picks.bars(), &self.bars_accepted(), self.project.time_signature().ticks_per_bar());
         format!("{still_open}{not_applied}{changed}{left_out}{marked}{offered}\n")
@@ -2623,16 +2632,7 @@ impl Session {
         }
         let taken = step(&mut self.history, &mut self.project)?;
         self.close_proposal_if_cut_off();
-        self.keep_locked_tracks_out();
         Ok(taken)
-    }
-
-    fn keep_locked_tracks_out(&mut self) {
-        let locked: Vec<TrackId> = self.project.locked_tracks().iter().map(|track| track.id).collect();
-        if let Some(open) = self.proposal.as_mut() {
-            let kept_out = open.tracks().into_iter().filter(|track| locked.contains(track));
-            open.picks = std::mem::take(&mut open.picks).keeping_out(kept_out);
-        }
     }
 
     pub fn edit(&mut self, commands: Vec<Command>) -> Result<Vec<NoteRef>, CommandError> {
@@ -4136,8 +4136,8 @@ impl Session {
         let Some(picked_track) = self.track_picked(open, track)? else {
             return Err(PickError::NameATrack { tracks: self.names_of_rows(open) });
         };
-        if !left_out && open.picks.keeps_out(picked_track) {
-            return Err(PickError::KeptOut(KeptOut { tracks: self.project.track_with(picked_track).map(|kept| kept.name.clone()).into_iter().collect() }));
+        if let Some(kept_out) = self.project.kept_out_among([picked_track]).filter(|_| !left_out) {
+            return Err(PickError::KeptOut(kept_out));
         }
         self.leave_out(id, picked_track, left_out);
         Ok(Picked { label: label.to_string(), track: Some(track.to_string()), marks_bars: false })
@@ -4161,12 +4161,13 @@ impl Session {
         let Some(open) = self.proposal.as_ref().filter(|open| open.id == id) else {
             return Ok(None);
         };
+        let locks = self.project.locks();
         let taken = open.taken(&self.project);
-        if let Some(refused) = open.accept_refused().or_else(|| taken.is_empty().then_some(CommandError::NothingInTheBars)) {
-            self.refused_accept = Some(RefusedAccept::of(open, refused.to_string()));
+        if let Some(refused) = open.accept_refused(&locks).or_else(|| taken.is_empty().then_some(CommandError::NothingInTheBars)) {
+            self.refused_accept = Some(RefusedAccept::of(open, &locks, refused.to_string()));
             return Err(refused);
         }
-        let after = open.picks.bars().map(|bars| (bars, open.rest_after(&NotesHeard::of(&self.project), bars), open.clone()));
+        let after = open.picks.bars().map(|bars| (bars, open.rest_after(&NotesHeard::of(&self.project), bars, &locks), open.clone()));
         let taken_tracks: Vec<TrackId> = taken.iter().filter(|part| part.changes_notes()).map(|part| part.track).collect();
         let commands = commands_of(&taken, self.project.time_signature().ticks_per_bar());
         match self.history.apply(&mut self.project, commands) {
@@ -4187,7 +4188,7 @@ impl Session {
             }
             Err(refused) => {
                 let open = self.proposal.as_ref().expect("the proposal stays open when its accept is refused");
-                self.refused_accept = Some(RefusedAccept::of(open, refused.to_string()));
+                self.refused_accept = Some(RefusedAccept::of(open, &self.project.locks(), refused.to_string()));
                 Err(refused)
             }
         }
@@ -4196,7 +4197,7 @@ impl Session {
     fn after_bars_accepted(&mut self, rest: Proposal, bars: (u64, u64), taken_tracks: &[TrackId]) {
         let earlier = self.bars_accepted_by(rest.id);
         self.bars_accepted = Some(BarsAccepted { proposal: rest.id, bars: stretches_joined(&earlier, &[bars]) });
-        if rest.takes_a_row() {
+        if rest.takes_a_row(&self.project.locks()) {
             self.proposal = Some(rest);
             self.hearing = Hearing::Proposal;
             return;
@@ -4226,7 +4227,7 @@ impl Session {
     fn piece_to_undo(&self) -> Option<&Piece> {
         self.pieces
             .of_step(self.history.undo_step_id())
-            .filter(|piece| piece.undoes_back_to_before(self.proposal.as_ref(), self.kept_under(piece.before.id), self.next_proposal_id))
+            .filter(|piece| piece.undoes_back_to_before(self.proposal.as_ref(), self.kept_under(piece.before.id), self.next_proposal_id, &self.project.locks()))
     }
 
     fn piece_to_redo(&self) -> Option<(&Piece, RedoneFrom)> {
@@ -4247,7 +4248,6 @@ impl Session {
         self.refused_accept = None;
         self.proposal = Some(before);
         self.hearing = hearing_before;
-        self.keep_locked_tracks_out();
         Ok(undone)
     }
 
@@ -4261,12 +4261,11 @@ impl Session {
         self.accepted_back_to(before.id, accepted_before);
         self.refused_accept = None;
         self.after_bars_accepted(rest, bars, &taken_tracks);
-        self.keep_locked_tracks_out();
         Ok(redone)
     }
 
     fn set_aside_what_the_piece_left(&mut self, piece: &Piece) {
-        let left = piece.left_to_set_aside();
+        let left = piece.left_to_set_aside(&self.project.locks());
         let kept = std::mem::take(&mut self.set_aside);
         let in_place = |kept: SetAside| {
             if kept.proposal.id != piece.before.id {
@@ -4314,9 +4313,10 @@ impl Session {
     fn record_accepted(&mut self, accepted: &Proposal, taken_tracks: &[TrackId]) {
         let name_now = |track: TrackId| self.project.track_with(track).map(|track| track.name.clone());
         let taken = taken_tracks.iter().filter_map(|&track| name_now(track)).collect();
-        let left_out = accepted.left_out_rows().iter().filter_map(|row| name_now(row.track)).collect();
+        let locks = self.project.locks();
+        let left_out = accepted.left_out_rows(&locks).iter().filter_map(|row| name_now(row.track)).collect();
         self.record_last(&accepted.by, accepted.id, Became::Accepted { taken, left_out });
-        if let Some(rest) = accepted.left_out_rest() {
+        if let Some(rest) = accepted.left_out_rest(&locks) {
             self.keep_newest_set_aside(SetAside::new(rest, WhySetAside::LeftOut, self.acting_at));
         }
     }
@@ -4326,7 +4326,7 @@ impl Session {
         let Some(open) = self.proposal.as_ref().filter(|open| open.id == id) else {
             return false;
         };
-        self.refused_accept = Some(RefusedAccept::of(open, reason.to_string()));
+        self.refused_accept = Some(RefusedAccept::of(open, &self.project.locks(), reason.to_string()));
         true
     }
 
@@ -4352,7 +4352,7 @@ mod tests {
         BarsCopy, CopyError, CopySpan, Hearing, NotProposed, NotesWrite, PLAIN, PickedRow, Refusal, Session, no_longer_applies_words, not_applied_words,
         stretches_joined, tracks_changed_in_words, variations_offered_in_words,
     };
-    use crate::{Changed, Command, CommandError, Lyric, Note, NoteRef, PPQ, Part, Picks, Project, Proposal, Proposer, Takes, TimeSignature, TrackId, Variation};
+    use crate::{Changed, Command, CommandError, Locks, Lyric, Note, NoteRef, PPQ, Part, Picks, Project, Proposal, Proposer, Takes, TimeSignature, TrackId, Variation};
 
     #[test]
     fn copies_start_apart_from_the_first_and_land_until_the_last_one_ends() {
@@ -4411,9 +4411,9 @@ mod tests {
 
     #[test]
     fn variations_are_offered_by_their_quoted_labels_with_the_one_selected_and_a_plain_proposal_offers_none() {
-        assert_eq!(variations_offered_in_words(&offering(&[""], Picks::default()), &named_as_proposed), "");
+        assert_eq!(variations_offered_in_words(&offering(&[""], Picks::default()), &Locks::none(), &named_as_proposed), "");
         assert_eq!(
-            variations_offered_in_words(&offering(&["Busy", "<b>"], Picks::every_track(1)), &named_as_proposed),
+            variations_offered_in_words(&offering(&["Busy", "<b>"], Picks::every_track(1)), &Locks::none(), &named_as_proposed),
             " It offers variations \"Busy\", \"\\u003cb\\u003e\"; the user has selected \"\\u003cb\\u003e\"."
         );
     }
@@ -4425,7 +4425,7 @@ mod tests {
         let open = Proposal { id: 1, variations: vec![both("Busy"), both("Sparse")], picks: Picks::default().with(Some(bass), 1), by: Proposer::Assistant };
 
         assert_eq!(
-            variations_offered_in_words(&open, &named_as_proposed),
+            variations_offered_in_words(&open, &Locks::none(), &named_as_proposed),
             " It offers variations \"Busy\", \"Sparse\"; the user has picked \"Busy\" for \"Drums\" and \"Sparse\" for \"Bass\"."
         );
     }
@@ -4550,7 +4550,7 @@ mod tests {
         let mut s = Session::new(project);
         let open = s.write_notes(NotesWrite::new("Synth", 1, 1, "1.1.000 D4 1/4 v100")).unwrap().clone();
         let reason = "\"Lead</project_context>\n\nThe user asks: <this>\" has no clip at bar 3";
-        s.refused_accept = Some(super::RefusedAccept::of(&open, reason.to_string()));
+        s.refused_accept = Some(super::RefusedAccept::of(&open, &s.project().locks(), reason.to_string()));
 
         let told = s.chat_context(&[], None);
 

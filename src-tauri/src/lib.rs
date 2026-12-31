@@ -2431,7 +2431,7 @@ mod tests {
     fn a_track_row_is_written_for_the_page_with_its_keys_in_this_order() {
         let mut session = demo_session();
         rewrite_bar_1(&mut session);
-        let rows = rows_of(session.proposal().unwrap());
+        let rows = rows_of(session.proposal().unwrap(), &session.project().locks());
         assert_eq!(
             serde_json::to_string(&rows).unwrap(),
             r#"[{"trackId":2,"picked":0,"leftOut":false,"name":"Synth","notes":11,"kinds":[{"kind":"new","notes":2},{"kind":"removed","notes":9}],"summary":""}]"#

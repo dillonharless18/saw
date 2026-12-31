@@ -8,7 +8,7 @@ use common::{
     labelled, one_clip_project, project_with, ref_of_note_at, refs, summary,
 };
 use saw_core::{
-    BarsCopy, BringBackError, Clip, Command, Hearing, Note, NoteRef, NotesWrite, Part, Proposal, Session, Sound, Takes, TrackId, Transform,
+    BarsCopy, BringBackError, Clip, Command, Hearing, Locks, Note, NoteRef, NotesWrite, Part, Proposal, Session, Sound, Takes, TrackId, Transform,
     TransformTarget,
     WhySetAside,
 };
@@ -900,9 +900,9 @@ fn a_kept_proposals_card_counts_a_note_added_by_hand_since_as_bring_back_would()
     s.edit(vec![add_sixteenth(synth, G4, BAR_3 + 3 * QUARTER)]).unwrap();
 
     let listed = the_card_listed(&s);
-    let row = s.set_aside_now()[0].card().picked_in_words();
+    let row = s.set_aside_now()[0].card().picked_in_words(&Locks::none());
     s.bring_back(id).unwrap();
-    let opened = s.proposal().unwrap().picked_in_words();
+    let opened = s.proposal().unwrap().picked_in_words(&s.project().locks());
 
     assert_ne!(listed, before_the_edit);
     assert_eq!((listed.as_str(), row.as_str()), (opened.as_str(), opened.as_str()));
@@ -917,7 +917,7 @@ fn a_kept_proposal_that_cannot_come_back_lists_the_card_it_was_set_aside_with() 
     let now = &s.set_aside_now()[0];
 
     assert_eq!(now.card(), &kept);
-    assert_eq!(the_card_listed(&s), kept.picked_in_words());
+    assert_eq!(the_card_listed(&s), kept.picked_in_words(&Locks::none()));
 }
 
 fn c4_up_a_tone_joined_by_a_write_over_bar_4(s: &mut Session, synth: TrackId) -> Proposal {

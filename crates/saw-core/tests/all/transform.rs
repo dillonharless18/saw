@@ -751,7 +751,7 @@ fn up_a_fifth_and_softer_is_one_proposal_whose_card_counts_each_note_once() {
 
     transformed_by(&mut s, bar(3), &UP_A_FIFTH_AND_SOFTER, None).unwrap();
 
-    assert_eq!(s.proposal().unwrap().picked_in_words(), "\"Synth\": 2 note(s) (2 transposed, 2 softer)");
+    assert_eq!(s.proposal().unwrap().picked_in_words(&s.project().locks()), "\"Synth\": 2 note(s) (2 transposed, 2 softer)");
     assert_eq!(summary(s.project()), before, "the project is as it was");
     assert_eq!(
         as_if_accepted(&s),
@@ -778,7 +778,7 @@ fn quantise_with_snap_ends_moves_every_start_and_every_end_onto_the_grid_in_one_
 
     let starts_and_ends: Vec<(u64, u64)> = as_if_accepted(&s).iter().map(|n| (n.1 - BAR_3, n.1 - BAR_3 + n.2)).collect();
     assert_eq!(starts_and_ends, [(240, 720), (480, 720)]);
-    assert_eq!(s.proposal().unwrap().picked_in_words(), "\"Synth\": 2 note(s) (2 moved, 2 longer or shorter)");
+    assert_eq!(s.proposal().unwrap().picked_in_words(&s.project().locks()), "\"Synth\": 2 note(s) (2 moved, 2 longer or shorter)");
 }
 
 #[test]
@@ -843,7 +843,7 @@ fn a_transform_into_the_open_proposal_joins_it_so_two_tracks_change_two_ways_in_
     let joined = transformed_by(&mut s, bass_bar_3(), &[Transform::Transpose { semitones: 12 }], Some(softer)).unwrap();
 
     assert_eq!(joined, softer);
-    assert_eq!(s.proposal().unwrap().picked_in_words(), "\"Synth\": 2 note(s) (2 softer); \"Bass\": 1 note(s) (1 transposed)");
+    assert_eq!(s.proposal().unwrap().picked_in_words(&s.project().locks()), "\"Synth\": 2 note(s) (2 softer); \"Bass\": 1 note(s) (1 transposed)");
     assert!(s.set_aside_now().is_empty(), "nothing was set aside");
     s.accept(joined).unwrap();
     let after = summary(s.project());
@@ -859,7 +859,7 @@ fn a_second_transform_of_the_same_notes_into_the_proposal_works_from_them_as_pro
 
     transformed_by(&mut s, bar(3), &UP_A_FIFTH_AND_SOFTER[1..], Some(up)).unwrap();
 
-    assert_eq!(s.proposal().unwrap().picked_in_words(), "\"Synth\": 2 note(s) (2 transposed, 2 softer)");
+    assert_eq!(s.proposal().unwrap().picked_in_words(&s.project().locks()), "\"Synth\": 2 note(s) (2 transposed, 2 softer)");
     assert_eq!(as_if_accepted(&s)[..2], [(G4, BAR_3, QUARTER, 50), (E4 + 7, BAR_3 + QUARTER, QUARTER, 40)]);
 }
 
@@ -882,7 +882,7 @@ fn a_second_transform_of_some_of_the_notes_into_the_proposal_keeps_what_was_prop
 
     transformed_by(&mut s, only_the_b4, &UP_A_FIFTH_AND_SOFTER[1..], Some(up)).unwrap();
 
-    assert_eq!(s.proposal().unwrap().picked_in_words(), "\"Synth\": 2 note(s) (2 transposed, 1 softer)");
+    assert_eq!(s.proposal().unwrap().picked_in_words(&s.project().locks()), "\"Synth\": 2 note(s) (2 transposed, 1 softer)");
     assert_eq!(as_if_accepted(&s)[..2], [(G4, BAR_3, QUARTER, 100), (E4 + 7, BAR_3 + QUARTER, QUARTER, 40)]);
 }
 
@@ -895,7 +895,7 @@ fn a_selection_transformed_into_a_proposal_that_already_changes_its_track_works_
     let joined = transformed_by(&mut s, TransformTarget::Notes(&all[..1]), &UP_A_FIFTH_AND_SOFTER[1..], Some(up));
 
     assert_eq!(joined, Ok(up));
-    assert_eq!(s.proposal().unwrap().picked_in_words(), "\"Synth\": 2 note(s) (2 transposed, 1 softer)");
+    assert_eq!(s.proposal().unwrap().picked_in_words(&s.project().locks()), "\"Synth\": 2 note(s) (2 transposed, 1 softer)");
     assert_eq!(as_if_accepted(&s)[..2], [(G4, BAR_3, QUARTER, 50), (E4 + 7, BAR_3 + QUARTER, QUARTER, 80)]);
 }
 

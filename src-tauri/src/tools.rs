@@ -3,7 +3,7 @@ use std::time::SystemTime;
 
 use saw_core::tool_input::{ClipChangeAsked, MixAsked, SettingsAsked, TrackChangeAsked, TransformAsked};
 use saw_core::{
-    BarsAndBeats, BarsCopied, BarsCopy, BringBackError, ControlsAsked, ControlsChanged, Grid, BroughtBack, ClipChange, ClipId, KeyChange, MixDone, NoteRef, NotesCopy, NotesTransform, NotesWrite, Part, Picked, PickedAudio, Proposal, Session, SettingsChange, Track, TrackChange, TrackChangeError, TrackId, Transform,
+    BarsAndBeats, BarsCopied, BarsCopy, BringBackError, ControlsAsked, ControlsChanged, Grid, BroughtBack, ClipChange, ClipId, KeyChange, Locks, MixDone, NoteRef, NotesCopy, NotesTransform, NotesWrite, Part, Picked, PickedAudio, Proposal, Session, SettingsChange, Track, TrackChange, TrackChangeError, TrackId, Transform,
     TransformTarget, Variation, WordsLeft, open_proposal_set_aside_in_words, quoted_name, within_the_operations_cap,
 };
 use serde::{Deserialize, Serialize};
@@ -236,12 +236,12 @@ fn what_the_transforms_did(transforms: &[Transform]) -> String {
     transforms.iter().copied().map(what_the_transform_did).collect::<Vec<_>>().join(", then ")
 }
 
-fn transform_summary(proposed: &Proposal, done: &str, missed: Option<&str>) -> String {
+fn transform_summary(proposed: &Proposal, locks: &Locks, done: &str, missed: Option<&str>) -> String {
     format!(
         "Proposed the notes {done}; every other note is untouched.{}{} The user sees the proposal in their editor, \
          can hear it, and decides whether to accept it. The music has not changed.",
         missed.map(|words| format!(" {words}")).unwrap_or_default(),
-        as_picked_on_the_card(Some(proposed)),
+        as_picked_on_the_card(Some(proposed), locks),
     )
 }
 
@@ -249,8 +249,9 @@ fn notes_transformed(session: &mut Session, asked: NotesTransform) -> Result<Str
     within_the_operations_cap(asked.transforms.len()).map_err(|e| e.to_string())?;
     proposed_telling_what_was_set_aside(session, |session| {
         let missed = session.project().pitches_starting_nowhere_in_words(asked.target).map_err(|e| e.to_string())?;
+        let locks = session.project().locks();
         let proposed = session.transform_notes_with(asked).map_err(|e| e.to_string())?;
-        Ok(transform_summary(proposed, &what_the_transforms_did(asked.transforms), missed.as_deref()))
+        Ok(transform_summary(proposed, &locks, &what_the_transforms_did(asked.transforms), missed.as_deref()))
     })
 }
 
@@ -293,21 +294,22 @@ fn left_over_in_words(left: WordsLeft) -> String {
     syllables + &notes
 }
 
-fn words_put_summary(proposed: &Proposal, left: WordsLeft) -> String {
+fn words_put_summary(proposed: &Proposal, locks: &Locks, left: WordsLeft) -> String {
     format!(
         "Proposed: the words on {} note(s), a syllable on each, \"-\" holding a syllable on over the notes after it; every other \
          note is untouched.{}{} The user sees the proposal in their editor, can hear it, and decides whether to accept it. \
          The music has not changed.",
         proposed.variations[0].notes_changed(),
         left_over_in_words(left),
-        as_picked_on_the_card(Some(proposed)),
+        as_picked_on_the_card(Some(proposed), locks),
     )
 }
 
 fn words_put(session: &mut Session, chosen: &NotesChosen, words: &str, summary: &str) -> Result<String, String> {
     proposed_telling_what_was_set_aside(session, |session| {
+        let locks = session.project().locks();
         let (proposed, left) = session.put_words_on_notes(chosen.target(), words, summary).map_err(|e| e.to_string())?;
-        Ok(words_put_summary(proposed, left))
+        Ok(words_put_summary(proposed, &locks, left))
     })
 }
 
@@ -478,8 +480,8 @@ fn card_shows(rows: &str) -> String {
     format!(" The card shows: {rows}.")
 }
 
-fn as_picked_on_the_card(open: Option<&Proposal>) -> String {
-    open.map(|open| card_shows(&open.picked_in_words())).unwrap_or_default()
+fn as_picked_on_the_card(open: Option<&Proposal>, locks: &Locks) -> String {
+    open.map(|open| card_shows(&open.picked_in_words(locks))).unwrap_or_default()
 }
 
 const COPY_IS_PROPOSED: &str = "It is in the proposal with your other calls; the user hears the whole and decides whether to \
@@ -526,7 +528,7 @@ fn copy_summary(copied: &BarsCopied) -> String {
 fn bars_copied(session: &mut Session, copy: &BarsCopyDto) -> Result<String, String> {
     proposed_telling_what_was_set_aside(session, |session| {
         let copied = session.copy_bars(copy.as_copy()).map_err(|e| e.to_string())?;
-        Ok(copy_summary(&copied) + &as_picked_on_the_card(session.proposal()))
+        Ok(copy_summary(&copied) + &as_picked_on_the_card(session.proposal(), &session.project().locks()))
     })
 }
 
@@ -574,7 +576,7 @@ fn notes_copied(session: &mut Session, copy: NotesCopyDto) -> Result<String, Str
     };
     proposed_telling_what_was_set_aside(session, |session| {
         let copied = session.copy_notes(asked).map_err(|e| e.to_string())?;
-        Ok(copy_summary(&copied) + &as_picked_on_the_card(session.proposal()))
+        Ok(copy_summary(&copied) + &as_picked_on_the_card(session.proposal(), &session.project().locks()))
     })
 }
 
@@ -663,7 +665,7 @@ fn part_written_on<'a>(written: &'a Variation, tracks: &[Track], track: &str) ->
     written.parts.iter().find(|part| track_name(tracks, part.track) == track)
 }
 
-fn write_summary(proposal: Option<&Proposal>, tracks: &[Track], write: &NotesWriteDto) -> String {
+fn write_summary(proposal: Option<&Proposal>, tracks: &[Track], locks: &Locks, write: &NotesWriteDto) -> String {
     let read_back = proposal.and_then(|proposal| {
         let written = variation_written(proposal, write.variation_label());
         part_written_on(written, tracks, &write.track).map(|part| (proposal, written, part))
@@ -682,14 +684,14 @@ fn write_summary(proposal: Option<&Proposal>, tracks: &[Track], write: &NotesWri
         quoted_name(&write.track),
         part.added.len(),
         part.removed.len(),
-        as_picked_on_the_card(Some(proposal))
+        as_picked_on_the_card(Some(proposal), locks)
     )
 }
 
 fn notes_written(session: &mut Session, write: &NotesWriteDto) -> Result<String, String> {
     proposed_telling_what_was_set_aside(session, |session| {
         session.write_notes(write.as_write()).map_err(|e| e.to_string())?;
-        Ok(write_summary(session.proposal(), session.project().tracks(), write))
+        Ok(write_summary(session.proposal(), session.project().tracks(), &session.project().locks(), write))
     })
 }
 
@@ -733,10 +735,10 @@ struct Taken {
     tracks: Vec<PickRowView>,
 }
 
-fn to_be_taken(proposal: Option<&Proposal>, id: u32) -> Taken {
+fn to_be_taken(proposal: Option<&Proposal>, locks: &Locks, id: u32) -> Taken {
     Taken {
         variation: variation_to_be_accepted(proposal, id),
-        tracks: proposal.filter(|open| open.id == id).map_or_else(Vec::new, rows_of),
+        tracks: proposal.filter(|open| open.id == id).map_or_else(Vec::new, |open| rows_of(open, locks)),
     }
 }
 
@@ -779,7 +781,7 @@ fn proposal_accepted(state: &AppState, id: u32) -> Result<AcceptResult, String> 
     )?;
     let mut taken = None;
     let edit = change(state, |session| {
-        let chosen = to_be_taken(session.proposal(), id);
+        let chosen = to_be_taken(session.proposal(), &session.project().locks(), id);
         let added = session.accept(id)?;
         taken = added.as_ref().map(|_| chosen);
         Ok(added.unwrap_or_default())
@@ -830,13 +832,13 @@ fn import_may_land(state: &AppState, track: Option<&str>, bar: u32) -> Result<()
 fn brought_back(state: &AppState, id: u32) -> Result<WriteResult, BringBackRefused> {
     let mut session = session_taken_now(&state.session)?;
     let brought = session.bring_back(id).map_err(|refusal| BringBackRefused::of(&refusal))?;
-    let summary = brought_back_summary(&brought, session.proposal());
+    let summary = brought_back_summary(&brought, session.proposal(), &session.project().locks());
     let session = play_session(state, session)?;
     Ok(WriteResult::of(summary, &session))
 }
 
-fn brought_back_summary(brought: &BroughtBack, open: Option<&Proposal>) -> String {
-    brought.to_string() + &as_picked_on_the_card(open)
+fn brought_back_summary(brought: &BroughtBack, open: Option<&Proposal>, locks: &Locks) -> String {
+    brought.to_string() + &as_picked_on_the_card(open, locks)
 }
 
 #[derive(Serialize, Debug, PartialEq, Eq)]
@@ -897,13 +899,13 @@ pub(crate) fn take_only_bars(state: tauri::State<'_, AppState>, id: u32, bars: O
 pub(crate) fn pick_variation_named(state: tauri::State<'_, AppState>, track: String, variation: String) -> Result<WriteResult, String> {
     let mut session = session_taken_now(&state.session)?;
     let picked = session.pick_variation_named(&track, &variation).map_err(|e| e.to_string())?;
-    let summary = picked_summary(&picked, session.proposal());
+    let summary = picked_summary(&picked, session.proposal(), &session.project().locks());
     let session = play_session(&state, session)?;
     Ok(WriteResult::of(summary, &session))
 }
 
-fn picked_summary(picked: &Picked, open: Option<&Proposal>) -> String {
-    picked.to_string() + &as_picked_on_the_card(open)
+fn picked_summary(picked: &Picked, open: Option<&Proposal>, locks: &Locks) -> String {
+    picked.to_string() + &as_picked_on_the_card(open, locks)
 }
 
 #[tauri::command]
@@ -1911,7 +1913,7 @@ mod tests {
         let up = NotesTransform { target: bar_1.target(), transforms: &[Transform::Transpose { semitones: 2 }], summary: "The synth up a tone.", into: None };
         notes_transformed(&mut session, up).unwrap();
 
-        let rows = session.proposal().unwrap().rows();
+        let rows = session.proposal().unwrap().rows(&session.project().locks());
         assert_eq!(rows.iter().map(|row| row.part.map(|part| part.summary.as_str())).collect::<Vec<_>>(), [Some("The synth up a tone.")]);
     }
 
@@ -2271,7 +2273,7 @@ mod tests {
         let told = bars_copied(&mut session, &copy_bar_1_to_bar_2(None)).unwrap();
 
         assert!(told.ends_with(" The card shows: \"Synth\": 18 note(s) (9 new, 9 removed)."), "{told}");
-        assert_eq!(as_picked_on_the_card(None), "");
+        assert_eq!(as_picked_on_the_card(None, &Locks::none()), "");
     }
 
     #[test]
@@ -2293,10 +2295,10 @@ mod tests {
         session.reject();
         let brought = session.bring_back(id).unwrap();
 
-        let told = brought_back_summary(&brought, session.proposal());
+        let told = brought_back_summary(&brought, session.proposal(), &session.project().locks());
 
         assert_eq!(told, format!("{brought} The card shows: \"Synth\": 11 note(s) (2 new, 9 removed)."));
-        assert_eq!(brought_back_summary(&brought, None), brought.to_string());
+        assert_eq!(brought_back_summary(&brought, None, &Locks::none()), brought.to_string());
     }
 
     const ODD_TRACK: &str = "Lead \"x\"\n<y>";
@@ -2344,7 +2346,7 @@ mod tests {
     fn a_write_summary_with_no_proposal_open_still_says_the_notes_were_written() {
         let session = demo_session();
         assert_eq!(
-            write_summary(session.proposal(), session.project().tracks(), &notes_write("Synth", 1, DEMO_BAR_1_REWRITE, None, None)),
+            write_summary(session.proposal(), session.project().tracks(), &session.project().locks(), &notes_write("Synth", 1, DEMO_BAR_1_REWRITE, None, None)),
             "Written for the track \"Synth\", but the app cannot read back what the proposal does there. The music has not changed."
         );
     }
@@ -2354,7 +2356,7 @@ mod tests {
         let mut session = demo_session();
         rewrite_bar_1(&mut session);
         assert_eq!(
-            write_summary(session.proposal(), session.project().tracks(), &notes_write("Bass", 1, DEMO_BAR_1_REWRITE, None, None)),
+            write_summary(session.proposal(), session.project().tracks(), &session.project().locks(), &notes_write("Bass", 1, DEMO_BAR_1_REWRITE, None, None)),
             "Written for the track \"Bass\", but the app cannot read back what the proposal does there. The music has not changed."
         );
     }
@@ -2484,7 +2486,7 @@ mod tests {
         let picked = session.pick_variation_named("Bass", "Sparse").unwrap();
 
         assert_eq!(
-            picked_summary(&picked, session.proposal()),
+            picked_summary(&picked, session.proposal(), &session.project().locks()),
             "Picked variation \"Sparse\" for the track \"Bass\". The user hears it and decides whether to accept; the music has not changed. \
              The card shows: \"Synth\": 11 note(s) (2 new, 9 removed); \"Bass\": 1 note(s) (1 new)."
         );

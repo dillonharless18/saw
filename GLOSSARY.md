@@ -394,7 +394,7 @@ _Avoid_: memory, fact (except the tool's field), Preferences (for the Settings w
 ### Proposals
 
 **Keep AI Out**:
-A switch on a track (after M and S on its head, and in its right-click menu, with a robot face crossed out) that keeps Claude and every outside app from changing the track: its notes, clips, sound, effects, plugin controls, mix and name. AI can still read it. A change by AI that would touch a kept-out track is refused whole, and the reason names the track; the user's own edits work as always. Only the user's switch lets AI back in. A proposal already open when it is switched on stays open; the track's part is **kept out** of it (it cannot be taken in, and Accept takes the rest). Saved with the song from file version 21. The code calls it `Track::locked` and `Picks::kept_out` (ADR 202).
+A switch on a track (after M and S on its head, and in its right-click menu, with a robot face crossed out) that keeps Claude and every outside app from changing the track: its notes, clips, sound, effects, plugin controls, mix and name. AI can still read it. A change by AI that would touch a kept-out track is refused whole, and the reason names the track; the user's own edits work as always. Only the user's switch lets AI back in. A proposal already open when it is switched on stays open; the track's part is **kept out** of it (it cannot be taken in, and Accept takes the rest). Saved with the song from file version 21. The code calls it `Track::locked`, read through `Locks` (ADRs 202, 207).
 _Avoid_: lock, padlock, Claude (on screen: the switch says AI; "lock" is the code's word only)
 
 **Left out**:

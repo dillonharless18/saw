@@ -2602,15 +2602,11 @@ impl Project {
         if step_ticks == 0 {
             return Err(CommandError::NoStep);
         }
-        let placed = self.clips_placed(notes.iter().map(|r| r.clip));
-        let mut quantised = Vec::with_capacity(notes.len());
-        for r in &notes {
-            let note = self.note(*r).ok_or(CommandError::UnknownNote(*r))?;
-            let start_tick = self.quantised_start(&placed, *r, note.start_tick, SnapGrid::Straight { step: step_ticks });
-            self.check_note(&placed, *r, Note { start_tick, ..note }, NoteChange::Edit { was: note })?;
-            quantised.push((*r, start_tick));
-        }
-        let previous = self.set_starts(quantised);
+        let starts = self.retimed(&notes, |placed, r, note| {
+            let start_tick = self.quantised_start(placed, r, note.start_tick, SnapGrid::Straight { step: step_ticks });
+            Ok((start_tick, Note { start_tick, ..note }))
+        })?;
+        let previous = self.set_starts(starts);
         Ok((notes, Command::RestoreStarts { notes: previous }))
     }
 
@@ -2618,33 +2614,38 @@ impl Project {
         if step_ticks == 0 {
             return Err(CommandError::NoStep);
         }
-        let placed = self.clips_placed(notes.iter().map(|r| r.clip));
-        let mut snapped = Vec::with_capacity(notes.len());
-        for r in &notes {
-            let note = self.note(*r).ok_or(CommandError::UnknownNote(*r))?;
+        let snapped = self.retimed(&notes, |placed, r, note| {
             if placed.sound_of(r.clip).is_kit() {
-                return Err(CommandError::DrumNotesHaveNoLength(*r));
+                return Err(CommandError::DrumNotesHaveNoLength(r));
             }
-            let times = snapped_times(&placed, *r, note, step_ticks);
-            self.check_note(&placed, *r, times.on(note), NoteChange::Edit { was: note })?;
-            snapped.push((*r, times));
-        }
+            let times = snapped_times(placed, r, note, step_ticks);
+            Ok((times, times.on(note)))
+        })?;
         let previous = self.set_times(snapped);
         Ok((notes, Command::RestoreTimes { notes: previous }))
     }
 
     fn swing_notes(&mut self, notes: Vec<NoteRef>, step_ticks: u64, percent: u32) -> Result<Applied, CommandError> {
         let grid = swung_grid(step_ticks, percent, self.time_signature().ticks_per_bar()).map_err(CommandError::BadSwing)?;
-        let placed = self.clips_placed(notes.iter().map(|r| r.clip));
-        let mut swung = Vec::with_capacity(notes.len());
-        for r in &notes {
-            let note = self.note(*r).ok_or(CommandError::UnknownNote(*r))?;
-            let times = self.swung_times(&placed, *r, note, grid);
-            self.check_note(&placed, *r, times.on(note), NoteChange::Edit { was: note })?;
-            swung.push((*r, times));
-        }
+        let swung = self.retimed(&notes, |placed, r, note| {
+            let times = self.swung_times(placed, r, note, grid);
+            Ok((times, times.on(note)))
+        })?;
         let previous = self.set_times(swung);
         Ok((notes, Command::RestoreTimes { notes: previous }))
+    }
+
+    fn retimed<T>(&self, notes: &[NoteRef], retime: impl Fn(&ClipsPlaced, NoteRef, Note) -> Result<(T, Note), CommandError>) -> Result<Vec<(NoteRef, T)>, CommandError> {
+        let placed = self.clips_placed(notes.iter().map(|r| r.clip));
+        notes
+            .iter()
+            .map(|&r| {
+                let note = self.note(r).ok_or(CommandError::UnknownNote(r))?;
+                let (timing, moved) = retime(&placed, r, note)?;
+                self.check_note(&placed, r, moved, NoteChange::Edit { was: note })?;
+                Ok((r, timing))
+            })
+            .collect()
     }
 
     fn swung_times(&self, placed: &ClipsPlaced, r: NoteRef, note: Note, grid: SnapGrid) -> NoteTimes {

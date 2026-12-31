@@ -328,14 +328,14 @@ pub(crate) fn on_window_event(window: &Window, event: &WindowEvent) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tauri_plugin_dialog::MessageDialogButtons;
     use saw_core::{Command, Project};
     use std::path::PathBuf;
     use std::sync::Arc;
 
     #[test]
     fn the_not_responding_alert_has_dont_quit_as_the_return_key_and_only_quit_anyway_quits() {
-        assert_eq!(QUIT_ALERT.first_button().as_deref(), Some("Don\u{2019}t Quit"));
-        assert_eq!(QUIT_ALERT.risky, "Quit Anyway");
+        assert!(matches!(QUIT_ALERT.buttons(), MessageDialogButtons::OkCancelCustom(first, second) if first == "Don\u{2019}t Quit" && second == "Quit Anyway"));
     }
 
     #[test]

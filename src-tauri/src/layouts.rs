@@ -311,6 +311,7 @@ fn listed_in_the_menu(app: &AppHandle, names: &[String]) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use tauri_plugin_dialog::MessageDialogButtons;
 
     #[test]
     fn the_menu_is_view_layouts_with_save_update_and_delete() {
@@ -354,7 +355,6 @@ mod tests {
 
     #[test]
     fn deleting_a_layout_has_cancel_as_the_return_key_and_only_delete_deletes() {
-        assert_eq!(DELETE_ALERT.first_button().as_deref(), Some("Cancel"));
-        assert_eq!(DELETE_ALERT.risky, "Delete");
+        assert!(matches!(DELETE_ALERT.buttons(), MessageDialogButtons::OkCancelCustom(first, second) if first == "Cancel" && second == "Delete"));
     }
 }

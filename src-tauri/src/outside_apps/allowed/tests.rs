@@ -1,9 +1,9 @@
 use super::*;
+use tauri_plugin_dialog::MessageDialogButtons;
 
 #[test]
 fn the_question_has_dont_allow_as_the_return_key_and_only_allow_lets_the_app_in() {
-    assert_eq!(ALLOW_ALERT.first_button().as_deref(), Some("Don't Allow"));
-    assert_eq!(ALLOW_ALERT.risky, "Allow");
+    assert!(matches!(ALLOW_ALERT.buttons(), MessageDialogButtons::OkCancelCustom(first, second) if first == "Don't Allow" && second == "Allow"));
 }
 
 #[test]

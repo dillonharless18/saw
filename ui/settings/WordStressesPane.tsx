@@ -1,10 +1,10 @@
 import { useEffect, useId, useState, type FormEvent } from "react";
 
+import { AskingFirst } from "../AskingFirst";
 import { isStressListTrouble, type Bridge, type WordStressChange } from "../bridge";
 import { messageOf } from "../errors";
-import { closingOnEscape } from "../keyPress";
-import { AskingFirst } from "../AskingFirst";
 import { useKeysBackToOpener, type Dismiss } from "../givingKeysBack";
+import { closingOnEscape } from "../keyPress";
 import { patternOf } from "../model/wordStress/patternShown";
 import { isKnown, LANGUAGE_NAMES, LANGUAGES, stressesOfDigits, type Language } from "../model/wordStress/port";
 import { notChanged, STRESS_KEY, stressTyped, wordStressTyped } from "../model/wordStress/typedByHand";

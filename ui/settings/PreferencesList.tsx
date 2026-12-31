@@ -3,8 +3,8 @@ import { useEffect, useState, type FormEvent } from "react";
 import { AskingFirst } from "../AskingFirst";
 import type { Bridge, Preference, PreferenceChange } from "../bridge";
 import { messageOf } from "../errors";
-import { closingOnEscape } from "../keyPress";
 import { useKeysBackToOpener, type Dismiss } from "../givingKeysBack";
+import { closingOnEscape } from "../keyPress";
 import { preferencesSent, MOST_PREFERENCE_CHARACTERS } from "../model/preferences";
 
 export type PreferencesBridge = Pick<Bridge, "preferences" | "changePreferences">;

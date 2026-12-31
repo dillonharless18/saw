@@ -11,14 +11,6 @@ impl SafeAnswerFirst {
         MessageDialogButtons::OkCancelCustom(self.safe.to_string(), self.risky.to_string())
     }
 
-    #[cfg(test)]
-    pub(crate) fn first_button(self) -> Option<String> {
-        match self.buttons() {
-            MessageDialogButtons::OkCancelCustom(first, _) => Some(first),
-            _ => None,
-        }
-    }
-
     pub(crate) fn risky_chosen(self, answer: &MessageDialogResult) -> bool {
         matches!(answer, MessageDialogResult::Custom(chosen) if chosen == self.risky)
     }

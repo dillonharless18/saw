@@ -47,7 +47,9 @@ export const keepTheseColoursQuestion = (name: string) => `Keep these colours? K
 
 function useKeptOnLeaving(start: ColourTheme, theme: ColourTheme, onChange: (change: ColourThemesChangeOf) => Promise<boolean>) {
   const leaving = useRef({ start, theme, onChange, settled: false });
-  leaving.current = { ...leaving.current, theme, onChange };
+  useEffect(() => {
+    leaving.current = { ...leaving.current, theme, onChange };
+  });
   useEffect(
     () => () => {
       const { start: from, theme: left, onChange: change, settled } = leaving.current;
@@ -55,8 +57,8 @@ function useKeptOnLeaving(start: ColourTheme, theme: ColourTheme, onChange: (cha
     },
     [],
   );
-  return () => {
-    leaving.current.settled = true;
+  return (settled: boolean) => {
+    leaving.current.settled = settled;
   };
 }
 
@@ -97,13 +99,12 @@ export function MakeYourOwn({ start, side, yours, onTryOn, onChange, onClose, ra
   const settled = useKeptOnLeaving(start, theme, onChange);
   const onPage = useTriedOnWhileMaking(theme, side, onTryOn);
   const closedSettled = (from: Parameters<Dismiss>[0]) => {
-    settled();
+    settled(true);
     onClose(from);
   };
-  const keptAnd = (close: () => void) => (kept: boolean) => {
-    if (!kept) return;
-    settled();
-    close();
+  const keeping = (change: ColourThemesChangeOf, close: () => void) => {
+    settled(true);
+    void onChange(change).then((kept) => (kept ? close() : settled(false)));
   };
   const turned = turnedInWords(BEING_MADE.toLowerCase(), side, alreadyWorkedOut(onPage, side)?.turned ?? []);
   const setContrast = (contrast: Contrast) => setTheme((now) => ({ ...now, contrast }));
@@ -139,7 +140,7 @@ export function MakeYourOwn({ start, side, yours, onTryOn, onChange, onClose, ra
             label="Name for this colour theme"
             start={freeName(yours)}
             submit="Save"
-            onName={(name) => void onChange((now) => savedAs(now, name, theme)).then(keptAnd(() => onClose("keyboard")))}
+            onName={(name) => keeping((now) => savedAs(now, name, theme), () => onClose("keyboard"))}
             onCancel={() => setNaming(false)}
           />
         )}
@@ -152,7 +153,7 @@ export function MakeYourOwn({ start, side, yours, onTryOn, onChange, onClose, ra
             act="Don't Keep"
             onAct={dismissingOnClick(closedSettled)}
             keep="Keep"
-            onKeep={(from) => void onChange(keptUnderAFreeName(theme)).then(keptAnd(() => onClose(from)))}
+            onKeep={(from) => keeping(keptUnderAFreeName(theme), () => onClose(from))}
             onEscape={keepQuestion.dismiss}
           />
         )}

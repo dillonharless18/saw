@@ -581,13 +581,20 @@ mod tests {
     #[test]
     fn a_hit_must_come_within_3_db_of_the_quiet_level() {
         let quiet = -40.0;
-        let just_within = envelope_of_levels(&[-60.0, quiet - SHORT_HIT_ALLOWANCE_DB + 0.5, -60.0]);
-        let just_short = envelope_of_levels(&[-60.0, quiet - SHORT_HIT_ALLOWANCE_DB - 0.5, -60.0]);
+        let reaches_with_its_loudest = |loudest: f32| envelope_of_levels(&[-60.0, loudest, -60.0]).reaches(0..3, quiet);
 
-        assert_eq!(SHORT_HIT_ALLOWANCE_DB, 3.0);
-        assert!(just_within.reaches(0..3, quiet));
-        assert!(!just_short.reaches(0..3, quiet));
-        assert!(!just_within.reaches(2..3, quiet));
+        assert!(reaches_with_its_loudest(quiet - 2.5));
+        assert!(reaches_with_its_loudest(quiet - 3.0));
+        assert!(!reaches_with_its_loudest(quiet - 3.5));
+    }
+
+    #[test]
+    fn only_the_frames_of_a_hit_count_towards_reaching_the_quiet_level() {
+        let quiet = -40.0;
+        let envelope = envelope_of_levels(&[-60.0, quiet, -60.0]);
+
+        assert!(envelope.reaches(1..2, quiet));
+        assert!(!envelope.reaches(2..3, quiet));
     }
 
     #[test]

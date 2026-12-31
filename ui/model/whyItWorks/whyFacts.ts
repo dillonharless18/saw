@@ -4,6 +4,7 @@ import { isKitTrack } from "../../tracks";
 import { voiceLeadingChecked } from "../counterpoint/checkRun";
 import { LENS_DEFAULT, rulesFor } from "../counterpoint/rules";
 import type { Finding } from "../findings";
+import { notesIn } from "../barRange";
 import { barBeatOf, barOf, beatOf, type Meter } from "../lyricStress";
 import { meterOf } from "../lyricStressRun";
 import { barOf as barOfTick } from "../../pianoRoll/noteText";
@@ -46,9 +47,6 @@ const keyName = (key: Key) => `${rootName(key.tonic)}${key.minor ? " minor" : ""
 const keptInsideTheContext = (text: string) => jsonForContext(text).slice(1, -1);
 
 const whereSaid = barBeatOf;
-
-const notesOn = (track: TrackView, { project, span }: Reading) =>
-  project.notes.filter((note) => note.trackId === track.id && note.startTick < span.toTick && note.startTick + note.durationTicks > span.fromTick);
 
 const chordSaid = (placed: PlacedChord, key: Key | null) => (key ? `${chordName(placed.chord)} (${numberOf(placed.chord, key.tonic)})` : chordName(placed.chord));
 
@@ -108,7 +106,7 @@ function readingOf(project: ProjectView, bars: WhyBars): Reading {
 export function whyFacts(project: ProjectView, bars: WhyBars): WhyFacts {
   const reading = readingOf(project, bars);
   const { key, meter, span } = reading;
-  const pitched = project.tracks.filter((track) => !isAudioTrack(track) && !isKitTrack(project, track)).map((track) => ({ track, notes: notesOn(track, reading) }));
+  const pitched = project.tracks.filter((track) => !isAudioTrack(track) && !isKitTrack(project, track)).map((track) => ({ track, notes: notesIn(project, { track, ...span }) }));
   const playing = pitched.filter(({ notes }) => notes.length > 0);
   const harmony = playing.map(({ track, notes }) => ({ track, progression: progressionOf(notes, span) })).filter(({ progression }) => progression.length > 0);
   return {

@@ -52,5 +52,5 @@ export function spansIn(project: ProjectView, tracks: readonly string[], startBa
   return { request: spans };
 }
 
-export const notesIn = (project: ProjectView, { track, fromTick, toTick }: TrackBars): NoteView[] =>
+export const notesIn = (project: ProjectView, { track, fromTick, toTick }: Pick<TrackBars, "track" | "fromTick" | "toTick">): NoteView[] =>
   project.notes.filter((note) => note.trackId === track.id && note.startTick + note.durationTicks > fromTick && note.startTick < toTick);

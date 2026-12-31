@@ -10,6 +10,15 @@ function builtFrom(commit: string | undefined): string | null {
   return commit ? `Built from commit ${commit}` : null;
 }
 
+function NoticesInFull({ notices }: { notices: readonly Notice[] }) {
+  return notices.map(({ name, text }) => (
+    <article key={name} aria-label={name}>
+      <h4>{name}</h4>
+      <pre>{text}</pre>
+    </article>
+  ));
+}
+
 export interface AboutWindowProps {
   notices: readonly Notice[];
   onClose(): void;
@@ -30,12 +39,7 @@ export function AboutWindow({ notices, onClose }: AboutWindowProps) {
         {commit && <p className="muted">{commit}</p>}
         <section aria-labelledby={licencesId} className="about-licences">
           <h3 id={licencesId}>Licences</h3>
-          {notices.map(({ name, text }) => (
-            <article key={name} aria-label={name}>
-              <h4>{name}</h4>
-              <pre>{text}</pre>
-            </article>
-          ))}
+          <NoticesInFull notices={notices} />
         </section>
         <div className="dialog-actions">
           <button type="button" className="primary" onClick={onClose}>

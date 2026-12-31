@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 
-import { dismissingOnClick, useKeysBackToOpener, type Dismiss } from "../givingKeysBack";
+import { AskingFirst } from "../AskingFirst";
+import { useKeysBackToOpener, type Dismiss } from "../givingKeysBack";
 import { classNames } from "./classNames";
 import { DrumLanes, DrumNote } from "./DrumLanes";
 import { earlierTitle, newestTitle, type Recording, type RecordingKey, recordingsOf, removeQuestion } from "./recordings";
@@ -44,19 +45,17 @@ function RecordingGrid({ taught, recording, picked, busy, drag, onPick, onPlayHi
 }
 
 function AskingToRemove({ question, onRemove, onKeepIt }: { question: string; onRemove(): void; onKeepIt: Dismiss }) {
-  const asked = useId();
   return (
-    <div className="teach-recording-asking" role="group" aria-label="Remove this recording?" aria-describedby={asked}>
-      <span id={asked} className="teach-hint">
-        {question}
-      </span>
-      <button type="button" onClick={onRemove}>
-        Remove
-      </button>
-      <button type="button" autoFocus aria-describedby={asked} onClick={dismissingOnClick(onKeepIt)}>
-        Keep it
-      </button>
-    </div>
+    <AskingFirst
+      label="Remove this recording?"
+      question={question}
+      shape={{ above: false, className: "teach-hint" }}
+      className="teach-recording-asking"
+      act="Remove"
+      onAct={onRemove}
+      keep="Keep it"
+      onKeep={onKeepIt}
+    />
   );
 }
 

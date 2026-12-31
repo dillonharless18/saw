@@ -1,6 +1,7 @@
-import { useId, useState } from "react";
+import { useState } from "react";
 
-import { dismissingOnClick, useKeysBackToOpener, type Dismiss } from "../givingKeysBack";
+import { AskingFirst } from "../AskingFirst";
+import { useKeysBackToOpener, type Dismiss } from "../givingKeysBack";
 import { deleted, renamed, type ColourThemesChangeOf } from "../themes/yours";
 import { ColourThemeNameForm } from "./ColourThemeNameForm";
 
@@ -10,19 +11,17 @@ interface Asking {
 }
 
 function AskingToDelete({ name, onDelete, onKeepIt }: { name: string; onDelete(): void; onKeepIt: Dismiss }) {
-  const warning = useId();
   return (
-    <div className="colour-theme-actions" role="group" aria-label={`Delete ${name}?`} aria-describedby={warning}>
-      <span id={warning} className="settings-hint">
-        Delete {name}? It cannot be brought back, and SAW goes back to its own colours.
-      </span>
-      <button type="button" onClick={onDelete}>
-        Delete
-      </button>
-      <button type="button" autoFocus aria-describedby={warning} onClick={dismissingOnClick(onKeepIt)}>
-        Keep it
-      </button>
-    </div>
+    <AskingFirst
+      label={`Delete ${name}?`}
+      question={`Delete ${name}? It cannot be brought back, and SAW goes back to its own colours.`}
+      shape={{ above: false, className: "settings-hint" }}
+      className="colour-theme-actions"
+      act="Delete"
+      onAct={onDelete}
+      keep="Keep it"
+      onKeep={onKeepIt}
+    />
   );
 }
 

@@ -1,8 +1,9 @@
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
+import { AskingFirst } from "../AskingFirst";
 import type { Bridge, Preference, PreferenceChange } from "../bridge";
 import { messageOf } from "../errors";
-import { dismissingOnClick, useKeysBackToOpener, type Dismiss } from "../givingKeysBack";
+import { useKeysBackToOpener, type Dismiss } from "../givingKeysBack";
 import { preferencesSent, MOST_PREFERENCE_CHARACTERS } from "../model/preferences";
 
 export type PreferencesBridge = Pick<Bridge, "preferences" | "changePreferences">;
@@ -51,17 +52,17 @@ function PreferenceShown({ preference, onEdit, onDelete }: { preference: Prefere
 }
 
 function AskingToDeleteAll({ count, onDeleteAll, onCancel }: { count: number; onDeleteAll: () => void; onCancel: Dismiss }) {
-  const warning = useId();
   return (
-    <div role="group" aria-label="Delete all preferences" aria-describedby={warning} className="settings-asking">
-      <p id={warning}>Delete all {counted(count, "preference", "preferences")} Claude remembers? This cannot be undone.</p>
-      <button type="button" onClick={onDeleteAll}>
-        Delete All
-      </button>
-      <button type="button" autoFocus aria-describedby={warning} onClick={dismissingOnClick(onCancel)}>
-        Cancel
-      </button>
-    </div>
+    <AskingFirst
+      label="Delete all preferences"
+      question={`Delete all ${counted(count, "preference", "preferences")} Claude remembers? This cannot be undone.`}
+      shape={{ above: true }}
+      className="settings-asking"
+      act="Delete All"
+      onAct={onDeleteAll}
+      keep="Cancel"
+      onKeep={onCancel}
+    />
   );
 }
 

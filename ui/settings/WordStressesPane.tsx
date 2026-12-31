@@ -2,7 +2,8 @@ import { useEffect, useId, useState, type FormEvent } from "react";
 
 import { isStressListTrouble, type Bridge, type WordStressChange } from "../bridge";
 import { messageOf } from "../errors";
-import { dismissingOnClick, useKeysBackToOpener, type Dismiss } from "../givingKeysBack";
+import { AskingFirst } from "../AskingFirst";
+import { useKeysBackToOpener, type Dismiss } from "../givingKeysBack";
 import { patternOf } from "../model/wordStress/patternShown";
 import { isKnown, LANGUAGE_NAMES, LANGUAGES, stressesOfDigits, type Language } from "../model/wordStress/port";
 import { notChanged, STRESS_KEY, stressTyped, wordStressTyped } from "../model/wordStress/typedByHand";
@@ -85,19 +86,17 @@ function AddWord({ language, onAdd }: { language: Language; onAdd: (word: string
 }
 
 function AskingToClear({ language, count, onClear, onCancel }: { language: Language; count: number; onClear: () => void; onCancel: Dismiss }) {
-  const warning = useId();
   return (
-    <div role="group" aria-label={`Clear the ${LANGUAGE_NAMES[language]} list`} aria-describedby={warning} className="settings-asking">
-      <p id={warning}>
-        Clear all {counted(count)} from the {LANGUAGE_NAMES[language]} list? Lyric checks will ask Claude about them again. This cannot be undone.
-      </p>
-      <button type="button" onClick={onClear}>
-        Clear
-      </button>
-      <button type="button" autoFocus aria-describedby={warning} onClick={dismissingOnClick(onCancel)}>
-        Cancel
-      </button>
-    </div>
+    <AskingFirst
+      label={`Clear the ${LANGUAGE_NAMES[language]} list`}
+      question={`Clear all ${counted(count)} from the ${LANGUAGE_NAMES[language]} list? Lyric checks will ask Claude about them again. This cannot be undone.`}
+      shape={{ above: true }}
+      className="settings-asking"
+      act="Clear"
+      onAct={onClear}
+      keep="Cancel"
+      onKeep={onCancel}
+    />
   );
 }
 

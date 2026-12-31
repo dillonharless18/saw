@@ -479,3 +479,16 @@ fn claude_proposing_the_same_part_again_on_a_kept_out_track_keeps_it_out_of_the_
     assert!(matches!(&refused, CommandError::KeptOut(kept_out) if kept_out.tracks == ["Synth"]), "{refused:?}");
     assert_eq!(synth_notes(&s, synth).len(), 2);
 }
+
+#[test]
+fn a_proposal_rejected_while_its_track_is_kept_out_is_listed_with_that_part_as_its_card_shows_it() {
+    let Song { mut s, synth, .. } = synth_and_bass();
+    s.write_notes(NotesWrite::new("Synth", 5, 5, "5.1.000 E4 1/4 v100")).unwrap();
+    lock(&mut s, synth, true);
+
+    s.reject();
+
+    let listed = s.set_aside_in_words(std::time::SystemTime::UNIX_EPOCH);
+    assert!(listed.contains("\"Synth\": 1 note(s)"), "{listed}");
+    assert!(listed.contains("AI is kept out of \"Synth\""), "{listed}");
+}

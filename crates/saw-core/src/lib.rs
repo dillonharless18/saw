@@ -1315,7 +1315,7 @@ pub use hummed::{PlacedSungNote, heard_note, hummed_pass};
 pub use midi_file::{midi_file, track_midi_file};
 pub use missing_audio::{MissingAudio, missing_audio_in_bounce_notice, missing_audio_in_export_notice, missing_audio_in_song_wav_notice, missing_audio_notice};
 pub use track_colour::TrackColour;
-pub use locks::KeptOut;
+pub use locks::{KeptOut, Locks};
 pub use mix::{level_of_the_fader, level_of_the_master, VOLUME_RANGE, MASTER_AT_REST, MASTER_RANGE, REST_VOLUME, TrackSetting};
 pub use named_notes::{MAX_NAMED_NOTE_LINES, NamedNotesError};
 pub use sound::{AUDIO_WORD, DrumBand, PADS, PADS_BEFORE_THE_RIM_AND_CYMBALS, Pad, SOUNDS, Sound, TrackKind};

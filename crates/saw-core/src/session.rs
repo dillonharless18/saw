@@ -2829,8 +2829,8 @@ impl Session {
     }
 
     fn plugin_controls_to_set(&self, name: &str, place: u32, said: &str) -> Result<ControlsAsked, TrackChangeError> {
-        if let Some(track) = self.track_for_change(name).ok().filter(|track| track.locked) {
-            return Err(self.track_change_refusal(CommandError::KeptOut(KeptOut { tracks: vec![track.name.clone()] })));
+        if let Some(kept_out) = self.track_for_change(name).ok().and_then(|track| self.project.kept_out_among([track.id])) {
+            return Err(self.track_change_refusal(CommandError::KeptOut(kept_out)));
         }
         let strip = self.plugins_asked(name)?;
         self.plugin_controls.to_set(&strip, PluginPlace::asked(place), said).map_err(TrackChangeError::PluginControls)

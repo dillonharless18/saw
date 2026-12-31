@@ -1,13 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-readonly ICONS=src-tauri/icons
-readonly SOURCE="$ICONS/icon.svg"
+checkout="$(cd "$(dirname "$0")/.." && pwd -P)"
+icons="$checkout/src-tauri/icons"
+source_drawing="$icons/icon.svg"
 
-cd "$(dirname "$0")/.."
+refuse() {
+  printf 'make-app-icons: %s\n' "$*" >&2
+  exit 1
+}
+
+[[ $# -eq 0 ]] || refuse "it takes nothing: it makes every app icon size in $icons from $source_drawing"
+
 made="$(mktemp -d)"
 trap 'rm -rf "$made"' EXIT
 
-npx --no-install tauri icon "$SOURCE" --output "$made" > /dev/null
-find "$made" -maxdepth 1 -type f -exec cp {} "$ICONS/" \;
-echo "Made every app icon size in $ICONS from $SOURCE"
+(cd "$checkout" && npx --no-install tauri icon "$source_drawing" --output "$made" > /dev/null) || refuse "tauri icon failed"
+find "$made" -maxdepth 1 -type f -exec cp {} "$icons/" \;
+printf 'Made every app icon size in %s from %s\n' "$icons" "$source_drawing"

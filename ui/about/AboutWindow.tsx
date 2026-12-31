@@ -1,8 +1,9 @@
-import { useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import tauriConfig from "../../src-tauri/tauri.conf.json";
 import { useFocusOnOpening } from "../useFocusOnOpening";
 import type { Notice } from "./notices";
+import type { ThirdPartyNotice } from "./thirdParty/thirdPartyNotices";
 
 export const ABOUT_TITLE = "About SAW";
 
@@ -19,12 +20,53 @@ function NoticesInFull({ notices }: { notices: readonly Notice[] }) {
   ));
 }
 
+export const THIRD_PARTY_TITLE = "Third-party notices";
+
+const itemOf = ({ registry, name, version }: ThirdPartyNotice) => `${registry} ${name} ${version}`;
+
+function ThirdPartyNotices({ load }: { load(): Promise<readonly ThirdPartyNotice[]> }) {
+  const titleId = useId();
+  const [notices, setNotices] = useState<readonly ThirdPartyNotice[] | null>(null);
+  useEffect(() => {
+    let open = true;
+    void load().then((loaded) => open && setNotices(loaded));
+    return () => {
+      open = false;
+    };
+  }, [load]);
+
+  return (
+    <section aria-labelledby={titleId} className="about-third-party">
+      <h4 id={titleId}>{THIRD_PARTY_TITLE}</h4>
+      {notices === null ? (
+        <p className="muted">Loading…</p>
+      ) : (
+        <>
+          <p className="muted">SAW includes these {notices.length} open-source crates and packages, each under the licence named beside it.</p>
+          {notices.map((notice) => (
+            <details key={itemOf(notice)} aria-label={`${notice.name} ${notice.version}`}>
+              <summary>
+                {notice.name} {notice.version} · {notice.licence}
+              </summary>
+              {notice.source !== null && <p>{notice.source}</p>}
+              {notice.texts.map((text, at) => (
+                <pre key={at}>{text}</pre>
+              ))}
+            </details>
+          ))}
+        </>
+      )}
+    </section>
+  );
+}
+
 export interface AboutWindowProps {
   notices: readonly Notice[];
+  thirdPartyNotices(): Promise<readonly ThirdPartyNotice[]>;
   onClose(): void;
 }
 
-export function AboutWindow({ notices, onClose }: AboutWindowProps) {
+export function AboutWindow({ notices, thirdPartyNotices, onClose }: AboutWindowProps) {
   const titleId = useId();
   const licencesId = useId();
   const dialog = useRef<HTMLElement>(null);
@@ -40,6 +82,7 @@ export function AboutWindow({ notices, onClose }: AboutWindowProps) {
         <section aria-labelledby={licencesId} className="about-licences">
           <h3 id={licencesId}>Licences</h3>
           <NoticesInFull notices={notices} />
+          <ThirdPartyNotices load={thirdPartyNotices} />
         </section>
         <div className="dialog-actions">
           <button type="button" className="primary" onClick={onClose}>

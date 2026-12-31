@@ -47,7 +47,7 @@ describe("a DOM call that answers with a promise, as Chrome 159's scrollIntoView
   });
 
   const takingTheKeyboard: [string, ReactElement][] = [
-    ["About SAW", <AboutWindow notices={[]} onClose={nothing} />],
+    ["About SAW", <AboutWindow notices={[]} thirdPartyNotices={async () => []} onClose={nothing} />],
     ["Customize Toolbar", <CustomizeToolbar hidden={NONE_HIDDEN} onChange={nothing} onClose={nothing} />],
     ["a window that can be moved", <MovedWindow />],
   ];

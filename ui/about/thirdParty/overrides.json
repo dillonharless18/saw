@@ -1,0 +1,96 @@
+{
+  "crates.io": {
+    "alloc-stdlib": [
+      "alloc-stdlib-BSD-3-Clause.txt"
+    ],
+    "block2": [
+      "objc2-MIT.txt"
+    ],
+    "dasp_sample": [
+      "dasp_sample-MIT.txt"
+    ],
+    "dispatch2": [
+      "objc2-MIT.txt"
+    ],
+    "midly": [
+      "midly-Unlicense.txt"
+    ],
+    "objc2": [
+      "objc2-MIT.txt"
+    ],
+    "objc2-app-kit": [
+      "objc2-MIT.txt"
+    ],
+    "objc2-audio-toolbox": [
+      "objc2-MIT.txt"
+    ],
+    "objc2-avf-audio": [
+      "objc2-MIT.txt"
+    ],
+    "objc2-core-audio": [
+      "objc2-MIT.txt"
+    ],
+    "objc2-core-audio-types": [
+      "objc2-MIT.txt"
+    ],
+    "objc2-core-foundation": [
+      "objc2-MIT.txt"
+    ],
+    "objc2-core-graphics": [
+      "objc2-MIT.txt"
+    ],
+    "objc2-encode": [
+      "objc2-MIT.txt"
+    ],
+    "objc2-exception-helper": [
+      "objc2-MIT.txt"
+    ],
+    "objc2-foundation": [
+      "objc2-MIT.txt"
+    ],
+    "objc2-io-surface": [
+      "objc2-MIT.txt"
+    ],
+    "objc2-quartz-core": [
+      "objc2-MIT.txt"
+    ],
+    "objc2-speech": [
+      "objc2-MIT.txt"
+    ],
+    "objc2-web-kit": [
+      "objc2-MIT.txt"
+    ],
+    "selectors": [
+      "MPL-2.0.txt"
+    ],
+    "symphonia": [
+      "MPL-2.0.txt"
+    ],
+    "symphonia-bundle-mp3": [
+      "MPL-2.0.txt"
+    ],
+    "symphonia-codec-aac": [
+      "MPL-2.0.txt"
+    ],
+    "symphonia-codec-alac": [
+      "MPL-2.0.txt"
+    ],
+    "symphonia-core": [
+      "MPL-2.0.txt"
+    ],
+    "symphonia-format-isomp4": [
+      "MPL-2.0.txt"
+    ],
+    "symphonia-metadata": [
+      "MPL-2.0.txt"
+    ],
+    "symphonia-utils-xiph": [
+      "MPL-2.0.txt"
+    ]
+  },
+  "npm": {
+    "standardwebhooks": [
+      "standardwebhooks-MIT.txt"
+    ]
+  }
+}

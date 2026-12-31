@@ -1214,6 +1214,30 @@ select:disabled {
   overflow-wrap: anywhere;
 }
 
+.about-third-party {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.about-third-party p {
+  margin: 0;
+  font-size: 0.85em;
+  overflow-wrap: anywhere;
+}
+
+.about-third-party summary {
+  cursor: default;
+  font-size: 0.85em;
+}
+
+.about-third-party details[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-bottom: 6px;
+}
+
 .customize-toolbar-zone {
   display: flex;
   flex-wrap: wrap;

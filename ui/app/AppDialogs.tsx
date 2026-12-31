@@ -1,5 +1,5 @@
 import { AboutWindow } from "../about/AboutWindow";
-import { NOTICES_SHIPPED } from "../about/notices";
+import { loadThirdPartyNotices, NOTICES_SHIPPED } from "../about/notices";
 import type { AskFirst, Bridge, OpenedProject } from "../bridge";
 import { DiscardProposalDialog } from "../DiscardProposalDialog";
 import { ExportSilentDialog } from "../ExportSilentDialog";
@@ -98,7 +98,7 @@ export function AppDialogs({ bridge, files, exports, windows, teachSounds, edits
       {customizing && !askingToLeave && <CustomizeToolbar hidden={toolbarHidden} onChange={setToolbarHidden} onClose={() => setCustomizing(false)} />}
       {customizingStrip && !askingToLeave && <CustomizeStrip arranged={strip.arranged} onChange={strip.arrange} onClose={() => setCustomizingStrip(false)} />}
       {savingLayout && !askingToLeave && <SaveLayoutSheet onSave={(name) => bridge.saveLayoutAs(name)} onClose={() => setSavingLayout(false)} />}
-      {inAbout && !askingToLeave && <AboutWindow notices={NOTICES_SHIPPED} onClose={() => setInAbout(false)} />}
+      {inAbout && !askingToLeave && <AboutWindow notices={NOTICES_SHIPPED} thirdPartyNotices={loadThirdPartyNotices} onClose={() => setInAbout(false)} />}
       {toolbarMenuAt && !dialogIsUp && <CustomizeMenu at={toolbarMenuAt} label="Toolbar" item="Customize Toolbar…" onCustomize={openCustomizeToolbar} onClose={() => setToolbarMenuAt(null)} />}
       {stripMenuAt && !dialogIsUp && <CustomizeMenu at={stripMenuAt} label="Strip" item="Customize Strip…" onCustomize={openCustomizeStrip} onClose={() => setStripMenuAt(null)} />}
       {windows.up.askingToApplyToTheTake && <ApplyToTakeDialog onApply={teachSounds.apply} onDontApply={teachSounds.dontApply} />}

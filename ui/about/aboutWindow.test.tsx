@@ -61,6 +61,26 @@ describe("SAW ▸ About SAW", () => {
     expect(w3c.querySelector("pre")?.textContent).toContain("includes material copied from or derived from Web Content Accessibility Guidelines (WCAG) 2.2");
   });
 
+  it("lists every third-party crate and package under Third-party notices, each closed, with its version and licence", async () => {
+    const { about } = await openFromTheSawMenu();
+
+    const thirdParty = await within(about).findByRole("region", { name: "Third-party notices" });
+    const react = await within(thirdParty).findByRole("group", { name: "react 19.3.1" });
+    expect(react.hasAttribute("open")).toBe(false);
+    expect(react.querySelector("summary")?.textContent).toBe("react 19.3.1 · MIT");
+    expect(react.querySelector("pre")?.textContent).toBe(readFileSync(join(__dirname, "../../node_modules/react/LICENSE"), "utf8"));
+    expect(within(thirdParty).getAllByRole("group").length).toBeGreaterThan(200);
+  });
+
+  it("says where the source of each MPL 2.0 crate is", async () => {
+    const { about } = await openFromTheSawMenu();
+
+    const symphonia = await within(about).findByRole("group", { name: "symphonia 0.5.5" });
+    expect(symphonia.querySelector("p")?.textContent).toBe(
+      "The source of symphonia 0.5.5, under the Mozilla Public License 2.0, is at https://crates.io/crates/symphonia/0.5.5 and https://github.com/pdeljanov/Symphonia. SAW uses it unchanged.",
+    );
+  });
+
   it("closes on Done", async () => {
     const { about, user } = await openFromTheSawMenu();
 

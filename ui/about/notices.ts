@@ -1,4 +1,5 @@
 import { SOURCES, type Source } from "../themes/sources";
+import { noticesRead, type NoticesFile, type ThirdPartyNotice } from "./thirdParty/thirdPartyNotices";
 
 export interface Notice {
   readonly name: string;
@@ -17,3 +18,5 @@ export const noticesCarried = (sources: readonly Pick<Source, "by" | "noticeToCa
   sources.flatMap(({ by, noticeToCarry }) => (noticeToCarry === null ? [] : [{ name: by, text: noticeToCarry }]));
 
 export const NOTICES_SHIPPED: readonly Notice[] = inNameOrder([...noticesShown(SHIPPED_NOTICES), ...noticesCarried(SOURCES)]);
+
+export const loadThirdPartyNotices = async (): Promise<ThirdPartyNotice[]> => noticesRead((await import("./thirdParty/notices.json")).default as NoticesFile);

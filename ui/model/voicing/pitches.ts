@@ -2,6 +2,8 @@ export type Pitch = number;
 export type PitchClass = number;
 
 export const OCTAVE = 12;
+export const MAJOR_SCALE: readonly PitchClass[] = [0, 2, 4, 5, 7, 9, 11];
+export const NATURAL_MINOR_SCALE: readonly PitchClass[] = [0, 2, 3, 5, 7, 8, 10];
 const HIGHEST_PITCH = 127;
 
 const LETTERS: Readonly<Record<string, PitchClass>> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };

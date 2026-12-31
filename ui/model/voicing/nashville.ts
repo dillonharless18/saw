@@ -1,5 +1,5 @@
 import { BASS_OF_ITS_OWN, bassFits, chordName, qualityOf, type Chord } from "./chords";
-import { pitchClassOf, type PitchClass } from "./pitches";
+import { MAJOR_SCALE, pitchClassOf, type PitchClass } from "./pitches";
 
 export type Sounding = { chord: Chord } | { noChord: true } | { unnamed: string };
 
@@ -17,7 +17,6 @@ type NumberRead = { chord: Chord } | { refused: string };
 type ChartRead = { chart: Chart } | { refused: string };
 
 const DEGREE_NAMES = ["1", "b2", "2", "b3", "3", "4", "#4", "5", "b6", "6", "b7", "7"];
-const MAJOR_SCALE = [0, 2, 4, 5, 7, 9, 11];
 const ACCIDENTALS: Readonly<Record<string, number>> = { "": 0, b: -1, "#": 1 };
 const NUMBER = /^([b#]?)([1-7])(.*?)(?:\/([b#]?)([1-7]))?$/;
 const SLOT = /^(\^?)(<?)([^<>.]*)(>?)(\.*)$/;

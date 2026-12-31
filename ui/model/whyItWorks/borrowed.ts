@@ -1,11 +1,8 @@
 import { toneClassesOf } from "../voicing/chords";
-import { pitchClassOf, type PitchClass } from "../voicing/pitches";
+import { MAJOR_SCALE, NATURAL_MINOR_SCALE, pitchClassOf, type PitchClass } from "../voicing/pitches";
 import type { Key } from "../voicing/rewrites";
 import { DOMINANT, rootDegreeOf } from "./degrees";
 import type { PlacedChord } from "./progression";
-
-const MAJOR_SCALE: readonly PitchClass[] = [0, 2, 4, 5, 7, 9, 11];
-const NATURAL_MINOR_SCALE: readonly PitchClass[] = [0, 2, 3, 5, 7, 8, 10];
 
 export interface Borrowed {
   placed: PlacedChord;

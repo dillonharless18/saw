@@ -31,7 +31,7 @@ impl Locks {
         Locks { tracks: Vec::new() }
     }
 
-    pub fn keep_out(&self, track: TrackId) -> bool {
+    pub fn keeps_out(&self, track: TrackId) -> bool {
         self.tracks.contains(&track)
     }
 }
@@ -43,12 +43,12 @@ impl Project {
 
     pub fn locked_tracks(&self) -> Vec<&Track> {
         let locks = self.locks();
-        self.tracks().iter().filter(|track| locks.keep_out(track.id)).collect()
+        self.tracks().iter().filter(|track| locks.keeps_out(track.id)).collect()
     }
 
     pub(crate) fn kept_out_among(&self, tracks: impl IntoIterator<Item = TrackId>) -> Option<KeptOut> {
         let locks = self.locks();
-        let kept_out = tracks.into_iter().filter(|&track| locks.keep_out(track)).filter_map(|track| self.track_with(track));
+        let kept_out = tracks.into_iter().filter(|&track| locks.keeps_out(track)).filter_map(|track| self.track_with(track));
         kept_out_of(kept_out.map(|track| track.name.clone()).collect())
     }
 

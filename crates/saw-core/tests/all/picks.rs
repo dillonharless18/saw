@@ -80,11 +80,11 @@ fn every_track_takes_the_first_variation_until_one_is_picked() {
 #[test]
 fn picking_a_variation_for_a_track_changes_only_that_track_s_part() {
     let FourTracks { mut s, id, synth, bass, drums, keys } = three_variations_on_four_tracks();
-    let before: Vec<_> = s.proposal().unwrap().picked().into_iter().cloned().collect();
+    let before: Vec<_> = s.proposal().unwrap().picked_ignoring_locks().into_iter().cloned().collect();
 
     assert!(s.pick_variation(id, Some(bass), 1));
 
-    let after: Vec<_> = s.proposal().unwrap().picked().into_iter().cloned().collect();
+    let after: Vec<_> = s.proposal().unwrap().picked_ignoring_locks().into_iter().cloned().collect();
     let differ: Vec<TrackId> = before.iter().zip(&after).filter(|(was, now)| was != now).map(|(was, _)| was.track).collect();
     assert_eq!(differ, [bass]);
     assert_eq!(picked_from(&s), [(synth, 0), (bass, 1), (drums, 0), (keys, 0)]);

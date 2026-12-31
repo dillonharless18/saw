@@ -188,7 +188,7 @@ fn claude_sets_changes_and_clears_lyrics_in_a_proposal_whose_card_counts_them_as
 
     let proposal = s.write_notes(NotesWrite::new("Synth", 3, 3, STAR_ON_C4_NONE_ON_E4_LIGHT_ON_G4)).unwrap();
 
-    let part = &proposal.picked()[0];
+    let part = &proposal.picked_ignoring_locks()[0];
     let proposed: Vec<String> = part.added.iter().map(|note| note.lyric.to_string()).collect();
     assert_eq!(proposed, ["star", "", "light"]);
     assert_eq!((part.changed.notes, common::kinds(part)), (3, vec![("words", 3)]));
@@ -238,7 +238,7 @@ fn notes_claude_writes_again_with_their_lyrics_are_no_change() {
 
     let proposal = s.write_notes(NotesWrite::new("Synth", 3, 3, as_they_are_but_a_softer_e4)).unwrap();
 
-    let part = &proposal.picked()[0];
+    let part = &proposal.picked_ignoring_locks()[0];
     assert_eq!((part.changed.notes, common::kinds(part)), (2, vec![("new", 1), ("removed", 1)]));
     let id = proposal.id;
     s.accept(id).unwrap();

@@ -138,7 +138,7 @@ mod as_a_proposal {
 
         let (proposal, left) = s.put_words_on_notes(BARS_3_TO_3, "twinkle star", "The words on the melody.").unwrap();
 
-        let part = &proposal.picked()[0];
+        let part = &proposal.picked_ignoring_locks()[0];
         assert_eq!((part.changed.notes, common::kinds(part)), (3, vec![("words", 3)]));
         assert_eq!(left, WordsLeft::default());
         assert_eq!(words(s.project()), ["old", "", ""]);

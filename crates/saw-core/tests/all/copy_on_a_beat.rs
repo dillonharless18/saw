@@ -86,7 +86,7 @@ fn beat_0_is_the_bar_line_and_names_the_bars() {
     let copied = s.copy_bars(bar_1_to(3, 0)).unwrap();
 
     assert_eq!(copied.to, "bar 3");
-    assert_eq!(s.proposal().unwrap().picked()[0].added[0].start_tick, 2 * BAR);
+    assert_eq!(s.proposal().unwrap().picked_ignoring_locks()[0].added[0].start_tick, 2 * BAR);
 }
 
 #[test]
@@ -140,6 +140,6 @@ fn in_6_8_beats_are_eighths_and_a_bar_has_six() {
     let refused = s.copy_bars(bar_1_to(2, 7)).unwrap_err().to_string();
 
     assert_eq!(copied.to, "the stretch from 2.6.000 up to 3.6.000");
-    assert_eq!(s.proposal().unwrap().picked()[0].added[0].start_tick, BAR_OF_6_8 + 5 * EIGHTH);
+    assert_eq!(s.proposal().unwrap().picked_ignoring_locks()[0].added[0].start_tick, BAR_OF_6_8 + 5 * EIGHTH);
     assert!(refused.starts_with("nothing was copied: a bar of 6/8 has 6 beats, each an eighth note, so to_beat is 1 to 6"), "{refused}");
 }

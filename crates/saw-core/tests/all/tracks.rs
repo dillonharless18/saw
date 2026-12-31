@@ -234,7 +234,7 @@ fn a_proposal_says_which_track_it_is_for() {
 
     let proposal = s.write_notes(NotesWrite::new("Bass", 1, 1, "1.1.000 C2 1/4 v100")).unwrap();
 
-    assert_eq!(proposal.picked()[0].track, bass);
+    assert_eq!(proposal.picked_ignoring_locks()[0].track, bass);
 }
 
 #[test]

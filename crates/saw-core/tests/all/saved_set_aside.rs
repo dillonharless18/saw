@@ -541,7 +541,7 @@ fn a_kept_part_brought_back_counts_on_its_card_every_note_its_accept_takes_away_
 
     let id = session.bring_back(1).unwrap().id;
     let card = session.proposal().unwrap();
-    let counted: usize = card.picked().iter().map(|part| part.changed.notes).sum();
+    let counted: usize = card.picked_ignoring_locks().iter().map(|part| part.changed.notes).sum();
     let in_words = card.picked_in_words(&session.project().locks());
     session.accept(id).unwrap();
     let left = session.project().timeline_notes().len();

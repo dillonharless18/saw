@@ -278,16 +278,16 @@ impl Proposal {
         self.part_of(self.picks.of(track), track)
     }
 
-    pub fn picked(&self) -> Vec<&Part> {
+    pub fn picked_ignoring_locks(&self) -> Vec<&Part> {
         self.tracks().into_iter().filter(|&track| !self.picks.leaves_out(track)).filter_map(|track| self.picked_part_of(track)).collect()
     }
 
     pub(crate) fn picked_let_in(&self, locks: &Locks) -> Vec<&Part> {
-        self.picked().into_iter().filter(|part| !locks.keep_out(part.track)).collect()
+        self.picked_ignoring_locks().into_iter().filter(|part| !locks.keeps_out(part.track)).collect()
     }
 
     pub(crate) fn is_out(&self, track: TrackId, locks: &Locks) -> bool {
-        self.picks.leaves_out(track) || locks.keep_out(track)
+        self.picks.leaves_out(track) || locks.keeps_out(track)
     }
 
     fn picks_by_track(&self, locks: &Locks) -> Vec<(TrackId, usize, bool)> {
@@ -362,7 +362,7 @@ impl Proposal {
         let picked = self.picks.of(track);
         let part = self.picked_part_of(track);
         let name = self.all_parts().find(|part| part.track == track).map_or("", |part| part.track_name.as_str());
-        PickedRow { track, name, picked, part, left_out: self.is_out(track, locks), kept_out: locks.keep_out(track) }
+        PickedRow { track, name, picked, part, left_out: self.is_out(track, locks), kept_out: locks.keeps_out(track) }
     }
 
     pub fn picked_in_words(&self, locks: &Locks) -> String {
@@ -4136,7 +4136,7 @@ impl Session {
         let Some(picked_track) = self.track_picked(open, track)? else {
             return Err(PickError::NameATrack { tracks: self.names_of_rows(open) });
         };
-        if let Some(kept_out) = self.project.kept_out_among([picked_track]).filter(|_| !left_out) {
+        if !left_out && let Some(kept_out) = self.project.kept_out_among([picked_track]) {
             return Err(PickError::KeptOut(kept_out));
         }
         self.leave_out(id, picked_track, left_out);

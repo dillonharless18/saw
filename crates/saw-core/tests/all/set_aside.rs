@@ -290,7 +290,7 @@ fn setting_aside_changes_neither_the_unsaved_changes_nor_the_undo_history() {
 #[test]
 fn a_writes_and_a_copys_parts_take_bars_and_a_transforms_take_notes() {
     let (mut s, _) = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
-    let takes = |proposal: &Proposal| proposal.picked().iter().map(|part| part.takes).collect::<Vec<_>>();
+    let takes = |proposal: &Proposal| proposal.picked_ignoring_locks().iter().map(|part| part.takes).collect::<Vec<_>>();
 
     assert_eq!(takes(&write_bar_3(&mut s)), [Takes::Bars]);
     s.copy_bars(copy_bar_3_to_bar_4()).unwrap();
@@ -305,7 +305,7 @@ fn a_write_merged_into_a_transforms_part_on_the_same_track_takes_bars() {
 
     let merged = s.write_notes(NotesWrite { into: Some(id), ..NotesWrite::new("Synth", 4, 4, BAR_4_REWRITE) }).unwrap();
 
-    let part = &merged.picked()[..];
+    let part = &merged.picked_ignoring_locks()[..];
     assert_eq!(part.len(), 1, "the write joined the transform's part on the same track");
     assert_eq!((part[0].takes, part[0].start_tick, part[0].end_tick), (Takes::Bars, BAR_3, BAR_4 + BAR));
 }

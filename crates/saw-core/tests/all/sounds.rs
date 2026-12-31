@@ -182,7 +182,7 @@ fn changing_the_velocity_of_drum_hits_proposes_them_louder_on_the_same_pads() {
 
     let proposal = s.transform_notes(drums_bar(1), Transform::ChangeVelocity { amount: 10 }).unwrap();
 
-    let mut hits: Vec<(u8, u8)> = proposal.picked()[0].added.iter().map(|hit| (hit.pitch, hit.velocity)).collect();
+    let mut hits: Vec<(u8, u8)> = proposal.picked_ignoring_locks()[0].added.iter().map(|hit| (hit.pitch, hit.velocity)).collect();
     hits.sort_unstable();
     let mut expected = [(Pad::Kick.pitch(), HIT_VELOCITY + 10), (Pad::ClosedHat.pitch(), HIT_VELOCITY + 10)];
     expected.sort_unstable();
@@ -196,7 +196,7 @@ fn shifting_a_kick_one_pad_up_proposes_the_rim_where_it_was_and_as_hard() {
 
     let proposal = s.transform_notes(drums_bar(1), Transform::ShiftPad { pads: 1 }).unwrap();
 
-    let hit = proposal.picked()[0].added[0];
+    let hit = proposal.picked_ignoring_locks()[0].added[0];
     assert_eq!(
         (hit.pitch, hit.start_tick, hit.duration_ticks, hit.velocity),
         (Pad::Rim.pitch(), 0, SIXTEENTH, HIT_VELOCITY)
@@ -212,7 +212,7 @@ fn shifting_hits_down_takes_each_one_the_same_number_of_pads_down_the_kit() {
 
     let proposal = s.transform_notes(drums_bar(1), Transform::ShiftPad { pads: -2 }).unwrap();
 
-    let mut pitches: Vec<u8> = proposal.picked()[0].added.iter().map(|hit| hit.pitch).collect();
+    let mut pitches: Vec<u8> = proposal.picked_ignoring_locks()[0].added.iter().map(|hit| hit.pitch).collect();
     pitches.sort_unstable();
     assert_eq!(pitches, [Pad::Rim.pitch(), Pad::HighTom.pitch()]);
 }
@@ -270,7 +270,7 @@ fn a_drum_tracks_hits_can_still_be_made_louder_or_quantised_by_a_transform() {
     note_at_the_start(&mut s, drums, Pad::Kick.pitch()).unwrap();
 
     let louder = s.transform_notes(drums_bar(1), Transform::SetVelocity { velocity: 60 }).unwrap();
-    assert_eq!(louder.picked()[0].added[0].velocity, 60);
+    assert_eq!(louder.picked_ignoring_locks()[0].added[0].velocity, 60);
 
     let late = s.project().time_signature().ticks_per_bar() + SIXTEENTH + 7;
     s.edit(vec![Command::AddNote {
@@ -283,8 +283,8 @@ fn a_drum_tracks_hits_can_still_be_made_louder_or_quantised_by_a_transform() {
     }])
     .unwrap();
     let tightened = s.transform_notes(drums_bar(2), Transform::Quantise { step_ticks: SIXTEENTH }).unwrap();
-    assert_eq!(tightened.picked()[0].added[0].start_tick, late - 7, "the late hit is pulled back onto the sixteenth");
-    assert_eq!(tightened.picked()[0].added[0].pitch, Pad::Snare.pitch());
+    assert_eq!(tightened.picked_ignoring_locks()[0].added[0].start_tick, late - 7, "the late hit is pulled back onto the sixteenth");
+    assert_eq!(tightened.picked_ignoring_locks()[0].added[0].pitch, Pad::Snare.pitch());
 }
 
 #[test]
@@ -399,7 +399,7 @@ fn claude_writes_a_drum_tracks_hits_by_pad_name() {
         .write_notes(NotesWrite::new("Drums", 1, 1, "1.1.000 kick 1/16 v110\n1.2.000 closed-hat 1/16 v80\n1.3.000 snare 1/16 v100"))
         .unwrap();
 
-    let written: Vec<(u8, u8)> = proposal.picked()[0].added.iter().map(|n| (n.pitch, n.velocity)).collect();
+    let written: Vec<(u8, u8)> = proposal.picked_ignoring_locks()[0].added.iter().map(|n| (n.pitch, n.velocity)).collect();
     assert_eq!(written, [(Pad::Kick.pitch(), 110), (Pad::ClosedHat.pitch(), 80), (Pad::Snare.pitch(), 100)]);
     let id = proposal.id;
     s.accept(id).unwrap();
@@ -419,7 +419,7 @@ fn a_pads_name_is_read_however_its_two_words_are_joined_and_in_any_case() {
         ))
         .unwrap();
 
-    let pitches: Vec<u8> = proposal.picked()[0].added.iter().map(|n| n.pitch).collect();
+    let pitches: Vec<u8> = proposal.picked_ignoring_locks()[0].added.iter().map(|n| n.pitch).collect();
     let hat = Pad::ClosedHat.pitch();
     assert_eq!(pitches, [hat, hat, hat, Pad::Kick.pitch()]);
 }
@@ -436,7 +436,7 @@ fn what_claude_reads_of_a_drum_track_can_be_written_back_as_it_is() {
 
     let proposal = s.write_notes(NotesWrite::new("Drums", 2, 2, &in_empty_bar_2_so_a_change.join("\n"))).unwrap();
 
-    assert_eq!(proposal.picked()[0].added.len(), PADS.len());
+    assert_eq!(proposal.picked_ignoring_locks()[0].added.len(), PADS.len());
 }
 
 #[test]
@@ -1206,7 +1206,7 @@ fn claudes_shift_pad_1_on_the_kick_and_the_closed_hat_proposes_the_rim_and_the_o
 
     let proposal = s.transform_notes(drums_bar(1), Transform::ShiftPad { pads: 1 }).unwrap();
 
-    let mut proposed: Vec<(u64, Option<Pad>)> = proposal.picked()[0].added.iter().map(|hit| (hit.start_tick, Pad::at_pitch(hit.pitch))).collect();
+    let mut proposed: Vec<(u64, Option<Pad>)> = proposal.picked_ignoring_locks()[0].added.iter().map(|hit| (hit.start_tick, Pad::at_pitch(hit.pitch))).collect();
     proposed.sort_unstable_by_key(|(start, _)| *start);
     assert_eq!(proposed, [(0, Some(Pad::Rim)), (SIXTEENTH, Some(Pad::OpenHat))]);
 }
@@ -1218,7 +1218,7 @@ fn claudes_shift_pad_1_takes_each_pad_to_the_next_up_the_kits_list_from_the_kick
 
         let proposal = s.transform_notes(drums_bar(1), Transform::ShiftPad { pads: 1 }).unwrap();
 
-        assert_eq!(Pad::at_pitch(proposal.picked()[0].added[0].pitch), Some(step[1]), "{:?} one pad up", step[0]);
+        assert_eq!(Pad::at_pitch(proposal.picked_ignoring_locks()[0].added[0].pitch), Some(step[1]), "{:?} one pad up", step[0]);
     }
 }
 
@@ -1228,7 +1228,7 @@ fn claudes_shift_pad_minus_1_takes_the_snare_to_the_rim_and_the_crash_to_the_ope
 
     let proposal = s.transform_notes(drums_bar(1), Transform::ShiftPad { pads: -1 }).unwrap();
 
-    let mut proposed: Vec<(u64, Option<Pad>)> = proposal.picked()[0].added.iter().map(|hit| (hit.start_tick, Pad::at_pitch(hit.pitch))).collect();
+    let mut proposed: Vec<(u64, Option<Pad>)> = proposal.picked_ignoring_locks()[0].added.iter().map(|hit| (hit.start_tick, Pad::at_pitch(hit.pitch))).collect();
     proposed.sort_unstable_by_key(|(start, _)| *start);
     assert_eq!(proposed, [(0, Some(Pad::Rim)), (SIXTEENTH, Some(Pad::OpenHat))]);
 }

@@ -45,7 +45,7 @@ fn last_of(s: &mut Session, name: &str) -> Option<LastProposal> {
 
 fn bars_written(s: &Session) -> Vec<u64> {
     let open = s.proposal().expect("a proposal is open");
-    let mut bars: Vec<u64> = open.picked().iter().flat_map(|part| &part.added).map(|note| note.start_tick / BAR + 1).collect();
+    let mut bars: Vec<u64> = open.picked_ignoring_locks().iter().flat_map(|part| &part.added).map(|note| note.start_tick / BAR + 1).collect();
     bars.sort_unstable();
     bars.dedup();
     bars

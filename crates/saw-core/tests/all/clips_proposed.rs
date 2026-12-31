@@ -36,7 +36,7 @@ fn spans_on(p: &Project, track: TrackId) -> Vec<Range<u64>> {
 
 fn clips_proposed(s: &Session) -> Vec<Range<u64>> {
     let proposal = s.proposal().expect("a proposal is open");
-    proposal.picked().into_iter().flat_map(|part| s.project().clips_made_by(part)).collect()
+    proposal.picked_ignoring_locks().into_iter().flat_map(|part| s.project().clips_made_by(part)).collect()
 }
 
 fn clips_accept_makes(s: &mut Session, track: TrackId) -> Vec<Range<u64>> {

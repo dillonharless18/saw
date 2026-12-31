@@ -38,19 +38,19 @@ fn writing_notes_opens_a_proposal_and_leaves_the_project_alone() {
 
     assert_eq!(summary(s.project()), before);
     assert_eq!(
-        proposal.picked()[0].removed,
+        proposal.picked_ignoring_locks()[0].removed,
         refs(s.project())[..2],
         "it would replace the two notes that start in bar 3, and nothing in bar 4"
     );
     assert_eq!(
-        proposal.picked()[0].added,
+        proposal.picked_ignoring_locks()[0].added,
         [
             Note::new(C4, BAR_3, 480, 100),
             Note::new(62, BAR_3 + 480, 480, 90),
             Note::new(E4, BAR_3 + QUARTER, QUARTER, 100),
         ]
     );
-    assert_eq!((proposal.picked()[0].start_tick, proposal.picked()[0].end_tick), (BAR_3, BAR_3 + BAR));
+    assert_eq!((proposal.picked_ignoring_locks()[0].start_tick, proposal.picked_ignoring_locks()[0].end_tick), (BAR_3, BAR_3 + BAR));
     assert_eq!(s.proposal(), Some(&proposal));
 }
 
@@ -167,8 +167,8 @@ fn a_new_proposal_replaces_the_open_one_under_a_new_id() {
 fn writing_no_notes_proposes_clearing_the_bars() {
     let mut s = synth_with_c4_e4_in_bar_3_and_g4_in_bar_4();
     let proposal = write_over_bars(&mut s, "Synth", 3, 4, "").unwrap().clone();
-    assert_eq!(proposal.picked()[0].removed.len(), 3);
-    assert_eq!(proposal.picked()[0].added, []);
+    assert_eq!(proposal.picked_ignoring_locks()[0].removed.len(), 3);
+    assert_eq!(proposal.picked_ignoring_locks()[0].added, []);
     s.accept(proposal.id).unwrap();
     assert_eq!(summary(s.project()), []);
 
@@ -649,7 +649,7 @@ fn note_counts_of_bass_and_drums(s: &Session, bass: TrackId, drums: TrackId) -> 
 }
 
 fn tracks_the_selected_variation_changes(s: &Session) -> Vec<TrackId> {
-    s.proposal().unwrap().picked().iter().map(|part| part.track).collect()
+    s.proposal().unwrap().picked_ignoring_locks().iter().map(|part| part.track).collect()
 }
 
 #[test]
@@ -752,7 +752,7 @@ fn a_second_write_for_the_same_bars_of_a_track_takes_the_place_of_the_first() {
 
     assert_eq!(again.id, id);
     assert_eq!(tracks_the_selected_variation_changes(&s), [drums, bass], "each track once, in the order they came");
-    let bass_part = s.proposal().unwrap().picked()[1];
+    let bass_part = s.proposal().unwrap().picked_ignoring_locks()[1];
     assert_eq!(bass_part.added, [Note::new(C2, BAR_3, 4 * QUARTER, 100)]);
 }
 
@@ -767,7 +767,7 @@ fn a_part_written_a_stretch_at_a_time_keeps_every_stretch() {
     })
     .unwrap();
 
-    let part = s.proposal().unwrap().picked()[0];
+    let part = s.proposal().unwrap().picked_ignoring_locks()[0];
     assert_eq!((part.start_tick, part.end_tick), (BAR_3, BAR_3 + 2 * BAR), "bar 4 written after bar 3 keeps the first stretch: it covers both bars");
     assert_eq!(part.added.len(), 3, "the two notes of bar 3 and the one of bar 4");
     s.accept(id).unwrap();
@@ -863,7 +863,7 @@ fn rewriting_one_track_of_a_variation_keeps_its_other_tracks() {
 
     assert_eq!(labels(&s), ["busy"]);
     assert_eq!(tracks_the_selected_variation_changes(&s), [drums, bass]);
-    let added: Vec<usize> = s.proposal().unwrap().picked().iter().map(|part| part.added.len()).collect();
+    let added: Vec<usize> = s.proposal().unwrap().picked_ignoring_locks().iter().map(|part| part.added.len()).collect();
     assert_eq!(added, [1, 2]);
 }
 
@@ -977,7 +977,7 @@ fn bars_are_copied_to_another_place_as_a_proposal() {
     assert_eq!((copied.to.as_str(), copied.filled.as_slice(), copied.replaced), ("bars 5 to 6", [("Synth".to_string(), 3)].as_slice(), 0));
 
     assert_eq!(summary(s.project()), before, "nothing changes until it is accepted");
-    let part = proposal.picked()[0];
+    let part = proposal.picked_ignoring_locks()[0];
     assert_eq!((part.track, part.start_tick, part.end_tick), (synth, 4 * BAR, 6 * BAR));
     assert_eq!(
         part.added,
@@ -1015,7 +1015,7 @@ fn what_was_in_the_bars_copied_to_gives_way() {
     let id = s.copy_bars(copy(Some("Synth"), (4, 4), 3, 1)).unwrap().id;
 
     assert_eq!(
-        s.proposal().unwrap().picked()[0].removed.len(),
+        s.proposal().unwrap().picked_ignoring_locks()[0].removed.len(),
         2,
         "bar 4's one note over bar 3's two: the two give way"
     );
@@ -1056,7 +1056,7 @@ fn a_copy_on_top_keeps_the_notes_in_the_bars_copied_to_and_adds_the_copy() {
     let copied = s.copy_bars(on_top(copy(Some("Synth"), (3, 3), 4, 1))).unwrap();
 
     assert_eq!((copied.filled.as_slice(), copied.replaced, copied.on_top), ([("Synth".to_string(), 2)].as_slice(), 0, true));
-    assert_eq!(s.proposal().unwrap().picked()[0].removed, [], "nothing gives way");
+    assert_eq!(s.proposal().unwrap().picked_ignoring_locks()[0].removed, [], "nothing gives way");
     s.accept(copied.id).unwrap();
     assert_eq!(
         summary(s.project()),
@@ -1125,7 +1125,7 @@ fn a_section_just_proposed_can_be_laid_out_in_the_same_proposal() {
     let laid_out = s.copy_bars(BarsCopy { into: Some(id), ..copy(Some("Bass"), (3, 3), 4, 5) }).unwrap();
 
     assert_eq!(laid_out.id, id, "one proposal");
-    assert_eq!(s.proposal().unwrap().picked().len(), 1);
+    assert_eq!(s.proposal().unwrap().picked_ignoring_locks().len(), 1);
     s.accept(id).unwrap();
     assert_eq!(
         bar_from_1_each_note_starts_in(&s, bass),
@@ -1279,7 +1279,7 @@ fn a_note_that_rings_past_the_bars_copied_is_copied_whole() {
 
     let id = s.copy_bars(copy(Some("Bass"), (3, 3), 6, 1)).unwrap().id;
 
-    assert_eq!(s.proposal().unwrap().picked()[0].added, [Note::new(C2, 5 * BAR, 2 * BAR, 100)]);
+    assert_eq!(s.proposal().unwrap().picked_ignoring_locks()[0].added, [Note::new(C2, 5 * BAR, 2 * BAR, 100)]);
     assert_eq!(id, s.proposal().unwrap().id);
 }
 

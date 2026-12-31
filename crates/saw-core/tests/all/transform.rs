@@ -101,7 +101,7 @@ fn every_note_asked_for_is_in_the_proposal_so_accepting_hands_them_all_back() {
     let mut s = session_with(only_the_e4_off_the_grid);
 
     let proposal = s.transform_notes(bar(3), Transform::Quantise { step_ticks: SIXTEENTH }).unwrap();
-    assert_eq!((proposal.picked()[0].removed.len(), proposal.picked()[0].added.len()), (3, 3));
+    assert_eq!((proposal.picked_ignoring_locks()[0].removed.len(), proposal.picked_ignoring_locks()[0].added.len()), (3, 3));
     let id = proposal.id;
 
     let accepted = s.accept(id).unwrap().expect("the proposal was the open one");
